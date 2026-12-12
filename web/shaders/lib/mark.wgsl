@@ -10,10 +10,8 @@
 // than its weight as its taller neighbours take of it, so it stands as often as it weighs. Not `exact`: whether any
 // kind may claim the cell at the most its kinds count for there (`counts`), so a cell none may claim needs no look at
 // its ground (vec3i(0) or -1).
-fn pick_kind(l: i32, at: vec2f, cs: Corners, thick: f32, f: Foot, own: f32, id: vec2i, exact: bool) -> vec3i {
+fn pick_kind(l: i32, at: vec2f, cs: Corners, thick: f32, f: Foot, loose: f32, own: f32, id: vec2i, exact: bool) -> vec3i {
   let n = kinds_n();
-  var loose = 0.0;
-  if (exact) { loose = foot_loose(at, cs); }
   // The weights by height, and of each bin the weight from it up.
   var bins: array<f32, TALL_BINS>;
   for (var s = 0; s < rolled(4); s++) {
@@ -179,20 +177,37 @@ fn decide(l: i32, k: vec2f) -> Mark {
 }
 
 // How many times their mean the plants of lattice l stand at a mark's foot at `at` among clumps `c` where the ground
-// is as lush as `lush` (lush.wgsl `lushed`; the most they may, before the ground is read, where it is the lushest, 1):
+// is as lush as `lush` (lush.wgsl `lushed`; the most they may, before the ground is read, where it is the lushest, 1)
+// and their roots hold `hold` of it (`marks_hold`; 1 before the ground is read):
 // as the field draws them (cover_field.wgsl `lattice_field`), the share they cover of the ground the trees leave in
 // clumps (clumps.wgsl `clumped`, the trees' edges eased over their crowns, `crowned`, the low plants in the trees'
-// gaps, `low_rank`) over their mean; so on the mean they keep their number, and a clump's edge thins mark by mark. The
-// share is of the ground their crowns cover as their wood holds them, not as their leaves close it this season
-// (canopy.ts `FIELD`): the clumps, and the marks in them, keep their places through the year.
-fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32) -> f32 {
+// gaps, `low_rank`) over their mean (`more_marks`, by the ground their crowns cover together); so on the mean they
+// keep their cover, and a clump's edge thins mark by mark. The share is of the ground their crowns cover as their wood
+// holds them, not as their leaves close it this season (canopy.ts `FIELD`): the clumps, and the marks in them, keep
+// their places through the year.
+fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32, hold: f32) -> f32 {
   let trees = min(field_at(at, STANDS).a, 1.0);
-  let own = min(select(field_at(at, l).a, trees, l == STANDS), 1.0);
+  let own = min(min(select(field_at(at, l).a, trees, l == STANDS), 1.0) * hold, 1.0);
   let left = select(1.0 - trees, 1.0, l == STANDS);
   var cl = c;
   if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_rank(c); }
   let near = lushed(own, lush) * left;
-  return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(own * left, 1e-6);
+  return more_marks(max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(left, 1e-6), own);
+}
+
+// The share of the ground at `at` that lattice l's plants cover where their roots hold, over the share the field
+// holds there (cover_roots.wgsl `held_at`, as the field reads it with `loose` m of loose ground their roots hold by,
+// `foot_loose`, and `lush` for the ground's lushness), so the clumps the marks stand in are the field's.
+fn marks_hold(l: i32, at: vec2f, loose: f32, lush: f32) -> f32 {
+  return held_at(at, Beneath(0.0, 0.0, vec2f(0.0), 0.0, loose, loose, 0.0, 0.0, 0.0, lush))[l];
+}
+
+// How many times as many marks of a lattice whose marks cover `own` of the ground cover `want` of it. Marks at random places whose crowns sum to x of the ground cover 1 - e^-x of it
+// (lattices.ts `marksOf`), so the marks that cover a share s sum to -ln(1 - s) of it, and the field's share is the
+// marks' cover, not the sum of their crowns: a clump's edge that holds half the marks of a stand that closes 0.9 of
+// its ground holds the cover 1 - 0.1^0.5, not half of 0.9.
+fn more_marks(want: f32, own: f32) -> f32 {
+  return log(1.0 - min(want, CLOSED_MOST)) / log(1.0 - min(max(own, 1e-6), CLOSED_MOST));
 }
 
 // The share of the ground at a mark's foot at `at` that the trees' crowns close in leaf, among clumps `c` where the

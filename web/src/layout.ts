@@ -101,6 +101,8 @@ export const COVER_LATTICES = 3;
 export const STANDS = 2;
 /** A plant stands up this share of its height on the map (lib/plant.wgsl). */
 export const STAND = 0.5;
+/** The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`). */
+export const CLOSED_MOST = 0.95;
 /** The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts). */
 export const TREE_M = 3.0;
 /** The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts). */
