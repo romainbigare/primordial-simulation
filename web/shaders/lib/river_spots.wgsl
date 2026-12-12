@@ -81,7 +81,7 @@ fn damp_of(ch: Channel) -> f32 { return DAMP_M + DAMP_SWING * max(ch.bed - ch.wa
 // takes a few pixels and is wider than the line; the bars' look, the banks' light and the water's depth and signs of
 // flow; `mouth` of the way through the shallows of the liquid it runs into (`MOUTH_BARS`); the other channel near it
 // `other` (`joined`), whose water joins its own.
-fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, grows: vec2f, line: f32, mouth: f32, other: vec3f) -> Spots {
+fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, grows: vec2f, line: f32, mouth: f32, other: vec4f) -> Spots {
   var out = s;
   let at = s.dry.at;
   let e = s.dry.e;
@@ -94,6 +94,14 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, g
   // (No bed takes `BED_PX` pixels in a draw from this far (draw.wgsl `least_e`): rock_channel.wgsl `BED_MOST_M`.)
   if (BED_PX * least_e() < BED_MOST_M) { open = ease(BED_PX * e, 2.0 * BED_PX * e, ch.law) * (1.0 - ease(ch.law, 2.0 * ch.law, line)); }
   let r = reach_at(e, g, ch, line, open, stone, reach_kind(q, fall, stone, ch.law), other);
+  // The other channel's riparian strip lies along it as its own does, on both sides of the line the tiles' texels
+  // divide the ground between them by (the strip is no more than the nearer channel's).
+  if (other.x > 0.0) {
+    var theirs = g;
+    theirs.d = other.y;
+    theirs.sd = other.y;
+    out.damp = max(out.damp, riparian(theirs, Channel(other.w, other.x, 0.0, 0.0, 1.0, 0.0, 1.0, other.w), 0.0, e) * (1.0 - r.share));
+  }
   let runs = 1.0 - mouth;
   let apart = 1.0 - select(0.0, joined(other.x, other.y), other.x > 0.0);
   let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * wide);
