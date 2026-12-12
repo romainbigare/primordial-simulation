@@ -138,7 +138,8 @@ function drawGpu(st: MapState, gpu: HeldGpu, xs: number[], d: number, moving: 'q
     st.resting = true;
     st.restOf = st.viewKey(xs);
     st.sharpTimer = schedule.after(REST_MS, () => { st.resting = false; sharpenSoon(st, xs, d); });
-  } else if (r >= 1 && !waiting.length) aroundSoon(st);
+  }
+  if (!waiting.length) aroundSoon(st);
   drawWhenMade(st, gpu, waiting);
   betweenSoon(st);
 }

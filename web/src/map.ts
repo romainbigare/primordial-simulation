@@ -60,7 +60,7 @@ export class MapView {
     resize(st);
     between.paced = () => betweenSoon(st);
     document.addEventListener('visibilitychange', () => betweenSoon(st));
-    const restored = () => { stopPictures(st); st.timing = false; st.sharpOf = ''; st.last = st.whole = st.floor = st.fadeFrom = st.fade = null; st.rings = RINGS.map(() => null); st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => st.gpu?.warm(name)); st.invalidate(); };
+    const restored = () => { stopPictures(st); st.timing = false; st.sharpOf = ''; st.last = st.whole = st.floor = st.fadeFrom = st.fade = null; st.rings = RINGS.map(() => null); st.aroundPart = []; st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => st.gpu?.warm(name)); st.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       st.gpu = g;
       LIVE_PROGRAMS.forEach(name => g?.warm(name));
