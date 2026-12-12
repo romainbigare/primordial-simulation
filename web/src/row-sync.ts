@@ -1,5 +1,5 @@
 // The rows of a list on a row store (live-rows.ts): the list says which ids it holds and what each row is; a row that is the same as the one
-// the store holds is not touched, a row of an id the list let go is cleared and freed. So a change of a list costs the bytes of the rows that
+// the store holds is not touched, a row of an id the list let go is freed. So a change of a list costs the bytes of the rows that
 // changed and nothing else. An all-zero row is no sign and no line: every reader of a store reads it as empty.
 import type { RowStore } from './live-rows';
 import { liveS } from './live-time';
@@ -11,14 +11,15 @@ export const ROW_BYTES_MOST = 256 * 1024;
 export const rowTime = (s: number): number => (s < 0 ? -1 : liveS(s * 1000));
 
 export class RowSync {
-  /** The slot each id holds, and the first slot above all of them. */
-  private slots = new Map<number, number>();
+  /** The ids the store holds rows of for this list. */
+  private held = new Set<number>();
   private next = new Set<number>();
   private scratch: Float32Array;
-  /** The first slot above every slot in use: the rows to draw. */
-  top = 0;
 
   constructor(private store: RowStore) { this.scratch = new Float32Array(4 * store.texelsARow); }
+
+  /** The slots to draw: every row in use is below this one. */
+  get top(): number { return this.store.reach; }
 
   /** The store holds the rows of `ids` and no other: `fill(i, row)` writes the row of `ids[i]` (a zeroed row to write into). An id the store has
    * no room for is left out. */
@@ -28,22 +29,14 @@ export class RowSync {
     for (let i = 0; i < ids.length; i++) {
       const slot = store.slotOf(ids[i]);
       if (slot < 0) continue;
-      this.slots.set(ids[i], slot);
       next.add(ids[i]);
       scratch.fill(0);
       fill(i, scratch);
       const row = store.row(slot);
       if (!same(row, scratch)) { row.set(scratch); store.touch(slot); }
     }
-    for (const [id, slot] of this.slots) {
-      if (next.has(id)) continue;
-      const row = store.row(slot);
-      if (row.some(v => v !== 0)) { row.fill(0); store.touch(slot); }
-      store.free(id);
-      this.slots.delete(id);
-    }
-    this.top = 0;
-    for (const slot of this.slots.values()) this.top = Math.max(this.top, slot + 1);
+    for (const id of this.held) if (!next.has(id)) store.free(id);
+    [this.held, this.next] = [next, this.held];
   }
 }
 

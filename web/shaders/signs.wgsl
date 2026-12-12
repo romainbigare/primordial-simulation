@@ -1,4 +1,4 @@
-// uses: draw.wgsl
+// uses: draw.wgsl rows.wgsl live_time.wgsl
 // The signs of the live map (web/src/signs.ts): over the map, an animal's icon with its members under it for a herd that is too small to
 // see (a badge), the icon alone that walks a trek (a rider: one row for each straight leg of the trek's way, web/src/treks.ts), or a dashed ring about the range of a herd with its icon and members above it. One quad an
 // instance, one draw: the instance's numbers are read from the signs' rows (web/src/sign-list.ts writes only the rows that change), their places are metres of the map and the vertex stage makes pixels of them, so a pan or a zoom costs the page nothing.
@@ -76,13 +76,7 @@ struct Sign {
 }
 
 fn sign_texel(n: u32, k: i32) -> vec4f {
-  return textureLoad(sign_data, vec2i(k, i32(n)), 0);
-}
-
-// How long ago `at` was, s, as the page's real time `now` and it are wrapped: negative past half a wrap.
-fn aged(now: f32, at: f32) -> f32 {
-  let d = now - at;
-  return d - REAL_WRAP_S * round(d / REAL_WRAP_S);
+  return row_texel(sign_data, n, k, SIGN_TEXELS);
 }
 
 fn advance_of(code: u32) -> f32 { return signs.advance[code / 4u][code % 4u]; }
@@ -119,7 +113,7 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   let now = signs.scale.w;
   var shows = 1.0;
   if (b.w >= 0.0) {
-    let gone = aged(now, b.w);
+    let gone = live_ago(now, b.w);
     shows = shows * select(0.0, 1.0 - saturate(gone / SIGN_FADE_S), gone >= 0.0);
   }
   let animal = f32(i32(c.z + 0.5) % 256);
@@ -129,10 +123,10 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   out.pos = NO_SIGN;
   if (c.w < 0.5) { return out; }
   // A rider is on its leg from the leg's start to its end (the last leg's end holds it there); it comes in from the time its trek set out.
-  let leg = aged(now, b.z);
+  let leg = live_ago(now, b.z);
   let walked = clamp(leg, 0.0, abs(c.x));
   if (rider && (leg < 0.0 || (c.x > 0.0 && leg >= c.x))) { return out; }
-  let moved = aged(now, select(b.z, c.y, rider));
+  let moved = live_ago(now, select(b.z, c.y, rider));
   if (rider) { shows = shows * saturate(moved / SIGN_FADE_S); }
   if (shows <= 0.0 || animal < 0.0 || animal >= signs.look.y) { return out; }
   let share = select(1.0, smoothstep(0.0, 1.0, saturate(moved / SIGN_MOVE_S)), moved >= 0.0);

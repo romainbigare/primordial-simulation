@@ -120,7 +120,7 @@ export class Lines implements LiveLayer {
     if (fast > 0 && this.all.length) this.follow();
     if (!this.visible || fast <= 0 || this.all.length === 0) return;
     if (notMade(f.gpu, ['lines']).length) { f.waiting.push('lines'); return; }
-    if (!this.store) { this.store = rowStore(f.gpu, LINE_TEXELS, SEGMENTS_MOST); this.sync = new RowSync(this.store); this.list.invalidate(); }
+    if (!this.store) { this.store = rowStore(f.gpu, LINE_TEXELS, SEGMENTS_MOST, 'line rows'); this.sync = new RowSync(this.store); this.list.invalidate(); }
     this.list.settle(moment.ms / 1000);
     if (this.list.due) this.list.sync(this.sync!);
     spend('line bytes', this.store.flush(f.gpu, ROW_BYTES_MOST));

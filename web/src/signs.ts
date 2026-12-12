@@ -208,7 +208,7 @@ export class Signs implements LiveLayer {
     const gpu = f.gpu as HeldGpu;
     if (notMade(gpu, ['signs']).length) { f.waiting.push('signs'); return; }
     this.art.prepare(gpu, f.d, baked());
-    if (!this.store) { this.store = rowStore(gpu, SIGN_ROW_TEXELS, SIGNS_MOST); this.sync = new RowSync(this.store); this.list.invalidate(); }
+    if (!this.store) { this.store = rowStore(gpu, SIGN_ROW_TEXELS, SIGNS_MOST, 'sign rows'); this.sync = new RowSync(this.store); this.list.invalidate(); }
     if (this.list.due) this.list.sync(this.sync!);
     spend('sign bytes', this.store.flush(gpu, ROW_BYTES_MOST));
     this.uniformsFor(f);

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { AnimalView, VIEW_FADE_S, PATH_SQUARES_MOST, ZOOM_REST_S, aimOf, looksOf } = new Function(`${plain('animal-view')}\nreturn { AnimalView, VIEW_FADE_S, PATH_SQUARES_MOST, ZOOM_REST_S, aimOf, looksOf };`)();
+const { AnimalView, VIEW_FADE_S, PATH_SQUARES_MOST, ZOOM_REST_S, aimOf, looksOf } = new Function(`${['view-rest', 'animal-view'].map(plain).join('\n')}\nreturn { AnimalView, VIEW_FADE_S, PATH_SQUARES_MOST, ZOOM_REST_S, aimOf, looksOf };`)();
 const total = l => l.bodies + l.treks + l.paths;
 
 test('the bodies show at real time, the treks at every zoom of a faster gear, the paths close', () => {

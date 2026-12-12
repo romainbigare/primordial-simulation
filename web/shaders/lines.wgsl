@@ -1,4 +1,4 @@
-// uses: draw.wgsl
+// uses: draw.wgsl rows.wgsl
 // The lines of the live map (web/src/lines.ts), white, thin and soft: the paths, a pulse running along each, and the treks
 // (web/src/treks.ts), each drawn only behind its head, which walks the line at one speed from the real time the trek set out, brightest at
 // the head and fading away as the time since the head passed grows. One quad
@@ -86,7 +86,7 @@ struct LineVarying {
 }
 
 fn texel_of(n: u32, k: i32) -> vec4f {
-  return textureLoad(lines_tex, vec2i(k, i32(n)), 0);
+  return row_texel(lines_tex, n, k, LINE_TEXELS);
 }
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> LineVarying {
