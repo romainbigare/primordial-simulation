@@ -139,7 +139,7 @@ export function cellsFor(sc: Screen, slots: Map<string, number>): Cell[] {
   const [x0, x1] = span(ox, sc.w), [y0, y1] = span(oy, sc.h), mix = weightAt(texelPx(sc, depth)), cells: Cell[] = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const at = { depth, x, y };
-    cells.push({ at, copy: 0, fine: sourceOf(at, slots, 0), coarse: sourceOf(at, slots, 1), mix });
+    cells.push({ at, copy: 0, fine: sourceOf(at, slots, 0), coarse: sourceOf(at, slots, 1), mix, edge: { slot: -1, uv: [0, 0, 1, 1], soft: Infinity }, feather: 0 });
   }
   return cells;
 }
