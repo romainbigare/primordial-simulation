@@ -5,7 +5,7 @@
 // contact sheet. One session a run, always deleted at the end (it uses paid minutes).
 //
 //   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--local yes]
-//        [--devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--site URL]
+//        [--devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y] [--settle SECONDS]
 //
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
 // page's script. With no `--page` it takes the live page's own text (fetched by the phone, so main as deployed); with
@@ -21,7 +21,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
 /** WebDriver hub of the real-device cloud; the network proxy adds the account's credentials. */
 const HUB = 'https://mobile-hub.lambdatest.com/wd/hub';
-/** The live page, and a path on it that is no page (a light document of the same origin to start from). */
+/** The live page. The tool starts from it with a tape that does not exist: it asks for the file, finds none and stands still. */
 const LIVE = 'https://romainbigare.github.io/primordial-simulation/';
 /** Devices asked for in turn (regular expressions of LambdaTest's device names); an iPad is never taken. */
 const DEVICES = ['iPhone 15', 'iPhone 14', 'iPhone 13'];
@@ -31,9 +31,8 @@ const CHUNK = 1 << 20;
 const RUN_MOST_MS = 15 * 60e3;
 /** The longest wait for the first picture of the world, ms, and for a view to settle. */
 const OPEN_MOST_MS = 300e3, SETTLE_MOST_MS = 60e3;
-/** The owner's place for the scripts: the edge of a forest over a sward (look/scenes.json `owner`, scene `edge`), in
- * squares, and the close view, metres a css pixel. */
-const PLACE = [28.6, 16.45], CLOSE_MPP = 0.05;
+/** The close view of the scripts, metres a css pixel; their place is found in the world's cells (`findForest`), or given. */
+const CLOSE_MPP = 0.05;
 /** A pan's stroke covers at most this share of the map's height; the finger lifts and lands again at its start. */
 const STROKE_SHARE = 0.7;
 /** A pinch's stroke zooms by at most this factor and spreads the fingers over at most this share of the width. */
@@ -95,7 +94,8 @@ async function hubBackend(devices) {
 async function localBackend(distDir) {
   const { launch, serve, site } = await import('./page.mjs');
   process.env.LOOK_DIST = distDir;
-  site('device');
+  const { copyFileSync } = await import('node:fs');
+  copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
   const { server, url } = await serve(), browser = await launch();
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
   return {
@@ -127,6 +127,23 @@ function lib() {
       fitS: st.fitScale(), gl: gl ? gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none', sea: c.fillStyle.match(/[0-9a-f]{2}/gi).map(h => parseInt(h, 16)),
       longtask: typeof PerformanceObserver !== 'undefined' && (PerformanceObserver.supportedEntryTypes || []).includes('longtask') };
   };
+  // A square of open land whose tall crowns (a kind 3 m or more high) cover about half the ground: crowns with gaps between.
+  D.findForest = () => {
+    const { K, TABLE_ROW } = e.layout, mt = e.world.meta, c = e.live.cells, rows = c.rows;
+    let best = null;
+    for (let y = 0; y < mt.h; y++) for (let x = 0; x < mt.w; x++) {
+      const base = c.of[y * mt.w + x] * c.len;
+      if (rows[base + TABLE_ROW.land] < 0.99) continue;
+      let tall = 0;
+      for (let k = 0; k < c.kinds; k++) {
+        const o = base + c.kindsAt + k * mt.tiles.kind_row;
+        if (rows[o + K.root] >= 0 && rows[o + K.kg] > 0 && rows[o + K.height] >= 3) tall += rows[o + K.cover];
+      }
+      const score = Math.abs(tall - 0.5);
+      if (tall > 0.25 && (!best || score < best.score)) best = { x: x + 0.5, y: y + 0.5, tall, score };
+    }
+    return best;
+  };
   D.view = (x, y, mpp) => {
     const s = e.world.meta.cell_m / mpp;
     st.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; st.fitted = false; m.invalidate();
@@ -134,10 +151,11 @@ function lib() {
   };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, share: st.pace.share, fullMs: st.pace.fullMs, programs: m.programsMade() });
   D.run = spec => {
-    const L = { t: [], s: [], share: [], full: [], k: [], cov: [], sharp: [], pic: [], tex: [], rings: [], whole: [], floor: [], fills: [], f: [] };
+    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], share: [], full: [], k: [], cov: [], sharp: [], pic: [], tex: [], rings: [], whole: [], floor: [], fills: [], f: [] };
     const long = [];
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
     const rect = rectOf(), t0 = performance.now(), epoch = Date.now();
+    const finger = { x: -1, y: -1, spread: -1 };
     let active = null, id = 1000 * ((D.runs = (D.runs ?? 0) + 1)), late = 0, due = 0, over = false, prevLast = null, prevTex = null, sent = 0;
     const fire = (type, pid, p, primary) => {
       sent++;
@@ -154,8 +172,11 @@ function lib() {
       late = Math.max(late, t - due); due = t + 8;
       const s = spec.strokes.find(x => t >= x.t0 && t < x.t1);
       if (active && active.s !== s) release();
+      if (!s) { finger.x = finger.y = finger.spread = -1; }
       if (s) {
         const at = fingers(s, (t - s.t0) / (s.t1 - s.t0));
+        finger.x = at.reduce((a, p) => a + p[0], 0) / at.length; finger.y = at.reduce((a, p) => a + p[1], 0) / at.length;
+        finger.spread = at.length > 1 ? Math.abs(at[1][0] - at[0][0]) : -1;
         if (!active) { active = { s, ids: at.map(() => id++), at }; at.forEach((p, i) => fire('pointerdown', active.ids[i], p, i === 0)); }
         else { active.at = at; at.forEach((p, i) => fire('pointermove', active.ids[i], p, i === 0)); }
       }
@@ -163,7 +184,7 @@ function lib() {
     };
     const frame = ts => {
       const cam = st.cam, last = st.last, vw = cv.clientWidth / cam.s, vh = cv.clientHeight / cam.s, vx = -cam.ox / cam.s, vy = -cam.oy / cam.s;
-      L.t.push(ts - t0); L.s.push(cam.s); L.share.push(st.pace.share); L.full.push(st.pace.fullMs);
+      L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread); L.share.push(st.pace.share); L.full.push(st.pace.fullMs);
       if (last) {
         const ix = Math.max(0, Math.min(last.x + last.w, vx + vw) - Math.max(last.x, vx)), iy = Math.max(0, Math.min(last.y + last.h, vy + vh) - Math.max(last.y, vy));
         L.k.push(last.t.w / (last.w * cam.s)); L.cov.push((ix * iy) / (vw * vh));
@@ -239,6 +260,18 @@ const BYTES = `const bytes = name => window.__push[name].map(s => Uint8Array.fro
 const BLOB_SCRIPT = `${BYTES} const parts = bytes(arguments[0]); window.__push[arguments[0]] = null;
   return URL.createObjectURL(new Blob(parts, { type: arguments[1] }));`;
 
+/** Wait until the page stands on the world; throws, with what the page says, where it has no hooks in time. */
+async function waitOpen(be) {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await be.exec(OPENED);
+    if (v.ew && v.world && v.tiles) return v;
+    if (!v.ew && Date.now() - t0 > NO_HOOKS_MS) throw new Error(`the page has no hooks: ${JSON.stringify(await be.exec(DIAGNOSE))}`);
+    if (Date.now() - t0 > OPEN_MOST_MS) throw new Error(`the world did not open: ${JSON.stringify(v)} ${JSON.stringify(await be.exec(DIAGNOSE))}`);
+    await sleep(2000);
+  }
+}
+
 async function waitFor(be, what, script, ok, most) {
   const t0 = Date.now();
   for (;;) {
@@ -248,6 +281,12 @@ async function waitFor(be, what, script, ok, most) {
     await sleep(2000);
   }
 }
+
+/** What to say about a page that does not come up. */
+const DIAGNOSE = `return { err: window.__bootError, errs: window.__errs, ready: document.readyState, ew: typeof window.__ew, title: document.title, url: location.href, body: document.body ? document.body.innerText.slice(0, 300) : null, scripts: document.scripts.length };`;
+
+/** Wait for the page to expose its hooks within `NO_HOOKS_MS`, then for the world within `OPEN_MOST_MS`. */
+const NO_HOOKS_MS = 75e3;
 
 const OPENED = `const e = window.__ew, msg = document.getElementById('msg');
   return e ? { ew: 1, world: !!e.world, tiles: !!(e.land && e.land.tiles && e.land.tiles.rock), msg: msg && !msg.hidden ? msg.textContent.slice(0, 200) : '' } : { ew: 0 };`;
@@ -314,9 +353,10 @@ async function main() {
   const onSignal = async () => { await be.close(); process.exit(130); };
   process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
   const summary = { when: new Date().toISOString(), mode: pageFile ? `page ${pageFile}` : 'live page, as deployed', device: be.device, snapshot: snap, scripts: {} };
+  let failure = null;
   try {
-    // 1. a light page of the live site's origin (the live page itself would grow a world of its own on the phone)
-    await be.navigate(`${base}x404`).catch(() => be.navigate(base));
+    // 1. the live page with no world to make (it would grow one of its own on the phone), to replace by the page to run
+    await be.navigate(`${base}index.html?f=none`);
     const ua = await be.exec('return navigator.userAgent');
     summary.ua = ua; log(`page open on ${ua}`);
     if (o.local !== 'yes' && !/iPhone/.test(ua)) throw new Error(`not an iPhone: ${ua}`);
@@ -335,25 +375,28 @@ async function main() {
         const at = text.lastIndexOf(end);
         if (at < 0) throw new Error('no script end in the page');
         if (!text.includes('window.__ew = ')) text = text.slice(0, at) + hookText + text.slice(at);
-        text = text.replace('<head>', '<head><base href="' + base + '">');
+        text = text.replace('<head>', '<head><base href="' + base + '"><script>window.__errs = []; addEventListener("error", e => __errs.push(e.message + " @" + e.lineno + ":" + e.colno)); addEventListener("unhandledrejection", e => __errs.push("rejected: " + e.reason));</script>');
         history.replaceState(null, '', base + '?world=' + encodeURIComponent(blob));
         document.open(); document.write(text); document.close();
       }).catch(e => { window.__bootError = String(e); });
       return 1;`;
     await be.exec(boot, [blob, base, hookText, end, !!pageFile]);
-    const opened = await waitFor(be, 'the world opens', OPENED, v => v.ew && v.world && v.tiles, OPEN_MOST_MS);
+    const opened = await waitOpen(be);
     log(`world open ${JSON.stringify(opened)}`);
     await be.exec(`return (${lib})()`);
     const info = await be.exec('return window.__dev.info()');
     summary.info = info; log(`screen ${info.innerW}x${info.innerH} dpr ${info.dpr}, map ${JSON.stringify(info.rect)}, ${info.gl}, longtask ${info.longtask}`);
     if (!info.longtask) log('this browser reports no long tasks');
 
-    // 3. the scripts
+    // 3. the scripts, at a place with crowns
+    const forest = o.at ? { x: +o.at.split(',')[0], y: +o.at.split(',')[1] } : await be.exec('return window.__dev.findForest()');
+    if (!forest) throw new Error('no square with tall crowns in this world');
+    summary.place = forest; log(`place ${JSON.stringify(forest)}`);
     const all = scripts(info), shots = [];
     for (const key of which) {
       const sc = all[key], t0 = Date.now();
-      await be.exec('window.__dev.view(arguments[0], arguments[1], arguments[2])', [...PLACE, sc.mpp]);
-      const settled = await waitFor(be, `view ${key} settles`, 'return window.__dev.state()', v => v.settled && v.programs, SETTLE_MOST_MS).then(() => true, () => false);
+      await be.exec('window.__dev.view(arguments[0], arguments[1], arguments[2])', [forest.x, forest.y, sc.mpp]);
+      const settled = await waitFor(be, `view ${key} settles`, 'return window.__dev.state()', v => v.settled && v.programs, +(o.settle ?? SETTLE_MOST_MS / 1000) * 1000).then(() => true, () => false);
       log(`script ${key}: view ${settled ? 'settled' : 'not settled'} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       const sync = []; // the page's clock against this one
       for (let i = 0; i < 3; i++) { const a = Date.now(), d = await be.exec('return window.__dev.stamp()'), b = Date.now(); sync.push({ rtt: b - a, offset: d - (a + b) / 2 }); }
@@ -363,7 +406,8 @@ async function main() {
       log(`script ${key} started (${sc.about}); the hub took ${Date.now() - sent} ms to answer`);
       const mine = [];
       while (wantShots && Date.now() < startNode + sc.ms + 500) {
-        const a = Date.now(), png = await be.shot(), b = Date.now();
+        const a = Date.now(), png = await be.shot().catch(e => { log(`screenshot failed: ${String(e.message).slice(0, 120)}`); return null; }), b = Date.now();
+        if (!png) { await sleep(500); continue; }
         const file = join(out, 'shots', `${String(shots.length + 1).padStart(3, '0')}_${key}.png`);
         writeFileSync(file, png);
         const rec = { file, script: key, from: a - startNode, to: b - startNode, size: pngSize(png) };
@@ -379,11 +423,14 @@ async function main() {
     }
     summary.pageErrors = await be.exec('return window.__dev.errors');
     summary.shots = shots;
+  } catch (e) {
+    failure = e;
   } finally {
     clearTimeout(deadline);
     await be.close();
   }
-  analyse(out, summary);
+  if (summary.info) analyse(out, summary);
+  if (failure) throw failure;
 }
 
 /** Sea shares of the screenshots, the contact sheet, the JSON summary and the text report. */
@@ -399,7 +446,7 @@ function analyse(out, summary) {
   // the contact sheet: each screenshot cropped to the map, labelled script, seconds, phase and sea share
   const cells = [];
   shots.forEach((s, i) => {
-    const small = join(out, 'shots', `cell_${String(i + 1).padStart(3, '0')}.jpg`), text = `${s.script} ${s.at.toFixed(1)}s ${s.phase} sea ${(100 * s.sea).toFixed(0)}%`;
+    const small = join(out, 'shots', `cell_${String(i + 1).padStart(3, '0')}.jpg`), text = `${s.script} ${s.at.toFixed(1)}s ${s.phase} sea ${(100 * s.sea).toFixed(0)}pc`;
     const crop = `crop=${s.box.w}:${s.box.h}:${s.box.x}:${s.box.y},scale=220:-1`;
     try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', s.file, '-vf', `${crop},drawtext=text='${text}':x=4:y=4:fontsize=13:fontcolor=white:box=1:boxcolor=black@0.6`, small]); }
     catch { execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', s.file, '-vf', crop, small]); }
@@ -412,7 +459,7 @@ function analyse(out, summary) {
   }
   writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 1));
   const f = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '-');
-  const lines = [`device: ${summary.device?.deviceName ?? summary.device?.['appium:deviceName'] ?? '?'} ${summary.device?.platformVersion ?? ''}`, `ua: ${summary.ua}`, `gpu: ${info.gl}; screen ${info.innerW}x${info.innerH} css px, dpr ${info.dpr}; page: ${summary.mode}`,
+  const lines = [`device: ${summary.device?.deviceName ?? summary.device?.['appium:deviceName'] ?? '?'} ${summary.device?.platformVersion ?? ''}`, `ua: ${summary.ua}`, `place: ${JSON.stringify(summary.place)} squares, ${CLOSE_MPP} m/css px`, `gpu: ${info.gl}; screen ${info.innerW}x${info.innerH} css px, dpr ${info.dpr}; page: ${summary.mode}`,
     `sea colour ${info.sea.join(',')}, tolerance ${SEA_TOLERANCE}; band = widest run of columns that are >= ${100 * BAND_SHARE}% sea`, ''];
   for (const [key, sc] of Object.entries(summary.scripts)) {
     lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
