@@ -144,7 +144,7 @@ programs drawn by the page's own `LivePass` (`live-pass.ts`) with the data of th
 the sprites' phone set (`detail.ts`, a coarse pointer).
 
 What is the real page's and what is made up. Real: the camera maths (`herd-view.ts`, which the animals of the page use too), the key texture and its
-packer (`walk-keys.ts`), the animals' program and its sprites, the walk planner (`walk-group.ts`, `walk-bouts.ts`, `walk-places.ts`) for a herd. Made
+packer (`sprite-keys.ts`) and its layer (`sprite-layer.ts`), the animals' program and its sprites, the walk planner (`walk-group.ts`, `walk-bouts.ts`, `walk-places.ts`) for a herd. Made
 up: the ground is flat (the program's own rule for ground before any tile came: `flat-land.ts`; a ground the planner walks on, `flat-nav.ts`), the
 background is a colour or a picture, the numbers of a herd's kind (`herds.ts`). Not drawn: trees that hide a body, the world's light, water's surface.
 
