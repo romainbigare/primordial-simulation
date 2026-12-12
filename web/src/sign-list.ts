@@ -5,7 +5,7 @@
 // so the list is never empty in between. Times are the page's real seconds, whole; a row holds them wrapped (live-time.ts `liveS`). The rows go to the
 // store by id (row-sync.ts): a row that did not change is not sent.
 import type { Herd } from './herd-places';
-import { SIGN_FADE_S, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_MOVE_S, SIGN_RIDER, SIGN_TEXELS } from './layout';
+import { SIGN_FADE_S, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_MOVE_S, SIGN_RIDER } from './layout';
 import { RowSync, rowTime } from './row-sync';
 import { shortCount } from './herd-colours';
 import { badgesOverlap } from './herd-layout';
@@ -14,10 +14,6 @@ import { badgesOverlap } from './herd-layout';
 export const GLYPH_CHARS = '0123456789.kM';
 /** The signs and riders' legs the list holds at most (the rows of the store). */
 export const SIGNS_MOST = 8192;
-/** The texels of a sign's row. */
-export const SIGN_ROW_TEXELS = SIGN_TEXELS;
-/** The floats of a sign's row. */
-export const SIGN_FLOATS = 4 * SIGN_TEXELS;
 /** A trek holds the ids of its legs in a span of this many (a rider's id is `riderId`). */
 const LEGS_SPAN = 4096;
 /** The code that means no glyph, and the base the glyphs of a sign are packed in. */

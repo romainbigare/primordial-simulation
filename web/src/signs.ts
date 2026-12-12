@@ -15,14 +15,14 @@ import { Draw, HeldGpu, Pass, notMade } from './gpu';
 import { Herd, sameHerds } from './herd-places';
 import { COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, apartFor } from './herd-layout';
 import { COLOURS } from './herd-colours';
-import { BIND, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING } from './layout';
+import { BIND, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING, SIGN_TEXELS } from './layout';
 import type { LiveFrame, LiveLayer } from './live-pass';
 import { RowStore, rowStore } from './live-rows';
 import { MOVE_REST_MS } from './map-policy';
 import { ROW_BYTES_MOST, RowSync } from './row-sync';
 import { Priority, schedule } from './schedule';
 import { SignArt, ADVANCES, GLYPH_PAD_PX } from './sign-art';
-import { SIGN_ROW_TEXELS, SIGNS_MOST, Rider, SignList, SignPlan } from './sign-list';
+import { SIGNS_MOST, Rider, SignList, SignPlan } from './sign-list';
 import { viewRest } from './view-rest';
 import { spend } from './cost';
 
@@ -208,7 +208,7 @@ export class Signs implements LiveLayer {
     const gpu = f.gpu as HeldGpu;
     if (notMade(gpu, ['signs']).length) { f.waiting.push('signs'); return; }
     this.art.prepare(gpu, f.d, baked());
-    if (!this.store) { this.store = rowStore(gpu, SIGN_ROW_TEXELS, SIGNS_MOST, 'sign rows'); this.sync = new RowSync(this.store); this.list.invalidate(); }
+    if (!this.store) { this.store = rowStore(gpu, SIGN_TEXELS, SIGNS_MOST, 'sign rows'); this.sync = new RowSync(this.store); this.list.invalidate(); }
     if (this.list.due) this.list.sync(this.sync!);
     spend('sign bytes', this.store.flush(gpu, ROW_BYTES_MOST));
     this.uniformsFor(f);

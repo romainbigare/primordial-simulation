@@ -22,7 +22,7 @@ struct Signs {
 }
 @group(0) @binding(1) var<uniform> signs: Signs;
 // The signs: one row each, `SIGN_TEXELS` texels. Texel 0: the cell of the place (x, y) and the metres into it (z, w).
-// Texel 1: the metres its old place lies from its place (x, y), the real time it began to move (z), the real time it began to go (w; -1: none).
+// Texel 1: the metres its old place lies from its place (x, y), the real time it began to move (z), the real time it began to go (w; -1: none; a time still ahead is not gone yet).
 // Texel 2: the radius of its ring, m, the glyphs of its members, `animal + 256 style`, and one (a row of zeros holds no sign). A sign is whole when it comes; only a sign left out fades (a layout comes in over the old).
 // A rider is a leg of its trek's way: texel 1 holds the metres a second it walks (x, y), the real time the leg starts (z) and the real time the rider goes (w);
 // texel 2 the seconds the leg lasts (below zero on the trek's last leg, where the rider stands on arriving) and the real time the trek set out (the rider comes in from it).
@@ -114,7 +114,7 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   var shows = 1.0;
   if (b.w >= 0.0) {
     let gone = live_ago(now, b.w);
-    shows = shows * select(0.0, 1.0 - saturate(gone / SIGN_FADE_S), gone >= 0.0);
+    shows = shows * select(1.0, 1.0 - saturate(gone / SIGN_FADE_S), gone >= 0.0);
   }
   let animal = f32(i32(c.z + 0.5) % 256);
   let style = floor(c.z / 256.0 + 0.001);
