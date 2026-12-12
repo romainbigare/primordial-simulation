@@ -1,7 +1,7 @@
 // How much work one GPU job holds: every job the map sends (plate rows, the light of moving water, ground tiles, detail layers)
 // is sized by one budget, in the unit of its work (pixels drawn, bytes sent) and in real time. The card's time for a job is
 // the time from its sending to the frame its fence was first seen signalled, less the period of a frame (the fence is only
-// looked at once a frame); the next job of that work holds as much as its target time allows.
+// looked at once a frame), or the time the page's thread took to make it where that was longer; the next job of that work holds as much as its target time allows.
 import { PLATE_SIDE } from './plate-grid';
 
 /** What a job's work is counted in. */
@@ -25,7 +25,7 @@ const FRAME_FIRST_MS = 1000 / 60;
 const PERIOD_FALL = 0.5, PERIOD_RISE = 0.05;
 
 /** A job sent: what it holds and when. */
-export interface Sent { work: Work; key: number; units: number; asked: number; moving: boolean; at: number }
+export interface Sent { work: Work; key: number; units: number; asked: number; moving: boolean; at: number; /** The ms the page's thread took to make the job (set once it is sent). */ thread: number }
 
 export class JobBudget {
   private readonly size = new Map<string, number>();
@@ -46,12 +46,12 @@ export class JobBudget {
   units(work: Work, key: number, moving: boolean): number { return Math.max(this.size.get(slotOf(work, key, moving)) ?? this.last.get(modeOf(work, moving)) ?? FLOOR[work], FLOOR[work]); }
 
   /** A job of `units` (of the `asked` it might have held) was sent at `at`, ms. */
-  sent(work: Work, key: number, units: number, asked: number, moving: boolean, at: number): Sent { return { work, key, units, asked, moving, at }; }
+  sent(work: Work, key: number, units: number, asked: number, moving: boolean, at: number): Sent { return { work, key, units, asked, moving, at, thread: 0 }; }
 
-  /** The job `s` was seen landed at `now`, ms: the next of its work grows where it came in its target time and held all it could,
+  /** The job `s` was seen landed at `now`, ms (its time is the card's, or the page thread's where that was longer): the next of its work grows where it came in its target time and held all it could,
    * and holds what the target allows of the time it took where it did not. */
   landed(s: Sent, now: number): void {
-    const took = Math.max(now - s.at - this.period, COST_LEAST_MS), target = s.moving ? TARGET_MOVING_MS : TARGET_REST_MS, slot = slotOf(s.work, s.key, s.moving);
+    const took = Math.max(now - s.at - this.period, s.thread, COST_LEAST_MS), target = s.moving ? TARGET_MOVING_MS : TARGET_REST_MS, slot = slotOf(s.work, s.key, s.moving);
     // (A job smaller than it might be, for want of work, shows nothing of how big a job may be when it lands in time.)
     const full = s.units * GROW > s.asked, next = took <= target ? (full ? s.units * GROW : this.units(s.work, s.key, s.moving)) : (s.units * target) / took;
     this.size.set(slot, Math.max(next, FLOOR[s.work]));

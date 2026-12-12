@@ -20,6 +20,8 @@ export const BOOK = {
   jobs: { plate: 'job plate', ground: 'job ground', detail: 'job detail', readback: 'job readback', program: 'job program', beat: 'job beat' },
   /** ms of the page's thread spent making and sending a job, by kind (a card that makes the thread wait for its work shows it here, not in the fence's time). */
   sendMs: { plate: 'send ms plate', ground: 'send ms ground', detail: 'send ms detail', readback: 'send ms readback', program: 'send ms program', beat: 'send ms beat' },
+  /** The work the jobs held, by kind of job that has a size (pixels of plates and of the beat, bytes of ground and detail). */
+  units: { plate: 'units plate', ground: 'units ground', detail: 'units detail', beat: 'units beat' },
   /** Jobs that landed on the next frame, the one after, the third, later (the GPU time a card can give). */
   landed: ['landed 1', 'landed 2', 'landed 3', 'landed more'],
   /** Pixels of plates drawn (a count; the log says megapixels a second). */

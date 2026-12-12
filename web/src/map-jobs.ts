@@ -48,6 +48,7 @@ export function landJob(st: MapState): boolean {
 function sentJob(st: MapState, gpu: HeldGpu, began: number, kind: JobKind, whole: Job['whole'] = [], cost: Sent | null = null, fence = gpu.job()): Job {
   spend(BOOK.jobs[kind], 1);
   spend(BOOK.sendMs[kind], performance.now() - began);
+  if (cost) { cost.thread = performance.now() - began; spend(BOOK.units[cost.work], cost.units); }
   return { kind, fence, frame: st.frames, whole, cost };
 }
 
