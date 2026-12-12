@@ -133,8 +133,6 @@ export const SIGN_ICON_SIDE = 96;
 export const SIGN_GLYPHS = 13;
 /** The glyphs a sign's members take at most, packed in one number in base `SIGN_GLYPHS + 1` (sign-list.ts, signs.wgsl). */
 export const SIGN_GLYPHS_MOST = 4;
-/** The signs of one row of the signs' data texture (signs.wgsl). */
-export const SIGNS_ACROSS = 256;
 /** The texels a sign takes in the signs' data texture (signs.wgsl). */
 export const SIGN_TEXELS = 3;
 /** The side of a badge's icon, css px (signs.wgsl, sign-list.ts). */
@@ -143,8 +141,6 @@ export const SIGN_PX = 22.0;
 export const SIGN_FADE_S = 1.0;
 /** A sign moves to its new place over this many real seconds (signs.wgsl, sign-list.ts). */
 export const SIGN_MOVE_S = 1.2;
-/** The segments of one row of the lines' data texture (lines.wgsl, line-list.ts). */
-export const LINES_ACROSS = 256;
 /** The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts). */
 export const LINE_TEXELS = 4;
 /** The class of a line that is the way a lot of members walks to another cell at a faster gear (lines.wgsl, treks.ts). */

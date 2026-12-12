@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 51] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 49] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
@@ -71,12 +71,10 @@ const PAGE_NUMBERS: [(&str, &str, Number); 51] = [
         "The glyphs a sign's members take at most, packed in one number in base `SIGN_GLYPHS + 1` (sign-list.ts, signs.wgsl).",
         Number::Whole(4),
     ),
-    ("SIGNS_ACROSS", "The signs of one row of the signs' data texture (signs.wgsl).", Number::Whole(256)),
     ("SIGN_TEXELS", "The texels a sign takes in the signs' data texture (signs.wgsl).", Number::Whole(3)),
     ("SIGN_PX", "The side of a badge's icon, css px (signs.wgsl, sign-list.ts).", Number::Real(22.0)),
     ("SIGN_FADE_S", "A sign fades in, or out, over this many real seconds (signs.wgsl, sign-list.ts).", Number::Real(1.0)),
     ("SIGN_MOVE_S", "A sign moves to its new place over this many real seconds (signs.wgsl, sign-list.ts).", Number::Real(1.2)),
-    ("LINES_ACROSS", "The segments of one row of the lines' data texture (lines.wgsl, line-list.ts).", Number::Whole(256)),
     ("LINE_TEXELS", "The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts).", Number::Whole(4)),
     ("LINE_TREK", "The class of a line that is the way a lot of members walks to another cell at a faster gear (lines.wgsl, treks.ts).", Number::Whole(0)),
     ("LINE_PATH", "The class of a line that is a path inside a square (lines.wgsl, line-list.ts).", Number::Whole(1)),
