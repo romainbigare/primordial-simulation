@@ -74,7 +74,7 @@ class Run {
   /** Cover, versions and slots of the frame, asserted; the softness recorded. */
   check(sc, record) {
     const { g, store } = this, root = P.cellsInView(g, sc, g.meta.depths[0]);
-    if (!root.every(p => store.best(p, this.shown) !== null)) { this.veil++; return; }
+    if (!root.every(p => store.best(p, this.shown) !== null)) { if (record) this.veil++; return; }
     const allowed = new Set(this.old === null ? [this.shown] : [this.shown, this.old]);
     let soft = [0, 0, 0, 0];
     for (const v of allowed) {
@@ -189,7 +189,7 @@ export function table(results) {
 export function playAll(sizes, speeds) { return sizes.flatMap(size => speeds.flatMap(mp => scenarios(size).map(sc => ({ ...play(size, sc, mp), size, mp })))); }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
-  const results = playAll([32, 128], [2, 6, 20]);
+  const results = playAll([32, 128], [0.05, 0.15, 0.4]);
   console.log(table(results));
   for (const r of results) for (const v of r.violations) console.log(`${r.name} (${r.size}, ${r.mp} MP): ${v}`);
 }
