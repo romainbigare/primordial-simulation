@@ -12,7 +12,7 @@
 // a reach. Foam is white water's lace (tex.wgsl `foam_read`): a share s of the water white covers the texels of the lace
 // over 1 - s, softened over `FOAM_SOFT` of it either side, so its mean is s at any zoom; its light varies by `FOAM_TONE`
 // of the lace's own.
-const POOL_MSS = 0.003; const RIFFLE_MSS = 0.045;
+const POOL_MSS = 0.01; const RIFFLE_MSS = 0.045;
 const FLOW_CYCLE_M = 2.0; const FLOW_CYCLES = 716.0; const PACE_ROUGH = 1.0; const PACE_FAST = 2.0; const FLOW_COPY_M = vec2f(1.37, 2.71);
 const FOAM_SOFT = 0.12; const FOAM_TONE = 0.6;
 // White water is broken water that the flow draws out: each cell of the lace is drawn smeared down the flow, `FOAM_SMEAR_M` m

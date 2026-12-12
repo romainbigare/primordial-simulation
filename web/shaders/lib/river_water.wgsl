@@ -9,6 +9,8 @@ const WAKE = 0.45; const WAKE_SLOW = 0.3;
 // water's absorption and backscatter (`inland_optics`'s k): the particles scatter most of the light on forwards, blurring the image
 // without darkening it (the beam attenuation of natural water is some 3 to 10 times its backscatter-plus-absorption; from memory).
 const FORWARD_SCATTER = 3.0;
+// Share of the sky's light that the ripples of calm water mirror to the eye where they tilt to the sun's side (a glint, not a mirror).
+const RUNNING_SKY = 0.03;
 // The light pass's moving light (the waves' and the foam's) plays over `STONE_WATERED` of the face of a stone in the water: the
 // part of it under the surface and its wet foot.
 const STONE_WATERED = 0.35;
@@ -72,6 +74,9 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
     let bed = BED_SHOWN * wet_gravel(soaked_bed) * gravel_patches(p.e) * mix(1.0, surf.caustic, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
     water = painted_through(bed, river_seen(p.depth, mix(MEAN_REL, w.x, shaped), p.e), surf.g * calm, surf.hidden * calm, o) * (1.0 + EDGE_LIGHT * w.y);
   }
+  // Water that is not white mirrors the sky in its ripples: up to `RUNNING_SKY` of the sky's colour where its surface tilts to
+  // the sun's side, none where it tilts away (a ripple's slope in units of a pool's own, `POOL_MSS`).
+  water += RUNNING_SKY * SKY * smoothstep(-1.0, 1.0, dot(surf.g * calm, LIGHT.xy) / (sqrt(0.5 * POOL_MSS) * length(LIGHT.xy))) * (1.0 - surf.foam);
   water = mix(water, FOAM_RGB * lit * surf.tone, surf.foam);
   // What of the pixel is water that moves: its surface's light is all of the water's colour that the light pass changes.
   var moves = select(0.0, (1.0 + EDGE_LIGHT * w.y) * (1.0 - surf.foam), styled());
