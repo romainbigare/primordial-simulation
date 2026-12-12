@@ -45,10 +45,11 @@ export function stopPictures(st: MapState): void {
   st.sharpening = null;
 }
 
-/** Show on the screen pictures `pics` (those of this look, in order, each over the last) where the camera puts the
- * squares they hold now, over the map's background; the sharp picture being drawn of the view before is stopped. A
- * keyframe still coming in (`present`) goes on coming in over what it came in over, moved alike, at the next frames. */
-export function showMoved(st: MapState, gpu: HeldGpu, pics: (Pic | null)[]): void {
+/** Show on the screen the last picture (with the pictures behind it where it leaves the map in view bare, `compose`) where
+ * the camera puts the squares it holds now, over the map's background; the sharp picture being drawn of the view
+ * before is stopped. A keyframe still coming in (`present`) goes on coming in over what it came in over, moved alike, at
+ * the next frames. */
+export function showMoved(st: MapState, gpu: HeldGpu): void {
   stopPictures(st);
   schedule.cancel(st.fadeFrame);
   const look = st.lookKey(), f = st.fade, a = faded(st);
@@ -57,7 +58,7 @@ export function showMoved(st: MapState, gpu: HeldGpu, pics: (Pic | null)[]): voi
     st.redraw();
   } else {
     st.fade = null;
-    compose(st, gpu, pics.filter((p): p is Pic => p?.look === look), 1);
+    compose(st, gpu, st.last?.look === look ? [st.last] : [], 1);
   }
   gpu.submit();
 }

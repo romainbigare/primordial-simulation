@@ -39,15 +39,23 @@ const KEYS_MOST = 6, KEY_BUDGET = 0.25;
 const BARE_SHARE = 0.15;
 
 /** Whether one of pictures `pics` of this look covers the map in view (its copies at `xs`, css px), but for up to
- * `BARE_SHARE` of the view bare at each side, at least as sharp as a frame drawn anew as the view moves would be
- * (`moveScale`). */
-export function coversView(st: MapState, pics: (Pic | null)[], xs: number[]): boolean {
-  const { s, ox, oy } = st.cam, look = st.lookKey(), least = st.drawnDpr() * moveScale(st);
+ * `BARE_SHARE` of the view bare at each side, holding at least `least` px of the screen a css px (by default as many
+ * as a frame drawn anew as the view moves would, `moveScale`). */
+export function coversView(st: MapState, pics: (Pic | null)[], xs: number[], least = st.drawnDpr() * moveScale(st)): boolean {
+  const { s, ox, oy } = st.cam, look = st.lookKey();
   const x0 = Math.max(0, xs[0]), x1 = Math.min(st.cv.clientWidth, xs[0] + xs.length * st.w * s);
   const y0 = Math.max(0, oy), y1 = Math.min(st.cv.clientHeight, oy + st.h * s);
   const bx = BARE_SHARE * st.cv.clientWidth + 1, by = BARE_SHARE * st.cv.clientHeight + 1;
   return pics.some(p => p !== null && p.look === look && p.t.w / (p.w * s) >= least
     && ox + p.x * s <= x0 + bx && ox + (p.x + p.w) * s >= x1 - bx && oy + p.y * s <= y0 + by && oy + (p.y + p.h) * s >= y1 - by);
+}
+
+/** Whether the last picture, moved to the camera as the view rests, shows the view at least as sharp as a frame drawn
+ * whole at `pace.share` of the screen's pixels would (and covers it, `coversView`): then that frame is not drawn, so the
+ * screen never shows a softer picture of the view than it did, and the sharp picture (map-sharpen.ts) is begun at once.
+ * Only where the map is drawn at fewer pixels than the screen's: elsewhere a frame drawn whole is the sharp one. */
+export function keepsLast(st: MapState, xs: number[]): boolean {
+  return st.pace.share < 1 && coversView(st, [st.last], xs, st.drawnDpr() * st.pace.share);
 }
 
 /** How many keyframes a blend has: as many as the card draws whole in `KEY_BUDGET` of the time it takes (at most

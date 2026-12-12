@@ -1,6 +1,8 @@
 // The signs of the flow on a channel's water (river_spots.wgsl `river_spots`): how broken its surface is, its white water, and
-// how fast it runs (its surface's waves and foam slide down it, river_water.wgsl `running_surface`). A pool's water
-// lies smooth, `POOL_ROUGH` as broken as a riffle's, and the water calms towards its banks, by `EDGE_CALM` at its edge.
+// how fast it runs (its surface's waves and foam slide down it, river_water.wgsl `running_surface`). Water breaks where
+// the bed's stones stand up into it: by the size of the stones against the water's depth there (`STEP_ROUGH`), so a deep
+// pool lies smooth and a shallow riffle breaks. A pool's water, below a step or against a bend's outer bank, lies smooth, `POOL_ROUGH` as
+// broken as a riffle's, and the water calms towards its banks, by `EDGE_CALM` at its edge.
 // The steps' white water is laid along the channel's own line (`Tiled.along`) and across its water, fixed in the world
 // and coming again after the length a place along a channel is kept modulo (rock_channel.wgsl `noise_reach`).
 const POOL_ROUGH = 0.25; const EDGE_CALM = 0.5;
@@ -28,10 +30,11 @@ const STEP_SPAN = vec2f(0.6, 1.6); const STEP_OFF = 0.6; const STEP_SPAN_SOFT = 
 const STEP_EDGE_M = 0.4; const STEP_FADE = 0.2; const STEP_TAIL = 2.0; const STEP_CALM = vec2f(1.0, 3.0);
 const STEP_BACK = 4;
 const STEP_POOL = 0.6; const POOL_CALM = 0.8;
-// A step breaks white as far as its stones stand up into the flow: from stones `STEP_ROUGH.x` of the water's depth at
-// its middle, all from `STEP_ROUGH.y` (a step is as high as its largest stones; from memory), by up to `FOAM_STEEP`.
-// Steeper than `CASCADE_SLOPE.x` the reach is a cascade, white between its steps too, by up to `CASCADE_FOAM` from
-// `CASCADE_SLOPE.y` (cascades lie above a slope of about 0.1: Montgomery and Buffington 1997).
+// A step breaks white as far as its stones stand up into the flow: from stones `STEP_ROUGH.x` of the water's depth where
+// it runs, all from `STEP_ROUGH.y` (a step is as high as its largest stones; from memory), by up to `FOAM_STEEP`.
+// Steeper than `CASCADE_SLOPE.x` the reach is a cascade, white between its steps too (not in the pool below a step),
+// over up to `CASCADE_FOAM` of its water from `CASCADE_SLOPE.y` (cascades lie above a slope of about 0.1: Montgomery
+// and Buffington 1997): the share of the water that is white, in patches of lace with gaps between (running.wgsl `foam_lace`).
 const STEP_ROUGH = vec2f(0.15, 0.6); const FOAM_STEEP = 0.9; const CASCADE_SLOPE = vec2f(0.08, 0.15); const CASCADE_FOAM = 0.45;
 // The streams of the world's random numbers of the steps' lines, the steps and the runs without steps.
 const FLOW_WAVE = 76; const FLOW_STEP = 77; const FLOW_RUN = 82; const FLOW_STEP_LINE = 9174;
@@ -70,28 +73,32 @@ fn steps_of(a: f32, x: f32, half: f32, cell: f32, spacing: f32, e: f32) -> vec2f
   return out;
 }
 
+// How broken the surface is where stones break it by `rough` (0..1), in water calm `calm` (0..1: a pool) at the share `x` of the way across.
+fn broken(rough: f32, calm: f32, x: f32) -> f32 { return mix(POOL_ROUGH, 1.0, rough * (1.0 - calm)) * (1.0 - EDGE_CALM * x * x); }
+
 // The signs of the flow seen at `e` m a pixel, `along` m along the channel's line, the share `x` of the way across
 // its water from its middle to its outer edge (-1 at its inner edge), on the channel `c` (rock_channel.wgsl `channel_at`) of a
-// reach of steepness `steep`, 0..1, and slope `fall` (rise over run), whose flow moves stones of `stone` m: how broken
-// its surface is, 0..1, the share of white water, and how fast and shallow the water runs there, 0..1.
-fn flow_signs(e: f32, along: f32, x: f32, c: Channel, steep: f32, fall: f32, stone: f32) -> vec3f {
-  let riffle = 1.0 - c.bend;
+// reach of steepness `steep`, 0..1, and slope `fall` (rise over run), whose flow moves stones of `stone` m, the water
+// `depth` m deep at the pixel: how broken its surface is, 0..1, the share of white water, and how fast and shallow the
+// water runs there, 0..1.
+fn flow_signs(e: f32, along: f32, x: f32, c: Channel, steep: f32, fall: f32, stone: f32, depth: f32) -> vec3f {
   let mid = 1.0 - x * x;
-  var f = vec3f(mix(POOL_ROUGH, 1.0, max(riffle, steep)) * (1.0 - EDGE_CALM * x * x), 0.0, steep);
+  let rough = ease(STEP_ROUGH.x, STEP_ROUGH.y, stone / max(depth, 1e-3));
+  var f = vec3f(broken(rough, c.bend, x), 0.0, steep);
   // (The widest water of the widest bed does not show its steps in a draw from far (draw.wgsl `least_e`): rock.wgsl
   // `BED_MOST_M`.)
   if (unseen(BED_MOST_M)) { return f; }
   let shown = shows_at(2.0 * STEP_EDGE_M, e);
   if (shown <= 0.0) { return f; }
   let stepped = ease(STEP_SLOPE.x, STEP_SLOPE.y, fall);
-  let rough = ease(STEP_ROUGH.x, STEP_ROUGH.y, stone / max(BED_MIDDLE * c.mean, 1e-3));
   if (stepped > 0.0 && rough > 0.0) {
     // The steps of the two cell sizes about the reach's own, blended.
     let spacing = clamp(STEP_JUDD.x * pow(fall, -STEP_JUDD.y), 2.0 * STEP_WIDTHS.x * c.bed, 2.0 * STEP_WIDTHS.y * c.bed);
     let size = log2(STEP_CELL * spacing);
     let a = along + STEP_WAVE * spacing * noise_reach(along, STEP_WAVE_M, 1.5 * x, FLOW_WAVE);
     let s = mix(steps_of(a, x, c.water, exp2(floor(size)), spacing, e), steps_of(a, x, c.water, exp2(floor(size) + 1.0), spacing, e), fract(size));
-    let cascade = CASCADE_FOAM * ease(CASCADE_SLOPE.x, CASCADE_SLOPE.y, fall) * mid;
+    let cascade = CASCADE_FOAM * ease(CASCADE_SLOPE.x, CASCADE_SLOPE.y, fall) * mid * (1.0 - s.y);
+    f.x = broken(rough, max(c.bend, stepped * s.y), x);
     f.y = shown * stepped * rough * max(FOAM_STEEP * s.x * sqrt(mid), cascade);
     f.z = steep * (1.0 - POOL_CALM * stepped * s.y);
   }

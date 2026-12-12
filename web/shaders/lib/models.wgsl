@@ -192,17 +192,22 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
 
 // A texel's cover `a` of sprite s drawn `dense` times as dense: the share of `dense` layers of it that a ray meets, so a
 // sprite held narrower than its crown (by its height or its reach, `model_fit`) still covers its crown's ground, as the
-// field far away counts it (lattices.ts `marksOf`), and is not squeezed. A tree's then shows where that passes a half,
-// over `TREE_EDGE` either way (its mips keep the share of its texels that show, detail-worker.ts `keepShown`), so a crown of
-// fine leaves far away keeps its cover and its edge and does not fade into a haze of half-covered texels. A sprite
-// `px` pixels across shows its cover so only from `SHARP_PX`.y pixels, not at all under `.x`: there its mip is a texel or
-// two across, its cover there is its share of the box, and a share pushed past a half fills the whole box (a narrow
-// young tree drawn as a solid bar).
-const TREE_EDGE = 0.25; const SHARP_PX = vec2f(3.0, 6.0);
+// field far away counts it (lattices.ts `marksOf`), and is not squeezed. A tree's then shows where that passes a half
+// (its mips keep the share of its texels that show, detail-worker.ts `keepShown`), so a crown of fine leaves far away
+// keeps its cover and its edge and does not fade into a haze of half-covered texels. The edge is as wide as the cover
+// changes over a pixel: where a texel spans `m` pixels its cover (read linearly) climbs by `1 / m` a pixel across a texel's
+// step, so the band the edge passes over is `TREE_EDGE_PX / m` either way of a half, which is a pixel wide at any
+// magnification (the alpha-test sharpening of Castaño 2010, with the derivative worked out from the sprite's scale, as
+// no derivative of a read in the marks' loops is allowed): crisp, not stepped by texels; and at most `TREE_EDGE` either
+// way, from a texel a pixel or smaller. A sprite `px` pixels across shows its cover so only from `SHARP_PX`.y pixels, not
+// at all under `.x`: there its mip is a texel or two across, its cover there is its share of the box, and a share pushed
+// past a half fills the whole box (a narrow young tree drawn as a solid bar).
+const TREE_EDGE = 0.25; const TREE_EDGE_PX = 0.5; const SHARP_PX = vec2f(3.0, 6.0);
 fn dense_cover(s: i32, a: f32, dense: f32, px: f32) -> f32 {
   let d = layered_cover(a, dense);
   if (s >= TREES) { return d; }
-  return mix(d, smoothstep(0.5 - TREE_EDGE, 0.5 + TREE_EDGE, d), ease(SHARP_PX.x, SHARP_PX.y, px));
+  let edge = min(TREE_EDGE, TREE_EDGE_PX / max(model_magnified(s, 1.0 / px), 1.0));
+  return mix(d, smoothstep(0.5 - edge, 0.5 + edge, d), ease(SHARP_PX.x, SHARP_PX.y, px));
 }
 
 // A clump's sprites at a pixel gathered front to back are taken as covering it from this much cover on (the ones behind
