@@ -5,6 +5,7 @@
 // the first members of the eater slot that stand in the square both before and after.
 // The counts are whole (`wholeMembers`): a kill's members are its floor and one more with the probability of the fraction (a hash of the
 // cell, the slots and the month), never rounded up (CLAUDE.md 3.2).
+import { seedOf, unit } from './seed';
 
 /** The members of prey group `preyGroup` of cell `cell` that eater group `eaterGroup` of the same cell killed in the last month
  * (view/src/herds.rs): a group is a slot's adults (0 to the slots - 1) or its young (the slots on). */
@@ -22,23 +23,11 @@ export interface KillSlot { row: number; slot: number; was: number; is: number; 
  * the hunter's, the rank of each in that square. */
 export interface KillPair { square: number; preyRow: number; hunterRow: number; preyRank: number; hunterRank: number }
 
-/** A number 0..1 of the numbers `n` (a hash that mixes them all). */
-export function unitOf(...n: number[]): number {
-  let x = 0x9e3779b9;
-  for (const v of n) {
-    x = Math.imul(x ^ (v | 0), 0x85ebca6b);
-    x ^= x >>> 13;
-    x = Math.imul(x, 0xc2b2ae35);
-    x ^= x >>> 16;
-  }
-  return (x >>> 0) / 4294967296;
-}
-
 /** The whole members of a record of `members` (a real count): its floor, and one more with the probability of its fraction (a hash
  * of `key`), never rounded up (CLAUDE.md 3.2). */
 export function wholeMembers(members: number, ...key: number[]): number {
   const whole = Math.floor(members);
-  return whole + (unitOf(...key) < members - whole ? 1 : 0);
+  return whole + (unit(seedOf(...key), 0) < members - whole ? 1 : 0);
 }
 
 /** The kills `records` of cell `cell` of `squares` squares, among its slots `slots` (of `groups` slots each of adults and young), for
@@ -62,7 +51,7 @@ export function assignKills(cell: number, squares: number, records: TakerKill[],
     const prey = row(rec.preyGroup % groups), eater = row(rec.eaterGroup % groups);
     if (!prey || !eater) continue;
     let n = wholeMembers(rec.members, cell, rec.preyGroup, rec.eaterGroup, month, 1);
-    let j = Math.floor(unitOf(cell, rec.preyGroup, rec.eaterGroup, month, 2) * squares);
+    let j = Math.floor(unit(seedOf(cell, rec.preyGroup, rec.eaterGroup, month), 2) * squares);
     const preyKilled = count(killed, prey.row), hunters = count(hunting, eater.row);
     while (n > 0 && pairs.length < most) {
       let found = -1;

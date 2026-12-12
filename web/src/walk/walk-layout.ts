@@ -2,7 +2,7 @@
 // the middle, a group at the water stands along the bank. A member's offset is a function of its rank alone, so it never moves as the
 // count changes. The members of a group follow each other by fours: of every four, the first leads and the others stand within a few
 // lengths of it (a mother and her young, a pair at a time), so a body born stands up beside a member that is there.
-import { unit } from './walk-seed';
+import { unit } from '../seed';
 import { Company } from './walk-kinds';
 import type { V2 } from './walk-types';
 

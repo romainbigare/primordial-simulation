@@ -7,7 +7,7 @@
 import { Activity, Body, Nav, V2 } from './walk-types';
 import { Company, KindOf, canMove, drinksADay, foragePace, forageShare } from './walk-kinds';
 import { Layout, Shore, regroupM } from './walk-layout';
-import { unit } from './walk-seed';
+import { unit } from '../seed';
 import { Day, WINDOWS_SHARE } from './walk-day';
 import { Creep, PATH_BUDGET_MS, Places, TAU } from './walk-places';
 import { BOUT_EXP, GroupSpec, LEG_S } from './walk-spec';

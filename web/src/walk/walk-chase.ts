@@ -10,7 +10,7 @@ import type { Body, MotionKey, Nav, V2 } from './walk-types';
 import type { WalkGroup } from './walk-group';
 import { slowWalkMs, strideM } from './walk-gait';
 import { FADE_S } from './walk-census';
-import { unit } from './walk-seed';
+import { unit } from '../seed';
 import { Leg, Piece, Ramp, Route, STEADY, advance, apart, arcAt, headingAt, legPlace, legsOf, pointAt, routeOf, timeAlong } from './walk-route';
 
 /** A body of a scene: its group, its rank in it, and the top sprint of its slot, m/s (`SlotLife.sprintMs`). */

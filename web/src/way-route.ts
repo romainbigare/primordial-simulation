@@ -8,7 +8,7 @@
 // changes (`reset`); a search makes no object but its answer. Pure: the same ground and places give the same way.
 import { climbRatio } from './walk/walk-nav-law';
 import { BestFirst, SEARCH_STEPS, SearchBuffers } from './walk/walk-search';
-import { unit } from './walk/walk-seed';
+import { unit } from './seed';
 import type { V2 } from './walk/walk-types';
 
 /** The nodes to a square's side. */
@@ -22,7 +22,7 @@ const ROUTE_OPENS_MOST = 40000;
 const ROUTE_ROUGH = 3, ROUTE_PATCH_NODES = 5;
 /** Of the nodes of a way one in this many is a point of its line (and every node beside a wall, so the line keeps off the liquid). */
 const ROUTE_THIN = 3;
-/** The stream of a node's roughness (walk-seed.ts `unit`). */
+/** The stream of a node's roughness (seed.ts `unit`). */
 const ROUTE_ROUGH_STREAM = 83;
 /** Standing liquid deeper than this is a wall, m (a body of any kind wades less: walk-nav.ts reads each body's own height near). */
 const ROUTE_WADE_M = 0.3;
