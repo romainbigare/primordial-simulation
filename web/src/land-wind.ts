@@ -4,8 +4,8 @@ import { Gpu, Texture } from './gpu';
 import { World, decode } from './data';
 import { half } from './canopy';
 
-/** The most winds of frames before that are kept on the GPU (`LandWind.past`): one to each picture that may be shown with
- * its moving water (the pictures drawn whole and the sharp ones, each in turn, map-state.ts `PICTURE_TURNS`). */
+/** The most winds of frames before that are kept on the GPU (`LandWind.past`): one to each version of plates that may be shown with
+ * its moving water (map-version.ts). */
 const PAST_WINDS = 6;
 
 export class LandWind {

@@ -573,16 +573,15 @@ and the sea's waves travel with the world's wind, at every zoom where the water 
 pixel, `web/src/land.ts`): the picture is the style's own (its ripples, the wind's gusts and the sea's swell), each
 drifting along the wind at the speed of its waves, two copies blended so the pattern changes as it slides; and on a
 channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
-drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside the picture, in two more targets, the share of each
+drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside each plate that holds moving water, in two layers of the plates' water arrays, the share of each
 pixel that is moving water and a few bytes that say which surface it is. At each beat of the page's one real-time timer
 (`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
-light the picture was drawn at away and puts its light now in its place, over those pixels alone, by the share of the
+light the plate was drawn at away and puts its light now in its place, over those pixels alone, by the share of the
 water's light that shows through the plant cover drawn over it (the cover blends its alpha into the first target too: a
-shadow darkens the change, a crown hides it); the map is not drawn again. Both read the same function of the same bytes, so a picture drawn at a time and the picture moved to that time
-agree; so the pass reads the wind each picture was drawn with, never a later frame's (`land.ts` `stillBinds`). Every
-frame that shows pictures on the screen lights each of them so (`map.ts` `lit`): while the world plays and
-its keyframes fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
-the page is hidden, no moving water is in view, the view moves or the card cannot keep up (`WaterPace`, `pace.ts`). The animals' beat follows the same rule: while a body that steps is at least 12 pixels long the live layer beats at up to 30 a second, stepped down by the time a beat takes (`GaitPace`, `pace.ts`); where no body moves it beats when the next key begins or ends; where the map is drawn at fewer pixels than the screen's it beats at the slowest step (`creatures.ts` `moving`, `slow`).
+shadow darkens the change, a crown hides it); the plate is not drawn again. The light is drawn into a layer of the plates' colour array of its own (`PlateArrays.takeLit`), which the screen shows in place of the plate. Both read the same function of the same bytes, so a plate drawn at a time and the plate moved to that time
+agree; so the pass reads the wind each plate was drawn with, never a later frame's (`land.ts` `stillBinds`). The plates in view that hold moving water are lit in one job when their light is older than a step (`beatJob`, `web/src/map-jobs.ts`): while the world plays and
+its versions fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
+the page is hidden, no moving water is in view or the card cannot keep up (`WaterPace`, `pace.ts`). The animals' beat follows the same rule: while a body that steps is at least 12 pixels long the live layer beats at up to 30 a second, stepped down by the time a beat takes (`GaitPace`, `pace.ts`); where no body moves it beats when the next key begins or ends; where the map is drawn at fewer pixels than the screen's it beats at the slowest step (`creatures.ts` `moving`, `slow`).
 
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
 program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),

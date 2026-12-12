@@ -8,7 +8,7 @@ struct Cover {
   // The draw's corner in the world, m from the map's north-west corner; metres a device pixel; w is not read.
   corner: vec4f,
   // The metres a pixel of the screen takes, which the detail drawn is chosen by (x; the target's pixel may be larger
-  // while the map is drawn at fewer pixels, web/src/pace.ts `SCALES`), and how many times as steep the map reads the
+  // where a plate is drawn at the pixels of its own texel, web/src/plate-draw.ts), and how many times as steep the map reads the
   // tiles' slope (y; colour.wgsl `Earth.look`.x, web/src/land.ts `slopeRead`).
   seen: vec4f,
   // The reflectance of the walls the cover builds: its stems (wasm `meta`); and the kinds a square holds (the world's
