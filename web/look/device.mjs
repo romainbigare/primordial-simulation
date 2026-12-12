@@ -2,10 +2,13 @@
 // headless browser: the owner's world is pushed into the page, scripted fingers (synthetic pointer events on the map's
 // canvas, the path a finger takes: web/src/map-pointer.ts) pan and pinch it, the page logs every animation frame and
 // what the map shows, and the hub takes screenshots meanwhile. It writes the log, a JSON summary, a text report and a
-// contact sheet. One session a run, always deleted at the end (it uses paid minutes).
+// contact sheet. One session a run, always deleted at the end (it uses paid minutes). `--device NAME` asks for that
+// model alone and ends the session at once if the hub gives another, so a run before a change and a run after it are of
+// one phone.
 //
 //   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--local yes]
-//        [--devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y] [--settle SECONDS] [--os 18]
+//        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
+//        [--settle SECONDS] [--os 18]
 //   node web/look/device.mjs --analyse DIR [--top Y]
 //
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
@@ -61,7 +64,7 @@ function args() {
 // ---------------------------------------------------------------- the browser behind it all
 
 /** The real phone through the hub: `exec` runs a script (the body of a function, `arguments` its args) in the page. */
-async function hubBackend(devices, platformVersion) {
+async function hubBackend(devices, platformVersion, pinned) {
   const call = async (method, path, body, ms = 180e3) => {
     const r = await fetch(HUB + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ms) });
     const text = await r.text();
@@ -79,6 +82,8 @@ async function hubBackend(devices, platformVersion) {
       log(`session ${id} on ${JSON.stringify({ n: device.deviceName ?? device['appium:deviceName'], v: device.platformVersion })} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       const ua = await call('POST', `/session/${id}/execute/sync`, { script: 'return navigator.userAgent', args: [] });
       if (!/iPhone/.test(ua)) { log(`not an iPhone: ${ua}`); await call('DELETE', `/session/${id}`).catch(() => {}); id = null; continue; }
+      const model = device.deviceName ?? device['appium:deviceName'];
+      if (pinned && model !== pinned) { log(`asked for ${pinned}, the hub gave ${model}: session ended`); await call('DELETE', `/session/${id}`).catch(() => {}); id = null; continue; }
       break;
     } catch (e) { log(`${name}: ${e.message}`); if (id) await call('DELETE', `/session/${id}`).catch(() => {}); id = null; }
   }
@@ -151,14 +156,14 @@ function lib() {
     st.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; st.fitted = false; m.invalidate();
     return s;
   };
-  D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, share: st.pace.share, fullMs: st.pace.fullMs, programs: m.programsMade() });
+  D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
   D.run = spec => {
-    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], share: [], full: [], k: [], cov: [], sharp: [], pic: [], tex: [], rings: [], whole: [], floor: [], fills: [], f: [] };
+    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], jobs: [], fences: [] };
     const long = [];
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
     const rect = rectOf(), t0 = performance.now(), epoch = Date.now();
     const finger = { x: -1, y: -1, spread: -1 };
-    let active = null, id = 1000 * ((D.runs = (D.runs ?? 0) + 1)), late = 0, due = 0, over = false, prevLast = null, prevTex = null, sent = 0;
+    let active = null, id = 1000 * ((D.runs = (D.runs ?? 0) + 1)), late = 0, due = 0, over = false, sent = 0, read = null, readAt = -1;
     const fire = (type, pid, p, primary) => {
       sent++;
       cv.dispatchEvent(new PointerEvent(type, { pointerId: pid, pointerType: 'touch', isPrimary: primary, clientX: rect.x + p[0], clientY: rect.y + p[1], bubbles: true, cancelable: true, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1 }));
@@ -185,16 +190,13 @@ function lib() {
       if (t >= spec.ms) { release(); over = true; clearInterval(timer); }
     };
     const frame = ts => {
-      const cam = st.cam, last = st.last, vw = cv.clientWidth / cam.s, vh = cv.clientHeight / cam.s, vx = -cam.ox / cam.s, vy = -cam.oy / cam.s;
-      L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread); L.share.push(st.pace.share); L.full.push(st.pace.fullMs);
-      if (last) {
-        const ix = Math.max(0, Math.min(last.x + last.w, vx + vw) - Math.max(last.x, vx)), iy = Math.max(0, Math.min(last.y + last.h, vy + vh) - Math.max(last.y, vy));
-        L.k.push(last.t.w / (last.w * cam.s)); L.cov.push((ix * iy) / (vw * vh));
-      } else { L.k.push(0); L.cov.push(0); }
-      L.sharp.push(last && last.t === st.sharp ? 1 : 0);
-      L.pic.push(last !== prevLast ? 1 : 0); L.tex.push(last && last.t !== prevTex ? 1 : 0); prevLast = last; prevTex = last ? last.t : null;
-      L.rings.push(st.rings.filter(Boolean).length); L.whole.push(st.whole ? 1 : 0); L.floor.push(st.floor ? 1 : 0); L.fills.push(st.fills.length);
-      L.f.push((st.sharpening ? 1 : 0) | (st.resting ? 2 : 0) | (st.gpuDue ? 4 : 0) | (st.fade ? 8 : 0) | (st.waitingCard ? 16 : 0) | (st.liveWaiting ? 32 : 0));
+      const cam = st.cam, composed = e.composed();
+      // (What the screen shows changes only when a frame is composed: the cover is read then, not at every animation frame.)
+      if (composed !== readAt) { read = e.reads(); readAt = composed; }
+      L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread);
+      const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
+      L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); L.set.push(read.settled ? 1 : 0);
+      L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences);
       if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, sent, epoch, ms: spec.ms }; return; }
       requestAnimationFrame(frame);
     };
@@ -293,20 +295,22 @@ const OPENED = `const e = window.__ew, msg = document.getElementById('msg');
 
 // ---------------------------------------------------------------- measuring
 
-/** Frame statistics of the frames of log `L` in [a, b) ms. */
-function stats(L, a, b) {
-  const idx = []; for (let i = 0; i < L.t.length; i++) if (L.t[i] >= a && L.t[i] < b) idx.push(i);
-  const gaps = idx.slice(1).map((i, j) => L.t[i] - L.t[idx[j]]), at = f => idx.map(i => L[f][i]);
+/** Frame statistics of the frames of log `L` in the time ranges `ranges` (each [a, b) ms; the gaps are within a range). */
+function stats(L, ranges) {
+  const parts = ranges.map(([a, b]) => L.t.map((t, i) => i).filter(i => L.t[i] >= a && L.t[i] < b)), idx = parts.flat();
+  const ms = ranges.reduce((n, [a, b]) => n + b - a, 0), at = f => idx.map(i => L[f][i]);
+  const gaps = parts.flatMap(p => p.slice(1).map((i, j) => L.t[i] - L.t[p[j]]));
+  // (A frame is composed where the map's count of composed frames moved since the animation frame before.)
+  const composedAt = parts.map(p => p.filter((i, j) => j > 0 && L.comp[i] !== L.comp[p[j - 1]])), composedGaps = composedAt.flatMap(c => c.slice(1).map((i, j) => L.t[i] - L.t[c[j]]));
   const mean = v => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0), share = v => (v.length ? v.filter(Boolean).length / v.length : 0);
-  const k = at('k').filter(x => x > 0), cov = at('cov');
+  const unc = at('unc'), seconds = ms / 1000, delta = f => parts.reduce((n, p) => n + (p.length ? L[f][p[p.length - 1]] - L[f][p[0]] : 0), 0);
   return {
-    ms: b - a, frames: idx.length, fps: idx.length / ((b - a) / 1000), worstGapMs: Math.max(0, ...gaps),
+    ms, frames: idx.length, fps: idx.length / seconds, worstGapMs: Math.max(0, ...gaps),
     over: Object.fromEntries(GAPS.map(g => [`gap>${g}`, gaps.filter(x => x > g).length])),
-    newPictures: at('pic').filter(Boolean).length, newTextures: at('tex').filter(Boolean).length, sharpShare: share(at('sharp')),
-    pixelsPerCssPx: { min: Math.min(...k), mean: mean(k), max: Math.max(...k) }, coverMin: Math.min(...cov), coverMean: mean(cov), framesNotCovered: cov.filter(x => x < 0.999).length,
-    paceShare: { min: Math.min(...at('share')), max: Math.max(...at('share')) }, fullMs: { min: Math.min(...at('full')), max: Math.max(...at('full')) },
-    ringsMax: Math.max(0, ...at('rings')), wholeShare: share(at('whole')), floorShare: share(at('floor')), fillsMax: Math.max(0, ...at('fills')),
-    sharpeningShare: share(at('f').map(x => x & 1)), restingShare: share(at('f').map(x => x & 2)), fadeShare: share(at('f').map(x => x & 8)),
+    composedFrames: composedAt.reduce((n, c) => n + c.length, 0), composedFps: composedAt.reduce((n, c) => n + c.length, 0) / seconds, worstComposedGapMs: Math.max(0, ...composedGaps),
+    framesUncovered: unc.filter(x => x > 0).length, uncoveredPxMost: Math.max(0, ...unc),
+    softShare: L.soft.map(col => mean(idx.map(i => col[i]))), settledShare: share(at('set')),
+    jobsPerS: delta('jobs') / seconds, fencesPerFrame: idx.length ? delta('fences') / idx.length : 0,
   };
 }
 
@@ -365,7 +369,7 @@ async function main() {
   const worldBytes = readFileSync(snap), pageBytes = pageFile && readFileSync(pageFile);
   log(`world ${snap} ${(worldBytes.length / 1e6).toFixed(2)} MB${pageFile ? `, page ${pageFile} ${(pageBytes.length / 1e6).toFixed(2)} MB` : ', live page'}`);
 
-  const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.devices ? o.devices.split(',') : DEVICES, o.os);
+  const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.device ? [o.device] : o.devices ? o.devices.split(',') : DEVICES, o.os, o.device);
   const base = be.site ?? LIVE, deadline = setTimeout(async () => { log('run time is up: ending the session'); await be.close(); process.exit(2); }, RUN_MOST_MS);
   const onSignal = async () => { await be.close(); process.exit(130); };
   process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
@@ -440,9 +444,10 @@ async function main() {
       if (wait > 0) await sleep(wait);
       const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, 20e3);
       writeFileSync(join(out, `log_${key}.json`), JSON.stringify(res));
+      // (The statistics are made from the log's files, `analyse`, so a run can be read again.)
       summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, worstTimerLateMs: res.late, longTasks: res.long.length ? res.long : undefined,
-        whole: stats(res.L, 0, sc.ms + 50), phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ...stats(res.L, a, b) }])), shots: mine };
-      log(`script ${key}: ${JSON.stringify(summary.scripts[key].whole.over)} worst ${summary.scripts[key].whole.worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
+        phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ms: b - a }])), shots: mine };
+      log(`script ${key}: worst gap ${stats(res.L, [[0, sc.ms + 50]]).worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
     }
     summary.pageErrors = await be.exec('return window.__dev.errors');
     summary.shots = shots;
@@ -458,6 +463,13 @@ async function main() {
 
 /** Sea shares of the screenshots, the contact sheet, the JSON summary and the text report. */
 function analyse(out, summary) {
+  mkdirSync(join(out, 'shots'), { recursive: true });
+  for (const [key, sc] of Object.entries(summary.scripts)) {
+    const { L } = JSON.parse(readFileSync(join(out, `log_${key}.json`), 'utf8')), phases = Object.values(sc.phases), range = p => [p.from, p.from + p.ms], most = Math.max(...phases.map(p => p.from + p.ms));
+    sc.whole = stats(L, [[0, most + 50]]);
+    sc.moving = stats(L, phases.filter(p => p.moving).map(range)); sc.rest = stats(L, phases.filter(p => !p.moving).map(range));
+    for (const p of phases) Object.assign(p, stats(L, [range(p)]));
+  }
   const info = summary.info, shots = summary.shots ?? [], vp = summary.viewport ?? (summary.calib ? viewportIn(summary.calib) : null);
   summary.viewport = vp;
   for (const s of shots) {
@@ -488,13 +500,15 @@ function analyse(out, summary) {
     `sea colour ${info.sea.join(',')}, tolerance ${SEA_TOLERANCE}; band = widest run of columns that are >= ${100 * BAND_SHARE}% sea`, ''];
   for (const [key, sc] of Object.entries(summary.scripts)) {
     lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
-    for (const [n, p] of [['whole', sc.whole], ...Object.entries(sc.phases)]) {
-      lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; new pictures ${p.newPictures}, new textures ${p.newTextures}; sharp ${f(100 * p.sharpShare, 0)}%, px/css px ${f(p.pixelsPerCssPx.min, 2)}..${f(p.pixelsPerCssPx.max, 2)}, cover min ${f(p.coverMin, 2)} (${p.framesNotCovered} frames short), pace ${f(p.paceShare.min, 2)}..${f(p.paceShare.max, 2)}, fullMs ${f(p.fullMs.min, 0)}..${f(p.fullMs.max, 0)}, rings<=${p.ringsMax}, whole ${f(100 * p.wholeShare, 0)}%, floor ${f(100 * p.floorShare, 0)}%, fills<=${p.fillsMax}`);
+    for (const [n, p] of [['whole', sc.whole], ['moving', sc.moving], ['at rest', sc.rest], ...Object.entries(sc.phases)]) {
+      lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
     }
     if (sc.longTasks) lines.push(`  long tasks: ${sc.longTasks.length}, longest ${f(Math.max(...sc.longTasks.map(x => x[1])), 0)} ms`);
     lines.push('  screenshots (index, time s, phase, sea share %, blue band % of width):');
     for (const s of shots.filter(x => x.script === key)) lines.push(`    #${shots.indexOf(s) + 1} ${f(s.at)} s ${s.phase}: sea ${f(100 * s.sea)}%, band ${f(100 * s.band, 0)}%`);
   }
+  const all = Object.values(summary.scripts).map(sc => sc.whole);
+  lines.push('', `frames with uncovered pixels: ${all.reduce((n, p) => n + p.framesUncovered, 0)} of ${all.reduce((n, p) => n + p.frames, 0)} (must be 0)`);
   if (summary.pageErrors?.length) lines.push('', `page errors: ${summary.pageErrors.join(' | ')}`);
   writeFileSync(join(out, 'report.txt'), lines.join('\n') + '\n');
   console.log(lines.join('\n'));

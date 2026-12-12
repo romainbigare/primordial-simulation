@@ -75,7 +75,7 @@ async function frame(page, ms, file, say, loop = false) {
 }
 
 /** A scene whose effect redraws the map at every frame (a shower, a fire brush) never lets it rest (`Map.settled`): its picture
- * is taken once the core answered, no program is being made, and the map drew a frame at the time held after the effect's own
+ * is taken once the core answered, no program is being made, and the map composed a frame at the time held after the effect's own
  * frames ran there (`TICKS_MS` after the clock was held). */
 const TICKS_MS = 2000, FRAME_WAIT_MS = 90000;
 async function drawnAt(page, ms, file, say) {
@@ -85,15 +85,13 @@ async function drawnAt(page, ms, file, say) {
   let told = 0;
   for (let round = 0; round < 2; round++) {
     await sleep(TICKS_MS);
-    await page.evaluate(() => { const m = window.__ew.map; m.invalidate(); window.__seen = m.st.last; });
+    await page.evaluate(() => { const m = window.__ew.map; m.invalidate(); window.__seen = window.__ew.reads().composed; });
     const round0 = Date.now();
     // (A frame drawn after the clock was held is waited for `FRAME_WAIT_MS` at most: a map that is asked to draw at every frame may not finish one while a slow card is busy, and then stands as the last drawn.)
-    while ((Date.now() - round0 < FRAME_WAIT_MS && !(await page.evaluate(() => { const m = window.__ew.map; return m.st.last !== window.__seen; }))) || !(await page.evaluate(quiet))) {
+    while ((Date.now() - round0 < FRAME_WAIT_MS && !(await page.evaluate(() => { return window.__ew.reads().composed !== window.__seen; }))) || !(await page.evaluate(quiet))) {
       if (Date.now() - t0 > ANSWER_MOST_MS) throw new Error(`the picture at ${ms} ms was not drawn after ${ANSWER_MOST_MS / 1000} s`);
       if (Date.now() - t0 > told + SLOW_MS) { told += SLOW_MS; say(`    waiting ${told / 1000} s: ${JSON.stringify(await page.evaluate(waiting))}${page.errors.length ? ` page errors: ${JSON.stringify(page.errors.slice(-3))}` : ''}`); }
       await page.evaluate(beat);
-      // (A frame the map has due and no timer asks for is asked for.)
-      await page.evaluate(() => { const m = window.__ew.map; if (m.st.gpuDue && !m.st.raf) m.redraw(); });
       await sleep(250);
     }
   }

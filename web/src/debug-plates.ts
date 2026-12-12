@@ -42,8 +42,8 @@ const GESTURE_REST_MS = 400, GESTURE_MOST_MS = 20000;
 /** A share of the screen below this is none (rounding). */
 const NO_SHARE = 1e-4;
 
-const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
-const share = (px: number[]) => { const n = px.reduce((a, b) => a + b, 0) || 1; return px.map(p => p / n); };
+const digits = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+const shareOf = (px: number[]) => { const n = px.reduce((a, b) => a + b, 0) || 1; return px.map(p => p / n); };
 /** The sums a gesture and a second both read: jobs by kind, how they landed, plate pixels, drops, fences, draw calls. */
 const KINDS = Object.keys(BOOK.jobs) as (keyof typeof BOOK.jobs)[];
 const sumsOf = () => ({
@@ -116,7 +116,7 @@ export class PlateWatch {
     if (!p) return p;
     this.uncovered = Math.max(this.uncovered, p.uncoveredPx);
     if (g) {
-      const s = share(p.softPx), over2 = s.slice(2).reduce((a, b) => a + b, 0);
+      const s = shareOf(p.softPx), over2 = s.slice(2).reduce((a, b) => a + b, 0);
       g.uncovered = Math.max(g.uncovered, p.uncoveredPx);
       g.worstSoft = Math.max(g.worstSoft, ...s.map((v, i) => (v > NO_SHARE ? i : 0)));
       g.meanSoft2 += over2; g.reads++;
@@ -133,11 +133,11 @@ export class PlateWatch {
     const d = minus(sumsOf(), g.sums);
     this.log('gesture', {
       ms: Math.round(now - g.at), settled_after_ms: Math.round(now - Math.max(this.movedAt, g.at)), frames: g.frames, composed: g.composed, worst_gap_ms: Math.round(g.worstGap),
-      uncovered_px: g.uncovered, worst_soft_levels: g.worstSoft, mean_share_2_or_more_soft: round(g.reads ? g.meanSoft2 / g.reads : 0, 3),
+      uncovered_px: g.uncovered, worst_soft_levels: g.worstSoft, mean_share_2_or_more_soft: digits(g.reads ? g.meanSoft2 / g.reads : 0, 3),
       ms_until_under_2_soft: Math.max(0, Math.round(g.soft2At - Math.max(this.movedAt, g.at))),
-      compose_ms: d.composes ? round(d.composeMs / d.composes) : null, compose_most_ms: round(g.composeMost), draw_calls_per_composed: d.composes ? round(d.drawCalls / d.composes) : null,
-      jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, plate_mpx: round(d.plateMp, 2), evicted: d.evicted,
-      fences_per_frame: g.frames ? round(d.fences / g.frames, 2) : null,
+      compose_ms: d.composes ? digits(d.composeMs / d.composes) : null, compose_most_ms: digits(g.composeMost), draw_calls_per_composed: d.composes ? digits(d.drawCalls / d.composes) : null,
+      jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, plate_mpx: digits(d.plateMp, 2), evicted: d.evicted,
+      fences_per_frame: g.frames ? digits(d.fences / g.frames, 2) : null,
     });
   }
 
@@ -146,14 +146,14 @@ export class PlateWatch {
     const p = this.read(now), sums = sumsOf(), d = minus(sums, this.lastSums), g = this.gesture;
     this.lastSums = sums;
     const composes = spent(`${BOOK.compose} n`), out = p && {
-      composed: this.composed, composed_gap_ms: Math.round(this.gap), compose_ms: composes > 0 ? [round(spent(BOOK.compose) / composes), round(longest(BOOK.compose))] : null,
-      draw_calls: composes > 0 ? round(spent(BOOK.drawCalls) / composes) : null,
-      uncovered_px: this.uncovered, soft_share: share(p.softPx).map(v => round(v, 3)), settled: p.settled,
-      jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: round(d.plateMp, 2), ms_per_mp: p.msPerMp.map(([depth, ms]) => [depth, round(ms)]),
+      composed: this.composed, composed_gap_ms: Math.round(this.gap), compose_ms: composes > 0 ? [digits(spent(BOOK.compose) / composes), digits(longest(BOOK.compose))] : null,
+      draw_calls: composes > 0 ? digits(spent(BOOK.drawCalls) / composes) : null,
+      uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled,
+      jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: p.msPerMp.map(([depth, ms]) => [depth, digits(ms)]),
       queue: p.queue, waiting_for_ground: p.waitingForGround,
-      store: { held: p.held, pinned: p.pinned, evicted: d.evicted, lit: p.lit }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, round(mb)])),
-      versions: p.versions, fades: p.fades, commit_ms: spent(`${BOOK.commit} n`) > 0 ? round(spent(BOOK.commit) / spent(`${BOOK.commit} n`)) : null,
-      fences_per_frame: this.frames ? round(d.fences / this.frames, 2) : null,
+      store: { held: p.held, pinned: p.pinned, evicted: d.evicted, lit: p.lit }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),
+      versions: p.versions, fades: p.fades, commit_ms: spent(`${BOOK.commit} n`) > 0 ? digits(spent(BOOK.commit) / spent(`${BOOK.commit} n`)) : null,
+      fences_per_frame: this.frames ? digits(d.fences / this.frames, 2) : null,
     };
     if (g) g.composeMost = Math.max(g.composeMost, longest(BOOK.compose));
     this.composed = this.gap = this.uncovered = this.frames = 0;

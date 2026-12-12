@@ -101,6 +101,9 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
 - To judge the look of the ground (things, detail, crags, colours): `npm run look -- ground OUT --watch yes` keeps one page open and draws a set again about 35 s after a shader changes (`web/look/README.md`, "The ground bench").
 - To judge the look of a program of the live layer (an animal's pose and gait, a sign, a line), use the bench (`npm run look -- bench`, `web/look/README.md`): it draws the page's own program over a still background with no world, in seconds.
 - Frames per second in this browser mean nothing. The measure of a pixel's cost is the count (`look cost`).
+- To judge the map's streaming: `npm run look -- gesture OUT --phone yes` plays the scripted gestures on the page and fails if any
+  screen pixel has no plate under it (the sea painted magenta shows where) or the map does not settle; `npm run look -- ladder OUT`
+  says where neighbouring levels differ in colour or tree cover (`web/look/README.md`, "The gestures", "The ladder").
 - The worlds the tool opens are made by `ew` (`fast` profile) and kept in `out/look/worlds/` until the code of `core`,
   `worldgen`, `tape`, `view` or `cli` changes.
 
@@ -165,9 +168,17 @@ downloads a zip, `ew-debug-<date>-<time>.zip`:
 
 The page flags by itself: a frame that took over 0.7 s (`screen-freeze`), no frame for 2.5 s while its thread is free
 (`screen-stuck`), a running world (not held) whose date did not move (`sim-freeze`), an error, a lost GPU. A browser does not tell
-a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread and of the GPU
-a frame, how busy the world's worker is, memory, the ground's tiles, the ground's detail sent and the GPU's programs
-made, the gear, whether the world is held, how long the last probe waited for the worker, `probe_wait_ms`, the live layer's beats a second, the ms spent on paths, and the bytes written to the signs' and lines' textures). The events `gear`, `hold` and
+a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread, how busy the world's worker is, memory, the ground's tiles, the ground's detail sent and the GPU's programs
+made, the gear, whether the world is held, how long the last probe waited for the worker, `probe_wait_ms`, the live layer's beats a second, the ms spent on paths, and the bytes written to the signs' and lines' textures).
+Its `plates` part says what the map's plates did that second: the frames composed and the longest gap between two, the page thread's ms
+in a composed frame (mean and most) and the draw calls in it, the screen pixels with no plate under them (`uncovered_px`: always 0) and the
+share of the screen 0, 1, 2 and 3 or more levels softer than asked, the jobs sent by kind and how many frames each took to land (the GPU time
+the card gives), the size of the next job, the megapixels of plates drawn a second and the ms a megapixel by depth, the queue by reason, the
+plates waiting for the ground, the plates held, pinned, evicted and lit, the memory by array, the versions, the ms from a world frame to its
+commit and the fences looked at in a frame. Each gesture (a finger down on the map, or a wheel, until the plates are settled) adds a
+`gesture` event with its duration, frames, composed frames, worst gap, most uncovered pixels, worst softness and the sums of the jobs;
+`summary.txt` has a line for each. `web/src/debug-plates.ts` makes these numbers from the sums (`BOOK` in `web/src/cost.ts`) and the levels the
+map gives (`PlateGauges`). The events `gear`, `hold` and
 `hold-stale` say what the player set and when a hold began or ended. It also says what the page loads and makes as it goes (`web/src/trace.ts`): each set of the ground's detail
 (`detail-load`, `detail-done` with its download and send times) and each GPU program (`program`: made ahead, or while a
 draw waited, and the time of the page's thread it took). A stop on a zoom shows beside them.
