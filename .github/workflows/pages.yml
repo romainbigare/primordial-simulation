@@ -37,6 +37,9 @@ jobs:
         run: npm install
       - name: The page
         working-directory: web
+        # (The page's version, on its loading screen: this build's number, one more at each build, build.mjs.)
+        env:
+          PAGE_VERSION: ${{ github.run_number }}
         run: npm run build
       - name: The core as WebAssembly
         working-directory: web

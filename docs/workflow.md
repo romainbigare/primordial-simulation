@@ -110,6 +110,13 @@ The live page is built and published by GitHub Pages at each push to `main` (`.g
 (`npm run build`), the core as WebAssembly (`npm run wasm`) and the detail's pictures beside it. Nothing else is
 published by hand.
 
+**The page's version.** Each page built from `main` has a number: the build's number on GitHub
+(`github.run_number` of the Page workflow, passed as `PAGE_VERSION` to `web/build.mjs`). It goes up by one at each
+build. The loading screen shows it under the name (`v245`), and a debug log gives it in front of the commit. A page
+built anywhere else shows `dev`. The number the next push to `main` gets is the last build's number plus one:
+
+    gh api 'repos/romainbigare/primordial-simulation/actions/workflows/pages.yml/runs?per_page=1' --jq '.workflow_runs[0].run_number + 1'
+
 `index.html?world=<URL of a snapshot>` opens a saved world at its date, at gear 0 (the picture tool holds it still, `web/look/README.md`). The page's own new world is
 `ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 43 --snapshots-at 42.75 --out DIR`.
 
@@ -143,7 +150,7 @@ becomes a red Stop button with the time recorded, and a Flag button comes beside
 from the owner, a picture of the map and a snapshot of the world. Stop
 downloads a zip, `ew-debug-<date>-<time>.zip`:
 
-- `summary.txt`: read it first. The device and its GPU, the page's build (git commit), the world and how to make it
+- `summary.txt`: read it first. The device and its GPU, the page's build (its version and git commit), the world and how to make it
   again, each flag with its note, the moments the page flagged itself, and the pace.
 - `log.jsonl`: every event, one a line. `README.txt` in the zip says what each kind holds.
 - `shots/`: the pictures of the flags (`flag-NN.jpg`) and of some of the page's own flags (`auto-...jpg`).
