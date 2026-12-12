@@ -9,7 +9,6 @@ import { trailInputs, type TrailPlan } from './walk/walk-trails';
 import { TRAIL_SHOWS, type SquareTrails, type Trail } from './walk/walk-trail-solve';
 import { PathClient } from './path-client';
 import { TRAIL_SEGS } from './layout';
-import { between } from './between';
 import type { Line } from './line-list';
 import { pathLines } from './path-lines';
 import { Priority, schedule } from './schedule';
@@ -91,22 +90,22 @@ export class TrailBook {
   }
 
   /** What the segments' draw read changed since this was last asked (for the marks' decisions to be made again). */
-  contents(): string { return `${this.version}:${between.now().share.toFixed(2)}`; }
+  contents(share: number): string { return `${this.version}:${share.toFixed(2)}`; }
 
   /** The uniforms' vec4s of the trails in view: the count, then each segment's two (see `TRAIL_SEG_VEC4S`); the view is the rectangle
    * of `px` pixels (device) of the draw of `frame` (field-window.ts `frameOf`: its origin, the metres a pixel of the target and of the
    * screen take, and where its first pixel lies). */
-  uniforms(frame: number[], px: [number, number]): number[] {
+  uniforms(frame: number[], px: [number, number], share: number): number[] {
     const x0 = frame[0] + frame[4], y0 = frame[1] + frame[5], view: Box = [x0, y0, x0 + px[0] * frame[2], y0 + px[1] * frame[2]];
-    const segs = this.segmentsIn(view, frame[3]), out = [segs.length / (4 * TRAIL_SEG_VEC4S), 0, 0, 0];
+    const segs = this.segmentsIn(view, frame[3], share), out = [segs.length / (4 * TRAIL_SEG_VEC4S), 0, 0, 0];
     return out.concat(segs);
   }
 
   /** The segments (flat) in `view` seen at `seen` m a pixel, the nearest to its middle first, at most `TRAIL_SEGS`. */
-  private segmentsIn(view: Box, seen: number): number[] {
+  private segmentsIn(view: Box, seen: number, blend: number): number[] {
     const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, found: { d: number; v: number[] }[] = [];
     for (const h of this.held.values()) {
-      for (const [trails, share] of [[h.trails, h.old.length ? between.now().share : 1], [h.old, 1 - between.now().share]] as [Trail[], number][]) {
+      for (const [trails, share] of [[h.trails, h.old.length ? blend : 1], [h.old, 1 - blend]] as [Trail[], number][]) {
         if (share <= 0) continue;
         for (const t of trails) this.cut(t, view, seen, share, cx, cy, found);
       }

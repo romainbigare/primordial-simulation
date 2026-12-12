@@ -13,6 +13,8 @@ import { FloodLive } from './flood-live';
 import { CoverSlots } from './slots';
 import { Vegetation } from './vegetation';
 import { Bodies } from './bodies';
+import { SPRITES_DESKTOP, SPRITES_PHONE, SpriteLayer } from './sprite-layer';
+import { ChaseSource } from './source-chase';
 import { Creatures } from './creatures';
 import { HerdSet } from './herd-set';
 import { AnimalView } from './animal-view';
@@ -88,9 +90,8 @@ export const creatures = new Creatures(chases, trailBook, animalView, new WayInd
 export const signs = new Signs(() => map.wake());
 /** The treks and the paths, white lines over the map (lines.ts). */
 export const lines = new Lines(animalView, () => map.wake());
-/** The treks of fast play (treks.ts): their lines are put in the lines' layer, their riders are signs. */
-export const treks = new Treks(walked => lines.put('treks', walked), () => map.wake());
-signs.riders = (row, cellM, ms) => treks.riders(row, cellM, ms);
+/** The treks of fast play (treks.ts): their lines are put in the lines' layer, their riders are rows of the signs. */
+export const treks = new Treks(walked => lines.put('treks', walked), legs => signs.ride(legs), () => map.wake());
 /** The paths inside the squares are built by the trails' book (trail-book.ts) and put in the same layer; the layer tells how far they are built. */
 trailBook.sight = () => lines.sight();
 trailBook.resting = () => !map.handBusy();
@@ -107,7 +108,9 @@ herdSet.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
-map.live.layers = [floodLive, creatures, bodies, flames, lines, signs];
+/** The bodies over the map, living and dead, in one layer. */
+export const sprites = new SpriteLayer([creatures.walkSource, new ChaseSource(creatures), bodies], PHONE.matches ? SPRITES_PHONE : SPRITES_DESKTOP, creatures);
+map.live.layers = [floodLive, sprites, flames, lines, signs];
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
 /** The sea's squares of the world open now (the waves' shore). */

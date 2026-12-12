@@ -63,8 +63,7 @@ export class Between {
    * clock's own). */
   private keys = 1;
   private shown: number | null = null;
-  /** The moment a picture drawn in tiles holds all its tiles to (`pin`), and one a test holds the page at (`hold`). */
-  private pinned: Moment | null = null;
+  /** The moment a test holds the page at (`hold`). */
   private held: Moment | null = null;
   /** Told when the pace of the blend changed (`retime`): the map looks again when its next keyframe is due. */
   paced: (() => void) | null = null;
@@ -75,10 +74,9 @@ export class Between {
   /** The share now, 0..1. */
   private grown(ms: number): number { return Math.min(1, this.start + (ms - this.since) * this.pace); }
 
-  /** The clock now: the moment held for a test, else the one pinned for a picture drawn in tiles, else the present. */
+  /** The clock now: the moment held for a test, else the present at the share the screen shows (`show`). */
   now(): Moment {
     if (this.held) return this.held;
-    if (this.pinned) return this.pinned;
     return this.moment(performance.now());
   }
 
@@ -94,9 +92,11 @@ export class Between {
     return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
   }
 
-  /** Hold all the draws that follow to the moment now (a picture drawn in tile after tile shows one date), till `unpin`. */
-  pin(): void { this.pinned = this.moment(performance.now()); }
-  unpin(): void { this.pinned = null; }
+  /** The moment at `share` between the last two frames, at the real time now: what a plate of a version drawn at that share is drawn at. */
+  at(share: number): Moment {
+    const ms = performance.now();
+    return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
+  }
 
   /** For a test: hold the page at `share` between the last two frames and at real time `ms` (null: let it run). */
   hold(share: number | null, ms = 0): void {

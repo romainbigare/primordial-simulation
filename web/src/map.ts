@@ -17,10 +17,9 @@ import { Gesture } from './gesture';
 import { Ticks } from './ticks';
 import { cellsInView } from './plate-choice';
 import { type Squares, levelsAt, texelM } from './plate-grid';
-import { PlateArrays } from './plate-draw';
-import { MapState, PLATE_SLOTS } from './map-state';
+import { MapState } from './map-state';
 import { draw } from './map-frame';
-import { betweenSoon, liveFps, liveWanted } from './map-clock';
+import { betweenSoon, liveFps, liveWanted, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
@@ -35,7 +34,7 @@ export { MOST_DRAWN_PX } from './map-state';
  * over it, the animals, the signs over them, the moving water's light), made from the page's start in this order, one a job,
  * while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
  * meanwhile). The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs'];
+const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'plate_copy', 'lines', 'signs'];
 
 export class MapView {
   private readonly st: MapState;
@@ -47,6 +46,7 @@ export class MapView {
     st.ticks = new Ticks([
       { fps: () => liveFps(st), wants: () => liveWanted(st), run: () => st.invalidate() },
       { fps: () => liveFps(st), wants: () => !document.hidden && st.live.moving() !== null, run: () => st.live.beat() },
+      { fps: () => st.beat.pace.fps(), wants: () => waterLive(st), run: () => st.invalidate() },
     ]);
     // The GPU's canvas, under the map's canvas.
     const c = document.createElement('canvas');
@@ -59,14 +59,14 @@ export class MapView {
     const restored = () => {
       st.store.clear(); st.versions.lost();
       st.job = null; st.drawing = null; st.plan = null; st.planDue = true; st.pins.clear();
-      st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
+      st.beat.clear(); st.arrays?.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
       st.warming = [...LIVE_PROGRAMS];
       st.invalidate();
     };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       st.gpu = g;
       if (g) {
-        st.arrays = new PlateArrays(g, PLATE_SLOTS);
+        st.openArrays(g);
         st.warming = [...LIVE_PROGRAMS];
         // A new set of the ground's detail is whole: the plates whose texel needs it are drawn again (an asset: shown at once).
         sendDetail(g, () => { staleByDetail(st); st.planDue = true; st.invalidate(); }, () => st.redraw());

@@ -140,6 +140,8 @@ export interface Gpu {
   warm(name: string, first?: boolean): void;
   /** Whether program `name` is made (a draw with one that is not waits until it is). */
   ready(name: string): boolean;
+  /** The most layers the card gives an array texture (WebGL2 promises 256). */
+  maxLayers(): number;
   /** Send what was drawn to the GPU. */
   submit(): void;
   /** A fence behind all that was sent so far: `landed` says once the GPU has finished it, as the fences are looked at
@@ -285,6 +287,7 @@ export class HeldGpu implements Gpu {
   }
   warm(name: string, first?: boolean): void { this.back.warm(name, first); }
   ready(name: string): boolean { return this.back.ready(name); }
+  maxLayers(): number { return this.back.maxLayers(); }
   job(): { landed(): boolean } { return this.back.job(); }
   /** Look at every open fence once: called at the start of a frame. */
   tick(): void { this.back.tick(); }

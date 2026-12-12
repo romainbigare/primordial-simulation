@@ -3,12 +3,12 @@
 import { LINE_PATH } from './layout';
 import type { Line } from './line-list';
 import { round } from './way-route';
-import { unit } from './walk/walk-seed';
+import { unit } from './seed';
 import type { Trail } from './walk/walk-trail-solve';
 
 /** The rounds of corner cutting a path gets (way-route.ts `round`): its points are a worn cell's middle each, so one round takes the corners of the cells off. */
 const PATH_ROUNDS = 1;
-/** The stream of a path's seed (walk-seed.ts `unit`). */
+/** The stream of a path's seed (seed.ts `unit`). */
 const PATH_SEED_STREAM = 71;
 /** A path that takes this many passes (2 to this power) is used fully (its `used` is 1); fewer by the log of it. */
 const USED_FULL_LOG2 = 12;

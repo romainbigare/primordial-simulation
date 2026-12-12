@@ -10,21 +10,23 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 51] = [
-    ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
-    ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
-    ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
-    ("GRAZE_CYCLES", "The rounds a grazing body's head makes in `KEYS_EPOCH_S`, a whole number (lib/herd_poses.wgsl `graze_level`).", Number::Whole(32)),
-    ("GRAZE_UNITS", "The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, walk-keys.ts).", Number::Whole(64)),
+const PAGE_NUMBERS: [(&str, &str, Number); 50] = [
+    ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(4)),
+    ("GRAZE_CYCLES", "The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).", Number::Whole(128)),
+    ("GRAZE_UNITS", "The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts).", Number::Whole(64)),
     ("GRAZE_UP", "The level of a grazing head right up: the standing pose; the levels below it are the head-down frames, 0 in the grass (lib/herd_poses.wgsl).", Number::Whole(3)),
-    ("GRAZE_BEAT_HZ", "The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (creatures.ts).", Number::Real(8.0)),
+    ("GRAZE_BEAT_HZ", "The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (sprite-layer.ts).", Number::Real(8.0)),
     ("SWAY_GRAZE_DIP", "How far the head end of a body that eats with one head-down frame dips at most, as a share of its length (members.wgsl).", Number::Real(0.06)),
-    ("SWAY_GRAZE_CYCLES", "The cycles the sway of a body that eats with one head-down frame makes in `KEYS_EPOCH_S` (a whole number, members.wgsl).", Number::Real(400.0)),
-    ("SWAY_STAND_DIP", "How far a standing body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.012)),
-    ("SWAY_STAND_CYCLES", "The cycles a standing body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).", Number::Real(250.0)),
-    ("SWAY_LIE_DIP", "How far a lying body's head end dips at most, as a share of its length (members.wgsl, walk-keys.ts).", Number::Real(0.008)),
-    ("SWAY_LIE_CYCLES", "The cycles a lying body's sway makes in `KEYS_EPOCH_S` (a whole number, members.wgsl, walk-keys.ts).", Number::Real(300.0)),
-    ("ANIMAL_CODE", "The code of a key's animal and pose is `animal * ANIMAL_CODE + pose` (members.wgsl).", Number::Whole(16)),
+    ("SWAY_GRAZE_CYCLES", "The cycles the sway of a body that eats with one head-down frame makes in `REAL_WRAP_S` (a whole number, members.wgsl).", Number::Real(1600.0)),
+    ("SWAY_STAND_DIP", "How far a standing body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts).", Number::Real(0.012)),
+    ("SWAY_STAND_CYCLES", "The cycles a standing body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).", Number::Real(1000.0)),
+    ("SWAY_LIE_DIP", "How far a lying body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts).", Number::Real(0.008)),
+    ("SWAY_LIE_CYCLES", "The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).", Number::Real(1200.0)),
+    ("ANIMAL_CODE", "The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts).", Number::Whole(32)),
+    ("CAUSE_CODE", "The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts).", Number::Whole(8)),
+    ("CAUSE_BROKEN", "The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase.", Number::Whole(1)),
+    ("CAUSE_FLAME", "The cause of a body that burnt (lib/body_marks.wgsl, body-types.ts).", Number::Whole(2)),
+    ("CAUSE_DROWNED", "The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts).", Number::Whole(3)),
     (
         "ANIMAL_LOOKUP_ACROSS",
         "The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).",
@@ -48,7 +50,6 @@ const PAGE_NUMBERS: [(&str, &str, Number); 51] = [
     ),
     ("PLANES_DOWN", "The kinds' table lays its planes this many under each other (lib/mark_kinds.wgsl).", Number::Whole(32)),
     ("REAL_WRAP_S", "The real seconds the page's clock wraps at (lib/water.wgsl, between.ts).", Number::Real(4096.0)),
-    ("BODIES_IN_VIEW", "The bodies the draw holds at most (lib/body_marks.wgsl, bodies.ts).", Number::Whole(48)),
     ("SIGN_BADGE", "The style of a sign that is an animal's icon with its members under it (signs.wgsl, sign-list.ts).", Number::Whole(0)),
     ("SIGN_RIDER", "The style of a sign that is an animal's small icon alone (signs.wgsl, sign-list.ts).", Number::Whole(1)),
     (
@@ -71,12 +72,10 @@ const PAGE_NUMBERS: [(&str, &str, Number); 51] = [
         "The glyphs a sign's members take at most, packed in one number in base `SIGN_GLYPHS + 1` (sign-list.ts, signs.wgsl).",
         Number::Whole(4),
     ),
-    ("SIGNS_ACROSS", "The signs of one row of the signs' data texture (signs.wgsl).", Number::Whole(256)),
     ("SIGN_TEXELS", "The texels a sign takes in the signs' data texture (signs.wgsl).", Number::Whole(3)),
     ("SIGN_PX", "The side of a badge's icon, css px (signs.wgsl, sign-list.ts).", Number::Real(22.0)),
     ("SIGN_FADE_S", "A sign fades in, or out, over this many real seconds (signs.wgsl, sign-list.ts).", Number::Real(1.0)),
     ("SIGN_MOVE_S", "A sign moves to its new place over this many real seconds (signs.wgsl, sign-list.ts).", Number::Real(1.2)),
-    ("LINES_ACROSS", "The segments of one row of the lines' data texture (lines.wgsl, line-list.ts).", Number::Whole(256)),
     ("LINE_TEXELS", "The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts).", Number::Whole(4)),
     ("LINE_TREK", "The class of a line that is the way a lot of members walks to another cell at a faster gear (lines.wgsl, treks.ts).", Number::Whole(0)),
     ("LINE_PATH", "The class of a line that is a path inside a square (lines.wgsl, line-list.ts).", Number::Whole(1)),
@@ -177,7 +176,7 @@ fn number(n: Number) -> String {
 
 /// Lists only the page holds, in both its languages: name, the one-line doc, the entries (`NAME_N` is how many).
 const PAGE_LISTS: [(&str, &str, &[usize]); 2] = [
-    ("GRAZE_LEVEL", "The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, walk-keys.ts).", &[0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0]),
+    ("GRAZE_LEVEL", "The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, sprite-keys.ts).", &[0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0]),
     ("GRAZE_HELD", "The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`.", &[10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4]),
 ];
 

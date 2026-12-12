@@ -4,8 +4,8 @@ import { keyOf } from './ground-types';
 import { type Grid, type PlateAt, type Squares, squaresOfPlate } from './plate-grid';
 
 /** What a slot holds: the plate, the version of the world it is drawn from, the assets it is drawn with (`STALE_ASSETS`:
- * none now alive), the frame it was last shown or made in, whether it is whole, and the layer of its lit water (null: none). */
-export interface Slot { at: PlateAt; version: number; assets: number; used: number; whole: boolean; lit: number | null }
+ * none now alive), the frame it was last shown or made in, and whether it is whole. */
+export interface Slot { at: PlateAt; version: number; assets: number; used: number; whole: boolean }
 /** The assets of a slot a change has made stale: no number of assets alive is this. */
 export const STALE_ASSETS = -1;
 /** What a version takes of a plate's number: the plate's key is below it (`keyOf` of the deepest depth), so one number names
@@ -22,6 +22,9 @@ export class PlateStore {
   /** `pinned`: whether a slot may not be given up (a plate shown, a plate whose pyramid is kept, a plate being drawn). */
   constructor(count: number, private readonly pinned: (s: Slot) => boolean) { this.slots = new Array<Slot | null>(count).fill(null); }
 
+
+  /** How many slots the store has. */
+  get size(): number { return this.slots.length; }
 
   /** The slot a slot number names, null where it holds nothing. */
   slot(slot: number): Slot | null { return this.slots[slot] ?? null; }
@@ -45,7 +48,7 @@ export class PlateStore {
     }
     if (best < 0) return null;
     if (this.slots[best]) { this.free(best); this.evictions++; }
-    this.slots[best] = { at: p, version, assets, used: frame, whole: false, lit: null };
+    this.slots[best] = { at: p, version, assets, used: frame, whole: false };
     return best;
   }
 

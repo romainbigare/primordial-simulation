@@ -8,7 +8,7 @@ import type { Timetable } from './walk/walk-timetable';
 import type { WalkGroup } from './walk/walk-group';
 import { SquareSlot, TakerCell, pickOfSlot } from './herds';
 import { lengthOf } from './animal-form';
-import { r2, unit } from './walk/walk-seed';
+import { r2, unit } from './seed';
 import type { GroundPoint } from './ground';
 
 /** How many points of a square a slot's mark tries for dry ground. */
@@ -110,7 +110,7 @@ export function bodiesOf(table: Timetable, d: Herd, squares: [number, number][],
   return { at: best.settle(s) ? best.middleAt(s) : best.home, made: table.madeDownTo(best.spec.sx, best.spec.sy) < Infinity };
 }
 
-/** The streams of a cell's slot the first place of its herd is drawn from (walk-seed.ts `unit`). */
+/** The streams of a cell's slot the first place of its herd is drawn from (seed.ts `unit`). */
 const SHIFT_STREAMS = [41, 42];
 
 /** The edges of a cell of the takers (squares from the map's corner) and its number. */

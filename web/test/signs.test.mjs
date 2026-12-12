@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const kit = new Function(`${['layout', 'herd-colours', 'herd-layout', 'sign-list'].map(plain).join('\n')}\nreturn { Layouter, apartFor, badgesOverlap, BADGE_BOX_PX, SIGNS_ON_SCREEN, SignList, glyphsOf, GLYPH_CHARS, moveShare, SEEN_FROM_PX, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_FADE_S, SIGN_MOVE_S };`)();
+const kit = new Function(`${['layout', 'live-time', 'live-rows', 'row-sync', 'herd-colours', 'herd-layout', 'sign-list'].map(plain).join('\n')}\nreturn { rowStore, RowSync, riderId, SIGN_RIDER, SIGN_TEXELS, Layouter, apartFor, badgesOverlap, BADGE_BOX_PX, SIGNS_ON_SCREEN, SignList, glyphsOf, GLYPH_CHARS, moveShare, SEEN_FROM_PX, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_FADE_S, SIGN_MOVE_S };`)();
 const CELL_M = 2000, LEVEL = 5, S = 2 ** LEVEL, APART_PX = 44;
 const GROUP = {};
 /** A herd of `members` of `animal` in square (sx, sy) at `home` m, `length` m long; `group`: it has one (its animals are drawn when long enough). */
@@ -136,7 +136,12 @@ test('a new layout comes in over the old: signs that stay move, new ones come wh
   assert.equal(list.shown, 2);
 });
 
-test('a sign that went is let go once it has faded, and the list holds the signs in numbers the card reads', () => {
+/** A GPU that counts the boxes sent (west, north, width, height in texels). */
+const fakeGpu = () => { const gpu = { boxes: [], texture: (label, w, h) => ({ label, w, h }), write() {}, writeBox(_t, _d, box) { gpu.boxes.push(box); } }; return gpu; };
+/** The list's rows on a store of a fake card: the store, its sync and the card. */
+const tableOf = () => { const gpu = fakeGpu(), store = kit.rowStore(gpu, kit.SIGN_TEXELS, 100); return { gpu, store, sync: new kit.RowSync(store) }; };
+
+test('a sign that went is let go once it has faded, and the list holds the signs in rows the card reads', () => {
   const list = new kit.SignList();
   list.replace([plan(1, 10, 100, 100)], 10, CELL_M, 300, SCREEN);
   list.replace([], 20, CELL_M, 300, SCREEN);
@@ -144,11 +149,40 @@ test('a sign that went is let go once it has faded, and the list holds the signs
   list.replace([], 20 + kit.SIGN_FADE_S + 1, CELL_M, 300, SCREEN);
   assert.equal(list.signs.length, 0);
   list.replace([plan(7, 1234, 2500, 4100, 2)], 50, CELL_M, 300, SCREEN);
-  const { rows } = list.fill();
-  assert.equal(rows, 1);
-  assert.deepEqual([...list.data.slice(0, 4)], [1, 2, 500, 100]);
-  assert.equal(list.data[10], 7 + 256 * 2);
-  assert.ok(list.data[7] < 0 && list.data[8] === 0);
+  const { store, sync } = tableOf();
+  list.sync(sync);
+  const row = store.row(0);
+  assert.deepEqual([...row.slice(0, 4)], [1, 2, 500, 100]);
+  assert.equal(row[10], 7 + 256 * 2);
+  assert.equal(row[11], 1, 'a row of a sign ends in one');
+  assert.ok(row[7] < 0 && row[8] === 0);
+  assert.equal(row[6], 50, 'the time it began to move is the real time of the layout');
+  assert.equal(sync.top, 1);
+});
+
+test('only the rows that changed are sent: a new layout that leaves a sign alone does not touch its row', () => {
+  const list = new kit.SignList(), { gpu, store, sync } = tableOf();
+  list.replace([plan(1, 10, 100, 100), plan(2, 20, 5000, 5000)], 10, CELL_M, 300, SCREEN);
+  list.sync(sync);
+  assert.equal(store.flush(gpu, 1e6), 2 * 16 * kit.SIGN_TEXELS);
+  list.replace([plan(1, 10, 100, 100), plan(2, 20, 5000, 5000)], 11, CELL_M, 300, SCREEN);
+  list.sync(sync);
+  assert.equal(store.flush(gpu, 1e6), 0, 'the same layout: nothing is sent');
+  list.replace([plan(1, 10, 100, 100), plan(2, 21, 5000, 5000)], 12, CELL_M, 300, SCREEN);
+  list.sync(sync);
+  assert.equal(store.flush(gpu, 1e6), 16 * kit.SIGN_TEXELS, 'one sign changed its members: its row is sent alone');
+});
+
+test('a rider is a row for each leg of its way: where the leg starts, its velocity and when it starts, its seconds (below zero on the last leg) and when the trek set out', () => {
+  const list = new kit.SignList(), { store, sync } = tableOf(), leg = (n, last) => ({ id: kit.riderId(3, n), animal: 5, x: 2500 + n, y: 100, vx: 2, vy: -1, t0: 100 + n * 10, secs: 10, last, start: 100, gone: 120 });
+  list.cellM = CELL_M;
+  list.ride([leg(0, false), leg(1, true)]);
+  list.sync(sync);
+  assert.deepEqual([...store.row(0).slice(0, 12)], [1, 0, 500, 100, 2, -1, 100, 120, 10, 100, 5 + 256 * kit.SIGN_RIDER, 1]);
+  assert.equal(store.row(1)[8], -10);
+  list.ride([]);
+  list.sync(sync);
+  assert.deepEqual([...store.row(0)].every(v => v === 0), true, 'a leg let go leaves a row of zeros');
 });
 
 // A leaving sign whose words would stand under the new one's is let go though it is farther than the least distance.

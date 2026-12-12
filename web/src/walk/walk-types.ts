@@ -6,7 +6,7 @@
 //
 // Units, for every module of the walk: metres from the map's north-west corner (x east, y south); real seconds of the
 // page's clock (`Moment.realS`, between.ts); headings in radians, 0 east, π/2 south. No module of the walk reads `Date`,
-// `performance` or `Math.random`: its only random source is `lowbias` (walk-seed.ts), so a
+// `performance` or `Math.random`: its only random source is `lowbias` (seed.ts), so a
 // picture taken at a given moment is the same every time.
 import type { Genes } from '../animal-form';
 import type { ShotTiles } from './walk-nav-shot';
@@ -28,6 +28,10 @@ export interface MotionKey {
   p0: V2; v: V2; t0: number; t1: number; heading: number; pose: Pose;
   phase0: number; stride: number; animal: number; lengthM: number; alpha: number;
 }
+/** What a body's keys are asked of: a group (walk-group.ts), or a kill's scene (walk-chases.ts). */
+export interface Keyed { keyOf(rank: number, t: number): MotionKey; changing(rank: number, t: number): boolean }
+/** A body: what asks its key, and its rank. */
+export interface BodyRef { group: Keyed; rank: number }
 /** A slot of takers of a cell as the walk reads it (view/src/herds.rs, herds.ts `readTakers`): the core's own numbers,
  * one source each. `adultKg` is its kind's adult mass, kg (the `MASS` gene: the animal it is drawn as is the kind's, whatever its members' age), `youngKg` the living mass of a
  * young member, kg (0 where it has none). `walkMs`, `forageMs` are its adult's speeds walking and searching while it eats, at

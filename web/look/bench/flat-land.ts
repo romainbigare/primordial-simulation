@@ -32,6 +32,7 @@ export function flatLand(gpu: Gpu, map: HerdMap): Draw['binds'] {
     [BIND.land]: uniforms.buffer, [BIND.atlas]: zero(gpu, 'bench atlas', 1, 1, ARRAY_LAYERS), [BIND.areas]: zero(gpu, 'bench areas', 1, 1, ARRAY_LAYERS),
     [BIND.pages]: zero(gpu, 'bench pages', PAGE_ROWS[0].length / 4, PAGE_ROWS.length, 1, PAGE_ROWS), [BIND.tileOf]: zero(gpu, 'bench tiles', 1, 2),
     [BIND.table]: zero(gpu, 'bench table', map.w, 2 * TABLE_PLANES * map.h), [BIND.rockField]: zero(gpu, 'bench rock', 1, 1),
+    [BIND.flows]: zero(gpu, 'bench flows', 1, 1), [BIND.floodTex]: zero(gpu, 'bench floods', 1, 1),
   };
   kept.set(gpu, binds);
   return binds;

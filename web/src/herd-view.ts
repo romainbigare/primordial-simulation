@@ -1,8 +1,8 @@
 // Where an animals' draw lies on a map, and what it binds (members.wgsl, lib/herd_marks.wgsl), from plain data: the live frame, the
-// map's description and the ground's bindings. The animals of the live map (creatures.ts) and the picture tool's bench (web/look/bench/)
+// map's description and the ground's bindings. The bodies of the live map (sprite-layer.ts) and the picture tool's bench (web/look/bench/)
 // both work them out here, so a body is drawn the same wherever its keys come from.
 import { Moment } from './between';
-import { Draw, Texture, Uniforms } from './gpu';
+import type { Draw, Texture } from './gpu';
 import type { LiveFrame } from './live-pass';
 import { SITES_SIDE } from './herds';
 import { BIND } from './layout';
@@ -32,18 +32,35 @@ export function herdView(f: LiveFrame, m: HerdMap, moment: Moment, detail: Textu
   return { x0, y0, x1, y1, mpp, seen: d, whole, into: at.map((v, i) => v - whole[i] * site), span, moment, detail, animals, cells };
 }
 
-/** The animals' uniforms (lib/herd_marks.wgsl `Herds`) for view `v` of map `m` whose tiles' slope is read `slope` times as steep, the keys played
- * at `keyS` s from their epoch, the animals covering the map as much as `alpha`. */
-export function herdUniforms(v: HerdView, m: HerdMap, slope: number, keyS = 0, alpha = 1): Uniforms {
-  return new Uniforms(HEAD_VEC4S).vec4(v.into[0], v.into[1], v.mpp / v.seen, v.mpp / v.seen).ivec4(v.whole[0], v.whole[1], m.w, m.h)
-    .vec4(m.cell_m, SITES_SIDE, slope, alpha).vec4(v.moment.share, keyS, v.moment.realS, v.animals.w > 1 ? 1 : 0);
+/** The animals' uniforms (lib/herd_marks.wgsl `Herds`), written in place: the same block is made once and written again at each frame. */
+export class HerdBlock {
+  readonly buffer = new ArrayBuffer(HEAD_VEC4S * 16);
+  private readonly f = new Float32Array(this.buffer);
+  private readonly i = new Int32Array(this.buffer);
+
+  /** Write the block for view `v` of map `m` whose tiles' slope is read `slope` times as steep, at the real time `nowS` (wrapped s), the
+   * animals covering the map as much as `alpha`. */
+  write(v: HerdView, m: HerdMap, slope: number, nowS: number, alpha: number): ArrayBuffer {
+    const { f, i } = this;
+    f[0] = v.into[0]; f[1] = v.into[1]; f[2] = f[3] = v.mpp / v.seen;
+    i[4] = v.whole[0]; i[5] = v.whole[1]; i[6] = m.w; i[7] = m.h;
+    f[8] = m.cell_m; f[9] = SITES_SIDE; f[10] = slope; f[11] = alpha;
+    f[12] = nowS; f[13] = v.animals.w > 1 ? 1 : 0; f[14] = f[15] = 0;
+    return this.buffer;
+  }
 }
 
-/** The draw of `count` bodies (the rows of the key texture `keys`) over view `v`: its rectangle of the target and its bindings, the ground's
- * (`laws`), the trees' (`depth`), the animals' uniforms `herds` and their textures. */
-export function herdDraw(f: LiveFrame, v: HerdView, laws: Draw['binds'], herds: Uniforms, keys: Texture, count: number): Draw {
-  return {
-    rect: [v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0], instances: count,
-    binds: { ...laws, ...f.depth, [BIND.herds]: herds.buffer, [BIND.detailTex]: v.detail, [BIND.detailSampler]: 'tile', [BIND.animalsTex]: v.animals, [BIND.animalLookup]: v.cells, [BIND.keys]: keys },
-  };
+/** Fill `draw` (made once) with the draw of `count` bodies (the rows of the row table `keys`) over view `v`: its rectangle of the target and its
+ * bindings, the ground's (`laws`), the trees' (`depth`), the animals' block `herds` and their textures. */
+export function herdDraw(draw: Draw, v: HerdView, laws: Draw['binds'], depth: Draw['binds'], herds: ArrayBuffer, keys: Texture, count: number): void {
+  const rect = draw.rect;
+  rect[0] = v.x0; rect[1] = v.y0; rect[2] = v.x1 - v.x0; rect[3] = v.y1 - v.y0;
+  draw.instances = count;
+  Object.assign(draw.binds, laws, depth);
+  draw.binds[BIND.herds] = herds;
+  draw.binds[BIND.detailTex] = v.detail;
+  draw.binds[BIND.detailSampler] = 'tile';
+  draw.binds[BIND.animalsTex] = v.animals;
+  draw.binds[BIND.animalLookup] = v.cells;
+  draw.binds[BIND.keys] = keys;
 }

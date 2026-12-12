@@ -15,7 +15,7 @@ import { type Grid, type PlateAt, type Squares } from './plate-grid';
 import { PlateStore, placeKey } from './plate-store';
 import { PlateBudget } from './plate-queue';
 import { PlateCompose } from './plate-compose';
-import type { PlateArrays } from './plate-draw';
+import { PlateArrays } from './plate-arrays';
 import { Versions } from './map-version';
 import type { Job } from './map-jobs';
 import type { Plan } from './map-plan';
@@ -25,8 +25,6 @@ import type { GpuLayer, GroundWindow, View } from './map-types';
  * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
  * text, keeps the screen's own). */
 export const MOST_DRAWN_PX = 2;
-/** The layers of the plates' arrays: a phone's browser gives the page less memory, so it holds half as many plates. */
-export const PLATE_SLOTS = TOUCH_SCREEN ? 256 : 512;
 /** How many depths coarser than a plate the ground it reads is: a ground texel of two plate texels where a touch screen
  * keeps fewer ground tiles in view, one to one elsewhere. */
 export const GROUND_STEP = TOUCH_SCREEN ? 1 : 0;
@@ -105,8 +103,8 @@ export class MapState {
   // ---- the plates (map-plan.ts, map-jobs.ts, map-frame.ts)
   /** The plates' grid, made once the live map has its ground (null: none; a tape's map is drawn through none). */
   grid: Grid | null = null;
-  /** Which layer of the plates' arrays holds which plate; whether a slot may not be given up is `pinned`. */
-  readonly store = new PlateStore(PLATE_SLOTS, s => this.pinned(s));
+  /** Which layer of the plates' arrays holds which plate (it has none till the arrays are made); whether a slot may not be given up is `pinned`. */
+  store = new PlateStore(0, s => this.pinned(s));
   /** The plates' arrays on the GPU (null before the GPU opens and after a lost context, until made again). */
   arrays: PlateArrays | null = null;
   /** The screen composed from them (made with the grid), and what a job costs the card. */
@@ -178,6 +176,12 @@ export class MapState {
 
   /** The number of the version of the plate being drawn (else of the newest). */
   get version(): number { return this.drawing?.version ?? this.versions.current?.id ?? 0; }
+
+  /** Make the plates' arrays on `gpu`, as large as the card allows, and the store that names their layers. */
+  openArrays(gpu: HeldGpu): void {
+    this.arrays = new PlateArrays(gpu);
+    this.store = new PlateStore(this.arrays.slots, s => this.pinned(s));
+  }
 
   /** Whether the slot `s` may not be given up: a plate of a version alive that the screen shows from or keeps (`pins`), the
    * one being drawn, and the base of the newest. */

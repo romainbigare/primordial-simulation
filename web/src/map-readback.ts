@@ -4,6 +4,7 @@ import type { FieldWindow } from './field-window';
 import type { MapState } from './map-state';
 import type { GroundWindow, MapPicture } from './map-types';
 import type { Page } from './ground-types';
+import { between } from './between';
 import { screenOf } from './map-plan';
 import { cellsOf } from './map-compose';
 import { BIND } from './layout';
@@ -39,7 +40,7 @@ export async function composedPicture(st: MapState): Promise<MapPicture | null> 
   if (!gpu || !g || !shown || !compose || !arrays) return null;
   const sc = screenOf(st, g), w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr);
   const t = gpu.texture('picture', w, h, 'rgba8unorm', 1, 1, true);
-  compose.screen(gpu, arrays.colour, cellsOf(st, g, sc, shown.id), sc, 1, t);
+  compose.screen(gpu, arrays.colour, arrays.litCells(cellsOf(st, g, sc, shown.id)), sc, 1, t);
   gpu.submit();
   const data = await gpu.read(t);
   gpu.drop(t);
@@ -58,7 +59,7 @@ export function groundWindow(st: MapState, rect: [number, number, number, number
   const got = st.windowGot;
   const covers = got !== null && got.n === n && rect[0] >= got.rect[0] && rect[1] >= got.rect[1] && rect[0] + rect[2] <= got.rect[0] + got.rect[2]
     && rect[1] + rect[3] <= got.rect[1] + got.rect[3] && got.rect[2] <= WINDOW_COARSEST * rect[2]
-    && (got.ground === st.land?.contents() || performance.now() - got.at < WINDOW_REFRESH_MS);
+    && (got.ground === st.land?.contents(between.now()) || performance.now() - got.at < WINDOW_REFRESH_MS);
   if (!covers && !st.windowBusy && !st.windowAsk) {
     const grow = (WINDOW_MARGIN - 1) / 2;
     st.windowAsk = { rect: [rect[0] - grow * rect[2], rect[1] - grow * rect[3], WINDOW_MARGIN * rect[2], WINDOW_MARGIN * rect[3]], n };
@@ -81,7 +82,7 @@ function windowPage(st: MapState, rect: GroundWindow['rect'], n: number): Page {
 /** Draw the ground window asked for (`groundWindow`) and read it back, once the card can (the program is made, the ground's
  * tiles and laws are on it). Whether it was drawn. */
 export function readWindow(st: MapState, gpu: Gpu): boolean {
-  const ask = st.windowAsk!, ground = st.land?.lawBinds(gpu, windowPage(st, ask.rect, ask.n));
+  const ask = st.windowAsk!, ground = st.land?.lawBinds(gpu, windowPage(st, ask.rect, ask.n), between.now());
   if (!ground || notMade(gpu, ['shore']).length) return false;
   st.windowAsk = null;
   if (st.windowTex?.w !== ask.n) {
@@ -92,7 +93,7 @@ export function readWindow(st: MapState, gpu: Gpu): boolean {
   p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, [BIND.window]: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
   p.end();
   st.windowBusy = true;
-  const tiles = st.land?.contents() ?? '', at = performance.now();
+  const tiles = st.land?.contents(between.now()) ?? '', at = performance.now();
   gpu.read(st.windowTex).then(data => { st.windowGot = { rect: ask.rect, n: ask.n, data: smoothHeights(data, ask.n), ground: tiles, at }; st.windowBusy = false; });
   return true;
 }

@@ -1,27 +1,68 @@
-// The Jolt of god mode (docs/handover.md 11.3): the flash of light over the whole view a blast gives, by its strength,
-// dying away in a moment, as the eye is dazzled (its bloom); the map's shake is `God.shake`. A tool adds its flashes
-// here (a meteor's landing, meteor.ts); the page shows them over the map (page-overlay.ts).
+// The Jolt of god mode (docs/handover.md 11.3): what the events of the strokes (tool-events.ts) do to the player's
+// senses, read from the list at a moment: how far the map stands shaken, the flash of light over the whole view (a blast
+// dazzles; its bloom dies away in a moment), and the buzz of a phone. A tool adds events, never its own shake, flash or buzz.
+import type { ToolEvent, ToolEvents } from './tool-events';
+import { FRONT_AFTER_S } from './god-wave';
 
 /** A flash dies away by e^-(t / `FLASH_MS`); after `FLASH_SPENT` of that it is gone. */
 const FLASH_MS = 80, FLASH_SPENT = 6;
 /** The flash of strength 1 covers the view with this much of its light: the ground always shows through it. */
 const FLASH_MOST = 0.35;
+/** A lightning bolt re-strikes as lightning does: each stroke's time, s after the bolt began, and its brightness. */
+export const BOLT_STROKES: [number, number][] = [[0, 1], [0.1, 0.7], [0.23, 0.55]];
+/** A bolt's flash for one that reaches the ground, and for one in the cloud. */
+const FLASH_GROUND = 0.5, FLASH_CLOUD = 0.2;
 
-export class Flashes {
-  /** The flashes not spent: when (ms) and how strong, 0..1. */
-  private list: { t: number; strength: number }[] = [];
+/** A landing shakes the map by this many css px for a crater of `CRATER_REF_M`, by the square root of its size, at most
+ * `LANDING_MOST_PX`; the shake dies away by e^-(t / `LANDING_SHAKE_MS`) and is spent after `SPENT` times that. */
+const LANDING_PX = 11, CRATER_REF_M = 300, LANDING_MOST_PX = 30, LANDING_SHAKE_MS = 380, SPENT = 6;
+/** The thunder of a bolt comes this long after it, ms, a little more for a farther bolt (`ToolEvent.a`, its distance in
+ * cell radii), shakes the map by this many css px for a bolt to the ground and for one in the cloud, and dies away by
+ * e^-(t / `THUNDER_MS`). */
+const THUNDER_AFTER_MS = 120, THUNDER_PX = 7, THUNDER_CLOUD_PX = 2.5, THUNDER_MS = 340;
+/** A wave shakes the map as it breaks by this many css px for a brush of `WAVE_REF_M` (more for a wider one, up to twice,
+ * less down to half), dying away over `WAVE_SHAKE_S`, at `WAVE_HZ`. */
+const WAVE_PX = 9, WAVE_REF_M = 1000, WAVE_SHAKE_S = 0.6, WAVE_HZ = 17;
+/** A phone buzzes this many ms at a landing of a crater of `CRATER_REF_M` (up to twice as long for a larger one), at a bolt to
+ * the ground, and as a wave breaks. */
+const LANDING_BUZZ_MS = 160, BOLT_BUZZ_MS = 90, WAVE_BUZZ_MS = 220;
 
-  /** A flash at `t` (performance.now, ms) of strength `strength`, 0..1. */
-  add(t: number, strength: number): void { this.list.push({ t, strength: Math.min(Math.max(strength, 0), 1) }); }
+/** The tremor of `amp` css px at `ageMs` ms, of the phase `phase`: east and south. */
+function tremor(amp: number, ageMs: number, phase: number): [number, number] {
+  return [amp * (0.65 * Math.sin(0.083 * ageMs + phase) + 0.35 * Math.sin(0.191 * ageMs + 2 * phase)), amp * (0.6 * Math.cos(0.071 * ageMs + 3 * phase) + 0.4 * Math.sin(0.173 * ageMs + phase))];
+}
 
-  /** How strong the flashes are at `now` (ms), 0..1. */
-  level(now: number): number {
-    this.list = this.list.filter(f => now - f.t < FLASH_SPENT * FLASH_MS);
-    return Math.min(this.list.reduce((s, f) => s + (now >= f.t ? f.strength * Math.exp(-(now - f.t) / FLASH_MS) : 0), 0), 1);
-  }
+/** The strength of a landing's blast for a crater of `craterM` m: 0..1. */
+export const blastOf = (craterM: number): number => Math.min(0.7 * Math.sqrt(craterM / CRATER_REF_M), 1);
 
-  /** No flash any more. */
-  clear(): void { this.list = []; }
+/** What the events do at `nowS` (s): the shake of the map (css px east and south), the flash over the view (0..1) and the
+ * buzz a phone is to make (ms; 0: none) of the events whose buzz came after `sinceS`. */
+export function joltOf(events: ToolEvents, nowS: number, sinceS = nowS): { shakePx: [number, number]; flash: number; buzzMs: number } {
+  let x = 0, y = 0, flash = 0, buzzMs = 0;
+  const flashAt = (ageS: number, strength: number) => { if (ageS >= 0 && ageS * 1000 < FLASH_SPENT * FLASH_MS) flash += strength * Math.exp((-ageS * 1000) / FLASH_MS); };
+  const buzzAt = (e: ToolEvent, momentS: number, ms: number) => { if (events.ageS(e, sinceS) < momentS && events.ageS(e, nowS) >= momentS) buzzMs = Math.max(buzzMs, ms); };
+  events.each(nowS, e => {
+    const age = events.ageS(e, nowS);
+    if (e.kind === 'impact') {
+      const ms = age * 1000, amp = Math.min(LANDING_PX * Math.sqrt(e.size / CRATER_REF_M), LANDING_MOST_PX) * Math.exp(-ms / LANDING_SHAKE_MS);
+      if (ms <= SPENT * LANDING_SHAKE_MS) { const [dx, dy] = tremor(amp, ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }
+      flashAt(age, e.b);
+      buzzAt(e, 0, Math.round(LANDING_BUZZ_MS * Math.min(Math.sqrt(e.size / CRATER_REF_M), 2)));
+    } else if (e.kind === 'bolt') {
+      const cloud = e.b > 0, ms = age * 1000 - THUNDER_AFTER_MS * (1 + e.a);
+      if (ms >= 0 && ms <= SPENT * THUNDER_MS) { const [dx, dy] = tremor((cloud ? THUNDER_CLOUD_PX : THUNDER_PX) * Math.exp(-ms / THUNDER_MS), ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }
+      for (const [at, power] of BOLT_STROKES) flashAt(age - at, power * (cloud ? FLASH_CLOUD : FLASH_GROUND));
+      if (!cloud) buzzAt(e, 0, BOLT_BUZZ_MS);
+    } else if (e.kind === 'front') {
+      const travelS = e.lifeS - FRONT_AFTER_S, since = age - travelS;
+      if (since >= 0) {
+        const amp = WAVE_PX * Math.min(Math.max(e.size / WAVE_REF_M, 0.5), 2) * Math.exp(-since / WAVE_SHAKE_S), p = 2 * Math.PI * WAVE_HZ * since;
+        x += amp * Math.sin(p); y += amp * 0.7 * Math.sin(1.37 * p + 1.1);
+      }
+      buzzAt(e, travelS, WAVE_BUZZ_MS);
+    }
+  });
+  return { shakePx: [x, y], flash: Math.min(flash, 1), buzzMs };
 }
 
 /** Show flashes of strength `level` (0..1) over the map with the element `el` (a warm white veil, brightest about the

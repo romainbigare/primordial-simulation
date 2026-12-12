@@ -12,7 +12,7 @@ import { MapLook, earthUniforms } from './field-window';
 import { Wet } from './earth';
 import type { CellTable } from './cell-table';
 import { groundDetail } from './detail';
-import { DAY_S, between } from './between';
+import { DAY_S, type Moment, between } from './between';
 import { Felling } from './flood-felling';
 import type { CourseFrame } from './flood-course';
 import { BIND } from './layout';
@@ -162,8 +162,8 @@ export class Land {
   /** The bindings land.wgsl reads on `gpu` in view `look` (`lawBinds` and colour.wgsl's), for a draw whose pixels lie as
    * `frame` says (field-window.ts `frameOf`), reading the ground from `page` (`GroundTiles.pageFor`), or null before the first
    * table. */
-  binds(gpu: Gpu, look: MapLook, frame: number[], page: Page): Draw['binds'] | null {
-    const laws = this.lawBinds(gpu, page);
+  binds(gpu: Gpu, look: MapLook, frame: number[], page: Page, moment: Moment): Draw['binds'] | null {
+    const laws = this.lawBinds(gpu, page, moment);
     if (!laws) return null;
     const m = this.tiles.map;
     const read = [this.slopeRead(page.depth), this.melt, BEACH_M, this.fade];
@@ -204,7 +204,7 @@ export class Land {
 
   /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles read through `page`, and the table), or null before
    * the first table. */
-  lawBinds(gpu: Gpu, page: Page): Draw['binds'] | null {
+  lawBinds(gpu: Gpu, page: Page, moment: Moment): Draw['binds'] | null {
     if (!this.data) return null;
     const m = this.tiles.map;
     if (this.tex && this.tex.h !== 2 * this.rows) { gpu.drop(this.tex); this.tex = null; }
@@ -213,7 +213,7 @@ export class Land {
     const s = this.samples, { flows, floods } = this.flows.textures(gpu), rock = this.rock.texture(gpu);
     const felled = this.felling.binds(gpu);
     if (felled.sent) this.written++;
-    const t = this.tiles.textures(gpu, page), l = this.laws, tm = this.tiles.meta, moment = between.now();
+    const t = this.tiles.textures(gpu, page), l = this.laws, tm = this.tiles.meta;
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
@@ -224,7 +224,7 @@ export class Land {
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
    * water's motion): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
    * chosen by and the share between the frames (between.ts). */
-  contents(): string { return [this.written + this.flows.written + this.rock.written + this.wind.written, this.tiles.arrivals, this.drawn, between.now().share].join(); }
+  contents(moment: Moment): string { return [this.written + this.flows.written + this.rock.written + this.wind.written, this.tiles.arrivals, this.drawn, moment.share].join(); }
 
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);

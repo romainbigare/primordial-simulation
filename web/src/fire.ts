@@ -180,7 +180,7 @@ export class Fire {
 
   /** What the plants' marks read of fire (`planeBinds`) by the scene clock, as text, but for the time
    * itself (which only the flames read): the planes put and the burns of god mode as they stand. */
-  contents(): string { return [this.written, ...this.burns.uniforms(scene.ms(), this.last[5], true), this.trailBook.contents()].join(); }
+  contents(share: number): string { return [this.written, ...this.burns.uniforms(scene.ms(), this.last[5], true), this.trailBook.contents(share)].join(); }
 
   /** The world stepped: the burns whose front is done have burnt out, and the fire shown is the core's own (each burn kept
    * still lies about its strike); a burn whose front still plays goes on over the frames of the months. */
@@ -217,7 +217,7 @@ export class Fire {
   /** The bindings fire.wgsl read on `gpu` for a draw of the Earth view
    * whose pixels lie as `frame` says (field-window.ts `frameOf`), at time `now` (performance.now, ms); null when nothing of
    * fire is known. */
-  binds(gpu: Gpu, frame: number[], now: number, share = between.now().share, px?: [number, number]): Draw['binds'] | null {
+  binds(gpu: Gpu, frame: number[], now: number, share: number, px?: [number, number]): Draw['binds'] | null {
     if (!this.data) return null;
     if (this.tex && (this.tex.w !== this.w || this.tex.h !== 2 * FIRE_PLANES * this.h)) { gpu.drop(this.tex); this.tex = null; }
     this.tex ??= gpu.texture('fire', this.w, 2 * FIRE_PLANES * this.h, 'rgba16float');
@@ -232,34 +232,34 @@ export class Fire {
       .vec4((now / 1000) % TIME_WRAP_S, this.never, share);
     const burns = this.burns.uniforms(scene.ms(), this.last[5]);
     for (let k = 0; k < burns.length; k += 4) u.vec4(...burns.slice(k, k + 4));
-    this.trails(u, frame, px);
+    this.trails(u, frame, px, share);
     if (!this.noSmoke) { this.noSmoke = gpu.texture('fire', 1, 1, SMOKE_FORMAT); gpu.write(this.noSmoke, new Uint8Array(4)); }
     return { [BIND.fireTex]: this.tex, [BIND.fireSampler]: 'smooth', [BIND.fire]: u.buffer, [BIND.smokeTex]: this.smoke && !this.smokeDue ? this.smoke : this.noSmoke };
   }
 
   /** The bindings fire.wgsl reads on `gpu` in the ground's draws (land.wgsl, lib/burn.wgsl), as `binds`; where no fire
    * is known, or in a layer's view, a texture of one texel and squares of side 0: the ground reads none of it. */
-  groundBinds(gpu: Gpu, look: MapLook, frame: number[], now: number, px: [number, number]): Draw['binds'] {
-    return this.planeBinds(gpu, look.mode === 'layer' ? null : frame, now, px);
+  groundBinds(gpu: Gpu, look: MapLook, frame: number[], now: number, share: number, px: [number, number]): Draw['binds'] {
+    return this.planeBinds(gpu, look.mode === 'layer' ? null : frame, now, share, px);
   }
 
   /** The bindings fire.wgsl reads on `gpu` in a draw whose pixels lie as `frame` says (field-window.ts `frameOf`; a
    * draw that reads only `fire_at`, the plants' marks, gives none it reads), as `groundBinds`; null: none of fire. */
-  planeBinds(gpu: Gpu, frame: number[] | null, now: number, px?: [number, number]): Draw['binds'] {
-    const b = frame ? this.binds(gpu, frame, now, undefined, px) : null;
+  planeBinds(gpu: Gpu, frame: number[] | null, now: number, share: number, px?: [number, number]): Draw['binds'] {
+    const b = frame ? this.binds(gpu, frame, now, share, px) : null;
     if (b) return { [BIND.fireTex]: b[BIND.fireTex], [BIND.fireSampler]: b[BIND.fireSampler], [BIND.fire]: b[BIND.fire] };
     const u = new Uniforms(FIRE_VEC4S).vec4(0, 1, 1).vec4(0, 0, 0, 0).vec4(0, 0, 0, 0).vec4(0, 0, 1);
     if (frame) {
       for (let k = 0; k < BURNS * BURN_VEC4S; k++) u.vec4();
-      this.trails(u, frame, px);
+      this.trails(u, frame, px, share);
     }
     return { [BIND.fireTex]: this.none(gpu), [BIND.fireSampler]: 'smooth', [BIND.fire]: u.buffer };
   }
 
   /** The trails' vec4s (trail-book.ts) into the uniforms `u`, after the burns' (none where the view's size, `px`, is not given). */
-  private trails(u: Uniforms, frame: number[], px: [number, number] | undefined): void {
+  private trails(u: Uniforms, frame: number[], px: [number, number] | undefined, share: number): void {
     if (!px) return;
-    const t = this.trailBook.uniforms(frame, px);
+    const t = this.trailBook.uniforms(frame, px, share);
     for (let k = 0; k < t.length; k += 4) u.vec4(...t.slice(k, k + 4));
   }
 

@@ -1,23 +1,33 @@
 // The bodies of the takers an edit killed, made from the core's records (`Slain`, god-types.ts): of each record the whole members
 // that died (kills.ts `wholeMembers`: the floor and one more with the probability of the fraction), each at the place a member of its
-// slot stood, found among the members that vanished from the slot in the frame the edit brought (body-places.ts), and the way
-// each cause leaves it (bodies.ts).
-import { Body, DRIFT_BEND, DRIFT_LEAST_S, DRIFT_MOST_S, DRIFT_M_S, DRIFT_TURN, Drift, BODY_KIND } from './body-types';
-import { PLACES_MOST, Place, Vanished, vanishedPlaces, vanishedOf } from './body-places';
-import type { Creatures, HerdView } from './creatures';
+// slot stood, found among the members that vanished from the slot in the frame the edit brought (the places of the groups' members
+// are the walk's: walk-group.ts `keyOf`, a function of seeds and the page's real time, or the scene's that holds it, walk-chases.ts, so the page
+// asks the group of the slot the member left, never a second copy of it), and the way each cause leaves it (bodies.ts).
+import { Body, DRIFT_BEND, DRIFT_LEAST_S, DRIFT_MOST_S, DRIFT_M_S, DRIFT_TURN, Drift, KILL_STREAM } from './body-types';
+import type { Creatures } from './creatures';
 import { YEAR_MONTHS } from './data';
 import type { Fire } from './fire';
 import type { Slain } from './god-types';
-import { rowKey } from './herds';
+import { SlotTable, TakerCell, rowKey } from './herds';
 import { HERD_SLOTS } from './layout';
-import { unitOf, wholeMembers } from './kills';
+import { wholeMembers } from './kills';
+import { seedOf, unit } from './seed';
 
 /** A body that struck the ground: where (m from the map's corner) and the radius of its crater, m. */
 export interface Impact { x: number; y: number; r: number }
 
-/** What the bodies are made with: the animals' draw and its view, the strokes' impacts, the Fire look, the time (scene clock,
+/** What the bodies are made with: the animals' groups, the strokes' impacts, the Fire look, the time (scene clock,
  * ms, and the world's, s), and the squares in sight (west, north, east, south). */
-export interface Making { creatures: Creatures; view: HerdView; impacts: Impact[]; fire: Fire; now: number; worldS: number; sight: number[] }
+export interface Making { creatures: Creatures; impacts: Impact[]; fire: Fire; now: number; worldS: number; sight: number[] }
+
+/** The members one record asks the places of at most. */
+const PLACES_MOST = 64;
+/** A member that vanished from a slot at a frame: the square it stood in, its slot's row in the table, its rank in the square, and
+ * whether it is young. */
+interface Vanished { sx: number; sy: number; row: number; rank: number; young: boolean }
+/** Where it stood: m from the map's north-west corner, the animal it is (the library's index) and its length, m. */
+interface Place { x: number; y: number; ent: number; len: number }
+
 
 /** The most bodies one record makes (a herd's dead on one patch are as many as this at most), so a stroke over a great herd costs
  * what a few score cost; the rest are not drawn. */
@@ -30,7 +40,7 @@ const BURIED_RADII = 2.5;
 const THROWN_CLEAR_LENGTHS = 0.5, THROWN_PUSH = 0.2;
 
 /** The bodies of the records `jobs` (each with the stroke it belongs to). */
-export async function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[]): Promise<Body[]> {
+export function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[]): Body[] {
   const meta = ctx.creatures.meta(), table = ctx.creatures.walk(ctx.now / 1000)?.table;
   if (!meta || !table) return [];
   const month = Math.round(meta.frames[0].year * YEAR_MONTHS);
@@ -39,10 +49,10 @@ export async function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: numbe
   for (const { rec, stroke } of jobs) {
     const cell = ctx.creatures.cellOf(rec.cell), row = table.rows.get(rowKey(rec.cell, rec.group % HERD_SLOTS, rec.root));
     if (!cell || row === undefined || cell.east < ctx.sight[0] || cell.west > ctx.sight[2] || cell.south < ctx.sight[1] || cell.north > ctx.sight[3]) continue;
-    const need = Math.min(wholeMembers(rec.members, rec.cell, rec.group, BODY_KIND[rec.cause], month), BODIES_PER_RECORD);
+    const need = Math.min(wholeMembers(rec.members, rec.cell, rec.group, KILL_STREAM[rec.cause], month), BODIES_PER_RECORD);
     const key = (v: Vanished) => `${v.row}:${v.sx}:${v.sy}:${v.rank}`;
     const all = vanishedOf(table, meta.w, cell, row, rec.group >= HERD_SLOTS).filter(v => !reserved.has(key(v)));
-    all.sort((a, b) => unitOf(rec.cell, rec.group, a.sx, a.sy, a.rank) - unitOf(rec.cell, rec.group, b.sx, b.sy, b.rank));
+    all.sort((a, b) => unit(seedOf(rec.cell, rec.group, a.sx, a.sy), a.rank) - unit(seedOf(rec.cell, rec.group, b.sx, b.sy), b.rank));
     // (A broken body is chosen by how near it lay to the blow, so all are asked; the others by their own draws, and a few more than needed, as a herd with no dry home has no place.)
     const take = all.slice(0, rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST));
     take.forEach(v => reserved.add(key(v)));
@@ -59,9 +69,9 @@ export async function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: numbe
 function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke: number; need: number }, found: { p: Place | null; v: Vanished }[]): Body[] {
   const { rec, stroke } = plan;
   const body = (p: Place, v: Vanished, angle: number, x: number, y: number, born: number | null): Body => ({
-    x, y, ent: p.ent, len: p.len, angle, cause: rec.cause, born: born ?? ctx.now, worldS: ctx.worldS, stroke, seed: unitOf(rec.cell, v.sx, v.sy, v.rank, 9), drift: null, frozen: null,
+    id: 0, x, y, ent: p.ent, len: p.len, angle, cause: rec.cause, born: born ?? ctx.now, worldS: ctx.worldS, stroke, seed: unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 9), drift: null, frozen: null,
   });
-  const turn = (v: Vanished) => 2 * Math.PI * unitOf(rec.cell, v.sx, v.sy, v.rank, 3);
+  const turn = (v: Vanished) => 2 * Math.PI * unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 3);
   const placed = found.filter((f): f is { p: Place; v: Vanished } => f.p !== null);
   if (rec.cause === 'broken') {
     // The nearest to the blow first: those under its blanket are buried; the rest lie thrown down, heading away from it.
@@ -70,7 +80,7 @@ function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke:
       if (!hit.at) return [body(p, v, turn(v), p.x, p.y, null)];
       const buried = BURIED_RADII * hit.at.r, away = [(p.x - hit.at.x) / Math.max(hit.d, 1e-6), (p.y - hit.at.y) / Math.max(hit.d, 1e-6)];
       if (hit.d < buried) return [];
-      const d = Math.max(hit.d, buried + THROWN_CLEAR_LENGTHS * p.len) + THROWN_PUSH * hit.at.r * unitOf(rec.cell, v.sx, v.sy, v.rank, 4);
+      const d = Math.max(hit.d, buried + THROWN_CLEAR_LENGTHS * p.len) + THROWN_PUSH * hit.at.r * unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 4);
       return [body(p, v, Math.atan2(away[0], -away[1]), hit.at.x + away[0] * d, hit.at.y + away[1] * d, null)];
     });
   }
@@ -80,7 +90,7 @@ function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke:
       return body(p, v, turn(v), p.x, p.y, front);
     }
     const b = body(p, v, turn(v), p.x, p.y, null);
-    if (rec.ashore) b.drift = driftOf(b, [rec.ashore[0] * cellM, rec.ashore[1] * cellM], unitOf(rec.cell, v.sx, v.sy, v.rank, 5));
+    if (rec.ashore) b.drift = driftOf(b, [rec.ashore[0] * cellM, rec.ashore[1] * cellM], unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 5));
     return b;
   });
 }
@@ -96,4 +106,30 @@ function nearest(impacts: Impact[], x: number, y: number): { at: Impact | null; 
 function driftOf(b: Body, to: [number, number], draw: number): Drift {
   const away = Math.hypot(to[0] - b.x, to[1] - b.y), side = draw < 0.5 ? -1 : 1;
   return { x: to[0], y: to[1], seconds: Math.min(Math.max(away / DRIFT_M_S, DRIFT_LEAST_S), DRIFT_MOST_S), turn: side * DRIFT_TURN, bend: side * DRIFT_BEND };
+}
+
+/** The members of slot row `row` of cell `cell` that vanished between the two frames of `table` (a map `w` squares across): the
+ * ranks past those that stay or are killed by a hunter, in each square the cell holds, square after square. */
+function vanishedOf(table: SlotTable, w: number, cell: TakerCell, row: number, young: boolean): Vanished[] {
+  const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west, squares = across * (Math.round(cell.south) - north);
+  const out: Vanished[] = [];
+  for (let j = 0; j < squares; j++) {
+    const sx = west + (j % across), sy = north + Math.floor(j / across), slot = table.bySquare.get(sy * w + sx)?.find(s => s.row === row);
+    if (!slot) continue;
+    const killed = table.kills.filter(k => k.sx === sx && k.sy === sy && k.preyRow === row).length;
+    for (let rank = slot.is + killed; rank < slot.was; rank++) out.push({ sx, sy, row, rank, young });
+  }
+  return out;
+}
+
+/** Where the members `asked` stood at the real time `t`, s (the frame the edit brought arrived): their places, in the order asked
+ * (null: the member's group has no dry home, or its animal is not baked). */
+function vanishedPlaces(creatures: Creatures, t: number, asked: Vanished[]): (Place | null)[] {
+  const table = creatures.walk(t);
+  return asked.map(a => {
+    const g = table?.groupsIn(a.sx, a.sy).find(g => g.slot === a.row && a.rank >= g.ranks[0] && a.rank < g.ranks[1]);
+    if (!g) return null;
+    const key = creatures.chases.keyOf(g, a.rank, t) ?? g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
+    return { x: key.p0[0] + key.v[0] * s, y: key.p0[1] + key.v[1] * s, ent: key.animal, len: a.young ? g.spec.youngM : g.spec.adultM };
+  });
 }

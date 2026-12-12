@@ -208,6 +208,8 @@ class WebGl2 implements Back {
 
   ready(name: string): boolean { return this.programs.ready(name); }
 
+  maxLayers(): number { return this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS) as number; }
+
   submit(): void { this.gl.flush(); }
 
   making(): string { return this.programs.pending(); }

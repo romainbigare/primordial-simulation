@@ -4,18 +4,20 @@
 // of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
 import type { HeldGpu } from './gpu';
 import { between } from './between';
-import { detailFailure, detailSide, detailUpload, detailWaiting } from './detail';
+import { detailSide, detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
-import { drawPlate } from './plate-draw';
+import { drawPlate, plateState } from './plate-draw';
 import { readClasses, readWindow } from './map-readback';
 import { MOVE_REST_MS } from './map-camera';
 import { type MapState } from './map-state';
 import { drawShare } from './map-version';
-import { showShare } from './map-clock';
+import { waterLive } from './map-clock';
+import { cellsOf } from './map-compose';
+import { BEAT_EARLY } from './ticks';
 import type { Plan } from './map-plan';
 
-/** What a job holds: plates (`slices`), ground tiles, layers of the detail, a read, or a program. */
-export type JobKind = 'plate' | 'ground' | 'detail' | 'read' | 'program';
+/** What a job holds: plates (`slices`), the light of plates' moving water, ground tiles, layers of the detail, a read, or a program. */
+export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'read' | 'program';
 
 /** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
  * its fence is seen at). */
@@ -45,11 +47,28 @@ export function sendJob(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | nu
   if (readJob(st, gpu)) { gpu.submit(); return sent('read'); }
   const plates = plan && platesJob(st, gpu, plan);
   if (plates) { gpu.submit(); return sent('plate', plates); }
+  if (plan && beatJob(st, gpu, plan)) { gpu.submit(); return sent('beat'); }
   if (detailWaiting() && detailUpload()) { gpu.submit(); return sent('detail'); }
   let name = moving(st) ? undefined : st.warming.shift();
   while (name !== undefined && gpu.ready(name)) name = st.warming.shift();
   if (name !== undefined) { gpu.warm(name); return sent('program', [], { landed: () => gpu.ready(name) }); }
   return null;
+}
+
+/** Light the moving water of the plates in view whose light is older than a step of the beat (beat.ts): one job for all of them. Whether any
+ * was drawn. The beat stops where the page is hidden, no moving water is in view or the card cannot keep up (`waterLive`). */
+function beatJob(st: MapState, gpu: HeldGpu, plan: Plan): boolean {
+  const { arrays, land, beat, versions } = st, shown = versions.shown, g = st.grid;
+  if (!arrays || !land || !g || !shown || !waterLive(st)) return false;
+  const now = performance.now(), step = (BEAT_EARLY * 1000) / beat.pace.fps();
+  const slots = new Set(cellsOf(st, g, plan.sc, shown.id).map(c => c.fine.slot));
+  let drawn = false;
+  for (const slot of slots) {
+    if (arrays.water(slot) === null || now - (beat.litAtSlot(slot) ?? -Infinity) < step) continue;
+    if (beat.light(gpu, land, arrays, slot, arrays.takeLit(slot, st.frames), st.cellM)) drawn = true;
+    else { arrays.dropLit(slot); break; }
+  }
+  return drawn;
 }
 
 /** A read asked for: the map's classes or a ground window, drawn and handed to the card to read back. Whether one was sent. */
@@ -61,8 +80,8 @@ function readJob(st: MapState, gpu: HeldGpu): boolean {
 /** Draw plates of the plan, in its order, as many rows as the budget allows for one job (the plate in hand first). The plates
  * made whole by it; null where none was drawn (nothing wanted is ready, every slot is pinned, or a program is not made yet). */
 function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): Job['whole'] | null {
-  // (A plate is drawn once the ground's first set of detail is on the card, or has failed to come: the ground is bare without it.)
-  if (detailSide() === 0 && !detailFailure()) return null;
+  const ps = plateState(st);
+  if (!ps) return null;
   const queue = plan.queue.filter(w => !w.held && w.ready && !(st.drawing && st.drawing.version === w.version && st.drawing.at.depth === w.at.depth && st.drawing.at.x === w.at.x && st.drawing.at.y === w.at.y));
   if (st.drawing && !st.versions.alive().includes(st.drawing.version)) st.drawing = null;
   if (!st.drawing && !queue.length) return null;
@@ -77,12 +96,10 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): Job['whole'] | null 
       st.drawing = { at: w.at, version: w.version, slot, rows: 0 };
     }
     const d = st.drawing, rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE)), version = st.versions.shown?.id === d.version ? st.versions.shown : st.versions.pending!;
-    between.show(drawShare(version));
-    if (!drawPlate(st, gpu, d.slot, d.at, [d.rows, d.rows + rows], d.rows === 0)) break;
+    if (!drawPlate(ps, gpu, d.slot, d.at, [d.rows, d.rows + rows], d.rows === 0, between.at(drawShare(version)))) break;
     d.rows += rows; left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE;
     if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at }); st.drawing = null; }
   }
-  showShare(st);
   if (used === 0) return null;
   st.budget.sent(used, depth, st.frames);
   return whole;

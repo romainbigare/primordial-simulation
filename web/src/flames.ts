@@ -38,7 +38,7 @@ export class Flames implements LiveLayer {
     this.burning = box !== null && !f.layerView && box[2] > -ox / s && box[0] < (W - ox) / s && box[3] > -oy / s && box[1] < (H - oy) / s;
     this.fire.prepare(gpu, f.waiting);
     if (!this.burning || !box || !this.land) return;
-    const ground = this.land.lawBinds(gpu, this.land.screen);
+    const ground = this.land.lawBinds(gpu, this.land.screen, between.now());
     if (!ground) return;
     // (The target is the screen: a pixel of it is the screen's.)
     const missing = notMade(gpu, ['flames']), mpp = map.cellM / (s * d);

@@ -13,7 +13,7 @@ import { screenPage } from './map-plan';
  * `frame` (the least recently used plate goes first). */
 export function cellsOf(st: MapState, g: Grid, sc: Screen, version: number): Cell[] {
   const { store } = st;
-  return choose(g, sc, (p: PlateAt) => { const slot = store.best(p, version); if (slot !== null) store.touch(slot, st.frames); return slot; });
+  return choose(g, sc, (p: PlateAt) => { const slot = store.best(p, version); if (slot !== null) { store.touch(slot, st.frames); st.arrays?.touch(slot, st.frames); } return slot; });
 }
 
 /** What the screen shows, in the area of the screen no source reaches and the area by levels soft: of the version shown. */
@@ -29,9 +29,9 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   const { versions, compose, arrays } = st, shown = versions.shown;
   if (!shown || !arrays || !compose) return;
   const now = performance.now(), cells = cellsOf(st, g, sc, shown.id);
-  if (versions.old) compose.screen(gpu, arrays.colour, cellsOf(st, g, sc, versions.old.id), sc, 1, null);
-  compose.screen(gpu, arrays.colour, cells, sc, versions.old ? versions.faded(now) : 1, null);
-  const trees = compose.trees(gpu, arrays.trees, cells, sc);
+  if (versions.old) compose.screen(gpu, arrays.colour, arrays.litCells(cellsOf(st, g, sc, versions.old.id)), sc, 1, null);
+  compose.screen(gpu, arrays.colour, arrays.litCells(cells), sc, versions.old ? versions.faded(now) : 1, null);
+  const trees = compose.trees(gpu, arrays.trees, arrays.treeCells(cells), sc);
   drawLive(st, gpu, g, sc, trees);
   st.composed++;
 }

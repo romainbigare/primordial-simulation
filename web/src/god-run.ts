@@ -1,13 +1,15 @@
 // How a stroke of each kind of tool runs (god-types.ts `Run`): one driver for each kind, which god mode (god.ts) asks at
 // the stroke's start, at each of the page's frames while it is held, when the pointer moves, and when it ends. A new kind of
 // tool is one more entry of `DRIVERS`; a new tool of a kind that exists is only its entry in god-tools.ts.
-import type { Brushed, GodPage, Settled } from './god-types';
+import type { Brushed, GodPage, GodTool, Settled } from './god-types';
 import { heldOf } from './god-types';
 import { DELUGE_PACE } from './flood-course';
 import { scene } from './scene-clock';
 import type { Stroke } from './god-paint';
 import type { Shower } from './meteor';
 import type { Storm } from './storm';
+import type { Wait } from './stroke';
+import { strokeSeed } from './tool-events';
 
 /** A tool with a rate and no tap (`HeldRun.tapS`) paints only once held this long, ms: a tap does nothing. */
 const HOLD_MS = 220;
@@ -18,11 +20,9 @@ export interface RunHost {
   readonly page: GodPage;
   readonly shower: Shower;
   readonly storm: Storm;
-  /** Paint where the brush is (`last`: the stroke's last), a paint where the brush moved if it moved far and long enough,
-   * and tick the stroke at each of the page's frames while it is held. */
+  /** Paint where the brush is (`last`: the stroke's last), and a paint where the brush moved if it moved far and long enough. */
   paint(st: Stroke, last?: boolean): void;
   moved(st: Stroke): void;
-  frames(st: Stroke): void;
   /** Launch a wave of the stroke at `now` (ms). */
   launch(st: Stroke, now: number): void;
   /** Draw the water of a lake being dug in its ring, from the stroke's place. */
@@ -33,15 +33,17 @@ export interface RunHost {
 
 /** What the kind does, as god mode asks. */
 export interface Driver {
-  /** The stroke began: what it paints at once, and what ticks it. */
+  /** What a stroke of tool `t` let go waits for before it settles (a tool that rests also waits for its brush to rest). */
+  waits(t: GodTool): Wait[];
+  /** The stroke began: what it paints at once. */
   begin(h: RunHost, st: Stroke): void;
-  /** A frame while the stroke is held, after the brush followed the sight. */
-  tick(h: RunHost, st: Stroke): void;
+  /** A frame while the stroke is held (at `now`, ms), after the brush followed the sight. */
+  tick(h: RunHost, st: Stroke, now: number): void;
   /** The pointer of the stroke moved: the brush is where it moved to. */
   move(h: RunHost, st: Stroke): void;
   /** The stroke is let go: its last paint. False: it did nothing, and no settling follows. */
   end(h: RunHost, st: Stroke): boolean;
-  /** Of a kind whose effects outlast the stroke: what its settling waits for (`inAir`), what it does when the stroke
+  /** Of a kind whose effects outlast the stroke: whether they are still in the air (`inAir`), what it does when the stroke
    * settles at once (`flush`), the core's answers to its paints (`brushed`) and to its settling (`settled`). */
   inAir?(h: RunHost): boolean;
   flush?(h: RunHost): void;
@@ -50,18 +52,14 @@ export interface Driver {
 }
 
 const heldRun: Driver = {
-  begin(h, st) {
-    const run = heldOf(st.tool)!;
-    if (run.storm) h.storm.begin();
-    // (A tool with a tap paints at once and each frame; one without begins once held `HOLD_MS`.)
-    if (run.tapS === undefined) st.held = window.setTimeout(() => { if (h.stroke !== st) return; h.frames(st); h.paint(st); }, HOLD_MS);
-    else h.frames(st);
-  },
-  tick(h, st) { if (!st.waiting) h.paint(st); },
+  waits: t => (heldOf(t)?.storm ? ['course'] : []),
+  begin(h, st) { if (heldOf(st.tool)!.storm) h.storm.begin(st.id, strokeSeed(st.id), st.began / 1000); },
+  // (A tool with a tap paints at each frame; one without begins once held `HOLD_MS`.)
+  tick(h, st, now) { if (!st.waiting && (heldOf(st.tool)!.tapS !== undefined || now - st.began >= HOLD_MS)) h.paint(st); },
   move() {},
   end(h, st) {
     const run = heldOf(st.tool)!;
-    if (run.storm) h.storm.release();
+    if (run.storm) h.storm.release(st.letGo / 1000);
     if (run.tapS === undefined && !st.sent) { h.page.redraw(); return false; }
     h.paint(st, true);
     // (A storm's rain runs over the land as the flood's course, from the rain the stroke kept.)
@@ -72,6 +70,7 @@ const heldRun: Driver = {
 };
 
 const onceRun: Driver = {
+  waits: () => [],
   begin(h, st) { h.paint(st); h.fill(st); },
   tick() {},
   move() {},
@@ -80,7 +79,8 @@ const onceRun: Driver = {
 };
 
 const dragRun: Driver = {
-  begin(h, st) { h.paint(st); h.frames(st); },
+  waits: () => [],
+  begin(h, st) { h.paint(st); },
   tick(h, st) { h.moved(st); },
   move(h, st) { h.moved(st); },
   end(h, st) {
@@ -91,11 +91,12 @@ const dragRun: Driver = {
 };
 
 const wavesRun: Driver = {
-  begin(h, st) { h.launch(st, st.began); h.frames(st); },
+  waits: () => ['course'],
+  begin(h, st) { h.launch(st, st.began); },
   // (A wave each `every` ms of the stroke, at that time whenever the page looks: the same stroke, the same waves.)
-  tick(h, st) {
+  tick(h, st, now) {
     const every = st.tool.run.kind === 'waves' ? st.tool.run.every : Infinity;
-    while (!st.waiting && performance.now() - st.waved >= every) h.launch(st, st.waved += every);
+    while (!st.waiting && now - st.waved >= every) h.launch(st, st.waved += every);
   },
   move() {},
   end: () => true,
@@ -103,7 +104,8 @@ const wavesRun: Driver = {
 };
 
 const showerRun: Driver = {
-  begin(h, st) { h.frames(st); h.shower.begin(); },
+  waits: () => ['landed', 'course'],
+  begin(h, st) { h.shower.begin(st.id, strokeSeed(st.id), st.began / 1000); },
   tick() {},
   move() {},
   // (A shower's bodies in the air still land: it settles once the last has, `Shower.landed`.)

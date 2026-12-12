@@ -3,7 +3,7 @@
 // ground read through the nav (walk-types.ts `Nav`).
 import { Body, Nav, V2 } from './walk-types';
 import { Layout, OPEN_LIQUID_M, Shore, bank, layoutsOf, shoreFrom } from './walk-layout';
-import { unit } from './walk-seed';
+import { unit } from '../seed';
 import { GroupSpec, LEG_S, rangeReachM } from './walk-spec';
 
 /** The work a search for a way round the ground may take, ms (nav.path counts its nodes by it, so a way is the same each time). */
