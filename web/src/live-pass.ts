@@ -18,7 +18,7 @@
 // it keeps, without drawing the map again (map.ts `ticks`, the one timer of what moves in real time). Each frame is drawn in
 // this order: the slow picture, the water's light over it (beat.ts, which moves the surface of the picture itself), then the
 // live layer, every layer of it read against the same depth (`LiveFrame.depth`).
-import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
+import { Draw, Gpu, Pass, Target, Texture, Uniforms } from './gpu';
 import type { GpuLayer } from './map';
 import { animalsStep } from './animal-store';
 import { BIND } from './layout';
@@ -26,6 +26,9 @@ import { BIND } from './layout';
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
  * its cover wrote (none where it drew no cover). */
 export interface Under { rect: number[]; trees: Texture | null }
+
+/** What the plant cover is drawn into: the colour of the ground drawn, the trees' depth and the first of the water's numbers (null: none). */
+export interface CoverTargets { picture: Target; trees: Target | null; motion: Target | null }
 
 /** What the live layers are given at each frame: the map's corner (css px) and a square's size (css px), the target's pixels
  * a css px (the screen's: the detail drawn is chosen by it), the view's size (css px), the map's squares across and down
@@ -57,8 +60,6 @@ export interface LiveLayer {
    * must not stand still on a slow card); else it moves only where the map is drawn at the screen's own pixels. */
   always?(): boolean;
 }
-
-/** The binding of the trees' uniforms (lib/trees_read.wgsl `TreesRead`) and of their texture. */
 
 export class LivePass {
   /** The layers, in the order they are drawn: the first lies under the next. */
@@ -93,17 +94,21 @@ export class LivePass {
     return made;
   }
 
-  /** Draw the plant cover `layer` over `picture` (its ground drawn) inside `clip` (x, y, w, h px) where given, and beside it
-   * the trees' depth: cleared first, then written by the cover's draw in a pass of three targets, the third the picture's
-   * first motion texture `motion` (none: it has none), over which the cover blends its alpha so that the light pass sees
-   * how much of the water shows (lib/motion.wgsl). A picture that is never shown under the live layer (`keep` false:
-   * those about the view) has no depth: the cover's second output goes nowhere. */
-  cover(gpu: Gpu, layer: GpuLayer, picture: Texture, motion: Texture | null, clip?: number[], keep = true): void {
-    const trees = keep ? this.treesOf(gpu, picture) : null;
-    if (trees) gpu.pass(trees, [0, 0, 0, 0], clip).end();
-    const p = gpu.pass(motion ? [picture, trees, motion] : [picture, trees], undefined, clip);
-    layer.draw(p);
+  /** Draw the plant cover over the ground drawn into `to.picture` inside `clip` (x, y, w, h px) where given, and beside it
+   * the trees' depth: cleared first, then written by the cover's draw (`draw`, which is given the pass) in a pass of the three targets, the third the picture's
+   * first motion target, over which the cover blends its alpha so that the light pass sees
+   * how much of the water shows (lib/motion.wgsl). A target left out (null) is let go: a plate with no trees keeps no depth, a picture that is never shown under the
+   * live layer (those about the view) none, and one with no moving water no motion. */
+  coverInto(gpu: Gpu, to: CoverTargets, draw: (p: Pass) => void, clip?: number[]): void {
+    if (to.trees) gpu.pass(to.trees, [0, 0, 0, 0], clip).end();
+    const p = gpu.pass(to.motion ? [to.picture, to.trees, to.motion] : [to.picture, to.trees], undefined, clip);
+    draw(p);
     p.end();
+  }
+
+  /** Draw the plant cover `layer` over picture texture `picture` as `coverInto`, its trees' depth a texture of the picture's own (`keep` false: none). */
+  cover(gpu: Gpu, layer: GpuLayer, picture: Texture, motion: Texture | null, clip?: number[], keep = true): void {
+    this.coverInto(gpu, { picture, trees: keep ? this.treesOf(gpu, picture) : null, motion }, p => layer.draw(p), clip);
   }
 
   /** The trees' depth of `picture` as `cover` wrote it (none: it has none). */

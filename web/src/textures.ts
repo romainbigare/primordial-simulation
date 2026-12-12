@@ -1,7 +1,7 @@
 // The plant cover on the GPU (vegetation.ts): the kinds' table and the field (canopy.ts `Kinds`), and how strongly each
 // lattice of marks shows at a scale. The live map's ground draws the field where the marks take too few pixels
 // (web/shaders/lib/cover_field.wgsl, `fieldBinds`); before the map, each mark in view is decided once, a texel a cell
-// in textures of four bytes a texel (web/shaders/marks.wgsl, `prepare`), and a draw of web/shaders/cover.wgsl draws the
+// in textures of four bytes a texel (web/shaders/marks.wgsl, `decide`), and a draw of web/shaders/cover.wgsl draws the
 // marks over the map (`draw`), each plant standing up from its foot, drawn from its rendered model.
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
@@ -24,6 +24,9 @@ export const markMargin = (l: number, felled: boolean) => (l === STANDS && felle
 /** The words a mark is kept in, a texture each (lib/cells.wgsl `MARK_WORDS`), and their bindings; and the binding of the
  * cells whose marks reach each cell (lib/cells.wgsl `marks_reach`). */
 const MARK_BINDINGS = [BIND.marksKind, BIND.marksShows, BIND.marksSnow, BIND.marksBox];
+/** The farthest, m, from the rectangle a draw covers that the ground is read to decide its marks: the cells looked at about it (`markMargin` on the felled trees' lattice,
+ * the farthest, `MARK_SPARE`, and the rows a plant stands in, `ROWS_MOST`) of the widest lattice. A draw's ground covers its rectangle grown by it. */
+export const MARKS_REACH_M = Math.max(...LATTICES.map((a, l) => (markMargin(l, true) + MARK_SPARE + ROWS_MOST) * a));
 /** The format of the textures the marks are decided into (a byte a channel: lib/cells.wgsl `mark_word`). */
 const MARKS_FORMAT: Format = 'rgba8unorm';
 /** A mark narrower than this many pixels of the screen is not drawn (lib/draw.wgsl `CROWN_PX`): a lattice none of whose
@@ -56,16 +59,14 @@ export class CoverMarks {
    * when it is next sent (a frame arrived since). */
   private frameSeen = -1;
   private turnDue = false;
-  /** The marks decided this frame (`prepare`): the bindings the cover draws with; the textures they are in, one for
-   * each of their words; and the texture of the cells whose marks reach each cell. */
-  private decided: Draw['binds'] | null = null;
+  /** The textures the marks are decided into, one for each of their words, and the texture of the cells whose marks reach each cell. */
   private marksTex: Texture[] = [];
   private reachTex: Texture | null = null;
   /** Whether the marks can be drawn: the rendered models they are drawn from are loaded and the programs that decide
-   * and draw them are made (`prepare`); till then no lattice shows as marks, and the ground draws all the cover as its
+   * and draw them are made (`decide`); till then no lattice shows as marks, and the ground draws all the cover as its
    * field, as it does far away. */
   private made = false;
-  /** How many times the cover was set (`set`), and what the marks decided last were decided for (`prepare`), with
+  /** How many times the cover was set (`set`), and what the marks decided last were decided for (`decide`), with
    * their bindings: a draw of the same is drawn from them, not decided again. */
   private version = 0;
   private kept: { key: string; detail: Texture; decided: Draw['binds'] } | null = null;
@@ -140,22 +141,23 @@ export class CoverMarks {
   }
 
   /** Decide each mark of draw `m` on `gpu` once, before the map's pass: a texel a cell in view of each lattice that
-   * shows, its rows below the last's (web/shaders/marks.wgsl). None before the rendered models are loaded (the marks
+   * shows, its rows below the last's (web/shaders/marks.wgsl); the bindings the cover draws them with, or null where
+   * none shows. None before the rendered models are loaded (the marks
    * are drawn from them), nor before the programs that decide and draw them are made for the map's targets (those not
    * made are added to `waiting`, and made first). Where the last decided were of the same cells, cover and detail, and
-   * of what `inputs` says of the live map and of fire (vegetation.ts `prepare`), they are kept: the flow's signs, the
-   * flames and a fade change none of them. */
-  prepare(gpu: Gpu, m: Marks, waiting: string[], inputs: string): void {
-    this.decided = null;
+   * of what `inputs` says of the live map and of fire (vegetation.ts `decide`), they are kept: the flow's signs, the
+   * flames and a fade change none of them. The textures they are in are the next decision's too: what is returned is
+   * drawn before another is decided. */
+  decide(gpu: Gpu, m: Marks, waiting: string[], inputs: string): Draw['binds'] | null {
     // (Till the rendered models are loaded no lattice shows as marks: the field draws all the cover, as it does far
     // away, so the plants never leave bare ground between the far field and the marks.)
     const k = this.kinds, detail = groundDetail(gpu);
     this.made = detail.w > 1;
-    if (!k || !this.made || this.shown(m.seenMpp).every(s => s <= 0)) return;
+    if (!k || !this.made || this.shown(m.seenMpp).every(s => s <= 0)) return null;
     const missing = notMade(gpu, ['marks', 'reach', 'cover']);
     waiting.push(...missing);
     this.made = !missing.length;
-    if (!this.made) return;
+    if (!this.made) return null;
     const shown = this.shown(m.seenMpp);
     const size = [m.rect[2] * m.mpp, m.rect[3] * m.mpp];
     // Each lattice's cell at the draw's corner, split into its whole number and its fraction in double precision, so
@@ -185,7 +187,7 @@ export class CoverMarks {
     grids.forEach(g => u.ivec4(...g.base));
     const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(gpu, m.seenMpp), [BIND.cover]: u.buffer, [BIND.kinds]: this.tableTex!, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
     const key = [inputs, this.version, new Uint32Array(u.buffer).join(), shown.join(), m.rect.join()].join('|');
-    if (this.kept?.key === key && this.kept.detail === detail && this.marksTex[0] === was) { this.decided = { ...binds, ...this.kept.decided }; return; }
+    if (this.kept?.key === key && this.kept.detail === detail && this.marksTex[0] === was) return { ...binds, ...this.kept.decided };
     // The marks' four words at once, a texture each, then from them the cells whose marks reach each cell
     // (web/shaders/reach.wgsl).
     const cellsOf = (p: Pass, name: string, drawn: Draw['binds']) => {
@@ -195,13 +197,10 @@ export class CoverMarks {
     cellsOf(gpu.pass(this.marksTex), 'marks', binds);
     const decided = { ...binds, ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, this.marksTex[word]])) };
     cellsOf(gpu.pass(this.reachTex!), 'reach', decided);
-    this.decided = { ...decided, [BIND.marksReach]: this.reachTex! };
     this.kept = { key, detail, decided: { ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, this.marksTex[word]])), [BIND.marksReach]: this.reachTex! } };
+    return { ...decided, [BIND.marksReach]: this.reachTex! };
   }
 
-  /** Draw marks `m` in pass `p`, which has two targets: the picture and its depth (live-pass.ts), as decided before the pass
-   * (`prepare`). */
-  draw(p: Pass, m: Marks): void {
-    if (this.decided) p.draw('cover', { rect: m.rect, binds: this.decided }, true);
-  }
+  /** Draw marks `m` in pass `p`, which has the cover's targets (live-pass.ts), as `decided` (what `decide` gave) says. */
+  draw(p: Pass, m: Marks, decided: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds: decided }, true); }
 }

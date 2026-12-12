@@ -1,6 +1,6 @@
 // Drawing the map into a texture: the background, the live map or the map's squares, the layer over them; in tiles where the
 // card is slow.
-import { Gpu, HeldGpu, Pass, Texture, Uniforms, notMade } from './gpu';
+import { Gpu, HeldGpu, Pass, Target, Texture, Uniforms, notMade } from './gpu';
 import { schedule } from './schedule';
 import { between } from './between';
 import { frameOf, openSea } from './field-window';
@@ -8,7 +8,8 @@ import { leastOf } from './land-laws';
 import type { Camera } from './gesture';
 import type { Motion } from './beat';
 import type { MapState } from './map-state';
-import type { Rect, Target } from './map-types';
+import type { Page } from './ground-types';
+import type { Rect } from './map-types';
 import { BIND } from './layout';
 
 /** Each tile of a picture drawn in parts takes the GPU about `SHARPEN_MS` and is no less than `TILE_LEAST` px a side. */
@@ -47,13 +48,22 @@ export function drawInto(st: MapState, gpu: HeldGpu, t: Texture, cam: Camera, k:
   return !waiting.length;
 }
 
+/** Where a draw of the map goes (`drawMap`): the target (a texture, or a layer of an array), what it is first filled with, the part of it drawn (x, y, w, h px),
+ * and (for a picture that holds moving water) the targets beside it that the live map writes its moving water to (lib/motion.wgsl), and the places of the copies of
+ * the map it draws (beat.ts `Motion.copies`). */
+export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data?: Target[]; copies?: Motion['copies'] }
+
+/** How a draw reads the map: the camera (css px a square, the map's corner), and the page of ground tiles the live map's ground is read from
+ * (`GroundTiles.pageFor`; by default the page of the view), and the time the fire's marks on the ground stand at (`fireTime` by default). */
+export interface Reading { cam: Camera; page?: Page; now?: number }
+
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
- * map or the map's squares (a copy at each of `xs`, css px); the live map only once its program is made (else it adds
+ * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies; by default the map's); the live map only once its program is made (else it adds
  * it to `waiting`), its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). Where the target has
- * data textures the live map writes its moving water to them, in a pass of its own (a program that writes one target
- * is never drawn into several). Returns the pass that goes on drawing into the texture. */
-export function drawMap(st: MapState, gpu: Gpu, target: Target, xs: number[], k: number, d: number, size: number[], waiting: string[]): Pass {
-  const { cam: { s, oy }, w, h, look } = st;
+ * data targets the live map writes its moving water to them, in a pass of its own (a program that writes one target
+ * is never drawn into several). Returns the pass that goes on drawing into the target. */
+export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k: number, d: number, size: number[], waiting: string[], reading: Reading = { cam: st.cam }): Pass {
+  const { w, h, look } = st, { s, oy } = reading.cam, now = reading.now ?? fireTime();
   // Copies meet on whole pixels, so no thin line shows between them.
   const edge = (c: number) => Math.round((xs[0] + c * w * s) * k);
   if (st.land) st.land.drawn = d;
@@ -63,18 +73,18 @@ export function drawMap(st: MapState, gpu: Gpu, target: Target, xs: number[], k:
   // Each copy is drawn over the part of the target it covers, so what a pixel reads of its place (`frameOf`) never
   // runs over more than the target's pixels.
   const frames = xs.map((_, c) => frameOf(edge(c), oy * k, mpp, seen));
-  const lands = frames.map(f => st.land?.binds(gpu, look, f));
+  const lands = frames.map(f => st.land?.binds(gpu, look, f, reading.page));
   const live = lands[0] && under;
   const { into, clear, clip: part, data } = target;
   if (data) gpu.pass(data, [0, 0, 0, 0], part).end();
   let p = gpu.pass(into, clear, part);
-  drawBackdrop(st, p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? made : st.mapOf !== null);
+  drawBackdrop(st, reading.cam, p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? made : st.mapOf !== null);
   if (live) {
     if (made) xs.forEach((_, c) => {
       const x0 = Math.max(edge(c), 0), x1 = Math.min(edge(c + 1), size[0]), y0 = Math.max(oy * k, 0), y1 = Math.min((oy + h * s) * k, size[1]);
       if (x1 <= x0 || y1 <= y0) return;
       // With the marks of fire on the ground (none in a layer's view, or where no fire is known).
-      const fire = st.fire?.groundBinds(gpu, look, frames[c], fireTime(), [x1 - x0, y1 - y0]);
+      const fire = st.fire?.groundBinds(gpu, look, frames[c], now, [x1 - x0, y1 - y0]);
       const rect = [x0, y0, x1 - x0, y1 - y0], binds = { ...lands[c]!, ...under, ...fire };
       if (!data) { p.draw('land', { rect, least, binds }, false); return; }
       p.end();
@@ -90,8 +100,8 @@ export function drawMap(st: MapState, gpu: Gpu, target: Target, xs: number[], k:
 
 /** Draw into pass `p` (as `drawMap`) the background; where the map is drawn over it
  * (`covered`) only outside the map's rectangle `map` (x0, y0, x1, y1 px), which the map covers whole. */
-function drawBackdrop(st: MapState, p: Pass, xs: number[], k: number, size: number[], map: Rect, covered: boolean): void {
-  const { cam: { s, ox, oy }, w, h } = st;
+function drawBackdrop(st: MapState, cam: Camera, p: Pass, xs: number[], k: number, size: number[], map: Rect, covered: boolean): void {
+  const { s, ox, oy } = cam, { w, h } = st;
   const backdrop = new Uniforms(2).vec4(...openSea()).vec4(ox * k, oy * k, xs.length * w * s * k, h * s * k);
   const [W, H] = size, x0 = Math.min(Math.max(map[0], 0), W), x1 = Math.min(Math.max(map[2], x0), W);
   const y0 = Math.min(Math.max(map[1], 0), H), y1 = Math.min(Math.max(map[3], y0), H);
