@@ -3,6 +3,30 @@
 Read this before you change anything. They keep the code a clean base. If a rule here and `docs/handover.md` disagree,
 ask the owner.
 
+## 0. The first rule: one coherent system, never a pile of fixes
+
+The owner's words: "No piles of fixes on top of fixes. Always have a coherent, streamlined system in place." This rule
+comes before every other one.
+
+1. **Each part is one system.** A part of the code (a law, the map's drawing, the live layer, the god tools, the
+   tape) has a few clear ideas, written down in `docs/handover.md` or `docs/laws.md`, and all its code follows them.
+   Anyone can say in a few sentences how it works.
+2. **Fix the cause in the design, never the symptom.** When something looks or works wrong, find which idea of the
+   design makes it. Change that idea, and the code that follows from it. Do not add a layer that hides the fault: no
+   special case, no flag for "while it moves" or "until it rests", no extra timer, cache, picture or retry that covers
+   what another piece does.
+3. **When a fix needs a special case, the design is wrong.** Stop. Write the new design first (what the ideas become,
+   what is deleted), agree it with the owner or the lead, then build it and delete the old part whole in the same
+   merge (rule 2.12). A rework costs more now; the owner accepts that cost.
+4. **Signs of a pile, to look for in every review:** the third fix of the same kind of fault in one part; code that
+   exists only to undo or hide what other code does; one idea done in two places; state named after a moment ("held",
+   "for now", "until rested", "early"); a new feature that needs its own clock, loop, canvas, texture path or way to
+   say where a thing is. Each one means: redesign the part.
+5. **A new feature fits the system's ideas.** If it does not fit, widen the ideas and move what uses them onto the
+   new ones. Never bolt a second way beside the first.
+6. **The lead refuses a pile.** A change that adds a layer over a fault goes back, however well it hides the fault and
+   whatever its tests say.
+
 ## 1. Where things are
 
 | What | Where |

@@ -127,6 +127,12 @@ built anywhere else shows `dev`. The number the next push to `main` gets is the 
   no pull request.
 - Each helper works in its own worktree (`isolation: worktree`). A new worktree starts from `origin/main`: tell the
   helper to merge the work branch first.
+- **Systems, not fixes** (`CLAUDE.md` 0). Before a helper starts, the lead knows which idea of which system the work
+  changes. A brief for a fault asks for its cause in the design, with file and line, before any code. A helper that
+  finds a fix needs a special case stops and says so. In review, the lead looks for the signs of a pile (`CLAUDE.md`
+  0.4) and sends back any change that adds a layer over a fault. When a part has piled up, the lead has its design
+  written new (an architect helper's plan: causes, the new ideas, what is deleted, work packages), agrees it with the
+  owner, and has it built as a replacement, not as more fixes.
 - Measure first: a table of numbers before any change, then one change per commit. A helper stops and asks when a key
   number leaves its range.
 - A helper cannot give permission. An action denied to a helper is not done for it.

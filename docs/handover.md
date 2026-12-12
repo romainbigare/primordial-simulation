@@ -59,6 +59,8 @@ available and must not be rebuilt. Its lessons:
    are shown to make history.
 5. **Do not pick a scale that cannot reach the goal.** One valley at one step a day never reaches empires.
 6. **Do not drown in process.** Reviews are useful; process that eats most of the effort is not.
+7. **Do not pile fixes on fixes.** A fix that hides a fault adds a layer; the next fault hides in that layer, and
+   each new fix makes the whole worse. Find the idea of the design that makes the fault, and change it (`CLAUDE.md` 0).
 
 **The most important lesson:**
 > Write the **laws of the world**, never its **history**. A law is about causes (how matter, energy and choice
@@ -85,6 +87,10 @@ law has uses you cannot list: "moving matter wears what it moves through" gives 
 9. **Small code.** Keep `core` small by computing less, never by cramming lines.
 10. **Things emerge from general laws, and we do not compute what is not needed.** Rough far away, detailed where it
     matters (Section 7).
+11. **Coherent systems, never piles of fixes.** Each part of the code is one system of a few clear ideas, written down
+    here or in `docs/laws.md`. A fault is fixed in the design that makes it; a feature fits the design or the design is
+    widened for it and what uses it moved over. A part that needs a special case is redesigned and replaced whole
+    (`CLAUDE.md` 0).
 
 ---
 
