@@ -11,6 +11,14 @@ const REBUILD_EVERY_MS = 30000;
  * its shore is drawn where it was (view/src/ground/shore.rs `STAND_STEP_M`). */
 const STAND_STEP_M = 0.25;
 
+/** Lay into the rock `rock`, in place, the band of rows `rows` [from, to) of samples from `band` (wasm/src/ground.rs
+ * `rock_rows`: of each of the four planes those rows in turn). */
+export function layRows(rock: Uint16Array, band: Uint16Array, [from, to]: [number, number]): void {
+  if (to <= from) return;
+  const plane = rock.length / 4, rows = band.length / 4;
+  for (let p = 0; p < 4; p++) rock.set(band.subarray(p * rows, (p + 1) * rows), p * plane + (rows / (to - from)) * from);
+}
+
 /** A worker making tiles: how many it has been asked for, and the memory it said it holds. */
 export interface TileWorker { worker: Worker; ready: boolean; making: number; memory: number }
 

@@ -1,14 +1,13 @@
 // The ground's tiles on the GPU (view/src/ground): made once in workers of their own (tiles-worker.ts) and kept, so the
-// world never waits for a picture. What draws asks for the tiles it needs in the order it needs them (`want`); the workers
-// make them in that order, and a request that left the demand is dropped. The tiles a demand names, the nearest kept
-// ancestor of each that is not kept yet, and the coarsest are never let go (ground-keep.ts); of the rest the tiles
-// asked for least lately go first once `MOST_TILES` are kept. A page of the tiles of one depth under a rectangle
-// (`pageFor`, ground-page.ts) names, for each, the finest kept tile that holds it, so a tile not made yet is drawn from
-// its nearest kept ancestor (stretched, softer), and a new one shows whole at once, with no fade; past it, the page of
-// the coarsest tiles. Each draw reads the page built for its own rectangle. The tiles that came go to the GPU one at a
-// time (`upload`). The view's own demand (`view`) is drawn at a new depth only once its tiles in view at it came
-// (`settle`): till then at the last, so a zoom never shows a whole view of tiles stretched from a coarser depth.
-// The page keeps no copy of a tile: after a lost context the card's are empty, and it asks for them again (`lost`).
+// world never waits for a picture. What draws asks for the tiles it needs in order (`want`); the workers make them in that
+// order, and a request that left the demand is dropped. The tiles a demand names, the nearest kept ancestor of each not
+// kept yet, and the coarsest are never let go (ground-keep.ts); of the rest the tiles asked for least lately go first once
+// `MOST_TILES` are kept. A page of one depth under a rectangle (`pageFor`, ground-page.ts) names, for each tile, the
+// finest kept tile that holds it, so a tile not made yet is drawn from its nearest kept ancestor (stretched, softer), and
+// a new one shows whole at once, with no fade; past it, the page of the coarsest tiles. Each draw reads the page built
+// for its own rectangle. The tiles that came go to the GPU one at a time (`upload`). The view's own demand (`view`) is
+// drawn at a new depth only once its tiles in view at it came (`settle`). The page keeps no copy of a tile: after a lost
+// context the card's are empty, and it asks for them again (`lost`).
 import { Gpu } from './gpu';
 import type { View } from './map';
 import { timed } from './cost';
@@ -17,7 +16,7 @@ import { oldestUnpinned, pinKeys } from './ground-keep';
 import { NavTiles } from './ground-nav';
 import { Pages, showsOtherThan } from './ground-page';
 import { GroundReader, lieOf } from './ground-reads';
-import { TileBuilds, TileWorker } from './ground-build';
+import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
 import { TileTextures, TileUpload } from './ground-upload';
 import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
@@ -33,14 +32,6 @@ const TILES_REST_MS = 120;
 /** The page of the view's own demand covers the view and this share of its width and height past each of its edges: the
  * nearest picture about the view (map-rings.ts `RINGS`, twice its width) is drawn from the view's tiles too. */
 const PAGE_AHEAD = 0.5;
-/** Lay into the rock `rock`, in place, the band of rows `rows` [from, to) of samples from `band` (wasm/src/ground.rs
- * `rock_rows`: of each of the four planes those rows in turn). */
-function layRows(rock: Uint16Array, band: Uint16Array, [from, to]: [number, number]): void {
-  if (to <= from) return;
-  const plane = rock.length / 4, rows = band.length / 4;
-  for (let p = 0; p < 4; p++) rock.set(band.subarray(p * rows, (p + 1) * rows), p * plane + (rows / (to - from)) * from);
-}
-
 export class GroundTiles {
   private workers: TileWorker[];
   private url: string;
