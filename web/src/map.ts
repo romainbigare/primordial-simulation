@@ -235,9 +235,11 @@ export class MapView {
     return st.versions.whenShown(waits);
   }
 
-  /** Whether the picture is whole: every plate in view at the depth shown is there of the version shown and with the assets it
-   * needs, no job is in flight, nothing waits to be sent and no fade runs (the loading screen lifts, and the picture tool takes
-   * its picture, only then). */
+  /** Whether the picture is whole and current: every plate in view at the depth shown is there of the version shown and with the
+   * assets it needs, no version is pending, no fade runs, no plate or ground or detail job is in flight or to come (the loading screen
+   * lifts, and the picture tool takes its picture, only then). What lives in real time, the light of moving water, the animals and
+   * the flames, keeps the map composing and its beat jobs running, and is no part of it. The one definition: the gauges, the gesture tool
+   * and the device report read it by `unsettled`. */
   settled(): boolean { return this.unsettled().length === 0; }
 
   /** What the picture still waits for, by name (none: `settled`). */
@@ -245,8 +247,8 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null],
-      ['plate drawing', st.drawing !== null], ['frame asked', !!st.raf], ['programs', st.warming.length > 0], ['detail', detailComing()], ['live layer program', st.liveWaiting],
+      ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
+      ['plate drawing', st.drawing !== null], ['programs', st.warming.length > 0], ['detail', detailComing()], ['live layer program', st.liveWaiting],
       ['live layer rows', st.live.unread()], ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id))],
     ];
