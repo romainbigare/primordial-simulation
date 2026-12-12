@@ -5,6 +5,8 @@
 // The herds' signs stand at every zoom of a faster gear. The three shares are a pure function of the gear's history, of
 // the zoom as it rested and of the real time, so a picture taken at a moment is the same every time, and none jumps: a share
 // moves towards what the gear and the zoom ask at a fixed rate, eased, and their sum is never more than 1.
+import { viewRest } from './view-rest';
+
 /** How long a look takes to come in or go out, s. */
 export const VIEW_FADE_S = 1;
 /** The squares in view above which no path inside the squares shows (a share 1 under two thirds of it). */
@@ -15,6 +17,8 @@ const WHOLE_UNDER = 2 / 3;
 export const ZOOM_REST_S = 0.6;
 /** The squares in view change by more than this share of themselves: the zoom is moving. */
 const ZOOM_MOVES = 1e-6;
+/** What a second takes in ms (the zoom's rest is told in the page's real time, s). */
+const MS_A_S = 1000;
 
 /** The three shares, 0 to 1, whose sum is at most 1. */
 export interface Looks { bodies: number; treks: number; paths: number }
@@ -65,10 +69,10 @@ export class AnimalView {
   private turns: Turn[] = [];
   /** Whether play is fast now. */
   fast = false;
-  /** The squares in view as they rested last (what the aim follows), the last seen and the time they last changed, s. */
+  /** The squares in view as they rested last (what the aim follows), and the last seen. */
   private rested = 0;
   private seen = 0;
-  private movedAt = 0;
+  private zoomRest = viewRest();
 
   /** The page's play at real time `t` (s): whether it is `fast` (running above real time) and the `squares` in view. True where the aim changed
    * (the live layer is drawn at a steady rate while the looks move). The zoom is followed once it has rested (`ZOOM_REST_S`). */
@@ -76,9 +80,9 @@ export class AnimalView {
     this.fast = fast;
     if (squares > 0) {
       if (this.rested === 0) this.rested = squares;
-      if (Math.abs(squares - this.seen) > ZOOM_MOVES * this.seen) this.movedAt = t;
+      if (Math.abs(squares - this.seen) > ZOOM_MOVES * this.seen) this.zoomRest.moved(t * MS_A_S);
       this.seen = squares;
-      if (t - this.movedAt >= ZOOM_REST_S) this.rested = squares;
+      if (this.zoomRest.rests(t * MS_A_S, ZOOM_REST_S * MS_A_S)) this.rested = squares;
     }
     const now = this.turns.length ? this.turns[this.turns.length - 1].aim : this.start.aim;
     const aim = aimOf(this.rested, fast), changed = aim.some((v, i) => Math.abs(v - now[i]) > 1e-9);

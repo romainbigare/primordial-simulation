@@ -1,8 +1,7 @@
 // uses: draw.wgsl
 // The signs of the live map (web/src/signs.ts): over the map, an animal's icon with its members under it for a herd that is too small to
-// see (a badge), the icon alone that walks a trek (a rider, web/src/treks.ts writes its place at each frame), or a dashed ring about the range of a herd with its icon and members above it. One quad an
-// instance, one draw: the instance's numbers are read from the signs' data texture (web/src/sign-list.ts writes it only when the list of
-// signs changes), their places are metres of the map and the vertex stage makes pixels of them, so a pan or a zoom costs the page nothing.
+// see (a badge), the icon alone that walks a trek (a rider: one row for each straight leg of the trek's way, web/src/treks.ts), or a dashed ring about the range of a herd with its icon and members above it. One quad an
+// instance, one draw: the instance's numbers are read from the signs' rows (web/src/sign-list.ts writes only the rows that change), their places are metres of the map and the vertex stage makes pixels of them, so a pan or a zoom costs the page nothing.
 // A sign fades in over `SIGN_FADE_S` from its birth and out from its going, and moves to a new place over `SIGN_MOVE_S`, all from the page's
 // real time (wrapped: every age is taken modulo `REAL_WRAP_S`). The kind chosen in the Animals panel takes its colour and a pulse, the others
 // fade. Colours are the screen's shares, 0..1, premultiplied. Sizes are css px, taken from the sign's place, itself on a device pixel.
@@ -22,10 +21,11 @@ struct Signs {
   colour: array<vec4f, 6>,
 }
 @group(0) @binding(1) var<uniform> signs: Signs;
-// The signs: `SIGN_TEXELS` texels each, `SIGNS_ACROSS` signs a row. Texel 0: the cell of the place (x, y) and the metres into it (z, w).
+// The signs: one row each, `SIGN_TEXELS` texels. Texel 0: the cell of the place (x, y) and the metres into it (z, w).
 // Texel 1: the metres its old place lies from its place (x, y), the real time it began to move (z), the real time it began to go (w; -1: none).
-// Texel 2: the radius of its ring, m, the glyphs of its members, `animal + 256 style`. A sign is whole when it comes; only a sign left out fades (a layout comes in over the old).
-// A rider does not move to its place (its place is written at each frame): the time of its move is the time it set out, and it fades in from it.
+// Texel 2: the radius of its ring, m, the glyphs of its members, `animal + 256 style`, and one (a row of zeros holds no sign). A sign is whole when it comes; only a sign left out fades (a layout comes in over the old).
+// A rider is a leg of its trek's way: texel 1 holds the metres a second it walks (x, y), the real time the leg starts (z) and the real time the rider goes (w);
+// texel 2 the seconds the leg lasts (below zero on the trek's last leg, where the rider stands on arriving) and the real time the trek set out (the rider comes in from it).
 @group(0) @binding(2) var sign_data: texture_2d<f32>;
 // The animals' icons: one cell of `SIGN_ICON_SIDE` texels each, side by side, in the baked order, with mip levels.
 @group(0) @binding(3) var sign_icons: texture_2d<f32>;
@@ -76,7 +76,7 @@ struct Sign {
 }
 
 fn sign_texel(n: u32, k: i32) -> vec4f {
-  return textureLoad(sign_data, vec2i(i32(n % u32(SIGNS_ACROSS)) * SIGN_TEXELS + k, i32(n / u32(SIGNS_ACROSS))), 0);
+  return textureLoad(sign_data, vec2i(k, i32(n)), 0);
 }
 
 // How long ago `at` was, s, as the page's real time `now` and it are wrapped: negative past half a wrap.
@@ -124,19 +124,25 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   }
   let animal = f32(i32(c.z + 0.5) % 256);
   let style = floor(c.z / 256.0 + 0.001);
-  let moved = aged(now, b.z);
-  if (style == f32(SIGN_RIDER)) { shows = shows * saturate(moved / SIGN_FADE_S); }
+  let rider = style == f32(SIGN_RIDER);
   var out: Sign;
   out.pos = NO_SIGN;
+  if (c.w < 0.5) { return out; }
+  // A rider is on its leg from the leg's start to its end (the last leg's end holds it there); it comes in from the time its trek set out.
+  let leg = aged(now, b.z);
+  let walked = clamp(leg, 0.0, abs(c.x));
+  if (rider && (leg < 0.0 || (c.x > 0.0 && leg >= c.x))) { return out; }
+  let moved = aged(now, select(b.z, c.y, rider));
+  if (rider) { shows = shows * saturate(moved / SIGN_FADE_S); }
   if (shows <= 0.0 || animal < 0.0 || animal >= signs.look.y) { return out; }
   let share = select(1.0, smoothstep(0.0, 1.0, saturate(moved / SIGN_MOVE_S)), moved >= 0.0);
-  let metres = a.zw + b.xy * (1.0 - share);
+  let metres = select(a.zw + b.xy * (1.0 - share), a.zw + b.xy * walked, rider);
   let per_m = signs.scale.x / signs.scale.y;
   let at0 = signs.view.zw + (a.xy - signs.view.xy) * signs.scale.x + metres * per_m;
   let d = signs.scale.z;
   let at = round(at0 * d) / d;
   let ring = select(0.0, c.x * per_m + RING_OUT_PX, style == f32(SIGN_RING));
-  let g = glyphs_of(c.y);
+  let g = select(glyphs_of(c.y), vec4f(f32(SIGN_GLYPHS)), rider);
   let wide = glyphs_width(g);
   // The box the sign fills round its place: the icon (the pulse of a chosen kind swells past it), its words, and the ring.
   let reach = max(SIGN_PX * 0.5 + 3.0 + PULSE_SWELL_PX + MARGIN_PX, 0.5 * wide + MARGIN_PX);

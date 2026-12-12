@@ -51,8 +51,7 @@ class BenchTreks implements BenchLive {
     }
     this.cells = [...byCell.values()];
     this.ground = { liquidVersion: 0, coarseAt: (x, y) => ({ h: 0, liquid: lakes.some(([lx, ly, r]) => Math.hypot(x - ox - lx, y - oy - ly) < r) ? LAKE_DEEP_M : 0 }) };
-    this.treks = new Treks(walked => lines.put('treks', walked), () => {});
-    signs.riders = (row, cellM, ms) => this.treks.riders(row, cellM, ms);
+    this.treks = new Treks(walked => lines.put('treks', walked), legs => signs.ride(legs), () => {});
     this.frame([], between.live().ms);
   }
 
