@@ -35,8 +35,8 @@ export const KEY_ROW = 1 << 12;
 const KEY_DEPTH = KEY_ROW * KEY_ROW;
 export const keyOf = (depth: number, x: number, y: number) => depth * KEY_DEPTH + y * KEY_ROW + x;
 
-/** A tile of the ground's quadtree by its depth, column and row: the tile itself, or a plate of the map that covers the
- * same squares (plate-grid.ts `PlateAt`, of this shape). */
+/** A tile of the ground's quadtree by its depth, column and row: the tile itself, or the plate of the map that covers the
+ * same squares (plate-grid.ts). */
 export interface PlateAt { depth: number; x: number; y: number }
 /** A rectangle of the map in squares: west, north, east and south edge. */
 export type Squares = [number, number, number, number];

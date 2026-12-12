@@ -1,6 +1,8 @@
 // The plates' grid: the world-space quadtree of the slow layer's pictures. A plate `(depth, x, y)` covers the squares of
 // the ground tile with the same key, so one addressing serves both. Pure: no GPU, no DOM.
-import { type MapOf, type TileMeta, across, squaresOf } from './ground-types';
+import { type MapOf, type PlateAt, type Squares, type TileMeta, across, squaresOf } from './ground-types';
+
+export type { PlateAt, Squares };
 import { PLATE_GUTTER, PLATE_PX } from './layout';
 
 // (`PLATE_PX`, the texels a side of a plate's content, and `PLATE_GUTTER`, those of the world drawn round it, are shared
@@ -19,10 +21,6 @@ export const BASE_DEPTHS = 3;
 /** The plates' grid: the ground's tiles, the map, the finest depth of a plate, and how many depths coarser than a plate
  * the ground it reads is (0, or 1 where a ground texel is two plate texels). */
 export interface Grid { meta: TileMeta; map: MapOf; top: number; groundStep: number }
-/** A plate: its depth, column and row at that depth. */
-export interface PlateAt { depth: number; x: number; y: number }
-/** A rectangle of squares: west, north, east, south. */
-export type Squares = [number, number, number, number];
 
 /** The grid of a map whose plates reach the depth at which a texel is no larger than a drawn pixel at `mostPxPerSquare`
  * drawn pixels a square. */
