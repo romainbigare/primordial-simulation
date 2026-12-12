@@ -2,7 +2,8 @@
 // (walk-timetable.ts) that stand in the squares in sight, but not those a kill's scene holds (source-chase.ts). A body's key is its group's
 // (walk-group.ts `keyOf`), a function of the page's real clock and the group's seeds alone.
 import type { Creatures } from './creatures';
-import { CHANGE_HZ, LiveBox, LiveItem, LiveSource, Lod, addItem } from './live-source';
+import { CHANGE_HZ, LiveBox, LiveItem, LiveSource, addItem } from './live-source';
+import type { Lod } from './live-lod';
 import { packMotion } from './sprite-keys';
 import { placeOf } from './walk/walk-chase';
 import type { WalkGroup } from './walk/walk-group';

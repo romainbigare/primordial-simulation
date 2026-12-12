@@ -1,4 +1,4 @@
-// uses: draw.wgsl rows.wgsl
+// uses: draw.wgsl rows.wgsl live_view.wgsl
 // The lines of the live map (web/src/lines.ts), white, thin and soft: the paths, a pulse running along each, and the treks
 // (web/src/treks.ts), each drawn only behind its head, which walks the line at one speed from the real time the trek set out, brightest at
 // the head and fading away as the time since the head passed grows. One quad
@@ -8,9 +8,9 @@
 // only the uniforms. A joint is a mitre: the two quads that meet there share one cutting line, so a joint is drawn once and is not brighter.
 
 struct Lines {
-  // The list's origin on the target (px), the target's pixels a metre takes, and its pixels a css px.
-  at: vec4f,
-  // The real time (s, kept modulo `REAL_WRAP_S`), the shares of the treks and of the paths (the animal view's), and the metres a trek walks a second.
+  // The map square of the list's origin (x, y) and the metres into it (z, w).
+  origin: vec4f,
+  // The share of the treks and of the paths (the animal view's) and the metres a trek walks a second.
   look: vec4f,
   // A path's pulse: its tail (css px) and how often it comes (s, a divisor of `REAL_WRAP_S`), numbers of the page (web/src/lines.ts `PULSE_TAIL_PX`, `PULSE_PERIOD_S`).
   pulse: vec4f,
@@ -46,7 +46,7 @@ const NO_LENGTH_M = 1e-9;
 
 // The real seconds from `since` to the time now, the clock kept modulo `REAL_WRAP_S`.
 fn clock_age(since: f32) -> f32 {
-  let dt = lines.look.x - since;
+  let dt = view_now() - since;
   return dt - floor(dt / REAL_WRAP_S) * REAL_WRAP_S;
 }
 
@@ -98,10 +98,10 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   v.pos = vec4f(2.0, 2.0, 2.0, 1.0);
   if (kept.w < 0.5) { return v; }
   let trek = kept.w < f32(LINE_TREK) + 1.5;
-  let shown = select(lines.look.z, lines.look.y, trek) * born_gone(kept.y, kept.z);
+  let shown = select(lines.look.y, lines.look.x, trek) * born_gone(kept.y, kept.z);
   // (A trek's segment ahead of its head, or faded behind it, is not drawn.)
   let walked = clock_age(along.w);
-  let ahead = trek && (walked * lines.look.w <= along.x || walked - along.y / lines.look.w >= TREK_FADE_S);
+  let ahead = trek && (walked * lines.look.z <= along.x || walked - along.y / lines.look.z >= TREK_FADE_S);
   if (shown <= 0.0 || ahead) { return v; }
   let b_end = (i & 1u) == 1u;
   let side = select(-1.0, 1.0, (i >> 1u) == 1u);
@@ -111,13 +111,13 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   let c = select(a, b, b_end);
   let off = select(joint(around.xy, a, b), joint(a, b, around.zw), b_end);
   let half_px = 0.5 * PATH_PX + 0.5 * SOFT_PX + EDGE_PX;
-  let corner = lines.at.xy + c * lines.at.z + side * off * half_px * lines.at.w;
-  let per_m = lines.at.z / lines.at.w;
+  let corner = to_screen(lines.origin.xy, lines.origin.zw) + c * live_view.scale.x + side * off * half_px * live_view.scale.y;
+  let per_m = live_view.scale.x / live_view.scale.y;
   v.pos = vec4f(2.0 * corner.x / draw.size.x - 1.0, (1.0 - 2.0 * corner.y / draw.size.y) * draw.flip, 0.0, 1.0);
   let at = (mix(along.x, along.y, f32(b_end)) + dot(side * off * half_px / per_m, way)) * per_m;
   v.across = vec4f(side * half_px, at, along.z * per_m, along.w);
   v.strength = vec2f(kept.x, shown);
-  v.walk = select(vec2f(0.0), vec2f(walked - at / per_m / lines.look.w, lines.look.w * per_m), trek);
+  v.walk = select(vec2f(0.0), vec2f(walked - at / per_m / lines.look.z, lines.look.z * per_m), trek);
   return v;
 }
 
@@ -128,7 +128,7 @@ fn texel_of(n: u32, k: i32) -> vec4f {
   let ends = smoothstep(0.0, END_PX, v.across.y) * smoothstep(0.0, END_PX, v.across.z - v.across.y);
   // The pulse is a train: it is `behind` px behind the head that stands ahead of this point, and its head runs on at `PATH_PULSE_PX_S`.
   let spacing = PATH_PULSE_PX_S * lines.pulse.y;
-  let phase = lines.look.x / lines.pulse.y + v.across.w - v.across.y / spacing;
+  let phase = view_now() / lines.pulse.y + v.across.w - v.across.y / spacing;
   let behind = fract(phase) * spacing;
   let pulse = smoothstep(0.0, PULSE_FRONT_PX, behind) * exp(-behind / lines.pulse.x);
   var along = PATH_BASE + PATH_PEAK * pulse;

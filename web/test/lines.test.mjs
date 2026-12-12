@@ -96,7 +96,7 @@ test('a new origin changes every row; a line of segments takes its rows in order
 });
 
 // The layer on a card that counts what it is asked: the rules of speed (plan 4.10) as counts.
-const layer = new Function('matchMedia', `${['cost', 'layout', 'between', 'gpu', 'live-time', 'live-rows', 'row-sync', 'view-rest', 'animal-view', 'line-list', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
+const layer = new Function('matchMedia', `${['cost', 'layout', 'between', 'gpu', 'live-time', 'live-rows', 'row-sync', 'view-rest', 'live-lod', 'live-view', 'animal-view', 'line-list', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
 
 /** A card that counts the textures made and the bytes written into them. */
 function card() {
@@ -104,7 +104,7 @@ function card() {
   Object.assign(c, { texture: () => { c.made++; return { w: 1, h: 1 }; }, write: () => {}, writeBox: (_t, _d, [, , w, h]) => { c.bytes += 16 * w * h; }, drop: () => {}, ready: () => true, warm: () => { c.warms++; } });
   return c;
 }
-const frame = (gpu, ox, oy, s) => ({ gpu, ox, oy, s, d: 1, w: 400, h: 400, map: { w: 32, h: 32, cellM: 2000 }, layerView: false, waiting: [], depth: {} });
+const frame = (gpu, ox, oy, s) => ({ gpu, ox, oy, s, d: 1, w: 400, h: 400, map: { w: 32, h: 32, cellM: 2000 }, layerView: false, moment: layer.between.live(), waiting: [], binds: {} });
 
 test('a pan and a zoom send no bytes and make no texture and draw once; only the rows of lines that change are sent', () => {
   const { Lines, between, AnimalView } = layer, look = new AnimalView(), gpu = card();
@@ -113,44 +113,43 @@ test('a pan and a zoom send no bytes and make no texture and draw once; only the
   const l = new Lines(look, () => {}), row = 16 * LINE_TEXELS;
   l.put('test', set);
   between.hold(1, 1000);
-  l.prepare(frame(gpu, -300, -300, 100));
+  l.frame(frame(gpu, -300, -300, 100));
   assert.equal(gpu.made, 1);
   assert.equal(gpu.bytes, 3 * row, 'a row for each segment');
   // The set's lines come in over a second and are settled after it: their rows are sent once more.
   between.hold(1, 3000);
-  l.prepare(frame(gpu, -300, -300, 100));
+  l.frame(frame(gpu, -300, -300, 100));
   assert.equal(gpu.bytes, 6 * row);
   const sent = gpu.bytes, draws = [];
   const pass = { draw: (name, d) => draws.push([name, d.instances]), end() {} };
   // (A pan and a zoom inside the margin about the view the list was laid for: the view moves by a fifth of itself and zooms in by a fifth.)
   for (let i = 0; i < 120; i++) {
     between.hold(1, 3000 + 70 * i);
-    l.prepare(frame(gpu, -300 - (80 * i) / 120, -300 + (40 * i) / 120, 100 * Math.exp((0.2 * i) / 120)));
+    l.frame(frame(gpu, -300 - (80 * i) / 120, -300 + (40 * i) / 120, 100 * Math.exp((0.2 * i) / 120)));
     l.draw(pass);
   }
   assert.equal(gpu.bytes, sent, 'a pan and a zoom inside the margin send nothing');
   assert.equal(gpu.made, 1);
   assert.equal(draws.length, 120, 'one draw a frame');
   assert.ok(draws.every(d => d[0] === 'lines' && d[1] === 3), 'one program, one instance a segment');
-  assert.equal(l.moving(), 1000 / 15);
-  assert.equal(l.slow(), 1000 / 8);
+  assert.equal(l.frame(frame(gpu, -300, -300, 100)).moves, true, 'lines that show move');
   // The same set again sends nothing; a set without the path sends the rows of the path alone.
-  l.put('test', set); l.prepare(frame(gpu, -300, -300, 100));
+  l.put('test', set); l.frame(frame(gpu, -300, -300, 100));
   assert.equal(gpu.bytes, sent);
-  l.put('test', [set[0]]); l.prepare(frame(gpu, -300, -300, 100));
+  l.put('test', [set[0]]); l.frame(frame(gpu, -300, -300, 100));
   assert.equal(gpu.bytes, sent + row, 'the path goes: its row is sent');
   // A view that has left the margin finds the lines of the place it is at, and the lines out of its margin are not on the list.
   const before = gpu.bytes;
-  l.prepare(frame(gpu, -1500, -300, 100));
+  l.frame(frame(gpu, -1500, -300, 100));
   assert.equal(l.shown.length, 0, 'no line within the margin of the new view');
   assert.ok(gpu.bytes > before);
-  l.prepare(frame(gpu, -300, -300, 100));
+  l.frame(frame(gpu, -300, -300, 100));
   assert.equal(l.shown.length, 1);
   // At real time (no look of lines) nothing is drawn and no beat is asked.
   look.watch(false, 60, 5000);
   between.hold(1, 5000 * 1000 + 2000);
-  l.prepare(frame(gpu, -300, -300, 100));
+  l.frame(frame(gpu, -300, -300, 100));
   l.draw(pass);
   assert.equal(draws.length, 120);
-  assert.equal(l.moving(), null);
+  assert.equal(l.frame(frame(gpu, -300, -300, 100)).moves, false);
 });

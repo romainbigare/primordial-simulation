@@ -1,10 +1,10 @@
 // The bench's layers: a small table of the live layer's programs, each given what the scene holds for it. A layer is `{ name, programs, fill }`:
-// `fill(scene, ctx)` makes the page's own `LiveLayer` (live-pass.ts: `prepare`, `draw`, `moving`) from the scene's plain data, or none where the
+// `fill(scene, ctx)` makes the page's own `LiveLayer` (live-pass.ts: `frame`, `draw`) from the scene's plain data, or none where the
 // scene holds nothing for it. The bench draws the layers in the table's order, the first under the next, over the still background, by the page's
 // own `LivePass`, each at the real time the bench holds the page's clock at (`between.hold`). To add a program, see web/look/README.md "The bench".
 import type { Gpu } from '../../src/gpu';
 import type { HerdMap } from '../../src/herd-view';
-import type { LiveLayer } from '../../src/live-pass';
+import type { LiveLayer, LiveNeed } from '../../src/live-pass';
 import type { Scene } from './scene';
 import { gpuLayers } from './gpu-layers';
 import { lines } from './lines';
@@ -15,6 +15,9 @@ import { treks } from './treks';
 
 /** What a layer is made with: the bench's GPU, its map, the scene's origin on it (m), and the real time the scene starts at (s). */
 export interface BenchCtx { gpu: Gpu; map: HerdMap; origin: [number, number]; clockS: number }
+
+/** What a bench layer needs of the map: nothing moves, nothing is due (the bench draws a picture when it is asked to). */
+export const STILL: LiveNeed = { moves: false, nextMs: Infinity };
 
 /** A live layer the bench can also ask where the camera should look at real time `t` (a film that follows a herd), and tell it to let go. */
 export interface BenchLive extends LiveLayer {

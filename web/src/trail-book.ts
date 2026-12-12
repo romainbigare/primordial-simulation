@@ -4,7 +4,7 @@
 // in the lines' layer (path-lines.ts, lines.ts). A square is built again only when what its lines are made of (walk-trails.ts `trailInputs`) has stood changed
 // for `REBUILD_REST_S`; the lines before stay till the new are whole, and the trails fade from the old to the new over the way the frames fade (between.ts `share`),
 // the paths by the lines' own fade. The slow layer: the trails are as old as the month the takers are, not the real clock's.
-import { PATH_SQUARES_MOST } from './animal-view';
+import { PATH_SQUARES_MOST } from './live-lod';
 import { trailInputs, type TrailPlan } from './walk/walk-trails';
 import { TRAIL_SHOWS, type SquareTrails, type Trail } from './walk/walk-trail-solve';
 import { PathClient } from './path-client';

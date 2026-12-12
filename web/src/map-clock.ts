@@ -7,9 +7,6 @@ import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
 import { drawShare } from './map-version';
 
-/** How often the live layer, drawn at every composed frame, is drawn again where nothing else asks for a frame, looking whether
- * a program it went without is made, ms. */
-const MADE_POLL_MS = 50;
 /** While the world's frames blend (between.ts) the map is drawn by the numbers at up to `KEYS_MOST` keyframes of the blend, as
  * many as take the card no more than `KEY_BUDGET` of the blend's time to draw a screenful of plates (`keyCount`); a keyframe
  * comes in over the last by one fade over the time to the next. */
@@ -59,8 +56,8 @@ export function keyframe(st: MapState): void {
   showShare(st);
 }
 
-/** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), or the layer's next step where it
- * moves in real time (`GpuLayer.moving`: a gait), whichever is sooner: the one timer of every timed layer, and of the animations
+/** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), the layer's next step where it
+ * moves in real time (`GpuLayer.moving`), or the live layer's next change (`LivePass.dueIn`), whichever is sooner: the one timer of every timed layer, and of the animations
  * that beat over the plates (`ticks`). The page is seen. */
 export function betweenSoon(st: MapState): void {
   schedule.cancel(st.keyTimer);
@@ -68,7 +65,7 @@ export function betweenSoon(st: MapState): void {
   const now = performance.now();
   const next = st.keysFor === between.frames ? between.nextKey(st.keyShare) : null;
   const step = st.layer?.moving?.() ?? null;
-  const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1);
+  const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
   const wait = Math.min(drawn, st.ticks.wait(now));
   if (wait === Infinity) return;
   st.keyTimer = schedule.after(wait, () => {
@@ -76,16 +73,3 @@ export function betweenSoon(st: MapState): void {
     if (drawn <= wait + 1) st.invalidate(); else betweenSoon(st);
   });
 }
-
-/** The period, ms, the live layer moves at (`LiveLayer.moving`). */
-const liveStep = (st: MapState): number | null => st.live.moving();
-
-/** Whether the live layer (animals, flames: live-pass.ts) is drawn again at its own pace: some layer of it moves in view
- * (`LivePass.moving`) and the page is seen; or it went without a program that is not made yet (it is looked at every
- * `MADE_POLL_MS`). */
-export function liveWanted(st: MapState): boolean {
-  return !document.hidden && (st.liveWaiting || liveStep(st) !== null);
-}
-
-/** How often the live layer is drawn again, times a second (`liveWanted`). */
-export function liveFps(st: MapState): number { return 1000 / (st.liveWaiting ? MADE_POLL_MS : liveStep(st) ?? MADE_POLL_MS); }

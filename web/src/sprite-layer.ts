@@ -7,24 +7,22 @@
 //  - A key is made again when it is due: the slots wait in a queue by their due time (sprite-due.ts), and each frame makes the keys that are due
 //    for at most `TELL_MS`; a key that is late leaves its body standing at its end. A key whose numbers did not change is not sent to the card, and
 //    a frame sends no more than `BYTES_MOST` of the rows that did.
-//  - What the layer says of its pace (`moving`) comes from the keys told: how fast the fastest body goes, whether legs, heads or sways show at this
-//    zoom, and when the soonest key or frame of a grazing round is due.
+//  - What the layer needs of the map (`LiveNeed`) comes from the keys told: that it moves where legs, heads or sways show at this zoom or a body goes
+//    fast enough to move a pixel at every frame, else when the soonest key, frame of a grazing round or pixel of a slow body is due.
 import { CAUSE_DROWNED, CAUSE_FLAME, GRAZE_BEAT_HZ, KEY_TEXELS } from './layout';
 import { Draw, Pass, notMade } from './gpu';
-import { animalsSeen } from './animal-store';
+import { animalsSeen, animalsStep } from './animal-store';
 import { baked, headDownFrames } from './animal-form';
-import { GaitPace } from './pace';
 import { HerdBlock, HerdMap, HerdView, herdDraw } from './herd-view';
-import type { LiveFrame, LiveLayer } from './live-pass';
-import { LiveBox, LiveItem, LiveSource, Lod, SINGLE_FROM_PX, clearItems } from './live-source';
+import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
+import { Lod, lodOf } from './live-lod';
+import { LiveBox, LiveItem, LiveSource, clearItems } from './live-source';
 import { RowStore, rowStore } from './live-rows';
 import { liveDiff, liveS } from './live-time';
 import { DueQueue } from './sprite-due';
 import { KEY_FLOATS, KeyLooks, keyLooks, nextGrazeS, swayRate } from './sprite-keys';
 import { Pose } from './walk/walk-types';
 
-/** The bodies the table holds at most: on a phone, and on a desktop. */
-export const SPRITES_PHONE = 4096, SPRITES_DESKTOP = 16384;
 /** The most bytes of rows sent to the card in a frame. */
 const BYTES_MOST = 64 * 1024;
 /** The most time a frame spends making keys, ms. */
@@ -37,27 +35,23 @@ const ZOOM_RELIST = 0.1, PAN_RELIST = 0.25;
 const NEW_SOONER_S = 1e-7;
 /** The size classes of the bodies when the table is too small for all (`choose`): a class is a doubling of the length on the screen, from `SIZE_LEAST_PX`. */
 const SIZE_CLASSES = 40, SIZE_LEAST_PX = 1 / 16;
-/** The layer is drawn this many times a second while a body that lies in the water bobs or embers glow, which they do this long, s, after the fire's front reached the body. */
-const BODY_FPS = 10, EMBER_GLOW_S = 40;
-/** The layer is drawn anew as often as the fastest body needs to move this many pixels a draw, and between these rates, a second. */
-const PIXELS_A_DRAW = 1, REDRAW_HZ = [2, 60];
-/** While a body that steps is this many pixels long at least, its legs show: the layer beats at the pace of its gait (`GaitPace`). */
-const GAIT_FROM_PX = 12;
-/** A head end that sways, or the head that lifts through the frames of a grazing round, moves a pixel or more only where its body is this many pixels long at
- * least: under it the layer does not beat for it (members.wgsl `sway_dip`, lib/herd_poses.wgsl `graze_level`). */
-const SWAY_FROM_PX = 8;
-/** Where no body moves the layer is drawn when the next key is due, and within these ms of now at least and at most. */
-const STILL_BEAT_MS = [1000 / REDRAW_HZ[1], 4000];
+/** A body that lies in the water bobs and embers glow, which they do this long, s, after the fire's front reached the body: the layer moves meanwhile. */
+const EMBER_GLOW_S = 40;
+/** The fastest body moves the picture at every frame where it goes this many pixels a second at least; a slower one is drawn each pixel it goes, and no
+ * less often than `SLOWEST_HZ` times a second. */
+const MOVES_PX_S = 30, SLOWEST_HZ = 2;
+/** Where no body moves the layer asks to be drawn when the next key is due, and within these ms of now at least and at most. */
+const ONE_FRAME_MS = 1000 / 60, LOOK_MOST_MS = 4000;
 
 /** What the layer needs of the map each frame (`SpriteHost.frame`): where the draw lies, the ground's bindings, the real time (s, not wrapped) and the world's (s), the
- * rectangle in view (m from the map's corner), the metres a pixel of the screen takes, and how much the bodies show (animal-view.ts). */
-export interface SpriteView { herd: HerdView; laws: Draw['binds']; meta: HerdMap; slope: number; alpha: number; nowS: number; worldS: number; box: LiveBox; metres: number }
+ * rectangle in view (m from the map's corner), and how much the bodies show (animal-view.ts). */
+export interface SpriteView { herd: HerdView; laws: Draw['binds']; meta: HerdMap; slope: number; alpha: number; nowS: number; worldS: number; box: LiveBox }
 
 /** What the layer asks of the page: the view of the frame (none: nothing is drawn), and what the page waits for. */
 export interface SpriteHost {
   frame(f: LiveFrame): SpriteView | null;
-  /** The period, ms, the page wants the layer drawn at though no body moves (ground to read, groups to make, a fade): none if it wants none. */
-  waits(): number | null;
+  /** What the page wants of the layer though no body moves (a fade that moves it; ground to read and groups to make, which ask to be looked at again). */
+  need(): LiveNeed;
   /** Whether a square in sight has ground not read yet (the picture is not whole). */
   unread(): boolean;
 }
@@ -65,6 +59,7 @@ export interface SpriteHost {
 export class SpriteLayer implements LiveLayer {
   private rows: RowStore | null = null;
   private readonly due: DueQueue;
+  private readonly rowsMost: number;
   /** For each slot: the id its source gave it and the source's place in `sources`, whether it is used, and the list that last held it. */
   private readonly idOf: Float64Array;
   private readonly srcOf: Uint8Array;
@@ -80,13 +75,11 @@ export class SpriteLayer implements LiveLayer {
   private readonly listedBox: LiveBox = [0, 0, 0, 0];
   private capped = false;
   private readonly scratch = new Float32Array(KEY_FLOATS);
-  private readonly lod: Lod = { mpp: 1 };
   private readonly look: KeyLooks = { animal: 0, cause: 0, pose: Pose.Stand, lengthM: 0, speed: 0, alpha: 0, draw: 0, since: 0 };
   private readonly block = new HerdBlock();
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   private shows = false;
-  private period: number | null = null;
-  private readonly pace = new GaitPace();
+  private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   /** What the bodies shown are doing (`scan`): the animals in view with the length of the longest and whether one runs, the fastest speed, m/s, the length of the
    * longest body that is stepping, m, and of those that sway or graze, the fastest sway, m/s, and the soonest frame of a grazing round, real s. */
   private seenLength = new Float32Array(0);
@@ -102,8 +95,9 @@ export class SpriteLayer implements LiveLayer {
   told = 0;
   sent = 0;
 
-  /** The layer over `sources`, a table of `rowsMost` bodies at most (4096 on a phone, 16384 on a desktop); it takes the card from the first frame it draws. */
-  constructor(private readonly sources: LiveSource[], private readonly rowsMost: number, private readonly host: SpriteHost) {
+  /** The layer over `sources`, a table of as many bodies as the zoom table allows (live-lod.ts `bodiesMost`); it takes the card from the first frame it draws. */
+  constructor(private readonly sources: LiveSource[], phone: boolean, private readonly host: SpriteHost) {
+    const rowsMost = this.rowsMost = lodOf(1, phone).bodiesMost;
     this.due = new DueQueue(rowsMost);
     this.idOf = new Float64Array(rowsMost);
     this.srcOf = new Uint8Array(rowsMost);
@@ -115,71 +109,64 @@ export class SpriteLayer implements LiveLayer {
   /** The bodies the table holds. */
   get live(): number { return this.rows?.live ?? 0; }
 
-  prepare(f: LiveFrame): void {
+  frame(f: LiveFrame): LiveNeed {
+    const need = this.need;
+    need.moves = false; need.nextMs = Infinity;
     this.shows = false;
     this.told = this.sent = 0;
     const view = this.host.frame(f);
-    if (!view) { this.period = null; return; }
-    const rows = this.rows ??= rowStore(f.gpu, KEY_TEXELS, this.rowsMost, 'live bodies');
-    this.lod.mpp = view.metres;
-    if (this.listWanted(view)) this.list(view);
-    this.tell(view.nowS);
-    this.sent = rows.flush(f.gpu, BYTES_MOST);
-    this.scan(view);
-    // (The program is made in its turn; the frames go on meanwhile, and it draws once it is.)
-    const missing = notMade(f.gpu, ['members']);
-    f.waiting.push(...missing);
-    this.shows = rows.live > 0 && !missing.length;
-    if (!this.shows) return;
-    herdDraw(this.drawn, view.herd, view.laws, f.depth, this.block.write(view.herd, view.meta, view.slope, liveS(view.nowS * 1000), view.alpha), rows.texture, rows.reach);
+    if (view) this.work(f, view);
+    const host = this.host.need();
+    need.moves = need.moves || host.moves;
+    need.nextMs = Math.min(need.nextMs, host.nextMs);
+    if (this.host.unread()) f.waiting.push('ground');
+    animalsStep();
+    return need;
   }
 
   draw(p: Pass): void {
     if (this.shows) p.draw('members', this.drawn, true);
   }
 
-  /** The period, ms, at which the layer is drawn anew while a body is in view: where bodies move, as often as they need to, at the pace of the gait where
-   * a body long enough steps; where none moves, when the next key is due. */
-  moving(): number | null {
-    const wait = this.host.waits(), own = this.shows ? this.period : null;
-    return own === null ? wait : wait === null ? own : Math.min(own, wait);
-  }
-
-  /** The period, ms, where the map is drawn at fewer pixels than the screen's: no faster than the slowest step of the gait's pace. */
-  slow(): number | null {
-    const period = this.moving();
-    return period === null || !this.shows ? null : Math.max(period, 1000 / this.pace.slowest);
-  }
-
-  /** Take the time `ms` a beat of the live layer took the card: the gait's pace steps down where it takes too much of its step. */
-  timed(ms: number): void { if (this.shows) this.pace.time(ms, performance.now()); }
-
-  unread(): boolean { return this.host.unread(); }
-
   /** The card was lost: every row is sent again. */
   lost(): void { this.rows?.lost(); }
 
+  /** The bodies of `view`: list them again where that is wanted, make the keys due, send the rows, and prepare the draw and what the layer needs. */
+  private work(f: LiveFrame, view: SpriteView): void {
+    const rows = this.rows ??= rowStore(f.gpu, KEY_TEXELS, this.rowsMost, 'live bodies');
+    if (this.listWanted(view, f.lod)) this.list(view, f.lod);
+    this.tell(view.nowS);
+    this.sent = rows.flush(f.gpu, BYTES_MOST);
+    this.scan(view, f.lod);
+    // (The program is made in its turn; the frames go on meanwhile, and it draws once it is.)
+    const missing = notMade(f.gpu, ['members']);
+    f.waiting.push(...missing);
+    this.shows = rows.live > 0 && !missing.length;
+    if (!this.shows) return;
+    herdDraw(this.drawn, view.herd, view.laws, f.binds, this.block.write(view.herd.animals, view.slope, view.alpha), rows.texture, rows.reach);
+  }
+
   /** Whether the bodies are listed again: a source says its list can differ, the zoom moved (the bodies that show, and which fit, are by length on the screen)
    * or the view moved by a share of its size (a source lists what is in view and a margin about it). */
-  private listWanted(view: SpriteView): boolean {
+  private listWanted(view: SpriteView, lod: Lod): boolean {
     const [w, n, e, s] = view.box, [lw, ln, le, ls] = this.listedBox, wide = Math.max(e - w, 1e-9), high = Math.max(s - n, 1e-9);
-    let wanted = this.listedMpp === 0 || Math.abs(Math.log(this.lod.mpp / this.listedMpp)) > ZOOM_RELIST
+    let wanted = this.listedMpp === 0 || Math.abs(Math.log(lod.mpp / this.listedMpp)) > ZOOM_RELIST
       || Math.abs(w - lw) > PAN_RELIST * wide || Math.abs(e - le) > PAN_RELIST * wide || Math.abs(n - ln) > PAN_RELIST * high || Math.abs(s - ls) > PAN_RELIST * high;
     for (let s = 0; s < this.sources.length; s++) if (this.sources[s].version !== this.versions[s]) wanted = true;
     return wanted;
   }
 
   /** List the sources again: each body listed gets its slot (a new one is due at once, the largest first), each slot not listed any more is let go. */
-  private list(view: SpriteView): void {
+  private list(view: SpriteView, lod: Lod): void {
     const rows = this.rows!, n = this.sources.length;
     clearItems(this.items);
     this.ends.length = 0;
     this.sources.forEach((source, s) => {
       this.versions[s] = source.version;
-      source.list(view.box, this.lod, view.nowS, this.items);
+      source.list(view.box, lod, view.nowS, this.items);
       this.ends.push(this.items.length);
     });
-    this.listedMpp = this.lod.mpp;
+    this.listedMpp = lod.mpp;
     for (let k = 0; k < 4; k++) this.listedBox[k] = view.box[k];
     this.choose();
     this.pass++;
@@ -240,9 +227,9 @@ export class SpriteLayer implements LiveLayer {
     this.due.set(slot, Math.max(dueS, nowS + REDUE_LEAST_S));
   }
 
-  /** What the bodies shown are doing: the animals in view for the sprites' store, the speeds and lengths the pace is chosen by. */
-  private scan(view: SpriteView): void {
-    const rows = this.rows!, now = liveS(view.nowS * 1000), look = this.look, metres = view.metres, nowS = view.nowS;
+  /** What the bodies shown are doing: the animals in view for the sprites' store, the speeds and lengths what it needs is judged by. */
+  private scan(view: SpriteView, lod: Lod): void {
+    const rows = this.rows!, now = liveS(view.nowS * 1000), look = this.look, metres = lod.mpp, nowS = view.nowS;
     if (this.seenLength.length < baked()) { this.seenLength = new Float32Array(baked()); this.seenRun = new Uint8Array(baked()); }
     this.seenLength.fill(0); this.seenRun.fill(0);
     this.fastestMs = this.steppingM = this.swayMs = this.swayingM = this.grazingM = 0;
@@ -251,7 +238,7 @@ export class SpriteLayer implements LiveLayer {
     for (let slot = 0; slot < rows.reach; slot++) {
       if (!this.used[slot]) continue;
       const row = rows.row(slot);
-      if (row[12] <= 0 || row[11] / metres < SINGLE_FROM_PX) continue;
+      if (row[12] <= 0 || row[11] < lod.bodyLeastM) continue;
       keyLooks(row, look);
       this.seenLength[look.animal] = Math.max(this.seenLength[look.animal], look.lengthM);
       if (look.pose === Pose.Run) this.seenRun[look.animal] = 1;
@@ -263,19 +250,21 @@ export class SpriteLayer implements LiveLayer {
       if (grazing) { this.grazingM = Math.max(this.grazingM, look.lengthM); this.nextGraze = Math.min(this.nextGraze, nextGrazeS(look.draw, nowS)); }
     }
     for (let ent = 0; ent < this.seenLength.length; ent++) if (this.seenLength[ent] > 0) animalsSeen(ent, this.seenLength[ent], this.seenRun[ent] === 1, metres);
-    this.period = this.paceOf(metres, nowS);
+    this.needOf(lod, nowS);
   }
 
-  /** The period, ms, the layer is drawn at by what the bodies do (none: nothing shows, or nothing moves and no key is due). */
-  private paceOf(metres: number, nowS: number): number | null {
-    if (this.rows!.live === 0) return null;
-    const gait = this.steppingM / metres >= GAIT_FROM_PX, sways = this.swayingM / metres >= SWAY_FROM_PX, grazes = this.grazingM / metres >= SWAY_FROM_PX;
-    const fastest = Math.max(this.fastestMs, sways ? this.swayMs : 0);
-    const dueMs = Math.max((this.due.soonest - nowS) * 1000, STILL_BEAT_MS[0]);
-    let period: number;
-    if (fastest > 0) period = Math.min(gait ? 1000 / this.pace.fps() : 1000 / Math.min(REDRAW_HZ[1], Math.max(REDRAW_HZ[0], fastest / metres / PIXELS_A_DRAW)), dueMs);
-    else period = Math.min(Math.max(Math.min(dueMs, grazes ? (this.nextGraze - nowS) * 1000 : Infinity), grazes ? 1000 / GRAZE_BEAT_HZ : STILL_BEAT_MS[0]), STILL_BEAT_MS[1]);
-    return this.animated ? Math.min(period, 1000 / BODY_FPS) : period;
+  /** What the layer needs by what the bodies do: it moves where legs step, heads sway, embers glow or the fastest body goes fast enough to move the picture at every
+   * frame; else it asks to be drawn when the next pixel of a slow body, key or frame of a grazing round is due. Nothing shows, nothing needed. */
+  private needOf(lod: Lod, nowS: number): void {
+    const need = this.need;
+    if (this.rows!.live === 0) return;
+    const gait = this.steppingM >= lod.gaitLeastM, sways = this.swayingM >= lod.swayLeastM, grazes = this.grazingM >= lod.swayLeastM;
+    const fastest = Math.max(this.fastestMs, sways ? this.swayMs : 0), pxS = fastest / lod.mpp;
+    const dueMs = Math.max((this.due.soonest - nowS) * 1000, ONE_FRAME_MS);
+    if (this.animated || (fastest > 0 && (gait || pxS >= MOVES_PX_S))) { need.moves = true; return; }
+    if (fastest > 0) { need.nextMs = Math.min(1000 / Math.max(pxS, SLOWEST_HZ), dueMs); return; }
+    const graze = grazes ? (this.nextGraze - nowS) * 1000 : Infinity;
+    need.nextMs = Math.min(Math.max(Math.min(dueMs, graze), grazes ? 1000 / GRAZE_BEAT_HZ : ONE_FRAME_MS), LOOK_MOST_MS);
   }
 }
 

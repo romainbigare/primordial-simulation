@@ -2,25 +2,17 @@
 // a real animal (web/src/animal-form.ts picks which, from the kind's genes; web/textures/bake/animals.cjs makes them with the
 // plants' camera and light: the animal as the map sees it, from the south and above, in the heading it goes, standing, grazing and
 // walking in a cycle of frames), standing on its foot as a plant does, in the shadow it casts as a plant's (models.wgsl `cast_of`).
-// Far away they are not drawn at all: an animal shows from `ONE_BY_ONE_PX` pixels long. Where each stands and how it goes is a key of constant velocity on the page's real clock (web/src/sprite-keys.ts), played by members.wgsl. Points are in
-// metres, from the corner of the site cell the draw's corner lies in, so a place far from the map's corner keeps its fine detail.
+// Far away they are not drawn at all: an animal shows from `ONE_BY_ONE_PX` pixels long. Where each stands and how it goes is a key of constant velocity on the page's real clock (web/src/sprite-keys.ts), played by members.wgsl. Where
+// a thing stands is a map square and the metres into it (lib/live_view.wgsl), and its draw is worked out in metres from the screen's corner.
 
 struct Herds {
-  // The metres into its site cell the draw's corner lies (x, y), the metres a pixel of the target takes (z) and the
-  // metres a pixel of the screen takes (w), which the detail drawn is chosen by.
-  corner: vec4f,
-  // The site cell that holds the draw's corner (x, y), and the squares across and down the map (z, w).
-  whole: vec4i,
-  // The metres a square takes, the sites on a square's side (a power of two), how many times as steep the map reads the
-  // tiles' slope, and how strongly the animals cover the map.
-  map: vec4f,
-  // The page's real time, s (wrapped at `REAL_WRAP_S`: lib/live_time.wgsl), which the keys' times are read against, and 1 where the
+  // How many times as steep the map reads the tiles' slope, how strongly the animals cover the map, and 1 where the
   // animals' sprites are loaded, else 0.
-  time: vec2f,
+  look: vec4f,
 }
 @group(0) @binding(3) var<uniform> herds: Herds;
 // The animals' sprites (web/src/animal-store.ts): an array of a fixed size that holds the cells of the packs loaded (where each lies is the lookup, `cell_box`), made where animals
-// can show, else one blank texel (`herds.time.y` is 0).
+// can show, else one blank texel (`herds.look.z` is 0).
 @group(0) @binding(40) var animals_tex: texture_2d_array<f32>;
 
 // An animal hides in liquid this deep, m, from the first and wholly from the second.
@@ -53,12 +45,12 @@ fn dry_of(g: Tiled) -> f32 {
   return 1.0 - ease(HIDDEN_M.x, HIDDEN_M.y, depth);
 }
 
-// An animal over a pixel: its foot's place down the draw, m, its colour (linear light, before the ground's light) and
+// An animal over a pixel: its foot's place, m from the screen's corner, its colour (linear light, before the ground's light) and
 // cover, how deep its shadow lies on the ground (0..1), and the ground's light on it.
 struct AnimalHit { foot_y: f32, rgb: vec3f, a: f32, shade: f32, lit: vec3f }
 
 // The light the sun and sky give ground of slope `slope`, as the map's plants take it (style.wgsl `relief_tint`).
-fn light_on(slope: vec2f) -> vec3f { return relief_tint(vec3f(1.0), relief_light(hill_shade(slope, EXAGGERATE * herds.map.z))); }
+fn light_on(slope: vec2f) -> vec3f { return relief_tint(vec3f(1.0), relief_light(hill_shade(slope, EXAGGERATE * herds.look.x))); }
 
 // How much steeper than the sprite's own an edge's cover is made where the sprite is stretched, at most (`animal_texel`).
 const SHARP_MOST = 8.0;
@@ -142,11 +134,11 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
   return seen;
 }
 
-// The place `foot` (m down the draw) in the frame of `tile_at`: m from the map's corner.
-fn world_of(foot: vec2f) -> vec2f { return vec2f(herds.whole.xy) * (herds.map.x / herds.map.y) + herds.corner.xy + foot; }
+// The place `foot` (m from the screen's corner) in the frame of `tile_at`: m from the map's corner.
+fn world_of(foot: vec2f) -> vec2f { return view_world() + foot; }
 
 // The animal `hit` laid over `dst` (premultiplied; `shade` the shadow so far, merged with the trees') at the pixel whose trees are
-// `trees`, `p` its place down the draw, hidden by the trees in front of it (lib/trees_read.wgsl).
+// `trees`, `p` its place from the screen's corner, hidden by the trees in front of it (lib/trees_read.wgsl).
 fn hit_lay(dst: ptr<function, vec4f>, shade: ptr<function, f32>, hit: AnimalHit, trees: Trees, p: vec2f) {
   let seen = 1.0 - trees_hide(trees, hit.foot_y - p.y);
   shadow(dst, shade, hit.shade * seen);
@@ -159,7 +151,7 @@ fn hits_paint(dst: vec4f) -> vec4f {
   return vec4f(painted(srgb(dst.rgb / dst.a)), 1.0) * dst.a;
 }
 
-// The animal `hit` laid over the pixel `px` of the target (`p` its place down the draw), premultiplied, hidden by the trees in
+// The animal `hit` laid over the pixel `px` of the target (`p` its place from the screen's corner), premultiplied, hidden by the trees in
 // front of it (lib/trees_read.wgsl), its shadow merged with theirs.
 fn hit_over(hit: AnimalHit, p: vec2f, px: vec2f) -> vec4f {
   let trees = trees_at(px);

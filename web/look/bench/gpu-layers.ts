@@ -4,7 +4,8 @@
 // The draw is a program of its own (not a page's), added to the page's table here. A wrong byte or a call too many throws, which the bench says;
 // the numbers are said once on the page's console as `gpu-layers: ...`.
 import { HeldGpu, Program, Target, Texture, programs } from '../../src/gpu';
-import type { BenchCtx, BenchLayer, BenchLive } from './layers';
+import { BenchCtx, BenchLayer, BenchLive, STILL } from './layers';
+import type { LiveNeed } from '../../src/live-pass';
 
 const NAME = 'gpu-layers';
 /** The side of the small array, px, and its layers. */
@@ -102,16 +103,16 @@ class GpuLayersCheck implements BenchLive {
   private failure: Error | null = null;
   private finished = false;
   constructor(private gpu: HeldGpu) {}
-  prepare(): void {
+  frame(): LiveNeed {
     this.result ??= (async () => {
       const said = [await checkBytes(this.gpu)];
       // (Before the fences' counts: the reads above are waited for by the page's own look at its fences.)
       said.push(await checkFences(this.gpu, false), await checkFences(this.gpu, true));
       console.error(`gpu-layers: ${said.join(' | ')}`);
     })().catch(e => { this.failure = e; }).finally(() => { this.finished = true; });
+    return STILL;
   }
   draw(): void {}
-  moving(): number | null { return null; }
   ready(): boolean {
     if (this.failure) throw this.failure;
     return this.finished;

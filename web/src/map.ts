@@ -19,7 +19,7 @@ import { cellsInView } from './plate-choice';
 import { type Squares, levelsAt, texelM } from './plate-grid';
 import { MapState } from './map-state';
 import { draw } from './map-frame';
-import { betweenSoon, liveFps, liveWanted, waterLive } from './map-clock';
+import { betweenSoon, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
@@ -46,8 +46,7 @@ export class MapView {
     const st = this.st = new MapState(cv, onHover, onPick, onView, () => draw(st));
     st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.invalidate(); }, s => limit(st, s));
     st.ticks = new Ticks([
-      { fps: () => liveFps(st), wants: () => liveWanted(st), run: () => st.invalidate() },
-      { fps: () => liveFps(st), wants: () => !document.hidden && st.live.moving() !== null, run: () => st.live.beat() },
+      { fps: () => st.live.pace.fps(), wants: () => !document.hidden && st.live.need.moves, run: () => st.invalidate() },
       { fps: () => st.beat.pace.fps(), wants: () => waterLive(st), run: () => st.invalidate() },
     ]);
     // The GPU's canvas, under the map's canvas.
@@ -223,8 +222,8 @@ export class MapView {
     st.invalidate();
   }
 
-  /** Something began that moves in view (a flood's course): the one timer looks at what is wanted of it again. */
-  wake(): void { betweenSoon(this.st); }
+  /** What a live layer needs changed (a course began, signs were laid): the map is composed, which asks every layer again, and the one timer looks at what is wanted of it. */
+  wake(): void { this.st.invalidate(); }
 
   /** Once the frame the map was last asked for is shown (its plates whole and the screen composed from them), or after
    * `SHOWN_MOST_MS`. The world's worker posts its next frame then (live.ts `drawn`). */
@@ -240,7 +239,7 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return false;
     return st.versions.pending === null && st.keysFor === between.frames && !st.versions.fading() && st.job === null && st.drawing === null && !st.raf
-      && !st.warming.length && !detailComing() && !st.liveWaiting && !st.live.unread() && st.asked.length === 0 && st.windowAsk === null
+      && !st.warming.length && !detailComing() && !st.liveWaiting && st.asked.length === 0 && st.windowAsk === null
       && cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id));
   }
 

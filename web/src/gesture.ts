@@ -6,7 +6,7 @@
 
 /** The camera: css px a square, and the map's corner, css px. */
 export interface Camera { s: number; ox: number; oy: number }
-interface Point { x: number; y: number }
+export interface Point { x: number; y: number }
 /** A pointer down on the map: where it is, css px, and whether it moved since it went down. */
 interface Pointer extends Point { live: boolean }
 

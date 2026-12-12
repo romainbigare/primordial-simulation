@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl smoke.wgsl flame.wgsl live_depth.wgsl trees_read.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl smoke.wgsl flame.wgsl live_depth.wgsl live_view.wgsl live_ground.wgsl trees_read.wgsl
 // The fires burning this month over the live map, over its plants (web/src/fire.ts; drawn only over the squares they
 // burn and the smoke's reach): the glow of the burning ground, the flames along the front of each burning patch (the
 // outer edge of the square's burnt share, fire_burn.wgsl `under_share`) and of a burn of god mode as it grows (fire.wgsl
@@ -227,11 +227,9 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
 }
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
-  pix_origin = fire.frame.xy;
-  pix_local = fire.corner.xy + v.px * fire.frame.z;
-  bends_e = fire.frame.w;
+  view_ground(v.px);
   let at = pix_origin + pix_local;
-  let e = fire.frame.w;
+  let e = view_mpp();
   let time = fire.air.x;
   let f = fire_at(at);
   // The fronts and the zones behind them are read without the patches finer than the flames, `FRONT_SMOOTH`. (The

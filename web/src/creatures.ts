@@ -12,14 +12,13 @@ import { between } from './between';
 import { World, YEAR_MONTHS } from './data';
 import { groundDetail } from './detail';
 import { animalLookup, animalsSeen, animalsWorld, groundAnimals } from './animal-store';
-import type { LiveFrame } from './live-pass';
+import type { LiveFrame, LiveNeed } from './live-pass';
 import type { Land } from './land';
 import { SlotTable, TakerCell, Takers, readTakers } from './herds';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { HERD_SLOTS, SHADOW_REACH } from './layout';
 import { HerdView, herdView } from './herd-view';
-import { SHOWN_FAR_M, SINGLE_FROM_PX } from './live-source';
 import type { SpriteHost, SpriteView } from './sprite-layer';
 import { WalkSource } from './source-walk';
 import { WalkNav } from './walk/walk-nav';
@@ -33,8 +32,6 @@ import type { WalkGroup } from './walk/walk-group';
 import type { AnimalView } from './animal-view';
 import { NAV_TILES } from './ground';
 
-/** The live layer is drawn this many times a second while the bodies fade out or in (animal-view.ts). */
-const FADE_HZ = 30;
 /** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
 const READ_RETRY_MS = 250;
 /** A frame makes groups (walk-timetable.ts `startFrame`) for no more than this long, ms, and the draw is tried again this soon, ms,
@@ -94,7 +91,9 @@ export class Creatures implements SpriteHost {
   private listed: SlotTable | null = null;
   /** The groups `groupsIn` found. */
   private readonly found: WalkGroup[] = [];
-  private readonly sight: SpriteView = { herd: null as unknown as HerdView, laws: {}, meta: { w: 0, h: 0, cell_m: 0 }, slope: 1, alpha: 1, nowS: 0, worldS: 0, box: [0, 0, 0, 0], metres: 1 };
+  private readonly sight: SpriteView = { herd: null as unknown as HerdView, laws: {}, meta: { w: 0, h: 0, cell_m: 0 }, slope: 1, alpha: 1, nowS: 0, worldS: 0, box: [0, 0, 0, 0] };
+  /** What the page wants of the sprite layer at the last frame (`need`). */
+  private readonly wanted: LiveNeed = { moves: false, nextMs: Infinity };
 
   /** The takers `takers` (view/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
@@ -132,7 +131,7 @@ export class Creatures implements SpriteHost {
   view(f: LiveFrame): HerdView | null {
     const w = this.world;
     if (!w || !this.land?.lawBinds(f.gpu, this.land.screen, between.now())) return null;
-    return herdView(f, w.meta, between.live(), groundDetail(f.gpu), groundAnimals(f.gpu), animalLookup(f.gpu));
+    return herdView(f, w.meta, groundDetail(f.gpu), groundAnimals(f.gpu), animalLookup(f.gpu));
   }
 
   /** The world's description (none while no takers are held). */
@@ -184,9 +183,10 @@ export class Creatures implements SpriteHost {
     this.groups = NO_GROUPS;
     const w = this.world, laws = this.land?.lawBinds(f.gpu, this.land.screen, between.now()), v = w && laws && this.source ? this.view(f) : null;
     if (!w || !laws || !v) return null;
-    const m = w.meta, metres = this.metres = v.mpp / v.seen;
-    if (metres > SHOWN_FAR_M || baked() <= 0) return null;
-    const t = v.moment.ms / 1000, alpha = this.look.at(t).bodies;
+    const m = w.meta;
+    this.metres = f.lod.mpp;
+    if (!f.lod.bodies || baked() <= 0) return null;
+    const t = f.moment.ms / 1000, alpha = this.look.at(t).bodies;
     this.fading = this.look.moving(t);
     if (alpha <= 0) return null;
     const table = this.walk(t);
@@ -195,7 +195,7 @@ export class Creatures implements SpriteHost {
     // The part of the map in view, m from its corner: west, north, east, south.
     const { ox, oy, s, w: W, h: H } = f, box = this.sight.box;
     box[0] = (-ox / s) * m.cell_m; box[1] = (-oy / s) * m.cell_m; box[2] = ((W - ox) / s) * m.cell_m; box[3] = ((H - oy) / s) * m.cell_m;
-    const groups = this.groupsIn(table, v.span, box, SINGLE_FROM_PX * metres, t);
+    const groups = this.groupsIn(table, v.span, box, f.lod.bodyLeastM, t);
     this.listWorld(table.table);
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     this.building = table.building || this.planning;
@@ -205,7 +205,7 @@ export class Creatures implements SpriteHost {
     }
     this.walkSource.use(this.groups, t);
     const out = this.sight;
-    out.herd = v; out.laws = laws; out.meta = m; out.slope = this.land!.slopeRead(this.land!.screen.depth); out.alpha = alpha; out.nowS = t; out.worldS = v.moment.worldS; out.metres = metres;
+    out.herd = v; out.laws = laws; out.meta = m; out.slope = this.land!.slopeRead(this.land!.screen.depth); out.alpha = alpha; out.nowS = t; out.worldS = f.moment.worldS;
     return this.last = out;
   }
 
@@ -221,12 +221,13 @@ export class Creatures implements SpriteHost {
   /** Whether a square in sight has ground not read yet (the animals there are not drawn). */
   unread(): boolean { return this.holding || this.building; }
 
-  /** The period, ms, the page wants the bodies drawn at though none moves: while ground is read, groups are made, and bodies fade out or in. */
-  waits(): number | null {
-    const period = this.fading ? 1000 / FADE_HZ : null;
-    const retry = this.reading ? READ_RETRY_MS : null;
-    const slow = period === null ? retry : retry === null ? period : Math.min(period, retry);
-    return this.building ? Math.min(slow ?? BUILD_RETRY_MS, BUILD_RETRY_MS) : slow;
+  /** What the page wants of the bodies though none moves: they move while they fade out or in, and the ground is looked at again while it is read and groups are made. */
+  need(): LiveNeed {
+    const need = this.wanted;
+    need.moves = this.fading;
+    const retry = this.reading ? READ_RETRY_MS : Infinity;
+    need.nextMs = this.building ? Math.min(retry, BUILD_RETRY_MS) : retry;
+    return need;
   }
 }
 

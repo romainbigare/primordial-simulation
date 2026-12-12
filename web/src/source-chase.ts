@@ -1,7 +1,8 @@
 // The bodies of the kills' scenes as a source of the sprite layer (live-source.ts): the prey and the hunters the scenes hold (walk-chases.ts), each
 // drawn wherever it stands whether or not its group is in view. A scene gives a body its key while it lasts, else its group's timetable does.
 import type { Creatures } from './creatures';
-import { CHANGE_HZ, LiveBox, LiveItem, LiveSource, Lod, addItem } from './live-source';
+import { CHANGE_HZ, LiveBox, LiveItem, LiveSource, addItem } from './live-source';
+import type { Lod } from './live-lod';
 import { packMotion } from './sprite-keys';
 import type { BodyRef } from './walk/walk-types';
 

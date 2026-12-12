@@ -44,8 +44,8 @@ const SMOKE_PER_SQUARE = 8;
 const FIRE_PLANES = 4;
 /** The format of the smoke's texture: four bytes (lib/smoke.wgsl `smoke_packed`). */
 const SMOKE_FORMAT = 'rgba8unorm';
-/** Of the uniforms of fire.wgsl (`Fire`), four-wide members: four, then the burns', then the trails' (their count, then two a segment: trail-book.ts). */
-const FIRE_VEC4S = 4 + BURNS * BURN_VEC4S + 1 + 2 * TRAIL_SEGS;
+/** Of the uniforms of fire.wgsl (`Fire`), four-wide members: two, then the burns', then the trails' (their count, then two a segment: trail-book.ts). */
+const FIRE_VEC4S = 2 + BURNS * BURN_VEC4S + 1 + 2 * TRAIL_SEGS;
 /** A burn's flames are at least this long where the core keeps none, m. */
 const BURN_FLAME_M = 1.5;
 
@@ -228,7 +228,7 @@ export class Fire {
       gpu.write(this.tex, both);
       this.due = false;
     }
-    const u = new Uniforms(FIRE_VEC4S).vec4(this.cellM, this.w, this.h).vec4(...frame.slice(0, 4)).vec4(...frame.slice(4))
+    const u = new Uniforms(FIRE_VEC4S).vec4(this.cellM, this.w, this.h)
       .vec4((now / 1000) % TIME_WRAP_S, this.never, share);
     const burns = this.burns.uniforms(scene.ms(), this.last[5]);
     for (let k = 0; k < burns.length; k += 4) u.vec4(...burns.slice(k, k + 4));
@@ -248,7 +248,7 @@ export class Fire {
   planeBinds(gpu: Gpu, frame: number[] | null, now: number, share: number, px?: [number, number]): Draw['binds'] {
     const b = frame ? this.binds(gpu, frame, now, share, px) : null;
     if (b) return { [BIND.fireTex]: b[BIND.fireTex], [BIND.fireSampler]: b[BIND.fireSampler], [BIND.fire]: b[BIND.fire] };
-    const u = new Uniforms(FIRE_VEC4S).vec4(0, 1, 1).vec4(0, 0, 0, 0).vec4(0, 0, 0, 0).vec4(0, 0, 1);
+    const u = new Uniforms(FIRE_VEC4S).vec4(0, 1, 1).vec4(0, 0, 1);
     if (frame) {
       for (let k = 0; k < BURNS * BURN_VEC4S; k++) u.vec4();
       this.trails(u, frame, px, share);

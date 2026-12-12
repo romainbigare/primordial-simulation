@@ -11,11 +11,6 @@ struct Course {
   place: vec4f,
   // The box's width and height, samples; the course time shown, s.
   size: vec4f,
-  // The origin of the draw, m from the map's corner (a whole multiple of 1024), and the metres a pixel takes and a screen
-  // pixel takes (field-window.ts `frameOf`).
-  frame: vec4f,
-  // The world's point under the first pixel, m from the origin.
-  corner: vec4f,
   // How the flood is drawn: how strongly the trees' shade darkens it; y, z and w are not read.
   look: vec4f,
   // The real seconds since the course began (wrapped as the page's real time is: between.ts `REAL_WRAP_S`), and its

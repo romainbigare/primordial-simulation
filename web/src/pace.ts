@@ -1,10 +1,10 @@
-// How often the animations beat (water, animals' gait), chosen from the time the card takes for the beats timed.
+// How often the animations beat (the water's light, the live layer's frames), chosen from the time the card takes for the beats timed.
 const median = (a: number[]): number => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 
 /** How often the water's light beats (map.ts `beat`), beats a second, the most first. */
 const WATER_FPS = [24, 12, 6];
-/** How often the animals' live layer beats while a walking body is long enough for its gait to show (creatures.ts `moving`), the most first. */
-const GAIT_FPS = [30, 20, 15, 10];
+/** How often the live layer is composed while anything in it moves (live-pass.ts), frames a second, the most first. */
+const LIVE_FPS = [60, 30, 20];
 /** A beat may take the GPU this share of its step; a faster one is tried once the beats timed take no more than
  * `BEAT_TRY_SHARE` of it. */
 const BEAT_SHARE = 0.5, BEAT_TRY_SHARE = 0.2;
@@ -30,9 +30,6 @@ export class BeatPace {
   /** Beats a second now. */
   fps(): number { return this.rates[this.step]; }
 
-  /** The beats a second of its slowest step. */
-  get slowest(): number { return this.rates[this.rates.length - 1]; }
-
   /** Whether the card is too slow for it to beat (the slowest rate takes too much of its step). */
   stopped(now: number): boolean { return now < this.stopUntil; }
 
@@ -56,5 +53,5 @@ export class BeatPace {
 /** The pace of the water's light. */
 export class WaterPace extends BeatPace { constructor() { super(WATER_FPS); } }
 
-/** The pace of the animals' beat. */
-export class GaitPace extends BeatPace { constructor() { super(GAIT_FPS); } }
+/** The pace of the live layer's frames, one for all its layers. */
+export class LivePace extends BeatPace { constructor() { super(LIVE_FPS); } }

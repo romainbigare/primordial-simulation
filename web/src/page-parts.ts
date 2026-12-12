@@ -13,7 +13,7 @@ import { FloodLive } from './flood-live';
 import { CoverSlots } from './slots';
 import { Vegetation } from './vegetation';
 import { Bodies } from './bodies';
-import { SPRITES_DESKTOP, SPRITES_PHONE, SpriteLayer } from './sprite-layer';
+import { SpriteLayer } from './sprite-layer';
 import { ChaseSource } from './source-chase';
 import { Creatures } from './creatures';
 import { HerdSet } from './herd-set';
@@ -110,8 +110,9 @@ herdSet.walk = nowS => creatures.walk(nowS);
 export const bodies = new Bodies(creatures, fire);
 map.layer = vegetation;
 /** The bodies over the map, living and dead, in one layer. */
-export const sprites = new SpriteLayer([creatures.walkSource, new ChaseSource(creatures), bodies], PHONE.matches ? SPRITES_PHONE : SPRITES_DESKTOP, creatures);
+export const sprites = new SpriteLayer([creatures.walkSource, new ChaseSource(creatures), bodies], PHONE.matches, creatures);
 map.live.layers = [floodLive, sprites, flames, lines, signs];
+map.live.phone = () => PHONE.matches;
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
 /** The sea's squares of the world open now (the waves' shore). */
@@ -155,7 +156,11 @@ export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, (x, y,
   const across = Math.min(mapBox.clientWidth, bottom) * FIND_SHARE;
   map.lookAt(x / cellM, y / cellM, (cellM * across) / wide, mapBox.clientWidth / 2, bottom / 2);
 }, () => map.redraw());
-map.tapped = (x, y) => { const d = signs.under(x, y); if (d) animalsPanel.lookAtHerd(d); return d !== null; };
+map.tapped = (x, y) => {
+  const tap = map.live.tapAt(x, y), herd = tap?.kind === 'sign' ? signs.herdOf(tap.id) : null;
+  if (herd) animalsPanel.lookAtHerd(herd);
+  return tap !== null;
+};
 animalsPanel.centre = () => { const [x, y] = map.sightAt(), m = page.world?.meta.cell_m ?? 1; return [x * m, y * m]; };
 /** The gear the player set, on the bar's middle button (gear.ts), and the reasons the world holds (gear-hold.ts). */
 export const gear = new Gear($('gear'), () => applyGear());

@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_marks.wgsl herd_poses.wgsl body_marks.wgsl rows.wgsl live_time.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl snag_sprites.wgsl sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cast.wgsl lay.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl swarm.wgsl wander.wgsl animals.wgsl herd_marks.wgsl herd_poses.wgsl body_marks.wgsl rows.wgsl live_time.wgsl
 // The bodies over the live map (web/src/sprite-layer.ts): the live layer's things drawn over the slow layer's picture at every
 // frame (web/src/live-pass.ts), each in a quad of its own placed by its vertex stage, at the place and in the pose its key gives
 // it at the page's real time (web/src/sprite-keys.ts: p = p0 + v (t - t0), held between `t0` and `t1`), and drawn by its sprite,
@@ -26,13 +26,12 @@ fn key_at(row: u32) -> Key {
   return Key(a.xy, a.zw, b.xy, b.z, b.w, c.x, c.y, c.z, c.w, d.x, code / ANIMAL_CODE, (code % ANIMAL_CODE) / CAUSE_CODE, code % CAUSE_CODE, d.z, d.w);
 }
 
-// Where a key puts its body now: its foot, m down the draw (the squares are counted in whole sites, so a place far from the corner of the
+// Where a key puts its body now: its foot, m from the screen's corner (the place is a map square and the metres into it, so a place far from the corner of the
 // map keeps its fine detail), its heading (unit vector east, south), the strides it has taken and the seconds into its key.
 struct Stand { foot: vec2f, heading: vec2f, steps: f32, s: f32 }
 fn key_stand(k: Key) -> Stand {
-  let s = clamp(live_ago(herds.time.x, k.t0), 0.0, max(live_ago(k.t1, k.t0), 0.0));
-  let site = herds.map.x / herds.map.y;
-  let foot = (k.sq * herds.map.y - vec2f(herds.whole.xy)) * site + (k.at + k.v * s - herds.corner.xy);
+  let s = clamp(live_ago(view_now(), k.t0), 0.0, max(live_ago(k.t1, k.t0), 0.0));
+  let foot = view_metres(k.sq, k.at + k.v * s);
   let turn = select(0.0, k.stride * s, k.cause > 0);
   return Stand(foot, vec2f(cos(k.heading + turn), sin(k.heading + turn)), k.draw + length(k.v) * s / max(k.stride, 1e-6), s);
 }
@@ -46,7 +45,7 @@ fn key_stand(k: Key) -> Stand {
 const SWAY_SECOND = vec2f(0.15, 1.0);
 
 // How many rounds of its grazing the body of key `k` has made now: the clock's and its own start (a draw of the body).
-fn graze_round(k: Key) -> f32 { return GRAZE_CYCLES * herds.time.x / REAL_WRAP_S + k.draw; }
+fn graze_round(k: Key) -> f32 { return GRAZE_CYCLES * view_now() / REAL_WRAP_S + k.draw; }
 
 // How far the head end of the body of key `k` is dipped now, as a share of its length (0 where it walks or runs, or plays frames).
 fn sway_dip(k: Key) -> f32 {
@@ -54,11 +53,11 @@ fn sway_dip(k: Key) -> f32 {
   if (k.pose == POSE_HEAD_DOWN && pose_frames(k.ent, POSE_HEAD_DOWN) <= 1) { sway = vec2f(SWAY_GRAZE_DIP, SWAY_GRAZE_CYCLES); }
   if (k.pose == POSE_STAND) { sway = vec2f(SWAY_STAND_DIP, SWAY_STAND_CYCLES); }
   if (k.pose == POSE_LIE) { sway = vec2f(SWAY_LIE_DIP, SWAY_LIE_CYCLES); }
-  let a = WANDER_TAU * (sway.y * herds.time.x / REAL_WRAP_S + k.draw);
+  let a = WANDER_TAU * (sway.y * view_now() / REAL_WRAP_S + k.draw);
   return sway.x * (0.5 + 0.35 * sin(a) + SWAY_SECOND.x * sin(2.0 * a + SWAY_SECOND.y));
 }
 
-// What the vertex stage found of a body, the same over its quad: where its foot is (m down the draw: x, y; its length, z),
+// What the vertex stage found of a body, the same over its quad: where its foot is (m from the screen's corner: x, y; its length, z),
 // the body's cell (the animal, the cell, 1 where mirrored), and the light on it (the ground's, then how much of it shows).
 struct Walking {
   @builtin(position) pos: vec4f,
@@ -80,13 +79,13 @@ fn walking_none() -> Walking {
   return v;
 }
 
-// The quad of a body, from its foot's place (m down the draw: x, y), the box it fills, its cell (the animal, the cell, 1 where
+// The quad of a body, from its foot's place (m from the screen's corner: x, y), the box it fills, its cell (the animal, the cell, 1 where
 // mirrored), the ground it stands on and how much of it shows (`wet`): the rectangle its sprite and shadow fill, from its foot's
 // pixel, and a pixel more on each side (the sprite's edge and the shadow's blur read a pixel past the box).
 fn walking_quad(i: u32, foot: vec2f, len: f32, fill: Fill, cell: vec3f, ground: Tiled, wet: f32) -> Walking {
-  let at = draw.rect.xy + foot / herds.corner.z;
+  let at = foot * live_view.scale.x;
   let corner = vec2f(f32(i & 1u), f32(i >> 1u));
-  let px = clamp(at + mix(fill.lo / herds.corner.z - 1.0, fill.hi / herds.corner.z + 1.0, corner), draw.rect.xy, draw.rect.xy + draw.rect.zw);
+  let px = clamp(at + mix(fill.lo * live_view.scale.x - 1.0, fill.hi * live_view.scale.x + 1.0, corner), draw.rect.xy, draw.rect.xy + draw.rect.zw);
   var v: Walking;
   v.pos = vec4f(2.0 * px.x / draw.size.x - 1.0, (1.0 - 2.0 * px.y / draw.size.y) * draw.flip, 0.0, 1.0);
   v.px = px;
@@ -96,7 +95,7 @@ fn walking_quad(i: u32, foot: vec2f, len: f32, fill: Fill, cell: vec3f, ground: 
   return v;
 }
 
-// The ground under the place `foot` (m down the draw).
+// The ground under the place `foot` (m from the screen's corner).
 fn ground_under(foot: vec2f) -> Tiled { return tile_at(world_of(foot)); }
 
 // The body of a key that lives, in the pose its key gives it.
@@ -105,7 +104,7 @@ fn living_vs(i: u32, k: Key, st: Stand, ground: Tiled, single: f32) -> Walking {
   if (!cell_loaded(k.ent, cell.k)) { return walking_none(); }
   let fill = animal_fill(k.ent, cell.k, cell.mirror, k.len);
   let dip = sway_dip(k) * k.len;
-  var v = walking_quad(i, st.foot, k.len, Fill(fill.lo - vec2f(0.0, dip), fill.hi + vec2f(0.0, dip)), vec3f(f32(k.ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground, dry_of(ground) * k.alpha * single * herds.map.w);
+  var v = walking_quad(i, st.foot, k.len, Fill(fill.lo - vec2f(0.0, dip), fill.hi + vec2f(0.0, dip)), vec3f(f32(k.ent), f32(cell.k), select(0.0, 1.0, cell.mirror)), ground, dry_of(ground) * k.alpha * single * herds.look.y);
   v.sway = vec3f(st.heading, dip);
   return v;
 }
@@ -113,9 +112,9 @@ fn living_vs(i: u32, k: Key, st: Stand, ground: Tiled, single: f32) -> Walking {
 // The body of a key that lies dead (lib/body_marks.wgsl): its heading is the way it lies, turning as its drift turns it.
 fn dead_vs(i: u32, k: Key, st: Stand, ground: Tiled, single: f32) -> Walking {
   let angle = atan2(st.heading.x, -st.heading.y);
-  let age = live_ago(herds.time.x, k.since);
+  let age = live_ago(view_now(), k.since);
   let lying = lying_at(world_of(st.foot), ground, k.cause, k.len, k.ent, k.draw);
-  var v = walking_quad(i, st.foot, k.len, dead_fill(k.ent, k.len, angle), vec3f(f32(k.ent), 0.0, 0.0), ground, k.alpha * single * herds.map.w * dead_shows(k.decay, age));
+  var v = walking_quad(i, st.foot, k.len, dead_fill(k.ent, k.len, angle), vec3f(f32(k.ent), 0.0, 0.0), ground, k.alpha * single * herds.look.y * dead_shows(k.decay, age));
   v.sway = vec3f(st.heading, 0.0);
   v.look = vec4f(k.decay, age, k.draw, f32(k.cause));
   v.lying = vec4f(lying.depth, lying.afloat, lying.sunk, lying.bob);
@@ -125,8 +124,8 @@ fn dead_vs(i: u32, k: Key, st: Stand, ground: Tiled, single: f32) -> Walking {
 // The body of row `n` of the row table, where its key puts it.
 fn member_vs(i: u32, n: u32) -> Walking {
   let k = key_at(n);
-  let single = on_its_own(k.len, herds.corner.w);
-  if (k.alpha <= 0.0 || single <= 0.0 || k.ent < 0 || k.ent >= ANIMALS_N || herds.time.y < 0.5) { return walking_none(); }
+  let single = on_its_own(k.len, view_mpp());
+  if (k.alpha <= 0.0 || single <= 0.0 || k.ent < 0 || k.ent >= ANIMALS_N || herds.look.z < 0.5) { return walking_none(); }
   let st = key_stand(k);
   let ground = ground_under(st.foot);
   if (k.cause > 0) { return dead_vs(i, k, st, ground, single); }
@@ -136,15 +135,15 @@ fn member_vs(i: u32, n: u32) -> Walking {
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking { return member_vs(i, n); }
 
 @fragment fn fs(v: Walking) -> @location(0) vec4f {
-  let p = (v.px - draw.rect.xy) * herds.corner.z;
+  let p = v.px * view_mpp();
   var q = p - v.foot.xy;
   var seen: AnimalSeen;
   if (v.look.w > 0.5) {
-    seen = dead_seen(q, v.foot.z, herds.corner.w, i32(v.cell.x), atan2(v.sway.x, -v.sway.y), i32(v.look.w + 0.5), Lying(v.lying.x, v.lying.y, v.lying.z, v.lying.w), v.look.x, v.look.y, v.look.z);
+    seen = dead_seen(q, v.foot.z, view_mpp(), i32(v.cell.x), atan2(v.sway.x, -v.sway.y), i32(v.look.w + 0.5), Lying(v.lying.x, v.lying.y, v.lying.z, v.lying.w), v.look.x, v.look.y, v.look.z);
   } else {
     // (The head end dips: the sprite is read from the body's place pitched about its rump, a shear down the screen that grows toward the head.)
     q.y -= v.sway.z * clamp(dot(q, v.sway.xy) / v.foot.z + 0.5, 0.0, 1.0);
-    seen = animal_seen(q, v.foot.z, herds.corner.w, i32(v.cell.x), Cell(i32(v.cell.y), v.cell.z > 0.5));
+    seen = animal_seen(q, v.foot.z, view_mpp(), i32(v.cell.x), Cell(i32(v.cell.y), v.cell.z > 0.5));
   }
   if (seen.a <= 0.0 && seen.shade <= 0.0) { return vec4f(0.0); }
   return hit_over(AnimalHit(v.foot.y, seen.rgb, seen.a * v.light.w, seen.shade * v.light.w, v.light.rgb), p, v.px);

@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl flood.wgsl live_depth.wgsl trees_read.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl course.wgsl flood_flow.wgsl flood_ways.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl flood.wgsl live_depth.wgsl live_view.wgsl live_ground.wgsl trees_read.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl course.wgsl flood_flow.wgsl flood_ways.wgsl
 // The moving flood over the live map (web/src/flood-live.ts), the water of the core's course (lib/course.wgsl): drawn over the
 // slow picture at every beat of the live layer, from the state of the course at its clock's moment. At each pixel the
 // water's level (the samples' levels through their centres as a B-spline) is set against the map's own ground there by the
@@ -22,11 +22,9 @@ const SILT_COVER = 0.85;
 const SILT_FAR_RGB = vec3f(0.17, 0.15, 0.08); const SILT_DARK = vec2f(0.35, 1.0);
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
-  pix_origin = course.frame.xy;
-  pix_local = course.corner.xy + v.px * course.frame.z;
-  bends_e = course.frame.w;
+  view_ground(v.px);
   let at = pix_origin + pix_local;
-  let e = course.frame.z;
+  let e = view_mpp();
   let s = course_surface(at + flood_warp(at, e));
   if (s.held <= 0.0 && s.silt <= 0.0) { return vec4f(0.0); }
   let g = ground_at(at, true);

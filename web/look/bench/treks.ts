@@ -8,7 +8,7 @@ import { between } from '../../src/between';
 import type { Gpu, Pass } from '../../src/gpu';
 import { coarseHerds } from '../../src/herd-places';
 import type { TakerCell, Takers } from '../../src/herds';
-import type { LiveFrame } from '../../src/live-pass';
+import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import { Lines } from '../../src/lines';
 import { Signs } from '../../src/signs';
 import { TrekGround, Treks } from '../../src/treks';
@@ -62,29 +62,28 @@ class BenchTreks implements BenchLive {
     this.ground = { liquidVersion: 0, coarseAt: (x, y) => ({ h: 0, liquid: lakes.some(([lx, ly, r]) => Math.hypot(x - ox - lx, y - oy - ly) < r) ? LAKE_DEEP_M : 0 }) };
     this.treks = new Treks(walked => lines.put('treks', walked), legs => signs.ride(legs), () => {});
     this.bytes = countBytes(ctx.gpu);
-    this.frame([], between.live().ms);
+    this.advance([], between.live().ms);
   }
 
   /** A frame of the made-up world at real time `ms`: the herds as they stand, and the lots `flows` that landed. */
-  private frame(flows: Takers['flows'], ms: number): void {
+  private advance(flows: Takers['flows'], ms: number): void {
     const m = this.ctx.map.cell_m, takers: Takers = { cells: this.cells, flows, kills: [] };
     this.signs.setHerds(coarseHerds(this.cells, null, this.s.across, m), m, d => [d.sx * m + d.home[0], d.sy * m + d.home[1]]);
     this.treks.set(this.world, { w: this.s.across, h: this.s.across, cellM: m }, takers, this.ground, null, true, ms);
   }
 
-  prepare(f: LiveFrame): void {
+  frame(f: LiveFrame): LiveNeed {
     const ms = between.live().ms, t = ms / 1000 - this.ctx.clockS, due: Takers['flows'] = [];
     for (; this.sent < this.s.lots.length && this.s.lots[this.sent][0] <= t; this.sent++) {
       const [, from, to, members] = this.s.lots[this.sent], a = this.stands[from], b = this.stands[to];
       a.slot.adults -= members; b.slot.adults += members;
       due.push({ from: a.cell.cell, fromSlot: a.slot.slot, to: b.cell.cell, toSlot: b.slot.slot, members });
     }
-    if (due.length) this.frame(due, ms);
-    this.lines.prepare(f);
-    this.signs.prepare(f);
+    if (due.length) this.advance(due, ms);
+    const a = this.lines.frame(f), b = this.signs.frame(f);
+    return { moves: a.moves || b.moves, nextMs: Math.min(a.nextMs, b.nextMs) };
   }
   draw(p: Pass): void { this.lines.draw(p); this.signs.draw(p); }
-  moving(): number | null { return null; }
   ready(): boolean { return this.signs.laid(); }
   drop(): void { this.lines.drop(this.ctx.gpu); this.bytes.stop(); }
   async notes(): Promise<string | null> { return `rows sent: ${this.bytes.take()} bytes`; }

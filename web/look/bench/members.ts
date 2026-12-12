@@ -2,22 +2,22 @@
 // directly (a key each, or a dead body with the way it died) or planned by the page's walk planner (herds.ts). The bench is the page's host and
 // source: the layer lists the bodies, makes their keys, sends the rows and works out its pace as it does on the page; the draw is worked out
 // by `herdView` (herd-view.ts), the animals' sprites asked for as the page asks (animal-store.ts `animalsSeen`).
-import { between } from '../../src/between';
 import { animalLookup, groundAnimals } from '../../src/animal-store';
 import { groundDetail } from '../../src/detail';
 import type { Pass } from '../../src/gpu';
 import { herdView } from '../../src/herd-view';
-import type { LiveFrame } from '../../src/live-pass';
-import { LiveBox, LiveItem, LiveSource, Lod, addItem } from '../../src/live-source';
+import type { LiveFrame, LiveNeed } from '../../src/live-pass';
+import { LiveBox, LiveItem, LiveSource, addItem } from '../../src/live-source';
+import type { Lod } from '../../src/live-lod';
 import { CAUSE } from '../../src/body-types';
-import { SPRITES_DESKTOP, SpriteHost, SpriteLayer, SpriteView } from '../../src/sprite-layer';
+import { SpriteHost, SpriteLayer, SpriteView } from '../../src/sprite-layer';
 import { DeadKey, packDead, packMotion } from '../../src/sprite-keys';
 import { strideM } from '../../src/walk/walk-gait';
 import { BodyRef, MotionKey, Pose } from '../../src/walk/walk-types';
 import { flatLand } from './flat-land';
 import { FlatNav } from './flat-nav';
 import { animalIndex, groupOf } from './herds';
-import type { BenchCtx, BenchLayer, BenchLive } from './layers';
+import { BenchCtx, BenchLayer, BenchLive, STILL } from './layers';
 import type { BodyScene, PoseName, Scene } from './scene';
 
 declare const ANIMALS: { entries: { length_m: number }[] };
@@ -83,26 +83,25 @@ class BenchHost implements SpriteHost {
   constructor(ctx: BenchCtx) { this.ctx = ctx; }
 
   frame(f: LiveFrame): SpriteView | null {
-    const { gpu } = f, ctx = this.ctx, v = herdView(f, ctx.map, between.live(), groundDetail(gpu), groundAnimals(gpu), animalLookup(gpu));
+    const { gpu } = f, ctx = this.ctx, v = herdView(f, ctx.map, groundDetail(gpu), groundAnimals(gpu), animalLookup(gpu));
     if (!v) return null;
     const side = ctx.map.cell_m;
-    return { herd: v, laws: flatLand(gpu, ctx.map), meta: ctx.map, slope: 1, alpha: 1, nowS: v.moment.ms / 1000, worldS: 0, box: [0, 0, ctx.map.w * side, ctx.map.h * side], metres: v.mpp / v.seen };
+    return { herd: v, laws: flatLand(gpu, ctx.map), meta: ctx.map, slope: 1, alpha: 1, nowS: f.moment.ms / 1000, worldS: 0, box: [0, 0, ctx.map.w * side, ctx.map.h * side] };
   }
-  waits(): number | null { return null; }
+  need(): LiveNeed { return STILL; }
   unread(): boolean { return false; }
 }
 
 class Members implements BenchLive {
   private readonly layer: SpriteLayer;
   constructor(ctx: BenchCtx, given: Given[], refs: BodyRef[], private follow: ((t: number) => [number, number]) | null) {
-    this.layer = new SpriteLayer([new SceneSource(ctx, given, refs)], SPRITES_DESKTOP, new BenchHost(ctx));
+    this.layer = new SpriteLayer([new SceneSource(ctx, given, refs)], false, new BenchHost(ctx));
   }
 
   follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }
   drop(): void { /* the layer's table goes with the page */ }
-  prepare(f: LiveFrame): void { this.layer.prepare(f); }
+  frame(f: LiveFrame): LiveNeed { return this.layer.frame(f); }
   draw(p: Pass): void { this.layer.draw(p); }
-  moving(): number | null { return this.layer.moving(); }
   async notes(): Promise<string | null> { return `bodies: ${this.layer.live} rows, ${this.layer.told} keys made and ${this.layer.sent} bytes sent in the last frame`; }
 }
 

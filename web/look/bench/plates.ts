@@ -5,10 +5,10 @@
 // against what the world says each pixel holds (plate-check.ts).
 import { between } from '../../src/between';
 import type { Gpu, Pass, Texture } from '../../src/gpu';
-import type { LiveFrame } from '../../src/live-pass';
+import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import { PlateCompose } from '../../src/plate-compose';
 import type { Screen } from '../../src/plate-choice';
-import type { BenchCtx, BenchLayer, BenchLive } from './layers';
+import { BenchCtx, BenchLayer, BenchLive, STILL } from './layers';
 import { Found, check, say } from './plate-check';
 import { PLACING, Plates, cellsFor, makePlates } from './plate-world';
 import type { CameraOfPlates, Scene } from './scene';
@@ -44,14 +44,14 @@ class BenchPlates implements BenchLive {
     return { cam: { s, ox: px / 2 - c.centre[0] * s, oy: px / 2 - c.centre[1] * s }, w: px, h: px, dpr, copies: [px / 2 - c.centre[0] * s], wrap: false };
   }
 
-  prepare(f: LiveFrame): void {
+  frame(f: LiveFrame): LiveNeed {
     const index = Math.max(0, Math.min(this.script.length - 1, Math.round(between.live().ms / 1000 - this.ctx.clockS)));
     const sc = this.screenOf(index, f.w, f.d);
     this.shown = { sc, camera: this.script[index], index };
     this.compose.screen(f.gpu, this.plates.colour, cellsFor(sc, this.plates.slots), sc, 1, null);
+    return STILL;
   }
   draw(_p: Pass): void {}
-  moving(): number | null { return null; }
   drop(): void { this.compose.drop(this.ctx.gpu); }
 
   /** Compose the screen of the last picture into a texture and read it back. */

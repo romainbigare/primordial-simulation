@@ -61,7 +61,7 @@ fn lying_at(at: vec2f, ground: Tiled, cause: i32, len: f32, ent: i32, draw: f32)
     afloat = ease(AFLOAT_M.x, AFLOAT_M.y, depth);
   }
   let thick = animal_dead_high(ent) * len / animal_len(ent);
-  let bob = BOB_M * min(len, 2.0) * afloat * sin(WANDER_TAU * (herds.time.x / mix(BOB_S.x, BOB_S.y, draw) + draw * 7.0));
+  let bob = BOB_M * min(len, 2.0) * afloat * sin(WANDER_TAU * (view_now() / mix(BOB_S.x, BOB_S.y, draw) + draw * 7.0));
   return Lying(depth, afloat, min(depth, SUBMERGED_SHARE * thick), bob);
 }
 
@@ -112,7 +112,7 @@ fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying
   if (cause == CAUSE_FLAME) {
     let ember = exp(-max(age, 0.0) / EMBER_S);
     rgb = CHAR_COLOUR * (CHAR_FORM.x + CHAR_FORM.y * luma);
-    rgb += EMBER_COLOUR * EMBER_GAIN * ember * ember * smoothstep(0.02, 0.2, luma) * (0.5 + 0.5 * sin(WANDER_TAU * (herds.time.x * 0.7 + luma * 9.0 + draw * 5.0)));
+    rgb += EMBER_COLOUR * EMBER_GAIN * ember * ember * smoothstep(0.02, 0.2, luma) * (0.5 + 0.5 * sin(WANDER_TAU * (view_now() * 0.7 + luma * 9.0 + draw * 5.0)));
     let r = length(vec2f(q.x, q.y * 2.0)) / len;
     shade = max(shade, SOOT_SHADE * (1.0 - ease(SOOT_LENGTHS.x, SOOT_LENGTHS.y, r)));
   }

@@ -5,9 +5,6 @@
 struct Fire {
   // A square's side, m; the map's squares across and down; w is not read.
   map: vec4f,
-  // Where a pixel of the target lies in the world (field-window.ts `frameOf`): the origin of the draw, m, the metres a
-  // pixel of the target and of the screen take; the world's point under the target's first pixel, m from the origin.
-  frame: vec4f, corner: vec4f,
   // The time, s (wrapped); the months since a burn that mean none (the core tells no more apart); how far the picture
   // stands between the frame before and the latest (between.wgsl; 1: the latest).
   air: vec4f,

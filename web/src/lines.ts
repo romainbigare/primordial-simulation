@@ -6,8 +6,7 @@
 // that came in settling), and the layer makes no array at a frame. The list holds the lines in view and a margin about it (`MARGIN_VIEWS` of the
 // view's size each side), laid again when the view leaves the margin (at once) or leaves its inner part and has rested: a pan inside the
 // margin writes nothing. How much of each class shows is the animal view's share of it
-// (`treks`, `paths`). The layer asks for no more than `LINES_HZ` beats of its own a second (the map's frames at a faster gear draw it too),
-// and `LINES_SLOW_HZ` where the map is drawn at fewer pixels than the screen's.
+// (`treks`, `paths`). The layer moves while lines show: a path's pulse and a trek's head run by the real clock.
 import { between } from './between';
 import type { AnimalView } from './animal-view';
 import { Draw, Gpu, Pass, notMade } from './gpu';
@@ -15,7 +14,8 @@ import { BIND, LINE_TEXELS } from './layout';
 import { Line, LineList, SEGMENTS_MOST, trekSpeed } from './line-list';
 import type { Box, Sight } from './trail-book';
 import { MOVE_REST_MS } from './map-camera';
-import type { LiveFrame, LiveLayer } from './live-pass';
+import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
+import { squareOf } from './live-view';
 import { RowStore, rowStore } from './live-rows';
 import { ROW_BYTES_MOST, RowSync } from './row-sync';
 import { viewRest } from './view-rest';
@@ -23,13 +23,10 @@ import { spend } from './cost';
 
 export type { Line } from './line-list';
 
-/** The live layer is drawn this many times a second while lines show (the card's frames at a faster gear draw it too), and where the map is
- * drawn at fewer pixels than the screen's. */
-export const LINES_HZ = 15, LINES_SLOW_HZ = 8;
 /** The list holds the lines within `MARGIN_VIEWS` of the view's size about the view it was laid for. It is laid again when the view leaves that
  * margin (at once), or leaves `INNER_VIEWS` of its size about it and has rested. */
 const MARGIN_VIEWS = 0.75, INNER_VIEWS = 0.4;
-/** The floats of the uniforms (shaders/lines.wgsl `Lines`): the list's origin on the target (px) and the pixels a metre and a css px take; the real time, the share of each class and the treks' speed; the pulse's look. */
+/** The floats of the uniforms (shaders/lines.wgsl `Lines`): the map square of the list's origin and the metres into it; the share of each class and the treks' speed; the pulse's look. */
 const UNIFORM_FLOATS = 12;
 
 /** The pulse of a path: how far its tail reaches behind its head (css px: pulses run into each other's tails and fill most of a line) and how often
@@ -52,6 +49,7 @@ export class Lines implements LiveLayer {
   private readonly uniforms = new Float32Array(this.buffer);
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   private shows = false;
+  private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   /** The lines of each source (`put`), strongest first, their boxes (west, north, east, south, m), and the lines on the list. */
   private sources = new Map<string, Line[]>();
   private all: Line[] = [];
@@ -107,8 +105,15 @@ export class Lines implements LiveLayer {
     this.wake();
   }
 
-  prepare(f: LiveFrame): void {
+  frame(f: LiveFrame): LiveNeed {
     this.shows = false;
+    this.prepare(f);
+    this.need.moves = this.shows;
+    return this.need;
+  }
+
+  /** Lay the list for the view and send its rows; make the draw if lines show. */
+  private prepare(f: LiveFrame): void {
     const { w, cellM } = f.map, m = this.seen;
     if (f.layerView || w <= 0) return;
     const per = cellM / f.s, west = -f.ox * per, north = -f.oy * per, east = west + f.w * per;
@@ -116,7 +121,7 @@ export class Lines implements LiveLayer {
     this.mpp = per;
     m[0] = west; m[1] = north; m[2] = east; m[3] = north + f.h * per;
     // (The treks show at every zoom of a faster gear, the paths where few squares are in view: both of the fast share.)
-    const moment = between.live(), look = this.look.at(moment.ms / 1000), fast = look.treks + look.paths;
+    const moment = f.moment, look = this.look.at(moment.ms / 1000), fast = look.treks + look.paths;
     if (fast > 0 && this.all.length) this.follow();
     if (!this.visible || fast <= 0 || this.all.length === 0) return;
     if (notMade(f.gpu, ['lines']).length) { f.waiting.push('lines'); return; }
@@ -125,25 +130,20 @@ export class Lines implements LiveLayer {
     if (this.list.due) this.list.sync(this.sync!);
     spend('line bytes', this.store.flush(f.gpu, ROW_BYTES_MOST));
     if (this.sync!.top === 0) return;
-    const u = this.uniforms, scale = (f.s * f.d) / cellM, [x, y] = this.list.origin;
-    u[0] = (f.ox + (x / cellM) * f.s) * f.d; u[1] = (f.oy + (y / cellM) * f.s) * f.d; u[2] = scale; u[3] = f.d;
-    u[4] = moment.realS; u[5] = fast; u[6] = look.paths; u[7] = trekSpeed(cellM);
+    const u = this.uniforms, [x, y] = this.list.origin;
+    squareOf(x, cellM, u, 0); squareOf(y, cellM, u, 1);
+    u[4] = fast; u[5] = look.paths; u[6] = trekSpeed(cellM);
     u[8] = PULSE_TAIL_PX; u[9] = PULSE_PERIOD_S;
     const d = this.drawn;
     d.rect[2] = f.w * f.d; d.rect[3] = f.h * f.d;
     d.instances = this.sync!.top;
+    Object.assign(d.binds, f.binds);
     d.binds[BIND.lines] = this.buffer;
     d.binds[BIND.linesTex] = this.store.texture;
     this.shows = true;
   }
 
   draw(p: Pass): void { if (this.shows) p.draw('lines', this.drawn, true); }
-
-  /** The layer is drawn at a pace while lines show: a path's pulse and a trek's head run by the real time. */
-  moving(): number | null { return this.shows ? 1000 / LINES_HZ : null; }
-
-  /** The same where the map is drawn at fewer pixels than the screen's. */
-  slow(): number | null { return this.shows ? 1000 / LINES_SLOW_HZ : null; }
 
   /** The layer lets go of its texture (the scene is replaced). */
   drop(gpu: Gpu): void { if (this.store) gpu.drop(this.store.texture); this.store = null; this.sync = null; this.held = null; }

@@ -1,10 +1,6 @@
 // What the sprite layer (sprite-layer.ts) is given: the sources of the bodies it draws. A source says what exists, in view and
 // large enough to show; the layer owns the row table on the card, each body's slot in it, and when its key is made again.
-
-/** Animals are drawn where a pixel of the screen takes no more than this many metres: farther, none shows (a herd's patch is under a thousandth of the ground). */
-export const SHOWN_FAR_M = 40;
-/** A body is drawn (and so moves at the gait's pace) where it is this many pixels long at least; under that it is not drawn. */
-export const SINGLE_FROM_PX = 0.6;
+import type { Lod } from './live-lod';
 
 /** A body whose look changes by the clock (a fade, a birth, a growth, a scene's move) is made again this often, a second. */
 export const CHANGE_HZ = 30;
@@ -14,9 +10,6 @@ export interface LiveItem { id: number; sizePx: number }
 
 /** What is in view: the rectangle of the map the live layer draws (m from the map's corner: west, north, east, south). */
 export type LiveBox = [number, number, number, number];
-
-/** The level of detail of a frame: the metres a pixel of the screen takes. */
-export interface Lod { mpp: number }
 
 /** A source of bodies. */
 export interface LiveSource {

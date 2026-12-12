@@ -16,7 +16,7 @@ import { Herd, sameHerds } from './herd-places';
 import { COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, apartFor } from './herd-layout';
 import { COLOURS } from './herd-colours';
 import { BIND, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING, SIGN_TEXELS } from './layout';
-import type { LiveFrame, LiveLayer } from './live-pass';
+import type { LiveFrame, LiveLayer, LiveNeed, Tap } from './live-pass';
 import { RowStore, rowStore } from './live-rows';
 import { MOVE_REST_MS } from './map-camera';
 import { ROW_BYTES_MOST, RowSync } from './row-sync';
@@ -33,17 +33,17 @@ const ZOOM_SLACK = 0.25, ZOOM_REST_MS = 600;
 const COARSEN_AFTER = 1;
 /** A sign of a new layout takes the place of one of the old of its animal and style within this many css px (at the layout's zoom). */
 const MATCH_PX = 96;
-/** The live layer is drawn this many times a second while a sign fades, moves or pulses, and this many ms past the end of a fade or a move. */
-const SIGN_HZ = 30, BUSY_SLACK_MS = 100;
+/** The layer moves while a sign fades, moves or pulses, and this many ms past the end of a fade or a move. */
+const BUSY_SLACK_MS = 100;
 /** A tap within this many css px of a sign still hits it (a finger is wider than a pixel); the members' words take `COUNT_HIGH_PX` high and
  * `COUNT_GAP_PX` of space from the icon (herd-layout.ts, shaders/signs.wgsl). */
 const HIT_MARGIN_PX = 10;
 /** A ring stands this many css px outside its herd's range (signs.wgsl `RING_OUT_PX`). */
 const RING_OUT_PX = 4;
-/** The floats of the uniforms (signs.wgsl `Signs`): view, scale, look, the advances, the glyph cell, the colours; four to a member. */
 /** The colours as the card reads them, 0..1 (red, green, blue, 1), one after the other. */
 const COLOUR_FLOATS = COLOURS.flatMap(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).concat(1));
-const UNIFORM_VEC4S = 3 + ADVANCES / 4 + 1 + COLOURS.length;
+/** The uniforms (signs.wgsl `Signs`), four floats to a member: look, the advances, the glyph cell, the colours; and where the advances and the cell begin. */
+const UNIFORM_VEC4S = 1 + ADVANCES / 4 + 1 + COLOURS.length, ADVANCES_AT = 4, CELL_AT = ADVANCES_AT + ADVANCES;
 
 /** The layer of the signs: what it is told (`setHerds`, `chosen`, `badges`), laid out and drawn by the card. */
 export class Signs implements LiveLayer {
@@ -56,7 +56,7 @@ export class Signs implements LiveLayer {
   /** Asked at each frame: looks whether the herds are to be placed anew (herd-set.ts `check`). */
   poll: () => void = () => {};
   private list = new SignList();
-  /** The icons' sheet, drawn again when it has loaded: the layer is drawn at a pace for a moment, so a view at rest takes it too. */
+  /** The icons' sheet, drawn again when it has loaded: the layer moves for a moment, so a view at rest takes it too. */
   private art = new SignArt(() => { this.busyUntil = performance.now() + BUSY_SLACK_MS; this.wake(); });
   private layouter = new Layouter();
   private herds: Herd[] = [];
@@ -69,7 +69,7 @@ export class Signs implements LiveLayer {
   private view = { ox: 0, oy: 0, s: 0, w: 0, h: 0 };
   private rest = viewRest();
   private zoomRest = viewRest();
-  /** Until when the layer is drawn at a pace (a sign fades or moves), performance's ms; and whether a sign of the kind chosen is shown. */
+  /** Until when the layer moves (a sign fades or moves), performance's ms; and whether a sign of the kind chosen is shown. */
   private busyUntil = 0;
   private pulsing = false;
   private store: RowStore | null = null;
@@ -78,7 +78,8 @@ export class Signs implements LiveLayer {
   private readonly uniforms = new Float32Array(this.buffer);
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   private shows = false;
-  /** The real time (s) the last rider's fade ends: the layer is drawn at a pace till then. */
+  private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
+  /** The real time (s) the last rider's fade ends: the layer moves till then. */
   private ridingUntilS = 0;
 
   /** The animal chosen in the Animals panel (its number in the baked order; -1 none): the layout is made anew for it. */
@@ -114,9 +115,6 @@ export class Signs implements LiveLayer {
     return raw >= level - ZOOM_SLACK && raw < level + 1 + ZOOM_SLACK;
   }
 
-  /** Whether herds wait for their signs to be laid out (a picture is not whole then, map.ts `settled`). */
-  unread(): boolean { return this.badges && this.herds.length > 0 && !this.laid(); }
-
   /** No herds, no signs (no live world). */
   clear(): void {
     this.herds = []; this.layouter.clear(); this.applied = null; this.list.clear(); this.pulsing = false;
@@ -126,8 +124,8 @@ export class Signs implements LiveLayer {
   /** Whether the view has stood still for a moment: what is built waits for it (the rule of the page's speed). */
   resting(): boolean { return this.rest.rests(performance.now(), MOVE_REST_MS); }
 
-  /** The herd of the sign at (x, y) css px of the map's canvas (the one drawn last on top), or none where no sign is. */
-  under(x: number, y: number): Herd | null {
+  /** The sign at (x, y) css px of the map's canvas (the one drawn last on top), or none where no sign is. */
+  tapAt(x: number, y: number): Tap | null {
     const v = this.view, per = v.s / (this.cellM || 1), m = HIT_MARGIN_PX, high = SIGN_PX / 2;
     if (!this.badges) return null;
     for (let i = this.list.signs.length - 1; i >= 0; i--) {
@@ -136,10 +134,13 @@ export class Signs implements LiveLayer {
       const sx = v.ox + s.x * per, sy = v.oy + s.y * per, ring = s.style === SIGN_RING ? s.radius * per + RING_OUT_PX : 0;
       const top = s.style === SIGN_RING ? sy - ring - SIGN_PX - COUNT_GAP_PX - COUNT_HIGH_PX / 2 : sy - high;
       const bottom = s.style === SIGN_RING ? sy - ring : sy + (s.style === SIGN_BADGE ? high + COUNT_GAP_PX + COUNT_HIGH_PX / 2 : high);
-      if (x >= sx - high - m && x <= sx + high + m && y >= top - m && y <= bottom + m) return s.lead;
+      if (x >= sx - high - m && x <= sx + high + m && y >= top - m && y <= bottom + m) return { kind: 'sign', id: s.id, at: { x: sx, y: sy } };
     }
     return null;
   }
+
+  /** The herd of the sign `id` (a tap's), none where it is gone. */
+  herdOf(id: number): Herd | null { return this.list.signs.find(s => s.id === id && s.gone < 0)?.lead ?? null; }
 
   // ---- the layout: a task of the schedule
 
@@ -194,7 +195,7 @@ export class Signs implements LiveLayer {
 
   // ---- the live layer
 
-  prepare(f: LiveFrame): void {
+  frame(f: LiveFrame): LiveNeed {
     const v = this.view;
     const zoomed = f.s !== v.s, now = performance.now();
     if (f.ox !== v.ox || f.oy !== v.oy || zoomed) this.rest.moved(now);
@@ -204,22 +205,31 @@ export class Signs implements LiveLayer {
     if (zoomed) this.coarsen();
     if (zoomed || !this.layouter.layout) this.kick();
     this.shows = false;
-    if (!this.badges || (!this.list.signs.length && !this.list.riders.length)) return;
+    if (this.badges && this.herds.length > 0 && !this.laid()) f.waiting.push('signs laid out');
+    if (this.badges && (this.list.signs.length || this.list.riders.length)) this.prepare(f);
+    const need = this.need;
+    need.moves = this.shows && (f.moment.ms / 1000 < this.ridingUntilS || (this.badges && this.list.signs.length > 0 && (now < this.busyUntil || this.pulsing)));
+    return need;
+  }
+
+  /** Send the rows that changed and make the draw of the frame, once the program is made. */
+  private prepare(f: LiveFrame): void {
     const gpu = f.gpu as HeldGpu;
     if (notMade(gpu, ['signs']).length) { f.waiting.push('signs'); return; }
     this.art.prepare(gpu, f.d, baked());
     if (!this.store) { this.store = rowStore(gpu, SIGN_TEXELS, SIGNS_MOST, 'sign rows'); this.sync = new RowSync(this.store); this.list.invalidate(); }
     if (this.list.due) this.list.sync(this.sync!);
     spend('sign bytes', this.store.flush(gpu, ROW_BYTES_MOST));
-    this.uniformsFor(f);
+    this.uniformsFor();
     this.bind(this.drawn, this.store, this.sync!.top, f);
     this.shows = true;
   }
 
-  /** Make `d` the draw of the first `count` signs of the numbers `data` in frame `f`. */
+  /** Make `d` the draw of the first `count` signs in frame `f`. */
   private bind(d: Draw, rows: RowStore, count: number, f: LiveFrame): void {
     d.rect[2] = f.w * f.d; d.rect[3] = f.h * f.d;
     d.instances = count;
+    Object.assign(d.binds, f.binds);
     d.binds[BIND.signs] = this.buffer;
     d.binds[BIND.signData] = rows.texture;
     d.binds[BIND.signIcons] = this.art.icons!; d.binds[BIND.signIconsSampler] = 'smooth';
@@ -228,30 +238,19 @@ export class Signs implements LiveLayer {
 
   draw(p: Pass): void { if (this.shows) p.draw('signs', this.drawn, true); }
 
-  /** The layer is drawn at a pace while a rider walks, a sign fades or moves, or the kind chosen pulses; else only as the map is drawn. */
-  moving(): number | null {
-    if (this.shows && between.live().ms / 1000 < this.ridingUntilS) return 1000 / SIGN_HZ;
-    const live = this.badges && this.list.signs.length > 0;
-    return live && (performance.now() < this.busyUntil || this.pulsing) ? 1000 / SIGN_HZ : null;
-  }
-
-  /** The riders' legs are now `legs` (treks.ts): a rider is drawn at a pace while one walks or fades. */
+  /** The riders' legs are now `legs` (treks.ts): the layer moves while a rider walks or fades. */
   ride(legs: Rider[]): void {
     this.list.ride(legs);
     this.ridingUntilS = legs.reduce((end, r) => Math.max(end, r.gone + SIGN_FADE_S), 0);
     this.wake();
   }
 
-  /** The uniforms (signs.wgsl `Signs`) for frame `f`, written in place. */
-  private uniformsFor(f: LiveFrame): void {
-    const u = this.uniforms, per = f.s, adv = 12, cell = 12 + ADVANCES;
-    // (The cell that holds the middle of the view, and where its corner lies: a sign's place is worked out from it, so a deep zoom keeps its digits.)
-    const cx = Math.floor((f.w / 2 - f.ox) / per), cy = Math.floor((f.h / 2 - f.oy) / per);
-    u[0] = cx; u[1] = cy; u[2] = f.ox + cx * per; u[3] = f.oy + cy * per;
-    u[4] = per; u[5] = this.cellM; u[6] = f.d; u[7] = between.live().realS;
-    u[8] = this.kind; u[9] = baked(); u[10] = f.w; u[11] = f.h;
-    u.set(this.art.advance, adv);
-    u[cell] = this.art.cell[0]; u[cell + 1] = this.art.cell[1]; u[cell + 2] = GLYPH_PAD_PX;
-    u.set(COLOUR_FLOATS, cell + 4);
+  /** The uniforms (signs.wgsl `Signs`), written in place: the animal chosen, the animals in the sheet, the glyphs' advances and cell, the colours. */
+  private uniformsFor(): void {
+    const u = this.uniforms;
+    u[0] = this.kind; u[1] = baked();
+    u.set(this.art.advance, ADVANCES_AT);
+    u[CELL_AT] = this.art.cell[0]; u[CELL_AT + 1] = this.art.cell[1]; u[CELL_AT + 2] = GLYPH_PAD_PX;
+    u.set(COLOUR_FLOATS, CELL_AT + 4);
   }
 }

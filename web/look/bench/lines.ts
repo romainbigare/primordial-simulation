@@ -5,7 +5,7 @@ import { AnimalView } from '../../src/animal-view';
 import { LINE_PATH, LINE_TREK } from '../../src/layout';
 import type { Line } from '../../src/lines';
 import { Lines } from '../../src/lines';
-import type { LiveFrame } from '../../src/live-pass';
+import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import type { Pass } from '../../src/gpu';
 import { liveS } from '../../src/live-time';
 import type { BenchCtx, BenchLayer, BenchLive } from './layers';
@@ -27,9 +27,8 @@ function linesOf(scene: Scene, ctx: BenchCtx): Line[] {
 
 class BenchLines implements BenchLive {
   constructor(private lines: Lines, private ctx: BenchCtx) {}
-  prepare(f: LiveFrame): void { this.lines.prepare(f); }
+  frame(f: LiveFrame): LiveNeed { return this.lines.frame(f); }
   draw(p: Pass): void { this.lines.draw(p); }
-  moving(): number | null { return null; }
   drop(): void { this.lines.drop(this.ctx.gpu); }
 }
 

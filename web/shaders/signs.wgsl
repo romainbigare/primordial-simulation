@@ -1,4 +1,4 @@
-// uses: draw.wgsl rows.wgsl live_time.wgsl
+// uses: draw.wgsl rows.wgsl live_time.wgsl live_view.wgsl
 // The signs of the live map (web/src/signs.ts): over the map, an animal's icon with its members under it for a herd that is too small to
 // see (a badge), the icon alone that walks a trek (a rider: one row for each straight leg of the trek's way, web/src/treks.ts), or a dashed ring about the range of a herd with its icon and members above it. One quad an
 // instance, one draw: the instance's numbers are read from the signs' rows (web/src/sign-list.ts writes only the rows that change), their places are metres of the map and the vertex stage makes pixels of them, so a pan or a zoom costs the page nothing.
@@ -7,11 +7,7 @@
 // fade. Colours are the screen's shares, 0..1, premultiplied. Sizes are css px, taken from the sign's place, itself on a device pixel.
 
 struct Signs {
-  // The cell that holds the view's middle (x, y), and where its corner lies, css px from the map canvas's corner (z, w).
-  view: vec4f,
-  // The css px a square takes, the metres a square takes, the device px a css px, and the page's real time, s (wrapped).
-  scale: vec4f,
-  // The animal chosen (-1: none), the animals in the icons' sheet, the viewport's width and height, css px.
+  // The animal chosen (-1: none) and the animals in the icons' sheet; z and w are not read.
   look: vec4f,
   // The advance of each glyph, css px: 13 in four vec4s.
   advance: array<vec4f, 4>,
@@ -110,7 +106,7 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   let a = sign_texel(n, 0);
   let b = sign_texel(n, 1);
   let c = sign_texel(n, 2);
-  let now = signs.scale.w;
+  let now = view_now();
   var shows = 1.0;
   if (b.w >= 0.0) {
     let gone = live_ago(now, b.w);
@@ -131,9 +127,9 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   if (shows <= 0.0 || animal < 0.0 || animal >= signs.look.y) { return out; }
   let share = select(1.0, smoothstep(0.0, 1.0, saturate(moved / SIGN_MOVE_S)), moved >= 0.0);
   let metres = select(a.zw + b.xy * (1.0 - share), a.zw + b.xy * walked, rider);
-  let per_m = signs.scale.x / signs.scale.y;
-  let at0 = signs.view.zw + (a.xy - signs.view.xy) * signs.scale.x + metres * per_m;
-  let d = signs.scale.z;
+  let d = live_view.scale.y;
+  let per_m = live_view.scale.x / d;
+  let at0 = to_screen(a.xy, metres) / d;
   let at = round(at0 * d) / d;
   let ring = select(0.0, c.x * per_m + RING_OUT_PX, style == f32(SIGN_RING));
   let g = select(glyphs_of(c.y), vec4f(f32(SIGN_GLYPHS)), rider);
@@ -150,9 +146,10 @@ fn words_at(style: f32, ring: f32) -> vec2f {
   }
   let box_lo = at + lo;
   let box_hi = at + hi;
-  if (box_hi.x < 0.0 || box_hi.y < 0.0 || box_lo.x > signs.look.z || box_lo.y > signs.look.w) { return out; }
+  let size = draw.size / d;
+  if (box_hi.x < 0.0 || box_hi.y < 0.0 || box_lo.x > size.x || box_lo.y > size.y) { return out; }
   let corner = vec2f(f32(i & 1u), f32(i >> 1u));
-  let px = clamp(mix(box_lo, box_hi, corner), vec2f(0.0), signs.look.zw);
+  let px = clamp(mix(box_lo, box_hi, corner), vec2f(0.0), size);
   out.pos = vec4f(2.0 * px.x * d / draw.size.x - 1.0, (1.0 - 2.0 * px.y * d / draw.size.y) * draw.flip, 0.0, 1.0);
   out.local = px - at;
   let kept = select(UNCHOSEN_ALPHA, 1.0, signs.look.x < 0.0 || signs.look.x == animal);
@@ -166,7 +163,7 @@ fn words_at(style: f32, ring: f32) -> vec2f {
 fn over(under: vec4f, top: vec4f) -> vec4f { return top + under * (1.0 - top.a); }
 
 // The coverage of a line `half` css px each side of distance `dist` from its centre, over a device pixel.
-fn line_cover(dist: f32, half: f32) -> f32 { return saturate((half - abs(dist)) * signs.scale.z + 0.5); }
+fn line_cover(dist: f32, half: f32) -> f32 { return saturate((half - abs(dist)) * live_view.scale.y + 0.5); }
 
 // The share of animal `animal`'s icon at `uv` (0..1 over its cell), read at mip level `lod`; none outside the cell.
 fn icon_alpha(uv: vec2f, animal: f32, lod: f32) -> f32 {
@@ -178,7 +175,7 @@ fn icon_alpha(uv: vec2f, animal: f32, lod: f32) -> f32 {
 
 // The icon of `animal` in `tint`, with its soft dark edge, at `p` css px from the icon's centre, `side` css px a side.
 fn icon_over(p: vec2f, animal: f32, side: f32, tint: vec3f) -> vec4f {
-  let d = signs.scale.z;
+  let d = live_view.scale.y;
   let uv = p / side + 0.5;
   let lod = max(log2(f32(SIGN_ICON_SIDE) / (side * d)) - ICON_SHARP_LODS, 0.0);
   let texel = 1.0 / (side * d);
@@ -197,7 +194,7 @@ fn icon_over(p: vec2f, animal: f32, side: f32, tint: vec3f) -> vec4f {
 
 // The members' words at `p` css px from the middle of the words: white, with a dark edge.
 fn words_over(p: vec2f, g: vec4f, wide: f32) -> vec4f {
-  let d = signs.scale.z;
+  let d = live_view.scale.y;
   var fill = 0.0;
   var edge = 0.0;
   var x = round(-0.5 * wide * d) / d;
@@ -226,14 +223,14 @@ fn words_over(p: vec2f, g: vec4f, wide: f32) -> vec4f {
   let hue = select(vec3f(1.0), tint, chosen);
   let ring = v.look.w;
   let radius = length(v.local);
-  let beat = fract(signs.scale.w / PULSE_S);
+  let beat = fract(view_now() / PULSE_S);
   var out = vec4f(0.0);
   if (style == f32(SIGN_RING)) {
     let line = line_cover(radius - ring, 0.5 * RING_LINE_PX);
     let turn = atan2(v.local.y, v.local.x);
     let along = select(turn, turn + 2.0 * PI, turn < 0.0) * ring;
     let at = along - (DASH_ON_PX + DASH_OFF_PX) * floor(along / (DASH_ON_PX + DASH_OFF_PX));
-    let dash = saturate(min(at, DASH_ON_PX - at) * signs.scale.z + 0.5);
+    let dash = saturate(min(at, DASH_ON_PX - at) * live_view.scale.y + 0.5);
     out = over(out, vec4f(tint * line * dash, line * dash));
     if (chosen) {
       let swell = line_cover(radius - (ring + 3.0 + PULSE_SWELL_PX * beat), 0.5 * PULSE_LINE_PX) * (1.0 - beat) * PULSE_ALPHA;

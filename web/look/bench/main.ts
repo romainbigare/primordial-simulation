@@ -97,7 +97,7 @@ function paint(t: number): void {
   b.gpu.begin();
   b.backdrop.draw({ w, h, at: [c[0] - b.ctx.origin[0], c[1] - b.ctx.origin[1]], mpp: mpp / b.scale }, scene.background, b.ground, scene.water);
   const s = CELL_M / mpp;
-  b.live.draw(b.gpu, { gpu: b.gpu, ox: b.px / 2 - c[0] / mpp, oy: b.px / 2 - c[1] / mpp, s, d: b.scale, w: b.px, h: b.px, map: { w: 1, h: 1, cellM: CELL_M }, layerView: false, waiting: [] }, { rect: [0, 0, w, h], trees: null });
+  b.live.draw(b.gpu, { gpu: b.gpu, ox: b.px / 2 - c[0] / mpp, oy: b.px / 2 - c[1] / mpp, s, d: b.scale, w: b.px, h: b.px, map: { w: 1, h: 1, cellM: CELL_M }, layerView: false, moment: between.live() }, { rect: [0, 0, w, h], trees: null });
   b.gpu.submit();
 }
 

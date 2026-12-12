@@ -2,7 +2,7 @@
 // from the scene's herds, and drawn over the still ground at the real time the bench holds the page's clock at. A scene's signs of style
 // badge and ring are made-up herds (a ring's has a stub in place of a group).
 import type { Herd } from '../../src/herd-places';
-import type { LiveFrame } from '../../src/live-pass';
+import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import type { Pass } from '../../src/gpu';
 import { Signs } from '../../src/signs';
 import type { WalkGroup } from '../../src/walk/walk-group';
@@ -16,9 +16,8 @@ const HERD_LENGTH_M = 0.001;
 /** The signs layer: the page's `Signs`, given the scene's herds once. */
 class BenchSigns implements BenchLive {
   constructor(private signs: Signs) {}
-  prepare(f: LiveFrame): void { this.signs.prepare(f); }
+  frame(f: LiveFrame): LiveNeed { return this.signs.frame(f); }
   draw(p: Pass): void { this.signs.draw(p); }
-  moving(): number | null { return null; }
   ready(): boolean { return this.signs.laid(); }
 }
 

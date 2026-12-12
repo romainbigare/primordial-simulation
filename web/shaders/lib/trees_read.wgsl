@@ -1,16 +1,12 @@
 // The slow layer's depth as a thing of the live layer reads it (lib/live_depth.wgsl): the texture the picture's cover wrote
-// it into, drawn at the picture's own pixels, and where that picture lies on the target the live layer is drawn on (px: x,
-// y, width, height).
-struct TreesRead {
-  pic: vec4f,
-}
-@group(0) @binding(19) var<uniform> trees_read: TreesRead;
+// it into, drawn at the picture's own pixels, and where that picture lies on the target the live layer is drawn on (the view
+// block's `pic`: lib/live_view.wgsl).
 @group(0) @binding(31) var trees_tex: texture_2d<f32>;
 
 // The trees at the pixel `px` of the target.
 fn trees_at(px: vec2f) -> Trees {
   let size = vec2f(textureDimensions(trees_tex));
-  let at = clamp(vec2i(floor((px - trees_read.pic.xy) / trees_read.pic.zw * size)), vec2i(0), vec2i(size) - vec2i(1));
+  let at = clamp(vec2i(floor((px - live_view.pic.xy) / live_view.pic.zw * size)), vec2i(0), vec2i(size) - vec2i(1));
   return depth_unpacked(textureLoad(trees_tex, at, 0));
 }
 

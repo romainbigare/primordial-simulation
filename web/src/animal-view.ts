@@ -5,12 +5,11 @@
 // The herds' signs stand at every zoom of a faster gear. The three shares are a pure function of the gear's history, of
 // the zoom as it rested and of the real time, so a picture taken at a moment is the same every time, and none jumps: a share
 // moves towards what the gear and the zoom ask at a fixed rate, eased, and their sum is never more than 1.
+import { PATH_SQUARES_MOST } from './live-lod';
 import { viewRest } from './view-rest';
 
 /** How long a look takes to come in or go out, s. */
 export const VIEW_FADE_S = 1;
-/** The squares in view above which no path inside the squares shows (a share 1 under two thirds of it). */
-export const PATH_SQUARES_MOST = 16;
 /** The share of its most of the squares in view under which a line is whole. */
 const WHOLE_UNDER = 2 / 3;
 /** How long the zoom must stand still before the looks follow it, s. */

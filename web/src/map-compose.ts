@@ -3,6 +3,7 @@
 // trees' depth the plates hold, so what stands in front of an animal hides it.
 import type { HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
+import { between } from './between';
 import { openSea } from './field-window';
 import { type Cell, choose, cover } from './plate-choice';
 import type { Screen } from './plate-choice';
@@ -43,9 +44,9 @@ export function clearScreen(gpu: HeldGpu): void { gpu.pass(null, [...openSea(), 
 
 /** Draw the live layer over the screen composed just before, whose trees' depth is `trees`. */
 function drawLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, trees: import('./gpu').Texture): void {
-  const { s, ox, oy } = sc.cam, d = sc.dpr, waiting: string[] = [];
+  const { s, ox, oy } = sc.cam, d = sc.dpr;
   if (st.land) { st.land.drawn = d; st.land.screen = screenPage(st, g, sc); }
-  const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', waiting };
+  const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', moment: between.live() };
   st.live.draw(gpu, frame, { rect: [0, 0, Math.round(sc.w * d), Math.round(sc.h * d)], trees });
-  st.liveWaiting = waiting.length > 0;
+  st.liveWaiting = st.live.waiting;
 }

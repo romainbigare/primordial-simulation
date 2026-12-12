@@ -60,10 +60,6 @@ function readList(bytes: Uint8Array): Takers {
   return { cells, flows, kills };
 }
 
-/** The sites on a square's side that the draw's corner is counted in (lib/herd_marks.wgsl: the corner is a site cell and the metres
- * into it, in double precision, so the GPU's single precision only counts metres inside one; a power of two). */
-export const SITES_SIDE = 64;
-
 /** The animals the kind of slot `s` is drawn as (`pickOf`, by its kind's adult mass and genes, and the herd it keeps: `herdSize`): the one place
  * that tells the animal, for the signs, the walk, the riders and the Animals panel, the same for every member of the kind, young or old. */
 export const pickOfSlot = (s: { adultKg: number; genes: SlotLife['genes'] }): Pick | null => pickOf({ kg: s.adultKg, ...s.genes }, herdSize({ adultKg: s.adultKg, ...s.genes }));

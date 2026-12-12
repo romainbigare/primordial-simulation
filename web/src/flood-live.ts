@@ -14,27 +14,25 @@
 // which every WebGL2 card reads.
 import { Draw, Pass, Texture, Uniforms, notMade, type Gpu } from './gpu';
 import { between } from './between';
-import { frameOf } from './field-window';
 import type { Land } from './land';
-import type { LiveFrame, LiveLayer } from './live-pass';
+import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 import type { CourseFrame, CourseView, FloodCourse } from './flood-course';
 import type { CoverField, Kinds } from './canopy';
 import { BoxGround, CANOPY_NUMBERS, MORE_NUMBERS, SampleBox, STATE_NUMBERS, canopyOf, drawnBox, groundOf, stateOf } from './flood-state';
 import { FELLING_NUMBERS, Felled, fellingOf, fellingSize } from './flood-felling';
 import { BIND, REAL_WRAP_S } from './layout';
 
-/** The beats a second while a flood is on the screen. */
-export const FLOOD_FPS = 15;
 /** How strongly the shade of the trees darkens the water under them, 0..1 (lib/live_depth.wgsl). */
 const SHADE_STRENGTH = 0.5;
 /** The uniforms of lib/course.wgsl (`Course`), four-wide members. */
-const COURSE_VEC4S = 6;
+const COURSE_VEC4S = 4;
 /** The bindings of the flood's uniforms, its state, its ages and canopy, and its silt (lib/course.wgsl). */
 
 export class FloodLive implements LiveLayer {
   /** The live map, whose ground the flood stands on (none: nothing is drawn). */
   land: Land | null = null;
   private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
+  private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   /** The ground under the box drawn, and the version of the tiles it was read from (`GroundTiles.liquidVersion`). */
   private ground: BoxGround | null = null;
   private groundAt = -1;
@@ -84,7 +82,17 @@ export class FloodLive implements LiveLayer {
     return this.land?.courseOn(this.course.view()?.from ?? null) ?? false;
   }
 
-  prepare(f: LiveFrame): void {
+  /** At each frame the course is asked for the frames the clock will want soon (`FloodCourse.tick`); the layer moves while a course runs and while the water a
+   * course left stands (its surface drifts by the clock it draws at, `standingView`). */
+  frame(f: LiveFrame): LiveNeed {
+    this.course.tick();
+    this.prepare(f);
+    this.need.moves = this.course.active() || !!this.land?.standing;
+    return this.need;
+  }
+
+  /** Decide the draw of the frame: the state's textures written where the frames, the ground or the canopy changed, and the box of the target the flood covers. */
+  private prepare(f: LiveFrame): void {
     const { gpu, ox, oy, s, d, w: W, h: H, map } = f;
     this.drawn = null;
     const land = this.land, view = this.course.view() ?? this.standingView();
@@ -105,25 +113,14 @@ export class FloodLive implements LiveLayer {
       gpu.write(silt, this.siltData);
       this.written = { view, ground: g, canopy };
     }
-    const frame = frameOf(left, top, mpp, mpp);
     const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3], view.time)
-      .vec4(...frame.slice(0, 4)).vec4(frame[4], frame[5]).vec4(SHADE_STRENGTH).vec4(view.realS % REAL_WRAP_S, view.pace);
-    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [BIND.course]: u.buffer, [BIND.courseState]: state, [BIND.courseMore]: more, [BIND.courseSilt]: silt, ...f.depth } };
+      .vec4(SHADE_STRENGTH).vec4(view.realS % REAL_WRAP_S, view.pace);
+    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [BIND.course]: u.buffer, [BIND.courseState]: state, [BIND.courseMore]: more, [BIND.courseSilt]: silt, ...f.binds } };
   }
 
   draw(p: Pass): void {
-    if (this.drawn) p.draw('moving_flood', { rect: this.drawn.rect, binds: this.drawn.binds }, true);
+    if (this.drawn) p.draw('moving_flood', this.drawn, true);
   }
-
-  /** It moves while a course runs and while the water a course left stands (its surface drifts by the clock it draws at,
-   * `standingView`). */
-  moving(): number | null { return this.course.active() || this.land?.standing ? 1000 / FLOOD_FPS : null; }
-
-  /** A course is an event the player set going: it moves where the map is drawn at fewer pixels than the screen's too;
-   * the water it left moves only where the map is drawn at the screen's own pixels, as the map's own water does. */
-  always(): boolean { return this.course.active(); }
-
-  beat(): void { this.course.tick(); }
 
   /** The water the floods left standing as the layer draws it, still (null: none stands). */
   private standingView(): CourseView | null {
