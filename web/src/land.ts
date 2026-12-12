@@ -6,6 +6,7 @@
 // land-wind.ts; this holds what the draws bind of them.
 import { Draw, Gpu, Texture, Uniforms } from './gpu';
 import { GroundTiles, Preview } from './ground';
+import type { Page } from './ground-types';
 import { World } from './data';
 import { MapLook, earthUniforms } from './field-window';
 import { Wet } from './earth';
@@ -149,19 +150,20 @@ export class Land {
   }
 
   /** How many times as steep the tiles' slope is read (colour_spot.wgsl `Earth.look`.x, cells.wgsl `Cover.seen`.y), at the
-   * depth of the tiles drawn (`SLOPE_POWER`, `SLOPE_LEAST`). */
-  slopeRead(): number {
-    const texel = 2 ** (this.tiles.map.square_depth - this.tiles.depth);
+   * depth `depth` of the page drawn from (`SLOPE_POWER`, `SLOPE_LEAST`; by default the depth the view is drawn at). */
+  slopeRead(depth: number = this.tiles.depth): number {
+    const texel = 2 ** (this.tiles.map.square_depth - depth);
     return Math.max(texel ** SLOPE_POWER, SLOPE_LEAST);
   }
 
   /** The bindings land.wgsl reads on `gpu` in view `look` (`lawBinds` and colour.wgsl's), for a draw whose pixels lie as
-   * `frame` says (field-window.ts `frameOf`), or null before the first table. */
-  binds(gpu: Gpu, look: MapLook, frame: number[]): Draw['binds'] | null {
-    const laws = this.lawBinds(gpu);
+   * `frame` says (field-window.ts `frameOf`), reading the ground from `page` (`GroundTiles.pageFor`; by default the view's
+   * page), or null before the first table. */
+  binds(gpu: Gpu, look: MapLook, frame: number[], page: Page = this.tiles.viewPage()): Draw['binds'] | null {
+    const laws = this.lawBinds(gpu, page);
     if (!laws) return null;
     const m = this.tiles.map;
-    const read = [this.slopeRead(), this.melt, BEACH_M, this.fade];
+    const read = [this.slopeRead(page.depth), this.melt, BEACH_M, this.fade];
     return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
   }
 
@@ -197,8 +199,9 @@ export class Land {
   /** A terrain sample's side, m. */
   get sampleM(): number { return (this.tiles.map.cell_m * this.tiles.map.w) / this.samples.across; }
 
-  /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles and the table), or null before the first table. */
-  lawBinds(gpu: Gpu): Draw['binds'] | null {
+  /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles read through `page`, by default the view's, and the
+   * table), or null before the first table. */
+  lawBinds(gpu: Gpu, page: Page = this.tiles.viewPage()): Draw['binds'] | null {
     if (!this.data) return null;
     const m = this.tiles.map;
     if (this.tex && this.tex.h !== 2 * this.rows) { gpu.drop(this.tex); this.tex = null; }
@@ -207,7 +210,7 @@ export class Land {
     const s = this.samples, { flows, floods } = this.flows.textures(gpu), rock = this.rock.texture(gpu);
     const felled = this.felling.binds(gpu);
     if (felled.sent) this.written++;
-    const t = this.tiles.textures(gpu), l = this.laws, tm = this.tiles.meta, moment = between.now();
+    const t = this.tiles.textures(gpu, page), l = this.laws, tm = this.tiles.meta, moment = between.now();
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)

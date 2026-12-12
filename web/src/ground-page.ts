@@ -1,11 +1,10 @@
-// The page of the tiles: for each tile of the depth the view is drawn at about the view, and for each of the coarsest,
-// the layer of the finest kept tile that holds it, as land.wgsl `pages` reads it.
+// The page of the tiles: for each tile of one depth under a rectangle of the map, and for each of the coarsest, the layer
+// of the finest kept tile that holds it, as land.wgsl `pages` reads it.
 import type { View } from './map';
-import { Kept, MapOf, Page, TileMeta, across, keyOf, squaresOf } from './ground-types';
+import { Kept, MapOf, Page, Squares, TileMeta, across, keyOf, squaresOf } from './ground-types';
 
-/** The page of the tiles (`buildPage`) covers the view and this share of its width and height past each of its edges:
- * the nearest picture about the view (map-rings.ts `RINGS`, twice its width) is drawn from the view's tiles too. */
-const PAGE_AHEAD = 0.5;
+/** Pages kept at most by `Pages` (a draw of a plate and the screen's own read different ones). */
+const PAGES_KEPT = 8;
 /** The texels of a page's head (`Page`). */
 const PAGE_HEAD = 2;
 
@@ -17,12 +16,12 @@ function shownAt(p: Page, x: number, y: number): number {
   return p.data[4 * at];
 }
 
-/** The page at `depth` (drawn from the tiles `kept`) about view `v`: for each of its tiles in its window about the view
- * (`PAGE_AHEAD`), then for each of the coarsest, the layer of the finest kept tile that holds it, -1 for none. */
-export function buildPage(meta: TileMeta, map: MapOf, kept: Map<number, Kept>, depth: number, v: View | null): Page {
+/** The page at `depth` (drawn from the tiles `kept`) under the rectangle `under` of the map: for each of its tiles in a
+ * window that holds the rectangle, then for each of the coarsest, the layer of the finest kept tile that holds it, -1 for none. */
+function buildPage(meta: TileMeta, map: MapOf, kept: Map<number, Kept>, depth: number, under: Squares): Page {
   const [d0] = meta.depths, [nx, ny] = across(meta, map, depth), [cw, ch] = across(meta, map, d0), s = squaresOf(meta, map, depth);
-  const range = (from: number, span: number, n: number) => (v ? [Math.max(0, Math.floor((from - PAGE_AHEAD * span) / s)), Math.min(n - 1, Math.floor((from + span * (1 + PAGE_AHEAD)) / s))] : [0, n - 1]);
-  const [x0, x1] = range(v?.x ?? 0, v?.w ?? 0, nx), [y0, y1] = range(v?.y ?? 0, v?.h ?? 0, ny);
+  const range = (from: number, to: number, n: number) => [Math.max(0, Math.floor(from / s)), Math.min(n - 1, Math.floor(to / s))];
+  const [x0, x1] = range(under[0], under[2], nx), [y0, y1] = range(under[1], under[3], ny);
   const w = Math.max(x1 - x0 + 1, 0), h = Math.max(y1 - y0 + 1, 0), wide = Math.max(w, cw, PAGE_HEAD), data = new Float32Array(4 * wide * (1 + h + ch)).fill(-1);
   data.set([x0, y0, w, h, d0, cw, ch, 0]);
   // Of the tile of depth `d` at column `x` and row `y`, the layer of the finest kept tile that holds it.
@@ -38,7 +37,7 @@ export function buildPage(meta: TileMeta, map: MapOf, kept: Map<number, Kept>, d
 }
 
 /** Whether page `page` is the page `was` (same depth, width, window and layers). */
-export function samePage(was: Page | null, page: Page): boolean {
+function samePage(was: Page | null, page: Page): boolean {
   return !!was && was.depth === page.depth && was.across === page.across && was.window.every((c, k) => c === page.window[k]) && was.data.every((c, k) => c === page.data[k]);
 }
 
@@ -50,4 +49,22 @@ export function showsOtherThan(meta: TileMeta, map: MapOf, page: Page, before: P
     for (let x = clip(v.x, nx); x <= clip(v.x + v.w, nx); x++) if (shownAt(page, x, y) !== shownAt(before, x, y)) return true;
   }
   return false;
+}
+
+/** The pages built for a map's tiles `kept`, by the depth and rectangle each answers: asked again while the tiles kept did
+ * not change (`layout`), or after they changed and the page is the same, the same page comes back, not a new one. */
+export class Pages {
+  private built = new Map<string, { page: Page; layout: number }>();
+  constructor(private meta: TileMeta, private map: MapOf, private kept: Map<number, Kept>) {}
+
+  /** The page at `depth` under `under` as the tiles are at `layout` (a number that moves with every change of them). */
+  for(depth: number, under: Squares, layout: number): Page {
+    const key = `${depth},${under.join()}`, had = this.built.get(key);
+    if (had?.layout === layout) return had.page;
+    const page = buildPage(this.meta, this.map, this.kept, depth, under), same = had && samePage(had.page, page) ? had.page : page;
+    this.built.delete(key);
+    this.built.set(key, { page: same, layout });
+    if (this.built.size > PAGES_KEPT) this.built.delete(this.built.keys().next().value!);
+    return same;
+  }
 }
