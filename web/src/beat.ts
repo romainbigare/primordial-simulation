@@ -38,6 +38,8 @@ export class Beat {
   /** The moving water of each plate drawn (by slot), and when the light each plate's lit layer shows was drawn (performance.now, ms). */
   private plates = new Map<number, PlateMotion>();
   private litPlates = new Map<number, number>();
+  /** The texture a plate's light is drawn into before it is put in its layer (`light`). */
+  private scratch: Texture | null = null;
 
   /** The plate in slot `slot` was drawn with its moving water as `m` says: its light is what the map drew, till a beat lights it again. */
   drawn(slot: number, m: PlateMotion): void {
@@ -52,21 +54,25 @@ export class Beat {
   litAtSlot(slot: number): number | undefined { return this.litPlates.get(slot); }
 
   /** Light the plate in slot `slot` at the real time now into layer `into` of the plates' colour array, from its colour and its water's numbers in `arrays`, over the map's
-   * squares of `cellM` m: false where the program is not made yet, the land has no table or the plate has no moving water (`into` is then not drawn). The layer is another than the
-   * plate's own: a pass never reads the layer it draws. Timed on the card, one beat at a time (`pace`). */
+   * squares of `cellM` m: false where the programs are not made yet, the land has no table or the plate has no moving water (`into` is then not drawn). The layer is another than the
+   * plate's own, and is drawn from a texture the light is drawn into first: a pass never draws into a layer of an array it reads. Timed on the card, one beat at a time (`pace`). */
   light(gpu: HeldGpu, land: Land, arrays: PlateArrays, slot: number, into: number, cellM: number): boolean {
     const m = this.plates.get(slot), water = arrays.water(slot), binds = land.stillBinds(gpu, m?.wind ?? null);
-    if (!m || water === null || !binds || !m.copies.length || notMade(gpu, ['still']).length) return false;
+    if (!m || water === null || !binds || !m.copies.length || notMade(gpu, ['still', 'plate_copy']).length) return false;
     this.litPlates.set(slot, performance.now());
     const timer = this.timing ? null : gpu.timer();
     if (timer) this.timing = true;
-    const now = between.live().realS, p = gpu.pass({ of: arrays.colour, layer: into }), side = arrays.colour.w;
+    const side = arrays.colour.w, scratch = (this.scratch ??= gpu.texture('plate light', side, side, BEAT_FORMAT, 1, 1, true));
+    const now = between.live().realS, p = gpu.pass(scratch);
     // (The first copy is drawn over the whole layer, so the plate's edges outside the map come with it.)
     [{ ...m.copies[0], rect: [0, 0, side, side] }, ...m.copies.slice(1)].forEach(c => {
       const still = new Uniforms(4).vec4(...c.frame.slice(0, 4)).vec4(c.frame[4], c.frame[5], cellM, m.share).vec4(now, m.at).vec4(slot, water);
       p.draw('still', { rect: c.rect, binds: { ...binds, [BIND.picture]: arrays.colour, [BIND.motionA]: arrays.motionA, [BIND.motionB]: arrays.motionB, [BIND.still]: still.buffer } }, false);
     });
     p.end();
+    const q = gpu.pass({ of: arrays.colour, layer: into });
+    q.draw('plate_copy', { rect: [0, 0, side, side], binds: { [BIND.picture]: scratch } }, false);
+    q.end();
     if (timer) timer.end().then(ms => { this.timing = false; if (ms !== null) this.pace.time(ms, performance.now()); });
     return true;
   }
@@ -132,5 +138,5 @@ export class Beat {
   }
 
   /** Let the textures go (a lost context: the pictures they belong to are forgotten). */
-  clear(): void { this.datas.clear(); this.anims.clear(); this.beaten.clear(); this.lit.clear(); this.plates.clear(); this.litPlates.clear(); }
+  clear(): void { this.datas.clear(); this.anims.clear(); this.beaten.clear(); this.lit.clear(); this.plates.clear(); this.litPlates.clear(); this.scratch = null; }
 }

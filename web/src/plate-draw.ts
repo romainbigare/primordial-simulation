@@ -41,7 +41,7 @@ export function plateCamera(g: Grid, p: PlateAt, dpr: number): { cam: Camera; k:
 }
 
 /** The squares whose ground a plate's marks read: its own grown by `MARKS_REACH_M` (and by the gutter). */
-export function groundRect(g: Grid, p: PlateAt): Squares {
+function groundRect(g: Grid, p: PlateAt): Squares {
   const [x0, y0, x1, y1] = squaresOfPlate(g, p), grow = MARKS_REACH_M / g.map.cell_m + (PLATE_GUTTER * (x1 - x0)) / PLATE_PX;
   return [x0 - grow, y0 - grow, x1 + grow, y1 + grow];
 }
