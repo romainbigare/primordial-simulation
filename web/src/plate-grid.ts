@@ -1,0 +1,77 @@
+// The plates' grid: the world-space quadtree of the slow layer's pictures. A plate `(depth, x, y)` covers the squares of
+// the ground tile with the same key, so one addressing serves both. Pure: no GPU, no DOM.
+import { type MapOf, type TileMeta, across, squaresOf } from './ground-types';
+
+/** Texels a side of a plate's content, as the ground's tiles have (`TileMeta.size`). */
+export const PLATE_PX = 256;
+/** Texels of the world drawn round a plate's content, so a bilinear read across a border is exact. */
+export const PLATE_GUTTER = 1;
+/** Texels a side of a plate as stored. */
+export const PLATE_SIDE = PLATE_PX + 2 * PLATE_GUTTER;
+/** The most a plate is stretched on screen, drawn pixels a texel: past it the next finer depth is shown. Shrunk, a plate
+ * shows at no less than half of it (the finer depth shows from there). */
+export const PLATE_SOFTEST_PX = 1.25;
+/** Octaves of zoom, from a switch of depth, over which the finer depth comes in over its parent (a mip chain's blend, but
+ * by the scale alone, so a crown comes in as the fingers move and stops when they stop). */
+export const MIX_BAND = 0.3;
+/** The coarsest depths, counted from the first, that stay resident for ever (one plate holds the map at the first). */
+export const BASE_DEPTHS = 3;
+
+/** The plates' grid: the ground's tiles, the map, the finest depth of a plate, and how many depths coarser than a plate
+ * the ground it reads is (0, or 1 where a ground texel is two plate texels). */
+export interface Grid { meta: TileMeta; map: MapOf; top: number; groundStep: number }
+/** A plate: its depth, column and row at that depth. */
+export interface PlateAt { depth: number; x: number; y: number }
+/** A rectangle of squares: west, north, east, south. */
+export type Squares = [number, number, number, number];
+
+/** The grid of a map whose plates reach the depth at which a texel is no larger than a drawn pixel at `mostPxPerSquare`
+ * drawn pixels a square. */
+export function gridOf(meta: TileMeta, map: MapOf, mostPxPerSquare: number, groundStep: number): Grid {
+  const finer = Math.ceil(Math.log2(Math.max(mostPxPerSquare * (meta.size / PLATE_PX), 1)));
+  return { meta, map, top: Math.max(map.square_depth + finer, meta.depths[0]), groundStep };
+}
+
+/** The squares a plate covers (the map's edge may cut it). */
+export function squaresOfPlate(g: Grid, p: PlateAt): Squares {
+  const side = squaresOf(g.meta, g.map, p.depth);
+  return [p.x * side, p.y * side, (p.x + 1) * side, (p.y + 1) * side];
+}
+
+/** Metres a texel of a plate of `depth` spans. */
+export function texelM(g: Grid, depth: number): number { return (squaresOf(g.meta, g.map, depth) * g.map.cell_m) / PLATE_PX; }
+
+/** The plate one depth coarser that holds `p`. */
+export function parentOf(p: PlateAt): PlateAt { return { depth: p.depth - 1, x: p.x >> 1, y: p.y >> 1 }; }
+
+/** The plate of `depth` (not finer than `p`) that holds `p`. */
+export function ancestorAt(p: PlateAt, depth: number): PlateAt { const up = p.depth - depth; return { depth, x: p.x >> up, y: p.y >> up }; }
+
+/** Whether `p` is of the depths that are never dropped. */
+export function isBase(g: Grid, p: PlateAt): boolean { return p.depth < g.meta.depths[0] + BASE_DEPTHS; }
+
+/** The ground tiles a plate reads: those at its ground depth under its squares grown by `reachM` (the farthest a mark or a
+ * shadow reaches), inside the map, row by row. The ground depth is the plate's less `groundStep`, kept within the ground's. */
+export function groundUnder(g: Grid, p: PlateAt, reachM: number): PlateAt[] {
+  const [d0, d1] = g.meta.depths, depth = Math.min(Math.max(p.depth - g.groundStep, d0), d1);
+  const side = squaresOf(g.meta, g.map, depth), [nx, ny] = across(g.meta, g.map, depth), grow = reachM / g.map.cell_m;
+  const [x0, y0, x1, y1] = squaresOfPlate(g, p);
+  const lo = (from: number, n: number) => Math.min(Math.max(Math.floor((from - grow) / side), 0), n - 1);
+  const hi = (to: number, n: number) => Math.min(Math.max(Math.ceil((to + grow) / side) - 1, 0), n - 1);
+  const tiles: PlateAt[] = [];
+  for (let y = lo(y0, ny); y <= hi(y1, ny); y++) for (let x = lo(x0, nx); x <= hi(x1, nx); x++) tiles.push({ depth, x, y });
+  return tiles;
+}
+
+/** The depths a screen shows at `pxPerSquare` drawn pixels a square: `fine`, whose texel takes in (`PLATE_SOFTEST_PX` / 2,
+ * `PLATE_SOFTEST_PX`] drawn pixels, `coarse`, its parent, and `mix`, the weight of `coarse`: 1 at the scale where `fine` takes over,
+ * falling to 0 over `MIX_BAND` octaves (smoothly), and 0 from there to the next switch. Where the grid ends, `coarse` is
+ * `fine` and `mix` 0. */
+export function levelsAt(g: Grid, pxPerSquare: number): { fine: number; coarse: number; mix: number } {
+  const [d0] = g.meta.depths, sq = g.map.square_depth;
+  const octaves = Math.log2(Math.max(pxPerSquare, 1e-9) * (g.meta.size / PLATE_PX) / PLATE_SOFTEST_PX);
+  const raw = sq + Math.ceil(octaves), fine = Math.min(Math.max(raw, d0), g.top);
+  if (fine !== raw || fine === d0) return { fine, coarse: fine === d0 ? d0 : fine - 1, mix: 0 };
+  const since = octaves - Math.ceil(octaves) + 1, t = Math.min(since / MIX_BAND, 1);
+  return { fine, coarse: fine - 1, mix: 1 - t * t * (3 - 2 * t) };
+}
