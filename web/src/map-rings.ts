@@ -1,6 +1,7 @@
 // The pictures of the area about the view at rest, shown under the last picture as the view moves, so it moves over less
 // detail, never over nothing, and the whole map's picture.
 import { schedule } from './schedule';
+import type { HeldGpu, Texture } from './gpu';
 import type { Camera } from './gesture';
 import { drawInto, nextFrame, tilesOf } from './map-drawing';
 import { drawingInto, sized } from './map-pictures';
@@ -63,44 +64,35 @@ export function aroundSoon(st: MapState): void {
 
 /** What picture `a` about the view (`around`) is drawn for, as text: its camera and size, the look, and the changes
  * of the world that make every one stale (`aroundGen`). */
-function aroundKey(st: MapState, a: { cam: Camera; k: number; seen: number; w: number; h: number }): string {
+function aroundKey(st: MapState, a: Around): string {
   return [a.cam.s, a.cam.ox, a.cam.oy, a.k, a.seen, a.w, a.h, st.lookKey(), st.aroundGen].join();
 }
 
 /** Whether picture `i` about the view (`RINGS`, then the whole map), drawn as `a` would draw it, is still good at
  * `now`: drawn for the same (`aroundKey`), and of the world's frame shown or younger than `AROUND_EVERY_MS`. */
-function aroundGood(st: MapState, i: number, a: { cam: Camera; k: number; seen: number; w: number; h: number }, now: number): boolean {
+function aroundGood(st: MapState, i: number, a: Around, now: number): boolean {
   const o = st.aroundOf[i], pic = i < RINGS.length ? st.rings[i] : i === AROUND_WHOLE ? st.whole : st.floor;
   return pic !== null && pic !== undefined && o?.key === aroundKey(st, a) && (o.frame === st.frames || now - o.at <= AROUND_EVERY_MS);
 }
+
+/** Picture `i` about the view as `around` gives it. */
+type Around = { cam: Camera; k: number; seen: number; w: number; h: number };
 
 /** A picture about the view the run is drawing: what it is drawn for (`aroundKey`), the tiles still to draw
  * (`tilesOf`) and whether all drawn so far had their programs. */
 interface Part { key: string; tiles: number[][]; ok: boolean }
 
-/** Draw the next tile of the picture of step `step` of `aroundOrder`, of those shown under the last as the view
- * moves (`around`), then go on once the card is free, each into a spare texture of its size (the picture it
- * replaces is shown till it is whole). `part` is the picture's own (null: none begun). Nothing where the view moved
- * since run `run` began; a sharp picture being drawn stops the rings, not the floor and the whole map, which are the
- * ones that cover any move. The floor's and the whole map's part stays in `aroundPart` where the run stops: they do
- * not depend on the camera, so the next rest goes on at the next tile (a ring is drawn anew for its camera). A frame
- * of the view that is due goes first: no tile is sent while one is (each tile waits for the card, and so does the
- * frame; the tiles, woken first, would take the card from it every time, and the view would show nothing new till the
- * last ring was drawn: minutes on a slow card). */
-function drawAround(st: MapState, run: number, step: number, part: Part | null): void {
-  const gpu = st.gpu, now = performance.now(), i = st.aroundOrder[step];
-  if (run !== st.aroundRun) return;
-  if (!gpu || (st.sharpening && i !== AROUND_WHOLE && i !== AROUND_FLOOR) || now - st.movedAt < AROUND_REST_MS || i === undefined) { st.aroundFor = ''; return; }
-  if (gpu.busy || st.gpuDue) { gpu.idle().then(() => nextFrame(() => drawAround(st, run, step, part))); return; }
-  const a = around(st, i);
-  const next = () => gpu.idle().then(() => nextFrame(() => drawAround(st, run, step + 1, null)));
-  if (!a) { drawAround(st, run, step + 1, null); return; }
+/** Draw the next tile of picture `i` about the view (`around`, `a`: what it is drawn as), into the spare texture of its
+ * size: `part` is its own (null: begin it, or take up the tiles of the floor's or the whole map's `aroundPart` where
+ * it is drawn for the same key). Once its last tile is drawn (and all had their programs) it replaces the picture
+ * shown. What was drawn, and the part left (null: none, or none was needed); nothing is sent to the card. */
+function drawTile(st: MapState, gpu: HeldGpu, i: number, a: Around, part: Part | null, now: number): { drew: boolean; part: Part | null } {
   const key = aroundKey(st, a), kept = i >= RINGS.length;
   // (One spare of each size: the rings with the view's detail, the other rings, the whole map, the floor.)
   const spare = i === AROUND_FLOOR ? 3 : i === AROUND_WHOLE ? 2 : RINGS[i] <= RING_AS_VIEW_MOST ? 0 : 1;
   if (!part && kept && st.aroundPart[i]?.key === key) part = st.aroundPart[i];
   if (!part) {
-    if (aroundGood(st, i, a, now)) { drawAround(st, run, step + 1, null); return; }
+    if (aroundGood(st, i, a, now)) return { drew: false, part: null };
     st.spares[spare] = sized(st, gpu, st.spares[spare], a.w, a.h, 'around');
     part = { key, tiles: tilesOf(st, a.w, a.h), ok: true };
   }
@@ -108,20 +100,58 @@ function drawAround(st: MapState, run: number, step: number, part: Part | null):
   const t = st.spares[spare]!;
   drawingInto(st, gpu, t);
   part.ok = drawInto(st, gpu, t, a.cam, a.k, a.seen, part.tiles.shift()) && part.ok;
-  if (!part.tiles.length) {
-    if (kept) st.aroundPart[i] = null;
-    if (part.ok) {
-      const pic = picOf(t, a.cam, a.k, st.lookKey());
-      if (i < RINGS.length) st.rings[i] = pic; else if (i === AROUND_WHOLE) st.whole = pic; else st.floor = pic;
-      st.aroundOf[i] = { key, at: now, frame: st.frames };
-      [st.aroundTex[i], st.spares[spare]] = [t, st.aroundTex[i] ?? null];
-    }
-    gpu.submit();
-    next();
-    return;
-  }
+  if (part.tiles.length) return { drew: true, part };
+  if (kept) st.aroundPart[i] = null;
+  if (part.ok) showAround(st, i, a, t, spare, now);
+  return { drew: true, part: null };
+}
+
+/** Texture `t`, drawn whole as picture `i` about the view (`a`), is shown from now, in place of the one it replaces (which
+ * becomes the spare of its size, `spare`). */
+function showAround(st: MapState, i: number, a: Around, t: Texture, spare: number, now: number): void {
+  const pic = picOf(t, a.cam, a.k, st.lookKey());
+  if (i < RINGS.length) st.rings[i] = pic; else if (i === AROUND_WHOLE) st.whole = pic; else st.floor = pic;
+  st.aroundOf[i] = { key: aroundKey(st, a), at: now, frame: st.frames };
+  [st.aroundTex[i], st.spares[spare]] = [t, st.aroundTex[i] ?? null];
+}
+
+/** Draw the floor now, whole, if there is none (the first frame shown, a lost card): one small tile, drawn in the frame
+ * that needs it, so a view that moves at once finds the map under it, never the page's sea. The caller sends it. */
+export function ensureFloor(st: MapState, gpu: HeldGpu): void {
+  const a = st.floor ? null : around(st, AROUND_FLOOR);
+  if (!a) return;
+  st.spares[3] = sized(st, gpu, st.spares[3], a.w, a.h, 'around');
+  drawingInto(st, gpu, st.spares[3]);
+  if (drawInto(st, gpu, st.spares[3], a.cam, a.k, a.seen)) showAround(st, AROUND_FLOOR, a, st.spares[3], 3, performance.now());
+}
+
+/** While the view moves and the card is free, draw a tile of the whole map's picture, if it is not drawn or is stale
+ * (a move stops the run at rest, `stopPictures`; its part stays, `aroundPart`): a long gesture, or one right after the
+ * page opens, does not wait for a rest to have it. Whether a tile was drawn (the caller sends it). */
+export function aroundWhileMoving(st: MapState, gpu: HeldGpu): boolean {
+  const a = gpu.busy ? null : around(st, AROUND_WHOLE);
+  return !!a && drawTile(st, gpu, AROUND_WHOLE, a, null, performance.now()).drew;
+}
+
+/** Draw the next tile of the picture of step `step` of `aroundOrder`, of those shown under the last as the view
+ * moves (`around`), then go on once the card is free. `part` is the picture's own (null: none begun). Nothing where
+ * the view moved since run `run` began; a sharp picture being drawn stops the rings, not the floor and the whole map,
+ * which are the ones that cover any move. The floor's and the whole map's part stays in `aroundPart` where the run
+ * stops: they do not depend on the camera, so the next rest goes on at the next tile (a ring is drawn anew for its
+ * camera). A frame of the view that is due goes first: no tile is sent while one is (each tile waits for the card, and
+ * so does the frame; the tiles, woken first, would take the card from it every time, and the view would show nothing
+ * new till the last ring was drawn: minutes on a slow card). */
+function drawAround(st: MapState, run: number, step: number, part: Part | null): void {
+  const gpu = st.gpu, now = performance.now(), i = st.aroundOrder[step];
+  if (run !== st.aroundRun) return;
+  if (!gpu || (st.sharpening && i !== AROUND_WHOLE && i !== AROUND_FLOOR) || now - st.movedAt < AROUND_REST_MS || i === undefined) { st.aroundFor = ''; return; }
+  if (gpu.busy || st.gpuDue) { gpu.idle().then(() => nextFrame(() => drawAround(st, run, step, part))); return; }
+  const a = around(st, i);
+  const then = (to: number, left: Part | null) => gpu.idle().then(() => nextFrame(() => drawAround(st, run, to, left)));
+  const tile = a ? drawTile(st, gpu, i, a, part, now) : { drew: false, part: null };
+  if (!tile.drew) { drawAround(st, run, step + 1, null); return; }
   gpu.submit();
-  gpu.idle().then(() => nextFrame(() => drawAround(st, run, step, part)));
+  then(tile.part ? step : step + 1, tile.part);
 }
 
 /** Picture `i` of those shown under the last as the view moves: its camera, its pixels a css pixel, the pixels of the
@@ -129,7 +159,7 @@ function drawAround(st: MapState, run: number, step: number, part: Part | null):
  * `RINGS[i]` times its width at the screen's pixels (none where the whole map's picture is as sharp: its ring is let
  * go), with the view's own detail at `RING_AS_VIEW_SCALE` of the screen's pixels up to `RING_AS_VIEW_MOST`, then the whole
  * map, then the floor. */
-function around(st: MapState, i: number): { cam: Camera; k: number; seen: number; w: number; h: number } | null {
+function around(st: MapState, i: number): Around | null {
   const wide = Math.max(st.w, st.h), d = st.drawnDpr();
   if (i < RINGS.length) {
     // About the view's middle, `n` times as many squares across.
