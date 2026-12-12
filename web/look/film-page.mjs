@@ -61,7 +61,7 @@ export function quiet() {
  * stroke's overlays, and what keeps the map from being whole. */
 export function waiting() {
   const e = window.__ew, god = e.god, live = e.live, m = e.map;
-  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), course: { phase: e.course.phase, frames: e.course.frames.map(f => f.time), ready: e.course.ready() }, godBusy: !!(god.resting || god.ended.length), undrawn: [...window.__film.undrawn], gpuDue: m.st.gpuDue, timing: m.st.timing, resting: m.st.resting, sharpening: !!m.st.sharpening, liveWaiting: m.st.liveWaiting, tilesToCome: m.st.land?.tiles.toCome(), busy: m.st.gpu?.busy, making: m.st.gpu?.making(), waitingCard: m.st.waitingCard, wentWithout: m.st.wentWithout, fade: !!m.st.fade, raf: m.st.raf, paused: window.__film.paused, now: performance.now(), movedAt: m.st.movedAt, share: m.st.pace.share };
+  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), course: { phase: e.course.phase, frames: e.course.frames.map(f => f.time), ready: e.course.ready() }, godBusy: god.busy(), undrawn: [...window.__film.undrawn], gpuDue: m.st.gpuDue, timing: m.st.timing, resting: m.st.resting, sharpening: !!m.st.sharpening, liveWaiting: m.st.liveWaiting, tilesToCome: m.st.land?.tiles.toCome(), busy: m.st.gpu?.busy, making: m.st.gpu?.making(), waitingCard: m.st.waitingCard, wentWithout: m.st.wentWithout, fade: !!m.st.fade, raf: m.st.raf, paused: window.__film.paused, now: performance.now(), movedAt: m.st.movedAt, share: m.st.pace.share };
 }
 
 /** Whether the core has answered and the map is whole, the frames its overlays ask for at each frame set aside (`Map.settled`). */
