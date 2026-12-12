@@ -1,5 +1,15 @@
 // How often the animations beat (the water's light, the live layer's frames), chosen from the time the card takes for the beats timed.
-const median = (a: number[]): number => { const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
+/** The median of `a`, sorted in `by` (a list of the same length that is kept, so a frame allocates nothing). */
+function median(a: number[], by: number[]): number {
+  by.length = a.length;
+  for (let i = 0; i < a.length; i++) {
+    let j = i;
+    for (; j > 0 && by[j - 1] > a[i]; j--) by[j] = by[j - 1];
+    by[j] = a[i];
+  }
+  const h = by.length >> 1;
+  return by.length % 2 ? by[h] : (by[h - 1] + by[h]) / 2;
+}
 
 /** How often the water's light beats (map.ts `beat`), beats a second, the most first. */
 const WATER_FPS = [24, 12, 6];
@@ -21,6 +31,7 @@ const BEAT_HOLD_MS = 10000;
 export class BeatPace {
   private step = 0;
   private timed: number[] = [];
+  private readonly sorted: number[] = [];
   private holdUntil = 0;
   private stopUntil = 0;
 
@@ -38,7 +49,7 @@ export class BeatPace {
     this.timed.push(ms);
     if (this.timed.length > BEATS_TIMED) this.timed.shift();
     if (this.timed.length < BEAT_LEAST) return;
-    const mid = median(this.timed), step = 1000 / this.fps();
+    const mid = median(this.timed, this.sorted), step = 1000 / this.fps();
     if (mid > BEAT_SHARE * step) {
       if (this.step < this.rates.length - 1) this.step++; else this.stopUntil = now + BEAT_HOLD_MS;
       this.holdUntil = now + BEAT_HOLD_MS;
