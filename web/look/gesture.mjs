@@ -14,8 +14,9 @@ import { scenarios, FPS, WORLD_CHANGE_AT } from '../test/plate-scripts.mjs';
 
 /** A picture is taken of every this many frames, and of the last. */
 const SHOT_EVERY = 10;
-/** The longest a view is given to settle, frames: at the start of a script, and after its last frame. */
-const WARM_FRAMES = 900, SETTLE_FRAMES = 900;
+/** The longest a view is given to settle, ms of real time: at the start of a script (the first picture of a page waits for its
+ * programs, 1.5 min here), and after its last frame. */
+const WARM_MOST_MS = 300000, SETTLE_MOST_MS = 120000;
 /** The real time between two frames the tool gives, ms: the card works meanwhile (the jobs land by the frames, not by this). */
 const REAL_MS = 30;
 /** Frames the map must stand settled to count as settled (a job lands a frame after the last was sent). */
@@ -69,10 +70,11 @@ function frameIn(page, pose, event, dt) {
   }, { pose, event, dt });
 }
 
-/** Frames at `pose` until the map has stood settled `CALM_FRAMES` frames in a row, or `most` frames; the frames it took, or -1. */
-async function settleAt(page, pose, most, wait) {
+/** Frames at `pose` until the map has stood settled `CALM_FRAMES` frames in a row, or `mostMs` ms of real time; the frames it took, or -1. */
+async function settleAt(page, pose, mostMs, wait) {
   let calm = 0;
-  for (let i = 0; i < most; i++) {
+  const t0 = Date.now();
+  for (let i = 0; Date.now() - t0 < mostMs; i++) {
     const r = await frameIn(page, pose, null, 1000 / FPS);
     calm = r.settled ? calm + 1 : 0;
     if (calm >= CALM_FRAMES) return i;
@@ -111,19 +113,21 @@ const shares = px => { const n = px.reduce((x, y) => x + y, 0) || 1; return px.m
 async function playOne(page, labPage, sc, { size, wait, say }) {
   const start = sc.at(0), rows = [], shots = [];
   await shape(page, start.w, start.h);
-  const warm = await settleAt(page, start, WARM_FRAMES, wait);
+  const warm = await settleAt(page, start, WARM_MOST_MS, wait);
   say(`${sc.name}: settled at the start after ${warm} frames`);
   const year0 = await P.year(page);
   let was = await frameIn(page, start, null, 1000 / FPS), size2 = [start.w, start.h], pose = start;
-  for (let f = 0; f < lengthOf(sc) + SETTLE_FRAMES; f++) {
+  let settleFrom0 = null;
+  for (let f = 0; ; f++) {
     const scripted = f < lengthOf(sc);
+    if (!scripted && Date.now() - (settleFrom0 ??= Date.now()) > SETTLE_MOST_MS) break;
     pose = scripted ? sc.at(Math.min(f, sc.frames)) : pose;
     if (pose.w !== size2[0] || pose.h !== size2[1]) { await shape(page, pose.w, pose.h); size2 = [pose.w, pose.h]; }
     const r = await frameIn(page, pose, scripted ? sc.events?.[f] : null, 1000 / FPS), d = added(r, was);
     was = r;
     const soft = shares(r.softPx), phase = !scripted ? 'settle' : f < sc.frames ? 'move' : 'rest';
     rows.push({ f, phase, composed: d.composed, uncoveredPx: r.uncoveredPx, soft, settled: r.settled, jobs: d.jobs, drawCalls: d.drawCalls });
-    if (f % SHOT_EVERY === 0) {
+    if (scripted ? f % SHOT_EVERY === 0 : rows.slice(-CALM_FRAMES).every(x => x.settled)) {
       const box = await page.evaluate(() => { const b = document.getElementById('map').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; });
       const png = await page.screenshot({ clip: box, animations: 'allow' }), magenta = await magentaIn(labPage, png, worldRect(pose, size), 1);
       rows[rows.length - 1].magenta = magenta;

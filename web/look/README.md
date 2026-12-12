@@ -330,7 +330,7 @@ frames composed, `cover()` (the screen pixels with no plate under them, and the 
 levels soft), whether the map is settled, and the sums of the jobs, draw calls, fences. Every tenth frame it takes a picture
 of the map with the open sea painted magenta (`__ew.seaTo`, a hook of the tool, not a switch of the page) and counts the
 magenta pixels inside the world less its edge (where the map fades into the sea's colour): where the screen shows no plate,
-the sea shows, whatever `cover()` says. After the script it gives the map up to 900 frames to settle.
+the sea shows, whatever `cover()` says. After the script it gives the map up to 2 minutes of real time to settle.
 
 Out: `gesture.json` (for each script: its summary, and each frame: phase, frames composed, uncovered px, soft shares, settled, jobs
 by kind, draw calls, the magenta pixels of the pictures), `sheet_<script>.png` (the pictures, each labelled with its frame, the
