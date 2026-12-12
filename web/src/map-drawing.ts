@@ -1,5 +1,6 @@
 // Drawing the map into a layer of the plates' arrays: the background, and the live map or the map's squares (plate-draw.ts adds the plant cover).
 import { Gpu, Pass, Target, Uniforms, notMade } from './gpu';
+import { BOOK, timed } from './cost';
 import type { Moment } from './between';
 import { frameOf, openSea } from './field-window';
 import { leastOf } from './land-laws';
@@ -29,7 +30,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
   // Copies meet on whole pixels, so no thin line shows between them.
   const edge = (c: number) => Math.round((xs[0] + c * w * s) * k);
   if (st.land) st.land.drawn = d;
-  const mpp = st.cellM / (s * k), seen = st.cellM / (s * d), under = st.layer?.under(gpu, s, d);
+  const mpp = st.cellM / (s * k), seen = st.cellM / (s * d), under = timed(BOOK.landParts.under, () => st.layer?.under(gpu, s, d));
   const made = st.land !== null && !notMade(gpu, ['land']).length, least = leastOf(seen);
   // Each copy is drawn over the part of the target it covers, so what a pixel reads of its place (`frameOf`) never
   // runs over more than the target's pixels.
@@ -45,7 +46,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       const x0 = Math.max(edge(c), 0), x1 = Math.min(edge(c + 1), size[0]), y0 = Math.max(oy * k, 0), y1 = Math.min((oy + h * s) * k, size[1]);
       if (x1 <= x0 || y1 <= y0) return;
       // With the marks of fire on the ground (none in a layer's view, or where no fire is known).
-      const fire = st.fire?.groundBinds(gpu, look, frames[c], now, moment.share, [x1 - x0, y1 - y0]);
+      const fire = timed(BOOK.landParts.fire, () => st.fire?.groundBinds(gpu, look, frames[c], now, moment.share, [x1 - x0, y1 - y0]));
       const rect = [x0, y0, x1 - x0, y1 - y0], binds = { ...lands[c]!, ...under, ...fire };
       if (!data) { p.draw('land', { rect, least, binds }, false); return; }
       p.end();
