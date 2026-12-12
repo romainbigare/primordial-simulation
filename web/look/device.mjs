@@ -17,6 +17,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HOOKS, SCRIPT_END } from './page.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -245,14 +246,6 @@ function scripts(info) {
 
 // ---------------------------------------------------------------- the page's start
 
-/** The hooks of the picture tool and the end of the script they go at, from page.mjs (one place for them). */
-function hooks() {
-  const src = readFileSync(join(HERE, 'page.mjs'), 'utf8');
-  const h = /const HOOKS = `([\s\S]*?)`;\n/.exec(src), e = /const SCRIPT_END = '([^']*)'/.exec(src);
-  if (!h || !e) throw new Error('page.mjs: HOOKS or SCRIPT_END not found');
-  return { hooks: h[1], end: e[1].replace(/\\n/g, '\n') };
-}
-
 /** Push `buf` to `window.__push[name]` in pieces of `CHUNK` base64 characters. */
 async function push(be, name, buf) {
   const b64 = buf.toString('base64');
@@ -389,7 +382,7 @@ async function main() {
     await push(be, 'world', worldBytes);
     const blob = await be.exec(BLOB_SCRIPT, ['world', 'application/gzip']);
     log(`world pushed (${blob})`);
-    const { hooks: hookText, end } = hooks();
+    const hookText = HOOKS, end = SCRIPT_END;
     if (pageFile) {
       await push(be, 'page', pageBytes);
       log('page pushed');
