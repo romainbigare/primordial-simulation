@@ -311,3 +311,29 @@ heat (wasm/src/world.rs `new_world`, cli `ew run`), so their worlds have the sam
 (`tape::fingerprint`). A saved world's cells' table is not the grown one's to the last bit: a snapshot holds no cache,
 and Flow's state found again on opening it (`open_world`) differs a little: in the air's fall with height of every
 square, the ground's temperature of most, and in fewer, their ice, water and share of land.
+
+## The map on a real iPhone (`device.mjs`)
+
+`node look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--devices "iPhone 15,iPhone 14,iPhone 13"]`
+measures what the map does on a real iPhone in LambdaTest's real-device cloud (WebDriver; the network proxy adds the
+account's credentials). It is plain Node, with no package. One run makes one session, ends it at the end (also on an
+error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
+
+- It starts a light page of the live site's origin, pushes the owner's world (`ew run --seed 1 --size 32 --band 20,65
+  --roster --fauna-year 10 --years 20`, made on the first run, about 2 MB) into it in pieces of base64, and makes a
+  Blob URL of it. The shipped page has no `window.__ew`, so the tool puts the hooks of `page.mjs` into the page text:
+  without `--page`, the live page's own text (fetched by the phone: main as deployed); with `--page FILE`, the built
+  page you push (`web/dist/index.html`), run from the live site's address with a `<base>` so its textures and `ew.wasm`
+  come from the live site. The page opens the world from the Blob URL.
+- The scripts (at the forest edge of scene `owner`/`edge`, 0.05 m a css pixel): `a` two fling pans of 1500 css px in
+  0.5 s, 2 s apart; `b` a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest; `c` a slow
+  pan at 300 css px/s for 4 s. The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
+  from a timer by the clock, so a busy thread sends them late. A chain of strokes makes a long pan or a large zoom.
+- The page logs every animation frame: its time, the camera, and what the map shows (the last picture's pixels a css
+  pixel, its cover of the screen, whether it is the sharp picture, new pictures and textures, the pace, rings, whole,
+  floor, fills, flags of the sharpen and fade state), and long tasks where Safari reports them.
+- Screenshots go on through the hub while a script plays; each is cropped to the map and the share of pixels of the
+  page's sea colour is counted (and the widest run of columns that are sea: a blue band).
+- Out: `summary.json`, `report.txt`, `log_<script>.json` (the frames), `shots/`, `sheet.jpg` (the contact sheet, each
+  cell labelled with script, second, phase and sea share). `--local yes` runs the same code on this machine's headless
+  browser, to try a change to the tool.
