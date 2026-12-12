@@ -3,13 +3,15 @@
 // noise in each texel, a grid every 64 texels (not on a border), and the depth as a number in the middle of the plate. A plate's gutter holds
 // the texels of the plate beside it, so a seam anywhere shows as a break in the grid or in the noise. Which plates are resident, which cells
 // the screen is cut into and the weights of the zoom's mix are made up here too (the page's own come from plate-choice.ts).
-import type { Cell, Placing, PlateAt, Screen, Source } from '../../src/plate-compose';
+import type { Placing } from '../../src/plate-compose';
+import type { Cell, Screen, Source } from '../../src/plate-choice';
+import { PLATE_SIDE, type PlateAt } from '../../src/plate-grid';
 import { squaresOf } from '../../src/ground-types';
 import { PLATE_GUTTER, PLATE_PX } from '../../src/layout';
 import type { Gpu, Texture } from '../../src/gpu';
 
 /** The plates as stored: content and gutter. */
-export const SIDE = PLATE_PX + 2 * PLATE_GUTTER;
+export const SIDE = PLATE_SIDE;
 /** The map: 64 squares across and down, a plate of depth 0 holds all of it. */
 export const MAP_SQUARES = 64;
 export const PLACING: Placing = {

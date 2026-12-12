@@ -1,7 +1,7 @@
 // The plates' bench's checks of a composed screen (plates.ts), made on the bytes read back from the card: what each pixel of the map should
 // show is worked out from the world alone (`texelAt`, `depthAt`) at the pixel's own place, never from the cells' numbers, so a seam, a shifted
 // gutter or a wrong layer anywhere shows as a difference.
-import type { Cell, Screen } from '../../src/plate-compose';
+import type { Cell, Screen } from '../../src/plate-choice';
 import { PLATE_PX } from '../../src/layout';
 import { MAP_SQUARES, depthAt, squaresAcross, texelAt } from './plate-world';
 

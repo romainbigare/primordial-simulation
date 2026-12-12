@@ -1,11 +1,10 @@
 // The plates' grid: the world-space quadtree of the slow layer's pictures. A plate `(depth, x, y)` covers the squares of
 // the ground tile with the same key, so one addressing serves both. Pure: no GPU, no DOM.
 import { type MapOf, type TileMeta, across, squaresOf } from './ground-types';
+import { PLATE_GUTTER, PLATE_PX } from './layout';
 
-/** Texels a side of a plate's content, as the ground's tiles have (`TileMeta.size`). */
-export const PLATE_PX = 256;
-/** Texels of the world drawn round a plate's content, so a bilinear read across a border is exact. */
-export const PLATE_GUTTER = 1;
+// (`PLATE_PX`, the texels a side of a plate's content, and `PLATE_GUTTER`, those of the world drawn round it, are shared
+// with the compose's shader: layout.ts.)
 /** Texels a side of a plate as stored. */
 export const PLATE_SIDE = PLATE_PX + 2 * PLATE_GUTTER;
 /** The most a plate is stretched on screen, drawn pixels a texel: past it the next finer depth is shown. Shrunk, a plate

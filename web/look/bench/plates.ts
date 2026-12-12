@@ -6,7 +6,8 @@
 import { between } from '../../src/between';
 import type { Gpu, Pass, Texture } from '../../src/gpu';
 import type { LiveFrame } from '../../src/live-pass';
-import { PlateCompose, Screen } from '../../src/plate-compose';
+import { PlateCompose } from '../../src/plate-compose';
+import type { Screen } from '../../src/plate-choice';
 import type { BenchCtx, BenchLayer, BenchLive } from './layers';
 import { Found, check, say } from './plate-check';
 import { PLACING, Plates, cellsFor, makePlates } from './plate-world';
@@ -40,7 +41,7 @@ class BenchPlates implements BenchLive {
   /** The camera at index `k` on a map `px` css px a side at `dpr` device px a css px. */
   private screenOf(k: number, px: number, dpr: number): Screen {
     const c = this.script[k], s = c.s;
-    return { cam: { s, ox: px / 2 - c.centre[0] * s, oy: px / 2 - c.centre[1] * s }, w: px, h: px, dpr, copies: [px / 2 - c.centre[0] * s] };
+    return { cam: { s, ox: px / 2 - c.centre[0] * s, oy: px / 2 - c.centre[1] * s }, w: px, h: px, dpr, copies: [px / 2 - c.centre[0] * s], wrap: false };
   }
 
   prepare(f: LiveFrame): void {

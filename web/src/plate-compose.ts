@@ -4,27 +4,15 @@
 // draws all of them from the plates' array texture, the cells' numbers laid in one reused data texture (the pattern of lines.ts): no texture
 // is made, and no array, in a frame that has no more cells than the last. A second small draw (shaders/plate_trees.wgsl) writes the trees' depth
 // of the same cells, the bytes of the nearest texel and never a blend, into one screen-sized texture the live layer reads as it reads a picture's.
-import type { Camera } from './gesture';
 import { Draw, Gpu, Texture } from './gpu';
 import { openSea } from './field-window';
-import { MapOf, TileMeta, squaresOf } from './ground-types';
+import { squaresOf } from './ground-types';
+import type { Grid } from './plate-grid';
+import type { Cell, Screen } from './plate-choice';
 import { BIND, PLATE_CELLS_ACROSS, PLATE_CELL_TEXELS } from './layout';
 
-/** A plate: its depth (the ground's quadtree, `squaresOf`), column and row. */
-export interface PlateAt { depth: number; x: number; y: number }
-/** A rectangle: west, north, east, south. */
-export type Squares = [number, number, number, number];
-/** A place a plate's picture is read from: its layer of the plates' array, the part of the plate's content (0..1 across it) the cell
- * shows, and how many levels coarser than asked it is. */
-export interface Source { slot: number; uv: Squares; soft: number }
-/** A cell of the screen: the plate it stands for, the copy of the map (a globe's wrap) it lies in, the source of its colour, the coarser
- * source it is mixed with and the coarse one's weight (0: the fine source alone, 1: the coarse alone). */
-export interface Cell { at: PlateAt; copy: number; fine: Source; coarse: Source; mix: number }
-/** The screen the cells are composed on: the camera (css px a square, and the map's corner), its size (css px), the pixels a css px takes, and
- * the css px of the west edge of each copy of the map. */
-export interface Screen { cam: Camera; w: number; h: number; dpr: number; copies: number[] }
-/** What the cells' places are worked out from: the ground's tiles' shape and the map. */
-export interface Placing { meta: TileMeta; map: MapOf }
+/** What the cells' places are worked out from: the ground's tiles' shape and the map (a `Grid` serves). */
+export type Placing = Pick<Grid, 'meta' | 'map'>;
 
 /** The floats of a cell in the data texture: `PLATE_CELL_TEXELS` texels of four. */
 const CELL_FLOATS = 4 * PLATE_CELL_TEXELS;
