@@ -9,7 +9,7 @@ import { between } from './between';
 import { World } from './data';
 import { TakerCell, Takers, readTakers } from './herds';
 import { GroundPoint, GroundTiles } from './ground';
-import { Herd, bodiesOf, coarseHerds, herdAt, marksOfSquare } from './herd-places';
+import { CellFold, Herd, bodiesOf, cellsOfSquares, coarseHerds, herdAt, marksOfSquare } from './herd-places';
 import { MOVE_REST_MS } from './map-policy';
 import { Priority, schedule } from './schedule';
 import type { Signs } from './signs';
@@ -47,9 +47,11 @@ export class HerdSet {
   /** The timetable the herds were placed on and how many times its squares' groups had been made on their ground by then
    * (`Timetable.rebuilt`). */
   private placed: { table: Timetable | null; rebuilt: number } = { table: null, rebuilt: 0 };
-  /** The placing under way: the timetable, the next square (in rows) to place, the herds so far; whether another is asked for once it is done;
+  /** The number of the cell of each square (herd-places.ts `cellsOfSquares`), of the takers now. */
+  private cellAt: Int32Array = new Int32Array(0);
+  /** The placing under way: the timetable, the next square (in rows) to place, the herds of groups so far and the herds of no group folded by cell; whether another is asked for once it is done;
    * and the timer of its next slice. */
-  private placing: { table: Timetable; next: number; out: Herd[] } | null = null;
+  private placing: { table: Timetable; next: number; out: Herd[]; folded: CellFold } | null = null;
   private again = false;
   private task = 0;
   private after: Takers = { cells: [], flows: [], kills: [] };
@@ -78,6 +80,7 @@ export class HerdSet {
     if (takers === this.source) return null;
     this.after = readTakers(takers);
     this.source = takers;
+    this.cellAt = cellsOfSquares(this.after.cells, w.meta.w, w.meta.h);
     this.coarse = coarseHerds(this.after.cells, wet, w.meta.w, w.meta.cell_m);
     this.shownFast = this.fast();
     if (this.shownFast || !this.fine.length) this.show(this.coarse);
@@ -103,7 +106,7 @@ export class HerdSet {
     this.liquidSeen = this.ground?.liquidVersion ?? 0;
     this.placed = { table, rebuilt: table?.rebuilt ?? 0 };
     if (!table) return;
-    this.placing = { table, next: 0, out: [] };
+    this.placing = { table, next: 0, out: [], folded: new CellFold() };
     this.task = schedule.after(0, this.step);
   }
 
@@ -116,11 +119,13 @@ export class HerdSet {
     const m = w.meta, until = performance.now() + PLACE_BUDGET_MS, ground = this.ground;
     const at = (x: number, y: number): GroundPoint | null => ground?.groundAt(x, y) ?? null;
     while (p.next < m.w * m.h && performance.now() < until) {
-      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), at, (this.wet?.[p.next] ?? 0) > 0)) p.out.push(d);
+      for (const d of marksOfSquare(p.table, p.next % m.w, Math.floor(p.next / m.w), at, (this.wet?.[p.next] ?? 0) > 0)) {
+        if (d.group) p.out.push(d); else p.folded.add(d, this.cellAt[d.sy * m.w + d.sx]);
+      }
       p.next++;
     }
     if (p.next < m.w * m.h) { this.task = schedule.next(this.step, Priority.timer); return; }
-    this.fine = p.out.filter(d => d.members > 0);
+    this.fine = [...p.out, ...p.folded.herds()].filter(d => d.members > 0);
     this.placing = null;
     this.show(this.fine.length && !this.shownFast ? this.fine : this.coarse);
     if (this.again) { this.again = false; this.place(); }
@@ -149,10 +154,10 @@ export class HerdSet {
   bodiesOf(d: Herd): { at: [number, number]; made: boolean } {
     const w = this.world, ms = between.live().ms, table = w ? this.walk(ms / 1000) : null;
     if (!w || !table) return { at: this.at(d), made: false };
-    return bodiesOf(table, d, this.herds === this.coarse ? this.squaresAround(d) : [[d.sx, d.sy]], ms, w.meta.cell_m);
+    return bodiesOf(table, d, d.group ? [[d.sx, d.sy]] : this.squaresAround(d), ms, w.meta.cell_m);
   }
 
-  /** The squares of the cell of the takers that holds square (`d.sx`, `d.sy`): where the members of a coarse herd (one point of the cell) stand. */
+  /** The squares of the cell of the takers that holds square (`d.sx`, `d.sy`): where the members of a herd of no group (one point of the cell) stand. */
   private squaresAround(d: Herd): [number, number][] {
     const c = this.after.cells.find(k => d.sx >= Math.round(k.west) && d.sx < Math.round(k.east) && d.sy >= Math.round(k.north) && d.sy < Math.round(k.south));
     if (!c) return [[d.sx, d.sy]];

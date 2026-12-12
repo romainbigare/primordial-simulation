@@ -64,6 +64,45 @@ function dryHome(s: SquareSlot, k: number, cellM: number, ground: (x: number, y:
   return null;
 }
 
+/** The number of the cell of each square of a map `w` x `h` squares (row by row; -1: in none), from the cells' edges. */
+export function cellsOfSquares(cells: CellBox[], w: number, h: number): Int32Array {
+  const out = new Int32Array(w * h).fill(-1);
+  for (const c of cells) {
+    for (let y = Math.max(Math.round(c.north), 0); y < Math.min(Math.round(c.south), h); y++) {
+      for (let x = Math.max(Math.round(c.west), 0); x < Math.min(Math.round(c.east), w); x++) out[y * w + x] = c.cell;
+    }
+  }
+  return out;
+}
+
+/** The herds of no group, folded into one for each animal of each cell of the takers: a sign stands for a cell's members of an animal, not for
+ * a square's share of them (the cell's members are dealt over its squares one by one, herds.ts `slotTable`, so a cell of fewer members than
+ * squares would otherwise show a sign of one in each of its first squares). The folded herd holds all their members, at the place and the
+ * square of the largest share (the first of the equal ones, in the order of the squares), which is on dry ground. */
+export class CellFold {
+  private folded = new Map<string, { herd: Herd; most: number }>();
+
+  /** Take in herd `d` of the cell `cell` (a herd of a group is not folded: the caller keeps it). */
+  add(d: Herd, cell: number): void {
+    const key = `${cell}:${d.animal}`, held = this.folded.get(key);
+    if (!held) { this.folded.set(key, { herd: { ...d }, most: d.members }); return; }
+    held.herd.members += d.members;
+    if (d.members > held.most) { Object.assign(held.herd, { sx: d.sx, sy: d.sy, home: d.home, length: d.length, ways: d.ways }); held.most = d.members; }
+  }
+
+  /** The folded herds, in the order their cells and animals came in. */
+  herds(): Herd[] { return [...this.folded.values()].map(h => h.herd); }
+}
+
+/** Whether the herds `a` and `b` are the same in everything a layout of signs and a tap on them read (the groups are the same objects): a layout
+ * made of one stands for the other. */
+export function sameHerds(a: Herd[], b: Herd[]): boolean {
+  return a.length === b.length && a.every((d, i) => {
+    const e = b[i];
+    return d.sx === e.sx && d.sy === e.sy && d.members === e.members && d.animal === e.animal && d.length === e.length && d.radius === e.radius && d.group === e.group && d.home[0] === e.home[0] && d.home[1] === e.home[1];
+  });
+}
+
 /** Where herd `d`'s middle stands at the page's real time `ms` (performance's ms), m from the map's corner (squares of `cellM` m): at its
  * home while its group has no plan for the bout yet (`WalkGroup.settle`: a frame plans as many as its budget allows). */
 export function herdAt(d: Herd, ms: number, cellM: number): [number, number] {

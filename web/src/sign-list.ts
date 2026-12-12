@@ -5,6 +5,7 @@
 import type { Herd } from './herd-places';
 import { REAL_WRAP_S, SIGNS_ACROSS, SIGN_FADE_S, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_MOVE_S, SIGN_TEXELS } from './layout';
 import { shortCount } from './herd-colours';
+import { badgesOverlap } from './herd-layout';
 
 /** The glyphs the signs' words are made of, in the order of the glyphs' texture (`SIGN_GLYPHS` of them). */
 export const GLYPH_CHARS = '0123456789.kM';
@@ -24,6 +25,9 @@ export interface SignPlan { animal: number; style: number; members: number; x: n
 /** A sign of the list: its plan and when it began to go (the page's real time, s, wrapped; -1: it is not going), where it
  * stood before (m from its place) and when it began to move there. */
 export interface Sign extends SignPlan { gone: number; fromX: number; fromY: number; movedAt: number }
+
+/** The screen the signs are shown on: css px a metre of the map, and the least space between two badges, css px (herd-layout.ts `apartFor`). */
+export interface Screen { perM: number; apart: number }
 
 /** How long ago `at` was, s, both on the page's wrapped real time (signs.wgsl `aged`). */
 export const ago = (now: number, at: number): number => { const d = now - at; return d - REAL_WRAP_S * Math.round(d / REAL_WRAP_S); };
@@ -59,10 +63,10 @@ export class SignList {
   /** The number of signs that are not going: what the layout holds. */
   get shown(): number { return this.signs.reduce((n, s) => n + (s.gone < 0 ? 1 : 0), 0); }
 
-  /** Put the plans `plans` in place of the signs shown at real time `nowS` s (wrapped), on a map of squares of `cellM` m (no sign that goes stands on one that comes: within `apart` m it is let go at once): those within `reach` m of
+  /** Put the plans `plans` in place of the signs shown at real time `nowS` s (wrapped), on a map of squares of `cellM` m (no sign that goes stands on one that comes: where their badges would overlap on `screen` it is let go at once): those within `reach` m of
    * where a sign of their animal and style stands keep it, the largest plan first and each sign once; the rest come whole, and the signs
    * left out begin to go (those that went already are let go once they have faded). At most `SIGNS_MOST` signs are held. */
-  replace(plans: SignPlan[], nowS: number, cellM: number, reach: number, apart: number): void {
+  replace(plans: SignPlan[], nowS: number, cellM: number, reach: number, screen: Screen): void {
     this.cellM = cellM;
     const old = this.signs.filter(s => s.gone < 0), taken = new Set<Sign>(), next: Sign[] = [];
     for (const p of [...plans].sort((a, b) => b.members - a.members).slice(0, SIGNS_MOST)) {
@@ -78,8 +82,8 @@ export class SignList {
       const moves = stands[0] !== p.x || stands[1] !== p.y;
       next.push({ ...p, gone: -1, fromX: moves ? stands[0] - p.x : 0, fromY: moves ? stands[1] - p.y : 0, movedAt: moves ? nowS : best.movedAt });
     }
-    // (A sign that goes while another comes within `apart` m of it is not faded: both would stand on each other.)
-    const clear = (s: Sign): boolean => !next.some(n => Math.hypot(n.x - s.x, n.y - s.y) < apart);
+    // (A sign that goes while another comes where their badges overlap is not faded: both would stand on each other.)
+    const clear = (s: Sign): boolean => !next.some(n => badgesOverlap((n.x - s.x) * screen.perM, (n.y - s.y) * screen.perM, screen.apart));
     const fading = this.signs.filter(s => s.gone >= 0 && ago(nowS, s.gone) >= 0 && ago(nowS, s.gone) < SIGN_FADE_S && clear(s));
     const leaving = old.filter(s => !taken.has(s) && clear(s)).map(s => ({ ...s, gone: nowS }));
     this.signs = [...next, ...leaving, ...fading].slice(0, SIGNS_MOST);

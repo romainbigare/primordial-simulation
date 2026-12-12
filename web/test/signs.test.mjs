@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const kit = new Function(`${['layout', 'herd-colours', 'herd-layout', 'sign-list'].map(plain).join('\n')}\nreturn { Layouter, apartFor, SIGNS_ON_SCREEN, SignList, glyphsOf, GLYPH_CHARS, moveShare, SEEN_FROM_PX, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_FADE_S, SIGN_MOVE_S };`)();
+const kit = new Function(`${['layout', 'herd-colours', 'herd-layout', 'sign-list'].map(plain).join('\n')}\nreturn { Layouter, apartFor, badgesOverlap, BADGE_BOX_PX, SIGNS_ON_SCREEN, SignList, glyphsOf, GLYPH_CHARS, moveShare, SEEN_FROM_PX, SIGN_GLYPHS, SIGN_GLYPHS_MOST, SIGN_FADE_S, SIGN_MOVE_S };`)();
 const CELL_M = 2000, LEVEL = 5, S = 2 ** LEVEL, APART_PX = 44;
 const GROUP = {};
 /** A herd of `members` of `animal` in square (sx, sy) at `home` m, `length` m long; `group`: it has one (its animals are drawn when long enough). */
@@ -21,6 +21,43 @@ test('no two badges stand closer than the least distance, whatever the animals',
   for (const a of lay.badges) for (const b of lay.badges) {
     if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) * S >= APART_PX - 1e-6);
   }
+});
+
+/** No two badges of `lay`, a square being `s` css px, are closer than `apart` css px or have their boxes (icon and words) over each other. */
+const clear = (lay, s, apart) => lay.badges.every((a, i) => lay.badges.every((b, j) => i === j || !kit.badgesOverlap((a.x - b.x) * s, (a.y - b.y) * s, apart)));
+
+test('no two badges\' boxes, with their words, overlap at any zoom, even on the smallest screen', () => {
+  for (const level of [1, 3, 5]) assert.ok(clear(laid(crowd(), -1, level), 2 ** level, APART_PX), `level ${level}`);
+});
+
+// A badge 30 css px east of another is farther than the least distance but its words would stand on the other's.
+test('two badges of the least distance apart whose boxes overlap are kept apart', () => {
+  const near = [herd(0, 10, 3, 3, [1000, 1000]), herd(1, 10, 3, 3, [1000 + (30 / S) * CELL_M, 1000])];
+  assert.ok(Math.hypot(30, 0) < kit.BADGE_BOX_PX.w && 30 < APART_PX + 1);
+  assert.equal(laid(near, -1, LEVEL, 20).badges.length, 1);
+  assert.equal(laid(near, -1, LEVEL, APART_PX).badges.length, 1);
+  assert.equal(laid([near[0], { ...near[1], home: [1000 + (kit.BADGE_BOX_PX.w / S) * CELL_M + 1, 1000] }], -1, LEVEL, 20).badges.length, 2);
+});
+
+// The layout on the screen was made for a nearer view: a zoom out of eight times merges its badges at once, cheaply, so none stands on another.
+test('a layout coarsened for a zoom out of 8 times keeps no two badges close, and holds no member twice', () => {
+  const l = new kit.Layouter(), herds = crowd(), near = laid(herds, -1, LEVEL), far = l.coarsened(near, LEVEL - 3, CELL_M, at, APART_PX);
+  assert.equal(far.level, LEVEL - 3);
+  assert.equal(far.rough, true);
+  assert.equal(near.rough, false);
+  assert.ok(far.badges.length > 0 && far.badges.length < near.badges.length, `${near.badges.length} -> ${far.badges.length}`);
+  assert.ok(clear(far, 2 ** (LEVEL - 3), APART_PX));
+  const members = lay => lay.badges.reduce((n, b) => n + b.members, 0);
+  assert.ok(members(far) > 0 && members(far) <= members(near));
+});
+
+test('a ringed herd is badged once the zoom is out, and a coarsened layout is made again from the herds', () => {
+  const group = {}, long = ((kit.SEEN_FROM_PX + 1) * CELL_M) / S, herds = [herd(0, 50, 1, 1, [100, 100], long, group)];
+  const near = laid(herds, 0), l = new kit.Layouter();
+  assert.equal(near.ringed.length, 1);
+  const far = l.coarsened(near, LEVEL - 4, CELL_M, at, APART_PX);
+  assert.deepEqual([far.ringed.length, far.badges.length], [0, 1]);
+  assert.equal(l.layout, null);
 });
 
 test('the largest herd of each animal has a badge, and no member is lost to the layout', () => {
@@ -72,14 +109,14 @@ test('a count packs in glyphs the card reads back, four at most', () => {
   assert.deepEqual([7, 48, 1234, 15600, 3400000].map(back), ['7', '48', '1.2k', '16k', '3.4M']);
 });
 
-const APART_M = 100;
+const SCREEN = { perM: 1, apart: 100 };
 const plan = (animal, members, x, y, style = 0) => ({ animal, members, x, y, radius: 0, style, lead: null });
 
 test('a new layout comes in over the old: signs that stay move, new ones come whole, left-out ones fade out', () => {
   const list = new kit.SignList();
-  list.replace([plan(1, 10, 100, 100), plan(2, 20, 5000, 5000)], 10, CELL_M, 300, APART_M);
+  list.replace([plan(1, 10, 100, 100), plan(2, 20, 5000, 5000)], 10, CELL_M, 300, SCREEN);
   assert.ok(list.signs.every(s => s.gone < 0));
-  list.replace([plan(1, 12, 160, 100), plan(3, 5, 9000, 9000)], 20, CELL_M, 300, APART_M);
+  list.replace([plan(1, 12, 160, 100), plan(3, 5, 9000, 9000)], 20, CELL_M, 300, SCREEN);
   const by = a => list.signs.find(s => s.animal === a);
   assert.deepEqual([by(1).fromX, by(1).fromY, by(1).movedAt], [-60, 0, 20]);
   assert.equal(by(3).gone, -1);
@@ -90,17 +127,25 @@ test('a new layout comes in over the old: signs that stay move, new ones come wh
 
 test('a sign that went is let go once it has faded, and the list holds the signs in numbers the card reads', () => {
   const list = new kit.SignList();
-  list.replace([plan(1, 10, 100, 100)], 10, CELL_M, 300, APART_M);
-  list.replace([], 20, CELL_M, 300, APART_M);
+  list.replace([plan(1, 10, 100, 100)], 10, CELL_M, 300, SCREEN);
+  list.replace([], 20, CELL_M, 300, SCREEN);
   assert.equal(list.signs.length, 1);
-  list.replace([], 20 + kit.SIGN_FADE_S + 1, CELL_M, 300, APART_M);
+  list.replace([], 20 + kit.SIGN_FADE_S + 1, CELL_M, 300, SCREEN);
   assert.equal(list.signs.length, 0);
-  list.replace([plan(7, 1234, 2500, 4100, 2)], 50, CELL_M, 300, APART_M);
+  list.replace([plan(7, 1234, 2500, 4100, 2)], 50, CELL_M, 300, SCREEN);
   const { rows } = list.fill();
   assert.equal(rows, 1);
   assert.deepEqual([...list.data.slice(0, 4)], [1, 2, 500, 100]);
   assert.equal(list.data[10], 7 + 256 * 2);
   assert.ok(list.data[7] < 0 && list.data[8] === 0);
+});
+
+// A leaving sign whose words would stand under the new one's is let go though it is farther than the least distance.
+test('a sign that goes is let go where the box of a sign that comes would overlap it', () => {
+  const list = new kit.SignList(), screen = { perM: 1, apart: 20 };
+  list.replace([plan(1, 10, 1000, 1000)], 10, CELL_M, 300, screen);
+  list.replace([plan(2, 30, 1030, 1000)], 20, CELL_M, 300, screen);
+  assert.deepEqual(list.signs.map(s => s.animal), [2]);
 });
 
 test('the move is eased from 0 to 1 over its time', () => {
@@ -109,13 +154,13 @@ test('the move is eased from 0 to 1 over its time', () => {
 
 test('no two signs stand within the apart distance, a sign that goes included: one that goes where another comes is let go at once', () => {
   const list = new kit.SignList(), stands = () => list.signs;
-  list.replace([plan(1, 10, 1000, 1000), plan(2, 20, 5000, 5000)], 10, CELL_M, 300, APART_M);
+  list.replace([plan(1, 10, 1000, 1000), plan(2, 20, 5000, 5000)], 10, CELL_M, 300, SCREEN);
   // (Animal 1 is left out; animal 3 comes 60 m from it; animal 2 is left out far from any that comes.)
-  list.replace([plan(3, 30, 1060, 1000)], 20, CELL_M, 300, APART_M);
+  list.replace([plan(3, 30, 1060, 1000)], 20, CELL_M, 300, SCREEN);
   assert.deepEqual(list.signs.map(s => [s.animal, s.gone < 0]).sort(), [[2, false], [3, true]]);
   // (A sign that went and still fades is let go too once another comes over it.)
-  list.replace([plan(4, 5, 5040, 5000)], 20.2, CELL_M, 300, APART_M);
-  const near = stands().flatMap((a, i) => stands().slice(i + 1).filter(b => Math.hypot(a.x - b.x, a.y - b.y) < APART_M));
+  list.replace([plan(4, 5, 5040, 5000)], 20.2, CELL_M, 300, SCREEN);
+  const near = stands().flatMap((a, i) => stands().slice(i + 1).filter(b => Math.hypot(a.x - b.x, a.y - b.y) < SCREEN.apart));
   assert.equal(near.length, 0);
   assert.ok(!list.signs.some(s => s.animal === 2));
 });

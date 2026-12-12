@@ -105,3 +105,34 @@ test('a slot of young alone is drawn as the animals of its kind\'s adults', () =
   assert.deepEqual(walk.pickOfSlot({ ...adults, adults: 0, young: 3, youngKg: 5 }), walk.pickOfSlot(adults));
   assert.deepEqual(walk.pickOfSlot({ ...adults, adults: 0, young: 3, youngKg: 5000 }), walk.pickOfSlot(adults));
 });
+
+// A cell's members are dealt over its squares one by one (herds.ts `slotTable`): a cell of 7 members over 16 squares holds a slot of 1 in each of
+// its first 7 squares, and its sign stands for the 7, not for each of the 1.
+test('the herds of no group of a cell fold into one of its members for each animal, at the place of the largest share', () => {
+  const cell = [0, 0, 4, 4], takers = takersOf(cell, [[0, 7]]), t = table(takers), fold = new walk.CellFold(), all = [];
+  const cellAt = walk.cellsOfSquares(takers.cells, W, W);
+  for (let i = 0; i < 16; i++) for (const d of walk.marksOfSquare(t, i % 4, Math.floor(i / 4), () => null, false)) { all.push(d); fold.add(d, cellAt[d.sy * W + d.sx]); }
+  const folded = fold.herds(), animals = new Set(all.map(d => d.animal));
+  assert.ok(all.length >= 7 && all.every(d => d.members === 1));
+  assert.equal(folded.length, animals.size);
+  assert.equal(folded.reduce((n, d) => n + d.members, 0), 7);
+  const first = all[0];
+  assert.deepEqual([folded[0].sx, folded[0].sy, folded[0].home], [first.sx, first.sy, first.home]);
+  assert.equal(all[0].members, 1, 'the herds taken in are not changed');
+});
+
+test('a map\'s squares know their cell', () => {
+  const cells = [{ cell: 5, west: 0, north: 0, east: 2, south: 2 }, { cell: 9, west: 2, north: 1, east: 4, south: 3 }];
+  const at = walk.cellsOfSquares(cells, 4, 3);
+  assert.deepEqual([...at], [5, 5, -1, -1, 5, 5, 9, 9, -1, -1, 9, 9]);
+});
+
+// A layout is made of herds' content: the same content in another array is the same herds, a changed count, place or group is not.
+test('herds of the same content are the same herds, and any change tells them apart', () => {
+  const group = {}, herd = (members, home = [1, 2], g = group) => ({ sx: 1, sy: 2, members, animal: 3, length: 1, home, radius: 0, ways: { range: 0 }, group: g });
+  assert.ok(walk.sameHerds([herd(4), herd(5)], [herd(4), herd(5)]));
+  assert.ok(!walk.sameHerds([herd(4)], [herd(4), herd(5)]));
+  assert.ok(!walk.sameHerds([herd(4)], [herd(5)]));
+  assert.ok(!walk.sameHerds([herd(4)], [herd(4, [1, 3])]));
+  assert.ok(!walk.sameHerds([herd(4)], [herd(4, [1, 2], {})]));
+});
