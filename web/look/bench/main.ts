@@ -47,7 +47,7 @@ function open(px: number, scale: number): Bench {
   document.body.appendChild(canvas);
   const gpu = openGpu(canvas, () => {});
   if (!gpu) throw new Error('no WebGL2');
-  sendDetail(gpu, () => {});
+  sendDetail(gpu, () => {}, () => {});
   const ctx: BenchCtx = { gpu, map: { w: 1, h: 1, cell_m: CELL_M }, origin: [CELL_M / 2, CELL_M / 2], clockS: CLOCK_S };
   return (bench = { canvas, gpu, live: new LivePass(), backdrop: new Backdrop(gpu), scene: null, ground: null, ctx, layers: [], px, scale });
 }

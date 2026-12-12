@@ -1,6 +1,6 @@
 // The still ground behind the animals: a flat colour with the scene's lakes and water strip, or a picture of the ground at the metres a pixel it was
-// made at, drawn into a screen-sized texture and put on the screen by the page's own `picture` program (shaders/picture.wgsl).
-import { Draw, Gpu, Texture, Uniforms } from '../../src/gpu';
+// made at, drawn into a screen-sized texture and put on the screen by the page's own `plate_copy` program (shaders/plate_copy.wgsl).
+import { Draw, Gpu, Texture } from '../../src/gpu';
 import { BIND } from '../../src/layout';
 import type { BackgroundScene, WaterScene } from './scene';
 
@@ -61,8 +61,8 @@ export class Backdrop {
     }
     this.gpu.write(this.texture, new Uint8Array(c2.getImageData(0, 0, frame.w, frame.h).data.buffer));
     const p = this.gpu.pass(null);
-    const d: Draw = { rect: [0, 0, frame.w, frame.h], binds: { [BIND.picture]: this.texture, [BIND.pictureSampler]: 'smooth', [BIND.keep]: new Uniforms(2).vec4(0, 0, 1, 1).vec4(0, 0, 0, 1).buffer } };
-    p.draw('picture', d, false);
+    const d: Draw = { rect: [0, 0, frame.w, frame.h], binds: { [BIND.picture]: this.texture } };
+    p.draw('plate_copy', d, false);
     p.end();
   }
 }
