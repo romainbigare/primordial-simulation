@@ -56,9 +56,13 @@ const DETAIL_LOAD_E = 25;
 /** The detail is loaded as for pixels this many times finer than the view's, so a zoom in finds it loaded. */
 export const DETAIL_AHEAD = 3;
 /** The side of the layers a view whose pixel takes `e` m needs (`SPAN_M`), of `SIDES`, at most `SIDE_MOST`. */
-function sideFor(e: number): number {
+export function sideFor(e: number): number {
   return SIDES.find(s => s >= SPAN_M / e && s <= SIDE_MOST) ?? SIDE_MOST;
 }
+
+/** The side of the layers loaded at boot, before any view asks: the smallest, whose levels hold every ground's mean, so
+ * no drawing ever reads a ground with no models for lack of them. */
+const SIDE_FIRST = SIDES[0];
 
 /** The blank texture's layers: an array of white texels (one layer would make a plain texture, not an array). */
 const BLANK_LAYERS = 2;
@@ -231,8 +235,13 @@ export function detailComing(): boolean { return DETAIL.loading !== null || anim
 export function sendDetail(gpu: Gpu, sent: () => void): void {
   sending = { gpu, sent };
   animalsAttach(gpu, sent);
+  if (!DETAIL.loading && !DETAIL.shown) loadSide(DETAIL, SIDE_FIRST);
   if (DETAIL.loading) sendSoon(DETAIL.loading);
 }
+
+/** The side of the layers drawn from now, texels (0: none yet): a drawing whose texel needs a larger side (`sideFor`)
+ * is drawn again once this grows. */
+export function detailSide(): number { return DETAIL.shown?.side ?? 0; }
 
 /** After the GPU lost what it held (its textures are empty again): the set drawn, or being loaded, is loaded anew. */
 export function detailLost(): void {

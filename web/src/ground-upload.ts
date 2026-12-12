@@ -1,6 +1,7 @@
-// What the tiles send to the GPU: the three planes of each tile that came (an atlas of layers), the page that names the
-// layers and each layer's tile (its depth, column and row), written as they change. The page keeps no copy of
-// a tile: what the card holds stays as it was while the map holds the sending back (`held`).
+// What the tiles send to the GPU: the three planes of each tile that came (an atlas of layers, one tile a `send`), the
+// pages that name the layers (one texture for each shape of page) and each layer's tile (its depth, column and row),
+// written as they change. The page keeps no copy of a tile: what the card holds stays as it was while the map holds the
+// sending back (`frozen`).
 import { Gpu, Texture } from './gpu';
 import { Kept, MOST_TILES, Page, PLANE_A, PLANE_B, PLANE_C, TileMeta } from './ground-types';
 
@@ -8,6 +9,9 @@ import { Kept, MOST_TILES, Page, PLANE_A, PLANE_B, PLANE_C, TileMeta } from './g
  * view came, then sent to the GPU together, so the map never shows the old ground and the new side by side in
  * rectangles; but no longer than this, ms, so a slow worker never keeps the old ground drawn for long. */
 const SWAP_MOST_MS = 4000;
+
+/** Pages (shapes of page) kept on the GPU at most, each its own texture: the pages of a draw are not all one size. */
+const PAGE_SHAPES = 8;
 
 /** What the land program reads (land.wgsl): the tiles' three planes, the page and each layer's tile. */
 export interface TileTextures { atlas: Texture; areas: Texture; others: Texture; pages: Texture; page: Page; tiles: Texture }
@@ -19,18 +23,18 @@ export class TileUpload {
    * of edits is drawn over. */
   private numbers = new Float32Array(2 * 4 * MOST_TILES);
   private numbersDue = true;
-  private pageDue = true;
   /** Tiles made again that take the place of stale ones in view, held back (`hold`), with when the first was held (ms)
    * and the timer that sends them at the latest. */
   private held = new Map<number, { layer: number; data: Uint16Array }>();
   private heldFrom = 0;
   private heldTimer = 0;
-  /** The page the GPU holds: the land reads its window by it. */
-  private pageSent: Page | null = null;
+  /** The texture of each shape of page (`across` x rows) with the page it holds: the land reads its window by it. */
+  private pages = new Map<string, { t: Texture; page: Page | null }>();
+  /** What the last `textures` gave. */
+  private last: TileTextures | null = null;
   private atlas: Texture | null = null;
   private areas: Texture | null = null;
   private others: Texture | null = null;
-  private pages: Texture | null = null;
   private tilesTex: Texture | null = null;
   /** How many times something was sent to the GPU: what is drawn from the tiles changed. */
   written = 0;
@@ -53,9 +57,6 @@ export class TileUpload {
 
   /** The numbers of the layers changed: they are sent at the next draw. */
   numbersChanged(): void { this.numbersDue = true; }
-
-  /** The page changed: it is sent at the next draw. */
-  pageChanged(): void { this.pageDue = true; }
 
   /** Whether the tile for `layer` is held back. */
   holds(layer: number): boolean { return this.held.has(layer); }
@@ -88,39 +89,63 @@ export class TileUpload {
     this.come = [];
     this.numbers.fill(0);
     this.numbersDue = true;
+    this.last = null;
   }
 
-  /** The textures the land program reads, sent to `gpu` as they change, for `page`. While `frozen` what the GPU holds is
-   * returned as it was. */
-  textures(gpu: Gpu, page: Page, frozen: boolean): TileTextures {
-    const side = this.meta.size + 2 * this.meta.gutter, n = side * side;
+  /** Make the tiles' textures on `gpu` where there are none. */
+  private make(gpu: Gpu): void {
+    const side = this.meta.size + 2 * this.meta.gutter;
     this.atlas ??= gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
     this.areas ??= gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
     this.others ??= gpu.texture('tiles', side, side, 'rg16float', MOST_TILES);
     this.tilesTex ??= gpu.texture('tiles', MOST_TILES, 2, 'rgba32float');
-    if (frozen && this.pages && this.pageSent) return { atlas: this.atlas, areas: this.areas, others: this.others, pages: this.pages, page: this.pageSent, tiles: this.tilesTex };
-    if (this.come.length) this.written++;
-    for (const c of this.come) {
-      gpu.write(this.atlas, c.data.subarray(0, PLANE_A * n), 0, c.layer);
-      gpu.write(this.areas, c.data.subarray(PLANE_A * n, (PLANE_A + PLANE_B) * n), 0, c.layer);
-      gpu.write(this.others, c.data.subarray((PLANE_A + PLANE_B) * n, (PLANE_A + PLANE_B + PLANE_C) * n), 0, c.layer);
+  }
+
+  /** Send the layers' numbers where they changed. */
+  private sendNumbers(gpu: Gpu): void {
+    if (!this.numbersDue) return;
+    gpu.write(this.tilesTex!, this.numbers);
+    this.numbersDue = false;
+    this.written++;
+  }
+
+  /** Send the next tile that came to `gpu` (its three planes, then the layers' numbers); false where none came. */
+  sendOne(gpu: Gpu): boolean {
+    const c = this.come.shift();
+    if (!c) return false;
+    this.make(gpu);
+    const n = (this.meta.size + 2 * this.meta.gutter) ** 2;
+    gpu.write(this.atlas!, c.data.subarray(0, PLANE_A * n), 0, c.layer);
+    gpu.write(this.areas!, c.data.subarray(PLANE_A * n, (PLANE_A + PLANE_B) * n), 0, c.layer);
+    gpu.write(this.others!, c.data.subarray((PLANE_A + PLANE_B) * n, (PLANE_A + PLANE_B + PLANE_C) * n), 0, c.layer);
+    this.written++;
+    this.sendNumbers(gpu);
+    return true;
+  }
+
+  /** The textures the land program reads for `page`, sent to `gpu` as they change (the tiles that came are sent by
+   * `sendOne`). While `frozen` what the GPU holds is returned as it was. */
+  textures(gpu: Gpu, page: Page, frozen: boolean): TileTextures {
+    this.make(gpu);
+    if (frozen && this.last) return this.last;
+    const shape = `${page.across}x${1 + page.window[3] + page.coarse[1]}`;
+    let held = this.pages.get(shape);
+    if (held) this.pages.delete(shape);
+    else {
+      const first = this.pages.keys().next();
+      if (this.pages.size >= PAGE_SHAPES && !first.done) { gpu.drop(this.pages.get(first.value)!.t); this.pages.delete(first.value); }
+      held = { t: gpu.texture('tiles', page.across, 1 + page.window[3] + page.coarse[1], 'rgba32float'), page: null };
     }
-    this.come = [];
-    if (this.pageDue) {
-      const rows = 1 + page.window[3] + page.coarse[1];
-      if (this.pages?.w !== page.across || this.pages.h !== rows) { if (this.pages) gpu.drop(this.pages); this.pages = gpu.texture('tiles', page.across, rows, 'rgba32float'); }
-      gpu.write(this.pages, page.data);
-      this.pageSent = page;
-      this.pageDue = false;
-      this.written++;
-    }
-    if (this.numbersDue) { gpu.write(this.tilesTex, this.numbers); this.numbersDue = false; this.written++; }
-    return { atlas: this.atlas, areas: this.areas, others: this.others, pages: this.pages!, page: this.pageSent!, tiles: this.tilesTex };
+    this.pages.set(shape, held);
+    if (held.page !== page) { gpu.write(held.t, page.data); held.page = page; this.written++; }
+    this.sendNumbers(gpu);
+    this.last = { atlas: this.atlas!, areas: this.areas!, others: this.others!, pages: held.t, page, tiles: this.tilesTex! };
+    return this.last;
   }
 
   /** Let go of the textures on `gpu`. */
   stop(gpu: Gpu | null): void {
     clearTimeout(this.heldTimer);
-    if (gpu) for (const t of [this.atlas, this.areas, this.others, this.pages, this.tilesTex]) if (t) gpu.drop(t);
+    if (gpu) for (const t of [this.atlas, this.areas, this.others, this.tilesTex, ...[...this.pages.values()].map(p => p.t)]) if (t) gpu.drop(t);
   }
 }

@@ -13,27 +13,19 @@ const VIEW_TILES = 30;
  * coarser (each halving of a texel costs four times the tiles). */
 const TEXEL_PX = 1;
 
-/** A tile asked for: its depth, column and row, whether a stale one is kept, and its distance from the view's middle. */
-export interface Wanted { depth: number; x: number; y: number; stale: boolean; far: number }
+/** A tile asked for: its depth, column and row, whether a tile of it is kept (stale or not), and its distance from the
+ * view's middle. */
+export interface Wanted { depth: number; x: number; y: number; have: boolean; far: number }
 
 /** What the tiles hold, for a view to ask of. */
-export interface Held { meta: TileMeta; map: MapOf; kept: Map<number, Kept>; stale: Set<number>; inView: Set<number> }
+export interface Held { meta: TileMeta; map: MapOf; kept: Map<number, Kept>; inView: Set<number> }
 
-/** Mark the nearest kept ancestor of the tile of `depth` at column `x` and row `y` as asked by view `asked`. */
-function keepAncestor(h: Held, depth: number, x: number, y: number, asked: number): void {
-  for (let d = depth - 1; d >= h.meta.depths[0]; d--) {
-    x >>= 1; y >>= 1;
-    const k = h.kept.get(keyOf(d, x, y));
-    if (k) { k.asked = asked; return; }
-  }
-}
-
-/** The tiles of view `v` (the `asked`th): drawn at the depth whose texels take no more than `TEXEL_PX` of the screen's
+/** Every tile of view `v`: drawn at the depth whose texels take no more than `TEXEL_PX` of the screen's
  * pixels (no more than `VIEW_TILES` of them), its tiles there, at the depth above and at the coarsest, coarse first; then
  * those in view of the depth below, nearest its middle first, as many as the tiles kept have room for, so a zoom in finds
  * them made. Of a view that moves, the coarsest and those in view at its depth alone. The tiles in view at its depth are
- * left in `inView`, and those kept that are asked for marked. */
-export function chooseTiles(h: Held, v: View, moving: boolean, asked: number): { depth: number; wanted: Wanted[] } {
+ * left in `inView`. */
+export function chooseTiles(h: Held, v: View, moving: boolean): { depth: number; wanted: Wanted[] } {
   const [d0, d1] = h.meta.depths, sq = h.map.square_depth;
   const tiles = (d: number) => { const s = squaresOf(h.meta, h.map, d); return (Math.ceil(v.w / s) + 1) * (Math.ceil(v.h / s) + 1); };
   // (By the pixels the map is drawn at, map-state.ts `MOST_DRAWN_PX`, not the screen's: a finer tile shows nothing more.)
@@ -50,13 +42,8 @@ export function chooseTiles(h: Held, v: View, moving: boolean, asked: number): {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const inside = (x + 1) * s > v.x && x * s < v.x + v.w && (y + 1) * s > v.y && y * s < v.y + v.h;
       if (d === depth && inside) h.inView.add(keyOf(d, x, y));
-      const key = keyOf(d, x, y), k = h.kept.get(key);
       asks++;
-      if (k) k.asked = asked;
-      if (!k || h.stale.has(key)) wanted.push({ depth: d, x, y, stale: k !== undefined, far: (inside ? 0 : OUT_OF_VIEW) + Math.hypot((x + 0.5) * s - cx, (y + 0.5) * s - cy) });
-      // A tile in view not kept is drawn from its nearest kept ancestor till it comes: that one is asked too, so it
-      // is not let go first (the view would fall back to a coarser tile, then come back).
-      if (!k && inside) keepAncestor(h, d, x, y, asked);
+      wanted.push({ depth: d, x, y, have: h.kept.has(keyOf(d, x, y)), far: (inside ? 0 : OUT_OF_VIEW) + Math.hypot((x + 0.5) * s - cx, (y + 0.5) * s - cy) });
     }
   }
   if (depth < d1 && !moving) {
@@ -65,19 +52,16 @@ export function chooseTiles(h: Held, v: View, moving: boolean, asked: number): {
     const [x0, x1] = cover(v.x, v.w, nx), [y0, y1] = cover(v.y, v.h, ny);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) below.push({ x, y, far: Math.hypot((x + 0.5) * s - cx, (y + 0.5) * s - cy) });
     for (const { x, y, far } of below.sort((a, b) => a.far - b.far).slice(0, Math.max(0, MOST_TILES - asks))) {
-      const key = keyOf(d, x, y), k = h.kept.get(key);
-      if (k) k.asked = asked;
-      if (!k || h.stale.has(key)) wanted.push({ depth: d, x, y, stale: k !== undefined, far });
+      wanted.push({ depth: d, x, y, have: h.kept.has(keyOf(d, x, y)), far });
     }
   }
   return { depth, wanted };
 }
 
-/** The order the tiles asked for are made in: the tiles in view at its depth `depth` come first (where an edit just changed
- * the ground, its tiles there come before those about it); then tiles not kept before those kept stale (which are drawn
- * meanwhile), so a zoom's tiles never wait behind the ground a build changed; then coarse before fine, nearest the view's
- * middle first. */
+/** The order the tiles asked for are made in: the tiles in view at its depth `depth` come first; then tiles not kept before
+ * those kept (stale ones, which are drawn meanwhile), so a zoom's tiles never wait behind the ground a build changed; then
+ * coarse before fine, nearest the view's middle first. */
 export function inOrder(wanted: Wanted[], depth: number): Wanted[] {
   const shown = (q: { depth: number; far: number }) => +!(q.depth === depth && q.far < OUT_OF_VIEW);
-  return wanted.sort((a, b) => shown(a) - shown(b) || +a.stale - +b.stale || a.depth - b.depth || a.far - b.far);
+  return wanted.sort((a, b) => shown(a) - shown(b) || +a.have - +b.have || a.depth - b.depth || a.far - b.far);
 }

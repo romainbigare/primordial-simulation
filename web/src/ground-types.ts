@@ -35,19 +35,25 @@ export const KEY_ROW = 1 << 12;
 const KEY_DEPTH = KEY_ROW * KEY_ROW;
 export const keyOf = (depth: number, x: number, y: number) => depth * KEY_DEPTH + y * KEY_ROW + x;
 
+/** A tile of the ground's quadtree by its depth, column and row: the tile itself, or a plate of the map that covers the
+ * same squares (plate-grid.ts `PlateAt`, of this shape). */
+export interface PlateAt { depth: number; x: number; y: number }
+/** A rectangle of the map in squares: west, north, east and south edge. */
+export type Squares = [number, number, number, number];
+
 /** Squares a tile of `depth` spans. */
 export const squaresOf = (meta: TileMeta, map: MapOf, depth: number): number => meta.size / 2 ** (depth - map.square_depth);
 /** Tiles of `depth` across and down the map. */
 export function across(meta: TileMeta, map: MapOf, depth: number): [number, number] { const s = squaresOf(meta, map, depth); return [Math.ceil(map.w / s), Math.ceil(map.h / s)]; }
 
-/** A page of the tiles (`makePage`): the depth the view is drawn at and the coarsest; its window at that depth (first
+/** A page of the tiles (`GroundTiles.pageFor`): the depth a draw reads and the coarsest; its window at that depth (first
  * column and row, tiles across and down); the coarsest tiles across and down; the texels a row; and its texels, four
  * numbers each, as land.wgsl `pages` reads them: a row of its head (the window, the coarsest depth and its tiles), then
  * of each tile of the window, then under them of each coarsest tile, the layer (the first number). */
 export interface Page { depth: number; d0: number; window: [number, number, number, number]; coarse: [number, number]; across: number; data: Float32Array }
 
 /** A tile kept: its depth, column and row, its layer of the atlas, the
- * number of the last view that asked for it, and the ground's version (`gen`) and the version of the world's samples
+ * number of the last demand that asked for it, and the ground's version (`gen`) and the version of the world's samples
  * it is made of. */
 export interface Kept { depth: number; x: number; y: number; layer: number; asked: number; gen: number; version: number; lie: Lie }
 /** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m

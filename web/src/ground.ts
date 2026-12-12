@@ -1,26 +1,27 @@
 // The ground's tiles on the GPU (view/src/ground): made once in workers of their own (tiles-worker.ts) and kept, so the
-// world never waits for a picture. The view asks for the tiles about it at its depth, those of the depth above and the
-// coarsest, coarse before fine and nearest its middle first (ground-ask.ts); a request that left the view is dropped; the tiles
-// drawn least lately go first once `MOST_TILES` are kept. A page of the tiles of the depth the view is drawn at about the
-// view (ground-page.ts) names, for each, the finest kept tile that holds it, so a tile not
-// made yet is drawn from its nearest kept ancestor (stretched, softer), and a new one shows whole at once, with no fade;
-// past it, the page of the coarsest tiles. The view is drawn at a new depth
-// only once its tiles in view at it came (`settle`): till then at the last, so a zoom never shows a whole view of
-// tiles stretched from a coarser depth, nor the ground of one depth and then of another. The coarsest tiles are kept always.
-// The page keeps no copy of a tile: after a lost context the card's are empty, and it asks for them again (`lost`).
+// world never waits for a picture. What draws asks for the tiles it needs in order (`want`); the workers make them in that
+// order, and a request that left the demand is dropped. The tiles a demand names, the nearest kept ancestor of each not
+// kept yet, and the coarsest are never let go (ground-keep.ts); of the rest the tiles asked for least lately go first once
+// `MOST_TILES` are kept. A page of one depth under a rectangle (`pageFor`, ground-page.ts) names, for each tile, the
+// finest kept tile that holds it, so a tile not made yet is drawn from its nearest kept ancestor (stretched, softer), and
+// a new one shows whole at once, with no fade; past it, the page of the coarsest tiles. Each draw reads the page built
+// for its own rectangle. The tiles that came go to the GPU one at a time (`upload`). The view's own demand (`view`) is
+// drawn at a new depth only once its tiles in view at it came (`settle`). The page keeps no copy of a tile: after a lost
+// context the card's are empty, and it asks for them again (`lost`).
 import { Gpu } from './gpu';
 import type { View } from './map';
 import { timed } from './cost';
-import { Wanted, chooseTiles, inOrder } from './ground-ask';
+import { chooseTiles, inOrder } from './ground-ask';
+import { oldestUnpinned, pinKeys } from './ground-keep';
 import { NavTiles } from './ground-nav';
-import { buildPage, samePage, showsOtherThan } from './ground-page';
+import { Pages, showsOtherThan } from './ground-page';
 import { GroundReader, lieOf } from './ground-reads';
-import { TileBuilds, TileWorker } from './ground-build';
+import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
 import { TileTextures, TileUpload } from './ground-upload';
-import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, TileMeta, keyOf, squaresOf } from './ground-types';
+import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
 
-export type { Built, GroundOf, GroundPoint, MapOf, NavLie, Preview, TileMeta } from './ground-types';
+export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TEXEL_BYTES, NAV_TILES } from './ground-types';
 
 /** Tiles asked of each worker at once: it makes the next while the page takes the last. */
@@ -28,26 +29,23 @@ const MAKING = 2;
 /** The view moves while it is asked for again within this long of the last time, ms (as map-policy.ts `MOVE_REST_MS`): it rests
  * once none comes for this long, and its final tiles are asked for then. */
 const TILES_REST_MS = 120;
-/** Lay into the rock `rock`, in place, the band of rows `rows` [from, to) of samples from `band` (wasm/src/ground.rs
- * `rock_rows`: of each of the four planes those rows in turn). */
-function layRows(rock: Uint16Array, band: Uint16Array, [from, to]: [number, number]): void {
-  if (to <= from) return;
-  const plane = rock.length / 4, rows = band.length / 4;
-  for (let p = 0; p < 4; p++) rock.set(band.subarray(p * rows, (p + 1) * rows), p * plane + (rows / (to - from)) * from);
-}
-
+/** The page of the view's own demand covers the view and this share of its width and height past each of its edges: the
+ * nearest picture about the view (map-rings.ts `RINGS`, twice its width) is drawn from the view's tiles too. */
+const PAGE_AHEAD = 0.5;
 export class GroundTiles {
   private workers: TileWorker[];
   private url: string;
   private kept = new Map<number, Kept>();
   /** The walk's tiles (`navTile`) and what the GPU is sent. */
   private nav: NavTiles;
-  private upload: TileUpload;
-  /** The tiles the view asks for and has not, in order; those being made. */
-  private queue: Wanted[] = [];
+  private uploads: TileUpload;
+  /** The tiles asked for and not kept (or kept stale), in order; those being made. */
+  private queue: PlateAt[] = [];
   private making = new Set<number>();
-  /** The views asked so far, and the keys of the last one's tiles in view at its own depth (`wanted`). */
+  /** The demands made so far, and the keys of the tiles the last demand pinned (`want`). */
   private views = 0;
+  private pinned = new Set<number>();
+  /** The keys of the last view's tiles in view at its own depth (`wanted`). */
   private inView = new Set<number>();
   /** Whether the view moves (`view`), and the timer that finds it at rest. */
   private moving = false;
@@ -57,7 +55,11 @@ export class GroundTiles {
   depth: number;
   private wanted: number;
   private free: number[] = Array.from({ length: MOST_TILES }, (_, k) => MOST_TILES - 1 - k);
+  /** The page of the view at the depth it is drawn at (`viewPage`), the pages built (`pageFor`), and how often the tiles
+   * kept changed (`layout`). */
   private page: Page | null = null;
+  private pages: Pages;
+  private layout = 0;
   /** The last view asked for, to ask again after a lost context. */
   private last: View | null = null;
   /** The rock of each of the terrain's samples (wasm/src/ground.rs `rock`), four 16-bit floats a sample in four planes:
@@ -78,7 +80,7 @@ export class GroundTiles {
    * map holds them while the view moves, map-frame.ts `hold`): what the GPU holds stays as it was, whole. */
   held = false;
   /** How many times something was sent to the GPU (`textures`): what is drawn from the tiles changed. */
-  get written(): number { return this.upload.written; }
+  get written(): number { return this.uploads.written; }
   /** How many times the walk's tiles changed (a tile came or was dropped), which the walk's `version` follows. */
   get navVersion(): number { return this.nav.version; }
   /** How many times a build changed the ground the walk's tiles hold (a tile read in is none). */
@@ -88,9 +90,10 @@ export class GroundTiles {
   constructor(source: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly meta: TileMeta, version: number, private changed: (shown: boolean) => void, error: (text: string) => void) {
     this.depth = this.wanted = meta.depths[0];
     this.nav = new NavTiles(meta, map, () => this.next());
-    this.upload = new TileUpload(meta);
+    this.uploads = new TileUpload(meta);
     this.previewed = version;
     this.reader = new GroundReader(meta, map, this.kept);
+    this.pages = new Pages(meta, map, this.kept);
     this.makePage();
     this.url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     this.workers = startWorkers(this.url, wasm, ground, {
@@ -136,8 +139,8 @@ export class GroundTiles {
       // preview of the next edits (of what moved since the version shown) is drawn over it.
       k.gen = gen;
       k.version = version;
-      this.upload.setPreview(k.layer, version === this.previewed);
-      this.upload.numbersChanged();
+      this.uploads.setPreview(k.layer, version === this.previewed);
+      this.uploads.numbersChanged();
     }
     this.nav.rebuilt(squares);
     this.changed(true);
@@ -155,17 +158,36 @@ export class GroundTiles {
     this.ask(v);
   }
 
-  /** The tiles of view `v` (`chooseTiles`), queued in the order they are made in; of a view that moves, none while a tile
-   * is being made. */
+  /** The tiles of view `v` (`chooseTiles`), demanded in the order they are made in; of a view that moves, none made
+   * while a tile is being made. */
   private ask(v: View): void {
     const moving = this.moving;
     this.last = v;
-    const { depth, wanted } = chooseTiles({ meta: this.meta, map: this.map, kept: this.kept, stale: this.stale, inView: this.inView }, v, moving, ++this.views);
-    this.queue = moving && this.making.size > 0 ? [] : inOrder(wanted, depth);
+    const { depth, wanted } = chooseTiles({ meta: this.meta, map: this.map, kept: this.kept, inView: this.inView }, v, moving);
+    this.demand(inOrder(wanted, depth), !(moving && this.making.size > 0));
     this.wanted = depth;
     this.settle();
     this.swap();
     this.next();
+  }
+
+  /** The tiles `keys` are wanted, in this order: they, and what stands in place of those not kept yet, are pinned (never
+   * let go); the workers make those not kept, or kept stale, in this order. */
+  want(keys: PlateAt[]): void {
+    this.demand(keys, true);
+    this.next();
+  }
+
+  /** Pin what the demand `keys` needs (`pinKeys`), and queue the tiles of it to make where `queued`. */
+  private demand(keys: PlateAt[], queued: boolean): void {
+    this.pinned = pinKeys(this.meta, this.kept, keys, ++this.views);
+    this.queue = queued ? keys.filter(q => !this.has(q)) : [];
+  }
+
+  /** Whether the tile `p` is kept and not stale. */
+  has(p: PlateAt): boolean {
+    const key = keyOf(p.depth, p.x, p.y);
+    return this.kept.has(key) && !this.stale.has(key);
   }
 
   /** Draw the view at the depth it asked for (`wanted`) once its tiles in view there came; the page made anew (about
@@ -189,8 +211,8 @@ export class GroundTiles {
    * is drawn over the tiles made of them alone (a tile made since holds what moved). */
   previewOver(version: number): void {
     this.previewed = version;
-    for (const k of this.kept.values()) if (!this.upload.holds(k.layer)) this.upload.setPreview(k.layer, k.version === version);
-    this.upload.numbersChanged();
+    for (const k of this.kept.values()) if (!this.uploads.holds(k.layer)) this.uploads.setPreview(k.layer, k.version === version);
+    this.uploads.numbersChanged();
   }
 
   /** The tiles in view at its own depth still to come. */
@@ -207,7 +229,7 @@ export class GroundTiles {
   /** Ask the workers for the next tiles of the queue, up to `MAKING` each at once (the least busy first): a tile kept
    * stale comes again on its own layer; another, while a layer is free or can be freed. */
   private next(): void {
-    const known = (q: { depth: number; x: number; y: number }) => { const key = keyOf(q.depth, q.x, q.y); return (this.kept.has(key) && !this.stale.has(key)) || this.making.has(key); };
+    const known = (q: PlateAt) => this.has(q) || this.making.has(keyOf(q.depth, q.x, q.y));
     for (;;) {
       const w = this.workers.filter(v => v.ready && v.making < MAKING).sort((a, b) => a.making - b.making)[0];
       if (!w) return;
@@ -230,19 +252,16 @@ export class GroundTiles {
     }
   }
 
-  /** The tile the last views asked for least lately that the last did not ask for (none of the coarsest). */
-  private oldest(): Kept | null {
-    let best: Kept | null = null;
-    for (const k of this.kept.values()) if (k.asked < this.views && k.depth > this.meta.depths[0] && (!best || k.asked < best.asked)) best = k;
-    return best;
-  }
+  /** The tile asked for least lately that the last demand did not pin (none of the coarsest). */
+  private oldest(): Kept | null { return oldestUnpinned(this.meta, this.kept, this.pinned); }
 
   /** After a lost context the card's tiles are empty: forget them and ask for the view's again. */
   lost(): void {
     this.kept.clear();
+    this.layout++;
     this.reader.changed();
     this.stale.clear();
-    this.upload.reset();
+    this.uploads.reset();
     this.free = Array.from({ length: MOST_TILES }, (_, k) => MOST_TILES - 1 - k);
     this.makePage();
     if (this.last) this.ask(this.last);
@@ -259,11 +278,13 @@ export class GroundTiles {
     let layer = had ? had.layer : this.free.pop();
     if (layer === undefined) {
       const old = this.oldest();
-      if (old) { this.kept.delete(keyOf(old.depth, old.x, old.y)); this.stale.delete(keyOf(old.depth, old.x, old.y)); this.upload.release(old.layer); layer = old.layer; }
+      if (old) { this.kept.delete(keyOf(old.depth, old.x, old.y)); this.stale.delete(keyOf(old.depth, old.x, old.y)); this.uploads.release(old.layer); layer = old.layer; }
     }
     if (layer !== undefined) {
       const version = this.builds.versionAt(gen);
       this.kept.set(keyOf(depth, x, y), { depth, x, y, layer, asked: this.views, gen, version, lie: lieOf(this.meta, data) });
+      this.pinned.add(key);
+      this.layout++;
       this.reader.changed();
       // (A tile made again in view waits for the rest in view: its layer keeps the old ground till then.)
       if (had && this.seen(depth, x, y)) this.hold(layer, data);
@@ -302,16 +323,16 @@ export class GroundTiles {
 
   /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers. */
   private send(layer: number, data: Uint16Array): void {
-    this.upload.send(layer, data, [...this.kept.values()].find(t => t.layer === layer), this.previewed);
+    this.uploads.send(layer, data, [...this.kept.values()].find(t => t.layer === layer), this.previewed);
   }
 
   /** Hold the tile `data` made again for `layer` back till the rest in view came (`swap`). */
-  private hold(layer: number, data: Uint16Array): void { this.upload.hold(layer, data, () => { this.swap(true); this.changed(true); }); }
+  private hold(layer: number, data: Uint16Array): void { this.uploads.hold(layer, data, () => { this.swap(true); this.changed(true); }); }
 
   /** Send the tiles held back to the GPU together once no tile in view is stale any more (or `now`, or once they
    * waited `SWAP_MOST_MS`). */
   private swap(now = false): void {
-    this.upload.swap(now, () => [...this.inView].some(k => this.stale.has(k) || this.making.has(k)), (layer, data) => this.send(layer, data));
+    this.uploads.swap(now, () => [...this.inView].some(k => this.stale.has(k) || this.making.has(k)), (layer, data) => this.send(layer, data));
   }
 
   /** Whether the tile of `depth` at column `x` and row `y` lies in the last view. */
@@ -320,21 +341,33 @@ export class GroundTiles {
     return v !== null && (x + 1) * s > v.x && x * s < v.x + v.w && (y + 1) * s > v.y && y * s < v.y + v.h;
   }
 
-  /** The page at the depth the view is drawn at (`buildPage`), sent to the GPU at the next draw where it changed. */
-  private makePage(): void {
-    const page = buildPage(this.meta, this.map, this.kept, this.depth, this.last);
-    if (samePage(this.page, page)) return;
-    this.page = page;
-    this.upload.pageChanged();
+  /** The page of the tiles at `depth` under the rectangle `under` (ground-page.ts `Pages`): the same page, not a new one,
+   * while the tiles it names did not change. */
+  pageFor(depth: number, under: Squares): Page { return this.pages.for(depth, under, this.layout); }
+
+  /** The page of the view at the depth it is drawn at, about the view (`PAGE_AHEAD`; the whole map before the first view). */
+  viewPage(): Page {
+    const v = this.last, whole: Squares = [0, 0, this.map.w, this.map.h];
+    return this.pageFor(this.depth, v ? [v.x - PAGE_AHEAD * v.w, v.y - PAGE_AHEAD * v.h, v.x + (1 + PAGE_AHEAD) * v.w, v.y + (1 + PAGE_AHEAD) * v.h] : whole);
   }
 
-  /** The textures the land program reads (land.wgsl), sent to `gpu` as they change. */
-  textures(gpu: Gpu): TileTextures { return this.upload.textures(gpu, this.page!, this.held); }
+  /** The view's page, made anew where the tiles changed. */
+  private makePage(): void { this.page = this.viewPage(); }
+
+  /** Send the next tile that came to `gpu`; false where none waits. */
+  upload(gpu: Gpu): boolean { return this.uploads.sendOne(gpu); }
+
+  /** The textures the land program reads (land.wgsl) for `page`, sent to `gpu` as they change. Where the tiles are not
+   * `held`, those that came are all sent first. */
+  textures(gpu: Gpu, page: Page): TileTextures {
+    if (!this.held) while (this.uploads.sendOne(gpu));
+    return this.uploads.textures(gpu, page, this.held);
+  }
 
   stop(gpu: Gpu | null): void {
     this.builds.stop();
     this.workers.forEach(w => w.worker.terminate());
     URL.revokeObjectURL(this.url);
-    this.upload.stop(gpu);
+    this.uploads.stop(gpu);
   }
 }
