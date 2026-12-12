@@ -595,7 +595,7 @@ square), the chance being the blended one.
 
 **Keyframes and versions.** The slow layer is drawn into **plates** (pictures of 256 texels of a square of the world, in a
 quadtree of levels, kept in the layers of one texture array, `web/src/plate-store.ts`), and the screen is composed from them
-in one instanced draw every frame (`web/src/plate-compose.ts`). A plate is drawn of a **version**: the world's frame, the
+in one instanced draw every frame (`web/src/plate-compose.ts`). Where a cell lies beside a cell that shows a softer source, it feathers into its own plate's ancestor of that softness over the last `PLATE_EDGE_PX` px of that side (`plate-choice.ts` `feathered`, `plates.wgsl`): a sharp plate meets a soft one by a short ramp fixed in the cell, never one that changes with time, and a plate that comes in shows whole at once. A plate is drawn of a **version**: the world's frame, the
 share of the blend between it and the frame before (a keyframe) and the look (`web/src/map-version.ts`). While the world's
 frames blend there are up to six keyframes of the blend (shares 1/n, 2/n ... 1), as many as take the card a quarter of
 the blend's time (`MapView.keyCount`, from the time a plate's pixels took). The plates of a new version are drawn in the

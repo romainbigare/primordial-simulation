@@ -13,8 +13,12 @@ export interface Screen { cam: Camera; w: number; h: number; dpr: number; copies
  * across and down, the gutter outside), and how many levels coarser than asked it is. */
 export interface Source { slot: number; uv: Squares; soft: number }
 /** A cell of the screen: the plate at the depth shown, which copy of the map, the sources of its finer and coarser depths
- * and the weight of the coarser. */
-export interface Cell { at: PlateAt; copy: number; fine: Source; coarse: Source; mix: number }
+ * and the weight of the coarser; and the source it feathers into (`edge`, none: slot -1) along the sides in `feather` (`FEATHER`). */
+export interface Cell { at: PlateAt; copy: number; fine: Source; coarse: Source; mix: number; edge: Source; feather: number }
+/** The sides of a cell (a bit each in `Cell.feather`) where the cell beside it shows a softer source: west, north, east, south. */
+export const FEATHER = { west: 1, north: 2, east: 4, south: 8 } as const;
+/** The no source: the slot is -1. */
+const NO_SOURCE: Source = { slot: -1, uv: [0, 0, 1, 1], soft: Infinity };
 /** How many levels soft `cover` counts apart: 0, 1, 2, 3 or more. */
 export const SOFT_LEVELS = 4;
 /** The area `cover` finds, relative to the screen's, below which a gap is rounding. */
@@ -58,16 +62,18 @@ export function cellsInView(g: Grid, sc: Screen, depth: number): PlateAt[] {
   return visible(g, sc, depth).filter(({ at }) => { const key = `${at.x},${at.y}`; return !seen.has(key) && seen.add(key); }).map(({ at }) => at);
 }
 
-/** The source of the plate `at`: itself, or its nearest ancestor `slotOf` holds (slot -1, soft infinite: none). */
-function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null): Source {
+/** The source of the plate `at`: itself, or its nearest ancestor `slotOf` holds (slot -1, soft infinite: none); the search starts
+ * `from` levels up. */
+function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null, from = 0): Source {
   let p = at;
-  for (let up = 0; p.depth >= g.meta.depths[0]; up++, p = parentOf(p)) {
+  for (let up = 0; up < from && p.depth > g.meta.depths[0]; up++) p = parentOf(p);
+  for (let up = from; p.depth >= g.meta.depths[0]; up++, p = parentOf(p)) {
     const slot = slotOf(p);
     if (slot === null) continue;
     const size = 2 ** -up, x0 = (at.x - p.x * 2 ** up) * size, y0 = (at.y - p.y * 2 ** up) * size;
     return { slot, uv: [x0, y0, x0 + size, y0 + size], soft: up };
   }
-  return { slot: -1, uv: [0, 0, 1, 1], soft: Infinity };
+  return NO_SOURCE;
 }
 
 /** Every cell of the screen with its two sources: the cells are the plates at the finer depth the scale asks for
@@ -77,7 +83,27 @@ export function choose(g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | nul
   const lv = levelsAt(g, sc.cam.s * sc.dpr);
   return visible(g, sc, lv.fine).map(({ at, copy }) => {
     const fine = sourceOf(g, at, slotOf), coarse = lv.coarse < lv.fine ? sourceOf(g, parentOf(at), slotOf) : fine;
-    return { at, copy, fine, coarse, mix: lv.mix };
+    return { at, copy, fine, coarse, mix: lv.mix, edge: NO_SOURCE, feather: 0 };
+  });
+}
+
+/** The cells with the sides where a cell beside them shows a softer source, and the source they feather into there: their own
+ * plate's ancestor at the level of the softest of those neighbours (or the nearest above it that `slotOf` holds). A cell with no
+ * such neighbour, or no such ancestor, keeps its sides hard. */
+export function feathered(g: Grid, cells: Cell[], slotOf: (p: PlateAt) => number | null): Cell[] {
+  const soft = new Map<string, number>(), key = (c: number, x: number, y: number) => `${c},${x},${y}`;
+  for (const c of cells) soft.set(key(c.copy, c.at.x, c.at.y), activeOf(c).soft);
+  const sides: [number, number, number][] = [[FEATHER.west, -1, 0], [FEATHER.north, 0, -1], [FEATHER.east, 1, 0], [FEATHER.south, 0, 1]];
+  return cells.map(c => {
+    const own = activeOf(c).soft;
+    if (c.fine.slot < 0 || (c.mix > 0 && c.coarse.slot < 0)) return c;
+    let feather = 0, most = own;
+    for (const [bit, dx, dy] of sides) {
+      const next = soft.get(key(c.copy, c.at.x + dx, c.at.y + dy));
+      if (next !== undefined && next > own && next !== Infinity) { feather |= bit; most = Math.max(most, next); }
+    }
+    const edge = feather ? sourceOf(g, c.at, slotOf, most) : NO_SOURCE;
+    return edge.slot < 0 ? c : { ...c, edge, feather };
   });
 }
 

@@ -164,7 +164,9 @@ export const PLATE_GUTTER = 1;
 /** The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts). */
 export const PLATE_CELLS_ACROSS = 256;
 /** The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts). */
-export const PLATE_CELL_TEXELS = 4;
+export const PLATE_CELL_TEXELS = 5;
+/** The width, target px, of the band in which a cell feathers into the softer source of the cell beside it (lib/plate_cells.wgsl). */
+export const PLATE_EDGE_PX = 8.0;
 /** The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, sprite-keys.ts). */
 export const GRAZE_LEVEL = [0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0] as const;
 /** The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`. */

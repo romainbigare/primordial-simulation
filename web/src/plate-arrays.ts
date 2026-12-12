@@ -86,7 +86,7 @@ export class PlateArrays {
   /** The cells with each source that has a lit layer named by it, for the colour draw (`PlateCompose.screen`). */
   litCells(cells: Cell[]): Cell[] {
     const lit = (s: Cell['fine']) => ({ ...s, slot: this.lit(s.slot) ?? s.slot });
-    return cells.map(c => ({ ...c, fine: lit(c.fine), coarse: lit(c.coarse) }));
+    return cells.map(c => ({ ...c, fine: lit(c.fine), coarse: lit(c.coarse), edge: lit(c.edge) }));
   }
 
   /** Every side layer is free (a lost context, a new world). */

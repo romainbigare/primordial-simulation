@@ -87,7 +87,8 @@ export class PlateCompose {
       f[o] = ox + c.at.x * side * k; f[o + 1] = oy + c.at.y * side * k;
       f[o + 2] = ox + (c.at.x + 1) * side * k; f[o + 3] = oy + (c.at.y + 1) * side * k;
       f.set(c.fine.uv, o + 4); f.set(c.coarse.uv, o + 8);
-      f[o + 12] = c.fine.slot; f[o + 13] = c.coarse.slot; f[o + 14] = c.mix;
+      f[o + 12] = c.fine.slot; f[o + 13] = c.coarse.slot; f[o + 14] = c.mix; f[o + 15] = c.edge.slot;
+      f[o + 16] = c.edge.uv[0]; f[o + 17] = c.edge.uv[1]; f[o + 18] = c.edge.uv[2] - c.edge.uv[0]; f[o + 19] = c.feather;
     });
     gpu.write(into.texture, f);
     return into;

@@ -116,7 +116,9 @@ const PLATE_GUTTER = 1;
 // The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
 const PLATE_CELLS_ACROSS = 256;
 // The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
-const PLATE_CELL_TEXELS = 4;
+const PLATE_CELL_TEXELS = 5;
+// The width, target px, of the band in which a cell feathers into the softer source of the cell beside it (lib/plate_cells.wgsl).
+const PLATE_EDGE_PX = 8.0;
 // The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, sprite-keys.ts).
 const GRAZE_LEVEL_N = 13;
 const GRAZE_LEVEL = array<i32, 13>(0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0);

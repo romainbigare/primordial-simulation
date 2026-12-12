@@ -4,7 +4,7 @@
 import type { HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
 import { openSea } from './field-window';
-import { type Cell, choose, cover } from './plate-choice';
+import { type Cell, choose, cover, feathered } from './plate-choice';
 import type { Screen } from './plate-choice';
 import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
@@ -14,7 +14,8 @@ import { screenPage } from './map-plan';
  * `frame` (the least recently used plate goes first). */
 export function cellsOf(st: MapState, g: Grid, sc: Screen, version: number): Cell[] {
   const { store } = st;
-  return choose(g, sc, (p: PlateAt) => { const slot = store.best(p, version); if (slot !== null) { store.touch(slot, st.frames); st.arrays?.touch(slot, st.frames); } return slot; });
+  const slotOf = (p: PlateAt) => { const slot = store.best(p, version); if (slot !== null) { store.touch(slot, st.frames); st.arrays?.touch(slot, st.frames); } return slot; };
+  return feathered(g, choose(g, sc, slotOf), slotOf);
 }
 
 /** What the screen shows, in the area of the screen no source reaches and the area by levels soft: of the version shown. */
