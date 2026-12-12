@@ -1,0 +1,34 @@
+// The scripted gestures of the plates' streaming (test/plate-gesture.mjs): every frame covered, every source of one
+// version, no slot named that holds another plate, and the view sharp soon after rest. The table is printed. Run after
+// `npx tsc -p .`: `node --test test/plate-gesture.test.mjs`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { playAll, table } from './plate-gesture.mjs';
+
+/** The renderer's speeds, megapixels of plates a frame: a slow phone close in, a phone, a fast phone or a desktop card
+ * (a phone draws the map's full screen of 1.3 drawn megapixels in 100 ms or more, `AROUND_SLOW_MS` today); and the maps' sizes. */
+const SPEEDS = [0.05, 0.15, 0.4], SIZES = [32, 128];
+/** The least speed at which the view must be sharp soon after rest (a phone's). */
+const PHONE_MP = 0.15;
+/** The frames of a gesture that may show the root alone: those after a lost context. */
+const VEIL_MOST = 3;
+
+const results = playAll(SIZES, SPEEDS);
+console.log(table(results));
+
+test('every frame of every gesture is covered, of one version, and names only slots that hold their plate', () => {
+  for (const r of results) assert.deepEqual(r.violations, [], `${r.name} (${r.size}, ${r.mp} MP)`);
+});
+
+test('the root alone is shown for a few frames only: at the start and after a lost context', () => {
+  for (const r of results) assert.ok(r.veil <= VEIL_MOST, `${r.name} (${r.size}, ${r.mp} MP): ${r.veil} frames`);
+});
+
+test('at most one level is soft within half a second of rest, on a phone and faster cards', () => {
+  for (const r of results.filter(x => x.mp >= PHONE_MP)) assert.ok(r.over2Late < 1e-6, `${r.name} (${r.size}, ${r.mp} MP): ${r.over2Late}`);
+});
+
+test('the view is sharp again right after a gesture, on a phone and faster cards', () => {
+  for (const r of results.filter(x => x.mp >= PHONE_MP)) assert.ok(r.settleS <= 0.5, `${r.name} (${r.size}, ${r.mp} MP): ${r.settleS} s`);
+});
+

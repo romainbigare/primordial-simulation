@@ -1,0 +1,93 @@
+// The plates' slots: which layer of the plate arrays holds which plate, of which version of the world and drawn with
+// which assets; which is whole; which to give up when a new plate needs room. Pure: no GPU, no DOM.
+import { keyOf } from './ground-types';
+import { type Grid, type PlateAt, type Squares, squaresOfPlate } from './plate-grid';
+
+/** What a slot holds: the plate, the version of the world it is drawn from, the assets it is drawn with (`STALE_ASSETS`:
+ * none now alive), the frame it was last shown or made in, whether it is whole, and the layer of its lit water (null: none). */
+export interface Slot { at: PlateAt; version: number; assets: number; used: number; whole: boolean; lit: number | null }
+/** The assets of a slot a change has made stale: no number of assets alive is this. */
+export const STALE_ASSETS = -1;
+/** What a version takes of a plate's number: the plate's key is below it (`keyOf` of the deepest depth), so one number names
+ * a plate of a version. */
+const VERSION_KEY = 2 ** 30;
+
+/** The one number that names the plate `p` of `version`. */
+const placeKey = (p: PlateAt, version: number): number => version * VERSION_KEY + keyOf(p.depth, p.x, p.y);
+
+export class PlateStore {
+  private readonly slots: (Slot | null)[];
+  private readonly index = new Map<number, number>();
+  private evictions = 0;
+  /** `pinned`: whether a slot may not be given up (a plate shown, a plate whose pyramid is kept, a plate being drawn). */
+  constructor(count: number, private readonly pinned: (s: Slot) => boolean) { this.slots = new Array<Slot | null>(count).fill(null); }
+
+
+  /** The slot a slot number names, null where it holds nothing. */
+  slot(slot: number): Slot | null { return this.slots[slot] ?? null; }
+
+  /** The slot of a whole plate `p` of `version`, or null. */
+  best(p: PlateAt, version: number): number | null { return this.index.get(placeKey(p, version)) ?? null; }
+
+  /** Whether the whole plate `p` of `version` is drawn with `assets` (and not made stale). */
+  fresh(p: PlateAt, version: number, assets: number): boolean { const slot = this.best(p, version); return slot !== null && this.slots[slot]!.assets === assets; }
+
+  /** A slot to draw the plate `p` of `version` with `assets` into, at `frame`: an empty one, else the least recently used that
+   * is not pinned (and not the whole plate this one replaces, which keeps showing until the new one is whole); null where all are
+   * pinned. */
+  take(p: PlateAt, version: number, assets: number, frame: number): number | null {
+    const shown = this.best(p, version);
+    let best = -1;
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (s === null) { best = i; break; }
+      if (i !== shown && !this.pinned(s) && (best < 0 || s.used < this.slots[best]!.used)) best = i;
+    }
+    if (best < 0) return null;
+    if (this.slots[best]) { this.free(best); this.evictions++; }
+    this.slots[best] = { at: p, version, assets, used: frame, whole: false, lit: null };
+    return best;
+  }
+
+  /** The slot is whole: it shows from now, and replaces the whole plate of its place and version it was drawn again for. */
+  whole(slot: number): void {
+    const s = this.slots[slot]!, key = placeKey(s.at, s.version), before = this.index.get(key);
+    s.whole = true;
+    this.index.set(key, slot);
+    if (before !== undefined && before !== slot) this.slots[before] = null;
+  }
+
+  /** The slot is shown at `frame`. */
+  touch(slot: number, frame: number): void { this.slots[slot]!.used = frame; }
+
+  /** Mark the whole plates under `under` (squares; null: all) as drawn with assets that are gone: they show until drawn again. */
+  stale(g: Grid, under: Squares | null): PlateAt[] {
+    const out: PlateAt[] = [];
+    for (const s of this.slots) {
+      if (!s || !s.whole) continue;
+      const [x0, y0, x1, y1] = squaresOfPlate(g, s.at);
+      if (under && !(x0 < under[2] && x1 > under[0] && y0 < under[3] && y1 > under[1])) continue;
+      s.assets = STALE_ASSETS;
+      out.push(s.at);
+    }
+    return out;
+  }
+
+  /** Give up every slot of a version before `before`. */
+  retire(before: number): void { this.slots.forEach((s, i) => { if (s && s.version < before) this.free(i); }); }
+
+  /** Give up every slot. */
+  clear(): void { this.slots.forEach((_, i) => this.free(i)); }
+
+  /** The slots whole, the slots whole and pinned, and the slots given up to make room, all told. */
+  counts(): { held: number; pinned: number; evicted: number } {
+    const whole = this.slots.filter((s): s is Slot => s !== null && s.whole);
+    return { held: whole.length, pinned: whole.filter(this.pinned).length, evicted: this.evictions };
+  }
+
+  private free(slot: number): void {
+    const s = this.slots[slot];
+    if (s && this.index.get(placeKey(s.at, s.version)) === slot) this.index.delete(placeKey(s.at, s.version));
+    this.slots[slot] = null;
+  }
+}
