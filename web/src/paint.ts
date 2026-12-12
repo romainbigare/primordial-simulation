@@ -1,7 +1,7 @@
 // The field of the cover (canopy.ts, cover_field.wgsl): what the kinds of a square paint the ground with, layer by
 // layer, near and far.
 import type { Rgb } from './style';
-import { KindLook, fromScreen, seenFar, strawSeen, toScreen } from './style';
+import { KindLook, seenFar, strawSeen } from './style';
 import { K } from './kind_row';
 import { CROWN_SHADOW, FIELD, STANDS } from './layout';
 
@@ -9,8 +9,7 @@ import { CROWN_SHADOW, FIELD, STANDS } from './layout';
  * kg/m² of stems closes about two thirds of its ground). */
 const STRAW_AREA = 10;
 
-/** What a layer of the field (`FIELD`) gathers in a square: its kinds' colours as the screen shows them (a mix of colours
- * on a screen averages what it shows, not the light: style.ts `seenFar`) summed by the ground each closes with its
+/** What a layer of the field (`FIELD`) gathers in a square: its kinds' colours in light (style.ts `seenFar`) summed by the ground each closes with its
  * leaves (what is seen of it), that ground, the ground they cover, the ground they leave, the ground their leaves
  * leave open, the shadow they cast (the plants a m² times their shadow's area), their heights, rooted shares, roots'
  * needs and marks' widths summed by the ground each covers, and its first kind: the one first in the order of starting
@@ -40,7 +39,7 @@ export class Paint {
       return;
     }
     const rgb = this.rgb;
-    rgb[0] += closes * toScreen(c[0]); rgb[1] += closes * toScreen(c[1]); rgb[2] += closes * toScreen(c[2]);
+    rgb[0] += closes * c[0]; rgb[1] += closes * c[1]; rgb[2] += closes * c[2];
     this.seen += closes;
     this.covered += covers;
     this.tall += covers * height;
@@ -58,14 +57,14 @@ export class Paint {
    * it covers, and that share; of its first kind (`firstAt`, if any), its part of that. */
   put(out: Float32Array, at: number, firstAt?: number, restAt?: number): void {
     const cover = 1 - this.bare, n = Math.max(this.covered, 1e-9), seen = Math.max(this.seen, 1e-9);
-    this.rgb.forEach((v, q) => { out[at + q] = fromScreen(v / seen) * cover; });
+    this.rgb.forEach((v, q) => { out[at + q] = (v / seen) * cover; });
     out[at + 3] = cover;
     if (firstAt === undefined || restAt === undefined) return;
     const share = this.first.covers / n, rest = this.seen - this.first.closes;
     this.first.rgb.forEach((v, q) => { out[firstAt + q] = v * share * cover; });
     out[firstAt + 3] = share * cover;
-    // The rest's colour, as the screen shows its kinds (the sum of all less the first's).
-    this.rgb.forEach((v, q) => { out[restAt + q] = rest > 1e-9 ? fromScreen(Math.max(v - this.first.closes * toScreen(this.first.rgb[q]), 0) / rest) * (1 - share) * cover : 0; });
+    // The rest's colour in light (the sum of all less the first's).
+    this.rgb.forEach((v, q) => { out[restAt + q] = rest > 1e-9 ? Math.max(v - this.first.closes * this.first.rgb[q], 0) / rest * (1 - share) * cover : 0; });
     out[restAt + 3] = (1 - share) * cover;
   }
 
