@@ -61,10 +61,12 @@ fn stone_sprites() -> bool { return true; }
 // they are, else an angular rock (sprites.wgsl), `2 r` wide, sunk `sunk` of its height (cut off at the ground), what
 // shows of it about its centre (so it stays inside the cell that holds it), over its shadow; it keeps its sprite's light about the sprite's mean (its
 // coarsest level over its cover there) and `STONE_HUE` of its own colour, the rest its bed's; wet as the stones are (`wet_stone`), and snow
-// on its lit upper faces as on the things (`SNOW_CAP`).
+// on its lit upper faces as on the things (`SNOW_CAP`); in the water `water` (stone.wgsl `stone_face`).
 const STONE_HUE = 0.3; const STONE_ROUND = vec2f(1.0, 1.2);
-fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows: f32, tone: vec3f) -> vec4f {
+fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed: vec3f, water: Awash) -> vec4f {
   let r = s.small * p.r;
+  let shows = shows_all * stone_seen(2.0 * r, water);
+  let tone = stone_own(tone_bed, p);
   let v = p.v / r;
   let shade = STONE_SHADOW * (1.0 - smoothstep(0.6, 1.1, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
   let w = lowbias_mix(p.x);
@@ -73,13 +75,15 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows: f32, tone: vec3f
   let h = wide * model_h(k) / model_w(k);
   let uv = vec2f(p.v.x / wide + 0.5, 0.5 * (1.0 - s.sunk) + p.v.y / h);
   var a = 0.0;
+  var rho = 0.0;
   var t = vec4f(0.0);
   if (all(uv >= vec2f(0.0)) && uv.x <= 1.0 && uv.y <= 1.0 - s.sunk) {
     t = model_texel(k, uv, e / wide);
     // What shows of it rounded at the corners of its box (`STONE_ROUND`): the rendered stones fill their boxes, cut
     // flat where they meet the ground.
     let q = (uv - vec2f(0.5, 0.5 * (1.0 - s.sunk))) / vec2f(0.5, 0.5 * (1.0 - s.sunk));
-    a = t.a * (1.0 - smoothstep(STONE_ROUND.x, STONE_ROUND.y, length(q)));
+    rho = length(q);
+    a = t.a * (1.0 - smoothstep(STONE_ROUND.x, STONE_ROUND.y, rho));
   }
   var dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
@@ -88,7 +92,7 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows: f32, tone: vec3f
   let lit = dot(t.rgb, LUMA) / max(mean, 1e-4);
   var rgb = mix(tone * lit, t.rgb * dot(tone, LUMA) / max(mean, 1e-4), STONE_HUE);
   let cap = s.snow * smoothstep(0.7, 0.35, uv.y) * smoothstep(0.8, 1.3, lit);
-  rgb = mix(wet_stone(rgb, lit, s.wet, s.worn), SNOW * clamp(lit, 0.75, 1.1), SNOW_CAP * cap);
+  rgb = mix(stone_face(rgb, lit, s, rho, wide, water, e), SNOW * clamp(lit, 0.75, 1.1), SNOW_CAP * cap);
   return mix(dst, vec4f(rgb, 1.0), a * shows);
 }
 

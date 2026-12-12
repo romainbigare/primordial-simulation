@@ -9,7 +9,8 @@
 // stones give the ground. A stone of a size is `STONE_SIZES` of it across, the small ones the more often (the draw to
 // the power 1.5), and lies anywhere in its cell that holds it whole, with its shadow: a small one far from the cell's
 // middle, so no rows show. A stone stands `STONE_TOP` of its radius high (the snow buries it by that); it and its
-// shadow lie within `STONE_REACH` of its radii of its centre.
+// shadow lie within `STONE_REACH` of its radii of its centre. Each stone has its own hue and lightness, within the
+// marks' spread of its bed's (style.wgsl `vary`).
 const STONE_TOP = 0.75; const STONE_SHADOW = 0.45; const STONE_SHADOW_REACH = 0.4; const STONE_TONE = 1.15;
 const STONE_OCTAVES = 4; const STONE_STEP = 2.2; const STONE_FEW = 0.5; const STONE_RARE = 0.2;
 const STONE_GAP = 3.0; const STONE_SIZES = vec2f(0.55, 1.45); const STONE_REACH = 1.6;
@@ -23,9 +24,11 @@ const STONE_MOST_M = 4.5;
 const STONE_SPECK_LIGHT = vec2f(0.65, 1.3); const STONE_SPECK_SHADE = 0.5;
 
 // A stone of the stones `s` (`placed`) as a speck, seen at `e` m a pixel, over `out` (its colour times its coverage,
-// and that coverage), as strongly as `shows`, of the bed's tone `tone`.
-fn stone_speck(out: vec4f, p: Placed, s: Stony, e: f32, shows: f32, tone: vec3f) -> vec4f {
+// and that coverage), as strongly as `shows`, of the bed's tone `tone`, in the water `w`.
+fn stone_speck(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed: vec3f, w: Awash) -> vec4f {
   let r = s.small * p.r;
+  let shows = shows_all * stone_seen(2.0 * r, w);
+  let tone = stone_own(tone_bed, p);
   let v = p.v / r;
   let d = length(v);
   let shade = STONE_SPECK_SHADE * STONE_SHADOW * (1.0 - smoothstep(0.6, 1.1, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
@@ -33,7 +36,7 @@ fn stone_speck(out: vec4f, p: Placed, s: Stony, e: f32, shows: f32, tone: vec3f)
   let dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
   let lit = clamp(dome_lambert(v) / LIGHT.z, STONE_SPECK_LIGHT.x, STONE_SPECK_LIGHT.y);
-  return mix(dst, vec4f(wet_stone(tone * lit, lit, s.wet, s.worn), 1.0), a * shows);
+  return mix(dst, vec4f(stone_face(tone * lit, lit, s, d, 2.0 * r, w, e), 1.0), a * shows);
 }
 
 // A wet stone is darker: water fills the pores of its face, and light that would scatter back from the dry grains goes
@@ -49,6 +52,46 @@ const WET_STONE_DARK = 0.55; const WET_GLOSS = 0.35; const GLOSS_LIT = vec2f(1.0
 fn wet_stone(rgb: vec3f, lit: f32, wet: f32, worn: f32) -> vec3f {
   let dry = mix(rgb, vec3f(dot(rgb, LUMA) * 1.6), DRY_PALE * (0.5 + 0.5 * worn) * (1.0 - wet));
   return dry * (1.0 - WET_STONE_DARK * wet) + WET_GLOSS * wet * smoothstep(GLOSS_LIT.x, GLOSS_LIT.y, lit) * SKY;
+}
+
+// Stones in water. A stone is a dome that stands `STONE_STANDS` of its width high out of its bed. Water `depth` m deep
+// (0: none, dry ground) over it cuts the dome at a line: its top above the line is dry and pale (`wet_stone`), a band
+// of `WATERLINE_BAND` of its radius (at least a pixel) under the dry top is wet and `WATERLINE_DARK` darker (the water
+// wets it up to the line), and a ring of `WATERLINE_RING` of its radius where the line lies catches the sky to
+// `WATERLINE_GLINT` (the meniscus; not on a stone under `STONE_RING_PX.x` pixels across, all from `.y`). Below the line the face is seen through the water over it, `STONE_VEIL` a metre
+// of its colour (Beer-Lambert's law, the water's colour taking over); a stone under water too deep to show it, by
+// `STONE_UNDER` of its colour, is not drawn.
+const STONE_STANDS = 0.3; const STONE_VEIL = 4.0; const STONE_UNDER = 0.02;
+const STONE_RING_PX = vec2f(8.0, 24.0); const WATERLINE_BAND = 0.08; const WATERLINE_DARK = 0.3; const WATERLINE_RING = 0.035; const WATERLINE_GLINT = 0.3;
+// The water over a bed's stones: its depth, m, and its colour (linear) there.
+struct Awash { depth: f32, rgb: vec3f }
+const DRY = Awash(0.0, vec3f(0.0));
+
+// How much of a stone `width` m across shows through the water `w` over its bed, 0..1: all of it where its top stands out.
+fn stone_seen(width: f32, w: Awash) -> f32 { return exp(-STONE_VEIL * max(w.depth - STONE_STANDS * width, 0.0)); }
+
+// The colour of the face of a stone `width` m across, of colour `rgb` when dry and lit `lit` times flat ground, at `rho` (0 at
+// its middle, 1 at its edge) of the way out from its middle, seen at `e` m a pixel, in the water `w`: the stone's wet look
+// (`wet_stone`) of its stones `s` where it lies in water, as `STONE_STANDS` and the water's depth cut it.
+fn stone_face(rgb: vec3f, lit: f32, s: Stony, rho: f32, width: f32, w: Awash, e: f32) -> vec3f {
+  if (w.depth <= 0.0) { return wet_stone(rgb, lit, s.wet, s.worn); }
+  let height = STONE_STANDS * width;
+  let line = rho - sqrt(max(1.0 - pow(w.depth / height, 2.0), 0.0));
+  let soft = max(WATERLINE_BAND, 2.0 * e / width);
+  let wet = smoothstep(-2.0 * soft, -soft, line);
+  let band = wet - smoothstep(-soft, 0.0, line);
+  let over = max(w.depth - height * sqrt(max(1.0 - rho * rho, 0.0)), 0.0);
+  let ring = (1.0 - smoothstep(0.0, max(WATERLINE_RING, 2.0 * e / width), abs(line))) * select(0.0, 1.0, w.depth < height) * ease(STONE_RING_PX.x * e, STONE_RING_PX.y * e, width);
+  var face = wet_stone(rgb, lit, wet, s.worn) * (1.0 - WATERLINE_DARK * band);
+  face = mix(face, w.rgb, 1.0 - exp(-STONE_VEIL * over));
+  return mix(face, SKY, WATERLINE_GLINT * ring);
+}
+
+// The colour of a stone of the bed's tone `tone`: its own hue and lightness within the spread of the marks'
+// (style.wgsl `vary`), from the stone `p`'s own random word.
+fn stone_own(tone: vec3f, p: Placed) -> vec3f {
+  let w = lowbias_mix(p.x);
+  return vary(tone, vec2f(f32((w >> 12u) & 1023u), f32((w >> 22u) & 1023u)) / 1023.0);
 }
 
 // What makes the stones of a place: the share of the cells that hold one; the largest's size, m, which sets where
@@ -92,19 +135,20 @@ fn placed(size: f32, density: f32, o: i32, l: i32, k: i32, shift: vec2f) -> Plac
   return Placed(f32(x & 1023u) / 1024.0 < density, x, r, select(v, vec2f(0.8 * v.x - 0.6 * v.y, 0.6 * v.x + 0.8 * v.y), l == 1), smoothstep(0.0, CELL_INSIDE, edge));
 }
 
-// The stones `s` at least `least` m large at the pixel, seen at `e` m a pixel, of bed `bed` (linear, unlit), stream `k` of
-// the world's random numbers: their colour times their coverage (with the shadow they throw as black), and that
-// coverage.
-fn stones(e: f32, s: Stony, least: f32, bed: vec3f, k: i32) -> vec4f {
+// The stones `s` at the pixel, seen at `e` m a pixel, in the water `w` (`DRY`: none), of bed `bed` (linear, unlit), stream
+// `k` of the world's random numbers: their colour times their coverage (with the shadow they throw as black), and that
+// coverage. Stones too small to show one by one count as a tone where they stand out of the water.
+fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
   var out = vec4f(0.0);
   if (s.density <= STONES_LEAST || s.size <= 0.0) { return out; }
   let tone = bed * STONE_TONE;
   let snow_m = s.snow * s.snow_m;
+  let least = w.depth / STONE_STANDS;
   var size = s.size / pow(STONE_STEP, f32(STONE_OCTAVES - 1));
   // The smallest first, the larger over them.
   for (var o = rolled(STONE_OCTAVES) - 1; o >= 0; o--) {
     let density = stones_held(s, o);
-    // Out of the water, where it stands in a channel's.
+    // Out of the water, where it stands in a channel's: the share of the stones too small to show one by one that stand out of it.
     var stands = 1.0;
     if (least > 0.0) { stands = ease(least, 1.5 * least, s.small * size); }
     // Drawn one by one from a speck's size (`SPECK_PX`), as its sprite from a thing's (draw.wgsl `as_thing`);
@@ -116,16 +160,16 @@ fn stones(e: f32, s: Stony, least: f32, bed: vec3f, k: i32) -> vec4f {
     let high = STONE_TOP * (1.0 - s.sunk);
     let mean = 2.0 * density * stands * above_snow(snow_m, high * 0.5 * s.small * size) * PI * 0.25 * 0.7 * s.small * s.small / (STONE_GAP * STONE_GAP) * (1.0 - one);
     out = mix(out, vec4f(wet_stone(tone, 1.0, s.wet, s.worn), 1.0), mean);
-    if (one > 0.0 && stands > 0.0 && density > 0.0) {
+    if (one > 0.0 && density > 0.0 && stone_seen(STONE_SIZES.y * s.small * size, w) > STONE_UNDER) {
       for (var l = 0; l < 2; l++) {
         let p = placed(size, density, o, l, k, vec2f(0.0));
         let r = s.small * p.r;
         if (!p.held || dot(p.v, p.v) > STONE_REACH * STONE_REACH * r * r) { continue; }
         // Under snow deeper than it is tall, a stone does not show.
-        let shows = stands * above_snow(snow_m, high * r);
+        let shows = above_snow(snow_m, high * r);
         if (shows <= 0.0) { continue; }
-        if (near > 0.0) { out = stone_sprite(out, p, s, e, near * shows, tone); }
-        if (one > near) { out = stone_speck(out, p, s, e, (one - near) * shows, tone); }
+        if (near > 0.0) { out = stone_sprite(out, p, s, e, near * shows, tone, w); }
+        if (one > near) { out = stone_speck(out, p, s, e, (one - near) * shows, tone, w); }
       }
     }
     size *= STONE_STEP;
@@ -140,7 +184,8 @@ fn stones(e: f32, s: Stony, least: f32, bed: vec3f, k: i32) -> vec4f {
 // that cell's edge (`Placed.inside`), so no wake ends on a cell's straight side.
 const WAKE_LONG = 1.1; const WAKE_SPREAD = 0.45; const WAKE_EDDY = 0.8; const CUSHION = 1.15; const WAKE_RIPPLE = 0.7;
 
-// The white water at the pixel, seen at `e` m a pixel, about the stones `s` at least `least` m large (`stones`, stream `k`)
+// The white water at the pixel, seen at `e` m a pixel, about the stones `s` at least `least` m large (`STONE_STANDS` of the
+// water's depth: the stones that stand out of it; `stones`, stream `k`)
 // in a flow that runs `down` (a unit vector), 0..1: each stone's the same stone `stones` draws, found from a point up
 // the flow.
 fn wake(e: f32, s: Stony, least: f32, down: vec2f, k: i32) -> f32 {

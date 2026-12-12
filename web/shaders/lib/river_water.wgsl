@@ -2,12 +2,24 @@
 // coats the stones under running water, and a bed sends back about 5% of the light against about 20% for soaked sand
 // (Legleiter and others 2004; from memory).
 const BED_FILM = 0.3;
-// A stone of the bed stands out of the water where it is `STONE_STANDS` of its size taller than the water is deep;
+// A stone of the bed stands out of the water where its height (stone.wgsl `STONE_STANDS`) is more than the water is deep;
 // fast water breaks white on it and trails `WAKE` of white water down the flow behind it (stone.wgsl `wake`).
-const STONE_STANDS = 0.3; const WAKE = 0.45;
-// A stone that stands in the water sits in its bed: its foot lies under the water and the spray and film of the flow
-// wet it, so it takes `STONE_WATERED` of the water's colour over it.
+const WAKE = 0.45;
+// The light pass's moving light (the waves' and the foam's) plays over `STONE_WATERED` of the face of a stone in the water: the
+// part of it under the surface and its wet foot.
 const STONE_WATERED = 0.35;
+
+// A stream's bed is a mosaic of pebbles too small to be drawn one by one: its tone varies by up to `GRAVEL_PATCH_TONE` over
+// patches `GRAVEL_PATCH_M.x` across, and finer by `GRAVEL_PATCH_FINE` of that over `GRAVEL_PATCH_M.y` (each only where a pixel shows it).
+const GRAVEL_PATCH_M = vec2f(0.3, 0.1); const GRAVEL_PATCH_TONE = 0.4; const GRAVEL_PATCH_FINE = 0.7; const GRAVEL_PATCH_STREAM = 360;
+fn gravel_patches(e: f32) -> f32 {
+  var tone = 1.0;
+  let coarse = shows_at(GRAVEL_PATCH_M.x, e);
+  if (coarse > 0.0) { tone += GRAVEL_PATCH_TONE * coarse * noise_l(lat_turned(GRAVEL_PATCH_M.x, vec2f(0.0)), GRAVEL_PATCH_STREAM).x; }
+  let fine = shows_at(GRAVEL_PATCH_M.y, e);
+  if (fine > 0.0) { tone += GRAVEL_PATCH_FINE * GRAVEL_PATCH_TONE * fine * noise_l(lat_turned(GRAVEL_PATCH_M.y, vec2f(0.0)), GRAVEL_PATCH_STREAM + 1).x; }
+  return tone;
+}
 
 // The surface of running water (Spots.flow: how broken it is, its white water, how fast it runs): a riffle breaks white
 // only where it is both broken past `RIFFLE_WHITE` and shallow, under `RIFFLE_SHALLOW` of its middle's depth, there over up
@@ -51,7 +63,7 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   if (styled()) {
     // In the style the bed takes the light the waves focus on it in the shallows, and the water is coloured by what it
     // holds and by its bed's shape: light shallows over the bed's stones, a dark deep thread, a light wash at its edge.
-    let bed = BED_SHOWN * soaked_bed * mix(1.0, surf.caustic, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
+    let bed = BED_SHOWN * wet_gravel(soaked_bed) * gravel_patches(p.e) * mix(1.0, surf.caustic, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
     let o = inland_optics(p.t, p.grain.z, p.load);
     water = painted_through(bed, river_seen(p.depth, mix(MEAN_REL, w.x, shaped), p.e), surf.g * calm, surf.hidden * calm, o) * (1.0 + EDGE_LIGHT * w.y);
   }
@@ -60,13 +72,13 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   var moves = select(0.0, (1.0 + EDGE_LIGHT * w.y) * (1.0 - surf.foam), styled());
   // The stones that stand out of it.
   if (stones_seen) {
-    let st = stones(p.e, s, least, p.bed, 61 + 8);
-    water = mix(water, mix(st.rgb / max(st.a, 1e-4), water, STONE_WATERED), st.a);
+    let st = stones(p.e, s, Awash(p.depth, water), p.bed, 61 + 8);
+    water = mix(water, st.rgb / max(st.a, 1e-4), st.a);
     moves *= 1.0 - st.a * (1.0 - STONE_WATERED);
     // The blocks of a steep reach: the scree's own (colour_ground.wgsl `ground_of`), where they stand out of the water.
     if (p.blocks > 0.0) {
-      let block = stones(p.e, fallen, least, p.bed, 61);
-      water = mix(water, mix(block.rgb / max(block.a, 1e-4), water, STONE_WATERED), block.a);
+      let block = stones(p.e, fallen, Awash(p.depth, water), p.bed, 61);
+      water = mix(water, block.rgb / max(block.a, 1e-4), block.a);
       moves *= 1.0 - block.a * (1.0 - STONE_WATERED);
     }
   }

@@ -15,12 +15,14 @@
 const POOL_MSS = 0.003; const RIFFLE_MSS = 0.045;
 const FLOW_CYCLE_M = 2.0; const FLOW_CYCLES = 716.0; const PACE_ROUGH = 1.0; const PACE_FAST = 2.0; const FLOW_COPY_M = vec2f(1.37, 2.71);
 const FOAM_SOFT = 0.12; const FOAM_TONE = 0.6;
-// White water is broken water that the flow draws out: each cell of the lace is drawn smeared `FOAM_SMEAR_M` m down the flow
-// (`FOAM_TAPS` reads along it, each its share of the foam, so the mean share stays `white`) and its edge across the flow
+// White water is broken water that the flow draws out: each cell of the lace is drawn smeared down the flow, `FOAM_SMEAR_M` m
+// long, or `FOAM_SMEAR_PX` pixels where that is shorter (a streak longer than the lace's cells in pixels averages their
+// holes away: close up the lace keeps its gaps) (`FOAM_TAPS` reads along it, each its share of the foam, so the mean share
+// stays `white`) and its edge across the flow
 // lies soft over `FOAM_EDGE_M` m either side, the width of the film of its bubbles' last rows. The lace's edge is also
 // moved by the finer lace (`foam_fine`, cells `FOAM_FINE_M`) by up to `FOAM_FINE_CUT` of the lace's value, so its edge is
 // ragged as a bubble raft's is, not a smooth blot.
-const FOAM_SMEAR_M = 1.2; const FOAM_TAPS = 9; const FOAM_EDGE_M = 0.04; const FOAM_FINE_CUT = 0.3;
+const FOAM_SMEAR_M = 1.2; const FOAM_SMEAR_PX = 12.0; const FOAM_TAPS = 9; const FOAM_EDGE_M = 0.04; const FOAM_FINE_CUT = 0.3;
 // The share of the water that foam of share `white` covers at `e` m a pixel, with the foam's light, over the lace slid `drift`
 // m, running `down` (a unit vector): both -1 where the lace is finer than a few pixels (its mean, `white`, is the foam).
 fn foam_lace(e: f32, drift: vec2f, down: vec2f, white: f32) -> vec2f {
@@ -31,7 +33,7 @@ fn foam_lace(e: f32, drift: vec2f, down: vec2f, white: f32) -> vec2f {
   var share = smoothstep(cut - FOAM_SOFT, cut + FOAM_SOFT, foam_read(e, drift - across).x)
     + smoothstep(cut - FOAM_SOFT, cut + FOAM_SOFT, foam_read(e, drift + across).x);
   for (var k = 0; k < rolled(FOAM_TAPS); k++) {
-    let along = down * (FOAM_SMEAR_M * (f32(k) / f32(FOAM_TAPS - 1) - 0.5));
+    let along = down * (min(FOAM_SMEAR_M, FOAM_SMEAR_PX * e) * (f32(k) / f32(FOAM_TAPS - 1) - 0.5));
     share += smoothstep(cut - FOAM_SOFT, cut + FOAM_SOFT, foam_read(e, drift - along).x);
   }
   return vec2f(share / f32(FOAM_TAPS + 2), middle.y);
