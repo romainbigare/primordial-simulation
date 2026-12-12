@@ -581,7 +581,7 @@ water's light that shows through the plant cover drawn over it (the cover blends
 shadow darkens the change, a crown hides it); the plate is not drawn again. The light is drawn into a layer of the plates' colour array of its own (`PlateArrays.takeLit`), which the screen shows in place of the plate. Both read the same function of the same bytes, so a plate drawn at a time and the plate moved to that time
 agree; so the pass reads the wind each plate was drawn with, never a later frame's (`land.ts` `stillBinds`). The plates in view that hold moving water are lit in one job when their light is older than a step (`beatJob`, `web/src/map-jobs.ts`): while the world plays and
 its versions fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
-the page is hidden, no moving water is in view or the card cannot keep up (`WaterPace`, `pace.ts`). The animals' beat follows the same rule: while a body that steps is at least 12 pixels long the live layer beats at up to 30 a second, stepped down by the time a beat takes (`GaitPace`, `pace.ts`); where no body moves it beats when the next key begins or ends; where the map is drawn at fewer pixels than the screen's it beats at the slowest step (`creatures.ts` `moving`, `slow`).
+the page is hidden, no moving water is in view or the card cannot keep up (`WaterPace`, `pace.ts`). The live layer has one pace: while any layer of it moves (`LiveNeed.moves`: a body steps, a fire burns, a path pulses, a flood runs) the map is composed at every frame of it, 60 a second, stepped down to 30 and 20 where the frames come late (`LivePace`, `pace.ts`); where nothing moves it is composed when the soonest layer says it changes (`LiveNeed.nextMs`).
 
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
 program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),
@@ -630,9 +630,7 @@ size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-mo
 cover it, the shadows laid there). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
 trees whose foot lies as far south as its own. While a version fades in over another, the depth is the newer one's:
 a depth is a number and cannot be blended, and the newer version is the one the slow layer ends on. The live layer runs
-only while a thing of it is in view and moving; it then redraws only itself over the plates it keeps, at a beat of the
-page's one real-time timer (`web/src/ticks.ts`), and only where the map is drawn at the screen's own pixels, but for an
-event the player set going (a flood's course, `LiveLayer.always`), which moves on a slow card too. A frame is composed in this order: the plates, the water's light
+only while a layer of it moves or is due (`LivePass.need`), at a beat of the page's one real-time timer (`web/src/ticks.ts`). A frame is composed in this order: the plates, the water's light
 over them (`beat.ts`), then the live layer, read against the depth of the plates. Flames are drawn by the
 live layer alone. The lines (the treks and the paths, `web/src/lines.ts`, `web/shaders/lines.wgsl`) are one more layer of it, drawn last: one draw of
 one quad a segment, from a small data texture written only when the set of lines changes (the places are metres, so a pan or a zoom writes nothing), a mitre at

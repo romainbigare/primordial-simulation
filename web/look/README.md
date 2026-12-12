@@ -176,7 +176,7 @@ none does.
 ### Making a layer
 
 The layers are a table, `LAYERS` in `web/look/bench/layers.ts`: `{ name, programs, fill(scene, ctx) }`. `fill` returns the page's own `LiveLayer`
-(`live-pass.ts`: `prepare(frame)`, `draw(pass)`, `moving()`), made from the scene's plain data, or null where the scene gives it nothing. The bench draws
+(`live-pass.ts`: `frame(f)` (says what it needs), `draw(pass)`), made from the scene's plain data, or null where the scene gives it nothing. The bench draws
 the layers in the table's order, first under, over the background, at the real time it holds the page's clock at (`between.hold`), and waits for the
 programs in `programs` to be made. To add a program (the lines `lines.wgsl`; the signs `signs.wgsl` were added so, `web/look/bench/signs.ts`), one small file:
 
