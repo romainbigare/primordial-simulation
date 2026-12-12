@@ -2,7 +2,7 @@
 // each stands, and how a kind's groups of plants are set out on them as marks.
 import { clamp } from './earth';
 import { K } from './kind_row';
-import { COVER_LATTICES, STAND } from './layout';
+import { CLOSED_MOST, COVER_LATTICES, STAND } from './layout';
 
 /** The side of a cell of each lattice of marks, m: one mark a cell at most. A mark reaches at most `REACH` cells from its
  * cell, so it is drawn at most twice that many sides across; a kind is drawn on the lattices whose side is nearest its
@@ -29,12 +29,6 @@ const SPRITE_WIDER = 1.6;
 const BUSH_GROW = 2.5;
 /** A plant's size differs from its place on its kind's sizes by up to this share either way (lib/mark_kinds.wgsl `SIZES`). */
 const SIZE_SPREAD = 0.3;
-/** A stand's crowns share its canopy and touch; the marks' places are random, so crowns each as wide as the ground it
- * holds overlap and leave gaps. Marks whose crowns sum to x of the ground cover 1 - e^-x of it: a stand that closes the
- * share c of its ground draws each crown's area -ln(1 - c) / c times as large, so the ground its crowns cover together,
- * overlaps counted once, is the stand's (c at most this; a mark no wider than its lattice lets it reach, and more of
- * them where it would be wider). */
-const CLOSED_MOST = 0.95;
 
 /** How many plants across a mark of a group of plants `height` m tall is, of a kind whose plants are trees from `from`
  * m (style.ts `treeFrom`): `BUSH_GROW` as far as its marks are bushes, each mark by its own size (`SIZE_SPREAD`), so the

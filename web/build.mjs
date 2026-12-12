@@ -22,7 +22,11 @@ const paths = (await build({ entryPoints: ['dist/.js/path-worker.js'], bundle: t
 const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
 // The animals baked (textures/animals.json, written by the bake tool: animal-form.ts).
 const animals = JSON.parse(readFileSync('textures/animals.json', 'utf8'));
-// The page's build as `PAGE_BUILD` (debug.ts): the git commit, marked `+changes` where the work tree differs from it.
+// The page's version: the number of the page's build from main (`PAGE_VERSION`, the run's number, set by
+// .github/workflows/pages.yml), shown on the loading screen; `dev` for a build made anywhere else.
+const version = process.env.PAGE_VERSION ? `v${process.env.PAGE_VERSION}` : 'dev';
+// The page's build as `PAGE_BUILD` (debug.ts): the version and the git commit, marked `+changes` where the work tree
+// differs from it.
 const commit = (() => {
   try { return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim() + (execSync('git status --porcelain', { encoding: 'utf8' }).trim() ? '+changes' : ''); }
   catch { return 'unknown'; }
@@ -56,9 +60,10 @@ for (const n of modules) {
     declared.set(name, n);
   }
 }
-const js = [`const PAGE_BUILD = ${JSON.stringify(commit)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, bundled.outputFiles[0].text].join('\n');
+const js = [`const PAGE_BUILD = ${JSON.stringify(`${version} ${commit}`)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, bundled.outputFiles[0].text].join('\n');
 // The page with `before` ahead of the modules' script (which reads what comes before it as it runs).
 const page = before => readFileSync('index.html', 'utf8')
+  .replace('<!--VERSION-->', version)
   .replace('<!--CSS-->', () => `<style>\n${readFileSync('style.css', 'utf8')}</style>`)
   .replace('<!--JS-->', () => `${before}<script type="text/plain" id="worker-src">\n${worker}<\/script>\n<script type="text/plain" id="tiles-src">\n${tiles}<\/script>\n<script type="text/plain" id="detail-src">\n${detail}<\/script>\n<script type="text/plain" id="path-src">\n${paths}<\/script>\n<script>\n(() => {\n${js}\n})();\n</script>`);
 const html = page('');

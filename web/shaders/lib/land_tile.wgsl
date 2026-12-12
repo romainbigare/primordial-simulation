@@ -33,6 +33,11 @@ fn ponds_of_texels(a4: array<vec4f, 4>, bilinear: vec4f) -> vec3f {
   return vec3f(high, dot(bilinear, wet), pond4[highest].y);
 }
 
+// A distance changes by at most the step taken (the distance to a set of lines is 1-Lipschitz), so the slope of a
+// distance has length 1 at most. Where one of the four texels about a point holds none (`NO_LINE_M` away), their blend
+// differs by far more than the texels' spacing, and the slope it gives is cut to that limit.
+fn lipschitz(slope: vec2f) -> vec2f { return slope / max(length(slope), 1.0); }
+
 // The place along the channel: the nearest texel's (`corner`), blended with those of the others that hold the same
 // stretch of the line (their places taken the short way round the length they are kept modulo).
 // (In a draw from afar (draw.wgsl `least_e`), where no bed's shape shows, `shaped` is false: the nearest texel's as it
@@ -49,6 +54,34 @@ fn along_of_texels(a4: array<vec4f, 4>, corner: i32, bilinear: vec4f, texel: f32
     along = own + line.x / line.y;
   }
   return along;
+}
+
+// Of the four texels about a point, those that hold the line of the nearest texel `corner`'s channel: 1 each, 0 where
+// a texel holds the line of another channel, whose distance differs from the nearest's by more than a step between the
+// texels can (`SAME_LINE_TEXELS`; the distance to a line is 1-Lipschitz). A texel that holds no line (`NO_LINE_M` away)
+// stays, so a channel's end fades as it did.
+fn same_line_of(raw: vec4f, corner: i32, texel: f32) -> vec4f {
+  let near = raw[corner];
+  let apart = (abs(raw - vec4f(near)) > vec4f(SAME_LINE_TEXELS * texel)) & (raw < vec4f(NO_LINE_M)) & vec4(near < NO_LINE_M);
+  return select(vec4f(1.0), vec4f(0.0), apart);
+}
+
+// The lowest and the highest of the values `v` of the four texels that are `held`.
+fn range_held(v: vec4f, held: vec4f) -> vec2f {
+  let low = select(vec4f(1e30), v, held > vec4f(0.0));
+  let high = select(vec4f(-1e30), v, held > vec4f(0.0));
+  return vec2f(min(min(low.x, low.y), min(low.z, low.w)), max(max(high.x, high.y), max(high.z, high.w)));
+}
+
+// The values `v` of the four texels blended over those `held` (`same_line_of`) by their bilinear shares at `f`, and its
+// slopes across the texels east and south (per texel): x the value, yz the slopes.
+fn blend_held(v: vec4f, held: vec4f, f: vec2f) -> vec3f {
+  let share = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) * held;
+  let east = vec4f(-(1.0 - f.y), 1.0 - f.y, -f.y, f.y) * held;
+  let south = vec4f(-(1.0 - f.x), -f.x, 1.0 - f.x, f.x) * held;
+  let all = dot(share, vec4f(1.0));
+  let value = dot(share, v) / all;
+  return vec3f(value, (dot(east, v) - value * dot(east, vec4f(1.0))) / all, (dot(south, v) - value * dot(south, vec4f(1.0))) / all);
 }
 
 // The ground of layer `layer` at `at`, m from the map's north-west corner, blended between the texels' centres (its
@@ -69,21 +102,22 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let top = mix(c00, c10, f.x);
   let bottom = mix(c01, c11, f.x);
   let o = mix(top, bottom, f.y);
-  // The channel's signed distance blended across its line (exact for a straight one), unless the four texels hold more
-  // than one channel; its slope, and the distance itself.
+  // The channel's signed distance blended across its line (exact for a straight one) over the texels that hold the
+  // nearest texel's channel; its slope, and the distance itself.
   let raw = vec4f(c00.w, c10.w, c01.w, c11.w);
+  let corner = select(0, 1, f.x > 0.5) + select(0, 2, f.y > 0.5);
+  let held = same_line_of(raw, corner, texel);
   var sd = raw;
-  let lo = min(min(sd.x, sd.y), min(sd.z, sd.w));
-  let hi = max(max(sd.x, sd.y), max(sd.z, sd.w));
+  let range = range_held(sd, held);
+  let lo = range.x;
+  let hi = range.y;
   if (lo < 0.0 && hi > 0.0 && hi - lo > SAME_LINE_TEXELS * texel) { sd = abs(sd); }
-  let sx = mix(sd.x, sd.y, f.x);
-  let sy = mix(sd.z, sd.w, f.x);
-  let full = mix(sx, sy, f.y);
-  let full_slope = vec2f(mix(sd.y - sd.x, sd.w - sd.z, f.y), sy - sx) / texel;
+  let blended = blend_held(sd, held, f);
+  let full = blended.x;
+  let full_slope = blended.yz / texel;
   // The channel's sample of the texel nearest the point.
   let a4 = array<vec4f, 4>(textureLoad(areas, a, layer, 0), textureLoad(areas, vec2i(b.x, a.y), layer, 0), textureLoad(areas, vec2i(a.x, b.y), layer, 0), textureLoad(areas, b, layer, 0));
   let at4 = array<vec2i, 4>(a, vec2i(b.x, a.y), vec2i(a.x, b.y), b);
-  let corner = select(0, 1, f.x > 0.5) + select(0, 2, f.y > 0.5);
   let channel = sample_of(at4[corner], t.x, t.yz, i32(a4[corner].x + 0.5));
   let ends = max(abs(raw[corner]) - HALF_DIAGONAL * texel, 0.0);
   let bilinear = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
@@ -93,18 +127,17 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   // The line without its bends, blended as the line's own; the line stands off it by the difference of the two
   // signed distances (exact where they run side by side): its swing in its bend.
   var cd = vec4f(a4[0].w, a4[1].w, a4[2].w, a4[3].w);
-  let c_lo = min(min(cd.x, cd.y), min(cd.z, cd.w));
-  let c_hi = max(max(cd.x, cd.y), max(cd.z, cd.w));
-  if (c_lo < 0.0 && c_hi > 0.0 && c_hi - c_lo > SAME_LINE_TEXELS * texel) { cd = abs(cd); }
-  let cx = mix(cd.x, cd.y, f.x);
-  let cy = mix(cd.z, cd.w, f.x);
-  let calm = mix(cx, cy, f.y);
+  let c_range = range_held(cd, held);
+  let c_hi = c_range.y;
+  if (c_range.x < 0.0 && c_hi > 0.0 && c_hi - c_range.x > SAME_LINE_TEXELS * texel) { cd = abs(cd); }
+  let calm_blend = blend_held(cd, held, f);
+  let calm = calm_blend.x;
   // The line as far as its bends show at the draw's pixels (`bends_shown`): between the line the tiles hold, with its
   // bends whole, and the line without them.
   let both = c_hi < NO_LINE_M && hi < NO_LINE_M;
   let bent = select(1.0, bends_shown(bend_length_of(channel)), both);
   let signed = mix(calm, full, bent);
-  let d_slope = sign(signed) * mix(vec2f(mix(cd.y - cd.x, cd.w - cd.z, f.y), cy - cx) / texel, full_slope, bent);
+  let d_slope = sign(signed) * lipschitz(mix(calm_blend.yz / texel, full_slope, bent));
   let lean = select(0.0, calm - signed, shaped && both);
   // Without the spline, the slope of the heights blended between the four texels.
   let h4 = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);

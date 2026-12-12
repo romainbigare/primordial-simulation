@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 46] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 47] = [
     ("KEYS_ACROSS", "The keys of one row of the key texture (members.wgsl).", Number::Whole(64)),
     ("KEY_TEXELS", "The texels a key takes in the key texture (members.wgsl).", Number::Whole(3)),
     ("KEYS_EPOCH_S", "The epoch the times of keys are told from moves on by this many real seconds (walk-keys.ts); a sway or a round of a whole number of cycles in it runs on across epochs (members.wgsl).", Number::Real(1024.0)),
@@ -35,6 +35,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 46] = [
     ("COVER_LATTICES", "The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).", Number::Whole(3)),
     ("STANDS", "The lattice of the trees' stands (lattices.ts).", Number::Whole(2)),
     ("STAND", "A plant stands up this share of its height on the map (lib/plant.wgsl).", Number::Real(0.5)),
+    ("CLOSED_MOST", "The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`).", Number::Real(0.95)),
     ("TREE_M", "The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts).", Number::Real(3.0)),
     ("CROWN_SHADOW", "The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts).", Number::Real(0.42)),
     ("SURE_PACK", "A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl).", Number::Real(0.5)),

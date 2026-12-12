@@ -13,6 +13,9 @@ import { spend } from './cost';
 /** The share by which a picture shown at the size it was drawn may seem smaller by rounding alone (`compose`). */
 const ROUNDED = 1e-6;
 
+/** A picture covers the map in view for `backed` where it falls short of it by no more than this many css px. */
+const COVERED_PX = 1;
+
 /** The live layer is not drawn again by its own beat while it was drawn within this share of its step (the water's beat draws it too). */
 const LIVE_FRESH = 0.5;
 
@@ -64,20 +67,32 @@ export function liveFrame(st: MapState): void {
   timer?.end().then(ms => { beatTiming = false; if (ms !== null) st.live.timed(ms); });
 }
 
+/** Pictures `pics` with those that fill what the last of them leaves bare of the map in view put behind them, the
+ * widest first: the whole map, the floor, the rings about the view and the strips drawn as it moved (`fillBare`). None
+ * where the last covers the map in view, so a view at rest draws no more than its one picture. */
+export function backed(st: MapState, pics: Pic[]): Pic[] {
+  const top = pics[pics.length - 1];
+  if (!top) return pics;
+  const { s, ox, oy } = st.cam, look = st.lookKey(), x0 = ox + top.x * s, y0 = oy + top.y * s;
+  const seen = [Math.max(0, ox), Math.max(0, oy), Math.min(st.cv.clientWidth, ox + st.w * s), Math.min(st.cv.clientHeight, oy + st.h * s)];
+  if (x0 <= seen[0] + COVERED_PX && y0 <= seen[1] + COVERED_PX && x0 + top.w * s >= seen[2] - COVERED_PX && y0 + top.h * s >= seen[3] - COVERED_PX) return pics;
+  return [...[st.floor, st.whole, ...[...st.rings].reverse(), ...st.fills].filter((p): p is Pic => !!p && p.look === look), ...pics];
+}
+
 /** Draw on the screen, or into texture `into` of the screen's size, pictures `pics`, each over the last, where the
  * camera puts the squares they hold now, over the map's background; the last of them covering what is under it by
  * `alpha`. Each fades out towards its edges that lie inside the screen (picture.wgsl), so a picture never ends on a
  * line. */
 export function compose(st: MapState, gpu: HeldGpu, pics: Pic[], alpha: number, into: Texture | null = null, beatNow = false): void {
   // (On the screen each picture shows its moving water as it stands now, `lit`.)
-  const shown = into ? pics : lit(st, gpu, pics, beatNow);
+  const shown = into ? pics : lit(st, gpu, backed(st, pics), beatNow);
   const d = st.drawnDpr(), { s, ox, oy } = st.cam, q = gpu.pass(into, [...openSea(), 1]);
   let top: number[] = [];
   shown.forEach((p, i) => {
     // (Shown smaller than it was drawn, the picture reads its mip levels: made the first time.)
     if (!p.mipped && p.t.w > p.w * s * d * (1 + ROUNDED)) { gpu.mipmap(p.t); p.mipped = true; }
     const r = [(ox + p.x * s) * d, (oy + p.y * s) * d, p.w * s * d, p.h * s * d], { rect, src, keep } = reach(st, p, r, d);
-    q.draw('picture', { rect, src, alpha: i === pics.length - 1 ? alpha : 1, binds: { [BIND.picture]: p.t, [BIND.pictureSampler]: 'smooth', [BIND.keep]: keep.buffer } }, true);
+    q.draw('picture', { rect, src, alpha: i === shown.length - 1 ? alpha : 1, binds: { [BIND.picture]: p.t, [BIND.pictureSampler]: 'smooth', [BIND.keep]: keep.buffer } }, true);
     top = r;
   });
   q.end();

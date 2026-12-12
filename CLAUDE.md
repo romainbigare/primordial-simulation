@@ -98,3 +98,7 @@ and test with `--profile fast` while you work; the gate before main uses `--rele
 3. Before you push to main: the gate (`docs/workflow.md` 5): release build, all tests, clippy, the wasm build, the
    page build.
 4. Pictures of the page come from the picture tool (`web/look/`), never from a world grown by hand in a browser.
+5. **Tell the owner the version.** Each push to `main` builds a new page with a new version number, shown on its
+   loading screen (`docs/workflow.md` 7). Before you push to `main`, read the number it will get (the last build's
+   number plus one, the command is in `docs/workflow.md` 7), and tell the owner: "This goes to main as v<number>."
+   If two pushes go at once, check the number again once the build has run.

@@ -425,6 +425,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 #boot { position: fixed; inset: 0; z-index: 100; background: radial-gradient(ellipse at 50% 42%, #18202a, #0b0e10 70%); color: var(--ink); user-select: none; }
 #boot canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #boot .name { position: absolute; top: calc(28px + env(safe-area-inset-top)); width: 100%; text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .2em; color: var(--muted); }
+#boot .version { position: absolute; top: calc(48px + env(safe-area-inset-top)); width: 100%; text-align: center; font-size: 11px; letter-spacing: .1em; color: var(--muted); opacity: .7; font-variant-numeric: tabular-nums; }
 #boot .text { position: absolute; left: 16px; right: 16px; bottom: calc(7vh + env(safe-area-inset-bottom)); text-align: center; font-size: 16px; }
 #boot .pct { font-size: 44px; font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 #boot .note { color: var(--muted); }

@@ -4,15 +4,16 @@
 // texture (sign-list.ts) that is written only when the list of signs changes: the places are metres of the map and the vertex stage makes pixels of
 // them, so a pan or a zoom costs the page nothing, and the layer allocates nothing a frame. The riders are a second draw of the same program
 // from one row of their own, written in place at each frame while any walks (`riders`). The list is laid out (herd-layout.ts: gather, merge, keep apart) as a task of the
-// schedule, in slices, when the herds, the animal chosen or the zoom's doubling change, and only once the view rests; the layout before stays
-// on the screen till the new one comes in over it. A herd's sign needs only the takers (herd-places.ts `coarseHerds`), so an icon is never
+// schedule, in slices, when the herds' content, the animal chosen or the zoom's doubling change, and only once the view rests; the layout before stays
+// on the screen till the new one comes in over it. A zoom out of more than a doubling from the layout's merges its signs at once (`coarsen`), so
+// signs made for a nearer view never stand on each other. A herd's sign needs only the takers (herd-places.ts `coarseHerds`), so an icon is never
 // missing while the ground loads. The kind chosen in the Animals panel takes its colour and pulses, the others fade (signs.wgsl). A tap on a
 // sign picks its herd (`under`).
 import { between } from './between';
 import { baked } from './animal-form';
 import { Draw, HeldGpu, Pass, Texture, notMade } from './gpu';
-import type { Herd } from './herd-places';
-import { Layout, Layouter, apartFor } from './herd-layout';
+import { Herd, sameHerds } from './herd-places';
+import { COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, apartFor } from './herd-layout';
 import { COLOURS } from './herd-colours';
 import { BIND, SIGNS_ACROSS, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING, SIGN_TEXELS } from './layout';
 import type { LiveFrame, LiveLayer } from './live-pass';
@@ -25,13 +26,15 @@ import { spend } from './cost';
 /** The marks are laid out for a zoom by doublings: again only once the zoom leaves its doubling by more than this share of a doubling, and has
  * rested out of it for `ZOOM_REST_MS` ms. */
 const ZOOM_SLACK = 0.25, ZOOM_REST_MS = 600;
+/** A zoom out of more than this many doublings below the layout's merges its signs at once (`coarsen`): they would stand on each other. */
+const COARSEN_AFTER = 1;
 /** A sign of a new layout takes the place of one of the old of its animal and style within this many css px (at the layout's zoom). */
 const MATCH_PX = 96;
 /** The live layer is drawn this many times a second while a sign fades, moves or pulses, and this many ms past the end of a fade or a move. */
 const SIGN_HZ = 30, BUSY_SLACK_MS = 100;
-/** A tap within this many css px of a sign still hits it (a finger is wider than a pixel); the members' words take this high, css px, and
- * `COUNT_GAP_PX` of space from the icon (shaders/signs.wgsl). */
-const HIT_MARGIN_PX = 10, COUNT_HIGH_PX = 14, COUNT_GAP_PX = 6;
+/** A tap within this many css px of a sign still hits it (a finger is wider than a pixel); the members' words take `COUNT_HIGH_PX` high and
+ * `COUNT_GAP_PX` of space from the icon (herd-layout.ts, shaders/signs.wgsl). */
+const HIT_MARGIN_PX = 10;
 /** A ring stands this many css px outside its herd's range (signs.wgsl `RING_OUT_PX`). */
 const RING_OUT_PX = 4;
 /** The floats of the uniforms (signs.wgsl `Signs`): view, scale, look, the advances, the glyph cell, the colours; four to a member. */
@@ -91,16 +94,17 @@ export class Signs implements LiveLayer {
   }
 
   /** The herds are now `herds` on a map of squares of `cellM` m, each standing where `at` says (m from the map's corner). A layout of them is
-   * made at the next rest of the view. */
+   * made at the next rest of the view; herds of the same content as those held are not told apart: their layout stands, and one under way goes on. */
   setHerds(herds: Herd[], cellM: number, at: (d: Herd) => [number, number]): void {
-    this.herds = herds; this.cellM = cellM; this.place = at;
+    if (cellM !== this.cellM || !sameHerds(herds, this.herds)) this.herds = herds;
+    this.cellM = cellM; this.place = at;
     this.kick();
   }
 
   /** Whether a layout of the herds, the animal chosen and the zoom now is on the list and none is being made (the picture tool waits for it). */
   laid(): boolean {
     const lay = this.applied;
-    return this.task === 0 && lay !== null && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && this.within(lay.level);
+    return this.task === 0 && lay !== null && !lay.rough && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && this.within(lay.level);
   }
 
   /** The least space between two badges on this screen, css px (herd-layout.ts `apartFor`). */
@@ -153,14 +157,22 @@ export class Signs implements LiveLayer {
     this.task = schedule.after(0, this.step);
   }
 
-  /** The doubling of the zoom the signs are laid out for: the layout's while the zoom is within it, else the zoom's once it has rested out of it. */
+  /** The doubling of the zoom the signs are laid out for: that of the layout on the list while the zoom is within it, else the zoom's once it has rested out of it. */
   private levelOf(): number {
-    const raw = Math.log2(this.view.s), now = performance.now(), kept = this.layouter.layout?.level;
+    const raw = Math.log2(this.view.s), now = performance.now(), kept = this.applied?.level;
     if (kept === undefined) return Math.floor(raw);
     if (this.within(kept)) { this.leaving = null; return kept; }
     const level = Math.floor(raw);
     if (this.leaving?.level !== level) this.leaving = { level, since: now };
     return now - this.leaving.since >= ZOOM_REST_MS ? level : kept;
+  }
+
+  /** At a zoom out of more than `COARSEN_AFTER` doublings from the layout on the list, put its signs merged for the zoom now on the list at once, in this
+   * frame: signs made for a nearer view would stand on each other. The layout of the herds for the zoom comes when the view rests (`step`). */
+  private coarsen(): void {
+    const lay = this.applied, level = Math.floor(Math.log2(this.view.s));
+    if (!lay || !this.badges || level >= lay.level - COARSEN_AFTER) return;
+    this.apply(this.layouter.coarsened(lay, level, this.cellM, this.place, this.apart()));
   }
 
   /** One slice of the layout (a few ms): done when the view rests, over several frames, and the sign list changed when it is made. */
@@ -178,7 +190,7 @@ export class Signs implements LiveLayer {
     const m = this.cellM, plans: SignPlan[] = [];
     for (const g of lay.badges) plans.push({ animal: g.animal, style: SIGN_BADGE, members: g.members, x: g.x * m, y: g.y * m, radius: 0, lead: g.lead });
     for (const d of lay.ringed) plans.push({ animal: d.animal, style: SIGN_RING, members: d.members, x: d.sx * m + d.home[0], y: d.sy * m + d.home[1], radius: d.radius, lead: d });
-    this.list.replace(plans, between.live().realS, m, (MATCH_PX * m) / 2 ** lay.level, (lay.apart * m) / this.view.s);
+    this.list.replace(plans, between.live().realS, m, (MATCH_PX * m) / 2 ** lay.level, { perM: this.view.s / m, apart: lay.apart });
     this.applied = lay;
     this.pulsing = this.list.signs.some(s => s.gone < 0 && s.animal === this.kind);
     this.busyUntil = performance.now() + 1000 * Math.max(SIGN_FADE_S, SIGN_MOVE_S) + BUSY_SLACK_MS;
@@ -193,6 +205,7 @@ export class Signs implements LiveLayer {
     const zoomed = f.s !== v.s;
     this.poll();
     v.ox = f.ox; v.oy = f.oy; v.s = f.s; v.w = f.w; v.h = f.h;
+    if (zoomed) this.coarsen();
     if (zoomed || !this.layouter.layout) this.kick();
     this.shows = false;
     const riders = this.badges && !f.layerView && this.cellM > 0 ? this.riders(this.riderRow, this.cellM, between.live().ms) : 0;

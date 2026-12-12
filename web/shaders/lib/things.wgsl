@@ -60,35 +60,51 @@ fn stone_sprites() -> bool { return true; }
 // and that coverage), as strongly as `shows`, of the bed's tone `tone`: a cobble where its draw falls under how worn
 // they are, else an angular rock (sprites.wgsl), `2 r` wide, sunk `sunk` of its height (cut off at the ground), what
 // shows of it about its centre (so it stays inside the cell that holds it), over its shadow; it keeps its sprite's light about the sprite's mean (its
-// coarsest level over its cover there) and `STONE_HUE` of its own colour, the rest its bed's; wet as the stones are (`wet_stone`), and snow
-// on its lit upper faces as on the things (`SNOW_CAP`).
-const STONE_HUE = 0.3; const STONE_ROUND = vec2f(1.0, 1.2);
-fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows: f32, tone: vec3f) -> vec4f {
+// coarsest level over its cover there): its tone times its sprite's own grain and pattern, colour and light, within `STONE_GRAIN` of the sprite's mean, and a fine speckle of `STONE_SPECKLE` over `STONE_GRAIN_M` (where a pixel shows it); wet as the stones are (`wet_stone`), and snow
+// on its lit upper faces as on the things (`SNOW_CAP`); in the water `water` (stone.wgsl `stone_face`). From above in
+// diffuse daylight a stone's faces differ little: its relief, a dome lit from the sun's side (draw.wgsl `dome_lambert`), stays within
+// `STONE_SHADING` of its tone (all of it where the dome is `STONE_SHADED_FULL` darker or lighter than flat ground); its shadow is short and soft (`STONE_SPRITE_SHADE` of the ground's); and its outline, where the sprite's box cuts it
+// round, swells and shrinks by up to `STONE_LUMPS` in two and three lobes of its own, so no outline is a circle.
+const STONE_ROUND = vec2f(1.0, 1.2);
+const STONE_SHADING = 0.25; const STONE_SHADED_FULL = 0.5; const STONE_GRAIN = 0.35; const STONE_SPECKLE = 0.12; const STONE_GRAIN_M = 0.05; const STONE_GRAIN_STREAM = 370; const STONE_SPRITE_SHADE = 0.5; const STONE_LUMPS = 0.12;
+fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed: vec3f, water: Awash) -> vec4f {
   let r = s.small * p.r;
-  let v = p.v / r;
-  let shade = STONE_SHADOW * (1.0 - smoothstep(0.6, 1.1, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
-  let w = lowbias_mix(p.x);
-  let k = select(ROCK_FROM + i32((w >> 10u) % u32(ROCK_N)), COBBLE_FROM + i32((w >> 10u) % u32(COBBLE_N)), f32(w & 1023u) / 1024.0 < s.worn);
   let wide = 2.0 * r;
+  let shows = shows_all * stone_seen(wide, water);
+  let tone = stone_own(tone_bed, p);
+  let v = p.v / r;
+  let shade = STONE_SPRITE_SHADE * STONE_SHADOW * (1.0 - smoothstep(0.3, 1.0, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
+  let w = lowbias_mix(p.x);
+  let own = lowbias_mix(w);
+  let lobes = TAU * vec2f(f32(own & 1023u), f32((own >> 10u) & 1023u)) / 1024.0;
+  let k = select(ROCK_FROM + i32((w >> 10u) % u32(ROCK_N)), COBBLE_FROM + i32((w >> 10u) % u32(COBBLE_N)), f32(w & 1023u) / 1024.0 < s.worn);
   let h = wide * model_h(k) / model_w(k);
   let uv = vec2f(p.v.x / wide + 0.5, 0.5 * (1.0 - s.sunk) + p.v.y / h);
   var a = 0.0;
+  var rho = 0.0;
   var t = vec4f(0.0);
   if (all(uv >= vec2f(0.0)) && uv.x <= 1.0 && uv.y <= 1.0 - s.sunk) {
-    t = model_texel(k, uv, e / wide);
+    t = model_texel(k, uv, (e + stone_blur(wide, water)) / wide);
     // What shows of it rounded at the corners of its box (`STONE_ROUND`): the rendered stones fill their boxes, cut
     // flat where they meet the ground.
     let q = (uv - vec2f(0.5, 0.5 * (1.0 - s.sunk))) / vec2f(0.5, 0.5 * (1.0 - s.sunk));
-    a = t.a * (1.0 - smoothstep(STONE_ROUND.x, STONE_ROUND.y, length(q)));
+    let angle = atan2(q.y, q.x);
+    rho = length(q) * (1.0 + STONE_LUMPS * (0.6 * sin(2.0 * angle + lobes.x) + 0.4 * sin(3.0 * angle + lobes.y)));
+    a = t.a * (1.0 - smoothstep(STONE_ROUND.x, STONE_ROUND.y, rho));
   }
-  var dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * shows * (1.0 - a));
+  var dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * stone_shadow(wide, water) * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
   let whole = model_texel(k, uv, 1.0);
   let mean = dot(whole.rgb, LUMA) / max(whole.a, 1e-3);
-  let lit = dot(t.rgb, LUMA) / max(mean, 1e-4);
-  var rgb = mix(tone * lit, t.rgb * dot(tone, LUMA) / max(mean, 1e-4), STONE_HUE);
-  let cap = s.snow * smoothstep(0.7, 0.35, uv.y) * smoothstep(0.8, 1.3, lit);
-  rgb = mix(wet_stone(rgb, lit, s.wet, s.worn), SNOW * clamp(lit, 0.75, 1.1), SNOW_CAP * cap);
+  let shaded = dot(t.rgb, LUMA) / max(mean, 1e-4);
+  let lit = 1.0 + STONE_SHADING * clamp((dome_lambert(v) / LIGHT.z - 1.0) / STONE_SHADED_FULL, -1.0, 1.0);
+  let grain = clamp(t.rgb / max(whole.rgb / max(whole.a, 1e-3), vec3f(1e-4)), vec3f(1.0 - STONE_GRAIN), vec3f(1.0 + STONE_GRAIN));
+  var speckle = 1.0;
+  let fine = shows_at(STONE_GRAIN_M, e);
+  if (fine > 0.0) { speckle += STONE_SPECKLE * fine * noise_l(lat_turned(STONE_GRAIN_M, vec2f(0.0)), STONE_GRAIN_STREAM).x; }
+  var rgb = tone * grain * lit * speckle;
+  let cap = s.snow * smoothstep(0.7, 0.35, uv.y) * smoothstep(0.8, 1.3, shaded);
+  rgb = mix(stone_face(rgb, lit, s, rho, wide, water, e), SNOW * clamp(shaded, 0.75, 1.1), SNOW_CAP * cap);
   return mix(dst, vec4f(rgb, 1.0), a * shows);
 }
 
@@ -110,13 +126,13 @@ fn per_cell(per_100m2: f32, cell_m: f32) -> f32 { return 0.01 * per_100m2 * cell
 // The widest thing of the sort, m (0: none lie).
 fn widest(k: Kind) -> f32 { return select(0.0, k.size.y, k.n > 0.0); }
 
-// Thing of sprite `s` (of `sort`) `w` cells across at `v` cells from its foot, drawn over
-// `out` as a thing (draw.wgsl `as_thing`): its colour and its shadow depart from the ground's by its share. Its shadow: a
+// Thing of sprite `s` (of `sort`) `w` cells across at `v` cells from its foot, `share` of it there (0..1, `presence`),
+// drawn over `out` as a thing (draw.wgsl `as_thing`): its colour and its shadow depart from the ground's by its share. Its shadow: a
 // dark seam where it sits in the ground, and the shade it casts away from the sun from under it, most of it hidden by the
 // thing itself. Snow on its faces that look up, its upper part's lit texels, keeping their light.
-fn lay(out0: vec3f, p: Spot, sort: i32, s: i32, v: vec2f, w: f32, cell_m: f32, wet: f32) -> vec3f {
+fn lay(out0: vec3f, p: Spot, sort: i32, s: i32, v: vec2f, w: f32, cell_m: f32, wet: f32, share: f32) -> vec3f {
   var out = out0;
-  let seen = as_thing(w * cell_m, p.e);
+  let seen = as_thing(w * cell_m, p.e) * share;
   if (seen <= 0.0) { return out; }
   let h = w * thing_aspect(s);
   let contact = length((v - vec2f(0.0, -CONTACT_UP * w)) / vec2f(CONTACT.x * w, CONTACT.y * w));
@@ -134,15 +150,21 @@ fn lay(out0: vec3f, p: Spot, sort: i32, s: i32, v: vec2f, w: f32, cell_m: f32, w
 
 // The smaller rock `m` (0 or 1) of the group of the rock `w` cells across standing at `foot` in cell `c`, over `out`;
 // the pixel is `at` cells from the cell's corner.
-fn group_rock(out: vec3f, p: Spot, at: vec2f, c: vec2i, k: i32, foot: vec2f, w: f32, cell_m: f32, wet: f32, m: i32) -> vec3f {
+fn group_rock(out: vec3f, p: Spot, at: vec2f, c: vec2i, k: i32, foot: vec2f, w: f32, cell_m: f32, wet: f32, share: f32, m: i32) -> vec3f {
   let z = lowbias(c, k + 2 + m);
   let near = vec2f(f32(z & 255u) / 255.0 * 2.0 - 1.0, f32((z >> 8u) & 255u) / 255.0);
   let size = w * mix(GROUP_SIZE.x, GROUP_SIZE.y, f32((z >> 16u) & 255u) / 255.0);
-  return lay(out, p, ROCK_SORT, sort_sprite(ROCK_SORT, z >> 26u), at - (foot + near * GROUP_REACH * w), size, cell_m, wet);
+  return lay(out, p, ROCK_SORT, sort_sprite(ROCK_SORT, z >> 26u), at - (foot + near * GROUP_REACH * w), size, cell_m, wet, share);
 }
 
 // A lattice holding fewer things than `NEARLY_NONE` a cell is not drawn.
 const NEARLY_NONE = 0.005;
+// How much of a thing of draw `h` (0..1) a cell holds where the lattice holds `total` things a cell: it lies in the cell
+// where `h` is under `total` (the draw's rule), eased over `PRESENCE_REL` of `total` either side of `h`'s edge, so where
+// the place's suit for the sort changes across a thing it fades whole, and no line of the field cuts its sprite (the
+// mean number of things a cell holds is the same).
+const PRESENCE_REL = 0.5;
+fn presence(h: f32, total: f32) -> f32 { return clamp(0.5 + (total - h) / (2.0 * PRESENCE_REL * total), 0.0, 1.0); }
 
 // Ground of colour g at spot p with the things `t` over it.
 fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
@@ -158,7 +180,8 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
     for (var i = -1; i <= 1; i++) {
       let c = l.i + vec2i(i, j);
       let x = lowbias(c, t.k);
-      if (f32(x & 1023u) / 1024.0 >= total) { continue; }
+      let share = presence(f32(x & 1023u) / 1024.0, total);
+      if (share <= 0.0) { continue; }
       let y = lowbias(c, t.k + 1);
       let pick = f32((y >> 8u) & 1023u) / 1024.0 * total;
       var kind = t.c;
@@ -166,10 +189,10 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
       let at = l.f - vec2f(f32(i), f32(j));
       let foot = vec2f(f32((x >> 10u) & 255u), f32((x >> 18u) & 255u)) / 256.0 * 0.8 + 0.1;
       let w = mix(kind.size.x, kind.size.y, pow(f32(y & 255u) / 255.0, 2.0)) / cell_m;
-      out = lay(out, p, kind.sort, sort_sprite(kind.sort, x >> 26u), at - foot, w, cell_m, t.wet);
+      out = lay(out, p, kind.sort, sort_sprite(kind.sort, x >> 26u), at - foot, w, cell_m, t.wet, share);
       if (kind.sort == ROCK_SORT && w * cell_m > GROUP_FROM_M && f32((y >> 19u) & 255u) / 256.0 < GROUP_SHARE) {
-        out = group_rock(out, p, at, c, t.k, foot, w, cell_m, t.wet, 0);
-        if ((y >> 27u) % 2u == 1u) { out = group_rock(out, p, at, c, t.k, foot, w, cell_m, t.wet, 1); }
+        out = group_rock(out, p, at, c, t.k, foot, w, cell_m, t.wet, share, 0);
+        if ((y >> 27u) % 2u == 1u) { out = group_rock(out, p, at, c, t.k, foot, w, cell_m, t.wet, share, 1); }
       }
     }
   }

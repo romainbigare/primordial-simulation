@@ -60,13 +60,14 @@ export class MapView {
     resize(st);
     between.paced = () => betweenSoon(st);
     document.addEventListener('visibilitychange', () => betweenSoon(st));
-    const restored = () => { stopPictures(st); st.timing = false; st.sharpOf = ''; st.last = st.whole = st.floor = st.fadeFrom = st.fade = null; st.rings = RINGS.map(() => null); st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => st.gpu?.warm(name)); st.invalidate(); };
+    const restored = () => { stopPictures(st); st.timing = false; st.sharpOf = ''; st.last = st.whole = st.floor = st.fadeFrom = st.fade = null; st.rings = RINGS.map(() => null); st.aroundPart = []; st.fills = []; st.beat.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost(); LIVE_PROGRAMS.forEach(name => st.gpu?.warm(name)); st.invalidate(); };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       st.gpu = g;
       LIVE_PROGRAMS.forEach(name => g?.warm(name));
-      // A new set of the ground's detail: the pictures begun with the set before (whose bindings name it) stop, and
-      // the map is drawn anew with the new one.
-      if (g) sendDetail(g, () => { stopPictures(st); st.sharpOf = ''; st.aroundGen++; st.invalidate(); });
+      // A new set of the ground's detail: the pictures about the view, begun with the set before (whose bindings name
+      // it), stop; a sharp picture under way, which keeps that set (`detailRetain`), is left to finish and drawn again
+      // over (`draw`'s `again`), and one about to begin draws with the new set; else the map is drawn anew.
+      if (g) sendDetail(g, () => { st.aroundGen++; if (!st.resting && !st.sharpening) stopPictures(st); if (!st.resting) st.invalidate(); });
       st.invalidate();
       return g;
     });

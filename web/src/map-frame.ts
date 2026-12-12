@@ -3,17 +3,18 @@
 import { HeldGpu } from './gpu';
 import { schedule } from './schedule';
 import { between } from './between';
-import { detailHeld, detailSeen } from './detail';
+import { detailHeld, detailRetain, detailSeen } from './detail';
 import { spend, timed } from './cost';
 import { FRAME_BUDGET_MS, FrameParts } from './pace';
-import { MOVE_DRAW_SHARE, MOVE_REST_MS, coversView, moveRedrawMs, moveScale } from './map-policy';
+import { MOVE_DRAW_SHARE, MOVE_REST_MS, coversView, keepsLast, moveRedrawMs, moveScale } from './map-policy';
 import { viewOf } from './map-camera';
 import { latitudeLines, scaleBar } from './map-overlay';
-import { aroundSoon } from './map-rings';
+import { aroundSoon, aroundWhileMoving, ensureFloor } from './map-rings';
 import { betweenSoon, drawWhenMade, keyframe } from './map-clock';
 import { fireTime, motionOf, drawMap } from './map-drawing';
 import { present, showMoved, spare, stopPictures } from './map-pictures';
 import { readClasses, readWindow } from './map-readback';
+import { fillBare } from './map-fill';
 import { sharpenSoon } from './map-sharpen';
 import { picOf } from './map-types';
 import type { MapState } from './map-state';
@@ -27,6 +28,16 @@ function hold(st: MapState, held: boolean): void {
   if (st.land) st.land.tiles.held = held;
   detailHeld(held);
   st.gpu?.holdWarming(held);
+}
+
+/** Draw the sharp picture of the view once it has rested `REST_MS` (a view that moves again meanwhile is not drawn
+ * sharp); the frame stays due, and its picture is left to finish, till then (`draw`'s `held`). The pictures about the
+ * view (the floor and the whole map first) are drawn meanwhile (`aroundSoon`). */
+function sharpenOnceResting(st: MapState, xs: number[], d: number): void {
+  aroundSoon(st);
+  st.resting = true;
+  st.restOf = st.viewKey(xs);
+  st.sharpTimer = schedule.after(REST_MS, () => { st.resting = false; sharpenSoon(st, xs, d); });
 }
 
 /** Draw the map: on the GPU if it is due, and what lies over it. */
@@ -48,6 +59,7 @@ export function draw(st: MapState): void {
   const held = st.pace.share < 1 && !st.asked.length && (st.sharpening?.key === viewed || (st.resting && st.restOf === viewed));
   const now = performance.now(), moving = now - st.movedAt < MOVE_REST_MS && st.last?.look === st.lookKey();
   hold(st, moving);
+  if (!st.sharpening) detailRetain(false);
   if (!held && st.gpuDue) between.unpin();
   if (held) { /* (stays due) */ } else if (st.gpu && st.gpuDue && moving) {
     // The view moves: on a fast card the map drawn anew whenever the card is free (`MOVE_DRAW_SHARE`); else the last
@@ -55,7 +67,6 @@ export function draw(st: MapState): void {
     // frame (a few textured rectangles: it does not wait for the card); the map drawn anew at `moveScale` only where
     // the last picture no longer covers the view sharp enough (a zoom out or in, a long pan: map-policy.ts `coversView`),
     // so a sharp picture is not given up for a softer one; and the map drawn anew once the view rests.
-    const pics = [st.floor, st.whole, ...[...st.rings].reverse(), st.last];
     const fast = st.pace.share >= 1 && st.pace.known && st.pace.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
     // (One drawn where the last picture does not cover the view sharp enough (the pictures about it only fill what it
     // leaves bare) goes on its cadence though the card still draws the frames shown moved, which are cheap: so it comes
@@ -63,7 +74,13 @@ export function draw(st: MapState): void {
     const due = st.movedDrawn && !coversView(st, [st.last], xs) && (now - st.movedDrawAt >= moveRedrawMs(st) || !st.gpu.busy);
     if (!st.gpu.busy && fast) { stopPictures(st); st.fade = st.fadeFrom = null; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'whole'); }
     else if (due) { stopPictures(st); st.movedDrawAt = now; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'quick'); }
-    else showMoved(st, st.gpu, pics);
+    else {
+      // (The floor is there at once if it is not; the strips bare of any sharp enough picture are drawn at once, `fillBare`,
+      // and shown under the last; where none is, a tile of the whole map's picture, if it is not drawn: `aroundWhileMoving`.)
+      ensureFloor(st, st.gpu);
+      if (!fillBare(st, st.gpu, xs)) aroundWhileMoving(st, st.gpu);
+      showMoved(st, st.gpu);
+    }
     schedule.cancel(st.moveTimer);
     st.moveTimer = schedule.after(st.movedAt + MOVE_REST_MS - now + 1, () => st.redraw());
   } else if (st.gpu && st.gpuDue && st.gpu.busy) {
@@ -80,7 +97,19 @@ export function draw(st: MapState): void {
     // (A frame that draws with programs the last went without may cost far more than the last one timed: it is
     // drawn whole at fewer pixels first, and timed, as a frame after the ground's detail came is, `sendDetail`.)
     const again = st.pace.share < 1 && st.sharpOf === viewed && !st.asked.length && !st.wentWithout;
-    timed('draw', () => (again ? sharpenSoon(st, xs, st.drawnDpr()) : drawGpu(st, st.gpu!, xs, st.drawnDpr())));
+    // (A view that just came to rest after a move keeps the last picture moved, where that shows it as sharp as the frame
+    // drawn whole would: it is drawn sharp once it rests, with no softer picture between. Where a card read of the map
+    // is asked for, the frame is drawn.)
+    const kept = !again && !st.asked.length && !st.windowAsk && !st.wentWithout && keepsLast(st, xs);
+    timed('draw', () => {
+      if (again) sharpenSoon(st, xs, st.drawnDpr());
+      else if (kept) {
+        // (The strips the kept picture leaves bare are drawn now, as the view moved: it stays with no flat colour till it is sharp.)
+        if (fillBare(st, st.gpu!, xs)) showMoved(st, st.gpu!);
+        detailSeen(st.cellM / (s * st.drawnDpr())); sharpenOnceResting(st, xs, st.drawnDpr()); betweenSoon(st);
+      }
+      else drawGpu(st, st.gpu!, xs, st.drawnDpr());
+    });
   }
   st.overlay?.(ctx, ox, oy, s);
   if (st.globe) latitudeLines(st, ox, oy, xs.length * span);
@@ -106,6 +135,7 @@ function drawGpu(st: MapState, gpu: HeldGpu, xs: number[], d: number, moving: 'q
   const r = quick ? moveScale(st) : st.pace.share, k = d * r, tw = Math.max(1, Math.round(W * r)), th = Math.max(1, Math.round(H * r));
   // (Drawn into a texture at the screen's pixels too, so a moving view can show it moved, `showMoved`.)
   const picture = spare(st, gpu, st.pictures, tw, th);
+  ensureFloor(st, gpu);
   const waiting: string[] = [];
   // (Its moving water is written beside it where it will be moved: a frame of a view at rest, at the screen's pixels.)
   const motion = moving === null && r >= 1 && st.land ? motionOf(st, gpu, picture) : null;
@@ -134,11 +164,8 @@ function drawGpu(st: MapState, gpu: HeldGpu, xs: number[], d: number, moving: 'q
   if (moving) return;
   // The ground's detail is held only while the view is close enough to show it.
   detailSeen(st.cellM / (s * d));
-  if (r < 1 && !waiting.length) {
-    st.resting = true;
-    st.restOf = st.viewKey(xs);
-    st.sharpTimer = schedule.after(REST_MS, () => { st.resting = false; sharpenSoon(st, xs, d); });
-  } else if (r >= 1 && !waiting.length) aroundSoon(st);
+  if (r < 1 && !waiting.length) sharpenOnceResting(st, xs, d);
+  else if (r >= 1 && !waiting.length) aroundSoon(st);
   drawWhenMade(st, gpu, waiting);
   betweenSoon(st);
 }
