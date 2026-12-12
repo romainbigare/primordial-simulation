@@ -10,7 +10,8 @@ import type { Fire } from './fire';
 import type { Slain } from './god-types';
 import { rowKey } from './herds';
 import { HERD_SLOTS } from './layout';
-import { unitOf, wholeMembers } from './kills';
+import { wholeMembers } from './kills';
+import { seedOf, unit } from './seed';
 
 /** A body that struck the ground: where (m from the map's corner) and the radius of its crater, m. */
 export interface Impact { x: number; y: number; r: number }
@@ -42,7 +43,7 @@ export async function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: numbe
     const need = Math.min(wholeMembers(rec.members, rec.cell, rec.group, BODY_KIND[rec.cause], month), BODIES_PER_RECORD);
     const key = (v: Vanished) => `${v.row}:${v.sx}:${v.sy}:${v.rank}`;
     const all = vanishedOf(table, meta.w, cell, row, rec.group >= HERD_SLOTS).filter(v => !reserved.has(key(v)));
-    all.sort((a, b) => unitOf(rec.cell, rec.group, a.sx, a.sy, a.rank) - unitOf(rec.cell, rec.group, b.sx, b.sy, b.rank));
+    all.sort((a, b) => unit(seedOf(rec.cell, rec.group, a.sx, a.sy), a.rank) - unit(seedOf(rec.cell, rec.group, b.sx, b.sy), b.rank));
     // (A broken body is chosen by how near it lay to the blow, so all are asked; the others by their own draws, and a few more than needed, as a herd with no dry home has no place.)
     const take = all.slice(0, rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST));
     take.forEach(v => reserved.add(key(v)));
@@ -59,9 +60,9 @@ export async function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: numbe
 function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke: number; need: number }, found: { p: Place | null; v: Vanished }[]): Body[] {
   const { rec, stroke } = plan;
   const body = (p: Place, v: Vanished, angle: number, x: number, y: number, born: number | null): Body => ({
-    x, y, ent: p.ent, len: p.len, angle, cause: rec.cause, born: born ?? ctx.now, worldS: ctx.worldS, stroke, seed: unitOf(rec.cell, v.sx, v.sy, v.rank, 9), drift: null, frozen: null,
+    x, y, ent: p.ent, len: p.len, angle, cause: rec.cause, born: born ?? ctx.now, worldS: ctx.worldS, stroke, seed: unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 9), drift: null, frozen: null,
   });
-  const turn = (v: Vanished) => 2 * Math.PI * unitOf(rec.cell, v.sx, v.sy, v.rank, 3);
+  const turn = (v: Vanished) => 2 * Math.PI * unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 3);
   const placed = found.filter((f): f is { p: Place; v: Vanished } => f.p !== null);
   if (rec.cause === 'broken') {
     // The nearest to the blow first: those under its blanket are buried; the rest lie thrown down, heading away from it.
@@ -70,7 +71,7 @@ function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke:
       if (!hit.at) return [body(p, v, turn(v), p.x, p.y, null)];
       const buried = BURIED_RADII * hit.at.r, away = [(p.x - hit.at.x) / Math.max(hit.d, 1e-6), (p.y - hit.at.y) / Math.max(hit.d, 1e-6)];
       if (hit.d < buried) return [];
-      const d = Math.max(hit.d, buried + THROWN_CLEAR_LENGTHS * p.len) + THROWN_PUSH * hit.at.r * unitOf(rec.cell, v.sx, v.sy, v.rank, 4);
+      const d = Math.max(hit.d, buried + THROWN_CLEAR_LENGTHS * p.len) + THROWN_PUSH * hit.at.r * unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 4);
       return [body(p, v, Math.atan2(away[0], -away[1]), hit.at.x + away[0] * d, hit.at.y + away[1] * d, null)];
     });
   }
@@ -80,7 +81,7 @@ function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke:
       return body(p, v, turn(v), p.x, p.y, front);
     }
     const b = body(p, v, turn(v), p.x, p.y, null);
-    if (rec.ashore) b.drift = driftOf(b, [rec.ashore[0] * cellM, rec.ashore[1] * cellM], unitOf(rec.cell, v.sx, v.sy, v.rank, 5));
+    if (rec.ashore) b.drift = driftOf(b, [rec.ashore[0] * cellM, rec.ashore[1] * cellM], unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 5));
     return b;
   });
 }

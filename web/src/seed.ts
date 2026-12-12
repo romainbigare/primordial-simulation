@@ -1,5 +1,5 @@
-// The one random source of the animals' walk (walk-types.ts): numbers drawn from a place and a stream, never from the clock,
-// so a picture of a given moment is the same every time.
+// The page's one random source: numbers drawn from a seed, a place and a stream, never from the clock or `Math.random`, so a
+// picture of a given moment, of a stroke or of a walk is the same every time.
 
 /** lib/draw.wgsl `lowbias`: a random word of grid cell (x, y) and stream k. */
 export function lowbias(x: number, y: number, k: number): number {
@@ -8,8 +8,11 @@ export function lowbias(x: number, y: number, k: number): number {
   return h >>> 0;
 }
 
-/** lib/draw.wgsl `unit`: a random number 0..1 of grid cell (x, y) and stream k. */
-export const unit = (x: number, y: number, k: number): number => lowbias(x, y, k) / 4294967296;
+/** The one hash to a number: 0..1 of the seed `seed`, the place or number `a` and the stream `b` (lib/draw.wgsl `unit`). */
+export const unit = (seed: number, a: number, b = 0): number => lowbias(seed, a, b) / 4294967296;
+
+/** One seed word of several numbers (each mixed in turn), for a draw whose key is more than a seed, a place and a stream. */
+export const seedOf = (...n: number[]): number => n.reduce((word, v) => lowbias(word, v, 0), 0);
 
 /** The steps of the R2 sequence, the two-dimensional golden ratio's powers (Roberts 2018): point n is the fraction of n times
  * each, so the points spread evenly over a square however many are taken, and a new one leaves the others where they are. */

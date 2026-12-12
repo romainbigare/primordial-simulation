@@ -10,7 +10,7 @@ import type { Body, Nav, V2 } from './walk-types';
 import type { SquareSlot } from '../herds';
 import type { WalkGroup } from './walk-group';
 import { Lattice } from './walk-lattice';
-import { unit } from './walk-seed';
+import { unit } from '../seed';
 import { BLOCKS_A_DAY, rangeReachM } from './walk-spec';
 import { OPEN_LIQUID_M } from './walk-layout';
 import { bodyWidthM } from './walk-nav-law';

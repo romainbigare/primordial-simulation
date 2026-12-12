@@ -110,7 +110,7 @@ landscape and god mode, side by side; the rest waits.
   smoothest map interaction possible ... no loading, no freezes, no blue edges, no flickering, no pop in ... the
   feeling like the entire island is just there already loaded in HD". Judged on a real iPhone (`web/look/device.mjs`)
   and the owner's Debug logs.
-- After the map: the live layer and the god tools are rebuilt as one system each (one table, clock and draw path for
+- Beside the map, by the owner's word: the live layer and the god tools are rebuilt as one system each (one table, clock and draw path for
   all that lives on the map; a god tool as a gesture, an edit and its effects, one undo, effects in the main map behind
   the trees). The animals' timetable, census, chases, treks and trail solve stay as they are. Agreed with it: during a
   fire or flood the burnt or flooded ground on a phone changes in steps of about a quarter second under smooth flames
@@ -163,7 +163,8 @@ What `main` holds. The laws are in `docs/laws.md`.
 Each item is a package: measure first, one change a commit, pictures before and after. A change of the laws deletes
 what it replaces in the same merge. Items 1 and 2 are in work side by side, by the owner's word.
 
-0. **First, by the owner's word: the map's streaming rebuilt as plates, then the live layer and the god tools rebuilt**
+0. **First, by the owner's word: the map's streaming rebuilt as plates and, side by side with it, the live layer and the
+   god tools rebuilt**
    (section 1, "How we build"). New work on items 1 and 2 is built on the rebuilt systems.
 
 1. **God mode: finish the small game.** In work. Each "soon" tool becomes a physics edit (`docs/handover.md` 11): flood

@@ -4,7 +4,7 @@
 // and the field is drawn to nothing at the stand's two ends, so the body leaves its place and comes back to it with no jump. A slot's
 // point is a function of the seed and the slot alone, so any moment can be asked at once and a picture is the same every time. It is
 // the one place that builds a wander (walk-group.ts reads it).
-import { unit } from './walk-seed';
+import { unit } from '../seed';
 import { wholeStrideM } from './walk-gait';
 import type { V2 } from './walk-types';
 
@@ -22,7 +22,7 @@ const STEP_LEAST_HIPS = 0.3;
 const KEEP_MARGIN = 1.3, PUSH_PASSES = 2;
 /** How many slots back a body looks for the last step whose way it still faces. */
 const FACE_LOOKBACK = 4;
-/** The stream of draws a wander reads (walk-seed.ts), and what the draws of a member and of a bout are mixed by. */
+/** The stream of draws a wander reads (seed.ts), and what the draws of a member and of a bout are mixed by. */
 const WANDER_STREAM = 210, MIX_MEMBER = 0x9e3779b1, MIX_BOUT = 0x85ebca77;
 
 /** A neighbour a wander keeps clear of: where it is at a time, m, and whether it stays where it is (a lying body gives no way, so the whole of the gap is

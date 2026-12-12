@@ -9,7 +9,7 @@ import { GroupSpec, stepDutyOf } from './walk-spec';
 import { Census, Frame } from './walk-census';
 import { TrailPlan } from './walk-trails';
 import type { ShotTiles } from './walk-nav-shot';
-import { lowbias, r2, unit } from './walk-seed';
+import { lowbias, r2, unit } from '../seed';
 import { Budget } from './walk-budget';
 import type { Nav, V2 } from './walk-types';
 import type { SlotTable, SquareSlot, TakerCell, Takers } from '../herds';
@@ -27,7 +27,7 @@ const OPEN_POINTS = 4;
 /** How many groups of the table before are entered in a square's lookup between two looks at the clock. */
 const KEPT_CHUNK = 256;
 
-/** The shift of the sequences of slot `s` in its square (walk-seed.ts `r2`). */
+/** The shift of the sequences of slot `s` in its square (seed.ts `r2`). */
 const shiftOf = (s: Pick<SquareSlot, 'sx' | 'sy' | 'row'>): [number, number] => [unit(s.sx, s.sy, 61 + s.row), unit(s.sx, s.sy, 71 + s.row)];
 
 /** The point, m from the map's corner, that try `j` of the home of group `k` of slot `s` stands at: along the square's and slot's own

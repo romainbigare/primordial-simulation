@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANIMALS, plain, takersOf } from './kit.mjs';
 
-const MODULES = ['layout', 'data', 'fields', 'earth', 'animal-form', 'kills', 'walk/walk-types', 'walk/walk-seed', 'walk/walk-budget', 'walk/walk-kinds', 'herds', 'herd-places', 'walk/walk-nav-law', 'walk/walk-search',
+const MODULES = ['layout', 'data', 'fields', 'earth', 'animal-form', 'kills', 'walk/walk-types', 'seed', 'walk/walk-budget', 'walk/walk-kinds', 'herds', 'herd-places', 'walk/walk-nav-law', 'walk/walk-search',
   'known-cells', 'line-list', 'sign-list', 'herd-colours', 'way-route', 'treks'];
 const kit = new Function('ANIMALS', `${MODULES.map(plain).join('\n')}\nreturn { WayRouter, round, Treks, TREKS_MOST, trekSpeed, cellPoint, SIGN_FLOATS, SIGN_FADE_S, TREK_FADE_S, LINE_TREK, SIGN_RIDER, REAL_WRAP_S };`)(ANIMALS);
 const CELL_M = 2000, W = 6;
