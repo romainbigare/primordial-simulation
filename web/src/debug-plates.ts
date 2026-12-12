@@ -11,6 +11,8 @@ export interface PlateGauges {
   softPx: number[];
   /** Whether every plate in view is whole at the world's version, no job is in flight and no fade runs. */
   settled: boolean;
+  /** What the picture still waits for, by name (empty where it is settled). */
+  unsettled: string[];
   /** Plate pixels the next job is sized to. */
   slicePx: number;
   /** Plates wanted, by reason, and plates that wait for the ground's tiles. */
@@ -148,7 +150,7 @@ export class PlateWatch {
     const composes = spent(`${BOOK.compose} n`), out = p && {
       composed: this.composed, composed_gap_ms: Math.round(this.gap), compose_ms: composes > 0 ? [digits(spent(BOOK.compose) / composes), digits(longest(BOOK.compose))] : null,
       draw_calls: composes > 0 ? digits(spent(BOOK.drawCalls) / composes) : null,
-      uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled,
+      uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled, unsettled: p.unsettled,
       jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: p.msPerMp.map(([depth, ms]) => [depth, digits(ms)]),
       queue: p.queue, waiting_for_ground: p.waitingForGround,
       store: { held: p.held, pinned: p.pinned, evicted: d.evicted, lit: p.lit }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),

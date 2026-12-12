@@ -237,12 +237,19 @@ export class MapView {
   /** Whether the picture is whole: every plate in view at the depth shown is there of the version shown and with the assets it
    * needs, no job is in flight, nothing waits to be sent and no fade runs (the loading screen lifts, and the picture tool takes
    * its picture, only then). */
-  settled(): boolean {
+  settled(): boolean { return this.unsettled().length === 0; }
+
+  /** What the picture still waits for, by name (none: `settled`). */
+  unsettled(): string[] {
     const st = this.st, g = st.grid, shown = st.versions.shown;
-    if (!st.gpu || !g || !shown) return false;
-    return st.versions.pending === null && st.keysFor === between.frames && !st.versions.fading() && st.job === null && st.drawing === null && !st.raf
-      && !st.warming.length && !detailComing() && !st.liveWaiting && !st.live.unread() && st.asked.length === 0 && st.windowAsk === null
-      && cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id));
+    if (!st.gpu || !g || !shown) return ['first picture'];
+    const waits: [string, boolean][] = [
+      ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null],
+      ['plate drawing', st.drawing !== null], ['frame asked', !!st.raf], ['programs', st.warming.length > 0], ['detail', detailComing()], ['live layer program', st.liveWaiting],
+      ['live layer rows', st.live.unread()], ['read asked', st.asked.length > 0 || st.windowAsk !== null],
+      ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id))],
+    ];
+    return waits.filter(([, on]) => on).map(([name]) => name);
   }
 
   /** Light the moving water of the plates in view at the real time now, whether the clock is held or not (the picture tool's: a held clock never beats); whether any was lit. */
@@ -256,7 +263,7 @@ export class MapView {
   }
 
   /** The plates now, for the debug log (null before the map has any). */
-  gauges(): PlateGauges | null { return gaugesOf(this.st, this.settled()); }
+  gauges(): PlateGauges | null { return gaugesOf(this.st, this.unsettled()); }
 
   /** Whether the programs of the live map are made and a version is shown. */
   programsMade(): boolean { return this.st.versions.shown !== null && !this.st.warming.length && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }
