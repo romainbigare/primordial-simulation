@@ -70,17 +70,6 @@ export class Warming {
   }
 }
 
-/** The bindings a program reads, by name of its GLSL global: the numbers of those that are uniform blocks, textures
- * and samplers. */
-export function bindingsOf(p: Program): { uniforms: number[]; textures: number[]; samplers: number[] } {
-  const u = new Set<number>(), t = new Set<number>(), s = new Set<number>();
-  for (const b of Object.values(p.binds)) {
-    if ('uniform' in b) u.add(b.uniform[1]);
-    else { t.add(b.texture[1]); if (b.sampler) s.add(b.sampler[1]); }
-  }
-  return { uniforms: [...u], textures: [...t], samplers: [...s] };
-}
-
 /** Bytes of a texel of each format. */
 export const TEXEL_BYTES: Record<Format, number> = { rgba8unorm: 4, 'rgba8unorm-srgb': 4, rgba32float: 16, rgba16float: 8, rg16float: 4, r16float: 2 };
 

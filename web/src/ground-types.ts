@@ -66,8 +66,6 @@ export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array }
  * (its step from the texel's own: view/src/ground/channels.rs `code`; 0: none) and the pond the texel lies in (-1: none);
  * `x` and `y` the tile's column and row, `texel` a texel's side, m. */
 export interface NavLie { x: number; y: number; texel: number; h: Float32Array; sd: Float32Array; code: Uint16Array; pond: Int16Array }
-/** The bytes a `NavLie` takes: height and distance (4 each), channel and pond (2 each), a texel. */
-export const NAV_TEXEL_BYTES = 12;
 /** The ground at a point as the page reads it on the CPU (`groundAt`): its height, m, its wetness index, the depth of the
  * liquid standing over it, m, and whether it lies in a pond at all (its depth then follows the ponds' levels). */
 export interface GroundPoint { h: number; twi: number; liquid: number; ponded: boolean }

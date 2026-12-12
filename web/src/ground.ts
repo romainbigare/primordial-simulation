@@ -19,7 +19,7 @@ import { TileTextures, TileUpload } from './ground-upload';
 import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
 
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
-export { NAV_DEPTH_STEPS, NAV_TEXEL_BYTES, NAV_TILES } from './ground-types';
+export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
 
 /** Tiles asked of each worker at once: it makes the next while the page takes the last. */
 const MAKING = 2;

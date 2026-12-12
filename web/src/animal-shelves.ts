@@ -2,8 +2,6 @@
 // height, the next to the last, and given back when its pack leaves. A pack is a list of rectangles placed together (`Book.add`); when the array has no room
 // the least used packs that are not kept leave first (`Book`). Pure: no GPU, no files.
 
-/** The multiple of texels a rectangle's size and corner are (so the mip levels of two steps keep a cell's texels in its own). */
-export const ALIGN = 4;
 /** The multiple of texels a shelf's height is (so cells of about one height share a shelf). */
 const SHELF_STEP = 4;
 /** A rectangle shares a shelf that is higher than it by this much at most, texels, or this share of the rectangle's height. */

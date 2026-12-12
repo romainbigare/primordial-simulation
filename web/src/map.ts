@@ -30,7 +30,6 @@ import { current, gridFor, screenOf, staleByDetail } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 
 export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
-export { MOST_DRAWN_PX } from './map-state';
 
 /** The programs a view of a live world draws (the backdrop, the plates and their trees' depth, the live map, the plants' marks
  * over it, the animals, the signs over them, the moving water's light), made from the page's start in this order, one a job,
