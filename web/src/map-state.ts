@@ -156,6 +156,9 @@ export class MapState {
   whole: Pic | null = null;
   floor: Pic | null = null;
   aroundTex: (Texture | null)[] = [];
+  /** The strips of the map in view drawn anew while it moved, where no picture sharp enough covered it (`fillBare`), shown
+   * under the last picture till the next is drawn (`present`). */
+  fills: Pic[] = [];
   spares: (Texture | null)[] = [null, null, null, null];
   aroundTimer = 0;
   aroundRun = 0;

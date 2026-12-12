@@ -14,6 +14,7 @@ import { betweenSoon, drawWhenMade, keyframe } from './map-clock';
 import { fireTime, motionOf, drawMap } from './map-drawing';
 import { present, showMoved, spare, stopPictures } from './map-pictures';
 import { readClasses, readWindow } from './map-readback';
+import { fillBare } from './map-fill';
 import { sharpenSoon } from './map-sharpen';
 import { picOf } from './map-types';
 import type { MapState } from './map-state';
@@ -55,7 +56,6 @@ export function draw(st: MapState): void {
     // frame (a few textured rectangles: it does not wait for the card); the map drawn anew at `moveScale` only where
     // the last picture no longer covers the view sharp enough (a zoom out or in, a long pan: map-policy.ts `coversView`),
     // so a sharp picture is not given up for a softer one; and the map drawn anew once the view rests.
-    const pics = [st.floor, st.whole, ...[...st.rings].reverse(), st.last];
     const fast = st.pace.share >= 1 && st.pace.known && st.pace.fullMs <= MOVE_DRAW_SHARE * FRAME_BUDGET_MS;
     // (One drawn where the last picture does not cover the view sharp enough (the pictures about it only fill what it
     // leaves bare) goes on its cadence though the card still draws the frames shown moved, which are cheap: so it comes
@@ -63,7 +63,11 @@ export function draw(st: MapState): void {
     const due = st.movedDrawn && !coversView(st, [st.last], xs) && (now - st.movedDrawAt >= moveRedrawMs(st) || !st.gpu.busy);
     if (!st.gpu.busy && fast) { stopPictures(st); st.fade = st.fadeFrom = null; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'whole'); }
     else if (due) { stopPictures(st); st.movedDrawAt = now; drawGpu(st, st.gpu, xs, st.drawnDpr(), 'quick'); }
-    else showMoved(st, st.gpu, pics);
+    else {
+      // (The strips bare of any sharp enough picture are drawn at once, `fillBare`, and shown under the last.)
+      fillBare(st, st.gpu, xs);
+      showMoved(st, st.gpu, [st.floor, st.whole, ...[...st.rings].reverse(), ...st.fills, st.last]);
+    }
     schedule.cancel(st.moveTimer);
     st.moveTimer = schedule.after(st.movedAt + MOVE_REST_MS - now + 1, () => st.redraw());
   } else if (st.gpu && st.gpuDue && st.gpu.busy) {
