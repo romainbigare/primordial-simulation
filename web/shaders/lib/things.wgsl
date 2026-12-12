@@ -65,27 +65,27 @@ fn stone_sprites() -> bool { return true; }
 const STONE_HUE = 0.3; const STONE_ROUND = vec2f(1.0, 1.2);
 fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed: vec3f, water: Awash) -> vec4f {
   let r = s.small * p.r;
-  let shows = shows_all * stone_seen(2.0 * r, water);
+  let wide = 2.0 * r;
+  let shows = shows_all * stone_seen(wide, water);
   let tone = stone_own(tone_bed, p);
   let v = p.v / r;
   let shade = STONE_SHADOW * (1.0 - smoothstep(0.6, 1.1, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
   let w = lowbias_mix(p.x);
   let k = select(ROCK_FROM + i32((w >> 10u) % u32(ROCK_N)), COBBLE_FROM + i32((w >> 10u) % u32(COBBLE_N)), f32(w & 1023u) / 1024.0 < s.worn);
-  let wide = 2.0 * r;
   let h = wide * model_h(k) / model_w(k);
   let uv = vec2f(p.v.x / wide + 0.5, 0.5 * (1.0 - s.sunk) + p.v.y / h);
   var a = 0.0;
   var rho = 0.0;
   var t = vec4f(0.0);
   if (all(uv >= vec2f(0.0)) && uv.x <= 1.0 && uv.y <= 1.0 - s.sunk) {
-    t = model_texel(k, uv, e / wide);
+    t = model_texel(k, uv, (e + stone_blur(wide, water)) / wide);
     // What shows of it rounded at the corners of its box (`STONE_ROUND`): the rendered stones fill their boxes, cut
     // flat where they meet the ground.
     let q = (uv - vec2f(0.5, 0.5 * (1.0 - s.sunk))) / vec2f(0.5, 0.5 * (1.0 - s.sunk));
     rho = length(q);
     a = t.a * (1.0 - smoothstep(STONE_ROUND.x, STONE_ROUND.y, rho));
   }
-  var dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * shows * (1.0 - a));
+  var dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * stone_shadow(wide, water) * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
   let whole = model_texel(k, uv, 1.0);
   let mean = dot(whole.rgb, LUMA) / max(whole.a, 1e-3);

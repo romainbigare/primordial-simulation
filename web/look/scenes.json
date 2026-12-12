@@ -476,7 +476,8 @@
         { "name": "cold", "about": "a stream off the high ground by the ice, north-east of the big lake, over bare ground", "at": [19.54, 12.55] },
         { "name": "cold_m", "about": "the same stream, its water in the middle of the view", "at": [19.5418, 12.5538] },
         { "name": "cold_n", "about": "the same stream, a little north-west of scene cold_m", "at": [19.5412, 12.5526] },
-        { "name": "forest", "about": "a stream through the north, over bare ground", "at": [20.87, 8.96] }
+        { "name": "forest", "about": "a stream through the north, over bare ground", "at": [20.87, 8.96] },
+        { "name": "dry", "about": "dry stony ground with no water: the stones of the ground, not of a stream", "at": [21.5, 7.5], "views": [0.05] }
       ]
     },
     "swamp": {

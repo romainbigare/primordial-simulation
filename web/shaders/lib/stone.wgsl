@@ -9,8 +9,7 @@
 // stones give the ground. A stone of a size is `STONE_SIZES` of it across, the small ones the more often (the draw to
 // the power 1.5), and lies anywhere in its cell that holds it whole, with its shadow: a small one far from the cell's
 // middle, so no rows show. A stone stands `STONE_TOP` of its radius high (the snow buries it by that); it and its
-// shadow lie within `STONE_REACH` of its radii of its centre. Each stone has its own hue and lightness, within the
-// marks' spread of its bed's (style.wgsl `vary`).
+// shadow lie within `STONE_REACH` of its radii of its centre. Each stone has its own lightness, and some are ochre (`stone_own`).
 const STONE_TOP = 0.75; const STONE_SHADOW = 0.45; const STONE_SHADOW_REACH = 0.4; const STONE_TONE = 1.15;
 const STONE_OCTAVES = 4; const STONE_STEP = 2.2; const STONE_FEW = 0.5; const STONE_RARE = 0.2;
 const STONE_GAP = 3.0; const STONE_SIZES = vec2f(0.55, 1.45); const STONE_REACH = 1.6;
@@ -33,7 +32,7 @@ fn stone_speck(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed
   let d = length(v);
   let shade = STONE_SPECK_SHADE * STONE_SHADOW * (1.0 - smoothstep(0.6, 1.1, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
   let a = 1.0 - smoothstep(1.0 - 0.5 * e / r, 1.0 + 0.5 * e / r, d);
-  let dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * shows * (1.0 - a));
+  let dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * stone_shadow(2.0 * r, w) * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
   let lit = clamp(dome_lambert(v) / LIGHT.z, STONE_SPECK_LIGHT.x, STONE_SPECK_LIGHT.y);
   return mix(dst, vec4f(stone_face(tone * lit, lit, s, d, 2.0 * r, w, e), 1.0), a * shows);
@@ -55,20 +54,27 @@ fn wet_stone(rgb: vec3f, lit: f32, wet: f32, worn: f32) -> vec3f {
 }
 
 // Stones in water. A stone is a dome that stands `STONE_STANDS` of its width high out of its bed. Water `depth` m deep
-// (0: none, dry ground) over it cuts the dome at a line: its top above the line is dry and pale (`wet_stone`), a band
-// of `WATERLINE_BAND` of its radius (at least a pixel) under the dry top is wet and `WATERLINE_DARK` darker (the water
-// wets it up to the line), and a ring of `WATERLINE_RING` of its radius where the line lies catches the sky to
-// `WATERLINE_GLINT` (the meniscus; not on a stone under `STONE_RING_PX.x` pixels across, all from `.y`). Below the line the face is seen through the water over it, `STONE_VEIL` a metre
-// of its colour (Beer-Lambert's law, the water's colour taking over); a stone under water too deep to show it, by
-// `STONE_UNDER` of its colour, is not drawn.
-const STONE_STANDS = 0.3; const STONE_VEIL = 4.0; const STONE_UNDER = 0.02;
-const STONE_RING_PX = vec2f(8.0, 24.0); const WATERLINE_BAND = 0.08; const WATERLINE_DARK = 0.3; const WATERLINE_RING = 0.035; const WATERLINE_GLINT = 0.3;
-// The water over a bed's stones: its depth, m, and its colour (linear) there.
-struct Awash { depth: f32, rgb: vec3f }
-const DRY = Awash(0.0, vec3f(0.0));
+// (0: none, dry ground) over it cuts the dome at a line. Above the line its top is matte rock, damp from the spray
+// (`WATERLINE_SPRAY` wet, `wet_stone`), and a band of `WATERLINE_BAND` of its radius (at least a pixel) just above the line is wet and
+// `WATERLINE_DARK` darker. Below the line the face is `STONE_UNDER_WET` wet (the soaked bed about it is as dark), and seen through the water over it: its colour is the water's by
+// 1 - exp(-2 k d) for the water's attenuation `k` and the depth `d` over that point of the face (Beer-Lambert's law; the
+// light goes down and comes back up), so a stone in muddy or milky water fades into it with depth, and it throws no
+// shadow on the bed once it is under the surface. A stone whose top is under water too deep to show it, by `STONE_UNDER`
+// of its colour, is not drawn. Deeper water also blurs it, by `WATER_BLUR` m for each m of water over it.
+const STONE_STANDS = 0.3; const STONE_UNDER = 0.1; const WATER_BLUR = 0.15;
+const WATERLINE_BAND = 0.08; const WATERLINE_DARK = 0.3; const WATERLINE_SPRAY = 0.4; const STONE_UNDER_WET = 0.6;
+// The water over a bed's stones: its depth, m, its attenuation `k`, 1/m (light's mean), and its colour (linear) there.
+struct Awash { depth: f32, k: f32, rgb: vec3f }
+const DRY = Awash(0.0, 0.0, vec3f(0.0));
 
 // How much of a stone `width` m across shows through the water `w` over its bed, 0..1: all of it where its top stands out.
-fn stone_seen(width: f32, w: Awash) -> f32 { return exp(-STONE_VEIL * max(w.depth - STONE_STANDS * width, 0.0)); }
+fn stone_seen(width: f32, w: Awash) -> f32 { return exp(-2.0 * w.k * max(w.depth - STONE_STANDS * width, 0.0)); }
+
+// How strong the shadow of a stone `width` m across is in the water `w`, 0..1: none once it is under the surface.
+fn stone_shadow(width: f32, w: Awash) -> f32 { return 1.0 - smoothstep(0.5, 1.0, w.depth / (STONE_STANDS * width)); }
+
+// How far the water `w` blurs a stone `width` m across, m.
+fn stone_blur(width: f32, w: Awash) -> f32 { return WATER_BLUR * max(w.depth - STONE_STANDS * width, 0.0); }
 
 // The colour of the face of a stone `width` m across, of colour `rgb` when dry and lit `lit` times flat ground, at `rho` (0 at
 // its middle, 1 at its edge) of the way out from its middle, seen at `e` m a pixel, in the water `w`: the stone's wet look
@@ -78,20 +84,20 @@ fn stone_face(rgb: vec3f, lit: f32, s: Stony, rho: f32, width: f32, w: Awash, e:
   let height = STONE_STANDS * width;
   let line = rho - sqrt(max(1.0 - pow(w.depth / height, 2.0), 0.0));
   let soft = max(WATERLINE_BAND, 2.0 * e / width);
-  let wet = smoothstep(-2.0 * soft, -soft, line);
-  let band = wet - smoothstep(-soft, 0.0, line);
+  let wet = mix(WATERLINE_SPRAY, mix(1.0, STONE_UNDER_WET, smoothstep(0.0, soft, line)), smoothstep(-2.0 * soft, -soft, line));
+  let band = smoothstep(-2.0 * soft, -soft, line) - smoothstep(-soft, 0.0, line);
   let over = max(w.depth - height * sqrt(max(1.0 - rho * rho, 0.0)), 0.0);
-  let ring = (1.0 - smoothstep(0.0, max(WATERLINE_RING, 2.0 * e / width), abs(line))) * select(0.0, 1.0, w.depth < height) * ease(STONE_RING_PX.x * e, STONE_RING_PX.y * e, width);
-  var face = wet_stone(rgb, lit, wet, s.worn) * (1.0 - WATERLINE_DARK * band);
-  face = mix(face, w.rgb, 1.0 - exp(-STONE_VEIL * over));
-  return mix(face, SKY, WATERLINE_GLINT * ring);
+  let face = wet_stone(rgb, lit, wet, s.worn) * (1.0 - WATERLINE_DARK * band);
+  return mix(face, w.rgb, 1.0 - exp(-2.0 * w.k * over));
 }
 
-// The colour of a stone of the bed's tone `tone`: its own hue and lightness within the spread of the marks'
-// (style.wgsl `vary`), from the stone `p`'s own random word.
+// The colour of a stone of the bed's tone `tone`: lighter or darker by up to `STONE_TONE_SPREAD`, and some of them
+// ochre (iron-stained, `STONE_OCHRE` times the colour, by the square of a draw), from the stone `p`'s own random word.
+const STONE_TONE_SPREAD = 0.25; const STONE_OCHRE = vec3f(1.2, 1.0, 0.75);
 fn stone_own(tone: vec3f, p: Placed) -> vec3f {
   let w = lowbias_mix(p.x);
-  return vary(tone, vec2f(f32((w >> 12u) & 1023u), f32((w >> 22u) & 1023u)) / 1023.0);
+  let r = vec2f(f32((w >> 12u) & 1023u), f32((w >> 22u) & 1023u)) / 1023.0;
+  return tone * mix(vec3f(1.0), STONE_OCHRE, r.x * r.x) * (1.0 + STONE_TONE_SPREAD * (2.0 * r.y - 1.0));
 }
 
 // What makes the stones of a place: the share of the cells that hold one; the largest's size, m, which sets where

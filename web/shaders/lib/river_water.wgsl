@@ -3,8 +3,12 @@
 // (Legleiter and others 2004; from memory).
 const BED_FILM = 0.3;
 // A stone of the bed stands out of the water where its height (stone.wgsl `STONE_STANDS`) is more than the water is deep;
-// fast water breaks white on it and trails `WAKE` of white water down the flow behind it (stone.wgsl `wake`).
-const WAKE = 0.45;
+// water breaks white on it and trails up to `WAKE` of white water down the flow behind it (stone.wgsl `wake`), at least `WAKE_SLOW` of that where the water runs slowly.
+const WAKE = 0.45; const WAKE_SLOW = 0.3;
+// A stone's image through the water loses its contrast with the beam attenuation, which is `FORWARD_SCATTER` times the
+// water's absorption and backscatter (`inland_optics`'s k): the particles scatter most of the light on forwards, blurring the image
+// without darkening it (the beam attenuation of natural water is some 3 to 10 times its backscatter-plus-absorption; from memory).
+const FORWARD_SCATTER = 3.0;
 // The light pass's moving light (the waves' and the foam's) plays over `STONE_WATERED` of the face of a stone in the water: the
 // part of it under the surface and its wet foot.
 const STONE_WATERED = 0.35;
@@ -51,20 +55,21 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   let least = p.depth / STONE_STANDS;
   let stones_seen = styled() && p.stony > 0.0 && !unseen(STONE_MOST_M / THING_PX.x);
   if (stones_seen && flow.z > 0.0) {
-    white = max(white, WAKE * flow.z * wake(p.e, s, least, down, 61 + 8));
-    if (p.blocks > 0.0) { white = max(white, WAKE * flow.z * wake(p.e, fallen, least, down, 61)); }
+    white = max(white, WAKE * max(flow.z, WAKE_SLOW) * wake(p.e, s, least, down, 61 + 8));
+    if (p.blocks > 0.0) { white = max(white, WAKE * max(flow.z, WAKE_SLOW) * wake(p.e, fallen, least, down, 61)); }
   }
   // (The way it runs and how broken and fast it is as the light pass reads them: bytes, motion.wgsl.)
   let code = running_coded(down, flow);
   let surf = running_surface(p.e, running_down(code), running_flow(code), white * (1.0 - p.snow), motion_clock());
   let calm = 1.0 - p.snow;
   let k = loaded_k(RUNNING_CLEAR, p.load);
+  let o = inland_optics(p.t, p.grain.z, p.load);
+  let beam = FORWARD_SCATTER * dot(o.k, LUMA);
   var water = seen_through(BED_FILM * soaked_bed, p.depth, surf.g * calm, k, loaded_deep(DEEP_WATER, p.load));
   if (styled()) {
     // In the style the bed takes the light the waves focus on it in the shallows, and the water is coloured by what it
     // holds and by its bed's shape: light shallows over the bed's stones, a dark deep thread, a light wash at its edge.
     let bed = BED_SHOWN * wet_gravel(soaked_bed) * gravel_patches(p.e) * mix(1.0, surf.caustic, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
-    let o = inland_optics(p.t, p.grain.z, p.load);
     water = painted_through(bed, river_seen(p.depth, mix(MEAN_REL, w.x, shaped), p.e), surf.g * calm, surf.hidden * calm, o) * (1.0 + EDGE_LIGHT * w.y);
   }
   water = mix(water, FOAM_RGB * lit * surf.tone, surf.foam);
@@ -72,12 +77,12 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   var moves = select(0.0, (1.0 + EDGE_LIGHT * w.y) * (1.0 - surf.foam), styled());
   // The stones that stand out of it.
   if (stones_seen) {
-    let st = stones(p.e, s, Awash(p.depth, water), p.bed, 61 + 8);
+    let st = stones(p.e, s, Awash(p.depth, beam, water), p.bed, 61 + 8);
     water = mix(water, st.rgb / max(st.a, 1e-4), st.a);
     moves *= 1.0 - st.a * (1.0 - STONE_WATERED);
     // The blocks of a steep reach: the scree's own (colour_ground.wgsl `ground_of`), where they stand out of the water.
     if (p.blocks > 0.0) {
-      let block = stones(p.e, fallen, Awash(p.depth, water), p.bed, 61);
+      let block = stones(p.e, fallen, Awash(p.depth, beam, water), p.bed, 61);
       water = mix(water, block.rgb / max(block.a, 1e-4), block.a);
       moves *= 1.0 - block.a * (1.0 - STONE_WATERED);
     }
