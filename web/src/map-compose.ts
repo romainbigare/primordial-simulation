@@ -76,7 +76,7 @@ export function backed(st: MapState, pics: Pic[]): Pic[] {
   const { s, ox, oy } = st.cam, look = st.lookKey(), x0 = ox + top.x * s, y0 = oy + top.y * s;
   const seen = [Math.max(0, ox), Math.max(0, oy), Math.min(st.cv.clientWidth, ox + st.w * s), Math.min(st.cv.clientHeight, oy + st.h * s)];
   if (x0 <= seen[0] + COVERED_PX && y0 <= seen[1] + COVERED_PX && x0 + top.w * s >= seen[2] - COVERED_PX && y0 + top.h * s >= seen[3] - COVERED_PX) return pics;
-  return [...[st.floor, st.whole, ...[...st.rings].reverse(), ...st.fills].filter((p): p is Pic => p !== null && p.look === look), ...pics];
+  return [...[st.floor, st.whole, ...[...st.rings].reverse(), ...st.fills].filter((p): p is Pic => !!p && p.look === look), ...pics];
 }
 
 /** Draw on the screen, or into texture `into` of the screen's size, pictures `pics`, each over the last, where the
