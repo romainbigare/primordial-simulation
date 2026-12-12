@@ -134,19 +134,27 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, g
   let resolved = ease(e, 2.0 * e, ch.water) * open;
   let x = r.across;
   out.wet.depth = mix(ch.mean, depth_across(ch, x) * r.flank, resolved);
-  // In the other channel's water the depth is the deeper of the two.
-  if (other.x > 0.0) { out.wet.depth = max(out.wet.depth, other.z * (1.0 - min(other.y * other.y / (other.x * other.x), 1.0))); }
+  // In the other channel's water the depth is the deeper of the two, each as far up its own channel's middle depth
+  // (`thick`: at most that of the channel law, so no joined water reads as deeper than the deepest thread).
+  var thick = out.wet.depth / (BED_MIDDLE * ch.mean);
+  if (other.x > 0.0) {
+    let theirs = 1.0 - min(other.y * other.y / (other.x * other.x), 1.0);
+    out.wet.depth = max(out.wet.depth, other.z * theirs);
+    thick = max(thick, theirs);
+  }
   if (resolved > 0.0) {
     // (Below a step's white water a steep reach's water lies in a pool: slower, and `STEP_POOL` deeper.)
     let signs = flow_signs(e, g.along, x, ch, r.steep, fall, stone);
-    out.wet.depth *= 1.0 + STEP_POOL * resolved * (r.steep - signs.z);
+    let pool = 1.0 + STEP_POOL * resolved * (r.steep - signs.z);
+    out.wet.depth *= pool;
+    thick *= pool;
     out.flow = resolved * runs * signs;
   }
   // Down the flow: square to the distance's slope, the way the place along the channel grows.
   let square = vec2f(-g.d_slope.y, g.d_slope.x);
   out.down = square * sign(dot(square, grows));
   // (A channel too narrow for its bed's shape to show is coloured as the river's deep water.)
-  out.water = vec2f(mix(1.0, out.wet.depth / (BED_MIDDLE * ch.mean), resolved * runs), resolved * runs * (1.0 - ease(0.0, EDGE_M, (1.0 - abs(x)) * ch.water)));
+  out.water = vec2f(mix(1.0, thick, resolved * runs), resolved * runs * (1.0 - ease(0.0, EDGE_M, (1.0 - abs(x)) * ch.water)));
   out.wet.stony *= runs;
   out.wet.blocks *= runs;
   out.wet.sand = 0.0;

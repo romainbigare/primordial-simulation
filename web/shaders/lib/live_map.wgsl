@@ -4,15 +4,18 @@
 @group(0) @binding(24) var others: texture_2d_array<f32>;
 
 // The other channel near the point at `at` (river.wgsl `joined`): its water's half width at its mean flow
-// this month, m (rock_channel.wgsl `banks_of`, `land.reach.z` of it), the distance to its line, m, blended over the four
-// texels about the point that name the same sample as the nearest, and the depth of its middle, m (`BED_MIDDLE`);
-// none (0) where no other channel is near.
+// this month, m (rock_channel.wgsl `banks_of`, `land.reach.z` of it), the distance to its line, m, and the depth of its
+// middle, m (`BED_MIDDLE`); none (0) where no other channel is near. Each is blended over the four texels about the
+// point as the channel's own signed distance is (land_tile.wgsl `read_tile`): over those that hold a line of another
+// channel within `SAME_LINE_TEXELS` of the nearest texel's distance to it, each by its own sample's flow, so no value
+// steps at a texel's edge.
 fn other_of(at: vec2f) -> vec3f {
   let page = page_at(at);
   if (page.x < 0.0) { return vec3f(0.0); }
   let layer = i32(page.x);
   let t = textureLoad(tile_of, vec2i(layer, 0), 0);
-  let q = at / (land.map.x / exp2(t.x - land.map.w)) - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
+  let texel = land.map.x / exp2(t.x - land.map.w);
+  let q = at / texel - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
   let i = vec2i(floor(q));
   let f = q - floor(q);
   let last = i32(textureDimensions(others).x) - 1;
@@ -20,16 +23,20 @@ fn other_of(at: vec2f) -> vec3f {
   let corner = select(0, 1, f.x > 0.5) + select(0, 2, f.y > 0.5);
   let w = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
   let own = textureLoad(others, at4[corner], layer, 0);
-  let s = sample_of(at4[corner], t.x, t.yz, i32(own.x + 0.5));
-  if (s.x < 0) { return vec3f(0.0); }
-  var d = vec2f(0.0);
+  if (sample_of(at4[corner], t.x, t.yz, i32(own.x + 0.5)).x < 0) { return vec3f(0.0); }
+  var sum = vec3f(0.0);
+  var weight = 0.0;
   for (var n = 0; n < 4; n++) {
     let o = select(textureLoad(others, at4[n], layer, 0), own, n == corner);
-    if (abs(o.x - own.x) < 0.5) { d += w[n] * vec2f(o.y, 1.0); }
+    let s = sample_of(at4[n], t.x, t.yz, i32(o.x + 0.5));
+    let qo = discharge_of(s);
+    if (qo > 0.0 && abs(o.y - own.y) <= SAME_LINE_TEXELS * texel) {
+      sum += w[n] * vec3f(banks_of(qo) * land.reach.z, o.y, BED_MIDDLE * land.channel.z * pow(qo, land.channel.w));
+      weight += w[n];
+    }
   }
-  let qo = discharge_of(s);
-  if (qo <= 0.0) { return vec3f(0.0); }
-  return vec3f(banks_of(qo) * land.reach.z, d.x / d.y, BED_MIDDLE * land.channel.z * pow(qo, land.channel.w));
+  if (weight <= 0.0) { return vec3f(0.0); }
+  return sum / weight;
 }
 
 // The colours a pixel mixes, each over the last by the share of the pixel it covers: its ground (`LAYER_GROUND`); where
