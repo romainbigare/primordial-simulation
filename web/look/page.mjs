@@ -19,7 +19,7 @@ function playwright() {
 }
 
 /** The hooks the tool gives the page (`window.__ew`), put at the end of the page's script, inside its scope: the map,
- * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (trails; `signs`: badges, rings), the animal view (`animalView`: web/src/animal-view.ts) and the lines (`lines`: web/src/lines.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), the scene clock (`scene`: web/src/scene-clock.ts), the gear (`setGear(n)`, 0 to 4: web/src/gear.ts) and the world's hold (`hold(on)`: the `look` reason of web/src/gear-hold.ts, which the tool takes at the page's start so that the world stands still and steps only by `step`; a tape keeps `togglePlay`) and the layer, the page's programs (`shaders`: the ground bench swaps one, ground.mjs), opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`).
+ * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (trails; `signs`: badges, rings), the animal view (`animalView`: web/src/animal-view.ts) and the lines (`lines`: web/src/lines.ts), the dead bodies of the takers (web/src/bodies.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), the scene clock (`scene`: web/src/scene-clock.ts), the gear (`setGear(n)`, 0 to 4: web/src/gear.ts) and the world's hold (`hold(on)`: the `look` reason of web/src/gear-hold.ts, which the tool takes at the page's start so that the world stands still and steps only by `step`; a tape keeps `togglePlay`) and the layer, the page's programs (`shaders`: the ground bench swaps one, ground.mjs), opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`), what the map's plates say each frame (`reads`: the one place the tools read the map's state through, so a rename of its counters is one edit here) and the open sea's colour (`seaTo(rgb)`: gesture.mjs paints it magenta to find where the screen shows no plate; `seaTo(null)` gives it back).
  * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
  * this. */
 export const HOOKS = `
@@ -30,7 +30,12 @@ window.__ew = { shaders: SHADERS, map, beatNow, liveFrame, vegetation, creatures
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
   lattices: { LATTICES, REACH, STAND, ROWS_MOST, markMargin, MARK_SPARE, PLANES_DOWN, GROUPS },
-  layout: { K, TABLE_ROW } };
+  layout: { K, TABLE_ROW },
+  composed: () => map.st.composed,
+  reads: () => { const c = map.cover(); return { composed: map.st.composed, uncoveredPx: c.uncoveredPx, softPx: c.softPx, settled: map.settled(),
+    sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
+  seaTo: rgb => { openSea = rgb ? () => rgb : openSeaWas; } };
+const openSeaWas = openSea;
 `;
 /** Where the hooks go: the end of the page's script (web/build.mjs). */
 export const SCRIPT_END = '})();\n</script>';

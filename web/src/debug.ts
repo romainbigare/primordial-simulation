@@ -1,9 +1,9 @@
 // The debug log: a record of a session of play to send for review. The Debug button starts it; it then becomes Stop,
 // with a Flag button beside it. The log holds the world (to make it again), what the player does (taps, keys, the
 // view's moves and zooms, the tools), the page's pace each second, what the page loads and makes as it goes (trace.ts:
-// the ground's detail, the GPU's programs), and the moments flagged: by the player (a note and
-// a picture of the map) and by the page itself (debug-watch.ts: a freeze, an error). Stop ends it at once and hands
-// the browser a zip to keep (debug-report.ts: what is in it).
+// the ground's detail, the GPU's programs), what the map's plates do (debug-plates.ts), and the moments flagged: by the
+// player (a note and a picture of the map) and by the page itself (debug-watch.ts: a freeze, an error). Stop ends it at
+// once and hands the browser a zip to keep (debug-report.ts: what is in it).
 import type { Meta } from './data';
 import type { MapPicture, View } from './map';
 import type { Stats } from './live';
@@ -11,6 +11,7 @@ import type { WorldAsked } from './world-form';
 import { iconSvg } from './icons';
 import { shotOf } from './debug-shot';
 import { DebugWatch } from './debug-watch';
+import type { PlateSource } from './debug-plates';
 import { debugZip, type Recording } from './debug-report';
 import { saveFile } from './save-file';
 import { traceTo } from './trace';
@@ -19,7 +20,7 @@ import { traceTo } from './trace';
 declare const PAGE_BUILD: string;
 
 /** What the log reads of the page. */
-export interface DebugPage {
+export interface DebugPage extends PlateSource {
   /** The world shown, where it came from (`new`, `saved`, `tape`), and the settings of the form a new one was made with. */
   world(): { meta: Meta; from: string; asked: WorldAsked | null } | null;
   /** The date shown, years (null: no world). */
@@ -44,8 +45,8 @@ export interface DebugPage {
    * in view still to come; null: no live map. */
   tiles(): { depth: number; kept: number; toCome: number } | null;
   stats(): Stats | null;
-  /** The GPU's name and the share of the screen's pixels the map is drawn at; null: none. */
-  gpu(): { name: string; drawnAt: number } | null;
+  /** The GPU's name; null: none. */
+  gpu(): { name: string } | null;
   /** The live world as a snapshot file of `ew run` (its gzip) and its year; null: no live world. */
   snapshot(): Promise<{ gz: Uint8Array; year: number }> | null;
   /** The map's last picture, read back from the card. */
@@ -98,6 +99,7 @@ export class DebugLog {
   /** The view moved: logged at most every `VIEW_EVERY_MS` while it moves, and once it rests. */
   viewed(v: View): void {
     if (!this.rec) return;
+    this.watch.moved();
     this.viewPending = v;
     clearTimeout(this.viewTimer);
     const now = performance.now();
@@ -257,11 +259,12 @@ export class DebugLog {
       const at = this.at(e);
       this.downs.set(e.pointerId, { x: at[0], y: at[1], t: performance.now() });
       this.lastDown = at;
+      this.watch.touched(true);
       this.event('pointer', { act: 'down', id: e.pointerId, type: e.pointerType, button: e.button, px: at, sq: this.page.placeAt(...at), tool: this.page.tool()?.tool ?? null });
     }, opts);
     const up = (e: PointerEvent) => {
       const d = this.downs.get(e.pointerId), at = this.at(e);
-      this.downs.delete(e.pointerId);
+      if (this.downs.delete(e.pointerId)) this.watch.touched(false);
       this.event('pointer', { act: e.type === 'pointerup' ? 'up' : 'cancel', id: e.pointerId, px: at, sq: this.page.placeAt(...at), moved_px: d ? Math.round(Math.hypot(at[0] - d.x, at[1] - d.y)) : null, held_ms: d ? Math.round(performance.now() - d.t) : null });
     };
     box.addEventListener('pointerup', up, opts); box.addEventListener('pointercancel', up, opts);

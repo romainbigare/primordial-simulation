@@ -3,6 +3,7 @@
 // map's classes or of a ground window, or a program made. The next is sent only once the fence of the last was seen (at the start
 // of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
 import type { HeldGpu } from './gpu';
+import { BOOK, spend } from './cost';
 import { between } from './between';
 import { detailSide, detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
@@ -17,7 +18,7 @@ import { BEAT_EARLY } from './ticks';
 import type { Plan } from './map-plan';
 
 /** What a job holds: plates (`slices`), the light of plates' moving water, ground tiles, layers of the detail, a read, or a program. */
-export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'read' | 'program';
+export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'readback' | 'program';
 
 /** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
  * its fence is seen at). */
@@ -30,8 +31,11 @@ export function moving(st: MapState): boolean { return st.gesture.size > 0 || pe
  * time for it is learned (plate-queue.ts `PlateBudget`). Whether one landed. */
 export function landJob(st: MapState): boolean {
   const job = st.job;
-  if (!job?.fence.landed()) return false;
+  if (!job) return false;
+  spend(BOOK.fences, 1);
+  if (!job.fence.landed()) return false;
   st.job = null;
+  spend(BOOK.landed[Math.min(Math.max(st.frames - job.frame, 1), BOOK.landed.length) - 1], 1);
   if (job.kind === 'plate') st.budget.landed(st.frames);
   for (const { slot } of job.whole) st.store.whole(slot);
   st.dirty = st.planDue = true;
@@ -41,10 +45,10 @@ export function landJob(st: MapState): boolean {
 /** Send the one job the frame may: the first of a ground tile that came, a read asked for, the plates the plan wants (the
  * cover first), the detail's layers, a program asked for (not while the view moves). Null where there is nothing to send. */
 export function sendJob(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | null {
-  const sent = (kind: JobKind, whole: Job['whole'] = [], fence = gpu.job()): Job => ({ kind, fence, frame: st.frames, whole });
+  const sent = (kind: JobKind, whole: Job['whole'] = [], fence = gpu.job()): Job => { spend(BOOK.jobs[kind], 1); return { kind, fence, frame: st.frames, whole }; };
   gpu.begin();
   if (st.land?.tiles.upload(gpu)) { gpu.submit(); return sent('ground'); }
-  if (readJob(st, gpu)) { gpu.submit(); return sent('read'); }
+  if (readJob(st, gpu)) { gpu.submit(); return sent('readback'); }
   const plates = plan && platesJob(st, gpu, plan);
   if (plates) { gpu.submit(); return sent('plate', plates); }
   if (plan && beatJob(st, gpu, plan)) { gpu.submit(); return sent('beat'); }
@@ -91,8 +95,9 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): Job['whole'] | null 
     if (!st.drawing) {
       const w = queue.shift();
       if (!w) break;
-      const slot = st.store.take(w.at, w.version, detailSide(), st.frames);
+      const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, detailSide(), st.frames);
       if (slot === null) break;
+      spend(BOOK.evicted, st.store.counts().evicted - evicted);
       st.drawing = { at: w.at, version: w.version, slot, rows: 0 };
     }
     const d = st.drawing, rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE)), version = st.versions.shown?.id === d.version ? st.versions.shown : st.versions.pending!;
@@ -101,6 +106,7 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): Job['whole'] | null 
     if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at }); st.drawing = null; }
   }
   if (used === 0) return null;
+  spend(BOOK.plateMp, used);
   st.budget.sent(used, depth, st.frames);
   return whole;
 }

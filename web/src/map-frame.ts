@@ -3,6 +3,7 @@
 // 2D canvas draws over it. The composed frame waits behind at most one job; no timer polls the card, no job is held back and the
 // moving view has no path of its own: only the budget's target differs (`moving`, plate-queue.ts `PlateBudget`).
 import { HeldGpu } from './gpu';
+import { BOOK, spend, timed } from './cost';
 import { cover, choose, type Screen } from './plate-choice';
 import { levelsAt, texelM, type Grid } from './plate-grid';
 import { detailFor, detailWaiting } from './detail';
@@ -50,6 +51,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const sc = screenOf(st, g);
   replan(st, g, sc);
   if (committable(st, g, sc)) {
+    spend(BOOK.commit, now - versions.pending!.at); spend(`${BOOK.commit} n`, 1);
     versions.commit(now);
     if (!versions.old) store.retire(versions.shown!.id);
     st.planDue = true;
@@ -57,7 +59,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   }
   if (versions.endFade(now) !== null) store.retire(versions.shown!.id);
   if (versions.fading()) st.dirty = true;
-  if (st.dirty && versions.shown) { composeScreen(st, gpu, g, sc); gpu.submit(); st.dirty = false; }
+  if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); gpu.submit(); st.dirty = false; }
   else if (!versions.shown) clearScreen(gpu);
   if (st.job === null) st.job = sendJob(st, gpu, st.plan);
 }

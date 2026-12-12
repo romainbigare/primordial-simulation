@@ -139,6 +139,9 @@ export class PlateBudget {
     this.cost.set(job.depth, before === undefined ? ms : before + COST_RECENT * (ms - before));
   }
 
+  /** The cost of a megapixel of plates at each depth measured, ms: [depth, ms]. */
+  msPerMp(): [number, number][] { return [...this.cost]; }
+
   /** Milliseconds `px` pixels at `depth` are thought to take. */
   screenMs(depth: number, px: number): number { return ((this.cost.get(depth) ?? MS_PER_MP_FIRST) * px) / 1e6; }
 }

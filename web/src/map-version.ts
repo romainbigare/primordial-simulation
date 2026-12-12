@@ -8,8 +8,8 @@ import { schedule } from './schedule';
 import { between } from './between';
 
 /** One version: its number (they grow), the world's frames it is of (`between.frames`), the share of the blend it is drawn
- * at and the look. */
-export interface Version { id: number; frames: number; share: number; look: string }
+ * at, the look, and when it began (performance.now, ms). */
+export interface Version { id: number; frames: number; share: number; look: string; at: number }
 
 /** The longest the world's next frame waits for the map to show the last, ms (`Versions.shown`): a card too slow to commit
  * it in this time shows it when it can. */
@@ -38,7 +38,7 @@ export class Versions {
   /** Begin drawing a version of the world's frames `frames` at `share` in `look`, which comes in over the last in `fadeMs`
    * (0: at once). One begun before is let go: its plates are never shown. */
   begin(frames: number, share: number, look: string, fadeMs: number): Version {
-    this.pending = { id: ++this.issued, frames, share, look };
+    this.pending = { id: ++this.issued, frames, share, look, at: performance.now() };
     this.fadeMs = fadeMs;
     return this.pending;
   }

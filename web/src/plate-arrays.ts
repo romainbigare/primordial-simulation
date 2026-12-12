@@ -62,6 +62,9 @@ export class PlateArrays {
   /** The lit layer of slot `slot`, taken for a beat at `frame`. */
   takeLit(slot: number, frame: number): number { return this.slots + this.litOf.take(slot, frame); }
 
+  /** How many plates hold a lit layer. */
+  litCount(): number { return this.litOf.held; }
+
   /** Slot `slot` gives its lit layer back (the beat could not draw it).  */
   dropLit(slot: number): void { this.litOf.release(slot); }
 

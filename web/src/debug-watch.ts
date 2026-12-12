@@ -4,6 +4,7 @@
 import { spent } from './cost';
 import { detailSent } from './detail';
 import type { DebugPage } from './debug';
+import { PlateWatch } from './debug-plates';
 
 /** A sample of the page's pace is taken this often, ms. */
 const SAMPLE_MS = 1000;
@@ -33,10 +34,12 @@ export class DebugWatch {
   private stuck = false;
   /** When the world's date last moved (or it began to play), whether it plays, and whether it was flagged stuck. */
   private dateAt = 0; private wasPlaying = false; private simStuck = false;
+  private plates: PlateWatch;
   private observer: PerformanceObserver | null = null;
   private consoleWas: { error: typeof console.error; warn: typeof console.warn } | null = null;
 
   constructor(private page: DebugPage, private log: Log, private flag: Log) {
+    this.plates = new PlateWatch(page, log);
     addEventListener('error', e => this.failed('error', e.error instanceof Error ? `${e.error.message}\n${e.error.stack ?? ''}` : String(e.message)));
     addEventListener('unhandledrejection', e => this.failed('error', e.reason instanceof Error ? `${e.reason.message}\n${e.reason.stack ?? ''}` : String(e.reason)));
     // (A lost GPU is said on the canvas alone: a listener on the document's capture phase hears every canvas.)
@@ -50,6 +53,7 @@ export class DebugWatch {
     this.frames = this.slow = this.worst = this.longTasks = 0;
     this.lastRaf = this.shownAt = this.dateAt = now;
     this.stuck = this.simStuck = false; this.wasPlaying = this.page.playing();
+    this.plates.start(now);
     this.nextSampleAt = now + SAMPLE_MS;
     this.sampler = window.setInterval(() => this.sample(), SAMPLE_MS);
     const tick = (t: number) => { this.frame(t); this.raf = requestAnimationFrame(tick); };
@@ -71,6 +75,12 @@ export class DebugWatch {
     if (this.consoleWas) { console.error = this.consoleWas.error; console.warn = this.consoleWas.warn; this.consoleWas = null; }
   }
 
+  /** A finger went down on the map (`down`) or up. */
+  touched(down: boolean): void { this.plates.touched(down, performance.now()); }
+
+  /** The view moved. */
+  moved(): void { this.plates.moved(performance.now()); }
+
   /** The live world's frame came; `moved`: its date moved. */
   worldFrame(moved: boolean): void {
     if (!moved) return;
@@ -86,6 +96,7 @@ export class DebugWatch {
   private frame(now: number): void {
     const gap = now - this.lastRaf;
     this.lastRaf = now; this.frames++;
+    this.plates.frame(now);
     this.worst = Math.max(this.worst, gap);
     if (this.stuck) { this.stuck = false; this.log('screen-resumed', { stuck_ms: Math.round(gap) }); return; }
     // (A page just shown again had no frames while hidden: no freeze.)
@@ -103,20 +114,19 @@ export class DebugWatch {
       this.flag('screen-stuck', { no_frame_ms: Math.round(now - this.lastRaf) });
     }
     this.watchWorld(now);
-    const s = this.page.stats(), gpuN = spent('gpu n'), heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
+    const s = this.page.stats(), plates = this.plates.perf(now), heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
     const tiles = this.page.tiles(), round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d, [sent, layers, side] = detailSent();
     this.log('perf', {
       fps: this.frames, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
       long_tasks_ms: Math.round(this.longTasks),
-      page_draw_ms: round(spent('draw')), page_world_frames_ms: round(spent('world frames')), page_tiles_ms: round(spent('tiles')),
+      page_world_frames_ms: round(spent('world frames')), page_tiles_ms: round(spent('tiles')),
       page_detail_ms: round(spent('detail')), page_programs_ms: round(spent('programs')), detail_sent: [sent, layers], detail_side: side,
-      gpu_ms_per_frame: gpuN > 0 ? round(spent('gpu') / gpuN) : null,
-      gpu_ms_parts: [0, 1, 2].map(k => { const n = spent(`gpu part ${k} n`); return n > 0 ? round(spent(`gpu part ${k}`) / n) : null; }),
       ...(s ? { world_months_per_s: round(s.pace), world_month_ms: round(s.monthMs), worker_busy_pct: Math.round(100 * s.busy), world_frame_ms: round(s.frameMs), worker_framing_pct: Math.round(100 * s.framing), world_mb: round(s.memory / 2 ** 20) } : {}),
       live_beats: round(spent('live beats')), path_plan_ms: round(spent('path plan')), path_settle_ms: round(spent('path settle')),
       sign_bytes: Math.round(spent('sign bytes')), line_bytes: Math.round(spent('line bytes')),
       tiles_worker_ms: round(spent('tile ms')), tiles_kept: tiles?.kept ?? null, tiles_to_come: tiles?.toCome ?? null,
-      js_heap_mb: heap ? round(heap / 2 ** 20) : null, drawn_at: this.page.gpu()?.drawnAt ?? null,
+      js_heap_mb: heap ? round(heap / 2 ** 20) : null,
+      ...(plates ? { plates } : {}),
       year: this.page.year(), playing: this.page.playing(), gear: this.page.gear(), held: this.page.held(), probe_wait_ms: round(this.page.probeMs()), hidden: document.hidden,
     });
     this.frames = this.slow = this.worst = this.longTasks = 0;

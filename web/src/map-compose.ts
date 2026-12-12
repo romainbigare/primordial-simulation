@@ -2,6 +2,7 @@
 // in over) composed from the plates' arrays in two instanced draws (plate-compose.ts), the live layer drawn over them with the
 // trees' depth the plates hold, so what stands in front of an animal hides it.
 import type { HeldGpu } from './gpu';
+import { BOOK, spend } from './cost';
 import { openSea } from './field-window';
 import { type Cell, choose, cover } from './plate-choice';
 import type { Screen } from './plate-choice';
@@ -28,10 +29,11 @@ export function screenCover(st: MapState, g: Grid, sc: Screen): { uncoveredPx: n
 export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): void {
   const { versions, compose, arrays } = st, shown = versions.shown;
   if (!shown || !arrays || !compose) return;
-  const now = performance.now(), cells = cellsOf(st, g, sc, shown.id);
+  const now = performance.now(), cells = cellsOf(st, g, sc, shown.id), draws = gpu.draws;
   if (versions.old) compose.screen(gpu, arrays.colour, arrays.litCells(cellsOf(st, g, sc, versions.old.id)), sc, 1, null);
   compose.screen(gpu, arrays.colour, arrays.litCells(cells), sc, versions.old ? versions.faded(now) : 1, null);
   const trees = compose.trees(gpu, arrays.trees, arrays.treeCells(cells), sc);
+  spend(BOOK.drawCalls, gpu.draws - draws);
   drawLive(st, gpu, g, sc, trees);
   st.composed++;
 }

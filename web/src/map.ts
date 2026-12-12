@@ -23,6 +23,8 @@ import { betweenSoon, liveFps, liveWanted, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
+import { gaugesOf } from './map-gauges';
+import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
 import { current, gridFor, screenOf, staleByDetail } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
@@ -241,6 +243,9 @@ export class MapView {
       && !st.warming.length && !detailComing() && !st.liveWaiting && !st.live.unread() && st.asked.length === 0 && st.windowAsk === null
       && cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id));
   }
+
+  /** The plates now, for the debug log (null before the map has any). */
+  gauges(): PlateGauges | null { return gaugesOf(this.st, this.settled()); }
 
   /** Whether the programs of the live map are made and a version is shown. */
   programsMade(): boolean { return this.st.versions.shown !== null && !this.st.warming.length && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }

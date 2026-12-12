@@ -36,19 +36,34 @@ Kinds:
   key: a key pressed. visible: the page hidden or shown. screen: the window resized.
 - gear, hold, hold-stale, play (a tape), layer, powers, stroke-start, stroke-end: what the player did, as the page did it (hold: the world holds or is let go and why; hold-stale: the guard let go of a hold older than a minute).
 - perf: once a second. fps; slow_frames (gaps over 100 ms); worst_frame_ms; timer_late_ms (how late the
-  page's timer ran: the page's thread was busy); long_tasks_ms; page_draw_ms, page_world_frames_ms,
+  page's timer ran: the page's thread was busy); long_tasks_ms; page_world_frames_ms,
   page_tiles_ms, page_detail_ms (sending the ground's detail to the GPU), page_programs_ms (making the GPU's
   programs) (ms a second of the page's thread); detail_sent (the detail's layers sent and all of the set being
-  loaded), detail_side (the side, texels, of the set drawn; 0: none); gpu_ms_per_frame (the GPU's time of a timed frame);
-  gpu_ms_parts (the parts of a timed frame, ms, by a fence after each: the plants' marks decided, the ground drawn,
-  the plants and animals drawn over it);
+  loaded), detail_side (the side, texels, of the set drawn; 0: none);
   world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU); world_mb, js_heap_mb;
   live_beats (beats of the live layer a second), path_plan_ms (ms a second of the page's thread spent planning the squares' paths), path_settle_ms
   (ms a second the path workers took for their jobs, wall time), sign_bytes and line_bytes (bytes a second written to the signs' and lines'
   data textures); gear (0 to 4), held (the reasons the world stands still; empty when it runs), playing, year, probe_wait_ms (how long the
-  last probe waited for the world's worker, ms); tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come; drawn_at (the share
-  of the screen's pixels the map is drawn at). A browser does not tell a page its CPU or GPU use: these
+  last probe waited for the world's worker, ms); tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come. A browser does not tell a page its CPU or GPU use: these
   numbers are the nearest it gives.
+- plates (inside perf): what the map's plates did that second. composed (frames composed), composed_gap_ms (the
+  longest gap between two composed frames), compose_ms ([mean, most] ms of the page's thread in a composed frame),
+  draw_calls (GL draw calls a composed frame); uncovered_px (the most screen pixels with no plate under them; must be
+  0) and soft_share (the share of the screen shown from a plate 0, 1, 2 and 3 or more levels softer than asked) and
+  settled (every plate in view whole, nothing in flight); jobs (sent a second by kind: plate, ground, detail, readback,
+  program, beat), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
+  card gives), slice_px (plate pixels the next job is sized to), plate_mpx_s (megapixels of plates drawn a second),
+  ms_per_mp ([depth, ms] a megapixel by depth); queue (plates wanted, by reason: cover, view, ahead, ring, asset),
+  waiting_for_ground (plates that wait for the ground's tiles); store (held, pinned, evicted a second, lit: plates of
+  moving water lit); memory_mb (by array); versions (of the world being drawn), fades (running), commit_ms (from a
+  world frame to its commit); fences_per_frame (fences looked at in an animation frame).
+- gesture: a finger (or a wheel) moved the map, and it came to rest. ms (from the first touch until the plates were
+  settled), settled_after_ms (from the last move), frames (animation frames), composed, worst_gap_ms (the longest gap
+  between two composed frames), uncovered_px (the most; must be 0), worst_soft_levels (the most levels softer than asked
+  that any part of the screen showed), mean_share_2_or_more_soft (the mean share of the screen two or more levels
+  soft), ms_until_under_2_soft (from the last move to the last moment a part was 2 or more levels soft), compose_ms,
+  compose_most_ms, draw_calls_per_composed, jobs (sent in the gesture, by kind), job_frames_to_land, plate_mpx,
+  evicted, fences_per_frame.
 - flag: the player flagged this moment: n, at (clock time), note (their words; null: none given), the
   state, last_tap_px, picture (shots/...jpg: the map) and world
   (worlds/...bin.gz: the world at that moment, asked at once; world_late_ms: how long it took to come).
@@ -113,10 +128,7 @@ function summaryOf(r: Recording): string {
   out.push('', `Pace over ${perf.length} s seen:`,
     `- fps: median ${mid(nums('fps'))}, least ${nums('fps')[0] ?? null}`,
     `- worst frame ${most(nums('worst_frame_ms'))} ms; slow frames ${nums('slow_frames').reduce((a, b) => a + b, 0)}`,
-    `- page draw ms a second: median ${mid(nums('page_draw_ms'))}, most ${most(nums('page_draw_ms'))}`,
     `- detail sent ms a second most ${most(nums('page_detail_ms'))}; GPU programs ms a second most ${most(nums('page_programs_ms'))}`,
-    `- GPU ms a frame: median ${mid(nums('gpu_ms_per_frame'))}, most ${most(nums('gpu_ms_per_frame'))}`,
-    `- GPU ms of a frame's parts, median: ${['marks', 'ground', 'plants and animals'].map((name, k) => `${name} ${mid(nums('gpu_ms_parts', k))}`).join(', ')}`,
     `- world worker busy %: median ${mid(nums('worker_busy_pct'))}; months a second median ${mid(nums('world_months_per_s'))}`,
     `- js heap MB most ${most(nums('js_heap_mb'))}; world MB most ${most(nums('world_mb'))}`);
   const done = of('detail-done'), made = of('program'), slowest = (es: Record<string, unknown>[], key: string) => es.reduce<Record<string, unknown> | null>((m, e) => (m && (m[key] as number) >= (e[key] as number) ? m : e), null);
@@ -124,5 +136,29 @@ function summaryOf(r: Recording): string {
   out.push('', 'Loaded and made as the page went:',
     `- the ground's detail: ${of('detail-load').length} loads begun, ${done.length} done, ${of('detail-failed').length} failed${slowLoad ? `; the slowest at ${at(slowLoad)}: ${JSON.stringify(slowLoad)}` : ''}`,
     `- the GPU's programs: ${made.length} made, ${made.filter(e => e.how === 'draw').length} while a draw waited${slowProgram ? `; the most of the page's thread at ${at(slowProgram)}: ${JSON.stringify(slowProgram)}` : ''}`);
+  out.push(...platesLines(ev));
   return `${out.join('\n')}\n`;
+}
+
+/** The summary's lines on the map's plates: their pace over the log, and a line a gesture (duration, frames, worst gap,
+ * worst softness, uncovered). */
+function platesLines(ev: Record<string, unknown>[]): string[] {
+  const seen = ev.filter(e => e.k === 'perf' && !e.hidden).map(e => e.plates as Record<string, unknown> | undefined).filter((p): p is Record<string, unknown> => !!p);
+  const nums = (f: (p: Record<string, unknown>) => unknown) => seen.map(f).filter((v): v is number => typeof v === 'number').sort((a, b) => a - b);
+  const mid = (v: number[]) => (v.length ? v[Math.floor(v.length / 2)] : null), most = (v: number[]) => (v.length ? v[v.length - 1] : null);
+  const pair = (p: Record<string, unknown>, k: number) => (p.compose_ms as number[] | null)?.[k];
+  const over2 = (p: Record<string, unknown>) => (p.soft_share as number[]).slice(2).reduce((a, b) => a + b, 0);
+  const landed = (k: number) => seen.reduce((n, p) => n + (p.job_frames_to_land as number[])[k], 0), jobs = [0, 1, 2, 3].reduce((n, k) => n + landed(k), 0);
+  const out = ['', `The map's plates over ${seen.length} s seen:`];
+  if (seen.length) {
+    out.push(
+      `- composed frames a second: median ${mid(nums(p => p.composed))}, least ${nums(p => p.composed)[0] ?? null}; longest gap between two ${most(nums(p => p.composed_gap_ms))} ms`,
+      `- compose ms of the page's thread: median of the means ${mid(nums(p => pair(p, 0)))}, most ${most(nums(p => pair(p, 1)))}; draw calls a composed frame, median ${mid(nums(p => p.draw_calls))}`,
+      `- uncovered px, most: ${most(nums(p => p.uncovered_px))} (must be 0); share of the screen 2 or more levels soft, most ${most(nums(over2))}`,
+      `- jobs landing on the next frame: ${jobs ? Math.round((100 * landed(0)) / jobs) : '-'} % of ${jobs}; plate megapixels a second, median ${mid(nums(p => p.plate_mpx_s))}; fences a frame, most ${most(nums(p => p.fences_per_frame))}`);
+  }
+  const gestures = ev.filter(e => e.k === 'gesture');
+  out.push('', `Gestures (${gestures.length}):`);
+  for (const g of gestures) out.push(`- at ${((g.t as number) / 1000).toFixed(1)} s: ${g.ms} ms to rest, ${g.frames} frames, ${g.composed} composed, worst gap ${g.worst_gap_ms} ms, worst softness ${g.worst_soft_levels} levels, uncovered ${g.uncovered_px} px`);
+  return out;
 }

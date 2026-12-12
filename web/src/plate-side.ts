@@ -47,6 +47,9 @@ export class SideMap {
   /** Every slot gives its layer back. */
   clear(): void { this.layerOf.clear(); this.holder.fill(null); }
 
+  /** How many layers slots hold. */
+  get held(): number { return this.layerOf.size; }
+
   /** How many layers were taken from a slot that still held them. */
   get stolen(): number { return this.taken; }
 

@@ -1,0 +1,62 @@
+// The debug log's numbers on the map's plates, from made-up readings. Run after `npx tsc -p .`: `node --test test/debug-plates.test.mjs`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { plain } from './kit.mjs';
+
+const make = (source, events) => new Function('source', 'events', `
+  const performance = { now: () => 0 };
+  ${plain('cost')}\n${plain('debug-plates')}\nreturn { watch: new PlateWatch(source, (k, d) => events.push({ k, ...d })), BOOK, spend };`)(source, events);
+
+const GAUGES = { uncoveredPx: 0, softPx: [90, 10, 0, 0], settled: false, slicePx: 1e5, queue: { cover: 0, view: 3, ahead: 1, ring: 2, asset: 0 }, waitingForGround: 1, held: 40, pinned: 30, lit: 2, msPerMp: [[14, 21.34]], versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
+
+/** A page at 60 frames a second whose map composes every `every` frames. */
+function play(frames, every, gauges) {
+  const state = { composed: 0, gauges: { ...GAUGES, ...gauges } }, events = [];
+  const m = make({ composed: () => state.composed, plates: () => state.gauges }, events);
+  m.watch.start(0);
+  return { ...m, state, events, run(from, to, f = () => {}) { for (let i = from; i < to; i++) { if (i % every === 0) state.composed++; f(i); m.watch.frame(i * 1000 / 60); } } };
+}
+
+test('a gesture ends once the finger is up, the view still and the plates settled, and says what the map showed', () => {
+  const p = play(0, 2, {});
+  p.watch.touched(true, 0); p.watch.moved(0);
+  p.run(1, 60, i => { p.watch.moved(i * 1000 / 60); if (i === 30) p.state.gauges = { ...GAUGES, softPx: [50, 30, 15, 5], uncoveredPx: 0 }; });
+  p.watch.touched(false, 1000);
+  p.state.gauges = { ...GAUGES, softPx: [100, 0, 0, 0], settled: true };
+  p.run(60, 140);
+  const [g] = p.events.filter(e => e.k === 'gesture');
+  assert.ok(g, 'a gesture event');
+  assert.equal(g.worst_soft_levels, 3);
+  assert.equal(g.uncovered_px, 0);
+  assert.equal(g.worst_gap_ms, 33);
+  assert.ok(g.mean_share_2_or_more_soft > 0 && g.mean_share_2_or_more_soft < 0.2);
+  assert.ok(g.ms_until_under_2_soft >= 0);
+});
+
+test('a gesture waits for the plates to settle, and a perf second holds the sums, the queue and the store', () => {
+  const p = play(0, 1, {});
+  p.watch.touched(true, 0);
+  p.watch.touched(false, 0);
+  p.run(1, 120);
+  assert.equal(p.events.filter(e => e.k === 'gesture').length, 0, 'not settled: no end');
+  for (let k = 0; k < 4; k++) p.spend(p.BOOK.jobs.plate, 1);
+  p.spend(p.BOOK.landed[0], 3); p.spend(p.BOOK.landed[1], 1);
+  const perf = p.watch.perf(2000);
+  assert.deepEqual(perf.jobs, { plate: 4, ground: 0, detail: 0, readback: 0, program: 0, beat: 0 });
+  assert.deepEqual(perf.job_frames_to_land, [3, 1, 0, 0]);
+  assert.deepEqual(perf.soft_share, [0.9, 0.1, 0, 0]);
+  assert.deepEqual(perf.ms_per_mp, [[14, 21.3]]);
+  assert.equal(perf.store.held, 40);
+  assert.equal(perf.uncovered_px, 0);
+  assert.equal(perf.composed, 119);
+  p.state.gauges = { ...GAUGES, settled: true };
+  p.run(120, 140);
+  assert.equal(p.events.filter(e => e.k === 'gesture').length, 1);
+});
+
+test('an uncovered pixel read while the map composes is the most of the second', () => {
+  const p = play(0, 1, {});
+  p.run(1, 30, i => { if (i === 8) p.state.gauges = { ...GAUGES, uncoveredPx: 7 }; if (i === 20) p.state.gauges = { ...GAUGES, uncoveredPx: 0 }; });
+  assert.equal(p.watch.perf(1000).uncovered_px, 7);
+  assert.equal(p.watch.perf(2000).uncovered_px, 0);
+});

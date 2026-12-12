@@ -61,8 +61,9 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
     const t = page.land?.tiles;
     return t ? { depth: map.depthShown(), kept: t.count(), toCome: t.lacking().lacking } : null;
   },
+  composed: () => map.composed, plates: () => map.gauges(),
   stats: () => page.live?.stats ?? null,
-  gpu: () => page.drawing && { name: page.drawing.about(), drawnAt: 1 },
+  gpu: () => page.drawing && { name: page.drawing.about() },
   snapshot: () => {
     const l = page.live;
     // (Asked at once, never after a stroke settles: the world as the core holds it now, which the log's flag records.)

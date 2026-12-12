@@ -208,6 +208,8 @@ class HeldTexture implements Texture {
 export class HeldGpu implements Gpu {
   private back!: Back;
   private held = new Set<HeldTexture>();
+  /** The draw calls made since the page began (the debug log's count of a frame's). */
+  draws = 0;
   /** Textures dropped since the last picture began (`begin`): bindings worked out for it before its draws (a layer's
    * marks, decided once for a picture drawn in tiles over many frames) may name them till then. */
   private dropped: HeldTexture[] = [];
@@ -272,6 +274,7 @@ export class HeldGpu implements Gpu {
     const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(t => this.inner(t)) : this.inner(target), clear, clip);
     return {
       draw: (name, d, blend) => {
+        this.draws++;
         this.drawn.add(name);
         const binds: Draw['binds'] = {};
         for (const [n, b] of Object.entries(d.binds)) binds[+n] = b instanceof HeldTexture ? b.inner : b;

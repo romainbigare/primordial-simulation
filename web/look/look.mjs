@@ -14,6 +14,8 @@ import { film } from './film.mjs';
 import { bench } from './bench.mjs';
 import { play } from './play.mjs';
 import { ground } from './ground.mjs';
+import { gesture } from './gesture.mjs';
+import { ladder } from './ladder.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -341,8 +343,26 @@ async function playCmd(out) {
 /** `ground OUT [--scenes NAME] [--only A,B] [--views M,M] [--programs land,cover] [--against DIR] [--watch yes]`: the set's places drawn by the page with only the ground's program made (ground.mjs). */
 const groundCmd = out => ground(out, { ...setOf(), flags: { ...flags, ...(flags.against ? { against: resolve(process.env.INIT_CWD ?? process.cwd(), flags.against) } : {}) }, px, scale, say });
 
-const COMMANDS = { bench: benchCmd, play: playCmd, ground: groundCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- bench|play|ground|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+/** `gesture OUT [--scripts fling,pinch,rotation,world] [--at X,Y] [--wait MS] [--phone yes]`: the scripted gestures played on the owner's world, the screen checked for plates and for the sea (gesture.mjs). */
+async function gestureCmd(out) {
+  flags.scenes ??= 'owner';
+  const { set, world, scenes } = setOf(), at = worlds(set.world, world, dates(world))[world.at], s = await start();
+  const pass = await gesture(out, { at, place: (scenes.find(c => c.name === 'edge') ?? scenes[0]).at, flags, say, s });
+  await s.stop();
+  if (!pass) process.exitCode = 1;
+}
+
+/** `ladder OUT [--scenes zoom] [--only A,B] [--from 4,1,0.3] [--crowns no]`: the same ground at five neighbouring pixel sizes, each beside the mean of the next finer (ladder.mjs). */
+async function ladderCmd(out) {
+  flags.scenes ??= 'zoom';
+  const { set, world, scenes } = setOf(), at = worlds(set.world, world, dates(world))[world.at], s = await start(flags.crowns === 'no' ? {} : { 'site-mask': maskShaders() });
+  const ok = await ladder(out, { set, world, scenes, flags, s, at, say });
+  await s.stop();
+  if (!ok) process.exitCode = 1;
+}
+
+const COMMANDS = { gesture: gestureCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- gesture|ladder|bench|play|ground|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

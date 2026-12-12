@@ -3,29 +3,21 @@
 // budget) as the frame of the page drives it: land the job that finished, choose what the screen shows, assert, send the
 // next job. Run it by itself for the table: `node test/plate-gesture.mjs` (after `npx tsc -p .`).
 import { P, worldOf } from './plate-kit.mjs';
+import { FPS, WORLD_CHANGE_AT, LOST_AT, scenarios } from './plate-scripts.mjs';
 
 /** Share of the map's area on screen below which a level counts as absent (rounding of the areas). */
 const NO_AREA = 1e-6;
 /** Frames after rest by which at most one level may be soft (0.5 s). */
 const REST_CHECK_FRAMES = 30;
-/** Frames a second; slots of the plate arrays; drawn pixels a css pixel (a phone at dpr 3 draws at 2). */
-const FPS = 60, SLOTS = 256, DRAWN_DPR = 2;
+/** Slots of the plate arrays; drawn pixels a css pixel (a phone at dpr 3 draws at 2). */
+const SLOTS = 256, DRAWN_DPR = 2;
 /** Frames the ground takes to answer; the farthest a mark reaches past a plate, m; frames the view rests before the script
  * starts; frames a world change fades over; frames after the last move that still count as moving (150 ms). */
 const GROUND_FRAMES = 4, REACH_M = 20, WARM_FRAMES = 150, FADE_FRAMES = 30, MOVE_REST_FRAMES = 9;
 /** Slots the base takes (depths 0 to 2 of a map one plate holds: 1 + 4 + 16), and slots kept free for the plates in hand. */
 const BASE_PLATES = 21, SLACK_SLOTS = 8;
-/** The phone's screen, css px, and the squares' scale at the closest zoom the script goes to, css px a square (0.02 m a css
- * pixel of a 2000 m square). */
-const PHONE = { w: 390, h: 844 }, CLOSE = 100000;
-/** A pinch takes 1.2 s; a fling goes along this direction (not along an axis, so plates of both rows and columns come in);
- * the pan over a globe's seam is at 3000 css px a square (0.7 m a pixel), about the middle of the island's rows. */
-const PINCH_FRAMES = Math.round(1.2 * FPS), FLING = [0.92, 0.39], SEAM_S = 3000;
-/** The frame of a gesture at which the rotation, the world change and the lost context happen, in the middle of a pan. */
-const ROTATE_AT = 15, WORLD_CHANGE_AT = 20, LOST_AT = 30;
 const VERSION_KEY = 2 ** 30;
 const key = (version, p) => version * VERSION_KEY + P.keyOf(p.depth, p.x, p.y);
-const smooth = t => { const u = Math.min(Math.max(t, 0), 1); return u * u * (3 - 2 * u); };
 
 /** One run of a scenario at `mp` megapixels a frame the renderer finishes, on a map of `size` squares. */
 class Run {
@@ -124,30 +116,6 @@ class Run {
   }
 
   lose() { this.store.clear(); this.ground.clear(); this.cur = null; this.job = null; this.busy.clear(); }
-}
-
-/** The camera of a fling: 2500 css px/s for 0.4 s, then 0.6 s of decay, along (`dx`, `dy`); css px moved by `t` s. */
-function flung(t) { const u = Math.min(t, 1); return u <= 0.4 ? 2500 * u : 1000 + 2500 * (u - 0.4) - (2500 * (u - 0.4) ** 2) / 1.2; }
-const pan = (s, from, dx, dy, screen = () => ({})) => ({
-  frames: FPS, rest: FPS, at: f => { const d = flung(f / FPS) / s, n = Math.hypot(dx, dy); return { cx: from[0] + (d * dx) / n, cy: from[1] + (d * dy) / n, s, ...PHONE, ...screen(f) }; },
-});
-const lerpPose = (a, b, e) => ({ cx: a.cx + (b.cx - a.cx) * e, cy: a.cy + (b.cy - a.cy) * e, s: Math.exp(Math.log(a.s) + (Math.log(b.s) - Math.log(a.s)) * e), ...PHONE });
-
-/** The scenarios, for a map of `size` squares: a name, whether the map is a globe, its frames, the poses and the events. */
-export function scenarios(size) {
-  const close = { cx: size * 0.4, cy: size * 0.5, s: CLOSE, ...PHONE }, whole = { cx: size / 2, cy: size / 2, s: PHONE.w / size, ...PHONE };
-  // (A pinch zooms about the fingers: the point between them stays where it is, here the middle of the screen.)
-  const pinched = { ...close, cx: whole.cx, cy: whole.cy };
-  const swap = f => (f >= ROTATE_AT ? { w: PHONE.h, h: PHONE.w } : {});
-  return [
-    { name: 'fling at 0.02 m/px', ...pan(CLOSE, [close.cx, close.cy], ...FLING) },
-    { name: 'pinch out', frames: PINCH_FRAMES, rest: FPS, at: f => lerpPose(pinched, whole, smooth(f / PINCH_FRAMES)) },
-    { name: 'pinch in', frames: PINCH_FRAMES, rest: FPS, at: f => lerpPose(whole, pinched, smooth(f / PINCH_FRAMES)) },
-    { name: 'rotation in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING, swap) },
-    { name: 'pan over the seam', globe: true, ...pan(SEAM_S, [size - 0.3, size / 2], 1, 0.2) },
-    { name: 'world change in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: { [WORLD_CHANGE_AT]: 'version' } },
-    { name: 'lost context in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: { [LOST_AT]: 'lost' } },
-  ];
 }
 
 /** Play a scenario; the result holds the frames, the violations and the softness. */

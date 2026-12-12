@@ -15,6 +15,8 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 
 | Command | What it does | Time here (4 cores, llvmpipe) |
 |---|---|---|
+| `gesture OUT [--scripts fling,pinch,rotation,world] [--at X,Y] [--wait MS] [--phone yes]` | the owner's world (`owner`, the place of its scene `edge` unless `--at`) with the scripted gestures of `web/test/plate-scripts.mjs` played by the real page: a fling at 0.02 m/px, a pinch out to the island and back, a rotation in a pan, a world change in a pan (below, "The gestures"): `OUT/gesture.json` (each frame), `OUT/sheet_<script>.png`, a table of the softness, and PASS or FAIL (zero uncovered pixels, zero magenta, settled at the end; the exit code says it) | 1.5 min for the page, then 1 to 3 min a script |
+| `ladder OUT [--scenes zoom] [--only A,B] [--from 4,1,0.3] [--crowns no]` | the same ground at five neighbouring pixel sizes (each half the one before, the plates' texels of five depths), each picture beside the mean of the 2 x 2 pixels of the next finer one and their difference, with the mean colour change of each channel and the change of the crowns' cover between neighbouring levels (below, "The ladder"): `OUT/<scene>_<from>.png`, `OUT/ladder.json`; the exit code says whether every step is within the tolerance | 2 builds of the page, then a minute a ladder |
 | `bench SCENE.json OUT [--phone yes] [--watch yes]` | the live layer's programs drawn over a still background with made-up data from a scene file, with no world and no wasm (below, "The bench"): `OUT/<scene>_t<time>.png` for each real time, `OUT/<scene>_sheet.png`, and for a film `OUT/<scene>.gif` and `.webp` (needs ffmpeg) | first picture 6 s, each next one 20 to 60 ms at 400 px |
 | `play OUT [--scenes herds] [--views M,M] [--gear 4] [--warm 3] [--frames 12] [--dt 0.5] [--ground yes]` | the animals at a faster gear, filmed as the page plays them on its own clock: the real page on the small world `herds` (seed 1, size 12, the takers from year 3) plays at gear `--gear` for `--warm` s, then `--frames` pictures of the map are taken `--dt` s apart, for each view of the set: `OUT/<scene>_<mpp>_NN.png`, the sheet `OUT/<scene>_<mpp>.png`, `.gif` and `.webp` (needs ffmpeg), and `OUT/play.json` (the year, the signs and the lines of each picture). Only the programs of the animals' looks are made, so the ground is black; `--ground yes` draws the whole map | the film's own time once the page is open (`--warm` + `--frames` x `--dt` s a view); with `--ground yes` the page's programs first (about 1.5 min) |
 | `ground OUT [--scenes NAME] [--only A,B] [--views M,M] [--programs land,cover] [--against DIR] [--watch yes]` | the set's places drawn by the real page on the set's world with only the ground's program made (below, "The ground bench"): `OUT/<scene>_<mpp>.png` (the nearest view of a scene first), `OUT/sheet.png`, and with `--against` `OUT/against.png` | first sheet 1 to 3 min, then with `--watch yes` an edit of a shader to a new sheet in 35 to 90 s |
@@ -313,9 +315,49 @@ heat (wasm/src/world.rs `new_world`, cli `ew run`), so their worlds have the sam
 and Flow's state found again on opening it (`open_world`) differs a little: in the air's fall with height of every
 square, the ground's temperature of most, and in fewer, their ice, water and share of land.
 
+## The gestures (`gesture`)
+
+The scripts are the poses of the camera frame by frame at 60 a second (`web/test/plate-scripts.mjs`, the ones the node test
+`plate-gesture.mjs` plays with a fake renderer): a fling of 2500 css px/s for 0.4 s then 0.6 s of decay at 0.02 m/px, a pinch from
+0.02 m/px to the whole island in 1.2 s and back, the same fling with the screen turned (width and height swapped) after 15
+frames, and the same fling with the world stepped a month at frame 20. The screen is a phone's, 390 x 844 css px.
+
+The tool does not rely on real time. The page's clock is held (`clock.mjs`) and its `requestAnimationFrame` keeps what the page
+asks for until the tool runs it (`gesture.mjs` `STEPPER`): one animation frame of 1/60 s of the page's clock a step, then a real
+`--wait` ms (30 by default) for the card. A slower card lands fewer jobs in a frame; what the frame shows must be whole all
+the same. Each frame the tool reads `__ew.reads()` (page.mjs `HOOKS`: the one place that reads the map's counters): the
+frames composed, `cover()` (the screen pixels with no plate under them, and the share of the screen 0, 1, 2 and 3 or more
+levels soft), whether the map is settled, and the sums of the jobs, draw calls, fences. Every tenth frame it takes a picture
+of the map with the open sea painted magenta (`__ew.seaTo`, a hook of the tool, not a switch of the page) and counts the
+magenta pixels inside the world less its edge (where the map fades into the sea's colour): where the screen shows no plate,
+the sea shows, whatever `cover()` says. After the script it gives the map up to 2 minutes of real time to settle.
+
+Out: `gesture.json` (for each script: its summary, and each frame: phase, frames composed, uncovered px, soft shares, settled, jobs
+by kind, draw calls, the magenta pixels of the pictures), `sheet_<script>.png` (the pictures, each labelled with its frame, the
+uncovered and magenta pixels and the share 2 or more levels soft) and a table:
+
+| Column | Says |
+|---|---|
+| composed, worst gap | frames composed, and the most animation frames between two composed ones |
+| uncovered px, magenta px | the most uncovered pixels in a frame (`cover()`), and the magenta pixels over all pictures: both 0 |
+| worst soft | the most levels softer than asked that any part of the screen showed (0 to 3) |
+| peak 2+, mean 2+ (move) | the most, and the mean while moving, of the share of the screen 2 or more levels soft |
+| to under 2 soft | frames after the move until less than a millionth of the screen was 2 or more levels soft |
+| jobs, draws/composed | jobs sent, and GL draw calls a composed frame |
+
+## The ladder (`ladder`)
+
+`ladder.mjs` draws the same ground at `LEVELS` (5) pixel sizes, each half the one before (`MapView.snapMpp`: the texel of a plate
+depth), in a map twice as wide for each level (64, 128 ... 1024 css px), so each level shows the same ground in 4 times the
+pixels of the one before. It says, for each two neighbouring levels, how far the mean colour (each channel, of 255) and the
+share of the ground under the crowns (the mask build, as `set --crowns`) of the finer picture are from the coarser one's. A
+change past `COLOUR_TOLERANCE` or `CROWNS_TOLERANCE` is a step the screen shows when the zoom crosses a level: it is listed in
+`ladder.json` (`steps`) with the scene, the two pixel sizes and the channels. The sheet has a row for each pair: the coarser
+picture, the mean of the 2 x 2 pixels of the finer one, and their difference times 4 (grey: none).
+
 ## The map on a real iPhone (`device.mjs`)
 
-`node look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--devices "iPhone 15,iPhone 14,iPhone 13"]`
+`node look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"]`
 measures what the map does on a real iPhone in LambdaTest's real-device cloud (WebDriver; the network proxy adds the
 account's credentials). It is plain Node, with no package. One run makes one session, ends it at the end (also on an
 error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
@@ -330,9 +372,14 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   0.5 s, 2 s apart; `b` a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest; `c` a slow
   pan at 300 css px/s for 4 s. The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
   from a timer by the clock, so a busy thread sends them late. A chain of strokes makes a long pan or a large zoom.
-- The page logs every animation frame: its time, the camera, and what the map shows (the last picture's pixels a css
-  pixel, its cover of the screen, whether it is the sharp picture, new pictures and textures, the pace, rings, whole,
-  floor, fills, flags of the sharpen and fade state), and long tasks where Safari reports them.
+- `--device NAME` asks for that model alone (a run before a change and one after are then of one phone): the session is ended
+  at once if the hub gives another. Without it the models of `--devices` are asked in turn.
+- The page logs every animation frame: its time, the camera, and what the map says (`__ew.reads()`, read when a frame
+  was composed: the frames composed, the screen pixels with no plate under them, the shares of the screen 0, 1, 2 and 3
+  or more levels soft, whether it is settled, the jobs and fences counted), and long tasks where Safari reports them.
+  The report (`--analyse DIR` makes it again from `log_<script>.json`) gives for the whole script, the moving phases, the
+  phases at rest and each phase: frames a second, the worst gap, composed frames a second and the worst gap between two,
+  the frames with any uncovered pixel (must be none), the soft shares, the jobs a second and the fences a frame.
 - Screenshots go on through the hub while a script plays; each is cropped to the map and the share of pixels of the
   page's sea colour is counted (and the widest run of columns that are sea: a blue band).
 - Out: `summary.json`, `report.txt`, `log_<script>.json` (the frames), `shots/`, `sheet.jpg` (the contact sheet, each
