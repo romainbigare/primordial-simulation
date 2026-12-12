@@ -5,7 +5,7 @@
 // contact sheet. One session a run, always deleted at the end (it uses paid minutes).
 //
 //   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--local yes]
-//        [--devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y] [--settle SECONDS]
+//        [--devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y] [--settle SECONDS] [--os 18]
 //   node web/look/device.mjs --analyse DIR [--top Y]
 //
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
@@ -60,7 +60,7 @@ function args() {
 // ---------------------------------------------------------------- the browser behind it all
 
 /** The real phone through the hub: `exec` runs a script (the body of a function, `arguments` its args) in the page. */
-async function hubBackend(devices) {
+async function hubBackend(devices, platformVersion) {
   const call = async (method, path, body, ms = 180e3) => {
     const r = await fetch(HUB + path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ms) });
     const text = await r.text();
@@ -73,7 +73,7 @@ async function hubBackend(devices) {
     const t0 = Date.now();
     log(`asking for ${name}`);
     try {
-      const v = await call('POST', '/session', { capabilities: { alwaysMatch: { platformName: 'ios', browserName: 'Safari', 'appium:deviceName': name, 'lt:options': { isRealMobile: true, build: 'map-check', name: `map-check ${name}`, w3c: true } } } }, 600e3);
+      const v = await call('POST', '/session', { capabilities: { alwaysMatch: { platformName: 'ios', browserName: 'Safari', 'appium:deviceName': name, ...(platformVersion ? { 'appium:platformVersion': platformVersion } : {}), 'lt:options': { isRealMobile: true, build: 'map-check', name: `map-check ${name}`, w3c: true } } } }, 600e3);
       id = v.sessionId; device = v.capabilities;
       log(`session ${id} on ${JSON.stringify({ n: device.deviceName ?? device['appium:deviceName'], v: device.platformVersion })} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       const ua = await call('POST', `/session/${id}/execute/sync`, { script: 'return navigator.userAgent', args: [] });
@@ -372,7 +372,7 @@ async function main() {
   const worldBytes = readFileSync(snap), pageBytes = pageFile && readFileSync(pageFile);
   log(`world ${snap} ${(worldBytes.length / 1e6).toFixed(2)} MB${pageFile ? `, page ${pageFile} ${(pageBytes.length / 1e6).toFixed(2)} MB` : ', live page'}`);
 
-  const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.devices ? o.devices.split(',') : DEVICES);
+  const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.devices ? o.devices.split(',') : DEVICES, o.os);
   const base = be.site ?? LIVE, deadline = setTimeout(async () => { log('run time is up: ending the session'); await be.close(); process.exit(2); }, RUN_MOST_MS);
   const onSignal = async () => { await be.close(); process.exit(130); };
   process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
