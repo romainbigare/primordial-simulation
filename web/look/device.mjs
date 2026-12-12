@@ -28,7 +28,7 @@ const ROOT = resolve(HERE, '../..');
 const HUB = 'https://mobile-hub.lambdatest.com/wd/hub';
 /** The live page. The tool starts from it with a tape that does not exist: it asks for the file, finds none and stands still. */
 const LIVE = 'https://romainbigare.github.io/primordial-simulation/';
-/** Devices asked for in turn (regular expressions of LambdaTest's device names); an iPad is never taken. */
+/** Devices asked for in turn (regular expressions of LambdaTest's device names; a pinned one is matched whole); an iPad is never taken. */
 const DEVICES = ['iPhone 15', 'iPhone 14', 'iPhone 13'];
 /** Characters of base64 a push to the page carries (a multiple of 4: each piece decodes alone). */
 const CHUNK = 1 << 20;
@@ -77,7 +77,7 @@ async function hubBackend(devices, platformVersion, pinned) {
     const t0 = Date.now();
     log(`asking for ${name}`);
     try {
-      const v = await call('POST', '/session', { capabilities: { alwaysMatch: { platformName: 'ios', browserName: 'Safari', 'appium:deviceName': name, ...(platformVersion ? { 'appium:platformVersion': platformVersion } : {}), 'lt:options': { isRealMobile: true, build: 'map-check', name: `map-check ${name}`, w3c: true } } } }, 600e3);
+      const v = await call('POST', '/session', { capabilities: { alwaysMatch: { platformName: 'ios', browserName: 'Safari', 'appium:deviceName': pinned ? `^${name}$` : name, ...(platformVersion ? { 'appium:platformVersion': platformVersion } : {}), 'lt:options': { isRealMobile: true, build: 'map-check', name: `map-check ${name}`, w3c: true } } } }, 600e3);
       id = v.sessionId; device = v.capabilities;
       log(`session ${id} on ${JSON.stringify({ n: device.deviceName ?? device['appium:deviceName'], v: device.platformVersion })} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       const ua = await call('POST', `/session/${id}/execute/sync`, { script: 'return navigator.userAgent', args: [] });
