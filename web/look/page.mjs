@@ -34,6 +34,7 @@ window.__ew = { shaders: SHADERS, map, beatNow: () => map.light(), vegetation, c
   composed: () => map.st.composed,
   reads: () => { const c = map.cover(); return { composed: map.st.composed, uncoveredPx: c.uncoveredPx, softPx: c.softPx, settled: map.settled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
+  book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs')],
   seaTo: rgb => { openSea = rgb ? () => rgb : openSeaWas; } };
 const openSeaWas = openSea;
 `;

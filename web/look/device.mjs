@@ -158,7 +158,7 @@ function lib() {
   };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
   D.run = spec => {
-    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], jobs: [], fences: [] };
+    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], jobs: [], fences: [], book: [] };
     const long = [];
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
     const rect = rectOf(), t0 = performance.now(), epoch = Date.now();
@@ -196,7 +196,7 @@ function lib() {
       L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread);
       const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
       L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); L.set.push(read.settled ? 1 : 0);
-      L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences);
+      L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, sent, epoch, ms: spec.ms }; return; }
       requestAnimationFrame(frame);
     };
@@ -461,6 +461,20 @@ async function main() {
   if (failure) throw failure;
 }
 
+/** The names of the columns of the log's `book` (page.mjs `book`): jobs sent by kind (cost.ts `BOOK.jobs`), then ms of composing
+ * and ms of making programs on the page's thread. */
+const BOOK_COLUMNS = ['plate', 'ground', 'detail', 'readback', 'program', 'beat', 'compose ms', 'programs ms'];
+/** How many of the longest frame gaps the report names, each with what the page did between its two frames. */
+const GAPS_NAMED = 8;
+
+/** The longest gaps between two frames of log `L`, each with the jobs sent and the ms spent between its two frames. */
+function worstGaps(L) {
+  if (!L.book?.length) return [];
+  const at = L.t.map((t, i) => i).slice(1).sort((i, j) => (L.t[j] - L.t[j - 1]) - (L.t[i] - L.t[i - 1])).slice(0, GAPS_NAMED);
+  return at.map(i => ({ at: L.t[i - 1], ms: L.t[i] - L.t[i - 1],
+    what: BOOK_COLUMNS.map((name, k) => [name, L.book[i][k] - L.book[i - 1][k]]).filter(([, v]) => v > 0).map(([name, v]) => `${name} ${Number.isInteger(v) ? v : v.toFixed(0)}`).join(', ') }));
+}
+
 /** Sea shares of the screenshots, the contact sheet, the JSON summary and the text report. */
 function analyse(out, summary) {
   mkdirSync(join(out, 'shots'), { recursive: true });
@@ -469,6 +483,7 @@ function analyse(out, summary) {
     sc.whole = stats(L, [[0, most + 50]]);
     sc.moving = stats(L, phases.filter(p => p.moving).map(range)); sc.rest = stats(L, phases.filter(p => !p.moving).map(range));
     for (const p of phases) Object.assign(p, stats(L, [range(p)]));
+    sc.worstGaps = worstGaps(L);
   }
   const info = summary.info, shots = summary.shots ?? [], vp = summary.viewport ?? (summary.calib ? viewportIn(summary.calib) : null);
   summary.viewport = vp;
@@ -503,6 +518,7 @@ function analyse(out, summary) {
     for (const [n, p] of [['whole', sc.whole], ['moving', sc.moving], ['at rest', sc.rest], ...Object.entries(sc.phases)]) {
       lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
     }
+    for (const g of sc.worstGaps ?? []) lines.push(`  gap ${f(g.ms, 0)} ms at ${f(g.at / 1000, 2)} s: ${g.what || 'no job, compose or program'}`);
     if (sc.longTasks) lines.push(`  long tasks: ${sc.longTasks.length}, longest ${f(Math.max(...sc.longTasks.map(x => x[1])), 0)} ms`);
     lines.push('  screenshots (index, time s, phase, sea share %, blue band % of width):');
     for (const s of shots.filter(x => x.script === key)) lines.push(`    #${shots.indexOf(s) + 1} ${f(s.at)} s ${s.phase}: sea ${f(100 * s.sea)}%, band ${f(100 * s.band, 0)}%`);
