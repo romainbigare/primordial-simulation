@@ -40,10 +40,11 @@ const AROUND_ORDER = (() => {
   return [AROUND_FLOOR, AROUND_WHOLE, own[0], ...all.filter(i => RINGS[i] <= RING_AS_VIEW_MOST), ...own.slice(1)];
 })();
 /** On a slow card, one whose whole frame at the screen's pixels takes more than `AROUND_SLOW_MS` (`Pace.fullMs`, a
- * phone's close in), only the floor, the whole map's picture and the nearest ring with its own detail are drawn about
- * the view (`AROUND_SLOW_ORDER`): the others cost it seconds after every gesture, which the next gesture would wait behind. */
+ * phone's close in), only the floor, the whole map's picture, the nearest ring (the view's own detail, a quarter of
+ * its pixels: a pan reveals ground drawn moments before) and the nearest ring with its own detail are drawn about the
+ * view (`AROUND_SLOW_ORDER`): the others cost it seconds after every gesture, which the next gesture would wait behind. */
 const AROUND_SLOW_MS = 100;
-const AROUND_SLOW_ORDER = AROUND_ORDER.slice(0, 3);
+const AROUND_SLOW_ORDER = [AROUND_FLOOR, AROUND_WHOLE, AROUND_ORDER[3], AROUND_ORDER[2]];
 
 /** Once the view has rested `AROUND_REST_MS`, draw the pictures shown under the last as the view moves, a tile each
  * time the card is free (`drawAround`), those not still good. A move puts them off (the floor and the whole map go on
