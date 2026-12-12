@@ -138,7 +138,7 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, g
   if (other.x > 0.0) { out.wet.depth = max(out.wet.depth, other.z * (1.0 - min(other.y * other.y / (other.x * other.x), 1.0))); }
   if (resolved > 0.0) {
     // (Below a step's white water a steep reach's water lies in a pool: slower, and `STEP_POOL` deeper.)
-    let signs = flow_signs(e, g.along, x, ch, r.steep, fall, stone);
+    let signs = flow_signs(e, g.along, x, ch, r.steep, fall, stone, out.wet.depth);
     out.wet.depth *= 1.0 + STEP_POOL * resolved * (r.steep - signs.z);
     out.flow = resolved * runs * signs;
   }

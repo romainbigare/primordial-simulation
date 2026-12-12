@@ -87,6 +87,8 @@ bare ground, a thin dry sward, a patch of young shrubs and trees on bare dry gro
 open woodland; its cost views are 1, 0.1 and 0.02 m a pixel. No round stamp, no step
 and no crisp outline may show in it at any view.
 
+The scene set `streams` stands on the world `young` at a small steep stream off the high ground over bare ground (`cold_m`) and a gentler brown one (`forest`), at 0.3, 0.05 and 0.02 m a pixel: the white water, the stones and the bed of a small stream; `cold_m` and `cold_n` are the same stream.
+
 The scene set `fire` stands on the world `fire` (the run of seed 1 stopped at year 54.67, two months stepped): a fire front
 with trees standing before it, viewed at 2 and 0.3 m a pixel. It shows the flames drawn live behind the trees' depth.
 
