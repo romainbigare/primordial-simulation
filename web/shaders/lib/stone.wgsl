@@ -55,14 +55,15 @@ fn wet_stone(rgb: vec3f, lit: f32, wet: f32, worn: f32) -> vec3f {
 
 // Stones in water. A stone is a dome that stands `STONE_STANDS` of its width high out of its bed. Water `depth` m deep
 // (0: none, dry ground) over it cuts the dome at a line. Above the line its top is matte rock, damp from the spray
-// (`WATERLINE_SPRAY` wet, `wet_stone`), and a band of `WATERLINE_BAND` of its radius (at least a pixel) just above the line is wet and
+// (`WATERLINE_SPRAY` wet, `wet_stone`, and richer in colour by `WET_SATURATION`: the spray wets it all but the crown, the part that stands highest, from `WATERLINE_CROWN.x` to `.y` of the stone's height, which is dry), and a band of `WATERLINE_BAND` of its radius (at least a pixel) just above the line is wet and
 // `WATERLINE_DARK` darker. Below the line the face is `STONE_UNDER_WET` wet (the soaked bed about it is as dark), and seen through the water over it: its colour is the water's by
 // 1 - exp(-2 k d) for the water's attenuation `k` and the depth `d` over that point of the face (Beer-Lambert's law; the
 // light goes down and comes back up), so a stone in muddy or milky water fades into it with depth, and it throws no
 // shadow on the bed once it is under the surface. A stone whose top is under water too deep to show it, by `STONE_UNDER`
 // of its colour, is not drawn. Deeper water also blurs it, by `WATER_BLUR` m for each m of water over it.
 const STONE_STANDS = 0.3; const STONE_UNDER = 0.1; const WATER_BLUR = 0.15;
-const WATERLINE_BAND = 0.08; const WATERLINE_DARK = 0.3; const WATERLINE_SPRAY = 0.4; const STONE_UNDER_WET = 0.6;
+const WATERLINE_BAND = 0.08; const WATERLINE_DARK = 0.3; const WATERLINE_SPRAY = 0.85; const WATERLINE_CROWN = vec2f(0.75, 0.95);
+const STONE_UNDER_WET = 0.6; const WET_SATURATION = 0.3;
 // The water over a bed's stones: its depth, m, its attenuation `k`, 1/m (light's mean), and its colour (linear) there.
 struct Awash { depth: f32, k: f32, rgb: vec3f }
 const DRY = Awash(0.0, 0.0, vec3f(0.0));
@@ -84,10 +85,12 @@ fn stone_face(rgb: vec3f, lit: f32, s: Stony, rho: f32, width: f32, w: Awash, e:
   let height = STONE_STANDS * width;
   let line = rho - sqrt(max(1.0 - pow(w.depth / height, 2.0), 0.0));
   let soft = max(WATERLINE_BAND, 2.0 * e / width);
-  let wet = mix(WATERLINE_SPRAY, mix(1.0, STONE_UNDER_WET, smoothstep(0.0, soft, line)), smoothstep(-2.0 * soft, -soft, line));
+  let crown = ease(WATERLINE_CROWN.x, WATERLINE_CROWN.y, sqrt(max(1.0 - rho * rho, 0.0)));
+  let wet = mix(WATERLINE_SPRAY * (1.0 - crown), mix(1.0, STONE_UNDER_WET, smoothstep(0.0, soft, line)), smoothstep(-2.0 * soft, -soft, line));
   let band = smoothstep(-2.0 * soft, -soft, line) - smoothstep(-soft, 0.0, line);
   let over = max(w.depth - height * sqrt(max(1.0 - rho * rho, 0.0)), 0.0);
-  let face = wet_stone(rgb, lit, wet, s.worn) * (1.0 - WATERLINE_DARK * band);
+  var face = wet_stone(rgb, lit, wet, s.worn) * (1.0 - WATERLINE_DARK * band);
+  face = mix(vec3f(dot(face, LUMA)), face, 1.0 + WET_SATURATION * wet);
   return mix(face, w.rgb, 1.0 - exp(-2.0 * w.k * over));
 }
 
