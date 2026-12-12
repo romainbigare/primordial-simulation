@@ -33,6 +33,11 @@ fn ponds_of_texels(a4: array<vec4f, 4>, bilinear: vec4f) -> vec3f {
   return vec3f(high, dot(bilinear, wet), pond4[highest].y);
 }
 
+// A distance changes by at most the step taken (the distance to a set of lines is 1-Lipschitz), so the slope of a
+// distance has length 1 at most. Where the four texels about a point hold different lines, or one holds none (`NO_LINE_M`
+// away), their blend differs by far more than the texels' spacing, and the slope it gives is cut to that limit.
+fn lipschitz(slope: vec2f) -> vec2f { return slope / max(length(slope), 1.0); }
+
 // The place along the channel: the nearest texel's (`corner`), blended with those of the others that hold the same
 // stretch of the line (their places taken the short way round the length they are kept modulo).
 // (In a draw from afar (draw.wgsl `least_e`), where no bed's shape shows, `shaped` is false: the nearest texel's as it
@@ -104,7 +109,7 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let both = c_hi < NO_LINE_M && hi < NO_LINE_M;
   let bent = select(1.0, bends_shown(bend_length_of(channel)), both);
   let signed = mix(calm, full, bent);
-  let d_slope = sign(signed) * mix(vec2f(mix(cd.y - cd.x, cd.w - cd.z, f.y), cy - cx) / texel, full_slope, bent);
+  let d_slope = sign(signed) * lipschitz(mix(vec2f(mix(cd.y - cd.x, cd.w - cd.z, f.y), cy - cx) / texel, full_slope, bent));
   let lean = select(0.0, calm - signed, shaped && both);
   // Without the spline, the slope of the heights blended between the four texels.
   let h4 = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);

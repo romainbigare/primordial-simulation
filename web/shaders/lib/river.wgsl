@@ -44,7 +44,8 @@ const BRAID_SOFT = 0.06;
 const WATER_SOFT = 0.12; const BED_SOFT = 0.15;
 
 // Where two channels meet, the water is the union of their waters: of the other channel near the point (live_map.wgsl
-// `other_of`), its water's half width, m, the point's distance to its line, m, and the depth of its middle, m (0: none).
+// `other_of`), its water's half width, m, the point's distance to its line, m, the depth of its middle, m and its bed's
+// half width, m (0: none).
 // Within its water, and within `JOIN_SOFT` of its half width past its edge, no bank, bar or cut of this one is drawn.
 const JOIN_SOFT = 0.5;
 // How far the point at `d` m from the other channel's line, its water `half` m half wide, lies in or by that water,
@@ -78,7 +79,7 @@ struct Reach { share: f32, bars: f32, across: f32, steep: f32, edge: f32, up: f3
 // The reach at the pixel, seen at `e` m a pixel, on ground `g` of the channel `c` (rock_channel.wgsl `channel_at`), drawn no
 // thinner than `line` m half wide (`line_of`), `open` of its bed drawn apart from its water, whose flow moves stones
 // of `stone` m, of kind `kind` (`reach_kind`), beside the other channel `other` (`joined`).
-fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind: vec2f, other: vec3f) -> Reach {
+fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind: vec2f, other: vec4f) -> Reach {
   var r: Reach;
   r.steep = ease(STEEP_STONE.x, STEEP_STONE.y, stone);
   r.flank = 1.0;
@@ -141,7 +142,7 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
   if (other.x > 0.0) {
     let theirs = max(tent((other.x - other.y) / water_px), in_bed * joined(other.x, other.y));
     water = max(water, theirs);
-    in_bed = max(in_bed, theirs);
+    in_bed = max(in_bed, max(theirs, tent((other.w - other.y) / bed_px)));
   }
   r.share = mix(in_bed, water, open);
   r.bars = max(in_bed - r.share, 0.0);
