@@ -28,6 +28,10 @@ export interface DeadScene { cause: 'broken' | 'flame' | 'drowned'; decay?: numb
  * the radius of its ring (m or css px). */
 export interface SignScene { animal: string; members: number; at: [number, number]; style?: 'badge' | 'ring'; radius?: number }
 
+/** Made-up people (people.ts): `walkers` that wander about the middle of the scene within `spreadM` m, drawn as the animal `walker` of `walkerM` m, and
+ * `huts` that stand still, drawn as the animal `hut` of `hutM` m, both through the page's sprite layer. */
+export interface PeopleScene { walkers: number; huts: number; walker: string; walkerM: number; hut: string; hutM: number; spreadM: number }
+
 /** What a herd does for the film: it grazes (the creep), waits on its grazing ground before the creep, rests (some members stand about), travels (the walk to its next ground) or drinks (the stand at the bank). */
 export type Does = 'graze' | 'wait' | 'rest' | 'travel' | 'drink';
 
@@ -72,6 +76,8 @@ export interface Scene {
   squares?: number;
   bodies?: BodyScene[];
   herds?: HerdScene[];
+  /** Made-up people: walkers and huts as one more source of the sprite layer (the `people` layer). */
+  people?: PeopleScene;
   /** The signs (the page's `signs.ts` layer), and whether their places and radii are metres (`m`) or css px (`px`: the same picture at every `mpp`). */
   signs?: SignScene[];
   signsUnit?: 'm' | 'px';

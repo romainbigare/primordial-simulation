@@ -10,6 +10,7 @@ import type { Scene } from './scene';
 import { gpuLayers } from './gpu-layers';
 import { lines } from './lines';
 import { members } from './members';
+import { people } from './people';
 import { plates } from './plates';
 import { signs } from './signs';
 import { treks } from './treks';
@@ -45,4 +46,4 @@ export interface BenchLayer {
 }
 
 /** The layers, first drawn first. */
-export const LAYERS: BenchLayer[] = [plates, members, lines, signs, treks, gpuLayers];
+export const LAYERS: BenchLayer[] = [plates, members, people, lines, signs, treks, gpuLayers];

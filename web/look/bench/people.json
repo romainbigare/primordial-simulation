@@ -1,0 +1,7 @@
+{
+  "name": "people",
+  "camera": { "center": [0, 0], "mpp": [0.2, 0.05], "px": 640 },
+  "background": { "color": "#7d8f55", "grid": 5 },
+  "people": { "walkers": 200, "huts": 30, "walker": "goat", "walkerM": 1.7, "hut": "bison", "hutM": 4, "spreadM": 60 },
+  "times": [0, 45]
+}
