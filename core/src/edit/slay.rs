@@ -1,5 +1,5 @@
 //! The members a boot or a finger kills (handover.md 11.3, `Act::Slay`): of one group of the takers of a cell, an exact
-//! count, named by the page's walk (the page knows which member stands under a tool; the core knows how many of the group
+//! count, named by the page's walk (the page knows which member stands under a boot or a finger; the core knows how many of the group
 //! live there: `fauna::Toll::Members`, at most all it holds). A boot crushes them where they stood (`life::CRUSHED`); a
 //! finger breaks them (`life::BROKEN`) and throws them, and their remains are carried to where they land (`World::carry`).
 

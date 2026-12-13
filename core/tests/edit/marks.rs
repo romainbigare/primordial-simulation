@@ -1,4 +1,4 @@
-//! The marks of the small tools (`Act::Press`): the plants under a print thin by the share of the cell's land it covers, a
+//! The marks of a boot and a finger (`Act::Press`): the plants under a print thin by the share of the cell's land it covers, a
 //! scrape takes the tall ones and throws them, rain wears a mark away, the books are kept.
 
 use crate::support::plants;

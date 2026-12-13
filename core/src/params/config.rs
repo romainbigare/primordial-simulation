@@ -69,7 +69,7 @@ pub struct Config {
     pub edit_drown_days: f64,
     /// Days a deluge an edit makes falls over, and its runoff passes a sample in (`edit::rain`)
     pub edit_storm_days: f64,
-    /// Depth of rain that wears away a mark of a small tool one metre deep, m of rain per m of depth (`World::wear_marks`)
+    /// Depth of rain that wears away a mark of a boot or a finger one metre deep, m of rain per m of depth (`World::wear_marks`)
     pub edit_mark_rain_m: f64,
     /// Speed setting: a sleeping node that has gained over this share of an amount it held when it fell asleep wakes
     pub wake_share: f64,

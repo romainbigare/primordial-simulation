@@ -1,4 +1,4 @@
-//! A small tool's shape pressed on the ground (handover.md 11.3, `Act::Press`): a boot's print or a finger's scrape. It
+//! A boot's or a finger's shape pressed on the ground (handover.md 11.3, `Act::Press`): a boot's print or a finger's scrape. It
 //! lays a mark (`Mark`), which keeps the shape the cover and the ground are too coarse to hold, and kills the plants under
 //! the shape by the share of the cell's land it covers (`World::trample`). A scrape threw the tall plants it tore away:
 //! their dead matter is carried to the cell where they land (`World::carry`) and lies there as a heap.
