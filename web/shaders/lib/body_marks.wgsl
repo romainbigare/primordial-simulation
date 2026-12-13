@@ -4,7 +4,7 @@
 // down, a little dusty. One that burnt is charred (dark, with soot about it) and glows as embers do for a while after its fire's
 // front reached it (the Fire look's heat, web/src/burns.ts `HOT_COOL_H`). One that drowned floats on the flood's sheet (the Flood
 // look's depth, lib/rock_flows.wgsl `flood_at`, land_state.wgsl `flood_over`): it rides on the water, its lower part under the
-// liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. One a boot crushed is burst: flattened, torn,
+// liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. One a boot crushed is burst: a pressed mat of fur and blood,
 // with its flesh scattered about it and its own big dark splash (`crushed_seen`). A body that bled (a blast's or a boot's) lies on a dark
 // stain of its blood, restrained: near-black where it lies thick, matte, browning as it ages (`stain_of`). All of them decay by the world's
 // own clock (`decay`, 0 whole, 1 gone): they sink and go flat, dull and brown, and fade. A thrown body is in the air (`Air`): lifted up the
@@ -42,16 +42,13 @@ const BLOOD_BROWN = vec3f(0.036, 0.020, 0.010);
 const STAIN_AXES = vec2f(0.52, 0.36);
 const STAIN_RAGGED = 0.30;
 const STAIN_OPAQUE = 0.97;
-// A body a boot crushed (`crushed_seen`): its picture is this share of its height left and this many times as wide, as it is pressed flat and spreads; darker, by this
-// share, and this much of the way to the blood's red. Its splash reaches this many lengths from its foot at most, in lobes the share `SPLASH_LOBES` makes of it, with
+// A body a boot crushed has no outline left: a pressed mat of its own fur and blood, `CRUSH_MAT` lengths along it and across (half axes), mottled `CRUSH_FUR` of the way to
+// fur, its fur this much darkened. Its splash reaches this many lengths from its foot at most, in lobes the share `SPLASH_LOBES` makes of it, with
 // `SPLASH_DROPS` drops past its edge; the torn flesh about it is `TORN_N` pieces from `TORN_NEAR` to `TORN_FAR` lengths out, each `TORN_SIZE` lengths across at
 // most (the least a quarter of it), of three kinds: flesh, hide and fat, in these colours.
-const CRUSH_LEFT = 0.7;
-const CRUSH_WIDEN = 1.7;
-const CRUSH_SPLAY = 0.16;
-const CRUSH_DARK = 0.13;
-const CRUSH_KEEP = 0.35;
-const CRUSH_SUNK = 0.4;
+const CRUSH_MAT = vec2f(0.8, 0.42);
+const CRUSH_FUR = 0.5;
+const CRUSH_DARK = 0.09;
 const SPLASH_REACH = 0.92;
 const SPLASH_LOBES = 0.30;
 const SPLASH_DROPS = 3;
@@ -282,15 +279,50 @@ fn torn_flesh(q: vec2f, len: f32, e: f32, draw: f32, decay: f32) -> vec4f {
   return vec4f(got.rgb / max(got.a, 1e-6), got.a);
 }
 
+// The pressed mat of a crushed body at `q` m east and south of its foot, lying `angle`: its colour (linear) and cover. An irregular patch about its middle, mostly blood
+// with its own fur, sampled from the middle of its sprite, in torn patches, no outline and no hard edge.
+fn crushed_mat(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, decay: f32, draw: f32) -> vec4f {
+  let p = q / len;
+  let way = vec2f(sin(angle), -cos(angle));
+  let across = vec2f(-way.y, way.x);
+  let warp = p + 0.10 * vec2f(stain_noise(3.0 * p, draw, 11), stain_noise(3.0 * p + 3.0, draw, 12));
+  let d = length(vec2f(dot(warp, way), dot(warp, across)) / CRUSH_MAT) * (1.0 + 0.35 * stain_noise(5.0 * p, draw, 13));
+  let cover = 1.0 - smoothstep(0.45, 1.05, d);
+  if (cover <= 0.0) { return vec4f(0.0); }
+  // (The fur: three taps of the sprite's middle, moved about by the noise, so the mat's texture is the animal's own.)
+  let step = WANDER_TAU / f32(HEADINGS);
+  let cell = dead_cell(ent, round(angle / step) * step);
+  let mid = vec2f(0.0, -0.5 * dead_thick(ent, len) * MAP_VIEW.y);
+  var fur = vec4f(0.0);
+  for (var i = 0; i < 3; i++) {
+    let at = mid + len * (way * (0.12 * (f32(i) - 1.0) + 0.05 * stain_noise(7.0 * p, draw, 14 + i)) + across * 0.03 * stain_noise(11.0 * p, draw, 17 + i));
+    let tap = animal_sprite_in(at + 0.02 * len * vec2f(stain_noise(23.0 * p, draw, 20 + i), stain_noise(23.0 * p + 9.0, draw, 23 + i)), len, e, ent, cell, 0.0);
+    fur += vec4f(tap.rgb * tap.a, tap.a);
+  }
+  let hide = select(TORN_HIDE, fur.rgb / max(fur.a, 1e-6), fur.a > 0.1) * CRUSH_DARK * 4.0;
+  let furry = CRUSH_FUR * smoothstep(-0.4, 0.5, stain_noise(6.0 * p, draw, 1)) * (1.0 - smoothstep(0.35, 0.95, d));
+  let wet = blood_of(1.0 - 0.5 * smoothstep(0.0, 1.0, d), decay);
+  let rgb = dried(mix(wet * 1.4, hide, furry), 0.5, decay);
+  return vec4f(rgb, cover);
+}
+
+// A body a boot crushed, seen at `q` m east and south of its foot: its splash and the torn flesh, and on them its pressed mat, no shade (it casts none). Its colour, cover and shade.
+fn crushed_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, decay: f32, draw: f32) -> AnimalSeen {
+  var under = stain_of(q, len, angle, CAUSE_CRUSHED, decay, draw);
+  let torn = torn_flesh(q, len, e, draw, decay);
+  under = vec4f(mix(under.rgb, torn.rgb, torn.a), under.a + torn.a * (1.0 - under.a));
+  let mat = crushed_mat(q, len, e, ent, angle, decay, draw);
+  let a = mat.a + under.a * (1.0 - mat.a);
+  return AnimalSeen((mat.rgb * mat.a + under.rgb * under.a * (1.0 - mat.a)) / max(a, 1e-6), a, 0.0);
+}
+
 // The body of animal `ent`, `len` m long, of cause `cause` lying `angle`, seen at `q` m east and south of its foot, `e` m a pixel, in
 // `lying`, `decay` of the way to gone, `age` s after it appeared, a draw `draw` of its own, in the air `air`: its colour, cover and shade.
 fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying: Lying, decay: f32, age: f32, draw: f32, air: Air) -> AnimalSeen {
-  // Its decay: it sinks flat about its foot; a body a boot crushed is pressed flat and spreads.
-  let crushed = cause == CAUSE_CRUSHED;
-  let flat = (1.0 - (1.0 - FLAT_LEFT) * decay * decay) * select(1.0, CRUSH_LEFT, crushed);
-  let across = select(1.0, CRUSH_WIDEN, crushed);
-  var qs = vec2f(q.x / across, (q.y + lying.bob * MAP_VIEW.y) / flat);
-  if (crushed) { qs += CRUSH_SPLAY * len * vec2f(stain_noise(3.0 * q / len, draw, 11), stain_noise(3.0 * q / len + 3.0, draw, 12)); }
+  if (cause == CAUSE_CRUSHED) { return crushed_seen(q, len, e, ent, angle, decay, draw); }
+  // Its decay: it sinks flat about its foot.
+  let flat = 1.0 - (1.0 - FLAT_LEFT) * decay * decay;
+  var qs = vec2f(q.x, (q.y + lying.bob * MAP_VIEW.y) / flat);
   var qh = qs;
   var soft = 0.0;
   if (air.z > 0.0 || air.roll != 0.0) {
@@ -316,15 +348,6 @@ fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying
       let wet = ease(-0.02, 0.1, lying.depth + 0.02);
       rgb = mix(rgb * (1.0 - WET_DARK * wet), SILT_COLOUR * (0.5 + luma), SILT_STAIN * wet);
     }
-    if (crushed) {
-      // (Pressed and torn: dark, wet, streaked with blood.)
-      // (Matte, desaturated, dark; the fur shows in patches, the rest sunk under the blood, its torn edge wet-dark.)
-      let furry = smoothstep(-0.3, 0.25, stain_noise(5.0 * qs / len, draw, 1));
-      let grey = vec3f(luma);
-      rgb = mix(grey, rgb, CRUSH_KEEP) * CRUSH_DARK;
-      rgb = mix(BLOOD_THICK * 1.6, rgb, furry * smoothstep(0.35, 0.95, seen.a));
-      seen.a *= mix(CRUSH_SUNK, 1.0, furry);
-    }
     rgb = dried(rgb, luma, decay);
   }
   if (cause == CAUSE_FLAME) {
@@ -332,15 +355,10 @@ fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying
     shade = max(shade, SOOT_SHADE * (1.0 - ease(SOOT_LENGTHS.x, SOOT_LENGTHS.y, r)));
   }
   if (cause == CAUSE_DROWNED) { shade *= mix(1.0, AFLOAT_SHADOW, lying.afloat); }
-  if (crushed) { shade = 0.0; }
   var body = vec4f(rgb, seen.a);
   // What it lies on and, burst, the flesh torn from it: under it and about it, on the ground, not in the air.
-  if (air.z <= 0.0 && (cause == CAUSE_BROKEN || crushed)) {
+  if (air.z <= 0.0 && cause == CAUSE_BROKEN) {
     var under = stain_of(q, len, angle, cause, decay, draw);
-    if (crushed) {
-      let torn = torn_flesh(q, len, e, draw, decay);
-      under = vec4f(mix(under.rgb, torn.rgb, torn.a), under.a + torn.a * (1.0 - under.a));
-    }
     let a = body.a + under.a * (1.0 - body.a);
     body = vec4f((body.rgb * body.a + under.rgb * under.a * (1.0 - body.a)) / max(a, 1e-6), a);
   }
