@@ -217,7 +217,7 @@ export class HeldGpu implements Gpu {
   private drawn = new Set<string>();
   /** The submits that took the page's thread long (the card was behind): when (performance.now), ms, the programs drawn since a frame last landed and the textures made and bound in this submit (the debug log reads them). */
   readonly slow: { at: number; ms: number; drew: string[]; made: string[]; first: string[]; calls: number; instances: Record<string, number>; flight: number }[] = [];
-  /** The textures a draw bound or `touch` read so far, and the labels of those made since the last submit (`touch` read them) and of those a draw bound that no
+  /** The textures a draw bound or drew into or `touch` read so far, and the labels of those made since the last submit (`touch` read them) and of those a draw bound that no
    * touch had read (a slow submit names both). */
   private bound = new WeakSet<HeldTexture>();
   private made: string[] = [];
@@ -300,6 +300,7 @@ export class HeldGpu implements Gpu {
   }
   pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass {
     this.touch();
+    for (const t of Array.isArray(target) ? target : [target]) if (t) this.bound.add((('of' in t ? t.of : t)) as HeldTexture);
     const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(t => this.inner(t)) : this.inner(target), clear, clip);
     return {
       draw: (name, d, blend) => {

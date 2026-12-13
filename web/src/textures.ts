@@ -74,7 +74,7 @@ export class CoverMarks {
   /** The generations on the card. */
   private readonly gens = new Generations<CoverGen>();
   /** The field as the GPU takes it, 16-bit floats: the latest frame's layers, then the frame before's (kept from frame to
-   * frame: the GPU's copy after a lost context). */
+   * frame: the next frame's field is laid over it, and each generation is written from it). */
   private halves: Uint16Array | null = null;
   /** The kinds' table laid against the frame before as the GPU takes it (kinds_before.ts), and the same being laid for the frame to come (`steps`; the two swap at `set`). */
   private laid = new Laid();
