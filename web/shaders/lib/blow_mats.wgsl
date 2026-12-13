@@ -12,7 +12,7 @@ const MAT_BROWN = vec3f(0.30, 0.22, 0.09); const MAT_BRUISE = vec2f(0.3, 0.8); c
 // Torn leaves lie on a lattice of `SCRAP_M` m, each cell with the chance `SCRAP_CHANCE` falling off with the distance from the mat's edge over `SCRAP_REACH`
 // of the mat's radius (and at most `SCRAP_FAR_M` m), a leaf `SCRAP_LEAF_M` m long.
 const SCRAP_M = 0.24; const SCRAP_CHANCE = 0.55; const SCRAP_REACH = 1.6; const SCRAP_FAR_M = 4.0; const SCRAP_LEAF_M = 0.09; const SCRAP_NOISE = 510;
-// The stump is `the stem` of the tree's height wide (a stem's reach, models.wgsl `STEM_REACH`) at least `BROKEN_STUMP_LEAST_M` m and at most `BROKEN_STUMP_MOST_M` m, torn into
+// The stump is a stem's reach (models.wgsl `STEM_REACH`) of the tree's height wide at least `BROKEN_STUMP_LEAST_M` m and at most `BROKEN_STUMP_MOST_M` m, torn into
 // `STUMP_SPLINTERS` splinters up to `STUMP_SPIKE` of its width long; the wood is pale where it broke (PALE_WOOD) with its rings, the bark dark about it.
 const BROKEN_STUMP_LEAST_M = 0.1; const BROKEN_STUMP_MOST_M = 0.9; const STUMP_SPLINTERS = 7.0; const STUMP_SPIKE = 1.3; const STUMP_RINGS = 16.0;
 const STUMP_BARK = vec3f(0.07, 0.05, 0.035);

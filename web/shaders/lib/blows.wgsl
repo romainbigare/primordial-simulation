@@ -49,7 +49,7 @@ fn print_half(u: f32, wid: f32) -> f32 {
 // The lugs of a hiking boot's tread, 0 where the sole is smooth .. 1 where a lug presses (`a` is how far out from the spine the point lies, 0..1, `u`
 // its length along the sole): V lugs pointing to the toe on the forefoot (a fish bone round a spine), a toe bumper, a few weak bars across the
 // arch, the heel block's lugs pointing back and the groove of its breast.
-const LUG_FORE = 0.072; const LUG_ARCH = 0.09; const LUG_HEEL = 0.1; const LUG_SLANT = 1.5; const LUG_EDGE = 0.05;
+const LUG_FORE = 0.072; const LUG_ARCH = 0.09; const LUG_HEEL = 0.1; const LUG_SLANT = 1.5; const LUG_EDGE = 0.13;
 fn print_lugs(u: f32, a: f32) -> f32 {
   let qf = fract(u / LUG_FORE + LUG_SLANT * a);
   var fore = ease(0.0, LUG_EDGE, qf) * (1.0 - ease(0.5, 0.5 + LUG_EDGE, qf));
@@ -76,7 +76,7 @@ fn print_h(l0: vec2f, b: Blow, e: f32, fine: bool) -> vec2f {
   let yc = l.y - 0.03 * b.wid * (cos(3.0 * u) - 1.0);
   let slope = (print_half(u + 0.02, b.wid) - print_half(u - 0.02, b.wid)) / (0.04 * b.len);
   var sd = (hw - abs(yc)) / sqrt(1.0 + slope * slope);
-  sd = min(sd, -max(abs(l.x) - 0.5 * b.len, 0.0));
+  sd = min(sd, 0.5 * b.len - abs(l.x));
   let d = b.depth;
   sd += 0.14 * d * blow_noise(l, 1.6 * d + 0.05, b, 0) + 0.04 * d * blow_noise(l, 0.5 * d + 0.02, b, 1);
   let a = clamp(abs(yc) / max(hw, 1e-3), 0.0, 1.2);
@@ -224,8 +224,8 @@ fn blows_on(origin: vec2f, local: vec2f, e: f32) -> vec3f {
   return out;
 }
 
-// How far a plant `tall` m tall whose foot is at `origin` + `local` stands in a mark's work: 0 where it stands, 1 where a print lays it squash (a
-// tree is then drawn pressed to a mat, blow_mats.wgsl) or a scrape or heap tears it out.
+// What the marks do to a plant whose foot is at `origin` + `local`: `squash` 1 where a print lays it flat (a
+// tree is then drawn pressed to a mat, blow_mats.wgsl), `torn` 1 where a scrape or heap tears it out; the age of the print and the way from its middle.
 struct BlowFoot { squash: f32, torn: f32, age: f32, way: vec2f }
 fn blows_foot(origin: vec2f, local: vec2f) -> BlowFoot {
   var out = BlowFoot(0.0, 0.0, 0.0, vec2f(0.0, 1.0));
