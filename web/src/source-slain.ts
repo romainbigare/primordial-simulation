@@ -87,6 +87,7 @@ export class SlainSource implements LiveSource {
 
   /** The bodies of stroke `stroke` are let go (it was undone). */
   undo(stroke: number): void {
+    this.walk.unslay(stroke);
     this.kept = this.kept.filter(b => b.stroke !== stroke);
     this.laid = this.laid.filter(l => l.body.stroke !== stroke);
     this.waiting = this.waiting.filter(w => w.stroke !== stroke);
