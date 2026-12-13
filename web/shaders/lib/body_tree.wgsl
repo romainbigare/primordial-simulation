@@ -3,8 +3,8 @@
 // A sprite is a card standing on its foot; the body is that card moved by one affine map (`TreeMap`), from the card's own metres (across, up) to the screen's (east, south
 // from the foot the key puts on the ground): in the air the card is lifted its height times `MAP_VIEW.y` and rolled about its middle (`TREE_PIVOT` of its height up); in the last
 // `TREE_TIP_S` s before it lands it tips down onto the ground, and lying it is laid along the way the crown lies, its length the tree's, its crown spread a little
-// wider and so squashed (a felled tree seen from above). The tree's root ball and roots hang from its foot, in the screen's own metres, so they stay round when it lies;
-// it sheds a trail of leaves while it flies, which settle about the crown when it lies (`leaves_seen`). Its shadow is the same card moved onto the ground along the sun.
+// wider and so squashed (a felled tree seen from above). The tree's root plate hangs from its foot, in the screen's own metres, so they stay round when it lies;
+// it sheds a stream of leaves while it flies, which settle about the crown when it lies (`leaves_seen`). Its shadow is the same card moved onto the ground along the sun.
 
 // The middle the tree rolls about, a share of its sprite's height over its foot (its middle of mass).
 const TREE_PIVOT = 0.55;
@@ -17,20 +17,21 @@ const TREE_TIP_S = 0.8;
 // A ray through a flying tree's crown meets this many times as many leaves as the map sees (as a plant's shadow, cast.wgsl `SHADOW_LAYERS`); its shadow's edge is as soft as
 // the sun's disc over its height makes it (`AIR_SOFT`, body_marks.wgsl).
 const TREE_SHADE_LAYERS = 3.0;
-// The root ball: its radius over the sprite's width, its soil (linear), the roots that hang from it (their number, the length of the longest over its radius, and their wood), and how
+// The root plate: its radius over the sprite's width, its soil (linear), the roots that hang from it (their number, the length of the longest over its radius, and their wood), and how
 // far from the foot toward the crown its middle is, in its radii.
-const ROOT_BALL = 0.14;
-const ROOT_STRANDS = 9;
-const ROOT_LONG = 1.5;
-const ROOT_UP = 0.35;
+const ROOT_BALL = 0.17;
+const ROOT_STUMPS = 9;
+const ROOT_TIP = 0.62;
+const ROOT_UP = 0.3;
 const SOIL_COLOUR = vec3f(0.052, 0.034, 0.021);
 const ROOT_WOOD = vec3f(0.150, 0.098, 0.052);
 // The leaves a flying tree sheds: how many, how long a leaf's trail lasts (s), how large each is over the tree's height, how long it keeps the tree's speed (s) and how fast it falls (m/s).
-const TRAIL_LEAVES = 26;
-const TRAIL_S = 1.6;
-const LEAF_SIZE = 0.014;
-const LEAF_DRAG_S = 0.9;
-const LEAF_FALL = 1.4;
+const TRAIL_LEAVES = 72;
+const TRAIL_S = 2.6;
+const LEAF_SIZE = 0.03;
+const LEAF_DRAG_S = 1.1;
+const LEAF_FALL = 0.8;
+const LEAF_WIND = 0.9;
 // The leaves' own brown at the end of their life, and the stream of the draws of a tree body.
 const LEAF_DRY = vec3f(0.11, 0.075, 0.035);
 const TREE_STREAM = 131;
@@ -45,8 +46,6 @@ fn leaf_of(look: f32) -> vec3f {
   return pow(vec3f(r, g, b) / LEAF_STEPS, vec3f(LEAF_GAMMA));
 }
 
-// The matrix of rows `r1` and `r2`.
-fn from_rows(r1: vec2f, r2: vec2f) -> mat2x2f { return mat2x2f(vec2f(r1.x, r2.x), vec2f(r1.y, r2.y)); }
 // The inverse of a matrix whose determinant is not 0.
 fn inverse2(m: mat2x2f) -> mat2x2f {
   let d = m[0].x * m[1].y - m[1].x * m[0].y;
@@ -55,8 +54,8 @@ fn inverse2(m: mat2x2f) -> mat2x2f {
 }
 
 // Where a tree body's card goes: the screen's metres (east, south from its foot on the ground) of the card's point `c` (across, up, m) are `m * c + t`; the ground's
-// metres of the point's shadow `g * c + gt`; the card's height and width on the map, m, how far it has tipped down (0 up, 1 lying), and its sprite.
-struct TreeMap { m: mat2x2f, t: vec2f, g: mat2x2f, gt: vec2f, hs: f32, ws: f32, tip: f32, s: i32 }
+// metres of the point's shadow `m * c + gt`; the card's height and width on the map, m, how far it has tipped down (0 up, 1 lying), and its sprite.
+struct TreeMap { m: mat2x2f, t: vec2f, gt: vec2f, hs: f32, ws: f32, tip: f32, s: i32 }
 
 // The map of the tree of sprite `s`, `len` m tall, whose crown lies along `dir` (unit vector east, south) when it lies, in the air `air`.
 fn tree_map(s: i32, len: f32, dir: vec2f, air: Air) -> TreeMap {
@@ -73,16 +72,10 @@ fn tree_map(s: i32, len: f32, dir: vec2f, air: Air) -> TreeMap {
   let lie = mat2x2f(vec2f(-dir.y, dir.x) * TREE_LIE_WIDEN, dir * (TREE_LIE_LENGTH * len / hs));
   let m = a_air * (1.0 - tip) + lie * tip;
   let t = (tn + vec2f(0.0, -air.z * MAP_VIEW.y)) * (1.0 - tip);
-  // (The shadow: every point's ground place is where it stands over the ground plus its height times the sun's run, south and east.)
+  // (The shadow: the body's own shape on the ground, moved south and east along the sun by the height of its middle times the sun's run: one rule for every lifted body.)
   let sr = shadow_run();
-  let a1 = vec2f(a_air[0].x, a_air[1].x);
-  let a2 = vec2f(a_air[0].y, a_air[1].y);
-  let l1 = vec2f(lie[0].x, lie[1].x);
-  let l2 = vec2f(lie[0].y, lie[1].y);
-  let r1 = (1.0 - tip) * a1 + tip * l1 - sr * (1.0 - tip) * a2;
-  let r2 = tip * l2 - sr * (1.0 - tip) * a2;
-  let ht = (1.0 - tip) * (air.z - tn.y) + tip * TREE_LIE_THICK * len;
-  return TreeMap(m, t, from_rows(r1, r2), vec2f((1.0 - tip) * tn.x + sr * ht, sr * ht), hs, ws, tip, s);
+  let shift = sr * ((1.0 - tip) * (air.z + TREE_PIVOT * hs * MAP_VIEW.y) + tip * TREE_LIE_THICK * len);
+  return TreeMap(m, (tn + vec2f(0.0, -air.z * MAP_VIEW.y)) * (1.0 - tip), (1.0 - tip) * tn + vec2f(shift), hs, ws, tip, s);
 }
 
 // The box a tree body fills, m from its foot on the ground: its card, its shadow, the root ball and the leaves' trail (`way`: its speed east and south, m/s, and up).
@@ -93,64 +86,73 @@ fn tree_fill(m: TreeMap, len: f32, way: vec3f) -> Fill {
   for (var i = 0; i < 4; i++) {
     let c = vec2f(select(-0.5, 0.5, (i & 1) == 1) * m.ws, select(0.0, m.hs, (i & 2) == 2));
     let s = m.m * c + m.t;
-    let h = m.g * c + m.gt;
+    let h = m.m * c + m.gt;
     lo = min(lo, min(min(s, h), min(s + back, s + back - vec2f(0.0, way.z * TRAIL_S * MAP_VIEW.y))));
     hi = max(hi, max(max(s, h), max(s + back, s + back + vec2f(0.0, MAP_VIEW.y * TRAIL_S))));
   }
-  let reach = (ROOT_BALL * ROOT_LONG * 1.6 + LEAF_SIZE * 4.0) * max(m.ws, len);
+  let reach = (ROOT_BALL * 2.0 + LEAF_SIZE * 4.0 + 0.4 * TREE_LIE_LENGTH) * max(m.ws, len);
   return Fill(min(lo, m.t) - vec2f(reach), max(hi, m.t) + vec2f(reach));
 }
 
 // The noise of a tree body at `p` and the stream `k`, -1..1.
 fn tree_noise(p: vec2f, draw: f32, k: i32) -> f32 { return noise(p + vec2f(draw * 53.0, draw * 29.0), TREE_STREAM + k).x; }
 
-// The root ball and roots of the tree whose foot is `foot` (m from the foot on the ground, east and south), its crown the way `up` (unit vector, screen) and its
-// sprite `ws` m wide, seen at `q`, `e` m a pixel: a dome of dark soil with its edge broken, lit from the north-west, and the roots that hang from it away from the crown, bare wood
-// with soil on it. The colour (linear) and cover; `decay` dries the soil a little.
+// The root plate of the tree whose foot is `foot` (m from the foot on the ground, east and south), its crown the way `up` (unit vector, screen) and its sprite `ws` m wide,
+// seen at `q`, `e` m a pixel: a windthrow's plate, the tree's roots torn up with the soil they hold as an irregular disc tipped up across the trunk's end (it is wider across
+// the trunk than along it), its soil matted with roots that run across it in fibres and come off its rim in broken stumps, lit from the north-west. The colour (linear) and
+// cover; `decay` dries the soil a little.
 fn roots_seen(q: vec2f, foot: vec2f, up: vec2f, ws: f32, e: f32, draw: f32, decay: f32) -> vec4f {
-  let rb = max(ROOT_BALL * ws, 1.5 * e);
-  let v = q - foot;
-  if (dot(v, v) > rb * rb * ROOT_LONG * ROOT_LONG * 4.0) { return vec4f(0.0); }
+  let rp = max(ROOT_BALL * ws, 1.5 * e);
+  let mid = foot + up * (ROOT_UP * rp);
+  let v = q - mid;
+  if (dot(v, v) > 4.0 * rp * rp) { return vec4f(0.0); }
+  let side = vec2f(-up.y, up.x);
+  // (The plate's own frame: across the trunk and along it; the disc is tipped, so shorter along the trunk.)
+  let u = vec2f(dot(v, side), dot(v, up) / ROOT_TIP) / rp;
+  let a = atan2(u.y, u.x);
+  // (Its rim: irregular, with a few lobes.)
+  let rim = 1.0 + 0.2 * tree_noise(vec2f(2.2 * cos(a), 2.2 * sin(a)) + 3.0 * draw, draw, 0) + 0.1 * tree_noise(vec2f(6.0 * cos(a), 6.0 * sin(a)), draw, 1);
+  let r = length(u) / rim;
   var out = vec4f(0.0);
-  let down = -up;
-  let side = vec2f(-down.y, down.x);
-  // (The roots, behind the ball: each a curved strand of three straight stretches, thinner toward its tip.)
-  for (var i = 0; i < ROOT_STRANDS; i++) {
-    let h = vec3f(unit(vec2i(i, 1), TREE_STREAM), unit(vec2i(i, 2), TREE_STREAM), unit(vec2i(i, 3), TREE_STREAM));
-    let turn = (h.x - 0.5) * 2.5 + 0.3 * sin(draw * 40.0 + f32(i));
-    let way = down * cos(turn) + side * sin(turn);
-    let bend = vec2f(-way.y, way.x) * (h.z - 0.5) * 0.7;
-    let reach = rb * ROOT_LONG * (0.45 + 0.55 * h.y);
-    var near = 1e9;
-    var at = 0.0;
-    var start = foot + up * (ROOT_UP * rb * 0.6);
-    for (var k = 1; k <= 3; k++) {
-      let s = f32(k) / 3.0;
-      let stop = foot + up * (ROOT_UP * rb * 0.6) + (way * s + bend * s * s) * reach;
-      let seg = stop - start;
-      let along = clamp(dot(v + foot - start, seg) / max(dot(seg, seg), 1e-9), 0.0, 1.0);
-      let d = length(v + foot - start - seg * along);
-      if (d < near) { near = d; at = (f32(k) - 1.0 + along) / 3.0; }
-      start = stop;
-    }
-    let width = max(rb * 0.17 * (1.0 - 0.8 * at), 0.55 * e);
-    let cover = 1.0 - smoothstep(0.7 * width, width, near);
-    let wood = ROOT_WOOD * (0.65 + 0.5 * tree_noise(6.0 * v / rb, draw, i + 7)) * mix(1.0, 0.55, smoothstep(0.1, 0.8, at));
+  // (Broken root ends at the rim: short stout stumps pointing outward, their cut ends pale.)
+  for (var i = 0; i < ROOT_STUMPS; i++) {
+    let h = vec3f(unit(vec2i(i, 41), TREE_STREAM), unit(vec2i(i, 42), TREE_STREAM), unit(vec2i(i, 43), TREE_STREAM));
+    let ang = 6.2832 * (f32(i) + h.x * 0.8) / f32(ROOT_STUMPS);
+    let out_dir = vec2f(cos(ang), sin(ang));
+    let base = out_dir * rim * 0.92;
+    let stump = out_dir * (0.2 + 0.28 * h.y);
+    let along = clamp(dot(u - base, stump) / max(dot(stump, stump), 1e-6), 0.0, 1.0);
+    let off = length(u - base - stump * along) * rp;
+    let width = max(rp * 0.075 * (1.0 - 0.4 * along) * (0.7 + 0.6 * h.z), 0.7 * e);
+    let cover = 1.0 - smoothstep(0.75 * width, width, off);
+    let cut = smoothstep(0.8, 1.0, along);
+    let wood = mix(ROOT_WOOD * (0.7 + 0.5 * h.z), ROOT_WOOD * 2.2, cut);
     out += vec4f(wood * cover, cover) * (1.0 - out.a);
   }
-  // (The ball: a dome of soil with a ragged edge, lit from the north-west, mottled with clods, a few roots and stones showing at its face.)
-  let mid = foot + up * (ROOT_UP * rb);
-  let d = (q - mid) / rb;
-  let r = length(d) * (1.0 + 0.22 * tree_noise(3.2 * d, draw, 0) + 0.08 * tree_noise(9.0 * d, draw, 1));
-  let cover = 1.0 - smoothstep(0.9, 1.0, r);
+  let cover = 1.0 - smoothstep(0.93, 1.0, r);
   if (cover > 0.0) {
-    let lit = clamp(1.0 + 0.55 * (dome_lambert(clamp(d, vec2f(-0.95), vec2f(0.95))) / LIGHT.z - 1.0) * 0.35, 0.5, 1.5);
-    let mottle = 0.7 + 0.45 * tree_noise(5.0 * d, draw, 2) + 0.25 * tree_noise(13.0 * d, draw, 3);
-    let stones = smoothstep(0.62, 0.8, tree_noise(15.0 * d, draw, 4));
-    let soil = mix(SOIL_COLOUR * mottle, ROOT_WOOD * 0.9, 0.45 * stones) * lit;
+    // (Matted roots: fibres that run across the plate from its rim to its middle, bent by noise, and rings of finer ones; soil between them, clods and stones.)
+    let warp = vec2f(tree_noise(3.0 * u, draw, 2), tree_noise(3.0 * u + 4.0, draw, 3)) * 0.35;
+    let w = u + warp;
+    let fibre = smoothstep(0.1, 0.55, tree_noise(vec2f(9.0 * atan2(w.y, w.x), 2.2 * length(w)), draw, 4));
+    let rings = smoothstep(0.35, 0.8, tree_noise(vec2f(2.0 * atan2(w.y, w.x), 8.0 * length(w)), draw, 5));
+    let matted = clamp(0.75 * fibre + 0.45 * rings, 0.0, 1.0);
+    let mottle = 0.7 + 0.45 * tree_noise(5.0 * u, draw, 6) + 0.25 * tree_noise(14.0 * u, draw, 7);
+    let lit = clamp(1.0 + 0.5 * (dome_lambert(clamp(u * 0.85, vec2f(-0.95), vec2f(0.95))) / LIGHT.z - 1.0) * 0.35, 0.5, 1.5);
+    let rim_dark = 1.0 - 0.45 * smoothstep(0.7, 1.0, r);
+    let soil = mix(SOIL_COLOUR * mottle, ROOT_WOOD * (0.6 + 0.5 * mottle), matted * 0.8) * lit * rim_dark;
     out = vec4f(soil * cover, cover) + out * (1.0 - cover);
   }
   return vec4f(out.rgb / max(out.a, 1e-6), out.a);
+}
+
+// How much the plate of `roots_seen` shades the ground at `q`: its own short shadow, the plate shifted south and east by its height (it stands up about its radius).
+fn plate_shade(q: vec2f, foot: vec2f, up: vec2f, ws: f32, e: f32) -> f32 {
+  let rp = max(ROOT_BALL * ws, 1.5 * e);
+  let v = q - (foot + up * (ROOT_UP * rp)) - vec2f(shadow_run() * 0.6 * rp);
+  let side = vec2f(-up.y, up.x);
+  let u = vec2f(dot(v, side), dot(v, up) / ROOT_TIP) / rp;
+  return 0.5 * (1.0 - smoothstep(0.6, 1.1, length(u)));
 }
 
 // The leaves a tree body sheds, seen at `q` (m east and south from its foot on the ground): `TRAIL_LEAVES` small clusters of leaves of the tree's colour `leaf`. Each left
@@ -165,7 +167,7 @@ fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, le
     let h = vec4f(unit(vec2i(i, 31), TREE_STREAM), unit(vec2i(i, 32), TREE_STREAM), unit(vec2i(i, 33), TREE_STREAM), unit(vec2i(i, 34), TREE_STREAM));
     let age = TRAIL_S * (f32(i) + h.x) / f32(TRAIL_LEAVES);
     // Where it lies when the tree lies: in the crown's length and across it.
-    let lies = dir * (len * TREE_LIE_LENGTH * (0.45 + 0.55 * h.z)) + side * ((h.y - 0.5) * 0.6 * m.ws * TREE_LIE_WIDEN) + vec2f(h.w - 0.5, h.x - 0.5) * 0.1 * len * LEAF_SIZE * 40.0;
+    let lies = dir * (len * TREE_LIE_LENGTH * (0.1 + 0.9 * h.z)) + side * ((h.y - 0.5) * 0.9 * m.ws * TREE_LIE_WIDEN) + vec2f(h.w - 0.5, h.x - 0.5) * 0.1 * len * LEAF_SIZE * 40.0;
     var pos = lies;
     var shown = m.tip;
     if (m.tip < 1.0 && age <= way.w) {
@@ -182,19 +184,19 @@ fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, le
       let lag = LEAF_DRAG_S * (1.0 - exp(-fell / LEAF_DRAG_S)) - age;
       let flutter = 0.04 * m.hs * sin(6.2832 * (h.w + age * (0.5 + h.x)));
       let left = max(high - LEAF_FALL * age, 0.0);
-      let flies = vec2f(born.x + way.x * lag + flutter, way.y * lag - left * MAP_VIEW.y);
+      let flies = vec2f(born.x + way.x * lag + flutter + LEAF_WIND * age * (0.5 + h.x), way.y * lag + 0.35 * LEAF_WIND * age * h.y - left * MAP_VIEW.y);
       pos = mix(flies, lies, m.tip);
       shown = 1.0;
     }
     if (shown <= 0.0) { continue; }
-    let size = max(len * LEAF_SIZE * (0.6 + 0.9 * h.w), 0.8 * e);
+    let size = max(len * LEAF_SIZE * (0.5 + 0.9 * h.w), 1.3 * e);
     let v = q - pos;
     if (dot(v, v) > 4.0 * size * size) { continue; }
     let spin = 6.2832 * h.x;
     let u = vec2f(v.x * cos(spin) + v.y * sin(spin), -v.x * sin(spin) + v.y * cos(spin)) / vec2f(size, size * (0.45 + 0.4 * h.y));
     let cover = (1.0 - smoothstep(0.7, 1.0, length(u) * (1.0 + 0.3 * tree_noise(2.0 * u + h.z * 30.0, draw, 20)))) * shown;
     if (cover <= 0.0) { continue; }
-    let rgb = mix(leaf * (0.55 + 0.8 * h.y) * (0.8 + 0.4 * tree_noise(5.0 * u, draw, 21)), LEAF_DRY * (0.7 + 0.6 * h.z), ease(0.0, 0.8, decay) * 0.8);
+    let rgb = mix(leaf * mix(vec3f(1.0), vec3f(1.5, 1.25, 0.55), 0.6 * h.z * h.z) * (0.45 + 1.0 * h.y) * (0.8 + 0.4 * tree_noise(5.0 * u, draw, 21)), LEAF_DRY * (0.7 + 0.6 * h.z), ease(0.0, 0.8, decay) * 0.8);
     out += vec4f(rgb * cover, cover) * (1.0 - out.a);
   }
   return vec4f(out.rgb / max(out.a, 1e-6), out.a);
@@ -209,7 +211,7 @@ fn tree_seen(q: vec2f, s: i32, len: f32, e: f32, dir: vec2f, air: Air, look: f32
   var a = 0.0;
   // The shadow, on the ground: the card moved onto it along the sun, its edge as soft as the sun's disc makes it.
   var shade = 0.0;
-  let cg = inverse2(m.g) * (q - m.gt);
+  let cg = inverse2(m.m) * (q - m.gt);
   let uvg = vec2f(cg.x / m.ws + 0.5, 1.0 - cg.y / m.hs - foot_rise(s));
   if (all(uvg >= vec2f(0.0)) && all(uvg <= vec2f(1.0))) {
     let blur = max(e, AIR_SOFT * (air.z + 0.5 * m.hs * (1.0 - m.tip))) / m.ws;
@@ -218,6 +220,7 @@ fn tree_seen(q: vec2f, s: i32, len: f32, e: f32, dir: vec2f, air: Air, look: f32
   // The roots and the soil about its foot, behind it.
   let up = normalize(vec2f(m.m[1].x, m.m[1].y) + vec2f(0.0, 1e-6));
   var under = roots_seen(q, m.t, up, m.ws, e, draw, decay);
+  shade = max(shade, plate_shade(q, m.t, up, m.ws, e));
   // The sprite: its card's point under the pixel; its leaves are the tree's colour, its wood keeps the sprite's own.
   let c = inverse2(m.m) * (q - m.t);
   let uv = vec2f(c.x / m.ws + 0.5, 1.0 - c.y / m.hs - foot_rise(s));

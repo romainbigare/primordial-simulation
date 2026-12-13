@@ -4,7 +4,7 @@
 // down, a little dusty. One that burnt is charred (dark, with soot about it) and glows as embers do for a while after its fire's
 // front reached it (the Fire look's heat, web/src/burns.ts `HOT_COOL_H`). One that drowned floats on the flood's sheet (the Flood
 // look's depth, lib/rock_flows.wgsl `flood_at`, land_state.wgsl `flood_over`): it rides on the water, its lower part under the
-// liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. One a boot crushed is burst: flattened, torn,
+// liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. One a boot crushed is burst: a pressed mat of fur and blood,
 // with its flesh scattered about it and its own big dark splash (`crushed_seen`). A body that bled (a blast's or a boot's) lies on a dark
 // stain of its blood, restrained: near-black where it lies thick, matte, browning as it ages (`stain_of`). All of them decay by the world's
 // own clock (`decay`, 0 whole, 1 gone): they sink and go flat, dull and brown, and fade. A thrown body is in the air (`Air`): lifted up the
@@ -42,24 +42,22 @@ const BLOOD_BROWN = vec3f(0.036, 0.020, 0.010);
 const STAIN_AXES = vec2f(0.52, 0.36);
 const STAIN_RAGGED = 0.30;
 const STAIN_OPAQUE = 0.97;
-// A body a boot crushed (`crushed_seen`): its picture is this share of its height left and this many times as wide, as it is pressed flat and spreads; darker, by this
-// share, and this much of the way to the blood's red. Its splash reaches this many lengths from its foot at most, in lobes the share `SPLASH_LOBES` makes of it, with
+// A body a boot crushed has no outline left: a pressed mat of its own fur and blood, `CRUSH_MAT` lengths along it and across (half axes), mottled `CRUSH_FUR` of the way to
+// fur, its fur this much darkened. Its splash reaches this many lengths from its foot at most, in lobes the share `SPLASH_LOBES` makes of it, with
 // `SPLASH_DROPS` drops past its edge; the torn flesh about it is `TORN_N` pieces from `TORN_NEAR` to `TORN_FAR` lengths out, each `TORN_SIZE` lengths across at
 // most (the least a quarter of it), of three kinds: flesh, hide and fat, in these colours.
-const CRUSH_LEFT = 0.6;
-const CRUSH_WIDEN = 1.32;
-const CRUSH_DARK = 0.7;
-const CRUSH_RED = 0.2;
+const CRUSH_MAT = vec2f(0.8, 0.42);
+const CRUSH_FUR = 0.5;
+const CRUSH_DARK = 0.09;
 const SPLASH_REACH = 0.92;
 const SPLASH_LOBES = 0.30;
-const SPLASH_DROPS = 8;
-const TORN_N = 14;
-const TORN_NEAR = 0.26;
-const TORN_FAR = 0.80;
-const TORN_SIZE = 0.22;
-const TORN_FLESH = vec3f(0.050, 0.0055, 0.005);
-const TORN_HIDE = vec3f(0.040, 0.030, 0.023);
-const TORN_FAT = vec3f(0.11, 0.055, 0.045);
+const SPLASH_DROPS = 3;
+const TORN_N = 6;
+const TORN_NEAR = 0.12;
+const TORN_FAR = 0.55;
+const TORN_SIZE = 0.085;
+const TORN_FLESH = vec3f(0.030, 0.0045, 0.0035);
+const TORN_HIDE = vec3f(0.022, 0.015, 0.011);
 // The stream of the noise of the stain and of the torn flesh.
 const STAIN_STREAM = 91;
 // A decaying body: how flat it goes at most (the share of its height left), the colour its hide dries to (linear) and how much of
@@ -119,7 +117,7 @@ fn fill_union(a: Fill, b: Fill) -> Fill { return Fill(min(a.lo, b.lo), max(a.hi,
 
 // The box a body of cause `cause` fills with what it lies on, m from its foot: its stain's or its splash's reach about its foot.
 fn stain_fill(len: f32, cause: i32) -> Fill {
-  let reach = len * select(STAIN_AXES.x, select(0.0, (SPLASH_REACH * (1.0 + SPLASH_LOBES) + TORN_SIZE) * 1.3, cause == CAUSE_CRUSHED), cause != CAUSE_BROKEN);
+  let reach = len * select(STAIN_AXES.x * 1.9, select(0.0, 1.5 * SPLASH_REACH * (1.0 + SPLASH_LOBES) * 1.3, cause == CAUSE_CRUSHED), cause != CAUSE_BROKEN);
   return Fill(vec2f(-reach), vec2f(reach));
 }
 
@@ -184,12 +182,14 @@ fn stain_of(q: vec2f, len: f32, angle: f32, cause: i32, decay: f32, draw: f32) -
   var thick = 0.0;
   var cover = 0.0;
   if (cause == CAUSE_BROKEN) {
+    // (A pool that grows out from under the body: its outline warped by two scales of noise, its edge uneven, darker at the middle.)
     let way = vec2f(sin(angle), -cos(angle));
-    let r = length(vec2f(dot(p, way) / STAIN_AXES.x, dot(p, vec2f(-way.y, way.x)) / STAIN_AXES.y)) * (1.0 - STAIN_RAGGED * stain_noise(3.0 * p, draw, 0));
-    cover = 1.0 - smoothstep(0.7, 1.0, r);
-    thick = 1.0 - smoothstep(0.15, 0.8, r);
+    let warp = p + 0.12 * vec2f(stain_noise(2.5 * p, draw, 6), stain_noise(2.5 * p + 7.0, draw, 7));
+    let r = length(vec2f(dot(warp, way) / STAIN_AXES.x, dot(warp, vec2f(-way.y, way.x)) / STAIN_AXES.y)) * (1.0 - STAIN_RAGGED * (0.65 * stain_noise(3.0 * p, draw, 0) + 0.35 * stain_noise(9.0 * p, draw, 8)));
+    cover = 1.0 - smoothstep(0.55, 1.0, r);
+    thick = 1.0 - smoothstep(0.0, 0.8, r);
   } else if (cause == CAUSE_CRUSHED) {
-    let s = splash_of(p, draw);
+    let s = splash_of(p, angle, draw);
     cover = s.x; thick = s.y;
   }
   if (cover <= 0.0) { return vec4f(0.0); }
@@ -198,17 +198,52 @@ fn stain_of(q: vec2f, len: f32, angle: f32, cause: i32, decay: f32, draw: f32) -
   return vec4f(blood_of(thick, decay), cover * STAIN_OPAQUE * (1.0 - 0.45 * ease(0.3, 1.0, decay)) * mix(0.88, 1.0, thick));
 }
 
-// The splash of a crushed body at `p` (in lengths from its foot): its cover and how thick it lies, 0..1. Its edge is lobed and broken, with drops about it.
-fn splash_of(p: vec2f, draw: f32) -> vec2f {
-  let a = atan2(p.y, p.x);
-  let lobes = 1.0 + SPLASH_LOBES * (0.55 * sin(3.0 * a + 6.0 * draw) + 0.35 * sin(5.0 * a + 11.0 * draw) + 0.4 * stain_noise(vec2f(2.0 * cos(a), 2.0 * sin(a)), draw, 3));
-  let r = length(p) / (SPLASH_REACH * lobes) * (1.0 - 0.14 * stain_noise(5.0 * p, draw, 4));
-  var cover = 1.0 - smoothstep(0.82, 1.0, r);
-  let thick = 1.0 - smoothstep(0.5, 1.15, r);
+// The splash of a crushed body at `p` (in lengths from its foot) whose body lies `angle`: its cover and how thick it lies, 0..1. The sole squeezes the blood out
+// across the body: a dense middle that flows into two to four wide, uneven lobes, their edges blotched where the ground drinks it, a few short broken runs off the
+// lobes' sides and a few drops gathered near their ends. Each body's own draw sets the lobes, so no two are alike.
+fn splash_of(p: vec2f, angle: f32, draw: f32) -> vec2f {
+  let way = vec2f(sin(angle), -cos(angle));
+  let across = vec2f(-way.y, way.x);
+  let seed = i32(floor(draw * 4096.0)) * 32;
+  let r = length(p + 0.10 * vec2f(stain_noise(3.0 * p, draw, 4), stain_noise(3.0 * p + 5.0, draw, 9))) / (0.36 * SPLASH_REACH * (1.0 + 0.3 * stain_noise(2.0 * p, draw, 3)));
+  var cover = 1.0 - smoothstep(0.7, 1.0, r);
+  var thick = 1.0 - smoothstep(0.25, 1.0, r);
+  let lobes = 2 + i32(3.0 * unit(vec2i(seed, 1), STAIN_STREAM));
+  var side = select(-1.0, 1.0, unit(vec2i(seed, 2), STAIN_STREAM) > 0.5);
+  for (var i = 0; i < lobes; i++) {
+    let h = vec4f(unit(vec2i(seed + i, 3), STAIN_STREAM), unit(vec2i(seed + i, 5), STAIN_STREAM), unit(vec2i(seed + i, 7), STAIN_STREAM), unit(vec2i(seed + i, 9), STAIN_STREAM));
+    // (Mostly across the body, to one side or the other, turned by up to 40 degrees; the length uneven.)
+    let turn = (h.x - 0.5) * 1.4;
+    let dir = normalize(across * side * cos(turn) + way * sin(turn));
+    let reach = SPLASH_REACH * (0.5 + 0.5 * h.y);
+    let bent = vec2f(-dir.y, dir.x) * (h.z - 0.5) * 0.3;
+    side = select(-side, side, h.w > 0.75);
+    // (The lobe: wide, a little narrower toward its end, its edge broken by two scales of noise.)
+    let s = clamp(dot(p, dir) / reach, 0.0, 1.0);
+    let off = length(p - dir * reach * s - bent * reach * s * s) / (1.0 + 0.45 * stain_noise(5.0 * p, draw, 10 + i) + 0.2 * stain_noise(13.0 * p, draw, 20 + i));
+    let width = (0.17 + 0.10 * h.w) * (1.0 - 0.45 * s);
+    cover = max(cover, 1.0 - smoothstep(0.6 * width, width, off));
+    thick = max(thick, (1.0 - smoothstep(0.0, 0.7 * width, off)) * (1.0 - 0.75 * s));
+    // (Short broken runs off its side, and drops near its end.)
+    for (var k = 0; k < 2; k++) {
+      let g = vec3f(unit(vec2i(seed + i * 4 + k, 11), STAIN_STREAM), unit(vec2i(seed + i * 4 + k, 13), STAIN_STREAM), unit(vec2i(seed + i * 4 + k, 15), STAIN_STREAM));
+      let root = (dir * reach + bent * reach) * (0.45 + 0.4 * g.x);
+      let ang = (g.y - 0.5) * 2.2;
+      let run = normalize(vec2f(dir.x * cos(ang) - dir.y * sin(ang), dir.x * sin(ang) + dir.y * cos(ang)));
+      let rl = 0.10 + 0.10 * g.z;
+      let t = clamp(dot(p - root, run) / rl, 0.0, 1.0);
+      let ro = length(p - root - run * rl * t);
+      let rw = 0.032 * (1.0 - 0.7 * t) * (1.0 + 0.4 * stain_noise(9.0 * p, draw, 30 + k));
+      cover = max(cover, 1.0 - smoothstep(0.6 * rw, rw, ro));
+      let at = dir * reach * (1.05 + 0.25 * g.x) + bent * reach + vec2f(-dir.y, dir.x) * (g.y - 0.5) * 0.22;
+      let size = 0.012 + 0.016 * g.z;
+      cover = max(cover, 1.0 - smoothstep(0.75 * size, size, length(p - at)));
+    }
+  }
   for (var i = 0; i < SPLASH_DROPS; i++) {
-    let h = vec3f(unit(vec2i(i, 3), STAIN_STREAM), unit(vec2i(i, 5), STAIN_STREAM), unit(vec2i(i, 7), STAIN_STREAM));
-    let at = (1.0 + 0.28 * h.y) * SPLASH_REACH * (1.0 + SPLASH_LOBES * 0.3) * vec2f(cos(6.2832 * h.x + draw * 9.0), sin(6.2832 * h.x + draw * 9.0));
-    let size = (0.018 + 0.03 * h.z);
+    let h = vec3f(unit(vec2i(seed + i, 17), STAIN_STREAM), unit(vec2i(seed + i, 19), STAIN_STREAM), unit(vec2i(seed + i, 21), STAIN_STREAM));
+    let at = (0.5 + 0.3 * h.y) * SPLASH_REACH * (across * side * (h.x - 0.3) * 2.0 + way * (h.z - 0.5));
+    let size = 0.010 + 0.012 * h.z;
     cover = max(cover, 1.0 - smoothstep(0.75 * size, size, length(p - at)));
   }
   return vec2f(cover, thick);
@@ -233,23 +268,61 @@ fn torn_flesh(q: vec2f, len: f32, e: f32, draw: f32, decay: f32) -> vec4f {
     let cover = 1.0 - smoothstep(0.75, 1.0, d);
     if (cover <= 0.0) { continue; }
     let kind = fract(h.w * 5.3 + h.z);
-    let base = select(select(TORN_FLESH, TORN_HIDE, kind > 0.6), TORN_FAT, kind > 0.93);
+    let base = select(TORN_FLESH, TORN_HIDE, kind > 0.7);
     // (Its own bump: lit on its north-west side, darker on the other.)
     let lit = clamp(1.0 + 0.9 * (dome_lambert(clamp(-v / size, vec2f(-0.9), vec2f(0.9)) * 0.7) / LIGHT.z - 1.0) * 0.25, 0.6, 1.45);
-    let rgb = mix(base * lit, BLOOD_BROWN * lit, ease(0.0, 0.9, decay) * 0.8);
+    // (Wet: a small bright spot on its north-west shoulder.)
+    let glint = 0.10 * smoothstep(0.6, 0.95, dot(-v / size, vec2f(0.7071))) * smoothstep(0.5, 0.0, d);
+    let rgb = mix(base * lit, BLOOD_BROWN * lit, ease(0.0, 0.9, decay) * 0.8) * (1.0 - 0.0) + vec3f(glint) * (1.0 - ease(0.0, 0.9, decay));
     got += vec4f(rgb * cover, cover) * (1.0 - got.a);
   }
   return vec4f(got.rgb / max(got.a, 1e-6), got.a);
 }
 
+// The pressed mat of a crushed body at `q` m east and south of its foot, lying `angle`: its colour (linear) and cover. An irregular patch about its middle, mostly blood
+// with its own fur, sampled from the middle of its sprite, in torn patches, no outline and no hard edge.
+fn crushed_mat(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, decay: f32, draw: f32) -> vec4f {
+  let p = q / len;
+  let way = vec2f(sin(angle), -cos(angle));
+  let across = vec2f(-way.y, way.x);
+  let warp = p + 0.10 * vec2f(stain_noise(3.0 * p, draw, 11), stain_noise(3.0 * p + 3.0, draw, 12));
+  let d = length(vec2f(dot(warp, way), dot(warp, across)) / CRUSH_MAT) * (1.0 + 0.35 * stain_noise(5.0 * p, draw, 13));
+  let cover = 1.0 - smoothstep(0.45, 1.05, d);
+  if (cover <= 0.0) { return vec4f(0.0); }
+  // (The fur: three taps of the sprite's middle, moved about by the noise, so the mat's texture is the animal's own.)
+  let step = WANDER_TAU / f32(HEADINGS);
+  let cell = dead_cell(ent, round(angle / step) * step);
+  let mid = vec2f(0.0, -0.5 * dead_thick(ent, len) * MAP_VIEW.y);
+  var fur = vec4f(0.0);
+  for (var i = 0; i < 3; i++) {
+    let at = mid + len * (way * (0.12 * (f32(i) - 1.0) + 0.05 * stain_noise(7.0 * p, draw, 14 + i)) + across * 0.03 * stain_noise(11.0 * p, draw, 17 + i));
+    let tap = animal_sprite_in(at + 0.02 * len * vec2f(stain_noise(23.0 * p, draw, 20 + i), stain_noise(23.0 * p + 9.0, draw, 23 + i)), len, e, ent, cell, 0.0);
+    fur += vec4f(tap.rgb * tap.a, tap.a);
+  }
+  let hide = select(TORN_HIDE, fur.rgb / max(fur.a, 1e-6), fur.a > 0.1) * CRUSH_DARK * 4.0;
+  let furry = CRUSH_FUR * smoothstep(-0.4, 0.5, stain_noise(6.0 * p, draw, 1)) * (1.0 - smoothstep(0.35, 0.95, d));
+  let wet = blood_of(1.0 - 0.5 * smoothstep(0.0, 1.0, d), decay);
+  let rgb = dried(mix(wet * 1.4, hide, furry), 0.5, decay);
+  return vec4f(rgb, cover);
+}
+
+// A body a boot crushed, seen at `q` m east and south of its foot: its splash and the torn flesh, and on them its pressed mat, no shade (it casts none). Its colour, cover and shade.
+fn crushed_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, decay: f32, draw: f32) -> AnimalSeen {
+  var under = stain_of(q, len, angle, CAUSE_CRUSHED, decay, draw);
+  let torn = torn_flesh(q, len, e, draw, decay);
+  under = vec4f(mix(under.rgb, torn.rgb, torn.a), under.a + torn.a * (1.0 - under.a));
+  let mat = crushed_mat(q, len, e, ent, angle, decay, draw);
+  let a = mat.a + under.a * (1.0 - mat.a);
+  return AnimalSeen((mat.rgb * mat.a + under.rgb * under.a * (1.0 - mat.a)) / max(a, 1e-6), a, 0.0);
+}
+
 // The body of animal `ent`, `len` m long, of cause `cause` lying `angle`, seen at `q` m east and south of its foot, `e` m a pixel, in
 // `lying`, `decay` of the way to gone, `age` s after it appeared, a draw `draw` of its own, in the air `air`: its colour, cover and shade.
 fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying: Lying, decay: f32, age: f32, draw: f32, air: Air) -> AnimalSeen {
-  // Its decay: it sinks flat about its foot; a body a boot crushed is pressed flat and spreads.
-  let crushed = cause == CAUSE_CRUSHED;
-  let flat = (1.0 - (1.0 - FLAT_LEFT) * decay * decay) * select(1.0, CRUSH_LEFT, crushed);
-  let across = select(1.0, CRUSH_WIDEN, crushed);
-  var qs = vec2f(q.x / across, (q.y + lying.bob * MAP_VIEW.y) / flat);
+  if (cause == CAUSE_CRUSHED) { return crushed_seen(q, len, e, ent, angle, decay, draw); }
+  // Its decay: it sinks flat about its foot.
+  let flat = 1.0 - (1.0 - FLAT_LEFT) * decay * decay;
+  var qs = vec2f(q.x, (q.y + lying.bob * MAP_VIEW.y) / flat);
   var qh = qs;
   var soft = 0.0;
   if (air.z > 0.0 || air.roll != 0.0) {
@@ -275,12 +348,6 @@ fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying
       let wet = ease(-0.02, 0.1, lying.depth + 0.02);
       rgb = mix(rgb * (1.0 - WET_DARK * wet), SILT_COLOUR * (0.5 + luma), SILT_STAIN * wet);
     }
-    if (crushed) {
-      // (Pressed and torn: dark, wet, streaked with blood.)
-      let streak = smoothstep(0.0, 0.5, stain_noise(vec2f(6.0, 9.0) * qs / len, draw, 1));
-      rgb = mix(rgb * CRUSH_DARK, BLOOD_THIN * 2.2, CRUSH_RED);
-      rgb = mix(rgb, BLOOD_THICK * 2.0, 0.6 * streak);
-    }
     rgb = dried(rgb, luma, decay);
   }
   if (cause == CAUSE_FLAME) {
@@ -288,15 +355,10 @@ fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying
     shade = max(shade, SOOT_SHADE * (1.0 - ease(SOOT_LENGTHS.x, SOOT_LENGTHS.y, r)));
   }
   if (cause == CAUSE_DROWNED) { shade *= mix(1.0, AFLOAT_SHADOW, lying.afloat); }
-  if (crushed) { shade *= CRUSH_LEFT; }
   var body = vec4f(rgb, seen.a);
   // What it lies on and, burst, the flesh torn from it: under it and about it, on the ground, not in the air.
-  if (air.z <= 0.0 && (cause == CAUSE_BROKEN || crushed)) {
+  if (air.z <= 0.0 && cause == CAUSE_BROKEN) {
     var under = stain_of(q, len, angle, cause, decay, draw);
-    if (crushed) {
-      let torn = torn_flesh(q, len, e, draw, decay);
-      under = vec4f(mix(under.rgb, torn.rgb, torn.a), under.a + torn.a * (1.0 - under.a));
-    }
     let a = body.a + under.a * (1.0 - body.a);
     body = vec4f((body.rgb * body.a + under.rgb * under.a * (1.0 - body.a)) / max(a, 1e-6), a);
   }
