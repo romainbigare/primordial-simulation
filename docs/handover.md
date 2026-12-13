@@ -451,7 +451,8 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    and every slice uses them. The live layers read the generation the screen shows (`Land.show`). What builds up in place from
    the ground's own work (the flows, the flood, the rock: edits, plumes, tiles built) is not a month's publish: it is an asset,
    and its change stales the plates. A program or the models not made refuse the plate. Only the generations of the shown and the pending version
-   are on the card; the older is given up at the commit.
+   are on the card; the older is given up at the commit. A lost context is one event for all of it: the back end ends every fence and timing open
+   without a call to the card (their syncs die with the context), the textures are made again, and the map drops its versions, plates and generations, so it is built again from the world.
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
    light of moving water, a ground tile's bands, a detail layer, a read, a program. The next is sent when the last has landed,
    with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time

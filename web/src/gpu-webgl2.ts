@@ -68,7 +68,7 @@ class WebGl2 implements Back {
     this.setUp();
     // A lost context draws nothing and throws nothing: say so, so a page that stops drawing (a program too large for
     // the card, which the browser drops the context for) is seen.
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lose(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
     canvas.addEventListener('webglcontextrestored', () => {
       this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear();
       this.setUp();
@@ -248,26 +248,34 @@ class WebGl2 implements Back {
   }
 
   /** Look once at each fence and timing open, the first sent first, and let go of those the card has finished (the card
-   * finishes them in the order sent: the first one it has not is the last to look at). */
+   * finishes them in the order sent: the first one it has not is the last to look at). A lost context finishes them all (`lose`). */
   private look(): void {
-    const gl = this.gl, lost = gl.isContextLost();
+    const gl = this.gl;
+    if (gl.isContextLost()) return this.lose();
     while (this.fences.length > 0) {
       const f = this.fences[0];
-      if (!lost && gl.getSyncParameter(f.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) break;
+      if (gl.getSyncParameter(f.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) break;
       this.fences.shift();
-      if (!lost) gl.deleteSync(f.sync);
+      gl.deleteSync(f.sync);
       f.landed = true;
       f.waiting.splice(0).forEach(go => go());
     }
     while (this.timings.length > 0) {
       const { query, finish } = this.timings[0];
-      if (!lost && !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
+      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
       this.timings.shift();
-      if (lost) { finish(null); continue; }
       const ns = gl.getQueryParameter(query, gl.QUERY_RESULT) as number, disturbed = gl.getParameter(this.timerExt!.GPU_DISJOINT_EXT) as boolean;
       gl.deleteQuery(query);
       finish(disturbed ? null : ns / NS_A_MS);
     }
+  }
+
+  /** The context is lost: every fence and timing open is over and let go without a call to the card (its syncs and queries
+   * die with the context, and are not the ones of the context given back), and what waited for them goes on. */
+  private lose(): void {
+    for (const f of this.fences.splice(0)) { f.landed = true; f.waiting.splice(0).forEach(go => go()); }
+    for (const t of this.timings.splice(0)) t.finish(null);
+    this.timing = false;
   }
 
   /** While a fence or a timing is open, look at them at the next frame when the page's own frames do not (`tick`), or

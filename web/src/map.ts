@@ -20,7 +20,7 @@ import { cellsInView } from './plate-choice';
 import { type Squares, levelsAt, texelM } from './plate-grid';
 import { MapState } from './map-state';
 import { draw } from './map-frame';
-import { betweenSoon, screenMs, waterLive } from './map-clock';
+import { betweenSoon, releaseGenerations, screenMs, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
@@ -60,7 +60,7 @@ export class MapView {
     between.paced = () => betweenSoon(st);
     document.addEventListener('visibilitychange', () => betweenSoon(st));
     const restored = () => {
-      st.store.clear(); st.versions.lost();
+      st.store.clear(); st.versions.lost(); releaseGenerations(st);
       st.job = null; st.drawing = null; st.plan = null; st.planDue = true; st.pins.clear();
       st.beat.clear(); st.arrays?.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
       st.warming = [...LIVE_PROGRAMS];
