@@ -29,6 +29,7 @@ import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
 import { current, gridFor, screenOf, staleByDetail } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
+import { drain, type Steps } from './month-stage';
 
 export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 
@@ -108,15 +109,25 @@ export class MapView {
   }
 
   /** Draw the map's squares from the fields `fields` makes (made once they are drawn). The squares are a look (`epoch`), a new
-   * version of the plates the screen shows till it is whole; the grid is made only where the map has none yet. */
+   * version of the plates the screen shows till it is whole, where the plates are drawn from them (a tape's map: a live map draws its own
+   * ground, and its squares serve its classes alone); the grid is made only where the map has none yet. */
   setMap(fields: () => Fields): void {
     const st = this.st;
     st.map?.drop(st.gpu);
     st.map = null;
     st.mapOf = fields;
-    st.epoch++;
+    if (!st.land) st.epoch++;
     if (!st.grid) gridFor(st);
     st.invalidate();
+  }
+
+  /** Show a month's frame made by `steps` (month-stage.ts): at once where it is not `staged` (it has little to make: a tape's frame) or the map has no plates yet, else the steps run at the start
+   * of the frames under the budget, in place of those of the frame before (let go), and what they return publishes it whole. */
+  showMonth(steps: Steps, staged: boolean): void {
+    const st = this.st;
+    st.month.stop();
+    if (!staged || !st.gpu || !st.grid) drain(steps)();
+    else { st.month.begin(steps); st.invalidate(); }
   }
 
   /** Draw in view `look`. */
@@ -233,9 +244,11 @@ export class MapView {
     return st.versions.whenShown(waits);
   }
 
-  /** Whether the picture is whole: every plate in view at the depth shown is there of the version shown and with the assets it
-   * needs, no job is in flight, nothing waits to be sent and no fade runs (the loading screen lifts, and the picture tool takes
-   * its picture, only then). */
+  /** Whether the picture is whole and current: every plate in view at the depth shown is there of the version shown and with the
+   * assets it needs, no version is pending, no fade runs, no plate or ground or detail job is in flight or to come (the loading screen
+   * lifts, and the picture tool takes its picture, only then). What lives in real time, the light of moving water, the animals and
+   * the flames, keeps the map composing and its beat jobs running, and is no part of it. The one definition: the gauges, the gesture tool
+   * and the device report read it by `unsettled`. */
   settled(): boolean { return this.unsettled().length === 0; }
 
   /** What the picture still waits for, by name (none: `settled`). */
@@ -243,8 +256,8 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null],
-      ['plate drawing', st.drawing !== null], ['frame asked', !!st.raf], ['programs', st.warming.length > 0], ['detail', detailComing()], ['live layer program', st.liveWaiting],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
+      ['plate drawing', st.drawing !== null], ['programs', st.warming.length > 0], ['detail', detailComing()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id))],
     ];

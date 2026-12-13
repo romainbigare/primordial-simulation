@@ -5,6 +5,8 @@
 // marks over the map (`draw`), each plant standing up from its foot, drawn from its rendered model.
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
+import { BOOK, timed } from './cost';
+import type { Steps } from './month-stage';
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { Kinds, half, patchLayer } from './canopy';
 import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST } from './lattices';
@@ -14,6 +16,8 @@ import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
 import { BIND, PLANES_DOWN, STAND, STANDS } from './layout';
 
+/** The squares a step of the field's 16-bit floats takes (a square's are a few numbers, a square laid takes many times that). */
+const HALF_SQUARES_A_STEP = 16;
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
 const COVER_VEC4S = 4 + 3 * LATTICES.length, LOOK_VEC4S = 3;
 /** The cells a pixel looks at about its own along each axis (lib/cells.wgsl `MARK_MARGIN`: the farthest a mark reaches,
@@ -63,17 +67,17 @@ export class CoverMarks {
   /** The field as the GPU takes it, 16-bit floats: the latest frame's layers, then the frame before's (kept from frame to
    * frame: the GPU's copy after a lost context). */
   private halves: Uint16Array | null = null;
-  /** The kinds' table laid against the frame before as the GPU takes it (kinds_before.ts), and the squares whose numbers
-   * the GPU does not hold as they are: those of the kinds set since it was sent, and (`period`) those the latest kinds
-   * differ from the frame before in, which the frame before's numbers laid next to them change by when it turns. */
+  /** The kinds' table laid against the frame before as the GPU takes it (kinds_before.ts), and the same being laid for the frame to come (`steps`; the two swap at `set`). */
   private laid = new Laid();
-  private stale = new SquareSet();
+  private spare = new Laid();
+  private sparse: Uint16Array | null = null;
+  /** The squares the latest kinds differ from the frame before in, which the frame before's numbers laid next to them change by when it turns. */
   private period = new SquareSet();
+  /** The map rows of the table's sheet the GPU does not hold as they are (null: all). */
+  private rows: [number, number] | null = [0, -1];
   private due = false;
-  /** The frame the cover was last set for (`between.frames`), and whether the latest field is to become the frame before
-   * when it is next sent (a frame arrived since). */
+  /** The frame the cover was last set for (`between.frames`). */
   private frameSeen = -1;
-  private turnDue = false;
   /** The textures the marks of a picture drawn in one go are decided into (a plate's are its own, `decide`). */
   private readonly own = new MarkSet();
   /** Whether the marks can be drawn: the rendered models they are drawn from are loaded and the programs that decide
@@ -89,20 +93,46 @@ export class CoverMarks {
   /** The cover of the latest frame (none: no cover is drawn). */
   get cover(): Kinds | null { return this.kinds; }
 
-  /** Read the cover from `k`; none: no cover is drawn. */
-  set(k: Kinds | null): void {
-    const turned = this.frameSeen !== between.frames;
-    // (The same kinds, none turned since: nothing changed.)
-    if (!turned && k !== null && k === this.kinds) return;
-    if (turned) { this.before = this.kinds; this.stale.add(this.before ? this.period.list() : null); this.period.clear(); }
+  /** The steps that lay the cover `k` (none: no cover is drawn) for the GPU, in the spare buffers beside those the GPU is sent from: the table laid against the frame before, the field as
+   * 16-bit floats (a step is a square). What they return reads the cover from `k`, the spare buffers becoming those sent: it is called where no other cover was read since the steps began, and
+   * in the frame `between.frames` they began in (a frame that arrives lets the steps go). */
+  *steps(k: Kinds | null): Steps {
+    const turned = this.frameSeen !== between.frames, before = turned ? this.kinds : this.before;
     const same = k !== null && this.kinds !== null && k.w === this.kinds.w && k.h === this.kinds.h;
-    this.stale.add(same ? k.fresh : null);
-    this.period.add(same ? k.fresh : null);
-    this.kinds = k;
-    this.due = true;
-    this.version++;
-    this.turnDue ||= turned;
-    this.frameSeen = between.frames;
+    // The squares to lay: where the frame turns, those the latest differed from the frame before in, and those k differs from the latest in.
+    const squares = new SquareSet();
+    if (turned) squares.add(before ? this.period.list() : null);
+    squares.add(same ? k.fresh : null);
+    const list = squares.list(), spare = this.spare;
+    let rows: [number, number] | null = [0, -1], halves: Uint16Array | null = null;
+    if (k) {
+      spare.copyFrom(this.laid);
+      rows = yield* spare.lay(before, k, list);
+      halves = yield* this.halve(k, list, turned);
+    }
+    return () => {
+      if (turned) { this.before = this.kinds; this.period.clear(); }
+      this.period.add(same ? k.fresh : null);
+      this.kinds = k;
+      if (halves) { [this.laid, this.spare] = [spare, this.laid]; [this.halves, this.sparse] = [halves, this.halves]; }
+      this.rows = this.rows === null || rows === null ? null : [Math.min(this.rows[0], rows[0]), Math.max(this.rows[1], rows[1])];
+      this.due = true;
+      this.version++;
+      this.frameSeen = between.frames;
+    };
+  }
+
+  /** The field of `k` as the GPU takes it, 16-bit floats: the latest frame's layers, then the frame before's: the latest as it was where the frame turned, else as it stood; the latest itself where there was none. */
+  private *halve(k: Kinds, squares: Uint32Array | null, turned: boolean): Steps<Uint16Array> {
+    const d = k.field.data, layers = k.field.layers, w = k.w * k.h, was = this.halves, fresh = was?.length === 2 * d.length;
+    const whole = this.sparse?.length === 2 * d.length ? this.sparse : new Uint16Array(2 * d.length);
+    if (fresh) whole.set(was!);
+    if (fresh && turned) whole.copyWithin(d.length, 0, d.length);
+    const each = (i: number) => { for (let l = 0; l < layers; l++) for (let c = 0; c < 4; c++) whole[4 * (l * w + i) + c] = half(d[4 * (l * w + i) + c]); };
+    if (!fresh || squares === null) for (let i = 0; i < w; i++) { each(i); if (i % HALF_SQUARES_A_STEP === 0) yield 1; }
+    else for (let j = 0; j < squares.length; j++) { each(squares[j]); if (j % HALF_SQUARES_A_STEP === 0) yield 1; }
+    if (!fresh) whole.copyWithin(d.length, 0, d.length);
+    return whole;
   }
 
   /** Of each lattice, 1 where a pixel of the screen takes `mpp` m and its widest marks take enough pixels to show as
@@ -111,7 +141,7 @@ export class CoverMarks {
     return LATTICES.map((_, l) => (this.made && (this.kinds?.widest[l] ?? 0) >= CROWN_LEAST_PX * mpp ? 1 : 0));
   }
 
-  /** Send what waits to the GPU. */
+  /** Send what waits to the GPU: the rows of the table's sheet and the field `steps` laid. */
   private upload(gpu: Gpu): void {
     if (!this.due && this.fieldTex) return;
     const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = 2 * (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
@@ -120,27 +150,18 @@ export class CoverMarks {
       if (this.fieldTex) gpu.drop(this.fieldTex);
       this.tableTex = gpu.texture('cover', tw, th, 'rgba32float');
       this.fieldTex = gpu.texture('cover', w, h, 'rgba16float', 2 * layers);
-      this.stale.add(null);
+      this.rows = null;
     }
     if (k) {
-      // The kinds' table of the latest frame, then that of the frame before beside it (mark_kinds.wgsl `kind`): the rows of the
-      // texture the squares that changed lie in.
-      const squares = this.stale.list(), rows = this.laid.lay(this.before, k, squares), planes = Math.min(k.planes.count, PLANES_DOWN);
-      if (rows === null || 2 * (rows[1] - rows[0] + 1) > h) gpu.write(this.tableTex!, this.laid.sheet);
-      else if (rows[1] >= rows[0]) for (let p = 0; p < planes; p++) gpu.writeBox(this.tableTex!, this.laid.sheet, [0, p * h + rows[0], tw, rows[1] - rows[0] + 1]);
-      // The frame before lies after the latest's layers (cover_layers.wgsl `field_layers`): the latest as it was where a frame
-      // arrived since, else as it stood; the latest itself where there was none.
-      const d = k.field.data, was = this.halves, fresh = was?.length === 2 * d.length;
-      const whole = fresh ? was : new Uint16Array(2 * d.length);
-      if (fresh && this.turnDue) whole.copyWithin(d.length, 0, d.length);
-      if (!fresh || squares === null) for (let i = 0; i < d.length; i++) whole[i] = half(d[i]);
-      else for (const i of squares) for (let l = 0; l < layers; l++) for (let c = 0; c < 4; c++) whole[4 * (l * w * h + i) + c] = half(d[4 * (l * w * h + i) + c]);
-      if (!fresh) whole.copyWithin(d.length, 0, d.length);
-      this.halves = whole;
-      gpu.write(this.fieldTex!, whole);
+      // The kinds' table of the latest frame, then that of the frame before beside it (mark_kinds.wgsl `kind`): the rows of the texture the squares that changed lie in.
+      const rows = this.rows, planes = Math.min(k.planes.count, PLANES_DOWN), sheet = this.laid.sheet;
+      timed(BOOK.month.coverWrite, () => {
+        if (rows === null || 2 * (rows[1] - rows[0] + 1) > h) gpu.write(this.tableTex!, sheet);
+        else if (rows[1] >= rows[0]) for (let p = 0; p < planes; p++) gpu.writeBox(this.tableTex!, sheet, [0, p * h + rows[0], tw, rows[1] - rows[0] + 1]);
+        gpu.write(this.fieldTex!, this.halves!);
+      });
     }
-    this.stale.clear();
-    this.turnDue = false;
+    this.rows = [0, -1];
     this.due = false;
   }
 

@@ -10,6 +10,7 @@ import type { PlateArrays } from './plate-arrays';
 import { WaterPace } from './pace';
 import { between } from './between';
 import { BIND } from './layout';
+import { BOOK, timed } from './cost';
 
 /** The moving water of a plate (`Beat.drawn`): where and how each copy of the map was drawn into it (the target rectangle x, y, w, h px, and `frameOf`'s numbers), the real
  * time s and the share between the world's frames it was drawn at, and the wind it was drawn with (land.ts `windNow`). */
@@ -48,19 +49,17 @@ export class Beat {
     const m = this.plates.get(slot), water = arrays.water(slot), binds = land.stillBinds(gpu, m?.wind ?? null);
     if (!m || water === null || !binds || !m.copies.length || notMade(gpu, ['still', 'plate_copy']).length) return false;
     this.litPlates.set(slot, performance.now());
-    const timer = this.timing ? null : gpu.timer();
+    const timer = this.timing ? null : timed(BOOK.beatParts.timer, () => gpu.timer());
     if (timer) this.timing = true;
-    const side = arrays.colour.w, scratch = (this.scratch ??= gpu.texture('plate light', side, side, BEAT_FORMAT, 1, 1, true));
+    const side = arrays.colour.w, scratch = (this.scratch ??= timed(BOOK.beatParts.scratch, () => gpu.texture('plate light', side, side, BEAT_FORMAT, 1, 1, true)));
     const now = between.live().realS, p = gpu.pass(scratch);
     // (The first copy is drawn over the whole layer, so the plate's edges outside the map come with it.)
-    [{ ...m.copies[0], rect: [0, 0, side, side] }, ...m.copies.slice(1)].forEach(c => {
+    timed(BOOK.beatParts.still, () => [{ ...m.copies[0], rect: [0, 0, side, side] }, ...m.copies.slice(1)].forEach(c => {
       const still = new Uniforms(4).vec4(...c.frame.slice(0, 4)).vec4(c.frame[4], c.frame[5], cellM, m.share).vec4(now, m.at).vec4(slot, water);
       p.draw('still', { rect: c.rect, binds: { ...binds, [BIND.picture]: arrays.colour, [BIND.motionA]: arrays.motionA, [BIND.motionB]: arrays.motionB, [BIND.still]: still.buffer } }, false);
-    });
+    }));
     p.end();
-    const q = gpu.pass({ of: arrays.colour, layer: into });
-    q.draw('plate_copy', { rect: [0, 0, side, side], binds: { [BIND.picture]: scratch } }, false);
-    q.end();
+    timed(BOOK.beatParts.copy, () => { const q = gpu.pass({ of: arrays.colour, layer: into }); q.draw('plate_copy', { rect: [0, 0, side, side], binds: { [BIND.picture]: scratch } }, false); q.end(); });
     if (timer) timer.end().then(ms => { this.timing = false; if (ms !== null) this.pace.time(ms, performance.now()); });
     return true;
   }

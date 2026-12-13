@@ -62,11 +62,11 @@ test('a layer that waits for a program or for ground is looked at again soon, an
   const pass = new LivePass(), gpu = card();
   pass.layers = [{ frame: f => { f.waiting.push('members'); return { moves: false, nextMs: Infinity }; }, draw() {} }];
   pass.draw(gpu, sight(gpu), under);
-  assert.equal(pass.waiting, true);
+  assert.deepEqual([...pass.waiting], ['members']);
   assert.equal(pass.need.nextMs, 50);
   pass.layers = [layer({ moves: false, nextMs: Infinity })];
   pass.draw(gpu, sight(gpu), under);
-  assert.equal(pass.waiting, false);
+  assert.deepEqual([...pass.waiting], []);
 });
 
 test('the view block holds the square at the screen\'s corner, the metres into it and the pixels a metre', () => {

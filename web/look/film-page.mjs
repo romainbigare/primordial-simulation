@@ -41,7 +41,7 @@ export function watch() {
 export function beat() {
   const e = window.__ew, m = e.map.st;
   m.live.beat();
-  if (m.liveWaiting) m.invalidate();
+  if (m.live.waiting.length) m.invalidate();
 }
 
 /** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one
@@ -56,15 +56,11 @@ export function quiet() {
  * stroke's overlays, and what keeps the map from being whole. */
 export function waiting() {
   const e = window.__ew, god = e.god, live = e.live, m = e.map;
-  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), course: { phase: e.course.phase, frames: e.course.frames.map(f => f.time), ready: e.course.ready() }, godBusy: god.busy(), undrawn: [...window.__film.undrawn], liveWaiting: m.st.liveWaiting, tilesToCome: m.st.land?.tiles.lacking().lacking, making: m.st.gpu?.making(), fade: m.st.versions.fading(), raf: m.st.raf, paused: window.__film.paused, now: performance.now(), reads: e.reads() };
+  return { answers: live.runUps.length + live.answers.length, stroke: god.stroke ? god.stroke.waiting : god.busy(), course: { phase: e.course.phase, frames: e.course.frames.map(f => f.time), ready: e.course.ready() }, godBusy: god.busy(), undrawn: [...window.__film.undrawn], liveWaiting: m.st.live.waiting, tilesToCome: m.st.land?.tiles.lacking().lacking, making: m.st.gpu?.making(), fade: m.st.versions.fading(), raf: m.st.raf, paused: window.__film.paused, now: performance.now(), reads: e.reads() };
 }
 
-/** Whether the core has answered and the map is whole, the frames its overlays ask for at each frame set aside (`Map.settled`). */
-export function whole() {
-  const m = window.__ew.map, asked = m.st.raf;
-  m.st.raf = 0;
-  try { return m.settled(); } finally { m.st.raf = asked; }
-}
+/** Whether the core has answered and the map is whole (`Map.settled`). */
+export function whole() { return window.__ew.map.settled(); }
 
 /** What the page and the core hold now: the flood the core's frame carries (`live.flood`: wasm/src/frames.rs `flood`) as the
  * samples it flooded, the deepest it stood, m, the samples its water still stands on, their mean depth, m, and the volume

@@ -11,8 +11,8 @@ import { lab, sheet, same } from './lab.mjs';
 import { worlds, dates } from './worlds.mjs';
 import { ROOT } from './page.mjs';
 
-/** The programs made by default: the map's ground, with its sea behind it and the final picture. */
-const KEEP = ['backdrop', 'picture', 'land'];
+/** The programs made by default: the map's ground, with its sea behind it and the plates' compose. */
+const KEEP = ['backdrop', 'plates', 'land'];
 /** A program the page is not asked to make: it compiles at once and draws nothing, where it is drawn at all. */
 const STUB_VERTEX = '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }\n';
 const stubFragment = targets => `#version 300 es\nprecision highp float;\n${Array.from({ length: targets }, (_, k) => `layout(location = ${k}) out vec4 o${k};`).join('\n')}\nvoid main() { ${Array.from({ length: targets }, (_, k) => `o${k} = vec4(0.0);`).join(' ')} }\n`;

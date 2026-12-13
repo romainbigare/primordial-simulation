@@ -98,7 +98,7 @@ async function drawnAt(page, ms, file, say) {
   await sleep(TICKS_MS);
   await page.evaluate(pause, true);
   await holdAt(page, ms);
-  return (await P.shot(page, file, { away: true, looping: true, drawn: true })).png;
+  return (await P.shot(page, file, { away: true, drawn: true })).png;
 }
 
 /** What the page and the core hold of the event now: see film-page.mjs `summary`. */
@@ -122,7 +122,7 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
     if (radius) e.god.radius = radius;
     if (setting !== undefined) t.setting().pick(setting);
   }, { label: TOOLS[scene.tool], radius: scene.radius, setting: scene.setting });
-  await P.settle(page, undefined, true);
+  await P.settle(page);
   await page.evaluate(g => window.__ew.setGear(g), gear);
   const origin = await nowOf(page);
   await holdAt(page, origin);

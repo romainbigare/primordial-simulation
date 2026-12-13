@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { P } from './plate-kit.mjs';
 
+/** Equal but for the rounding of a division. */
+const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.abs(b);
 const F = 1000 / 60, FLOOR = 8 * P.PLATE_SIDE;
 /** A budget that has seen steady frames. */
 function steady() { const b = new P.JobBudget(); for (let i = 1; i <= 30; i++) b.frame(i * F); return b; }
@@ -45,11 +47,11 @@ test('a job smaller than it might be, for want of work, does not grow the next',
 test('each work, depth and mode keeps its own size; at rest the target is longer', () => {
   const b = steady();
   run(b, 'plate', 10, false, 0, 8);
-  assert.equal(b.units('plate', 10, false), FLOOR * 1.25, 'eight ms is within the target at rest');
+  assert.ok(near(b.units('plate', 10, false), FLOOR * 1.25), 'eight ms is within the target at rest');
   run(b, 'plate', 10, true, 100, 8);
   assert.ok(b.units('plate', 10, true) <= FLOOR, 'eight ms is over the target while moving');
-  assert.equal(b.units('plate', 10, false), FLOOR * 1.25, 'moving did not change the size at rest');
-  assert.equal(b.units('plate', 9, false), FLOOR * 1.25, 'a depth not met yet starts from the last size of the mode');
+  assert.ok(near(b.units('plate', 10, false), FLOOR * 1.25), 'moving did not change the size at rest');
+  assert.ok(near(b.units('plate', 9, false), FLOOR * 1.25), 'a depth not met yet starts from the last size of the mode');
   assert.equal(b.units('beat', 0, false), P.PLATE_SIDE ** 2, 'a work not met yet starts at its floor');
   assert.equal(b.units('ground', 0, false), 65536);
 });
@@ -78,16 +80,63 @@ test('a job the page thread took long to make shrinks the next though the card w
   assert.ok(b.units('plate', 10, true) <= big / 9, 'forty ms of thread for a four ms target holds a tenth');
 });
 
-test('bytes double until the first job that runs over its target, then grow by a quarter', () => {
+test('bytes double while a job takes under half its target, then grow by a quarter', () => {
   const b = steady(), floor = b.units('ground', 0, true);
   run(b, 'ground', 0, true, 1000, 1);
-  assert.equal(b.units('ground', 0, true), floor * 2);
-  run(b, 'ground', 0, true, 2000, 1);
-  assert.equal(b.units('ground', 0, true), floor * 4);
-  const big = b.units('ground', 0, true);
-  run(b, 'ground', 0, true, 3000, 8);
-  const shrunk = b.units('ground', 0, true);
-  assert.ok(shrunk < big);
-  run(b, 'ground', 0, true, 4000, 1);
-  assert.equal(b.units('ground', 0, true), shrunk * 1.25);
+  assert.equal(b.units('ground', 0, true), floor * 2, 'one ms of four: doubles');
+  run(b, 'ground', 0, true, 2000, 3);
+  assert.equal(b.units('ground', 0, true), floor * 2 * 1.25, 'three ms of four: a quarter');
+});
+
+test('after a job that ran 50 times over its target, no job takes more than a few targets, though the card was fast before', () => {
+  const b = steady();
+  for (let k = 0; k < 12; k++) run(b, 'ground', 0, true, 1000 * k, 0.5);
+  const big = b.units('ground', 0, true), perUnit = 200 / big;
+  run(b, 'ground', 0, true, 20000, 200);
+  let slowest = 0;
+  for (let k = 0; k < 40; k++) {
+    const asked = b.units('ground', 0, true), ms = asked * perUnit;
+    slowest = Math.max(slowest, ms);
+    run(b, 'ground', 0, true, 21000 + 1000 * k, ms);
+  }
+  assert.ok(slowest <= 3 * 4, `the slowest job took ${slowest.toFixed(1)} ms of a 4 ms target`);
+});
+
+test('a size that ran over its target caps the growth at half of it, and the cap lifts a step for each job in time at it', () => {
+  const b = steady();
+  for (let k = 0; k < 10; k++) run(b, 'ground', 0, true, 1000 * k, 0.5);
+  const cliff = b.units('ground', 0, true);
+  run(b, 'ground', 0, true, 20000, 300);
+  let top = 0;
+  for (let k = 0; k < 40; k++) { top = Math.max(top, run(b, 'ground', 0, true, 21000 + 1000 * k, 0.5)); if (k === 5) assert.ok(top <= cliff / 2 * 1.25 ** 5, 'the lift is a small step a job'); }
+  assert.ok(top > cliff / 2, 'the cap lifts');
+});
+
+test('cheap jobs then a cliff: the size of the cliff is not asked twice in a row', () => {
+  const b = steady(), cliffAt = 2.7e6, asks = [];
+  for (let k = 0; k < 60; k++) {
+    const asked = b.units('ground', 0, true), took = asked >= cliffAt ? 300 : 0.5;
+    asks.push(asked);
+    run(b, 'ground', 0, true, 1000 * k, took);
+  }
+  for (let k = 1; k < asks.length; k++) assert.ok(!(asks[k] >= cliffAt && asks[k - 1] >= cliffAt), `asked ${asks[k - 1]} then ${asks[k]}`);
+  assert.ok(asks.filter(a => a >= cliffAt).length <= 2, 'the cliff is met once or twice in sixty jobs');
+});
+
+test('a cap holds for every work, not bytes only', () => {
+  const b = steady();
+  for (let k = 0; k < 12; k++) run(b, 'plate', 10, true, 1000 * k, 1);
+  const big = b.units('plate', 10, true);
+  run(b, 'plate', 10, true, 20000, 100);
+  for (let k = 0; k < 6; k++) run(b, 'plate', 10, true, 21000 + 1000 * k, 1);
+  assert.ok(b.units('plate', 10, true) < big, 'six quick jobs are short of the size that overran');
+});
+
+test("the squares of a month's frame start at 16, double while quick and shrink to the target where they took long", () => {
+  const b = steady(), floor = b.units('month', 0, true);
+  assert.equal(floor, 16);
+  run(b, 'month', 0, true, 1000, 0.5);
+  assert.equal(b.units('month', 0, true), 32);
+  run(b, 'month', 0, true, 2000, 40);
+  assert.ok(b.units('month', 0, true) <= 32 * 4 / 40 + 16, 'forty ms for four holds a tenth, but not under the floor');
 });

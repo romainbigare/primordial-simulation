@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const U = new Function(`${['ground-types', 'ground-upload'].map(plain).join('\n')}\nreturn { TileUpload, PLANE_A, PLANE_B, PLANE_C };`)();
+const U = new Function(`${['ground-types', 'cost', 'ground-upload'].map(plain).join('\n')}\nreturn { TileUpload, PLANE_A, PLANE_B, PLANE_C };`)();
 const META = { size: 14, gutter: 1, depths: [3, 5] }, SIDE = 16, PER_ROW = SIDE * (U.PLANE_A + U.PLANE_B + U.PLANE_C) * 2;
 const fakeGpu = () => ({ boxes: [], texture: () => ({}), write() {}, writeBox(t, data, box, level, layer) { this.boxes.push({ box, layer, n: data.length }); } });
 const tileData = () => new Uint16Array(SIDE * SIDE * (U.PLANE_A + U.PLANE_B + U.PLANE_C));
@@ -23,12 +23,14 @@ test('a tile larger than the job goes up in bands of rows, on the card when its 
   assert.equal(up.sendBands(gpu, 1e9), 0, 'nothing left to send');
 });
 
-test('a job smaller than a row still sends a row, and a large one sends several tiles', () => {
+test('a job smaller than a row still sends a row, and a large one sends one tile at most', () => {
   const up = new U.TileUpload(META), gpu = fakeGpu();
   up.send(0, tileData(), undefined, 0); up.send(1, tileData(), undefined, 0); up.send(2, tileData(), undefined, 0);
   assert.equal(up.sendBands(gpu, 1), PER_ROW);
   assert.equal(up.waits(0), true);
-  up.sendBands(gpu, 2 * SIDE * PER_ROW);
-  assert.equal(up.waits(0) || up.waits(1), false, 'two tiles whole');
-  assert.equal(up.waits(2), true);
+  assert.equal(up.sendBands(gpu, 5 * SIDE * PER_ROW), (SIDE - 1) * PER_ROW, 'the rest of the tile, not the next');
+  assert.equal(up.waits(0), false);
+  assert.equal(up.waits(1), true);
+  assert.equal(up.sendBands(gpu, 5 * SIDE * PER_ROW), SIDE * PER_ROW, 'one tile');
+  assert.equal(up.waits(1) || !up.waits(2), false);
 });

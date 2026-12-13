@@ -3,11 +3,12 @@
 // map's classes or of a ground window, or a program made. The next is sent only once the fence of the last was seen (at the start
 // of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
 import type { HeldGpu } from './gpu';
-import { oldestWithin, type Sent, type Work } from './job-budget';
+import { oldestWithin, type Sent } from './job-budget';
 import { BOOK, spend } from './cost';
 import { between } from './between';
 import { detailSide, detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
+import { inHand } from './plate-queue';
 import { PlateDrawing, drawPlate, plateState } from './plate-draw';
 import { readClasses, readWindow } from './map-readback';
 import { MOVE_REST_MS } from './map-camera';
@@ -52,11 +53,23 @@ function sentJob(st: MapState, gpu: HeldGpu, began: number, kind: JobKind, whole
   return { kind, fence, frame: st.frames, whole, cost };
 }
 
+/** Make the squares of the month's frame the budget allows, at the frame's start (month-stage.ts): the page thread's time for them is the cost learned. */
+export function monthStep(st: MapState): void {
+  if (!st.month.running()) return;
+  const asked = st.budget.units('month', 0, moving(st)), began = performance.now(), units = st.month.run(asked);
+  if (units === 0) return;
+  const sent = st.budget.sent('month', 0, units, asked, moving(st), began);
+  sent.thread = performance.now() - began;
+  spend(BOOK.units.month, units); spend(BOOK.month.steps, sent.thread);
+  st.budget.landed(sent, began);
+  st.invalidate();
+}
+
 /** Send the job of uploads the frame may, at its start, after the job before landed: the ground tiles that came, else the detail's layers. The two write
  * textures the screen's draws read, and a write to a texture the card is still reading waits for it: at the frame's start the card has finished all
  * that was sent before the last job's fence, which is behind the last composed frame. Null where there is nothing to send. */
 export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
-  const began = performance.now(), bytes = (work: Work, send: (limit: number) => number): Job | null => {
+  const began = performance.now(), bytes = (work: 'ground' | 'detail', send: (limit: number) => number): Job | null => {
     const asked = st.budget.units(work, 0, moving(st)), units = send(asked);
     if (units === 0) return null;
     gpu.submit();
@@ -118,8 +131,8 @@ function readJob(st: MapState, gpu: HeldGpu): boolean {
 function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole']; cost: Sent } | null {
   const ps = plateState(st);
   if (!ps) return null;
+  st.drawing = inHand(st.drawing, plan.queue, st.versions.alive());
   const queue = plan.queue.filter(w => !w.held && w.ready && !(st.drawing && st.drawing.version === w.version && st.drawing.at.depth === w.at.depth && st.drawing.at.x === w.at.x && st.drawing.at.y === w.at.y));
-  if (st.drawing && !st.versions.alive().includes(st.drawing.version)) st.drawing = null;
   if (!st.drawing && !queue.length) return null;
   const depth = st.drawing?.at.depth ?? queue[0].at.depth, whole: Job['whole'] = [];
   const asked = st.budget.units('plate', depth, moving(st));

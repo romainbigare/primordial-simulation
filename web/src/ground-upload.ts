@@ -2,6 +2,7 @@
 // pages that name the layers (one texture for each shape of page) and each layer's tile (its depth, column and row),
 // written as they change. The page keeps no copy of a tile.
 import { Gpu, Texture } from './gpu';
+import { BOOK, spend } from './cost';
 import { Kept, MOST_TILES, Page, PLANE_A, PLANE_B, PLANE_C, TileMeta } from './ground-types';
 
 /** Pages (shapes of page) kept on the GPU at most, each its own texture: the pages of a draw are not all one size. */
@@ -23,6 +24,9 @@ export class TileUpload {
   private areas: Texture | null = null;
   private others: Texture | null = null;
   private tilesTex: Texture | null = null;
+  /** The layers and the depths of tile written since the atlases were made (`BOOK.groundFirst`: the first write of each is what a card may take long for). */
+  private wroteLayers = new Set<number>();
+  private wroteDepths = new Set<number>();
   /** How many times something was sent to the GPU: what is drawn from the tiles changed. */
   written = 0;
 
@@ -78,23 +82,29 @@ export class TileUpload {
     this.written++;
   }
 
-  /** Send the tiles that came to `gpu` (their three planes, in bands of rows, then the layers' numbers) up to `limit` bytes, a row at
+  /** Send the tiles that came to `gpu` (their three planes, in bands of rows, then the layers' numbers) of one tile, up to `limit` bytes, a row at
    * least: a tile larger than that goes up over several jobs and is on the card (`waits`) only when its last row is. The bytes sent. */
   sendBands(gpu: Gpu, limit: number): number {
     if (!this.come.length) return 0;
     this.make(gpu);
     const side = this.meta.size + 2 * this.meta.gutter, perRow = side * (PLANE_A + PLANE_B + PLANE_C) * 2, planes = [[this.atlas!, 0, PLANE_A], [this.areas!, PLANE_A, PLANE_B], [this.others!, PLANE_A + PLANE_B, PLANE_C]] as const;
-    let sent = 0;
-    while (this.come.length && sent < limit) {
-      const c = this.come[0], rows = Math.min(side - c.rows, Math.max(1, Math.floor((limit - sent) / perRow)));
-      for (const [t, first, width] of planes) gpu.writeBox(t, c.data.subarray(first * side * side + c.rows * side * width, first * side * side + (c.rows + rows) * side * width), [0, c.rows, side, rows], 0, c.layer);
-      c.rows += rows;
-      sent += rows * perRow;
-      if (c.rows === side) this.come.shift();
-    }
+    const c = this.come[0];
+    if (c.rows === 0) this.noteFirst(c.layer);
+    const rows = Math.min(side - c.rows, Math.max(1, Math.floor(limit / perRow)));
+    for (const [t, first, width] of planes) gpu.writeBox(t, c.data.subarray(first * side * side + c.rows * side * width, first * side * side + (c.rows + rows) * side * width), [0, c.rows, side, rows], 0, c.layer);
+    c.rows += rows;
+    if (c.rows === side) this.come.shift();
     this.written++;
     this.sendNumbers(gpu);
-    return sent;
+    return rows * perRow;
+  }
+
+  /** A tile's first band goes to `layer`: the book counts it, and the layer and the depth where they were not written before. */
+  private noteFirst(layer: number): void {
+    const depth = this.numbers[4 * layer];
+    spend(BOOK.groundFirst.band, 1);
+    if (!this.wroteLayers.has(layer)) { this.wroteLayers.add(layer); spend(BOOK.groundFirst.layer, 1); }
+    if (!this.wroteDepths.has(depth)) { this.wroteDepths.add(depth); spend(BOOK.groundFirst.depth, 1); }
   }
 
   /** The textures the land program reads for `page`, sent to `gpu` as they change (the tiles that came are sent by

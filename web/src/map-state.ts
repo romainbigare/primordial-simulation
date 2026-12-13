@@ -14,6 +14,7 @@ import { Ticks } from './ticks';
 import { type Grid, type PlateAt, type Squares } from './plate-grid';
 import { PlateStore, placeKey } from './plate-store';
 import { JobBudget } from './job-budget';
+import { MonthStage } from './month-stage';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
 import type { PlateDrawing } from './plate-draw';
@@ -111,6 +112,8 @@ export class MapState {
   /** The screen composed from them (made with the grid), and what a job costs the card. */
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
+  /** The month's frame being made in steps, before it is published (month-stage.ts). */
+  readonly month = new MonthStage();
   /** The versions of the world the plates are of (map-version.ts). */
   readonly versions = new Versions();
   /** The keys (`placeKey`) of the plates the screen shows from and keeps, for each version alive (map-plan.ts). */
@@ -131,8 +134,6 @@ export class MapState {
   /** Whether the screen is composed anew at the next frame, and whether the plan is made anew. */
   dirty = true;
   planDue = true;
-  /** Whether the live layer went without a program not made yet (`drawLive`). */
-  liveWaiting = false;
 
   // ---- the animations that beat in real time (map-clock.ts)
   /** The share of the blend between the world's frames (between.ts) the last keyframe drew, and the world's frames it was

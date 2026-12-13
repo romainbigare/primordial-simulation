@@ -4,6 +4,7 @@
 // its uniforms, textures and samplers given by binding. The page holds its textures through `HeldGpu`, which fills
 // them again after a lost context.
 import { openWebGl2 } from './gpu-webgl2';
+import { BOOK, spend } from './cost';
 
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
@@ -69,6 +70,9 @@ export class Warming {
     }, 0);
   }
 }
+
+/** A submit that takes the page's thread this many ms is noted (`HeldGpu.slow`). */
+const SLOW_SUBMIT_MS = 30;
 
 /** Bytes of a texel of each format. */
 export const TEXEL_BYTES: Record<Format, number> = { rgba8unorm: 4, 'rgba8unorm-srgb': 4, rgba32float: 16, rgba16float: 8, rg16float: 4, r16float: 2 };
@@ -208,6 +212,8 @@ export class HeldGpu implements Gpu {
   private watching = false;
   private sent = 0;
   private drawn = new Set<string>();
+  /** The submits that took the page's thread long (the card was behind): when (performance.now), ms and the programs drawn since a frame last landed (the debug log reads them). */
+  readonly slow: { at: number; ms: number; drew: string[] }[] = [];
   private finished = 0;
   private lastMs = 0;
   private drewDone = new Set<string>();
@@ -293,9 +299,12 @@ export class HeldGpu implements Gpu {
 
   /** Send what was drawn, and watch that the card finishes it: one that has not within `STALL_MS` is said on the page. */
   submit(): void {
-    const back = this.back;
+    const back = this.back, began = performance.now();
     back.submit();
     const landed = back.done();
+    const ms = performance.now() - began;
+    spend(BOOK.frame.submit, ms);
+    if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn] });
     this.sent++;
     if (this.watching) return;
     this.watching = true; this.sent = 1;

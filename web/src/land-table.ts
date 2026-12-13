@@ -7,6 +7,10 @@ import type { CellTable } from './cell-table';
 import { DAY_S } from './between';
 import { TABLE_PLANE, TABLE_PLANES, TABLE_ROW, TABLE_SATURATED_AT } from './layout';
 import { blurSea, fromLand } from './land-grid';
+import type { Steps } from './month-stage';
+
+/** The squares a step of the table's rows takes. */
+const SQUARES_A_STEP = 128;
 
 /** The bytes of a layer view over which an empty point fades into a full one (colour.wgsl `in_view_of`): of a log layer,
  * whose least bytes are next to nothing; a layer of another scale fades over its first byte alone, as its least value
@@ -29,7 +33,7 @@ export interface TableFrame { data: Float32Array; rows: number; sea: number; fad
  * `pond_texel`; a level no body holds far below any ground); the tiles draw their shores at these levels (ground.ts
  * `stand`). `liquidM3`: the volume of a mol of the key liquid, m³. `grainShift` gives the mean of each square's
  * samples' grain as the rock draws them (land-rock.ts `grainShift`). */
-export function tableOf(w: World, table: CellTable, row: number, wet: Wet, look: MapLook, liquidM3: number, grainShift: (coarse: Float32Array, fine: Float32Array) => { coarse: Float32Array; fine: Float32Array }): TableFrame {
+export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look: MapLook, liquidM3: number, grainShift: (coarse: Float32Array, fine: Float32Array) => { coarse: Float32Array; fine: Float32Array }): Steps<TableFrame> {
   const { w: W, h: H } = w.meta, n = W * H, { levels, fetches } = table, count = levels.length;
   // Number `k` of square `i`'s row: its cell's.
   const rowAt = (i: number, k: number) => table.rows[table.of[i] * table.len + k];
@@ -49,6 +53,7 @@ export function tableOf(w: World, table: CellTable, row: number, wet: Wet, look:
   // and the samples' pattern inside a square.
   const coarse = w.index.has('coarse') ? decode(w, 0, 'coarse') : new Float32Array(n), fine = w.index.has('fine') ? decode(w, 0, 'fine') : new Float32Array(n);
   const samplesGrain = grainShift(coarse, fine);
+  yield n;
   // The wetness index from which each square's land is saturated (the core's `inside::wet_ground`). The layer holds no
   // level where none of the land is saturated or the core has not yet told (both a share of none): there the index of
   // saturation is the layer's top, which only a channel reaches; where all of it is, its bottom.
@@ -74,6 +79,7 @@ export function tableOf(w: World, table: CellTable, row: number, wet: Wet, look:
     a = at(TABLE_PLANE.grainShift, i);
     data[a] = coarse[i] - samplesGrain.coarse[i]; data[a + 1] = fine[i] - samplesGrain.fine[i];
     data[at(TABLE_SATURATED_AT >> 2, i) + (TABLE_SATURATED_AT & 3)] = saturatedFrom(i);
+    if (i % SQUARES_A_STEP === SQUARES_A_STEP - 1) yield SQUARES_A_STEP;
   }
   const open = new Uint8Array(n);
   for (let i = 0; i < n; i++) open[i] = seaShare[i] > 0 && data[4 * i] < sea - OPEN_SEA_M ? 1 : 0;
