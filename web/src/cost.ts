@@ -22,6 +22,12 @@ export const BOOK = {
   sendMs: { plate: 'send ms plate', ground: 'send ms ground', detail: 'send ms detail', readback: 'send ms readback', program: 'send ms program', beat: 'send ms beat' },
   /** ms of the page's thread in the parts of drawing a plate (`drawPlate`): beginning it (once a plate), finding the ground page it reads, drawing the ground's rows and the cover's (once a slice). */
   plateParts: { begin: 'plate begin ms', page: 'plate page ms', ground: 'plate ground ms', cover: 'plate cover ms' },
+  /** ms of the page's thread in the parts that make a draw of the live map's bindings (land.ts `lawBinds`, map-drawing.ts `drawMap`): each texture it makes or writes where one is new. */
+  landParts: { table: 'land table ms', flows: 'land flows ms', rock: 'land rock ms', wind: 'land wind ms', felling: 'land felling ms', fire: 'land fire ms', under: 'land under ms' },
+  /** Frames a plate in hand was refused (`drawPlate` false), by what it waited for: a program, its ground or the models, the marks' programs at its first slice (counts). */
+  refused: { programs: 'plate refused programs', data: 'plate refused data', begin: 'plate refused begin' },
+  /** What a ground job writes for the first time (counts): a tile's first band, a layer of the atlases not written since they were made, a depth of tile not written before. */
+  groundFirst: { band: 'ground first band', layer: 'ground first layer', depth: 'ground first depth' },
   /** The work the jobs held, by kind of job that has a size (pixels of plates and of the beat, bytes of ground and detail). */
   units: { plate: 'units plate', ground: 'units ground', detail: 'units detail', beat: 'units beat' },
   /** Jobs that landed on the next frame, the one after, the third, later (the GPU time a card can give). */

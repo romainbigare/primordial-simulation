@@ -34,7 +34,7 @@ window.__ew = { shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, b
   composed: () => map.st.composed,
   reads: () => { const c = map.cover(); return { composed: map.st.composed, uncoveredPx: c.uncoveredPx, softPx: c.softPx, settled: map.settled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
-  book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total)],
+  book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total)],
   seaTo: rgb => { openSea = rgb ? () => rgb : openSeaWas; } };
 const openSeaWas = openSea;
 `;
@@ -145,12 +145,11 @@ const SETTLE_MOST_MS = 900000;
 const SHOT_MOST_MS = 180000;
 
 /** Wait until the picture is whole: no tile and no detail to come, no frame due, the sharp picture drawn; the ms
- * waited, or -1. With `looping` the map redraws itself at every frame (a god tool's waves or storm are on show, and the
- * map asks for the next frame as it draws one): then a frame asked for does not make it busy. */
-export async function settle(page, most = SETTLE_MOST_MS, looping = false) {
+ * waited, or -1. */
+export async function settle(page, most = SETTLE_MOST_MS) {
   const t0 = Date.now(); let calm = 0;
   while (Date.now() - t0 < most) {
-    const busy = await page.evaluate(looping => { const m = window.__ew.map, asked = m.st.raf; if (looping) m.st.raf = 0; try { return !m.settled(); } finally { m.st.raf = asked; } }, looping);
+    const busy = !(await page.evaluate(() => window.__ew.map.settled()));
     calm = busy ? 0 : calm + 1;
     if (calm >= 4) return Date.now() - t0;
     await sleep(250);
@@ -225,10 +224,10 @@ export async function plumes(page, list) {
   await sleep(400);
 }
 
-/** The picture of the map now, whole (`settle`, `looping`), as PNG bytes; written to `out` where given. A picture that is
+/** The picture of the map now, whole (`settle`), as PNG bytes; written to `out` where given. A picture that is
  * not whole in time is never taken: it throws. */
-export async function shot(page, out = null, { looping = false, away = false, drawn = false } = {}) {
-  const waited = drawn ? 0 : await settle(page, SETTLE_MOST_MS, looping);
+export async function shot(page, out = null, { away = false, drawn = false } = {}) {
+  const waited = drawn ? 0 : await settle(page, SETTLE_MOST_MS);
   if (waited < 0) throw new Error(`the picture was not whole after ${SETTLE_MOST_MS / 1000} s: not taken${out ? ` (${out})` : ''}`);
   // (`drawn`: the map redraws at every frame and is drawn as it should be: `film.mjs` `drawn`. `away`: the pointer leaves the map, so the brush of god mode, which follows it, is not drawn.)
   const { width, height } = page.viewportSize();

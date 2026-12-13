@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const U = new Function(`${['ground-types', 'ground-upload'].map(plain).join('\n')}\nreturn { TileUpload, PLANE_A, PLANE_B, PLANE_C };`)();
+const U = new Function(`${['ground-types', 'cost', 'ground-upload'].map(plain).join('\n')}\nreturn { TileUpload, PLANE_A, PLANE_B, PLANE_C };`)();
 const META = { size: 14, gutter: 1, depths: [3, 5] }, SIDE = 16, PER_ROW = SIDE * (U.PLANE_A + U.PLANE_B + U.PLANE_C) * 2;
 const fakeGpu = () => ({ boxes: [], texture: () => ({}), write() {}, writeBox(t, data, box, level, layer) { this.boxes.push({ box, layer, n: data.length }); } });
 const tileData = () => new Uint16Array(SIDE * SIDE * (U.PLANE_A + U.PLANE_B + U.PLANE_C));

@@ -15,7 +15,7 @@ import { type Grid, type PlateAt, type Squares, PLATE_SIDE, groundUnder, squares
 import type { PlateArrays } from './plate-arrays';
 import type { PlateStore } from './plate-store';
 import { drawMap } from './map-drawing';
-import { BOOK, timed } from './cost';
+import { BOOK, spend, timed } from './cost';
 import type { Moment } from './between';
 
 /** The programs a plate is drawn with besides the plant cover's. */
@@ -118,12 +118,16 @@ function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]
   st.live.coverInto(gpu, to, p => d.decisions.forEach(decision => { if (decision) layer.drawDecided(p, decision); }), clip);
 }
 
+/** A plate was not drawn for the reason `why` (`BOOK.refused`): false. */
+function refused(why: string): false { spend(why, 1); return false; }
+
 /** Draw the next `count` rows of the plate `d` (of its `PLATE_SIDE`, gutter included) into layer `d.slot` of the plates' colour array and, in the same passes, its trees' depth and its
  * moving water into their layers. The first slice begins the plate at `moment`: it decides the plate's marks, takes its side layers and notes the plate's moving water for the beat (beat.ts); the
  * rest draw from that, at the same moment. False where a program or data the plate needs is not ready (no row is drawn). A plate whose last row is drawn is whole. */
 export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: number, moment: Moment): boolean {
-  if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length || !dataReady(st, d.at)) return false;
-  if (!d.begun && !timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment))) return false;
+  if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
+  if (!dataReady(st, d.at)) return refused(BOOK.refused.data);
+  if (!d.begun && !timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment))) return refused(BOOK.refused.begin);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
   timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, now: at.ms, moment: at }).end());
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));

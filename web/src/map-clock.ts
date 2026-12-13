@@ -40,7 +40,10 @@ export function keyCount(st: MapState): number {
 
 /** Begin the versions the clock asks for: one for a frame of the world that arrived (at once where the blend does not run: the
  * world's own edit, a tape's frame; else the first keyframe is the one that comes next), one for each keyframe of the blend that is
- * due, which comes in over the last in the time to the next (`Between.nextKey`), and one for a look the map is drawn in. */
+ * due, which comes in over the last in the time to the next (`Between.nextKey`), and one for a look the map is drawn in. The world's
+ * time never begins a version while one is being drawn: it comes after that one is shown (`nextKey` takes the keyframe the clock is at then,
+ * the ones passed are skipped), so a card slower than the world sharpens the picture at each version and never starves it; a look or an
+ * edit, which the player asked for, is drawn at once in place of the one being drawn. */
 export function keyframe(st: MapState): void {
   const frame = st.keysFor !== between.frames, running = between.running(), { versions } = st;
   if (frame) {
@@ -49,7 +52,7 @@ export function keyframe(st: MapState): void {
   }
   between.setKeys(keyCount(st));
   const next = between.nextKey(st.keyShare);
-  if (next && next.wait <= 0) {
+  if (next && next.wait <= 0 && !versions.pending) {
     st.keyShare = next.share;
     versions.begin(between.frames, next.share, st.lookKey(), next.ms);
   } else if (versions.current && versions.current.look !== st.lookKey()) versions.begin(between.frames, versions.current.share, st.lookKey(), 0);
@@ -63,7 +66,7 @@ export function betweenSoon(st: MapState): void {
   schedule.cancel(st.keyTimer);
   if (document.hidden) return;
   const now = performance.now();
-  const next = st.keysFor === between.frames ? between.nextKey(st.keyShare) : null;
+  const next = st.keysFor === between.frames && !st.versions.pending ? between.nextKey(st.keyShare) : null;
   const step = st.layer?.moving?.() ?? null;
   const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
   const wait = Math.min(drawn, st.ticks.wait(now));

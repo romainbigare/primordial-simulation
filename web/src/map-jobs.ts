@@ -8,6 +8,7 @@ import { BOOK, spend } from './cost';
 import { between } from './between';
 import { detailSide, detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
+import { inHand } from './plate-queue';
 import { PlateDrawing, drawPlate, plateState } from './plate-draw';
 import { readClasses, readWindow } from './map-readback';
 import { MOVE_REST_MS } from './map-camera';
@@ -118,8 +119,8 @@ function readJob(st: MapState, gpu: HeldGpu): boolean {
 function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole']; cost: Sent } | null {
   const ps = plateState(st);
   if (!ps) return null;
+  st.drawing = inHand(st.drawing, plan.queue, st.versions.alive());
   const queue = plan.queue.filter(w => !w.held && w.ready && !(st.drawing && st.drawing.version === w.version && st.drawing.at.depth === w.at.depth && st.drawing.at.x === w.at.x && st.drawing.at.y === w.at.y));
-  if (st.drawing && !st.versions.alive().includes(st.drawing.version)) st.drawing = null;
   if (!st.drawing && !queue.length) return null;
   const depth = st.drawing?.at.depth ?? queue[0].at.depth, whole: Job['whole'] = [];
   const asked = st.budget.units('plate', depth, moving(st));

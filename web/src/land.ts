@@ -5,6 +5,7 @@
 // The table is made in land-table.ts, the flows and the flood in land-flows.ts, the rock in land-rock.ts and the wind in
 // land-wind.ts; this holds what the draws bind of them.
 import { Draw, Gpu, Texture, Uniforms } from './gpu';
+import { BOOK, timed } from './cost';
 import { GroundTiles, Preview } from './ground';
 import type { Page } from './ground-types';
 import { World } from './data';
@@ -227,16 +228,16 @@ export class Land {
     const m = this.tiles.map;
     if (this.tex && this.tex.h !== 2 * this.rows) { gpu.drop(this.tex); this.tex = null; }
     this.tex ??= gpu.texture('land', m.w, 2 * this.rows, 'rgba32float');
-    if (this.due) { gpu.write(this.tex, this.data); this.due = false; this.written++; }
-    const s = this.samples, { flows, floods } = this.flows.textures(gpu), rock = this.rock.texture(gpu);
-    const felled = this.felling.binds(gpu);
+    if (this.due) timed(BOOK.landParts.table, () => { gpu.write(this.tex!, this.data!); this.due = false; this.written++; });
+    const s = this.samples, { flows, floods } = timed(BOOK.landParts.flows, () => this.flows.textures(gpu)), rock = timed(BOOK.landParts.rock, () => this.rock.texture(gpu));
+    const felled = timed(BOOK.landParts.felling, () => this.felling.binds(gpu));
     if (felled.sent) this.written++;
     const t = this.tiles.textures(gpu, page), l = this.laws, tm = this.tiles.meta;
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
       .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
-    return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: this.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: this.wind.current(gpu), [BIND.windSampler]: 'smooth', ...felled.binds };
+    return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: this.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => this.wind.current(gpu)), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
