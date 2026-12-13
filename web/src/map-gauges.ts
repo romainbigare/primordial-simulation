@@ -1,6 +1,6 @@
 // What the debug log reads of the map's plates at one moment (debug-plates.ts `PlateGauges`).
 import type { PlateGauges } from './debug-plates';
-import { moving } from './map-jobs';
+import { moving } from './map-camera';
 import { screenCover } from './map-compose';
 import { screenOf } from './map-plan';
 import type { MapState } from './map-state';

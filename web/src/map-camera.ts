@@ -12,6 +12,9 @@ const LEAST_ZOOM = 0.5;
  * sends jobs of the short target time (job-budget.ts `JobBudget`). */
 export const MOVE_REST_MS = 120;
 
+/** Whether the view moves: a pointer is down on the map or it moved within `MOVE_REST_MS`. */
+export function moving(st: MapState): boolean { return st.gesture.size > 0 || performance.now() - st.movedAt < MOVE_REST_MS; }
+
 /** How long a flight of the camera to a place takes, ms (`lookAt`). */
 const LOOK_MS = 900;
 

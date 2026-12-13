@@ -431,7 +431,8 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    a square of the world, in the quadtree of the ground's own tiles (`plate-grid.ts`: plate `(depth, x, y)` covers the squares of
    ground tile `(depth, x, y)`). They live in the layers of arrays made once (colour, the trees' depth, the water's two motion
    arrays: `plate-arrays.ts`); `plate-store.ts` says which layer holds which plate, of which version and with which assets, and
-   which plates to give up. A plate is a function of its place, its version and its assets alone, so it is drawn once and kept.
+   which plates to give up. A plate is a function of its place, its version and its assets alone, so it is drawn once and kept
+   until it is drawn again of a later month (idea 3).
    The first depths are pinned for ever; the plates in view and their ancestors are pinned while shown.
 2. **The screen is composed from resident plates only**, every frame, in two instanced draws (`plate-compose.ts`): each cell shows
    its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
@@ -440,25 +441,28 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    The plates drawn are only those a cell of the screen shows from or is too soft without, and those the camera reaches within half a
    second (`wants`, `plate-queue.ts`): first the parent of each cell whose source is two or more levels too soft (the root where it has none),
    then the plates of the depth shown and, in a mix, the coarser, then those ahead, then the stale. There is no margin of plates round the view.
-3. **Versions.** A version is the world's frame, a keyframe's share of the blend to the frame before, the look and the scene
-   time its fire stands at (`map-version.ts`). The plates of a new version are drawn in the background; the screen shows the last
-   version whole and fades to the new one once every cell in view has a source of it at most one level too soft. Only a change of
-   the world fades (10.6). A month's keyframe, a look and a **catch-up of the ground** are the same thing, a version: where an event
-   sweeps squares of the ground (a burn's front, a flood's felled trees) it tells them (`ground-catchup.ts`), and no oftener than
-   four times a second, nor than twice the time the card takes to draw a screenful of plates, and never while a version is being
-   drawn, a version begins for the merged squares alone: the plates under them are drawn again at its fire time, the others are
-   carried over (`PlateStore.carry`), and the screen switches whole by a short fade. An edit and a trail built stale the plates under
+3. **Versions are refreshes; nothing is thrown away.** A version is a month (the world's frames), the look, the scene time its fire
+   stands at and the squares it is of (`map-version.ts`). One begins a month, not oftener: no keyframes. A new version throws no plate away: the
+   plates kept stay and show, each of the month it was drawn of, and the store (`plate-store.ts`) holds one plate for a place. While the view moves no
+   refresh begins or is drawn: every job serves the view, in the month shown, and a plate drawn is shown the frame it lands. Where the view rests,
+   the refresh draws the plates in view again, of the latest month, aside (spare slots; `PlateStore.take` aside), and once every cell in view has a
+   source of it at most one level too soft the screen fades to them whole (`SWAP_FADE_MS`, the one fade of a change of the world: 10.6) and they take the
+   places of the plates kept in one call (`PlateStore.swap`); then the other plates kept that are behind the month shown are drawn again, in place, each
+   shown when whole. A month that comes while a refresh runs waits: the next refresh takes the latest, so the months between are skipped. A **catch-up
+   of the ground** is the same thing over a box: where an event sweeps squares of the ground (a burn's front, a flood's felled trees) it tells them
+   (`ground-catchup.ts`), and no oftener than four times a second, nor than twice the time the card takes to draw a screenful of plates, and where the view rests
+   and no refresh runs, a version begins for the merged squares alone: the plates under them are behind it and are drawn aside and swapped whole. A look
+   comes in at once, with no fade, in place of a refresh being drawn. An edit and a trail built stale the plates under
    them at once, and no other event stales a plate. **A plate reads what a month publishes only through its version.** The cover's
    table and field, and the live map's table with its rows, melting point, sea level, fade and wind, are each a **generation** on
    the card (`generations.ts`, `CoverMarks.adopt`, `Land.adopt`): a publish makes the next generation due, the version that begins
    takes the latest (a catch-up keeps its predecessor's), and a plate takes once, when it begins, what it reads of the cover's
    generation (`CoverMarks.record`: which lattices show as marks, and the decision of its marks) and the land's generation number,
-   and every slice uses them. A generation holds the two frames its version blends, so a plate reads it at the version's own share
-   whenever it is drawn; the flows, turned in place at each frame, stand at that share only until a frame comes, then at 0
-   (`momentOf` in `map-version.ts`). The live layers read the generation the screen shows (`Land.show`). What builds up in place from
+   and every slice uses them. A plate reads a generation at its end state (share 1, whenever it is drawn); the flows, turned in place at each frame,
+   stand there only until a frame comes, then at 0 (`momentOf` in `map-version.ts`). The live layers read the generation the screen shows (`Land.show`). What builds up in place from
    the ground's own work (the flows, the flood, the rock: edits, plumes, tiles built) is not a month's publish: it is an asset,
    and its change stales the plates. A program or the models not made refuse the plate. Only the generations of the shown and the pending version
-   are on the card; the older is given up at the commit. A lost context is one event for all of it: the back end ends every fence and timing open
+   are on the card; the older is given up when the refresh is shown. A lost context is one event for all of it: the back end ends every fence and timing open
    without a call to the card (their syncs die with the context), the textures are made again, and the map drops its versions, plates and generations, so it is built again from the world.
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
    light of moving water, a ground tile (a job of its own size), a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
@@ -667,15 +671,13 @@ fire (the scar, the ash, the cured leaves, the flames' share). A mark that stand
 appears or goes at the time its own draw falls under the chance of the kind (a place seeded by the mark, not by the
 square), the chance being the blended one.
 
-**Keyframes and versions.** A plate is drawn of a **version** (8.5): the world's frame, the
-share of the blend between it and the frame before (a keyframe) and the look (`web/src/map-version.ts`). While the world's
-frames blend there are up to six keyframes of the blend (shares 1/n, 2/n ... 1), as many as take the card a quarter of
-the blend's time (`MapView.keyCount`, from the time a plate's pixels took). The plates of a new version are drawn in the
-background while the screen is composed from the last; once every cell in view has a plate of the new version, at most one
-level too soft, the new version is committed, and the screen fades from the last to it over the time to the next keyframe.
-Only a change of the world fades. What an asset brings (a ground tile, a layer of the ground's detail, a program made, a
+**The month on the plates.** A plate is drawn of a **version** (8.5): a month, the look and the squares it is of
+(`web/src/map-version.ts`), at the end state of the month (the frame before is not blended into a plate). The screen shows the plates
+kept; a month is a refresh of them, drawn aside where the view rests, and shown by the one fade (`SWAP_FADE_MS`, 220 ms) over the plates kept once every cell in view
+has a plate of it, at most one level too soft. Only a change of the world fades. What an asset brings (a ground tile, a layer of the ground's detail, a program made, a
 sharper plate of the view) shows whole at once, in the same frame, with no fade: a plate that came is composed at the
-next frame, and a plate drawn again of the same version replaces the one it stands for. The signs and the lines fade in and out where the herds change, which is a change of the world. `Between.nextKey` is the one timer for
+next frame, and a plate drawn again of the same version replaces the one it stands for. The blend between two frames is for the live layer alone (the animals, the flames,
+the flows, the moving water): the clock's own share (`Between.now`). The signs and the lines fade in and out where the herds change, which is a change of the world. `Between` is the one timer for
 every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").
 
@@ -695,7 +697,7 @@ genes. **Planned:** the Earth name with its badge, the local name, what it is ma
 ### 10.9 The live layer
 
 The map is two layers. The **slow layer** (ground, plants, snow, soil) is drawn into plates, and the versions of the blend fade into
-each other by the world's frames (`web/src/map.ts`, `web/src/map-version.ts`, `web/src/between.ts`). The **live layer** (animals, flames, a flood's moving water) is drawn on the screen over the plates shown, at every frame, from the page's own clock (`between.live`): a herd
+each other by the world's frames (`web/src/map.ts`, `web/src/map-version.ts`, `web/src/between.ts`). The **live layer** (animals, flames, a flood's moving water) is drawn on the screen over the plates shown, at every frame, from the page's own clock (`between.now`): a herd
 walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
 layer still stands in front: beside its colour the plants' cover writes a **depth** into a second array of plates of the same
 size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees

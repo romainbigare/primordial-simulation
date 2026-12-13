@@ -120,7 +120,7 @@ export class MapState {
   readonly month = new Stage();
   /** The versions of the world the plates are of (map-version.ts). */
   readonly versions = new Versions();
-  /** The keys (`placeKey`) of the plates the screen shows from and keeps, for each version alive (map-plan.ts). */
+  /** The keys (`placeKey`) of the plates the screen shows from and keeps (map-plan.ts). */
   pins = new Set<number>();
   /** The squares the player changed, whose plates are drawn first (`MapView.stale`).*/
   hurry: Squares | null = null;
@@ -138,11 +138,9 @@ export class MapState {
   planDue = true;
 
   // ---- the animations that beat in real time (map-clock.ts)
-  /** The share of the blend between the world's frames (between.ts) the last keyframe drew, and the world's frames it was
-   * set for (`between.frames`), and the timer that draws the next keyframe (`betweenSoon`). */
-  keyShare = 1;
-  keysFor = -1;
-  keyTimer = 0;
+  /** The world's frames (`between.frames`) the last version was begun for, and the timer of what moves in real time (`betweenSoon`). */
+  framesFor = -1;
+  soonTimer = 0;
   /** The squares the ground's events swept since the last catch-up (ground-catchup.ts). */
   catchup = new Catchup();
   /** The light of the moving water (beat.ts), drawn over each plate that holds moving water. */
@@ -179,20 +177,16 @@ export class MapState {
   /** The pixels of the map's canvas a css pixel (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
-  /** The number of the version of the plate being drawn (else of the newest). */
-  get version(): number { return this.drawing?.version ?? this.versions.current?.id ?? 0; }
-
   /** Make the plates' arrays on `gpu`, as large as the card allows, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {
     this.arrays = new PlateArrays(gpu);
     this.store = new PlateStore(this.arrays.slots, s => this.pinned(s));
   }
 
-  /** Whether the slot `s` may not be given up: a plate of a version alive that the screen shows from or keeps (`pins`), the
-   * one being drawn, and the base of the newest. */
-  private pinned(s: { at: PlateAt; version: number }): boolean {
-    const key = placeKey(s.at, s.version), d = this.drawing;
-    return this.pins.has(key) || (d !== null && placeKey(d.at, d.version) === key);
+  /** Whether the slot `s` may not be given up: a plate the screen shows from or keeps (`pins`), the one being drawn, and the base. */
+  private pinned(s: { at: PlateAt }): boolean {
+    const key = placeKey(s.at), d = this.drawing;
+    return this.pins.has(key) || (d !== null && placeKey(d.at) === key);
   }
 
   /** The look the map is drawn in and the map's squares it draws, as text: a plate of another is another version. */

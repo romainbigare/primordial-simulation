@@ -10,11 +10,11 @@ import { PLATE_SIDE, type PlateAt } from './plate-grid';
 import { inHand } from './plate-queue';
 import { PlateDrawing, drawPlate, plateState } from './plate-draw';
 import { readClasses, readWindow } from './map-readback';
-import { MOVE_REST_MS } from './map-camera';
+import { moving } from './map-camera';
 import { type MapState } from './map-state';
 import { momentOf } from './map-version';
 import { waterLive } from './map-clock';
-import { cellsOf } from './map-compose';
+import { keptCells } from './map-compose';
 import { BEAT_EARLY } from './ticks';
 import type { Plan } from './map-plan';
 import type { Screen } from './plate-choice';
@@ -24,10 +24,7 @@ export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'animals' | 'read
 
 /** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
  * its fence is seen at). */
-export interface Job { kind: JobKind; fence: Fence; frame: number; whole: { slot: number; at: PlateAt }[]; cost: Sent | null }
-
-/** Whether the view moves: a pointer is down on the map or it moved within `MOVE_REST_MS`. */
-export function moving(st: MapState): boolean { return st.gesture.size > 0 || performance.now() - st.movedAt < MOVE_REST_MS; }
+export interface Job { kind: JobKind; fence: Fence; frame: number; whole: { slot: number; at: PlateAt; version: number }[]; cost: Sent | null }
 
 /** Look at the fence of the job in flight (`HeldGpu.tick` looked at it): where it landed, its plates are whole, and the card's
  * time for it moves the budget's share (job-budget.ts `JobBudget`). Whether one landed. */
@@ -39,7 +36,7 @@ export function landJob(st: MapState): boolean {
   st.job = null;
   spend(BOOK.landed[Math.min(Math.max(st.frames - job.frame, 1), BOOK.landed.length) - 1], 1);
   if (job.cost) { const ms = job.fence.ms(); spend(BOOK.frame.fence, ms); st.budget.landed(job.cost, ms); }
-  for (const { slot } of job.whole) st.store.whole(slot);
+  for (const { slot, at, version } of job.whole) st.store.whole(slot, at, version);
   st.dirty = st.planDue = true;
   return true;
 }
@@ -108,7 +105,7 @@ export function lightWater(st: MapState, gpu: HeldGpu, sc: Screen, due: (slot: n
   const { arrays, land, beat, versions } = st, shown = versions.shown, g = st.grid;
   if (!arrays || !land || !g || !shown) return 0;
   const age = (slot: number) => beat.litAtSlot(slot) ?? -Infinity;
-  const water = [...new Set(cellsOf(st, g, sc, shown.id).map(c => c.fine.slot))].filter(slot => arrays.water(slot) !== null && due(slot));
+  const water = [...new Set(keptCells(st, g, sc).map(c => c.fine.slot))].filter(slot => arrays.water(slot) !== null && due(slot));
   let used = 0;
   for (const slot of oldestWithin(water, age, PLATE_SIDE ** 2, limit)) {
     if (beat.light(gpu, land, arrays, slot, arrays.takeLit(slot, st.frames), st.cellM)) used += PLATE_SIDE ** 2;
@@ -128,7 +125,9 @@ function readJob(st: MapState, gpu: HeldGpu): boolean {
 function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole']; cost: Sent } | null {
   const ps = plateState(st);
   if (!ps) return null;
-  st.drawing = inHand(st.drawing, plan.queue, st.versions.alive());
+  const was = st.drawing;
+  st.drawing = inHand(was, plan.queue, st.versions.alive());
+  if (was && !st.drawing) st.store.release(was.slot);
   const queue = plan.queue.filter(w => !w.held && w.ready && !(st.drawing && st.drawing.version === w.version && st.drawing.at.depth === w.at.depth && st.drawing.at.x === w.at.x && st.drawing.at.y === w.at.y));
   if (!st.drawing && !queue.length) return null;
   const whole: Job['whole'] = [];
@@ -137,15 +136,15 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
     if (!st.drawing) {
       const w = queue.shift();
       if (!w) break;
-      const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, st.frames);
+      const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, st.frames, w.aside);
       if (slot === null) break;
       spend(BOOK.evicted, st.store.counts().evicted - evicted);
       st.drawing = new PlateDrawing(slot, w.at, w.version);
     }
-    const d = st.drawing, rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE)), version = st.versions.shown?.id === d.version ? st.versions.shown : st.versions.pending!;
+    const d = st.drawing, rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE)), version = st.versions.of(d.version)!;
     if (!drawPlate(ps, gpu, d, rows, momentOf(version), version.cover, version.land)) break;
     left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE;
-    if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at }); st.drawing = null; }
+    if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
   }
   if (used === 0) return null;
   spend(BOOK.plateMp, used);

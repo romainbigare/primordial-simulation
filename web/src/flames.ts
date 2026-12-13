@@ -1,6 +1,6 @@
 // The flames and smoke of the fires burning in view (web/shaders/flames.wgsl), a layer of the live layer (live-pass.ts):
 // drawn over the slow picture at every frame from the page's own clock, so the flames flicker in real time and the front
-// that burns between two frames of the world creeps with the clock's share (`between.live`), never faded between pictures.
+// that burns between two frames of the world creeps with the clock's share (`between.now`), never faded between pictures.
 // The trees of the picture hide what stands behind them (lib/trees_read.wgsl). The layer keeps no timer: it moves while a fire
 // burns in view, and the live pass composes the map at its pace.
 import { between } from './between';

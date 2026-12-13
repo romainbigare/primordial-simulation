@@ -32,7 +32,7 @@ export interface Policy {
 /** The live world: the core in a Web Worker (worker.ts) that makes a world, steps it and posts a frame as bytes with the
  * cells' table (view/src/table.rs), the samples' discharge and load as 16-bit floats when they changed enough to show
  * (held until the map takes them, `takeDischarge`), and where load came into a body of liquid in the last month
- * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has drawn it (`shown`): while the
+ * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has taken it (`shown`): while the
  * world plays, the worker posts the next only then. */
 /** The core's answer to `runUp` (wasm/src/edit/reads.rs `run_up`): where the wave comes ashore, the way to the open liquid and the
  * height it holds, from the head of its bytes alone. */
@@ -172,18 +172,14 @@ export class Live {
     document.addEventListener('visibilitychange', this.onHide);
   }
 
-  /** Once the map shows the frame whole (page-live.ts sets it to map.ts `MapView.shown`). */
-  drawn: () => Promise<void> = () => Promise.resolve();
-
   /** Tell the worker the frames taken are drawn, so it may post the next: at the next animation frame, after the map's
    * own draw (which asked for that frame first), or after `ANSWER_MS` where no animation frame comes (a browser that
-   * holds them back in a frame it deems out of view or idle, as Safari does in an iframe), and once the map shows it
-   * whole (so a slow card slows the world's frames, and never gets more than it can draw); at once in a hidden page,
-   * which draws nothing. */
+   * holds them back in a frame it deems out of view or idle, as Safari does in an iframe); at once in a hidden page,
+   * which draws nothing. The map does not hold a month back: it refreshes the plates at the latest month it has when its view rests. */
   private shown(): void {
     this.unanswered++;
     if (document.hidden) return this.answer();
-    const then = () => { clearTimeout(timer); this.drawn().then(() => this.free()); };
+    const then = () => { clearTimeout(timer); this.free(); };
     const timer = setTimeout(then, ANSWER_MS);
     requestAnimationFrame(then);
   }
