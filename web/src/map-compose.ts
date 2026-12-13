@@ -49,5 +49,4 @@ function drawLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, trees: import
   if (st.land) { st.land.drawn = d; st.land.screen = screenPage(st, g, sc); }
   const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', moment: between.live() };
   st.live.draw(gpu, frame, { rect: [0, 0, Math.round(sc.w * d), Math.round(sc.h * d)], trees });
-  st.liveWaiting = st.live.waiting;
 }
