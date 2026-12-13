@@ -12,6 +12,7 @@ import { World } from './data';
 import { MapLook, earthUniforms } from './field-window';
 import { Wet } from './earth';
 import type { CellTable } from './cell-table';
+import type { Steps } from './month-stage';
 import { groundDetail } from './detail';
 import { DAY_S, type Moment, between } from './between';
 import { Felling } from './flood-felling';
@@ -132,29 +133,31 @@ export class Land {
   /** The depth the liquid of the floods the core left stands over sample `k`'s ground, m (0: none). */
   floodAt(k: number): number { return this.flows.floodAt(k); }
 
-  /** The table of frame 0 of world `w`: the core's rows `table`, the samples' discharge and load if they came since
-   * (`discharge`, else null), its wet squares `wet`, and the layer `look` draws (land-table.ts `tableOf`). */
-  set(w: World, table: CellTable, discharge: Uint16Array | null, wet: Wet, look: MapLook): void {
-    if (discharge) this.flows.setDischarge(discharge);
+  /** The steps that make the table of frame 0 of world `w`: the core's rows `table`, its wet squares `wet`, and the layer `look` draws (land-table.ts `tableOf`), laid over the table of the frame
+   * before (a step is some squares). What they return is called to read the table, with the samples' discharge and load if they came since (`discharge`, else null): the frame before
+   * lies under the latest (land.wgsl `between_table_rows`): the latest as it stood where a frame arrived since (`between.frames`), else the frame before as it stood, with the layer shown set anew
+   * (a look is not a frame). It is called where no other table was read since the steps began and where the frame is the one they began in. */
+  *steps(w: World, table: CellTable, wet: Wet, look: MapLook): Steps<(discharge: Uint16Array | null) => void> {
     const { w: W, h: H } = w.meta, n = W * H;
-    this.tiles.stand(table.levels);
-    const frame = tableOf(w, table, this.tiles.meta.row, wet, look, this.laws.liquid_m3, (coarse, fine) => this.rock.grainShift(W, H, coarse, fine));
-    const data = frame.data;
-    this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt;
-    // The frame before lies under the latest (land.wgsl `between_table_rows`): the latest as it stood where a frame arrived
-    // since (`between.frames`), else the frame before as it stood, with the layer shown set anew (a look is not a frame).
-    const len = data.length, was = this.data, both = new Float32Array(2 * len), turn = this.frameSeen !== between.frames;
+    const frame = yield* tableOf(w, table, this.tiles.meta.row, wet, look, this.laws.liquid_m3, (coarse, fine) => this.rock.grainShift(W, H, coarse, fine));
+    const data = frame.data, len = data.length, was = this.data, both = new Float32Array(2 * len), turn = this.frameSeen !== between.frames;
     // (Plane 5 of square `i` starts at 4 (5 n + i).)
     const at = (i: number) => 4 * (5 * n + i);
-    this.frameSeen = between.frames;
     both.set(data, 0);
     both.set(was?.length === both.length ? was.subarray(turn ? 0 : len, turn ? len : 2 * len) : data, len);
     if (!turn) for (let i = 0; i < n; i++) both[len + at(i)] = data[at(i)];
-    if (turn) this.flows.turn();
-    this.data = both;
-    this.due = true;
-    this.liquid = wet.wet;
-    this.wind.set(w, turn);
+    yield n;
+    return discharge => {
+      if (discharge) this.flows.setDischarge(discharge);
+      this.tiles.stand(table.levels);
+      this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt;
+      this.frameSeen = between.frames;
+      if (turn) this.flows.turn();
+      this.data = both;
+      this.due = true;
+      this.liquid = wet.wet;
+      this.wind.set(w, turn);
+    };
   }
 
   /** How many times as steep the tiles' slope is read (colour_spot.wgsl `Earth.look`.x, cells.wgsl `Cover.seen`.y), at the

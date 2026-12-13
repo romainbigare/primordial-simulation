@@ -2,7 +2,7 @@
 // inspector and the messages.
 import { BOOK, timed } from './cost';
 import { YEAR_MONTHS, fmt, fmtYear, unitText } from './data';
-import { GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
+import { GROUND_LAYERS, type Wet, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapLook } from './field-window';
 import type { Stats } from './live';
 import { textureLegend } from './soil';
@@ -59,24 +59,26 @@ export function setFrame(f: number): void {
 
 /** Draw frame `page.frame` in the view shown: the cover of a live month is made in steps (`map.showMonth`), and the month is published whole, the land and the things with it (`publish`). */
 export function repaint(): void {
-  map.showMonth(monthSteps());
+  map.showMonth(monthSteps(), !!page.world && !!page.land && !!page.live);
 }
 
-/** The steps that make the cover of the frame shown, returning what publishes the frame. */
+/** The steps that make the land's table and the cover of the frame shown, returning what publishes the frame. */
 function* monthSteps(): Steps {
-  const w = page.world, live = page.live, layer = page.layer;
-  const cover = (layer || !live || !fire.playing()) && w ? yield* vegetation.steps(!layer && live ? w : null, live?.cells ?? null) : undefined;
-  return () => publish(cover);
+  const w = page.world, live = page.live, land = page.land, layer = page.layer;
+  if (!w) return () => undefined;
+  const f = page.frame, look = mapLook(), wet = wetOf(w, f);
+  const table = land && live ? yield* land.steps(w, live.cells!, wet, look) : null;
+  const cover = (layer || !live || !fire.playing()) ? yield* vegetation.steps(!layer && live ? w : null, live?.cells ?? null) : undefined;
+  return () => publish(f, look, wet, table, cover);
 }
 
-/** Publish the frame `page.frame`: the map's fields and look, the land, the cover made (`cover`: undefined where fire plays, which leaves the cover as it was), the things and the inspector; the map's classes come back from the GPU for the inspector. */
-function publish(cover: FrameCover | undefined): void {
+/** Publish the frame `f` seen as `look` over the wet squares `wet`: the map's fields and look, the land (`table`: its table made, where there is a live map), the cover made (`cover`: undefined where fire plays, which leaves the cover as it was), the things and the inspector; the map's classes come back from the GPU for the inspector. */
+function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16Array | null) => void) | null, cover: FrameCover | undefined): void {
   const w = page.world, live = page.live, land = page.land, layer = page.layer;
   if (!w) return;
   // (The map's squares are made only once drawn: the live map draws them for its classes alone.)
-  const f = page.frame, look = mapLook(), wet = wetOf(w, f);
   map.setMap(() => mapFields(w, f, wet));
-  if (land && live) timed(BOOK.month.land, () => { land.set(w, live.cells!, live.takeDischarge(), wet, look); land.plumesIn(live.plumes); land.floodIn(live.flood); });
+  if (land && live && table) timed(BOOK.month.land, () => { table(live.takeDischarge()); land.plumesIn(live.plumes); land.floodIn(live.flood); });
   if (land && live) timed(BOOK.month.tiles, () => land.tiles.rebuild(live.takeRelief(), groundNow()));
   if (cover) timed(BOOK.month.cover, () => vegetation.set(cover));
   timed(BOOK.month.creatures, () => creatures.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS));

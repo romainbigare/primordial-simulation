@@ -121,13 +121,12 @@ export class MapView {
     st.invalidate();
   }
 
-  /** Show a month's frame made by `steps` (month-stage.ts): at once where it takes no step or the map has no plates yet, else the steps run at the start of the
-   * frames under the budget, in place of those of the frame before (let go), and what they return publishes it whole. */
-  showMonth(steps: Steps): void {
-    const st = this.st, first = steps.next();
+  /** Show a month's frame made by `steps` (month-stage.ts): at once where it is not `staged` (it has little to make: a tape's frame) or the map has no plates yet, else the steps run at the start
+   * of the frames under the budget, in place of those of the frame before (let go), and what they return publishes it whole. */
+  showMonth(steps: Steps, staged: boolean): void {
+    const st = this.st;
     st.month.stop();
-    if (first.done) first.value();
-    else if (!st.gpu || !st.grid) drain(steps)();
+    if (!staged || !st.gpu || !st.grid) drain(steps)();
     else { st.month.begin(steps); st.invalidate(); }
   }
 
