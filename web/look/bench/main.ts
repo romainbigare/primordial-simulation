@@ -4,7 +4,7 @@
 // canvas keeps nothing between tasks.
 import { between } from '../../src/between';
 import { groundAnimals } from '../../src/animal-store';
-import { detailComing, detailFailure, sendDetail } from '../../src/detail';
+import { detailComing, detailFailure, detailUpload, detailWaiting, sendDetail } from '../../src/detail';
 import { HeldGpu, openGpu } from '../../src/gpu';
 import { LivePass } from '../../src/live-pass';
 import { Backdrop, Ground } from './backdrop';
@@ -78,7 +78,7 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   const made = LAYERS.map(l => [l, l.fill(scene, b.ctx)] as const).filter((p): p is [typeof p[0], BenchLive] => p[1] !== null);
   b.layers = made.map(p => p[1]);
   b.live.layers = b.layers;
-  const programs = ['picture', ...made.flatMap(p => p[0].programs)];
+  const programs = ['plate_copy', ...made.flatMap(p => p[0].programs)];
   programs.forEach(name => b.gpu.warm(name, true));
   await until(`programs ${programs.join(', ')}`, () => programs.every(name => b.gpu.ready(name)), PROGRAM_MOST_MS);
   // (The sprites are asked for by the frames that find animals in view, as the page's are: frames are drawn till they have come.)
@@ -94,6 +94,7 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
 function paint(t: number): void {
   const b = bench!, scene = b.scene!, w = b.canvas.width, h = b.canvas.height, mpp = scene.camera.mpp, c = centreAt(b, t);
   between.hold(1, (b.ctx.clockS + t) * 1000);
+  if (detailWaiting()) detailUpload(Infinity);
   b.gpu.begin();
   b.backdrop.draw({ w, h, at: [c[0] - b.ctx.origin[0], c[1] - b.ctx.origin[1]], mpp: mpp / b.scale }, scene.background, b.ground, scene.water);
   const s = CELL_M / mpp;
