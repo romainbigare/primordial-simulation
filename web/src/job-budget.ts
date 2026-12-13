@@ -1,6 +1,6 @@
 // How much work one GPU job holds: every job the map sends (plate rows, the light of moving water, ground tiles, detail layers)
 // is sized by one budget, in the unit of its work (pixels drawn, bytes sent) and in real time. The card's time for a job is
-// the time from its sending to the frame its fence was first seen signalled, less the period of a frame (the fence is only
+// the time of its fence (gpu.ts `job`: from its sending to the look that first saw it signalled), less the period of a frame (the fence is only
 // looked at once a frame), or the time the page's thread took to make it where that was longer; the next job of that work holds as much as its target time allows.
 import { PLATE_SIDE } from './plate-grid';
 
@@ -30,8 +30,8 @@ const FRAME_FIRST_MS = 1000 / 60;
 /** How fast the frame period follows a shorter and a longer frame: it falls to a fast frame at once and rises slowly, so a job that stretched a frame does not become the period. */
 const PERIOD_FALL = 0.5, PERIOD_RISE = 0.05;
 
-/** A job sent: what it holds and when. */
-export interface Sent { work: Work; key: number; units: number; asked: number; moving: boolean; at: number; /** The ms the page's thread took to make the job (set once it is sent). */ thread: number }
+/** A job sent: what it holds. */
+export interface Sent { work: Work; key: number; units: number; asked: number; moving: boolean; /** The ms the page's thread took to make the job (set once it is sent). */ thread: number }
 
 export class JobBudget {
   private readonly size = new Map<string, number>();
@@ -66,13 +66,13 @@ export class JobBudget {
   /** The units a job of `work` may hold on a card that owes nothing: the size last set for that key, else for the work and mode, else the floor. */
   private learned(work: Work, key: number, moving: boolean): number { return Math.max(this.size.get(slotOf(work, key, moving)) ?? this.last.get(modeOf(work, moving)) ?? FLOOR[work], FLOOR[work]); }
 
-  /** A job of `units` (of the `asked` it might have held) was sent at `at`, ms. */
-  sent(work: Work, key: number, units: number, asked: number, moving: boolean, at: number): Sent { return { work, key, units, asked, moving, at, thread: 0 }; }
+  /** A job of `units` (of the `asked` it might have held) was sent. */
+  sent(work: Work, key: number, units: number, asked: number, moving: boolean): Sent { return { work, key, units, asked, moving, thread: 0 }; }
 
-  /** The job `s` was seen landed at `now`, ms (its time is the card's, or the page thread's where that was longer): the next of its work grows where it came in its target time and held all it could,
+  /** The job `s` was seen landed, its fence `fenceMs` after its sending (its time is the card's, or the page thread's where that was longer): the next of its work grows where it came in its target time and held all it could,
    * and holds what the target allows of the time it took where it did not. */
-  landed(s: Sent, now: number): void {
-    const took = Math.max(now - s.at - this.period, s.thread, COST_LEAST_MS), target = this.targetMs(s.moving), slot = slotOf(s.work, s.key, s.moving);
+  landed(s: Sent, fenceMs: number): void {
+    const took = Math.max(fenceMs - this.period, s.thread, COST_LEAST_MS), target = this.targetMs(s.moving), slot = slotOf(s.work, s.key, s.moving);
     const was = this.learned(s.work, s.key, s.moving), cost = `${s.work}:${s.key}`, before = this.cost.get(cost), ms = took / s.units;
     this.cost.set(cost, before === undefined ? ms : before + COST_RECENT * (ms - before));
     // (A job smaller than it might be, for want of work, shows nothing of how big a job may be when it lands in time.) A size that ran over its target many times is a cliff of the card, which

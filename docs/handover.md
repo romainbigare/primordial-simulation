@@ -456,7 +456,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
    light of moving water, a ground tile's bands, a detail layer, a read, a program. The next is sent when the last has landed,
    with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time
-   from its send to the frame its fence was first seen signalled, less a frame's period, a unit cost (pixels, bytes) kept for
+   from the send of its fence to the look that first saw it signalled (the fence holds both times: one clock, no time given by a caller), less a frame's period, a unit cost (pixels, bytes) kept for
    each work, depth and mode, or the page thread's time for making the job where that was longer (one cost for a job, on both
    sides); the next job holds what the target time allows (4 ms while the view moves, 10 ms at rest) less the time the card owes
    already: the oldest fence still open, held beyond a frame, is time spent, so a card that is behind is given less and not more.

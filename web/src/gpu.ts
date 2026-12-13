@@ -145,8 +145,9 @@ export interface Gpu {
   /** How long the oldest fence open has been open, ms (0: none): the time a card that is behind has held the page's work. */
   behind(): number;
   /** A fence behind all that was sent so far: `landed` says once the GPU has finished it, as the fences are looked at
-   * (`HeldGpu.tick`: once a frame, not by timers). */
-  job(): { landed(): boolean };
+   * (`HeldGpu.tick`: once a frame, not by timers); `ms` is the time from its sending to the look that first saw it signalled (to now while open),
+   * the one clock of a job's cost. */
+  job(): { landed(): boolean; ms(): number };
   /** Once the GPU has finished all that was sent (a job, seen at a tick). */
   done(): Promise<void>;
   /** Time on the GPU what is sent from now till `end`: its ms once the GPU has drawn it, by a timer on the card where it
@@ -332,7 +333,7 @@ export class HeldGpu implements Gpu {
   warmCanvas(name: string): void { this.back.warmCanvas(name); }
   ready(name: string): boolean { return this.back.ready(name); }
   maxLayers(): number { return this.back.maxLayers(); }
-  job(): { landed(): boolean } { return this.back.job(); }
+  job(): { landed(): boolean; ms(): number } { return this.back.job(); }
   /** Look at every open fence once: called at the start of a frame. */
   inFlight(): number { return this.back.inFlight(); }
   behind(): number { return this.back.behind(); }

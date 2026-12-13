@@ -32,7 +32,7 @@ function attach(x: Target | null): Attach | null {
 }
 
 /** A fence the GPU signals once it has done all sent before it, and what waits for it. */
-interface Fence { sync: WebGLSync | null; landed: boolean; at: number; waiting: (() => void)[] }
+interface Fence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[] }
 
 /** A timing under way: the card's query, and what waits for its result. */
 interface Timing { query: WebGLQuery; finish: (ms: number | null) => void }
@@ -220,9 +220,9 @@ class WebGl2 implements Back {
     return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   }
 
-  job(): { landed(): boolean } {
+  job(): { landed(): boolean; ms(): number } {
     const fence = this.send();
-    return { landed: () => fence.landed };
+    return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - fence.at };
   }
 
   inFlight(): number { return this.fences.length; }
@@ -231,12 +231,12 @@ class WebGl2 implements Back {
 
   done(): Promise<void> {
     const fence = this.send();
-    return new Promise(resolve => (fence.landed ? resolve() : fence.waiting.push(resolve)));
+    return new Promise(resolve => (fence.seen !== null ? resolve() : fence.waiting.push(resolve)));
   }
 
   /** A fence behind all that was sent, and the work sent to the card. */
   private send(): Fence {
-    const gl = this.gl, lost = gl.isContextLost(), fence: Fence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), landed: lost, at: performance.now(), waiting: [] };
+    const gl = this.gl, lost = gl.isContextLost(), at = performance.now(), fence: Fence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), at, seen: lost ? at : null, waiting: [] };
     if (lost) return fence;
     gl.flush();
     this.fences.push(fence);
@@ -259,7 +259,7 @@ class WebGl2 implements Back {
       if (gl.getSyncParameter(f.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) break;
       this.fences.shift();
       gl.deleteSync(f.sync);
-      f.landed = true;
+      f.seen = performance.now();
       f.waiting.splice(0).forEach(go => go());
     }
     while (this.timings.length > 0) {
@@ -275,7 +275,7 @@ class WebGl2 implements Back {
   /** The context is lost: every fence and timing open is over and let go without a call to the card (its syncs and queries
    * die with the context, and are not the ones of the context given back), and what waited for them goes on. */
   private lose(): void {
-    for (const f of this.fences.splice(0)) { f.landed = true; f.waiting.splice(0).forEach(go => go()); }
+    for (const f of this.fences.splice(0)) { f.seen = performance.now(); f.waiting.splice(0).forEach(go => go()); }
     for (const t of this.timings.splice(0)) t.finish(null);
     this.timing = false;
   }
