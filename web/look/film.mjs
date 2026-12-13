@@ -111,7 +111,7 @@ const snap = page => page.evaluate(summary);
  * but not taken), with a second `pair` s after each where given (`frame_NN_pair.png`: how the surface moves between two
  * pictures), and one after each of `MONTHS`. The pictures go to `dir` as `frame_NN.png`; each one's labels and numbers
  * are returned, with the sheet's items. */
-async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: named, dir, say, gear }) {
+async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: named, dir, say, gear, off }) {
   await letRun(page);
   await P.reopen(page, `${s.url}/${at}`, 0);
   await page.evaluate(watch);
@@ -126,14 +126,18 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
   }, { label: TOOLS[scene.tool], radius: scene.radius, setting: scene.setting });
   await P.settle(page);
   await page.evaluate(g => window.__ew.setGear(g), gear);
+  // `--off edit`: the blow's ask never reaches the core (answered empty); `--off jolt`: the map is not shaken.
+  if (off === 'edit') await page.evaluate(() => { window.__ew.live.blow = () => window.__ew.god.brushed({ cells: [], changed: false, slain: [] }); });
+  if (off === 'jolt') await page.evaluate(() => { window.__ew.god.shake = () => [0, 0]; });
   const origin = await nowOf(page);
   await holdAt(page, origin);
   await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
-  // A swipe is the hand moving on from the press (`scene.swipe`: the squares it moves by and the ms it takes) in `SWIPE_STEPS` moves, the clock held at each.
+  // A swipe is the hand moving on from the press (`scene.swipe`: the css px it moves by east and south and the ms it takes) in `SWIPE_STEPS` moves, the clock held at each.
   if (scene.swipe) {
+    const px = await page.evaluate(() => window.__ew.god.view.drawnAt[2]);
     for (let k = 1; k <= SWIPE_STEPS; k++) {
       await holdAt(page, origin + k * scene.swipe[2] / SWIPE_STEPS);
-      await page.evaluate(([x, y]) => window.__ew.god.move(x, y), [scene.at[0] + k * scene.swipe[0] / SWIPE_STEPS, scene.at[1] + k * scene.swipe[1] / SWIPE_STEPS]);
+      await page.evaluate(([x, y]) => window.__ew.god.move(x, y), [scene.at[0] + k * scene.swipe[0] / px / SWIPE_STEPS, scene.at[1] + k * scene.swipe[1] / px / SWIPE_STEPS]);
     }
   }
   const out = [], items = [];
@@ -206,7 +210,7 @@ export async function film(out, { set, name, scenes, flags, s, px, scale, say, a
       // (A view whose first picture comes late plays the stroke through the film's times before it: the waves go out
       // only as the clock runs.)
       const shown = still ? (scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1]).map(t => atGear(t, scene.hold, gear)) : times, from = shown[0];
-      const r = await play(s, page, at, scene, mpp, { gear, times: [...evenly(frames, scene.span).map(t => atGear(t, scene.hold, gear)).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, aim: flags.aim, dir, say });
+      const r = await play(s, page, at, scene, mpp, { gear, times: [...evenly(frames, scene.span).map(t => atGear(t, scene.hold, gear)).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, aim: flags.aim, dir, say, off: flags.off });
       writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
       encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
       const local = f => f?.slice(out.length + 1);

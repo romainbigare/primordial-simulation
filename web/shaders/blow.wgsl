@@ -6,12 +6,12 @@
 // z m above the ground `MAP_VIEW_K` z up the screen (the cosine of the camera's 35 degrees) and its shadow `SHADOW_RUN` z south and
 // east. Colours of what covers are linear light, premultiplied; of the boot, the screen's (its atlas is baked lit).
 // - A boot comes down fast and flat, presses the ground and lifts away: the sprite baked from a 3D model (web/textures/bake/boot.py),
-//   its shadow on the ground (the sole's, sharper as it nears, and the long streak of the leg), a dark contact under the sole; the air
-//   it drives out runs over the grass as a ring of pale sheen, and a ring of dust rolls out from the sole's edge and rises.
-// - The finger is never seen: a wave of wind runs along the strip it sweeps and on, turning the grass pale along streaks, with dust
-//   and leaves carried in it.
+//   its shadow on the ground (the sole's, sharper as it nears, and the long streak of the leg), a dark contact under the sole, and the
+//   dust that rolls out from the sole's edge and rises.
+// - The finger is never seen: a front runs along the strip it sweeps, and where it passes the turf is torn up (soil and clods thrown up and
+//   out to both sides, dust rising from them) and leaves and grass stream on behind it.
 // - Soil thrown up (`clods`): lumps of earth with turf, each flying its own arc, spinning, its shadow on the ground, landing and lying
-//   a while; the same for the small puff where a thrown body lands.
+//   a while; where a thrown body falls in water, the same as water, with a ring on the surface (a throw below 0).
 // - Before a blow, only a shadow: the sole's soft shadow where the boot will land, the fingertip's and, while the hand moves, its
 //   track.
 
@@ -61,7 +61,9 @@ const SOIL_RGB = vec3f(0.075, 0.052, 0.036); const TURF_RGB = vec3f(0.045, 0.085
 const LEAF_RGB = vec3f(0.09, 0.1, 0.03); const DRY_LEAF_RGB = vec3f(0.17, 0.11, 0.05);
 // A clod's radius is this many times that of a lump of turf a boot's size throws, so it shows against the boot at the views that hold the boot whole.
 const CLOD_SCALE = 3.0;
-const SHEEN_RGB = vec3f(0.1, 0.12, 0.07);
+const WATER_RGB = vec3f(0.35, 0.42, 0.48);
+// A leaf is drawn this many times the size of a real one so it shows against the strip.
+const LEAF_SCALE = 2.5;
 
 // The boot's fall: it starts this many soles' lengths up, falls under gravity (the height by the square of the time left), rests
 // pressed `REST_S` s and lifts away over `LIFT_S` s, rising `LIFT_SOLES` soles' lengths (accelerating).
@@ -122,8 +124,7 @@ fn boot_z(age: f32, fall: f32, len: f32) -> f32 {
   return LIFT_SOLES * len * l * l;
 }
 
-// What one thing drawn gives a pixel: its light (linear, added) and what it covers (premultiplied, linear).
-struct Seen { light: vec3f, cover: vec4f }
+// What one thing drawn gives a pixel is its cover (premultiplied, linear light).
 
 // The shadow the boot `k` casts on the ground at `rel` (m from its sole's middle): the sole's and the leg's.
 fn boot_shadow(rel: vec2f, len: f32, turn: f32, z: f32, aimed: bool, e: f32) -> f32 {
@@ -167,21 +168,9 @@ fn boot_sprite(rel: vec2f, len: f32, turn: f32, z: f32) -> vec4f {
   return vec4f(c.rgb * c.a, c.a);
 }
 
-// The ring of wind a boot drives over the grass, and the dust that rolls out from its sole's edge, at `rel` from its middle.
-fn boot_air(rel: vec2f, len: f32, turn: f32, age: f32, fall: f32, seed: i32, e: f32, time: f32) -> Seen {
-  var out = Seen(vec3f(0.0), vec4f(0.0));
-  let near = age - 0.4 * fall;
-  if (near < 0.0) { return out; }
-  let q = frame_of(rel, turn);
-  let sd = sole_sd(q, len);
-  let ang = atan2(rel.y, rel.x);
-  // The wind: a band of pale sheen running out from the sole's edge, streaked along its way, strongest as the boot meets the ground.
-  let front = len * (0.1 + 1.7 * (1.0 - exp(-near / 0.55)));
-  let wind = exp(-pow((sd - front) / (0.2 * len + 0.2 * front), 2.0)) * exp(-near / 0.9) * ease(0.0, 0.6 * fall, near);
-  if (wind > 0.003) {
-    let st = noise(vec2f(ang * 14.0 + f32(seed), sd / (0.12 * len) - near * 2.0), NOISE_K + 1).x;
-    out.light += SHEEN_RGB * wind * clamp(0.5 + 0.9 * st, 0.0, 1.4) * 1.5;
-  }
+// The dust a boot drives out: it leaves the sole's edge at the press as a shell that spreads, rises and thins, at `rel` from the sole's middle.
+fn boot_air(rel: vec2f, len: f32, turn: f32, age: f32, fall: f32, seed: i32, e: f32, time: f32) -> vec4f {
+  var out = vec4f(0.0);
   // The dust: it leaves the sole's edge at the press, rises and thins.
   let t = age - fall;
   if (t > 0.0) {
@@ -194,81 +183,61 @@ fn boot_air(rel: vec2f, len: f32, turn: f32, age: f32, fall: f32, seed: i32, e: 
     let shell = exp(-pow((sdd - 0.45 * spread) / (0.5 * spread + 0.5), 2.0));
     let dens = shell * clamp(0.55 + 0.85 * n.x, 0.0, 1.5) * exp(-t / 1.7) * ease(0.0, 0.08, t);
     if (dens > 0.004) {
-      let a = (1.0 - exp(-1.8 * dens)) * 0.6;
-      out.cover = vec4f(lit(DUST_RGB, normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
+      let a = (1.0 - exp(-1.8 * dens)) * 0.45;
+      out = vec4f(lit(DUST_RGB, normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
     }
   }
   return out;
 }
 
-// The fingertip's wind along a strip: at `rel` m from where the strip begins.
-fn gust_air(rel: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32) -> Seen {
-  var out = Seen(vec3f(0.0), vec4f(0.0));
-  let f = frame_of(rel, angle);
-  let wave_s = 0.3;
-  // The front runs along the strip in `wave_s`, then on past its end as the wind goes on.
-  let front = sweep * clamp(age / wave_s, 0.0, 1.0) + 0.6 * throwm * clamp((age - wave_s) / 1.2, 0.0, 1.0);
-  let behind = front - f.x;
-  if (behind < 0.0) { return out; }
-  let spread = wide * (1.5 + 3.0 * clamp(age / 1.5, 0.0, 1.0));
-  let across = exp(-pow(f.y / spread, 2.0));
-  let strength = exp(-age / 1.3) * across * ease(-2.0 * wide, 0.5 * wide, f.x) * ease(0.0, 0.1 * sweep + 2.0, behind) * exp(-behind / (0.5 * sweep + 15.0));
-  if (strength < 0.003) { return out; }
-  let st = noise(vec2f(f.y / (0.7 * wide), (f.x - 40.0 * age) / (5.0 * wide)) + vec2f(f32(seed), 0.0), NOISE_K + 3).x;
-  out.light += SHEEN_RGB * strength * clamp(0.55 + 0.9 * st, 0.0, 1.5) * 1.7;
-  let n = fbm2(vec2f(f.x - 30.0 * age, f.y) / (3.0 * wide) + vec2f(f32(seed), 3.0), NOISE_K + 4, 3);
-  let dens = strength * clamp(0.5 + 0.9 * n.x, 0.0, 1.5);
-  if (dens > 0.01) {
-    let a = (1.0 - exp(-1.6 * dens)) * 0.42;
-    out.cover = vec4f(lit(DUST_RGB, normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
-  }
+// The shadow and the lump of a clod (a ball of earth with turf, or of water where it `wet`) of radius `rc` m at the ground place `g`, `z` m up, turned by `spin`, at the pixel `p`; `r2`..`r4`, `seed` and `i` are its draws. `gone` is how much of it still shows.
+struct Lump { shadow: f32, cover: vec4f }
+fn ball(p: vec2f, g: vec2f, z: f32, rc: f32, spin: f32, r2: f32, r3: f32, r4: f32, seed: i32, i: i32, wet: bool, gone: f32, e: f32) -> Lump {
+  var out = Lump(0.0, vec4f(0.0));
+  // Its shadow: on the ground, laid south-east by its height.
+  let sp = p - (g + SHADOW_RUN * z * vec2f(1.0, 1.0));
+  let sh = length(sp / vec2f(1.15, 0.8)) / (rc * (1.0 + 0.04 * z));
+  out.shadow = (1.0 - ease(0.7, 1.2 + e / rc, sh)) * 0.55 * gone * (1.0 - 0.5 * ease(0.0, 8.0, z)) * select(1.0, 0.3, wet);
+  // The lump: a rough ball, turning.
+  let rel = p - (g - vec2f(0.0, MAP_VIEW_K * z));
+  if (length(rel) > 1.7 * rc + 2.0 * e) { return out; }
+  let l = rot(rel, -spin) / rc;
+  let phi = atan2(l.y, l.x);
+  let shape = 1.0 + 0.22 * sin(3.0 * phi + 6.0 * r2) + 0.14 * sin(5.0 * phi + 9.0 * r3) + 0.08 * sin(9.0 * phi + 4.0 * r4);
+  let rr = length(l) / shape;
+  if (rr > 1.0 + e / rc) { return out; }
+  let nz = noise(l * 3.0 + vec2f(f32(seed % 31), f32(i)), NOISE_K + 5);
+  let h = sqrt(max(1.0 - rr * rr, 0.02)) + 0.18 * nz.x;
+  let nrm = normalize(vec3f(-rot(l, spin) / max(h + 0.4, 0.4) * 0.9 - 0.25 * rot(nz.yz, spin), 1.0));
+  let turf = step(r2, 0.35) * ease(-0.2, 0.6, nrm.y * -1.0 + 0.3 * nz.x);
+  let earth = mix(SOIL_RGB * (0.75 + 0.5 * (0.5 + 0.5 * nz.x)), TURF_RGB * (0.8 + 0.5 * nz.x), turf);
+  let albedo = select(earth, WATER_RGB, wet);
+  let a = (1.0 - ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr)) * gone * select(1.0, 0.7, wet);
+  out.cover = vec4f(lit(albedo, nrm) * a, a);
   return out;
 }
 
-// Leaves and litter carried in the wind of a gust: a few score along the strip, each lifted, turning and carried downwind.
-const LEAVES = 40;
-fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32) -> vec4f {
-  var out = vec4f(0.0);
-  let d = dir_of(angle);
-  let side = vec2f(-d.y, d.x);
-  for (var i = 0; i < rolled(LEAVES); i++) {
-    let r1 = pick(seed, i, 11);
-    let r2 = pick(seed, i, 12);
-    let r3 = pick(seed, i, 13);
-    let r4 = pick(seed, i, 14);
-    let born = 0.3 * r1;
-    let t = age - born - 0.3 * r1;
-    if (t < 0.0 || t > 2.6) { continue; }
-    let start = a0 + d * (sweep * r1) + side * (wide * 2.0 * (r2 - 0.5));
-    let z = (1.0 + 5.0 * r3) * sin(3.14159 * clamp(t / 2.6, 0.0, 1.0));
-    let g = start + d * ((10.0 + 0.1 * throwm) * (0.5 + r4) * t) + side * (2.0 * sin(t * 3.0 + r3 * 6.0));
-    let q = g - vec2f(0.0, MAP_VIEW_K * z);
-    let size = 0.25 + 0.35 * r3;
-    let ang = 6.28 * r2 + t * (4.0 + 6.0 * r4);
-    let l = frame_of(p - q, ang);
-    let ell = length(vec2f(l.x / (size * (0.45 + 0.55 * abs(cos(t * 5.0 + r1 * 6.0)))), l.y / (size * 0.5)));
-    let w = max(size, 1.5 * e);
-    let cover = (1.0 - ease(0.8, 1.0 + 0.5 * e / size, ell)) * (1.0 - ease(1.8, 2.6, t));
-    if (cover > 0.0) {
-      let rgb = mix(LEAF_RGB, DRY_LEAF_RGB, r4) * (0.7 + 0.6 * r3);
-      out = over(vec4f(rgb * cover, cover), out);
-    }
-  }
-  return out;
+// A soft puff of dust of radius `rad` m at the ground place `g`, `z` m up, at the pixel `p`: soil-coloured, lit from the north-west, thin at its edge; `fade` is how much of it shows.
+fn puff(p: vec2f, g: vec2f, z: f32, rad: f32, fade: f32, seed: i32, i: i32) -> vec4f {
+  let rel = p - (g - vec2f(0.0, MAP_VIEW_K * z));
+  if (length(rel) > 1.3 * rad) { return vec4f(0.0); }
+  let n = fbm2(rel / rad * 1.6 + vec2f(f32(seed % 97), f32(i) * 1.3), NOISE_K + 6, 3);
+  let body = 1.0 - ease(0.2, 1.0, length(rel) / rad * (0.8 + 0.4 * n.x));
+  let a = body * fade * 0.55;
+  return vec4f(lit(DUST_RGB, normalize(vec3f(-0.5 * n.yz - 0.3 * rel / rad, 1.0))) * a, a);
 }
 
 // The shadow and the lump of one clod `i` of the rain `k` at the pixel `p`: where it is at `age` s, drawn up the screen by its
-// height, shaded by the sun; its shadow on the ground beside.
-struct Lump { shadow: f32, cover: vec4f }
+// height, shaded by the sun; its shadow on the ground beside. A rain whose throw is below 0 is a splash: water thrown up, its ring (`splash_ring`).
 fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
-  var out = Lump(0.0, vec4f(0.0));
   let c = blow.clod[k];
   let b = blow.clod_b[k];
   let seed = i32(blow.clod_c[k].x);
   let hw = c.z;
   let hl = c.w;
   let ang = b.x;
-  let throwm = b.y;
+  let wet = b.y < 0.0;
+  let throwm = max(b.y, 0.0);
   let age = b.z;
   let life = b.w;
   let size = max(hl, hw) * 2.0;
@@ -280,41 +249,118 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   let r5 = pick(seed, i, 25);
   let r6 = pick(seed, i, 26);
   let t = age - 0.06 * r5;
-  if (t < 0.0) { return out; }
+  if (t < 0.0) { return Lump(0.0, vec4f(0.0)); }
   let s0 = c.xy + rot(vec2f((2.0 * r1 - 1.0) * hl * 0.9, (2.0 * r2 - 1.0) * hw * 0.9), ang);
   var way = s0 - c.xy;
   if (throwm > 0.0) { way = rot(dir_of(ang), (r3 - 0.5) * 0.9); } else { if (length(way) > 0.01) { way = normalize(way); } else { way = dir_of(6.28 * r3); } }
   let vh = select((2.0 + 9.0 * r3) * scale, (6.0 + 22.0 * r3) * (0.4 + 0.1 * throwm / 80.0) * scale, throwm > 0.0);
   let vz = (3.0 + 9.0 * r4) * scale;
-  // The lump leaves the ground, rises and falls; once down it lies where it fell.
+  // The lump leaves the ground, rises and falls; once down it lies where it fell (water falls back into the water).
   let fall = 2.0 * vz / 9.81;
   let tf = min(t, fall);
   let z = max(vz * tf - 4.905 * tf * tf, 0.0);
   let g = s0 + way * vh * (tf - 0.18 * tf * tf / max(fall, 1e-3));
-  let rc = CLOD_SCALE * (0.12 + 0.5 * r6 * r6 + 0.16 * r2) * scale;
-  let gone = 1.0 - ease(0.8 * life, life, t);
-  if (gone <= 0.0) { return out; }
-  // Its shadow: on the ground, laid south-east by its height.
-  let sp = p - (g + SHADOW_RUN * z * vec2f(1.0, 1.0));
-  let sh = length(sp / vec2f(1.15, 0.8)) / (rc * (1.0 + 0.04 * z));
-  out.shadow = (1.0 - ease(0.7, 1.2 + e / rc, sh)) * 0.55 * gone * (1.0 - 0.5 * ease(0.0, 8.0, z));
-  // The lump: a rough ball, turning.
-  let q = g - vec2f(0.0, MAP_VIEW_K * z);
-  let rel = p - q;
-  if (length(rel) > 1.7 * rc + 2.0 * e) { return out; }
-  let spin = 6.28 * r1 + t * (3.0 + 7.0 * r5) * select(1.0, 0.0, t > fall);
-  let l = rot(rel, -spin) / rc;
-  let phi = atan2(l.y, l.x);
-  let shape = 1.0 + 0.22 * sin(3.0 * phi + 6.0 * r2) + 0.14 * sin(5.0 * phi + 9.0 * r3) + 0.08 * sin(9.0 * phi + 4.0 * r4);
-  let rr = length(l) / shape;
-  if (rr > 1.0 + e / rc) { return out; }
-  let nz = noise(l * 3.0 + vec2f(f32(seed % 31), f32(i)), NOISE_K + 5);
-  let h = sqrt(max(1.0 - rr * rr, 0.02)) + 0.18 * nz.x;
-  let nrm = normalize(vec3f(-rot(l, spin) / max(h + 0.4, 0.4) * 0.9 - 0.25 * rot(nz.yz, spin), 1.0));
-  let turf = step(r2, 0.35) * ease(-0.2, 0.6, nrm.y * -1.0 + 0.3 * nz.x);
-  let albedo = mix(SOIL_RGB * (0.75 + 0.5 * (0.5 + 0.5 * nz.x)), TURF_RGB * (0.8 + 0.5 * nz.x), turf);
-  let a = (1.0 - ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr)) * gone;
-  out.cover = vec4f(lit(albedo, nrm) * a, a);
+  let rc = CLOD_SCALE * (0.12 + 0.5 * r6 * r6 + 0.16 * r2) * scale * select(1.0, 0.45, wet);
+  let gone = select(1.0 - ease(0.8 * life, life, t), 1.0 - ease(fall * 0.9, fall, t), wet);
+  if (gone <= 0.0) { return Lump(0.0, vec4f(0.0)); }
+  return ball(p, g, z, rc, 6.28 * r1 + t * (3.0 + 7.0 * r5) * select(1.0, 0.0, t > fall), r2, r3, r4, seed, i, wet, gone, e);
+}
+
+// The ring a splash sends out over the water at `rel` m from where it fell: a thin ring that widens and fades.
+fn splash_ring(rel: vec2f, size: f32, age: f32, e: f32) -> vec4f {
+  let r = size * (0.3 + 1.6 * (1.0 - exp(-age / 0.7)));
+  let a = exp(-pow((length(rel) - r) / (0.1 * r + 1.5 * e), 2.0)) * exp(-age / 1.1) * 0.5;
+  return vec4f(lit(WATER_RGB, vec3f(0.0, 0.0, 1.0)) * a, a);
+}
+
+// The flick's gust, in the frame of its strip (first axis along it, from where it begins; `wave_s` is how long the front takes along it):
+// a front runs along the strip and, where it passes, the turf is torn up: soil and clods are thrown up and out to both sides, a dust
+// rises from them, and leaves and bits of grass stream along behind. Nothing of it stands at a fixed place: each thing has its own
+// place, time and way, so the strip has no edge a screen could show. Under all of it the soil lies turned up (`gouge`), which the core's mark replaces.
+const SPRAY = 56;
+const SPRAY_S = 2.4;
+const LEAVES = 40;
+const GUST_WAVE_S = 0.3;
+// The soil the front turns up as it passes `p` (in the strip's frame: `f`): dark earth of a ragged width, lying where the front has been and thinning with its age.
+fn gouge(f: vec2f, wide: f32, sweep: f32, age: f32, seed: i32, e: f32) -> vec4f {
+  let front = sweep * clamp(age / GUST_WAVE_S, 0.0, 1.0);
+  let n = fbm2(vec2f(f.x, f.y) / (0.9 * wide) + vec2f(f32(seed), 2.0), NOISE_K + 7, 3);
+  let half = wide * (0.42 + 0.35 * n.x);
+  let across = 1.0 - ease(half - 0.25 * wide - e, half + e, abs(f.y));
+  let along = ease(-0.3 * wide, 0.6 * wide, f.x) * ease(-0.2 * wide, 0.4 * wide, front - f.x) * (1.0 - ease(sweep - 0.3 * wide, sweep + 0.5 * wide, f.x));
+  let a = across * along * exp(-age / 6.0) * clamp(0.55 + 0.7 * n.y, 0.0, 1.0) * 0.6;
+  return vec4f(lit(SOIL_RGB * (0.8 + 0.4 * n.x), normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
+}
+
+// The spray at the front at the pixel `p`: clods and puffs of dust. It adds the clods' shadows to `shadow`.
+fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32, shadow: ptr<function, f32>) -> vec4f {
+  var out = vec4f(0.0);
+  let d = dir_of(angle);
+  let side = vec2f(-d.y, d.x);
+  let s = wide / 7.0;
+  let f = frame_of(p - a0, angle);
+  // (Nothing is farther than the strip's ends plus what a piece can fly.)
+  if (f.x < -12.0 * s || f.x > sweep + 30.0 * s + 0.1 * throwm || abs(f.y) > 26.0 * s) { return out; }
+  for (var i = 0; i < rolled(SPRAY); i++) {
+    let r1 = pick(seed, i, 31);
+    let r2 = pick(seed, i, 32);
+    let r3 = pick(seed, i, 33);
+    let r4 = pick(seed, i, 34);
+    let r5 = pick(seed, i, 35);
+    let r6 = pick(seed, i, 36);
+    let t = age - GUST_WAVE_S * r1;
+    if (t < 0.0 || t > SPRAY_S) { continue; }
+    let sgn = select(-1.0, 1.0, r2 > 0.5);
+    let start = a0 + d * (sweep * r1) + side * ((r3 - 0.5) * wide);
+    let ease_out = t - 0.35 * t * t;
+    let g = start + (side * (sgn * (3.0 + 8.0 * r4) * s) + d * ((5.0 + 0.04 * throwm) * (0.5 + r5))) * ease_out;
+    let vz = (3.0 + 9.0 * r6) * s;
+    let fall = 2.0 * vz / 9.81;
+    let tf = min(t, fall);
+    let z = max(vz * tf - 4.905 * tf * tf, 0.0);
+    if (i % 3 == 0) {
+      let rc = CLOD_SCALE * (0.1 + 0.3 * r6 * r6 + 0.1 * r3) * s;
+      let gone = 1.0 - ease(0.6 * SPRAY_S, SPRAY_S, t);
+      let l = ball(p, g, z, rc, 6.28 * r1 + t * (3.0 + 7.0 * r5) * select(1.0, 0.0, t > fall), r2, r3, r4, seed, i, false, gone, e);
+      *shadow = max(*shadow, l.shadow);
+      out = over(l.cover, out);
+    } else {
+      let rad = s * (1.2 + 3.5 * (1.0 - exp(-t / 0.6))) * (0.6 + 0.8 * r3);
+      out = over(puff(p, g, z + 0.5 * t * s, rad, exp(-t / 0.9) * ease(0.0, 0.08, t), seed, i), out);
+    }
+  }
+  return out;
+}
+
+// Leaves and bits of grass carried in the wind behind the front: each leaves the strip as the front passes it, is lifted, turns and is carried on along the way.
+fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32) -> vec4f {
+  var out = vec4f(0.0);
+  let d = dir_of(angle);
+  let side = vec2f(-d.y, d.x);
+  let s = wide / 7.0;
+  let f = frame_of(p - a0, angle);
+  if (f.x < -6.0 * s || f.x > sweep + 40.0 * s + 0.2 * throwm || abs(f.y) > 18.0 * s) { return out; }
+  for (var i = 0; i < rolled(LEAVES); i++) {
+    let r1 = pick(seed, i, 11);
+    let r2 = pick(seed, i, 12);
+    let r3 = pick(seed, i, 13);
+    let r4 = pick(seed, i, 14);
+    let t = age - GUST_WAVE_S * r1;
+    if (t < 0.0 || t > 2.6) { continue; }
+    let start = a0 + d * (sweep * r1) + side * (wide * 2.0 * (r2 - 0.5));
+    let z = (1.0 + 5.0 * r3) * s * sin(3.14159 * clamp(t / 2.6, 0.0, 1.0));
+    let g = start + d * ((8.0 + 0.1 * throwm) * (0.5 + r4) * s * t) + side * (2.0 * s * sin(t * 3.0 + r3 * 6.0));
+    let q = g - vec2f(0.0, MAP_VIEW_K * z);
+    let size = (0.25 + 0.35 * r3) * LEAF_SCALE * s;
+    let ang = 6.28 * r2 + t * (4.0 + 6.0 * r4);
+    let l = frame_of(p - q, ang);
+    let ell = length(vec2f(l.x / (size * (0.45 + 0.55 * abs(cos(t * 5.0 + r1 * 6.0)))), l.y / (size * 0.5)));
+    let cover = (1.0 - ease(0.8, 1.0 + 0.5 * e / size, ell)) * (1.0 - ease(1.8, 2.6, t));
+    if (cover > 0.0) {
+      let rgb = mix(LEAF_RGB, DRY_LEAF_RGB, r4) * (0.7 + 0.6 * r3);
+      out = over(vec4f(rgb * cover, cover), out);
+    }
+  }
   return out;
 }
 
@@ -325,7 +371,6 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   let e = blow.frame.z;
   let time = blow.frame.w;
   var shadow = 0.0;
-  var light = vec3f(0.0);
   var cover = vec4f(0.0);
   var sprite = vec4f(0.0);
   // Before a blow strikes, only its shadow.
@@ -357,9 +402,7 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
     // The dark of the sole against the ground while it is near it.
     let near = 1.0 - ease(0.0, 0.15 * b.z, z);
     shadow = max(shadow, 0.55 * near * shade_of(sole_sd(frame_of(rel, b.w), b.z) - 0.04 * b.z, 0.05 * b.z));
-    let air = boot_air(rel, b.z, b.w, t.x, t.y, i32(t.w), e, time);
-    light += air.light;
-    cover = over(air.cover, cover);
+    cover = over(boot_air(rel, b.z, b.w, t.x, t.y, i32(t.w), e, time), cover);
     let s = boot_sprite(rel, b.z, b.w, z);
     sprite = over(s, sprite);
   }
@@ -367,10 +410,10 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
     let g = blow.gust[k];
     let h = blow.gust_b[k];
     let seed = i32(h.w);
-    let air = gust_air(p - g.xy, g.z, g.w, h.x, h.y, h.z, seed, e);
-    light += air.light;
-    cover = over(air.cover, cover);
+    let f = frame_of(p - g.xy, g.z);
+    cover = over(gouge(f, h.x, g.w, h.z, seed, e), cover);
     cover = over(gust_leaves(p, g.xy, g.z, g.w, h.x, h.y, h.z, seed, e), cover);
+    cover = over(spray_at(p, g.xy, g.z, g.w, h.x, h.y, h.z, seed, e, &shadow), cover);
   }
   for (var k = 0; k < rolled(i32(blow.more.x)); k++) {
     let c = blow.clod[k];
@@ -379,6 +422,7 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
     let scale = clamp(sqrt(size / 30.0), 0.3, 1.8);
     let reach = c.w + c.z + select(34.0 * scale, 90.0 * scale + 0.3 * b.y, b.y > 0.0);
     if (length(p - c.xy) > reach) { continue; }
+    if (b.y < 0.0) { cover = over(splash_ring(p - c.xy, size, b.z, e), cover); }
     let n = select(10, 48, c.w > 0.0);
     for (var i = 0; i < rolled(n); i++) {
       let l = lump_at(p, k, i, e);
@@ -386,15 +430,13 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
       cover = over(l.cover, cover);
     }
   }
-  // What lies on the ground (the shadows) under what covers it, then the light added, then the boot's own picture over all.
+  // What lies on the ground (the shadows) under what covers it, then the boot's own picture over all.
   let dark = vec4f(0.0, 0.0, 0.0, 0.58 * shadow);
   cover = over(cover, dark);
   let a = min(cover.a, 0.95);
   let base = srgb(cover.rgb / max(cover.a, 1e-4)) * a;
-  let glow = min(srgb(light), vec3f(0.95));
-  let shine = min(max(glow.r, max(glow.g, glow.b)), 1.0);
-  var alpha = min(a + (1.0 - a) * shine * 0.9, 0.95);
-  var rgb = min(base * (1.0 - shine) + glow, vec3f(1.0));
+  var alpha = a;
+  var rgb = base;
   rgb = sprite.rgb + (1.0 - sprite.a) * rgb;
   alpha = sprite.a + (1.0 - sprite.a) * alpha;
   if (alpha <= 0.0 && dot(rgb, rgb) <= 0.0) { return vec4f(0.0); }

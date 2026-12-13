@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packs the renders of the giant's boot (boot.html, rendered by boot.cjs) into one atlas, `boot.webp`, and its table, `boot.json`.
+"""Packs the renders of the giant's boot (boot.html and boot_render.js, rendered by boot_pose.cjs) into one atlas, `boot.webp`, and its table, `boot.json`.
 
 Each render is `<dir>/pose_<yaw>.png`: the boot seen by the map's camera (north, down 35 degrees, ground 1:1, a height drawn up the
 screen by its cosine), the toe pointing along the compass heading `yaw`, in a picture of RENDER_W x RENDER_H px of MPP m with the

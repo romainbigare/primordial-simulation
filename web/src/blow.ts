@@ -38,8 +38,6 @@ const CLODS_BASE_S = 2.5, CLODS_PER_M_S = 0.04;
 /** A body that lands raises a small puff of dust and soil, drawn for this long, s; at most this many of the largest bodies do, and
  * none of one smaller than this, m. */
 const THUD_LIFE_S = 2.2, THUDS_MOST = 12, THUD_LEAST_M = 0.6;
-/** A thing thrown into water is tried again at this share of its reach, at most this many times. */
-const LAND_BACK = 0.7, LAND_TRIES = 5;
 /** The streams of a blow's draws: the way the toe points, and what each victim draws. */
 const BOOT_YAW_STREAM = 0x5b01, VICTIM_STREAM = 0x5b02;
 
@@ -63,7 +61,7 @@ export interface BlowHooks {
 type Moment =
   | { is: 'press'; stroke: number; seed: number; at: Point; sizeM: number; turn: number }
   | { is: 'finger'; stroke: number; seed: number; at: Point; way: Point; throwM: number }
-  | { is: 'thud'; stroke: number; seed: number; at: Point; sizeM: number };
+  | { is: 'thud'; stroke: number; seed: number; at: Point; sizeM: number; wet: boolean };
 
 export class Blow {
   private air = new Airborne<Moment>();
@@ -136,18 +134,19 @@ export class Blow {
     ports.slay(victims, t, m.stroke);
     const along = (x: number, y: number) => Math.min(Math.max(((x - from[0]) * m.way[0] + (y - from[1]) * m.way[1]) / Math.max(sweepM, 1e-6), 0), 1);
     /** The thing number `k` standing at (`x`, `y`) m, `lenM` long, is thrown: where it lands, and when it leaves (the wind reaches it as it runs along the strip). */
-    const thrown = (x: number, y: number, lenM: number, k: number): { draw: number; to: Point; leaves: number } => {
+    const thrown = (x: number, y: number, lenM: number, k: number): { draw: number; to: Point; leaves: number; wet: boolean } => {
       const draw = seedOf(m.seed, VICTIM_STREAM, k);
-      return { draw, to: this.landing([x, y], m.way, m.throwM, lenM, draw), leaves: t + GUST_WAVE_S * along(x, y) };
+      const to = this.landing([x, y], m.way, m.throwM, lenM, draw);
+      return { draw, to, leaves: t + GUST_WAVE_S * along(x, y), wet: !this.hooks.landAt([to[0] / sq, to[1] / sq]) };
     };
     const dead = victims.map((v, i) => thrown(v.x, v.y, v.len, i));
     const bodies: BlowBody[] = victims.map((v, i): BlowBody => ({
-      cell: v.cell, group: v.group, root: v.root, x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: 'broken', stroke: m.stroke, seed: dead[i].draw,
+      cell: v.cell, group: v.group, root: v.root, x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: dead[i].wet ? 'drowned' : 'broken', stroke: m.stroke, seed: dead[i].draw,
       flight: flightOf([v.x, v.y], dead[i].to, dead[i].leaves, TURNS_ANIMAL), look: 'animal',
     }));
     trees.forEach((tr, i) => {
       const f = thrown(tr.x, tr.y, tr.heightM, victims.length + i);
-      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: 0, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: 'broken', stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
+      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: 0, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: f.wet ? 'drowned' : 'broken', stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
     });
     ports.lay(bodies);
     const heap: Point = [(from[0] + m.way[0] * m.throwM * 0.78) / sq, (from[1] + m.way[1] * m.throwM * 0.78) / sq];
@@ -156,23 +155,19 @@ export class Blow {
       victims: victims.map((v, i) => ({ cell: v.cell, group: v.group, members: 1, lies: [dead[i].to[0] / sq, dead[i].to[1] / sq] as Point })), to: trees.length ? heap : null,
     });
     this.events.add({ kind: 'clods', stroke: m.stroke, at: [shape.x / sq, shape.y / sq], t0S: t, lifeS: GUST_LIFE_S, size: FINGER_M / 2, seed: m.seed, a: shape.turn, b: sweepM / 2, c: m.throwM });
-    const biggest = bodies.filter(b => b.flight && b.len >= THUD_LEAST_M).sort((a, b) => b.len - a.len).slice(0, THUDS_MOST);
-    for (const b of biggest) this.air.launch({ is: 'thud', stroke: m.stroke, seed: b.seed, at: [b.x / sq, b.y / sq], sizeM: b.len }, b.flight!.t0 + b.flight!.seconds);
+    const wetOf = (b: BlowBody) => b.cause === 'drowned';
+    // (A body that falls in water makes a splash, whatever its size; on land only the large ones thud.)
+    const falls = bodies.filter(b => b.flight && (wetOf(b) || b.len >= THUD_LEAST_M)).sort((a, b) => b.len - a.len).slice(0, THUDS_MOST);
+    for (const b of falls) this.air.launch({ is: 'thud', stroke: m.stroke, seed: b.seed, at: [b.x / sq, b.y / sq], sizeM: b.len, wet: wetOf(b) }, b.flight!.t0 + b.flight!.seconds);
   }
 
-  /** Where a thing at `from` (m) lands: in a fan along the swipe, and on land (a place in the water is drawn nearer: the body
-   * lies at the last land it reaches, or where it stood). */
+  /** Where a thing at `from` (m) lands: in a fan along the swipe, wherever that is (in water it splashes). */
   private landing(from: Point, way: Point, throwM: number, lenM: number, draw: number): Point {
-    const sq = this.hooks.squareM(), light = lightnessOf(lenM), near = unit(draw, 1), side = unit(draw, 2);
-    for (let k = 0; k < LAND_TRIES; k++) {
-      const to = landingOf(from, way, throwM * LAND_BACK ** k, near, side, light);
-      if (this.hooks.landAt([to[0] / sq, to[1] / sq])) return to;
-    }
-    return from;
+    return landingOf(from, way, throwM, unit(draw, 1), unit(draw, 2), lightnessOf(lenM));
   }
 
   /** A body lands at `t`: a puff of dust and soil where it fell. */
   private thud(m: Extract<Moment, { is: 'thud' }>, t: number): void {
-    this.events.add({ kind: 'clods', stroke: m.stroke, at: m.at, t0S: t, lifeS: THUD_LIFE_S, size: Math.max(m.sizeM, 1) / 2, seed: m.seed, a: 0, b: 0, c: 0 });
+    this.events.add({ kind: 'clods', stroke: m.stroke, at: m.at, t0S: t, lifeS: THUD_LIFE_S, size: Math.max(m.sizeM, 1) / 2, seed: m.seed, a: 0, b: 0, c: m.wet ? -1 : 0 });
   }
 }
