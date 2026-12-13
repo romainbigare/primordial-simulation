@@ -70,9 +70,8 @@ Kinds:
 - auto-flag: the page flagged a moment itself. reason: screen-freeze (no frame drawn for gap_ms),
   screen-stuck (no frame for long while the page's thread was free), sim-freeze (the world plays but its
   date did not move), error, console-error, gpu-lost. Some have a picture.
-- detail-load: the page began to load a set of the ground's detail (its photographs and sprites) of side
-  texels a layer, as the view came close or went far; drawn_side: the set drawn meanwhile (0: none);
-  ended_side: a set still loading that this one replaced. detail-done: a set is whole and drawn: layers, mb,
+- detail-load: the page began to load the ground's detail (its photographs and sprites), once when the card
+  opens and again after a lost context, of side texels a layer. detail-done: it is whole and drawn: layers, mb,
   total_ms (from detail-load), fetch_ms (the files' download), page_send_ms (the page's thread sending it to
   the GPU, over some frames). detail-failed: a load failed (text).
 - program: a program of the GPU was made (the browser compiles it). how: draw (a draw needed it at once: the

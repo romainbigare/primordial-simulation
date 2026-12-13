@@ -53,7 +53,7 @@ test('ahead wants plates the camera reaches and view does not, only where it mov
   assert.ok(east, 'a pan to the west brings the plates east of the view');
 });
 
-test('a resident plate whose assets are gone is wanted, not held, so it is drawn again', () => {
+test('a resident plate that is stale is wanted, not held, so it is drawn again', () => {
   const all = P.pyramid(g, sc), view = all.find(p => p.depth === lv.fine), stale = [view];
   const out = P.wants(g, sc, still, () => true, ready, stale, ROOM), w = out.find(v => key(v.at) === key(view));
   assert.equal(w.held, false);

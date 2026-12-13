@@ -1,13 +1,11 @@
 // The plates' slots: which layer of the plate arrays holds which plate, of which version of the world and drawn with
-// which assets; which is whole; which to give up when a new plate needs room. Pure: no GPU, no DOM.
+// which plate of which version of the world; which is whole; which to give up when a new plate needs room. Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
 import { type Grid, type PlateAt, type Squares, overlaps, squaresOfPlate } from './plate-grid';
 
-/** What a slot holds: the plate, the version of the world it is drawn from, the assets it is drawn with (`STALE_ASSETS`:
- * none now alive), the frame it was last shown or made in, and whether it is whole. */
-export interface Slot { at: PlateAt; version: number; assets: number; used: number; whole: boolean }
-/** The assets of a slot a change has made stale: no number of assets alive is this. */
-export const STALE_ASSETS = -1;
+/** What a slot holds: the plate, the version of the world it is drawn from, the frame it was last shown or made in, whether it is whole, and
+ * whether a change of the ground has made it stale (it shows until drawn again). */
+export interface Slot { at: PlateAt; version: number; used: number; whole: boolean; stale: boolean }
 /** What a version takes of a plate's number: the plate's key is below it (`keyOf` of the deepest depth), so one number names
  * a plate of a version. */
 const VERSION_KEY = 2 ** 30;
@@ -35,13 +33,13 @@ export class PlateStore {
     return s && s.whole && s.version >= version && s.at.depth === p.depth && s.at.x === p.x && s.at.y === p.y ? slot! : null;
   }
 
-  /** Whether the whole plate `p` of `version` is drawn with `assets` (and not made stale). */
-  fresh(p: PlateAt, version: number, assets: number): boolean { const slot = this.best(p, version); return slot !== null && this.slots[slot]!.assets === assets; }
+  /** Whether the whole plate `p` of `version` is not stale. */
+  fresh(p: PlateAt, version: number): boolean { const slot = this.best(p, version); return slot !== null && !this.slots[slot]!.stale; }
 
-  /** A slot to draw the plate `p` of `version` with `assets` into, at `frame`: an empty one, else the least recently used that
+  /** A slot to draw the plate `p` of `version` into, at `frame`: an empty one, else the least recently used that
    * is not pinned (and not the whole plate this one replaces, which keeps showing until the new one is whole); null where all are
    * pinned. */
-  take(p: PlateAt, version: number, assets: number, frame: number): number | null {
+  take(p: PlateAt, version: number, frame: number): number | null {
     const shown = this.best(p, version);
     let best = -1;
     for (let i = 0; i < this.slots.length; i++) {
@@ -51,7 +49,7 @@ export class PlateStore {
     }
     if (best < 0) return null;
     if (this.slots[best]) { this.free(best); this.evictions++; }
-    this.slots[best] = { at: p, version, assets, used: frame, whole: false };
+    this.slots[best] = { at: p, version, used: frame, whole: false, stale: false };
     return best;
   }
 
@@ -76,21 +74,16 @@ export class PlateStore {
     });
   }
 
-  /** Mark the whole plates under `under` (squares; null: all) as drawn with assets that are gone: they show until drawn again. */
+  /** Mark the whole plates under `under` (squares; null: all) as stale: they show until drawn again. */
   stale(g: Grid, under: Squares | null): PlateAt[] {
     const out: PlateAt[] = [];
     for (const s of this.slots) {
       if (!s || !s.whole) continue;
       if (under && !overlaps(squaresOfPlate(g, s.at), under)) continue;
-      s.assets = STALE_ASSETS;
+      s.stale = true;
       out.push(s.at);
     }
     return out;
-  }
-
-  /** Mark every slot `outgrown` says the assets of are too small as stale, the plate in hand too: it is drawn with the assets it took, so it comes whole stale and is drawn again. */
-  outgrow(outgrown: (s: Slot) => boolean): void {
-    for (const s of this.slots) if (s && outgrown(s)) s.assets = STALE_ASSETS;
   }
 
   /** Give up every slot of a version before `before`. */

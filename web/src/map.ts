@@ -13,7 +13,7 @@ import { Land } from './land';
 import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
 import type { LivePass } from './live-pass';
-import { detailComing, detailLost, sendDetail } from './detail';
+import { detailLost, sendDetail } from './detail';
 import { Gesture } from './gesture';
 import { Ticks } from './ticks';
 import { cellsInView } from './plate-choice';
@@ -28,7 +28,7 @@ import { lightWater } from './map-jobs';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow } from './map-readback';
-import { current, gridFor, screenOf, staleByDetail } from './map-plan';
+import { current, gridFor, screenOf } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 import { drain, type Steps } from './month-stage';
 
@@ -73,8 +73,8 @@ export class MapView {
       if (g) {
         st.openArrays(g);
         warmLive(g);
-        // A new set of the ground's detail is whole: the plates whose texel needs it are drawn again (an asset: shown at once).
-        sendDetail(g, () => { staleByDetail(st); st.planDue = true; st.invalidate(); }, () => st.redraw());
+        // The ground's detail is whole: the plates wait for no more (an asset: shown at once).
+        sendDetail(g, () => { st.planDue = true; st.invalidate(); }, () => st.redraw());
       }
       st.invalidate();
       return g;
@@ -255,8 +255,8 @@ export class MapView {
     return st.versions.whenShown(waits);
   }
 
-  /** Whether the picture is whole and current: every plate in view at the depth shown is there of the version shown and with the
-   * assets it needs, no version is pending, no fade runs, no plate or ground or detail job is in flight or to come (the loading screen
+  /** Whether the picture is whole and current: every plate in view at the depth shown is there of the version shown and not stale,
+   * no version is pending, no fade runs, no plate or ground job is in flight or to come (the loading screen
    * lifts, and the picture tool takes its picture, only then). What lives in real time, the light of moving water, the animals and
    * the flames, keeps the map composing and its beat jobs running, and is no part of it. The one definition: the gauges, the gesture tool
    * and the device report read it by `unsettled`. */
@@ -268,9 +268,9 @@ export class MapView {
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
       ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
-      ['plate drawing', st.drawing !== null], ['detail', detailComing()],
+      ['plate drawing', st.drawing !== null],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
-      ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id))],
+      ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, p, shown.id))],
     ];
     return waits.filter(([, on]) => on).map(([name]) => name);
   }
