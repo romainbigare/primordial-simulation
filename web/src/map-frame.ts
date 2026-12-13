@@ -9,7 +9,7 @@ import { cover, choose, type Screen } from './plate-choice';
 import { levelsAt, texelM, type Grid } from './plate-grid';
 import { detailFor, detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
-import { keyframe, betweenSoon, releaseCover } from './map-clock';
+import { keyframe, betweenSoon, releaseGenerations } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
 import { landJob, monthStep, moving, sendDraw, sendUpload } from './map-jobs';
 import { pinsOf, planFor, screenOf } from './map-plan';
@@ -58,7 +58,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     spend(BOOK.commit, now - versions.pending!.at); spend(`${BOOK.commit} n`, 1);
     versions.commit(now);
     if (!versions.old) store.retire(versions.shown!.id);
-    releaseCover(st);
+    releaseGenerations(st);
     st.planDue = true;
     replan(st, g, sc);
   }

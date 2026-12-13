@@ -26,8 +26,8 @@ import { frameOf } from './field-window';
 export const COVER_ALPHA = 0.85;
 
 /** A view the cover's marks are decided for (`Vegetation.decide`): the map's corner (css px), a square's css px, the target's pixels and the screen's a css px, the
- * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the textures the marks are decided into (a plate's own; none: the cover's), the moment of the world it is drawn at and what the plate reads of the cover (`record`). */
-export interface CoverView { ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; into?: MarkSet; moment: Moment; cover: CoverRecord }
+ * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the textures the marks are decided into (a plate's own; none: the cover's), the moment of the world it is drawn at what the plate reads of the cover (`record`) and the generation of the live map's month it reads. */
+export interface CoverView { ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; into?: MarkSet; moment: Moment; cover: CoverRecord; land: number }
 /** The marks `Vegetation.decide` decided: what the draw is of, and the bindings it is drawn with. */
 export interface CoverDecision { marks: Marks; binds: NonNullable<Draw['binds']> }
 
@@ -83,7 +83,7 @@ export class Vegetation implements GpuLayer {
    * the map's pass, adding to `waiting` the programs it goes without (textures.ts `decide`): decided again only where
    * what they read changed. What it returns (null: no cover is drawn) is drawn by `drawDecided`, before another decision is made. */
   decide(gpu: Gpu, v: CoverView, waiting: string[]): CoverDecision | null {
-    const { ox, oy, s, d, seen, W, H } = v, laws = this.land?.lawBinds(gpu, v.page, v.moment);
+    const { ox, oy, s, d, seen, W, H } = v, laws = this.land?.lawBinds(gpu, v.page, v.moment, v.land);
     if (!laws) return null;
     const mpp = this.cellM / s;
     // The map's part of the view, on whole device pixels, inside the clip: only the marks of the cells drawn are
@@ -94,7 +94,7 @@ export class Vegetation implements GpuLayer {
     if (x1 <= x0 || y1 <= y0) return null;
     const fire = { ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frameOf(ox * d, oy * d, mpp / d, mpp / seen), [W * d, H * d], v.moment.share) };
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(v.page.depth), land: { ...laws, ...fire }, felling: this.land!.felling.on };
-    const binds = this.marks.decide(gpu, marks, v.cover, waiting, [this.land!.contents(v.moment), this.fire.contents(v.moment), this.trails.contents(v.moment.share)].join('|'), v.into);
+    const binds = this.marks.decide(gpu, marks, v.cover, waiting, [this.land!.contents(v.moment, v.land), this.fire.contents(v.moment), this.trails.contents(v.moment.share)].join('|'), v.into);
     return binds ? { marks, binds } : null;
   }
 

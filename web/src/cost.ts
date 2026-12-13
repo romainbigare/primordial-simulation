@@ -34,6 +34,8 @@ export const BOOK = {
   beatParts: { binds: 'beat binds ms', timer: 'beat timer ms', scratch: 'beat scratch ms', still: 'beat still ms', copy: 'beat copy ms' },
   /** ms of the page's thread in the map's draw of a frame whole, and in the sends of the frame to the card (`HeldGpu.submit`: where a card that is busy makes the thread wait), and the sends the card had not finished when a frame was sent (a count a frame). */
   frame: { draw: 'map draw ms', submit: 'gpu submit ms', flight: 'frames in flight' },
+  /** The generations of what a month publishes that were made (counts; bytes of their textures; the cover's kinds, K, summed over the generations: divide by the count): `Generations`. */
+  generations: { cover: 'cover generations', coverBytes: 'cover generation bytes', coverKinds: 'cover generation kinds', land: 'land generations', landBytes: 'land generation bytes' },
   /** The instances the live layer's programs and the plates drew (counts; HeldGpu.pass). */
   instances: { plates: 'plates instances', members: 'members instances', signs: 'signs instances' } as Record<string, string>,
   /** What a ground job writes for the first time (counts): a tile's first band, a layer of the atlases not written since they were made, a depth of tile not written before. */

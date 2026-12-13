@@ -18,6 +18,7 @@ import { DAY_S, type Moment, between } from './between';
 import { Felling } from './flood-felling';
 import type { CourseFrame } from './flood-course';
 import { BIND, ROLL_LONGEST_M, ROLL_OCTAVES } from './layout';
+import { Generations } from './generations';
 import type { Laws, SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
@@ -41,6 +42,10 @@ const ROLL_SHORTEST_M = ROLL_LONGEST_M / 2 ** (ROLL_OCTAVES - 1);
 /** The points a side of the grid the liquid of a square is looked for at, in the part of the square in view. */
 const LIQUID_GRID = 5;
 
+/** One generation of the live map's month on the card: its table's texture, the rows of it, the melting point, the sea's level and the layer's fade as the table said them, and the wind
+ * (`LandWind.texture` holds its texture). A version names one (`Land.adopt`) and every plate of the version reads that one alone. */
+interface LandGen { id: number; tex: Texture; rows: number; melt: number; sea: number; fade: number; wind: Uint16Array | null }
+
 export class Land {
   /** The page of the ground the live layers over the map read through (map-compose.ts): about the screen, at the depth shown. */
   screen: Page;
@@ -50,8 +55,9 @@ export class Land {
   /** The table's two frames, the latest and under it the frame before (land.wgsl `between_table_rows`): each `TABLE_PLANES`
    * planes of `rows` rows (one frame's `rows`). */
   private data: Float32Array | null = null;
-  private tex: Texture | null = null;
-  private due = false;
+  /** The generations of the month on the card (`adopt`), and the number of the one the screen shows (`show`): the live layers read it. */
+  private readonly gens = new Generations<LandGen>();
+  private shown = 0;
   /** The rows of the table's texture: its planes, then the ponds' levels and fetches. */
   private rows = 0;
   /** The melting point of the frozen cover, K (0: none), and the sea's level, m (the lowest body's), as the table last
@@ -156,7 +162,7 @@ export class Land {
       this.frameSeen = between.frames;
       if (turn) this.flows.turn();
       this.data = both;
-      this.due = true;
+      this.gens.published();
       this.liquid = wet.wet;
       this.wind.set(w, turn);
     };
@@ -172,12 +178,12 @@ export class Land {
   /** The bindings land.wgsl reads on `gpu` in view `look` (`lawBinds` and colour.wgsl's), for a draw whose pixels lie as
    * `frame` says (field-window.ts `frameOf`), reading the ground from `page` (`GroundTiles.pageFor`), or null before the first
    * table. */
-  binds(gpu: Gpu, look: MapLook, frame: number[], page: Page, moment: Moment): Draw['binds'] | null {
-    const laws = this.lawBinds(gpu, page, moment);
-    if (!laws) return null;
+  binds(gpu: Gpu, look: MapLook, frame: number[], page: Page, moment: Moment, gen: number): Draw['binds'] | null {
+    const laws = this.lawBinds(gpu, page, moment, gen), g = this.gens.get(gen);
+    if (!laws || !g) return null;
     const m = this.tiles.map;
-    const read = [this.slopeRead(page.depth), this.melt, BEACH_M, this.fade];
-    return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
+    const read = [this.slopeRead(page.depth), g.melt, BEACH_M, g.fade];
+    return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], g.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
   }
 
   /** The wind the map draws with now (land-wind.ts `now`; null before any came): a picture keeps it beside its moving
@@ -228,32 +234,51 @@ export class Land {
 
   /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles read through `page`, and the table), or null before
    * the first table. */
-  lawBinds(gpu: Gpu, page: Page, moment: Moment): Draw['binds'] | null {
-    if (!this.data) return null;
+  lawBinds(gpu: Gpu, page: Page, moment: Moment, gen: number = this.shown): Draw['binds'] | null {
+    const g = this.gens.get(gen);
+    if (!g) return null;
     const m = this.tiles.map;
-    if (this.tex && this.tex.h !== 2 * this.rows) { gpu.drop(this.tex); this.tex = null; }
-    this.tex ??= gpu.texture('land', m.w, 2 * this.rows, 'rgba32float');
-    if (this.due) timed(BOOK.landParts.table, () => { gpu.write(this.tex!, this.data!); this.due = false; this.written++; });
     const s = this.samples, { flows, floods } = timed(BOOK.landParts.flows, () => this.flows.textures(gpu)), rock = timed(BOOK.landParts.rock, () => this.rock.texture(gpu));
     const felled = timed(BOOK.landParts.felling, () => this.felling.binds(gpu));
     if (felled.sent) this.written++;
     const t = this.tiles.textures(gpu, page), l = this.laws, tm = this.tiles.meta;
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
-      .vec4(this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
+      .vec4(g.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
-      .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
-    return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: this.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => this.wind.current(gpu)), [BIND.windSampler]: 'smooth', ...felled.binds };
+      .vec4(moment.share, moment.worldS / DAY_S, moment.realS, g.rows);
+    return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => this.wind.texture(gpu, g.wind)), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
    * water's motion): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
    * chosen by and the share between the frames (between.ts). */
-  contents(moment: Moment): string { return [this.written + this.flows.written + this.rock.written + this.wind.written, this.tiles.arrivals, this.drawn, moment.share].join(); }
+  contents(moment: Moment, gen: number = this.shown): string { return [gen, this.written + this.flows.written + this.rock.written, this.tiles.arrivals, this.drawn, moment.share].join(); }
+
+  /** The latest generation of the month on `gpu`, made where a table was published since (a version begins on it, map-clock.ts): its table sent whole and its wind's texture made. Its number
+   * (0: no table came yet). */
+  adopt(gpu: Gpu): number {
+    if (!this.data) return 0;
+    return this.gens.adopt(id => {
+      const m = this.tiles.map, data = this.data!, wind = this.wind.now();
+      const g: LandGen = { id, tex: gpu.texture('land', m.w, 2 * this.rows, 'rgba32float'), rows: this.rows, melt: this.melt, sea: this.sea, fade: this.fade, wind };
+      spend(BOOK.generations.land, 1);
+      spend(BOOK.generations.landBytes, 16 * m.w * 2 * this.rows + 2 * (wind?.length ?? 0));
+      timed(BOOK.landParts.table, () => gpu.write(g.tex, data));
+      this.wind.texture(gpu, wind);
+      return g;
+    });
+  }
+
+  /** Give up the generations but those numbered in `keep`. */
+  release(gpu: Gpu, keep: number[]): void { this.gens.release(keep, g => gpu.drop(g.tex)); }
+
+  /** The screen shows the generation `gen` (0: none): the live layers read it. */
+  show(gen: number): void { this.shown = gen; }
 
   stop(gpu: Gpu | null): void {
     this.tiles.stop(gpu);
     if (gpu) {
-      if (this.tex) gpu.drop(this.tex);
+      this.gens.release([], g => gpu.drop(g.tex));
       this.flows.stop(gpu); this.rock.stop(gpu); this.wind.stop(gpu);
     }
     this.felling.stop(gpu);

@@ -5,7 +5,7 @@
 // marks over the map (`draw`), each plant standing up from its foot, drawn from its rendered model.
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
-import { BOOK, timed } from './cost';
+import { BOOK, spend, timed } from './cost';
 import { part, type Steps } from './month-stage';
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { Kinds, half, patchLayer } from './canopy';
@@ -144,6 +144,9 @@ export class CoverMarks {
         id, table: gpu.texture('cover', tw, th, 'rgba32float'), field: gpu.texture('cover', w, h, 'rgba16float', 2 * layers),
         facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds },
       };
+      spend(BOOK.generations.cover, 1);
+      spend(BOOK.generations.coverBytes, 16 * tw * th + 8 * 2 * layers * w * h);
+      spend(BOOK.generations.coverKinds, k?.planes.kinds ?? 0);
       if (k) timed(BOOK.month.coverWrite, () => { gpu.write(gen.table, this.laid.sheet); gpu.write(gen.field, this.halves!); });
       return gen;
     });

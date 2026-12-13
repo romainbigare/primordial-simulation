@@ -20,7 +20,7 @@ export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data
 /** How a draw reads the map: the camera (css px a square, the map's corner), the page of ground tiles the live map's ground is read from
  * (`GroundTiles.pageFor`; null where the map has no ground), the moment of the
  * world it is drawn at (a plate's slices all read the one the version gives: its share, its real time and the time its fire stands at). */
-export interface Reading { cam: Camera; page: Page | null; moment: Moment; cover: CoverRecord | null }
+export interface Reading { cam: Camera; page: Page | null; moment: Moment; cover: CoverRecord | null; land: number }
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
  * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). Where the target has
@@ -36,7 +36,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
   // Each copy is drawn over the part of the target it covers, so what a pixel reads of its place (`frameOf`) never
   // runs over more than the target's pixels.
   const frames = xs.map((_, c) => frameOf(edge(c), oy * k, mpp, seen));
-  const lands = frames.map(f => (st.land && reading.page ? st.land.binds(gpu, look, f, reading.page, moment) : undefined));
+  const lands = frames.map(f => (st.land && reading.page ? st.land.binds(gpu, look, f, reading.page, moment, reading.land) : undefined));
   const live = lands[0] && under;
   const { into, clear, clip: part, data } = target;
   if (data) gpu.pass(data, [0, 0, 0, 0], part).end();

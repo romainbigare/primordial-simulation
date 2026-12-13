@@ -25,10 +25,11 @@ export function waterLive(st: MapState): boolean {
 
 /** The share the plates of the version shown are drawn at, told to the clock for the layers that read it (`between.show`): null
  * where the blend is done and no fade runs, the clock's own share; and the time its fire stands at, told to the fire (the flames' veil over
- * what the front crossed since). */
+ * what the front crossed since) and the generation of the month it reads, told to the live map (the live layers read it). */
 export function showShare(st: MapState): void {
   const v = st.versions.shown;
   if (st.fire) st.fire.grounded = v?.fireMs ?? null;
+  st.land?.show(v?.land ?? 0);
   between.show(!v || (v.share >= 1 && !between.running()) ? null : drawShare(v));
 }
 
@@ -76,21 +77,23 @@ function catchUp(st: MapState): void {
   if (!v || versions.pending || !st.grid) return;
   const swept = st.catchup.tick(performance.now(), screenMs(st));
   if (!swept) return;
-  const next = versions.begin(v.frames, v.share, v.look, FADE_LEAST_MS, scene.ms(), v.cover);
+  const next = versions.begin(v.frames, v.share, v.look, FADE_LEAST_MS, scene.ms(), v.cover, v.land);
   st.store.carry(st.grid, swept, v.id, next.id);
 }
 
 /** Begin a version of the world's frames at `share` in the look now, its fire at the scene time now and its cover the latest generation published (a month's publish and the version that shows it are one step: every plate of the version reads that generation), coming in over the last in `fadeMs`: it draws every plate, so squares swept before it are drawn by it. */
 function beginVersion(st: MapState, share: number, fadeMs: number): void {
-  const cover = st.gpu && st.layer ? st.layer.adopt(st.gpu) : 0;
-  st.versions.begin(between.frames, share, st.lookKey(), fadeMs, scene.ms(), cover);
-  releaseCover(st);
+  const cover = st.gpu && st.layer ? st.layer.adopt(st.gpu) : 0, land = st.gpu && st.land ? st.land.adopt(st.gpu) : 0;
+  st.versions.begin(between.frames, share, st.lookKey(), fadeMs, scene.ms(), cover, land);
+  releaseGenerations(st);
   st.catchup.clear();
 }
 
-/** Give up the generations of the cover that no version able to draw plates reads (the shown and the pending): at most two are on the card. */
-export function releaseCover(st: MapState): void {
-  if (st.gpu && st.layer) st.layer.release(st.gpu, st.versions.covers());
+/** Give up the generations of the cover and of the live map's month that no version able to draw plates reads (the shown and the pending): at most two of each are on the card. */
+export function releaseGenerations(st: MapState): void {
+  if (!st.gpu) return;
+  st.layer?.release(st.gpu, st.versions.held('cover'));
+  st.land?.release(st.gpu, st.versions.held('land'));
 }
 
 /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), the layer's next step where it

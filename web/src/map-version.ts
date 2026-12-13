@@ -1,5 +1,5 @@
 // The versions of the world the plates are drawn of: a version is the world's frame, the share of the blend between that frame
-// and the one before (a keyframe, between.ts), the look, the scene time its fire stands at (what the ground draws of a burn) and the generation of the cover it reads (a plate is a function of its place and its version, never of what is published while it is drawn).
+// and the one before (a keyframe, between.ts), the look, the scene time its fire stands at (what the ground draws of a burn) and the generations of the cover and of the live map's month it reads (a plate is a function of its place and its version, never of what is published while it is drawn).
 // A month's keyframe, a look and a catch-up of the ground (ground-catchup.ts) are all versions: a catch-up draws only the plates its swept squares lie under and carries the rest over. Plates of one version are all of one moment, so the screen is never
 // a patchwork of two months. A new version is drawn in the background while the screen shows the last whole; it is committed
 // once every cell in view has a source of it at most one level too soft, and a world change then comes in over the last by one
@@ -9,8 +9,8 @@ import { schedule } from './schedule';
 import { between } from './between';
 
 /** One version: its number (they grow), the world's frames it is of (`between.frames`), the share of the blend it is drawn
- * at, the look, the scene time its fire stands at (ms), the generation of the cover it is drawn from (`GpuLayer.adopt`) and when it began (performance.now, ms). */
-export interface Version { id: number; frames: number; share: number; look: string; fireMs: number; cover: number; at: number }
+ * at, the look, the scene time its fire stands at (ms), the generations of the cover (`GpuLayer.adopt`) and of the live map's month (`Land.adopt`) it is drawn from, and when it began (performance.now, ms). */
+export interface Version { id: number; frames: number; share: number; look: string; fireMs: number; cover: number; land: number; at: number }
 
 /** The longest the world's next frame waits for the map to show the last, ms (`Versions.shown`): a card too slow to commit
  * it in this time shows it when it can. */
@@ -33,16 +33,16 @@ export class Versions {
   /** The version the plates are drawn of now: the pending one, else the shown. */
   get current(): Version | null { return this.pending ?? this.shown; }
 
-  /** The generations of the cover the versions that can draw plates read: the shown and the pending. */
-  covers(): number[] { return [this.shown, this.pending].filter((v): v is Version => v !== null).map(v => v.cover); }
+  /** The generations of one kind (`cover`, `land`) the versions that can draw plates read: the shown and the pending. */
+  held(kind: 'cover' | 'land'): number[] { return [this.shown, this.pending].filter((v): v is Version => v !== null).map(v => v[kind]); }
 
   /** The numbers of the versions alive: shown, pending, old. */
   alive(): number[] { return [this.shown, this.pending, this.old].filter((v): v is Version => v !== null).map(v => v.id); }
 
-  /** Begin drawing a version of the world's frames `frames` at `share` in `look`, its fire standing at scene time `fireMs`, drawn from generation `cover` of the cover, which comes in over the last in `fadeMs`
+  /** Begin drawing a version of the world's frames `frames` at `share` in `look`, its fire standing at scene time `fireMs`, drawn from generation `cover` of the cover and `land` of the live map's month, which comes in over the last in `fadeMs`
    * (0: at once). One begun before is let go: its plates are never shown. */
-  begin(frames: number, share: number, look: string, fadeMs: number, fireMs: number, cover: number): Version {
-    this.pending = { id: ++this.issued, frames, share, look, fireMs, cover, at: performance.now() };
+  begin(frames: number, share: number, look: string, fadeMs: number, fireMs: number, cover: number, land: number): Version {
+    this.pending = { id: ++this.issued, frames, share, look, fireMs, cover, land, at: performance.now() };
     this.fadeMs = fadeMs;
     return this.pending;
   }
