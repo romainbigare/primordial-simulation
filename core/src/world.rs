@@ -20,7 +20,7 @@ pub struct Counters {
     /// to zero: mol, and J
     #[serde(skip)]
     pub rounded: [f64; 2],
-    /// Cover that died, kg, by cause (`life::LACK` to `FLAME`)
+    /// Cover that died, kg, by cause (`life::LACK` to `CRUSHED`)
     #[serde(skip)]
     pub cover_lost: [f64; crate::life::DEATHS],
     /// The flows of the cover's budget, J, + into the cover (`cover::BUDGET`)
@@ -29,7 +29,7 @@ pub struct Counters {
     /// The flows of the seeds, kg (`cover::SEED_FLOWS`)
     #[serde(skip)]
     pub seeds: [f64; crate::cover::SEED_FLOWS.len()],
-    /// Takers that died, members, by cause (`life::LACK` to `FLAME`)
+    /// Takers that died, members, by cause (`life::LACK` to `CRUSHED`)
     #[serde(skip)]
     pub takers_died: [f64; crate::life::DEATHS],
     /// Takers that walked to other cells (`fauna::send`): the members sent, and the living mass of all that walked about

@@ -20,6 +20,7 @@ mod impact;
 mod rain;
 mod scour;
 mod shape;
+mod slay;
 mod surge;
 mod wrack;
 
@@ -92,6 +93,11 @@ pub enum Act {
     /// less toward its edge, over a storm (`Config::edit_storm_days`); what the ground does not take runs over the land
     /// in time (`World::begin_rain`, `course`); then the flood path (`World::flood`)
     Rain { radius_m: f64, depth_m: f64 },
+    /// `members` members of group `group` of the takers of the cell under the place, who stood there, die (`World::slay_members`,
+    /// `fauna::Toll::Members`: at most all the group holds): crushed where they stand (`life::CRUSHED`, a boot), or, with
+    /// `lies`, broken (`life::BROKEN`) and thrown to the place `lies` (squares), their remains carried to the cell under
+    /// it (`World::carry`, a finger)
+    Slay { group: u8, members: f64, lies: Option<[f64; 2]> },
 }
 
 /// An edit: what it does (`act`) to the cell under its place, in squares from the map's north-west corner (x east, y
@@ -143,6 +149,7 @@ impl Edit {
             Act::Move { radius_m, depth_m, to, heap_radius_m } => {
                 finite(&[radius_m, depth_m, to[0], to[1], heap_radius_m]) && radius_m >= 0.0 && heap_radius_m >= 0.0
             }
+            Act::Slay { members, lies, .. } => finite(&[members]) && members >= 0.0 && lies.is_none_or(|p| finite(&p)),
         };
         finite(&self.place) && act
     }
@@ -181,6 +188,10 @@ impl Edit {
             Act::Ground { radius_m, height_m, .. } => {
                 format!("the ground within {radius_m} m of a place in cell {i} raised by {height_m} m at its middle")
             }
+            Act::Slay { group, members, lies } => match lies {
+                Some(at) => format!("{members} members of group {group} of the takers of cell {i} broken and thrown to {at:?}"),
+                None => format!("{members} members of group {group} of the takers of cell {i} crushed"),
+            },
         };
         format!("{what}{}", if done { "" } else { ": nothing done" })
     }
@@ -350,6 +361,7 @@ impl World {
             }
             Act::Surge { .. } | Act::Rain { .. } => self.course_of(e).is_some_and(|c| self.finish(c)),
             Act::Heat { radius_m, joules_m2 } => self.heat(Brush { centre: e.place, radius_m }, joules_m2),
+            Act::Slay { group, members, lies } => self.slay_members(i, e.place, (group, members), lies),
             // (Made with those beside it: `World::edit`, `World::shape`.)
             Act::Ground { .. } => false,
         }

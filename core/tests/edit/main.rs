@@ -2,6 +2,7 @@
 //! it raised and lowered, booked from the outside node, and the samples built again over it when the edits settle.
 
 mod basins;
+mod blows;
 mod copies;
 mod deluges;
 mod impacts;

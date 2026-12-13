@@ -3,6 +3,7 @@
 
 mod body;
 mod eating;
+mod harm;
 mod hunting;
 mod prey;
 mod support;

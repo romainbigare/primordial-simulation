@@ -2,7 +2,8 @@
 //! flame that catches those that cannot outrun it, a flood that drowns those it stands deeper than. Every such harm
 //! goes through `slay`, the one way members die without the month's causes: of each group a share of its members die,
 //! whole members drawn below `N_WHOLE`, each with its share of the group's amounts and of its slot's heat (`Fauna::remove`);
-//! the slot a harm empties is emptied as the month's is (`Fauna::tidy`). `slay` books nothing: the caller gives what
+//! the slot a harm empties is emptied as the month's is (`Fauna::tidy`). A harm that hits where it stands over a group
+//! names how many it kills (`Toll::Members`), not a share. `slay` books nothing: the caller gives what
 //! died (`Dead`) to the ground by the books it keeps (the store's, for an edit of the world; the chunk's, for a law that
 //! runs on the pool), and counts it (`Dead::count`).
 
@@ -13,7 +14,7 @@ use crate::rng::{mix, Rng, Stream};
 use crate::{Counters, World};
 use serde::Serialize;
 
-/// What strikes the takers of cell `cell`: its cause (`life::DEATHS`: `BROKEN`, `FLAME`, `DROWNED`) and the number that
+/// What strikes the takers of cell `cell`: its cause (`life::DEATHS`: `BROKEN`, `CRUSHED`, `FLAME`, `DROWNED`) and the number that
 /// keeps one harm's draws apart from another's of the same cause on the same cell in a month (an edit's place; 0 for a
 /// law of the month).
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +70,17 @@ impl Dead {
     }
 }
 
+/// How many members of a group a harm kills (`slay`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Toll {
+    /// This share of the group's members: a binomial draw from the blow's own stream below `N_WHOLE` members, else the
+    /// share of them (a blast, a flame and a flood hit the members standing evenly over the land they cover).
+    Share(f64),
+    /// This many members, a real count, at most all the group holds, with no draw (a boot or a finger hits the members
+    /// under it, which the page's walk names).
+    Members(f64),
+}
+
 /// The members of group `group` (`GROUPS`: slot `group` % `FS`, the young from `FS` on) of starting kind `root` that a
 /// harm of cause `cause` killed in cell `cell`, for the page (`Counters::taker_slain`); `lies`, the place in squares
 /// from the map's north-west corner where their bodies lie (carried by the flood that drowned them or by the flick that
@@ -89,15 +101,16 @@ fn cause_name<S: serde::Serializer>(cause: &u8, out: S) -> Result<S::Ok, S::Erro
     out.serialize_str(match *cause {
         crate::life::FLAME => "flame",
         crate::life::DROWNED => "drowned",
+        crate::life::CRUSHED => "crushed",
         _ => "broken",
     })
 }
 
-/// Of each group of `f` (the takers of `blow.cell`) the share `share(f, g)` of its members (at most all) die: below `N_WHOLE`
-/// members the dead are a draw (a binomial from the blow's own stream), else the share of them; a count is never rounded
-/// up. Each takes its share of the group's amounts and of its slot's heat (`Fauna::remove`); a slot left with no members
+/// Of each group of `f` (the takers of `blow.cell`) the toll `toll(f, g)` of its members (at most all) die: of a `Share`, below
+/// `N_WHOLE` members the dead are a draw (a binomial from the blow's own stream), else the share of them; of `Members`, that
+/// many; a count is never rounded up. Each takes its share of the group's amounts and of its slot's heat (`Fauna::remove`); a slot left with no members
 /// is emptied, its leavings with the dead (`Fauna::tidy`). Returns what died; the caller books it.
-pub fn slay(chem: &Chemistry, p: &Parts, f: &mut Fauna, blow: &Blow, share: impl Fn(&Fauna, usize) -> f64) -> Dead {
+pub fn slay(chem: &Chemistry, p: &Parts, f: &mut Fauna, blow: &Blow, toll: impl Fn(&Fauna, usize) -> Toll) -> Dead {
     let sub = sub(p);
     let mut dead = Dead {
         cell: blow.cell,
@@ -109,11 +122,17 @@ pub fn slay(chem: &Chemistry, p: &Parts, f: &mut Fauna, blow: &Blow, share: impl
     };
     for g in 0..GROUPS {
         let n = f.n[g];
-        let share = if n > 0.0 { share(f, g).clamp(0.0, 1.0) } else { 0.0 };
-        if share <= 0.0 {
+        if n <= 0.0 {
             continue;
         }
-        let killed = if n < N_WHOLE { blow.draws(g).binomial(n as u32, share) as f64 } else { n * share };
+        let killed = match toll(f, g) {
+            Toll::Share(share) => match share.clamp(0.0, 1.0) {
+                share if share <= 0.0 => 0.0,
+                share if n < N_WHOLE => blow.draws(g).binomial(n as u32, share) as f64,
+                share => n * share,
+            },
+            Toll::Members(members) => members.max(0.0).min(n),
+        };
         if killed <= 0.0 {
             continue;
         }
@@ -132,16 +151,16 @@ pub fn slay(chem: &Chemistry, p: &Parts, f: &mut Fauna, blow: &Blow, share: impl
 }
 
 impl World {
-    /// Of the takers of cell `i`, the members a harm of `cause` kills by `share` (`slay`; `edit`: `Blow::edit`), their
+    /// Of the takers of cell `i`, the members a harm of `cause` kills by `toll` (`slay`; `edit`: `Blow::edit`), their
     /// remains and heat given from the cell's life to its ground (`contract::died_at`). Returns what died, not yet
     /// counted (`Dead::count`: a flood counts it once it knows where the bodies lie). None where it killed none.
-    pub(crate) fn slay_in(&mut self, i: usize, (cause, edit): (u8, u64), share: impl Fn(&Fauna, usize) -> f64) -> Option<Dead> {
+    pub(crate) fn slay_in(&mut self, i: usize, (cause, edit): (u8, u64), toll: impl Fn(&Fauna, usize) -> Toll) -> Option<Dead> {
         let p = Parts::of(&self.chem)?;
         if !self.life.cells[i].fauna.any() {
             return None;
         }
         let blow = Blow::on(self, i, cause, edit);
-        let dead = slay(&self.chem, &p, &mut self.life.cells[i].fauna, &blow, share);
+        let dead = slay(&self.chem, &p, &mut self.life.cells[i].fauna, &blow, toll);
         if dead.all() <= 0.0 {
             return None;
         }
@@ -152,7 +171,7 @@ impl World {
     /// The takers of cell `i` that die under a brush's edit: `share` of its land lies under it (`edit`: its place's number,
     /// `Blow::edit`), every member of any group on that share dies, of `cause`; counted at once (`Dead::count`).
     pub(crate) fn slay_under(&mut self, i: usize, (cause, edit): (u8, u64), share: f64) {
-        if let Some(dead) = self.slay_in(i, (cause, edit), |_, _| share) {
+        if let Some(dead) = self.slay_in(i, (cause, edit), |_, _| Toll::Share(share)) {
             dead.count(&mut self.counts, None);
         }
     }

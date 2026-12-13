@@ -23,8 +23,8 @@ use std::path::Path;
 use std::time::Duration;
 use tally::YearTally;
 
-/// Causes of death in the order of the core's constants (`life::LACK` .. `life::FLAME`).
-const CAUSES: [&str; pcore::life::DEATHS] = ["lack", "phase", "spent", "taken", "broken", "age", "drowned", "flame"];
+/// Causes of death in the order of the core's constants (`life::LACK` .. `life::CRUSHED`).
+const CAUSES: [&str; pcore::life::DEATHS] = ["lack", "phase", "spent", "taken", "broken", "age", "drowned", "flame", "crushed"];
 
 /// The time the shell has spent in the run so far: in each pass of the month (`Pass::ALL`, in their order) and last in
 /// the tape itself (`TAPE`). The recorder reads no clock; the shell measures and hands the totals in.

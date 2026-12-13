@@ -2,7 +2,7 @@
 //! share die unless they outrun its front, the same one way members die from outside (`fauna::slay`).
 
 use super::{wind_at, Burning};
-use crate::fauna::{flight, mm, slay, Blow, Dead, Fauna};
+use crate::fauna::{flight, mm, slay, Blow, Dead, Fauna, Toll};
 use crate::life::{Chunk, Parts, FLAME};
 use crate::World;
 
@@ -17,7 +17,7 @@ pub(super) fn caught(w: &World, d: &mut Chunk, p: &Parts, i: usize, (burnings, t
     let mm = mm(&w.chem, p);
     let share = |f: &Fauna, g: usize| {
         let run = flight(w, p, f, (g, &mm), t);
-        fronts.iter().filter(|(_, front)| front.is_none_or(|speed| run < speed)).map(|(share, _)| share).sum()
+        Toll::Share(fronts.iter().filter(|(_, front)| front.is_none_or(|speed| run < speed)).map(|(share, _)| share).sum())
     };
     let dead = slay(&w.chem, p, f, &Blow::on(w, i, FLAME, 0), share);
     dead.count(counts, None);

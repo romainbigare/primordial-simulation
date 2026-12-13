@@ -1670,12 +1670,18 @@ its own mass):
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).
 - **Harm from outside** (`fauna::slay`, `fauna/harm.rs`): the one way members die other than by the month's causes. Of
-  each group a share of its members die, whole members drawn below `N_WHOLE` by a keyed binomial (never rounded up),
-  each with its share of the group's amounts and of its slot's heat (`Fauna::remove`, as a kill's); a slot left empty is
+  each group a toll of its members die (`Toll`): a `Share`, whole members drawn below `N_WHOLE` by a keyed binomial
+  (never rounded up), or `Members(k)`, exactly `k` of them with no draw, at most all the group holds (a harm that hits
+  where it stands, whose members the page's walk names: `Act::Slay`, below). Each dead member goes with its share of the group's amounts and of its slot's heat (`Fauna::remove`, as a kill's); a slot left empty is
   emptied (`Fauna::tidy`). The caller books the dead to its ground by its own books: the store's for an edit
   (`contract::died_at`), the chunk's for the flames (3c). They are counted in `Counters::takers_died` by cause and
-  recorded for the page (`Counters::taker_slain`). Impacts and blasts (`BROKEN`) and floods (`DROWNED`) are in the
-  edits (0); flames (`FLAME`) in 3c.
+  recorded for the page (`Counters::taker_slain`: the record says where the bodies lie, `lies`, none where they lie in
+  their cell). Impacts and blasts (`BROKEN`) and floods (`DROWNED`) are in the edits (0); flames (`FLAME`) in 3c.
+- **A boot and a finger** (`Act::Slay`, `edit/slay.rs`): of the takers of the cell under its place, the `members` of one
+  group die (`Toll::Members`; the page's walk knows which members stand under the tool, the core how many of the group
+  live there). A boot crushes them where they stood (`CRUSHED`). A finger breaks them (`BROKEN`) and throws them: with
+  `lies`, the place they land at, their remains and heat go on from their cell's ground to the ground of the cell under
+  `lies` (`World::carry`, as a flood's wrack, both sides booked) and the record says where they lie.
 - **Mutation and the slot rule** (`fauna::lodge`, `life::kin`): a month's newborns are one packet with the slot's genes
   after one mutation. It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
   one: empty, else the one most in deficit (`Fauna::net` < 0; not its own, nor one whose newborns wait), whose members
