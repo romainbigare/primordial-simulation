@@ -85,9 +85,6 @@ fn animal_texel(b: CellBox, uv: vec2f, g: f32, sharp: bool) -> vec4f {
 struct AnimalSeen { rgb: vec3f, a: f32, shade: f32 }
 fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen { return animal_seen_in(q, len, e, ent, cell, 0.0); }
 
-// The first cell of animal `ent`'s dead pose (the last pose baked, web/textures/bake/animals.cjs): the cells from it on show it lying on its side.
-fn animal_dead_k(ent: i32) -> i32 { return pose_first(ent, POSE_DEAD) * ANIMAL_HEADINGS; }
-
 // The same of an animal whose lowest `sunk` m lie under liquid: its sprite's cover is cut that far up from the lowest edge of its
 // silhouette (the liquid's own colour, already on the screen, shows through), the wet fur above the cut a little darker. A lying
 // animal casts the shadow of its thickness, not of its standing height.

@@ -9,8 +9,8 @@
 //          stride (a dead body: the rate it turns at, radians a second), its length (m)
 //   12-15  how much of it shows, its code (`animal * ANIMAL_CODE + cause * CAUSE_CODE + pose`), how far its decay has gone (0..1), and
 //          the time it appeared (wrapped real seconds; a dead body)
-import { ANIMAL_CODE, CAUSE_CODE, GRAZE_CYCLES, GRAZE_HELD, GRAZE_UNITS, KEY_TEXELS, SWAY_GRAZE_CYCLES, SWAY_GRAZE_DIP, SWAY_LIE_CYCLES, SWAY_LIE_DIP, SWAY_STAND_CYCLES, SWAY_STAND_DIP } from './layout';
-import { LIVE_WRAP_S, clipKey, liveDiff, liveS } from './live-time';
+import { ANIMAL_CODE, CAUSE_CODE, GRAZE_CYCLES, GRAZE_HELD, GRAZE_UNITS, KEY_TEXELS, REAL_WRAP_S, SWAY_GRAZE_CYCLES, SWAY_GRAZE_DIP, SWAY_LIE_CYCLES, SWAY_LIE_DIP, SWAY_STAND_CYCLES, SWAY_STAND_DIP } from './layout';
+import { clipKey, liveDiff, liveS } from './live-time';
 import { MotionKey, Pose } from './walk/walk-types';
 
 /** The floats of a key. */
@@ -48,7 +48,7 @@ export function packDead(out: Float32Array, d: DeadKey, cellM: number, nowS: num
   out[4] = d.v[0]; out[5] = d.v[1]; out[6] = c.t0; out[7] = c.t1;
   // (The shader's heading is a vector east and south; a body lies by its angle clockwise from north.)
   out[8] = d.angle + d.turn * moved - Math.PI / 2; out[9] = d.draw; out[10] = d.turn; out[11] = d.lengthM;
-  out[12] = 1; out[13] = d.animal * ANIMAL_CODE + d.cause * CAUSE_CODE + Pose.Dead; out[14] = d.decay; out[15] = liveS(Math.max(d.bornS, nowS - LIVE_WRAP_S / 4) * 1000);
+  out[12] = 1; out[13] = d.animal * ANIMAL_CODE + d.cause * CAUSE_CODE + Pose.Dead; out[14] = d.decay; out[15] = liveS(Math.max(d.bornS, nowS - REAL_WRAP_S / 4) * 1000);
   return c.dueS;
 }
 
@@ -67,14 +67,14 @@ export function keyLooks(row: Float32Array, out: KeyLooks): KeyLooks {
  * does not sway. None for a pose that walks. */
 export function swayRate(pose: Pose, grazing: boolean): number {
   const [dip, cycles] = pose === Pose.HeadDown && !grazing ? [SWAY_GRAZE_DIP, SWAY_GRAZE_CYCLES] : pose === Pose.Stand ? [SWAY_STAND_DIP, SWAY_STAND_CYCLES] : pose === Pose.Lie ? [SWAY_LIE_DIP, SWAY_LIE_CYCLES] : [0, 0];
-  return (dip * 2 * Math.PI * cycles) / LIVE_WRAP_S;
+  return (dip * 2 * Math.PI * cycles) / REAL_WRAP_S;
 }
 
 /** The real time, s, the head of a grazing body (its draw `draw` where its gait's phase would be) next changes frame after `t`: the next end of a
  * hold of its round (lib/herd_poses.wgsl `graze_level`). */
 export function nextGrazeS(draw: number, t: number): number {
-  const round = (GRAZE_CYCLES * (liveS(t * 1000))) / LIVE_WRAP_S + draw, at = (round - Math.floor(round)) * GRAZE_UNITS;
+  const round = (GRAZE_CYCLES * (liveS(t * 1000))) / REAL_WRAP_S + draw, at = (round - Math.floor(round)) * GRAZE_UNITS;
   let end = 0;
   for (const held of GRAZE_HELD) { end += held; if (end > at) break; }
-  return t + ((end - at) * LIVE_WRAP_S) / (GRAZE_CYCLES * GRAZE_UNITS);
+  return t + ((end - at) * REAL_WRAP_S) / (GRAZE_CYCLES * GRAZE_UNITS);
 }
