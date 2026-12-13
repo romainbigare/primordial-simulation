@@ -15,7 +15,7 @@
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
 // page's script. With no `--page` it takes the live page's own text (fetched by the phone, so main as deployed); with
 // `--page FILE` it pushes that built page (web/dist/index.html) to the phone and runs it from the live site's address,
-// so its textures and ew.wasm come from the live site. The world is the owner's (docs/workflow.md 4): seed 1, size 32,
+// so its textures come from the live site; its own ew.wasm (beside it) is pushed too, as the live one may differ. The world is the owner's (docs/workflow.md 4): seed 1, size 32,
 // band 20,65, the takers from year 10, year 20.
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
@@ -398,7 +398,7 @@ async function main() {
     }
     snap = join(dir, readdirSync(dir).filter(f => /^snap_.*\.bin\.gz$/.test(f)).sort().pop());
   }
-  const worldBytes = readFileSync(snap), pageBytes = pageFile && readFileSync(pageFile);
+  const worldBytes = readFileSync(snap), pageBytes = pageFile && readFileSync(pageFile), wasmBytes = pageFile && readFileSync(join(dirname(pageFile), 'ew.wasm'));
   log(`world ${snap} ${(worldBytes.length / 1e6).toFixed(2)} MB${pageFile ? `, page ${pageFile} ${(pageBytes.length / 1e6).toFixed(2)} MB` : ', live page'}`);
 
   const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.device ? [o.device] : o.devices ? o.devices.split(',') : DEVICES, o.os, o.device);
@@ -419,21 +419,24 @@ async function main() {
     const blob = await be.exec(BLOB_SCRIPT, ['world', 'application/gzip']);
     log(`world pushed (${blob})`);
     const hookText = HOOKS, end = SCRIPT_END;
+    let wasmUrl = null; // a pushed page runs with its own ew.wasm, not the live site's (the two may differ)
     if (pageFile) {
       await push(be, 'page', pageBytes);
-      log('page pushed');
+      await push(be, 'wasm', wasmBytes);
+      wasmUrl = await be.exec(BLOB_SCRIPT, ['wasm', 'application/wasm']);
+      log('page and its ew.wasm pushed');
     }
-    const boot = `${BYTES} const [blob, base, hookText, end, fromPush] = arguments;
+    const boot = `${BYTES} const [blob, base, hookText, end, fromPush, wasmUrl] = arguments;
       (fromPush ? new Blob(bytes('page')).text() : fetch(base + 'index.html').then(r => r.text())).then(text => {
         const at = text.lastIndexOf(end);
         if (at < 0) throw new Error('no script end in the page');
         if (!text.includes('window.__ew = ')) text = text.slice(0, at) + hookText + text.slice(at);
-        text = text.replace('<head>', '<head><base href="' + base + '"><script>window.__errs = []; addEventListener("error", e => __errs.push(e.message + " @" + e.lineno + ":" + e.colno)); addEventListener("unhandledrejection", e => __errs.push("rejected: " + e.reason));</script>');
+        text = text.replace('<head>', '<head><base href="' + base + '"><script>window.__errs = []; addEventListener("error", e => __errs.push(e.message + " @" + e.lineno + ":" + e.colno)); addEventListener("unhandledrejection", e => __errs.push("rejected: " + e.reason));' + (wasmUrl ? ' const fetchLive = window.fetch; window.fetch = (u, o) => fetchLive(String(u).endsWith("ew.wasm") ? "' + wasmUrl + '" : u, o);' : '') + '</script>');
         history.replaceState(null, '', base + '?world=' + encodeURIComponent(blob));
         document.open(); document.write(text); document.close();
       }).catch(e => { window.__bootError = String(e); });
       return 1;`;
-    await be.exec(boot, [blob, base, hookText, end, !!pageFile]);
+    await be.exec(boot, [blob, base, hookText, end, !!pageFile, wasmUrl]);
     const opened = await waitOpen(be);
     log(`world open ${JSON.stringify(opened)}`);
     await be.exec(`return (${lib})()`);
