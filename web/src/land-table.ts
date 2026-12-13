@@ -33,7 +33,7 @@ export interface TableFrame { data: Float32Array; rows: number; sea: number; fad
  * `pond_texel`; a level no body holds far below any ground); the tiles draw their shores at these levels (ground.ts
  * `stand`). `liquidM3`: the volume of a mol of the key liquid, m³. `grainShift` gives the mean of each square's
  * samples' grain as the rock draws them (land-rock.ts `grainShift`). */
-export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look: MapLook, liquidM3: number, grainShift: (coarse: Float32Array, fine: Float32Array) => { coarse: Float32Array; fine: Float32Array }): Steps<TableFrame> {
+export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look: MapLook, liquidM3: number, grainShift: (coarse: Float32Array, fine: Float32Array) => Steps<{ coarse: Float32Array; fine: Float32Array }>): Steps<TableFrame> {
   const { w: W, h: H } = w.meta, n = W * H, { levels, fetches } = table, count = levels.length;
   // Number `k` of square `i`'s row: its cell's.
   const rowAt = (i: number, k: number) => table.rows[table.of[i] * table.len + k];
@@ -42,8 +42,7 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
   for (let p = 0, at = 4 * TABLE_PLANES * n; p < count; p++, at += 2) { data[at] = Number.isNaN(levels[p]) ? -NO_POND_M : levels[p]; data[at + 1] = fetches[p]; }
   let sea = levels.reduce((low, l) => (l < low ? l : low), Infinity);
   if (!Number.isFinite(sea)) sea = -NO_POND_M;
-  const seaShare = seaSquares(wet, w.meta), ground = fromLand(['ground_r', 'ground_g', 'ground_b'].map(name => plane(w, 0, name)), wet.sea, W, H);
-  yield n;
+  const seaShare = seaSquares(wet, w.meta), ground = yield* fromLand(['ground_r', 'ground_g', 'ground_b'].map(name => plane(w, 0, name)), wet.sea, W, H);
   // The land's mean height, ground temperature and ice of each square (the sea's squares' from the land nearest): the land a
   // coastal square of the open low ground holds is the land's, not its 8 km cell's.
   const rowsOf = [TABLE_ROW.z, TABLE_ROW.t, TABLE_ROW.ice].map(() => new Float32Array(n));
@@ -51,8 +50,7 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
     [TABLE_ROW.z, TABLE_ROW.t, TABLE_ROW.ice].forEach((k, j) => { rowsOf[j][i] = rowAt(i, k); });
     if (i % SQUARES_A_STEP === SQUARES_A_STEP - 1) yield SQUARES_A_STEP;
   }
-  const [landZ, landT, landIce] = fromLand(rowsOf, wet.sea, W, H);
-  yield n;
+  const [landZ, landT, landIce] = yield* fromLand(rowsOf, wet.sea, W, H);
   // The share of organic matter of each square's loose ground, which the Earth view darkens it by (land.wgsl).
   const organic = w.index.has('organic') ? decode(w, 0, 'organic') : new Float32Array(n);
   yield n;
@@ -60,8 +58,7 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
   // page adds to the samples' grain (land.wgsl `GRAIN_SHIFT`), so the ground drawn has the world's soil on its mean
   // and the samples' pattern inside a square.
   const coarse = w.index.has('coarse') ? decode(w, 0, 'coarse') : new Float32Array(n), fine = w.index.has('fine') ? decode(w, 0, 'fine') : new Float32Array(n);
-  const samplesGrain = grainShift(coarse, fine);
-  yield n;
+  const samplesGrain = yield* grainShift(coarse, fine);
   // The wetness index from which each square's land is saturated (the core's `inside::wet_ground`). The layer holds no
   // level where none of the land is saturated or the core has not yet told (both a share of none): there the index of
   // saturation is the layer's top, which only a channel reaches; where all of it is, its bottom.
@@ -91,10 +88,9 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
     data[at(TABLE_SATURATED_AT >> 2, i) + (TABLE_SATURATED_AT & 3)] = saturatedFrom(i);
     if (i % SQUARES_A_STEP === SQUARES_A_STEP - 1) yield SQUARES_A_STEP;
   }
-  yield n;
   const open = new Uint8Array(n);
   for (let i = 0; i < n; i++) open[i] = seaShare[i] > 0 && data[4 * i] < sea - OPEN_SEA_M ? 1 : 0;
-  blurSea(data, open, W, H);
+  yield* blurSea(data, open, W, H);
   // The sea's squares are marked by their air's fall with height as -(it + 1) (land_state.wgsl `state_on`): only a point
   // with one of them about it reads the land's own numbers.
   for (let i = 0; i < n; i++) if (wet.sea[i]) data[4 * i + 2] = -(data[4 * i + 2] + 1);
