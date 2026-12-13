@@ -767,6 +767,8 @@ one owner module, one entry point, and one contract. A tool only calls pieces; i
 | `Act::Surge` | The level of the open liquid raised and lowered where a wave comes ashore, over the wave's passage (`edit/surge.rs`); its liquid runs over the land in the flood's course (`edit/course/`); then the flood path. | flood law (`edit/course/`, `edit/flood.rs`, `flow/`) |
 | `Act::Rain` | A depth of the key liquid fallen from the air under a brush over a storm, anywhere: it soaks in, and the rest falls at its rate (`edit/rain.rs`) and runs over the land in the flood's course (`edit/course/`); then the flood path. | flood law (`edit/course/`, `edit/flood.rs`, `flow/`) |
 | `Act::Clear`, `Act::Flatten`, `Act::Plant` | Plants cleared (felled by a blast: their trunks lie dead, pointing away from it) or placed. | `cover/` |
+| `Act::Press` | A small tool's shape (a boot's print, a finger's scrape) pressed on the ground: it lays a mark (`edit::Mark`, saved, worn away by rain) and kills the plants under it by the share of the cell's land it covers, with no new patch under one sample's share (a print: all plants; a scrape: the tall ones, which with `to` it carries to the cell there and lays as a heap mark). | `edit/stamp.rs`, `edit/marks.rs`, `cover/clear.rs` |
+| `Act::Slay` | An exact count of one group of the takers of the cell under the place die (`Toll::Members`, at most all it holds): crushed where they stood (a boot), or, with `lies`, broken and thrown, their remains carried to the cell under it (`World::carry`). | `fauna/harm.rs`, `edit/slay.rs` |
 
 **The bodies of a tool.** What a tool leaves in view as bodies (the dead of a blast, a burn or a flood) is one source of the sprite layer (`web/src/source-slain.ts`): it keys one body for each whole member that died and nothing else draws it. A new tool that shows bodies adds a source, never a pass.
 
@@ -786,8 +788,11 @@ the dead to its edge, and catch the takers on the ground it floods: they run fro
 kills the takers (animals) standing on that share, through `fauna::slay` (`core/src/fauna/harm.rs`) and no other way:
 `Act::Impact` and the blast of `Act::Flatten` break them (cause `BROKEN`), the flame law (`Act::Heat`, strikes and the
 month's own fires) burns those that cannot outrun the front (`FLAME`), the flood path drowns those it stands deeper
-than (`DROWNED`) and carries their bodies to its edge with the dead plants. `Act::Clear` kills none. A tool never kills
-a taker itself.
+than (`DROWNED`), and carries their bodies to its edge with the dead plants. `Act::Clear` kills none. A tool never kills
+a taker itself. A tool that hits where it stands, below the core's resolution (a boot, a finger), asks `Act::Slay` for an
+exact count of a group: `fauna::Toll::Members`, a number the page's walk names (it knows which members stand under the
+tool), at most all the group holds; the record says what really died. What carries dead matter from one cell to
+another, a flood's wrack and a flick's throw alike, is `World::carry` (`edit/carry.rs`).
 
 No tool kills plants, adds water or burns anything by itself: it asks a primitive. **`Act::Impact`** is the one
 compound edit. It cuts the crater with the ground primitive. On land it adds heat with `Heat`. In water it adds no
@@ -797,11 +802,21 @@ heat and reports `afloat`, so the page launches waves; a wave that comes ashore 
 stroke keeps at the place, `rained`, m, which falls when the stroke ends: the page runs it as the flood's course,
 `course_rain`, and `settle` lays what the stroke still keeps, saying `unrained` "NoLand" where it all fell on open liquid). `settle` answers what the
 laws did (burnt cells and times, flooded cells and depths, the ground moved, and `slain`: the takers the edits and
-their flames killed since the last settling, one record `{cell, group, root, members, cause, ashore}` per cell and group:
+their flames killed since the last settling, one record `{cell, group, root, members, cause, lies}` per cell and group:
 `group` is the slot's adults from 0 and its young from 8 (slot = group mod 8), `root` the starting kind, `members` a real
-count, `cause` "broken", "flame" or "drowned", `ashore` the place in squares [x, y] where the flood laid the bodies of the
-drowned, null for the others, whose bodies lie in their cell; the impact's own answer says it too). The page draws from these answers and
+count, `cause` "broken", "flame", "drowned" or "crushed", `lies` the place in squares [x, y] where the bodies lie when something carried them (the
+flood that drowned them, the flick that threw them), null for the others, whose bodies lie in their cell; the impact's own answer says it too). The page draws from these answers and
 from the world's own state, never from its own guess.
+
+**wasm: the small tools.** `stomp(x, y, length_m, width_m, turn, depth_m, seed)` and `flick(x, y, length_m, width_m, turn,
+depth_m, seed, to_x, to_y)` each make one blow in the stroke under way (its undo is the stroke's) and settle at once. The
+page hands in the victims it named (`input`: f64 little-endian; stomp: cell, group, members; flick: cell, group, members,
+landing x, landing y in squares); the core clamps each to what its group holds. Each makes `Act::Press` (a `PRINT` of the
+boot, a `SCRAPE` of the finger, `to` its landing place) and an `Act::Slay` for each victim (cause "crushed" for the
+boot, "broken" for the finger, whose `lies` is its landing place), and answers `{ changed, slain, marks: true }`; `slain` is
+the record of `settle`, and the page keys bodies from what it says really died. `marks()` hands the world's marks
+(`view::marks`: `MARK`, 9 words of 32 bits each: x, y, turn, lengthM, widthM, depthM, age as f32, kind and seed as u32; kinds
+`MARK_PRINT`, `MARK_SCRAPE`, `MARK_HEAP`); the page reads them by name, never by place.
 
 **Page: five shared looks.** Each owns its files. A tool's own module draws only what exists nowhere else.
 

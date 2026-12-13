@@ -134,7 +134,7 @@ impl World {
             let (f, ph, t) = (&self.life.cell_at(i).fauna, &self.cfg.phys, crate::contract::place(self, i).t);
             let shares: [f64; GROUPS] =
                 std::array::from_fn(|q| ladder.drowned(height(ph, length(ph, f.member_mass(&mm, q))), kept_work(self, &p, f, q, t)));
-            let Some(d) = self.slay_in(i, (crate::life::DROWNED, edit), |_, q| shares[q]) else { continue };
+            let Some(d) = self.slay_in(i, (crate::life::DROWNED, edit), |_, q| crate::fauna::Toll::Share(shares[q])) else { continue };
             let lying: Vec<(usize, f64)> = (0..NF).map(|q| (sub[q], d.mol[q])).filter(|m| m.1 > 0.0).collect();
             match dead.iter_mut().find(|c| c.0 == i) {
                 Some(c) => lying.into_iter().for_each(|(k, mol)| match c.1.iter_mut().find(|m| m.0 == k) {

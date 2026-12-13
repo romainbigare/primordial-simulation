@@ -15,8 +15,10 @@ pub const AGE: u8 = 5;
 pub const DROWNED: u8 = 6;
 /// Burnt or scorched to death by a flame (`flame`).
 pub const FLAME: u8 = 7;
-/// How many causes of death there are (`LACK` to `FLAME`): the size of `Counters::cover_lost` and `takers_died`.
-pub const DEATHS: usize = 8;
+/// Crushed under a boot (`Act::Slay` of a stomp).
+pub const CRUSHED: u8 = 8;
+/// How many causes of death there are (`LACK` to `CRUSHED`): the size of `Counters::cover_lost` and `takers_died`.
+pub const DEATHS: usize = 9;
 /// The liquid share of living tissue: a kg of matter makes 1 / (1 - this) kg of living tissue (`Cover::living`).
 pub const WET_TISSUE: f64 = 0.75;
 

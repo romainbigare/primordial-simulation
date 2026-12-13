@@ -136,6 +136,10 @@ fn sample_under(bounds: [f64; 4], side: usize, [x, y]: [f64; 2]) -> usize {
 }
 
 impl World {
+    /// The share of cell `i`'s ground one of its samples is: the least a patch of its cover can hold (`Patch::at`).
+    pub fn sample_share(&self, i: usize) -> f64 {
+        1.0 / (sides(self, i).0 as f64).powi(2)
+    }
     /// The sample of cell `i` under the place `[x, y]` in squares from the map's north-west corner, row by row from the
     /// cell's north-west corner (`PatchGround`): the nearest inside the cell.
     pub fn sample_in(&self, i: usize, place: [f64; 2]) -> usize {

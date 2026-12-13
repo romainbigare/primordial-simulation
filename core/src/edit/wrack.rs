@@ -66,20 +66,7 @@ impl World {
                 }
             }
         }
-        // (No cell gives more of a substance than its ground holds: what it laid dead lies there still.)
-        let mut gives: BTreeMap<usize, Vec<f64>> = BTreeMap::new();
-        moves.iter().for_each(|(&(from, _), row)| {
-            gives.entry(from).or_insert_with(|| vec![0.0; ns]).iter_mut().zip(row).for_each(|(g, m)| *g += m)
-        });
-        for ((from, _), row) in moves.iter_mut() {
-            let all = &gives[from];
-            row.iter_mut().enumerate().filter(|p| all[p.0] > 0.0).for_each(|(k, m)| *m *= (self.g(k, *from) / all[k]).min(1.0));
-        }
-        let none = vec![0.0; ns];
-        for ((from, to), row) in moves {
-            self.put(from, &row.iter().map(|m| -m).collect::<Vec<f64>>(), &none);
-            self.put(to, &row, &none);
-        }
+        self.carry(moves);
         Wrack { laid, ends }
     }
 }

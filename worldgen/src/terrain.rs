@@ -372,6 +372,7 @@ pub(crate) fn build_on(seed: u64, map: Square, terrain: Terrain, (chem, init): (
         base_z: BASE_Z,
         counts: Counters::default(),
         aftermath: Default::default(),
+        marks: Vec::new(),
         low_wind: Vec::new(),
         rain: vec![0.0; n],
         discharge: Vec::new(),

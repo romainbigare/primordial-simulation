@@ -69,6 +69,8 @@ pub struct Config {
     pub edit_drown_days: f64,
     /// Days a deluge an edit makes falls over, and its runoff passes a sample in (`edit::rain`)
     pub edit_storm_days: f64,
+    /// Depth of rain that wears away a mark of a boot or a finger one metre deep, m of rain per m of depth (`World::wear_marks`)
+    pub edit_mark_rain_m: f64,
     /// Speed setting: a sleeping node that has gained over this share of an amount it held when it fell asleep wakes
     pub wake_share: f64,
     /// Speed setting: the longest a ground or air node's reactions sleep, days (0: every node reacts every step)
@@ -169,6 +171,7 @@ impl Default for Config {
             edit_roughness: 0.025,
             edit_drown_days: 7.0,
             edit_storm_days: 1.0,
+            edit_mark_rain_m: 10.0,
             wake_share: 0.05,
             sleep_days: 90,
             chunks: default_chunks(),

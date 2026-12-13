@@ -15,7 +15,7 @@ pub(crate) use chunk::{bounds, run, run_on};
 pub use disperse::lot;
 pub use kin::NO_ROOT;
 pub use parts::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NP, SOFT, SPLIT_CURB, WALL};
-pub use shared::{breaking, living_kg, AGE, BROKEN, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
+pub use shared::{breaking, living_kg, AGE, BROKEN, CRUSHED, DEATHS, DROWNED, FLAME, LACK, PHASE, SPENT, TAKEN, WET_TISSUE};
 
 use crate::cover::Cover;
 use crate::fauna::{Fauna, DELIVER_TIME, SENSE_TIME, STEP_TIME};
@@ -118,6 +118,7 @@ pub fn month(w: &mut World) {
     let t = w.now_ns();
     crate::fauna::deliver(w);
     w.counts.taker_ns[DELIVER_TIME] += w.now_ns() - t;
+    w.wear_marks();
 }
 
 impl Cell {
