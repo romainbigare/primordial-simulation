@@ -25,6 +25,8 @@ export class PlateArrays {
   readonly trees: Texture;
   readonly motionA: Texture;
   readonly motionB: Texture;
+  /** The two targets the water's numbers of a plate with no moving water are written to, and nothing reads (the live map is drawn into three targets always). */
+  readonly sink: { of: Texture; layer: number }[];
   /** The textures the marks of the plate being drawn are decided into, one set for each copy of the map in it (a plate's marks are its own: no other decision can take them away). */
   readonly marks: MarkSet[] = [];
   private readonly treesOf: SideMap;
@@ -42,6 +44,8 @@ export class PlateArrays {
     this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', layers(TREES_SHARE) + 1, 1, true);
     this.motionA = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', layers(WATER_SHARE), 1, true);
     this.motionB = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', layers(WATER_SHARE), 1, true);
+    const sink = gpu.texture('plate sink', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', 2, 1, true);
+    this.sink = [{ of: sink, layer: 0 }, { of: sink, layer: 1 }];
     this.treesOf = new SideMap(this.trees.layers, NO_TREES + 1);
     this.waterOf = new SideMap(this.motionA.layers);
     this.litOf = new SideMap(this.motionA.layers);
@@ -93,5 +97,5 @@ export class PlateArrays {
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.litOf.clear(); }
 
   /** The arrays are let go. */
-  drop(gpu: Gpu): void { this.marks.forEach(m => m.drop(gpu)); [this.colour, this.trees, this.motionA, this.motionB].forEach(t => gpu.drop(t)); }
+  drop(gpu: Gpu): void { this.marks.forEach(m => m.drop(gpu)); [this.colour, this.trees, this.motionA, this.motionB, this.sink[0].of].forEach(t => gpu.drop(t)); }
 }

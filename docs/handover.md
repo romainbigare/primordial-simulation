@@ -643,7 +643,7 @@ pixel, `web/src/land.ts`): the picture is the style's own (its ripples, the wind
 drifting along the wind at the speed of its waves, two copies blended so the pattern changes as it slides; and on a
 channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
 drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside each plate that holds moving water, in two layers of the plates' water arrays, the share of each
-pixel that is moving water and a few bytes that say which surface it is. At each beat of the page's one real-time timer
+pixel that is moving water and a few bytes that say which surface it is (a plate with none writes them to the sink, two layers nothing reads, so the live map has one way of being drawn, into three targets, and one pipeline). At each beat of the page's one real-time timer
 (`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
 light the plate was drawn at away and puts its light now in its place, over those pixels alone, by the share of the
 water's light that shows through the plant cover drawn over it (the cover blends its alpha into the first target too: a

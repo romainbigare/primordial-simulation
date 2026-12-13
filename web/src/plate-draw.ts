@@ -108,10 +108,10 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   return true;
 }
 
-/** The targets the plate's ground is drawn into: its colour layer, and the water's numbers beside it where it has moving water. */
+/** The targets the plate's ground is drawn into: its colour layer, and the water's numbers beside it (the sink's two layers, which nothing reads, where it has no moving water). */
 function mapTarget(st: PlateState, d: PlateDrawing, clip: number[]) {
   const { arrays } = st, layer = (t: typeof arrays.colour, at: number): Target => ({ of: t, layer: at });
-  return { into: layer(arrays.colour, d.slot), clear: [...openSea(), 1], clip, data: d.water === null ? undefined : [layer(arrays.motionA, d.water), layer(arrays.motionB, d.water)], copies: d.copies };
+  return { into: layer(arrays.colour, d.slot), clear: [...openSea(), 1], clip, data: d.water === null ? arrays.sink : [layer(arrays.motionA, d.water), layer(arrays.motionB, d.water)], copies: d.copies };
 }
 
 /** Draw the plant cover over the ground of the rows `clip` of the plate: the marks decided at its first slice, copy by copy. */

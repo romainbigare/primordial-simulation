@@ -14,7 +14,7 @@ const canvas = (blend: boolean): Use => ({ to: 'canvas', n: 1, blend });
 /** The ways each program (web/shaders/<name>.wgsl) is drawn, where the page draws it. */
 export const USES: Record<string, Use[]> = {
   // The plate's ground: its colour layer, and beside it the water's two numbers where it has moving water (map-drawing.ts, plate-draw.ts).
-  backdrop: [into(1)], earth: [into(1)], land: [into(1), into(3)],
+  backdrop: [into(1)], earth: [into(1)], land: [into(3)],
   // The plants: the marks' four words at once, the cells they reach, and the cover over the ground with the trees' depth, and the water's numbers where it has any (textures.ts, live-pass.ts).
   marks: [into(4)], reach: [into(1)], cover: [into(2, true), into(3, true)],
   // The plates on the screen, over the open sea or, in a world change's fade, over what is drawn, or into the picture read back (plate-compose.ts, map-readback.ts); their trees' depth.

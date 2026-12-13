@@ -13,9 +13,9 @@ import { BIND } from './layout';
 import type { CoverRecord } from './textures';
 
 /** Where a draw of the map goes (`drawMap`): the target (a texture, or a layer of an array), what it is first filled with, the part of it drawn (x, y, w, h px),
- * and (for a picture that holds moving water) the targets beside it that the live map writes its moving water to (lib/motion.wgsl), and the places of the copies of
+ * the two targets beside it that the live map writes its moving water to (lib/motion.wgsl; a picture with no moving water gives two that nothing reads, so the live map is drawn one way only), and the places of the copies of
  * the map it draws (beat.ts `PlateMotion.copies`). */
-export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data?: Target[]; copies?: PlateMotion['copies'] }
+export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data: Target[]; copies?: PlateMotion['copies'] }
 
 /** How a draw reads the map: the camera (css px a square, the map's corner), the page of ground tiles the live map's ground is read from
  * (`GroundTiles.pageFor`; null where the map has no ground), the moment of the
@@ -23,9 +23,8 @@ export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data
 export interface Reading { cam: Camera; page: Page | null; moment: Moment; cover: CoverRecord | null; land: number }
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
- * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). Where the target has
- * data targets the live map writes its moving water to them, in a pass of its own (a program that writes one target
- * is never drawn into several). Returns the pass that goes on drawing into the target. */
+ * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). The live map
+ * writes its moving water to the data targets, in a pass of its own with the target. Returns the pass that goes on drawing into the target. */
 export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k: number, d: number, size: number[], reading: Reading): Pass {
   const { w, h, look } = st, { s, oy } = reading.cam, { moment } = reading;
   // Copies meet on whole pixels, so no thin line shows between them.
@@ -39,7 +38,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
   const lands = frames.map(f => (st.land && reading.page ? st.land.binds(gpu, look, f, reading.page, moment, reading.land) : undefined));
   const live = lands[0] && under;
   const { into, clear, clip: part, data } = target;
-  if (data) gpu.pass(data, [0, 0, 0, 0], part).end();
+  gpu.pass(data, [0, 0, 0, 0], part).end();
   let p = gpu.pass(into, clear, part);
   drawBackdrop(st, reading.cam, p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? made : st.mapOf !== null);
   if (live) {
@@ -49,7 +48,6 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       // With the marks of fire on the ground (none in a layer's view, or where no fire is known).
       const rect = [x0, y0, x1 - x0, y1 - y0], fire = timed(BOOK.landParts.fire, () => ({ ...st.fire?.groundBinds(gpu, look, moment), ...st.trails?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share) }));
       const binds = { ...lands[c]!, ...under, ...fire };
-      if (!data) { p.draw('land', { rect, least, binds }, false); return; }
       p.end();
       const q = gpu.pass([into, ...data], undefined, part);
       q.draw('land', { rect, least, binds }, false);
