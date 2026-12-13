@@ -382,7 +382,7 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   phases at rest and each phase: frames a second, the worst gap, composed frames a second and the worst gap between two,
   the frames with any uncovered pixel (must be none), the soft shares, the jobs a second and the fences a frame.
 - The report's first line is `FAIL` or `PASS` by the picture check and the uncovered pixels; each script has its worst wrong share, the seconds with a wrong frame,
-  and for each gesture the seconds of blur after the fingers lift, the MB sent and the megapixels drawn. `flags_<script>.jpg` shows the worst wrong frames beside the plates' view.
+  and for each gesture the seconds of blur after the fingers lift, the MB sent and the megapixels drawn. `flags_<script>.jpg` shows the worst wrong frames beside the plates' view. `plates_<script>.jpg` shows the worst wrong plates beside their parent's quarter.
 - Screenshots go on through the hub while a script plays; each is cropped to the map for the contact sheet. The tool asks the hub once for a screen
   recording (`video_<script>.mp4` and 4-a-second sheets `video_<script>_NN.jpg`) and says in the log if there is none.
 - Out: `summary.json`, `report.txt`, `log_<script>.json` (the frames), `shots/`, `sheet.jpg` (the contact sheet, each

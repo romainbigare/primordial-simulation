@@ -30,13 +30,17 @@ export const CHECK = {
   LEVEL_QUEUE: 40,
   /** The wrong frames whose pictures are kept (the worst), for the contact sheet. */
   KEPT: 8,
+  /** The wrong plates whose pictures are kept (the worst), for the contact sheet. */
+  KEPT_PLATES: 12,
 };
 
 /** The check, made in the page (this function's text is put in the hooks: `map` and the page's functions are in its scope).
  * `__ew.check.every = N` turns it on (0: off); `take()` hands over the samples since the last call. */
 export function frameCheck(map, K) {
-  const st = map.st, out = { every: 0, size: null, kept: [] };
-  let samples = [], seen = -1, busy = false, rig = null, wrapped = false, hooked = false;
+  const st = map.st, out = { every: 0, size: null, kept: [], keptPlates: [] };
+  let samples = [], seen = -1, busy = false, rig = null, wrapped = false, hooked = false, warmed = false;
+  // The check draws the plates' view into a texture over what is there where a world change fades (`PlateCompose.screen`), a way the page does not (gpu-uses.ts): declared here.
+  USES.plates.push({ to: 'rgba8unorm', n: 1, blend: true });
 
   const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
 
@@ -133,7 +137,7 @@ export function frameCheck(map, K) {
       const { share, hist } = differ(a, b, last.w, last.h, K.PIXEL_DIFF), n = last.w * last.h, bad = share > limit;
       samples.push({ t: at, composed: c, share, limit, bad, spread: spreadOf(hist, n) });
       if (bad || !out.kept.length) {
-        out.kept.push({ t: at, share, w: last.w, h: last.h, frame: b64(a), view: b64(b) });
+        out.kept.push({ t: at, share, w: last.w, h: last.h, a: b64(a), b: b64(b) });
         out.kept.sort((x, y) => y.share - x.share).splice(K.KEPT);
       }
     }).finally(() => { busy = false; });
@@ -159,7 +163,12 @@ export function frameCheck(map, K) {
         b[o] = up[((PLATE_GUTTER + qy * half + y) * PLATE_SIDE + PLATE_GUTTER + qx * half + x) * 4 + k];
       }
       const { share, hist } = differ(a, b, half, half, K.LEVEL_DIFF), step = differ(a, b, half, half, K.PIXEL_DIFF).share;
-      level.done.push({ t: job.t, at, version: job.version, parentVersion: p.version, share, bad: share > K.LEVEL_SHARE, stepShare: step, step: step > K.LEVEL_SHARE && share <= K.LEVEL_SHARE, spread: spreadOf(hist, half * half) });
+      const bad = share > K.LEVEL_SHARE, texelM = squaresOf(st.grid.meta, st.grid.map, at.depth) * st.cellM / PLATE_PX;
+      level.done.push({ t: job.t, at, texelM, version: job.version, parentVersion: p.version, share, bad, stepShare: step, step: step > K.LEVEL_SHARE && !bad, spread: spreadOf(hist, half * half) });
+      if (bad) {
+        out.keptPlates.push({ t: job.t, at, texelM, version: job.version, share, w: half, h: half, a: b64(a), b: b64(b) });
+        out.keptPlates.sort((x, y) => y.share - x.share).splice(K.KEPT_PLATES);
+      }
     }).finally(() => { reading = false; pump(); });
   };
 
@@ -179,6 +188,17 @@ export function frameCheck(map, K) {
       };
     }
     if (!wrapped && st.gpu) { wrapped = true; const send = st.gpu.submit.bind(st.gpu); st.gpu.submit = () => { sample(); return send(); }; }
+  } });
+  /** Make the check's own pipelines (the plates' view into a texture, replacing and over what is there) once the program is made, so no sample pays for them inside a gesture: true when made. */
+  Object.defineProperty(out, 'warm', { value: () => {
+    const g = st.gpu, grid = st.grid;
+    if (warmed) return true;
+    if (!g || !grid || !st.compose || !st.arrays || !g.ready('plates')) return false;
+    const gl = g.back.gl, r = rigFor(g, gl.drawingBufferWidth, gl.drawingBufferHeight), none = { slot: -1, uv: [0, 0, 1, 1], soft: 0 }, own = { slot: 0, uv: [0, 0, 1, 1], soft: 0 };
+    for (const alpha of [1, 0.5]) r.compose.screen(g, st.arrays.colour, st.arrays.litCells([{ at: { depth: grid.meta.depths[0], x: 0, y: 0 }, copy: 0, fine: own, coarse: own, mix: 0, edge: none, feather: 0 }]), screenOf(st, grid), alpha, r.whole);
+    g.submit();
+    gl.finish();
+    return warmed = true;
   } });
   /** The samples since the last call: when (ms of the page's clock), the composed frame, the share of small pixels wrong, the limit of that share at that view and whether the frame is wrong. */
   /** The plates compared since the last call (when, plate, version, the parent's version, the share of halved texels wrong, whether the plate is wrong), and the plates not compared, by reason. */

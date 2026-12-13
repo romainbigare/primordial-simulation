@@ -213,6 +213,8 @@ where more than `LEVEL_SHARE` of its texels lie `LEVEL_DIFF` of 255 or more from
 by `PIXEL_DIFF` or more over more than `LEVEL_SHARE` of its texels, and is not wrong, is a level step (a colour step between two close levels): it is listed apart
 (`level steps`), is not a FAIL, and its limit is not raised to hide it.
 
+The check's own way of drawing (the plates into a texture over what is there) is declared in `USES` by the check, and its pipelines are made before each script (`check.warm`), so no sample pays for one inside a gesture and the page tells no undeclared way.
+
 **Cheap runs.** `--local yes` runs the page in this machine's headless browser on a small screen (270 x 480 css px, scale 1) and on a small world (12 squares a side, one
 island, the takers from year 3, year 6; `--owner yes` makes the owner's world), and ends each script as soon as its check has an answer (`--early yes|no`, on with `--local`): at
 the first wrong frame or plate (the run stops), or, for a still view (`r`), after 8 clean checked frames. The phone's runs are whole (the gestures are the point).
@@ -228,12 +230,12 @@ the first wrong frame or plate (the run stops), or, for a still view (`r`), afte
 | r:WHERE | no finger: the view at WHERE (`island`, `mix`: the first place below `--from` m a css pixel (1) where the map mixes two depths half and half, or metres a css pixel; 0.05 by default) is set, waited for until settled (`--settle`), then 4 s of rest, composed anew at every frame | the picture check on a view that does not move: a settled view must pass |
 | e | the owner's hands: from the whole island a pinch in to 0.02 m a css pixel (one tree) in 5 strokes over 10 s, 3 s rest, a pan of 4 s, 1 s rest, a pinch out to the island in 3 s, 2 s rest, a pinch in in 3 s, 3 s rest | what the owner sees on a phone: the check's wrong frames, the blur after each gesture |
 
-**The report** (`report.txt`) begins with `FAIL` or `PASS`: FAIL where any checked frame was wrong, any frame had an uncovered pixel, or
+**The report** (`report.txt`) begins with `FAIL` or `PASS`: FAIL where any checked frame or plate was wrong, any frame had an uncovered pixel, any error came up on the page (each told with how many times), or
 the check made no sample; the line says the frames wrong of those checked, the worst share of small pixels wrong and the seconds that
 held a wrong frame. For each script:
 
 - `picture check`: the frames checked, the wrong ones, the worst share and the seconds with a wrong frame. `flags_<script>.jpg`
-  shows the worst wrong frames, each frame beside the plates' view (nearest-neighbour, 4 times), labelled with the second.
+  shows the worst wrong frames, each frame beside the plates' view (nearest-neighbour, 4 times), labelled with the second. `plates_<script>.jpg` shows the worst wrong plates (`KEPT_PLATES`), each plate halved beside its parent's quarter (2 times), labelled with the second, the plate, its version and its level (m a texel); the level steps are listed by level in the report.
 - `gesture NAME`: for each moving phase, the seconds from the fingers' lift to the first frame with every pixel sharp, the MB sent to the
   card (ground, detail, animals) and the megapixels of plates drawn, from the gesture's start to that frame.
 - A line each for the whole script, the moving phases, the phases at rest and each phase: frames a second, the worst gap
@@ -257,7 +259,7 @@ held a wrong frame. For each script:
   for the card. `frame look ms`, `frame plan ms` and `frame commit ms` split what a frame spends outside drawing (the commit holds the test of the cover and the swap of versions).
 - `long tasks`: where Safari reports them (it does not always).
 - `screenshots`: how many (`sheet.jpg`, each cropped to the map, labelled with script, second and phase). The tool asks the hub once for a
-  screen recording (`appium/start_recording_screen`, one per script); if it gives one, `video_<script>.mp4` and `video_<script>_NN.jpg`
+  screen recording (`appium/start_recording_screen`, one per script); if the hub refuses, it is told once in the report's header and not asked again; if it gives one, `video_<script>.mp4` and `video_<script>_NN.jpg`
   (4 frames a second, 24 a sheet) are written, else the log says so and the screenshots and the wrong frames are the pictures.
 
 The numbers that count: no frame with uncovered pixels; `settled` reached after the move; the worst gap and the number of gaps

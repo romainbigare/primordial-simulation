@@ -143,8 +143,7 @@ function lib() {
   const e = window.__ew, m = e.map, st = m.st, cv = document.getElementById('cv');
   // (A synthetic pointer is no active pointer of the browser: it cannot be captured.)
   cv.setPointerCapture = () => {}; cv.releasePointerCapture = () => {};
-  const D = window.__dev = { errors: [], last: null };
-  window.addEventListener('error', ev => D.errors.push(String(ev.message)));
+  const D = window.__dev = { last: null };
   const rectOf = () => { const r = cv.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
   D.info = () => {
     const gl = document.createElement('canvas').getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -180,12 +179,24 @@ function lib() {
     return null;
   };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
+  /** The result as plain data, made in one place: numbers, strings, booleans, arrays and plain objects, each object once; what else a field holds (a page's object, a cycle) is left out and its name told in `dropped`. */
+  const plain = x => {
+    const seen = new WeakSet(), dropped = [], copy = (v, path) => {
+      if (v === null || ['number', 'string', 'boolean'].includes(typeof v)) return v;
+      if (typeof v !== 'object' || seen.has(v) || (!Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype)) { if (v !== undefined) dropped.push(path); return undefined; }
+      seen.add(v);
+      return Array.isArray(v) ? v.map((w, i) => copy(w, `${path}[${i}]`) ?? null) : Object.fromEntries(Object.entries(v).map(([k, w]) => [k, copy(w, `${path}.${k}`)]));
+    };
+    const out = copy(x, 'result');
+    out.dropped = [...new Set(dropped.map(p => p.replace(/\[\d+\]/g, '[]')))];
+    return out;
+  };
   D.run = spec => {
     D.last = null;
     const L = { wrong: [], mp: [], t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
     const long = [], checks = [], plates = [], notCompared = {};
     let wrongNow = 0;
-    e.check.on(spec.check); e.check.take(); e.check.takeLevels(); e.check.kept.length = 0;
+    e.check.on(spec.check); e.check.take(); e.check.takeLevels(); e.check.kept.length = 0; e.check.keptPlates.length = 0;
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
     const rect = rectOf(), t0 = performance.now(), epoch = Date.now(), months0 = e.between.frames;
     const finger = { x: -1, y: -1, spread: -1 };
@@ -230,7 +241,7 @@ function lib() {
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (spec.until && !over && e.map.settled() && e.map.programsMade()) spec.ms = ts - t0;
       if (spec.early && !over && (checks.some(c => c.bad) || plates.some(p => p.bad) || (spec.clean && checks.length >= spec.clean))) spec.ms = Math.min(spec.ms, ts - t0);
-      if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, checks, plates, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }; return; }
+      if (over && ts - t0 > spec.ms + 50) { D.last = plain({ L, long, checks, plates, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), keptPlates: e.check.keptPlates.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }); return; }
       requestAnimationFrame(frame);
     };
     const timer = setInterval(tick, 8);
@@ -248,6 +259,7 @@ function lib() {
     if (rate === null) { e.hold(true); e.setGear(0); return; }
     e.setGear(1); e.hold(false); e.live.gear({ rate, share: null });
   };
+  D.warm = () => e.check.warm();
   D.result = () => D.last;
   D.stamp = () => Date.now();
 }
@@ -467,8 +479,9 @@ async function main() {
       const sync = []; // the page's clock against this one
       for (let i = 0; i < 3; i++) { const a = Date.now(), d = await be.exec('return window.__dev.stamp()'), b = Date.now(); sync.push({ rtt: b - a, offset: d - (a + b) / 2 }); }
       const clock = sync.sort((x, y) => x.rtt - y.rtt)[0];
+      if (!sc.until) await waitFor(be, 'the check makes its pipelines', 'return window.__dev.warm()', v => v === true, SETTLE_MOST_MS);
       if (sc.play) await be.exec('window.__dev.play(arguments[0])', [sc.play]);
-      if (!sc.until && be.record && recording !== false) recording = await be.record.start().then(() => { log('the hub records the screen'); return true; }, e => { log(`the hub gives no screen recording (${String(e.message).slice(0, 160)}); the pictures are the screenshots and the flagged frames`); return false; });
+      if (!sc.until && be.record && recording !== false) recording = await be.record.start().then(() => { log('the hub records the screen'); return true; }, e => { summary.recording = `the hub gives no screen recording (${String(e.message).slice(0, 160)}); the pictures are the screenshots and the flagged frames`; log(summary.recording); return false; });
       const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ check: CHECK_EVERY, early, clean: sc.still ? EARLY_CLEAN : 0, redraw: sc.redraw, strokes: sc.strokes, ms: sc.ms, until: sc.until, view: sc.until ? [forest.x, forest.y, sc.mpp] : undefined }]);
       const startNode = epoch - clock.offset; // when the script began, on this machine's clock
       log(`script ${key} started (${sc.about}); the hub took ${Date.now() - sent} ms to answer`);
@@ -493,7 +506,7 @@ async function main() {
       log(`script ${key}: worst gap ${stats(res.L, [[0, res.ms + 50]]).worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
       if (early && (res.checks.some(c => c.bad) || res.plates.some(x => x.bad))) { log('a picture is wrong: the run stops here'); break; }
     }
-    summary.pageErrors = await be.exec('return window.__dev.errors');
+    summary.pageErrors = await be.exec('return window.__errs');
     summary.shots = shots;
   } catch (e) {
     failure = e;
@@ -536,7 +549,7 @@ function checkOf(checks, size, plates, notCompared) {
   const wrong = checks.filter(c => c.bad);
   const worst = checks.reduce((w, c) => (!w || c.share > w.share ? c : w), null);
   const badPlates = plates.filter(x => x.bad), steps = plates.filter(x => x.step);
-  return { plates: { compared: plates.length, wrong: badPlates.length, steps: steps.length, stepWorst: steps.reduce((w, x) => (!w || x.stepShare > w.stepShare ? x : w), null), worst: plates.reduce((w, x) => (!w || x.share > w.share ? x : w), null), notCompared, list: badPlates.slice(0, PLATES_NAMED) }, size, sampled: checks.length, wrongFrames: wrong.length, worstShare: worst?.share ?? 0, worstLimit: worst?.limit, worstSpread: worst?.spread, wrongSeconds: new Set(wrong.map(c => Math.floor(c.t / 1000))).size, firstWrongS: wrong.length ? wrong[0].t / 1000 : null };
+  return { plates: { compared: plates.length, wrong: badPlates.length, steps: steps.length, stepLevels: [...new Set(steps.map(x => x.at.depth))].sort((x, y) => x - y).map(d => { const at = steps.filter(x => x.at.depth === d); return { texelM: at[0].texelM, n: at.length, worst: Math.max(...at.map(x => x.stepShare)) }; }), stepWorst: steps.reduce((w, x) => (!w || x.stepShare > w.stepShare ? x : w), null), worst: plates.reduce((w, x) => (!w || x.share > w.share ? x : w), null), notCompared, list: badPlates.slice(0, PLATES_NAMED) }, size, sampled: checks.length, wrongFrames: wrong.length, worstShare: worst?.share ?? 0, worstLimit: worst?.limit, worstSpread: worst?.spread, wrongSeconds: new Set(wrong.map(c => Math.floor(c.t / 1000))).size, firstWrongS: wrong.length ? wrong[0].t / 1000 : null };
 }
 
 /** Each moving phase (a gesture) of a script: the seconds from the fingers' lift to the first frame with every pixel sharp (null: none before the log's end), and from its start to
@@ -561,29 +574,31 @@ function videoSheets(out, key, mp4) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-vf', `fps=${VIDEO_FPS},scale=200:-1,tile=${SHEET_COLS}x${SHEET_ROWS}:padding=4:color=gray`, join(out, `video_${key}_%02d.jpg`)]);
 }
 
-/** The wrong frames the check kept (`kept`: the small frame and the plates' view as base64 of RGBA), each frame beside its view, enlarged, as `flags_KEY.jpg`. */
-function flagSheet(out, key, kept) {
+/** The pairs of pictures the check kept (`items`: `a` and `b` as base64 of RGBA, `w` x `h`, `text`: wrong frames, each beside the plates' view; wrong plates, each beside its parent's quarter), each pair enlarged `scale` times (nearest neighbour), as `NAME.jpg` with the pictures in `flags/`. */
+function flagSheet(out, name, items, scale) {
   const dir = join(out, 'flags'), cells = [];
   mkdirSync(dir, { recursive: true });
-  kept.forEach((k, i) => {
-    const base = join(dir, `${key}_${i}`), put = (n, b64) => writeFileSync(`${base}_${n}.rgba`, Buffer.from(b64, 'base64')), cell = `${base}.png`;
-    put('frame', k.frame); put('view', k.view);
-    const raw = n => ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${k.w}x${k.h}`, '-i', `${base}_${n}.rgba`], text = `${key} ${(k.t / 1000).toFixed(1)}s ${(100 * k.share).toFixed(1)}pc of pixels wrong`;
-    const graph = tail => `[0:v]scale=iw*4:ih*4:flags=neighbor[a];[1:v]scale=iw*4:ih*4:flags=neighbor[b];[a][b]hstack,format=rgb24${tail}`;
-    try { execFileSync('ffmpeg', ['-v', 'error', '-y', ...raw('frame'), ...raw('view'), '-filter_complex', graph(`,drawtext=text='${text}':x=4:y=4:fontsize=14:fontcolor=white:box=1:boxcolor=black@0.6`), '-frames:v', '1', cell]); }
-    catch { execFileSync('ffmpeg', ['-v', 'error', '-y', ...raw('frame'), ...raw('view'), '-filter_complex', graph(''), '-frames:v', '1', cell]); }
+  items.forEach((k, i) => {
+    const base = join(dir, `${name}_${i}`), put = (n, b64) => writeFileSync(`${base}_${n}.rgba`, Buffer.from(b64, 'base64')), cell = `${base}.png`;
+    put('a', k.a); put('b', k.b);
+    const raw = n => ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${k.w}x${k.h}`, '-i', `${base}_${n}.rgba`];
+    const graph = tail => `[0:v]scale=iw*${scale}:ih*${scale}:flags=neighbor[a];[1:v]scale=iw*${scale}:ih*${scale}:flags=neighbor[b];[a][b]hstack,format=rgb24${tail}`;
+    try { execFileSync('ffmpeg', ['-v', 'error', '-y', ...raw('a'), ...raw('b'), '-filter_complex', graph(`,drawtext=text='${k.text}':x=4:y=4:fontsize=14:fontcolor=white:box=1:boxcolor=black@0.6`), '-frames:v', '1', cell]); }
+    catch { execFileSync('ffmpeg', ['-v', 'error', '-y', ...raw('a'), ...raw('b'), '-filter_complex', graph(''), '-frames:v', '1', cell]); }
     cells.push(cell);
   });
-  if (cells.length) tile(cells, 3, join(out, `flags_${key}.jpg`));
+  if (cells.length) tile(cells, 3, join(out, `${name}.jpg`));
 }
 
 /** The contact sheet of the screenshots and of the wrong frames, the JSON summary and the text report. */
 function analyse(out, summary) {
   mkdirSync(join(out, 'shots'), { recursive: true });
   for (const [key, sc] of Object.entries(summary.scripts)) {
-    const { L, checks, size, kept, plates, notCompared } = JSON.parse(readFileSync(join(out, `log_${key}.json`), 'utf8'));
+    const { L, checks, size, kept, keptPlates, plates, notCompared, dropped } = JSON.parse(readFileSync(join(out, `log_${key}.json`), 'utf8'));
     sc.check = checkOf(checks, size, plates, notCompared);
-    if (kept.length) flagSheet(out, key, kept);
+    sc.dropped = dropped;
+    flagSheet(out, `flags_${key}`, kept.map(k => ({ ...k, text: `${key} ${(k.t / 1000).toFixed(1)}s ${(100 * k.share).toFixed(1)}pc of pixels wrong (frame, then the plates view)` })), 4);
+    flagSheet(out, `plates_${key}`, keptPlates.map(k => ({ ...k, text: `${key} ${(k.t / 1000).toFixed(1)}s plate ${k.at.depth}/${k.at.x}/${k.at.y} v${k.version} ${(k.texelM).toPrecision(2)} m a texel ${(100 * k.share).toFixed(0)}pc wrong (plate halved, then its parent quarter)` })), 2);
     if (sc.load) Object.assign(sc, loadOf(L));
     const phases = Object.values(sc.phases), range = p => [p.from, p.from + p.ms], most = Math.max(...phases.map(p => p.from + p.ms));
     sc.whole = stats(L, [[0, most + 50]]);
@@ -616,7 +631,7 @@ function analyse(out, summary) {
   }
   writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 1));
   const f = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '-');
-  const lines = [`device: ${summary.device?.deviceName ?? summary.device?.['appium:deviceName'] ?? '?'} ${summary.device?.platformVersion ?? ''}`, `ua: ${summary.ua}`, `place: ${JSON.stringify(summary.place)} squares, ${CLOSE_MPP} m/css px`, `gpu: ${info.gl}; screen ${info.innerW}x${info.innerH} css px, dpr ${info.dpr}; page: ${summary.mode}`, ''];
+  const lines = [`device: ${summary.device?.deviceName ?? summary.device?.['appium:deviceName'] ?? '?'} ${summary.device?.platformVersion ?? ''}`, `ua: ${summary.ua}`, `place: ${JSON.stringify(summary.place)} squares, ${CLOSE_MPP} m/css px`, `gpu: ${info.gl}; screen ${info.innerW}x${info.innerH} css px, dpr ${info.dpr}; page: ${summary.mode}`, ...(summary.recording ? [`recording: ${summary.recording}`] : []), ''];
   for (const [key, sc] of Object.entries(summary.scripts)) {
     if (sc.loadMs) lines.push(`script ${key}: ${sc.about}`, `  to first picture ${f(sc.loadMs.firstPicture / 1000)} s, to all sharp ${f(sc.loadMs.allSharp / 1000)} s, to settled ${f(sc.loadMs.settled / 1000)} s${sc.loadMs.didSettle ? '' : ' (not settled: the time ran out)'}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
     else lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}${sc.months === undefined ? '' : `; months played ${sc.months}`}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
@@ -630,18 +645,19 @@ function analyse(out, summary) {
     if (sc.longTasks) lines.push(`  long tasks: ${sc.longTasks.length}, longest ${f(Math.max(...sc.longTasks.map(x => x[1])), 0)} ms`);
     const c = sc.check;
     lines.push(`  picture check (${c.size ? c.size.join('x') : '?'} small pixels): ${c.sampled} frames, ${c.wrongFrames} wrong, worst ${f(100 * c.worstShare)}% of pixels, ${c.wrongSeconds} s with a wrong frame (limit there ${f(100 * (c.worstLimit ?? 0))}%; raw difference of its pixels, of 255, half/90%/99% at most ${(c.worstSpread ?? []).join('/')})${c.firstWrongS === null ? '' : `, the first at ${f(c.firstWrongS)} s`}`);
-    const lv = c.plates, plate = x => `plate ${x.at.depth}/${x.at.x}/${x.at.y} of version ${x.version} (parent ${x.parentVersion}): ${f(100 * x.share)}% of texels wrong`;
+    const lv = c.plates, where = x => `plate ${x.at.depth}/${x.at.x}/${x.at.y} (${x.texelM.toPrecision(3)} m a texel)`, plate = x => `${where(x)} of version ${x.version} (parent ${x.parentVersion}): ${f(100 * x.share)}% of texels wrong`;
     lines.push(`  level check: ${lv.compared} plates compared with their parents, ${lv.wrong} wrong${lv.worst ? `, worst ${plate(lv.worst)}, raw difference at most ${lv.worst.spread.join('/')}` : ''}; not compared: ${Object.entries(lv.notCompared).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     for (const x of lv.list) lines.push(`    wrong ${plate(x)} at ${f(x.t / 1000)} s`);
-    if (lv.steps) lines.push(`  level steps (a colour step between levels, no wrong plate): ${lv.steps} plates, worst plate ${lv.stepWorst.at.depth}/${lv.stepWorst.at.x}/${lv.stepWorst.at.y} of version ${lv.stepWorst.version}: ${f(100 * lv.stepWorst.stepShare)}% of texels over ${CHECK.PIXEL_DIFF}`);
+    if (lv.steps) lines.push(`  level steps (a colour step between levels, no wrong plate): ${lv.steps} plates, worst ${where(lv.stepWorst)} of version ${lv.stepWorst.version}: ${f(100 * lv.stepWorst.stepShare)}% of texels over ${CHECK.PIXEL_DIFF}; by level (m a texel: plates, worst share of texels over ${CHECK.PIXEL_DIFF}): ${lv.stepLevels.map(l => `${l.texelM.toPrecision(3)}: ${l.n}, ${f(100 * l.worst)}%`).join('; ')}`);
     for (const g of sc.gestures ?? []) lines.push(`  gesture ${g.name}: ${g.sharpAfterS === null ? 'not all sharp by the end of the log' : `all sharp ${f(g.sharpAfterS)} s after the fingers lift`}; ${f(g.uploadMb)} MB sent, ${f(g.drawnMp)} Mpx of plates drawn`);
     lines.push(`  screenshots: ${shots.filter(x => x.script === key).length} (sheet.jpg)`);
   }
   const all = Object.values(summary.scripts).map(sc => sc.whole), checks = Object.values(summary.scripts).map(sc => sc.check), sum = f => checks.reduce((n, c) => n + f(c), 0);
   const sampled = sum(c => c.sampled), wrong = sum(c => c.wrongFrames) + sum(c => c.plates.wrong), uncovered = all.reduce((n, p) => n + p.framesUncovered, 0);
   lines.push('', `frames with uncovered pixels: ${uncovered} of ${all.reduce((n, p) => n + p.frames, 0)} (must be 0)`);
-  lines.unshift(!sampled ? 'FAIL: the picture check made no sample' : `${wrong || uncovered ? 'FAIL' : 'PASS'}: ${wrong} of ${sampled + sum(c => c.plates.compared)} checks (frames and plates) were wrong (worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels; ${sum(c => c.wrongSeconds)} s with a wrong frame); ${uncovered} frames with uncovered pixels`, '');
-  if (summary.pageErrors?.length) lines.push('', `page errors: ${summary.pageErrors.join(' | ')}`);
+  const errors = [...[...(summary.pageErrors ?? []), ...Object.entries(summary.scripts).flatMap(([k, sc]) => sc.dropped.map(d => `${k}: the log left out ${d}, which is no plain data`))].reduce((m, e) => m.set(e, (m.get(e) ?? 0) + 1), new Map())];
+  lines.unshift(!sampled ? 'FAIL: the picture check made no sample' : `${wrong || uncovered || errors.length ? 'FAIL' : 'PASS'}: ${wrong} of ${sampled + sum(c => c.plates.compared)} checks (frames and plates) were wrong (worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels; ${sum(c => c.wrongSeconds)} s with a wrong frame); ${uncovered} frames with uncovered pixels; ${errors.length ? `${errors.reduce((n, [, k]) => n + k, 0)} page errors` : 'no page errors'}`, '');
+  if (errors.length) lines.push('', `page errors: ${errors.map(([m, n]) => `${m} (${n} times)`).join(' | ')}`);
   writeFileSync(join(out, 'report.txt'), lines.join('\n') + '\n');
   console.log(lines.join('\n'));
   log(`written: ${join(out, 'summary.json')}, ${join(out, 'report.txt')}, ${cells.length ? join(out, 'sheet.jpg') : 'no sheet'}`);
