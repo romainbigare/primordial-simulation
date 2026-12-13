@@ -199,7 +199,7 @@ function lib() {
       const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
       L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); L.live.push(st.live.waiting.join('+')); }
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
-      if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, sent, epoch, ms: spec.ms, months: e.between.frames - months0 }; return; }
+      if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }; return; }
       requestAnimationFrame(frame);
     };
     const timer = setInterval(tick, 8);
@@ -458,7 +458,7 @@ async function main() {
       if (sc.play) await be.exec('window.__dev.play(null)');
       writeFileSync(join(out, `log_${key}.json`), JSON.stringify(res));
       // (The statistics are made from the log's files, `analyse`, so a run can be read again.)
-      summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, months: res.months, worstTimerLateMs: res.late, longTasks: res.long.length ? res.long : undefined,
+      summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, months: res.months, worstTimerLateMs: res.late, slowSubmits: res.slow.length ? res.slow : undefined, longTasks: res.long.length ? res.long : undefined,
         phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ms: b - a }])), shots: mine };
       log(`script ${key}: worst gap ${stats(res.L, [[0, sc.ms + 50]]).worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
     }
@@ -532,6 +532,7 @@ function analyse(out, summary) {
       lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%${p.unsettledBy ? ` (waits for: ${p.unsettledBy})` : ''}${p.liveWaitsFor ? `; live layer waits for ${p.liveWaitsFor}` : ''}; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
     }
     for (const g of sc.worstGaps ?? []) lines.push(`  gap ${f(g.ms, 0)} ms at ${f(g.at / 1000, 2)} s: ${g.what || 'no job, compose or program'}`);
+    for (const s of sc.slowSubmits ?? []) lines.push(`  slow submit ${f(s.ms, 0)} ms at ${f(s.at, 0)}: drew ${s.drew.join(', ') || 'none'}`);
     if (sc.longTasks) lines.push(`  long tasks: ${sc.longTasks.length}, longest ${f(Math.max(...sc.longTasks.map(x => x[1])), 0)} ms`);
     lines.push('  screenshots (index, time s, phase, sea share %, blue band % of width):');
     for (const s of shots.filter(x => x.script === key)) lines.push(`    #${shots.indexOf(s) + 1} ${f(s.at)} s ${s.phase}: sea ${f(100 * s.sea)}%, band ${f(100 * s.band, 0)}%`);
