@@ -13,7 +13,7 @@ import { Lines } from '../../src/lines';
 import { Signs } from '../../src/signs';
 import { TrekGround, Treks } from '../../src/treks';
 import type { SlotLife } from '../../src/walk/walk-types';
-import type { BenchCtx, BenchLayer, BenchLive } from './layers';
+import { BenchCtx, BenchLayer, BenchLive, STEP_MS } from './layers';
 import type { Scene, TreksScene } from './scene';
 
 /** The squares in view the animal view is told of where the scene gives none: more than show the paths inside the squares. */
@@ -96,6 +96,6 @@ export const treks: BenchLayer = {
     if (!scene.treks) return null;
     const look = new AnimalView();
     look.watch(true, scene.squares ?? TREKS_SQUARES, ctx.clockS - LONG_AGO_S);
-    return new BenchTreks(scene.treks, new Lines(look, () => {}), new Signs(() => {}), ctx, scene.background.lakes ?? []);
+    return new BenchTreks(scene.treks, new Lines(look, () => {}), new Signs(() => {}, () => STEP_MS), ctx, scene.background.lakes ?? []);
   },
 };

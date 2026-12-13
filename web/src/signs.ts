@@ -3,8 +3,8 @@
 // treks.ts). They are a layer of the live layer (live-pass.ts), drawn last, by one draw of one quad a sign (shaders/signs.wgsl) from a table of rows
 // (live-rows.ts, sign-list.ts) of which only the rows that changed are written: the places are metres of the map and the vertex stage makes pixels of
 // them, so a pan or a zoom costs the page nothing, and the layer allocates nothing a frame. A rider (a trek's small icon) is a row of the same table
-// for each straight leg of its trek's way: the card walks it from the real time the leg starts, so a rider costs nothing a frame (`ride`). The list is laid out (herd-layout.ts: gather, merge, keep apart) as a task of the
-// schedule, in slices, when the herds' content, the animal chosen or the zoom's doubling change, and only once the view rests; the layout before stays
+// for each straight leg of its trek's way: the card walks it from the real time the leg starts, so a rider costs nothing a frame (`ride`). The list is laid out (herd-layout.ts: gather, merge, keep apart) in steps of a stage (month-stage.ts),
+// when the herds' content, the animal chosen, the view or the zoom's doubling change, and only once the view rests; the layout before stays
 // on the screen till the new one comes in over it. A zoom out of more than a doubling from the layout's merges its signs at once (`coarsen`), so
 // signs made for a nearer view never stand on each other. A herd's sign needs only the takers (herd-places.ts `coarseHerds`), so an icon is never
 // missing while the ground loads. The kind chosen in the Animals panel takes its colour and pulses, the others fade (signs.wgsl). A tap on a
@@ -13,14 +13,14 @@ import { between } from './between';
 import { baked } from './animal-form';
 import { Draw, HeldGpu, Pass, notMade } from './gpu';
 import { Herd, sameHerds } from './herd-places';
-import { Box, COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, apartFor, laidFor } from './herd-layout';
+import { Box, COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, Want, apartFor, laidFor } from './herd-layout';
 import { COLOURS } from './herd-colours';
 import { BIND, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING, SIGN_TEXELS } from './layout';
 import type { LiveFrame, LiveLayer, LiveNeed, Tap } from './live-pass';
 import { RowStore, rowStore } from './live-rows';
 import { MOVE_REST_MS } from './map-camera';
 import { ROW_BYTES_MOST, RowSync } from './row-sync';
-import { Priority, schedule } from './schedule';
+import { Stage } from './month-stage';
 import { SignArt, ADVANCES, GLYPH_PAD_PX } from './sign-art';
 import { SIGNS_MOST, Rider, SignList, SignPlan } from './sign-list';
 import { viewRest } from './view-rest';
@@ -50,8 +50,8 @@ export class Signs implements LiveLayer {
   /** Whether signs are drawn. */
   badges = true;
   private kind = -1;
-  /** Told when something is to be drawn that no frame is due for (the map looks again at what moves: map.ts `wake`). */
-  constructor(private wake: () => void) {}
+  /** Told when something is to be drawn that no frame is due for (the map looks again at what moves: map.ts `wake`); `stepMs`: the ms of a frame the page's thread may spend on a step at rest (job-budget.ts `targetMs`). */
+  constructor(private wake: () => void, private stepMs: () => number) {}
 
   /** Asked at each frame: looks whether the herds are to be placed anew (herd-set.ts `check`). */
   poll: () => void = () => {};
@@ -62,9 +62,9 @@ export class Signs implements LiveLayer {
   private herds: Herd[] = [];
   private cellM = 0;
   private place: (d: Herd) => [number, number] = () => [0, 0];
-  /** The layout on the list, and the timer of the next step of the layout. */
+  /** The layout on the list, and the steps that make the next. */
   private applied: Layout | null = null;
-  private task = 0;
+  private readonly stage = new Stage();
   /** The view of the last frame: the map's corner and a square's side, css px; and when it moved and when its zoom did last. */
   private view = { ox: 0, oy: 0, s: 0, w: 0, h: 0 };
   private rest = viewRest();
@@ -88,7 +88,6 @@ export class Signs implements LiveLayer {
     if (k === this.kind) return;
     this.kind = k;
     this.pulsing = this.list.signs.some(s => s.gone < 0 && s.animal === k);
-    this.kick();
     this.wake();
   }
 
@@ -97,14 +96,18 @@ export class Signs implements LiveLayer {
   setHerds(herds: Herd[], cellM: number, at: (d: Herd) => [number, number]): void {
     if (cellM !== this.cellM || !sameHerds(herds, this.herds)) this.herds = herds;
     this.cellM = cellM; this.list.cellM = cellM; this.place = at;
-    this.kick();
+    this.wake();
   }
 
-  /** Whether a layout of the herds, the animal chosen and the zoom now is on the list and none is being made (the picture tool waits for it). */
-  laid(): boolean {
-    const lay = this.applied;
-    return this.task === 0 && lay !== null && !lay.rough && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && laidFor(lay.box, this.squares()) && this.within(lay.level);
+  /** Why the picture tool and the device report may not take the layout on the list for that of the herds, the animal chosen, the view and the zoom now ('' where it is). */
+  unlaid(): string {
+    const a = this.applied;
+    return !a ? 'no layout applied' : this.stage.running() ? 'making' : a.rough ? 'rough' : a.herds !== this.herds ? 'herds changed' : a.chosen !== this.kind ? 'animal chosen'
+      : a.apart !== this.apart() ? 'apart' : !laidFor(a.box, this.squares()) ? 'view outside the laid area' : !this.within(a.level) ? 'zoom out of level' : '';
   }
+
+  /** Whether a layout of the herds, the animal chosen, the view and the zoom now is on the list and none is being made (the picture tool waits for it). */
+  laid(): boolean { return this.unlaid() === ''; }
 
   /** The view as a rectangle of the map, squares. */
   private squares(): Box {
@@ -124,7 +127,7 @@ export class Signs implements LiveLayer {
   /** No herds, no signs (no live world). */
   clear(): void {
     this.herds = []; this.layouter.clear(); this.applied = null; this.list.clear(); this.pulsing = false;
-    schedule.cancel(this.task); this.task = 0;
+    this.stage.stop();
   }
 
   /** Whether the view has stood still for a moment: what is built waits for it (the rule of the page's speed). */
@@ -148,18 +151,20 @@ export class Signs implements LiveLayer {
   /** The herd of the sign `id` (a tap's), none where it is gone. */
   herdOf(id: number): Herd | null { return this.list.signs.find(s => s.id === id && s.gone < 0)?.lead ?? null; }
 
-  // ---- the layout: a task of the schedule
+  // ---- the layout: steps of a stage
 
-  /** Ask for a layout if the one on the list is not of the herds, the animal chosen and the zoom now. */
-  private kick(): void {
-    if (this.task || !this.view.s || !this.cellM) return;
-    const lay = this.layouter.layout, level = this.levelOf();
-    if (lay && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && laidFor(lay.box, this.squares()) && lay.level === level && this.applied === lay) {
-      if (this.within(lay.level)) return;
-      this.task = schedule.after(MOVE_REST_MS, this.step);
-      return;
-    }
-    this.task = schedule.after(0, this.step);
+  /** What the layout is made for now. */
+  private want(): Want { return { level: this.levelOf(), chosen: this.kind, apart: this.apart(), view: this.squares() }; }
+
+  /** At each frame: the steps of the layout run while the view rests, to the deadline of the page thread's steps; a layout that fits the herds, the animal chosen, the view and
+   * the zoom is put on the list; where none is, or made, the steps of one begin once the view rests. */
+  private lay(): void {
+    if (!this.view.s || !this.cellM) return;
+    if (this.resting()) this.stage.run(this.stepMs());
+    const want = this.want(), lay = this.layouter.layout;
+    if (lay && this.layouter.fits(lay, want, this.herds)) { if (lay !== this.applied) this.apply(lay); return; }
+    if (this.layouter.makes(want) || !this.resting()) return;
+    this.stage.begin(this.layouter.steps(want, this.cellM, this.herds, this.place, made => this.apply(made)));
   }
 
   /** The doubling of the zoom the signs are laid out for: that of the layout on the list while the zoom is within it, else the zoom's once it has rested out of it. */
@@ -176,16 +181,6 @@ export class Signs implements LiveLayer {
     if (!lay || !this.badges || level >= lay.level - COARSEN_AFTER) return;
     this.apply(this.layouter.coarsened(lay, level, this.cellM, this.place, this.apart()));
   }
-
-  /** One slice of the layout (a few ms): done when the view rests, over several frames, and the sign list changed when it is made. */
-  private step = (): void => {
-    this.task = 0;
-    if (!this.resting()) { this.task = schedule.after(MOVE_REST_MS, this.step); return; }
-    const lay = this.layouter.next(this.levelOf(), this.cellM, this.herds, this.kind, this.place, this.apart(), this.squares());
-    if (this.layouter.building) { this.task = schedule.next(this.step, Priority.timer); return; }
-    if (lay && lay !== this.applied) this.apply(lay);
-    this.kick();
-  };
 
   /** Put the layout `lay` on the list: its badges and its rings, coming in over the signs shown. */
   private apply(lay: Layout): void {
@@ -209,12 +204,12 @@ export class Signs implements LiveLayer {
     this.poll();
     v.ox = f.ox; v.oy = f.oy; v.s = f.s; v.w = f.w; v.h = f.h;
     if (zoomed) this.coarsen();
-    if (moved || !this.layouter.layout) this.kick();
+    this.lay();
     this.shows = false;
     if (this.badges && this.herds.length > 0 && !this.laid()) f.waiting.push('signs laid out');
     if (this.badges && (this.list.signs.length || this.list.riders.length)) this.prepare(f);
     const need = this.need;
-    need.moves = this.shows && (f.moment.ms / 1000 < this.ridingUntilS || (this.badges && this.list.signs.length > 0 && (now < this.busyUntil || this.pulsing)));
+    need.moves = this.stage.running() || this.shows && (f.moment.ms / 1000 < this.ridingUntilS || (this.badges && this.list.signs.length > 0 && (now < this.busyUntil || this.pulsing)));
     return need;
   }
 

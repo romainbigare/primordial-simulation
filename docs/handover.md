@@ -446,7 +446,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    each work, depth and mode; the next job holds what the target time allows (4 ms while the view moves, 10 ms at rest). A step
    of the page's thread is timed exactly and learns nothing: it runs until the time spent this frame reaches the same target.
    `docs/costs.md` has the rules and numbers.
-5. **A month of the live world is made in steps** (`month-stage.ts`), aside, and published whole. The cover's kinds, their
+5. **Work of the page's thread is made in steps** (`month-stage.ts` `Stage`): a month of the live world, and the layout of the signs (10.9), aside, and published whole. The cover's kinds, their
    laying against the frame before, the land's table and the animals' slots are generators that yield where they may stop;
    the stage runs them to the target's deadline each frame, and when they are whole the cover, the land and the things are swapped
    in together in a frame of their own. The screen shows the month before until then, and no version begins meanwhile.
