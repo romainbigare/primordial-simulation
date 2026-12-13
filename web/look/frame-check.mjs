@@ -178,7 +178,7 @@ export function frameCheck(map, K) {
         pump();
       };
     }
-    if (!wrapped && st.gpu) { wrapped = true; const send = st.gpu.submit.bind(st.gpu); st.gpu.submit = () => { sample(); send(); }; }
+    if (!wrapped && st.gpu) { wrapped = true; const send = st.gpu.submit.bind(st.gpu); st.gpu.submit = () => { sample(); return send(); }; }
   } });
   /** The samples since the last call: when (ms of the page's clock), the composed frame, the share of small pixels wrong, the limit of that share at that view and whether the frame is wrong. */
   /** The plates compared since the last call (when, plate, version, the parent's version, the share of halved texels wrong, whether the plate is wrong), and the plates not compared, by reason. */
