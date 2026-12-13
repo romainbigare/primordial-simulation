@@ -1,0 +1,188 @@
+// The picture check: is what the screen shows the view the plates make? It runs in the page, on the real card, only where the
+// picture tool's hooks are (page.mjs `HOOKS` puts `window.__ew.check` there; the shipped page holds none of it).
+//
+// The invariant: the frame on screen equals the screen drawn again from the plates the store holds, by a path of its own. Both are
+// made small (the canvas and the view are each halved by blits, a 2 x 2 mean each, to a texture `LONG_SIDE` px or less) and read back
+// through the GPU's own fenced reads, so the frame never waits. The view is drawn at the size of the canvas by `PlateCompose` from cells
+// this file chooses (`plateView`: the depth whose texel takes `SOFTEST_PX` drawn pixels or less, each plate its own picture or its nearest
+// resident ancestor, no mix of depths), so a fault in the map's choice of cells, their parts of a plate or their mix (a repeated, shifted or
+// stale cell) is in the frame and not in the view. It shares with the map the plate store and the program that draws cells, so it cannot see
+// a plate whose own picture is wrong. Every `every`-th composed frame, at the end of the frame's draw, the frame is blitted down first.
+// What the mix of two depths adds is blur, which a mean over a small pixel does not see. A small pixel is wrong where a channel of it lies outside the
+// range of the other picture's 3 x 3 pixels round it by more than `PIXEL_DIFF` (of 255), and the other way too (an edge placed a small
+// pixel apart is no fault). A frame is wrong where more than `PLATE_SHARE` of one finest plate's share of the screen is wrong pixels:
+// the smallest fault the map makes is a plate.
+
+/** The numbers the check and its report share. */
+export const CHECK = {
+  /** The longest side of the small pictures compared, px (the canvas is halved till it is this or less). */
+  LONG_SIDE: 160,
+  /** A small pixel is wrong where a channel of it is this far (of 255) outside the range of the other picture's 3 x 3 pixels round it, and the other's outside this one's (above the step between neighbouring levels, 1 to 2 in the mean). */
+  PIXEL_DIFF: 3,
+  /** The texel of the plates' view takes at most this many drawn pixels (the map's softest stretch of a texel: web/src/plate-grid.ts `PLATE_SOFTEST_PX`). */
+  SOFTEST_PX: 1.25,
+  /** A frame is wrong where more of its small pixels are wrong than this share of the share of the screen one plate of the finest depth takes (at most all of it). */
+  PLATE_SHARE: 0.5,
+  /** A plate is wrong where its texels, halved to its parent's size, differ from the parent's quarter of the same version by more than this (of 255) in more than `LEVEL_SHARE` of them. */
+  LEVEL_DIFF: 8,
+  LEVEL_SHARE: 0.1,
+  /** The plates waiting to be compared, at most (the rest are not compared). */
+  LEVEL_QUEUE: 40,
+  /** The wrong frames whose pictures are kept (the worst), for the contact sheet. */
+  KEPT: 8,
+};
+
+/** The check, made in the page (this function's text is put in the hooks: `map` and the page's functions are in its scope).
+ * `__ew.check.every = N` turns it on (0: off); `take()` hands over the samples since the last call. */
+export function frameCheck(map, K) {
+  const st = map.st, out = { every: 0, size: null, kept: [] };
+  let samples = [], seen = -1, busy = false, rig = null, wrapped = false, hooked = false;
+
+  const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
+
+  /** The share of the pixels of `a` and `b` (RGBA, `w` x `h`) that are wrong, and the histogram of the raw difference (max channel) of all: a pixel is wrong where a channel of it lies
+   * outside the range of the other picture's 3 x 3 pixels round it by more than `tol` (of 255), and the other's outside this one's (an edge placed a pixel apart is no fault). */
+  const differ = (a, b, w, h, tol) => {
+    const at4 = (x, y) => 4 * (Math.min(Math.max(y, 0), h - 1) * w + Math.min(Math.max(x, 0), w - 1)), hist = new Uint32Array(256);
+    const outside = (p, q, x, y) => {
+      const o = at4(x, y);
+      for (let k = 0; k < 3; k++) {
+        let lo = 255, hi = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const v = q[at4(x + dx, y + dy) + k]; if (v < lo) lo = v; if (v > hi) hi = v; }
+        if (p[o + k] < lo - tol || p[o + k] > hi + tol) return true;
+      }
+      return false;
+    };
+    let wrong = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const o = at4(x, y);
+      hist[Math.max(Math.abs(a[o] - b[o]), Math.abs(a[o + 1] - b[o + 1]), Math.abs(a[o + 2] - b[o + 2]))]++;
+      if (outside(a, b, x, y) && outside(b, a, x, y)) wrong++;
+    }
+    return { share: wrong / (w * h), hist };
+  };
+  /** The raw difference (of 255) that half, 90 % and 99 % of the `n` pixels of `hist` stay at or under. */
+  const spreadOf = (hist, n) => [0.5, 0.9, 0.99].map(q => { let sum = 0; for (let d = 0; d < 256; d++) if ((sum += hist[d]) >= q * n) return d; return 255; });
+
+  /** Textures of a halving chain from `w` x `h` down to `LONG_SIDE` px or less on the long side. */
+  const chain = (g, w, h) => {
+    const levels = [];
+    do { w = Math.max(w >> 1, 1); h = Math.max(h >> 1, 1); levels.push({ w, h, tex: g.texture('check', w, h, 'rgba8unorm', 1, 1, true) }); } while (Math.max(w, h) > K.LONG_SIDE);
+    return levels;
+  };
+
+  /** The textures for a canvas of `w` x `h`: the chains of the frame and of the plates' view, and the view drawn whole. */
+  const rigFor = (g, w, h) => {
+    if (rig && rig.w === w && rig.h === h) return rig;
+    if (rig) { [...rig.frame, ...rig.view].forEach(l => g.drop(l.tex)); g.drop(rig.whole); }
+    rig = { w, h, frame: chain(g, w, h), view: chain(g, w, h), whole: g.texture('check view', w, h, 'rgba8unorm', 1, 1, true), compose: new st.compose.constructor(st.compose.placing) };
+    out.size = [rig.frame[rig.frame.length - 1].w, rig.frame[rig.frame.length - 1].h];
+    return rig;
+  };
+
+  /** Blit `levels` one from the other, each a half of the one before (a 2 x 2 mean), the first from framebuffer `from` of `w` x `h` (null: the canvas; its first row is at the bottom, so that blit turns the picture over and every texture holds its top row first). */
+  const halve = (gl, levels, from, w, h, flip) => {
+    levels.forEach((l, i) => {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, l.tex.inner.fb);
+      const turn = i === 0 && flip;
+      gl.blitFramebuffer(0, 0, w, h, 0, turn ? l.h : 0, l.w, turn ? 0 : l.h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      from = l.tex.inner.fb; w = l.w; h = l.h;
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  };
+
+  /** The plates of the screen `sc`, chosen here and not by the map's `choose` (so a fault of that choice is not in the reference): those of the first depth whose
+   * texel takes `SOFTEST_PX` drawn pixels or less, each showing its own picture or its nearest ancestor `slotOf` holds, the part of it the plate covers, no mix of depths. */
+  const plateView = (grid, sc, slotOf) => {
+    const { meta, map } = grid, [d0] = meta.depths, k = sc.cam.s;
+    let depth = d0;
+    while (depth < grid.top && (k * sc.dpr * squaresOf(meta, map, depth)) / PLATE_PX > K.SOFTEST_PX) depth++;
+    const side = squaresOf(meta, map, depth), [nx, ny] = across(meta, map, depth), cells = [], none = { slot: -1, uv: [0, 0, 1, 1], soft: 0 };
+    const x0 = Math.max(Math.floor(-sc.cam.ox / k / side), 0), x1 = Math.min(Math.ceil((sc.w - sc.cam.ox) / k / side), nx) - 1;
+    const y0 = Math.max(Math.floor(-sc.cam.oy / k / side), 0), y1 = Math.min(Math.ceil((sc.h - sc.cam.oy) / k / side), ny) - 1;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      let source = none;
+      for (let up = 0; up <= depth - d0 && source === none; up++) {
+        const px = x >> up, py = y >> up, slot = slotOf({ depth: depth - up, x: px, y: py }), size = 2 ** -up;
+        if (slot !== null) source = { slot, uv: [(x - px * 2 ** up) * size, (y - py * 2 ** up) * size, (x - px * 2 ** up + 1) * size, (y - py * 2 ** up + 1) * size], soft: up };
+      }
+      cells.push({ at: { depth, x, y }, copy: 0, fine: source, coarse: source, mix: 0, edge: none, feather: 0 });
+    }
+    return { cells, side };
+  };
+
+  /** Called at the end of a frame's draw, before it is sent (not while the loading screen covers the canvas: no one sees it): the frame and the plates' view, each made small, read back. */
+  const sample = () => {
+    const g = st.gpu, grid = st.grid, v = st.versions, shown = v.shown;
+    if (!out.every || busy || boot.up || !g || !grid || !shown || !st.compose || !st.arrays || !st.dirty || st.composed === seen || st.composed % out.every) return;
+    const sc = screenOf(st, grid);
+    if (sc.wrap) return;
+    seen = st.composed;
+    const gl = g.back.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, r = rigFor(g, W, H), last = r.frame[r.frame.length - 1], lastView = r.view[r.view.length - 1];
+    gl.disable(gl.SCISSOR_TEST);
+    halve(gl, r.frame, null, W, H, true);
+    let side = 0;
+    const cellsOf = version => { const w = plateView(grid, sc, p => st.store.best(p, version)); side = w.side; return st.arrays.litCells(w.cells); };
+    if (v.old) r.compose.screen(g, st.arrays.colour, cellsOf(v.old.id), sc, 1, r.whole);
+    r.compose.screen(g, st.arrays.colour, cellsOf(shown.id), sc, v.old ? v.faded(performance.now()) : 1, r.whole);
+    halve(gl, r.view, r.whole.inner.fb, W, H, false);
+    busy = true;
+    const at = performance.now(), c = st.composed, plate = side * sc.cam.s, limit = K.PLATE_SHARE * Math.min(plate * plate / (sc.w * sc.h), 1);
+    Promise.all([g.read(last.tex), g.read(lastView.tex)]).then(([a, b]) => {
+      const { share, hist } = differ(a, b, last.w, last.h, K.PIXEL_DIFF), n = last.w * last.h, bad = share > limit;
+      samples.push({ t: at, composed: c, share, limit, bad, spread: spreadOf(hist, n) });
+      if (bad || !out.kept.length) {
+        out.kept.push({ t: at, share, w: last.w, h: last.h, frame: b64(a), view: b64(b) });
+        out.kept.sort((x, y) => y.share - x.share).splice(K.KEPT);
+      }
+    }).finally(() => { busy = false; });
+  };
+
+  /** A plate that became whole is compared with its parent, of the same version (the world's month and generation): the plate halved to its parent's texel
+   * size against the quarter of the parent it lies in. The plates wait in `queue` and are read one at a time (two layers of the plates' array each). */
+  const level = { done: [], skipped: { parent: 0, version: 0, gone: 0, busy: 0 }, queue: [] };
+  let reading = false;
+  const pump = () => {
+    const g = st.gpu, store = st.store, colour = st.arrays.colour, [d0] = st.grid.meta.depths, job = level.queue.shift();
+    if (reading || !job) return;
+    const s = store.slot(job.slot), at = job.at, parent = store.best({ depth: at.depth - 1, x: at.x >> 1, y: at.y >> 1 }, job.version), p = parent === null ? null : store.slot(parent);
+    if (at.depth <= d0 || !s || !s.whole || s.at.x !== at.x || s.at.y !== at.y || s.version !== job.version) { level.skipped.gone++; return pump(); }
+    if (!p) { level.skipped.parent++; return pump(); }
+    if (p.version !== job.version) { level.skipped.version++; return pump(); }
+    reading = true;
+    Promise.all([g.read({ of: colour, layer: job.slot }), g.read({ of: colour, layer: parent })]).then(([child, up]) => {
+      const half = PLATE_PX / 2, a = new Uint8Array(4 * half * half), b = new Uint8Array(4 * half * half), qx = at.x & 1, qy = at.y & 1;
+      for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) for (let k = 0; k < 4; k++) {
+        const o = (y * half + x) * 4 + k, c = (px, py) => child[((PLATE_GUTTER + py) * PLATE_SIDE + PLATE_GUTTER + px) * 4 + k];
+        a[o] = (c(2 * x, 2 * y) + c(2 * x + 1, 2 * y) + c(2 * x, 2 * y + 1) + c(2 * x + 1, 2 * y + 1)) / 4;
+        b[o] = up[((PLATE_GUTTER + qy * half + y) * PLATE_SIDE + PLATE_GUTTER + qx * half + x) * 4 + k];
+      }
+      const { share, hist } = differ(a, b, half, half, K.LEVEL_DIFF);
+      level.done.push({ t: job.t, at, version: job.version, parentVersion: p.version, share, bad: share > K.LEVEL_SHARE, spread: spreadOf(hist, half * half) });
+    }).finally(() => { reading = false; pump(); });
+  };
+
+  /** Turn the check on at every `n`-th composed frame (0: off); the plates that become whole are compared with their parents while it is on. */
+  Object.defineProperty(out, 'on', { value: n => {
+    out.every = n;
+    if (!hooked && st.store) {
+      hooked = true;
+      const whole = st.store.whole.bind(st.store);
+      st.store.whole = slot => {
+        whole(slot);
+        const s = st.store.slot(slot);
+        if (!out.every || !s) return;
+        if (level.queue.length >= K.LEVEL_QUEUE) level.skipped.busy++;
+        else level.queue.push({ slot, at: s.at, version: s.version, t: performance.now() });
+        pump();
+      };
+    }
+    if (!wrapped && st.gpu) { wrapped = true; const send = st.gpu.submit.bind(st.gpu); st.gpu.submit = () => { sample(); send(); }; }
+  } });
+  /** The samples since the last call: when (ms of the page's clock), the composed frame, the share of small pixels wrong, the limit of that share at that view and whether the frame is wrong. */
+  /** The plates compared since the last call (when, plate, version, the parent's version, the share of halved texels wrong, whether the plate is wrong), and the plates not compared, by reason. */
+  Object.defineProperty(out, 'takeLevels', { value: () => { const done = level.done.splice(0), skipped = { ...level.skipped }; Object.keys(level.skipped).forEach(k => (level.skipped[k] = 0)); return { done, skipped }; } });
+  Object.defineProperty(out, 'take', { value: () => { const s = samples; samples = []; return s; } });
+  return out;
+}

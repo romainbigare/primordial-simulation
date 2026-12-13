@@ -194,18 +194,38 @@ phone's own numbers come from `node web/look/device.mjs --page web/dist/index.ht
 (seed 1, size 32, band 20 to 65, year 20), at the square whose tall crowns cover about half the ground. Ask for the same
 device before and after a change, so the two runs are of one phone. `--analyse DIR` makes the report again from the logs.
 
-**The scripts** (`--scripts load,a,b,c,d`; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
+The device tool leaves the loading screen to the page, as shipped (the picture tools lift it at once, `EARLY_LIFT` in `page.mjs`), so it tests what the owner sees; the check skips a frame while the screen is up (`boot.up`).
+
+**The picture check** (`web/look/frame-check.mjs`, in the page's hooks only: the shipped page holds none of it). At every 6th composed
+frame, at the end of its draw, the frame is blitted down by halves to a texture of 160 px or less on its long side, the screen is drawn
+again by `PlateCompose` from cells the check chooses itself (not `choose`: the depth whose texel takes 1.25 drawn pixels or less, each plate its own
+picture or its nearest resident ancestor, no mix of depths), halved the same way, and both are read back through the GPU's fenced reads. So a fault of the
+map's choice of cells, of their parts of a plate or of their mix is in the frame and not in the view; the check shares with the map only the plate store and the
+program that draws cells, so it cannot see a plate whose own picture is wrong. The two are alike up to the placing of an edge by a small pixel,
+so a small pixel is wrong where a channel of it lies more than `PIXEL_DIFF` (3 of 255, above the 1 to 2 step between levels) outside the range of the
+other picture's 3 x 3 pixels round it, and the other's outside this one's. A frame is wrong where its wrong pixels are more than `PLATE_SHARE` (half) of the
+share of the screen one plate of the finest depth takes, worked out at each frame: a plate is the smallest fault the map makes. The worst frames are kept
+(small frame beside the plates' view), with the first one checked.
+
+**The scripts** (`--scripts load,a,b,c,e,r`; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
 
 | Script | What the fingers do | What it shows |
 |---|---|---|
 | load | none: the view is set at the close view and the log runs from that moment until the page says settled (at most 90 s; it is the first script where asked for, with no screenshots) | where the load goes: the time to the first picture (no pixel uncovered), to all sharp, and to settled, and the same columns and `waits for` reasons for each of the three stretches |
 | a | two flings of 1500 css px in 0.5 s, 2 s apart | pans that outrun the plates; ground and detail jobs while moving |
 | b | a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest | the levels of the pyramid, the animals and signs coming into view, the rest after |
-| c | a slow pan, 300 css px/s for 4 s, 1 s rest | the steady cost of streaming |
-| d | the world plays a month every 2 s while the view pans at 300 css px/s for 8 s, 2 s rest | a month's frame made and published during a gesture |
+| c | a slow pan, 300 css px/s for 8 s, 2 s rest | the steady cost of streaming, and a month's frame made and published during a gesture |
+| r | no finger: the view at `--mpp` (`island`, `mix`: the first place below `--from` m a css pixel (1) where the map mixes two depths half and half, or metres a css pixel; 0.05 by default) is set, waited for until settled (`--settle`), then 4 s of rest, composed anew at every frame | the picture check on a view that does not move: a settled view must pass |
+| e | the owner's hands: from the whole island a pinch in to 0.02 m a css pixel (one tree) in 5 strokes over 10 s, 3 s rest, a pan of 4 s, 1 s rest, a pinch out to the island in 3 s, 2 s rest, a pinch in in 3 s, 3 s rest | what the owner sees on a phone: the check's wrong frames, the blur after each gesture |
 
-**The report** (`report.txt`), for each script:
+**The report** (`report.txt`) begins with `FAIL` or `PASS`: FAIL where any checked frame was wrong, any frame had an uncovered pixel, or
+the check made no sample; the line says the frames wrong of those checked, the worst share of small pixels wrong and the seconds that
+held a wrong frame. For each script:
 
+- `picture check`: the frames checked, the wrong ones, the worst share and the seconds with a wrong frame. `flags_<script>.jpg`
+  shows the worst wrong frames, each frame beside the plates' view (nearest-neighbour, 4 times), labelled with the second.
+- `gesture NAME`: for each moving phase, the seconds from the fingers' lift to the first frame with every pixel sharp, the MB sent to the
+  card (ground, detail, animals) and the megapixels of plates drawn, from the gesture's start to that frame.
 - A line each for the whole script, the moving phases, the phases at rest and each phase: frames a second, the worst gap
   between two frames, how many gaps pass 50, 100, 250 and 500 ms, the frames composed a second and their worst gap, the frames
   with any uncovered pixel (must be 0), the shares of the screen 0, 1, 2 and 3 or more levels soft, `settled` as a share of the
@@ -226,7 +246,9 @@ device before and after a change, so the two runs are of one phone. `--analyse D
 - `slow look at the fences N ms at T`: the look at the fences (`HeldGpu.tick`, the first call of a frame) took the page's thread 30 ms or more: the call waited
   for the card. `frame look ms`, `frame plan ms` and `frame commit ms` split what a frame spends outside drawing (the commit holds the test of the cover and the swap of versions).
 - `long tasks`: where Safari reports them (it does not always).
-- `screenshots`: the share of the map in the page's sea colour and the widest blue band: a flat band is a part with no plate.
+- `screenshots`: how many (`sheet.jpg`, each cropped to the map, labelled with script, second and phase). The tool asks the hub once for a
+  screen recording (`appium/start_recording_screen`, one per script); if it gives one, `video_<script>.mp4` and `video_<script>_NN.jpg`
+  (4 frames a second, 24 a sheet) are written, else the log says so and the screenshots and the wrong frames are the pictures.
 
 The numbers that count: no frame with uncovered pixels; `settled` reached after the move; the worst gap and the number of gaps
 over 50 ms; the fps of the moving phases (60 is the card's frame). A change to the map's streaming is judged by these and by

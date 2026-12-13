@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, mkdirSync, cpSync, existsSync, createReadStream } from 'node:fs';
 import { join, extname, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHECK, frameCheck } from './frame-check.mjs';
 
 /** The repository's root, and the tool's folder for what it makes (`out/look`, not in git). */
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -19,11 +20,10 @@ function playwright() {
 }
 
 /** The hooks the tool gives the page (`window.__ew`), put at the end of the page's script, inside its scope: the map,
- * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (trails; `signs`: badges, rings), the animal view (`animalView`: web/src/animal-view.ts) and the lines (`lines`: web/src/lines.ts), the dead bodies of the takers (web/src/source-slain.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), the scene clock (`scene`: web/src/scene-clock.ts), the gear (`setGear(n)`, 0 to 4: web/src/gear.ts) and the world's hold (`hold(on)`: the `look` reason of web/src/gear-hold.ts, which the tool takes at the page's start so that the world stands still and steps only by `step`; a tape keeps `togglePlay`) and the layer, the page's programs (`shaders`: the ground bench swaps one, ground.mjs), opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`), the sprite layer and the live clock (`sprites`, `liveTime`: chase.mjs reads the key a body is played by), what the map's plates say each frame (`reads`: the one place the tools read the map's state through, so a rename of its counters is one edit here) and the open sea's colour (`seaTo(rgb)`: gesture.mjs paints it magenta to find where the screen shows no plate; `seaTo(null)` gives it back).
- * The loading screen lifts at once (the tool waits for the picture itself, `settle`). The shipped page holds none of
- * this. */
+ * the cover, the trails (trail-book.ts), the kills' scenes (walk-chases.ts), the herds' marks (trails; `signs`: badges, rings), the animal view (`animalView`: web/src/animal-view.ts) and the lines (`lines`: web/src/lines.ts), the dead bodies of the takers (web/src/source-slain.ts), the flood's course, god mode (to turn it on, a tool by its name) and the drawing of its waves and storm, the world, its worker and its ground (the page's state, `pageState`: web/src/page-state.ts), the scene clock (`scene`: web/src/scene-clock.ts), the gear (`setGear(n)`, 0 to 4: web/src/gear.ts) and the world's hold (`hold(on)`: the `look` reason of web/src/gear-hold.ts, which the tool takes at the page's start so that the world stands still and steps only by `step`; a tape keeps `togglePlay`) and the layer, the page's programs (`shaders`: the ground bench swaps one, ground.mjs), opening a saved world by URL, the numbers the marks' textures are laid out by (textures.ts `prepare`, read.mjs `marks`) and the places of a cell's row (`layout`: read.mjs `kinds`), the sprite layer and the live clock (`sprites`, `liveTime`: chase.mjs reads the key a body is played by), what the map's plates say each frame (`reads`: the one place the tools read the map's state through, so a rename of its counters is one edit here) the depths the map shows at a scale (`levels`), the picture check (`check`: frame-check.mjs) and the open sea's colour (`seaTo(rgb)`: gesture.mjs paints it magenta to find where the screen shows no plate; `seaTo(null)` gives it back).
+ * The shipped page holds none of this. The loading screen is left to the page (`booting`: whether it is up); the picture tools lift it at once
+ * (`EARLY_LIFT`, put before the hooks by `site`: they wait for the picture itself, `settle`), the device tool does not, so it tests what the owner sees. */
 export const HOOKS = `
-boot.end(true);
 holds.add('look', performance.now());
 /** What changed since the last call that makes the herds be placed or shown again: the timetable, its squares' groups made, the ground's liquid, the herds the signs hold. */
 const churn = (() => { let was = {}; return () => { const h = herdSet, now = { table: h.placed.table, rebuilt: h.placed.rebuilt, liquid: h.ground?.liquidVersion, herds: signs.herds, placing: !!h.placing }, out = Object.keys(now).filter(k => k !== 'placing' && now[k] !== was[k]); was = now; return out.join('+'); }; })();
@@ -38,12 +38,17 @@ window.__ew = { unlaid, programs: () => programMade.splice(0), churn, shaders: S
   lattices: { LATTICES, REACH, STAND, ROWS_MOST, markMargin, MARK_SPARE, PLANES_DOWN, GROUPS },
   layout: { K, TABLE_ROW, CAUSE_CODE },
   composed: () => map.st.composed,
+  booting: () => boot.up,
+  levels: pxPerSquare => levelsAt(map.st.grid, pxPerSquare),
   reads: () => { const c = map.cover(); return { composed: map.st.composed, uncoveredPx: c.uncoveredPx, softPx: c.softPx, settled: map.settled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
   book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
   seaTo: rgb => { openSea = rgb ? () => rgb : openSeaWas; } };
 const openSeaWas = openSea;
+window.__ew.check = (${frameCheck})(map, ${JSON.stringify(CHECK)});
 `;
+/** What the picture tools put before the hooks: the loading screen lifts at once. */
+export const EARLY_LIFT = 'boot.end(true);\n';
 /** Where the hooks go: the end of the page's script (web/build.mjs). */
 export const SCRIPT_END = '})();\n</script>';
 
@@ -57,7 +62,7 @@ export function site(name, shaders = null) {
   let html = readFileSync(join(dist, 'index.html'), 'utf8');
   const at = html.lastIndexOf(SCRIPT_END);
   if (at < 0) throw new Error('The page has no script end to put the hooks at.');
-  html = html.slice(0, at) + HOOKS + html.slice(at);
+  html = html.slice(0, at) + EARLY_LIFT + HOOKS + html.slice(at);
   if (shaders) {
     const i = html.indexOf('const SHADERS = ') + 16, j = html.indexOf(';\n', i);
     html = html.slice(0, i) + shaders + html.slice(j);
