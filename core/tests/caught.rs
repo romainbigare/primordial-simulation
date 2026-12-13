@@ -1,6 +1,6 @@
 //! The takers a flood drowns (laws.md 0, "The flood path"): those on the ground it floods deeper than they stand get
 //! away if they outrun its rise, else swim, and drown where it runs faster than they swim; they die by `fauna::slay`,
-//! told for the page with the place their bodies came ashore, and the books are kept.
+//! told for the page with the place their bodies lie, and the books are kept.
 
 use pcore::edit::{Act, Edit, Source};
 use pcore::life::DROWNED;
@@ -41,7 +41,7 @@ fn flooded(mut w: World, e: Edit) -> (World, Vec<f64>) {
     assert_eq!(w.edit(&[e]), [true], "the flood was made");
     books.assert_kept(&w, 1e-9);
     let slain = &w.counts.taker_slain;
-    assert!(slain.iter().all(|s| s.cause == DROWNED && s.ashore.is_some()), "told {slain:?}");
+    assert!(slain.iter().all(|s| s.cause == DROWNED && s.lies.is_some()), "told {slain:?}");
     assert!((slain.iter().map(|s| s.members).sum::<f64>() - w.counts.takers_died[DROWNED as usize]).abs() < 1e-9);
     for (j, &n) in before.iter().enumerate() {
         let (lost, told) = (

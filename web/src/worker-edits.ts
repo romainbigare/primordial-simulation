@@ -40,16 +40,14 @@ export function edit(m: Command): boolean {
     if (sends.frame) postFrame('frame', true);
   }
   else if (m.cmd === 'blow') {
-    // A blow of Stomp or Flick (wasm `stomp`, `flick`): the shape and who stood in it go in as numbers; the answer is a brush's, the
-    // takers that died. Where the core has no such edit yet, none died and nothing changed.
-    const ask = m.ask, run = ask.kind === 'stomp' ? core.stomp : core.flick;
-    let answer: { slain: unknown[]; frame?: boolean } = { slain: [] };
-    if (run) {
-      const flat = Float64Array.from([ask.at[0], ask.at[1], ask.turn, ask.lengthM, ask.widthM, ask.depthM, ask.seed, ...(ask.to ?? [-1, -1]), ask.victims.length, ...ask.victims.flatMap(v => [v.cell, v.group, v.members, ...(v.lies ?? [-1, -1])])]);
-      answer = JSON.parse(handIn(flat.buffer as ArrayBuffer, () => run.call(core)));
-    }
-    host.postMessage({ kind: 'brushed', text: JSON.stringify({ cells: [], changed: true, slain: answer.slain }) }, []);
-    if (answer.frame) postFrame('frame', true);
+    // A blow of Stomp or Flick (wasm `stomp`, `flick`): the shape goes in as arguments (the place in squares, the sizes in m) and the members the page named
+    // as f64 words (cell, group, members, and for a flick the landing in squares); the answer is a brush's: what died, and whether the world changed.
+    const ask = m.ask, flat = Float64Array.from(ask.victims.flatMap(v => (ask.kind === 'stomp' ? [v.cell, v.group, v.members] : [v.cell, v.group, v.members, ...(v.lies ?? ask.at)])));
+    const shape = [ask.at[0], ask.at[1], ask.lengthM, ask.widthM, ask.turn, ask.depthM, ask.seed] as const;
+    const answer = handIn(flat.buffer as ArrayBuffer, () => (ask.kind === 'stomp' ? core.stomp(...shape) : core.flick(...shape, ...(ask.to ?? ask.at))));
+    const done = JSON.parse(answer) as { changed: boolean; slain: unknown[] };
+    host.postMessage({ kind: 'brushed', text: JSON.stringify({ cells: [], changed: done.changed, slain: done.slain }) }, []);
+    if (done.changed) postFrame('frame', true);
   }
   else if (m.cmd === 'save') {
     // The world as a snapshot file (wasm/src/world.rs `save_world`).

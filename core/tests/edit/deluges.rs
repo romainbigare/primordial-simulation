@@ -256,7 +256,7 @@ fn an_impact_breaks_the_takers_under_its_blanket_and_a_blast_those_it_fells() {
     assert_eq!(w.counts.takers_died[pcore::life::BROKEN as usize], MEMBERS);
     let slain = w.settle().slain;
     books.assert_kept(&w, 1e-9);
-    assert!(slain.len() == 1 && slain[0].cell == i as u32 && slain[0].members == MEMBERS && slain[0].ashore.is_none(), "told {slain:?}");
+    assert!(slain.len() == 1 && slain[0].cell == i as u32 && slain[0].members == MEMBERS && slain[0].lies.is_none(), "told {slain:?}");
     worldgen::testkit::takers(&mut w, i, 1, (MEMBERS, STORE_KG));
     assert_eq!(w.edit(&[Edit { place, act: Act::Clear { share: 0.5, about: place } }]), [true]);
     assert_eq!(members(&w, i), MEMBERS, "a clearing breaks no taker");

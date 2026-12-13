@@ -20,7 +20,7 @@ pub struct Counters {
     /// to zero: mol, and J
     #[serde(skip)]
     pub rounded: [f64; 2],
-    /// Cover that died, kg, by cause (`life::LACK` to `FLAME`)
+    /// Cover that died, kg, by cause (`life::LACK` to `CRUSHED`)
     #[serde(skip)]
     pub cover_lost: [f64; crate::life::DEATHS],
     /// The flows of the cover's budget, J, + into the cover (`cover::BUDGET`)
@@ -29,7 +29,7 @@ pub struct Counters {
     /// The flows of the seeds, kg (`cover::SEED_FLOWS`)
     #[serde(skip)]
     pub seeds: [f64; crate::cover::SEED_FLOWS.len()],
-    /// Takers that died, members, by cause (`life::LACK` to `FLAME`)
+    /// Takers that died, members, by cause (`life::LACK` to `CRUSHED`)
     #[serde(skip)]
     pub takers_died: [f64; crate::life::DEATHS],
     /// Takers that walked to other cells (`fauna::send`): the members sent, and the living mass of all that walked about
@@ -234,6 +234,8 @@ pub struct World {
     pub counts: Counters,
     /// What the floods left on the land and in the open liquid, which the runoff's pass lets go (`flow::Aftermath`)
     pub aftermath: crate::flow::Aftermath,
+    /// The marks the small tools left (`edit::Mark`): the shapes of what they did, worn away by rain month by month
+    pub marks: Vec<crate::edit::Mark>,
     /// Each air node's low wind at the air's last step, m/s [east, south] (`flow::air`, `rise::low_wind`), which a
     /// flame's run follows (`flame::run`)
     pub low_wind: Vec<[f32; 2]>,

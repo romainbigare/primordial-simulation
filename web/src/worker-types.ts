@@ -37,9 +37,9 @@ export interface Core {
   course_end(): number;
   kinds(): number;
   brush(tool: number, radius: number, row: number): number;
-  /** A blow of Stomp or Flick (core package, wasm `stomp` and `flick`; absent until the core has them): read from the input buffer. */
-  stomp?(): number;
-  flick?(): number;
+  /** A blow of Stomp or Flick (wasm/src/edit/blow.rs): the place (squares), the sole's or strip's length and width (m), its turn, its depth (m) and a number; the victims in the input. */
+  stomp(x: number, y: number, lengthM: number, widthM: number, turn: number, depthM: number, seed: number): number;
+  flick(x: number, y: number, lengthM: number, widthM: number, turn: number, depthM: number, seed: number, toX: number, toY: number): number;
   settle(): number;
   save_world(): number;
   undo(): number;
