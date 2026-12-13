@@ -29,6 +29,18 @@ export const BADGE_BOX_PX = { w: Math.max(SIGN_PX, LABEL_WIDE_PX) + BOX_GAP_PX, 
 export const badgesOverlap = (dx: number, dy: number, apart: number): boolean => Math.hypot(dx, dy) < apart || (Math.abs(dx) < BADGE_BOX_PX.w && Math.abs(dy) < BADGE_BOX_PX.h);
 /** The layout takes this many ms of a frame at most (the rest waits for the next frame), the clock looked at every `LAYOUT_CHUNK` herds. */
 const LAYOUT_BUDGET_MS = 3, LAYOUT_CHUNK = 64;
+/** The marks are laid out for the view and this many views more on each side (so a small pan does not lay them out again): herds past it cannot show. */
+const LAYOUT_MARGIN_VIEWS = 1;
+
+/** A rectangle of the map: west, north, east, south, map squares. */
+export type Box = [number, number, number, number];
+/** The area `view` is laid out for: the view and `LAYOUT_MARGIN_VIEWS` views more on each side. */
+const around = (view: Box): Box => {
+  const wide = (view[2] - view[0]) * LAYOUT_MARGIN_VIEWS, high = (view[3] - view[1]) * LAYOUT_MARGIN_VIEWS;
+  return [view[0] - wide, view[1] - high, view[2] + wide, view[3] + high];
+};
+/** Whether `view` lies within the laid area `box`. */
+export const laidFor = (box: Box, view: Box): boolean => view[0] >= box[0] && view[1] >= box[1] && view[2] <= box[2] && view[3] <= box[3];
 
 /** Herds of one animal gathered into one badge: where it stands, map squares from the map's corner (while gathering, the
  * sums of x and y by members; once laid out, its largest herd's place, which is on the ground the herd stands on where a mean
@@ -37,9 +49,9 @@ const LAYOUT_BUDGET_MS = 3, LAYOUT_CHUNK = 64;
 export interface Gathered { x: number; y: number; members: number; animal: number; lead: Herd; leadAt: [number, number]; counted?: boolean }
 
 /** The marks laid out for the zoom of `level` (the log2 of css px a square): the badges, in the order they are shown
- * (`spread`), and the herds ringed; of the herds `herds` and the animal `chosen`; `rough`: made at once from another layout's marks
+ * (`spread`), and the herds ringed; of the herds `herds` (those within `box`) and the animal `chosen`; `rough`: made at once from another layout's marks
  * (`Layouter.coarsened`), not from the herds. */
-export interface Layout { level: number; herds: Herd[]; chosen: number; apart: number; badges: Gathered[]; ringed: Herd[]; rough: boolean }
+export interface Layout { level: number; herds: Herd[]; chosen: number; apart: number; box: Box; badges: Gathered[]; ringed: Herd[]; rough: boolean }
 
 /** How large a herd or a gathering counts when two are ranked: the doublings of its members, so a count that changes a little from one
  * frame of the world to the next does not change which leads and no badge moves for it. */
@@ -139,7 +151,7 @@ const badgesOf = (g: Gathered[], level: number, apart: number, chosen: number): 
 export class Layouter {
   /** The layout last made (none before the first, and after `clear`). */
   layout: Layout | null = null;
-  private laying: { level: number; herds: Herd[]; chosen: number; apart: number; next: number; gathered: Map<string, Gathered>; ringed: Herd[] } | null = null;
+  private laying: { level: number; herds: Herd[]; chosen: number; apart: number; box: Box; next: number; gathered: Map<string, Gathered>; ringed: Herd[] } | null = null;
 
   /** Whether a layout is under way (the map draws again until it is made). */
   get building(): boolean { return this.laying !== null; }
@@ -147,16 +159,18 @@ export class Layouter {
   /** Put the layouts away. */
   clear(): void { this.layout = null; this.laying = null; }
 
-  /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds, the animal chosen and `apart`, css px, the least space between two badges, stay; one under way is made for the herds it began with, even where they change meanwhile, so herds that change faster than a layout takes still get one: the next is of the new): the herds gathered where they stand (`at`: the middle of a herd, m from the map's corner) as they are laid out, a few at a
+  /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds, the animal chosen, `apart`, css px, the least space between two badges, and the view `view`, map squares, within what it was laid for, stay; one under way is made for the herds it began with, even where they change meanwhile, so herds that change faster than a layout takes still get one: the next is of the new): the herds gathered where they stand (`at`: the middle of a herd, m from the map's corner) as they are laid out, a few at a
    * frame. While it is made the layout before is kept (none after `clear`). */
-  next(level: number, cellM: number, herds: Herd[], chosen: number, at: (d: Herd) => [number, number], apart: number): Layout | null {
+  next(level: number, cellM: number, herds: Herd[], chosen: number, at: (d: Herd) => [number, number], apart: number, view: Box): Layout | null {
     const l = this.layout;
-    if (l && l.level === level && l.herds === herds && l.chosen === chosen && l.apart === apart) return l;
+    if (l && l.level === level && l.herds === herds && l.chosen === chosen && l.apart === apart && laidFor(l.box, view)) return l;
     let b = this.laying;
-    if (!b || b.level !== level || b.chosen !== chosen || b.apart !== apart) b = this.laying = { level, herds, chosen, apart, next: 0, gathered: new Map(), ringed: [] };
+    if (!b || b.level !== level || b.chosen !== chosen || b.apart !== apart) b = this.laying = { level, herds, chosen, apart, box: around(view), next: 0, gathered: new Map(), ringed: [] };
     const s = 2 ** level, mpp = cellM / s, until = performance.now() + LAYOUT_BUDGET_MS;
     while (b.next < b.herds.length && (b.next % LAYOUT_CHUNK !== 0 || performance.now() < until)) {
-      const d = b.herds[b.next++], mark = markOf(d, mpp, chosen);
+      const d = b.herds[b.next++], x0 = d.sx + d.home[0] / cellM, y0 = d.sy + d.home[1] / cellM;
+      if (x0 < b.box[0] || x0 > b.box[2] || y0 < b.box[1] || y0 > b.box[3]) continue;
+      const mark = markOf(d, mpp, chosen);
       if (mark === 'ring') { b.ringed.push(d); continue; }
       if (mark === 'none') continue;
       const [x, y] = at(d).map(v => v / cellM);
@@ -166,7 +180,7 @@ export class Layouter {
       b.gathered.set(key, g);
     }
     if (b.next < b.herds.length) return l;
-    this.layout = { level, herds: b.herds, chosen, apart, badges: badgesOf([...b.gathered.values()], level, apart, chosen), ringed: b.ringed, rough: false };
+    this.layout = { level, herds: b.herds, chosen, apart, box: b.box, badges: badgesOf([...b.gathered.values()], level, apart, chosen), ringed: b.ringed, rough: false };
     this.laying = null;
     return this.layout;
   }
@@ -184,6 +198,6 @@ export class Layouter {
       take(g, d, x, y);
       gathered.push(g);
     }
-    return { level, herds: from.herds, chosen: from.chosen, apart, badges: badgesOf(gathered, level, apart, from.chosen), ringed, rough: true };
+    return { level, herds: from.herds, chosen: from.chosen, apart, box: from.box, badges: badgesOf(gathered, level, apart, from.chosen), ringed, rough: true };
   }
 }

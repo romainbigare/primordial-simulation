@@ -11,7 +11,8 @@ const GROUP = {};
 const herd = (animal, members, sx, sy, home = [1000, 1000], length = 1, group = null) => ({ cell: sx + 100 * sy, sx, sy, members, animal, length, home, radius: 0, ways: { range: 0 }, group });
 const at = d => [d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]];
 /** The layout of `herds`, made as the layouter makes it: slice by slice. */
-const laid = (herds, chosen = -1, level = LEVEL, apart = APART_PX) => { const l = new kit.Layouter(); let out; do out = l.next(level, CELL_M, herds, chosen, at, apart); while (l.building); return out; };
+const WHOLE = [0, 0, 100, 100];
+const laid = (herds, chosen = -1, level = LEVEL, apart = APART_PX, view = WHOLE) => { const l = new kit.Layouter(); let out; do out = l.next(level, CELL_M, herds, chosen, at, apart, view); while (l.building); return out; };
 /** Herds of four animals scattered over a map of 16 x 16 squares: a seeded scatter, many of each. */
 const crowd = () => Array.from({ length: 400 }, (_, i) => herd(i % 4, 1 + ((i * 37) % 90), (i * 7) % 16, (i * 11) % 16, [(i * 331) % 2000, (i * 577) % 2000]));
 
@@ -214,11 +215,36 @@ test('no two signs stand within the apart distance, a sign that goes included: o
 test('a layout under way is finished for the herds it began with, then the next is of the new herds', () => {
   const first = Array.from({ length: 60000 }, (_, i) => herd(i % 4, 1 + (i % 90), i % 16, (i * 11) % 16, [(i * 331) % 2000, (i * 577) % 2000])), second = first.slice(1000);
   const l = new kit.Layouter();
-  l.next(LEVEL, CELL_M, first, -1, at, APART_PX);
+  l.next(LEVEL, CELL_M, first, -1, at, APART_PX, WHOLE);
   assert.ok(l.building);
   let out;
-  do out = l.next(LEVEL, CELL_M, second, -1, at, APART_PX); while (l.building);
+  do out = l.next(LEVEL, CELL_M, second, -1, at, APART_PX, WHOLE); while (l.building);
   assert.equal(out.herds, first);
-  do out = l.next(LEVEL, CELL_M, second, -1, at, APART_PX); while (l.building);
+  do out = l.next(LEVEL, CELL_M, second, -1, at, APART_PX, WHOLE); while (l.building);
   assert.equal(out.herds, second);
+});
+
+/** `n` herds of 12 animals over a map of 64 x 64 squares, each its own cell (a seeded scatter). */
+const island = n => Array.from({ length: n }, (_, i) => herd(i % 12, 1 + ((i * 37) % 90), i % 64, Math.floor(i / 64) % 64, [(i * 331) % 2000, (i * 577) % 2000]));
+/** The slices a layout of `herds` takes, and its marks. */
+const slices = (herds, level, view) => { const l = new kit.Layouter(); let n = 0, out; do { out = l.next(level, CELL_M, herds, -1, at, APART_PX, view); n++; } while (l.building); return { n, out }; };
+
+test('a layout of 3000 herds ends in as many slices as a chunk of herds each allows, at any zoom', () => {
+  const herds = island(3000);
+  for (const [level, view] of [[6, [0, 0, 64, 64]], [10, [30, 30, 31, 31]], [16, [30, 30, 30.001, 30.001]]]) {
+    const { n, out } = slices(herds, level, view);
+    assert.ok(n <= Math.ceil(herds.length / 64), `level ${level}: ${n} slices`);
+    assert.ok(out.badges.length + out.ringed.length > 0 || level === 16, `level ${level}`);
+  }
+});
+
+test('a layout holds only the herds in the view and the views about it, and is made again once the view leaves them', () => {
+  const herds = island(3000), l = new kit.Layouter(), view = [30, 30, 31, 31];
+  let lay; do lay = l.next(10, CELL_M, herds, -1, at, APART_PX, view); while (l.building);
+  assert.ok(lay.badges.every(b => b.x >= 29 && b.x <= 32 && b.y >= 29 && b.y <= 32));
+  assert.ok(lay.badges.length > 0 && lay.badges.length < 100);
+  assert.equal(l.next(10, CELL_M, herds, -1, at, APART_PX, [30.5, 30.5, 31.5, 31.5]), lay);
+  const moved = l.next(10, CELL_M, herds, -1, at, APART_PX, [40, 40, 41, 41]);
+  assert.notEqual(moved, lay);
+  assert.ok(moved.badges.every(b => b.x >= 39 && b.x <= 42));
 });

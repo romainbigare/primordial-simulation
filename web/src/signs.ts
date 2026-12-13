@@ -13,7 +13,7 @@ import { between } from './between';
 import { baked } from './animal-form';
 import { Draw, HeldGpu, Pass, notMade } from './gpu';
 import { Herd, sameHerds } from './herd-places';
-import { COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, apartFor } from './herd-layout';
+import { Box, COUNT_GAP_PX, COUNT_HIGH_PX, Layout, Layouter, apartFor, laidFor } from './herd-layout';
 import { COLOURS } from './herd-colours';
 import { BIND, SIGN_BADGE, SIGN_FADE_S, SIGN_MOVE_S, SIGN_PX, SIGN_RING, SIGN_TEXELS } from './layout';
 import type { LiveFrame, LiveLayer, LiveNeed, Tap } from './live-pass';
@@ -103,7 +103,13 @@ export class Signs implements LiveLayer {
   /** Whether a layout of the herds, the animal chosen and the zoom now is on the list and none is being made (the picture tool waits for it). */
   laid(): boolean {
     const lay = this.applied;
-    return this.task === 0 && lay !== null && !lay.rough && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && this.within(lay.level);
+    return this.task === 0 && lay !== null && !lay.rough && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && laidFor(lay.box, this.squares()) && this.within(lay.level);
+  }
+
+  /** The view as a rectangle of the map, squares. */
+  private squares(): Box {
+    const v = this.view;
+    return [-v.ox / v.s, -v.oy / v.s, (v.w - v.ox) / v.s, (v.h - v.oy) / v.s];
   }
 
   /** The least space between two badges on this screen, css px (herd-layout.ts `apartFor`). */
@@ -148,7 +154,7 @@ export class Signs implements LiveLayer {
   private kick(): void {
     if (this.task || !this.view.s || !this.cellM) return;
     const lay = this.layouter.layout, level = this.levelOf();
-    if (lay && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && lay.level === level && this.applied === lay) {
+    if (lay && lay.herds === this.herds && lay.chosen === this.kind && lay.apart === this.apart() && laidFor(lay.box, this.squares()) && lay.level === level && this.applied === lay) {
       if (this.within(lay.level)) return;
       this.task = schedule.after(MOVE_REST_MS, this.step);
       return;
@@ -175,7 +181,7 @@ export class Signs implements LiveLayer {
   private step = (): void => {
     this.task = 0;
     if (!this.resting()) { this.task = schedule.after(MOVE_REST_MS, this.step); return; }
-    const lay = this.layouter.next(this.levelOf(), this.cellM, this.herds, this.kind, this.place, this.apart());
+    const lay = this.layouter.next(this.levelOf(), this.cellM, this.herds, this.kind, this.place, this.apart(), this.squares());
     if (this.layouter.building) { this.task = schedule.next(this.step, Priority.timer); return; }
     if (lay && lay !== this.applied) this.apply(lay);
     this.kick();
@@ -197,13 +203,13 @@ export class Signs implements LiveLayer {
 
   frame(f: LiveFrame): LiveNeed {
     const v = this.view;
-    const zoomed = f.s !== v.s, now = performance.now();
-    if (f.ox !== v.ox || f.oy !== v.oy || zoomed) this.rest.moved(now);
+    const zoomed = f.s !== v.s, moved = f.ox !== v.ox || f.oy !== v.oy || zoomed, now = performance.now();
+    if (moved) this.rest.moved(now);
     if (zoomed) this.zoomRest.moved(now);
     this.poll();
     v.ox = f.ox; v.oy = f.oy; v.s = f.s; v.w = f.w; v.h = f.h;
     if (zoomed) this.coarsen();
-    if (zoomed || !this.layouter.layout) this.kick();
+    if (moved || !this.layouter.layout) this.kick();
     this.shows = false;
     if (this.badges && this.herds.length > 0 && !this.laid()) f.waiting.push('signs laid out');
     if (this.badges && (this.list.signs.length || this.list.riders.length)) this.prepare(f);
