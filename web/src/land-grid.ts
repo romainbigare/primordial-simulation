@@ -1,9 +1,6 @@
 // Small grids of the live map (land.ts): boxes of samples and rows of them, and the table's squares of sea and land.
 import type { Box } from './gpu';
-import type { Steps } from './month-stage';
-
-/** The squares a step of a loop over the map takes (a step says them: month-stage.ts). */
-const SQUARES_A_STEP = 128;
+import { SQUARES_A_STEP, type Steps } from './month-stage';
 
 /** The open low ground freezes cell by cell, and its cells are blocks of squares (8 km: the core's coarse low ground), so
  * an open sea square's ice and temperature are drawn blurred over the open sea squares about it, by a Gaussian of

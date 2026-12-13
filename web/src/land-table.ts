@@ -7,10 +7,7 @@ import type { CellTable } from './cell-table';
 import { DAY_S } from './between';
 import { TABLE_PLANE, TABLE_PLANES, TABLE_ROW, TABLE_SATURATED_AT } from './layout';
 import { blurSea, fromLand } from './land-grid';
-import type { Steps } from './month-stage';
-
-/** The squares a step of the table's rows takes. */
-const SQUARES_A_STEP = 128;
+import { SQUARES_A_STEP, type Steps } from './month-stage';
 
 /** The bytes of a layer view over which an empty point fades into a full one (colour.wgsl `in_view_of`): of a log layer,
  * whose least bytes are next to nothing; a layer of another scale fades over its first byte alone, as its least value

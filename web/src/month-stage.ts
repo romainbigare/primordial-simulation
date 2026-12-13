@@ -4,6 +4,9 @@
 
 import { spend } from './cost';
 
+/** The squares a step of a loop over the map takes, where its steps are cut by count (the deadline stops between them). */
+export const SQUARES_A_STEP = 128;
+
 /** The steps of a stage: each yield marks where the stage may stop and says the squares of work done since the last (the book counts them); what it returns is the publishing of what was made. */
 export type Steps<T = () => void> = Generator<number, T, undefined>;
 
