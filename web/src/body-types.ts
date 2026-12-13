@@ -21,3 +21,19 @@ export interface Drift { x: number; y: number; seconds: number; turn: number; be
 /** A floating body drifts at this speed at most, m/s (a flood's slack water, under a body's own draught), over at least `DRIFT_LEAST_S`
  * and at most `DRIFT_MOST_S` s; it turns this fast, radians a second, and its path bends this share of its length. */
 export const DRIFT_M_S = 0.35, DRIFT_LEAST_S = 25, DRIFT_MOST_S = 1200, DRIFT_TURN = 0.05, DRIFT_BEND = 0.06;
+
+/** A body a tool laid at its own moment (source-slain.ts `lay`), with the group of the member it stands for, as a record of the core names it (`Slain`). */
+export interface Laid { body: Body; cell: number; group: number; root: number }
+const sameGroup = (a: { cell: number; group: number; root: number }, b: { cell: number; group: number; root: number }): boolean => a.cell === b.cell && a.group === b.group && a.root === b.root;
+
+/** The bodies of stroke `stroke` among `laid` that `records` (the core's say of who died) do not bear out: of each group the bodies past the members that died,
+ * and all those of a group no record names. */
+export function letGo(laid: Laid[], stroke: number, records: Slain[]): Body[] {
+  const mine = laid.filter(l => l.body.stroke === stroke);
+  return mine.filter(l => {
+    const rec = records.find(r => sameGroup(r, l));
+    return !rec || mine.filter(o => sameGroup(o, l)).indexOf(l) >= Math.round(rec.members);
+  }).map(l => l.body);
+}
+/** Whether a record names a group a tool laid bodies for. */
+export const isLaid = (laid: Laid[], rec: Slain): boolean => laid.some(l => sameGroup(l, rec));
