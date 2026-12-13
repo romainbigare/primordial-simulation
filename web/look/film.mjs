@@ -20,7 +20,7 @@ const SCENE_SPEEDS = [1, 8, 16, 24, 32];
 const atGear = (t, hold, gear) => (t <= hold ? t : hold + (t - hold) / SCENE_SPEEDS[gear]);
 
 /** The tools a scene may name, by its key: the tool's name in the page's menu. */
-const TOOLS = { tsunami: 'Tsunami', flood: 'Flood', meteor: 'Meteor shower', fire: 'Fire' };
+const TOOLS = { tsunami: 'Tsunami', flood: 'Flood', meteor: 'Meteor shower', fire: 'Fire', stomp: 'Stomp', flick: 'Flick' };
 /** How many months the world is stepped after the event, for the pictures of the water going away. */
 const MONTHS = [1, 2];
 /** The longest wait for the world's worker to answer a stroke, or for a program of the water to be made (a heavy one takes minutes on a machine with no graphics card), ms. */
@@ -31,6 +31,8 @@ const FRAME_MS = 700;
 const CALM = 3, SLOW_MS = 60000;
 /** How long a picture of the film shows in the animation, s; the pictures of the months show for `MONTH_SHOWN_S`. */
 const MONTH_SHOWN_S = 1.2;
+/** The moves a swipe is made of. */
+const SWIPE_STEPS = 6;
 
 /** The times (s since the stroke began) of a film's pictures: `n` evenly from `from` to `to`. */
 const evenly = (n, to, from = 0) => Array.from({ length: n }, (_, k) => +(from + (to - from) * k / Math.max(n - 1, 1)).toFixed(3));
@@ -127,6 +129,13 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
   const origin = await nowOf(page);
   await holdAt(page, origin);
   await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
+  // A swipe is the hand moving on from the press (`scene.swipe`: the squares it moves by and the ms it takes) in `SWIPE_STEPS` moves, the clock held at each.
+  if (scene.swipe) {
+    for (let k = 1; k <= SWIPE_STEPS; k++) {
+      await holdAt(page, origin + k * scene.swipe[2] / SWIPE_STEPS);
+      await page.evaluate(([x, y]) => window.__ew.god.move(x, y), [scene.at[0] + k * scene.swipe[0] / SWIPE_STEPS, scene.at[1] + k * scene.swipe[1] / SWIPE_STEPS]);
+    }
+  }
   const out = [], items = [];
   let ended = false;
   const take = async (label, ms, dt, paired = false) => {

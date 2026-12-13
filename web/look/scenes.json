@@ -426,7 +426,9 @@
         { "name": "rain_valley", "about": "a Violent flood held 4 s over a river valley", "tool": "flood", "at": [26.2, 14.55], "radius": 2000, "setting": 1, "hold": 4.0, "span": 21.0 },
         { "name": "meteor_land", "about": "a meteor shower over a river valley: bodies in flight, then their craters", "tool": "meteor", "at": [26.2, 14.55], "radius": 300, "hold": 4.0, "span": 8.0, "views": [40.0, 4.0, 0.3], "loop": true, "still": [], "months": [], "land": [26.2, 14.55] },
         { "name": "meteor_sea", "about": "a meteor shower over the sea off a low coast: the rings of waves", "tool": "meteor", "at": [29.6, 12.85], "radius": 300, "hold": 4.0, "span": 8.0, "views": [40.0, 4.0], "loop": true, "still": [], "land": [29.6, 12.85] },
-        { "name": "fire_forest", "about": "the Fire tool held over forest: the brush's flames, then the burn", "tool": "fire", "at": [28.66, 12.59], "radius": 300, "hold": 8.0, "span": 12.0, "views": [40.0, 4.0, 0.3], "loop": true, "still": [], "land": [28.66, 12.59] }
+        { "name": "fire_forest", "about": "the Fire tool held over forest: the brush's flames, then the burn", "tool": "fire", "at": [28.66, 12.59], "radius": 300, "hold": 8.0, "span": 12.0, "views": [40.0, 4.0, 0.3], "loop": true, "still": [], "land": [28.66, 12.59] },
+        { "name": "stomp_valley", "about": "a Big boot stomped on open ground of a river valley: the fall, the print and the rain of soil", "tool": "stomp", "at": [26.2, 14.55], "setting": 1, "hold": 0.1, "span": 4.0, "views": [0.3, 0.1, 0.05], "loop": true, "still": [], "months": [], "land": [26.2, 14.55], "open": [26.2, 14.55] },
+        { "name": "flick_valley", "about": "a fast swipe across a river valley: the gust along the strip", "tool": "flick", "at": [26.2, 14.55], "swipe": [0.02, 0.0, 120], "hold": 0.2, "span": 4.0, "views": [1.0, 0.3], "loop": true, "still": [], "months": [], "land": [26.2, 14.55], "open": [26.2, 14.55] }
       ]
     },
     "zoom": {

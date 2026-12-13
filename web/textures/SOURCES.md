@@ -329,6 +329,10 @@ rewrites their materials as metal-roughness (the diffuse texture becomes the bas
 | `golden_barrel_cactus_16` | [Realistic HD Golden barrel cactus (16/30)](https://sketchfab.com/3d-models/realistic-hd-golden-barrel-cactus-1630-027019be54544182a7d4b15fb04e9819) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
 | `candelabra_tree_2` | [Realistic HD Candelabra tree (2/40)](https://sketchfab.com/3d-models/realistic-hd-candelabra-tree-240-1ff5da588f5e4f1c8ba545d3d50ba034) | [PlantCatalog](https://sketchfab.com/PlantCatalog) | CC BY 4.0 |
 
+## boot.webp, boot.json
+
+The boot of the Stomp tool: "Wolverine Work Boot" by inciprocal (CC BY 4.0, https://sketchfab.com/3d-models/wolverine-work-boot-25a1d798e17e44dfa9a1e96ec9dbadbf), with a denim leg of Poly Haven's denim_fabric (CC0). Four poses of the toe's heading (east, south-east, south, west), flat, lit from the north-west, each at 0.05 m a texel for a 30 m sole, the leg running off the top; `bake/boot.py` packs the rendered poses into the atlas and its table.
+
 ## god/
 
 The pictures of god mode's tools (`god/<name>@480.jpg`, 480 x 270, drawn at 960 x 540 and shrunk; the plant kinds
