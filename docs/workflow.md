@@ -211,7 +211,7 @@ share of the screen one plate of the finest depth takes, worked out at each fram
 compared with the parent's quarter, both of one version (`LEVEL_QUEUE` plates wait, the others are counted by the reason they were not compared). A plate is wrong
 where more than `LEVEL_SHARE` of its texels lie `LEVEL_DIFF` of 255 or more from the parent's; a bare plate or one of another month fails. A plate that differs from its parent
 by `PIXEL_DIFF` or more over more than `LEVEL_SHARE` of its texels, and is not wrong, is a level step (a colour step between two close levels): it is listed apart
-(`level steps`), is not a FAIL, and its limit is not raised to hide it.
+(`level steps`); a level step fails the run (the verdict, below), and its limit is not raised to hide it.
 
 The check's own way of drawing (the plates into a texture over what is there) is declared in `USES` by the check, and its pipelines are made before each script (`check.warm`), so no sample pays for one inside a gesture and the page tells no undeclared way.
 
@@ -219,7 +219,7 @@ The check's own way of drawing (the plates into a texture over what is there) is
 island, the takers from year 3, year 6; `--owner yes` makes the owner's world), and ends each script as soon as its check has an answer (`--early yes|no`, on with `--local`): at
 the first wrong frame or plate (the run stops), or, for a still view (`r`), after 8 clean checked frames. The phone's runs are whole (the gestures are the point).
 
-**The scripts** (`--scripts load,a,b,c,e,r:WHERE`, `r` as many times as asked; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
+**The scripts** (`--scripts load,a,b,c,e,o,r:WHERE`, `r` as many times as asked, `o` with `--replay`; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
 
 | Script | What the fingers do | What it shows |
 |---|---|---|
@@ -228,11 +228,16 @@ the first wrong frame or plate (the run stops), or, for a still view (`r`), afte
 | b | a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest | the levels of the pyramid, the animals and signs coming into view, the rest after |
 | c | a slow pan, 300 css px/s for 8 s, 2 s rest | the steady cost of streaming, and a month's frame made and published during a gesture |
 | r:WHERE | no finger: the view at WHERE (`island`, `mix`: the first place below `--from` m a css pixel (1) where the map mixes two depths half and half, or metres a css pixel; 0.05 by default) is set, waited for until settled (`--settle`), then 4 s of rest, composed anew at every frame | the picture check on a view that does not move: a settled view must pass |
+| o | the owner's own fingers, replayed (`--replay LOG.jsonl --world WORLD.bin.gz`: a debug log of the page and the world it started on, `worlds/start.bin.gz` beside it; the log stays where it is): the log's `view` events (the middle, the css px a square) are the camera's path, eased between (a cubic through the keys), driven as two fingers that land at the screen's middle and follow it from the camera they began at, lifted and landed again where they would leave the screen; the world at real time (gear 0), then 3 s of rest; the phases are the log's moves (pinch in, pinch out, pan) and rests | what the owner saw: the verdict on the owner's own world and path |
 | e | the owner's hands: from the whole island a pinch in to 0.02 m a css pixel (one tree) in 5 strokes over 10 s, 3 s rest, a pan of 4 s, 1 s rest, a pinch out to the island in 3 s, 2 s rest, a pinch in in 3 s, 3 s rest | what the owner sees on a phone: the check's wrong frames, the blur after each gesture |
 
-**The report** (`report.txt`) begins with `FAIL` or `PASS`: FAIL where any checked frame or plate was wrong, any frame had an uncovered pixel, any error came up on the page (each told with how many times), or
-the check made no sample; the line says the frames wrong of those checked, the worst share of small pixels wrong and the seconds that
-held a wrong frame. For each script:
+**The verdict** (the report's first line, `FAIL` with each rule broken and its numbers, or `PASS`) is what the owner sees. It fails on: a picture check that was wrong, a frame with an uncovered pixel,
+an error on the page (each told with how many times), a check that made no sample, and, for each script but `load`: (a) any frame with a cell `FLAT_LEVELS` (5) or more levels soft (flat: a texel of 60 m at 1 m a
+pixel); (b) the share of the screen two or more levels soft, weighted by time, over `SOFT_SHARE_MOST` for the kind of phase (a pinch in 15%, a pinch out 2%, a pan 2%, a rest 0, counted from
+`LIFT_SPELL_MOST_S` after its start); (c) a spell of two or more levels soft after a lift longer than `LIFT_SPELL_MOST_S` (0.5 s); (d) plates with a level step; (e) the screen more than `BEHIND_MOST` (1) months behind the world
+at rest (`shown.frames` against the world's). Each script has the line `verdict` (the numbers of (a) to (e)) and the line `plates`: the megapixels of plates drawn a second while plates are wanted
+(`plates not current`), the frames with no job while a plate waits for ground, and the ground jobs (tiles) a second. The picture check that says the line before: the frames wrong of those checked, the worst
+share of small pixels wrong and the seconds that held a wrong frame. For each script:
 
 - `picture check`: the frames checked, the wrong ones, the worst share and the seconds with a wrong frame. `flags_<script>.jpg`
   shows the worst wrong frames, each frame beside the plates' view (nearest-neighbour, 4 times), labelled with the second. `plates_<script>.jpg` shows the worst wrong plates (`KEPT_PLATES`), each plate halved beside its parent's quarter (2 times), labelled with the second, the plate, its version and its level (m a texel); the level steps are listed by level in the report.
