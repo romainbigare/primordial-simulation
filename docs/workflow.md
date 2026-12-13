@@ -173,7 +173,7 @@ made, the gear, whether the world is held, how long the last probe waited for th
 Its `plates` part says what the map's plates did that second: the frames composed and the longest gap between two, the page thread's ms
 in a composed frame (mean and most) and the draw calls in it, the screen pixels with no plate under them (`uncovered_px`: always 0) and the
 share of the screen 0, 1, 2 and 3 or more levels softer than asked, the jobs sent by kind and how many frames each took to land (the GPU time
-the card gives), the size of the next job, the megapixels of plates drawn a second and the ms a megapixel by depth, the queue by reason, the
+the card gives), the size of the next job, the megapixels of plates drawn a second and the ms a megapixel the budget thinks, the queue by reason, the
 plates waiting for the ground, the plates held, pinned, evicted and lit, the memory by array, the versions, the ms from a world frame to its
 commit and the fences looked at in a frame. Each gesture (a finger down on the map, or a wheel, until the plates are settled) adds a
 `gesture` event with its duration, frames, composed frames, worst gap, most uncovered pixels, worst softness and the sums of the jobs;

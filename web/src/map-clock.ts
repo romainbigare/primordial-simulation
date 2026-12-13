@@ -3,7 +3,6 @@
 import { schedule } from './schedule';
 import { FADE_LEAST_MS, between } from './between';
 import { scene } from './scene-clock';
-import { levelsAt } from './plate-grid';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
 import { drawShare } from './map-version';
@@ -36,7 +35,7 @@ export function showShare(st: MapState): void {
 /** The time the card takes to draw plates for the whole screen, ms (0: none timed). */
 export function screenMs(st: MapState): number {
   const g = st.grid;
-  return g ? st.budget.screenMs(levelsAt(g, st.cam.s * st.drawnDpr()).fine, st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
+  return g ? st.budget.screenMs(st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
 }
 
 /** How many keyframes a blend has: as many as the card draws a screenful of plates in `KEY_BUDGET` of the time it takes (at most

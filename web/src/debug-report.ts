@@ -53,7 +53,7 @@ Kinds:
   settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name); jobs (sent a second by kind: plate, ground, detail, readback,
   beat, animals), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
   card gives), slice_px (plate pixels the next job is sized to), plate_mpx_s (megapixels of plates drawn a second),
-  ms_per_mp ([depth, ms] a megapixel by depth); queue (plates wanted, by reason: cover, view, ahead, ring, asset),
+  ms_per_mp (ms a megapixel of plates, as the budget thinks it); queue (plates wanted, by reason: cover, view, ahead, ring, asset),
   waiting_for_ground (plates that wait for the ground's tiles); store (held, pinned, evicted a second, lit: plates of
   moving water lit); memory_mb (by array); versions (of the world being drawn), fades (running), commit_ms (from a
   world frame to its commit); fences_per_frame (fences looked at in an animation frame).

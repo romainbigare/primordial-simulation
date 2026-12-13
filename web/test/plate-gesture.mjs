@@ -47,7 +47,7 @@ class Run {
   /** The frame: the job that finished lands, the screen is chosen and checked, then the next job is sent. */
   step(sc, motion, record) {
     this.frame++;
-    this.budget.frame(this.frame * FRAME_MS, 0);
+    this.budget.frame(this.frame * FRAME_MS);
     if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, (this.frame - this.job.sentAt) * FRAME_MS); for (const [version, slot] of this.job.done) { this.store.whole(slot); this.busy.delete(key(version, this.store.slot(slot).at)); } this.job = null; }
     const live = this.old === null ? [this.shown, this.pending] : [this.shown, this.old];
     this.pins.clear();
@@ -96,9 +96,7 @@ class Run {
     for (const w of list) if (w.held) store.touch(store.best(w.at, w.version), this.frame); else if (!w.ready) this.askGround(w.at);
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.version, w.at)));
     if (!this.cur && queue.length === 0) return;
-    const depth = this.cur ? this.cur.at.depth : queue[0].at.depth;
-    const asked = this.budget.units('plate', depth, moving);
-    let left = asked, used = 0;
+    let left = this.budget.units('plate', moving), used = 0;
     const done = [];
     while (left >= P.PLATE_SIDE) {
       if (!this.cur) {
@@ -114,7 +112,7 @@ class Run {
       if (this.cur.rows === P.PLATE_SIDE) { done.push([this.cur.version, this.cur.slot]); this.cur = null; }
     }
     if (used === 0) return;
-    const cost = this.budget.sent('plate', depth, used, asked, moving);
+    const cost = this.budget.sent('plate', used, moving);
     this.job = { cost, sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(used / (this.mp * 1e6))), done };
     this.jobs++;
   }

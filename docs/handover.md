@@ -455,13 +455,10 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    without a call to the card (their syncs die with the context), the textures are made again, and the map drops its versions, plates and generations, so it is built again from the world.
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
    light of moving water, a ground tile's bands, a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
-   with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time
-   from the send of its fence to the look that first saw it signalled (the fence holds both times: one clock, no time given by a caller), less a frame's period, a unit cost (pixels, bytes) kept for
-   each work, depth and mode, or the page thread's time for making the job where that was longer (one cost for a job, on both
-   sides); the next job holds what the target time allows (4 ms while the view moves, 10 ms at rest) less the time the card owes
-   already: the oldest fence still open, held beyond a frame, is time spent, so a card that is behind is given less and not more.
-   What was learned is not lowered by a job that was asked for less for that reason. A step
-   of the page's thread is timed exactly and learns nothing: it runs until the time spent this frame reaches the same target.
+   with the fences looked at once a frame, and a submit makes the one fence a job is seen by. A job holds what its target time (4 ms while the view moves, 10 ms at rest) allows at a fixed
+   cost for a unit of its work (pixels, bytes: measured on a phone), times a share of it that starts whole: a job that took over twice its target (the card's
+   fence time less a frame's period, or the page thread's time for making it where that was longer) halves the share of its work, and each job in time brings it back. A step
+   of the page's thread is timed exactly: it runs until the time spent this frame reaches the same target.
    `docs/costs.md` has the rules and numbers.
 5. **Work of the page's thread is made in steps** (`month-stage.ts` `Stage`): a month of the live world, and the layout of the signs (10.9), aside, and published whole. The cover's kinds, their
    laying against the frame before, the land's table and the animals' slots are generators that yield where they may stop;

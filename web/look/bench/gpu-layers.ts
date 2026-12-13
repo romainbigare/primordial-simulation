@@ -84,7 +84,7 @@ async function checkFences(gpu: HeldGpu, explicit: boolean): Promise<string> {
     const p = gpu.pass(big);
     for (let d = 0; d < BIG_DRAWS; d++) p.draw(NAME, { rect: [0, 0, 1, 1], binds: {} }, true);
     p.end();
-    jobs.push(gpu.job());
+    jobs.push(gpu.submit());
   }
   let frames = 0, calls = 0, most = 0, before = syncCalls, open = JOBS;
   while (!jobs.every(j => j.landed())) {
