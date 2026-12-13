@@ -1,12 +1,15 @@
 // The page's clock between two frames of the world as the shaders read it (web/src/between.ts holds the contract). The
 // live map's uniforms (land.wgsl `Land.between`) carry it: how far the picture stands between the frame before (0) and
-// the latest (1), the world's time shown, days, the page's real time, s (kept modulo 4096), and the rows one frame of
+// the latest (1), the share in the flows' frames, the page's real time, s (kept modulo 4096), and the rows one frame of
 // the table takes. A timed layer keeps its frame before and its latest one in one texture (the table, the samples'
 // flows and floods: the frame before under the latest, `PREVIOUS_*`) and reads both through these helpers.
 // Nothing else computes a share.
 
-// How far the picture stands between the frame before (0) and the latest (1).
+// How far the picture stands between the frame before (0) and the latest (1), in the frames a generation of the version drawn
+// holds (the land's table, the cover's table and field, the wind).
 fn between_share() -> f32 { return land.between.x; }
+// The same, in the frames the flows and the floods hold (turned live when a frame arrives).
+fn between_flow_share() -> f32 { return land.between.y; }
 // The page's real time, s, modulo 4096: what loops in real time (a gait) runs on it.
 fn between_real_s() -> f32 { return land.between.z; }
 // The rows one frame of the table takes: the frame before lies this many rows under the latest.

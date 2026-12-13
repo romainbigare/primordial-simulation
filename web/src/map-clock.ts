@@ -5,7 +5,7 @@ import { FADE_LEAST_MS, between } from './between';
 import { scene } from './scene-clock';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
-import { drawShare } from './map-version';
+import { flowShareOf } from './map-version';
 
 /** While the world's frames blend (between.ts) the map is drawn by the numbers at up to `KEYS_MOST` keyframes of the blend, as
  * many as take the card no more than `KEY_BUDGET` of the blend's time to draw a screenful of plates (`keyCount`); a keyframe
@@ -22,14 +22,15 @@ export function waterLive(st: MapState): boolean {
     && land.watered(v.x, v.y, v.w, v.h, st.cellM / (v.s * st.drawnDpr()));
 }
 
-/** The share the plates of the version shown are drawn at, told to the clock for the layers that read it (`between.show`): null
+/** The shares the plates of the version shown are drawn at, told to the clock for the layers that read them (`between.show`): null
  * where the blend is done and no fade runs, the clock's own share; and the time its fire stands at, told to the fire (the flames' veil over
  * what the front crossed since) and the generation of the month it reads, told to the live map (the live layers read it). */
 export function showShare(st: MapState): void {
   const v = st.versions.shown;
   if (st.fire) st.fire.grounded = v?.fireMs ?? null;
   st.land?.show(v?.land ?? 0);
-  between.show(!v || (v.share >= 1 && !between.running()) ? null : drawShare(v));
+  const own = !v || (v.share >= 1 && !between.running());
+  between.show(own ? null : v.share, own ? null : flowShareOf(v));
 }
 
 /** The time the card takes to draw plates for the whole screen, ms (0: none timed). */

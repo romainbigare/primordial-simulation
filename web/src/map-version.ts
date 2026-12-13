@@ -6,7 +6,7 @@
 // fade over the time to the next keyframe. A look, an edit and every other change that is not the world's own time shows at
 // once. What waits for the map to show the world's frame (`shown`) is told at the commit.
 import { schedule } from './schedule';
-import { between } from './between';
+import { between, type Moment } from './between';
 
 /** One version: its number (they grow), the world's frames it is of (`between.frames`), the share of the blend it is drawn
  * at, the look, the scene time its fire stands at (ms), the generations of the cover (`GpuLayer.adopt`) and of the live map's month (`Land.adopt`) it is drawn from, and when it began (performance.now, ms). */
@@ -85,6 +85,11 @@ export class Versions {
   }
 }
 
-/** The share a plate of `v` is drawn at now (`between.show`): its own where the world's frames are the same; where a frame
- * came since (the blend runs from the frame before it), share 0, which is the version drawn of the frame before at its end. */
-export function drawShare(v: Version): number { return v.frames === between.frames ? v.share : 0; }
+/** The share the flows stand at for a plate of `v` drawn now (`Moment.flowShare`): the version's own where the world's frames are the same; where a frame
+ * came since (the flows turned, the blend runs from the frame before it), share 0, the version's latest frame. The generations the version names
+ * hold its own frames, so they stand at `v.share` whatever came since. */
+export function flowShareOf(v: Version): number { return v.frames === between.frames ? v.share : 0; }
+
+/** The moment a plate of `v` is drawn at, whenever it is drawn: its generations at the version's share, the flows at `flowShareOf`, its fire at the scene time it began at. So two plates of
+ * one version show one month, whatever frames came between their draws. */
+export function momentOf(v: Version): Moment { return between.at(v.share, flowShareOf(v), v.fireMs); }

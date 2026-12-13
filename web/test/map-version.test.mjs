@@ -6,8 +6,8 @@ import { plain } from './kit.mjs';
 const timers = new Map();
 let nextTimer = 1;
 const schedule = { after: (ms, f) => { timers.set(nextTimer, f); return nextTimer++; }, cancel: id => timers.delete(id) };
-const between = { frames: 3 };
-const V = new Function('schedule', 'between', `${plain('map-version')}\nreturn { Versions, drawShare, SHOWN_MOST_MS };`)(schedule, between);
+const between = { frames: 3, at: (share, flowShare, fireMs) => ({ share, flowShare, fireMs }) };
+const V = new Function('schedule', 'between', `${plain('map-version')}\nreturn { Versions, flowShareOf, momentOf, SHOWN_MOST_MS };`)(schedule, between);
 
 test('the first version commits with no fade, and is the one shown', () => {
   const v = new V.Versions(), a = v.begin(3, 0, 'day', 500);
@@ -77,8 +77,16 @@ test('a lost context leaves no version shown and no fade', () => {
 
 test('a plate is drawn at its own share where the frames are the same, and at share 0 once a newer frame came', () => {
   const a = { id: 1, frames: 3, share: 0.25, look: 'day' };
-  assert.equal(V.drawShare(a), 0.25);
+  assert.equal(V.flowShareOf(a), 0.25);
   between.frames = 4;
-  assert.equal(V.drawShare(a), 0);
+  assert.equal(V.flowShareOf(a), 0);
+  between.frames = 3;
+});
+
+test('a plate of a version is drawn at the version\'s own share of its generations, whatever frame came since', () => {
+  const a = new V.Versions().begin(3, 0.25, 'day', 0, 700);
+  assert.deepEqual(V.momentOf(a), { share: 0.25, flowShare: 0.25, fireMs: 700 });
+  between.frames = 4;
+  assert.deepEqual(V.momentOf(a), { share: 0.25, flowShare: 0, fireMs: 700 });
   between.frames = 3;
 });
