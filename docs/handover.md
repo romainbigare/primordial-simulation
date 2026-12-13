@@ -797,10 +797,10 @@ heat and reports `afloat`, so the page launches waves; a wave that comes ashore 
 stroke keeps at the place, `rained`, m, which falls when the stroke ends: the page runs it as the flood's course,
 `course_rain`, and `settle` lays what the stroke still keeps, saying `unrained` "NoLand" where it all fell on open liquid). `settle` answers what the
 laws did (burnt cells and times, flooded cells and depths, the ground moved, and `slain`: the takers the edits and
-their flames killed since the last settling, one record `{cell, group, root, members, cause, ashore}` per cell and group:
+their flames killed since the last settling, one record `{cell, group, root, members, cause, lies}` per cell and group:
 `group` is the slot's adults from 0 and its young from 8 (slot = group mod 8), `root` the starting kind, `members` a real
-count, `cause` "broken", "flame" or "drowned", `ashore` the place in squares [x, y] where the flood laid the bodies of the
-drowned, null for the others, whose bodies lie in their cell; the impact's own answer says it too). The page draws from these answers and
+count, `cause` "broken", "flame" or "drowned", `lies` the place in squares [x, y] where the bodies lie when something carried them (the
+flood that drowned them), null for the others, whose bodies lie in their cell; the impact's own answer says it too). The page draws from these answers and
 from the world's own state, never from its own guess.
 
 **Page: five shared looks.** Each owns its files. A tool's own module draws only what exists nowhere else.

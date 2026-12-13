@@ -1708,7 +1708,7 @@ over. The core holds no place of a member inside its cell, so its members stand 
   of depths (the members that stand that deep) and each pace (`PACES`: 1, 1/2, 1/4, 1/8 and none of the gallop). A
   group takes its share at its member's height and pace, linear in the pace and by the ln of the height between the
   two about it. The share of its members dies by `fauna::slay` (whole by a binomial draw below `N_WHOLE`), counted
-  under `life::DROWNED` and told for the page with the place their bodies came ashore (`Counters::taker_slain`).
+  under `life::DROWNED` and told for the page with the place their bodies lie (`Counters::taker_slain`).
 - **Its limits.** A member has no place inside its cell but its share of the land, and no shelter under the ground: none
   is caught in a burrow. It begins its flight when the liquid first wets its own ground, not when it sees or hears
   the flood come. It flees at the speed where a mammal changes from a trot to a gallop: for every size under its maximal

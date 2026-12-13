@@ -54,8 +54,8 @@ impl Dead {
         self.members.iter().sum()
     }
     /// The members counted in `counts` by their cause (`Counters::takers_died`), and each group's as a record for the page
-    /// (`Counters::taker_slain`), their bodies coming ashore at `ashore` (squares) where a flood carried them.
-    pub fn count(&self, counts: &mut Counters, ashore: Option<[f32; 2]>) {
+    /// (`Counters::taker_slain`), their bodies lying at `lies` (squares) where they were carried (a flood, a flick).
+    pub fn count(&self, counts: &mut Counters, lies: Option<[f32; 2]>) {
         counts.takers_died[self.cause as usize] += self.all();
         let slain = (0..GROUPS).filter(|&g| self.members[g] > 0.0).map(|g| TakerSlain {
             cell: self.cell as u32,
@@ -63,16 +63,16 @@ impl Dead {
             root: self.root[g],
             members: self.members[g],
             cause: self.cause,
-            ashore,
+            lies,
         });
         counts.taker_slain.extend(slain);
     }
 }
 
 /// The members of group `group` (`GROUPS`: slot `group` % `FS`, the young from `FS` on) of starting kind `root` that a
-/// harm of cause `cause` killed in cell `cell`, for the page (`Counters::taker_slain`); `ashore`, the place in squares
-/// from the map's north-west corner where the flood that drowned them laid their bodies, none for a harm that leaves them
-/// where they died.
+/// harm of cause `cause` killed in cell `cell`, for the page (`Counters::taker_slain`); `lies`, the place in squares
+/// from the map's north-west corner where their bodies lie (carried by the flood that drowned them or by the flick that
+/// threw them), none for a harm that leaves them where they died.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TakerSlain {
     pub cell: u32,
@@ -81,7 +81,7 @@ pub struct TakerSlain {
     pub members: f64,
     #[serde(serialize_with = "cause_name")]
     pub cause: u8,
-    pub ashore: Option<[f32; 2]>,
+    pub lies: Option<[f32; 2]>,
 }
 
 /// The name of a cause of death the page reads (`TakerSlain`).

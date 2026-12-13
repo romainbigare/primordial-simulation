@@ -90,7 +90,7 @@ function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke:
       return body(p, v, turn(v), p.x, p.y, front);
     }
     const b = body(p, v, turn(v), p.x, p.y, null);
-    if (rec.ashore) b.drift = driftOf(b, [rec.ashore[0] * cellM, rec.ashore[1] * cellM], unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 5));
+    if (rec.lies) b.drift = driftOf(b, [rec.lies[0] * cellM, rec.lies[1] * cellM], unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 5));
     return b;
   });
 }
