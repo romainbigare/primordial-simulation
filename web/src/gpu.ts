@@ -132,6 +132,8 @@ export interface Gpu {
   /** Make program `name` in the background, one program at a time in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
+  /** Draw program `name` once into the canvas, where it is made and was not yet (call it in a frame that clears the canvas next). */
+  warmCanvas(name: string): void;
   /** Whether program `name` is made (a draw with one that is not waits until it is). */
   ready(name: string): boolean;
   /** The most layers the card gives an array texture (WebGL2 promises 256). */
@@ -327,6 +329,7 @@ export class HeldGpu implements Gpu {
     return 'of' in t ? { of: (t.of as HeldTexture).inner, layer: t.layer } : (t as HeldTexture).inner;
   }
   warm(name: string, first?: boolean): void { this.back.warm(name, first); }
+  warmCanvas(name: string): void { this.back.warmCanvas(name); }
   ready(name: string): boolean { return this.back.ready(name); }
   maxLayers(): number { return this.back.maxLayers(); }
   job(): { landed(): boolean } { return this.back.job(); }

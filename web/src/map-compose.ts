@@ -31,6 +31,7 @@ export function screenCover(st: MapState, g: Grid, sc: Screen): { uncoveredPx: n
 export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): void {
   const { versions, compose, arrays } = st, shown = versions.shown;
   if (!shown || !arrays || !compose) return;
+  CANVAS_PROGRAMS.forEach(name => gpu.warmCanvas(name));
   const now = performance.now(), cells = cellsOf(st, g, sc, shown.id), draws = gpu.draws;
   if (versions.old) compose.screen(gpu, arrays.colour, arrays.litCells(cellsOf(st, g, sc, versions.old.id)), sc, 1, null);
   compose.screen(gpu, arrays.colour, arrays.litCells(cells), sc, versions.old ? versions.faded(now) : 1, null);
@@ -39,6 +40,9 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   drawLive(st, gpu, g, sc, trees);
   st.composed++;
 }
+
+/** The programs that draw into the canvas: the plates, and the live layers' (a program made and not yet drawn there is drawn once at the start of a frame that composes, before its clear, `Gpu.warmCanvas`). */
+const CANVAS_PROGRAMS = ['plates', 'members', 'lines', 'signs', 'flames', 'moving_flood'];
 
 /** Clear the screen to the open sea (no plate is whole yet). */
 export function clearScreen(gpu: HeldGpu): void { gpu.pass(null, [...openSea(), 1]).end(); }

@@ -468,11 +468,13 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    the stage runs them to the target's deadline each frame, and when they are whole the cover, the land and the things are swapped
    in together in a frame of their own. The screen shows the month before until then, and no version begins meanwhile.
    Nothing in a publish is more than a swap.
-6. **Warm means link, first draw and first read.** A program made ahead is linked, and drawn once into 1 x 1 targets of each
-   format the page draws into, with and without blending; a texture is read once, by a tiny draw, when it is made. The card
-   finishes a program's state for a target at its first draw, and moves a texture to itself at its first read; neither may fall in
-   a gesture (`gpu-webgl2.ts` `firstDraw`, `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is
-   made, and the map is not settled until they are.
+6. **Warm means link, first draw into each target and first read.** A program made ahead is linked, and drawn once into 1 x 1
+   targets of each format the page draws into, with and without blending, and, where it draws into the canvas (`CANVAS_PROGRAMS`,
+   `map-compose.ts`), once into the canvas, a pixel big, at the start of a frame that composes, before the canvas is cleared; a
+   texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
+   moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
+   `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is made, and the map is not settled until
+   they are.
 
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
 shown and with the assets it needs, no version is pending, no fade runs, no month is being made, no job of plates, ground or

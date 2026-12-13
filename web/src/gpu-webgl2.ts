@@ -70,7 +70,7 @@ class WebGl2 implements Back {
     // the card, which the browser drops the context for) is seen.
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lose(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear();
+      this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear(); this.canvasWarmed.clear();
       this.setUp();
       restored();
     });
@@ -344,25 +344,16 @@ class WebGl2 implements Back {
   /** The textures a program drawn once to be warmed reads (one of each kind, 1 x 1 texels), and the textures it draws into, by format and outputs. */
   private blank: { flat: WebGl2Texture; array: WebGl2Texture } | null = null;
   private warmTargets = new Map<string, WebGl2Texture[]>();
+  /** The programs drawn once into the canvas (`warmCanvas`). */
+  private canvasWarmed = new Set<string>();
 
-  /** Draw program `name` once into a texture of each format the page draws into (`WARM_TARGETS`), with and without blending, and a texel big: the browser makes the
+  /** Draw program `name` once into a texture of each format the page draws into (`WARM_TARGETS`), with and without blending, and a texel big: the browser makes
    * state a program is drawn with in a given target at its first draw, not when it links, and a draw that waits for that stops the page where it is not expected (a
-   * gesture). The program reads blank textures, and its uniform blocks hold zeros. */
+   * gesture). */
   private firstDraw(name: string): void {
-    const gl = this.gl, p = programs()[name], began = performance.now();
-    if (gl.isContextLost() || !p) return;
-    const prog = this.programs.link(name).prog, binds: Draw['binds'] = {};
-    this.blank ??= { flat: this.texture('blank', 1, 1, 'rgba8unorm') as WebGl2Texture, array: this.texture('blank', 1, 1, 'rgba8unorm', 2) as WebGl2Texture };
-    for (const [glName, b] of Object.entries(p.binds)) {
-      if ('uniform' in b) {
-        const k = gl.getUniformBlockIndex(prog, glName);
-        if (k !== gl.INVALID_INDEX) binds[b.uniform[1]] = new ArrayBuffer(gl.getActiveUniformBlockParameter(prog, k, gl.UNIFORM_BLOCK_DATA_SIZE) as number);
-      } else {
-        binds[b.texture[1]] = new RegExp(`sampler2DArray\\s+${glName}\\b`).test(p.fragment) ? this.blank.array : this.blank.flat;
-        if (b.sampler) binds[b.sampler[1]] = 'mip';
-      }
-    }
-    const instances = p.vertex.includes('gl_InstanceID') ? 1 : undefined;
+    const p = programs()[name], began = performance.now();
+    if (this.gl.isContextLost() || !p) return;
+    const { binds, instances } = this.blanks(name);
     for (const format of WARM_TARGETS) {
       const key = `${format}x${p.targets}`;
       let targets = this.warmTargets.get(key);
@@ -376,6 +367,35 @@ class WebGl2 implements Back {
     spend('programs', performance.now() - began);
   }
 
+  /** Draw program `name` once into the canvas, with and without blending, a pixel big (the canvas is another target of the card: its state is made at the first draw into it);
+   * done once, where the program is made. It is called in a frame that clears the canvas next (`HeldGpu.pass`), so the pixel does not stay. */
+  warmCanvas(name: string): void {
+    if (this.canvasWarmed.has(name) || !this.programs.ready(name) || this.gl.isContextLost()) return;
+    this.canvasWarmed.add(name);
+    const { binds, instances } = this.blanks(name);
+    for (const blend of [false, true]) {
+      const pass = this.pass(null, undefined, [0, 0, 1, 1]);
+      pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, blend);
+      pass.end();
+    }
+  }
+
+  /** What a program drawn to be warmed reads: blank textures (one of each kind, 1 x 1 texels), and zeros in its uniform blocks. */
+  private blanks(name: string): { binds: Draw['binds']; instances: number | undefined } {
+    const gl = this.gl, p = programs()[name], prog = this.programs.link(name).prog, binds: Draw['binds'] = {};
+    this.blank ??= { flat: this.texture('blank', 1, 1, 'rgba8unorm') as WebGl2Texture, array: this.texture('blank', 1, 1, 'rgba8unorm', 2) as WebGl2Texture };
+    for (const [glName, b] of Object.entries(p.binds)) {
+      if ('uniform' in b) {
+        const k = gl.getUniformBlockIndex(prog, glName);
+        if (k !== gl.INVALID_INDEX) binds[b.uniform[1]] = new ArrayBuffer(gl.getActiveUniformBlockParameter(prog, k, gl.UNIFORM_BLOCK_DATA_SIZE) as number);
+      } else {
+        binds[b.texture[1]] = new RegExp(`sampler2DArray\\s+${glName}\\b`).test(p.fragment) ? this.blank.array : this.blank.flat;
+        if (b.sampler) binds[b.sampler[1]] = 'mip';
+      }
+    }
+    return { binds, instances: p.vertex.includes('gl_InstanceID') ? 1 : undefined };
+  }
+
   /** Bind `data` as the uniform block of binding `n` (none: no program reads a uniform block there). */
   private uniform(n: number, data: ArrayBufferView | ArrayBuffer): void {
     const gl = this.gl, slot = this.programs.slot(n);
@@ -386,7 +406,7 @@ class WebGl2 implements Back {
   }
 }
 
-/** The formats of the textures the page draws into besides the canvas (rgba8: the plates, the marks, the fire; sRGB: the meteor's clouds): a program warmed is drawn into each. */
+/** The formats of the textures the page draws into (rgba8: the plates, the marks, the fire; sRGB: the meteor's clouds): a program warmed is drawn into each; the canvas is one more target (`warmCanvas`). */
 const WARM_TARGETS: Format[] = ['rgba8unorm', 'rgba8unorm-srgb'];
 /** How long a page that draws no frames (a hidden one) waits to look at its fences, ms. */
 const HIDDEN_LOOK_MS = 250;
