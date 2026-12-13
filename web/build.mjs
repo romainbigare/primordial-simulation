@@ -22,6 +22,8 @@ const paths = (await build({ entryPoints: ['dist/.js/path-worker.js'], bundle: t
 const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
 // The animals baked (textures/animals.json, written by the bake tool: animal-form.ts).
 const animals = JSON.parse(readFileSync('textures/animals.json', 'utf8'));
+// The giant's boot baked (textures/boot.json, written by textures/bake/boot.py: blow.ts).
+const boot = JSON.parse(readFileSync('textures/boot.json', 'utf8'));
 // The page's version: the number of the page's build from main (`PAGE_VERSION`, the run's number, set by
 // .github/workflows/pages.yml), shown on the loading screen; `dev` for a build made anywhere else.
 const version = process.env.PAGE_VERSION ? `v${process.env.PAGE_VERSION}` : 'dev';
@@ -60,7 +62,7 @@ for (const n of modules) {
     declared.set(name, n);
   }
 }
-const js = [`const PAGE_BUILD = ${JSON.stringify(`${version} ${commit}`)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, bundled.outputFiles[0].text].join('\n');
+const js = [`const PAGE_BUILD = ${JSON.stringify(`${version} ${commit}`)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, `const BOOT = ${JSON.stringify(boot)};`, bundled.outputFiles[0].text].join('\n');
 // The page with `before` ahead of the modules' script (which reads what comes before it as it runs).
 const page = before => readFileSync('index.html', 'utf8')
   .replace('<!--VERSION-->', version)
@@ -83,6 +85,8 @@ mkdirSync('dist/animals', { recursive: true });
 for (const f of readdirSync('textures/animals')) copyFileSync(`textures/animals/${f}`, `dist/animals/${f}`);
 // The animals' icons (textures/animal-icons.png, written by textures/bake/icons.py), beside the page.
 copyFileSync('textures/animal-icons.png', 'dist/animal-icons.png');
+// The giant's boot's atlas (textures/boot.webp), beside the page.
+copyFileSync('textures/boot.webp', 'dist/boot.webp');
 // God mode's pictures (god-list.ts, god-controls.ts), beside the page in `god/`: each tool's and each starting kind's.
 mkdirSync('dist/god', { recursive: true });
 for (const f of readdirSync('textures/god').filter(n => n.endsWith('.jpg'))) copyFileSync(`textures/god/${f}`, `dist/god/${f}`);
