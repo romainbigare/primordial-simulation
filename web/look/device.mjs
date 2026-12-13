@@ -10,6 +10,7 @@
 //        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
 //        [--settle SECONDS] [--os 18]
 //   node web/look/device.mjs --analyse DIR [--top Y]
+//   node web/look/device.mjs --compile yes [--device "iPhone 16"] [--budget SECONDS] [--parts alone,together,variants] [--heavy cover,land,marks,members,reach] [--out DIR] [--local yes]   (the compile bench: look/compile.mjs; no world, no page)
 //
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
 // page's script. With no `--page` it takes the live page's own text (fetched by the phone, so main as deployed); with
@@ -21,6 +22,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOKS, SCRIPT_END } from './page.mjs';
+import { compileBench, BUDGET_S, PARTS, HEAVY } from './compile.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -363,6 +365,20 @@ const pngSize = b => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
 
 // ---------------------------------------------------------------- the run
 
+/** The compile bench (compile.mjs) on a phone, or with `--local` on this machine's browser. */
+async function compileRun(o, out) {
+  const be = o.local === 'yes' ? await localBackend(join(ROOT, 'web/dist')) : await hubBackend(o.device ? [o.device] : o.devices ? o.devices.split(',') : DEVICES, o.os, o.device);
+  const deadline = setTimeout(async () => { log('run time is up: ending the session'); await be.close(); process.exit(2); }, RUN_MOST_MS);
+  const onSignal = async () => { await be.close(); process.exit(130); };
+  process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
+  try {
+    await compileBench(be, { push, bytes: BYTES, log, sleep, out, budgetS: +(o.budget ?? BUDGET_S), parts: o.parts ?? PARTS, heavy: o.heavy ?? HEAVY, page: `${be.site ?? LIVE}compile-blank` });
+  } finally {
+    clearTimeout(deadline);
+    await be.close();
+  }
+}
+
 async function main() {
   const o = args(), out = resolve(o.out ?? o.analyse ?? join(process.cwd(), 'device-out'));
   if (o.analyse) { // the sea shares, the sheet and the report again from a run's files (`--top Y`: where the viewport begins in the screenshots, px, if the run had no calibration)
@@ -370,6 +386,7 @@ async function main() {
     if (o.top) summary.viewport = { x: 0, y: +o.top, w: summary.shots[0].size.w, h: Math.round(summary.info.rect.h * summary.shots[0].size.w / summary.info.innerW) };
     return analyse(out, summary);
   }
+  if (o.compile === 'yes') return compileRun(o, out);
   mkdirSync(join(out, 'shots'), { recursive: true });
   const pageFile = o.page ? resolve(o.page) : null, which = (o.scripts ?? 'a,b,c').split(',').sort((a, b) => (b === 'load') - (a === 'load')), wantShots = o['no-shots'] !== 'yes';
   const distDir = pageFile ? dirname(pageFile) : join(ROOT, 'web/dist');
