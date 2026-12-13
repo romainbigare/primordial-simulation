@@ -11,6 +11,9 @@ import { TrailPlan } from './walk-trails';
 import type { ShotTiles } from './walk-nav-shot';
 import { lowbias, r2, unit } from '../seed';
 import { Budget } from './walk-budget';
+import type { Holes } from './walk-holes';
+import type { Victim } from './walk-reach';
+import { HERD_SLOTS } from '../layout';
 import type { Nav, V2 } from './walk-types';
 import type { SlotTable, SquareSlot } from '../herds';
 
@@ -69,10 +72,13 @@ export class Timetable {
   building = false;
   /** What the groups' plans may take of a frame (`WalkGroup.settle`). */
   readonly budget: Budget;
+  /** The number of the frame of takers the table is of: the holes named before it are in its counts. */
+  private readonly frame: number;
 
-  /** `before`: the table of the frame before, whose groups of a square this one's are made from (the groups go on). */
-  constructor(readonly table: SlotTable, private nav: Nav, readonly w: number, readonly cellM: number, before: Timetable | null, private arrivedS: number, planMs: number) {
+  /** `before`: the table of the frame before, whose groups of a square this one's are made from (the groups go on); `holes`: the members tools named dead. */
+  constructor(readonly table: SlotTable, private nav: Nav, readonly w: number, readonly cellM: number, before: Timetable | null, private arrivedS: number, planMs: number, private holes: Holes) {
     this.budget = new Budget(planMs);
+    this.frame = holes.now;
     this.before = before?.nav === nav ? before : null;
     if (before) before.before = null;
   }
@@ -147,9 +153,29 @@ export class Timetable {
     if (!was && made.known) this.rebuilt++;
   }
 
+  /** The members `victims` (walk-reach.ts) are dead from real time `tS`: each is gone at once (walk-census.ts `name`) and its rank a hole in its slot's ranks
+   * (walk-holes.ts). The members named, with their groups. */
+  slay(victims: Victim[], tS: number): { group: WalkGroup; rank: number }[] {
+    const named: { group: WalkGroup; rank: number }[] = [];
+    for (const v of victims) {
+      const slot = this.table.bySquare.get(v.sy * this.w + v.sx)?.find(s => s.cell === v.cell && s.slot === v.group % HERD_SLOTS && s.root === v.root);
+      const group = slot && this.groupsIn(v.sx, v.sy).find(g => g.slot === slot.row && v.rank >= g.ranks[0] && v.rank < g.ranks[1]);
+      if (!slot || !group) continue;
+      this.holes.name(v.sx, v.sy, slot.row, v.rank, tS);
+      group.census.name(v.rank - group.ranks[0], tS);
+      named.push({ group, rank: v.rank });
+    }
+    return named;
+  }
+
+  /** The top ranks of slot `s` before its frame and after it: its counts with the members tools named dead counted in (walk-holes.ts). */
+  tops(s: Pick<SquareSlot, 'sx' | 'sy' | 'row' | 'was' | 'is'>): { was: number; is: number } {
+    return { was: this.holes.topOf(s.sx, s.sy, s.row, s.was, this.frame - 1), is: this.holes.topOf(s.sx, s.sy, s.row, s.is, this.frame) };
+  }
+
   /** The constants of the groups of slot `s` in its square. */
   private lotOf(s: SquareSlot, slots: SquareSlot[]): Lot {
-    const { company, size } = groupOf(s, this.openness(s.sx, s.sy, shiftOf(s)), this.preyOf(s, slots)), most = Math.max(s.was, s.is);
+    const { company, size } = groupOf(s, this.openness(s.sx, s.sy, shiftOf(s)), this.preyOf(s, slots)), tops = this.tops(s), most = Math.max(tops.was, tops.is);
     return { s, company, size, most, count: Math.ceil(most / size), sq: lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff };
   }
 
@@ -184,13 +210,15 @@ export class Timetable {
     const home = this.homeOf(s, k, spec);
     if (!home) return null;
     have.add(key);
-    return new WalkGroup(spec, this.nav, home, this.w, new Census(frame), s, this.budget);
+    const group = new WalkGroup(spec, this.nav, home, this.w, new Census(frame), s, this.budget);
+    for (const h of this.holes.of(s.sx, s.sy, s.row)) if (h.rank >= ranks[0] && h.rank < ranks[1]) group.census.name(h.rank - ranks[0], h.at);
+    return group;
   }
 
-  /** What the world's frame says of the members of slot `s` that a group of `ranks` holds: how many, how young, and of those that
-   * went or came, how many walked to or from another cell. */
+  /** What the world's frame says of the members of slot `s` that a group of `ranks` holds: how many ranks (the holes in them count), how young,
+   * and of those that went or came, how many walked to or from another cell. */
   private frameOf(s: SquareSlot, ranks: [number, number], size: number): Frame {
-    const n = Math.min(Math.max(s.is - ranks[0], 0), size), drop = Math.max(s.was - s.is, 0), rise = Math.max(s.is - s.was, 0);
+    const n = Math.min(Math.max(this.tops(s).is - ranks[0], 0), size), drop = Math.max(s.was - s.is, 0), rise = Math.max(s.is - s.was, 0);
     return {
       n, young: s.youngIs, leaving: drop > 0 ? s.moves.out / drop : 0, leavingWay: s.moves.outWay, arriving: rise > 0 ? s.moves.into / rise : 0, arrivingWay: s.moves.intoWay,
     };
@@ -219,12 +247,12 @@ export class Timetables {
   private kept: { key: unknown[]; made: Timetable } | null = null;
 
   /** The timetable for the takers `source` (month `month`, map `w` squares across of `cellM` m, ground `nav`, the ways at `ways`), made at real time
-   * `nowS` from the slots `slots` (herds.ts `slotTable`, made ahead in steps; asked only when the timetable is new), its plans each frame taking
+   * `nowS` from the slots `slots` (herds.ts `slotTable`, made ahead in steps; asked only when the timetable is new) and the members `holes` names dead, its plans each frame taking
    * `planMs` ms at most (`Timetable.budget`). */
-  of(source: Uint8Array, month: number, nav: Nav, w: number, cellM: number, ways: number, slots: () => SlotTable, nowS: number, planMs = Infinity): Timetable {
+  of(source: Uint8Array, month: number, nav: Nav, w: number, cellM: number, ways: number, slots: () => SlotTable, nowS: number, holes: Holes, planMs = Infinity): Timetable {
     const key = [source, month, nav, w, cellM, ways];
     if (this.kept && this.kept.key.every((k, i) => k === key[i])) return this.kept.made;
-    this.kept = { key, made: new Timetable(slots(), nav, w, cellM, this.kept?.made ?? null, nowS, planMs) };
+    this.kept = { key, made: new Timetable(slots(), nav, w, cellM, this.kept?.made ?? null, nowS, planMs, holes) };
     return this.kept.made;
   }
 }

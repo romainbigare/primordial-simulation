@@ -11,7 +11,7 @@ import type { Slain } from './god-types';
 import { LiveBox, LiveItem, LiveSource, addItem } from './live-source';
 import { Lod, SINGLE_FROM_PX } from './live-lod';
 import { slainBodies } from './body-slain';
-import { Body, CAUSE } from './body-types';
+import { Body, CAUSE, Laid, isLaid, letGo } from './body-types';
 import type { Impact } from './body-slain';
 import { scene } from './scene-clock';
 import { DeadKey, packDead } from './sprite-keys';
@@ -49,11 +49,12 @@ export function laid(b: Body, now: number): { x: number; y: number; angle: numbe
 
 /** A slain record waiting for the frame its edit brings, and the stroke it belongs to. */
 interface Waiting { rec: Slain; stroke: number; frames: number }
-
 export class SlainSource implements LiveSource {
   /** The bodies the source holds (the picture tool reads and sets them). */
   kept: Body[] = [];
   private waiting: Waiting[] = [];
+  /** The bodies tools laid (`lay`) that no record has confirmed yet, by the group of the member each stands for. */
+  private laid: Laid[] = [];
   private impacts: Impact[] = [];
   private readonly byId = new Map<number, Body>();
   private ids = 0;
@@ -67,19 +68,32 @@ export class SlainSource implements LiveSource {
    * its blanket. */
   struck(at: [number, number], craterM: number): void { this.impacts.push({ x: at[0], y: at[1], r: craterM }); }
 
-  /** The takers `records` died of the edits of stroke `stroke`: their bodies are made once the next frame of takers shows who vanished. */
+  /** The bodies `laid` a tool made at its own moment (each body of a stroke, `Body.stroke`, standing for the member of a group it names): they are drawn at once.
+   * The records of the stroke (`slain`) say how many members of each group died; the bodies of the rest are let go. */
+  lay(laid: Laid[]): void {
+    for (const l of laid) { l.body.id = ++this.ids; this.kept.push(l.body); this.laid.push(l); }
+    this.kept.splice(0, this.kept.length - BODIES_KEPT);
+  }
+
+  /** The takers `records` died of the edits of stroke `stroke`: of the bodies a tool laid for a group, as many as its record says died are kept and the rest
+   * let go, as are those of a group no record names; the bodies of the other records are made once the next frame of takers shows who vanished. A
+   * stroke that laid bodies is told even where no member died. */
   slain(records: Slain[], stroke: number): void {
-    for (const rec of records) if (rec.members > 0) this.waiting.push({ rec, stroke, frames: this.walk.frames });
+    const gone = letGo(this.laid, stroke, records);
+    this.kept = this.kept.filter(b => !gone.includes(b));
+    for (const rec of records) if (rec.members > 0 && !isLaid(this.laid.filter(l => l.body.stroke === stroke), rec)) this.waiting.push({ rec, stroke, frames: this.walk.frames });
+    this.laid = this.laid.filter(l => l.body.stroke !== stroke);
   }
 
   /** The bodies of stroke `stroke` are let go (it was undone). */
   undo(stroke: number): void {
     this.kept = this.kept.filter(b => b.stroke !== stroke);
+    this.laid = this.laid.filter(l => l.body.stroke !== stroke);
     this.waiting = this.waiting.filter(w => w.stroke !== stroke);
   }
 
   /** All bodies are let go (a new world). */
-  clear(): void { this.kept = []; this.waiting = []; this.impacts = []; }
+  clear(): void { this.kept = []; this.waiting = []; this.laid = []; this.impacts = []; }
 
   /** The bodies the source holds (the picture tool reads them). */
   bodies(): readonly Body[] { return this.kept; }
