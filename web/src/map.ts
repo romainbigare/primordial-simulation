@@ -63,7 +63,7 @@ export class MapView {
     document.addEventListener('visibilitychange', () => betweenSoon(st));
     const restored = () => {
       st.store.clear(); st.versions.lost(); releaseGenerations(st);
-      st.job = null; st.drawing = null; st.plan = null; st.planDue = true; st.pins.clear();
+      st.job = null; st.drawing = null; st.plan = null; st.planDue = true;
       st.beat.clear(); st.arrays?.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
       if (st.gpu) warmLive(st.gpu);
       st.invalidate();

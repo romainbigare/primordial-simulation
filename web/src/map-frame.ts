@@ -12,7 +12,7 @@ import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
 import { landJob, monthStep, sendDraw, sendUpload } from './map-jobs';
-import { freshSlot, pinsOf, planFor, screenOf } from './map-plan';
+import { freshSlot, planFor, screenOf } from './map-plan';
 import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import { SWAP_FADE_MS } from './map-version';
@@ -32,8 +32,7 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
   const tiles = st.land?.tiles;
   if (!planOld(st.plan, sc, !moving(st)) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
   st.planDue = false;
-  st.pins = pinsOf(g, sc);
-  st.plan = planFor(st, g, sc, performance.now());
+  st.plan = planFor(st, g, sc);
   st.dirty = true;
 }
 

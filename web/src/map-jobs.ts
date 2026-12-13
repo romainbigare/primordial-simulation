@@ -16,7 +16,7 @@ import { momentOf } from './map-version';
 import { waterLive } from './map-clock';
 import { keptCells } from './map-compose';
 import { BEAT_EARLY } from './ticks';
-import type { Plan } from './map-plan';
+import { type Plan, plateReach } from './map-plan';
 import type { Screen } from './plate-choice';
 
 /** What a job holds: plates (`slices`), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, or a read. */
@@ -121,7 +121,7 @@ function readJob(st: MapState, gpu: HeldGpu): boolean {
 }
 
 /** Draw plates of the plan, in its order, as many rows as the budget allows for one job (the plate in hand first). The plates
- * made whole by it; null where none was drawn (nothing wanted is ready, every slot is pinned, or a program is not made yet). */
+ * made whole by it; null where none was drawn (nothing wanted is ready, every slot holds a plate of less reach, or a program is not made yet). */
 function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole']; cost: Sent } | null {
   const ps = plateState(st);
   if (!ps) return null;
@@ -136,7 +136,7 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
     if (!st.drawing) {
       const w = queue.shift();
       if (!w) break;
-      const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, st.frames, w.aside);
+      const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside);
       if (slot === null) break;
       spend(BOOK.evicted, st.store.counts().evicted - evicted);
       st.drawing = new PlateDrawing(slot, w.at, w.version);

@@ -14,8 +14,8 @@ const SLOTS = 256, DRAWN_DPR = 2;
 /** Frames the ground takes to answer; the farthest a mark reaches past a plate, m; frames the view rests before the script
  * starts; frames a world change fades over; frames after the last move that still count as moving (150 ms). */
 const GROUND_FRAMES = 4, REACH_M = 20, WARM_FRAMES = 150, FADE_FRAMES = 30, MOVE_REST_FRAMES = 9;
-/** Slots the base takes (depths 0 to 2 of a map one plate holds: 1 + 4 + 16), and slots kept free for the plates in hand. */
-const BASE_PLATES = 21, SLACK_SLOTS = 8;
+/** Slots the base takes (depths 0 to 2 of a map one plate holds: 1 + 4 + 16). */
+const BASE_PLATES = 21;
 /** A frame of the fake renderer, ms. */
 const FRAME_MS = 1000 / 60;
 const key = p => P.keyOf(p.depth, p.x, p.y);
@@ -26,8 +26,8 @@ class Run {
     this.g = worldOf(size, 1);
     this.mp = mp; this.globe = globe;
     this.frame = 0; this.shown = 1; this.pending = null; this.fade = 0; this.due = false; this.begun = 0; this.kept = []; this.evictedAt = 0;
-    this.pins = new Set(); this.busy = new Set();
-    this.store = new P.PlateStore(SLOTS, s => this.pins.has(key(s.at)) || this.busy.has(key(s.at)) || P.isBase(this.g, s.at));
+    this.busy = new Set();
+    this.store = new P.PlateStore(SLOTS);
     this.budget = new P.JobBudget();
     this.ground = new Map(); this.job = null; this.cur = null; this.lastMove = -1e9;
     this.plan = null; this.planDue = true; this.groundReadyAt = 0;
@@ -52,13 +52,11 @@ class Run {
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
-    this.pins.clear();
-    for (const p of P.pyramid(this.g, sc)) this.pins.add(key(p));
     if (this.due && resting && this.pending === null && P.viewHeld(this.g, sc, p => this.store.best(p) !== null)) { this.pending = this.shown + 1; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
     if (this.fade > 0 && (!resting || --this.fade === 0)) { this.shown = this.pending; this.pending = null; this.fade = 0; this.store.swap(); this.planDue = true; }
     this.check(sc, record);
-    if (!this.job) this.send(sc, motion, !resting);
+    if (!this.job) this.send(sc, !resting);
   }
 
   /** A month comes: the places kept now are noted, to see that no month throws one away (but for room). */
@@ -95,7 +93,6 @@ class Run {
         if (!used) continue;
         const slot = store.slot(src.slot), want = P.ancestorAt(asked, asked.depth - src.soft);
         if (!slot || !slot.whole || key(slot.at) !== key(want)) this.fail(`a source names slot ${src.slot}, which does not hold its plate`);
-        else store.touch(src.slot, this.frame);
       }
     }
     const area = soft.reduce((a, b) => a + b, 0);
@@ -103,22 +100,22 @@ class Run {
   }
 
   /** The plan, made again only as the page makes it (map-frame.ts `replan`): where the camera moved or the view moved or came to rest, a job landed, a version began or was shown, or the ground came. */
-  planFor(sc, motion, rest) {
+  planFor(sc, rest) {
     const { g, store } = this, arrived = [...this.ground.values()].filter(at => at + GROUND_FRAMES <= this.frame).length;
     if (!P.planOld(this.plan, sc, rest) && !this.planDue && arrived === this.groundReadyAt) return this.plan.list;
     this.planDue = false; this.groundReadyAt = arrived;
     const room = Math.floor((SLOTS - BASE_PLATES) / (this.pending === null ? 1 : 2)), behind = [];
     for (let i = 0; i < store.size; i++) { const slot = store.slot(i); if (slot?.whole && !slot.aside && slot.version < this.shown && rest && this.pending === null) behind.push(slot.at); }
-    const queued = P.queueFor(g, sc, motion, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: behind, room, refreshing: this.pending !== null, rest });
+    const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: behind, room, refreshing: this.pending !== null, rest });
     this.plan = { sc, rest, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })) };
     return this.plan.list;
   }
 
   /** The next job: the rest of the plate in hand, then the plates wanted in order, as many rows as the budget allows. Kept plates are drawn in place, of the version shown
    * (the plates behind it once a refresh is shown); where the view rests, a pending refresh is drawn aside. */
-  send(sc, motion, moving) {
-    const { store } = this, list = this.planFor(sc, motion, !moving);
-    for (const w of list) if (w.held) store.touch(store.best(w.at) ?? store.aside(w.at), this.frame); else if (!w.ready) this.askGround(w.at);
+  send(sc, moving) {
+    const { g, store } = this, list = this.planFor(sc, !moving);
+    for (const w of list) if (!w.held && !w.ready) this.askGround(w.at);
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.at)));
     if (!this.cur && queue.length === 0) return;
     let left = this.budget.units('plate', moving), used = 0;
@@ -127,8 +124,8 @@ class Run {
       if (!this.cur) {
         const w = queue.shift();
         if (!w) break;
-        const slot = store.take(w.at, w.version, this.frame, w.aside);
-        if (slot === null) { this.fail('every slot is pinned'); break; }
+        const slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : P.reach(g, sc, p)), w.aside);
+        if (slot === null) { this.fail('every slot holds a plate of less reach'); break; }
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.at));
       }

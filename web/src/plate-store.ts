@@ -1,12 +1,12 @@
 // The plates' slots: which layer of the plate arrays holds which plate, of which version of the world it was drawn of; which is whole;
-// which to give up when a new plate needs room. A place has one plate kept (the one the screen shows from) and, while a refresh is drawn,
+// which to give up when a new plate needs room (the one of most reach). A place has one plate kept (the one the screen shows from) and, while a refresh is drawn,
 // one drawn aside, which takes the place of the kept in one call (`swap`). Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
 import { type Grid, type PlateAt, type Squares, overlaps, squaresOfPlate } from './plate-grid';
 
-/** What a slot holds: the plate, the version of the world it is drawn of, the frame it was last shown or made in, whether it is whole,
+/** What a slot holds: the plate, the version of the world it is drawn of, whether it is whole,
  * whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
-export interface Slot { at: PlateAt; version: number; used: number; whole: boolean; stale: boolean; aside: boolean }
+export interface Slot { at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
 
 /** The one number that names the place of plate `p`. */
 export const placeKey = (p: PlateAt): number => keyOf(p.depth, p.x, p.y);
@@ -16,8 +16,7 @@ export class PlateStore {
   private readonly index = new Map<number, number>();
   private readonly asideIndex = new Map<number, number>();
   private evictions = 0;
-  /** `pinned`: whether a slot may not be given up (a plate shown, a plate whose pyramid is kept, a plate being drawn). A slot drawn aside never is. */
-  constructor(count: number, private readonly pinned: (s: Slot) => boolean) { this.slots = new Array<Slot | null>(count).fill(null); }
+  constructor(count: number) { this.slots = new Array<Slot | null>(count).fill(null); }
 
   /** How many slots the store has. */
   get size(): number { return this.slots.length; }
@@ -34,20 +33,21 @@ export class PlateStore {
   /** Whether the whole plate kept at `p` is not stale (a change of the ground). */
   fresh(p: PlateAt): boolean { const slot = this.best(p); return slot !== null && !this.slots[slot]!.stale; }
 
-  /** A slot to draw the plate `p` of `version` into, at `frame`: an empty one, else the least recently used that is not pinned (and not the
-   * whole plate kept at `p`, which keeps showing until the new one is whole); null where all are pinned. Drawn `aside`, the plate does not
-   * replace the kept one when whole, and is not given up until it is swapped in or let go (`dropAside`). */
-  take(p: PlateAt, version: number, frame: number, aside = false): number | null {
-    const shown = this.best(p);
-    let best = -1;
+  /** A slot to draw the plate `p` of `version` into: an empty one, else that of the whole plate of most reach (`reachOf`, the reach the caller gives), if its reach is not less than the reach of `p`
+   * (and not the whole plate kept at `p`, which keeps showing until the new one is whole); null where there is none. A plate in hand (not whole) and a plate drawn aside
+   * are never given up. Drawn `aside`, the plate does not replace the kept one when whole, and is given up only when it is swapped in or let go (`dropAside`). */
+  take(p: PlateAt, version: number, reachOf: (p: PlateAt) => number, aside = false): number | null {
+    const shown = this.best(p), own = reachOf(p);
+    let best = -1, most = own;
     for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[i];
       if (s === null) { best = i; break; }
-      if (i !== shown && !s.aside && !this.pinned(s) && (best < 0 || s.used < this.slots[best]!.used)) best = i;
+      const far = s.whole && !s.aside && i !== shown ? reachOf(s.at) : -Infinity;
+      if (far >= most) { best = i; most = far; }
     }
     if (best < 0) return null;
     if (this.slots[best]) { this.free(best); this.evictions++; }
-    this.slots[best] = { at: p, version, used: frame, whole: false, stale: false, aside };
+    this.slots[best] = { at: p, version, whole: false, stale: false, aside };
     return best;
   }
 
@@ -61,9 +61,6 @@ export class PlateStore {
     index.set(key, slot);
     if (before !== undefined && before !== slot) this.slots[before] = null;
   }
-
-  /** The slot is shown at `frame`. */
-  touch(slot: number, frame: number): void { this.slots[slot]!.used = frame; }
 
   /** Every plate drawn aside takes the place of the one kept there, in one call: the screen shows them from the next frame. A plate aside not whole yet is drawn on in place. */
   swap(): void {
@@ -100,10 +97,9 @@ export class PlateStore {
   /** Give up every slot. */
   clear(): void { this.slots.forEach((_, i) => this.free(i)); this.asideIndex.clear(); }
 
-  /** The slots whole, the slots whole and pinned, and the slots given up to make room, all told. */
-  counts(): { held: number; pinned: number; evicted: number } {
-    const whole = this.slots.filter((s): s is Slot => s !== null && s.whole);
-    return { held: whole.length, pinned: whole.filter(this.pinned).length, evicted: this.evictions };
+  /** The slots whole and the slots given up to make room, all told. */
+  counts(): { held: number; evicted: number } {
+    return { held: this.slots.filter(s => s !== null && s.whole).length, evicted: this.evictions };
   }
 
   private whole_(index: Map<number, number>, p: PlateAt): number | null {

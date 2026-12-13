@@ -3,7 +3,7 @@
 // of the mix; and how much of the screen is covered and how soft. Pure: no GPU, no DOM.
 import { across, squaresOf } from './ground-types';
 import type { Camera } from './gesture';
-import { type Grid, type PlateAt, type Squares, levelsAt, parentOf } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
 
 /** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, the
  * left edge of each copy of the map that shows (css px; one copy for an island, the copies of a globe's columns side by
@@ -152,10 +152,18 @@ export function plateInView(g: Grid, sc: Screen, p: PlateAt): boolean {
   });
 }
 
-/** The plates the screen shows from, and so keeps: those at the finer depth under it and every ancestor of them (the
- * coarser depth of the mix among them) down to the coarsest. */
-export function pyramid(g: Grid, sc: Screen): PlateAt[] {
-  const out: PlateAt[] = [];
-  for (let depth = levelsAt(g, sc.cam.s * sc.dpr).fine; depth >= g.meta.depths[0]; depth--) out.push(...cellsInView(g, sc, depth));
-  return out;
+/** Octaves the screen grows about its middle at the least, to look for the plates it could reach: a ring for a pan. */
+export const RING_OCTAVES = 0.5;
+
+/** The reach of plate `p` from the camera, in octaves: how many levels coarser than the depth shown it is, less one (a parent shows well), or how many octaves the screen must grow about its middle
+ * to touch it, the larger. 0: a plate of the depth shown, or the coarser of the mix, under the screen. A plate finer than the depth shown, or past the ring its depth is wanted in (the screen grown by
+ * the octaves of the zoom out that shows the depth one level soft, at least `RING_OCTAVES`), has no reach (Infinity): no plate is wanted there. One number orders what is drawn next (least first)
+ * and what is given up (most first), and a plate is wanted exactly where it has reach. */
+export function reach(g: Grid, sc: Screen, p: PlateAt): number {
+  const s = sc.cam.s, [x0, y0, x1, y1] = squaresOfPlate(g, p), coarser = levelsAt(g, sc.cam.s * sc.dpr).fine - p.depth;
+  const midX = (sc.w / 2 - sc.copies[0]) / s, midY = (sc.h / 2 - sc.cam.oy) / s;
+  const gap = (mid: number, lo: number, hi: number) => Math.max(lo - mid, mid - hi, 0);
+  const dx = sc.wrap ? Math.min(...[-1, 0, 1].map(k => gap(midX, x0 + k * g.map.w, x1 + k * g.map.w))) : gap(midX, x0, x1);
+  const growth = Math.max(dx / (sc.w / (2 * s)), gap(midY, y0, y1) / (sc.h / (2 * s))), octaves = growth > 1 ? Math.log2(growth) : 0;
+  return coarser < 0 || octaves > Math.max(coarser - 1, RING_OCTAVES) ? Infinity : Math.max(coarser - 1, octaves, 0);
 }

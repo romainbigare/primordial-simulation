@@ -12,8 +12,8 @@ import type { TrailBook } from './trail-book';
 import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
-import { type Grid, type PlateAt, type Squares } from './plate-grid';
-import { PlateStore, placeKey } from './plate-store';
+import { type Grid, type Squares } from './plate-grid';
+import { PlateStore } from './plate-store';
 import { JobBudget } from './job-budget';
 import { Stage } from './month-stage';
 import { PlateCompose } from './plate-compose';
@@ -109,8 +109,8 @@ export class MapState {
   // ---- the plates (map-plan.ts, map-jobs.ts, map-frame.ts)
   /** The plates' grid, made once the live map has its ground (null: none; a tape's map is drawn through none). */
   grid: Grid | null = null;
-  /** Which layer of the plates' arrays holds which plate (it has none till the arrays are made); whether a slot may not be given up is `pinned`. */
-  store = new PlateStore(0, s => this.pinned(s));
+  /** Which layer of the plates' arrays holds which plate (it has none till the arrays are made); the plate of most reach is given up first. */
+  store = new PlateStore(0);
   /** The plates' arrays on the GPU (null before the GPU opens and after a lost context, until made again). */
   arrays: PlateArrays | null = null;
   /** The screen composed from them (made with the grid), and what a job costs the card. */
@@ -120,8 +120,6 @@ export class MapState {
   readonly month = new Stage();
   /** The versions of the world the plates are of (map-version.ts). */
   readonly versions = new Versions();
-  /** The keys (`placeKey`) of the plates the screen shows from and keeps (map-plan.ts). */
-  pins = new Set<number>();
   /** The squares the player changed, whose plates are drawn first (`MapView.stale`).*/
   hurry: Squares | null = null;
   /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */
@@ -180,13 +178,7 @@ export class MapState {
   /** Make the plates' arrays on `gpu`, as large as the card allows, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {
     this.arrays = new PlateArrays(gpu);
-    this.store = new PlateStore(this.arrays.slots, s => this.pinned(s));
-  }
-
-  /** Whether the slot `s` may not be given up: a plate the screen shows from or keeps (`pins`), the one being drawn, and the base. */
-  private pinned(s: { at: PlateAt }): boolean {
-    const key = placeKey(s.at), d = this.drawing;
-    return this.pins.has(key) || (d !== null && placeKey(d.at) === key);
+    this.store = new PlateStore(this.arrays.slots);
   }
 
   /** The look the map is drawn in and the map's squares it draws, as text: a plate of another is another version. */

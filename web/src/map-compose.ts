@@ -12,7 +12,7 @@ import { freshSlot, screenPage } from './map-plan';
 
 /** The cells of the screen `sc` as `slotOf` names the plates: each its plate, or its nearest ancestor `slotOf` names, shown at the frame (the least recently used plate goes first). */
 export function cellsOf(st: MapState, g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | null): Cell[] {
-  const shown = (p: PlateAt) => { const slot = slotOf(p); if (slot !== null) { st.store.touch(slot, st.frames); st.arrays?.touch(slot, st.frames); } return slot; };
+  const shown = (p: PlateAt) => { const slot = slotOf(p); if (slot !== null) st.arrays?.touch(slot, st.frames); return slot; };
   return feathered(g, choose(g, sc, shown), shown);
 }
 

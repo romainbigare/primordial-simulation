@@ -4,32 +4,30 @@ import assert from 'node:assert/strict';
 import { P, worldOf } from './plate-kit.mjs';
 
 const at = x => ({ depth: 5, x, y: 0 });
-/** A store of `n` slots where the plates of the columns in `pins` may not be given up. */
-const storeOf = (n, pins = new Set()) => new P.PlateStore(n, s => pins.has(s.at.x));
-const draw = (store, x, version, frame = x, aside = false) => { const slot = store.take(at(x), version, frame, aside); store.whole(slot, at(x), version); return slot; };
+/** The reach of a plate: its column, so the column with the largest number is given up first. */
+const byColumn = p => p.x;
+const storeOf = n => new P.PlateStore(n);
+const draw = (store, x, version, aside = false, reachOf = byColumn) => { const slot = store.take(at(x), version, reachOf, aside); store.whole(slot, at(x), version); return slot; };
 const fill = (store, n, version = 1) => Array.from({ length: n }, (_, x) => draw(store, x, version));
 
 test('a whole plate is found by its place, and not before it is whole', () => {
-  const store = storeOf(4), slot = store.take(at(0), 1, 0);
+  const store = storeOf(4), slot = store.take(at(0), 1, byColumn);
   assert.equal(store.best(at(0)), null);
   store.whole(slot, at(0), 1);
   assert.equal(store.best(at(0)), slot);
   assert.equal(store.best(at(1)), null);
 });
 
-test('take never gives a pinned slot, gives the least recently used, and returns null when all are pinned', () => {
-  const pins = new Set(), store = storeOf(3, pins), slots = fill(store, 3);
-  store.touch(slots[0], 10);
-  pins.add(1);
-  assert.equal(store.take(at(9), 1, 11), slots[2], 'the oldest of those not pinned');
+test('take gives up the plate of most reach, never one of less reach than the new, and returns null where there is none', () => {
+  const store = storeOf(3), slots = fill(store, 3);
+  assert.equal(store.take(at(7), 1, p => (p.x === 7 ? 1.5 : p.x)), slots[2], 'column 2 is the farthest');
   assert.equal(store.best(at(2)), null, 'its plate is gone');
-  pins.add(0); pins.add(9);
-  assert.equal(store.take(at(8), 1, 12), null);
+  assert.equal(store.take(at(9), 1, byColumn), null, 'the new plate is farther than all held');
   assert.equal(store.counts().evicted, 1);
 });
 
 test('a plate drawn again takes another slot and replaces the old one when it is whole', () => {
-  const store = storeOf(3), [first] = fill(store, 1), again = store.take(at(0), 2, 5);
+  const store = storeOf(3), [first] = fill(store, 1), again = store.take(at(0), 2, byColumn);
   assert.notEqual(again, first);
   assert.equal(store.best(at(0)), first, 'the old one shows meanwhile');
   store.whole(again, at(0), 2);
@@ -47,7 +45,7 @@ test('a new month stales nothing and throws nothing away: the plates kept show, 
 });
 
 test('a plate drawn aside shows only once swapped, and all that were drawn aside are swapped in one call', () => {
-  const store = storeOf(8), kept = fill(store, 3, 1), aside = [0, 1, 2].map(x => draw(store, x, 2, 10 + x, true));
+  const store = storeOf(8), kept = fill(store, 3, 1), aside = [0, 1, 2].map(x => draw(store, x, 2, true));
   assert.deepEqual([0, 1, 2].map(x => store.best(at(x))), kept, 'the plates kept show while those aside are drawn');
   assert.deepEqual([0, 1, 2].map(x => store.aside(at(x))), aside);
   store.swap();
@@ -57,9 +55,9 @@ test('a plate drawn aside shows only once swapped, and all that were drawn aside
 });
 
 test('a plate half drawn aside is never given up for room, and is drawn on in place after a swap', () => {
-  const store = storeOf(2), kept = draw(store, 1, 1), half = store.take(at(0), 2, 1, true);
-  assert.equal(store.take(at(5), 3, 2), kept, 'the plate kept is the one to give: the plate aside is not');
-  assert.equal(store.take(at(6), 3, 3), kept, 'and again, never the one aside');
+  const store = storeOf(2), kept = draw(store, 1, 1), half = store.take(at(0), 2, byColumn, true);
+  assert.equal(store.take(at(5), 3, () => 0), kept, 'the plate kept is the one to give: the plate aside is not');
+  assert.equal(store.take(at(6), 3, () => 0), null, 'the plate in hand and the plate aside are never given up');
   store.swap();
   store.whole(half, at(0), 2);
   assert.equal(store.best(at(0)), half, 'drawn on after the swap, it shows in place');
@@ -67,7 +65,7 @@ test('a plate half drawn aside is never given up for room, and is drawn on in pl
 
 test('a refresh let go gives up its plates aside and shows none', () => {
   const store = storeOf(4), kept = fill(store, 2, 1);
-  draw(store, 0, 2, 9, true);
+  draw(store, 0, 2, true);
   store.dropAside();
   assert.equal(store.aside(at(0)), null);
   assert.equal(store.best(at(0)), kept[0]);
@@ -77,11 +75,11 @@ test('a refresh let go gives up its plates aside and shows none', () => {
 });
 
 test('a plate that lands after its slot was given up, or given to another, is no more', () => {
-  const store = storeOf(2), slot = store.take(at(0), 2, 0, true);
+  const store = storeOf(2), slot = store.take(at(0), 2, byColumn, true);
   store.dropAside();
   store.whole(slot, at(0), 2);
   assert.equal(store.best(at(0)), null);
-  const other = store.take(at(1), 3, 1);
+  const other = store.take(at(1), 3, byColumn);
   assert.equal(other, slot);
   store.whole(slot, at(0), 2);
   assert.equal(store.best(at(0)), null);
@@ -91,12 +89,12 @@ test('a plate that lands after its slot was given up, or given to another, is no
 test('clear frees all', () => {
   const store = storeOf(4);
   fill(store, 2, 1);
-  draw(store, 3, 2, 5, true);
+  draw(store, 3, 2, true);
   store.clear();
   assert.equal(store.best(at(0)), null);
   assert.equal(store.aside(at(3)), null);
   assert.equal(store.counts().held, 0);
-  assert.notEqual(store.take(at(0), 3, 4), null);
+  assert.notEqual(store.take(at(0), 3, byColumn), null);
 });
 
 test('stale marks the whole plates under a rectangle, and only those', () => {

@@ -433,14 +433,17 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    arrays: `plate-arrays.ts`); `plate-store.ts` says which layer holds which plate, of which version and with which assets, and
    which plates to give up. A plate is a function of its place, its version and its assets alone, so it is drawn once and kept
    until it is drawn again of a later month (idea 3).
-   The first depths are pinned for ever; the plates in view and their ancestors are pinned while shown.
+   One number, the **reach** of a plate (`plate-choice.ts` `reach`, octaves), orders what is drawn next (least first) and what is given up (most first): the levels it is
+   coarser than the depth shown less one, or the octaves the screen must grow about its middle to touch it, the larger; a plate finer than the depth shown or past the ring of its depth
+   has none. The coarsest depths (the base) are never given up. A plate wanted is a plate with reach, so the store never holds plates the plan does not ask for in preference to those it does.
 2. **The screen is composed from resident plates only**, every frame, in two instanced draws (`plate-compose.ts`): each cell shows
    its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
    The depth shown follows the zoom (`levelsAt`), and two neighbouring depths mix by the scale alone (`MIX_BAND`), so a crown
    comes in as the fingers move and stops when they stop. A cell beside a softer one feathers over a few pixels fixed in the cell.
-   The plates drawn are only those a cell of the screen shows from or is too soft without, and those the camera reaches within half a
-   second (`wants`, `plate-queue.ts`): first the parent of each cell whose source is two or more levels too soft (the root where it has none),
-   then the plates of the depth shown and, in a mix, the coarser, then those ahead, then the stale. There is no margin of plates round the view.
+   The plates drawn are those a cell of the screen is too soft without, and those within reach (`wants`, `plate-queue.ts`): first the parent of each cell whose source
+   is two or more levels too soft (the root where it has none), then the plates in order of reach (the depth shown and the coarser of the mix under the screen, each coarser
+   depth under the screen grown by the zoom out that shows it one level soft, a ring of half an octave round the view for a pan), then the stale. The camera's motion is not read: a zoom out is
+   met by the coarser depths already held, a pan by the ring.
 3. **Versions are refreshes; nothing is thrown away.** A version is a month (the world's frames), the look, the scene time its fire
    stands at and the squares it is of (`map-version.ts`). One begins a month, not oftener: no keyframes. A new version throws no plate away: the
    plates kept stay and show, each of the month it was drawn of, and the store (`plate-store.ts`) holds one plate for a place. While the view moves no

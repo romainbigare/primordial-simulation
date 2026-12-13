@@ -16,10 +16,10 @@ export interface PlateGauges {
   /** Plate pixels the next job is sized to. */
   slicePx: number;
   /** Plates wanted, by reason, and plates that wait for the ground's tiles. */
-  queue: { cover: number; view: number; ahead: number; asset: number };
+  queue: { cover: number; reach: number; asset: number };
   waitingForGround: number;
-  /** Plates held, those pinned, and those of moving water lit. */
-  held: number; pinned: number; lit: number;
+  /** Plates held and those of moving water lit. */
+  held: number; lit: number;
   /** The cost of a megapixel of plates drawn, ms, at each depth the budget has measured: [depth, ms]. */
   msPerMp: number;
   /** Versions of the world being drawn, and fades running. */
@@ -153,7 +153,7 @@ export class PlateWatch {
       uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled, unsettled: p.unsettled,
       jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: digits(p.msPerMp),
       queue: p.queue, waiting_for_ground: p.waitingForGround,
-      store: { held: p.held, pinned: p.pinned, evicted: d.evicted, lit: p.lit }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),
+      store: { held: p.held, evicted: d.evicted, lit: p.lit }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),
       versions: p.versions, fades: p.fades, commit_ms: spent(`${BOOK.commit} n`) > 0 ? digits(spent(BOOK.commit) / spent(`${BOOK.commit} n`)) : null,
       fences_per_frame: this.frames ? digits(d.fences / this.frames, 2) : null,
     };

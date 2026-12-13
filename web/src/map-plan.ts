@@ -1,12 +1,12 @@
 // What the map draws next: the screen as the camera puts it (`screenOf`), the plates its versions want in the order to draw them
-// and the ground they need (`planFor`, from plate-queue.ts), and the plates the screen shows from and keeps (`pinsOf`). A plan
+// and the ground they need (`planFor`, from plate-queue.ts), and which plate to give up (`plateReach`). A plan
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
-import { cellsInView, copiesOf, pyramid, type Screen } from './plate-choice';
+import { cellsInView, copiesOf, reach, type Screen } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import type { TileMeta } from './ground-types';
-import { type Motion2, type Want, queueFor } from './plate-queue';
-import { type Slot, placeKey } from './plate-store';
+import { type Want, queueFor } from './plate-queue';
+import type { Slot } from './plate-store';
 import type { Version } from './map-version';
 import { PlateCompose } from './plate-compose';
 import { type Page, across, keyOf } from './ground-types';
@@ -14,13 +14,11 @@ import { MARKS_REACH_M } from './textures';
 import { GROUND_STEP, type MapState } from './map-state';
 import { MOST_PX_PER_M, moving } from './map-camera';
 
-/** Slots kept free of what the plan wants, for the plate in hand and the plates the screen shows that are not in the plan. */
-const SLACK_SLOTS = 8;
-/** The share of the last frame's motion that stays in the motion the plan looks ahead by (a fling's frames are not alike). */
-const MOTION_KEEP = 0.5;
+/** The reach of the plates of the base: below every reach, the floor a jump falls back to, given up last. */
+const BASE_REACH = -1;
 
-/** The plan: the screen, the camera's motion, the plates to draw in order (each of a version alive, and drawn aside where it is of a refresh), and what it was made for (whether the view rested). */
-export interface Plan { sc: Screen; at: number; motion: Motion2; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; rest: boolean }
+/** The plan: the screen, the plates to draw in order (each of a version alive, and drawn aside where it is of a refresh), and what it was made for (whether the view rested). */
+export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; rest: boolean }
 
 /** The screen as the map's canvas shows it: its camera, size in css px, the drawn pixels a css pixel and the copies of a
  * globe's columns. */
@@ -44,7 +42,7 @@ export function gridFor(st: MapState): void {
   const meta = tiles?.meta ?? (map ? tapeMeta(map.w, map.h) : null);
   st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0) : null;
   st.store.clear(); st.versions.lost();
-  st.job = null; st.drawing = null; st.plan = null; st.planDue = true; st.pins.clear();
+  st.job = null; st.drawing = null; st.plan = null; st.planDue = true;
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
 
@@ -63,17 +61,6 @@ export function freshSlot(st: MapState, g: Grid, p: PlateAt): number | null {
 export function current(st: MapState, g: Grid, p: PlateAt): boolean {
   const slot = st.store.best(p), shown = st.versions.shown;
   return slot !== null && st.store.fresh(p) && (!shown || !behind(g, st.store.slot(slot)!, shown));
-}
-
-/** The camera's motion since the last plan, css px and octaves a second, half of the last plan's kept (a plan is made every
- * frame the camera moves, and two frames of a gesture are not alike). */
-function motionSince(sc: Screen, before: Plan | null, now: number): Motion2 {
-  if (!before || now <= before.at) return { vx: 0, vy: 0, zoom: 0 };
-  const dt = (now - before.at) / 1000, c = before.sc.cam, k = Math.log2(sc.cam.s / c.s), mid = { x: sc.w / 2, y: sc.h / 2 };
-  const from = { x: mid.x + (c.ox - mid.x) * (sc.cam.s / c.s), y: mid.y + (c.oy - mid.y) * (sc.cam.s / c.s) };
-  const now2 = { vx: (sc.cam.ox - from.x) / dt, vy: (sc.cam.oy - from.y) / dt, zoom: k / dt };
-  const was = before.motion;
-  return { vx: MOTION_KEEP * was.vx + (1 - MOTION_KEEP) * now2.vx, vy: MOTION_KEEP * was.vy + (1 - MOTION_KEEP) * now2.vy, zoom: MOTION_KEEP * was.zoom + (1 - MOTION_KEEP) * now2.zoom };
 }
 
 /** The places of the plates kept that are to be drawn again, in the order of the store: those a tool made stale (a change of the ground), and, where `months`, those behind version `v`. */
@@ -95,24 +82,21 @@ function groundKeys(g: Grid, sc: Screen, queue: Plan['queue']): PlateAt[] {
   return keys;
 }
 
-/** The plan for the screen `sc` at time `now`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order.
+/** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order.
  * The plates kept are drawn in place, of the version shown (the cover first while a refresh is drawn: the screen shows the plates kept), and, once it is shown, the plates
  * behind it drawn again. Where the view rests and a refresh is pending, its plates are wanted too, to be drawn aside. While the view moves no refresh is drawn. */
-export function planFor(st: MapState, g: Grid, sc: Screen, now: number): Plan {
-  const { versions, store } = st, tiles = st.land?.tiles, motion = motionSince(sc, st.plan, now), rest = !moving(st), { pending } = versions;
-  const room = Math.floor((store.size - SLACK_SLOTS - basePlates(g).length) / (pending && versions.shown ? 2 : 1));
+export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
+  const { versions, store } = st, tiles = st.land?.tiles, rest = !moving(st), { pending } = versions;
+  const room = Math.floor((store.size - basePlates(g).length) / (pending && versions.shown ? 2 : 1));
   const queue: Plan['queue'] = [], into = versions.shown ?? pending;
   if (into) {
     const refreshing = pending !== null && versions.shown !== null;
-    const list = queueFor(g, sc, motion, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p), stale: staleOf(st, g, into, rest && !pending), room, refreshing, rest });
-    for (const { want, aside } of list) {
-      const slot = aside ? freshSlot(st, g, want.at) : store.best(want.at);
-      if (want.held) store.touch(slot!, st.frames); else queue.push({ ...want, version: aside ? pending!.id : into.id, aside });
-    }
+    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p), stale: staleOf(st, g, into, rest && !pending), room, refreshing, rest });
+    for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: aside ? pending!.id : into.id, aside });
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   tiles?.want(groundKeys(g, sc, queue));
-  return { sc, at: now, motion, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, rest };
+  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, rest };
 }
 
 /** The page of the ground the live layers over the screen read through (`Land.screen`): at the depth the plates shown read, under the
@@ -124,12 +108,8 @@ export function screenPage(st: MapState, g: Grid, sc: Screen): Page {
   return st.land!.tiles.pageFor(depth, under);
 }
 
-/** The plates that must stay resident: those the screen shows from at the depth shown and every ancestor of them, and the base. Keyed by `placeKey`. */
-export function pinsOf(g: Grid, sc: Screen): Set<number> {
-  const out = new Set<number>();
-  for (const p of [...pyramid(g, sc), ...basePlates(g)]) out.add(placeKey(p));
-  return out;
-}
+/** The reach of a plate for the store to give up the one of most: `reach` from the screen `sc`, and below every reach the plates of the base. */
+export function plateReach(g: Grid, sc: Screen): (p: PlateAt) => number { return p => (isBase(g, p) ? BASE_REACH : reach(g, sc, p)); }
 
 /** Every plate of the base: all of the coarsest `BASE_DEPTHS` depths. */
 function basePlates(g: Grid): PlateAt[] {
