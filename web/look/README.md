@@ -369,20 +369,22 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   without `--page`, the live page's own text (fetched by the phone: main as deployed); with `--page FILE`, the built
   page you push (`web/dist/index.html`), run from the live site's address with a `<base>` so its textures and `ew.wasm`
   come from the live site. The page opens the world from the Blob URL.
-- The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel): `a` two fling pans of 1500 css px in
+- The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; `--local yes` runs a small screen and world and stops each script at its first wrong frame or after 8 clean ones, `--owner yes`, `--early no`): `a` two fling pans of 1500 css px in
   0.5 s, 2 s apart; `b` a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest; `c` a slow
-  pan at 300 css px/s for 4 s; `d` the world plays a month every 2 s (the page's gear 25 %, its worker held to that rate) while the view pans at 300 css px/s for 8 s, then 2 s rest (the report says the months played). The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
+  pan at 300 css px/s for 8 s; `r:island`, `r:mix` or `r:M` (metres a css pixel; as many as asked) no finger, that view settled and 4 s of rest; `e` the owner's hands: from the whole island a pinch in to 0.02 m a css pixel in 5 strokes over 10 s, 3 s rest, a pan, a pinch out to the island and back in (29 s). The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
   from a timer by the clock, so a busy thread sends them late. A chain of strokes makes a long pan or a large zoom.
 - `--device NAME` asks for that model alone (a run before a change and one after are then of one phone): the session is ended
   at once if the hub gives another. Without it the models of `--devices` are asked in turn.
 - The page logs every animation frame: its time, the camera, and what the map says (`__ew.reads()`, read when a frame
   was composed: the frames composed, the screen pixels with no plate under them, the shares of the screen 0, 1, 2 and 3
-  or more levels soft, whether it is settled, the jobs and fences counted), and long tasks where Safari reports them.
+  or more levels soft, whether it is settled, the jobs and fences counted), the share of small pixels wrong in the picture check (`frame-check.mjs`: the frame made small against the same view drawn small from the plates, on the card, every 6th composed frame), and long tasks where Safari reports them.
   The report (`--analyse DIR` makes it again from `log_<script>.json`) gives for the whole script, the moving phases, the
   phases at rest and each phase: frames a second, the worst gap, composed frames a second and the worst gap between two,
   the frames with any uncovered pixel (must be none), the soft shares, the jobs a second and the fences a frame.
-- Screenshots go on through the hub while a script plays; each is cropped to the map and the share of pixels of the
-  page's sea colour is counted (and the widest run of columns that are sea: a blue band).
+- The report's first line is `FAIL` or `PASS` by the picture check and the uncovered pixels; each script has its worst wrong share, the seconds with a wrong frame,
+  and for each gesture the seconds of blur after the fingers lift, the MB sent and the megapixels drawn. `flags_<script>.jpg` shows the worst wrong frames beside the plates' view. `plates_<script>.jpg` shows the worst wrong plates beside their parent's quarter.
+- Screenshots go on through the hub while a script plays; each is cropped to the map for the contact sheet. The tool asks the hub once for a screen
+  recording (`video_<script>.mp4` and 4-a-second sheets `video_<script>_NN.jpg`) and says in the log if there is none.
 - Out: `summary.json`, `report.txt`, `log_<script>.json` (the frames), `shots/`, `sheet.jpg` (the contact sheet, each
-  cell labelled with script, second, phase and sea share). `--local yes` runs the same code on this machine's headless
+  cell labelled with script, second and phase). `--local yes` runs the same code on this machine's headless
   browser, to try a change to the tool.
