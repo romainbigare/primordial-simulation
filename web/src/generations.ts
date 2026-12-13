@@ -21,6 +21,9 @@ export class Generations<G extends { id: number }> {
   /** The generation numbered `id` (null: none alive). */
   get(id: number): G | null { return this.list.find(g => g.id === id) ?? null; }
 
+  /** The first generation that `has` holds (null: none). */
+  find(has: (g: G) => boolean): G | null { return this.list.find(has) ?? null; }
+
   /** Give up every generation but those numbered in `keep`, each told to `drop`. */
   release(keep: number[], drop: (g: G) => void): void {
     this.list = this.list.filter(g => keep.includes(g.id) || (drop(g), false));
