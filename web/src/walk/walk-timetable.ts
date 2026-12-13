@@ -12,9 +12,7 @@ import type { ShotTiles } from './walk-nav-shot';
 import { lowbias, r2, unit } from '../seed';
 import { Budget } from './walk-budget';
 import type { Nav, V2 } from './walk-types';
-import type { SlotTable, SquareSlot, TakerCell, Takers } from '../herds';
-import { slotTable } from '../herds';
-import type { WayIndex } from '../way-index';
+import type { SlotTable, SquareSlot } from '../herds';
 
 /** The step of the draw that tells which animal a slot's groups are, from group to group (the golden ratio's fraction, which
  * spreads the draws evenly: Weyl 1916). */
@@ -220,12 +218,13 @@ export class Timetable {
 export class Timetables {
   private kept: { key: unknown[]; made: Timetable } | null = null;
 
-  /** The timetable for `after` (and `before`, the frame before; the month `month`), made at real time `nowS`, its plans each frame taking `planMs`
-   * ms at most (`Timetable.budget`). */
-  of(source: Uint8Array, before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, nav: Nav, nowS: number, ways: WayIndex, planMs = Infinity): Timetable {
-    const key = [source, month, nav, w, cellM, ways.version];
+  /** The timetable for the takers `source` (month `month`, map `w` squares across of `cellM` m, ground `nav`, the ways at `ways`), made at real time
+   * `nowS` from the slots `slots` (herds.ts `slotTable`, made ahead in steps; asked only when the timetable is new), its plans each frame taking
+   * `planMs` ms at most (`Timetable.budget`). */
+  of(source: Uint8Array, month: number, nav: Nav, w: number, cellM: number, ways: number, slots: () => SlotTable, nowS: number, planMs = Infinity): Timetable {
+    const key = [source, month, nav, w, cellM, ways];
     if (this.kept && this.kept.key.every((k, i) => k === key[i])) return this.kept.made;
-    this.kept = { key, made: new Timetable(slotTable(before, after, w, slots, month, cellM, ways), nav, w, cellM, this.kept?.made ?? null, nowS, planMs) };
+    this.kept = { key, made: new Timetable(slots(), nav, w, cellM, this.kept?.made ?? null, nowS, planMs) };
     return this.kept.made;
   }
 }

@@ -14,7 +14,8 @@ import { groundDetail } from './detail';
 import { animalLookup, animalsSeen, animalsWorld, groundAnimals } from './animal-store';
 import type { LiveFrame, LiveNeed } from './live-pass';
 import type { Land } from './land';
-import { SlotTable, TakerCell, Takers, readTakers } from './herds';
+import { SlotTable, TakerCell, Takers, readTakers, slotTable } from './herds';
+import type { Steps } from './month-stage';
 import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { HERD_SLOTS, SHADOW_REACH } from './layout';
@@ -59,11 +60,11 @@ export class Creatures implements SpriteHost {
   land: Land | null = null;
   private world: World | null = null;
   private readonly tables = new Timetables();
-  /** The takers of the frame before and of the frame now, as the core sent them: the buffer of the frame now, to tell a
-   * new one by. */
-  private before: TakerCell[] | null = null;
+  /** The takers of the frame now, as the core sent them, and their buffer, to tell a new one by. */
   private after: Takers = { cells: [], flows: [], kills: [] };
   private source: Uint8Array | null = null;
+  /** The slots of the takers now (`steps`), what the timetable is made from. */
+  private slots: SlotTable | null = null;
   /** The cover's field of the live map (none: no cover read yet), what the groups' ways read the trees' cover by. */
   field: () => CoverField | null = () => null;
   private navKept: { land: Land; nav: WalkNav } | null = null;
@@ -95,16 +96,24 @@ export class Creatures implements SpriteHost {
   /** What the page wants of the sprite layer at the last frame (`need`). */
   private readonly wanted: LiveNeed = { moves: false, nextMs: Infinity };
 
+  /** The slots of the takers `takers` of world `w` that the walk stands on (herds.ts `slotTable`), made in steps ahead of the frame, from the
+   * ways `ways` of the frame; none where `set` finds the takers as they were (it takes what this returns). */
+  *steps(w: World | null, takers: Uint8Array | null, ways: Way[]): Steps<SlotTable | null> {
+    if (!w || !takers || (w === this.world && takers === this.source)) return null;
+    const m = w.meta, before = w === this.world && this.source ? this.after.cells : null;
+    return yield* slotTable(before, readTakers(takers), m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.ways.apart(ways));
+  }
+
   /** The takers `takers` (view/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
-   * (another view than the earth's, or a tape). */
-  set(w: World | null, takers: Uint8Array | null, ways: Way[]): void {
+   * (another view than the earth's, or a tape); `slots`: what `steps` made of them. */
+  set(w: World | null, takers: Uint8Array | null, ways: Way[], slots: SlotTable | null): void {
     this.ways.use(ways);
-    if (!w || !takers) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
-    if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
+    if (!w || !takers) { this.world = null; this.source = null; this.after = { cells: [], flows: [], kills: [] }; return; }
+    if (w !== this.world) { this.world = w; this.source = null; this.after = { cells: [], flows: [], kills: [] }; }
     if (takers === this.source) return;
-    this.before = this.source ? this.after.cells : null;
     this.after = readTakers(takers);
     this.source = takers;
+    this.slots = slots!;
     this.frames++;
   }
 
@@ -114,7 +123,7 @@ export class Creatures implements SpriteHost {
     const w = this.world, land = this.land;
     if (!w || !land || !this.source) return null;
     const m = w.meta;
-    const table = this.tables.of(this.source, this.before, this.after, m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, this.ways, PLAN_MS);
+    const table = this.tables.of(this.source, Math.round(m.frames[0].year * YEAR_MONTHS), this.nav(land), m.w, m.cell_m, this.ways.version, () => this.slots!, nowS, PLAN_MS);
     this.trails.use(table);
     return table;
   }

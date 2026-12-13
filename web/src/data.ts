@@ -73,11 +73,16 @@ export function plane(w: World, f: number, name: string): Uint8Array {
   return w.data.subarray(o, o + n);
 }
 
+/** Decode squares `from` to `to` (not included) of one layer in one frame into `out`. */
+export function decodeInto(w: World, f: number, name: string, out: Float32Array, from: number, to: number): void {
+  const p = plane(w, f, name), lut = w.lut[w.index.get(name)!];
+  for (let i = from; i < to; i++) out[i] = lut[p[i]];
+}
+
 /** Decoded values of one layer in one frame. */
 export function decode(w: World, f: number, name: string): Float32Array {
-  const p = plane(w, f, name);
-  const lut = w.lut[w.index.get(name)!], out = new Float32Array(p.length);
-  for (let i = 0; i < p.length; i++) out[i] = lut[p[i]];
+  const out = new Float32Array(w.meta.w * w.meta.h);
+  decodeInto(w, f, name, out, 0, out.length);
   return out;
 }
 
