@@ -48,7 +48,7 @@ class Run {
   step(sc, motion, record) {
     this.frame++;
     this.budget.frame(this.frame * FRAME_MS, 0);
-    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, this.frame * FRAME_MS); for (const [version, slot] of this.job.done) { this.store.whole(slot); this.busy.delete(key(version, this.store.slot(slot).at)); } this.job = null; }
+    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, (this.frame - this.job.sentAt) * FRAME_MS); for (const [version, slot] of this.job.done) { this.store.whole(slot); this.busy.delete(key(version, this.store.slot(slot).at)); } this.job = null; }
     const live = this.old === null ? [this.shown, this.pending] : [this.shown, this.old];
     this.pins.clear();
     for (const v of live) if (v !== null) for (const p of P.pyramid(this.g, sc)) this.pins.add(key(v, p));
@@ -114,8 +114,8 @@ class Run {
       if (this.cur.rows === P.PLATE_SIDE) { done.push([this.cur.version, this.cur.slot]); this.cur = null; }
     }
     if (used === 0) return;
-    const cost = this.budget.sent('plate', depth, used, asked, moving, this.frame * FRAME_MS);
-    this.job = { cost, land: this.frame + Math.max(1, Math.ceil(used / (this.mp * 1e6))), done };
+    const cost = this.budget.sent('plate', depth, used, asked, moving);
+    this.job = { cost, sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(used / (this.mp * 1e6))), done };
     this.jobs++;
   }
 

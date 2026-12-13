@@ -456,7 +456,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
    light of moving water, a ground tile's bands, a detail layer, a read, a program. The next is sent when the last has landed,
    with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time
-   from its send to the frame its fence was first seen signalled, less a frame's period, a unit cost (pixels, bytes) kept for
+   from the send of its fence to the look that first saw it signalled (the fence holds both times: one clock, no time given by a caller), less a frame's period, a unit cost (pixels, bytes) kept for
    each work, depth and mode, or the page thread's time for making the job where that was longer (one cost for a job, on both
    sides); the next job holds what the target time allows (4 ms while the view moves, 10 ms at rest) less the time the card owes
    already: the oldest fence still open, held beyond a frame, is time spent, so a card that is behind is given less and not more.
@@ -473,8 +473,9 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    `map-compose.ts`), once into the canvas, a pixel big, at the start of a frame that composes, before the canvas is cleared; a
    texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
    moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
-   `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is made, and the map is not settled until
-   they are.
+   `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is made, in one list: the two that read a texture first (a texture
+   made after they are ready is read while it is empty), then the programs the first plates need, then the rest; the map is not
+   settled until they are.
 
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
 shown and with the assets it needs, no version is pending, no fade runs, no month is being made, no job of plates, ground or

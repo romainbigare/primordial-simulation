@@ -37,8 +37,10 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 /** The programs a view of a live world draws (the backdrop, the plates and their trees' depth, the live map, the plants' marks
  * over it, the animals, the signs over them, the moving water's light), made from the page's start in this order, one a job,
  * while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
- * meanwhile). The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'plate_copy', 'touch_layers', 'lines', 'signs'];
+ * meanwhile). The two that read a texture once (`HeldGpu.touch`) come first: a job is sent only once the last landed, so each texture is made
+ * after they are ready, and is read when it is empty, before any real draw reads it. Then the programs the first plates need, then the rest.
+ * The god tools' are made when first used. */
+const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs'];
 
 export class MapView {
   private readonly st: MapState;
