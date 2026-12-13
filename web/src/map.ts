@@ -177,6 +177,9 @@ export class MapView {
   /** The place under css px (x, y) of the map's canvas, squares. */
   placeAt(x: number, y: number): [number, number] { return placeUnder(this.st, x, y); }
 
+  /** The ms of the page's thread a step of a stage may take at rest (job-budget.ts `targetMs`). */
+  get restStepMs(): number { return this.st.budget.targetMs(false); }
+
   /** The time the card takes to draw plates for the whole screen, ms (0: none timed). */
   get screenMs(): number { return screenMs(this.st); }
 

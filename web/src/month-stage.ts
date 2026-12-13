@@ -1,6 +1,6 @@
-// A month's frame of the world, made for the screen in steps. What the frame needs is made on the page's thread in steps, at the frame's start, until the time
+// The page thread's work made in steps: a stage runs the steps of one piece of work (a month's frame of the world, the layout of the signs) until the time
 // the frame has spent reaches the target of the mode (job-budget.ts `targetMs`: page-thread work is timed, so it needs no learned cost), without touching what the screen shows; when it is whole it is published at once
-// (the cover, the land, the things together), and the map begins a version of it (map-clock.ts `keyframe`): no plate is drawn of half a month.
+// (a month's cover, land and things together; the signs' layout), and a month's map begins a version of it (map-clock.ts `keyframe`): no plate is drawn of half a month.
 
 import { spend } from './cost';
 
@@ -25,20 +25,20 @@ export function* part<T>(key: string, steps: Steps<T>): Steps<T> {
   }
 }
 
-export class MonthStage {
+export class Stage {
   private steps: Steps | null = null;
   private ready: (() => void) | null = null;
 
-  /** Whether a month is being made or waits to be published. */
+  /** Whether work is being made or waits to be published. */
   running(): boolean { return this.steps !== null || this.ready !== null; }
 
-  /** Make `steps` and publish what they return, in place of the stage under way (let go). */
+  /** Make `steps` and publish what they return, in place of the work under way (let go). */
   begin(steps: Steps): void { this.steps = steps; this.ready = null; }
 
-  /** Let the stage under way go. */
+  /** Let the work under way go. */
   stop(): void { this.steps = null; this.ready = null; }
 
-  /** Make steps until `ms` of the page's thread are spent (one step at least): the squares made. Where the month is whole it is published, in a frame of its own. */
+  /** Make steps until `ms` of the page's thread are spent (one step at least): the squares made. Where the work is whole it is published, in a frame of its own. */
   run(ms: number): number {
     if (this.ready) { const publish = this.ready; this.ready = null; publish(); return 0; }
     const began = performance.now();

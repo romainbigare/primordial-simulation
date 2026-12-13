@@ -54,8 +54,6 @@ export interface LiveLayer {
   frame(f: LiveFrame): LiveNeed;
   /** Draw it in `pass`, the pass over the screen, as `frame` decided. */
   draw(pass: Pass, f: LiveFrame, under: Under): void;
-  /** Draw into a target of its own before the pass (a half-size picture the draw reads). */
-  before?(gpu: Gpu, f: LiveFrame): void;
   /** What it has at the point (x, y) css px of the map's canvas, if it takes a tap there. */
   tapAt?(x: number, y: number): Tap | null;
   /** The textures it holds are gone (a lost context): it makes them anew. */
@@ -116,7 +114,6 @@ export class LivePass {
     this.need.moves = moves; this.need.nextMs = next;
     this.nextAt = this.lastAt + next;
     if (!this.layers.length) return;
-    for (const l of this.layers) l.before?.(gpu, f);
     const p = gpu.pass(null);
     for (const l of this.layers) l.draw(p, f, under);
     p.end();

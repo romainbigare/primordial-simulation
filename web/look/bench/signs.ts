@@ -7,7 +7,7 @@ import type { Pass } from '../../src/gpu';
 import { Signs } from '../../src/signs';
 import type { WalkGroup } from '../../src/walk/walk-group';
 import { animalIndex } from './herds';
-import type { BenchCtx, BenchLayer, BenchLive } from './layers';
+import { BenchCtx, BenchLayer, BenchLive, STEP_MS } from './layers';
 import type { Scene, SignScene } from './scene';
 
 /** A badge's herd is a body this long, m (shorter than a pixel at every view the bench shows), and a ring's herd has a group (a stub: the layout only asks whether there is one). */
@@ -32,7 +32,7 @@ export const signs: BenchLayer = {
   programs: ['signs'],
   fill(scene, ctx) {
     if (!scene.signs?.length) return null;
-    const layer = new Signs(() => {}), cellM = ctx.map.cell_m, places = placesOf(scene, ctx);
+    const layer = new Signs(() => {}, () => STEP_MS), cellM = ctx.map.cell_m, places = placesOf(scene, ctx);
     const herds: Herd[] = places.map(({ s, at, radius }, cell) => ({
       cell, sx: 0, sy: 0, members: s.members, animal: animalIndex(s.animal), length: HERD_LENGTH_M, home: at, radius, ways: { range: radius },
       group: s.style === 'ring' ? ({} as WalkGroup) : null,

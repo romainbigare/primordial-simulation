@@ -4,19 +4,14 @@
 const ANIMALS_N = 30; const ANIMAL_HEADINGS = 5;
 // The animals' sprites' cells now (web/src/animal-store.ts): two texels a cell, `ANIMAL_LOOKUP_ACROSS` to a row, the first its layer, its corner in the layer and the frame's side, the second its box.
 @group(0) @binding(41) var animal_lookup: texture_2d<f32>;
-// Each animal's first cell, and whether it grazes with its head down.
+// Each animal's first cell.
 const ANIMAL_CELL_FIRST_TABLE: array<i32, 30> = array<i32, 30>(0, 55, 145, 235, 315, 395, 485, 575, 665, 755, 845, 935, 1025, 1115, 1205, 1295, 1385, 1475, 1565, 1645, 1735, 1825, 1915, 2005, 2080, 2170, 2260, 2340, 2405, 2495);
 fn animal_cell_first(e: i32) -> i32 { return ANIMAL_CELL_FIRST_TABLE[e]; }
-
-const ANIMAL_GRAZES_TABLE: array<bool, 30> = array<bool, 30>(false, true, true, false, false, true, true, true, true, true, true, true, true, true, true, true, true, true, false, true, true, true, true, false, true, true, false, true, true, true);
-fn animal_grazes(e: i32) -> bool { return ANIMAL_GRAZES_TABLE[e]; }
 
 // For each animal and each pose (`POSE_*`, `POSES_N` a row), the first frame of the pose (counted in poses) and the frames it has (none: no such pose).
 const ANIMAL_POSE_FIRST_TABLE: array<i32, 180> = array<i32, 180>(0, 1, 1, 9, 9, 10, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 2, 10, 14, 15, 0, 1, 2, 10, 14, 15, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 2, 10, 14, 15, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 1, 9, 13, 14, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 16, 17, 0, 1, 2, 10, 14, 15, 0, 1, 4, 12, 12, 12, 0, 1, 4, 12, 16, 17, 0, 1, 4, 12, 12, 12);
 const ANIMAL_POSE_FRAMES_TABLE: array<i32, 180> = array<i32, 180>(1, 0, 8, 0, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 0, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 4, 1, 1, 1, 1, 8, 4, 1, 1, 1, 3, 8, 0, 0, 1, 1, 3, 8, 4, 1, 1, 1, 3, 8, 0, 0, 1);
 
-// The frames of animal `e`'s walk (none: it stands where it is, and turns).
-fn animal_walk(e: i32) -> i32 { return pose_frames(e, POSE_WALK); }
 // Each animal's length, m (nose to rump, standing), the side of its frame where it is that long, m, the height of its foot in the frame (0 its top,
 // 1 its bottom) and its own height, m.
 const ANIMAL_LEN_TABLE: array<f32, 30> = array<f32, 30>(0.350, 0.400, 0.450, 1.400, 1.300, 1.100, 1.200, 1.500, 1.700, 2.100, 1.200, 1.300, 1.500, 2.300, 3.000, 2.100, 2.400, 2.000, 2.500, 1.100, 1.500, 1.500, 0.400, 1.600, 3.200, 4.500, 1.000, 0.200, 0.100, 0.900);

@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { MonthStage, drain } = new Function(`${plain('month-stage')}\nreturn { MonthStage, drain };`)();
+const { Stage, drain } = new Function(`${plain('month-stage')}\nreturn { Stage, drain };`)();
 /** Steps that make `n` squares, one a step, then return what publishes into `log`. */
 function* squares(n, log, tag = 'a') { for (let i = 0; i < n; i++) { log.push(`${tag}${i}`); yield 1; } return () => log.push(`publish ${tag}`); }
 
 test('a stage makes steps until the time is spent, one at least, and publishes in a frame of its own', () => {
-  const log = [], stage = new MonthStage();
+  const log = [], stage = new Stage();
   stage.begin(squares(5, log));
   assert.equal(stage.running(), true);
   assert.equal(stage.run(-1), 1, 'a frame makes one step at least');
@@ -21,7 +21,7 @@ test('a stage makes steps until the time is spent, one at least, and publishes i
 });
 
 test('a stage stops between steps where the time is spent', () => {
-  const stage = new MonthStage(), now = performance.now.bind(performance);
+  const stage = new Stage(), now = performance.now.bind(performance);
   let clock = 0;
   performance.now = () => clock;
   try {
@@ -31,7 +31,7 @@ test('a stage stops between steps where the time is spent', () => {
 });
 
 test('a stage begun in place of one under way lets it go: nothing of it is published', () => {
-  const log = [], stage = new MonthStage();
+  const log = [], stage = new Stage();
   stage.begin(squares(5, log, 'a'));
   stage.run(-1);
   stage.begin(squares(2, log, 'b'));
@@ -41,7 +41,7 @@ test('a stage begun in place of one under way lets it go: nothing of it is publi
 });
 
 test('a stage that is stopped, or whole and let go before it is published, publishes nothing', () => {
-  const log = [], stage = new MonthStage();
+  const log = [], stage = new Stage();
   stage.begin(squares(3, log));
   stage.run(1e9);
   stage.stop();

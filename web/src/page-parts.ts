@@ -92,7 +92,7 @@ export const vegetation = new Vegetation(fire, trailBook);
 export const animals = new AnimalStore(() => map.wake());
 export const walkSource = new WalkSource(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)), animals, () => page.land, () => vegetation.cover()?.field ?? null);
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-set.ts). */
-export const signs = new Signs(() => map.wake());
+export const signs = new Signs(() => map.wake(), () => map.restStepMs);
 /** The treks and the paths, white lines over the map (lines.ts). */
 export const lines = new Lines(animalView, () => map.wake());
 /** The treks of fast play (treks.ts): their lines are put in the lines' layer, their riders are rows of the signs. */
