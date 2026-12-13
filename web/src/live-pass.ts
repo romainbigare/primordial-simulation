@@ -54,8 +54,6 @@ export interface LiveLayer {
   frame(f: LiveFrame): LiveNeed;
   /** Draw it in `pass`, the pass over the screen, as `frame` decided. */
   draw(pass: Pass, f: LiveFrame, under: Under): void;
-  /** Draw into a target of its own before the pass (a half-size picture the draw reads). */
-  before?(gpu: Gpu, f: LiveFrame): void;
   /** What it has at the point (x, y) css px of the map's canvas, if it takes a tap there. */
   tapAt?(x: number, y: number): Tap | null;
   /** The textures it holds are gone (a lost context): it makes them anew. */
@@ -76,8 +74,8 @@ export class LivePass {
   readonly pace = new LivePace();
   /** What the layers needed at the last frame, together. */
   readonly need: LiveNeed = { moves: false, nextMs: Infinity };
-  /** Whether a layer waited at the last frame for what is not made or read yet. */
-  waiting = false;
+  /** What the layers waited for at the last frame, by name: a program not made, ground not read, a layout not made (none: nothing; it is no part of the map's `settled`, the layers live in real time). */
+  waiting: string[] = [];
   private nextAt = Infinity;
   private lastAt = -Infinity;
   private blank: Texture | null = null;
@@ -110,13 +108,12 @@ export class LivePass {
       moves = moves || need.moves;
       next = Math.min(next, need.nextMs);
     }
-    this.waiting = f.waiting.length > 0;
-    if (this.waiting) next = Math.min(next, MADE_POLL_MS);
+    this.waiting = f.waiting;
+    if (this.waiting.length > 0) next = Math.min(next, MADE_POLL_MS);
     this.timeFrame();
     this.need.moves = moves; this.need.nextMs = next;
     this.nextAt = this.lastAt + next;
     if (!this.layers.length) return;
-    for (const l of this.layers) l.before?.(gpu, f);
     const p = gpu.pass(null);
     for (const l of this.layers) l.draw(p, f, under);
     p.end();

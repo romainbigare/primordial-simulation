@@ -101,3 +101,39 @@ test('after a job that ran 50 times over its target, no job takes more than a fe
   }
   assert.ok(slowest <= 3 * 4, `the slowest job took ${slowest.toFixed(1)} ms of a 4 ms target`);
 });
+
+test('a size that ran over its target caps the growth at half of it, and the cap lifts a step for each job in time at it', () => {
+  const b = steady();
+  for (let k = 0; k < 10; k++) run(b, 'ground', 0, true, 1000 * k, 0.5);
+  const cliff = b.units('ground', 0, true);
+  run(b, 'ground', 0, true, 20000, 300);
+  let top = 0;
+  for (let k = 0; k < 40; k++) { top = Math.max(top, run(b, 'ground', 0, true, 21000 + 1000 * k, 0.5)); if (k === 5) assert.ok(top <= cliff / 2 * 1.25 ** 5, 'the lift is a small step a job'); }
+  assert.ok(top > cliff / 2, 'the cap lifts');
+});
+
+test('cheap jobs then a cliff: the size of the cliff is not asked twice in a row', () => {
+  const b = steady(), cliffAt = 2.7e6, asks = [];
+  for (let k = 0; k < 60; k++) {
+    const asked = b.units('ground', 0, true), took = asked >= cliffAt ? 300 : 0.5;
+    asks.push(asked);
+    run(b, 'ground', 0, true, 1000 * k, took);
+  }
+  for (let k = 1; k < asks.length; k++) assert.ok(!(asks[k] >= cliffAt && asks[k - 1] >= cliffAt), `asked ${asks[k - 1]} then ${asks[k]}`);
+  assert.ok(asks.filter(a => a >= cliffAt).length <= 2, 'the cliff is met once or twice in sixty jobs');
+});
+
+test('a cap holds for every work, not bytes only', () => {
+  const b = steady();
+  for (let k = 0; k < 12; k++) run(b, 'plate', 10, true, 1000 * k, 1);
+  const big = b.units('plate', 10, true);
+  run(b, 'plate', 10, true, 20000, 100);
+  for (let k = 0; k < 6; k++) run(b, 'plate', 10, true, 21000 + 1000 * k, 1);
+  assert.ok(b.units('plate', 10, true) < big, 'six quick jobs are short of the size that overran');
+});
+
+test('the targets of the page thread are the budget\'s: four ms while moving, ten at rest', () => {
+  const b = steady();
+  assert.equal(b.targetMs(true), 4);
+  assert.equal(b.targetMs(false), 10);
+});

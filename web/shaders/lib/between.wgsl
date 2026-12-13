@@ -7,8 +7,6 @@
 
 // How far the picture stands between the frame before (0) and the latest (1).
 fn between_share() -> f32 { return land.between.x; }
-// The world's time shown, in days since its start: a thing that moves takes its place from its seed and this.
-fn between_world_days() -> f32 { return land.between.y; }
 // The page's real time, s, modulo 4096: what loops in real time (a gait) runs on it.
 fn between_real_s() -> f32 { return land.between.z; }
 // The rows one frame of the table takes: the frame before lies this many rows under the latest.

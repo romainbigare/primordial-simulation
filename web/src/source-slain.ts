@@ -4,8 +4,8 @@
 // of the slot stood, and this source gives each a key that the layer draws at every frame, never faded between two pictures of the world, hidden by
 // the trees in front as the animals are, and lets each go by its own decay, by the world's clock. A floating body's drift is a few straight keys.
 import { DAY_S } from './between';
-import type { Creatures } from './creatures';
-import { ANIMALS_NEAR_VIEWS } from './creatures';
+import type { WalkSource } from './walk-source';
+import { ANIMALS_NEAR_VIEWS } from './walk-source';
 import type { Fire } from './fire';
 import type { Slain } from './god-types';
 import { LiveBox, LiveItem, LiveSource, addItem } from './live-source';
@@ -50,7 +50,7 @@ export function laid(b: Body, now: number): { x: number; y: number; angle: numbe
 /** A slain record waiting for the frame its edit brings, and the stroke it belongs to. */
 interface Waiting { rec: Slain; stroke: number; frames: number }
 
-export class Bodies implements LiveSource {
+export class SlainSource implements LiveSource {
   /** The bodies the source holds (the picture tool reads and sets them). */
   kept: Body[] = [];
   private waiting: Waiting[] = [];
@@ -61,7 +61,7 @@ export class Bodies implements LiveSource {
   private seen: { kept: Body[] | null; count: number; layerView: boolean } = { kept: null, count: -1, layerView: false };
   private readonly scratch: DeadKey = { p0: [0, 0], v: [0, 0], t0: 0, t1: 0, angle: 0, turn: 0, animal: 0, lengthM: 0, cause: 0, decay: 0, bornS: 0, draw: 0 };
 
-  constructor(private creatures: Creatures, private fire: Fire) {}
+  constructor(private walk: WalkSource, private fire: Fire) {}
 
   /** A body struck the ground of the map at `at` (m from its corner) with a crater `craterM` m in radius: bodies it broke lie past
    * its blanket. */
@@ -69,7 +69,7 @@ export class Bodies implements LiveSource {
 
   /** The takers `records` died of the edits of stroke `stroke`: their bodies are made once the next frame of takers shows who vanished. */
   slain(records: Slain[], stroke: number): void {
-    for (const rec of records) if (rec.members > 0) this.waiting.push({ rec, stroke, frames: this.creatures.frames });
+    for (const rec of records) if (rec.members > 0) this.waiting.push({ rec, stroke, frames: this.walk.frames });
   }
 
   /** The bodies of stroke `stroke` are let go (it was undone). */
@@ -86,7 +86,7 @@ export class Bodies implements LiveSource {
 
   get version(): number {
     this.making();
-    const layerView = this.creatures.layerView, seen = this.seen;
+    const layerView = this.walk.layerView, seen = this.seen;
     if (seen.kept !== this.kept || seen.count !== this.kept.length || seen.layerView !== layerView) {
       seen.kept = this.kept; seen.count = this.kept.length; seen.layerView = layerView;
       this.moved++;
@@ -96,8 +96,8 @@ export class Bodies implements LiveSource {
 
   list(box: LiveBox, lod: Lod, _nowS: number, out: LiveItem[]): void {
     this.byId.clear();
-    if (this.creatures.layerView) return;
-    const worldS = this.creatures.last?.worldS ?? 0, [wide, high] = [box[2] - box[0], box[3] - box[1]].map(side => side * ANIMALS_NEAR_VIEWS);
+    if (this.walk.layerView) return;
+    const worldS = this.walk.last?.worldS ?? 0, [wide, high] = [box[2] - box[0], box[3] - box[1]].map(side => side * ANIMALS_NEAR_VIEWS);
     const inside = (x: number, y: number) => x >= box[0] - wide && x <= box[2] + wide && y >= box[1] - high && y <= box[3] + high;
     for (let i = this.kept.length - 1; i >= 0; i--) if (decayOf(this.kept[i], worldS) >= 1) this.kept.splice(i, 1);
     this.seen.count = this.kept.length;
@@ -110,7 +110,7 @@ export class Bodies implements LiveSource {
   }
 
   keyOf(id: number, nowS: number, out: Float32Array): number {
-    const b = this.byId.get(id), meta = this.creatures.meta(), worldS = this.creatures.last?.worldS;
+    const b = this.byId.get(id), meta = this.walk.meta(), worldS = this.walk.last?.worldS;
     if (!b || !meta || worldS === undefined) { out.fill(0); return Infinity; }
     const now = scene.ms(), rate = scene.rate, d = this.scratch, at = laid(b, now);
     // (A floating body whose world stepped on a day since it died stays where it has drifted to.)
@@ -125,12 +125,12 @@ export class Bodies implements LiveSource {
 
   /** Make the bodies of the slain records whose frame of takers came, once, where the last frame's view says what is in sight. */
   private making(): void {
-    const view = this.creatures.last, ready = this.waiting.filter(w => this.creatures.frames > w.frames);
+    const view = this.walk.last, ready = this.waiting.filter(w => this.walk.frames > w.frames);
     if (!view || !ready.length) return;
     this.waiting = this.waiting.filter(w => !ready.includes(w));
     const m = MARGIN_SQUARES, cell = view.meta.cell_m;
     const sight = [view.box[0] / cell - m, view.box[1] / cell - m, view.box[2] / cell + m, view.box[3] / cell + m];
-    const made = slainBodies({ creatures: this.creatures, impacts: this.impacts, fire: this.fire, now: scene.ms(), worldS: view.worldS, sight }, ready.map(w => ({ rec: w.rec, stroke: w.stroke })));
+    const made = slainBodies({ walk: this.walk, impacts: this.impacts, fire: this.fire, now: scene.ms(), worldS: view.worldS, sight }, ready.map(w => ({ rec: w.rec, stroke: w.stroke })));
     for (const b of made) b.id = ++this.ids;
     this.kept.push(...made);
     this.kept.splice(0, this.kept.length - BODIES_KEPT);

@@ -12,10 +12,11 @@ import { FloodCourse } from './flood-course';
 import { FloodLive } from './flood-live';
 import { CoverSlots } from './slots';
 import { Vegetation } from './vegetation';
-import { Bodies } from './bodies';
+import { SlainSource } from './source-slain';
 import { SpriteLayer } from './sprite-layer';
 import { ChaseSource } from './source-chase';
-import { Creatures } from './creatures';
+import { WalkSource } from './walk-source';
+import { AnimalStore } from './animal-store';
 import { HerdSet } from './herd-set';
 import { AnimalView } from './animal-view';
 import { Lines } from './lines';
@@ -85,8 +86,9 @@ trailBook.changed = () => map.stale(null, false);
 fire.played = begun => { if (!begun) repaint(); map.stale(null, false); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
 export const vegetation = new Vegetation(fire);
-/** The animals over it (the takers of the core's frames). */
-export const creatures = new Creatures(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)));
+/** The animals' sprites on the card, and the animals over the map (the takers of the core's frames) that the sprite layer draws them as. */
+export const animals = new AnimalStore(() => map.wake());
+export const walkSource = new WalkSource(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)), animals, () => page.land, () => vegetation.cover()?.field ?? null);
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-set.ts). */
 export const signs = new Signs(() => map.wake());
 /** The treks and the paths, white lines over the map (lines.ts). */
@@ -97,20 +99,17 @@ export const treks = new Treks(walked => lines.put('treks', walked), legs => sig
 trailBook.sight = () => lines.sight();
 trailBook.resting = () => !map.handBusy();
 trailBook.put = paths => lines.put('paths', paths);
-export const herdSet = new HerdSet(signs, lines);
-herdSet.fast = () => animalView.fast;
+export const herdSet = new HerdSet(signs, lines, () => animalView.fast, nowS => walkSource.walk(nowS));
 signs.poll = () => herdSet.check();
 export const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 export const course = new FloodCourse(() => page.live?.course ?? null, () => map.wake());
 export const floodLive = new FloodLive(course, () => vegetation.cover());
-creatures.field = () => vegetation.cover()?.field ?? null;
-herdSet.walk = nowS => creatures.walk(nowS);
 /** The bodies of the takers that god mode killed. */
-export const bodies = new Bodies(creatures, fire);
+export const slainSource = new SlainSource(walkSource, fire);
 map.layer = vegetation;
 /** The bodies over the map, living and dead, in one layer. */
-export const sprites = new SpriteLayer([creatures.walkSource, new ChaseSource(creatures), bodies], PHONE.matches, creatures);
+export const sprites = new SpriteLayer([walkSource, new ChaseSource(walkSource), slainSource], PHONE.matches, walkSource, animals);
 map.live.layers = [floodLive, sprites, flames, lines, signs];
 map.live.phone = () => PHONE.matches;
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
@@ -121,7 +120,7 @@ const seaMask = (): SeaMask | null => (page.world ? seaMasks.of(page.world, page
 export const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => page.world?.meta.cell_m ?? 1,
   toolOn: () => applyGear(), held: on => (on ? holds.add('stroke', performance.now()) : holds.drop('stroke')), close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
-  slain: (records, stroke) => bodies.slain(records, stroke), struck: (at, craterM) => bodies.struck(at, craterM), undid: stroke => bodies.undo(stroke),
+  slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => slainSource.undo(stroke),
   aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course,
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),

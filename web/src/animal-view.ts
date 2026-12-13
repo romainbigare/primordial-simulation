@@ -1,5 +1,5 @@
 // The animal view (handover 10.4): which of three looks the animals have over the map, from the gear, the zoom and the real time.
-//  - bodies: animals that walk, graze, drink and rest (creatures.ts, bodies.ts), at real time (gear 0);
+//  - bodies: animals that walk, graze, drink and rest (walk-source.ts, source-slain.ts), at real time (gear 0);
 //  - treks: the lots of members that walk to another cell, each a small icon with the line of its way behind it (treks.ts), at a faster gear;
 //  - paths: the paths inside the squares the herds went over (lines.ts), at the close zoom of a faster gear, where the treks show with them.
 // The herds' signs stand at every zoom of a faster gear. The three shares are a pure function of the gear's history, of

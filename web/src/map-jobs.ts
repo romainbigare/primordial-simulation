@@ -3,7 +3,7 @@
 // map's classes or of a ground window, or a program made. The next is sent only once the fence of the last was seen (at the start
 // of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
 import type { HeldGpu } from './gpu';
-import { oldestWithin, type Sent, type Work } from './job-budget';
+import { oldestWithin, type Sent } from './job-budget';
 import { BOOK, spend } from './cost';
 import { between } from './between';
 import { detailSide, detailUpload, detailWaiting } from './detail';
@@ -53,11 +53,20 @@ function sentJob(st: MapState, gpu: HeldGpu, began: number, kind: JobKind, whole
   return { kind, fence, frame: st.frames, whole, cost };
 }
 
+/** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
+export function monthStep(st: MapState): void {
+  if (!st.month.running()) return;
+  const began = performance.now(), squares = st.month.run(st.budget.targetMs(moving(st)));
+  if (squares === 0) return;
+  spend(BOOK.units.month, squares); spend(BOOK.month.steps, performance.now() - began);
+  st.invalidate();
+}
+
 /** Send the job of uploads the frame may, at its start, after the job before landed: the ground tiles that came, else the detail's layers. The two write
  * textures the screen's draws read, and a write to a texture the card is still reading waits for it: at the frame's start the card has finished all
  * that was sent before the last job's fence, which is behind the last composed frame. Null where there is nothing to send. */
 export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
-  const began = performance.now(), bytes = (work: Work, send: (limit: number) => number): Job | null => {
+  const began = performance.now(), bytes = (work: 'ground' | 'detail', send: (limit: number) => number): Job | null => {
     const asked = st.budget.units(work, 0, moving(st)), units = send(asked);
     if (units === 0) return null;
     gpu.submit();

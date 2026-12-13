@@ -1,6 +1,6 @@
 // Where the live map's herds stand, on the CPU, for what the page draws about them by hand (herd-set.ts) and for the Animals
 // panel's Find (animals-panel.ts): the groups of the walk's timetable (walk-timetable.ts), the same ones the GPU draws the animals
-// from (creatures.ts), at the real time asked, so a badge sits on the animals it marks. A herd here is a group: its square, its
+// from (walk-source.ts), at the real time asked, so a badge sits on the animals it marks. A herd here is a group: its square, its
 // members now, the animal it is drawn as, its home and how far it spreads. The members of a square in no group made on its ground (out
 // of sight, or too small to draw) are marked by their slots: one herd of each of their animals, on dry ground of the square.
 import { HOME_TRIES, firstGroupOf, homeTry } from './walk/walk-timetable';

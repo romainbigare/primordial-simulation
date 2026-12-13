@@ -17,7 +17,7 @@ import { saveFile } from './save-file';
 import { between } from './between';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
-import { boot, bodies, charts, course, creatures, debug, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slots, vegetation } from './page-parts';
+import { boot, charts, course, debug, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
 import { MONTH_MS, applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
 import { FRAME_CARD_SHARE } from './gear-law';
@@ -40,7 +40,7 @@ export async function load(buf: ArrayBuffer): Promise<void> {
   } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
   boot.at('read', 1);
   page.live?.stop(); page.live = null;
-  page.land = vegetation.land = creatures.land = flames.land = floodLive.land = null; map.setLand(null);
+  page.land = vegetation.land = flames.land = floodLive.land = null; map.setLand(null);
   page.world = next;
   setMode(false);
   setup(next);
@@ -93,7 +93,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   page.world = null; page.savesAsked = [];
   const l = page.live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { holds.clear(); l.hold(holds.has()); gear.setMode(true); page.world = w; bodies.clear(); page.land = vegetation.land = creatures.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
+    world: w => { holds.clear(); l.hold(holds.has()); gear.setMode(true); page.world = w; slainSource.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (page.live !== l) return;

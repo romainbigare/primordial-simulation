@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { plain, ANIMALS } from './kit.mjs';
 
 const code = ['layout', 'live-time', 'animal-form', 'sprite-keys', 'sprite-due'].map(plain).join('\n');
-const { packMotion, packDead, keyLooks, DueQueue, KEY_FLOATS, ANIMAL_CODE, CAUSE_CODE, CAUSE_FLAME, LIVE_WRAP_S, liveS } = new Function('ANIMALS', `${code}\nreturn { packMotion, packDead, keyLooks, DueQueue, KEY_FLOATS, ANIMAL_CODE, CAUSE_CODE, CAUSE_FLAME, LIVE_WRAP_S, liveS };`)(ANIMALS);
+const { packMotion, packDead, keyLooks, DueQueue, KEY_FLOATS, ANIMAL_CODE, CAUSE_CODE, CAUSE_FLAME, REAL_WRAP_S, liveS } = new Function('ANIMALS', `${code}\nreturn { packMotion, packDead, keyLooks, DueQueue, KEY_FLOATS, ANIMAL_CODE, CAUSE_CODE, CAUSE_FLAME, REAL_WRAP_S, liveS };`)(ANIMALS);
 
 const CELL = 2000, SITES = 8, SITE = CELL / SITES, f = Math.fround;
 const key = over => ({ p0: [120 * CELL + 1234.5678, 77 * CELL + 800.25], v: [0.3, -0.2], t0: 1000, t1: 1100, heading: 0.5, pose: 2, phase0: 0.25, stride: 0.8, animal: 3, lengthM: 1.5, alpha: 1, ...over });
@@ -38,7 +38,7 @@ test('a key keeps its looks, and a key cut at its start is moved on to its place
   const looks = keyLooks(row, { animal: 0, cause: 0, pose: 0, lengthM: 0, speed: 0, alpha: 0, draw: 0, since: 0 });
   assert.equal(looks.animal, 3); assert.equal(looks.pose, 2); assert.equal(looks.cause, 0); assert.ok(Math.abs(looks.speed - 1) < 1e-6);
   // The start is cut to a quarter wrap before now: 2500 s of motion, less 1024, are done.
-  const moved = 2500 - LIVE_WRAP_S / 4;
+  const moved = 2500 - REAL_WRAP_S / 4;
   assert.ok(Math.abs(row[0] * CELL + row[2] - (100 + moved)) < 1e-2);
   assert.equal(row[1] * CELL + row[3], 100);
   assert.ok(Math.abs(row[9] - (0.25 + moved / 0.8)) < 1e-3, 'a walker has taken the strides of the cut part');
@@ -55,7 +55,7 @@ test('a dead body has its cause in its code, lies by its angle and carries the t
   assert.equal(keyLooks(row, { animal: 0, cause: 0, pose: 0, lengthM: 0, speed: 0, alpha: 0, draw: 0, since: 0 }).cause, CAUSE_FLAME);
   // A body that appeared long ago is told to have appeared a quarter wrap ago, so the GPU's difference of times stays right.
   packDead(row, { ...d, bornS: now - 1e5 }, CELL, now);
-  assert.ok(Math.abs(row[15] - liveS((now - LIVE_WRAP_S / 4) * 1000)) < 1e-3);
+  assert.ok(Math.abs(row[15] - liveS((now - REAL_WRAP_S / 4) * 1000)) < 1e-3);
 });
 
 test('the queue gives the slot due soonest, takes a slot out and moves one', () => {

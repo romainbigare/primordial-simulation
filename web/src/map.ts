@@ -29,6 +29,7 @@ import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
 import { current, gridFor, screenOf, staleByDetail } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
+import { drain, type Steps } from './month-stage';
 
 export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 
@@ -36,7 +37,7 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
  * over it, the animals, the signs over them, the moving water's light), made from the page's start in this order, one a job,
  * while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
  * meanwhile). The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'plate_copy', 'lines', 'signs'];
+const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'plate_copy', 'touch_layers', 'lines', 'signs'];
 
 export class MapView {
   private readonly st: MapState;
@@ -118,6 +119,15 @@ export class MapView {
     if (!st.land) st.epoch++;
     if (!st.grid) gridFor(st);
     st.invalidate();
+  }
+
+  /** Show a month's frame made by `steps` (month-stage.ts): at once where it is not `staged` (it has little to make: a tape's frame) or the map has no plates yet, else the steps run at the start
+   * of the frames under the budget, in place of those of the frame before (let go), and what they return publishes it whole. */
+  showMonth(steps: Steps, staged: boolean): void {
+    const st = this.st;
+    st.month.stop();
+    if (!staged || !st.gpu || !st.grid) drain(steps)();
+    else { st.month.begin(steps); st.invalidate(); }
   }
 
   /** Draw in view `look`. */
@@ -246,8 +256,8 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
-      ['plate drawing', st.drawing !== null], ['programs', st.warming.length > 0], ['detail', detailComing()], ['live layer program', st.liveWaiting],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
+      ['plate drawing', st.drawing !== null], ['programs', st.warming.length > 0], ['detail', detailComing()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id))],
     ];

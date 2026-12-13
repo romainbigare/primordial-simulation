@@ -35,7 +35,7 @@ const FRAMED = 0.7;
 /** The tracks the page's scenes hold, as plain numbers: each body's place name, its slot's kind row, its legs ([t0, t1, x, y, vx, vy,
  * pose]), whether it is a prey (`early`), the square it stands in, and the walking speed and top sprint of its slot. */
 const tracksOf = page => page.evaluate(() => {
-  const e = window.__ew, c = e.creatures, t = e.between.live().ms / 1000, table = c.walk(t);
+  const e = window.__ew, c = e.walkSource, t = e.between.live().ms / 1000, table = c.walk(t);
   return [...e.chases.tracks.values()].map(tr => {
     const slot = table.table.bySquare.get(tr.group.square)?.find(s => s.row === tr.group.slot);
     return { place: tr.place, square: tr.group.square, row: tr.group.slot, rank: tr.rank, prey: tr.early, from: tr.from, end: tr.end, walkMs: slot?.walkMs ?? 0, sprintMs: slot?.sprintMs ?? 0, lengthM: tr.lengthM, legs: tr.legs.map(l => [l.t0, l.t1, l.p0[0], l.p0[1], l.v[0], l.v[1], l.pose, l.alpha]) };
@@ -59,7 +59,7 @@ function moments(h, chargeS, fallS) {
 }
 
 /** The mean share of the ground the crowns close (the walk's `canopyAt`) at the places `spots` (m). */
-const canopyOf = (page, spots) => page.evaluate(spots => { const e = window.__ew, nav = e.creatures.nav(e.creatures.land); return spots.map(([x, y]) => nav.canopyAt(x, y)); }, spots);
+const canopyOf = (page, spots) => page.evaluate(spots => { const e = window.__ew, nav = e.walkSource.nav(e.walkSource.landOf()); return spots.map(([x, y]) => nav.canopyAt(x, y)); }, spots);
 
 /** Play months until the page holds a scene (a kill whose hunter reaches its charge place within `STALK_MOST_S`) on open ground (`OPEN_CANOPY`),
  * looking at each kill's prey of the month in a wide view; the tracks of the scene whose prey is the biggest of the month's (the biggest body is the
@@ -70,7 +70,7 @@ async function findScene(page, say) {
     await P.between(page, 1);
     await P.look(page, { x: MIDDLE, y: MIDDLE, mpp: FIND_MPP, share: 1, real: FIND_S });
     const kills = await page.evaluate(() => {
-      const e = window.__ew, table = e.creatures.walk(e.between.live().ms / 1000);
+      const e = window.__ew, table = e.walkSource.walk(e.between.live().ms / 1000);
       return table ? table.table.kills.map(k => ({ sx: k.sx, sy: k.sy, row: k.preyRow, rank: k.preyRank })) : [];
     });
     for (const k of kills) {
@@ -78,7 +78,7 @@ async function findScene(page, say) {
       await P.look(page, { x: k.sx + 0.5, y: k.sy + 0.5, mpp: FIND_MPP, share: 1, real: FIND_S });
       await P.settle(page);
       const at = await page.evaluate(k => {
-        const e = window.__ew, t = e.between.live().ms / 1000, table = e.creatures.walk(t), gs = table.groupsIn(k.sx, k.sy, t);
+        const e = window.__ew, t = e.between.live().ms / 1000, table = e.walkSource.walk(t), gs = table.groupsIn(k.sx, k.sy, t);
         const prey = gs.find(g => g.slot === k.row && k.rank >= g.ranks[0] && k.rank < g.ranks[1]);
         return prey ? prey.keyOf(k.rank, t).p0.map(v => v / table.cellM) : null;
       }, k);

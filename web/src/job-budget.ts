@@ -16,7 +16,11 @@ const FLOOR: Record<Work, number> = { plate: 8 * PLATE_SIDE, beat: PLATE_SIDE **
 /** A job that came in time and held all it could is followed by one this much larger. */
 const GROW = 1.25;
 /** The same of bytes (a ground tile is a megabyte, which `GROW` takes some dozen jobs to reach from the floor) while the last job took under this share of its target. */
-const GROW_BYTES_FAST = 2, FAST_SHARE = 0.5;
+const GROW_FAST = 2, FAST_SHARE = 0.5, GROWS_FAST: ReadonlySet<Work> = new Set<Work>(['ground', 'detail']);
+/** A job that took more than this many targets is an overrun. */
+const OVERRUN = 3;
+/** The cap of a size that overran lifts by this for each job that held all it could and came in time: a cliff is met again after some dozens of jobs, not at once. */
+const CAP_LIFT = 1.02;
 /** The weight of the last job in the cost of a unit. */
 const COST_RECENT = 0.5;
 /** The least time a job is thought to take, ms, so a job seen at the next frame costs something. */
@@ -33,6 +37,8 @@ export class JobBudget {
   private readonly size = new Map<string, number>();
   /** The size last set for each work and mode: a key not met yet starts from it. */
   private readonly last = new Map<string, number>();
+  /** The most a job of a work, depth and mode may hold after one of that work ran over its target (none where none did). */
+  private readonly cap = new Map<string, number>();
   private readonly cost = new Map<string, number>();
   private period = FRAME_FIRST_MS;
   private lastFrame = 0;
@@ -44,6 +50,9 @@ export class JobBudget {
     this.lastFrame = now;
   }
 
+  /** The time a job or a step of the page's thread may take, ms: the target of the mode, the view `moving` or at rest (the one source of the targets). */
+  targetMs(moving: boolean): number { return moving ? TARGET_MOVING_MS : TARGET_REST_MS; }
+
   /** The units the next job of `work` holds at most (`key`: the depth of a plate, else 0), the view `moving` or at rest: the size last set for that key, else for the work and mode, else the floor. */
   units(work: Work, key: number, moving: boolean): number { return Math.max(this.size.get(slotOf(work, key, moving)) ?? this.last.get(modeOf(work, moving)) ?? FLOOR[work], FLOOR[work]); }
 
@@ -53,14 +62,15 @@ export class JobBudget {
   /** The job `s` was seen landed at `now`, ms (its time is the card's, or the page thread's where that was longer): the next of its work grows where it came in its target time and held all it could,
    * and holds what the target allows of the time it took where it did not. */
   landed(s: Sent, now: number): void {
-    const took = Math.max(now - s.at - this.period, s.thread, COST_LEAST_MS), target = s.moving ? TARGET_MOVING_MS : TARGET_REST_MS, slot = slotOf(s.work, s.key, s.moving);
-    const cost = `${s.work}:${s.key}`, before = this.cost.get(cost), ms = took / s.units, per = before === undefined ? ms : before + COST_RECENT * (ms - before);
-    this.cost.set(cost, per);
-    // (A job smaller than it might be, for want of work, shows nothing of how big a job may be when it lands in time. No job grows past what the target holds at the cost
-    // measured: a card that took many times a target for a job larger than it can hold is never asked for one that large again.)
-    const grow = (s.work === 'ground' || s.work === 'detail') && took < FAST_SHARE * target ? GROW_BYTES_FAST : GROW;
-    const full = s.units * grow > s.asked, ceiling = target / per;
-    const next = took <= target ? (full ? Math.min(s.units * grow, Math.max(ceiling, s.units)) : this.units(s.work, s.key, s.moving)) : (s.units * target) / took;
+    const took = Math.max(now - s.at - this.period, s.thread, COST_LEAST_MS), target = this.targetMs(s.moving), slot = slotOf(s.work, s.key, s.moving);
+    const cost = `${s.work}:${s.key}`, before = this.cost.get(cost), ms = took / s.units;
+    this.cost.set(cost, before === undefined ? ms : before + COST_RECENT * (ms - before));
+    // (A job smaller than it might be, for want of work, shows nothing of how big a job may be when it lands in time.) A size that ran over its target many times is a cliff of the card, which
+    // the cost of the smaller jobs before it does not show: the work grows no more than to half of it, and the limit lifts a small step for each job that comes in time at it.
+    if (took > OVERRUN * target) this.cap.set(slot, Math.max(s.units / 2, FLOOR[s.work]));
+    const cap = this.cap.get(slot) ?? Infinity, grow = GROWS_FAST.has(s.work) && took < FAST_SHARE * target ? GROW_FAST : GROW;
+    const full = s.units * grow > s.asked, next = took <= target ? (full ? Math.min(s.units * grow, Math.max(cap, s.units)) : this.units(s.work, s.key, s.moving)) : (s.units * target) / took;
+    if (took <= target && full && s.units * grow > cap) this.cap.set(slot, Math.max(cap, s.units) * CAP_LIFT);
     this.size.set(slot, Math.max(next, FLOOR[s.work]));
     this.last.set(modeOf(s.work, s.moving), Math.max(next, FLOOR[s.work]));
   }

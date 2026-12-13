@@ -6,6 +6,10 @@ import type { GroundTiles, Preview } from './ground';
 import { half, unhalf } from './canopy';
 import type { SamplesOf } from './land-laws';
 import { boxOf, forBox, rowsOf } from './land-grid';
+import type { Steps } from './month-stage';
+
+/** The rows of samples a step of the grain's sums takes. */
+const GRAIN_ROWS_A_STEP = 16;
 
 /** Before the rock of the samples came, the ground is drawn as if its loose ground were this deep, m: no bed shows. */
 const NO_ROCK_YET_M = 1;
@@ -95,7 +99,7 @@ export class LandRock {
 
   /** Of each square of a map `W` x `H`, the mean of its samples' shares of coarse and fine grain as the rock draws
    * them; before the rock came, the cells' own (`coarse`, `fine`: no shift). */
-  grainShift(W: number, H: number, coarse: Float32Array, fine: Float32Array): { coarse: Float32Array; fine: Float32Array } {
+  *grainShift(W: number, H: number, coarse: Float32Array, fine: Float32Array): Steps<{ coarse: Float32Array; fine: Float32Array }> {
     const r = this.tiles.rock, s = this.samples;
     if (!r) return { coarse, fine };
     const per = s.across / W, plane = 2 * 4 * s.across * s.down;
@@ -113,6 +117,7 @@ export class LandRock {
       const i = Math.floor(y / per) * W + Math.floor(x / per), t = plane + 4 * (y * s.across + x);
       out.coarse[i] += unhalf(r[t]) / (per * per);
       out.fine[i] += unhalf(r[t + 1]) / (per * per);
+      if (x === s.across - 1 && y % GRAIN_ROWS_A_STEP === GRAIN_ROWS_A_STEP - 1) yield 1;
     }
     return out;
   }

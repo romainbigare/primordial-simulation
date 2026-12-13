@@ -1,8 +1,7 @@
 // The bodies' layer of the bench (members.wgsl): the page's own sprite layer (sprite-layer.ts) drawn over flat ground from the scene's bodies, given
 // directly (a key each, or a dead body with the way it died) or planned by the page's walk planner (herds.ts). The bench is the page's host and
 // source: the layer lists the bodies, makes their keys, sends the rows and works out its pace as it does on the page; the draw is worked out
-// by `herdView` (herd-view.ts), the animals' sprites asked for as the page asks (animal-store.ts `animalsSeen`).
-import { animalLookup, groundAnimals } from '../../src/animal-store';
+// by `herdView` (herd-view.ts), the animals' sprites asked for as the page asks (animal-store.ts `seen`).
 import { groundDetail } from '../../src/detail';
 import type { Pass } from '../../src/gpu';
 import { herdView } from '../../src/herd-view';
@@ -83,7 +82,7 @@ class BenchHost implements SpriteHost {
   constructor(ctx: BenchCtx) { this.ctx = ctx; }
 
   frame(f: LiveFrame): SpriteView | null {
-    const { gpu } = f, ctx = this.ctx, v = herdView(f, ctx.map, groundDetail(gpu), groundAnimals(gpu), animalLookup(gpu));
+    const { gpu } = f, ctx = this.ctx, v = herdView(f, ctx.map, groundDetail(gpu), ctx.animals.texture(gpu), ctx.animals.lookup(gpu));
     if (!v) return null;
     const side = ctx.map.cell_m;
     return { herd: v, laws: flatLand(gpu, ctx.map), meta: ctx.map, slope: 1, alpha: 1, nowS: f.moment.ms / 1000, worldS: 0, box: [0, 0, ctx.map.w * side, ctx.map.h * side] };
@@ -95,7 +94,7 @@ class BenchHost implements SpriteHost {
 class Members implements BenchLive {
   private readonly layer: SpriteLayer;
   constructor(ctx: BenchCtx, given: Given[], refs: BodyRef[], private follow: ((t: number) => [number, number]) | null) {
-    this.layer = new SpriteLayer([new SceneSource(ctx, given, refs)], false, new BenchHost(ctx));
+    this.layer = new SpriteLayer([new SceneSource(ctx, given, refs)], false, new BenchHost(ctx), ctx.animals);
   }
 
   follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }

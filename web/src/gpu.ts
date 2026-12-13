@@ -4,6 +4,8 @@
 // its uniforms, textures and samplers given by binding. The page holds its textures through `HeldGpu`, which fills
 // them again after a lost context.
 import { openWebGl2 } from './gpu-webgl2';
+import { BOOK, spend } from './cost';
+import { BIND } from './layout';
 
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
@@ -70,6 +72,9 @@ export class Warming {
   }
 }
 
+/** A submit that takes the page's thread this many ms is noted (`HeldGpu.slow`). */
+const SLOW_SUBMIT_MS = 30;
+
 /** Bytes of a texel of each format. */
 export const TEXEL_BYTES: Record<Format, number> = { rgba8unorm: 4, 'rgba8unorm-srgb': 4, rgba32float: 16, rgba16float: 8, rg16float: 4, r16float: 2 };
 
@@ -133,6 +138,8 @@ export interface Gpu {
   maxLayers(): number;
   /** Send what was drawn to the GPU. */
   submit(): void;
+  /** How many sends the GPU has not finished (fences open): a card that is behind has several. */
+  inFlight(): number;
   /** A fence behind all that was sent so far: `landed` says once the GPU has finished it, as the fences are looked at
    * (`HeldGpu.tick`: once a frame, not by timers). */
   job(): { landed(): boolean };
@@ -208,6 +215,19 @@ export class HeldGpu implements Gpu {
   private watching = false;
   private sent = 0;
   private drawn = new Set<string>();
+  /** The submits that took the page's thread long (the card was behind): when (performance.now), ms, the programs drawn since a frame last landed and the textures made and bound in this submit (the debug log reads them). */
+  readonly slow: { at: number; ms: number; drew: string[]; made: string[]; first: string[]; calls: number; instances: Record<string, number>; flight: number }[] = [];
+  /** The textures a draw bound or `touch` read so far, and the labels of those made since the last submit (`touch` read them) and of those a draw bound that no
+   * touch had read (a slow submit names both). */
+  private bound = new WeakSet<HeldTexture>();
+  private made: string[] = [];
+  private first: string[] = [];
+  /** The instances each program drew since the last submit (a draw of none says 1), and the draw calls then (`draws` at the last submit). */
+  private instances = new Map<string, number>();
+  private callsAt = 0;
+  /** The textures made (or made again) that no draw has read since, and the texel they are read into (`touch`). */
+  private untouched = new Set<HeldTexture>();
+  private touched: Texture | null = null;
   private finished = 0;
   private lastMs = 0;
   private drewDone = new Set<string>();
@@ -225,15 +245,34 @@ export class HeldGpu implements Gpu {
   /** Draw with `back` from now on: the textures made on it and filled again, and the page told so (`rebuilt`). */
   private use(back: Back, rebuilt: boolean): void {
     this.back = back; this.watching = false; this.finished = 0; this.drewDone.clear();
-    this.dropped = [];
-    for (const t of this.held) { t.inner = back.texture(t.label, t.w, t.h, t.format, t.layers, t.mips, t.target); t.levels.forEach((d, k) => d && back.write(t.inner, d, k)); }
+    this.dropped = []; this.touched = null;
+    for (const t of this.held) { t.inner = back.texture(t.label, t.w, t.h, t.format, t.layers, t.mips, t.target); t.levels.forEach((d, k) => d && back.write(t.inner, d, k)); this.untouch(t); }
     if (rebuilt) this.restored();
   }
 
   texture(label: string, w: number, h: number, format: Format, layers = 1, mips = 1, target = false): Texture {
     const t = new HeldTexture(label, w, h, layers, mips, format, target, this.back.texture(label, w, h, format, layers, mips, target));
     this.held.add(t);
+    this.untouch(t);
     return t;
+  }
+
+  /** Texture `t` is to be read once before any draw of the map binds it (`touch`); a texture drawn into is held by the draws into it. */
+  private untouch(t: HeldTexture): void { if (!t.target) this.untouched.add(t); }
+
+  /** Read the first texel of each texture made since, into a texel of its own, so the card holds it now and the first draw of the map that binds it (which may fall
+   * in a gesture) does not wait for it to be moved there (Metal does so at the first read); a texture whose reading program is not made yet waits. Nothing is sent
+   * to the texture: a large array is read once, at its making. */
+  private touch(): void {
+    for (const t of this.untouched) {
+      const name = t.layers > 1 ? 'touch_layers' : 'plate_copy';
+      if (!this.back.ready(name)) continue;
+      this.untouched.delete(t); this.bound.add(t); this.made.push(t.label);
+      this.touched ??= this.back.texture('touched', 1, 1, 'rgba8unorm', 1, 1, true);
+      const p = this.back.pass(this.touched);
+      p.draw(name, { rect: [0, 0, 1, 1], binds: { [BIND.picture]: t.inner } }, false);
+      p.end();
+    }
   }
   /** The bytes the textures held take on the card, by label, the most first. */
   memory(): [string, number][] {
@@ -252,7 +291,7 @@ export class HeldGpu implements Gpu {
     this.back.writeBox(h.inner, data, box, level, layer);
   }
   mipmap(t: Texture): void { this.back.mipmap((t as HeldTexture).inner); }
-  drop(t: Texture): void { this.held.delete(t as HeldTexture); this.dropped.push(t as HeldTexture); }
+  drop(t: Texture): void { this.held.delete(t as HeldTexture); this.untouched.delete(t as HeldTexture); this.dropped.push(t as HeldTexture); }
   /** A picture begins (its bindings are worked out anew, none from before is drawn with again): the textures dropped
    * since the last are let go now, so no draw ever binds one let go (which WebGL reads as black). */
   begin(): void {
@@ -260,13 +299,20 @@ export class HeldGpu implements Gpu {
     this.dropped = [];
   }
   pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass {
+    this.touch();
     const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(t => this.inner(t)) : this.inner(target), clear, clip);
     return {
       draw: (name, d, blend) => {
         this.draws++;
         this.drawn.add(name);
+        const n = d.instances ?? 1, key = BOOK.instances[name];
+        this.instances.set(name, (this.instances.get(name) ?? 0) + n);
+        if (key) spend(key, n);
         const binds: Draw['binds'] = {};
-        for (const [n, b] of Object.entries(d.binds)) binds[+n] = b instanceof HeldTexture ? b.inner : b;
+        for (const [n, b] of Object.entries(d.binds)) {
+          if (b instanceof HeldTexture && !this.bound.has(b)) { this.bound.add(b); this.first.push(b.label); }
+          binds[+n] = b instanceof HeldTexture ? b.inner : b;
+        }
         p.draw(name, { ...d, binds }, blend);
       },
       end: () => p.end(),
@@ -282,6 +328,7 @@ export class HeldGpu implements Gpu {
   maxLayers(): number { return this.back.maxLayers(); }
   job(): { landed(): boolean } { return this.back.job(); }
   /** Look at every open fence once: called at the start of a frame. */
+  inFlight(): number { return this.back.inFlight(); }
   tick(): void { this.back.tick(); }
   done(): Promise<void> { return this.back.done(); }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }
@@ -293,9 +340,14 @@ export class HeldGpu implements Gpu {
 
   /** Send what was drawn, and watch that the card finishes it: one that has not within `STALL_MS` is said on the page. */
   submit(): void {
-    const back = this.back;
+    const back = this.back, began = performance.now(), flight = back.inFlight();
+    spend(BOOK.frame.flight, flight);
     back.submit();
     const landed = back.done();
+    const ms = performance.now() - began;
+    spend(BOOK.frame.submit, ms);
+    if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn], made: [...this.made], first: [...this.first], calls: this.draws - this.callsAt, instances: Object.fromEntries(this.instances), flight });
+    this.made.length = 0; this.first.length = 0; this.instances.clear(); this.callsAt = this.draws;
     this.sent++;
     if (this.watching) return;
     this.watching = true; this.sent = 1;

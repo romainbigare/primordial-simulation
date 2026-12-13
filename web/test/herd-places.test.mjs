@@ -32,7 +32,7 @@ test('the marks of a square whose groups are not made hold its members without m
   assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === Infinity));
 });
 
-// A square in sight has its groups made on its ground only down to the bodies the view draws (creatures.ts): its marks are those
+// A square in sight has its groups made on its ground only down to the bodies the view draws (walk-source.ts): its marks are those
 // groups (with those kept from the table before), and its slots' marks for the members in none of them, of the animals shorter than
 // that, so they still hold every member, whatever the view made.
 test('the marks of a square whose groups are made down to a body length hold its members: groups above it, slots below it', () => {

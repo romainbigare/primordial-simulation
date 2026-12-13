@@ -82,25 +82,21 @@ export class TileUpload {
     this.written++;
   }
 
-  /** Send the tiles that came to `gpu` (their three planes, in bands of rows, then the layers' numbers) up to `limit` bytes, a row at
+  /** Send the tiles that came to `gpu` (their three planes, in bands of rows, then the layers' numbers) of one tile, up to `limit` bytes, a row at
    * least: a tile larger than that goes up over several jobs and is on the card (`waits`) only when its last row is. The bytes sent. */
   sendBands(gpu: Gpu, limit: number): number {
     if (!this.come.length) return 0;
     this.make(gpu);
     const side = this.meta.size + 2 * this.meta.gutter, perRow = side * (PLANE_A + PLANE_B + PLANE_C) * 2, planes = [[this.atlas!, 0, PLANE_A], [this.areas!, PLANE_A, PLANE_B], [this.others!, PLANE_A + PLANE_B, PLANE_C]] as const;
-    let sent = 0;
-    while (this.come.length && sent < limit) {
-      const c = this.come[0];
-      if (c.rows === 0) this.noteFirst(c.layer);
-      const rows = Math.min(side - c.rows, Math.max(1, Math.floor((limit - sent) / perRow)));
-      for (const [t, first, width] of planes) gpu.writeBox(t, c.data.subarray(first * side * side + c.rows * side * width, first * side * side + (c.rows + rows) * side * width), [0, c.rows, side, rows], 0, c.layer);
-      c.rows += rows;
-      sent += rows * perRow;
-      if (c.rows === side) this.come.shift();
-    }
+    const c = this.come[0];
+    if (c.rows === 0) this.noteFirst(c.layer);
+    const rows = Math.min(side - c.rows, Math.max(1, Math.floor(limit / perRow)));
+    for (const [t, first, width] of planes) gpu.writeBox(t, c.data.subarray(first * side * side + c.rows * side * width, first * side * side + (c.rows + rows) * side * width), [0, c.rows, side, rows], 0, c.layer);
+    c.rows += rows;
+    if (c.rows === side) this.come.shift();
     this.written++;
     this.sendNumbers(gpu);
-    return sent;
+    return rows * perRow;
   }
 
   /** A tile's first band goes to `layer`: the book counts it, and the layer and the depth where they were not written before. */
