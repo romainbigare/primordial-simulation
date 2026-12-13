@@ -30,6 +30,9 @@ import type { Chases } from './walk/walk-chases';
 import type { WalkGroup } from './walk/walk-group';
 import type { AnimalView } from './animal-view';
 import { NAV_TILES } from './ground';
+import { Holes } from './walk/walk-holes';
+import { Shape, Victim, standing, victimsIn } from './walk/walk-reach';
+import type { V2 } from './walk/walk-types';
 
 /** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
 const READ_RETRY_MS = 250;
@@ -59,6 +62,8 @@ export class WalkSource implements LiveSource, SpriteHost {
 
   private world: World | null = null;
   private readonly tables = new Timetables();
+  /** The members tools named dead (`slay`) that the world's count has not caught up with, and those it has (walk-holes.ts). */
+  private readonly holes = new Holes(() => this.frames);
   /** The takers of the frame now, as the core sent them, and their buffer, to tell a new one by. */
   private after = NO_TAKERS;
   private taken: Uint8Array | null = null;
@@ -108,8 +113,8 @@ export class WalkSource implements LiveSource, SpriteHost {
    * (another view than the earth's, or a tape); `slots`: what `steps` made of them. */
   set(w: World | null, takers: Uint8Array | null, ways: Way[], slots: SlotTable | null): void {
     this.ways.use(ways);
-    if (!w || !takers) { this.world = null; this.taken = null; this.after = NO_TAKERS; return; }
-    if (w !== this.world) { this.world = w; this.taken = null; this.after = NO_TAKERS; }
+    if (!w || !takers) { this.world = null; this.taken = null; this.after = NO_TAKERS; this.holes.clear(); return; }
+    if (w !== this.world) { this.world = w; this.taken = null; this.after = NO_TAKERS; this.holes.clear(); }
     if (takers === this.taken) return;
     this.after = readTakers(takers);
     this.taken = takers;
@@ -123,7 +128,7 @@ export class WalkSource implements LiveSource, SpriteHost {
     const w = this.world, land = this.landOf();
     if (!w || !land || !this.taken) return null;
     const m = w.meta;
-    const table = this.tables.of(this.taken, Math.round(m.frames[0].year * YEAR_MONTHS), this.nav(land), m.w, m.cell_m, this.ways.version, () => this.slots!, nowS, PLAN_MS);
+    const table = this.tables.of(this.taken, Math.round(m.frames[0].year * YEAR_MONTHS), this.nav(land), m.w, m.cell_m, this.ways.version, () => this.slots!, nowS, this.holes, PLAN_MS);
     this.trails.use(table);
     return table;
   }
@@ -138,6 +143,38 @@ export class WalkSource implements LiveSource, SpriteHost {
 
   /** The world's description (none while no takers are held). */
   meta(): World['meta'] | null { return this.world && this.taken ? this.world.meta : null; }
+
+  /** The members drawn inside `shape` (an oriented rectangle with rounded ends, m from the map's corner) at real time `tS`, as the core names them: what a tool
+   * hits is what the page draws there, whatever the world's counts say. None where no group is in view. */
+  reach(shape: Shape, tS: number): Victim[] {
+    const table = this.walk(tS);
+    return table ? victimsIn(shape, this.listed ?? [], table.table, (sx, sy) => this.cellAt(sx, sy), this.chases, tS) : [];
+  }
+
+  /** The members `victims` (`reach` gave them) are dead from real time `tS`, at once: each is gone, its rank a hole that stays in its slot's ranks
+   * (walk-holes.ts) and is closed when the frame of takers that carries the world's new count comes, with no birth drawn for it. Each stands in no scene. */
+  slay(victims: Victim[], tS: number): void {
+    const table = this.walk(tS);
+    if (!table) return;
+    for (const { group, rank } of table.slay(victims, tS)) this.chases.release(group, rank);
+    this.version++;
+  }
+
+  /** The members within `radiusM` m of `at` (m from the map's corner) run away from it from real time `tS` for a few seconds, then stand and watch and
+   * walk back to their timetable (the chase's flee, walk-chases.ts). */
+  flee(at: V2, radiusM: number, tS: number): void {
+    const table = this.walk(tS), land = this.landOf();
+    if (!table || !land) return;
+    const runners = [...standing(this.listed ?? [], at, radiusM, this.chases, tS)].sort((a, b) => Math.hypot(a.x - at[0], a.y - at[1]) - Math.hypot(b.x - at[0], b.y - at[1]));
+    const sprint = (g: WalkGroup) => table.table.bySquare.get(g.square)?.find(s => s.row === g.slot)?.sprintMs ?? 0;
+    this.chases.flee(runners.map(r => ({ group: r.g, rank: r.rank, sprintMs: sprint(r.g) })).filter(p => p.sprintMs > 0), at, tS, this.nav(land));
+    this.version++;
+  }
+
+  /** The cell of the latest frame of takers that holds square (`sx`, `sy`): its id. */
+  private cellAt(sx: number, sy: number): number | undefined {
+    return this.after.cells.find(c => sx >= Math.round(c.west) && sx < Math.round(c.east) && sy >= Math.round(c.north) && sy < Math.round(c.south))?.cell;
+  }
 
   /** The cell `id` of the latest frame of takers (none: it holds none). */
   cellOf(id: number): TakerCell | undefined { return this.after.cells.find(c => c.cell === id); }

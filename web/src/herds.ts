@@ -75,14 +75,14 @@ function lookOf(a: SlotLife | undefined, b: SlotLife | undefined): { pick: Pick 
 const YOUNG_MASS_SHARE = 0.1;
 
 /** A slot of takers of one square as the walk reads it: its square and its row in the table (the slot, or another where two
- * kinds of a cell took the same), its members before the gap and after (whole), the share of them young then, the mass of an
+ * kinds of a cell took the same), the cell, its slot in the core and its starting kind (the names `Slain` and `Victim` give it), its members before the gap and after (whole), the share of them young then, the mass of an
  * adult, kg, its length and a young member's, m (each with its animal's proportion), the height it stands, m (the core's), the animals its members are drawn as and the
  * share drawn as the first, the radius of its home range, m (`roamM`, no more than half the square), its walking speed, m/s, and
  * its kind's body temperature, K; its `REACH` and `STRENGTH` genes, the share of the day it is out eating, its trips to open liquid a day,
  * its walking speed at the full pace of its work and its gallop, m/s; the members of its square that went to another cell in the gap and those that came from another (`moves`), and those
  * of the ways of the last years (`ways`, members a year; way-index.ts). */
 export interface SquareSlot {
-  sx: number; sy: number; row: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number; standM: number;
+  sx: number; sy: number; row: number; cell: number; slot: number; root: number; was: number; is: number; youngWas: number; youngIs: number; adultKg: number; adultM: number; youngM: number; standM: number;
   first: number; second: number; share: number; shapes: [number, number]; range: number; walkMs: number; forageMs: number; perMJ: number; restW: number; keep: number;
   reach: number; strength: number; work: number; drinks: number; warmMs: number; sprintMs: number; moves: Moves; ways: Moves;
 }
@@ -137,7 +137,7 @@ export function* slotTable(before: TakerCell[] | null, after: Takers, w: number,
         const sx = west + (j % across), sy = north + Math.floor(j / across), was = split(wasAll, squares, j), is = split(isAll, squares, j);
         if (Math.max(was, is) < 1) continue;
         const slot: SquareSlot = {
-          sx, sy, row, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young, standM: s.standM,
+          sx, sy, row, cell: i, slot: (q ?? p)!.slot, root: (q ?? p)!.root, was, is, youngWas: Number.isNaN(yBefore) ? yAfter : yBefore, youngIs: Number.isNaN(yAfter) ? yBefore : yAfter, adultKg: look.adultKg, adultM: look.adult, youngM: look.young, standM: s.standM,
           first: pick.first, second: pick.second, share: pick.share, shapes: pick.shapes, range: Math.min(s.roamM, cellM / 2), walkMs: s.walkMs, forageMs: s.forageMs, perMJ: s.perMJ, restW: s.restW, keep: s.genes.keep,
           reach: s.genes.reach, strength: s.genes.strength, work: s.work, drinks: s.drinksPerDay, warmMs: s.warmMs, sprintMs: s.sprintMs,
           moves: { out: split(Math.round(gone.members), squares, j), outWay: gone.way, into: split(Math.round(came.members), squares, j), intoWay: came.way },

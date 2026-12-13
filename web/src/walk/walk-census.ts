@@ -3,7 +3,9 @@
 // is longer, and at once where the world stands still (a hold): members that came walk in from the side they came by, births stand up beside the members they
 // follow, members that left walk off the side they went by, deaths lie down and fade, and past `LEDGER_MOST` changes the rest fade
 // in or out together. A change of the count is booked here (ranks below `shown` are drawn); where a body stands is the group's
-// (walk-group.ts `keyOf`). Ranks and counts here are the group's own: member 0 is its first.
+// (walk-group.ts `keyOf`). Ranks and counts here are the group's own: member 0 is its first. A member a tool names dead (`name`) is gone at
+// that moment, whichever rank it is: the count follows the world's frames, so a named rank is a hole in the ranks below `shown`, which
+// the world's count closes by counting it in (walk-holes.ts), and no birth or death is booked for it.
 import type { V2 } from './walk-types';
 
 /** The least real time between two censuses, s, and the most changes of one that are acted out (the rest fade over `FADE_S`). */
@@ -48,6 +50,8 @@ export class Census {
   private base: number;
   private last = -Infinity;
   private seen = -Infinity;
+  /** The members named dead, by rank, and the real time each was named. */
+  private named = new Map<number, number>();
   /** Counts the censuses: what the draw's rows are told by. */
   revision = 0;
 
@@ -60,6 +64,9 @@ export class Census {
       this.shown = this.base = frame.n; this.young = [frame.young, frame.young, -Infinity]; this.steps = []; this.revision++;
     }
   }
+
+  /** Member `rank` is named dead at real time `t` (a tool's victim): it is gone from then, and its place in the ranks stays. */
+  name(rank: number, t: number): void { this.named.set(rank, t); this.revision++; }
 
   /** Make a census at real time `t` if one is due: the group is in view; the gap between frames is `gapS`; `paused` where the world is held
    * (then at once). */
@@ -78,6 +85,8 @@ export class Census {
 
   /** The change member `rank` is in at real time `t`. */
   stateOf(rank: number, t: number): State {
+    const at = this.named.get(rank);
+    if (at !== undefined && t >= at) return GONE;
     for (let k = this.steps.length - 1; k >= 0; k--) {
       const s = this.steps[k];
       if (s.t > t) continue;
@@ -98,7 +107,7 @@ export class Census {
 
   /** Whether some member's look changes by the clock at `t` (a fade is under way). */
   fading(t: number): boolean {
-    return this.steps.some(s => t >= s.t && t - s.t < OVERLAY_S) || this.growing(t);
+    return this.steps.some(s => t >= s.t && t - s.t < OVERLAY_S) || this.growing(t) || [...this.named.values()].some(at => t - at < FADE_S);
   }
 
   /** Whether the members' lengths move at `t` (the young's share is changing over `YOUNG_GROWS_S`). */
