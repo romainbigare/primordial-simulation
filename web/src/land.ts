@@ -24,6 +24,7 @@ import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
 import { LandRock } from './land-rock';
 import { LandWind } from './land-wind';
+import { shadowRun } from './sun';
 
 /** The ground's slope at the view's depth is read as a square's slope (for its shading and its rock) times its texel's
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
@@ -32,7 +33,7 @@ const SLOPE_POWER = 0.5, SLOPE_LEAST = 0.15;
 /** A sea shore is sand up to this height over the liquid's surface, m (colour_spot.wgsl `beach`). */
 const BEACH_M = 5;
 /** Of the uniforms of land.wgsl (`Land`), four-wide members. */
-const LAND_VEC4S = 9;
+const LAND_VEC4S = 10;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
  * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
  * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
@@ -42,8 +43,8 @@ const ROLL_SHORTEST_M = ROLL_LONGEST_M / 2 ** (ROLL_OCTAVES - 1);
 /** The points a side of the grid the liquid of a square is looked for at, in the part of the square in view. */
 const LIQUID_GRID = 5;
 
-/** One generation of the live map's month on the card: its table's texture, the rows of it, the melting point, the sea's level and the layer's fade as the table said them, and the wind with its texture, made with it and given up with it. A version names one (`Land.adopt`) and every plate of the version reads that one alone. */
-interface LandGen { id: number; tex: Texture; rows: number; melt: number; sea: number; fade: number; wind: Uint16Array | null; windTex: Texture }
+/** One generation of the live map's month on the card: its table's texture, the rows of it, the melting point, the shadows' run, the sea's level and the layer's fade as the table said them, and the wind with its texture, made with it and given up with it. A version names one (`Land.adopt`) and every plate of the version reads that one alone. */
+interface LandGen { id: number; tex: Texture; rows: number; melt: number; run: number; sea: number; fade: number; wind: Uint16Array | null; windTex: Texture }
 
 export class Land {
   /** The page of the ground the live layers over the map read through (map-compose.ts): about the screen, at the depth shown. */
@@ -63,6 +64,8 @@ export class Land {
    * said. */
   private melt = 0;
   private sea = 0;
+  /** How far a thing's shadow runs south and east a metre of its height, in the month of the frame (sun.ts `shadowRun` of the table's sun). */
+  private run = 0;
   /** The bytes of the layer shown over which an empty point fades into a full one (`OVER_FADE`). */
   private fade = OVER_FADE;
   /** What runs through each sample and what the floods left (`flows`), the rock (`rock`) and the wind (`wind`) as the GPU
@@ -157,7 +160,7 @@ export class Land {
     return discharge => {
       if (discharge) this.flows.setDischarge(discharge);
       this.tiles.stand(table.levels);
-      this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt;
+      this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt; this.run = shadowRun(table.sun);
       this.frameSeen = between.frames;
       if (turn) this.flows.turn();
       this.data = both;
@@ -245,7 +248,7 @@ export class Land {
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(g.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
-      .vec4(moment.share, moment.worldS / DAY_S, moment.realS, g.rows);
+      .vec4(moment.share, moment.worldS / DAY_S, moment.realS, g.rows).vec4(g.run);
     return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => g.windTex), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 
@@ -262,7 +265,7 @@ export class Land {
       const m = this.tiles.map, data = this.data!, wind = this.wind.now();
       // (A calm 1 x 2 texel wind where the world holds none.)
       const windTex = gpu.texture('land', wind ? m.w : 1, wind ? wind.length / (2 * m.w) : 2, 'rg16float');
-      const g: LandGen = { id, tex: gpu.texture('land', m.w, 2 * this.rows, 'rgba32float'), rows: this.rows, melt: this.melt, sea: this.sea, fade: this.fade, wind, windTex };
+      const g: LandGen = { id, tex: gpu.texture('land', m.w, 2 * this.rows, 'rgba32float'), rows: this.rows, melt: this.melt, run: this.run, sea: this.sea, fade: this.fade, wind, windTex };
       if (wind) gpu.write(windTex, wind);
       spend(BOOK.generations.land, 1);
       spend(BOOK.generations.landBytes, 16 * m.w * 2 * this.rows + 2 * (wind?.length ?? 0));

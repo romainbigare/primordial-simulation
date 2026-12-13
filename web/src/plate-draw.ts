@@ -6,7 +6,7 @@
 import { HeldGpu, Target, Texture, notMade } from './gpu';
 import type { Camera } from './gesture';
 import { openSea } from './field-window';
-import { detailSide } from './detail';
+import { detailReady } from './detail';
 import type { CoverDecision, CoverView } from './vegetation';
 import type { MapState } from './map-state';
 import { type CoverRecord, MARKS_REACH_M } from './textures';
@@ -74,7 +74,7 @@ export class PlateDrawing {
 
 /** Whether plate `p`'s ground and the models its cover is drawn from are loaded. */
 function dataReady(st: PlateState, p: PlateAt): boolean {
-  if (st.land && (detailSide() === 0 || !groundUnder(st.grid, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)))) return false;
+  if (st.land && (!detailReady() || !groundUnder(st.grid, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)))) return false;
   return st.land !== null || st.mapOf !== null;
 }
 

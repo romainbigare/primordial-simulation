@@ -2,7 +2,7 @@
 import { keyOf, squaresOf } from './ground-types';
 import { type Camera } from './gesture';
 import { type Cell, type Screen, activeOf, cellRect, cellsInView, choose, plateInView, screenAt } from './plate-choice';
-import { type Grid, type PlateAt, ancestorAt, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, ancestorAt, levelsAt, squaresOfPlate } from './plate-grid';
 
 /** Why a plate is wanted, in the order of the queue. */
 export type Why = 'cover' | 'view' | 'ahead' | 'ring' | 'asset';
@@ -38,7 +38,7 @@ function screenGrownBy(g: Grid, sc: Screen, by: number): Screen { return screenA
  * without (one level better than its best source, nearest the middle first); then the plates in view at the depth shown
  * and, in a mix, the coarser; then those the camera reaches within `AHEAD_MS`; then a plate round the view at each depth
  * from the coarsest to the one shown; then, of the plates `stale`, those in view, then the rest. `has`: whether a
- * plate is resident (one of `stale`, whose assets are gone, is wanted though resident: it is drawn again); `ready`: whether the ground it reads is. */
+ * plate is resident (one of `stale`, is wanted though resident: it is drawn again); `ready`: whether the ground it reads is. */
 export function wants(g: Grid, sc: Screen, m: Motion2, has: (p: PlateAt) => boolean, ready: (p: PlateAt) => boolean, stale: PlateAt[], room: number): Want[] {
   const out: Want[] = [], seen = new Set<number>(), middle = { x: sc.w / 2, y: sc.h / 2 }, gone = new Set(stale.map(at => keyOf(at.depth, at.x, at.y)));
   const add = (at: PlateAt, why: Why) => {
@@ -79,8 +79,7 @@ function coverWants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, middle: {
   const soft = choose(g, sc, p => (has(p) ? 0 : null)).filter(cell => activeOf(cell).soft >= COVER_SOFT_LEAST);
   const centre = (cell: Cell) => { const [x0, y0, x1, y1] = cellRect(g, sc, cell); return Math.hypot((x0 + x1) / 2 - middle.x, (y0 + y1) / 2 - middle.y); };
   return soft.sort((a, b) => centre(a) - centre(b)).map(cell => {
-    const asked = cell.mix < 0.5 ? cell.at : parentOf(cell.at), have = asked.depth - activeOf(cell).soft;
-    return ancestorAt(cell.at, Math.max(have + 1, g.meta.depths[0]));
+    return ancestorAt(cell.at, Math.max(cell.at.depth - activeOf(cell).soft + 1, g.meta.depths[0]));
   });
 }
 

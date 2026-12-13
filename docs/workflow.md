@@ -179,7 +179,7 @@ commit and the fences looked at in a frame. Each gesture (a finger down on the m
 `gesture` event with its duration, frames, composed frames, worst gap, most uncovered pixels, worst softness and the sums of the jobs;
 `summary.txt` has a line for each. `web/src/debug-plates.ts` makes these numbers from the sums (`BOOK` in `web/src/cost.ts`) and the levels the
 map gives (`PlateGauges`). The events `gear`, `hold` and
-`hold-stale` say what the player set and when a hold began or ended. It also says what the page loads and makes as it goes (`web/src/trace.ts`): each set of the ground's detail
+`hold-stale` say what the player set and when a hold began or ended. It also says what the page loads and makes as it goes (`web/src/trace.ts`): the ground's detail
 (`detail-load`, `detail-done` with its download and send times) and each GPU program (`program`: made ahead, or while a
 draw waited, and the time of the page's thread it took). A stop on a zoom shows beside them.
 

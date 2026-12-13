@@ -212,6 +212,7 @@ no `npm run build` runs.
 | Number | Meaning |
 |---|---|
 | `mean` | mean colour, R G B (0..255) |
+| `light` | the mean colour of the light the screen shows (each pixel decoded from sRGB, averaged, encoded again), R G B (0..255): the colour the eye averages a detailed area to |
 | `lightness` | mean of R, G and B |
 | `dark` | % of pixels darker than 50 (mean of R, G, B) |
 | `black` | % of pixels darker than 16 |
@@ -349,7 +350,7 @@ uncovered and magenta pixels and the share 2 or more levels soft) and a table:
 
 `ladder.mjs` draws the same ground at `LEVELS` (5) pixel sizes, each half the one before (`MapView.snapMpp`: the texel of a plate
 depth), in a map twice as wide for each level (64, 128 ... 1024 css px), so each level shows the same ground in 4 times the
-pixels of the one before. It says, for each two neighbouring levels, how far the mean colour (each channel, of 255) and the
+pixels of the one before. It says, for each two neighbouring levels, how far the mean colour (each channel, of 255, averaged as light: `light` below) and the
 share of the ground under the crowns (the mask build, as `set --crowns`) of the finer picture are from the coarser one's. A
 change past `COLOUR_TOLERANCE` or `CROWNS_TOLERANCE` is a step the screen shows when the zoom crosses a level: it is listed in
 `ladder.json` (`steps`) with the scene, the two pixel sizes and the channels. The sheet has a row for each pair: the coarser

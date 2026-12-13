@@ -4,9 +4,12 @@
 import { Draw, Gpu, Texture, Uniforms } from '../../src/gpu';
 import { BIND, TABLE_PLANES } from '../../src/layout';
 import type { HerdMap } from '../../src/herd-view';
+import { shadowRun } from '../../src/sun';
 
 /** The four-wide members of the ground's uniforms (lib/land.wgsl `Land`). */
-const LAND_VEC4S = 9;
+const LAND_VEC4S = 10;
+/** The sun's height over the bench's ground, radians: a winter noon at a mid-high latitude, as the shadows of the live layer's animals were drawn. */
+const WINTER_SUN = Math.PI / 12;
 /** The layers of the tiles' atlas and areas the zero arrays hold (more than one makes an array texture). */
 const ARRAY_LAYERS = 2;
 /** The tiles' page: its first row holds the window and the coarsest depth, the rows after it the layer of each tile (a layer under 0 names none). */
@@ -27,7 +30,7 @@ export function flatLand(gpu: Gpu, map: HerdMap): Draw['binds'] {
   const held = kept.get(gpu);
   if (held) return held;
   const uniforms = new Uniforms(LAND_VEC4S).vec4(map.cell_m, map.w, map.h, 0).vec4(1, 0, 0, 1).vec4(0, 1, 0, 0).vec4().vec4().vec4(1, 1, 0, 0).vec4(1, 1, 1, 0)
-    .vec4().vec4(1, 0, 0, TABLE_PLANES);
+    .vec4().vec4(1, 0, 0, TABLE_PLANES).vec4(shadowRun(WINTER_SUN));
   const binds = {
     [BIND.land]: uniforms.buffer, [BIND.atlas]: zero(gpu, 'bench atlas', 1, 1, ARRAY_LAYERS), [BIND.areas]: zero(gpu, 'bench areas', 1, 1, ARRAY_LAYERS),
     [BIND.pages]: zero(gpu, 'bench pages', PAGE_ROWS[0].length / 4, PAGE_ROWS.length, 1, PAGE_ROWS), [BIND.tileOf]: zero(gpu, 'bench tiles', 1, 2),

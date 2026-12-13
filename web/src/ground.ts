@@ -9,7 +9,7 @@
 // context the card's are empty, and it asks for them again (`lost`).
 import { Gpu } from './gpu';
 import { timed } from './cost';
-import { oldestUnpinned, pinKeys } from './ground-keep';
+import { fitting, oldestUnpinned, pinKeys } from './ground-keep';
 import { NavTiles } from './ground-nav';
 import { Pages } from './ground-page';
 import { GroundReader, lieOf } from './ground-reads';
@@ -126,12 +126,12 @@ export class GroundTiles {
     this.want(this.demanded);
   }
 
-  /** The tiles `keys` are wanted, in this order: they, and what stands in place of those not kept yet, are pinned (never
+  /** The tiles `keys` are wanted, in this order of need: those the card holds at once (`fitting`), and what stands in place of those not kept yet, are pinned (never
    * let go); the workers make those not kept, or kept stale, in this order. */
   want(keys: PlateAt[]): void {
-    this.demanded = keys;
-    this.pinned = pinKeys(this.meta, this.kept, keys, ++this.views);
-    this.queue = keys.filter(q => !this.made(q));
+    this.demanded = fitting(this.meta, this.map, keys);
+    this.pinned = pinKeys(this.meta, this.kept, this.demanded, ++this.views);
+    this.queue = this.demanded.filter(q => !this.made(q));
     this.next();
   }
 

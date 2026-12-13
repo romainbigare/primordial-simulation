@@ -24,10 +24,14 @@ export async function numbers(page, png, { keep = MIDDLE, mask = null } = {}) {
     };
     const { w, h, d } = await read(png), n = w * h, lum = new Float32Array(n);
     const DARK = 50, BLACK = 16, SPECK = 40, TELL = 4, WHITE = 200, MAGENTA = 243;
-    let r = 0, gg = 0, b = 0, dark = 0, black = 0, green = 0, white = 0, blue = 0;
+    // The sRGB transfer curve (IEC 61966-2-1): a byte as the light it shows, and back.
+    const light = v => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+    const byte = x => 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+    let r = 0, gg = 0, b = 0, dark = 0, black = 0, green = 0, white = 0, blue = 0, lr = 0, lg = 0, lb = 0;
     for (let i = 0; i < n; i++) {
       const R = d[4 * i], G = d[4 * i + 1], B = d[4 * i + 2], l = (R + G + B) / 3;
       lum[i] = l; r += R; gg += G; b += B;
+      lr += light(R); lg += light(G); lb += light(B);
       dark += l < DARK; black += l < BLACK;
       green += G > R + TELL && G > B + TELL; white += Math.min(R, G, B) > WHITE; blue += B > R + 2 * TELL && B > G;
     }
@@ -38,7 +42,7 @@ export async function numbers(page, png, { keep = MIDDLE, mask = null } = {}) {
       specks += s / 8 - lum[y * w + x] > SPECK; inner++;
     }
     const pc = v => +(100 * v).toFixed(2), out = {
-      mean: [r, gg, b].map(v => +(v / n).toFixed(1)), lightness: +((r + gg + b) / (3 * n)).toFixed(1),
+      mean: [r, gg, b].map(v => +(v / n).toFixed(1)), light: [lr, lg, lb].map(v => +byte(v / n).toFixed(1)), lightness: +((r + gg + b) / (3 * n)).toFixed(1),
       dark: pc(dark / n), black: pc(black / n), specks: pc(specks / inner), green: pc(green / n), white: pc(white / n), blue: pc(blue / n) };
     if (mask) {
       const k = (await read(mask)).d, mag = (a, i) => (a[4 * i] + a[4 * i + 2]) / 2 - a[4 * i + 1];

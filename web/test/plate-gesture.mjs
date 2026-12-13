@@ -104,7 +104,7 @@ class Run {
       if (!this.cur) {
         const w = queue.shift();
         if (!w) break;
-        const slot = store.take(w.at, w.version, 0, this.frame);
+        const slot = store.take(w.at, w.version, this.frame);
         if (slot === null) { this.fail('every slot is pinned'); break; }
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.version, w.at));

@@ -1,6 +1,13 @@
 // Which tiles are kept: the tiles a demand names (and, for one not kept, its nearest kept ancestor, which is drawn in its
 // place till it comes) are pinned and never let go; so are the coarsest, which every page falls back to.
-import { Kept, PlateAt, TileMeta, keyOf } from './ground-types';
+import { Kept, MOST_TILES, MapOf, PlateAt, TileMeta, across, keyOf } from './ground-types';
+
+/** The first of the tiles `keys` (in the order of need) that the card can hold at once beside the coarsest, which are never let go: a demand pins what it
+ * names, so one that names more tiles than `MOST_TILES` leaves none to let go and the tiles first in need are never made. */
+export function fitting(meta: TileMeta, map: MapOf, keys: PlateAt[]): PlateAt[] {
+  const [nx, ny] = across(meta, map, meta.depths[0]);
+  return keys.slice(0, MOST_TILES - nx * ny);
+}
 
 /** The keys of the tiles kept that the tiles `asked` for need, each stamped with `stamp` (the number of the demand): the
  * tile itself where it is kept, else its nearest kept ancestor. */

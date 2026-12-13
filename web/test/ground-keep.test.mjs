@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const G = new Function(`${['ground-types', 'ground-page', 'ground-keep'].map(plain).join('\n')}\nreturn { Pages, pinKeys, oldestUnpinned, keyOf };`)();
+const G = new Function(`${['ground-types', 'ground-page', 'ground-keep'].map(plain).join('\n')}\nreturn { Pages, pinKeys, oldestUnpinned, fitting, keyOf, MOST_TILES };`)();
 // A map of 32 squares across at square depth 0: a tile of depth 3 spans 32 squares, of depth 5 spans 8.
 const META = { size: 256, gutter: 1, depths: [3, 5] }, MAP = { w: 32, h: 32, cell_m: 1, square_depth: 0 };
 const tile = (depth, x, y, layer, asked = 0) => ({ depth, x, y, layer, asked, gen: 0, version: 0, lie: null });
@@ -68,4 +68,11 @@ test('a page names only the tiles that may be read: a tile that may not is looke
   const kept = keptOf([tile(3, 0, 0, 0), tile(4, 1, 0, 1), tile(5, 3, 0, 2)]);
   const p = new G.Pages(META, MAP, kept, k => k.layer !== 2).for(5, [20, 0, 30, 6], 0);
   assert.equal(shown(p, 3, 0), 1, 'its own tile is not on the card: the tile above it');
+});
+
+test('a demand is cut to the tiles the card holds beside the coarsest, in the order of need, so the first in need can always be made', () => {
+  const many = Array.from({ length: 3 * G.MOST_TILES }, (_, i) => ({ depth: 5, x: i % 4, y: i >> 2 }));
+  const fit = G.fitting(META, MAP, many);
+  assert.deepEqual(fit, many.slice(0, G.MOST_TILES - 1), 'one tile of the coarsest depth is never let go');
+  assert.deepEqual(G.fitting(META, MAP, many.slice(0, 5)), many.slice(0, 5));
 });

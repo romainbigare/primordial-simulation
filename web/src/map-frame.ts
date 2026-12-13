@@ -6,8 +6,8 @@
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { cover, choose, type Screen } from './plate-choice';
-import { levelsAt, texelM, type Grid } from './plate-grid';
-import { detailFor, detailWaiting } from './detail';
+import type { Grid } from './plate-grid';
+import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { keyframe, betweenSoon, releaseGenerations } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
@@ -38,8 +38,6 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
   st.planDue = false;
   st.pins = pinsOf(st, g, sc);
   st.plan = planFor(st, g, sc, performance.now());
-  const fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
-  detailFor(texelM(g, fine));
   st.dirty = true;
 }
 

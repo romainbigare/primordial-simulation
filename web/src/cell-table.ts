@@ -7,12 +7,14 @@
  * `PLACE_ROW`, `DEAD_ROW`). */
 export interface RowShape { row: number; kind_row: number; place_row: number; dead_row: number }
 
-/** Words before the ponds in a table the worker sends: the melting point, the kinds a cell holds, the cells, the ponds. */
-const HEAD_WORDS = 4;
+/** Words before the ponds in a table the worker sends: the melting point, the kinds a cell holds, the cells, the ponds, the sun's height. */
+const HEAD_WORDS = 5;
 
 export class CellTable {
   /** The melting point of the frozen cover, K (0: none). */
   melt = 0;
+  /** The sun's height at noon in the frame's month, radians. */
+  sun = 0;
   /** The kinds of cover a cell's row holds, and the numbers of a row. */
   kinds = 0;
   len = 0;
@@ -69,6 +71,7 @@ export class CellTable {
     const bits = new Uint32Array(this.rows.buffer, this.rows.byteOffset, this.rows.length), now = new Uint8Array(n);
     // (Copies: what is held does not keep the whole message alive.)
     this.melt = f[0];
+    this.sun = f[4];
     this.levels = f.slice(HEAD_WORDS, HEAD_WORDS + ponds);
     this.fetches = f.slice(HEAD_WORDS + ponds, head);
     for (let c = 0; c < n; c++) {
