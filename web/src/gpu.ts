@@ -28,8 +28,8 @@ export function notMade(gpu: Gpu, programs: string[]): string[] {
   return missing;
 }
 
-/** The programs made in the background (`Gpu.warm`): one at a time, in the order asked, each by `make` (done when its
- * promise is), none that is made already (`made`), each begun only once the task that asked for it is over (the frame
+/** The programs set up in the background (`Gpu.warm`): one at a time, in the order asked, each by `make` (done when its
+ * promise is; the programs are sent to be made when asked, so they are made together), none that is made already (`made`), each begun only once the task that asked for it is over (the frame
  * that went without it is sent first). */
 export class Warming {
   private queue: string[] = [];
@@ -129,7 +129,7 @@ export interface Gpu {
    * nowhere), first filling it with `clear` (r, g, b, a, 0..1) if given, and only inside `clip` (x, y, w, h px from its
    * top-left corner) if given. */
   pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass;
-  /** Make program `name` in the background, one program at a time in the order asked (`first`: before all others), so
+  /** Make program `name` in the background: all asked are sent to compile at once, and set up and drawn once each in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
   /** Draw each program that is made and was not yet once into the canvas as it is drawn there (`USES`; call it in a frame that clears the canvas next). */
