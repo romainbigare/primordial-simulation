@@ -209,3 +209,16 @@ test('no two signs stand within the apart distance, a sign that goes included: o
   assert.equal(near.length, 0);
   assert.ok(!list.signs.some(s => s.animal === 2));
 });
+
+// The herds change while a layout is made (the ground's tiles come, groups are made): the layout under way is finished for the herds it began with, then the next is made, so a layout comes however the herds change.
+test('a layout under way is finished for the herds it began with, then the next is of the new herds', () => {
+  const first = Array.from({ length: 60000 }, (_, i) => herd(i % 4, 1 + (i % 90), i % 16, (i * 11) % 16, [(i * 331) % 2000, (i * 577) % 2000])), second = first.slice(1000);
+  const l = new kit.Layouter();
+  l.next(LEVEL, CELL_M, first, -1, at, APART_PX);
+  assert.ok(l.building);
+  let out;
+  do out = l.next(LEVEL, CELL_M, second, -1, at, APART_PX); while (l.building);
+  assert.equal(out.herds, first);
+  do out = l.next(LEVEL, CELL_M, second, -1, at, APART_PX); while (l.building);
+  assert.equal(out.herds, second);
+});

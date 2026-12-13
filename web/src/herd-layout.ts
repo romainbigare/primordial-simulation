@@ -147,13 +147,13 @@ export class Layouter {
   /** Put the layouts away. */
   clear(): void { this.layout = null; this.laying = null; }
 
-  /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds, the animal chosen and `apart`, css px, the least space between two badges, stay): the herds gathered where they stand (`at`: the middle of a herd, m from the map's corner) as they are laid out, a few at a
+  /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds, the animal chosen and `apart`, css px, the least space between two badges, stay; one under way is made for the herds it began with, even where they change meanwhile, so herds that change faster than a layout takes still get one: the next is of the new): the herds gathered where they stand (`at`: the middle of a herd, m from the map's corner) as they are laid out, a few at a
    * frame. While it is made the layout before is kept (none after `clear`). */
   next(level: number, cellM: number, herds: Herd[], chosen: number, at: (d: Herd) => [number, number], apart: number): Layout | null {
     const l = this.layout;
     if (l && l.level === level && l.herds === herds && l.chosen === chosen && l.apart === apart) return l;
     let b = this.laying;
-    if (!b || b.level !== level || b.herds !== herds || b.chosen !== chosen || b.apart !== apart) b = this.laying = { level, herds, chosen, apart, next: 0, gathered: new Map(), ringed: [] };
+    if (!b || b.level !== level || b.chosen !== chosen || b.apart !== apart) b = this.laying = { level, herds, chosen, apart, next: 0, gathered: new Map(), ringed: [] };
     const s = 2 ** level, mpp = cellM / s, until = performance.now() + LAYOUT_BUDGET_MS;
     while (b.next < b.herds.length && (b.next % LAYOUT_CHUNK !== 0 || performance.now() < until)) {
       const d = b.herds[b.next++], mark = markOf(d, mpp, chosen);
@@ -166,7 +166,7 @@ export class Layouter {
       b.gathered.set(key, g);
     }
     if (b.next < b.herds.length) return l;
-    this.layout = { level, herds, chosen, apart, badges: badgesOf([...b.gathered.values()], level, apart, chosen), ringed: b.ringed, rough: false };
+    this.layout = { level, herds: b.herds, chosen, apart, badges: badgesOf([...b.gathered.values()], level, apart, chosen), ringed: b.ringed, rough: false };
     this.laying = null;
     return this.layout;
   }
