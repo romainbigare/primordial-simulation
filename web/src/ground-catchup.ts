@@ -1,7 +1,7 @@
 // The ground's catch-up: what an event does to the ground over time (a burn's front, a flood's felled trees) shows in the plates at a pace
 // of its own, not the clock's. The event tells the squares it swept (`swept`); the map asks for them (`tick`) no oftener than every
 // `CATCHUP_MS`, nor oftener than twice the time the card takes to draw a screenful of plates, merged into one box, and begins a version
-// of its own for them (map-clock.ts `keyframe`): the plates under them are drawn again at the version's time, the rest are carried over.
+// of its own for them (map-clock.ts `refresh`): the plates under them are behind it and are drawn again at the version's time, aside, and swapped in whole; the rest are untouched.
 import { type Squares, joinSquares } from './plate-grid';
 
 /** The least time between two catch-ups, ms (at most four a second). */
@@ -30,6 +30,6 @@ export class Catchup {
     return this.rect ? Math.max(this.at + Math.max(CATCHUP_MS, CATCHUP_SCREENS * screenMs) - nowMs, 0) : Infinity;
   }
 
-  /** The squares swept are drawn by a version that draws every plate: none is to be caught up. */
+  /** The squares swept are drawn by a version of the whole map: none is to be caught up. */
   clear(): void { this.rect = null; }
 }

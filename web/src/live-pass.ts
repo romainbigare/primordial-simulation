@@ -1,9 +1,9 @@
 // The live layer: what moves in real time over the map, drawn at every frame over the plates the screen shows and never part of
 // their fade (docs/laws.md 11). The map is drawn as two layers.
-//  - The slow layer (ground, plants, snow, soil) is drawn into plates, and plates of versions that follow each other fade by
-//    the world's keyframes (between.ts, map-version.ts).
+//  - The slow layer (ground, plants, snow, soil) is drawn into plates, and a month's refresh of them fades in over the plates kept
+//    (map-version.ts).
 //  - The live layer (animals, signs, lines, flames, floods) is drawn straight on the screen over the plates, from the page's own clock
-//    (`between.live`): a herd walks, a fire front creeps, a flame flickers, and between two frames of the world a thing
+//    (`between.now`): a herd walks, a fire front creeps, a flame flickers, and between two frames of the world a thing
 //    changes by motion alone, never by one plate coming in over another.
 //  - The moving water is part of the plates, but its light is drawn again over each plate shown at the page's own clock
 //    (beat.ts): it moves on as the live layer does.

@@ -6,20 +6,21 @@ import { cellsInView, copiesOf, pyramid, type Screen } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import type { TileMeta } from './ground-types';
 import { type Motion2, type Want, wants } from './plate-queue';
-import { placeKey } from './plate-store';
+import { type Slot, placeKey } from './plate-store';
+import type { Version } from './map-version';
 import { PlateCompose } from './plate-compose';
 import { type Page, across, keyOf } from './ground-types';
 import { MARKS_REACH_M } from './textures';
 import { GROUND_STEP, type MapState } from './map-state';
-import { MOST_PX_PER_M } from './map-camera';
+import { MOST_PX_PER_M, moving } from './map-camera';
 
 /** Slots kept free of what the plan wants, for the plate in hand and the plates the screen shows that are not in the plan. */
 const SLACK_SLOTS = 8;
 /** The share of the last frame's motion that stays in the motion the plan looks ahead by (a fling's frames are not alike). */
 const MOTION_KEEP = 0.5;
 
-/** The plan: the screen, the camera's motion, the plates to draw in order (of any version alive), and what it was made for. */
-export interface Plan { sc: Screen; at: number; motion: Motion2; queue: (Want & { version: number })[]; arrivals: number; version: number }
+/** The plan: the screen, the camera's motion, the plates to draw in order (each of a version alive, and drawn aside where it is of a refresh), and what it was made for (whether the view rested). */
+export interface Plan { sc: Screen; at: number; motion: Motion2; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; rest: boolean }
 
 /** The screen as the map's canvas shows it: its camera, size in css px, the drawn pixels a css pixel and the copies of a
  * globe's columns. */
@@ -47,8 +48,22 @@ export function gridFor(st: MapState): void {
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
 
-/** Whether plate `p` of version `id` is resident and not stale. */
-export function current(st: MapState, p: PlateAt, id: number): boolean { return st.store.fresh(p, id); }
+/** Whether the plate in slot `s` is of a month before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map): it is to be drawn again. */
+export function behind(g: Grid, s: Slot, v: Version): boolean { return s.version < (v.box !== null && overlaps(squaresOfPlate(g, s.at), v.box) ? v.id : v.base); }
+
+/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none). */
+export function freshSlot(st: MapState, g: Grid, p: PlateAt): number | null {
+  const { store } = st, pending = st.versions.pending, aside = store.aside(p);
+  if (aside !== null || !pending) return aside;
+  const kept = store.best(p);
+  return kept !== null && !behind(g, store.slot(kept)!, pending) ? kept : null;
+}
+
+/** Whether the plate kept at `p` is whole, not stale, and not behind the version shown. */
+export function current(st: MapState, g: Grid, p: PlateAt): boolean {
+  const slot = st.store.best(p), shown = st.versions.shown;
+  return slot !== null && st.store.fresh(p) && (!shown || !behind(g, st.store.slot(slot)!, shown));
+}
 
 /** The camera's motion since the last plan, css px and octaves a second, half of the last plan's kept (a plan is made every
  * frame the camera moves, and two frames of a gesture are not alike). */
@@ -61,11 +76,10 @@ function motionSince(sc: Screen, before: Plan | null, now: number): Motion2 {
   return { vx: MOTION_KEEP * was.vx + (1 - MOTION_KEEP) * now2.vx, vy: MOTION_KEEP * was.vy + (1 - MOTION_KEEP) * now2.vy, zoom: MOTION_KEEP * was.zoom + (1 - MOTION_KEEP) * now2.zoom };
 }
 
-/** The whole plates of the version shown that are stale (a tool changed the
- * ground), in the order of the store. */
-function staleOf(st: MapState, version: number): PlateAt[] {
+/** The places of the plates kept that are to be drawn again, in the order of the store: those a tool made stale (a change of the ground), and, where `months`, those behind version `v`. */
+function staleOf(st: MapState, g: Grid, v: Version, months: boolean): PlateAt[] {
   const out: PlateAt[] = [];
-  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && s.version === version && s.stale) out.push(s.at); }
+  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && !s.aside && (s.stale || (months && behind(g, s, v)))) out.push(s.at); }
   return out;
 }
 
@@ -81,24 +95,28 @@ function groundKeys(g: Grid, sc: Screen, queue: Plan['queue']): PlateAt[] {
   return keys;
 }
 
-/** The plan for the screen `sc` at time `now`: the plates wanted for each version alive, in the order to draw them (the cover of the
- * version shown first, then those of the version pending), the ground they need asked of the tiles in that order. */
+/** The plan for the screen `sc` at time `now`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order.
+ * The plates kept are drawn in place, of the version shown (the cover first while a refresh is drawn: the screen shows the plates kept), and, once it is shown, the plates
+ * behind it drawn again. Where the view rests and a refresh is pending, its plates are wanted too, to be drawn aside. While the view moves no refresh is drawn. */
 export function planFor(st: MapState, g: Grid, sc: Screen, now: number): Plan {
-  const { versions, store } = st, tiles = st.land?.tiles, motion = motionSince(sc, st.plan, now);
-  const room = Math.floor((store.size - SLACK_SLOTS - basePlates(g).length) / (versions.pending && versions.shown ? 2 : 1));
-  const queue: Plan['queue'] = [];
-  for (const v of [versions.shown, versions.pending]) {
-    if (!v) continue;
-    const list = wants(g, sc, motion, p => store.best(p, v.id) !== null, p => groundReady(st, g, p), staleOf(st, v.id), room);
-    // (Of the version shown only the cover is drawn while another is pending: its other plates are not shown again.)
+  const { versions, store } = st, tiles = st.land?.tiles, motion = motionSince(sc, st.plan, now), rest = !moving(st), { pending } = versions;
+  const room = Math.floor((store.size - SLACK_SLOTS - basePlates(g).length) / (pending && versions.shown ? 2 : 1));
+  const queue: Plan['queue'] = [], into = versions.shown ?? pending;
+  if (into) {
+    const list = wants(g, sc, motion, p => store.best(p) !== null, p => groundReady(st, g, p), staleOf(st, g, into, rest && !pending), room);
     for (const w of list) {
-      if (w.held) store.touch(store.best(w.at, v.id)!, st.frames);
-      else if (v === versions.pending || !versions.pending || w.why === 'cover') queue.push({ ...w, version: v.id });
+      if (w.held) store.touch(store.best(w.at)!, st.frames);
+      else if (!pending || !versions.shown || w.why === 'cover' || w.why === 'asset') queue.push({ ...w, version: into.id, aside: false });
+    }
+  }
+  if (pending && versions.shown && rest) {
+    for (const w of wants(g, sc, motion, p => freshSlot(st, g, p) !== null, p => groundReady(st, g, p), [], room)) {
+      if (w.held) store.touch(freshSlot(st, g, w.at)!, st.frames); else queue.push({ ...w, version: pending.id, aside: true });
     }
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   tiles?.want(groundKeys(g, sc, queue));
-  return { sc, at: now, motion, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0 };
+  return { sc, at: now, motion, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, rest };
 }
 
 /** The page of the ground the live layers over the screen read through (`Land.screen`): at the depth the plates shown read, under the
@@ -110,14 +128,10 @@ export function screenPage(st: MapState, g: Grid, sc: Screen): Page {
   return st.land!.tiles.pageFor(depth, under);
 }
 
-/** The plates that must stay resident: for each version alive, those the screen shows from at the depth shown and every ancestor
- * of them, and the base. Keyed by `placeKey`. */
-export function pinsOf(st: MapState, g: Grid, sc: Screen): Set<number> {
-  const out = new Set<number>(), shape = pyramid(g, sc), { versions } = st;
-  for (const id of versions.alive()) {
-    for (const p of shape) out.add(placeKey(p, id));
-    if (id === versions.shown?.id || id === versions.pending?.id) for (const p of basePlates(g)) out.add(placeKey(p, id));
-  }
+/** The plates that must stay resident: those the screen shows from at the depth shown and every ancestor of them, and the base. Keyed by `placeKey`. */
+export function pinsOf(g: Grid, sc: Screen): Set<number> {
+  const out = new Set<number>();
+  for (const p of [...pyramid(g, sc), ...basePlates(g)]) out.add(placeKey(p));
   return out;
 }
 

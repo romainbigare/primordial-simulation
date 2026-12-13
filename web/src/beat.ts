@@ -52,7 +52,7 @@ export class Beat {
     const timer = this.timing ? null : timed(BOOK.beatParts.timer, () => gpu.timer());
     if (timer) this.timing = true;
     const side = arrays.colour.w, scratch = (this.scratch ??= timed(BOOK.beatParts.scratch, () => gpu.texture('plate light', side, side, BEAT_FORMAT, 1, 1, true)));
-    const now = between.live().realS, p = gpu.pass(scratch);
+    const now = between.now().realS, p = gpu.pass(scratch);
     // (The first copy is drawn over the whole layer, so the plate's edges outside the map come with it.)
     timed(BOOK.beatParts.still, () => [{ ...m.copies[0], rect: [0, 0, side, side] }, ...m.copies.slice(1)].forEach(c => {
       const still = new Uniforms(4).vec4(...c.frame.slice(0, 4)).vec4(c.frame[4], c.frame[5], cellM, m.share).vec4(now, m.at).vec4(slot, water);

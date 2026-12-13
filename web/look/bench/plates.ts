@@ -45,7 +45,7 @@ class BenchPlates implements BenchLive {
   }
 
   frame(f: LiveFrame): LiveNeed {
-    const index = Math.max(0, Math.min(this.script.length - 1, Math.round(between.live().ms / 1000 - this.ctx.clockS)));
+    const index = Math.max(0, Math.min(this.script.length - 1, Math.round(between.now().ms / 1000 - this.ctx.clockS)));
     const sc = this.screenOf(index, f.w, f.d);
     this.shown = { sc, camera: this.script[index], index };
     this.compose.screen(f.gpu, this.plates.colour, cellsFor(sc, this.plates.slots), sc, 1, null);

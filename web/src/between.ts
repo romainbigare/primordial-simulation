@@ -19,19 +19,15 @@
 //    moves faster at a faster gear. The world's time (`Moment.worldS`) only says who exists: births and deaths show as
 //    a fade in place over a second of real time. What loops in real time (a gait, the flow's signs, flames) runs on
 //    `Moment.realS`, never on the world's time.
-//  - A picture of a version reads two shares. What the version's generations hold (the land's table, the cover's table and
-//    field, the wind: `Generations`) are the two frames the version was made of, so they stand at the version's own share
-//    (`Moment.share`) whatever frame came since. What is turned live when a frame arrives (the flows and the floods) holds the
-//    frames now, so it stands at `Moment.flowShare`: the version's share where no frame came since, else 0 (the latest frame
-//    of the version, the frame before of the flows).
+//  - The plates of the slow layer are no part of the blend: a plate is drawn at the end state of its month (share 1: the
+//    generations it reads hold the frames its version was made of), and the flows, which are turned live when a frame
+//    arrives, at `Moment.flowShare` (1, or 0 where a frame came since: the version's latest frame). Only the live layer
+//    reads the clock's own share.
 //  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
 //
 // The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the
-// next frame at the gear asked (real time: a month; a faster gear: the time since the last frame came). The map is not
-// drawn at every share the clock passes: it is drawn by the numbers at a few keyframes of the blend (`nextKey`: shares 1/n, 2/n
-// ... 1, n chosen from what a whole draw costs, `setKeys`), each
-// shown in over the last by an even fade of the picture, so the cost of a blend is that of n draws, and the steps
-// between two keyframes are hidden by the fade. This is the one timer of every timed layer: a layer never asks for a
+// next frame at the gear asked (real time: a month; a faster gear: the time since the last frame came). This is the one
+// timer of every timed layer: a layer never asks for a
 // redraw of its own. A frame that comes while the blend is under way waits till it is done (`whenDone`):
 // the picture never jumps. A hold of the world (a stroke of a tool) brings the blend to its end in a short time (`hurry`).
 
@@ -44,10 +40,6 @@ export const DAY_S = 86400;
  * this share of the time to the next frame at most (so it is done before that comes), and never more than `BLEND_MOST_MS`
  * (a month of real time). */
 const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 10000;
-/** No keyframe comes sooner than this after the last, ms: a blend shorter than this many times its keyframes has fewer. */
-const KEY_LEAST_MS = 400;
-/** A keyframe comes in over the last in no less than this, ms. */
-export const FADE_LEAST_MS = 220;
 
 /** The clock at one moment: how far the picture stands between the frame before (0) and the latest (1), the world's
  * time shown, s, the page's real time, s, and the same real time in ms (what the flow's signs and the flames slide by). */
@@ -66,14 +58,9 @@ export class Between {
   private pace = 0;
   /** When the last frame arrived, ms. */
   private arrived = -Infinity;
-  /** The number of keyframes a blend has (`setKeys`), and the share the map draws now (a keyframe's, `show`; null: the
-   * clock's own). */
-  private keys = 1;
-  private shown: number | null = null;
-  private flowShown: number | null = null;
   /** The moment a test holds the page at (`hold`). */
   private held: Moment | null = null;
-  /** Told when the pace of the blend changed (`retime`): the map looks again when its next keyframe is due. */
+  /** Told when the pace of the blend changed (`retime`): the map looks again when it is due. */
   paced: (() => void) | null = null;
   /** What waits for the blend to be done (`whenDone`) and its timer. */
   private waiting: (() => void) | null = null;
@@ -82,28 +69,21 @@ export class Between {
   /** The share now, 0..1. */
   private grown(ms: number): number { return Math.min(1, this.start + (ms - this.since) * this.pace); }
 
-  /** The clock now: the moment held for a test, else the present at the share the screen shows (`show`). */
+  /** The clock now: the moment held for a test, else the present. */
   now(): Moment {
     if (this.held) return this.held;
     return this.moment(performance.now());
   }
 
-  /** The clock now for the live layer (animals, flames: web/src/live-pass.ts) and for what moves in real time on a picture
-   * held in tiles (the water's beat, beat.ts): the clock's own share, whatever keyframe the slow layer is drawn at, so what
-   * moves never steps with the pictures. The moment held for a test holds it too. */
-  live(): Moment {
-    return this.held ?? this.moment(performance.now(), true);
+  private moment(ms: number): Moment {
+    const share = this.grown(ms);
+    return { share, flowShare: share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.of(ms) };
   }
 
-  private moment(ms: number, own = false): Moment {
-    const grown = this.grown(ms), share = (own ? null : this.shown) ?? grown, flowShare = (own ? null : this.flowShown) ?? grown;
-    return { share, flowShare, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.of(ms) };
-  }
-
-  /** The moment at `share` of the frames of a generation and `flowShare` of those of the flows, at the real time now, its fire standing at the scene time `fireMs`: what a plate of a version is drawn at. */
-  at(share: number, flowShare: number, fireMs: number): Moment {
+  /** The moment a plate of a version is drawn at: the end state of the frames of its generations (share 1) and `flowShare` of those of the flows, at the real time now, its fire standing at the scene time `fireMs`. */
+  plate(flowShare: number, fireMs: number): Moment {
     const ms = performance.now();
-    return { share, flowShare, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs };
+    return { share: 1, flowShare, worldS: this.to, realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs };
   }
 
   /** For a test: hold the page at `share` between the last two frames and at real time `ms` (null: let it run). */
@@ -114,29 +94,8 @@ export class Between {
   /** Whether a test holds the page at a moment (`hold`). */
   isHeld(): boolean { return this.held !== null; }
 
-  /** The map draws the keyframe at `share` of the frames of a generation and `flowShare` of those of the flows from now on (null: the clock's own share): all draws show it. */
-  show(share: number | null, flowShare: number | null): void { this.shown = share; this.flowShown = flowShare; }
-
-  /** The number of keyframes the blend under way and the next have: at least 1 (the latest frame alone, shown in over the
-   * frame before by an even fade), as many as `n` where the blend is long enough (`KEY_LEAST_MS`). */
-  setKeys(n: number): void { this.keys = Math.max(1, Math.floor(n)); }
-
   /** The time the blend under way takes whole, ms. */
   length(): number { return this.pace > 0 ? 1 / this.pace : 0; }
-
-  /** The next keyframe to draw after the last drawn, at share `drawn` (its share, 1 where the blend is done): its share;
-   * how long to wait, ms, till the map is to start drawing it (the time the keyframe before it is on the screen, the
-   * clock's share being its share); and the time its picture takes to come in over the last's, ms, even to the time the
-   * clock reaches its share (no less than `FADE_LEAST_MS`). A card that is late skips the keyframes the clock has
-   * passed. Null where there is none: all are drawn. */
-  nextKey(drawn: number): { share: number; wait: number; ms: number } | null {
-    const ms = performance.now(), now = this.grown(ms);
-    if (this.held || drawn >= 1) return null;
-    const n = Math.max(1, Math.min(this.keys, Math.floor(this.length() / KEY_LEAST_MS)));
-    const j = Math.min(n, Math.floor(Math.max(drawn, now) * n + 1e-6) + 1), share = j / n;
-    const at = this.pace > 0 ? this.since + (share - this.start) / this.pace : ms, from = this.pace > 0 ? at - 1 / (n * this.pace) : ms;
-    return { share, wait: Math.max(0, from - ms), ms: Math.max(at - Math.max(from, ms), FADE_LEAST_MS) };
-  }
 
   /** Whether the blend is under way: the share is under 1 and nothing holds it. */
   running(): boolean { return !this.held && this.grown(performance.now()) < 1; }
@@ -149,7 +108,6 @@ export class Between {
     this.arrived = ms;
     this.frames++;
     this.waiting = null;
-    this.shown = null;
     clearTimeout(this.timer);
     if (!blend) { this.from = this.to = worldS; this.start = 1; this.since = ms; this.pace = 0; return; }
     this.from = this.to;

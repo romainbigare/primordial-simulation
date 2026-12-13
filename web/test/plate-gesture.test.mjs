@@ -32,3 +32,11 @@ test('the view is sharp again right after a gesture, on a phone and faster cards
   for (const r of results.filter(x => x.mp >= PHONE_MP)) assert.ok(r.settleS <= 0.5, `${r.name} (${r.size}, ${r.mp} MP): ${r.settleS} s`);
 });
 
+
+test('a month throws no plate away: every plate kept when it came is kept after it, but for those given up for room', () => {
+  for (const r of results) assert.ok(r.monthLost <= 0, `${r.name} (${r.size}, ${r.mp} MP): ${r.monthLost} plates lost`);
+});
+
+test('months that come while a refresh runs or is due are skipped: one refresh for them', () => {
+  for (const r of results.filter(x => x.name === 'months in a pan and at rest')) assert.ok(r.begun >= 1 && r.begun <= 2, `${r.name} (${r.size}, ${r.mp} MP): ${r.begun} refreshes for three months`);
+});

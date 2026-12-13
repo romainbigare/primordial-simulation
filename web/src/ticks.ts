@@ -1,6 +1,6 @@
 // The animations of the map that beat in real time while the world and the view stand still: the water's light (map-jobs.ts
 // `beatJob`) and the flames' frames. Each says how often it beats and when it is wanted; the map's one timer
-// (`betweenSoon`, with the keyframes of the world's blend and the layer's moves) asks when the soonest is due and runs
+// (`betweenSoon`, with the layer's moves and the refresh that waits for the view to rest) asks when the soonest is due and runs
 // the ones whose step is over. Nothing beats where nothing is wanted.
 
 /** One animation: how many times a second it beats, whether it is wanted now, and what it does at a beat. */

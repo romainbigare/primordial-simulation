@@ -1,6 +1,6 @@
 // The page thread's work made in steps: a stage runs the steps of one piece of work (a month's frame of the world, the layout of the signs) until the time
 // the frame has spent reaches the target of the mode (job-budget.ts `targetMs`: page-thread work is timed, so it needs no cost), without touching what the screen shows; when it is whole it is published at once
-// (a month's cover, land and things together; the signs' layout), and a month's map begins a version of it (map-clock.ts `keyframe`): no plate is drawn of half a month.
+// (a month's cover, land and things together; the signs' layout), and a month's map begins a version of it (map-clock.ts `refresh`): no plate is drawn of half a month.
 
 import { spend } from './cost';
 

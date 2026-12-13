@@ -35,6 +35,7 @@ export function scenarios(size, at = [size * 0.4, size * 0.5]) {
     { name: 'rotation in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING, swap) },
     { name: 'pan over the seam', globe: true, ...pan(SEAM_S, [size - 0.3, size / 2], 1, 0.2) },
     { name: 'world change in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: { [WORLD_CHANGE_AT]: 'version' } },
+    { name: 'months in a pan and at rest', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: { [WORLD_CHANGE_AT]: 'version', [LOST_AT + 40]: 'version', [LOST_AT + 50]: 'version' } },
     { name: 'lost context in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: { [LOST_AT]: 'lost' } },
   ];
 }

@@ -99,7 +99,7 @@ export class HerdSet {
    * frame that comes while they are placed asks for another when they are. */
   private place(): void {
     if (this.placing) { this.again = true; return; }
-    const table = this.walk(between.live().ms / 1000);
+    const table = this.walk(between.now().ms / 1000);
     this.liquidSeen = this.ground?.liquidVersion ?? 0;
     this.placed = { table, rebuilt: table?.rebuilt ?? 0 };
     if (!table) return;
@@ -138,7 +138,7 @@ export class HerdSet {
       return;
     }
     if (fast) return;
-    const table = this.walk(between.live().ms / 1000);
+    const table = this.walk(between.now().ms / 1000);
     if (table && (table !== this.placed.table || table.rebuilt !== this.placed.rebuilt)) { this.place(); return; }
     const now = performance.now(), ground = this.ground;
     if (ground && ground.liquidVersion !== this.liquidSeen && now - this.retiledAt >= RETILE_MS) { this.retiledAt = now; this.place(); }
@@ -147,7 +147,7 @@ export class HerdSet {
   /** Where herd `d`'s bodies are now, m from the map's corner, and whether that is final (herd-places.ts `bodiesOf`): a tap on its sign and the
    * Animals panel's Find fly there. */
   bodiesOf(d: Herd): { at: [number, number]; made: boolean } {
-    const w = this.world, ms = between.live().ms, table = w ? this.walk(ms / 1000) : null;
+    const w = this.world, ms = between.now().ms, table = w ? this.walk(ms / 1000) : null;
     if (!w || !table) return { at: this.at(d), made: false };
     return bodiesOf(table, d, d.group ? [[d.sx, d.sy]] : this.squaresAround(d), ms, w.meta.cell_m);
   }
@@ -162,5 +162,5 @@ export class HerdSet {
   }
 
   /** Where herd `d`'s middle stands now, m from the map's corner (the page's real clock, as the animals are drawn by). */
-  at(d: Herd): [number, number] { return herdAt(d, between.live().ms, this.world?.meta.cell_m ?? 0); }
+  at(d: Herd): [number, number] { return herdAt(d, between.now().ms, this.world?.meta.cell_m ?? 0); }
 }

@@ -219,7 +219,7 @@ export class Fire {
       this.smoke = gpu.texture('fire', w, h, SMOKE_FORMAT, 1, 1, true);
     }
     const p = gpu.pass(this.smoke);
-    const now = between.live();
+    const now = between.now();
     p.draw('smoke', { rect: [0, 0, w, h], binds: this.binds(gpu, now, now.fireMs)! }, false);
     p.end();
     this.smokeDue = false;

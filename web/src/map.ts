@@ -22,7 +22,7 @@ import { MapState } from './map-state';
 import { draw } from './map-frame';
 import { betweenSoon, releaseGenerations, screenMs, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
-import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
+import { fit, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
 import { lightWater } from './map-jobs';
 import { gaugesOf } from './map-gauges';
@@ -211,7 +211,7 @@ export class MapView {
   }
 
   /** Whether the player's hand is on the map: a pointer is down on it (a pan, a pinch), or the view moved a moment ago. */
-  handBusy(): boolean { return this.st.gesture.size > 0 || performance.now() - this.st.movedAt < MOVE_REST_MS; }
+  handBusy(): boolean { return moving(this.st); }
 
   /** Compose the screen anew at the next frame. */
   invalidate(): void { this.st.invalidate(); }
@@ -248,14 +248,7 @@ export class MapView {
   /** What a live layer needs changed (a course began, signs were laid): the map is composed, which asks every layer again, and the one timer looks at what is wanted of it. */
   wake(): void { this.st.invalidate(); }
 
-  /** Once the frame the map was last asked for is shown (its plates whole and the screen composed from them), or after
-   * `SHOWN_MOST_MS`. The world's worker posts its next frame then (live.ts `drawn`). */
-  shown(): Promise<void> {
-    const st = this.st, waits = st.gpu !== null && st.grid !== null && (st.versions.pending !== null || st.keysFor !== between.frames);
-    return st.versions.whenShown(waits);
-  }
-
-  /** Whether the picture is whole and current: every plate in view at the depth shown is there of the version shown and not stale,
+  /** Whether the picture is whole and current: every plate in view at the depth shown is there, of the version shown and not stale,
    * no version is pending, no fade runs, no plate or ground job is in flight or to come (the loading screen
    * lifts, and the picture tool takes its picture, only then). What lives in real time, the light of moving water, the animals and
    * the flames, keeps the map composing and its beat jobs running, and is no part of it. The one definition: the gauges, the gesture tool
@@ -267,10 +260,10 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['month due', st.framesFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
       ['plate drawing', st.drawing !== null],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
-      ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, p, shown.id))],
+      ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],
     ];
     return waits.filter(([, on]) => on).map(([name]) => name);
   }
