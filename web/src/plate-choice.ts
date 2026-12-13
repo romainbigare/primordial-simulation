@@ -77,12 +77,12 @@ function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null, f
 }
 
 /** Every cell of the screen with its two sources: the cells are the plates at the finer depth the scale asks for
- * (`levelsAt`), the finer source is the plate or its nearest ancestor `slotOf` holds, the coarser is the parent's (or the
- * finer where the grid ends). */
+ * (`levelsAt`), the finer source is the plate or its nearest ancestor `slotOf` holds, the coarser the same from the parent up (or the
+ * finer where the grid ends); each reads the part of its plate the cell covers. */
 export function choose(g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | null): Cell[] {
   const lv = levelsAt(g, sc.cam.s * sc.dpr);
   return visible(g, sc, lv.fine).map(({ at, copy }) => {
-    const fine = sourceOf(g, at, slotOf), coarse = lv.coarse < lv.fine ? sourceOf(g, parentOf(at), slotOf) : fine;
+    const fine = sourceOf(g, at, slotOf), coarse = lv.coarse < lv.fine ? sourceOf(g, at, slotOf, 1) : fine;
     return { at, copy, fine, coarse, mix: lv.mix, edge: NO_SOURCE, feather: 0 };
   });
 }

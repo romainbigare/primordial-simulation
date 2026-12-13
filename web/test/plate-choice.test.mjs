@@ -44,6 +44,15 @@ test('a cell that mixes reads the plate and its parent', () => {
   for (const cell of parents.values()) assert.equal(cell.coarse.slot, lv.coarse);
 });
 
+test('the coarse source of a cell is the part of the plate it stands in for that the cell covers, whole or stood in for', () => {
+  const s = Array.from({ length: 400 }, (_, i) => 100 * 2 ** (i / 100)).find(v => P.levelsAt(g, v * 2).mix > 0.2), near = screenOf(10, 10, s);
+  for (const keep of [all, only(p => p.depth <= P.levelsAt(g, s * 2).coarse - 1)]) for (const cell of P.choose(g, near, keep)) {
+    const [a, b, c, d] = cell.coarse.uv;
+    assert.ok(cell.coarse.soft >= 1 && Math.abs(c - a - 2 ** -cell.coarse.soft) < 1e-12 && Math.abs(d - b - 2 ** -cell.coarse.soft) < 1e-12, `${cell.at.depth}: ${cell.coarse.uv}`);
+    assert.ok(a >= 0 && b >= 0 && c <= 1 && d <= 1);
+  }
+});
+
 test('the copies of a globe show a plate once each, and the screen is covered across the seam', () => {
   const w = g.map.w, s = 12, at390 = { cam: { s, ox: -10 * s, oy: 0 }, w: 390, h: 300, dpr: 2, copies: [-10 * s, -10 * s + w * s], wrap: true };
   const cells = P.choose(g, at390, all), copies = new Set(cells.map(c => c.copy));

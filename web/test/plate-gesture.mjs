@@ -76,7 +76,7 @@ class Run {
       const cells = P.choose(g, sc, p => store.best(p, v)), c = P.cover(g, sc, cells);
       if (c.uncoveredPx !== 0) this.fail(`uncovered ${c.uncoveredPx} px of version ${v}`);
       if (v === this.shown) soft = c.softPx;
-      for (const cell of cells) for (const [src, asked, used] of [[cell.fine, cell.at, cell.mix < 1], [cell.coarse, P.parentOf(cell.at), cell.mix > 0]]) {
+      for (const cell of cells) for (const [src, asked, used] of [[cell.fine, cell.at, cell.mix < 1], [cell.coarse, cell.at, cell.mix > 0]]) {
         if (!used) continue;
         const slot = store.slot(src.slot), want = P.ancestorAt(asked, asked.depth - src.soft);
         if (!slot || !slot.whole || slot.version !== v || key(v, slot.at) !== key(v, want)) this.fail(`a source names slot ${src.slot}, which does not hold its plate of version ${v}`);
