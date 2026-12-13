@@ -10,10 +10,10 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 54] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 57] = [
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
     ("ROLL_OCTAVES", "The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Whole(4)),
-    ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(4)),
+    ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(5)),
     ("GRAZE_CYCLES", "The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).", Number::Whole(128)),
     ("GRAZE_UNITS", "The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts).", Number::Whole(64)),
     ("GRAZE_UP", "The level of a grazing head right up: the standing pose; the levels below it are the head-down frames, 0 in the grass (lib/herd_poses.wgsl).", Number::Whole(3)),
@@ -24,11 +24,14 @@ const PAGE_NUMBERS: [(&str, &str, Number); 54] = [
     ("SWAY_STAND_CYCLES", "The cycles a standing body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).", Number::Real(1000.0)),
     ("SWAY_LIE_DIP", "How far a lying body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts).", Number::Real(0.008)),
     ("SWAY_LIE_CYCLES", "The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).", Number::Real(1200.0)),
-    ("ANIMAL_CODE", "The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts).", Number::Whole(32)),
+    ("ANIMAL_CODE", "The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts).", Number::Whole(64)),
     ("CAUSE_CODE", "The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts).", Number::Whole(8)),
     ("CAUSE_BROKEN", "The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase.", Number::Whole(1)),
     ("CAUSE_FLAME", "The cause of a body that burnt (lib/body_marks.wgsl, body-types.ts).", Number::Whole(2)),
     ("CAUSE_DROWNED", "The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts).", Number::Whole(3)),
+    ("CAUSE_CRUSHED", "The cause of a body a boot crushed (lib/body_marks.wgsl, body-types.ts).", Number::Whole(4)),
+    ("LEAF_STEPS", "The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts).", Number::Whole(127)),
+    ("LEAF_GAMMA", "The power a tree body's leaf colour is encoded with in its key (lib/body_tree.wgsl, sprite-keys.ts).", Number::Real(2.2)),
     (
         "ANIMAL_LOOKUP_ACROSS",
         "The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).",

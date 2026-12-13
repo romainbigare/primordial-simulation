@@ -32,7 +32,7 @@ export const TOO_FAR = 'TooFar';
  * cell, the group (its slot's adults from 0, its young from 8: the slot is the group mod 8), the starting kind of its
  * slot, how many died (a real count), the cause, and where a flood laid their bodies, in squares from the map's
  * north-west corner (null: they lie in their cell). */
-export interface Slain { cell: number; group: number; root: number; members: number; cause: 'broken' | 'flame' | 'drowned'; ashore: [number, number] | null }
+export interface Slain { cell: number; group: number; root: number; members: number; cause: 'broken' | 'flame' | 'drowned' | 'crushed'; ashore: [number, number] | null }
 /** What a stroke's settling did (wasm/src/edit/settle.rs `settle`): each cell the flames of its strikes reached, and when, s
  * after the strike, and the squares whose centre lies in one of them; of its planting, why it placed nothing ('' where
  * it placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its

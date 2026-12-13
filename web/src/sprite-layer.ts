@@ -1,5 +1,5 @@
 // Every body of the live map, drawn by one layer in one draw call (shaders/members.wgsl): the living animals of the groups in view, the
-// prey of the kills' scenes and the bodies edits killed. Each is a row of the live row table (live-rows.ts), a key of 16 floats the GPU plays at
+// prey of the kills' scenes and the bodies edits killed. Each is a row of the live row table (live-rows.ts), a key of 20 floats the GPU plays at
 // the page's real clock (sprite-keys.ts); where it stands is a function of that clock alone. The layer owns the table and each body's slot in
 // it; what exists comes from `LiveSource`s (live-source.ts), each of which lists its bodies and makes a body's key when asked.
 //  - A list is made when a source says it can differ (`version`) or the zoom moved: the bodies that do not fit in the table (`rowsMost`) are
@@ -75,7 +75,7 @@ export class SpriteLayer implements LiveLayer {
   private readonly listedBox: LiveBox = [0, 0, 0, 0];
   private capped = false;
   private readonly scratch = new Float32Array(KEY_FLOATS);
-  private readonly look: KeyLooks = { animal: 0, cause: 0, pose: Pose.Stand, lengthM: 0, speed: 0, alpha: 0, draw: 0, since: 0 };
+  private readonly look: KeyLooks = { animal: 0, cause: 0, pose: Pose.Stand, lengthM: 0, speed: 0, alpha: 0, draw: 0, since: 0, tree: false, flies: false, t1: 0 };
   private readonly block = new HerdBlock();
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   private shows = false;
@@ -245,8 +245,12 @@ export class SpriteLayer implements LiveLayer {
       const row = rows.row(slot);
       if (row[12] <= 0 || row[11] < lod.bodyLeastM) continue;
       keyLooks(row, look);
-      this.seenLength[look.animal] = Math.max(this.seenLength[look.animal], look.lengthM);
-      if (look.pose === Pose.Run) this.seenRun[look.animal] = 1;
+      // (A tree's sprite is the plants', not an animal's: only the animals' are asked for. A body in the air moves its picture at every frame.)
+      if (!look.tree) {
+        this.seenLength[look.animal] = Math.max(this.seenLength[look.animal], look.lengthM);
+        if (look.pose === Pose.Run) this.seenRun[look.animal] = 1;
+      }
+      if (look.flies && liveDiff(now, look.t1) < 0) this.animated = true;
       this.fastestMs = Math.max(this.fastestMs, look.speed);
       if (look.cause === CAUSE_DROWNED || (look.cause === CAUSE_FLAME && liveDiff(now, look.since) < EMBER_GLOW_S)) this.animated = true;
       if (look.speed > 0 && liveDiff(now, row[7]) < 0) this.steppingM = Math.max(this.steppingM, look.lengthM);
