@@ -10,9 +10,8 @@ import { BIND } from './layout';
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
 type Bind = { uniform: [number, number] } | { texture: [number, number]; sampler: [number, number] | null };
-/** A program as web/shade writes it: its GLSL stages, the GLSL names of its bindings, and the targets it draws into at
- * once (a pass of as many, `Gpu.pass`). */
-export interface Program { vertex: string; fragment: string; binds: Record<string, Bind>; targets: number }
+/** A program as web/shade writes it: its GLSL stages and the GLSL names of its bindings. */
+export interface Program { vertex: string; fragment: string; binds: Record<string, Bind> }
 /** The page's programs (web/shaders/<name>.wgsl), by name. */
 declare const SHADERS: Record<string, Program>;
 export function programs(): Record<string, Program> { return SHADERS; }
@@ -28,9 +27,8 @@ export function notMade(gpu: Gpu, programs: string[]): string[] {
   return missing;
 }
 
-/** The programs made in the background (`Gpu.warm`): one at a time, in the order asked, each by `make` (done when its
- * promise is), none that is made already (`made`), each begun only once the task that asked for it is over (the frame
- * that went without it is sent first). */
+/** The programs set up in the background (`Gpu.warm`): one at a time, in the order asked (`first`: before the rest), each by `make` (done when its
+ * promise is), none that is made already (`made`), each begun in a task of its own. */
 export class Warming {
   private queue: string[] = [];
   private making: string | null = null;
@@ -72,7 +70,7 @@ export class Warming {
   }
 }
 
-/** A submit that takes the page's thread this many ms is noted (`HeldGpu.slow`). */
+/** A submit or a look at the fences that takes the page's thread this many ms is noted (`HeldGpu.slow`, `slowLooks`). */
 const SLOW_SUBMIT_MS = 30;
 
 /** Bytes of a texel of each format. */
@@ -125,13 +123,15 @@ export interface Gpu {
   /** Let texture `t` go: at once on the back end; on the page's GPU once the next picture begins (`HeldGpu.begin`). */
   drop(t: Texture): void;
   /** Draw into `target` (null: the canvas, sized to its pixels; several textures or layers of one size and format: a
-   * program's targets, `Program.targets`, in the order of its outputs; null in place of one: that output is let go, kept
+   * program's targets, in the order of its outputs; null in place of one: that output is let go, kept
    * nowhere), first filling it with `clear` (r, g, b, a, 0..1) if given, and only inside `clip` (x, y, w, h px from its
    * top-left corner) if given. */
   pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass;
-  /** Make program `name` in the background, one program at a time in the order asked (`first`: before all others), so
+  /** Make program `name` in the background: all asked are sent to compile at once, and set up and drawn once each in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
+  /** Draw each program that is made and was not yet once into the canvas as it is drawn there (`USES`; call it in a frame that clears the canvas next). */
+  warmCanvas(): void;
   /** Whether program `name` is made (a draw with one that is not waits until it is). */
   ready(name: string): boolean;
   /** The most layers the card gives an array texture (WebGL2 promises 256). */
@@ -140,9 +140,12 @@ export interface Gpu {
   submit(): void;
   /** How many sends the GPU has not finished (fences open): a card that is behind has several. */
   inFlight(): number;
+  /** How long the oldest fence open has been open, ms (0: none): the time a card that is behind has held the page's work. */
+  behind(): number;
   /** A fence behind all that was sent so far: `landed` says once the GPU has finished it, as the fences are looked at
-   * (`HeldGpu.tick`: once a frame, not by timers). */
-  job(): { landed(): boolean };
+   * (`HeldGpu.tick`: once a frame, not by timers); `ms` is the time from its sending to the look that first saw it signalled (to now while open),
+   * the one clock of a job's cost. */
+  job(): { landed(): boolean; ms(): number };
   /** Once the GPU has finished all that was sent (a job, seen at a tick). */
   done(): Promise<void>;
   /** Time on the GPU what is sent from now till `end`: its ms once the GPU has drawn it, by a timer on the card where it
@@ -217,7 +220,9 @@ export class HeldGpu implements Gpu {
   private drawn = new Set<string>();
   /** The submits that took the page's thread long (the card was behind): when (performance.now), ms, the programs drawn since a frame last landed and the textures made and bound in this submit (the debug log reads them). */
   readonly slow: { at: number; ms: number; drew: string[]; made: string[]; first: string[]; calls: number; instances: Record<string, number>; flight: number }[] = [];
-  /** The textures a draw bound or `touch` read so far, and the labels of those made since the last submit (`touch` read them) and of those a draw bound that no
+  /** The looks at the fences that took the page's thread as long (a call that waits for the card): when (performance.now), ms and the fences open. */
+  readonly slowLooks: { at: number; ms: number; flight: number }[] = [];
+  /** The textures a draw bound or drew into or `touch` read so far, and the labels of those made since the last submit (`touch` read them) and of those a draw bound that no
    * touch had read (a slow submit names both). */
   private bound = new WeakSet<HeldTexture>();
   private made: string[] = [];
@@ -300,6 +305,7 @@ export class HeldGpu implements Gpu {
   }
   pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass {
     this.touch();
+    for (const t of Array.isArray(target) ? target : [target]) if (t) this.bound.add((('of' in t ? t.of : t)) as HeldTexture);
     const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(t => this.inner(t)) : this.inner(target), clear, clip);
     return {
       draw: (name, d, blend) => {
@@ -324,12 +330,19 @@ export class HeldGpu implements Gpu {
     return 'of' in t ? { of: (t.of as HeldTexture).inner, layer: t.layer } : (t as HeldTexture).inner;
   }
   warm(name: string, first?: boolean): void { this.back.warm(name, first); }
+  warmCanvas(): void { this.back.warmCanvas(); }
   ready(name: string): boolean { return this.back.ready(name); }
   maxLayers(): number { return this.back.maxLayers(); }
-  job(): { landed(): boolean } { return this.back.job(); }
+  job(): { landed(): boolean; ms(): number } { return this.back.job(); }
   /** Look at every open fence once: called at the start of a frame. */
   inFlight(): number { return this.back.inFlight(); }
-  tick(): void { this.back.tick(); }
+  behind(): number { return this.back.behind(); }
+  tick(): void {
+    const began = performance.now(), flight = this.back.inFlight();
+    this.back.tick();
+    const ms = performance.now() - began;
+    if (ms >= SLOW_SUBMIT_MS) this.slowLooks.push({ at: Math.round(began), ms: Math.round(ms), flight });
+  }
   done(): Promise<void> { return this.back.done(); }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }
   read(t: Target): Promise<Uint8Array> { return this.back.read(this.inner(t)!); }

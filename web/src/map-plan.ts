@@ -3,7 +3,7 @@
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, pyramid, type Screen } from './plate-choice';
-import { type Grid, type PlateAt, type Squares, gridOf, groundUnder, isBase, levelsAt, squaresOfPlate, texelM } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate, texelM } from './plate-grid';
 import { detailSide, sideFor } from './detail';
 import type { TileMeta } from './ground-types';
 import { type Motion2, type Want, wants } from './plate-queue';
@@ -57,11 +57,10 @@ export function current(st: MapState, g: Grid, p: PlateAt, id: number): boolean 
   return s !== null && s.assets !== STALE_ASSETS && !outgrown(g, s);
 }
 
-/** A larger set of the ground's detail came: the plates whole that its texel needs are drawn again (they show till then). */
+/** A larger set of the ground's detail came: the plates whole that its texel needs, and the plate in hand, are drawn again (the whole ones show till then). */
 export function staleByDetail(st: MapState): void {
   const g = st.grid;
-  if (!g) return;
-  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && outgrown(g, s)) s.assets = STALE_ASSETS; }
+  if (g) st.store.outgrow(s => outgrown(g, s));
 }
 
 /** The camera's motion since the last plan, css px and octaves a second, half of the last plan's kept (a plan is made every
@@ -83,21 +82,15 @@ function staleOf(st: MapState, version: number): PlateAt[] {
   return out;
 }
 
-/** Whether plate `p` lies under any of the squares `under`. */
-function touches(g: Grid, p: PlateAt, under: Squares): boolean {
-  const [x0, y0, x1, y1] = squaresOfPlate(g, p);
-  return x0 < under[2] && x1 > under[0] && y0 < under[3] && y1 > under[1];
-}
-
 /** Whether the ground the plate `p` reads is on the GPU (a map of a tape reads none). */
 function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return !st.land || groundUnder(g, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)); }
 
-/** The tiles of the ground to ask for, in the order the plates of `queue` need them, then those under the screen's cells. */
+/** The tiles of the ground to ask for, in the order of need: those under the screen's cells (the live layer reads them), then those the plates of `queue` need, in its order. */
 function groundKeys(g: Grid, sc: Screen, queue: Plan['queue']): PlateAt[] {
   const keys: PlateAt[] = [], seen = new Set<number>();
   const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
-  for (const w of queue) groundUnder(g, w.at, MARKS_REACH_M).forEach(add);
   for (const at of cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine)) groundUnder(g, at, 0).forEach(add);
+  for (const w of queue) groundUnder(g, w.at, MARKS_REACH_M).forEach(add);
   return keys;
 }
 
@@ -116,7 +109,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen, now: number): Plan {
       else if (v === versions.pending || !versions.pending || w.why === 'cover') queue.push({ ...w, version: v.id });
     }
   }
-  if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && touches(g, a.at, under)) - +!(b.why === 'asset' && touches(g, b.at, under))); }
+  if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   tiles?.want(groundKeys(g, sc, queue));
   return { sc, at: now, motion, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0 };
 }

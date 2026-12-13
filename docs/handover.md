@@ -435,31 +435,53 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
    The depth shown follows the zoom (`levelsAt`), and two neighbouring depths mix by the scale alone (`MIX_BAND`), so a crown
    comes in as the fingers move and stops when they stop. A cell beside a softer one feathers over a few pixels fixed in the cell.
-3. **Versions.** A version is the world's frame, a keyframe's share of the blend to the frame before, and the look
-   (`map-version.ts`). The plates of a new version are drawn in the background; the screen shows the last version whole and
-   fades to the new one once every cell in view has a source of it at most one level too soft. Only a change of the world fades
-   (10.6).
+3. **Versions.** A version is the world's frame, a keyframe's share of the blend to the frame before, the look and the scene
+   time its fire stands at (`map-version.ts`). The plates of a new version are drawn in the background; the screen shows the last
+   version whole and fades to the new one once every cell in view has a source of it at most one level too soft. Only a change of
+   the world fades (10.6). A month's keyframe, a look and a **catch-up of the ground** are the same thing, a version: where an event
+   sweeps squares of the ground (a burn's front, a flood's felled trees) it tells them (`ground-catchup.ts`), and no oftener than
+   four times a second, nor than twice the time the card takes to draw a screenful of plates, and never while a version is being
+   drawn, a version begins for the merged squares alone: the plates under them are drawn again at its fire time, the others are
+   carried over (`PlateStore.carry`), and the screen switches whole by a short fade. An edit and a trail built stale the plates under
+   them at once, and no other event stales a plate. **A plate reads what a month publishes only through its version.** The cover's
+   table and field, and the live map's table with its rows, melting point, sea level, fade and wind, are each a **generation** on
+   the card (`generations.ts`, `CoverMarks.adopt`, `Land.adopt`): a publish makes the next generation due, the version that begins
+   takes the latest (a catch-up keeps its predecessor's), and a plate takes once, when it begins, what it reads of the cover's
+   generation (`CoverMarks.record`: which lattices show as marks, and the decision of its marks) and the land's generation number,
+   and every slice uses them. The live layers read the generation the screen shows (`Land.show`). What builds up in place from
+   the ground's own work (the flows, the flood, the rock: edits, plumes, tiles built) is not a month's publish: it is an asset,
+   and its change stales the plates. A program or the models not made refuse the plate. Only the generations of the shown and the pending version
+   are on the card; the older is given up at the commit. A lost context is one event for all of it: the back end ends every fence and timing open
+   without a call to the card (their syncs die with the context), the textures are made again, and the map drops its versions, plates and generations, so it is built again from the world.
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
-   light of moving water, a ground tile's bands, a detail layer, a read, a program. The next is sent when the last has landed,
+   light of moving water, a ground tile's bands, a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
    with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time
-   from its send to the frame its fence was first seen signalled, less a frame's period, a unit cost (pixels, bytes) kept for
-   each work, depth and mode; the next job holds what the target time allows (4 ms while the view moves, 10 ms at rest). A step
+   from the send of its fence to the look that first saw it signalled (the fence holds both times: one clock, no time given by a caller), less a frame's period, a unit cost (pixels, bytes) kept for
+   each work, depth and mode, or the page thread's time for making the job where that was longer (one cost for a job, on both
+   sides); the next job holds what the target time allows (4 ms while the view moves, 10 ms at rest) less the time the card owes
+   already: the oldest fence still open, held beyond a frame, is time spent, so a card that is behind is given less and not more.
+   What was learned is not lowered by a job that was asked for less for that reason. A step
    of the page's thread is timed exactly and learns nothing: it runs until the time spent this frame reaches the same target.
    `docs/costs.md` has the rules and numbers.
-5. **A month of the live world is made in steps** (`month-stage.ts`), aside, and published whole. The cover's kinds, their
+5. **Work of the page's thread is made in steps** (`month-stage.ts` `Stage`): a month of the live world, and the layout of the signs (10.9), aside, and published whole. The cover's kinds, their
    laying against the frame before, the land's table and the animals' slots are generators that yield where they may stop;
    the stage runs them to the target's deadline each frame, and when they are whole the cover, the land and the things are swapped
    in together in a frame of their own. The screen shows the month before until then, and no version begins meanwhile.
    Nothing in a publish is more than a swap.
-6. **Warm means link, first draw and first read.** A program made ahead is linked, and drawn once into 1 x 1 targets of each
-   format the page draws into, with and without blending; a texture is read once, by a tiny draw, when it is made. The card
-   finishes a program's state for a target at its first draw, and moves a texture to itself at its first read; neither may fall in
-   a gesture (`gpu-webgl2.ts` `firstDraw`, `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is
-   made, and the map is not settled until they are.
+6. **Warm means link, first draw as it is drawn and first read.** A program made ahead is linked, and drawn once for each way it is drawn
+   (`gpu-uses.ts` `USES`: into the canvas, or into so many textures of one format at once, with or without blending), and no other: into
+   1 x 1 textures, and where it draws into the canvas, once into the canvas, a pixel big, at the start of a frame that composes, before the canvas is
+   cleared; a texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
+   moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
+   `gpu.ts` `HeldGpu.touch`). Each way costs a pipeline at its full price (the card makes one for each set of targets and each blend), so a program draws
+   in as few ways as it can. Every draw is checked against that table (`checkDraw`: the targets, their format and the blending): a way it does not declare throws in a development build and in the tests, and is told once in a page for play.
+   The programs of the live map are all asked when the card opens, in one list, and sent to compile and link at once (the card links them in parallel); each is then set up and drawn once, one after another in the order asked
+   (`Warming`), as soon as its link is done, with no job, frame or timer of the page between: the two that read a texture first (a texture made after they are ready
+   is read while it is empty), then the programs the first plates need, then the rest. A program a draw needs sooner is asked first.
 
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
-shown and with the assets it needs, no version is pending, no fade runs, no month is being made, no job of plates, ground or
-detail is in flight, no program is being made, and no read is asked. The loading screen, the picture tool, the gauges and the
+shown and with the assets it needs, no version is pending, no fade runs, no month is being made, no job of the card but the light of moving water
+is in flight, and no read is asked. The loading screen, the picture tool, the gauges and the
 device report read it by its names. What lives in real time (the light of moving water, the animals, the fires) keeps the map
 composing and is no part of it.
 
@@ -564,6 +586,8 @@ The paths inside a square come from the same build as its trails (`web/src/trail
 The lines are white and have no colour of the animals: the Animals panel's trails switch shows or hides them. The worn paths drawn into
 the ground stay physical (their look comes from the ground, never from the animal).
 
+**Every body is one more source.** A body of the live layer, an animal, a person or a hut, is given to the sprite layer by a source (`LiveSource`, `web/src/live-source.ts`): the source lists the ids in view and writes one key of 16 numbers for an id (`web/src/sprite-keys.ts`). A person is a walking body of the same key, a hut is a body with no speed; each is drawn as an animal's sprite by the one program (`members.wgsl`). No source draws. The bench (`web/look/bench/people.ts`) shows it with a made-up source of 200 walkers and 30 huts and no new program.
+
 ### 10.5 Zoom
 
 From the whole world to 80 pixels a metre. Detail fades in as it grows past a few pixels; nothing depends on the
@@ -595,7 +619,10 @@ seconds a real second by the gear's speed (`SCENE_SPEEDS`: 1, 8, 16, 24, 32). It
 and when the page is hidden or seen, so it never goes back or jumps, stands still while the page is hidden, and gives every
 reader at one moment one time. The tool's own moment (the brush, the heat under the finger, a meteor's fall, the flash, the
 shake, the storm cloud) stays on real time. The date waits only while a flood's course runs; a fire burns to its end over
-the frames of the months, so a frame of a month ends only the burns whose front is done (`Fire.still`).
+the frames of the months, so a frame of a month ends only the burns whose front is done (`Fire.still`). A plate reads a burn's
+front at the fire time of its version, never at the clock of its draw, so plates drawn at different moments of one version meet
+without a seam; the flames' layer reads it at the scene time now and lays a thin veil of char over the land the front crossed since,
+by the same arrival (`burn_by` in `lib/fire_burn.wgsl`: the plates' reach and the flames' differ only in the time they read).
 
 **The blend contract**, which each timed layer follows (the land's table, the rivers, the floods; later animals, people,
 settlements, fields):
@@ -617,7 +644,7 @@ pixel, `web/src/land.ts`): the picture is the style's own (its ripples, the wind
 drifting along the wind at the speed of its waves, two copies blended so the pattern changes as it slides; and on a
 channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
 drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside each plate that holds moving water, in two layers of the plates' water arrays, the share of each
-pixel that is moving water and a few bytes that say which surface it is. At each beat of the page's one real-time timer
+pixel that is moving water and a few bytes that say which surface it is (a plate with none writes them to the sink, two layers nothing reads, so the live map has one way of being drawn, into three targets, and one pipeline). At each beat of the page's one real-time timer
 (`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
 light the plate was drawn at away and puts its light now in its place, over those pixels alone, by the share of the
 water's light that shows through the plant cover drawn over it (the cover blends its alpha into the first target too: a
@@ -668,7 +695,7 @@ each other by the world's frames (`web/src/map.ts`, `web/src/map-version.ts`, `w
 walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
 layer still stands in front: beside its colour the plants' cover writes a **depth** into a second array of plates of the same
 size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
-cover it, the shadows laid there). Shadows follow the sun of the frame's month: a thing's shadow runs south-east as far as the cotangent of the sun's noon height at a mid-high latitude says, long in winter and short in summer (`web/src/sun.ts`, `lib/land.wgsl` `shadow_run`). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
+cover it, the shadows laid there). Shadows follow the sun of the frame's month: the core's sun gives its noon height (`view/src/table.rs` `sun_elevation`, sent with the table), and a thing's shadow runs south-east as far as its cotangent says, long in winter and short in summer (`web/src/sun.ts`, `lib/land.wgsl` `shadow_run`). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
 trees whose foot lies as far south as its own. While a version fades in over another, the depth is the newer one's:
 a depth is a number and cannot be blended, and the newer version is the one the slow layer ends on. The live layer runs
 only while a layer of it moves or is due (`LivePass.need`), at a beat of the page's one real-time timer (`web/src/ticks.ts`). A frame is composed in this order: the plates, the water's light
@@ -685,6 +712,8 @@ and by which side; a member's place stays a function of (square, slot, rank) and
 the shared edge to its place, a departing one from its place to the edge, each in its own window of the gap from a hash of
 its rank, at a steady pace and eased at both ends; its herd's quad skips it while it walks, and at the walk's start and end
 it stands exactly where its herd's quad draws it.
+
+The sprite layer (`web/src/sprite-layer.ts`) owns the row table, the slot of each body in it and the time a key is made again; its **sources** (`WalkSource`, `ChaseSource`, `SlainSource`, and later the people's) only list and key. A new kind of body is a new source and its sprites: no new pass, shader, texture path or clock. A kind that needs one of those widens the key (`sprite-keys.ts`), and every source follows it.
 
 Where a herd's animals are too small to see, the map marks the herd by a **sign**: a badge (the animal's icon with its members under it, a number for each herd), a ring about the range of a herd that is wide on the screen with its icon and members above it, or a rider (a small icon alone, which walks a trek at a faster gear). Signs are the last layer of the live layer, one draw of one quad a sign (`web/shaders/signs.wgsl`, `web/src/signs.ts`). A sign's numbers are in a small data texture (`web/src/sign-list.ts`) that is written only when the list of signs changes; a place is in metres of the map and the vertex stage makes pixels of it, so a pan or a zoom writes nothing and allocates nothing. A sign comes whole; a sign left out fades, so a new layout is a cross-fade over the old one. The fade and the move of a sign to a new place run in the shader on the page's real time. The icons (`animal-icons.png`, drawn again once loaded) and the glyphs of the members' words (drawn once into a canvas with the page's font at the screen's pixels, `web/src/sign-art.ts`) are the two textures a sign reads. A sign needs only the takers' frame: the first herds (`web/src/herd-places.ts` `coarseHerds`) stand at a seeded point of their cell on a square no standing liquid covers (a herd placed where the ground is not read keeps to such a square too); once the walk's timetable is made over the ground, the herds are placed on its groups (`web/src/herd-set.ts`) and the signs move to them; the members of a cell that stand in no group are one herd for each animal of the cell (`CellFold`), at the place of their largest share, never one herd for each square's share. The layout (`web/src/herd-layout.ts`: gather the herds of one animal, merge, keep apart) is a task of the page's schedule, run in slices of a few ms when the herds, the animal chosen or the zoom's doubling change, and only while the view rests; a new layout comes in over the old one, and the list is never empty in between; herds of the same content as those held do not start the layout again. A zoom out of more than a doubling from the layout on the screen merges its badges at once, in the same frame (`Layouter.coarsened`), and the full layout follows when the view rests. No two badges stand closer than the space between badges, or with their boxes (the icon and its words) over each other. The animal chosen in the Animals panel takes its colour and a pulse, the others fade. A tap on a sign flies to its herd.
 
@@ -736,6 +765,8 @@ one owner module, one entry point, and one contract. A tool only calls pieces; i
 | `Act::Surge` | The level of the open liquid raised and lowered where a wave comes ashore, over the wave's passage (`edit/surge.rs`); its liquid runs over the land in the flood's course (`edit/course/`); then the flood path. | flood law (`edit/course/`, `edit/flood.rs`, `flow/`) |
 | `Act::Rain` | A depth of the key liquid fallen from the air under a brush over a storm, anywhere: it soaks in, and the rest falls at its rate (`edit/rain.rs`) and runs over the land in the flood's course (`edit/course/`); then the flood path. | flood law (`edit/course/`, `edit/flood.rs`, `flow/`) |
 | `Act::Clear`, `Act::Flatten`, `Act::Plant` | Plants cleared (felled by a blast: their trunks lie dead, pointing away from it) or placed. | `cover/` |
+
+**The bodies of a tool.** What a tool leaves in view as bodies (the dead of a blast, a burn or a flood) is one source of the sprite layer (`web/src/source-slain.ts`): it keys one body for each whole member that died and nothing else draws it. A new tool that shows bodies adds a source, never a pass.
 
 **The flood's course** (`edit/course/`, `Course`) is one, whatever brings the liquid: the liquid runs over the
 samples in time by the shallow liquid's equations, downhill, into the ponds and the hollows, along the channels and

@@ -1,7 +1,7 @@
 // The plates' slots: which layer of the plate arrays holds which plate, of which version of the world and drawn with
 // which assets; which is whole; which to give up when a new plate needs room. Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
-import { type Grid, type PlateAt, type Squares, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, overlaps, squaresOfPlate } from './plate-grid';
 
 /** What a slot holds: the plate, the version of the world it is drawn from, the assets it is drawn with (`STALE_ASSETS`:
  * none now alive), the frame it was last shown or made in, and whether it is whole. */
@@ -29,8 +29,11 @@ export class PlateStore {
   /** The slot a slot number names, null where it holds nothing. */
   slot(slot: number): Slot | null { return this.slots[slot] ?? null; }
 
-  /** The slot of a whole plate `p` of `version`, or null. */
-  best(p: PlateAt, version: number): number | null { return this.index.get(placeKey(p, version)) ?? null; }
+  /** The slot of a whole plate `p` of `version` (or of a later version it was carried to: `carry`), or null. */
+  best(p: PlateAt, version: number): number | null {
+    const slot = this.index.get(placeKey(p, version)), s = slot === undefined ? null : this.slots[slot];
+    return s && s.whole && s.version >= version && s.at.depth === p.depth && s.at.x === p.x && s.at.y === p.y ? slot! : null;
+  }
 
   /** Whether the whole plate `p` of `version` is drawn with `assets` (and not made stale). */
   fresh(p: PlateAt, version: number, assets: number): boolean { const slot = this.best(p, version); return slot !== null && this.slots[slot]!.assets === assets; }
@@ -63,21 +66,38 @@ export class PlateStore {
   /** The slot is shown at `frame`. */
   touch(slot: number, frame: number): void { this.slots[slot]!.used = frame; }
 
+  /** The whole plates of version `from` that lie outside `under` (squares) are the same plates of version `to`, which is begun
+   * for the squares `under` alone: they are not drawn again, and they stay for `from` as long as it lives. */
+  carry(g: Grid, under: Squares, from: number, to: number): void {
+    this.slots.forEach((s, slot) => {
+      if (!s || !s.whole || s.version !== from || overlaps(squaresOfPlate(g, s.at), under)) return;
+      s.version = to;
+      this.index.set(placeKey(s.at, to), slot);
+    });
+  }
+
   /** Mark the whole plates under `under` (squares; null: all) as drawn with assets that are gone: they show until drawn again. */
   stale(g: Grid, under: Squares | null): PlateAt[] {
     const out: PlateAt[] = [];
     for (const s of this.slots) {
       if (!s || !s.whole) continue;
-      const [x0, y0, x1, y1] = squaresOfPlate(g, s.at);
-      if (under && !(x0 < under[2] && x1 > under[0] && y0 < under[3] && y1 > under[1])) continue;
+      if (under && !overlaps(squaresOfPlate(g, s.at), under)) continue;
       s.assets = STALE_ASSETS;
       out.push(s.at);
     }
     return out;
   }
 
+  /** Mark every slot `outgrown` says the assets of are too small as stale, the plate in hand too: it is drawn with the assets it took, so it comes whole stale and is drawn again. */
+  outgrow(outgrown: (s: Slot) => boolean): void {
+    for (const s of this.slots) if (s && outgrown(s)) s.assets = STALE_ASSETS;
+  }
+
   /** Give up every slot of a version before `before`. */
-  retire(before: number): void { this.slots.forEach((s, i) => { if (s && s.version < before) this.free(i); }); }
+  retire(before: number): void {
+    this.slots.forEach((s, i) => { if (s && s.version < before) this.free(i); });
+    for (const key of this.index.keys()) if (key < before * VERSION_KEY) this.index.delete(key);
+  }
 
   /** Give up every slot. */
   clear(): void { this.slots.forEach((_, i) => this.free(i)); }

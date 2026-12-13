@@ -13,10 +13,9 @@ struct Fire {
   // growth has reached, m (past every square's once it burnt out), the months since it burnt, the share of the soft
   // tissue it killed and its flames' length, m; the count of the places it grew from, the flare of its first moments
   // (1 as it takes, fading to 0) and how deep its flaming band is, m; those places, m, two a member; the heat of what it
-  // left glowing, its embers and hot ground (1 fresh, cooling to 0: burns.ts `heat`).
+  // left glowing, its embers and hot ground (1 fresh, cooling to 0: burns.ts `heat`), and how far its mean growth had reached
+  // when the plates shown were drawn, m (`burn_at_ground`: the same as the reach in a plate's own draw).
   burns: array<vec4f, 32>,
-  // The trails in view (web/src/trail-book.ts `uniforms`, trail.wgsl): their count, then two a segment, `TRAIL_SEGS` at most.
-  trails: array<vec4f, 129>,
 }
 // The burns the uniforms hold, the members each takes and the most places each grows from (burns.ts `BURNS`,
 // `BURN_VEC4S`, `SEEDS`).
@@ -181,10 +180,10 @@ fn burn_time(k: i32, at: vec2f) -> f32 {
   return least;
 }
 
-// A burn of god mode's edge is ragged by `BURN_RAGGED` of how far it reached (no less than `BURN_RAGGED_LEAST_M`), in
+// A burn of god mode's edge is ragged by `BURN_RAGGED` (layout.wgsl) of how far it reached (no less than `BURN_RAGGED_LEAST_M`), in
 // patches from `BURN_EDGE_M` across down to the pixel (noise stream `BURN_EDGE_NOISE`): a fire's edge runs out along
 // its fuel and stops at gaps. A point takes the burns of the squares about it blended between their centres, read
 // about a point moved by `BURN_WARP` of a side along noise `BURN_WARP_M` across (streams `BURN_WARP_NOISE` and the next), so a
 // burn that ends at a square's edge ends on a winding, ragged fringe.
-const BURN_RAGGED = 0.45; const BURN_RAGGED_LEAST_M = 20.0; const BURN_EDGE_M = 120.0; const BURN_EDGE_NOISE = 95;
+const BURN_RAGGED_LEAST_M = 20.0; const BURN_EDGE_M = 120.0; const BURN_EDGE_NOISE = 95;
 const EDGE_STREAK = 2.0; const EDGE_STREAK_E = vec2f(1.0, 6.0); const BURN_SOFT = 0.2; const BURN_WARP = 0.3; const BURN_WARP_M = 900.0; const BURN_WARP_NOISE = 96;

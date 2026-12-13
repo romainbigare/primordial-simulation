@@ -36,6 +36,8 @@ export function loop(now: number): void {
   }
   watchView();
   const burning = fire.step(), felled = floodLive.fell(), marked = floodLive.mark();
+  const reached = felled || marked ? floodLive.box() : null;
+  if (reached) map.swept(reached);
   if (burning || felled || marked) map.invalidate();
   guard(now);
   schedule.next(loop);

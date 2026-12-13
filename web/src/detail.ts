@@ -67,11 +67,11 @@ const BLANK_LAYERS = 2;
 /** The GPU the detail is sent to (`sendDetail`) and what hears that a set of its layers is whole. */
 let sending: { gpu: Gpu; sent: () => void; wake: () => void } | null = null;
 /** A set of layers being loaded (`loadSide`): the set, its number (a later load ends it), side, worker, texture, its layers (0 till
- * the strips' heads are read), those filled, their levels made and not yet sent;
+ * the strips' heads are read), those filled, their levels made and not yet sent (`into`: those of the first already sent);
  * and for the debug log (trace.ts): when it began, its files' MB, the ms its fetch took and the ms of the page's thread
  * its layers took to send. */
 interface Loading {
-  set: LayerSet; number: number; side: number; worker: Worker | null; t: Texture | null; layers: number; filled: number; made: { layer: number; levels: Uint8Array[] }[];
+  set: LayerSet; number: number; side: number; worker: Worker | null; t: Texture | null; layers: number; filled: number; made: { layer: number; levels: Uint8Array[] }[]; into: number;
   began: number; mb: number; fetchMs: number; sendMs: number;
 }
 let loads = 0;
@@ -164,7 +164,7 @@ export function detailFor(e: number): void {
 function loadSide(set: LayerSet, side: number): void {
   trace(`${set.label}-load`, { side, drawn_side: set.shown?.side ?? 0, ended_side: set.loading?.side ?? null });
   stopLoading(set);
-  const l: Loading = { set, number: ++loads, side, worker: null, t: null, layers: 0, filled: 0, made: [], began: performance.now(), mb: 0, fetchMs: 0, sendMs: 0 };
+  const l: Loading = { set, number: ++loads, side, worker: null, t: null, layers: 0, filled: 0, made: [], into: 0, began: performance.now(), mb: 0, fetchMs: 0, sendMs: 0 };
   set.loading = l;
   fetchDetail(l).catch(e => {
     if (set.loading !== l) return;
@@ -229,7 +229,7 @@ export function detailLost(): void {
 /** Whether layers that came wait to be sent to the GPU (`detailUpload`). */
 export function detailWaiting(): boolean { return (DETAIL.loading?.made.length ?? 0) > 0; }
 
-/** Send the layers that came to the GPU, in one job of the map's frame, up to `limit` bytes (a layer at least); once all are, draw from
+/** Send the layers that came to the GPU, in one job of the map's frame, up to `limit` bytes (a level of a layer at least, the unit of a write: the budget sizes the job, as a ground tile's); once all are, draw from
  * them. The bytes sent (0: none). */
 export function detailUpload(limit: number): number {
   const s = sending, l = DETAIL.loading;
@@ -239,9 +239,9 @@ export function detailUpload(limit: number): number {
     const t0 = performance.now();
     l.t ??= s.gpu.texture(DETAIL.label, l.side, l.side, DETAIL_FORMAT, l.layers, Math.log2(l.side) + 1);
     while (l.made.length && (bytes === 0 || bytes < limit)) {
-      const { layer, levels } = l.made.shift()!;
-      levels.forEach((d, k) => { s.gpu.write(l.t!, d, k, layer); bytes += d.byteLength; });
-      l.filled++;
+      const { layer, levels } = l.made[0], d = levels[l.into];
+      s.gpu.write(l.t, d, l.into, layer); bytes += d.byteLength;
+      if (++l.into === levels.length) { l.made.shift(); l.into = 0; l.filled++; }
     }
     l.sendMs += performance.now() - t0;
     if (l.filled < l.layers) return;

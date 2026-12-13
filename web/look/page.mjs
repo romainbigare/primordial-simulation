@@ -25,12 +25,13 @@ function playwright() {
 export const HOOKS = `
 boot.end(true);
 holds.add('look', performance.now());
-/** Why the layout task stays pending: the first of what the signs kick and step wait for that holds. */
-const pending = () => { const g = signs, y = g.layouter.layout; return g.layouter.building ? 'building' : !g.resting() ? 'view moving' : !y ? 'no layout' : y.herds !== g.herds ? 'herds' : y.chosen !== g.kind ? 'animal chosen' : y.apart !== g.apart() ? 'apart' : y.level !== g.levelOf() ? 'level' : y !== g.applied ? 'not applied' : !g.within(y.level) ? 'zoom out of level' : 'none'; };
 /** What changed since the last call that makes the herds be placed or shown again: the timetable, its squares' groups made, the ground's liquid, the herds the signs hold. */
 const churn = (() => { let was = {}; return () => { const h = herdSet, now = { table: h.placed.table, rebuilt: h.placed.rebuilt, liquid: h.ground?.liquidVersion, herds: signs.herds, placing: !!h.placing }, out = Object.keys(now).filter(k => k !== 'placing' && now[k] !== was[k]); was = now; return out.join('+'); }; })();
-const unlaid = () => { const g = signs, a = g.applied; return !a ? 'no layout applied' : g.task !== 0 ? 'task pending: ' + pending() : a.rough ? 'rough' : a.herds !== g.herds ? 'herds changed' : a.chosen !== g.kind ? 'animal chosen' : a.apart !== g.apart() ? 'apart' : !g.within(a.level) ? 'zoom out of level' : ''; };
-window.__ew = { unlaid, churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+const unlaid = () => signs.unlaid();
+/** The programs of the card as they were made, with when (ms of the page's clock): the debug log's program moments, kept from the page's start. */
+const programMade = [];
+traceTo((kind, d) => { if (kind === 'program') programMade.push({ ...d, at: performance.now() }); });
+window.__ew = { unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -39,7 +40,7 @@ window.__ew = { unlaid, churn, shaders: SHADERS, map, sprites, liveTime: { liveS
   composed: () => map.st.composed,
   reads: () => { const c = map.cover(); return { composed: map.st.composed, uncoveredPx: c.uncoveredPx, softPx: c.softPx, settled: map.settled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
-  book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total)],
+  book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
   seaTo: rgb => { openSea = rgb ? () => rgb : openSeaWas; } };
 const openSeaWas = openSea;
 `;

@@ -2,6 +2,7 @@
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
 import { Back, Box, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
+import { USES, checkDraw, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
@@ -32,7 +33,7 @@ function attach(x: Target | null): Attach | null {
 }
 
 /** A fence the GPU signals once it has done all sent before it, and what waits for it. */
-interface Fence { sync: WebGLSync | null; landed: boolean; waiting: (() => void)[] }
+interface Fence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[] }
 
 /** A timing under way: the card's query, and what waits for its result. */
 interface Timing { query: WebGLQuery; finish: (ms: number | null) => void }
@@ -68,9 +69,9 @@ class WebGl2 implements Back {
     this.setUp();
     // A lost context draws nothing and throws nothing: say so, so a page that stops drawing (a program too large for
     // the card, which the browser drops the context for) is seen.
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lose(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear();
+      this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear(); this.canvasWarmed.clear();
       this.setUp();
       restored();
     });
@@ -186,6 +187,7 @@ class WebGl2 implements Back {
     return {
       draw: (name: string, d: Draw, blend: boolean) => {
         if (gl.isContextLost()) return;
+        checkDraw(name, target, blend);
         const l = this.programs.link(name);
         gl.useProgram(l.prog);
         this.uniform(0, drawHeader(size, t ? -1 : 1, d));
@@ -220,21 +222,23 @@ class WebGl2 implements Back {
     return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   }
 
-  job(): { landed(): boolean } {
+  job(): { landed(): boolean; ms(): number } {
     const fence = this.send();
-    return { landed: () => fence.landed };
+    return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - fence.at };
   }
 
   inFlight(): number { return this.fences.length; }
 
+  behind(): number { return this.fences.length ? performance.now() - this.fences[0].at : 0; }
+
   done(): Promise<void> {
     const fence = this.send();
-    return new Promise(resolve => (fence.landed ? resolve() : fence.waiting.push(resolve)));
+    return new Promise(resolve => (fence.seen !== null ? resolve() : fence.waiting.push(resolve)));
   }
 
   /** A fence behind all that was sent, and the work sent to the card. */
   private send(): Fence {
-    const gl = this.gl, lost = gl.isContextLost(), fence: Fence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), landed: lost, waiting: [] };
+    const gl = this.gl, lost = gl.isContextLost(), at = performance.now(), fence: Fence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), at, seen: lost ? at : null, waiting: [] };
     if (lost) return fence;
     gl.flush();
     this.fences.push(fence);
@@ -248,26 +252,34 @@ class WebGl2 implements Back {
   }
 
   /** Look once at each fence and timing open, the first sent first, and let go of those the card has finished (the card
-   * finishes them in the order sent: the first one it has not is the last to look at). */
+   * finishes them in the order sent: the first one it has not is the last to look at). A lost context finishes them all (`lose`). */
   private look(): void {
-    const gl = this.gl, lost = gl.isContextLost();
+    const gl = this.gl;
+    if (gl.isContextLost()) return this.lose();
     while (this.fences.length > 0) {
       const f = this.fences[0];
-      if (!lost && gl.getSyncParameter(f.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) break;
+      if (gl.getSyncParameter(f.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) break;
       this.fences.shift();
-      if (!lost) gl.deleteSync(f.sync);
-      f.landed = true;
+      gl.deleteSync(f.sync);
+      f.seen = performance.now();
       f.waiting.splice(0).forEach(go => go());
     }
     while (this.timings.length > 0) {
       const { query, finish } = this.timings[0];
-      if (!lost && !gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
+      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
       this.timings.shift();
-      if (lost) { finish(null); continue; }
       const ns = gl.getQueryParameter(query, gl.QUERY_RESULT) as number, disturbed = gl.getParameter(this.timerExt!.GPU_DISJOINT_EXT) as boolean;
       gl.deleteQuery(query);
       finish(disturbed ? null : ns / NS_A_MS);
     }
+  }
+
+  /** The context is lost: every fence and timing open is over and let go without a call to the card (its syncs and queries
+   * die with the context, and are not the ones of the context given back), and what waited for them goes on. */
+  private lose(): void {
+    for (const f of this.fences.splice(0)) { f.seen = performance.now(); f.waiting.splice(0).forEach(go => go()); }
+    for (const t of this.timings.splice(0)) t.finish(null);
+    this.timing = false;
   }
 
   /** While a fence or a timing is open, look at them at the next frame when the page's own frames do not (`tick`), or
@@ -334,14 +346,46 @@ class WebGl2 implements Back {
   /** The textures a program drawn once to be warmed reads (one of each kind, 1 x 1 texels), and the textures it draws into, by format and outputs. */
   private blank: { flat: WebGl2Texture; array: WebGl2Texture } | null = null;
   private warmTargets = new Map<string, WebGl2Texture[]>();
+  /** The programs drawn once into the canvas (`warmCanvas`). */
+  private canvasWarmed = new Set<string>();
 
-  /** Draw program `name` once into a texture of each format the page draws into (`WARM_TARGETS`), with and without blending, and a texel big: the browser makes the
-   * state a program is drawn with in a given target at its first draw, not when it links, and a draw that waits for that stops the page where it is not expected (a
-   * gesture). The program reads blank textures, and its uniform blocks hold zeros. */
+  /** Draw program `name` once as each of its uses that draws into textures (`USES`: a texel big, reading blank textures): the browser makes the state a program is
+   * drawn with in a given target at its first draw, not when it links, and a draw that waits for that stops the page where it is not expected (a gesture). */
   private firstDraw(name: string): void {
-    const gl = this.gl, p = programs()[name], began = performance.now();
-    if (gl.isContextLost() || !p) return;
-    const prog = this.programs.link(name).prog, binds: Draw['binds'] = {};
+    const began = performance.now();
+    if (this.gl.isContextLost()) return;
+    const { binds, instances } = this.blanks(name);
+    for (const use of usesOf(name)) {
+      if (use.to === 'canvas') continue;
+      const key = `${use.to}x${use.n}`;
+      let targets = this.warmTargets.get(key);
+      if (!targets) { targets = Array.from({ length: use.n }, () => this.texture('warm', 1, 1, use.to as Format, 1, 1, true) as WebGl2Texture); this.warmTargets.set(key, targets); }
+      const pass = this.pass(targets);
+      pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, use.blend);
+      pass.end();
+    }
+    spend('programs', performance.now() - began);
+  }
+
+  /** Draw each program made and not yet drawn into the canvas once as each of its uses that draws there (`USES`), a pixel big (the canvas is another target of the card:
+   * its state is made at the first draw into it). It is called in a frame that clears the canvas next (`composeScreen`), so the pixel does not stay. */
+  warmCanvas(): void {
+    for (const name of Object.keys(USES)) {
+      if (this.canvasWarmed.has(name) || !USES[name].some(u => u.to === 'canvas') || !this.programs.ready(name) || this.gl.isContextLost()) continue;
+      this.canvasWarmed.add(name);
+      const { binds, instances } = this.blanks(name);
+      for (const use of USES[name]) {
+        if (use.to !== 'canvas') continue;
+        const pass = this.pass(null, undefined, [0, 0, 1, 1]);
+        pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, use.blend);
+        pass.end();
+      }
+    }
+  }
+
+  /** What a program drawn to be warmed reads: blank textures (one of each kind, 1 x 1 texels), and zeros in its uniform blocks. */
+  private blanks(name: string): { binds: Draw['binds']; instances: number | undefined } {
+    const gl = this.gl, p = programs()[name], prog = this.programs.link(name).prog, binds: Draw['binds'] = {};
     this.blank ??= { flat: this.texture('blank', 1, 1, 'rgba8unorm') as WebGl2Texture, array: this.texture('blank', 1, 1, 'rgba8unorm', 2) as WebGl2Texture };
     for (const [glName, b] of Object.entries(p.binds)) {
       if ('uniform' in b) {
@@ -352,18 +396,7 @@ class WebGl2 implements Back {
         if (b.sampler) binds[b.sampler[1]] = 'mip';
       }
     }
-    const instances = p.vertex.includes('gl_InstanceID') ? 1 : undefined;
-    for (const format of WARM_TARGETS) {
-      const key = `${format}x${p.targets}`;
-      let targets = this.warmTargets.get(key);
-      if (!targets) { targets = Array.from({ length: p.targets }, () => this.texture('warm', 1, 1, format, 1, 1, true) as WebGl2Texture); this.warmTargets.set(key, targets); }
-      for (const blend of [false, true]) {
-        const pass = this.pass(targets);
-        pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, blend);
-        pass.end();
-      }
-    }
-    spend('programs', performance.now() - began);
+    return { binds, instances: p.vertex.includes('gl_InstanceID') ? 1 : undefined };
   }
 
   /** Bind `data` as the uniform block of binding `n` (none: no program reads a uniform block there). */
@@ -376,8 +409,6 @@ class WebGl2 implements Back {
   }
 }
 
-/** The formats of the textures the page draws into besides the canvas (rgba8: the plates, the marks, the fire; sRGB: the meteor's clouds): a program warmed is drawn into each. */
-const WARM_TARGETS: Format[] = ['rgba8unorm', 'rgba8unorm-srgb'];
 /** How long a page that draws no frames (a hidden one) waits to look at its fences, ms. */
 const HIDDEN_LOOK_MS = 250;
 /** Nanoseconds in a millisecond (the card's timer counts nanoseconds). */

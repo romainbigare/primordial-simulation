@@ -61,7 +61,8 @@ pub extern "C" fn squares() -> *const u8 {
 }
 
 /// The cells' table made with the last frame, handed over once, 32-bit words little-endian: the melting point of the
-/// frozen cover (f32), the kinds a cell holds, the cells, the ponds (u32), each pond's level then its fetch (f32), the
+/// frozen cover (f32), the kinds a cell holds, the cells, the ponds (u32), the sun's height at noon in the month (f32,
+/// radians), each pond's level then its fetch (f32), the
 /// first `view::ROW` numbers of every cell's row (f32), the count of the cells whose rows past them the page does not
 /// hold as they are (u32), those cells (u32), and their rows past the first numbers (f32), one after the other. The page
 /// holds the table of the frame before (`Live::held`): a cell's cover is sent when it differs from it
@@ -76,8 +77,8 @@ pub extern "C" fn table(whole: u32) -> *const u8 {
             None => (0..n as u32).collect(),
         };
         let mut words =
-            Vec::with_capacity(5 + 2 * rows.ponds.len() + n * view::ROW + changed.len() * (1 + view::Rows::row_len(rows.kinds)));
-        words.extend([rows.melt.to_bits(), rows.kinds as u32, n as u32, rows.ponds.len() as u32]);
+            Vec::with_capacity(6 + 2 * rows.ponds.len() + n * view::ROW + changed.len() * (1 + view::Rows::row_len(rows.kinds)));
+        words.extend([rows.melt.to_bits(), rows.kinds as u32, n as u32, rows.ponds.len() as u32, rows.sun.to_bits()]);
         words.extend(rows.ponds.iter().chain(&rows.fetch).map(|v| v.to_bits()));
         words.extend((0..n).flat_map(|i| &rows.cell(i)[..view::ROW]).map(|v| v.to_bits()));
         words.push(changed.len() as u32);

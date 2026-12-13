@@ -9,6 +9,7 @@ use pcore::inside::Means;
 use pcore::space::network::NONE;
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
+use std::f64::consts::FRAC_PI_2;
 use tape::{cover_melt, frame, pixels, Ctx};
 
 words! {
@@ -22,11 +23,25 @@ pub const ROW: usize = RowWord::NAMES.len();
 /// soaked ground rather than water.
 const DRY_M: f64 = 0.1;
 
+/// The latitude the sun is taken at for every world, degrees: a mid-high one, so that its shadows run long in winter and
+/// short in summer. The page draws no world's own sun.
+const SUN_LATITUDE: f64 = 51.5;
+
+/// The sun's height at noon in the month world `w` stands in, radians: 90 degrees less `SUN_LATITUDE` plus the declination
+/// at the month's middle, on the world's own tilt (`flow::declination`; the year starts at the north's midwinter).
+fn sun_elevation(w: &World) -> f64 {
+    let (months, calendar) = (w.cfg.months_per_year as u64, w.cfg.calendar());
+    let middle = ((calendar.months(w.time) % months) as f64 + 0.5) / months as f64;
+    FRAC_PI_2 - SUN_LATITUDE.to_radians() + pcore::flow::declination(w.cfg.tilt, middle)
+}
+
 /// One frame's table (`Table::frame`): the melting point of the frozen cover, K; the kinds of cover a cell holds; the
-/// rows of the cells, `Rows::row_len` f32 numbers each, one after the other; and each pond's level, m, and fetch, m.
+/// rows of the cells, `Rows::row_len` f32 numbers each, one after the other; each pond's level, m, and fetch, m; and the
+/// sun's height at noon in the frame's month, radians (`sun_elevation`).
 #[derive(PartialEq)]
 pub struct Rows {
     pub melt: f32,
+    pub sun: f32,
     pub kinds: usize,
     pub cells: Vec<f32>,
     pub ponds: Vec<f32>,
@@ -159,7 +174,7 @@ impl Table {
     }
 
     /// The present state of world `w` as one tape frame, as a tape would keep it (`frame`), and its table (`Rows`), made
-    /// as f32 at once: the melting point of the frozen cover, K (`cover_melt`), then for each cell its row (`Rows::row_len`:
+    /// as f32 at once: the melting point of the frozen cover, K (`cover_melt`), the sun's height (`sun_elevation`), then for each cell its row (`Rows::row_len`:
     /// `ROW` numbers, `row`; the kinds of cover, `stands::rows`, `stands::kinds` × `KIND_ROW`; the places of its patches,
     /// `stands::places`, `PLACE_ROW`; the dead walls standing on its patches, `stands::dead`, `DEAD_ROW`), then the level
     /// of each pond of the terrain's samples, m (`World::pond_levels`: NaN where no body holds it, or where its body holds
@@ -187,6 +202,7 @@ impl Table {
             bytes,
             Rows {
                 melt: cover_melt(w) as f32,
+                sun: sun_elevation(w) as f32,
                 kinds,
                 cells,
                 ponds: ponds.iter().map(|&l| l as f32).collect(),
@@ -261,4 +277,25 @@ fn ponds_drawn(w: &World) -> (Vec<f64>, Vec<f64>) {
 /// liquid (none for a world just read, till its month's start finds it).
 pub(crate) fn drawn_levels(w: &World) -> Option<Vec<f64>> {
     (!w.pools().is_empty()).then(|| ponds_drawn(w).0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The noon sun at a mid-high latitude stands low in the first month of the year (from the north's midwinter), high in
+    /// the sixth, and a month is one sun.
+    #[test]
+    fn the_sun_stands_low_in_winter_and_high_in_summer() {
+        let mut w = worldgen::testkit::small_world();
+        let month = w.cfg.calendar().month;
+        let at = |w: &mut World, m: u64, day: u64| {
+            w.time = m * month + day * w.cfg.calendar().day;
+            sun_elevation(w).to_degrees()
+        };
+        let (january, june) = (at(&mut w, 0, 0), at(&mut w, 5, 0));
+        assert!((january - 16.0).abs() < 1.0, "{january}");
+        assert!((june - 61.0).abs() < 1.0, "{june}");
+        assert_eq!(at(&mut w, 5, 17), june);
+    }
 }

@@ -24,7 +24,7 @@ declare const ANIMALS: { entries: { length_m: number }[] };
 /** The poses by name. */
 const POSES: Record<PoseName, Pose> = { stand: Pose.Stand, head_down: Pose.HeadDown, walk: Pose.Walk, run: Pose.Run, lie: Pose.Lie, dead: Pose.Dead };
 /** The height of a made-up body's hip over its length (the core's `stand_lengths`, `docs/numbers.md`). */
-const HIP_LENGTHS = 2;
+export const HIP_LENGTHS = 2;
 /** A directly given body's key holds for this long, s: past any film. */
 const HOLD_S = 1e5;
 /** The ids of the bodies given directly are under this; those of the planner's herds are over it. */
@@ -77,12 +77,12 @@ class SceneSource implements LiveSource {
 }
 
 /** The bench's view of the map for the sprite layer: the whole of it, flat and dry, the bodies showing fully. */
-class BenchHost implements SpriteHost {
+export class BenchHost implements SpriteHost {
   private readonly ctx: BenchCtx;
   constructor(ctx: BenchCtx) { this.ctx = ctx; }
 
   frame(f: LiveFrame): SpriteView | null {
-    const { gpu } = f, ctx = this.ctx, v = herdView(f, ctx.map, groundDetail(gpu), ctx.animals.texture(gpu), ctx.animals.lookup(gpu));
+    const { gpu } = f, ctx = this.ctx, sprites = ctx.animals.texture(gpu), cells = ctx.animals.lookup(gpu), v = sprites && cells && herdView(f, ctx.map, groundDetail(gpu), sprites, cells);
     if (!v) return null;
     const side = ctx.map.cell_m;
     return { herd: v, laws: flatLand(gpu, ctx.map), meta: ctx.map, slope: 1, alpha: 1, nowS: f.moment.ms / 1000, worldS: 0, box: [0, 0, ctx.map.w * side, ctx.map.h * side] };
@@ -91,10 +91,11 @@ class BenchHost implements SpriteHost {
   unread(): boolean { return false; }
 }
 
-class Members implements BenchLive {
+/** A sprite layer over flat ground that draws `sources`; the camera follows `follow` where the scene asks. */
+export class Members implements BenchLive {
   private readonly layer: SpriteLayer;
-  constructor(ctx: BenchCtx, given: Given[], refs: BodyRef[], private follow: ((t: number) => [number, number]) | null) {
-    this.layer = new SpriteLayer([new SceneSource(ctx, given, refs)], false, new BenchHost(ctx), ctx.animals);
+  constructor(ctx: BenchCtx, sources: LiveSource[], private follow: ((t: number) => [number, number]) | null) {
+    this.layer = new SpriteLayer(sources, false, new BenchHost(ctx), ctx.animals);
   }
 
   follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }
@@ -110,6 +111,6 @@ export const members: BenchLayer = {
   fill(scene, ctx) {
     if (!scene.bodies?.length && !scene.herds?.length) return null;
     const { given, refs, follow } = bodiesOf(scene, ctx);
-    return new Members(ctx, given, refs, follow);
+    return new Members(ctx, [new SceneSource(ctx, given, refs)], follow);
   },
 };

@@ -96,7 +96,7 @@ test('a new origin changes every row; a line of segments takes its rows in order
 });
 
 // The layer on a card that counts what it is asked: the rules of speed (plan 4.10) as counts.
-const layer = new Function('matchMedia', `${['cost', 'layout', 'between', 'gpu', 'live-time', 'live-rows', 'row-sync', 'view-rest', 'live-lod', 'live-view', 'animal-view', 'line-list', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }));
+const layer = new Function('matchMedia', 'document', `${['cost', 'layout', 'scene-clock', 'between', 'gpu', 'live-time', 'live-rows', 'row-sync', 'view-rest', 'live-lod', 'live-view', 'animal-view', 'line-list', 'lines'].map(plain).join('\n')}\nreturn { Lines, between, AnimalView };`)(() => ({ matches: false }), { hidden: false, addEventListener: () => {} });
 
 /** A card that counts the textures made and the bytes written into them. */
 function card() {

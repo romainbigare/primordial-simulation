@@ -60,3 +60,28 @@ test('stale marks the whole plates under a rectangle, and only those', () => {
   assert.ok(!store.fresh(at(1), 1, 0) && store.fresh(at(0), 1, 0));
   assert.equal(store.stale(g, null).length, 3);
 });
+
+test('carry makes the whole plates outside a rectangle the same plates of the next version, and they live as long as it does', () => {
+  const g = worldOf(32), store = storeOf(4), slots = fill(store, 3);
+  const [x0, y0, x1, y1] = P.squaresOfPlate(g, at(1));
+  store.carry(g, [x0 + 0.1, y0 + 0.1, x1 - 0.1, y1 - 0.1], 1, 2);
+  assert.equal(store.best(at(0), 2), slots[0]);
+  assert.equal(store.best(at(2), 2), slots[2]);
+  assert.equal(store.best(at(1), 2), null, 'the plate under the rectangle is drawn again');
+  assert.equal(store.best(at(0), 1), slots[0], 'the version before shows it as before');
+  store.retire(2);
+  assert.equal(store.best(at(0), 2), slots[0], 'retiring the version before gives up none of the carried');
+  assert.equal(store.best(at(1), 1), null);
+});
+
+test('a plate in hand when its assets are outgrown comes whole stale, so it is drawn again', () => {
+  const store = storeOf(3), other = fill(store, 1, 1)[0], slot = store.take(at(7), 1, 4, 1);
+  store.outgrow(s => s.assets < 8);
+  store.whole(slot);
+  assert.equal(store.slot(slot).assets, P.STALE_ASSETS);
+  assert.equal(store.slot(other).assets, P.STALE_ASSETS);
+  const fresh = store.take(at(5), 1, 8, 1);
+  store.outgrow(s => s.assets < 8);
+  store.whole(fresh);
+  assert.equal(store.slot(fresh).assets, 8, 'assets that are large enough stay');
+});

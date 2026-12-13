@@ -78,19 +78,21 @@ export const slots = new CoverSlots();
 /** The animals' state the layers share: the trails, the kills' scenes and the animal view (which look the animals have). */
 export const trailBook = new TrailBook(), chases = new Chases(), animalView = new AnimalView();
 /** Fire on the live map: its scars, flames and smoke. */
-export const fire = new Fire(trailBook);
+export const fire = new Fire();
 map.fire = fire;
-trailBook.changed = () => map.stale(null, false);
+map.trails = trailBook;
+trailBook.changed = squares => map.stale(squares, false);
+fire.swept = squares => map.swept(squares);
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
-fire.played = begun => { if (!begun) repaint(); map.stale(null, false); };
+fire.played = begun => { if (!begun) repaint(); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
-export const vegetation = new Vegetation(fire);
+export const vegetation = new Vegetation(fire, trailBook);
 /** The animals' sprites on the card, and the animals over the map (the takers of the core's frames) that the sprite layer draws them as. */
 export const animals = new AnimalStore(() => map.wake());
 export const walkSource = new WalkSource(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)), animals, () => page.land, () => vegetation.cover()?.field ?? null);
 /** The signs of the herds the card draws over the map (badges, rings: signs.ts), and the herds and trails marked by hand (herd-set.ts). */
-export const signs = new Signs(() => map.wake());
+export const signs = new Signs(() => map.wake(), () => map.restStepMs);
 /** The treks and the paths, white lines over the map (lines.ts). */
 export const lines = new Lines(animalView, () => map.wake());
 /** The treks of fast play (treks.ts): their lines are put in the lines' layer, their riders are rows of the signs. */

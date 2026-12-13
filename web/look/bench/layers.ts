@@ -10,12 +10,16 @@ import type { Scene } from './scene';
 import { gpuLayers } from './gpu-layers';
 import { lines } from './lines';
 import { members } from './members';
+import { people } from './people';
 import { plates } from './plates';
 import { signs } from './signs';
 import { treks } from './treks';
 
 /** What a layer is made with: the bench's GPU, its map, the scene's origin on it (m), the real time the scene starts at (s), and the animals' sprites it draws. */
 export interface BenchCtx { gpu: Gpu; map: HerdMap; origin: [number, number]; clockS: number; animals: AnimalStore }
+
+/** The ms of a frame a step of the bench's page thread may take: the page's target at rest (job-budget.ts). */
+export const STEP_MS = 10;
 
 /** What a bench layer needs of the map: nothing moves, nothing is due (the bench draws a picture when it is asked to). */
 export const STILL: LiveNeed = { moves: false, nextMs: Infinity };
@@ -42,4 +46,4 @@ export interface BenchLayer {
 }
 
 /** The layers, first drawn first. */
-export const LAYERS: BenchLayer[] = [plates, members, lines, signs, treks, gpuLayers];
+export const LAYERS: BenchLayer[] = [plates, members, people, lines, signs, treks, gpuLayers];

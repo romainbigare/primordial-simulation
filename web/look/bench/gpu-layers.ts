@@ -4,6 +4,7 @@
 // The draw is a program of its own (not a page's), added to the page's table here. A wrong byte or a call too many throws, which the bench says;
 // the numbers are said once on the page's console as `gpu-layers: ...`.
 import { HeldGpu, Program, Target, Texture, programs } from '../../src/gpu';
+import { USES, type Use } from '../../src/gpu-uses';
 import { BenchCtx, BenchLayer, BenchLive, STILL } from './layers';
 import type { LiveNeed } from '../../src/live-pass';
 
@@ -20,8 +21,10 @@ const PROGRAM: Program = {
   vertex: '#version 300 es\nvoid main() { gl_Position = vec4(float(gl_VertexID & 1) * 2.0 - 1.0, float(gl_VertexID >> 1) * 2.0 - 1.0, 0.0, 1.0); }',
   fragment: '#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 a;\nlayout(location = 1) out vec4 b;\nlayout(location = 2) out vec4 c;\n'
     + 'void main() { a = vec4(1.0, 0.0, 0.0, 1.0); b = vec4(0.0, 1.0, 0.0, 1.0); c = vec4(0.0, 0.0, 1.0, 1.0); }',
-  binds: {}, targets: 3,
+  binds: {},
 };
+/** The ways it is drawn (gpu-uses.ts): into three layers at once, into one layer alone, and into a texture with blending. */
+const USED: Use[] = [{ to: 'rgba8unorm', n: 3, blend: false }, { to: 'rgba8unorm', n: 1, blend: false }, { to: 'rgba8unorm', n: 1, blend: true }];
 
 type Rgba = [number, number, number, number];
 const RED: Rgba = [255, 0, 0, 255], GREEN: Rgba = [0, 255, 0, 255], BLUE: Rgba = [0, 0, 255, 255], YELLOW: Rgba = [255, 255, 0, 255];
@@ -125,6 +128,7 @@ export const gpuLayers: BenchLayer = {
   fill(scene, ctx: BenchCtx) {
     if (scene.name !== NAME) return null;
     programs()[NAME] = PROGRAM;
+    USES[NAME] = USED;
     countSyncCalls();
     return new GpuLayersCheck(ctx.gpu as HeldGpu);
   },

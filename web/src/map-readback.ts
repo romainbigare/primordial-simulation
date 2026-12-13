@@ -67,10 +67,6 @@ export function groundWindow(st: MapState, rect: [number, number, number, number
   return got;
 }
 
-  /** Have the ground window's program made (it is large: a card may take seconds to make it), so the first window comes the
-   * moment one is asked for. Called as soon as a tool that draws waves is on. */
-export function warmGroundWindow(st: MapState): void { if (!st.warming.includes('shore')) st.warming.push('shore'); }
-
 /** The page of the ground a window of `rect` (m: west, north, width, height) is read through: at the depth whose texel is no larger
  * than the window's own, under the squares it holds. */
 function windowPage(st: MapState, rect: GroundWindow['rect'], n: number): Page {

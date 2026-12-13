@@ -45,6 +45,9 @@ const WISPS = 0.25; const WISP_M = 1.5;
 // The crust between is dark (`HOT_CRUST` of the map covered by it where the ground is hottest). Cracks pulse; they
 // wander and open in stretches (`HOT_WANDER`, `HOT_OPEN_STEP`).
 const HOT_NETS = 4; const HOT_NET_M = 0.4; const HOT_NET_STEP = 7.0; const HOT_CRACK_W = 0.06; const HOT_CRACK_MOST_M = 0.25;
+// The land a burn's front crossed since the plates shown were drawn lies under a thin veil of char, `VEIL` of it at most, till the
+// plates are drawn again: the veil is the burnt share now less the burnt share the plates show (one arrival, fire_burn.wgsl `burn_by`).
+const VEIL = 0.6;
 const HOT_CRACK_PX = 1.2; const HOT_DEEP = 0.12; const HOT_CRUST = 0.7; const HOT_AMBIENT = 0.7; const HOT_AMBIENT_GAIN = 0.2;
 // The far glow is broken: it shows through the crust in patches `HOT_PATCH_M` across (`HOT_PATCH_NOISE`), the crust's gaps,
 // and keeps `HOT_PATCH_FLOOR` of itself between them, so a hot floor is dark with glowing places, not uniformly red.
@@ -292,6 +295,10 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     light += vec4f(HOT_GAIN * hot_cracks(at, e, time, hot) * mix(HOT_BARE_GLOW, 1.0, ground_hot.y), 0.0);
     let crust = HOT_CRUST * mix(HOT_BARE_CRUST, 1.0, ground_hot.y) * min(2.0 * hot, 1.0);
     plume += (1.0 - plume.a) * vec4f(CHAR * crust, crust);
+  }
+  if (abs(b.inside) < 1e8) {
+    let veil = VEIL * max(burnt_by(b) - burnt_by(burn_at_ground(at, max(e, FRONT_SMOOTH * longest))), 0.0);
+    plume += (1.0 - plume.a) * vec4f(CHAR * veil, veil);
   }
   // Thin wisps of smoke rise from the embers up close: `WISPS` of a veil as far as the embers glow, in billows
   // `WISP_M` across drifting with the wind and rising (smouldering gives a thin white smoke: from memory).

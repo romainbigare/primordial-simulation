@@ -58,7 +58,12 @@ export class ProgramLinker {
   /** The context was lost: nothing made is kept. */
   clear(): void { this.linked.clear(); this.built.clear(); this.warming.clear(); }
 
-  warm(name: string, first: boolean): void { this.warming.ask(name, first); }
+  /** Ask for program `name` to be made ahead: sent to compile and link at once, so all those asked are made together (the card links them in parallel), then set up and drawn once each
+   * in the order asked (`Warming`). */
+  warm(name: string, first: boolean): void {
+    if (!this.linked.has(name) && !this.built.has(name)) this.build(name);
+    this.warming.ask(name, first);
+  }
   /** (Only what is set up: whether one sent is done is asked by `makeAhead` alone, as each such question waits on WebKit
    * for the program to be made.) */
   ready(name: string): boolean { return this.linked.has(name); }
@@ -117,10 +122,10 @@ export class ProgramLinker {
     return l;
   }
 
-  /** Make program `name` ahead (`warm`): sent to compile and link, then set up once the browser says it is done
+  /** Make program `name` ahead (`warm`), sent already: set up once the browser says it is done
    * (`KHR_parallel_shader_compile`); where it cannot say, set up when the page is idle (which waits for it then). */
   private makeAhead(name: string): Promise<void> {
-    const b = this.build(name), gl = this.gl, parallel = this.parallel;
+    const b = this.built.get(name) ?? this.build(name), gl = this.gl, parallel = this.parallel;
     return new Promise(done => {
       const look = () => {
         if (gl.isContextLost() || this.built.get(name) !== b) return done();

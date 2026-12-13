@@ -5,7 +5,11 @@
 // ash on the land burnt of its square, kg/m² (the square's own, not blended with the squares about it), its flare, the
 // depth of its flaming band, m, and the heat of its embers (1 fresh, cooling to 0: burns.ts `heat`).
 struct BurnAt { inside: f32, soft: f32, live: f32, length: f32, age: f32, crown: f32, ash: f32, flare: f32, band: f32, heat: f32 }
-fn burn_at(at: vec2f, e: f32) -> BurnAt {
+fn burn_at(at: vec2f, e: f32) -> BurnAt { return burn_by(at, e, false); }
+// The same burn as the plates shown were drawn of it: the front where it stood when their version began (the one arrival, `burn_time`
+// and the ragged edge, read at the reach the plates were drawn at). Where the plates are drawn it is `burn_at`.
+fn burn_at_ground(at: vec2f, e: f32) -> BurnAt { return burn_by(at, e, true); }
+fn burn_by(at: vec2f, e: f32, ground: bool) -> BurnAt {
   var out = BurnAt(-1e9, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   // (No burn lies on the four squares about the point: none is read.)
   if (fire.map.x <= 0.0 || dot(fire_plane(3, at), vec4f(1.0)) <= 0.0) { return out; }
@@ -28,7 +32,8 @@ fn burn_at(at: vec2f, e: f32) -> BurnAt {
     let t = limits[k];
     if (t <= 0.0) { continue; }
     let play = fire.burns[k * BURN_VEC4S + 1];
-    let limit = min(play.x, t);
+    let reach = select(play.x, fire.burns[k * BURN_VEC4S + 3 + SEEDS / 2].y, ground);
+    let limit = min(reach, t);
     let scale = BURN_RAGGED * max(limit, BURN_RAGGED_LEAST_M);
     let inside = limit - burn_time(k, at) - scale * n.x;
     let more = fire.burns[k * BURN_VEC4S + 2];

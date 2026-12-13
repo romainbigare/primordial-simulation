@@ -2,17 +2,18 @@
 // texture of four planes (web/shaders/lib/fire.wgsl): the burn scars and the cured grass on the ground (land.wgsl,
 // lib/burn.wgsl), the flames and the smoke over the plants (flames.wgsl, over the squares that burn and the smoke's reach),
 // and the burns of god mode laid about their strikes (burns.ts). Where no fire is known the ground reads none of it
-// (`groundBinds`).
+// (`groundBinds`). A plate reads a burn's front at its moment's `fireMs` (its version's), the flames at the scene time now, and draw
+// as a thin veil what the front crossed in between (`grounded`); the squares the front sweeps are told to the ground's catch-up (`swept`).
 import { World, YEAR_MONTHS, decode } from './data';
 import { AGE_SLACK, BURNS, BURN_VEC4S, Burns } from './burns';
 import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
 import { half } from './canopy';
 import type { MapLook } from './field-window';
-import { between } from './between';
+import { type Moment, between } from './between';
 import { scene } from './scene-clock';
-import type { TrailBook } from './trail-book';
-import { BIND, TRAIL_SEGS } from './layout';
-import { TIME_WRAP_S } from './brush-overlay';
+import { BIND } from './layout';
+import { liveS } from './live-time';
+import type { Squares } from './plate-grid';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -44,8 +45,8 @@ const SMOKE_PER_SQUARE = 8;
 const FIRE_PLANES = 4;
 /** The format of the smoke's texture: four bytes (lib/smoke.wgsl `smoke_packed`). */
 const SMOKE_FORMAT = 'rgba8unorm';
-/** Of the uniforms of fire.wgsl (`Fire`), four-wide members: two, then the burns', then the trails' (their count, then two a segment: trail-book.ts). */
-const FIRE_VEC4S = 2 + BURNS * BURN_VEC4S + 1 + 2 * TRAIL_SEGS;
+/** Of the uniforms of fire.wgsl (`Fire`), four-wide members: two, then the burns'. */
+const FIRE_VEC4S = 2 + BURNS * BURN_VEC4S;
 /** A burn's flames are at least this long where the core keeps none, m. */
 const BURN_FLAME_M = 1.5;
 
@@ -53,8 +54,6 @@ const BURN_FLAME_M = 1.5;
 export type Box = [number, number, number, number];
 
 export class Fire {
-  constructor(private trailBook: TrailBook) {}
-
   /** The planes of the latest frame as the GPU takes them, and the frame before's (`dataBefore`: what was `data` when the last
    * frame came; null: none known then, the planes of nothing): the texture holds the latest, then the frame before's, and
    * fire.wgsl blends the two by the share between the frames (between.ts). */
@@ -91,6 +90,10 @@ export class Fire {
   /** Told when a burn begins to play (true) and when one has played out or none could (false) (page-parts.ts: the plants it
    * held are let go, and the pictures about the view drawn again). */
   played: (begun: boolean) => void = () => {};
+  /** Told the box of squares a burn's play changed the ground on (the ground's catch-up, ground-catchup.ts). */
+  swept: (under: Squares) => void = () => {};
+  /** The scene time (ms) the fire of the plates shown stands at (null: none shown): the flames draw what the front crossed since as a veil. */
+  grounded: number | null = null;
 
   /** What fire did on world `w`'s squares, from its layers (none on a world whose tape has no fire). */
   set(w: World | null): void {
@@ -164,6 +167,7 @@ export class Fire {
       const damage = { crown: all > 0 ? crown / all : p.crown[sq], length: Math.max(all > 0 ? length / all : p.length[sq], BURN_FLAME_M) };
       const at: [number, number][] = seeds.length ? seeds : [[strike[0] * cellM, strike[1] * cellM]];
       this.burns.add(at, [p.east[sq], p.north[sq]], shares, damage, month, w, cellM, hot);
+      this.sweep(this.burns.newest(w));
     }
     this.put(...this.last);
     this.played(this.burns.playing());
@@ -178,9 +182,9 @@ export class Fire {
   /** Whether a burn is about to play or plays now. */
   playing(): boolean { return this.held || this.burns.playing(); }
 
-  /** What the plants' marks read of fire (`planeBinds`) by the scene clock, as text, but for the time
-   * itself (which only the flames read): the planes put and the burns of god mode as they stand. */
-  contents(share: number): string { return [this.written, ...this.burns.uniforms(scene.ms(), this.last[5], true), this.trailBook.contents(share)].join(); }
+  /** What the plants' marks read of fire (`planeBinds`) at moment `m`, as text, but for the time
+   * itself (which only the flames read): the planes put and the burns of god mode as they stand at its `fireMs`. */
+  contents(m: Moment): string { return [this.written, ...this.burns.uniforms(m.fireMs, this.last[5], m.fireMs, true)].join(); }
 
   /** The world stepped: the burns whose front is done have burnt out, and the fire shown is the core's own (each burn kept
    * still lies about its strike); a burn whose front still plays goes on over the frames of the months. */
@@ -192,9 +196,15 @@ export class Fire {
   /** While a burn plays or its hot ground cools, whether the map is to be drawn anew by the scene clock
    * (burns.ts): its front further on, its ground cooler; once one played out, `played` is told. */
   step(): boolean {
-    const { redraw, ended } = this.burns.step(scene.ms(), this.last[5]);
+    const [w, , cellM] = this.last, { redraw, ended, swept } = this.burns.step(scene.ms(), this.last[5], w, cellM);
+    this.sweep(swept);
     if (ended) this.played(false);
     return redraw;
+  }
+
+  /** Tell the catch-up of the squares of `box` and the squares about them that a square's numbers are blended into. */
+  private sweep(box: Squares | null): void {
+    if (box) this.swept([Math.max(box[0] - BLEND_SQUARES, 0), Math.max(box[1] - BLEND_SQUARES, 0), Math.min(box[2] + BLEND_SQUARES, this.last[0]), Math.min(box[3] + BLEND_SQUARES, this.last[1])]);
   }
 
   /** Work out the smoke of this frame on `gpu` once, before the map's pass (smoke.wgsl), once its program is made
@@ -209,15 +219,15 @@ export class Fire {
       this.smoke = gpu.texture('fire', w, h, SMOKE_FORMAT, 1, 1, true);
     }
     const p = gpu.pass(this.smoke);
-    p.draw('smoke', { rect: [0, 0, w, h], binds: this.binds(gpu, [0, 0, 0, 0, 0, 0, 0, 0], 0, 1)! }, false);
+    const now = between.live();
+    p.draw('smoke', { rect: [0, 0, w, h], binds: this.binds(gpu, now, now.fireMs)! }, false);
     p.end();
     this.smokeDue = false;
   }
 
-  /** The bindings fire.wgsl read on `gpu` for a draw of the Earth view
-   * whose pixels lie as `frame` says (field-window.ts `frameOf`), at time `now` (performance.now, ms); null when nothing of
+  /** The bindings fire.wgsl read on `gpu` for a draw at moment `m`, the burns' front reading as `m.fireMs` says and the plates' as at `groundMs`; null when nothing of
    * fire is known. */
-  binds(gpu: Gpu, frame: number[], now: number, share: number, px?: [number, number]): Draw['binds'] | null {
+  binds(gpu: Gpu, m: Moment, groundMs: number): Draw['binds'] | null {
     if (!this.data) return null;
     if (this.tex && (this.tex.w !== this.w || this.tex.h !== 2 * FIRE_PLANES * this.h)) { gpu.drop(this.tex); this.tex = null; }
     this.tex ??= gpu.texture('fire', this.w, 2 * FIRE_PLANES * this.h, 'rgba16float');
@@ -229,38 +239,26 @@ export class Fire {
       this.due = false;
     }
     const u = new Uniforms(FIRE_VEC4S).vec4(this.cellM, this.w, this.h)
-      .vec4((now / 1000) % TIME_WRAP_S, this.never, share);
-    const burns = this.burns.uniforms(scene.ms(), this.last[5]);
+      .vec4(liveS(m.ms), this.never, m.share);
+    const burns = this.burns.uniforms(m.fireMs, this.last[5], groundMs);
     for (let k = 0; k < burns.length; k += 4) u.vec4(...burns.slice(k, k + 4));
-    this.trails(u, frame, px, share);
     if (!this.noSmoke) { this.noSmoke = gpu.texture('fire', 1, 1, SMOKE_FORMAT); gpu.write(this.noSmoke, new Uint8Array(4)); }
     return { [BIND.fireTex]: this.tex, [BIND.fireSampler]: 'smooth', [BIND.fire]: u.buffer, [BIND.smokeTex]: this.smoke && !this.smokeDue ? this.smoke : this.noSmoke };
   }
 
   /** The bindings fire.wgsl reads on `gpu` in the ground's draws (land.wgsl, lib/burn.wgsl), as `binds`; where no fire
    * is known, or in a layer's view, a texture of one texel and squares of side 0: the ground reads none of it. */
-  groundBinds(gpu: Gpu, look: MapLook, frame: number[], now: number, share: number, px: [number, number]): Draw['binds'] {
-    return this.planeBinds(gpu, look.mode === 'layer' ? null : frame, now, share, px);
+  groundBinds(gpu: Gpu, look: MapLook, m: Moment): Draw['binds'] {
+    return this.planeBinds(gpu, look.mode !== 'layer', m);
   }
 
-  /** The bindings fire.wgsl reads on `gpu` in a draw whose pixels lie as `frame` says (field-window.ts `frameOf`; a
-   * draw that reads only `fire_at`, the plants' marks, gives none it reads), as `groundBinds`; null: none of fire. */
-  planeBinds(gpu: Gpu, frame: number[] | null, now: number, share: number, px?: [number, number]): Draw['binds'] {
-    const b = frame ? this.binds(gpu, frame, now, share, px) : null;
+  /** The bindings fire.wgsl reads on `gpu` at moment `m` in a draw of a plate's ground or marks, as `groundBinds` (the burns' front at the plates' own time: `m.fireMs`);
+   * where `on` is false, or no fire is known: none of fire. */
+  planeBinds(gpu: Gpu, on: boolean, m: Moment): Draw['binds'] {
+    const b = on ? this.binds(gpu, m, m.fireMs) : null;
     if (b) return { [BIND.fireTex]: b[BIND.fireTex], [BIND.fireSampler]: b[BIND.fireSampler], [BIND.fire]: b[BIND.fire] };
     const u = new Uniforms(FIRE_VEC4S).vec4(0, 1, 1).vec4(0, 0, 1);
-    if (frame) {
-      for (let k = 0; k < BURNS * BURN_VEC4S; k++) u.vec4();
-      this.trails(u, frame, px, share);
-    }
     return { [BIND.fireTex]: this.none(gpu), [BIND.fireSampler]: 'smooth', [BIND.fire]: u.buffer };
-  }
-
-  /** The trails' vec4s (trail-book.ts) into the uniforms `u`, after the burns' (none where the view's size, `px`, is not given). */
-  private trails(u: Uniforms, frame: number[], px: [number, number] | undefined, share: number): void {
-    if (!px) return;
-    const t = this.trailBook.uniforms(frame, px, share);
-    for (let k = 0; k < t.length; k += 4) u.vec4(...t.slice(k, k + 4));
   }
 
   /** A texture of one texel of nothing, where no fire is known. */

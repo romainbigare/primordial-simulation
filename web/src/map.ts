@@ -4,13 +4,14 @@
 // The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines
 // of latitude, the squares under the pointer and picked, and the scale bar.
 // This file is the map's public face; its parts are `map-*.ts` (map-state.ts says what each holds, map-frame.ts how a frame goes).
-import { HeldGpu, openGpu } from './gpu';
+import { Gpu, HeldGpu, openGpu } from './gpu';
 import { schedule } from './schedule';
 import { between } from './between';
 import { Fields } from './fields';
 import { MapLook } from './field-window';
 import { Land } from './land';
 import type { Fire } from './fire';
+import type { TrailBook } from './trail-book';
 import type { LivePass } from './live-pass';
 import { detailComing, detailLost, sendDetail } from './detail';
 import { Gesture } from './gesture';
@@ -19,14 +20,14 @@ import { cellsInView } from './plate-choice';
 import { type Squares, levelsAt, texelM } from './plate-grid';
 import { MapState } from './map-state';
 import { draw } from './map-frame';
-import { betweenSoon, waterLive } from './map-clock';
+import { betweenSoon, releaseGenerations, screenMs, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
 import { lightWater } from './map-jobs';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
-import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
+import { composedPicture, groundWindow } from './map-readback';
 import { current, gridFor, screenOf, staleByDetail } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 import { drain, type Steps } from './month-stage';
@@ -34,10 +35,12 @@ import { drain, type Steps } from './month-stage';
 export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 
 /** The programs a view of a live world draws (the backdrop, the plates and their trees' depth, the live map, the plants' marks
- * over it, the animals, the signs over them, the moving water's light), made from the page's start in this order, one a job,
- * while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
- * meanwhile). The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'plate_copy', 'touch_layers', 'lines', 'signs'];
+ * over it, the animals, the signs over them, the moving water's light), all asked when the card opens, in this order, one at a time in the
+ * background (`Gpu.warm`), while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
+ * meanwhile). The two that read a texture once (`HeldGpu.touch`) come first: a texture made after they are ready is read when it is empty,
+ * before any real draw reads it. Then the programs the first plates need, then the rest. The god tools' are made when first used. */
+const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs'];
+const warmLive = (gpu: Gpu): void => LIVE_PROGRAMS.forEach(name => gpu.warm(name));
 
 export class MapView {
   private readonly st: MapState;
@@ -59,17 +62,17 @@ export class MapView {
     between.paced = () => betweenSoon(st);
     document.addEventListener('visibilitychange', () => betweenSoon(st));
     const restored = () => {
-      st.store.clear(); st.versions.lost();
+      st.store.clear(); st.versions.lost(); releaseGenerations(st);
       st.job = null; st.drawing = null; st.plan = null; st.planDue = true; st.pins.clear();
       st.beat.clear(); st.arrays?.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
-      st.warming = [...LIVE_PROGRAMS];
+      if (st.gpu) warmLive(st.gpu);
       st.invalidate();
     };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       st.gpu = g;
       if (g) {
         st.openArrays(g);
-        st.warming = [...LIVE_PROGRAMS];
+        warmLive(g);
         // A new set of the ground's detail is whole: the plates whose texel needs it are drawn again (an asset: shown at once).
         sendDetail(g, () => { staleByDetail(st); st.planDue = true; st.invalidate(); }, () => st.redraw());
       }
@@ -96,6 +99,8 @@ export class MapView {
   get live(): LivePass { return this.st.live; }
   /** Fire on the live map (null: none drawn). */
   set fire(f: Fire | null) { this.st.fire = f; }
+  /** The trails the animals wear into the ground (null: none drawn). */
+  set trails(t: TrailBook | null) { this.st.trails = t; }
   set overlay(f: MapState['overlay']) { this.st.overlay = f; }
   /** A tool that paints with the pointer (god mode): see `MapState.paint`. */
   set paint(p: MapState['paint']) { this.st.paint = p; }
@@ -174,11 +179,11 @@ export class MapView {
   /** The place under css px (x, y) of the map's canvas, squares. */
   placeAt(x: number, y: number): [number, number] { return placeUnder(this.st, x, y); }
 
+  /** The ms of the page's thread a step of a stage may take at rest (job-budget.ts `targetMs`). */
+  get restStepMs(): number { return this.st.budget.targetMs(false); }
+
   /** The time the card takes to draw plates for the whole screen, ms (0: none timed). */
-  get screenMs(): number {
-    const st = this.st, g = st.grid;
-    return g ? st.budget.screenMs(levelsAt(g, st.cam.s * st.drawnDpr()).fine, st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
-  }
+  get screenMs(): number { return screenMs(this.st); }
 
   /** The metres a css pixel takes nearest at or below `mpp` at which the map shows plates texel for texel, so a picture of it
    * is not resampled (a drawn pixel takes a plate's texel, `MOST_DRAWN_PX` of them a css pixel on a dense screen). */
@@ -234,6 +239,12 @@ export class MapView {
     st.invalidate();
   }
 
+  /** An event changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */
+  swept(under: Squares): void {
+    this.st.catchup.swept(under);
+    this.st.invalidate();
+  }
+
   /** What a live layer needs changed (a course began, signs were laid): the map is composed, which asks every layer again, and the one timer looks at what is wanted of it. */
   wake(): void { this.st.invalidate(); }
 
@@ -257,7 +268,7 @@ export class MapView {
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
       ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
-      ['plate drawing', st.drawing !== null], ['programs', st.warming.length > 0], ['detail', detailComing()],
+      ['plate drawing', st.drawing !== null], ['detail', detailComing()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id))],
     ];
@@ -278,11 +289,11 @@ export class MapView {
   gauges(): PlateGauges | null { return gaugesOf(this.st, this.unsettled()); }
 
   /** Whether the programs of the live map are made and a version is shown. */
-  programsMade(): boolean { return this.st.versions.shown !== null && !this.st.warming.length && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }
+  programsMade(): boolean { return this.st.versions.shown !== null && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }
 
   /** The ground look's accessor for what draws over the map on a GPU of its own (the waves): see `groundWindow`. */
   groundWindow(rect: [number, number, number, number], n: number): GroundWindow | null { return groundWindow(this.st, rect, n); }
 
   /** Have the ground window's program made, as soon as a tool that draws waves is on. */
-  warmGroundWindow(): void { warmGroundWindow(this.st); }
+  warmGroundWindow(): void { this.st.gpu?.warm('shore'); }
 }

@@ -8,17 +8,19 @@ import { FieldWindow, MapLook } from './field-window';
 import { Land } from './land';
 import { LivePass } from './live-pass';
 import type { Fire } from './fire';
+import type { TrailBook } from './trail-book';
 import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
 import { type Grid, type PlateAt, type Squares } from './plate-grid';
 import { PlateStore, placeKey } from './plate-store';
 import { JobBudget } from './job-budget';
-import { MonthStage } from './month-stage';
+import { Stage } from './month-stage';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
 import type { PlateDrawing } from './plate-draw';
 import { Versions } from './map-version';
+import { Catchup } from './ground-catchup';
 import type { Job } from './map-jobs';
 import type { Plan } from './map-plan';
 import type { GpuLayer, GroundWindow, View } from './map-types';
@@ -45,6 +47,8 @@ export class MapState {
   readonly live = new LivePass();
   /** Fire on the live map (null: none drawn). */
   fire: Fire | null = null;
+  /** The trails the ground wears (null: none drawn). */
+  trails: TrailBook | null = null;
   overlay: ((ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number) => void) | null = null;
   /** A tool that paints with the pointer (god mode): told where a press of the main button starts (squares), true
    * takes the press and its drag in place of a pan; then told of each move and of the end. A second finger, or another
@@ -113,7 +117,7 @@ export class MapState {
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
   /** The month's frame being made in steps, before it is published (month-stage.ts). */
-  readonly month = new MonthStage();
+  readonly month = new Stage();
   /** The versions of the world the plates are of (map-version.ts). */
   readonly versions = new Versions();
   /** The keys (`placeKey`) of the plates the screen shows from and keeps, for each version alive (map-plan.ts). */
@@ -123,8 +127,6 @@ export class MapState {
   /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */
   job: Job | null = null;
   drawing: PlateDrawing | null = null;
-  /** The programs asked to be made by jobs, in order (`MapView`). */
-  warming: string[] = [];
   /** The plates the plan wants, in order, and the camera and size it was made for (map-plan.ts). */
   plan: Plan | null = null;
   /** The frames run, the frames composed (`MapView.composed`), and the animation frame of the next. */
@@ -141,6 +143,8 @@ export class MapState {
   keyShare = 1;
   keysFor = -1;
   keyTimer = 0;
+  /** The squares the ground's events swept since the last catch-up (ground-catchup.ts). */
+  catchup = new Catchup();
   /** The light of the moving water (beat.ts), drawn over each plate that holds moving water. */
   beat = new Beat();
   /** The one timer of what moves in real time while the view and the world stand still, run by `betweenSoon`: the

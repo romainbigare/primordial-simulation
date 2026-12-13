@@ -1,8 +1,10 @@
 // The layout of the herds' signs (signs.ts): for a zoom by doublings, the herds gathered into badges where their animals are too small to
-// see, and the herds ringed where they are wide enough on the screen. It is made a few herds at a frame (`Layouter.next`), so a world of
-// tens of thousands of herds does not stop the page (signs.ts runs it as a task of the schedule).
+// see, and the herds ringed where they are wide enough on the screen. It is made in steps (`Layouter.steps`: a generator that yields every
+// `LAYOUT_CHUNK` herds, gatherings and badges, month-stage.ts), so a world of tens of thousands of herds does not stop the page; signs.ts runs them
+// under the one rule of the page thread's work.
 import type { Herd } from './herd-places';
 import { SIGN_PX } from './layout';
+import { Steps, drain } from './month-stage';
 
 /** The herds of one animal of one cell of the takers that are badged are first gathered into one (a sign stands for a cell's members, not for a
  * square's share of them: the cell's members are dealt over its squares one by one, herds.ts `slotTable`); then gatherings of one animal whose
@@ -27,8 +29,20 @@ const LABEL_WIDE_PX = 28, BOX_GAP_PX = 4;
 export const BADGE_BOX_PX = { w: Math.max(SIGN_PX, LABEL_WIDE_PX) + BOX_GAP_PX, h: SIGN_PX + COUNT_GAP_PX + COUNT_HIGH_PX + BOX_GAP_PX };
 /** Whether two badges `dx` and `dy` css px apart (east, south) stand too close: within `apart` of each other, or with their boxes over each other. */
 export const badgesOverlap = (dx: number, dy: number, apart: number): boolean => Math.hypot(dx, dy) < apart || (Math.abs(dx) < BADGE_BOX_PX.w && Math.abs(dy) < BADGE_BOX_PX.h);
-/** The layout takes this many ms of a frame at most (the rest waits for the next frame), the clock looked at every `LAYOUT_CHUNK` herds. */
-const LAYOUT_BUDGET_MS = 3, LAYOUT_CHUNK = 64;
+/** A step of the layout is this many herds, or gatherings, or badges (the stage's deadline stops between steps). */
+const LAYOUT_CHUNK = 16;
+/** The marks are laid out for the view and this many views more on each side (so a small pan does not lay them out again): herds past it cannot show. */
+const LAYOUT_MARGIN_VIEWS = 1;
+
+/** A rectangle of the map: west, north, east, south, map squares. */
+export type Box = [number, number, number, number];
+/** The area `view` is laid out for: the view and `LAYOUT_MARGIN_VIEWS` views more on each side. */
+const around = (view: Box): Box => {
+  const wide = (view[2] - view[0]) * LAYOUT_MARGIN_VIEWS, high = (view[3] - view[1]) * LAYOUT_MARGIN_VIEWS;
+  return [view[0] - wide, view[1] - high, view[2] + wide, view[3] + high];
+};
+/** Whether `view` lies within the laid area `box`. */
+export const laidFor = (box: Box, view: Box): boolean => view[0] >= box[0] && view[1] >= box[1] && view[2] <= box[2] && view[3] <= box[3];
 
 /** Herds of one animal gathered into one badge: where it stands, map squares from the map's corner (while gathering, the
  * sums of x and y by members; once laid out, its largest herd's place, which is on the ground the herd stands on where a mean
@@ -37,9 +51,9 @@ const LAYOUT_BUDGET_MS = 3, LAYOUT_CHUNK = 64;
 export interface Gathered { x: number; y: number; members: number; animal: number; lead: Herd; leadAt: [number, number]; counted?: boolean }
 
 /** The marks laid out for the zoom of `level` (the log2 of css px a square): the badges, in the order they are shown
- * (`spread`), and the herds ringed; of the herds `herds` and the animal `chosen`; `rough`: made at once from another layout's marks
+ * (`spread`), and the herds ringed; of the herds `herds` (those within `box`) and the animal `chosen`; `rough`: made at once from another layout's marks
  * (`Layouter.coarsened`), not from the herds. */
-export interface Layout { level: number; herds: Herd[]; chosen: number; apart: number; badges: Gathered[]; ringed: Herd[]; rough: boolean }
+export interface Layout { level: number; herds: Herd[]; chosen: number; apart: number; box: Box; badges: Gathered[]; ringed: Herd[]; rough: boolean }
 
 /** How large a herd or a gathering counts when two are ranked: the doublings of its members, so a count that changes a little from one
  * frame of the world to the next does not change which leads and no badge moves for it. */
@@ -80,9 +94,11 @@ export function apartFor(w: number, h: number): number { return Math.max(APART_P
 /** Gatherings `g` (their places as sums by members) gathered again so no two of one animal lie closer than `reach`: each,
  * the largest first, joins a kept one of its animal within reach of where that was first kept, else is kept; the kept
  * ones, largest first, each at its largest herd. */
-function merged(g: Gathered[], reach: number): Gathered[] {
+function* merged(g: Gathered[], reach: number): Steps<Gathered[]> {
   const kept: Gathered[] = [], near = new Near<Gathered>(reach, k => [k.x / k.members, k.y / k.members]);
+  let done = 0;
   for (const a of g.sort(byLead)) {
+    if (done++ % LAYOUT_CHUNK === LAYOUT_CHUNK - 1) yield LAYOUT_CHUNK;
     const [x, y] = [a.x / a.members, a.y / a.members];
     const to = near.find(x, y, k => k.animal === a.animal);
     if (!to) { kept.push(a); near.add(a, x, y); continue; }
@@ -97,13 +113,15 @@ function merged(g: Gathered[], reach: number): Gathered[] {
  * (`BADGE_BOX_PX`: icon and words) over another's, a square being `s` css px. A badge of the same animal left out for standing
  * too close to a kept one is counted into it (its members are added; where it is the larger, the sign takes its largest herd as its tap target); one of another
  * animal is not counted anywhere, it is left out at this zoom. */
-function spread(b: Gathered[], apart: number, chosen: number, s: number): Gathered[] {
+function* spread(b: Gathered[], apart: number, chosen: number, s: number): Steps<Gathered[]> {
   const rank = new Map<number, number>(), ranked = b.map(g => { const r = g.animal === chosen ? -1 : rank.get(g.animal) ?? 0; if (r >= 0) rank.set(g.animal, r + 1); return { g, r }; });
   ranked.sort((p, q) => p.r - q.r || byLead(p.g, q.g));
   const reach = Math.max(apart, BADGE_BOX_PX.w, BADGE_BOX_PX.h) / s;
   const overlap = (dx: number, dy: number): boolean => badgesOverlap(dx * s, dy * s, apart);
   const kept: Gathered[] = [], near = new Near<Gathered>(reach, g => [g.x, g.y], overlap), size = new Map<Gathered, number>();
+  let done = 0;
   for (const { g } of ranked) {
+    if (done++ % LAYOUT_CHUNK === LAYOUT_CHUNK - 1) yield LAYOUT_CHUNK;
     const to = near.find(g.x, g.y, () => true);
     if (!to) { kept.push(g); near.add(g, g.x, g.y); size.set(g, g.members); continue; }
     if (to.animal !== g.animal) continue;
@@ -133,42 +151,62 @@ function take(g: Gathered, d: Herd, x: number, y: number): void {
 }
 
 /** The badges the gatherings `g` come to at the zoom of `level`, a square being `2 ** level` css px, no two closer than `apart` css px. */
-const badgesOf = (g: Gathered[], level: number, apart: number, chosen: number): Gathered[] => spread(merged(g, MERGE_PX / 2 ** level), apart, chosen, 2 ** level);
+function* badgesOf(g: Gathered[], level: number, apart: number, chosen: number): Steps<Gathered[]> {
+  return yield* spread(yield* merged(g, MERGE_PX / 2 ** level), apart, chosen, 2 ** level);
+}
 
-/** The layouts of the herds, one at a time: the last made, and the one under way. */
+/** What a layout is made for: the zoom's doubling, the animal chosen, the least space between two badges (css px) and the view (map squares). */
+export interface Want { level: number; chosen: number; apart: number; view: Box }
+
+/** The layouts of the herds: the last made, and what the steps under way are made for. */
 export class Layouter {
   /** The layout last made (none before the first, and after `clear`). */
   layout: Layout | null = null;
-  private laying: { level: number; herds: Herd[]; chosen: number; apart: number; next: number; gathered: Map<string, Gathered>; ringed: Herd[] } | null = null;
-
-  /** Whether a layout is under way (the map draws again until it is made). */
-  get building(): boolean { return this.laying !== null; }
+  private making: Pick<Layout, 'level' | 'chosen' | 'apart' | 'box'> | null = null;
 
   /** Put the layouts away. */
-  clear(): void { this.layout = null; this.laying = null; }
+  clear(): void { this.layout = null; this.making = null; }
 
-  /** The marks laid out for the zoom of `level`, on a map of `cellM` m squares (kept while the level, the herds, the animal chosen and `apart`, css px, the least space between two badges, stay; one under way is made for the herds it began with, even where they change meanwhile, so herds that change faster than a layout takes still get one: the next is of the new): the herds gathered where they stand (`at`: the middle of a herd, m from the map's corner) as they are laid out, a few at a
-   * frame. While it is made the layout before is kept (none after `clear`). */
-  next(level: number, cellM: number, herds: Herd[], chosen: number, at: (d: Herd) => [number, number], apart: number): Layout | null {
-    const l = this.layout;
-    if (l && l.level === level && l.herds === herds && l.chosen === chosen && l.apart === apart) return l;
-    let b = this.laying;
-    if (!b || b.level !== level || b.chosen !== chosen || b.apart !== apart) b = this.laying = { level, herds, chosen, apart, next: 0, gathered: new Map(), ringed: [] };
-    const s = 2 ** level, mpp = cellM / s, until = performance.now() + LAYOUT_BUDGET_MS;
-    while (b.next < b.herds.length && (b.next % LAYOUT_CHUNK !== 0 || performance.now() < until)) {
-      const d = b.herds[b.next++], mark = markOf(d, mpp, chosen);
-      if (mark === 'ring') { b.ringed.push(d); continue; }
+  /** Whether layout `l` is for `want` and the herds `herds`: kept while the level, the herds, the animal chosen, `apart` and the view within the area laid out stay. */
+  fits(l: Layout, want: Want, herds: Herd[]): boolean {
+    return l.level === want.level && l.herds === herds && l.chosen === want.chosen && l.apart === want.apart && laidFor(l.box, want.view);
+  }
+
+  /** Whether the steps under way are for `want`, whatever the herds: a layout under way is finished for the herds it began with, even where they change
+   * meanwhile, so herds that change faster than a layout takes still get one: the next is of the new. */
+  makes(want: Want): boolean {
+    const m = this.making;
+    return m !== null && m.level === want.level && m.chosen === want.chosen && m.apart === want.apart && laidFor(m.box, want.view);
+  }
+
+  /** The steps that lay out the herds `herds` (those within the view and the views about it) for `want`, gathered where they stand (`at`: the middle of a herd, m from
+   * the map's corner) on a map of `cellM` m squares; they return what puts the layout in place and tells `done` of it. The layout before is kept till then. Steps
+   * begun in place of others make theirs let go. */
+  steps(want: Want, cellM: number, herds: Herd[], at: (d: Herd) => [number, number], done: (l: Layout) => void): Steps {
+    const mine = this.making = { level: want.level, chosen: want.chosen, apart: want.apart, box: around(want.view) };
+    return this.lay(mine, cellM, herds, at, done);
+  }
+
+  private *lay(mine: NonNullable<Layouter['making']>, cellM: number, herds: Herd[], at: (d: Herd) => [number, number], done: (l: Layout) => void): Steps {
+    const { level, chosen, apart, box } = mine, mpp = cellM / 2 ** level, gathered = new Map<string, Gathered>(), ringed: Herd[] = [];
+    for (let i = 0; i < herds.length; i++) {
+      if (i % LAYOUT_CHUNK === LAYOUT_CHUNK - 1) yield LAYOUT_CHUNK;
+      const d = herds[i], x0 = d.sx + d.home[0] / cellM, y0 = d.sy + d.home[1] / cellM;
+      if (x0 < box[0] || x0 > box[2] || y0 < box[1] || y0 > box[3]) continue;
+      const mark = markOf(d, mpp, chosen);
+      if (mark === 'ring') { ringed.push(d); continue; }
       if (mark === 'none') continue;
-      const [x, y] = at(d).map(v => v / cellM);
-      const key = `${d.animal},${d.cell}`;
-      const g = b.gathered.get(key) ?? gatheringOf(d, x, y);
+      const [x, y] = at(d).map(v => v / cellM), key = `${d.animal},${d.cell}`, g = gathered.get(key) ?? gatheringOf(d, x, y);
       take(g, d, x, y);
-      b.gathered.set(key, g);
+      gathered.set(key, g);
     }
-    if (b.next < b.herds.length) return l;
-    this.layout = { level, herds: b.herds, chosen, apart, badges: badgesOf([...b.gathered.values()], level, apart, chosen), ringed: b.ringed, rough: false };
-    this.laying = null;
-    return this.layout;
+    const badges = yield* badgesOf([...gathered.values()], level, apart, chosen);
+    return () => {
+      const l: Layout = { ...mine, herds, badges, ringed, rough: false };
+      this.layout = l;
+      if (this.making === mine) this.making = null;
+      done(l);
+    };
   }
 
   /** The layout `from` laid again at once for the zoom of `level` from its own marks: its badges gathered and kept apart as at that zoom, and its
@@ -184,6 +222,6 @@ export class Layouter {
       take(g, d, x, y);
       gathered.push(g);
     }
-    return { level, herds: from.herds, chosen: from.chosen, apart, badges: badgesOf(gathered, level, apart, from.chosen), ringed, rough: true };
+    return { level, herds: from.herds, chosen: from.chosen, apart, box: from.box, badges: drain(badgesOf(gathered, level, apart, from.chosen)), ringed, rough: true };
   }
 }
