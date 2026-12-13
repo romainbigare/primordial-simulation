@@ -1,6 +1,6 @@
 // The animals' sprites on the card, by need. Each frame the live layer says which animals are in view and how long their longest body is on the screen (`seen`); `step` asks the plan
 // (animal-plan.ts) which packs to hold, has the loads (animal-packs.ts) fetch those that are missing, the largest on the screen first, and draws each animal from a pack of the array
-// (animal-packs.ts) that is large enough. A pack that is not wanted stays till the room is needed. All is let go once no animal has been in view for a while (`IDLE_MS`).
+// (animal-packs.ts) that is large enough. A pack that is not wanted stays till the room is needed. All is let go once no animal has been in view for a while (`IDLE_MS`), and while none has been (before the first, after the last) no pack is asked for.
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import { Baked, PackName, SIZES, Sight, Want, costsOf, plan, sizeNeeded } from './animal-plan';
 import { Packs, SPRITE_GAP, SPRITE_LAYERS, SPRITE_SIDE, packKey } from './animal-packs';
@@ -64,12 +64,15 @@ export class AnimalStore {
   }
 
   /** At each frame of the live layer on `gpu`, after its layers said what is in view (`seen`): draw each animal from the pack that suits its size, start the loads that are missing (the
-   * largest on the screen first, the smallest size first where an animal has nothing yet), and let all go once no animal has been in view for `IDLE_MS`. */
+   * largest on the screen first, the smallest size first where an animal has nothing yet), and, once no animal has been in view for `IDLE_MS` (or ever), let all go and ask for nothing. */
   step(gpu: Gpu): void {
     const now = performance.now();
     this.packs.gpu = gpu;
     if (this.sights.size) this.seenAt = now;
-    else if (now - this.seenAt > IDLE_MS && this.packs.held) return this.release(false);
+    else if (now - this.seenAt > IDLE_MS) {
+      if (this.packs.held) this.release(false);
+      return;
+    }
     const wanted = this.asked();
     this.needs.clear();
     for (const s of this.sights.values()) this.needs.set(s.ent, sizeNeeded(s.px, this.costs.largest(s.ent)));

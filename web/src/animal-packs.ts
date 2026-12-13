@@ -50,7 +50,8 @@ export class Packs {
   /** `wake`: asked to draw again once a pack came into use. */
   constructor(private readonly animals: Baked[], private readonly need: (ent: number) => number, private readonly floor: (ent: number) => boolean, private readonly wake: () => void) {}
 
-  get held(): boolean { return this.texture !== null || this.residents.size > 0; }
+  /** Whether anything is in the array or on its way to it. */
+  get held(): boolean { return this.texture !== null || this.residents.size > 0 || this.coming.size > 0; }
 
   /** The array on `gpu`, else a blank texel (no animal is drawn); none before the job made one (`upload`). */
   on(gpu: Gpu): Texture | null { return this.gpu === gpu && this.texture ? this.texture : this.blank; }
