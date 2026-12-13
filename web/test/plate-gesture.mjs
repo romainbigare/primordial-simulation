@@ -47,7 +47,7 @@ class Run {
   /** The frame: the job that finished lands, the screen is chosen and checked, then the next job is sent. */
   step(sc, motion, record) {
     this.frame++;
-    this.budget.frame(this.frame * FRAME_MS);
+    this.budget.frame(this.frame * FRAME_MS, 0);
     if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, this.frame * FRAME_MS); for (const [version, slot] of this.job.done) { this.store.whole(slot); this.busy.delete(key(version, this.store.slot(slot).at)); } this.job = null; }
     const live = this.old === null ? [this.shown, this.pending] : [this.shown, this.old];
     this.pins.clear();

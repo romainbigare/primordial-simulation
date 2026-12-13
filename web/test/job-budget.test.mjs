@@ -7,7 +7,7 @@ import { P } from './plate-kit.mjs';
 const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.abs(b);
 const F = 1000 / 60, FLOOR = 8 * P.PLATE_SIDE;
 /** A budget that has seen steady frames. */
-function steady() { const b = new P.JobBudget(); for (let i = 1; i <= 30; i++) b.frame(i * F); return b; }
+function steady() { const b = new P.JobBudget(); for (let i = 1; i <= 30; i++) b.frame(i * F, 0); return b; }
 /** Send a job of the size the budget gives at `at` ms and see it land `ms` ms after (a frame later than the card finished it). */
 function run(b, work, key, moving, at, ms) {
   const asked = b.units(work, key, moving), units = asked, s = b.sent(work, key, units, asked, moving, at);
@@ -136,4 +136,27 @@ test('the targets of the page thread are the budget\'s: four ms while moving, te
   const b = steady();
   assert.equal(b.targetMs(true), 4);
   assert.equal(b.targetMs(false), 10);
+});
+
+test('a card that owes time holds the next job to the rest of its target, and a job in time then does not shrink what was learned', () => {
+  const b = steady();
+  for (let k = 0; k < 8; k++) run(b, 'plate', 10, true, 1000 * k, 1);
+  const learned = b.units('plate', 10, true);
+  b.frame(31 * F, F + b.targetMs(true) / 2);
+  assert.ok(near(b.units('plate', 10, true), Math.max(learned / 2, FLOOR)), 'half the target owed: half the job');
+  b.frame(32 * F, F + b.targetMs(true));
+  assert.equal(b.units('plate', 10, true), FLOOR, 'all the target owed: the floor');
+  b.frame(33 * F, F + b.targetMs(true) / 2);
+  run(b, 'plate', 10, true, 9000, 1);
+  b.frame(34 * F, 0);
+  assert.ok(b.units('plate', 10, true) >= learned, 'a job asked for less and in time leaves what was learned');
+});
+
+test('a job that held the page thread over its target cuts the size at once, as a card that was slow', () => {
+  const b = steady();
+  for (let k = 0; k < 8; k++) run(b, 'ground', 0, true, 1000 * k, 1);
+  const big = b.units('ground', 0, true), s = b.sent('ground', 0, big, big, true, 9000);
+  s.thread = 46;
+  b.landed(s, 9000 + F + 1);
+  assert.ok(b.units('ground', 0, true) <= big / 2);
 });

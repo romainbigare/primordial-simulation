@@ -39,7 +39,7 @@ export function landJob(st: MapState): boolean {
   if (!job.fence.landed()) return false;
   st.job = null;
   spend(BOOK.landed[Math.min(Math.max(st.frames - job.frame, 1), BOOK.landed.length) - 1], 1);
-  if (job.cost) st.budget.landed(job.cost, performance.now());
+  if (job.cost) { const now = performance.now(); spend(BOOK.frame.fence, now - job.cost.at); st.budget.landed(job.cost, now); }
   for (const { slot } of job.whole) st.store.whole(slot);
   st.dirty = st.planDue = true;
   return true;

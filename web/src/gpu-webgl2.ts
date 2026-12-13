@@ -32,7 +32,7 @@ function attach(x: Target | null): Attach | null {
 }
 
 /** A fence the GPU signals once it has done all sent before it, and what waits for it. */
-interface Fence { sync: WebGLSync | null; landed: boolean; waiting: (() => void)[] }
+interface Fence { sync: WebGLSync | null; landed: boolean; at: number; waiting: (() => void)[] }
 
 /** A timing under way: the card's query, and what waits for its result. */
 interface Timing { query: WebGLQuery; finish: (ms: number | null) => void }
@@ -227,6 +227,8 @@ class WebGl2 implements Back {
 
   inFlight(): number { return this.fences.length; }
 
+  behind(): number { return this.fences.length ? performance.now() - this.fences[0].at : 0; }
+
   done(): Promise<void> {
     const fence = this.send();
     return new Promise(resolve => (fence.landed ? resolve() : fence.waiting.push(resolve)));
@@ -234,7 +236,7 @@ class WebGl2 implements Back {
 
   /** A fence behind all that was sent, and the work sent to the card. */
   private send(): Fence {
-    const gl = this.gl, lost = gl.isContextLost(), fence: Fence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), landed: lost, waiting: [] };
+    const gl = this.gl, lost = gl.isContextLost(), fence: Fence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), landed: lost, at: performance.now(), waiting: [] };
     if (lost) return fence;
     gl.flush();
     this.fences.push(fence);

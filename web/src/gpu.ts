@@ -140,6 +140,8 @@ export interface Gpu {
   submit(): void;
   /** How many sends the GPU has not finished (fences open): a card that is behind has several. */
   inFlight(): number;
+  /** How long the oldest fence open has been open, ms (0: none): the time a card that is behind has held the page's work. */
+  behind(): number;
   /** A fence behind all that was sent so far: `landed` says once the GPU has finished it, as the fences are looked at
    * (`HeldGpu.tick`: once a frame, not by timers). */
   job(): { landed(): boolean };
@@ -330,6 +332,7 @@ export class HeldGpu implements Gpu {
   job(): { landed(): boolean } { return this.back.job(); }
   /** Look at every open fence once: called at the start of a frame. */
   inFlight(): number { return this.back.inFlight(); }
+  behind(): number { return this.back.behind(); }
   tick(): void { this.back.tick(); }
   done(): Promise<void> { return this.back.done(); }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }

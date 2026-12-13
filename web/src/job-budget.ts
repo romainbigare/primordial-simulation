@@ -42,9 +42,12 @@ export class JobBudget {
   private readonly cost = new Map<string, number>();
   private period = FRAME_FIRST_MS;
   private lastFrame = 0;
+  /** How long the card has had the oldest unfinished work of the page, ms, as the frame began (0: it owes none). */
+  private behind = 0;
 
-  /** A frame of the page begins at `now`, ms: the period of a frame follows the gaps between frames. */
-  frame(now: number): void {
+  /** A frame of the page begins at `now`, ms, the card having held its oldest unfinished work `behind` ms: the period of a frame follows the gaps between frames. */
+  frame(now: number, behind: number): void {
+    this.behind = behind;
     const gap = now - this.lastFrame;
     if (this.lastFrame > 0 && gap > 0) this.period += (gap < this.period ? PERIOD_FALL : PERIOD_RISE) * (gap - this.period);
     this.lastFrame = now;
@@ -53,8 +56,15 @@ export class JobBudget {
   /** The time a job or a step of the page's thread may take, ms: the target of the mode, the view `moving` or at rest (the one source of the targets). */
   targetMs(moving: boolean): number { return moving ? TARGET_MOVING_MS : TARGET_REST_MS; }
 
-  /** The units the next job of `work` holds at most (`key`: the depth of a plate, else 0), the view `moving` or at rest: the size last set for that key, else for the work and mode, else the floor. */
-  units(work: Work, key: number, moving: boolean): number { return Math.max(this.size.get(slotOf(work, key, moving)) ?? this.last.get(modeOf(work, moving)) ?? FLOOR[work], FLOOR[work]); }
+  /** The units the next job of `work` holds at most (`key`: the depth of a plate, else 0), the view `moving` or at rest: what was learned for it (`learned`) less the share of its target time the card
+   * owes already: the time its oldest unfinished work has been held beyond a frame is time spent, so the job holds the rest of the target, and at least the floor. */
+  units(work: Work, key: number, moving: boolean): number {
+    const target = this.targetMs(moving), owed = Math.max(this.behind - this.period, 0);
+    return Math.max(this.learned(work, key, moving) * Math.max(target - owed, 0) / target, FLOOR[work]);
+  }
+
+  /** The units a job of `work` may hold on a card that owes nothing: the size last set for that key, else for the work and mode, else the floor. */
+  private learned(work: Work, key: number, moving: boolean): number { return Math.max(this.size.get(slotOf(work, key, moving)) ?? this.last.get(modeOf(work, moving)) ?? FLOOR[work], FLOOR[work]); }
 
   /** A job of `units` (of the `asked` it might have held) was sent at `at`, ms. */
   sent(work: Work, key: number, units: number, asked: number, moving: boolean, at: number): Sent { return { work, key, units, asked, moving, at, thread: 0 }; }
@@ -63,16 +73,18 @@ export class JobBudget {
    * and holds what the target allows of the time it took where it did not. */
   landed(s: Sent, now: number): void {
     const took = Math.max(now - s.at - this.period, s.thread, COST_LEAST_MS), target = this.targetMs(s.moving), slot = slotOf(s.work, s.key, s.moving);
-    const cost = `${s.work}:${s.key}`, before = this.cost.get(cost), ms = took / s.units;
+    const was = this.learned(s.work, s.key, s.moving), cost = `${s.work}:${s.key}`, before = this.cost.get(cost), ms = took / s.units;
     this.cost.set(cost, before === undefined ? ms : before + COST_RECENT * (ms - before));
     // (A job smaller than it might be, for want of work, shows nothing of how big a job may be when it lands in time.) A size that ran over its target many times is a cliff of the card, which
     // the cost of the smaller jobs before it does not show: the work grows no more than to half of it, and the limit lifts a small step for each job that comes in time at it.
     if (took > OVERRUN * target) this.cap.set(slot, Math.max(s.units / 2, FLOOR[s.work]));
     const cap = this.cap.get(slot) ?? Infinity, grow = GROWS_FAST.has(s.work) && took < FAST_SHARE * target ? GROW_FAST : GROW;
-    const full = s.units * grow > s.asked, next = took <= target ? (full ? Math.min(s.units * grow, Math.max(cap, s.units)) : this.units(s.work, s.key, s.moving)) : (s.units * target) / took;
+    const full = s.units * grow > s.asked, next = took <= target ? (full ? Math.min(s.units * grow, Math.max(cap, s.units)) : this.learned(s.work, s.key, s.moving)) : (s.units * target) / took;
     if (took <= target && full && s.units * grow > cap) this.cap.set(slot, Math.max(cap, s.units) * CAP_LIFT);
-    this.size.set(slot, Math.max(next, FLOOR[s.work]));
-    this.last.set(modeOf(s.work, s.moving), Math.max(next, FLOOR[s.work]));
+    // (A job asked for less than was learned, for the time the card owed, and in time, shows nothing against the size learned.)
+    const kept = Math.max(took <= target && s.asked < was ? Math.max(next, was) : next, FLOOR[s.work]);
+    this.size.set(slot, kept);
+    this.last.set(modeOf(s.work, s.moving), kept);
   }
 
   /** The cost of a megapixel of plates at each depth measured, ms: [depth, ms]. */
