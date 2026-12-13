@@ -1,7 +1,7 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
-import { Back, Box, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
+import { Back, Box, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
 import { USES, checkDraw, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
@@ -33,7 +33,9 @@ function attach(x: Target | null): Attach | null {
 }
 
 /** A fence the GPU signals once it has done all sent before it, and what waits for it. */
-interface Fence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[] }
+interface OpenFence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[] }
+/** A promise that is kept once the fence `f` is seen signalled. */
+const waitFor = (f: OpenFence): Promise<void> => new Promise(resolve => (f.seen !== null ? resolve() : f.waiting.push(resolve)));
 
 /** A timing under way: the card's query, and what waits for its result. */
 interface Timing { query: WebGLQuery; finish: (ms: number | null) => void }
@@ -51,7 +53,7 @@ class WebGl2 implements Back {
   private framebuffers = new Map<string, { fb: WebGLFramebuffer | null; ids: number[] }>();
   /** The fences sent and not yet seen signalled, the first sent first (the GPU signals them in that order), and the
    * timings under way. */
-  private fences: Fence[] = [];
+  private fences: OpenFence[] = [];
   private timings: Timing[] = [];
   /** Whether `tick` was called since the last look of the page's own wait for the next frame (`watch`). */
   private ticked = false;
@@ -213,7 +215,6 @@ class WebGl2 implements Back {
 
   maxLayers(): number { return this.gl.getParameter(this.gl.MAX_ARRAY_TEXTURE_LAYERS) as number; }
 
-  submit(): void { this.gl.flush(); }
 
   making(): string { return this.programs.pending(); }
 
@@ -222,23 +223,21 @@ class WebGl2 implements Back {
     return info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
   }
 
-  job(): { landed(): boolean; ms(): number } {
+  submit(): Fence {
     const fence = this.send();
-    return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - fence.at };
+    return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - fence.at, done: () => waitFor(fence) };
   }
 
   inFlight(): number { return this.fences.length; }
 
   behind(): number { return this.fences.length ? performance.now() - this.fences[0].at : 0; }
 
-  done(): Promise<void> {
-    const fence = this.send();
-    return new Promise(resolve => (fence.seen !== null ? resolve() : fence.waiting.push(resolve)));
-  }
+  /** Once the GPU has finished all that was sent now. */
+  private done(): Promise<void> { return waitFor(this.send()); }
 
   /** A fence behind all that was sent, and the work sent to the card. */
-  private send(): Fence {
-    const gl = this.gl, lost = gl.isContextLost(), at = performance.now(), fence: Fence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), at, seen: lost ? at : null, waiting: [] };
+  private send(): OpenFence {
+    const gl = this.gl, lost = gl.isContextLost(), at = performance.now(), fence: OpenFence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), at, seen: lost ? at : null, waiting: [] };
     if (lost) return fence;
     gl.flush();
     this.fences.push(fence);

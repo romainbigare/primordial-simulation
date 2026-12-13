@@ -2,7 +2,7 @@
 // slice of plates (rows, drawn by plate-draw.ts), one ground tile sent, some layers of the ground's detail sent, a read of the
 // map's classes or of a ground window. The next is sent only once the fence of the last was seen (at the start
 // of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
-import type { HeldGpu } from './gpu';
+import type { Fence, HeldGpu } from './gpu';
 import { oldestWithin, type Sent } from './job-budget';
 import { BOOK, spend } from './cost';
 import { between } from './between';
@@ -25,13 +25,13 @@ export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'animals' | 'read
 
 /** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
  * its fence is seen at). */
-export interface Job { kind: JobKind; fence: { landed(): boolean; ms(): number }; frame: number; whole: { slot: number; at: PlateAt }[]; cost: Sent | null }
+export interface Job { kind: JobKind; fence: Fence; frame: number; whole: { slot: number; at: PlateAt }[]; cost: Sent | null }
 
 /** Whether the view moves: a pointer is down on the map or it moved within `MOVE_REST_MS`. */
 export function moving(st: MapState): boolean { return st.gesture.size > 0 || performance.now() - st.movedAt < MOVE_REST_MS; }
 
 /** Look at the fence of the job in flight (`HeldGpu.tick` looked at it): where it landed, its plates are whole, and the card's
- * time for it is learned (job-budget.ts `JobBudget`). Whether one landed. */
+ * time for it moves the budget's share (job-budget.ts `JobBudget`). Whether one landed. */
 export function landJob(st: MapState): boolean {
   const job = st.job;
   if (!job) return false;
@@ -45,12 +45,12 @@ export function landJob(st: MapState): boolean {
   return true;
 }
 
-/** The job `kind` sent: its fence behind all that was sent so far, and the ms of the page's thread since `began` spent making it. */
-function sentJob(st: MapState, gpu: HeldGpu, began: number, kind: JobKind, whole: Job['whole'] = [], cost: Sent | null = null): Job {
+/** The job `kind` sent (`fence`: the one `HeldGpu.submit` made behind all that was sent so far), and the ms of the page's thread since `began` spent making it. */
+function sentJob(st: MapState, fence: Fence, began: number, kind: JobKind, whole: Job['whole'] = [], cost: Sent | null = null): Job {
   spend(BOOK.jobs[kind], 1);
   spend(BOOK.sendMs[kind], performance.now() - began);
   if (cost) { cost.thread = performance.now() - began; spend(BOOK.units[cost.work], cost.units); }
-  return { kind, fence: gpu.job(), frame: st.frames, whole, cost };
+  return { kind, fence, frame: st.frames, whole, cost };
 }
 
 /** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
@@ -67,10 +67,9 @@ export function monthStep(st: MapState): void {
  * that was sent before the last job's fence, which is behind the last composed frame. Null where there is nothing to send. */
 export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
   const began = performance.now(), bytes = (work: 'ground' | 'detail' | 'animals', send: (limit: number) => number): Job | null => {
-    const asked = st.budget.units(work, 0, moving(st)), units = send(asked);
+    const units = send(st.budget.units(work, moving(st)));
     if (units === 0) return null;
-    gpu.submit();
-    return sentJob(st, gpu, began, work, [], st.budget.sent(work, 0, units, asked, moving(st)));
+    return sentJob(st, gpu.submit(), began, work, [], st.budget.sent(work, units, moving(st)));
   };
   gpu.begin();
   return (st.land && bytes('ground', limit => st.land!.tiles.upload(gpu, limit))) || (detailWaiting() ? bytes('detail', detailUpload) : null) || (st.live.toSend() ? bytes('animals', limit => st.live.upload(gpu, limit)) : null);
@@ -81,11 +80,11 @@ export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
 export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | null {
   const began = performance.now();
   gpu.begin();
-  if (readJob(st, gpu)) { gpu.submit(); return sentJob(st, gpu, began, 'readback'); }
+  if (readJob(st, gpu)) return sentJob(st, gpu.submit(), began, 'readback');
   const plates = plan && platesJob(st, gpu, plan);
-  if (plates) { gpu.submit(); return sentJob(st, gpu, began, 'plate', plates.whole, plates.cost); }
+  if (plates) return sentJob(st, gpu.submit(), began, 'plate', plates.whole, plates.cost);
   const beat = plan && beatJob(st, gpu, plan);
-  if (beat) { gpu.submit(); return sentJob(st, gpu, began, 'beat', [], beat); }
+  if (beat) return sentJob(st, gpu.submit(), began, 'beat', [], beat);
   return null;
 }
 
@@ -94,9 +93,9 @@ export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | n
  * in view or the card cannot keep up (`waterLive`). */
 function beatJob(st: MapState, gpu: HeldGpu, plan: Plan): Sent | null {
   if (!waterLive(st)) return null;
-  const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fps(), asked = st.budget.units('beat', 0, moving(st));
+  const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fps(), asked = st.budget.units('beat', moving(st));
   const px = lightWater(st, gpu, plan.sc, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step, asked);
-  return px > 0 ? st.budget.sent('beat', 0, px, asked, moving(st)) : null;
+  return px > 0 ? st.budget.sent('beat', px, moving(st)) : null;
 }
 
 /** Light the plates in view that hold moving water and that `due` names, the oldest light first, at the real time now, up to `limit`
@@ -128,9 +127,8 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   st.drawing = inHand(st.drawing, plan.queue, st.versions.alive());
   const queue = plan.queue.filter(w => !w.held && w.ready && !(st.drawing && st.drawing.version === w.version && st.drawing.at.depth === w.at.depth && st.drawing.at.x === w.at.x && st.drawing.at.y === w.at.y));
   if (!st.drawing && !queue.length) return null;
-  const depth = st.drawing?.at.depth ?? queue[0].at.depth, whole: Job['whole'] = [];
-  const asked = st.budget.units('plate', depth, moving(st));
-  let left = asked, used = 0;
+  const whole: Job['whole'] = [];
+  let left = st.budget.units('plate', moving(st)), used = 0;
   while (left >= PLATE_SIDE) {
     if (!st.drawing) {
       const w = queue.shift();
@@ -147,5 +145,5 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   }
   if (used === 0) return null;
   spend(BOOK.plateMp, used);
-  return { whole, cost: st.budget.sent('plate', depth, used, asked, moving(st)) };
+  return { whole, cost: st.budget.sent('plate', used, moving(st)) };
 }

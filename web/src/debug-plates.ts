@@ -21,7 +21,7 @@ export interface PlateGauges {
   /** Plates held, those pinned, and those of moving water lit. */
   held: number; pinned: number; lit: number;
   /** The cost of a megapixel of plates drawn, ms, at each depth the budget has measured: [depth, ms]. */
-  msPerMp: [number, number][];
+  msPerMp: number;
   /** Versions of the world being drawn, and fades running. */
   versions: number; fades: number;
   /** The memory of the GPU by array, MB: [label, MB]. */
@@ -151,7 +151,7 @@ export class PlateWatch {
       composed: this.composed, composed_gap_ms: Math.round(this.gap), compose_ms: composes > 0 ? [digits(spent(BOOK.compose) / composes), digits(longest(BOOK.compose))] : null,
       draw_calls: composes > 0 ? digits(spent(BOOK.drawCalls) / composes) : null,
       uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled, unsettled: p.unsettled,
-      jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: p.msPerMp.map(([depth, ms]) => [depth, digits(ms)]),
+      jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: digits(p.msPerMp),
       queue: p.queue, waiting_for_ground: p.waitingForGround,
       store: { held: p.held, pinned: p.pinned, evicted: d.evicted, lit: p.lit }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),
       versions: p.versions, fades: p.fades, commit_ms: spent(`${BOOK.commit} n`) > 0 ? digits(spent(BOOK.commit) / spent(`${BOOK.commit} n`)) : null,

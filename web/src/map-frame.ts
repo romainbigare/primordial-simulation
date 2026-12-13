@@ -45,9 +45,8 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
 function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const { versions, store } = st, now = performance.now();
   timed(BOOK.frame.look, () => gpu.tick());
-  const behind = gpu.behind();
-  spend(BOOK.frame.behind, behind);
-  st.budget.frame(now, behind);
+  spend(BOOK.frame.behind, gpu.behind());
+  st.budget.frame(now);
   landJob(st);
   monthStep(st);
   if (st.job === null) st.job = sendUpload(st, gpu);

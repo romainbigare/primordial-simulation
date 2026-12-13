@@ -7,7 +7,7 @@ const make = (source, events) => new Function('source', 'events', `
   const performance = { now: () => 0 };
   ${plain('cost')}\n${plain('debug-plates')}\nreturn { watch: new PlateWatch(source, (k, d) => events.push({ k, ...d })), BOOK, spend };`)(source, events);
 
-const GAUGES = { uncoveredPx: 0, softPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], slicePx: 1e5, queue: { cover: 0, view: 3, ahead: 1, ring: 2, asset: 0 }, waitingForGround: 1, held: 40, pinned: 30, lit: 2, msPerMp: [[14, 21.34]], versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
+const GAUGES = { uncoveredPx: 0, softPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], slicePx: 1e5, queue: { cover: 0, view: 3, ahead: 1, ring: 2, asset: 0 }, waitingForGround: 1, held: 40, pinned: 30, lit: 2, msPerMp: 21.34, versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
 
 /** A page at 60 frames a second whose map composes every `every` frames. */
 function play(frames, every, gauges) {
@@ -45,7 +45,7 @@ test('a gesture waits for the plates to settle, and a perf second holds the sums
   assert.deepEqual(perf.jobs, { plate: 4, ground: 0, detail: 0, readback: 0, beat: 0, animals: 0 });
   assert.deepEqual(perf.job_frames_to_land, [3, 1, 0, 0]);
   assert.deepEqual(perf.soft_share, [0.9, 0.1, 0, 0]);
-  assert.deepEqual(perf.ms_per_mp, [[14, 21.3]]);
+  assert.equal(perf.ms_per_mp, 21.3);
   assert.equal(perf.store.held, 40);
   assert.equal(perf.uncovered_px, 0);
   assert.equal(perf.composed, 119);

@@ -136,18 +136,12 @@ export interface Gpu {
   ready(name: string): boolean;
   /** The most layers the card gives an array texture (WebGL2 promises 256). */
   maxLayers(): number;
-  /** Send what was drawn to the GPU. */
-  submit(): void;
+  /** Send what was drawn to the GPU; the fence behind all that was sent so far. */
+  submit(): Fence;
   /** How many sends the GPU has not finished (fences open): a card that is behind has several. */
   inFlight(): number;
   /** How long the oldest fence open has been open, ms (0: none): the time a card that is behind has held the page's work. */
   behind(): number;
-  /** A fence behind all that was sent so far: `landed` says once the GPU has finished it, as the fences are looked at
-   * (`HeldGpu.tick`: once a frame, not by timers); `ms` is the time from its sending to the look that first saw it signalled (to now while open),
-   * the one clock of a job's cost. */
-  job(): { landed(): boolean; ms(): number };
-  /** Once the GPU has finished all that was sent (a job, seen at a tick). */
-  done(): Promise<void>;
   /** Time on the GPU what is sent from now till `end`: its ms once the GPU has drawn it, by a timer on the card where it
    * has one (null where that timer was disturbed: no time), else the time from `end` till the GPU has finished all
    * sent, the page's own work in it. */
@@ -155,6 +149,11 @@ export interface Gpu {
   /** The bytes of texture `t`, or of a layer of it (four a texel, rows top first), once the GPU has drawn it. */
   read(t: Target): Promise<Uint8Array>;
 }
+
+/** A fence behind all that was sent so far (`Gpu.submit`): `landed` says once the GPU has finished it, as the fences are looked at
+ * (`HeldGpu.tick`: once a frame, not by timers); `ms` is the time from its sending to the look that first saw it signalled (to now while open),
+ * the one clock of a job's cost; `done` resolves once it has landed. */
+export interface Fence { landed(): boolean; ms(): number; done(): Promise<void> }
 
 /** The back end (gpu-webgl2.ts), which also says, for a card that does not finish its frames, the programs it is
  * making ahead (`Warming.pending`) and what card it is. */
@@ -333,7 +332,6 @@ export class HeldGpu implements Gpu {
   warmCanvas(): void { this.back.warmCanvas(); }
   ready(name: string): boolean { return this.back.ready(name); }
   maxLayers(): number { return this.back.maxLayers(); }
-  job(): { landed(): boolean; ms(): number } { return this.back.job(); }
   /** Look at every open fence once: called at the start of a frame. */
   inFlight(): number { return this.back.inFlight(); }
   behind(): number { return this.back.behind(); }
@@ -343,7 +341,6 @@ export class HeldGpu implements Gpu {
     const ms = performance.now() - began;
     if (ms >= SLOW_SUBMIT_MS) this.slowLooks.push({ at: Math.round(began), ms: Math.round(ms), flight });
   }
-  done(): Promise<void> { return this.back.done(); }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }
   read(t: Target): Promise<Uint8Array> { return this.back.read(this.inner(t)!); }
   /** The programs being made (`Warming.pending`), as text. */
@@ -352,27 +349,27 @@ export class HeldGpu implements Gpu {
   about(): string { return this.back.about(); }
 
   /** Send what was drawn, and watch that the card finishes it: one that has not within `STALL_MS` is said on the page. */
-  submit(): void {
+  submit(): Fence {
     const back = this.back, began = performance.now(), flight = back.inFlight();
     spend(BOOK.frame.flight, flight);
-    back.submit();
-    const landed = back.done();
+    const fence = back.submit();
     const ms = performance.now() - began;
     spend(BOOK.frame.submit, ms);
     if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn], made: [...this.made], first: [...this.first], calls: this.draws - this.callsAt, instances: Object.fromEntries(this.instances), flight });
     this.made.length = 0; this.first.length = 0; this.instances.clear(); this.callsAt = this.draws;
     this.sent++;
-    if (this.watching) return;
+    if (this.watching) return fence;
     this.watching = true; this.sent = 1;
     const t0 = performance.now();
     const timer = setTimeout(() => { if (this.back === back) reportError(new Error(`gpu: ${this.stalled(STALL_MS)}`)); }, STALL_MS);
-    landed.then(() => {
+    fence.done().then(() => {
       clearTimeout(timer);
       if (this.back !== back) return;
       this.watching = false; this.finished++; this.lastMs = performance.now() - t0;
       for (const name of this.drawn) this.drewDone.add(name);
       this.drawn.clear();
     });
+    return fence;
   }
 
   /** What a card that has not finished the frames sent in `ms` leaves undone, in a line or two: the card, the frames
