@@ -124,7 +124,7 @@ async function localBackend(distDir) {
   const { copyFileSync } = await import('node:fs');
   copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
   const { server, url } = await serve(), browser = await launch();
-  const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: 1, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
+  const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: 1, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
   return {
     device: { deviceName: 'local headless browser', platformVersion: '' }, site: `${url}/device/`,
     navigate: u => page.goto(u),
