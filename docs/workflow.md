@@ -185,3 +185,46 @@ draw waited, and the time of the page's thread it took). A stop on a zoom shows 
 
 To review a log: read the flags and their pictures, find in `log.jsonl` what came before each (taps, view, tool,
 `perf`, `detail-*`, `program`), open the flag's world in the page at the same view (`view.centre_sq`, `view.m_per_px`), and reproduce it.
+
+## 10. The map on a real iPhone (`web/look/device.mjs`)
+
+The picture tool's browser has no real card (`llvmpipe`), so frames a second and stalls there mean nothing (section 6). The
+phone's own numbers come from `node web/look/device.mjs --page web/dist/index.html --device "iPhone 16"` (flags and out files:
+`web/look/README.md`, "The map on a real iPhone"). One run is 5 to 10 minutes of paid device time, on the owner's world
+(seed 1, size 32, band 20 to 65, year 20), at the square whose tall crowns cover about half the ground. Ask for the same
+device before and after a change, so the two runs are of one phone. `--analyse DIR` makes the report again from the logs.
+
+**The scripts** (`--scripts a,b,c,d`; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
+
+| Script | What the fingers do | What it shows |
+|---|---|---|
+| a | two flings of 1500 css px in 0.5 s, 2 s apart | pans that outrun the plates; ground and detail jobs while moving |
+| b | a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest | the levels of the pyramid, the animals and signs coming into view, the rest after |
+| c | a slow pan, 300 css px/s for 4 s, 1 s rest | the steady cost of streaming |
+| d | the world plays a month every 2 s while the view pans at 300 css px/s for 8 s, 2 s rest | a month's frame made and published during a gesture |
+
+**The report** (`report.txt`), for each script:
+
+- A line each for the whole script, the moving phases, the phases at rest and each phase: frames a second, the worst gap
+  between two frames, how many gaps pass 50, 100, 250 and 500 ms, the frames composed a second and their worst gap, the frames
+  with any uncovered pixel (must be 0), the shares of the screen 0, 1, 2 and 3 or more levels soft, `settled` as a share of the
+  frames with what the map waited for (the names of `MapView.unsettled`), what the live layer waited for, the jobs a second and
+  the fences a frame.
+- `gap N ms at T s: ...`: the eight longest gaps, each with what the page's book counted between its two frames, only the
+  columns that rose: jobs by kind, ms of the page's thread (`compose ms`, `send <kind> ms`, `map draw ms`, `gpu submit ms`, the
+  parts of a plate, of a month's steps and of its publish), bytes sent, draw calls, instances and frames in flight. A gap is
+  read by its biggest ms: a `month steps ms` over 5 is a step that is too long (the `step ...` columns name it); a `month ...
+  ms` in a publish frame is work that belongs in a step; `compose ms` with `map draw ms` and no `gpu submit ms` is draw calls
+  that waited; `gpu submit ms` is the card behind. A gap with none of these is a late timer or the browser.
+- `slow submit N ms at T: ...`: a send to the card that took the page's thread 30 ms or more, with the programs drawn since a
+  frame last landed, the draw calls and instances of the send, the frames in flight (sends the card had not finished), the
+  textures made in it and the textures a draw bound that no touch had read. Many frames in flight say the card is behind, and
+  any stall that lands in a call of the page is its backlog. A texture made in the frame of a stall, or bound with no touch, is a
+  first use that belongs at the texture's making (`docs/handover.md` 8.5, warm).
+- `long tasks`: where Safari reports them (it does not always).
+- `screenshots`: the share of the map in the page's sea colour and the widest blue band: a flat band is a part with no plate.
+
+The numbers that count: no frame with uncovered pixels; `settled` reached after the move; the worst gap and the number of gaps
+over 50 ms; the fps of the moving phases (60 is the card's frame). A change to the map's streaming is judged by these and by
+the gap lines, never by the picture tool's time.
+
