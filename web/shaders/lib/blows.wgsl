@@ -14,7 +14,6 @@
 struct Blows { segs: array<vec4f, 1 + 3 * BLOW_SEGS> }
 @group(0) @binding(44) var<uniform> blows: Blows;
 
-const BLOW_PRINT = 0; const BLOW_SCRAPE = 1; const BLOW_HEAP = 2;
 // The noise streams of the marks' own detail.
 const BLOW_NOISE = 480;
 
@@ -141,8 +140,8 @@ fn heap_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec2f {
 
 // The height, m, of mark `b` at `l` (m in its own axes), and how far inside its outline it lies, m.
 fn blow_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec2f {
-  if (b.kind == BLOW_PRINT) { return print_h(l, b, e, fine); }
-  if (b.kind == BLOW_SCRAPE) { return scrape_h(l, b, e, fine); }
+  if (b.kind == MARK_PRINT) { return print_h(l, b, e, fine); }
+  if (b.kind == MARK_SCRAPE) { return scrape_h(l, b, e, fine); }
   return heap_h(l, b, e, fine);
 }
 
@@ -195,10 +194,10 @@ const BLOW_REGROW = vec2f(0.3, 1.0); const BLOW_FRESH_DAYS = 0.8;
 fn blow_cover(l: vec2f, b: Blow, sd: f32) -> vec3f {
   var torn = 0.0;
   var lodged = 0.0;
-  if (b.kind == BLOW_PRINT) {
+  if (b.kind == MARK_PRINT) {
     torn = ease(-0.3 * b.depth, 0.1 * b.depth, sd);
     lodged = ease(-1.6 * b.depth * (1.0 + b.age), -0.2 * b.depth, sd) * (1.0 - torn);
-  } else if (b.kind == BLOW_SCRAPE) {
+  } else if (b.kind == MARK_SCRAPE) {
     let chunks = ease(-0.1, 0.4, blow_noise(l, 0.3 * b.wid, b, 6));
     let bank = 1.0 - ease(0.0, 0.08 * b.wid, sd);
     torn = ease(-0.14 * b.wid, -0.02 * b.wid, sd) * mix(1.0, 1.0 - 0.8 * chunks, bank);
@@ -239,8 +238,8 @@ fn blows_foot(origin: vec2f, local: vec2f) -> BlowFoot {
     let sd = blow_h(l, b, 1.0e3, false).y;
     let c = cos(b.turn);
     let s = sin(b.turn);
-    if (b.kind == BLOW_PRINT && sd >= 0.0 && out.squash <= 0.0) { out.squash = 1.0; out.age = b.age; out.way = vec2f(c * l.x - s * l.y, s * l.x + c * l.y); }
-    if (b.kind != BLOW_PRINT && blow_cover(l, b, sd).x > 0.5) { out.torn = 1.0; }
+    if (b.kind == MARK_PRINT && sd >= 0.0 && out.squash <= 0.0) { out.squash = 1.0; out.age = b.age; out.way = vec2f(c * l.x - s * l.y, s * l.x + c * l.y); }
+    if (b.kind != MARK_PRINT && blow_cover(l, b, sd).x > 0.5) { out.torn = 1.0; }
   }
   return out;
 }

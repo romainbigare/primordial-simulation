@@ -19,6 +19,7 @@ export interface Core {
   plumes(): number;
   flood(): number;
   takers(): number;
+  marks(): number;
   ways(): number;
   ways_version(): number;
   ground_version(): number;

@@ -4,17 +4,24 @@
 // plant stands where one tears the ground. Nothing here is drawn or timed by the page: the book only says, for the rectangle of a plate, which marks reach
 // it and how worn each is, as the uniforms of the draw (`binds`, like the trails' book, trail-book.ts), and, when a mark is new, gone or older, which
 // squares' plates are drawn again (`changed`): a mark redraws only the plates it touches.
-import { BIND, BLOW_SEGS } from './layout';
+import { BIND, BLOW_SEGS, MARK, MARK_WORDS } from './layout';
 import { type Draw, Uniforms } from './gpu';
 import { ORIGIN_STEP_M } from './field-window';
 import type { Squares } from './plate-grid';
 
-/** The kinds of mark (the core's `Mark.kind`), as lib/blows.wgsl numbers them. */
-export const BLOW_KIND = { print: 0, scrape: 1, heap: 2 } as const;
-
 /** One mark of the core: its middle (squares from the map's corner), the turn of its long axis (radians from east towards south), its length and width, m,
  * its kind, how deep it is pressed or heaped, m, its age (0 fresh .. 1 worn away) and its seed. */
 export interface Blow { at: [number, number]; turn: number; lengthM: number; widthM: number; kind: number; depthM: number; age: number; seed: number }
+
+/** The marks of the core's list `bytes` (wasm/src/frames.rs `marks`: `MARK_WORDS` words of 32 bits a record, each word at its place in `MARK`). */
+export function readMarks(bytes: Uint8Array): Blow[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength - (bytes.byteLength % (4 * MARK_WORDS))), marks: Blow[] = [];
+  for (let at = 0; at < view.byteLength; at += 4 * MARK_WORDS) {
+    const f = (word: number): number => view.getFloat32(at + 4 * word, true), u = (word: number): number => view.getUint32(at + 4 * word, true);
+    marks.push({ at: [f(MARK.x), f(MARK.y)], turn: f(MARK.turn), lengthM: f(MARK.lengthM), widthM: f(MARK.widthM), kind: u(MARK.kind), depthM: f(MARK.depthM), age: f(MARK.age), seed: u(MARK.seed) });
+  }
+  return marks;
+}
 
 /** The vec4s a mark takes in the uniforms (its middle's whole and rest; its turn, age, length and width; its depth, kind, seed and reach). */
 const BLOW_VEC4S = 3;

@@ -47,7 +47,7 @@ function runUpOf(b: Uint8Array): RunUp | null {
 const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.amountM, tool: s.tool });
 
 /** What the worker posts (worker.ts, worker-edits.ts). */
-interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array }
+interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array }
 
 export class Live {
   world: World | null = null;
@@ -62,6 +62,8 @@ export class Live {
   plumes: Uint8Array = new Uint8Array(0);
   /** The flood the surges left on the land, as wasm/src/frames.rs `flood` answers it. */
   flood: Uint8Array = new Uint8Array(0);
+  /** The marks of the small tools as of the last frame (wasm/src/frames.rs `marks`, view/src/marks.rs; src/blow-book.ts `readMarks`). */
+  marks: Uint8Array = new Uint8Array(0);
   /** The takers of every cell as of the last frame (wasm/src/frames.rs `takers`, view/src/herds.rs): a new buffer each time
    * they changed, so the page tells a new one by identity. */
   takers: Uint8Array = new Uint8Array(0);
@@ -129,6 +131,7 @@ export class Live {
       if (m.discharge) this.discharge = m.discharge;
       if (m.plumes) this.plumes = m.plumes;
       if (m.flood) this.flood = m.flood;
+      this.marks = m.marks;
       if (m.takers) this.takers = m.takers;
       if (m.ways) this.ways = readWays(m.ways);
       if (m.relief) this.relief = { relief: m.relief, version: m.reliefVersion };
