@@ -473,8 +473,9 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    `map-compose.ts`), once into the canvas, a pixel big, at the start of a frame that composes, before the canvas is cleared; a
    texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
    moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
-   `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is made, and the map is not settled until
-   they are.
+   `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is made, in one list: the two that read a texture first (a texture
+   made after they are ready is read while it is empty), then the programs the first plates need, then the rest; the map is not
+   settled until they are.
 
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
 shown and with the assets it needs, no version is pending, no fade runs, no month is being made, no job of plates, ground or
