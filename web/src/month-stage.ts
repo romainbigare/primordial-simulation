@@ -1,10 +1,10 @@
-// A month's frame of the world, made for the screen in steps. What the frame's cover needs is made on the page's thread a few squares at a time, in the
-// frame's start under the budget (job-budget.ts, work 'month'), without touching what the screen shows; when it is whole it is published at once
+// A month's frame of the world, made for the screen in steps. What the frame needs is made on the page's thread in steps, at the frame's start, until the time
+// the frame has spent reaches the target of the mode (job-budget.ts `targetMs`: page-thread work is timed, so it needs no learned cost), without touching what the screen shows; when it is whole it is published at once
 // (the cover, the land, the things together), and the map begins a version of it (map-clock.ts `keyframe`): no plate is drawn of half a month.
 
 import { spend } from './cost';
 
-/** The steps of a stage: each yield is some squares made (the units the budget counts); what it returns is the publishing of what was made. */
+/** The steps of a stage: each yield marks where the stage may stop and says the squares of work done since the last (the book counts them); what it returns is the publishing of what was made. */
 export type Steps<T = () => void> = Generator<number, T, undefined>;
 
 /** Step through `steps` to the end and give what it returns. */
@@ -35,11 +35,12 @@ export class MonthStage {
   /** Let the stage under way go. */
   stop(): void { this.steps = null; this.ready = null; }
 
-  /** Make steps until `units` squares are made (one at least): the squares made. Where the month is whole it is published, in a frame of its own. */
-  run(units: number): number {
+  /** Make steps until `ms` of the page's thread are spent (one step at least): the squares made. Where the month is whole it is published, in a frame of its own. */
+  run(ms: number): number {
     if (this.ready) { const publish = this.ready; this.ready = null; publish(); return 0; }
+    const began = performance.now();
     let done = 0;
-    while (this.steps && (done === 0 || done < units)) {
+    while (this.steps && (done === 0 || performance.now() - began < ms)) {
       const r = this.steps.next();
       if (r.done) { this.ready = r.value; this.steps = null; } else done += r.value;
     }

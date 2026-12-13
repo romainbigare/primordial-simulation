@@ -1,22 +1,22 @@
-// How much work one GPU job holds: every job the map sends (plate rows, the light of moving water, ground tiles, detail layers, the squares of a month's frame)
-// is sized by one budget, in the unit of its work (pixels drawn, bytes sent, squares made) and in real time. The card's time for a job is
+// How much work one GPU job holds: every job the map sends (plate rows, the light of moving water, ground tiles, detail layers)
+// is sized by one budget, in the unit of its work (pixels drawn, bytes sent) and in real time. The card's time for a job is
 // the time from its sending to the frame its fence was first seen signalled, less the period of a frame (the fence is only
 // looked at once a frame), or the time the page's thread took to make it where that was longer; the next job of that work holds as much as its target time allows.
 import { PLATE_SIDE } from './plate-grid';
 
 /** What a job's work is counted in. */
-export type Work = 'plate' | 'beat' | 'ground' | 'detail' | 'month';
+export type Work = 'plate' | 'beat' | 'ground' | 'detail';
 
 /** The target time of a job while the view moves, ms: a quarter of a frame, so the frame composed behind it is late by little and a touch is answered within a frame. */
 const TARGET_MOVING_MS = 4;
 /** The target time of a job at rest, ms: more than half a frame, since nothing moves to be late; a larger job costs fewer fences and uploads. */
 const TARGET_REST_MS = 10;
-/** The smallest job of each work, in its unit: 8 rows of a plate, one plate lit (pixels) 64 KiB (bytes) and 16 squares of a month's frame, so a slow card or page still moves. */
-const FLOOR: Record<Work, number> = { plate: 8 * PLATE_SIDE, beat: PLATE_SIDE ** 2, ground: 65536, detail: 65536, month: 16 };
+/** The smallest job of each work, in its unit: 8 rows of a plate, one plate lit (pixels) and 64 KiB (bytes), so a slow card still moves. */
+const FLOOR: Record<Work, number> = { plate: 8 * PLATE_SIDE, beat: PLATE_SIDE ** 2, ground: 65536, detail: 65536 };
 /** A job that came in time and held all it could is followed by one this much larger. */
 const GROW = 1.25;
-/** The same of the work that is large and starts small (bytes: a ground tile is a megabyte, which `GROW` takes some dozen jobs to reach from the floor; the squares of a month's frame) while the last job took under this share of its target. */
-const GROW_FAST = 2, FAST_SHARE = 0.5, GROWS_FAST: ReadonlySet<Work> = new Set<Work>(['ground', 'detail', 'month']);
+/** The same of bytes (a ground tile is a megabyte, which `GROW` takes some dozen jobs to reach from the floor) while the last job took under this share of its target. */
+const GROW_FAST = 2, FAST_SHARE = 0.5, GROWS_FAST: ReadonlySet<Work> = new Set<Work>(['ground', 'detail']);
 /** A job that took more than this many targets is an overrun. */
 const OVERRUN = 3;
 /** The cap of a size that overran lifts by this for each job that held all it could and came in time: a cliff is met again after some dozens of jobs, not at once. */
@@ -50,6 +50,9 @@ export class JobBudget {
     this.lastFrame = now;
   }
 
+  /** The time a job or a step of the page's thread may take, ms: the target of the mode, the view `moving` or at rest (the one source of the targets). */
+  targetMs(moving: boolean): number { return moving ? TARGET_MOVING_MS : TARGET_REST_MS; }
+
   /** The units the next job of `work` holds at most (`key`: the depth of a plate, else 0), the view `moving` or at rest: the size last set for that key, else for the work and mode, else the floor. */
   units(work: Work, key: number, moving: boolean): number { return Math.max(this.size.get(slotOf(work, key, moving)) ?? this.last.get(modeOf(work, moving)) ?? FLOOR[work], FLOOR[work]); }
 
@@ -59,7 +62,7 @@ export class JobBudget {
   /** The job `s` was seen landed at `now`, ms (its time is the card's, or the page thread's where that was longer): the next of its work grows where it came in its target time and held all it could,
    * and holds what the target allows of the time it took where it did not. */
   landed(s: Sent, now: number): void {
-    const took = Math.max(now - s.at - this.period, s.thread, COST_LEAST_MS), target = s.moving ? TARGET_MOVING_MS : TARGET_REST_MS, slot = slotOf(s.work, s.key, s.moving);
+    const took = Math.max(now - s.at - this.period, s.thread, COST_LEAST_MS), target = this.targetMs(s.moving), slot = slotOf(s.work, s.key, s.moving);
     const cost = `${s.work}:${s.key}`, before = this.cost.get(cost), ms = took / s.units;
     this.cost.set(cost, before === undefined ? ms : before + COST_RECENT * (ms - before));
     // (A job smaller than it might be, for want of work, shows nothing of how big a job may be when it lands in time.) A size that ran over its target many times is a cliff of the card, which
