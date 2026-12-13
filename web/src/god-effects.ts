@@ -6,11 +6,13 @@ import type { Editor, GodPage } from './god-types';
 import type { BrushSpecs } from './brush-overlay';
 import type { Stroke } from './god-paint';
 import { Floods } from './god-floods';
+import { Blow } from './blow';
+import type { BlowAsk } from './blow-types';
 import { Shower, type Meteor } from './meteor';
 import { Storm } from './storm';
 import { scene } from './scene-clock';
 import { joltOf } from './jolt';
-import { specsOf } from './tool-specs';
+import { specsOf, type BlowAim } from './tool-specs';
 import { toolEvents, type ToolEvents } from './tool-events';
 
 /** What the effects ask of god mode. */
@@ -30,9 +32,10 @@ export class Effects {
   readonly events: ToolEvents = toolEvents(nowS => scene.of(nowS * 1000) / 1000);
   readonly shower: Shower;
   readonly storm: Storm;
+  readonly blow: Blow;
   readonly floods: Floods;
   /** What the effects show as the last `specs` found it, for the GPU to draw (the brush's fire is added by god.ts). */
-  shown: BrushSpecs = { fire: null, storm: null, meteor: null, wave: null };
+  shown: BrushSpecs = { fire: null, storm: null, meteor: null, wave: null, blow: null };
   /** What the events do to the senses as the last `tick` found it, and the time of it (s). */
   jolted: { shakePx: [number, number]; flash: number } = { shakePx: [0, 0], flash: 0 };
   private joltS = 0;
@@ -45,6 +48,7 @@ export class Effects {
       impact: (m, settle) => this.struck(host, m, settle), waves: (m, travelS) => this.floods.splash(host.current(), m, travelS),
     }, this.events);
     this.storm = new Storm({ where, radiusM: () => host.radiusM(), squareM: () => page.squareM(), view: () => host.view() }, this.events);
+    this.blow = new Blow({ squareM: () => page.squareM(), ports: () => page.blow, strike: ask => this.blown(host, ask), landAt: at => page.landAt(at) }, this.events);
     this.floods = new Floods({
       page, events: this.events, editor: host.editor, held: st => host.stroke() === st, live: st => host.current() === st,
       radiusM: () => host.radiusM(), said: why => host.said(why),
@@ -62,6 +66,15 @@ export class Effects {
     host.editor()?.brush(st.tool.code, [[m.at[0], m.at[1], m.depthM]], m.craterM, settle ? 1 : -1);
   }
 
+  /** A blow of Stomp or Flick met the ground: the core lays its mark and kills the takers it names, in the stroke under way or
+   * resting (the world settling after it as after a brush). */
+  private blown(host: EffectHost, ask: BlowAsk): void {
+    const st = host.current();
+    if (!st) return;
+    st.waiting = true; st.sent++;
+    host.editor()?.blow(ask);
+  }
+
   /** The time the flood's course runs to, scene ms: no further than the next wave to come ashore, one launched or the next that
    * the held stroke `st` launches (null: none). */
   courseStop(st: Stroke | null): number | null {
@@ -73,13 +86,13 @@ export class Effects {
   /** The effects of stroke `stroke` are gone (it was undone); none given: all (a new world, or god mode closed). */
   clear(stroke?: number): void {
     this.events.clear(stroke);
-    if (stroke === undefined) { this.shower.clear(); this.storm.clear(); }
+    if (stroke === undefined) { this.shower.clear(); this.storm.clear(); this.blow.clear(); }
   }
 
   /** A moment of the effects at `nowS` (s): the shower and the storm move on, the waves due ashore come ashore, and the
    * senses are told what the events do: the shake and the flash (`jolted`), and the phone buzzes once for each buzz. */
   tick(nowS: number): void {
-    this.shower.tick(nowS); this.storm.tick(nowS);
+    this.shower.tick(nowS); this.storm.tick(nowS); this.blow.tick(nowS);
     this.floods.tick(scene.ms());
     const j = joltOf(this.events, nowS, this.joltS);
     this.joltS = nowS;
@@ -87,9 +100,9 @@ export class Effects {
     if (j.buzzMs > 0) navigator.vibrate?.(j.buzzMs);
   }
 
-  /** What the effects show at `nowS` (s), for a view `viewM` m tall. */
-  specs(nowS: number, viewM: number, squareM: number): BrushSpecs {
-    return this.shown = specsOf(this.events, nowS, viewM, squareM);
+  /** What the effects show at `nowS` (s), for a view `viewM` m tall, with where a blow would strike (`aim`: null for none). */
+  specs(nowS: number, viewM: number, squareM: number, aim: BlowAim | null): BrushSpecs {
+    return this.shown = specsOf(this.events, nowS, viewM, squareM, aim);
   }
 
   /** Whether any effect still shows or moves: the map is drawn again at the next frame. */

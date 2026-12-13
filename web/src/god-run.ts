@@ -2,13 +2,15 @@
 // the stroke's start, at each of the page's frames while it is held, when the pointer moves, and when it ends. A new kind of
 // tool is one more entry of `DRIVERS`; a new tool of a kind that exists is only its entry in god-tools.ts.
 import type { Brushed, GodPage, GodTool, Settled } from './god-types';
-import { heldOf } from './god-types';
+import { NO_SWIPE, blowOf, heldOf } from './god-types';
 import { DELUGE_PACE } from './flood-course';
 import { scene } from './scene-clock';
 import type { Stroke } from './god-paint';
+import type { Blow } from './blow';
 import type { Shower } from './meteor';
 import type { Storm } from './storm';
 import type { Wait } from './stroke';
+import { swipeOf } from './swipe';
 import { strokeSeed } from './tool-events';
 
 /** A tool with a rate and no tap (`HeldRun.tapS`) paints only once held this long, ms: a tap does nothing. */
@@ -20,6 +22,9 @@ export interface RunHost {
   readonly page: GodPage;
   readonly shower: Shower;
   readonly storm: Storm;
+  readonly blow: Blow;
+  /** Say `why` to the player in plain words (the tool's reason). */
+  said(why: string): void;
   /** Paint where the brush is (`last`: the stroke's last), and a paint where the brush moved if it moved far and long enough. */
   paint(st: Stroke, last?: boolean): void;
   moved(st: Stroke): void;
@@ -125,5 +130,28 @@ const showerRun: Driver = {
   },
 };
 
+const blowRun: Driver = {
+  waits: () => ['landed'],
+  // (A tap strikes where the stroke begins, at once; a swipe, where the hand is let go.)
+  begin(h, st) { const run = blowOf(st.tool)!; if (run.gesture === 'tap') h.blow.stomp(st.id, strokeSeed(st.id), st.began / 1000, st.now, run.sizeM()); },
+  tick() {},
+  move() {},
+  end(h, st) {
+    const run = blowOf(st.tool)!;
+    if (run.gesture === 'tap') return true;
+    // (The hand's last moments say the way and the speed; a hand that rested throws nothing, and the stroke did nothing.)
+    const swipe = swipeOf(st.beats, st.letGo);
+    if (!swipe) { h.said(st.tool.reason(NO_SWIPE)); return false; }
+    h.blow.flick(st.id, strokeSeed(st.id), st.letGo / 1000, st.from, swipe.way, swipe.speed);
+    return true;
+  },
+  // (What a blow has in the air, the boot's fall and the bodies thrown, still lands: it settles once the last has.)
+  inAir: h => h.blow.inAir(),
+  flush: h => h.blow.flush(),
+  // (The core's answer to a blow says who died (`Brushed.slain`, taken by god mode); it changed the ground.)
+  brushed(h) { h.page.redraw(); },
+  settled() {},
+};
+
 /** The driver of each kind of `Run`. */
-export const DRIVERS = { held: heldRun, once: onceRun, drag: dragRun, waves: wavesRun, shower: showerRun };
+export const DRIVERS = { held: heldRun, once: onceRun, drag: dragRun, waves: wavesRun, shower: showerRun, blow: blowRun };

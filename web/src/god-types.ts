@@ -5,6 +5,7 @@
 import type { FloodCourse } from './flood-course';
 import type { IconName } from './icons';
 import type { RunUp } from './god-wave';
+import type { BlowAsk, BlowPorts } from './blow-types';
 
 /** What the core says of the cell under a place (wasm/src/edit/reads.rs `probe`): the cell, its edges in squares (west,
  * north, east, south), its land (m²), its patches, whether heat added there lights it ("yes", or the core's reason),
@@ -26,6 +27,8 @@ export interface Brushed {
 export const UNCHANGED = 'Unchanged';
 /** The reason god mode gives a tool (`GodTool.reason`) whose stroke added the most it may (`GodTool.strokeMost`). */
 export const AT_MOST = 'AtMost';
+/** The reason a swipe gave (`GodTool.reason`) when the hand did not move fast enough to throw anything. */
+export const NO_SWIPE = 'NoSwipe';
 /** The reason of a wave whose sea lies beyond the reach of its run-up (`Editor.runUp` answers none). */
 export const TOO_FAR = 'TooFar';
 /** The members of one group of the takers of a cell that edits or their flames killed (core `fauna::TakerSlain`): the
@@ -50,6 +53,8 @@ export interface Editor {
   /** The height, m, of the wave a crater of radius `craterM` m raises in standing liquid, by the core's rule (wasm/src/edit/reads.rs `splash_height`). */
   splashHeight(craterM: number, answer: (heightM: number) => void): void;
   runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
+  /** A blow of Stomp or Flick: the core lays its mark and kills the takers it names (answered as a brush is, `Brushed.slain`). */
+  blow(ask: BlowAsk): void;
   settle(): void; undo(): void;
 }
 
@@ -60,7 +65,7 @@ export interface GodTool {
   /** What it does, in a few words (its row in the list); how to use it with a mouse, in a short line; and its big
    * button's words on a phone (`GodPage.aim`). */
   about: string; hint: string; verb: string;
-  /** The core's brush tool it paints with (wasm/src/tool.rs `Tool`), and the starting kind it places (-1: none). */
+  /** The core's brush tool it paints with (wasm/src/tool.rs `Tool`; -1: it paints none, a blow asks the core its own way), and the starting kind it places (-1: none). */
   code: number; row(): number;
   /** How its stroke runs (`Run`; god-run.ts holds what each kind does). */
   run: Run;
@@ -82,7 +87,7 @@ export interface GodTool {
 }
 
 /** How a stroke of a tool runs: one kind each, and a new tool takes one of them (god-run.ts `DRIVERS`). */
-export type Run = HeldRun | OnceRun | DragRun | WavesRun | ShowerRun;
+export type Run = HeldRun | OnceRun | DragRun | WavesRun | ShowerRun | BlowRun;
 /** A tool that paints at each of the page's frames while the pointer is down, held still or not, once the core answered its
  * last paint (by what the time since then adds): Raise, Lower, Fire, Flood. */
 export interface HeldRun {
@@ -125,16 +130,24 @@ export interface WavesRun { kind: 'waves'; amount(): number; every: number }
  * (wasm/src/tool.rs `RingSurge`): Meteor shower. */
 export interface ShowerRun { kind: 'shower'; surge: number }
 
+/** A tool that strikes once, small: a tap (`gesture` 'tap': Stomp, a boot that comes down where the stroke begins) or a swipe
+ * ('swipe': Flick, a fingertip that sweeps the way the stroke ends, as fast as the hand). `sizeM()`: the size of what strikes, m
+ * (a boot's sole's length; a fingertip's width). What it does is a moment of its own (blow.ts) and no brush shows: only its shadow
+ * lies where it will strike. */
+export interface BlowRun { kind: 'blow'; gesture: 'tap' | 'swipe'; sizeM(): number }
+
 /** The held kind of tool `t` (none: another kind). */
 export const heldOf = (t: GodTool): HeldRun | null => (t.run.kind === 'held' ? t.run : null);
+/** The blow kind of tool `t` (none: another kind): it has no brush, only the shadow of what strikes. */
+export const blowOf = (t: GodTool): BlowRun | null => (t.run.kind === 'blow' ? t.run : null);
 /** The amount tool `t` paints once, or in each wave (none: it paints by its rate or not at all). */
 export const amountOf = (t: GodTool): (() => number) | undefined => (t.run.kind === 'once' || t.run.kind === 'waves' ? t.run.amount : undefined);
 /** Whether the brush of tool `t` is drawn as its rim alone (what the tool does shows under it). */
 export const rimOnly = (t: GodTool): boolean => t.run.kind === 'waves' || t.run.kind === 'shower' || (t.run.kind === 'held' && (t.run.settlesLit === true || t.run.storm === true));
 /** A setting of a tool: its name, its choices, the one on, and what picks one. Its choices are drawn as `look` says:
- * cuts through the ground, each deeper than the one before (`depth`), or each its own picture (`picture`). */
+ * cuts through the ground, each deeper than the one before (`depth`), a sole each longer than the one before (`sole`), or each its own picture (`picture`). */
 export interface GodSetting {
-  name: string; look: 'depth' | 'picture'; on: number; pick(i: number): void;
+  name: string; look: 'depth' | 'picture' | 'sole'; on: number; pick(i: number): void;
   /** Each choice's short name, the line that says more of it, and its picture (`god/<pic>.jpg`, of `picture`). */
   choices: { label: string; title: string; pic?: string }[];
 }
@@ -170,6 +183,8 @@ export interface GodPage {
   undid(stroke: number): void;
   /** A stroke began (`began`) or ended at `at` (squares), with its tool and the brush's radius, m (the debug log). */
   stroked(began: boolean, at: [number, number], tool: string, radiusM: number): void;
+  /** What a blow of Stomp or Flick asks of the walk and the bodies (blow-types.ts). */
+  blow: BlowPorts;
 }
 
 /** The places of a paint of `amount` along a brush's path through `points` (squares) since its last paint: evenly along

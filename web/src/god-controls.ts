@@ -8,6 +8,8 @@ const DOT_LEAST_PX = 6, DOT_MOST_PX = 17;
 /** Of a depth setting's cut through the ground, in its 40 x 24 drawing: the top of the ground, and the depth of the
  * shallowest and of the deepest cut under it. */
 const CUT_TOP = 6, CUT_LEAST = 5, CUT_MOST = 16;
+/** Of a sole setting's drawing in its 40 x 24 box: the length of the shortest sole and of the longest. */
+const SOLE_LEAST = 14, SOLE_MOST = 34;
 /** The side of the smaller copy of a setting's picture, px. */
 export const KIND_SIDE = 160;
 /** An ink lighter than this (its luminance, 0 to 1) takes dark words on it, a darker one white words. */
@@ -71,8 +73,13 @@ export function sizeDots(all: number[], radii: number[], radius: number, pick: (
  * (`depth`), or its picture with its name under it (`picture`); `again` shows the panel again once one is picked. */
 export function ownRow(s: GodSetting, again: () => void): HTMLElement {
   const items = s.choices.map((c, i) => {
-    const on = i === s.on, b = choice(s.look, c.label, c.title, on, () => { s.pick(i); again(); });
-    if (s.look === 'depth') {
+    const on = i === s.on, b = choice(s.look === 'sole' ? 'depth' : s.look, c.label, c.title, on, () => { s.pick(i); again(); });
+    if (s.look === 'sole') {
+      // (A sole seen from above, each longer than the one before; the longest fills the drawing.)
+      const w = SOLE_LEAST + ((SOLE_MOST - SOLE_LEAST) * i) / Math.max(s.choices.length - 1, 1), h = 0.38 * w;
+      b.innerHTML = `<svg viewBox="0 0 40 24" aria-hidden="true"><rect class="water" x="${(40 - w) / 2}" y="${(24 - h) / 2}" width="${w}" height="${h}" rx="${h / 2.2}"/></svg><span></span>`;
+      b.lastChild!.textContent = c.label;
+    } else if (s.look === 'depth') {
       const d = CUT_TOP + CUT_LEAST + ((CUT_MOST - CUT_LEAST) * i) / Math.max(s.choices.length - 1, 1);
       b.innerHTML = `<svg viewBox="0 0 40 24" aria-hidden="true"><path class="ground" d="M0 ${CUT_TOP}h40v${24 - CUT_TOP}H0z"/><path class="water" d="M6 ${CUT_TOP}C11 ${d} 29 ${d} 34 ${CUT_TOP}Z"/></svg><span></span>`;
       b.lastChild!.textContent = c.label;
@@ -105,13 +112,16 @@ export function mostWhy(cells: Brushed['cells']): string {
 export const radiusText = (m: number) => (m >= 1000 ? `${m / 1000} km` : `${m} m`);
 
 /** A button held for a stroke: `start` when pressed (true: a stroke began, and the button keeps the pointer till it
- * lifts), `end` when let go or lost. */
-export function holdButton(start: () => boolean, end: () => void): HTMLButtonElement {
+ * lifts), `drag` with where the finger is (css px) as it lands and moves on the button (a swipe's hand, swipe.ts), `end` when
+ * let go or lost. */
+export function holdButton(start: () => boolean, end: () => void, drag: (x: number, y: number) => void): HTMLButtonElement {
   const b = make('button', 'hold');
   b.addEventListener('pointerdown', e => {
     if (!start()) return;
     b.setPointerCapture(e.pointerId); b.classList.add('held');
+    drag(e.clientX, e.clientY);
   });
+  b.addEventListener('pointermove', e => { if (b.classList.contains('held')) drag(e.clientX, e.clientY); });
   const up = () => { if (!b.classList.contains('held')) return; b.classList.remove('held'); end(); };
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(k, up);
   b.addEventListener('contextmenu', e => e.preventDefault());

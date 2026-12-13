@@ -8,6 +8,7 @@
 // stroke settles. This holds the bodies and their timing and writes them as events (tool-events.ts): a `rock` while it
 // falls, an `impact` once it landed. Every draw is from the stroke's seed (seed.ts), so the same stroke falls the same.
 import type { Probe } from './god-types';
+import { Airborne } from './airborne';
 import { unit, seedOf } from './seed';
 import { blastOf } from './jolt';
 import { stopS, type ToolEvent, type ToolEvents } from './tool-events';
@@ -68,8 +69,8 @@ const LIT_MOST = 8;
 const SHOWER_RADIANT_STREAM = 0x7ad1, SHOWER_GAP_STREAM = 0x6a9;
 
 export class Shower {
-  /** The bodies in the air, those that landed (oldest first), and those whose impact the core has not answered. */
-  private falling: Meteor[] = [];
+  /** The bodies in the air (each lands when its fall ends), those that landed (oldest first), and those whose impact the core has not answered. */
+  private air = new Airborne<Meteor>();
   private hits: Meteor[] = [];
   private asked: Meteor[] = [];
   private held = false;
@@ -98,12 +99,12 @@ export class Shower {
   release(): void { this.held = false; }
 
   /** Whether a body is in the air, or its waves on their way to the shores. */
-  inAir(): boolean { return this.falling.length > 0 || this.hits.some(h => this.flooding(h)); }
+  inAir(): boolean { return this.air.inAir() || this.hits.some(h => this.flooding(h)); }
 
   /** Every body in the air lands now and the stroke waits for no wave (it settles at once). */
   flush(): void {
     this.held = false;
-    for (const m of this.falling.splice(0)) this.land(m, this.nowS);
+    this.air.flush(this.nowS, (m, t) => this.land(m, t));
     for (const h of this.hits) if (this.flooding(h)) h.splashed = -1;
   }
 
@@ -132,7 +133,7 @@ export class Shower {
   }
 
   /** Nothing of the shower stays in it (a new world, god mode closed): its events are cleared by their owner. */
-  clear(): void { this.held = false; this.falling = []; this.hits = []; this.asked = []; }
+  clear(): void { this.held = false; this.air.clear(); this.hits = []; this.asked = []; }
 
   /** A moment of the shower at `nowS` (s): bodies begin to fall while held, those due land, and the waves that reached
    * the shores are done with. */
@@ -140,11 +141,12 @@ export class Shower {
     this.nowS = nowS;
     const at = this.hooks.where();
     while (this.held && at && nowS >= this.next) {
-      this.falling.push(this.spawn(at, this.next));
+      const m = this.spawn(at, this.next);
+      this.air.launch(m, m.rock.t0S + m.rock.lifeS);
       this.next += Math.max(EVERY_LEAST_S, -Math.log(1 - unit(seedOf(this.seed, this.begun), SHOWER_GAP_STREAM)) * EVERY_S);
     }
     if (!this.held || !at) this.next = Math.max(this.next, nowS);
-    this.falling = this.falling.filter(m => nowS < m.rock.t0S + m.rock.lifeS || (this.land(m, m.rock.t0S + m.rock.lifeS), false));
+    this.air.tick(nowS, (m, t) => this.land(m, t));
     for (const h of this.hits) if (this.flooding(h) && nowS >= h.splashed + WAVE_TRAVEL_S + SHORE_WAIT_S) h.splashed = -1;
     // (What faded is dropped, and the oldest past the most kept.)
     this.hits = this.hits.filter(h => this.flooding(h) || (h.impact !== null && nowS < stopS(h.impact.e))).slice(-HITS_MOST);
