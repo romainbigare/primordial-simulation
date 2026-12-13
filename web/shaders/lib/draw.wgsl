@@ -41,6 +41,12 @@ const LIGHT = vec3f(-0.683, -0.683, 0.259);
 // light on its face (Lambert), whose normal is (d, the rest of a unit up), 1 at the flat ground's `LIGHT.z`. A crown
 // (crowns.wgsl `dome_lit`) and a small stone (stone.wgsl `stone_speck`) are lit by it alike.
 fn dome_lambert(d: vec2f) -> f32 { return dot(vec3f(d, sqrt(max(1.0 - dot(d, d), 0.0))), LIGHT); }
+// The light a dome gets on the mean over its face: the up part of its normal averages 2/3 over a round dome seen from above.
+// Every dome's light is read about it (`dome_lit`, `dome_relative`), so a dome drawn one by one has the mean light its
+// share of the ground is given when it is not drawn.
+const DOME_MEAN = 2.0 / 3.0 * LIGHT.z;
+// The light at the point `d` of a dome over the dome's mean: 1 on the mean.
+fn dome_relative(d: vec2f) -> f32 { return dome_lambert(d) / DOME_MEAN; }
 
 // 0 at a, 1 at b, smooth between (a may be above b). Equal bounds make a step at them: none at them and below, all
 // above (taken over `EASE_STEP`, so no division by none gives a number that is not one).

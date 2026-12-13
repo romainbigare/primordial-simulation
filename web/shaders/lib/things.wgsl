@@ -63,7 +63,7 @@ fn stone_sprites() -> bool { return true; }
 // coarsest level over its cover there): its tone times its sprite's own grain and pattern, colour and light, within `STONE_GRAIN` of the sprite's mean, and a fine speckle of `STONE_SPECKLE` over `STONE_GRAIN_M` (where a pixel shows it); wet as the stones are (`wet_stone`), and snow
 // on its lit upper faces as on the things (`SNOW_CAP`); in the water `water` (stone.wgsl `stone_face`). From above in
 // diffuse daylight a stone's faces differ little: its relief, a dome lit from the sun's side (draw.wgsl `dome_lambert`), stays within
-// `STONE_SHADING` of its tone (all of it where the dome is `STONE_SHADED_FULL` darker or lighter than flat ground); its shadow is short and soft (`STONE_SPRITE_SHADE` of the ground's); and its outline, where the sprite's box cuts it
+// `STONE_SHADING` of its tone (all of it where the dome is `STONE_SHADED_FULL` darker or lighter than its mean); its shadow is short and soft (`STONE_SPRITE_SHADE` of the ground's); and its outline, where the sprite's box cuts it
 // round, swells and shrinks by up to `STONE_LUMPS` in two and three lobes of its own, so no outline is a circle.
 const STONE_ROUND = vec2f(1.0, 1.2);
 const STONE_SHADING = 0.25; const STONE_SHADED_FULL = 0.5; const STONE_GRAIN = 0.35; const STONE_SPECKLE = 0.12; const STONE_GRAIN_M = 0.05; const STONE_GRAIN_STREAM = 370; const STONE_SPRITE_SHADE = 0.5; const STONE_LUMPS = 0.12;
@@ -97,7 +97,7 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_be
   let whole = model_texel(k, uv, 1.0);
   let mean = dot(whole.rgb, LUMA) / max(whole.a, 1e-3);
   let shaded = dot(t.rgb, LUMA) / max(mean, 1e-4);
-  let lit = 1.0 + STONE_SHADING * clamp((dome_lambert(v) / LIGHT.z - 1.0) / STONE_SHADED_FULL, -1.0, 1.0);
+  let lit = 1.0 + STONE_SHADING * clamp((dome_relative(v) - 1.0) / STONE_SHADED_FULL, -1.0, 1.0);
   let grain = clamp(t.rgb / max(whole.rgb / max(whole.a, 1e-3), vec3f(1e-4)), vec3f(1.0 - STONE_GRAIN), vec3f(1.0 + STONE_GRAIN));
   var speckle = 1.0;
   let fine = shows_at(STONE_GRAIN_M, e);

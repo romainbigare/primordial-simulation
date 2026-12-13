@@ -13,6 +13,13 @@
 const STONE_TOP = 0.75; const STONE_SHADOW = 0.45; const STONE_SHADOW_REACH = 0.4; const STONE_TONE = 1.15;
 const STONE_OCTAVES = 4; const STONE_STEP = 2.2; const STONE_FEW = 0.5; const STONE_RARE = 0.2;
 const STONE_GAP = 3.0; const STONE_SIZES = vec2f(0.55, 1.45); const STONE_REACH = 1.6;
+// The mean of the square of a stone's width factor (`placed`: `STONE_SIZES.x` plus the span to `.y` times the draw to the power 1.5, whose mean is 0.4 and whose square's is 0.25): the share of a cell a stone covers on the mean.
+const STONE_SPAN = STONE_SIZES.y - STONE_SIZES.x;
+// What a stone's sprite covers of the disc of its width on the mean, for an angular rock and for a worn cobble (the sprites' covers over their boxes, sprites.wgsl, times
+// their boxes over the disc: `4 / PI` times the box's height over its width): a stone drawn as a speck or as a tone covers as much.
+const ROCK_COVER = 0.57; const COBBLE_COVER = 0.81;
+fn stone_cover(worn: f32) -> f32 { return mix(ROCK_COVER, COBBLE_COVER, worn); }
+const STONE_AREA = STONE_SIZES.x * STONE_SIZES.x + 0.8 * STONE_SIZES.x * STONE_SPAN + 0.25 * STONE_SPAN * STONE_SPAN;
 // The largest stone drawn, m: no draw shows one from this many m a pixel on.
 const STONE_MOST_M = 4.5;
 // Under the size its sprite shows from (draw.wgsl `THING_PX`) a stone is still drawn one by one from the size a
@@ -20,7 +27,7 @@ const STONE_MOST_M = 4.5;
 // colour on its shaded side to `.y` on its lit one, over `STONE_SPECK_SHADE` of its sprite's shadow (a shadow as dark
 // as the sprite's, about a speck of a pixel or two, reads as a pit), its edge eased over a pixel. Smaller, it is the
 // tone the stones give the ground. So stony ground keeps its grain of lit and shaded points as it shrinks.
-const STONE_SPECK_LIGHT = vec2f(0.65, 1.3); const STONE_SPECK_SHADE = 0.5;
+const STONE_SPECK_LIGHT = vec2f(0.65, 1.35); const STONE_SPECK_SHADE = 0.5;
 
 // A stone of the stones `s` (`placed`) as a speck, seen at `e` m a pixel, over `out` (its colour times its coverage,
 // and that coverage), as strongly as `shows`, of the bed's tone `tone`, in the water `w`.
@@ -31,22 +38,24 @@ fn stone_speck(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed
   let v = p.v / r;
   let d = length(v);
   let shade = STONE_SPECK_SHADE * STONE_SHADOW * (1.0 - smoothstep(0.6, 1.1, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
-  let a = 1.0 - smoothstep(1.0 - 0.5 * e / r, 1.0 + 0.5 * e / r, d);
+  // (Its disc covers as much as its sprite does, `stone_cover`; its dome is lit over that disc.)
+  let k = sqrt(stone_cover(s.worn));
+  let a = 1.0 - smoothstep(k - 0.5 * e / r, k + 0.5 * e / r, d);
   let dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * stone_shadow(2.0 * r, w) * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
-  let lit = clamp(dome_lambert(v) / LIGHT.z, STONE_SPECK_LIGHT.x, STONE_SPECK_LIGHT.y);
-  return mix(dst, vec4f(stone_face(tone * lit, lit, s, d, 2.0 * r, w, e), 1.0), a * shows);
+  let lit = clamp(dome_relative(v / k), STONE_SPECK_LIGHT.x, STONE_SPECK_LIGHT.y);
+  return mix(dst, vec4f(stone_face(tone * lit, lit, s, d / k, 2.0 * r, w, e), 1.0), a * shows);
 }
 
 // A wet stone is darker: water fills the pores of its face, and light that would scatter back from the dry grains goes
 // into the rock (wet rock and soil send back about half to two thirds of the light dry ones do: Lekner and Dorf 1988),
 // by up to `WET_STONE_DARK`; its film of water shines where its face turns the sun's light up to the eye, by up to
-// `WET_GLOSS` of the sky's white, on faces lit from `GLOSS_LIT.x` to `.y` times flat ground. A stone dry in the sun
+// `WET_GLOSS` of the sky's white, on faces lit from `GLOSS_LIT.x` to `.y` times their dome's mean light. A stone dry in the sun
 // is pale (`DRY_PALE` of the way to its own grey made light, the worn ones most): the film of fine silt the water left
 // on it dries light.
 const WET_STONE_DARK = 0.55; const WET_GLOSS = 0.35; const GLOSS_LIT = vec2f(1.05, 1.35); const DRY_PALE = 0.45;
 
-// The colour of a stone's face of colour `rgb` (linear, lit), `lit` times the light on flat ground,
+// The colour of a stone's face of colour `rgb` (linear, lit), `lit` times its dome's mean light (draw.wgsl `dome_relative`),
 // `wet` wet (0..1) and `worn` worn (0..1): the one wet look of every stone and rock drawn.
 fn wet_stone(rgb: vec3f, lit: f32, wet: f32, worn: f32) -> vec3f {
   let dry = mix(rgb, vec3f(dot(rgb, LUMA) * 1.6), DRY_PALE * (0.5 + 0.5 * worn) * (1.0 - wet));
@@ -77,7 +86,7 @@ fn stone_shadow(width: f32, w: Awash) -> f32 { return 1.0 - smoothstep(0.5, 1.0,
 // How far the water `w` blurs a stone `width` m across, m.
 fn stone_blur(width: f32, w: Awash) -> f32 { return WATER_BLUR * max(w.depth - STONE_STANDS * width, 0.0); }
 
-// The colour of the face of a stone `width` m across, of colour `rgb` when dry and lit `lit` times flat ground, at `rho` (0 at
+// The colour of the face of a stone `width` m across, of colour `rgb` when dry and lit `lit` times its dome's mean light, at `rho` (0 at
 // its middle, 1 at its edge) of the way out from its middle, seen at `e` m a pixel, in the water `w`: the stone's wet look
 // (`wet_stone`) of its stones `s` where it lies in water, as `STONE_STANDS` and the water's depth cut it.
 fn stone_face(rgb: vec3f, lit: f32, s: Stony, rho: f32, width: f32, w: Awash, e: f32) -> vec3f {
@@ -167,7 +176,7 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
     if (!unseen(STONE_MOST_M / SPECK_PX.x)) { one = ease(SPECK_PX.x * e, SPECK_PX.y * e, s.small * size); }
     if (stone_sprites() && !unseen(STONE_MOST_M / THING_PX.x)) { near = as_thing(s.small * size, e); }
     let high = STONE_TOP * (1.0 - s.sunk);
-    let mean = 2.0 * density * stands * above_snow(snow_m, high * 0.5 * s.small * size) * PI * 0.25 * 0.7 * s.small * s.small / (STONE_GAP * STONE_GAP) * (1.0 - one);
+    let mean = 2.0 * density * stands * above_snow(snow_m, high * 0.5 * s.small * size) * PI * 0.25 * STONE_AREA * stone_cover(s.worn) * s.small * s.small / (STONE_GAP * STONE_GAP) * (1.0 - one);
     out = mix(out, vec4f(wet_stone(tone, 1.0, s.wet, s.worn), 1.0), mean);
     if (one > 0.0 && density > 0.0 && stone_seen(STONE_SIZES.y * s.small * size, w) > STONE_UNDER) {
       for (var l = 0; l < 2; l++) {
