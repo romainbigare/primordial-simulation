@@ -39,9 +39,7 @@ export function watch() {
  * asks for the frames the held moment wants, and a live layer that waited for a program is drawn again (the timer that
  * would draw it times itself by the held clock). */
 export function beat() {
-  const e = window.__ew, m = e.map.st;
-  m.live.beat();
-  if (m.live.waiting.length) m.invalidate();
+  window.__ew.beatNow();
 }
 
 /** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one
