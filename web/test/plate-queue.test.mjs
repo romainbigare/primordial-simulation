@@ -59,3 +59,13 @@ test('a resident plate whose assets are gone is wanted, not held, so it is drawn
   assert.equal(w.held, false);
   assert.ok(out.filter(v => key(v.at) !== key(view)).every(v => v.held));
 });
+
+test('a plate in hand that is no more wanted, or whose ground is not ready, or whose version is gone, is let go; else it is kept', () => {
+  const at = { depth: d0, x: 0, y: 0 }, hand = { at, version: 2 }, want = (over = {}) => ({ at, why: 'view', held: false, ready: true, version: 2, ...over });
+  assert.equal(P.inHand(hand, [want()], [1, 2]), hand);
+  assert.equal(P.inHand(hand, [], [2]), null, 'the view moved on');
+  assert.equal(P.inHand(hand, [want({ ready: false })], [2]), null, 'its ground is gone');
+  assert.equal(P.inHand(hand, [want({ held: true })], [2]), null, 'it is held already');
+  assert.equal(P.inHand(hand, [want({ version: 3 })], [3]), null, 'its version is gone');
+  assert.equal(P.inHand(null, [want()], [2]), null);
+});

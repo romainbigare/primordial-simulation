@@ -83,3 +83,12 @@ function coverWants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, middle: {
     return ancestorAt(cell.at, Math.max(have + 1, g.meta.depths[0]));
   });
 }
+
+/** The plate in hand (being drawn over several jobs) kept while it is wanted and can be drawn: its version alive and the plate in the
+ * queue `wanted`, not held and its ground ready. A plate that is no more is let go (null), so that the plates the view wants now are
+ * drawn: no plate in hand holds the sender shut. */
+export function inHand<T extends { at: PlateAt; version: number }>(hand: T | null, wanted: (Want & { version: number })[], alive: number[]): T | null {
+  if (!hand || !alive.includes(hand.version)) return null;
+  const same = (w: Want & { version: number }) => w.version === hand.version && w.at.depth === hand.at.depth && w.at.x === hand.at.x && w.at.y === hand.at.y;
+  return wanted.some(w => same(w) && !w.held && w.ready) ? hand : null;
+}
