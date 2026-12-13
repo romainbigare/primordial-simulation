@@ -95,7 +95,7 @@ fn rot(v: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec2f
 fn frame_of(v: vec2f, a: f32) -> vec2f { let d = dir_of(a); return vec2f(dot(v, d), v.y * d.x - v.x * d.y); }
 
 // A draw 0..1 of a thing `i` of the number `seed` and the stream `k`.
-fn draw(seed: i32, i: i32, k: i32) -> f32 { return unit(vec2i(seed, i), k); }
+fn pick(seed: i32, i: i32, k: i32) -> f32 { return unit(vec2i(seed, i), k); }
 
 // The signed distance, m, of the point `q` (in the boot's frame: first axis toward the toe) from a sole `len` long: a capsule that is
 // narrower at the heel than at the toe.
@@ -133,7 +133,8 @@ fn boot_shadow(rel: vec2f, len: f32, turn: f32, z: f32, aimed: bool, e: f32) -> 
   // The leg: a strip along the light's way from the foot's shadow, as wide as the leg, running out and thinning.
   let foot = shift - toe * (LEG_BACK * len);
   let r = rel - foot;
-  let along = dot(r, SHADOW_DIR), across = r.x * SHADOW_DIR.y - r.y * SHADOW_DIR.x;
+  let along = dot(r, SHADOW_DIR);
+  let across = r.x * SHADOW_DIR.y - r.y * SHADOW_DIR.x;
   let top = LEG_SHADOW_SOLES * len * select(1.0, 0.45, aimed);
   let wide = 0.5 * LEG_WIDTH * len;
   let blur = soft + 0.05 * clamp(along, 0.0, top);
@@ -229,7 +230,10 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
   let d = dir_of(angle);
   let side = vec2f(-d.y, d.x);
   for (var i = 0; i < rolled(LEAVES); i++) {
-    let r1 = draw(seed, i, 11), r2 = draw(seed, i, 12), r3 = draw(seed, i, 13), r4 = draw(seed, i, 14);
+    let r1 = pick(seed, i, 11);
+    let r2 = pick(seed, i, 12);
+    let r3 = pick(seed, i, 13);
+    let r4 = pick(seed, i, 14);
     let born = 0.3 * r1;
     let t = age - born - 0.3 * r1;
     if (t < 0.0 || t > 2.6) { continue; }
@@ -259,15 +263,25 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   let c = blow.clod[k];
   let b = blow.clod_b[k];
   let seed = i32(blow.clod_c[k].x);
-  let hw = c.z, hl = c.w, ang = b.x, throwm = b.y, age = b.z, life = b.w;
+  let hw = c.z;
+  let hl = c.w;
+  let ang = b.x;
+  let throwm = b.y;
+  let age = b.z;
+  let life = b.w;
   let size = max(hl, hw) * 2.0;
   let scale = clamp(sqrt(size / 30.0), 0.3, 1.8);
-  let r1 = draw(seed, i, 21), r2 = draw(seed, i, 22), r3 = draw(seed, i, 23), r4 = draw(seed, i, 24), r5 = draw(seed, i, 25), r6 = draw(seed, i, 26);
+  let r1 = pick(seed, i, 21);
+  let r2 = pick(seed, i, 22);
+  let r3 = pick(seed, i, 23);
+  let r4 = pick(seed, i, 24);
+  let r5 = pick(seed, i, 25);
+  let r6 = pick(seed, i, 26);
   let t = age - 0.06 * r5;
   if (t < 0.0) { return out; }
   let s0 = c.xy + rot(vec2f((2.0 * r1 - 1.0) * hl * 0.9, (2.0 * r2 - 1.0) * hw * 0.9), ang);
   var way = s0 - c.xy;
-  if (throwm > 0.0) { way = rot(dir_of(ang), (r3 - 0.5) * 0.9); } else { way = length(way) > 0.01 ? normalize(way) : dir_of(6.28 * r3); }
+  if (throwm > 0.0) { way = rot(dir_of(ang), (r3 - 0.5) * 0.9); } else { if (length(way) > 0.01) { way = normalize(way); } else { way = dir_of(6.28 * r3); } }
   let vh = select((2.0 + 9.0 * r3) * scale, (6.0 + 22.0 * r3) * (0.4 + 0.1 * throwm / 80.0) * scale, throwm > 0.0);
   let vz = (3.0 + 9.0 * r4) * scale;
   // The lump leaves the ground, rises and falls; once down it lies where it fell.
@@ -314,7 +328,9 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   var sprite = vec4f(0.0);
   // Before a blow strikes, only its shadow.
   if (blow.more.y > 0.5) {
-    let at = blow.aim.xy, size = blow.aim.z, turn = blow.aim.w;
+    let at = blow.aim.xy;
+    let size = blow.aim.z;
+    let turn = blow.aim.w;
     if (blow.more.y < 1.5) {
       shadow = max(shadow, boot_shadow(p - at, size, turn, 0.15 * size, true, e));
     } else {

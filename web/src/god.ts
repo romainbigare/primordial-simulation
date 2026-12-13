@@ -417,11 +417,11 @@ export class God implements RunHost {
   private aimOf(now: number): BlowAim | null {
     const t = this.tool, run = t && blowOf(t), held = this.stroke;
     if (!run) return null;
-    if (run.gesture === 'tap') return held || !this.pointer.at ? null : { at: this.pointer.at, sizeM: run.sizeM(), turn: bootTurn(strokeSeed(this.life.strokes + 1)), way: null, trackM: 0 };
+    if (run.gesture === 'tap') return held || !this.pointer.at ? null : { finger: false, at: this.pointer.at, sizeM: run.sizeM(), turn: bootTurn(strokeSeed(this.life.strokes + 1)), way: null, trackM: 0 };
     const at = held ? held.from : this.pointer.at;
     if (!at) return null;
     const swipe = held ? swipeOf(held.beats, now) : null;
-    return { at, sizeM: run.sizeM(), turn: 0, way: swipe?.way ?? null, trackM: swipe ? SWEEP_SHARE * throwOf(swipe.speed) : 0 };
+    return { finger: true, at, sizeM: run.sizeM(), turn: 0, way: swipe?.way ?? null, trackM: swipe ? SWEEP_SHARE * throwOf(swipe.speed) : 0 };
   }
 
   /** The menu as god mode stands: the tool on, the place under the brush, the brush's sizes, whether a stroke can be

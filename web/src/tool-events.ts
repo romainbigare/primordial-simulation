@@ -33,6 +33,9 @@ export interface ToolEvents {
   ageS(e: ToolEvent, nowS: number): number;
 }
 
+/** The fingertip meets the first of its strip this long after the swipe is let go, s (the page's jolt and the blow's moment count from it). */
+export const GUST_LEAD_S = 0.16;
+
 /** When event `e` is spent, s. */
 export const stopS = (e: ToolEvent): number => (e.endS ?? e.t0S) + e.lifeS;
 

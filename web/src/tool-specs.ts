@@ -78,7 +78,7 @@ function wavesOf(fronts: ToolEvent[], sceneS: number, sq: number): WaveSpec | nu
 /** Where a blow would strike before it does (god.ts `aimOf`): at `at` (squares) a boot of sole `sizeM` m long turned `turn`
  * (radians clockwise from east), or a fingertip `sizeM` m wide with the strip it would sweep along `way` (a unit vector) for
  * `trackM` m (none: `way` is null). Only its shadow is drawn. */
-export interface BlowAim { at: [number, number]; sizeM: number; turn: number; way: [number, number] | null; trackM: number }
+export interface BlowAim { finger: boolean; at: [number, number]; sizeM: number; turn: number; way: [number, number] | null; trackM: number }
 
 /** The blows at `nowS`: each boot coming down, pressing and lifting; each gust along a strip; each rain of soil; and where a blow would
  * strike (`aim`). */
@@ -89,7 +89,7 @@ function blowsOf(boots: ToolEvent[], gusts: ToolEvent[], soil: ToolEvent[], aim:
     boots: boots.map(e => ({ at: m(e.at), sizeM: e.size, turn: e.a, fallS: e.c ?? 0, age: events.ageS(e, nowS), lifeS: e.lifeS, seed: e.seed & 1023 })),
     gusts: gusts.map(e => ({ at: m(e.at), angle: e.a, sweepM: e.b, widthM: e.size, throwM: e.c ?? 0, age: events.ageS(e, nowS), seed: e.seed & 1023 })),
     clods: soil.map(e => ({ at: m(e.at), halfWidthM: e.size, halfM: e.b, angle: e.a, throwM: e.c ?? 0, age: events.ageS(e, nowS), lifeS: e.lifeS, seed: e.seed & 1023 })),
-    aim: aim && { at: m(aim.at), sizeM: aim.sizeM, turn: aim.turn, angle: aim.way && Math.atan2(aim.way[1], aim.way[0]), trackM: aim.trackM },
+    aim: aim && { finger: aim.finger, at: m(aim.at), sizeM: aim.sizeM, turn: aim.turn, angle: aim.way && Math.atan2(aim.way[1], aim.way[0]), trackM: aim.trackM },
   };
 }
 

@@ -1,9 +1,8 @@
 // The Jolt of god mode (docs/handover.md 11.3): what the events of the strokes (tool-events.ts) do to the player's
 // senses, read from the list at a moment: how far the map stands shaken, the flash of light over the whole view (a blast
 // dazzles; its bloom dies away in a moment), and the buzz of a phone. A tool adds events, never its own shake, flash or buzz.
-import type { ToolEvent, ToolEvents } from './tool-events';
+import { GUST_LEAD_S, type ToolEvent, type ToolEvents } from './tool-events';
 import { FRONT_AFTER_S } from './god-wave';
-import { GUST_LEAD_S } from './blow';
 
 /** A flash dies away by e^-(t / `FLASH_MS`); after `FLASH_SPENT` of that it is gone. */
 const FLASH_MS = 80, FLASH_SPENT = 6;

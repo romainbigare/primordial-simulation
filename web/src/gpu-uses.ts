@@ -21,7 +21,7 @@ export const USES: Record<string, Use[]> = {
   plates: [canvas(false), canvas(true), into(1)], plate_trees: [into(1)],
   // The live layers over the screen (live-pass.ts) and the tools' effects over it (brush-overlay.ts).
   members: [canvas(true)], lines: [canvas(true)], signs: [canvas(true)], flames: [canvas(true)], moving_flood: [canvas(true)],
-  brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)],
+  brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], blow: [canvas(true)],
   cloud: [{ to: 'rgba8unorm-srgb', n: 1, blend: true }],
   // A texel read once (`HeldGpu.touch`), the animals' light (beat.ts), the smoke, the readbacks (map-readback.ts).
   plate_copy: [into(1)], touch_layers: [into(1)], still: [into(1)], smoke: [into(1)], class: [into(1)], shore: [into(1)],

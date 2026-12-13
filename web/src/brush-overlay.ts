@@ -153,8 +153,9 @@ export class BrushOverlay {
     this.over.before(c);
     this.canvas = c;
     // (After a lost context the effects' textures are filled again.)
-    this.gpu = openGpu(c, () => { if (this.gpu) this.wave.restored(this.gpu); }, true);
+    this.gpu = openGpu(c, () => { if (this.gpu) { this.wave.restored(this.gpu); this.blow.restored(this.gpu); } }, true);
     if (!this.gpu) { c.remove(); this.canvas = null; return; }
     this.wave.open(this.gpu);
+    this.blow.open(this.gpu);
   }
 }

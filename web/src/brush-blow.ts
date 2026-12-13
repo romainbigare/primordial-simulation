@@ -17,11 +17,11 @@ export interface BlowSpec {
   boots: { at: [number, number]; sizeM: number; turn: number; fallS: number; age: number; lifeS: number; seed: number }[];
   gusts: { at: [number, number]; angle: number; sweepM: number; widthM: number; throwM: number; age: number; seed: number }[];
   clods: { at: [number, number]; halfWidthM: number; halfM: number; angle: number; throwM: number; age: number; lifeS: number; seed: number }[];
-  aim: { at: [number, number]; sizeM: number; turn: number; angle: number | null; trackM: number } | null;
+  aim: { finger: boolean; at: [number, number]; sizeM: number; turn: number; angle: number | null; trackM: number } | null;
 }
 
 /** The most boots, gusts and rains of soil the program draws (blow.wgsl): the newest are kept. */
-const BOOTS_MOST = 4, GUSTS_MOST = 4, CLODS_MOST = 8;
+const BOOTS_MOST = 4, GUSTS_MOST = 4, CLODS_MOST = 8, POSES_MOST = 4;
 
 export class BrushBlow implements BrushEffect<BlowSpec> {
   programs = ['blow'];
@@ -29,12 +29,17 @@ export class BrushBlow implements BrushEffect<BlowSpec> {
 
   shows(spec: BlowSpec): boolean { return spec.boots.length > 0 || spec.gusts.length > 0 || spec.clods.length > 0 || spec.aim !== null; }
 
-  /** The GPU was opened: begin to read the boot's atlas. */
+  /** The GPU was opened: make the atlas's texture and begin to read its file. */
   open(gpu: HeldGpu): void {
+    this.atlas = gpu.texture('boot', BOOT.size[0], BOOT.size[1], 'rgba8unorm');
+    this.read(gpu, this.atlas);
+  }
+
+  /** After a lost context the atlas is read again. */
+  restored(gpu: HeldGpu): void { if (this.atlas) this.read(gpu, this.atlas); }
+
+  private read(gpu: HeldGpu, t: Texture): void {
     const [w, h] = BOOT.size;
-    const t = gpu.texture('boot', w, h, 'rgba8unorm');
-    gpu.write(t, new Uint8Array(4 * w * h));
-    this.atlas = t;
     fetch('boot.webp').then(r => (r.ok ? r.blob() : Promise.reject(new Error(`boot.webp: ${r.status}`))))
       .then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))
       .then(img => {
@@ -47,11 +52,25 @@ export class BrushBlow implements BrushEffect<BlowSpec> {
   }
 
   draw(pass: Pass, f: BrushFrame, spec: BlowSpec): void {
-    const { origin, corner } = f, boots = spec.boots.slice(-BOOTS_MOST), gusts = spec.gusts.slice(-GUSTS_MOST), clods = spec.clods.slice(-CLODS_MOST);
+    const atlas = this.atlas;
+    if (!atlas) return;
+    const { origin, corner, mpp } = f, boots = spec.boots.slice(-BOOTS_MOST), gusts = spec.gusts.slice(-GUSTS_MOST), clods = spec.clods.slice(-CLODS_MOST);
     const at = (p: [number, number]) => f.at(p), aim = spec.aim;
-    const u = new Uniforms(5 + 2 * BOOTS_MOST + 2 * GUSTS_MOST + 3 * CLODS_MOST + 2 * BOOT.poses.length + 1);
-    u.vec4(origin[0], origin[1], f.mpp, (f.now / 1000) % TIME_WRAP_S).vec4(corner[0] - origin[0], corner[1] - origin[1], boots.length, gusts.length)
-      .vec4(clods.length, aim ? (aim.angle === null && aim.trackM === 0 && aim.turn === 0 && false ? 2 : 0) : 0, BOOT.poses.length);
-    return void 0 as never;
+    const u = new Uniforms(5 + 2 * BOOTS_MOST + 2 * GUSTS_MOST + 3 * CLODS_MOST + 2 * POSES_MOST + 1);
+    u.vec4(origin[0], origin[1], mpp, (f.now / 1000) % TIME_WRAP_S).vec4(corner[0] - origin[0], corner[1] - origin[1], boots.length, gusts.length)
+      .vec4(clods.length, aim ? (aim.finger ? 2 : 1) : 0, BOOT.poses.length)
+      .vec4(...(aim ? [...at(aim.at), aim.sizeM, aim.finger ? (aim.angle ?? 0) : aim.turn] : []))
+      .vec4(aim ? aim.trackM : 0, aim && aim.angle !== null ? 1 : 0);
+    for (let k = 0; k < BOOTS_MOST; k++) { const b = boots[k]; u.vec4(...(b ? [...at(b.at), b.sizeM, b.turn] : [])); }
+    for (let k = 0; k < BOOTS_MOST; k++) { const b = boots[k]; u.vec4(...(b ? [b.age, b.fallS, b.lifeS, b.seed] : [])); }
+    for (let k = 0; k < GUSTS_MOST; k++) { const g = gusts[k]; u.vec4(...(g ? [...at(g.at), g.angle, g.sweepM] : [])); }
+    for (let k = 0; k < GUSTS_MOST; k++) { const g = gusts[k]; u.vec4(...(g ? [g.widthM, g.throwM, g.age, g.seed] : [])); }
+    for (let k = 0; k < CLODS_MOST; k++) { const c = clods[k]; u.vec4(...(c ? [...at(c.at), c.halfWidthM, c.halfM] : [])); }
+    for (let k = 0; k < CLODS_MOST; k++) { const c = clods[k]; u.vec4(...(c ? [c.angle, c.throwM, c.age, c.lifeS] : [])); }
+    for (let k = 0; k < CLODS_MOST; k++) { const c = clods[k]; u.vec4(...(c ? [c.seed] : [])); }
+    for (let k = 0; k < POSES_MOST; k++) { const p = BOOT.poses[k]; u.vec4(...(p ? [p.yaw, p.anchor[0], p.anchor[1], p.top ? 1 : 0] : [])); }
+    for (let k = 0; k < POSES_MOST; k++) { const p = BOOT.poses[k]; u.vec4(...(p ? p.box : [])); }
+    u.vec4(BOOT.size[0], BOOT.size[1], BOOT.mpp, BOOT.solemetres);
+    pass.draw('blow', { rect: [0, 0, f.W, f.H], binds: { [BIND.blow]: u.buffer, [BIND.bootTex]: atlas, [BIND.bootSampler]: 'smooth' } }, true);
   }
 }

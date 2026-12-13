@@ -35,7 +35,7 @@ export interface BlowPorts {
   /** The members within `radiusM` of `at` (m) run away from it for a few seconds, then go back to their day. */
   flee(at: [number, number], radiusM: number, tS: number): void;
   /** The census takes `victims` as dead, at once, at real time `tS`. */
-  slay(victims: Victim[], tS: number): void;
+  slay(victims: Victim[], tS: number, stroke: number): void;
   /** The bodies the blow made are laid, at once. */
   lay(bodies: BlowBody[]): void;
 }

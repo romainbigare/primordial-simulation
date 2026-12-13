@@ -12,7 +12,7 @@ import { flightOf, landingOf, lightnessOf, TURNS_ANIMAL, TURNS_TREE } from './bl
 import { seedOf, unit } from './seed';
 import type { Point } from './stroke';
 import { throwOf } from './swipe';
-import type { ToolEvents } from './tool-events';
+import { GUST_LEAD_S, type ToolEvents } from './tool-events';
 
 /** The poses the boot is baked in (web/textures/boot.json, written by web/textures/bake/boot.py, injected by build.mjs): the way
  * the toe points as a compass heading (degrees clockwise from north) and where the pose lies in the atlas. */
@@ -29,9 +29,7 @@ const FLEE_SOLES = 2.5, FLEE_FINGER_M = 40;
 const PRINT_DEPTH_SHARE = 0.012;
 /** A fingertip is this wide, m, and sweeps a strip of this share of the throw's reach (a faster hand sweeps farther). */
 export const FINGER_M = 7, SWEEP_SHARE = 0.4;
-/** The fingertip meets the first of the strip this long after the swipe is let go, s, and the wind runs along the strip in the
- * next `GUST_WAVE_S`; the soil it throws and the dust it raises show for `GUST_LIFE_S`. */
-export const GUST_LEAD_S = 0.16;
+/** The wind runs along the strip in the `GUST_WAVE_S` after the fingertip meets it (`GUST_LEAD_S`, tool-events.ts); the soil it throws and the dust it raises show for `GUST_LIFE_S`. */
 const GUST_WAVE_S = 0.3, GUST_LIFE_S = 3.2;
 /** A flick scrapes the ground this deep, m. */
 const SCRAPE_DEPTH_M = 0.4;
@@ -117,7 +115,7 @@ export class Blow {
     const sq = this.hooks.squareM(), lengthM = m.sizeM, widthM = SOLE_WIDTH_SHARE * m.sizeM;
     const shape: Shape = { x: m.at[0] * sq, y: m.at[1] * sq, turn: m.turn, lengthM, widthM };
     const ports = this.hooks.ports(), victims = ports.reach(shape, t);
-    ports.slay(victims, t);
+    ports.slay(victims, t, m.stroke);
     ports.lay(victims.map((v, i) => this.crushed(v, m.stroke, seedOf(m.seed, i))));
     this.hooks.strike({ kind: 'stomp', at: m.at, turn: m.turn, lengthM, widthM, depthM: PRINT_DEPTH_SHARE * lengthM, seed: m.seed, victims: victims.map(v => ({ cell: v.cell, group: v.group, members: 1, lies: null })), to: null });
     this.events.add({ kind: 'clods', stroke: m.stroke, at: m.at, t0S: t, lifeS: CLODS_BASE_S + CLODS_PER_M_S * lengthM, size: widthM / 2, seed: m.seed, a: m.turn, b: lengthM / 2, c: 0 });
@@ -135,7 +133,7 @@ export class Blow {
     const from: Point = [m.at[0] * sq, m.at[1] * sq];
     const shape: Shape = { x: from[0] + (m.way[0] * sweepM) / 2, y: from[1] + (m.way[1] * sweepM) / 2, turn: Math.atan2(m.way[1], m.way[0]), lengthM: sweepM + FINGER_M, widthM: FINGER_M };
     const ports = this.hooks.ports(), victims = ports.reach(shape, t), trees = ports.trees(shape);
-    ports.slay(victims, t);
+    ports.slay(victims, t, m.stroke);
     const along = (x: number, y: number) => Math.min(Math.max(((x - from[0]) * m.way[0] + (y - from[1]) * m.way[1]) / Math.max(sweepM, 1e-6), 0), 1);
     /** The thing number `k` standing at (`x`, `y`) m, `lenM` long, is thrown: where it lands, and when it leaves (the wind reaches it as it runs along the strip). */
     const thrown = (x: number, y: number, lenM: number, k: number): { draw: number; to: Point; leaves: number } => {

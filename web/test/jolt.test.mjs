@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const mods = new Function('navigator', `${['seed', 'tool-events', 'god-wave', 'jolt', 'meteor', 'storm'].map(plain).join('\n')}\nreturn { toolEvents, joltOf, Shower, Storm, strokeSeed, blastOf };`)({});
+const mods = new Function('navigator', `${['seed', 'tool-events', 'god-wave', 'jolt', 'airborne', 'meteor', 'storm'].map(plain).join('\n')}\nreturn { toolEvents, joltOf, Shower, Storm, strokeSeed, blastOf };`)({});
 const { toolEvents, joltOf, Shower, Storm, strokeSeed, blastOf } = mods;
 
 /** A landing of a crater of `craterM` m with the number `seed`, as the shower writes it. */
