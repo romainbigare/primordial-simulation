@@ -65,8 +65,14 @@ export class Census {
     }
   }
 
-  /** Member `rank` is named dead at real time `t` (a tool's victim): it is gone from then, and its place in the ranks stays. */
-  name(rank: number, t: number): void { this.named.set(rank, t); this.revision++; }
+  /** The members named dead are these, by rank and the real time each was named (a tool's victims): each is gone from then, and its place in the ranks
+   * stays. Those named before and not among them are forgotten. */
+  setNamed(entries: [number, number][]): void {
+    const next = new Map(entries);
+    if (next.size === this.named.size && entries.every(([rank, at]) => this.named.get(rank) === at)) return;
+    this.named = next;
+    this.revision++;
+  }
 
   /** Make a census at real time `t` if one is due: the group is in view; the gap between frames is `gapS`; `paused` where the world is held
    * (then at once). */

@@ -8,8 +8,7 @@ import type { WalkSource } from './walk-source';
 import { YEAR_MONTHS } from './data';
 import type { Fire } from './fire';
 import type { Slain } from './god-types';
-import { TakerCell, rowKey } from './herds';
-import type { Timetable } from './walk/walk-timetable';
+import { SlotTable, TakerCell, rowKey } from './herds';
 import { HERD_SLOTS } from './layout';
 import { wholeMembers } from './kills';
 import { seedOf, unit } from './seed';
@@ -42,8 +41,8 @@ const THROWN_CLEAR_LENGTHS = 0.5, THROWN_PUSH = 0.2;
 
 /** The bodies of the records `jobs` (each with the stroke it belongs to). */
 export function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[]): Body[] {
-  const meta = ctx.walk.meta(), timetable = ctx.walk.walk(ctx.now / 1000), table = timetable?.table;
-  if (!meta || !timetable || !table) return [];
+  const meta = ctx.walk.meta(), table = ctx.walk.walk(ctx.now / 1000)?.table;
+  if (!meta || !table) return [];
   const month = Math.round(meta.frames[0].year * YEAR_MONTHS);
   // The members each record asks about, among those that vanished: its own draws put them in an order that is not the ranks'.
   const asked: Vanished[] = [], plans: { rec: Slain; stroke: number; need: number; from: number; to: number }[] = [], reserved = new Set<string>();
@@ -52,7 +51,7 @@ export function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[])
     if (!cell || row === undefined || cell.east < ctx.sight[0] || cell.west > ctx.sight[2] || cell.south < ctx.sight[1] || cell.north > ctx.sight[3]) continue;
     const need = Math.min(wholeMembers(rec.members, rec.cell, rec.group, KILL_STREAM[rec.cause], month), BODIES_PER_RECORD);
     const key = (v: Vanished) => `${v.row}:${v.sx}:${v.sy}:${v.rank}`;
-    const all = vanishedOf(timetable, meta.w, cell, row, rec.group >= HERD_SLOTS).filter(v => !reserved.has(key(v)));
+    const all = vanishedOf(table, meta.w, cell, row, rec.group >= HERD_SLOTS).filter(v => !reserved.has(key(v)));
     all.sort((a, b) => unit(seedOf(rec.cell, rec.group, a.sx, a.sy), a.rank) - unit(seedOf(rec.cell, rec.group, b.sx, b.sy), b.rank));
     // (A broken body is chosen by how near it lay to the blow, so all are asked; the others by their own draws, and a few more than needed, as a herd with no dry home has no place.)
     const take = all.slice(0, rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST));
@@ -109,18 +108,17 @@ function driftOf(b: Body, to: [number, number], draw: number): Drift {
   return { x: to[0], y: to[1], seconds: Math.min(Math.max(away / DRIFT_M_S, DRIFT_LEAST_S), DRIFT_MOST_S), turn: side * DRIFT_TURN, bend: side * DRIFT_BEND };
 }
 
-/** The members of slot row `row` of cell `cell` that vanished between the two frames of `timetable` (a map `w` squares across): the
+/** The members of slot row `row` of cell `cell` that vanished between the two frames of `table` (a map `w` squares across): the
  * ranks past those that stay or are killed by a hunter, in each square the cell holds, square after square (the members a tool named dead
  * are not among them: their bodies are the tool's, source-slain.ts `lay`). */
-function vanishedOf(timetable: Timetable, w: number, cell: TakerCell, row: number, young: boolean): Vanished[] {
-  const table = timetable.table;
+function vanishedOf(table: SlotTable, w: number, cell: TakerCell, row: number, young: boolean): Vanished[] {
   const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west, squares = across * (Math.round(cell.south) - north);
   const out: Vanished[] = [];
   for (let j = 0; j < squares; j++) {
     const sx = west + (j % across), sy = north + Math.floor(j / across), slot = table.bySquare.get(sy * w + sx)?.find(s => s.row === row);
     if (!slot) continue;
     const killed = table.kills.filter(k => k.sx === sx && k.sy === sy && k.preyRow === row).length;
-    for (let rank = timetable.tops(slot).is + killed; rank < timetable.tops(slot).was; rank++) out.push({ sx, sy, row, rank, young });
+    for (let rank = slot.top.is + killed; rank < slot.top.was; rank++) out.push({ sx, sy, row, rank, young });
   }
   return out;
 }

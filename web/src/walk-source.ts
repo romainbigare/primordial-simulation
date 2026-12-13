@@ -63,7 +63,9 @@ export class WalkSource implements LiveSource, SpriteHost {
   private world: World | null = null;
   private readonly tables = new Timetables();
   /** The members tools named dead (`slay`) that the world's count has not caught up with, and those it has (walk-holes.ts). */
-  private readonly holes = new Holes(() => this.frames);
+  private readonly holes = new Holes(() => this.received);
+  /** How many frames of takers the page has received (`steps` begins one): the clock the holes are told by, ahead of `frames`, which counts those it holds. */
+  private received = 0;
   /** The takers of the frame now, as the core sent them, and their buffer, to tell a new one by. */
   private after = NO_TAKERS;
   private taken: Uint8Array | null = null;
@@ -106,7 +108,7 @@ export class WalkSource implements LiveSource, SpriteHost {
   *steps(w: World | null, takers: Uint8Array | null, ways: Way[]): Steps<SlotTable | null> {
     if (!w || !takers || (w === this.world && takers === this.taken)) return null;
     const m = w.meta, before = w === this.world && this.taken ? this.after.cells : null;
-    return yield* slotTable(before, readTakers(takers), m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.ways.apart(ways));
+    return yield* slotTable(before, readTakers(takers), m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.ways.apart(ways), this.holes, ++this.received);
   }
 
   /** The takers `takers` (view/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
@@ -152,12 +154,19 @@ export class WalkSource implements LiveSource, SpriteHost {
   }
 
   /** The members `victims` (`reach` gave them) are dead from real time `tS`, at once: each is gone, its rank a hole that stays in its slot's ranks
-   * (walk-holes.ts) and is closed when the frame of takers that carries the world's new count comes, with no birth drawn for it. Each stands in no scene. */
-  slay(victims: Victim[], tS: number): void {
+   * (walk-holes.ts) and is closed when the frame of takers that carries the world's new count comes, with no birth drawn for it. Each stands in no scene. `stroke`: the stroke
+   * that kills them (`unslay`, and the bodies' `Body.stroke`). */
+  slay(victims: Victim[], tS: number, stroke: number): void {
     const table = this.walk(tS);
     if (!table) return;
-    for (const { group, rank } of table.slay(victims, tS)) this.chases.release(group, rank);
+    for (const { group, rank } of table.slay(victims, tS, stroke)) this.chases.release(group, rank);
     this.version++;
+  }
+
+  /** The members stroke `stroke` named dead (`slay`) are alive again (it was undone): their holes go, and the groups forget their names. */
+  unslay(stroke: number): void {
+    const gone = this.holes.undo(stroke);
+    if (gone.length) { this.walk(this.last?.nowS ?? 0)?.unname(gone); this.version++; }
   }
 
   /** The members within `radiusM` m of `at` (m from the map's corner) run away from it from real time `tS` for a few seconds, then stand and watch and
