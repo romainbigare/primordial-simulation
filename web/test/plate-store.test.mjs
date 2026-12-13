@@ -73,3 +73,15 @@ test('carry makes the whole plates outside a rectangle the same plates of the ne
   assert.equal(store.best(at(0), 2), slots[0], 'retiring the version before gives up none of the carried');
   assert.equal(store.best(at(1), 1), null);
 });
+
+test('a plate in hand when its assets are outgrown comes whole stale, so it is drawn again', () => {
+  const store = storeOf(3), other = fill(store, 1, 1)[0], slot = store.take(at(7), 1, 4, 1);
+  store.outgrow(s => s.assets < 8);
+  store.whole(slot);
+  assert.equal(store.slot(slot).assets, P.STALE_ASSETS);
+  assert.equal(store.slot(other).assets, P.STALE_ASSETS);
+  const fresh = store.take(at(5), 1, 8, 1);
+  store.outgrow(s => s.assets < 8);
+  store.whole(fresh);
+  assert.equal(store.slot(fresh).assets, 8, 'assets that are large enough stay');
+});

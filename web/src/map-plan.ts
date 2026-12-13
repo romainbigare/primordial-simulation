@@ -57,11 +57,10 @@ export function current(st: MapState, g: Grid, p: PlateAt, id: number): boolean 
   return s !== null && s.assets !== STALE_ASSETS && !outgrown(g, s);
 }
 
-/** A larger set of the ground's detail came: the plates whole that its texel needs are drawn again (they show till then). */
+/** A larger set of the ground's detail came: the plates whole that its texel needs, and the plate in hand, are drawn again (the whole ones show till then). */
 export function staleByDetail(st: MapState): void {
   const g = st.grid;
-  if (!g) return;
-  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && outgrown(g, s)) s.assets = STALE_ASSETS; }
+  if (g) st.store.outgrow(s => outgrown(g, s));
 }
 
 /** The camera's motion since the last plan, css px and octaves a second, half of the last plan's kept (a plan is made every

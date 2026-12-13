@@ -88,6 +88,11 @@ export class PlateStore {
     return out;
   }
 
+  /** Mark every slot `outgrown` says the assets of are too small as stale, the plate in hand too: it is drawn with the assets it took, so it comes whole stale and is drawn again. */
+  outgrow(outgrown: (s: Slot) => boolean): void {
+    for (const s of this.slots) if (s && outgrown(s)) s.assets = STALE_ASSETS;
+  }
+
   /** Give up every slot of a version before `before`. */
   retire(before: number): void {
     this.slots.forEach((s, i) => { if (s && s.version < before) this.free(i); });
