@@ -21,8 +21,6 @@ const COLOUR_TOLERANCE = 2, CROWNS_TOLERANCE = 2;
 const DIFF_GAIN = 4;
 /** The page's window is this much wider and higher than the largest picture, css px (the page's other parts). */
 const WINDOW_MARGIN = 340;
-/** A pixel size is on a level when it is within this share of the level's. */
-const SNAP_TOLERANCE = 1e-6;
 
 /** Size the map of `page` to `px` css px a side. */
 const sizeTo = (page, px) => page.evaluate(px => Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }), px).then(() => new Promise(r => setTimeout(r, 300)));
@@ -53,11 +51,11 @@ function pairOf(labPage, coarse, fine) {
 
 /** The levels of one ladder in `page` (and `maskPage`, where given) at (x, y) squares: the pixel size of each, the picture, the numbers. */
 async function climb(page, maskPage, labPage, [x, y], from) {
-  const first = await page.evaluate(m => window.__ew.map.snapMpp(m), from), levels = [];
+  // (The levels are the finest pixel size doubled: the texel of each depth. A ladder that would go finer than the plates start coarser.)
+  const finest = await page.evaluate(() => window.__ew.map.snapMpp(0)), first = finest * 2 ** Math.max(LEVELS - 1, Math.floor(Math.log2(from / finest))), levels = [];
   for (const p of [page, maskPage]) await p?.setViewportSize({ width: BASE_PX * 2 ** (LEVELS - 1) + WINDOW_MARGIN, height: BASE_PX * 2 ** (LEVELS - 1) + WINDOW_MARGIN });
   for (let k = 0; k < LEVELS; k++) {
-    const mpp = first / 2 ** k, snapped = await page.evaluate(m => window.__ew.map.snapMpp(m), mpp), px = BASE_PX * 2 ** k;
-    if (Math.abs(snapped - mpp) > SNAP_TOLERANCE * mpp) throw new Error(`${mpp} m a pixel is not a level of the plates (the nearest is ${snapped})`);
+    const mpp = first / 2 ** k, px = BASE_PX * 2 ** k;
     const view = { x, y, mpp };
     await sizeTo(page, px); await P.look(page, view);
     const { png } = await P.shot(page);

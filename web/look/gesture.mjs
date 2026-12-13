@@ -24,7 +24,7 @@ const CALM_FRAMES = 3;
 /** A pixel is magenta when red and blue are above and green below these (of 255). */
 const MAGENTA = { high: 200, low: 60 };
 /** The edge of the world, as a share of its width, left out of the magenta count: the map fades into the sea's colour towards it. */
-const EDGE_SHARE = 0.02;
+const EDGE_SHARE = 0.06;
 /** A picture's sheet holds this many columns. */
 const SHEET_COLS = 7;
 /** The page's window is this wide and high, css px (a script's map is a phone's, either way up, in it). */

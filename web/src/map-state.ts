@@ -13,7 +13,7 @@ import { Beat } from './beat';
 import { Ticks } from './ticks';
 import { type Grid, type PlateAt, type Squares } from './plate-grid';
 import { PlateStore, placeKey } from './plate-store';
-import { PlateBudget } from './plate-queue';
+import { JobBudget } from './job-budget';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
 import type { PlateDrawing } from './plate-draw';
@@ -110,7 +110,7 @@ export class MapState {
   arrays: PlateArrays | null = null;
   /** The screen composed from them (made with the grid), and what a job costs the card. */
   compose: PlateCompose | null = null;
-  readonly budget = new PlateBudget();
+  readonly budget = new JobBudget();
   /** The versions of the world the plates are of (map-version.ts). */
   readonly versions = new Versions();
   /** The keys (`placeKey`) of the plates the screen shows from and keeps, for each version alive (map-plan.ts). */

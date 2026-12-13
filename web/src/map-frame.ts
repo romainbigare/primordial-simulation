@@ -1,7 +1,8 @@
-// One frame of the map, the same moving or at rest: look at the fence of the job in flight and land it, choose and compose the
-// screen from the plates resident (plate-compose.ts), flush; then send at most one job (map-jobs.ts) and flush; then what the
-// 2D canvas draws over it. The composed frame waits behind at most one job; no timer polls the card, no job is held back and the
-// moving view has no path of its own: only the budget's target differs (`moving`, plate-queue.ts `PlateBudget`).
+// One frame of the map, the same moving or at rest: look at the fence of the job in flight and land it; send the uploads that came
+// (ground tiles, detail layers: map-jobs.ts `sendUpload`); choose and compose the screen from the plates resident (plate-compose.ts),
+// flush; send the draws wanted (`sendDraw`), at most one job in all; then what the 2D canvas draws over it. The composed frame waits
+// behind at most one job; no timer polls the card, no job is held back and the moving view has no path of its own: only the budget's
+// target differs (`moving`, job-budget.ts `JobBudget`).
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { cover, choose, type Screen } from './plate-choice';
@@ -10,7 +11,7 @@ import { detailFor, detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { keyframe, betweenSoon } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
-import { landJob, moving, sendJob } from './map-jobs';
+import { landJob, moving, sendDraw, sendUpload } from './map-jobs';
 import { pinsOf, planFor, screenOf } from './map-plan';
 import { viewOf } from './map-camera';
 import type { MapState } from './map-state';
@@ -46,7 +47,9 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
 function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const { versions, store } = st, now = performance.now();
   gpu.tick();
+  st.budget.frame(now);
   landJob(st);
+  if (st.job === null) st.job = sendUpload(st, gpu);
   keyframe(st);
   const sc = screenOf(st, g);
   replan(st, g, sc);
@@ -61,7 +64,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (versions.fading()) st.dirty = true;
   if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); gpu.submit(); st.dirty = false; }
   else if (!versions.shown) clearScreen(gpu);
-  if (st.job === null) st.job = sendJob(st, gpu, st.plan);
+  if (st.job === null) st.job = sendDraw(st, gpu, st.plan);
 }
 
 /** Whether a frame is wanted after this one: a job is in flight (its fence is looked at next frame), the screen is not composed

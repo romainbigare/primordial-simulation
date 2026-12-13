@@ -4,7 +4,9 @@
 //   texel 0: the cell's rectangle on the target, px from its top-left corner: west, north, east, south.
 //   texel 1: the part of the fine source's plate the rectangle shows, in the plate's content (0..1 across it): west, north, east, south.
 //   texel 2: the same of the coarse source's plate.
-//   texel 3: the fine source's layer, the coarse source's layer (of the plates' array), the weight of the coarse source, 0.
+//   texel 3: the fine source's layer, the coarse source's layer (of the plates' array), the weight of the coarse source, the edge source's layer.
+//   texel 4: the edge source: its square of the plate's content (west, north, its side), and the sides of the cell that feather into it
+//   (bits: west 1, north 2, east 4, south 8; none: 0).
 // A plate holds its content `PLATE_PX` texels across with `PLATE_GUTTER` texels of the world beyond each edge.
 
 @group(0) @binding(1) var plate_cells: texture_2d<f32>;
@@ -19,6 +21,11 @@ struct PlateCell {
   @location(1) coarse: vec2f,
   // The fine source's layer, the coarse source's layer and the coarse source's weight: the same over the whole cell.
   @location(2) @interpolate(flat) held: vec3f,
+  // The point of the edge source's plate, its layer and the sides that feather into it (flat: whole number of the bits).
+  @location(3) edge: vec2f,
+  @location(4) @interpolate(flat) edge_held: vec2f,
+  // The target px from the point to the cell's west, north, east and south sides.
+  @location(5) sides: vec4f,
 }
 
 fn cell_texel(n: u32, k: i32) -> vec4f {
@@ -39,6 +46,10 @@ fn plate_corner(i: u32, n: u32) -> PlateCell {
   v.fine = mix(fine.xy, fine.zw, corner);
   v.coarse = mix(coarse.xy, coarse.zw, corner);
   v.held = held.xyz;
+  let edge = cell_texel(n, 4);
+  v.edge = edge.xy + edge.z * corner;
+  v.edge_held = vec2f(held.w, edge.w);
+  v.sides = vec4f(px.x - rect.x, px.y - rect.y, rect.z - px.x, rect.w - px.y);
   return v;
 }
 

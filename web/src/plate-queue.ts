@@ -2,7 +2,7 @@
 import { keyOf, squaresOf } from './ground-types';
 import { type Camera } from './gesture';
 import { type Cell, type Screen, activeOf, cellRect, cellsInView, choose, plateInView, screenAt } from './plate-choice';
-import { type Grid, type PlateAt, PLATE_SIDE, ancestorAt, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, ancestorAt, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
 
 /** Why a plate is wanted, in the order of the queue. */
 export type Why = 'cover' | 'view' | 'ahead' | 'ring' | 'asset';
@@ -82,66 +82,4 @@ function coverWants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, middle: {
     const asked = cell.mix < 0.5 ? cell.at : parentOf(cell.at), have = asked.depth - activeOf(cell).soft;
     return ancestorAt(cell.at, Math.max(have + 1, g.meta.depths[0]));
   });
-}
-
-/** The cost of a megapixel before any job has landed, ms (a mid-range phone). */
-const MS_PER_MP_FIRST = 4;
-/** A frame, ms: the clock the jobs are counted in. */
-const CARD_FRAME_MS = 1000 / 60;
-/** The frames a job may take: one while the view moves (the next frame is composed behind it), two at rest. */
-const FRAMES_MOVING = 1, FRAMES_AT_REST = 2;
-/** A job that landed in time is followed by one this much larger; one that did not by one this much smaller. */
-const GROW = 1.25, SHRINK = 0.5;
-/** The fewest rows of a plate a job draws, so a slow card still moves: a job is never smaller. */
-const ROWS_LEAST = 8;
-/** The most plates a job draws. */
-const PLATES_MOST = 256;
-/** The weight of the last job in the cost of a megapixel at a depth. */
-const COST_RECENT = 0.5;
-
-/** The key of the size kept for a depth, moving or at rest. */
-const sizeKey = (depth: number, moving: boolean): number => depth * 2 + (moving ? 1 : 0);
-
-/** How many pixels of plates one job draws, learned from when jobs land (no timer: only the frame a fence was seen at).
- * Kept for each depth and for each of moving and at rest; the cost of a megapixel at each depth is kept for the estimate of a
- * screen's time. */
-export class PlateBudget {
-  private readonly size = new Map<number, number>();
-  private readonly cost = new Map<number, number>();
-  private lastSize = new Map<boolean, number>();
-  private asked = { px: 0, moving: false };
-  private job: { px: number; depth: number; frame: number; moving: boolean; wide: boolean } | null = null;
-
-  /** Pixels of the next job at `depth`, `moving` or at rest. */
-  slicePx(depth: number, moving: boolean): number {
-    const floor = ROWS_LEAST * PLATE_SIDE, frames = moving ? FRAMES_MOVING : FRAMES_AT_REST;
-    const first = (frames * CARD_FRAME_MS * 1e6) / (this.cost.get(depth) ?? MS_PER_MP_FIRST);
-    const px = Math.min(Math.max(this.size.get(sizeKey(depth, moving)) ?? this.lastSize.get(moving) ?? first, floor), PLATES_MOST * PLATE_SIDE ** 2);
-    this.asked = { px, moving };
-    return px;
-  }
-
-  /** A job of `px` pixels (no more than the last slice asked for, and within a row of it where plates were wanted enough) at `depth` was sent at `frame`. */
-  sent(px: number, depth: number, frame: number): void { this.job = { px, depth, frame, moving: this.asked.moving, wide: px + PLATE_SIDE > this.asked.px }; }
-
-  /** The job sent last has landed, seen at `frame`: the next of its depth grows if it came within the frames it may take,
-   * and shrinks if not. */
-  landed(frame: number): void {
-    const job = this.job;
-    if (!job) return;
-    this.job = null;
-    const took = Math.max(frame - job.frame, 1), within = took <= (job.moving ? FRAMES_MOVING : FRAMES_AT_REST);
-    // (A job smaller than the slice, for want of plates, shows nothing of how big a job may be when it lands in time.)
-    const key = sizeKey(job.depth, job.moving), next = Math.max(within ? (job.wide ? job.px * GROW : this.asked.px) : job.px * SHRINK, ROWS_LEAST * PLATE_SIDE);
-    this.size.set(key, next);
-    this.lastSize.set(job.moving, next);
-    const ms = Math.max(took - 0.5, 0.5) * CARD_FRAME_MS * (1e6 / job.px), before = this.cost.get(job.depth);
-    this.cost.set(job.depth, before === undefined ? ms : before + COST_RECENT * (ms - before));
-  }
-
-  /** The cost of a megapixel of plates at each depth measured, ms: [depth, ms]. */
-  msPerMp(): [number, number][] { return [...this.cost]; }
-
-  /** Milliseconds `px` pixels at `depth` are thought to take. */
-  screenMs(depth: number, px: number): number { return ((this.cost.get(depth) ?? MS_PER_MP_FIRST) * px) / 1e6; }
 }

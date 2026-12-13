@@ -109,26 +109,27 @@ async function pace(page, gears, hunter, chargeS, fallS, say) {
   for (const gear of gears) {
     await page.evaluate(({ ms, gear }) => { const e = window.__ew; window.__clock.hold(ms); e.between.hold(null); e.setGear(gear); e.hold(false); window.__clock.run(); }, { ms: 1000 * (chargeS - PACE_BEFORE_S), gear });
     const start = await page.evaluate(() => ({ year: window.__ew.world.meta.frames[0].year, ms: performance.now() }));
-    const run = { looks: 0, least: Infinity, most: 0, unplanned: 0, wrongRow: 0 };
+    const run = { looks: 0, least: Infinity, most: 0, unplanned: 0 };
     let last = start;
     for (;;) {
       const r = await page.evaluate(({ place, cell, mpp }) => {
-        const e = window.__ew, t = performance.now() / 1000, tr = e.chases.tracks.get(place), book = e.creatures.keys;
-        if (!tr || !book) return { t, year: e.world.meta.frames[0].year, ms: performance.now() };
+        const e = window.__ew, t = performance.now() / 1000, tr = e.chases.tracks.get(place), layer = e.sprites;
+        if (!tr) return { t, year: e.world.meta.frames[0].year, ms: performance.now() };
         // The camera stays on the hunter (the scene's bodies are drawn wherever they stand, but the view must hold the scene's squares).
         const leg = tr.legs.find(l => t >= l.t0 && t < l.t1) ?? tr.legs[tr.legs.length - 1], s = Math.min(Math.max(t, leg.t0), leg.t1) - leg.t0;
         const x = (leg.p0[0] + leg.v[0] * s) / cell, y = (leg.p0[1] + leg.v[1] * s) / cell, cv = document.getElementById('cv'), m = e.map, sq = cell / mpp;
         m.st.cam = { s: sq, ox: cv.clientWidth / 2 - x * sq, oy: cv.clientHeight / 2 - y * sq }; m.st.fitted = false; m.invalidate();
-        // The scenes' bodies are the last rows of the key book, in the order of the scenes' tracks (creatures.ts `bodiesOf`).
-        const names = [...e.chases.tracks.keys()], row = book.rows.length - names.length + names.indexOf(place), at = book.at(row), d = book.data;
-        const held = book.rows[row]?.key, texels = { vx: d[at + 2], vy: d[at + 3], t0: d[at + 4] + book.epochS, t1: d[at + 5] + book.epochS, pose: d[at + 11] % 16 };
-        // (Whether the stretch the card plays is one of the scene's own legs of the gallop.)
-        texels.planned = tr.legs.some(l => l.pose === 3 && Math.abs(l.t0 - texels.t0) < 0.01 && Math.abs(l.t1 - texels.t1) < 0.01);
-        return { t, year: e.world.meta.frames[0].year, ms: performance.now(), played: held && Math.abs(d[at] - held.p0[0]) < 1e-3 ? texels : { wrong: true } };
+        // The scene's body is an entity of the chase source (the layer's second) whose id is its place in the scenes' tracks (source-chase.ts); its key is the row the card plays (sprite-keys.ts).
+        const id = [...e.chases.tracks.keys()].indexOf(place), slot = layer.rows?.slots.get(id * layer.sources.length + layer.sources.findIndex(x => x.constructor.name === 'ChaseSource'));
+        if (slot === undefined) return { t, year: e.world.meta.frames[0].year, ms: performance.now() };
+        const d = layer.rows.row(slot), now = e.liveTime.liveS(performance.now()), real = w => t + e.liveTime.liveDiff(w, now);
+        const texels = { vx: d[4], vy: d[5], t0: real(d[6]), t1: real(d[7]), pose: Math.round(d[13]) % e.layout.CAUSE_CODE };
+        // (Whether the stretch the card plays lies in one of the scene's own legs of the gallop.)
+        texels.planned = tr.legs.some(l => l.pose === 3 && texels.t0 >= l.t0 - 0.01 && texels.t1 <= l.t1 + 0.01);
+        return { t, year: e.world.meta.frames[0].year, ms: performance.now(), played: texels };
       }, { place: hunter.place, cell, mpp: PACE_MPP });
       last = r;
-      if (r.played?.wrong) run.wrongRow++;
-      else if (r.played?.pose === 3) {
+      if (r.played?.pose === 3) {
         const v = Math.hypot(r.played.vx, r.played.vy);
         run.looks++; run.least = Math.min(run.least, v); run.most = Math.max(run.most, v);
         if (!r.played.planned) run.unplanned++;
@@ -138,7 +139,7 @@ async function pace(page, gears, hunter, chargeS, fallS, say) {
     }
     await page.evaluate(() => { const e = window.__ew; e.hold(true); e.setGear(0); });
     const row = {
-      gear, ran: +(12 * (last.year - start.year) / ((last.ms - start.ms) / 1000)).toFixed(2), looks: run.looks, wrongRow: run.wrongRow,
+      gear, ran: +(12 * (last.year - start.year) / ((last.ms - start.ms) / 1000)).toFixed(2), looks: run.looks,
       playedLeast: +run.least.toFixed(3), playedMost: +run.most.toFixed(3), sprintMs: +hunter.sprintMs.toFixed(3),
       unplanned: run.unplanned, chargeS: +chargeLegsS.toFixed(2),
       pass: run.looks > 0 && run.unplanned === 0 && run.least >= hunter.sprintMs * (1 - PACE_TOLERANCE) && run.most <= hunter.sprintMs * (1 + PACE_TOLERANCE),

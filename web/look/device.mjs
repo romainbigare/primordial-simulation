@@ -28,7 +28,7 @@ const ROOT = resolve(HERE, '../..');
 const HUB = 'https://mobile-hub.lambdatest.com/wd/hub';
 /** The live page. The tool starts from it with a tape that does not exist: it asks for the file, finds none and stands still. */
 const LIVE = 'https://romainbigare.github.io/primordial-simulation/';
-/** Devices asked for in turn (regular expressions of LambdaTest's device names); an iPad is never taken. */
+/** Devices asked for in turn (regular expressions of LambdaTest's device names; a pinned one is matched whole); an iPad is never taken. */
 const DEVICES = ['iPhone 15', 'iPhone 14', 'iPhone 13'];
 /** Characters of base64 a push to the page carries (a multiple of 4: each piece decodes alone). */
 const CHUNK = 1 << 20;
@@ -77,7 +77,7 @@ async function hubBackend(devices, platformVersion, pinned) {
     const t0 = Date.now();
     log(`asking for ${name}`);
     try {
-      const v = await call('POST', '/session', { capabilities: { alwaysMatch: { platformName: 'ios', browserName: 'Safari', 'appium:deviceName': name, ...(platformVersion ? { 'appium:platformVersion': platformVersion } : {}), 'lt:options': { isRealMobile: true, build: 'map-check', name: `map-check ${name}`, w3c: true } } } }, 600e3);
+      const v = await call('POST', '/session', { capabilities: { alwaysMatch: { platformName: 'ios', browserName: 'Safari', 'appium:deviceName': pinned ? `^${name}$` : name, ...(platformVersion ? { 'appium:platformVersion': platformVersion } : {}), 'lt:options': { isRealMobile: true, build: 'map-check', name: `map-check ${name}`, w3c: true } } } }, 600e3);
       id = v.sessionId; device = v.capabilities;
       log(`session ${id} on ${JSON.stringify({ n: device.deviceName ?? device['appium:deviceName'], v: device.platformVersion })} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       const ua = await call('POST', `/session/${id}/execute/sync`, { script: 'return navigator.userAgent', args: [] });
@@ -158,7 +158,7 @@ function lib() {
   };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
   D.run = spec => {
-    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], jobs: [], fences: [] };
+    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], jobs: [], fences: [], book: [] };
     const long = [];
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
     const rect = rectOf(), t0 = performance.now(), epoch = Date.now();
@@ -195,8 +195,8 @@ function lib() {
       if (composed !== readAt) { read = e.reads(); readAt = composed; }
       L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread);
       const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
-      L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); L.set.push(read.settled ? 1 : 0);
-      L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences);
+      L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); }
+      L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, sent, epoch, ms: spec.ms }; return; }
       requestAnimationFrame(frame);
     };
@@ -302,6 +302,8 @@ function stats(L, ranges) {
   const gaps = parts.flatMap(p => p.slice(1).map((i, j) => L.t[i] - L.t[p[j]]));
   // (A frame is composed where the map's count of composed frames moved since the animation frame before.)
   const composedAt = parts.map(p => p.filter((i, j) => j > 0 && L.comp[i] !== L.comp[p[j - 1]])), composedGaps = composedAt.flatMap(c => c.slice(1).map((i, j) => L.t[i] - L.t[c[j]]));
+  /** The most common non-empty name of `v` and the share of the frames it holds, e.g. `job in flight 94%`. */
+  const mostOf = v => { const by = new Map(); v.filter(Boolean).forEach(n => by.set(n, (by.get(n) ?? 0) + 1)); const [name, n] = [...by].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]; return name ? `${name} ${Math.round((100 * n) / v.length)}%` : ''; };
   const mean = v => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0), share = v => (v.length ? v.filter(Boolean).length / v.length : 0);
   const unc = at('unc'), seconds = ms / 1000, delta = f => parts.reduce((n, p) => n + (p.length ? L[f][p[p.length - 1]] - L[f][p[0]] : 0), 0);
   return {
@@ -309,7 +311,7 @@ function stats(L, ranges) {
     over: Object.fromEntries(GAPS.map(g => [`gap>${g}`, gaps.filter(x => x > g).length])),
     composedFrames: composedAt.reduce((n, c) => n + c.length, 0), composedFps: composedAt.reduce((n, c) => n + c.length, 0) / seconds, worstComposedGapMs: Math.max(0, ...composedGaps),
     framesUncovered: unc.filter(x => x > 0).length, uncoveredPxMost: Math.max(0, ...unc),
-    softShare: L.soft.map(col => mean(idx.map(i => col[i]))), settledShare: share(at('set')),
+    softShare: L.soft.map(col => mean(idx.map(i => col[i]))), settledShare: share(at('set')), unsettledBy: mostOf(at('why')),
     jobsPerS: delta('jobs') / seconds, fencesPerFrame: idx.length ? delta('fences') / idx.length : 0,
   };
 }
@@ -461,6 +463,20 @@ async function main() {
   if (failure) throw failure;
 }
 
+/** The names of the columns of the log's `book` (page.mjs `book`): jobs sent by kind (cost.ts `BOOK.jobs`), then ms of composing
+ * ms of making programs on the page's thread, then the ms the thread spent making and sending a job of each kind (cost.ts `BOOK.sendMs`), then the work the jobs held (`BOOK.units`), then the ms of the parts of drawing a plate (`BOOK.plateParts`). */
+const BOOK_COLUMNS = ['plate', 'ground', 'detail', 'readback', 'program', 'beat', 'compose ms', 'programs ms', 'send plate ms', 'send ground ms', 'send detail ms', 'send readback ms', 'send program ms', 'send beat ms', 'plate px', 'ground bytes', 'detail bytes', 'beat px', 'plate begin ms', 'plate page ms', 'plate ground ms', 'plate cover ms'];
+/** How many of the longest frame gaps the report names, each with what the page did between its two frames. */
+const GAPS_NAMED = 8;
+
+/** The longest gaps between two frames of log `L`, each with the jobs sent and the ms spent between its two frames. */
+function worstGaps(L) {
+  if (!L.book?.length) return [];
+  const at = L.t.map((t, i) => i).slice(1).sort((i, j) => (L.t[j] - L.t[j - 1]) - (L.t[i] - L.t[i - 1])).slice(0, GAPS_NAMED);
+  return at.map(i => ({ at: L.t[i - 1], ms: L.t[i] - L.t[i - 1],
+    what: BOOK_COLUMNS.map((name, k) => [name, L.book[i][k] - L.book[i - 1][k]]).filter(([, v]) => v > 0).map(([name, v]) => `${name} ${Number.isInteger(v) ? v : v.toFixed(0)}`).join(', ') }));
+}
+
 /** Sea shares of the screenshots, the contact sheet, the JSON summary and the text report. */
 function analyse(out, summary) {
   mkdirSync(join(out, 'shots'), { recursive: true });
@@ -469,6 +485,7 @@ function analyse(out, summary) {
     sc.whole = stats(L, [[0, most + 50]]);
     sc.moving = stats(L, phases.filter(p => p.moving).map(range)); sc.rest = stats(L, phases.filter(p => !p.moving).map(range));
     for (const p of phases) Object.assign(p, stats(L, [range(p)]));
+    sc.worstGaps = worstGaps(L);
   }
   const info = summary.info, shots = summary.shots ?? [], vp = summary.viewport ?? (summary.calib ? viewportIn(summary.calib) : null);
   summary.viewport = vp;
@@ -501,8 +518,9 @@ function analyse(out, summary) {
   for (const [key, sc] of Object.entries(summary.scripts)) {
     lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
     for (const [n, p] of [['whole', sc.whole], ['moving', sc.moving], ['at rest', sc.rest], ...Object.entries(sc.phases)]) {
-      lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
+      lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%${p.unsettledBy ? ` (waits for: ${p.unsettledBy})` : ''}; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
     }
+    for (const g of sc.worstGaps ?? []) lines.push(`  gap ${f(g.ms, 0)} ms at ${f(g.at / 1000, 2)} s: ${g.what || 'no job, compose or program'}`);
     if (sc.longTasks) lines.push(`  long tasks: ${sc.longTasks.length}, longest ${f(Math.max(...sc.longTasks.map(x => x[1])), 0)} ms`);
     lines.push('  screenshots (index, time s, phase, sea share %, blue band % of width):');
     for (const s of shots.filter(x => x.script === key)) lines.push(`    #${shots.indexOf(s) + 1} ${f(s.at)} s ${s.phase}: sea ${f(100 * s.sea)}%, band ${f(100 * s.band, 0)}%`);

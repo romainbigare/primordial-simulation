@@ -53,40 +53,6 @@ test('ahead wants plates the camera reaches and view does not, only where it mov
   assert.ok(east, 'a pan to the west brings the plates east of the view');
 });
 
-test('the budget grows by 1.25 when a job lands in time, halves when not, and never falls below 8 rows', () => {
-  const b = new P.PlateBudget(), first = b.slicePx(10, true);
-  b.sent(first, 10, 0); b.landed(1);
-  assert.equal(b.slicePx(10, true), first * 1.25);
-  b.sent(first * 1.25, 10, 1); b.landed(3);
-  assert.equal(b.slicePx(10, true), first * 1.25 * 0.5);
-  for (let f = 0; f < 40; f++) { b.sent(b.slicePx(10, true), 10, 10 + 10 * f); b.landed(15 + 10 * f); }
-  assert.equal(b.slicePx(10, true), 8 * P.PLATE_SIDE);
-});
-
-test('a job smaller than the slice, for want of plates, does not shrink it', () => {
-  const b = new P.PlateBudget(), first = b.slicePx(10, true);
-  b.sent(P.PLATE_SIDE ** 2, 10, 0); b.landed(1);
-  assert.equal(b.slicePx(10, true), first);
-});
-
-test('at rest a job may take two frames, and each depth and mode keeps its own size', () => {
-  const b = new P.PlateBudget(), rest = b.slicePx(10, false);
-  b.sent(rest, 10, 0); b.landed(2);
-  assert.equal(b.slicePx(10, false), rest * 1.25);
-  const moving = b.slicePx(10, true);
-  b.sent(moving, 10, 8); b.landed(11);
-  assert.equal(b.slicePx(10, false), rest * 1.25, 'moving did not change the size at rest');
-  assert.equal(b.slicePx(10, true), moving * 0.5);
-  assert.equal(b.slicePx(9, true), moving * 0.5, 'a depth not met yet starts from the last size');
-});
-
-test('a depth that costs more takes more time for the same pixels', () => {
-  const b = new P.PlateBudget();
-  b.sent(1e6, 12, 0); b.landed(4);
-  b.sent(1e6, 8, 5); b.landed(6);
-  assert.ok(b.screenMs(12, 1e6) > b.screenMs(8, 1e6) && b.screenMs(8, 1e6) > 0);
-});
-
 test('a resident plate whose assets are gone is wanted, not held, so it is drawn again', () => {
   const all = P.pyramid(g, sc), view = all.find(p => p.depth === lv.fine), stale = [view];
   const out = P.wants(g, sc, still, () => true, ready, stale, ROOM), w = out.find(v => key(v.at) === key(view));

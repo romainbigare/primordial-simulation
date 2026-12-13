@@ -11,8 +11,8 @@ const PAGE_SHAPES = 8;
 export interface TileTextures { atlas: Texture; areas: Texture; others: Texture; pages: Texture; page: Page; tiles: Texture }
 
 export class TileUpload {
-  /** Tiles come, not yet on the GPU. */
-  private come: { layer: number; data: Uint16Array }[] = [];
+  /** Tiles come, not yet whole on the GPU, with the rows of each already sent. */
+  private come: { layer: number; data: Uint16Array; rows: number }[] = [];
   /** Of each layer: its tile's depth, column and row; then whether it is made of the samples the preview
    * of edits is drawn over. */
   private numbers = new Float32Array(2 * 4 * MOST_TILES);
@@ -31,7 +31,7 @@ export class TileUpload {
   /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers (`k`: the tile kept on the layer;
    * `previewed`: the version the preview of edits is drawn over). */
   send(layer: number, data: Uint16Array, k: Kept | undefined, previewed: number): void {
-    this.come.push({ layer, data });
+    this.come.push({ layer, data, rows: 0 });
     if (k) {
       this.numbers.set([k.depth, k.x, k.y], 4 * layer);
       this.numbers[4 * (MOST_TILES + layer)] = +(k.version === previewed);
@@ -78,22 +78,27 @@ export class TileUpload {
     this.written++;
   }
 
-  /** Send the next tile that came to `gpu` (its three planes, then the layers' numbers); false where none came. */
-  sendOne(gpu: Gpu): boolean {
-    const c = this.come.shift();
-    if (!c) return false;
+  /** Send the tiles that came to `gpu` (their three planes, in bands of rows, then the layers' numbers) up to `limit` bytes, a row at
+   * least: a tile larger than that goes up over several jobs and is on the card (`waits`) only when its last row is. The bytes sent. */
+  sendBands(gpu: Gpu, limit: number): number {
+    if (!this.come.length) return 0;
     this.make(gpu);
-    const n = (this.meta.size + 2 * this.meta.gutter) ** 2;
-    gpu.write(this.atlas!, c.data.subarray(0, PLANE_A * n), 0, c.layer);
-    gpu.write(this.areas!, c.data.subarray(PLANE_A * n, (PLANE_A + PLANE_B) * n), 0, c.layer);
-    gpu.write(this.others!, c.data.subarray((PLANE_A + PLANE_B) * n, (PLANE_A + PLANE_B + PLANE_C) * n), 0, c.layer);
+    const side = this.meta.size + 2 * this.meta.gutter, perRow = side * (PLANE_A + PLANE_B + PLANE_C) * 2, planes = [[this.atlas!, 0, PLANE_A], [this.areas!, PLANE_A, PLANE_B], [this.others!, PLANE_A + PLANE_B, PLANE_C]] as const;
+    let sent = 0;
+    while (this.come.length && sent < limit) {
+      const c = this.come[0], rows = Math.min(side - c.rows, Math.max(1, Math.floor((limit - sent) / perRow)));
+      for (const [t, first, width] of planes) gpu.writeBox(t, c.data.subarray(first * side * side + c.rows * side * width, first * side * side + (c.rows + rows) * side * width), [0, c.rows, side, rows], 0, c.layer);
+      c.rows += rows;
+      sent += rows * perRow;
+      if (c.rows === side) this.come.shift();
+    }
     this.written++;
     this.sendNumbers(gpu);
-    return true;
+    return sent;
   }
 
   /** The textures the land program reads for `page`, sent to `gpu` as they change (the tiles that came are sent by
-   * `sendOne`). */
+   * `sendBands`). */
   textures(gpu: Gpu, page: Page): TileTextures {
     this.make(gpu);
     const shape = `${page.across}x${1 + page.window[3] + page.coarse[1]}`;

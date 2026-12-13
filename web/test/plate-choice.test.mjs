@@ -56,3 +56,22 @@ test('the pyramid holds the plates in view and every ancestor to the coarsest', 
   const lv = P.levelsAt(g, S * 2), keys = new Set(P.pyramid(g, sc).map(p => P.keyOf(p.depth, p.x, p.y)));
   for (const at of P.cellsInView(g, sc, lv.fine)) for (let p = at; p.depth >= d0; p = P.parentOf(p)) assert.ok(keys.has(P.keyOf(p.depth, p.x, p.y)));
 });
+
+test('a cell beside a softer one feathers into its own ancestor of that softness, on that side only', () => {
+  const lv = P.levelsAt(g, S * 2), sharp = p => p.depth < lv.fine || p.x % 2 === 0;
+  const slotOf = only(sharp), cells = P.feathered(g, P.choose(g, sc, slotOf), slotOf);
+  assert.ok(cells.some(c => c.feather !== 0) && cells.some(c => c.feather === 0));
+  for (const c of cells) {
+    const side = P.activeOf(c).soft;
+    if (c.feather === 0) { assert.equal(c.edge.slot, -1); continue; }
+    assert.ok(c.edge.soft > side);
+    assert.equal(c.feather & P.FEATHER.west, cells.some(o => o.at.x === c.at.x - 1 && o.at.y === c.at.y && P.activeOf(o).soft > side) ? P.FEATHER.west : 0);
+    const [a, , e] = c.edge.uv;
+    assert.ok(Math.abs(e - a - 2 ** -c.edge.soft) < 1e-12);
+  }
+});
+
+test('where no ancestor is resident, or the cell has no source, its sides stay hard', () => {
+  const lv = P.levelsAt(g, S * 2), slotOf = only(p => p.depth === lv.fine && p.x % 2 === 0);
+  assert.ok(P.feathered(g, P.choose(g, sc, slotOf), slotOf).every(c => c.feather === 0));
+});

@@ -42,7 +42,7 @@ fn foam_lace(e: f32, drift: vec2f, down: vec2f, white: f32) -> vec2f {
 // octaves of noise from `ROLL_LONGEST_M` down, each half as long, of slope `ROLL_SLOPE` of the reach's, which slide
 // down the flow as the waves do (two copies faded one into the other) at `ROLL_SPEED_M_S` of a pool's water, a whole
 // number of the copy's cycles in the real time's wrap, each fading out as it shrinks below a few pixels (it would flicker).
-const ROLL_LONGEST_M = 64.0; const ROLL_OCTAVES = 4; const ROLL_SLOPE = 0.7; const ROLL_SPEED_M_S = 1.0; const ROLL_STREAM = 260;
+const ROLL_SLOPE = 0.7; const ROLL_SPEED_M_S = 1.0; const ROLL_STREAM = 260;
 fn rolls(e: f32, down: vec2f, pace: f32, t: f32) -> vec2f {
   let turn = mat2x2f(cos(TURN_A), sin(TURN_A), -sin(TURN_A), cos(TURN_A));
   var g = vec2f(0.0);

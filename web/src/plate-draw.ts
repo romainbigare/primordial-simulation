@@ -15,6 +15,7 @@ import { type Grid, type PlateAt, type Squares, PLATE_SIDE, groundUnder, squares
 import type { PlateArrays } from './plate-arrays';
 import type { PlateStore } from './plate-store';
 import { drawMap } from './map-drawing';
+import { BOOK, timed } from './cost';
 import type { Moment } from './between';
 
 /** The programs a plate is drawn with besides the plant cover's. */
@@ -122,11 +123,10 @@ function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]
  * rest draw from that, at the same moment. False where a program or data the plate needs is not ready (no row is drawn). A plate whose last row is drawn is whole. */
 export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: number, moment: Moment): boolean {
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length || !dataReady(st, d.at)) return false;
-  if (!d.begun && !beginPlate(st, gpu, d, moment)) return false;
-  const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? pageOf(st, d.at) : null;
-  const out = drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, now: at.ms, moment: at });
-  out.end();
-  drawCover(st, gpu, d, clip);
+  if (!d.begun && !timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment))) return false;
+  const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
+  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, now: at.ms, moment: at }).end());
+  timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
   if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windNow() ?? null });
   d.rows += count;
   return true;

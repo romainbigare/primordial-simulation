@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 50] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 53] = [
+    ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
+    ("ROLL_OCTAVES", "The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Whole(4)),
     ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(4)),
     ("GRAZE_CYCLES", "The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).", Number::Whole(128)),
     ("GRAZE_UNITS", "The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts).", Number::Whole(64)),
@@ -88,7 +90,8 @@ const PAGE_NUMBERS: [(&str, &str, Number); 50] = [
         Number::Whole(1),
     ),
     ("PLATE_CELLS_ACROSS", "The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(256)),
-    ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(4)),
+    ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(5)),
+    ("PLATE_EDGE_PX", "The width, target px, of the band in which a cell feathers into the softer source of the cell beside it (lib/plate_cells.wgsl).", Number::Real(8.0)),
 ];
 
 /// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's
