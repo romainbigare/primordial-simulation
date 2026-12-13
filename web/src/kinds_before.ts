@@ -8,6 +8,7 @@
 import { Kinds, Planes } from './canopy';
 import { PLANES_DOWN } from './layout';
 import { LATTICES } from './lattices';
+import type { Steps } from './month-stage';
 
 /** One number of a kind in the table: its plane, and its component (the quad planes hold a kind's number in the
  * component its place among four says; the others hold its four numbers, `null`), and whether it is a lattice's chance of marks. */
@@ -60,9 +61,15 @@ export class Laid {
   /** Both side by side (`row` numbers a texture row each). */
   sheet = new Float32Array(0);
 
+  /** Hold what `o` holds, so that it is laid over again from there. */
+  copyFrom(o: Laid): void {
+    if (this.latest.length !== o.latest.length) [this.before, this.latest, this.sheet] = [new Float32Array(o.latest.length), new Float32Array(o.latest.length), new Float32Array(o.sheet.length)];
+    this.before.set(o.before); this.latest.set(o.latest); this.sheet.set(o.sheet);
+  }
+
   /** Lay `now` against `before` in the squares `squares` (null: all), the others being laid as they were, and set the rows
-   * of `sheet` of the map rows they lie in. Returns the first and last map row set, or null where all are. */
-  lay(before: Kinds | null, now: Kinds, squares: Uint32Array | null): [number, number] | null {
+   * of `sheet` of the map rows they lie in (a step is a square laid). Returns the first and last map row set, or null where all are. */
+  *lay(before: Kinds | null, now: Kinds, squares: Uint32Array | null): Steps<[number, number] | null> {
     const len = now.table.length, row = 4 * now.cols * now.w;
     if (this.latest.length !== len) {
       [this.before, this.latest, this.sheet] = [new Float32Array(len), new Float32Array(len), new Float32Array(2 * len)];
@@ -73,7 +80,7 @@ export class Laid {
     if (squares === null && alone) { this.latest.set(now.table); this.before.set(now.table); }
     else {
       if (squares === null) this.before.fill(0);
-      for (let j = 0, m = squares ? squares.length : n; j < m; j++) this.square(alone ? null : before, now, squares ? squares[j] : j);
+      for (let j = 0, m = squares ? squares.length : n; j < m; j++) { this.square(alone ? null : before, now, squares ? squares[j] : j); yield 1; }
     }
     // The map rows set, and each of the texture's rows in them (a plane's row of a map row: `down` of them).
     const rows = len / row, down = rows / now.h;

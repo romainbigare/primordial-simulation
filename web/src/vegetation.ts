@@ -30,7 +30,7 @@ export interface CoverView { ox: number; oy: number; s: number; d: number; seen:
 export interface CoverDecision { marks: Marks; binds: NonNullable<Draw['binds']> }
 
 /** The cover of a frame made, with the map it is of. */
-export interface FrameCover { w: number; h: number; cellM: number; kinds: Kinds }
+export interface FrameCover { map: { w: number; h: number; cellM: number } | null; read: () => void }
 
 /** The cover over the live map: what it reads (`set`), decided and drawn by the GPU for each plate (plate-draw.ts). */
 export class Vegetation implements GpuLayer {
@@ -46,18 +46,18 @@ export class Vegetation implements GpuLayer {
   constructor(private fire: Fire) {}
 
   /** The steps that make the kinds of world `w` from its table `table` (view/src/table.rs), or none (another view than the earth's, or a
-   * tape): what they return is the kinds and the map's size, as `set` takes them. */
-  *steps(w: World | null, table: CellTable | null): Steps<FrameCover | null> {
+   * tape): what they return is the cover and the map's size, as `set` takes them. */
+  *steps(w: World | null, table: CellTable | null): Steps<FrameCover> {
     const t = w?.meta.tiles;
-    if (!w || !table || !t) return null;
+    if (!w || !table || !t) return { map: null, read: yield* this.marks.steps(null) };
     const m = w.meta, falling = cooling(m.frames[0].year, (m.lat_north + m.lat_south) / 2);
-    return { w: m.w, h: m.h, cellM: m.cell_m, kinds: yield* this.maker.steps(m.w, m.h, table, t.kind_row, t.walls, falling) };
+    return { map: { w: m.w, h: m.h, cellM: m.cell_m }, read: yield* this.marks.steps(yield* this.maker.steps(m.w, m.h, table, t.kind_row, t.walls, falling)) };
   }
 
-  /** Read the cover from what `steps` made (none: no cover is drawn). */
-  set(made: FrameCover | null): void {
-    if (made) { this.cellM = made.cellM; this.mapW = made.w; this.mapH = made.h; }
-    this.marks.set(made?.kinds ?? null);
+  /** Read the cover from what `steps` made. */
+  set(made: FrameCover): void {
+    if (made.map) { this.cellM = made.map.cellM; this.mapW = made.map.w; this.mapH = made.map.h; }
+    made.read();
   }
 
   /** The cover of the frame shown (none: no cover is drawn). */
