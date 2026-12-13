@@ -85,12 +85,12 @@ function staleOf(st: MapState, version: number): PlateAt[] {
 /** Whether the ground the plate `p` reads is on the GPU (a map of a tape reads none). */
 function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return !st.land || groundUnder(g, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)); }
 
-/** The tiles of the ground to ask for, in the order the plates of `queue` need them, then those under the screen's cells. */
+/** The tiles of the ground to ask for, in the order of need: those under the screen's cells (the live layer reads them), then those the plates of `queue` need, in its order. */
 function groundKeys(g: Grid, sc: Screen, queue: Plan['queue']): PlateAt[] {
   const keys: PlateAt[] = [], seen = new Set<number>();
   const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
-  for (const w of queue) groundUnder(g, w.at, MARKS_REACH_M).forEach(add);
   for (const at of cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine)) groundUnder(g, at, 0).forEach(add);
+  for (const w of queue) groundUnder(g, w.at, MARKS_REACH_M).forEach(add);
   return keys;
 }
 

@@ -2,7 +2,7 @@
 import { keyOf, squaresOf } from './ground-types';
 import { type Camera } from './gesture';
 import { type Cell, type Screen, activeOf, cellRect, cellsInView, choose, plateInView, screenAt } from './plate-choice';
-import { type Grid, type PlateAt, ancestorAt, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, ancestorAt, levelsAt, squaresOfPlate } from './plate-grid';
 
 /** Why a plate is wanted, in the order of the queue. */
 export type Why = 'cover' | 'view' | 'ahead' | 'ring' | 'asset';
@@ -79,8 +79,7 @@ function coverWants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, middle: {
   const soft = choose(g, sc, p => (has(p) ? 0 : null)).filter(cell => activeOf(cell).soft >= COVER_SOFT_LEAST);
   const centre = (cell: Cell) => { const [x0, y0, x1, y1] = cellRect(g, sc, cell); return Math.hypot((x0 + x1) / 2 - middle.x, (y0 + y1) / 2 - middle.y); };
   return soft.sort((a, b) => centre(a) - centre(b)).map(cell => {
-    const asked = cell.mix < 0.5 ? cell.at : parentOf(cell.at), have = asked.depth - activeOf(cell).soft;
-    return ancestorAt(cell.at, Math.max(have + 1, g.meta.depths[0]));
+    return ancestorAt(cell.at, Math.max(cell.at.depth - activeOf(cell).soft + 1, g.meta.depths[0]));
   });
 }
 
