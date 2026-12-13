@@ -2,6 +2,7 @@
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
 import { Back, Box, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
+import { USES, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
@@ -347,36 +348,37 @@ class WebGl2 implements Back {
   /** The programs drawn once into the canvas (`warmCanvas`). */
   private canvasWarmed = new Set<string>();
 
-  /** Draw program `name` once into a texture of each format the page draws into (`WARM_TARGETS`), with and without blending, and a texel big: the browser makes
-   * state a program is drawn with in a given target at its first draw, not when it links, and a draw that waits for that stops the page where it is not expected (a
-   * gesture). */
+  /** Draw program `name` once as each of its uses that draws into textures (`USES`: a texel big, reading blank textures): the browser makes the state a program is
+   * drawn with in a given target at its first draw, not when it links, and a draw that waits for that stops the page where it is not expected (a gesture). */
   private firstDraw(name: string): void {
-    const p = programs()[name], began = performance.now();
-    if (this.gl.isContextLost() || !p) return;
+    const began = performance.now();
+    if (this.gl.isContextLost()) return;
     const { binds, instances } = this.blanks(name);
-    for (const format of WARM_TARGETS) {
-      const key = `${format}x${p.targets}`;
+    for (const use of usesOf(name)) {
+      if (use.to === 'canvas') continue;
+      const key = `${use.to}x${use.n}`;
       let targets = this.warmTargets.get(key);
-      if (!targets) { targets = Array.from({ length: p.targets }, () => this.texture('warm', 1, 1, format, 1, 1, true) as WebGl2Texture); this.warmTargets.set(key, targets); }
-      for (const blend of [false, true]) {
-        const pass = this.pass(targets);
-        pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, blend);
-        pass.end();
-      }
+      if (!targets) { targets = Array.from({ length: use.n }, () => this.texture('warm', 1, 1, use.to as Format, 1, 1, true) as WebGl2Texture); this.warmTargets.set(key, targets); }
+      const pass = this.pass(targets);
+      pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, use.blend);
+      pass.end();
     }
     spend('programs', performance.now() - began);
   }
 
-  /** Draw program `name` once into the canvas, with and without blending, a pixel big (the canvas is another target of the card: its state is made at the first draw into it);
-   * done once, where the program is made. It is called in a frame that clears the canvas next (`HeldGpu.pass`), so the pixel does not stay. */
-  warmCanvas(name: string): void {
-    if (this.canvasWarmed.has(name) || !this.programs.ready(name) || this.gl.isContextLost()) return;
-    this.canvasWarmed.add(name);
-    const { binds, instances } = this.blanks(name);
-    for (const blend of [false, true]) {
-      const pass = this.pass(null, undefined, [0, 0, 1, 1]);
-      pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, blend);
-      pass.end();
+  /** Draw each program made and not yet drawn into the canvas once as each of its uses that draws there (`USES`), a pixel big (the canvas is another target of the card:
+   * its state is made at the first draw into it). It is called in a frame that clears the canvas next (`composeScreen`), so the pixel does not stay. */
+  warmCanvas(): void {
+    for (const name of Object.keys(USES)) {
+      if (this.canvasWarmed.has(name) || !USES[name].some(u => u.to === 'canvas') || !this.programs.ready(name) || this.gl.isContextLost()) continue;
+      this.canvasWarmed.add(name);
+      const { binds, instances } = this.blanks(name);
+      for (const use of USES[name]) {
+        if (use.to !== 'canvas') continue;
+        const pass = this.pass(null, undefined, [0, 0, 1, 1]);
+        pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, use.blend);
+        pass.end();
+      }
     }
   }
 
@@ -406,8 +408,6 @@ class WebGl2 implements Back {
   }
 }
 
-/** The formats of the textures the page draws into (rgba8: the plates, the marks, the fire; sRGB: the meteor's clouds): a program warmed is drawn into each; the canvas is one more target (`warmCanvas`). */
-const WARM_TARGETS: Format[] = ['rgba8unorm', 'rgba8unorm-srgb'];
 /** How long a page that draws no frames (a hidden one) waits to look at its fences, ms. */
 const HIDDEN_LOOK_MS = 250;
 /** Nanoseconds in a millisecond (the card's timer counts nanoseconds). */

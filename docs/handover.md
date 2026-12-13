@@ -468,12 +468,13 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    the stage runs them to the target's deadline each frame, and when they are whole the cover, the land and the things are swapped
    in together in a frame of their own. The screen shows the month before until then, and no version begins meanwhile.
    Nothing in a publish is more than a swap.
-6. **Warm means link, first draw into each target and first read.** A program made ahead is linked, and drawn once into 1 x 1
-   targets of each format the page draws into, with and without blending, and, where it draws into the canvas (`CANVAS_PROGRAMS`,
-   `map-compose.ts`), once into the canvas, a pixel big, at the start of a frame that composes, before the canvas is cleared; a
-   texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
+6. **Warm means link, first draw as it is drawn and first read.** A program made ahead is linked, and drawn once for each way it is drawn
+   (`gpu-uses.ts` `USES`: into the canvas, or into so many textures of one format at once, with or without blending), and no other: into
+   1 x 1 textures, and where it draws into the canvas, once into the canvas, a pixel big, at the start of a frame that composes, before the canvas is
+   cleared; a texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
    moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
-   `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is made, in one list: the two that read a texture first (a texture
+   `gpu.ts` `HeldGpu.touch`). Each way costs a pipeline at its full price (the card makes one for each set of targets and each blend), so a program draws
+   in as few ways as it can. The programs of the live map are made while the world is made, in one list: the two that read a texture first (a texture
    made after they are ready is read while it is empty), then the programs the first plates need, then the rest; the map is not
    settled until they are.
 
