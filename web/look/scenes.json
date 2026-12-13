@@ -93,6 +93,20 @@
     }
   },
   "sets": {
+    "stomp": {
+      "about": "the owner's world in July of year 20 with made-up marks of the small god tools (Stomp's boot print, Flick's scrape and heap) laid on it, for the ground bench (`ground`): a print on grass, on bare soil and at a forest's edge, a half worn print, a scrape and a heap, from 0.5 to 0.02 m a pixel; each scene's `blows` are metres from its place (`dx`, `dy`), kind 0 print, 1 scrape, 2 heap",
+      "world": "owner",
+      "views": [0.5, 0.1, 0.03, 0.02],
+      "cost_views": [0.5, 0.1, 0.02],
+      "scenes": [
+        { "name": "grass", "about": "a boot's print on open grassland", "at": [23.5, 19.4], "blows": [{ "dx": -5.3, "dy": -2.9, "turn": 0.5, "length": 30, "width": 11, "kind": 0, "depth": 0.6, "seed": 2 }] },
+        { "name": "soil", "about": "a boot's print on a pale dry plain", "at": [12.5, 25.3], "blows": [{ "dx": -5.3, "dy": -2.9, "turn": 0.5, "length": 30, "width": 11, "kind": 0, "depth": 0.6, "seed": 2 }] },
+        { "name": "forest", "about": "a boot's print over the edge of a forest", "at": [28.6, 16.45], "blows": [{ "dx": -5.3, "dy": -2.9, "turn": 0.5, "length": 30, "width": 11, "kind": 0, "depth": 0.6, "seed": 2 }] },
+        { "name": "worn", "about": "a boot's print half worn away, on grassland", "at": [23.5, 19.4], "blows": [{ "dx": -5.3, "dy": -2.9, "turn": 0.5, "length": 30, "width": 11, "kind": 0, "depth": 0.6, "age": 0.5, "seed": 2 }] },
+        { "name": "scrape", "about": "a finger's furrow on grassland with its banks and its berm", "at": [23.5, 19.4], "blows": [{ "dx": 0, "dy": 0, "turn": 0.3, "length": 40, "width": 7, "kind": 1, "depth": 0.8, "seed": 3 }] },
+        { "name": "heap", "about": "the heap of torn soil where thrown trunks lie, on grassland", "at": [23.5, 19.4], "blows": [{ "dx": 0, "dy": 0, "turn": 0.3, "length": 14, "width": 9, "kind": 2, "depth": 1.2, "seed": 4 }] }
+      ]
+    },
     "herds": {
       "about": "the miniature world `herds` for the film of the animals' fast play (`play`): the whole island, and a few squares of it from near",
       "world": "herds",

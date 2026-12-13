@@ -12,6 +12,7 @@ import { MapLook } from './field-window';
 import { Land } from './land';
 import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
+import type { BlowBook } from './blow-book';
 import type { LivePass } from './live-pass';
 import { detailLost, sendDetail } from './detail';
 import { Gesture } from './gesture';
@@ -101,6 +102,8 @@ export class MapView {
   set fire(f: Fire | null) { this.st.fire = f; }
   /** The trails the animals wear into the ground (null: none drawn). */
   set trails(t: TrailBook | null) { this.st.trails = t; }
+  /** The marks of the small god tools on the ground (null: none drawn). */
+  set blows(b: BlowBook | null) { this.st.blows = b; }
   set overlay(f: MapState['overlay']) { this.st.overlay = f; }
   /** A tool that paints with the pointer (god mode): see `MapState.paint`. */
   set paint(p: MapState['paint']) { this.st.paint = p; }
