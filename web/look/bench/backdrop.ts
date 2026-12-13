@@ -2,6 +2,7 @@
 // made at, drawn into a screen-sized texture and put on the screen by the page's own `plate_copy` program (shaders/plate_copy.wgsl).
 import { Draw, Gpu, Texture } from '../../src/gpu';
 import { BIND } from '../../src/layout';
+import { USES } from '../../src/gpu-uses';
 import type { BackgroundScene, WaterScene } from './scene';
 
 /** The colour of ground and water where the scene gives none. */
@@ -43,6 +44,9 @@ function paint(c: CanvasRenderingContext2D, frame: Frame, bg: BackgroundScene, g
     else c.fillRect(0, 0, frame.w, y(-water.at));
   }
 }
+
+/** The bench draws its background picture into the canvas with `plate_copy`, a way the page does not (gpu-uses.ts), so it declares it. */
+USES.plate_copy.push({ to: 'canvas', n: 1, blend: false });
 
 /** The ground on `gpu`: draws a still picture under what the live layers draw. */
 export class Backdrop {
