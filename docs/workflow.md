@@ -194,16 +194,6 @@ phone's own numbers come from `node web/look/device.mjs --page web/dist/index.ht
 (seed 1, size 32, band 20 to 65, year 20), at the square whose tall crowns cover about half the ground. Ask for the same
 device before and after a change, so the two runs are of one phone. `--analyse DIR` makes the report again from the logs.
 
-**The compile bench** (`node web/look/device.mjs --compile yes --device "iPhone 16" [--budget 200] [--parts alone,together,variants] [--heavy cover,land,marks,members,reach] [--out DIR]`, `web/look/compile.mjs`): no world and no
-page of ours; 4 to 5 minutes of device time. The browser of the phone makes the 13 live programs from the GLSL that naga writes, and `report.txt` has a line for each
-measure: each program alone (`alone NAME: link N ms (sent in N ms), draw N ms, draw with blending N ms`; the link is polled at once, by
-`KHR_parallel_shader_compile` where the phone has it, and the draw ends when a texel is read back, so no poll floor hides a time), all 13 sent at once
-(`together: ... all linked after N ms`, against the sum of the programs alone, which says whether the card makes them in parallel), and for the heavy ones
-(cover, land, marks, the members' vertex shader, reach) variants with one change each: a function made a constant, the hash made cheap, the big constant
-arrays made uniforms, the loops of a constant count cut to one trip or given a count the compiler cannot know (a uniform), the texture reads a constant (`variant NAME CHANGE: link N ms ...`, and the share of the link
-of the shader as it is). Each program is made from text no other is (a function and the varyings renamed), so no cache answers for it. The variants are made in the
-page from the GLSL and are not in the shipped shaders. `--local yes` runs it in the picture tool's browser (Mesa: its times are not the phone's).
-
 **The scripts** (`--scripts load,a,b,c,d`; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
 
 | Script | What the fingers do | What it shows |

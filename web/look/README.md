@@ -368,8 +368,6 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   without `--page`, the live page's own text (fetched by the phone: main as deployed); with `--page FILE`, the built
   page you push (`web/dist/index.html`), run from the live site's address with a `<base>` so its textures and `ew.wasm`
   come from the live site. The page opens the world from the Blob URL.
-- `--compile yes` runs the compile bench instead (`compile.mjs`, `compile-page.mjs`): no world and no page of ours, about 5 minutes; `--budget SECONDS` (200) is
-  when no more variants are made; `--parts` and `--heavy` choose what is run. It writes `report.txt` (a line a measure) and `compile.json`. See `docs/workflow.md` 10.
 - The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel): `a` two fling pans of 1500 css px in
   0.5 s, 2 s apart; `b` a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest; `c` a slow
   pan at 300 css px/s for 4 s; `d` the world plays a month every 2 s (the page's gear 25 %, its worker held to that rate) while the view pans at 300 css px/s for 8 s, then 2 s rest (the report says the months played). The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page

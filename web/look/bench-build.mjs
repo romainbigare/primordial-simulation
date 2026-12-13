@@ -28,11 +28,6 @@ export function newest(paths) {
   return t;
 }
 
-/** The page's programs (web/shade writes them from web/shaders) as JSON in `file`: each program's vertex and fragment GLSL, its bindings and its targets. */
-export function writeShaders(file) {
-  execFileSync('cargo', ['run', '-q', '--profile', 'fast', '-p', 'ew-shade', '--', 'shaders', file], { cwd: WEB, stdio: 'inherit' });
-}
-
 /** `--` text inside a script of the page that would end it. */
 const safe = text => text.replace(/<\/script/gi, '<\\/script');
 
@@ -43,7 +38,7 @@ export async function build({ force = false } = {}) {
   const t0 = Date.now(), shaders = join(OUT, 'shaders.json'), html = join(OUT, 'index.html'), made = {};
   const stale = (file, inputs) => force || !existsSync(file) || newest(inputs) > statSync(file).mtimeMs;
   if (stale(shaders, SHADER_INPUTS)) {
-    writeShaders(shaders);
+    execFileSync('cargo', ['run', '-q', '--profile', 'fast', '-p', 'ew-shade', '--', 'shaders', shaders], { cwd: WEB, stdio: 'inherit' });
     made.shaders = true;
   }
   if (made.shaders || stale(html, PAGE_INPUTS)) {
