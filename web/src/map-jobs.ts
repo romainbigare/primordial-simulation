@@ -20,8 +20,8 @@ import { BEAT_EARLY } from './ticks';
 import type { Plan } from './map-plan';
 import type { Screen } from './plate-choice';
 
-/** What a job holds: plates (`slices`), the light of plates' moving water, ground tiles, layers of the detail, a read, or a program. */
-export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'readback' | 'program';
+/** What a job holds: plates (`slices`), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, a read, or a program. */
+export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'animals' | 'readback' | 'program';
 
 /** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
  * its fence is seen at). */
@@ -62,18 +62,18 @@ export function monthStep(st: MapState): void {
   st.invalidate();
 }
 
-/** Send the job of uploads the frame may, at its start, after the job before landed: the ground tiles that came, else the detail's layers. The two write
+/** Send the job of uploads the frame may, at its start, after the job before landed: the ground tiles that came, else the detail's layers, else the animals' sprites. The two write
  * textures the screen's draws read, and a write to a texture the card is still reading waits for it: at the frame's start the card has finished all
  * that was sent before the last job's fence, which is behind the last composed frame. Null where there is nothing to send. */
 export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
-  const began = performance.now(), bytes = (work: 'ground' | 'detail', send: (limit: number) => number): Job | null => {
+  const began = performance.now(), bytes = (work: 'ground' | 'detail' | 'animals', send: (limit: number) => number): Job | null => {
     const asked = st.budget.units(work, 0, moving(st)), units = send(asked);
     if (units === 0) return null;
     gpu.submit();
     return sentJob(st, gpu, began, work, [], st.budget.sent(work, 0, units, asked, moving(st)));
   };
   gpu.begin();
-  return (st.land && bytes('ground', limit => st.land!.tiles.upload(gpu, limit))) || (detailWaiting() ? bytes('detail', detailUpload) : null);
+  return (st.land && bytes('ground', limit => st.land!.tiles.upload(gpu, limit))) || (detailWaiting() ? bytes('detail', detailUpload) : null) || (st.live.toSend() ? bytes('animals', limit => st.live.upload(gpu, limit)) : null);
 }
 
 /** Send the job of draws the frame may, after the screen was composed: a read asked for, the plates the plan wants (the cover first), the light of the moving

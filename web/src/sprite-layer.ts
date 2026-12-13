@@ -10,7 +10,7 @@
 //  - What the layer needs of the map (`LiveNeed`) comes from the keys told: that it moves where legs, heads or sways show at this zoom or a body goes
 //    fast enough to move a pixel at every frame, else when the soonest key, frame of a grazing round or pixel of a slow body is due.
 import { CAUSE_DROWNED, CAUSE_FLAME, GRAZE_BEAT_HZ, KEY_TEXELS } from './layout';
-import { Draw, Pass, notMade } from './gpu';
+import { Draw, Gpu, Pass, notMade } from './gpu';
 import type { AnimalStore } from './animal-store';
 import { baked, headDownFrames } from './animal-form';
 import { HerdBlock, HerdMap, HerdView, herdDraw } from './herd-view';
@@ -128,6 +128,10 @@ export class SpriteLayer implements LiveLayer {
   draw(p: Pass): void {
     if (this.shows) p.draw('members', this.drawn, true);
   }
+
+  /** What the animals' sprites have to send to the card (animal-store.ts). */
+  toSend(): boolean { return this.animals.waiting(); }
+  upload(gpu: Gpu, limit: number): number { return this.animals.upload(gpu, limit); }
 
   /** The card was lost: every row is sent again and the animals' sprites are loaded anew. */
   lost(): void { this.rows?.lost(); this.animals.lost(); }

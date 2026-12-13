@@ -1,11 +1,10 @@
 // The animals' packs on their way to the card and on it (animal-store.ts chooses which): a pack's file (`animals/<name>-<pack>-<size>.png`) is fetched, the detail's worker (detail-worker.ts)
-// makes its cells' table and mip levels, and its cells are shelved (animal-shelves.ts) in one array of a fixed size for the device, written a few at a time, with the lookup texture
+// makes its cells' table and mip levels, and its cells are shelved (animal-shelves.ts) in one array of a fixed size for the device, made and written in jobs of the map (`Packs.upload`), with the lookup texture
 // (animal-lookup.ts) that tells the shaders where each cell lies. Each animal is drawn from the smallest pack it has that is large enough.
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import { Book, Place, Size } from './animal-shelves';
 import { Lookup } from './animal-lookup';
 import { Baked, PackName, SIZES, cellsOfPack, sizeDrawn } from './animal-plan';
-import { schedule } from './schedule';
 import { trace } from './trace';
 
 /** The side of a layer of the array, texels, the layers and the mip levels each cell keeps: a screen touched with a finger (little memory) has 19 layers of 512 with 2 levels
@@ -19,8 +18,10 @@ interface Cell { x: number; y: number; w: number; h: number; lox: number; loy: n
 interface Head { frame: number; cells: Cell[] }
 interface Resident extends Head { ent: number; pack: PackName; size: number }
 
-/** Packs fetched and decoded at once; the texels of cells written to the card a frame at most (1 MB: no frame stops for a pack); how long a size whose pack found no room waits, ms. */
-const LOADS_AT_ONCE = 2, TEXELS_A_FRAME = 1 << 18, RETRY_MS = 5000;
+/** Packs fetched and decoded at once, and how long a size whose pack found no room waits, ms. */
+const LOADS_AT_ONCE = 2, RETRY_MS = 5000;
+/** The bytes of the array (four a texel, every layer and level) and of the blank (two layers of one texel): what making them is counted as in a job. */
+const ARRAY_BYTES = SPRITE_LAYERS * 4 * Array.from({ length: SPRITE_LEVELS }, (_, k) => (SPRITE_SIDE >> k) ** 2).reduce((a, b) => a + b, 0), BLANK_BYTES = 2 * 4;
 
 /** A pack on its way: its job, what it is, what the worker made of it so far and how many cells are written. */
 interface Load { job: number; key: string; ent: number; pack: PackName; size: number; head: Head | null; made: { i: number; levels: Uint8Array[] }[]; written: number; began: number }
@@ -45,18 +46,40 @@ export class Packs {
   readonly failed = new Set<string>();
   private worker: Worker | null = null;
   private jobs = 0;
-  private writing = 0;
 
   /** `wake`: asked to draw again once a pack came into use. */
   constructor(private readonly animals: Baked[], private readonly need: (ent: number) => number, private readonly floor: (ent: number) => boolean, private readonly wake: () => void) {}
 
   get held(): boolean { return this.texture !== null || this.residents.size > 0; }
 
-  /** The array on `gpu`, else a blank texel (no animal is drawn). */
-  on(gpu: Gpu): Texture { return this.gpu === gpu && this.texture ? this.texture : (this.blank ??= gpu.texture('animals', 1, 1, 'rgba8unorm-srgb', 2, 1)); }
+  /** The array on `gpu`, else a blank texel (no animal is drawn); none before the job made one (`upload`). */
+  on(gpu: Gpu): Texture | null { return this.gpu === gpu && this.texture ? this.texture : this.blank; }
 
-  /** The lookup of the cells on `gpu`. */
-  cells(gpu: Gpu): Texture { return this.lookupOf().texture(gpu); }
+  /** The lookup of the cells on `gpu` (none before the job made it). */
+  cells(gpu: Gpu): Texture | null { return this.lookupOf().on(gpu); }
+
+  /** Whether the card is to be sent something: a texture to make (the blank, the lookup, the array once a pack has room in it), cells of a pack to write, or the lookup's cells. */
+  due(): boolean {
+    const gpu = this.gpu;
+    if (!gpu) return false;
+    return this.toMake(gpu) || this.lookupOf().due(gpu) || this.cellsWait();
+  }
+
+  /** Whether a texture is not made yet on `gpu`. The array waits for a pack that has room in it. */
+  private toMake(gpu: Gpu): boolean { return !this.blank || this.lookupOf().on(gpu) === null || (!this.texture && [...this.coming.values()].some(l => l.head !== null)); }
+
+  /** Whether cells of a pack that has room wait to be written. */
+  private cellsWait(): boolean { return this.texture !== null && [...this.coming.values()].some(l => l.head && l.made.length); }
+
+  /** One job of the card, on `gpu`: the textures not made are made (and read while empty, `HeldGpu.touch`: the cells go in a job after); else the cells that came are written up to `limit` bytes (one
+   * cell at least) and the lookup's cells sent. The bytes. */
+  upload(gpu: Gpu, limit: number): number {
+    let bytes = 0;
+    if (!this.blank) { this.blank = gpu.texture('animals', 1, 1, 'rgba8unorm-srgb', 2, 1); bytes += BLANK_BYTES; }
+    bytes += this.lookupOf().make(gpu);
+    if (!this.texture && [...this.coming.values()].some(l => l.head !== null)) { this.texture = gpu.texture('animals', SPRITE_SIDE, SPRITE_SIDE, 'rgba8unorm-srgb', SPRITE_LAYERS, SPRITE_LEVELS); bytes += ARRAY_BYTES; }
+    return bytes > 0 ? bytes : this.write(gpu, limit) + this.lookupOf().send(gpu);
+  }
   private lookupOf(): Lookup { return (this.lookup ??= new Lookup(this.animals.reduce((n, e) => n + e.cells, 0))); }
 
   /** Whether the pack is in the array at `size` or larger. */
@@ -106,7 +129,6 @@ export class Packs {
     const got = (this.book ??= new Book(SPRITE_LAYERS, SPRITE_SIDE)).add(key, pack === 'base' ? `${ent}` : null, sizes, ++this.clock, stays);
     this.left(got.evicted);
     if (!got.places) return false;
-    this.texture ??= this.gpu!.texture('animals', SPRITE_SIDE, SPRITE_SIDE, 'rgba8unorm-srgb', SPRITE_LAYERS, SPRITE_LEVELS);
     return true;
   }
 
@@ -163,13 +185,8 @@ export class Packs {
       else this.giveUp(load, 'no roomFor', false);
     } else if (m.levels) {
       load.made.push({ i: m.cell!, levels: m.levels });
-      this.writeSoon();
+      this.wake();
     }
-  }
-
-  /** Write the cells that came, at the next frame. */
-  private writeSoon(): void {
-    if (!this.writing) this.writing = schedule.next(() => { this.writing = 0; this.write(); });
   }
 
   /** A pack is given up: where `broken` it is not asked for again, else its size waits `RETRY_MS`. */
@@ -180,17 +197,16 @@ export class Packs {
     trace('animals-packsFailed', { key: load.key, why });
   }
 
-  /** Write the cells that came, `TEXELS_A_FRAME` texels at the most; the pack whose cells are all written is whole. */
-  private write(): void {
-    const gpu = this.gpu, texture = this.texture;
-    if (!gpu || !texture) return;
-    let budget = TEXELS_A_FRAME;
+  /** Write the cells that came to the array, up to `limit` bytes (one cell at least); the pack whose cells are all written is whole. The bytes written. */
+  private write(gpu: Gpu, limit: number): number {
+    const texture = this.texture;
+    if (!texture) return 0;
+    let bytes = 0;
     for (const load of [...this.coming.values()]) {
       const laid = this.placesOf(load.key);
-      while (load.head && laid && load.made.length && budget > 0) {
+      while (load.head && laid && load.made.length && (bytes === 0 || bytes < limit)) {
         const { i, levels } = load.made.shift()!, c = load.head.cells[i], p = laid[i];
-        levels.forEach((d, k) => gpu.writeBox(texture, d, [(p.x + SPRITE_GAP / 2) >> k, (p.y + SPRITE_GAP / 2) >> k, c.w >> k, c.h >> k], k, p.layer));
-        budget -= c.w * c.h;
+        levels.forEach((d, k) => { gpu.writeBox(texture, d, [(p.x + SPRITE_GAP / 2) >> k, (p.y + SPRITE_GAP / 2) >> k, c.w >> k, c.h >> k], k, p.layer); bytes += d.byteLength; });
         if (++load.written === load.head.cells.length) {
           this.coming.delete(load.job);
           this.whole(load.ent, load.pack, load.size, load.head);
@@ -199,6 +215,6 @@ export class Packs {
         }
       }
     }
-    if ([...this.coming.values()].some(l => l.made.length)) this.writeSoon();
+    return bytes;
   }
 }

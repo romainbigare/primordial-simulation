@@ -76,7 +76,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
 function wantsFrame(st: MapState): boolean {
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.job !== null || st.dirty || st.planDue || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting()
+  return st.job !== null || st.dirty || st.planDue || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
     || st.warming.length > 0 || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 

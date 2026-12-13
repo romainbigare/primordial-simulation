@@ -82,7 +82,7 @@ export class BenchHost implements SpriteHost {
   constructor(ctx: BenchCtx) { this.ctx = ctx; }
 
   frame(f: LiveFrame): SpriteView | null {
-    const { gpu } = f, ctx = this.ctx, v = herdView(f, ctx.map, groundDetail(gpu), ctx.animals.texture(gpu), ctx.animals.lookup(gpu));
+    const { gpu } = f, ctx = this.ctx, sprites = ctx.animals.texture(gpu), cells = ctx.animals.lookup(gpu), v = sprites && cells && herdView(f, ctx.map, groundDetail(gpu), sprites, cells);
     if (!v) return null;
     const side = ctx.map.cell_m;
     return { herd: v, laws: flatLand(gpu, ctx.map), meta: ctx.map, slope: 1, alpha: 1, nowS: f.moment.ms / 1000, worldS: 0, box: [0, 0, ctx.map.w * side, ctx.map.h * side] };

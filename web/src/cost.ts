@@ -17,9 +17,9 @@ export const BOOK = {
   /** GL draw calls sent by the composed frames. */
   drawCalls: 'draw calls',
   /** Jobs sent, by kind (one GL submission and its fence each). */
-  jobs: { plate: 'job plate', ground: 'job ground', detail: 'job detail', readback: 'job readback', program: 'job program', beat: 'job beat' },
+  jobs: { plate: 'job plate', ground: 'job ground', detail: 'job detail', readback: 'job readback', program: 'job program', beat: 'job beat', animals: 'job animals' },
   /** ms of the page's thread spent making and sending a job, by kind (a card that makes the thread wait for its work shows it here, not in the fence's time). */
-  sendMs: { plate: 'send ms plate', ground: 'send ms ground', detail: 'send ms detail', readback: 'send ms readback', program: 'send ms program', beat: 'send ms beat' },
+  sendMs: { plate: 'send ms plate', ground: 'send ms ground', detail: 'send ms detail', readback: 'send ms readback', program: 'send ms program', beat: 'send ms beat', animals: 'send ms animals' },
   /** ms of the page's thread in the parts of drawing a plate (`drawPlate`): beginning it (once a plate), finding the ground page it reads, drawing the ground's rows and the cover's (once a slice). */
   plateParts: { begin: 'plate begin ms', page: 'plate page ms', ground: 'plate ground ms', cover: 'plate cover ms' },
   /** ms of the page's thread in the parts that make a draw of the live map's bindings (land.ts `lawBinds`, map-drawing.ts `drawMap`): each texture it makes or writes where one is new. */
@@ -40,8 +40,8 @@ export const BOOK = {
   instances: { plates: 'plates instances', members: 'members instances', signs: 'signs instances' } as Record<string, string>,
   /** What a ground job writes for the first time (counts): a tile's first band, a layer of the atlases not written since they were made, a depth of tile not written before. */
   groundFirst: { band: 'ground first band', layer: 'ground first layer', depth: 'ground first depth' },
-  /** The work the jobs held, by kind of job that has a size (pixels of plates and of the beat, bytes of ground and detail). */
-  units: { plate: 'units plate', ground: 'units ground', detail: 'units detail', beat: 'units beat', month: 'month squares' },
+  /** The work the jobs held, by kind of job that has a size (pixels of plates and of the beat, bytes of ground, detail and animals). */
+  units: { plate: 'units plate', ground: 'units ground', detail: 'units detail', beat: 'units beat', animals: 'units animals', month: 'month squares' },
   /** Jobs that landed on the next frame, the one after, the third, later (the GPU time a card can give). */
   landed: ['landed 1', 'landed 2', 'landed 3', 'landed more'],
   /** Pixels of plates drawn (a count; the log says megapixels a second). */

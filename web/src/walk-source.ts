@@ -184,7 +184,7 @@ export class WalkSource implements LiveSource, SpriteHost {
     this.layerView = f.layerView;
     const w = this.world, land = this.landOf(), laws = land?.lawBinds(f.gpu, land.screen, between.now());
     if (!w || !land || !laws || !this.taken) return null;
-    const v = herdView(f, w.meta, groundDetail(f.gpu), this.animals.texture(f.gpu), this.animals.lookup(f.gpu));
+    const sprites = this.animals.texture(f.gpu), cells = this.animals.lookup(f.gpu), v = sprites && cells && herdView(f, w.meta, groundDetail(f.gpu), sprites, cells);
     if (!v) return null;
     const m = w.meta;
     this.metres = f.lod.mpp;

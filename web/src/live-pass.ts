@@ -58,6 +58,9 @@ export interface LiveLayer {
   tapAt?(x: number, y: number): Tap | null;
   /** The textures it holds are gone (a lost context): it makes them anew. */
   lost?(): void;
+  /** Whether it has something to send to the card, and the job of it: textures made, else data sent up to `limit` bytes (the bytes). */
+  toSend?(): boolean;
+  upload?(gpu: Gpu, limit: number): number;
 }
 
 /** The ms a program that is not made yet, or ground not read, is looked at again. */
@@ -157,4 +160,10 @@ export class LivePass {
 
   /** The textures it holds are gone (a lost context): they are made anew. */
   lost(): void { this.blank = null; this.layers.forEach(l => l.lost?.()); }
+
+  /** Whether a layer has something to send to the card (`LiveLayer.toSend`). */
+  toSend(): boolean { return this.layers.some(l => l.toSend?.()); }
+
+  /** The job of the first layer that has something to send (`LiveLayer.upload`): the bytes. */
+  upload(gpu: Gpu, limit: number): number { return this.layers.find(l => l.toSend?.())?.upload?.(gpu, limit) ?? 0; }
 }

@@ -454,7 +454,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    are on the card; the older is given up at the commit. A lost context is one event for all of it: the back end ends every fence and timing open
    without a call to the card (their syncs die with the context), the textures are made again, and the map drops its versions, plates and generations, so it is built again from the world.
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
-   light of moving water, a ground tile's bands, a detail layer, a read, a program. The next is sent when the last has landed,
+   light of moving water, a ground tile's bands, a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), a read, a program. The next is sent when the last has landed,
    with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time
    from the send of its fence to the look that first saw it signalled (the fence holds both times: one clock, no time given by a caller), less a frame's period, a unit cost (pixels, bytes) kept for
    each work, depth and mode, or the page thread's time for making the job where that was longer (one cost for a job, on both
