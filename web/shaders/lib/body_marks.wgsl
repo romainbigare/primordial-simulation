@@ -49,12 +49,12 @@ const STAIN_OPAQUE = 0.97;
 const CRUSH_LEFT = 0.7;
 const CRUSH_WIDEN = 1.7;
 const CRUSH_SPLAY = 0.16;
-const CRUSH_DARK = 0.5;
-const CRUSH_RED = 0.4;
+const CRUSH_DARK = 0.13;
+const CRUSH_KEEP = 0.35;
+const CRUSH_SUNK = 0.4;
 const SPLASH_REACH = 0.92;
 const SPLASH_LOBES = 0.30;
 const SPLASH_DROPS = 3;
-const SPLASH_SPURTS = 9;
 const TORN_N = 6;
 const TORN_NEAR = 0.12;
 const TORN_FAR = 0.55;
@@ -201,36 +201,52 @@ fn stain_of(q: vec2f, len: f32, angle: f32, cause: i32, decay: f32, draw: f32) -
   return vec4f(blood_of(thick, decay), cover * STAIN_OPAQUE * (1.0 - 0.45 * ease(0.3, 1.0, decay)) * mix(0.88, 1.0, thick));
 }
 
-// The splash of a crushed body at `p` (in lengths from its foot) whose body lies `angle`: its cover and how thick it lies, 0..1. The sole squirts it out sideways: a dense
-// middle with streaks and spurts that reach out unevenly, most of them across the body, tapering, each ending in a drop or two, and a few drops about.
+// The splash of a crushed body at `p` (in lengths from its foot) whose body lies `angle`: its cover and how thick it lies, 0..1. The sole squeezes the blood out
+// across the body: a dense middle that flows into two to four wide, uneven lobes, their edges blotched where the ground drinks it, a few short broken runs off the
+// lobes' sides and a few drops gathered near their ends. Each body's own draw sets the lobes, so no two are alike.
 fn splash_of(p: vec2f, angle: f32, draw: f32) -> vec2f {
   let way = vec2f(sin(angle), -cos(angle));
   let across = vec2f(-way.y, way.x);
-  let r = length(p + 0.08 * vec2f(stain_noise(4.0 * p, draw, 4), stain_noise(4.0 * p + 5.0, draw, 9))) / (0.42 * SPLASH_REACH * (1.0 + 0.25 * stain_noise(2.0 * p, draw, 3)));
-  var cover = 1.0 - smoothstep(0.8, 1.0, r);
-  var thick = 1.0 - smoothstep(0.3, 1.0, r);
-  for (var i = 0; i < SPLASH_SPURTS; i++) {
-    let h = vec4f(unit(vec2i(i, 3), STAIN_STREAM), unit(vec2i(i, 5), STAIN_STREAM), unit(vec2i(i, 7), STAIN_STREAM), unit(vec2i(i, 9), STAIN_STREAM));
-    // (Across the body either way, spread by up to 70 degrees; the length uneven.)
-    let side = select(-1.0, 1.0, (i & 1) == 0);
-    let turn = (h.x - 0.5) * 2.4 + 0.4 * (h.w - 0.5);
+  let seed = i32(floor(draw * 4096.0)) * 32;
+  let r = length(p + 0.10 * vec2f(stain_noise(3.0 * p, draw, 4), stain_noise(3.0 * p + 5.0, draw, 9))) / (0.36 * SPLASH_REACH * (1.0 + 0.3 * stain_noise(2.0 * p, draw, 3)));
+  var cover = 1.0 - smoothstep(0.7, 1.0, r);
+  var thick = 1.0 - smoothstep(0.25, 1.0, r);
+  let lobes = 2 + i32(3.0 * unit(vec2i(seed, 1), STAIN_STREAM));
+  var side = select(-1.0, 1.0, unit(vec2i(seed, 2), STAIN_STREAM) > 0.5);
+  for (var i = 0; i < lobes; i++) {
+    let h = vec4f(unit(vec2i(seed + i, 3), STAIN_STREAM), unit(vec2i(seed + i, 5), STAIN_STREAM), unit(vec2i(seed + i, 7), STAIN_STREAM), unit(vec2i(seed + i, 9), STAIN_STREAM));
+    // (Mostly across the body, to one side or the other, turned by up to 40 degrees; the length uneven.)
+    let turn = (h.x - 0.5) * 1.4;
     let dir = normalize(across * side * cos(turn) + way * sin(turn));
-    let reach = SPLASH_REACH * (0.45 + 0.65 * h.y * h.y + 0.25 * h.z);
-    let bent = vec2f(-dir.y, dir.x) * (h.z - 0.5) * 0.35;
-    // (The spurt: a streak from the middle, thinner to its tip, a little bent, with its edge broken.)
+    let reach = SPLASH_REACH * (0.5 + 0.5 * h.y);
+    let bent = vec2f(-dir.y, dir.x) * (h.z - 0.5) * 0.3;
+    side = select(-side, side, h.w > 0.75);
+    // (The lobe: wide, a little narrower toward its end, its edge broken by two scales of noise.)
     let s = clamp(dot(p, dir) / reach, 0.0, 1.0);
-    let off = length(p - dir * reach * s - bent * reach * s * s);
-    let width = 0.1 * (1.0 - 0.8 * s) * (0.6 + 0.8 * h.w) * (1.0 + 0.3 * stain_noise(7.0 * p, draw, 10 + i));
-    cover = max(cover, 1.0 - smoothstep(0.7 * width, width, off));
-    thick = max(thick, (1.0 - smoothstep(0.0, 0.7 * width, off)) * (1.0 - 0.7 * s));
-    let tip = dir * reach + bent * reach;
-    let drop = 0.02 + 0.025 * h.z;
-    cover = max(cover, 1.0 - smoothstep(0.75 * drop, drop, length(p - tip * (1.0 + 0.12 * h.x))));
+    let off = length(p - dir * reach * s - bent * reach * s * s) / (1.0 + 0.45 * stain_noise(5.0 * p, draw, 10 + i) + 0.2 * stain_noise(13.0 * p, draw, 20 + i));
+    let width = (0.17 + 0.10 * h.w) * (1.0 - 0.45 * s);
+    cover = max(cover, 1.0 - smoothstep(0.6 * width, width, off));
+    thick = max(thick, (1.0 - smoothstep(0.0, 0.7 * width, off)) * (1.0 - 0.75 * s));
+    // (Short broken runs off its side, and drops near its end.)
+    for (var k = 0; k < 2; k++) {
+      let g = vec3f(unit(vec2i(seed + i * 4 + k, 11), STAIN_STREAM), unit(vec2i(seed + i * 4 + k, 13), STAIN_STREAM), unit(vec2i(seed + i * 4 + k, 15), STAIN_STREAM));
+      let root = (dir * reach + bent * reach) * (0.45 + 0.4 * g.x);
+      let ang = (g.y - 0.5) * 2.2;
+      let run = normalize(vec2f(dir.x * cos(ang) - dir.y * sin(ang), dir.x * sin(ang) + dir.y * cos(ang)));
+      let rl = 0.10 + 0.10 * g.z;
+      let t = clamp(dot(p - root, run) / rl, 0.0, 1.0);
+      let ro = length(p - root - run * rl * t);
+      let rw = 0.032 * (1.0 - 0.7 * t) * (1.0 + 0.4 * stain_noise(9.0 * p, draw, 30 + k));
+      cover = max(cover, 1.0 - smoothstep(0.6 * rw, rw, ro));
+      let at = dir * reach * (1.05 + 0.25 * g.x) + bent * reach + vec2f(-dir.y, dir.x) * (g.y - 0.5) * 0.22;
+      let size = 0.012 + 0.016 * g.z;
+      cover = max(cover, 1.0 - smoothstep(0.75 * size, size, length(p - at)));
+    }
   }
   for (var i = 0; i < SPLASH_DROPS; i++) {
-    let h = vec3f(unit(vec2i(i, 13), STAIN_STREAM), unit(vec2i(i, 15), STAIN_STREAM), unit(vec2i(i, 17), STAIN_STREAM));
-    let at = (0.8 + 0.5 * h.y) * SPLASH_REACH * vec2f(cos(6.2832 * h.x + draw * 9.0), sin(6.2832 * h.x + draw * 9.0));
-    let size = 0.015 + 0.02 * h.z;
+    let h = vec3f(unit(vec2i(seed + i, 17), STAIN_STREAM), unit(vec2i(seed + i, 19), STAIN_STREAM), unit(vec2i(seed + i, 21), STAIN_STREAM));
+    let at = (0.5 + 0.3 * h.y) * SPLASH_REACH * (across * side * (h.x - 0.3) * 2.0 + way * (h.z - 0.5));
+    let size = 0.010 + 0.012 * h.z;
     cover = max(cover, 1.0 - smoothstep(0.75 * size, size, length(p - at)));
   }
   return vec2f(cover, thick);
@@ -302,9 +318,12 @@ fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying
     }
     if (crushed) {
       // (Pressed and torn: dark, wet, streaked with blood.)
-      let streak = smoothstep(0.0, 0.5, stain_noise(vec2f(6.0, 9.0) * qs / len, draw, 1));
-      rgb = mix(rgb * CRUSH_DARK, BLOOD_THIN * 2.2, CRUSH_RED);
-      rgb = mix(rgb, BLOOD_THICK * 2.0, 0.6 * streak);
+      // (Matte, desaturated, dark; the fur shows in patches, the rest sunk under the blood, its torn edge wet-dark.)
+      let furry = smoothstep(-0.3, 0.25, stain_noise(5.0 * qs / len, draw, 1));
+      let grey = vec3f(luma);
+      rgb = mix(grey, rgb, CRUSH_KEEP) * CRUSH_DARK;
+      rgb = mix(BLOOD_THICK * 1.6, rgb, furry * smoothstep(0.35, 0.95, seen.a));
+      seen.a *= mix(CRUSH_SUNK, 1.0, furry);
     }
     rgb = dried(rgb, luma, decay);
   }
