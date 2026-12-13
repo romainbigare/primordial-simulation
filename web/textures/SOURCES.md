@@ -337,24 +337,24 @@ degrees down, lit by a warm sun from the north-west, with a darker edge. Each is
 shaped by noise and carved by rain (Beyer 2015), painted with the textures below and the game's own layers, the page's
 sprites stood on it with their shadows, rendered by ray marching (`bake/god_render.py`), then smoke, flames, glow,
 rain and heat shimmer laid over it (`bake/god_fx.py`) from the fire layer's sprites. `bake/god.json` names, for each
-picture, its scene, its random seed and the textures and sprites it uses. `bake/god_fetch.sh DL` downloads what
-god.json names; `python3 -I bake/god.py DL OUT [name...]` writes the pictures to OUT (a few minutes for all).
+picture, its scene, its random seed and the textures and sprites it uses. `bake/god_fetch.sh DL [name...]` downloads what
+god.json names (with names, only what those pictures need); `python3 -I bake/god.py DL OUT [name...]` writes the pictures to OUT (a few minutes for all).
 
 The game's layers they use (sources and credits above): `ground.jpg` layers 5, 6, 7, 9, 11, 12, 13, 14, 16; `carpets.jpg`
 layers 0, 3, 4, 5, 8, 9, 10, 11, 13; `fire.jpg` both layers; the sprites of `trees.png`, `models.png` and their
-bare twins, and the charred trunks of `snags.png`, which keep their models' licences (CC0 or CC BY 4.0, credited
-above). The downloads, each from Poly Haven under CC0 1.0 (polyhaven.com/license), the textures' 2k diffuse (and of
+bare twins, the charred trunks of `snags.png`, and the animals of `animals/` (the deer and the wolf of Stomp and Flick, in any
+pose), which keep their models' licences (CC0 or CC BY 4.0, credited above). The downloads, each from Poly Haven under CC0 1.0 (polyhaven.com/license), the textures' 2k diffuse (and of
 aerial_rocks_02 its relief), the skies' tone-mapped JPEG panorama (only seen reflected in water):
 
 | asset | used for | author |
 |---|---|---|
 | [aerial_beach_01](https://polyhaven.com/a/aerial_beach_01) | sand, ash | Rob Tuytel |
-| [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) | meadows, crops | Rob Tuytel |
+| [aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) | meadows, crops, the meadow of Stomp and Flick | Rob Tuytel |
 | [aerial_ground_rock](https://polyhaven.com/a/aerial_ground_rock) | bare ground | Rob Tuytel |
 | [aerial_rocks_02](https://polyhaven.com/a/aerial_rocks_02) | rock faces, the mountains' relief | Rob Tuytel |
 | [aerial_rocks_04](https://polyhaven.com/a/aerial_rocks_04) | grassland with rocks | Rob Tuytel |
 | [snow_field_aerial](https://polyhaven.com/a/snow_field_aerial) | snow | Rob Tuytel |
-| [dirt_aerial_02](https://polyhaven.com/a/dirt_aerial_02) | tilled fields | Rob Tuytel |
+| [dirt_aerial_02](https://polyhaven.com/a/dirt_aerial_02) | tilled fields, the fresh soil of Stomp and Flick | Rob Tuytel |
 | [withered_grass](https://polyhaven.com/a/withered_grass) | dry grass | Charlotte Baglioni |
 | [sparse_grass](https://polyhaven.com/a/sparse_grass) | grass detail, pasture | Amal Kumar |
 | [cracked_red_ground](https://polyhaven.com/a/cracked_red_ground) | scorched ground | Amal Kumar |
