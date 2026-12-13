@@ -43,8 +43,9 @@ export function keyCount(st: MapState): number {
  * due, which comes in over the last in the time to the next (`Between.nextKey`), and one for a look the map is drawn in. The world's
  * time never begins a version while one is being drawn: it comes after that one is shown (`nextKey` takes the keyframe the clock is at then,
  * the ones passed are skipped), so a card slower than the world sharpens the picture at each version and never starves it; a look or an
- * edit, which the player asked for, is drawn at once in place of the one being drawn. */
+ * edit, which the player asked for, is drawn at once in place of the one being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins. */
 export function keyframe(st: MapState): void {
+  if (st.month.running()) return;
   const frame = st.keysFor !== between.frames, running = between.running(), { versions } = st;
   if (frame) {
     st.keysFor = between.frames; st.keyShare = running ? 0 : 1;

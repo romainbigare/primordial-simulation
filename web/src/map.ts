@@ -29,6 +29,7 @@ import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
 import { current, gridFor, screenOf, staleByDetail } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
+import { drain, type Steps } from './month-stage';
 
 export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 
@@ -118,6 +119,16 @@ export class MapView {
     if (!st.land) st.epoch++;
     if (!st.grid) gridFor(st);
     st.invalidate();
+  }
+
+  /** Show a month's frame made by `steps` (month-stage.ts): at once where it takes no step or the map has no plates yet, else the steps run at the start of the
+   * frames under the budget, in place of those of the frame before (let go), and what they return publishes it whole. */
+  showMonth(steps: Steps): void {
+    const st = this.st, first = steps.next();
+    st.month.stop();
+    if (first.done) first.value();
+    else if (!st.gpu || !st.grid) drain(steps)();
+    else { st.month.begin(steps); st.invalidate(); }
   }
 
   /** Draw in view `look`. */
@@ -246,7 +257,7 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
       ['plate drawing', st.drawing !== null], ['programs', st.warming.length > 0], ['detail', detailComing()], ['live layer program', st.liveWaiting],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id))],
