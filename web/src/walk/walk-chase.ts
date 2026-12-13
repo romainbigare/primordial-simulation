@@ -195,6 +195,17 @@ function chaseWith(inp: ChaseIn, p: Party, i: number, charge: V2, kill: V2, char
   return finish(b, tr);
 }
 
+/** The track of member `p` that flees `from` a place that a danger came to at real time `t`: it reacts a moment after, runs away for `FLEE_S` s
+ * as far as the ground is open (each member's own way off by a little), stands and watches, and walks back to where its timetable has it. */
+export function fleeTrack(nav: Nav, p: Party, from: V2, t: number): Track {
+  const draw = (k: number) => unit(p.group.id, p.rank, 700 + k), go = t + REACT_S * (0.5 + draw(0)), here = whereIs(p, go), { b, tr } = begin(p, go, go);
+  const way = flight(nav, p.group.body, here, Math.atan2(here[1] - from[1], here[0] - from[0]) + (draw(1) - 0.5) * 0.8, FLEE_S * p.sprintMs);
+  if (way) { const r = routeOf(way, p.group.body, nav); b.go(r, advance(r, p.sprintMs, PREY_RAMP, b.t, 0, r.length, b.t + FLEE_S), Pose.Run); }
+  b.hold(WATCH_S[0] + (WATCH_S[1] - WATCH_S[0]) * draw(2), Pose.Stand);
+  homeward(b, p, nav);
+  return finish(b, tr);
+}
+
 /** The scene of `inp`, or none where the hunter cannot reach its charge place within `STALK_MOST_S`, or no way to stalk by is found. */
 export function planChase(inp: ChaseIn): ChasePlan | null {
   const { nav, start, hunter, prey } = inp, hGroup = hunter.group, pGroup = prey.group, hBody = hGroup.body, pBody = pGroup.body;
@@ -241,13 +252,6 @@ export function planChase(inp: ChaseIn): ChasePlan | null {
   tracks.push(finish(q.b, q.tr));
   // The pack follows the hunter; the rest of the prey's group flees, watches, and goes back.
   inp.pack.slice(0, PACK_MOST).forEach((p, i) => { const t = chaseWith(inp, p, i, charge, killAt, chargeS, arriveS, eatEnd); if (t) tracks.push(t); });
-  for (const p of inp.herd) {
-    const draw = (k: number) => unit(pGroup.id, p.rank, 700 + k), go = chargeS + REACT_S * (0.5 + draw(0)), here = whereIs(p, go), { b, tr } = begin(p, go, go);
-    const way2 = flight(nav, p.group.body, here, Math.atan2(here[1] - charge[1], here[0] - charge[0]) + (draw(1) - 0.5) * 0.8, FLEE_S * p.sprintMs);
-    if (way2) { const r = routeOf(way2, p.group.body, nav); b.go(r, advance(r, p.sprintMs, PREY_RAMP, b.t, 0, r.length, b.t + FLEE_S), Pose.Run); }
-    b.hold(WATCH_S[0] + (WATCH_S[1] - WATCH_S[0]) * draw(2), Pose.Stand);
-    homeward(b, p, nav);
-    tracks.push(finish(b, tr));
-  }
+  for (const p of inp.herd) tracks.push(fleeTrack(nav, p, charge, chargeS));
   return { tracks, chargeS, chaseS: fallS - chargeS, eatS };
 }
