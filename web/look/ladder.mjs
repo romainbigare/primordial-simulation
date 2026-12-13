@@ -2,7 +2,8 @@
 // sizes (each half the one before: the plates' texels of five neighbouring depths, `MapView.snapMpp`), so that the pictures
 // show the same ground and each is 2 x 2 times the pixels of the one before. Each picture is set beside the mean of the
 // 2 x 2 pixels of the next finer one (the mean of its four children), and the tool says how far their mean colour (each
-// channel) and their tree cover (the crowns' mask: the page built again with the crowns magenta, mask.mjs) are from each
+// channel, averaged as light: the screen shows each pixel's light and the eye adds it up, so a detailed area and a smooth
+// one of the same light look alike while their encoded bytes differ) and their tree cover (the crowns' mask: the page built again with the crowns magenta, mask.mjs) are from each
 // other. What a level draws that its children do not is what the screen shows as a step when the zoom crosses a level
 // (issue 7, colour jumps between levels): the numbers say where the shaders step, in what channel and by how much.
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -22,13 +23,19 @@ const DIFF_GAIN = 4;
 /** The page's window is this much wider and higher than the largest picture, css px (the page's other parts). */
 const WINDOW_MARGIN = 340;
 
-/** Size the map of `page` to `px` css px a side. */
-const sizeTo = (page, px) => page.evaluate(px => Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }), px).then(() => new Promise(r => setTimeout(r, 300)));
+/** Size the map of `page` to `px` css px a side, with the 2D canvas that holds the scale bar and the page's buttons hidden: the bar, its words and the buttons are a
+ * fixed number of css px, so in the smallest picture they cover a share of it that a larger one's does not. */
+const sizeTo = (page, px) => page.evaluate(px => {
+  Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` });
+  for (const id of ['cv', 'ui', 'fit']) document.getElementById(id).style.visibility = 'hidden';
+}, px).then(() => new Promise(r => setTimeout(r, 300)));
 
-/** The picture of a coarse level (PNG bytes) and of the next finer one (twice as wide): the finer one as the mean of 2 x 2 of its
+/** The picture of a coarse level (PNG bytes) and of the next finer one (twice as wide): the finer one as the mean light of 2 x 2 of its
  * pixels (PNG), the difference of the two (each channel's, times `DIFF_GAIN`, PNG), and the mean difference of a pixel's channels. */
 function pairOf(labPage, coarse, fine) {
   return labPage.evaluate(async ({ coarse, fine, gain }) => {
+    const light = v => { const t = v / 255; return t <= 0.04045 ? t / 12.92 : ((t + 0.055) / 1.055) ** 2.4; };
+    const byte = x => 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
     const read = async b64 => { const i = new Image(); i.src = `data:image/png;base64,${b64}`; await i.decode(); const c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
     const a = await read(coarse), b = await read(fine), w = a.width, h = a.height;
     const down = new ImageData(w, h), diff = new ImageData(w, h);
@@ -37,8 +44,8 @@ function pairOf(labPage, coarse, fine) {
       const o = 4 * (y * w + x);
       for (let c = 0; c < 3; c++) {
         let m = 0;
-        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) m += b.data[4 * ((2 * y + dy) * b.width + 2 * x + dx) + c];
-        down.data[o + c] = Math.round(m / 4);
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) m += light(b.data[4 * ((2 * y + dy) * b.width + 2 * x + dx) + c]);
+        down.data[o + c] = Math.round(byte(m / 4));
         const d = down.data[o + c] - a.data[o + c];
         sum += Math.abs(d); diff.data[o + c] = Math.min(255, 128 + gain * d);
       }
@@ -79,7 +86,7 @@ export async function ladder(out, { set, world, scenes, flags, s, at, say }) {
     const name = `${scene.name}_${from}`, levels = await climb(page, maskPage, s.lab, scene.at, from), items = [], pairs = [];
     for (let k = 0; k + 1 < levels.length; k++) {
       const a = levels[k], b = levels[k + 1], { down, diff, meanAbs } = await pairOf(s.lab, a.png, b.png), n = a.numbers, m = b.numbers;
-      const colour = n.mean.map((v, c) => +(m.mean[c] - v).toFixed(2)), crown = n.crowns === undefined ? null : +(m.crowns - n.crowns).toFixed(2);
+      const colour = n.light.map((v, c) => +(m.light[c] - v).toFixed(2)), crown = n.crowns === undefined ? null : +(m.crowns - n.crowns).toFixed(2);
       const pair = { coarse_mpp: a.mpp, fine_mpp: b.mpp, mean_colour_change: colour, lightness_change: +(m.lightness - n.lightness).toFixed(2), crowns_change: crown, mean_pixel_difference: +meanAbs.toFixed(2),
         steps: [...(colour.some(v => Math.abs(v) > COLOUR_TOLERANCE) ? ['colour'] : []), ...(crown !== null && Math.abs(crown) > CROWNS_TOLERANCE ? ['crowns'] : [])] };
       pairs.push(pair);
