@@ -101,7 +101,7 @@ pub enum Act {
     /// `lies`, broken (`life::BROKEN`) and thrown to the place `lies` (squares), their remains carried to the cell under
     /// it (`World::carry`, a finger)
     Slay { group: u8, members: f64, lies: Option<[f64; 2]> },
-    /// A shape of a small tool pressed on the ground about the place (`World::stamp`): a mark of kind `kind` (`PRINT`: a
+    /// A shape of a boot or a finger pressed on the ground about the place (`World::stamp`): a mark of kind `kind` (`PRINT`: a
     /// boot's, all plants under it die; `SCRAPE`: a finger's, the tall plants only) `length_m` by `width_m`, its long
     /// axis `turn` (radians, 0 east, clockwise toward south), `depth_m` deep, with a number `seed` for its look; the plants
     /// of the cell under it die by the share of the cell's land it covers (`World::trample`, no patch below one sample's

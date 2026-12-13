@@ -6,14 +6,14 @@ use pcore::fauna::{slay, Blow, Toll, N_WHOLE};
 use pcore::life::{Parts, CRUSHED};
 use worldgen::testkit::takers;
 
-/// Members of the small kind (row 0), few (a binomial below `N_WHOLE`) and many (a share over it).
+/// Members of the small kind (row 0), few (under `N_WHOLE`) and many (over it).
 const SMALL: f64 = 7.0;
 const MANY: f64 = 1000.0;
+const _: () = assert!(SMALL < N_WHOLE && MANY > N_WHOLE);
 
 /// A toll of `k` members kills `min(k, n)` of the group, whole, however few or many it holds, and none of another group.
 #[test]
 fn a_toll_of_members_kills_exactly_the_least_of_that_and_the_group() {
-    assert!(SMALL < N_WHOLE && MANY > N_WHOLE);
     for (n, k) in [(SMALL, 3.0), (SMALL, 50.0), (MANY, 3.0), (MANY, 999.5), (MANY, 5000.0)] {
         let (mut w, i) = start();
         takers(&mut w, i, 0, (n, 0.0));

@@ -77,7 +77,7 @@ impl World {
         made
     }
 
-    /// What a small tool's shape does to the plants of cell `i`: the share `s` of its land lies under the shape about `at`
+    /// What the shape of a boot or a finger does to the plants of cell `i`: the share `s` of its land lies under the shape about `at`
     /// (squares), and the plants there all die and lie as remains (`tall` false), or only the tall plants do (`tall`;
     /// those taller than `Physics::surface_m`). The cover knows no place smaller than a sample of its ground, so a shape
     /// of under one sample's share (`World::sample_share`) opens no patch: it thins every patch of the cell by `s`

@@ -1,5 +1,5 @@
-//! The marks of the small tools (handover.md 11.3): a boot's print, a finger's scrape and the heap of trunks it threw. The
-//! cover and the ground know no place smaller than a sample, so the shape of what a small tool did is kept here, as a short
+//! The marks of a boot and a finger (handover.md 11.3): a boot's print, a finger's scrape and the heap of trunks it threw. The
+//! cover and the ground know no place smaller than a sample, so the shape of what a boot or a finger did is kept here, as a short
 //! list the world saves (`World::marks`): the one source the page draws the print or the scrape into the ground by, the
 //! crushed trees of a print and the trunks lying in a heap. A mark holds no matter and no energy. Rain wears it away
 //! month by month (`World::wear_marks`); a mark worn away is dropped.
