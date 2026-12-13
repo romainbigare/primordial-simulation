@@ -2,8 +2,8 @@
 // cover rendered from 3D models as the map sees them, and rendered plants (CC0, Poly Haven;
 // web/textures/SOURCES.md), strip images beside the page that `STRIPS` names by group (`ground.jpg`, `ground2.jpg`, ...,
 // a few layers a file; each also at smaller sides, `ground@128.jpg`, ...), each square of them a layer of one texture
-// array with its mip levels down to one texel, which is its mean. Its layers are as large as the view needs
-// (`sideFor`): a set of the next side is loaded as the view comes close, drawn from once whole. The map draws each at its
+// array with its mip levels down to one texel, which is its mean. Its layers are of the one side the card holds (`SIDE_MOST`), loaded once
+// when the card opens (`sendDetail`) and drawn from once whole; no plate is drawn before. The map draws each at its
 // real size as a change around the colour the world gives the ground (the image over its mean), so from afar, where the
 // mips average it, the colour is the world's alone. The animals' sprites are not among them (animal-store.ts).
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
@@ -20,48 +20,24 @@ const STRIP_GROUPS = ['ground', 'carpets', 'fire', 'water', 'snags', 'models', '
 type StripGroup = typeof STRIP_GROUPS[number];
 
 /** A set of the strips' layers, loaded and drawn from as one texture array: which groups it holds, the array drawn from
- * (whole) and the side of its layers, the load under way, and the side whose load failed last (none: null; it is not tried
- * again, so a file that is missing or broken is not fetched at every frame). */
+ * (whole) and the side of its layers, and the load under way. */
 interface LayerSet {
   label: string; groups: readonly StripGroup[];
-  shown: { t: Texture; side: number } | null; loading: Loading | null; failedSide: number | null;
+  shown: { t: Texture; side: number } | null; loading: Loading | null;
   blank: WeakMap<Gpu, Texture>;
 }
-const newSet = (label: string, groups: readonly StripGroup[]): LayerSet => ({ label, groups, shown: null, loading: null, failedSide: null, blank: new WeakMap() });
+const newSet = (label: string, groups: readonly StripGroup[]): LayerSet => ({ label, groups, shown: null, loading: null, blank: new WeakMap() });
 /** The ground's detail: every group of the strips. */
 const DETAIL = newSet('detail', STRIP_GROUPS);
 
 /** The side of each layer of the strips' files, texels (tex.wgsl's `*_TEX` and the rest: the photographs, the ground
  * cover, the fire's sprites and its photograph, the snags, the rendered models, the heights of those that stand in
- * water and the trees, as many layers as each strip holds), and the smaller sides their files are also kept at
+ * water and the trees, as many layers as each strip holds); the files of a smaller side are kept beside them
  * (web/textures/bake/sizes.py: the mip levels the page makes from them). */
 const PHOTO_SIDE = 512;
-const SIDES = [64, 128, 256, PHOTO_SIDE];
-/** The largest side loaded: on a screen touched with a finger (a phone's or a tablet's, whose browser gives a page
- * little memory) half the files' (about 90 MB with the levels of some 260 layers, not 360). The shaders read the side from the texture. */
+/** The side loaded: on a screen touched with a finger (a phone's or a tablet's, whose browser gives a page
+ * little memory) half the files' (63 MB with the levels of some 260 layers, not 90). The shaders read the side from the texture. */
 const SIDE_MOST = TOUCH_SCREEN ? PHOTO_SIDE / 2 : PHOTO_SIDE;
-/** The widest a layer lies on the ground, m: the rock's photograph repeats every 50 m (detail.wgsl `detail_m`); every
- * other layer (a photograph, a tile of cover, a plant) is narrower. A view whose pixel takes `e` m reads no layer
- * finer than this over `e` texels across (its mip level), so a side of that many shows the same picture. */
-const SPAN_M = 50;
-/** A set of layers is let go for one this many times smaller once the view needs no more (a zoom about one size does
- * not load the two over and over). */
-const DETAIL_SHRINK = 4;
-
-/** The view needs the detail where a pixel of the screen takes less than `DETAIL_LOAD_E` m (farther no layer is read
- * finer than its mean, which the blank texture gives too). */
-const DETAIL_LOAD_E = 25;
-/** The detail is loaded as for pixels this many times finer than the view's, so a zoom in finds it loaded. */
-export const DETAIL_AHEAD = 3;
-/** The side of the layers a view whose pixel takes `e` m needs (`SPAN_M`), of `SIDES`, at most `SIDE_MOST`. */
-export function sideFor(e: number): number {
-  return SIDES.find(s => s >= SPAN_M / e && s <= SIDE_MOST) ?? SIDE_MOST;
-}
-
-/** The side of the layers loaded at boot, before any view asks: the smallest, whose levels hold every ground's mean, so
- * no drawing ever reads a ground with no models for lack of them. */
-const SIDE_FIRST = SIDES[0];
-
 /** The blank texture's layers: an array of white texels (one layer would make a plain texture, not an array). */
 const BLANK_LAYERS = 2;
 /** The GPU the detail is sent to (`sendDetail`) and what hears that a set of its layers is whole. */
@@ -151,18 +127,9 @@ async function fetchDetail(l: Loading): Promise<void> {
   l.worker = null;
 }
 
-/** The plates wanted draw pixels of `e` m (the finest of them): load the layers of the side a view `DETAIL_AHEAD` times closer
- * needs (`sideFor`) where they are fine enough to show (`DETAIL_LOAD_E`): a larger set as it comes close, a smaller one once
- * it needs `DETAIL_SHRINK` times less. */
-export function detailFor(e: number): void {
-  const want = sideFor(e / DETAIL_AHEAD), have = DETAIL.loading?.side ?? DETAIL.shown?.side;
-  if (want === DETAIL.failedSide) return;
-  if (have === undefined ? e / DETAIL_AHEAD < DETAIL_LOAD_E : want > have || want * DETAIL_SHRINK <= have) loadSide(DETAIL, want);
-}
-
 /** Load the layers of `set` at `side` texels a side; the array drawn from stays till they are whole (`detailUpload`). */
 function loadSide(set: LayerSet, side: number): void {
-  trace(`${set.label}-load`, { side, drawn_side: set.shown?.side ?? 0, ended_side: set.loading?.side ?? null });
+  trace(`${set.label}-load`, { side });
   stopLoading(set);
   const l: Loading = { set, number: ++loads, side, worker: null, t: null, layers: 0, filled: 0, made: [], into: 0, began: performance.now(), mb: 0, fetchMs: 0, sendMs: 0 };
   set.loading = l;
@@ -171,7 +138,6 @@ function loadSide(set: LayerSet, side: number): void {
     // The load stops (nothing more of it is waited for: the picture settles), said on the page once and kept for the
     // cost line: the ground is drawn without its detail, or with the set before.
     stopLoading(set);
-    set.failedSide = side;
     if (!detailFailed) reportError(new Error(`${set.label}: ${e instanceof Error ? e.message : e}`));
     detailFailed = String(e instanceof Error ? e.message : e);
     trace(`${set.label}-failed`, { side, text: detailFailed, ms: Math.round(performance.now() - l.began) });
@@ -204,26 +170,22 @@ export function detailSent(): [number, number, number] {
 let detailFailed: string | null = null;
 export function detailFailure(): string | null { return detailFailed; }
 
-/** Whether detail the view asked for is still to come (map.ts `settled` waits for it). */
-export function detailComing(): boolean { return DETAIL.loading !== null; }
-
-/** Send the detail to `gpu`: its layers go in jobs of the map's frame (`detailUpload`), which `wake` asks for as they come;
- * `sent` hears once a set is whole. */
+/** Send the detail to `gpu`: it is loaded once, its layers go in jobs of the map's frame (`detailUpload`), which `wake` asks for as they come;
+ * `sent` hears once the set is whole. */
 export function sendDetail(gpu: Gpu, sent: () => void, wake: () => void): void {
   sending = { gpu, sent, wake };
-  if (!DETAIL.loading && !DETAIL.shown) loadSide(DETAIL, SIDE_FIRST);
+  if (!DETAIL.loading && !DETAIL.shown) loadSide(DETAIL, SIDE_MOST);
 }
 
-/** The side of the layers drawn from now, texels (0: none yet): a plate whose texel needs a larger side (`sideFor`) is
- * drawn again once this grows. */
-export function detailSide(): number { return DETAIL.shown?.side ?? 0; }
+/** Whether the layers are on the card (a plate is drawn only then). */
+export function detailReady(): boolean { return DETAIL.shown !== null; }
 
-/** After the GPU lost what it held (its textures are empty again): the set drawn, or being loaded, is loaded anew. */
+/** After the GPU lost what it held (its textures are empty again): the set is loaded anew. */
 export function detailLost(): void {
-  const side = DETAIL.loading?.side ?? DETAIL.shown?.side;
+  const asked = DETAIL.loading !== null || DETAIL.shown !== null;
   stopLoading(DETAIL);
   dropShown(DETAIL);
-  if (side !== undefined) loadSide(DETAIL, side);
+  if (asked) loadSide(DETAIL, SIDE_MOST);
 }
 
 /** Whether layers that came wait to be sent to the GPU (`detailUpload`). */

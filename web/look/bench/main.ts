@@ -4,7 +4,7 @@
 // canvas keeps nothing between tasks.
 import { between } from '../../src/between';
 import { AnimalStore } from '../../src/animal-store';
-import { detailComing, detailFailure, detailUpload, detailWaiting, sendDetail } from '../../src/detail';
+import { detailFailure, detailReady, detailUpload, detailWaiting, sendDetail } from '../../src/detail';
 import { HeldGpu, openGpu } from '../../src/gpu';
 import { LivePass } from '../../src/live-pass';
 import { Backdrop, Ground } from './backdrop';
@@ -84,7 +84,7 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   // (The sprites are asked for by the frames that find animals in view, as the page's are: frames are drawn till they have come.)
   // (A scene with no bodies has no sprites to wait for: the array is made only once a pack is asked for.)
   const bodies = (scene.bodies?.length ?? 0) + (scene.herds?.length ?? 0) + (scene.people ? 1 : 0) > 0;
-  await until('the animals\' sprites', () => { paint(0); while (b.ctx.animals.waiting() && b.ctx.animals.upload(b.gpu, Infinity) > 0); return !detailComing() && !b.ctx.animals.coming() && (!bodies || (b.ctx.animals.texture(b.gpu)?.w ?? 0) > 1); }, SPRITES_MOST_MS);
+  await until('the animals\' sprites', () => { paint(0); while (b.ctx.animals.waiting() && b.ctx.animals.upload(b.gpu, Infinity) > 0); return detailReady() && !b.ctx.animals.coming() && (!bodies || (b.ctx.animals.texture(b.gpu)?.w ?? 0) > 1); }, SPRITES_MOST_MS);
   // (A layer that lays out over frames is shown a frame first, and waited for.)
   if (b.layers.some(l => l.ready)) { frame(-LAID_BEFORE_S); await until('the layers laid out', () => b.layers.every(l => l.ready?.() ?? true), PROGRAM_MOST_MS); }
   return { ms: performance.now() - t0 };

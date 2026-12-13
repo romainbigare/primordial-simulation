@@ -6,7 +6,7 @@ import type { HeldGpu } from './gpu';
 import { oldestWithin, type Sent } from './job-budget';
 import { BOOK, spend } from './cost';
 import { between } from './between';
-import { detailSide, detailUpload, detailWaiting } from './detail';
+import { detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
 import { inHand } from './plate-queue';
 import { PlateDrawing, drawPlate, plateState } from './plate-draw';
@@ -135,7 +135,7 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
     if (!st.drawing) {
       const w = queue.shift();
       if (!w) break;
-      const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, detailSide(), st.frames);
+      const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, st.frames);
       if (slot === null) break;
       spend(BOOK.evicted, st.store.counts().evicted - evicted);
       st.drawing = new PlateDrawing(slot, w.at, w.version);

@@ -3,11 +3,10 @@
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, pyramid, type Screen } from './plate-choice';
-import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate, texelM } from './plate-grid';
-import { detailSide, sideFor } from './detail';
+import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import type { TileMeta } from './ground-types';
 import { type Motion2, type Want, wants } from './plate-queue';
-import { STALE_ASSETS, placeKey, type Slot } from './plate-store';
+import { placeKey } from './plate-store';
 import { PlateCompose } from './plate-compose';
 import { type Page, across, keyOf } from './ground-types';
 import { MARKS_REACH_M } from './textures';
@@ -48,20 +47,8 @@ export function gridFor(st: MapState): void {
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
 
-/** Whether plate `s` was drawn with a set of the detail smaller than the one now, and its texel needs the larger. */
-function outgrown(g: Grid, s: Slot): boolean { return s.assets < detailSide() && sideFor(texelM(g, s.at.depth)) > s.assets; }
-
-/** Whether plate `p` of version `id` is resident with the assets it needs. */
-export function current(st: MapState, g: Grid, p: PlateAt, id: number): boolean {
-  const slot = st.store.best(p, id), s = slot === null ? null : st.store.slot(slot);
-  return s !== null && s.assets !== STALE_ASSETS && !outgrown(g, s);
-}
-
-/** A larger set of the ground's detail came: the plates whole that its texel needs, and the plate in hand, are drawn again (the whole ones show till then). */
-export function staleByDetail(st: MapState): void {
-  const g = st.grid;
-  if (g) st.store.outgrow(s => outgrown(g, s));
-}
+/** Whether plate `p` of version `id` is resident and not stale. */
+export function current(st: MapState, p: PlateAt, id: number): boolean { return st.store.fresh(p, id); }
 
 /** The camera's motion since the last plan, css px and octaves a second, half of the last plan's kept (a plan is made every
  * frame the camera moves, and two frames of a gesture are not alike). */
@@ -74,11 +61,11 @@ function motionSince(sc: Screen, before: Plan | null, now: number): Motion2 {
   return { vx: MOTION_KEEP * was.vx + (1 - MOTION_KEEP) * now2.vx, vy: MOTION_KEEP * was.vy + (1 - MOTION_KEEP) * now2.vy, zoom: MOTION_KEEP * was.zoom + (1 - MOTION_KEEP) * now2.zoom };
 }
 
-/** The whole plates of the version shown whose assets are gone (a larger set of the ground's detail came, a tool changed the
+/** The whole plates of the version shown that are stale (a tool changed the
  * ground), in the order of the store. */
 function staleOf(st: MapState, version: number): PlateAt[] {
   const out: PlateAt[] = [];
-  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && s.version === version && s.assets === STALE_ASSETS) out.push(s.at); }
+  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && s.version === version && s.stale) out.push(s.at); }
   return out;
 }
 
