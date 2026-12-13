@@ -203,7 +203,7 @@ picture or its nearest resident ancestor, no mix of depths), halved the same way
 map's choice of cells, of their parts of a plate or of their mix is in the frame and not in the view; the check shares with the map only the plate store and the
 program that draws cells, so it cannot see a plate whose own picture is wrong. The two are alike up to the placing of an edge by a small pixel,
 so a small pixel is wrong where a channel of it lies more than `PIXEL_DIFF` (3 of 255, above the 1 to 2 step between levels) outside the range of the
-other picture's 3 x 3 pixels round it, and the other's outside this one's. A frame is wrong where its wrong pixels are more than `PLATE_SHARE` (half) of the
+other picture's 3 x 3 pixels round it, and the other's outside this one's. A frame is wrong where its wrong pixels are more than `PLATE_SHARE` (a quarter) of the
 share of the screen one plate of the finest depth takes, worked out at each frame: a plate is the smallest fault the map makes. The worst frames are kept
 (small frame beside the plates' view), with the first one checked.
 

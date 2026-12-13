@@ -21,8 +21,8 @@ export const CHECK = {
   PIXEL_DIFF: 3,
   /** The texel of the plates' view takes at most this many drawn pixels (the map's softest stretch of a texel: web/src/plate-grid.ts `PLATE_SOFTEST_PX`). */
   SOFTEST_PX: 1.25,
-  /** A frame is wrong where more of its small pixels are wrong than this share of the share of the screen one plate of the finest depth takes (at most all of it). */
-  PLATE_SHARE: 0.5,
+  /** A frame is wrong where more of its small pixels are wrong than this share of the share of the screen one plate of the finest depth takes (at most all of it); a plate part wrong shows, and the noise of a right frame (about 0.1 % of pixels) is far under a quarter of a plate. */
+  PLATE_SHARE: 0.25,
   /** A plate is wrong where its texels, halved to its parent's size, differ from the parent's quarter of the same version by more than this (of 255) in more than `LEVEL_SHARE` of them (a bare or wrong-month plate); a plate that differs by more than `PIXEL_DIFF` in that many but is not wrong has a colour step between levels. */
   LEVEL_DIFF: 8,
   LEVEL_SHARE: 0.1,
