@@ -474,7 +474,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    cleared; a texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
    moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
    `gpu.ts` `HeldGpu.touch`). Each way costs a pipeline at its full price (the card makes one for each set of targets and each blend), so a program draws
-   in as few ways as it can. The programs of the live map are sent to the card to compile and link all at once when the world is made (the card links them in parallel), then set up and drawn once each, one after another, in one list: the two that read a texture first (a texture
+   in as few ways as it can. Every draw is checked against that table (`checkDraw`: the targets, their format and the blending): a way it does not declare throws in a development build and in the tests, and is told once in a page for play. The programs of the live map are sent to the card to compile and link all at once when the world is made (the card links them in parallel), then set up and drawn once each, one after another, in one list: the two that read a texture first (a texture
    made after they are ready is read while it is empty), then the programs the first plates need, then the rest; the map is not
    settled until they are.
 

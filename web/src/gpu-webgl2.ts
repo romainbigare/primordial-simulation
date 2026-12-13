@@ -2,7 +2,7 @@
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
 import { Back, Box, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
-import { USES, usesOf } from './gpu-uses';
+import { USES, checkDraw, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
@@ -187,6 +187,7 @@ class WebGl2 implements Back {
     return {
       draw: (name: string, d: Draw, blend: boolean) => {
         if (gl.isContextLost()) return;
+        checkDraw(name, target, blend);
         const l = this.programs.link(name);
         gl.useProgram(l.prog);
         this.uniform(0, drawHeader(size, t ? -1 : 1, d));
