@@ -179,13 +179,16 @@ function lib() {
     return null;
   };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
-  /** The result as plain data, made in one place: numbers, strings, booleans, arrays and plain objects, each object once; what else a field holds (a page's object, a cycle) is left out and its name told in `dropped`. */
+  /** The result as plain data, made in one place: numbers, strings, booleans, arrays and plain objects; an object met twice (two records sharing one place) is copied twice; what else a field holds (a page's object, a cycle: an object
+   * inside itself) is left out and its name told in `dropped`. */
   const plain = x => {
-    const seen = new WeakSet(), dropped = [], copy = (v, path) => {
+    const inside = new WeakSet(), dropped = [], copy = (v, path) => {
       if (v === null || ['number', 'string', 'boolean'].includes(typeof v)) return v;
-      if (typeof v !== 'object' || seen.has(v) || (!Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype)) { if (v !== undefined) dropped.push(path); return undefined; }
-      seen.add(v);
-      return Array.isArray(v) ? v.map((w, i) => copy(w, `${path}[${i}]`) ?? null) : Object.fromEntries(Object.entries(v).map(([k, w]) => [k, copy(w, `${path}.${k}`)]));
+      if (typeof v !== 'object' || inside.has(v) || (!Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype)) { if (v !== undefined) dropped.push(path); return undefined; }
+      inside.add(v);
+      const c = Array.isArray(v) ? v.map((w, i) => copy(w, `${path}[${i}]`) ?? null) : Object.fromEntries(Object.entries(v).map(([k, w]) => [k, copy(w, `${path}.${k}`)]));
+      inside.delete(v);
+      return c;
     };
     const out = copy(x, 'result');
     out.dropped = [...new Set(dropped.map(p => p.replace(/\[\d+\]/g, '[]')))];
