@@ -232,6 +232,7 @@ page from the GLSL and are not in the shipped shaders. `--local yes` runs it in 
   textures made in it and the textures a draw bound that no touch had read. Many frames in flight say the card is behind, and
   any stall that lands in a call of the page is its backlog. A texture made in the frame of a stall, or bound with no touch, is a
   first use that belongs at the texture's making (`docs/handover.md` 8.5, warm).
+- `program NAME (how) made N ms after its send, page M ms, done at T s`: one line for each program of the card as it was made (the debug log's `program` moments, kept from the page's start): `how` is `ahead` (asked when the card opened, or first on demand) or `draw` (a draw waited for it), N the ms from its send to compile and link to its set-up, M the ms the page's thread spent on it. A time before 0 is before the view was set; the lines of a script are those made since the script before.
 - `slow look at the fences N ms at T`: the look at the fences (`HeldGpu.tick`, the first call of a frame) took the page's thread 30 ms or more: the call waited
   for the card. `frame look ms`, `frame plan ms` and `frame commit ms` split what a frame spends outside drawing (the commit holds the test of the cover and the swap of versions).
 - `long tasks`: where Safari reports them (it does not always).
