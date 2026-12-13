@@ -8,11 +8,14 @@ import god_render as R
 from god_world import blur, fbm, smooth, to_linear, to_srgb
 
 # Dried blood seen in daylight: near black at its core, a dark brown-red at its thin edge (linear colour).
-BLOOD_CORE = np.array([0.007, 0.0007, 0.0006], np.float32)
-BLOOD_EDGE = np.array([0.04, 0.004, 0.003], np.float32)
+BLOOD_CORE = np.array([0.004, 0.0004, 0.0003], np.float32)
+BLOOD_EDGE = np.array([0.022, 0.002, 0.0015], np.float32)
 # A body pressed into the ground: its sprite is squashed to this share of its height, and darkened by the soil.
 PRESSED = 0.7
-PRESSED_TINT = (0.3, 0.14, 0.12)
+PRESSED_TINT = (0.2, 0.09, 0.08)
+# A thrown deer: tumbled this many degrees from upright (head trailing), drawn this many times its true size.
+THROWN_TURN = 125
+THROWN_SCALE = 1.3
 # The scale a body is drawn at over its true size, so that it reads beside a print twenty metres long or a scrape.
 BODY = 2.0
 MUD = np.array([0.05, 0.035, 0.025], np.float32)
@@ -91,13 +94,12 @@ _clods = {}
 
 
 def clod(x, y, size, z=None, rng=None):
-    """A soil clod as a sprite item, standing at (x, y) (in the air at height `z` where given); it casts no shadow (a
-    lump this small would leave a black blot on the soil)."""
+    """A soil clod as a sprite item, standing at (x, y) (in the air at height `z` where given); a lump, so its shadow is small."""
     k = int(rng.integers(0, CLOD_LOOKS))
     if k not in _clods:
         _clods[k] = clod_sprite(k)
     it = {'x': float(x), 'y': float(y), 'img': _clods[k], 'size': float(size), 'flip': bool(rng.random() < 0.5),
-          'no_shadow': True}
+          'lump': True}
     if z is not None:
         it['z'] = float(z)
     return it
@@ -145,7 +147,7 @@ def rim_of(g, m):
 def boot_print(kit, g, cx, cy, deg, rng, length=24.0, width=9.0, depth=0.7):
     """A boot's print pressed into the ground: the sole sunk (deeper under the heel and the ball), the lugs deeper still,
     the soil heaved up in a ragged rim, the turf torn at its edge and the ground about it pressed dark. Returns the
-    sole's cover (0..1)."""
+    sole's cover and the lugs' (0..1)."""
     u, v = local(g, cx, cy, deg)
     edge = 0.25 * kit.noise(g, 3.0, 3)
     m = sole_mask(u, v, length, width)
@@ -168,12 +170,13 @@ def boot_print(kit, g, cx, cy, deg, rng, length=24.0, width=9.0, depth=0.7):
     lay_soil(kit, g, floor, 0.95, 1.1)
     g.albedo[:] *= (1 - 0.25 * lug * ragged)[..., None]
     clodded(kit, g, np.clip(floor + ring, 0, 1), 0.5, 0.10)
-    return m
+    return m, lug
 
 
-def flat_animal(kit, g, name, heading, x, y, rng, drag=None):
+def flat_animal(kit, g, name, heading, x, y, rng, grooves, drag=None):
     """A body pressed into the ground at (x, y): the sprite squashed and darkened, sunk, the soil about it crumbled;
-    returns the item and the blood's cover (a pool, with a short smear down `drag` (dx, dy) where given)."""
+    returns the item and the blood's cover: a small pool, blood squeezed out of it sideways into the lug grooves
+    (`grooves`, 0..1), and a short smear down `drag` (dx, dy) where given."""
     pic, h = kit.animals.sprite(name, 'dead', heading)
     n = max(2, int(pic.shape[0] * PRESSED))
     img = np.stack([np.asarray(Image.fromarray(np.ascontiguousarray(pic[..., c]), 'F').resize((pic.shape[1], n), Image.LANCZOS))
@@ -181,7 +184,10 @@ def flat_animal(kit, g, name, heading, x, y, rng, drag=None):
     img[..., :3] = img[..., :3] * np.array(PRESSED_TINT, np.float32) + MUD * 0.3
     item = {'x': float(x), 'y': float(y), 'img': img, 'size': float(h * PRESSED * BODY), 'no_shadow': True, 'sink': 0.15}
     r = np.hypot(g.X - x, (g.Y - y) * 1.3)
-    pool = smooth(1.0, 0.45, r / (1.7 * BODY) + 0.35 * kit.noise(g, 1.6, 3))
+    wide = np.hypot(g.X - x, (g.Y - y) * 1.3)
+    pool = smooth(1.0, 0.4, r / (1.3 * BODY) + 0.5 * kit.noise(g, 1.4, 3))
+    reach = smooth(1.0, 0.3, wide / (3.4 * BODY) + 0.45 * kit.noise(g, 2.5, 3))
+    pool = np.maximum(pool, reach * bl(g, grooves, 0.12) * 1.3)
     if drag is not None:
         d, along, cum = line_field(g, [(x, y), (x + drag[0], y + drag[1])])
         pool = np.maximum(pool, smooth(0.34, 0.1, d + 0.12 * kit.noise(g, 1.0, 2)) * smooth(0.0, 0.6, 1 - along / cum))
@@ -192,9 +198,9 @@ def flat_animal(kit, g, name, heading, x, y, rng, drag=None):
 
 def lay_blood(g, cover):
     """Dark blood over the ground's colour: near black where thick, a dark red at its thin edge."""
-    thick = smooth(0.55, 1.0, cover)[..., None]
+    thick = smooth(0.15, 0.55, cover)[..., None]
     colour = BLOOD_EDGE * (1 - thick) + BLOOD_CORE * thick
-    a = np.clip(cover * 1.6, 0, 0.93)[..., None]
+    a = np.clip(cover * 3.2, 0, 0.97)[..., None]
     g.albedo[:] = g.albedo * (1 - a) + colour * a
 
 
@@ -249,18 +255,18 @@ def stomp(kit):
     g = R.Ground(v.ground_box(margin=0.1), 3328)
     close_meadow(kit, g)
     cx, cy, deg = 2.0, 7.0, 18
-    m = boot_print(kit, g, cx, cy, deg, rng)
+    m, lug = boot_print(kit, g, cx, cy, deg, rng)
     items, cover = [], np.zeros_like(g.height)
     a = np.radians(deg)
     for name, head, u, w, drag in (('red_deer', 3, 5.0, -0.6, (1.2, -1.4)), ('wolf', 1, -6.5, 1.4, (-0.6, -1.2))):
         x, y = cx + u * np.sin(a) + w * np.cos(a), cy + u * np.cos(a) - w * np.sin(a)
-        it, c = flat_animal(kit, g, name, head, x, y, rng, drag)
+        it, c = flat_animal(kit, g, name, head, x, y, rng, lug, drag)
         items.append(it)
         cover = np.maximum(cover, c)
     lay_blood(g, cover)
     items += thrown_clods(kit, g, np.clip(rim_of(g, m) * 2 + bl(g, m, 5) * 0.5, 0, 1), 900, rng, (0.35, 1.0))
     items += meadow_clutter(kit, g, np.clip(bl(g, m, 3.0) * 3, 0, 1))
-    items += trees(kit, [(-16.0, 14.5, 11.0), (-10.5, 17.5, 9.0)])
+    items += trees(kit, [(16.0, 13.0, 11.0), (21.5, 15.5, 9.0)])
     buf = kit.shoot(v, g, items, haze_far=0.15)
     return R.finish(buf, {'saturation': 1.05})
 
@@ -302,8 +308,9 @@ def flick(kit):
         z = 0.4 + 2.2 * np.sin(np.pi * min(fly / 9.0, 1.0)) * rng.uniform(0.5, 1.3)
         items.append(clod(x, y, rng.uniform(0.15, 0.6), z=z, rng=rng))
     items += thrown_clods(kit, g, np.clip(bl(g, torn, 3.0) * 2.5, 0, 1), 40, rng, (0.2, 0.7))
-    img, size = kit.animals.sprite('red_deer', 'run', 2, 1)
-    items.append({'x': 0.5, 'y': 3.6, 'img': tilted(img, 24), 'size': size * BODY * 0.85, 'z': 3.4})
+    img, size = kit.animals.sprite('red_deer', 'run', 2, 2)
+    turned = tilted(img, THROWN_TURN)
+    items.append({'x': -5.0, 'y': 3.6, 'img': turned, 'size': size * THROWN_SCALE * turned.shape[0] / img.shape[0], 'z': 2.2})
     items += meadow_clutter(kit, g, np.clip(bl(g, torn, 2.0) * 3, 0, 1), 11000, 40)
     items += trees(kit, [(-10.0, 8.2, 9.0)])
     buf = kit.shoot(v, g, items, haze_far=0.15)

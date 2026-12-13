@@ -8,12 +8,14 @@ import numpy as np
 from PIL import Image
 
 from god_render import SUN, SUN_ELEVATION, fog_at
-from god_world import LAYER, TEXTURES, strip_layer, to_linear
+from god_world import LAYER, TEXTURES, blur, strip_layer, to_linear
 
 SPRITE_TABLE = f'{TEXTURES}/../shaders/lib/sprites.wgsl'
 ANIMAL_TABLE = f'{TEXTURES}/../shaders/lib/animals.wgsl'
 # An animal is read from its largest pack and shrunk (or grown) to this many texels a metre.
 ANIMAL_PPM = 120.0
+# A shadow's edge is this many metres wide for each metre of the height it falls from (the sun is a disc).
+SHADOW_SOFTNESS = 0.035
 # The headings of an animal's cells: north, north-east, east, south-east, south (the others are these mirrored).
 ANIMAL_HEADINGS = 5
 # A sprite's foot stands this many texels above its cell's bottom (bake/sprite.html).
@@ -206,20 +208,23 @@ def resized(img, key, w, h, flip):
 def stamp_shadows(g, sprites, items, strength=0.75):
     """Each sprite's shadow on the ground: its cover laid flat away from the sun, as long as its height over the sun's
     rise, multiplied into the ground's light; that of a sprite in the air (its `z`) shifted away by its foot's height;
-    a sprite with `no_shadow` (one pressed into the ground, a speck in the air) casts none."""
+    a sprite with `no_shadow` (one pressed into the ground) casts none; a `lump` (a roundish body) casts one as long as
+    it is wide; a shadow softens with the height it falls from."""
     lenf = 1 / np.tan(np.radians(SUN_ELEVATION))
     away = -SUN[:2] / np.hypot(SUN[0], SUN[1])
     ang = np.degrees(np.arctan2(away[0], away[1]))
     for it in items:
         img = sprite_rgba(sprites, it)
-        hgt = it['size'] * lenf
+        hgt = it['size'] * (1.0 if it.get('lump') else lenf)
         wid = it['size'] * img.shape[1] / img.shape[0]
         ph, pw = int(hgt / g.cell) + 1, int(wid / g.cell) + 1
-        if it.get('no_shadow') or ph < 2 or pw < 2 or ph > 400:
+        if it.get('no_shadow') or ph < 2 or pw < 2 or ph > 700:
             continue
         a = Image.fromarray(np.ascontiguousarray(img[::-1, :, 3]), 'F').resize((pw, ph), Image.BILINEAR)
         a = np.asarray(a.rotate(-ang, Image.BILINEAR, expand=True))
         lift = it.get('z', 0.0) - g.at(g.height, np.array([it['x']]), np.array([it['y']]))[0] if 'z' in it else 0.0
+        if lift > 0:
+            a = blur(a, max(lift * SHADOW_SOFTNESS / g.cell, 0.5))
         cx, cy = g.texel(it['x'] + away[0] * lift * lenf, it['y'] + away[1] * lift * lenf)
         oy = cy - a.shape[0] / 2 + away[1] * ph / 2
         ox = cx - a.shape[1] / 2 + away[0] * ph / 2
