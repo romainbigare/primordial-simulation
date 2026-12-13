@@ -43,11 +43,19 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
   let sea = levels.reduce((low, l) => (l < low ? l : low), Infinity);
   if (!Number.isFinite(sea)) sea = -NO_POND_M;
   const seaShare = seaSquares(wet, w.meta), ground = fromLand(['ground_r', 'ground_g', 'ground_b'].map(name => plane(w, 0, name)), wet.sea, W, H);
+  yield n;
   // The land's mean height, ground temperature and ice of each square (the sea's squares' from the land nearest): the land a
   // coastal square of the open low ground holds is the land's, not its 8 km cell's.
-  const [landZ, landT, landIce] = fromLand([TABLE_ROW.z, TABLE_ROW.t, TABLE_ROW.ice].map(k => { const v = new Float32Array(n); for (let i = 0; i < n; i++) v[i] = rowAt(i, k); return v; }), wet.sea, W, H);
+  const rowsOf = [TABLE_ROW.z, TABLE_ROW.t, TABLE_ROW.ice].map(() => new Float32Array(n));
+  for (let i = 0; i < n; i++) {
+    [TABLE_ROW.z, TABLE_ROW.t, TABLE_ROW.ice].forEach((k, j) => { rowsOf[j][i] = rowAt(i, k); });
+    if (i % SQUARES_A_STEP === SQUARES_A_STEP - 1) yield SQUARES_A_STEP;
+  }
+  const [landZ, landT, landIce] = fromLand(rowsOf, wet.sea, W, H);
+  yield n;
   // The share of organic matter of each square's loose ground, which the Earth view darkens it by (land.wgsl).
   const organic = w.index.has('organic') ? decode(w, 0, 'organic') : new Float32Array(n);
+  yield n;
   // The soil's grain the laws read, each cell's (`World::soil`), over its samples' as the rock draws them: what the
   // page adds to the samples' grain (land.wgsl `GRAIN_SHIFT`), so the ground drawn has the world's soil on its mean
   // and the samples' pattern inside a square.
@@ -58,11 +66,13 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
   // level where none of the land is saturated or the core has not yet told (both a share of none): there the index of
   // saturation is the layer's top, which only a channel reaches; where all of it is, its bottom.
   const saturated = decode(w, 0, 'lambda_sat'), wetShare = decode(w, 0, 'wet_share');
+  yield n;
   const twiScale = w.meta.layers[w.index.get('lambda_sat')!];
   const saturatedFrom = (i: number) => (wetShare[i] <= 0 ? twiScale.max : wetShare[i] >= 1 ? twiScale.min : saturated[i]);
   // The year's rain on each square, m (`World::rain`, mol/m²/s, by the liquid's molar volume): where it is drawn as
   // a desert's ground (mark_plant.wgsl `desert_share`).
   const rain = w.index.has('rain') ? decode(w, 0, 'rain') : new Float32Array(n);
+  yield n;
   const rainYearM = liquidM3 * w.meta.days_per_year * DAY_S;
   const shown = look.mode === 'layer' && w.index.has(look.layer) ? plane(w, 0, look.layer) : null;
   const fade = shown && w.meta.layers[w.index.get(look.layer)!].scale !== 'log' ? 1 : OVER_FADE;
@@ -81,6 +91,7 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
     data[at(TABLE_SATURATED_AT >> 2, i) + (TABLE_SATURATED_AT & 3)] = saturatedFrom(i);
     if (i % SQUARES_A_STEP === SQUARES_A_STEP - 1) yield SQUARES_A_STEP;
   }
+  yield n;
   const open = new Uint8Array(n);
   for (let i = 0; i < n; i++) open[i] = seaShare[i] > 0 && data[4 * i] < sea - OPEN_SEA_M ? 1 : 0;
   blurSea(data, open, W, H);

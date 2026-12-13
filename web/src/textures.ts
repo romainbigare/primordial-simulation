@@ -107,6 +107,7 @@ export class CoverMarks {
     let rows: [number, number] | null = [0, -1], halves: Uint16Array | null = null;
     if (k) {
       spare.copyFrom(this.laid);
+      yield k.w * k.h;
       rows = yield* spare.lay(before, k, list);
       halves = yield* this.halve(k, list, turned);
     }
@@ -128,6 +129,7 @@ export class CoverMarks {
     const whole = this.sparse?.length === 2 * d.length ? this.sparse : new Uint16Array(2 * d.length);
     if (fresh) whole.set(was!);
     if (fresh && turned) whole.copyWithin(d.length, 0, d.length);
+    yield w;
     const each = (i: number) => { for (let l = 0; l < layers; l++) for (let c = 0; c < 4; c++) whole[4 * (l * w + i) + c] = half(d[4 * (l * w + i) + c]); };
     if (!fresh || squares === null) for (let i = 0; i < w; i++) { each(i); if (i % HALF_SQUARES_A_STEP === 0) yield 1; }
     else for (let j = 0; j < squares.length; j++) { each(squares[j]); if (j % HALF_SQUARES_A_STEP === 0) yield 1; }
