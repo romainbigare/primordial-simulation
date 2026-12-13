@@ -222,6 +222,8 @@ device before and after a change, so the two runs are of one phone. `--analyse D
   textures made in it and the textures a draw bound that no touch had read. Many frames in flight say the card is behind, and
   any stall that lands in a call of the page is its backlog. A texture made in the frame of a stall, or bound with no touch, is a
   first use that belongs at the texture's making (`docs/handover.md` 8.5, warm).
+- `slow look at the fences N ms at T`: the look at the fences (`HeldGpu.tick`, the first call of a frame) took the page's thread 30 ms or more: the call waited
+  for the card. `frame look ms`, `frame plan ms` and `frame commit ms` split what a frame spends outside drawing (the commit holds the test of the cover and the swap of versions).
 - `long tasks`: where Safari reports them (it does not always).
 - `screenshots`: the share of the map in the page's sea colour and the widest blue band: a flat band is a part with no plate.
 

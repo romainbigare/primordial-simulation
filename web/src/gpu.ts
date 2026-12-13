@@ -72,7 +72,7 @@ export class Warming {
   }
 }
 
-/** A submit that takes the page's thread this many ms is noted (`HeldGpu.slow`). */
+/** A submit or a look at the fences that takes the page's thread this many ms is noted (`HeldGpu.slow`, `slowLooks`). */
 const SLOW_SUBMIT_MS = 30;
 
 /** Bytes of a texel of each format. */
@@ -222,6 +222,8 @@ export class HeldGpu implements Gpu {
   private drawn = new Set<string>();
   /** The submits that took the page's thread long (the card was behind): when (performance.now), ms, the programs drawn since a frame last landed and the textures made and bound in this submit (the debug log reads them). */
   readonly slow: { at: number; ms: number; drew: string[]; made: string[]; first: string[]; calls: number; instances: Record<string, number>; flight: number }[] = [];
+  /** The looks at the fences that took the page's thread as long (a call that waits for the card): when (performance.now), ms and the fences open. */
+  readonly slowLooks: { at: number; ms: number; flight: number }[] = [];
   /** The textures a draw bound or drew into or `touch` read so far, and the labels of those made since the last submit (`touch` read them) and of those a draw bound that no
    * touch had read (a slow submit names both). */
   private bound = new WeakSet<HeldTexture>();
@@ -337,7 +339,12 @@ export class HeldGpu implements Gpu {
   /** Look at every open fence once: called at the start of a frame. */
   inFlight(): number { return this.back.inFlight(); }
   behind(): number { return this.back.behind(); }
-  tick(): void { this.back.tick(); }
+  tick(): void {
+    const began = performance.now(), flight = this.back.inFlight();
+    this.back.tick();
+    const ms = performance.now() - began;
+    if (ms >= SLOW_SUBMIT_MS) this.slowLooks.push({ at: Math.round(began), ms: Math.round(ms), flight });
+  }
   done(): Promise<void> { return this.back.done(); }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }
   read(t: Target): Promise<Uint8Array> { return this.back.read(this.inner(t)!); }

@@ -46,7 +46,7 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
 /** The plates part of a frame: land the job, begin and show versions, plan, compose, send the next job. */
 function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const { versions, store } = st, now = performance.now();
-  gpu.tick();
+  timed(BOOK.frame.look, () => gpu.tick());
   const behind = gpu.behind();
   spend(BOOK.frame.behind, behind);
   st.budget.frame(now, behind);
@@ -55,15 +55,17 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (st.job === null) st.job = sendUpload(st, gpu);
   keyframe(st);
   const sc = screenOf(st, g);
-  replan(st, g, sc);
-  if (committable(st, g, sc)) {
+  timed(BOOK.frame.plan, () => replan(st, g, sc));
+  const committed = timed(BOOK.frame.commit, () => {
+    if (!committable(st, g, sc)) return false;
     spend(BOOK.commit, now - versions.pending!.at); spend(`${BOOK.commit} n`, 1);
     versions.commit(now);
     if (!versions.old) store.retire(versions.shown!.id);
     releaseGenerations(st);
     st.planDue = true;
-    replan(st, g, sc);
-  }
+    return true;
+  });
+  if (committed) timed(BOOK.frame.plan, () => replan(st, g, sc));
   if (versions.endFade(now) !== null) store.retire(versions.shown!.id);
   if (versions.fading()) st.dirty = true;
   if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); gpu.submit(); st.dirty = false; }
