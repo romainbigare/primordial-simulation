@@ -5,6 +5,7 @@ import { Back, Box, Texture, Target, Format, TexelData, Sampler, Pass, Draw, dra
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
+import { spend } from './cost';
 
 /** The extension that times what the card does (EXT_disjoint_timer_query_webgl2): a query of the time elapsed, and
  * whether a timing was disturbed (the card's clock jumped: its results mean nothing). */
@@ -336,7 +337,7 @@ class WebGl2 implements Back {
    * state a program is drawn with in a given target at its first draw, not when it links, and a draw that waits for that stops the page where it is not expected (a
    * gesture). The program reads blank textures, and its uniform blocks hold zeros. */
   private firstDraw(name: string): void {
-    const gl = this.gl, p = programs()[name];
+    const gl = this.gl, p = programs()[name], began = performance.now();
     if (gl.isContextLost() || !p) return;
     const prog = this.programs.link(name).prog, binds: Draw['binds'] = {};
     this.blank ??= { flat: this.texture('blank', 1, 1, 'rgba8unorm') as WebGl2Texture, array: this.texture('blank', 1, 1, 'rgba8unorm', 2) as WebGl2Texture };
@@ -360,6 +361,7 @@ class WebGl2 implements Back {
         pass.end();
       }
     }
+    spend('programs', performance.now() - began);
   }
 
   /** Bind `data` as the uniform block of binding `n` (none: no program reads a uniform block there). */

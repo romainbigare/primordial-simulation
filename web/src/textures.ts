@@ -6,7 +6,7 @@
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
 import { BOOK, timed } from './cost';
-import type { Steps } from './month-stage';
+import { part, type Steps } from './month-stage';
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { Kinds, half, patchLayer } from './canopy';
 import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST } from './lattices';
@@ -106,10 +106,10 @@ export class CoverMarks {
     const list = squares.list(), spare = this.spare;
     let rows: [number, number] | null = [0, -1], halves: Uint16Array | null = null;
     if (k) {
-      spare.copyFrom(this.laid);
+      timed(BOOK.stepParts.copy, () => spare.copyFrom(this.laid));
       yield k.w * k.h;
-      rows = yield* spare.lay(before, k, list);
-      halves = yield* this.halve(k, list, turned);
+      rows = yield* part(BOOK.stepParts.lay, spare.lay(before, k, list));
+      halves = yield* part(BOOK.stepParts.half, this.halve(k, list, turned));
     }
     return () => {
       if (turned) { this.before = this.kinds; this.period.clear(); }

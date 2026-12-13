@@ -5,14 +5,14 @@
 // The table is made in land-table.ts, the flows and the flood in land-flows.ts, the rock in land-rock.ts and the wind in
 // land-wind.ts; this holds what the draws bind of them.
 import { Draw, Gpu, Texture, Uniforms } from './gpu';
-import { BOOK, timed } from './cost';
+import { BOOK, spend, timed } from './cost';
 import { GroundTiles, Preview } from './ground';
 import type { Page } from './ground-types';
 import { World } from './data';
 import { MapLook, earthUniforms } from './field-window';
 import { Wet } from './earth';
 import type { CellTable } from './cell-table';
-import type { Steps } from './month-stage';
+import { part, type Steps } from './month-stage';
 import { groundDetail } from './detail';
 import { DAY_S, type Moment, between } from './between';
 import { Felling } from './flood-felling';
@@ -139,13 +139,15 @@ export class Land {
    * (a look is not a frame). It is called where no other table was read since the steps began and where the frame is the one they began in. */
   *steps(w: World, table: CellTable, wet: Wet, look: MapLook): Steps<(discharge: Uint16Array | null) => void> {
     const { w: W, h: H } = w.meta, n = W * H;
-    const frame = yield* tableOf(w, table, this.tiles.meta.row, wet, look, this.laws.liquid_m3, (coarse, fine) => this.rock.grainShift(W, H, coarse, fine));
+    const frame = yield* part(BOOK.stepParts.table, tableOf(w, table, this.tiles.meta.row, wet, look, this.laws.liquid_m3, (coarse, fine) => this.rock.grainShift(W, H, coarse, fine)));
+    const began = performance.now();
     const data = frame.data, len = data.length, was = this.data, both = new Float32Array(2 * len), turn = this.frameSeen !== between.frames;
     // (Plane 5 of square `i` starts at 4 (5 n + i).)
     const at = (i: number) => 4 * (5 * n + i);
     both.set(data, 0);
     both.set(was?.length === both.length ? was.subarray(turn ? 0 : len, turn ? len : 2 * len) : data, len);
     if (!turn) for (let i = 0; i < n; i++) both[len + at(i)] = data[at(i)];
+    spend(BOOK.stepParts.both, performance.now() - began);
     yield n;
     return discharge => {
       if (discharge) this.flows.setDischarge(discharge);

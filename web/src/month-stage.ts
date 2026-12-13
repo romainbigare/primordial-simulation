@@ -2,12 +2,24 @@
 // frame's start under the budget (job-budget.ts, work 'month'), without touching what the screen shows; when it is whole it is published at once
 // (the cover, the land, the things together), and the map begins a version of it (map-clock.ts `keyframe`): no plate is drawn of half a month.
 
+import { spend } from './cost';
+
 /** The steps of a stage: each yield is some squares made (the units the budget counts); what it returns is the publishing of what was made. */
 export type Steps<T = () => void> = Generator<number, T, undefined>;
 
 /** Step through `steps` to the end and give what it returns. */
 export function drain<T>(steps: Steps<T>): T {
   for (;;) { const r = steps.next(); if (r.done) return r.value; }
+}
+
+/** The steps `steps`, the ms of the page's thread each takes summed in `key` (cost.ts `BOOK.stepParts`). */
+export function* part<T>(key: string, steps: Steps<T>): Steps<T> {
+  for (;;) {
+    const began = performance.now(), r = steps.next();
+    spend(key, performance.now() - began);
+    if (r.done) return r.value;
+    yield r.value;
+  }
 }
 
 export class MonthStage {
