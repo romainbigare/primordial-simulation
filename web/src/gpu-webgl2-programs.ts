@@ -43,7 +43,8 @@ export class ProgramLinker {
   /** The slot of each WGSL binding number a program reads a uniform block at (`uniformSlots`). */
   private slots = uniformSlots();
 
-  constructor(private gl: WebGL2RenderingContext) {
+  /** `firstDraw`: draws program `name` once where it was made ahead (`warm`). */
+  constructor(private gl: WebGL2RenderingContext, private firstDraw: (name: string) => void) {
     this.parallel = gl.getExtension('KHR_parallel_shader_compile') as Parallel | null;
   }
 
@@ -125,6 +126,7 @@ export class ProgramLinker {
         if (gl.isContextLost() || this.built.get(name) !== b) return done();
         if (parallel && !gl.getProgramParameter(b.prog, parallel.COMPLETION_STATUS_KHR)) { setTimeout(look, WARM_POLL_MS); return; }
         this.finish(name, b, 'ahead');
+        this.firstDraw(name);
         done();
       };
       if (this.parallel) look(); else idle(look);

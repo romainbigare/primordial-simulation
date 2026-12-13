@@ -28,8 +28,8 @@ export const BOOK = {
   refused: { programs: 'plate refused programs', data: 'plate refused data', begin: 'plate refused begin' },
   /** ms of the page's thread when a month's frame is shown: the whole frame (live.ts), and its parts (page-view.ts `repaint`), then what the map sends of it to the card (textures.ts `upload`, land-flows.ts `textures`). */
   month: { frame: 'world frames', steps: 'month steps ms', land: 'month land ms', tiles: 'month tiles ms', cover: 'month cover ms', creatures: 'month creatures ms', herds: 'month herds ms', treks: 'month treks ms', coverWrite: 'month cover write ms', flowsBuild: 'month flows build ms', floodBuild: 'month flood build ms' },
-  /** ms of the page's thread in the parts of lighting a plate's water (beat.ts `light`): the timer's making, the scratch texture's making, the still draws, the copy into the plate's layer. */
-  beatParts: { timer: 'beat timer ms', scratch: 'beat scratch ms', still: 'beat still ms', copy: 'beat copy ms' },
+  /** ms of the page's thread in the parts of lighting a plate's water (beat.ts `light`): the bindings' making (the wind's texture), the timer's making, the scratch texture's making, the still draws, the copy into the plate's layer. */
+  beatParts: { binds: 'beat binds ms', timer: 'beat timer ms', scratch: 'beat scratch ms', still: 'beat still ms', copy: 'beat copy ms' },
   /** ms of the page's thread in the map's draw of a frame whole, and in the sends of the frame to the card (`HeldGpu.submit`: where a card that is busy makes the thread wait). */
   frame: { draw: 'map draw ms', submit: 'gpu submit ms' },
   /** What a ground job writes for the first time (counts): a tile's first band, a layer of the atlases not written since they were made, a depth of tile not written before. */

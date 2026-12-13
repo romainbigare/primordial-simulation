@@ -46,7 +46,7 @@ export class Beat {
    * squares of `cellM` m: false where the programs are not made yet, the land has no table or the plate has no moving water (`into` is then not drawn). The layer is another than the
    * plate's own, and is drawn from a texture the light is drawn into first: a pass never draws into a layer of an array it reads. Timed on the card, one beat at a time (`pace`). */
   light(gpu: HeldGpu, land: Land, arrays: PlateArrays, slot: number, into: number, cellM: number): boolean {
-    const m = this.plates.get(slot), water = arrays.water(slot), binds = land.stillBinds(gpu, m?.wind ?? null);
+    const m = this.plates.get(slot), water = arrays.water(slot), binds = timed(BOOK.beatParts.binds, () => land.stillBinds(gpu, m?.wind ?? null));
     if (!m || water === null || !binds || !m.copies.length || notMade(gpu, ['still', 'plate_copy']).length) return false;
     this.litPlates.set(slot, performance.now());
     const timer = this.timing ? null : timed(BOOK.beatParts.timer, () => gpu.timer());
