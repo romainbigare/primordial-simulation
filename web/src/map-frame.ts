@@ -79,7 +79,7 @@ function wantsFrame(st: MapState): boolean {
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
   return st.job !== null || st.dirty || st.planDue || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
-    || st.warming.length > 0 || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
+    || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 
 /** Draw the map: the plates on the GPU if there is one, and what lies over it on the 2D canvas. */

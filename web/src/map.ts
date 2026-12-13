@@ -4,7 +4,7 @@
 // The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines
 // of latitude, the squares under the pointer and picked, and the scale bar.
 // This file is the map's public face; its parts are `map-*.ts` (map-state.ts says what each holds, map-frame.ts how a frame goes).
-import { HeldGpu, openGpu } from './gpu';
+import { Gpu, HeldGpu, openGpu } from './gpu';
 import { schedule } from './schedule';
 import { between } from './between';
 import { Fields } from './fields';
@@ -27,7 +27,7 @@ import { bindPointer } from './map-pointer';
 import { lightWater } from './map-jobs';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
-import { composedPicture, groundWindow, warmGroundWindow } from './map-readback';
+import { composedPicture, groundWindow } from './map-readback';
 import { current, gridFor, screenOf, staleByDetail } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 import { drain, type Steps } from './month-stage';
@@ -35,12 +35,12 @@ import { drain, type Steps } from './month-stage';
 export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 
 /** The programs a view of a live world draws (the backdrop, the plates and their trees' depth, the live map, the plants' marks
- * over it, the animals, the signs over them, the moving water's light), made from the page's start in this order, one a job,
- * while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
- * meanwhile). The two that read a texture once (`HeldGpu.touch`) come first: a job is sent only once the last landed, so each texture is made
- * after they are ready, and is read when it is empty, before any real draw reads it. Then the programs the first plates need, then the rest.
- * The god tools' are made when first used. */
+ * over it, the animals, the signs over them, the moving water's light), all asked when the card opens, in this order, one at a time in the
+ * background (`Gpu.warm`), while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
+ * meanwhile). The two that read a texture once (`HeldGpu.touch`) come first: a texture made after they are ready is read when it is empty,
+ * before any real draw reads it. Then the programs the first plates need, then the rest. The god tools' are made when first used. */
 const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs'];
+const warmLive = (gpu: Gpu): void => LIVE_PROGRAMS.forEach(name => gpu.warm(name));
 
 export class MapView {
   private readonly st: MapState;
@@ -65,14 +65,14 @@ export class MapView {
       st.store.clear(); st.versions.lost(); releaseGenerations(st);
       st.job = null; st.drawing = null; st.plan = null; st.planDue = true; st.pins.clear();
       st.beat.clear(); st.arrays?.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
-      st.warming = [...LIVE_PROGRAMS];
+      if (st.gpu) warmLive(st.gpu);
       st.invalidate();
     };
     this.ready = Promise.resolve(openGpu(c, restored)).then(g => {
       st.gpu = g;
       if (g) {
         st.openArrays(g);
-        st.warming = [...LIVE_PROGRAMS];
+        warmLive(g);
         // A new set of the ground's detail is whole: the plates whose texel needs it are drawn again (an asset: shown at once).
         sendDetail(g, () => { staleByDetail(st); st.planDue = true; st.invalidate(); }, () => st.redraw());
       }
@@ -268,7 +268,7 @@ export class MapView {
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
       ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['frame keys', st.keysFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
-      ['plate drawing', st.drawing !== null], ['programs', st.warming.length > 0], ['detail', detailComing()],
+      ['plate drawing', st.drawing !== null], ['detail', detailComing()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p, shown.id))],
     ];
@@ -289,11 +289,11 @@ export class MapView {
   gauges(): PlateGauges | null { return gaugesOf(this.st, this.unsettled()); }
 
   /** Whether the programs of the live map are made and a version is shown. */
-  programsMade(): boolean { return this.st.versions.shown !== null && !this.st.warming.length && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }
+  programsMade(): boolean { return this.st.versions.shown !== null && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }
 
   /** The ground look's accessor for what draws over the map on a GPU of its own (the waves): see `groundWindow`. */
   groundWindow(rect: [number, number, number, number], n: number): GroundWindow | null { return groundWindow(this.st, rect, n); }
 
   /** Have the ground window's program made, as soon as a tool that draws waves is on. */
-  warmGroundWindow(): void { warmGroundWindow(this.st); }
+  warmGroundWindow(): void { this.st.gpu?.warm('shore'); }
 }

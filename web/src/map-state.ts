@@ -127,8 +127,6 @@ export class MapState {
   /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */
   job: Job | null = null;
   drawing: PlateDrawing | null = null;
-  /** The programs asked to be made by jobs, in order (`MapView`). */
-  warming: string[] = [];
   /** The plates the plan wants, in order, and the camera and size it was made for (map-plan.ts). */
   plan: Plan | null = null;
   /** The frames run, the frames composed (`MapView.composed`), and the animation frame of the next. */

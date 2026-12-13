@@ -1,6 +1,6 @@
 // The one job in flight: what the card is given between two composed frames. A job is one submission followed by one fence: a
 // slice of plates (rows, drawn by plate-draw.ts), one ground tile sent, some layers of the ground's detail sent, a read of the
-// map's classes or of a ground window, or a program made. The next is sent only once the fence of the last was seen (at the start
+// map's classes or of a ground window. The next is sent only once the fence of the last was seen (at the start
 // of a frame, `landJob`), so a frame composed behind a job waits for it alone, and no timer polls the card.
 import type { HeldGpu } from './gpu';
 import { oldestWithin, type Sent } from './job-budget';
@@ -20,8 +20,8 @@ import { BEAT_EARLY } from './ticks';
 import type { Plan } from './map-plan';
 import type { Screen } from './plate-choice';
 
-/** What a job holds: plates (`slices`), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, a read, or a program. */
-export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'animals' | 'readback' | 'program';
+/** What a job holds: plates (`slices`), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, or a read. */
+export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'animals' | 'readback';
 
 /** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
  * its fence is seen at). */
@@ -46,11 +46,11 @@ export function landJob(st: MapState): boolean {
 }
 
 /** The job `kind` sent: its fence behind all that was sent so far, and the ms of the page's thread since `began` spent making it. */
-function sentJob(st: MapState, gpu: HeldGpu, began: number, kind: JobKind, whole: Job['whole'] = [], cost: Sent | null = null, fence = gpu.job()): Job {
+function sentJob(st: MapState, gpu: HeldGpu, began: number, kind: JobKind, whole: Job['whole'] = [], cost: Sent | null = null): Job {
   spend(BOOK.jobs[kind], 1);
   spend(BOOK.sendMs[kind], performance.now() - began);
   if (cost) { cost.thread = performance.now() - began; spend(BOOK.units[cost.work], cost.units); }
-  return { kind, fence, frame: st.frames, whole, cost };
+  return { kind, fence: gpu.job(), frame: st.frames, whole, cost };
 }
 
 /** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
@@ -77,7 +77,7 @@ export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
 }
 
 /** Send the job of draws the frame may, after the screen was composed: a read asked for, the plates the plan wants (the cover first), the light of the moving
- * water, a program asked for (not while the view moves). Null where there is nothing to send. */
+ * water. Null where there is nothing to send. */
 export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | null {
   const began = performance.now();
   gpu.begin();
@@ -86,9 +86,6 @@ export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | n
   if (plates) { gpu.submit(); return sentJob(st, gpu, began, 'plate', plates.whole, plates.cost); }
   const beat = plan && beatJob(st, gpu, plan);
   if (beat) { gpu.submit(); return sentJob(st, gpu, began, 'beat', [], beat); }
-  let name = moving(st) ? undefined : st.warming.shift();
-  while (name !== undefined && gpu.ready(name)) name = st.warming.shift();
-  if (name !== undefined) { gpu.warm(name); return sentJob(st, gpu, began, 'program', [], null, { landed: () => gpu.ready(name), ms: () => 0 }); }
   return null;
 }
 
