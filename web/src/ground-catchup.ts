@@ -9,19 +9,14 @@ const CATCHUP_MS = 250;
 /** How many screenfuls of plates the card draws between two catch-ups, at least. */
 const CATCHUP_SCREENS = 2;
 
-export interface GroundCatchup {
-  /** The squares an event changed the ground on, since the last catch-up. */
-  swept(rect: Squares): void;
-  /** The squares to catch up now (`nowMs`: performance.now) where some were swept and the last catch-up is long enough ago for a card that draws a screenful of plates in `screenMs`; they are then given up. */
-  tick(nowMs: number, screenMs: number): Squares | null;
-}
-
-export class Catchup implements GroundCatchup {
+export class Catchup {
   private rect: Squares | null = null;
   private at = -Infinity;
 
+  /** The squares an event changed the ground on, since the last catch-up. */
   swept(rect: Squares): void { this.rect = joinSquares(this.rect, rect); }
 
+  /** The squares to catch up now (`nowMs`: performance.now) where some were swept and the last catch-up is long enough ago for a card that draws a screenful of plates in `screenMs`; they are then given up. */
   tick(nowMs: number, screenMs: number): Squares | null {
     if (!this.rect || this.wait(nowMs, screenMs) > 0) return null;
     const rect = this.rect;

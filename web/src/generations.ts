@@ -28,7 +28,4 @@ export class Generations<G extends { id: number }> {
   release(keep: number[], drop: (g: G) => void): void {
     this.list = this.list.filter(g => keep.includes(g.id) || (drop(g), false));
   }
-
-  /** How many generations are alive. */
-  get size(): number { return this.list.length; }
 }

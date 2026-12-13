@@ -34,12 +34,12 @@ export function usesOf(name: string): Use[] {
   return uses;
 }
 
-/** The ways a draw was made that no use of its program declares, undeclaredTold once each (`checkDraw`). */
+/** The ways a draw was made that no use of its program declares, told once each (`checkDraw`). */
 const undeclaredTold = new Set<string>();
 
 /** Check that a draw of program `name` into `target` (null: the canvas; a list: the targets at once, a null in it a target let go), with or without `blend`, is a way `USES` declares: the
  * source of what `firstDraw` and `warmCanvas` make ahead, so a way drawn that is not declared would be made at its first real draw, which may fall in a gesture. In a development
- * build (and in a test) an undeclared way throws; in a build for the page it is undeclaredTold once (`reportError`) and drawn. */
+ * build (and in a test) an undeclared way throws; in a build for the page it is told once (`reportError`) and drawn. */
 export function checkDraw(name: string, target: Target | (Target | null)[] | null, blend: boolean): void {
   const all = Array.isArray(target) ? target : [target], first = all.find(t => t !== null) ?? null;
   const to = first === null ? 'canvas' : ('of' in first ? first.of : first).format, n = all.length;

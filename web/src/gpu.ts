@@ -10,9 +10,8 @@ import { BIND } from './layout';
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
 type Bind = { uniform: [number, number] } | { texture: [number, number]; sampler: [number, number] | null };
-/** A program as web/shade writes it: its GLSL stages, the GLSL names of its bindings, and the targets it draws into at
- * once (a pass of as many, `Gpu.pass`). */
-export interface Program { vertex: string; fragment: string; binds: Record<string, Bind>; targets: number }
+/** A program as web/shade writes it: its GLSL stages and the GLSL names of its bindings. */
+export interface Program { vertex: string; fragment: string; binds: Record<string, Bind> }
 /** The page's programs (web/shaders/<name>.wgsl), by name. */
 declare const SHADERS: Record<string, Program>;
 export function programs(): Record<string, Program> { return SHADERS; }
@@ -28,9 +27,8 @@ export function notMade(gpu: Gpu, programs: string[]): string[] {
   return missing;
 }
 
-/** The programs set up in the background (`Gpu.warm`): one at a time, in the order asked, each by `make` (done when its
- * promise is; the programs are sent to be made when asked, so they are made together), none that is made already (`made`), each begun only once the task that asked for it is over (the frame
- * that went without it is sent first). */
+/** The programs set up in the background (`Gpu.warm`): one at a time, in the order asked (`first`: before the rest), each by `make` (done when its
+ * promise is), none that is made already (`made`), each begun in a task of its own. */
 export class Warming {
   private queue: string[] = [];
   private making: string | null = null;
@@ -125,7 +123,7 @@ export interface Gpu {
   /** Let texture `t` go: at once on the back end; on the page's GPU once the next picture begins (`HeldGpu.begin`). */
   drop(t: Texture): void;
   /** Draw into `target` (null: the canvas, sized to its pixels; several textures or layers of one size and format: a
-   * program's targets, `Program.targets`, in the order of its outputs; null in place of one: that output is let go, kept
+   * program's targets, in the order of its outputs; null in place of one: that output is let go, kept
    * nowhere), first filling it with `clear` (r, g, b, a, 0..1) if given, and only inside `clip` (x, y, w, h px from its
    * top-left corner) if given. */
   pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass;
