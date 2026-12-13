@@ -194,10 +194,11 @@ phone's own numbers come from `node web/look/device.mjs --page web/dist/index.ht
 (seed 1, size 32, band 20 to 65, year 20), at the square whose tall crowns cover about half the ground. Ask for the same
 device before and after a change, so the two runs are of one phone. `--analyse DIR` makes the report again from the logs.
 
-**The scripts** (`--scripts a,b,c,d`; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
+**The scripts** (`--scripts load,a,b,c,d`; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
 
 | Script | What the fingers do | What it shows |
 |---|---|---|
+| load | none: the view is set at the close view and the log runs from that moment until the page says settled (at most 90 s; it is the first script where asked for, with no screenshots) | where the load goes: the time to the first picture (no pixel uncovered), to all sharp, and to settled, and the same columns and `waits for` reasons for each of the three stretches |
 | a | two flings of 1500 css px in 0.5 s, 2 s apart | pans that outrun the plates; ground and detail jobs while moving |
 | b | a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest | the levels of the pyramid, the animals and signs coming into view, the rest after |
 | c | a slow pan, 300 css px/s for 4 s, 1 s rest | the steady cost of streaming |

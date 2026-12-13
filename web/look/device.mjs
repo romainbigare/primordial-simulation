@@ -6,7 +6,7 @@
 // model alone and ends the session at once if the hub gives another, so a run before a change and a run after it are of
 // one phone.
 //
-//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts a,b,c] [--no-shots yes] [--local yes]
+//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts load,a,b,c] [--no-shots yes] [--local yes]
 //        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
 //        [--settle SECONDS] [--os 18]
 //   node web/look/device.mjs --analyse DIR [--top Y]
@@ -47,6 +47,10 @@ const LEAD_MS = 300;
 /** Script d's world: a month passes every this many seconds (the worker's least rate, no share of the card's time), so a month's picture is drawn while the view pans. */
 const PLAY_MONTH_S = 2;
 /** A screenshot pixel is the sea when each channel is within this of the page's sea colour (of 255). */
+/** The longest the load script runs, ms: the view is set and the page left to settle (`load`). */
+const LOAD_MOST_MS = 90e3;
+/** The share of the pixels at the sharpest level from which a frame is all sharp. */
+const SHARP_SHARE = 0.999;
 const SEA_TOLERANCE = 14;
 /** A run of columns that is this share sea or more is a blue band. */
 const BAND_SHARE = 0.9;
@@ -160,11 +164,13 @@ function lib() {
   };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
   D.run = spec => {
+    D.last = null;
     const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
     const long = [];
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
     const rect = rectOf(), t0 = performance.now(), epoch = Date.now(), months0 = e.between.frames;
     const finger = { x: -1, y: -1, spread: -1 };
+    if (spec.view) D.view(...spec.view);
     let active = null, id = 1000 * ((D.runs = (D.runs ?? 0) + 1)), late = 0, due = 0, over = false, sent = 0, read = null, readAt = -1;
     const fire = (type, pid, p, primary) => {
       sent++;
@@ -199,6 +205,7 @@ function lib() {
       const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
       L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); L.live.push(st.live.waiting.join('+')); L.unlaid.push(st.live.waiting.includes('signs laid out') ? e.unlaid() : ''); L.churn.push(e.churn()); }
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
+      if (spec.until && !over && e.map.settled() && e.map.programsMade()) spec.ms = ts - t0;
       if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }; return; }
       requestAnimationFrame(frame);
     };
@@ -242,6 +249,7 @@ function scripts(info) {
   };
   const L = LEAD_MS;
   return {
+    load: { about: 'the view set at the close view and the page left to settle: the log starts with the set and runs to settled (no finger, no screenshot)', mpp: CLOSE_MPP, ms: LOAD_MOST_MS, until: true, strokes: [], phases: [] },
     a: { about: 'close view, fling pan 1500 css px in 0.5 s, rest 2 s, fling back', mpp: CLOSE_MPP, ms: L + 4000,
       strokes: [...pans(L, 500, 1500, 1), ...pans(L + 2500, 500, 1500, -1)],
       phases: [['fling1', L, L + 500, 1], ['rest1', L + 500, L + 2500, 0], ['fling2', L + 2500, L + 3000, 1], ['rest2', L + 3000, L + 4000, 0]] },
@@ -363,7 +371,7 @@ async function main() {
     return analyse(out, summary);
   }
   mkdirSync(join(out, 'shots'), { recursive: true });
-  const pageFile = o.page ? resolve(o.page) : null, which = (o.scripts ?? 'a,b,c').split(','), wantShots = o['no-shots'] !== 'yes';
+  const pageFile = o.page ? resolve(o.page) : null, which = (o.scripts ?? 'a,b,c').split(',').sort((a, b) => (b === 'load') - (a === 'load')), wantShots = o['no-shots'] !== 'yes';
   const distDir = pageFile ? dirname(pageFile) : join(ROOT, 'web/dist');
 
   // the owner's world
@@ -433,18 +441,18 @@ async function main() {
     const all = scripts(info), shots = [];
     for (const key of which) {
       const sc = all[key], t0 = Date.now();
-      await be.exec('window.__dev.view(arguments[0], arguments[1], arguments[2])', [forest.x, forest.y, sc.mpp]);
-      const settled = await waitFor(be, `view ${key} settles`, 'return window.__dev.state()', v => v.settled && v.programs, +(o.settle ?? SETTLE_MOST_MS / 1000) * 1000).then(() => true, () => false);
-      log(`script ${key}: view ${settled ? 'settled' : 'not settled'} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      if (!sc.until) await be.exec('window.__dev.view(arguments[0], arguments[1], arguments[2])', [forest.x, forest.y, sc.mpp]);
+      const settled = sc.until ? false : await waitFor(be, `view ${key} settles`, 'return window.__dev.state()', v => v.settled && v.programs, +(o.settle ?? SETTLE_MOST_MS / 1000) * 1000).then(() => true, () => false);
+      if (!sc.until) log(`script ${key}: view ${settled ? 'settled' : 'not settled'} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       const sync = []; // the page's clock against this one
       for (let i = 0; i < 3; i++) { const a = Date.now(), d = await be.exec('return window.__dev.stamp()'), b = Date.now(); sync.push({ rtt: b - a, offset: d - (a + b) / 2 }); }
       const clock = sync.sort((x, y) => x.rtt - y.rtt)[0];
       if (sc.play) await be.exec('window.__dev.play(arguments[0])', [sc.play]);
-      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ strokes: sc.strokes, ms: sc.ms }]);
+      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ strokes: sc.strokes, ms: sc.ms, until: sc.until, view: sc.until ? [forest.x, forest.y, sc.mpp] : undefined }]);
       const startNode = epoch - clock.offset; // when the script began, on this machine's clock
       log(`script ${key} started (${sc.about}); the hub took ${Date.now() - sent} ms to answer`);
       const mine = [];
-      while (wantShots && Date.now() < startNode + sc.ms + 500) {
+      while (wantShots && !sc.until && Date.now() < startNode + sc.ms + 500) {
         const a = Date.now(), png = await be.shot().catch(e => { log(`screenshot failed: ${String(e.message).slice(0, 120)}`); return null; }), b = Date.now();
         if (!png) { await sleep(500); continue; }
         const file = join(out, 'shots', `${String(shots.length + 1).padStart(3, '0')}_${key}.png`);
@@ -452,15 +460,15 @@ async function main() {
         const rec = { file, script: key, from: a - startNode, to: b - startNode, size: pngSize(png) };
         mine.push(rec); shots.push(rec);
       }
-      const wait = startNode + sc.ms + 800 - Date.now();
+      const wait = sc.until ? 0 : startNode + sc.ms + 800 - Date.now();
       if (wait > 0) await sleep(wait);
-      const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, 20e3);
+      const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, sc.until ? sc.ms + 20e3 : 20e3);
       if (sc.play) await be.exec('window.__dev.play(null)');
       writeFileSync(join(out, `log_${key}.json`), JSON.stringify(res));
       // (The statistics are made from the log's files, `analyse`, so a run can be read again.)
       summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, months: res.months, worstTimerLateMs: res.late, slowSubmits: res.slow.length ? res.slow : undefined, longTasks: res.long.length ? res.long : undefined,
-        phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ms: b - a }])), shots: mine };
-      log(`script ${key}: worst gap ${stats(res.L, [[0, sc.ms + 50]]).worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
+        phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ms: b - a }])), load: sc.until || undefined, shots: mine };
+      log(`script ${key}: worst gap ${stats(res.L, [[0, res.ms + 50]]).worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
     }
     summary.pageErrors = await be.exec('return window.__dev.errors');
     summary.shots = shots;
@@ -488,11 +496,23 @@ function worstGaps(L) {
     what: BOOK_COLUMNS.map((name, k) => [name, L.book[i][k] - L.book[i - 1][k]]).filter(([, v]) => v > 0).map(([name, v]) => `${name} ${Number.isInteger(v) ? v : v.toFixed(0)}`).join(', ') }));
 }
 
+/** The load script's phases from its log: from the view's set to the first frame with nothing uncovered (the first picture), to the first with every pixel sharp, to the last
+ * frame (settled, where the page said so, else the time ran out). */
+function loadOf(L) {
+  const end = L.t.length - 1, first = ok => { const i = L.t.findIndex((_, j) => ok(j)); return i < 0 ? end : i; };
+  const a = first(j => L.unc[j] === 0), b = Math.max(a, first(j => L.unc[j] === 0 && L.soft[0][j] >= SHARP_SHARE));
+  const span = (i, j) => ({ moving: false, from: L.t[i], ms: Math.max(L.t[j] - L.t[i], 1) });
+  return { loadMs: { firstPicture: L.t[a], allSharp: L.t[b], settled: L.t[end], didSettle: L.set[end] === 1 },
+    phases: { to_first_picture: { moving: false, from: 0, ms: Math.max(L.t[a], 1) }, to_all_sharp: span(a, b), to_settled: span(b, end) } };
+}
+
 /** Sea shares of the screenshots, the contact sheet, the JSON summary and the text report. */
 function analyse(out, summary) {
   mkdirSync(join(out, 'shots'), { recursive: true });
   for (const [key, sc] of Object.entries(summary.scripts)) {
-    const { L } = JSON.parse(readFileSync(join(out, `log_${key}.json`), 'utf8')), phases = Object.values(sc.phases), range = p => [p.from, p.from + p.ms], most = Math.max(...phases.map(p => p.from + p.ms));
+    const { L } = JSON.parse(readFileSync(join(out, `log_${key}.json`), 'utf8'));
+    if (sc.load) Object.assign(sc, loadOf(L));
+    const phases = Object.values(sc.phases), range = p => [p.from, p.from + p.ms], most = Math.max(...phases.map(p => p.from + p.ms));
     sc.whole = stats(L, [[0, most + 50]]);
     sc.moving = stats(L, phases.filter(p => p.moving).map(range)); sc.rest = stats(L, phases.filter(p => !p.moving).map(range));
     for (const p of phases) Object.assign(p, stats(L, [range(p)]));
@@ -527,7 +547,8 @@ function analyse(out, summary) {
   const lines = [`device: ${summary.device?.deviceName ?? summary.device?.['appium:deviceName'] ?? '?'} ${summary.device?.platformVersion ?? ''}`, `ua: ${summary.ua}`, `place: ${JSON.stringify(summary.place)} squares, ${CLOSE_MPP} m/css px`, `gpu: ${info.gl}; screen ${info.innerW}x${info.innerH} css px, dpr ${info.dpr}; page: ${summary.mode}`,
     `sea colour ${info.sea.join(',')}, tolerance ${SEA_TOLERANCE}; band = widest run of columns that are >= ${100 * BAND_SHARE}% sea`, ''];
   for (const [key, sc] of Object.entries(summary.scripts)) {
-    lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}${sc.months === undefined ? '' : `; months played ${sc.months}`}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
+    if (sc.loadMs) lines.push(`script ${key}: ${sc.about}`, `  to first picture ${f(sc.loadMs.firstPicture / 1000)} s, to all sharp ${f(sc.loadMs.allSharp / 1000)} s, to settled ${f(sc.loadMs.settled / 1000)} s${sc.loadMs.didSettle ? '' : ' (not settled: the time ran out)'}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
+    else lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}${sc.months === undefined ? '' : `; months played ${sc.months}`}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
     for (const [n, p] of [['whole', sc.whole], ['moving', sc.moving], ['at rest', sc.rest], ...Object.entries(sc.phases)]) {
       lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%${p.unsettledBy ? ` (waits for: ${p.unsettledBy})` : ''}${p.liveWaitsFor ? `; live layer waits for ${p.liveWaitsFor}` : ''}${p.signsNotLaid ? `; signs not laid: ${p.signsNotLaid}` : ''}${p.herdsChanged ? `; herds changed by ${p.herdsChanged}` : ''}; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
     }
