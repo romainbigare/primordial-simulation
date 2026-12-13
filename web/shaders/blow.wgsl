@@ -59,6 +59,8 @@ const SHADOW_DIR = vec2f(0.70711, 0.70711);
 const SUN_RGB = vec3f(1.0, 0.96, 0.9); const SKY_RGB = vec3f(0.55, 0.62, 0.75); const SKY_SHARE = 0.35;
 const SOIL_RGB = vec3f(0.075, 0.052, 0.036); const TURF_RGB = vec3f(0.045, 0.085, 0.02); const DUST_RGB = vec3f(0.2, 0.16, 0.12);
 const LEAF_RGB = vec3f(0.09, 0.1, 0.03); const DRY_LEAF_RGB = vec3f(0.17, 0.11, 0.05);
+// A clod's radius is this many times that of a lump of turf a boot's size throws, so it shows against the boot at the views that hold the boot whole.
+const CLOD_SCALE = 3.0;
 const SHEEN_RGB = vec3f(0.1, 0.12, 0.07);
 
 // The boot's fall: it starts this many soles' lengths up, falls under gravity (the height by the square of the time left), rests
@@ -289,7 +291,7 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   let tf = min(t, fall);
   let z = max(vz * tf - 4.905 * tf * tf, 0.0);
   let g = s0 + way * vh * (tf - 0.18 * tf * tf / max(fall, 1e-3));
-  let rc = (0.12 + 0.5 * r6 * r6 + 0.16 * r2) * scale;
+  let rc = CLOD_SCALE * (0.12 + 0.5 * r6 * r6 + 0.16 * r2) * scale;
   let gone = 1.0 - ease(0.8 * life, life, t);
   if (gone <= 0.0) { return out; }
   // Its shadow: on the ground, laid south-east by its height.
