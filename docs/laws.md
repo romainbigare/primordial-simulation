@@ -182,6 +182,19 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   page's meteor (`Act::Flatten`, `World::flatten`) breaks the takers on the share it fells the plants of the same way
   (at Tunguska the blast that felled the forest killed the animals under it: Florenskiy 1963, Vasilyev 1998; from
   memory); `Act::Clear` kills none.
+- **A small tool's shape** (`Act::Press`, `edit/stamp.rs`, `edit/marks.rs`): the cover holds plants as patches of no
+  less than one sample of the cell's ground (`World::sample_share`, 1/side² of it) and the takers by cell, so a boot 30 m
+  long or a finger 7 m wide is far below what either can place. What the tool did is kept as a mark (`Mark`: its middle,
+  its long axis, length and width, kind, depth, age, seed), a short list the world saves (`World::marks`; it holds no matter
+  or energy). Under the shape the plants die by the share `s` of the cell's land it covers (a stadium, a rectangle with
+  round ends: `Mark::area_m2` over `contract::land`): of a print all the plants, of a scrape the tall ones (those over
+  `surface_m`). Under one sample's share (always, for a scrape) no patch opens: every patch is thinned by `s`
+  (`World::trample`, one `kill` with no new patch), the dead lie as remains on the cell's ground, booked as a
+  clearing's; a print of a cell's larger share is a clearing (`World::clear`). A scrape with a landing place carries
+  its dead matter to the cell there (`World::carry`) and lays a heap mark (the scrape's length, width and depth,
+  pointing along the throw) where they land. A mark ages each month by the depth of rain that fell on its cell
+  (`World::rain` as depth of the key liquid) over `edit_mark_rain_m` times its depth, and is dropped at age 1
+  (`World::wear_marks`, the end of life's month); no more than `MARKS_KEPT` are kept, the most worn dropped first.
 - **The course of a flood** (`edit/course/`, `Course`): the liquid a flood brings runs over the terrain's samples in
   time, by the shallow liquid's equations in their local-inertial form (the advection of momentum left out: Bates,
   Horritt and Fewtrell 2010), in the q-centred scheme of de Almeida, Bates, Freer and Souvignet 2012. The state is the

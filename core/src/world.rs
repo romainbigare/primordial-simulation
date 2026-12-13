@@ -234,6 +234,8 @@ pub struct World {
     pub counts: Counters,
     /// What the floods left on the land and in the open liquid, which the runoff's pass lets go (`flow::Aftermath`)
     pub aftermath: crate::flow::Aftermath,
+    /// The marks the small tools left (`edit::Mark`): the shapes of what they did, worn away by rain month by month
+    pub marks: Vec<crate::edit::Mark>,
     /// Each air node's low wind at the air's last step, m/s [east, south] (`flow::air`, `rise::low_wind`), which a
     /// flame's run follows (`flame::run`)
     pub low_wind: Vec<[f32; 2]>,

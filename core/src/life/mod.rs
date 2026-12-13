@@ -118,6 +118,7 @@ pub fn month(w: &mut World) {
     let t = w.now_ns();
     crate::fauna::deliver(w);
     w.counts.taker_ns[DELIVER_TIME] += w.now_ns() - t;
+    w.wear_marks();
 }
 
 impl Cell {

@@ -63,12 +63,12 @@ impl Cover {
     pub fn stands_at(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, x: usize) -> f64 {
         self.height(ph, &p.mm(chem), chem.subs[p.sub[WALL]].density[0], x)
     }
-    /// The share `f` of the amounts of each of its slots leaves it, with its heat at its temperature: returns what left,
+    /// The share `f` of the amounts of each of its slots `of` selects leaves it, with its heat at its temperature: returns what left,
     /// mol of each part, and its heat, J. Its plants stay as many (`lose`) unless the caller kills them.
-    pub(crate) fn cut(&mut self, chem: &Chemistry, p: &Parts, f: f64) -> ([f64; NP], f64) {
+    pub(crate) fn cut(&mut self, chem: &Chemistry, p: &Parts, f: f64, of: impl Fn(usize) -> bool) -> ([f64; NP], f64) {
         let t = self.temp(chem, p);
         let mut dead = [0.0; NP];
-        for m in &mut self.mol {
+        for (_, m) in self.mol.iter_mut().enumerate().filter(|&(x, _)| of(x)) {
             (0..NP).for_each(|q| dead[q] += m[q] * f);
             m.iter_mut().for_each(|a| *a -= *a * f);
         }
@@ -138,7 +138,7 @@ fn take_from<'a>(chem: &Chemistry, p: &Parts, g: f64, t: f64, of: impl Iterator<
 /// The share `f` of the cover of cell `i` of `d` breaks: it goes to the cell's ground as remains, with its heat,
 /// through the chunk's moves (opened by the caller for the cover's node).
 pub(crate) fn lose(w: &crate::World, d: &mut crate::life::Chunk, p: &Parts, i: usize, f: f64) {
-    let (dead, heat) = d.cover(i).cut(&w.chem, p, f);
+    let (dead, heat) = d.cover(i).cut(&w.chem, p, f, |_| true);
     let ground = crate::store::Node::ground(i);
     (0..NP).for_each(|q| d.moves.give(w, ground, p.sub[q], dead[q], 0.0));
     d.moves.give(w, ground, 0, 0.0, heat);
