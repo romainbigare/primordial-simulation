@@ -1,7 +1,8 @@
 // What moves in real time while the view stands still: the one timer of the world's blend keyframes, the layer's steps and the
 // animations that beat over the plates (the water's light, the live layer); and the versions the keyframes begin.
 import { schedule } from './schedule';
-import { between } from './between';
+import { FADE_LEAST_MS, between } from './between';
+import { scene } from './scene-clock';
 import { levelsAt } from './plate-grid';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
@@ -23,18 +24,25 @@ export function waterLive(st: MapState): boolean {
 }
 
 /** The share the plates of the version shown are drawn at, told to the clock for the layers that read it (`between.show`): null
- * where the blend is done and no fade runs, the clock's own share. */
+ * where the blend is done and no fade runs, the clock's own share; and the time its fire stands at, told to the fire (the flames' veil over
+ * what the front crossed since). */
 export function showShare(st: MapState): void {
   const v = st.versions.shown;
+  if (st.fire) st.fire.grounded = v?.fireMs ?? null;
   between.show(!v || (v.share >= 1 && !between.running()) ? null : drawShare(v));
+}
+
+/** The time the card takes to draw plates for the whole screen, ms (0: none timed). */
+export function screenMs(st: MapState): number {
+  const g = st.grid;
+  return g ? st.budget.screenMs(levelsAt(g, st.cam.s * st.drawnDpr()).fine, st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
 }
 
 /** How many keyframes a blend has: as many as the card draws a screenful of plates in `KEY_BUDGET` of the time it takes (at most
  * `KEYS_MOST`), one where nothing was timed yet. */
 export function keyCount(st: MapState): number {
-  const g = st.grid;
-  if (!g) return 1;
-  const ms = st.budget.screenMs(levelsAt(g, st.cam.s * st.drawnDpr()).fine, st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2);
+  if (!st.grid) return 1;
+  const ms = screenMs(st);
   return Math.min(KEYS_MOST, Math.max(1, Math.floor((KEY_BUDGET * between.length()) / Math.max(ms, 1))));
 }
 
@@ -49,15 +57,33 @@ export function keyframe(st: MapState): void {
   const frame = st.keysFor !== between.frames, running = between.running(), { versions } = st;
   if (frame) {
     st.keysFor = between.frames; st.keyShare = running ? 0 : 1;
-    if (!running || !versions.current) versions.begin(between.frames, st.keyShare, st.lookKey(), 0);
+    if (!running || !versions.current) beginVersion(st, st.keyShare, 0);
   }
   between.setKeys(keyCount(st));
   const next = between.nextKey(st.keyShare);
   if (next && next.wait <= 0 && !versions.pending) {
     st.keyShare = next.share;
-    versions.begin(between.frames, next.share, st.lookKey(), next.ms);
-  } else if (versions.current && versions.current.look !== st.lookKey()) versions.begin(between.frames, versions.current.share, st.lookKey(), 0);
+    beginVersion(st, next.share, next.ms);
+  } else if (versions.current && versions.current.look !== st.lookKey()) beginVersion(st, versions.current.share, 0);
+  catchUp(st);
   showShare(st);
+}
+
+/** Begin the version of a catch-up of the ground (ground-catchup.ts) where squares were swept and none is being drawn: the same frames, share and look, its
+ * fire at the scene time now; the plates outside the swept squares are carried over, and it comes in over the last by a short fade, as a world change does. */
+function catchUp(st: MapState): void {
+  const { versions } = st, v = versions.current;
+  if (!v || versions.pending || !st.grid) return;
+  const swept = st.catchup.tick(performance.now(), screenMs(st));
+  if (!swept) return;
+  const next = versions.begin(v.frames, v.share, v.look, FADE_LEAST_MS, scene.ms());
+  st.store.carry(st.grid, swept, v.id, next.id);
+}
+
+/** Begin a version of the world's frames at `share` in the look now, its fire at the scene time now, coming in over the last in `fadeMs`: it draws every plate, so squares swept before it are drawn by it. */
+function beginVersion(st: MapState, share: number, fadeMs: number): void {
+  st.versions.begin(between.frames, share, st.lookKey(), fadeMs, scene.ms());
+  st.catchup.clear();
 }
 
 /** Draw the next keyframe of the world's blend when its time comes (between.ts `nextKey`), the layer's next step where it
@@ -69,7 +95,8 @@ export function betweenSoon(st: MapState): void {
   const now = performance.now();
   const next = st.keysFor === between.frames && !st.versions.pending ? between.nextKey(st.keyShare) : null;
   const step = st.layer?.moving?.() ?? null;
-  const drawn = Math.min(next ? next.wait + 1 : Infinity, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
+  const caught = st.versions.pending ? Infinity : st.catchup.wait(now, screenMs(st));
+  const drawn = Math.min(next ? next.wait + 1 : Infinity, caught === Infinity ? Infinity : caught + 1, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
   const wait = Math.min(drawn, st.ticks.wait(now));
   if (wait === Infinity) return;
   st.keyTimer = schedule.after(wait, () => {

@@ -17,16 +17,16 @@ import { BIND } from './layout';
 export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data?: Target[]; copies?: PlateMotion['copies'] }
 
 /** How a draw reads the map: the camera (css px a square, the map's corner), the page of ground tiles the live map's ground is read from
- * (`GroundTiles.pageFor`; null where the map has no ground), the time the fire's marks on the ground stand at (`fireTime`) and the moment of the
- * world it is drawn at (a plate's slices all read the one the version gives). */
-export interface Reading { cam: Camera; page: Page | null; now: number; moment: Moment }
+ * (`GroundTiles.pageFor`; null where the map has no ground), the moment of the
+ * world it is drawn at (a plate's slices all read the one the version gives: its share, its real time and the time its fire stands at). */
+export interface Reading { cam: Camera; page: Page | null; moment: Moment }
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
  * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). Where the target has
  * data targets the live map writes its moving water to them, in a pass of its own (a program that writes one target
  * is never drawn into several). Returns the pass that goes on drawing into the target. */
 export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k: number, d: number, size: number[], reading: Reading): Pass {
-  const { w, h, look } = st, { s, oy } = reading.cam, { now, moment } = reading;
+  const { w, h, look } = st, { s, oy } = reading.cam, { moment } = reading;
   // Copies meet on whole pixels, so no thin line shows between them.
   const edge = (c: number) => Math.round((xs[0] + c * w * s) * k);
   if (st.land) st.land.drawn = d;
@@ -46,8 +46,8 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       const x0 = Math.max(edge(c), 0), x1 = Math.min(edge(c + 1), size[0]), y0 = Math.max(oy * k, 0), y1 = Math.min((oy + h * s) * k, size[1]);
       if (x1 <= x0 || y1 <= y0) return;
       // With the marks of fire on the ground (none in a layer's view, or where no fire is known).
-      const fire = timed(BOOK.landParts.fire, () => st.fire?.groundBinds(gpu, look, frames[c], now, moment.share, [x1 - x0, y1 - y0]));
-      const rect = [x0, y0, x1 - x0, y1 - y0], binds = { ...lands[c]!, ...under, ...fire };
+      const rect = [x0, y0, x1 - x0, y1 - y0], fire = timed(BOOK.landParts.fire, () => ({ ...st.fire?.groundBinds(gpu, look, moment), ...st.trails?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share) }));
+      const binds = { ...lands[c]!, ...under, ...fire };
       if (!data) { p.draw('land', { rect, least, binds }, false); return; }
       p.end();
       const q = gpu.pass([into, ...data], undefined, part);

@@ -10,7 +10,6 @@ import type { Land } from './land';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 
 /** The frame of a draw that reads no trails (fire.ts `binds`: the flames' pixels lie as the view block says). */
-const NO_FRAME: number[] = [];
 
 /** A rectangle of the target, px: x0, y0, x1, y1. */
 type Rect = [number, number, number, number];
@@ -56,7 +55,7 @@ export class Flames implements LiveLayer {
     // The map's part of the target, and of it the part the fires reach.
     const [x0, y0] = [Math.max(left, 0), Math.max(top, 0)], [x1, y1] = [Math.min(left + map.w * side, W * d), Math.min(top + map.h * side, H * d)];
     const r = boxRect(box, left, top, side), rect = [Math.max(r[0], x0), Math.max(r[1], y0), Math.min(r[2], x1), Math.min(r[3], y1)];
-    const binds = this.fire.binds(gpu, NO_FRAME, moment.ms, moment.share);
+    const binds = this.fire.binds(gpu, moment, this.fire.grounded ?? moment.fireMs);
     if (rect[2] <= rect[0] || rect[3] <= rect[1] || !binds) return;
     this.drawn = { rect: [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]], binds: { ...ground, ...binds, ...f.binds } };
   }

@@ -1,6 +1,6 @@
 // The trails and the paths of the squares in view, built from the groups of the timetable now (walk-trails.ts), the only maker of ways on the ground. The
 // ways of a square are planned here, a task of the schedule (`step`) in slices of `TRAIL_WORK_MS` ms, the squares nearest the middle of the view first, none while the player's hand is on the map; the worker settles them (path-worker.ts).
-// A square's trails are handed to the GPU as the segments of those in view (`uniforms`, in the uniforms of `Fire`) and drawn into the ground; its paths are put
+// A square's trails are handed to the GPU as the segments of those that lie in the rectangle a draw covers (`binds`, the uniforms `BIND.trails`) and drawn into the ground; its paths are put
 // in the lines' layer (path-lines.ts, lines.ts). A square is built again only when what its lines are made of (walk-trails.ts `trailInputs`) has stood changed
 // for `REBUILD_REST_S`; the lines before stay till the new are whole, and the trails fade from the old to the new over the way the frames fade (between.ts `share`),
 // the paths by the lines' own fade. The slow layer: the trails are as old as the month the takers are, not the real clock's.
@@ -8,7 +8,8 @@ import { PATH_SQUARES_MOST } from './live-lod';
 import { trailInputs, type TrailPlan } from './walk/walk-trails';
 import { TRAIL_SHOWS, type SquareTrails, type Trail } from './walk/walk-trail-solve';
 import { PathClient } from './path-client';
-import { TRAIL_SEGS } from './layout';
+import { BIND, TRAIL_SEGS } from './layout';
+import { type Draw, Uniforms } from './gpu';
 import type { Line } from './line-list';
 import { pathLines } from './path-lines';
 import { Priority, schedule } from './schedule';
@@ -71,8 +72,8 @@ export class TrailBook {
   /** The view and the size of a pixel now (none: not drawn yet), and whether the player's hand is off the map. */
   sight: () => Sight | null = () => null;
   resting: () => boolean = () => true;
-  /** Called when a square's trails are built and show on the ground in view (it is to be drawn again). */
-  changed: () => void = () => {};
+  /** Called with the box of squares (west, north, east, south, from 0) whose trails were built and show on the ground in view: the plates under them are drawn again. */
+  changed: (squares: [number, number, number, number]) => void = () => {};
   /** Given the paths of every square held, whenever a square was built. */
   put: (paths: Line[]) => void = () => {};
 
@@ -92,16 +93,20 @@ export class TrailBook {
   /** What the segments' draw read changed since this was last asked (for the marks' decisions to be made again). */
   contents(share: number): string { return `${this.version}:${share.toFixed(2)}`; }
 
-  /** The uniforms' vec4s of the trails in view: the count, then each segment's two (see `TRAIL_SEG_VEC4S`); the view is the rectangle
-   * of `px` pixels (device) of the draw of `frame` (field-window.ts `frameOf`: its origin, the metres a pixel of the target and of the
-   * screen take, and where its first pixel lies). */
-  uniforms(frame: number[], px: [number, number], share: number): number[] {
-    const x0 = frame[0] + frame[4], y0 = frame[1] + frame[5], view: Box = [x0, y0, x0 + px[0] * frame[2], y0 + px[1] * frame[2]];
-    const segs = this.segmentsIn(view, frame[3], share), out = [segs.length / (4 * TRAIL_SEG_VEC4S), 0, 0, 0];
-    return out.concat(segs);
+  /** The bindings of the trails (lib/trail.wgsl): the uniforms' vec4s of the trails in the rectangle a draw covers, the count, then each segment's two (see `TRAIL_SEG_VEC4S`); the
+   * rectangle is of `px` pixels (device) of the draw of `frame` (field-window.ts `frameOf`: its origin, the metres a pixel of the target and of the screen take, and where its first
+   * pixel lies; null: none), so a plate's trails are those of its own place, whatever view it is drawn for. */
+  binds(frame: number[] | null, px: [number, number], share: number): Draw['binds'] {
+    const u = new Uniforms(1 + TRAIL_SEG_VEC4S * TRAIL_SEGS);
+    if (frame) {
+      const x0 = frame[0] + frame[4], y0 = frame[1] + frame[5], segs = this.segmentsIn([x0, y0, x0 + px[0] * frame[2], y0 + px[1] * frame[2]], frame[3], share);
+      u.vec4(segs.length / (4 * TRAIL_SEG_VEC4S));
+      for (let k = 0; k < segs.length; k += 4) u.vec4(...segs.slice(k, k + 4));
+    }
+    return { [BIND.trails]: u.buffer };
   }
 
-  /** The segments (flat) in `view` seen at `seen` m a pixel, the nearest to its middle first, at most `TRAIL_SEGS`. */
+  /** The segments (flat) in `view` seen at `seen` m a pixel, the nearest to its middle first, at most `TRAIL_SEGS`. (`view` is a plate's own rectangle, so no two views of a plate differ.) */
   private segmentsIn(view: Box, seen: number, blend: number): number[] {
     const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, found: { d: number; v: number[] }[] = [];
     for (const h of this.held.values()) {
@@ -182,7 +187,7 @@ export class TrailBook {
     const squares = [...this.held.entries()].sort((a, b) => a[0] - b[0]);
     this.put(squares.flatMap(([, h]) => h.paths));
     const sight = this.sight();
-    if (sight && this.showsIn([trails, kept?.trails ?? []], sight)) { this.version++; this.changed(); }
+    if (sight && this.showsIn([trails, kept?.trails ?? []], sight)) { this.version++; this.changed([k % w, Math.floor(k / w), (k % w) + 1, Math.floor(k / w) + 1]); }
   }
 
   /** Whether some segment of `sets` of trails lies in the view and is wide enough to show at its pixel. */

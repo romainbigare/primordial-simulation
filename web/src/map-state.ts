@@ -8,6 +8,7 @@ import { FieldWindow, MapLook } from './field-window';
 import { Land } from './land';
 import { LivePass } from './live-pass';
 import type { Fire } from './fire';
+import type { TrailBook } from './trail-book';
 import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
@@ -19,6 +20,7 @@ import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
 import type { PlateDrawing } from './plate-draw';
 import { Versions } from './map-version';
+import { Catchup } from './ground-catchup';
 import type { Job } from './map-jobs';
 import type { Plan } from './map-plan';
 import type { GpuLayer, GroundWindow, View } from './map-types';
@@ -45,6 +47,8 @@ export class MapState {
   readonly live = new LivePass();
   /** Fire on the live map (null: none drawn). */
   fire: Fire | null = null;
+  /** The trails the ground wears (null: none drawn). */
+  trails: TrailBook | null = null;
   overlay: ((ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number) => void) | null = null;
   /** A tool that paints with the pointer (god mode): told where a press of the main button starts (squares), true
    * takes the press and its drag in place of a pan; then told of each move and of the end. A second finger, or another
@@ -141,6 +145,8 @@ export class MapState {
   keyShare = 1;
   keysFor = -1;
   keyTimer = 0;
+  /** The squares the ground's events swept since the last catch-up (ground-catchup.ts). */
+  catchup = new Catchup();
   /** The light of the moving water (beat.ts), drawn over each plate that holds moving water. */
   beat = new Beat();
   /** The one timer of what moves in real time while the view and the world stand still, run by `betweenSoon`: the

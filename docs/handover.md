@@ -435,10 +435,15 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
    The depth shown follows the zoom (`levelsAt`), and two neighbouring depths mix by the scale alone (`MIX_BAND`), so a crown
    comes in as the fingers move and stops when they stop. A cell beside a softer one feathers over a few pixels fixed in the cell.
-3. **Versions.** A version is the world's frame, a keyframe's share of the blend to the frame before, and the look
-   (`map-version.ts`). The plates of a new version are drawn in the background; the screen shows the last version whole and
-   fades to the new one once every cell in view has a source of it at most one level too soft. Only a change of the world fades
-   (10.6).
+3. **Versions.** A version is the world's frame, a keyframe's share of the blend to the frame before, the look and the scene
+   time its fire stands at (`map-version.ts`). The plates of a new version are drawn in the background; the screen shows the last
+   version whole and fades to the new one once every cell in view has a source of it at most one level too soft. Only a change of
+   the world fades (10.6). A month's keyframe, a look and a **catch-up of the ground** are the same thing, a version: where an event
+   sweeps squares of the ground (a burn's front, a flood's felled trees) it tells them (`ground-catchup.ts`), and no oftener than
+   four times a second, nor than twice the time the card takes to draw a screenful of plates, and never while a version is being
+   drawn, a version begins for the merged squares alone: the plates under them are drawn again at its fire time, the others are
+   carried over (`PlateStore.carry`), and the screen switches whole by a short fade. An edit and a trail built stale the plates under
+   them at once, and no other event stales a plate.
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
    light of moving water, a ground tile's bands, a detail layer, a read, a program. The next is sent when the last has landed,
    with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time
@@ -595,7 +600,10 @@ seconds a real second by the gear's speed (`SCENE_SPEEDS`: 1, 8, 16, 24, 32). It
 and when the page is hidden or seen, so it never goes back or jumps, stands still while the page is hidden, and gives every
 reader at one moment one time. The tool's own moment (the brush, the heat under the finger, a meteor's fall, the flash, the
 shake, the storm cloud) stays on real time. The date waits only while a flood's course runs; a fire burns to its end over
-the frames of the months, so a frame of a month ends only the burns whose front is done (`Fire.still`).
+the frames of the months, so a frame of a month ends only the burns whose front is done (`Fire.still`). A plate reads a burn's
+front at the fire time of its version, never at the clock of its draw, so plates drawn at different moments of one version meet
+without a seam; the flames' layer reads it at the scene time now and lays a thin veil of char over the land the front crossed since,
+by the same arrival (`burn_by` in `lib/fire_burn.wgsl`: the plates' reach and the flames' differ only in the time they read).
 
 **The blend contract**, which each timed layer follows (the land's table, the rivers, the floods; later animals, people,
 settlements, fields):

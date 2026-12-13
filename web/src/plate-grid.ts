@@ -72,3 +72,11 @@ export function levelsAt(g: Grid, pxPerSquare: number): { fine: number; coarse: 
   const since = octaves - Math.ceil(octaves) + 1, t = Math.min(since / MIX_BAND, 1);
   return { fine, coarse: fine - 1, mix: 1 - t * t * (3 - 2 * t) };
 }
+
+/** The smallest box that holds the boxes `a` and `b` (null: none). */
+export function joinSquares(a: Squares | null, b: Squares | null): Squares | null {
+  return a && b ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : a ?? b;
+}
+
+/** Whether the boxes of squares `a` and `b` overlap. */
+export function overlaps(a: Squares, b: Squares): boolean { return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]; }

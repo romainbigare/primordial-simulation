@@ -14,6 +14,7 @@
 // which every WebGL2 card reads.
 import { Draw, Pass, Texture, Uniforms, notMade, type Gpu } from './gpu';
 import { between } from './between';
+import type { Squares } from './plate-grid';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 import type { CourseFrame, CourseView, FloodCourse } from './flood-course';
@@ -49,6 +50,7 @@ export class FloodLive implements LiveLayer {
   private stateData = new Float32Array(0);
   private moreData = new Uint16Array(0);
   private siltData = new Uint16Array(0);
+  private reached: Squares | null = null;
   /** What the state's textures hold now (null: to be written). */
   private written: { view: CourseView; ground: BoxGround; canopy: Float32Array } | null = null;
 
@@ -72,6 +74,16 @@ export class FloodLive implements LiveLayer {
     this.felled = { frame: f, box, cover, data };
     land.felling.set(this.felled, land.sampleM, f.time);
     return true;
+  }
+
+  /** The squares the course under way lies over, or the last that did (null: none yet): the ground it marks and the trees it breaks, for the ground's catch-up (ground-catchup.ts). */
+  box(): Squares | null {
+    const land = this.land, f = this.course.view()?.from;
+    if (land && f) {
+      const k = land.sampleM / land.tiles.map.cell_m;
+      this.reached = [Math.floor(f.first[0] * k), Math.floor(f.first[1] * k), Math.ceil((f.first[0] + f.w) * k), Math.ceil((f.first[1] + f.h) * k)];
+    }
+    return this.reached;
   }
 
   /** What the course under way does to the map's ground now, by the frame before the clock, as `fell` reads

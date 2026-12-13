@@ -60,3 +60,16 @@ test('stale marks the whole plates under a rectangle, and only those', () => {
   assert.ok(!store.fresh(at(1), 1, 0) && store.fresh(at(0), 1, 0));
   assert.equal(store.stale(g, null).length, 3);
 });
+
+test('carry makes the whole plates outside a rectangle the same plates of the next version, and they live as long as it does', () => {
+  const g = worldOf(32), store = storeOf(4), slots = fill(store, 3);
+  const [x0, y0, x1, y1] = P.squaresOfPlate(g, at(1));
+  store.carry(g, [x0 + 0.1, y0 + 0.1, x1 - 0.1, y1 - 0.1], 1, 2);
+  assert.equal(store.best(at(0), 2), slots[0]);
+  assert.equal(store.best(at(2), 2), slots[2]);
+  assert.equal(store.best(at(1), 2), null, 'the plate under the rectangle is drawn again');
+  assert.equal(store.best(at(0), 1), slots[0], 'the version before shows it as before');
+  store.retire(2);
+  assert.equal(store.best(at(0), 2), slots[0], 'retiring the version before gives up none of the carried');
+  assert.equal(store.best(at(1), 1), null);
+});

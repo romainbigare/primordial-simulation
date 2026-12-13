@@ -11,6 +11,7 @@ import { Fields } from './fields';
 import { MapLook } from './field-window';
 import { Land } from './land';
 import type { Fire } from './fire';
+import type { TrailBook } from './trail-book';
 import type { LivePass } from './live-pass';
 import { detailComing, detailLost, sendDetail } from './detail';
 import { Gesture } from './gesture';
@@ -19,7 +20,7 @@ import { cellsInView } from './plate-choice';
 import { type Squares, levelsAt, texelM } from './plate-grid';
 import { MapState } from './map-state';
 import { draw } from './map-frame';
-import { betweenSoon, waterLive } from './map-clock';
+import { betweenSoon, screenMs, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { MOVE_REST_MS, fit, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
@@ -96,6 +97,8 @@ export class MapView {
   get live(): LivePass { return this.st.live; }
   /** Fire on the live map (null: none drawn). */
   set fire(f: Fire | null) { this.st.fire = f; }
+  /** The trails the animals wear into the ground (null: none drawn). */
+  set trails(t: TrailBook | null) { this.st.trails = t; }
   set overlay(f: MapState['overlay']) { this.st.overlay = f; }
   /** A tool that paints with the pointer (god mode): see `MapState.paint`. */
   set paint(p: MapState['paint']) { this.st.paint = p; }
@@ -175,10 +178,7 @@ export class MapView {
   placeAt(x: number, y: number): [number, number] { return placeUnder(this.st, x, y); }
 
   /** The time the card takes to draw plates for the whole screen, ms (0: none timed). */
-  get screenMs(): number {
-    const st = this.st, g = st.grid;
-    return g ? st.budget.screenMs(levelsAt(g, st.cam.s * st.drawnDpr()).fine, st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
-  }
+  get screenMs(): number { return screenMs(this.st); }
 
   /** The metres a css pixel takes nearest at or below `mpp` at which the map shows plates texel for texel, so a picture of it
    * is not resampled (a drawn pixel takes a plate's texel, `MOST_DRAWN_PX` of them a css pixel on a dense screen). */
@@ -232,6 +232,12 @@ export class MapView {
     st.hurry = now ? under ?? [0, 0, st.w, st.h] : null;
     st.planDue = true;
     st.invalidate();
+  }
+
+  /** An event changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */
+  swept(under: Squares): void {
+    this.st.catchup.swept(under);
+    this.st.invalidate();
   }
 
   /** What a live layer needs changed (a course began, signs were laid): the map is composed, which asks every layer again, and the one timer looks at what is wanted of it. */

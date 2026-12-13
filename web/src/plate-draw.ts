@@ -95,7 +95,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   st.beat.release(d.slot);
   gpu.begin();
   const waiting: string[] = [];
-  if (st.land && st.layer) d.xs.forEach((_, c) => d.decisions.push(st.layer!.decide(gpu, coverView(st, d, c), moment.ms, waiting)));
+  if (st.land && st.layer) d.xs.forEach((_, c) => d.decisions.push(st.layer!.decide(gpu, coverView(st, d, c), waiting)));
   if (waiting.length) return false;
   if (d.decisions.some(m => m)) d.trees = arrays.takeTrees(d.slot, stamp);
   if (st.land?.watered(x0, y0, x1 - x0, y1 - y0, texelM(g, d.at.depth))) d.water = arrays.takeWater(d.slot, stamp);
@@ -129,7 +129,7 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   if (!dataReady(st, d.at)) return refused(BOOK.refused.data);
   if (!d.begun && !timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment))) return refused(BOOK.refused.begin);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
-  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, now: at.ms, moment: at }).end());
+  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at }).end());
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
   if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windNow() ?? null });
   d.rows += count;

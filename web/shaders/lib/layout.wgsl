@@ -53,6 +53,8 @@ const CAUSE_DROWNED = 3;
 const ANIMAL_LOOKUP_ACROSS = 256;
 // The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).
 const SHADOW_REACH = 2.4;
+// A burn of god mode's edge is ragged by this share of how far it reached (lib/fire_burn.wgsl, burns.ts `Burns.swept`).
+const BURN_RAGGED = 0.45;
 // The most segments of the trails the ground reads at once (lib/trail.wgsl).
 const TRAIL_SEGS = 64;
 // The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).

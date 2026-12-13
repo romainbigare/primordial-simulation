@@ -31,6 +31,7 @@
 // the picture never jumps. A hold of the world (a stroke of a tool) brings the blend to its end in a short time (`hurry`).
 
 import { REAL_WRAP_S } from './layout';
+import { scene } from './scene-clock';
 
 /** Seconds in a day: the world's time is in seconds. */
 export const DAY_S = 86400;
@@ -41,11 +42,12 @@ const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 10000;
 /** No keyframe comes sooner than this after the last, ms: a blend shorter than this many times its keyframes has fewer. */
 const KEY_LEAST_MS = 400;
 /** A keyframe comes in over the last in no less than this, ms. */
-const FADE_LEAST_MS = 220;
+export const FADE_LEAST_MS = 220;
 
 /** The clock at one moment: how far the picture stands between the frame before (0) and the latest (1), the world's
  * time shown, s, the page's real time, s, and the same real time in ms (what the flow's signs and the flames slide by). */
-export interface Moment { share: number; worldS: number; realS: number; ms: number }
+/** A moment of the page: the share between the last two frames, the world's time and the real time (wrapped, and ms) it stands at, and the scene time (ms) the fire stands at (a plate is drawn of its version's). */
+export interface Moment { share: number; worldS: number; realS: number; ms: number; fireMs: number }
 
 export class Between {
   /** How many frames arrived (`arrive`, `cut`): a timed layer turns its from and to states when it changes. */
@@ -89,18 +91,18 @@ export class Between {
 
   private moment(ms: number, own = false): Moment {
     const share = (own ? null : this.shown) ?? this.grown(ms);
-    return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
+    return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.of(ms) };
   }
 
-  /** The moment at `share` between the last two frames, at the real time now: what a plate of a version drawn at that share is drawn at. */
-  at(share: number): Moment {
+  /** The moment at `share` between the last two frames, at the real time now, its fire standing at the scene time `fireMs`: what a plate of a version drawn at that share is drawn at. */
+  at(share: number, fireMs: number): Moment {
     const ms = performance.now();
-    return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
+    return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs };
   }
 
   /** For a test: hold the page at `share` between the last two frames and at real time `ms` (null: let it run). */
   hold(share: number | null, ms = 0): void {
-    this.held = share === null ? null : { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms };
+    this.held = share === null ? null : { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.ms() };
   }
 
   /** Whether a test holds the page at a moment (`hold`). */

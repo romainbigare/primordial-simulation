@@ -4,9 +4,11 @@
 // by noise, its line wandering a little about the way the walk found, and its wear patchy along its length; it is drawn at least a
 // pixel wide each side, as faint as it is thin. Points are in metres from the map's north-west corner.
 
-// The trails in view the uniforms hold (`Fire.trails`, web/src/shader-consts.ts `TRAIL_SEGS`): the first vec4's x is how many; each
-// then takes two: a segment's ends (west, north, east, south), and its half width, m, the share of its cover trampled away,
-// its noise stream and the metres along its trail it starts at. `TRAIL_SEGS` of them are read at once.
+// The trails of the place drawn (web/src/trail-book.ts `binds`: the segments that lie in the plate's own rectangle): the first vec4's x
+// is how many; each then takes two: a segment's ends (west, north, east, south), and its half width, m, the share of its cover
+// trampled away, its noise stream and the metres along its trail it starts at. `TRAIL_SEGS` of them are read at once.
+struct Trails { segs: array<vec4f, 1 + 2 * TRAIL_SEGS> }
+@group(0) @binding(43) var<uniform> trails: Trails;
 // The line of a trail wanders `TRAIL_WANDER` of its half width either way, over `TRAIL_WANDER_M` half widths of its length (noise
 // stream `TRAIL_NOISE`); its half width varies by `TRAIL_WIDTH_VARY` of itself over `TRAIL_WIDTH_M` half widths.
 const TRAIL_WANDER = 1.6; const TRAIL_WANDER_M = 14.0; const TRAIL_WIDTH_VARY = 0.3; const TRAIL_WIDTH_M = 9.0; const TRAIL_NOISE = 301;
@@ -26,11 +28,11 @@ const TRAIL_CORE = vec2f(0.15, 0.55); const TRAIL_VERGE = vec2f(-1.0, 0.2);
 // z, its core and the lodged verge about it. The most of the trails in view, each as its line wanders and its edge breaks, and as
 // strong as the share of its cover that its passes trample away.
 fn trail_at(at: vec2f, e: f32) -> vec3f {
-  let count = min(i32(fire.trails[0].x), TRAIL_SEGS);
+  let count = min(i32(trails.segs[0].x), TRAIL_SEGS);
   var best = vec3f(0.0);
   for (var k = 0; k < count; k++) {
-    let a = fire.trails[1 + 2 * k];
-    let b = fire.trails[2 + 2 * k];
+    let a = trails.segs[1 + 2 * k];
+    let b = trails.segs[2 + 2 * k];
     // A trail narrower than two pixels is drawn two pixels wide, as faint as it is thin; under a tenth of a pixel it is not drawn.
     let shows = ease(0.1 * e, 0.5 * e, b.x);
     if (shows <= 0.0) { continue; }

@@ -9,6 +9,8 @@
 // share of a square, age and damage.
 
 import { scene } from './scene-clock';
+import { BURN_RAGGED } from './layout';
+import { type Squares, joinSquares } from './plate-grid';
 
 /** What a burn left glowing cools, its embers and its hot ground (an impact's floor): its heat, 1 when fresh, falls by
  * e^-(hours / `HOT_COOL_H`) of the world's time since its front played out (embers smoulder for hours; a melt sheet's
@@ -109,6 +111,12 @@ export class Burns {
   /** The burns kept, oldest first, no more than `BURNS`. */
   list: Burn[] = [];
 
+  /** The box of squares the newest burn lies on, on a map `w` squares across (`add`'s `shares`; null: none kept). */
+  newest(w: number): Squares | null {
+    const b = this.list[this.list.length - 1];
+    return b ? squaresBox([...b.squares.keys()], w) : null;
+  }
+
   /** A burn that took at `seeds` (m, at least one) in the low wind (`east`, `north`, m/s) while the world stands at its
    * month `month`, which burnt the share `shares` of each square's dry land, of a map `w` squares across of `cellM` m,
    * killing the share `crown` of the soft tissue standing there with flames `length` m long: it plays from now. (The
@@ -138,20 +146,41 @@ export class Burns {
   /** Whether burn `b`'s front has played out at `now` (scene ms) and its flames burnt on for `FLAME_BAND_S` s after. */
   private finished(b: Burn, now: number): boolean { return now - b.begun > b.ms + FLAME_BAND_S * 1000; }
 
+  /** How far burn `b`'s front has reached at scene time `ms`, m: its farthest reach by the share of its play that has run, past every
+   * square's once it has burnt out. The one reach of a time: a plate is drawn of it at its version's time, the flames at the time now. */
+  private reached(b: Burn, ms: number): number {
+    return b.over || this.finished(b, ms) ? PASSED_M : b.end * Math.min(Math.max((ms - b.begun) / b.ms, 0), 1);
+  }
+
+  /** The box of squares (on a map `w` squares across, of `cellM` m) on which burn `b`'s drawing changes as its front goes on from scene
+   * time `from` to `to`: the squares whose share is not yet taken at `from` and whose place its edge, ragged by `BURN_RAGGED` of its reach,
+   * has come near by `to`. Null: none. */
+  private swept(b: Burn, from: number, to: number, w: number, cellM: number): Squares | null {
+    const was = this.reached(b, from), is = Math.min(this.reached(b, to), b.end) * (1 + BURN_RAGGED), taken: number[] = [];
+    for (const [i, limit] of b.squares) {
+      if (limit > was && reachAt(b, ((i % w) + 0.5) * cellM, (Math.floor(i / w) + 0.5) * cellM) - cellM <= is) taken.push(i);
+    }
+    return squaresBox(taken, w);
+  }
+
   /** Whether the map is to be drawn anew at time `now` (scene ms) in the world's month `month` as a burn
-   * plays (at most `FRONT_FPS` times a second) or what it left glowing cools (`HOT_STEP`); and the burns that played out by
-   * now (their flames burn on `FLAME_BAND_S` s after their front's last step), which then stop. */
-  step(now: number, month: number): { redraw: boolean; ended: boolean } {
-    let redraw = false, ended = false;
+   * plays (at most `FRONT_FPS` times a second) or what it left glowing cools (`HOT_STEP`); the burns that played out by
+   * now (their flames burn on `FLAME_BAND_S` s after their front's last step), which then stop; and the box of squares (a map `w` squares
+   * across, of `cellM` m) the front's play since the last step changed on, all of a burn's that played out (null: none). */
+  step(now: number, month: number, w: number, cellM: number): { redraw: boolean; ended: boolean; swept: Squares | null } {
+    let redraw = false, ended = false, swept: Squares | null = null;
     for (const b of this.list) {
       const heat = this.heat(b, now, month);
       if (Math.abs(heat - b.shown) >= HOT_STEP || (heat === 0 && b.shown > 0)) { redraw = true; b.shown = heat; }
     }
     for (const b of this.list.filter(b => !b.over && now - b.drawn >= 1000 / FRONT_FPS)) {
-      redraw = true; b.drawn = now;
+      redraw = true;
+      const from = Math.max(b.drawn, b.begun);
+      b.drawn = now;
       if (this.finished(b, now)) { b.over = true; ended = true; }
+      swept = joinSquares(swept, b.over ? squaresBox([...b.squares.keys()], w) : this.swept(b, from, now, w, cellM));
     }
-    return { redraw, ended };
+    return { redraw, ended, swept };
   }
 
   /** The burns kept that still lie on some square of a map whose months since each square last burnt are `age`, in the
@@ -205,15 +234,14 @@ export class Burns {
    * burnt, the share of the soft tissue it killed and its flames' length (m); the count of its places, its flare
    * (`FLARE_MS`), how deep its flaming band is (m, `FLAME_BAND_S`, `FLAME_BAND_LENGTHS`) and how far about its places
    * the ground is hot (m, `add`); its places (m); and the heat of what it left glowing, its embers and hot ground
-   * (`heat`). With `forMarks`, the burns as the plants' marks read them: the flare 0 and the heat 1 (the marks read
+   * (`heat`), and how far it had reached at scene time `groundMs`, the time the plates shown were drawn at. With `forMarks`, the burns as the plants' marks read them: the flare 0 and the heat 1 (the marks read
    * neither, and both change at each frame), so the text of them changes only when what the marks read does. */
-  uniforms(now: number, month: number, forMarks = false): number[] {
+  uniforms(now: number, month: number, groundMs: number, forMarks = false): number[] {
     const out = new Array<number>(BURNS * BURN_VEC4S * 4).fill(0);
     this.list.forEach((b, k) => {
-      const reach = b.over ? PASSED_M : b.end * Math.min(Math.max((now - b.begun) / b.ms, 0), 1);
       const seeds = Array.from({ length: SEEDS }, (_, s) => b.seeds[s] ?? [0, 0]).flat();
       const flare = b.over || forMarks ? 0 : Math.exp(-Math.max(now - b.begun, 0) / FLARE_MS), band = Math.min((FLAME_BAND_S * b.end * 1000) / b.ms, FLAME_BAND_LENGTHS * b.length);
-      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, reach, this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, b.hot, ...seeds, forMarks ? 1 : this.heat(b, now, month), 0, 0, 0);
+      out.splice(k * BURN_VEC4S * 4, BURN_VEC4S * 4, ...b.way, b.ahead, b.breadth, this.reached(b, now), this.since(b, month), b.crown, b.length, b.seeds.length, flare, band, b.hot, ...seeds, forMarks ? 1 : this.heat(b, now, month), this.reached(b, groundMs), 0, 0);
     });
     return out;
   }
@@ -226,4 +254,11 @@ export class Burns {
   private holds(b: Burn, i: number, age: Float32Array, month: number): boolean {
     return age[i] <= this.since(b, month) + AGE_SLACK;
   }
+}
+
+/** The box of the squares `squares` of a map `w` squares across (null: none). */
+function squaresBox(squares: number[], w: number): Squares | null {
+  let box: Squares | null = null;
+  for (const i of squares) box = joinSquares(box, [i % w, Math.floor(i / w), (i % w) + 1, Math.floor(i / w) + 1]);
+  return box;
 }

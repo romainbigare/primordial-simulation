@@ -3,7 +3,7 @@
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, pyramid, type Screen } from './plate-choice';
-import { type Grid, type PlateAt, type Squares, gridOf, groundUnder, isBase, levelsAt, squaresOfPlate, texelM } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate, texelM } from './plate-grid';
 import { detailSide, sideFor } from './detail';
 import type { TileMeta } from './ground-types';
 import { type Motion2, type Want, wants } from './plate-queue';
@@ -83,12 +83,6 @@ function staleOf(st: MapState, version: number): PlateAt[] {
   return out;
 }
 
-/** Whether plate `p` lies under any of the squares `under`. */
-function touches(g: Grid, p: PlateAt, under: Squares): boolean {
-  const [x0, y0, x1, y1] = squaresOfPlate(g, p);
-  return x0 < under[2] && x1 > under[0] && y0 < under[3] && y1 > under[1];
-}
-
 /** Whether the ground the plate `p` reads is on the GPU (a map of a tape reads none). */
 function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return !st.land || groundUnder(g, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)); }
 
@@ -116,7 +110,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen, now: number): Plan {
       else if (v === versions.pending || !versions.pending || w.why === 'cover') queue.push({ ...w, version: v.id });
     }
   }
-  if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && touches(g, a.at, under)) - +!(b.why === 'asset' && touches(g, b.at, under))); }
+  if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   tiles?.want(groundKeys(g, sc, queue));
   return { sc, at: now, motion, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0 };
 }

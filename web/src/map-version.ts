@@ -1,5 +1,6 @@
 // The versions of the world the plates are drawn of: a version is the world's frame, the share of the blend between that frame
-// and the one before (a keyframe, between.ts) and the look. Plates of one version are all of one moment, so the screen is never
+// and the one before (a keyframe, between.ts), the look and the scene time its fire stands at (what the ground draws of a burn: a plate is a function of its place and its version).
+// A month's keyframe, a look and a catch-up of the ground (ground-catchup.ts) are all versions: a catch-up draws only the plates its swept squares lie under and carries the rest over. Plates of one version are all of one moment, so the screen is never
 // a patchwork of two months. A new version is drawn in the background while the screen shows the last whole; it is committed
 // once every cell in view has a source of it at most one level too soft, and a world change then comes in over the last by one
 // fade over the time to the next keyframe. A look, an edit and every other change that is not the world's own time shows at
@@ -8,8 +9,8 @@ import { schedule } from './schedule';
 import { between } from './between';
 
 /** One version: its number (they grow), the world's frames it is of (`between.frames`), the share of the blend it is drawn
- * at, the look, and when it began (performance.now, ms). */
-export interface Version { id: number; frames: number; share: number; look: string; at: number }
+ * at, the look, the scene time its fire stands at (ms) and when it began (performance.now, ms). */
+export interface Version { id: number; frames: number; share: number; look: string; fireMs: number; at: number }
 
 /** The longest the world's next frame waits for the map to show the last, ms (`Versions.shown`): a card too slow to commit
  * it in this time shows it when it can. */
@@ -35,10 +36,10 @@ export class Versions {
   /** The numbers of the versions alive: shown, pending, old. */
   alive(): number[] { return [this.shown, this.pending, this.old].filter((v): v is Version => v !== null).map(v => v.id); }
 
-  /** Begin drawing a version of the world's frames `frames` at `share` in `look`, which comes in over the last in `fadeMs`
+  /** Begin drawing a version of the world's frames `frames` at `share` in `look`, its fire standing at scene time `fireMs`, which comes in over the last in `fadeMs`
    * (0: at once). One begun before is let go: its plates are never shown. */
-  begin(frames: number, share: number, look: string, fadeMs: number): Version {
-    this.pending = { id: ++this.issued, frames, share, look, at: performance.now() };
+  begin(frames: number, share: number, look: string, fadeMs: number, fireMs: number): Version {
+    this.pending = { id: ++this.issued, frames, share, look, fireMs, at: performance.now() };
     this.fadeMs = fadeMs;
     return this.pending;
   }
