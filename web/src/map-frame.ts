@@ -90,7 +90,7 @@ export function draw(st: MapState): void {
   if (wrap) for (let x = ox + span; x < W; x += span) xs.push(x);
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  if (st.gpu && st.grid) plates(st, st.gpu, st.grid);
+  if (st.gpu && st.grid) timed(BOOK.frame.draw, () => plates(st, st.gpu!, st.grid!));
   st.overlay?.(ctx, ox, oy, s);
   if (st.globe) latitudeLines(st, ox, oy, xs.length * span);
   for (const [i, col] of [[st.pick, '#fff'], [st.hover, '#000']] as const) {

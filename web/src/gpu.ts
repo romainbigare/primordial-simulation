@@ -4,6 +4,7 @@
 // its uniforms, textures and samplers given by binding. The page holds its textures through `HeldGpu`, which fills
 // them again after a lost context.
 import { openWebGl2 } from './gpu-webgl2';
+import { BOOK, spend } from './cost';
 
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
@@ -293,9 +294,10 @@ export class HeldGpu implements Gpu {
 
   /** Send what was drawn, and watch that the card finishes it: one that has not within `STALL_MS` is said on the page. */
   submit(): void {
-    const back = this.back;
+    const back = this.back, began = performance.now();
     back.submit();
     const landed = back.done();
+    spend(BOOK.frame.submit, performance.now() - began);
     this.sent++;
     if (this.watching) return;
     this.watching = true; this.sent = 1;
