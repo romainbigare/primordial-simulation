@@ -138,6 +138,8 @@ export interface Gpu {
   maxLayers(): number;
   /** Send what was drawn to the GPU. */
   submit(): void;
+  /** How many sends the GPU has not finished (fences open): a card that is behind has several. */
+  inFlight(): number;
   /** A fence behind all that was sent so far: `landed` says once the GPU has finished it, as the fences are looked at
    * (`HeldGpu.tick`: once a frame, not by timers). */
   job(): { landed(): boolean };
@@ -214,12 +216,15 @@ export class HeldGpu implements Gpu {
   private sent = 0;
   private drawn = new Set<string>();
   /** The submits that took the page's thread long (the card was behind): when (performance.now), ms, the programs drawn since a frame last landed and the textures made and bound in this submit (the debug log reads them). */
-  readonly slow: { at: number; ms: number; drew: string[]; made: string[]; first: string[] }[] = [];
+  readonly slow: { at: number; ms: number; drew: string[]; made: string[]; first: string[]; calls: number; instances: Record<string, number>; flight: number }[] = [];
   /** The textures a draw bound or `touch` read so far, and the labels of those made since the last submit (`touch` read them) and of those a draw bound that no
    * touch had read (a slow submit names both). */
   private bound = new WeakSet<HeldTexture>();
   private made: string[] = [];
   private first: string[] = [];
+  /** The instances each program drew since the last submit (a draw of none says 1), and the draw calls then (`draws` at the last submit). */
+  private instances = new Map<string, number>();
+  private callsAt = 0;
   /** The textures made (or made again) that no draw has read since, and the texel they are read into (`touch`). */
   private untouched = new Set<HeldTexture>();
   private touched: Texture | null = null;
@@ -300,6 +305,9 @@ export class HeldGpu implements Gpu {
       draw: (name, d, blend) => {
         this.draws++;
         this.drawn.add(name);
+        const n = d.instances ?? 1, key = BOOK.instances[name];
+        this.instances.set(name, (this.instances.get(name) ?? 0) + n);
+        if (key) spend(key, n);
         const binds: Draw['binds'] = {};
         for (const [n, b] of Object.entries(d.binds)) {
           if (b instanceof HeldTexture && !this.bound.has(b)) { this.bound.add(b); this.first.push(b.label); }
@@ -320,6 +328,7 @@ export class HeldGpu implements Gpu {
   maxLayers(): number { return this.back.maxLayers(); }
   job(): { landed(): boolean } { return this.back.job(); }
   /** Look at every open fence once: called at the start of a frame. */
+  inFlight(): number { return this.back.inFlight(); }
   tick(): void { this.back.tick(); }
   done(): Promise<void> { return this.back.done(); }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }
@@ -331,13 +340,14 @@ export class HeldGpu implements Gpu {
 
   /** Send what was drawn, and watch that the card finishes it: one that has not within `STALL_MS` is said on the page. */
   submit(): void {
-    const back = this.back, began = performance.now();
+    const back = this.back, began = performance.now(), flight = back.inFlight();
+    spend(BOOK.frame.flight, flight);
     back.submit();
     const landed = back.done();
     const ms = performance.now() - began;
     spend(BOOK.frame.submit, ms);
-    if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn], made: [...this.made], first: [...this.first] });
-    this.made.length = 0; this.first.length = 0;
+    if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn], made: [...this.made], first: [...this.first], calls: this.draws - this.callsAt, instances: Object.fromEntries(this.instances), flight });
+    this.made.length = 0; this.first.length = 0; this.instances.clear(); this.callsAt = this.draws;
     this.sent++;
     if (this.watching) return;
     this.watching = true; this.sent = 1;

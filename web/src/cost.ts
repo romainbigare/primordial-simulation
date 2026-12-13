@@ -32,8 +32,10 @@ export const BOOK = {
   stepParts: { table: 'step table ms', both: 'step table both ms', make: 'step cover make ms', copy: 'step cover copy ms', lay: 'step cover lay ms', half: 'step cover half ms', takers: 'step takers ms' },
   /** ms of the page's thread in the parts of lighting a plate's water (beat.ts `light`): the bindings' making (the wind's texture), the timer's making, the scratch texture's making, the still draws, the copy into the plate's layer. */
   beatParts: { binds: 'beat binds ms', timer: 'beat timer ms', scratch: 'beat scratch ms', still: 'beat still ms', copy: 'beat copy ms' },
-  /** ms of the page's thread in the map's draw of a frame whole, and in the sends of the frame to the card (`HeldGpu.submit`: where a card that is busy makes the thread wait). */
-  frame: { draw: 'map draw ms', submit: 'gpu submit ms' },
+  /** ms of the page's thread in the map's draw of a frame whole, and in the sends of the frame to the card (`HeldGpu.submit`: where a card that is busy makes the thread wait), and the sends the card had not finished when a frame was sent (a count a frame). */
+  frame: { draw: 'map draw ms', submit: 'gpu submit ms', flight: 'frames in flight' },
+  /** The instances the live layer's programs and the plates drew (counts; HeldGpu.pass). */
+  instances: { plates: 'plates instances', members: 'members instances', signs: 'signs instances' } as Record<string, string>,
   /** What a ground job writes for the first time (counts): a tile's first band, a layer of the atlases not written since they were made, a depth of tile not written before. */
   groundFirst: { band: 'ground first band', layer: 'ground first layer', depth: 'ground first depth' },
   /** The work the jobs held, by kind of job that has a size (pixels of plates and of the beat, bytes of ground and detail). */

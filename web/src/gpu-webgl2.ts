@@ -225,6 +225,8 @@ class WebGl2 implements Back {
     return { landed: () => fence.landed };
   }
 
+  inFlight(): number { return this.fences.length; }
+
   done(): Promise<void> {
     const fence = this.send();
     return new Promise(resolve => (fence.landed ? resolve() : fence.waiting.push(resolve)));
