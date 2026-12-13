@@ -1,10 +1,11 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
-import { Back, Box, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader } from './gpu';
+import { Back, Box, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
+import { spend } from './cost';
 
 /** The extension that times what the card does (EXT_disjoint_timer_query_webgl2): a query of the time elapsed, and
  * whether a timing was disturbed (the card's clock jumped: its results mean nothing). */
@@ -61,7 +62,7 @@ class WebGl2 implements Back {
   private formats: Record<Format, [number, number, number]>;
 
   constructor(private gl: WebGL2RenderingContext, private canvas: HTMLCanvasElement, restored: () => void) {
-    this.programs = new ProgramLinker(gl);
+    this.programs = new ProgramLinker(gl, name => this.firstDraw(name));
     this.timerExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') as Timer | null;
     this.formats = { rgba8unorm: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], 'rgba8unorm-srgb': [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba32float: [gl.RGBA32F, gl.RGBA, gl.FLOAT], rgba16float: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], rg16float: [gl.RG16F, gl.RG, gl.HALF_FLOAT], r16float: [gl.R16F, gl.RED, gl.HALF_FLOAT] };
     this.setUp();
@@ -69,7 +70,7 @@ class WebGl2 implements Back {
     // the card, which the browser drops the context for) is seen.
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.programs.clear(); this.buffers = []; this.framebuffers.clear();
+      this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear();
       this.setUp();
       restored();
     });
@@ -224,6 +225,8 @@ class WebGl2 implements Back {
     return { landed: () => fence.landed };
   }
 
+  inFlight(): number { return this.fences.length; }
+
   done(): Promise<void> {
     const fence = this.send();
     return new Promise(resolve => (fence.landed ? resolve() : fence.waiting.push(resolve)));
@@ -328,6 +331,41 @@ class WebGl2 implements Back {
     return out;
   }
 
+  /** The textures a program drawn once to be warmed reads (one of each kind, 1 x 1 texels), and the textures it draws into, by format and outputs. */
+  private blank: { flat: WebGl2Texture; array: WebGl2Texture } | null = null;
+  private warmTargets = new Map<string, WebGl2Texture[]>();
+
+  /** Draw program `name` once into a texture of each format the page draws into (`WARM_TARGETS`), with and without blending, and a texel big: the browser makes the
+   * state a program is drawn with in a given target at its first draw, not when it links, and a draw that waits for that stops the page where it is not expected (a
+   * gesture). The program reads blank textures, and its uniform blocks hold zeros. */
+  private firstDraw(name: string): void {
+    const gl = this.gl, p = programs()[name], began = performance.now();
+    if (gl.isContextLost() || !p) return;
+    const prog = this.programs.link(name).prog, binds: Draw['binds'] = {};
+    this.blank ??= { flat: this.texture('blank', 1, 1, 'rgba8unorm') as WebGl2Texture, array: this.texture('blank', 1, 1, 'rgba8unorm', 2) as WebGl2Texture };
+    for (const [glName, b] of Object.entries(p.binds)) {
+      if ('uniform' in b) {
+        const k = gl.getUniformBlockIndex(prog, glName);
+        if (k !== gl.INVALID_INDEX) binds[b.uniform[1]] = new ArrayBuffer(gl.getActiveUniformBlockParameter(prog, k, gl.UNIFORM_BLOCK_DATA_SIZE) as number);
+      } else {
+        binds[b.texture[1]] = new RegExp(`sampler2DArray\\s+${glName}\\b`).test(p.fragment) ? this.blank.array : this.blank.flat;
+        if (b.sampler) binds[b.sampler[1]] = 'mip';
+      }
+    }
+    const instances = p.vertex.includes('gl_InstanceID') ? 1 : undefined;
+    for (const format of WARM_TARGETS) {
+      const key = `${format}x${p.targets}`;
+      let targets = this.warmTargets.get(key);
+      if (!targets) { targets = Array.from({ length: p.targets }, () => this.texture('warm', 1, 1, format, 1, 1, true) as WebGl2Texture); this.warmTargets.set(key, targets); }
+      for (const blend of [false, true]) {
+        const pass = this.pass(targets);
+        pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, blend);
+        pass.end();
+      }
+    }
+    spend('programs', performance.now() - began);
+  }
+
   /** Bind `data` as the uniform block of binding `n` (none: no program reads a uniform block there). */
   private uniform(n: number, data: ArrayBufferView | ArrayBuffer): void {
     const gl = this.gl, slot = this.programs.slot(n);
@@ -338,6 +376,8 @@ class WebGl2 implements Back {
   }
 }
 
+/** The formats of the textures the page draws into besides the canvas (rgba8: the plates, the marks, the fire; sRGB: the meteor's clouds): a program warmed is drawn into each. */
+const WARM_TARGETS: Format[] = ['rgba8unorm', 'rgba8unorm-srgb'];
 /** How long a page that draws no frames (a hidden one) waits to look at its fences, ms. */
 const HIDDEN_LOOK_MS = 250;
 /** Nanoseconds in a millisecond (the card's timer counts nanoseconds). */

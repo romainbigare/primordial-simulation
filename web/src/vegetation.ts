@@ -7,7 +7,8 @@
 import { World } from './data';
 import type { Kinds } from './canopy';
 import { CoverMaker } from './cover-made';
-import type { Steps } from './month-stage';
+import { part, type Steps } from './month-stage';
+import { BOOK } from './cost';
 import type { CellTable } from './cell-table';
 import { cooling } from './style';
 import { CoverMarks, MarkSet, Marks } from './textures';
@@ -51,7 +52,7 @@ export class Vegetation implements GpuLayer {
     const t = w?.meta.tiles;
     if (!w || !table || !t) return { map: null, read: yield* this.marks.steps(null) };
     const m = w.meta, falling = cooling(m.frames[0].year, (m.lat_north + m.lat_south) / 2);
-    return { map: { w: m.w, h: m.h, cellM: m.cell_m }, read: yield* this.marks.steps(yield* this.maker.steps(m.w, m.h, table, t.kind_row, t.walls, falling)) };
+    return { map: { w: m.w, h: m.h, cellM: m.cell_m }, read: yield* this.marks.steps(yield* part(BOOK.stepParts.make, this.maker.steps(m.w, m.h, table, t.kind_row, t.walls, falling))) };
   }
 
   /** Read the cover from what `steps` made. */

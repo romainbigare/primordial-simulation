@@ -37,7 +37,7 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
  * over it, the animals, the signs over them, the moving water's light), made from the page's start in this order, one a job,
  * while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
  * meanwhile). The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'plate_copy', 'lines', 'signs'];
+const LIVE_PROGRAMS = ['backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'plate_copy', 'touch_layers', 'lines', 'signs'];
 
 export class MapView {
   private readonly st: MapState;

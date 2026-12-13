@@ -6,7 +6,7 @@
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
 import { BOOK, timed } from './cost';
-import type { Steps } from './month-stage';
+import { part, type Steps } from './month-stage';
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { Kinds, half, patchLayer } from './canopy';
 import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST } from './lattices';
@@ -106,9 +106,10 @@ export class CoverMarks {
     const list = squares.list(), spare = this.spare;
     let rows: [number, number] | null = [0, -1], halves: Uint16Array | null = null;
     if (k) {
-      spare.copyFrom(this.laid);
-      rows = yield* spare.lay(before, k, list);
-      halves = yield* this.halve(k, list, turned);
+      timed(BOOK.stepParts.copy, () => spare.copyFrom(this.laid));
+      yield k.w * k.h;
+      rows = yield* part(BOOK.stepParts.lay, spare.lay(before, k, list));
+      halves = yield* part(BOOK.stepParts.half, this.halve(k, list, turned));
     }
     return () => {
       if (turned) { this.before = this.kinds; this.period.clear(); }
@@ -128,6 +129,7 @@ export class CoverMarks {
     const whole = this.sparse?.length === 2 * d.length ? this.sparse : new Uint16Array(2 * d.length);
     if (fresh) whole.set(was!);
     if (fresh && turned) whole.copyWithin(d.length, 0, d.length);
+    yield w;
     const each = (i: number) => { for (let l = 0; l < layers; l++) for (let c = 0; c < 4; c++) whole[4 * (l * w + i) + c] = half(d[4 * (l * w + i) + c]); };
     if (!fresh || squares === null) for (let i = 0; i < w; i++) { each(i); if (i % HALF_SQUARES_A_STEP === 0) yield 1; }
     else for (let j = 0; j < squares.length; j++) { each(squares[j]); if (j % HALF_SQUARES_A_STEP === 0) yield 1; }

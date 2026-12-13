@@ -6,6 +6,7 @@ import type { SlotLife } from './walk/walk-types';
 import { herdSize } from './walk/walk-kinds';
 import { TakerKill, assignKills, split } from './kills';
 import type { Moves, WayIndex } from './way-index';
+import type { Steps } from './month-stage';
 import { HERD_CELL, HERD_CELL_WORDS, HERD_FLOW, HERD_FLOW_WORDS, HERD_KILL, HERD_KILL_WORDS, HERD_SLOT, HERD_SLOT_WORDS } from './layout';
 
 /** The cell `cell` of the map, its edges in squares, and its slots of takers. */
@@ -99,8 +100,8 @@ export const rowKey = (cell: number, slot: number, root: number) => `${cell}:${s
 /** The slots of the squares of a map `w` x `h` squares of `cellM` m that holds `slots` slots a square, from the takers before the
  * gap (`before`: none where the world is shown at once) and after it (`after`), the kills of the month `month` and the ways of the last years `ways`. A slot that
  * changed its kind in the gap takes a row of its own. A cell's members are split over its squares one by one: the first that came
- * are the first born, the first that went the first to die, then those that are killed. */
-export function slotTable(before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, ways: WayIndex): SlotTable {
+ * are the first born, the first that went the first to die, then those that are killed. Made in steps, a cell each (a step yields its squares). */
+export function* slotTable(before: TakerCell[] | null, after: Takers, w: number, slots: number, month: number, cellM: number, ways: WayIndex): Steps<SlotTable> {
   const inBefore = new Map((before ?? []).map(c => [c.cell, c]));
   const inAfter = new Map(after.cells.map(c => [c.cell, c]));
   const killsOf = new Map<number, TakerKill[]>();
@@ -147,6 +148,7 @@ export function slotTable(before: TakerCell[] | null, after: Takers, w: number, 
         out.bySquare.set(at, [...(out.bySquare.get(at) ?? []), slot]);
       }
     }
+    yield squares;
   }
   return out;
 }

@@ -160,7 +160,7 @@ function lib() {
   };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
   D.run = spec => {
-    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], jobs: [], fences: [], book: [] };
+    const L = { t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], jobs: [], fences: [], book: [] };
     const long = [];
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
     const rect = rectOf(), t0 = performance.now(), epoch = Date.now(), months0 = e.between.frames;
@@ -197,7 +197,7 @@ function lib() {
       if (composed !== readAt) { read = e.reads(); readAt = composed; }
       L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread);
       const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
-      L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); L.live.push(st.live.waiting.join('+')); }
+      L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); L.live.push(st.live.waiting.join('+')); L.unlaid.push(st.live.waiting.includes('signs laid out') ? e.unlaid() : ''); }
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }; return; }
       requestAnimationFrame(frame);
@@ -320,7 +320,7 @@ function stats(L, ranges) {
     over: Object.fromEntries(GAPS.map(g => [`gap>${g}`, gaps.filter(x => x > g).length])),
     composedFrames: composedAt.reduce((n, c) => n + c.length, 0), composedFps: composedAt.reduce((n, c) => n + c.length, 0) / seconds, worstComposedGapMs: Math.max(0, ...composedGaps),
     framesUncovered: unc.filter(x => x > 0).length, uncoveredPxMost: Math.max(0, ...unc),
-    softShare: L.soft.map(col => mean(idx.map(i => col[i]))), settledShare: share(at('set')), unsettledBy: mostOf(at('why')), liveWaitsFor: mostOf(at('live')),
+    softShare: L.soft.map(col => mean(idx.map(i => col[i]))), settledShare: share(at('set')), unsettledBy: mostOf(at('why')), liveWaitsFor: mostOf(at('live')), signsNotLaid: mostOf(at('unlaid')),
     jobsPerS: delta('jobs') / seconds, fencesPerFrame: idx.length ? delta('fences') / idx.length : 0,
   };
 }
@@ -476,7 +476,7 @@ async function main() {
 
 /** The names of the columns of the log's `book` (page.mjs `book`): jobs sent by kind (cost.ts `BOOK.jobs`), then ms of composing
  * ms of making programs on the page's thread, then the ms the thread spent making and sending a job of each kind (cost.ts `BOOK.sendMs`), then the work the jobs held (`BOOK.units`), then the ms of the parts of drawing a plate (`BOOK.plateParts`), then what a ground job wrote for the first time (`BOOK.groundFirst`), then the ms of the parts of a draw of the live map's bindings (`BOOK.landParts`), then the frames a plate in hand was refused and why (`BOOK.refused`), then the ms of a month's frame, whole and by parts (`BOOK.month`). */
-const BOOK_COLUMNS = ['plate', 'ground', 'detail', 'readback', 'program', 'beat', 'compose ms', 'programs ms', 'send plate ms', 'send ground ms', 'send detail ms', 'send readback ms', 'send program ms', 'send beat ms', 'plate px', 'ground bytes', 'detail bytes', 'beat px', 'month squares', 'plate begin ms', 'plate page ms', 'plate ground ms', 'plate cover ms', 'ground first band', 'ground first layer', 'ground first depth', 'land table ms', 'land flows ms', 'land rock ms', 'land wind ms', 'land felling ms', 'land fire ms', 'land under ms', 'plate refused programs', 'plate refused data', 'plate refused begin', 'world frames', 'month steps ms', 'month land ms', 'month tiles ms', 'month cover ms', 'month creatures ms', 'month herds ms', 'month treks ms', 'month cover write ms', 'month flows build ms', 'month flood build ms', 'map draw ms', 'gpu submit ms', 'beat timer ms', 'beat scratch ms', 'beat still ms', 'beat copy ms'];
+const BOOK_COLUMNS = ['plate', 'ground', 'detail', 'readback', 'program', 'beat', 'compose ms', 'programs ms', 'send plate ms', 'send ground ms', 'send detail ms', 'send readback ms', 'send program ms', 'send beat ms', 'plate px', 'ground bytes', 'detail bytes', 'beat px', 'month squares', 'plate begin ms', 'plate page ms', 'plate ground ms', 'plate cover ms', 'ground first band', 'ground first layer', 'ground first depth', 'land table ms', 'land flows ms', 'land rock ms', 'land wind ms', 'land felling ms', 'land fire ms', 'land under ms', 'plate refused programs', 'plate refused data', 'plate refused begin', 'world frames', 'month steps ms', 'month land ms', 'month tiles ms', 'month cover ms', 'month creatures ms', 'month herds ms', 'month treks ms', 'month cover write ms', 'month flows build ms', 'month flood build ms', 'map draw ms', 'gpu submit ms','frames in flight', 'beat binds ms', 'beat timer ms', 'beat scratch ms', 'beat still ms', 'beat copy ms', 'step table ms', 'step table both ms', 'step cover make ms', 'step cover copy ms', 'step cover lay ms', 'step cover half ms','step takers ms','draw calls','plates instances','members instances','signs instances'];
 /** How many of the longest frame gaps the report names, each with what the page did between its two frames. */
 const GAPS_NAMED = 8;
 
@@ -529,10 +529,10 @@ function analyse(out, summary) {
   for (const [key, sc] of Object.entries(summary.scripts)) {
     lines.push(`script ${key}: ${sc.about}`, `  view settled at start: ${sc.settledAtStart}; pointer events ${sc.pointerEvents}${sc.months === undefined ? '' : `; months played ${sc.months}`}; worst timer lateness ${f(sc.worstTimerLateMs, 0)} ms`);
     for (const [n, p] of [['whole', sc.whole], ['moving', sc.moving], ['at rest', sc.rest], ...Object.entries(sc.phases)]) {
-      lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%${p.unsettledBy ? ` (waits for: ${p.unsettledBy})` : ''}${p.liveWaitsFor ? `; live layer waits for ${p.liveWaitsFor}` : ''}; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
+      lines.push(`  ${n.padEnd(11)} ${f(p.fps)} fps, ${p.frames} frames, worst gap ${f(p.worstGapMs, 0)} ms, gaps >50/100/250/500: ${GAPS.map(g => p.over[`gap>${g}`]).join('/')}; composed ${f(p.composedFps)} fps, worst gap between ${f(p.worstComposedGapMs, 0)} ms; uncovered in ${p.framesUncovered} frames (most ${p.uncoveredPxMost} px); soft 0/1/2/3+ levels ${p.softShare.map(v => f(100 * v, 0)).join('/')} %; settled ${f(100 * p.settledShare, 0)}%${p.unsettledBy ? ` (waits for: ${p.unsettledBy})` : ''}${p.liveWaitsFor ? `; live layer waits for ${p.liveWaitsFor}` : ''}${p.signsNotLaid ? `; signs not laid: ${p.signsNotLaid}` : ''}; jobs ${f(p.jobsPerS)} a s, fences ${f(p.fencesPerFrame, 2)} a frame`);
     }
     for (const g of sc.worstGaps ?? []) lines.push(`  gap ${f(g.ms, 0)} ms at ${f(g.at / 1000, 2)} s: ${g.what || 'no job, compose or program'}`);
-    for (const s of sc.slowSubmits ?? []) lines.push(`  slow submit ${f(s.ms, 0)} ms at ${f(s.at, 0)}: drew ${s.drew.join(', ') || 'none'}`);
+    for (const s of sc.slowSubmits ?? []) lines.push(`  slow submit ${f(s.ms, 0)} ms at ${f(s.at, 0)}: drew ${s.drew.join(', ') || 'none'}; ${s.calls} draw calls, instances ${Object.entries(s.instances).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}; ${s.flight} frames in flight; textures made in it: ${s.made.join(', ') || 'none'}; first bound without a touch: ${s.first.join(', ') || 'none'}`);
     if (sc.longTasks) lines.push(`  long tasks: ${sc.longTasks.length}, longest ${f(Math.max(...sc.longTasks.map(x => x[1])), 0)} ms`);
     lines.push('  screenshots (index, time s, phase, sea share %, blue band % of width):');
     for (const s of shots.filter(x => x.script === key)) lines.push(`    #${shots.indexOf(s) + 1} ${f(s.at)} s ${s.phase}: sea ${f(100 * s.sea)}%, band ${f(100 * s.band, 0)}%`);

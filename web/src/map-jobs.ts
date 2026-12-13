@@ -53,15 +53,12 @@ function sentJob(st: MapState, gpu: HeldGpu, began: number, kind: JobKind, whole
   return { kind, fence, frame: st.frames, whole, cost };
 }
 
-/** Make the squares of the month's frame the budget allows, at the frame's start (month-stage.ts): the page thread's time for them is the cost learned. */
+/** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
 export function monthStep(st: MapState): void {
   if (!st.month.running()) return;
-  const asked = st.budget.units('month', 0, moving(st)), began = performance.now(), units = st.month.run(asked);
-  if (units === 0) return;
-  const sent = st.budget.sent('month', 0, units, asked, moving(st), began);
-  sent.thread = performance.now() - began;
-  spend(BOOK.units.month, units); spend(BOOK.month.steps, sent.thread);
-  st.budget.landed(sent, began);
+  const began = performance.now(), squares = st.month.run(st.budget.targetMs(moving(st)));
+  if (squares === 0) return;
+  spend(BOOK.units.month, squares); spend(BOOK.month.steps, performance.now() - began);
   st.invalidate();
 }
 

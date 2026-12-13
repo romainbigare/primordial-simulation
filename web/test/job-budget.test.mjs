@@ -132,11 +132,8 @@ test('a cap holds for every work, not bytes only', () => {
   assert.ok(b.units('plate', 10, true) < big, 'six quick jobs are short of the size that overran');
 });
 
-test("the squares of a month's frame start at 16, double while quick and shrink to the target where they took long", () => {
-  const b = steady(), floor = b.units('month', 0, true);
-  assert.equal(floor, 16);
-  run(b, 'month', 0, true, 1000, 0.5);
-  assert.equal(b.units('month', 0, true), 32);
-  run(b, 'month', 0, true, 2000, 40);
-  assert.ok(b.units('month', 0, true) <= 32 * 4 / 40 + 16, 'forty ms for four holds a tenth, but not under the floor');
+test('the targets of the page thread are the budget\'s: four ms while moving, ten at rest', () => {
+  const b = steady();
+  assert.equal(b.targetMs(true), 4);
+  assert.equal(b.targetMs(false), 10);
 });

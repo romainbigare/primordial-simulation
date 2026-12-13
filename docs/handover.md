@@ -423,6 +423,49 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
   into colours. The page decides what counts as sea, river or forest; the core never does.
 - The page never waits for the card, and the world never waits for a picture.
 
+**The map's streaming** (the slow layer: ground, plants, snow and soil; `web/src/map*.ts`, `plate-*.ts`). One system, in six ideas.
+
+1. **Plates.** The slow layer is drawn into plates: pictures of 256 texels (258 with the gutter of the world drawn round them) of
+   a square of the world, in the quadtree of the ground's own tiles (`plate-grid.ts`: plate `(depth, x, y)` covers the squares of
+   ground tile `(depth, x, y)`). They live in the layers of arrays made once (colour, the trees' depth, the water's two motion
+   arrays: `plate-arrays.ts`); `plate-store.ts` says which layer holds which plate, of which version and with which assets, and
+   which plates to give up. A plate is a function of its place, its version and its assets alone, so it is drawn once and kept.
+   The first depths are pinned for ever; the plates in view and their ancestors are pinned while shown.
+2. **The screen is composed from resident plates only**, every frame, in two instanced draws (`plate-compose.ts`): each cell shows
+   its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
+   The depth shown follows the zoom (`levelsAt`), and two neighbouring depths mix by the scale alone (`MIX_BAND`), so a crown
+   comes in as the fingers move and stops when they stop. A cell beside a softer one feathers over a few pixels fixed in the cell.
+3. **Versions.** A version is the world's frame, a keyframe's share of the blend to the frame before, and the look
+   (`map-version.ts`). The plates of a new version are drawn in the background; the screen shows the last version whole and
+   fades to the new one once every cell in view has a source of it at most one level too soft. Only a change of the world fades
+   (10.6).
+4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
+   light of moving water, a ground tile's bands, a detail layer, a read, a program. The next is sent when the last has landed,
+   with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time
+   from its send to the frame its fence was first seen signalled, less a frame's period, a unit cost (pixels, bytes) kept for
+   each work, depth and mode; the next job holds what the target time allows (4 ms while the view moves, 10 ms at rest). A step
+   of the page's thread is timed exactly and learns nothing: it runs until the time spent this frame reaches the same target.
+   `docs/costs.md` has the rules and numbers.
+5. **A month of the live world is made in steps** (`month-stage.ts`), aside, and published whole. The cover's kinds, their
+   laying against the frame before, the land's table and the animals' slots are generators that yield where they may stop;
+   the stage runs them to the target's deadline each frame, and when they are whole the cover, the land and the things are swapped
+   in together in a frame of their own. The screen shows the month before until then, and no version begins meanwhile.
+   Nothing in a publish is more than a swap.
+6. **Warm means link, first draw and first read.** A program made ahead is linked, and drawn once into 1 x 1 targets of each
+   format the page draws into, with and without blending; a texture is read once, by a tiny draw, when it is made. The card
+   finishes a program's state for a target at its first draw, and moves a texture to itself at its first read; neither may fall in
+   a gesture (`gpu-webgl2.ts` `firstDraw`, `gpu.ts` `HeldGpu.touch`). The programs of the live map are made while the world is
+   made, and the map is not settled until they are.
+
+**`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
+shown and with the assets it needs, no version is pending, no fade runs, no month is being made, no job of plates, ground or
+detail is in flight, no program is being made, and no read is asked. The loading screen, the picture tool, the gauges and the
+device report read it by its names. What lives in real time (the light of moving water, the animals, the fires) keeps the map
+composing and is no part of it.
+
+The live layer (water, fire, animals, signs, lines: 10.9) is drawn over the plates at every composed frame, on its own clock.
+
+
 ---
 
 ## 9. Later stages: from the history to things a player understands
@@ -593,9 +636,7 @@ fire (the scar, the ash, the cured leaves, the flames' share). A mark that stand
 appears or goes at the time its own draw falls under the chance of the kind (a place seeded by the mark, not by the
 square), the chance being the blended one.
 
-**Keyframes and versions.** The slow layer is drawn into **plates** (pictures of 256 texels of a square of the world, in a
-quadtree of levels, kept in the layers of one texture array, `web/src/plate-store.ts`), and the screen is composed from them
-in one instanced draw every frame (`web/src/plate-compose.ts`). Where a cell lies beside a cell that shows a softer source, it feathers into its own plate's ancestor of that softness over the last `PLATE_EDGE_PX` px of that side (`plate-choice.ts` `feathered`, `plates.wgsl`): a sharp plate meets a soft one by a short ramp fixed in the cell, never one that changes with time, and a plate that comes in shows whole at once. A plate is drawn of a **version**: the world's frame, the
+**Keyframes and versions.** A plate is drawn of a **version** (8.5): the world's frame, the
 share of the blend between it and the frame before (a keyframe) and the look (`web/src/map-version.ts`). While the world's
 frames blend there are up to six keyframes of the blend (shares 1/n, 2/n ... 1), as many as take the card a quarter of
 the blend's time (`MapView.keyCount`, from the time a plate's pixels took). The plates of a new version are drawn in the
