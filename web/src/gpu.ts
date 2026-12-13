@@ -212,8 +212,11 @@ export class HeldGpu implements Gpu {
   private watching = false;
   private sent = 0;
   private drawn = new Set<string>();
-  /** The submits that took the page's thread long (the card was behind): when (performance.now), ms and the programs drawn since a frame last landed (the debug log reads them). */
-  readonly slow: { at: number; ms: number; drew: string[] }[] = [];
+  /** The submits that took the page's thread long (the card was behind): when (performance.now), ms, the programs drawn since a frame last landed and the textures this submit drew with for the first time (the debug log reads them). */
+  readonly slow: { at: number; ms: number; drew: string[]; first: string[] }[] = [];
+  /** The textures a draw bound so far, and the labels of those bound for the first time since the last submit (a slow submit names them). */
+  private bound = new WeakSet<HeldTexture>();
+  private first: string[] = [];
   private finished = 0;
   private lastMs = 0;
   private drewDone = new Set<string>();
@@ -272,7 +275,10 @@ export class HeldGpu implements Gpu {
         this.draws++;
         this.drawn.add(name);
         const binds: Draw['binds'] = {};
-        for (const [n, b] of Object.entries(d.binds)) binds[+n] = b instanceof HeldTexture ? b.inner : b;
+        for (const [n, b] of Object.entries(d.binds)) {
+          if (b instanceof HeldTexture && !this.bound.has(b)) { this.bound.add(b); this.first.push(b.label); }
+          binds[+n] = b instanceof HeldTexture ? b.inner : b;
+        }
         p.draw(name, { ...d, binds }, blend);
       },
       end: () => p.end(),
@@ -304,7 +310,8 @@ export class HeldGpu implements Gpu {
     const landed = back.done();
     const ms = performance.now() - began;
     spend(BOOK.frame.submit, ms);
-    if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn] });
+    if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn], first: [...this.first] });
+    this.first.length = 0;
     this.sent++;
     if (this.watching) return;
     this.watching = true; this.sent = 1;
