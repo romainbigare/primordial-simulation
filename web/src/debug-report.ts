@@ -51,7 +51,7 @@ Kinds:
   draw_calls (GL draw calls a composed frame); uncovered_px (the most screen pixels with no plate under them; must be
   0) and soft_share (the share of the screen shown from a plate 0, 1, 2 and 3 or more levels softer than asked) and
   settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name); jobs (sent a second by kind: plate, ground, detail, readback,
-  program, beat), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
+  beat, animals), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
   card gives), slice_px (plate pixels the next job is sized to), plate_mpx_s (megapixels of plates drawn a second),
   ms_per_mp ([depth, ms] a megapixel by depth); queue (plates wanted, by reason: cover, view, ahead, ring, asset),
   waiting_for_ground (plates that wait for the ground's tiles); store (held, pinned, evicted a second, lit: plates of
