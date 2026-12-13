@@ -207,7 +207,17 @@ other picture's 3 x 3 pixels round it, and the other's outside this one's. A fra
 share of the screen one plate of the finest depth takes, worked out at each frame: a plate is the smallest fault the map makes. The worst frames are kept
 (small frame beside the plates' view), with the first one checked.
 
-**The scripts** (`--scripts load,a,b,c,e,r`; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
+**The level check** (same module) sees a plate whose own picture is wrong. Each time a plate becomes whole, its picture halved to its parent's texel size is
+compared with the parent's quarter, both of one version (`LEVEL_QUEUE` plates wait, the others are counted by the reason they were not compared). A plate is wrong
+where more than `LEVEL_SHARE` of its texels lie `LEVEL_DIFF` of 255 or more from the parent's; a bare plate or one of another month fails. A plate that differs from its parent
+by `PIXEL_DIFF` or more over more than `LEVEL_SHARE` of its texels, and is not wrong, is a level step (a colour step between two close levels): it is listed apart
+(`level steps`), is not a FAIL, and its limit is not raised to hide it.
+
+**Cheap runs.** `--local yes` runs the page in this machine's headless browser on a small screen (270 x 480 css px, scale 1) and on a small world (12 squares a side, one
+island, the takers from year 3, year 6; `--owner yes` makes the owner's world), and ends each script as soon as its check has an answer (`--early yes|no`, on with `--local`): at
+the first wrong frame or plate (the run stops), or, for a still view (`r`), after 8 clean checked frames. The phone's runs are whole (the gestures are the point).
+
+**The scripts** (`--scripts load,a,b,c,e,r:WHERE`, `r` as many times as asked; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; 0.05 m a css pixel at the start; the fingers are pointer events on the map):
 
 | Script | What the fingers do | What it shows |
 |---|---|---|
@@ -215,7 +225,7 @@ share of the screen one plate of the finest depth takes, worked out at each fram
 | a | two flings of 1500 css px in 0.5 s, 2 s apart | pans that outrun the plates; ground and detail jobs while moving |
 | b | a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest | the levels of the pyramid, the animals and signs coming into view, the rest after |
 | c | a slow pan, 300 css px/s for 8 s, 2 s rest | the steady cost of streaming, and a month's frame made and published during a gesture |
-| r | no finger: the view at `--mpp` (`island`, `mix`: the first place below `--from` m a css pixel (1) where the map mixes two depths half and half, or metres a css pixel; 0.05 by default) is set, waited for until settled (`--settle`), then 4 s of rest, composed anew at every frame | the picture check on a view that does not move: a settled view must pass |
+| r:WHERE | no finger: the view at WHERE (`island`, `mix`: the first place below `--from` m a css pixel (1) where the map mixes two depths half and half, or metres a css pixel; 0.05 by default) is set, waited for until settled (`--settle`), then 4 s of rest, composed anew at every frame | the picture check on a view that does not move: a settled view must pass |
 | e | the owner's hands: from the whole island a pinch in to 0.02 m a css pixel (one tree) in 5 strokes over 10 s, 3 s rest, a pan of 4 s, 1 s rest, a pinch out to the island in 3 s, 2 s rest, a pinch in in 3 s, 3 s rest | what the owner sees on a phone: the check's wrong frames, the blur after each gesture |
 
 **The report** (`report.txt`) begins with `FAIL` or `PASS`: FAIL where any checked frame was wrong, any frame had an uncovered pixel, or

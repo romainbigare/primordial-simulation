@@ -369,9 +369,9 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   without `--page`, the live page's own text (fetched by the phone: main as deployed); with `--page FILE`, the built
   page you push (`web/dist/index.html`), run from the live site's address with a `<base>` so its textures and `ew.wasm`
   come from the live site. The page opens the world from the Blob URL.
-- The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel; the world plays a month every 2 s in all but `load`, `--hold yes` holds it): `a` two fling pans of 1500 css px in
+- The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; `--local yes` runs a small screen and world and stops each script at its first wrong frame or after 8 clean ones, `--owner yes`, `--early no`): `a` two fling pans of 1500 css px in
   0.5 s, 2 s apart; `b` a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest; `c` a slow
-  pan at 300 css px/s for 8 s; `r` no finger, the view at `--mpp island|mix|M` settled and 2 s of rest; `e` the owner's hands: from the whole island a pinch in to 0.02 m a css pixel in 5 strokes over 10 s, 3 s rest, a pan, a pinch out to the island and back in (29 s). The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
+  pan at 300 css px/s for 8 s; `r:island`, `r:mix` or `r:M` (metres a css pixel; as many as asked) no finger, that view settled and 4 s of rest; `e` the owner's hands: from the whole island a pinch in to 0.02 m a css pixel in 5 strokes over 10 s, 3 s rest, a pan, a pinch out to the island and back in (29 s). The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
   from a timer by the clock, so a busy thread sends them late. A chain of strokes makes a long pan or a large zoom.
 - `--device NAME` asks for that model alone (a run before a change and one after are then of one phone): the session is ended
   at once if the hub gives another. Without it the models of `--devices` are asked in turn.

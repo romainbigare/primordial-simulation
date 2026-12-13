@@ -6,7 +6,8 @@
 // model alone and ends the session at once if the hub gives another, so a run before a change and a run after it are of
 // one phone.
 //
-//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts load,a,b,c,e] [--hold yes] [--mpp island|mix|M [--from M]] [--no-shots yes] [--local yes]
+//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts load,a,b,c,e,r:island,r:mix,r:M] [--hold yes] [--from M] [--no-shots yes] [--early yes|no]
+//        [--local yes [--owner yes]]
 //        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
 //        [--settle SECONDS] [--os 18]
 //   node web/look/device.mjs --analyse DIR [--top Y]
@@ -59,6 +60,13 @@ const LOAD_MOST_MS = 90e3;
 const SHARP_SHARE = 0.999;
 /** The picture check (frame-check.mjs) looks at every this many composed frames. */
 const CHECK_EVERY = 6;
+/** A run that stops early ends its script at the first wrong frame or plate, or (a still view) after this many clean checked frames. */
+const EARLY_CLEAN = 8;
+/** A local run's phone: the page's size in css px, one screen pixel to a css px (a check needs no sharper picture). */
+const LOCAL_SCREEN = { width: 270, height: 480 };
+/** The worlds: the owner's (device runs), and the small one of local runs (a card's `ew run` words). */
+const OWNER_WORLD = ['--size', '32', '--band', '20,65', '--roster', '--fauna-year', '10', '--years', '20'];
+const SMALL_WORLD = ['--size', '12', '--shape', 'one', '--fauna-year', '3', '--years', '6'];
 /** The frame gaps counted, ms. */
 const GAPS = [50, 100, 250, 500];
 
@@ -116,7 +124,7 @@ async function localBackend(distDir) {
   const { copyFileSync } = await import('node:fs');
   copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
   const { server, url } = await serve(), browser = await launch();
-  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
+  const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: 1, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
   return {
     device: { deviceName: 'local headless browser', platformVersion: '' }, site: `${url}/device/`,
     navigate: u => page.goto(u),
@@ -157,7 +165,7 @@ function lib() {
         if (rows[o + K.root] >= 0 && rows[o + K.kg] > 0 && rows[o + K.height] >= 3) tall += rows[o + K.cover];
       }
       const score = Math.abs(tall - 0.5);
-      if (tall > 0.25 && (!best || score < best.score)) best = { x: x + 0.5, y: y + 0.5, tall, score };
+      if (tall > 0 && (!best || score < best.score)) best = { x: x + 0.5, y: y + 0.5, tall, score };
     }
     return best;
   };
@@ -221,6 +229,7 @@ function lib() {
       L.wrong.push(wrongNow); L.mp.push(read.sums.plateMp);
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (spec.until && !over && e.map.settled() && e.map.programsMade()) spec.ms = ts - t0;
+      if (spec.early && !over && (checks.some(c => c.bad) || plates.some(p => p.bad) || (spec.clean && checks.length >= spec.clean))) spec.ms = Math.min(spec.ms, ts - t0);
       if (over && ts - t0 > spec.ms + 50) { D.last = { L, long, checks, plates, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }; return; }
       requestAnimationFrame(frame);
     };
@@ -266,7 +275,7 @@ function scripts(info, play, restMpp, loadMs) {
   const L = LEAD_MS, ISLAND_MPP = info.cellM / info.fitS;
   return {
     load: { about: 'the view set at the close view and the page left to settle: the log starts with the set and runs to settled (no finger, no screenshot)', mpp: CLOSE_MPP, ms: loadMs, until: true, strokes: [], phases: [] },
-    r: { about: `the view still at ${restMpp.toFixed(3)} m/px, settled, then 4 s of rest, composed anew at every frame so the picture check has frames to look at`, mpp: restMpp, ms: L + 4000, play: 0, redraw: true, strokes: [], phases: [['rest', L, L + 4000, 0]] },
+    r: { about: `the view still at ${restMpp.toFixed(3)} m/px, settled, then 4 s of rest, composed anew at every frame so the picture check has frames to look at`, mpp: restMpp, ms: L + 4000, play: 0, redraw: true, still: true, strokes: [], phases: [['rest', L, L + 4000, 0]] },
     a: { about: 'close view, fling pan 1500 css px in 0.5 s, rest 2 s, fling back', mpp: CLOSE_MPP, ms: L + 4000, play,
       strokes: [...pans(L, 500, 1500, 1), ...pans(L + 2500, 500, 1500, -1)],
       phases: [['fling1', L, L + 500, 1], ['rest1', L + 500, L + 2500, 0], ['fling2', L + 2500, L + 3000, 1], ['rest2', L + 3000, L + 4000, 0]] },
@@ -385,7 +394,7 @@ async function main() {
     if (!existsSync(dir) || !readdirSync(dir).some(f => /^snap_.*\.bin\.gz$/.test(f))) {
       mkdirSync(dir, { recursive: true });
       log(`making the world with ${ew}`);
-      execFileSync(ew, ['run', '--seed', '1', '--size', '32', '--band', '20,65', '--roster', '--fauna-year', '10', '--years', '20', '--out', dir], { stdio: ['ignore', 'ignore', 'inherit'] });
+      execFileSync(ew, ['run', '--seed', '1', ...(o.local === 'yes' && o.owner !== 'yes' ? SMALL_WORLD : OWNER_WORLD), '--out', dir], { stdio: ['ignore', 'ignore', 'inherit'] });
     }
     snap = join(dir, readdirSync(dir).filter(f => /^snap_.*\.bin\.gz$/.test(f)).sort().pop());
   }
@@ -442,11 +451,13 @@ async function main() {
     const forest = o.at ? { x: +o.at.split(',')[0], y: +o.at.split(',')[1] } : await be.exec('return window.__dev.findForest()');
     if (!forest) throw new Error('no square with tall crowns in this world');
     summary.place = forest; log(`place ${JSON.stringify(forest)}`);
-    const restMpp = o.mpp === 'island' ? info.cellM / info.fitS : o.mpp === 'mix' ? await be.exec('return window.__dev.mixMpp(0.5, arguments[0])', [+(o.from ?? 1)]) : +(o.mpp ?? CLOSE_MPP);
-    const all = scripts(info, o.hold === 'yes' ? 0 : 1 / PLAY_MONTH_S, restMpp, +(o.settle ?? LOAD_MOST_MS / 1000) * 1000), shots = [];
+    const early = (o.early ?? o.local) === 'yes', shots = [];
     let recording = null; // whether the hub records the screen: asked once
-    for (const key of which) {
-      const sc = all[key], t0 = Date.now();
+    for (const spec of which) {
+      const [name, at] = spec.split(':'), key = spec.replace(':', '-'), t0 = Date.now();
+      const restMpp = at === 'island' ? info.cellM / info.fitS : at === 'mix' ? await be.exec('return window.__dev.mixMpp(0.5, arguments[0])', [+(o.from ?? 1)]) : +(at ?? CLOSE_MPP);
+      const sc = scripts(info, o.hold === 'yes' ? 0 : 1 / PLAY_MONTH_S, restMpp, +(o.settle ?? LOAD_MOST_MS / 1000) * 1000)[name];
+      if (!sc || !restMpp) throw new Error(`no script ${spec}`);
       if (!sc.until) await be.exec('window.__dev.view(arguments[0], arguments[1], arguments[2])', [forest.x, forest.y, sc.mpp]);
       const settled = sc.until ? false : await waitFor(be, `view ${key} settles`, 'return window.__dev.state()', v => v.settled && v.programs, +(o.settle ?? SETTLE_MOST_MS / 1000) * 1000).then(() => true, () => false);
       if (!sc.until) log(`script ${key}: view ${settled ? 'settled' : 'not settled'} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
@@ -455,11 +466,11 @@ async function main() {
       const clock = sync.sort((x, y) => x.rtt - y.rtt)[0];
       if (sc.play) await be.exec('window.__dev.play(arguments[0])', [sc.play]);
       if (!sc.until && be.record && recording !== false) recording = await be.record.start().then(() => { log('the hub records the screen'); return true; }, e => { log(`the hub gives no screen recording (${String(e.message).slice(0, 160)}); the pictures are the screenshots and the flagged frames`); return false; });
-      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ check: CHECK_EVERY, redraw: sc.redraw, strokes: sc.strokes, ms: sc.ms, until: sc.until, view: sc.until ? [forest.x, forest.y, sc.mpp] : undefined }]);
+      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ check: CHECK_EVERY, early, clean: sc.still ? EARLY_CLEAN : 0, redraw: sc.redraw, strokes: sc.strokes, ms: sc.ms, until: sc.until, view: sc.until ? [forest.x, forest.y, sc.mpp] : undefined }]);
       const startNode = epoch - clock.offset; // when the script began, on this machine's clock
       log(`script ${key} started (${sc.about}); the hub took ${Date.now() - sent} ms to answer`);
       const mine = [];
-      while (wantShots && !sc.until && Date.now() < startNode + sc.ms + 500) {
+      while (wantShots && !sc.until && !early && Date.now() < startNode + sc.ms + 500) {
         const a = Date.now(), png = await be.shot().catch(e => { log(`screenshot failed: ${String(e.message).slice(0, 120)}`); return null; }), b = Date.now();
         if (!png) { await sleep(500); continue; }
         const file = join(out, 'shots', `${String(shots.length + 1).padStart(3, '0')}_${key}.png`);
@@ -467,9 +478,9 @@ async function main() {
         const rec = { file, script: key, from: a - startNode, to: b - startNode, size: pngSize(png) };
         mine.push(rec); shots.push(rec);
       }
-      const wait = sc.until ? 0 : startNode + sc.ms + 800 - Date.now();
+      const wait = sc.until || early ? 0 : startNode + sc.ms + 800 - Date.now();
       if (wait > 0) await sleep(wait);
-      const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, sc.until ? sc.ms + 20e3 : 20e3);
+      const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, sc.until || early ? sc.ms + 20e3 : 20e3);
       if (sc.play) await be.exec('window.__dev.play(null)');
       if (recording) await be.record.stop().then(b64 => { const mp4 = join(out, `video_${key}.mp4`); writeFileSync(mp4, Buffer.from(b64, 'base64')); videoSheets(out, key, mp4); }, e => log(`the recording of script ${key} was not given: ${String(e.message).slice(0, 160)}`));
       writeFileSync(join(out, `log_${key}.json`), JSON.stringify(res));
@@ -477,6 +488,7 @@ async function main() {
       summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, months: res.months, worstTimerLateMs: res.late, slowSubmits: res.slow.length ? res.slow : undefined, slowLooks: res.looks.length ? res.looks : undefined, programs: res.programs.length ? res.programs : undefined, longTasks: res.long.length ? res.long : undefined,
         phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ms: b - a }])), load: sc.until || undefined, shots: mine };
       log(`script ${key}: worst gap ${stats(res.L, [[0, res.ms + 50]]).worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
+      if (early && (res.checks.some(c => c.bad) || res.plates.some(x => x.bad))) { log('a picture is wrong: the run stops here'); break; }
     }
     summary.pageErrors = await be.exec('return window.__dev.errors');
     summary.shots = shots;
