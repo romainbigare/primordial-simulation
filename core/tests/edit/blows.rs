@@ -29,7 +29,7 @@ fn a_stomp_crushes_the_named_members_where_they_stood() {
     let i = inland(&w);
     takers(&mut w, i, 0, (MEMBERS, 0.1));
     let (books, before, laid) = (Books::now(&w), w.life.cell_at(i).fauna.n[0], ground(&w, i));
-    assert_eq!(w.edit(&[Edit { place: middle(&w, i), act: Act::Slay { group: 0, members: NAMED, lies: None } }]), [true]);
+    assert_eq!(w.edit(&[Edit { place: middle(&w, i), act: Act::Slay { group: 0, members: NAMED, cause: CRUSHED, lies: None } }]), [true]);
     books.assert_kept(&w, 1e-9);
     assert_eq!(w.life.cell_at(i).fauna.n[0], before - NAMED);
     assert_eq!(w.counts.takers_died[CRUSHED as usize], NAMED);
@@ -49,7 +49,10 @@ fn a_flick_carries_the_bodies_to_the_cell_they_land_on() {
     takers(&mut w, from, 0, (MEMBERS, 0.1));
     let (books, (there, here)) = (Books::now(&w), (ground(&w, to), ground(&w, from)));
     let lands = middle(&w, to);
-    assert_eq!(w.edit(&[Edit { place: middle(&w, from), act: Act::Slay { group: 0, members: NAMED, lies: Some(lands) } }]), [true]);
+    assert_eq!(
+        w.edit(&[Edit { place: middle(&w, from), act: Act::Slay { group: 0, members: NAMED, cause: BROKEN, lies: Some(lands) } }]),
+        [true]
+    );
     books.assert_kept(&w, 1e-9);
     assert_eq!(w.counts.takers_died[BROKEN as usize], NAMED);
     let slain = w.settle().slain;

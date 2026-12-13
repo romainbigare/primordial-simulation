@@ -4,6 +4,7 @@ use super::*;
 use crate::world::handed;
 use crate::{give, with};
 use pcore::edit::{Act, Edit, PRINT, SCRAPE};
+use pcore::life::{BROKEN, CRUSHED};
 use pcore::World;
 use serde_json::json;
 
@@ -16,7 +17,7 @@ fn middle(w: &World, i: usize) -> [f64; 2] {
 /// The victims the page handed in (`input`): of each `words` f64 little-endian, its cell, its group and its members, then
 /// where it lands (x, y in squares) for a flick; as the edits that slay them (`Act::Slay`), their place the middle of
 /// their cell. A record whose cell is not a cell of the world is dropped.
-fn victims(w: &World, words: usize) -> Vec<Edit> {
+fn victims(w: &World, words: usize, cause: u8) -> Vec<Edit> {
     let f64_at = |c: &[u8], i: usize| f64::from_le_bytes(c[8 * i..8 * (i + 1)].try_into().expect("eight bytes"));
     handed()
         .chunks_exact(8 * words)
@@ -24,7 +25,7 @@ fn victims(w: &World, words: usize) -> Vec<Edit> {
         .map(|c| {
             let lies = (words == 5).then(|| [f64_at(c, 3), f64_at(c, 4)]);
             let place = middle(w, f64_at(c, 0) as usize);
-            Edit { place, act: Act::Slay { group: f64_at(c, 1) as u8, members: f64_at(c, 2), lies } }
+            Edit { place, act: Act::Slay { group: f64_at(c, 1) as u8, members: f64_at(c, 2), cause, lies } }
         })
         .collect()
 }
@@ -49,7 +50,7 @@ fn blow(l: &mut crate::Live, press: Edit, victims: Vec<Edit>) -> serde_json::Val
 #[no_mangle]
 pub extern "C" fn stomp(x: f64, y: f64, length_m: f64, width_m: f64, turn: f64, depth_m: f64, seed: u32) -> *const u8 {
     let out = with(|l| {
-        let victims = victims(&l.world, 3);
+        let victims = victims(&l.world, 3, CRUSHED);
         let act = Act::Press { kind: PRINT, length_m, width_m, turn, depth_m, seed, to: None };
         blow(l, Edit { place: [x, y], act }, victims)
     });
@@ -74,7 +75,7 @@ pub extern "C" fn flick(
     to_y: f64,
 ) -> *const u8 {
     let out = with(|l| {
-        let victims = victims(&l.world, 5);
+        let victims = victims(&l.world, 5, BROKEN);
         let act = Act::Press { kind: SCRAPE, length_m, width_m, turn, depth_m, seed, to: Some([to_x, to_y]) };
         blow(l, Edit { place: [x, y], act }, victims)
     });

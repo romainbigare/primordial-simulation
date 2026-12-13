@@ -1691,7 +1691,7 @@ its own mass):
   recorded for the page (`Counters::taker_slain`: the record says where the bodies lie, `lies`, none where they lie in
   their cell). Impacts and blasts (`BROKEN`) and floods (`DROWNED`) are in the edits (0); flames (`FLAME`) in 3c.
 - **A boot and a finger** (`Act::Slay`, `edit/slay.rs`): of the takers of the cell under its place, the `members` of one
-  group die (`Toll::Members`; the page's walk knows which members stand under the tool, the core how many of the group
+  group die of the named `cause` (`CRUSHED` or `BROKEN`; `Toll::Members`; the page's walk knows which members stand under the tool, the core how many of the group
   live there). A boot crushes them where they stood (`CRUSHED`). A finger breaks them (`BROKEN`) and throws them: with
   `lies`, the place they land at, their remains and heat go on from their cell's ground to the ground of the cell under
   `lies` (`World::carry`, as a flood's wrack, both sides booked) and the record says where they lie.
