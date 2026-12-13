@@ -38,8 +38,8 @@ export const BOOK = {
   generations: { cover: 'cover generations', coverBytes: 'cover generation bytes', coverKinds: 'cover generation kinds', land: 'land generations', landBytes: 'land generation bytes' },
   /** The instances the live layer's programs and the plates drew (counts; HeldGpu.pass). */
   instances: { plates: 'plates instances', members: 'members instances', signs: 'signs instances' } as Record<string, string>,
-  /** What a ground job writes for the first time (counts): a tile's first band, a layer of the atlases not written since they were made, a depth of tile not written before. */
-  groundFirst: { band: 'ground first band', layer: 'ground first layer', depth: 'ground first depth' },
+  /** What a ground job writes for the first time (counts): a tile, a layer of the atlases not written since they were made, a depth of tile not written before. */
+  groundFirst: { tile: 'ground first tile', layer: 'ground first layer', depth: 'ground first depth' },
   /** The work the jobs held, by kind of job that has a size (pixels of plates and of the beat, bytes of ground, detail and animals). */
   units: { plate: 'units plate', ground: 'units ground', detail: 'units detail', beat: 'units beat', animals: 'units animals', month: 'month squares' },
   /** Jobs that landed on the next frame, the one after, the third, later (the GPU time a card can give). */

@@ -403,7 +403,9 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 - **Live:** the core runs as WebAssembly in a Web Worker, so the screen never freezes. It posts, a few times a
   second, a tape frame, the cells' table (`view::Table`), the samples' discharge when it changed, and the cover's
   stands and things where the view is close. One or two more workers, each with its own core, make the ground's
-  tiles (`view::Ground`). A snapshot opens and steps on; "Save the world" writes one back.
+  tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
+  a tile goes to the card as one job. A touch screen has one worker and a plate reads the ground two depths coarser (`GROUND_STEP`: one tile
+  serves 16 plates), so a zoom asks for the few tiles a worker makes in a level's time. A snapshot opens and steps on; "Save the world" writes one back.
 - **A tape:** the page also plays a run's `world.ewf.gz`; its map is drawn from its squares, with no ground tiles.
 
 ### 8.5 The page and its renderer
@@ -459,7 +461,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    are on the card; the older is given up at the commit. A lost context is one event for all of it: the back end ends every fence and timing open
    without a call to the card (their syncs die with the context), the textures are made again, and the map drops its versions, plates and generations, so it is built again from the world.
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
-   light of moving water, a ground tile's bands, a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
+   light of moving water, a ground tile (a job of its own size), a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
    with the fences looked at once a frame, and a submit makes the one fence a job is seen by. A job holds what its target time (4 ms while the view moves, 10 ms at rest) allows at a fixed
    cost for a unit of its work (pixels, bytes: measured on a phone), times a share of it that starts whole: a job that took over twice its target (the card's
    fence time less a frame's period, or the page thread's time for making it where that was longer) halves the share of its work, and each job in time brings it back. A step

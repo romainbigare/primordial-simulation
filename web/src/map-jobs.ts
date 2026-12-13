@@ -61,17 +61,22 @@ export function monthStep(st: MapState): void {
   st.invalidate();
 }
 
-/** Send the job of uploads the frame may, at its start, after the job before landed: the ground tiles that came, else the detail's layers, else the animals' sprites. The two write
+/** Send the job of uploads the frame may, at its start, after the job before landed: the ground tile that came first (one job whatever its size), else the detail's layers, else the animals' sprites. The two write
  * textures the screen's draws read, and a write to a texture the card is still reading waits for it: at the frame's start the card has finished all
  * that was sent before the last job's fence, which is behind the last composed frame. Null where there is nothing to send. */
 export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
-  const began = performance.now(), bytes = (work: 'ground' | 'detail' | 'animals', send: (limit: number) => number): Job | null => {
+  const began = performance.now(), tileJob = (): Job | null => {
+    const sent = st.land!.tiles.upload(gpu);
+    if (sent === 0) return null;
+    spend(BOOK.units.ground, sent);
+    return sentJob(st, gpu.submit(), began, 'ground');
+  }, bytes = (work: 'detail' | 'animals', send: (limit: number) => number): Job | null => {
     const units = send(st.budget.units(work, moving(st)));
     if (units === 0) return null;
     return sentJob(st, gpu.submit(), began, work, [], st.budget.sent(work, units, moving(st)));
   };
   gpu.begin();
-  return (st.land && bytes('ground', limit => st.land!.tiles.upload(gpu, limit))) || (detailWaiting() ? bytes('detail', detailUpload) : null) || (st.live.toSend() ? bytes('animals', limit => st.live.upload(gpu, limit)) : null);
+  return (st.land && tileJob()) || (detailWaiting() ? bytes('detail', detailUpload) : null) || (st.live.toSend() ? bytes('animals', limit => st.live.upload(gpu, limit)) : null);
 }
 
 /** Send the job of draws the frame may, after the screen was composed: a read asked for, the plates the plan wants (the cover first), the light of the moving

@@ -30,14 +30,14 @@ export interface Answers {
 export function startWorkers(url: string, wasm: ArrayBuffer, ground: GroundOf, on: Answers): TileWorker[] {
   const workers: TileWorker[] = [];
   for (let k = 0; k < WORKERS; k++) {
-    const w = { worker: new Worker(url), ready: false, making: 0, memory: 0 };
+    const w = { worker: new Worker(url), ready: false, busy: false, memory: 0 };
     w.worker.onerror = e => on.error(e.message || 'The worker of the ground\'s tiles failed.');
     w.worker.onmessage = e => {
       const m = e.data as Answer;
       if (m.kind === 'error') return on.error(m.text);
       if (m.kind === 'ready') { w.ready = true; return on.ready(m.rock); }
       if (m.kind === 'tile') {
-        w.making--; w.memory = m.memory; spend('tile ms', m.ms);
+        w.busy = false; w.memory = m.memory; spend('tile ms', m.ms);
         on.tile(m);
       }
       if (m.kind === 'rebuilt') on.rebuilt(k === 0 ? m : null, m.gen);

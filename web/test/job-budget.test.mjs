@@ -17,8 +17,8 @@ test('a job holds what its target time allows at the estimated cost: 100 ms a me
   const b = steady();
   assert.equal(b.units('plate', false), 1e5);
   assert.equal(b.units('plate', true), 4e4);
-  assert.equal(b.units('ground', false), 2.5e6);
-  assert.equal(b.units('ground', true), 1e6);
+  assert.equal(b.units('detail', false), 2.5e6);
+  assert.equal(b.units('detail', true), 1e6);
 });
 
 test('a job is never smaller than its work\'s floor', () => {
@@ -30,15 +30,15 @@ test('a job is never smaller than its work\'s floor', () => {
 });
 
 test('a job that ran over its target twice halves the next of its work; each job in time brings it back, never over the whole', () => {
-  const b = steady(), whole = b.units('ground', true);
-  run(b, 'ground', true, 9);
-  assert.equal(b.units('ground', true), whole / 2);
-  run(b, 'ground', true, 9);
-  assert.equal(b.units('ground', true), whole / 4);
-  run(b, 'ground', true, 4);
-  assert.equal(b.units('ground', true), whole / 4 * 1.25);
-  for (let k = 0; k < 20; k++) run(b, 'ground', true, 1);
-  assert.equal(b.units('ground', true), whole);
+  const b = steady(), whole = b.units('detail', true);
+  run(b, 'detail', true, 9);
+  assert.equal(b.units('detail', true), whole / 2);
+  run(b, 'detail', true, 9);
+  assert.equal(b.units('detail', true), whole / 4);
+  run(b, 'detail', true, 4);
+  assert.equal(b.units('detail', true), whole / 4 * 1.25);
+  for (let k = 0; k < 20; k++) run(b, 'detail', true, 1);
+  assert.equal(b.units('detail', true), whole);
   assert.equal(b.units('plate', true), 4e4, 'another work is untouched');
 });
 

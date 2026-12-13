@@ -29,9 +29,9 @@ import type { GpuLayer, GroundWindow, View } from './map-types';
  * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
  * text, keeps the screen's own). */
 export const MOST_DRAWN_PX = 2;
-/** How many depths coarser than a plate the ground it reads is: a ground texel of two plate texels where a touch screen
- * keeps fewer ground tiles in view, one to one elsewhere. */
-export const GROUND_STEP = TOUCH_SCREEN ? 1 : 0;
+/** How many depths coarser than a plate the ground it reads is: where a touch screen's one worker makes the ground's tiles, a
+ * tile serves 16 plates (a ground texel of four plate texels) so that a zoom asks for a few tiles a level; one to one elsewhere. */
+export const GROUND_STEP = TOUCH_SCREEN ? 2 : 0;
 
 export class MapState {
   // ---- what others set and read (the map's public fields, map.ts)
