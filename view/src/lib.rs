@@ -4,6 +4,7 @@
 mod ground;
 mod herds;
 pub mod layout;
+mod marks;
 mod stands;
 mod table;
 mod things;
@@ -14,6 +15,7 @@ pub use ground::{
     STEP_MOST, TILE, TYPICAL_RUNOFF, VALLEY_FROM, VALLEY_M,
 };
 pub use herds::{herds, CELL_WORDS, FLOW_WORDS, KILL_WORDS, SLOT_WORDS};
+pub use marks::{marks, MARK_WORDS};
 pub use stands::{DEAD_ROW, KIND_ROW, PLACE_ROW};
 pub use table::{Rows, Table, ROW};
 pub use things::things;

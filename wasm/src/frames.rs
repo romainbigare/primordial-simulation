@@ -186,6 +186,13 @@ pub extern "C" fn takers() -> *const u8 {
     give(bytes)
 }
 
+/// The marks of the small tools (`view::marks`: `MARK`, `MARK_WORDS` words of 32 bits each), for the page to draw into the ground.
+#[no_mangle]
+pub extern "C" fn marks() -> *const u8 {
+    let words = with(|l| view::marks(&l.world));
+    give(words)
+}
+
 /// The ways of the takers of the last years (`view::Ways`), as the module's list.
 #[no_mangle]
 pub extern "C" fn ways() -> *const u8 {

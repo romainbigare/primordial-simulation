@@ -19,6 +19,10 @@ export const HERD_KILL_WORDS = 4;
 export const WAY = { from: 0, to: 1, root: 2, perYear: 3 } as const;
 /** The words of the record `WAY`. */
 export const WAY_WORDS = 4;
+/** The place of each word of the record `MARK` (view/src/layout.rs), by name. */
+export const MARK = { x: 0, y: 1, turn: 2, lengthM: 3, widthM: 4, depthM: 5, age: 6, kind: 7, seed: 8 } as const;
+/** The words of the record `MARK`. */
+export const MARK_WORDS = 9;
 /** The place of each word of the record `TABLE_ROW` (view/src/layout.rs), by name. */
 export const TABLE_ROW = { z: 0, t: 1, cools: 2, ice: 3, top: 4, low: 5, stands: 6, pore: 7, pores: 8, soil: 9, land: 10 } as const;
 /** The words of the record `TABLE_ROW`. */
@@ -51,6 +55,14 @@ export const BRUSH_WORDS = 8;
 export const HERD_SLOTS = 8;
 /** The core's `GROUPS`. */
 export const GROUPS = 4;
+/** The core's `MARK_PRINT`. */
+export const MARK_PRINT = 0;
+/** The core's `MARK_SCRAPE`. */
+export const MARK_SCRAPE = 1;
+/** The core's `MARK_HEAP`. */
+export const MARK_HEAP = 2;
+/** The core's `MARKS_KEPT`. */
+export const MARKS_KEPT = 64;
 /** The core's `PATCHES`. */
 export const PATCHES = 3;
 /** The core's `NOT_LOW_M`. */

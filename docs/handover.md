@@ -808,6 +808,16 @@ count, `cause` "broken", "flame", "drowned" or "crushed", `lies` the place in sq
 flood that drowned them, the flick that threw them), null for the others, whose bodies lie in their cell; the impact's own answer says it too). The page draws from these answers and
 from the world's own state, never from its own guess.
 
+**wasm: the small tools.** `stomp(x, y, length_m, width_m, turn, depth_m, seed)` and `flick(x, y, length_m, width_m, turn,
+depth_m, seed, to_x, to_y)` each make one blow in the stroke under way (its undo is the stroke's) and settle at once. The
+page hands in the victims it named (`input`: f64 little-endian; stomp: cell, group, members; flick: cell, group, members,
+landing x, landing y in squares); the core clamps each to what its group holds. Each makes `Act::Press` (a `PRINT` of the
+boot, a `SCRAPE` of the finger, `to` its landing place) and an `Act::Slay` for each victim (cause "crushed" for the
+boot, "broken" for the finger, whose `lies` is its landing place), and answers `{ changed, slain, marks: true }`; `slain` is
+the record of `settle`, and the page keys bodies from what it says really died. `marks()` hands the world's marks
+(`view::marks`: `MARK`, 9 words of 32 bits each: x, y, turn, lengthM, widthM, depthM, age as f32, kind and seed as u32; kinds
+`MARK_PRINT`, `MARK_SCRAPE`, `MARK_HEAP`); the page reads them by name, never by place.
+
 **Page: five shared looks.** Each owns its files. A tool's own module draws only what exists nowhere else.
 
 | Look | Owner files | Contract | Used by |
