@@ -7,12 +7,18 @@ import { scene } from './scene-clock';
 import type { SlainSource } from './source-slain';
 import type { WalkSource } from './walk-source';
 
-/** The ports over `walk` and `slain`. Trees (no page source tells where they stand, and none yet draws one flying) are not reached or laid. */
+/** A thrown body appears this long before it leaves, s (the layer's way to have it stand where it was); an animal has no leaves. */
+const FLIGHT_LEAD_S = 0.8, NO_LEAF: [number, number, number] = [0, 0, 0];
+
+/** The ports over `walk` and `slain`. Trees (no page source tells where they stand) are not reached or laid. */
 export function blowPorts(walk: WalkSource, slain: SlainSource): BlowPorts {
-  const bodyOf = (b: BlowBody): Body => ({
-    id: 0, x: b.x, y: b.y, ent: b.ent, len: b.len, angle: b.angle, cause: b.cause === 'crushed' ? 'broken' : b.cause, born: scene.ms(), worldS: walk.last?.worldS ?? 0,
-    stroke: b.stroke, seed: (b.seed & 0xffff) / 0x10000, drift: null, frozen: null,
-  });
+  const bodyOf = (b: BlowBody): Body => {
+    const f = b.flight, launched = f ? scene.of(1000 * f.t0) : scene.ms();
+    return {
+      id: 0, x: b.x, y: b.y, ent: b.ent, len: b.len, angle: b.angle, cause: b.cause, born: launched - (f ? FLIGHT_LEAD_S : 0) * 1000, worldS: walk.last?.worldS ?? 0,
+      stroke: b.stroke, seed: (b.seed & 0xffff) / 0x10000, drift: null, frozen: null, flight: f && { ...f, t0: launched }, look: b.look, leaf: NO_LEAF,
+    };
+  };
   return {
     reach: (shape, tS) => walk.reach(shape, tS),
     trees: () => [],

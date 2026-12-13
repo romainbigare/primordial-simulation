@@ -4,8 +4,11 @@
 // down, a little dusty. One that burnt is charred (dark, with soot about it) and glows as embers do for a while after its fire's
 // front reached it (the Fire look's heat, web/src/burns.ts `HOT_COOL_H`). One that drowned floats on the flood's sheet (the Flood
 // look's depth, lib/rock_flows.wgsl `flood_at`, land_state.wgsl `flood_over`): it rides on the water, its lower part under the
-// liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. All of them decay by the world's own clock
-// (`decay`, 0 whole, 1 gone): they sink and go flat, dull and brown, and fade.
+// liquid, bobbing, and where the water is too shallow to carry it, it lies on wet ground. One a boot crushed is burst: flattened, torn,
+// with its flesh scattered about it and its own big dark splash (`crushed_seen`). A body that bled (a blast's or a boot's) lies on a dark
+// stain of its blood, restrained: near-black where it lies thick, matte, browning as it ages (`stain_of`). All of them decay by the world's
+// own clock (`decay`, 0 whole, 1 gone): they sink and go flat, dull and brown, and fade. A thrown body is in the air (`Air`): lifted up the
+// screen, turning, its shadow on the ground (lib/body_tree.wgsl draws a tree's look of it).
 
 // A drowned body floats from this depth of liquid under it (m) to wholly afloat at the second; afloat, this share of its thickness is
 // under the liquid at most; it bobs this far (m, of a body up to two metres long) in this many seconds (least, most, by its draw).
@@ -30,6 +33,35 @@ const EMBER_GAIN = 0.9;
 const EMBER_S = 9.0;
 const SOOT_SHADE = 0.5;
 const SOOT_LENGTHS = vec2f(0.25, 0.9);
+// What a body that bled lies on (linear, matte): its blood near-black where it lies thick, dark red where it is thin and soaked in, and the brown it dries to
+// (as the body decays); the stain's two half axes under a body that was broken (in lengths: along it, across it), the share of the stain's edge the noise breaks and
+// how opaque it is at most.
+const BLOOD_THICK = vec3f(0.0030, 0.0002, 0.0002);
+const BLOOD_THIN = vec3f(0.012, 0.0007, 0.0007);
+const BLOOD_BROWN = vec3f(0.036, 0.020, 0.010);
+const STAIN_AXES = vec2f(0.52, 0.36);
+const STAIN_RAGGED = 0.30;
+const STAIN_OPAQUE = 0.97;
+// A body a boot crushed (`crushed_seen`): its picture is this share of its height left and this many times as wide, as it is pressed flat and spreads; darker, by this
+// share, and this much of the way to the blood's red. Its splash reaches this many lengths from its foot at most, in lobes the share `SPLASH_LOBES` makes of it, with
+// `SPLASH_DROPS` drops past its edge; the torn flesh about it is `TORN_N` pieces from `TORN_NEAR` to `TORN_FAR` lengths out, each `TORN_SIZE` lengths across at
+// most (the least a quarter of it), of three kinds: flesh, hide and fat, in these colours.
+const CRUSH_LEFT = 0.6;
+const CRUSH_WIDEN = 1.32;
+const CRUSH_DARK = 0.7;
+const CRUSH_RED = 0.2;
+const SPLASH_REACH = 0.92;
+const SPLASH_LOBES = 0.30;
+const SPLASH_DROPS = 8;
+const TORN_N = 14;
+const TORN_NEAR = 0.26;
+const TORN_FAR = 0.80;
+const TORN_SIZE = 0.22;
+const TORN_FLESH = vec3f(0.050, 0.0055, 0.005);
+const TORN_HIDE = vec3f(0.040, 0.030, 0.023);
+const TORN_FAT = vec3f(0.11, 0.055, 0.045);
+// The stream of the noise of the stain and of the torn flesh.
+const STAIN_STREAM = 91;
 // A decaying body: how flat it goes at most (the share of its height left), the colour its hide dries to (linear) and how much of
 // it shows by the end, and the part of the decay (0..1) over which it fades to nothing.
 const FLAT_LEFT = 0.3;
@@ -40,6 +72,10 @@ const GONE_BY = vec2f(0.5, 0.97);
 // A body fades in over this many seconds from the moment it appears (no body pops into the picture).
 const APPEAR_S = 0.8;
 
+// A body in the air is lifted its height times `MAP_VIEW.y` up the screen and its picture rolls about its middle (half its thickness up from its foot); its
+// shadow stays on the ground, shifted along the sun by its height times `shadow_run()` and its edge as soft as the sun's disc makes it, this many metres
+// wide a metre of height (a texel `z` m up blurs its shadow over about 0.036 z under a 15 degree sun: models.wgsl).
+const AIR_SOFT = 0.036;
 // A body that lies in the liquid carries its shadow dimly. The share of its shadow that stays on the water.
 const AFLOAT_SHADOW = 0.35;
 
@@ -78,49 +114,191 @@ fn dead_fill(ent: i32, len: f32, angle: f32) -> Fill {
   return Fill(min(fa.lo, fb.lo) - bob, max(fa.hi, fb.hi) + bob);
 }
 
+// The box that holds the boxes `a` and `b`.
+fn fill_union(a: Fill, b: Fill) -> Fill { return Fill(min(a.lo, b.lo), max(a.hi, b.hi)); }
+
+// The box a body of cause `cause` fills with what it lies on, m from its foot: its stain's or its splash's reach about its foot.
+fn stain_fill(len: f32, cause: i32) -> Fill {
+  let reach = len * select(STAIN_AXES.x, select(0.0, (SPLASH_REACH * (1.0 + SPLASH_LOBES) + TORN_SIZE) * 1.3, cause == CAUSE_CRUSHED), cause != CAUSE_BROKEN);
+  return Fill(vec2f(-reach), vec2f(reach));
+}
+
+// How thick a body of animal `ent` and length `len` lies, m.
+fn dead_thick(ent: i32, len: f32) -> f32 { return animal_dead_high(ent) * len / animal_len(ent); }
+
+// A body in the air: its height over the ground, m, how far its picture is rolled about its middle (radians, 0 when it lands) and the seconds to its landing.
+struct Air { z: f32, roll: f32, left: f32 }
+
+// The body of animal `ent`, `len` m long, lying `angle`, in the air `air`: its box over its foot, m: the rolled picture (a circle about its middle, lifted) and
+// its shadow (the box it fills on the ground, shifted along the sun).
+fn dead_fill_air(ent: i32, len: f32, angle: f32, cause: i32, air: Air) -> Fill {
+  var rest = fill_union(dead_fill(ent, len, angle), stain_fill(len, cause));
+  if (air.z <= 0.0 && air.roll == 0.0) { return rest; }
+  let mid = vec2f(0.0, -(0.5 * dead_thick(ent, len) + air.z) * MAP_VIEW.y);
+  let r = 1.42 * max(max(abs(rest.lo.x), abs(rest.hi.x)), max(abs(rest.lo.y), abs(rest.hi.y)));
+  let shift = vec2f(shadow_run() * air.z);
+  return fill_union(Fill(mid - vec2f(r), mid + vec2f(r)), Fill(rest.lo + shift, rest.hi + shift));
+}
+
 // The body of animal `ent` as seen at `q` m east and south of its foot, lying `angle`: its colour, cover and shade, the two nearest
-// headings baked blended by how near the angle is to each where `blend` (a body that turns).
-fn body_look(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, sunk: f32, blend: bool) -> AnimalSeen {
+// headings baked blended by how near the angle is to each where `blend` (a body that turns). Its picture is read at `qs` and its shadow at `qh`
+// (the same place where it is on the ground), the shadow's edge at least `soft` m wide.
+fn body_look(qs: vec2f, qh: vec2f, soft: f32, len: f32, e: f32, ent: i32, angle: f32, sunk: f32, blend: bool) -> AnimalSeen {
   let step = WANDER_TAU / f32(HEADINGS);
   let at = angle / step;
   let near = select(round(at), floor(at), blend);
-  let a = animal_seen_in(q, len, e, ent, dead_cell(ent, near * step), sunk);
-  if (!blend) { return a; }
+  let ca = dead_cell(ent, near * step);
+  let sa = animal_sprite_in(qs, len, e, ent, ca, sunk);
+  let ha = animal_shadow_in(qh, len, e, ent, ca, soft);
+  if (!blend) { return AnimalSeen(sa.rgb, sa.a, ha); }
   let share = at - near;
-  if (share <= 0.0) { return a; }
-  let b = animal_seen_in(q, len, e, ent, dead_cell(ent, (near + 1.0) * step), sunk);
-  let wa = a.a * (1.0 - share);
-  let wb = b.a * share;
-  return AnimalSeen((a.rgb * wa + b.rgb * wb) / max(wa + wb, 1e-6), mix(a.a, b.a, share), mix(a.shade, b.shade, share));
+  if (share <= 0.0) { return AnimalSeen(sa.rgb, sa.a, ha); }
+  let cb = dead_cell(ent, (near + 1.0) * step);
+  let sb = animal_sprite_in(qs, len, e, ent, cb, sunk);
+  let hb = animal_shadow_in(qh, len, e, ent, cb, soft);
+  let wa = sa.a * (1.0 - share);
+  let wb = sb.a * share;
+  return AnimalSeen((sa.rgb * wa + sb.rgb * wb) / max(wa + wb, 1e-6), mix(sa.a, sb.a, share), mix(ha, hb, share));
 }
 
 // The share of a body that shows by its decay `decay` (0..1) and the seconds `age` since it appeared (no body pops into the picture).
 fn dead_shows(decay: f32, age: f32) -> f32 { return (1.0 - ease(GONE_BY.x, GONE_BY.y, decay)) * ease(0.0, APPEAR_S, age); }
 
+// The colour `rgb` of a body of luminance `luma` that has decayed `decay` of the way to gone: its hide dried dark and brown.
+fn dried(rgb: vec3f, luma: f32, decay: f32) -> vec3f { return mix(rgb, DRIED_COLOUR * (0.5 + luma), DRIED_SHARE * ease(0.15, 0.8, decay)); }
+
+// The blood's colour (linear) at thickness `thick` (0..1) of a stain that has decayed `decay` of the way to gone: it dries to brown first where it lies thin.
+fn blood_of(thick: f32, decay: f32) -> vec3f {
+  let wet = mix(BLOOD_THIN, BLOOD_THICK, thick);
+  return mix(wet, BLOOD_BROWN, ease(0.0, 0.9, decay) * (1.0 - 0.6 * thick));
+}
+
+// The noise of the stain and the torn flesh at the point `p` (in lengths), `draw` and a stream: 0 about, -1..1.
+fn stain_noise(p: vec2f, draw: f32, k: i32) -> f32 { return noise(p + vec2f(draw * 61.0, draw * 17.0), STAIN_STREAM + k).x; }
+
+// What a body that bled lies on, at `q` m east and south of its foot: its blood's colour and cover. A broken body lies on an irregular pool under it, a little
+// longer than it is wide along the way it lies (`angle`, radians clockwise from north); a crushed one on its own big splash (`splash_of`). Restrained: dark, matte,
+// the ground's texture through it, no rays and no gloss.
+fn stain_of(q: vec2f, len: f32, angle: f32, cause: i32, decay: f32, draw: f32) -> vec4f {
+  let p = q / len;
+  var thick = 0.0;
+  var cover = 0.0;
+  if (cause == CAUSE_BROKEN) {
+    let way = vec2f(sin(angle), -cos(angle));
+    let r = length(vec2f(dot(p, way) / STAIN_AXES.x, dot(p, vec2f(-way.y, way.x)) / STAIN_AXES.y)) * (1.0 - STAIN_RAGGED * stain_noise(3.0 * p, draw, 0));
+    cover = 1.0 - smoothstep(0.7, 1.0, r);
+    thick = 1.0 - smoothstep(0.15, 0.8, r);
+  } else if (cause == CAUSE_CRUSHED) {
+    let s = splash_of(p, draw);
+    cover = s.x; thick = s.y;
+  }
+  if (cover <= 0.0) { return vec4f(0.0); }
+  // (Clots: where it lies thickest it is darker still and uneven, as it soaks in.)
+  thick = clamp(thick * (0.9 + 0.2 * stain_noise(4.0 * p, draw, 2)), 0.0, 1.0);
+  return vec4f(blood_of(thick, decay), cover * STAIN_OPAQUE * (1.0 - 0.45 * ease(0.3, 1.0, decay)) * mix(0.88, 1.0, thick));
+}
+
+// The splash of a crushed body at `p` (in lengths from its foot): its cover and how thick it lies, 0..1. Its edge is lobed and broken, with drops about it.
+fn splash_of(p: vec2f, draw: f32) -> vec2f {
+  let a = atan2(p.y, p.x);
+  let lobes = 1.0 + SPLASH_LOBES * (0.55 * sin(3.0 * a + 6.0 * draw) + 0.35 * sin(5.0 * a + 11.0 * draw) + 0.4 * stain_noise(vec2f(2.0 * cos(a), 2.0 * sin(a)), draw, 3));
+  let r = length(p) / (SPLASH_REACH * lobes) * (1.0 - 0.14 * stain_noise(5.0 * p, draw, 4));
+  var cover = 1.0 - smoothstep(0.82, 1.0, r);
+  let thick = 1.0 - smoothstep(0.5, 1.15, r);
+  for (var i = 0; i < SPLASH_DROPS; i++) {
+    let h = vec3f(unit(vec2i(i, 3), STAIN_STREAM), unit(vec2i(i, 5), STAIN_STREAM), unit(vec2i(i, 7), STAIN_STREAM));
+    let at = (1.0 + 0.28 * h.y) * SPLASH_REACH * (1.0 + SPLASH_LOBES * 0.3) * vec2f(cos(6.2832 * h.x + draw * 9.0), sin(6.2832 * h.x + draw * 9.0));
+    let size = (0.018 + 0.03 * h.z);
+    cover = max(cover, 1.0 - smoothstep(0.75 * size, size, length(p - at)));
+  }
+  return vec2f(cover, thick);
+}
+
+// The torn flesh of a crushed body at `q` m east and south of its foot (`len` m long, `e` m a pixel): `TORN_N` pieces scattered about it, each an irregular lump of flesh, hide or fat, matte, lit
+// from the north-west a little by its own bump. Its colour (linear) and cover.
+fn torn_flesh(q: vec2f, len: f32, e: f32, draw: f32, decay: f32) -> vec4f {
+  var got = vec4f(0.0);
+  for (var i = 0; i < TORN_N; i++) {
+    let h = vec4f(unit(vec2i(i, 11), STAIN_STREAM), unit(vec2i(i, 13), STAIN_STREAM), unit(vec2i(i, 17), STAIN_STREAM), unit(vec2i(i, 19), STAIN_STREAM));
+    let turn = 6.2832 * fract(h.x + draw * 3.1);
+    let far = len * mix(TORN_NEAR, TORN_FAR, sqrt(fract(h.y + draw * 5.3)));
+    let at = far * vec2f(cos(turn), sin(turn));
+    let size = max(len * TORN_SIZE * mix(0.25, 1.0, h.z * h.z), 0.9 * e);
+    let across = 0.5 + 0.5 * h.w;
+    let spin = 6.2832 * fract(h.z * 7.7 + h.w);
+    let v = q - at;
+    let u = vec2f(v.x * cos(spin) + v.y * sin(spin), -v.x * sin(spin) + v.y * cos(spin)) / vec2f(size, size * across);
+    let rough = 0.28 * stain_noise(0.9 * len * v / size + h.x * 40.0, draw, 5);
+    let d = length(u) * (1.0 + rough);
+    let cover = 1.0 - smoothstep(0.75, 1.0, d);
+    if (cover <= 0.0) { continue; }
+    let kind = fract(h.w * 5.3 + h.z);
+    let base = select(select(TORN_FLESH, TORN_HIDE, kind > 0.6), TORN_FAT, kind > 0.93);
+    // (Its own bump: lit on its north-west side, darker on the other.)
+    let lit = clamp(1.0 + 0.9 * (dome_lambert(clamp(-v / size, vec2f(-0.9), vec2f(0.9)) * 0.7) / LIGHT.z - 1.0) * 0.25, 0.6, 1.45);
+    let rgb = mix(base * lit, BLOOD_BROWN * lit, ease(0.0, 0.9, decay) * 0.8);
+    got += vec4f(rgb * cover, cover) * (1.0 - got.a);
+  }
+  return vec4f(got.rgb / max(got.a, 1e-6), got.a);
+}
+
 // The body of animal `ent`, `len` m long, of cause `cause` lying `angle`, seen at `q` m east and south of its foot, `e` m a pixel, in
-// `lying`, `decay` of the way to gone, `age` s after it appeared, a draw `draw` of its own: its colour, cover and shade.
-fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying: Lying, decay: f32, age: f32, draw: f32) -> AnimalSeen {
-  // Its decay: it sinks flat about its foot.
-  let flat = 1.0 - (1.0 - FLAT_LEFT) * decay * decay;
-  let at = vec2f(q.x, (q.y + lying.bob * MAP_VIEW.y) / flat);
-  var seen = body_look(at, len, e, ent, angle, lying.sunk, cause == CAUSE_DROWNED && lying.afloat > 0.0);
-  if (seen.a <= 0.0 && seen.shade <= 0.0) { return seen; }
+// `lying`, `decay` of the way to gone, `age` s after it appeared, a draw `draw` of its own, in the air `air`: its colour, cover and shade.
+fn dead_seen(q: vec2f, len: f32, e: f32, ent: i32, angle: f32, cause: i32, lying: Lying, decay: f32, age: f32, draw: f32, air: Air) -> AnimalSeen {
+  // Its decay: it sinks flat about its foot; a body a boot crushed is pressed flat and spreads.
+  let crushed = cause == CAUSE_CRUSHED;
+  let flat = (1.0 - (1.0 - FLAT_LEFT) * decay * decay) * select(1.0, CRUSH_LEFT, crushed);
+  let across = select(1.0, CRUSH_WIDEN, crushed);
+  var qs = vec2f(q.x / across, (q.y + lying.bob * MAP_VIEW.y) / flat);
+  var qh = qs;
+  var soft = 0.0;
+  if (air.z > 0.0 || air.roll != 0.0) {
+    // In the air: its picture is read where it is lifted and rolled about its middle, its shadow where the sun puts it.
+    let mid = vec2f(0.0, -0.5 * dead_thick(ent, len) * MAP_VIEW.y);
+    let r = q - (mid - vec2f(0.0, air.z * MAP_VIEW.y));
+    qs = mid + vec2f(r.x * cos(air.roll) + r.y * sin(air.roll), -r.x * sin(air.roll) + r.y * cos(air.roll));
+    qh = vec2f(q.x, q.y / flat) - vec2f(shadow_run() * air.z);
+    soft = AIR_SOFT * air.z;
+  }
+  var seen = body_look(qs, qh, soft, len, e, ent, angle, lying.sunk, cause == CAUSE_DROWNED && lying.afloat > 0.0);
   var rgb = seen.rgb;
   let luma = dot(rgb, vec3f(0.2126, 0.7152, 0.0722));
   var shade = seen.shade;
-  if (cause == CAUSE_BROKEN) { rgb = mix(rgb, DUST_COLOUR * (0.5 + luma), DUST_SHARE); }
+  if (seen.a > 0.0) {
+    if (cause == CAUSE_BROKEN) { rgb = mix(rgb, DUST_COLOUR * (0.5 + luma), DUST_SHARE); }
+    if (cause == CAUSE_FLAME) {
+      let ember = exp(-max(age, 0.0) / EMBER_S);
+      rgb = CHAR_COLOUR * (CHAR_FORM.x + CHAR_FORM.y * luma);
+      rgb += EMBER_COLOUR * EMBER_GAIN * ember * ember * smoothstep(0.02, 0.2, luma) * (0.5 + 0.5 * sin(WANDER_TAU * (view_now() * 0.7 + luma * 9.0 + draw * 5.0)));
+    }
+    if (cause == CAUSE_DROWNED) {
+      let wet = ease(-0.02, 0.1, lying.depth + 0.02);
+      rgb = mix(rgb * (1.0 - WET_DARK * wet), SILT_COLOUR * (0.5 + luma), SILT_STAIN * wet);
+    }
+    if (crushed) {
+      // (Pressed and torn: dark, wet, streaked with blood.)
+      let streak = smoothstep(0.0, 0.5, stain_noise(vec2f(6.0, 9.0) * qs / len, draw, 1));
+      rgb = mix(rgb * CRUSH_DARK, BLOOD_THIN * 2.2, CRUSH_RED);
+      rgb = mix(rgb, BLOOD_THICK * 2.0, 0.6 * streak);
+    }
+    rgb = dried(rgb, luma, decay);
+  }
   if (cause == CAUSE_FLAME) {
-    let ember = exp(-max(age, 0.0) / EMBER_S);
-    rgb = CHAR_COLOUR * (CHAR_FORM.x + CHAR_FORM.y * luma);
-    rgb += EMBER_COLOUR * EMBER_GAIN * ember * ember * smoothstep(0.02, 0.2, luma) * (0.5 + 0.5 * sin(WANDER_TAU * (view_now() * 0.7 + luma * 9.0 + draw * 5.0)));
     let r = length(vec2f(q.x, q.y * 2.0)) / len;
     shade = max(shade, SOOT_SHADE * (1.0 - ease(SOOT_LENGTHS.x, SOOT_LENGTHS.y, r)));
   }
-  if (cause == CAUSE_DROWNED) {
-    let wet = ease(-0.02, 0.1, lying.depth + 0.02);
-    rgb = mix(rgb * (1.0 - WET_DARK * wet), SILT_COLOUR * (0.5 + luma), SILT_STAIN * wet);
-    shade *= mix(1.0, AFLOAT_SHADOW, lying.afloat);
+  if (cause == CAUSE_DROWNED) { shade *= mix(1.0, AFLOAT_SHADOW, lying.afloat); }
+  if (crushed) { shade *= CRUSH_LEFT; }
+  var body = vec4f(rgb, seen.a);
+  // What it lies on and, burst, the flesh torn from it: under it and about it, on the ground, not in the air.
+  if (air.z <= 0.0 && (cause == CAUSE_BROKEN || crushed)) {
+    var under = stain_of(q, len, angle, cause, decay, draw);
+    if (crushed) {
+      let torn = torn_flesh(q, len, e, draw, decay);
+      under = vec4f(mix(under.rgb, torn.rgb, torn.a), under.a + torn.a * (1.0 - under.a));
+    }
+    let a = body.a + under.a * (1.0 - body.a);
+    body = vec4f((body.rgb * body.a + under.rgb * under.a * (1.0 - body.a)) / max(a, 1e-6), a);
   }
-  rgb = mix(rgb, DRIED_COLOUR * (0.5 + luma), DRIED_SHARE * ease(0.15, 0.8, decay));
-  return AnimalSeen(rgb, seen.a, shade);
+  return AnimalSeen(body.rgb, body.a, shade);
 }

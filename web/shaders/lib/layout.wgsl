@@ -18,7 +18,7 @@ const ROLL_LONGEST_M = 64.0;
 // The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
 const ROLL_OCTAVES = 4;
 // The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).
-const KEY_TEXELS = 4;
+const KEY_TEXELS = 5;
 // The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).
 const GRAZE_CYCLES = 128;
 // The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts).
@@ -40,7 +40,7 @@ const SWAY_LIE_DIP = 0.008;
 // The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).
 const SWAY_LIE_CYCLES = 1200.0;
 // The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts).
-const ANIMAL_CODE = 32;
+const ANIMAL_CODE = 64;
 // The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts).
 const CAUSE_CODE = 8;
 // The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase.
@@ -49,6 +49,12 @@ const CAUSE_BROKEN = 1;
 const CAUSE_FLAME = 2;
 // The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts).
 const CAUSE_DROWNED = 3;
+// The cause of a body a boot crushed (lib/body_marks.wgsl, body-types.ts).
+const CAUSE_CRUSHED = 4;
+// The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts).
+const LEAF_STEPS = 127;
+// The power a tree body's leaf colour is encoded with in its key (lib/body_tree.wgsl, sprite-keys.ts).
+const LEAF_GAMMA = 2.2;
 // The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).
 const ANIMAL_LOOKUP_ACROSS = 256;
 // The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).

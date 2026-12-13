@@ -12,9 +12,6 @@
 // the field far away counts it (lattices.ts `marksOf`): its leaves have gaps, so it is wider than the crown, at most
 // `MODEL_WIDER` times (lattices.ts `SPRITE_WIDER`).
 const MODEL_WIDER = 1.6;
-// A texel is leaf, and takes its kind's colour, where its green stands this far over its red and blue (`LEAF_GREEN`:
-// share of its sum).
-const LEAF_GREEN = vec2f(0.345, 0.39);
 // An open crown loses its leaves in sprays, this many across its sprite.
 const SPRAYS = 30.0;
 // Snow lies on a crown's lit leaves up to this share of their colour, as closed as the crown is (a bare one holds
