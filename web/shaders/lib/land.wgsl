@@ -31,7 +31,7 @@ struct Land {
   // The line a channel is drawn as from afar (view/src/ground/channels.rs `LINE_PX`): its css pixels where its
   // discharge is the one that shows, the power of its discharge over that it widens by, and the most times.
   line: vec4f,
-  // The clock between two frames of the world (web/src/between.ts, between.wgsl): the share, the world's time shown, days,
+  // The clock between two frames of the world (web/src/between.ts, between.wgsl): the share in the frames of a generation, the share in the frames the flows hold, the world's time shown, days (the flows' share is `y`),
   // the real time, s, and the rows one frame of the table takes.
   between: vec4f,
   // How far a thing's shadow runs south and as far east a metre of its height in the frame's month (web/src/sun.ts `shadowRun`); y, z and w are not read.

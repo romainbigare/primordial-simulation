@@ -7,7 +7,7 @@ const { lodOf, LivePass, LivePace, ViewBlock } = new Function(`${['layout', 'liv
 
 /** A card that draws nothing and counts the passes it is asked for. */
 const card = () => { const c = { passes: 0, pass: () => { c.passes++; return { draw() {}, end() {} }; }, texture: () => ({}), write() {} }; return c; };
-const sight = gpu => ({ gpu, ox: 0, oy: 0, s: 100, d: 1, w: 400, h: 400, map: { w: 4, h: 4, cellM: 2000 }, layerView: false, moment: { share: 1, worldS: 0, realS: 5, ms: 5000 } });
+const sight = gpu => ({ gpu, ox: 0, oy: 0, s: 100, d: 1, w: 400, h: 400, map: { w: 4, h: 4, cellM: 2000 }, layerView: false, moment: { share: 1, flowShare: 1, worldS: 0, realS: 5, ms: 5000 } });
 const under = { rect: [0, 0, 400, 400], trees: null };
 /** A layer that says `need` at each frame. */
 const layer = need => ({ frame: () => need, draw() {} });

@@ -4,8 +4,8 @@
 fn flows_of(s: vec2i) -> vec4f {
   let at = clamp(s, vec2i(0), vec2i(land.samples.xy) - 1);
   let latest = textureLoad(flows, at, 0);
-  if (between_share() >= 1.0) { return latest; }
-  return between_amount(textureLoad(flows, at + vec2i(0, i32(land.samples.y)), 0), latest);
+  if (between_flow_share() >= 1.0) { return latest; }
+  return mix(textureLoad(flows, at + vec2i(0, i32(land.samples.y)), 0), latest, between_flow_share());
 }
 // What a flood left on sample `s` (clamped to the samples): its depth, m, its debris, kg/m², 0 and its mark,
 // between the frame before and the latest: amounts, which blend (a flood that comes deepens from none, one that goes
@@ -13,8 +13,8 @@ fn flows_of(s: vec2i) -> vec4f {
 fn flood_of(s: vec2i) -> vec4f {
   let at = clamp(s, vec2i(0), vec2i(land.samples.xy) - 1);
   let latest = textureLoad(flood_tex, at, 0);
-  if (between_share() >= 1.0) { return latest; }
-  return between_amount(textureLoad(flood_tex, at + vec2i(0, i32(land.samples.y)), 0), latest);
+  if (between_flow_share() >= 1.0) { return latest; }
+  return mix(textureLoad(flood_tex, at + vec2i(0, i32(land.samples.y)), 0), latest, between_flow_share());
 }
 
 // What runs through sample `s` (-1: none), m³/s.

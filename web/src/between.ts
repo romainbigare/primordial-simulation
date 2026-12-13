@@ -19,6 +19,11 @@
 //    moves faster at a faster gear. The world's time (`Moment.worldS`) only says who exists: births and deaths show as
 //    a fade in place over a second of real time. What loops in real time (a gait, the flow's signs, flames) runs on
 //    `Moment.realS`, never on the world's time.
+//  - A picture of a version reads two shares. What the version's generations hold (the land's table, the cover's table and
+//    field, the wind: `Generations`) are the two frames the version was made of, so they stand at the version's own share
+//    (`Moment.share`) whatever frame came since. What is turned live when a frame arrives (the flows and the floods) holds the
+//    frames now, so it stands at `Moment.flowShare`: the version's share where no frame came since, else 0 (the latest frame
+//    of the version, the frame before of the flows).
 //  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
 //
 // The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the
@@ -46,8 +51,8 @@ export const FADE_LEAST_MS = 220;
 
 /** The clock at one moment: how far the picture stands between the frame before (0) and the latest (1), the world's
  * time shown, s, the page's real time, s, and the same real time in ms (what the flow's signs and the flames slide by). */
-/** A moment of the page: the share between the last two frames, the world's time and the real time (wrapped, and ms) it stands at, and the scene time (ms) the fire stands at (a plate is drawn of its version's). */
-export interface Moment { share: number; worldS: number; realS: number; ms: number; fireMs: number }
+/** A moment of the page: the share between the frames of a generation, the share between the frames the flows hold, the world's time shown, s, the real time (wrapped, and ms) it stands at, and the scene time (ms) the fire stands at (a plate is drawn of its version's). */
+export interface Moment { share: number; flowShare: number; worldS: number; realS: number; ms: number; fireMs: number }
 
 export class Between {
   /** How many frames arrived (`arrive`, `cut`): a timed layer turns its from and to states when it changes. */
@@ -65,6 +70,7 @@ export class Between {
    * clock's own). */
   private keys = 1;
   private shown: number | null = null;
+  private flowShown: number | null = null;
   /** The moment a test holds the page at (`hold`). */
   private held: Moment | null = null;
   /** Told when the pace of the blend changed (`retime`): the map looks again when its next keyframe is due. */
@@ -90,26 +96,26 @@ export class Between {
   }
 
   private moment(ms: number, own = false): Moment {
-    const share = (own ? null : this.shown) ?? this.grown(ms);
-    return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.of(ms) };
+    const grown = this.grown(ms), share = (own ? null : this.shown) ?? grown, flowShare = (own ? null : this.flowShown) ?? grown;
+    return { share, flowShare, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.of(ms) };
   }
 
-  /** The moment at `share` between the last two frames, at the real time now, its fire standing at the scene time `fireMs`: what a plate of a version drawn at that share is drawn at. */
-  at(share: number, fireMs: number): Moment {
+  /** The moment at `share` of the frames of a generation and `flowShare` of those of the flows, at the real time now, its fire standing at the scene time `fireMs`: what a plate of a version is drawn at. */
+  at(share: number, flowShare: number, fireMs: number): Moment {
     const ms = performance.now();
-    return { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs };
+    return { share, flowShare, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs };
   }
 
   /** For a test: hold the page at `share` between the last two frames and at real time `ms` (null: let it run). */
   hold(share: number | null, ms = 0): void {
-    this.held = share === null ? null : { share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.ms() };
+    this.held = share === null ? null : { share, flowShare: share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.ms() };
   }
 
   /** Whether a test holds the page at a moment (`hold`). */
   isHeld(): boolean { return this.held !== null; }
 
-  /** The map draws the keyframe at `share` from now on (null: the clock's own share): all draws show it. */
-  show(share: number | null): void { this.shown = share; }
+  /** The map draws the keyframe at `share` of the frames of a generation and `flowShare` of those of the flows from now on (null: the clock's own share): all draws show it. */
+  show(share: number | null, flowShare: number | null): void { this.shown = share; this.flowShown = flowShare; }
 
   /** The number of keyframes the blend under way and the next have: at least 1 (the latest frame alone, shown in over the
    * frame before by an even fade), as many as `n` where the blend is long enough (`KEY_LEAST_MS`). */
