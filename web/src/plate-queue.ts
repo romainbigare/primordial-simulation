@@ -1,11 +1,11 @@
 // Which plates to draw next, in what order, and how much of one to draw in a job. Pure: no GPU, no DOM.
-import { keyOf, squaresOf } from './ground-types';
+import { keyOf } from './ground-types';
 import { type Camera } from './gesture';
 import { type Cell, type Screen, activeOf, cellRect, cellsInView, choose, plateInView, screenAt } from './plate-choice';
-import { type Grid, type PlateAt, ancestorAt, levelsAt, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, ancestorAt, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
 
 /** Why a plate is wanted, in the order of the queue. */
-export type Why = 'cover' | 'view' | 'ahead' | 'ring' | 'asset';
+export type Why = 'cover' | 'view' | 'ahead' | 'asset';
 /** A plate wanted, whether it is held already (the caller keeps it: shows it as used) and whether the ground it reads is ready
  * (if not, the caller asks for that ground, in this order). */
 export interface Want { at: PlateAt; why: Why; held: boolean; ready: boolean }
@@ -16,9 +16,6 @@ export interface Motion2 { vx: number; vy: number; zoom: number }
 export const AHEAD_MS = 500;
 /** The camera's path to `AHEAD_MS` is looked at this many times, so the plates it sweeps are wanted, not the end alone. */
 const AHEAD_STEPS = 4;
-/** The most css px the ring reaches past the view at a coarse depth: past it a pan is a plate of that depth more, and the
- * coarse plates hold the screen already. */
-const RING_MOST_PX = 200;
 /** A cell whose source is this many levels softer than asked is covered before the view is filled: one level softer is
  * what the mix of levels shows well, a coarser one is seen as a blur. */
 const COVER_SOFT_LEAST = 2;
@@ -30,14 +27,11 @@ function after(g: Grid, sc: Screen, m: Motion2, ms: number): Screen {
   return screenAt(g, sc, { s: cam.s * k, ox: into(cam.ox, cx, m.vx), oy: into(cam.oy, cy, m.vy) }, sc.w, sc.h);
 }
 
-/** A screen as wide as `sc` and `by` css px more on every side. */
-function screenGrownBy(g: Grid, sc: Screen, by: number): Screen { return screenAt(g, sc, { ...sc.cam, ox: sc.cam.ox + by, oy: sc.cam.oy + by }, sc.w + 2 * by, sc.h + 2 * by); }
-
 /** The plates wanted, in the order to draw them, the held ones among them, the first `room` (a plate drawn past the room
  * gives up one wanted as much, over and over): first those a cell of the screen is two or more levels too soft
- * without (one level better than its best source, nearest the middle first); then the plates in view at the depth shown
- * and, in a mix, the coarser; then those the camera reaches within `AHEAD_MS`; then a plate round the view at each depth
- * from the coarsest to the one shown; then, of the plates `stale`, those in view, then the rest. `has`: whether a
+ * without (their parent, or the root where a cell has no source, nearest the middle first); then the plates in view at the depth
+ * shown and, in a mix, the coarser; then those the camera reaches within `AHEAD_MS`; then, of the plates `stale`, those in view,
+ * then the rest. `has`: whether a
  * plate is resident (one of `stale`, is wanted though resident: it is drawn again); `ready`: whether the ground it reads is. */
 export function wants(g: Grid, sc: Screen, m: Motion2, has: (p: PlateAt) => boolean, ready: (p: PlateAt) => boolean, stale: PlateAt[], room: number): Want[] {
   const out: Want[] = [], seen = new Set<number>(), middle = { x: sc.w / 2, y: sc.h / 2 }, gone = new Set(stale.map(at => keyOf(at.depth, at.x, at.y)));
@@ -60,9 +54,6 @@ export function wants(g: Grid, sc: Screen, m: Motion2, has: (p: PlateAt) => bool
       if (ahead.mix > 0) nearest(cellsInView(g, to, ahead.coarse)).forEach(at => add(at, 'ahead'));
     }
   }
-  for (let depth = g.meta.depths[0]; depth <= lv.fine; depth++) {
-    nearest(cellsInView(g, screenGrownBy(g, sc, Math.min(squaresOf(g.meta, g.map, depth) * sc.cam.s, RING_MOST_PX)), depth)).forEach(at => add(at, 'ring'));
-  }
   [...stale.filter(at => plateInView(g, sc, at)), ...stale.filter(at => !plateInView(g, sc, at))].forEach(at => add(at, 'asset'));
   return out;
 }
@@ -74,12 +65,14 @@ function distance(g: Grid, sc: Screen, at: PlateAt): number {
   return Math.hypot(dx, (sc.h / 2 - sc.cam.oy) / s - (y0 + y1) / 2);
 }
 
-/** The plates that give the cells too soft a source one level more, nearest the middle first. */
+/** The plates that cover the cells too soft a source: for a cell with a source, its parent (one level softer than asked is what
+ * the mix of levels shows well); for a cell with none, the root, which holds the screen at once. Nearest the middle first. */
 function coverWants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, middle: { x: number; y: number }): PlateAt[] {
   const soft = choose(g, sc, p => (has(p) ? 0 : null)).filter(cell => activeOf(cell).soft >= COVER_SOFT_LEAST);
   const centre = (cell: Cell) => { const [x0, y0, x1, y1] = cellRect(g, sc, cell); return Math.hypot((x0 + x1) / 2 - middle.x, (y0 + y1) / 2 - middle.y); };
   return soft.sort((a, b) => centre(a) - centre(b)).map(cell => {
-    return ancestorAt(cell.at, Math.max(cell.at.depth - activeOf(cell).soft + 1, g.meta.depths[0]));
+    const none = cell.at.depth - activeOf(cell).soft < g.meta.depths[0];
+    return none ? ancestorAt(cell.at, g.meta.depths[0]) : parentOf(cell.at);
   });
 }
 

@@ -11,7 +11,7 @@ const MB = 2 ** 20;
 export function gaugesOf(st: MapState, unsettled: string[]): PlateGauges | null {
   const g = st.grid;
   if (!g || !st.gpu) return null;
-  const { uncoveredPx, softPx } = screenCover(st, g, screenOf(st, g)), { held, pinned } = st.store.counts(), queue = { cover: 0, view: 0, ahead: 0, ring: 0, asset: 0 };
+  const { uncoveredPx, softPx } = screenCover(st, g, screenOf(st, g)), { held, pinned } = st.store.counts(), queue = { cover: 0, view: 0, ahead: 0, asset: 0 };
   let waitingForGround = 0;
   for (const w of st.plan?.queue ?? []) { queue[w.why]++; if (!w.held && !w.ready) waitingForGround++; }
   return {

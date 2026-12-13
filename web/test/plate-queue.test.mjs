@@ -9,24 +9,30 @@ const sc = screenOf(10, 10, S), lv = P.levelsAt(g, S * 2);
 const key = p => P.keyOf(p.depth, p.x, p.y);
 const ready = () => true, ROOM = 1000;
 
-test('the queue is in the order: cover, view, ahead, ring, asset, each plate once', () => {
-  const held = new Set([key({ depth: d0, x: 0, y: 0 })]);
+test('the queue is in the order: cover, view, ahead, asset, each plate once', () => {
+  const held = new Set([key({ depth: d0, x: 0, y: 0 }), key(P.cellsInView(g, sc, lv.fine)[0])]);
   const stale = [{ depth: lv.fine, x: 0, y: 0 }];
   const out = P.wants(g, sc, { vx: -2500, vy: 0, zoom: 0 }, p => held.has(key(p)), ready, stale, ROOM);
-  const order = ['cover', 'view', 'ahead', 'ring', 'asset'], tiers = out.map(w => order.indexOf(w.why));
+  const order = ['cover', 'view', 'ahead', 'asset'], tiers = out.map(w => order.indexOf(w.why));
   assert.deepEqual(tiers, [...tiers].sort((a, b) => a - b));
   for (const why of order) assert.ok(out.some(w => w.why === why), why);
   assert.equal(new Set(out.map(w => key(w.at))).size, out.length);
   assert.ok(out.every(w => w.held === held.has(key(w.at))) && out.some(w => w.held), 'the held plates are named, so the caller keeps them');
 });
 
-test('cover asks first for the plate one level better than a source two or more levels too soft, nearest the middle first', () => {
+test('cover asks first for the parent of a cell whose source is two or more levels too soft (the root where it has none), nearest the middle first', () => {
   const held = new Set(P.pyramid(g, sc).filter(p => p.depth < lv.fine - 1).map(key));
   const out = P.wants(g, sc, still, p => held.has(key(p)), ready, [], ROOM), cover = out.filter(w => w.why === 'cover' && !w.held);
   assert.ok(cover.length > 0 && out[0].why === 'cover');
   assert.ok(cover.every(w => w.at.depth === lv.fine - 1));
   const d = w => { const [x0, y0, x1, y1] = P.squaresOfPlate(g, w.at); return Math.hypot((x0 + x1) / 2 - (10 + 195 / S), (y0 + y1) / 2 - (10 + 422 / S)); };
   assert.deepEqual(cover.map(d), [...cover.map(d)].sort((a, b) => a - b));
+});
+
+test('from the root alone, cover jumps to the parent of the cells shown, not through the depths between', () => {
+  const root = P.cellsInView(g, sc, d0), held = new Set(root.map(key));
+  const cover = P.wants(g, sc, still, p => held.has(key(p)), ready, [], ROOM).filter(w => w.why === 'cover' && !w.held);
+  assert.ok(cover.length > 0 && cover.every(w => w.at.depth === lv.fine - 1));
 });
 
 test('with nothing resident the coarsest plate is wanted first', () => {

@@ -435,6 +435,9 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
    The depth shown follows the zoom (`levelsAt`), and two neighbouring depths mix by the scale alone (`MIX_BAND`), so a crown
    comes in as the fingers move and stops when they stop. A cell beside a softer one feathers over a few pixels fixed in the cell.
+   The plates drawn are only those a cell of the screen shows from or is too soft without, and those the camera reaches within half a
+   second (`wants`, `plate-queue.ts`): first the parent of each cell whose source is two or more levels too soft (the root where it has none),
+   then the plates of the depth shown and, in a mix, the coarser, then those ahead, then the stale. There is no margin of plates round the view.
 3. **Versions.** A version is the world's frame, a keyframe's share of the blend to the frame before, the look and the scene
    time its fire stands at (`map-version.ts`). The plates of a new version are drawn in the background; the screen shows the last
    version whole and fades to the new one once every cell in view has a source of it at most one level too soft. Only a change of
