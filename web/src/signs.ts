@@ -20,7 +20,7 @@ import type { LiveFrame, LiveLayer, LiveNeed, Tap } from './live-pass';
 import { RowStore, rowStore } from './live-rows';
 import { MOVE_REST_MS } from './map-camera';
 import { ROW_BYTES_MOST, RowSync } from './row-sync';
-import { schedule } from './schedule';
+import { Priority, schedule } from './schedule';
 import { SignArt, ADVANCES, GLYPH_PAD_PX } from './sign-art';
 import { SIGNS_MOST, Rider, SignList, SignPlan } from './sign-list';
 import { viewRest } from './view-rest';
@@ -176,8 +176,7 @@ export class Signs implements LiveLayer {
     this.task = 0;
     if (!this.resting()) { this.task = schedule.after(MOVE_REST_MS, this.step); return; }
     const lay = this.layouter.next(this.levelOf(), this.cellM, this.herds, this.kind, this.place, this.apart());
-    // (A slice is a frame task of the draw's priority: the live layer waits for the layout, so the other timers' work may not hold it back for frames.)
-    if (this.layouter.building) { this.task = schedule.next(this.step); return; }
+    if (this.layouter.building) { this.task = schedule.next(this.step, Priority.timer); return; }
     if (lay && lay !== this.applied) this.apply(lay);
     this.kick();
   };
