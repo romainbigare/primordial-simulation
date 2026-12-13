@@ -10,6 +10,7 @@ import type { MapState } from './map-state';
 import type { Page } from './ground-types';
 import type { Rect } from './map-types';
 import { BIND } from './layout';
+import type { CoverRecord } from './textures';
 
 /** Where a draw of the map goes (`drawMap`): the target (a texture, or a layer of an array), what it is first filled with, the part of it drawn (x, y, w, h px),
  * and (for a picture that holds moving water) the targets beside it that the live map writes its moving water to (lib/motion.wgsl), and the places of the copies of
@@ -19,7 +20,7 @@ export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data
 /** How a draw reads the map: the camera (css px a square, the map's corner), the page of ground tiles the live map's ground is read from
  * (`GroundTiles.pageFor`; null where the map has no ground), the moment of the
  * world it is drawn at (a plate's slices all read the one the version gives: its share, its real time and the time its fire stands at). */
-export interface Reading { cam: Camera; page: Page | null; moment: Moment }
+export interface Reading { cam: Camera; page: Page | null; moment: Moment; cover: CoverRecord | null }
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
  * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). Where the target has
@@ -30,7 +31,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
   // Copies meet on whole pixels, so no thin line shows between them.
   const edge = (c: number) => Math.round((xs[0] + c * w * s) * k);
   if (st.land) st.land.drawn = d;
-  const mpp = st.cellM / (s * k), seen = st.cellM / (s * d), under = timed(BOOK.landParts.under, () => st.layer?.under(gpu, s, d));
+  const mpp = st.cellM / (s * k), seen = st.cellM / (s * d), under = timed(BOOK.landParts.under, () => (reading.cover ? st.layer?.under(reading.cover) : undefined));
   const made = st.land !== null && !notMade(gpu, ['land']).length, least = leastOf(seen);
   // Each copy is drawn over the part of the target it covers, so what a pixel reads of its place (`frameOf`) never
   // runs over more than the target's pixels.

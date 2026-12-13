@@ -15,6 +15,7 @@ import { between } from './between';
 import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
 import { BIND, PLANES_DOWN, STAND, STANDS } from './layout';
+import { Generations } from './generations';
 
 /** The squares a step of the field's 16-bit floats takes (a square's are a few numbers, a square laid takes many times that). */
 const HALF_SQUARES_A_STEP = 16;
@@ -57,13 +58,21 @@ export class MarkSet {
   }
 }
 
-/** The cover on the GPU: the kinds' table and the field, sent once a frame of the world. */
+/** What the marks are decided from of the kinds of a generation: of each lattice the tallest plant and the widest mark, the walls' reflectance, how many kinds, and whether trunks lie felled. */
+type Facts = Pick<Kinds, 'tallest' | 'widest' | 'walls' | 'felled'> & { kinds: number };
+/** One generation of the cover on the card: its kinds' table and its field (the two frames', `halves`), and the numbers of its kinds the marks are decided from (null: no cover). A version
+ * names one (`CoverMarks.adopt`) and every plate of the version reads that one alone. */
+interface CoverGen { id: number; table: Texture; field: Texture; facts: Facts | null }
+/** What a plate reads of the cover, taken once when the plate begins (`CoverMarks.record`): its generation and, of each lattice, whether its marks show (1) or the field draws it (0). */
+export interface CoverRecord { gen: CoverGen; shown: number[] }
+
+/** The cover on the GPU: the kinds' table and the field, made into a generation once a version begins on a month's publish. */
 export class CoverMarks {
   private kinds: Kinds | null = null;
   /** The kinds of the frame before (the latest frame's before it turned), which the marks blend from (kinds_before.ts). */
   private before: Kinds | null = null;
-  private tableTex: Texture | null = null;
-  private fieldTex: Texture | null = null;
+  /** The generations on the card. */
+  private readonly gens = new Generations<CoverGen>();
   /** The field as the GPU takes it, 16-bit floats: the latest frame's layers, then the frame before's (kept from frame to
    * frame: the GPU's copy after a lost context). */
   private halves: Uint16Array | null = null;
@@ -73,19 +82,10 @@ export class CoverMarks {
   private sparse: Uint16Array | null = null;
   /** The squares the latest kinds differ from the frame before in, which the frame before's numbers laid next to them change by when it turns. */
   private period = new SquareSet();
-  /** The map rows of the table's sheet the GPU does not hold as they are (null: all). */
-  private rows: [number, number] | null = [0, -1];
-  private due = false;
   /** The frame the cover was last set for (`between.frames`). */
   private frameSeen = -1;
   /** The textures the marks of a picture drawn in one go are decided into (a plate's are its own, `decide`). */
   private readonly own = new MarkSet();
-  /** Whether the marks can be drawn: the rendered models they are drawn from are loaded and the programs that decide
-   * and draw them are made (`decide`); till then no lattice shows as marks, and the ground draws all the cover as its
-   * field, as it does far away. */
-  private made = false;
-  /** How many times the cover was set (`set`). */
-  private version = 0;
 
   /** `alpha`: how strongly the cover covers the map. */
   constructor(private alpha: number) {}
@@ -104,11 +104,11 @@ export class CoverMarks {
     if (turned) squares.add(before ? this.period.list() : null);
     squares.add(same ? k.fresh : null);
     const list = squares.list(), spare = this.spare;
-    let rows: [number, number] | null = [0, -1], halves: Uint16Array | null = null;
+    let halves: Uint16Array | null = null;
     if (k) {
       timed(BOOK.stepParts.copy, () => spare.copyFrom(this.laid));
       yield k.w * k.h;
-      rows = yield* part(BOOK.stepParts.lay, spare.lay(before, k, list));
+      yield* part(BOOK.stepParts.lay, spare.lay(before, k, list));
       halves = yield* part(BOOK.stepParts.half, this.halve(k, list, turned));
     }
     return () => {
@@ -116,9 +116,7 @@ export class CoverMarks {
       this.period.add(same ? k.fresh : null);
       this.kinds = k;
       if (halves) { [this.laid, this.spare] = [spare, this.laid]; [this.halves, this.sparse] = [halves, this.halves]; }
-      this.rows = this.rows === null || rows === null ? null : [Math.min(this.rows[0], rows[0]), Math.max(this.rows[1], rows[1])];
-      this.due = true;
-      this.version++;
+      this.gens.published();
       this.frameSeen = between.frames;
     };
   }
@@ -137,62 +135,50 @@ export class CoverMarks {
     return whole;
   }
 
-  /** Of each lattice, 1 where a pixel of the screen takes `mpp` m and its widest marks take enough pixels to show as
-   * things (each shows by its own width, lib/mark.wgsl `decide`), else 0: none of its marks is drawn. */
-  private shown(mpp: number): number[] {
-    return LATTICES.map((_, l) => (this.made && (this.kinds?.widest[l] ?? 0) >= CROWN_LEAST_PX * mpp ? 1 : 0));
+  /** The latest generation of the cover on `gpu`, made where a publish came since the last was (a version begins on it, map-clock.ts): its table's sheet and its field sent whole.
+   * Its number. */
+  adopt(gpu: Gpu): number {
+    return this.gens.adopt(id => {
+      const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = 2 * (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
+      const gen: CoverGen = {
+        id, table: gpu.texture('cover', tw, th, 'rgba32float'), field: gpu.texture('cover', w, h, 'rgba16float', 2 * layers),
+        facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds },
+      };
+      if (k) timed(BOOK.month.coverWrite, () => { gpu.write(gen.table, this.laid.sheet); gpu.write(gen.field, this.halves!); });
+      return gen;
+    });
   }
 
-  /** Send what waits to the GPU: the rows of the table's sheet and the field `steps` laid. */
-  private upload(gpu: Gpu): void {
-    if (!this.due && this.fieldTex) return;
-    const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = 2 * (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
-    if (this.fieldTex?.w !== w || this.fieldTex.h !== h || this.fieldTex.layers !== 2 * layers || this.tableTex?.w !== tw || this.tableTex.h !== th) {
-      if (this.tableTex) gpu.drop(this.tableTex);
-      if (this.fieldTex) gpu.drop(this.fieldTex);
-      this.tableTex = gpu.texture('cover', tw, th, 'rgba32float');
-      this.fieldTex = gpu.texture('cover', w, h, 'rgba16float', 2 * layers);
-      this.rows = null;
-    }
-    if (k) {
-      // The kinds' table of the latest frame, then that of the frame before beside it (mark_kinds.wgsl `kind`): the rows of the texture the squares that changed lie in.
-      const rows = this.rows, planes = Math.min(k.planes.count, PLANES_DOWN), sheet = this.laid.sheet;
-      timed(BOOK.month.coverWrite, () => {
-        if (rows === null || 2 * (rows[1] - rows[0] + 1) > h) gpu.write(this.tableTex!, sheet);
-        else if (rows[1] >= rows[0]) for (let p = 0; p < planes; p++) gpu.writeBox(this.tableTex!, sheet, [0, p * h + rows[0], tw, rows[1] - rows[0] + 1]);
-        gpu.write(this.fieldTex!, this.halves!);
-      });
-    }
-    this.rows = [0, -1];
-    this.due = false;
+  /** Give up the generations but those numbered in `keep` (those of the versions that can still draw plates). */
+  release(gpu: Gpu, keep: number[]): void { this.gens.release(keep, g => { gpu.drop(g.table); gpu.drop(g.field); }); }
+
+  /** What a plate of generation `id` reads of the cover where a pixel of the screen takes `mpp` m: of each lattice 1 where its widest marks take enough pixels to show as
+   * things (each shows by its own width, lib/mark.wgsl `decide`), else 0 (none of its marks is drawn); null where the generation is not alive. */
+  record(id: number, mpp: number): CoverRecord | null {
+    const gen = this.gens.get(id);
+    return gen && { gen, shown: LATTICES.map((_, l) => ((gen.facts?.widest[l] ?? 0) >= CROWN_LEAST_PX * mpp ? 1 : 0)) };
   }
 
-  /** The bindings of cover_field.wgsl on `gpu` where a pixel of the screen takes `mpp` m: the field and how it shows. */
-  fieldBinds(gpu: Gpu, mpp: number): Draw['binds'] {
-    this.upload(gpu);
+  /** The bindings of cover_field.wgsl on `gpu` for a plate's `record`: the generation's field and how it shows. */
+  fieldBinds(rec: CoverRecord): Draw['binds'] {
     // A lattice no square holds is sent with side 0: the field does not read it.
-    const u = new Uniforms(LOOK_VEC4S).vec4(...LATTICES.map((a, l) => ((this.kinds?.widest[l] ?? 0) > 0 ? a : 0)), 0).vec4(...this.shown(mpp)).vec4(this.alpha);
-    return { [BIND.coverLook]: u.buffer, [BIND.coverFieldTex]: this.fieldTex!, [BIND.coverFieldSampler]: 'mip' };
+    const u = new Uniforms(LOOK_VEC4S).vec4(...LATTICES.map((a, l) => ((rec.gen.facts?.widest[l] ?? 0) > 0 ? a : 0)), 0).vec4(...rec.shown).vec4(this.alpha);
+    return { [BIND.coverLook]: u.buffer, [BIND.coverFieldTex]: rec.gen.field, [BIND.coverFieldSampler]: 'mip' };
   }
 
   /** Decide each mark of draw `m` on `gpu` once, before the map's pass: a texel a cell in view of each lattice that
    * shows, its rows below the last's (web/shaders/marks.wgsl); the bindings the cover draws them with, or null where
-   * none shows. None before the rendered models are loaded (the marks
-   * are drawn from them), nor before the programs that decide and draw them are made for the map's targets (those not
-   * made are added to `waiting`, and made first). Where the last decided were of the same cells, cover and detail, and
+   * none shows (by the plate's `rec`, taken once: what shows and the generation it reads are the same for every slice of the plate). The rendered models the marks are drawn from and the programs that decide
+   * and draw them are made first: those not made are added to `waiting`, which refuses the plate. Where the last decided were of the same cells, cover and detail, and
    * of what `inputs` says of the live map and of fire (vegetation.ts `decide`), they are kept: the flow's signs, the
    * flames and a fade change none of them. They are decided into the textures of `into`, and are good while no other decision is made into the same. */
-  decide(gpu: Gpu, m: Marks, waiting: string[], inputs: string, into: MarkSet = this.own): Draw['binds'] | null {
-    // (Till the rendered models are loaded no lattice shows as marks: the field draws all the cover, as it does far
-    // away, so the plants never leave bare ground between the far field and the marks.)
-    const k = this.kinds, detail = groundDetail(gpu);
-    this.made = detail.w > 1;
-    if (!k || !this.made || this.shown(m.seenMpp).every(s => s <= 0)) return null;
+  decide(gpu: Gpu, m: Marks, rec: CoverRecord, waiting: string[], inputs: string, into: MarkSet = this.own): Draw['binds'] | null {
+    const k = rec.gen.facts, shown = rec.shown, detail = groundDetail(gpu);
+    if (!k || shown.every(s => s <= 0)) return null;
     const missing = notMade(gpu, ['marks', 'reach', 'cover']);
+    if (detail.w <= 1) missing.push('detail');
     waiting.push(...missing);
-    this.made = !missing.length;
-    if (!this.made) return null;
-    const shown = this.shown(m.seenMpp);
+    if (missing.length) return null;
     const size = [m.rect[2] * m.mpp, m.rect[3] * m.mpp];
     // Each lattice's cell at the draw's corner, split into its whole number and its fraction in double precision, so
     // the GPU's single precision only counts the cells across the view.
@@ -215,12 +201,12 @@ export class CoverMarks {
       into.words = MARK_BINDINGS.map(made);
       into.reach = made();
     }
-    const u = new Uniforms(COVER_VEC4S).vec4(...m.at, m.mpp).vec4(m.seenMpp, m.slope).vec4(...k.walls, k.planes.kinds).vec4(...grids.map(g => g.cells.row));
+    const u = new Uniforms(COVER_VEC4S).vec4(...m.at, m.mpp).vec4(m.seenMpp, m.slope).vec4(...k.walls, k.kinds).vec4(...grids.map(g => g.cells.row));
     grids.forEach(g => u.vec4(...g.frac, g.a, g.rows));
     grids.forEach((_, l) => u.vec4(REACH[l], markMargin(l, felled), l === STANDS && felled ? BOX_STEPS_FELLED : BOX_STEPS));
     grids.forEach(g => u.ivec4(...g.base));
-    const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(gpu, m.seenMpp), [BIND.cover]: u.buffer, [BIND.kinds]: this.tableTex!, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
-    const key = [inputs, this.version, new Uint32Array(u.buffer).join(), shown.join(), m.rect.join()].join('|');
+    const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(rec), [BIND.cover]: u.buffer, [BIND.kinds]: rec.gen.table, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
+    const key = [inputs, rec.gen.id, new Uint32Array(u.buffer).join(), shown.join(), m.rect.join()].join('|');
     if (into.kept?.key === key && into.kept.detail === detail && into.words[0] === was) return { ...binds, ...into.kept.decided };
     // The marks' four words at once, a texture each, then from them the cells whose marks reach each cell
     // (web/shaders/reach.wgsl).

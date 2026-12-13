@@ -1,6 +1,7 @@
 // The map's shared shapes: the view, where a draw goes, what others draw over it.
 import type { Draw, Gpu, HeldGpu, Pass } from './gpu';
 import type { CoverDecision, CoverView } from './vegetation';
+import type { CoverRecord } from './textures';
 
 /** The part of the map in view: its window in squares (clipped to the map), the pixels a square takes, and the zoom (1: the map fits). */
 export interface View { x: number; y: number; w: number; h: number; s: number; zoom: number }
@@ -16,7 +17,13 @@ export interface MapPicture { w: number; h: number; data: Uint8Array; box: [numb
 export interface GpuLayer {
   decide(gpu: HeldGpu, v: CoverView, waiting: string[]): CoverDecision | null;
   drawDecided(p: Pass, d: CoverDecision): void;
-  under(gpu: Gpu, s: number, seen: number): Draw['binds'];
+  under(rec: CoverRecord): Draw['binds'];
+  /** The latest generation of the cover on the card, made where a month was published since (a version begins on it); its number. */
+  adopt(gpu: Gpu): number;
+  /** Give up the generations of the cover but those numbered in `keep`. */
+  release(gpu: Gpu, keep: number[]): void;
+  /** What a plate of generation `gen` reads of the cover (taken once when the plate begins; null: the generation is not alive). */
+  record(gen: number, s: number, seen: number): CoverRecord | null;
   /** The period, ms, at which what the layer draws moves in real time (none: it holds still): the map is drawn anew at it (`betweenSoon`). */
   moving?(): number | null;
 }

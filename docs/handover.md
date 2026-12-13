@@ -443,7 +443,12 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    four times a second, nor than twice the time the card takes to draw a screenful of plates, and never while a version is being
    drawn, a version begins for the merged squares alone: the plates under them are drawn again at its fire time, the others are
    carried over (`PlateStore.carry`), and the screen switches whole by a short fade. An edit and a trail built stale the plates under
-   them at once, and no other event stales a plate.
+   them at once, and no other event stales a plate. **A plate reads what a month publishes only through its version.** The cover's
+   table and field are a **generation** on the card (`generations.ts`, `CoverMarks.adopt`): a publish makes the next generation
+   due, the version that begins takes the latest (a catch-up keeps its predecessor's), and a plate takes once, when it begins, what
+   it reads of that generation (`CoverMarks.record`: which lattices show as marks, and the decision of its marks), and every slice
+   uses that record. A program or the models not made refuse the plate. Only the generations of the shown and the pending version
+   are on the card; the older is given up at the commit.
 4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, the
    light of moving water, a ground tile's bands, a detail layer, a read, a program. The next is sent when the last has landed,
    with the fences looked at once a frame. The budget has two measures. A job of the card is sized by learned cost: the real time

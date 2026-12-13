@@ -144,7 +144,7 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
       st.drawing = new PlateDrawing(slot, w.at, w.version);
     }
     const d = st.drawing, rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE)), version = st.versions.shown?.id === d.version ? st.versions.shown : st.versions.pending!;
-    if (!drawPlate(ps, gpu, d, rows, between.at(drawShare(version), version.fireMs))) break;
+    if (!drawPlate(ps, gpu, d, rows, between.at(drawShare(version), version.fireMs), version.cover)) break;
     left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE;
     if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at }); st.drawing = null; }
   }

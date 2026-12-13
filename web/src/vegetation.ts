@@ -11,7 +11,7 @@ import { part, type Steps } from './month-stage';
 import { BOOK } from './cost';
 import type { CellTable } from './cell-table';
 import { cooling } from './style';
-import { CoverMarks, MarkSet, Marks } from './textures';
+import { CoverMarks, type CoverRecord, MarkSet, Marks } from './textures';
 import { Draw, Gpu, Pass } from './gpu';
 import type { Moment } from './between';
 import type { GpuLayer } from './map-types';
@@ -26,8 +26,8 @@ import { frameOf } from './field-window';
 export const COVER_ALPHA = 0.85;
 
 /** A view the cover's marks are decided for (`Vegetation.decide`): the map's corner (css px), a square's css px, the target's pixels and the screen's a css px, the
- * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the textures the marks are decided into (a plate's own; none: the cover's) and the moment of the world it is drawn at. */
-export interface CoverView { ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; into?: MarkSet; moment: Moment }
+ * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the textures the marks are decided into (a plate's own; none: the cover's), the moment of the world it is drawn at and what the plate reads of the cover (`record`). */
+export interface CoverView { ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; into?: MarkSet; moment: Moment; cover: CoverRecord }
 /** The marks `Vegetation.decide` decided: what the draw is of, and the bindings it is drawn with. */
 export interface CoverDecision { marks: Marks; binds: NonNullable<Draw['binds']> }
 
@@ -65,11 +65,17 @@ export class Vegetation implements GpuLayer {
   /** The cover of the frame shown (none: no cover is drawn). */
   cover(): Kinds | null { return this.marks.cover; }
 
-  /** The bindings the live map's ground draws the cover's field with (cover_field.wgsl), a square taking `s` css px and a
-   * css px `seen` px of the screen. */
-  under(gpu: Gpu, s: number, seen: number): Draw['binds'] {
-    return this.marks.fieldBinds(gpu, this.cellM / (s * seen));
-  }
+  /** The latest generation of the cover on `gpu`, made once a month's publish came (a version begins on it): its number (`CoverMarks.adopt`). */
+  adopt(gpu: Gpu): number { return this.marks.adopt(gpu); }
+
+  /** Give up the generations of the cover but those numbered in `keep`. */
+  release(gpu: Gpu, keep: number[]): void { this.marks.release(gpu, keep); }
+
+  /** What a plate of generation `gen` reads of the cover, a square taking `s` css px and a css px `seen` px of the screen, taken once when it begins (null: the generation is not alive). */
+  record(gen: number, s: number, seen: number): CoverRecord | null { return this.marks.record(gen, this.cellM / (s * seen)); }
+
+  /** The bindings the live map's ground draws the cover's field with (cover_field.wgsl), as a plate's `record` says. */
+  under(rec: CoverRecord): Draw['binds'] { return this.marks.fieldBinds(rec); }
 
   /** Decide the marks of the cover on a map whose corner is at (`ox`, `oy`) and whose square takes `s` css px, `d` px of the
    * target and `seen` px of the screen a css px, in a view `W` x `H` css px of which only the part `clip` of the target
@@ -88,7 +94,7 @@ export class Vegetation implements GpuLayer {
     if (x1 <= x0 || y1 <= y0) return null;
     const fire = { ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frameOf(ox * d, oy * d, mpp / d, mpp / seen), [W * d, H * d], v.moment.share) };
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(v.page.depth), land: { ...laws, ...fire }, felling: this.land!.felling.on };
-    const binds = this.marks.decide(gpu, marks, waiting, [this.land!.contents(v.moment), this.fire.contents(v.moment), this.trails.contents(v.moment.share)].join('|'), v.into);
+    const binds = this.marks.decide(gpu, marks, v.cover, waiting, [this.land!.contents(v.moment), this.fire.contents(v.moment), this.trails.contents(v.moment.share)].join('|'), v.into);
     return binds ? { marks, binds } : null;
   }
 
