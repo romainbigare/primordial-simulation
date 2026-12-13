@@ -21,6 +21,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOKS, SCRIPT_END } from './page.mjs';
+import { CHECK } from './frame-check.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -519,8 +520,8 @@ function loadOf(L) {
 function checkOf(checks, size, plates, notCompared) {
   const wrong = checks.filter(c => c.bad);
   const worst = checks.reduce((w, c) => (!w || c.share > w.share ? c : w), null);
-  const badPlates = plates.filter(x => x.bad);
-  return { plates: { compared: plates.length, wrong: badPlates.length, worst: plates.reduce((w, x) => (!w || x.share > w.share ? x : w), null), notCompared, list: badPlates.slice(0, PLATES_NAMED) }, size, sampled: checks.length, wrongFrames: wrong.length, worstShare: worst?.share ?? 0, worstLimit: worst?.limit, worstSpread: worst?.spread, wrongSeconds: new Set(wrong.map(c => Math.floor(c.t / 1000))).size, firstWrongS: wrong.length ? wrong[0].t / 1000 : null };
+  const badPlates = plates.filter(x => x.bad), steps = plates.filter(x => x.step);
+  return { plates: { compared: plates.length, wrong: badPlates.length, steps: steps.length, stepWorst: steps.reduce((w, x) => (!w || x.stepShare > w.stepShare ? x : w), null), worst: plates.reduce((w, x) => (!w || x.share > w.share ? x : w), null), notCompared, list: badPlates.slice(0, PLATES_NAMED) }, size, sampled: checks.length, wrongFrames: wrong.length, worstShare: worst?.share ?? 0, worstLimit: worst?.limit, worstSpread: worst?.spread, wrongSeconds: new Set(wrong.map(c => Math.floor(c.t / 1000))).size, firstWrongS: wrong.length ? wrong[0].t / 1000 : null };
 }
 
 /** Each moving phase (a gesture) of a script: the seconds from the fingers' lift to the first frame with every pixel sharp (null: none before the log's end), and from its start to
@@ -617,6 +618,7 @@ function analyse(out, summary) {
     const lv = c.plates, plate = x => `plate ${x.at.depth}/${x.at.x}/${x.at.y} of version ${x.version} (parent ${x.parentVersion}): ${f(100 * x.share)}% of texels wrong`;
     lines.push(`  level check: ${lv.compared} plates compared with their parents, ${lv.wrong} wrong${lv.worst ? `, worst ${plate(lv.worst)}, raw difference at most ${lv.worst.spread.join('/')}` : ''}; not compared: ${Object.entries(lv.notCompared).map(([k, n]) => `${k} ${n}`).join(', ')}`);
     for (const x of lv.list) lines.push(`    wrong ${plate(x)} at ${f(x.t / 1000)} s`);
+    if (lv.steps) lines.push(`  level steps (a colour step between levels, no wrong plate): ${lv.steps} plates, worst plate ${lv.stepWorst.at.depth}/${lv.stepWorst.at.x}/${lv.stepWorst.at.y} of version ${lv.stepWorst.version}: ${f(100 * lv.stepWorst.stepShare)}% of texels over ${CHECK.PIXEL_DIFF}`);
     for (const g of sc.gestures ?? []) lines.push(`  gesture ${g.name}: ${g.sharpAfterS === null ? 'not all sharp by the end of the log' : `all sharp ${f(g.sharpAfterS)} s after the fingers lift`}; ${f(g.uploadMb)} MB sent, ${f(g.drawnMp)} Mpx of plates drawn`);
     lines.push(`  screenshots: ${shots.filter(x => x.script === key).length} (sheet.jpg)`);
   }

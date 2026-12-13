@@ -23,7 +23,7 @@ export const CHECK = {
   SOFTEST_PX: 1.25,
   /** A frame is wrong where more of its small pixels are wrong than this share of the share of the screen one plate of the finest depth takes (at most all of it). */
   PLATE_SHARE: 0.5,
-  /** A plate is wrong where its texels, halved to its parent's size, differ from the parent's quarter of the same version by more than this (of 255) in more than `LEVEL_SHARE` of them. */
+  /** A plate is wrong where its texels, halved to its parent's size, differ from the parent's quarter of the same version by more than this (of 255) in more than `LEVEL_SHARE` of them (a bare or wrong-month plate); a plate that differs by more than `PIXEL_DIFF` in that many but is not wrong has a colour step between levels. */
   LEVEL_DIFF: 8,
   LEVEL_SHARE: 0.1,
   /** The plates waiting to be compared, at most (the rest are not compared). */
@@ -158,8 +158,8 @@ export function frameCheck(map, K) {
         a[o] = (c(2 * x, 2 * y) + c(2 * x + 1, 2 * y) + c(2 * x, 2 * y + 1) + c(2 * x + 1, 2 * y + 1)) / 4;
         b[o] = up[((PLATE_GUTTER + qy * half + y) * PLATE_SIDE + PLATE_GUTTER + qx * half + x) * 4 + k];
       }
-      const { share, hist } = differ(a, b, half, half, K.LEVEL_DIFF);
-      level.done.push({ t: job.t, at, version: job.version, parentVersion: p.version, share, bad: share > K.LEVEL_SHARE, spread: spreadOf(hist, half * half) });
+      const { share, hist } = differ(a, b, half, half, K.LEVEL_DIFF), step = differ(a, b, half, half, K.PIXEL_DIFF).share;
+      level.done.push({ t: job.t, at, version: job.version, parentVersion: p.version, share, bad: share > K.LEVEL_SHARE, stepShare: step, step: step > K.LEVEL_SHARE && share <= K.LEVEL_SHARE, spread: spreadOf(hist, half * half) });
     }).finally(() => { reading = false; pump(); });
   };
 
