@@ -15,8 +15,8 @@ const TARGET_REST_MS = 10;
 const FLOOR: Record<Work, number> = { plate: 8 * PLATE_SIDE, beat: PLATE_SIDE ** 2, ground: 65536, detail: 65536 };
 /** A job that came in time and held all it could is followed by one this much larger. */
 const GROW = 1.25;
-/** The same of bytes (a ground tile is a megabyte, which `GROW` takes some dozen jobs to reach from the floor), until the first job that ran over its target. */
-const GROW_BYTES_FIRST = 2;
+/** The same of bytes (a ground tile is a megabyte, which `GROW` takes some dozen jobs to reach from the floor) while the last job took under this share of its target. */
+const GROW_BYTES_FAST = 2, FAST_SHARE = 0.5;
 /** The weight of the last job in the cost of a unit. */
 const COST_RECENT = 0.5;
 /** The least time a job is thought to take, ms, so a job seen at the next frame costs something. */
@@ -34,8 +34,6 @@ export class JobBudget {
   /** The size last set for each work and mode: a key not met yet starts from it. */
   private readonly last = new Map<string, number>();
   private readonly cost = new Map<string, number>();
-  /** The slots of byte work that ran over their target once: they grow by `GROW` from then on. */
-  private readonly found = new Set<string>();
   private period = FRAME_FIRST_MS;
   private lastFrame = 0;
 
@@ -56,14 +54,15 @@ export class JobBudget {
    * and holds what the target allows of the time it took where it did not. */
   landed(s: Sent, now: number): void {
     const took = Math.max(now - s.at - this.period, s.thread, COST_LEAST_MS), target = s.moving ? TARGET_MOVING_MS : TARGET_REST_MS, slot = slotOf(s.work, s.key, s.moving);
-    // (A job smaller than it might be, for want of work, shows nothing of how big a job may be when it lands in time.)
-    if (took > target) this.found.add(slot);
-    const grow = (s.work === 'ground' || s.work === 'detail') && !this.found.has(slot) ? GROW_BYTES_FIRST : GROW;
-    const full = s.units * grow > s.asked, next = took <= target ? (full ? s.units * grow : this.units(s.work, s.key, s.moving)) : (s.units * target) / took;
+    const cost = `${s.work}:${s.key}`, before = this.cost.get(cost), ms = took / s.units, per = before === undefined ? ms : before + COST_RECENT * (ms - before);
+    this.cost.set(cost, per);
+    // (A job smaller than it might be, for want of work, shows nothing of how big a job may be when it lands in time. No job grows past what the target holds at the cost
+    // measured: a card that took many times a target for a job larger than it can hold is never asked for one that large again.)
+    const grow = (s.work === 'ground' || s.work === 'detail') && took < FAST_SHARE * target ? GROW_BYTES_FAST : GROW;
+    const full = s.units * grow > s.asked, ceiling = target / per;
+    const next = took <= target ? (full ? Math.min(s.units * grow, Math.max(ceiling, s.units)) : this.units(s.work, s.key, s.moving)) : (s.units * target) / took;
     this.size.set(slot, Math.max(next, FLOOR[s.work]));
     this.last.set(modeOf(s.work, s.moving), Math.max(next, FLOOR[s.work]));
-    const cost = `${s.work}:${s.key}`, before = this.cost.get(cost), ms = took / s.units;
-    this.cost.set(cost, before === undefined ? ms : before + COST_RECENT * (ms - before));
   }
 
   /** The cost of a megapixel of plates at each depth measured, ms: [depth, ms]. */

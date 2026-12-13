@@ -5,6 +5,7 @@
 // marks over the map (`draw`), each plant standing up from its foot, drawn from its rendered model.
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
+import { BOOK, timed } from './cost';
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { Kinds, half, patchLayer } from './canopy';
 import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST } from './lattices';
@@ -125,19 +126,23 @@ export class CoverMarks {
     if (k) {
       // The kinds' table of the latest frame, then that of the frame before beside it (mark_kinds.wgsl `kind`): the rows of the
       // texture the squares that changed lie in.
-      const squares = this.stale.list(), rows = this.laid.lay(this.before, k, squares), planes = Math.min(k.planes.count, PLANES_DOWN);
-      if (rows === null || 2 * (rows[1] - rows[0] + 1) > h) gpu.write(this.tableTex!, this.laid.sheet);
-      else if (rows[1] >= rows[0]) for (let p = 0; p < planes; p++) gpu.writeBox(this.tableTex!, this.laid.sheet, [0, p * h + rows[0], tw, rows[1] - rows[0] + 1]);
+      const squares = this.stale.list(), rows = timed(BOOK.month.coverLay, () => this.laid.lay(this.before, k, squares)), planes = Math.min(k.planes.count, PLANES_DOWN);
+      timed(BOOK.month.coverWrite, () => {
+        if (rows === null || 2 * (rows[1] - rows[0] + 1) > h) gpu.write(this.tableTex!, this.laid.sheet);
+        else if (rows[1] >= rows[0]) for (let p = 0; p < planes; p++) gpu.writeBox(this.tableTex!, this.laid.sheet, [0, p * h + rows[0], tw, rows[1] - rows[0] + 1]);
+      });
       // The frame before lies after the latest's layers (cover_layers.wgsl `field_layers`): the latest as it was where a frame
       // arrived since, else as it stood; the latest itself where there was none.
       const d = k.field.data, was = this.halves, fresh = was?.length === 2 * d.length;
       const whole = fresh ? was : new Uint16Array(2 * d.length);
-      if (fresh && this.turnDue) whole.copyWithin(d.length, 0, d.length);
-      if (!fresh || squares === null) for (let i = 0; i < d.length; i++) whole[i] = half(d[i]);
-      else for (const i of squares) for (let l = 0; l < layers; l++) for (let c = 0; c < 4; c++) whole[4 * (l * w * h + i) + c] = half(d[4 * (l * w * h + i) + c]);
-      if (!fresh) whole.copyWithin(d.length, 0, d.length);
+      timed(BOOK.month.coverHalf, () => {
+        if (fresh && this.turnDue) whole.copyWithin(d.length, 0, d.length);
+        if (!fresh || squares === null) for (let i = 0; i < d.length; i++) whole[i] = half(d[i]);
+        else for (const i of squares) for (let l = 0; l < layers; l++) for (let c = 0; c < 4; c++) whole[4 * (l * w * h + i) + c] = half(d[4 * (l * w * h + i) + c]);
+        if (!fresh) whole.copyWithin(d.length, 0, d.length);
+      });
       this.halves = whole;
-      gpu.write(this.fieldTex!, whole);
+      timed(BOOK.month.coverWrite, () => gpu.write(this.fieldTex!, whole));
     }
     this.stale.clear();
     this.turnDue = false;

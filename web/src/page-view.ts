@@ -1,5 +1,6 @@
 // What the page shows of the world open: the frame and the layer drawn, the map redrawn for them, the numbers, the
 // inspector and the messages.
+import { BOOK, spend, timed } from './cost';
 import { YEAR_MONTHS, fmt, fmtYear, unitText } from './data';
 import { GROUND_LAYERS, mapFields, rampFor, rampCss, wetOf } from './earth';
 import { MapLook } from './field-window';
@@ -61,16 +62,16 @@ export function repaint(): void {
   // (The map's squares are made only once drawn: the live map draws them for its classes alone.)
   const f = page.frame, look = mapLook(), wet = wetOf(w, f);
   map.setMap(() => mapFields(w, f, wet));
-  if (land && live) land.set(w, live.cells!, live.takeDischarge(), wet, look);
-  if (land && live) land.plumesIn(live.plumes);
-  if (land && live) land.floodIn(live.flood);
-  if (land && live) land.tiles.rebuild(live.takeRelief(), groundNow());
-  if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.cells ?? null);
+  if (land && live) timed(BOOK.month.land, () => { land.set(w, live.cells!, live.takeDischarge(), wet, look); land.plumesIn(live.plumes); land.floodIn(live.flood); });
+  if (land && live) timed(BOOK.month.tiles, () => land.tiles.rebuild(live.takeRelief(), groundNow()));
+  if (layer || !live || !fire.playing()) timed(BOOK.month.cover, () => vegetation.set(!layer && live ? w : null, live?.cells ?? null));
+  const things = performance.now();
   creatures.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS);
   const herdCells = herdSet.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet);
   if (herdCells) animalsPanel.set(w, herdCells);
   if (!layer && live?.takers) treks.set(w, { w: w.meta.w, h: w.meta.h, cellM: w.meta.cell_m }, readTakers(live.takers), land?.tiles ?? null, wet.wet, animalView.fast, between.live().ms);
   else treks.clear();
+  spend(BOOK.month.things, performance.now() - things);
   fire.set(land && live ? w : null);
   map.setLook(look);
   inspector.painted();

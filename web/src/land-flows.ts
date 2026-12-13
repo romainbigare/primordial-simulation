@@ -1,6 +1,7 @@
 // What runs through each of the terrain's samples and what the floods left on them, as the GPU reads it (land.wgsl):
 // the flows' texture (the discharge, its load, what edits moved, the plumes' load) and the flood's texture, each of the
 // latest frame and under it the frame before (land.ts).
+import { BOOK, timed } from './cost';
 import { Box, Gpu, Texture } from './gpu';
 import type { Preview } from './ground';
 import { half, unhalf } from './canopy';
@@ -213,7 +214,7 @@ export class LandFlows {
   textures(gpu: Gpu): { flows: Texture; floods: Texture } {
     const s = this.samples;
     this.flows ??= gpu.texture('land', s.across, 2 * s.down, 'rgba16float');
-    if (this.flowsDue || !this.flowsData) { this.flowsData = this.flowsOf(); gpu.write(this.flows, this.flowsData); this.flowsDue = this.plumesDue = false; this.movedBox = null; this.written++; }
+    if (this.flowsDue || !this.flowsData) { this.flowsData = timed(BOOK.month.flowsBuild, () => this.flowsOf()); gpu.write(this.flows, this.flowsData); this.flowsDue = this.plumesDue = false; this.movedBox = null; this.written++; }
     if (this.plumesDue) {
       const rows = this.plumesAgain(this.flowsData);
       if (rows) this.movedBox = boxOf(this.movedBox, [0, rows[0], s.across, rows[1] - rows[0]]);
@@ -221,7 +222,7 @@ export class LandFlows {
     }
     if (this.movedBox && this.flowsData) { gpu.writeBox(this.flows, this.flowsData, this.movedBox); this.movedBox = null; this.written++; }
     this.floods ??= gpu.texture('land', s.across, 2 * s.down, 'rgba16float');
-    if (this.floodDue) { this.floodData = this.floodOf(); gpu.write(this.floods, this.floodData); this.floodDue = false; this.written++; }
+    if (this.floodDue) { this.floodData = timed(BOOK.month.floodBuild, () => this.floodOf()); gpu.write(this.floods, this.floodData); this.floodDue = false; this.written++; }
     this.turnDue = false;
     return { flows: this.flows, floods: this.floods };
   }

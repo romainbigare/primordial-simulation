@@ -1,5 +1,5 @@
 import { World, makeWorld, Meta } from './data';
-import { timed } from './cost';
+import { BOOK, timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
 import type { Built, Preview } from './ground';
 import type { RunUp } from './god-wave';
@@ -115,7 +115,7 @@ export class Live {
       if (m.kind === 'courseFrame') { const f = courseFrameOf(m.course!), answer = this.courses.frames.shift(); if (f) answer?.(f); return; }
       if (m.kind === 'saved') return on.saved(m.saved!, m.year);
       // The things of the window asked for, of a held world (worker.ts `things`).
-      if (m.kind === 'things') return timed('world frames', () => on.things(m.things));
+      if (m.kind === 'things') return timed(BOOK.month.frame, () => on.things(m.things));
       // (What the edits moved since the ground the page shows comes with a brush of the ground, an undo, and the answer
       // to `groundShown`.)
       if (m.preview) on.preview(m.preview);
@@ -144,7 +144,7 @@ export class Live {
         this.kinds = JSON.parse(m.kinds) as StartKind[];
         // The frame is answered even where the page fails to show it (the error goes to the page's error handler), so
         // the world never waits on it.
-        try { timed('world frames', () => on.world(this.world!)); } finally { this.shown(); }
+        try { timed(BOOK.month.frame, () => on.world(this.world!)); } finally { this.shown(); }
         return;
       }
       if (!this.world) return this.shown();
@@ -156,7 +156,7 @@ export class Live {
       this.world.meta.frames[0] = { day: m.day, year: m.year };
       this.stats = m.stats;
       if (!m.edited) this.frameAt = performance.now();
-      try { timed('world frames', () => { on.things(m.things); on.frame(m.stats, !same || m.edited, m.edited); }); } finally { this.shown(); }
+      try { timed(BOOK.month.frame, () => { on.things(m.things); on.frame(m.stats, !same || m.edited, m.edited); }); } finally { this.shown(); }
     };
     this.take = take;
     this.worker.onmessage = e => {
