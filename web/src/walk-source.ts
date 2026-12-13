@@ -1,17 +1,15 @@
-// The animals of the live map (handover 10.4): the takers of each square as the core's frames bring them (herds.ts), and what the
-// page needs of them to draw them: the groups of their timetable (walk-timetable.ts) that are in view, made and planned a frame at a time, the
-// kills' scenes (walk-chases.ts) and the view of the frame (`frame`). The bodies themselves are drawn by the sprite layer
-// (sprite-layer.ts) from the sources that list them (source-walk.ts, source-chase.ts, bodies.ts): far away not at all, then single animals,
-// sprites of real animals (web/textures/bake/animals.cjs) seen as the plants are, that walk and graze in their shadows, behind the crowns
-// south of them and in front of those north (the picture's trees, live-pass.ts). They are drawn over the slow picture from the page's own
-// clock (between.ts `live`), never faded in over another picture. Where each body stands is a function of the page's real clock alone: the groups'
-// timetable says where each goes, in motion keys of constant velocity (walk-types.ts) that the GPU plays; the world's time only says who exists (a
-// member that is born or dies fades in or out in place, walk-group.ts). At a gear above real time the bodies fade out and none is drawn
-// (animal-view.ts: lines and signs show the herds instead); they fade back in at their places of the real clock.
+// The animals of the live map (handover 10.4), as a source of the sprite layer (live-source.ts) and the page's host of that layer (sprite-layer.ts `SpriteHost`): the takers of each square as
+// the core's frames bring them (herds.ts), and what the page needs of them to draw them: the groups of their timetable (walk-timetable.ts) that are in view, made and planned a frame at a
+// time, the kills' scenes (walk-chases.ts), the view of the frame (`frame`) and the bodies of the groups (`list`, `keyOf`). The layer draws the bodies as sprites of real animals
+// (web/textures/bake/animals.cjs) seen as the plants are, that walk and graze in their shadows, behind the crowns south of them and in front of those north (the picture's trees,
+// live-pass.ts), over the slow picture from the page's own clock (between.ts `live`), never faded in over another picture. Where each body stands is a function of the page's real
+// clock alone: the groups' timetable says where each goes, in motion keys of constant velocity (walk-types.ts) that the GPU plays; the world's time only says who exists (a member that is
+// born or dies fades in or out in place, walk-group.ts). A body that a kill's scene holds is listed by the chase source (source-chase.ts). At a gear above real time the bodies fade out and
+// none is drawn (animal-view.ts: lines and signs show the herds instead); they fade back in at their places of the real clock.
 import { between } from './between';
 import { World, YEAR_MONTHS } from './data';
 import { groundDetail } from './detail';
-import { animalLookup, animalsSeen, animalsWorld, groundAnimals } from './animal-store';
+import type { AnimalStore } from './animal-store';
 import type { LiveFrame, LiveNeed } from './live-pass';
 import type { Land } from './land';
 import { SlotTable, TakerCell, Takers, readTakers } from './herds';
@@ -19,11 +17,14 @@ import type { CoverField } from './canopy';
 import { baked } from './animal-form';
 import { HERD_SLOTS, SHADOW_REACH } from './layout';
 import { HerdView, herdView } from './herd-view';
+import { CHANGE_HZ, LiveBox, LiveItem, LiveSource, addItem } from './live-source';
+import type { Lod } from './live-lod';
 import type { SpriteHost, SpriteView } from './sprite-layer';
-import { WalkSource } from './source-walk';
+import { packMotion } from './sprite-keys';
 import { WalkNav } from './walk/walk-nav';
 import { navOf } from './walk/walk-nav-of';
 import { Timetable, Timetables } from './walk/walk-timetable';
+import { placeOf } from './walk/walk-chase';
 import type { TrailBook } from './trail-book';
 import type { WayIndex } from './way-index';
 import type { Way } from './ways';
@@ -44,38 +45,55 @@ const GROUP_MARGIN_SQUARES = 1;
 /** A group's middle stays within this many of its range radii of its home (a leg is straight and inside the range, walk-group.ts), so a
  * group whose home is farther off the view than that is left out without working out where it is. */
 const HOME_ROAM_REACH = 1.5;
-/** The animals' sprites are asked for (animal-store.ts `animalsSeen`) while an animal stands within this many widths and heights of the view
+/** The animals' sprites are asked for (animal-store.ts `seen`) while an animal stands within this many widths and heights of the view
  * past each of its edges: one that walks in finds them loaded. */
 export const ANIMALS_NEAR_VIEWS = 1;
+/** The bodies of one group have ids this far apart at least: a group's id times this, plus the body's place in the group. */
+const GROUP_IDS = 4096;
+
+/** No group. */
+const NO_GROUPS: WalkGroup[] = [];
 
 export type { HerdView };
 
-/** The animals over the live map: what it reads (`set`), the groups in view (`frame`), the page's view of the sprite layer's frame (`SpriteHost`). */
-export class Creatures implements SpriteHost {
-  /** The kills' scenes, the trails' book and the animal view the animals are drawn by (page-parts.ts makes them: other layers read them too). */
-  constructor(readonly chases: Chases, readonly trails: TrailBook, readonly look: AnimalView, private readonly ways: WayIndex) {}
+/** What the walk source reads of the page, made with it: the kills' scenes, the trails' book and the animal view the animals are drawn by (other layers read them too), the ways
+ * between squares, the animals' sprites, the live map whose ground the animals stand on (none: a tape's map, no animal drawn) and the cover's field of it (none: no cover read yet), what
+ * the groups' ways read the trees' cover by. */
+export interface WalkWiring {
+  chases: Chases; trails: TrailBook; look: AnimalView; ways: WayIndex; animals: AnimalStore;
+  land: () => Land | null; field: () => CoverField | null;
+}
 
-  /** The live map, whose ground the animals stand on (none: a tape's map, no animal drawn). */
-  land: Land | null = null;
+export class WalkSource implements LiveSource, SpriteHost {
+  readonly chases: Chases;
+  readonly landOf: () => Land | null;
+  private readonly trails: TrailBook;
+  private readonly look: AnimalView;
+  private readonly ways: WayIndex;
+  private readonly animals: AnimalStore;
+  private readonly fieldOf: () => CoverField | null;
   private world: World | null = null;
   private readonly tables = new Timetables();
   /** The takers of the frame before and of the frame now, as the core sent them: the buffer of the frame now, to tell a
    * new one by. */
   private before: TakerCell[] | null = null;
   private after: Takers = { cells: [], flows: [], kills: [] };
-  private source: Uint8Array | null = null;
-  /** The cover's field of the live map (none: no cover read yet), what the groups' ways read the trees' cover by. */
-  field: () => CoverField | null = () => null;
+  private taken: Uint8Array | null = null;
   private navKept: { land: Land; nav: WalkNav } | null = null;
-  /** How many frames of takers came: what waits for the next frame (bodies.ts) tells it by this. */
+  /** How many frames of takers came: what waits for the next frame (source-slain.ts) tells it by this. */
   frames = 0;
-  /** The bodies of the groups in view (source-walk.ts). */
-  readonly walkSource = new WalkSource(this);
-  /** The groups in view at the last frame (the walk source lists their bodies), and the view of the last frame (none: nothing was drawn). */
-  groups: WalkGroup[] = [];
+  /** The view of the last frame (none: nothing was drawn). */
   last: SpriteView | null = null;
   /** Whether the last frame is of a view that is a layer's (no bodies of edits). */
   layerView = false;
+  /** Grows when the groups in view, their censuses or the scenes change: the layer lists the bodies again then. */
+  version = 0;
+  /** The groups in view at the last frame, and the copy of them the list is made from (`track`). */
+  private groups: WalkGroup[] = NO_GROUPS;
+  private listed: WalkGroup[] | null = null;
+  private readonly byId = new Map<number, WalkGroup>();
+  private signature = NaN;
+  private scenes = '';
   /** Whether a square in sight has ground not read yet: its animals wait, and the draw is tried again (`READ_RETRY_MS`). */
   private reading = false;
   /** Whether a square the view covers has ground not read yet, in a view of few enough squares for the walk's tiles to hold them all
@@ -86,35 +104,40 @@ export class Creatures implements SpriteHost {
   private planning = false;
   /** Whether the bodies are fading out or in (animal-view.ts) at the last frame. */
   private fading = false;
-  /** The metres a pixel of the screen takes at the last frame, and the table of slots the kinds of the world were last listed from (`animalsWorld`). */
+  /** The metres a pixel of the screen takes at the last frame, and the table of slots the kinds of the world were last listed from (`AnimalStore.world`). */
   private metres = 1;
-  private listed: SlotTable | null = null;
+  private tableListed: SlotTable | null = null;
   /** The groups `groupsIn` found. */
   private readonly found: WalkGroup[] = [];
   private readonly sight: SpriteView = { herd: null as unknown as HerdView, laws: {}, meta: { w: 0, h: 0, cell_m: 0 }, slope: 1, alpha: 1, nowS: 0, worldS: 0, box: [0, 0, 0, 0] };
   /** What the page wants of the sprite layer at the last frame (`need`). */
   private readonly wanted: LiveNeed = { moves: false, nextMs: Infinity };
 
+  constructor(w: WalkWiring) {
+    this.chases = w.chases; this.trails = w.trails; this.look = w.look; this.ways = w.ways; this.animals = w.animals;
+    this.landOf = w.land; this.fieldOf = w.field;
+  }
+
   /** The takers `takers` (view/src/herds.rs; the same buffer while they did not change) of world `w` at its frame, or none
    * (another view than the earth's, or a tape). */
   set(w: World | null, takers: Uint8Array | null, ways: Way[]): void {
     this.ways.use(ways);
-    if (!w || !takers) { this.world = null; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
-    if (w !== this.world) { this.world = w; this.source = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
-    if (takers === this.source) return;
-    this.before = this.source ? this.after.cells : null;
+    if (!w || !takers) { this.world = null; this.taken = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; return; }
+    if (w !== this.world) { this.world = w; this.taken = null; this.before = null; this.after = { cells: [], flows: [], kills: [] }; }
+    if (takers === this.taken) return;
+    this.before = this.taken ? this.after.cells : null;
     this.after = readTakers(takers);
-    this.source = takers;
+    this.taken = takers;
     this.frames++;
   }
 
   /** The timetable of the groups of the takers now, over the ground the page holds, made at the real time `nowS` (none while no
    * takers are held). */
   walk(nowS: number): Timetable | null {
-    const w = this.world, land = this.land;
-    if (!w || !land || !this.source) return null;
+    const w = this.world, land = this.landOf();
+    if (!w || !land || !this.taken) return null;
     const m = w.meta;
-    const table = this.tables.of(this.source, this.before, this.after, m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, this.ways, PLAN_MS);
+    const table = this.tables.of(this.taken, this.before, this.after, m.w, HERD_SLOTS, Math.round(m.frames[0].year * YEAR_MONTHS), m.cell_m, this.nav(land), nowS, this.ways, PLAN_MS);
     this.trails.use(table);
     return table;
   }
@@ -122,20 +145,20 @@ export class Creatures implements SpriteHost {
   /** The ground the groups walk over (walk-nav.ts), one for each land. */
   private nav(land: Land): WalkNav {
     if (this.navKept?.land !== land) {
-      this.navKept = { land, nav: navOf(land, this.field) };
+      this.navKept = { land, nav: navOf(land, this.fieldOf) };
     }
     return this.navKept.nav;
   }
 
   /** Where the draw lies on the map for the frame `f` (`herdView`); none where the map is not in view or holds no ground. */
-  view(f: LiveFrame): HerdView | null {
-    const w = this.world;
-    if (!w || !this.land?.lawBinds(f.gpu, this.land.screen, between.now())) return null;
-    return herdView(f, w.meta, groundDetail(f.gpu), groundAnimals(f.gpu), animalLookup(f.gpu));
+  private view(f: LiveFrame): HerdView | null {
+    const w = this.world, land = this.landOf();
+    if (!w || !land?.lawBinds(f.gpu, land.screen, between.now())) return null;
+    return herdView(f, w.meta, groundDetail(f.gpu), this.animals.texture(f.gpu), this.animals.lookup(f.gpu));
   }
 
   /** The world's description (none while no takers are held). */
-  meta(): World['meta'] | null { return this.world && this.source ? this.world.meta : null; }
+  meta(): World['meta'] | null { return this.world && this.taken ? this.world.meta : null; }
 
   /** The cell `id` of the latest frame of takers (none: it holds none). */
   cellOf(id: number): TakerCell | undefined { return this.after.cells.find(c => c.cell === id); }
@@ -161,7 +184,7 @@ export class Creatures implements SpriteHost {
           if (!g.settle(t)) { this.planning = true; continue; }
           const [x, y] = g.middleAt(t), reach = g.reachM + SHADOW_REACH * g.spec.adultM;
           const [wide, high] = [view[2] - view[0], view[3] - view[1]].map(side => side * ANIMALS_NEAR_VIEWS);
-          if (x + reach >= view[0] - wide && x - reach <= view[2] + wide && y + reach >= view[1] - high && y - reach <= view[3] + high) animalsSeen(g.spec.animal, g.spec.adultM, false, this.metres);
+          if (x + reach >= view[0] - wide && x - reach <= view[2] + wide && y + reach >= view[1] - high && y - reach <= view[3] + high) this.animals.seen(g.spec.animal, g.spec.adultM, false, this.metres);
           if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
           out.push(g);
         }
@@ -181,8 +204,8 @@ export class Creatures implements SpriteHost {
     this.planning = false;
     this.layerView = f.layerView;
     this.groups = NO_GROUPS;
-    const w = this.world, laws = this.land?.lawBinds(f.gpu, this.land.screen, between.now()), v = w && laws && this.source ? this.view(f) : null;
-    if (!w || !laws || !v) return null;
+    const w = this.world, land = this.landOf(), laws = land?.lawBinds(f.gpu, land.screen, between.now()), v = w && laws && this.taken ? this.view(f) : null;
+    if (!w || !land || !laws || !v) return null;
     const m = w.meta;
     this.metres = f.lod.mpp;
     if (!f.lod.bodies || baked() <= 0) return null;
@@ -200,22 +223,35 @@ export class Creatures implements SpriteHost {
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     this.building = table.building || this.planning;
     if (groups.length > 0 || this.chases.any()) {
-      if (!this.look.fast) this.chases.consider(table, groups, this.nav(this.land!), t);
+      if (!this.look.fast) this.chases.consider(table, groups, this.nav(land), t);
       this.groups = groups;
     }
-    this.walkSource.use(this.groups, t);
+    this.track(t);
     const out = this.sight;
-    out.herd = v; out.laws = laws; out.meta = m; out.slope = this.land!.slopeRead(this.land!.screen.depth); out.alpha = alpha; out.nowS = t; out.worldS = f.moment.worldS;
+    out.herd = v; out.laws = laws; out.meta = m; out.slope = land.slopeRead(land.screen.depth); out.alpha = alpha; out.nowS = t; out.worldS = f.moment.worldS;
     return this.last = out;
   }
 
   /** The animals the kinds of the world are drawn as, told to the store (animal-store.ts: their smallest size stays loaded) when the table of slots is a new one. */
   private listWorld(table: SlotTable): void {
-    if (table === this.listed) return;
-    this.listed = table;
+    if (table === this.tableListed) return;
+    this.tableListed = table;
     const ents = new Set<number>();
     for (const s of table.slots) if (s.was + s.is > 0) { ents.add(s.first); if (s.share < 1) ents.add(s.second); }
-    animalsWorld([...ents]);
+    this.animals.world([...ents]);
+  }
+
+  /** Take the groups of the frame at real time `t`; the version moves on where the bodies they hold may differ from the last frame's. */
+  private track(t: number): void {
+    const groups = this.groups;
+    let word = groups.length;
+    for (const g of groups) word = Math.imul(word, 31) + (g.id % 2147483647) + Math.imul(g.census.revision, 7) + (g.fading(t) ? 1 : 0) | 0;
+    const scenes = this.chases.any() ? this.chases.layout() : '';
+    if (word === this.signature && scenes === this.scenes) return;
+    this.signature = word;
+    this.scenes = scenes;
+    this.listed = groups.slice();
+    this.version++;
   }
 
   /** Whether a square in sight has ground not read yet (the animals there are not drawn). */
@@ -229,7 +265,24 @@ export class Creatures implements SpriteHost {
     need.nextMs = this.building ? Math.min(retry, BUILD_RETRY_MS) : retry;
     return need;
   }
-}
 
-/** No group. */
-const NO_GROUPS: WalkGroup[] = [];
+  list(_box: LiveBox, lod: Lod, nowS: number, out: LiveItem[]): void {
+    this.byId.clear();
+    const held = this.chases.any();
+    for (const g of this.listed ?? []) {
+      this.byId.set(g.id, g);
+      const sizePx = g.spec.adultM / lod.mpp;
+      for (let rank = g.ranks[0]; rank < g.ranks[0] + g.census.most && rank - g.ranks[0] < GROUP_IDS; rank++) {
+        if ((held && this.chases.holds(placeOf(g, rank))) || !g.visible(rank, nowS)) continue;
+        addItem(out, g.id * GROUP_IDS + (rank - g.ranks[0]), sizePx);
+      }
+    }
+  }
+
+  keyOf(id: number, nowS: number, out: Float32Array): number {
+    const first = Math.floor(id / GROUP_IDS), g = this.byId.get(first), meta = this.meta();
+    if (!g || !meta) { out.fill(0); return Infinity; }
+    const rank = g.ranks[0] + (id - first * GROUP_IDS), due = packMotion(out, g.keyOf(rank, nowS), meta.cell_m, nowS);
+    return g.changing(rank, nowS) ? Math.min(due, nowS + 1 / CHANGE_HZ) : due;
+  }
+}

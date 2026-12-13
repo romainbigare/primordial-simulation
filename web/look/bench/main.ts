@@ -3,7 +3,7 @@
 // then the layers of the live layer (layers.ts) by the page's own `LivePass`, then the labels. A frame is drawn and read in one task, as the
 // canvas keeps nothing between tasks.
 import { between } from '../../src/between';
-import { groundAnimals } from '../../src/animal-store';
+import { AnimalStore } from '../../src/animal-store';
 import { detailComing, detailFailure, detailUpload, detailWaiting, sendDetail } from '../../src/detail';
 import { HeldGpu, openGpu } from '../../src/gpu';
 import { LivePass } from '../../src/live-pass';
@@ -48,7 +48,7 @@ function open(px: number, scale: number): Bench {
   const gpu = openGpu(canvas, () => {});
   if (!gpu) throw new Error('no WebGL2');
   sendDetail(gpu, () => {}, () => {});
-  const ctx: BenchCtx = { gpu, map: { w: 1, h: 1, cell_m: CELL_M }, origin: [CELL_M / 2, CELL_M / 2], clockS: CLOCK_S };
+  const ctx: BenchCtx = { gpu, map: { w: 1, h: 1, cell_m: CELL_M }, origin: [CELL_M / 2, CELL_M / 2], clockS: CLOCK_S, animals: new AnimalStore(() => {}) };
   return (bench = { canvas, gpu, live: new LivePass(), backdrop: new Backdrop(gpu), scene: null, ground: null, ctx, layers: [], px, scale });
 }
 
@@ -84,7 +84,7 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   // (The sprites are asked for by the frames that find animals in view, as the page's are: frames are drawn till they have come.)
   // (A scene with no bodies has no sprites to wait for: the array is made only once a pack is asked for.)
   const bodies = (scene.bodies?.length ?? 0) + (scene.herds?.length ?? 0) > 0;
-  await until('the animals\' sprites', () => { paint(0); return !detailComing() && (!bodies || groundAnimals(b.gpu).w > 1); }, SPRITES_MOST_MS);
+  await until('the animals\' sprites', () => { paint(0); return !detailComing() && !b.ctx.animals.coming() && (!bodies || b.ctx.animals.texture(b.gpu).w > 1); }, SPRITES_MOST_MS);
   // (A layer that lays out over frames is shown a frame first, and waited for.)
   if (b.layers.some(l => l.ready)) { frame(-LAID_BEFORE_S); await until('the layers laid out', () => b.layers.every(l => l.ready?.() ?? true), PROGRAM_MOST_MS); }
   return { ms: performance.now() - t0 };

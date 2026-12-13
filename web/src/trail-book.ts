@@ -76,7 +76,7 @@ export class TrailBook {
   /** Given the paths of every square held, whenever a square was built. */
   put: (paths: Line[]) => void = () => {};
 
-  /** The timetable of the groups now (creatures.ts `walk`): what the trails are built from. */
+  /** The timetable of the groups now (walk-source.ts `walk`): what the trails are built from. */
   use(table: Timetable | null): void {
     if (table === this.table) return;
     this.table = table;

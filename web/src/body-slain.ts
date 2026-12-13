@@ -2,9 +2,9 @@
 // that died (kills.ts `wholeMembers`: the floor and one more with the probability of the fraction), each at the place a member of its
 // slot stood, found among the members that vanished from the slot in the frame the edit brought (the places of the groups' members
 // are the walk's: walk-group.ts `keyOf`, a function of seeds and the page's real time, or the scene's that holds it, walk-chases.ts, so the page
-// asks the group of the slot the member left, never a second copy of it), and the way each cause leaves it (bodies.ts).
+// asks the group of the slot the member left, never a second copy of it), and the way each cause leaves it (source-slain.ts).
 import { Body, DRIFT_BEND, DRIFT_LEAST_S, DRIFT_MOST_S, DRIFT_M_S, DRIFT_TURN, Drift, KILL_STREAM } from './body-types';
-import type { Creatures } from './creatures';
+import type { WalkSource } from './walk-source';
 import { YEAR_MONTHS } from './data';
 import type { Fire } from './fire';
 import type { Slain } from './god-types';
@@ -18,7 +18,7 @@ export interface Impact { x: number; y: number; r: number }
 
 /** What the bodies are made with: the animals' groups, the strokes' impacts, the Fire look, the time (scene clock,
  * ms, and the world's, s), and the squares in sight (west, north, east, south). */
-export interface Making { creatures: Creatures; impacts: Impact[]; fire: Fire; now: number; worldS: number; sight: number[] }
+export interface Making { walk: WalkSource; impacts: Impact[]; fire: Fire; now: number; worldS: number; sight: number[] }
 
 /** The members one record asks the places of at most. */
 const PLACES_MOST = 64;
@@ -41,13 +41,13 @@ const THROWN_CLEAR_LENGTHS = 0.5, THROWN_PUSH = 0.2;
 
 /** The bodies of the records `jobs` (each with the stroke it belongs to). */
 export function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[]): Body[] {
-  const meta = ctx.creatures.meta(), table = ctx.creatures.walk(ctx.now / 1000)?.table;
+  const meta = ctx.walk.meta(), table = ctx.walk.walk(ctx.now / 1000)?.table;
   if (!meta || !table) return [];
   const month = Math.round(meta.frames[0].year * YEAR_MONTHS);
   // The members each record asks about, among those that vanished: its own draws put them in an order that is not the ranks'.
   const asked: Vanished[] = [], plans: { rec: Slain; stroke: number; need: number; from: number; to: number }[] = [], reserved = new Set<string>();
   for (const { rec, stroke } of jobs) {
-    const cell = ctx.creatures.cellOf(rec.cell), row = table.rows.get(rowKey(rec.cell, rec.group % HERD_SLOTS, rec.root));
+    const cell = ctx.walk.cellOf(rec.cell), row = table.rows.get(rowKey(rec.cell, rec.group % HERD_SLOTS, rec.root));
     if (!cell || row === undefined || cell.east < ctx.sight[0] || cell.west > ctx.sight[2] || cell.south < ctx.sight[1] || cell.north > ctx.sight[3]) continue;
     const need = Math.min(wholeMembers(rec.members, rec.cell, rec.group, KILL_STREAM[rec.cause], month), BODIES_PER_RECORD);
     const key = (v: Vanished) => `${v.row}:${v.sx}:${v.sy}:${v.rank}`;
@@ -59,7 +59,7 @@ export function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[])
     if (need > 0 && take.length) plans.push({ rec, stroke, need, from: asked.length, to: asked.push(...take) });
   }
   if (!asked.length) return [];
-  const places = vanishedPlaces(ctx.creatures, ctx.now / 1000, asked);
+  const places = vanishedPlaces(ctx.walk, ctx.now / 1000, asked);
   const out: Body[] = [];
   for (const plan of plans) out.push(...made(ctx, meta.cell_m, meta.w, plan, places.slice(plan.from, plan.to).map((p, k) => ({ p, v: asked[plan.from + k] }))));
   return out;
@@ -124,12 +124,12 @@ function vanishedOf(table: SlotTable, w: number, cell: TakerCell, row: number, y
 
 /** Where the members `asked` stood at the real time `t`, s (the frame the edit brought arrived): their places, in the order asked
  * (null: the member's group has no dry home, or its animal is not baked). */
-function vanishedPlaces(creatures: Creatures, t: number, asked: Vanished[]): (Place | null)[] {
-  const table = creatures.walk(t);
+function vanishedPlaces(walk: WalkSource, t: number, asked: Vanished[]): (Place | null)[] {
+  const table = walk.walk(t);
   return asked.map(a => {
     const g = table?.groupsIn(a.sx, a.sy).find(g => g.slot === a.row && a.rank >= g.ranks[0] && a.rank < g.ranks[1]);
     if (!g) return null;
-    const key = creatures.chases.keyOf(g, a.rank, t) ?? g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
+    const key = walk.chases.keyOf(g, a.rank, t) ?? g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
     return { x: key.p0[0] + key.v[0] * s, y: key.p0[1] + key.v[1] * s, ent: key.animal, len: a.young ? g.spec.youngM : g.spec.adultM };
   });
 }

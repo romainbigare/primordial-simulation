@@ -1,4 +1,4 @@
-// What a body is (bodies.ts) and how a floating one drifts: kept apart so the source and the making of bodies (body-slain.ts) share them.
+// What a body is (source-slain.ts) and how a floating one drifts: kept apart so the source and the making of bodies (body-slain.ts) share them.
 import type { Slain } from './god-types';
 import { CAUSE_BROKEN, CAUSE_DROWNED, CAUSE_FLAME } from './layout';
 
@@ -8,7 +8,7 @@ export const CAUSE: Record<Cause, number> = { broken: CAUSE_BROKEN, flame: CAUSE
 /** The stream of the draws that make a body's members and its look, by cause. */
 export const KILL_STREAM: Record<Cause, number> = { broken: 0, flame: 1, drowned: 2 };
 
-/** A body: its id (the layer's, bodies.ts), where it lay, m from the map's north-west corner (`drift`: where it started), the animal it is (the library's index)
+/** A body: its id (the layer's, source-slain.ts), where it lay, m from the map's north-west corner (`drift`: where it started), the animal it is (the library's index)
  * and its length, m, the way it lies (radians clockwise from north), how it died, when it appeared (scene clock, ms: the
  * moment a fire's front reached it, else the one it was made at) and the world's time then (s), the stroke it belongs to, and a draw
  * of its own (0..1). A drowned body drifts to where the flood laid the dead (`Drift`) until the world steps (`frozen`: the share

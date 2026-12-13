@@ -9,7 +9,7 @@ import { layerLabel } from './inspect';
 import { between } from './between';
 import { worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
-import { animalView, animalsPanel, boot, charts, creatures, debug, fire, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation } from './page-parts';
+import { animalView, animalsPanel, boot, charts, debug, fire, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
 import { readTakers } from './herds';
 import { GEARS } from './gear-law';
 import { NO_WAYS } from './ways';
@@ -66,7 +66,7 @@ export function repaint(): void {
   if (land && live) land.floodIn(live.flood);
   if (land && live) land.tiles.rebuild(live.takeRelief(), groundNow());
   if (layer || !live || !fire.playing()) vegetation.set(!layer && live ? w : null, live?.cells ?? null);
-  creatures.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS);
+  walkSource.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS);
   const herdCells = herdSet.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet);
   if (herdCells) animalsPanel.set(w, herdCells);
   if (!layer && live?.takers) treks.set(w, { w: w.meta.w, h: w.meta.h, cellM: w.meta.cell_m }, readTakers(live.takers), land?.tiles ?? null, wet.wet, animalView.fast, between.live().ms);

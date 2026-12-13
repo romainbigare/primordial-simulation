@@ -1,6 +1,6 @@
 // The groups of the slots of takers in a map's squares, each with a home of its own that stays as the members come and go
 // (walk-group.ts), and who exists in them now. The takers' frames (herds.ts `slotTable`) say who stands in each square; where each
-// goes is the group's timetable on the page's real clock. Every layer that shows animals (creatures.ts, herd-places.ts) reads the
+// goes is the group's timetable on the page's real clock. Every layer that shows animals (walk-source.ts, herd-places.ts) reads the
 // one timetable `timetableFor` makes for a frame, so a mark sits where the animal is drawn. A group is kept from frame to frame while
 // its slot is in sight, so its day goes on as the world's counts change (walk-census.ts says how a change of the count shows).
 import { Company, grazesAt, groupOf } from './walk-kinds';

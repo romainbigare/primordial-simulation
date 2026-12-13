@@ -164,7 +164,7 @@ export interface GodPage {
   /** Whether the square at `at` (squares) is land (not the sea's). */
   landAt(at: [number, number]): boolean;
   /** The takers a stroke (its number) killed, by the core's records (`Slain`), and a body of the stroke that struck the ground at `at` (m
-   * from the map's corner) with a crater of radius `craterM`, m: the page draws their bodies (bodies.ts). The stroke was undone. */
+   * from the map's corner) with a crater of radius `craterM`, m: the page draws their bodies (source-slain.ts). The stroke was undone. */
   slain(records: Slain[], stroke: number): void;
   struck(at: [number, number], craterM: number): void;
   undid(stroke: number): void;

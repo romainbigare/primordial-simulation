@@ -1,4 +1,4 @@
-// The dead bodies of the takers that god tools kill (web/src/bodies.ts): strokes of the page's own god tools on the `hunters` world (a meteor shower
+// The dead bodies of the takers that god tools kill (web/src/source-slain.ts): strokes of the page's own god tools on the `hunters` world (a meteor shower
 // on land, the Fire tool, a meteor shower over woodland), each on a page of its own; views centred on a body at 1, 0.3, 0.1, 0.05 and 0.02 m/px; a gif
 // of a body fading; a body half under a crown; one contact sheet; and the ms a frame takes with and without the bodies.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -33,7 +33,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /** The square ([x, y], in squares) of the page's world that holds most members of animals longer than `BIG_M` (the slot table of the last frame). */
 function densest(page) {
   return page.evaluate(big => {
-    const c = window.__ew.creatures, t = c.walk(window.__ew.between.live().ms / 1000).table, m = c.meta();
+    const c = window.__ew.walkSource, t = c.walk(window.__ew.between.live().ms / 1000).table, m = c.meta();
     const best = { n: 0, at: [0, 0] }, sum = new Map();
     for (const s of t.slots) if (s.adultM >= big) sum.set(s.sy * m.w + s.sx, (sum.get(s.sy * m.w + s.sx) ?? 0) + s.is);
     for (const [k, n] of sum) if (n > best.n) { best.n = n; best.at = [k % m.w + 0.5, Math.floor(k / m.w) + 0.5]; }
@@ -42,7 +42,7 @@ function densest(page) {
 }
 
 /** The bodies the page holds, where each lies now (`laid`): the place in squares, the length (m), and the kind. */
-const held = page => page.evaluate(() => window.__ew.bodies.bodies().map((b, i) => { const at = window.__ew.laid(b, window.__ew.scene.ms()); return { i, x: at.x / 2000, y: at.y / 2000, len: b.len, cause: b.cause, ent: b.ent }; }));
+const held = page => page.evaluate(() => window.__ew.slainSource.bodies().map((b, i) => { const at = window.__ew.laid(b, window.__ew.scene.ms()); return { i, x: at.x / 2000, y: at.y / 2000, len: b.len, cause: b.cause, ent: b.ent }; }));
 
 /** The time a burnt body's clock is moved on for the stills, ms (its embers are out by then: lib/body_marks.wgsl `EMBER_S`). */
 const EMBERS_OUT_MS = 200000;
@@ -61,7 +61,7 @@ async function stroke(page, s) {
   for (let k = 0; k < 90 && !list.length; k++) { await sleep(1000); list = await held(page); }
   await sleep(5000);
   // (A picture takes minutes in software GL: the embers of a burnt body are out for the stills.)
-  await page.evaluate(out => { window.__ew.setGod(false); window.__ew.bodies.bodies().forEach(b => { if (b.cause === 'flame') b.born -= out; }); window.__ew.map.invalidate(); }, EMBERS_OUT_MS);
+  await page.evaluate(out => { window.__ew.setGod(false); window.__ew.slainSource.bodies().forEach(b => { if (b.cause === 'flame') b.born -= out; }); window.__ew.map.invalidate(); }, EMBERS_OUT_MS);
   return (await held(page)).sort((a, b) => b.len - a.len);
 }
 
@@ -75,10 +75,10 @@ async function seen(page, b, mpp, file = null) {
 
 /** The same view with the bodies left out. */
 async function bare(page, b, mpp, file = null) {
-  await page.evaluate(() => { const bd = window.__ew.bodies; window.__kept = bd.kept; bd.kept = []; window.__ew.map.invalidate(); });
+  await page.evaluate(() => { const bd = window.__ew.slainSource; window.__kept = bd.kept; bd.kept = []; window.__ew.map.invalidate(); });
   await sleep(2500);
   const png = (await seen(page, b, mpp, file)).png;
-  await page.evaluate(() => { window.__ew.bodies.kept = window.__kept; window.__ew.map.invalidate(); });
+  await page.evaluate(() => { window.__ew.slainSource.kept = window.__kept; window.__ew.map.invalidate(); });
   await sleep(2500);
   return png;
 }
@@ -105,9 +105,9 @@ async function cost(page) {
     return t.sort((a, b) => a - b)[N >> 1];
   }, COST_FRAMES);
   const withBodies = await median();
-  await page.evaluate(() => { const b = window.__ew.bodies; window.__kept = b.kept; b.kept = []; });
+  await page.evaluate(() => { const b = window.__ew.slainSource; window.__kept = b.kept; b.kept = []; });
   const without = await median();
-  await page.evaluate(() => { window.__ew.bodies.kept = window.__kept; });
+  await page.evaluate(() => { window.__ew.slainSource.kept = window.__kept; });
   return { with: withBodies, without };
 }
 
@@ -150,17 +150,17 @@ export async function bodies(s, at, { px, scale, out, say, names = Object.keys(S
     if (name === 'fire') for (const mpp of [0.05, 0.02]) await bare(page, b, mpp, join(out, 'frames', `fire_${mpp}_bare.png`));
     if (name === 'meteor') {
       // Where the broken bodies lie against the strikes: in crater radii (the blanket buries to 2.5, the blast flattens trees to 2.0).
-      result.meteor.ring = await page.evaluate(() => { const bd = window.__ew.bodies; return bd.bodies().filter(x => x.cause === 'broken').slice(0, 30).map(x => { const k = bd.impacts.map(i => Math.hypot(x.x - i.x, x.y - i.y) / i.r); return +Math.min(...k).toFixed(2); }).sort((p, q) => p - q); });
+      result.meteor.ring = await page.evaluate(() => { const bd = window.__ew.slainSource; return bd.bodies().filter(x => x.cause === 'broken').slice(0, 30).map(x => { const k = bd.impacts.map(i => Math.hypot(x.x - i.x, x.y - i.y) / i.r); return +Math.min(...k).toFixed(2); }).sort((p, q) => p - q); });
       say(`  broken bodies lie ${result.meteor.ring.slice(0, 8).join(', ')} crater radii from the nearest strike (blanket 2.5, trees flattened to 2.0)`);
       // A body fading: its world clock moved on to each of FADE_DAYS since it died, at 0.02 m/px on one body.
       const frames = [];
       for (const [i, days] of FADE_DAYS.entries()) {
-        await page.evaluate(days => { const bd = window.__ew.bodies; bd.kept.forEach(x => { x.worldS = (x.was ??= x.worldS) - days * 86400; }); }, days);
+        await page.evaluate(days => { const bd = window.__ew.slainSource; bd.kept.forEach(x => { x.worldS = (x.was ??= x.worldS) - days * 86400; }); }, days);
         const file = join(out, 'frames', `fade_${String(i).padStart(2, '0')}.png`);
         await seen(page, b, 0.02, file);
         frames.push(file);
       }
-      await page.evaluate(() => window.__ew.bodies.kept.forEach(x => { x.worldS = x.was; }));
+      await page.evaluate(() => window.__ew.slainSource.kept.forEach(x => { x.worldS = x.was; }));
       gif(frames, join(out, 'frames', 'fade.txt'), join(out, 'fade.gif'));
       say(`${join(out, 'fade.gif')}`);
       await seen(page, b, 0.02);

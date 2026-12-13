@@ -22,10 +22,9 @@ const RETILE_MS = 400;
 const PLACE_BUDGET_MS = 3;
 /** The herds of the live map, from the takers it is given (`set`). */
 export class HerdSet {
-  constructor(private signs: Signs, private lines: Lines) {}
+  /** `fast`: whether play is fast (animal-view.ts), when the herds shown are those of the takers alone; `walk`: the timetable of the groups now (walk-source.ts `walk`: the one the animals are drawn from, so a sign sits on them), at the real time asked. */
+  constructor(private signs: Signs, private lines: Lines, private fast: () => boolean, private walk: (nowS: number) => Timetable | null) {}
 
-  /** Whether play is fast (animal-view.ts): the herds shown are then those of the takers alone. */
-  fast: () => boolean = () => false;
   /** Whether the herds shown were chosen for fast play. */
   private shownFast = false;
   /** The herds now (herd-places.ts), and the world they are of. */
@@ -42,8 +41,6 @@ export class HerdSet {
   private wet: Uint8Array | null = null;
   private liquidSeen = -1;
   private retiledAt = 0;
-  /** The timetable of the groups now (creatures.ts `walk`: the one the animals are drawn from, so a sign sits on them), at the real time asked. */
-  walk: (nowS: number) => Timetable | null = () => null;
   /** The timetable the herds were placed on and how many times its squares' groups had been made on their ground by then
    * (`Timetable.rebuilt`). */
   private placed: { table: Timetable | null; rebuilt: number } = { table: null, rebuilt: 0 };

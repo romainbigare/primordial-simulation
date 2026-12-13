@@ -14,7 +14,7 @@ import { setFrame, syncUi } from './page-view';
 /** The time a month takes at real time, ms: the blend of a frame at gear 0 lasts as long. */
 export const MONTH_MS = 1000 / REAL_RATE;
 /** Tell the animal view how play stands: fast above real time while the world runs, and the squares in view. The live layer is woken
- * where its looks begin to move (it draws them at a steady rate while they do, creatures.ts, lines.ts). The treks stop where play is not fast. */
+ * where its looks begin to move (it draws them at a steady rate while they do, walk-source.ts, lines.ts). The treks stop where play is not fast. */
 function watchView(): void {
   const v = map.view(), ms = between.live().ms, fast = effectiveGear() > 0 && page.live !== null && !holds.has();
   if (animalView.watch(fast, v.w * v.h, ms / 1000)) map.wake();

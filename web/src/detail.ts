@@ -9,7 +9,6 @@
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import { timed } from './cost';
 import { trace } from './trace';
-import { animalsAttach, animalsComing, animalsLost } from './animal-store';
 
 /** The strips' files of each group, in its layers' order (web/textures/strips.json, written by the bake tools,
  * bake/split.py and bake/sprites.cjs, and put in the page by build.mjs). */
@@ -206,13 +205,12 @@ let detailFailed: string | null = null;
 export function detailFailure(): string | null { return detailFailed; }
 
 /** Whether detail the view asked for is still to come (map.ts `settled` waits for it). */
-export function detailComing(): boolean { return DETAIL.loading !== null || animalsComing(); }
+export function detailComing(): boolean { return DETAIL.loading !== null; }
 
 /** Send the detail to `gpu`: its layers go in jobs of the map's frame (`detailUpload`), which `wake` asks for as they come;
  * `sent` hears once a set is whole. */
 export function sendDetail(gpu: Gpu, sent: () => void, wake: () => void): void {
   sending = { gpu, sent, wake };
-  animalsAttach(gpu, sent);
   if (!DETAIL.loading && !DETAIL.shown) loadSide(DETAIL, SIDE_FIRST);
 }
 
@@ -222,7 +220,6 @@ export function detailSide(): number { return DETAIL.shown?.side ?? 0; }
 
 /** After the GPU lost what it held (its textures are empty again): the set drawn, or being loaded, is loaded anew. */
 export function detailLost(): void {
-  animalsLost();
   const side = DETAIL.loading?.side ?? DETAIL.shown?.side;
   stopLoading(DETAIL);
   dropShown(DETAIL);

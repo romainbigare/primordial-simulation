@@ -11,7 +11,7 @@
 //    fast enough to move a pixel at every frame, else when the soonest key, frame of a grazing round or pixel of a slow body is due.
 import { CAUSE_DROWNED, CAUSE_FLAME, GRAZE_BEAT_HZ, KEY_TEXELS } from './layout';
 import { Draw, Pass, notMade } from './gpu';
-import { animalsSeen, animalsStep } from './animal-store';
+import type { AnimalStore } from './animal-store';
 import { baked, headDownFrames } from './animal-form';
 import { HerdBlock, HerdMap, HerdView, herdDraw } from './herd-view';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
@@ -95,8 +95,8 @@ export class SpriteLayer implements LiveLayer {
   told = 0;
   sent = 0;
 
-  /** The layer over `sources`, a table of as many bodies as the zoom table allows (live-lod.ts `bodiesMost`); it takes the card from the first frame it draws. */
-  constructor(private readonly sources: LiveSource[], phone: boolean, private readonly host: SpriteHost) {
+  /** The layer over `sources`, drawn with the sprites of `animals`, a table of as many bodies as the zoom table allows (live-lod.ts `bodiesMost`); it takes the card from the first frame it draws. */
+  constructor(private readonly sources: LiveSource[], phone: boolean, private readonly host: SpriteHost, private readonly animals: AnimalStore) {
     const rowsMost = this.rowsMost = lodOf(1, phone).bodiesMost;
     this.due = new DueQueue(rowsMost);
     this.idOf = new Float64Array(rowsMost);
@@ -120,7 +120,8 @@ export class SpriteLayer implements LiveLayer {
     need.moves = need.moves || host.moves;
     need.nextMs = Math.min(need.nextMs, host.nextMs);
     if (this.host.unread()) f.waiting.push('ground');
-    animalsStep();
+    this.animals.step(f.gpu);
+    if (this.animals.coming()) f.waiting.push('animals');
     return need;
   }
 
@@ -128,8 +129,8 @@ export class SpriteLayer implements LiveLayer {
     if (this.shows) p.draw('members', this.drawn, true);
   }
 
-  /** The card was lost: every row is sent again. */
-  lost(): void { this.rows?.lost(); }
+  /** The card was lost: every row is sent again and the animals' sprites are loaded anew. */
+  lost(): void { this.rows?.lost(); this.animals.lost(); }
 
   /** The bodies of `view`: list them again where that is wanted, make the keys due, send the rows, and prepare the draw and what the layer needs. */
   private work(f: LiveFrame, view: SpriteView): void {
@@ -249,7 +250,7 @@ export class SpriteLayer implements LiveLayer {
       if (sway > 0) { this.swayMs = Math.max(this.swayMs, sway * look.lengthM); this.swayingM = Math.max(this.swayingM, look.lengthM); }
       if (grazing) { this.grazingM = Math.max(this.grazingM, look.lengthM); this.nextGraze = Math.min(this.nextGraze, nextGrazeS(look.draw, nowS)); }
     }
-    for (let ent = 0; ent < this.seenLength.length; ent++) if (this.seenLength[ent] > 0) animalsSeen(ent, this.seenLength[ent], this.seenRun[ent] === 1, metres);
+    for (let ent = 0; ent < this.seenLength.length; ent++) if (this.seenLength[ent] > 0) this.animals.seen(ent, this.seenLength[ent], this.seenRun[ent] === 1, metres);
     this.needOf(lod, nowS);
   }
 
