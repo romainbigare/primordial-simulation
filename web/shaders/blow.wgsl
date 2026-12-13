@@ -209,10 +209,10 @@ fn gust_air(rel: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32
   // The front runs along the strip in `wave_s`, then on past its end as the wind goes on.
   let front = sweep * clamp(age / wave_s, 0.0, 1.0) + 0.6 * throwm * clamp((age - wave_s) / 1.2, 0.0, 1.0);
   let behind = front - f.x;
-  if (behind < 0.0 || f.x < -wide) { return out; }
+  if (behind < 0.0) { return out; }
   let spread = wide * (1.5 + 3.0 * clamp(age / 1.5, 0.0, 1.0));
   let across = exp(-pow(f.y / spread, 2.0));
-  let strength = exp(-age / 1.3) * across * ease(0.0, 0.1 * sweep + 2.0, behind) * exp(-behind / (0.5 * sweep + 15.0));
+  let strength = exp(-age / 1.3) * across * ease(-2.0 * wide, 0.5 * wide, f.x) * ease(0.0, 0.1 * sweep + 2.0, behind) * exp(-behind / (0.5 * sweep + 15.0));
   if (strength < 0.003) { return out; }
   let st = noise(vec2f(f.y / (0.7 * wide), (f.x - 40.0 * age) / (5.0 * wide)) + vec2f(f32(seed), 0.0), NOISE_K + 3).x;
   out.light += SHEEN_RGB * strength * clamp(0.55 + 0.9 * st, 0.0, 1.5) * 1.7;
