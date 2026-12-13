@@ -97,7 +97,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 54] = [
 
 /// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's
 /// `FIELD` has, the name of the shader's constant, the one-line doc (cover_layers.wgsl, paint.ts).
-const FIELD_LAYER_NAMES: [(&str, &str, &str); 15] = [
+const FIELD_LAYER_NAMES: [(&str, &str, &str); 14] = [
     ("sward", "SWARD_LAYER", "The herbs' sward."),
     ("flowers", "FLOWER_LAYER", "The sward's flowers."),
     ("swardFirst", "SWARD_FIRST", "The part of the sward that is its first kind."),
@@ -107,7 +107,6 @@ const FIELD_LAYER_NAMES: [(&str, &str, &str); 15] = [
     ("need", "NEED_LAYER", "The mean depth of loose ground the roots need, m."),
     ("wide", "WIDE_LAYER", "The marks' mean width, m."),
     ("shade", "SHADE_LAYER", "The share of the ground the shadows fall on."),
-    ("low", "LOW_LAYER", "The sward and the low lattices as one layer."),
     ("land", "LAND_LAYER", "1 where a square's cell holds land or a kind stands in it."),
     ("swardRest", "SWARD_REST", "What the sward's kinds but the first make."),
     ("standsRest", "STANDS_REST", "What the stands' kinds but the first make."),

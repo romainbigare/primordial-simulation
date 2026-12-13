@@ -8,7 +8,7 @@ struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, l
 // the ground there and about it (blended over the squares with land) under crowns whose leaves fall this month; and
 // of the plants there in liquid (`WET_LAYER`): the share of the cover of the kinds that stand in it, the depth they
 // stand in (down to their line), m, and the herbs' depth and height, m; the share of the ground the herbs cover; and the
-// share the low plants (the sward and the low lattices, `LOW_LAYER`) cover at the point on their mean, as thick as they
+// share the low plants (the sward and the low lattices, `low_cover`) cover at the point on their mean, as thick as they
 // stand there.
 struct CoverAt { cover: vec4f, canopy: f32, shed: f32, wet: vec4f, herbs: f32, low: f32 }
 

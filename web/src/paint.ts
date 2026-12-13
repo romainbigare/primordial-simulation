@@ -3,7 +3,7 @@
 import type { Rgb } from './style';
 import { KindLook, seenFar, strawSeen } from './style';
 import { K } from './kind_row';
-import { CROWN_SHADOW, FIELD, STANDS } from './layout';
+import { FIELD, STANDS } from './layout';
 
 /** The ground a kg of a herb's walls (its stems and last year's thatch) shades, standing, m² (a cured grassland of 0.1
  * kg/m² of stems closes about two thirds of its ground). */
@@ -107,8 +107,7 @@ export function leavesFalling(closed: number, left: number, falling: number): nu
 }
 
 /** Into `field` at square `i` (`layer` the place of a layer's texel of a square): what each lattice's marks (`paint`), the sward and
- * its flowers paint, their stands' means, the shadows with the share `shed` whose leaves fall (`leavesFalling`), and the far
- * layer (`lowOf`). */
+ * its flowers paint, their stands' means and the shadows with the share `shed` whose leaves fall (`leavesFalling`). */
 export function putField(field: Float32Array, i: number, layer: (l: number, i: number) => number, paint: Paint[], sward: Paint, flowers: Paint, shed: number): void {
   paint.forEach((p, l) => p.put(field, layer(l, i), l === STANDS ? layer(FIELD.standsFirst, i) : undefined, l === STANDS ? layer(FIELD.standsRest, i) : undefined));
   sward.put(field, layer(FIELD.sward, i), layer(FIELD.swardFirst, i), layer(FIELD.swardRest, i));
@@ -116,7 +115,6 @@ export function putField(field: Float32Array, i: number, layer: (l: number, i: n
   paint.forEach((p, l) => { field[layer(FIELD.shade, i) + l] = p.shade(); });
   [...paint, sward].forEach((p, q) => { field[layer(FIELD.leafy, i) + q] = p.leafy(); });
   field[layer(FIELD.shade, i) + 3] = Math.min(shed, 1);
-  lowOf(field, i, layer);
   // The flowers: their mean colour times the share of the herbs in flower times the sward's cover, and that share.
   const bloom = flowers.covered / Math.max(sward.covered, 1e-9), cover = 1 - sward.bare;
   flowers.rgb.forEach((v, q) => { field[layer(FIELD.flowers, i) + q] = (v / Math.max(flowers.covered, 1e-9)) * bloom * cover; });
@@ -160,25 +158,5 @@ export function undergrowthAt(data: Float32Array, w: number, h: number, x: numbe
     closed += wt * (1 - open);
   }
   return closed;
-}
-
-/** Into the far layer of `field` at square `i` (`FIELD.low`, `layer` its place): the sward, covering the share of the
- * ground its leaves close by the cover's light law, the lattices under the trees' over it, each darkening the ground
- * below by its shadows and over it covering the ground its leaves close (`FIELD.leafy`), as cover_field.wgsl lays
- * them, at their mean (no patches: far away they do not show). */
-function lowOf(field: Float32Array, i: number, layer: (l: number, i: number) => number): void {
-  const s = layer(FIELD.sward, i), sward = field[s + 3], seen = Math.min(sward, 1);
-  const dst = [0, 1, 2].map(q => (sward > 0 ? (field[s + q] / sward) * seen : 0));
-  let a = seen;
-  for (let l = 0; l < STANDS; l++) {
-    const at = layer(l, i), share = closedBy(field, i, layer, l), shade = CROWN_SHADOW * field[layer(FIELD.shade, i) + l];
-    if (share <= 0) continue;
-    // Its shadows (black) over what lies below, then its crowns.
-    for (let q = 0; q < 3; q++) dst[q] = (field[at + q] / field[at + 3]) * share + dst[q] * (1 - shade) * (1 - share);
-    a = share + (shade + a * (1 - shade)) * (1 - share);
-  }
-  const out = layer(FIELD.low, i);
-  dst.forEach((v, q) => { field[out + q] = v; });
-  field[out + 3] = a;
 }
 

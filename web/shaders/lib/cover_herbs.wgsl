@@ -13,10 +13,6 @@ const TUSSOCK_M = 0.8; const TUSSOCK_LIT = 0.6; const TUSSOCK_STREAM = 270; cons
 // the tussocks and the bare ground about it), and none past `SPECK_MOST_M`: a sward or a stand never reads as one
 // even wash at the middle zooms.
 const SPECK_LEAST_PX = 3.0; const TUSSOCK_FAR_LIT = 0.25;
-// Far away (`LOW_LAYER`) such specks of a few pixels lay `LOW_SPECKS` of the low plants' share in them, the rest evenly:
-// all in them, plants and bare ground in whole pixels side by side read as a grid of squares, and a stand's edge
-// against them as a staircase.
-const LOW_SPECKS = 0.5;
 const TUFT_TONE = 0.15; const SWATH = 0.18; const SWATH_M = 3.0; const SWARD_STANDS_NEAR = 0.5;
 // A sward whose red over its green passes from `STRAW_HUE.x` to `.y` is straw: its grass is drawn dry.
 const STRAW_HUE = vec2f(0.85, 1.1);

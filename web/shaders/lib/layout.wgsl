@@ -145,26 +145,24 @@ const NEED_LAYER = 9;
 const WIDE_LAYER = 10;
 // A layer of the cover field. The share of the ground the shadows fall on.
 const SHADE_LAYER = 11;
-// A layer of the cover field. The sward and the low lattices as one layer.
-const LOW_LAYER = 12;
 // A layer of the cover field. 1 where a square's cell holds land or a kind stands in it.
-const LAND_LAYER = 13;
+const LAND_LAYER = 12;
 // A layer of the cover field. What the sward's kinds but the first make.
-const SWARD_REST = 14;
+const SWARD_REST = 13;
 // A layer of the cover field. What the stands' kinds but the first make.
-const STANDS_REST = 15;
+const STANDS_REST = 14;
 // A layer of the cover field. The plants that stand in liquid.
-const WET_LAYER = 16;
+const WET_LAYER = 15;
 // A layer of the cover field. The share of the ground the plants cover that their leaves close.
-const LEAFY_LAYER = 17;
+const LEAFY_LAYER = 16;
 // The layers of one patch's field of the cover.
-const FIELD_LAYERS = 18;
+const FIELD_LAYERS = 17;
 // The first of the three layers of where a cell's other patches lie.
-const PLACES_LAYER = 18;
+const PLACES_LAYER = 17;
 // The first layer of the dead walls of a cell's patches.
-const DEAD_LAYER = 21;
+const DEAD_LAYER = 20;
 // The first layer of the field of a cell's second patch.
-const PATCH_FIELDS = 26;
+const PATCH_FIELDS = 25;
 // The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.
 const GROUND = 0;
 const LIQUID = 1;
