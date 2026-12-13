@@ -213,10 +213,12 @@ export class HeldGpu implements Gpu {
   private watching = false;
   private sent = 0;
   private drawn = new Set<string>();
-  /** The submits that took the page's thread long (the card was behind): when (performance.now), ms, the programs drawn since a frame last landed and the textures this submit drew with for the first time (the debug log reads them). */
-  readonly slow: { at: number; ms: number; drew: string[]; first: string[] }[] = [];
-  /** The textures a draw bound so far, and the labels of those bound for the first time since the last submit (a slow submit names them). */
+  /** The submits that took the page's thread long (the card was behind): when (performance.now), ms, the programs drawn since a frame last landed and the textures made and bound in this submit (the debug log reads them). */
+  readonly slow: { at: number; ms: number; drew: string[]; made: string[]; first: string[] }[] = [];
+  /** The textures a draw bound or `touch` read so far, and the labels of those made since the last submit (`touch` read them) and of those a draw bound that no
+   * touch had read (a slow submit names both). */
   private bound = new WeakSet<HeldTexture>();
+  private made: string[] = [];
   private first: string[] = [];
   /** The textures made (or made again) that no draw has read since, and the texel they are read into (`touch`). */
   private untouched = new Set<HeldTexture>();
@@ -260,7 +262,7 @@ export class HeldGpu implements Gpu {
     for (const t of this.untouched) {
       const name = t.layers > 1 ? 'touch_layers' : 'plate_copy';
       if (!this.back.ready(name)) continue;
-      this.untouched.delete(t);
+      this.untouched.delete(t); this.bound.add(t); this.made.push(t.label);
       this.touched ??= this.back.texture('touched', 1, 1, 'rgba8unorm', 1, 1, true);
       const p = this.back.pass(this.touched);
       p.draw(name, { rect: [0, 0, 1, 1], binds: { [BIND.picture]: t.inner } }, false);
@@ -334,8 +336,8 @@ export class HeldGpu implements Gpu {
     const landed = back.done();
     const ms = performance.now() - began;
     spend(BOOK.frame.submit, ms);
-    if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn], first: [...this.first] });
-    this.first.length = 0;
+    if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn], made: [...this.made], first: [...this.first] });
+    this.made.length = 0; this.first.length = 0;
     this.sent++;
     if (this.watching) return;
     this.watching = true; this.sent = 1;
