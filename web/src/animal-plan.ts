@@ -1,4 +1,4 @@
-// Which packs of the animals' cells the array is to hold (animal-store.ts, animal-array.ts): what the animals in view need, the largest on the screen first, each at the size its length
+// Which packs of the animals' cells the array is to hold (animal-store.ts, animal-packs.ts): what the animals in view need, the largest on the screen first, each at the size its length
 // on the screen needs, as far as the array's room goes; the others get a size less. Pure: numbers in, numbers out.
 
 /** The sizes a pack is baked at, how many texels long the animal's body is (web/textures/bake/animal-pack.cjs `SIZES`). */
@@ -11,7 +11,7 @@ export const ROOM_FILL = 0.85;
 
 /** A pack of an animal: its walk and stand cells (`base`) or its run cells (`run`). */
 export type PackName = 'base' | 'run';
-/** An animal baked (web/textures/animals.json): its name, its first cell, how many it has, the sizes its packs are baked at, the ranges of cells ([first, count]) of each pack and each pack's cost at each size (the texels of its cells' boxes, the sum of their widths and heights, their number). */
+/** An animal baked (web/textures/animals.json): its first cell, how many it has, the sizes its packs are baked at, the ranges of cells ([first, count]) of each pack and each pack's cost at each size (the texels of its boxes, the sum of their widths and heights, their number). */
 export interface Baked { name: string; first: number; cells: number; sizes: number[]; packs: Partial<Record<PackName, [number, number][]>>; cost: Partial<Record<PackName, [number, number, number][]>> }
 
 /** An animal in view: its number, how many pixels of the screen its longest body is, and whether a body of it runs (its run's pack is wanted). */
@@ -28,7 +28,7 @@ export function sizeNeeded(px: number, largest: number): number {
   return Math.min(at < 0 ? SIZES.length - 1 : at, largest);
 }
 
-/** What the plan reads of `animals` when each cell keeps `gap` clear texels about it (its box's width and height each count once, its corner texels once). */
+/** What the plan reads of `animals` when each cell keeps `gap` clear texels about it. */
 export function costsOf(animals: Baked[], gap: number): Costs {
   return {
     largest: ent => animals[ent].sizes.length - 1,
@@ -47,7 +47,7 @@ export function cellsOfPack(animal: Baked, pack: PackName): number[] {
   return (animal.packs[pack] ?? []).flatMap(([first, n]) => Array.from({ length: n }, (_, j) => first + j));
 }
 
-/** The size (an index of `SIZES`) a body is drawn from where the packs of the sizes `have` (ascending) are held and it needs `need`: the smallest that is `need` or larger, else the largest held (none: none held). */
+/** The size a body that needs `need` is drawn from of the sizes `have` (ascending): the smallest that is `need` or larger, else the largest (none: none held). */
 export function sizeDrawn(have: number[], need: number): number | undefined {
   return have.find(s => s >= need) ?? have.at(-1);
 }
