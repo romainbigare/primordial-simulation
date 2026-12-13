@@ -200,7 +200,7 @@ measure: each program alone (`alone NAME: link N ms (sent in N ms), draw N ms, d
 `KHR_parallel_shader_compile` where the phone has it, and the draw ends when a texel is read back, so no poll floor hides a time), all 13 sent at once
 (`together: ... all linked after N ms`, against the sum of the programs alone, which says whether the card makes them in parallel), and for the heavy ones
 (cover, land, marks, the members' vertex shader, reach) variants with one change each: a function made a constant, the hash made cheap, the big constant
-arrays made uniforms, the loops of a constant count cut to one trip, the texture reads a constant (`variant NAME CHANGE: link N ms ...`, and the share of the link
+arrays made uniforms, the loops of a constant count cut to one trip or given a count the compiler cannot know (a uniform), the texture reads a constant (`variant NAME CHANGE: link N ms ...`, and the share of the link
 of the shader as it is). Each program is made from text no other is (a function and the varyings renamed), so no cache answers for it. The variants are made in the
 page from the GLSL and are not in the shipped shaders. `--local yes` runs it in the picture tool's browser (Mesa: its times are not the phone's).
 

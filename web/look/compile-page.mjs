@@ -131,6 +131,8 @@ export function compilePage(programs, budgetS, parts, heavy) {
   }
   /** The vectors of the card's uniforms the arrays made uniforms may take: less than the card's `MAX_FRAGMENT_UNIFORM_VECTORS` (1024 on the phone). */
   const UNIFORM_VECTORS = 900;
+  /** The uniform that holds the zero a loop's count is multiplied by to hide it from the compiler (`variants`). */
+  const LOOP_BOUND = 'ew_loop_zero';
   const ZERO = { void: null, float: '0.0', int: '0', uint: '0u', bool: 'false' };
   const zeroOf = type => (type in ZERO ? ZERO[type] : /^vec\d$/.test(type) ? `${type}(0.0)` : /^ivec\d$/.test(type) ? `${type}(0)` : /^uvec\d$/.test(type) ? `${type}(0u)` : undefined);
   /** `src` with the body of function `name` a constant. */
@@ -172,6 +174,17 @@ export function compilePage(programs, budgetS, parts, heavy) {
       }
     });
     if (cut) out.push([`${cut} loops of a constant count cut to one trip`, loops.join('\n')]);
+    // (A loop whose count the compiler does not know cannot be unrolled: the bound is a uniform, which the draw leaves zero.)
+    let open = 0;
+    const counted = src.split('\n');
+    counted.forEach((l, i) => {
+      if (!/loop_init\w* = false;/.test(l)) return;
+      for (let j = i + 1; j < i + 8; j++) {
+        const m = /^(\s*if \(\(_e\d+) (<|<=) (\d+)(\)\) \{)$/.exec(counted[j]);
+        if (m) { if (+m[3] >= 2) { counted[j] = `${m[1]} ${m[2]} int(${m[3]}u * uint(${LOOP_BOUND} + 1))${m[4]}`; open++; } break; }
+      }
+    });
+    if (open) out.push([`${open} loops of a constant count given a count read from a uniform`, counted.join('\n').replace(/^(precision [^\n]*;)$(?![\s\S]*^precision )/m, `$1\nuniform int ${LOOP_BOUND};`)]);
     if (/texelFetch\(|texture\(|textureLod\(/.test(src)) out.push(['the texture reads a constant', without(src, ['texelFetch', 'texture', 'textureLod'])]);
     const main = fns.get('main'), big = [...fns.values()].filter(f => f.name !== 'main' && zeroOf(f.type) !== undefined && f.inlined >= 0.02 * main.inlined && f.inlined <= 0.6 * main.inlined && f.own >= 3)
       .sort((a, b) => b.inlined - a.inlined).slice(0, 6);
