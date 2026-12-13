@@ -27,11 +27,11 @@ export const BOOK = {
   /** Frames a plate in hand was refused (`drawPlate` false), by what it waited for: a program, its ground or the models, the marks' programs at its first slice (counts). */
   refused: { programs: 'plate refused programs', data: 'plate refused data', begin: 'plate refused begin' },
   /** ms of the page's thread when a month's frame is shown: the whole frame (live.ts), and its parts (page-view.ts `repaint`), then what the map sends of it to the card (textures.ts `upload`, land-flows.ts `textures`). */
-  month: { frame: 'world frames', land: 'month land ms', tiles: 'month tiles ms', cover: 'month cover ms', things: 'month things ms', coverLay: 'month cover lay ms', coverHalf: 'month cover half ms', coverWrite: 'month cover write ms', flowsBuild: 'month flows build ms', floodBuild: 'month flood build ms' },
+  month: { frame: 'world frames', steps: 'month steps ms', land: 'month land ms', tiles: 'month tiles ms', cover: 'month cover ms', things: 'month things ms', coverLay: 'month cover lay ms', coverHalf: 'month cover half ms', coverWrite: 'month cover write ms', flowsBuild: 'month flows build ms', floodBuild: 'month flood build ms' },
   /** What a ground job writes for the first time (counts): a tile's first band, a layer of the atlases not written since they were made, a depth of tile not written before. */
   groundFirst: { band: 'ground first band', layer: 'ground first layer', depth: 'ground first depth' },
   /** The work the jobs held, by kind of job that has a size (pixels of plates and of the beat, bytes of ground and detail). */
-  units: { plate: 'units plate', ground: 'units ground', detail: 'units detail', beat: 'units beat' },
+  units: { plate: 'units plate', ground: 'units ground', detail: 'units detail', beat: 'units beat', month: 'month squares' },
   /** Jobs that landed on the next frame, the one after, the third, later (the GPU time a card can give). */
   landed: ['landed 1', 'landed 2', 'landed 3', 'landed more'],
   /** Pixels of plates drawn (a count; the log says megapixels a second). */

@@ -15,6 +15,8 @@ import { readTakers } from './herds';
 import { GEARS } from './gear-law';
 import { NO_WAYS } from './ways';
 import { effectiveGear, syncGear } from './page-play';
+import type { Steps } from './month-stage';
+import type { FrameCover } from './vegetation';
 
 /** The layers of the soil's grain, shown with the texture classes' legend (soil.ts). */
 const GRAIN_LAYERS = ['coarse', 'fine'];
@@ -55,8 +57,20 @@ export function setFrame(f: number): void {
   repaint();
 }
 
-/** Draw frame `page.frame` in the view shown; the map's classes come back from the GPU for the inspector. */
+/** Draw frame `page.frame` in the view shown: the cover of a live month is made in steps (`map.showMonth`), and the month is published whole, the land and the things with it (`publish`). */
 export function repaint(): void {
+  map.showMonth(monthSteps());
+}
+
+/** The steps that make the cover of the frame shown, returning what publishes the frame. */
+function* monthSteps(): Steps {
+  const w = page.world, live = page.live, layer = page.layer;
+  const cover = (layer || !live || !fire.playing()) && w ? yield* vegetation.steps(!layer && live ? w : null, live?.cells ?? null) : undefined;
+  return () => publish(cover);
+}
+
+/** Publish the frame `page.frame`: the map's fields and look, the land, the cover made (`cover`: undefined where fire plays, which leaves the cover as it was), the things and the inspector; the map's classes come back from the GPU for the inspector. */
+function publish(cover: FrameCover | null | undefined): void {
   const w = page.world, live = page.live, land = page.land, layer = page.layer;
   if (!w) return;
   // (The map's squares are made only once drawn: the live map draws them for its classes alone.)
@@ -64,7 +78,7 @@ export function repaint(): void {
   map.setMap(() => mapFields(w, f, wet));
   if (land && live) timed(BOOK.month.land, () => { land.set(w, live.cells!, live.takeDischarge(), wet, look); land.plumesIn(live.plumes); land.floodIn(live.flood); });
   if (land && live) timed(BOOK.month.tiles, () => land.tiles.rebuild(live.takeRelief(), groundNow()));
-  if (layer || !live || !fire.playing()) timed(BOOK.month.cover, () => vegetation.set(!layer && live ? w : null, live?.cells ?? null));
+  if (cover !== undefined) timed(BOOK.month.cover, () => vegetation.set(cover));
   const things = performance.now();
   creatures.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS);
   const herdCells = herdSet.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet);

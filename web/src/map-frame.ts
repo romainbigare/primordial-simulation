@@ -11,7 +11,7 @@ import { detailFor, detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { keyframe, betweenSoon } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
-import { landJob, moving, sendDraw, sendUpload } from './map-jobs';
+import { landJob, monthStep, moving, sendDraw, sendUpload } from './map-jobs';
 import { pinsOf, planFor, screenOf } from './map-plan';
 import { viewOf } from './map-camera';
 import type { MapState } from './map-state';
@@ -49,6 +49,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   gpu.tick();
   st.budget.frame(now);
   landJob(st);
+  monthStep(st);
   if (st.job === null) st.job = sendUpload(st, gpu);
   keyframe(st);
   const sc = screenOf(st, g);
@@ -72,7 +73,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
 function wantsFrame(st: MapState): boolean {
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.job !== null || st.dirty || st.planDue || st.drawing !== null || toDraw || st.versions.pending !== null || st.versions.fading() || detailWaiting()
+  return st.job !== null || st.dirty || st.planDue || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting()
     || st.warming.length > 0 || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 
