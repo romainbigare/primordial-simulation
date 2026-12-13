@@ -23,6 +23,7 @@ import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
 import { LandRock } from './land-rock';
 import { LandWind } from './land-wind';
+import { shadowRun } from './sun';
 
 /** The ground's slope at the view's depth is read as a square's slope (for its shading and its rock) times its texel's
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
@@ -31,7 +32,7 @@ const SLOPE_POWER = 0.5, SLOPE_LEAST = 0.15;
 /** A sea shore is sand up to this height over the liquid's surface, m (colour_spot.wgsl `beach`). */
 const BEACH_M = 5;
 /** Of the uniforms of land.wgsl (`Land`), four-wide members. */
-const LAND_VEC4S = 9;
+const LAND_VEC4S = 10;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
  * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
  * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
@@ -58,6 +59,8 @@ export class Land {
    * said. */
   private melt = 0;
   private sea = 0;
+  /** How far a thing's shadow runs south and east a metre of its height, in the month of the frame (sun.ts `shadowRun`). */
+  private run = 0;
   /** The bytes of the layer shown over which an empty point fades into a full one (`OVER_FADE`). */
   private fade = OVER_FADE;
   /** What runs through each sample and what the floods left (`flows`), the rock (`rock`) and the wind (`wind`) as the GPU
@@ -152,7 +155,7 @@ export class Land {
     return discharge => {
       if (discharge) this.flows.setDischarge(discharge);
       this.tiles.stand(table.levels);
-      this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt;
+      this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt; this.run = shadowRun(w.meta.frames[0].year);
       this.frameSeen = between.frames;
       if (turn) this.flows.turn();
       this.data = both;
@@ -241,7 +244,7 @@ export class Land {
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(this.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
-      .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows);
+      .vec4(moment.share, moment.worldS / DAY_S, moment.realS, this.rows).vec4(this.run);
     return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: this.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => this.wind.current(gpu)), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 

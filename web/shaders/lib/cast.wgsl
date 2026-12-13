@@ -6,7 +6,7 @@ fn layered_cover(a: f32, dense: f32) -> f32 { return 1.0 - pow(1.0 - min(a, 1.0)
 const SHADOW_LAYERS = vec2f(2.0, 3.0);
 
 // A thing standing up from its foot (a plant, a dead tree) casts its sprite on the ground away from the sun
-// (south-east): each of its texels over its foot, at a height on it, laid `MODEL_SHADOW_RUN` (draw.wgsl) of that height
+// (south-east): each of its texels over its foot, at a height on it, laid `shadow_run` (land.wgsl: the month's sun) times that height
 // south and as far east, and across the light's way as far as it lies across the sprite. A crown and a stem are round,
 // so the sun meets them as wide as the map sees them: the shadow is the sprite's whole width across the light, not the
 // narrower shadow of a flat card facing south. A pixel looks for a mark no farther than its lattice's reach `side` m east
@@ -15,7 +15,7 @@ const SHADOW_LAYERS = vec2f(2.0, 3.0);
 // wide, its top leaning `top` m east: how long it lies south, how wide, and how far east its top lies, m.
 struct Cast { long: f32, w: f32, top: f32 }
 fn cast_of(h: f32, w: f32, top: f32, side: f32) -> Cast {
-  let long = MODEL_SHADOW_RUN * h;
+  let long = shadow_run() * h;
   let k = min(1.0, side / max(cast_reach(Cast(long, w, top)).x, 1e-6));
   return Cast(k * long, k * w, k * top);
 }

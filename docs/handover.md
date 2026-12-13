@@ -668,7 +668,7 @@ each other by the world's frames (`web/src/map.ts`, `web/src/map-version.ts`, `w
 walks, a flame flickers and a fire front creeps, and nothing of it is part of the fade (`web/src/live-pass.ts`). The slow
 layer still stands in front: beside its colour the plants' cover writes a **depth** into a second array of plates of the same
 size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
-cover it, the shadows laid there). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
+cover it, the shadows laid there). Shadows follow the sun of the frame's month: a thing's shadow runs south-east as far as the cotangent of the sun's noon height at a mid-high latitude says, long in winter and short in summer (`web/src/sun.ts`, `lib/land.wgsl` `shadow_run`). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
 trees whose foot lies as far south as its own. While a version fades in over another, the depth is the newer one's:
 a depth is a number and cannot be blended, and the newer version is the one the slow layer ends on. The live layer runs
 only while a layer of it moves or is due (`LivePass.need`), at a beat of the page's one real-time timer (`web/src/ticks.ts`). A frame is composed in this order: the plates, the water's light

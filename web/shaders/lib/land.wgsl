@@ -34,8 +34,12 @@ struct Land {
   // The clock between two frames of the world (web/src/between.ts, between.wgsl): the share, the world's time shown, days,
   // the real time, s, and the rows one frame of the table takes.
   between: vec4f,
+  // How far a thing's shadow runs south and as far east a metre of its height in the frame's month (web/src/sun.ts `shadowRun`); y, z and w are not read.
+  sun: vec4f,
 }
 @group(0) @binding(8) var<uniform> land: Land;
+// How far a thing's shadow runs south and as far east a metre of its height: long in winter, short in summer.
+fn shadow_run() -> f32 { return land.sun.x; }
 // The tiles kept, a layer each: of each texel the ground's height, m, as the sum of two 16-bit floats (to a millimetre),
 // the wetness index, and the distance to its channel's line, m, signed by the side; and that channel's sample, as its
 // step from the sample that holds the texel's centre (0: none), one more than the pond it lies in (0: none), of the

@@ -61,23 +61,23 @@ export interface Kinds { w: number; h: number; planes: Planes; cols: number; tab
 export interface Trees { covers: number[]; height: number[]; bound: number[] }
 
 /** A plant `width` m across darkens this many times the square of its width of ground with its shadow: the marks cast
- * their sprite, which covers as much as its crown, `MODEL_SHADOW_RUN` (2.6) as far south and from 1 (a crown 3 m wide
+ * their sprite, which covers as much as its crown, `run` (the sun's: sun.ts `shadowRun`) times their height as far south and from 1 (a crown 3 m wide
  * and narrower) to 1.5 (8 m and wider) its width across the light's way, sqrt 2 of that along a row (models.wgsl
  * `model_cast`, `SHADOW_WIDE`, `crown_big`, `cast_uv`), so the field far away is as dark as the marks near; as much of it
  * as the crown is closed and in leaf (`closed`, `left`: a bare crown casts a thin shadow), as its cover. */
-function shadowWidths(width: number): number {
+function shadowWidths(width: number, run: number): number {
   const t = Math.min(Math.max((width - 3) / (8 - 3), 0), 1), big = t * t * (3 - 2 * t);
-  return 2.6 * (1 + 0.5 * big) * Math.SQRT2 * (Math.PI / 4);
+  return run * (1 + 0.5 * big) * Math.SQRT2 * (Math.PI / 4);
 }
 
 /** Where a frame's kinds come from in the core's table (view/src/table.rs) and what they are set out into: the table
  * `t`, in which a square reads its cell's row: its numbers (`ROW`), then `kinds` kinds of `kindRow` numbers, then the
- * places of its patches and their dead walls; the reflectance of the walls; the ground cooling by `falling`; the
+ * places of its patches and their dead walls; the reflectance of the walls; the ground cooling by `falling`; the shadows' run `run`; the
  * kinds' table and the field being made, of `n` squares (`texel` the place of a plane of a square); of each lattice
  * and square the tallest plant and the widest mark drawn on it, and of each square whether trunks lie felled on it
  * and its trees. */
 export interface Sheet {
-  t: CellTable; kindRow: number; walls: Rgb; falling: number;
+  t: CellTable; kindRow: number; walls: Rgb; falling: number; run: number;
   P: Planes; n: number; w: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tall: Float64Array; wide: Float64Array; felled: Uint8Array; trees: Trees[];
 }
 
@@ -244,7 +244,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       // The share of the ground its crowns cover as their wood holds them (where its marks stand, all year), and of it
       // as closed and as leafy as its marks draw them (`closed`, `left`).
       const covers = o.covers * stands;
-      g.paint[l].add(k, order, c, covers, covers * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width) * closed * left, [pl[K.height], mean, stand[2]], o.width);
+      g.paint[l].add(k, order, c, covers, covers * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * closed * left, [pl[K.height], mean, stand[2]], o.width);
       g.shed += leavesFalling(covers * pl[K.crown], look.left, s.falling);
       if (l === STANDS) { const t = s.trees[i]; t.covers.push(covers); t.height.push(pl[K.height]); t.bound.push(boundOf(r, q)); }
     });
