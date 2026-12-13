@@ -3,6 +3,7 @@
 // dazzles; its bloom dies away in a moment), and the buzz of a phone. A tool adds events, never its own shake, flash or buzz.
 import type { ToolEvent, ToolEvents } from './tool-events';
 import { FRONT_AFTER_S } from './god-wave';
+import { GUST_LEAD_S } from './blow';
 
 /** A flash dies away by e^-(t / `FLASH_MS`); after `FLASH_SPENT` of that it is gone. */
 const FLASH_MS = 80, FLASH_SPENT = 6;
@@ -27,6 +28,11 @@ const WAVE_PX = 9, WAVE_REF_M = 1000, WAVE_SHAKE_S = 0.6, WAVE_HZ = 17;
  * the ground, and as a wave breaks. */
 const LANDING_BUZZ_MS = 160, BOLT_BUZZ_MS = 90, WAVE_BUZZ_MS = 220;
 
+/** A boot meets the ground by this many css px of shake for a sole of `SOLE_REF_M` (by the square root of its size, at most
+ * `LANDING_MOST_PX`), dying away as a landing's does; a phone buzzes this long, ms. A fingertip meets what it throws by this many css px
+ * for a throw of `THROW_REF_M`, over `FINGER_SHAKE_MS`, and a short buzz. */
+const BOOT_PX = 12, SOLE_REF_M = 30, BOOT_BUZZ_MS = 120, FINGER_PX = 5, THROW_REF_M = 400, FINGER_SHAKE_MS = 220, FINGER_BUZZ_MS = 60;
+
 /** The tremor of `amp` css px at `ageMs` ms, of the phase `phase`: east and south. */
 function tremor(amp: number, ageMs: number, phase: number): [number, number] {
   return [amp * (0.65 * Math.sin(0.083 * ageMs + phase) + 0.35 * Math.sin(0.191 * ageMs + 2 * phase)), amp * (0.6 * Math.cos(0.071 * ageMs + 3 * phase) + 0.4 * Math.sin(0.173 * ageMs + phase))];
@@ -48,6 +54,11 @@ export function joltOf(events: ToolEvents, nowS: number, sinceS = nowS): { shake
       if (ms <= SPENT * LANDING_SHAKE_MS) { const [dx, dy] = tremor(amp, ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }
       flashAt(age, e.b);
       buzzAt(e, 0, Math.round(LANDING_BUZZ_MS * Math.min(Math.sqrt(e.size / CRATER_REF_M), 2)));
+    } else if (e.kind === 'boot' || e.kind === 'gust') {
+      const boot = e.kind === 'boot', ms = (age - (boot ? e.c ?? 0 : GUST_LEAD_S)) * 1000, decay = boot ? LANDING_SHAKE_MS : FINGER_SHAKE_MS;
+      const px = boot ? Math.min(BOOT_PX * Math.sqrt(e.size / SOLE_REF_M), LANDING_MOST_PX) : FINGER_PX * Math.sqrt((e.c ?? 0) / THROW_REF_M);
+      if (ms >= 0 && ms <= SPENT * decay) { const [dx, dy] = tremor(px * Math.exp(-ms / decay), ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }
+      buzzAt(e, boot ? e.c ?? 0 : GUST_LEAD_S, boot ? BOOT_BUZZ_MS : FINGER_BUZZ_MS);
     } else if (e.kind === 'bolt') {
       const cloud = e.b > 0, ms = age * 1000 - THUNDER_AFTER_MS * (1 + e.a);
       if (ms >= 0 && ms <= SPENT * THUNDER_MS) { const [dx, dy] = tremor((cloud ? THUNDER_CLOUD_PX : THUNDER_PX) * Math.exp(-ms / THUNDER_MS), ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }

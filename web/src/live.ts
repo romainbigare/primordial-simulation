@@ -1,6 +1,7 @@
 import { World, makeWorld, Meta } from './data';
 import { BOOK, timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
+import type { BlowAsk } from './blow-types';
 import type { Built, Preview } from './ground';
 import type { RunUp } from './god-wave';
 import { CellTable } from './cell-table';
@@ -269,6 +270,8 @@ export class Live {
     const flat = Float64Array.from(stamps.flat());
     this.worker.postMessage({ cmd: 'brush', tool, stamps: flat, radius, row }, [flat.buffer]);
   }
+  /** A blow of Stomp or Flick (blow.ts): one message, one answer (`on.brushed`, as a brush's: the takers it killed). */
+  blow(ask: BlowAsk): void { this.worker.postMessage({ cmd: 'blow', ask }); }
   /** End the stroke: what its edits start that takes no time runs at once (answered by `on.settled`). */
   settle(): void { this.worker.postMessage({ cmd: 'settle' }); }
   /** The world as a snapshot file of `ew run`, its gzip (answered by `on.saved`, with its year). */

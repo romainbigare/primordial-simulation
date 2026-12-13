@@ -13,6 +13,7 @@ import { FloodLive } from './flood-live';
 import { CoverSlots } from './slots';
 import { Vegetation } from './vegetation';
 import { SlainSource } from './source-slain';
+import { blowPorts } from './blow-ports';
 import { SpriteLayer } from './sprite-layer';
 import { ChaseSource } from './source-chase';
 import { WalkSource } from './walk-source';
@@ -123,7 +124,7 @@ export const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => page.world?.meta.cell_m ?? 1,
   toolOn: () => applyGear(), held: on => (on ? holds.add('stroke', performance.now()) : holds.drop('stroke')), close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => slainSource.undo(stroke),
-  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course,
+  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource),
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },

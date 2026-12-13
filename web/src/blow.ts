@@ -7,7 +7,7 @@
 // draw is from the stroke's seed (seed.ts), so the same stroke looks the same. What is in the air lands through `Airborne`, as the
 // meteors of the shower do, and the stroke settles once all has.
 import { Airborne } from './airborne';
-import type { BlowAsk, BlowBody, BlowPorts, BlowShape, Victim } from './blow-types';
+import type { BlowAsk, BlowBody, BlowPorts, Shape, Victim } from './blow-types';
 import { flightOf, landingOf, lightnessOf, TURNS_ANIMAL, TURNS_TREE } from './blow-flight';
 import { seedOf, unit } from './seed';
 import type { Point } from './stroke';
@@ -115,7 +115,7 @@ export class Blow {
   /** The boot meets the ground at `t`: those it stands on are crushed, the core lays the print, soil rains. */
   private press(m: Extract<Moment, { is: 'press' }>, t: number): void {
     const sq = this.hooks.squareM(), lengthM = m.sizeM, widthM = SOLE_WIDTH_SHARE * m.sizeM;
-    const shape: BlowShape = { at: [m.at[0] * sq, m.at[1] * sq], turn: m.turn, lengthM, widthM };
+    const shape: Shape = { x: m.at[0] * sq, y: m.at[1] * sq, turn: m.turn, lengthM, widthM };
     const ports = this.hooks.ports(), victims = ports.reach(shape, t);
     ports.slay(victims, t);
     ports.lay(victims.map((v, i) => this.crushed(v, m.stroke, seedOf(m.seed, i))));
@@ -125,7 +125,7 @@ export class Blow {
 
   /** A body crushed where it stood. */
   private crushed(v: Victim, stroke: number, seed: number): BlowBody {
-    return { x: v.x, y: v.y, ent: v.ent, len: v.len, angle: v.heading, cause: 'crushed', stroke, seed, flight: null, look: 'animal' };
+    return { cell: v.cell, group: v.group, root: v.root, x: v.x, y: v.y, ent: v.ent, len: v.len, angle: v.heading, cause: 'crushed', stroke, seed, flight: null, look: 'animal' };
   }
 
   /** The fingertip meets the strip at `t`: its members and trees are thrown, each in the fan, the core scrapes the ground and kills
@@ -133,7 +133,7 @@ export class Blow {
   private sweep(m: Extract<Moment, { is: 'finger' }>, t: number): void {
     const sq = this.hooks.squareM(), sweepM = SWEEP_SHARE * m.throwM;
     const from: Point = [m.at[0] * sq, m.at[1] * sq];
-    const shape: BlowShape = { at: [from[0] + (m.way[0] * sweepM) / 2, from[1] + (m.way[1] * sweepM) / 2], turn: Math.atan2(m.way[1], m.way[0]), lengthM: sweepM + FINGER_M, widthM: FINGER_M };
+    const shape: Shape = { x: from[0] + (m.way[0] * sweepM) / 2, y: from[1] + (m.way[1] * sweepM) / 2, turn: Math.atan2(m.way[1], m.way[0]), lengthM: sweepM + FINGER_M, widthM: FINGER_M };
     const ports = this.hooks.ports(), victims = ports.reach(shape, t), trees = ports.trees(shape);
     ports.slay(victims, t);
     const along = (x: number, y: number) => Math.min(Math.max(((x - from[0]) * m.way[0] + (y - from[1]) * m.way[1]) / Math.max(sweepM, 1e-6), 0), 1);
@@ -144,20 +144,20 @@ export class Blow {
     };
     const dead = victims.map((v, i) => thrown(v.x, v.y, v.len, i));
     const bodies: BlowBody[] = victims.map((v, i): BlowBody => ({
-      x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: 'broken', stroke: m.stroke, seed: dead[i].draw,
+      cell: v.cell, group: v.group, root: v.root, x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: 'broken', stroke: m.stroke, seed: dead[i].draw,
       flight: flightOf([v.x, v.y], dead[i].to, dead[i].leaves, TURNS_ANIMAL), look: 'animal',
     }));
     trees.forEach((tr, i) => {
       const f = thrown(tr.x, tr.y, tr.heightM, victims.length + i);
-      bodies.push({ x: f.to[0], y: f.to[1], ent: 0, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: 'broken', stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
+      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: 0, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: 'broken', stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
     });
     ports.lay(bodies);
     const heap: Point = [(from[0] + m.way[0] * m.throwM * 0.78) / sq, (from[1] + m.way[1] * m.throwM * 0.78) / sq];
     this.hooks.strike({
-      kind: 'flick', at: [shape.at[0] / sq, shape.at[1] / sq], turn: shape.turn, lengthM: shape.lengthM, widthM: FINGER_M, depthM: SCRAPE_DEPTH_M, seed: m.seed,
+      kind: 'flick', at: [shape.x / sq, shape.y / sq], turn: shape.turn, lengthM: shape.lengthM, widthM: FINGER_M, depthM: SCRAPE_DEPTH_M, seed: m.seed,
       victims: victims.map((v, i) => ({ cell: v.cell, group: v.group, members: 1, lies: [dead[i].to[0] / sq, dead[i].to[1] / sq] as Point })), to: trees.length ? heap : null,
     });
-    this.events.add({ kind: 'clods', stroke: m.stroke, at: [shape.at[0] / sq, shape.at[1] / sq], t0S: t, lifeS: GUST_LIFE_S, size: FINGER_M / 2, seed: m.seed, a: shape.turn, b: sweepM / 2, c: m.throwM });
+    this.events.add({ kind: 'clods', stroke: m.stroke, at: [shape.x / sq, shape.y / sq], t0S: t, lifeS: GUST_LIFE_S, size: FINGER_M / 2, seed: m.seed, a: shape.turn, b: sweepM / 2, c: m.throwM });
     const biggest = bodies.filter(b => b.flight && b.len >= THUD_LEAST_M).sort((a, b) => b.len - a.len).slice(0, THUDS_MOST);
     for (const b of biggest) this.air.launch({ is: 'thud', stroke: m.stroke, seed: b.seed, at: [b.x / sq, b.y / sq], sizeM: b.len }, b.flight!.t0 + b.flight!.seconds);
   }

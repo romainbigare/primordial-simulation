@@ -3,15 +3,12 @@
 // source of the slain, `BlowPorts.lay`) and the one question it asks the core (`BlowAsk`, answered as a brush is, by
 // `Brushed.slain`). Places are m from the map's north-west corner unless a name says squares.
 import type { Point } from './stroke';
+import type { Shape, Victim } from './walk/walk-reach';
 
-/** An oriented rectangle with rounded ends: its middle (m), the way its long axis lies (radians clockwise from east, toward
- * south), its length and its width (m). The sole of a boot, the strip a fingertip sweeps. */
-export interface BlowShape { at: [number, number]; turn: number; lengthM: number; widthM: number }
+/** The shape a blow reaches (an oriented rectangle with rounded ends, its middle `x`, `y` in m from the map's corner) and the member it
+ * reaches: the walk's `Shape` and `Victim`. */
+export type { Shape, Victim };
 
-/** A member the shape reaches, as the walk's census draws it at the time asked (walk package: `WalkSource.reach`): its cell, the
- * group of its slot (adults from 0, young from 8), the starting kind (`root`), the place of its group's square (`sx`, `sy`), its
- * rank in the group, where it stands (m), its heading (radians clockwise from north), the library's animal and its length (m). */
-export interface Victim { cell: number; group: number; root: number; sx: number; sy: number; rank: number; x: number; y: number; heading: number; ent: number; len: number }
 
 /** A tree the shape reaches: where it stands (m), its height and its crown's width (m), a draw of its own. */
 export interface TreeStand { x: number; y: number; heightM: number; crownM: number; seed: number }
@@ -21,8 +18,10 @@ export interface TreeStand { x: number; y: number; heightM: number; crownM: numb
 export interface Flight { x0: number; y0: number; x1: number; y1: number; t0: number; seconds: number; apexM: number; turns: number }
 
 /** A body a blow makes (sprite package: `SlainSource.lay`): where it lies, the animal and its length, the way it lies (radians
- * clockwise from north), how it died, the stroke, a draw of its own, its flight (null: it lies where it stood) and what it is. */
+ * clockwise from north), how it died, the stroke, a draw of its own, its flight (null: it lies where it stood) and what it is. Of an
+ * animal, the group of the member it stands for (`Slain`'s cell, group and starting kind), which the core's record bears out. */
 export interface BlowBody {
+  cell: number; group: number; root: number;
   x: number; y: number; ent: number; len: number; angle: number; cause: 'crushed' | 'broken'; stroke: number; seed: number;
   flight: Flight | null; look: 'animal' | 'tree';
 }
@@ -30,9 +29,9 @@ export interface BlowBody {
 /** What a blow asks of the walk and the bodies of the page. */
 export interface BlowPorts {
   /** The members drawn inside `shape` at real time `tS` (s). */
-  reach(shape: BlowShape, tS: number): Victim[];
+  reach(shape: Shape, tS: number): Victim[];
   /** The trees that stand inside `shape` (none where the page cannot say). */
-  trees(shape: BlowShape): TreeStand[];
+  trees(shape: Shape): TreeStand[];
   /** The members within `radiusM` of `at` (m) run away from it for a few seconds, then go back to their day. */
   flee(at: [number, number], radiusM: number, tS: number): void;
   /** The census takes `victims` as dead, at once, at real time `tS`. */

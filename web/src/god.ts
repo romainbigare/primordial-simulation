@@ -336,7 +336,8 @@ export class God implements RunHost {
     const st = this.open.get(this.life.asked[0] ?? this.life.waiting?.id ?? this.life.held);
     if (!st) return;
     st.waiting = false;
-    if (r.slain?.length) this.page.slain(r.slain, st.id);
+    // (A blow tells the sprite layer who died even where none did: the bodies it laid are let go.)
+    if (r.slain) this.page.slain(r.slain, st.id);
     const own = driverOf(st.tool).brushed;
     if (own) { own(this, st, r); return; }
     const heat = r.cells.filter(c => c.progress !== undefined);

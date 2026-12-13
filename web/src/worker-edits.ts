@@ -39,6 +39,18 @@ export function edit(m: Command): boolean {
     host.postMessage({ kind: 'brushed', text: answer, ...(p ? { preview: p } : {}) }, p ? moved(p) : []);
     if (sends.frame) postFrame('frame', true);
   }
+  else if (m.cmd === 'blow') {
+    // A blow of Stomp or Flick (wasm `stomp`, `flick`): the shape and who stood in it go in as numbers; the answer is a brush's, the
+    // takers that died. Where the core has no such edit yet, none died and nothing changed.
+    const ask = m.ask, run = ask.kind === 'stomp' ? core.stomp : core.flick;
+    let answer: { slain: unknown[]; frame?: boolean } = { slain: [] };
+    if (run) {
+      const flat = Float64Array.from([ask.at[0], ask.at[1], ask.turn, ask.lengthM, ask.widthM, ask.depthM, ask.seed, ...(ask.to ?? [-1, -1]), ask.victims.length, ...ask.victims.flatMap(v => [v.cell, v.group, v.members, ...(v.lies ?? [-1, -1])])]);
+      answer = JSON.parse(handIn(flat.buffer as ArrayBuffer, () => run.call(core)));
+    }
+    host.postMessage({ kind: 'brushed', text: JSON.stringify({ cells: [], changed: true, slain: answer.slain }) }, []);
+    if (answer.frame) postFrame('frame', true);
+  }
   else if (m.cmd === 'save') {
     // The world as a snapshot file (wasm/src/world.rs `save_world`).
     const saved = bytes(core.save_world(), core.out_len());
