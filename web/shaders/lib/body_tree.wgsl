@@ -185,7 +185,7 @@ fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, le
     }
     if (shown <= 0.0) { continue; }
     // (A bunch keeps its true size in metres, and the stream thins as it ages; a lying tree's leaves stay.)
-    let bunch = leaf_bunch(q - pos, h, e, shown * mix(leaf_thin(age), 1.0, m.tip), draw, decay, leaf);
+    let bunch = leaf_bunch(q, q - pos, h, e, shown * mix(leaf_thin(age), 1.0, m.tip), draw, decay, leaf);
     if (bunch.a <= 0.0) { continue; }
     out += bunch * (1.0 - out.a);
   }

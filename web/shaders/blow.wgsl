@@ -344,7 +344,10 @@ fn splash_ring(rel: vec2f, size: f32, age: f32, e: f32) -> vec4f {
 // place, time and way, so the strip has no edge a screen could show.  The soil it leaves lies in the core's mark, which the plates draw.
 const SPRAY = 72;
 const SPRAY_S = 2.4;
-const LEAVES = 160;
+// The gust's dust is this share of a puff's density, and lasts this long (s): the torn turf's dust is thin and settles in a moment.
+const SPRAY_DUST = 0.5;
+const DUST_S = 1.4;
+const LEAVES = 40;
 const GUST_WAVE_S = 0.3;
 // The spray at the front at the pixel `p`: puffs of dust (returned), and clods (added to `clods`, with their shadows to `shadow`).
 fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32, shadow: ptr<function, f32>, clods: ptr<function, vec4f>) -> vec4f {
@@ -383,8 +386,9 @@ fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32,
       *shadow = max(*shadow, l.shadow);
       *clods = over(l.look, *clods);
     } else {
-      let rad = s * (1.0 + 2.4 * (1.0 - exp(-t / 0.6))) * (0.6 + 0.8 * r3);
-      out = over(dust_puff(p, g, z + 0.5 * t * s, rad, t, SPRAY_S, i32(r1 * f32(DUST_PUFFS)), seed + 17 * i, e), out);
+      if (t > DUST_S) { continue; }
+      let rad = 0.5 * s * (1.0 + 2.4 * (1.0 - exp(-t / 0.6))) * (0.6 + 0.8 * r3);
+      out = over(SPRAY_DUST * dust_puff(p, g, z + 0.5 * t * s, rad, t, DUST_S, i32(r1 * f32(DUST_PUFFS)), seed + 17 * i, e), out);
     }
   }
   return out;
@@ -409,7 +413,7 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
     let z = max(z0 - LEAF_FALL * t, 0.0);
     let carried = (8.0 + 0.1 * throwm) * (0.5 + h.w) * s * leaf_lag(fell, t);
     let g = start + d * (carried + LEAF_WIND * t) + side * (LEAF_WIND * (h.z - 0.5) * t);
-    let bunch = leaf_bunch(p - (g - vec2f(0.0, MAP_VIEW_K * z)), h, e, leaf_thin(t), f32(seed), t / LEAF_TRAIL_S, LEAF_RGB);
+    let bunch = leaf_bunch(p, p - (g - vec2f(0.0, MAP_VIEW_K * z)), h, e, leaf_thin(t), f32(seed), t / LEAF_TRAIL_S, LEAF_RGB);
     out = over(bunch, out);
   }
   return out;
