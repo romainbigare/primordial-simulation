@@ -36,7 +36,7 @@ const softMost = () => {
   const st = map.st, g = st.grid, shown = st.versions.shown;
   if (!g || !shown) return 0;
   let most = 0;
-  for (const cell of choose(g, screenOf(st, g), p => st.store.best(p, shown.id))) {
+  for (const cell of choose(g, screenOf(st, g), p => st.store.best(p))) {
     if ((cell.mix < 1 && cell.fine.slot < 0) || (cell.mix > 0 && cell.coarse.slot < 0)) continue;
     most = Math.max(most, activeOf(cell).soft);
   }
