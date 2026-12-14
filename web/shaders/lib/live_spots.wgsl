@@ -190,18 +190,18 @@ fn trodden(p: Spot) -> Spot {
 
 // What a tool's mark (blows.wgsl) does to the ground it lies on, as the ground it lies on is: where it tears the ground bare (`w.x`) no plant is left
 // and the soil shows, fresh, darker and wet (`BLOW_FRESH_DARK`, `BLOW_FRESH_WET` of the way to soaked) as long as it is young, packed as a
-// trail's tread is (`Spot.trail`); where it lays the plants flat (`w.y`) they lie lodged, `BLOW_LODGED_KEEP` of them there and paler (`BLOW_LODGED_LIGHT`).
-const BLOW_LODGED_KEEP = 0.7; const BLOW_LODGED_LIGHT = 0.4; const BLOW_FRESH_DARK = 0.35; const BLOW_FRESH_WET = 0.7;
+// trail's tread is (`Spot.trail`); where it lays the plants flat (`w.y`) they lie lodged, `BLOW_LODGED_KEEP` of them there, paler and yellower (`BLOW_LODGED_LIGHT`), and the soil under them is pressed as far as `BLOW_PRESSED`.
+const BLOW_LODGED_KEEP = 0.7; const BLOW_LODGED_LIGHT = vec3f(0.5, 0.42, 0.0); const BLOW_PRESSED = 0.7; const BLOW_FRESH_DARK = 0.2; const BLOW_FRESH_WET = 0.5;
 fn blown(p: Spot) -> Spot {
   var q = p;
   if (p.depth > 0.0 || blow_count() == 0) { return q; }
   let w = blows_on(pix_origin, pix_local, p.e) * (1.0 - min(p.rock, 1.0));
   if (w.x <= 0.0 && w.y <= 0.0) { return q; }
   let living = (1.0 - w.x) * (1.0 - (1.0 - BLOW_LODGED_KEEP) * w.y);
-  q.cover = vec4f(p.cover.rgb * living * (1.0 + BLOW_LODGED_LIGHT * w.y), p.cover.a * living);
+  q.cover = vec4f(p.cover.rgb * living * (vec3f(1.0) + BLOW_LODGED_LIGHT * w.y), p.cover.a * living);
   q.low = p.low * (1.0 - w.x);
   q.canopy = p.canopy * (1.0 - w.x);
-  q.trail = max(p.trail, w.x);
+  q.trail = max(p.trail, max(w.x, BLOW_PRESSED * w.y));
   q.ground = p.ground * (1.0 - BLOW_FRESH_DARK * w.z * w.x);
   q.wet = max(p.wet, BLOW_FRESH_WET * w.z * w.x * (1.0 - p.snow));
   return q;

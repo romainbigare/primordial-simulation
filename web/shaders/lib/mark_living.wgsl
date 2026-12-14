@@ -72,8 +72,10 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
     let now = vec2f(c.fall, c.far / max(most, 1e-6));
     return Living(Mark(code, seen, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now)), lie.x, lie.y), true);
   }
+  // A tree a print lays flat lies wider than it stood: its box holds its mat (blow_reach.wgsl).
+  let lie = select(0.0, crushed_reach(q), l == STANDS && blow_count() > 0 && blows_foot(vec2f(0.0), at).squash > 0.0);
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
-  return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
+  return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q, lie), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
 
 // The way (east, south) a plant of kind `t` of the square at `sq` at place z among its groups (`along`), its foot at

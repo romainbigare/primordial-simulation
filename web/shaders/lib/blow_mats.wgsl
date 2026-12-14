@@ -1,17 +1,18 @@
 // A tree a boot's print lays flat (blows.wgsl `blows_foot`): its crown pressed into a mat of its own leaves on the ground about a short splintered stump,
 // with torn leaves scattered about it. The mat is the crown's own sprite (models.wgsl `model_plant`: the leaves' texture, its season, its colour)
 // read over the ground instead of up the screen, fanned about the foot by a turn that grows outward, and bruised toward brown as the print wears
-// (`age`); it lies under every plant that stands, so the cover draws the mats first (cover.wgsl `marks_over`). A mat is as wide as the crown's
-// sprite lets it be (its box is the sprite's), and wears away with the print.
+// (`age`); it lies under every plant that stands, so the cover draws the mats first (cover.wgsl `marks_over`). A mat is wider than the standing crown (its box is widened to it).
 
-// A mat's radius is `MAT_RADIUS` of the crown's width, at most the sprite's half width; its edge is ragged by `MAT_RAGGED` of it; its leaves are fanned by
+// A mat's radius is `MAT_RADIUS` of the crown's width (blow_reach.wgsl); the mat and its scraps fade between these ages of the print (`BLOW_MAT_FADE`), before the
+// trees stand again (blows.wgsl `BLOW_UP`); its edge is ragged by `MAT_RAGGED` of it; its leaves are fanned by
 // `MAT_FAN` radians from its middle to its edge (and by a turn of the tree's own); pressed leaves close the crown's gaps (`MAT_CLOSED`: how much
 // of the crown's own cover is added, and its least). The mat is bruised `MAT_BRUISE` of the way to brown at once and wholly as the print is worn away.
-const MAT_RADIUS = 0.55; const MAT_RAGGED = 0.25; const MAT_FAN = 0.7; const MAT_CLOSED = vec2f(1.4, 0.45);
+const BLOW_MAT_FADE = vec2f(0.15, 0.6);
+const MAT_RAGGED = 0.25; const MAT_FAN = 0.7; const MAT_CLOSED = vec2f(1.4, 0.45);
 const MAT_BROWN = vec3f(0.30, 0.22, 0.09); const MAT_BRUISE = vec2f(0.3, 0.8); const MAT_NOISE = 500;
 // Torn leaves lie on a lattice of `SCRAP_M` m, each cell with the chance `SCRAP_CHANCE` falling off with the distance from the mat's edge over `SCRAP_REACH`
 // of the mat's radius (and at most `SCRAP_FAR_M` m), a leaf `SCRAP_LEAF_M` m long.
-const SCRAP_M = 0.24; const SCRAP_CHANCE = 0.55; const SCRAP_REACH = 1.6; const SCRAP_FAR_M = 4.0; const SCRAP_LEAF_M = 0.09; const SCRAP_NOISE = 510;
+const SCRAP_M = 0.24; const SCRAP_CHANCE = 0.55; const SCRAP_LEAF_M = 0.09; const SCRAP_NOISE = 510;
 // The stump is a stem's reach (models.wgsl `STEM_REACH`) of the tree's height wide at least `BROKEN_STUMP_LEAST_M` m and at most `BROKEN_STUMP_MOST_M` m, torn into
 // `STUMP_SPLINTERS` splinters up to `STUMP_SPIKE` of its width long; the wood is pale where it broke (PALE_WOOD) with its rings, the bark dark about it.
 const BROKEN_STUMP_LEAST_M = 0.1; const BROKEN_STUMP_MOST_M = 0.9; const STUMP_SPLINTERS = 7.0; const STUMP_SPIKE = 1.3; const STUMP_RINGS = 16.0;
@@ -21,7 +22,7 @@ const STUMP_BARK = vec3f(0.07, 0.05, 0.035);
 // the print's.
 fn mat_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: f32, fade: f32, light: vec3f, snow: f32, age: f32) {
   let d = p - q.at;
-  let r_mat = min(MAT_RADIUS * q.d, 0.5 * fit.w);
+  let r_mat = mat_radius(fit);
   let ragged = 1.0 + MAT_RAGGED * noise(d / (0.4 * r_mat + 0.05) + 13.0 * q.r.xy, MAT_NOISE).x;
   let edge = ease(0.7, 1.0, length(d) / (r_mat * ragged));
   if (edge >= 1.0) { return; }
@@ -36,7 +37,7 @@ fn mat_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: f32
   var upright = q;
   upright.lean = vec2f(0.0);
   let m = model_plant(upright, fit, sprite_at, e * across, snow);
-  let a = clamp(m.a * MAT_CLOSED.x + MAT_CLOSED.y, 0.0, 1.0) * (1.0 - edge) * (1.0 - ease(0.6, 1.0, age));
+  let a = clamp(m.a * MAT_CLOSED.x + MAT_CLOSED.y, 0.0, 1.0) * (1.0 - edge) * (1.0 - ease(BLOW_MAT_FADE.x, BLOW_MAT_FADE.y, age));
   if (a <= 0.0) { return; }
   var rgb = mix(q.rgb * 0.45, m.rgb, ease(0.0, 0.3, m.a));
   rgb = mix(rgb, MAT_BROWN, mix(MAT_BRUISE.x, MAT_BRUISE.y, age)) * (0.8 + 0.3 * noise(d / 0.12, MAT_NOISE + 1).x);
@@ -46,7 +47,7 @@ fn mat_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: f32
 // The torn leaves of plant q about its mat, over dst at p: leaves of its own colour on a lattice, each turned its own way.
 fn scraps_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: f32, fade: f32, light: vec3f, age: f32) {
   let d = p - q.at;
-  let r_mat = min(MAT_RADIUS * q.d, 0.5 * fit.w);
+  let r_mat = mat_radius(fit);
   let reach = r_mat + min(SCRAP_REACH * r_mat, SCRAP_FAR_M);
   if (length(d) > reach + SCRAP_M || SCRAP_LEAF_M < 0.25 * e) { return; }
   let cell = floor(d / SCRAP_M);
@@ -57,7 +58,7 @@ fn scraps_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: 
       let u = vec3f(unit(id + seed, SCRAP_NOISE), unit(id + seed, SCRAP_NOISE + 1), unit(id + seed, SCRAP_NOISE + 2));
       let at = (vec2f(id) + 0.15 + 0.7 * u.xy) * SCRAP_M;
       let far = (length(at) - r_mat) / max(reach - r_mat, 1e-3);
-      if (far < -0.1 || far > 1.0 || u.z > SCRAP_CHANCE * (1.0 - far) * (1.0 - ease(0.5, 1.0, age))) { continue; }
+      if (far < -0.1 || far > 1.0 || u.z > SCRAP_CHANCE * (1.0 - far) * (1.0 - ease(BLOW_MAT_FADE.x, BLOW_MAT_FADE.y, age))) { continue; }
       let turn = 6.2832 * unit(id + seed, SCRAP_NOISE + 3);
       let v = p - q.at - at;
       let along = v.x * cos(turn) + v.y * sin(turn);
