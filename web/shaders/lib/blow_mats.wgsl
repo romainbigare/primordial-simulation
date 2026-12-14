@@ -97,3 +97,10 @@ fn crushed_over(dst: ptr<function, vec4f>, q: Plant, p: vec2f, e: f32, fade: f32
   scraps_over(dst, q, fit, p, e, fade, light, age);
   stump_over(dst, q, p, fade, light);
 }
+
+// What a tool's print does to the plant of the mark at `foot` (m from the draw's corner) of lattice l: a tree of the trees' lattice that stands upright (`upright`: not
+// felled, not burnt) under a print is laid flat (`squash`), the mat `crushed_over` draws; none else is touched.
+fn stood_squash(l: i32, foot: vec2f, upright: bool) -> BlowFoot {
+  if (l == STANDS && blow_count() > 0 && upright) { return blows_foot(cover.corner.xy, foot); }
+  return BlowFoot(0.0, 0.0, 0.0, vec2f(0.0, 1.0));
+}

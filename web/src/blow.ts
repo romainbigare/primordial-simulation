@@ -143,7 +143,7 @@ export class Blow {
     }));
     trees.forEach((tr, i) => {
       const f = thrown(tr.x, tr.y, tr.heightM, victims.length + i);
-      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: 0, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: f.wet ? 'drowned' : 'broken', stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
+      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: tr.sprite, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: f.wet ? 'drowned' : 'broken', stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
     });
     ports.lay(bodies);
     const heap: Point = [(from[0] + m.way[0] * m.throwM * 0.78) / sq, (from[1] + m.way[1] * m.throwM * 0.78) / sq];

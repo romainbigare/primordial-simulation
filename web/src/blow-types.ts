@@ -10,8 +10,9 @@ import type { Shape, Victim } from './walk/walk-reach';
 export type { Shape, Victim };
 
 
-/** A tree the shape reaches: where it stands (m), its height and its crown's width (m), a draw of its own. */
-export interface TreeStand { x: number; y: number; heightM: number; crownM: number; seed: number }
+/** A tree the shape reaches (`trees-query.ts`): where its foot stands (m), its sprite in the plants' atlas, its height and its crown's width as the map draws it (m), its leaves'
+ * colour as drawn (linear rgb) and a draw of its own. */
+export interface TreeStand { x: number; y: number; sprite: number; heightM: number; crownM: number; leaf: [number, number, number]; seed: number }
 
 /** How a body flies to where it lies (sprite package: `Body.flight`): from (`x0`, `y0`) to (`x1`, `y1`) m, leaving at `t0` (real
  * s) and landing `seconds` later, `apexM` m up at its highest, turning `turns` times about itself on the way. */

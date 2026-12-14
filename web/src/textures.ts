@@ -49,6 +49,8 @@ export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [numb
 export class MarkSet {
   words: Texture[] = [];
   reach: Texture | null = null;
+  /** Of each lattice, the cells decided into the words' textures: the row of the textures its cells start at, and how many across and down (`decide`). */
+  cells: { row: number; cols: number; rows: number }[] = [];
   kept: { key: string; detail: Texture; decided: Draw['binds'] } | null = null;
 
   /** The textures are let go. */
@@ -197,6 +199,7 @@ export class CoverMarks {
       row += cells.rows;
       return { a, base: g.map(Math.floor), frac, rows, cells };
     });
+    into.cells = grids.map(g => g.cells);
     const cols = Math.max(...grids.map(g => g.cells.cols)), was = into.words[0];
     if (!was || was.w < cols || was.h < row) {
       into.drop(gpu);

@@ -16,6 +16,7 @@ import { play } from './play.mjs';
 import { ground } from './ground.mjs';
 import { gesture } from './gesture.mjs';
 import { ladder } from './ladder.mjs';
+import { trees } from './trees.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -361,8 +362,17 @@ async function ladderCmd(out) {
   if (!ok) process.exitCode = 1;
 }
 
-const COMMANDS = { gesture: gestureCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- gesture|ladder|bench|play|ground|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+/** `trees OUT [--scenes owner] [--only edge] [--views 0.3,0.1]`: the trees the page says stand in shapes over a forest, as dots over the map's picture (trees.mjs). */
+async function treesCmd(out) {
+  flags.scenes ??= 'owner';
+  flags.only ??= 'edge';
+  const { world, scenes, set } = setOf(), at = worlds(set.world, world, dates(world))[world.at], s = await start();
+  await trees(out, { world, scenes, flags, px, s, at, say });
+  await s.stop();
+}
+
+const COMMANDS = { trees: treesCmd, gesture: gestureCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- trees|gesture|ladder|bench|play|ground|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));
