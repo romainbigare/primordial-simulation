@@ -16,7 +16,7 @@ const CALM_STEPS: usize = 48;
 /// A tile draws a channel's wander and bends whole where their wavelength is at least `HELD_TEXELS[1]` texels, and not
 /// at all under `HELD_TEXELS[0]` (a bend turns on about a fifth of its length, and a turn tighter than the line is wide
 /// reads as the teeth of a saw); between the two it grows, the same at both ends of a joint. Every view draws the
-/// ground of its tile as the tile holds it, so a level of tiles draws what its texels hold and no more.
+/// ground of its tile as the tile holds it, so a level of tiles draws what its texels hold and no more, its texels no finer than `Channels::line_texel`.
 const HELD_TEXELS: [f64; 2] = [6.0, 12.0];
 
 /// The share of a sway of `length` m a tile of texels `texel` m wide draws (`HELD_TEXELS`): a function of the texels

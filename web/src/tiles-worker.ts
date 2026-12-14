@@ -10,9 +10,9 @@ import type { GroundOf } from './ground';
 
 interface Core {
   memory: WebAssembly.Memory;
-  ground(seed: number, size: number, south: number, north: number, drawn: number): number;
+  ground(seed: number, size: number, south: number, north: number, drawn: number, lineTexel: number): number;
   input(len: number): number;
-  ground_of_parts(): number;
+  ground_of_parts(lineTexel: number): number;
   tile(depth: number, x: number, y: number): number;
   rock(): number;
   rock_rows(): number;
@@ -21,7 +21,7 @@ interface Core {
   out_len(): number;
 }
 type Command =
-  | { cmd: 'init'; wasm: ArrayBuffer; ground: GroundOf; answer: boolean }
+  | { cmd: 'init'; wasm: ArrayBuffer; ground: GroundOf; lineTexel: number; answer: boolean }
   | { cmd: 'tile'; nav?: boolean; depth: number; x: number; y: number; gen: number }
   | { cmd: 'built'; relief: ArrayBuffer | null; levels: ArrayBuffer | null; gen: number; answer: boolean };
 
@@ -53,8 +53,8 @@ async function handle(m: Command): Promise<void> {
         const n = g.parts.byteLength;
         const into = core.input(n); // (it may grow the memory: its buffer is read after)
         new Uint8Array(core.memory.buffer, into, n).set(new Uint8Array(g.parts));
-        at = core.ground_of_parts();
-      } else at = core.ground(g.seed, g.size, g.band[0], g.band[1], g.drawn ? 1 : 0);
+        at = core.ground_of_parts(m.lineTexel);
+      } else at = core.ground(g.seed, g.size, g.band[0], g.band[1], g.drawn ? 1 : 0, m.lineTexel);
       const refused = new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, core.out_len()));
       if (refused) throw new Error(refused);
       // The rock of each of the terrain's samples, with the word that the worker is ready (of the worker that answers;

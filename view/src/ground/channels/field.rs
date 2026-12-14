@@ -60,13 +60,16 @@ impl Field {
 
 /// The channels of a map (`bends::Reaches`) and how each one's piece starts (`bends::Bends`), the samples whose line
 /// carries its wetness index (`wetness::strips`); the channel's reach per m² drained to the power b, and the
-/// largest drained area.
+/// largest drained area; and the finest texels, m, a tile lays a line with (`line_texel`).
 pub(in crate::ground) struct Channels<'a> {
     pub r: Reaches<'a>,
     pub bends: &'a Bends,
     pub(super) strips: &'a [bool],
     pub(super) cap: f64,
     pub(super) most: f64,
+    /// A tile lays each channel's line as if its texels were no finer than this, m: the page hands it over, the coarsest
+    /// ground a plant's decision reads, so the water and every plant read one line at every zoom (`line_texel`).
+    pub(super) line_texel: f64,
 }
 
 /// A line near a window of texels: its sample, the line as drawn, where it joins the next sample's, what its

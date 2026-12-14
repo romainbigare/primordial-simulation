@@ -127,14 +127,17 @@ pub struct Ground {
     rock_rows: (usize, usize),
     phys: Physics,
     gravity: f64,
+    line_texel: f64,
 }
 
 impl Ground {
     /// The ground of `terrain` on the island `map` for `seed`, its rows between latitudes `lat`, under the laws `phys`
-    /// at gravity `gravity`: its channels sized by them (`Law`), and its samples' texture (`pcore::soil::textures`).
-    pub fn new(seed: u64, map: Square, terrain: Terrain, lat: (f64, f64), phys: &Physics, gravity: f64) -> Ground {
+    /// at gravity `gravity`: its channels sized by them (`Law`), and its samples' texture (`pcore::soil::textures`). Its
+    /// tiles lay each channel's line with texels no finer than `line_texel` m (`channels::Channels`): the page hands the
+    /// coarsest ground a plant's decision reads (web/src/tree-tiles.ts `lineTexelM`).
+    pub fn new(seed: u64, map: Square, terrain: Terrain, lat: (f64, f64), phys: &Physics, gravity: f64, line_texel: f64) -> Ground {
         let samples = terrain.samples(seed, &map, lat);
-        Ground::on(seed, (map, terrain, lat), (phys, gravity), samples)
+        Ground::on(seed, (map, terrain, lat), (phys, gravity), samples, line_texel)
     }
 
     /// The same on the terrain's samples `samples` (the seed's, or as a world built them: `Terrain::built`).
@@ -143,6 +146,7 @@ impl Ground {
         (map, terrain, lat): (Square, Terrain, (f64, f64)),
         (phys, gravity): (&Physics, f64),
         samples: Arc<Samples>,
+        line_texel: f64,
     ) -> Ground {
         let law = Law::of(phys);
         assert!(!map.wrap, "tiles of the ground are made for an island");
@@ -154,12 +158,31 @@ impl Ground {
         let hill = wetness::hill(&samples, &strips);
         let most = channels::most_drained(&samples);
         let rock_rows = (0, samples.down);
-        Ground { seed, map, terrain, lat, samples, law, at, raw, bends, shore, grain, strips, hill, most, rock_rows, phys: *phys, gravity }
+        Ground {
+            seed,
+            map,
+            terrain,
+            lat,
+            samples,
+            law,
+            at,
+            raw,
+            bends,
+            shore,
+            grain,
+            strips,
+            hill,
+            most,
+            rock_rows,
+            phys: *phys,
+            gravity,
+            line_texel,
+        }
     }
 
     /// The ground of world `w`, on its samples as last built (`World::terrain_samples`), its ponds' liquid where it
     /// stands (`stand`).
-    pub fn of(w: &World) -> Ground {
+    pub fn of(w: &World, line_texel: f64) -> Ground {
         // (Its samples first, so the terrain it keeps holds them and how they were raised, `Terrain::built`.)
         let samples = w.terrain_samples();
         let mut g = Ground::on(
@@ -167,6 +190,7 @@ impl Ground {
             (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)),
             (&w.cfg.phys, w.cfg.gravity),
             samples,
+            line_texel,
         );
         // (Its ponds' liquid where the world holds its state: a world just read holds none till its month's start.)
         if let Some(stood) = crate::table::drawn_levels(w) {
@@ -194,12 +218,12 @@ impl Ground {
     }
 
     /// The ground made of the parts `bytes` (`parts_bytes`): as `of` makes the world's, on the samples its relief built.
-    pub fn from_parts(bytes: &[u8]) -> Result<Ground, String> {
+    pub fn from_parts(bytes: &[u8], line_texel: f64) -> Result<Ground, String> {
         type Parts = (Relief, f64, Square, Terrain, (f64, f64), Physics, f64, Option<Vec<f64>>);
         let (relief, years, map, terrain, lat, phys, gravity, levels): Parts =
             bincode::deserialize(bytes).map_err(|e| format!("a ground's parts: {e}"))?;
         let samples = terrain.built(terrain.seed, &map, lat, &relief, years);
-        let mut g = Ground::on(terrain.seed, (map, terrain, lat), (&phys, gravity), samples);
+        let mut g = Ground::on(terrain.seed, (map, terrain, lat), (&phys, gravity), samples, line_texel);
         if let Some(stood) = levels {
             g.stand(&stood);
         }
@@ -329,7 +353,7 @@ impl Ground {
         let (wide, high) = ((win[2] - win[0] + 1) as usize, (win[3] - win[1] + 1) as usize);
         let heights = self.terrain.heights_on(&self.samples, &self.map, self.lat, win, depth);
         let k = 2f64.powi(SAMPLE_DEPTH as i32 - depth as i32);
-        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, self.most).field(channels::Window {
+        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, self.most, self.line_texel).field(channels::Window {
             x0: win[0],
             y0: win[1],
             wide,

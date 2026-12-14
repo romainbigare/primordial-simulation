@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
+import { worldOf } from './plate-kit.mjs';
 
-const T = new Function(`${['layout', 'earth', 'kind_row', 'lattices', 'ground-types', 'plate-grid', 'plate-store', 'tree-tiles'].map(plain).join('\n')}\nreturn { TILE_CELLS, BLOCK_CELLS, TILE_BLOCKS, TREE_SLOTS, TreeTiles, blocksRead, cellsOver, tilesOf, LATTICES, REACH, FELL_REACH, ROWS_MOST };`)();
+const T = new Function(`${['layout', 'earth', 'kind_row', 'lattices', 'ground-types', 'plate-grid', 'plate-store', 'tree-tiles'].map(plain).join('\n')}\nreturn { TILE_CELLS, BLOCK_CELLS, TILE_BLOCKS, TREE_SLOTS, TreeTiles, blocksRead, cellsOver, tilesOf, LATTICES, REACH, FELL_REACH, ROWS_MOST, lineTexelM, TOUCH_GROUND_STEP, tileGround, texelM };`)();
 const L = 2, side = T.BLOCK_CELLS * T.TILE_BLOCKS;
 
 test('a cell is in the tile its whole number says, and a draw reads the tiles of its cells and no others', () => {
@@ -42,4 +43,16 @@ test('only the blocks not decided are drawn, a row of them a rectangle, and a bl
   assert.notEqual(tiles.slot(t, 2, () => true, far, false), slot, 'a tile behind the version is made anew, no block of it decided');
   const again = tiles.slot(t, 2, never, far, false);
   assert.equal(tiles.missing(again, 'marks', want).length, 2);
+});
+
+test('a river is one line for the water and for every plant: the line\'s texels are the coarsest ground a plant\'s decision reads, on every map size', () => {
+  for (const size of [8, 32, 128]) {
+    const g = worldOf(size, T.TOUCH_GROUND_STEP);
+    const reads = T.LATTICES.map((_, l) => T.tileGround(g, { depth: l, x: 0, y: 0 }).tiles.map(t => T.texelM(g, t.depth)));
+    assert.equal(T.lineTexelM(g.meta, g.map), Math.max(...reads.flat()), `a ${size}-square map`);
+    for (const step of [0, T.TOUCH_GROUND_STEP]) {
+      const h = worldOf(size, step);
+      T.LATTICES.forEach((_, l) => assert.ok(T.tileGround(h, { depth: l, x: 0, y: 0 }).tiles.every(t => T.texelM(h, t.depth) <= T.lineTexelM(g.meta, g.map)), `lattice ${l}, ground step ${step}, ${size} squares`));
+    }
+  }
 });

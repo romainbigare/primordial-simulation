@@ -23,6 +23,9 @@ fn reaches<'a>(s: &'a Samples, at: &'a [[f64; 2]], metres: f64, law: Law) -> Rea
     Reaches { seed: 1, s, at, law, metres }
 }
 
+/// The finest texels, m, the tests' tiles lay a line with: the coarsest ground a plant reads on a 32-square map at the touch screen's ground step.
+const LINE_TEXEL: f64 = 7.8125;
+
 /// Texels this many samples a side: fine enough to draw the bends of the larger channels.
 const TEXEL_SAMPLES: f64 = 1.0 / 128.0;
 
@@ -36,7 +39,7 @@ fn a_texel_names_the_channel_it_measures() {
     let r = reaches(&s, &at, metres, law);
     let bends = Bends::new(&r);
     let none = vec![false; s.up.len()];
-    let ch = Channels::new(r, &bends, &none, most_drained(&s));
+    let ch = Channels::new(r, &bends, &none, most_drained(&s), LINE_TEXEL);
     let k = TEXEL_SAMPLES;
     // A window about the sample the most drains through, its outlet's river.
     let most = (0..s.up.len()).filter(|&q| s.to[q] != NONE).max_by(|&a, &b| s.up[a].total_cmp(&s.up[b])).expect("a river");
@@ -46,7 +49,7 @@ fn a_texel_names_the_channel_it_measures() {
     for (i, &q) in f.sample.iter().enumerate().filter(|p| *p.1 != NONE && f.dist[p.0].abs() < NO_CHANNEL_M) {
         let texel = [x0 + (i % 128) as i64, y0 + (i / 128) as i64];
         let at = [(texel[0] as f64 + 0.5) * k, (texel[1] as f64 + 0.5) * k];
-        let pts = ch.line(q as usize, k * metres).expect("a channel").0.line;
+        let pts = ch.line(q as usize, ch.line_texel(k * metres)).expect("a channel").0.line;
         let own = pts.windows(2).map(|w| to_segment(at, w[0].p, w[1].p).1.sqrt()).fold(f64::INFINITY, f64::min) * metres;
         assert!((f.dist[i].abs() - own).abs() < 1e-9, "texel {texel:?}: {} m against {own} m to its own sample's line", f.dist[i]);
         let c = code(&s, texel, k, q) as i64 - 1;
@@ -68,7 +71,7 @@ fn a_channels_line_runs_on_from_sample_to_sample() {
     let r = reaches(&s, &at, metres, law);
     let bends = Bends::new(&r);
     let none = vec![false; s.up.len()];
-    let ch = Channels::new(r, &bends, &none, most_drained(&s));
+    let ch = Channels::new(r, &bends, &none, most_drained(&s), LINE_TEXEL);
     let texel = TEXEL_SAMPLES * metres;
     let (mut joints, mut bent) = (0, 0);
     for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32) {
@@ -121,7 +124,7 @@ fn a_line_as_drawn_departs_from_the_line_found_by_a_quarter_texel_at_most() {
     let r = reaches(&s, &at, metres, law);
     let bends = Bends::new(&r);
     let none = vec![false; s.up.len()];
-    let ch = Channels::new(r, &bends, &none, most_drained(&s));
+    let ch = Channels::new(r, &bends, &none, most_drained(&s), LINE_TEXEL);
     let texel = TEXEL_SAMPLES * metres;
     let tolerance = LINE_DEVIATION_TEXELS * TEXEL_SAMPLES;
     let (mut found, mut drawn, mut worst) = (0, 0, 0f64);
@@ -207,7 +210,7 @@ fn a_ground_made_again_is_the_ground_made_anew() {
         told.is_some()
     };
     stroke(&mut w, 20.0);
-    let (mut again, mut table) = (super::super::Ground::of(&w), crate::Table::new(&w));
+    let (mut again, mut table) = (super::super::Ground::of(&w, LINE_TEXEL), crate::Table::new(&w));
     assert!(stroke(&mut w, -10.0), "the second stroke's relief is told before it settles");
     table.update(&w);
     assert!(
@@ -217,7 +220,7 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     again.rebuild_from(&super::super::Ground::relief_bytes(&w)).expect("the relief");
     // (A shell hands the levels of the world's ponds after each build, as the table holds them.)
     again.stand(&crate::table::drawn_levels(&w).expect("the world's liquid"));
-    let anew = super::super::Ground::of(&w);
+    let anew = super::super::Ground::of(&w, LINE_TEXEL);
     let colours = vec![[0.5; 3]; w.terrain.makes.len()];
     assert!(again.at == anew.at && again.raw == anew.raw && again.shore.dry() == anew.shore.dry(), "the points and the shore");
     assert!(again.rock(&colours) == anew.rock(&colours), "the rock and the texture");
@@ -242,6 +245,7 @@ fn a_dry_pond_draws_no_shore() {
             (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)),
             (&w.cfg.phys, w.cfg.gravity),
             s.clone(),
+            LINE_TEXEL,
         )
     };
     let (full, mut g) = (make(), make());

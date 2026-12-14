@@ -26,8 +26,8 @@ export interface Answers {
   rebuilt(first: Answer | null, gen: number): void;
 }
 
-/** Start the workers from the script `url` on the core `wasm` and the ground `ground`. */
-export function startWorkers(url: string, wasm: ArrayBuffer, ground: GroundOf, on: Answers): TileWorker[] {
+/** Start the workers from the script `url` on the core `wasm` and the ground `ground`, its tiles laying each channel's line with texels no finer than `lineTexel` m (tree-tiles.ts `lineTexelM`). */
+export function startWorkers(url: string, wasm: ArrayBuffer, ground: GroundOf, lineTexel: number, on: Answers): TileWorker[] {
   const workers: TileWorker[] = [];
   for (let k = 0; k < WORKERS; k++) {
     const w = { worker: new Worker(url), ready: false, busy: false, memory: 0 };
@@ -44,7 +44,7 @@ export function startWorkers(url: string, wasm: ArrayBuffer, ground: GroundOf, o
     };
     const copy = k === WORKERS - 1 ? wasm : wasm.slice(0);
     // (Only the first sends the rock.)
-    w.worker.postMessage({ cmd: 'init', wasm: copy, ground, answer: k === 0 }, [copy]);
+    w.worker.postMessage({ cmd: 'init', wasm: copy, ground, lineTexel, answer: k === 0 }, [copy]);
     workers.push(w);
   }
   return workers;

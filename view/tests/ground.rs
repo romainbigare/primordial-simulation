@@ -4,6 +4,9 @@
 use pcore::Config;
 use view::{unhalf, Ground, GUTTER, TILE};
 
+/// The finest texels, m, the tests' tiles lay a channel's line with (a value the page hands over, web/src/tree-tiles.ts `lineTexelM`).
+const LINE_TEXEL: f64 = 7.8125;
+
 /// Texels along a side of a tile with its gutter.
 const SIDE: usize = TILE + 2 * GUTTER;
 
@@ -17,7 +20,7 @@ fn ground() -> (Ground, std::ops::RangeInclusive<u8>) {
     let cfg = Config::default();
     let (map, terrain) = worldgen::terrain::island_ground(SEED, (SIDE_SQUARES, SIDE_SQUARES), pcore::space::terrain::Shape::One, &cfg.phys);
     let depths = view::depths(&map);
-    (Ground::new(SEED, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity), depths)
+    (Ground::new(SEED, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity, LINE_TEXEL), depths)
 }
 
 /// The samples about a pond in which its shore is drawn smooth (`view/src/ground/shore.rs`: the nearest pond within 2,
@@ -179,7 +182,7 @@ fn every_tile_agrees_on_where_a_pond_is() {
 fn a_rebuilt_ground_draws_as_one_made_anew() {
     let mut w = worldgen::testkit::squares(1, 16, 16);
     (0..14).for_each(|_| pcore::step(&mut w));
-    let mut ground = Ground::of(&w);
+    let mut ground = Ground::of(&w, LINE_TEXEL);
     let depths = view::depths(&w.map);
     let (middle, finest) = ((depths.start() + depths.end()) / 2, *depths.end());
     // The tiles of a depth over a window of `most` a side from the map's north-west corner.
@@ -191,7 +194,7 @@ fn a_rebuilt_ground_draws_as_one_made_anew() {
     let before: Vec<Vec<u16>> = all.iter().map(|&(d, x, y)| ground.tile(d, x, y)).collect();
     pcore::flow::build::build(&mut w);
     let changed = ground.rebuild(w.terrain_samples());
-    let fresh = Ground::of(&w);
+    let fresh = Ground::of(&w, LINE_TEXEL);
     let check = |ground: &Ground, before: &[Vec<u16>], changed: &[bool], fresh: &Ground| {
         for (t, &(d, x, y)) in all.iter().enumerate() {
             let (now, made) = (ground.tile(d, x, y), fresh.tile(d, x, y));
@@ -212,8 +215,13 @@ fn a_rebuilt_ground_draws_as_one_made_anew() {
     let s = std::sync::Arc::new(s);
     let changed = ground.rebuild(s.clone());
     assert!(changed.iter().any(|&c| !c), "a sample raised alone leaves some squares as they were");
-    let fresh =
-        Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), s);
+    let fresh = Ground::on(
+        w.terrain.seed,
+        (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)),
+        (&w.cfg.phys, w.cfg.gravity),
+        s,
+        LINE_TEXEL,
+    );
     check(&ground, &before, &changed, &fresh);
 }
 
@@ -225,11 +233,11 @@ fn a_ground_of_squares_rebuilt_from_a_world_draws_as_the_world() {
     let mut w = worldgen::testkit::one_rise(1, 16, 16);
     let (map, terrain) = worldgen::terrain::island_ground(1, (16, 16), pcore::space::terrain::Shape::One, &w.cfg.phys);
     assert!(map.leaves().len() > w.map.leaves().len(), "the world's cells are coarser than its squares");
-    let mut ground = Ground::new(1, map, terrain, (w.cfg.lat_south, w.cfg.lat_north), &w.cfg.phys, w.cfg.gravity);
+    let mut ground = Ground::new(1, map, terrain, (w.cfg.lat_south, w.cfg.lat_north), &w.cfg.phys, w.cfg.gravity, LINE_TEXEL);
     pcore::step(&mut w);
     pcore::flow::build::build(&mut w);
     ground.rebuild_from(&Ground::relief_bytes(&w)).expect("the relief is read");
-    let (made, finest) = (Ground::of(&w), *view::depths(&w.map).end());
+    let (made, finest) = (Ground::of(&w, LINE_TEXEL), *view::depths(&w.map).end());
     assert!((0..2).all(|t| ground.tile(finest, t, t) == made.tile(finest, t, t)), "drawn as the world's ground");
 }
 
@@ -241,7 +249,7 @@ fn a_ground_made_from_parts_draws_as_the_world() {
     let mut w = worldgen::testkit::squares(1, 16, 16);
     (0..14).for_each(|_| pcore::step(&mut w));
     pcore::flow::build::build(&mut w);
-    let (made, parts) = (Ground::of(&w), Ground::from_parts(&Ground::parts_bytes(&w)).expect("the parts are read"));
+    let (made, parts) = (Ground::of(&w, LINE_TEXEL), Ground::from_parts(&Ground::parts_bytes(&w), LINE_TEXEL).expect("the parts are read"));
     let depths = view::depths(&w.map);
     let colours = [[0.5; 3]];
     assert!(made.rock(&colours) == parts.rock(&colours), "the rock is drawn as the world's");

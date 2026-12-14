@@ -9,9 +9,16 @@ use pcore::space::network::NONE;
 
 impl<'a> Channels<'a> {
     /// The channels `r`, their pieces starting as `bends` holds, the lines of `strips` carrying their wetness index,
-    /// the largest area a sample of them drains `most` (`most_drained`).
-    pub(in crate::ground) fn new(r: Reaches<'a>, bends: &'a Bends, strips: &'a [bool], most: f64) -> Channels<'a> {
-        Channels { r, bends, strips, cap: r.widest(1.0), most }
+    /// the largest area a sample of them drains `most` (`most_drained`), their lines laid with texels no finer than
+    /// `line_texel` m.
+    pub(in crate::ground) fn new(r: Reaches<'a>, bends: &'a Bends, strips: &'a [bool], most: f64, line_texel: f64) -> Channels<'a> {
+        Channels { r, bends, strips, cap: r.widest(1.0), most, line_texel }
+    }
+
+    /// The texels, m, a tile whose texels are `texel` m lays a channel's line with: no finer than `line_texel`, so every
+    /// tile finer than that holds one and the same line.
+    pub(in crate::ground) fn line_texel(&self, texel: f64) -> f64 {
+        texel.max(self.line_texel)
     }
 
     /// The lines that reach the window `win` of texels of `texel` m, or whose wetness index does
@@ -65,7 +72,7 @@ impl<'a> Channels<'a> {
                 if win.texels(edge(0, true), edge(0, false), 0).is_empty() || win.texels(edge(1, true), edge(1, false), 1).is_empty() {
                     continue;
                 }
-                if let Some((drawn, join)) = self.line(q, texel) {
+                if let Some((drawn, join)) = self.line(q, self.line_texel(texel)) {
                     let claims = (self.r.bed_of(q).0 / 2.0 / metres + CLAIM_TEXELS * k).min(reach);
                     near.push(Near { q, drawn, join, scale: own.max(texel) / metres, reach, claims, carves, shown });
                 }
