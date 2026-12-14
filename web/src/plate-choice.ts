@@ -1,9 +1,9 @@
 // What the screen holds of the plates: for each cell of the screen (a plate's place at the depth shown, once a copy of a
-// globe) the finest plate resident that holds it, itself or its nearest ancestor; and how much of the screen is covered and how
+// globe) the deepest plate resident that holds it with all its ancestors (`sourceOf`); and how much of the screen is covered and how
 // soft. How sharp each part of it is shown is the focus field's (plate-focus.ts). Pure: no GPU, no DOM.
 import { across, squaresOf } from './ground-types';
 import type { Camera } from './gesture';
-import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, levelsAt, ancestorAt, squaresOfPlate } from './plate-grid';
 
 /** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, the
  * left edge of each copy of the map that shows (css px; one copy for an island, the copies of a globe's columns side by
@@ -59,14 +59,16 @@ export function cellsInView(g: Grid, sc: Screen, depth: number): PlateAt[] {
   return visible(g, sc, depth).filter(({ at }) => { const key = `${at.x},${at.y}`; return !seen.has(key) && seen.add(key); }).map(({ at }) => at);
 }
 
-/** The source of the plate `at`: itself, or its nearest ancestor `slotOf` holds (slot -1, soft infinite: none). */
+/** The source of the plate `at`: the deepest plate on its way down from the first depth with every plate above it `slotOf` holds too (slot -1, soft infinite: none). A plate with a gap above it is not
+ * a source: two neighbours then show one level from plates of two different depths, and the picture has an edge where they meet. */
 export function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null): Source {
-  let p = at;
-  for (let up = 0; p.depth >= g.meta.depths[0]; up++, p = parentOf(p)) {
-    const slot = slotOf(p);
-    if (slot !== null) return { slot, soft: up, at: p };
+  let source = NO_SOURCE;
+  for (let depth = g.meta.depths[0]; depth <= at.depth; depth++) {
+    const p = ancestorAt(at, depth), slot = slotOf(p);
+    if (slot === null) break;
+    source = { slot, soft: at.depth - depth, at: p };
   }
-  return NO_SOURCE;
+  return source;
 }
 
 /** Every cell of the screen with its resident source: the cells are the plates at the depth the scale asks for (`levelsAt`), the source is the plate or its nearest ancestor `slotOf` holds. */

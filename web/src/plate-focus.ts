@@ -20,8 +20,8 @@ const ROW = 2 ** 22;
 const AT_TARGET = 1e-6;
 
 /** A cell of the field's view: a cell of the screen with where its plate's corners lie in the lattice (`lx`, `ly`), the level its chain starts at (`top`: a whole depth, the ceiling of the highest level a
- * pixel of it shows), the zoom's level (`zoom`), and the depths its pixels can read now or when it has come to focus (`low` to `high`). */
-export interface FieldCell extends Cell { lx: number; ly: number; top: number; zoom: number; low: number; high: number }
+ * pixel of it shows), the zoom's level (`zoom`), and the deepest depth its pixels can read now or when it has come to focus (`high`; its plates are all those from the first depth to it). */
+export interface FieldCell extends Cell { lx: number; ly: number; top: number; zoom: number; high: number }
 /** The levels at the corners of the field cells over the view, row by row (`cols` x `rows` points); the depth shown `n`; a number that changes with the levels (`stamp`). */
 export interface Lattice { cols: number; rows: number; n: number; levels: Float32Array; stamp: number }
 /** What the screen is shown as: its cells and the lattice their levels are read from. */
@@ -64,10 +64,10 @@ export function chainOf(g: Grid, c: FieldCell, slotOf: (p: PlateAt) => number | 
 /** The cells with their chains as `slotOf` holds the plates. */
 export function drawCells(g: Grid, f: Field, slotOf: (p: PlateAt) => number | null): DrawCell[] { return f.cells.map(c => ({ ...c, chain: chainOf(g, c, slotOf) })); }
 
-/** The plates the cell's pixels can read, now or when it has come to focus: at each whole depth from `high` down to `low`, the nearest `slotOf` holds (each once). */
+/** The plates the cell's pixels can read, now or when it has come to focus: at each whole depth from `high` down to the first depth, the one `slotOf` holds (each once; the source, `sourceOf`, holds all of them). */
 export function readsOf(g: Grid, c: FieldCell, slotOf: (p: PlateAt) => number | null): Source[] {
   const out: Source[] = [];
-  for (let depth = c.high; depth >= c.low; depth--) {
+  for (let depth = c.high; depth >= g.meta.depths[0]; depth--) {
     const s = heldAtOrAbove(g, c.at, depth, slotOf);
     if (s.at && !out.some(o => o.slot === s.slot)) out.push(s);
   }
@@ -186,10 +186,10 @@ export class Focus {
 
   /** The field's cell for the screen's cell `c`, its plate's corners at (`lx`, `ly`) of the lattice. */
   private cellOf(c: Cell, lattice: Lattice, lx: number, ly: number, zoom: number, d0: number, n: number): FieldCell {
-    let lo = Infinity, hi = -Infinity;
-    for (let b = 0; b <= FIELD_SUB; b++) for (let a = 0; a <= FIELD_SUB; a++) { const v = lattice.levels[(ly + b) * lattice.cols + lx + a]; lo = Math.min(lo, v); hi = Math.max(hi, v); }
-    const eps = 1e-9, low = Math.max(Math.floor(Math.min(lo, zoom) + eps), d0), top = Math.min(Math.max(Math.ceil(Math.min(hi, zoom) - eps), d0), n);
-    const high = Math.max(Math.ceil(Math.min(c.resident.at!.depth, zoom) - eps), low);
-    return { ...c, lx, ly, top, zoom, low, high };
+    let hi = -Infinity;
+    for (let b = 0; b <= FIELD_SUB; b++) for (let a = 0; a <= FIELD_SUB; a++) hi = Math.max(hi, lattice.levels[(ly + b) * lattice.cols + lx + a]);
+    const eps = 1e-9, top = Math.min(Math.max(Math.ceil(Math.min(hi, zoom) - eps), d0), n);
+    const high = Math.max(Math.ceil(Math.min(c.resident.at!.depth, zoom) - eps), d0);
+    return { ...c, lx, ly, top, zoom, high };
   }
 }

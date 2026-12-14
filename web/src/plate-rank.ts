@@ -3,7 +3,7 @@
 // lacks at its place, the softest first, then by its depth, the coarser first, so each level is drawn over the whole of the place before the next; then by how
 // far it lies from where the camera is going. Pure: no GPU, no DOM.
 import { fastZoom } from './camera-motion';
-import { type Screen, cellsInView, plateInView, screenAt, squaresInView } from './plate-choice';
+import { type Screen, cellsInView, plateInView, screenAt, sourceOf, squaresInView } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
 import { keyOf } from './ground-types';
 
@@ -51,10 +51,10 @@ export function wantedPlates(g: Grid, sc: Screen): PlateAt[] {
   return out;
 }
 
-/** The depth of the nearest plate above `p` that `held` names (the depth before the first where none): the screen shows `p`'s place from it where `p` is not drawn. */
+/** The depth the screen shows `p`'s place from where `p` is not drawn: the source (`sourceOf`) of its parent that `held` names (the depth before the first where none). */
 function sourceDepth(g: Grid, p: PlateAt, held: (p: PlateAt) => boolean): number {
-  for (let up = parentOf(p); up.depth >= g.meta.depths[0]; up = parentOf(up)) if (held(up)) return up.depth;
-  return g.meta.depths[0] - 1;
+  const source = sourceOf(g, parentOf(p), q => (held(q) ? 0 : null));
+  return source.at ? source.at.depth : g.meta.depths[0] - 1;
 }
 
 /** The rank of a plate: the levels the screen lacks at its place, how far it is from the first depth, and how far it lies from where the camera is going (below `NEAR_MOST`). */
@@ -69,7 +69,7 @@ export function rankKeyOf(g: Grid, sc: Screen, held: (p: PlateAt) => boolean): (
   const fast = fastZoom(sc.cam, sc.then), asked = levelsAt(g, (fast ? sc.then : sc.cam).s * sc.dpr).fine, seen = fast ? thenScreen(g, sc) : sc, regions = regionsOf(g, sc), close = nearness(g, sc);
   return p => {
     if (!regions.some(r => r.depth === p.depth && plateInView(g, r.at, p))) return null;
-    const lack = p.depth >= asked - 1 && plateInView(g, seen, p) ? Math.max(asked - sourceDepth(g, p, held), 0) : 0;
+    const lack = p.depth <= asked && plateInView(g, seen, p) ? Math.max(asked - sourceDepth(g, p, held), 0) : 0;
     return { lack, depth: p.depth - g.meta.depths[0], near: close(squaresOfPlate(g, p)) };
   };
 }
