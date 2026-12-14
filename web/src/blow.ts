@@ -1,8 +1,8 @@
 // The two small tools of god mode, Stomp and Flick (god-tools.ts, god-run.ts `blowRun`): a giant's boot comes down where the player
 // taps, a giant's fingertip sweeps along the way the player swipes. This holds each blow's own moment and writes it as events
 // (tool-events.ts): a `boot` that falls fast, presses and lifts; a `gust` along the strip the fingertip sweeps (the finger itself
-// is never drawn); `clods` of soil thrown up that rain down. At the moment of contact it asks the page's census who stands under
-// the shape (`BlowPorts.reach`), takes those members as dead, lays their bodies (crushed under a boot; thrown, each along its own
+// is never drawn); `clods` of soil thrown up that rain down. At the moment of contact it asks the page's census who will stand under
+// the shape at the moment of contact (`BlowPorts.reach`, once for the blow), takes those members as dead from then, makes the others run, and at contact lays their bodies (crushed under a boot; thrown, each along its own
 // arc to a place in a fan, by a flick), and asks the core to lay the print or the scrape and kill the takers (`BlowAsk`). Every
 // draw is from the stroke's seed (seed.ts), so the same stroke looks the same. What is in the air lands through `Airborne`, as the
 // meteors of the shower do, and the stroke settles once all has.
@@ -57,8 +57,8 @@ export interface BlowHooks {
 
 /** What is in the air: a boot that comes down to press, a fingertip that comes to the first of its strip, a body that lands. */
 type Moment =
-  | { is: 'press'; stroke: number; seed: number; at: Point; sizeM: number; turn: number }
-  | { is: 'finger'; stroke: number; seed: number; at: Point; way: Point; throwM: number }
+  | { is: 'press'; stroke: number; seed: number; at: Point; sizeM: number; turn: number; shape: Shape; victims: Victim[] }
+  | { is: 'finger'; stroke: number; seed: number; at: Point; way: Point; throwM: number; shape: Shape; victims: Victim[] }
   | { is: 'thud'; stroke: number; seed: number; at: Point; sizeM: number; wet: boolean };
 
 export class Blow {
@@ -86,8 +86,10 @@ export class Blow {
     const turn = bootTurn(seed), sq = this.hooks.squareM();
     const lifeS = BOOT_FALL_S + BOOT_REST_S + BOOT_LIFT_S;
     this.events.add({ kind: 'boot', stroke, at, t0S: nowS, lifeS, size: sizeM, seed, a: turn, b: 0, c: BOOT_FALL_S });
-    this.hooks.ports().flee([at[0] * sq, at[1] * sq], FLEE_SOLES * sizeM, nowS);
-    this.air.launch({ is: 'press', stroke, seed, at, sizeM, turn }, nowS + BOOT_FALL_S);
+    const lengthM = sizeM, widthM = SOLE_WIDTH_SHARE * sizeM, contactS = nowS + BOOT_FALL_S;
+    const shape: Shape = { x: at[0] * sq, y: at[1] * sq, turn, lengthM, widthM };
+    const victims = this.claim(shape, stroke, contactS, [at[0] * sq, at[1] * sq], FLEE_SOLES * sizeM, nowS);
+    this.air.launch({ is: 'press', stroke, seed, at, sizeM, turn, shape, victims }, contactS);
   }
 
   /** A fingertip sweeps from `at` (squares) along `way` (a unit vector, east and south) when the swipe is let go at `nowS` (s); the
@@ -95,8 +97,19 @@ export class Blow {
   flick(stroke: number, seed: number, nowS: number, at: Point, way: Point, mPerS: number): void {
     const throwM = throwOf(mPerS), sweepM = SWEEP_SHARE * throwM, sq = this.hooks.squareM();
     this.events.add({ kind: 'gust', stroke, at, t0S: nowS, lifeS: GUST_LIFE_S, size: FINGER_M, seed, a: Math.atan2(way[1], way[0]), b: sweepM, c: throwM });
-    this.hooks.ports().flee([at[0] * sq + (way[0] * sweepM) / 2, at[1] * sq + (way[1] * sweepM) / 2], sweepM / 2 + FLEE_FINGER_M, nowS);
-    this.air.launch({ is: 'finger', stroke, seed, at, way, throwM }, nowS + GUST_LEAD_S);
+    const from: Point = [at[0] * sq, at[1] * sq], mid: Point = [from[0] + (way[0] * sweepM) / 2, from[1] + (way[1] * sweepM) / 2];
+    const shape: Shape = { x: mid[0], y: mid[1], turn: Math.atan2(way[1], way[0]), lengthM: sweepM + FINGER_M, widthM: FINGER_M };
+    const victims = this.claim(shape, stroke, nowS + GUST_LEAD_S, mid, sweepM / 2 + FLEE_FINGER_M, nowS);
+    this.air.launch({ is: 'finger', stroke, seed, at, way, throwM, shape, victims }, nowS + GUST_LEAD_S);
+  }
+
+  /** The members the blow will reach at its contact, `contactS` (s), by where each will stand then, are named dead from then (`slay`), and the others within `radiusM` m of `at` run
+   * from `nowS` (s), those named spared: one reach for the blow. */
+  private claim(shape: Shape, stroke: number, contactS: number, at: Point, radiusM: number, nowS: number): Victim[] {
+    const ports = this.hooks.ports(), victims = ports.reach(shape, contactS);
+    ports.slay(victims, contactS, stroke);
+    ports.flee(at, radiusM, nowS, victims);
+    return victims;
   }
 
   /** A moment of the blow comes at `t` (s). */
@@ -108,10 +121,7 @@ export class Blow {
 
   /** The boot meets the ground at `t`: those it stands on are crushed, the core lays the print, soil rains. */
   private press(m: Extract<Moment, { is: 'press' }>, t: number): void {
-    const sq = this.hooks.squareM(), lengthM = m.sizeM, widthM = SOLE_WIDTH_SHARE * m.sizeM;
-    const shape: Shape = { x: m.at[0] * sq, y: m.at[1] * sq, turn: m.turn, lengthM, widthM };
-    const ports = this.hooks.ports(), victims = ports.reach(shape, t);
-    ports.slay(victims, t, m.stroke);
+    const lengthM = m.shape.lengthM, widthM = m.shape.widthM, ports = this.hooks.ports(), victims = m.victims;
     ports.lay(victims.map((v, i) => this.crushed(v, m.stroke, seedOf(m.seed, i))));
     const ask: BlowAsk = { kind: 'stomp', at: m.at, turn: m.turn, lengthM, widthM, depthM: PRINT_DEPTH_SHARE * lengthM, seed: m.seed, victims: victims.map(v => ({ cell: v.cell, group: v.group, members: 1, lies: null })), to: null };
     ports.name(m.stroke, ask);
@@ -129,10 +139,8 @@ export class Blow {
   private sweep(m: Extract<Moment, { is: 'finger' }>, t: number): void {
     const sq = this.hooks.squareM(), sweepM = SWEEP_SHARE * m.throwM;
     const from: Point = [m.at[0] * sq, m.at[1] * sq];
-    const shape: Shape = { x: from[0] + (m.way[0] * sweepM) / 2, y: from[1] + (m.way[1] * sweepM) / 2, turn: Math.atan2(m.way[1], m.way[0]), lengthM: sweepM + FINGER_M, widthM: FINGER_M };
     // (Only the plants that stand tall fly whole; the lower ones are torn up with the ground, in the soil and leaves it throws, and the core's scrape takes them.)
-    const ports = this.hooks.ports(), victims = ports.reach(shape, t), trees = ports.trees(shape).filter(tr => tr.heightM > SURFACE_M);
-    ports.slay(victims, t, m.stroke);
+    const shape = m.shape, ports = this.hooks.ports(), victims = m.victims, trees = ports.trees(shape).filter(tr => tr.heightM > SURFACE_M);
     const along = (x: number, y: number) => Math.min(Math.max(((x - from[0]) * m.way[0] + (y - from[1]) * m.way[1]) / Math.max(sweepM, 1e-6), 0), 1);
     /** The thing number `k` standing at (`x`, `y`) m, `lenM` long, is thrown: where it lands, and when it leaves (the wind reaches it as it runs along the strip). */
     const thrown = (x: number, y: number, lenM: number, k: number): { draw: number; to: Point; leaves: number; wet: boolean } => {

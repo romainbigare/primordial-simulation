@@ -24,7 +24,7 @@ export function blowPorts(walk: WalkSource, slain: SlainSource, trees: (shape: S
     trees,
     warm,
     name,
-    flee: (at, radiusM, tS) => walk.flee(at, radiusM, tS),
+    flee: (at, radiusM, tS, spared) => walk.flee(at, radiusM, tS, spared),
     slay: (victims, tS, stroke) => walk.slay(victims, tS, stroke),
     lay: bodies => {
       slain.lay(bodies.filter(b => b.look === 'animal').map(b => ({ body: bodyOf(b), cell: b.cell, group: b.group, root: b.root })));
