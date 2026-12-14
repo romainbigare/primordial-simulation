@@ -25,7 +25,7 @@ class Run {
   constructor(size, globe, mp) {
     this.g = worldOf(size, 1);
     this.mp = mp; this.globe = globe;
-    this.frame = 0; this.shown = 1; this.pending = null; this.fade = 0; this.due = false; this.begun = 0; this.kept = []; this.evictedAt = 0;
+    this.frame = 0; this.shown = 1; this.pending = null; this.fade = 0; this.due = false; this.begun = 0; this.arrived = 0; this.shownAt = 0; this.pendingAt = 0; this.kept = []; this.evictedAt = 0;
     this.busy = new Set();
     this.store = new P.PlateStore(SLOTS);
     this.budget = new P.JobBudget();
@@ -52,9 +52,10 @@ class Run {
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
-    if (this.due && resting && this.pending === null && P.viewHeld(this.g, sc, p => this.store.best(p) !== null)) { this.pending = this.shown + 1; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
+    if (this.due && resting && this.pending === null && P.viewHeld(this.g, sc, p => this.store.best(p) !== null)) { this.pending = this.shown + 1; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
-    if (this.fade > 0 && (!resting || --this.fade === 0)) { this.shown = this.pending; this.pending = null; this.fade = 0; this.store.swap(); this.planDue = true; }
+    if (this.fade > 0 && (!resting || --this.fade === 0)) { this.shown = this.pending; this.shownAt = this.pendingAt; this.pending = null; this.fade = 0; this.store.swap(); this.planDue = true; }
+    this.resting = resting;
     this.check(sc, record);
     if (!this.job) this.send(sc, !resting);
   }
@@ -96,7 +97,7 @@ class Run {
       }
     }
     const area = soft.reduce((a, b) => a + b, 0);
-    if (record) this.rec.push({ frame: this.frame, soft: soft.map(a => a / area) });
+    if (record) this.rec.push({ frame: this.frame, soft: soft.map(a => a / area), rest: this.resting, behind: this.arrived - this.shownAt });
   }
 
   /** The plan, made again only as the page makes it (map-frame.ts `replan`): where the camera moved or the view moved or came to rest, a job landed, a version began or was shown, or the ground came. */
@@ -149,7 +150,7 @@ export function play(size, sc, mp) {
   const total = sc.frames + sc.rest;
   for (let f = -WARM_FRAMES; f < total; f++) {
     const pose = sc.at(Math.min(Math.max(f, 0), sc.frames)), event = sc.events?.[f];
-    if (event === 'version') { run.due = true; run.keepNow(); }
+    if (event === 'version') { run.due = true; run.arrived++; run.keepNow(); }
     if (event === 'lost') run.lose();
     const screen = run.screenOf(pose), move = { vx: -(pose.cx - before.cx) * pose.s * FPS, vy: -(pose.cy - before.cy) * pose.s * FPS, zoom: Math.log2(pose.s / before.s) * FPS };
     run.step(screen, f < 0 ? { vx: 0, vy: 0, zoom: 0 } : move, f >= 0);
@@ -162,7 +163,7 @@ function summary(run, sc) {
   const rec = run.rec, over2 = r => r.soft[2] + r.soft[3], deepest = r => (r.soft[3] > NO_AREA ? 3 : r.soft[2] > NO_AREA ? 2 : r.soft[1] > NO_AREA ? 1 : 0);
   const moving = rec.slice(0, sc.frames), resting = rec.slice(sc.frames), settled = resting.findIndex(r => over2(r) < NO_AREA);
   return {
-    name: sc.name, frames: rec.length, veil: run.veil, violations: run.violations, jobs: run.jobs,
+    name: sc.name, frames: rec.length, behindAtRest: Math.max(0, ...rec.filter(r => r.rest).map(r => r.behind)), veil: run.veil, violations: run.violations, jobs: run.jobs,
     worst: Math.max(...rec.map(deepest)), peak2: Math.max(...rec.map(over2)), mean2: moving.reduce((a, r) => a + over2(r), 0) / Math.max(moving.length, 1),
     begun: run.begun, shown: run.shown, pending: run.pending, monthLost: run.kept.filter(at => run.store.best(at) === null).length - (run.store.counts().evicted - run.evictedAt),
     frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).map(over2)),
