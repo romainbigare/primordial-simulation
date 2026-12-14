@@ -32,12 +32,15 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   if (shows <= 0.0) { return none; }
   // A plant under `TRAIL_TREE_M` tall on a trail is trodden away by its own draw with the chance the trail's wear there takes (trail.wgsl).
   if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x).x) { return none; }
-  // A plant on ground a tool's mark tears bare (blows.wgsl `blows_on`) is torn out by its own draw with the chance the mark's work there takes, a tall one
-  // wherever a scrape or a heap tears the ground; the tall plants a print lays flat stand, to be drawn as mats (cover.wgsl `lattice`).
+  // A herb on ground a tool's mark tears bare (blows.wgsl `blows_on`) is torn out by its own draw with the chance the mark's work there takes. A woody plant (the
+  // shrubs' and the trees' lattices) is torn out wherever a scrape or a heap tears the ground, and under a print: a tree stands, to be drawn as a mat (cover.wgsl `lattice`).
   if (blow_count() > 0 && max(f.depth, f.flood) <= 0.0) {
-    if (q.h < TRAIL_TREE_M) {
+    if (l == 0) {
       if (unit(id, BLOW_TORN_DRAW) < blows_on(vec2f(0.0), at, cover.seen.x).x) { return none; }
-    } else if (blows_foot(vec2f(0.0), at).torn > 0.0) { return none; }
+    } else {
+      let hit = blows_foot(vec2f(0.0), at);
+      if (hit.torn > 0.0 || (l != STANDS && hit.squash > 0.0)) { return none; }
+    }
   }
   // On dry ground under a scar or a passing front (fire_burn.wgsl `plant_fire`, as the field reads it): sooted and burning;
   // killed by its own draw with the chance the burn killed the soft tissue standing there, once it has stopped burning
@@ -70,7 +73,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
     let seen = shows * c.seen;
     if (seen <= 0.0) { return none; }
     let now = vec2f(c.fall, c.far / max(most, 1e-6));
-    return Living(Mark(code, seen, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now)), lie.x, lie.y), true);
+    return Living(Mark(code, seen, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now), 0.0), lie.x, lie.y), true);
   }
   // A tree a print lays flat lies wider than it stood: its box holds its mat (blow_reach.wgsl).
   let lie = select(0.0, crushed_reach(q), l == STANDS && blow_count() > 0 && blows_foot(vec2f(0.0), at).squash > 0.0);

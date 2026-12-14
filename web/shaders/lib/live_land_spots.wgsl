@@ -276,8 +276,9 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let signed = w.st.depth - min(w.st.over, NO_LIQUID_M) * g.water.y - FILM_M;
   let pool = select(0.0, tent(signed / (max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e)), g.water.y > 0.0);
   // The marks of fire on dry ground: its burn scars and the plants they took (burn.wgsl).
-  p = blown(trodden(p));
-  p = burnt_spot(p);
+  p = burnt_spot(trodden(p));
+  // (A tool's marks last: they take the specks of the dead trees seen from afar with the rest of the cover.)
+  p = blown(p);
   var out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e), tone_of(lg.place.n), lg.fine.fold, lg.fine.rill, 0.0);
   if (p.depth <= 0.0) { out.damp = riparian(g, ch, line_of(lc.q, e), e); }
   // A channel is drawn on the land and through the band of shallows of the liquid it runs into, no farther.
