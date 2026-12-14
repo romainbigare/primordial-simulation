@@ -4,21 +4,26 @@
 //! finger breaks them (`life::BROKEN`) and throws them, and their remains are carried to where they land (`World::carry`).
 
 use crate::fauna::{sub, Toll, GROUPS, NF};
-use crate::life::{Parts, BROKEN, CRUSHED};
+use crate::life::Parts;
 use crate::World;
 use std::collections::BTreeMap;
 
 impl World {
     /// Of the takers of cell `i`, the `members` of group `group` (`GROUPS`) die, at most all it holds (`fauna::slay`): of
-    /// cause `BROKEN` where their bodies are thrown to `lies` (squares), else `CRUSHED`, a boot's. Their remains and heat
+    /// cause `cause` (`CRUSHED`, a boot's, or `BROKEN`, a finger's). Their remains and heat
     /// go to the ground of cell `i`, and from there to the ground of the cell under `lies` where that is another cell
     /// (`World::carry`). Counted as died, and told for the page with where they lie (`Dead::count`; `place`: the key of
     /// the harm). Whether any died.
-    pub(super) fn slay_members(&mut self, i: usize, place: [f64; 2], (group, members): (u8, f64), lies: Option<[f64; 2]>) -> bool {
+    pub(super) fn slay_members(
+        &mut self,
+        i: usize,
+        place: [f64; 2],
+        (group, members, cause): (u8, f64, u8),
+        lies: Option<[f64; 2]>,
+    ) -> bool {
         if group as usize >= GROUPS {
             return false;
         }
-        let cause = if lies.is_some() { BROKEN } else { CRUSHED };
         let key = place[0].to_bits() ^ place[1].to_bits().rotate_left(29) ^ (group as u64).rotate_left(51);
         let Some(dead) = self.slay_in(i, (cause, key), |_, g| Toll::Members(if g == group as usize { members } else { 0.0 })) else {
             return false;
