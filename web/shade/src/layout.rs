@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 57] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 58] = [
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
     ("ROLL_OCTAVES", "The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Whole(4)),
     ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(5)),
@@ -40,6 +40,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 57] = [
     ("SHADOW_REACH", "The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).", Number::Real(2.4)),
     ("BURN_RAGGED", "A burn of god mode's edge is ragged by this share of how far it reached (lib/fire_burn.wgsl, burns.ts `Burns.swept`).", Number::Real(0.45)),
     ("TRAIL_SEGS", "The most segments of the trails the ground reads at once (lib/trail.wgsl).", Number::Whole(64)),
+    ("BLOW_SEGS", "The most marks of the small god tools the ground reads at once (lib/blows.wgsl).", Number::Whole(16)),
     ("COVER_LATTICES", "The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).", Number::Whole(3)),
     ("STANDS", "The lattice of the trees' stands (lattices.ts).", Number::Whole(2)),
     ("STAND", "A plant stands up this share of its height on the map (lib/plant.wgsl).", Number::Real(0.5)),

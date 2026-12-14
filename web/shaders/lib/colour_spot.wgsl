@@ -204,7 +204,7 @@ struct Spot {
   // The share of it under a burn scar, and how much of the scar is char, ash and scorched soil, 0..1 (burn.wgsl
   // `burnt_spot`; none where no program draws the marks of fire).
   scar: vec4f,
-  // The share of it trodden bare by the animals' trails, 0..1 (trail.wgsl, live_spots.wgsl `trodden`).
+  // The share of it trodden bare by the animals' trails or torn bare by a god tool's mark, 0..1 (trail.wgsl, live_spots.wgsl `trodden`, `blown`).
   trail: f32,
 }
 // A spot's shaded colour (linear light), its shade's multiplier and its map class.

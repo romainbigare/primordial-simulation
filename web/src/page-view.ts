@@ -10,7 +10,8 @@ import { layerLabel } from './inspect';
 import { between } from './between';
 import { worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
-import { animalView, animalsPanel, boot, charts, debug, fire, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
+import { animalView, animalsPanel, blowBook, boot, charts, debug, fire, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
+import { readMarks } from './blow-book';
 import { SlotTable, readTakers } from './herds';
 import { GEARS } from './gear-law';
 import { NO_WAYS } from './ways';
@@ -81,6 +82,7 @@ function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16A
   map.setMap(() => mapFields(w, f, wet));
   if (land && live && table) timed(BOOK.month.land, () => { table(live.takeDischarge()); land.plumesIn(live.plumes); land.floodIn(live.flood); });
   if (land && live) timed(BOOK.month.tiles, () => land.tiles.rebuild(live.takeRelief(), groundNow()));
+  blowBook.set(!layer && live ? readMarks(live.marks) : [], w.meta.cell_m);
   if (cover) timed(BOOK.month.cover, () => vegetation.set(cover));
   timed(BOOK.month.creatures, () => walkSource.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS, slots));
   timed(BOOK.month.herds, () => { const herdCells = herdSet.set(!layer && live ? w : null, live?.takers ?? null, land?.tiles ?? null, wet.wet); if (herdCells) animalsPanel.set(w, herdCells); });

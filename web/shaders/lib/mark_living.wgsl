@@ -32,6 +32,13 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   if (shows <= 0.0) { return none; }
   // A plant under `TRAIL_TREE_M` tall on a trail is trodden away by its own draw with the chance the trail's wear there takes (trail.wgsl).
   if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x).x) { return none; }
+  // A plant on ground a tool's mark tears bare (blows.wgsl `blows_on`) is torn out by its own draw with the chance the mark's work there takes, a tall one
+  // wherever a scrape or a heap tears the ground; the tall plants a print lays flat stand, to be drawn as mats (cover.wgsl `lattice`).
+  if (blow_count() > 0 && max(f.depth, f.flood) <= 0.0) {
+    if (q.h < TRAIL_TREE_M) {
+      if (unit(id, BLOW_TORN_DRAW) < blows_on(vec2f(0.0), at, cover.seen.x).x) { return none; }
+    } else if (blows_foot(vec2f(0.0), at).torn > 0.0) { return none; }
+  }
   // On dry ground under a scar or a passing front (fire_burn.wgsl `plant_fire`, as the field reads it): sooted and burning;
   // killed by its own draw with the chance the burn killed the soft tissue standing there, once it has stopped burning
   // (below `DEAD_AFTER` of its glow), so a burn's plants stand dead and living among each other as the field's mean
@@ -117,3 +124,5 @@ const LOW_BURNT_DRAW = 46;
 // The noise stream of a plant's own draw of whether the animals' trail trod it away (`living_decided`), and the height, m, from
 // which a plant is a tree, which a trail does not take (a tree's trunk stands, and trails go round it).
 const TRAIL_TRODDEN_DRAW = 47; const TRAIL_TREE_M = 1.5;
+// The noise stream of a plant's own draw of whether a tool's mark tore it out (`living_decided`).
+const BLOW_TORN_DRAW = 48;
