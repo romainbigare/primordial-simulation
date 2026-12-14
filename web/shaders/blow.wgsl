@@ -419,18 +419,22 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
   return out;
 }
 
-// The dust a body that falls raises where it lands (a rain of soil with no length), at `rel` m from where it fell, the rain's half width `half`, its age and its life, s.
+// The dust a body that falls raises where it lands (a rain of soil with no length), at `rel` m from where it fell, the rain's half width `half`, its age and its life, s. The puffs are a fraction of the body's width
+// (`LANDING_PUFF`: a falling trunk stirs up a patch, not a cloud its own size), thin (`LANDING_DUST` of a puff's density) and reach at most `LANDING_REACH` half widths from the place, the cull of the draw too.
 const LANDING_PUFFS = 5;
+const LANDING_PUFF = 0.3;
+const LANDING_DUST = 0.5;
+const LANDING_REACH = 3.0;
 fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -> vec4f {
   var out = vec4f(0.0);
-  if (age < 0.0 || length(rel) > 5.0 * half) { return out; }
+  if (age < 0.0 || length(rel) > LANDING_REACH * half) { return out; }
   for (var j = 0; j < rolled(LANDING_PUFFS); j++) {
     let r1 = pick(seed, j, 51);
     let r2 = pick(seed, j, 52);
     let r3 = pick(seed, j, 53);
     let g = dir_of(6.2832 * r1) * half * (0.3 + 1.4 * r2) * (0.4 + 0.6 * (1.0 - exp(-age / 0.5)));
-    let rad = half * (0.5 + 0.5 * r3) * (0.8 + 1.2 * (1.0 - exp(-age / 0.7)));
-    out = over(dust_puff(rel, g, 0.3 * rad + 0.4 * half * age, rad, age, 0.8 * life, i32(r3 * f32(DUST_PUFFS)), seed + 13 * j, e), out);
+    let rad = LANDING_PUFF * half * (0.5 + 0.5 * r3) * (0.8 + 1.2 * (1.0 - exp(-age / 0.7)));
+    out = over(LANDING_DUST * dust_puff(rel, g, 0.3 * rad + 0.4 * half * age, rad, age, 0.8 * life, i32(r3 * f32(DUST_PUFFS)), seed + 13 * j, e), out);
   }
   return out;
 }
@@ -489,7 +493,7 @@ fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -
     let b = blow.clod_b[k];
     let size = max(c.z, c.w) * 2.0;
     let scale = clamp(sqrt(size / 30.0), 0.3, 1.8);
-    let reach = c.w + c.z + select(34.0 * scale, 90.0 * scale + 0.3 * b.y, b.y > 0.0);
+    let reach = max(c.w + c.z + select(34.0 * scale, 90.0 * scale + 0.3 * b.y, b.y > 0.0), LANDING_REACH * c.z);
     if (length(p - c.xy) > reach) { continue; }
     if (b.y < 0.0) { cover = over(splash_ring(p - c.xy, SPLASH_RING * size, b.z, e), cover); }
     let n = select(10, 64, c.w > 0.0);
