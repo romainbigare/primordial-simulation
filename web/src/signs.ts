@@ -187,7 +187,7 @@ export class Signs implements LiveLayer {
     const m = this.cellM, plans: SignPlan[] = [];
     for (const g of lay.badges) plans.push({ animal: g.animal, style: SIGN_BADGE, members: g.members, x: g.x * m, y: g.y * m, radius: 0, lead: g.lead });
     for (const d of lay.ringed) plans.push({ animal: d.animal, style: SIGN_RING, members: d.members, x: d.sx * m + d.home[0], y: d.sy * m + d.home[1], radius: d.radius, lead: d });
-    this.list.replace(plans, between.live().ms / 1000, m, (MATCH_PX * m) / 2 ** lay.level, { perM: this.view.s / m, apart: lay.apart });
+    this.list.replace(plans, between.now().ms / 1000, m, (MATCH_PX * m) / 2 ** lay.level, { perM: this.view.s / m, apart: lay.apart });
     this.applied = lay;
     this.pulsing = this.list.signs.some(s => s.gone < 0 && s.animal === this.kind);
     this.busyUntil = performance.now() + 1000 * Math.max(SIGN_FADE_S, SIGN_MOVE_S) + BUSY_SLACK_MS;

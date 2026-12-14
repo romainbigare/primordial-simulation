@@ -31,7 +31,32 @@ const unlaid = () => signs.unlaid();
 /** The programs of the card as they were made, with when (ms of the page's clock): the debug log's program moments, kept from the page's start. */
 const programMade = [];
 traceTo((kind, d) => { if (kind === 'program') programMade.push({ ...d, at: performance.now() }); });
-window.__ew = { unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, blowBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+/** The most levels soft of any cell with a source on the screen, of the version shown: a cell shown from a plate 5 levels coarser is flat. */
+const softMost = () => {
+  const st = map.st, g = st.grid, shown = st.versions.shown;
+  if (!g || !shown) return 0;
+  let most = 0;
+  for (const cell of choose(g, screenOf(st, g), p => st.store.best(p))) {
+    if ((cell.mix < 1 && cell.fine.slot < 0) || (cell.mix > 0 && cell.coarse.slot < 0)) continue;
+    most = Math.max(most, activeOf(cell).soft);
+  }
+  return most;
+};
+/** Why the ground tiles wanted are not all there: for each tile lacking, what needs it (the cells of the view, or the plates of the plan by their least reach: map-plan.ts plateReach), its place in the demand, the depths of the tiles lacking against the depth shown (fine), and the tiles being made that the last demand no more names. */
+const groundWhy = () => {
+  const st = map.st, g = st.grid, tiles = st.land?.tiles;
+  if (!g || !tiles) return null;
+  const sc = screenOf(st, g), reachOf = plateReach(g, sc), key = t => keyOf(t.depth, t.x, t.y);
+  const view = new Set(cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine).flatMap(at => groundUnder(g, at, 0).map(key)));
+  const need = new Map();
+  for (const w of st.plan?.queue ?? []) for (const t of groundUnder(g, w.at, MARKS_REACH_M)) need.set(key(t), Math.min(need.get(key(t)) ?? Infinity, reachOf(w.at)));
+  const band = r => (r === undefined ? 'none' : r === Infinity ? 'out' : r < 0 ? 'base' : r === 0 ? '0' : r <= 1 ? '0-1' : r <= 3 ? '1-3' : '3+');
+  const lacking = {}, at = [], depths = {};
+  tiles.demanded.forEach((t, i) => { if (tiles.has(t)) return; const k = view.has(key(t)) ? 'view' : 'plates reach ' + band(need.get(key(t))); lacking[k] = (lacking[k] ?? 0) + 1; at.push(i); depths[t.depth] = (depths[t.depth] ?? 0) + 1; });
+  const demanded = new Set(tiles.demanded.map(key));
+  return { lacking, indexes: at, depths, fine: levelsAt(g, sc.cam.s * sc.dpr).fine, groundStep: g.groundStep, ofView: view.size, making: [...tiles.making].length, makingNotDemanded: [...tiles.making].filter(k => !demanded.has(k)).length };
+};
+window.__ew = { groundWhy, reachNow: () => { const st = map.st; return st.grid ? plateReach(st.grid, screenOf(st, st.grid)) : null; }, unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, blowBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
@@ -40,7 +65,7 @@ window.__ew = { unlaid, programs: () => programMade.splice(0), churn, shaders: S
   composed: () => map.st.composed,
   booting: () => boot.up,
   levels: pxPerSquare => levelsAt(map.st.grid, pxPerSquare),
-  reads: () => { const c = map.cover(); return { composed: map.st.composed, uncoveredPx: c.uncoveredPx, softPx: c.softPx, settled: map.settled(),
+  reads: () => { const c = map.cover(); return { composed: map.st.composed, uncoveredPx: c.uncoveredPx, softPx: c.softPx, softMost: softMost(), behind: map.st.versions.shown ? between.frames - map.st.versions.shown.frames : 0, waitingForGround: map.gauges()?.waitingForGround ?? 0, settled: map.settled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
   book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
   seaTo: rgb => { openSea = rgb ? () => rgb : openSeaWas; } };

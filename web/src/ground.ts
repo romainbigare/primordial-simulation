@@ -21,9 +21,6 @@ import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS,
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
 
-/** Tiles asked of each worker at once: it makes the next while the page takes the last. */
-const MAKING = 2;
-
 /** The rectangle that holds the squares `a` and `b` (`a` null: `b`). */
 function unite(a: Squares | null, b: Squares): Squares { return a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b; }
 export class GroundTiles {
@@ -171,12 +168,13 @@ export class GroundTiles {
   /** The bytes of each worker's core's memory, as it last said. */
   memory(): number[] { return this.workers.map(w => w.memory); }
 
-  /** Ask the workers for the next tiles of the queue, up to `MAKING` each at once (the least busy first): a tile kept
-   * stale comes again on its own layer; another, while a layer is free or can be freed. */
+  /** Ask each worker that is free for the next tile of the queue, the first in need first: a worker is asked for one tile at a
+   * time, so an ask is made at the moment its worker is free, from the demand of that moment, and a tile the view left is never
+   * made. A tile kept stale comes again on its own layer; another, while a layer is free or can be freed. */
   private next(): void {
     const known = (q: PlateAt) => this.made(q) || this.making.has(keyOf(q.depth, q.x, q.y));
     for (;;) {
-      const w = this.workers.filter(v => v.ready && v.making < MAKING).sort((a, b) => a.making - b.making)[0];
+      const w = this.workers.find(v => v.ready && !v.busy);
       if (!w) return;
       this.queue = this.queue.filter(q => !known(q));
       const newMaking = [...this.making].filter(key => !this.kept.has(key)).length;
@@ -186,13 +184,13 @@ export class GroundTiles {
         // (The walk's tiles are made while the view's queue is empty.)
         const n = this.nav.next();
         if (!n) return;
-        w.making++;
+        w.busy = true;
         w.worker.postMessage({ cmd: 'tile', nav: true, depth: this.map.square_depth + NAV_DEPTH_STEPS, x: n.x, y: n.y, gen: this.builds.gen });
         continue;
       }
       const [t] = this.queue.splice(k, 1);
       this.making.add(keyOf(t.depth, t.x, t.y));
-      w.making++;
+      w.busy = true;
       w.worker.postMessage({ cmd: 'tile', depth: t.depth, x: t.x, y: t.y, gen: this.builds.gen });
     }
   }
@@ -269,8 +267,8 @@ export class GroundTiles {
    * the same page, not a new one, while the tiles it names did not change. */
   pageFor(depth: number, under: Squares): Page { return this.pages.for(depth, under, this.arrivals); }
 
-  /** Send the tiles that came to `gpu`, up to `limit` bytes (a row of a tile at least; a tile larger goes up in bands over several jobs). The bytes sent. */
-  upload(gpu: Gpu, limit: number): number { return this.uploads.sendBands(gpu, limit); }
+  /** Send the tile that came first to `gpu`: one job. The bytes sent (0: none came). */
+  upload(gpu: Gpu): number { return this.uploads.sendTile(gpu); }
 
   /** The textures the land program reads (land.wgsl) for `page`, made on `gpu` and the page and numbers sent as they change. */
   textures(gpu: Gpu, page: Page): TileTextures { return this.uploads.textures(gpu, page); }

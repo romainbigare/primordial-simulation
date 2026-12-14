@@ -13,24 +13,29 @@ export function watch() {
   Object.defineProperty(e.map.st, 'fadeMs', { get: () => 1e-6, set: () => {}, configurable: true });
   if (live.__watched) return;
   live.__watched = true;
+  /** Wrap the page's method `name` of `obj` by `f(was, ...args)`: `f` reads what it needs by name from the arguments, passes all of them on to `was` and returns its result. */
   const wrap = (obj, name, f) => { const was = obj[name].bind(obj); obj[name] = (...a) => f(was, ...a); };
   // While the clock stands still the waves and the storm ask for a frame at each frame (god.ts `draw`): a film lets them draw
   // while it waits for a picture, and no more after it (`paused`).
-  wrap(e.map, 'redraw', was => { if (!window.__film.paused) was(); });
+  wrap(e.map, 'redraw', (was, ...a) => { if (!window.__film.paused) return was(...a); });
   const at = () => +(performance.now() / 1000).toFixed(2);
-  wrap(live, 'runUp', (was, x, y, radius, height, tool, answer) => was(x, y, radius, height, tool, run => {
-    window.__film.events.push({ kind: 'run_up', clock_s: at(), tool, asked_m: height, ashore: run !== null, height_m: run?.heightM ?? 0 });
-    answer(run);
-  }));
-  wrap(live, 'brush', (was, tool, stamps, radius, row) => {
-    window.__film.events.push({ kind: 'paint', clock_s: at(), tool, places: stamps.length, amount: +stamps.reduce((a, p) => a + p[2], 0).toFixed(3), radius_m: radius });
-    was(tool, stamps, radius, row);
+  wrap(live, 'runUp', (was, ...a) => {
+    const [, , , height, tool, answer] = a;
+    return was(...a.slice(0, 5), run => {
+      window.__film.events.push({ kind: 'run_up', clock_s: at(), tool, asked_m: height, ashore: run !== null, height_m: run?.heightM ?? 0 });
+      answer(run);
+    }, ...a.slice(6));
   });
-  wrap(god, 'brushed', (was, r) => { window.__film.events.push({ kind: 'painted', clock_s: at(), changed: r.changed, afloat: r.afloat ?? null, rained_m: r.rained ?? null }); was(r); });
-  wrap(god, 'settled', (was, r) => {
-    const d = (r.flooded ?? []).map(c => c[1]);
+  wrap(live, 'brush', (was, ...a) => {
+    const [tool, stamps, radius] = a;
+    window.__film.events.push({ kind: 'paint', clock_s: at(), tool, places: stamps.length, amount: +stamps.reduce((sum, p) => sum + p[2], 0).toFixed(3), radius_m: radius });
+    return was(...a);
+  });
+  wrap(god, 'brushed', (was, ...a) => { const [r] = a; window.__film.events.push({ kind: 'painted', clock_s: at(), changed: r.changed, afloat: r.afloat ?? null, rained_m: r.rained ?? null }); return was(...a); });
+  wrap(god, 'settled', (was, ...a) => {
+    const [r] = a, d = (r.flooded ?? []).map(c => c[1]);
     window.__film.events.push({ kind: 'settled', clock_s: at(), flooded_cells: d.length, deepest_m: +Math.max(0, ...d).toFixed(2), unrained: r.unrained, undo: r.undo });
-    was(r);
+    return was(...a);
   });
   wrap(e.brushes, 'show', (was, ...a) => { const r = was(...a); window.__film.undrawn[r ? 'delete' : 'add']('effects'); return r; });
 }

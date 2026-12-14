@@ -62,7 +62,7 @@ class BenchTreks implements BenchLive {
     this.ground = { liquidVersion: 0, coarseAt: (x, y) => ({ h: 0, liquid: lakes.some(([lx, ly, r]) => Math.hypot(x - ox - lx, y - oy - ly) < r) ? LAKE_DEEP_M : 0 }) };
     this.treks = new Treks(walked => lines.put('treks', walked), legs => signs.ride(legs), () => {});
     this.bytes = countBytes(ctx.gpu);
-    this.advance([], between.live().ms);
+    this.advance([], between.now().ms);
   }
 
   /** A frame of the made-up world at real time `ms`: the herds as they stand, and the lots `flows` that landed. */
@@ -73,7 +73,7 @@ class BenchTreks implements BenchLive {
   }
 
   frame(f: LiveFrame): LiveNeed {
-    const ms = between.live().ms, t = ms / 1000 - this.ctx.clockS, due: Takers['flows'] = [];
+    const ms = between.now().ms, t = ms / 1000 - this.ctx.clockS, due: Takers['flows'] = [];
     for (; this.sent < this.s.lots.length && this.s.lots[this.sent][0] <= t; this.sent++) {
       const [, from, to, members] = this.s.lots[this.sent], a = this.stands[from], b = this.stands[to];
       a.slot.adults -= members; b.slot.adults += members;

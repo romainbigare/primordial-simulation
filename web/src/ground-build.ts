@@ -19,8 +19,8 @@ export function layRows(rock: Uint16Array, band: Uint16Array, [from, to]: [numbe
   for (let p = 0; p < 4; p++) rock.set(band.subarray(p * rows, (p + 1) * rows), p * plane + (rows / (to - from)) * from);
 }
 
-/** A worker making tiles: how many it has been asked for, and the memory it said it holds. */
-export interface TileWorker { worker: Worker; ready: boolean; making: number; memory: number }
+/** A worker making tiles: whether it has been asked for a tile it has not answered, and the memory it said it holds. */
+export interface TileWorker { worker: Worker; ready: boolean; busy: boolean; memory: number }
 
 export class TileBuilds {
   /** The ground's version: how many times the world's samples were built anew and handed to the workers (`rebuild`); a

@@ -13,8 +13,8 @@ import type { BlowBook } from './blow-book';
 import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
-import { type Grid, type PlateAt, type Squares } from './plate-grid';
-import { PlateStore, placeKey } from './plate-store';
+import { type Grid, type Squares } from './plate-grid';
+import { PlateStore } from './plate-store';
 import { JobBudget } from './job-budget';
 import { Stage } from './month-stage';
 import { PlateCompose } from './plate-compose';
@@ -30,9 +30,9 @@ import type { GpuLayer, GroundWindow, View } from './map-types';
  * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
  * text, keeps the screen's own). */
 export const MOST_DRAWN_PX = 2;
-/** How many depths coarser than a plate the ground it reads is: a ground texel of two plate texels where a touch screen
- * keeps fewer ground tiles in view, one to one elsewhere. */
-export const GROUND_STEP = TOUCH_SCREEN ? 1 : 0;
+/** How many depths coarser than a plate the ground it reads is: where a touch screen's one worker makes the ground's tiles, a
+ * tile serves 16 plates (a ground texel of four plate texels) so that a zoom asks for a few tiles a level; one to one elsewhere. */
+export const GROUND_STEP = TOUCH_SCREEN ? 2 : 0;
 
 export class MapState {
   // ---- what others set and read (the map's public fields, map.ts)
@@ -114,8 +114,8 @@ export class MapState {
   // ---- the plates (map-plan.ts, map-jobs.ts, map-frame.ts)
   /** The plates' grid, made once the live map has its ground (null: none; a tape's map is drawn through none). */
   grid: Grid | null = null;
-  /** Which layer of the plates' arrays holds which plate (it has none till the arrays are made); whether a slot may not be given up is `pinned`. */
-  store = new PlateStore(0, s => this.pinned(s));
+  /** Which layer of the plates' arrays holds which plate (it has none till the arrays are made); the plate of most reach is given up first. */
+  store = new PlateStore(0);
   /** The plates' arrays on the GPU (null before the GPU opens and after a lost context, until made again). */
   arrays: PlateArrays | null = null;
   /** The screen composed from them (made with the grid), and what a job costs the card. */
@@ -125,8 +125,6 @@ export class MapState {
   readonly month = new Stage();
   /** The versions of the world the plates are of (map-version.ts). */
   readonly versions = new Versions();
-  /** The keys (`placeKey`) of the plates the screen shows from and keeps, for each version alive (map-plan.ts). */
-  pins = new Set<number>();
   /** The squares the player changed, whose plates are drawn first (`MapView.stale`).*/
   hurry: Squares | null = null;
   /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */
@@ -143,11 +141,9 @@ export class MapState {
   planDue = true;
 
   // ---- the animations that beat in real time (map-clock.ts)
-  /** The share of the blend between the world's frames (between.ts) the last keyframe drew, and the world's frames it was
-   * set for (`between.frames`), and the timer that draws the next keyframe (`betweenSoon`). */
-  keyShare = 1;
-  keysFor = -1;
-  keyTimer = 0;
+  /** The world's frames (`between.frames`) the last version was begun for, and the timer of what moves in real time (`betweenSoon`). */
+  framesFor = -1;
+  soonTimer = 0;
   /** The squares the ground's events swept since the last catch-up (ground-catchup.ts). */
   catchup = new Catchup();
   /** The light of the moving water (beat.ts), drawn over each plate that holds moving water. */
@@ -184,20 +180,10 @@ export class MapState {
   /** The pixels of the map's canvas a css pixel (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
-  /** The number of the version of the plate being drawn (else of the newest). */
-  get version(): number { return this.drawing?.version ?? this.versions.current?.id ?? 0; }
-
   /** Make the plates' arrays on `gpu`, as large as the card allows, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {
     this.arrays = new PlateArrays(gpu);
-    this.store = new PlateStore(this.arrays.slots, s => this.pinned(s));
-  }
-
-  /** Whether the slot `s` may not be given up: a plate of a version alive that the screen shows from or keeps (`pins`), the
-   * one being drawn, and the base of the newest. */
-  private pinned(s: { at: PlateAt; version: number }): boolean {
-    const key = placeKey(s.at, s.version), d = this.drawing;
-    return this.pins.has(key) || (d !== null && placeKey(d.at, d.version) === key);
+    this.store = new PlateStore(this.arrays.slots);
   }
 
   /** The look the map is drawn in and the map's squares it draws, as text: a plate of another is another version. */

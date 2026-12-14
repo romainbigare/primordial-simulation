@@ -251,7 +251,7 @@ finger does: it turns god mode on, picks the tool by its name, and begins and en
 the page's clock is held (`clock.mjs`): the tool's own `performance.now` stands still at each time of the film, and the waves, the
 storm (which time themselves by it) stand where they stand at that time. `Math.random` draws the same numbers each
 run, so two films of one build show one event. With the clock held a fade never ends, so the film draws the picture that follows another
-(a keyframe of the world's blend) whole, with no crossfade. `--times` takes the times (s) of the pictures in place of `--frames`. `film-page.mjs` holds the functions that run in the page: they watch what god mode
+(a refresh of the plates) whole, with no crossfade. `--times` takes the times (s) of the pictures in place of `--frames`. `film-page.mjs` holds the functions that run in the page: they watch what god mode
 asks of the core and what it answers, and read what the page holds (`live.flood`, the waves and the storm shown).
 
 One film is one event at one view: the saved world opened again, the stroke held `hold` s, a picture at each of `--frames` times
@@ -374,7 +374,7 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   without `--page`, the live page's own text (fetched by the phone: main as deployed); with `--page FILE`, the built
   page you push (`web/dist/index.html`), run from the live site's address with a `<base>` so its textures and `ew.wasm`
   come from the live site. The page opens the world from the Blob URL.
-- The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; `--local yes` runs a small screen and world and stops each script at its first wrong frame or after 8 clean ones, `--owner yes`, `--early no`): `a` two fling pans of 1500 css px in
+- The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; `o` replays an owner's debug log, `--replay LOG.jsonl --world its worlds/start.bin.gz` (the camera's path of its view events as two fingers, at real time); `--local yes` runs a small screen and world and stops each script at its first wrong frame or after 8 clean ones, `--owner yes`, `--early no`): `a` two fling pans of 1500 css px in
   0.5 s, 2 s apart; `b` a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest; `c` a slow
   pan at 300 css px/s for 8 s; `r:island`, `r:mix` or `r:M` (metres a css pixel; as many as asked) no finger, that view settled and 4 s of rest; `e` the owner's hands: from the whole island a pinch in to 0.02 m a css pixel in 5 strokes over 10 s, 3 s rest, a pan, a pinch out to the island and back in (29 s). The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
   from a timer by the clock, so a busy thread sends them late. A chain of strokes makes a long pan or a large zoom.
@@ -386,7 +386,7 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   The report (`--analyse DIR` makes it again from `log_<script>.json`) gives for the whole script, the moving phases, the
   phases at rest and each phase: frames a second, the worst gap, composed frames a second and the worst gap between two,
   the frames with any uncovered pixel (must be none), the soft shares, the jobs a second and the fences a frame.
-- The report's first line is `FAIL` or `PASS` by the picture check and the uncovered pixels; each script has its worst wrong share, the seconds with a wrong frame,
+- The report's first line is the verdict, `FAIL` with each rule broken and its numbers, or `PASS` (`docs/workflow.md` 10: flat frames, the time two or more levels soft by phase, the spell after a lift, level steps, the months behind, the picture check and the uncovered pixels); each script has the lines `verdict` and `plates` (MP/s while plates are wanted, frames with no job while a plate waits for ground, ground jobs a second), its worst wrong share, the seconds with a wrong frame,
   and for each gesture the seconds of blur after the fingers lift, the MB sent and the megapixels drawn. `flags_<script>.jpg` shows the worst wrong frames beside the plates' view. `plates_<script>.jpg` shows the worst wrong plates beside their parent's quarter.
 - Screenshots go on through the hub while a script plays; each is cropped to the map for the contact sheet. The tool asks the hub once for a screen
   recording (`video_<script>.mp4` and 4-a-second sheets `video_<script>_NN.jpg`) and says in the log if there is none.

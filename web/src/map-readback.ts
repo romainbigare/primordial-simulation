@@ -6,7 +6,7 @@ import type { GroundWindow, MapPicture } from './map-types';
 import type { Page } from './ground-types';
 import { between } from './between';
 import { screenOf } from './map-plan';
-import { cellsOf } from './map-compose';
+import { keptCells } from './map-compose';
 import { BIND } from './layout';
 
 /** The window's heights blurred over `WINDOW_BLUR` texels either way (a box, along each axis): the tiles it is read from are
@@ -40,7 +40,7 @@ export async function composedPicture(st: MapState): Promise<MapPicture | null> 
   if (!gpu || !g || !shown || !compose || !arrays) return null;
   const sc = screenOf(st, g), w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr);
   const t = gpu.texture('picture', w, h, 'rgba8unorm', 1, 1, true);
-  compose.screen(gpu, arrays.colour, arrays.litCells(cellsOf(st, g, sc, shown.id)), sc, 1, t);
+  compose.screen(gpu, arrays.colour, arrays.litCells(keptCells(st, g, sc)), sc, 1, t);
   gpu.submit();
   const data = await gpu.read(t);
   gpu.drop(t);

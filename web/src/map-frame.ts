@@ -9,24 +9,20 @@ import { cover, choose, type Screen } from './plate-choice';
 import type { Grid } from './plate-grid';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
-import { keyframe, betweenSoon, releaseGenerations } from './map-clock';
+import { refresh, betweenSoon, releaseGenerations } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
-import { landJob, monthStep, moving, sendDraw, sendUpload } from './map-jobs';
-import { pinsOf, planFor, screenOf } from './map-plan';
-import { viewOf } from './map-camera';
+import { landJob, monthStep, sendDraw, sendUpload } from './map-jobs';
+import { freshSlot, planFor, screenOf } from './map-plan';
+import { planOld } from './plate-queue';
+import { moving, viewOf } from './map-camera';
+import { SWAP_FADE_MS } from './map-version';
 import type { MapState } from './map-state';
 
-/** Whether the plan is made anew for screen `sc`: it was made for another camera or size. */
-function planStale(st: MapState, sc: Screen): boolean {
-  const was = st.plan?.sc;
-  return !was || was.cam.s !== sc.cam.s || was.cam.ox !== sc.cam.ox || was.cam.oy !== sc.cam.oy || was.w !== sc.w || was.h !== sc.h || was.dpr !== sc.dpr;
-}
-
-/** Whether the pending version is whole in view: every cell has a source of it at most one level too soft. */
+/** Whether the pending version is whole in view: every cell has a source of it at most one level too soft (the plates drawn aside, and those kept that it does not draw again). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   const pending = st.versions.pending;
   if (!pending) return false;
-  const c = cover(g, sc, choose(g, sc, p => st.store.best(p, pending.id)));
+  const c = cover(g, sc, choose(g, sc, p => (st.versions.shown ? freshSlot(st, g, p) : st.store.best(p))));
   return c.uncoveredPx === 0 && c.softPx[2] + c.softPx[3] === 0;
 }
 
@@ -34,10 +30,9 @@ function committable(st: MapState, g: Grid, sc: Screen): boolean {
  * detail came): the plates to keep, those to draw, the ground and the detail they need. */
 function replan(st: MapState, g: Grid, sc: Screen): void {
   const tiles = st.land?.tiles;
-  if (!planStale(st, sc) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
+  if (!planOld(st.plan, sc, !moving(st)) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
   st.planDue = false;
-  st.pins = pinsOf(st, g, sc);
-  st.plan = planFor(st, g, sc, performance.now());
+  st.plan = planFor(st, g, sc);
   st.dirty = true;
 }
 
@@ -50,20 +45,21 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   landJob(st);
   monthStep(st);
   if (st.job === null) st.job = sendUpload(st, gpu);
-  keyframe(st);
+  refresh(st);
   const sc = screenOf(st, g);
   timed(BOOK.frame.plan, () => replan(st, g, sc));
-  const committed = timed(BOOK.frame.commit, () => {
-    if (!committable(st, g, sc)) return false;
-    spend(BOOK.commit, now - versions.pending!.at); spend(`${BOOK.commit} n`, 1);
-    versions.commit(now);
-    if (!versions.old) store.retire(versions.shown!.id);
-    releaseGenerations(st);
-    st.planDue = true;
-    return true;
+  const shown = timed(BOOK.frame.commit, () => {
+    let swapped = false, changed = false;
+    if (!versions.fading() && committable(st, g, sc)) {
+      spend(BOOK.commit, now - versions.pending!.at); spend(`${BOOK.commit} n`, 1);
+      swapped = versions.commit(now, SWAP_FADE_MS); changed = true;
+    }
+    if (versions.fading() && versions.endFade(now, moving(st))) swapped = true;
+    if (swapped) store.swap();
+    if (changed || swapped) { releaseGenerations(st); st.planDue = true; }
+    return changed || swapped;
   });
-  if (committed) timed(BOOK.frame.plan, () => replan(st, g, sc));
-  if (versions.endFade(now) !== null) store.retire(versions.shown!.id);
+  if (shown) timed(BOOK.frame.plan, () => replan(st, g, sc));
   if (versions.fading()) st.dirty = true;
   if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); gpu.submit(); st.dirty = false; }
   else if (!versions.shown) clearScreen(gpu);
@@ -75,7 +71,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
 function wantsFrame(st: MapState): boolean {
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.job !== null || st.dirty || st.planDue || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
+  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc, !moving(st))) || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
     || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 

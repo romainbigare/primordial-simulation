@@ -2,6 +2,7 @@
 //! a channel's line runs on unbroken from sample to sample, and its bends stay in their belt.
 
 use super::super::bends::{Bends, Reaches, BEND_MOST};
+use super::super::lines::held;
 use super::super::stems::points;
 use super::{code, most_drained, to_segment, Channels, Law, Window, NO_CHANNEL_M, STEP_MOST};
 use pcore::space::network::NONE;
@@ -220,5 +221,17 @@ fn a_dry_pond_draws_no_shore() {
     assert!(g.stand(&passes).contains(&true), "a pond full again changes its tiles");
     for &(tx, ty) in &tiles {
         assert!(g.tile(depth, tx, ty) == full.tile(depth, tx, ty), "tile {tx}, {ty} of the ponds full again");
+    }
+}
+
+#[test]
+fn a_tile_draws_a_sway_by_the_texels_it_takes() {
+    // The same share at every level of tiles for a sway of the same texels: none under 6 texels, whole from 12.
+    for texel in [0.5, 1.0, 2.0, 4.0, 8.0] {
+        assert_eq!(held(5.0 * texel, texel), 0.0);
+        assert_eq!(held(12.0 * texel, texel), 1.0);
+        let (a, b) = (held(8.0 * texel, texel), held(10.0 * texel, texel));
+        assert!(0.0 < a && a < b && b < 1.0);
+        assert_eq!(a, held(16.0 * texel, 2.0 * texel));
     }
 }

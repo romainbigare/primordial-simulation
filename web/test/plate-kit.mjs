@@ -3,7 +3,7 @@
 import { plain } from './kit.mjs';
 
 const NAMES = ['layout', 'ground-types', 'plate-grid', 'plate-choice', 'plate-store', 'plate-queue', 'job-budget'];
-export const P = new Function(`${NAMES.map(plain).join('\n')}\nreturn { keyOf, squaresOf, across, PLATE_PX, PLATE_SIDE, PLATE_SOFTEST_PX, MIX_BAND, BASE_DEPTHS, gridOf, squaresOfPlate, texelM, parentOf, ancestorAt, isBase, groundUnder, levelsAt, cellsInView, choose, copiesOf, screenAt, cover, cellRect, areaOf, activeOf, feathered, FEATHER, plateInView, pyramid, SOFT_LEVELS, PlateStore, wants, inHand, JobBudget, oldestWithin, AHEAD_MS };`)();
+export const P = new Function(`${NAMES.map(plain).join('\n')}\nreturn { keyOf, squaresOf, across, PLATE_PX, PLATE_SIDE, PLATE_SOFTEST_PX, MIX_BAND, BASE_DEPTHS, gridOf, squaresOfPlate, texelM, parentOf, ancestorAt, isBase, groundUnder, levelsAt, cellsInView, choose, copiesOf, screenAt, cover, cellRect, areaOf, activeOf, feathered, FEATHER, plateInView, reach, RING_OCTAVES, SOFT_LEVELS, PlateStore, wants, inHand, JobBudget, oldestWithin, queueFor, groundWanted, grownScreen, planOld };`)();
 
 /** The ground of an island of `size` x `size` squares of 2 km: tiles of 256 texels, the square depth 0, the finest tiles of
  * 1 m texels (a tile of 256 squares at depth 0). */

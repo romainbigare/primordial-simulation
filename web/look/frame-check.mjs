@@ -127,9 +127,9 @@ export function frameCheck(map, K) {
     gl.disable(gl.SCISSOR_TEST);
     halve(gl, r.frame, null, W, H, true);
     let side = 0;
-    const cellsOf = version => { const w = plateView(grid, sc, p => st.store.best(p, version)); side = w.side; return st.arrays.litCells(w.cells); };
-    if (v.old) r.compose.screen(g, st.arrays.colour, cellsOf(v.old.id), sc, 1, r.whole);
-    r.compose.screen(g, st.arrays.colour, cellsOf(shown.id), sc, v.old ? v.faded(performance.now()) : 1, r.whole);
+    const cellsOf = slotOf => { const w = plateView(grid, sc, slotOf); side = w.side; return st.arrays.litCells(w.cells); }, kept = p => st.store.best(p);
+    if (v.fading()) r.compose.screen(g, st.arrays.colour, cellsOf(kept), sc, 1, r.whole);
+    r.compose.screen(g, st.arrays.colour, cellsOf(v.fading() ? p => freshSlot(st, grid, p) : kept), sc, v.faded(performance.now()), r.whole);
     halve(gl, r.view, r.whole.inner.fb, W, H, false);
     busy = true;
     const at = performance.now(), c = st.composed, plate = side * sc.cam.s, limit = K.PLATE_SHARE * Math.min(plate * plate / (sc.w * sc.h), 1);
@@ -150,7 +150,7 @@ export function frameCheck(map, K) {
   const pump = () => {
     const g = st.gpu, store = st.store, colour = st.arrays.colour, [d0] = st.grid.meta.depths, job = level.queue.shift();
     if (reading || !job) return;
-    const s = store.slot(job.slot), at = job.at, parent = store.best({ depth: at.depth - 1, x: at.x >> 1, y: at.y >> 1 }, job.version), p = parent === null ? null : store.slot(parent);
+    const s = store.slot(job.slot), at = job.at, parent = store.best({ depth: at.depth - 1, x: at.x >> 1, y: at.y >> 1 }), p = parent === null ? null : store.slot(parent);
     if (at.depth <= d0 || !s || !s.whole || s.at.x !== at.x || s.at.y !== at.y || s.version !== job.version) { level.skipped.gone++; return pump(); }
     if (!p) { level.skipped.parent++; return pump(); }
     if (p.version !== job.version) { level.skipped.version++; return pump(); }
@@ -178,16 +178,16 @@ export function frameCheck(map, K) {
     if (!hooked && st.store) {
       hooked = true;
       const whole = st.store.whole.bind(st.store);
-      st.store.whole = slot => {
-        whole(slot);
-        const s = st.store.slot(slot);
-        if (!out.every || !s) return;
+      st.store.whole = (...args) => {
+        const result = whole(...args), [slot] = args, s = st.store.slot(slot);
+        if (!out.every || !s) return result;
         if (level.queue.length >= K.LEVEL_QUEUE) level.skipped.busy++;
         else level.queue.push({ slot, at: s.at, version: s.version, t: performance.now() });
         pump();
+        return result;
       };
     }
-    if (!wrapped && st.gpu) { wrapped = true; const send = st.gpu.submit.bind(st.gpu); st.gpu.submit = () => { sample(); return send(); }; }
+    if (!wrapped && st.gpu) { wrapped = true; const send = st.gpu.submit.bind(st.gpu); st.gpu.submit = (...args) => { sample(); return send(...args); }; }
   } });
   /** Make the check's own pipelines (the plates' view into a texture, replacing and over what is there) once the program is made, so no sample pays for them inside a gesture: true when made. */
   Object.defineProperty(out, 'warm', { value: () => {

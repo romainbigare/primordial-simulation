@@ -6,7 +6,7 @@
 // model alone and ends the session at once if the hub gives another, so a run before a change and a run after it are of
 // one phone.
 //
-//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts load,a,b,c,e,r:island,r:mix,r:M] [--hold yes] [--from M] [--no-shots yes] [--early yes|no]
+//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts load,a,b,c,e,o,r:island,r:mix,r:M] [--replay LOG.jsonl] [--hold yes] [--from M] [--no-shots yes] [--early yes|no]
 //        [--local yes [--owner yes]]
 //        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
 //        [--settle SECONDS] [--os 18]
@@ -62,11 +62,31 @@ const SHARP_SHARE = 0.999;
 const CHECK_EVERY = 6;
 /** A run that stops early ends its script at the first wrong frame or plate, or (a still view) after this many clean checked frames. */
 const EARLY_CLEAN = 8;
-/** A local run's phone: the page's size in css px, one screen pixel to a css px (a check needs no sharper picture). */
-const LOCAL_SCREEN = { width: 270, height: 480 };
+/** How long after the fingers lift a move of a script the state of the plates is looked at again, ms. */
+const LIFT_LATER_MS = 1500;
+/** A local run's phone: an iPhone 16 Pro's page in css px and its three screen pixels to a css px. */
+const LOCAL_SCREEN = { width: 402, height: 678 }, LOCAL_DPR = 3;
 /** The worlds: the owner's (device runs), and the small one of local runs (a card's `ew run` words). */
 const OWNER_WORLD = ['--size', '32', '--band', '20,65', '--roster', '--fauna-year', '10', '--years', '20'];
 const SMALL_WORLD = ['--size', '12', '--shape', 'one', '--fauna-year', '3', '--years', '6'];
+/** A replayed pinch lands its two fingers at least this far apart (css px, the spread the page's gesture takes), and keeps them this far from the screen's edge. */
+const REPLAY_LEAST_PX = 8, REPLAY_EDGE_PX = 4;
+/** A replayed pinch lands its fingers this share of the width apart when the view zooms out next, and looks this far ahead (ms) to choose how far apart when it zooms in. */
+const REPLAY_WIDE = 0.9, REPLAY_AHEAD_MS = 900;
+/** The replay's view events further apart than this (ms) are a rest, not a move; a move shorter than `REPLAY_PHASE_MS` joins the one before; a zoom by less than this share is a pan. */
+const REPLAY_REST_MS = 1000, REPLAY_PHASE_MS = 500, REPLAY_ZOOM = 0.03;
+/** A script of the replay rests this long after the last view event, ms. */
+const REPLAY_TAIL_MS = 3000;
+/** The verdict: a cell this many levels soft is flat (the map shows a texel of 60 m at 1 m a pixel). */
+const FLAT_LEVELS = 5;
+/** The verdict: the most share of the screen, time-weighted, two or more levels soft in a phase of each kind (a pinch in, a pinch out, a pan, a rest). */
+const SOFT_SHARE_MOST = { in: 0.15, out: 0.02, pan: 0.02, rest: 0 };
+/** The verdict: the longest spell (s) two or more levels soft from the fingers' lift, and the time (s) a rest has from its start before its frames are counted. */
+const LIFT_SPELL_MOST_S = 0.5;
+/** The verdict: the most months the screen may be behind the world at rest. */
+const BEHIND_MOST = 1;
+/** The share of the screen under which no part of it counts as two or more levels soft. */
+const SOFT_EPS = 1e-4;
 /** The frame gaps counted, ms. */
 const GAPS = [50, 100, 250, 500];
 
@@ -124,7 +144,7 @@ async function localBackend(distDir) {
   const { copyFileSync } = await import('node:fs');
   copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
   const { server, url } = await serve(), browser = await launch();
-  const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: 1, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
+  const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: LOCAL_DPR, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
   return {
     device: { deviceName: 'local headless browser', platformVersion: '' }, site: `${url}/device/`,
     navigate: u => page.goto(u),
@@ -178,6 +198,29 @@ function lib() {
     for (let mpp = from; mpp > 0.02; mpp /= 1.005) if (Math.abs(e.levels((st.cellM / mpp) * st.drawnDpr()).mix - mix) < 0.02) return mpp;
     return null;
   };
+  /** The state of the plates now, as plain data (one JSON line in the log of a script's end): the plan's queue by reason and readiness, the slots by kind (kept, aside, whole or half, stale) and version,
+   * the versions shown and pending, the frames, the jobs, the ground tiles kept and waiting, and the screen's touch mode with the ground step it gives. */
+  D.dump = () => {
+    const g = st.grid, tiles = st.land?.tiles, by = {}, tally = {};
+    for (const w of st.plan?.queue ?? []) { const k = `${w.why}:${w.held ? 'held' : w.ready ? 'ready' : 'wait'}`; by[k] = (by[k] ?? 0) + 1; }
+    for (let i = 0; i < st.store.size; i++) { const sl = st.store.slot(i), k = sl ? `${sl.aside ? 'aside' : 'kept'}${sl.whole ? '' : ' half'}${sl.stale ? ' stale' : ''} v${sl.version}` : 'empty'; tally[k] = (tally[k] ?? 0) + 1; }
+    // The slots by reach (map-plan.ts `plateReach`: -1 the base, 0 the view, then octaves, none: no reach, the first to be given up), and those not whole: how many places they stand for, how many are of one place, the rows drawn of the plate in hand, and the rows a plate job holds now.
+    const reachOf = e.reachNow(), band = r => (r === Infinity ? 'none' : r < 0 ? 'base' : r === 0 ? '0' : r <= 1 ? '0-1' : r <= 3 ? '1-3' : '3+'), bands = {}, half = [], places = new Map();
+    for (let i = 0; i < st.store.size; i++) {
+      const sl = st.store.slot(i);
+      if (!sl) continue;
+      const k = `${sl.whole ? 'whole' : 'half'} ${band(reachOf(sl.at))}`; bands[k] = (bands[k] ?? 0) + 1;
+      if (!sl.whole) { half.push(sl); const key = `${sl.at.depth}/${sl.at.x}/${sl.at.y}`; places.set(key, (places.get(key) ?? 0) + 1); }
+    }
+    const halfState = { slots: half.length, places: places.size, most: Math.max(0, ...places.values()), aside: half.filter(sl => sl.aside).length,
+      depths: Object.fromEntries([...new Set(half.map(sl => sl.at.depth))].sort((x, y) => x - y).map(d => [d, half.filter(sl => sl.at.depth === d).length])), hand: st.drawing ? { rows: st.drawing.rows, begun: st.drawing.begun } : null,
+      unitsRest: st.budget.units('plate', false), unitsMoving: st.budget.units('plate', true) };
+    return { touchScreen: matchMedia('(pointer: coarse)').matches, groundStep: g?.groundStep ?? null, depths: g?.meta.depths ?? null, top: g?.top ?? null,
+      queue: by, queued: st.plan?.queue.length ?? 0, half: halfState, reach: bands, store: { size: st.store.size, ...st.store.counts() }, slots: tally,
+      versions: { shown: st.versions.shown?.id ?? null, current: st.versions.current?.id ?? null, pending: st.versions.pending?.id ?? null },
+      frames: st.frames, composed: st.composed, planDue: st.planDue, drawing: !!st.drawing, job: st.job?.kind ?? null, settled: m.settled(), unsettled: m.unsettled(),
+      tiles: tiles && { kept: tiles.kept.size, free: tiles.free.length, demanded: tiles.demanded.length, queue: tiles.queue.length, making: tiles.making.size, lacking: tiles.lacking(), pinned: tiles.pinned.size, workers: tiles.workers.map(w => ({ ready: w.ready, busy: w.busy })), why: e.groundWhy() } };
+  };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
   /** The result as plain data, made in one place: numbers, strings, booleans, arrays and plain objects; an object met twice (two records sharing one place) is copied twice; what else a field holds (a page's object, a cycle: an object
    * inside itself) is left out and its name told in `dropped`. */
@@ -196,8 +239,10 @@ function lib() {
   };
   D.run = spec => {
     D.last = null;
-    const L = { wrong: [], mp: [], t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
+    const L = { most: [], behind: [], gwait: [], wrong: [], mp: [], t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
     const long = [], checks = [], plates = [], notCompared = {};
+    // The state of the plates (`D.dump`) at the lift of each move of the script and `spec.laterMs` after it: what the plan, the store and the ground held when the fingers left, and what is still wanted later.
+    const ends = [], sampleAt = (spec.phases ?? []).filter(ph => ph[3]).flatMap(([name, , to]) => [[name, to, 0], [name, to + spec.laterMs, spec.laterMs]]).sort((x, y) => x[1] - y[1]);
     let wrongNow = 0;
     e.check.on(spec.check); e.check.take(); e.check.takeLevels(); e.check.kept.length = 0; e.check.keptPlates.length = 0;
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
@@ -215,9 +260,43 @@ function lib() {
       return [[s.cx - sp / 2, s.cy], [s.cx + sp / 2, s.cy]];
     };
     const release = () => { if (active) { active.ids.forEach((pid, i) => fire('pointerup', pid, active.at[i], i === 0)); active = null; } };
+    // The replay: the camera's path (`spec.replay.keys`: ms, css px a square, the middle in squares) as two fingers that land at the screen's middle and follow the path from the camera they began at
+    // (the gesture sets the camera from where the fingers are against where they were: scale by their spread, the point under their first middle brought to their middle now);
+    // a pair that would leave the screen is lifted and lands again.
+    const keys = spec.replay?.keys ?? [], { least, edge, wide, aheadMs } = spec.replay ?? {};
+    const pathAt = u => {
+      const i = Math.max(0, Math.min(keys.findIndex(k => k.t > u) - 1, keys.length - 2)), a = keys[i], b = keys[i + 1], h = b.t - a.t, x = Math.min(Math.max((u - a.t) / h, 0), 1);
+      const slope = (k, j, f) => { const p = keys[Math.max(j - 1, 0)], q = keys[Math.min(j + 1, keys.length - 1)]; return (f(q) - f(p)) / ((q.t - p.t) || 1); };
+      const hermite = f => (2 * x ** 3 - 3 * x ** 2 + 1) * f(a) + (x ** 3 - 2 * x ** 2 + x) * h * slope(a, i, f) + (-2 * x ** 3 + 3 * x ** 2) * f(b) + (x ** 3 - x ** 2) * h * slope(b, i + 1, f);
+      return { s: Math.exp(hermite(k => Math.log(k.s))), x: hermite(k => k.x), y: hermite(k => k.y) };
+    };
+    let pair = null;
+    const replayTick = t => {
+      const u = t - spec.replay.from, w = cv.clientWidth, h = cv.clientHeight;
+      if (u < 0 || u > spec.replay.span) { release(); pair = null; finger.x = finger.y = finger.spread = -1; return; }
+      const goal = pathAt(u);
+      const needs = () => {
+        const ratio = goal.s / pair.cam0.s, sep = pair.sep0 * ratio;
+        return { sep, x: w / 2 - goal.x * goal.s + ((pair.mid0[0] - pair.cam0.ox) / pair.cam0.s) * goal.s, y: h / 2 - goal.y * goal.s + ((pair.mid0[1] - pair.cam0.oy) / pair.cam0.s) * goal.s };
+      };
+      const fits = n => n.sep >= 2 * least && n.x - n.sep / 2 >= edge && n.x + n.sep / 2 <= w - edge && n.y >= edge && n.y <= h - edge;
+      if (!pair || !fits(needs())) {
+        release();
+        const ahead = pathAt(Math.min(u + aheadMs, spec.replay.span)), sep0 = ahead.s > goal.s ? Math.max(wide * w * goal.s / ahead.s, 2 * least) : wide * w;
+        pair = { cam0: { ...st.cam }, mid0: [w / 2, h / 2], sep0 };
+        const base = [[w / 2 - sep0 / 2, h / 2], [w / 2 + sep0 / 2, h / 2]];
+        active = { s: pair, ids: base.map(() => id++), at: base };
+        base.forEach((p, i) => fire('pointerdown', active.ids[i], p, i === 0));
+        base.forEach((p, i) => fire('pointermove', active.ids[i], p, i === 0));
+      }
+      const n = needs(), at = [[n.x - n.sep / 2, n.y], [n.x + n.sep / 2, n.y]];
+      active.at = at; at.forEach((p, i) => fire('pointermove', active.ids[i], p, i === 0));
+      finger.x = n.x; finger.y = n.y; finger.spread = n.sep;
+    };
     const tick = () => {
       const t = performance.now() - t0;
       late = Math.max(late, t - due); due = t + 8;
+      if (spec.replay) { replayTick(t); if (t >= spec.ms) { release(); over = true; clearInterval(timer); } return; }
       const s = spec.strokes.find(x => t >= x.t0 && t < x.t1);
       if (active && active.s !== s) release();
       if (!s) { finger.x = finger.y = finger.spread = -1; }
@@ -237,14 +316,15 @@ function lib() {
       if (composed !== readAt) { read = e.reads(); readAt = composed; }
       L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread);
       const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
-      L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); L.live.push(st.live.waiting.join('+')); L.unlaid.push(st.live.waiting.includes('signs laid out') ? e.unlaid() : ''); L.churn.push(e.churn()); }
+      L.most.push(read.softMost); L.behind.push(read.behind); L.gwait.push(read.waitingForGround); L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); L.live.push(st.live.waiting.join('+')); L.unlaid.push(st.live.waiting.includes('signs laid out') ? e.unlaid() : ''); L.churn.push(e.churn()); }
+      while (sampleAt.length && ts - t0 >= sampleAt[0][1]) { const [phase, , after] = sampleAt.shift(); ends.push({ phase, after, t: ts - t0, state: D.dump() }); }
       for (const c of e.check.take()) { checks.push({ ...c, t: c.t - t0 }); wrongNow = c.share; }
       { const lv = e.check.takeLevels(); plates.push(...lv.done.map(x => ({ ...x, t: x.t - t0 }))); for (const [k, n] of Object.entries(lv.skipped)) notCompared[k] = (notCompared[k] ?? 0) + n; }
       L.wrong.push(wrongNow); L.mp.push(read.sums.plateMp);
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (spec.until && !over && e.map.settled() && e.map.programsMade()) spec.ms = ts - t0;
       if (spec.early && !over && (checks.some(c => c.bad) || plates.some(p => p.bad) || (spec.clean && checks.length >= spec.clean))) spec.ms = Math.min(spec.ms, ts - t0);
-      if (over && ts - t0 > spec.ms + 50) { D.last = plain({ L, long, checks, plates, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), keptPlates: e.check.keptPlates.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }); return; }
+      if (over && ts - t0 > spec.ms + 50) { D.last = plain({ L, ends, long, checks, plates, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), keptPlates: e.check.keptPlates.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }); return; }
       requestAnimationFrame(frame);
     };
     const timer = setInterval(tick, 8);
@@ -260,6 +340,7 @@ function lib() {
   /** The world plays at `rate` months a second (the page's gear 25 % blends over the time since the last frame, its worker held to that rate), or is held again (null). */
   D.play = rate => {
     if (rate === null) { e.hold(true); e.setGear(0); return; }
+    if (rate === 'real') { e.setGear(0); e.hold(false); return; }
     e.setGear(1); e.hold(false); e.live.gear({ rate, share: null });
   };
   D.warm = () => e.check.warm();
@@ -271,7 +352,7 @@ function lib() {
 
 /** The scripts as strokes of fingers (css px of the map, ms from the script's start) and phases to report on. A finger
  * cannot cross more than the screen: a long pan or a large zoom is a chain of strokes, each lifted and put down again. */
-function scripts(info, play, restMpp, loadMs) {
+function scripts(info, play, restMpp, loadMs, replay) {
   const { w, h } = info.rect, cx = w / 2, cy = h / 2;
   const pans = (t0, ms, px, dir) => {
     const n = Math.ceil(px / (STROKE_SHARE * h)), len = px / n, out = [];
@@ -291,18 +372,49 @@ function scripts(info, play, restMpp, loadMs) {
   return {
     load: { about: 'the view set at the close view and the page left to settle: the log starts with the set and runs to settled (no finger, no screenshot)', mpp: CLOSE_MPP, ms: loadMs, until: true, strokes: [], phases: [] },
     r: { about: `the view still at ${restMpp.toFixed(3)} m/px, settled, then 4 s of rest, composed anew at every frame so the picture check has frames to look at`, mpp: restMpp, ms: L + 4000, play: 0, redraw: true, still: true, strokes: [], phases: [['rest', L, L + 4000, 0]] },
+    ...(replay ? { o: { about: `the owner's fingers replayed: the ${replay.keys.length} view events of ${replay.file} (${(replay.span / 1000).toFixed(0)} s), the camera's path as two fingers, the world at real time, then ${REPLAY_TAIL_MS / 1000} s of rest`, view: replay.keys[0], mpp: info.cellM / replay.keys[0].s, ms: L + replay.span + REPLAY_TAIL_MS, play: 'real',
+      replay: { keys: replay.keys, from: L, span: replay.span, least: REPLAY_LEAST_PX, edge: REPLAY_EDGE_PX, wide: REPLAY_WIDE, aheadMs: REPLAY_AHEAD_MS }, strokes: [], phases: replay.phases.map(([n, a, b, mv, kind]) => [n, a + L, b + L, mv, kind]) } } : {}),
     a: { about: 'close view, fling pan 1500 css px in 0.5 s, rest 2 s, fling back', mpp: CLOSE_MPP, ms: L + 4000, play,
       strokes: [...pans(L, 500, 1500, 1), ...pans(L + 2500, 500, 1500, -1)],
-      phases: [['fling1', L, L + 500, 1], ['rest1', L + 500, L + 2500, 0], ['fling2', L + 2500, L + 3000, 1], ['rest2', L + 3000, L + 4000, 0]] },
+      phases: [['fling1', L, L + 500, 1, 'pan'], ['rest1', L + 500, L + 2500, 0], ['fling2', L + 2500, L + 3000, 1, 'pan'], ['rest2', L + 3000, L + 4000, 0]] },
     b: { about: 'pinch out from 0.05 m/px to the whole island in 1.5 s, rest 2 s, pinch back in 1.5 s, rest 3 s', mpp: CLOSE_MPP, ms: L + 8000, play,
       strokes: [...pinches(L, 1500, false), ...pinches(L + 3500, 1500, true)],
-      phases: [['pinch_out', L, L + 1500, 1], ['rest_far', L + 1500, L + 3500, 0], ['pinch_in', L + 3500, L + 5000, 1], ['rest_close', L + 5000, L + 8000, 0]] },
+      phases: [['pinch_out', L, L + 1500, 1, 'out'], ['rest_far', L + 1500, L + 3500, 0], ['pinch_in', L + 3500, L + 5000, 1, 'in'], ['rest_close', L + 5000, L + 8000, 0]] },
     c: { about: 'slow pan at 300 css px/s for 8 s, then 2 s rest', mpp: CLOSE_MPP, ms: L + 10000, play,
-      strokes: pans(L, 8000, 2400, 1), phases: [['slow_pan', L, L + 8000, 1], ['rest', L + 8000, L + 10000, 0]] },
+      strokes: pans(L, 8000, 2400, 1), phases: [['slow_pan', L, L + 8000, 1, 'pan'], ['rest', L + 8000, L + 10000, 0]] },
     e: { about: `the owner's hands: from the whole island pinch in to ${OWNER_NEAR_MPP} m/px in ${OWNER_STROKES} strokes over 10 s, rest 3 s, pan 4 s, rest 1 s, pinch out to the island 3 s, rest 2 s, pinch in 3 s, rest 3 s`, mpp: ISLAND_MPP, ms: L + 29000, play,
       strokes: [...pinches(L, 10000, true, OWNER_NEAR_MPP, OWNER_STROKES), ...pans(L + 13000, 4000, 1200, 1), ...pinches(L + 18000, 3000, false, OWNER_NEAR_MPP), ...pinches(L + 23000, 3000, true, OWNER_NEAR_MPP)],
-      phases: [['pinch_in', L, L + 10000, 1], ['rest_close', L + 10000, L + 13000, 0], ['pan', L + 13000, L + 17000, 1], ['rest_pan', L + 17000, L + 18000, 0], ['pinch_out', L + 18000, L + 21000, 1], ['rest_far', L + 21000, L + 23000, 0], ['pinch_in2', L + 23000, L + 26000, 1], ['rest_end', L + 26000, L + 29000, 0]] },
+      phases: [['pinch_in', L, L + 10000, 1, 'in'], ['rest_close', L + 10000, L + 13000, 0], ['pan', L + 13000, L + 17000, 1, 'pan'], ['rest_pan', L + 17000, L + 18000, 0], ['pinch_out', L + 18000, L + 21000, 1, 'out'], ['rest_far', L + 21000, L + 23000, 0], ['pinch_in2', L + 23000, L + 26000, 1, 'in'], ['rest_end', L + 26000, L + 29000, 0]] },
   };
+}
+
+/** The camera's path of a debug log (a path given on the command line, never copied): the `view` events (and the first `state`'s view) as keys, ms from the first, css px a square,
+ * the middle in squares; and the phases of the path: a move is a run of keys less than `REPLAY_REST_MS` apart, cut where it turns from zooming in to zooming out; a move shorter than
+ * `REPLAY_PHASE_MS` joins the one before; what lies between the moves is a rest. */
+function replayOf(file) {
+  const events = readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)), views = [];
+  for (const ev of events) {
+    const v = ev.k === 'view' ? ev : ev.k === 'state' ? ev.view : null;
+    if (v?.centre_sq && (!views.length || ev.t > views[views.length - 1].t)) views.push({ t: ev.t, s: v.px_per_sq, x: v.centre_sq[0], y: v.centre_sq[1] });
+  }
+  if (views.length < 2) throw new Error(`${file} has no view events`);
+  const keys = views.map(v => ({ ...v, t: v.t - views[0].t })), span = keys[keys.length - 1].t, moves = [];
+  keys.slice(1).forEach((k, i) => {
+    const a = keys[i], last = moves[moves.length - 1], joins = last && last.to === a.t, zoom = Math.log(k.s / a.s);
+    if (k.t - a.t >= REPLAY_REST_MS) return;
+    const kind = Math.abs(zoom) >= REPLAY_ZOOM ? (zoom > 0 ? 'in' : 'out') : joins ? last.kind : 'pan';
+    if (joins && (last.kind === kind || k.t - a.t < REPLAY_PHASE_MS || last.to - last.from < REPLAY_PHASE_MS)) { last.to = k.t; if (last.to - last.from < REPLAY_PHASE_MS) last.kind = kind; }
+    else moves.push({ kind, from: a.t, to: k.t });
+  });
+  const phases = [];
+  let at = 0;
+  moves.forEach((m, i) => {
+    if (m.from - at > 0) phases.push([`rest${i}`, at, m.from, 0]);
+    phases.push([`${m.kind}${i}`, m.from, m.to, 1, m.kind]);
+    at = m.to;
+  });
+  phases.push(['rest_end', at, span + REPLAY_TAIL_MS, 0]);
+  return { keys, span, phases, file };
 }
 
 // ---------------------------------------------------------------- the page's start
@@ -400,6 +512,8 @@ async function main() {
   }
   mkdirSync(join(out, 'shots'), { recursive: true });
   const pageFile = o.page ? resolve(o.page) : null, which = (o.scripts ?? 'a,b,c').split(',').sort((a, b) => (b === 'load') - (a === 'load')), wantShots = o['no-shots'] !== 'yes';
+  const replay = o.replay ? replayOf(resolve(o.replay)) : null;
+  if (which.some(k => k.split(':')[0] === 'o') && !(replay && o.world)) throw new Error('script o needs --replay LOG.jsonl and --world its world (the log\'s worlds/start.bin.gz)');
   const distDir = pageFile ? dirname(pageFile) : join(ROOT, 'web/dist');
 
   // the owner's world
@@ -474,9 +588,9 @@ async function main() {
     for (const spec of which) {
       const [name, at] = spec.split(':'), key = spec.replace(':', '-'), t0 = Date.now();
       const restMpp = at === 'island' ? info.cellM / info.fitS : at === 'mix' ? await be.exec('return window.__dev.mixMpp(0.5, arguments[0])', [+(o.from ?? 1)]) : +(at ?? CLOSE_MPP);
-      const sc = scripts(info, o.hold === 'yes' ? 0 : 1 / PLAY_MONTH_S, restMpp, +(o.settle ?? LOAD_MOST_MS / 1000) * 1000)[name];
+      const sc = scripts(info, o.hold === 'yes' ? 0 : 1 / PLAY_MONTH_S, restMpp, +(o.settle ?? LOAD_MOST_MS / 1000) * 1000, replay)[name];
       if (!sc || !restMpp) throw new Error(`no script ${spec}`);
-      if (!sc.until) await be.exec('window.__dev.view(arguments[0], arguments[1], arguments[2])', [forest.x, forest.y, sc.mpp]);
+      if (!sc.until) await be.exec('window.__dev.view(arguments[0], arguments[1], arguments[2])', [sc.view?.x ?? forest.x, sc.view?.y ?? forest.y, sc.mpp]);
       const settled = sc.until ? false : await waitFor(be, `view ${key} settles`, 'return window.__dev.state()', v => v.settled && v.programs, +(o.settle ?? SETTLE_MOST_MS / 1000) * 1000).then(() => true, () => false);
       if (!sc.until) log(`script ${key}: view ${settled ? 'settled' : 'not settled'} after ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       const sync = []; // the page's clock against this one
@@ -485,7 +599,7 @@ async function main() {
       if (!sc.until) await waitFor(be, 'the check makes its pipelines', 'return window.__dev.warm()', v => v === true, SETTLE_MOST_MS);
       if (sc.play) await be.exec('window.__dev.play(arguments[0])', [sc.play]);
       if (!sc.until && be.record && recording !== false) recording = await be.record.start().then(() => { log('the hub records the screen'); return true; }, e => { summary.recording = `the hub gives no screen recording (${String(e.message).slice(0, 160)}); the pictures are the screenshots and the flagged frames`; log(summary.recording); return false; });
-      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ check: CHECK_EVERY, early, clean: sc.still ? EARLY_CLEAN : 0, redraw: sc.redraw, strokes: sc.strokes, ms: sc.ms, until: sc.until, view: sc.until ? [forest.x, forest.y, sc.mpp] : undefined }]);
+      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ check: CHECK_EVERY, early, clean: sc.still ? EARLY_CLEAN : 0, redraw: sc.redraw, replay: sc.replay, phases: sc.phases, laterMs: LIFT_LATER_MS, strokes: sc.strokes, ms: sc.ms, until: sc.until, view: sc.until ? [forest.x, forest.y, sc.mpp] : undefined }]);
       const startNode = epoch - clock.offset; // when the script began, on this machine's clock
       log(`script ${key} started (${sc.about}); the hub took ${Date.now() - sent} ms to answer`);
       const mine = [];
@@ -502,10 +616,12 @@ async function main() {
       const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, sc.until || early ? sc.ms + 20e3 : 20e3);
       if (sc.play) await be.exec('window.__dev.play(null)');
       if (recording) await be.record.stop().then(b64 => { const mp4 = join(out, `video_${key}.mp4`); writeFileSync(mp4, Buffer.from(b64, 'base64')); videoSheets(out, key, mp4); }, e => log(`the recording of script ${key} was not given: ${String(e.message).slice(0, 160)}`));
+      res.state = await be.exec('return window.__dev.dump()');
+      log(`state at the end of ${key}: ${JSON.stringify(res.state)}`);
       writeFileSync(join(out, `log_${key}.json`), JSON.stringify(res));
       // (The statistics are made from the log's files, `analyse`, so a run can be read again.)
       summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, months: res.months, worstTimerLateMs: res.late, slowSubmits: res.slow.length ? res.slow : undefined, slowLooks: res.looks.length ? res.looks : undefined, programs: res.programs.length ? res.programs : undefined, longTasks: res.long.length ? res.long : undefined,
-        phases: Object.fromEntries(sc.phases.map(([n, a, b, mv]) => [n, { moving: !!mv, from: a, ms: b - a }])), load: sc.until || undefined, shots: mine };
+        phases: Object.fromEntries(sc.phases.map(([n, a, b, mv, kind]) => [n, { moving: !!mv, kind: kind ?? (mv ? 'pan' : 'rest'), from: a, ms: b - a }])), load: sc.until || undefined, shots: mine };
       log(`script ${key}: worst gap ${stats(res.L, [[0, res.ms + 50]]).worstGapMs.toFixed(0)} ms, ${mine.length} screenshots`);
       if (early && (res.checks.some(c => c.bad) || res.plates.some(x => x.bad))) { log('a picture is wrong: the run stops here'); break; }
     }
@@ -523,7 +639,7 @@ async function main() {
 
 /** The names of the columns of the log's `book` (page.mjs `book`): jobs sent by kind (cost.ts `BOOK.jobs`), then ms of composing
  * ms of making programs on the page's thread, then the ms the thread spent making and sending a job of each kind (cost.ts `BOOK.sendMs`), then the work the jobs held (`BOOK.units`), then the ms of the parts of drawing a plate (`BOOK.plateParts`), then what a ground job wrote for the first time (`BOOK.groundFirst`), then the ms of the parts of a draw of the live map's bindings (`BOOK.landParts`), then the frames a plate in hand was refused and why (`BOOK.refused`), then the ms of a month's frame, whole and by parts (`BOOK.month`). */
-const BOOK_COLUMNS = ['plate', 'ground', 'detail', 'readback', 'beat', 'animals', 'compose ms', 'programs ms', 'send plate ms', 'send ground ms', 'send detail ms', 'send readback ms', 'send beat ms', 'send animals ms', 'plate px', 'ground bytes', 'detail bytes', 'beat px', 'animals bytes', 'month squares', 'plate begin ms', 'plate page ms', 'plate ground ms', 'plate cover ms', 'ground first band', 'ground first layer', 'ground first depth', 'land table ms', 'land flows ms', 'land rock ms', 'land wind ms', 'land felling ms', 'land fire ms', 'land under ms', 'plate refused programs', 'plate refused data', 'plate refused begin', 'world frames', 'month steps ms', 'month land ms', 'month tiles ms', 'month cover ms', 'month creatures ms', 'month herds ms', 'month treks ms', 'month cover write ms', 'month flows build ms', 'month flood build ms', 'map draw ms', 'gpu submit ms','frames in flight', 'card behind ms', 'fence age ms', 'frame look ms', 'frame plan ms', 'frame commit ms', 'beat binds ms', 'beat timer ms', 'beat scratch ms', 'beat still ms', 'beat copy ms', 'step table ms', 'step table both ms', 'step cover make ms', 'step cover copy ms', 'step cover lay ms', 'step cover half ms','step takers ms','draw calls','plates instances','members instances','signs instances','cover generations','cover generation bytes','cover generation kinds','land generations','land generation bytes'];
+const BOOK_COLUMNS = ['plate', 'ground', 'detail', 'readback', 'beat', 'animals', 'compose ms', 'programs ms', 'send plate ms', 'send ground ms', 'send detail ms', 'send readback ms', 'send beat ms', 'send animals ms', 'plate px', 'ground bytes', 'detail bytes', 'beat px', 'animals bytes', 'month squares', 'plate begin ms', 'plate page ms', 'plate ground ms', 'plate cover ms', 'ground first tile', 'ground first layer', 'ground first depth', 'land table ms', 'land flows ms', 'land rock ms', 'land wind ms', 'land felling ms', 'land fire ms', 'land under ms', 'plate refused programs', 'plate refused data', 'plate refused begin', 'world frames', 'month steps ms', 'month land ms', 'month tiles ms', 'month cover ms', 'month creatures ms', 'month herds ms', 'month treks ms', 'month cover write ms', 'month flows build ms', 'month flood build ms', 'map draw ms', 'gpu submit ms','frames in flight', 'card behind ms', 'fence age ms', 'frame look ms', 'frame plan ms', 'frame commit ms', 'beat binds ms', 'beat timer ms', 'beat scratch ms', 'beat still ms', 'beat copy ms', 'step table ms', 'step table both ms', 'step cover make ms', 'step cover copy ms', 'step cover lay ms', 'step cover half ms','step takers ms','draw calls','plates instances','members instances','signs instances','cover generations','cover generation bytes','cover generation kinds','land generations','land generation bytes'];
 /** How many wrong plates the report names. */
 const PLATES_NAMED = 6;
 /** How many of the longest frame gaps the report names, each with what the page did between its two frames. */
@@ -553,6 +669,39 @@ function checkOf(checks, size, plates, notCompared) {
   const worst = checks.reduce((w, c) => (!w || c.share > w.share ? c : w), null);
   const badPlates = plates.filter(x => x.bad), steps = plates.filter(x => x.step);
   return { plates: { compared: plates.length, wrong: badPlates.length, steps: steps.length, stepLevels: [...new Set(steps.map(x => x.at.depth))].sort((x, y) => x - y).map(d => { const at = steps.filter(x => x.at.depth === d); return { texelM: at[0].texelM, n: at.length, worst: Math.max(...at.map(x => x.stepShare)) }; }), stepWorst: steps.reduce((w, x) => (!w || x.stepShare > w.stepShare ? x : w), null), worst: plates.reduce((w, x) => (!w || x.share > w.share ? x : w), null), notCompared, list: badPlates.slice(0, PLATES_NAMED) }, size, sampled: checks.length, wrongFrames: wrong.length, worstShare: worst?.share ?? 0, worstLimit: worst?.limit, worstSpread: worst?.spread, wrongSeconds: new Set(wrong.map(c => Math.floor(c.t / 1000))).size, firstWrongS: wrong.length ? wrong[0].t / 1000 : null };
+}
+
+/** What the owner sees, from a script's log `L` and its phases (name, `kind`, `moving`, `from`, `ms`): the frames with a cell `FLAT_LEVELS` levels soft or more (flat), the share of the screen two or more
+ * levels soft, time-weighted, in each phase (a rest counts from `LIFT_SPELL_MOST_S` after its start) against the limit of its kind, the longest spell two or more levels soft from a lift, the most months the
+ * screen is behind the world at rest, and `fails`, a line for each rule broken. Besides: the megapixels of plates drawn a second while plates are wanted, the frames with no job while a plate waits for
+ * ground, and the ground jobs (tiles) a second. */
+function verdictOf(L, phases, steps) {
+  const n = L.t.length, dt = i => (i + 1 < n ? L.t[i + 1] - L.t[i] : 0), most = L.most ?? [], soft2 = i => L.soft[2][i] + L.soft[3][i], col = c => BOOK_COLUMNS.indexOf(c), seconds = (L.t[n - 1] - L.t[0]) / 1000;
+  const flat = most.filter(v => v >= FLAT_LEVELS).length, flatWorst = Math.max(0, ...most), fails = [];
+  const byPhase = Object.entries(phases).map(([name, p]) => {
+    const from = p.from + (p.moving ? 0 : LIFT_SPELL_MOST_S * 1000), to = p.from + p.ms, at = L.t.map((t, i) => i).filter(i => L.t[i] >= from && L.t[i] < to);
+    const time = at.reduce((a, i) => a + dt(i), 0), share = time ? at.reduce((a, i) => a + dt(i) * soft2(i), 0) / time : 0;
+    return { name, kind: p.kind, share, limit: SOFT_SHARE_MOST[p.kind], behind: p.moving ? 0 : Math.max(0, ...at.map(i => (L.behind ?? [])[i] ?? 0)) };
+  });
+  const spells = Object.values(phases).filter(p => p.moving).map(p => { const end = p.from + p.ms, j = L.t.findIndex((t, i) => t >= end && soft2(i) <= SOFT_EPS); return ((j < 0 ? L.t[n - 1] : L.t[j]) - end) / 1000; });
+  const spell = Math.max(0, ...spells), behind = Math.max(0, ...byPhase.map(p => p.behind));
+  if (flat) fails.push(`${flat} frames with a cell ${FLAT_LEVELS} or more levels soft (flat), worst ${flatWorst}`);
+  for (const p of byPhase) if (p.share > Math.max(p.limit, SOFT_EPS)) fails.push(`${p.name}: ${(100 * p.share).toFixed(1)}% of the screen 2 or more levels soft (limit ${100 * p.limit}%)`);
+  if (spell > LIFT_SPELL_MOST_S) fails.push(`${spell.toFixed(1)} s of 2 or more levels soft after a lift (limit ${LIFT_SPELL_MOST_S} s)`);
+  if (behind > BEHIND_MOST) fails.push(`the screen ${behind} months behind the world at rest (limit ${BEHIND_MOST})`);
+  if (steps) fails.push(`${steps} plates with a level step`);
+  const wanted = i => (L.why[i] ?? '').includes('plates not current'), wantedS = L.t.reduce((a, t, i) => a + (wanted(i) ? dt(i) : 0), 0) / 1000;
+  const mp = L.t.reduce((a, t, i) => a + (wanted(i) && i + 1 < n ? L.mp[i + 1] - L.mp[i] : 0), 0), waiting = L.t.map((t, i) => i).filter(i => i > 0 && L.gwait?.[i] > 0);
+  return { flat, flatWorst, byPhase, spell, behind, fails, wantedS, mpPerS: wantedS ? mp / wantedS : null, waitingFrames: waiting.length, waitingNoJob: waiting.filter(i => L.jobs[i] === L.jobs[i - 1]).length,
+    tilesPerS: seconds > 0 && L.book?.length ? (L.book[n - 1][col('ground')] - L.book[0][col('ground')]) / seconds : null };
+}
+
+/** The verdict of the load script from its log: it fails where the page never settled, or never had every pixel sharp, in the time given. */
+function loadVerdictOf(L, loadMs) {
+  const sharp = L.t.findIndex((t, i) => L.unc[i] === 0 && L.soft[0][i] >= SHARP_SHARE), fails = [];
+  if (sharp < 0) fails.push(`the view was never all sharp in ${(L.t[L.t.length - 1] / 1000).toFixed(0)} s (the last frame ${(100 * (1 - L.soft[0][L.t.length - 1])).toFixed(0)}% of the screen soft)`);
+  if (!loadMs.didSettle) fails.push(`the page did not settle in ${(loadMs.settled / 1000).toFixed(0)} s`);
+  return { fails };
 }
 
 /** Each moving phase (a gesture) of a script: the seconds from the fingers' lift to the first frame with every pixel sharp (null: none before the log's end), and from its start to
@@ -609,6 +758,7 @@ function analyse(out, summary) {
     for (const p of phases) Object.assign(p, stats(L, [range(p)]));
     sc.worstGaps = worstGaps(L);
     sc.gestures = gesturesOf(L, sc.phases);
+    sc.verdict = sc.load ? loadVerdictOf(L, sc.loadMs) : verdictOf(L, sc.phases, sc.check.plates.steps);
   }
   const info = summary.info, shots = summary.shots ?? [], vp = summary.viewport ?? (summary.calib ? viewportIn(summary.calib) : null);
   summary.viewport = vp;
@@ -646,7 +796,9 @@ function analyse(out, summary) {
     for (const s of sc.slowLooks ?? []) lines.push(`  slow look at the fences ${f(s.ms, 0)} ms at ${f(s.at, 0)}; ${s.flight} fences open`);
     for (const s of sc.slowSubmits ?? []) lines.push(`  slow submit ${f(s.ms, 0)} ms at ${f(s.at, 0)}: drew ${s.drew.join(', ') || 'none'}; ${s.calls} draw calls, instances ${Object.entries(s.instances).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}; ${s.flight} frames in flight; textures made in it: ${s.made.join(', ') || 'none'}; first bound without a touch: ${s.first.join(', ') || 'none'}`);
     if (sc.longTasks) lines.push(`  long tasks: ${sc.longTasks.length}, longest ${f(Math.max(...sc.longTasks.map(x => x[1])), 0)} ms`);
-    const c = sc.check;
+    const c = sc.check, v = sc.verdict;
+    if (v?.byPhase) lines.push(`  verdict: ${v.fails.length ? 'FAIL' : 'PASS'}; flat frames ${v.flat} (most levels soft ${v.flatWorst}); 2 or more levels soft by phase ${v.byPhase.map(p => `${p.name} ${f(100 * p.share)}% (limit ${100 * p.limit}%)`).join(', ')}; longest spell after a lift ${f(v.spell)} s (limit ${LIFT_SPELL_MOST_S}); screen behind the world at rest at most ${v.behind} months (limit ${BEHIND_MOST})`);
+    if (v?.byPhase) lines.push(`  plates: ${v.mpPerS === null ? 'none wanted' : `${f(v.mpPerS, 2)} MP/s drawn while plates were wanted (${f(v.wantedS)} s)`}; frames with no job while a plate waits for ground ${v.waitingNoJob} of ${v.waitingFrames}; ground jobs (tiles) a second ${f(v.tilesPerS)}`);
     lines.push(`  picture check (${c.size ? c.size.join('x') : '?'} small pixels): ${c.sampled} frames, ${c.wrongFrames} wrong, worst ${f(100 * c.worstShare)}% of pixels, ${c.wrongSeconds} s with a wrong frame (limit there ${f(100 * (c.worstLimit ?? 0))}%; raw difference of its pixels, of 255, half/90%/99% at most ${(c.worstSpread ?? []).join('/')})${c.firstWrongS === null ? '' : `, the first at ${f(c.firstWrongS)} s`}`);
     const lv = c.plates, where = x => `plate ${x.at.depth}/${x.at.x}/${x.at.y} (${x.texelM.toPrecision(3)} m a texel)`, plate = x => `${where(x)} of version ${x.version} (parent ${x.parentVersion}): ${f(100 * x.share)}% of texels wrong`;
     lines.push(`  level check: ${lv.compared} plates compared with their parents, ${lv.wrong} wrong${lv.worst ? `, worst ${plate(lv.worst)}, raw difference at most ${lv.worst.spread.join('/')}` : ''}; not compared: ${Object.entries(lv.notCompared).map(([k, n]) => `${k} ${n}`).join(', ')}`);
@@ -659,7 +811,10 @@ function analyse(out, summary) {
   const sampled = sum(c => c.sampled), wrong = sum(c => c.wrongFrames) + sum(c => c.plates.wrong), uncovered = all.reduce((n, p) => n + p.framesUncovered, 0);
   lines.push('', `frames with uncovered pixels: ${uncovered} of ${all.reduce((n, p) => n + p.frames, 0)} (must be 0)`);
   const errors = [...[...(summary.pageErrors ?? []), ...Object.entries(summary.scripts).flatMap(([k, sc]) => sc.dropped.map(d => `${k}: the log left out ${d}, which is no plain data`))].reduce((m, e) => m.set(e, (m.get(e) ?? 0) + 1), new Map())];
-  lines.unshift(!sampled ? 'FAIL: the picture check made no sample' : `${wrong || uncovered || errors.length ? 'FAIL' : 'PASS'}: ${wrong} of ${sampled + sum(c => c.plates.compared)} checks (frames and plates) were wrong (worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels; ${sum(c => c.wrongSeconds)} s with a wrong frame); ${uncovered} frames with uncovered pixels; ${errors.length ? `${errors.reduce((n, [, k]) => n + k, 0)} page errors` : 'no page errors'}`, '');
+  const reasons = [...(!sampled ? ['the picture check made no sample'] : []), ...(wrong ? [`${wrong} of ${sampled + sum(c => c.plates.compared)} checks (frames and plates) wrong, worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels, ${sum(c => c.wrongSeconds)} s with a wrong frame`] : []),
+    ...(uncovered ? [`${uncovered} frames with uncovered pixels`] : []), ...(errors.length ? [`${errors.reduce((n, [, k]) => n + k, 0)} page errors`] : []),
+    ...Object.entries(summary.scripts).flatMap(([key, sc]) => sc.verdict.fails.map(x => `${key}: ${x}`))];
+  lines.unshift(reasons.length ? `FAIL: ${reasons.join('; ')}` : `PASS: no rule broken (${sampled} frames and ${sum(c => c.plates.compared)} plates checked, worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels)`, '');
   if (errors.length) lines.push('', `page errors: ${errors.map(([m, n]) => `${m} (${n} times)`).join(' | ')}`);
   writeFileSync(join(out, 'report.txt'), lines.join('\n') + '\n');
   console.log(lines.join('\n'));

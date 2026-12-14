@@ -104,7 +104,7 @@ function card() {
   Object.assign(c, { texture: () => { c.made++; return { w: 1, h: 1 }; }, write: () => {}, writeBox: (_t, _d, [, , w, h]) => { c.bytes += 16 * w * h; }, drop: () => {}, ready: () => true, warm: () => { c.warms++; } });
   return c;
 }
-const frame = (gpu, ox, oy, s) => ({ gpu, ox, oy, s, d: 1, w: 400, h: 400, map: { w: 32, h: 32, cellM: 2000 }, layerView: false, moment: layer.between.live(), waiting: [], binds: {} });
+const frame = (gpu, ox, oy, s) => ({ gpu, ox, oy, s, d: 1, w: 400, h: 400, map: { w: 32, h: 32, cellM: 2000 }, layerView: false, moment: layer.between.now(), waiting: [], binds: {} });
 
 test('a pan and a zoom send no bytes and make no texture and draw once; only the rows of lines that change are sent', () => {
   const { Lines, between, AnimalView } = layer, look = new AnimalView(), gpu = card();

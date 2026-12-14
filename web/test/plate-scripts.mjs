@@ -20,6 +20,16 @@ function flung(t) { const u = Math.min(t, 1); return u <= 0.4 ? 2500 * u : 1000 
 const pan = (s, from, dx, dy, screen = () => ({})) => ({
   frames: FPS, rest: FPS, at: f => { const d = flung(f / FPS) / s, n = Math.hypot(dx, dy); return { cx: from[0] + (d * dx) / n, cy: from[1] + (d * dy) / n, s, ...PHONE, ...screen(f) }; },
 });
+/** `cycles` of a pan of `moveFrames` then a rest of `restFrames`, each pan from further along the same line, a month every 10 s from the second: the rests are too short to draw a view whole and a month in. */
+const MONTH_FRAMES = 10 * FPS;
+function rhythm(s, from, cycles, moveFrames, restFrames) {
+  const span = moveFrames + restFrames, frames = cycles * span;
+  const events = Object.fromEntries(Array.from({ length: Math.floor(frames / MONTH_FRAMES) }, (_, k) => [FPS + k * MONTH_FRAMES, 'version']));
+  return {
+    frames, rest: 3 * FPS, events,
+    at: f => { const k = Math.min(Math.floor(f / span), cycles - 1), u = Math.min(f - k * span, moveFrames) / FPS, d = (k * flung(moveFrames / FPS) + flung(u)) / s; return { cx: from[0] + d * FLING[0], cy: from[1] + d * FLING[1], s, ...PHONE }; },
+  };
+}
 const lerpPose = (a, b, e) => ({ cx: a.cx + (b.cx - a.cx) * e, cy: a.cy + (b.cy - a.cy) * e, s: Math.exp(Math.log(a.s) + (Math.log(b.s) - Math.log(a.s)) * e), ...PHONE });
 
 /** The scenarios, for a map of `size` squares whose close views stand at `at` (squares): a name, whether the map is a globe, its frames, the poses and the events. */
@@ -35,6 +45,10 @@ export function scenarios(size, at = [size * 0.4, size * 0.5]) {
     { name: 'rotation in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING, swap) },
     { name: 'pan over the seam', globe: true, ...pan(SEAM_S, [size - 0.3, size / 2], 1, 0.2) },
     { name: 'world change in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: { [WORLD_CHANGE_AT]: 'version' } },
+    { name: 'months in a pan and at rest', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: { [WORLD_CHANGE_AT]: 'version', [LOST_AT + 40]: 'version', [LOST_AT + 50]: 'version' } },
+    { name: 'a month in a pan and a long rest', ...pan(CLOSE, [close.cx, close.cy], ...FLING), rest: 4 * FPS, events: { [WORLD_CHANGE_AT]: 'version' } },
+    { name: 'a month every sixth of a second', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: Object.fromEntries(Array.from({ length: 20 }, (_, k) => [5 + 10 * k, 'version'])) },
+    { name: 'the owner\'s rhythm: a pan, a short rest, again, a month every 10 s', ...rhythm(CLOSE, [close.cx, close.cy], 8, 120, 84) },
     { name: 'lost context in a pan', ...pan(CLOSE, [close.cx, close.cy], ...FLING), events: { [LOST_AT]: 'lost' } },
   ];
 }

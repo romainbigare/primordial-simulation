@@ -12,8 +12,8 @@ const PAGE_SHAPES = 8;
 export interface TileTextures { atlas: Texture; areas: Texture; others: Texture; pages: Texture; page: Page; tiles: Texture }
 
 export class TileUpload {
-  /** Tiles come, not yet whole on the GPU, with the rows of each already sent. */
-  private come: { layer: number; data: Uint16Array; rows: number }[] = [];
+  /** Tiles come, not yet on the GPU, in the order they came. */
+  private come: { layer: number; data: Uint16Array }[] = [];
   /** Of each layer: its tile's depth, column and row; then whether it is made of the samples the preview
    * of edits is drawn over. */
   private numbers = new Float32Array(2 * 4 * MOST_TILES);
@@ -35,7 +35,7 @@ export class TileUpload {
   /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers (`k`: the tile kept on the layer;
    * `previewed`: the version the preview of edits is drawn over). */
   send(layer: number, data: Uint16Array, k: Kept | undefined, previewed: number): void {
-    this.come.push({ layer, data, rows: 0 });
+    this.come.push({ layer, data });
     if (k) {
       this.numbers.set([k.depth, k.x, k.y], 4 * layer);
       this.numbers[4 * (MOST_TILES + layer)] = +(k.version === previewed);
@@ -82,27 +82,23 @@ export class TileUpload {
     this.written++;
   }
 
-  /** Send the tiles that came to `gpu` (their three planes, in bands of rows, then the layers' numbers) of one tile, up to `limit` bytes, a row at
-   * least: a tile larger than that goes up over several jobs and is on the card (`waits`) only when its last row is. The bytes sent. */
-  sendBands(gpu: Gpu, limit: number): number {
-    if (!this.come.length) return 0;
+  /** Send the tile that came first to `gpu`: its three planes, one write each, then the layers' numbers; one job, whatever its size. The bytes sent (0: none came). */
+  sendTile(gpu: Gpu): number {
+    const c = this.come.shift();
+    if (!c) return 0;
     this.make(gpu);
-    const side = this.meta.size + 2 * this.meta.gutter, perRow = side * (PLANE_A + PLANE_B + PLANE_C) * 2, planes = [[this.atlas!, 0, PLANE_A], [this.areas!, PLANE_A, PLANE_B], [this.others!, PLANE_A + PLANE_B, PLANE_C]] as const;
-    const c = this.come[0];
-    if (c.rows === 0) this.noteFirst(c.layer);
-    const rows = Math.min(side - c.rows, Math.max(1, Math.floor(limit / perRow)));
-    for (const [t, first, width] of planes) gpu.writeBox(t, c.data.subarray(first * side * side + c.rows * side * width, first * side * side + (c.rows + rows) * side * width), [0, c.rows, side, rows], 0, c.layer);
-    c.rows += rows;
-    if (c.rows === side) this.come.shift();
+    this.noteFirst(c.layer);
+    const side = this.meta.size + 2 * this.meta.gutter, planes = [[this.atlas!, 0, PLANE_A], [this.areas!, PLANE_A, PLANE_B], [this.others!, PLANE_A + PLANE_B, PLANE_C]] as const;
+    for (const [t, first, width] of planes) gpu.writeBox(t, c.data.subarray(first * side * side, (first + width) * side * side), [0, 0, side, side], 0, c.layer);
     this.written++;
     this.sendNumbers(gpu);
-    return rows * perRow;
+    return c.data.byteLength;
   }
 
-  /** A tile's first band goes to `layer`: the book counts it, and the layer and the depth where they were not written before. */
+  /** A tile goes to `layer`: the book counts it, and the layer and the depth where they were not written before. */
   private noteFirst(layer: number): void {
     const depth = this.numbers[4 * layer];
-    spend(BOOK.groundFirst.band, 1);
+    spend(BOOK.groundFirst.tile, 1);
     if (!this.wroteLayers.has(layer)) { this.wroteLayers.add(layer); spend(BOOK.groundFirst.layer, 1); }
     if (!this.wroteDepths.has(depth)) { this.wroteDepths.add(depth); spend(BOOK.groundFirst.depth, 1); }
   }

@@ -101,7 +101,7 @@ export class Lines implements LiveLayer {
     const [west, north, east, south] = this.held!;
     const keep = this.all.map((_, i) => i).filter(i => { const b = this.boxes[i]; return b[2] >= west && b[0] <= east && b[3] >= north && b[1] <= south; });
     this.onList = keep.map(i => this.all[i]);
-    this.list.replace(this.onList, between.live().ms / 1000);
+    this.list.replace(this.onList, between.now().ms / 1000);
     this.wake();
   }
 

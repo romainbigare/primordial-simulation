@@ -1,20 +1,20 @@
-// How much work one GPU job holds: every job the map sends (plate rows, the light of moving water, ground tiles, detail layers)
+// How much work one GPU job holds: every job the map sends that has a size to choose (plate rows, the light of moving water, detail layers, the animals' sprites)
 // is sized by one rule, in the unit of its work (pixels drawn, bytes sent). A job holds what its target time allows at a fixed cost
 // for a unit of its work, times the share of that the card has shown it can do: a job that ran over its target halves the share,
 // and each job in time brings it back toward the whole.
 import { PLATE_SIDE } from './plate-grid';
 
 /** What a job's work is counted in. */
-export type Work = 'plate' | 'beat' | 'ground' | 'detail' | 'animals';
+export type Work = 'plate' | 'beat' | 'detail' | 'animals';
 
 /** The target time of a job while the view moves, ms: a quarter of a frame, so the frame composed behind it is late by little and a touch is answered within a frame. */
 const TARGET_MOVING_MS = 4;
 /** The target time of a job at rest, ms: more than half a frame, since nothing moves to be late; a larger job costs fewer fences and uploads. */
 const TARGET_REST_MS = 10;
-/** The ms a unit of each work is thought to cost on a phone: 100 ms a megapixel of plates drawn or lit (the plate jobs of the phone's logs hold 50 000 to 130 000 pixels in 10 ms) and 4 ms a megabyte sent. */
-const COST_MS: Record<Work, number> = { plate: 1e-4, beat: 1e-4, ground: 4e-6, detail: 4e-6, animals: 4e-6 };
+/** The ms a unit of each work is thought to cost on a phone: 100 ms a megapixel of plates drawn or lit (the plate jobs of the phone's logs hold 50 000 to 130 000 pixels in 10 ms) and 4 ms a megabyte sent. (A ground tile is one job of its own size: map-jobs.ts `sendUpload`.) */
+const COST_MS: Record<Work, number> = { plate: 1e-4, beat: 1e-4, detail: 4e-6, animals: 4e-6 };
 /** The smallest job of each work, in its unit: 8 rows of a plate, one plate lit (pixels) and 64 KiB (bytes), so a slow card still moves. */
-const FLOOR: Record<Work, number> = { plate: 8 * PLATE_SIDE, beat: PLATE_SIDE ** 2, ground: 65536, detail: 65536, animals: 65536 };
+const FLOOR: Record<Work, number> = { plate: 8 * PLATE_SIDE, beat: PLATE_SIDE ** 2, detail: 65536, animals: 65536 };
 /** A job that took more than this many targets is an overrun: the share of the card's cost that the next jobs of its work hold is halved. */
 const OVERRUN = 2;
 /** The least share a work holds to: a card that overruns at the floor does not make the estimate of a screenful of plates unbounded. */

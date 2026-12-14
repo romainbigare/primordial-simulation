@@ -95,7 +95,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   if (st.land && st.layer && !cover) return false;
   Object.assign(d, { xs: copiesAt(st, cam, k), cam, k, moment, cover, land: landGen, trees: null, water: null });
   d.decisions.length = 0; d.copies.length = 0;
-  const stamp = st.store.slot(d.slot)?.used ?? 0, [x0, y0, x1, y1] = squaresOfPlate(g, d.at);
+  const stamp = st.frames, [x0, y0, x1, y1] = squaresOfPlate(g, d.at);
   arrays.release(d.slot);
   st.beat.release(d.slot);
   gpu.begin();

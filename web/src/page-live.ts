@@ -128,8 +128,6 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     error: text => { page.playing = false; syncUi(); fail(text); },
   });
   boot.wait('start', BOOT_MS.start);
-  // (While its first years grow behind the loading screen, the world does not wait for the map to draw its frames.)
-  l.drawn = () => (page.growing ? Promise.resolve() : map.shown());
   l.policy = { held: () => holds.has() || page.growing, busy: () => map.handBusy(), every: () => (effectiveGear() > 0 ? map.screenMs / FRAME_CARD_SHARE : 0) };
   setMode(true);
   say('Making the world…');
