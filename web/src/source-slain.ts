@@ -38,6 +38,15 @@ export function decayOf(b: Body, worldS: number): number {
   return Math.min(Math.max((days - WHOLE_DAYS) / (GONE_DAYS - WHOLE_DAYS), 0), 1);
 }
 
+/** A body that lands in water sinks, flat and dull, and is gone this many s after it landed. */
+const SINK_S = 2;
+
+/** How far body `b` has sunk at the scene time `now` (ms), 0 (afloat, or not a body that sinks) to 1 (gone): a thrown body that lands in water decays over `SINK_S` s from its landing. */
+export function sunkOf(b: Body, now: number): number {
+  const f = b.flight;
+  return b.sinks && f ? Math.min(Math.max((now - (f.t0 + f.seconds * 1000)) / (SINK_S * 1000), 0), 1) : 0;
+}
+
 /** Where body `b` lies at `now` (scene ms): its place and how it lies, drifted as far as it has gone. */
 export function laid(b: Body, now: number): { x: number; y: number; angle: number } {
   const d = b.drift;
@@ -73,7 +82,7 @@ export function bodyKey(b: Body, at: KeyTime, d: DeadKey, out: Float32Array): nu
   d.t0 = nowS + wait; d.t1 = d.t0 + left;
   d.angle = flying ? b.angle - yaw * (1 - air!.u) : place.angle; d.turn = flying ? (yaw * (1 - air!.u)) / left : (to.angle - place.angle) / step;
   d.z0 = flying ? air!.z : 0; d.vz = flying ? riseOf(air!.z, left) : 0; d.roll = flying ? (2 * Math.PI * rolls * (1 - air!.u)) / left : 0;
-  d.animal = b.ent; d.lengthM = b.len; d.cause = CAUSE[b.cause]; d.decay = decayOf(b, worldS); d.bornS = nowS - (now - b.born) / 1000 / rate; d.draw = b.seed;
+  d.animal = b.ent; d.lengthM = b.len; d.cause = CAUSE[b.cause]; d.decay = Math.max(decayOf(b, worldS), sunkOf(b, now)); d.bornS = nowS - (now - b.born) / 1000 / rate; d.draw = b.seed;
   d.leaf = b.look === 'tree' ? b.leaf : null;
   return packDead(out, d, at.cellM, nowS) - (drifting ? (1 - DRIFT_REMAKE) * step : 0);
 }

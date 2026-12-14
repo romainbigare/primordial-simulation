@@ -11,9 +11,9 @@ export const KILL_STREAM: Record<Cause, number> = { broken: 0, flame: 1, drowned
 /** A body: its id (the layer's, source-slain.ts), where it lay, m from the map's north-west corner (`drift`: where it started), what it is (`look`: the animal it is, the
  * library's index, or a tree, `ent` then the tree's sprite, sprites.wgsl) and its length, m (a tree's height), the way it lies (radians clockwise from north: a tree's
  * crown lies that way), how it died, when it appeared (scene clock, ms: the moment a fire's front reached it, else the one it was made at) and the world's
- * time then (s), the stroke it belongs to, and a draw of its own (0..1). A tree's leaves are the colour `leaf` (linear). A drowned body drifts to where the flood
+ * time then (s), the stroke it belongs to, and a draw of its own (0..1). A tree's leaves are the colour `leaf` (linear). A thrown body that lands in water (`sinks`) sinks: from its landing it decays to gone over `SINK_S` s (source-slain.ts `bodyKey`), so it never lies on the water. A drowned body drifts to where the flood
  * laid the dead (`Drift`) until the world steps (`frozen`: the share of its drift it had made); a thrown one flies to where it lies (`Flight`). */
-export interface Body { id: number; x: number; y: number; ent: number; len: number; angle: number; cause: Cause; born: number; worldS: number; stroke: number; seed: number; drift: Drift | null; frozen: number | null; flight: Flight | null; look: 'animal' | 'tree'; leaf: [number, number, number] }
+export interface Body { id: number; x: number; y: number; ent: number; len: number; angle: number; cause: Cause; born: number; worldS: number; stroke: number; seed: number; drift: Drift | null; frozen: number | null; flight: Flight | null; look: 'animal' | 'tree'; leaf: [number, number, number]; sinks: boolean }
 /** How a thrown body flies: from (`x0`, `y0`) to (`x1`, `y1`), m from the map's corner, starting at `t0` (scene clock, ms) and landing `seconds` (scene s) later, the
  * height it reaches, m (the arc is a parabola: `apexM` is 4 u (1 - u) of it at u of the way), and the turns it makes about its middle (a whole number of them roll its
  * picture, the rest turn it about the vertical: it lands lying the way `Body.angle` says). The body stands at (`x0`, `y0`) before `t0`, lies at (`x1`, `y1`) from the landing. */

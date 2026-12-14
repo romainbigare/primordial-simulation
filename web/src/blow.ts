@@ -118,7 +118,7 @@ export class Blow {
 
   /** A body crushed where it stood. */
   private crushed(v: Victim, stroke: number, seed: number): BlowBody {
-    return { cell: v.cell, group: v.group, root: v.root, x: v.x, y: v.y, ent: v.ent, len: v.len, angle: v.heading, cause: 'crushed', stroke, seed, flight: null, look: 'animal' };
+    return { cell: v.cell, group: v.group, root: v.root, x: v.x, y: v.y, ent: v.ent, len: v.len, angle: v.heading, cause: 'crushed', sinks: false, stroke, seed, flight: null, look: 'animal' };
   }
 
   /** The fingertip meets the strip at `t`: its members and trees are thrown, each in the fan, the core scrapes the ground and kills
@@ -138,12 +138,12 @@ export class Blow {
     };
     const dead = victims.map((v, i) => thrown(v.x, v.y, v.len, i));
     const bodies: BlowBody[] = victims.map((v, i): BlowBody => ({
-      cell: v.cell, group: v.group, root: v.root, x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: dead[i].wet ? 'drowned' : 'broken', stroke: m.stroke, seed: dead[i].draw,
+      cell: v.cell, group: v.group, root: v.root, x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: 'broken', sinks: dead[i].wet, stroke: m.stroke, seed: dead[i].draw,
       flight: flightOf([v.x, v.y], dead[i].to, dead[i].leaves, TURNS_ANIMAL), look: 'animal',
     }));
     trees.forEach((tr, i) => {
       const f = thrown(tr.x, tr.y, tr.heightM, victims.length + i);
-      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: 0, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: f.wet ? 'drowned' : 'broken', stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
+      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: 0, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: 'broken', sinks: f.wet, stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
     });
     ports.lay(bodies);
     const heap: Point = [(from[0] + m.way[0] * m.throwM * 0.78) / sq, (from[1] + m.way[1] * m.throwM * 0.78) / sq];
@@ -152,7 +152,7 @@ export class Blow {
       victims: victims.map((v, i) => ({ cell: v.cell, group: v.group, members: 1, lies: [dead[i].to[0] / sq, dead[i].to[1] / sq] as Point })), to: trees.length ? heap : null,
     });
     this.events.add({ kind: 'clods', stroke: m.stroke, at: [shape.x / sq, shape.y / sq], t0S: t, lifeS: GUST_LIFE_S, size: FINGER_M / 2, seed: m.seed, a: shape.turn, b: sweepM / 2, c: m.throwM });
-    const wetOf = (b: BlowBody) => b.cause === 'drowned';
+    const wetOf = (b: BlowBody) => b.sinks;
     // (A body that falls in water makes a splash, whatever its size; on land only the large ones thud.)
     const falls = bodies.filter(b => b.flight && (wetOf(b) || b.len >= THUD_LEAST_M)).sort((a, b) => b.len - a.len).slice(0, THUDS_MOST);
     for (const b of falls) this.air.launch({ is: 'thud', stroke: m.stroke, seed: b.seed, at: [b.x / sq, b.y / sq], sizeM: b.len, wet: wetOf(b) }, b.flight!.t0 + b.flight!.seconds);

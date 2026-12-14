@@ -22,7 +22,7 @@ export interface Flight { x0: number; y0: number; x1: number; y1: number; t0: nu
  * animal, the group of the member it stands for (`Slain`'s cell, group and starting kind), which the core's record bears out. */
 export interface BlowBody {
   cell: number; group: number; root: number;
-  x: number; y: number; ent: number; len: number; angle: number; cause: 'crushed' | 'broken' | 'drowned'; stroke: number; seed: number;
+  x: number; y: number; ent: number; len: number; angle: number; cause: 'crushed' | 'broken'; sinks: boolean; stroke: number; seed: number;
   flight: Flight | null; look: 'animal' | 'tree';
 }
 

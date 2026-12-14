@@ -131,7 +131,16 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
   if (off === 'jolt') await page.evaluate(() => { window.__ew.god.shake = () => [0, 0]; });
   const origin = await nowOf(page);
   await holdAt(page, origin);
-  await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
+  // `scene.sink`: no stroke; one thrown body (a deer of `len` m) flies from `from` to `to` (squares, `to` in water) from 0.3 s on, with its splash, as a flick lays one.
+  if (scene.sink) {
+    await page.evaluate(sink => {
+      const e = window.__ew, sq = e.god.page.squareM(), ms = e.scene.ms() + 300, seconds = 1.2, to = sink.to.map(v => v * sq), from = sink.from.map(v => v * sq);
+      e.slainSource.kept.push({ id: 900001, x: to[0], y: to[1], ent: sink.ent, len: sink.len, angle: 1, cause: 'broken', born: ms - 800, worldS: e.walkSource.last?.worldS ?? 0, stroke: 900001, seed: 0.3, drift: null, frozen: null,
+        flight: { x0: from[0], y0: from[1], x1: to[0], y1: to[1], t0: ms, seconds, apexM: 6, turns: 1.5 }, look: 'animal', leaf: [0, 0, 0], sinks: true });
+      const real = (ms + 1000 * seconds) / 1000;
+      e.god.fx.events.add({ kind: 'clods', stroke: 900001, at: sink.to, t0S: real, lifeS: 2.2, size: sink.len / 2, seed: 7, a: 0, b: 0, c: -1 });
+    }, scene.sink);
+  } else await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
   // A swipe is the hand moving on from the press (`scene.swipe`: the css px it moves by east and south and the ms it takes) in `SWIPE_STEPS` moves, the clock held at each.
   if (scene.swipe) {
     const px = await page.evaluate(() => window.__ew.god.view.drawnAt[2]);
@@ -141,7 +150,7 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
     }
   }
   const out = [], items = [];
-  let ended = false;
+  let ended = !!scene.sink;
   const take = async (label, ms, dt, paired = false) => {
     const k = out.length, name = `frame_${String(k).padStart(2, '0')}`, file = join(dir, `${name}.png`), t0 = Date.now();
     const png = await frame(page, ms, file, say, scene.loop);

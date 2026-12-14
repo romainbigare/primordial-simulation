@@ -69,7 +69,7 @@ export function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[])
 function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke: number; need: number }, found: { p: Place | null; v: Vanished }[]): Body[] {
   const { rec, stroke } = plan;
   const body = (p: Place, v: Vanished, angle: number, x: number, y: number, born: number | null): Body => ({
-    id: 0, x, y, ent: p.ent, len: p.len, angle, cause: rec.cause, born: born ?? ctx.now, worldS: ctx.worldS, stroke, seed: unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 9), drift: null, frozen: null, flight: null, look: 'animal', leaf: [0, 0, 0],
+    id: 0, x, y, ent: p.ent, len: p.len, angle, cause: rec.cause, born: born ?? ctx.now, worldS: ctx.worldS, stroke, seed: unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 9), drift: null, frozen: null, flight: null, look: 'animal', leaf: [0, 0, 0], sinks: false,
   });
   const turn = (v: Vanished) => 2 * Math.PI * unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 3);
   const placed = found.filter((f): f is { p: Place; v: Vanished } => f.p !== null);

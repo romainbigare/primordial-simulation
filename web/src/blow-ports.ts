@@ -16,7 +16,7 @@ export function blowPorts(walk: WalkSource, slain: SlainSource): BlowPorts {
     const f = b.flight, launched = f ? scene.of(1000 * f.t0) : scene.ms();
     return {
       id: 0, x: b.x, y: b.y, ent: b.ent, len: b.len, angle: b.angle, cause: b.cause, born: launched - (f ? FLIGHT_LEAD_S : 0) * 1000, worldS: walk.last?.worldS ?? 0,
-      stroke: b.stroke, seed: (b.seed & 0xffff) / 0x10000, drift: null, frozen: null, flight: f && { ...f, t0: launched }, look: b.look, leaf: NO_LEAF,
+      stroke: b.stroke, seed: (b.seed & 0xffff) / 0x10000, drift: null, frozen: null, flight: f && { ...f, t0: launched }, look: b.look, leaf: NO_LEAF, sinks: b.sinks,
     };
   };
   return {

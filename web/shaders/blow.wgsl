@@ -200,22 +200,49 @@ fn ball(p: vec2f, g: vec2f, z: f32, rc: f32, spin: f32, r2: f32, r3: f32, r4: f3
   let sp = p - (g + SHADOW_RUN * z * vec2f(1.0, 1.0));
   let sh = length(sp / vec2f(1.15, 0.8)) / (rc * (1.0 + 0.04 * z));
   out.shadow = (1.0 - ease(0.7, 1.2 + e / rc, sh)) * 0.55 * gone * (1.0 - 0.5 * ease(0.0, 8.0, z)) * select(1.0, 0.3, wet);
-  // The lump: a rough ball, turning.
+  // The lump: of earth a chunk of torn turf (grass over soil, thick), of water a drop. Its outline is a ragged blob turning about its middle.
   let rel = p - (g - vec2f(0.0, MAP_VIEW_K * z));
-  if (length(rel) > 1.7 * rc + 2.0 * e) { return out; }
+  let th = select(0.55 * rc, 0.0, wet);
+  if (length(rel - vec2f(0.0, 0.5 * th)) > 1.7 * rc + th + 2.0 * e) { return out; }
   let l = rot(rel, -spin) / rc;
   let phi = atan2(l.y, l.x);
   let shape = 1.0 + 0.22 * sin(3.0 * phi + 6.0 * r2) + 0.14 * sin(5.0 * phi + 9.0 * r3) + 0.08 * sin(9.0 * phi + 4.0 * r4);
   let rr = length(l) / shape;
-  if (rr > 1.0 + e / rc) { return out; }
   let nz = noise(l * 3.0 + vec2f(f32(seed % 31), f32(i)), NOISE_K + 5);
-  let h = sqrt(max(1.0 - rr * rr, 0.02)) + 0.18 * nz.x;
-  let nrm = normalize(vec3f(-rot(l, spin) / max(h + 0.4, 0.4) * 0.9 - 0.25 * rot(nz.yz, spin), 1.0));
-  let turf = step(r2, 0.35) * ease(-0.2, 0.6, nrm.y * -1.0 + 0.3 * nz.x);
-  let earth = mix(SOIL_RGB * (0.75 + 0.5 * (0.5 + 0.5 * nz.x)), TURF_RGB * (0.8 + 0.5 * nz.x), turf);
-  let albedo = select(earth, WATER_RGB, wet);
-  let a = (1.0 - ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr)) * gone * select(1.0, 0.7, wet);
-  out.cover = vec4f(lit(albedo, nrm) * a, a);
+  if (wet) {
+    if (rr > 1.0 + e / rc) { return out; }
+    let h = sqrt(max(1.0 - rr * rr, 0.02)) + 0.18 * nz.x;
+    let nrm = normalize(vec3f(-rot(l, spin) / max(h + 0.4, 0.4) * 0.9 - 0.25 * rot(nz.yz, spin), 1.0));
+    let a = (1.0 - ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr)) * gone * 0.7;
+    out.cover = vec4f(lit(WATER_RGB, nrm) * a, a);
+    return out;
+  }
+  // (The chunk's top is grass while it lies or flies turf up, soil and roots when it has tumbled over; its south side is the thickness, in the shade of the sun in the north-west.)
+  let up = select(select(1.0, -1.0, r4 < 0.3), cos(spin * 0.7 + 6.0 * r3), z > 0.05);
+  let low = rel - vec2f(0.0, th);
+  let rr_low = length(rot(low, -spin) / rc) / shape;
+  let edge = ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr);
+  let edge_low = ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr_low);
+  let top = 1.0 - edge;
+  let side = (1.0 - edge_low) * (1.0 - top);
+  var rgb = vec3f(0.0);
+  var a = 0.0;
+  if (top > 0.0) {
+    let h = sqrt(max(1.0 - rr * rr, 0.0)) * 0.5 + 0.2 * nz.x;
+    let nrm = normalize(vec3f(-rot(l, spin) * 0.35 - 0.3 * rot(nz.yz, spin), 1.0));
+    let blades = 0.8 + 0.5 * nz.x + 0.25 * noise(l * 11.0, NOISE_K + 8).x;
+    let grass = mix(TURF_RGB * blades, SOIL_RGB * (1.2 + 0.4 * nz.x), ease(0.8, 1.05, rr) * 0.8);
+    let roots = mix(SOIL_RGB * (1.5 + 0.6 * nz.x), GOUGE_RGB * 0.7, 0.5 + 0.5 * noise(l * 9.0, NOISE_K + 9).x * 0.5);
+    rgb = lit(select(roots, grass, up > 0.0), nrm) * (1.0 - 0.25 * ease(0.6, 1.0, rr));
+    a = top;
+  } else if (side > 0.0) {
+    let strata = 0.65 + 0.35 * sin(14.0 * low.y / rc + 3.0 * nz.x + 6.0 * r2);
+    // (The side faces south: the sun in the north-west lights it a little, the sky the rest.)
+    rgb = lit(SOIL_RGB * strata * (0.8 + 0.5 * nz.x), normalize(vec3f(0.0, 1.0, 0.25))) * (1.0 - 0.3 * ease(0.0, 1.0, rr_low));
+    a = side;
+  }
+  a *= gone;
+  out.cover = vec4f(rgb * a, a);
   return out;
 }
 
