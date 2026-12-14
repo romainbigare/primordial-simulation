@@ -2,7 +2,7 @@
 import { keyOf } from './ground-types';
 import { type Camera } from './gesture';
 import { type Cell, type Screen, activeOf, cellRect, cellsInView, choose, plateInView, reach, screenAt, RING_OCTAVES } from './plate-choice';
-import { type Grid, type PlateAt, ancestorAt, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, ancestorAt, groundUnder, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
 
 /** Why a plate is wanted, in the order of the queue. */
 export type Why = 'cover' | 'reach' | 'asset';
@@ -14,7 +14,7 @@ export interface Want { at: PlateAt; why: Why; held: boolean; ready: boolean }
  * what the mix of levels shows well, a coarser one is seen as a blur. */
 const COVER_SOFT_LEAST = 2;
 /** The screen `octaves` larger about its middle. */
-function grownScreen(g: Grid, sc: Screen, octaves: number): Screen {
+export function grownScreen(g: Grid, sc: Screen, octaves: number): Screen {
   const k = 2 ** octaves, cam: Camera = sc.cam;
   return screenAt(g, sc, { ...cam, ox: cam.ox + ((k - 1) * sc.w) / 2, oy: cam.oy + ((k - 1) * sc.h) / 2 }, sc.w * k, sc.h * k);
 }
@@ -66,6 +66,18 @@ export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
   const aside = a.refreshing && a.rest;
   const place = wants(g, sc, a.kept, a.ready, a.stale, a.room).filter(w => w.held || !aside || w.why === 'cover' || w.why === 'asset').map(want => ({ want, aside: false }));
   return aside ? [...place, ...wants(g, sc, a.fresh, a.ready, [], a.room).map(want => ({ want, aside: true }))] : place;
+}
+
+/** The tiles of the ground to ask for, in the order of need, the reach's order again: those under the cells of the screen (the live layer reads them), then those the plates of `queue`
+ * read (`marksM`: the farthest a mark reaches past a plate), in its order, then those of the screen a zoom out of one octave shows at the next coarser depth, under the screen grown by
+ * that octave: last, so that they take the worker's idle time only, and are made before the zoom comes to that depth. */
+export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], marksM: number): PlateAt[] {
+  const keys: PlateAt[] = [], seen = new Set<number>(), fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
+  const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
+  for (const at of cellsInView(g, sc, fine)) groundUnder(g, at, 0).forEach(add);
+  for (const w of queue) groundUnder(g, w.at, marksM).forEach(add);
+  if (fine > g.meta.depths[0]) for (const at of cellsInView(g, grownScreen(g, sc, 1), fine - 1)) groundUnder(g, at, 0).forEach(add);
+  return keys;
 }
 
 /** How far the middle of plate `at` lies from the middle of the screen, in squares (round the seam of a globe, the near way). */

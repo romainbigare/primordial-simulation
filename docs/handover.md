@@ -436,6 +436,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    One number, the **reach** of a plate (`plate-choice.ts` `reach`, octaves), orders what is drawn next (least first) and what is given up (most first): the levels it is
    coarser than the depth shown less one, or the octaves the screen must grow about its middle to touch it, the larger; a plate finer than the depth shown or past the ring of its depth
    has none. The coarsest depths (the base) are never given up. A plate wanted is a plate with reach, so the store never holds plates the plan does not ask for in preference to those it does.
+   The ground's demand follows the same order (`plate-queue.ts` `groundWanted`): the tiles under the view, the tiles of the plates wanted in order of reach, and last the tiles of the view one level coarser under the screen grown one octave (what a zoom out of an octave shows), which take the worker's idle time only.
 2. **The screen is composed from resident plates only**, every frame, in two instanced draws (`plate-compose.ts`): each cell shows
    its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
    The depth shown follows the zoom (`levelsAt`), and two neighbouring depths mix by the scale alone (`MIX_BAND`), so a crown

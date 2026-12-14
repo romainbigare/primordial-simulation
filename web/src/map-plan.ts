@@ -5,11 +5,11 @@ import type { Camera } from './gesture';
 import { cellsInView, copiesOf, reach, type Screen } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import type { TileMeta } from './ground-types';
-import { type Want, queueFor } from './plate-queue';
+import { type Want, groundWanted, queueFor } from './plate-queue';
 import type { Slot } from './plate-store';
 import type { Version } from './map-version';
 import { PlateCompose } from './plate-compose';
-import { type Page, across, keyOf } from './ground-types';
+import { type Page, across } from './ground-types';
 import { MARKS_REACH_M } from './textures';
 import { GROUND_STEP, type MapState } from './map-state';
 import { MOST_PX_PER_M, moving } from './map-camera';
@@ -73,15 +73,6 @@ function staleOf(st: MapState, g: Grid, v: Version, months: boolean): PlateAt[] 
 /** Whether the ground the plate `p` reads is on the GPU (a map of a tape reads none). */
 function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return !st.land || groundUnder(g, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)); }
 
-/** The tiles of the ground to ask for, in the order of need: those under the screen's cells (the live layer reads them), then those the plates of `queue` need, in its order. */
-function groundKeys(g: Grid, sc: Screen, queue: Plan['queue']): PlateAt[] {
-  const keys: PlateAt[] = [], seen = new Set<number>();
-  const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
-  for (const at of cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine)) groundUnder(g, at, 0).forEach(add);
-  for (const w of queue) groundUnder(g, w.at, MARKS_REACH_M).forEach(add);
-  return keys;
-}
-
 /** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order.
  * The plates kept are drawn in place, of the version shown (the cover first while a refresh is drawn: the screen shows the plates kept), and, once it is shown, the plates
  * behind it drawn again. Where the view rests and a refresh is pending, its plates are wanted too, to be drawn aside. While the view moves no refresh is drawn. */
@@ -95,7 +86,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
     for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: aside ? pending!.id : into.id, aside });
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
-  tiles?.want(groundKeys(g, sc, queue));
+  tiles?.want(groundWanted(g, sc, queue, MARKS_REACH_M));
   return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, rest };
 }
 
