@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const between = { frames: 3, plate: (flowShare, fireMs) => ({ share: 1, flowShare, fireMs }) };
-const V = new Function('between', `${plain('map-version')}\nreturn { Versions, flowShareOf, momentOf };`)(between);
-const begin = (v, frames, look = 'day', fireMs = 0, box = null, fadeMs = 400) => v.begin(frames, look, fireMs, 1, 1, box, fadeMs);
+const between = { epoch: 3, plate: fireMs => ({ share: 1, flowShare: 1, fireMs }) };
+const V = new Function('between', `${plain('map-version')}\nreturn { Versions, momentOf };`)(between);
+const begin = (v, epoch, look = 'day', fireMs = 0, box = null, fadeMs = 400) => v.begin(epoch, look, fireMs, 1, 1, box, fadeMs);
 
 test('the first version is shown at once at its commit, with no fade', () => {
   const v = new V.Versions(), a = begin(v, 3);
@@ -46,7 +46,7 @@ test('a moving view does not cut a fade short: only its own time ends it, and wh
   assert.equal(v.seen(410), b);
 });
 
-test('a version has its own fade: a month fades long, a box short, a look not at all', () => {
+test('a version has its own fade: a season fades long, a box short, a look not at all', () => {
   const v = new V.Versions();
   begin(v, 3); v.commit(0);
   begin(v, 3, 'day', 0, [0, 0, 1, 1], 220);
@@ -78,17 +78,17 @@ test('a version begun while another is pending lets the pending go, and its fade
   assert.equal(v.alive().includes(p.id), false);
 });
 
-test('a month that comes during a refresh is skipped: the next version is of the frames then, the months between are no version', () => {
+test('a season that comes during a refresh is skipped: the next version is of the epoch then, the epochs between are no version', () => {
   const v = new V.Versions(), a = begin(v, 3);
   v.commit(0);
   const b = begin(v, 4);
-  between.frames = 7;
+  between.epoch = 7;
   v.commit(1);
-  const c = begin(v, between.frames);
-  assert.equal(c.id, b.id + 1, 'one version for the months 5, 6 and 7');
-  assert.equal(c.frames, 7);
+  const c = begin(v, between.epoch);
+  assert.equal(c.id, b.id + 1, 'one version for the epochs 5, 6 and 7');
+  assert.equal(c.epoch, 7);
   assert.equal(a.id + 1, b.id);
-  between.frames = 3;
+  between.epoch = 3;
 });
 
 test('a version of a box is behind-free outside it: its base is the last version of the whole map', () => {
@@ -98,8 +98,8 @@ test('a version of a box is behind-free outside it: its base is the last version
   assert.equal(a.base, a.id);
   assert.equal(catchUp.base, a.id, 'what lies outside the box is as new as the version of the whole map before');
   v.commit(1);
-  const month = begin(v, 4);
-  assert.equal(month.base, month.id);
+  const season = begin(v, 4);
+  assert.equal(season.base, season.id);
 });
 
 test('a lost context leaves no version shown and no fade', () => {
@@ -112,11 +112,6 @@ test('a lost context leaves no version shown and no fade', () => {
   assert.equal(v.fading(), false);
 });
 
-test('a plate is drawn at the end state of its month, the flows at 1 where the frames are the same and at 0 once a newer frame came', () => {
-  const a = { id: 1, frames: 3, look: 'day', fireMs: 700 };
-  assert.equal(V.flowShareOf(a), 1);
-  assert.deepEqual(V.momentOf(a), { share: 1, flowShare: 1, fireMs: 700 });
-  between.frames = 4;
-  assert.deepEqual(V.momentOf(a), { share: 1, flowShare: 0, fireMs: 700 });
-  between.frames = 3;
+test('a plate is drawn at the end state of its version, the flows of the latest frames', () => {
+  assert.deepEqual(V.momentOf({ id: 1, epoch: 3, look: 'day', fireMs: 700 }), { share: 1, flowShare: 1, fireMs: 700 });
 });

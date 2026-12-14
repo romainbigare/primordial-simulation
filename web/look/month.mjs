@@ -1,4 +1,4 @@
-// `month OUT`: one month on the screen, as a picture. The page's clock is held; the view settles on month M (picture A); the world plays one month with the fade of the new month held at `--share` (a half by default),
+// `month OUT`: one month's picture on the screen, as a picture. The page's clock is held; the view settles on month M (picture A); the world plays to the next season with the fade of the new month held at `--share` (a half by default),
 // and once the new month is drawn aside and fades in, the picture of the screen at that share (B); then the fade runs on to its end and the screen settles on the new month (C). The screen at a half is the mean of M and the
 // new month, over every pixel (web/src/map-month.ts, handover 8.5 idea 3), so B is compared with the mean of A and C: no plate of one month shows beside a plate of the other. Writes `OUT/<scene>_<mpp>_{month,fade,next}.png`,
 // the sheet `OUT/<scene>_<mpp>.png` and `OUT/month.json`; fails (exit code) where B is more than 2/255 from the mean of A and C in more than 0.5% of its pixels, or where A and C do not differ.
@@ -28,8 +28,8 @@ export async function month(out, { at, scenes, views, flags, say, s }) {
     await P.look(page, { x: scene.at[0], y: scene.at[1], mpp });
     const a = (await P.shot(page, join(out, `${name}_month.png`))).png;
     await page.evaluate(share => window.__ew.fade.hold(share), share);
-    await page.evaluate(() => window.__ew.live.step(1));
-    await until(page, () => window.__ew.fade.fading(), 'the new month to hold what the screen reads');
+    await page.evaluate(() => window.__ew.live.step(window.__ew.seasonMonths()));
+    await until(page, () => window.__ew.fade.fading(), 'the new season to hold what the screen reads');
     await sleep(800);
     const b = (await P.shot(page, join(out, `${name}_fade.png`), { drawn: true })).png;
     const mid = await page.evaluate(() => window.__ew.reads());

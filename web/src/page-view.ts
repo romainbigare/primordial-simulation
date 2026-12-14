@@ -8,7 +8,7 @@ import type { Stats } from './live';
 import { textureLegend } from './soil';
 import { layerLabel } from './inspect';
 import { between } from './between';
-import { worldSeconds } from './world-view';
+import { seasonOf, worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
 import { animalView, animalsPanel, blowBook, boot, charts, debug, fire, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
 import { readMarks } from './blow-book';
@@ -54,7 +54,7 @@ export function setFrame(f: number): void {
   $<HTMLInputElement>('tl').value = String(page.frame);
   $('year').innerHTML = `<b>Year ${fmtYear(Math.floor(y))}</b><small>month ${Math.floor((y - Math.floor(y)) * YEAR_MONTHS) + 1}</small>`;
   document.body.dataset.year = String(y);
-  if (!page.live) { charts.setYear(y); showStats(null); between.arrive(worldSeconds(w, page.frame), 0, false); }
+  if (!page.live) { charts.setYear(y); showStats(null); between.arrive(worldSeconds(w, page.frame), 0, false, seasonOf(w, page.frame)); }
   repaint();
 }
 

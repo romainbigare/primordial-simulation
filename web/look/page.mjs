@@ -64,9 +64,10 @@ window.__ew = { groundWhy, reachNow: () => { const st = map.st; return st.grid ?
   layout: { K, TABLE_ROW, CAUSE_CODE },
   composed: () => map.st.composed,
   fade: { hold: share => map.st.versions.hold(share), fading: () => map.st.versions.fading(), pending: () => map.st.versions.pending !== null },
+  seasonMonths: () => { const per = YEAR_MONTHS / YEAR_SEASONS; return per - (Math.floor(pageState.world.meta.frames[0].year * YEAR_MONTHS + 1e-6) % per); },
   booting: () => boot.up,
   levels: pxPerSquare => levelsAt(map.st.grid, pxPerSquare),
-  reads: () => { const c = map.cover(); return { composed: map.st.composed, strays: map.st.onScreen.strays, fading: map.st.onScreen.fading, fadeShare: map.st.onScreen.share, uncoveredPx: c.uncoveredPx, softPx: c.softPx, softMost: softMost(), behind: map.st.versions.shown ? between.frames - map.st.versions.shown.frames : 0, waitingForGround: map.gauges()?.waitingForGround ?? 0, settled: map.settled(),
+  reads: () => { const c = map.cover(); return { composed: map.st.composed, strays: map.st.onScreen.strays, fading: map.st.onScreen.fading, fadeShare: map.st.onScreen.share, uncoveredPx: c.uncoveredPx, softPx: c.softPx, softMost: softMost(), behind: map.st.versions.shown ? between.epoch - map.st.versions.shown.epoch : 0, waitingForGround: map.gauges()?.waitingForGround ?? 0, settled: map.settled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
   book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
   seaTo: rgb => { openSea = rgb ? () => rgb : openSeaWas; } };

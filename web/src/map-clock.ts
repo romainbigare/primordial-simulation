@@ -6,7 +6,7 @@ import { scene } from './scene-clock';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
 import { dueNext } from './map-month';
-import { BOX_FADE_MS, MONTH_FADE_MS } from './map-version';
+import { BOX_FADE_MS, SEASON_FADE_MS } from './map-version';
 import type { Squares } from './plate-grid';
 
 /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
@@ -39,9 +39,9 @@ export function screenMs(st: MapState): number {
 export function refresh(st: MapState): void {
   if (st.month.running()) return;
   const { versions } = st, v = versions.current;
-  const swept = v && !versions.pending && st.framesFor === between.frames ? st.catchup.tick(performance.now(), screenMs(st)) : null;
-  const due = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, monthDue: st.framesFor !== between.frames, swept: swept !== null });
-  if (due === 'month') beginVersion(st, null, MONTH_FADE_MS);
+  const swept = v && !versions.pending && st.epochFor === between.epoch ? st.catchup.tick(performance.now(), screenMs(st)) : null;
+  const due = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, seasonDue: st.epochFor !== between.epoch, swept: swept !== null });
+  if (due === 'season') beginVersion(st, null, SEASON_FADE_MS);
   else if (due === 'look') beginVersion(st, null, 0);
   else if (due === 'box') beginVersion(st, swept, BOX_FADE_MS);
   showShare(st);
@@ -53,8 +53,8 @@ function beginVersion(st: MapState, box: Squares | null, fadeMs: number): void {
   const shown = st.versions.shown, same = box !== null && shown !== null;
   const cover = same ? shown.cover : st.gpu && st.layer ? st.layer.adopt(st.gpu) : 0, land = same ? shown.land : st.gpu && st.land ? st.land.adopt(st.gpu) : 0;
   st.store.dropAside();
-  st.versions.begin(same ? shown.frames : between.frames, st.lookKey(), scene.ms(), cover, land, box, fadeMs);
-  if (!same) st.framesFor = between.frames;
+  st.versions.begin(same ? shown.epoch : between.epoch, st.lookKey(), scene.ms(), cover, land, box, fadeMs);
+  if (!same) st.epochFor = between.epoch;
   if (!box) st.catchup.clear();
   releaseGenerations(st);
 }

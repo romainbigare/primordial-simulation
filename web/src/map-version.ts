@@ -1,27 +1,27 @@
-// The versions of the world the plates are drawn of. A version is the world's frames (a month), the look, the scene time its fire
+// The versions of the world the plates are drawn of. A version is the world's epoch (the frames of the season's first month, or of an event: `between.epoch`), the look, the scene time its fire
 // stands at (what the ground draws of a burn), the generations of the cover and of the live map's month it reads (a plate is a function of its place and
-// its version, never of what is published while it is drawn), and the squares it is of (all of the map for a month and a look, the box a catch-up
+// its version, never of what is published while it is drawn), and the squares it is of (all of the map for a season and a look, the box a catch-up
 // of the ground swept: ground-catchup.ts).
 //
-// The screen shows one version, the one shown. A version that begins is drawn aside (the pending one: at most one, fixed once it begins, so the months
+// The screen shows one version, the one shown. A version that begins is drawn aside (the pending one: at most one, fixed once it begins, so the seasons
 // that come meanwhile are skipped to the newest when it is done), and it fades in over the one shown, by its own time, once every plate
 // the screen is composed from has its counterpart of the pending version (map-month.ts). At every moment the screen is of the one shown,
 // or, while the fade runs, of exactly the two.
 import { between, type Moment } from './between';
 import { type Squares } from './plate-grid';
 
-/** The fade a month comes in over the month shown, ms (the screen is the blend of the two over it). */
-export const MONTH_FADE_MS = 1500;
+/** The fade a season comes in over the season shown, ms (the screen is the blend of the two over it). */
+export const SEASON_FADE_MS = 1500;
 /** The fade of a catch-up of the ground's box, ms (only the plates under the box differ). */
 export const BOX_FADE_MS = 220;
-/** The share of the fade at which what cannot blend (the trees' depth, the live layer's table) goes over from the month shown to the pending one. */
+/** The share of the fade at which what cannot blend (the trees' depth, the live layer's table) goes over from the version shown to the pending one. */
 const FADE_HALF = 0.5;
 
 
-/** One version: its number (they grow), the world's frames it is of (`between.frames`), the look, the scene time its fire stands at (ms), the
+/** One version: its number (they grow), the world's epoch it is of (`between.epoch`), the look, the scene time its fire stands at (ms), the
  * generations of the cover (`GpuLayer.adopt`) and of the live map's month (`Land.adopt`) it is drawn from, the squares it is of (null: the whole map), the number of the latest version
  * of the whole map up to it (`base`: a plate of a version before it is behind it, outside the squares of a version of a box), how long it fades in over the one shown (`fadeMs`; 0: at once) and when it began (performance.now, ms). */
-export interface Version { id: number; base: number; frames: number; look: string; fireMs: number; cover: number; land: number; box: Squares | null; fadeMs: number; at: number }
+export interface Version { id: number; base: number; epoch: number; look: string; fireMs: number; cover: number; land: number; box: Squares | null; fadeMs: number; at: number }
 /** The fade of the pending version: when it began, ms (performance.now). */
 interface Fade { at: number }
 
@@ -47,11 +47,11 @@ export class Versions {
   /** The numbers of the versions alive: shown and pending. */
   alive(): number[] { return [this.shown, this.pending].filter((v): v is Version => v !== null).map(v => v.id); }
 
-  /** Begin refreshing `box` (null: the whole map) of the world's frames `frames` in `look`, its fire standing at scene time `fireMs`, drawn from generation `cover` of the cover and `land` of the live map's month.
+  /** Begin refreshing `box` (null: the whole map) of the world's epoch `epoch` in `look`, its fire standing at scene time `fireMs`, drawn from generation `cover` of the cover and `land` of the live map's month.
    * One begun before and not yet shown is let go: its plates are never shown. */
-  begin(frames: number, look: string, fireMs: number, cover: number, land: number, box: Squares | null, fadeMs: number): Version {
+  begin(epoch: number, look: string, fireMs: number, cover: number, land: number, box: Squares | null, fadeMs: number): Version {
     const id = ++this.issued;
-    this.pending = { id, base: box ? this.shown?.base ?? 0 : id, frames, look, fireMs, cover, land, box, fadeMs, at: performance.now() };
+    this.pending = { id, base: box ? this.shown?.base ?? 0 : id, epoch, look, fireMs, cover, land, box, fadeMs, at: performance.now() };
     this.fade = null;
     return this.pending;
   }
@@ -96,11 +96,6 @@ export class Versions {
   lost(): void { this.shown = this.pending = null; this.fade = null; }
 }
 
-/** The share the flows stand at for a plate of `v` drawn now (`Moment.flowShare`): 1 where the world's frames are the same; where a frame
- * came since (the flows turned, a blend runs from the frame before it), 0, the version's latest frame. The generations the version names
- * hold its own frames. */
-export function flowShareOf(v: Version): number { return v.frames === between.frames ? 1 : 0; }
-
-/** The moment a plate of `v` is drawn at, whenever it is drawn: its generations at their end state, the flows at `flowShareOf`, its fire at the scene time it began at. So two plates of
+/** The moment a plate of `v` is drawn at, whenever it is drawn: its generations at their end state, the flows of the latest frames, its fire at the scene time it began at. So two plates of
  * one version show one month, whatever frames came between their draws. */
-export function momentOf(v: Version): Moment { return between.plate(flowShareOf(v), v.fireMs); }
+export function momentOf(v: Version): Moment { return between.plate(v.fireMs); }

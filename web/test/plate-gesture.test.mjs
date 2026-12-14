@@ -32,29 +32,29 @@ test('the view is sharp again right after a gesture, on a phone and faster cards
   for (const r of results.filter(x => x.mp >= PHONE_MP)) assert.ok(r.settleS <= 0.5, `${r.name} (${r.size}, ${r.mp} MP): ${r.settleS} s`);
 });
 
-test('a month shows by one fade that goes on while the view moves, and the screen reads one version at every frame (every source of the version shown, and of the pending one in a fade)', () => {
+test('a season shows by one fade that goes on while the view moves, and the screen reads one version at every frame (every source of the version shown, and of the pending one in a fade)', () => {
   const owner = results.filter(x => x.name.startsWith('the owner') && x.mp >= PHONE_MP);
   for (const r of owner) assert.ok(r.fadeFrames > 0 && r.fadeMoving > 0, `${r.name} (${r.size}, ${r.mp} MP): no fade ran over a moving view`);
 });
 
-test('months that come while a refresh runs wait: a burst of months is refreshed fewer times than it has months', () => {
-  for (const r of results.filter(x => x.name === 'a month every sixth of a second' && x.mp >= 0.15)) assert.ok(r.begun >= 1 && r.begun < 20, `${r.name} (${r.size}, ${r.mp} MP): ${r.begun} refreshes for twenty months`);
+test('seasons that come while a refresh runs wait: a burst of seasons is refreshed fewer times than it has seasons', () => {
+  for (const r of results.filter(x => x.name === 'a season every sixth of a second' && x.mp >= 0.15)) assert.ok(r.begun >= 1 && r.begun < 20, `${r.name} (${r.size}, ${r.mp} MP): ${r.begun} refreshes for twenty months`);
 });
-test('a month that comes in a pan is refreshed: no version stays pending, and the screen ends sharp', () => {
-  for (const r of results.filter(x => x.name === 'a month in a pan and a long rest' && x.mp >= 0.15)) {
+test('a season that comes in a pan is refreshed: no version stays pending, and the screen ends sharp', () => {
+  for (const r of results.filter(x => x.name === 'a season in a pan and a long rest' && x.mp >= 0.15)) {
     assert.equal(r.pending, null, `${r.name} (${r.size}, ${r.mp} MP): a version is still pending`);
     assert.equal(r.shown, 1 + r.begun, `${r.name} (${r.size}, ${r.mp} MP): the refreshes begun were shown`);
     assert.ok(r.over2Late < 1e-6, `${r.name} (${r.size}, ${r.mp} MP): two or more levels soft at rest`);
   }
 });
 
-test('months that come all the time never stop the screen from getting sharp', () => {
-  for (const r of results.filter(x => x.name === 'a month every sixth of a second' && x.mp >= 0.15)) {
+test('seasons that come all the time never stop the screen from getting sharp', () => {
+  for (const r of results.filter(x => x.name === 'a season every sixth of a second' && x.mp >= 0.15)) {
     assert.ok(r.begun >= 1, `${r.name} (${r.size}, ${r.mp} MP): no refresh`);
     assert.ok(r.over2Late < 1e-6, `${r.name} (${r.size}, ${r.mp} MP): two or more levels soft at rest (${(100 * r.over2Late).toFixed(1)}%)`);
   }
 });
 
-test('at rest the screen is at most one month behind the world: one refresh is pending at a time and it begins as soon as its month is due, in the owner\'s rhythm of a pan, a short rest and a month every 10 s, on a phone and faster cards (a card of 0.05 MP a frame draws the view\'s new places of the month shown first, and the month waits)', () => {
-  for (const r of results.filter(x => x.name.startsWith('the owner') && x.mp >= PHONE_MP)) assert.ok(r.behindAtRest <= 1, `${r.name} (${r.size}, ${r.mp} MP): ${r.behindAtRest} months behind at rest`);
+test('at rest the screen is at most one season behind the world: one refresh is pending at a time and it begins as soon as its season is due, in the owner\'s rhythm of a pan, a short rest and a season every 30 s, on a phone and faster cards (a card of 0.05 MP a frame draws the view\'s new places of the month shown first, and the month waits)', () => {
+  for (const r of results.filter(x => x.name.startsWith('the owner') && x.mp >= PHONE_MP)) assert.ok(r.behindAtRest <= 1, `${r.name} (${r.size}, ${r.mp} MP): ${r.behindAtRest} seasons behind at rest`);
 });

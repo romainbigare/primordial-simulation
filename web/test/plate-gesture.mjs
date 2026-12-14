@@ -12,9 +12,9 @@ const REST_CHECK_FRAMES = 30;
 /** Slots of the plate arrays; drawn pixels a css pixel (a phone at dpr 3 draws at 2). */
 const SLOTS = 184, DRAWN_DPR = 2;
 /** Frames the ground takes to answer; the farthest a mark reaches past a plate, m; frames the view rests before the script
- * starts; frames a month fades over (1.5 s); frames after the last move that still count as moving (150 ms). */
+ * starts; frames a season fades over (1.5 s); frames after the last move that still count as moving (150 ms). */
 const GROUND_FRAMES = 4, REACH_M = 20, WARM_FRAMES = 150, FADE_FRAMES = 90, MOVE_REST_FRAMES = 9;
-/** Slots the base takes (depths 0 to 2 of a map one plate holds: 1 + 4 + 16). */
+/** Slots the base may hold (depths 0 to 2 of a map one plate holds: 1 + 4 + 16): the plan leaves them out of its room. */
 const BASE_PLATES = 21;
 /** A frame of the fake renderer, ms. */
 const FRAME_MS = 1000 / 60;
@@ -44,7 +44,7 @@ class Run {
     return { cam, w: pose.w, h: pose.h, dpr: DRAWN_DPR, copies: P.copiesOf(this.g, cam, pose.w, this.globe), wrap: this.globe };
   }
 
-  /** The frame: the job that finished lands, a version begins as soon as a month is due and none is pending, the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
+  /** The frame: the job that finished lands, a version begins as soon as a season is due and none is pending, the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
    * chosen and checked, then the next job is sent. */
   step(sc, motion, record) {
     this.frame++;
@@ -69,7 +69,7 @@ class Run {
   /** The slot the pending version shows at `p`: the plate aside (not stale). */
   freshSlot(p) { return this.store.aside(p); }
 
-  /** The version pending shows when it holds every place the screen reads and the base (map-month.ts `whole`). */
+  /** The version pending shows when it holds every place the screen reads and the roots (map-month.ts `mirrorHeld`). */
   commits(sc) {
     const { g, store } = this, mirror = P.mirrorOf(g, P.choose(g, sc, p => store.best(p)));
     return P.mirrorHeld(g, sc, true, mirror, p => this.freshSlot(p) !== null, p => store.best(p));
@@ -85,7 +85,7 @@ class Run {
       if (c.uncoveredPx !== 0) this.fail(`uncovered ${c.uncoveredPx} px of the ${name}`);
       if (name === 'shown') soft = c.softPx;
       const strays = P.strays(P.feathered(g, cells, slotOf), slot => store.slot(slot).version !== version);
-      if (strays) this.fail(`${strays} sources of the ${name} are of another month than ${version}`);
+      if (strays) this.fail(`${strays} sources of the ${name} are of another version than ${version}`);
       for (const cell of cells) for (const [src, asked, used] of [[cell.fine, cell.at, cell.mix < 1], [cell.coarse, cell.at, cell.mix > 0]]) {
         if (!used) continue;
         const slot = store.slot(src.slot), want = P.ancestorAt(asked, asked.depth - src.soft);

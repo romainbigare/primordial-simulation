@@ -4,15 +4,14 @@
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, reach, type Screen } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate } from './plate-grid';
-import { basePlates, mirrorOf } from './map-month';
+import { mirrorOf } from './map-month';
 import { choose } from './plate-choice';
 import { placeKey } from './plate-store';
-import type { TileMeta } from './ground-types';
+import { type TileMeta, type Page, across } from './ground-types';
 import { type Want, groundWanted, queueFor } from './plate-queue';
 import type { Slot } from './plate-store';
 import type { Version } from './map-version';
 import { PlateCompose } from './plate-compose';
-import type { Page } from './ground-types';
 import { MARKS_REACH_M } from './textures';
 import { GROUND_STEP, type MapState } from './map-state';
 import { MOST_PX_PER_M } from './map-camera';
@@ -108,3 +107,13 @@ export function plateReach(g: Grid, sc: Screen): (p: PlateAt) => number { return
 
 /** Whether the plan says the screen reads the plate at `p`: a plate the version pending is never drawn over. */
 export function reads(plan: Plan): (p: PlateAt) => boolean { return p => plan.reads.has(placeKey(p)); }
+
+/** Every plate of the base: all of the coarsest `BASE_DEPTHS` depths (the slots the plan leaves for them). */
+function basePlates(g: Grid): PlateAt[] {
+  const out: PlateAt[] = [];
+  for (let depth = g.meta.depths[0]; isBase(g, { depth, x: 0, y: 0 }); depth++) {
+    const [nx, ny] = across(g.meta, g.map, depth);
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) out.push({ depth, x, y });
+  }
+  return out;
+}

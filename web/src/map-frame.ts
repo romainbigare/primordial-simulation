@@ -18,7 +18,7 @@ import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
-/** Whether the pending version is whole: it holds the plates the screen shown reads and the base (map-month.ts `mirrorHeld`). */
+/** Whether the pending version is whole: it holds the plates the screen shown reads and the roots (map-month.ts `mirrorHeld`). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   if (!st.versions.pending) return false;
   const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, choose(g, sc, p => st.store.best(p))) : [];

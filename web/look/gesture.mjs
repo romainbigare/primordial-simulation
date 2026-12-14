@@ -62,7 +62,7 @@ async function shape(page, w, h) {
 function frameIn(page, pose, event, dt) {
   return page.evaluate(({ pose, event, dt }) => {
     const e = window.__ew, cv = document.getElementById('cv');
-    if (event === 'version') e.live.step(1);
+    if (event === 'version') e.live.step(e.seasonMonths());
     e.map.st.cam = { s: pose.s, ox: cv.clientWidth / 2 - pose.cx * pose.s, oy: cv.clientHeight / 2 - pose.cy * pose.s };
     e.map.st.fitted = false; e.map.invalidate();
     window.__gest.step(dt);
@@ -136,7 +136,7 @@ async function playOne(page, labPage, sc, { size, wait, say }) {
     if (!scripted && rows.slice(-CALM_FRAMES).every(x => x.settled)) break;
     await sleep(wait);
   }
-  // a world change in the script: the page has the new month before the next script starts
+  // a world change in the script: the page has the new season before the next script starts
   if (Object.values(sc.events ?? {}).includes('version')) await page.waitForFunction(y => window.__ew.world.meta.frames[0].year >= y, year0 + 1 / 12 - 1e-6, { timeout: 120000, polling: 100 });
   return { rows, shots };
 }

@@ -267,7 +267,7 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['month due', st.framesFor !== between.frames], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', st.epochFor !== between.epoch], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
       ['plate drawing', st.drawing !== null],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],

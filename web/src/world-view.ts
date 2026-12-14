@@ -1,5 +1,5 @@
 // What the page reads of a world to frame and time it: the squares that hold land (a phone's fit) and the world's time.
-import type { World } from './data';
+import { type World, YEAR_SEASONS } from './data';
 import { wetOf } from './earth';
 import { DAY_S } from './between';
 
@@ -17,4 +17,7 @@ export function landBox(w: World): [number, number, number, number] | null {
 }
 
 /** The world time of frame `f` of world `w`, s (between.ts). */
+/** The season frame `f` of world `w` stands in: the number of seasons since the start, from the first month (a month's year is its start, as `YEAR_MONTHS` months a year). */
+export const seasonOf = (w: World, f: number) => Math.floor(w.meta.frames[f].year * YEAR_SEASONS + 1e-6);
+
 export const worldSeconds = (w: World, f: number) => w.meta.frames[f].year * w.meta.days_per_year * DAY_S;

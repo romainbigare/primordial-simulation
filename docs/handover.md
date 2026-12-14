@@ -445,21 +445,21 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    is two or more levels too soft (the root where it has none), then the plates in order of reach (the depth shown and the coarser of the mix under the screen, each coarser
    depth under the screen grown by the zoom out that shows it one level soft, a ring of half an octave round the view for a pan), then the stale. The camera's motion is not read: a zoom out is
    met by the coarser depths already held, a pan by the ring.
-3. **The screen shows one version.** A version is a month (the world's frames), the look, the scene time its fire stands at and the squares it is of
-   (`map-version.ts`). One begins a month, not oftener: no keyframes. At every moment every cell of the screen reads plates of the version shown, or the
-   nearest ancestor of the version shown, never a plate of another month; while a month fades in, the screen is the blend of exactly two versions (`strays`, `map-month.ts`,
+3. **The screen shows one version.** A version is a season (the world's frames of the season's first month, or of an event: an edit, a new or opened world, a tape's frame, a flood's course laid in; `Between.epoch`), the look, the scene time its fire stands at and the squares it is of
+   (`map-version.ts`). One begins a season (`YEAR_SEASONS` a year, 4: every three months), not oftener: no keyframes; the months between seasons change the world, not the plates. At every moment every cell of the screen reads plates of the version shown, or the
+   nearest ancestor of the version shown, never a plate of another version; while a season fades in, the screen is the blend of exactly two versions (`strays`, `map-month.ts`,
    is 0 at every composed frame). The version shown has its plates in place (`PlateStore`'s index): a plate the view lacks is drawn of it, and shows at once, whether the view moves or rests.
-   A version that begins is **pending**, at most one, fixed once it begins (the months that come while it is drawn or fades are skipped: the next one begins from the newest). It is drawn **aside** (`aside`
-   index), moving or at rest, and it **mirrors the screen**: it wants the plates the cells of the screen read (their fine, coarse and edge sources) and the base (`mirrorOf`), ranked by the same `reach`
-   as the plates of the version shown, which come before a plate of the pending one of the same reach (`queueFor`), so a month never starves the view; where the view takes new places,
+   A version that begins is **pending**, at most one, fixed once it begins (the seasons that come while it is drawn or fades are skipped: the next one begins from the newest). It is drawn **aside** (`aside`
+   index), moving or at rest, and it **mirrors the screen**: it wants the plates the cells of the screen read (their fine, coarse and edge sources) and the root plates (`mirrorOf`: not the base's other plates, which the screen shown does not hold either), ranked by the same `reach`
+   as the plates of the version shown, which come before a plate of the pending one of the same reach (`queueFor`), so a season never starves the view; where the view takes new places,
    they are drawn of the version shown first, then of the pending one. When the pending version holds its mirror it fades in over the one shown: the screen draws the cells of the version shown opaque and those of the pending one over them
-   by the fade's share (`MONTH_FADE_MS` for a month, `BOX_FADE_MS` for a catch-up of the ground, 0 for a look: a property of the version), the fade goes on while the view moves, and when it ends
-   the plates aside take the places of the plates kept (`PlateStore.swap`) and the plates of the older version that the new one does not draw again are given up (`retire`): the ring is drawn again of the new month, last in the order of reach.
+   by the fade's share (`SEASON_FADE_MS` for a season, `BOX_FADE_MS` for a catch-up of the ground, 0 for a look: a property of the version), the fade goes on while the view moves, and when it ends
+   the plates aside take the places of the plates kept (`PlateStore.swap`) and the plates of the older version that the new one does not draw again are given up (`retire`): the ring is drawn again of the new season, last in the order of reach.
    What cannot blend (the trees' depth, the live layer's table) reads the version with the larger share, switching at half (`Versions.seen`). A plate that was in a job when its version was left lands and is let go
-   (`landJob`). A plate taken aside never gives up a plate the screen reads (`take`'s `spare`); where memory leaves the pending version no slot, it waits and the version shown stays: the rule holds, the month is late.
-   A **catch-up of the ground** is a version over a box of the same month, which reads the generations of the version shown: outside the box its plates are the version shown's (`behind`). It begins only where no version is pending, after
-   a month that is due (`dueNext`), so catch-ups at four a second never hold a month back. A look the player asks for is a version with no fade, drawn in place of the one pending. An edit and a trail built stale the plates under
-   them at once (drawn again in the same set), and no other event stales a plate. **A plate reads what a month publishes only through its version.** The cover's
+   (`landJob`). A plate taken aside never gives up a plate the screen reads (`take`'s `spare`); where memory leaves the pending version no slot, it waits and the version shown stays: the rule holds, the season is late. Where the view moves on at the card's pace, the version shown draws its new places before the pending one draws any, so a season reaches the screen once the view has rested as long as the card takes to draw the view twice.
+   A **catch-up of the ground** is a version over a box of the same season, which reads the generations of the version shown: outside the box its plates are the version shown's (`behind`). It begins only where no version is pending, after
+   a season that is due (`dueNext`), so catch-ups at four a second never hold a season back. A look the player asks for is a version with no fade, drawn in place of the one pending. An edit and a trail built stale the plates under
+   them at once (drawn again in the same set), and no other event stales a plate. **A plate reads what the world publishes only through its version.** The cover's
    table and field, and the live map's table with its rows, melting point, sea level, fade and wind, are each a **generation** on
    the card (`generations.ts`, `CoverMarks.adopt`, `Land.adopt`): a publish makes the next generation due, the version that begins
    takes the latest (a catch-up takes its predecessor's), and a plate takes once, when it begins, what it reads of the cover's
@@ -688,11 +688,11 @@ fire (the scar, the ash, the cured leaves, the flames' share). A mark that stand
 appears or goes at the time its own draw falls under the chance of the kind (a place seeded by the mark, not by the
 square), the chance being the blended one.
 
-**The month on the plates.** A plate is drawn of a **version** (8.5): a month, the look and the squares it is of
-(`web/src/map-version.ts`), at the end state of the month (the frame before is not blended into a plate). The screen shows one version; a month is drawn aside, mirroring the screen,
-and shown by one fade of `MONTH_FADE_MS` (1.5 s) over the version shown, the whole screen the blend of the two, once the new version holds the plates the screen reads (8.5 idea 3). Only a change of the world fades. What an asset brings (a ground tile, a layer of the ground's detail, a program made, a
+**The season on the plates.** A plate is drawn of a **version** (8.5): a season, the look and the squares it is of
+(`web/src/map-version.ts`), at the end state of the season's first month (the frame before is not blended into a plate; the months between seasons reach the screen only through the live layer). The screen shows one version; a season is drawn aside, mirroring the screen,
+and shown by one fade of `SEASON_FADE_MS` (1.5 s) over the version shown, the whole screen the blend of the two, once the new version holds the plates the screen reads (8.5 idea 3). Only a change of the world fades. What an asset brings (a ground tile, a layer of the ground's detail, a program made, a
 sharper plate of the view) shows whole at once, in the same frame, with no fade: a plate that came is composed at the
-next frame, and a plate drawn again of the same version replaces the one it stands for. The live layer reads the table of the land at the end state of the version seen (`Between.ground`): a month reaches it by the fade's switch at half and by motion, never by a blend. A plate reads the flows of the latest frames (the one texture of `LandFlows`), whatever version it is drawn of. The blend between two frames is for what the live layer moves in real time (the animals, the flames,
+next frame, and a plate drawn again of the same version replaces the one it stands for. The live layer reads the table of the land at the end state of the version seen (`Between.ground`): a season reaches it by the fade's switch at half and by motion, never by a blend. A plate reads the flows of the latest frames (the one texture of `LandFlows`), whatever version it is drawn of. The blend between two frames is for what the live layer moves in real time (the animals, the flames,
 the flows, the moving water): the clock's own share (`Between.now`). The signs and the lines fade in and out where the herds change, which is a change of the world. `Between` is the one timer for
 every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").

@@ -12,7 +12,7 @@ import { setTimeline } from './timeline';
 import { worldPicture } from './pictures';
 import { fillForm, readForm } from './world-form';
 import { BOOT_MS, bootBytes } from './boot-watch';
-import { landBox, worldSeconds } from './world-view';
+import { landBox, seasonOf, worldSeconds } from './world-view';
 import { saveFile } from './save-file';
 import { between } from './between';
 import { scene } from './scene-clock';
@@ -77,7 +77,7 @@ function setup(w: World): void {
   const years = m.frames.map(f => f.year);
   if (!page.live) charts.set(m.series, m.series_units, years);
   setTimeline(m, setFrame);
-  between.arrive(worldSeconds(w, 0), 0, false);
+  between.arrive(worldSeconds(w, 0), 0, false, seasonOf(w, 0));
   setFrame(0); setLayer(null); syncUi();
 }
 
@@ -108,8 +108,8 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         // (The core forgets the last stroke as the first month steps after it: no undo past it.)
         if (changed && !edited && !holds.has()) god.forgetUndo();
         debug.worldFrame(changed && !edited);
-        if (changed && edited && course.laid()) between.fadeIn(worldSeconds(w, 0), LAID_FADE_MS / scene.rate);
-        else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !edited && !page.growing && !document.hidden);
+        if (changed && edited && course.laid()) between.fadeIn(worldSeconds(w, 0), LAID_FADE_MS / scene.rate, seasonOf(w, 0));
+        else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !edited && !page.growing && !document.hidden, seasonOf(w, 0));
         if (changed) setFrame(0);
         if (changed && page.growing) growFrame(w);
         if (edited) course.shown();

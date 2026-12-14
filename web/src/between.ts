@@ -20,8 +20,8 @@
 //    a fade in place over a second of real time. What loops in real time (a gait, the flow's signs, flames) runs on
 //    `Moment.realS`, never on the world's time.
 //  - The plates of the slow layer are no part of the blend: a plate is drawn at the end state of its month (share 1: the
-//    generations it reads hold the frames its version was made of), and the flows, which are turned live when a frame
-//    arrives, at `Moment.flowShare` (1, or 0 where a frame came since: the version's latest frame). Only the live layer
+//    generations it reads hold the frames its version was made of; the version is drawn again as a season turns, `epoch`),
+//    and the flows, which are turned live when a frame arrives, at the latest frames (`Moment.flowShare` 1). Only the live layer
 //    reads the clock's own share, and only for what moves: it reads the land's table at the end state of the month shown (`ground`).
 //  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
 //
@@ -49,6 +49,10 @@ export interface Moment { share: number; flowShare: number; worldS: number; real
 export class Between {
   /** How many frames arrived (`arrive`, `cut`): a timed layer turns its from and to states when it changes. */
   frames = 0;
+  /** How many times the plates' version of the world is due again: a season turned, or a frame that is no month's (an edit's, a new or opened world's, a tape's, a flood's course laid in) arrived. */
+  epoch = 0;
+  /** The season of the latest frame. */
+  private season = NaN;
   /** The world time of the frame before and of the latest, s. */
   private from = 0;
   private to = 0;
@@ -83,10 +87,10 @@ export class Between {
     return { share, flowShare: share, worldS: this.from + share * (this.to - this.from), realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs: scene.of(ms) };
   }
 
-  /** The moment a plate of a version is drawn at: the end state of the frames of its generations (share 1) and `flowShare` of those of the flows, at the real time now, its fire standing at the scene time `fireMs`. */
-  plate(flowShare: number, fireMs: number): Moment {
+  /** The moment a plate of a version is drawn at: the end state of the frames of its generations and the flows of the latest frames (share 1), at the real time now, its fire standing at the scene time `fireMs`. */
+  plate(fireMs: number): Moment {
     const ms = performance.now();
-    return { share: 1, flowShare, worldS: this.to, realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs };
+    return { share: 1, flowShare: 1, worldS: this.to, realS: (ms / 1000) % REAL_WRAP_S, ms, fireMs };
   }
 
   /** For a test: hold the page at `share` between the last two frames and at real time `ms` (null: let it run). */
@@ -105,11 +109,13 @@ export class Between {
 
   /** A frame of the world at world time `worldS` (s) arrived, and the next comes `gapMs` after it at the gear asked (ms;
    * Infinity: as long as since the last frame came, the pace of a gear above real time). `blend` false (an edit's frame, a
-   * new or opened world, a tape's frame): it is shown at once. */
-  arrive(worldS: number, gapMs: number, blend: boolean): void {
+   * new or opened world, a tape's frame): it is shown at once, and is a frame the plates are drawn again for, as is the first frame of a `season` (`epoch`). */
+  arrive(worldS: number, gapMs: number, blend: boolean, season: number): void {
     const ms = performance.now(), lately = ms - this.arrived;
     this.arrived = ms;
     this.frames++;
+    if (!blend || season !== this.season) this.epoch++;
+    this.season = season;
     this.waiting = null;
     clearTimeout(this.timer);
     if (!blend) { this.from = this.to = worldS; this.start = 1; this.since = ms; this.pace = 0; return; }
@@ -139,8 +145,9 @@ export class Between {
 
   /** A frame of the world at world time `worldS` (s) that comes in over the last in `ms`, whatever the speed: the frame
    * a flood's course was laid in, whose dead plants come in as a month's do, not at once. */
-  fadeIn(worldS: number, ms: number): void {
-    this.arrive(worldS, 0, true);
+  fadeIn(worldS: number, ms: number, season: number): void {
+    this.arrive(worldS, 0, true, season);
+    this.epoch++;
     this.pace = 1 / ms;
   }
 

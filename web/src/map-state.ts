@@ -143,8 +143,8 @@ export class MapState {
   planDue = true;
 
   // ---- the animations that beat in real time (map-clock.ts)
-  /** The world's frames (`between.frames`) the last version was begun for, and the timer of what moves in real time (`betweenSoon`). */
-  framesFor = -1;
+  /** The world's epoch (`between.epoch`) the last version was begun for, and the timer of what moves in real time (`betweenSoon`). */
+  epochFor = -1;
   soonTimer = 0;
   /** The squares the ground's events swept since the last catch-up (ground-catchup.ts). */
   catchup = new Catchup();
