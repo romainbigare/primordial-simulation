@@ -447,17 +447,16 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    met by the coarser depths already held, a pan by the ring.
 3. **Versions are refreshes; nothing is thrown away.** A version is a month (the world's frames), the look, the scene time its fire
    stands at and the squares it is of (`map-version.ts`). One begins a month, not oftener: no keyframes. A new version throws no plate away: the
-   plates kept stay and show, each of the month it was drawn of, and the store (`plate-store.ts`) holds one plate for a place. While the view moves no
-   refresh begins or is drawn: every job serves the view, in the month shown, and a plate drawn is shown the frame it lands. The plan is made again
-   when the view starts or stops moving. A refresh begins only where the view rests and every plate of the depth shown under the screen is held (of any
-   month): a month never takes the turn of the plates the view lacks. Where it begins,
-   the refresh draws the plates in view again, of the latest month, aside (spare slots; `PlateStore.take` aside), and once every cell in view has a
-   source of it at most one level too soft the screen fades to them whole (`SWAP_FADE_MS`, the one fade of a change of the world: 10.6) and they take the
+   plates kept stay and show, each of the month it was drawn of, and the store (`plate-store.ts`) holds one plate for a place. A refresh begins as soon as its month is
+   due and none is being drawn, moving or at rest: at most one is pending, so a month that comes while one is drawn waits, and the months between are skipped (the next
+   refresh takes the latest); at a month every 10 s the screen is at rest at most one month behind the world. Every plate the view lacks is drawn in place, of the newest version (the pending one while a refresh
+   is drawn), so each is already a source of the refresh; where the view rests, the plates in view that are behind it are drawn again aside (spare slots; `PlateStore.take` aside), and once every cell in view has a
+   source of it at most one level too soft the screen fades to the refresh whole (`SWAP_FADE_MS`, the one fade of a change of the world: 10.6) and the plates aside take the
    places of the plates kept in one call (`PlateStore.swap`); then the other plates kept that are behind the month shown are drawn again, in place, each
-   shown when whole. A month that comes while a refresh runs waits: the next refresh takes the latest, so the months between are skipped. A **catch-up
+   shown when whole. Plates of neighbouring places may show different months for the while a refresh is drawn. A **catch-up
    of the ground** is the same thing over a box: where an event sweeps squares of the ground (a burn's front, a flood's felled trees) it tells them
-   (`ground-catchup.ts`), and no oftener than four times a second, nor than twice the time the card takes to draw a screenful of plates, and where the view rests
-   and no refresh runs, a version begins for the merged squares alone: the plates under them are behind it and are drawn aside and swapped whole. A look
+   (`ground-catchup.ts`), and no oftener than four times a second, nor than twice the time the card takes to draw a screenful of plates, and where
+   no refresh runs, a version begins for the merged squares alone: the plates under them are behind it and are drawn aside and swapped whole. A look
    comes in at once, with no fade, in place of a refresh being drawn. An edit and a trail built stale the plates under
    them at once, and no other event stales a plate. **A plate reads what a month publishes only through its version.** The cover's
    table and field, and the live map's table with its rows, melting point, sea level, fade and wind, are each a **generation** on

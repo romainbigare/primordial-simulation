@@ -94,10 +94,3 @@ test('where no ancestor is resident, or the cell has no source, its sides stay h
   assert.ok(P.feathered(g, P.choose(g, sc, slotOf), slotOf).every(c => c.feather === 0));
 });
 
-test('the view is held where every plate of the depth shown under it is held, of whatever month', () => {
-  const lv = P.levelsAt(g, S * 2), cells = P.cellsInView(g, sc, lv.fine), held = new Set(cells.map(p => P.keyOf(p.depth, p.x, p.y)));
-  assert.equal(P.viewHeld(g, sc, p => held.has(P.keyOf(p.depth, p.x, p.y))), true);
-  held.delete(P.keyOf(cells[0].depth, cells[0].x, cells[0].y));
-  assert.equal(P.viewHeld(g, sc, p => held.has(P.keyOf(p.depth, p.x, p.y))), false, 'one plate of the view is missing');
-  assert.equal(P.viewHeld(g, sc, () => false), false);
-});

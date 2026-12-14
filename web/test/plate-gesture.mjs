@@ -44,7 +44,7 @@ class Run {
     return { cam, w: pose.w, h: pose.h, dpr: DRAWN_DPR, copies: P.copiesOf(this.g, cam, pose.w, this.globe), wrap: this.globe };
   }
 
-  /** The frame: the job that finished lands, a refresh begins where the view rests, the screen is chosen and checked, then the next job is sent. */
+  /** The frame: the job that finished lands, a refresh begins as soon as a month is due and none is drawn, the screen is chosen and checked, then the next job is sent. */
   step(sc, motion, record) {
     this.frame++;
     this.budget.frame(this.frame * FRAME_MS);
@@ -52,7 +52,7 @@ class Run {
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
-    if (this.due && resting && this.pending === null && P.viewHeld(this.g, sc, p => this.store.best(p) !== null)) { this.pending = this.shown + 1; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
+    if (this.due && this.pending === null) { this.pending = this.shown + 1; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
     if (this.fade > 0 && (!resting || --this.fade === 0)) { this.shown = this.pending; this.shownAt = this.pendingAt; this.pending = null; this.fade = 0; this.store.swap(); this.planDue = true; }
     this.resting = resting;
@@ -108,12 +108,12 @@ class Run {
     const room = Math.floor((SLOTS - BASE_PLATES) / (this.pending === null ? 1 : 2)), behind = [];
     for (let i = 0; i < store.size; i++) { const slot = store.slot(i); if (slot?.whole && !slot.aside && slot.version < this.shown && rest && this.pending === null) behind.push(slot.at); }
     const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: behind, room, refreshing: this.pending !== null, rest });
-    this.plan = { sc, rest, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })) };
+    this.plan = { sc, rest, list: queued.map(({ want, aside }) => ({ ...want, version: this.pending ?? this.shown, aside })) };
     return this.plan.list;
   }
 
-  /** The next job: the rest of the plate in hand, then the plates wanted in order, as many rows as the budget allows. Kept plates are drawn in place, of the version shown
-   * (the plates behind it once a refresh is shown); where the view rests, a pending refresh is drawn aside. */
+  /** The next job: the rest of the plate in hand, then the plates wanted in order, as many rows as the budget allows. Kept plates are drawn in place, of the newest version
+   * (the pending one while a refresh is drawn); where the view rests, a pending refresh is drawn aside. */
   send(sc, moving) {
     const { g, store } = this, list = this.planFor(sc, !moving);
     for (const w of list) if (!w.held && !w.ready) this.askGround(w.at);

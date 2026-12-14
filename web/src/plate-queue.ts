@@ -59,8 +59,8 @@ export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt
 /** A plate of the queue: wanted, and whether it is drawn aside (of the version being drawn) or in place (of the version shown). */
 export interface Queued { want: Want; aside: boolean }
 
-/** The plates to draw, in the order. While the view moves, every plate is drawn in place, of the version shown: the screen gets sharp, and no refresh is drawn. Where it rests
- * and a version is being drawn, the plates in place are those that cover the screen (`cover`) and those behind (`asset`), and the plates of the version being drawn are drawn aside, to be
+/** The plates to draw, in the order. While the view moves, every plate wanted is drawn in place (the caller gives it the newest version: a plate drawn while a refresh is being drawn is already a source of it).
+ * Where it rests and a refresh is being drawn, the plates in place are those that cover the screen (`cover`) and those behind (`asset`), and the plates of the refresh are drawn aside, to be
  * shown all at once. The held plates are named, so the caller keeps them. */
 export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
   const aside = a.refreshing && a.rest;

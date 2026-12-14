@@ -74,8 +74,8 @@ function staleOf(st: MapState, g: Grid, v: Version, months: boolean): PlateAt[] 
 function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return !st.land || groundUnder(g, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)); }
 
 /** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order.
- * The plates kept are drawn in place, of the version shown (the cover first while a refresh is drawn: the screen shows the plates kept), and, once it is shown, the plates
- * behind it drawn again. Where the view rests and a refresh is pending, its plates are wanted too, to be drawn aside. While the view moves no refresh is drawn. */
+ * The plates the view lacks are drawn in place, of the newest version (the pending one while a refresh is drawn, so each is a source of the refresh already), the cover first; once a refresh is shown,
+ * the plates behind it are drawn again. Where the view rests and a refresh is pending, its plates in view are wanted too, to be drawn aside. */
 export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   const { versions, store } = st, tiles = st.land?.tiles, rest = !moving(st), { pending } = versions;
   const room = Math.floor((store.size - basePlates(g).length) / (pending && versions.shown ? 2 : 1));
@@ -83,7 +83,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   if (into) {
     const refreshing = pending !== null && versions.shown !== null;
     const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p), stale: staleOf(st, g, into, rest && !pending), room, refreshing, rest });
-    for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: aside ? pending!.id : into.id, aside });
+    for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (pending ?? into).id, aside });
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   tiles?.want(groundWanted(g, sc, queue, MARKS_REACH_M));

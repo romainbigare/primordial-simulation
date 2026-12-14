@@ -32,16 +32,14 @@ test('the view is sharp again right after a gesture, on a phone and faster cards
   for (const r of results.filter(x => x.mp >= PHONE_MP)) assert.ok(r.settleS <= 0.5, `${r.name} (${r.size}, ${r.mp} MP): ${r.settleS} s`);
 });
 
-
 test('a month throws no plate away: every plate kept when it came is kept after it, but for those given up for room', () => {
   for (const r of results) assert.ok(r.monthLost <= 0, `${r.name} (${r.size}, ${r.mp} MP): ${r.monthLost} plates lost`);
 });
 
-test('months that come while a refresh runs or is due are skipped: one refresh for them', () => {
-  for (const r of results.filter(x => x.name === 'months in a pan and at rest' && x.mp >= 0.15)) assert.ok(r.begun >= 1 && r.begun <= 2, `${r.name} (${r.size}, ${r.mp} MP): ${r.begun} refreshes for three months`);
+test('months that come while a refresh runs wait: a burst of months is refreshed fewer times than it has months', () => {
+  for (const r of results.filter(x => x.name === 'a month every sixth of a second' && x.mp >= 0.15)) assert.ok(r.begun >= 1 && r.begun < 20, `${r.name} (${r.size}, ${r.mp} MP): ${r.begun} refreshes for twenty months`);
 });
-
-test('a month that comes in a pan is refreshed once the view rests: no version stays pending, and the screen ends sharp', () => {
+test('a month that comes in a pan is refreshed: no version stays pending, and the screen ends sharp', () => {
   for (const r of results.filter(x => x.name === 'a month in a pan and a long rest' && x.mp >= 0.15)) {
     assert.equal(r.pending, null, `${r.name} (${r.size}, ${r.mp} MP): a version is still pending`);
     assert.equal(r.shown, 1 + r.begun, `${r.name} (${r.size}, ${r.mp} MP): the refreshes begun were shown`);
@@ -49,9 +47,13 @@ test('a month that comes in a pan is refreshed once the view rests: no version s
   }
 });
 
-test('months that come all the time never stop the screen from getting sharp: refreshes begin only where the view is held', () => {
+test('months that come all the time never stop the screen from getting sharp', () => {
   for (const r of results.filter(x => x.name === 'a month every sixth of a second' && x.mp >= 0.15)) {
     assert.ok(r.begun >= 1, `${r.name} (${r.size}, ${r.mp} MP): no refresh`);
     assert.ok(r.over2Late < 1e-6, `${r.name} (${r.size}, ${r.mp} MP): two or more levels soft at rest (${(100 * r.over2Late).toFixed(1)}%)`);
   }
+});
+
+test('at rest the screen is at most one month behind the world: one refresh is pending at a time and it begins as soon as its month is due, in the owner\'s rhythm of a pan, a short rest and a month every 10 s', () => {
+  for (const r of results.filter(x => x.name.startsWith('the owner'))) assert.ok(r.behindAtRest <= 1, `${r.name} (${r.size}, ${r.mp} MP): ${r.behindAtRest} months behind at rest`);
 });

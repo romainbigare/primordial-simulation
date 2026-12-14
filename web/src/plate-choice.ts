@@ -56,9 +56,6 @@ function visible(g: Grid, sc: Screen, depth: number): { at: PlateAt; copy: numbe
   return out;
 }
 
-/** Whether every plate of the depth shown under the screen is held: the view is sharp (a plate held of any month shows). */
-export function viewHeld(g: Grid, sc: Screen, held: (p: PlateAt) => boolean): boolean { return cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine).every(held); }
-
 /** The plates of `depth` under the screen, each once whatever its copies. */
 export function cellsInView(g: Grid, sc: Screen, depth: number): PlateAt[] {
   const seen = new Set<string>();

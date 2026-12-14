@@ -4,10 +4,8 @@ import { schedule } from './schedule';
 import { between } from './between';
 import { scene } from './scene-clock';
 import { type MapState } from './map-state';
-import { MOVE_REST_MS, moving, viewOf } from './map-camera';
+import { viewOf } from './map-camera';
 import type { Squares } from './plate-grid';
-import { viewHeld } from './plate-choice';
-import { screenOf } from './map-plan';
 
 /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
  * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts `WaterPace`). Then
@@ -34,7 +32,7 @@ export function screenMs(st: MapState): number {
 }
 
 /** Begin the version a refresh is due for: the first, at once; then one for a world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
- * for a look, and for the squares an event swept (ground-catchup.ts), each only where the view rests and no refresh is being drawn, so a card slower than the world
+ * for a look, and for the squares an event swept (ground-catchup.ts), each as soon as it is due and no refresh is being drawn, moving or at rest, so a card slower than the world
  * refreshes the plates at each version it can and never starves them. A look the player asked for is drawn at once in place of the one being drawn. None begins while a month's frame is made in steps
  * (month-stage.ts): it is published whole, then its version begins. */
 export function refresh(st: MapState): void {
@@ -42,7 +40,7 @@ export function refresh(st: MapState): void {
   const { versions } = st, v = versions.current;
   if (!v) beginVersion(st, null);
   else if (v.look !== st.lookKey()) beginVersion(st, null);
-  else if (refreshFree(st)) {
+  else if (!versions.pending) {
     if (st.framesFor !== between.frames) beginVersion(st, null);
     else {
       const swept = st.catchup.tick(performance.now(), screenMs(st));
@@ -50,17 +48,6 @@ export function refresh(st: MapState): void {
     }
   }
   showShare(st);
-}
-
-/** Whether a refresh may begin: the view rests, none is being drawn, and every plate of the view is held (a month never takes the turn of the plates the view lacks: they are drawn first, in place). */
-function refreshFree(st: MapState): boolean {
-  const g = st.grid;
-  return g !== null && !moving(st) && !st.versions.pending && viewHeld(g, screenOf(st, g), p => st.store.best(p) !== null);
-}
-
-/** Whether a refresh is due and waits for the view to rest. */
-export function refreshWaits(st: MapState): boolean {
-  return st.grid !== null && !st.versions.pending && (st.framesFor !== between.frames || st.catchup.wait(performance.now(), screenMs(st)) !== Infinity);
 }
 
 /** Begin a version of the world's frames now in the look now, its fire at the scene time now, over `box` (null: all of the map) and its cover and land the latest generations published (a month's publish and the version that shows it are one step: every plate of the version reads those generations): the plates drawn aside before are let go. */
@@ -89,8 +76,7 @@ export function betweenSoon(st: MapState): void {
   const now = performance.now();
   const step = st.layer?.moving?.() ?? null;
   const caught = st.versions.pending ? Infinity : st.catchup.wait(now, screenMs(st));
-  const rests = refreshWaits(st) && moving(st) ? st.movedAt + MOVE_REST_MS - now : Infinity;
-  const drawn = Math.min(caught === Infinity ? Infinity : caught + 1, rests === Infinity ? Infinity : rests + 1, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
+  const drawn = Math.min(caught === Infinity ? Infinity : caught + 1, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
   const wait = Math.min(drawn, st.ticks.wait(now));
   if (wait === Infinity) return;
   st.soonTimer = schedule.after(wait, () => {
