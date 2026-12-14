@@ -469,7 +469,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    and its change stales the plates. A program or the models not made refuse the plate. Only the generations of the shown and the pending version
    are on the card; the older is given up when the refresh is shown. A lost context is one event for all of it: the back end ends every fence and timing open
    without a call to the card (their syncs die with the context), the textures are made again, and the map drops its versions, plates and generations, so it is built again from the world.
-4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate's rows, some cells of a plate's marks decided (a plate's decision is as many jobs as its cells ask, before its first row),
+4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate: the cells of its marks decided first (each counts as the pixels it costs, `cellPx`; a plate's decision is as many jobs as its cells ask), then its rows, in one job,
    the light of moving water, a ground tile (a job of its own size), a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
    with the fences looked at once a frame, and a submit makes the one fence a job is seen by. A job holds what its target time (4 ms while the view moves, 10 ms at rest) allows at a fixed
    cost for a unit of its work (pixels, cells, bytes: measured on a phone), times a share of it that starts whole: a job that took over twice its target (the card's

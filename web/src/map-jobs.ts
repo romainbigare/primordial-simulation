@@ -19,8 +19,8 @@ import { BEAT_EARLY } from './ticks';
 import { type Plan, plateReach } from './map-plan';
 import type { Screen } from './plate-choice';
 
-/** What a job holds: plates (`slices`), cells of a plate's marks to decide, the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, or a read. */
-export type JobKind = 'plate' | 'decide' | 'beat' | 'ground' | 'detail' | 'animals' | 'readback';
+/** What a job holds: plates (the cells of a plate's marks to decide, then its rows), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, or a read. */
+export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'animals' | 'readback';
 
 /** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
  * its fence is seen at). */
@@ -76,14 +76,12 @@ export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
   return (st.land && tileJob()) || (detailWaiting() ? bytes('detail', detailUpload) : null) || (st.live.toSend() ? bytes('animals', limit => st.live.upload(gpu, limit)) : null);
 }
 
-/** Send the job of draws the frame may, after the screen was composed: a read asked for, the cells of the marks of the plate in hand, the plates the plan wants (the cover first), the light of the moving
+/** Send the job of draws the frame may, after the screen was composed: a read asked for, the plates the plan wants (the cover first), the light of the moving
  * water. Null where there is nothing to send. */
 export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | null {
   const began = performance.now();
   gpu.begin();
   if (readJob(st, gpu)) return sentJob(st, gpu.submit(), began, 'readback');
-  const decide = plan && decideJob(st, gpu, plan);
-  if (decide) return sentJob(st, gpu.submit(), began, 'decide', [], decide.cost);
   const plates = plan && platesJob(st, gpu, plan);
   if (plates) return sentJob(st, gpu.submit(), began, 'plate', plates.whole, plates.cost);
   const beat = plan && beatJob(st, gpu, plan);
@@ -136,35 +134,33 @@ function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));
 }
 
-/** Begin the plate in hand if it did not begin, and decide the cells of its marks the budget's cells allow: one job. The plates it begins and decides take no pixels. The job sent (its units the cells), or null where
- * no plate is wanted, a program or data the plate needs is not ready, or its marks are all decided. */
-function decideJob(st: MapState, gpu: HeldGpu, plan: Plan): { cost: Sent } | null {
-  const ps = plateState(st), d = ps && inHandOf(st, plan);
-  if (!ps || !d || d.decided) return null;
-  if (!d.begun) {
-    const version = st.versions.of(d.version)!;
-    if (!startPlate(ps, gpu, d, momentOf(version), version.cover, version.land)) return null;
-  }
-  const cells = d.decided ? 0 : decidePlate(ps, gpu, d, st.budget.units('decide', moving(st)));
-  return cells > 0 ? { cost: st.budget.sent('decide', cells, moving(st)) } : null;
-}
-
-/** Draw plates of the plan, in its order, as many rows as the budget allows for one job (the plate in hand first, once its marks are decided). The plates
- * made whole by it; null where none was drawn (nothing wanted is ready, every slot holds a plate of less reach, or a program is not made yet). */
+/** Draw plates of the plan, in its order, as much as the budget allows for one job (the plate in hand first): a plate is begun, then its marks' cells are decided (each costs `JobBudget.cellPx` pixels
+ * of the job's, at least one row of cells), then its rows drawn with what the job has left, so a plate's decision and its first rows are one job. The plates made whole by it; null where nothing was done
+ * (nothing wanted is ready, every slot holds a plate of less reach, or a program is not made yet). */
 function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole']; cost: Sent } | null {
   const ps = plateState(st);
   if (!ps) return null;
-  const whole: Job['whole'] = [];
-  let left = st.budget.units('plate', moving(st)), used = 0;
+  const whole: Job['whole'] = [], cellPx = st.budget.cellPx();
+  let left = st.budget.units('plate', moving(st)), used = 0, drawn = 0, cells = 0;
   while (left >= PLATE_SIDE) {
     const d = inHandOf(st, plan);
-    if (!d || !d.begun || !d.decided) break;
+    if (!d) break;
+    if (!d.begun) {
+      const version = st.versions.of(d.version)!;
+      if (!startPlate(ps, gpu, d, momentOf(version), version.cover, version.land)) break;
+    }
+    if (!d.decided) {
+      const done = decidePlate(ps, gpu, d, left / cellPx);
+      cells += done; left -= done * cellPx; used += done * cellPx;
+      if (!d.decided) break;
+      continue;
+    }
     const rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE));
     if (!drawPlate(ps, gpu, d, rows)) break;
-    left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE;
+    left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE; drawn += rows * PLATE_SIDE;
     if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
   }
   if (used === 0) return null;
-  spend(BOOK.plateMp, used);
+  spend(BOOK.plateMp, drawn); spend(BOOK.units.decide, cells);
   return { whole, cost: st.budget.sent('plate', used, moving(st)) };
 }

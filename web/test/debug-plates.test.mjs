@@ -42,7 +42,7 @@ test('a gesture waits for the plates to settle, and a perf second holds the sums
   for (let k = 0; k < 4; k++) p.spend(p.BOOK.jobs.plate, 1);
   p.spend(p.BOOK.landed[0], 3); p.spend(p.BOOK.landed[1], 1);
   const perf = p.watch.perf(2000);
-  assert.deepEqual(perf.jobs, { plate: 4, decide: 0, ground: 0, detail: 0, readback: 0, beat: 0, animals: 0 });
+  assert.deepEqual(perf.jobs, { plate: 4, ground: 0, detail: 0, readback: 0, beat: 0, animals: 0 });
   assert.deepEqual(perf.job_frames_to_land, [3, 1, 0, 0]);
   assert.deepEqual(perf.soft_share, [0.9, 0.1, 0, 0]);
   assert.equal(perf.ms_per_mp, 21.3);

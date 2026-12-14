@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { plain } from './kit.mjs';
+import { P } from './plate-kit.mjs';
 
 const { decideSome } = new Function(`${plain('deciding')}\nreturn { decideSome };`)();
 const text = path => readFileSync(new URL(`../shaders/${path}`, import.meta.url), 'utf8');
@@ -41,6 +42,37 @@ test('a job asking for fewer cells than a row holds still decides one row', () =
   const gpu = card(), d = decision([2]);
   assert.equal(decideSome(gpu, d, 1), 500);
   assert.deepEqual(gpu.drawn[0].rect, [0, 0, 1000, 1]);
+});
+
+/** A plate job as `platesJob` (web/src/map-jobs.ts) makes it: the marks' cells decided as the pixels they cost (`cellPx`), at least a row of cells, then the rows drawn with what is left. */
+function job(b, d, rows) {
+  let left = b.units('plate', true), used = 0, drawn = 0;
+  const cells = decideSome(card(), d, left / b.cellPx());
+  left -= cells * b.cellPx(); used += cells * b.cellPx();
+  if (d.left <= 0) { const n = Math.min(rows, Math.floor(left / P.PLATE_SIDE)); drawn = n * P.PLATE_SIDE; used += drawn; }
+  return { cells, drawn, used, limit: b.units('plate', true) };
+}
+
+test('a plate job holds the plate\'s decision, then its rows, within the one budget', () => {
+  const b = new P.JobBudget(), d = decision([6]);
+  const j = job(b, d, P.PLATE_SIDE);
+  assert.equal(b.cellPx(), 5);
+  assert.equal(j.cells, 6000);
+  assert.ok(j.drawn > 0, 'the rows follow the decision in the same job');
+  assert.ok(j.used <= j.limit, 'the cells count as the pixels they cost');
+  assert.equal(d.left, 0);
+});
+
+test('a decision too large for one job spans jobs, each holding no more than its budget and one row of cells over', () => {
+  const b = new P.JobBudget(), d = decision([40]), more = b.cellPx() * 500;
+  let jobs = 0;
+  while (d.left > 0) {
+    const j = job(b, d, P.PLATE_SIDE);
+    assert.ok(j.used <= j.limit + more, 'a job overruns its units by one row of cells at most');
+    if (d.left > 0) assert.equal(j.drawn, 0, 'no row is drawn before the decision is whole');
+    jobs++;
+  }
+  assert.ok(jobs > 1);
 });
 
 test('a tree is its mark from CROWN_FIRST_PX pixels across, the mean of the same cover under that, and nothing else draws one', () => {
