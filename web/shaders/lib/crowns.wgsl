@@ -84,17 +84,15 @@ fn speck_lattice(at_m: vec2f, side: f32, turn: f32, share: f32, e: f32, k: i32) 
 // it blended over the middle `GRAIN_BLEND` of the octave between them (a lattice whose cells followed the width would
 // shift by whole cells over a small change of it and show noise; a wider blend lays two sizes of domes over each other
 // and blurs both). About none on the mean (the domes cover about `GRAIN_ON` of their ground, measured). Of a canopy of
-// crowns `w` m across at `at`, m, seen at `e` m a pixel: what its colour is multiplied by, and how much of the point
-// its blobs of the first size cover (`CanopyGrain`). The field far away (cover_field.wgsl `lattice_field`) and the
+// crowns `w` m across at `at`, m, seen at `e` m a pixel: what its colour is multiplied by. The field far away (cover_field.wgsl `lattice_field`) and the
 // marks near (cover.wgsl `marks_over`) lay it alike, so a stand keeps its blobs from the field to the single trees.
 const GRAIN_CROWNS = 1.0; const GRAIN_STEP = 4.0; const GRAIN = 0.8; const GRAIN_FALL = 0.7; const GRAIN_GAP = 0.3;
 const GRAIN_ON = 0.67; const GRAIN_PX = vec2f(2.0, 4.0); const GRAIN_NEAR_PX = vec2f(5.0, 10.0); const GRAIN_STREAM = 250;
 const GRAIN_BLEND = 0.3;
 const GRAIN_EMERGENT = 0.25;
 const GRAIN_TREE_TONE = 0.12; const GRAIN_TREE_HUE = 0.12; const GRAIN_HUE = vec3f(0.6, 0.15, -0.9);
-struct CanopyGrain { tone: vec3f, on: f32 }
-fn canopy_grain(at: vec2f, w: f32, e: f32) -> CanopyGrain {
-  var out = CanopyGrain(vec3f(1.0), 0.0);
+fn canopy_grain(at: vec2f, w: f32, e: f32) -> vec3f {
+  var tone = vec3f(1.0);
   var size = GRAIN_CROWNS * w;
   var weight = GRAIN;
   for (var o = 0; o < 2; o++) {
@@ -108,14 +106,12 @@ fn canopy_grain(at: vec2f, w: f32, e: f32) -> CanopyGrain {
         let wn = select(1.0 - f, f, n == 1);
         if (wn > 0.0) { g += wn * grain_domes(at, low + f32(n), e, GRAIN_STREAM + 6 * n + 12 * o); }
       }
-      out.tone += weight * shows * g.rgb;
-      if (o == 0) { out.on = shows * g.a; }
+      tone += weight * shows * g.rgb;
     }
     size *= GRAIN_STEP;
     weight *= GRAIN_FALL;
   }
-  out.tone = max(out.tone, vec3f(0.0));
-  return out;
+  return max(tone, vec3f(0.0));
 }
 // The domes of `canopy_grain` on the lattice of octave `at_n` (`SPECK_BASE_M` times 2 to its power), with
 // `GRAIN_EMERGENT` of the cells of the next lattice holding a dome twice as wide over them, seen at `e` m a pixel,
