@@ -190,7 +190,7 @@ fn trodden(p: Spot) -> Spot {
 
 // What a tool's mark (blows.wgsl) does to the ground it lies on, as the ground it lies on is: where it tears the ground bare (`w.x`) no plant is left
 // and the soil shows, fresh, darker and wet (`BLOW_FRESH_DARK`, `BLOW_FRESH_WET` of the way to soaked) as long as it is young; where it lays the plants flat (`w.y`) they lie lodged, `BLOW_LODGED_KEEP` of them there, paler and yellower (`BLOW_LODGED_LIGHT`), and the soil under them is pressed as far as `BLOW_PRESSED`.
-const BLOW_LODGED_KEEP = 0.7; const BLOW_LODGED_LIGHT = vec3f(0.5, 0.42, 0.0); const BLOW_PRESSED = 0.7; const BLOW_FRESH_DARK = 0.4; const BLOW_FRESH_WET = 0.75;
+const BLOW_LODGED_KEEP = 0.7; const BLOW_LODGED_LIGHT = vec3f(0.3, 0.25, 0.0); const BLOW_PRESSED = 1.0; const BLOW_FRESH_DARK = 0.4; const BLOW_FRESH_WET = 0.75;
 fn blown(p: Spot) -> Spot {
   var q = p;
   if (p.depth > 0.0 || blow_count() == 0) { return q; }
