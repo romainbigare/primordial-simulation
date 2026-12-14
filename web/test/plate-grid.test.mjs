@@ -45,15 +45,13 @@ test('the depth shown never falls as the scale grows, and a texel is stretched b
   assert.equal(P.levelsAt(g, 1e12).fine, g.top);
 });
 
-test('the mix is 0 or 1 outside its band, continuous through a zoom and 1 only at a switch', () => {
+test('the level the zoom asks is in (fine - 1, fine], is fine outside its band and continuous through a zoom', () => {
   let last = P.levelsAt(g, SCALES[0]);
   for (const s of SCALES) {
     const lv = P.levelsAt(g, s), octaves = Math.log2(s / P.PLATE_SOFTEST_PX), since = octaves - Math.ceil(octaves) + 1;
-    assert.ok(lv.mix >= 0 && lv.mix <= 1);
-    if (since >= P.MIX_BAND) assert.equal(lv.mix, 0);
-    // what the screen shows: the finer depth by 1 - mix, its parent by mix, as a number of levels
-    const shown = lv.fine - lv.mix * (lv.fine - lv.coarse), before = last.fine - last.mix * (last.fine - last.coarse);
-    if (lv.fine > d0 && lv.fine < g.top && last.fine > d0 && last.fine < g.top) assert.ok(Math.abs(shown - before) < 0.1, `jump at ${s}`);
+    assert.ok(lv.zoom <= lv.fine && lv.zoom > lv.fine - 1 - 1e-9);
+    if (since >= P.ZOOM_BAND) assert.equal(lv.zoom, lv.fine);
+    if (lv.fine > d0 && lv.fine < g.top && last.fine > d0 && last.fine < g.top) assert.ok(Math.abs(lv.zoom - last.zoom) < 0.1, `jump at ${s}`);
     last = lv;
   }
 });

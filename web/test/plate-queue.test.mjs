@@ -2,7 +2,7 @@
 // `node --test test/plate-queue.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { P, screenOf, worldOf } from './plate-kit.mjs';
+import { P, fieldOf, screenOf, worldOf } from './plate-kit.mjs';
 
 const g = worldOf(32), [d0] = g.meta.depths, S = 400;
 const sc = screenOf(10, 10, S), lv = P.levelsAt(g, S * 2);
@@ -78,7 +78,7 @@ test('a plate in hand that is no more wanted, or whose ground is not ready, or w
 });
 
 const inputs = (over = {}) => ({ kept: () => false, fresh: () => false, ready, stale: [], room: ROOM, mirror: null, ...over });
-const screenPlates = () => P.mirrorOf(g, P.choose(g, sc, p => (P.cellsInView(g, sc, lv.fine).some(c => key(c) === key(p)) ? 1 : null)));
+const screenPlates = () => { const slotOf = p => (P.cellsInView(g, sc, lv.fine).some(c => key(c) === key(p)) ? 1 : null); return P.mirrorOf(g, fieldOf(g, sc, slotOf).cells, slotOf); };
 
 test('with no version pending every plate is drawn in place', () => {
   const out = P.queueFor(g, sc, inputs());

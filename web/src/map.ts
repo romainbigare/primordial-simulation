@@ -268,7 +268,7 @@ export class MapView {
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
       ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', st.epochFor !== between.epoch], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
-      ['plate drawing', st.drawing !== null],
+      ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],
     ];
@@ -278,7 +278,7 @@ export class MapView {
   /** Light the moving water of the plates in view at the real time now, whether the clock is held or not (the picture tool's: a held clock never beats); whether any was lit. */
   light(): boolean {
     const st = this.st;
-    if (!st.gpu || !st.plan || lightWater(st, st.gpu, st.plan.sc, () => true, Infinity) === 0) return false;
+    if (!st.gpu || !st.plan || lightWater(st, st.gpu, () => true, Infinity) === 0) return false;
     st.gpu.submit();
     st.dirty = true;
     st.redraw();

@@ -58,6 +58,8 @@ const OWNER_NEAR_MPP = 0.02, OWNER_STROKES = 5;
 const LOAD_MOST_MS = 90e3;
 /** The share of the pixels at the sharpest level from which a frame is all sharp. */
 const SHARP_SHARE = 0.999;
+/** The most a small pixel of the plates may change between two composed frames at a still camera, of 255 (the screen comes into focus, never in a step). */
+const POP_MOST = 4;
 /** The picture check (frame-check.mjs) looks at every this many composed frames. */
 const CHECK_EVERY = 6;
 /** A run that stops early ends its script at the first wrong frame or plate, or (a still view) after this many clean checked frames. */
@@ -193,9 +195,9 @@ function lib() {
     st.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; st.fitted = false; m.invalidate();
     return s;
   };
-  /** The metres a css pixel at which the map mixes two depths by the share `mix` (the first of a scan from `from` to near). */
-  D.mixMpp = (mix, from) => {
-    for (let mpp = from; mpp > 0.02; mpp /= 1.005) if (Math.abs(e.levels((st.cellM / mpp) * st.drawnDpr()).mix - mix) < 0.02) return mpp;
+  /** The metres a css pixel at which the zoom asks a level `share` of the way from the depth above to the depth shown (the first of a scan from `from` to near). */
+  D.mixMpp = (share, from) => {
+    for (let mpp = from; mpp > 0.02; mpp /= 1.005) { const lv = e.levels((st.cellM / mpp) * st.drawnDpr()); if (Math.abs(lv.zoom - (lv.fine - 1) - share) < 0.02) return mpp; }
     return null;
   };
   /** The state of the plates now, as plain data (one JSON line in the log of a script's end): the plan's queue by reason and readiness, the slots by kind (kept, aside, whole or half, stale) and version,
@@ -240,11 +242,11 @@ function lib() {
   D.run = spec => {
     D.last = null;
     const L = { most: [], strays: [], behind: [], gwait: [], wrong: [], mp: [], t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
-    const long = [], checks = [], plates = [], notCompared = {};
+    const long = [], checks = [], plates = [], pops = [], notCompared = {};
     // The state of the plates (`D.dump`) at the lift of each move of the script and `spec.laterMs` after it: what the plan, the store and the ground held when the fingers left, and what is still wanted later.
     const ends = [], sampleAt = (spec.phases ?? []).filter(ph => ph[3]).flatMap(([name, , to]) => [[name, to, 0], [name, to + spec.laterMs, spec.laterMs]]).sort((x, y) => x[1] - y[1]);
     let wrongNow = 0;
-    e.check.on(spec.check); e.check.take(); e.check.takeLevels(); e.check.kept.length = 0; e.check.keptPlates.length = 0;
+    e.check.on(spec.check); e.check.pop = true; e.check.take(); e.check.takePops(); e.check.takeLevels(); e.check.kept.length = 0; e.check.keptPlates.length = 0;
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
     const rect = rectOf(), t0 = performance.now(), epoch = Date.now(), months0 = e.between.frames;
     const finger = { x: -1, y: -1, spread: -1 };
@@ -319,12 +321,13 @@ function lib() {
       L.most.push(read.softMost); L.behind.push(read.behind); L.gwait.push(read.waitingForGround); L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); L.live.push(st.live.waiting.join('+')); L.unlaid.push(st.live.waiting.includes('signs laid out') ? e.unlaid() : ''); L.churn.push(e.churn()); }
       while (sampleAt.length && ts - t0 >= sampleAt[0][1]) { const [phase, , after] = sampleAt.shift(); ends.push({ phase, after, t: ts - t0, state: D.dump() }); }
       for (const c of e.check.take()) { checks.push({ ...c, t: c.t - t0 }); wrongNow = c.share; }
+      pops.push(...e.check.takePops().map(x => ({ ...x, t: x.t - t0 })));
       { const lv = e.check.takeLevels(); plates.push(...lv.done.map(x => ({ ...x, t: x.t - t0 }))); for (const [k, n] of Object.entries(lv.skipped)) notCompared[k] = (notCompared[k] ?? 0) + n; }
       L.wrong.push(wrongNow); L.strays.push(read.strays); L.mp.push(read.sums.plateMp);
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (spec.until && !over && e.map.settled() && e.map.programsMade()) spec.ms = ts - t0;
       if (spec.early && !over && (checks.some(c => c.bad) || plates.some(p => p.bad) || (spec.clean && checks.length >= spec.clean))) spec.ms = Math.min(spec.ms, ts - t0);
-      if (over && ts - t0 > spec.ms + 50) { D.last = plain({ L, ends, long, checks, plates, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), keptPlates: e.check.keptPlates.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }); return; }
+      if (over && ts - t0 > spec.ms + 50) { D.last = plain({ L, ends, long, checks, plates, pops, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), keptPlates: e.check.keptPlates.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }); return; }
       requestAnimationFrame(frame);
     };
     const timer = setInterval(tick, 8);
@@ -663,6 +666,13 @@ function loadOf(L) {
     phases: { to_first_picture: { moving: false, from: 0, ms: Math.max(L.t[a], 1) }, to_all_sharp: span(a, b), to_settled: span(b, end) } };
 }
 
+/** The most a small pixel of the plates the map composes changed between two composed frames that followed each other with the camera still (frame-check.mjs `pop`; of 255): the samples, the most, and the most while the
+ * field was still coming into focus. */
+function popOf(pops) {
+  const pairs = pops.filter(p => p.frames === 1), most = list => list.reduce((m, p) => Math.max(m, p.most), 0), focusing = pairs.filter(p => p.moving);
+  return { pairs: pairs.length, most: most(pairs), focusingPairs: focusing.length, focusingMost: most(focusing) };
+}
+
 /** The picture check of a script (frame-check.mjs): the samples (`checks`: ms, share of small pixels wrong), how many frames were wrong, the worst share and the seconds that held a wrong frame. */
 function checkOf(checks, size, plates, notCompared) {
   const wrong = checks.filter(c => c.bad);
@@ -748,8 +758,9 @@ function flagSheet(out, name, items, scale) {
 function analyse(out, summary) {
   mkdirSync(join(out, 'shots'), { recursive: true });
   for (const [key, sc] of Object.entries(summary.scripts)) {
-    const { L, checks, size, kept, keptPlates, plates, notCompared, dropped } = JSON.parse(readFileSync(join(out, `log_${key}.json`), 'utf8'));
+    const { L, checks, size, kept, keptPlates, plates, pops, notCompared, dropped } = JSON.parse(readFileSync(join(out, `log_${key}.json`), 'utf8'));
     sc.check = checkOf(checks, size, plates, notCompared);
+    sc.pop = popOf(pops);
     sc.dropped = dropped;
     flagSheet(out, `flags_${key}`, kept.map(k => ({ ...k, text: `${key} ${(k.t / 1000).toFixed(1)}s ${(100 * k.share).toFixed(1)}pc of pixels wrong (frame, then the plates view)` })), 4);
     flagSheet(out, `plates_${key}`, keptPlates.map(k => ({ ...k, text: `${key} ${(k.t / 1000).toFixed(1)}s plate ${k.at.depth}/${k.at.x}/${k.at.y} v${k.version} ${(k.texelM).toPrecision(2)} m a texel ${(100 * k.share).toFixed(0)}pc wrong (plate halved, then its parent quarter)` })), 2);
@@ -801,6 +812,7 @@ function analyse(out, summary) {
     const c = sc.check, v = sc.verdict;
     if (v?.byPhase) lines.push(`  verdict: ${v.fails.length ? 'FAIL' : 'PASS'}; flat frames ${v.flat} (most levels soft ${v.flatWorst}); 2 or more levels soft by phase ${v.byPhase.map(p => `${p.name} ${f(100 * p.share)}% (limit ${100 * p.limit}%)`).join(', ')}; longest spell after a lift ${f(v.spell)} s (limit ${LIFT_SPELL_MOST_S}); screen behind the world at rest at most ${v.behind} months (limit ${BEHIND_MOST})`);
     if (v?.byPhase) lines.push(`  plates: ${v.mpPerS === null ? 'none wanted' : `${f(v.mpPerS, 2)} MP/s drawn while plates were wanted (${f(v.wantedS)} s)`}; frames with no job while a plate waits for ground ${v.waitingNoJob} of ${v.waitingFrames}; ground jobs (tiles) a second ${f(v.tilesPerS)}`);
+    lines.push(`  no pop: ${sc.pop.pairs} frame pairs at a still camera, a small pixel changed by at most ${sc.pop.most}/255 (${sc.pop.focusingPairs} pairs while the field was coming into focus: at most ${sc.pop.focusingMost}); the limit is ${POP_MOST}`);
     lines.push(`  picture check (${c.size ? c.size.join('x') : '?'} small pixels): ${c.sampled} frames, ${c.wrongFrames} wrong, worst ${f(100 * c.worstShare)}% of pixels, ${c.wrongSeconds} s with a wrong frame (limit there ${f(100 * (c.worstLimit ?? 0))}%; raw difference of its pixels, of 255, half/90%/99% at most ${(c.worstSpread ?? []).join('/')})${c.firstWrongS === null ? '' : `, the first at ${f(c.firstWrongS)} s`}`);
     const lv = c.plates, where = x => `plate ${x.at.depth}/${x.at.x}/${x.at.y} (${x.texelM.toPrecision(3)} m a texel)`, plate = x => `${where(x)} of version ${x.version} (parent ${x.parentVersion}): ${f(100 * x.share)}% of texels wrong`;
     lines.push(`  level check: ${lv.compared} plates compared with their parents, ${lv.wrong} wrong${lv.worst ? `, worst ${plate(lv.worst)}, raw difference at most ${lv.worst.spread.join('/')}` : ''}; not compared: ${Object.entries(lv.notCompared).map(([k, n]) => `${k} ${n}`).join(', ')}`);
@@ -813,7 +825,8 @@ function analyse(out, summary) {
   const sampled = sum(c => c.sampled), wrong = sum(c => c.wrongFrames) + sum(c => c.plates.wrong), uncovered = all.reduce((n, p) => n + p.framesUncovered, 0);
   lines.push('', `frames with uncovered pixels: ${uncovered} of ${all.reduce((n, p) => n + p.frames, 0)} (must be 0)`);
   const errors = [...[...(summary.pageErrors ?? []), ...Object.entries(summary.scripts).flatMap(([k, sc]) => sc.dropped.map(d => `${k}: the log left out ${d}, which is no plain data`))].reduce((m, e) => m.set(e, (m.get(e) ?? 0) + 1), new Map())];
-  const reasons = [...(!sampled ? ['the picture check made no sample'] : []), ...(wrong ? [`${wrong} of ${sampled + sum(c => c.plates.compared)} checks (frames and plates) wrong, worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels, ${sum(c => c.wrongSeconds)} s with a wrong frame`] : []),
+  const popped = Object.entries(summary.scripts).filter(([, sc]) => sc.pop.most > POP_MOST).map(([key, sc]) => `${key}: a small pixel changed by ${sc.pop.most}/255 between two frames at a still camera (the limit is ${POP_MOST}): the screen pops`);
+  const reasons = [...(!sampled ? ['the picture check made no sample'] : []), ...popped, ...(wrong ? [`${wrong} of ${sampled + sum(c => c.plates.compared)} checks (frames and plates) wrong, worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels, ${sum(c => c.wrongSeconds)} s with a wrong frame`] : []),
     ...(uncovered ? [`${uncovered} frames with uncovered pixels`] : []), ...(errors.length ? [`${errors.reduce((n, [, k]) => n + k, 0)} page errors`] : []),
     ...Object.entries(summary.scripts).flatMap(([key, sc]) => sc.verdict.fails.map(x => `${key}: ${x}`))];
   lines.unshift(reasons.length ? `FAIL: ${reasons.join('; ')}` : `PASS: no rule broken (${sampled} frames and ${sum(c => c.plates.compared)} plates checked, worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels)`, '');

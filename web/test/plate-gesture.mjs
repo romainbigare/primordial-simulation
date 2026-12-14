@@ -27,6 +27,7 @@ class Run {
     this.mp = mp; this.globe = globe;
     this.frame = 0; this.shown = 1; this.pending = null; this.fade = 0; this.due = false; this.begun = 0; this.arrived = 0; this.shownAt = 0; this.pendingAt = 0; this.mostSlots = 0; this.fadeFrames = 0; this.fadeMoving = 0;
     this.busy = new Set();
+    this.sharp = new P.Focus(); this.spared = new Set();
     this.store = new P.PlateStore(SLOTS);
     this.budget = new P.JobBudget();
     this.ground = new Map(); this.job = null; this.cur = null; this.lastMove = -1e9;
@@ -60,18 +61,28 @@ class Run {
       if (this.cur && this.cur.version < this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; }
     }
     this.resting = resting;
+    this.moveField(sc);
     this.check(sc, record);
     this.mostSlots = Math.max(this.mostSlots, this.store.counts().held);
     if (this.fade > 0) { this.fadeFrames++; if (!resting) this.fadeMoving++; }
     if (!this.job) this.send(sc, !resting);
   }
 
+  /** The focus field, one step: the page's `focusStep` (map-compose.ts). */
+  moveField(sc) {
+    const { g, store } = this, best = p => store.best(p);
+    this.sharp.step(g, sc, P.choose(g, sc, best), best, this.frame * FRAME_MS);
+    this.spared = new Set(this.fieldCells().flatMap(c => P.readsOf(g, c, best).map(s => key(s.at))));
+  }
+
+  fieldCells() { return this.sharp.field?.cells ?? []; }
+
   /** The slot the pending version shows at `p`: the plate aside (not stale). */
   freshSlot(p) { return this.store.aside(p); }
 
   /** The version pending shows when it holds every place the screen reads and the roots (map-season.ts `mirrorHeld`). */
   commits(sc) {
-    const { g, store } = this, mirror = P.mirrorOf(g, P.choose(g, sc, p => store.best(p)));
+    const { g, store } = this, mirror = P.mirrorOf(g, this.fieldCells(), p => store.best(p));
     return P.mirrorHeld(g, sc, true, mirror, p => this.freshSlot(p) !== null, p => store.best(p));
   }
 
@@ -86,12 +97,12 @@ class Run {
       if (c.uncoveredPx !== 0) this.fail(`uncovered ${c.uncoveredPx} px of the ${name}`);
       if (name === 'shown') soft = c.softPx.map(a => a * (1 - share));
       else soft = soft.map((a, i) => a + c.softPx[i] * share);
-      const strays = P.strays(P.feathered(g, cells, slotOf), slot => store.slot(slot).version !== version);
+      const strays = P.strays(g, this.fieldCells(), slotOf, slot => store.slot(slot).version !== version);
       if (strays) this.fail(`${strays} sources of the ${name} are of another version than ${version}`);
-      for (const cell of cells) for (const [src, asked, used] of [[cell.fine, cell.at, cell.mix < 1], [cell.coarse, cell.at, cell.mix > 0]]) {
-        if (!used) continue;
-        const slot = store.slot(src.slot), want = P.ancestorAt(asked, asked.depth - src.soft);
-        if (!slot || !slot.whole || key(slot.at) !== key(want)) this.fail(`a source names slot ${src.slot}, which does not hold its plate`);
+      for (const cell of this.sharp.field ? P.drawCells(g, this.sharp.field, slotOf) : []) for (const link of cell.chain) {
+        if (link.at === null) continue;
+        const slot = store.slot(link.slot);
+        if (!slot || !slot.whole || key(slot.at) !== key(link.at)) this.fail(`a source names slot ${link.slot}, which does not hold its plate`);
       }
     }
     const area = soft.reduce((a, b) => a + b, 0);
@@ -103,7 +114,7 @@ class Run {
     const { g, store } = this, arrived = [...this.ground.values()].filter(at => at + GROUND_FRAMES <= this.frame).length;
     if (!P.planOld(this.plan, sc) && !this.planDue && arrived === this.groundReadyAt) return this.plan.list;
     this.planDue = false; this.groundReadyAt = arrived;
-    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, P.choose(g, sc, p => store.best(p)));
+    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.fieldCells(), p => store.best(p));
     const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: [], room, mirror });
     this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), reads: new Set((mirror ?? []).map(key)) };
     return this.plan.list;
@@ -122,7 +133,7 @@ class Run {
       if (!this.cur) {
         const w = queue.shift();
         if (!w) break;
-        const slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : P.reach(g, sc, p)), w.aside, p => this.plan.reads.has(key(p)));
+        const slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : P.reach(g, sc, p)), w.aside, p => this.plan.reads.has(key(p)) || this.spared.has(key(p)));
         if (slot === null) { if (!w.aside && P.reach(g, sc, w.at) === 0) this.fail(`every slot holds a plate of less reach (a plate of the screen, ${w.at.depth}/${w.at.x}/${w.at.y}; held ${store.counts().held})`); break; }
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.at));

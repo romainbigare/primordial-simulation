@@ -3,7 +3,7 @@
 // side arrays hold fewer layers than the colour array, so a slot of the colour array names its side layers through a `SideMap`. The colour array has
 // layers past the slots' for the plates whose moving water is lit at the real time (beat.ts): the screen shows such a layer in place of the plate's own.
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
-import type { Cell } from './plate-choice';
+import type { DrawCell, Link } from './plate-focus';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
 
@@ -78,13 +78,13 @@ export class PlateArrays {
   /** Slot `slot` holds no plate any more: its side layers are free. */
   release(slot: number): void { this.treesOf.release(slot); this.waterOf.release(slot); this.litOf.release(slot); }
 
-  /** The cells with each fine source named by its layer of the trees' array, for `PlateCompose.trees` (which reads the layer `fine.slot` of the array it is given). */
-  treeCells(cells: Cell[]): Cell[] { return cells.map(c => ({ ...c, fine: { ...c.fine, slot: this.side(c.fine.slot) } })); }
+  /** The cells with each plate of a chain named by its layer of the trees' array, for `PlateCompose.trees` (which reads the layer `slot` of the array it is given). */
+  treeCells(cells: DrawCell[]): DrawCell[] { return cells.map(c => ({ ...c, chain: c.chain.map(l => ({ ...l, slot: l.slot < 0 ? l.slot : this.side(l.slot) })) })); }
 
-  /** The cells with each source that has a lit layer named by it, for the colour draw (`PlateCompose.screen`). */
-  litCells(cells: Cell[]): Cell[] {
-    const lit = (s: Cell['fine']) => ({ ...s, slot: this.lit(s.slot) ?? s.slot });
-    return cells.map(c => ({ ...c, fine: lit(c.fine), coarse: lit(c.coarse), edge: lit(c.edge) }));
+  /** The cells with each plate of a chain that has a lit layer named by it, for the colour draw (`PlateCompose.screen`). */
+  litCells(cells: DrawCell[]): DrawCell[] {
+    const lit = (l: Link): Link => ({ ...l, slot: l.slot < 0 ? l.slot : this.lit(l.slot) ?? l.slot });
+    return cells.map(c => ({ ...c, chain: c.chain.map(lit) }));
   }
 
   /** Every side layer is free (a lost context, a new world). */

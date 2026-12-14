@@ -1,56 +1,74 @@
 // The cells of the screen's composition (web/src/plate-compose.ts): one instance of the draw is one cell, a rectangle of the
-// target with the part of a plate that fills it. The numbers of the cells are read from a small data texture by `textureLoad`
+// target with the plates its pixels read. The numbers of the cells are read from a small data texture by `textureLoad`
 // (`PLATE_CELL_TEXELS` texels a cell, `PLATE_CELLS_ACROSS` cells a row, four floats a texel):
 //   texel 0: the cell's rectangle on the target, px from its top-left corner: west, north, east, south.
-//   texel 1: the part of the fine source's plate the rectangle shows, in the plate's content (0..1 across it): west, north, east, south.
-//   texel 2: the same of the coarse source's plate.
-//   texel 3: the fine source's layer, the coarse source's layer (of the plates' array), the weight of the coarse source, the edge source's layer.
-//   texel 4: the edge source: its square of the plate's content (west, north, its side), and the sides of the cell that feather into it
-//   (bits: west 1, north 2, east 4, south 8; none: 0).
+//   texel 1: the cell's place at the depth shown (column, row), and where its plate's corners lie in the field's lattice (column, row).
+//   texel 2: the level its chain starts at and the zoom's level, both less the depth shown; the layer of chain entry 4 and its `k`.
+//   texel 3: the layers of chain entries 0 to 3 (-1: none).
+//   texel 4: the `k` of chain entries 0 to 3: how many levels coarser than the depth shown the plate is.
+// Chain entry `i` is the nearest resident plate at the whole depth `top - i`. A pixel's level is the field's lattice read bilinearly at its
+// place (`FIELD_SUB` lattice steps across the cell), or the zoom's level if that is less: the plates at its floor and its ceiling are mixed.
 // A plate holds its content `PLATE_PX` texels across with `PLATE_GUTTER` texels of the world beyond each edge.
 
 @group(0) @binding(1) var plate_cells: texture_2d<f32>;
+// The focus field's lattice: the level at each corner of its cells, less the depth shown, read bilinearly (one texel a corner).
+@group(0) @binding(4) var plate_field: texture_2d<f32>;
+@group(0) @binding(5) var plate_field_sampler: sampler;
 
 // The texels across a plate as it is stored: its content and a gutter on both sides.
 const PLATE_SIDE = PLATE_PX + 2 * PLATE_GUTTER;
 
 struct PlateCell {
   @builtin(position) pos: vec4f,
-  // The point of the fine source's plate and of the coarse source's, in the plate's content (0..1 across it).
-  @location(0) fine: vec2f,
-  @location(1) coarse: vec2f,
-  // The fine source's layer, the coarse source's layer and the coarse source's weight: the same over the whole cell.
-  @location(2) @interpolate(flat) held: vec3f,
-  // The point of the edge source's plate, its layer and the sides that feather into it (flat: whole number of the bits).
-  @location(3) edge: vec2f,
-  @location(4) @interpolate(flat) edge_held: vec2f,
-  // The target px from the point to the cell's west, north, east and south sides.
-  @location(5) sides: vec4f,
+  // The place in the cell, 0 to 1 across and down.
+  @location(0) local: vec2f,
+  // The cell's place (column, row) and its corner in the lattice (column, row): the same over the whole cell.
+  @location(1) @interpolate(flat) place: vec4f,
+  // The level the chain starts at and the zoom's level, less the depth shown.
+  @location(2) @interpolate(flat) levels: vec2f,
+  // The layers of the chain's entries 0 to 3 and their levels coarser than the depth shown; entry 4's layer and level.
+  @location(3) @interpolate(flat) slots: vec4f,
+  @location(4) @interpolate(flat) ks: vec4f,
+  @location(5) @interpolate(flat) last: vec2f,
 }
 
 fn cell_texel(n: u32, k: i32) -> vec4f {
   return textureLoad(plate_cells, vec2i(i32(n % u32(PLATE_CELLS_ACROSS)) * PLATE_CELL_TEXELS + k, i32(n / u32(PLATE_CELLS_ACROSS))), 0);
 }
 
-// Corner `i` (of the strip's four) of cell `n`: placed from its rectangle, and the points of the two sources it reads there. Two cells
-// that share an edge place it from the same two numbers, so no pixel lies between them or in both.
+// Corner `i` (of the strip's four) of cell `n`: placed from its rectangle. Two cells that share an edge place it from the same two numbers, so no pixel lies between them or in both.
 fn plate_corner(i: u32, n: u32) -> PlateCell {
   let corner = vec2f(f32(i & 1u), f32(i >> 1u));
   let rect = cell_texel(n, 0);
-  let held = cell_texel(n, 3);
   let px = mix(rect.xy, rect.zw, corner);
   var v: PlateCell;
   v.pos = vec4f(2.0 * px.x / draw.size.x - 1.0, (1.0 - 2.0 * px.y / draw.size.y) * draw.flip, 0.0, 1.0);
-  let fine = cell_texel(n, 1);
-  let coarse = cell_texel(n, 2);
-  v.fine = mix(fine.xy, fine.zw, corner);
-  v.coarse = mix(coarse.xy, coarse.zw, corner);
-  v.held = held.xyz;
-  let edge = cell_texel(n, 4);
-  v.edge = edge.xy + edge.z * corner;
-  v.edge_held = vec2f(held.w, edge.w);
-  v.sides = vec4f(px.x - rect.x, px.y - rect.y, rect.z - px.x, rect.w - px.y);
+  v.local = corner;
+  v.place = cell_texel(n, 1);
+  let chain = cell_texel(n, 2);
+  v.levels = chain.xy;
+  v.slots = cell_texel(n, 3);
+  v.ks = cell_texel(n, 4);
+  v.last = chain.zw;
   return v;
+}
+
+// The pixel's level less the depth shown: the lattice read at its place, or the zoom's level where that is less.
+fn plate_level(v: PlateCell) -> f32 {
+  let at = (v.place.zw + v.local * f32(FIELD_SUB) + 0.5) / vec2f(textureDimensions(plate_field));
+  return min(textureSampleLevel(plate_field, plate_field_sampler, at, 0.0).r, v.levels.y);
+}
+
+// How many levels below the chain's start the pixel's level is, 0 to `PLATE_CHAIN` - 1.
+fn plate_below(v: PlateCell, level: f32) -> f32 { return clamp(v.levels.x - level, 0.0, f32(PLATE_CHAIN - 1)); }
+
+fn chain_slot(v: PlateCell, i: i32) -> f32 { return select(v.slots[min(i, 3)], v.last.x, i > 3); }
+fn chain_k(v: PlateCell, i: i32) -> f32 { return select(v.ks[min(i, 3)], v.last.y, i > 3); }
+
+// The point of the content of the plate of chain entry `i` that the pixel shows (0..1 across it).
+fn chain_point(v: PlateCell, i: i32) -> vec2f {
+  let size = exp2(-chain_k(v, i));
+  return fract(v.place.xy * size) + v.local * size;
 }
 
 // The point `uv` of a plate's content (0..1 across it) in the plate as it is stored, 0..1 across its content and gutter: a texel's

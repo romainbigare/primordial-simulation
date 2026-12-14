@@ -12,9 +12,9 @@ export const PLATE_SIDE = PLATE_PX + 2 * PLATE_GUTTER;
 /** The most a plate is stretched on screen, drawn pixels a texel: past it the next finer depth is shown. Shrunk, a plate
  * shows at no less than half of it (the finer depth shows from there). */
 export const PLATE_SOFTEST_PX = 1.25;
-/** Octaves of zoom, from a switch of depth, over which the finer depth comes in over its parent (a mip chain's blend, but
+/** Octaves of zoom, from a switch of depth, over which the zoom's level rises from the parent's depth to the finer depth (a mip level
  * by the scale alone, so a crown comes in as the fingers move and stops when they stop). */
-export const MIX_BAND = 0.3;
+export const ZOOM_BAND = 0.3;
 /** The coarsest depths, counted from the first, that stay resident for ever (one plate holds the map at the first). */
 export const BASE_DEPTHS = 3;
 
@@ -63,17 +63,16 @@ export function groundTiles(g: Grid, depth: number, under: Squares, reachM: numb
   return tiles;
 }
 
-/** The depths a screen shows at `pxPerSquare` drawn pixels a square: `fine`, whose texel takes in (`PLATE_SOFTEST_PX` / 2,
- * `PLATE_SOFTEST_PX`] drawn pixels, `coarse`, its parent, and `mix`, the weight of `coarse`: 1 at the scale where `fine` takes over,
- * falling to 0 over `MIX_BAND` octaves (smoothly), and 0 from there to the next switch. Where the grid ends, `coarse` is
- * `fine` and `mix` 0. */
-export function levelsAt(g: Grid, pxPerSquare: number): { fine: number; coarse: number; mix: number } {
+/** The depth shown at `pxPerSquare` drawn pixels a square, `fine`, whose texel takes in (`PLATE_SOFTEST_PX` / 2, `PLATE_SOFTEST_PX`] drawn
+ * pixels, and the level the scale asks of a pixel, `zoom`, a real number in (`fine` - 1, `fine`]: `fine` - 1 where `fine` takes over, rising
+ * linearly to `fine` over `ZOOM_BAND` octaves, and `fine` from there to the next switch. Where the grid ends, `zoom` is `fine`. */
+export function levelsAt(g: Grid, pxPerSquare: number): { fine: number; zoom: number } {
   const [d0] = g.meta.depths, sq = g.map.square_depth;
   const octaves = Math.log2(Math.max(pxPerSquare, 1e-9) * (g.meta.size / PLATE_PX) / PLATE_SOFTEST_PX);
   const raw = sq + Math.ceil(octaves), fine = Math.min(Math.max(raw, d0), g.top);
-  if (fine !== raw || fine === d0) return { fine, coarse: fine === d0 ? d0 : fine - 1, mix: 0 };
-  const since = octaves - Math.ceil(octaves) + 1, t = Math.min(since / MIX_BAND, 1);
-  return { fine, coarse: fine - 1, mix: 1 - t * t * (3 - 2 * t) };
+  if (fine !== raw || fine === d0) return { fine, zoom: fine };
+  const since = octaves - Math.ceil(octaves) + 1;
+  return { fine, zoom: fine - 1 + Math.min(since / ZOOM_BAND, 1) };
 }
 
 /** The smallest box that holds the boxes `a` and `b` (null: none). */

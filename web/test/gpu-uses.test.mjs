@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { plain } from './kit.mjs';
 
 const U = new Function(`${plain('gpu-uses')}\nreturn { USES, checkDraw, usesOf };`)();
-const { PlateCompose } = new Function('openSea', 'squaresOf', `${['layout', 'plate-compose'].map(plain).join('\n')}\nreturn { PlateCompose };`)(() => [0, 0, 0], () => 1);
+const { PlateCompose } = new Function('openSea', 'squaresOf', 'half', `${['layout', 'plate-compose'].map(plain).join('\n')}\nreturn { PlateCompose };`)(() => [0, 0, 0], () => 1, v => v);
 const { LivePass } = new Function(`${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { LivePass };`)();
 
 /** A card that draws nothing and checks each draw as the renderer does. */
@@ -36,12 +36,13 @@ test('a draw is a way the table declares, or it throws', () => {
 
 test('the plates and their trees are drawn on the screen, in a fade, and into a picture, as declared', () => {
   const gpu = card(), compose = new PlateCompose({ meta: {}, map: {} });
-  const cell = { at: { x: 0, y: 0, depth: 0 }, copy: 0, fine: { uv: [0, 0, 1, 1], slot: 0 }, coarse: { uv: [0, 0, 1, 1], slot: 0 }, mix: 0, edge: { slot: 0, uv: [0, 0, 1, 1] }, feather: 0 };
+  const link = { slot: 0, k: 0, at: { x: 0, y: 0, depth: 0 } }, cell = { at: link.at, copy: 0, lx: 1, ly: 1, top: 0, zoom: 0, low: 0, high: 0, chain: [link, link, link, link, link] };
+  const view = { cells: [cell], field: { n: 0, cells: [cell], lattice: { cols: 6, rows: 6, n: 0, levels: new Float32Array(36), stamp: 1 } } };
   const sc = { cam: { s: 1, ox: 0, oy: 0 }, w: 8, h: 8, dpr: 1, copies: [0] };
-  compose.screen(gpu, tex('rgba8unorm', 4), [cell], sc, 1, null);
-  compose.screen(gpu, tex('rgba8unorm', 4), [cell], sc, 0.5, null);
-  compose.screen(gpu, tex('rgba8unorm', 4), [cell], sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
-  compose.trees(gpu, tex('rgba8unorm', 4), [cell], sc);
+  compose.screen(gpu, tex('rgba8unorm', 4), view, sc, 1, null);
+  compose.screen(gpu, tex('rgba8unorm', 4), view, sc, 0.5, null);
+  compose.screen(gpu, tex('rgba8unorm', 4), view, sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
+  compose.trees(gpu, tex('rgba8unorm', 4), view, sc);
 });
 
 test('the cover is drawn into the picture and the trees, and the water where there is any, as declared', () => {

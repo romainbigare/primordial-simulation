@@ -5,7 +5,6 @@ import type { Camera } from './gesture';
 import { cellsInView, copiesOf, reach, type Screen } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-season';
-import { choose } from './plate-choice';
 import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
 import { type Want, groundWanted, queueFor } from './plate-queue';
@@ -43,7 +42,7 @@ export function gridFor(st: MapState): void {
   const map = tiles?.map ?? (st.mapOf && st.w ? { w: st.w, h: st.h, cell_m: st.cellM, square_depth: 0 } : null);
   const meta = tiles?.meta ?? (map ? tapeMeta(map.w, map.h) : null);
   st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0) : null;
-  st.store.clear(); st.layer?.tiles.clear(); st.versions.lost();
+  st.store.clear(); st.layer?.tiles.clear(); st.versions.lost(); st.sharp.clear(); st.reads.clear();
   st.job = null; st.drawing = null; st.plan = null; st.planDue = true;
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
@@ -80,7 +79,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   const room = store.size - basePlates(g).length;
   const queue: Plan['queue'] = [], into = shown ?? pending, reads = new Set<number>();
   if (into) {
-    const mirror = pending && shown ? mirrorOf(g, choose(g, sc, p => store.best(p))) : null;
+    const mirror = pending && shown ? mirrorOf(g, st.sharp.field?.cells ?? [], p => store.best(p)) : null;
     mirror?.forEach(at => reads.add(placeKey(at)));
     const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p, pending ?? into), stale: staleOf(st), room, mirror });
     for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (aside ? pending! : into).id, aside });
@@ -103,8 +102,8 @@ export function screenPage(st: MapState, g: Grid, sc: Screen): Page {
 /** The reach of a plate for the store to give up the one of most: `reach` from the screen `sc`, and below every reach the plates of the base. */
 export function plateReach(g: Grid, sc: Screen): (p: PlateAt) => number { return p => (isBase(g, p) ? BASE_REACH : reach(g, sc, p)); }
 
-/** Whether the plan says the plate at `p` is one the version pending is to hold, or the screen reads for it: never given up for another plate. */
-export function reads(plan: Plan): (p: PlateAt) => boolean { return p => plan.reads.has(placeKey(p)); }
+/** Whether the plate at `p` is one the screen reads (`MapState.reads`), or the plan says the version pending is to hold: never given up for another plate. */
+export function reads(st: MapState, plan: Plan): (p: PlateAt) => boolean { return p => st.reads.has(placeKey(p)) || plan.reads.has(placeKey(p)); }
 
 /** Every plate of the base: all of the coarsest `BASE_DEPTHS` depths (the slots the plan leaves for them). */
 function basePlates(g: Grid): PlateAt[] {

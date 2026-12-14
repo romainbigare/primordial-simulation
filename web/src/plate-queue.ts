@@ -1,7 +1,7 @@
 // Which plates to draw next, in what order, and how much of one to draw in a job. Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
 import { type Camera } from './gesture';
-import { type Cell, type Screen, activeOf, cellRect, cellsInView, choose, plateInView, reach, screenAt, RING_OCTAVES } from './plate-choice';
+import { type Cell, type Screen, cellRect, cellsInView, choose, plateInView, reach, screenAt, RING_OCTAVES } from './plate-choice';
 import { type Grid, type PlateAt, ancestorAt, groundUnder, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
 
 /** Why a plate is wanted, in the order of the queue. */
@@ -96,10 +96,10 @@ function distance(g: Grid, sc: Screen, at: PlateAt): number {
 /** The plates that cover the cells too soft a source: for a cell with a source, its parent (one level softer than asked is what
  * the mix of levels shows well); for a cell with none, the root, which holds the screen at once. Nearest the middle first. */
 function coverWants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, middle: { x: number; y: number }): PlateAt[] {
-  const soft = choose(g, sc, p => (has(p) ? 0 : null)).filter(cell => activeOf(cell).soft >= COVER_SOFT_LEAST);
+  const soft = choose(g, sc, p => (has(p) ? 0 : null)).filter(cell => cell.resident.soft >= COVER_SOFT_LEAST);
   const centre = (cell: Cell) => { const [x0, y0, x1, y1] = cellRect(g, sc, cell); return Math.hypot((x0 + x1) / 2 - middle.x, (y0 + y1) / 2 - middle.y); };
   return soft.sort((a, b) => centre(a) - centre(b)).map(cell => {
-    const none = cell.at.depth - activeOf(cell).soft < g.meta.depths[0];
+    const none = cell.at.depth - cell.resident.soft < g.meta.depths[0];
     return none ? ancestorAt(cell.at, g.meta.depths[0]) : parentOf(cell.at);
   });
 }

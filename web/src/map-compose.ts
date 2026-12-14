@@ -4,22 +4,36 @@ import type { HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
 import { between } from './between';
 import { openSea } from './field-window';
-import { type Cell, choose, cover, feathered } from './plate-choice';
+import { choose, cover } from './plate-choice';
 import type { Screen } from './plate-choice';
+import { type Field, drawCells, levelAt, readsOf } from './plate-focus';
+import type { Composition } from './plate-compose';
 import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
 import { freshSlot, screenPage } from './map-plan';
 import { behind } from './map-version';
 import { strays } from './map-season';
+import { placeKey } from './plate-store';
 
-/** The cells of the screen `sc` as `slotOf` names the plates: each its plate, or its nearest ancestor `slotOf` names, shown at the frame (the least recently used plate goes first). */
-export function cellsOf(st: MapState, g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | null): Cell[] {
-  const shown = (p: PlateAt) => { const slot = slotOf(p); if (slot !== null) st.arrays?.touch(slot, st.frames); return slot; };
-  return feathered(g, choose(g, sc, shown), shown);
+/** Move the focus field one step toward the plates held, at the camera now, and say what the screen reads (the plates eviction spares). The screen is composed again where it changed or still moves. */
+export function focusStep(st: MapState, g: Grid, sc: Screen, now: number): void {
+  const best = (p: PlateAt) => st.store.best(p);
+  if (st.sharp.step(g, sc, choose(g, sc, best), best, now) || st.sharp.moving()) st.dirty = true;
+  st.reads.clear();
+  for (const c of st.sharp.field?.cells ?? []) for (const s of readsOf(g, c, best)) st.reads.add(placeKey(s.at!));
 }
 
-/** The cells of the plates kept (the screen at rest and moving). */
-export function keptCells(st: MapState, g: Grid, sc: Screen): Cell[] { return cellsOf(st, g, sc, p => st.store.best(p)); }
+/** The least level the middle of a cell of the field shows: the screen at its softest. */
+function least(field: Field): number { return Math.min(...field.cells.map(c => levelAt(field, c, 0.5, 0.5))); }
+
+/** The cells of the field as `slotOf` names the plates: each with its chain, the plates shown at the frame (the least recently used plate goes first). Null before the field has one. */
+export function shownOf(st: MapState, g: Grid, slotOf: (p: PlateAt) => number | null): Composition | null {
+  const field = st.sharp.field;
+  if (!field) return null;
+  const cells = drawCells(g, field, slotOf);
+  for (const c of cells) for (const l of c.chain) if (l.slot >= 0) st.arrays?.touch(l.slot, st.frames);
+  return { cells, field };
+}
 
 /** What the screen shows, in the area of the screen no source reaches and the area by levels soft: of the plates kept. */
 export function screenCover(st: MapState, g: Grid, sc: Screen): { uncoveredPx: number; softPx: number[] } {
@@ -27,19 +41,24 @@ export function screenCover(st: MapState, g: Grid, sc: Screen): { uncoveredPx: n
 }
 
 /** Compose the screen `sc` from the plates of the version shown, over the open sea; while the version pending fades in, then the plates it names (those drawn aside and the kept it does not draw again) over them by the share the fade has
- * come to, so each pixel is the blend of exactly the two versions. The trees' depth, which cannot blend, is the version's with the larger share. Then the live layer over it, as the camera stands now. Nothing is composed before the first version is whole. */
+ * come to, at the same levels (one field: the pending version holds the places the field reads), so each pixel is the blend of exactly the two versions. The trees' depth, which cannot blend, is the version's with the larger share. Then the live
+ * layer over it, as the camera stands now. Nothing is composed before the first version is whole. */
 export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): void {
   const { versions, compose, arrays, store } = st, now = performance.now();
   const shown = versions.shown, pending = versions.pending;
   if (!shown || !arrays || !compose) return;
+  const kept = shownOf(st, g, p => store.best(p));
+  if (!kept) return;
   gpu.warmCanvas();
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
-  const kept = keptCells(st, g, sc), next = fading ? cellsOf(st, g, sc, p => freshSlot(st, g, p)) : null;
-  compose.screen(gpu, arrays.colour, arrays.litCells(kept), sc, 1, null);
-  if (next) compose.screen(gpu, arrays.colour, arrays.litCells(next), sc, share, null);
-  const trees = compose.trees(gpu, arrays.trees, arrays.treeCells(next && share >= versions.half() ? next : kept), sc);
+  const next = fading ? shownOf(st, g, p => freshSlot(st, g, p)) : null;
+  compose.screen(gpu, arrays.colour, { ...kept, cells: arrays.litCells(kept.cells) }, sc, 1, null);
+  if (next) compose.screen(gpu, arrays.colour, { ...next, cells: arrays.litCells(next.cells) }, sc, share, null);
+  const seen = next && share >= versions.half() ? next : kept;
+  const trees = compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc);
   spend(BOOK.drawCalls, gpu.draws - draws);
-  st.onScreen = { strays: strays(kept, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(next, slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, frame: st.composed };
+  const best = (p: PlateAt) => store.best(p);
+  st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, p => freshSlot(st, g, p), slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
   drawLive(st, gpu, g, sc, trees);
   st.composed++;
 }

@@ -2,10 +2,12 @@
 // picture that is one function of the world, `texelAt`, read at the texel of the plate's own depth: a flat colour for each depth, a little
 // noise in each texel, a grid every 64 texels (not on a border), and the depth as a number in the middle of the plate. A plate's gutter holds
 // the texels of the plate beside it, so a seam anywhere shows as a break in the grid or in the noise. Which plates are resident, which cells
-// the screen is cut into and the weights of the zoom's mix are made up here too (the page's own come from plate-choice.ts).
+// the screen is cut into and its sharpness field are made here from the page's own (plate-choice.ts, plate-focus.ts), over the plates that are resident.
 import type { Placing } from '../../src/plate-compose';
-import type { Cell, Screen, Source } from '../../src/plate-choice';
-import { PLATE_SIDE, type PlateAt } from '../../src/plate-grid';
+import { type Screen, choose } from '../../src/plate-choice';
+import { Focus, drawCells } from '../../src/plate-focus';
+import type { Composition } from '../../src/plate-compose';
+import { type Grid, PLATE_SIDE, type PlateAt } from '../../src/plate-grid';
 import { squaresOf } from '../../src/ground-types';
 import { PLATE_GUTTER, PLATE_PX } from '../../src/layout';
 import type { Gpu, Texture } from '../../src/gpu';
@@ -22,14 +24,15 @@ export const PLACING: Placing = {
 export const TOP_DEPTH = 8;
 /** Every plate down to this depth is resident; below it, only those that touch the window `NEAR_SQUARES` (squares: west, north, east, south), down to `NEAR_DEPTH`. */
 const ALL_DEPTH = 3, NEAR_DEPTH = 5, NEAR_SQUARES = [24, 24, 40, 40];
-/** A plate is shown stretched by at most this many drawn px a texel and shrunk to half of it; the mix with its parent runs over `MIX_OCTAVES` of zoom below the half. */
-export const SOFTEST_PX = 1.25, MIX_OCTAVES = 0.3;
+/** The grid of the bench's plates (the page's own, plate-grid.ts `Grid`). */
+const BENCH_GRID: Grid = { meta: PLACING.meta, map: PLACING.map, top: TOP_DEPTH, groundStep: 0 };
+/** The field is moved this many steps of `STEP_MS` before the cells are given: far more than a level a step takes, so every cell has come to its target. */
+const STEPS = 200, STEP_MS = 50;
 /** The layers of the plates' arrays. */
 export const LAYERS = 192;
 
 export const squaresAcross = (depth: number): number => squaresOf(PLACING.meta, PLACING.map, depth);
 const keyOf = (p: PlateAt): string => `${p.depth}/${p.x}/${p.y}`;
-const parentOf = (p: PlateAt): PlateAt => ({ depth: p.depth - 1, x: p.x >> 1, y: p.y >> 1 });
 
 /** The digits' shapes, five columns by seven rows. */
 const FONT = ['01110 10001 10011 10101 11001 10001 01110', '00100 01100 00100 00100 00100 00100 01110', '01110 10001 00001 00110 01000 10000 11111', '11110 00001 00001 01110 00001 00001 11110', '00010 00110 01010 10010 11111 00010 00010', '11111 10000 11110 00001 00001 10001 01110', '00110 01000 10000 11110 10001 10001 01110', '11111 00001 00010 00100 01000 01000 01000', '01110 10001 10001 01110 10001 10001 01110', '01110 10001 10001 01111 00001 00010 01100'].map(s => s.split(' '));
@@ -112,34 +115,10 @@ export function makePlates(gpu: Gpu, edge: boolean): Plates {
   return { colour, depth, slots };
 }
 
-/** The source of plate `p`: the plate itself, or the nearest of its ancestors that is resident, `up` levels above `p` first (`up` 1: from its parent). */
-function sourceOf(p: PlateAt, slots: Map<string, number>, up: number): Source {
-  let steps = up, a = p;
-  for (let k = 0; k < up; k++) a = parentOf(a);
-  while (!slots.has(keyOf(a))) { a = parentOf(a); steps++; }
-  const size = 2 ** steps, x = p.x % size, y = p.y % size;
-  return { slot: slots.get(keyOf(a))!, uv: [x / size, y / size, (x + 1) / size, (y + 1) / size], soft: steps, at: a };
-}
-
-/** The drawn px a texel of `depth` takes on screen `sc`. */
-export const texelPx = (sc: Screen, depth: number): number => (sc.cam.s * sc.dpr * squaresAcross(depth)) / PLATE_PX;
-
-/** The weight of the coarse source at a plate shown at `z` drawn px a texel: 0 above the soft end of the range, 1 at the end of the band below it. */
-export function weightAt(z: number): number {
-  const lo = SOFTEST_PX / 2, t = Math.max(0, Math.min(1, (z - lo) / (lo * 2 ** MIX_OCTAVES - lo)));
-  return 1 - t * t * (3 - 2 * t);
-}
-
-/** The cells of the screen `sc`: the plates of the depth shown that touch the map in view, each with its fine and coarse source and the mix. */
-export function cellsFor(sc: Screen, slots: Map<string, number>): Cell[] {
-  let depth = 1;
-  while (depth < TOP_DEPTH && texelPx(sc, depth) > SOFTEST_PX) depth++;
-  const side = squaresAcross(depth), k = sc.cam.s * sc.dpr, ox = sc.copies[0] * sc.dpr, oy = sc.cam.oy * sc.dpr, n = Math.ceil(MAP_SQUARES / side);
-  const span = (o: number, size: number): [number, number] => [Math.max(0, Math.floor((-o / k) / side)), Math.min(n - 1, Math.floor(((size * sc.dpr - o) / k) / side))];
-  const [x0, x1] = span(ox, sc.w), [y0, y1] = span(oy, sc.h), mix = weightAt(texelPx(sc, depth)), cells: Cell[] = [];
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-    const at = { depth, x, y };
-    cells.push({ at, copy: 0, fine: sourceOf(at, slots, 0), coarse: sourceOf(at, slots, 1), mix, edge: { slot: -1, uv: [0, 0, 1, 1], soft: Infinity, at: null }, feather: 0 });
-  }
-  return cells;
+/** The cells of the screen `sc` over the resident plates (`slots`), with the focus field come to rest and the chain of each cell: the page's own composition. */
+export function cellsFor(sc: Screen, slots: Map<string, number>): Composition {
+  const slotOf = (p: PlateAt) => slots.get(keyOf(p)) ?? null, focus = new Focus();
+  for (let i = 1; i <= STEPS; i++) focus.step(BENCH_GRID, sc, choose(BENCH_GRID, sc, slotOf), slotOf, i * STEP_MS);
+  const field = focus.field;
+  return field ? { cells: drawCells(BENCH_GRID, field, slotOf), field } : { cells: [], field: { n: 0, cells: [], lattice: { cols: 2, rows: 2, n: 0, levels: new Float32Array(4), stamp: 0 } } };
 }

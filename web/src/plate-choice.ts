@@ -1,6 +1,6 @@
-// What the screen shows of the plates: for each cell of the screen (a plate's place at the depth shown, once a copy of a
-// globe) the plate that holds its picture, itself or its nearest resident ancestor, for the finer depth and the coarser one
-// of the mix; and how much of the screen is covered and how soft. Pure: no GPU, no DOM.
+// What the screen holds of the plates: for each cell of the screen (a plate's place at the depth shown, once a copy of a
+// globe) the finest plate resident that holds it, itself or its nearest ancestor; and how much of the screen is covered and how
+// soft. How sharp each part of it is shown is the focus field's (plate-focus.ts). Pure: no GPU, no DOM.
 import { across, squaresOf } from './ground-types';
 import type { Camera } from './gesture';
 import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
@@ -9,16 +9,12 @@ import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPla
  * left edge of each copy of the map that shows (css px; one copy for an island, the copies of a globe's columns side by
  * side, as `drawMap`'s `xs`: `copiesOf`) and whether the map wraps (a globe). */
 export interface Screen { cam: Camera; w: number; h: number; dpr: number; copies: number[]; wrap: boolean }
-/** Where a cell reads its picture: the plate's slot and place (-1 and null: none resident), the part of that plate's content it reads (0 to 1
- * across and down, the gutter outside), and how many levels coarser than asked it is. */
-export interface Source { slot: number; uv: Squares; soft: number; at: PlateAt | null }
-/** A cell of the screen: the plate at the depth shown, which copy of the map, the sources of its finer and coarser depths
- * and the weight of the coarser; and the source it feathers into (`edge`, none: slot -1) along the sides in `feather` (`FEATHER`). */
-export interface Cell { at: PlateAt; copy: number; fine: Source; coarse: Source; mix: number; edge: Source; feather: number }
-/** The sides of a cell (a bit each in `Cell.feather`) where the cell beside it shows a softer source: west, north, east, south. */
-export const FEATHER = { west: 1, north: 2, east: 4, south: 8 } as const;
+/** The resident source of a cell: the plate's slot and place (-1 and null: none resident), and how many levels coarser than asked it is. */
+export interface Source { slot: number; soft: number; at: PlateAt | null }
+/** A cell of the screen: the plate at the depth shown, which copy of the map, and the finest plate resident that holds it. */
+export interface Cell { at: PlateAt; copy: number; resident: Source }
 /** The no source: the slot is -1. */
-const NO_SOURCE: Source = { slot: -1, uv: [0, 0, 1, 1], soft: Infinity, at: null };
+const NO_SOURCE: Source = { slot: -1, soft: Infinity, at: null };
 /** How many levels soft `cover` counts apart: 0, 1, 2, 3 or more. */
 export const SOFT_LEVELS = 4;
 /** The area `cover` finds, relative to the screen's, below which a gap is rounding. */
@@ -62,53 +58,21 @@ export function cellsInView(g: Grid, sc: Screen, depth: number): PlateAt[] {
   return visible(g, sc, depth).filter(({ at }) => { const key = `${at.x},${at.y}`; return !seen.has(key) && seen.add(key); }).map(({ at }) => at);
 }
 
-/** The source of the plate `at`: itself, or its nearest ancestor `slotOf` holds (slot -1, soft infinite: none); the search starts
- * `from` levels up. */
-function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null, from = 0): Source {
+/** The source of the plate `at`: itself, or its nearest ancestor `slotOf` holds (slot -1, soft infinite: none). */
+export function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null): Source {
   let p = at;
-  for (let up = 0; up < from && p.depth > g.meta.depths[0]; up++) p = parentOf(p);
-  for (let up = from; p.depth >= g.meta.depths[0]; up++, p = parentOf(p)) {
+  for (let up = 0; p.depth >= g.meta.depths[0]; up++, p = parentOf(p)) {
     const slot = slotOf(p);
-    if (slot === null) continue;
-    const size = 2 ** -up, x0 = (at.x - p.x * 2 ** up) * size, y0 = (at.y - p.y * 2 ** up) * size;
-    return { slot, uv: [x0, y0, x0 + size, y0 + size], soft: up, at: p };
+    if (slot !== null) return { slot, soft: up, at: p };
   }
   return NO_SOURCE;
 }
 
-/** Every cell of the screen with its two sources: the cells are the plates at the finer depth the scale asks for
- * (`levelsAt`), the finer source is the plate or its nearest ancestor `slotOf` holds, the coarser the same from the parent up (or the
- * finer where the grid ends); each reads the part of its plate the cell covers. */
+/** Every cell of the screen with its resident source: the cells are the plates at the depth the scale asks for (`levelsAt`), the source is the plate or its nearest ancestor `slotOf` holds. */
 export function choose(g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | null): Cell[] {
   const lv = levelsAt(g, sc.cam.s * sc.dpr);
-  return visible(g, sc, lv.fine).map(({ at, copy }) => {
-    const fine = sourceOf(g, at, slotOf), coarse = lv.coarse < lv.fine ? sourceOf(g, at, slotOf, 1) : fine;
-    return { at, copy, fine, coarse, mix: lv.mix, edge: NO_SOURCE, feather: 0 };
-  });
+  return visible(g, sc, lv.fine).map(({ at, copy }) => ({ at, copy, resident: sourceOf(g, at, slotOf) }));
 }
-
-/** The cells with the sides where a cell beside them shows a softer source, and the source they feather into there: their own
- * plate's ancestor at the level of the softest of those neighbours (or the nearest above it that `slotOf` holds). A cell with no
- * such neighbour, or no such ancestor, keeps its sides hard. */
-export function feathered(g: Grid, cells: Cell[], slotOf: (p: PlateAt) => number | null): Cell[] {
-  const soft = new Map<string, number>(), key = (c: number, x: number, y: number) => `${c},${x},${y}`;
-  for (const c of cells) soft.set(key(c.copy, c.at.x, c.at.y), activeOf(c).soft);
-  const sides: [number, number, number][] = [[FEATHER.west, -1, 0], [FEATHER.north, 0, -1], [FEATHER.east, 1, 0], [FEATHER.south, 0, 1]];
-  return cells.map(c => {
-    const own = activeOf(c).soft;
-    if (c.fine.slot < 0 || (c.mix > 0 && c.coarse.slot < 0)) return c;
-    let feather = 0, most = own;
-    for (const [bit, dx, dy] of sides) {
-      const next = soft.get(key(c.copy, c.at.x + dx, c.at.y + dy));
-      if (next !== undefined && next > own && next !== Infinity) { feather |= bit; most = Math.max(most, next); }
-    }
-    const edge = feather ? sourceOf(g, c.at, slotOf, most) : NO_SOURCE;
-    return edge.slot < 0 ? c : { ...c, edge, feather };
-  });
-}
-
-/** The source a cell shows most of, and its levels coarser than the depth asked of it. */
-export function activeOf(cell: Cell): Source { return cell.mix < 0.5 ? cell.fine : cell.coarse; }
 
 /** The part of the screen a cell takes, css px (west, north, east, south), cut to the map and the screen; empty where
  * it lies outside. */
@@ -123,7 +87,7 @@ export function cellRect(g: Grid, sc: Screen, cell: Cell): Squares {
 /** The area of a rectangle, 0 where it is empty. */
 export function areaOf([x0, y0, x1, y1]: Squares): number { return Math.max(x1 - x0, 0) * Math.max(y1 - y0, 0); }
 
-/** The area of the screen the map shows on, css px squared, that no resident source reaches (a cell whose source is missing,
+/** The area of the screen the map shows on, css px squared, that no resident source reaches (a cell with none,
  * or a part of the map no cell is made for), and the area by levels soft: 0, 1, 2, 3 or more (`SOFT_LEVELS`). */
 export function cover(g: Grid, sc: Screen, cells: Cell[]): { uncoveredPx: number; softPx: number[] } {
   const softPx = new Array<number>(SOFT_LEVELS).fill(0);
@@ -131,8 +95,7 @@ export function cover(g: Grid, sc: Screen, cells: Cell[]): { uncoveredPx: number
   for (const cell of cells) {
     const area = areaOf(cellRect(g, sc, cell));
     celled += area;
-    const missing = (cell.mix < 1 && cell.fine.slot < 0) || (cell.mix > 0 && cell.coarse.slot < 0);
-    if (missing) uncovered += area; else softPx[Math.min(activeOf(cell).soft, SOFT_LEVELS - 1)] += area;
+    if (cell.resident.slot < 0) uncovered += area; else softPx[Math.min(cell.resident.soft, SOFT_LEVELS - 1)] += area;
   }
   let expected = 0;
   sc.copies.forEach((_, copy) => { const shown = shownSquares(g, sc, copy); if (shown) expected += (shown[2] - shown[0]) * (shown[3] - shown[1]) * sc.cam.s ** 2; });

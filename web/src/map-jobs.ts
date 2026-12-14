@@ -14,10 +14,10 @@ import { moving } from './map-camera';
 import { type MapState } from './map-state';
 import { behind, momentOf } from './map-version';
 import { waterLive } from './map-clock';
-import { keptCells } from './map-compose';
+import { shownOf } from './map-compose';
 import { BEAT_EARLY } from './ticks';
 import { type Plan, plateReach, reads } from './map-plan';
-import { type Screen, squaresReach } from './plate-choice';
+import { squaresReach } from './plate-choice';
 import { tileSquares } from './tree-tiles';
 
 /** What a job holds: plates (the cells of a plate's marks to decide, then its rows), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, or a read. */
@@ -87,7 +87,7 @@ export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | n
   if (readJob(st, gpu)) return sentJob(st, gpu.submit(), began, 'readback');
   const plates = plan && platesJob(st, gpu, plan);
   if (plates) return sentJob(st, gpu.submit(), began, 'plate', plates.whole, plates.cost);
-  const beat = plan && beatJob(st, gpu, plan);
+  const beat = plan && beatJob(st, gpu);
   if (beat) return sentJob(st, gpu.submit(), began, 'beat', [], beat);
   return null;
 }
@@ -95,20 +95,20 @@ export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | n
 /** Light the moving water of the plates in view whose light is older than a step of the beat (beat.ts), the oldest first, as many as
  * the budget's pixels allow: one job. The job sent, null where none was. The beat stops where the page is hidden, no moving water is
  * in view or the card cannot keep up (`waterLive`). */
-function beatJob(st: MapState, gpu: HeldGpu, plan: Plan): Sent | null {
+function beatJob(st: MapState, gpu: HeldGpu): Sent | null {
   if (!waterLive(st)) return null;
   const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fps(), asked = st.budget.units('beat', moving(st));
-  const px = lightWater(st, gpu, plan.sc, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step, asked);
+  const px = lightWater(st, gpu, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step, asked);
   return px > 0 ? st.budget.sent('beat', px, moving(st)) : null;
 }
 
 /** Light the plates in view that hold moving water and that `due` names, the oldest light first, at the real time now, up to `limit`
  * pixels (one plate at least). The pixels lit. */
-export function lightWater(st: MapState, gpu: HeldGpu, sc: Screen, due: (slot: number) => boolean, limit: number): number {
+export function lightWater(st: MapState, gpu: HeldGpu, due: (slot: number) => boolean, limit: number): number {
   const { arrays, land, beat, versions } = st, shown = versions.shown, g = st.grid;
   if (!arrays || !land || !g || !shown) return 0;
   const age = (slot: number) => beat.litAtSlot(slot) ?? -Infinity;
-  const water = [...new Set(keptCells(st, g, sc).map(c => c.fine.slot))].filter(slot => arrays.water(slot) !== null && due(slot));
+  const water = [...new Set(shownOf(st, g, p => st.store.best(p))?.cells.flatMap(c => c.chain.map(l => l.slot)))].filter(slot => slot >= 0 && arrays.water(slot) !== null && due(slot));
   let used = 0;
   for (const slot of oldestWithin(water, age, PLATE_SIDE ** 2, limit)) {
     if (beat.light(gpu, land, arrays, slot, arrays.takeLit(slot, st.frames), st.cellM)) used += PLATE_SIDE ** 2;
@@ -131,7 +131,7 @@ function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   if (st.drawing) return st.drawing;
   const w = plan.queue.find(q => !q.held && q.ready);
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside, reads(plan));
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside, reads(st, plan));
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));

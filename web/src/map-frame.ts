@@ -5,13 +5,13 @@
 // target differs (`moving`, job-budget.ts `JobBudget`).
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
-import { choose, type Screen } from './plate-choice';
+import type { Screen } from './plate-choice';
 import type { Grid } from './plate-grid';
 import { mirrorOf, mirrorHeld } from './map-season';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations } from './map-clock';
-import { clearScreen, composeScreen } from './map-compose';
+import { clearScreen, composeScreen, focusStep } from './map-compose';
 import { landJob, monthStep, sendDraw, sendUpload } from './map-jobs';
 import { freshSlot, planFor, screenOf } from './map-plan';
 import { behind, behindSquares } from './map-version';
@@ -23,7 +23,7 @@ import type { MapState } from './map-state';
 /** Whether the pending version is whole: it holds the plates the screen shown reads and the roots (map-season.ts `mirrorHeld`). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   if (!st.versions.pending) return false;
-  const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, choose(g, sc, p => st.store.best(p))) : [];
+  const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, st.sharp.field?.cells ?? [], p => st.store.best(p)) : [];
   return mirrorHeld(g, sc, shown, mirror, p => freshSlot(st, g, p) !== null, p => st.store.best(p));
 }
 
@@ -48,6 +48,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (st.job === null) st.job = sendUpload(st, gpu);
   refresh(st);
   const sc = screenOf(st, g);
+  if (versions.shown) focusStep(st, g, sc, now);
   timed(BOOK.frame.plan, () => replan(st, g, sc));
   const shown = timed(BOOK.frame.commit, () => {
     let swapped = false, changed = false;
@@ -76,7 +77,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
 function wantsFrame(st: MapState): boolean {
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
+  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || st.sharp.moving() || detailWaiting() || st.live.toSend()
     || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 

@@ -1,0 +1,119 @@
+// The screen's sharpness, the focus field (web/src/plate-focus.ts). Run after `npx tsc -p .`: `node --test test/plate-focus.test.mjs`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { P, screenOf, worldOf } from './plate-kit.mjs';
+
+const g = worldOf(32), S = 400, sc = screenOf(10, 10, S), lv = P.levelsAt(g, S * 2), n = lv.fine, FRAME = 1000 / 60;
+const [d0] = g.meta.depths;
+const SUB = P.FIELD_SUB;
+/** Plates held: every plate down to depth `d`, and below it those `keep` names. */
+const held = (d, keep = () => false) => p => (p.depth <= d || keep(p) ? P.keyOf(p.depth, p.x, p.y) + 1 : null);
+const sharp = held(n), soft = held(n - 3), half = held(n - 3, p => p.depth === n && p.x < 42);
+/** The field stepped `frames` frames from `from` (a frame each), the plates as `slotOf` names; the fields it passed through. */
+function run(focus, slotOf, frames, from = 0, screen = sc) {
+  const out = [];
+  for (let f = 1; f <= frames; f++) {
+    focus.step(g, screen, P.choose(g, screen, slotOf), slotOf, from + f * FRAME);
+    out.push(focus.field);
+  }
+  return out;
+}
+const rest = (focus, slotOf, from = 0, screen = sc) => run(focus, slotOf, 400, from, screen).pop();
+const cellsAt = f => new Map(f.cells.map(c => [`${c.at.x},${c.at.y}`, c]));
+
+test('the level is continuous over every border of the cells and at every corner', () => {
+  const focus = new P.Focus(), f = rest(focus, half), at = cellsAt(f);
+  let pairs = 0;
+  for (const c of f.cells) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+    const o = at.get(`${c.at.x + dx},${c.at.y + dy}`);
+    if (!o) continue;
+    pairs++;
+    for (let k = 0; k <= 20; k++) {
+      const t = k / 20, here = dx ? P.levelAt(f, c, 1, t) : P.levelAt(f, c, t, 1), there = dx ? P.levelAt(f, o, 0, t) : P.levelAt(f, o, t, 0);
+      assert.ok(Math.abs(here - there) < 1e-9, `${here} against ${there}`);
+    }
+  }
+  assert.ok(pairs > 4);
+  for (const c of f.cells) for (const [tx, ty] of [[0, 0], [1, 0], [0, 1], [1, 1]]) assert.ok(Number.isFinite(P.levelAt(f, c, tx, ty)));
+});
+
+test('the level never rises faster than one level in FOCUS_MS, whatever the frame (a stalled frame counts STEP_CAP_MS)', () => {
+  const focus = new P.Focus();
+  let last = run(focus, soft, 1)[0], t = FRAME;
+  for (const [slotOf, dt] of [[soft, FRAME], [sharp, FRAME], [sharp, FRAME], [half, 7], [sharp, 2000], [sharp, FRAME], [sharp, 40]]) {
+    t += dt;
+    focus.step(g, sc, P.choose(g, sc, slotOf), slotOf, t);
+    const f = focus.field, most = Math.min(dt, P.STEP_CAP_MS) / P.FOCUS_MS;
+    for (let i = 0; i < f.lattice.levels.length; i++) assert.ok(f.lattice.levels[i] - last.lattice.levels[i] <= most + 1e-6, `rose ${f.lattice.levels[i] - last.lattice.levels[i]} in ${dt} ms`);
+    last = f;
+  }
+});
+
+test('a plate that lands moves the level one level in FOCUS_MS, and the field comes to rest at the plates', () => {
+  const focus = new P.Focus();
+  rest(focus, soft);
+  const start = focus.field.lattice.levels.slice(), frames = run(focus, sharp, Math.ceil(3 * P.FOCUS_MS / FRAME) + 40, 400 * FRAME);
+  const mid = frames[Math.floor(P.FOCUS_MS / FRAME) - 1].lattice.levels;
+  assert.ok(mid.every((v, i) => v - start[i] <= 1 + 1e-6) && mid.some((v, i) => v > start[i]), 'a plate shows in steps, not at once');
+  assert.equal(focus.moving(), false);
+  assert.ok(frames.at(-1).lattice.levels.every(v => v <= n + 1e-9));
+  assert.ok(Math.max(...frames.at(-1).lattice.levels) > n - 1e-6, 'the plates held are all of the depth shown');
+});
+
+test('a level falls at once only where its plate is lost, and only to the plates that are left', () => {
+  const focus = new P.Focus(), t0 = 400 * FRAME;
+  rest(focus, sharp);
+  // nothing lost, nothing changed: no level falls
+  const before = focus.field.lattice.levels.slice();
+  run(focus, sharp, 30, t0);
+  assert.ok(focus.field.lattice.levels.every((v, i) => v >= before[i] - 1e-9));
+  // the plates of the depth shown go: the next frame holds the level at the depth above, at once
+  focus.step(g, sc, P.choose(g, sc, held(n - 1)), held(n - 1), t0 + 31 * FRAME);
+  assert.ok(focus.field.lattice.levels.every(v => v <= n - 1 + 1e-9), 'at once');
+  assert.ok(focus.field.lattice.levels.some(v => v > n - 1 - 1e-9));
+});
+
+test('at rest neighbours differ by at most one level, and a sharp cell beside a soft one is cut to soft + 1', () => {
+  const focus = new P.Focus(), f = rest(focus, half), { cols, rows, levels } = f.lattice;
+  const at = (a, b) => levels[b * cols + a];
+  for (let b = 0; b < rows; b++) for (let a = 0; a < cols; a++) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+    if (a + dx < cols && b + dy >= 0 && b + dy < rows) assert.ok(Math.abs(at(a, b) - at(a + dx, b + dy)) <= 1 + 1e-6);
+  }
+  assert.ok(Math.max(...levels) > n - 1e-6 && Math.min(...levels) < n - 2, 'both a sharp part and a soft one');
+  const width = f.cells.map(c => { let w = 0; for (let k = 0; k <= SUB; k++) if (P.levelAt(f, c, k / SUB, 0.5) < n - 1e-6) w++; return w; });
+  assert.ok(Math.max(...width) <= SUB + 1);
+});
+
+test('every plate a pixel reads is in the cell reads, and a level on a whole depth reads one plate', () => {
+  const focus = new P.Focus(), f = rest(focus, half);
+  for (const c of f.cells) {
+    const chain = P.chainOf(g, c, half), reads = new Set(P.readsOf(g, c, half).map(s => s.slot));
+    for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
+      const level = P.levelAt(f, c, i / 20, j / 20), u = c.top - level;
+      assert.ok(u >= -1e-6 && u <= P.PLATE_CHAIN - 1 + 1e-6, `the chain holds the level: ${u}`);
+      for (const k of [Math.floor(u), Math.min(Math.ceil(u), P.PLATE_CHAIN - 1)]) {
+        const link = chain[k];
+        assert.ok(link.at !== null && link.at.depth <= c.top - k);
+        assert.ok(reads.has(link.slot), 'in the reads');
+      }
+    }
+  }
+});
+
+test('a zoom out and in again, with no plate landing, leaves the levels where they were', () => {
+  const focus = new P.Focus(), far = screenOf(10, 10, S / 2), there = rest(focus, half), before = there.lattice.levels.slice();
+  assert.notEqual(P.levelsAt(g, S).fine, n);
+  run(focus, half, 5, 400 * FRAME, far);
+  run(focus, half, 5, 405 * FRAME);
+  const after = rest(focus, half, 410 * FRAME);
+  assert.equal(after.cells.length, there.cells.length);
+  assert.ok(after.lattice.levels.every((v, i) => Math.abs(v - before[i]) < 1e-6));
+});
+
+test('a globe is one field across its seam, and a map with no plates holds none', () => {
+  const w = g.map.w, s = 12, wide = { cam: { s, ox: -10 * s, oy: 0 }, w: 390, h: 300, dpr: 2, copies: [-10 * s, -10 * s + w * s], wrap: true };
+  const focus = new P.Focus(), f = rest(focus, held(P.levelsAt(g, s * 2).fine), 0, wide);
+  assert.ok(f.cells.some(c => c.copy === 1) && Number.isFinite(Math.min(...f.lattice.levels)));
+  focus.step(g, wide, P.choose(g, wide, () => null), () => null, 1e6);
+  assert.equal(focus.field, null);
+});

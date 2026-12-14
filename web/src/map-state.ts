@@ -15,6 +15,7 @@ import { Beat } from './beat';
 import { Ticks } from './ticks';
 import { type Grid, type Squares } from './plate-grid';
 import { PlateStore } from './plate-store';
+import { Focus } from './plate-focus';
 import { JobBudget } from './job-budget';
 import { Stage } from './month-stage';
 import { PlateCompose } from './plate-compose';
@@ -118,6 +119,9 @@ export class MapState {
   store = new PlateStore(0);
   /** The plates' arrays on the GPU (null before the GPU opens and after a lost context, until made again). */
   arrays: PlateArrays | null = null;
+  /** The screen's sharpness: the focus field (plate-focus.ts), and the places of the plates it reads, which eviction spares. */
+  readonly sharp = new Focus();
+  readonly reads = new Set<number>();
   /** The screen composed from them (made with the grid), and what a job costs the card. */
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
@@ -132,8 +136,8 @@ export class MapState {
   drawing: PlateDrawing | null = null;
   /** The plates the plan wants, in order, and the camera and size it was made for (map-plan.ts). */
   plan: Plan | null = null;
-  /** What the last composed screen read: the sources not of the version they are composed for (0: one month, or exactly the two while a fade runs), whether a fade ran, its share, and the frame (`composed`). */
-  onScreen = { strays: 0, fading: false, share: 0, frame: -1 };
+  /** What the last composed screen read: the sources not of the version they are composed for (0: one month, or exactly the two while a fade runs), whether a fade ran, its share, the least level the middle of a cell shows (the screen's sharpness at its softest: `levelAt`), and the frame (`composed`). */
+  onScreen = { strays: 0, fading: false, share: 0, level: 0, frame: -1 };
   /** The frames run, the frames composed (`MapView.composed`), and the animation frame of the next. */
   frames = 0;
   composed = 0;

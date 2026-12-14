@@ -437,27 +437,33 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    coarser than the depth shown less one, or the octaves the screen must grow about its middle to touch it, the larger; a plate finer than the depth shown or past the ring of its depth
    has none. The coarsest depths (the base) are never given up. A plate wanted is a plate with reach, so the store never holds plates the plan does not ask for in preference to those it does.
    The ground's demand follows the same order (`plate-queue.ts` `groundWanted`): the tiles under the view, the tiles of the plates wanted in order of reach, and last the tiles of the view one level each way (one level coarser under the screen grown one octave, one level finer under the screen shrunk one octave: what a zoom of an octave shows), which take the worker's idle time only.
-2. **The screen is composed from resident plates only**, every frame, in two instanced draws (`plate-compose.ts`): each cell shows
+2. **The screen is composed from resident plates only**, every frame, in two instanced draws (`plate-compose.ts`): each cell holds
    its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
-   The depth shown follows the zoom (`levelsAt`), and two neighbouring depths mix by the scale alone (`MIX_BAND`), so a crown
-   comes in as the fingers move and stops when they stop. A cell beside a softer one feathers over a few pixels fixed in the cell.
+   **Its sharpness is one continuous field, in space and in time** (`plate-focus.ts`). A *level* is a depth of the quadtree, a real number (13.4: 60 % of depth 13 under 40 % of
+   depth 14). The field holds a shown level for each of `FIELD_SUB` x `FIELD_SUB` field cells across a plate's place. A cell moves toward the level of the plates it holds
+   (`r`: the depth of its finest resident plate) by at most one level in `FOCUS_MS`, up or down, never above `r`: it falls at once only where its plate is lost, and eviction never
+   takes a plate the screen reads. The target is cut by the 2:1 rule: a cell is at most one level above its neighbours', so a sharp cell beside a soft one softens over as many field cells as the levels differ, a little of a plate, never the plate.
+   A corner of the field takes the least of the field cells that share it, and the corners go to the card in one small float texture (`r16float`), read bilinearly: the level of a pixel is continuous over every border,
+   never above the level the zoom asks (`levelsAt`: `zoom`, a real number that rises from the depth above to the depth shown over `ZOOM_BAND` octaves, so a crown comes in as the fingers move and stops when they stop).
+   A pixel shows the plates at the floor and the ceiling of its level, each the nearest resident plate of its cell's chain (`PLATE_CHAIN` plates, one for each depth the level spans), mixed by the fraction:
+   two reads a pixel. A plate that lands moves `r`, not the picture: the screen comes to it in `FOCUS_MS` a level, and no square edge shows. What cannot blend (the trees' depth) reads the plate of the chain nearest the level.
    The plates drawn are those a cell of the screen is too soft without, and those within reach (`wants`, `plate-queue.ts`): first the parent of each cell whose source
-   is two or more levels too soft (the root where it has none), then the plates in order of reach (the depth shown and the coarser of the mix under the screen, each coarser
+   is two or more levels too soft (the root where it has none), then the plates in order of reach (the depth shown and the coarser of the zoom under the screen, each coarser
    depth under the screen grown by the zoom out that shows it one level soft, a ring of half an octave round the view for a pan), then the stale. The camera's motion is not read: a zoom out is
    met by the coarser depths already held, a pan by the ring.
 3. **The screen shows one version.** A version is a season (the world's frames of the season's first month, or of an event: an edit, a new or opened world, a tape's frame, a flood's course laid in; `Between.epoch`), the look, the scene time its fire stands at and the squares it is of
    (`map-version.ts`). One begins a season (`YEAR_SEASONS` a year, 4: every three months), not oftener: no keyframes; the months between seasons change the world, not the plates. At every moment every cell of the screen reads plates of the version shown, or the
    nearest ancestor of the version shown, never a plate of another version; while a season fades in, the screen is the blend of exactly two versions (`strays`, `map-season.ts`,
-   is 0 at every composed frame). The version shown has its plates in place (`PlateStore`'s index): a plate the view lacks is drawn of it, and shows at once, whether the view moves or rests.
+   is 0 at every composed frame). The version shown has its plates in place (`PlateStore`'s index): a plate the view lacks is drawn of it, and the screen comes to it in the field's own time (idea 2), whether the view moves or rests.
    A version that begins is **pending**, at most one, fixed once it begins (the seasons that come while it is drawn or fades are skipped: the next one begins from the newest). It is drawn **aside** (`aside`
-   index), moving or at rest, and it **mirrors the screen**: it wants the plates the cells of the screen read (their fine, coarse and edge sources) and the root plates (`mirrorOf`: not the base's other plates, which the screen shown does not hold either), nearest by `reach`
+   index), moving or at rest, and it **mirrors the screen**: it wants the plates the field reads (`readsOf`: for each cell the nearest resident plate at each whole depth its pixels can show, now or when it has come to focus) and the root plates (`mirrorOf`: not the base's other plates, which the screen shown does not hold either), nearest by `reach`
    first. **Plates are drawn only of the newest version** (`queueFor`): while one is pending, all new plate work is for it, its mirror first, then the plates the screen is to be as `wants` orders them. The version shown keeps what it holds and draws
    nothing new, not even the places that come into view: they show its coarser plates (its root plates stay), one level soft or more while the view moves fast, until the pending version is shown, so the two versions are never ranked against each other
    and a plate of the version shown that was half drawn when the pending one began is let go. A plate the ground changed under (an edit, a trail built) shows its change with the pending version, which draws it again. When the pending version holds its mirror it fades in over the one shown: the screen draws the cells of the version shown opaque and those of the pending one over them
    by the fade's share (`SEASON_FADE_MS` for a season, `BOX_FADE_MS` for a catch-up of the ground, 0 for a look: a property of the version), the fade goes on while the view moves, and when it ends
    the plates aside take the places of the plates kept (`PlateStore.swap`) and the plates of the older version that the new one does not draw again are given up (`retire`): the ring is drawn again of the new season, last in the order of reach.
    What cannot blend (the trees' depth, the live layer's table) reads the version with the larger share, switching at half (`Versions.seen`). A plate that was in a job when its version was left lands and is let go
-   (`landJob`). A plate taken never gives up a plate of the pending version's mirror, which the screen shown reads too (`take`'s `spare`); where memory leaves the pending version no slot, it waits and the version shown stays: the rule holds, the season is late.
+   (`landJob`). A plate taken never gives up a plate the field reads, nor one of the pending version's mirror, which the screen shown reads too (`take`'s `spare`); while a fade runs both versions are drawn at the one field (the version shown's), each through its own chain; where memory leaves the pending version no slot, it waits and the version shown stays: the rule holds, the season is late.
    A **catch-up of the ground** is a version over a box of the same season, which reads the generations of the version shown: outside the box its plates are the version shown's (`behind`). It begins only where no version is pending, after
    a season that is due (`dueNext`), so catch-ups at four a second never hold a season back. A look the player asks for is a version with no fade, drawn in place of the one pending. An edit and a trail built stale the plates under
    them at once (drawn again in the same set), and no other event stales a plate. **A plate reads what the world publishes only through its version.** The cover's
@@ -504,7 +510,7 @@ holds, never less (no pixel rule over it), so a level of tiles draws the bends o
 bends and the smaller ones its own texels add.
 
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
-shown and with the assets it needs, no version is pending, no fade runs, no month is being made, no job of the card but the light of moving water
+shown and with the assets it needs, no version is pending, no fade runs, the field has come to focus, no month is being made, no job of the card but the light of moving water
 is in flight, and no read is asked. The loading screen, the picture tool, the gauges and the
 device report read it by its names. What lives in real time (the light of moving water, the animals, the fires) keeps the map
 composing and is no part of it.

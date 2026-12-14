@@ -69,7 +69,7 @@ class BenchPlates implements BenchLive {
     if (!at) return null;
     const gpu = this.ctx.gpu, sc = at.sc, w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr), cells = cellsFor(sc, this.plates.slots);
     const [shot, trees] = await this.read(gpu, this.plates, sc, true), found: Found = check(sc, cells, shot, trees, w, h);
-    const lines = [say(`${String(at.index).padStart(2)} ${at.camera.name} (depth ${cells[0]?.at.depth}, mix ${cells[0]?.mix.toFixed(2)})`, found)];
+    const lines = [say(`${String(at.index).padStart(2)} ${at.camera.name} (depth ${cells.cells[0]?.at.depth}, zoom ${cells.cells[0]?.zoom.toFixed(2)})`, found)];
     const t = this.totals;
     t.cameras++; t.magenta += found.magentaInside; t.colour = Math.max(t.colour, found.colourMost); t.border = Math.max(t.border, found.borderMost); t.trees += found.depthMismatch;
     if (at.camera.control) {
