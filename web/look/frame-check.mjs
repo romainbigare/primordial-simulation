@@ -25,6 +25,8 @@ export const CHECK = {
   FLAT_LEVEL: 0.001,
   /** The no-pop reads open at a time (each holds a small picture on the card until it is copied out). */
   POP_OPEN: 8,
+  /** A small pixel changing by more than this between two frames at a still camera is counted (of 255; the device report's limit, device.mjs `POP_MOST`). */
+  POP_MOST: 4,
   /** The longest side of the small pictures compared, px (the canvas is halved till it is this or less). */
   LONG_SIDE: 160,
   /** A small pixel is wrong where a channel of it is this far (of 255) outside the range of the other picture's 3 x 3 pixels round it, and the other's outside this one's (above the step between neighbouring levels, 1 to 2 in the mean). */
@@ -107,7 +109,7 @@ export function frameCheck(map, K) {
   };
 
   /** The plates of the screen `sc`, chosen here and not by the map's `choose` (so a fault of that choice is not in the reference): those of the first depth whose
-   * texel takes `SOFTEST_PX` drawn pixels or less, each showing its own picture or its nearest ancestor `slotOf` holds, the part of it the plate covers, no mix of depths:
+   * texel takes `SOFTEST_PX` drawn pixels or less, each showing its own picture or the deepest ancestor `slotOf` holds with all of those above it (`sourceOf`), the part of it the plate covers, no mix of depths:
    * every pixel is at the whole level of the depth (a field of one level). With the rectangles, in small pixels (`small` of them a css pixel), of the cells whose neighbours are
    * held at the same depth (`rects`). */
   const plateView = (grid, sc, slotOf, small) => {
@@ -119,12 +121,13 @@ export function frameCheck(map, K) {
     const y0 = Math.max(Math.floor(-sc.cam.oy / k / side), 0), y1 = Math.min(Math.ceil((sc.h - sc.cam.oy) / k / side), ny) - 1;
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       let link = none;
-      for (let up = 0; up <= depth - d0 && link === none; up++) {
-        const px = x >> up, py = y >> up, slot = slotOf({ depth: depth - up, x: px, y: py });
-        if (slot !== null) link = { slot, k: up, at: { depth: depth - up, x: px, y: py } };
+      for (let down = 0; down <= depth - d0; down++) {
+        const up = depth - d0 - down, px = x >> up, py = y >> up, slot = slotOf({ depth: d0 + down, x: px, y: py });
+        if (slot === null) break;
+        link = { slot, k: up, at: { depth: d0 + down, x: px, y: py } };
       }
       held.set(x + ',' + y, link.at ? link.at.depth : -1);
-      cells.push({ at: { depth, x, y }, copy: 0, resident: { slot: link.slot, soft: link.k, at: link.at }, lx: 0, ly: 0, top: depth, zoom: depth, low: depth, high: depth, chain: [link, link, link, link, link] });
+      cells.push({ at: { depth, x, y }, copy: 0, resident: { slot: link.slot, soft: link.k, at: link.at }, lx: 0, ly: 0, top: depth, zoom: depth, high: depth, chain: [link, link, link, link, link] });
     }
     const flat = { cols: 2 * FIELD_SUB, rows: 2 * FIELD_SUB, n: depth, levels: new Float32Array(4 * FIELD_SUB * FIELD_SUB).fill(depth), stamp: depth };
     const same = (c, dx, dy) => held.get((c.at.x + dx) + ',' + (c.at.y + dy)) === undefined || held.get((c.at.x + dx) + ',' + (c.at.y + dy)) === held.get(c.at.x + ',' + c.at.y);
@@ -187,15 +190,18 @@ export function frameCheck(map, K) {
     if (v.fading()) r.compose.screen(g, st.arrays.colour, viewOf(p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), r.platesWhole);
     halve(gl, r.plates, r.platesWhole.inner.fb, W, H, false);
     popped.open++;
+    const sig = (shownOf(st, grid, p => st.store.best(p))?.cells ?? []).map(q => q.chain.map(l => l.slot).join('.')).join(',');
+    const field = st.sharp.field, above = field ? Math.max(...field.cells.map(q => Math.max(...[0, 0.5, 1].flatMap(ty => [0, 0.5, 1].map(tx => levelAt(field, q, tx, ty) - (q.at.depth - q.resident.soft)))))) : 0;
     const cam = [sc.cam.s, sc.cam.ox, sc.cam.oy, sc.w, sc.h].join(), at = performance.now(), moving = st.sharp.moving();
     g.read(last.tex).then(now => {
       const before = popped.last;
       if (before && before.cam === cam && before.data.length === now.length && c > before.composed) {
-        let most = 0;
-        for (let i = 0; i < now.length; i++) if (i % 4 !== 3) most = Math.max(most, Math.abs(now[i] - before.data[i]));
-        popped.samples.push({ t: at, composed: c, frames: c - before.composed, most, moving });
+        let most = 0, where = 0, over = 0;
+        for (let i = 0; i < now.length; i++) if (i % 4 !== 3) { const d = Math.abs(now[i] - before.data[i]); if (d > most) { most = d; where = i >> 2; } if (d > K.POP_MOST) over++; }
+        const w = last.w;
+        popped.samples.push({ t: at, composed: c, frames: c - before.composed, most, moving, over, x: (where % w) / w, y: Math.floor(where / w) / last.h, chain: sig !== before.sig, above });
       }
-      if (!before || c > before.composed) popped.last = { cam, data: now, composed: c };
+      if (!before || c > before.composed) popped.last = { cam, data: now, composed: c, sig };
     }).finally(() => { popped.open--; });
   };
 
@@ -251,7 +257,7 @@ export function frameCheck(map, K) {
     if (warmed) return true;
     if (!g || !grid || !st.compose || !st.arrays || !g.ready('plates')) return false;
     const gl = g.back.gl, r = rigFor(g, gl.drawingBufferWidth, gl.drawingBufferHeight), depth = grid.meta.depths[0], link = { slot: 0, k: 0, at: { depth, x: 0, y: 0 } };
-    const cell = { at: link.at, copy: 0, resident: { slot: 0, soft: 0, at: link.at }, lx: 0, ly: 0, top: depth, zoom: depth, low: depth, high: depth, chain: [link, link, link, link, link] };
+    const cell = { at: link.at, copy: 0, resident: { slot: 0, soft: 0, at: link.at }, lx: 0, ly: 0, top: depth, zoom: depth, high: depth, chain: [link, link, link, link, link] };
     const field = { n: depth, cells: [cell], lattice: { cols: 2 * FIELD_SUB, rows: 2 * FIELD_SUB, n: depth, levels: new Float32Array(4 * FIELD_SUB * FIELD_SUB).fill(depth), stamp: depth } };
     for (const alpha of [1, 0.5]) r.compose.screen(g, st.arrays.colour, { cells: st.arrays.litCells([cell]), field }, screenOf(st, grid), alpha, r.whole);
     popped.last = null;
