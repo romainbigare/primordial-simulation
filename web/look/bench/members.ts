@@ -44,7 +44,7 @@ function givenOf(b: BodyScene, ctx: BenchCtx): Given {
     const d = b.dead, f = d.flight, turned = d.turn ? { x: at[0] + v * 60 * Math.cos(h), y: at[1] + v * 60 * Math.sin(h), seconds: 60, turn: d.turn, bend: 0 } : null;
     const flight = f ? { x0: at[0], y0: at[1], x1: ctx.origin[0] + f.to[0], y1: ctx.origin[1] + f.to[1], t0: (ctx.clockS + (f.t0 ?? 0)) * 1000, seconds: f.seconds, apexM: f.apexM, turns: f.turns } : null;
     const born = (ctx.clockS - (d.ageS ?? 1e3)) * 1000;
-    return { body: { id: 0, x: flight ? flight.x1 : at[0], y: flight ? flight.y1 : at[1], ent: animal, len, angle: h + Math.PI / 2, cause: d.cause, born, worldS: -(WHOLE_DAYS + (GONE_DAYS - WHOLE_DAYS) * (d.decay ?? 0)) * DAY_S, stroke: 0, seed: 0.37, drift: turned, frozen: null, flight, look: tree ? 'tree' : 'animal', leaf: tree?.leaf ?? [0, 0, 0] } };
+    return { body: { id: 0, x: flight ? flight.x1 : at[0], y: flight ? flight.y1 : at[1], ent: animal, len, angle: h + Math.PI / 2, cause: d.cause, born, worldS: -(WHOLE_DAYS + (GONE_DAYS - WHOLE_DAYS) * (d.decay ?? 0)) * DAY_S, stroke: 0, seed: 0.37, drift: turned, frozen: null, flight, look: tree ? 'tree' : 'animal', leaf: tree?.leaf ?? [0, 0, 0], sinks: false } };
   }
   const speed: [number, number] = [v * Math.cos(h), v * Math.sin(h)];
   return { key: { p0: at, v: speed, t0: ctx.clockS, t1: ctx.clockS + HOLD_S, heading: h, pose: POSES[b.pose ?? 'stand'], phase0: b.phase ?? 0, stride: strideM(HIP_LENGTHS * len, Math.max(v, 1e-3)), animal, lengthM: len, alpha: 1 } };
