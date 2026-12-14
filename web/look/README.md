@@ -240,8 +240,8 @@ no `npm run build` runs.
 | `marks` | the marks of each year (all lattices, the view's cells and those about it) |
 | `pixels` | % of the picture whose pixels stay (each channel within 24 of 255) |
 
-The marks are read back from the GPU after the picture is drawn (`read.mjs` `marks`: the first of the marks' textures,
-laid out as `textures.ts` `prepare` lays them). A mark's size inside its group is not compared. The worlds are opened one
+The marks are read back from the GPU after the picture is drawn (`read.mjs` `marks`: the first of the atlas' textures of the trees' tiles,
+the decided blocks of the tiles of the last version, laid out as `tree-tiles.ts` lays them). A mark's size inside its group is not compared. The worlds are opened one
 after another in one page.
 
 ## The film (`flood`)
@@ -307,7 +307,7 @@ The tool copies the built page (`web/dist`, or the folder `LOOK_DIST` names, to 
 world by URL, and the numbers the marks' textures are laid out by. The shipped page holds none of it: the hooks cost
 it no code. They name the page's own variables (`page-state.ts`, `page-parts.ts`, `page-play.ts`, `lattices.ts`, `textures.ts`, `canopy.ts`, `kind_row.ts`): when one is renamed, the
 page fails to start in the tool (an error at once), and `HOOKS` is changed with it. `read.mjs` `marks` repeats the
-layout of the marks' textures (`textures.ts` `prepare`) and their code (`lib/mark.wgsl` `decide`): change it with them.
+layout of the trees' tiles (`tree-tiles.ts`) and the marks' code (`lib/mark.wgsl` `decide`): change it with them.
 
 The crowns' mask (`mask.mjs`) is the page's programs built again from a copy of `web/shaders` in which the marks of the
 lattice of stands (the trees') and the far field of stands are pure magenta. A change to those lines of the shaders

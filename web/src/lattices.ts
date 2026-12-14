@@ -2,7 +2,7 @@
 // each stands, and how a kind's groups of plants are set out on them as marks.
 import { clamp } from './earth';
 import { K } from './kind_row';
-import { CLOSED_MOST, COVER_LATTICES, STAND } from './layout';
+import { CLOSED_MOST, COVER_LATTICES, STAND, STANDS } from './layout';
 
 /** The side of a cell of each lattice of marks, m: one mark a cell at most. A mark reaches at most `REACH` cells from its
  * cell, so it is drawn at most twice that many sides across; a kind is drawn on the lattices whose side is nearest its
@@ -22,6 +22,8 @@ export const BOX_STEPS = 12, BOX_STEPS_FELLED = 4;
  * a look at marks for each cell across, textures.ts), so lattice l stands a plant up to (`ROWS_MOST` + `REACH`[l]) of
  * its sides over `STAND` tall (`shareOn`). */
 export const ROWS_MOST = 3;
+/** The cells a pixel looks at about its own along each axis on lattice `l` (lib/cells.wgsl `margin`): the farthest a mark reaches, `REACH`, and on the trees' lattice where trunks lie felled `FELL_REACH`. */
+export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);
 /** A mark's sprite is drawn up to this much wider than its crown, so its leaves, which have gaps, cover its
  * crown's ground (models.wgsl `MODEL_WIDER`): a crown is at most its reach over this. */
 const SPRITE_WIDER = 1.6;

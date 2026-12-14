@@ -8,9 +8,11 @@ import { HeldGpu, Target, Texture, notMade } from './gpu';
 import type { Camera } from './gesture';
 import { openSea } from './field-window';
 import { detailReady } from './detail';
-import type { CoverDecision, CoverView } from './vegetation';
+import type { CoverDraw, CoverView } from './vegetation';
+import type { Deciding } from './deciding';
+import { type TileAt, tileGround } from './tree-tiles';
 import type { MapState } from './map-state';
-import { type CoverRecord, MARKS_REACH_M } from './textures';
+import type { CoverRecord } from './textures';
 import { PLATE_GUTTER, PLATE_PX } from './layout';
 import { type Grid, type PlateAt, type Squares, PLATE_SIDE, groundUnder, squaresOfPlate, texelM } from './plate-grid';
 import type { PlateArrays } from './plate-arrays';
@@ -18,6 +20,7 @@ import type { PlateStore } from './plate-store';
 import { drawMap } from './map-drawing';
 import { BOOK, spend, timed } from './cost';
 import type { Moment } from './between';
+import { type Version, behindSquares } from './map-version';
 
 /** The programs a plate is drawn with besides the plant cover's. */
 const GROUND_PROGRAMS = ['backdrop', 'land'];
@@ -38,10 +41,20 @@ export function plateCamera(g: Grid, p: PlateAt, dpr: number): { cam: Camera; k:
   return { cam: { s: PLATE_PX / ((x1 - x0) * dpr), ox: (PLATE_GUTTER - p.x * PLATE_PX) / dpr, oy: (PLATE_GUTTER - p.y * PLATE_PX) / dpr }, k: dpr };
 }
 
-/** The squares whose ground a plate's marks read: its own grown by `MARKS_REACH_M` (and by the gutter). */
-function groundRect(g: Grid, p: PlateAt): Squares {
-  const [x0, y0, x1, y1] = squaresOfPlate(g, p), grow = MARKS_REACH_M / g.map.cell_m + (PLATE_GUTTER * (x1 - x0)) / PLATE_PX;
+/** The squares a plate draws the world over: its own and the gutter's. */
+export function plateRect(g: Grid, p: PlateAt): Squares {
+  const [x0, y0, x1, y1] = squaresOfPlate(g, p), grow = (PLATE_GUTTER * (x1 - x0)) / PLATE_PX;
   return [x0 - grow, y0 - grow, x1 + grow, y1 + grow];
+}
+
+/** The ground tiles plate `p` reads: those at its ground depth under its rectangle (`plateRect`). */
+export function plateGround(g: Grid, p: PlateAt): PlateAt[] { return groundUnder(g, p, PLATE_GUTTER * texelM(g, p.depth)); }
+
+/** The tiles of the trees plate `p` reads of the cover generation `coverGen` (none where the generation is not alive or no lattice shows at its texel), and the ground tiles those and the plate itself read. */
+export function plateReads(st: MapState, g: Grid, p: PlateAt, coverGen: number): { trees: TileAt[]; ground: PlateAt[] } {
+  const { cam, k } = plateCamera(g, p, st.drawnDpr()), rec = st.layer?.record(coverGen, cam.s, k);
+  const trees = rec ? st.layer!.treesRead(g, plateRect(g, p), texelM(g, p.depth), rec) : [];
+  return { trees, ground: [...plateGround(g, p), ...trees.flatMap(t => tileGround(g, t).tiles)] };
 }
 
 /** The places (css px, the first copy's corner) of the copies of the map that lie in the plate's layer: one on an island, and on a globe, which repeats east and west, those whose
@@ -66,8 +79,9 @@ export class PlateDrawing {
   /** What the plate reads of the cover, taken once when it begins (null: none is drawn), and the generation of the live map's month it reads. */
   cover: CoverRecord | null = null;
   land = 0;
-  /** The marks of each copy of the map in the plate (null: none shows there), each decided into a set of textures of the plate's own. */
-  readonly decisions: (CoverDecision | null)[] = [];
+  /** The marks of each copy of the map in the plate (null: none shows there), and the blocks of the trees' tiles still to decide for all of them (null: all are). */
+  readonly covers: (CoverDraw | null)[] = [];
+  deciding: Deciding | null = null;
   readonly copies: { rect: number[]; frame: number[] }[] = [];
   trees: number | null = null;
   water: number | null = null;
@@ -75,38 +89,43 @@ export class PlateDrawing {
 }
 
 /** Whether plate `p`'s ground and the models its cover is drawn from are loaded. */
-function dataReady(st: PlateState, p: PlateAt): boolean {
-  if (st.land && (!detailReady() || !groundUnder(st.grid, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)))) return false;
+function dataReady(st: PlateState, p: PlateAt, coverGen: number): boolean {
+  if (st.land && (!detailReady() || !plateReads(st, st.grid, p, coverGen).ground.every(t => st.land!.tiles.has(t)))) return false;
   return st.land !== null || st.mapOf !== null;
 }
 
-/** The page of the ground tiles plate `p` is drawn from: the tiles at its ground depth under its rectangle grown by the marks' reach. */
+/** The page of the ground tiles plate `p` is drawn from: the tiles at its ground depth under its rectangle. */
 function pageOf(st: PlateState, p: PlateAt) {
-  return st.land!.tiles.pageFor(groundUnder(st.grid, p, MARKS_REACH_M)[0].depth, groundRect(st.grid, p));
+  return st.land!.tiles.pageFor(plateGround(st.grid, p)[0].depth, plateRect(st.grid, p));
 }
 
-/** The view of the cover's marks for copy `c` of the plate being drawn. */
-function coverView(st: PlateState, d: PlateDrawing, c: number): CoverView {
-  return { ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d.at), into: st.arrays.marksOf(c), moment: d.moment!, cover: d.cover!, land: d.land };
+/** The view of the cover's marks for copy `c` of the plate being drawn, of the version `version` of the world (the tiles it reads are of it; `reachOf`: the reach of a tile, for the slots to give up). */
+function coverView(st: PlateState, d: PlateDrawing, c: number, version: Version, reachOf: (t: TileAt) => number): CoverView {
+  return {
+    ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d.at), moment: d.moment!, cover: d.cover!, land: d.land,
+    trees: { grid: st.grid, version: version.id, aside: st.store.slot(d.slot)?.aside ?? false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), reachOf },
+  };
 }
 
-/** Begin the plate `d` at `moment`: its camera, the marks prepared for it (their cells are decided by `decidePlate`), and its layers of the trees' and the water's arrays. False where a program the marks need is not made yet. */
-function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, coverGen: number, landGen: number): boolean {
+/** Begin the plate `d` at `moment` of version `version`: its camera, the marks prepared for it (the blocks of the trees' tiles they read are decided by `decidePlate`), and its layers of the trees' and the water's arrays. False where a program the marks need is not made yet. */
+function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, version: Version, reachOf: (t: TileAt) => number): boolean {
   const { arrays, grid: g } = st, { cam, k } = plateCamera(g, d.at, st.drawnDpr());
-  const cover = st.land && st.layer ? st.layer.record(coverGen, cam.s, k) : null;
+  const cover = st.land && st.layer ? st.layer.record(version.cover, cam.s, k) : null;
   if (st.land && st.layer && !cover) return false;
-  Object.assign(d, { xs: copiesAt(st, cam, k), cam, k, moment, cover, land: landGen, trees: null, water: null });
-  d.decisions.length = 0; d.copies.length = 0;
+  Object.assign(d, { xs: copiesAt(st, cam, k), cam, k, moment, cover, land: version.land, trees: null, water: null });
+  d.covers.length = 0; d.copies.length = 0;
   const stamp = st.frames, [x0, y0, x1, y1] = squaresOfPlate(g, d.at);
   arrays.release(d.slot);
   st.beat.release(d.slot);
   gpu.begin();
   const waiting: string[] = [];
-  if (st.land && st.layer) d.xs.forEach((_, c) => d.decisions.push(st.layer!.decide(gpu, coverView(st, d, c), waiting)));
+  if (st.land && st.layer) d.xs.forEach((_, c) => d.covers.push(st.layer!.prepare(gpu, coverView(st, d, c, version, reachOf), waiting)));
   if (waiting.length) return false;
-  if (d.decisions.some(m => m)) d.trees = arrays.takeTrees(d.slot, stamp);
+  if (d.covers.some(m => m)) d.trees = arrays.takeTrees(d.slot, stamp);
   if (st.land?.watered(x0, y0, x1 - x0, y1 - y0, texelM(g, d.at.depth))) d.water = arrays.takeWater(d.slot, stamp);
-  d.decided = d.decisions.every(m => !m?.deciding);
+  const todo = d.covers.flatMap(c => c?.todo ?? []);
+  d.deciding = todo.length ? st.layer!.decidingOf(gpu, todo) : null;
+  d.decided = d.deciding === null;
   d.begun = true;
   return true;
 }
@@ -120,29 +139,27 @@ function mapTarget(st: PlateState, d: PlateDrawing, clip: number[]) {
 /** Draw the plant cover over the ground of the rows `clip` of the plate: the marks decided before its first slice, copy by copy. */
 function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]): void {
   const { arrays, layer } = st;
-  if (!layer || !d.decisions.some(m => m)) return;
+  if (!layer || !d.covers.some(m => m)) return;
   const at = (t: Texture, n: number | null): Target | null => (n === null ? null : { of: t, layer: n });
   const to = { picture: at(arrays.colour, d.slot)!, trees: at(arrays.trees, d.trees), motion: at(arrays.motionA, d.water) };
-  st.live.coverInto(gpu, to, p => d.decisions.forEach(decision => { if (decision) layer.drawDecided(p, decision); }), clip);
+  st.live.coverInto(gpu, to, p => d.covers.forEach(cover => { if (cover) layer.drawDecided(p, cover); }), clip);
 }
 
 /** A plate was not drawn for the reason `why` (`BOOK.refused`): false. */
 function refused(why: string): false { spend(why, 1); return false; }
 
 /** Begin the plate `d` at `moment` (the first job a plate has): its camera, its marks prepared and its side layers taken. False where a program or data the plate needs is not ready. */
-export function startPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, coverGen: number, landGen: number): boolean {
+export function startPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, version: Version, reachOf: (t: TileAt) => number): boolean {
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
-  if (!dataReady(st, d.at)) return refused(BOOK.refused.data);
-  return timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment, coverGen, landGen)) || refused(BOOK.refused.begin);
+  if (!dataReady(st, d.at, version.cover)) return refused(BOOK.refused.data);
+  return timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment, version, reachOf)) || refused(BOOK.refused.begin);
 }
 
-/** Decide up to `limit` cells of the marks of the begun plate `d` (at least one row of cells): the job of deciding is the card's work of the marks' two passes, sized by the cells they cover. The cells decided;
- * the plate is `decided` once all its marks' are. */
+/** Decide up to `limit` cells of the blocks of the trees' tiles the begun plate `d` reads (at least one row of cells): the job of deciding is the card's work of the marks' two passes, sized by the cells they cover. The cells decided;
+ * the plate is `decided` once all its blocks are. */
 export function decidePlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, limit: number): number {
-  const layer = st.layer;
-  let done = 0;
-  if (layer) for (const decision of d.decisions) if (decision) done += timed(BOOK.plateParts.decide, () => layer.decideSome(gpu, decision, limit - done));
-  d.decided = d.decisions.every(m => !m?.deciding || m.deciding.left <= 0);
+  const done = d.deciding && st.layer ? timed(BOOK.plateParts.decide, () => st.layer!.decideSome(gpu, d.deciding!, limit)) : 0;
+  d.decided = d.deciding === null || d.deciding.todo.length === 0;
   return done;
 }
 
@@ -151,7 +168,7 @@ export function decidePlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, limit
  * data the plate needs is not ready (no row is drawn). A plate whose last row is drawn is whole. */
 export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: number): boolean {
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
-  if (!dataReady(st, d.at)) return refused(BOOK.refused.data);
+  if (!dataReady(st, d.at, d.cover?.gen.id ?? 0)) return refused(BOOK.refused.data);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
   timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land }).end());
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));

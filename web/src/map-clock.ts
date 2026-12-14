@@ -52,7 +52,7 @@ export function refresh(st: MapState): void {
 function beginVersion(st: MapState, box: Squares | null, fadeMs: number): void {
   const shown = st.versions.shown, same = box !== null && shown !== null;
   const cover = same ? shown.cover : st.gpu && st.layer ? st.layer.adopt(st.gpu) : 0, land = same ? shown.land : st.gpu && st.land ? st.land.adopt(st.gpu) : 0;
-  st.store.dropAside();
+  st.store.dropAside(); st.layer?.tiles.store.dropAside();
   st.versions.begin(same ? shown.epoch : between.epoch, st.lookKey(), scene.ms(), cover, land, box, fadeMs);
   if (!same) st.epochFor = between.epoch;
   if (!box) st.catchup.clear();

@@ -3,16 +3,16 @@
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, reach, type Screen } from './plate-choice';
-import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, gridOf, overlaps, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-month';
 import { choose } from './plate-choice';
 import { placeKey } from './plate-store';
-import { type TileMeta, type Page, across } from './ground-types';
+import type { TileMeta } from './ground-types';
 import { type Want, groundWanted, queueFor } from './plate-queue';
-import type { Slot } from './plate-store';
-import type { Version } from './map-version';
+import { type Version, behind } from './map-version';
 import { PlateCompose } from './plate-compose';
-import { MARKS_REACH_M } from './textures';
+import { type Page, across } from './ground-types';
+import { plateReads } from './plate-draw';
 import { GROUND_STEP, type MapState } from './map-state';
 import { MOST_PX_PER_M } from './map-camera';
 
@@ -43,13 +43,10 @@ export function gridFor(st: MapState): void {
   const map = tiles?.map ?? (st.mapOf && st.w ? { w: st.w, h: st.h, cell_m: st.cellM, square_depth: 0 } : null);
   const meta = tiles?.meta ?? (map ? tapeMeta(map.w, map.h) : null);
   st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0) : null;
-  st.store.clear(); st.versions.lost();
+  st.store.clear(); st.layer?.tiles.clear(); st.versions.lost();
   st.job = null; st.drawing = null; st.plan = null; st.planDue = true;
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
-
-/** Whether the plate in slot `s` is of a month before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map): it is to be drawn again. */
-export function behind(g: Grid, s: Pick<Slot, 'at' | 'version'>, v: Version): boolean { return s.version < (v.box !== null && overlaps(squaresOfPlate(g, s.at), v.box) ? v.id : v.base); }
 
 /** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none, or one a change of the ground made stale). */
 export function freshSlot(st: MapState, g: Grid, p: PlateAt): number | null {
@@ -73,8 +70,8 @@ function staleOf(st: MapState): PlateAt[] {
   return out;
 }
 
-/** Whether the ground the plate `p` reads is on the GPU (a map of a tape reads none). */
-function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return !st.land || groundUnder(g, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)); }
+/** Whether the ground the plate `p` of version `version` reads, and the ground the tiles of the trees it reads are decided over, is on the GPU (a map of a tape reads none). */
+function groundReady(st: MapState, g: Grid, p: PlateAt, version: Version | null): boolean { return !st.land || !version || plateReads(st, g, p, version.cover).ground.every(t => st.land!.tiles.has(t)); }
 
 /** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order. The plates the screen lacks are drawn in place, of the version
  * shown (the cover first); the version pending is drawn aside, a mirror of the screen (map-month.ts), whether the view moves or rests (plate-queue.ts `queueFor`). */
@@ -85,11 +82,12 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   if (into) {
     const mirror = pending && shown ? mirrorOf(g, choose(g, sc, p => store.best(p))) : null;
     mirror?.forEach(at => reads.add(placeKey(at)));
-    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p), stale: staleOf(st), room, mirror });
+    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p, pending ?? into), stale: staleOf(st), room, mirror });
     for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (aside ? pending! : into).id, aside });
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
-  tiles?.want(groundWanted(g, sc, queue, MARKS_REACH_M));
+  const current = pending ?? into;
+  tiles?.want(groundWanted(g, sc, queue, w => (current ? plateReads(st, g, w.at, current.cover).ground : [])));
   return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, reads };
 }
 

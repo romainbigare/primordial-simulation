@@ -13,7 +13,9 @@ import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
 import { landJob, monthStep, sendDraw, sendUpload } from './map-jobs';
-import { behind, freshSlot, planFor, screenOf } from './map-plan';
+import { freshSlot, planFor, screenOf } from './map-plan';
+import { behind, behindSquares } from './map-version';
+import { tileSquares } from './tree-tiles';
 import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import type { MapState } from './map-state';
@@ -54,7 +56,11 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
       swapped = versions.commit(now); changed = true;
     }
     if (versions.fading() && versions.endFade(now)) swapped = true;
-    if (swapped) { store.swap(); store.retire(s => behind(g, s, versions.shown!)); }
+    if (swapped) {
+      store.swap(); store.retire(s => behind(g, s, versions.shown!));
+      const trees = st.layer?.tiles.store;
+      if (trees) { trees.swap(); trees.retire(s => behindSquares(tileSquares(g, s.at), s.version, versions.shown!)); }
+    }
     if (changed || swapped) { releaseGenerations(st); st.planDue = true; }
     return changed || swapped;
   });

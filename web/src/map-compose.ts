@@ -8,7 +8,8 @@ import { type Cell, choose, cover, feathered } from './plate-choice';
 import type { Screen } from './plate-choice';
 import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
-import { behind, freshSlot, screenPage } from './map-plan';
+import { freshSlot, screenPage } from './map-plan';
+import { behind } from './map-version';
 import { strays } from './map-month';
 
 /** The cells of the screen `sc` as `slotOf` names the plates: each its plate, or its nearest ancestor `slotOf` names, shown at the frame (the least recently used plate goes first). */

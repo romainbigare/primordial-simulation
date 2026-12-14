@@ -150,7 +150,7 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
 // among the kind's groups packed as ((row x squares across + column) x the kinds a square holds (`kinds_n`) + kind) x
 // `GROUPS` x `PLACE_STEPS` + its place in steps, one more (`Mark`; 0:
 // none stands there, or the snow buries it, or its lattice's marks there take too few pixels to show), the share of it
-// that shows (over the snow, and as a crown by the width of its lattice's marks at its foot, draw.wgsl `as_crown`: the
+// that shows (over the snow; the draw eases it in as a crown by the width of its lattice's marks at its foot, draw.wgsl `as_crown`, cover.wgsl `crown_of`: the
 // field far away, cover_field.wgsl `lattice_field`, is drawn by the same width where they do not) with the depth of the
 // liquid over its foot and the light and shade its ground takes (`Foot`), the shares of the ground at its foot
 // (`ground_shares`) and its box.
@@ -161,16 +161,12 @@ fn decide(l: i32, k: vec2f) -> Mark {
   let at = cover.corner.xy + mark_foot(l, k);
   let fp = foot_patch_at(at);
   let cs = patch_corners(corners(at / land.map.x));
-  // Whether the lattice's marks take pixels enough to show there (`as_crown` by their width), and whether any kind of
-  // the four squares has marks on it (read only where they do).
-  let thing = as_crown(field_at(at, WIDE_LAYER)[l], cover.seen.x);
+  // Whether any kind of the four squares has marks on it (read only where they do).
   var all = 0.0;
-  if (thing > 0.0) {
-    for (var s = 0; s < rolled(4); s++) {
-      for (var t = 0; t < kinds_n(); t++) { all += cs.w[s] * dot(abs(kind(chance_plane(l, t), cs.at[s])), vec4f(1.0)); }
-    }
+  for (var s = 0; s < rolled(4); s++) {
+    for (var t = 0; t < kinds_n(); t++) { all += cs.w[s] * dot(abs(kind(chance_plane(l, t), cs.at[s])), vec4f(1.0)); }
   }
-  let living = living_decided(l, k, id, at, cs, all, thing);
+  let living = living_decided(l, k, id, at, cs, all);
   // (One call where no living plant claims the cell, so the program holds `dead_decided` once.)
   if (!living.claimed) { return dead_decided(l, k, id, at, fp); }
   return living.mark;

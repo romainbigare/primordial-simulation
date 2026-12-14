@@ -1,17 +1,15 @@
 // The plant cover on the GPU (vegetation.ts): the kinds' table and the field (canopy.ts `Kinds`), and how strongly each
 // lattice of marks shows at a scale. The live map's ground draws the field where the marks take too few pixels
-// (web/shaders/lib/cover_field.wgsl, `fieldBinds`); before the map, each mark in view is decided once, a texel a cell
-// in textures of four bytes a texel (web/shaders/marks.wgsl, `decide`), and a draw of web/shaders/cover.wgsl draws the
-// marks over the map (`draw`), each plant standing up from its foot, drawn from its rendered model.
+// (web/shaders/lib/cover_field.wgsl, `fieldBinds`); the marks are decided once for a version into the trees' tiles, a texel a cell in textures of
+// four bytes a texel (tree-tiles.ts, web/shaders/marks.wgsl, `tileBinds`), and a draw of web/shaders/cover.wgsl draws the
+// marks over the map (`draw`, its uniform `drawUniform`), each plant standing up from its foot, drawn from its rendered model.
 // Each lattice lies fixed in the world, one mark a cell, so the marks hold while the camera moves, and a pan or a zoom
 // shows them at once.
 import { BOOK, spend, timed } from './cost';
 import { part, type Steps } from './month-stage';
-import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
-import type { Deciding } from './deciding';
+import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
 import { Kinds, half, patchLayer } from './canopy';
-import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST } from './lattices';
-import { groundDetail } from './detail';
+import { BOX_STEPS, BOX_STEPS_FELLED, LATTICES, REACH, ROWS_MOST, markMargin } from './lattices';
 import { between } from './between';
 import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
@@ -21,42 +19,11 @@ import { Generations } from './generations';
 /** The squares a step of the field's 16-bit floats takes (a square's are a few numbers, a square laid takes many times that). */
 const HALF_SQUARES_A_STEP = 16;
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
-const COVER_VEC4S = 4 + 3 * LATTICES.length, LOOK_VEC4S = 3;
-/** The cells a pixel looks at about its own along each axis (lib/cells.wgsl `MARK_MARGIN`: the farthest a mark reaches,
- * lattices.ts `REACH`), and one more for a pixel at the draw's far edge. */
-export const MARK_SPARE = 1;
-/** The cells a pixel looks at about its own along each axis on lattice `l` (cells.wgsl `margin`): the farthest a mark reaches, `REACH`, and on the trees' lattice where trunks lie felled `FELL_REACH`. */
-export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);
-/** The words a mark is kept in, a texture each (lib/cells.wgsl `MARK_WORDS`), and their bindings; and the binding of the
- * cells whose marks reach each cell (lib/cells.wgsl `marks_reach`). */
-const MARK_BINDINGS = [BIND.marksKind, BIND.marksShows, BIND.marksSnow, BIND.marksBox];
-/** The farthest, m, from the rectangle a draw covers that the ground is read to decide its marks: the cells looked at about it (`markMargin` on the felled trees' lattice,
- * the farthest, `MARK_SPARE`, and the rows a plant stands in, `ROWS_MOST`) of the widest lattice. A draw's ground covers its rectangle grown by it. */
-export const MARKS_REACH_M = Math.max(...LATTICES.map((a, l) => (markMargin(l, true) + MARK_SPARE + ROWS_MOST) * a));
-/** The format of the textures the marks are decided into (a byte a channel: lib/cells.wgsl `mark_word`). */
-const MARKS_FORMAT: Format = 'rgba8unorm';
-
+const COVER_VEC4S = 4 + 5 * LATTICES.length, LOOK_VEC4S = 3;
 /** A draw of the marks: its rectangle of the target, px; the metres a pixel of the target and of the screen (which the
  * detail drawn is chosen by); the world's point at its corner, m; how many times as steep the map reads the tiles'
  * slope (land.ts `slopeRead`); and the live map's bindings (land.ts `lawBinds`) with fire's (fire.ts `planeBinds`). */
-export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [number, number]; slope: number; land: Draw['binds']; felling: boolean }
-
-/** The textures a set of marks is decided into, one for each of their words, and the texture of the cells whose marks reach each cell, and what the marks in them were decided for
- * (`CoverMarks.decide`) with their bindings: a draw of the same is drawn from them, not decided again. A decision's marks are only as safe as their set: a plate decides its own
- * in a set of its own, so no other decision can take them away before its last slice is drawn. */
-export class MarkSet {
-  words: Texture[] = [];
-  reach: Texture | null = null;
-  /** Of each lattice, the cells decided into the words' textures: the row of the textures its cells start at, and how many across and down (`decide`). */
-  cells: { row: number; cols: number; rows: number }[] = [];
-  kept: { key: string; detail: Texture; decided: Draw['binds'] } | null = null;
-
-  /** The textures are let go. */
-  drop(gpu: Gpu): void {
-    [...this.words, ...(this.reach ? [this.reach] : [])].forEach(t => gpu.drop(t));
-    this.words = []; this.reach = null; this.kept = null;
-  }
-}
+export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [number, number]; slope: number; land: Draw['binds'] }
 
 /** What the marks are decided from of the kinds of a generation: of each lattice the tallest plant and the widest mark, the walls' reflectance, how many kinds, and whether trunks lie felled. */
 type Facts = Pick<Kinds, 'tallest' | 'widest' | 'walls' | 'felled'> & { kinds: number };
@@ -84,9 +51,6 @@ export class CoverMarks {
   private period = new SquareSet();
   /** The frame the cover was last set for (`between.frames`). */
   private frameSeen = -1;
-  /** The textures the marks of a picture drawn in one go are decided into (a plate's are its own, `decide`). */
-  private readonly own = new MarkSet();
-
   /** `alpha`: how strongly the cover covers the map. */
   constructor(private alpha: number) {}
 
@@ -169,58 +133,46 @@ export class CoverMarks {
     return { [BIND.coverLook]: u.buffer, [BIND.coverFieldTex]: rec.gen.field, [BIND.coverFieldSampler]: 'mip' };
   }
 
-  /** Prepare the decision of each mark of draw `m` on `gpu`, before the map's pass: a texel a cell in view of each lattice that
-   * shows, its rows below the last's (web/shaders/marks.wgsl; `decideSome` draws them); the bindings the cover draws them with and the cells to decide, or null where
-   * none shows (by the plate's `rec`, taken once: what shows and the generation it reads are the same for every slice of the plate). The rendered models the marks are drawn from and the programs that decide
-   * and draw them are made first: those not made are added to `waiting`, which refuses the plate. Where the last decided were of the same cells, cover and detail, and
-   * of what `inputs` says of the live map and of fire (vegetation.ts `decide`), they are kept: the flow's signs, the
-   * flames and a fade change none of them. They are decided into the textures of `into`, and are good while no other decision is made into the same. */
-  decide(gpu: Gpu, m: Marks, rec: CoverRecord, waiting: string[], inputs: string, into: MarkSet = this.own): { binds: Draw['binds']; deciding: Deciding | null } | null {
-    const k = rec.gen.facts, shown = rec.shown, detail = groundDetail(gpu);
-    if (!k || shown.every(s => s <= 0)) return null;
-    const missing = notMade(gpu, ['marks', 'reach', 'cover']);
-    if (detail.w <= 1) missing.push('detail');
-    waiting.push(...missing);
-    if (missing.length) return null;
-    const size = [m.rect[2] * m.mpp, m.rect[3] * m.mpp];
-    // Each lattice's cell at the draw's corner, split into its whole number and its fraction in double precision, so
-    // the GPU's single precision only counts the cells across the view.
-    // (Trunks lie felled where the core laid them, and where a flood's course breaks trees as it runs.)
-    const felled = k.felled || m.felling;
-    let row = 0;
-    const grids = LATTICES.map((a, l) => {
-      const g = [m.at[0] / a, m.at[1] / a], frac = g.map(v => v - Math.floor(v));
-      const rows = Math.min(Math.max(Math.ceil((STAND * k.tallest[l]) / a) - REACH[l], 0), ROWS_MOST);
-      // The cells about the view's: from `MARK_MARGIN` before its first to the rows a plant stands in past its last.
-      const span = (c: number, n: number) => (shown[l] > 0 ? Math.floor(frac[c] + size[c] / a) + 1 + 2 * markMargin(l, felled) + MARK_SPARE + n : 0);
-      const cells = { cols: span(0, 0), rows: span(1, rows), row };
-      row += cells.rows;
-      return { a, base: g.map(Math.floor), frac, rows, cells };
+  /** What a lattice's cells are at a point of the map, m: the whole number and the fraction of its cell there (in double precision, so the GPU's single precision only counts the cells across a draw), its side,
+   * and the rows south of a pixel a plant on it may stand in (lib/cells.wgsl `Cover.grid`). */
+  private cells(k: Facts, at: [number, number]) {
+    return LATTICES.map((a, l) => {
+      const g = [at[0] / a, at[1] / a], base = g.map(Math.floor);
+      return { a, base, frac: g.map((v, c) => v - base[c]), rows: Math.min(Math.max(Math.ceil((STAND * k.tallest[l]) / a) - REACH[l], 0), ROWS_MOST) };
     });
-    into.cells = grids.map(g => g.cells);
-    const cols = Math.max(...grids.map(g => g.cells.cols)), was = into.words[0];
-    if (!was || was.w < cols || was.h < row) {
-      into.drop(gpu);
-      const made = () => gpu.texture('cover', Math.max(cols, was?.w ?? 0, 1), Math.max(row, was?.h ?? 0, 1), MARKS_FORMAT, 1, 1, true);
-      into.words = MARK_BINDINGS.map(made);
-      into.reach = made();
-    }
-    const u = new Uniforms(COVER_VEC4S).vec4(...m.at, m.mpp).vec4(m.seenMpp, m.slope).vec4(...k.walls, k.kinds).vec4(...grids.map(g => g.cells.row));
-    grids.forEach(g => u.vec4(...g.frac, g.a, g.rows));
-    grids.forEach((_, l) => u.vec4(REACH[l], markMargin(l, felled), l === STANDS && felled ? BOX_STEPS_FELLED : BOX_STEPS));
-    grids.forEach(g => u.ivec4(...g.base));
-    const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(rec), [BIND.cover]: u.buffer, [BIND.kinds]: rec.gen.table, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
-    const key = [inputs, rec.gen.id, new Uint32Array(u.buffer).join(), shown.join(), m.rect.join()].join('|');
-    if (into.kept?.key === key && into.kept.detail === detail && into.words[0] === was) return { binds: { ...binds, ...into.kept.decided }, deciding: null };
-    // The marks' four words at once, a texture each, then from them the cells whose marks reach each cell
-    // (web/shaders/reach.wgsl).
-    const words = Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, into.words[word]])), decided = { ...binds, ...words };
-    const rects = (pass: 'marks' | 'reach') => grids.filter(g => g.cells.rows > 0).map(g => ({ pass, rect: [0, g.cells.row, g.cells.cols, g.cells.rows] }));
-    const todo = [...rects('marks'), ...rects('reach')], cells = todo.reduce((n, t) => n + t.rect[2] * t.rect[3], 0) / 2;
-    into.kept = null;
-    return { binds: { ...decided, [BIND.marksReach]: into.reach! }, deciding: { cells, left: cells, todo, binds: { marks: binds, reach: decided }, into, kept: { key, detail, decided: { ...words, [BIND.marksReach]: into.reach! } } } };
   }
 
-  /** Draw marks `m` in pass `p`, which has the cover's targets (live-pass.ts), as `decided` (what `decide` gave) says. */
-  draw(p: Pass, m: Marks, decided: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds: decided }, true); }
+  /** The uniform of lib/cells.wgsl `Cover` for a draw of the marks (`draw`) or a decision of a block of a tile (`tileBinds`): the point of the map at its corner and the metres a pixel takes, the tile it decides (`here`: the first
+   * texel of its slot, whether trunks lie felled in it, its lattice; none for a draw), the cells at the corner of each lattice and the tiles a draw reads (`tiles`: of each lattice its first tile's column and row, which of the
+   * four from it hold felled trunks, and their slots, -1 for none). */
+  private uniform(k: Facts, at: [number, number], mpp: number, seen: [number, number], here: number[], base: ReturnType<CoverMarks['cells']>, tiles: number[][]): Uniforms {
+    const u = new Uniforms(COVER_VEC4S).vec4(...at, mpp).vec4(...seen).vec4(...k.walls, k.kinds).ivec4(...here);
+    base.forEach(g => u.vec4(...g.frac, g.a, g.rows));
+    LATTICES.forEach((_, l) => u.vec4(REACH[l], markMargin(l, true), BOX_STEPS, l === STANDS ? BOX_STEPS_FELLED : BOX_STEPS));
+    base.forEach(g => u.ivec4(...g.base));
+    tiles.forEach(t => u.ivec4(...t));
+    return u;
+  }
+
+  /** The bindings of a draw of the marks `m` for plate record `rec` (cover.wgsl): its uniform, with `tiles`, the table of the tiles it reads (`tableOf`), the kinds' table, the ground's detail and the live map's. Null where the generation has no cover. */
+  drawBinds(m: Marks, rec: CoverRecord, tiles: number[][], detail: Texture): Draw['binds'] | null {
+    const k = rec.gen.facts;
+    if (!k) return null;
+    const u = this.uniform(k, m.at, m.mpp, [m.seenMpp, m.slope], [0, 0, 0, 0], this.cells(k, m.at), tiles);
+    return { ...m.land, ...this.fieldBinds(rec), [BIND.cover]: u.buffer, [BIND.kinds]: rec.gen.table, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
+  }
+
+  /** The bindings of a decision of blocks of the tile of lattice `l` whose first cell is (`cx`, `cy`) and whose slot starts at texel `origin` of the atlas: the tile's corner is its first cell's (the map's point `at`,
+   * m), decided at the detail of its own cell (`seen`: lib/mark_foot.wgsl reads the ground by it), over the live map's ground (`land`, of the page of the ground the tile reads). */
+  tileBinds(rec: CoverRecord, l: number, cell: [number, number], origin: [number, number], felled: boolean, slope: number, land: Draw['binds'], detail: Texture): Draw['binds'] | null {
+    const k = rec.gen.facts;
+    if (!k) return null;
+    const a = LATTICES[l], at: [number, number] = [cell[0] * a, cell[1] * a], base = this.cells(k, at);
+    base[l] = { ...base[l], base: [...cell], frac: [0, 0] };
+    const u = this.uniform(k, at, a, [a, slope], [...origin, felled ? 1 : 0, l], base, LATTICES.flatMap(() => [[0, 0, 0, 0], [-1, -1, -1, -1]]));
+    return { ...land, ...this.fieldBinds(rec), [BIND.cover]: u.buffer, [BIND.kinds]: rec.gen.table, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
+  }
+
+  /** Draw marks `m` in pass `p`, which has the cover's targets (live-pass.ts), as `binds` (`drawBinds`, with the atlas's textures) say. */
+  draw(p: Pass, m: Marks, binds: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds }, true); }
 }

@@ -8,7 +8,8 @@
 // the screen is composed from has its counterpart of the pending version (map-month.ts). At every moment the screen is of the one shown,
 // or, while the fade runs, of exactly the two.
 import { between, type Moment } from './between';
-import { type Squares } from './plate-grid';
+import { type Grid, type Squares, overlaps, squaresOfPlate } from './plate-grid';
+import type { Slot } from './plate-store';
 
 /** The fade a season comes in over the season shown, ms (the screen is the blend of the two over it). */
 export const SEASON_FADE_MS = 1500;
@@ -99,3 +100,10 @@ export class Versions {
 /** The moment a plate of `v` is drawn at, whenever it is drawn: its generations at their end state, the flows of the latest frames, its fire at the scene time it began at. So two plates of
  * one version show one month, whatever frames came between their draws. */
 export function momentOf(v: Version): Moment { return between.plate(v.fireMs); }
+
+/** Whether the plate in slot `s` is of a version before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map): it is to be drawn again. */
+export function behind(g: Grid, s: Pick<Slot, 'at' | 'version'>, v: Version): boolean { return behindSquares(squaresOfPlate(g, s.at), s.version, v); }
+
+/** Whether what was made for version `madeFor` over `squares` (a plate, or a tile of the trees) is of a version before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map). */
+export function behindSquares(squares: Squares, madeFor: number, v: Version): boolean { return madeFor < (v.box !== null && overlaps(squares, v.box) ? v.id : v.base); }
+

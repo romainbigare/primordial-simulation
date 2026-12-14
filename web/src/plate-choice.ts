@@ -156,8 +156,11 @@ export const RING_OCTAVES = 0.5;
  * to touch it, the larger. 0: a plate of the depth shown, or the coarser of the mix, under the screen. A plate finer than the depth shown, or past the ring its depth is wanted in (the screen grown by
  * the octaves of the zoom out that shows the depth one level soft, at least `RING_OCTAVES`), has no reach (Infinity): no plate is wanted there. One number orders what is drawn next (least first)
  * and what is given up (most first), and a plate is wanted exactly where it has reach. */
-export function reach(g: Grid, sc: Screen, p: PlateAt): number {
-  const s = sc.cam.s, [x0, y0, x1, y1] = squaresOfPlate(g, p), coarser = levelsAt(g, sc.cam.s * sc.dpr).fine - p.depth;
+export function reach(g: Grid, sc: Screen, p: PlateAt): number { return squaresReach(g, sc, squaresOfPlate(g, p), levelsAt(g, sc.cam.s * sc.dpr).fine - p.depth); }
+
+/** The reach (`reach`) of the squares `at`, `coarser` depths coarser than the depth shown (a tile of the trees reads at the depth shown: 0). */
+export function squaresReach(g: Grid, sc: Screen, at: Squares, coarser: number): number {
+  const s = sc.cam.s, [x0, y0, x1, y1] = at;
   const midX = (sc.w / 2 - sc.copies[0]) / s, midY = (sc.h / 2 - sc.cam.oy) / s;
   const gap = (mid: number, lo: number, hi: number) => Math.max(lo - mid, mid - hi, 0);
   const dx = sc.wrap ? Math.min(...[-1, 0, 1].map(k => gap(midX, x0 + k * g.map.w, x1 + k * g.map.w))) : gap(midX, x0, x1);

@@ -151,7 +151,7 @@ test('a pinch in never gives up a plate of less reach than the one it draws, and
 });
 
 test('the ground is asked in the order: the tiles of the view, those of the plates in the order of the queue, and last those of the view one level coarser and one finer', () => {
-  const queue = P.wants(g, sc, () => false, ready, [], ROOM), marksM = 20, out = P.groundWanted(g, sc, queue, marksM).map(key);
+  const queue = P.wants(g, sc, () => false, ready, [], ROOM), marksM = 20, out = P.groundWanted(g, sc, queue, w => P.groundUnder(g, w.at, marksM)).map(key);
   assert.equal(new Set(out).size, out.length, 'each tile once');
   const under = (ats, m) => ats.flatMap(at => P.groundUnder(g, at, m)).map(key), uniq = ks => [...new Set(ks)];
   const view = uniq(under(P.cellsInView(g, sc, lv.fine), 0)), plates = uniq(under(queue.map(w => w.at), marksM)).filter(k => !view.includes(k));

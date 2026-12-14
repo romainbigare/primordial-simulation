@@ -1,33 +1,34 @@
-// How a plate's marks are decided (web/src/deciding.ts) and what draws a tree (docs/laws.md, the plant cover). Run after `npx tsc -p .`: `node --test test/deciding.test.mjs`.
+// How the blocks of the trees' tiles a plate reads are decided (web/src/deciding.ts) and what draws a tree (docs/laws.md, the plant cover). Run after `npx tsc -p .`: `node --test test/deciding.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { plain } from './kit.mjs';
 import { P } from './plate-kit.mjs';
 
-const { decideSome } = new Function(`${plain('deciding')}\nreturn { decideSome };`)();
+const { decideSome, decidingOf } = new Function(`${plain('deciding')}\nreturn { decideSome, decidingOf };`)();
 const text = path => readFileSync(new URL(`../shaders/${path}`, import.meta.url), 'utf8');
 /** A card that notes each rectangle drawn: the pass's name, its rectangle, and the job it was drawn in (a pass ends a job's draws of one phase). */
 function card() {
   const drawn = [];
   return { drawn, pass: targets => ({ draw: (name, d) => drawn.push({ name, rect: d.rect, targets }), end: () => {} }) };
 }
-/** A decision of lattices whose rows are 1000 cells across: the rectangles of each pass, as `CoverMarks.decide` lays them. */
-function decision(rows) {
-  const words = ['w'], reach = 'r', rects = pass => rows.map((h, i) => ({ pass, rect: [0, rows.slice(0, i).reduce((a, b) => a + b, 0), 1000, h] }));
-  const todo = [...rects('marks'), ...rects('reach')], cells = rows.reduce((a, b) => a + b, 0) * 1000;
-  return { cells, left: cells, todo, binds: { marks: {}, reach: {} }, into: { words, reach, kept: null }, kept: { key: 'k' } };
+/** A decision of rectangles 1000 texels across, the heights `rows`, as `decidingOf` orders them (the marks of all, then the reach words); `landed` counts the rectangles drawn whole. */
+function decision(rows, landed = []) {
+  const at = h => rows.slice(0, rows.indexOf(h)).reduce((a, b) => a + b, 0), rects = pass => rows.map((h, i) => ({ pass, rect: [0, rows.slice(0, i).reduce((a, b) => a + b, 0), 1000, h], binds: {}, landed: () => landed.push(pass + i) }));
+  const todo = [...rects('reach'), ...rects('marks')], cells = rows.reduce((a, b) => a + b, 0) * 1000;
+  void at;
+  return decidingOf(todo, { words: ['w'], reach: 'r' });
 }
 
 test('every cell of a decision is decided once, the marks pass before the reach pass, in jobs of the cells asked', () => {
-  const gpu = card(), d = decision([40, 8, 3]);
+  const landed = [], gpu = card(), d = decision([40, 8, 3], landed);
   let total = 0, jobs = 0;
   while (d.left > 0) {
     const was = gpu.drawn.length, done = decideSome(gpu, d, 5000);
     assert.ok(done > 0 && done <= 5000 + 1000 / 2, 'a job holds the cells asked, and one row more at most');
     total += done; jobs++;
     assert.ok(gpu.drawn.length > was);
-    assert.equal(d.into.kept === d.kept, d.left === 0, 'the decision is kept once its last cell is decided');
+    assert.equal(landed.length === 6, d.left === 0, 'every rectangle has landed once the last cell is decided');
   }
   assert.equal(total, d.cells);
   assert.ok(jobs > 3);
@@ -36,6 +37,7 @@ test('every cell of a decision is decided once, the marks pass before the reach 
   assert.equal(rows('reach'), 51);
   assert.ok(gpu.drawn.findIndex(r => r.name === 'reach') > gpu.drawn.map(r => r.name).lastIndexOf('marks'), 'the reach pass reads words all decided');
   assert.equal(decideSome(gpu, d, 5000), 0, 'nothing is left to draw');
+  assert.deepEqual(landed.map(n => n.slice(0, 5)), ['marks', 'marks', 'marks', 'reach', 'reach', 'reach'], 'each rectangle lands once, the marks before the reach words');
 });
 
 test('a job asking for fewer cells than a row holds still decides one row', () => {
