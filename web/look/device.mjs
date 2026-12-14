@@ -219,7 +219,7 @@ function lib() {
       queue: by, queued: st.plan?.queue.length ?? 0, half: halfState, reach: bands, store: { size: st.store.size, ...st.store.counts() }, slots: tally,
       versions: { shown: st.versions.shown?.id ?? null, current: st.versions.current?.id ?? null, pending: st.versions.pending?.id ?? null },
       frames: st.frames, composed: st.composed, planDue: st.planDue, drawing: !!st.drawing, job: st.job?.kind ?? null, settled: m.settled(), unsettled: m.unsettled(),
-      tiles: tiles && { kept: tiles.kept.size, free: tiles.free.length, demanded: tiles.demanded.length, queue: tiles.queue.length, making: tiles.making.size, lacking: tiles.lacking(), pinned: tiles.pinned.size, workers: tiles.workers.map(w => ({ ready: w.ready, busy: w.busy })) } };
+      tiles: tiles && { kept: tiles.kept.size, free: tiles.free.length, demanded: tiles.demanded.length, queue: tiles.queue.length, making: tiles.making.size, lacking: tiles.lacking(), pinned: tiles.pinned.size, workers: tiles.workers.map(w => ({ ready: w.ready, busy: w.busy })), why: e.groundWhy() } };
   };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
   /** The result as plain data, made in one place: numbers, strings, booleans, arrays and plain objects; an object met twice (two records sharing one place) is copied twice; what else a field holds (a page's object, a cycle: an object
