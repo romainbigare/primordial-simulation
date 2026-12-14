@@ -9,8 +9,8 @@ export const LOOKAHEAD_MS = 400;
 /** A zoom out faster than this, octaves a second, passes through its levels: it asks for the parents of the level it is at and the level it settles at (`fastZoom`). */
 export const FAST_ZOOM_OCTAVES_S = 1;
 /** A zoom of this many octaves a second, and a pan of this many screens a second, each takes a job's target (`pace`) most of the way, 63%, from the target at rest to the target while the view moves. */
-export const PACE_ZOOM_OCTAVES_S = 1;
-export const PACE_PAN_SCREENS_S = 1;
+export const PACE_ZOOM_OCTAVES_S = 0.1;
+export const PACE_PAN_SCREENS_S = 0.1;
 /** The farthest the camera is predicted to move, in screens: a jump (a fit, a flight's first frame) is one sample of a huge speed, not a gesture. */
 const AHEAD_SCREENS_MOST = 1;
 

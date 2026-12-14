@@ -91,10 +91,10 @@ test('the rank of the tiles of the trees is the nearness to where the camera is 
 
 test('the pace is the speed of the camera: none at rest or unsampled, rising to one with a zoom or a pan, the same samples as the look ahead', () => {
   const at = (z, x = 0) => ({ s: S * 2 ** z, ox: 195 - 10 * S * 2 ** z - x, oy: 422 - 10 * S * 2 ** z }), still = new P.CameraMotion(), zoom = new P.CameraMotion(), pan = new P.CameraMotion(), fast = new P.CameraMotion();
-  for (let t = 0; t <= 100; t += 20) { still.note(t, at(0), 390, 844, 0); zoom.note(t, at(t / 1000), 390, 844, 0); pan.note(t, at(0, t * 0.39), 390, 844, 0); fast.note(t, at(t / 100 * 5), 390, 844, 0); }
+  for (let t = 0; t <= 100; t += 20) { still.note(t, at(0), 390, 844, 0); zoom.note(t, at(t / 10000), 390, 844, 0); pan.note(t, at(0, t * 0.039), 390, 844, 0); fast.note(t, at(t / 100 * 5), 390, 844, 0); }
   assert.equal(still.pace(100, 390, 844), 0);
-  assert.ok(Math.abs(zoom.pace(100, 390, 844) - (1 - Math.exp(-1))) < 0.02, 'an octave a second');
-  assert.ok(Math.abs(pan.pace(100, 390, 844) - (1 - Math.exp(-1))) < 0.02, 'a screen a second');
+  assert.ok(Math.abs(zoom.pace(100, 390, 844) - (1 - Math.exp(-1))) < 0.02, 'a tenth of an octave a second');
+  assert.ok(Math.abs(pan.pace(100, 390, 844) - (1 - Math.exp(-1))) < 0.02, 'a tenth of a screen a second');
   assert.ok(fast.pace(100, 390, 844) > 0.99, 'five octaves a second');
   assert.equal(zoom.pace(100 + P.MOTION_WINDOW_MS + 1, 390, 844), 0, 'a camera not sampled for the window is at rest');
 });
