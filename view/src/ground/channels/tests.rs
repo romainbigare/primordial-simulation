@@ -2,7 +2,7 @@
 //! a channel's line runs on unbroken from sample to sample, and its bends stay in their belt.
 
 use super::super::bends::{Bends, Reaches, BEND_MOST};
-use super::super::lines::held;
+use super::super::lines::{held, kept_points, LINE_DEVIATION_TEXELS};
 use super::super::stems::points;
 use super::{code, most_drained, to_segment, Channels, Law, Window, NO_CHANNEL_M, STEP_MOST};
 use pcore::space::network::NONE;
@@ -95,6 +95,51 @@ fn a_channels_line_runs_on_from_sample_to_sample() {
     }
     assert!(joints > 1000, "{joints} joints");
     assert!(bent > 20, "{bent} pieces bend");
+}
+
+/// The points of a line are kept so that each one left out lies within the tolerance of the line kept, the ends stay, and a curve is drawn in fewer points than it is found in.
+#[test]
+fn a_line_keeps_the_points_that_shape_it() {
+    let curve: Vec<[f64; 2]> =
+        (0..400).map(|i| [i as f64 * 0.01, 0.3 * (i as f64 * 0.05).sin() + 0.002 * (i as f64 * 1.7).sin()]).collect();
+    let tolerance = 0.01;
+    let keep = kept_points(&curve, tolerance);
+    assert!(keep[0] && keep[curve.len() - 1]);
+    let drawn: Vec<[f64; 2]> = curve.iter().zip(&keep).filter(|c| *c.1).map(|c| *c.0).collect();
+    assert!(drawn.len() < curve.len() / 4, "{} of {} points kept", drawn.len(), curve.len());
+    for p in &curve {
+        let off = drawn.windows(2).map(|w| to_segment(*p, w[0], w[1]).1.sqrt()).fold(f64::INFINITY, f64::min);
+        assert!(off <= tolerance + 1e-12, "a point lies {off} from the line kept");
+    }
+}
+
+/// A channel's line as a tile draws it lies within `LINE_DEVIATION_TEXELS` of a texel of the line found (`Channels::piece`), over the island's channels, and has fewer points.
+#[test]
+fn a_line_as_drawn_departs_from_the_line_found_by_a_quarter_texel_at_most() {
+    let (s, metres, law) = island();
+    let at = points(&s, &super::super::shore::Shore::new(&s)).0;
+    let r = reaches(&s, &at, metres, law);
+    let bends = Bends::new(&r);
+    let none = vec![false; s.up.len()];
+    let ch = Channels::new(r, &bends, &none, most_drained(&s));
+    let texel = TEXEL_SAMPLES * metres;
+    let tolerance = LINE_DEVIATION_TEXELS * TEXEL_SAMPLES;
+    let (mut found, mut drawn, mut worst) = (0, 0, 0f64);
+    // (A channel that runs on into the next one's is drawn as its own piece alone.)
+    for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32).step_by(7) {
+        let (dense, line) = (ch.piece(k, texel).expect("a channel"), ch.line(k, texel).expect("a channel").0);
+        for (was, now) in [
+            (dense.line.iter().map(|v| v.p).collect::<Vec<_>>(), line.line.iter().map(|v| v.p).collect::<Vec<_>>()),
+            (dense.calm.clone(), line.calm.clone()),
+        ] {
+            for p in &was {
+                worst = worst.max(now.windows(2).map(|w| to_segment(*p, w[0], w[1]).1.sqrt()).fold(f64::INFINITY, f64::min));
+            }
+            (found, drawn) = (found + was.len(), drawn + now.len());
+        }
+    }
+    assert!(worst <= tolerance + 1e-12, "a point of the line found lies {worst} samples from the line drawn, over {tolerance}");
+    assert!(drawn * 2 < found, "{drawn} points drawn of {found} found");
 }
 
 /// The shore drawn smooth (`shore`) moves the line where the samples' ground crosses its level, not the area under it:

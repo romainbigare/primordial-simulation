@@ -4,12 +4,14 @@
 
 use super::belt::STEPS;
 use super::bends::{ease, Mark, Start};
-use super::channels::Channels;
+use super::channels::{to_segment, Channels};
 use pcore::space::network::NONE;
 
-/// A stretch of a line is drawn in straight pieces no shorter than this many texels (and a stretch without bends in
-/// at most `CALM_STEPS`): a curve departs from shorter chords by far less than a texel.
+/// A stretch of a line is found in straight pieces no shorter than this many texels (and a stretch without bends in
+/// at most `CALM_STEPS`): the curve it is found from.
 const STEP_TEXELS: f64 = 0.5;
+/// A line as a tile draws it departs from the curve it is found from by at most this many texels: what a quarter of a texel's width shows.
+pub(super) const LINE_DEVIATION_TEXELS: f64 = 0.25;
 const CALM_STEPS: usize = 48;
 /// A tile draws a channel's wander and bends whole where their wavelength is at least `HELD_TEXELS[1]` texels, and not
 /// at all under `HELD_TEXELS[0]` (a bend turns on about a fifth of its length, and a turn tighter than the line is wide
@@ -36,6 +38,40 @@ pub(super) struct Vertex {
 pub(super) struct Drawn {
     pub line: Vec<Vertex>,
     pub calm: Vec<[f64; 2]>,
+}
+
+impl Drawn {
+    /// This line with the points left out that it departs from by at most `tolerance` (samples): the first and last stay, and each point left out lies within `tolerance` of the line left.
+    fn simplified(self, tolerance: f64) -> Drawn {
+        let keep = kept_points(&self.line.iter().map(|v| v.p).collect::<Vec<_>>(), tolerance);
+        let calm_keep = kept_points(&self.calm, tolerance);
+        let line = self.line.iter().zip(&keep).filter(|c| *c.1).map(|c| *c.0).collect();
+        let calm = self.calm.iter().zip(&calm_keep).filter(|c| *c.1).map(|c| *c.0).collect();
+        Drawn { line, calm }
+    }
+}
+
+/// Which of the points of a line to keep so that every point left out lies within `tolerance` of the line kept (Douglas and Peucker 1973): the ends, and, between two kept points, the point
+/// farthest from the chord between them where it lies farther than `tolerance`.
+pub(super) fn kept_points(points: &[[f64; 2]], tolerance: f64) -> Vec<bool> {
+    let mut keep = vec![false; points.len()];
+    let Some(last) = points.len().checked_sub(1) else { return keep };
+    (keep[0], keep[last]) = (true, true);
+    let mut spans = vec![(0, last)];
+    while let Some((lo, hi)) = spans.pop() {
+        let (far, away) = (lo + 1..hi).map(|i| (i, to_segment(points[i], points[lo], points[hi]).1.sqrt())).fold((lo, 0.0), |a, b| {
+            if b.1 > a.1 {
+                b
+            } else {
+                a
+            }
+        });
+        if away > tolerance {
+            keep[far] = true;
+            spans.extend([(lo, far), (far, hi)]);
+        }
+    }
+    keep
 }
 
 /// Where a tributary's line joins the next sample's (the middle of that one's line, samples), the direction of that
@@ -116,10 +152,17 @@ impl Channels<'_> {
         Some(Drawn { line: marks.iter().map(point).collect(), calm })
     }
 
-    /// The line of sample `k` on texels of `texel` m: its own piece, and on to the middle of the next sample's line
+    /// The line of sample `k` on texels of `texel` m as a tile draws it: the line found (`joined`) with the points left out that it departs from by no more than `LINE_DEVIATION_TEXELS`
+    /// (a stretch that runs straight, or bends by little, is one piece however finely it was found), so a texel is measured against the pieces that shape it.
+    pub(super) fn line(&self, k: usize, texel: f64) -> Option<(Drawn, Option<Join>)> {
+        let (found, join) = self.joined(k, texel)?;
+        Some((found.simplified(LINE_DEVIATION_TEXELS * texel / self.r.metres), join))
+    }
+
+    /// The line of sample `k` on texels of `texel` m, found: its own piece, and on to the middle of the next sample's line
     /// where a tributary joins (with its bends and without); and there, that point and the direction of the line it
     /// joins (`Join`).
-    pub(super) fn line(&self, k: usize, texel: f64) -> Option<(Drawn, Option<Join>)> {
+    fn joined(&self, k: usize, texel: f64) -> Option<(Drawn, Option<Join>)> {
         let (r, s) = (&self.r, self.r.s);
         let mut own = self.piece(k, texel)?;
         let j = s.to[k];
