@@ -221,6 +221,7 @@ export class God implements RunHost {
     this.life = strokeTool(this.life, t?.rests === true, t ? waitsOf(t) : []);
     if (t?.least && this.radius < t.least) this.radius = radiiFor(t.least)[0];
     this.page.toolOn(t !== null);
+    if (t && blowOf(t)?.gesture === 'swipe') this.page.blow.warm();
     this.show(); this.page.redraw();
   }
 

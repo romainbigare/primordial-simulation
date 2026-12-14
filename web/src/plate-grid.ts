@@ -49,14 +49,17 @@ export function isBase(g: Grid, p: PlateAt): boolean { return p.depth < g.meta.d
 
 /** The ground tiles a plate reads: those at its ground depth under its squares grown by `reachM` (the farthest a mark or a
  * shadow reaches), inside the map, row by row. The ground depth is the plate's less `groundStep`, kept within the ground's. */
-export function groundUnder(g: Grid, p: PlateAt, reachM: number): PlateAt[] {
-  const [d0, d1] = g.meta.depths, depth = Math.min(Math.max(p.depth - g.groundStep, d0), d1);
-  const side = squaresOf(g.meta, g.map, depth), [nx, ny] = across(g.meta, g.map, depth), grow = reachM / g.map.cell_m;
-  const [x0, y0, x1, y1] = squaresOfPlate(g, p);
+export function groundUnder(g: Grid, p: PlateAt, reachM: number): PlateAt[] { return groundTiles(g, p.depth, squaresOfPlate(g, p), reachM); }
+
+/** The ground tiles a draw of depth `depth` (a plate's) reads under the squares `under` grown by `reachM`: those at its ground depth (less `groundStep`, kept within the ground's), inside the map, row by row. */
+export function groundTiles(g: Grid, depth: number, under: Squares, reachM: number): PlateAt[] {
+  const [d0, d1] = g.meta.depths, own = Math.min(Math.max(depth - g.groundStep, d0), d1);
+  const side = squaresOf(g.meta, g.map, own), [nx, ny] = across(g.meta, g.map, own), grow = reachM / g.map.cell_m;
+  const [x0, y0, x1, y1] = under;
   const lo = (from: number, n: number) => Math.min(Math.max(Math.floor((from - grow) / side), 0), n - 1);
   const hi = (to: number, n: number) => Math.min(Math.max(Math.ceil((to + grow) / side) - 1, 0), n - 1);
   const tiles: PlateAt[] = [];
-  for (let y = lo(y0, ny); y <= hi(y1, ny); y++) for (let x = lo(x0, nx); x <= hi(x1, nx); x++) tiles.push({ depth, x, y });
+  for (let y = lo(y0, ny); y <= hi(y1, ny); y++) for (let x = lo(x0, nx); x <= hi(x1, nx); x++) tiles.push({ depth: own, x, y });
   return tiles;
 }
 

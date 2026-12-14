@@ -10,8 +10,9 @@ import type { Shape, Victim } from './walk/walk-reach';
 export type { Shape, Victim };
 
 
-/** A tree the shape reaches: where it stands (m), its height and its crown's width (m), a draw of its own. */
-export interface TreeStand { x: number; y: number; heightM: number; crownM: number; seed: number }
+/** A tree the shape reaches (`trees-query.ts`): where its foot stands (m), its sprite in the plants' atlas, its height and its crown's width as the map draws it (m), its leaves'
+ * colour as drawn (linear rgb) and a draw of its own. */
+export interface TreeStand { x: number; y: number; sprite: number; heightM: number; crownM: number; leaf: [number, number, number]; seed: number }
 
 /** How a body flies to where it lies (sprite package: `Body.flight`): from (`x0`, `y0`) to (`x1`, `y1`) m, leaving at `t0` (real
  * s) and landing `seconds` later, `apexM` m up at its highest, turning `turns` times about itself on the way. */
@@ -22,7 +23,7 @@ export interface Flight { x0: number; y0: number; x1: number; y1: number; t0: nu
  * animal, the group of the member it stands for (`Slain`'s cell, group and starting kind), which the core's record bears out. */
 export interface BlowBody {
   cell: number; group: number; root: number;
-  x: number; y: number; ent: number; len: number; angle: number; cause: 'crushed' | 'broken'; sinks: boolean; stroke: number; seed: number;
+  x: number; y: number; ent: number; len: number; angle: number; cause: 'crushed' | 'broken'; sinks: boolean; leaf: [number, number, number]; stroke: number; seed: number;
   flight: Flight | null; look: 'animal' | 'tree';
 }
 
@@ -32,6 +33,8 @@ export interface BlowPorts {
   reach(shape: Shape, tS: number): Victim[];
   /** The trees that stand inside `shape` (none where the page cannot say). */
   trees(shape: Shape): TreeStand[];
+  /** Make ready what `trees` asks with (its first question takes a card seconds to make a program), when a tool that asks it is picked. */
+  warm(): void;
   /** The members within `radiusM` of `at` (m) run away from it for a few seconds, then go back to their day. */
   flee(at: [number, number], radiusM: number, tS: number): void;
   /** The census takes `victims` as dead, at once, at real time `tS`. */

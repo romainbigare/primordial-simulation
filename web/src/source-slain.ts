@@ -115,6 +115,12 @@ export class SlainSource implements LiveSource {
     this.kept.splice(0, this.kept.length - BODIES_KEPT);
   }
 
+  /** The bodies a tool made that no record of the core stands behind (trees a flick threw): drawn at once, and let go with the stroke's undo. */
+  place(bodies: Body[]): void {
+    for (const b of bodies) { b.id = ++this.ids; this.kept.push(b); }
+    this.kept.splice(0, this.kept.length - BODIES_KEPT);
+  }
+
   /** The takers `records` died of the edits of stroke `stroke`: of the bodies a tool laid for a group, as many as its record says died are kept and the rest
    * let go, as are those of a group no record names; the bodies of the other records are made once the next frame of takers shows who vanished. A
    * stroke that laid bodies is told even where no member died. */

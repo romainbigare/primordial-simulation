@@ -118,7 +118,7 @@ export class Blow {
 
   /** A body crushed where it stood. */
   private crushed(v: Victim, stroke: number, seed: number): BlowBody {
-    return { cell: v.cell, group: v.group, root: v.root, x: v.x, y: v.y, ent: v.ent, len: v.len, angle: v.heading, cause: 'crushed', sinks: false, stroke, seed, flight: null, look: 'animal' };
+    return { cell: v.cell, group: v.group, root: v.root, x: v.x, y: v.y, ent: v.ent, len: v.len, angle: v.heading, cause: 'crushed', sinks: false, leaf: [0, 0, 0], stroke, seed, flight: null, look: 'animal' };
   }
 
   /** The fingertip meets the strip at `t`: its members and trees are thrown, each in the fan, the core scrapes the ground and kills
@@ -138,12 +138,12 @@ export class Blow {
     };
     const dead = victims.map((v, i) => thrown(v.x, v.y, v.len, i));
     const bodies: BlowBody[] = victims.map((v, i): BlowBody => ({
-      cell: v.cell, group: v.group, root: v.root, x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: 'broken', sinks: dead[i].wet, stroke: m.stroke, seed: dead[i].draw,
+      cell: v.cell, group: v.group, root: v.root, x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: 'broken', sinks: dead[i].wet, leaf: [0, 0, 0], stroke: m.stroke, seed: dead[i].draw,
       flight: flightOf([v.x, v.y], dead[i].to, dead[i].leaves, TURNS_ANIMAL), look: 'animal',
     }));
     trees.forEach((tr, i) => {
       const f = thrown(tr.x, tr.y, tr.heightM, victims.length + i);
-      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: 0, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: 'broken', sinks: f.wet, stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree' });
+      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: tr.sprite, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: 'broken', sinks: f.wet, stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree', leaf: tr.leaf });
     });
     ports.lay(bodies);
     const heap: Point = [(from[0] + m.way[0] * m.throwM * 0.78) / sq, (from[1] + m.way[1] * m.throwM * 0.78) / sq];

@@ -166,8 +166,8 @@ fn model_fit(q: Plant) -> ModelFit {
 }
 
 // A mark draws its clump (`model_fit`) where its crown's ground is at least this many sprites' ground; held by less, it
-// is one sprite drawn dense. At most `CLUMP_MOST` plants: each costs a pixel in its box a look.
-const CLUMP_FROM = 2.0; const CLUMP_MOST = 6.0;
+// is one sprite drawn dense. At most `CLUMP_MOST` (layout.wgsl) plants: each costs a pixel in its box a look.
+const CLUMP_FROM = 2.0;
 // The plants of a clump differ in size by up to this share, by their own draw.
 const CLUMP_SIZES = 0.3;
 

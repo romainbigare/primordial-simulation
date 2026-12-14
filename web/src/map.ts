@@ -29,6 +29,9 @@ import { lightWater } from './map-jobs';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow } from './map-readback';
+import { treesIn } from './trees-query';
+import type { Shape } from './walk/walk-reach';
+import type { TreeStand } from './blow-types';
 import { current, gridFor, screenOf } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 import { drain, type Steps } from './month-stage';
@@ -300,4 +303,10 @@ export class MapView {
 
   /** Have the ground window's program made, as soon as a tool that draws waves is on. */
   warmGroundWindow(): void { this.st.gpu?.warm('shore'); }
+
+  /** The plants of the trees' lattice whose foot lies in `shape` (m), as the map draws them (trees-query.ts); none where the map is not ready. */
+  treesIn(shape: Shape): TreeStand[] { return treesIn(this.st, shape); }
+
+  /** Make the program `treesIn` asks with, before the first question (a card may take seconds for it). */
+  warmTrees(): void { this.st.gpu?.warm('trees_query'); }
 }

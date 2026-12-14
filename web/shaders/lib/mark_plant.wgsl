@@ -31,6 +31,16 @@ fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32
   return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt);
 }
 
+// The living plant a mark `m` read from the marks' textures (`decided`) stands for in cell k of lattice l: its square, kind and place among the kind's
+// groups (mark.wgsl `decide`), its colour draw and the liquid over its foot as the marks kept them.
+fn marked_plant(l: i32, k: vec2f, m: Seen) -> Plant {
+  let packed = i32(m.code - 1u);
+  let kd = packed / (GROUPS * PLACE_STEPS);
+  let s = kd / kinds_n();
+  let n = i32(land.map.y);
+  return mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
+}
+
 // How much of the four squares about `at` (m from the map's corner), blended, are sea (a sea's square: its air's fall
 // is marked negative in the table, web/src/land.ts), 0..1: a tree that wades stands in salt water there, in fresh
 // water elsewhere.

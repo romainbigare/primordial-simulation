@@ -83,7 +83,6 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
   if (fade <= 0.0) { return; }
   let cell = floor(cover.grid[l].xy + p / cover.grid[l].z);
   let reach = reach_at(l, cell);
-  let n = i32(land.map.y);
   for (var j = reach.least.y; j <= reach.most.y; j++) {
     for (var i = reach.least.x; i <= reach.most.x; i++) {
       let k = cell + vec2f(f32(i), f32(j));
@@ -98,16 +97,11 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
         if (!mats) { snag_over(dst, shade, dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k)), lie_read(m)).q, p, l, k, e, fade * m.shows, light, m.depth); }
         continue;
       }
-      // Its square, kind and place among the kind's groups (mark.wgsl `decide`).
-      let packed = i32(m.code - 1u);
-      let kd = packed / (GROUPS * PLACE_STEPS);
-      let s = kd / kinds_n();
       let g = decided_ground(l, k);
-      let q = mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
+      let q = marked_plant(l, k, m);
       let felled = course_felled_byte(g.z);
       // A tree the print of a tool lays flat (blows.wgsl `blows_foot`) is a mat on the ground, drawn first, under every plant that stands (blow_mats.wgsl).
-      var squash = BlowFoot(0.0, 0.0, 0.0, vec2f(0.0, 1.0));
-      if (l == STANDS && blow_count() > 0 && !felled && g.z <= 0.0) { squash = blows_foot(cover.corner.xy, foot); }
+      let squash = stood_squash(l, foot, !felled && g.z <= 0.0);
       if (mats != (squash.squash > 0.0)) { continue; }
       if (mats) { crushed_over(dst, q, p, e, fade * m.shows, light, g.x, squash.age); continue; }
       if (felled) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.yw), p, l, k, e, fade * m.shows, light, m.depth); continue; }
