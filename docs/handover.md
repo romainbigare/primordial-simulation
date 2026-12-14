@@ -444,7 +444,9 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 3. **Versions are refreshes; nothing is thrown away.** A version is a month (the world's frames), the look, the scene time its fire
    stands at and the squares it is of (`map-version.ts`). One begins a month, not oftener: no keyframes. A new version throws no plate away: the
    plates kept stay and show, each of the month it was drawn of, and the store (`plate-store.ts`) holds one plate for a place. While the view moves no
-   refresh begins or is drawn: every job serves the view, in the month shown, and a plate drawn is shown the frame it lands. Where the view rests,
+   refresh begins or is drawn: every job serves the view, in the month shown, and a plate drawn is shown the frame it lands. The plan is made again
+   when the view starts or stops moving. A refresh begins only where the view rests and every plate of the depth shown under the screen is held (of any
+   month): a month never takes the turn of the plates the view lacks. Where it begins,
    the refresh draws the plates in view again, of the latest month, aside (spare slots; `PlateStore.take` aside), and once every cell in view has a
    source of it at most one level too soft the screen fades to them whole (`SWAP_FADE_MS`, the one fade of a change of the world: 10.6) and they take the
    places of the plates kept in one call (`PlateStore.swap`); then the other plates kept that are behind the month shown are drawn again, in place, each

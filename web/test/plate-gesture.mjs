@@ -54,7 +54,7 @@ class Run {
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
     this.pins.clear();
     for (const p of P.pyramid(this.g, sc)) this.pins.add(key(p));
-    if (this.due && resting && this.pending === null) { this.pending = this.shown + 1; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
+    if (this.due && resting && this.pending === null && P.viewHeld(this.g, sc, p => this.store.best(p) !== null)) { this.pending = this.shown + 1; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
     if (this.fade > 0 && (!resting || --this.fade === 0)) { this.shown = this.pending; this.pending = null; this.fade = 0; this.store.swap(); this.planDue = true; }
     this.check(sc, record);

@@ -6,6 +6,8 @@ import { scene } from './scene-clock';
 import { type MapState } from './map-state';
 import { MOVE_REST_MS, moving, viewOf } from './map-camera';
 import type { Squares } from './plate-grid';
+import { viewHeld } from './plate-choice';
+import { screenOf } from './map-plan';
 
 /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
  * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts `WaterPace`). Then
@@ -50,8 +52,11 @@ export function refresh(st: MapState): void {
   showShare(st);
 }
 
-/** Whether a refresh may begin: the view rests and none is being drawn. */
-function refreshFree(st: MapState): boolean { return !moving(st) && !st.versions.pending && st.grid !== null; }
+/** Whether a refresh may begin: the view rests, none is being drawn, and every plate of the view is held (a month never takes the turn of the plates the view lacks: they are drawn first, in place). */
+function refreshFree(st: MapState): boolean {
+  const g = st.grid;
+  return g !== null && !moving(st) && !st.versions.pending && viewHeld(g, screenOf(st, g), p => st.store.best(p) !== null);
+}
 
 /** Whether a refresh is due and waits for the view to rest. */
 export function refreshWaits(st: MapState): boolean {
