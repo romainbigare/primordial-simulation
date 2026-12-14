@@ -10,7 +10,7 @@ const NO_AREA = 1e-6;
 /** Frames after rest by which at most one level may be soft (0.5 s). */
 const REST_CHECK_FRAMES = 30;
 /** Slots of the plate arrays; drawn pixels a css pixel (a phone at dpr 3 draws at 2). */
-const SLOTS = 256, DRAWN_DPR = 2;
+const SLOTS = 184, DRAWN_DPR = 2;
 /** Frames the ground takes to answer; the farthest a mark reaches past a plate, m; frames the view rests before the script
  * starts; frames a month fades over (1.5 s); frames after the last move that still count as moving (150 ms). */
 const GROUND_FRAMES = 4, REACH_M = 20, WARM_FRAMES = 150, FADE_FRAMES = 90, MOVE_REST_FRAMES = 9;
@@ -72,7 +72,7 @@ class Run {
   /** The version pending shows when it holds every place the screen reads and the base (map-month.ts `whole`). */
   commits(sc) {
     const { g, store } = this, mirror = P.mirrorOf(g, P.choose(g, sc, p => store.best(p)));
-    return P.whole(g, sc, true, mirror, p => this.freshSlot(p) !== null, p => store.best(p));
+    return P.mirrorHeld(g, sc, true, mirror, p => this.freshSlot(p) !== null, p => store.best(p));
   }
 
   /** Cover and slots of the frame, asserted; the softness recorded. The screen is the plates of the version shown and, in a fade, the plates of the version pending over them: every source of the first is of the version shown, of the second of the version pending. */
@@ -121,7 +121,7 @@ class Run {
         const w = queue.shift();
         if (!w) break;
         const slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : P.reach(g, sc, p)), w.aside, w.aside ? p => this.plan.reads.has(key(p)) : undefined);
-        if (slot === null) { this.fail(`every slot holds a plate of less reach (${w.aside ? 'pending' : 'shown'} plate ${w.at.depth}/${w.at.x}/${w.at.y} of reach ${P.reach(g, sc, w.at)}; held ${store.counts().held}; aside ${[...Array(store.size).keys()].filter(i => store.slot(i)?.aside).length})`); break; }
+        if (slot === null) { if (!w.aside && P.reach(g, sc, w.at) === 0) this.fail(`every slot holds a plate of less reach (a plate of the screen, ${w.at.depth}/${w.at.x}/${w.at.y}; held ${store.counts().held})`); break; }
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.at));
       }

@@ -7,7 +7,7 @@ import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { choose, type Screen } from './plate-choice';
 import type { Grid } from './plate-grid';
-import { mirrorOf, whole } from './map-month';
+import { mirrorOf, mirrorHeld } from './map-month';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations } from './map-clock';
@@ -18,11 +18,11 @@ import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
-/** Whether the pending version is whole: it holds the plates the screen shown reads and the base (map-month.ts `whole`). */
+/** Whether the pending version is whole: it holds the plates the screen shown reads and the base (map-month.ts `mirrorHeld`). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   if (!st.versions.pending) return false;
   const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, choose(g, sc, p => st.store.best(p))) : [];
-  return whole(g, sc, shown, mirror, p => freshSlot(st, g, p) !== null, p => st.store.best(p));
+  return mirrorHeld(g, sc, shown, mirror, p => freshSlot(st, g, p) !== null, p => st.store.best(p));
 }
 
 /** The plan, made again where the camera moved or what it reads changed (a job landed, a version began or was shown, the ground came,

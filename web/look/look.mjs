@@ -17,6 +17,7 @@ import { ground } from './ground.mjs';
 import { gesture } from './gesture.mjs';
 import { ladder } from './ladder.mjs';
 import { trees } from './trees.mjs';
+import { month } from './month.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -353,6 +354,15 @@ async function gestureCmd(out) {
   if (!pass) process.exitCode = 1;
 }
 
+/** `month OUT [--scenes owner] [--only A,B] [--views M,M] [--share 0.5]`: the set's world with a month played and its fade held at a share: the screen is the blend of the two months (month.mjs). */
+async function monthCmd(out) {
+  flags.scenes ??= 'owner';
+  const { set, world, scenes } = setOf(), at = worlds(set.world, world, dates(world))[world.at], s = await start();
+  const pass = await month(out, { at, scenes, views: scene => (flags.views ? flags.views.split(',').map(Number) : scene.views ?? set.views), flags, say, s });
+  await s.stop();
+  if (!pass) process.exitCode = 1;
+}
+
 /** `ladder OUT [--scenes zoom] [--only A,B] [--from 4,1,0.3] [--crowns no]`: the same ground at five neighbouring pixel sizes, each beside the mean of the next finer (ladder.mjs). */
 async function ladderCmd(out) {
   flags.scenes ??= 'zoom';
@@ -371,8 +381,8 @@ async function treesCmd(out) {
   await s.stop();
 }
 
-const COMMANDS = { trees: treesCmd, gesture: gestureCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- trees|gesture|ladder|bench|play|ground|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+const COMMANDS = { trees: treesCmd, gesture: gestureCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- trees|gesture|month|ladder|bench|play|ground|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

@@ -13,7 +13,7 @@ import { BIND } from './layout';
 import { BOOK, timed } from './cost';
 
 /** The moving water of a plate (`Beat.drawn`): where and how each copy of the map was drawn into it (the target rectangle x, y, w, h px, and `frameOf`'s numbers), the real
- * time s and the share between the world's frames it was drawn at, and the wind it was drawn with (land.ts `windNow`). */
+ * time s and the share between the world's frames it was drawn at, and the wind it was drawn with (land.ts `windOf`). */
 export interface PlateMotion { copies: { rect: number[]; frame: number[] }[]; at: number; share: number; wind: Uint16Array | null }
 
 /** The format of what the beat draws (the plates' own). */

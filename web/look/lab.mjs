@@ -90,3 +90,24 @@ export async function sheet(page, items, cols) {
   }, { items: items.map(it => ({ label: it.label, png: it.png.toString('base64') })), cols });
   return Buffer.from(b64, 'base64');
 }
+
+/** Of three pictures of the same view (PNG bytes), `from`, `mid` and `to`, over the middle `MIDDLE` of them: how far `mid` is from the mean of the other two (the picture of a fade held at a half): the largest and the mean difference
+ * of a channel (of 255), and the share of pixels that differ by more than `within`; and how far `from` and `to` are from each other (the months differ), the mean difference of a channel. */
+export async function blended(page, from, mid, to, within = 2) {
+  return page.evaluate(async ({ from, mid, to, keep, within }) => {
+    const read = async b64 => {
+      const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+      const cw = Math.round(img.width * keep), ch = Math.round(img.height * keep), c = new OffscreenCanvas(cw, ch), g = c.getContext('2d');
+      g.drawImage(img, (cw - img.width) / 2, (ch - img.height) / 2);
+      return g.getImageData(0, 0, cw, ch).data;
+    };
+    const a = await read(from), m = await read(mid), b = await read(to), n = a.length / 4;
+    let most = 0, sum = 0, over = 0, apart = 0;
+    for (let i = 0; i < n; i++) {
+      let worst = 0;
+      for (let c = 0; c < 3; c++) { const d = Math.abs(m[4 * i + c] - (a[4 * i + c] + b[4 * i + c]) / 2); worst = Math.max(worst, d); sum += d; apart += Math.abs(a[4 * i + c] - b[4 * i + c]); }
+      most = Math.max(most, worst); over += worst > within;
+    }
+    return { most: +most.toFixed(1), mean: +(sum / (3 * n)).toFixed(3), overShare: +(100 * over / n).toFixed(2), monthsApart: +(apart / (3 * n)).toFixed(3) };
+  }, { from: from.toString('base64'), mid: mid.toString('base64'), to: to.toString('base64'), keep: MIDDLE, within });
+}

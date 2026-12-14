@@ -55,10 +55,10 @@ test('what the pending version must hold: the plates the screen reads and the ba
   assert.ok(P.basePlates(g).every(at => mirror.some(m => key(m) === key(at))), 'so is the base');
   assert.equal(new Set(mirror.map(key)).size, mirror.length);
   const held = new Set(mirror.map(key));
-  assert.equal(P.whole(g, sc, true, mirror, p => held.has(key(p)), () => null), true);
+  assert.equal(P.mirrorHeld(g, sc, true, mirror, p => held.has(key(p)), () => null), true);
   held.delete(key(mirror[0]));
-  assert.equal(P.whole(g, sc, true, mirror, p => held.has(key(p)), () => null), false, 'one place missing: it waits');
-  assert.equal(P.whole(g, sc, false, [], () => false, () => null), false, 'no version shown, nothing drawn');
+  assert.equal(P.mirrorHeld(g, sc, true, mirror, p => held.has(key(p)), () => null), false, 'one place missing: it waits');
+  assert.equal(P.mirrorHeld(g, sc, false, [], () => false, () => null), false, 'no version shown, nothing drawn');
 });
 
 test('a screen reads one version: the sources not of it are counted', () => {

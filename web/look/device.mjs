@@ -239,7 +239,7 @@ function lib() {
   };
   D.run = spec => {
     D.last = null;
-    const L = { most: [], behind: [], gwait: [], wrong: [], mp: [], t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
+    const L = { most: [], strays: [], behind: [], gwait: [], wrong: [], mp: [], t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
     const long = [], checks = [], plates = [], notCompared = {};
     // The state of the plates (`D.dump`) at the lift of each move of the script and `spec.laterMs` after it: what the plan, the store and the ground held when the fingers left, and what is still wanted later.
     const ends = [], sampleAt = (spec.phases ?? []).filter(ph => ph[3]).flatMap(([name, , to]) => [[name, to, 0], [name, to + spec.laterMs, spec.laterMs]]).sort((x, y) => x[1] - y[1]);
@@ -320,7 +320,7 @@ function lib() {
       while (sampleAt.length && ts - t0 >= sampleAt[0][1]) { const [phase, , after] = sampleAt.shift(); ends.push({ phase, after, t: ts - t0, state: D.dump() }); }
       for (const c of e.check.take()) { checks.push({ ...c, t: c.t - t0 }); wrongNow = c.share; }
       { const lv = e.check.takeLevels(); plates.push(...lv.done.map(x => ({ ...x, t: x.t - t0 }))); for (const [k, n] of Object.entries(lv.skipped)) notCompared[k] = (notCompared[k] ?? 0) + n; }
-      L.wrong.push(wrongNow); L.mp.push(read.sums.plateMp);
+      L.wrong.push(wrongNow); L.strays.push(read.strays); L.mp.push(read.sums.plateMp);
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (spec.until && !over && e.map.settled() && e.map.programsMade()) spec.ms = ts - t0;
       if (spec.early && !over && (checks.some(c => c.bad) || plates.some(p => p.bad) || (spec.clean && checks.length >= spec.clean))) spec.ms = Math.min(spec.ms, ts - t0);
@@ -685,6 +685,8 @@ function verdictOf(L, phases, steps) {
   });
   const spells = Object.values(phases).filter(p => p.moving).map(p => { const end = p.from + p.ms, j = L.t.findIndex((t, i) => t >= end && soft2(i) <= SOFT_EPS); return ((j < 0 ? L.t[n - 1] : L.t[j]) - end) / 1000; });
   const spell = Math.max(0, ...spells), behind = Math.max(0, ...byPhase.map(p => p.behind));
+  const strays = (L.strays ?? []).filter(v => v > 0).length;
+  if (strays) fails.push(`${strays} composed frames read a plate of a month other than the one shown (or, in a fade, the one fading in): the screen must show one month`);
   if (flat) fails.push(`${flat} frames with a cell ${FLAT_LEVELS} or more levels soft (flat), worst ${flatWorst}`);
   for (const p of byPhase) if (p.share > Math.max(p.limit, SOFT_EPS)) fails.push(`${p.name}: ${(100 * p.share).toFixed(1)}% of the screen 2 or more levels soft (limit ${100 * p.limit}%)`);
   if (spell > LIFT_SPELL_MOST_S) fails.push(`${spell.toFixed(1)} s of 2 or more levels soft after a lift (limit ${LIFT_SPELL_MOST_S} s)`);

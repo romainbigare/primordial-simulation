@@ -188,12 +188,11 @@ export class Land {
     return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], g.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
   }
 
-  /** The wind the map draws with now (land-wind.ts `now`; null before any came): a picture keeps it beside its moving
-   * water (beat.ts `Motion.wind`). */
-  windNow(): Uint16Array | null { return this.wind.now(); }
+  /** The wind of generation `gen` (null: none alive, or the world holds none): a plate of a version keeps the wind of the version beside its moving water (beat.ts `Motion.wind`), whenever it is drawn. */
+  windOf(gen: number): Uint16Array | null { return this.gens.get(gen)?.wind ?? null; }
 
   /** The bindings the light pass of the moving water reads (shaders/still.wgsl) besides its picture and its two data
-   * textures: the wind `wind` the picture was drawn with (`windNow`), and the ground's detail (the pass's own uniform is
+   * textures: the wind `wind` the picture was drawn with (`windOf`), and the ground's detail (the pass's own uniform is
    * the beat's, beat.ts). The light the picture was drawn with is taken away, so it is worked out with the wind it was
    * drawn with, never a later frame's (the generation that holds it, else the one shown). Null before a generation is shown. */
   stillBinds(gpu: Gpu, wind: Uint16Array | null): Draw['binds'] | null {

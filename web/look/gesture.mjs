@@ -126,7 +126,7 @@ async function playOne(page, labPage, sc, { size, wait, say }) {
     const r = await frameIn(page, pose, scripted ? sc.events?.[f] : null, 1000 / FPS), d = added(r, was);
     was = r;
     const soft = shares(r.softPx), phase = !scripted ? 'settle' : f < sc.frames ? 'move' : 'rest';
-    rows.push({ f, phase, composed: d.composed, uncoveredPx: r.uncoveredPx, soft, settled: r.settled, jobs: d.jobs, drawCalls: d.drawCalls });
+    rows.push({ f, phase, composed: d.composed, uncoveredPx: r.uncoveredPx, strays: r.strays, soft, settled: r.settled, jobs: d.jobs, drawCalls: d.drawCalls });
     if (scripted ? f % SHOT_EVERY === 0 : rows.slice(-CALM_FRAMES).every(x => x.settled)) {
       const box = await page.evaluate(() => { const b = document.getElementById('map').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; });
       const png = await page.screenshot({ clip: box, animations: 'allow' }), magenta = await magentaIn(labPage, png, worldRect(pose, size), 1);
@@ -149,7 +149,7 @@ function summary(sc, rows) {
   const settledAt = rows.findIndex(r => r.phase !== 'move' && over2(r) < NO_SHARE);
   const jobs = rows.reduce((n, r) => n.map((v, i) => v + r.jobs[i]), rows[0].jobs.map(() => 0));
   return {
-    name: sc.name, frames: rows.length, composed: composedAt.length, worstGapFrames: gap, uncoveredFrames: rows.filter(r => r.uncoveredPx > 0).length, uncoveredPxMost: Math.max(...rows.map(r => r.uncoveredPx)),
+    name: sc.name, frames: rows.length, composed: composedAt.length, worstGapFrames: gap, uncoveredFrames: rows.filter(r => r.uncoveredPx > 0).length, uncoveredPxMost: Math.max(...rows.map(r => r.uncoveredPx)), strayFrames: rows.filter(r => r.strays > 0).length,
     magentaPx: rows.reduce((n, r) => n + (r.magenta ?? 0), 0), pictures: rows.filter(r => r.magenta !== undefined).length,
     worstSoft: Math.max(...rows.map(deepest)), peak2: Math.max(...rows.map(over2)), mean2Moving: moving.reduce((a, r) => a + over2(r), 0) / Math.max(moving.length, 1), frames2: rows.filter(r => over2(r) > NO_SHARE).length,
     framesToUnder2: settledAt < 0 ? null : settledAt - sc.frames, settledAtEnd: rows[rows.length - 1].settled,
@@ -181,11 +181,11 @@ export async function gesture(out, { at, place, flags, say, s }) {
     if (shots.length) writeFileSync(join(out, `sheet_${sc.name.replace(/[^a-z0-9.]+/gi, '_')}.png`), await sheet(s.lab, shots, SHEET_COLS));
     say(`${sc.name}: ${rows.length} frames in ${((Date.now() - t) / 1000).toFixed(0)} s; uncovered ${r.uncoveredPxMost} px, magenta ${r.magentaPx} px in ${r.pictures} pictures`);
   }
-  doc.pass = results.every(r => r.uncoveredFrames === 0 && r.magentaPx === 0 && r.settledAtEnd);
+  doc.pass = results.every(r => r.uncoveredFrames === 0 && r.strayFrames === 0 && r.magentaPx === 0 && r.settledAtEnd);
   doc.errors = page.errors;
   writeFileSync(join(out, 'gesture.json'), JSON.stringify(doc));
   say(table(results));
-  say(`gesture: ${doc.pass ? 'PASS' : 'FAIL'} (zero uncovered, zero magenta, settled at the end) in ${((Date.now() - t0) / 1000).toFixed(0)} s, ${page.errors.length} page errors; ${join(out, 'gesture.json')}`);
+  say(`gesture: ${doc.pass ? 'PASS' : 'FAIL'} (zero uncovered, no frame of two months outside a fade, zero magenta, settled at the end) in ${((Date.now() - t0) / 1000).toFixed(0)} s, ${page.errors.length} page errors; ${join(out, 'gesture.json')}`);
   await page.evaluate(() => { window.__ew.seaTo(null); window.__gest.off(); });
   return doc.pass;
 }
