@@ -25,12 +25,14 @@ const ROOT_TIP = 0.62;
 const ROOT_UP = 0.3;
 const SOIL_COLOUR = vec3f(0.052, 0.034, 0.021);
 const ROOT_WOOD = vec3f(0.150, 0.098, 0.052);
-// The leaves a flying tree sheds: how many, how long a leaf's trail lasts (s), how large each is over the tree's height, how long it keeps the tree's speed (s) and how fast it falls (m/s).
-const TRAIL_LEAVES = 72;
-const TRAIL_S = 2.6;
-const LEAF_SIZE = 0.03;
-const LEAF_DRAG_S = 1.1;
+// The leaves a flying tree sheds: how many leaf bunches, how long the stream lasts (s), how wide a bunch is (m: a few leaves), how long a leaf keeps the tree's speed in the air (s: the
+// stopping time of a light leaf), how fast it falls (m/s) and the share of the crown's length the leaves of a lying tree scatter over.
+const TRAIL_LEAVES = 128;
+const TRAIL_S = 3.5;
+const LEAF_SIZE = 0.1;
+const LEAF_DRAG_S = 0.25;
 const LEAF_FALL = 0.8;
+const LEAF_SCATTER = 0.12;
 const LEAF_WIND = 0.9;
 // The leaves' own brown at the end of their life, and the stream of the draws of a tree body.
 const LEAF_DRY = vec3f(0.11, 0.075, 0.035);
@@ -90,7 +92,7 @@ fn tree_fill(m: TreeMap, len: f32, way: vec3f) -> Fill {
     lo = min(lo, min(min(s, h), min(s + back, s + back - vec2f(0.0, way.z * TRAIL_S * MAP_VIEW.y))));
     hi = max(hi, max(max(s, h), max(s + back, s + back + vec2f(0.0, MAP_VIEW.y * TRAIL_S))));
   }
-  let reach = (ROOT_BALL * 2.0 + LEAF_SIZE * 4.0 + 0.4 * TREE_LIE_LENGTH) * max(m.ws, len);
+  let reach = (ROOT_BALL * 2.0 + 0.4 * TREE_LIE_LENGTH) * max(m.ws, len) + LEAF_SIZE * 4.0;
   return Fill(min(lo, m.t) - vec2f(reach), max(hi, m.t) + vec2f(reach));
 }
 
@@ -167,7 +169,7 @@ fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, le
     let h = vec4f(unit(vec2i(i, 31), TREE_STREAM), unit(vec2i(i, 32), TREE_STREAM), unit(vec2i(i, 33), TREE_STREAM), unit(vec2i(i, 34), TREE_STREAM));
     let age = TRAIL_S * (f32(i) + h.x) / f32(TRAIL_LEAVES);
     // Where it lies when the tree lies: in the crown's length and across it.
-    let lies = dir * (len * TREE_LIE_LENGTH * (0.1 + 0.9 * h.z)) + side * ((h.y - 0.5) * 0.9 * m.ws * TREE_LIE_WIDEN) + vec2f(h.w - 0.5, h.x - 0.5) * 0.1 * len * LEAF_SIZE * 40.0;
+    let lies = dir * (len * TREE_LIE_LENGTH * (0.1 + 0.9 * h.z)) + side * ((h.y - 0.5) * 0.9 * m.ws * TREE_LIE_WIDEN) + vec2f(h.w - 0.5, h.x - 0.5) * LEAF_SCATTER * len;
     var pos = lies;
     var shown = m.tip;
     if (m.tip < 1.0 && age <= way.w) {
@@ -189,7 +191,10 @@ fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, le
       shown = 1.0;
     }
     if (shown <= 0.0) { continue; }
-    let size = max(len * LEAF_SIZE * (0.5 + 0.9 * h.w), 1.3 * e);
+    // (A bunch keeps its true size in metres; one under a pixel is drawn a pixel wide and fades by the share of the pixel it covers, a speckle, and the stream thins as it ages.)
+    let true_size = LEAF_SIZE * (0.5 + 0.9 * h.w);
+    let size = max(true_size, e);
+    shown *= (true_size * true_size) / (size * size) * mix(1.0 - ease(0.35, 1.0, age / TRAIL_S), 1.0, m.tip);
     let v = q - pos;
     if (dot(v, v) > 4.0 * size * size) { continue; }
     let spin = 6.2832 * h.x;
