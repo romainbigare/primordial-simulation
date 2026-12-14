@@ -75,9 +75,7 @@ impl Channels<'_> {
         let frame = r.frame(k)?;
         let (len, start) = (frame.len(), self.bends.start(k));
         // How far a sway of length `own` (its neighbour `j`'s by `of`) is drawn where the two pieces meet.
-        let joint = |own: f64, j: u32, of: &dyn Fn(usize) -> f64| {
-            held(if j == NONE { own } else { own.min(of(j as usize)) }, texel)
-        };
+        let joint = |own: f64, j: u32, of: &dyn Fn(usize) -> f64| held(if j == NONE { own } else { own.min(of(j as usize)) }, texel);
         let runs_on = s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32;
         let bends = [
             joint(r.wavelength(k), s.main[k], &|j| r.wavelength(j)),
