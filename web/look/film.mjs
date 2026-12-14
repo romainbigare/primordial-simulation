@@ -111,11 +111,28 @@ const snap = page => page.evaluate(summary);
  * but not taken), with a second `pair` s after each where given (`frame_NN_pair.png`: how the surface moves between two
  * pictures), and one after each of `MONTHS`. The pictures go to `dir` as `frame_NN.png`; each one's labels and numbers
  * are returned, with the sheet's items. */
-async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: named, dir, say, gear, off }) {
+async function play(s, page, at, scene0, mpp, { times, from, months, pair, aim: named, dir, say, gear, off }) {
+  let scene = scene0;
   await letRun(page);
   await P.reopen(page, `${s.url}/${at}`, 0);
   await page.evaluate(watch);
-  const aim = viewOf(scene, mpp, named);
+  let aim = viewOf(scene, mpp, named);
+  // `scene.herd`: the biggest group of animals in view at 1 m a pixel about the scene's place is where the film looks and the stroke is made (the press `scene.at`, its swipe starting 20 m west of its middle).
+  if (scene.herd) {
+    await P.look(page, { x: aim[0], y: aim[1], mpp: 1 });
+    await P.settle(page);
+    await sleep(3000);
+    const found = await page.evaluate(() => {
+      const e = window.__ew, sq = e.god.page.squareM(), t = performance.now() / 1000, groups = (e.walkSource.listed ?? []).slice().sort((a, b) => b.census.shown - a.census.shown);
+      if (!groups.length) return null;
+      const [mx, my] = groups[0].middleAt(t);
+      return { at: [(mx - 20) / sq, my / sq], shown: groups[0].census.shown };
+    });
+    if (!found) throw new Error(`no animals in view about ${aim}`);
+    say(`  herd of ${found.shown} found, pressed at ${found.at.map(v => v.toFixed(3))}`);
+    scene = { ...scene, at: found.at };
+    aim = found.at;
+  }
   await P.look(page, { x: aim[0], y: aim[1], mpp });
   await P.settle(page);
   await page.evaluate(({ label, radius, setting }) => {
