@@ -9,6 +9,7 @@ import { Land } from './land';
 import { LivePass } from './live-pass';
 import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
+import type { BlowBook } from './blow-book';
 import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
@@ -51,6 +52,8 @@ export class MapState {
   trails: TrailBook | null = null;
   /** How far the camera stands shaken now (a blast or a landing), css px east and south: the whole frame is drawn that far moved, inside the render, so the plates cover it. */
   shake: () => [number, number] = () => [0, 0];
+  /** The marks of the small god tools on the ground (null: none drawn). */
+  blows: BlowBook | null = null;
   overlay: ((ctx: CanvasRenderingContext2D, ox: number, oy: number, s: number) => void) | null = null;
   /** A tool that paints with the pointer (god mode): told where a press of the main button starts (squares), true
    * takes the press and its drag in place of a pan; then told of each move and of the end. A second finger, or another

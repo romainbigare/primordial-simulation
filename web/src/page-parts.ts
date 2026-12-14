@@ -5,6 +5,7 @@ import { Gear } from './gear';
 import { WorldHold } from './gear-hold';
 import { REAL_RATE } from './gear-law';
 import { TrailBook } from './trail-book';
+import { BlowBook } from './blow-book';
 import { wetOf } from './earth';
 import { MapView } from './map';
 import { Charts } from './charts';
@@ -83,12 +84,16 @@ export const fire = new Fire();
 map.fire = fire;
 map.trails = trailBook;
 trailBook.changed = squares => map.stale(squares, false);
+/** The marks of the small god tools on the ground (blow-book.ts): a mark that is new, gone or older draws the plates it touches again. */
+export const blowBook = new BlowBook();
+map.blows = blowBook;
+blowBook.changed = squares => map.stale(squares, false);
 fire.swept = squares => map.swept(squares);
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
 fire.played = begun => { if (!begun) repaint(); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
-export const vegetation = new Vegetation(fire, trailBook);
+export const vegetation = new Vegetation(fire, trailBook, blowBook);
 /** The animals' sprites on the card, and the animals over the map (the takers of the core's frames) that the sprite layer draws them as. */
 export const animals = new AnimalStore(() => map.wake());
 export const walkSource = new WalkSource(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)), animals, () => page.land, () => vegetation.cover()?.field ?? null);

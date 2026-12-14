@@ -71,6 +71,8 @@ const SHADOW_REACH = 2.4;
 const BURN_RAGGED = 0.45;
 // The most segments of the trails the ground reads at once (lib/trail.wgsl).
 const TRAIL_SEGS = 64;
+// The most marks of the small god tools the ground reads at once (lib/blows.wgsl).
+const BLOW_SEGS = 16;
 // The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).
 const COVER_LATTICES = 3;
 // The lattice of the trees' stands (lattices.ts).
