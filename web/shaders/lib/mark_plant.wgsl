@@ -8,7 +8,7 @@ fn ground_shares(snow: f32, g: vec3f) -> vec4f { return vec4f(snow, g.x, g.y, cl
 // may reach (its lattice's reach each way, `cover.reach`, north also the rows its tallest plants stand in). Its extents
 // west, east, north and south, each in steps of its cell's side over `BOX_STEPS`, rounded up, in six bits each (a reach
 // of 2 cells and 3 rows is 60 steps), packed as one whole number under 2^24 (a 32-bit float holds it exactly).
-fn mark_box(l: i32, q: Plant) -> f32 {
+fn mark_box(l: i32, q: Plant, lie: f32) -> f32 {
   let g = cover.grid[l];
   let r = cover.reach[l].x;
   let fit = model_fit(q);
@@ -16,7 +16,7 @@ fn mark_box(l: i32, q: Plant) -> f32 {
   let body = fit.spread + 0.5 * fit.w + abs(q.lean.x) * fit.h;
   let c = model_cast(q, fit);
   let reach = cast_reach(c);
-  let m = vec4f(body, max(body, min(reach.x + fit.spread, q.reach)), fit.h + fit.spread, max(reach.y, foot_rise(fit.s) * fit.h) + fit.spread);
+  let m = max(vec4f(body, max(body, min(reach.x + fit.spread, q.reach)), fit.h + fit.spread, max(reach.y, foot_rise(fit.s) * fit.h) + fit.spread), vec4f(lie));
   let steps = min(ceil(m / g.z * box_steps(l)), vec4f(r, r, r + g.w, r) * box_steps(l));
   return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
 }

@@ -69,7 +69,7 @@ fn print_lugs(u: f32, a: f32) -> f32 {
 // and along the sole's edge to all of it; the soil it squeezed out stands up in a rim about the outline. As the print wears (`b.age`) the hollow
 // fills, the walls slump wider, the tread softens and the rim sinks. `fine` is the noise of its floor and rim, which a shade's march does not need.
 const PRINT_FLOOR = 0.55; const PRINT_WALL = 0.75; const PRINT_RIM = 0.30; const PRINT_RIM_WIDE = 0.28; const PRINT_ARCH = 0.62; const PRINT_EDGE_M = 0.04;
-fn print_h(l0: vec2f, b: Blow, e: f32, fine: bool) -> vec2f {
+fn print_h(l0: vec2f, b: Blow, e: f32, fine: bool) -> vec3f {
   let l = vec2f(l0.x, l0.y * select(1.0, -1.0, (u32(b.seed) & 1u) == 1u));
   let u = l.x / b.len;
   let hw = print_half(u, b.wid);
@@ -97,58 +97,98 @@ fn print_h(l0: vec2f, b: Blow, e: f32, fine: bool) -> vec2f {
   let x = out / (PRINT_RIM_WIDE * d * (1.0 + 2.0 * b.age) + 1e-3);
   let clods = select(1.0, 0.7 + 0.5 * blow_noise(l, 1.2 * d + 0.05, b, 5), fine);
   h += select(0.0, PRINT_RIM * d * pow(1.0 - b.age, 1.5) * x * exp(1.0 - x) * clods, sd < 0.0);
-  return vec2f(h, sd);
+  return vec3f(h, sd, tread * ease(0.0, 0.8 * wall, sd));
 }
 
-// A finger's furrow: a stadium `b.len` long and `b.wid` wide along the throw, ragged at its edge, whose depth grows over its first part (the finger
-// meets the ground and digs in), with the soil it tore out banked along both sides and piled at the far end, broken into clods.
-const SCRAPE_BANK = 0.55; const SCRAPE_BANK_WIDE = 0.2; const SCRAPE_BERM = 1.2; const SCRAPE_CLODS = 0.25; const SCRAPE_CLOD_M = 0.22;
-fn scrape_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec2f {
+// Lumps of torn turf over cells `cell` m across: the height of the nearest domed lump of a cell's own place and size (0 between them), with `rate` of the
+// cells holding one; a lump is `LUMP_ROUND` of its cell wide at most.
+const LUMP_ROUND = 0.75; const LUMP_WARP = 0.4;
+fn lumps(l: vec2f, cell: f32, rate: f32, b: Blow, k: i32) -> f32 {
+  var c = l / cell + 90.0 * vec2f(fract(b.seed * 0.618034), fract(b.seed * 0.754878));
+  // (The cells are warped, so the lumps are no round domes on a grid.)
+  c += LUMP_WARP * vec2f(noise(c * 1.3, BLOW_NOISE + k + 8).x, noise(c * 1.3 + 7.0, BLOW_NOISE + k + 9).x);
+  let i = vec2i(floor(c));
+  var top = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var m = -1; m <= 1; m++) {
+      let id = i + vec2i(m, j);
+      let u = vec3f(unit(id, BLOW_NOISE + k), unit(id, BLOW_NOISE + k + 1), unit(id, BLOW_NOISE + k + 2));
+      if (u.z > rate) { continue; }
+      let at = vec2f(id) + 0.2 + 0.6 * u.xy;
+      let r = length(c - at) / (LUMP_ROUND * (0.5 + 0.5 * u.z / rate));
+      top = max(top, max(1.0 - r * r, 0.0) * (0.6 + 0.4 * u.x));
+    }
+  }
+  return top;
+}
+
+// A finger's furrow: a stadium `b.len` long and `b.wid` wide along the throw, ragged at its edge. It is deepest just after the finger meets the ground and
+// shallows out to the end; its floor is grooved along the throw by the finger's tips. The turf it tore up is rolled into a bank along both sides
+// (the grass still on it), thrown out in lumps beside the furrow and beyond its far end, and piled in a berm there.
+const SCRAPE_BANK = 0.7; const SCRAPE_BANK_WIDE = 0.28; const SCRAPE_BERM = 1.0; const SCRAPE_LUMPS = 0.45; const SCRAPE_LUMP_CELL = 0.13; const SCRAPE_GROOVES = 0.14;
+fn scrape_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec3f {
   let half = 0.5 * vec2f(b.len, b.wid);
   let q = abs(l) - half + vec2f(half.y);
   var sd = -(length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - half.y);
   sd += 0.10 * b.wid * blow_noise(l, 0.5 * b.wid, b, 0) + 0.04 * b.wid * blow_noise(l, 0.15 * b.wid, b, 1);
   let d = b.depth * (1.0 - 0.85 * b.age);
-  let dig = ease(-0.5 * b.len, -0.2 * b.len, l.x);
-  let end = ease(0.15 * b.len, 0.5 * b.len, l.x);
+  let start = ease(-0.5 * b.len, -0.3 * b.len, l.x);
+  let end = ease(0.1 * b.len, 0.5 * b.len, l.x);
+  let dig = start * (1.0 - 0.65 * ease(-0.3 * b.len, 0.45 * b.len, l.x));
   var h = -d * dig * ease(0.0, 0.35 * b.wid, sd);
   var clods = 0.0;
+  var thrown = 0.0;
   if (fine) {
-    let ridge = 1.0 - abs(blow_noise(l, SCRAPE_CLOD_M * b.wid, b, 2));
-    clods = ridge - 0.5 + 0.3 * (1.0 - abs(blow_noise(l, 0.3 * SCRAPE_CLOD_M * b.wid, b, 3))) * shows_at(0.3 * SCRAPE_CLOD_M * b.wid, e);
+    let along = blow_noise(vec2f(l.x * 0.12, l.y), 0.09 * b.wid, b, 2);
+    h += SCRAPE_GROOVES * d * dig * (0.5 + 0.5 * along) * ease(0.1 * b.wid, 0.4 * b.wid, sd) * shows_at(0.09 * b.wid, e);
+    clods = blow_noise(l, 0.12 * b.wid, b, 3) * shows_at(0.12 * b.wid, e);
+    let cell = SCRAPE_LUMP_CELL * b.wid;
+    thrown = lumps(l, cell, SCRAPE_LUMPS, b, 4) * shows_at(cell, e);
   }
   let out = max(-sd, 0.0);
   let x = out / (SCRAPE_BANK_WIDE * b.wid);
-  let bank = SCRAPE_BANK * d * (1.0 + SCRAPE_BERM * end) * x * exp(1.0 - x) * (1.0 - 0.6 * b.age);
+  let bank = SCRAPE_BANK * d * (1.0 + SCRAPE_BERM * end) * x * exp(1.0 - x) * (1.0 - 0.6 * b.age) * (1.0 + 0.2 * clods);
   h += select(0.0, bank, sd < 0.0);
-  h += 0.6 * d * end * ease(0.0, 0.2 * b.wid, sd);
-  h += SCRAPE_CLODS * d * clods * (ease(0.0, 0.15 * b.wid, sd) * dig + select(0.0, exp(-x), sd < 0.0)) * (1.0 - b.age);
-  return vec2f(h, sd);
+  h += 0.5 * d * end * ease(0.0, 0.2 * b.wid, sd);
+  // The thrown lumps lie on the banks, beside them and beyond the far end, fewer with the distance from the furrow.
+  let reach = exp(-out / (0.25 * b.wid)) * (1.0 - ease(0.8 * b.wid, 1.4 * b.wid, out)) * (1.0 - 0.8 * ease(0.0, 0.3 * b.wid, sd));
+  h += 0.55 * d * thrown * reach * (1.0 - b.age);
+  return vec3f(h, sd, 0.0);
 }
 
-// Torn soil at the trunks' foot: an ellipse along the throw, a mound of clods, lower and rougher at its edge, with ragged outline.
-fn heap_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec2f {
-  let half = 0.5 * vec2f(b.len, b.wid);
-  let n = blow_noise(l, 0.4 * b.wid, b, 0);
-  let r = length(l / half) * (1.0 + 0.25 * n);
+// Torn soil at the trunks' foot: a mound of clods fanned out along the throw as it landed (narrow where it began, wide and ragged downstream),
+// its edge torn, with single clods thrown beyond it.
+const HEAP_FAN = 0.6; const HEAP_LUMP_CELL = 0.16; const HEAP_LUMPS = 0.5;
+fn heap_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec3f {
+  let fan = ease(-0.5 * b.len, 0.5 * b.len, l.x);
+  let half = 0.5 * vec2f(b.len, b.wid * (0.55 + HEAP_FAN * fan));
+  let tear = 0.3 * blow_noise(l, 0.45 * b.wid, b, 0) + 0.15 * blow_noise(l, 0.17 * b.wid, b, 1);
+  let r = length(l / half) * (1.0 + tear);
   let sd = (1.0 - r) * half.y;
-  var rough = 0.0;
-  if (fine) { rough = 1.0 - abs(blow_noise(l, SCRAPE_CLOD_M * b.wid, b, 2)) + 0.4 * (1.0 - abs(blow_noise(l, 0.3 * SCRAPE_CLOD_M * b.wid, b, 3))) * shows_at(0.3 * SCRAPE_CLOD_M * b.wid, e); }
   let d = b.depth * (1.0 - 0.85 * b.age);
-  return vec2f(d * pow(max(1.0 - r * r, 0.0), 1.0) * (0.55 + 0.9 * rough * 0.5) * ease(-0.1, 0.1, 1.0 - r), sd);
+  var rough = 0.0;
+  var thrown = 0.0;
+  if (fine) {
+    rough = 0.5 + 0.5 * blow_noise(l, 0.12 * b.wid, b, 2);
+    let cell = HEAP_LUMP_CELL * b.wid;
+    thrown = lumps(l, cell, HEAP_LUMPS, b, 4) * shows_at(cell, e);
+  }
+  let mound = d * max(1.0 - r * r, 0.0) * (0.6 + 0.5 * rough) * ease(-0.1, 0.1, 1.0 - r);
+  let scatter = 0.4 * d * thrown * exp(-max(r - 1.0, 0.0) * 2.0) * (1.0 - b.age) * ease(-0.5, 0.0, 1.0 - r);
+  return vec3f(mound + scatter, sd, 0.0);
 }
 
-// The height, m, of mark `b` at `l` (m in its own axes), and how far inside its outline it lies, m.
-fn blow_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec2f {
+// The height, m, of mark `b` at `l` (m in its own axes), how far inside its outline it lies, m, and (of a print) how far it lies on a lug's floor.
+fn blow_h(l: vec2f, b: Blow, e: f32, fine: bool) -> vec3f {
   if (b.kind == MARK_PRINT) { return print_h(l, b, e, fine); }
   if (b.kind == MARK_SCRAPE) { return scrape_h(l, b, e, fine); }
   return heap_h(l, b, e, fine);
 }
 
 // How far the highest ground toward the sun from `l`, over the height `h0` there, rises over its run, as the tiles' horizon is (rock.wgsl
-// `Laid.horizon`): a hollow's wall in the sun's way shades the floor behind it. It looks `BLOW_SHADOW_STEPS` steps along the sun's way, as far as
+// `Laid.horizon`): a hollow's wall in the sun's way shades the floor behind it. It looks `BLOW_SHADOW_STEPS` steps (of the mark's fine height too, so a lump shades the ground behind it) along the sun's way, as far as
 // the mark's depth casts at the sun's height.
-const BLOW_SHADOW_STEPS = 8; const BLOW_SHADOW_REACH = 1.5;
+const BLOW_SHADOW_STEPS = 6; const BLOW_SHADOW_REACH = 1.5;
 fn blow_horizon(l: vec2f, b: Blow, e: f32, h0: f32) -> f32 {
   let sun = normalize(LIGHT.xy);
   let c = cos(b.turn);
@@ -159,7 +199,7 @@ fn blow_horizon(l: vec2f, b: Blow, e: f32, h0: f32) -> f32 {
   for (var i = 1; i <= BLOW_SHADOW_STEPS; i++) {
     let t = f32(i) / f32(BLOW_SHADOW_STEPS);
     let dist = 0.5 * e + reach * t * t;
-    best = max(best, (blow_h(l + toward * dist, b, e, false).x - h0) / dist);
+    best = max(best, (blow_h(l + toward * dist, b, e, true).x - h0) / dist);
   }
   return best;
 }
@@ -187,16 +227,21 @@ fn blows_relief(origin: vec2f, local: vec2f, e: f32) -> BlowRelief {
   return out;
 }
 
-// What a mark does to the cover and the soil at `l` of its axes, `sd` inside its outline: x, the share of the ground it tears bare; y, the share of
-// the plants it lays flat about that; z, how fresh the soil it turned is, 0..1. The cover grows back over the print and the lodged grass rises
-// as it wears, patch by patch (a patch's noise moves when it is bare again).
+// What a mark does to the cover and the soil at `l` of its axes, `hs` its height, how far inside its outline the point lies (`blow_h`) and how far on a lug's
+// floor: x, the share of the ground it tears bare; y, the share of the plants it lays flat about that; z, how fresh the soil it turned is, 0..1. A print
+// presses the sward flat over its sole (it lies paler and yellower), squeezes the soil through to the surface on the floors of its lugs, and tears the turf
+// of its rim in patches; a scrape and a heap tear the ground where they dig and pile. The cover grows back over a mark and the lodged grass rises as it
+// wears, patch by patch (a patch's noise moves when it is bare again).
 const BLOW_REGROW = vec2f(0.3, 1.0); const BLOW_FRESH_DAYS = 0.8;
-fn blow_cover(l: vec2f, b: Blow, sd: f32) -> vec3f {
+fn blow_cover(l: vec2f, b: Blow, hs: vec3f) -> vec3f {
+  let sd = hs.y;
   var torn = 0.0;
   var lodged = 0.0;
   if (b.kind == MARK_PRINT) {
-    torn = ease(-0.3 * b.depth, 0.1 * b.depth, sd);
-    lodged = ease(-1.6 * b.depth * (1.0 + b.age), -0.2 * b.depth, sd) * (1.0 - torn);
+    let patches = ease(-0.4, 0.4, blow_noise(l, 0.5 * b.depth + 0.1, b, 6));
+    let rim = (1.0 - ease(0.1 * b.depth, 0.45 * b.depth, abs(sd + 0.1 * b.depth))) * patches;
+    torn = max(hs.z, rim);
+    lodged = ease(-1.6 * b.depth * (1.0 + b.age), 0.1 * b.depth, sd) * (1.0 - torn);
   } else if (b.kind == MARK_SCRAPE) {
     let chunks = ease(-0.1, 0.4, blow_noise(l, 0.3 * b.wid, b, 6));
     let bank = 1.0 - ease(0.0, 0.08 * b.wid, sd);
@@ -219,13 +264,19 @@ fn blows_on(origin: vec2f, local: vec2f, e: f32) -> vec3f {
     let b = blow_of(k);
     let l = blow_local(k, origin, local, b.turn);
     if (length(l) > b.reach) { continue; }
-    out = max(out, blow_cover(l, b, blow_h(l, b, e, false).y));
+    out = max(out, blow_cover(l, b, blow_h(l, b, e, false)));
   }
   return out;
 }
 
-// What the marks do to a plant whose foot is at `origin` + `local`: `squash` 1 where a print lays it flat (a
-// tree is then drawn pressed to a mat, blow_mats.wgsl), `torn` 1 where a scrape or heap tears it out; the age of the print and the way from its middle.
+// A tall plant a mark laid down or tore out stands again as the mark wears: the tree whose draw (its own, from its foot) is under `ease(BLOW_UP, age)`.
+// The one rule for a print's crushed trees and a scrape's and heap's torn ones; no tree stands again before `BLOW_UP.x` of the way and all do by `BLOW_UP.y`,
+// when the core drops the mark, so none pops back. A crushed tree's mat fades before (`BLOW_MAT_FADE`, blow_mats.wgsl).
+const BLOW_UP = vec2f(0.4, 1.0); const BLOW_DOWN_DRAW = 49;
+fn blow_stands(foot: vec2f, age: f32) -> bool { return unit(vec2i(floor(foot * 4.0)), BLOW_DOWN_DRAW) < ease(BLOW_UP.x, BLOW_UP.y, age); }
+
+// What the marks do to a tall plant whose foot is at `origin` + `local`: `squash` 1 where a print lays it flat (a tree is then drawn pressed to a mat,
+// blow_mats.wgsl), `torn` 1 where a scrape or heap tears it out; the age of the print and the way from its middle.
 struct BlowFoot { squash: f32, torn: f32, age: f32, way: vec2f }
 fn blows_foot(origin: vec2f, local: vec2f) -> BlowFoot {
   var out = BlowFoot(0.0, 0.0, 0.0, vec2f(0.0, 1.0));
@@ -234,12 +285,12 @@ fn blows_foot(origin: vec2f, local: vec2f) -> BlowFoot {
     if (k >= n) { break; }
     let b = blow_of(k);
     let l = blow_local(k, origin, local, b.turn);
-    if (length(l) > b.reach) { continue; }
-    let sd = blow_h(l, b, 1.0e3, false).y;
+    if (length(l) > b.reach || blow_stands(origin + local, b.age)) { continue; }
+    let hs = blow_h(l, b, 1.0e3, false);
     let c = cos(b.turn);
     let s = sin(b.turn);
-    if (b.kind == MARK_PRINT && sd >= 0.0 && out.squash <= 0.0) { out.squash = 1.0; out.age = b.age; out.way = vec2f(c * l.x - s * l.y, s * l.x + c * l.y); }
-    if (b.kind != MARK_PRINT && blow_cover(l, b, sd).x > 0.5) { out.torn = 1.0; }
+    if (b.kind == MARK_PRINT && hs.y >= 0.0 && out.squash <= 0.0) { out.squash = 1.0; out.age = b.age; out.way = vec2f(c * l.x - s * l.y, s * l.x + c * l.y); }
+    if (b.kind != MARK_PRINT && blow_cover(l, b, hs).x > 0.5) { out.torn = 1.0; }
   }
   return out;
 }
