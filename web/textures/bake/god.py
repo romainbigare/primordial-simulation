@@ -24,10 +24,10 @@ SKY_SIZE = (1024, 512)
 
 
 class Kit:
-    """What a scene draws with: its spec from god.json, its random draws, its textures and the sprites."""
+    """What a scene draws with: its spec from god.json, its random draws, its textures, the sprites and the animals."""
 
-    def __init__(self, name, spec, dl, sprites, relief):
-        self.name, self.spec, self.dl, self.sprites, self.relief = name, spec, dl, sprites, relief
+    def __init__(self, name, spec, dl, sprites, animals, relief):
+        self.name, self.spec, self.dl, self.sprites, self.animals, self.relief = name, spec, dl, sprites, animals, relief
         self.rng = np.random.default_rng(spec.get('seed', 1))
         self._tex = {}
 
@@ -148,15 +148,16 @@ def main():
     only = sys.argv[3:]
     spec = json.load(open(os.path.join(HERE, 'god.json')))
     import god_scenes_fire
+    import god_scenes_hit
     import god_scenes_land
     import god_scenes_weather
-    scenes = {**god_scenes_land.SCENES, **god_scenes_fire.SCENES, **god_scenes_weather.SCENES}
-    sprites = P.Sprites()
+    scenes = {**god_scenes_land.SCENES, **god_scenes_fire.SCENES, **god_scenes_weather.SCENES, **god_scenes_hit.SCENES}
+    sprites, animals = P.Sprites(), P.Animals()
     os.makedirs(out, exist_ok=True)
     for name, ps in spec['pictures'].items():
         if only and name not in only:
             continue
-        kit = Kit(name, ps, dl, sprites, spec['relief'])
+        kit = Kit(name, ps, dl, sprites, animals, spec['relief'])
         R.SKY_MAP = load_sky(os.path.join(dl, ps['sky'] + '.jpg')) if 'sky' in ps else None
         srgb = scenes[ps['scene']](kit)
         small = name.startswith('kind-')
