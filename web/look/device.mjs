@@ -62,8 +62,8 @@ const SHARP_SHARE = 0.999;
 const CHECK_EVERY = 6;
 /** A run that stops early ends its script at the first wrong frame or plate, or (a still view) after this many clean checked frames. */
 const EARLY_CLEAN = 8;
-/** A local run's phone: the page's size in css px, one screen pixel to a css px (a check needs no sharper picture). */
-const LOCAL_SCREEN = { width: 270, height: 480 };
+/** A local run's phone: an iPhone 16 Pro's page in css px and its three screen pixels to a css px. */
+const LOCAL_SCREEN = { width: 402, height: 678 }, LOCAL_DPR = 3;
 /** The worlds: the owner's (device runs), and the small one of local runs (a card's `ew run` words). */
 const OWNER_WORLD = ['--size', '32', '--band', '20,65', '--roster', '--fauna-year', '10', '--years', '20'];
 const SMALL_WORLD = ['--size', '12', '--shape', 'one', '--fauna-year', '3', '--years', '6'];
@@ -142,7 +142,7 @@ async function localBackend(distDir) {
   const { copyFileSync } = await import('node:fs');
   copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
   const { server, url } = await serve(), browser = await launch();
-  const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: 1, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
+  const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: LOCAL_DPR, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
   return {
     device: { deviceName: 'local headless browser', platformVersion: '' }, site: `${url}/device/`,
     navigate: u => page.goto(u),
@@ -202,8 +202,14 @@ function lib() {
     const g = st.grid, tiles = st.land?.tiles, by = {}, tally = {};
     for (const w of st.plan?.queue ?? []) { const k = `${w.why}:${w.held ? 'held' : w.ready ? 'ready' : 'wait'}`; by[k] = (by[k] ?? 0) + 1; }
     for (let i = 0; i < st.store.size; i++) { const sl = st.store.slot(i), k = sl ? `${sl.aside ? 'aside' : 'kept'}${sl.whole ? '' : ' half'}${sl.stale ? ' stale' : ''} v${sl.version}` : 'empty'; tally[k] = (tally[k] ?? 0) + 1; }
+    // The slots that are not whole: how many are pinned (`st.pins`), how many places they stand for, how many are of one place, the rows drawn of the plate in hand, and the rows a plate job holds now.
+    const half = [], places = new Map();
+    for (let i = 0; i < st.store.size; i++) { const sl = st.store.slot(i); if (sl && !sl.whole) { half.push(sl); const k = `${sl.at.depth}/${sl.at.x}/${sl.at.y}`; places.set(k, (places.get(k) ?? 0) + 1); } }
+    const halfState = { slots: half.length, pinned: half.filter(sl => st.pins.has(e.keyOf(sl.at.depth, sl.at.x, sl.at.y))).length, places: places.size, most: Math.max(0, ...places.values()), aside: half.filter(sl => sl.aside).length,
+      depths: Object.fromEntries([...new Set(half.map(sl => sl.at.depth))].sort((x, y) => x - y).map(d => [d, half.filter(sl => sl.at.depth === d).length])), hand: st.drawing ? { rows: st.drawing.rows, begun: st.drawing.begun } : null,
+      pins: st.pins.size, unitsRest: st.budget.units('plate', false), unitsMoving: st.budget.units('plate', true) };
     return { touchScreen: matchMedia('(pointer: coarse)').matches, groundStep: g?.groundStep ?? null, depths: g?.meta.depths ?? null, top: g?.top ?? null,
-      queue: by, queued: st.plan?.queue.length ?? 0, store: { size: st.store.size, ...st.store.counts() }, slots: tally,
+      queue: by, queued: st.plan?.queue.length ?? 0, half: halfState, store: { size: st.store.size, ...st.store.counts() }, slots: tally,
       versions: { shown: st.versions.shown?.id ?? null, current: st.versions.current?.id ?? null, pending: st.versions.pending?.id ?? null },
       frames: st.frames, composed: st.composed, planDue: st.planDue, drawing: !!st.drawing, job: st.job?.kind ?? null, settled: m.settled(), unsettled: m.unsettled(),
       tiles: tiles && { kept: tiles.kept.size, free: tiles.free.length, demanded: tiles.demanded.length, queue: tiles.queue.length, making: tiles.making.size, lacking: tiles.lacking(), pinned: tiles.pinned.size, workers: tiles.workers.map(w => ({ ready: w.ready, busy: w.busy })) } };

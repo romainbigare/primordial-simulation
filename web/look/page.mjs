@@ -42,7 +42,7 @@ const softMost = () => {
   }
   return most;
 };
-window.__ew = { unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { keyOf, unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
