@@ -69,14 +69,16 @@ export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
 }
 
 /** The tiles of the ground to ask for, in the order of need, the reach's order again: those under the cells of the screen (the live layer reads them), then those the plates of `queue`
- * read (`marksM`: the farthest a mark reaches past a plate), in its order, then those of the screen a zoom out of one octave shows at the next coarser depth, under the screen grown by
- * that octave: last, so that they take the worker's idle time only, and are made before the zoom comes to that depth. */
+ * read (`marksM`: the farthest a mark reaches past a plate), in its order, then those the view needs one level each way: at the next coarser depth under the screen grown one octave (what a zoom out of an octave shows) and at the next finer depth
+ * under the screen shrunk one octave (what a zoom in of an octave shows), each as many tiles as the view's own: last, so that they take the worker's idle time only, and are made before the zoom comes to that depth. */
 export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], marksM: number): PlateAt[] {
   const keys: PlateAt[] = [], seen = new Set<number>(), fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
   const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
   for (const at of cellsInView(g, sc, fine)) groundUnder(g, at, 0).forEach(add);
   for (const w of queue) groundUnder(g, w.at, marksM).forEach(add);
-  if (fine > g.meta.depths[0]) for (const at of cellsInView(g, grownScreen(g, sc, 1), fine - 1)) groundUnder(g, at, 0).forEach(add);
+  for (const [octaves, depth] of [[1, fine - 1], [-1, fine + 1]]) {
+    if (depth >= g.meta.depths[0] && depth <= g.top) for (const at of cellsInView(g, grownScreen(g, sc, octaves), depth)) groundUnder(g, at, 0).forEach(add);
+  }
   return keys;
 }
 

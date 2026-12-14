@@ -144,15 +144,14 @@ test('a pinch in never gives up a plate of less reach than the one it draws, and
   assert.ok(final.filter(w => w.why === 'reach').slice(0, 20).every(w => w.held), 'the plates nearest in reach are held');
 });
 
-test('the ground is asked in the order: the tiles of the view, those of the plates in the order of the queue, and last those of the view a zoom out of one octave shows', () => {
-  const queue = P.wants(g, sc, () => false, ready, [], ROOM), marksM = 20, out = P.groundWanted(g, sc, queue, marksM);
-  assert.equal(new Set(out.map(key)).size, out.length, 'each tile once');
-  const under = (ats, m) => ats.flatMap(at => P.groundUnder(g, at, m)).map(key);
-  const view = under(P.cellsInView(g, sc, lv.fine), 0), plates = under(queue.map(w => w.at), marksM);
-  assert.deepEqual(out.slice(0, new Set(view).size).map(key), [...new Set(view)], 'the view first');
-  const rest = out.map(key).slice(new Set(view).size), known = new Set([...view, ...plates]);
-  assert.deepEqual(rest.slice(0, new Set(plates.filter(k => !new Set(view).has(k))).size), [...new Set(plates)].filter(k => !new Set(view).has(k)), 'then the plates, in order');
-  const out1 = P.cellsInView(g, P.grownScreen(g, sc, 1), lv.fine - 1), ring = [...new Set(under(out1, 0))].filter(k => !known.has(k));
-  assert.ok(ring.length > 0, 'a zoom out needs tiles that nothing asked');
-  assert.deepEqual(out.map(key).slice(-ring.length), ring, 'the tiles of the zoom out come last');
+test('the ground is asked in the order: the tiles of the view, those of the plates in the order of the queue, and last those of the view one level coarser and one finer', () => {
+  const queue = P.wants(g, sc, () => false, ready, [], ROOM), marksM = 20, out = P.groundWanted(g, sc, queue, marksM).map(key);
+  assert.equal(new Set(out).size, out.length, 'each tile once');
+  const under = (ats, m) => ats.flatMap(at => P.groundUnder(g, at, m)).map(key), uniq = ks => [...new Set(ks)];
+  const view = uniq(under(P.cellsInView(g, sc, lv.fine), 0)), plates = uniq(under(queue.map(w => w.at), marksM)).filter(k => !view.includes(k));
+  assert.deepEqual(out.slice(0, view.length), view, 'the view first');
+  assert.deepEqual(out.slice(view.length, view.length + plates.length), plates, 'then the plates, in order');
+  const known = new Set([...view, ...plates]), ring = uniq([...under(P.cellsInView(g, P.grownScreen(g, sc, 1), lv.fine - 1), 0), ...under(P.cellsInView(g, P.grownScreen(g, sc, -1), lv.fine + 1), 0)]).filter(k => !known.has(k));
+  assert.ok(ring.length > 0, 'a zoom needs tiles that nothing asked');
+  assert.deepEqual(out.slice(view.length + plates.length), ring, 'the tiles of a zoom out and a zoom in come last, the coarser first');
 });
