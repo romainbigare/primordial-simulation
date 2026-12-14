@@ -16,7 +16,7 @@ export interface PlateGauges {
   /** Plate pixels the next job is sized to. */
   slicePx: number;
   /** Plates wanted, by reason, and plates that wait for the ground's tiles. */
-  queue: { cover: number; reach: number; asset: number };
+  queue: { rank: number; asset: number };
   waitingForGround: number;
   /** Plates held and those of moving water lit. */
   held: number; lit: number;

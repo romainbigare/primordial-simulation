@@ -2,7 +2,7 @@
 // `TILE_BLOCKS` x `TILE_BLOCKS` blocks of `BLOCK_CELLS` cells a side of one lattice, fixed in the world (the cell of whole number c is in tile floor(c / `TILE_CELLS`)), held in a slot of an atlas of
 // textures with a block of cells about it on every side (the marks of the cells whose marks reach into its own). A block is decided once (marks, then reach: lib/cells.wgsl `reach_of` reads the marks
 // of the cells about a cell, so a block's reach waits for the marks of the blocks about it), in the order the plates that read it ask. A plate waits for the blocks it reads, not for its tiles.
-// A tile's slot is kept by the plates' own store (plate-store.ts: reach, the version it is of), so a tile is a function of its place and the version it is made for.
+// A tile's slot is kept by the plates' own store (plate-store.ts: rank, the version it is of), so a tile is a function of its place and the version it is made for.
 import { type Gpu, type Texture } from './gpu';
 import { BLOCK_CELLS, TILE_BLOCKS, TILE_TEXELS, TREE_COLS } from './layout';
 import { FELL_REACH, LATTICES, ROWS_MOST } from './lattices';
@@ -100,12 +100,12 @@ export class TreeTiles {
   }
 
   /** The slot that holds tile `t` for a plate of version `version`: the one kept if it is not behind it (`behind`), else one taken, which holds no block yet. Null where every slot holds a tile the plate reads or
-   * a tile of less reach than `t` (`reachOf`, least first: a slot is given up from the most). `felled`: trunks lie felled in the tile. A plate of the version pending is drawn aside, and so are its tiles (`aside` names the reach of a tile for the screen to read it:
+   * a tile of less rank than `t` (`rankOf`, least first: a slot is given up from the most). `felled`: trunks lie felled in the tile. A plate of the version pending is drawn aside, and so are its tiles (`aside` names the reach of a tile for the screen to read it:
    * the tiles it reads are never taken): they take the place of the tiles kept when the version is swapped in (`PlateStore.swap`), and the screen's tiles stay what the plates of the version shown read until then. */
-  slot(t: TileAt, version: number, behind: (slot: number) => boolean, reachOf: (t: TileAt) => number, felled: boolean, aside: ((t: TileAt) => number) | null = null): number | null {
+  slot(t: TileAt, version: number, behind: (slot: number) => boolean, rankOf: (t: TileAt) => number, felled: boolean, aside: ((t: TileAt) => number) | null = null): number | null {
     const kept = aside ? this.store.aside(t) ?? this.store.best(t) : this.store.best(t);
     if (kept !== null && !behind(kept)) return kept;
-    const slot = this.store.take(t, version, reachOf, aside !== null, aside ? s => aside(s) === 0 : undefined);
+    const slot = this.store.take(t, version, rankOf, aside !== null, aside ? s => aside(s) === 0 : undefined);
     if (slot === null) return null;
     this.store.whole(slot, t, version);
     this.held[slot] = { marks: new Uint8Array(SLOT_BLOCKS * SLOT_BLOCKS), reach: new Uint8Array(SLOT_BLOCKS * SLOT_BLOCKS), felled };

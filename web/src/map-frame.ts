@@ -2,7 +2,7 @@
 // (ground tiles, detail layers: map-jobs.ts `sendUpload`); choose and compose the screen from the plates resident (plate-compose.ts),
 // flush; send the draws wanted (`sendDraw`), at most one job in all; then what the 2D canvas draws over it. The composed frame waits
 // behind at most one job; no timer polls the card, no job is held back and the moving view has no path of its own: only the budget's
-// target differs (`moving`, job-budget.ts `JobBudget`).
+// target differs, with the camera's speed (`pace`, job-budget.ts `JobBudget`).
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import type { Screen } from './plate-choice';
@@ -90,6 +90,7 @@ export function draw(st: MapState): void {
   // Once moved, a globe is drawn again east and west of itself, so panning round it shows no seam.
   const wrap = st.globe !== null && !st.fitted;
   if (wrap) cam.ox = (((cam.ox % span) - span) % span);
+  st.motion.note(performance.now(), cam, W, H, wrap ? st.w : 0);
   // (The camera stands shaken for this frame alone: what reads it below draws the world moved, and the gesture's own camera is whole again after.)
   const [dx, dy] = st.shake();
   cam.ox += dx; cam.oy += dy;

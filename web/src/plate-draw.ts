@@ -99,16 +99,16 @@ function pageOf(st: PlateState, p: PlateAt) {
   return st.land!.tiles.pageFor(plateGround(st.grid, p)[0].depth, plateRect(st.grid, p));
 }
 
-/** The view of the cover's marks for copy `c` of the plate being drawn, of the version `version` of the world (the tiles it reads are of it; `reachOf`: the reach of a tile, for the slots to give up). */
-function coverView(st: PlateState, d: PlateDrawing, c: number, version: Version, reachOf: (t: TileAt) => number): CoverView {
+/** The view of the cover's marks for copy `c` of the plate being drawn, of the version `version` of the world (the tiles it reads are of it; `rankOf`: the rank of a tile, for the slots to give up). */
+function coverView(st: PlateState, d: PlateDrawing, c: number, version: Version, rankOf: (t: TileAt) => number): CoverView {
   return {
     ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d.at), moment: d.moment!, cover: d.cover!, land: d.land,
-    trees: { grid: st.grid, version: version.id, aside: st.store.slot(d.slot)?.aside ?? false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), reachOf },
+    trees: { grid: st.grid, version: version.id, aside: st.store.slot(d.slot)?.aside ?? false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), rankOf },
   };
 }
 
 /** Begin the plate `d` at `moment` of version `version`: its camera, the marks prepared for it (the blocks of the trees' tiles they read are decided by `decidePlate`), and its layers of the trees' and the water's arrays. False where a program the marks need is not made yet. */
-function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, version: Version, reachOf: (t: TileAt) => number): boolean {
+function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, version: Version, rankOf: (t: TileAt) => number): boolean {
   const { arrays, grid: g } = st, { cam, k } = plateCamera(g, d.at, st.drawnDpr());
   const cover = st.land && st.layer ? st.layer.record(version.cover, cam.s, k) : null;
   if (st.land && st.layer && !cover) return false;
@@ -119,7 +119,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   st.beat.release(d.slot);
   gpu.begin();
   const waiting: string[] = [];
-  if (st.land && st.layer) d.xs.forEach((_, c) => d.covers.push(st.layer!.prepare(gpu, coverView(st, d, c, version, reachOf), waiting)));
+  if (st.land && st.layer) d.xs.forEach((_, c) => d.covers.push(st.layer!.prepare(gpu, coverView(st, d, c, version, rankOf), waiting)));
   if (waiting.length) return false;
   if (d.covers.some(m => m)) d.trees = arrays.takeTrees(d.slot, stamp);
   if (st.land?.watered(x0, y0, x1 - x0, y1 - y0, texelM(g, d.at.depth))) d.water = arrays.takeWater(d.slot, stamp);
@@ -149,10 +149,10 @@ function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]
 function refused(why: string): false { spend(why, 1); return false; }
 
 /** Begin the plate `d` at `moment` (the first job a plate has): its camera, its marks prepared and its side layers taken. False where a program or data the plate needs is not ready. */
-export function startPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, version: Version, reachOf: (t: TileAt) => number): boolean {
+export function startPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, version: Version, rankOf: (t: TileAt) => number): boolean {
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d.at, version.cover)) return refused(BOOK.refused.data);
-  return timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment, version, reachOf)) || refused(BOOK.refused.begin);
+  return timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment, version, rankOf)) || refused(BOOK.refused.begin);
 }
 
 /** Decide up to `limit` cells of the blocks of the trees' tiles the begun plate `d` reads (at least one row of cells): the job of deciding is the card's work of the marks' two passes, sized by the cells they cover. The cells decided;

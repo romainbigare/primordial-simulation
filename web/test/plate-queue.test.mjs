@@ -11,48 +11,39 @@ const ready = () => true, ROOM = 1000;
 /** The plates a view holds, each with every ancestor to the coarsest (what a close view at rest has drawn). */
 const pyramidOf = (cells) => cells.flatMap(at => { const out = []; for (let p = at; p.depth >= d0; p = P.parentOf(p)) out.push(p); return out; });
 
-test('the queue is in the order: cover, reach, asset, each plate once', () => {
+test('the queue is in the order: rank, asset, each plate once', () => {
   const held = new Set([key({ depth: d0, x: 0, y: 0 }), key(P.cellsInView(g, sc, lv.fine)[0])]);
   const stale = [{ depth: lv.fine, x: 0, y: 0 }];
   const out = P.wants(g, sc, p => held.has(key(p)), ready, stale, ROOM);
-  const order = ['cover', 'reach', 'asset'], tiers = out.map(w => order.indexOf(w.why));
+  const order = ['rank', 'asset'], tiers = out.map(w => order.indexOf(w.why));
   assert.deepEqual(tiers, [...tiers].sort((a, b) => a - b));
   for (const why of order) assert.ok(out.some(w => w.why === why), why);
   assert.equal(new Set(out.map(w => key(w.at))).size, out.length);
   assert.ok(out.every(w => w.held === held.has(key(w.at))) && out.some(w => w.held), 'the held plates are named, so the caller keeps them');
 });
 
-test('the plates of reach are in the order of their reach, and the screen shows from those of reach 0', () => {
-  const out = P.wants(g, sc, () => true, ready, [], ROOM).filter(w => w.why === 'reach'), far = out.map(w => P.reach(g, sc, w.at));
-  assert.deepEqual(far, [...far].sort((a, b) => a - b));
-  const first = new Set(out.slice(0, far.filter(r => r === 0).length).map(w => key(w.at)));
-  assert.ok(P.cellsInView(g, sc, lv.fine).every(at => first.has(key(at))), 'the plates of the depth shown come first');
-  assert.ok(far.some(r => r > 1) && far.some(r => r === 0));
+test('the plates of rank are in the order of their keys', () => {
+  const none = () => false, out = P.wants(g, sc, none, ready, [], ROOM).filter(w => w.why === 'rank'), keyOf = P.rankKeyOf(g, sc, none);
+  const keys = out.map(w => keyOf(w.at));
+  assert.ok(keys.every(k => k !== null));
+  for (let i = 1; i < keys.length; i++) assert.ok(P.compareKeys(keys[i - 1], keys[i]) <= 0, `plate ${i}`);
 });
 
-test('cover asks first for the parent of a cell whose source is two or more levels too soft (the root where it has none), nearest the middle first', () => {
-  const held = new Set(pyramidOf(P.cellsInView(g, sc, lv.fine)).filter(p => p.depth < lv.fine - 1).map(key));
-  const out = P.wants(g, sc, p => held.has(key(p)), ready, [], ROOM), cover = out.filter(w => w.why === 'cover' && !w.held);
-  assert.ok(cover.length > 0 && out[0].why === 'cover');
-  assert.ok(cover.every(w => w.at.depth === lv.fine - 1));
-  const d = w => { const [x0, y0, x1, y1] = P.squaresOfPlate(g, w.at); return Math.hypot((x0 + x1) / 2 - (10 + 195 / S), (y0 + y1) / 2 - (10 + 422 / S)); };
-  assert.deepEqual(cover.map(d), [...cover.map(d)].sort((a, b) => a - b));
-});
-
-test('from the root alone, cover jumps to the parent of the cells shown, not through the depths between', () => {
+test('from the root alone, the parent of the cells shown comes first, not the depths between, and each plate of a level before any of the next', () => {
   const root = P.cellsInView(g, sc, d0), held = new Set(root.map(key));
-  const cover = P.wants(g, sc, p => held.has(key(p)), ready, [], ROOM).filter(w => w.why === 'cover' && !w.held);
-  assert.ok(cover.length > 0 && cover.every(w => w.at.depth === lv.fine - 1));
+  const out = P.wants(g, sc, p => held.has(key(p)), ready, [], ROOM).filter(w => !w.held);
+  assert.equal(out[0].at.depth, lv.fine - 1);
+  const parents = out.filter(w => w.at.depth === lv.fine - 1).length, cells = out.filter(w => w.at.depth === lv.fine).length;
+  assert.deepEqual(out.slice(0, parents + cells).map(w => w.at.depth), [...Array(parents).fill(lv.fine - 1), ...Array(cells).fill(lv.fine)]);
 });
 
-test('with nothing resident the coarsest plate is wanted first', () => {
-  assert.deepEqual(P.wants(g, sc, () => false, ready, [], ROOM)[0], { at: { depth: d0, x: 0, y: 0 }, why: 'cover', held: false, ready: true });
+test('with nothing resident the screen lacks most at the parent of its cells: that is wanted first', () => {
+  assert.equal(P.wants(g, sc, () => false, ready, [], ROOM)[0].at.depth, lv.fine - 1);
 });
 
 test('a plate whose ground is not ready is listed as not ready, and the rest still follow', () => {
-  const out = P.wants(g, sc, () => false, p => p.depth === d0, [], ROOM);
-  assert.equal(out[0].ready, true);
-  assert.ok(out.slice(1).every(w => !w.ready) && out.length > 1);
+  const out = P.wants(g, sc, () => false, p => p.depth === lv.fine - 1, [], ROOM);
+  assert.ok(out.every(w => w.ready === (w.at.depth === lv.fine - 1)) && out.some(w => !w.ready));
 });
 
 test('the list stops at the room, keeping the order', () => {
@@ -68,7 +59,7 @@ test('a resident plate that is stale is wanted, not held, so it is drawn again',
 });
 
 test('a plate in hand that is no more wanted, or whose ground is not ready, or whose version is gone, is let go; else it is kept', () => {
-  const at = { depth: d0, x: 0, y: 0 }, hand = { at, version: 2 }, want = (over = {}) => ({ at, why: 'reach', held: false, ready: true, version: 2, ...over });
+  const at = { depth: d0, x: 0, y: 0 }, hand = { at, version: 2 }, want = (over = {}) => ({ at, why: 'rank', held: false, ready: true, version: 2, ...over });
   assert.equal(P.inHand(hand, [want()], [1, 2]), hand);
   assert.equal(P.inHand(hand, [], [2]), null, 'the view moved on');
   assert.equal(P.inHand(hand, [want({ ready: false })], [2]), null, 'its ground is gone');
@@ -92,9 +83,10 @@ test('with a version pending only its plates are drawn, aside, whether the view 
   assert.equal(new Set(out.map(q => key(q.want.at))).size, out.length, 'each plate once');
 });
 
-test('the mirror is in the order of reach, and a plate held of the version pending is named so', () => {
+test('the mirror is in the order of rank, and a plate held of the version pending is named so', () => {
   const mirror = screenPlates(), held = new Set([key(mirror[0])]), out = P.queueFor(g, sc, inputs({ mirror, fresh: p => held.has(key(p)) }));
-  for (let i = 1; i < mirror.length; i++) assert.ok(P.reach(g, sc, out[i - 1].want.at) <= P.reach(g, sc, out[i].want.at));
+  const keyOf = P.rankKeyOf(g, sc, p => held.has(key(p)));
+  for (let i = 1; i < mirror.length; i++) assert.ok(P.compareKeys(keyOf(out[i - 1].want.at), keyOf(out[i].want.at)) <= 0);
   assert.equal(out.find(q => key(q.want.at) === key(mirror[0])).want.held, true);
 });
 
@@ -125,15 +117,15 @@ test('from a close view at rest with 256 slots, a zoom out of any size shows no 
   }
 });
 
-test('a pinch in never gives up a plate of less reach than the one it draws, and the cells in view keep their sources', () => {
+test('a pinch in never gives up a plate of less rank than the one it draws, and the cells in view keep their sources', () => {
   const store = new P.PlateStore(SLOTS), floor = base();
   let version = 1;
   const draw = (screen, queue) => {
-    const reachOf = p => (P.isBase(g, p) ? -1 : P.reach(g, screen, p));
+    const rank = P.rankOf(g, screen, p => store.best(p) !== null), rankOf = p => (P.isBase(g, p) ? -1 : rank(p));
     for (const w of queue.filter(w => !w.held)) {
-      const before = Array.from({ length: SLOTS }, (_, i) => store.slot(i)?.whole ? reachOf(store.slot(i).at) : null), slot = store.take(w.at, version, reachOf);
+      const before = Array.from({ length: SLOTS }, (_, i) => store.slot(i)?.whole ? rankOf(store.slot(i).at) : null), slot = store.take(w.at, version, rankOf);
       if (slot === null) continue;
-      if (before[slot] !== null) assert.ok(before[slot] >= reachOf(w.at), 'the plate given up has the most reach');
+      if (before[slot] !== null) assert.ok(before[slot] >= rankOf(w.at), 'the plate given up has the most rank');
       store.whole(slot, w.at, version);
     }
   };
@@ -146,7 +138,7 @@ test('a pinch in never gives up a plate of less reach than the one it draws, and
     assert.equal(c.uncoveredPx, 0, `step ${step}`);
   }
   const final = P.wants(g, zoomedOut(0), p => store.best(p) !== null, ready, [], SLOTS - floor.length);
-  assert.ok(final.filter(w => w.why === 'reach').slice(0, 20).every(w => w.held), 'the plates nearest in reach are held');
+  assert.ok(final.filter(w => w.why === 'rank').slice(0, 20).every(w => w.held), 'the plates of least rank are held');
 });
 
 test('the ground is asked in the order: the tiles of the view, those of the plates in the order of the queue, and last those of the view one level coarser and one finer', () => {

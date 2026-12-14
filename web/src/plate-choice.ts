@@ -7,8 +7,9 @@ import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPla
 
 /** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, the
  * left edge of each copy of the map that shows (css px; one copy for an island, the copies of a globe's columns side by
- * side, as `drawMap`'s `xs`: `copiesOf`) and whether the map wraps (a globe). */
-export interface Screen { cam: Camera; w: number; h: number; dpr: number; copies: number[]; wrap: boolean }
+ * side, as `drawMap`'s `xs`: `copiesOf`) and whether the map wraps (a globe); `then`: the camera a moment on, if it goes on as it goes
+ * (`CameraMotion.ahead`; the camera itself at rest). */
+export interface Screen { cam: Camera; then: Camera; w: number; h: number; dpr: number; copies: number[]; wrap: boolean }
 /** The resident source of a cell: the plate's slot and place (-1 and null: none resident), and how many levels coarser than asked it is. */
 export interface Source { slot: number; soft: number; at: PlateAt | null }
 /** A cell of the screen: the plate at the depth shown, which copy of the map, and the finest plate resident that holds it. */
@@ -29,8 +30,8 @@ export function copiesOf(g: Grid, cam: Camera, w: number, wrap: boolean): number
   return out;
 }
 
-/** The screen of the same map, `w` by `h`, seen with `cam`. */
-export function screenAt(g: Grid, sc: Screen, cam: Camera, w: number, h: number): Screen { return { ...sc, cam, w, h, copies: copiesOf(g, cam, w, sc.wrap) }; }
+/** The screen of the same map, `w` by `h`, seen with `cam` (and at rest). */
+export function screenAt(g: Grid, sc: Screen, cam: Camera, w: number, h: number): Screen { return { ...sc, cam, then: cam, w, h, copies: copiesOf(g, cam, w, sc.wrap) }; }
 
 /** The squares of the map that copy `copy` shows: west, north, east, south, clipped to the map; null where none. */
 function shownSquares(g: Grid, sc: Screen, copy: number): Squares | null {
@@ -103,30 +104,13 @@ export function cover(g: Grid, sc: Screen, cells: Cell[]): { uncoveredPx: number
   return { uncoveredPx: uncovered + (gap > AREA_ROUNDING * Math.max(expected, 1) ? gap : 0), softPx };
 }
 
-/** Whether any of the plate `p` lies under the screen. */
-export function plateInView(g: Grid, sc: Screen, p: PlateAt): boolean {
-  const side = squaresOf(g.meta, g.map, p.depth), x0 = p.x * side, x1 = (p.x + 1) * side;
+/** Whether any of the squares `at` lie under the screen. */
+export function squaresInView(g: Grid, sc: Screen, at: Squares): boolean {
   return sc.copies.some((_, copy) => {
     const shown = shownSquares(g, sc, copy);
-    return shown !== null && x0 < shown[2] && x1 > shown[0] && p.y * side < shown[3] && (p.y + 1) * side > shown[1];
+    return shown !== null && at[0] < shown[2] && at[2] > shown[0] && at[1] < shown[3] && at[3] > shown[1];
   });
 }
 
-/** Octaves the screen grows about its middle at the least, to look for the plates it could reach: a ring for a pan. */
-export const RING_OCTAVES = 0.5;
-
-/** The reach of plate `p` from the camera, in octaves: how many levels coarser than the depth shown it is, less one (a parent shows well), or how many octaves the screen must grow about its middle
- * to touch it, the larger. 0: a plate of the depth shown, or the coarser of the mix, under the screen. A plate finer than the depth shown, or past the ring its depth is wanted in (the screen grown by
- * the octaves of the zoom out that shows the depth one level soft, at least `RING_OCTAVES`), has no reach (Infinity): no plate is wanted there. One number orders what is drawn next (least first)
- * and what is given up (most first), and a plate is wanted exactly where it has reach. */
-export function reach(g: Grid, sc: Screen, p: PlateAt): number { return squaresReach(g, sc, squaresOfPlate(g, p), levelsAt(g, sc.cam.s * sc.dpr).fine - p.depth); }
-
-/** The reach (`reach`) of the squares `at`, `coarser` depths coarser than the depth shown (a tile of the trees reads at the depth shown: 0). */
-export function squaresReach(g: Grid, sc: Screen, at: Squares, coarser: number): number {
-  const s = sc.cam.s, [x0, y0, x1, y1] = at;
-  const midX = (sc.w / 2 - sc.copies[0]) / s, midY = (sc.h / 2 - sc.cam.oy) / s;
-  const gap = (mid: number, lo: number, hi: number) => Math.max(lo - mid, mid - hi, 0);
-  const dx = sc.wrap ? Math.min(...[-1, 0, 1].map(k => gap(midX, x0 + k * g.map.w, x1 + k * g.map.w))) : gap(midX, x0, x1);
-  const growth = Math.max(dx / (sc.w / (2 * s)), gap(midY, y0, y1) / (sc.h / (2 * s))), octaves = growth > 1 ? Math.log2(growth) : 0;
-  return coarser < 0 || octaves > Math.max(coarser - 1, RING_OCTAVES) ? Infinity : Math.max(coarser - 1, octaves, 0);
-}
+/** Whether any of the plate `p` lies under the screen. */
+export function plateInView(g: Grid, sc: Screen, p: PlateAt): boolean { return squaresInView(g, sc, squaresOfPlate(g, p)); }

@@ -206,19 +206,19 @@ function lib() {
     const g = st.grid, tiles = st.land?.tiles, by = {}, tally = {};
     for (const w of st.plan?.queue ?? []) { const k = `${w.why}:${w.held ? 'held' : w.ready ? 'ready' : 'wait'}`; by[k] = (by[k] ?? 0) + 1; }
     for (let i = 0; i < st.store.size; i++) { const sl = st.store.slot(i), k = sl ? `${sl.aside ? 'aside' : 'kept'}${sl.whole ? '' : ' half'}${sl.stale ? ' stale' : ''} v${sl.version}` : 'empty'; tally[k] = (tally[k] ?? 0) + 1; }
-    // The slots by reach (map-plan.ts `plateReach`: -1 the base, 0 the view, then octaves, none: no reach, the first to be given up), and those not whole: how many places they stand for, how many are of one place, the rows drawn of the plate in hand, and the rows a plate job holds now.
-    const reachOf = e.reachNow(), band = r => (r === Infinity ? 'none' : r < 0 ? 'base' : r === 0 ? '0' : r <= 1 ? '0-1' : r <= 3 ? '1-3' : '3+'), bands = {}, half = [], places = new Map();
+    // The slots by rank (map-plan.ts `plateRank`: -1 the base, then by the levels the screen lacks at the place, none: not wanted, the first to be given up), and those not whole: how many places they stand for, how many are of one place, the rows drawn of the plate in hand, and the rows a plate job holds now.
+    const rankOf = e.rankNow(), depthsN = g.top - g.meta.depths[0] + 1, band = r => (r === Infinity ? 'none' : r < 0 ? 'base' : `lack ${depthsN - Math.floor(r / depthsN)}`), bands = {}, half = [], places = new Map();
     for (let i = 0; i < st.store.size; i++) {
       const sl = st.store.slot(i);
       if (!sl) continue;
-      const k = `${sl.whole ? 'whole' : 'half'} ${band(reachOf(sl.at))}`; bands[k] = (bands[k] ?? 0) + 1;
+      const k = `${sl.whole ? 'whole' : 'half'} ${band(rankOf(sl.at))}`; bands[k] = (bands[k] ?? 0) + 1;
       if (!sl.whole) { half.push(sl); const key = `${sl.at.depth}/${sl.at.x}/${sl.at.y}`; places.set(key, (places.get(key) ?? 0) + 1); }
     }
     const halfState = { slots: half.length, places: places.size, most: Math.max(0, ...places.values()), aside: half.filter(sl => sl.aside).length,
       depths: Object.fromEntries([...new Set(half.map(sl => sl.at.depth))].sort((x, y) => x - y).map(d => [d, half.filter(sl => sl.at.depth === d).length])), hand: st.drawing ? { rows: st.drawing.rows, begun: st.drawing.begun } : null,
       unitsRest: st.budget.units('plate', false), unitsMoving: st.budget.units('plate', true) };
     return { touchScreen: matchMedia('(pointer: coarse)').matches, groundStep: g?.groundStep ?? null, depths: g?.meta.depths ?? null, top: g?.top ?? null,
-      queue: by, queued: st.plan?.queue.length ?? 0, half: halfState, reach: bands, store: { size: st.store.size, ...st.store.counts() }, slots: tally,
+      queue: by, queued: st.plan?.queue.length ?? 0, half: halfState, rank: bands, store: { size: st.store.size, ...st.store.counts() }, slots: tally,
       versions: { shown: st.versions.shown?.id ?? null, current: st.versions.current?.id ?? null, pending: st.versions.pending?.id ?? null },
       frames: st.frames, composed: st.composed, planDue: st.planDue, drawing: !!st.drawing, job: st.job?.kind ?? null, settled: m.settled(), unsettled: m.unsettled(),
       tiles: tiles && { kept: tiles.kept.size, free: tiles.free.length, demanded: tiles.demanded.length, queue: tiles.queue.length, making: tiles.making.size, lacking: tiles.lacking(), pinned: tiles.pinned.size, workers: tiles.workers.map(w => ({ ready: w.ready, busy: w.busy })), why: e.groundWhy() } };

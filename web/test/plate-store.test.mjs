@@ -7,7 +7,7 @@ const at = x => ({ depth: 5, x, y: 0 });
 /** The reach of a plate: its column, so the column with the largest number is given up first. */
 const byColumn = p => p.x;
 const storeOf = n => new P.PlateStore(n);
-const draw = (store, x, version, aside = false, reachOf = byColumn) => { const slot = store.take(at(x), version, reachOf, aside); store.whole(slot, at(x), version); return slot; };
+const draw = (store, x, version, aside = false, rankOf = byColumn) => { const slot = store.take(at(x), version, rankOf, aside); store.whole(slot, at(x), version); return slot; };
 const fill = (store, n, version = 1) => Array.from({ length: n }, (_, x) => draw(store, x, version));
 
 test('a whole plate is found by its place, and not before it is whole', () => {

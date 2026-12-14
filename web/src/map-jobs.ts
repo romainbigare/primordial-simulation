@@ -10,14 +10,14 @@ import { PLATE_SIDE, type PlateAt } from './plate-grid';
 import { inHand } from './plate-queue';
 import { PlateDrawing, decidePlate, drawPlate, plateState, startPlate } from './plate-draw';
 import { readClasses, readWindow } from './map-readback';
-import { moving } from './map-camera';
+import { pace } from './map-camera';
 import { type MapState } from './map-state';
 import { behind, momentOf } from './map-version';
 import { waterLive } from './map-clock';
 import { shownOf } from './map-compose';
 import { BEAT_EARLY } from './ticks';
-import { type Plan, plateReach, reads } from './map-plan';
-import { squaresReach } from './plate-choice';
+import { type Plan, plateRank, reads } from './map-plan';
+import { squaresRank } from './plate-rank';
 import { tileSquares } from './tree-tiles';
 
 /** What a job holds: plates (the cells of a plate's marks to decide, then its rows), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, or a read. */
@@ -55,7 +55,7 @@ function sentJob(st: MapState, fence: Fence, began: number, kind: JobKind, whole
 /** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
 export function monthStep(st: MapState): void {
   if (!st.month.running()) return;
-  const began = performance.now(), squares = st.month.run(st.budget.targetMs(moving(st)));
+  const began = performance.now(), squares = st.month.run(st.budget.targetMs(pace(st)));
   if (squares === 0) return;
   spend(BOOK.units.month, squares); spend(BOOK.month.steps, performance.now() - began);
   st.invalidate();
@@ -71,9 +71,9 @@ export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
     spend(BOOK.units.ground, sent);
     return sentJob(st, gpu.submit(), began, 'ground');
   }, bytes = (work: 'detail' | 'animals', send: (limit: number) => number): Job | null => {
-    const units = send(st.budget.units(work, moving(st)));
+    const speed = pace(st), units = send(st.budget.units(work, speed));
     if (units === 0) return null;
-    return sentJob(st, gpu.submit(), began, work, [], st.budget.sent(work, units, moving(st)));
+    return sentJob(st, gpu.submit(), began, work, [], st.budget.sent(work, units, speed));
   };
   gpu.begin();
   return (st.land && tileJob()) || (detailWaiting() ? bytes('detail', detailUpload) : null) || (st.live.toSend() ? bytes('animals', limit => st.live.upload(gpu, limit)) : null);
@@ -97,9 +97,9 @@ export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | n
  * in view or the card cannot keep up (`waterLive`). */
 function beatJob(st: MapState, gpu: HeldGpu): Sent | null {
   if (!waterLive(st)) return null;
-  const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fps(), asked = st.budget.units('beat', moving(st));
+  const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fps(), speed = pace(st), asked = st.budget.units('beat', speed);
   const px = lightWater(st, gpu, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step, asked);
-  return px > 0 ? st.budget.sent('beat', px, moving(st)) : null;
+  return px > 0 ? st.budget.sent('beat', px, speed) : null;
 }
 
 /** Light the plates in view that hold moving water and that `due` names, the oldest light first, at the real time now, up to `limit`
@@ -123,7 +123,7 @@ function readJob(st: MapState, gpu: HeldGpu): boolean {
   return st.windowAsk !== null && readWindow(st, gpu);
 }
 
-/** The plate of the plan to work on: the plate in hand, or the next of the plan's order that is ready, given a slot of the store. Null where none is wanted (nothing wanted is ready, or every slot holds a plate of less reach). */
+/** The plate of the plan to work on: the plate in hand, or the next of the plan's order that is ready, given a slot of the store. Null where none is wanted (nothing wanted is ready, or every slot holds a plate of less rank). */
 function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   const was = st.drawing;
   st.drawing = inHand(was, plan.queue, st.versions.alive());
@@ -131,7 +131,7 @@ function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   if (st.drawing) return st.drawing;
   const w = plan.queue.find(q => !q.held && q.ready);
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside, reads(st, plan));
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, reads(st, plan));
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));
@@ -144,13 +144,14 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   const ps = plateState(st);
   if (!ps) return null;
   const whole: Job['whole'] = [], cellPx = st.budget.cellPx();
-  let left = st.budget.units('plate', moving(st)), used = 0, drawn = 0, cells = 0;
+  const speed = pace(st);
+  let left = st.budget.units('plate', speed), used = 0, drawn = 0, cells = 0;
   while (left >= PLATE_SIDE) {
     const d = inHandOf(st, plan);
     if (!d) break;
     if (!d.begun) {
       const version = st.versions.of(d.version)!;
-      if (!startPlate(ps, gpu, d, momentOf(version), version, t => squaresReach(ps.grid, plan.sc, tileSquares(ps.grid, t), 0))) break;
+      if (!startPlate(ps, gpu, d, momentOf(version), version, t => squaresRank(ps.grid, plan.sc, tileSquares(ps.grid, t)))) break;
     }
     if (!d.decided) {
       const done = decidePlate(ps, gpu, d, left / cellPx);
@@ -165,5 +166,5 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   }
   if (used === 0) return null;
   spend(BOOK.plateMp, drawn); spend(BOOK.units.decide, cells);
-  return { whole, cost: st.budget.sent('plate', used, moving(st)) };
+  return { whole, cost: st.budget.sent('plate', used, speed) };
 }
