@@ -8,6 +8,7 @@
 import { BOOK, spend, timed } from './cost';
 import { part, type Steps } from './month-stage';
 import { Draw, Format, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
+import type { Deciding } from './deciding';
 import { Kinds, half, patchLayer } from './canopy';
 import { BOX_STEPS, BOX_STEPS_FELLED, FELL_REACH, LATTICES, REACH, ROWS_MOST } from './lattices';
 import { groundDetail } from './detail';
@@ -166,13 +167,13 @@ export class CoverMarks {
     return { [BIND.coverLook]: u.buffer, [BIND.coverFieldTex]: rec.gen.field, [BIND.coverFieldSampler]: 'mip' };
   }
 
-  /** Decide each mark of draw `m` on `gpu` once, before the map's pass: a texel a cell in view of each lattice that
-   * shows, its rows below the last's (web/shaders/marks.wgsl); the bindings the cover draws them with, or null where
+  /** Prepare the decision of each mark of draw `m` on `gpu`, before the map's pass: a texel a cell in view of each lattice that
+   * shows, its rows below the last's (web/shaders/marks.wgsl; `decideSome` draws them); the bindings the cover draws them with and the cells to decide, or null where
    * none shows (by the plate's `rec`, taken once: what shows and the generation it reads are the same for every slice of the plate). The rendered models the marks are drawn from and the programs that decide
    * and draw them are made first: those not made are added to `waiting`, which refuses the plate. Where the last decided were of the same cells, cover and detail, and
    * of what `inputs` says of the live map and of fire (vegetation.ts `decide`), they are kept: the flow's signs, the
    * flames and a fade change none of them. They are decided into the textures of `into`, and are good while no other decision is made into the same. */
-  decide(gpu: Gpu, m: Marks, rec: CoverRecord, waiting: string[], inputs: string, into: MarkSet = this.own): Draw['binds'] | null {
+  decide(gpu: Gpu, m: Marks, rec: CoverRecord, waiting: string[], inputs: string, into: MarkSet = this.own): { binds: Draw['binds']; deciding: Deciding | null } | null {
     const k = rec.gen.facts, shown = rec.shown, detail = groundDetail(gpu);
     if (!k || shown.every(s => s <= 0)) return null;
     const missing = notMade(gpu, ['marks', 'reach', 'cover']);
@@ -207,18 +208,14 @@ export class CoverMarks {
     grids.forEach(g => u.ivec4(...g.base));
     const binds: Draw['binds'] = { ...m.land, ...this.fieldBinds(rec), [BIND.cover]: u.buffer, [BIND.kinds]: rec.gen.table, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
     const key = [inputs, rec.gen.id, new Uint32Array(u.buffer).join(), shown.join(), m.rect.join()].join('|');
-    if (into.kept?.key === key && into.kept.detail === detail && into.words[0] === was) return { ...binds, ...into.kept.decided };
+    if (into.kept?.key === key && into.kept.detail === detail && into.words[0] === was) return { binds: { ...binds, ...into.kept.decided }, deciding: null };
     // The marks' four words at once, a texture each, then from them the cells whose marks reach each cell
     // (web/shaders/reach.wgsl).
-    const cellsOf = (p: Pass, name: string, drawn: Draw['binds']) => {
-      for (const g of grids) if (g.cells.rows > 0) p.draw(name, { rect: [0, g.cells.row, g.cells.cols, g.cells.rows], binds: drawn }, false);
-      p.end();
-    };
-    cellsOf(gpu.pass(into.words), 'marks', binds);
-    const decided = { ...binds, ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, into.words[word]])) };
-    cellsOf(gpu.pass(into.reach!), 'reach', decided);
-    into.kept = { key, detail, decided: { ...Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, into.words[word]])), [BIND.marksReach]: into.reach! } };
-    return { ...decided, [BIND.marksReach]: into.reach! };
+    const words = Object.fromEntries(MARK_BINDINGS.map((b, word) => [b, into.words[word]])), decided = { ...binds, ...words };
+    const rects = (pass: 'marks' | 'reach') => grids.filter(g => g.cells.rows > 0).map(g => ({ pass, rect: [0, g.cells.row, g.cells.cols, g.cells.rows] }));
+    const todo = [...rects('marks'), ...rects('reach')], cells = todo.reduce((n, t) => n + t.rect[2] * t.rect[3], 0) / 2;
+    into.kept = null;
+    return { binds: { ...decided, [BIND.marksReach]: into.reach! }, deciding: { cells, left: cells, todo, binds: { marks: binds, reach: decided }, into, kept: { key, detail, decided: { ...words, [BIND.marksReach]: into.reach! } } } };
   }
 
   /** Draw marks `m` in pass `p`, which has the cover's targets (live-pass.ts), as `decided` (what `decide` gave) says. */

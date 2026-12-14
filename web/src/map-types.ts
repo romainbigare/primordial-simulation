@@ -10,12 +10,13 @@ export interface View { x: number; y: number; w: number; h: number; s: number; z
  * canvas it covers (css px: x, y, w, h). */
 export interface MapPicture { w: number; h: number; data: Uint8Array; box: [number, number, number, number] }
 
-/** The plant cover, which the plates draw in their passes: it decides its marks for a plate before its draw (`decide`: where the map's corner is at (`ox`, `oy`)
+/** The plant cover, which the plates draw in their passes: it prepares the decision of its marks for a plate before its draw (`decide`, then `decideSome` a job's cells at a time: where the map's corner is at (`ox`, `oy`)
  * css px, a square takes `s` css px, a css px `d` px of the target and `seen` px of the screen, the view is `W` x `H` css px, of which only the part `clip` of the
  * target is drawn, the ground is read from `page` at `moment` (which gives the time its fire stands at), adding to `waiting` the programs it goes without),
  * draws the marks decided (`drawDecided`), and gives what the ground draws of it (`under`, its bindings, a square taking `s` css px and a css px `seen` px of the screen). */
 export interface GpuLayer {
   decide(gpu: HeldGpu, v: CoverView, waiting: string[]): CoverDecision | null;
+  decideSome(gpu: HeldGpu, d: CoverDecision, limit: number): number;
   drawDecided(p: Pass, d: CoverDecision): void;
   under(rec: CoverRecord): Draw['binds'];
   /** The latest generation of the cover on the card, made where a month was published since (a version begins on it); its number. */

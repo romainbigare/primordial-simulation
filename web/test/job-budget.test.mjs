@@ -23,8 +23,9 @@ test('a job holds what its target time allows at the estimated cost: 100 ms a me
 
 test('a job is never smaller than its work\'s floor', () => {
   const b = steady();
-  for (let k = 0; k < 20; k++) for (const work of ['plate', 'beat', 'animals']) run(b, work, true, 400);
+  for (let k = 0; k < 20; k++) for (const work of ['plate', 'decide', 'beat', 'animals']) run(b, work, true, 400);
   assert.equal(b.units('plate', true), 8 * P.PLATE_SIDE);
+  assert.equal(b.units('decide', true), 1024);
   assert.equal(b.units('beat', true), P.PLATE_SIDE ** 2);
   assert.equal(b.units('animals', true), 65536);
 });

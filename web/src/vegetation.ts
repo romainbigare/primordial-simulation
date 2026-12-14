@@ -13,6 +13,7 @@ import { BOOK } from './cost';
 import type { CellTable } from './cell-table';
 import { cooling } from './style';
 import { CoverMarks, type CoverRecord, MarkSet, Marks } from './textures';
+import { type Deciding, decideSome } from './deciding';
 import { Draw, Gpu, Pass } from './gpu';
 import type { Moment } from './between';
 import type { GpuLayer } from './map-types';
@@ -29,8 +30,8 @@ export const COVER_ALPHA = 0.85;
 /** A view the cover's marks are decided for (`Vegetation.decide`): the map's corner (css px), a square's css px, the target's pixels and the screen's a css px, the
  * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the textures the marks are decided into (a plate's own; none: the cover's), the moment of the world it is drawn at what the plate reads of the cover (`record`) and the generation of the live map's month it reads. */
 export interface CoverView { ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; into?: MarkSet; moment: Moment; cover: CoverRecord; land: number }
-/** The marks `Vegetation.decide` decided: what the draw is of, and the bindings it is drawn with. */
-export interface CoverDecision { marks: Marks; binds: NonNullable<Draw['binds']> }
+/** The marks `Vegetation.decide` prepared: what the draw is of, the bindings it is drawn with, and the cells still to decide (null: all are, kept from the last decision). */
+export interface CoverDecision { marks: Marks; binds: NonNullable<Draw['binds']>; deciding: Deciding | null }
 
 /** The cover of a frame made, with the map it is of. */
 export interface FrameCover { map: { w: number; h: number; cellM: number } | null; read: () => void }
@@ -95,9 +96,12 @@ export class Vegetation implements GpuLayer {
     if (x1 <= x0 || y1 <= y0) return null;
     const fire = { ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frameOf(ox * d, oy * d, mpp / d, mpp / seen), [W * d, H * d], v.moment.share) };
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(v.page.depth), land: { ...laws, ...fire }, felling: this.land!.felling.on };
-    const binds = this.marks.decide(gpu, marks, v.cover, waiting, [this.land!.contents(v.moment, v.land), this.fire.contents(v.moment), this.trails.contents(v.moment.share)].join('|'), v.into);
-    return binds ? { marks, binds } : null;
+    const decided = this.marks.decide(gpu, marks, v.cover, waiting, [this.land!.contents(v.moment, v.land), this.fire.contents(v.moment), this.trails.contents(v.moment.share)].join('|'), v.into);
+    return decided ? { marks, binds: decided.binds, deciding: decided.deciding } : null;
   }
+
+  /** Decide up to `limit` cells of the marks `decision` holds (deciding.ts `decideSome`). The cells decided. */
+  decideSome(gpu: Gpu, decision: CoverDecision, limit: number): number { return decision.deciding ? decideSome(gpu, decision.deciding, limit) : 0; }
 
   /** Draw the marks `decision` made in pass `p`, which has the targets of the cover (live-pass.ts `cover`). */
   drawDecided(p: Pass, decision: CoverDecision): void { this.marks.draw(p, decision.marks, decision.binds); }
