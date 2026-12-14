@@ -52,6 +52,8 @@ export function treesIn(st: MapState, shape: Shape): TreeStand[] {
   const decision = layer.decide(gpu, view, waiting);
   const cells = queryMarks.cells[STANDS];
   if (!decision || waiting.length || !cells || cells.cols * cells.rows === 0) return [];
+  // The query is asked once, at the moment a tool acts: its marks are decided whole before they are read (no budget: a tool's act waits for nothing).
+  layer.decideSome(gpu, decision, Infinity);
   // One row of the target for each cell, its places across.
   const target = gpu.texture('trees', TREE_WORDS * CLUMP_MOST, cells.cols * cells.rows, 'rgba8unorm', 1, 1, true);
   const pass = gpu.pass(target);
