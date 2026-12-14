@@ -61,20 +61,6 @@ test('the copies of a globe show a plate once each, and the screen is covered ac
   assert.ok(P.cellsInView(g, at390, cells[0].at.depth).length < cells.length, 'a plate in both copies is one plate');
 });
 
-test('the reach of a plate: the levels coarser than the depth shown less one, or the octaves the screen must grow to touch it; none finer or past the ring of its depth', () => {
-  const lv = P.levelsAt(g, S * 2), view = P.cellsInView(g, sc, lv.fine)[0];
-  assert.equal(P.reach(g, sc, view), 0);
-  assert.equal(P.reach(g, sc, P.parentOf(view)), 0, 'a parent shows well');
-  assert.equal(P.reach(g, sc, P.parentOf(P.parentOf(view))), 1);
-  assert.equal(P.reach(g, sc, P.ancestorAt(view, lv.fine - 4)), 3);
-  const [x0, y0, x1] = P.squaresOfPlate(g, view), mid = (sc.w / 2 - sc.copies[0]) / S, beside = Array.from({ length: 12 }, (_, k) => ({ depth: lv.fine, x: view.x + k + 1, y: view.y })).find(p => P.reach(g, sc, p) > 0);
-  assert.ok(beside && P.reach(g, sc, beside) <= P.RING_OCTAVES, 'a plate beside the view is in the ring');
-  assert.ok(Math.abs(P.reach(g, sc, beside) - Math.log2((P.squaresOfPlate(g, beside)[0] - mid) / (sc.w / (2 * S)))) < 1e-9, 'octaves of growth about the middle');
-  assert.equal(P.reach(g, sc, { depth: lv.fine, x: view.x + 40, y: view.y }), Infinity, 'past the ring of the depth shown');
-  assert.equal(P.reach(g, sc, P.cellsInView(g, sc, lv.fine + 1)[0]), Infinity, 'finer than the depth shown');
-  assert.ok(x1 > x0 && y0 >= 0);
-});
-
 test('a cell beside a softer one feathers into its own ancestor of that softness, on that side only', () => {
   const lv = P.levelsAt(g, S * 2), sharp = p => p.depth < lv.fine || p.x % 2 === 0;
   const slotOf = only(sharp), cells = P.feathered(g, P.choose(g, sc, slotOf), slotOf);

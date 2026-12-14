@@ -1,55 +1,41 @@
 // Which plates to draw next, in what order, and how much of one to draw in a job. Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
-import { type Camera } from './gesture';
-import { type Cell, type Screen, activeOf, cellRect, cellsInView, choose, plateInView, reach, screenAt, RING_OCTAVES } from './plate-choice';
-import { type Grid, type PlateAt, ancestorAt, groundUnder, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
+import { type Screen, cellsInView, plateInView } from './plate-choice';
+import { type Grid, type PlateAt, groundUnder, levelsAt } from './plate-grid';
+import { compareKeys, grownScreen, rankKeyOf, wantedPlates } from './plate-rank';
 
 /** Why a plate is wanted, in the order of the queue. */
-export type Why = 'cover' | 'reach' | 'asset';
+export type Why = 'rank' | 'asset';
 /** A plate wanted, whether it is held already (the caller keeps it) and whether the ground it reads is ready
  * (if not, the caller asks for that ground, in this order). */
 export interface Want { at: PlateAt; why: Why; held: boolean; ready: boolean }
 
-/** A cell whose source is this many levels softer than asked is covered before the view is filled: one level softer is
- * what the mix of levels shows well, a coarser one is seen as a blur. */
-const COVER_SOFT_LEAST = 2;
-/** The screen `octaves` larger about its middle. */
-export function grownScreen(g: Grid, sc: Screen, octaves: number): Screen {
-  const k = 2 ** octaves, cam: Camera = sc.cam;
-  return screenAt(g, sc, { ...cam, ox: cam.ox + ((k - 1) * sc.w) / 2, oy: cam.oy + ((k - 1) * sc.h) / 2 }, sc.w * k, sc.h * k);
+/** The plates `plates` in the order of their rank (plate-rank.ts), a plate with none (not wanted) last, `held` naming the plates resident. */
+function inRankOrder(g: Grid, sc: Screen, held: (p: PlateAt) => boolean, plates: PlateAt[]): PlateAt[] {
+  const key = rankKeyOf(g, sc, held);
+  return plates.map(at => ({ at, key: key(at) })).sort((a, b) => (a.key && b.key ? compareKeys(a.key, b.key) : +!a.key - +!b.key)).map(w => w.at);
 }
 
-/** The plates a zoom out shows from: each depth under the screen grown by the octaves of the zoom out that shows its plates one level soft (`reach`), and at the least by `RING_OCTAVES`. */
-function reachable(g: Grid, sc: Screen, fine: number): PlateAt[] {
-  const out: PlateAt[] = [];
-  for (let depth = g.meta.depths[0]; depth <= fine; depth++) out.push(...cellsInView(g, grownScreen(g, sc, Math.max(fine - depth - 1, RING_OCTAVES)), depth));
-  return out;
-}
-
-/** The plates wanted, in the order to draw them, the held ones among them, the first `room`: first those a cell of the screen is two or more levels too soft
- * without (their parent, or the root where a cell has no source, nearest the middle first); then the plates of least reach (`reach`: the screen's,
- * the coarser depths a zoom out shows, a ring for a pan), nearest the middle first; then, of the plates `stale`, those in view, then the rest.
+/** The plates wanted, in the order to draw them, the held ones among them, the first `room`: the plates of the screen the camera is going to in the order of their rank (plate-rank.ts); then, of the plates `stale`, those in view, then the rest.
  * `has`: whether a plate is resident (one of `stale`, is wanted though resident: it is drawn again); `ready`: whether the ground it reads is. */
 export function wants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, ready: (p: PlateAt) => boolean, stale: PlateAt[], room: number): Want[] {
-  const out: Want[] = [], seen = new Set<number>(), middle = { x: sc.w / 2, y: sc.h / 2 }, gone = new Set(stale.map(at => keyOf(at.depth, at.x, at.y)));
+  const out: Want[] = [], seen = new Set<number>(), gone = new Set(stale.map(at => keyOf(at.depth, at.x, at.y)));
   const add = (at: PlateAt, why: Why) => {
     const key = keyOf(at.depth, at.x, at.y), held = has(at) && !gone.has(key);
     if (seen.has(key) || out.length >= room) return;
     seen.add(key);
     out.push({ at, why, held, ready: held || ready(at) });
   };
-  const lv = levelsAt(g, sc.cam.s * sc.dpr);
-  coverWants(g, sc, has, middle).forEach(at => add(at, 'cover'));
-  reachable(g, sc, lv.fine).map(at => ({ at, far: reach(g, sc, at), near: distance(g, sc, at) })).sort((a, b) => a.far - b.far || a.near - b.near).forEach(w => add(w.at, 'reach'));
+  inRankOrder(g, sc, has, wantedPlates(g, sc)).forEach(at => add(at, 'rank'));
   [...stale.filter(at => plateInView(g, sc, at)), ...stale.filter(at => !plateInView(g, sc, at))].forEach(at => add(at, 'asset'));
   return out;
 }
 
-/** Whether a plan made for the screen `was.sc` is old for the screen `sc`: the camera or the size changed. */
+/** Whether a plan made for the screen `was.sc` is old for the screen `sc`: the camera, where it is going or the size changed. */
 export function planOld(was: { sc: Screen } | null, sc: Screen): boolean {
   if (!was) return true;
   const a = was.sc;
-  return a.cam.s !== sc.cam.s || a.cam.ox !== sc.cam.ox || a.cam.oy !== sc.cam.oy || a.w !== sc.w || a.h !== sc.h || a.dpr !== sc.dpr;
+  return a.cam.s !== sc.cam.s || a.cam.ox !== sc.cam.ox || a.cam.oy !== sc.cam.oy || a.then.s !== sc.then.s || a.then.ox !== sc.then.ox || a.then.oy !== sc.then.oy || a.w !== sc.w || a.h !== sc.h || a.dpr !== sc.dpr;
 }
 
 /** What `queueFor` reads of the store: `kept`: whether a plate is resident of the version shown; `fresh`: of the version pending (aside, or kept and not behind it); `ready`; `stale`: the plates of the
@@ -59,20 +45,20 @@ export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt
 export interface Queued { want: Want; aside: boolean }
 
 /** The plates to draw, in the order: plates are drawn only of the newest version. With none pending, the plates of the version shown (`wants`), drawn in place. With one pending, only its plates, drawn aside: first its mirror (the
- * places the screen shown reads, nearest first by reach), which lets it show; then what the screen is to be, as `wants` orders it (the cover, the reach). The version shown draws nothing new, not even the places that come into view (they
+ * places the screen shown reads, in the order of rank), which lets it show; then what the screen is to be, as `wants` orders it. The version shown draws nothing new, not even the places that come into view (they
  * show its coarser plates until the pending one is shown), so no plate is ranked against a plate of the other version. The held plates are named, so the caller keeps them. */
 export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
   if (!a.mirror) return wants(g, sc, a.kept, a.ready, a.stale, a.room).map(want => ({ want, aside: false }));
-  const first = a.mirror.map(at => ({ at, far: reach(g, sc, at), near: distance(g, sc, at) })).sort((x, y) => x.far - y.far || x.near - y.near).map(({ at }): Want => {
+  const first = inRankOrder(g, sc, a.fresh, a.mirror).map((at): Want => {
     const held = a.fresh(at);
-    return { at, why: 'reach', held, ready: held || a.ready(at) };
+    return { at, why: 'rank', held, ready: held || a.ready(at) };
   });
   const named = new Set(first.map(w => keyOf(w.at.depth, w.at.x, w.at.y)));
   const rest = wants(g, sc, a.fresh, a.ready, [], a.room).filter(w => !named.has(keyOf(w.at.depth, w.at.x, w.at.y)));
   return [...first, ...rest].map(want => ({ want, aside: true }));
 }
 
-/** The tiles of the ground to ask for, in the order of need, the reach's order again: those under the cells of the screen (the live layer reads them), then those the plates of `queue`
+/** The tiles of the ground to ask for, in the order of need, the rank's order again: those under the cells of the screen (the live layer reads them), then those the plates of `queue`
  * read (`under`: their own and those the tiles of the trees they read are decided over), in its order, then those the view needs one level each way: at the next coarser depth under the screen grown one octave (what a zoom out of an octave shows) and at the next finer depth
  * under the screen shrunk one octave (what a zoom in of an octave shows), each as many tiles as the view's own: last, so that they take the worker's idle time only, and are made before the zoom comes to that depth. */
 export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], under: (w: { at: PlateAt }) => PlateAt[]): PlateAt[] {
@@ -84,24 +70,6 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], unde
     if (depth >= g.meta.depths[0] && depth <= g.top) for (const at of cellsInView(g, grownScreen(g, sc, octaves), depth)) groundUnder(g, at, 0).forEach(add);
   }
   return keys;
-}
-
-/** How far the middle of plate `at` lies from the middle of the screen, in squares (round the seam of a globe, the near way). */
-function distance(g: Grid, sc: Screen, at: PlateAt): number {
-  const [x0, y0, x1, y1] = squaresOfPlate(g, at), s = sc.cam.s, mid = (sc.w / 2 - sc.copies[0]) / s - (x0 + x1) / 2;
-  const dx = sc.wrap ? Math.min(...[-1, 0, 1].map(k => Math.abs(mid + k * g.map.w))) : Math.abs(mid);
-  return Math.hypot(dx, (sc.h / 2 - sc.cam.oy) / s - (y0 + y1) / 2);
-}
-
-/** The plates that cover the cells too soft a source: for a cell with a source, its parent (one level softer than asked is what
- * the mix of levels shows well); for a cell with none, the root, which holds the screen at once. Nearest the middle first. */
-function coverWants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, middle: { x: number; y: number }): PlateAt[] {
-  const soft = choose(g, sc, p => (has(p) ? 0 : null)).filter(cell => activeOf(cell).soft >= COVER_SOFT_LEAST);
-  const centre = (cell: Cell) => { const [x0, y0, x1, y1] = cellRect(g, sc, cell); return Math.hypot((x0 + x1) / 2 - middle.x, (y0 + y1) / 2 - middle.y); };
-  return soft.sort((a, b) => centre(a) - centre(b)).map(cell => {
-    const none = cell.at.depth - activeOf(cell).soft < g.meta.depths[0];
-    return none ? ancestorAt(cell.at, g.meta.depths[0]) : parentOf(cell.at);
-  });
 }
 
 /** The plate in hand (being drawn over several jobs) kept while it is wanted and can be drawn: its version alive and the plate in the

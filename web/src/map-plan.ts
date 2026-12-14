@@ -1,8 +1,9 @@
 // What the map draws next: the screen as the camera puts it (`screenOf`), the plates its versions want in the order to draw them
-// and the ground they need (`planFor`, from plate-queue.ts), and which plate to give up (`plateReach`). A plan
+// and the ground they need (`planFor`, from plate-queue.ts), and which plate to give up (`plateRank`). A plan
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
-import { cellsInView, copiesOf, reach, type Screen } from './plate-choice';
+import { cellsInView, copiesOf, type Screen } from './plate-choice';
+import { rankOf } from './plate-rank';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-season';
 import { choose } from './plate-choice';
@@ -16,8 +17,8 @@ import { plateReads } from './plate-draw';
 import { GROUND_STEP, type MapState } from './map-state';
 import { MOST_PX_PER_M } from './map-camera';
 
-/** The reach of the plates of the base: below every reach, the floor a jump falls back to, given up last. */
-const BASE_REACH = -1;
+/** The rank of the plates of the base: below every rank, the floor a jump falls back to, given up last. */
+const BASE_RANK = -1;
 
 /** The plan: the screen, the plates to draw in order (each of a version alive, drawn aside where it is of the version pending), the places the plates the screen reads stand at (the version pending never takes their slots), and what it was made for. */
 export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; reads: Set<number> }
@@ -27,7 +28,7 @@ export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boo
 export function screenOf(st: MapState, g: Grid): Screen {
   const wrap = st.globe !== null && !st.fitted;
   const cam: Camera = { ...st.cam }, w = st.cv.clientWidth, h = st.cv.clientHeight;
-  return { cam, w, h, dpr: st.drawnDpr(), copies: copiesOf(g, cam, w, wrap), wrap };
+  return { cam, then: st.motion.ahead(cam, w, h), w, h, dpr: st.drawnDpr(), copies: copiesOf(g, cam, w, wrap), wrap };
 }
 
 /** The metres a tape's map reads the plates' grid by: a map has no ground tiles, so its plates are of a grid whose coarsest depth
@@ -100,8 +101,8 @@ export function screenPage(st: MapState, g: Grid, sc: Screen): Page {
   return st.land!.tiles.pageFor(depth, under);
 }
 
-/** The reach of a plate for the store to give up the one of most: `reach` from the screen `sc`, and below every reach the plates of the base. */
-export function plateReach(g: Grid, sc: Screen): (p: PlateAt) => number { return p => (isBase(g, p) ? BASE_REACH : reach(g, sc, p)); }
+/** The rank of a plate for the store to give up the one of most: its rank (plate-rank.ts `rankOf`) for the screen `sc`, `held` naming the plates resident, and below every rank the plates of the base. */
+export function plateRank(g: Grid, sc: Screen, held: (p: PlateAt) => boolean): (p: PlateAt) => number { const rank = rankOf(g, sc, held); return p => (isBase(g, p) ? BASE_RANK : rank(p)); }
 
 /** Whether the plan says the plate at `p` is one the version pending is to hold, or the screen reads for it: never given up for another plate. */
 export function reads(plan: Plan): (p: PlateAt) => boolean { return p => plan.reads.has(placeKey(p)); }

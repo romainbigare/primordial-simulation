@@ -41,9 +41,6 @@ export function texelM(g: Grid, depth: number): number { return (squaresOf(g.met
 /** The plate one depth coarser that holds `p`. */
 export function parentOf(p: PlateAt): PlateAt { return { depth: p.depth - 1, x: p.x >> 1, y: p.y >> 1 }; }
 
-/** The plate of `depth` (not finer than `p`) that holds `p`. */
-export function ancestorAt(p: PlateAt, depth: number): PlateAt { const up = p.depth - depth; return { depth, x: p.x >> up, y: p.y >> up }; }
-
 /** Whether `p` is of the depths that are never dropped. */
 export function isBase(g: Grid, p: PlateAt): boolean { return p.depth < g.meta.depths[0] + BASE_DEPTHS; }
 

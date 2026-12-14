@@ -16,6 +16,7 @@ import { Ticks } from './ticks';
 import { type Grid, type Squares } from './plate-grid';
 import { PlateStore } from './plate-store';
 import { JobBudget } from './job-budget';
+import { CameraMotion } from './camera-motion';
 import { Stage } from './month-stage';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
@@ -121,6 +122,8 @@ export class MapState {
   /** The screen composed from them (made with the grid), and what a job costs the card. */
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
+  /** Where the camera is going: it is seen once a frame (map-frame.ts `draw`), and the screens made of it carry the camera a moment on (`Screen.then`). */
+  readonly motion = new CameraMotion();
   /** The month's frame being made in steps, before it is published (month-stage.ts). */
   readonly month = new Stage();
   /** The versions of the world the plates are of (map-version.ts). */

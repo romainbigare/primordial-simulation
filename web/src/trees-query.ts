@@ -9,7 +9,7 @@ import { detailReady } from './detail';
 import { groundTiles, levelsAt, type Squares } from './plate-grid';
 import { behindSquares, momentOf } from './map-version';
 import { screenOf } from './map-plan';
-import { squaresReach } from './plate-choice';
+import { squaresRank } from './plate-rank';
 import { cellsOver, tileSquares } from './tree-tiles';
 import { type CoverView } from './vegetation';
 import { BIND, CLUMP_MOST, STANDS, TREE_WORDS } from './layout';
@@ -46,7 +46,7 @@ export function treesIn(st: MapState, shape: Shape): TreeStand[] {
   const sc = screenOf(st, grid), view: CoverView = {
     ox: -west / QUERY_M_PX, oy: -north / QUERY_M_PX, s, d: 1, seen: QUERY_M_PX / QUERY_SEEN_M_PX, W: Math.ceil((east - west) / QUERY_M_PX), H: Math.ceil((south - north) / QUERY_M_PX),
     page: land.tiles.pageFor(under[0].depth, rect), moment: momentOf(version), cover, land: version.land,
-    trees: { grid, version: version.id, aside: false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), reachOf: t => squaresReach(grid, sc, tileSquares(grid, t), 0) },
+    trees: { grid, version: version.id, aside: false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), rankOf: t => squaresRank(grid, sc, tileSquares(grid, t)) },
   };
   const waiting: string[] = [];
   const decision = layer.prepare(gpu, view, waiting);

@@ -19,6 +19,8 @@ const BASE_PLATES = 21;
 /** A frame of the fake renderer, ms. */
 const FRAME_MS = 1000 / 60;
 const key = p => P.keyOf(p.depth, p.x, p.y);
+/** A plate ranks below this where the screen lacks a level at its place (plate-rank.ts: the levels lacking come first in a rank, 32 steps each). */
+const RANK_URGENT = 32 * 32;
 
 /** One run of a scenario at `mp` megapixels a frame the renderer finishes, on a map of `size` squares. */
 class Run {
@@ -29,9 +31,10 @@ class Run {
     this.busy = new Set();
     this.store = new P.PlateStore(SLOTS);
     this.budget = new P.JobBudget();
+    this.motion = new P.CameraMotion();
     this.ground = new Map(); this.job = null; this.cur = null; this.lastMove = -1e9;
     this.plan = null; this.planDue = true; this.groundReadyAt = 0;
-    this.violations = []; this.rec = []; this.veil = 0; this.jobs = 0; 
+    this.violations = []; this.rec = []; this.veil = 0; this.jobs = 0; this.sharp = false; this.mpSharp = 0; this.mpAll = 0;
   }
 
   groundReady(t) { return t.depth < this.g.meta.depths[0] + P.BASE_DEPTHS || (this.ground.has(P.keyOf(t.depth, t.x, t.y)) && this.ground.get(P.keyOf(t.depth, t.x, t.y)) + GROUND_FRAMES <= this.frame); }
@@ -41,7 +44,8 @@ class Run {
 
   screenOf(pose) {
     const cam = { s: pose.s, ox: pose.w / 2 - pose.cx * pose.s, oy: pose.h / 2 - pose.cy * pose.s };
-    return { cam, w: pose.w, h: pose.h, dpr: DRAWN_DPR, copies: P.copiesOf(this.g, cam, pose.w, this.globe), wrap: this.globe };
+    this.motion.note((this.frame + 1) * FRAME_MS, cam, pose.w, pose.h, this.globe ? this.g.map.w : 0);
+    return { cam, then: this.motion.ahead(cam, pose.w, pose.h), w: pose.w, h: pose.h, dpr: DRAWN_DPR, copies: P.copiesOf(this.g, cam, pose.w, this.globe), wrap: this.globe };
   }
 
   /** The frame: the job that finished lands, a version begins as soon as a season is due and none is pending, the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
@@ -95,6 +99,7 @@ class Run {
       }
     }
     const area = soft.reduce((a, b) => a + b, 0);
+    this.sharp = soft[0] >= area * (1 - NO_AREA);
     if (record) this.rec.push({ frame: this.frame, soft: soft.map(a => a / area), rest: this.resting, pending: this.pending !== null, behind: this.arrived - this.shownAt });
   }
 
@@ -122,8 +127,8 @@ class Run {
       if (!this.cur) {
         const w = queue.shift();
         if (!w) break;
-        const slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : P.reach(g, sc, p)), w.aside, p => this.plan.reads.has(key(p)));
-        if (slot === null) { if (!w.aside && P.reach(g, sc, w.at) === 0) this.fail(`every slot holds a plate of less reach (a plate of the screen, ${w.at.depth}/${w.at.x}/${w.at.y}; held ${store.counts().held})`); break; }
+        const rank = P.rankOf(g, sc, p => store.best(p) !== null), slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : rank(p)), w.aside, p => this.plan.reads.has(key(p)));
+        if (slot === null) { if (!w.aside && rank(w.at) < RANK_URGENT) this.fail(`every slot holds a plate of less rank (a plate of the screen, ${w.at.depth}/${w.at.x}/${w.at.y}; held ${store.counts().held})`); break; }
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.at));
       }
@@ -132,6 +137,7 @@ class Run {
       if (this.cur.rows === P.PLATE_SIDE) { done.push([this.cur.version, this.cur.slot, this.cur.at]); this.cur = null; }
     }
     if (used === 0) return;
+    this.mpAll += used / 1e6; if (this.sharp) this.mpSharp += used / 1e6;
     const cost = this.budget.sent('plate', used, moving);
     this.job = { cost, sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(used / (this.mp * 1e6))), done };
     this.jobs++;
@@ -164,7 +170,7 @@ function summary(run, sc) {
     worst: Math.max(...rec.map(deepest)), peak2: Math.max(...rec.map(over2)), mean2: moving.reduce((a, r) => a + over2(r), 0) / Math.max(moving.length, 1),
     begun: run.begun, shown: run.shown, pending: run.pending, mostSlots: run.mostSlots, fadeFrames: run.fadeFrames, fadeMoving: run.fadeMoving,
     frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).filter(r => !r.pending).map(over2)), softPending: rec.filter(r => r.pending && over2(r) > NO_AREA).length,
-    settleS: settled < 0 ? Infinity : settled / FPS, evicted: run.store.counts().evicted, rec,
+    settleS: settled < 0 ? Infinity : settled / FPS, totalMp: run.mpAll, sharpMp: run.mpSharp, evicted: run.store.counts().evicted, rec,
   };
 }
 

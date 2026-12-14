@@ -16,8 +16,9 @@ import { behind, momentOf } from './map-version';
 import { waterLive } from './map-clock';
 import { keptCells } from './map-compose';
 import { BEAT_EARLY } from './ticks';
-import { type Plan, plateReach, reads } from './map-plan';
-import { type Screen, squaresReach } from './plate-choice';
+import { type Plan, plateRank, reads } from './map-plan';
+import { type Screen } from './plate-choice';
+import { squaresRank } from './plate-rank';
 import { tileSquares } from './tree-tiles';
 
 /** What a job holds: plates (the cells of a plate's marks to decide, then its rows), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, or a read. */
@@ -123,7 +124,7 @@ function readJob(st: MapState, gpu: HeldGpu): boolean {
   return st.windowAsk !== null && readWindow(st, gpu);
 }
 
-/** The plate of the plan to work on: the plate in hand, or the next of the plan's order that is ready, given a slot of the store. Null where none is wanted (nothing wanted is ready, or every slot holds a plate of less reach). */
+/** The plate of the plan to work on: the plate in hand, or the next of the plan's order that is ready, given a slot of the store. Null where none is wanted (nothing wanted is ready, or every slot holds a plate of less rank). */
 function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   const was = st.drawing;
   st.drawing = inHand(was, plan.queue, st.versions.alive());
@@ -131,7 +132,7 @@ function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   if (st.drawing) return st.drawing;
   const w = plan.queue.find(q => !q.held && q.ready);
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside, reads(plan));
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, reads(plan));
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));
@@ -150,7 +151,7 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
     if (!d) break;
     if (!d.begun) {
       const version = st.versions.of(d.version)!;
-      if (!startPlate(ps, gpu, d, momentOf(version), version, t => squaresReach(ps.grid, plan.sc, tileSquares(ps.grid, t), 0))) break;
+      if (!startPlate(ps, gpu, d, momentOf(version), version, t => squaresRank(ps.grid, plan.sc, tileSquares(ps.grid, t)))) break;
     }
     if (!d.decided) {
       const done = decidePlate(ps, gpu, d, left / cellPx);

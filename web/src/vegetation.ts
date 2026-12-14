@@ -36,10 +36,10 @@ export const COVER_ALPHA = 0.85;
 
 /** A view the cover's marks are drawn for (`Vegetation.prepare`): the map's corner (css px), a square's css px, the target's pixels and the screen's a css px, the
  * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the moment of the world it is drawn at, what the plate reads of the cover (`record`), the generation of the live map's
- * month it reads, and the plates' grid with the version the plate is of: whether a tile made for a version is behind it (`behind`, map-plan.ts), and the reach of a tile (what is given up from the slots first). */
+ * month it reads, and the plates' grid with the version the plate is of: whether a tile made for a version is behind it (`behind`, map-plan.ts), and the rank of a tile (what is given up from the slots first). */
 export interface CoverView {
   ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; moment: Moment; cover: CoverRecord; land: number;
-  trees: { grid: Grid; version: number; aside: boolean; behind: (squares: Squares, madeFor: number) => boolean; reachOf: (t: TileAt) => number };
+  trees: { grid: Grid; version: number; aside: boolean; behind: (squares: Squares, madeFor: number) => boolean; rankOf: (t: TileAt) => number };
 }
 /** The marks `Vegetation.prepare` prepared: what the draw is of, the bindings it is drawn with, and the rectangles of the trees' tiles still to decide for it (`Decide`; none where they all are). */
 export interface CoverDraw { marks: Marks; binds: NonNullable<Draw['binds']>; todo: Decide[] }
@@ -131,7 +131,7 @@ export class Vegetation implements GpuLayer {
       const [cx, cy] = this.cellRange(l, [marks.at[0], marks.at[1]], [marks.at[0] + size[0], marks.at[1] + size[1]], marks.seenMpp);
       return { cx, cy, tiles: tilesOf(l, cx, cy, mapCells(g, l)) };
     });
-    const keep = new Set(reads.flatMap(r => r?.tiles.map(placeKey) ?? [])), reachOf = (t: TileAt) => (keep.has(placeKey(t)) ? -Infinity : v.trees.reachOf(t));
+    const keep = new Set(reads.flatMap(r => r?.tiles.map(placeKey) ?? [])), rankOf = (t: TileAt) => (keep.has(placeKey(t)) ? -Infinity : v.trees.rankOf(t));
     const felled = k.felled || land.felling.on, table: number[][] = [], todo: Decide[] = [], atlas = this.tiles.atlas(gpu);
     const words = Object.fromEntries([BIND.marksKind, BIND.marksShows, BIND.marksSnow, BIND.marksBox].map((b, w) => [b, atlas.words[w]]));
     for (const read of reads) {
@@ -139,7 +139,7 @@ export class Vegetation implements GpuLayer {
       const first = [Math.min(...read.tiles.map(t => t.x)), Math.min(...read.tiles.map(t => t.y))], slots = [-1, -1, -1, -1];
       let bits = 0;
       for (const t of read.tiles) {
-        const slot = this.tiles.slot(t, v.trees.version, was => v.trees.behind(tileSquares(g, t), this.tiles.store.slot(was)!.version), reachOf, felled, v.trees.aside ? v.trees.reachOf : null);
+        const slot = this.tiles.slot(t, v.trees.version, was => v.trees.behind(tileSquares(g, t), this.tiles.store.slot(was)!.version), rankOf, felled, v.trees.aside ? v.trees.rankOf : null);
         if (slot === null) { waiting.push('trees slot'); return null; }
         const n = (t.y - first[1]) * 2 + (t.x - first[0]);
         if (n > 3) throw new Error('a draw reads more than two tiles of the trees across');

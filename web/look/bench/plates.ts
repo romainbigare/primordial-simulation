@@ -41,7 +41,8 @@ class BenchPlates implements BenchLive {
   /** The camera at index `k` on a map `px` css px a side at `dpr` device px a css px. */
   private screenOf(k: number, px: number, dpr: number): Screen {
     const c = this.script[k], s = c.s;
-    return { cam: { s, ox: px / 2 - c.centre[0] * s, oy: px / 2 - c.centre[1] * s }, w: px, h: px, dpr, copies: [px / 2 - c.centre[0] * s], wrap: false };
+    const cam = { s, ox: px / 2 - c.centre[0] * s, oy: px / 2 - c.centre[1] * s };
+    return { cam, then: cam, w: px, h: px, dpr, copies: [px / 2 - c.centre[0] * s], wrap: false };
   }
 
   frame(f: LiveFrame): LiveNeed {

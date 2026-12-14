@@ -12,7 +12,6 @@ test('a plate covers the squares of the ground tile with its key, and its parent
   const p = { depth: d0 + 5, x: 21, y: 6 }, up = P.parentOf(p), [a, b, c, d] = P.squaresOfPlate(g, p), [e, f, h, i] = P.squaresOfPlate(g, up);
   assert.deepEqual(up, { depth: d0 + 4, x: 10, y: 3 });
   assert.ok(e <= a && f <= b && h >= c && i >= d);
-  assert.deepEqual(P.ancestorAt(p, d0 + 1), { depth: d0 + 1, x: 1, y: 0 });
   assert.equal(P.texelM(g, d0 + 1), P.texelM(g, d0) / 2);
 });
 
