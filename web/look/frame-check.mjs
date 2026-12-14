@@ -9,7 +9,7 @@
 // stale cell) is in the frame and not in the view. It shares with the map the plate store and the program that draws cells, so it cannot see
 // a plate whose own picture is wrong. Every `every`-th composed frame, at the end of the frame's draw, the frame is blitted down first.
 // What the mix of two depths adds is blur, which a mean over a small pixel does not see. The view holds each cell at one depth, so the check compares only
-// the cells whose neighbours are held at the same depth, at rest: beside a plate that is missing the map's field softens a cell on purpose (the focus field's rules are tested in
+// the cells whose neighbours are held at the same depth and whose whole place the map's field holds at that depth (`FLAT_LEVEL`), moving or at rest: beside a plate that is missing, or a level not come to, the map's field softens a cell on purpose (the focus field's rules are tested in
 // web/test/plate-focus.test.mjs, and its smoothness by the no-pop measure below). A small pixel is wrong where a channel of it lies outside the
 // range of the other picture's 3 x 3 pixels round it by more than `PIXEL_DIFF` (of 255), and the other way too (an edge placed a small
 // pixel apart is no fault). A frame is wrong where more than `PLATE_SHARE` of one finest plate's share of the screen is wrong pixels:
@@ -21,6 +21,10 @@
 
 /** The numbers the check and its report share. */
 export const CHECK = {
+  /** A cell of the view is compared where the map's field holds the cell's whole place at the view's depth, to within this many levels (the view is a field of one level). */
+  FLAT_LEVEL: 0.001,
+  /** The no-pop reads open at a time (each holds a small picture on the card until it is copied out). */
+  POP_OPEN: 8,
   /** The longest side of the small pictures compared, px (the canvas is halved till it is this or less). */
   LONG_SIDE: 160,
   /** A small pixel is wrong where a channel of it is this far (of 255) outside the range of the other picture's 3 x 3 pixels round it, and the other's outside this one's (above the step between neighbouring levels, 1 to 2 in the mean). */
@@ -124,7 +128,9 @@ export function frameCheck(map, K) {
     }
     const flat = { cols: 2 * FIELD_SUB, rows: 2 * FIELD_SUB, n: depth, levels: new Float32Array(4 * FIELD_SUB * FIELD_SUB).fill(depth), stamp: depth };
     const same = (c, dx, dy) => held.get((c.at.x + dx) + ',' + (c.at.y + dy)) === undefined || held.get((c.at.x + dx) + ',' + (c.at.y + dy)) === held.get(c.at.x + ',' + c.at.y);
-    const rects = cells.filter(c => [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => same(c, dx, dy)))).map(c => cellRect(grid, sc, { at: c.at, copy: 0 }).map(v => v * small));
+    const shown = new Map((st.sharp.field?.cells ?? []).map(c => [c.at.depth + ',' + c.at.x + ',' + c.at.y + ',' + c.copy, c]));
+    const atDepth = c => { const f = shown.get(depth + ',' + c.at.x + ',' + c.at.y + ',0'); return !!f && st.sharp.field.n === depth && [0, 0.25, 0.5, 0.75, 1].every(ty => [0, 0.25, 0.5, 0.75, 1].every(tx => Math.abs(levelAt(st.sharp.field, f, tx, ty) - depth) < K.FLAT_LEVEL)); };
+    const rects = cells.filter(c => atDepth(c) && [-1, 0, 1].every(dy => [-1, 0, 1].every(dx => same(c, dx, dy)))).map(c => cellRect(grid, sc, { at: c.at, copy: 0 }).map(v => v * small));
     return { cells, side, field: { n: depth, cells, lattice: flat }, rects };
   };
 
@@ -140,7 +146,7 @@ export function frameCheck(map, K) {
     const g = st.gpu, grid = st.grid, v = st.versions, shown = v.shown;
     if (boot.up || !g || !grid || !shown || !st.compose || !st.arrays || !st.dirty) return;
     pop();
-    if (!out.every || st.composed === seen || st.composed % out.every || st.sharp.moving()) return;
+    if (!out.every || st.composed === seen || st.composed % out.every) return;
     seen = st.composed; // a composed frame is looked at at the submit that ends its draw, or not at all (a later submit of the next frame finds the canvas not yet drawn)
     const sc = screenOf(st, grid);
     if (sc.wrap || busy) return;
@@ -166,11 +172,11 @@ export function frameCheck(map, K) {
   };
 
   /** The no-pop measure: the plates the map composes now (its own cells and field, the version shown and, in a fade, the one fading in), made small and read back, against those of the frame before
-   * when the camera has not moved: the most a channel of a small pixel changed (of 255). Called at the end of a frame's draw (`sample`), at every composed frame while `out.pop` is on. */
-  const popped = { last: null, busy: false, seen: -1, samples: [] };
+   * when the camera has not moved: the most a channel of a small pixel changed (of 255). Called at the end of a frame's draw (`sample`), at every composed frame while `out.pop` is on: each frame's read is asked at once (a read keeps the picture of its own frame, gpu-webgl2.ts `read`), up to `POP_OPEN` at a time, so the pairs are the composed frames that follow each other, not those a read was free for. */
+  const popped = { last: null, open: 0, seen: -1, samples: [] };
   const pop = () => {
     const g = st.gpu, grid = st.grid, v = st.versions;
-    if (!out.pop || popped.busy || st.composed === popped.seen) return;
+    if (!out.pop || popped.open >= K.POP_OPEN || st.composed === popped.seen) return;
     popped.seen = st.composed;
     const sc = screenOf(st, grid);
     if (sc.wrap) return;
@@ -180,17 +186,17 @@ export function frameCheck(map, K) {
     r.compose.screen(g, st.arrays.colour, viewOf(p => st.store.best(p)), sc, 1, r.platesWhole);
     if (v.fading()) r.compose.screen(g, st.arrays.colour, viewOf(p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), r.platesWhole);
     halve(gl, r.plates, r.platesWhole.inner.fb, W, H, false);
-    popped.busy = true;
+    popped.open++;
     const cam = [sc.cam.s, sc.cam.ox, sc.cam.oy, sc.w, sc.h].join(), at = performance.now(), moving = st.sharp.moving();
     g.read(last.tex).then(now => {
       const before = popped.last;
-      if (before && before.cam === cam && before.data.length === now.length) {
+      if (before && before.cam === cam && before.data.length === now.length && c > before.composed) {
         let most = 0;
         for (let i = 0; i < now.length; i++) if (i % 4 !== 3) most = Math.max(most, Math.abs(now[i] - before.data[i]));
         popped.samples.push({ t: at, composed: c, frames: c - before.composed, most, moving });
       }
-      popped.last = { cam, data: now, composed: c };
-    }).finally(() => { popped.busy = false; });
+      if (!before || c > before.composed) popped.last = { cam, data: now, composed: c };
+    }).finally(() => { popped.open--; });
   };
 
   /** A plate that became whole is compared with its parent, of the same version (the world's month and generation): the plate halved to its parent's texel
