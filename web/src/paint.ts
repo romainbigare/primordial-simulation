@@ -68,9 +68,10 @@ export class Paint {
     out[restAt + 3] = (1 - share) * cover;
   }
 
-  /** The share of the ground its crowns cover that their leaves close (1 where it covers none): a crown that stands bare
-   * is still a crown at its place, seen through. */
-  leafy(): number { return this.bare < 1 ? (1 - this.open) / (1 - this.bare) : 1; }
+  /** The share of the ground its crowns close with their leaves: less than it covers where a crown stands bare, which is
+   * still a crown at its place, seen through. It is a cover, so a blend of squares sums it as it sums their cover and the
+   * share of that cover in leaf is the ratio of the two blends (cover_layers.wgsl `leafy_at`). */
+  leaves(): number { return 1 - this.open; }
 
   /** The share of the ground the layer's shadows fall on: 1 - e^-(the shadows' area per m²) (Poisson-placed plants),
    * so a tall rough canopy is darker than a low one of the same leaves. It is no cover: the ground between the crowns
@@ -113,7 +114,7 @@ export function putField(field: Float32Array, i: number, layer: (l: number, i: n
   sward.put(field, layer(FIELD.sward, i), layer(FIELD.swardFirst, i), layer(FIELD.swardRest, i));
   [...paint, sward].forEach((p, q) => p.putStand(field, [FIELD.tall, FIELD.held, FIELD.need, FIELD.wide].map(f => layer(f, i) + q)));
   paint.forEach((p, l) => { field[layer(FIELD.shade, i) + l] = p.shade(); });
-  [...paint, sward].forEach((p, q) => { field[layer(FIELD.leafy, i) + q] = p.leafy(); });
+  [...paint, sward].forEach((p, q) => { field[layer(FIELD.leaves, i) + q] = p.leaves(); });
   field[layer(FIELD.shade, i) + 3] = Math.min(shed, 1);
   // The flowers: their mean colour times the share of the herbs in flower times the sward's cover, and that share.
   const bloom = flowers.covered / Math.max(sward.covered, 1e-9), cover = 1 - sward.bare;
@@ -122,9 +123,9 @@ export function putField(field: Float32Array, i: number, layer: (l: number, i: n
 }
 
 /** The share of the ground lattice `l`'s crowns close with their leaves in `field` at square `i` (`layer` the place of a
- * layer's texel): the ground they cover, as far as their leaves close it (`FIELD.leafy`). */
+ * layer's texel; `FIELD.leaves`). */
 export function closedBy(field: Float32Array, i: number, layer: (l: number, i: number) => number, l: number): number {
-  return Math.min(field[layer(l, i) + 3], 1) * field[layer(FIELD.leafy, i) + l];
+  return Math.min(field[layer(FIELD.leaves, i) + l], 1);
 }
 
 /** The trees' canopy (the lattice of stands) at point (`x`, `y`), squares, of the field `data` of `w` x `h` squares (its

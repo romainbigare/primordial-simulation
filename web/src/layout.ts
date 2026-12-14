@@ -174,7 +174,7 @@ export const GRAZE_LEVEL = [0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0] as const;
 /** The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`. */
 export const GRAZE_HELD = [10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4] as const;
 /** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */
-export const FIELD = { sward: 3, flowers: 4, swardFirst: 5, standsFirst: 6, tall: 7, held: 8, need: 9, wide: 10, shade: 11, land: 12, swardRest: 13, standsRest: 14, wet: 15, leafy: 16 } as const;
+export const FIELD = { sward: 3, flowers: 4, swardFirst: 5, standsFirst: 6, tall: 7, held: 8, need: 9, wide: 10, shade: 11, land: 12, swardRest: 13, standsRest: 14, wet: 15, leaves: 16 } as const;
 /** The layers of one patch's field of the cover. */
 export const FIELD_LAYERS = 17;
 /** The first of the three layers of where a cell's other patches lie. */

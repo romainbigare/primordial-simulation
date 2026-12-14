@@ -286,6 +286,14 @@ fn field_at(at: vec2f, l: i32) -> vec4f {
   return with_patch(on_land(field_tap(uv, l), land_plain), l);
 }
 
+// The share of the cover of each lattice and of the sward (`leafy_at(at)[l]`, the sward's fourth) that its leaves close at
+// `at`: the ground their leaves close (`LEAVES_LAYER`) over the ground they cover, each blended as `field_at` blends it,
+// so the share of a blend of squares is its leaves' over its cover, not a blend of their shares. 1 where none covers.
+fn leafy_at(at: vec2f) -> vec4f {
+  let cover = vec4f(field_at(at, 0).a, field_at(at, 1).a, field_at(at, 2).a, field_at(at, SWARD_LAYER).a);
+  return select(vec4f(1.0), min(field_at(at, LEAVES_LAYER) / max(cover, vec4f(1e-6)), vec4f(1.0)), cover > vec4f(1e-6));
+}
+
 // The field of lattice l at uv, blended between its texels.
 fn field_tap(uv: vec2f, l: i32) -> vec4f {
   let latest = textureSampleLevel(cover_field_tex, cover_field_sampler, uv, l, 0.0);

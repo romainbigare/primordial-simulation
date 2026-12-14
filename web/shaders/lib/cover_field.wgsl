@@ -21,9 +21,9 @@ fn cover_holds(at: vec2f, e: f32, b: Beneath) -> CoverHolds {
   if (cover_look.sides[STANDS] > 0.0) { trees = field_smooth(at, STANDS) * force_at(at).standing; }
   let crowns = lushed(min(trees.a * hold[STANDS], 1.0), b.lush);
   let crowns_here = clumped(crowned(tc, wide[STANDS], trees.a), crowns, crowns);
-  // How closed each lattice's crowns are with the leaves they bear (`LEAFY_LAYER`), and the trees' crowns that shade the
+  // How closed each lattice's crowns are with the leaves they bear (`leafy_at`), and the trees' crowns that shade the
   // point: as far as they are in leaf.
-  let leafy = field_at(at, LEAFY_LAYER);
+  let leafy = leafy_at(at);
   let shading = crowns_here * leafy[STANDS];
   // The low kinds take the light the trees leave (the cover's light law, laws.md 3: a kind below gets the light of
   // the ground the taller does not hold and what passes its layer): they thin under the crowns that stand at the point
@@ -75,7 +75,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
 // mark.wgsl `decide`), as lush as the ground is (lush.wgsl `lushed`), holding `hold` of its plants there, in clumps `c`
 // in the gaps of the trees, which close `closed` of the ground on their mean (0 for the trees: clumps.wgsl `clumped`),
 // over `dst` (premultiplied): its shadows darken what lies below, its crowns cover their share as far as their leaves
-// close it (`leafy`, `LEAFY_LAYER`: a bare crown is seen through, in its place, and its gloom thins); the trees' in their
+// close it (`leafy`, `leafy_at`: a bare crown is seen through, in its place, and its gloom thins); the trees' in their
 // stands, snowy as the ground under them, their clumps' edges made of crowns (clumps.wgsl `crowned`), their canopy
 // grained by their groups (crowns.wgsl `canopy_grain`), each crown a lit dome over its shadow (crowns.wgsl `specks`, as
 // wide as the marks there, each of its stand's first kind or the rest by its own draw, `stand_share`) from where it

@@ -153,8 +153,8 @@ const SWARD_REST = 13;
 const STANDS_REST = 14;
 // A layer of the cover field. The plants that stand in liquid.
 const WET_LAYER = 15;
-// A layer of the cover field. The share of the ground the plants cover that their leaves close.
-const LEAFY_LAYER = 16;
+// A layer of the cover field. The share of the ground the plants' leaves close.
+const LEAVES_LAYER = 16;
 // The layers of one patch's field of the cover.
 const FIELD_LAYERS = 17;
 // The first of the three layers of where a cell's other patches lie.

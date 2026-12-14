@@ -216,5 +216,5 @@ fn more_marks(want: f32, own: f32) -> f32 {
 fn crowns_over(at: vec2f, c: Clumps, lush: f32) -> f32 {
   let trees = min(field_at(at, STANDS).a, 1.0);
   let crowns = lushed(trees, lush);
-  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees), crowns, crowns) * field_at(at, LEAFY_LAYER)[STANDS];
+  return clumped(crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees), crowns, crowns) * leafy_at(at)[STANDS];
 }

@@ -43,10 +43,10 @@ const LAND_LEAST = 1e-3;
 // Of the sward and of the lattice of stands, what the kinds but the first make (canopy.ts `FIELD`).
 // Of the plants that stand in liquid (canopy.ts `FIELD.wet`): the share of the cover that is of kinds the core stands
 // on the ground under liquid there, the depth they stand in (down to their line), m, and the herbs' depth and height, m.
-// Of each lattice and the sward, the share of the ground they cover that their leaves close (canopy.ts `FIELD.leafy`):
-// a lattice's own layer holds the ground its crowns cover as their wood holds them, all year, so its clumps keep their
-// places, near and far; as far as they stand bare its crowns are drawn seen through, and shade less (`cover_field`,
-// `lattice_field`; mark.wgsl `crowns_over`).
+// Of each lattice and the sward, the share of the ground their leaves close (canopy.ts `FIELD.leaves`): a lattice's own
+// layer holds the ground its crowns cover as their wood holds them, all year, so its clumps keep their places, near and
+// far; as far as they stand bare its crowns are drawn seen through, and shade less (`leafy_at`: the share of the cover
+// in leaf, the ratio of the two blends; `cover_field`, `lattice_field`; mark.wgsl `crowns_over`).
 // The patches of a cell's cover (the core's `cover::PATCHES`, laws.md 3): a square's field above is its cell's first
 // patch's, made of that patch's kinds; the field has `FIELD_LAYERS` layers a patch. Then two layers of where its
 // cell's other patches lie (canopy.ts `PLACES`: where the edit that made each lay, the core's `Patch::foot`: a circle

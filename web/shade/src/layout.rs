@@ -111,7 +111,7 @@ const FIELD_LAYER_NAMES: [(&str, &str, &str); 14] = [
     ("swardRest", "SWARD_REST", "What the sward's kinds but the first make."),
     ("standsRest", "STANDS_REST", "What the stands' kinds but the first make."),
     ("wet", "WET_LAYER", "The plants that stand in liquid."),
-    ("leafy", "LEAFY_LAYER", "The share of the ground the plants cover that their leaves close."),
+    ("leaves", "LEAVES_LAYER", "The share of the ground the plants' leaves close."),
 ];
 
 /// The cover field's layers in numbers: each named layer's place; the layers of one patch's field; where the layers of
