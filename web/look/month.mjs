@@ -23,6 +23,10 @@ export async function month(out, { at, scenes, views, flags, say, s }) {
   const share = +(flags.share ?? 0.5), page = await P.open(s.browser, s.url, 'site', at, { px: flags.px ? +flags.px : 400, scale: +(flags.scale ?? 1), months: 0 });
   const result = { world: at, share, scenes: {}, errors: [] };
   let pass = true;
+  // The device tool's picture check (frame-check.mjs) looks at every composed frame, at rest and in the held fade: it must find none wrong, and some in the fade.
+  await until(page, () => window.__ew.check.warm(), 'the picture check to be made');
+  await page.evaluate(() => { window.__ew.check.on(1); window.__ew.check.take(); });
+  const checked = () => page.evaluate(() => { const s = window.__ew.check.take(); return { frames: s.length, wrong: s.filter(x => x.bad).length, worst: Math.max(0, ...s.map(x => x.share)) }; });
   for (const scene of scenes) for (const mpp of views(scene)) {
     const name = `${scene.name}_${mpp}`, t0 = Date.now();
     await P.look(page, { x: scene.at[0], y: scene.at[1], mpp });
@@ -31,16 +35,19 @@ export async function month(out, { at, scenes, views, flags, say, s }) {
     await page.evaluate(() => window.__ew.live.step(window.__ew.seasonMonths()));
     await until(page, () => window.__ew.fade.fading(), 'the new season to hold what the screen reads');
     await sleep(800);
+    const checkA = await checked();
     const b = (await P.shot(page, join(out, `${name}_fade.png`), { drawn: true })).png;
+    const checkB = await checked();
     const mid = await page.evaluate(() => window.__ew.reads());
     await page.evaluate(() => window.__ew.fade.hold(null));
     const c = (await P.shot(page, join(out, `${name}_next.png`))).png;
     const numbers = await blended(s.lab, a, b, c);
-    result.scenes[name] = { ...numbers, fadeShare: mid.fadeShare, strays: mid.strays, seconds: (Date.now() - t0) / 1000 };
-    const ok = numbers.overShare <= OVER_MOST && numbers.monthsApart >= APART_LEAST && mid.strays === 0 && mid.fading;
+    const checkC = await checked(), frames = checkA.frames + checkB.frames + checkC.frames, wrong = checkA.wrong + checkB.wrong + checkC.wrong;
+    result.scenes[name] = { ...numbers, fadeShare: mid.fadeShare, strays: mid.strays, picture: { frames, wrong, shown: checkA, fade: checkB, next: checkC }, seconds: (Date.now() - t0) / 1000 };
+    const ok = numbers.overShare <= OVER_MOST && numbers.monthsApart >= APART_LEAST && mid.strays === 0 && mid.fading && wrong === 0 && checkB.frames > 0;
     if (!ok) pass = false;
     writeFileSync(join(out, `${name}.png`), await sheet(s.lab, [{ label: `${name} month shown`, png: a }, { label: `fade held at ${share}`, png: b }, { label: 'next month', png: c }], 3));
-    say(`${name}: fade at ${mid.fadeShare}, strays ${mid.strays}; the fade differs from the mean of the two months by at most ${numbers.most}/255, ${numbers.overShare}% of pixels over 2/255; the months differ by ${numbers.monthsApart}/255 a pixel: ${ok ? 'ok' : 'FAIL'}`);
+    say(`${name}: fade at ${mid.fadeShare}, strays ${mid.strays}; the fade differs from the mean of the two months by at most ${numbers.most}/255, ${numbers.overShare}% of pixels over 2/255; the picture check saw ${checkA.frames + checkB.frames + checkC.frames} frames, ${wrong} wrong; the months differ by ${numbers.monthsApart}/255 a pixel: ${ok ? 'ok' : 'FAIL'}`);
   }
   result.errors = page.errors;
   result.pass = pass && page.errors.length === 0;

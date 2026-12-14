@@ -128,8 +128,8 @@ export function frameCheck(map, K) {
     halve(gl, r.frame, null, W, H, true);
     let side = 0;
     const cellsOf = slotOf => { const w = plateView(grid, sc, slotOf); side = w.side; return st.arrays.litCells(w.cells); }, kept = p => st.store.best(p);
-    if (v.fading()) r.compose.screen(g, st.arrays.colour, cellsOf(kept), sc, 1, r.whole);
-    r.compose.screen(g, st.arrays.colour, cellsOf(v.fading() ? p => freshSlot(st, grid, p) : kept), sc, v.faded(performance.now()), r.whole);
+    r.compose.screen(g, st.arrays.colour, cellsOf(kept), sc, 1, r.whole);
+    if (v.fading()) r.compose.screen(g, st.arrays.colour, cellsOf(p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), r.whole);
     halve(gl, r.view, r.whole.inner.fb, W, H, false);
     busy = true;
     const at = performance.now(), c = st.composed, plate = side * sc.cam.s, limit = K.PLATE_SHARE * Math.min(plate * plate / (sc.w * sc.h), 1);
