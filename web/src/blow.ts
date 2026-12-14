@@ -9,6 +9,7 @@
 import { Airborne } from './airborne';
 import type { BlowAsk, BlowBody, BlowPorts, Shape, Victim } from './blow-types';
 import { flightOf, landingOf, lightnessOf, TURNS_ANIMAL, TURNS_TREE } from './blow-flight';
+import { SURFACE_M } from './layout';
 import { seedOf, unit } from './seed';
 import type { Point } from './stroke';
 import { throwOf } from './swipe';
@@ -90,9 +91,9 @@ export class Blow {
   }
 
   /** A fingertip sweeps from `at` (squares) along `way` (a unit vector, east and south) when the swipe is let go at `nowS` (s); the
-   * swipe's speed, css px a second, says how far it throws. */
-  flick(stroke: number, seed: number, nowS: number, at: Point, way: Point, pxPerS: number): void {
-    const throwM = throwOf(pxPerS), sweepM = SWEEP_SHARE * throwM, sq = this.hooks.squareM();
+   * swipe's speed on the ground, m a second, says how far it throws. */
+  flick(stroke: number, seed: number, nowS: number, at: Point, way: Point, mPerS: number): void {
+    const throwM = throwOf(mPerS), sweepM = SWEEP_SHARE * throwM, sq = this.hooks.squareM();
     this.events.add({ kind: 'gust', stroke, at, t0S: nowS, lifeS: GUST_LIFE_S, size: FINGER_M, seed, a: Math.atan2(way[1], way[0]), b: sweepM, c: throwM });
     this.hooks.ports().flee([at[0] * sq + (way[0] * sweepM) / 2, at[1] * sq + (way[1] * sweepM) / 2], sweepM / 2 + FLEE_FINGER_M, nowS);
     this.air.launch({ is: 'finger', stroke, seed, at, way, throwM }, nowS + GUST_LEAD_S);
@@ -112,7 +113,9 @@ export class Blow {
     const ports = this.hooks.ports(), victims = ports.reach(shape, t);
     ports.slay(victims, t, m.stroke);
     ports.lay(victims.map((v, i) => this.crushed(v, m.stroke, seedOf(m.seed, i))));
-    this.hooks.strike({ kind: 'stomp', at: m.at, turn: m.turn, lengthM, widthM, depthM: PRINT_DEPTH_SHARE * lengthM, seed: m.seed, victims: victims.map(v => ({ cell: v.cell, group: v.group, members: 1, lies: null })), to: null });
+    const ask: BlowAsk = { kind: 'stomp', at: m.at, turn: m.turn, lengthM, widthM, depthM: PRINT_DEPTH_SHARE * lengthM, seed: m.seed, victims: victims.map(v => ({ cell: v.cell, group: v.group, members: 1, lies: null })), to: null };
+    ports.name(m.stroke, ask);
+    this.hooks.strike(ask);
     this.events.add({ kind: 'clods', stroke: m.stroke, at: m.at, t0S: t, lifeS: CLODS_BASE_S + CLODS_PER_M_S * lengthM, size: widthM / 2, seed: m.seed, a: m.turn, b: lengthM / 2, c: 0 });
   }
 
@@ -127,7 +130,8 @@ export class Blow {
     const sq = this.hooks.squareM(), sweepM = SWEEP_SHARE * m.throwM;
     const from: Point = [m.at[0] * sq, m.at[1] * sq];
     const shape: Shape = { x: from[0] + (m.way[0] * sweepM) / 2, y: from[1] + (m.way[1] * sweepM) / 2, turn: Math.atan2(m.way[1], m.way[0]), lengthM: sweepM + FINGER_M, widthM: FINGER_M };
-    const ports = this.hooks.ports(), victims = ports.reach(shape, t), trees = ports.trees(shape);
+    // (Only the plants that stand tall fly whole; the lower ones are torn up with the ground, in the soil and leaves it throws, and the core's scrape takes them.)
+    const ports = this.hooks.ports(), victims = ports.reach(shape, t), trees = ports.trees(shape).filter(tr => tr.heightM > SURFACE_M);
     ports.slay(victims, t, m.stroke);
     const along = (x: number, y: number) => Math.min(Math.max(((x - from[0]) * m.way[0] + (y - from[1]) * m.way[1]) / Math.max(sweepM, 1e-6), 0), 1);
     /** The thing number `k` standing at (`x`, `y`) m, `lenM` long, is thrown: where it lands, and when it leaves (the wind reaches it as it runs along the strip). */
@@ -147,10 +151,12 @@ export class Blow {
     });
     ports.lay(bodies);
     const heap: Point = [(from[0] + m.way[0] * m.throwM * 0.78) / sq, (from[1] + m.way[1] * m.throwM * 0.78) / sq];
-    this.hooks.strike({
+    const ask: BlowAsk = {
       kind: 'flick', at: [shape.x / sq, shape.y / sq], turn: shape.turn, lengthM: shape.lengthM, widthM: FINGER_M, depthM: SCRAPE_DEPTH_M, seed: m.seed,
       victims: victims.map((v, i) => ({ cell: v.cell, group: v.group, members: 1, lies: [dead[i].to[0] / sq, dead[i].to[1] / sq] as Point })), to: trees.length ? heap : null,
-    });
+    };
+    ports.name(m.stroke, ask);
+    this.hooks.strike(ask);
     this.events.add({ kind: 'clods', stroke: m.stroke, at: [shape.x / sq, shape.y / sq], t0S: t, lifeS: GUST_LIFE_S, size: FINGER_M / 2, seed: m.seed, a: shape.turn, b: sweepM / 2, c: m.throwM });
     const wetOf = (b: BlowBody) => b.sinks;
     // (A body that falls in water makes a splash, whatever its size; on land only the large ones thud.)

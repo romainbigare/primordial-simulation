@@ -85,6 +85,7 @@ pub fn numbers() -> Vec<(&'static str, Number)> {
         ("NOT_LOW_M", Number::Real(crate::stands::NOT_LOW_M)),
         ("ASHORE_RADII", Number::Real(pcore::edit::ASHORE_RADII)),
         ("FULL_SHARE", Number::Real(pcore::edit::FULL_SHARE)),
+        ("SURFACE_M", Number::Real(pcore::Physics::default().surface_m)),
         ("GRAVITY", Number::Real(pcore::Config::default().gravity)),
     ]
 }

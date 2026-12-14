@@ -13,7 +13,7 @@ test('a swipe is the way and speed of the last 150 ms, and a still hand is none'
   assert.equal(swipeOf([[0, 0, 0], [50, 0, 100]], 500), null);
 });
 
-test('the throw grows evenly with the speed between its least and its most', () => {
+test('the throw grows with the speed on the ground between its least and its most', () => {
   assert.equal(throwOf(0), THROW_LEAST_M);
   assert.equal(throwOf(1e6), THROW_MOST_M);
   assert.ok(throwOf(1000) > THROW_LEAST_M && throwOf(1000) < THROW_MOST_M);
