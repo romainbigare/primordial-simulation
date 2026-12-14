@@ -141,6 +141,14 @@ export const DUST_PUFFS = 6;
 export const COVER_LATTICES = 3;
 /** The lattice of the trees' stands (lattices.ts). */
 export const STANDS = 2;
+/** The cells a block of a tree tile has a side: the least that holds the cells a mark's pixel looks at past its own (lattices.ts `FELL_REACH`, `ROWS_MOST`, one more for a pixel's size), so a tile's blocks about a block decide all it reads (tree-tiles.ts). */
+export const BLOCK_CELLS = 20;
+/** The blocks a tree tile has a side, its own, a block of cells about them more on each side (lib/cells.wgsl `TILE_CELLS`, tree-tiles.ts). */
+export const TILE_BLOCKS = 13;
+/** The texels a slot of the atlas of the tree tiles has a side: the tile's blocks and a block more on each side, `(TILE_BLOCKS + 2) x BLOCK_CELLS` (checked where the atlas is made). */
+export const TILE_TEXELS = 300;
+/** The slots of the atlas of the tree tiles across it (lib/cells.wgsl `tile_holding`, tree-tiles.ts). */
+export const TREE_COLS = 6;
 /** The most plants a mark draws as its clump (lib/models.wgsl `model_fit`, `clump_one`; the trees' query reads that many places a mark). */
 export const CLUMP_MOST = 6.0;
 /** The numbers the trees' query writes of a plant: its sprite, foot, height, crown and leaf colour (lib/trees_query.wgsl, trees-query.ts). */

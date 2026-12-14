@@ -21,36 +21,31 @@ export function kinds(page, [x, y]) {
 /** A mark's place among its kind's groups is kept in this many steps a group (lib/mark_kinds.wgsl `PLACE_STEPS`). */
 const PLACE_STEPS = 16;
 
-/** The marks the page decided for its last draw, read back from the GPU (the first of the marks' textures,
- * lib/cells.wgsl `mark_word`: one more than the mark's code, 0 for none): of each, its lattice and cell (fixed in the
- * world), its square, its kind's slot (a label the kind keeps while it lives) and its group, as `l x y square slot group`
- * keys. The cells' rows are laid out as textures.ts `prepare` lays them. */
+/** The marks the page holds in its trees' tiles, those of the version last decided, read back from the GPU (the first of the atlas' textures,
+ * lib/cells.wgsl `mark_word`: one more than the mark's code, 0 for none): of each, its lattice and cell (fixed in the world), its square, its kind's
+ * slot (a label the kind keeps while it lives) and its group, as `l x y square slot group` keys. Of each tile only the blocks decided count, and
+ * only the cells of the tile itself (not the ring of the blocks about it, which another tile holds). */
 export function marks(page) {
   return page.evaluate(async PLACE_STEPS => {
-    const e = window.__ew, cm = e.vegetation.marks, k = cm.kinds, d = e.vegetation.drawn, L = e.lattices;
-    if (!k || !d || !cm.decided) return [];
-    const shown = cm.shown(d.seenMpp), size = [d.rect[2] * d.mpp, d.rect[3] * d.mpp];
-    let row = 0;
-    const grids = L.LATTICES.map((a, l) => {
-      const g = [d.at[0] / a, d.at[1] / a], frac = g.map(v => v - Math.floor(v));
-      const rows = Math.min(Math.max(Math.ceil((L.STAND * k.tallest[l]) / a) - L.REACH[l], 0), L.ROWS_MOST);
-      const span = (c, n) => (shown[l] > 0 ? Math.floor(frac[c] + size[c] / a) + 1 + 2 * L.markMargin(l, k.felled) + L.MARK_SPARE + n : 0);
-      const cells = { cols: span(0, 0), rows: span(1, rows), row };
-      row += cells.rows;
-      return { base: g.map(Math.floor), cells, margin: L.markMargin(l, k.felled) };
-    });
-    const t = cm.marksTex[0], words = await e.map.st.gpu.read(t), P = k.planes, n = k.w;
-    const texel = (plane, i) => 4 * ((((plane % L.PLANES_DOWN) * k.h + Math.floor(i / n)) * k.cols + Math.floor(plane / L.PLANES_DOWN)) * n + (i % n));
+    const e = window.__ew, cm = e.vegetation.marks, k = cm.kinds, tt = e.vegetation.tiles, L = e.lattices, N = L.TILE_BLOCKS + 2, B = L.BLOCK_CELLS;
+    if (!k || !tt.made) return [];
+    const slots = [...Array(tt.held.length).keys()].filter(i => tt.held[i] && tt.store.slot(i)), last = Math.max(...slots.map(i => tt.store.slot(i).version));
+    const t = tt.made.words[0], words = await e.map.st.gpu.read(t), P = k.planes;
+    const texel = (plane, i) => 4 * ((((plane % L.PLANES_DOWN) * k.h + Math.floor(i / k.w)) * k.cols + Math.floor(plane / L.PLANES_DOWN)) * k.w + (i % k.w));
     const out = [];
-    grids.forEach((g, l) => {
-      for (let y = 0; y < g.cells.rows; y++) for (let x = 0; x < g.cells.cols; x++) {
-        const o = 4 * ((g.cells.row + y) * t.w + x), word = (words[o] | (words[o + 1] << 8) | (words[o + 2] << 16) | (words[o + 3] << 24)) >>> 0;
-        if (!word) continue;
-        const c = word - 1, step = c % (L.GROUPS * PLACE_STEPS), kd = Math.floor(c / (L.GROUPS * PLACE_STEPS));
-        const kind = kd % P.kinds, sq = Math.floor(kd / P.kinds), slot = k.table[texel(P.label + (kind >> 2), sq) + (kind & 3)];
-        out.push(`${l} ${g.base[0] + x - g.margin} ${g.base[1] + y - g.margin} ${sq} ${slot} ${Math.floor(step / PLACE_STEPS)}`);
+    for (const i of slots.filter(i => tt.store.slot(i).version === last)) {
+      const at = tt.store.slot(i).at, [ox, oy] = tt.origin(i), flags = tt.held[i].marks;
+      for (let by = 1; by < N - 1; by++) for (let bx = 1; bx < N - 1; bx++) {
+        if (!flags[by * N + bx]) continue;
+        for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) {
+          const o = 4 * ((oy + by * B + y) * t.w + ox + bx * B + x), word = (words[o] | (words[o + 1] << 8) | (words[o + 2] << 16) | (words[o + 3] << 24)) >>> 0;
+          if (!word) continue;
+          const c = word - 1, step = c % (L.GROUPS * PLACE_STEPS), kd = Math.floor(c / (L.GROUPS * PLACE_STEPS));
+          const kind = kd % P.kinds, sq = Math.floor(kd / P.kinds), slot = k.table[texel(P.label + (kind >> 2), sq) + (kind & 3)];
+          out.push(`${at.depth} ${at.x * L.TILE_CELLS + (bx - 1) * B + x} ${at.y * L.TILE_CELLS + (by - 1) * B + y} ${sq} ${slot} ${Math.floor(step / PLACE_STEPS)}`);
+        }
       }
-    });
+    }
     return out;
   }, PLACE_STEPS);
 }

@@ -6,7 +6,6 @@ import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import type { Cell } from './plate-choice';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
-import { MarkSet } from './textures';
 
 /** Layers of the plates' colour array (a plate each, 258 x 258 texels of 4 bytes: 0.27 MB a layer), the plates' own and those that hold plates lit at the real time. A phone holds 256, 68 MB: the plates in view (72 at
  * most on a tall screen), the ancestors of those, the base that stays, and room for a pan; WebGL2 guarantees 256 layers to an array, so a screen with
@@ -27,8 +26,6 @@ export class PlateArrays {
   readonly motionB: Texture;
   /** The two targets the water's numbers of a plate with no moving water are written to, and nothing reads (the live map is drawn into three targets always). */
   readonly sink: { of: Texture; layer: number }[];
-  /** The textures the marks of the plate being drawn are decided into, one set for each copy of the map in it (a plate's marks are its own: no other decision can take them away). */
-  readonly marks: MarkSet[] = [];
   private readonly treesOf: SideMap;
   private readonly waterOf: SideMap;
   private readonly litOf: SideMap;
@@ -69,9 +66,6 @@ export class PlateArrays {
   /** Slot `slot` gives its lit layer back (the beat could not draw it).  */
   dropLit(slot: number): void { this.litOf.release(slot); }
 
-  /** The marks' textures for copy `copy` of the map in the plate being drawn. */
-  marksOf(copy: number): MarkSet { return (this.marks[copy] ??= new MarkSet()); }
-
   /** The trees' layer of slot `slot`, taken for its plate drawn at `frame`. */
   takeTrees(slot: number, frame: number): number { return this.treesOf.take(slot, frame); }
 
@@ -97,5 +91,5 @@ export class PlateArrays {
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.litOf.clear(); }
 
   /** The arrays are let go. */
-  drop(gpu: Gpu): void { this.marks.forEach(m => m.drop(gpu)); [this.colour, this.trees, this.motionA, this.motionB, this.sink[0].of].forEach(t => gpu.drop(t)); }
+  drop(gpu: Gpu): void { [this.colour, this.trees, this.motionA, this.motionB, this.sink[0].of].forEach(t => gpu.drop(t)); }
 }

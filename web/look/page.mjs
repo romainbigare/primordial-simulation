@@ -49,7 +49,7 @@ const groundWhy = () => {
   const sc = screenOf(st, g), reachOf = plateReach(g, sc), key = t => keyOf(t.depth, t.x, t.y);
   const view = new Set(cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine).flatMap(at => groundUnder(g, at, 0).map(key)));
   const need = new Map();
-  for (const w of st.plan?.queue ?? []) for (const t of groundUnder(g, w.at, MARKS_REACH_M)) need.set(key(t), Math.min(need.get(key(t)) ?? Infinity, reachOf(w.at)));
+  for (const w of st.plan?.queue ?? []) for (const t of plateGround(g, w.at)) need.set(key(t), Math.min(need.get(key(t)) ?? Infinity, reachOf(w.at)));
   const band = r => (r === undefined ? 'none' : r === Infinity ? 'out' : r < 0 ? 'base' : r === 0 ? '0' : r <= 1 ? '0-1' : r <= 3 ? '1-3' : '3+');
   const lacking = {}, at = [], depths = {};
   tiles.demanded.forEach((t, i) => { if (tiles.has(t)) return; const k = view.has(key(t)) ? 'view' : 'plates reach ' + band(need.get(key(t))); lacking[k] = (lacking[k] ?? 0) + 1; at.push(i); depths[t.depth] = (depths[t.depth] ?? 0) + 1; });
@@ -60,7 +60,7 @@ window.__ew = { groundWhy, reachNow: () => { const st = map.st; return st.grid ?
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),
-  lattices: { LATTICES, REACH, STAND, ROWS_MOST, markMargin, MARK_SPARE, PLANES_DOWN, GROUPS },
+  lattices: { LATTICES, REACH, STAND, ROWS_MOST, PLANES_DOWN, GROUPS, TILE_CELLS, TILE_BLOCKS, BLOCK_CELLS },
   layout: { K, TABLE_ROW, CAUSE_CODE },
   composed: () => map.st.composed,
   booting: () => boot.up,

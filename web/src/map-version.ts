@@ -8,7 +8,8 @@
 // source of it at most one level too soft. A refresh begins only where the view rests, and one at a time: the months that came meanwhile are
 // skipped to the latest (a version is made of the generations published when it begins). A look comes in at once, with no fade.
 import { between, type Moment } from './between';
-import { type Squares } from './plate-grid';
+import { type Grid, type Squares, overlaps, squaresOfPlate } from './plate-grid';
+import type { Slot } from './plate-store';
 
 /** The fade a month's refresh comes in over the plates kept by, ms. */
 export const SWAP_FADE_MS = 220;
@@ -88,3 +89,10 @@ export function flowShareOf(v: Version): number { return v.frames === between.fr
 /** The moment a plate of `v` is drawn at, whenever it is drawn: its generations at their end state, the flows at `flowShareOf`, its fire at the scene time it began at. So two plates of
  * one version show one month, whatever frames came between their draws. */
 export function momentOf(v: Version): Moment { return between.plate(flowShareOf(v), v.fireMs); }
+
+/** Whether the plate in slot `s` is of a month before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map): it is to be drawn again. */
+export function behind(g: Grid, s: Slot, v: Version): boolean { return behindSquares(squaresOfPlate(g, s.at), s.version, v); }
+
+/** Whether what was made for version `madeFor` over `squares` (a plate, or a tile of the trees) is of a month before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map). */
+export function behindSquares(squares: Squares, madeFor: number, v: Version): boolean { return madeFor < (v.box !== null && overlaps(squares, v.box) ? v.id : v.base); }
+
