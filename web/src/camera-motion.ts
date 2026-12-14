@@ -6,7 +6,7 @@ import type { Camera } from './gesture';
 export const MOTION_WINDOW_MS = 100;
 /** How far ahead the camera is predicted, ms: about the time a screenful of plates takes the phone to draw, so what is drawn first is what the screen then shows. */
 export const LOOKAHEAD_MS = 400;
-/** A zoom faster than this, octaves a second, passes through its levels: it asks for the parents of the level it is at and the level it settles at (`fastZoom`). */
+/** A zoom out faster than this, octaves a second, passes through its levels: it asks for the parents of the level it is at and the level it settles at (`fastZoom`). */
 export const FAST_ZOOM_OCTAVES_S = 1;
 /** A zoom of this many octaves a second, and a pan of this many screens a second, each takes a job's target (`pace`) most of the way, 63%, from the target at rest to the target while the view moves. */
 export const PACE_ZOOM_OCTAVES_S = 1;
@@ -36,13 +36,13 @@ export class CameraMotion {
     return { dx: last.x - first.x, dy: last.y - first.y, dz: last.z - first.z, ms: last.t - first.t };
   }
 
-  /** The camera `LOOKAHEAD_MS` on, if it goes on at the speed of the last `MOTION_WINDOW_MS` (`cam` of a screen `w` by `h`). */
+  /** The camera `LOOKAHEAD_MS` on, if it goes on at the speed of the last `MOTION_WINDOW_MS` (`cam` of a screen `w` by `h`). A zoom in is not looked ahead: the prediction never asks for detail the screen has not reached. */
   ahead(cam: Camera, w: number, h: number): Camera {
     const c = this.change();
     if (!c) return cam;
     const k = LOOKAHEAD_MS / c.ms, most = AHEAD_SCREENS_MOST;
     const dx = within(c.dx * k, (most * w) / cam.s), dy = within(c.dy * k, (most * h) / cam.s);
-    const s = cam.s * 2 ** (c.dz * k), cx = (w / 2 - cam.ox) / cam.s + dx, cy = (h / 2 - cam.oy) / cam.s + dy;
+    const s = cam.s * 2 ** (Math.min(c.dz, 0) * k), cx = (w / 2 - cam.ox) / cam.s + dx, cy = (h / 2 - cam.oy) / cam.s + dy;
     return { s, ox: w / 2 - cx * s, oy: h / 2 - cy * s };
   }
 
@@ -59,5 +59,5 @@ export class CameraMotion {
 /** `v` within `±most`. */
 function within(v: number, most: number): number { return Math.min(Math.max(v, -most), most); }
 
-/** Whether the camera `cam` is predicted to be at `then` by a zoom faster than `FAST_ZOOM_OCTAVES_S`. */
-export function fastZoom(cam: Camera, then: Camera): boolean { return Math.abs(Math.log2(then.s / cam.s)) > (FAST_ZOOM_OCTAVES_S * LOOKAHEAD_MS) / 1000; }
+/** Whether the camera `cam` is predicted to be at `then` by a zoom out faster than `FAST_ZOOM_OCTAVES_S`. */
+export function fastZoom(cam: Camera, then: Camera): boolean { return Math.log2(cam.s / then.s) > (FAST_ZOOM_OCTAVES_S * LOOKAHEAD_MS) / 1000; }

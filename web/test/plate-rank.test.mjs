@@ -70,13 +70,17 @@ test('the prediction ahead of a pan: a plate where the camera is going ranks bef
   assert.ok(nears.every(n => n >= 0 && n < 1));
 });
 
-test('a fast zoom passes through its levels: it asks for the level it settles at and its parent, and none between', () => {
-  const k = 2 ** 5, sc = going(moved(0, 0, k)), settle = P.levelsAt(g, S * k * 2).fine;
+test('a fast zoom out passes through its levels: it asks for the level it settles at and its parent, and none between; a zoom in is not looked ahead', () => {
+  const k = 2 ** -5, sc = going(moved(0, 0, k)), settle = P.levelsAt(g, S * k * 2).fine;
   assert.equal(P.fastZoom(sc.cam, sc.then), true);
   const depths = new Set(P.wantedPlates(g, sc).map(p => p.depth));
   assert.ok(depths.has(settle) && depths.has(settle - 1));
-  for (let d = fine - 1; d < settle - 1; d++) assert.ok(!depths.has(d), `depth ${d} is passed through`);
-  assert.ok(!P.fastZoom(rest.cam, going(moved(0, 0, 1.2)).then), 'a slow zoom is not fast');
+  assert.ok(!depths.has(fine) && !depths.has(fine - 1), 'the levels it passes through are not asked');
+  assert.ok(!P.fastZoom(rest.cam, going(moved(0, 0, 1 / 1.2)).then), 'a slow zoom out is not fast');
+  const m = new P.CameraMotion(), at = t => ({ s: S * 2 ** (t / 100), ox: 195 - 10 * S * 2 ** (t / 100), oy: 422 - 10 * S * 2 ** (t / 100) });
+  for (let t = 0; t <= 100; t += 20) m.note(t, at(t), 390, 844, 0);
+  assert.equal(m.ahead(at(100), 390, 844).s, at(100).s, 'a zoom in keeps its scale: no detail the screen has not reached');
+  assert.ok(!P.fastZoom(at(100), m.ahead(at(100), 390, 844)));
 });
 
 test('the rank of the tiles of the trees is the nearness to where the camera is going, none beyond the places swept', () => {

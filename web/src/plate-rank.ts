@@ -33,7 +33,7 @@ export function sweptScreen(g: Grid, sc: Screen): Screen {
 interface Region { depth: number; at: Screen }
 
 /** The places wanted, and at what depth. The camera's own: the depth it shows and its parent, over the places it sweeps; each coarser depth over those grown by the octaves of the zoom out that shows it one level soft (a
- * parent shows well); and the depth where the scale it goes to settles, over the screen it goes to. A fast zoom passes through its levels and asks for none of them: only the depths coarser than its parent's, and the
+ * parent shows well); and the depth where the scale it goes to settles, over the screen it goes to. A fast zoom out passes through its levels and asks for none of them: only the depths coarser than its parent's, and the
  * level it settles at and its parent, over the screen it goes to. */
 function regionsOf(g: Grid, sc: Screen): Region[] {
   const fine = levelsAt(g, sc.cam.s * sc.dpr).fine, settle = levelsAt(g, sc.then.s * sc.dpr).fine, fast = fastZoom(sc.cam, sc.then), out: Region[] = [];
