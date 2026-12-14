@@ -170,11 +170,12 @@ export class WalkSource implements LiveSource, SpriteHost {
   }
 
   /** The members within `radiusM` m of `at` (m from the map's corner) run away from it from real time `tS` for a few seconds, then stand and watch and
-   * walk back to their timetable (the chase's flee, walk-chases.ts). */
-  flee(at: V2, radiusM: number, tS: number): void {
+   * walk back to their timetable (the chase's flee, walk-chases.ts); the members `spared` (named dead by a tool, `slay`) do not run. */
+  flee(at: V2, radiusM: number, tS: number, spared: readonly Victim[]): void {
     const table = this.walk(tS), land = this.landOf();
     if (!table || !land) return;
-    const runners = [...standing(this.listed ?? [], at, radiusM, this.chases, tS)].sort((a, b) => Math.hypot(a.x - at[0], a.y - at[1]) - Math.hypot(b.x - at[0], b.y - at[1]));
+    const named = (g: WalkGroup, rank: number) => spared.some(v => v.sx === g.spec.sx && v.sy === g.spec.sy && v.rank === rank && table.table.bySquare.get(g.square)?.some(s => s.row === g.slot && s.cell === v.cell && s.slot === v.group % HERD_SLOTS && s.root === v.root));
+    const runners = [...standing(this.listed ?? [], at, radiusM, this.chases, tS)].filter(r => !named(r.g, r.rank)).sort((a, b) => Math.hypot(a.x - at[0], a.y - at[1]) - Math.hypot(b.x - at[0], b.y - at[1]));
     const sprint = (g: WalkGroup) => table.table.bySquare.get(g.square)?.find(s => s.row === g.slot)?.sprintMs ?? 0;
     this.chases.flee(runners.map(r => ({ group: r.g, rank: r.rank, sprintMs: sprint(r.g) })).filter(p => p.sprintMs > 0), at, tS, this.nav(land));
     this.version++;

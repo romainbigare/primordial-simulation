@@ -32,6 +32,8 @@ const CALM = 3, SLOW_MS = 60000;
 /** How long a picture of the film shows in the animation, s; the pictures of the months show for `MONTH_SHOWN_S`. */
 const MONTH_SHOWN_S = 1.2;
 /** The moves a swipe is made of. */
+/** A swipe through a herd starts this far west of its middle, m (a close swipe throws only tens of m). */
+const SWIPE_LEAD_M = 6;
 const SWIPE_STEPS = 6;
 
 /** The times (s since the stroke began) of a film's pictures: `n` evenly from `from` to `to`. */
@@ -117,17 +119,17 @@ async function play(s, page, at, scene0, mpp, { times, from, months, pair, aim: 
   await P.reopen(page, `${s.url}/${at}`, 0);
   await page.evaluate(watch);
   let aim = viewOf(scene, mpp, named);
-  // `scene.herd`: the biggest group of animals in view at 1 m a pixel about the scene's place is where the film looks and the stroke is made (the press `scene.at`, its swipe starting 20 m west of its middle).
+  // `scene.herd`: the biggest group of animals in view at 1 m a pixel about the scene's place is where the film looks and the stroke is made (the press `scene.at`: a tap's on its middle, a swipe's starting `SWIPE_LEAD_M` west of it, so the strip crosses it).
   if (scene.herd) {
     await P.look(page, { x: aim[0], y: aim[1], mpp: 1 });
     await P.settle(page);
     await sleep(3000);
-    const found = await page.evaluate(() => {
+    const found = await page.evaluate(lead => {
       const e = window.__ew, sq = e.god.page.squareM(), t = performance.now() / 1000, groups = (e.walkSource.listed ?? []).slice().sort((a, b) => b.census.shown - a.census.shown);
       if (!groups.length) return null;
       const [mx, my] = groups[0].middleAt(t);
-      return { at: [(mx - 20) / sq, my / sq], shown: groups[0].census.shown };
-    });
+      return { at: [(mx - lead) / sq, my / sq], shown: groups[0].census.shown };
+    }, scene.tool === 'flick' ? SWIPE_LEAD_M : 0);
     if (!found) throw new Error(`no animals in view about ${aim}`);
     say(`  herd of ${found.shown} found, pressed at ${found.at.map(v => v.toFixed(3))}`);
     scene = { ...scene, at: found.at };
@@ -210,6 +212,8 @@ async function endStroke(page, say, then = null) {
     await page.evaluate(beat);
     await sleep(250);
   }
+  const lain = await page.evaluate(() => { const c = {}; for (const b of window.__ew.slainSource.bodies()) c[`${b.look}/${b.cause}`] = (c[`${b.look}/${b.cause}`] ?? 0) + 1; return c; });
+  say(`  bodies laid: ${JSON.stringify(lain)}`);
 }
 
 /** God mode is put away, the world's own frame shown: what the film goes on from. */

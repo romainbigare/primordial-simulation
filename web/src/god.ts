@@ -306,10 +306,10 @@ export class God implements RunHost {
   /** `squares` in css px, at the scale the map was last drawn at (1 where it was not). */
   private px(squares: number): number { return squares * (this.view.drawnAt?.[2] ?? 1); }
 
-  /** The hand of stroke `st` is at (`x`, `y`) css px now: the last of its points are kept, for a swipe (swipe.ts). */
+  /** The hand of stroke `st` is at (`x`, `y`) css px now: the last of its points are kept, in m on the ground at the scale the map is drawn at, for a swipe (swipe.ts). */
   private beat(st: Stroke, x: number, y: number): void {
-    const ms = performance.now();
-    st.beats.push([x, y, ms]);
+    const ms = performance.now(), mPerPx = this.page.squareM() / (this.view.drawnAt?.[2] ?? 1);
+    st.beats.push([x * mPerPx, y * mPerPx, ms]);
     while (st.beats.length > 0 && ms - st.beats[0][2] > BEATS_KEPT_MS) st.beats.shift();
   }
 

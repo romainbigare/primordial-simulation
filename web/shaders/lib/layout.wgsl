@@ -19,6 +19,8 @@ const NOT_LOW_M = -10000.0;
 const ASHORE_RADII = 2.6;
 // The core's `FULL_SHARE`.
 const FULL_SHARE = 0.45;
+// The core's `SURFACE_M`.
+const SURFACE_M = 1.8;
 // The core's `GRAVITY`.
 const GRAVITY = 9.81;
 // The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).

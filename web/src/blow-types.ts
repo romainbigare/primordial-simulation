@@ -35,8 +35,10 @@ export interface BlowPorts {
   trees(shape: Shape): TreeStand[];
   /** Make ready what `trees` asks with (its first question takes a card seconds to make a program), when a tool that asks it is picked. */
   warm(): void;
-  /** The members within `radiusM` of `at` (m) run away from it for a few seconds, then go back to their day. */
-  flee(at: [number, number], radiusM: number, tS: number): void;
+  /** Name the mark of the blow of stroke `stroke` at its moment (blow-book.ts): the plates show it at once, the core confirms it. */
+  name(stroke: number, ask: BlowAsk): void;
+  /** The members within `radiusM` of `at` (m) run away from it for a few seconds, then go back to their day, but the `spared` (those named dead). */
+  flee(at: [number, number], radiusM: number, tS: number, spared: Victim[]): void;
   /** The census takes `victims` as dead, at once, at real time `tS`. */
   slay(victims: Victim[], tS: number, stroke: number): void;
   /** The bodies the blow made are laid, at once. */
