@@ -76,15 +76,14 @@ fn shows_at(size: f32, e: f32) -> f32 {
 // `THING_PX.x` (it would be a speck: its colour is its ground's mean), all from `THING_PX.y`.
 const THING_PX = vec2f(4.0, 8.0);
 fn as_thing(size: f32, e: f32) -> f32 { return ease(THING_PX.x * e, THING_PX.y * e, size); }
-// The same rule for a plant's mark (living or dead), from fewer pixels: a crown is a round blot that reads as a plant
-// from a few pixels on, drawn from its model's small levels, so the marks come in over their field (whose specks are
-// the same crowns, cover_field.wgsl `lattice_field`) from farther than a stone does, and little by little over a
-// wide range of zoom, so no step of a zoom shows a change at once (the specks carry a crown's light and own colour
-// before them, crowns.wgsl `SPECK_LOOK_PX`).
-const CROWN_PX = vec2f(2.5, 9.0);
+// The rule for a plant's mark (living or dead), from fewer pixels: a crown is a round blot that reads as a plant from a
+// pixel on, drawn from its model's small levels. A mark is a tree at its own place, so the marks take the place of the
+// field's mean as the crown grows from `CROWN_FIRST_PX` pixels across (layout) to `.y`: none narrower (its place in
+// the field is its cell's mean, cover_field.wgsl `lattice_field`), all from `.y`, and no tree moves at any zoom.
+const CROWN_PX = vec2f(CROWN_FIRST_PX, 3.0);
 fn as_crown(size: f32, e: f32) -> f32 { return ease(CROWN_PX.x * e, CROWN_PX.y * e, size); }
-// Smaller than that, a plant or a stone is still drawn one by one as a speck (cover_field.wgsl `specks`, stone.wgsl
-// `stone_speck`) from `SPECK_PX.x` pixels across, fully from `.y`; under that it melts into its mean.
+// Smaller than a thing's sprite, a stone is still drawn one by one as a speck (stone.wgsl `stone_speck`) and a tuft or a
+// tussock as one (crowns.wgsl `specks`) from `SPECK_PX.x` pixels across, fully from `.y`; under that it melts into its mean.
 const SPECK_PX = vec2f(1.0, 3.0);
 
 // The mix of the page's random words (lowbias32, Wellons 2018): every random number of the shaders is this mix of a

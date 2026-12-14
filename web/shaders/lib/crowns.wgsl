@@ -11,7 +11,7 @@ fn dome_lit(d: vec2f) -> f32 { return dome_lambert(d) - DOME_MEAN; }
 // What a crown's colour is multiplied by at point `d` of it (`dome_lit`).
 fn dome_tone(d: vec2f) -> f32 { return 1.0 + DOME_LIT * dome_lit(d) - DOME_RIM * (min(dot(d, d), 1.0) - 0.5); }
 
-// Things too small to be drawn one by one but a pixel or more across (crowns and dead trees seen from afar) are drawn
+// Things too small to be drawn one by one but a pixel or more across (a sward's tussocks, a burnt plant) are drawn
 // as round specks about `w` m across that cover the share `share` of the ground on the mean: on lattices fixed in the
 // world whose cells are `SPECK_BASE_M` times a power of two (above or below it: a young plant's speck is as small as
 // its crown), each turned its own way (`SPECK_TURN` radians an octave, so no rows line up), each cell as wide as its
@@ -19,16 +19,16 @@ fn dome_tone(d: vec2f) -> f32 { return 1.0 + DOME_LIT * dome_lit(d) - DOME_RIM *
 // as the share asks (past what specks in every cell cover, the rest lies evenly between them); the two lattices whose
 // cells are nearest `w` blended by how near, so a speck's size follows the plants' with no seam. A point reads the four
 // cells nearest it. They melt into their mean, the share evenly, as they shrink from `SPECK_PX`.y to `.x` pixels
-// across (draw.wgsl), and their light and their own colour from `SPECK_LOOK_PX`.y to `.x` (on a speck of a pixel or two they would
+// across (draw.wgsl), and their light from `SPECK_LOOK_PX`.y to `.x` (on a speck of a pixel or two it would
 // read as noise). Of the point: the specks' cover; what their colour is multiplied by (`dome_tone`, 1 between them); and
-// the speck's own draw, even over 0..1 (its kind's, `stand_share`; 0.5 between them), and how far its own colour shows.
+// the speck's own draw, even over 0..1 (0.5 between them).
 // No speck is wider than `SPECK_MOST_M` (a mark is at most 10 m across: lattices.ts `marksOf`): in a draw whose
 // pixels are wider than a speck (draw.wgsl `least_e`) they are skipped.
 const SPECK_BASE_M = 1.0; const SPECK_TURN = 0.9; const SPECK_JITTER = 0.4;
 const SPECK_LOOK_PX = vec2f(1.5, 3.0); const SPECK_MOST_M = 10.0;
-struct Specks { on: f32, tone: f32, own: f32, look: f32 }
+struct Specks { on: f32, tone: f32, own: f32 }
 fn specks(at: vec2f, w: f32, share: f32, e: f32, k: i32) -> Specks {
-  let none = Specks(min(share, 1.0), 1.0, 0.5, 0.0);
+  let none = Specks(min(share, 1.0), 1.0, 0.5);
   if (SPECK_PX.x * least_e() >= SPECK_MOST_M) { return none; }
   let detail = specks_show(w, e);
   if (detail <= 0.0 || share <= 0.0) { return none; }
@@ -40,7 +40,7 @@ fn specks(at: vec2f, w: f32, share: f32, e: f32, k: i32) -> Specks {
   let on = mix(fine.on, coarse.on, f);
   let tone = mix(fine.tone, coarse.tone, f);
   let look = ease(SPECK_LOOK_PX.x * e, SPECK_LOOK_PX.y * e, w);
-  return Specks(mix(min(share, 1.0), on, detail), mix(1.0, tone, look), select(fine.own, coarse.own, f > 0.5), look);
+  return Specks(mix(min(share, 1.0), on, detail), mix(1.0, tone, look), select(fine.own, coarse.own, f > 0.5));
 }
 // How fully specks `w` m across show at `e` m a pixel (`SPECK_PX`).
 fn specks_show(w: f32, e: f32) -> f32 { return ease(SPECK_PX.x * e, SPECK_PX.y * e, w); }
@@ -66,7 +66,7 @@ fn speck_lattice(at_m: vec2f, side: f32, turn: f32, share: f32, e: f32, k: i32) 
   }
   let even = max(share - full, 0.0) / (1.0 - full);
   // (The dome's point turned back to the map's axes, so its light comes from the sun.)
-  return Specks(on + (1.0 - on) * even, mix(1.0, dome_tone(d_on * turned), on), own, 1.0);
+  return Specks(on + (1.0 - on) * even, mix(1.0, dome_tone(d_on * turned), on), own);
 }
 
 // Crowns stand in groups: a closed stand seen from above is a top of round, bumpy blobs of foliage, each a dome lit on

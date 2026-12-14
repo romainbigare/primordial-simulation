@@ -14,7 +14,7 @@ import { groundDetail } from './detail';
 import { between } from './between';
 import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
-import { BIND, PLANES_DOWN, STAND, STANDS } from './layout';
+import { BIND, CROWN_FIRST_PX, PLANES_DOWN, STAND, STANDS } from './layout';
 import { Generations } from './generations';
 
 /** The squares a step of the field's 16-bit floats takes (a square's are a few numbers, a square laid takes many times that). */
@@ -34,9 +34,6 @@ const MARK_BINDINGS = [BIND.marksKind, BIND.marksShows, BIND.marksSnow, BIND.mar
 export const MARKS_REACH_M = Math.max(...LATTICES.map((a, l) => (markMargin(l, true) + MARK_SPARE + ROWS_MOST) * a));
 /** The format of the textures the marks are decided into (a byte a channel: lib/cells.wgsl `mark_word`). */
 const MARKS_FORMAT: Format = 'rgba8unorm';
-/** A mark narrower than this many pixels of the screen is not drawn (lib/draw.wgsl `CROWN_PX`): a lattice none of whose
- * marks is as wide is not drawn as marks. */
-const CROWN_LEAST_PX = 2.5;
 
 /** A draw of the marks: its rectangle of the target, px; the metres a pixel of the target and of the screen (which the
  * detail drawn is chosen by); the world's point at its corner, m; how many times as steep the map reads the tiles'
@@ -159,7 +156,7 @@ export class CoverMarks {
    * things (each shows by its own width, lib/mark.wgsl `decide`), else 0 (none of its marks is drawn); null where the generation is not alive. */
   record(id: number, mpp: number): CoverRecord | null {
     const gen = this.gens.get(id);
-    return gen && { gen, shown: LATTICES.map((_, l) => ((gen.facts?.widest[l] ?? 0) >= CROWN_LEAST_PX * mpp ? 1 : 0)) };
+    return gen && { gen, shown: LATTICES.map((_, l) => ((gen.facts?.widest[l] ?? 0) >= CROWN_FIRST_PX * mpp ? 1 : 0)) };
   }
 
   /** The bindings of cover_field.wgsl on `gpu` for a plate's `record`: the generation's field and how it shows. */

@@ -77,15 +77,12 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
 // over `dst` (premultiplied): its shadows darken what lies below, its crowns cover their share as far as their leaves
 // close it (`leafy`, `leafy_at`: a bare crown is seen through, in its place); the trees' in their
 // stands, snowy as the ground under them, their clumps' edges made of crowns (clumps.wgsl `crowned`), their canopy
-// grained by their groups (crowns.wgsl `canopy_grain`), each crown a lit dome over its shadow (crowns.wgsl `specks`, as
-// wide as the marks there, each of its stand's first kind or the rest by its own draw, `stand_share`) from where it
-// takes a pixel or more; the low plants under `canopy` of the trees' crowns in their shade, as the sward
-// (`SWARD_SHADE`). A lattice no square holds (its side 0, textures.ts) adds nothing. Its shadows fall on the ground
-// among its plants: where the clumps show, none in a gap. A far crown casts its shadow `DOME_SHADOW` of its width
-// south-east (the marks' shadows reach about a crown's width: models.wgsl `cast_of`). As far as its marks show
-// (`unshown` less), its shadows and its crowns are the marks': the picture at any width of the marks is the mix of the
-// field's and the marks', and the field adds nothing under them.
-const DOME_SHADOW = 0.6;
+// grained by their groups (crowns.wgsl `canopy_grain`); the low plants under `canopy` of the trees' crowns in their
+// shade, as the sward (`SWARD_SHADE`). A lattice no square holds (its side 0, textures.ts) adds nothing.
+// The field is the mean of the marks: a plant is drawn one by one, at its own place, by the marks from `CROWN_FIRST_PX`
+// pixels across, so the field draws no crown of its own: its crowns are the mean of the marks over the pixel, and its
+// shadows the CPU's (canopy.ts `Paint`), as the marks' lay them on the mean. As far as its marks show (`unshown`
+// less) the field adds nothing under them.
 // The trees' canopy seen from above is a rough top of crowns in groups (clumps.wgsl `clump_light`), its clumps' rims
 // lit by up to `CANOPY_RIM` within `CANOPY_RIM_CROWNS` crowns' widths of their edge as they face the sun or turn from
 // it; and the ground beyond a clump's edge away from the sun lies in its cast shade, as long as the marks'
@@ -94,12 +91,6 @@ const DOME_SHADOW = 0.6;
 // seedlings casts the shade of a few seedlings), its edge eased over half a crown (it is the edge crowns' shadows) or a
 // pixel.
 const CANOPY_RIM = 0.2; const CANOPY_RIM_CROWNS = 1.5;
-// The bushes and young trees of the low lattices are lit domes over their shadows as the trees' crowns are (`domes`),
-// each lighter or darker by up to `GRAIN_TREE_TONE` by its own draw, as the trees' blobs (crowns.wgsl
-// `canopy_grain`), so a thicket seen between the field and its marks is its plants, the sward and the ground showing
-// between them, not a wash of paint. Noise streams: the trees' from `STANDS_DOME_STREAM`, lattice l's from
-// `LOW_DOME_STREAM` + 6 l (`specks` reads six).
-const STANDS_DOME_STREAM = 83; const LOW_DOME_STREAM = 360;
 fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, hold: f32, leafy: f32, dst: vec4f, clumps: Clumps, closed: f32, canopy: f32) -> vec4f {
   if (cover_look.sides[l] <= 0.0 || f.a <= 0.0) { return dst; }
   let w = wide[l];
@@ -114,18 +105,12 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
   let crowns = clumped(c, mean, near);
   var dark = CROWN_SHADOW * min(field_at(at, SHADE_LAYER)[l] * hold * lush_thick(plain, b.lush), 1.0) * mix(1.0, min(crowns / mean, 1.0), c.shows);
   if (l != STANDS) {
-    let d = domes(at, w, crowns, e, dark, LOW_DOME_STREAM + 6 * l);
-    let own = 1.0 + GRAIN_TREE_TONE * d.s.look * (2.0 * d.s.own - 1.0);
-    let col = f.rgb / f.a * clump_light(c, near) * d.s.tone * own * (1.0 - SWARD_SHADE * min(canopy, 1.0));
-    let share = d.s.on * unshown * leafy;
-    return vec4f(col * share, share) + darkened(dst, min(d.dark, 1.0) * unshown) * (1.0 - share);
+    let col = f.rgb / f.a * clump_light(c, near) * (1.0 - SWARD_SHADE * min(canopy, 1.0));
+    let share = min(crowns, 1.0) * unshown * leafy;
+    return vec4f(col * share, share) + darkened(dst, min(dark, 1.0) * unshown) * (1.0 - share);
   }
   let kinds = stands_of(at, e, f, STANDS, STANDS_FIRST, STANDS_REST, STAND_M);
-  var u = 0.5;
-  var first = kinds.share;
-  if (kinds.shows > 0.0) { u = stand_draw(at, STAND_M); first = stand_share(u, kinds.share); }
-  let grain = canopy_grain(at, w, e);
-  var tone = grain;
+  var tone = canopy_grain(at, w, e);
   if (c.shows > 0.0) {
     let edge = clump_edge(c, near);
     let rim = edge.y * (1.0 - ease(0.0, CANOPY_RIM_CROWNS * w, edge.x));
@@ -135,27 +120,9 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
     dark = max(dark, CROWN_SHADOW * c.shows * shaded * min(max(c.fill, near) / CANOPY_FILL, 1.0) * leafy);
   }
   if (unshown <= 0.0) { return dst; }
-  let d = domes(at, w, crowns, e, dark, STANDS_DOME_STREAM);
-  dark = d.dark;
-  var share = d.s.on;
-  tone *= d.s.tone;
-  first = mix(first, select(0.0, 1.0, stand_pick(u, d.s.own) < kinds.share), d.s.look);
-  let col = mix(stands_colour(kinds, first) * clump_light(c, near) * tone, vec3f(1.0), CANOPY_SNOW * b.snow);
-  share *= unshown * leafy;
-  dark = min(dark, 1.0) * unshown;
-  return vec4f(col * share, share) + darkened(dst, dark) * (1.0 - share);
-}
-// Crowns `w` m across that cover `crowns` of the ground at `at`, seen at `e` m a pixel, whose shadows darken it `dark`
-// on the mean, noise streams from `k`: each a lit dome (crowns.wgsl `specks`) over its own speck laid `DOME_SHADOW` of
-// its width south-east, the shadows as dark on the mean as the field's shade and none darker than a crown's shadow
-// (`CROWN_SHADOW`); specks `SPECK_LEAST_PX` pixels across at least (groups of crowns where one takes less). Where no
-// speck can show, the crowns' share and shade as they are.
-struct Domes { s: Specks, dark: f32 }
-fn domes(at: vec2f, w: f32, crowns: f32, e: f32, dark: f32, k: i32) -> Domes {
-  if (crowns <= 0.0 || SPECK_PX.x * least_e() >= SPECK_MOST_M || SPECK_PX.x * e >= SPECK_MOST_M) { return Domes(Specks(crowns, 1.0, 0.5, 0.0), dark); }
-  let sw = max(w, SPECK_LEAST_PX * e);
-  let laid = specks(at - DOME_SHADOW * sw * vec2f(1.0), sw, crowns, e, k).on;
-  return Domes(specks(at, sw, crowns, e, k), min(dark * laid / max(crowns, 1e-3), CROWN_SHADOW));
+  let col = mix(stands_colour(kinds, kinds.share) * clump_light(c, near) * tone, vec3f(1.0), CANOPY_SNOW * b.snow);
+  let share = min(crowns, 1.0) * unshown * leafy;
+  return vec4f(col * share, share) + darkened(dst, min(dark, 1.0) * unshown) * (1.0 - share);
 }
 // The cover `dst` (premultiplied) under a shadow `dark` deep: what lies below darkened, the shadow's own cover added.
 fn darkened(dst: vec4f, dark: f32) -> vec4f { return vec4f(dst.rgb * (1.0 - dark), dark + dst.a * (1.0 - dark)); }

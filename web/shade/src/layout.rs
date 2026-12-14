@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 54] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 55] = [
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
     ("ROLL_OCTAVES", "The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Whole(4)),
     ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(4)),
@@ -42,6 +42,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 54] = [
     ("STAND", "A plant stands up this share of its height on the map (lib/plant.wgsl).", Number::Real(0.5)),
     ("CLOSED_MOST", "The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`).", Number::Real(0.95)),
     ("TREE_M", "The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts).", Number::Real(3.0)),
+    ("CROWN_FIRST_PX", "The width in pixels from which a lattice's marks are drawn, one by one, in place of the field's mean (lib/draw.wgsl `CROWN_PX`, textures.ts).", Number::Real(2.0)),
     ("CROWN_SHADOW", "The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts).", Number::Real(0.42)),
     ("SURE_PACK", "A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl).", Number::Real(0.5)),
     ("SHED_STEPS", "A kind's shedding in whole steps, packed with its tenderness (lib/mark.wgsl).", Number::Real(8.0)),

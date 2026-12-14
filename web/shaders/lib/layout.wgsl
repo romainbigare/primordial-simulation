@@ -67,6 +67,8 @@ const STAND = 0.5;
 const CLOSED_MOST = 0.95;
 // The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts).
 const TREE_M = 3.0;
+// The width in pixels from which a lattice's marks are drawn, one by one, in place of the field's mean (lib/draw.wgsl `CROWN_PX`, textures.ts).
+const CROWN_FIRST_PX = 2.0;
 // The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts).
 const CROWN_SHADOW = 0.42;
 // A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl).
