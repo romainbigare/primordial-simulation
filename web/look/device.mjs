@@ -196,6 +196,18 @@ function lib() {
     for (let mpp = from; mpp > 0.02; mpp /= 1.005) if (Math.abs(e.levels((st.cellM / mpp) * st.drawnDpr()).mix - mix) < 0.02) return mpp;
     return null;
   };
+  /** The state of the plates now, as plain data (one JSON line in the log of a script's end): the plan's queue by reason and readiness, the slots by kind (kept, aside, whole or half, stale) and version,
+   * the versions shown and pending, the frames, the jobs, the ground tiles kept and waiting, and the screen's touch mode with the ground step it gives. */
+  D.dump = () => {
+    const g = st.grid, tiles = st.land?.tiles, by = {}, tally = {};
+    for (const w of st.plan?.queue ?? []) { const k = `${w.why}:${w.held ? 'held' : w.ready ? 'ready' : 'wait'}`; by[k] = (by[k] ?? 0) + 1; }
+    for (let i = 0; i < st.store.size; i++) { const sl = st.store.slot(i), k = sl ? `${sl.aside ? 'aside' : 'kept'}${sl.whole ? '' : ' half'}${sl.stale ? ' stale' : ''} v${sl.version}` : 'empty'; tally[k] = (tally[k] ?? 0) + 1; }
+    return { touchScreen: matchMedia('(pointer: coarse)').matches, groundStep: g?.groundStep ?? null, depths: g?.meta.depths ?? null, top: g?.top ?? null,
+      queue: by, queued: st.plan?.queue.length ?? 0, store: { size: st.store.size, ...st.store.counts() }, slots: tally,
+      versions: { shown: st.versions.shown?.id ?? null, current: st.versions.current?.id ?? null, pending: st.versions.pending?.id ?? null },
+      frames: st.frames, composed: st.composed, planDue: st.planDue, drawing: !!st.drawing, job: st.job?.kind ?? null, settled: m.settled(), unsettled: m.unsettled(),
+      tiles: tiles && { kept: tiles.kept.size, free: tiles.free.length, demanded: tiles.demanded.length, queue: tiles.queue.length, making: tiles.making.size, lacking: tiles.lacking(), pinned: tiles.pinned.size, workers: tiles.workers.map(w => ({ ready: w.ready, busy: w.busy })) } };
+  };
   D.state = () => ({ settled: m.settled(), coming: st.land?.tiles?.toCome?.() ?? -1, s: st.cam.s, programs: m.programsMade() });
   /** The result as plain data, made in one place: numbers, strings, booleans, arrays and plain objects; an object met twice (two records sharing one place) is copied twice; what else a field holds (a page's object, a cycle: an object
    * inside itself) is left out and its name told in `dropped`. */
@@ -588,6 +600,8 @@ async function main() {
       const res = await waitFor(be, `script ${key} result`, 'return window.__dev.result()', v => !!v, sc.until || early ? sc.ms + 20e3 : 20e3);
       if (sc.play) await be.exec('window.__dev.play(null)');
       if (recording) await be.record.stop().then(b64 => { const mp4 = join(out, `video_${key}.mp4`); writeFileSync(mp4, Buffer.from(b64, 'base64')); videoSheets(out, key, mp4); }, e => log(`the recording of script ${key} was not given: ${String(e.message).slice(0, 160)}`));
+      res.state = await be.exec('return window.__dev.dump()');
+      log(`state at the end of ${key}: ${JSON.stringify(res.state)}`);
       writeFileSync(join(out, `log_${key}.json`), JSON.stringify(res));
       // (The statistics are made from the log's files, `analyse`, so a run can be read again.)
       summary.scripts[key] = { about: sc.about, settledAtStart: settled, clock, pointerEvents: res.sent, months: res.months, worstTimerLateMs: res.late, slowSubmits: res.slow.length ? res.slow : undefined, slowLooks: res.looks.length ? res.looks : undefined, programs: res.programs.length ? res.programs : undefined, longTasks: res.long.length ? res.long : undefined,

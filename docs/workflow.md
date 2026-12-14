@@ -195,6 +195,7 @@ phone's own numbers come from `node web/look/device.mjs --page web/dist/index.ht
 device before and after a change, so the two runs are of one phone. `--analyse DIR` makes the report again from the logs.
 
 The device tool leaves the loading screen to the page, as shipped (the picture tools lift it at once, `EARLY_LIFT` in `page.mjs`), so it tests what the owner sees; the check skips a frame while the screen is up (`boot.up`).
+Each script's log (`log_<script>.json`) ends with `state`, and the run prints it as one line: the plan's queue by reason, the slots by kind and version, the versions shown and pending, the ground tiles kept and waiting, the touch mode and the ground step. It shows what a stall holds.
 
 **The picture check** (`web/look/frame-check.mjs`, in the page's hooks only: the shipped page holds none of it). At every 6th composed
 frame, at the end of its draw, the frame is blitted down by halves to a texture of 160 px or less on its long side, the screen is drawn
