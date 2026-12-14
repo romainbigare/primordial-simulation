@@ -4,21 +4,24 @@
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, reach, type Screen } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate } from './plate-grid';
+import { basePlates, mirrorOf } from './map-month';
+import { choose } from './plate-choice';
+import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
 import { type Want, groundWanted, queueFor } from './plate-queue';
 import type { Slot } from './plate-store';
 import type { Version } from './map-version';
 import { PlateCompose } from './plate-compose';
-import { type Page, across } from './ground-types';
+import type { Page } from './ground-types';
 import { MARKS_REACH_M } from './textures';
 import { GROUND_STEP, type MapState } from './map-state';
-import { MOST_PX_PER_M, moving } from './map-camera';
+import { MOST_PX_PER_M } from './map-camera';
 
 /** The reach of the plates of the base: below every reach, the floor a jump falls back to, given up last. */
 const BASE_REACH = -1;
 
-/** The plan: the screen, the plates to draw in order (each of a version alive, and drawn aside where it is of a refresh), and what it was made for (whether the view rested). */
-export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; rest: boolean }
+/** The plan: the screen, the plates to draw in order (each of a version alive, drawn aside where it is of the version pending), the places the plates the screen reads stand at (the version pending never takes their slots), and what it was made for. */
+export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; reads: Set<number> }
 
 /** The screen as the map's canvas shows it: its camera, size in css px, the drawn pixels a css pixel and the copies of a
  * globe's columns. */
@@ -47,14 +50,15 @@ export function gridFor(st: MapState): void {
 }
 
 /** Whether the plate in slot `s` is of a month before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map): it is to be drawn again. */
-export function behind(g: Grid, s: Slot, v: Version): boolean { return s.version < (v.box !== null && overlaps(squaresOfPlate(g, s.at), v.box) ? v.id : v.base); }
+export function behind(g: Grid, s: Pick<Slot, 'at' | 'version'>, v: Version): boolean { return s.version < (v.box !== null && overlaps(squaresOfPlate(g, s.at), v.box) ? v.id : v.base); }
 
-/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none). */
+/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none, or one a change of the ground made stale). */
 export function freshSlot(st: MapState, g: Grid, p: PlateAt): number | null {
   const { store } = st, pending = st.versions.pending, aside = store.aside(p);
-  if (aside !== null || !pending) return aside;
-  const kept = store.best(p);
-  return kept !== null && !behind(g, store.slot(kept)!, pending) ? kept : null;
+  const slot = aside ?? (pending ? store.best(p) : null);
+  if (slot === null) return null;
+  const s = store.slot(slot)!;
+  return s.stale || (aside === null && behind(g, s, pending!)) ? null : slot;
 }
 
 /** Whether the plate kept at `p` is whole, not stale, and not behind the version shown. */
@@ -63,31 +67,31 @@ export function current(st: MapState, g: Grid, p: PlateAt): boolean {
   return slot !== null && st.store.fresh(p) && (!shown || !behind(g, st.store.slot(slot)!, shown));
 }
 
-/** The places of the plates kept that are to be drawn again, in the order of the store: those a tool made stale (a change of the ground), and, where `months`, those behind version `v`. */
-function staleOf(st: MapState, g: Grid, v: Version, months: boolean): PlateAt[] {
+/** The places of the plates kept that a change of the ground made stale: they are drawn again. */
+function staleOf(st: MapState): PlateAt[] {
   const out: PlateAt[] = [];
-  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && !s.aside && (s.stale || (months && behind(g, s, v)))) out.push(s.at); }
+  for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && !s.aside && s.stale) out.push(s.at); }
   return out;
 }
 
 /** Whether the ground the plate `p` reads is on the GPU (a map of a tape reads none). */
 function groundReady(st: MapState, g: Grid, p: PlateAt): boolean { return !st.land || groundUnder(g, p, MARKS_REACH_M).every(t => st.land!.tiles.has(t)); }
 
-/** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order.
- * The plates the view lacks are drawn in place, of the newest version (the pending one while a refresh is drawn, so each is a source of the refresh already), the cover first; once a refresh is shown,
- * the plates behind it are drawn again. Where the view rests and a refresh is pending, its plates in view are wanted too, to be drawn aside. */
+/** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order. The plates the screen lacks are drawn in place, of the version
+ * shown (the cover first); the version pending is drawn aside, a mirror of the screen (map-month.ts), whether the view moves or rests (plate-queue.ts `queueFor`). */
 export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
-  const { versions, store } = st, tiles = st.land?.tiles, rest = !moving(st), { pending } = versions;
-  const room = Math.floor((store.size - basePlates(g).length) / (pending && versions.shown ? 2 : 1));
-  const queue: Plan['queue'] = [], into = versions.shown ?? pending;
+  const { versions, store } = st, tiles = st.land?.tiles, { shown, pending } = versions;
+  const room = Math.floor((store.size - basePlates(g).length) / (pending && shown ? 2 : 1));
+  const queue: Plan['queue'] = [], into = shown ?? pending, reads = new Set<number>();
   if (into) {
-    const refreshing = pending !== null && versions.shown !== null;
-    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p), stale: staleOf(st, g, into, rest && !pending), room, refreshing, rest });
-    for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (pending ?? into).id, aside });
+    const mirror = pending && shown ? mirrorOf(g, choose(g, sc, p => store.best(p))) : null;
+    mirror?.forEach(at => reads.add(placeKey(at)));
+    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p), stale: staleOf(st), room, mirror });
+    for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (aside ? pending! : into).id, aside });
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   tiles?.want(groundWanted(g, sc, queue, MARKS_REACH_M));
-  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, rest };
+  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, reads };
 }
 
 /** The page of the ground the live layers over the screen read through (`Land.screen`): at the depth the plates shown read, under the
@@ -102,12 +106,5 @@ export function screenPage(st: MapState, g: Grid, sc: Screen): Page {
 /** The reach of a plate for the store to give up the one of most: `reach` from the screen `sc`, and below every reach the plates of the base. */
 export function plateReach(g: Grid, sc: Screen): (p: PlateAt) => number { return p => (isBase(g, p) ? BASE_REACH : reach(g, sc, p)); }
 
-/** Every plate of the base: all of the coarsest `BASE_DEPTHS` depths. */
-function basePlates(g: Grid): PlateAt[] {
-  const out: PlateAt[] = [];
-  for (let depth = g.meta.depths[0]; isBase(g, { depth, x: 0, y: 0 }); depth++) {
-    const [nx, ny] = across(g.meta, g.map, depth);
-    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) out.push({ depth, x, y });
-  }
-  return out;
-}
+/** Whether the plan says the screen reads the plate at `p`: a plate the version pending is never drawn over. */
+export function reads(plan: Plan): (p: PlateAt) => boolean { return p => plan.reads.has(placeKey(p)); }

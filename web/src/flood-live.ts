@@ -109,7 +109,7 @@ export class FloodLive implements LiveLayer {
     this.drawn = null;
     const land = this.land, view = this.course.view() ?? this.standingView();
     if (!view || f.layerView || !land) return;
-    const laws = land.lawBinds(gpu, land.screen, between.now()), mpp = map.cellM / (s * d), missing = notMade(gpu, ['moving_flood']);
+    const laws = land.lawBinds(gpu, land.screen, between.ground()), mpp = map.cellM / (s * d), missing = notMade(gpu, ['moving_flood']);
     f.waiting.push(...missing);
     if (!laws || missing.length) return;
     const side = land.sampleM, box = drawnBox(view.to, land.samples.across, land.samples.down), g = this.groundFor(land, box, side);

@@ -45,27 +45,38 @@ export function wants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, ready: 
   return out;
 }
 
-/** Whether a plan made for the screen `was.sc`, the view resting or not (`was.rest`), is old for the screen `sc` and `rest`: the camera or the size changed, or the view came to rest or moved (the plan
- * wants other plates at rest). */
-export function planOld(was: { sc: Screen; rest: boolean } | null, sc: Screen, rest: boolean): boolean {
+/** Whether a plan made for the screen `was.sc` is old for the screen `sc`: the camera or the size changed. */
+export function planOld(was: { sc: Screen } | null, sc: Screen): boolean {
   if (!was) return true;
   const a = was.sc;
-  return was.rest !== rest || a.cam.s !== sc.cam.s || a.cam.ox !== sc.cam.ox || a.cam.oy !== sc.cam.oy || a.w !== sc.w || a.h !== sc.h || a.dpr !== sc.dpr;
+  return a.cam.s !== sc.cam.s || a.cam.ox !== sc.cam.ox || a.cam.oy !== sc.cam.oy || a.w !== sc.w || a.h !== sc.h || a.dpr !== sc.dpr;
 }
 
-/** What `queueFor` reads of the store and the versions. `kept` and `fresh`: whether a plate is resident of the version shown (kept) and of the version being drawn (fresh: aside, or kept and not behind it);
- * `refreshing`: a version is drawn while another is shown; `rest`: the view rests. */
-export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; refreshing: boolean; rest: boolean }
-/** A plate of the queue: wanted, and whether it is drawn aside (of the version being drawn) or in place (of the version shown). */
+/** What `queueFor` reads of the store: `kept`: whether a plate is resident of the version shown; `fresh`: of the version pending (aside, or kept and not behind it); `ready`; `stale`: the plates of the
+ * version shown a change of the ground made stale, `room`; `mirror`: the places the version pending is to hold (null: none is pending). */
+export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; mirror: PlateAt[] | null }
+/** A plate of the queue: wanted, and whether it is drawn aside (of the version pending) or in place (of the version shown). */
 export interface Queued { want: Want; aside: boolean }
 
-/** The plates to draw, in the order. While the view moves, every plate wanted is drawn in place (the caller gives it the newest version: a plate drawn while a refresh is being drawn is already a source of it).
- * Where it rests and a refresh is being drawn, the plates in place are those that cover the screen (`cover`) and those behind (`asset`), and the plates of the refresh are drawn aside, to be
- * shown all at once. The held plates are named, so the caller keeps them. */
+/** The plates to draw, in the order: those of the version shown (`wants`), and among them, by the same number, those of the version pending (its mirror: the places the screen reads). A plate of the version shown comes
+ * before a plate of the version pending of the same reach, and the cover and the stale before every plate of the version pending, so the view is never starved by a month waiting; a plate of the version pending
+ * is drawn aside whether the view moves or rests. The held plates are named, so the caller keeps them. */
 export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
-  const aside = a.refreshing && a.rest;
-  const place = wants(g, sc, a.kept, a.ready, a.stale, a.room).filter(w => w.held || !aside || w.why === 'cover' || w.why === 'asset').map(want => ({ want, aside: false }));
-  return aside ? [...place, ...wants(g, sc, a.fresh, a.ready, [], a.room).map(want => ({ want, aside: true }))] : place;
+  const own = wants(g, sc, a.kept, a.ready, a.stale, a.room), out: Queued[] = [];
+  if (!a.mirror) return own.map(want => ({ want, aside: false }));
+  const rank = (at: PlateAt) => ({ at, far: reach(g, sc, at), near: distance(g, sc, at) });
+  const next = a.mirror.map(rank).sort((x, y) => x.far - y.far || x.near - y.near).map(({ at, far }) => {
+    const held = a.fresh(at);
+    return { far, queued: { want: { at, why: 'reach' as Why, held, ready: held || a.ready(at) }, aside: true } };
+  });
+  let i = 0;
+  for (const want of own) {
+    const far = want.why === 'cover' ? -Infinity : want.why === 'asset' ? Infinity : reach(g, sc, want.at);
+    while (i < next.length && next[i].far < far) out.push(next[i++].queued);
+    out.push({ want, aside: false });
+  }
+  while (i < next.length) out.push(next[i++].queued);
+  return out;
 }
 
 /** The tiles of the ground to ask for, in the order of need, the reach's order again: those under the cells of the screen (the live layer reads them), then those the plates of `queue`

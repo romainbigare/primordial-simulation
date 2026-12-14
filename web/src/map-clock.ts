@@ -5,6 +5,8 @@ import { between } from './between';
 import { scene } from './scene-clock';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
+import { dueNext } from './map-month';
+import { BOX_FADE_MS, MONTH_FADE_MS } from './map-version';
 import type { Squares } from './plate-grid';
 
 /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
@@ -17,10 +19,10 @@ export function waterLive(st: MapState): boolean {
     && land.watered(v.x, v.y, v.w, v.h, st.cellM / (v.s * st.drawnDpr()));
 }
 
-/** What the version shown tells the layers that read it: the time its fire stands at, told to the fire (the flames' veil over what the front crossed
- * since), and the generation of the month it reads, told to the live map (the live layers read it). */
+/** What the version the screen reads (`Versions.seen`: the one shown, and while a fade runs the one with the larger share) tells the layers that read it: the time its fire stands at, told to the fire (the
+ * flames' veil over what the front crossed since), and the generation of the month it reads, told to the live map (the live layers read its end state). */
 export function showShare(st: MapState): void {
-  const v = st.versions.shown;
+  const v = st.versions.seen(performance.now());
   if (st.fire) st.fire.grounded = v?.fireMs ?? null;
   st.land?.show(v?.land ?? 0);
 }
@@ -31,31 +33,28 @@ export function screenMs(st: MapState): number {
   return g ? st.budget.screenMs(st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
 }
 
-/** Begin the version a refresh is due for: the first, at once; then one for a world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
- * for a look, and for the squares an event swept (ground-catchup.ts), each as soon as it is due and no refresh is being drawn, moving or at rest, so a card slower than the world
- * refreshes the plates at each version it can and never starves them. A look the player asked for is drawn at once in place of the one being drawn. None begins while a month's frame is made in steps
- * (month-stage.ts): it is published whole, then its version begins. */
+/** Begin the version that is due (map-month.ts `dueNext`): the first, at once; a look; then, where none is pending, the world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
+ * then the squares an event swept (ground-catchup.ts), each as soon as it is due, moving or at rest, so a card slower than the world shows each version it can and never starves the screen. A look the player asked for is drawn at once in place of
+ * the one being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins. */
 export function refresh(st: MapState): void {
   if (st.month.running()) return;
   const { versions } = st, v = versions.current;
-  if (!v) beginVersion(st, null);
-  else if (v.look !== st.lookKey()) beginVersion(st, null);
-  else if (!versions.pending) {
-    if (st.framesFor !== between.frames) beginVersion(st, null);
-    else {
-      const swept = st.catchup.tick(performance.now(), screenMs(st));
-      if (swept) beginVersion(st, swept);
-    }
-  }
+  const swept = v && !versions.pending && st.framesFor === between.frames ? st.catchup.tick(performance.now(), screenMs(st)) : null;
+  const due = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, monthDue: st.framesFor !== between.frames, swept: swept !== null });
+  if (due === 'month') beginVersion(st, null, MONTH_FADE_MS);
+  else if (due === 'look') beginVersion(st, null, 0);
+  else if (due === 'box') beginVersion(st, swept, BOX_FADE_MS);
   showShare(st);
 }
 
-/** Begin a version of the world's frames now in the look now, its fire at the scene time now, over `box` (null: all of the map) and its cover and land the latest generations published (a month's publish and the version that shows it are one step: every plate of the version reads those generations): the plates drawn aside before are let go. */
-function beginVersion(st: MapState, box: Squares | null): void {
-  const cover = st.gpu && st.layer ? st.layer.adopt(st.gpu) : 0, land = st.gpu && st.land ? st.land.adopt(st.gpu) : 0;
+/** Begin a version of the world's frames now in the look now, its fire at the scene time now, over `box` (null: all of the map), fading in over the one shown in `fadeMs`. A month and a look read the latest generations published (a month's publish and the version that shows it are one step: every plate of the version reads those generations); a catch-up reads those of the version shown (it is
+ * of the same month): the plates drawn aside before are let go. */
+function beginVersion(st: MapState, box: Squares | null, fadeMs: number): void {
+  const shown = st.versions.shown, same = box !== null && shown !== null;
+  const cover = same ? shown.cover : st.gpu && st.layer ? st.layer.adopt(st.gpu) : 0, land = same ? shown.land : st.gpu && st.land ? st.land.adopt(st.gpu) : 0;
   st.store.dropAside();
-  st.versions.begin(between.frames, st.lookKey(), scene.ms(), cover, land, box);
-  st.framesFor = between.frames;
+  st.versions.begin(same ? shown.frames : between.frames, st.lookKey(), scene.ms(), cover, land, box, fadeMs);
+  if (!same) st.framesFor = between.frames;
   if (!box) st.catchup.clear();
   releaseGenerations(st);
 }

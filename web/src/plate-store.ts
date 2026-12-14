@@ -33,17 +33,18 @@ export class PlateStore {
   /** Whether the whole plate kept at `p` is not stale (a change of the ground). */
   fresh(p: PlateAt): boolean { const slot = this.best(p); return slot !== null && !this.slots[slot]!.stale; }
 
-  /** A slot to draw the plate `p` of `version` into: an empty one, else that of the whole plate of most reach (`reachOf`, the reach the caller gives), if its reach is not less than the reach of `p`
-   * (and not the whole plate kept at `p`, which keeps showing until the new one is whole); null where there is none. A plate in hand (not whole) and a plate drawn aside
-   * are never given up. Drawn `aside`, the plate does not replace the kept one when whole, and is given up only when it is swapped in or let go (`dropAside`). */
-  take(p: PlateAt, version: number, reachOf: (p: PlateAt) => number, aside = false): number | null {
-    const shown = this.best(p), own = reachOf(p);
-    let best = -1, most = own;
+  /** A slot to draw the plate `p` of `version` into: an empty one, else that of the whole plate of most reach (`reachOf`, the reach the caller gives; at equal reach a plate drawn aside, which is not on the screen, before a plate kept),
+   * if its reach is not less than the reach of `p` (and not the whole plate at `p`, kept or aside, which keeps showing until the new one is whole); null where there is none. A plate in hand (not whole) is never given up, nor are
+   * the plates `spare` names (where the plate taken is of the version pending: the plates the screen reads). Drawn `aside`, the plate does not replace the kept one when whole, and takes its place when it is swapped in or is let go (`dropAside`). */
+  take(p: PlateAt, version: number, reachOf: (p: PlateAt) => number, aside = false, spare?: (p: PlateAt) => boolean): number | null {
+    const shown = this.best(p), beside = this.aside(p), own = reachOf(p);
+    let best = -1, most = own, mostAside = false;
     for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[i];
       if (s === null) { best = i; break; }
-      const far = s.whole && !s.aside && i !== shown ? reachOf(s.at) : -Infinity;
-      if (far >= most) { best = i; most = far; }
+      if (!s.whole || i === shown || i === beside || (!s.aside && spare?.(s.at))) continue;
+      const far = reachOf(s.at);
+      if (far >= own && (best < 0 || far > most || (far === most && (s.aside || !mostAside)))) { best = i; most = far; mostAside = s.aside; }
     }
     if (best < 0) return null;
     if (this.slots[best]) { this.free(best); this.evictions++; }
@@ -72,6 +73,9 @@ export class PlateStore {
     this.asideIndex.clear();
     for (const s of this.slots) if (s) s.aside = false;
   }
+
+  /** Give up the whole plates kept (not aside) that `behind` names: plates of a version the screen no longer shows, once the version pending is shown. */
+  retire(behind: (s: Slot) => boolean): void { this.slots.forEach((s, i) => { if (s?.whole && !s.aside && behind(s)) this.free(i); }); }
 
   /** The slot is given up where its plate is not whole (a plate in hand that is wanted no more). */
   release(slot: number): void { if (this.slots[slot] && !this.slots[slot]!.whole) this.free(slot); }

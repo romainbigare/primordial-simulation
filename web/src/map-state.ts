@@ -132,6 +132,8 @@ export class MapState {
   drawing: PlateDrawing | null = null;
   /** The plates the plan wants, in order, and the camera and size it was made for (map-plan.ts). */
   plan: Plan | null = null;
+  /** What the last composed screen read: the sources not of the version they are composed for (0: one month, or exactly the two while a fade runs), whether a fade ran, its share, and the frame (`composed`). */
+  onScreen = { strays: 0, fading: false, share: 0, frame: -1 };
   /** The frames run, the frames composed (`MapView.composed`), and the animation frame of the next. */
   frames = 0;
   composed = 0;

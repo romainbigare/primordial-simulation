@@ -77,28 +77,34 @@ test('a plate in hand that is no more wanted, or whose ground is not ready, or w
   assert.equal(P.inHand(null, [want()], [2]), null);
 });
 
-const inputs = (over = {}) => ({ kept: () => false, fresh: () => false, ready, stale: [], room: ROOM, refreshing: false, rest: true, ...over });
+const inputs = (over = {}) => ({ kept: () => false, fresh: () => false, ready, stale: [], room: ROOM, mirror: null, ...over });
+const screenPlates = () => P.mirrorOf(g, P.choose(g, sc, p => (P.cellsInView(g, sc, lv.fine).some(c => key(c) === key(p)) ? 1 : null)));
 
-test('while the view moves, every plate is drawn in place of the version shown, though a version is being drawn: a month never stops the screen getting sharp', () => {
-  const out = P.queueFor(g, sc, inputs({ refreshing: true, rest: false }));
+test('with no version pending every plate is drawn in place', () => {
+  const out = P.queueFor(g, sc, inputs());
   assert.ok(out.every(q => !q.aside));
-  assert.ok(P.cellsInView(g, sc, lv.fine).every(at => out.some(q => key(q.want.at) === key(at))), 'the plates of the view are in the queue');
 });
 
-test('where the view rests and a version is being drawn, its plates are drawn aside and only the plates that cover are drawn in place', () => {
-  const stale = [P.cellsInView(g, sc, lv.fine)[0]], out = P.queueFor(g, sc, inputs({ refreshing: true, kept: p => key(p) === key(stale[0]), stale }));
-  assert.ok(out.filter(q => !q.aside).every(q => q.want.why !== 'reach'));
-  assert.ok(out.some(q => !q.aside && q.want.why === 'cover'));
-  assert.ok(P.cellsInView(g, sc, lv.fine).every(at => out.some(q => q.aside && key(q.want.at) === key(at))));
+test('the version pending is drawn aside whether the view moves or rests, and the plates of the screen are drawn in place', () => {
+  const mirror = screenPlates(), out = P.queueFor(g, sc, inputs({ kept: p => mirror.some(m => key(m) === key(p)), mirror }));
+  assert.ok(mirror.every(at => out.some(q => q.aside && key(q.want.at) === key(at))), 'the mirror is in the queue, aside');
+  assert.ok(out.some(q => !q.aside), 'plates of the version shown are wanted in place beside them');
 });
 
-test('a plan made while the view moves is old once it rests, and one made at rest once it moves; a plan of another camera is old', () => {
-  const plan = { sc, rest: false };
-  assert.equal(P.planOld(plan, sc, false), false);
-  assert.equal(P.planOld(plan, sc, true), true, 'it came to rest: the refresh and the plates behind are wanted now');
-  assert.equal(P.planOld({ sc, rest: true }, sc, false), true);
-  assert.equal(P.planOld(plan, { ...sc, cam: { ...sc.cam, ox: sc.cam.ox + 1 } }, false), true);
-  assert.equal(P.planOld(null, sc, false), true);
+test('a plate of the version shown comes before a plate of the version pending of the same reach, and the cover before every plate of the pending one', () => {
+  const mirror = screenPlates(), out = P.queueFor(g, sc, inputs({ mirror })), far = q => (q.want.why === 'cover' ? -Infinity : P.reach(g, sc, q.want.at));
+  const firstAside = out.findIndex(q => q.aside);
+  assert.ok(out.slice(0, firstAside).every(q => !q.aside));
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) if (out[i].aside && !out[j].aside && out[j].want.why === 'reach') assert.ok(far(out[i]) < far(out[j]), 'a plate of the shown version of less or equal reach is never after one of the pending version of more');
+  assert.ok(out.some(q => !q.aside && q.want.why === 'cover' && out.indexOf(q) < firstAside) || !out.some(q => q.want.why === 'cover'));
+});
+
+test('a plan is old where the camera or the size changed, and only then', () => {
+  const plan = { sc };
+  assert.equal(P.planOld(plan, sc), false);
+  assert.equal(P.planOld(plan, { ...sc, cam: { ...sc.cam, ox: sc.cam.ox + 1 } }), true);
+  assert.equal(P.planOld(plan, { ...sc, w: sc.w + 1 }), true);
+  assert.equal(P.planOld(null, sc), true);
 });
 
 /** The camera of the screen `octaves` zoomed out about its middle. */

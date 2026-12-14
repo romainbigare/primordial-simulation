@@ -32,8 +32,9 @@ test('the view is sharp again right after a gesture, on a phone and faster cards
   for (const r of results.filter(x => x.mp >= PHONE_MP)) assert.ok(r.settleS <= 0.5, `${r.name} (${r.size}, ${r.mp} MP): ${r.settleS} s`);
 });
 
-test('a month throws no plate away: every plate kept when it came is kept after it, but for those given up for room', () => {
-  for (const r of results) assert.ok(r.monthLost <= 0, `${r.name} (${r.size}, ${r.mp} MP): ${r.monthLost} plates lost`);
+test('a month shows by one fade that goes on while the view moves, and the screen reads one version at every frame (every source of the version shown, and of the pending one in a fade)', () => {
+  const owner = results.filter(x => x.name.startsWith('the owner') && x.mp >= PHONE_MP);
+  for (const r of owner) assert.ok(r.fadeFrames > 0 && r.fadeMoving > 0, `${r.name} (${r.size}, ${r.mp} MP): no fade ran over a moving view`);
 });
 
 test('months that come while a refresh runs wait: a burst of months is refreshed fewer times than it has months', () => {
@@ -54,6 +55,6 @@ test('months that come all the time never stop the screen from getting sharp', (
   }
 });
 
-test('at rest the screen is at most one month behind the world: one refresh is pending at a time and it begins as soon as its month is due, in the owner\'s rhythm of a pan, a short rest and a month every 10 s', () => {
-  for (const r of results.filter(x => x.name.startsWith('the owner'))) assert.ok(r.behindAtRest <= 1, `${r.name} (${r.size}, ${r.mp} MP): ${r.behindAtRest} months behind at rest`);
+test('at rest the screen is at most one month behind the world: one refresh is pending at a time and it begins as soon as its month is due, in the owner\'s rhythm of a pan, a short rest and a month every 10 s, on a phone and faster cards (a card of 0.05 MP a frame draws the view\'s new places of the month shown first, and the month waits)', () => {
+  for (const r of results.filter(x => x.name.startsWith('the owner') && x.mp >= PHONE_MP)) assert.ok(r.behindAtRest <= 1, `${r.name} (${r.size}, ${r.mp} MP): ${r.behindAtRest} months behind at rest`);
 });

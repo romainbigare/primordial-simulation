@@ -9,16 +9,16 @@ import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPla
  * left edge of each copy of the map that shows (css px; one copy for an island, the copies of a globe's columns side by
  * side, as `drawMap`'s `xs`: `copiesOf`) and whether the map wraps (a globe). */
 export interface Screen { cam: Camera; w: number; h: number; dpr: number; copies: number[]; wrap: boolean }
-/** Where a cell reads its picture: the plate's slot (-1: none resident), the part of that plate's content it reads (0 to 1
+/** Where a cell reads its picture: the plate's slot and place (-1 and null: none resident), the part of that plate's content it reads (0 to 1
  * across and down, the gutter outside), and how many levels coarser than asked it is. */
-export interface Source { slot: number; uv: Squares; soft: number }
+export interface Source { slot: number; uv: Squares; soft: number; at: PlateAt | null }
 /** A cell of the screen: the plate at the depth shown, which copy of the map, the sources of its finer and coarser depths
  * and the weight of the coarser; and the source it feathers into (`edge`, none: slot -1) along the sides in `feather` (`FEATHER`). */
 export interface Cell { at: PlateAt; copy: number; fine: Source; coarse: Source; mix: number; edge: Source; feather: number }
 /** The sides of a cell (a bit each in `Cell.feather`) where the cell beside it shows a softer source: west, north, east, south. */
 export const FEATHER = { west: 1, north: 2, east: 4, south: 8 } as const;
 /** The no source: the slot is -1. */
-const NO_SOURCE: Source = { slot: -1, uv: [0, 0, 1, 1], soft: Infinity };
+const NO_SOURCE: Source = { slot: -1, uv: [0, 0, 1, 1], soft: Infinity, at: null };
 /** How many levels soft `cover` counts apart: 0, 1, 2, 3 or more. */
 export const SOFT_LEVELS = 4;
 /** The area `cover` finds, relative to the screen's, below which a gap is rounding. */
@@ -71,7 +71,7 @@ function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null, f
     const slot = slotOf(p);
     if (slot === null) continue;
     const size = 2 ** -up, x0 = (at.x - p.x * 2 ** up) * size, y0 = (at.y - p.y * 2 ** up) * size;
-    return { slot, uv: [x0, y0, x0 + size, y0 + size], soft: up };
+    return { slot, uv: [x0, y0, x0 + size, y0 + size], soft: up, at: p };
   }
   return NO_SOURCE;
 }

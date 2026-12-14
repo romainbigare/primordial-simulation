@@ -16,7 +16,7 @@ import { momentOf } from './map-version';
 import { waterLive } from './map-clock';
 import { keptCells } from './map-compose';
 import { BEAT_EARLY } from './ticks';
-import { type Plan, plateReach } from './map-plan';
+import { type Plan, behind, plateReach, reads } from './map-plan';
 import type { Screen } from './plate-choice';
 
 /** What a job holds: plates (the cells of a plate's marks to decide, then its rows), the light of plates' moving water, ground tiles, layers of the detail, the animals' sprites, or a read. */
@@ -36,7 +36,9 @@ export function landJob(st: MapState): boolean {
   st.job = null;
   spend(BOOK.landed[Math.min(Math.max(st.frames - job.frame, 1), BOOK.landed.length) - 1], 1);
   if (job.cost) { const ms = job.fence.ms(); spend(BOOK.frame.fence, ms); st.budget.landed(job.cost, ms); }
-  for (const { slot, at, version } of job.whole) st.store.whole(slot, at, version);
+  const shown = st.versions.shown, g = st.grid;
+  // (A plate of a version the screen has left, drawn while it was shown, is no plate of the version shown: its slot is let go.)
+  for (const { slot, at, version } of job.whole) { if (shown && g && behind(g, { at, version }, shown)) st.store.release(slot); else st.store.whole(slot, at, version); }
   st.dirty = st.planDue = true;
   return true;
 }
@@ -128,7 +130,7 @@ function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   if (st.drawing) return st.drawing;
   const w = plan.queue.find(q => !q.held && q.ready);
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside);
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside, w.aside ? reads(plan) : undefined);
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));

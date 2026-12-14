@@ -22,7 +22,7 @@
 //  - The plates of the slow layer are no part of the blend: a plate is drawn at the end state of its month (share 1: the
 //    generations it reads hold the frames its version was made of), and the flows, which are turned live when a frame
 //    arrives, at `Moment.flowShare` (1, or 0 where a frame came since: the version's latest frame). Only the live layer
-//    reads the clock's own share.
+//    reads the clock's own share, and only for what moves: it reads the land's table at the end state of the month shown (`ground`).
 //  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
 //
 // The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the
@@ -74,6 +74,9 @@ export class Between {
     if (this.held) return this.held;
     return this.moment(performance.now());
   }
+
+  /** The moment the live layer reads the land's table at: the clock's now, with the table at the end state of the month shown (share 1): no blend from the frame before, so the live layer and the plates show one month. */
+  ground(): Moment { return { ...this.now(), share: 1, flowShare: 1 }; }
 
   private moment(ms: number): Moment {
     const share = this.grown(ms);

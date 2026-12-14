@@ -8,7 +8,8 @@ import { type Cell, choose, cover, feathered } from './plate-choice';
 import type { Screen } from './plate-choice';
 import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
-import { freshSlot, screenPage } from './map-plan';
+import { behind, freshSlot, screenPage } from './map-plan';
+import { strays } from './map-month';
 
 /** The cells of the screen `sc` as `slotOf` names the plates: each its plate, or its nearest ancestor `slotOf` names, shown at the frame (the least recently used plate goes first). */
 export function cellsOf(st: MapState, g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | null): Cell[] {
@@ -24,17 +25,20 @@ export function screenCover(st: MapState, g: Grid, sc: Screen): { uncoveredPx: n
   return cover(g, sc, st.versions.shown ? choose(g, sc, p => st.store.best(p)) : []);
 }
 
-/** Compose the screen `sc` from the plates kept: over the open sea, and where a refresh fades in, the plates it names (those drawn aside and the kept it does not draw again) by the share the fade has
- * come to. Then the live layer over it, as the camera stands now (from the page's own clock, never faded). Nothing is composed before the first version is whole. */
+/** Compose the screen `sc` from the plates of the version shown, over the open sea; while the version pending fades in, then the plates it names (those drawn aside and the kept it does not draw again) over them by the share the fade has
+ * come to, so each pixel is the blend of exactly the two versions. The trees' depth, which cannot blend, is the version's with the larger share. Then the live layer over it, as the camera stands now. Nothing is composed before the first version is whole. */
 export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): void {
-  const { versions, compose, arrays } = st;
-  if (!versions.shown || !arrays || !compose) return;
+  const { versions, compose, arrays, store } = st, now = performance.now();
+  const shown = versions.shown, pending = versions.pending;
+  if (!shown || !arrays || !compose) return;
   gpu.warmCanvas();
-  const draws = gpu.draws, kept = keptCells(st, g, sc), cells = versions.fading() ? cellsOf(st, g, sc, p => freshSlot(st, g, p)) : kept;
-  if (cells !== kept) compose.screen(gpu, arrays.colour, arrays.litCells(kept), sc, 1, null);
-  compose.screen(gpu, arrays.colour, arrays.litCells(cells), sc, versions.faded(performance.now()), null);
-  const trees = compose.trees(gpu, arrays.trees, arrays.treeCells(cells), sc);
+  const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
+  const kept = keptCells(st, g, sc), next = fading ? cellsOf(st, g, sc, p => freshSlot(st, g, p)) : null;
+  compose.screen(gpu, arrays.colour, arrays.litCells(kept), sc, 1, null);
+  if (next) compose.screen(gpu, arrays.colour, arrays.litCells(next), sc, share, null);
+  const trees = compose.trees(gpu, arrays.trees, arrays.treeCells(next && share >= versions.half() ? next : kept), sc);
   spend(BOOK.drawCalls, gpu.draws - draws);
+  st.onScreen = { strays: strays(kept, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(next, slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, frame: st.composed };
   drawLive(st, gpu, g, sc, trees);
   st.composed++;
 }

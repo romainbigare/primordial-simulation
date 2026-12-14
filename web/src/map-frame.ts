@@ -5,32 +5,31 @@
 // target differs (`moving`, job-budget.ts `JobBudget`).
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
-import { cover, choose, type Screen } from './plate-choice';
+import { choose, type Screen } from './plate-choice';
 import type { Grid } from './plate-grid';
+import { mirrorOf, whole } from './map-month';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
 import { landJob, monthStep, sendDraw, sendUpload } from './map-jobs';
-import { freshSlot, planFor, screenOf } from './map-plan';
+import { behind, freshSlot, planFor, screenOf } from './map-plan';
 import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
-import { SWAP_FADE_MS } from './map-version';
 import type { MapState } from './map-state';
 
-/** Whether the pending version is whole in view: every cell has a source of it at most one level too soft (the plates drawn aside, and those kept that it does not draw again). */
+/** Whether the pending version is whole: it holds the plates the screen shown reads and the base (map-month.ts `whole`). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
-  const pending = st.versions.pending;
-  if (!pending) return false;
-  const c = cover(g, sc, choose(g, sc, p => (st.versions.shown ? freshSlot(st, g, p) : st.store.best(p))));
-  return c.uncoveredPx === 0 && c.softPx[2] + c.softPx[3] === 0;
+  if (!st.versions.pending) return false;
+  const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, choose(g, sc, p => st.store.best(p))) : [];
+  return whole(g, sc, shown, mirror, p => freshSlot(st, g, p) !== null, p => st.store.best(p));
 }
 
 /** The plan, made again where the camera moved or what it reads changed (a job landed, a version began or was shown, the ground came,
  * detail came): the plates to keep, those to draw, the ground and the detail they need. */
 function replan(st: MapState, g: Grid, sc: Screen): void {
   const tiles = st.land?.tiles;
-  if (!planOld(st.plan, sc, !moving(st)) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
+  if (!planOld(st.plan, sc) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
   st.planDue = false;
   st.plan = planFor(st, g, sc);
   st.dirty = true;
@@ -52,10 +51,10 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     let swapped = false, changed = false;
     if (!versions.fading() && committable(st, g, sc)) {
       spend(BOOK.commit, now - versions.pending!.at); spend(`${BOOK.commit} n`, 1);
-      swapped = versions.commit(now, SWAP_FADE_MS); changed = true;
+      swapped = versions.commit(now); changed = true;
     }
-    if (versions.fading() && versions.endFade(now, moving(st))) swapped = true;
-    if (swapped) store.swap();
+    if (versions.fading() && versions.endFade(now)) swapped = true;
+    if (swapped) { store.swap(); store.retire(s => behind(g, s, versions.shown!)); }
     if (changed || swapped) { releaseGenerations(st); st.planDue = true; }
     return changed || swapped;
   });
@@ -71,7 +70,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
 function wantsFrame(st: MapState): boolean {
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc, !moving(st))) || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
+  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
     || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 

@@ -118,7 +118,7 @@ function sourceOf(p: PlateAt, slots: Map<string, number>, up: number): Source {
   for (let k = 0; k < up; k++) a = parentOf(a);
   while (!slots.has(keyOf(a))) { a = parentOf(a); steps++; }
   const size = 2 ** steps, x = p.x % size, y = p.y % size;
-  return { slot: slots.get(keyOf(a))!, uv: [x / size, y / size, (x + 1) / size, (y + 1) / size], soft: steps };
+  return { slot: slots.get(keyOf(a))!, uv: [x / size, y / size, (x + 1) / size, (y + 1) / size], soft: steps, at: a };
 }
 
 /** The drawn px a texel of `depth` takes on screen `sc`. */
@@ -139,7 +139,7 @@ export function cellsFor(sc: Screen, slots: Map<string, number>): Cell[] {
   const [x0, x1] = span(ox, sc.w), [y0, y1] = span(oy, sc.h), mix = weightAt(texelPx(sc, depth)), cells: Cell[] = [];
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const at = { depth, x, y };
-    cells.push({ at, copy: 0, fine: sourceOf(at, slots, 0), coarse: sourceOf(at, slots, 1), mix, edge: { slot: -1, uv: [0, 0, 1, 1], soft: Infinity }, feather: 0 });
+    cells.push({ at, copy: 0, fine: sourceOf(at, slots, 0), coarse: sourceOf(at, slots, 1), mix, edge: { slot: -1, uv: [0, 0, 1, 1], soft: Infinity, at: null }, feather: 0 });
   }
   return cells;
 }
