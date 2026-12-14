@@ -492,6 +492,14 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    (`Warming`), as soon as its link is done, with no job, frame or timer of the page between: the two that read a texture first (a texture made after they are ready
    is read while it is empty), then the programs the first plates need, then the rest. A program a draw needs sooner is asked first.
 
+**One picture at every level.** A plate of a finer depth, made half as large, shows what its parent plate shows (the picture
+tool's level check, `web/look/frame-check.mjs`): the same water, the same rivers, the same shore. So a term that depends on the
+pixel (a bend, an octave of detail) fades to its own mean, and no term of the draw has a rule of its own by the pixel beside the
+tile's rule by the texel. The channels' bends are one such term: a tile holds a bend as far as its texels can draw it
+(`view/src/ground/lines.rs` `held`: none under 6 texels of wavelength, whole from 12) and the shaders draw the line the tile
+holds, never less (no pixel rule over it), so a level of tiles draws the bends of its texels and the next level the same
+bends and the smaller ones its own texels add.
+
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
 shown and with the assets it needs, no version is pending, no fade runs, no month is being made, no job of the card but the light of moving water
 is in flight, and no read is asked. The loading screen, the picture tool, the gauges and the

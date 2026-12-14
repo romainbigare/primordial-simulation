@@ -1,12 +1,3 @@
-// The metres a pixel of the screen takes in the draw, which the bends are drawn by (`bends_shown`): each program that
-// reads the ground sets it first (0: the bends the tiles hold, whole).
-var<private> bends_e: f32 = 0.0;
-// The share of the bends of wavelength `length` m drawn (`BEND_PX`).
-fn bends_shown(length: f32) -> f32 {
-  if (bends_e <= 0.0) { return 1.0; }
-  return ease(BEND_PX.x * bends_e, BEND_PX.y * bends_e, length);
-}
-
 // The sample texel `n` of the tile of depth `depth` at column and row `tile` names by `code` (view/src/ground/channels.rs
 // `code`): the sample that holds the texel's centre, stepped along each axis; none (-1) for 0.
 fn sample_of(n: vec2i, depth: f32, tile: vec2f, code: i32) -> vec2i {
@@ -132,12 +123,10 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   if (c_range.x < 0.0 && c_hi > 0.0 && c_hi - c_range.x > SAME_LINE_TEXELS * texel) { cd = abs(cd); }
   let calm_blend = blend_held(cd, held, f);
   let calm = calm_blend.x;
-  // The line as far as its bends show at the draw's pixels (`bends_shown`): between the line the tiles hold, with its
-  // bends whole, and the line without them.
+  // The line as the tiles hold it, with the bends its texels show; the lean is its swing off the line without them.
   let both = c_hi < NO_LINE_M && hi < NO_LINE_M;
-  let bent = select(1.0, bends_shown(bend_length_of(channel)), both);
-  let signed = mix(calm, full, bent);
-  let d_slope = sign(signed) * lipschitz(mix(calm_blend.yz / texel, full_slope, bent));
+  let signed = full;
+  let d_slope = sign(signed) * lipschitz(full_slope);
   let lean = select(0.0, calm - signed, shaped && both);
   // Without the spline, the slope of the heights blended between the four texels.
   let h4 = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);

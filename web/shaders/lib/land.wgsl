@@ -104,9 +104,3 @@ const BED_MIDDLE = 1.5;
 // (`lean`; none where the texels do not hold both lines); and the side of the texels it is read from, m.
 struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: vec2i, ends: f32, water: vec3f, sd: f32, along: f32, lean: f32, texel: f32 }
 
-// A channel's bends are drawn fully where their wavelength takes at least `BEND_PX.y` pixels of the screen, and not at
-// all under `BEND_PX.x`: a line drawn from afar is several pixels wide, and a bend whose turns are tighter than it is
-// wide reads as the teeth of a saw (a bend turns on about a fifth of its length). The tiles hold them whole where
-// their texels show them (view/src/ground/lines.rs `BEND_HELD`, under these at the depth a view is drawn at), so the
-// bends drawn are the same from every depth of the tiles: a zoom that changes the depth moves none.
-const BEND_PX = vec2f(24.0, 72.0);
