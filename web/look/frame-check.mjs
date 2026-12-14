@@ -178,16 +178,16 @@ export function frameCheck(map, K) {
     if (!hooked && st.store) {
       hooked = true;
       const whole = st.store.whole.bind(st.store);
-      st.store.whole = (slot, at, version) => {
-        whole(slot, at, version);
-        const s = st.store.slot(slot);
-        if (!out.every || !s) return;
+      st.store.whole = (...args) => {
+        const result = whole(...args), [slot] = args, s = st.store.slot(slot);
+        if (!out.every || !s) return result;
         if (level.queue.length >= K.LEVEL_QUEUE) level.skipped.busy++;
         else level.queue.push({ slot, at: s.at, version: s.version, t: performance.now() });
         pump();
+        return result;
       };
     }
-    if (!wrapped && st.gpu) { wrapped = true; const send = st.gpu.submit.bind(st.gpu); st.gpu.submit = () => { sample(); return send(); }; }
+    if (!wrapped && st.gpu) { wrapped = true; const send = st.gpu.submit.bind(st.gpu); st.gpu.submit = (...args) => { sample(); return send(...args); }; }
   } });
   /** Make the check's own pipelines (the plates' view into a texture, replacing and over what is there) once the program is made, so no sample pays for them inside a gesture: true when made. */
   Object.defineProperty(out, 'warm', { value: () => {
