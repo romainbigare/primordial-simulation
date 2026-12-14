@@ -66,11 +66,18 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   // (They show as things by the ground they cover, as their specks far away give way to them, burn.wgsl `dead_far`.)
   let shows = above_snow(f.snow * f.snow_m, dead.q.h) * as_crown(dead_seen_w(dead.tall), cover.seen.x);
   if (shows <= 0.0) { return none; }
-  return Mark(dead_code() + 1u, shows, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q), lie_marked(lie).x, lie_marked(lie).y);
+  // (A scrape or a heap tears a snag out as it does a tall plant; a print breaks it: its box holds the splinters, blow_reach.wgsl.)
+  var broken = 0.0;
+  if (blow_count() > 0 && dead.q.kind != KIND_FELLED) {
+    let hit = blows_foot(vec2f(0.0), at);
+    if (hit.torn > 0.0) { return none; }
+    broken = select(0.0, splinter_reach(dead.q.h), hit.squash > 0.0);
+  }
+  return Mark(dead_code() + 1u, shows, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q, broken), lie_marked(lie).x, lie_marked(lie).y);
 }
 
 // The box dead tree q of lattice l covers about its foot, as `mark_box`: its sprite with its lean, and its shadow.
-fn dead_box(l: i32, q: Snag) -> f32 {
+fn dead_box(l: i32, q: Snag, lie: f32) -> f32 {
   let g = cover.grid[l];
   let r = cover.reach[l].x;
   let w = q.w;
@@ -80,13 +87,13 @@ fn dead_box(l: i32, q: Snag) -> f32 {
     let pad = FELL_CROWN * q.h + w;
     let m = pad + q.h * vec4f(max(-q.fell.x, 0.0), max(q.fell.x, 0.0), max(-q.fell.y, 0.0), max(q.fell.y, 0.0)) + vec4f(max(-q.off.x, 0.0), max(q.off.x, 0.0), max(-q.off.y, 0.0), max(q.off.y, 0.0));
     let far = f32(margin(l));
-    let steps = min(ceil(m / g.z * box_steps(l)), vec4f(far) * box_steps(l));
+    let steps = min(ceil(max(m, vec4f(lie)) / g.z * box_steps(l)), vec4f(far) * box_steps(l));
     return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
   }
   let body = 0.5 * w + abs(sin(q.lean)) * q.h;
   let c = snag_cast(q, r * g.z);
   let reach = cast_reach(c);
-  let m = vec4f(body, max(body, reach.x), q.h, reach.y);
+  let m = max(vec4f(body, max(body, reach.x), q.h, reach.y), vec4f(lie));
   let steps = min(ceil(m / g.z * box_steps(l)), vec4f(r, r, r + g.w, r) * box_steps(l));
   return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
 }

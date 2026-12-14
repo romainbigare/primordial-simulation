@@ -1,4 +1,4 @@
-// uses: draw.wgsl
+// uses: draw.wgsl leaves.wgsl
 // The two small tools of god mode, Stomp and Flick (web/src/brush-blow.ts, blow.ts), over the map as a camera in the air sees it,
 // drawn on the effects' canvas while a blow is aimed, falls or shows what it threw. All of it is made here from noise and the boot's
 // atlas, fixed to the world (its places in m), so nothing slides as the view moves. Light is the map's own (`LIGHT`, the sun in the
@@ -64,7 +64,7 @@ const MAP_VIEW_K = 0.8192;
 const SHADOW_RUN = 0.905;
 const SHADOW_DIR = vec2f(0.70711, 0.70711);
 const SUN_RGB = vec3f(1.0, 0.96, 0.9); const SKY_RGB = vec3f(0.55, 0.62, 0.75); const SKY_SHARE = 0.35;
-const LEAF_RGB = vec3f(0.09, 0.1, 0.03); const DRY_LEAF_RGB = vec3f(0.17, 0.11, 0.05);
+const LEAF_RGB = vec3f(0.09, 0.1, 0.03);
 // A clod is this wide at most, m, for a blow of 30 m, and this share of it at least; one under `CRUMB_M` (its radius) is mostly a crumb of soil. A shadow is read of the picture with its height squashed by this share.
 const THROWN_M = 2.4; const THROWN_LEAST = 0.1; const CRUMB_M = 0.22; const FOOT_SQUASH = 1.1;
 // A puff of dust is `DUST_HALF` radii from its middle to the edge of its picture; its density is eroded up to `DUST_ERODE` of its range as it ages, by a ramp `DUST_SOFT` wide, and it covers `DUST_OPAQUE` at most.
@@ -73,10 +73,7 @@ const DUST_HALF = 1.5; const DUST_ERODE = 0.7; const DUST_SOFT = 0.45; const DUS
 const DUST_GRAIN = vec3f(0.3, 0.2, 0.12);
 // A splash's ring reaches this many times the body's half length at most.
 const SPLASH_RING = 2.5;
-const GOUGE_RGB = vec3f(0.17, 0.115, 0.075);
 const WATER_RGB = vec3f(0.35, 0.42, 0.48);
-// A leaf is drawn this many times the size of a real one so it shows against the strip.
-const LEAF_SCALE = 2.5;
 
 // The boot's fall: it starts this many soles' lengths up, falls under gravity (the height by the square of the time left), rests
 // pressed `REST_S` s and lifts away over `LIFT_S` s, rising `LIFT_SOLES` soles' lengths (accelerating).
@@ -344,22 +341,11 @@ fn splash_ring(rel: vec2f, size: f32, age: f32, e: f32) -> vec4f {
 // The flick's gust, in the frame of its strip (first axis along it, from where it begins; `wave_s` is how long the front takes along it):
 // a front runs along the strip and, where it passes, the turf is torn up: soil and clods are thrown up and out to both sides, a dust
 // rises from them, and leaves and bits of grass stream along behind. Nothing of it stands at a fixed place: each thing has its own
-// place, time and way, so the strip has no edge a screen could show. Under all of it the soil lies turned up (`gouge`), which the core's mark replaces.
+// place, time and way, so the strip has no edge a screen could show.  The soil it leaves lies in the core's mark, which the plates draw.
 const SPRAY = 72;
 const SPRAY_S = 2.4;
-const LEAVES = 40;
+const LEAVES = 160;
 const GUST_WAVE_S = 0.3;
-// The soil the front turns up as it passes `p` (in the strip's frame: `f`): dark earth of a ragged width, lying where the front has been and thinning with its age.
-fn gouge(f: vec2f, wide: f32, sweep: f32, age: f32, seed: i32, e: f32) -> vec4f {
-  let front = sweep * clamp(age / GUST_WAVE_S, 0.0, 1.0);
-  let n = fbm2(vec2f(f.x, f.y) / (0.9 * wide) + vec2f(f32(seed), 2.0), NOISE_K + 7, 3);
-  let half = wide * (0.42 + 0.35 * n.x);
-  let across = 1.0 - ease(half - 0.25 * wide - e, half + e, abs(f.y));
-  let along = ease(-0.3 * wide, 0.6 * wide, f.x) * ease(-0.2 * wide, 0.4 * wide, front - f.x) * (1.0 - ease(sweep - 0.3 * wide, sweep + 0.5 * wide, f.x));
-  let a = across * along * exp(-age / 6.0) * clamp(0.55 + 0.7 * n.y, 0.0, 1.0) * 0.85;
-  return vec4f(lit(GOUGE_RGB * (0.8 + 0.4 * n.x), normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
-}
-
 // The spray at the front at the pixel `p`: puffs of dust (returned), and clods (added to `clods`, with their shadows to `shadow`).
 fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32, shadow: ptr<function, f32>, clods: ptr<function, vec4f>) -> vec4f {
   var out = vec4f(0.0);
@@ -404,34 +390,27 @@ fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32,
   return out;
 }
 
-// Leaves and bits of grass carried in the wind behind the front: each leaves the strip as the front passes it, is lifted, turns and is carried on along the way.
+// Leaves and bits of grass torn up and carried behind the front: bunches drawn as a tree body's leaves are (`leaf_bunch`, true size, a speckle under a pixel). Each leaves the strip as the front passes it, is lifted by
+// the wind, stops in the air in a moment (`LEAF_DRAG_S`), falls `LEAF_FALL` m/s, drifts with the wind and thins over `LEAF_TRAIL_S`.
 fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32) -> vec4f {
   var out = vec4f(0.0);
   let d = dir_of(angle);
   let side = vec2f(-d.y, d.x);
   let s = wide / 7.0;
   let f = frame_of(p - a0, angle);
-  if (f.x < -6.0 * s || f.x > sweep + 40.0 * s + 0.2 * throwm || abs(f.y) > 18.0 * s) { return out; }
+  if (f.x < -6.0 * s || f.x > sweep + 12.0 * s + 0.05 * throwm || abs(f.y) > 18.0 * s) { return out; }
   for (var i = 0; i < rolled(LEAVES); i++) {
-    let r1 = pick(seed, i, 11);
-    let r2 = pick(seed, i, 12);
-    let r3 = pick(seed, i, 13);
-    let r4 = pick(seed, i, 14);
-    let t = age - GUST_WAVE_S * r1;
-    if (t < 0.0 || t > 2.6) { continue; }
-    let start = a0 + d * (sweep * r1) + side * (wide * 2.0 * (r2 - 0.5));
-    let z = (1.0 + 5.0 * r3) * s * sin(3.14159 * clamp(t / 2.6, 0.0, 1.0));
-    let g = start + d * ((8.0 + 0.1 * throwm) * (0.5 + r4) * s * t) + side * (2.0 * s * sin(t * 3.0 + r3 * 6.0));
-    let q = g - vec2f(0.0, MAP_VIEW_K * z);
-    let size = (0.25 + 0.35 * r3) * LEAF_SCALE * s;
-    let ang = 6.28 * r2 + t * (4.0 + 6.0 * r4);
-    let l = frame_of(p - q, ang);
-    let ell = length(vec2f(l.x / (size * (0.45 + 0.55 * abs(cos(t * 5.0 + r1 * 6.0)))), l.y / (size * 0.5)));
-    let cover = (1.0 - ease(0.8, 1.0 + 0.5 * e / size, ell)) * (1.0 - ease(1.8, 2.6, t));
-    if (cover > 0.0) {
-      let rgb = mix(LEAF_RGB, DRY_LEAF_RGB, r4) * (0.7 + 0.6 * r3);
-      out = over(vec4f(rgb * cover, cover), out);
-    }
+    let h = vec4f(pick(seed, i, 11), pick(seed, i, 12), pick(seed, i, 13), pick(seed, i, 14));
+    let t = age - GUST_WAVE_S * h.x;
+    if (t < 0.0 || t > LEAF_TRAIL_S) { continue; }
+    let start = a0 + d * (sweep * h.x) + side * (wide * 2.0 * (h.y - 0.5));
+    let z0 = (1.0 + 5.0 * h.z) * s;
+    let fell = min(t, z0 / LEAF_FALL);
+    let z = max(z0 - LEAF_FALL * t, 0.0);
+    let carried = (8.0 + 0.1 * throwm) * (0.5 + h.w) * s * leaf_lag(fell, t);
+    let g = start + d * (carried + LEAF_WIND * t) + side * (LEAF_WIND * (h.z - 0.5) * t);
+    let bunch = leaf_bunch(p - (g - vec2f(0.0, MAP_VIEW_K * z)), h, e, leaf_thin(t), f32(seed), t / LEAF_TRAIL_S, LEAF_RGB);
+    out = over(bunch, out);
   }
   return out;
 }
@@ -498,8 +477,6 @@ fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -
     let g = blow.gust[k];
     let h = blow.gust_b[k];
     let seed = i32(h.w);
-    let f = frame_of(p - g.xy, g.z);
-    cover = over(gouge(f, h.x, g.w, h.z, seed, e), cover);
     cover = over(gust_leaves(p, g.xy, g.z, g.w, h.x, h.y, h.z, seed, e), cover);
     cover = over(spray_at(p, g.xy, g.z, g.w, h.x, h.y, h.z, seed, e, &shadow, &flung), cover);
   }

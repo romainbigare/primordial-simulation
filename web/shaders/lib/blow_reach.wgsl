@@ -7,3 +7,6 @@ fn crushed_reach(q: Plant) -> f32 {
   let r = mat_radius(model_fit(q));
   return r + min(SCRAP_REACH * r, SCRAP_FAR_M);
 }
+// How far the splinters of a dead tree `h` m tall a print broke lie from its foot: its height's `SPLINTER_REACH` share, at most `SCRAP_FAR_M` m.
+const SPLINTER_REACH = 0.4;
+fn splinter_reach(h: f32) -> f32 { return min(SPLINTER_REACH * h, SCRAP_FAR_M); }

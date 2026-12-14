@@ -25,16 +25,11 @@ const ROOT_TIP = 0.62;
 const ROOT_UP = 0.3;
 const SOIL_COLOUR = vec3f(0.052, 0.034, 0.021);
 const ROOT_WOOD = vec3f(0.150, 0.098, 0.052);
-// The leaves a flying tree sheds: how many, how long a leaf's trail lasts (s), how large each is over the tree's height, how long it keeps the tree's speed (s) and how fast it falls (m/s).
-const TRAIL_LEAVES = 72;
-const TRAIL_S = 2.6;
-const LEAF_SIZE = 0.03;
-const LEAF_DRAG_S = 1.1;
-const LEAF_FALL = 0.8;
-const LEAF_WIND = 0.9;
-// The leaves' own brown at the end of their life, and the stream of the draws of a tree body.
-const LEAF_DRY = vec3f(0.11, 0.075, 0.035);
-const TREE_STREAM = 131;
+// The leaves a flying tree sheds (leaves.wgsl): how many leaf bunches and the share of the crown's length the leaves of a lying tree scatter over.
+const TRAIL_LEAVES = 128;
+const LEAF_SCATTER = 0.12;
+// The stream of the draws of a tree body.
+const TREE_STREAM = LEAF_STREAM;
 
 // The colour of the leaves a key's look `look` holds (linear): the number is 1 and the channels, each in `LEAF_STEPS` steps encoded by `LEAF_GAMMA`, one over the other.
 fn leaf_of(look: f32) -> vec3f {
@@ -82,15 +77,15 @@ fn tree_map(s: i32, len: f32, dir: vec2f, air: Air) -> TreeMap {
 fn tree_fill(m: TreeMap, len: f32, way: vec3f) -> Fill {
   var lo = vec2f(1e9);
   var hi = vec2f(-1e9);
-  let back = -vec2f(way.x, way.y) * TRAIL_S;
+  let back = -vec2f(way.x, way.y) * LEAF_TRAIL_S;
   for (var i = 0; i < 4; i++) {
     let c = vec2f(select(-0.5, 0.5, (i & 1) == 1) * m.ws, select(0.0, m.hs, (i & 2) == 2));
     let s = m.m * c + m.t;
     let h = m.m * c + m.gt;
-    lo = min(lo, min(min(s, h), min(s + back, s + back - vec2f(0.0, way.z * TRAIL_S * MAP_VIEW.y))));
-    hi = max(hi, max(max(s, h), max(s + back, s + back + vec2f(0.0, MAP_VIEW.y * TRAIL_S))));
+    lo = min(lo, min(min(s, h), min(s + back, s + back - vec2f(0.0, way.z * LEAF_TRAIL_S * MAP_VIEW.y))));
+    hi = max(hi, max(max(s, h), max(s + back, s + back + vec2f(0.0, MAP_VIEW.y * LEAF_TRAIL_S))));
   }
-  let reach = (ROOT_BALL * 2.0 + LEAF_SIZE * 4.0 + 0.4 * TREE_LIE_LENGTH) * max(m.ws, len);
+  let reach = (ROOT_BALL * 2.0 + 0.4 * TREE_LIE_LENGTH) * max(m.ws, len) + LEAF_SIZE * 4.0;
   return Fill(min(lo, m.t) - vec2f(reach), max(hi, m.t) + vec2f(reach));
 }
 
@@ -156,7 +151,7 @@ fn plate_shade(q: vec2f, foot: vec2f, up: vec2f, ws: f32, e: f32) -> f32 {
 }
 
 // The leaves a tree body sheds, seen at `q` (m east and south from its foot on the ground): `TRAIL_LEAVES` small clusters of leaves of the tree's colour `leaf`. Each left
-// the crown `age` s ago (one in each part of `TRAIL_S`, from the tree's launch, `way.w` s ago): where the crown was then (the card rolled and lifted as it was), then it
+// the crown `age` s ago (one in each part of `LEAF_TRAIL_S`, from the tree's launch, `way.w` s ago): where the crown was then (the card rolled and lifted as it was), then it
 // kept the tree's speed less and less and fell `LEAF_FALL` m/s, till it lay; when the tree lies they lie scattered about its crown (`tip` of the way). Its colour and cover.
 fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, leaf: vec3f, air: Air, way: vec4f, dir: vec2f) -> vec4f {
   var out = vec4f(0.0);
@@ -165,9 +160,9 @@ fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, le
   let side = vec2f(-dir.y, dir.x);
   for (var i = 0; i < TRAIL_LEAVES; i++) {
     let h = vec4f(unit(vec2i(i, 31), TREE_STREAM), unit(vec2i(i, 32), TREE_STREAM), unit(vec2i(i, 33), TREE_STREAM), unit(vec2i(i, 34), TREE_STREAM));
-    let age = TRAIL_S * (f32(i) + h.x) / f32(TRAIL_LEAVES);
+    let age = LEAF_TRAIL_S * (f32(i) + h.x) / f32(TRAIL_LEAVES);
     // Where it lies when the tree lies: in the crown's length and across it.
-    let lies = dir * (len * TREE_LIE_LENGTH * (0.1 + 0.9 * h.z)) + side * ((h.y - 0.5) * 0.9 * m.ws * TREE_LIE_WIDEN) + vec2f(h.w - 0.5, h.x - 0.5) * 0.1 * len * LEAF_SIZE * 40.0;
+    let lies = dir * (len * TREE_LIE_LENGTH * (0.1 + 0.9 * h.z)) + side * ((h.y - 0.5) * 0.9 * m.ws * TREE_LIE_WIDEN) + vec2f(h.w - 0.5, h.x - 0.5) * LEAF_SCATTER * len;
     var pos = lies;
     var shown = m.tip;
     if (m.tip < 1.0 && age <= way.w) {
@@ -181,7 +176,7 @@ fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, le
       let high = z_then - born.y;
       // (Then it falls till it lies, and keeps the tree's speed, a little less all the time.)
       let fell = min(age, max(high, 0.0) / LEAF_FALL);
-      let lag = LEAF_DRAG_S * (1.0 - exp(-fell / LEAF_DRAG_S)) - age;
+      let lag = leaf_lag(fell, age);
       let flutter = 0.04 * m.hs * sin(6.2832 * (h.w + age * (0.5 + h.x)));
       let left = max(high - LEAF_FALL * age, 0.0);
       let flies = vec2f(born.x + way.x * lag + flutter + LEAF_WIND * age * (0.5 + h.x), way.y * lag + 0.35 * LEAF_WIND * age * h.y - left * MAP_VIEW.y);
@@ -189,15 +184,10 @@ fn leaves_seen(q: vec2f, m: TreeMap, len: f32, e: f32, draw: f32, decay: f32, le
       shown = 1.0;
     }
     if (shown <= 0.0) { continue; }
-    let size = max(len * LEAF_SIZE * (0.5 + 0.9 * h.w), 1.3 * e);
-    let v = q - pos;
-    if (dot(v, v) > 4.0 * size * size) { continue; }
-    let spin = 6.2832 * h.x;
-    let u = vec2f(v.x * cos(spin) + v.y * sin(spin), -v.x * sin(spin) + v.y * cos(spin)) / vec2f(size, size * (0.45 + 0.4 * h.y));
-    let cover = (1.0 - smoothstep(0.7, 1.0, length(u) * (1.0 + 0.3 * tree_noise(2.0 * u + h.z * 30.0, draw, 20)))) * shown;
-    if (cover <= 0.0) { continue; }
-    let rgb = mix(leaf * mix(vec3f(1.0), vec3f(1.5, 1.25, 0.55), 0.6 * h.z * h.z) * (0.45 + 1.0 * h.y) * (0.8 + 0.4 * tree_noise(5.0 * u, draw, 21)), LEAF_DRY * (0.7 + 0.6 * h.z), ease(0.0, 0.8, decay) * 0.8);
-    out += vec4f(rgb * cover, cover) * (1.0 - out.a);
+    // (A bunch keeps its true size in metres, and the stream thins as it ages; a lying tree's leaves stay.)
+    let bunch = leaf_bunch(q - pos, h, e, shown * mix(leaf_thin(age), 1.0, m.tip), draw, decay, leaf);
+    if (bunch.a <= 0.0) { continue; }
+    out += bunch * (1.0 - out.a);
   }
   return vec4f(out.rgb / max(out.a, 1e-6), out.a);
 }

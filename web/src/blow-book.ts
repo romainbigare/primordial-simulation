@@ -4,10 +4,11 @@
 // plant stands where one tears the ground. Nothing here is drawn or timed by the page: the book only says, for the rectangle of a plate, which marks reach
 // it and how worn each is, as the uniforms of the draw (`binds`, like the trails' book, trail-book.ts), and, when a mark is new, gone or older, which
 // squares' plates are drawn again (`changed`): a mark redraws only the plates it touches.
-import { BIND, BLOW_SEGS, MARK, MARK_WORDS } from './layout';
+import { BIND, BLOW_SEGS, MARK, MARK_PRINT, MARK_SCRAPE, MARK_WORDS } from './layout';
 import { type Draw, Uniforms } from './gpu';
 import { ORIGIN_STEP_M } from './field-window';
 import type { Squares } from './plate-grid';
+import type { BlowAsk } from './blow-types';
 
 /** One mark of the core: its middle (squares from the map's corner), the turn of its long axis (radians from east towards south), its length and width, m,
  * its kind, how deep it is pressed or heaped, m, its age (0 fresh .. 1 worn away) and its seed. */
@@ -43,6 +44,9 @@ function blowSquares(b: Blow, cellM: number): Squares {
 const blowKey = (b: Blow): string => `${b.seed}:${b.at[0].toFixed(4)}:${b.at[1].toFixed(4)}`;
 
 export class BlowBook {
+  /** The marks a blow named at its moment, which the core has not yet laid (by stroke): the page names the effect, the core confirms it, and the core's mark takes the
+   * place of the named one when it comes (the same kind and seed); an undone stroke's is dropped. */
+  private named = new Map<number, Blow>();
   /** The marks of the world frame now and of the frame before it, and the side of a square, m. */
   private now: Blow[] = [];
   private before: Blow[] = [];
@@ -52,8 +56,33 @@ export class BlowBook {
   /** Called with the box of squares (west, north, east, south, from 0) whose marks changed: the plates under them are drawn again. */
   changed: (squares: Squares) => void = () => {};
 
-  /** The marks of the frame that came (the core's list, aged by the month): the plates they touch are drawn again where a mark is new, gone or older. */
-  set(marks: Blow[], cellM: number): void {
+  /** The blow of stroke `stroke` (`ask`, its middle in squares) is named at its moment: its mark shows fresh at once, and the plates under it are drawn again. */
+  name(stroke: number, ask: BlowAsk, cellM: number): void {
+    const b: Blow = { at: ask.at, turn: ask.turn, lengthM: ask.lengthM, widthM: ask.widthM, kind: ask.kind === 'stomp' ? MARK_PRINT : MARK_SCRAPE, depthM: ask.depthM, age: 0, seed: ask.seed };
+    this.named.set(stroke, b);
+    this.now = [...this.now, b];
+    this.cellM = cellM;
+    this.version++;
+    this.changed(blowSquares(b, cellM));
+  }
+
+  /** The blow of stroke `stroke` was undone: its named mark goes (the core's goes with the next frame). */
+  undo(stroke: number): void {
+    const b = this.named.get(stroke);
+    if (!b) return;
+    this.named.delete(stroke);
+    this.now = this.now.filter(x => x !== b);
+    this.version++;
+    this.changed(blowSquares(b, this.cellM));
+  }
+
+  /** Every named mark goes (a new world). */
+  clear(): void { this.named.clear(); }
+
+  /** The marks of the frame that came (the core's list, aged by the month; with the marks named and not yet laid): the plates they touch are drawn again where a mark is new, gone or older. */
+  set(laid: Blow[], cellM: number): void {
+    for (const [stroke, n] of this.named) if (laid.some(b => b.kind === n.kind && b.seed === n.seed)) this.named.delete(stroke);
+    const marks = [...laid, ...this.named.values()];
     const was = new Map(this.now.map(b => [blowKey(b), b]));
     const is = new Map(marks.map(b => [blowKey(b), b]));
     let touched: Squares | null = null;

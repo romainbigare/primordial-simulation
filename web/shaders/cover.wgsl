@@ -94,16 +94,26 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       foot_shade = m.shade;
       let light = ground_lit(m.lit);
       if (m.code - 1u >= dead_code()) {
-        if (!mats) { snag_over(dst, shade, dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k)), lie_read(m)).q, p, l, k, e, fade * m.shows, light, m.depth); }
+        // A snag a print breaks (blows.wgsl `blows_foot`, as a tall plant) is a splintered stump and wood thrown about it, drawn with the mats (blow_mats.wgsl).
+        let broken = stood_squash(l, foot, true);
+        let dead = dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k)), lie_read(m));
+        if (broken.squash > 0.0 && dead.q.kind != KIND_FELLED) {
+          if (mats) { broken_over(dst, foot, dead.q.h, unit(dead.q.id, SPLINTER_NOISE + 9), p, e, fade * m.shows, light, broken.age); }
+          continue;
+        }
+        if (!mats) { snag_over(dst, shade, dead.q, p, l, k, e, fade * m.shows, light, m.depth); }
         continue;
       }
       let g = decided_ground(l, k);
       let q = marked_plant(l, k, m);
       let felled = course_felled_byte(g.z);
       // A tree the print of a tool lays flat (blows.wgsl `blows_foot`) is a mat on the ground, drawn first, under every plant that stands (blow_mats.wgsl).
-      let squash = stood_squash(l, foot, !felled && g.z <= 0.0);
+      let squash = stood_squash(l, foot, !felled);
       if (mats != (squash.squash > 0.0)) { continue; }
-      if (mats) { crushed_over(dst, q, p, e, fade * m.shows, light, g.x, squash.age); continue; }
+      if (mats) {
+        if (g.z > 0.0) { broken_over(dst, foot, q.h, q.r.y, p, e, fade * m.shows, light, squash.age); } else { crushed_over(dst, q, p, e, fade * m.shows, light, g.x, squash.age); }
+        continue;
+      }
       if (felled) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.yw), p, l, k, e, fade * m.shows, light, m.depth); continue; }
       if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * m.shows, light, 0.0); continue; }
       plant(dst, shade, q, p, e, fade * m.shows, g.x, g.yw, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));

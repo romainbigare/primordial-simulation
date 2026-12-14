@@ -26,7 +26,7 @@ const GROUP_FROM_M = 0.6; const GROUP_SHARE = 0.4; const GROUP_SIZE = vec2f(0.3,
 const SNOW_ROCKS = 0.6;
 // Sand holds `1 - SAND_BARE` as many rocks and dead bushes as other bare ground.
 const SAND_BARE = 0.6;
-// Pressed ground (`Spot.trail`: a trail's tread, a print's sole) holds `PACKED_OPEN` fewer loose things: its pebbles and sticks are pressed flush.
+// Pressed ground (`Spot.trail`: a trail's tread, a print's sole) holds `PACKED_OPEN` fewer loose stones, which are pressed flush, and no dead wood, which is trodden to splinters.
 const PACKED_OPEN = 0.8;
 // Driftwood stranded on a channel's bars (river_spots.wgsl `DRIFTWOOD_UP`): logs and branches in cells of `DRIFTWOOD_CELL_M` m, one in
 // `DRIFTWOOD_FILL` of them, `DRIFTWOOD_M` m long.
@@ -208,7 +208,7 @@ fn objects(g: vec3f, p: Spot, bare: f32) -> vec3f {
   let open = bare * (1.0 - SAND_BARE * p.sand) * (1.0 - canopy) * (1.0 - PACKED_OPEN * p.trail);
   let stony = max(open * max(max(p.rock, ease(0.15, 0.6, p.slope)), 0.35 + 0.65 * ease(1.0, 0.1, p.loose)), SNOW_ROCKS * p.snow * (1.0 - canopy));
   let dry = ease(0.4, 0.1, p.wet) * open * (1.0 - p.snow);
-  let wood = max(canopy, WOOD_DRY * dry) * (1.0 - p.sand) * (1.0 - p.snow);
+  let wood = max(canopy, WOOD_DRY * dry) * (1.0 - p.sand) * (1.0 - p.snow) * (1.0 - p.trail);
   let free = bare * (1.0 - p.snow);
   let big = per_cell(1.0, BIG_CELL_M);
   let small = per_cell(1.0, SMALL_CELL_M);
