@@ -1,5 +1,5 @@
-// The one picture on the screen (web/src/map-month.ts): which version begins next, what a pending version must hold before it fades in, and that a season is
-// never held back by the catch-ups of the ground. Run after `npx tsc -p .`: `node --test test/map-month.test.mjs`.
+// The one picture on the screen (web/src/map-season.ts): which version begins next, what a pending version must hold before it fades in, and that a season is
+// never held back by the catch-ups of the ground. Run after `npx tsc -p .`: `node --test test/map-season.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { P, screenOf, worldOf } from './plate-kit.mjs';

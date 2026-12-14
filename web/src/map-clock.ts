@@ -5,7 +5,7 @@ import { between } from './between';
 import { scene } from './scene-clock';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
-import { dueNext } from './map-month';
+import { dueNext } from './map-season';
 import { BOX_FADE_MS, SEASON_FADE_MS } from './map-version';
 import type { Squares } from './plate-grid';
 
@@ -33,7 +33,7 @@ export function screenMs(st: MapState): number {
   return g ? st.budget.screenMs(st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
 }
 
-/** Begin the version that is due (map-month.ts `dueNext`): the first, at once; a look; then, where none is pending, the world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
+/** Begin the version that is due (map-season.ts `dueNext`): the first, at once; a look; then, where none is pending, the world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
  * then the squares an event swept (ground-catchup.ts), each as soon as it is due, moving or at rest, so a card slower than the world shows each version it can and never starves the screen. A look the player asked for is drawn at once in place of
  * the one being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins. */
 export function refresh(st: MapState): void {

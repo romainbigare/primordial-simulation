@@ -69,7 +69,7 @@ class Run {
   /** The slot the pending version shows at `p`: the plate aside (not stale). */
   freshSlot(p) { return this.store.aside(p); }
 
-  /** The version pending shows when it holds every place the screen reads and the roots (map-month.ts `mirrorHeld`). */
+  /** The version pending shows when it holds every place the screen reads and the roots (map-season.ts `mirrorHeld`). */
   commits(sc) {
     const { g, store } = this, mirror = P.mirrorOf(g, P.choose(g, sc, p => store.best(p)));
     return P.mirrorHeld(g, sc, true, mirror, p => this.freshSlot(p) !== null, p => store.best(p));

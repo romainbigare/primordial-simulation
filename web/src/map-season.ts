@@ -1,4 +1,4 @@
-// The one month on the screen (docs/handover.md 8.5, idea 3). The screen is composed from the plates of the version shown; the version pending is drawn
+// The one season on the screen (docs/handover.md 8.5, idea 3). The screen is composed from the plates of the version shown; the version pending is drawn
 // aside and is a mirror of the screen: it wants the plates the screen reads, each cell's sources, and the roots. It fades in once it holds them all.
 // Which version begins next, and whether a screen shows no month but its own, are the pure rules here (no GPU, no DOM), so a test drives them.
 import { across } from './ground-types';

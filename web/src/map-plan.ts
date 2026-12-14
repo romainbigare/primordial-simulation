@@ -4,7 +4,7 @@
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, reach, type Screen } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, isBase, levelsAt, squaresOfPlate } from './plate-grid';
-import { mirrorOf } from './map-month';
+import { mirrorOf } from './map-season';
 import { choose } from './plate-choice';
 import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
@@ -74,7 +74,7 @@ function staleOf(st: MapState): PlateAt[] {
 function groundReady(st: MapState, g: Grid, p: PlateAt, version: Version | null): boolean { return !st.land || !version || plateReads(st, g, p, version.cover).ground.every(t => st.land!.tiles.has(t)); }
 
 /** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order. The plates the screen lacks are drawn in place, of the version
- * shown (the cover first); the version pending is drawn aside, a mirror of the screen (map-month.ts), whether the view moves or rests (plate-queue.ts `queueFor`). */
+ * shown (the cover first); the version pending is drawn aside, a mirror of the screen (map-season.ts), whether the view moves or rests (plate-queue.ts `queueFor`). */
 export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   const { versions, store } = st, tiles = st.land?.tiles, { shown, pending } = versions;
   const room = store.size - basePlates(g).length;

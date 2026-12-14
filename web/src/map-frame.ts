@@ -7,7 +7,7 @@ import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { choose, type Screen } from './plate-choice';
 import type { Grid } from './plate-grid';
-import { mirrorOf, mirrorHeld } from './map-month';
+import { mirrorOf, mirrorHeld } from './map-season';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations } from './map-clock';
@@ -20,7 +20,7 @@ import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
-/** Whether the pending version is whole: it holds the plates the screen shown reads and the roots (map-month.ts `mirrorHeld`). */
+/** Whether the pending version is whole: it holds the plates the screen shown reads and the roots (map-season.ts `mirrorHeld`). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   if (!st.versions.pending) return false;
   const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, choose(g, sc, p => st.store.best(p))) : [];

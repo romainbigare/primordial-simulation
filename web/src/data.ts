@@ -26,7 +26,7 @@ export interface World { meta: Meta; data: Uint8Array; base: number; frameBytes:
 /** Latitude of the centre of row y, degrees north. */
 /** Months a year (the core's `Config::months_per_year`). */
 export const YEAR_MONTHS = 12;
-/** Seasons a year: the plates of the slow layer are drawn again as a season turns (map-month.ts). */
+/** Seasons a year: the plates of the slow layer are drawn again as a season turns (map-season.ts). */
 export const YEAR_SEASONS = 4;
 export const latOf = (m: Meta, y: number) => m.lat_north + ((m.lat_south - m.lat_north) * (y + 0.5)) / m.h;
 /** Longitude of the centre of column x of a globe, degrees east of the map's west edge. */

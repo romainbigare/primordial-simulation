@@ -447,7 +447,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    met by the coarser depths already held, a pan by the ring.
 3. **The screen shows one version.** A version is a season (the world's frames of the season's first month, or of an event: an edit, a new or opened world, a tape's frame, a flood's course laid in; `Between.epoch`), the look, the scene time its fire stands at and the squares it is of
    (`map-version.ts`). One begins a season (`YEAR_SEASONS` a year, 4: every three months), not oftener: no keyframes; the months between seasons change the world, not the plates. At every moment every cell of the screen reads plates of the version shown, or the
-   nearest ancestor of the version shown, never a plate of another version; while a season fades in, the screen is the blend of exactly two versions (`strays`, `map-month.ts`,
+   nearest ancestor of the version shown, never a plate of another version; while a season fades in, the screen is the blend of exactly two versions (`strays`, `map-season.ts`,
    is 0 at every composed frame). The version shown has its plates in place (`PlateStore`'s index): a plate the view lacks is drawn of it, and shows at once, whether the view moves or rests.
    A version that begins is **pending**, at most one, fixed once it begins (the seasons that come while it is drawn or fades are skipped: the next one begins from the newest). It is drawn **aside** (`aside`
    index), moving or at rest, and it **mirrors the screen**: it wants the plates the cells of the screen read (their fine, coarse and edge sources) and the root plates (`mirrorOf`: not the base's other plates, which the screen shown does not hold either), nearest by `reach`

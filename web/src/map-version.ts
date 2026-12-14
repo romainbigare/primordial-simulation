@@ -5,7 +5,7 @@
 //
 // The screen shows one version, the one shown. A version that begins is drawn aside (the pending one: at most one, fixed once it begins, so the seasons
 // that come meanwhile are skipped to the newest when it is done), and it fades in over the one shown, by its own time, once every plate
-// the screen is composed from has its counterpart of the pending version (map-month.ts). At every moment the screen is of the one shown,
+// the screen is composed from has its counterpart of the pending version (map-season.ts). At every moment the screen is of the one shown,
 // or, while the fade runs, of exactly the two.
 import { between, type Moment } from './between';
 import { type Grid, type Squares, overlaps, squaresOfPlate } from './plate-grid';

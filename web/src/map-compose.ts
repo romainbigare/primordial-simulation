@@ -10,7 +10,7 @@ import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
 import { freshSlot, screenPage } from './map-plan';
 import { behind } from './map-version';
-import { strays } from './map-month';
+import { strays } from './map-season';
 
 /** The cells of the screen `sc` as `slotOf` names the plates: each its plate, or its nearest ancestor `slotOf` names, shown at the frame (the least recently used plate goes first). */
 export function cellsOf(st: MapState, g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | null): Cell[] {
