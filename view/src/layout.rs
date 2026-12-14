@@ -50,6 +50,7 @@ pub const TOOLS: [&str; 8] = ["shape", "lake", "plant", "burn", "surge", "impact
 /// Every record the page reads, by the name it is written under.
 pub fn records() -> Vec<Record> {
     use crate::herds::{CellWord, FlowWord, KillWord, SlotWord};
+    use crate::marks::MarkWord;
     use crate::stands::{DeadWord, GroupWord, KindWord, PlaceWord, TailWord, KIND_TAIL_AT};
     use crate::table::RowWord;
     use crate::ways::WayWord;
@@ -60,6 +61,7 @@ pub fn records() -> Vec<Record> {
         record("HERD_FLOW", 0, FlowWord::NAMES),
         record("HERD_KILL", 0, KillWord::NAMES),
         record("WAY", 0, WayWord::NAMES),
+        record("MARK", 0, MarkWord::NAMES),
         record("TABLE_ROW", 0, RowWord::NAMES),
         record("TABLE_KIND", 0, KindWord::NAMES),
         record("TABLE_GROUP", 0, GroupWord::NAMES),
@@ -75,10 +77,15 @@ pub fn numbers() -> Vec<(&'static str, Number)> {
     vec![
         ("HERD_SLOTS", Number::Whole(pcore::fauna::FS)),
         ("GROUPS", Number::Whole(GROUPS)),
+        ("MARK_PRINT", Number::Whole(pcore::edit::PRINT as usize)),
+        ("MARK_SCRAPE", Number::Whole(pcore::edit::SCRAPE as usize)),
+        ("MARK_HEAP", Number::Whole(pcore::edit::HEAP as usize)),
+        ("MARKS_KEPT", Number::Whole(pcore::edit::MARKS_KEPT)),
         ("PATCHES", Number::Whole(PATCHES)),
         ("NOT_LOW_M", Number::Real(crate::stands::NOT_LOW_M)),
         ("ASHORE_RADII", Number::Real(pcore::edit::ASHORE_RADII)),
         ("FULL_SHARE", Number::Real(pcore::edit::FULL_SHARE)),
+        ("SURFACE_M", Number::Real(pcore::Physics::default().surface_m)),
         ("GRAVITY", Number::Real(pcore::Config::default().gravity)),
     ]
 }

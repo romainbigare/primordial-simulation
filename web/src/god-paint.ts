@@ -1,5 +1,6 @@
 // What a paint of a stroke of god mode adds (god.ts `paint`): the stroke under way and the amount a tool's paint lays.
 import { amountOf, heldOf, type GodTool } from './god-types';
+import type { Beat } from './swipe';
 
 /** A stroke under way: its tool, the place and time of its last paint (squares, ms), when it began (ms), where the
  * brush is now (squares) and where it was since its last paint, in order (of a tool that follows the path), the paints
@@ -19,6 +20,9 @@ export interface Stroke {
   progress: number; lit: number;
   /** Its number among the strokes of the page (the bodies of what it killed carry it, `GodPage.slain`). */
   id: number;
+  /** Where it began (squares), and the last moments of the hand: its points, css px and ms, oldest first (a mouse's moves, or
+   * a thumb dragged on the big button), for a swipe (swipe.ts). */
+  from: [number, number]; beats: Beat[];
 }
 
 /** What the paint at `now` (ms) of stroke `st`, in a brush of radius `radius` m, adds: the amount asked and the amount

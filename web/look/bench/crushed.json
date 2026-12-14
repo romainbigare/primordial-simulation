@@ -1,0 +1,12 @@
+{
+  "name": "crushed",
+  "camera": {"center": [0, 0], "mpp": [0.1, 0.03, 0.02], "px": 640},
+  "background": {"color": "#7d8f55", "grid": 2},
+  "times": [0],
+  "bodies": [
+    {"animal": "red_deer", "at": [-3, -2], "heading": 30, "pose": "dead", "length": 2.1, "label": "crushed fresh", "dead": {"cause": "crushed", "ageS": 100}},
+    {"animal": "wolf", "at": [3, -2], "heading": 200, "pose": "dead", "length": 1.4, "label": "crushed 0.5", "dead": {"cause": "crushed", "ageS": 100, "decay": 0.5}},
+    {"animal": "cow", "at": [-3, 3], "heading": 100, "pose": "dead", "length": 2.3, "label": "broken fresh", "dead": {"cause": "broken", "ageS": 100}},
+    {"animal": "sheep", "at": [3, 3], "heading": 300, "pose": "dead", "length": 1.2, "label": "broken 0.5", "dead": {"cause": "broken", "ageS": 100, "decay": 0.5}}
+  ]
+}

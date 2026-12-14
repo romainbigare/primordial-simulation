@@ -19,10 +19,10 @@ pub extern "C" fn settled_relief() -> *const u8 {
 /// (`World::settle`): the samples built again over the ground it shaped and the liquid settled over them (`ground`
 /// true: the page asks for the new version's relief), and the strikes burnt. Returns, as JSON, whether the ground was
 /// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), each cell a flood stands over and its depth, m (`flooded`: [cell, m] pairs), the takers the edits
-/// and their flames killed since the last settling (`slain`: of each cell and group of takers one record, `{cell, group, root, members, cause, ashore}`:
+/// and their flames killed since the last settling (`slain`: of each cell and group of takers one record, `{cell, group, root, members, cause, lies}`:
 /// the group's number among a cell's `GROUPS` (its slot's adults from 0, its young from 8: slot = group mod 8), the starting kind
 /// of its slot, the members that died, a real count, the cause as a word ("broken": an impact or its blast, "flame", "drowned"), and
-/// the place in squares from the map's north-west corner [x, y] where the flood laid the bodies of the drowned, null for the
+/// the place in squares from the map's north-west corner [x, y] where the bodies lie (carried by a flood or a flick), null for the
 /// others, whose bodies lie in their cell), the squares whose
 /// centre lies in one of those cells (`squares`), of its planting why it placed nothing (`unplanted`: "" where it placed
 /// some), of its rain why none fell (`unrained`: "NoLand" where all fell on open liquid; "" where some fell on land, or

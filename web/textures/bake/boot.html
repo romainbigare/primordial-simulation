@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf8><body style="margin:0;background:#888">
+<script type="importmap">{"imports":{"three":"./three/node_modules/three/build/three.module.js","three/addons/":"./three/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const tl=new THREE.TextureLoader();
+const load=u=>new Promise(r=>tl.load(u,r));
+const [diff,nor,ao,dd,dn]=await Promise.all(['boot/diff.jpg','boot/nor.jpg','boot/ao.png','boot/denim_diff.jpg','boot/denim_nor.jpg'].map(load));
+diff.colorSpace=THREE.SRGBColorSpace; dd.colorSpace=THREE.SRGBColorSpace;
+for(const t of [diff,nor,ao,dd,dn]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;}
+diff.flipY=false;nor.flipY=false;ao.flipY=false; // gltf uvs
+const gl=await new GLTFLoader().loadAsync('boot/boot.gltf');
+let mesh; gl.scene.traverse(o=>{if(o.isMesh)mesh=o;});
+const geo=mesh.geometry;
+const bootMat=new THREE.MeshStandardMaterial({map:diff,normalMap:nor,aoMap:ao,roughness:0.72,metalness:0.0});
+geo.setAttribute('uv1',geo.attributes.uv);
+window.THREE=THREE; window.geo=geo; window.bootMat=bootMat; window.dd=dd; window.dn=dn;
+geo.computeBoundingBox(); window.bbox=geo.boundingBox;
+window.ready=true;
+await import('./boot_render.js');
+</script>

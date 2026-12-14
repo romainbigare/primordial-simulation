@@ -3,6 +3,14 @@
 const HERD_SLOTS = 8;
 // The core's `GROUPS`.
 const GROUPS = 4;
+// The core's `MARK_PRINT`.
+const MARK_PRINT = 0;
+// The core's `MARK_SCRAPE`.
+const MARK_SCRAPE = 1;
+// The core's `MARK_HEAP`.
+const MARK_HEAP = 2;
+// The core's `MARKS_KEPT`.
+const MARKS_KEPT = 64;
 // The core's `PATCHES`.
 const PATCHES = 3;
 // The core's `NOT_LOW_M`.
@@ -11,6 +19,8 @@ const NOT_LOW_M = -10000.0;
 const ASHORE_RADII = 2.6;
 // The core's `FULL_SHARE`.
 const FULL_SHARE = 0.45;
+// The core's `SURFACE_M`.
+const SURFACE_M = 1.8;
 // The core's `GRAVITY`.
 const GRAVITY = 9.81;
 // The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
@@ -18,7 +28,7 @@ const ROLL_LONGEST_M = 64.0;
 // The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
 const ROLL_OCTAVES = 4;
 // The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).
-const KEY_TEXELS = 4;
+const KEY_TEXELS = 5;
 // The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).
 const GRAZE_CYCLES = 128;
 // The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts).
@@ -40,7 +50,7 @@ const SWAY_LIE_DIP = 0.008;
 // The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).
 const SWAY_LIE_CYCLES = 1200.0;
 // The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts).
-const ANIMAL_CODE = 32;
+const ANIMAL_CODE = 64;
 // The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts).
 const CAUSE_CODE = 8;
 // The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase.
@@ -49,6 +59,12 @@ const CAUSE_BROKEN = 1;
 const CAUSE_FLAME = 2;
 // The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts).
 const CAUSE_DROWNED = 3;
+// The cause of a body a boot crushed (lib/body_marks.wgsl, body-types.ts).
+const CAUSE_CRUSHED = 4;
+// The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts).
+const LEAF_STEPS = 127;
+// The power a tree body's leaf colour is encoded with in its key (lib/body_tree.wgsl, sprite-keys.ts).
+const LEAF_GAMMA = 2.2;
 // The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).
 const ANIMAL_LOOKUP_ACROSS = 256;
 // The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).
@@ -57,10 +73,26 @@ const SHADOW_REACH = 2.4;
 const BURN_RAGGED = 0.45;
 // The most segments of the trails the ground reads at once (lib/trail.wgsl).
 const TRAIL_SEGS = 64;
+// The most marks of the small god tools the ground reads at once (lib/blows.wgsl).
+const BLOW_SEGS = 16;
+// The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, brush-blow.ts).
+const CLOD_VARIANTS = 10;
+// The crumbs of soil among the clods' shapes (blow.wgsl, brush-blow.ts).
+const CLOD_CRUMBS = 2;
+// The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts).
+const CLOD_TUMBLES = 8;
+// The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts).
+const CLOD_MIPS = 5;
+// The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts).
+const DUST_PUFFS = 6;
 // The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).
 const COVER_LATTICES = 3;
 // The lattice of the trees' stands (lattices.ts).
 const STANDS = 2;
+// The most plants a mark draws as its clump (lib/models.wgsl `model_fit`, `clump_one`; the trees' query reads that many places a mark).
+const CLUMP_MOST = 6.0;
+// The numbers the trees' query writes of a plant: its sprite, foot, height, crown and leaf colour (lib/trees_query.wgsl, trees-query.ts).
+const TREE_WORDS = 8;
 // A plant stands up this share of its height on the map (lib/plant.wgsl).
 const STAND = 0.5;
 // The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`).

@@ -1,19 +1,22 @@
 // The list of what the eye must see of the god tools' strokes: a rock falling, a blast, a lightning bolt, a storm cell, a
-// wave, the heat under a brush. A tool writes events and nothing else; what shakes, flashes and buzzes (jolt.ts) and
+// wave, the heat under a brush, a boot coming down, a gust, a rain of earth. A tool writes events and nothing else; what shakes, flashes and buzzes (jolt.ts) and
 // what the effects draw (tool-specs.ts) are read from the list. Times are seconds: the page's real clock, but of a
 // wave (`front`) the scene clock's, which the list maps with `sceneOf`.
 import { seedOf } from './seed';
 import type { Point } from './stroke';
 
 /** What an event is: a body falling (`rock`), a landing's blast (`impact`), a lightning bolt (`bolt`), a storm's cell
- * (`cell`), a wave front or ring (`front`), the heat a brush holds (`heat`). */
-export type ToolEventKind = 'impact' | 'bolt' | 'front' | 'cell' | 'heat' | 'rock';
+ * (`cell`), a wave front or ring (`front`), the heat a brush holds (`heat`), a boot coming down, pressing and lifting
+ * (`boot`), the wind of a flick along its strip (`gust`), the soil a blow throws up and rains down (`clods`). */
+export type ToolEventKind = 'impact' | 'bolt' | 'front' | 'cell' | 'heat' | 'rock' | 'boot' | 'gust' | 'clods';
 
 /** An event of stroke `stroke`, at `at` (squares) from `t0S`; it shows `lifeS` s after it began, or, of an event that is
  * held open (`endS` Infinity until `ToolEvents.end`), after it ended. `size`: its radius, m; `seed`: a word its random
- * details are drawn from (seed.ts `unit`); `a`, `b`: what its kind says (tool-specs.ts). */
+ * details are drawn from (seed.ts `unit`); `a`, `b`, `c`: what its kind says (tool-specs.ts; `c` is 0 where a kind says
+ * nothing). */
 export interface ToolEvent {
   kind: ToolEventKind; stroke: number; at: Point; t0S: number; lifeS: number; size: number; seed: number; a: number; b: number;
+  c?: number;
   endS?: number;
 }
 
@@ -29,6 +32,9 @@ export interface ToolEvents {
   /** How long event `e` has shown at `nowS`, s, on its own clock. */
   ageS(e: ToolEvent, nowS: number): number;
 }
+
+/** The fingertip meets the first of its strip this long after the swipe is let go, s (the page's jolt and the blow's moment count from it). */
+export const GUST_LEAD_S = 0.16;
 
 /** When event `e` is spent, s. */
 export const stopS = (e: ToolEvent): number => (e.endS ?? e.t0S) + e.lifeS;

@@ -47,7 +47,7 @@ export async function build({ force = false } = {}) {
     const [page, worker] = await Promise.all([bundle({ ...options, entryPoints: [join(WEB, 'look/bench/main.ts')] }), bundle({ ...options, entryPoints: [join(WEB, 'src/detail-worker.ts')] })]);
     writeFileSync(join(OUT, 'bench.js'), page.outputFiles[0].text);
     const json = f => readFileSync(join(TEXTURES, f), 'utf8');
-    writeFileSync(html, `<!doctype html>\n<meta charset="utf-8">\n<body style="margin:0;background:#222">\n<script>window.SHADERS=${safe(readFileSync(shaders, 'utf8'))};window.STRIPS=${json('strips.json')};window.ANIMALS=${json('animals.json')};</script>\n`
+    writeFileSync(html, `<!doctype html>\n<meta charset="utf-8">\n<body style="margin:0;background:#222">\n<script>window.SHADERS=${safe(readFileSync(shaders, 'utf8'))};window.STRIPS=${json('strips.json')};window.ANIMALS=${json('animals.json')};window.BOOT=${json('boot.json')};window.CLODS=${json('clods.json')};</script>\n`
       + `<script type="text/plain" id="detail-src">\n${safe(worker.outputFiles[0].text)}</script>\n<script src="bench.js"></script>\n`);
     made.page = true;
   }

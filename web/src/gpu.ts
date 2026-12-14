@@ -148,6 +148,8 @@ export interface Gpu {
   timer(): { end(): Promise<number | null> };
   /** The bytes of texture `t`, or of a layer of it (four a texel, rows top first), once the GPU has drawn it. */
   read(t: Target): Promise<Uint8Array>;
+  /** The same bytes at once: the page waits for the GPU to finish what was drawn (a small texture, read at a moment the page can stall: a tool's one question). */
+  readNow(t: Target): Uint8Array;
 }
 
 /** A fence behind all that was sent so far (`Gpu.submit`): `landed` says once the GPU has finished it, as the fences are looked at
@@ -343,6 +345,7 @@ export class HeldGpu implements Gpu {
   }
   timer(): { end(): Promise<number | null> } { return this.back.timer(); }
   read(t: Target): Promise<Uint8Array> { return this.back.read(this.inner(t)!); }
+  readNow(t: Target): Uint8Array { return this.back.readNow(this.inner(t)!); }
   /** The programs being made (`Warming.pending`), as text. */
   making(): string { return this.back.making(); }
   /** The card's name, as the browser gives it. */

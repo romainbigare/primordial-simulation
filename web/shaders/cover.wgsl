@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl cover_roots.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl trail.wgsl snag.wgsl lay.wgsl live_depth.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl cover_roots.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl trail.wgsl blows.wgsl blow_reach.wgsl blow_mats.wgsl snag.wgsl lay.wgsl live_depth.wgsl
 // The plant cover's marks over the live map (web/src/textures.ts): the trees and bushes, at every frame, plant by plant
 // where a plant takes a few pixels; where it takes less, the ground draws it as a field of the same colours
 // (lib/cover_field.wgsl), and the herbs always so, as its sward. Each lattice of marks (web/src/canopy.ts `LATTICES`)
@@ -78,12 +78,11 @@ fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
 // the field's (a sprite's own light and its shadow on the next take up part of the field's), so a blob of crowns reads
 // as one lit, bumpy crown with a dark gap beside it.
 const GRAIN_MARKS = 2.5;
-fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i32, e: f32, canopy: vec3f) {
+fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i32, e: f32, canopy: vec3f, mats: bool) {
   let fade = cover_look.shown[l];
   if (fade <= 0.0) { return; }
   let cell = floor(cover.grid[l].xy + p / cover.grid[l].z);
   let reach = reach_at(l, cell);
-  let n = i32(land.map.y);
   for (var j = reach.least.y; j <= reach.most.y; j++) {
     for (var i = reach.least.x; i <= reach.most.x; i++) {
       let k = cell + vec2f(f32(i), f32(j));
@@ -94,14 +93,28 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       if (m.code == 0u) { continue; }
       foot_shade = m.shade;
       let light = ground_lit(m.lit);
-      if (m.code - 1u >= dead_code()) { snag_over(dst, shade, dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k)), lie_read(m)).q, p, l, k, e, fade * m.shows, light, m.depth); continue; }
-      // Its square, kind and place among the kind's groups (mark.wgsl `decide`).
-      let packed = i32(m.code - 1u);
-      let kd = packed / (GROUPS * PLACE_STEPS);
-      let s = kd / kinds_n();
+      if (m.code - 1u >= dead_code()) {
+        // A snag a print breaks (blows.wgsl `blows_foot`, as a tall plant) is a splintered stump and wood thrown about it, drawn with the mats (blow_mats.wgsl).
+        let broken = stood_squash(l, foot, true);
+        let dead = dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k)), lie_read(m));
+        if (broken.squash > 0.0 && dead.q.kind != KIND_FELLED) {
+          if (mats) { broken_over(dst, foot, dead.q.h, unit(dead.q.id, SPLINTER_NOISE + 9), p, e, fade * m.shows, light, broken.age); }
+          continue;
+        }
+        if (!mats) { snag_over(dst, shade, dead.q, p, l, k, e, fade * m.shows, light, m.depth); }
+        continue;
+      }
       let g = decided_ground(l, k);
-      let q = mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
-      if (course_felled_byte(g.z)) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.yw), p, l, k, e, fade * m.shows, light, m.depth); continue; }
+      let q = marked_plant(l, k, m);
+      let felled = course_felled_byte(g.z);
+      // A tree the print of a tool lays flat (blows.wgsl `blows_foot`) is a mat on the ground, drawn first, under every plant that stands (blow_mats.wgsl).
+      let squash = stood_squash(l, foot, !felled);
+      if (mats != (squash.squash > 0.0)) { continue; }
+      if (mats) {
+        if (g.z > 0.0) { broken_over(dst, foot, q.h, q.r.y, p, e, fade * m.shows, light, squash.age); } else { crushed_over(dst, q, p, e, fade * m.shows, light, g.x, squash.age); }
+        continue;
+      }
+      if (felled) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.yw), p, l, k, e, fade * m.shows, light, m.depth); continue; }
       if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * m.shows, light, 0.0); continue; }
       plant(dst, shade, q, p, e, fade * m.shows, g.x, g.yw, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
     }
@@ -117,7 +130,9 @@ fn marks_over(v: Varying) -> vec4f {
   var shade = 0.0;
   var canopy = vec3f(1.0);
   if (cover_look.shown[STANDS] > 0.0) { canopy = max(1.0 + GRAIN_MARKS * (canopy_grain(cover.corner.xy + p, field_at(cover.corner.xy + p, WIDE_LAYER)[STANDS], e) - 1.0), vec3f(0.0)); }
-  for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy); }
+  // (The mats of the trees a tool's print laid flat first: they lie on the ground, under every plant that stands.)
+  if (blow_count() > 0) { lattice(&dst, &shade, p, STANDS, e, canopy, true); }
+  for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy, false); }
   deepest = shade;
   // Linear light turned into the screen's share once (draw.wgsl `srgb`), in the style (style.wgsl `painted`), times the
   // ground's shade under the marks (`shade_laid`), premultiplied.

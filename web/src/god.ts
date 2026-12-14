@@ -8,11 +8,13 @@
 // (god-menu.ts), the strokes and the core's answers to them (god-answers.ts), the question about the place under the
 // cursor (`Pointer`), and the brush drawn at its true size (god-draw.ts, god-view.ts).
 
-import { UNCHANGED, amountOf, heldOf, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
+import { UNCHANGED, amountOf, blowOf, heldOf, type Brushed, type Editor, type GodClass, type GodPage, type GodTool, type Probe, type Settled } from './god-types';
 import { litSites } from './god-fire';
 import { holdButton } from './god-controls';
 import { heatOf, paintWhy, settledNote } from './god-answers';
 import { GodMenu } from './god-menu';
+import type { Blow } from './blow';
+import { bootTurn } from './blow';
 import type { Shower } from './meteor';
 import type { Storm } from './storm';
 import { Effects } from './god-effects';
@@ -20,6 +22,10 @@ import { Pointer } from './god-pointer';
 import type { Stroke } from './god-paint';
 import { Brushwork } from './god-brushwork';
 import { schedule } from './schedule';
+import { SWEEP_SHARE } from './blow';
+import { swipeOf, throwOf } from './swipe';
+import { strokeSeed } from './tool-events';
+import type { BlowAim } from './tool-specs';
 import { DRIVERS, type Driver, type RunHost } from './god-run';
 import { FIRST_RADIUS, GodView, RADII_M, SIZE_SHOWN_MS, radiiFor } from './god-view';
 import type { BrushSpecs } from './brush-overlay';
@@ -30,6 +36,9 @@ import { undoBook } from './undo-book';
  * it begins before then and goes on with it: a short lift of the brush does not settle the world (a pause of the core
  * of a few hundred ms). */
 const SHAPE_REST_MS = 400;
+
+/** The points of a stroke's hand are kept this long, ms (a swipe reads the last of them, `SWIPE_WINDOW_MS`). */
+const BEATS_KEPT_MS = 400;
 
 /** The driver of the kind of tool `t`'s stroke. */
 const driverOf = (t: GodTool): Driver => DRIVERS[t.run.kind];
@@ -61,7 +70,7 @@ export class God implements RunHost {
   /** `editor`: the live world's, where there is one; `classes`: the tools, in their classes. */
   constructor(readonly page: GodPage, private editor: () => Editor | null, classes: GodClass[]) {
     // (The button starts a stroke at the sight, on a phone alone.)
-    this.holdButton = holdButton(() => { const aim = this.page.aim(); return aim !== null && this.start(...aim); }, () => this.end());
+    this.holdButton = holdButton(() => { const aim = this.page.aim(); return aim !== null && this.start(...aim); }, () => this.end(), (x, y) => this.thumb(x, y));
     this.work = new Brushwork({ page, editor, radiusM: () => this.radius, stroke: () => this.stroke, said: why => { this.says.why = why; } });
     this.pointer = new Pointer({ editor, aiming: () => this.aiming(), drawnAt: () => this.view.drawnAt, toolOn: () => this.tool !== null, redraw: () => page.redraw(), answered: (was, p) => this.answered(was, p) });
     this.fx = new Effects({
@@ -124,6 +133,12 @@ export class God implements RunHost {
   get shower(): Shower { return this.fx.shower; }
   get storm(): Storm { return this.fx.storm; }
 
+  /** The blow of Stomp and Flick, for the drivers of the strokes (god-run.ts). */
+  get blow(): Blow { return this.fx.blow; }
+
+  /** Say `why` to the player in plain words, in the bar (the tool's reason). */
+  said(why: string): void { this.says.why = why; this.show(); }
+
   /** Whether a tool is on. */
   toolOn(): boolean { return this.tool !== null; }
 
@@ -153,7 +168,7 @@ export class God implements RunHost {
     const st = this.open.get(t.id);
     switch (t.do) {
       case 'begin': this.began(t.id, t.at, t.ms, t.resume); break;
-      case 'follow': if (st) { this.follow(st, t.at); driverOf(st.tool).move(this, st); } break;
+      case 'follow': if (st) { this.follow(st, t.at); this.beat(st, this.px(t.at[0]), this.px(t.at[1])); driverOf(st.tool).move(this, st); } break;
       case 'finish': if (st) this.finished(st, t.ms); break;
       case 'settle': if (st) this.asked(st); break;
       case 'revert': this.says.note = ''; this.book.undo(t.id); this.show(); break;
@@ -206,6 +221,7 @@ export class God implements RunHost {
     this.life = strokeTool(this.life, t?.rests === true, t ? waitsOf(t) : []);
     if (t?.least && this.radius < t.least) this.radius = radiiFor(t.least)[0];
     this.page.toolOn(t !== null);
+    if (t && blowOf(t)?.gesture === 'swipe') this.page.blow.warm();
     this.show(); this.page.redraw();
   }
 
@@ -236,7 +252,7 @@ export class God implements RunHost {
   /** Stroke `id` began at `at` (squares) at `ms`, or goes on as the stroke let go (`resume`). */
   private began(id: number, at: Point, ms: number, resume: boolean): void {
     const t = this.tool!, before = this.open.get(id);
-    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: before?.sent ?? 0, letGo: 0, waiting: before?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0, id };
+    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: before?.sent ?? 0, letGo: 0, waiting: before?.waiting ?? false, covered: 0, added: 0, progress: -1, lit: 0, id, from: [at[0], at[1]], beats: [] };
     this.open.set(id, st);
     if (!resume) {
       // (Taken back last first: the effects, the flood's last frame, the bodies, the world's edit.)
@@ -287,6 +303,22 @@ export class God implements RunHost {
     st.now = at;
   }
 
+  /** `squares` in css px, at the scale the map was last drawn at (1 where it was not). */
+  private px(squares: number): number { return squares * (this.view.drawnAt?.[2] ?? 1); }
+
+  /** The hand of stroke `st` is at (`x`, `y`) css px now: the last of its points are kept, in m on the ground at the scale the map is drawn at, for a swipe (swipe.ts). */
+  private beat(st: Stroke, x: number, y: number): void {
+    const ms = performance.now(), mPerPx = this.page.squareM() / (this.view.drawnAt?.[2] ?? 1);
+    st.beats.push([x * mPerPx, y * mPerPx, ms]);
+    while (st.beats.length > 0 && ms - st.beats[0][2] > BEATS_KEPT_MS) st.beats.shift();
+  }
+
+  /** The thumb is at (`x`, `y`) css px on the big button: the hand of the stroke held (a phone's brush stands at the sight). */
+  thumb(x: number, y: number): void {
+    const st = this.stroke;
+    if (st) this.beat(st, x, y);
+  }
+
   /** The pointer of the stroke moved to (x, y) squares. */
   move(x: number, y: number): void { this.step({ kind: 'move', at: [x, y], ms: performance.now() }); }
 
@@ -305,7 +337,8 @@ export class God implements RunHost {
     const st = this.open.get(this.life.asked[0] ?? this.life.waiting?.id ?? this.life.held);
     if (!st) return;
     st.waiting = false;
-    if (r.slain?.length) this.page.slain(r.slain, st.id);
+    // (A blow tells the sprite layer who died even where none did: the bodies it laid are let go.)
+    if (r.slain) this.page.slain(r.slain, st.id);
     const own = driverOf(st.tool).brushed;
     if (own) { own(this, st, r); return; }
     const heat = r.cells.filter(c => c.progress !== undefined);
@@ -368,15 +401,28 @@ export class God implements RunHost {
     const aim = this.page.aim(), now = performance.now();
     const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
     this.tick(now);
-    const shown = this.fx.specs(now / 1000, (H / s) * this.page.squareM(), this.page.squareM());
+    if (this.tool && aim && !this.stroke && (!this.pointer.at || this.pointer.at[0] !== aim[0] || this.pointer.at[1] !== aim[1])) { this.pointer.at = aim; this.pointer.ask(); }
+    const shown = this.fx.specs(now / 1000, (H / s) * this.page.squareM(), this.page.squareM(), this.aimOf(now));
     if (this.stroke || this.life.waiting || this.fx.alive(now / 1000)) this.page.redraw();
     this.view.filling(ctx, ox, oy, s, now, this.page);
     this.view.viewed = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
     this.view.drawnAt = [ox, oy, s];
     if (this.work.trail) this.view.trail(ctx, ox, oy, s, this.work.trail, this.page.squareM());
-    if (this.tool && aim && !this.stroke && (!this.pointer.at || this.pointer.at[0] !== aim[0] || this.pointer.at[1] !== aim[1])) { this.pointer.at = aim; this.pointer.ask(); }
     if (!this.tool || !this.pointer.at) return;
     shown.fire = this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.says.why || this.tool.why(this.pointer.probe), radius: this.radius, stroke: this.stroke, burning: this.stroke ?? this.open.get(this.life.asked[0] ?? -1) ?? null, now, ox, oy, s }, this.page);
+  }
+
+  /** Where a blow would strike, for the effects to lay its shadow there (null: no tool of that kind, or no place yet): of a tap, the
+   * boot's sole as the stroke to come will turn it, at the brush; of a swipe, the fingertip at the brush and, while the hand
+   * moves, the strip it would sweep the way the hand goes (as far as the hand's speed would throw). */
+  private aimOf(now: number): BlowAim | null {
+    const t = this.tool, run = t && blowOf(t), held = this.stroke;
+    if (!run) return null;
+    if (run.gesture === 'tap') return held || !this.pointer.at ? null : { finger: false, at: this.pointer.at, sizeM: run.sizeM(), turn: bootTurn(strokeSeed(this.life.strokes + 1)), way: null, trackM: 0 };
+    const at = held ? held.from : this.pointer.at;
+    if (!at) return null;
+    const swipe = held ? swipeOf(held.beats, now) : null;
+    return { finger: true, at, sizeM: run.sizeM(), turn: 0, way: swipe?.way ?? null, trackM: swipe ? SWEEP_SHARE * throwOf(swipe.speed) : 0 };
   }
 
   /** The menu as god mode stands: the tool on, the place under the brush, the brush's sizes, whether a stroke can be

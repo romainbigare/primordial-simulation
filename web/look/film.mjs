@@ -20,7 +20,7 @@ const SCENE_SPEEDS = [1, 8, 16, 24, 32];
 const atGear = (t, hold, gear) => (t <= hold ? t : hold + (t - hold) / SCENE_SPEEDS[gear]);
 
 /** The tools a scene may name, by its key: the tool's name in the page's menu. */
-const TOOLS = { tsunami: 'Tsunami', flood: 'Flood', meteor: 'Meteor shower', fire: 'Fire' };
+const TOOLS = { tsunami: 'Tsunami', flood: 'Flood', meteor: 'Meteor shower', fire: 'Fire', stomp: 'Stomp', flick: 'Flick' };
 /** How many months the world is stepped after the event, for the pictures of the water going away. */
 const MONTHS = [1, 2];
 /** The longest wait for the world's worker to answer a stroke, or for a program of the water to be made (a heavy one takes minutes on a machine with no graphics card), ms. */
@@ -31,6 +31,10 @@ const FRAME_MS = 700;
 const CALM = 3, SLOW_MS = 60000;
 /** How long a picture of the film shows in the animation, s; the pictures of the months show for `MONTH_SHOWN_S`. */
 const MONTH_SHOWN_S = 1.2;
+/** The moves a swipe is made of. */
+/** A swipe through a herd starts this far west of its middle, m (a close swipe throws only tens of m). */
+const SWIPE_LEAD_M = 6;
+const SWIPE_STEPS = 6;
 
 /** The times (s since the stroke began) of a film's pictures: `n` evenly from `from` to `to`. */
 const evenly = (n, to, from = 0) => Array.from({ length: n }, (_, k) => +(from + (to - from) * k / Math.max(n - 1, 1)).toFixed(3));
@@ -109,11 +113,28 @@ const snap = page => page.evaluate(summary);
  * but not taken), with a second `pair` s after each where given (`frame_NN_pair.png`: how the surface moves between two
  * pictures), and one after each of `MONTHS`. The pictures go to `dir` as `frame_NN.png`; each one's labels and numbers
  * are returned, with the sheet's items. */
-async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: named, dir, say, gear }) {
+async function play(s, page, at, scene0, mpp, { times, from, months, pair, aim: named, dir, say, gear, off }) {
+  let scene = scene0;
   await letRun(page);
   await P.reopen(page, `${s.url}/${at}`, 0);
   await page.evaluate(watch);
-  const aim = viewOf(scene, mpp, named);
+  let aim = viewOf(scene, mpp, named);
+  // `scene.herd`: the biggest group of animals in view at 1 m a pixel about the scene's place is where the film looks and the stroke is made (the press `scene.at`: a tap's on its middle, a swipe's starting `SWIPE_LEAD_M` west of it, so the strip crosses it).
+  if (scene.herd) {
+    await P.look(page, { x: aim[0], y: aim[1], mpp: 1 });
+    await P.settle(page);
+    await sleep(3000);
+    const found = await page.evaluate(lead => {
+      const e = window.__ew, sq = e.god.page.squareM(), t = performance.now() / 1000, groups = (e.walkSource.listed ?? []).slice().sort((a, b) => b.census.shown - a.census.shown);
+      if (!groups.length) return null;
+      const [mx, my] = groups[0].middleAt(t);
+      return { at: [(mx - lead) / sq, my / sq], shown: groups[0].census.shown };
+    }, scene.tool === 'flick' ? SWIPE_LEAD_M : 0);
+    if (!found) throw new Error(`no animals in view about ${aim}`);
+    say(`  herd of ${found.shown} found, pressed at ${found.at.map(v => v.toFixed(3))}`);
+    scene = { ...scene, at: found.at };
+    aim = found.at;
+  }
   await P.look(page, { x: aim[0], y: aim[1], mpp });
   await P.settle(page);
   await page.evaluate(({ label, radius, setting }) => {
@@ -124,11 +145,31 @@ async function play(s, page, at, scene, mpp, { times, from, months, pair, aim: n
   }, { label: TOOLS[scene.tool], radius: scene.radius, setting: scene.setting });
   await P.settle(page);
   await page.evaluate(g => window.__ew.setGear(g), gear);
+  // `--off edit`: the blow's ask never reaches the core (answered empty); `--off jolt`: the map is not shaken.
+  if (off === 'edit') await page.evaluate(() => { window.__ew.live.blow = () => window.__ew.god.brushed({ cells: [], changed: false, slain: [] }); });
+  if (off === 'jolt') await page.evaluate(() => { window.__ew.god.shake = () => [0, 0]; });
   const origin = await nowOf(page);
   await holdAt(page, origin);
-  await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
+  // `scene.sink`: no stroke; one thrown body (a deer of `len` m) flies from `from` to `to` (squares, `to` in water) from 0.3 s on, with its splash, as a flick lays one.
+  if (scene.sink) {
+    await page.evaluate(sink => {
+      const e = window.__ew, sq = e.god.page.squareM(), ms = e.scene.ms() + 300, seconds = 1.2, to = sink.to.map(v => v * sq), from = sink.from.map(v => v * sq);
+      e.slainSource.kept.push({ id: 900001, x: to[0], y: to[1], ent: sink.ent, len: sink.len, angle: 1, cause: 'broken', born: ms - 800, worldS: e.walkSource.last?.worldS ?? 0, stroke: 900001, seed: 0.3, drift: null, frozen: null,
+        flight: { x0: from[0], y0: from[1], x1: to[0], y1: to[1], t0: ms, seconds, apexM: 6, turns: 1.5 }, look: 'animal', leaf: [0, 0, 0], sinks: true });
+      const real = (ms + 1000 * seconds) / 1000;
+      e.god.fx.events.add({ kind: 'clods', stroke: 900001, at: sink.to, t0S: real, lifeS: 2.2, size: sink.len / 2, seed: 7, a: 0, b: 0, c: -1 });
+    }, scene.sink);
+  } else await page.evaluate(([x, y]) => { if (!window.__ew.god.start(x, y)) throw new Error('god mode took no stroke'); }, scene.at);
+  // A swipe is the hand moving on from the press (`scene.swipe`: the css px it moves by east and south and the ms it takes) in `SWIPE_STEPS` moves, the clock held at each.
+  if (scene.swipe) {
+    const px = await page.evaluate(() => window.__ew.god.view.drawnAt[2]);
+    for (let k = 1; k <= SWIPE_STEPS; k++) {
+      await holdAt(page, origin + k * scene.swipe[2] / SWIPE_STEPS);
+      await page.evaluate(([x, y]) => window.__ew.god.move(x, y), [scene.at[0] + k * scene.swipe[0] / px / SWIPE_STEPS, scene.at[1] + k * scene.swipe[1] / px / SWIPE_STEPS]);
+    }
+  }
   const out = [], items = [];
-  let ended = false;
+  let ended = !!scene.sink;
   const take = async (label, ms, dt, paired = false) => {
     const k = out.length, name = `frame_${String(k).padStart(2, '0')}`, file = join(dir, `${name}.png`), t0 = Date.now();
     const png = await frame(page, ms, file, say, scene.loop);
@@ -171,6 +212,8 @@ async function endStroke(page, say, then = null) {
     await page.evaluate(beat);
     await sleep(250);
   }
+  const lain = await page.evaluate(() => { const c = {}; for (const b of window.__ew.slainSource.bodies()) c[`${b.look}/${b.cause}`] = (c[`${b.look}/${b.cause}`] ?? 0) + 1; return c; });
+  say(`  bodies laid: ${JSON.stringify(lain)}`);
 }
 
 /** God mode is put away, the world's own frame shown: what the film goes on from. */
@@ -197,7 +240,7 @@ export async function film(out, { set, name, scenes, flags, s, px, scale, say, a
       // (A view whose first picture comes late plays the stroke through the film's times before it: the waves go out
       // only as the clock runs.)
       const shown = still ? (scene.stills ?? [scene.span, scene.span + 0.5, scene.span + 1]).map(t => atGear(t, scene.hold, gear)) : times, from = shown[0];
-      const r = await play(s, page, at, scene, mpp, { gear, times: [...evenly(frames, scene.span).map(t => atGear(t, scene.hold, gear)).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, aim: flags.aim, dir, say });
+      const r = await play(s, page, at, scene, mpp, { gear, times: [...evenly(frames, scene.span).map(t => atGear(t, scene.hold, gear)).filter(t => t < from), ...shown], from, months: scene.months ?? MONTHS, pair, aim: flags.aim, dir, say, off: flags.off });
       writeFileSync(join(out, `${key}.png`), await sheet(s.lab, r.items, 6));
       encode(r.frames.map(f => ({ file: f.file, dt: f.dt })), join(out, key));
       const local = f => f?.slice(out.length + 1);

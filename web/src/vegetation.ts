@@ -21,6 +21,7 @@ import type { Land } from './land';
 import type { Page } from './ground-types';
 import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
+import type { BlowBook } from './blow-book';
 import { frameOf } from './field-window';
 
 /** How strongly the marks cover the map, so its hill shading still shows through them (the field in the ground is lit
@@ -47,7 +48,7 @@ export class Vegetation implements GpuLayer {
   land: Land | null = null;
 
   /** `fire`: what fire left on the live map, which scorches the plants on a fresh scar (fire.wgsl `scorched`). */
-  constructor(private fire: Fire, private trails: TrailBook) {}
+  constructor(private fire: Fire, private trails: TrailBook, private blows: BlowBook) {}
 
   /** The steps that make the kinds of world `w` from its table `table` (view/src/table.rs), or none (another view than the earth's, or a
    * tape): what they return is the cover and the map's size, as `set` takes them. */
@@ -94,9 +95,9 @@ export class Vegetation implements GpuLayer {
     const x0 = Math.max(Math.floor(Math.max(ox, 0) * d), c[0]), y0 = Math.max(Math.floor(Math.max(oy, 0) * d), c[1]);
     const x1 = Math.min(Math.ceil(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.ceil(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
     if (x1 <= x0 || y1 <= y0) return null;
-    const fire = { ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frameOf(ox * d, oy * d, mpp / d, mpp / seen), [W * d, H * d], v.moment.share) };
+    const fire = { ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frameOf(ox * d, oy * d, mpp / d, mpp / seen), [W * d, H * d], v.moment.share), ...this.blows.binds(frameOf(ox * d, oy * d, mpp / d, mpp / seen), [W * d, H * d], v.moment.share) };
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(v.page.depth), land: { ...laws, ...fire }, felling: this.land!.felling.on };
-    const decided = this.marks.decide(gpu, marks, v.cover, waiting, [this.land!.contents(v.moment, v.land), this.fire.contents(v.moment), this.trails.contents(v.moment.share)].join('|'), v.into);
+    const decided = this.marks.decide(gpu, marks, v.cover, waiting, [this.land!.contents(v.moment, v.land), this.fire.contents(v.moment), this.trails.contents(v.moment.share), this.blows.contents(v.moment.share)].join('|'), v.into);
     return decided ? { marks, binds: decided.binds, deciding: decided.deciding } : null;
   }
 

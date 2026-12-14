@@ -8,6 +8,7 @@
 
 mod basin;
 mod brush;
+mod carry;
 mod caught;
 mod compound;
 mod course;
@@ -16,9 +17,12 @@ mod flood;
 mod force;
 mod heat;
 mod impact;
+mod marks;
 mod rain;
 mod scour;
 mod shape;
+mod slay;
+mod stamp;
 mod surge;
 mod wrack;
 
@@ -28,6 +32,7 @@ pub use course::{Course, Frame};
 pub use flood::FLOODED_LEAST_M;
 pub use force::{bound, reach, Flow};
 pub use impact::BLANKET_RADII;
+pub use marks::{Mark, HEAP, MARKS_KEPT, PRINT, SCRAPE};
 pub use surge::{Ashore, Source, ASHORE_RADII, FULL_SHARE};
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:
@@ -37,6 +42,7 @@ pub const REACH_SAMPLES: f64 = (crate::space::slide::SLIDE_PASSES + 2) as f64;
 
 use crate::cover::Footprint;
 use crate::event::{Event, EventKind};
+use crate::life::{BROKEN, CRUSHED};
 use crate::World;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -91,6 +97,17 @@ pub enum Act {
     /// less toward its edge, over a storm (`Config::edit_storm_days`); what the ground does not take runs over the land
     /// in time (`World::begin_rain`, `course`); then the flood path (`World::flood`)
     Rain { radius_m: f64, depth_m: f64 },
+    /// `members` members of group `group` of the takers of the cell under the place, who stood there, die of the cause `cause`
+    /// (`life::CRUSHED`, a boot's, or `life::BROKEN`, a finger's; `World::slay_members`, `fauna::Toll::Members`: at most all
+    /// the group holds). With `lies` their bodies are thrown to that place (squares) and their remains carried to the cell
+    /// under it (`World::carry`); none: they lie where they stood
+    Slay { group: u8, members: f64, cause: u8, lies: Option<[f64; 2]> },
+    /// A shape of a boot or a finger pressed on the ground about the place (`World::stamp`): a mark of kind `kind` (`PRINT`: a
+    /// boot's, all plants under it die; `SCRAPE`: a finger's, the tall plants only) `length_m` by `width_m`, its long
+    /// axis `turn` (radians, 0 east, clockwise toward south), `depth_m` deep, with a number `seed` for its look; the plants
+    /// of the cell under it die by the share of the cell's land it covers (`World::trample`, no patch below one sample's
+    /// share). A scrape with `to` (squares) carries what it tore away to the cell there and lays a `HEAP` mark
+    Press { kind: u8, length_m: f64, width_m: f64, turn: f64, depth_m: f64, seed: u32, to: Option<[f64; 2]> },
 }
 
 /// An edit: what it does (`act`) to the cell under its place, in squares from the map's north-west corner (x east, y
@@ -142,6 +159,17 @@ impl Edit {
             Act::Move { radius_m, depth_m, to, heap_radius_m } => {
                 finite(&[radius_m, depth_m, to[0], to[1], heap_radius_m]) && radius_m >= 0.0 && heap_radius_m >= 0.0
             }
+            Act::Slay { members, cause, lies, .. } => {
+                finite(&[members]) && members >= 0.0 && matches!(cause, CRUSHED | BROKEN) && lies.is_none_or(|p| finite(&p))
+            }
+            Act::Press { kind, length_m, width_m, turn, depth_m, to, .. } => {
+                finite(&[length_m, width_m, turn, depth_m])
+                    && length_m > 0.0
+                    && width_m > 0.0
+                    && depth_m > 0.0
+                    && matches!(kind, PRINT | SCRAPE)
+                    && to.is_none_or(|p| finite(&p))
+            }
         };
         finite(&self.place) && act
     }
@@ -180,6 +208,17 @@ impl Edit {
             Act::Ground { radius_m, height_m, .. } => {
                 format!("the ground within {radius_m} m of a place in cell {i} raised by {height_m} m at its middle")
             }
+            Act::Press { kind, length_m, width_m, to, .. } => {
+                let what = ["print", "scrape"][(kind as usize).min(1)];
+                format!(
+                    "a {what} {length_m} m by {width_m} m pressed in cell {i}{}",
+                    to.map_or(String::new(), |t| format!(", its plants thrown to {t:?}"))
+                )
+            }
+            Act::Slay { group, members, lies, .. } => match lies {
+                Some(at) => format!("{members} members of group {group} of the takers of cell {i} broken and thrown to {at:?}"),
+                None => format!("{members} members of group {group} of the takers of cell {i} crushed"),
+            },
         };
         format!("{what}{}", if done { "" } else { ": nothing done" })
     }
@@ -349,6 +388,13 @@ impl World {
             }
             Act::Surge { .. } | Act::Rain { .. } => self.course_of(e).is_some_and(|c| self.finish(c)),
             Act::Heat { radius_m, joules_m2 } => self.heat(Brush { centre: e.place, radius_m }, joules_m2),
+            Act::Slay { group, members, cause, lies } => self.slay_members(i, e.place, (group, members, cause), lies),
+            Act::Press { kind, length_m, width_m, turn, depth_m, seed, to } => {
+                match stamp::Pressed::of(kind, e.place, (length_m, width_m, turn, depth_m), seed, to) {
+                    Some(pressed) => self.stamp(i, pressed),
+                    None => false,
+                }
+            }
             // (Made with those beside it: `World::edit`, `World::shape`.)
             Act::Ground { .. } => false,
         }

@@ -342,6 +342,15 @@ class WebGl2 implements Back {
     return out;
   }
 
+  /** The same bytes at once, the page waiting for the GPU. */
+  readNow(target: Target): Uint8Array {
+    const gl = this.gl, a = attach(target)!, out = new Uint8Array(4 * a.t.w * a.t.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer([a]));
+    gl.readPixels(0, 0, a.t.w, a.t.h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return out;
+  }
+
   /** The textures a program drawn once to be warmed reads (one of each kind, 1 x 1 texels), and the textures it draws into, by format and outputs. */
   private blank: { flat: WebGl2Texture; array: WebGl2Texture } | null = null;
   private warmTargets = new Map<string, WebGl2Texture[]>();

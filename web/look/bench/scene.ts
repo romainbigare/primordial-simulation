@@ -17,11 +17,18 @@ export interface WaterScene { side: 'east' | 'west' | 'north' | 'south'; at: num
 
 /** One body given directly: its animal (a name of the bake or its number), place, heading (degrees, 0 east, 90 south), pose, speed (m/s, along
  * the heading from its place at time 0), gait phase at time 0 (strides), length (m; the bake's by default) and a label drawn beside it. */
-export interface BodyScene { animal: string | number; at: [number, number]; heading?: number; pose?: PoseName; speed?: number; phase?: number; length?: number; label?: string; dead?: DeadScene }
+export interface BodyScene { animal?: string | number; at: [number, number]; heading?: number; pose?: PoseName; speed?: number; phase?: number; length?: number; label?: string; dead?: DeadScene }
 
 /** A body an edit killed (`source-slain.ts`): how it died, how far its decay has gone (0 whole, 1 gone), the seconds it has lain since it appeared (the embers
  * of a burnt body dim by it), and the rate it turns at (radians a second) while it drifts at its speed. Its heading is the way it lies. */
-export interface DeadScene { cause: 'broken' | 'flame' | 'drowned'; decay?: number; ageS?: number; turn?: number }
+export interface DeadScene { cause: 'broken' | 'flame' | 'drowned' | 'crushed'; decay?: number; ageS?: number; turn?: number; flight?: FlightScene; tree?: TreeScene }
+
+/** A thrown body's flight (body-types.ts `Flight`): from its place to `to` (m from the scene's origin), starting `t0` s after the scene starts (0 by default) and landing `seconds` later,
+ * reaching `apexM` m, making `turns` turns; its heading is the way it lies at the end. */
+export interface FlightScene { to: [number, number]; t0?: number; seconds: number; apexM: number; turns: number }
+
+/** A tree body: its sprite (sprites.wgsl, a number under 102) and the colour of its leaves (linear); the body's `length` is its height. */
+export interface TreeScene { sprite: number; leaf: [number, number, number] }
 
 /** A sign: the animal of its icon, the members its words say, its place (m, or css px from the camera's middle: `signsUnit`), its style (a
  * badge and a ring come through the page's layout, `herd-layout.ts`, so a scene's herds must lie far enough apart) and
@@ -63,6 +70,15 @@ export interface CameraOfPlates { name: string; centre: [number, number]; s: num
  * from `from` to `to` css px a square. */
 export interface PlatesScene { cameras: CameraOfPlates[]; zoom?: { centre: [number, number]; from: number; to: number; frames: number } }
 
+/** A thing of the small tools' layer: its place (m from the scene's origin), when it starts (s, 0 by default) and how long it shows, s; and what its kind says: a boot's `sizeM` (the sole's length) and `turn`
+ * (radians clockwise from east), a gust's `angle`, `sweepM`, `widthM` and `throwM`, a rain of soil's `halfWidthM`, `halfM`, `angle` and `throwM` (negative: water), and the `seed` its random details are drawn from. */
+export interface BlowItemScene {
+  at: [number, number]; t0?: number; lifeS?: number; seed?: number; sizeM?: number; turn?: number; angle?: number; sweepM?: number; widthM?: number; throwM?: number; halfWidthM?: number; halfM?: number;
+}
+
+/** The small god tools (the `blow` layer, `blow.ts`): boots, gusts and rains of soil, each as the page's events make them (`tool-events.ts`). */
+export interface BlowScene { boots?: BlowItemScene[]; gusts?: BlowItemScene[]; clods?: BlowItemScene[] }
+
 export interface Scene {
   name: string;
   camera: CameraScene;
@@ -83,6 +99,8 @@ export interface Scene {
   signsUnit?: 'm' | 'px';
   /** The plates' script: the screen composed from made-up plates (the `plates` layer, `plates.ts`). */
   plates?: PlatesScene;
+  /** The small god tools: boots, gusts and rains of soil (the `blow` layer, `blow.ts`). */
+  blow?: BlowScene;
   /** The animal chosen in the Animals panel: its signs take its colour and pulse. */
   chosen?: string;
   /** The real times (s from the scene's start) of the pictures (0 by default). */

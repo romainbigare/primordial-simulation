@@ -8,7 +8,7 @@ fn ground_shares(snow: f32, g: vec3f) -> vec4f { return vec4f(snow, g.x, g.y, cl
 // may reach (its lattice's reach each way, `cover.reach`, north also the rows its tallest plants stand in). Its extents
 // west, east, north and south, each in steps of its cell's side over `BOX_STEPS`, rounded up, in six bits each (a reach
 // of 2 cells and 3 rows is 60 steps), packed as one whole number under 2^24 (a 32-bit float holds it exactly).
-fn mark_box(l: i32, q: Plant) -> f32 {
+fn mark_box(l: i32, q: Plant, lie: f32) -> f32 {
   let g = cover.grid[l];
   let r = cover.reach[l].x;
   let fit = model_fit(q);
@@ -16,7 +16,7 @@ fn mark_box(l: i32, q: Plant) -> f32 {
   let body = fit.spread + 0.5 * fit.w + abs(q.lean.x) * fit.h;
   let c = model_cast(q, fit);
   let reach = cast_reach(c);
-  let m = vec4f(body, max(body, min(reach.x + fit.spread, q.reach)), fit.h + fit.spread, max(reach.y, foot_rise(fit.s) * fit.h) + fit.spread);
+  let m = max(vec4f(body, max(body, min(reach.x + fit.spread, q.reach)), fit.h + fit.spread, max(reach.y, foot_rise(fit.s) * fit.h) + fit.spread), vec4f(lie));
   let steps = min(ceil(m / g.z * box_steps(l)), vec4f(r, r, r + g.w, r) * box_steps(l));
   return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
 }
@@ -29,6 +29,16 @@ fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32
   let id = cover.base[l].xy + vec2i(k);
   let salt = select(0.0, sea_share(cover.corner.xy + mark_foot(l, k)), wades > 0.0);
   return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt);
+}
+
+// The living plant a mark `m` read from the marks' textures (`decided`) stands for in cell k of lattice l: its square, kind and place among the kind's
+// groups (mark.wgsl `decide`), its colour draw and the liquid over its foot as the marks kept them.
+fn marked_plant(l: i32, k: vec2f, m: Seen) -> Plant {
+  let packed = i32(m.code - 1u);
+  let kd = packed / (GROUPS * PLACE_STEPS);
+  let s = kd / kinds_n();
+  let n = i32(land.map.y);
+  return mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
 }
 
 // How much of the four squares about `at` (m from the map's corner), blended, are sea (a sea's square: its air's fall

@@ -1,4 +1,5 @@
 // What the world's worker (worker.ts) is told and what the core, as WebAssembly, exports to it.
+import type { BlowAsk } from './blow-types';
 import type { Pacing } from './gear-law';
 
 /** The core's exports (wasm/src/lib.rs and its modules). */
@@ -19,6 +20,7 @@ export interface Core {
   plumes(): number;
   flood(): number;
   takers(): number;
+  marks(): number;
   ways(): number;
   ways_version(): number;
   ground_version(): number;
@@ -36,6 +38,9 @@ export interface Core {
   course_end(): number;
   kinds(): number;
   brush(tool: number, radius: number, row: number): number;
+  /** A blow of Stomp or Flick (wasm/src/edit/blow.rs): the place (squares), the sole's or strip's length and width (m), its turn, its depth (m) and a number; the victims in the input. */
+  stomp(x: number, y: number, lengthM: number, widthM: number, turn: number, depthM: number, seed: number): number;
+  flick(x: number, y: number, lengthM: number, widthM: number, turn: number, depthM: number, seed: number, toX: number, toY: number): number;
   settle(): number;
   save_world(): number;
   undo(): number;
@@ -61,6 +66,7 @@ export type Command =
   | { cmd: 'courseRain' }
   | { cmd: 'courseAdvance'; until: number }
   | { cmd: 'courseEnd' }
+  | { cmd: 'blow'; ask: BlowAsk }
   | { cmd: 'brush'; tool: number; stamps: Float64Array; radius: number; row: number }
   | { cmd: 'settle' }
   | { cmd: 'undo' }

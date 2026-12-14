@@ -3,16 +3,18 @@
 // is killed; the page's real clock plays it (walk-chase.ts), so a chase lasts seconds whatever the world's speed. In view a scene
 // starts only at a census (every `CENSUS_S` of real time), at most `SCENES_MOST` run at once, and a kill that is not played
 // happens out of view: its prey fades as any member that dies does (walk-group.ts `visible`).
-import type { BodyRef, MotionKey, Nav } from './walk-types';
+import type { BodyRef, MotionKey, Nav, V2 } from './walk-types';
 import type { WalkGroup } from './walk-group';
 import type { Timetable } from './walk-timetable';
 import { CENSUS_S } from './walk-census';
-import { Party, Track, planChase, placeOf, trackKey } from './walk-chase';
+import { Party, Track, fleeTrack, planChase, placeOf, trackKey } from './walk-chase';
 
 /** The scenes that run at once, at most. */
 const SCENES_MOST = 3;
 /** A scene is dropped this long after it ends, s; a kill tried is remembered this long, s. */
 const DROP_AFTER_S = 5, REMEMBER_S = 900;
+/** The members that flee a danger (`flee`) are at most this many, the nearest first (each one's way back is searched for). */
+const FLEE_MOST = 48;
 
 /** A scene under way: its kill's name, the real time it ends, and the bodies it holds (by `placeOf`). */
 interface Live { id: string; end: number; places: string[] }
@@ -28,6 +30,18 @@ export class Chases {
     const tr = this.tracks.get(placeOf(group, rank));
     return tr ? trackKey(tr, t) : null;
   }
+
+  /** The members `runners` (the nearest first) flee `from` a place (m from the map's corner) that a danger came to at real time `t`, as the herd of a
+   * chase does (walk-chase.ts `fleeTrack`): the first `FLEE_MOST` of those that no scene holds, as one scene. */
+  flee(runners: Party[], from: V2, t: number, nav: Nav): void {
+    const free = runners.filter(p => !this.busy(placeOf(p.group, p.rank), t)).slice(0, FLEE_MOST);
+    const tracks = free.map(p => fleeTrack(nav, p, from, t));
+    for (const tr of tracks) this.tracks.set(tr.place, tr);
+    if (tracks.length) this.scenes.push({ id: `flee:${t}:${from[0]}:${from[1]}`, end: Math.max(...tracks.map(tr => tr.end)), places: tracks.map(tr => tr.place) });
+  }
+
+  /** Member `rank` of `group` is in no scene any more (it died). */
+  release(group: WalkGroup, rank: number): void { this.tracks.delete(placeOf(group, rank)); }
 
   /** The scenes held (a name of them, to tell a new layout of the bodies by). */
   layout(): string { return this.scenes.map(s => s.id).join(','); }

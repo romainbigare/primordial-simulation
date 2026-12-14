@@ -4,7 +4,7 @@
 import type { BrushFireSpec } from './brush-fire';
 import { drawBrush, drawFill, drawReason, drawSight, drawSizeTag, drawTrail, drawWide } from './god-draw';
 import { radiusText } from './god-controls';
-import { rimOnly, type GodPage, type GodTool } from './god-types';
+import { blowOf, rimOnly, type GodPage, type GodTool } from './god-types';
 import type { Stroke } from './god-paint';
 
 /** The ink of the brush where the tool cannot act: a dull red. */
@@ -72,6 +72,8 @@ export class GodView {
    * from it), for the GPU: it flickers, so the map's overlay is drawn again at the next frame while it burns. */
   brush(ctx: CanvasRenderingContext2D, b: BrushLook, page: GodPage): BrushFireSpec | null {
     const { tool, now, why } = b, ink = why ? NO_INK : tool.ink;
+    // (A blow has no brush: only the shadow of what will strike lies on the map, which the effects draw; a phone's sight stays.)
+    if (blowOf(tool)) { if (b.aim) drawSight(ctx, b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s); return null; }
     const [cx, cy] = [b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s];
     const r = (b.radius / page.squareM()) * b.s;
     drawBrush(ctx, cx, cy, r, ink, b.stroke !== null, rimOnly(tool), b.stroke?.progress ?? -1);

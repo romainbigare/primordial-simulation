@@ -8,7 +8,7 @@ import { iconSvg } from './icons';
 import { KIND_SIDE, lightInk, make, ownRow, picture, sizeDots, tapButton } from './god-controls';
 import { GodList } from './god-list';
 import { dragToClose } from './sheet-drag';
-import type { GodClass, GodSetting, GodTool, Probe } from './god-types';
+import { blowOf, type GodClass, type GodSetting, type GodTool, type Probe } from './god-types';
 
 /** The least move of a finger up the bar that opens the list, px; a shorter one is a tap. */
 const SWIPE_PX = 40;
@@ -129,7 +129,7 @@ export class GodMenu {
     top.append(name, tapButton('gact undo', iconSvg('undo'), 'Undo the last stroke (Ctrl+Z)', () => this.acts.undo()),
       tapButton('gact done', iconSvg('close'), 'Done: close god mode', () => this.acts.close()));
     const s = this.state!;
-    if (t) low.append(sizeDots(s.all, s.radii, s.radius, m => this.acts.size(m)), ...(set ? [this.chip(set)] : []));
+    if (t) low.append(...(blowOf(t) ? [] : [sizeDots(s.all, s.radii, s.radius, m => this.acts.size(m))]), ...(set ? [this.chip(set)] : []));
     else low.append(make('span', 'gnote', this.listing ? 'Tap a tool in the list' : 'Tap the name to see the tools'));
     return [top, low, this.hint];
   }

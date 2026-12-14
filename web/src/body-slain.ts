@@ -69,7 +69,7 @@ export function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[])
 function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke: number; need: number }, found: { p: Place | null; v: Vanished }[]): Body[] {
   const { rec, stroke } = plan;
   const body = (p: Place, v: Vanished, angle: number, x: number, y: number, born: number | null): Body => ({
-    id: 0, x, y, ent: p.ent, len: p.len, angle, cause: rec.cause, born: born ?? ctx.now, worldS: ctx.worldS, stroke, seed: unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 9), drift: null, frozen: null,
+    id: 0, x, y, ent: p.ent, len: p.len, angle, cause: rec.cause, born: born ?? ctx.now, worldS: ctx.worldS, stroke, seed: unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 9), drift: null, frozen: null, flight: null, look: 'animal', leaf: [0, 0, 0], sinks: false,
   });
   const turn = (v: Vanished) => 2 * Math.PI * unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 3);
   const placed = found.filter((f): f is { p: Place; v: Vanished } => f.p !== null);
@@ -90,7 +90,7 @@ function made(ctx: Making, cellM: number, w: number, plan: { rec: Slain; stroke:
       return body(p, v, turn(v), p.x, p.y, front);
     }
     const b = body(p, v, turn(v), p.x, p.y, null);
-    if (rec.ashore) b.drift = driftOf(b, [rec.ashore[0] * cellM, rec.ashore[1] * cellM], unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 5));
+    if (rec.lies) b.drift = driftOf(b, [rec.lies[0] * cellM, rec.lies[1] * cellM], unit(seedOf(rec.cell, v.sx, v.sy, v.rank), 5));
     return b;
   });
 }
@@ -109,7 +109,8 @@ function driftOf(b: Body, to: [number, number], draw: number): Drift {
 }
 
 /** The members of slot row `row` of cell `cell` that vanished between the two frames of `table` (a map `w` squares across): the
- * ranks past those that stay or are killed by a hunter, in each square the cell holds, square after square. */
+ * ranks past those that stay or are killed by a hunter, in each square the cell holds, square after square (the members a tool named dead
+ * are not among them: their bodies are the tool's, source-slain.ts `lay`). */
 function vanishedOf(table: SlotTable, w: number, cell: TakerCell, row: number, young: boolean): Vanished[] {
   const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west, squares = across * (Math.round(cell.south) - north);
   const out: Vanished[] = [];
@@ -117,7 +118,7 @@ function vanishedOf(table: SlotTable, w: number, cell: TakerCell, row: number, y
     const sx = west + (j % across), sy = north + Math.floor(j / across), slot = table.bySquare.get(sy * w + sx)?.find(s => s.row === row);
     if (!slot) continue;
     const killed = table.kills.filter(k => k.sx === sx && k.sy === sy && k.preyRow === row).length;
-    for (let rank = slot.is + killed; rank < slot.was; rank++) out.push({ sx, sy, row, rank, young });
+    for (let rank = slot.top.is + killed; rank < slot.top.was; rank++) out.push({ sx, sy, row, rank, young });
   }
   return out;
 }

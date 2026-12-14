@@ -12,6 +12,7 @@ import { MapLook } from './field-window';
 import { Land } from './land';
 import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
+import type { BlowBook } from './blow-book';
 import type { LivePass } from './live-pass';
 import { detailLost, sendDetail } from './detail';
 import { Gesture } from './gesture';
@@ -28,6 +29,9 @@ import { lightWater } from './map-jobs';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow } from './map-readback';
+import { treesIn } from './trees-query';
+import type { Shape } from './walk/walk-reach';
+import type { TreeStand } from './blow-types';
 import { current, gridFor, screenOf } from './map-plan';
 import type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 import { drain, type Steps } from './month-stage';
@@ -101,7 +105,10 @@ export class MapView {
   set fire(f: Fire | null) { this.st.fire = f; }
   /** The trails the animals wear into the ground (null: none drawn). */
   set trails(t: TrailBook | null) { this.st.trails = t; }
+  /** The marks of the small god tools on the ground (null: none drawn). */
+  set blows(b: BlowBook | null) { this.st.blows = b; }
   set overlay(f: MapState['overlay']) { this.st.overlay = f; }
+  set shake(f: MapState['shake']) { this.st.shake = f; }
   /** A tool that paints with the pointer (god mode): see `MapState.paint`. */
   set paint(p: MapState['paint']) { this.st.paint = p; }
 
@@ -289,4 +296,10 @@ export class MapView {
 
   /** Have the ground window's program made, as soon as a tool that draws waves is on. */
   warmGroundWindow(): void { this.st.gpu?.warm('shore'); }
+
+  /** The plants of the trees' lattice whose foot lies in `shape` (m), as the map draws them (trees-query.ts); none where the map is not ready. */
+  treesIn(shape: Shape): TreeStand[] { return treesIn(this.st, shape); }
+
+  /** Make the program `treesIn` asks with, before the first question (a card may take seconds for it). */
+  warmTrees(): void { this.st.gpu?.warm('trees_query'); }
 }

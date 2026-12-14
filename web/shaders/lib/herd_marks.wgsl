@@ -89,19 +89,23 @@ fn animal_seen(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell) -> AnimalSeen {
 // silhouette (the liquid's own colour, already on the screen, shows through), the wet fur above the cut a little darker. A lying
 // animal casts the shadow of its thickness, not of its standing height.
 fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -> AnimalSeen {
+  let t = animal_sprite_in(q, len, e, ent, cell, sunk);
+  return AnimalSeen(t.rgb, t.a, animal_shadow_in(q, len, e, ent, cell, 0.0));
+}
+
+// The sprite of an animal (`animal_seen_in`) seen at `q` m east and south of its foot: its colour and cover.
+fn animal_sprite_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -> vec4f {
   let scale = len / animal_len(ent);
   let side = animal_side(ent) * scale;
   let foot = animal_foot(ent);
   let g = e / side;
-  var seen = AnimalSeen(vec3f(0.0), 0.0, 0.0);
   let flip = select(1.0, -1.0, cell.mirror);
   let box = cell_box(ent, cell.k);
   // (A cell whose pack is not loaded shows nothing.)
-  if (box.frame <= 0.0) { return seen; }
+  if (box.frame <= 0.0) { return vec4f(0.0); }
   let uv = vec2f(flip * q.x / side + 0.5, foot + q.y / side);
   let t = animal_texel(box, uv, g, true);
-  seen.rgb = t.rgb;
-  seen.a = t.a;
+  var seen = t;
   if (sunk > 0.0 && t.a > 0.0) {
     // The silhouette's lowest edge below this texel: how far down (in the sprite's view) its cover goes on.
     let down = sunk * MAP_VIEW.y / side;
@@ -112,9 +116,20 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
     }
     let under = 1.0 - ease(SUNK_EDGE.x, SUNK_EDGE.y, below);
     seen.a *= 1.0 - under;
-    seen.rgb *= 1.0 - SUNK_WET * ease(0.0, 1.0, 1.0 - below);
+    seen = vec4f(seen.rgb * (1.0 - SUNK_WET * ease(0.0, 1.0, 1.0 - below)), seen.a);
   }
-  // Its shadow: the cover of the cell at the height its ground point stands at, laid along the sun's way.
+  return seen;
+}
+
+// The shadow of an animal (`animal_seen_in`) on the ground at `q` m east and south of its foot, its edge blurred at least `soft` m wide: the cell's cover at the
+// height its ground point stands at, laid along the sun's way.
+fn animal_shadow_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, soft_m: f32) -> f32 {
+  let scale = len / animal_len(ent);
+  let side = animal_side(ent) * scale;
+  let foot = animal_foot(ent);
+  let flip = select(1.0, -1.0, cell.mirror);
+  let box = cell_box(ent, cell.k);
+  if (box.frame <= 0.0) { return 0.0; }
   let high = animal_cell_high(ent, cell.k) * scale;
   let c = cast_of(ANIMAL_STAND * high, side, 0.0, SHADOW_REACH * len);
   // (Behind its foot the shadow goes on, along the light back to the foot's line, and fades out over `SHADOW_NEAR` of its length, as it does
@@ -125,10 +140,11 @@ fn animal_seen_in(q: vec2f, len: f32, e: f32, ent: i32, cell: Cell, sunk: f32) -
     // (The cast reads the sprite's rows from its top, which the cell's foot lies below: `up` of its height from the foot.)
     let up = 1.0 - lay.y;
     let at = vec2f(flip * (lay.x - 0.5) + 0.5, foot - up * high * MAP_VIEW.y / side);
-    let soft = max(e / side, mix(ANIMAL_SOFT.x, ANIMAL_SOFT.y, up));
-    seen.shade = CROWN_SHADOW * layered_cover(animal_texel(box, at, soft, false).a, SHADOW_LAYERS.x) * smoothstep(-SHADOW_NEAR, 0.0, ahead) * (1.0 - smoothstep(SHADOW_TIP, 1.0, ahead));
+    let blur = max(e, soft_m) / side;
+    let soft = max(blur, mix(ANIMAL_SOFT.x, ANIMAL_SOFT.y, up));
+    return CROWN_SHADOW * layered_cover(animal_texel(box, at, soft, false).a, SHADOW_LAYERS.x) * smoothstep(-SHADOW_NEAR, 0.0, ahead) * (1.0 - smoothstep(SHADOW_TIP, 1.0, ahead));
   }
-  return seen;
+  return 0.0;
 }
 
 // The place `foot` (m from the screen's corner) in the frame of `tile_at`: m from the map's corner.

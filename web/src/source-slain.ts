@@ -11,10 +11,10 @@ import type { Slain } from './god-types';
 import { LiveBox, LiveItem, LiveSource, addItem } from './live-source';
 import { Lod, SINGLE_FROM_PX } from './live-lod';
 import { slainBodies } from './body-slain';
-import { Body, CAUSE } from './body-types';
+import { Body, CAUSE, Flight, Laid, isLaid, letGo } from './body-types';
 import type { Impact } from './body-slain';
 import { scene } from './scene-clock';
-import { DeadKey, packDead } from './sprite-keys';
+import { DeadKey, packDead, riseOf } from './sprite-keys';
 
 /** The bodies kept at most (the oldest go first): a view of a stroke over a herd shows a few score. */
 export const BODIES_KEPT = 256;
@@ -22,7 +22,7 @@ export const BODIES_KEPT = 256;
  * open lies whole for about a week and is gone, bones apart, in three to five weeks, taken by scavengers, insects and weather (from
  * memory: Carter, Yellowlees and Tibbett 2007; Hewadikaram and Goff 1991; not checked here). It sinks flat, dries dark and fades over
  * the time between (lib/body_marks.wgsl `FLAT_LEFT`, `GONE_BY`). */
-const WHOLE_DAYS = 6, GONE_DAYS = 28;
+export const WHOLE_DAYS = 6, GONE_DAYS = 28;
 /** Once the world has stepped this long (s) since a body died, the water has drained or is draining: it stays where it drifted to. */
 const STRAND_AFTER_S = DAY_S;
 /** The squares about the view whose cells' dead are placed (the rest are not in sight and have no ground to stand on yet). */
@@ -38,6 +38,15 @@ export function decayOf(b: Body, worldS: number): number {
   return Math.min(Math.max((days - WHOLE_DAYS) / (GONE_DAYS - WHOLE_DAYS), 0), 1);
 }
 
+/** A body that lands in water sinks, flat and dull, and is gone this many s after it landed. */
+const SINK_S = 2;
+
+/** How far body `b` has sunk at the scene time `now` (ms), 0 (afloat, or not a body that sinks) to 1 (gone): a thrown body that lands in water decays over `SINK_S` s from its landing. */
+export function sunkOf(b: Body, now: number): number {
+  const f = b.flight;
+  return b.sinks && f ? Math.min(Math.max((now - (f.t0 + f.seconds * 1000)) / (SINK_S * 1000), 0), 1) : 0;
+}
+
 /** Where body `b` lies at `now` (scene ms): its place and how it lies, drifted as far as it has gone. */
 export function laid(b: Body, now: number): { x: number; y: number; angle: number } {
   const d = b.drift;
@@ -47,19 +56,51 @@ export function laid(b: Body, now: number): { x: number; y: number; angle: numbe
   return { x: b.x + dx * e - dy * bend, y: b.y + dy * e + dx * bend, angle: b.angle + d.turn * t * d.seconds };
 }
 
+/** The time the key of a body is made at: the scene clock (ms) and how fast it runs against the real one, the real time (s) and the world's (s), and a square's side (m). */
+export interface KeyTime { now: number; rate: number; nowS: number; worldS: number; cellM: number }
+
+/** Where thrown body `f` is at the scene time `now` (ms): its place (m), how far along its flight it is (0..1) and how high it is (m). */
+export function flightAt(f: Flight, now: number): { x: number; y: number; u: number; z: number } {
+  const u = Math.min(Math.max((now - f.t0) / (f.seconds * 1000), 0), 1);
+  return { x: f.x0 + (f.x1 - f.x0) * u, y: f.y0 + (f.y1 - f.y0) * u, u, z: 4 * f.apexM * u * (1 - u) };
+}
+
+/** Write the key of body `b` at `at` into `out` (`d` is the scratch of its numbers); answers the real time it is to be made again by. A body in flight is one key from now to
+ * its landing, its turns spread over the flight (a whole number of them roll its picture, the rest turn it about the vertical, so it lands lying the way it lies); a body that
+ * floats is a few straight keys; one that lies is made again often, for its decay. */
+export function bodyKey(b: Body, at: KeyTime, d: DeadKey, out: Float32Array): number {
+  const { now, rate, nowS, worldS } = at, f = b.flight, flying = !!f && now < f.t0 + f.seconds * 1000;
+  const air = f ? flightAt(f, now) : null, place = f && !flying ? { x: f.x1, y: f.y1, angle: b.angle } : laid(b, now);
+  const drifting = !flying && !!b.drift && b.frozen === null && now - b.born < b.drift.seconds * 1000, step = drifting ? DRIFT_STEP_S : LIE_REMAKE_S;
+  const to = drifting ? laid(b, now + step * rate * 1000) : place;
+  const wait = flying ? Math.max(f!.t0 - now, 0) / 1000 / rate : 0;
+  const left = flying ? (f!.t0 + f!.seconds * 1000 - Math.max(now, f!.t0)) / 1000 / rate : step;
+  const turns = flying ? f!.turns : 0, rolls = Math.round(turns), yaw = 2 * Math.PI * (turns - rolls);
+  const x = flying ? air!.x : place.x, y = flying ? air!.y : place.y;
+  d.p0[0] = x; d.p0[1] = y;
+  d.v[0] = flying ? (f!.x1 - x) / left : (to.x - place.x) / step; d.v[1] = flying ? (f!.y1 - y) / left : (to.y - place.y) / step;
+  d.t0 = nowS + wait; d.t1 = d.t0 + left;
+  d.angle = flying ? b.angle - yaw * (1 - air!.u) : place.angle; d.turn = flying ? (yaw * (1 - air!.u)) / left : (to.angle - place.angle) / step;
+  d.z0 = flying ? air!.z : 0; d.vz = flying ? riseOf(air!.z, left) : 0; d.roll = flying ? (2 * Math.PI * rolls * (1 - air!.u)) / left : 0;
+  d.animal = b.ent; d.lengthM = b.len; d.cause = CAUSE[b.cause]; d.decay = Math.max(decayOf(b, worldS), sunkOf(b, now)); d.bornS = nowS - (now - b.born) / 1000 / rate; d.draw = b.seed;
+  d.leaf = b.look === 'tree' ? b.leaf : null;
+  return packDead(out, d, at.cellM, nowS) - (drifting ? (1 - DRIFT_REMAKE) * step : 0);
+}
+
 /** A slain record waiting for the frame its edit brings, and the stroke it belongs to. */
 interface Waiting { rec: Slain; stroke: number; frames: number }
-
 export class SlainSource implements LiveSource {
   /** The bodies the source holds (the picture tool reads and sets them). */
   kept: Body[] = [];
   private waiting: Waiting[] = [];
+  /** The bodies tools laid (`lay`) that no record has confirmed yet, by the group of the member each stands for. */
+  private laid: Laid[] = [];
   private impacts: Impact[] = [];
   private readonly byId = new Map<number, Body>();
   private ids = 0;
   private moved = 0;
   private seen: { kept: Body[] | null; count: number; layerView: boolean } = { kept: null, count: -1, layerView: false };
-  private readonly scratch: DeadKey = { p0: [0, 0], v: [0, 0], t0: 0, t1: 0, angle: 0, turn: 0, animal: 0, lengthM: 0, cause: 0, decay: 0, bornS: 0, draw: 0 };
+  private readonly scratch: DeadKey = { p0: [0, 0], v: [0, 0], t0: 0, t1: 0, angle: 0, turn: 0, animal: 0, lengthM: 0, cause: 0, decay: 0, bornS: 0, draw: 0, z0: 0, vz: 0, roll: 0, leaf: null };
 
   constructor(private walk: WalkSource, private fire: Fire) {}
 
@@ -67,19 +108,39 @@ export class SlainSource implements LiveSource {
    * its blanket. */
   struck(at: [number, number], craterM: number): void { this.impacts.push({ x: at[0], y: at[1], r: craterM }); }
 
-  /** The takers `records` died of the edits of stroke `stroke`: their bodies are made once the next frame of takers shows who vanished. */
+  /** The bodies `laid` a tool made at its own moment (each body of a stroke, `Body.stroke`, standing for the member of a group it names): they are drawn at once.
+   * The records of the stroke (`slain`) say how many members of each group died; the bodies of the rest are let go. */
+  lay(laid: Laid[]): void {
+    for (const l of laid) { l.body.id = ++this.ids; this.kept.push(l.body); this.laid.push(l); }
+    this.kept.splice(0, this.kept.length - BODIES_KEPT);
+  }
+
+  /** The bodies a tool made that no record of the core stands behind (trees a flick threw): drawn at once, and let go with the stroke's undo. */
+  place(bodies: Body[]): void {
+    for (const b of bodies) { b.id = ++this.ids; this.kept.push(b); }
+    this.kept.splice(0, this.kept.length - BODIES_KEPT);
+  }
+
+  /** The takers `records` died of the edits of stroke `stroke`: of the bodies a tool laid for a group, as many as its record says died are kept and the rest
+   * let go, as are those of a group no record names; the bodies of the other records are made once the next frame of takers shows who vanished. A
+   * stroke that laid bodies is told even where no member died. */
   slain(records: Slain[], stroke: number): void {
-    for (const rec of records) if (rec.members > 0) this.waiting.push({ rec, stroke, frames: this.walk.frames });
+    const gone = letGo(this.laid, stroke, records);
+    this.kept = this.kept.filter(b => !gone.includes(b));
+    for (const rec of records) if (rec.members > 0 && !isLaid(this.laid.filter(l => l.body.stroke === stroke), rec)) this.waiting.push({ rec, stroke, frames: this.walk.frames });
+    this.laid = this.laid.filter(l => l.body.stroke !== stroke);
   }
 
   /** The bodies of stroke `stroke` are let go (it was undone). */
   undo(stroke: number): void {
+    this.walk.unslay(stroke);
     this.kept = this.kept.filter(b => b.stroke !== stroke);
+    this.laid = this.laid.filter(l => l.body.stroke !== stroke);
     this.waiting = this.waiting.filter(w => w.stroke !== stroke);
   }
 
   /** All bodies are let go (a new world). */
-  clear(): void { this.kept = []; this.waiting = []; this.impacts = []; }
+  clear(): void { this.kept = []; this.waiting = []; this.laid = []; this.impacts = []; }
 
   /** The bodies the source holds (the picture tool reads them). */
   bodies(): readonly Body[] { return this.kept; }
@@ -112,15 +173,9 @@ export class SlainSource implements LiveSource {
   keyOf(id: number, nowS: number, out: Float32Array): number {
     const b = this.byId.get(id), meta = this.walk.meta(), worldS = this.walk.last?.worldS;
     if (!b || !meta || worldS === undefined) { out.fill(0); return Infinity; }
-    const now = scene.ms(), rate = scene.rate, d = this.scratch, at = laid(b, now);
     // (A floating body whose world stepped on a day since it died stays where it has drifted to.)
-    if (b.drift && b.frozen === null && worldS - b.worldS > STRAND_AFTER_S) b.frozen = Math.min(Math.max(now - b.born, 0) / 1000 / b.drift.seconds, 1);
-    const drifting = !!b.drift && b.frozen === null && now - b.born < b.drift.seconds * 1000, step = drifting ? DRIFT_STEP_S : LIE_REMAKE_S;
-    const to = drifting ? laid(b, now + step * rate * 1000) : at;
-    d.p0[0] = at.x; d.p0[1] = at.y; d.v[0] = (to.x - at.x) / step; d.v[1] = (to.y - at.y) / step;
-    d.t0 = nowS; d.t1 = nowS + step; d.angle = at.angle; d.turn = (to.angle - at.angle) / step;
-    d.animal = b.ent; d.lengthM = b.len; d.cause = CAUSE[b.cause]; d.decay = decayOf(b, worldS); d.bornS = nowS - (now - b.born) / 1000 / rate; d.draw = b.seed;
-    return packDead(out, d, meta.cell_m, nowS) - (drifting ? (1 - DRIFT_REMAKE) * step : 0);
+    if (b.drift && b.frozen === null && worldS - b.worldS > STRAND_AFTER_S) b.frozen = Math.min(Math.max(scene.ms() - b.born, 0) / 1000 / b.drift.seconds, 1);
+    return bodyKey(b, { now: scene.ms(), rate: scene.rate, nowS, worldS, cellM: meta.cell_m }, this.scratch, out);
   }
 
   /** Make the bodies of the slain records whose frame of takers came, once, where the last frame's view says what is in sight. */

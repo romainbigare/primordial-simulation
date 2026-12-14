@@ -44,17 +44,15 @@ export function watch() {
  * asks for the frames the held moment wants, and a live layer that waited for a program is drawn again (the timer that
  * would draw it times itself by the held clock). */
 export function beat() {
-  const e = window.__ew, m = e.map.st;
-  m.live.beat();
-  if (m.live.waiting.length) m.invalidate();
+  window.__ew.beatNow();
 }
 
 /** Whether the core has answered all god mode asked and the stroke's overlays are drawn (a program still being made leaves one
  * undrawn). A stroke that ended waits for its waves to come ashore and its flood's course to play out before it settles
- * (god.ts `floods`), which a held clock never lets happen: the course's frames of the time held are its answers then. */
+ * (god.ts `floods`), which a held clock never lets happen: the course's frames of the time held are its answers then. A blow's boot or fingertip still in the air lands as the clock reaches it, so it is not waited for either. */
 export function quiet() {
   const e = window.__ew, god = e.god, live = e.live, st = god.stroke, now = performance.now();
-  return live.runUps.length === 0 && live.splashes.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy() || god.floods()) && window.__film.undrawn.size === 0 && e.course.ready();
+  return live.runUps.length === 0 && live.splashes.length === 0 && live.answers.length === 0 && (st ? !st.waiting : !god.busy() || god.floods() || god.blow.inAir()) && window.__film.undrawn.size === 0 && e.course.ready();
 }
 
 /** What the page still waits for (the parts of `quiet` and of the map's `settled`), for a slow picture: the core's answers, the

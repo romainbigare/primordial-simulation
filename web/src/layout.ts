@@ -19,6 +19,10 @@ export const HERD_KILL_WORDS = 4;
 export const WAY = { from: 0, to: 1, root: 2, perYear: 3 } as const;
 /** The words of the record `WAY`. */
 export const WAY_WORDS = 4;
+/** The place of each word of the record `MARK` (view/src/layout.rs), by name. */
+export const MARK = { x: 0, y: 1, turn: 2, lengthM: 3, widthM: 4, depthM: 5, age: 6, kind: 7, seed: 8 } as const;
+/** The words of the record `MARK`. */
+export const MARK_WORDS = 9;
 /** The place of each word of the record `TABLE_ROW` (view/src/layout.rs), by name. */
 export const TABLE_ROW = { z: 0, t: 1, cools: 2, ice: 3, top: 4, low: 5, stands: 6, pore: 7, pores: 8, soil: 9, land: 10 } as const;
 /** The words of the record `TABLE_ROW`. */
@@ -51,6 +55,14 @@ export const BRUSH_WORDS = 8;
 export const HERD_SLOTS = 8;
 /** The core's `GROUPS`. */
 export const GROUPS = 4;
+/** The core's `MARK_PRINT`. */
+export const MARK_PRINT = 0;
+/** The core's `MARK_SCRAPE`. */
+export const MARK_SCRAPE = 1;
+/** The core's `MARK_HEAP`. */
+export const MARK_HEAP = 2;
+/** The core's `MARKS_KEPT`. */
+export const MARKS_KEPT = 64;
 /** The core's `PATCHES`. */
 export const PATCHES = 3;
 /** The core's `NOT_LOW_M`. */
@@ -59,6 +71,8 @@ export const NOT_LOW_M = -10000.0;
 export const ASHORE_RADII = 2.6;
 /** The core's `FULL_SHARE`. */
 export const FULL_SHARE = 0.45;
+/** The core's `SURFACE_M`. */
+export const SURFACE_M = 1.8;
 /** The core's `GRAVITY`. */
 export const GRAVITY = 9.81;
 /** The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`). */
@@ -66,7 +80,7 @@ export const ROLL_LONGEST_M = 64.0;
 /** The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`). */
 export const ROLL_OCTAVES = 4;
 /** The texels a key takes in the live row table (members.wgsl, sprite-keys.ts). */
-export const KEY_TEXELS = 4;
+export const KEY_TEXELS = 5;
 /** The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`). */
 export const GRAZE_CYCLES = 128;
 /** The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts). */
@@ -88,7 +102,7 @@ export const SWAY_LIE_DIP = 0.008;
 /** The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts). */
 export const SWAY_LIE_CYCLES = 1200.0;
 /** The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts). */
-export const ANIMAL_CODE = 32;
+export const ANIMAL_CODE = 64;
 /** The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts). */
 export const CAUSE_CODE = 8;
 /** The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase. */
@@ -97,6 +111,12 @@ export const CAUSE_BROKEN = 1;
 export const CAUSE_FLAME = 2;
 /** The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts). */
 export const CAUSE_DROWNED = 3;
+/** The cause of a body a boot crushed (lib/body_marks.wgsl, body-types.ts). */
+export const CAUSE_CRUSHED = 4;
+/** The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts). */
+export const LEAF_STEPS = 127;
+/** The power a tree body's leaf colour is encoded with in its key (lib/body_tree.wgsl, sprite-keys.ts). */
+export const LEAF_GAMMA = 2.2;
 /** The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts). */
 export const ANIMAL_LOOKUP_ACROSS = 256;
 /** The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl). */
@@ -105,10 +125,26 @@ export const SHADOW_REACH = 2.4;
 export const BURN_RAGGED = 0.45;
 /** The most segments of the trails the ground reads at once (lib/trail.wgsl). */
 export const TRAIL_SEGS = 64;
+/** The most marks of the small god tools the ground reads at once (lib/blows.wgsl). */
+export const BLOW_SEGS = 16;
+/** The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, brush-blow.ts). */
+export const CLOD_VARIANTS = 10;
+/** The crumbs of soil among the clods' shapes (blow.wgsl, brush-blow.ts). */
+export const CLOD_CRUMBS = 2;
+/** The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts). */
+export const CLOD_TUMBLES = 8;
+/** The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts). */
+export const CLOD_MIPS = 5;
+/** The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts). */
+export const DUST_PUFFS = 6;
 /** The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made). */
 export const COVER_LATTICES = 3;
 /** The lattice of the trees' stands (lattices.ts). */
 export const STANDS = 2;
+/** The most plants a mark draws as its clump (lib/models.wgsl `model_fit`, `clump_one`; the trees' query reads that many places a mark). */
+export const CLUMP_MOST = 6.0;
+/** The numbers the trees' query writes of a plant: its sprite, foot, height, crown and leaf colour (lib/trees_query.wgsl, trees-query.ts). */
+export const TREE_WORDS = 8;
 /** A plant stands up this share of its height on the map (lib/plant.wgsl). */
 export const STAND = 0.5;
 /** The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`). */
@@ -192,4 +228,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: the first past the core's row. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, brush: 2, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, rockField: 18, seaTex: 6, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, rockField: 18, seaTex: 6, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

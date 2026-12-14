@@ -8,9 +8,11 @@ import { herdView } from '../../src/herd-view';
 import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import { LiveBox, LiveItem, LiveSource, addItem } from '../../src/live-source';
 import type { Lod } from '../../src/live-lod';
-import { CAUSE } from '../../src/body-types';
+import { Body } from '../../src/body-types';
+import { DAY_S } from '../../src/between';
+import { WHOLE_DAYS, GONE_DAYS, bodyKey } from '../../src/source-slain';
 import { SpriteHost, SpriteLayer, SpriteView } from '../../src/sprite-layer';
-import { DeadKey, packDead, packMotion } from '../../src/sprite-keys';
+import { DeadKey, packMotion } from '../../src/sprite-keys';
 import { strideM } from '../../src/walk/walk-gait';
 import { BodyRef, MotionKey, Pose } from '../../src/walk/walk-types';
 import { flatLand } from './flat-land';
@@ -31,17 +33,20 @@ const HOLD_S = 1e5;
 const GIVEN_IDS = 1 << 20;
 
 /** A body the scene gives directly: its key at the time the scene starts (a living body's or a dead body's). */
-type Given = { key: MotionKey } | { dead: DeadKey };
+type Given = { key: MotionKey } | { body: Body };
 
-/** The body `b` standing from `ctx.clockS` on: at its place, going `speed` m/s along its heading. */
+/** The body `b` standing from `ctx.clockS` on: at its place, going `speed` m/s along its heading; a dead one is the page's own `Body` (source-slain.ts `bodyKey` makes its key). */
 function givenOf(b: BodyScene, ctx: BenchCtx): Given {
-  const animal = animalIndex(b.animal), len = b.length ?? ANIMALS.entries[animal].length_m, h = ((b.heading ?? 0) * Math.PI) / 180, v = b.speed ?? 0;
-  const at: [number, number] = [ctx.origin[0] + b.at[0], ctx.origin[1] + b.at[1]], speed: [number, number] = [v * Math.cos(h), v * Math.sin(h)];
+  const tree = b.dead?.tree, animal = tree ? tree.sprite : animalIndex(b.animal ?? 0), len = b.length ?? ANIMALS.entries[animal].length_m, h = ((b.heading ?? 0) * Math.PI) / 180, v = b.speed ?? 0;
+  const at: [number, number] = [ctx.origin[0] + b.at[0], ctx.origin[1] + b.at[1]];
   if (b.dead) {
     // (A body lies by its angle clockwise from north: the scene's heading is east-south.)
-    const d = b.dead;
-    return { dead: { p0: at, v: speed, t0: ctx.clockS, t1: ctx.clockS + HOLD_S, angle: h + Math.PI / 2, turn: d.turn ?? 0, animal, lengthM: len, cause: CAUSE[d.cause], decay: d.decay ?? 0, bornS: ctx.clockS - (d.ageS ?? 1e3), draw: 0.37 } };
+    const d = b.dead, f = d.flight, turned = d.turn ? { x: at[0] + v * 60 * Math.cos(h), y: at[1] + v * 60 * Math.sin(h), seconds: 60, turn: d.turn, bend: 0 } : null;
+    const flight = f ? { x0: at[0], y0: at[1], x1: ctx.origin[0] + f.to[0], y1: ctx.origin[1] + f.to[1], t0: (ctx.clockS + (f.t0 ?? 0)) * 1000, seconds: f.seconds, apexM: f.apexM, turns: f.turns } : null;
+    const born = (ctx.clockS - (d.ageS ?? 1e3)) * 1000;
+    return { body: { id: 0, x: flight ? flight.x1 : at[0], y: flight ? flight.y1 : at[1], ent: animal, len, angle: h + Math.PI / 2, cause: d.cause, born, worldS: -(WHOLE_DAYS + (GONE_DAYS - WHOLE_DAYS) * (d.decay ?? 0)) * DAY_S, stroke: 0, seed: 0.37, drift: turned, frozen: null, flight, look: tree ? 'tree' : 'animal', leaf: tree?.leaf ?? [0, 0, 0], sinks: false } };
   }
+  const speed: [number, number] = [v * Math.cos(h), v * Math.sin(h)];
   return { key: { p0: at, v: speed, t0: ctx.clockS, t1: ctx.clockS + HOLD_S, heading: h, pose: POSES[b.pose ?? 'stand'], phase0: b.phase ?? 0, stride: strideM(HIP_LENGTHS * len, Math.max(v, 1e-3)), animal, lengthM: len, alpha: 1 } };
 }
 
@@ -62,17 +67,18 @@ function bodiesOf(scene: Scene, ctx: BenchCtx): { given: Given[]; refs: BodyRef[
 /** The scene's bodies as a source of the sprite layer. */
 class SceneSource implements LiveSource {
   readonly version = 1;
+  private readonly dead: DeadKey = { p0: [0, 0], v: [0, 0], t0: 0, t1: 0, angle: 0, turn: 0, animal: 0, lengthM: 0, cause: 0, decay: 0, bornS: 0, draw: 0, z0: 0, vz: 0, roll: 0, leaf: null };
   constructor(private ctx: BenchCtx, private given: Given[], private refs: BodyRef[]) {}
 
   list(_box: LiveBox, lod: Lod, nowS: number, out: LiveItem[]): void {
-    this.given.forEach((g, i) => addItem(out, i, ('key' in g ? g.key.lengthM : g.dead.lengthM) / lod.mpp));
+    this.given.forEach((g, i) => addItem(out, i, ('key' in g ? g.key.lengthM : g.body.len) / lod.mpp));
     this.refs.forEach((r, i) => addItem(out, GIVEN_IDS + i, r.group.keyOf(r.rank, nowS).lengthM / lod.mpp));
   }
 
   keyOf(id: number, nowS: number, out: Float32Array): number {
     const g = id < GIVEN_IDS ? this.given[id] : null, cellM = this.ctx.map.cell_m;
     if (!g) { const r = this.refs[id - GIVEN_IDS]; return packMotion(out, r.group.keyOf(r.rank, nowS), cellM, nowS); }
-    return 'key' in g ? packMotion(out, g.key, cellM, nowS) : packDead(out, g.dead, cellM, nowS);
+    return 'key' in g ? packMotion(out, g.key, cellM, nowS) : bodyKey(g.body, { now: nowS * 1000, rate: 1, nowS, worldS: 0, cellM }, this.dead, out);
   }
 }
 

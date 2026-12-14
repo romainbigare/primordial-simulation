@@ -13,7 +13,8 @@
 // from the core's own reasons. A new tool is one more entry of `godClasses`, with the `Run` of its stroke (god-types.ts).
 import type { IconName } from './icons';
 import { BRUSH } from './layout';
-import { AT_MOST, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
+import { FINGER_M } from './blow';
+import { AT_MOST, NO_SWIPE, TOO_FAR, UNCHANGED, type GodClass, type GodTool, type Probe, type SoonTool, type StartKind } from './god-types';
 
 /** The heights of a tsunami's waves: the depth of the liquid each lays at the brush's centre, m (less toward its edge,
  * a third of it over its disc), with their names; the second the first on. A real tsunami runs up 10 to 40 m on the
@@ -37,6 +38,9 @@ const RAIN_RATES: [string, number][] = [['Heavy', 0.5 / RAIN_HOLD_S], ['Violent'
 const RAIN_LEAST_M = 600;
 /** The Flood tool's hold at least this long, s, rains the least that floods the low ground (a tap shows a storm that passes). */
 const RAIN_TAP_S = 1.5;
+/** The lengths of Stomp's boot sole, m, with their names; the second the first on. A man's hiking boot is 30 cm: this one is a giant's,
+ * a hundred times as long, as wide as a house (its sole is a little over a third as wide as it is long). */
+const SOLE_LENGTHS: [string, number][] = [['Small', 12], ['Big', 30], ['Huge', 80]];
 /** The depths a lake may have, m under its level (the lowest point of the brush's rim, or a lake it reaches), with their
  * names (a choice shows the depth, its title the name); the second the first on. */
 const LAKE_DEPTHS: [string, number][] = [['Shallow', 2], ['Middle', 5], ['Deep', 15]];
@@ -100,7 +104,7 @@ const soon = (label: string, pic: string, about: string): SoonTool => ({ soon: t
 /** The classes of god mode's tools, with today's tools and those to come, the classes with tools of today first (the
  * list opens on the first); Plants plants one of the world's starting kinds (`kinds`). */
 export function godClasses(kinds: () => StartKind[]): GodClass[] {
-  const [raise, lower, lake, plant, burn, tsunami, meteor, flood] = godTools(kinds);
+  const [raise, lower, lake, plant, burn, tsunami, meteor, flood, stomp, flick] = godTools(kinds);
   /** A category with no tools yet. */
   const empty = (label: string, icon: IconName) => ({ label, icon, tools: [] });
   return [
@@ -111,6 +115,7 @@ export function godClasses(kinds: () => StartKind[]): GodClass[] {
     { label: 'Destruction', icon: 'bolt', categories: [
       { label: 'Fire', icon: 'fire', tools: [burn, meteor, soon('Volcano', 'volcano', 'A cone that pours lava')] },
       { label: 'Water', icon: 'lake', tools: [tsunami, flood] },
+      { label: 'Smash', icon: 'stomp', tools: [stomp, flick] },
       { label: 'Climate', icon: 'heatwave', tools: [
         soon('Drought', 'climate-drought', 'No rain for a long time'), soon('Heatwave', 'heatwave', 'Days of fierce heat'), soon('Glacial times', 'glacial', 'Cold years, spreading ice'), soon('Tornado & storm', 'storm', 'Wind and heavy rain'),
       ] },
@@ -124,7 +129,7 @@ export function godClasses(kinds: () => StartKind[]): GodClass[] {
 }
 
 /** Today's tools: Raise and Lower land, Lake, Plants (of the world's starting kinds, `kinds`), Fire, Tsunami, Meteor
- * shower and Flood. */
+ * shower, Flood, Stomp and Flick. */
 function godTools(kinds: () => StartKind[]): GodTool[] {
   let row = -1;
   /** The kind Plants plants: the one picked, else the first kind (`FIRST_KIND`) of the world. */
@@ -209,5 +214,24 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
       choices: RAIN_RATES.map(([name, m]) => ({ label: name, title: `${name}: ${(m * RAIN_HOLD_S).toFixed(1)} m of rain in ${RAIN_HOLD_S} seconds` })),
     }),
   };
-  return [shape(1), shape(-1), lake, plant, burn, tsunami, meteor, flood];
+  let sole = 1;
+  const stomp: GodTool = {
+    icon: 'stomp', label: 'Stomp', pic: 'stomp', ink: '#c98a4b', code: -1, row: () => -1, run: { kind: 'blow', gesture: 'tap', sizeM: () => SOLE_LENGTHS[sole][1] },
+    about: 'A giant boot stamps down',
+    hint: 'Tap the map. A giant boot comes down where its shadow lies. What stands under it is crushed, and its print stays in the ground for some months. Right-drag moves the map.', verb: 'Tap to stomp',
+    why: () => '',
+    reason: why => why,
+    setting: () => ({
+      name: 'Boot', look: 'sole', on: sole, pick: i => { sole = i; },
+      choices: SOLE_LENGTHS.map(([name, m]) => ({ label: `${m} m`, title: `${name}: a sole ${m} m long` })),
+    }),
+  };
+  const flick: GodTool = {
+    icon: 'flick', label: 'Flick', pic: 'flick', ink: '#d8b24a', code: -1, row: () => -1, run: { kind: 'blow', gesture: 'swipe', sizeM: () => FINGER_M },
+    about: 'A giant finger flicks things away',
+    hint: 'Swipe the map: press, drag fast and let go. A giant finger sweeps the way you swipe and throws the animals and trees on its way, farther the faster you swipe. The ground is scraped. Right-drag moves the map.', verb: 'Drag to flick',
+    why: () => '',
+    reason: why => (why === NO_SWIPE ? 'Swipe faster. Press, drag fast and let go: the finger flicks the way you swipe.' : why),
+  };
+  return [shape(1), shape(-1), lake, plant, burn, tsunami, meteor, flood, stomp, flick];
 }

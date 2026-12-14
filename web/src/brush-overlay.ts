@@ -5,6 +5,7 @@
 import { Gpu, HeldGpu, Pass, Texture, notMade, openGpu } from './gpu';
 import type { GroundWindow } from './map';
 import { BrushFire, type BrushFireSpec } from './brush-fire';
+import { BrushBlow, type BlowSpec } from './brush-blow';
 import { BrushMeteor, type MeteorSpec } from './brush-meteor';
 import { BrushStorm, type StormSpec } from './brush-storm';
 import { BrushWave, type SeaMask } from './brush-wave';
@@ -91,7 +92,7 @@ export interface BrushEffect<S> {
 }
 
 /** What god mode shows over the map at one frame (null: none of that effect). */
-export interface BrushSpecs { fire: BrushFireSpec | null; storm: StormSpec | null; meteor: MeteorSpec | null; wave: WaveSpec | null }
+export interface BrushSpecs { fire: BrushFireSpec | null; storm: StormSpec | null; meteor: MeteorSpec | null; wave: WaveSpec | null; blow: BlowSpec | null }
 
 /** An effect with its spec of the frame, its types left out. */
 interface Layer { programs: string[]; prepare(f: BrushFrame): void; draw(pass: Pass, f: BrushFrame): void }
@@ -109,6 +110,7 @@ export class BrushOverlay {
   private fire = new BrushFire();
   private storm = new BrushStorm();
   private meteor = new BrushMeteor();
+  private blow = new BrushBlow();
   private wave: BrushWave;
 
   /** `over`: the canvas the map is drawn under; the effects' canvas stands before it. `mask`: the sea's squares of the
@@ -119,7 +121,7 @@ export class BrushOverlay {
    * made, and the caller asks again). */
   show(view: BrushView, specs: BrushSpecs | null): boolean {
     // (Later effects stand over earlier ones.)
-    const layers = (specs ? [layerOf(this.fire, specs.fire), layerOf(this.storm, specs.storm), layerOf(this.meteor, specs.meteor), layerOf(this.wave, specs.wave)] : []).filter((l): l is Layer => l !== null);
+    const layers = (specs ? [layerOf(this.fire, specs.fire), layerOf(this.storm, specs.storm), layerOf(this.meteor, specs.meteor), layerOf(this.wave, specs.wave), layerOf(this.blow, specs.blow)] : []).filter((l): l is Layer => l !== null);
     if (!layers.length) { this.hide(); return true; }
     if (!this.opened) this.open();
     const gpu = this.gpu, cv = this.canvas;
@@ -151,8 +153,9 @@ export class BrushOverlay {
     this.over.before(c);
     this.canvas = c;
     // (After a lost context the effects' textures are filled again.)
-    this.gpu = openGpu(c, () => { if (this.gpu) this.wave.restored(this.gpu); }, true);
+    this.gpu = openGpu(c, () => { if (this.gpu) { this.wave.restored(this.gpu); this.blow.restored(this.gpu); } }, true);
     if (!this.gpu) { c.remove(); this.canvas = null; return; }
     this.wave.open(this.gpu);
+    this.blow.open(this.gpu);
   }
 }

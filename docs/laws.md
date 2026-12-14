@@ -182,6 +182,19 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   page's meteor (`Act::Flatten`, `World::flatten`) breaks the takers on the share it fells the plants of the same way
   (at Tunguska the blast that felled the forest killed the animals under it: Florenskiy 1963, Vasilyev 1998; from
   memory); `Act::Clear` kills none.
+- **A small tool's shape** (`Act::Press`, `edit/stamp.rs`, `edit/marks.rs`): the cover holds plants as patches of no
+  less than one sample of the cell's ground (`World::sample_share`, 1/side² of it) and the takers by cell, so a boot 30 m
+  long or a finger 7 m wide is far below what either can place. What the tool did is kept as a mark (`Mark`: its middle,
+  its long axis, length and width, kind, depth, age, seed), a short list the world saves (`World::marks`; it holds no matter
+  or energy). Under the shape the plants die by the share `s` of the cell's land it covers (a stadium, a rectangle with
+  round ends: `Mark::area_m2` over `contract::land`): of a print all the plants, of a scrape the tall ones (those over
+  `surface_m`). Under one sample's share (always, for a scrape) no patch opens: every patch is thinned by `s`
+  (`World::trample`, one `kill` with no new patch), the dead lie as remains on the cell's ground, booked as a
+  clearing's; a print of a cell's larger share is a clearing (`World::clear`). A scrape with a landing place carries
+  its dead matter to the cell there (`World::carry`) and lays a heap mark (the scrape's length, width and depth,
+  pointing along the throw) where they land. A mark ages each month by the depth of rain that fell on its cell
+  (`World::rain` as depth of the key liquid) over `edit_mark_rain_m` times its depth, and is dropped at age 1
+  (`World::wear_marks`, the end of life's month); no more than `MARKS_KEPT` are kept, the most worn dropped first.
 - **The course of a flood** (`edit/course/`, `Course`): the liquid a flood brings runs over the terrain's samples in
   time, by the shallow liquid's equations in their local-inertial form (the advection of momentum left out: Bates,
   Horritt and Fewtrell 2010), in the q-centred scheme of de Almeida, Bates, Freer and Souvignet 2012. The state is the
@@ -1670,12 +1683,18 @@ its own mass):
   and adults as adults; with no land or room they die there (`contract::died_at`). Their potential energy is booked
   (`contract::travelled`).
 - **Harm from outside** (`fauna::slay`, `fauna/harm.rs`): the one way members die other than by the month's causes. Of
-  each group a share of its members die, whole members drawn below `N_WHOLE` by a keyed binomial (never rounded up),
-  each with its share of the group's amounts and of its slot's heat (`Fauna::remove`, as a kill's); a slot left empty is
+  each group a toll of its members die (`Toll`): a `Share`, whole members drawn below `N_WHOLE` by a keyed binomial
+  (never rounded up), or `Members(k)`, exactly `k` of them with no draw, at most all the group holds (a harm that hits
+  where it stands, whose members the page's walk names: `Act::Slay`, below). Each dead member goes with its share of the group's amounts and of its slot's heat (`Fauna::remove`, as a kill's); a slot left empty is
   emptied (`Fauna::tidy`). The caller books the dead to its ground by its own books: the store's for an edit
   (`contract::died_at`), the chunk's for the flames (3c). They are counted in `Counters::takers_died` by cause and
-  recorded for the page (`Counters::taker_slain`). Impacts and blasts (`BROKEN`) and floods (`DROWNED`) are in the
-  edits (0); flames (`FLAME`) in 3c.
+  recorded for the page (`Counters::taker_slain`: the record says where the bodies lie, `lies`, none where they lie in
+  their cell). Impacts and blasts (`BROKEN`) and floods (`DROWNED`) are in the edits (0); flames (`FLAME`) in 3c.
+- **A boot and a finger** (`Act::Slay`, `edit/slay.rs`): of the takers of the cell under its place, the `members` of one
+  group die of the named `cause` (`CRUSHED` or `BROKEN`; `Toll::Members`; the page's walk knows which members stand under the tool, the core how many of the group
+  live there). A boot crushes them where they stood (`CRUSHED`). A finger breaks them (`BROKEN`) and throws them: with
+  `lies`, the place they land at, their remains and heat go on from their cell's ground to the ground of the cell under
+  `lies` (`World::carry`, as a flood's wrack, both sides booked) and the record says where they lie.
 - **Mutation and the slot rule** (`fauna::lodge`, `life::kin`): a month's newborns are one packet with the slot's genes
   after one mutation. It joins its kind's slot within `APART` × `alike` in every gene (means by living mass); else founds
   one: empty, else the one most in deficit (`Fauna::net` < 0; not its own, nor one whose newborns wait), whose members
@@ -1708,7 +1727,7 @@ over. The core holds no place of a member inside its cell, so its members stand 
   of depths (the members that stand that deep) and each pace (`PACES`: 1, 1/2, 1/4, 1/8 and none of the gallop). A
   group takes its share at its member's height and pace, linear in the pace and by the ln of the height between the
   two about it. The share of its members dies by `fauna::slay` (whole by a binomial draw below `N_WHOLE`), counted
-  under `life::DROWNED` and told for the page with the place their bodies came ashore (`Counters::taker_slain`).
+  under `life::DROWNED` and told for the page with the place their bodies lie (`Counters::taker_slain`).
 - **Its limits.** A member has no place inside its cell but its share of the land, and no shelter under the ground: none
   is caught in a burrow. It begins its flight when the liquid first wets its own ground, not when it sees or hears
   the flood come. It flees at the speed where a mammal changes from a trot to a gallop: for every size under its maximal

@@ -5,6 +5,7 @@ import { Gear } from './gear';
 import { WorldHold } from './gear-hold';
 import { REAL_RATE } from './gear-law';
 import { TrailBook } from './trail-book';
+import { BlowBook } from './blow-book';
 import { wetOf } from './earth';
 import { MapView } from './map';
 import { Charts } from './charts';
@@ -13,6 +14,7 @@ import { FloodLive } from './flood-live';
 import { CoverSlots } from './slots';
 import { Vegetation } from './vegetation';
 import { SlainSource } from './source-slain';
+import { blowPorts } from './blow-ports';
 import { SpriteLayer } from './sprite-layer';
 import { ChaseSource } from './source-chase';
 import { WalkSource } from './walk-source';
@@ -82,12 +84,16 @@ export const fire = new Fire();
 map.fire = fire;
 map.trails = trailBook;
 trailBook.changed = squares => map.stale(squares, false);
+/** The marks of the small god tools on the ground (blow-book.ts): a mark that is new, gone or older draws the plates it touches again. */
+export const blowBook = new BlowBook();
+map.blows = blowBook;
+blowBook.changed = squares => map.stale(squares, false);
 fire.swept = squares => map.swept(squares);
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
 fire.played = begun => { if (!begun) repaint(); };
 /** The cover of the live map (with no layer shown), its plants scorched on fresh scars. */
-export const vegetation = new Vegetation(fire, trailBook);
+export const vegetation = new Vegetation(fire, trailBook, blowBook);
 /** The animals' sprites on the card, and the animals over the map (the takers of the core's frames) that the sprite layer draws them as. */
 export const animals = new AnimalStore(() => map.wake());
 export const walkSource = new WalkSource(chases, trailBook, animalView, new WayIndex(cell => treks.cells.middle(cell)), animals, () => page.land, () => vegetation.cover()?.field ?? null);
@@ -122,8 +128,8 @@ const seaMask = (): SeaMask | null => (page.world ? seaMasks.of(page.world, page
 export const god = new God({
   holdBox: $('god-hold'), panel: $('god-panel'), redraw: () => map.redraw(), squareM: () => page.world?.meta.cell_m ?? 1,
   toolOn: () => applyGear(), held: on => (on ? holds.add('stroke', performance.now()) : holds.drop('stroke')), close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
-  slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => slainSource.undo(stroke),
-  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course,
+  slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => { slainSource.undo(stroke); blowBook.undo(stroke); },
+  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource, shape => map.treesIn(shape), () => map.warmTrees(), (stroke, ask) => blowBook.name(stroke, ask, page.world?.meta.cell_m ?? 1)),
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },
@@ -136,7 +142,8 @@ const mapBox = $('map');
 /** The flash of a blast over the map (the Jolt's, jolt.ts). */
 const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));
 flash.style.display = 'none';
-map.overlay = pageOverlay({ map, slots, god, brushes, mapBox, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
+map.shake = () => (page.live !== null && godOn() ? god.shake() : [0, 0]);
+map.overlay = pageOverlay({ map, slots, god, brushes, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
 map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => page.live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
 map.ready.then(g => { page.drawing = g; if (!g) fail('This browser has no WebGL2, so the map cannot be drawn.'); });
 slots.listen($<HTMLCanvasElement>('cv'), () => inspect());

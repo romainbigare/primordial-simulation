@@ -57,6 +57,7 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   if (kind === 'world') sentBuilds = c.ground_version();
   const relief = c.ground_version() !== sentBuilds ? bytes(c.relief(), c.out_len()) : null;
   sentBuilds = c.ground_version();
+  const marks = bytes(c.marks(), c.out_len());
   const takers = bytes(c.takers(), c.out_len());
   const takersChanged = kind === 'world' || !sentTakers || sentTakers.length !== takers.length || sentTakers.some((b, i) => b !== takers[i]);
   // (A copy: the buffer posted is handed over.)
@@ -75,7 +76,7 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   }
   // (`topPace`: the months a second the worker makes while it steps, which a gear above 0 keeps a share of.)
   const stats = { cells: c.cells(), pace: meter.pace, topPace: meter.monthMs > 0 ? 1000 / meter.monthMs : 0, monthMs: meter.monthMs, busy: meter.busy, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, takers: takersChanged ? takers : null, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const moved = [frame.buffer, marks.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, marks, takers: takersChanged ? takers : null, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   feed.posted = now; feed.owed = false; feed.unshown++;
 }

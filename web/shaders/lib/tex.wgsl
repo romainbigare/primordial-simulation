@@ -150,6 +150,10 @@ fn box_fade(uv: vec2f, g: vec2f) -> f32 {
 // thickened more its leaves close into a smooth bar.
 const THIN_ASPECT = 3.5; const THIN_SHARP = 0.5; const THIN_DENSE_MOST = 1.5;
 
+// A texel of a model sprite is leaf, and takes its kind's colour, where its green stands this far over its red and blue (`LEAF_GREEN`:
+// share of its sum; models.wgsl `model_plant`, body_tree.wgsl `tree_seen`).
+const LEAF_GREEN = vec2f(0.345, 0.39);
+
 // The texel of model sprite s at `uv` in its content (0..1, y down), at `g` of its content a pixel: linear, with cover.
 // Each stands on the bottom middle of its layer or quarter, two texels over its edge.
 fn model_texel(s: i32, uv: vec2f, g: f32) -> vec4f {

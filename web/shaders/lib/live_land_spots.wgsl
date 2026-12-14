@@ -12,9 +12,17 @@ fn land_ground(at: vec2f, e: f32) -> LandGround {
   let loose_mean = loose_at(place);
   let loose = loose_seen(at, loose_mean, e);
   let bare = bed_shows(loose);
-  let laid = laid_at(place);
+  var laid = laid_at(place);
   let reach = g.channel;
-  let fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - earth.view.z, over_ponds(g, 0.0))));
+  var fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - earth.view.z, over_ponds(g, 0.0))));
+  // The marks of the small god tools (blows.wgsl) are relief too: their height and slope are added to the ground's fine relief, their self-shade to its horizon.
+  if (blow_count() > 0) {
+    let blow = blows_relief(pix_origin, pix_local, e);
+    fine.h += blow.h;
+    fine.slope += blow.slope;
+    fine.knob = vec2f(fine.knob.x + blow.h, length(vec2f(fine.knob.y, length(blow.slope))));
+    laid.horizon = max(laid.horizon, blow.horizon);
+  }
   // The waves' swash follows the shore as the tiles draw it: the relief's bumps would break its line into specks.
   let tiled = g;
   // The relief moves the ground's height as much as the ground drawn is steep (`RELIEF_EDGE_SLOPE`): on a flat shore a
@@ -141,6 +149,7 @@ fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: 
   p.slope = length(lg.g.slope) * look.x;
   p.shade = sun_on(lg.g.slope, EXAGGERATE * look.x, cast_unlit(lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e)));
   p.fill = fill_shade(lg.g.slope, EXAGGERATE * look.x);
+
   p.loose = lg.loose;
   p.grain = grain_at(at, lg.place, e, blended(VIEW, cs).y, blended(GRAIN_SHIFT, cs).xy, lush);
   p.deposit = lg.laid.deposit;
@@ -267,8 +276,9 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   let signed = w.st.depth - min(w.st.over, NO_LIQUID_M) * g.water.y - FILM_M;
   let pool = select(0.0, tent(signed / (max(length(g.slope) * g.water.y, SHORE_RISE_LEAST) * e)), g.water.y > 0.0);
   // The marks of fire on dry ground: its burn scars and the plants they took (burn.wgsl).
-  p = trodden(p);
-  p = burnt_spot(p);
+  p = burnt_spot(trodden(p));
+  // (A tool's marks last: they take the specks of the dead trees seen from afar with the rest of the cover.)
+  p = blown(p);
   var out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e), tone_of(lg.place.n), lg.fine.fold, lg.fine.rill, 0.0);
   if (p.depth <= 0.0) { out.damp = riparian(g, ch, line_of(lc.q, e), e); }
   // A channel is drawn on the land and through the band of shallows of the liquid it runs into, no farther.
