@@ -58,6 +58,29 @@ export function wants(g: Grid, sc: Screen, m: Motion2, has: (p: PlateAt) => bool
   return out;
 }
 
+/** Whether a plan made for the screen `was.sc`, the view resting or not (`was.rest`), is old for the screen `sc` and `rest`: the camera or the size changed, or the view came to rest or moved (the plan
+ * wants other plates at rest). */
+export function planOld(was: { sc: Screen; rest: boolean } | null, sc: Screen, rest: boolean): boolean {
+  if (!was) return true;
+  const a = was.sc;
+  return was.rest !== rest || a.cam.s !== sc.cam.s || a.cam.ox !== sc.cam.ox || a.cam.oy !== sc.cam.oy || a.w !== sc.w || a.h !== sc.h || a.dpr !== sc.dpr;
+}
+
+/** What `queueFor` reads of the store and the versions. `kept` and `fresh`: whether a plate is resident of the version shown (kept) and of the version being drawn (fresh: aside, or kept and not behind it);
+ * `refreshing`: a version is drawn while another is shown; `rest`: the view rests. */
+export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; refreshing: boolean; rest: boolean }
+/** A plate of the queue: wanted, and whether it is drawn aside (of the version being drawn) or in place (of the version shown). */
+export interface Queued { want: Want; aside: boolean }
+
+/** The plates to draw, in the order. While the view moves, every plate is drawn in place, of the version shown: the screen gets sharp, and no refresh is drawn. Where it rests
+ * and a version is being drawn, the plates in place are those that cover the screen (`cover`) and those behind (`asset`), and the plates of the version being drawn are drawn aside, to be
+ * shown all at once. The held plates are named, so the caller keeps them. */
+export function queueFor(g: Grid, sc: Screen, m: Motion2, a: QueueInputs): Queued[] {
+  const aside = a.refreshing && a.rest;
+  const place = wants(g, sc, m, a.kept, a.ready, a.stale, a.room).filter(w => w.held || !aside || w.why === 'cover' || w.why === 'asset').map(want => ({ want, aside: false }));
+  return aside ? [...place, ...wants(g, sc, m, a.fresh, a.ready, [], a.room).map(want => ({ want, aside: true }))] : place;
+}
+
 /** How far the middle of plate `at` lies from the middle of the screen, in squares (round the seam of a globe, the near way). */
 function distance(g: Grid, sc: Screen, at: PlateAt): number {
   const [x0, y0, x1, y1] = squaresOfPlate(g, at), s = sc.cam.s, mid = (sc.w / 2 - sc.copies[0]) / s - (x0 + x1) / 2;

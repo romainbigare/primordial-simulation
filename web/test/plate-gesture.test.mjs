@@ -40,3 +40,11 @@ test('a month throws no plate away: every plate kept when it came is kept after 
 test('months that come while a refresh runs or is due are skipped: one refresh for them', () => {
   for (const r of results.filter(x => x.name === 'months in a pan and at rest')) assert.ok(r.begun >= 1 && r.begun <= 2, `${r.name} (${r.size}, ${r.mp} MP): ${r.begun} refreshes for three months`);
 });
+
+test('a month that comes in a pan is refreshed once the view rests: no version stays pending, and the screen ends sharp', () => {
+  for (const r of results.filter(x => x.name === 'world change in a pan' && x.mp >= 0.15)) {
+    assert.equal(r.pending, null, `${r.name} (${r.size}, ${r.mp} MP): a version is still pending`);
+    assert.equal(r.shown, 1 + r.begun, `${r.name} (${r.size}, ${r.mp} MP): the refreshes begun were shown`);
+    assert.ok(r.over2Late < 1e-6, `${r.name} (${r.size}, ${r.mp} MP): two or more levels soft at rest`);
+  }
+});

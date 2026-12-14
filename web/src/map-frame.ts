@@ -13,15 +13,10 @@ import { refresh, betweenSoon, releaseGenerations } from './map-clock';
 import { clearScreen, composeScreen } from './map-compose';
 import { landJob, monthStep, sendDraw, sendUpload } from './map-jobs';
 import { freshSlot, pinsOf, planFor, screenOf } from './map-plan';
+import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import { SWAP_FADE_MS } from './map-version';
 import type { MapState } from './map-state';
-
-/** Whether the plan is made anew for screen `sc`: it was made for another camera or size. */
-function planStale(st: MapState, sc: Screen): boolean {
-  const was = st.plan?.sc;
-  return !was || was.cam.s !== sc.cam.s || was.cam.ox !== sc.cam.ox || was.cam.oy !== sc.cam.oy || was.w !== sc.w || was.h !== sc.h || was.dpr !== sc.dpr;
-}
 
 /** Whether the pending version is whole in view: every cell has a source of it at most one level too soft (the plates drawn aside, and those kept that it does not draw again). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
@@ -35,7 +30,7 @@ function committable(st: MapState, g: Grid, sc: Screen): boolean {
  * detail came): the plates to keep, those to draw, the ground and the detail they need. */
 function replan(st: MapState, g: Grid, sc: Screen): void {
   const tiles = st.land?.tiles;
-  if (!planStale(st, sc) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
+  if (!planOld(st.plan, sc, !moving(st)) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
   st.planDue = false;
   st.pins = pinsOf(g, sc);
   st.plan = planFor(st, g, sc, performance.now());
@@ -77,7 +72,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
 function wantsFrame(st: MapState): boolean {
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.job !== null || st.dirty || st.planDue || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
+  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc, !moving(st))) || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || detailWaiting() || st.live.toSend()
     || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 

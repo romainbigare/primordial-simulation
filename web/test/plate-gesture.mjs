@@ -30,6 +30,7 @@ class Run {
     this.store = new P.PlateStore(SLOTS, s => this.pins.has(key(s.at)) || this.busy.has(key(s.at)) || P.isBase(this.g, s.at));
     this.budget = new P.JobBudget();
     this.ground = new Map(); this.job = null; this.cur = null; this.lastMove = -1e9;
+    this.plan = null; this.planDue = true; this.groundReadyAt = 0;
     this.violations = []; this.rec = []; this.veil = 0; this.jobs = 0; 
   }
 
@@ -47,15 +48,15 @@ class Run {
   step(sc, motion, record) {
     this.frame++;
     this.budget.frame(this.frame * FRAME_MS);
-    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, (this.frame - this.job.sentAt) * FRAME_MS); for (const [version, slot, at] of this.job.done) { this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; }
+    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, (this.frame - this.job.sentAt) * FRAME_MS); for (const [version, slot, at] of this.job.done) { this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
     this.pins.clear();
     for (const p of P.pyramid(this.g, sc)) this.pins.add(key(p));
-    if (this.due && resting && this.pending === null) { this.pending = this.shown + 1; this.due = false; this.begun++; this.store.dropAside(); }
+    if (this.due && resting && this.pending === null) { this.pending = this.shown + 1; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
-    if (this.fade > 0 && (!resting || --this.fade === 0)) { this.shown = this.pending; this.pending = null; this.fade = 0; this.store.swap(); }
+    if (this.fade > 0 && (!resting || --this.fade === 0)) { this.shown = this.pending; this.pending = null; this.fade = 0; this.store.swap(); this.planDue = true; }
     this.check(sc, record);
     if (!this.job) this.send(sc, motion, !resting);
   }
@@ -101,15 +102,22 @@ class Run {
     if (record) this.rec.push({ frame: this.frame, soft: soft.map(a => a / area) });
   }
 
+  /** The plan, made again only as the page makes it (map-frame.ts `replan`): where the camera moved or the view moved or came to rest, a job landed, a version began or was shown, or the ground came. */
+  planFor(sc, motion, rest) {
+    const { g, store } = this, arrived = [...this.ground.values()].filter(at => at + GROUND_FRAMES <= this.frame).length;
+    if (!P.planOld(this.plan, sc, rest) && !this.planDue && arrived === this.groundReadyAt) return this.plan.list;
+    this.planDue = false; this.groundReadyAt = arrived;
+    const room = Math.floor((SLOTS - BASE_PLATES) / (this.pending === null ? 1 : 2)), behind = [];
+    for (let i = 0; i < store.size; i++) { const slot = store.slot(i); if (slot?.whole && !slot.aside && slot.version < this.shown && rest && this.pending === null) behind.push(slot.at); }
+    const queued = P.queueFor(g, sc, motion, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: behind, room, refreshing: this.pending !== null, rest });
+    this.plan = { sc, rest, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })) };
+    return this.plan.list;
+  }
+
   /** The next job: the rest of the plate in hand, then the plates wanted in order, as many rows as the budget allows. Kept plates are drawn in place, of the version shown
    * (the plates behind it once a refresh is shown); where the view rests, a pending refresh is drawn aside. */
   send(sc, motion, moving) {
-    const { g, store } = this, room = Math.floor((SLOTS - BASE_PLATES - SLACK_SLOTS) / (this.pending === null ? 1 : 2));
-    const behind = [];
-    for (let i = 0; i < store.size; i++) { const slot = store.slot(i); if (slot?.whole && !slot.aside && slot.version < this.shown && !moving && this.pending === null) behind.push(slot.at); }
-    let list = P.wants(g, sc, motion, p => store.best(p) !== null, p => this.ready(p), behind, room).map(w => ({ ...w, version: this.shown, aside: false }));
-    if (this.pending !== null) list = list.filter(w => w.why === 'cover');
-    if (this.pending !== null && !moving) list = [...list, ...P.wants(g, sc, motion, p => this.freshSlot(p) !== null, p => this.ready(p), [], room).map(w => ({ ...w, version: this.pending, aside: true }))];
+    const { store } = this, list = this.planFor(sc, motion, !moving);
     for (const w of list) if (w.held) store.touch(store.best(w.at) ?? store.aside(w.at), this.frame); else if (!w.ready) this.askGround(w.at);
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.at)));
     if (!this.cur && queue.length === 0) return;
@@ -134,7 +142,7 @@ class Run {
     this.jobs++;
   }
 
-  lose() { this.store.clear(); this.ground.clear(); this.cur = null; this.job = null; this.busy.clear(); this.pending = null; this.fade = 0; }
+  lose() { this.planDue = true; this.store.clear(); this.ground.clear(); this.cur = null; this.job = null; this.busy.clear(); this.pending = null; this.fade = 0; }
 }
 
 /** Play a scenario; the result holds the frames, the violations and the softness. */
@@ -159,7 +167,7 @@ function summary(run, sc) {
   return {
     name: sc.name, frames: rec.length, veil: run.veil, violations: run.violations, jobs: run.jobs,
     worst: Math.max(...rec.map(deepest)), peak2: Math.max(...rec.map(over2)), mean2: moving.reduce((a, r) => a + over2(r), 0) / Math.max(moving.length, 1),
-    begun: run.begun, monthLost: run.kept.filter(at => run.store.best(at) === null).length - (run.store.counts().evicted - run.evictedAt),
+    begun: run.begun, shown: run.shown, pending: run.pending, monthLost: run.kept.filter(at => run.store.best(at) === null).length - (run.store.counts().evicted - run.evictedAt),
     frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).map(over2)),
     settleS: settled < 0 ? Infinity : settled / FPS, evicted: run.store.counts().evicted, rec,
   };

@@ -75,3 +75,28 @@ test('a plate in hand that is no more wanted, or whose ground is not ready, or w
   assert.equal(P.inHand(hand, [want({ version: 3 })], [3]), null, 'its version is gone');
   assert.equal(P.inHand(null, [want()], [2]), null);
 });
+
+const inputs = (over = {}) => ({ kept: () => false, fresh: () => false, ready, stale: [], room: ROOM, refreshing: false, rest: true, ...over });
+const motionless = { vx: 0, vy: 0, zoom: 0 };
+
+test('while the view moves, every plate is drawn in place of the version shown, though a version is being drawn: a month never stops the screen getting sharp', () => {
+  const out = P.queueFor(g, sc, motionless, inputs({ refreshing: true, rest: false }));
+  assert.ok(out.every(q => !q.aside));
+  assert.ok(P.cellsInView(g, sc, lv.fine).every(at => out.some(q => key(q.want.at) === key(at))), 'the plates of the view are in the queue');
+});
+
+test('where the view rests and a version is being drawn, its plates are drawn aside and only the plates that cover are drawn in place', () => {
+  const stale = [P.cellsInView(g, sc, lv.fine)[0]], out = P.queueFor(g, sc, motionless, inputs({ refreshing: true, kept: p => key(p) === key(stale[0]), stale }));
+  assert.ok(out.filter(q => !q.aside).every(q => q.want.why !== 'reach'));
+  assert.ok(out.some(q => !q.aside && q.want.why === 'cover'));
+  assert.ok(P.cellsInView(g, sc, lv.fine).every(at => out.some(q => q.aside && key(q.want.at) === key(at))));
+});
+
+test('a plan made while the view moves is old once it rests, and one made at rest once it moves; a plan of another camera is old', () => {
+  const plan = { sc, rest: false };
+  assert.equal(P.planOld(plan, sc, false), false);
+  assert.equal(P.planOld(plan, sc, true), true, 'it came to rest: the refresh and the plates behind are wanted now');
+  assert.equal(P.planOld({ sc, rest: true }, sc, false), true);
+  assert.equal(P.planOld(plan, { ...sc, cam: { ...sc.cam, ox: sc.cam.ox + 1 } }, false), true);
+  assert.equal(P.planOld(null, sc, false), true);
+});

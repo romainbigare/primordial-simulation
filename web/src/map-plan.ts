@@ -5,7 +5,7 @@ import type { Camera } from './gesture';
 import { cellsInView, copiesOf, pyramid, type Screen } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, groundUnder, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import type { TileMeta } from './ground-types';
-import { type Motion2, type Want, wants } from './plate-queue';
+import { type Motion2, type Want, queueFor } from './plate-queue';
 import { type Slot, placeKey } from './plate-store';
 import type { Version } from './map-version';
 import { PlateCompose } from './plate-compose';
@@ -103,15 +103,11 @@ export function planFor(st: MapState, g: Grid, sc: Screen, now: number): Plan {
   const room = Math.floor((store.size - SLACK_SLOTS - basePlates(g).length) / (pending && versions.shown ? 2 : 1));
   const queue: Plan['queue'] = [], into = versions.shown ?? pending;
   if (into) {
-    const list = wants(g, sc, motion, p => store.best(p) !== null, p => groundReady(st, g, p), staleOf(st, g, into, rest && !pending), room);
-    for (const w of list) {
-      if (w.held) store.touch(store.best(w.at)!, st.frames);
-      else if (!pending || !versions.shown || w.why === 'cover' || w.why === 'asset') queue.push({ ...w, version: into.id, aside: false });
-    }
-  }
-  if (pending && versions.shown && rest) {
-    for (const w of wants(g, sc, motion, p => freshSlot(st, g, p) !== null, p => groundReady(st, g, p), [], room)) {
-      if (w.held) store.touch(freshSlot(st, g, w.at)!, st.frames); else queue.push({ ...w, version: pending.id, aside: true });
+    const refreshing = pending !== null && versions.shown !== null;
+    const list = queueFor(g, sc, motion, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p), stale: staleOf(st, g, into, rest && !pending), room, refreshing, rest });
+    for (const { want, aside } of list) {
+      const slot = aside ? freshSlot(st, g, want.at) : store.best(want.at);
+      if (want.held) store.touch(slot!, st.frames); else queue.push({ ...want, version: aside ? pending!.id : into.id, aside });
     }
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
