@@ -331,7 +331,7 @@ rewrites their materials as metal-roughness (the diffuse texture becomes the bas
 
 ## boot.webp, boot.json
 
-The boot of the Stomp tool: "Wolverine Work Boot" by inciprocal (CC BY 4.0, https://sketchfab.com/3d-models/wolverine-work-boot-25a1d798e17e44dfa9a1e96ec9dbadbf), with a denim leg of Poly Haven's denim_fabric (CC0). Four poses of the toe's heading (east, south-east, south, west), flat, lit from the north-west, each at 0.05 m a texel for a 30 m sole, the leg running off the top; `bake/boot.html` and `bake/boot_render.js` (three.js) render a pose, `bake/boot_pose.cjs` takes the poses, and `bake/boot.py` packs them into the atlas and its table; the model's files (`boot/boot.gltf` and its maps) are the download's.
+The boot of the Stomp tool: "Wolverine Work Boot" by inciprocal (CC BY 4.0, https://sketchfab.com/3d-models/wolverine-work-boot-25a1d798e17e44dfa9a1e96ec9dbadbf), with a denim leg of Poly Haven's denim_fabric (CC0). Two poses of the side view (the toe east, the toe west), flat, lit from the north-west, each at 0.05 m a texel for a 30 m sole, the leg running off the top; `bake/boot.html` and `bake/boot_render.js` (three.js) render a pose, `bake/boot_pose.cjs` takes the poses, and `bake/boot.py` packs them into the atlas and its table; the model's files (`boot/boot.gltf` and its maps) are the download's.
 
 ## god/
 

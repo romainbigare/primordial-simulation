@@ -41,12 +41,9 @@ const THUD_LIFE_S = 2.2, THUDS_MOST = 12, THUD_LEAST_M = 0.6;
 /** The streams of a blow's draws: the way the toe points, and what each victim draws. */
 const BOOT_YAW_STREAM = 0x5b01, VICTIM_STREAM = 0x5b02;
 
-/** The turn of the boot stroke seed `seed` brings (radians clockwise from east, the sole's long axis toward the toe): one of the
- * poses the boot is baked in, drawn from the seed. The aim shows it before the stroke begins. */
-export function bootTurn(seed: number): number {
-  const yaw = BOOT.poses[Math.floor(unit(seed, BOOT_YAW_STREAM) * BOOT.poses.length)].yaw;
-  return ((yaw - 90) * Math.PI) / 180;
-}
+/** The turn of the boot stroke seed `seed` brings (radians clockwise from east, the sole's long axis toward the toe): the boot is always seen from
+ * the side, its toe east (0) or west (pi), the seed picking which. The aim shows it before the stroke begins. */
+export function bootTurn(seed: number): number { return unit(seed, BOOT_YAW_STREAM) < 0.5 ? 0 : Math.PI; }
 
 /** What the blow asks of god mode: the squares' side (m), the page's census and bodies, the core's blow, and whether a square is
  * land. */

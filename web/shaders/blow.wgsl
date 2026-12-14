@@ -57,10 +57,12 @@ const MAP_VIEW_K = 0.8192;
 const SHADOW_RUN = 0.905;
 const SHADOW_DIR = vec2f(0.70711, 0.70711);
 const SUN_RGB = vec3f(1.0, 0.96, 0.9); const SKY_RGB = vec3f(0.55, 0.62, 0.75); const SKY_SHARE = 0.35;
-const SOIL_RGB = vec3f(0.075, 0.052, 0.036); const TURF_RGB = vec3f(0.045, 0.085, 0.02); const DUST_RGB = vec3f(0.2, 0.16, 0.12);
+const SOIL_RGB = vec3f(0.075, 0.052, 0.036); const TURF_RGB = vec3f(0.045, 0.085, 0.02); const DUST_RGB = vec3f(0.11, 0.08, 0.055);
 const LEAF_RGB = vec3f(0.09, 0.1, 0.03); const DRY_LEAF_RGB = vec3f(0.17, 0.11, 0.05);
 // A clod's radius is this many times that of a lump of turf a boot's size throws, so it shows against the boot at the views that hold the boot whole.
-const CLOD_SCALE = 3.0;
+const CLOD_SCALE = 2.0;
+// Turned-up soil is lighter than the dark topsoil of a clod's underside.
+const GOUGE_RGB = vec3f(0.17, 0.115, 0.075);
 const WATER_RGB = vec3f(0.35, 0.42, 0.48);
 // A leaf is drawn this many times the size of a real one so it shows against the strip.
 const LEAF_SCALE = 2.5;
@@ -223,7 +225,7 @@ fn puff(p: vec2f, g: vec2f, z: f32, rad: f32, fade: f32, seed: i32, i: i32) -> v
   if (length(rel) > 1.3 * rad) { return vec4f(0.0); }
   let n = fbm2(rel / rad * 1.6 + vec2f(f32(seed % 97), f32(i) * 1.3), NOISE_K + 6, 3);
   let body = 1.0 - ease(0.2, 1.0, length(rel) / rad * (0.8 + 0.4 * n.x));
-  let a = body * fade * 0.55;
+  let a = body * fade * 0.65;
   return vec4f(lit(DUST_RGB, normalize(vec3f(-0.5 * n.yz - 0.3 * rel / rad, 1.0))) * a, a);
 }
 
@@ -288,8 +290,8 @@ fn gouge(f: vec2f, wide: f32, sweep: f32, age: f32, seed: i32, e: f32) -> vec4f 
   let half = wide * (0.42 + 0.35 * n.x);
   let across = 1.0 - ease(half - 0.25 * wide - e, half + e, abs(f.y));
   let along = ease(-0.3 * wide, 0.6 * wide, f.x) * ease(-0.2 * wide, 0.4 * wide, front - f.x) * (1.0 - ease(sweep - 0.3 * wide, sweep + 0.5 * wide, f.x));
-  let a = across * along * exp(-age / 6.0) * clamp(0.55 + 0.7 * n.y, 0.0, 1.0) * 0.6;
-  return vec4f(lit(SOIL_RGB * (0.8 + 0.4 * n.x), normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
+  let a = across * along * exp(-age / 6.0) * clamp(0.55 + 0.7 * n.y, 0.0, 1.0) * 0.85;
+  return vec4f(lit(GOUGE_RGB * (0.8 + 0.4 * n.x), normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
 }
 
 // The spray at the front at the pixel `p`: clods and puffs of dust. It adds the clods' shadows to `shadow`.
@@ -325,7 +327,7 @@ fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32,
       *shadow = max(*shadow, l.shadow);
       out = over(l.cover, out);
     } else {
-      let rad = s * (1.2 + 3.5 * (1.0 - exp(-t / 0.6))) * (0.6 + 0.8 * r3);
+      let rad = s * (2.0 + 5.0 * (1.0 - exp(-t / 0.6))) * (0.6 + 0.8 * r3);
       out = over(puff(p, g, z + 0.5 * t * s, rad, exp(-t / 0.9) * ease(0.0, 0.08, t), seed, i), out);
     }
   }

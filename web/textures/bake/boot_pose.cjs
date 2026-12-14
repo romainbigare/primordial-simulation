@@ -1,4 +1,4 @@
-// Renders the boot's poses (boot.html, boot_render.js) to pose_<yaw>.png, one for each heading of the JSON list given as `[[pitch, yaw], ...]` (the page ships yaws 90, 135, 180, 270 at pitch 0): `node boot_pose.cjs '[[0,90],[0,135],[0,180],[0,270]]'`.
+// Renders the boot's poses (boot.html, boot_render.js) to pose_<yaw>.png, one for each heading of the JSON list given as `[[pitch, yaw], ...]` (the page ships yaws 90 and 270 at pitch 0): `node boot_pose.cjs '[[0,90],[0,270]]'`.
 // Serve this folder with the three.js build (node_modules/three) and the model's files in `boot/` (web/textures/SOURCES.md `boot.webp`) at http://localhost:8841, then pack the result with `python3 -I boot.py DIR`.
 const {chromium}=require('playwright');const fs=require('fs');
 (async()=>{
