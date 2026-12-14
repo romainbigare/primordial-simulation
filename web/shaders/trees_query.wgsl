@@ -9,7 +9,6 @@
 @group(0) @binding(45) var<uniform> tree_cells: vec4i;
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
-  bends_e = cover.seen.x;
   let t = vec2i(floor(v.px));
   let word = t.x % TREE_WORDS;
   let slot = t.x / TREE_WORDS;
