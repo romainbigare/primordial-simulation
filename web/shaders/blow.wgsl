@@ -248,13 +248,16 @@ fn ball(p: vec2f, g: vec2f, z: f32, rc: f32, spin: f32, r2: f32, r3: f32, r4: f3
   return out;
 }
 
+// How much of the ground a puff of dust hides at its middle (the spray holds dozens: thin each, so the soil shows through together).
+const PUFF_ALPHA = 0.16;
+
 // A soft puff of dust of radius `rad` m at the ground place `g`, `z` m up, at the pixel `p`: soil-coloured, lit from the north-west, thin at its edge; `fade` is how much of it shows.
 fn puff(p: vec2f, g: vec2f, z: f32, rad: f32, fade: f32, seed: i32, i: i32) -> vec4f {
   let rel = p - (g - vec2f(0.0, MAP_VIEW_K * z));
   if (length(rel) > 1.3 * rad) { return vec4f(0.0); }
   let n = fbm2(rel / rad * 1.6 + vec2f(f32(seed % 97), f32(i) * 1.3), NOISE_K + 6, 3);
   let body = 1.0 - ease(0.2, 1.0, length(rel) / rad * (0.8 + 0.4 * n.x));
-  let a = body * fade * 0.65;
+  let a = body * fade * PUFF_ALPHA;
   return vec4f(lit(DUST_RGB, normalize(vec3f(-0.5 * n.yz - 0.3 * rel / rad, 1.0))) * a, a);
 }
 
