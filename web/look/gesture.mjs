@@ -40,13 +40,24 @@ const kept = sc => sc.globe !== true && !Object.values(sc.events ?? {}).includes
  * asked for until `__gest.step(ms)` runs them, at the time the held clock stands at. Before `on` the page's frames are the browser's. */
 const STEPPER = `(() => {
   const native = window.requestAnimationFrame.bind(window), nativeCancel = window.cancelAnimationFrame.bind(window);
+  // A frame asked for before \`on\` waits in the browser's own queue, which may never run it (a page the browser does not show): \`on\` takes it into the tool's queue, or the page, which asks for a frame only where it has none waiting, would wait for it for ever.
   let queue = [], issued = 0, on = false, now = 0;
-  window.requestAnimationFrame = cb => { if (!on) return native(cb); queue.push([++issued, cb]); return issued; };
-  window.cancelAnimationFrame = h => { queue = queue.filter(([i]) => i !== h); nativeCancel(h); };
+  const browser = new Map();
+  window.requestAnimationFrame = cb => {
+    const handle = ++issued;
+    if (on) queue.push([handle, cb]);
+    else browser.set(handle, { cb, own: native(t => { browser.delete(handle); cb(t); }) });
+    return handle;
+  };
+  window.cancelAnimationFrame = h => { queue = queue.filter(([i]) => i !== h); if (browser.has(h)) { nativeCancel(browser.get(h).own); browser.delete(h); } };
   window.__gest = {
-    on: () => { on = true; now = performance.now(); window.__clock.hold(now); },
+    on: () => {
+      on = true; now = performance.now(); window.__clock.hold(now);
+      for (const [handle, { cb, own }] of browser) { nativeCancel(own); queue.push([handle, cb]); }
+      browser.clear();
+    },
     step: ms => { now += ms; window.__clock.hold(now); const run = queue; queue = []; for (const [, cb] of run) cb(now); return run.length; },
-    off: () => { on = false; window.__clock.run(); const run = queue; queue = []; for (const [, cb] of run) native(cb); },
+    off: () => { on = false; window.__clock.run(); const run = queue; queue = []; for (const [, cb] of run) window.requestAnimationFrame(cb); },
   };
 })();`;
 
@@ -74,20 +85,17 @@ function frameIn(page, pose, event, dt) {
 
 /** Frames at `pose` until the map has stood settled `CALM_FRAMES` frames in a row, or `mostMs` ms of real time; the frames it took, or -1. */
 async function settleAt(page, pose, mostMs, wait) {
-  const errors = () => page.errors.slice(0, 5).join(' | ');
   let calm = 0;
   const t0 = Date.now();
-  let last = null, shownErrors = false;
+  let last = null;
   for (let i = 0; Date.now() - t0 < mostMs; i++) {
     const r = await frameIn(page, pose, null, 1000 / FPS);
     calm = r.settled ? calm + 1 : 0;
     if (calm >= CALM_FRAMES) return i;
     last = r;
-    if (i % 1500 === 0) console.log(`  waiting ${((Date.now() - t0) / 1000).toFixed(0)} s: ${r.unsettled.join(', ')}`);
-    if (page.errors.length && !shownErrors) { shownErrors = true; console.log(`page errors: ${errors()}`); }
     await sleep(wait);
   }
-  console.log(`not settled: ${last?.unsettled.join(', ')}; uncovered ${last?.uncoveredPx}, soft ${last?.softPx}; page errors: ${errors()}`);
+  console.log(`not settled: ${last?.unsettled.join(', ')}; uncovered ${last?.uncoveredPx}, soft ${last?.softPx}`);
   return -1;
 }
 
