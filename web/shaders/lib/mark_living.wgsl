@@ -1,10 +1,10 @@
 // The mark of a living plant of cell k of lattice l (`decide`), or that none claims the cell (its dead tree is decided
 // then, `dead_decided`).
 struct Living { mark: Mark, claimed: bool }
-fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32, thing: f32) -> Living {
+fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32) -> Living {
   let none = Living(NO_MARK, true);
   let unclaimed = Living(NO_MARK, false);
-  if (thing <= 0.0 || all <= 0.0) { return unclaimed; }
+  if (all <= 0.0) { return unclaimed; }
   // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
   let own = rand3(id, l).y;
@@ -28,7 +28,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32,
   let sq = clamp(cs.at[pick.x], vec2i(0), n - 1);
   let wades = wading(f);
   let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades);
-  let shows = above_snow(f.snow * f.snow_m, q.h) * thing;
+  let shows = above_snow(f.snow * f.snow_m, q.h);
   if (shows <= 0.0) { return none; }
   // A plant under `TRAIL_TREE_M` tall on a trail is trodden away by its own draw with the chance the trail's wear there takes (trail.wgsl).
   if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x).x) { return none; }

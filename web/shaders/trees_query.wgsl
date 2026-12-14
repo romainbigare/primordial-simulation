@@ -1,7 +1,7 @@
 // uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl cover_roots.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl trail.wgsl blows.wgsl blow_mats.wgsl blow_reach.wgsl snag.wgsl lay.wgsl
 
 // The plants the marks of the trees' lattice draw in a part of the map, read back to the page for a tool that takes them up (web/src/trees-query.ts): each cell
-// of the lattice whose marks were decided (the cover's `marks` pass, into textures of the query's own) is `CLUMP_MOST` rows of places, a place the plant of that mark's clump
+// of the lattice whose marks were decided (the cover's `marks` pass, into the trees' tiles) is `CLUMP_MOST` rows of places, a place the plant of that mark's clump
 // it stands for (models.wgsl `clump_one`), each `TREE_WORDS` texels across, the numbers of the plant as the cover draws it (`marked_plant`, `model_fit`): none where its mark does not
 // stand up (a dead tree, one felled or burnt, one a print lays flat) or its clump has no plant there; else, as the bits of 32-bit numbers, its sprite in the plants' atlas
 // (one more than its number), its foot (m from the draw's corner, east and south), its height and its crown's width on the map, m, and its leaves' colour (linear). A texel is a
@@ -13,9 +13,10 @@
   let word = t.x % TREE_WORDS;
   let slot = t.x / TREE_WORDS;
   let l = STANDS;
-  let k = vec2f(f32(t.y % tree_cells.x - margin(l)), f32(t.y / tree_cells.x - margin(l)));
-  let m = decided(l, k, vec2f(0.0), 0.0);
+  let k = vec2f(f32(t.y % tree_cells.x), f32(t.y / tree_cells.x));
   let none = word_bytes(0u);
+  if (!use_tile(l, k)) { return none; }
+  let m = decided(l, k, vec2f(0.0), 0.0);
   if (m.code == 0u || m.code - 1u >= dead_code()) { return none; }
   let g = decided_ground(l, k);
   let felled = course_felled_byte(g.z);

@@ -12,9 +12,15 @@ import { part, type Steps } from './month-stage';
 import { BOOK } from './cost';
 import type { CellTable } from './cell-table';
 import { cooling } from './style';
-import { CoverMarks, type CoverRecord, MarkSet, Marks } from './textures';
-import { type Deciding, decideSome } from './deciding';
-import { Draw, Gpu, Pass } from './gpu';
+import { CoverMarks, type CoverRecord, Marks } from './textures';
+import { type Decide, type Deciding, decideSome, decidingOf } from './deciding';
+import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
+import { groundDetail } from './detail';
+import { type Grid, type Squares } from './plate-grid';
+import { BLOCK_CELLS, BIND, TILE_TEXELS } from './layout';
+import { LATTICES } from './lattices';
+import { type TileAt, TreeTiles, blocksRead, cellsOver, mapCells, tileGround, tileSquares, tilesOf, TILE_CELLS } from './tree-tiles';
+import { placeKey } from './plate-store';
 import type { Moment } from './between';
 import type { GpuLayer } from './map-types';
 import type { Land } from './land';
@@ -28,11 +34,15 @@ import { frameOf } from './field-window';
  * by it). */
 export const COVER_ALPHA = 0.85;
 
-/** A view the cover's marks are decided for (`Vegetation.decide`): the map's corner (css px), a square's css px, the target's pixels and the screen's a css px, the
- * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the textures the marks are decided into (a plate's own; none: the cover's), the moment of the world it is drawn at what the plate reads of the cover (`record`) and the generation of the live map's month it reads. */
-export interface CoverView { ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; into?: MarkSet; moment: Moment; cover: CoverRecord; land: number }
-/** The marks `Vegetation.decide` prepared: what the draw is of, the bindings it is drawn with, and the cells still to decide (null: all are, kept from the last decision). */
-export interface CoverDecision { marks: Marks; binds: NonNullable<Draw['binds']>; deciding: Deciding | null }
+/** A view the cover's marks are drawn for (`Vegetation.prepare`): the map's corner (css px), a square's css px, the target's pixels and the screen's a css px, the
+ * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the moment of the world it is drawn at, what the plate reads of the cover (`record`), the generation of the live map's
+ * month it reads, and the plates' grid with the version the plate is of: whether a tile made for a version is behind it (`behind`, map-plan.ts), and the reach of a tile (what is given up from the slots first). */
+export interface CoverView {
+  ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; moment: Moment; cover: CoverRecord; land: number;
+  trees: { grid: Grid; version: number; behind: (squares: Squares, madeFor: number) => boolean; reachOf: (t: TileAt) => number };
+}
+/** The marks `Vegetation.prepare` prepared: what the draw is of, the bindings it is drawn with, and the rectangles of the trees' tiles still to decide for it (`Decide`; none where they all are). */
+export interface CoverDraw { marks: Marks; binds: NonNullable<Draw['binds']>; todo: Decide[] }
 
 /** The cover of a frame made, with the map it is of. */
 export interface FrameCover { map: { w: number; h: number; cellM: number } | null; read: () => void }
@@ -40,6 +50,8 @@ export interface FrameCover { map: { w: number; h: number; cellM: number } | nul
 /** The cover over the live map: what it reads (`set`), decided and drawn by the GPU for each plate (plate-draw.ts). */
 export class Vegetation implements GpuLayer {
   private marks = new CoverMarks(COVER_ALPHA);
+  /** The trees' tiles: the marks of every plate and level, decided once for a version. */
+  readonly tiles = new TreeTiles();
   private maker = new CoverMaker();
   private cellM = 1;
   private mapW = 0;
@@ -80,30 +92,89 @@ export class Vegetation implements GpuLayer {
   /** The bindings the live map's ground draws the cover's field with (cover_field.wgsl), as a plate's `record` says. */
   under(rec: CoverRecord): Draw['binds'] { return this.marks.fieldBinds(rec); }
 
-  /** Decide the marks of the cover on a map whose corner is at (`ox`, `oy`) and whose square takes `s` css px, `d` px of the
+  /** The tiles a plate over the squares `rect`, its texel `mpp` m, of the cover `rec`, reads (none where no lattice shows at its texel or the generation holds no cover). */
+  treesRead(g: Grid, rect: Squares, mpp: number, rec: CoverRecord): TileAt[] {
+    return LATTICES.flatMap((_, l) => (rec.shown[l] > 0 ? tilesOf(l, ...this.cellRange(l, [rect[0] * g.map.cell_m, rect[1] * g.map.cell_m], [rect[2] * g.map.cell_m, rect[3] * g.map.cell_m], mpp), mapCells(g, l)) : []));
+  }
+
+  /** The cells of lattice `l` a draw from `from` to `to` m, a pixel of `mpp` m, reads: those it touches, and those its pixels' size touches about them (so that a pixel of any size finds the marks that reach it). */
+  private cellRange(l: number, from: number[], to: number[], mpp: number): [[number, number], [number, number]] {
+    const grow = Math.ceil(mpp / LATTICES[l]);
+    return [cellsOver(l, from[0], to[0], grow), cellsOver(l, from[1], to[1], grow)];
+  }
+
+  /** Prepare the marks of the cover on a map whose corner is at (`ox`, `oy`) and whose square takes `s` css px, `d` px of the
    * target and `seen` px of the screen a css px, in a view `W` x `H` css px of which only the part `clip` of the target
-   * (x, y, w, h px) is drawn where given, reading the ground from `page` (`GroundTiles.pageFor`; by default the view's), with fire as it stands at the moment `v.moment` says, before
-   * the map's pass, adding to `waiting` the programs it goes without (textures.ts `decide`): decided again only where
-   * what they read changed. What it returns (null: no cover is drawn) is drawn by `drawDecided`, before another decision is made. */
-  decide(gpu: Gpu, v: CoverView, waiting: string[]): CoverDecision | null {
-    const { ox, oy, s, d, seen, W, H } = v, laws = this.land?.lawBinds(gpu, v.page, v.moment, v.land);
-    if (!laws) return null;
-    const mpp = this.cellM / s;
-    // The map's part of the view, on whole device pixels, inside the clip: only the marks of the cells drawn are
-    // decided, with those of the cells about them whose marks reach into them (textures.ts `MARK_MARGIN`).
-    const c = v.clip ?? [0, 0, Infinity, Infinity];
+   * (x, y, w, h px) is drawn where given, with fire as it stands at the moment `v.moment` says, before
+   * the map's pass, adding to `waiting` the programs it goes without: the tiles of the trees it reads (taken from the slots where not kept for the version), and what is still to decide of them (`todo`: the blocks of the cells
+   * it reads, which no plate decided yet). What it returns (null: no cover is drawn) is drawn by `drawDecided` once `todo` is done. */
+  prepare(gpu: Gpu, v: CoverView, waiting: string[]): CoverDraw | null {
+    const { ox, oy, s, d, seen, W, H } = v, rec = v.cover, k = rec.gen.facts, g = v.trees.grid, land = this.land;
+    if (!land || !k || rec.shown.every(x => x <= 0)) return null;
+    const missing = notMade(gpu, ['marks', 'reach', 'cover']), detail = groundDetail(gpu);
+    if (detail.w <= 1) missing.push('detail');
+    waiting.push(...missing);
+    const laws = land.lawBinds(gpu, v.page, v.moment, v.land);
+    if (missing.length || !laws) return null;
+    const mpp = this.cellM / s, c = v.clip ?? [0, 0, Infinity, Infinity];
+    // The map's part of the view, on whole device pixels, inside the clip.
     const x0 = Math.max(Math.floor(Math.max(ox, 0) * d), c[0]), y0 = Math.max(Math.floor(Math.max(oy, 0) * d), c[1]);
     const x1 = Math.min(Math.ceil(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.ceil(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
     if (x1 <= x0 || y1 <= y0) return null;
-    const fire = { ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frameOf(ox * d, oy * d, mpp / d, mpp / seen), [W * d, H * d], v.moment.share), ...this.blows.binds(frameOf(ox * d, oy * d, mpp / d, mpp / seen), [W * d, H * d], v.moment.share) };
-    const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: this.land!.slopeRead(v.page.depth), land: { ...laws, ...fire }, felling: this.land!.felling.on };
-    const decided = this.marks.decide(gpu, marks, v.cover, waiting, [this.land!.contents(v.moment, v.land), this.fire.contents(v.moment), this.trails.contents(v.moment.share), this.blows.contents(v.moment.share)].join('|'), v.into);
-    return decided ? { marks, binds: decided.binds, deciding: decided.deciding } : null;
+    const live = (frame: number[], px: [number, number]) => ({ ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frame, px, v.moment.share), ...this.blows.binds(frame, px, v.moment.share) });
+    const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: land.slopeRead(v.page.depth), land: {} };
+    const frame = frameOf(ox * d, oy * d, mpp / d, mpp / seen), size = [marks.rect[2] * marks.mpp, marks.rect[3] * marks.mpp];
+    marks.land = { ...laws, ...live(frame, [W * d, H * d]) };
+    // The tiles each shown lattice reads (at most two across and down), taken from the slots, and the blocks of them the draw reads.
+    const reads = LATTICES.map((_, l) => {
+      if (rec.shown[l] <= 0) return null;
+      const [cx, cy] = this.cellRange(l, [marks.at[0], marks.at[1]], [marks.at[0] + size[0], marks.at[1] + size[1]], marks.seenMpp);
+      return { cx, cy, tiles: tilesOf(l, cx, cy, mapCells(g, l)) };
+    });
+    const keep = new Set(reads.flatMap(r => r?.tiles.map(placeKey) ?? [])), reachOf = (t: TileAt) => (keep.has(placeKey(t)) ? -Infinity : v.trees.reachOf(t));
+    const felled = k.felled || land.felling.on, table: number[][] = [], todo: Decide[] = [], atlas = this.tiles.atlas(gpu);
+    const words = Object.fromEntries([BIND.marksKind, BIND.marksShows, BIND.marksSnow, BIND.marksBox].map((b, w) => [b, atlas.words[w]]));
+    for (const read of reads) {
+      if (!read || !read.tiles.length) { table.push([0, 0, 0, 0], [-1, -1, -1, -1]); continue; }
+      const first = [Math.min(...read.tiles.map(t => t.x)), Math.min(...read.tiles.map(t => t.y))], slots = [-1, -1, -1, -1];
+      let bits = 0;
+      for (const t of read.tiles) {
+        const slot = this.tiles.slot(t, v.trees.version, was => v.trees.behind(tileSquares(g, t), this.tiles.store.slot(was)!.version), reachOf, felled);
+        if (slot === null) { waiting.push('trees slot'); return null; }
+        const n = (t.y - first[1]) * 2 + (t.x - first[0]);
+        if (n > 3) throw new Error('a draw reads more than two tiles of the trees across');
+        slots[n] = slot;
+        if (this.tiles.felled(slot)) bits |= 1 << n;
+        const blocks = blocksRead(t, read.cx, read.cy);
+        if (!blocks) continue;
+        const rects = [...this.tiles.missing(slot, 'marks', blocks.marks), ...this.tiles.missing(slot, 'reach', blocks.reach)];
+        if (!rects.length) continue;
+        const own = this.tileBinds(gpu, v, t, slot, detail, live);
+        if (!own) return null;
+        todo.push(...rects.map(r => ({ pass: r.pass, rect: r.rect, binds: r.pass === 'marks' ? own : { ...own, ...words }, landed: r.landed })));
+      }
+      table.push([first[0], first[1], 0, bits], slots);
+    }
+    const binds = this.marks.drawBinds(marks, rec, table, detail);
+    return binds && { marks, binds: { ...binds, ...words, [BIND.marksReach]: atlas.reach }, todo };
   }
 
-  /** Decide up to `limit` cells of the marks `decision` holds (deciding.ts `decideSome`). The cells decided. */
-  decideSome(gpu: Gpu, decision: CoverDecision, limit: number): number { return decision.deciding ? decideSome(gpu, decision.deciding, limit) : 0; }
+  /** The bindings that decide blocks of tile `t` in `slot`: its own corner, over the ground the plates of its depth read (the page of its ground tiles), the fire and the prints as they stand over it. Null where its ground is not on the card. */
+  private tileBinds(gpu: Gpu, v: CoverView, t: TileAt, slot: number, detail: Texture, live: (frame: number[], px: [number, number]) => Draw['binds']): Draw['binds'] | null {
+    const land = this.land!, g = v.trees.grid, ground = tileGround(g, t);
+    if (!ground.tiles.every(x => land.tiles.has(x))) return null;
+    const page = land.tiles.pageFor(ground.tiles[0].depth, ground.rect), laws = land.lawBinds(gpu, page, v.moment, v.land);
+    if (!laws) return null;
+    const a = LATTICES[t.depth], cell: [number, number] = [t.x * TILE_CELLS, t.y * TILE_CELLS];
+    return this.marks.tileBinds(v.cover, t.depth, cell, this.tiles.origin(slot), this.tiles.felled(slot), land.slopeRead(page.depth), { ...laws, ...live(frameOf(-(cell[0] - BLOCK_CELLS), -(cell[1] - BLOCK_CELLS), a, a), [TILE_TEXELS, TILE_TEXELS]) }, detail);
+  }
 
-  /** Draw the marks `decision` made in pass `p`, which has the targets of the cover (live-pass.ts `cover`). */
-  drawDecided(p: Pass, decision: CoverDecision): void { this.marks.draw(p, decision.marks, decision.binds); }
+  /** Decide up to `limit` cells of `deciding` (deciding.ts `decideSome`). The cells decided. */
+  decideSome(gpu: Gpu, deciding: Deciding, limit: number): number { return decideSome(gpu, deciding, limit); }
+
+  /** The decision of the rectangles `todo` of a plate's draws (deciding.ts `decidingOf`). */
+  decidingOf(gpu: Gpu, todo: Decide[]): Deciding { return decidingOf(todo, this.tiles.atlas(gpu)); }
+
+  /** Draw the marks `draw` made in pass `p`, which has the targets of the cover (live-pass.ts `cover`). */
+  drawDecided(p: Pass, draw: CoverDraw): void { this.marks.draw(p, draw.marks, draw.binds); }
 }

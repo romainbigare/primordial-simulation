@@ -78,11 +78,32 @@ fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
 // the field's (a sprite's own light and its shadow on the next take up part of the field's), so a blob of crowns reads
 // as one lit, bumpy crown with a dark gap beside it.
 const GRAIN_MARKS = 2.5;
+// How strongly the mark of cell k of lattice l shows as a thing at pixel size `e`: by the width of its lattice's marks at its foot (draw.wgsl `as_crown`, the field far away draws them where they do not).
+fn crown_of(l: i32, foot: vec2f, e: f32) -> f32 { return as_crown(field_at(cover.corner.xy + foot, WIDE_LAYER)[l], e); }
+
+// The cells about the cell of a pixel `p` m from the draw's corner, `e` m a pixel, whose marks may reach it: of the cells its size touches, those whose marks reach any (`reach_at`), as offsets from the pixel's cell.
+fn reach_near(l: i32, cell: vec2f, p: vec2f, e: f32) -> Reach {
+  let g = cover.grid[l];
+  let lo = vec2i(floor(g.xy + (p - vec2f(e)) / g.z));
+  let hi = vec2i(floor(g.xy + (p + vec2f(e)) / g.z));
+  var out = Reach(vec2i(1000), vec2i(-1000));
+  for (var j = lo.y; j <= hi.y; j++) {
+    for (var i = lo.x; i <= hi.x; i++) {
+      let r = reach_at(l, vec2f(f32(i), f32(j)));
+      if (r.most.x < r.least.x) { continue; }
+      let d = vec2i(i, j) - vec2i(cell);
+      out = Reach(min(out.least, r.least + d), max(out.most, r.most + d));
+    }
+  }
+  return out;
+}
+
 fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i32, e: f32, canopy: vec3f, mats: bool) {
   let fade = cover_look.shown[l];
   if (fade <= 0.0) { return; }
   let cell = floor(cover.grid[l].xy + p / cover.grid[l].z);
-  let reach = reach_at(l, cell);
+  if (!use_tile(l, cell)) { return; }
+  let reach = reach_near(l, cell, p, e);
   for (var j = reach.least.y; j <= reach.most.y; j++) {
     for (var i = reach.least.x; i <= reach.most.x; i++) {
       let k = cell + vec2f(f32(i), f32(j));
@@ -97,13 +118,17 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
         // A snag a print breaks (blows.wgsl `blows_foot`, as a tall plant) is a splintered stump and wood thrown about it, drawn with the mats (blow_mats.wgsl).
         let broken = stood_squash(l, foot, true);
         let dead = dead_at(l, k, foot_patch(cover.corner.xy + mark_foot(l, k)), lie_read(m));
+        let shows = fade * m.shows * as_crown(dead_seen_w(dead.tall), e);
+        if (shows <= 0.0) { continue; }
         if (broken.squash > 0.0 && dead.q.kind != KIND_FELLED) {
-          if (mats) { broken_over(dst, foot, dead.q.h, unit(dead.q.id, SPLINTER_NOISE + 9), p, e, fade * m.shows, light, broken.age); }
+          if (mats) { broken_over(dst, foot, dead.q.h, unit(dead.q.id, SPLINTER_NOISE + 9), p, e, shows, light, broken.age); }
           continue;
         }
-        if (!mats) { snag_over(dst, shade, dead.q, p, l, k, e, fade * m.shows, light, m.depth); }
+        if (!mats) { snag_over(dst, shade, dead.q, p, l, k, e, shows, light, m.depth); }
         continue;
       }
+      let shows = fade * m.shows * crown_of(l, foot, e);
+      if (shows <= 0.0) { continue; }
       let g = decided_ground(l, k);
       let q = marked_plant(l, k, m);
       let felled = course_felled_byte(g.z);
@@ -111,12 +136,12 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       let squash = stood_squash(l, foot, !felled);
       if (mats != (squash.squash > 0.0)) { continue; }
       if (mats) {
-        if (g.z > 0.0) { broken_over(dst, foot, q.h, q.r.y, p, e, fade * m.shows, light, squash.age); } else { crushed_over(dst, q, p, e, fade * m.shows, light, g.x, squash.age); }
+        if (g.z > 0.0) { broken_over(dst, foot, q.h, q.r.y, p, e, shows, light, squash.age); } else { crushed_over(dst, q, p, e, shows, light, g.x, squash.age); }
         continue;
       }
-      if (felled) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.yw), p, l, k, e, fade * m.shows, light, m.depth); continue; }
-      if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, fade * m.shows, light, 0.0); continue; }
-      plant(dst, shade, q, p, e, fade * m.shows, g.x, g.yw, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
+      if (felled) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.yw), p, l, k, e, shows, light, m.depth); continue; }
+      if (g.z > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.z)), p, l, k, e, shows, light, 0.0); continue; }
+      plant(dst, shade, q, p, e, shows, g.x, g.yw, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
     }
   }
 }

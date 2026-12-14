@@ -1,7 +1,10 @@
 // The map's shared shapes: the view, where a draw goes, what others draw over it.
 import type { Draw, Gpu, HeldGpu, Pass } from './gpu';
-import type { CoverDecision, CoverView } from './vegetation';
+import type { CoverDraw, CoverView } from './vegetation';
 import type { CoverRecord } from './textures';
+import type { Decide, Deciding } from './deciding';
+import type { Grid, Squares } from './plate-grid';
+import type { TileAt, TreeTiles } from './tree-tiles';
 
 /** The part of the map in view: its window in squares (clipped to the map), the pixels a square takes, and the zoom (1: the map fits). */
 export interface View { x: number; y: number; w: number; h: number; s: number; zoom: number }
@@ -10,14 +13,19 @@ export interface View { x: number; y: number; w: number; h: number; s: number; z
  * canvas it covers (css px: x, y, w, h). */
 export interface MapPicture { w: number; h: number; data: Uint8Array; box: [number, number, number, number] }
 
-/** The plant cover, which the plates draw in their passes: it prepares the decision of its marks for a plate before its draw (`decide`, then `decideSome` a job's cells at a time: where the map's corner is at (`ox`, `oy`)
+/** The plant cover, which the plates draw in their passes: it prepares the marks of a plate before its draw (`prepare`: where the map's corner is at (`ox`, `oy`)
  * css px, a square takes `s` css px, a css px `d` px of the target and `seen` px of the screen, the view is `W` x `H` css px, of which only the part `clip` of the
- * target is drawn, the ground is read from `page` at `moment` (which gives the time its fire stands at), adding to `waiting` the programs it goes without),
- * draws the marks decided (`drawDecided`), and gives what the ground draws of it (`under`, its bindings, a square taking `s` css px and a css px `seen` px of the screen). */
+ * target is drawn, at `moment` (which gives the time its fire stands at), adding to `waiting` the programs it goes without) with the blocks of the trees' tiles it reads that are not decided (`decidingOf`, then
+ * `decideSome` a job's cells at a time), draws the marks (`drawDecided`), and gives what the ground draws of it (`under`, its bindings, a square taking `s` css px and a css px `seen` px of the screen). */
 export interface GpuLayer {
-  decide(gpu: HeldGpu, v: CoverView, waiting: string[]): CoverDecision | null;
-  decideSome(gpu: HeldGpu, d: CoverDecision, limit: number): number;
-  drawDecided(p: Pass, d: CoverDecision): void;
+  prepare(gpu: HeldGpu, v: CoverView, waiting: string[]): CoverDraw | null;
+  decidingOf(gpu: HeldGpu, todo: Decide[]): Deciding;
+  decideSome(gpu: HeldGpu, d: Deciding, limit: number): number;
+  drawDecided(p: Pass, d: CoverDraw): void;
+  /** The tiles of the trees a plate over the squares `rect`, its texel `mpp` m, of `rec`, reads. */
+  treesRead(g: Grid, rect: Squares, mpp: number, rec: CoverRecord): TileAt[];
+  /** The trees' tiles. */
+  readonly tiles: TreeTiles;
   under(rec: CoverRecord): Draw['binds'];
   /** The latest generation of the cover on the card, made where a month was published since (a version begins on it); its number. */
   adopt(gpu: Gpu): number;
