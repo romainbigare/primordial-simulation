@@ -179,7 +179,7 @@ export class Live {
   /** Tell the worker the frames taken are drawn, so it may post the next: at the next animation frame, after the map's
    * own draw (which asked for that frame first), or after `ANSWER_MS` where no animation frame comes (a browser that
    * holds them back in a frame it deems out of view or idle, as Safari does in an iframe); at once in a hidden page,
-   * which draws nothing. The map does not hold a month back: it refreshes the plates at the latest month it has when its view rests. */
+   * which draws nothing. The map does not hold a month back: it draws the latest month it has aside and fades it in over the month shown. */
   private shown(): void {
     this.unanswered++;
     if (document.hidden) return this.answer();
