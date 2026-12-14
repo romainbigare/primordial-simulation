@@ -53,30 +53,23 @@ export function planOld(was: { sc: Screen } | null, sc: Screen): boolean {
 }
 
 /** What `queueFor` reads of the store: `kept`: whether a plate is resident of the version shown; `fresh`: of the version pending (aside, or kept and not behind it); `ready`; `stale`: the plates of the
- * version shown a change of the ground made stale, `room`; `mirror`: the places the version pending is to hold (null: none is pending). */
+ * version shown a change of the ground made stale (not read where a version is pending: its plates are drawn again as it is); `room`; `mirror`: the places the version pending is to hold (null: none is pending). */
 export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; mirror: PlateAt[] | null }
 /** A plate of the queue: wanted, and whether it is drawn aside (of the version pending) or in place (of the version shown). */
 export interface Queued { want: Want; aside: boolean }
 
-/** The plates to draw, in the order: those of the version shown (`wants`), and among them, by the same number, those of the version pending (its mirror: the places the screen reads). A plate of the version shown comes
- * before a plate of the version pending of the same reach, and the cover and the stale before every plate of the version pending, so the view is never starved by a month waiting; a plate of the version pending
- * is drawn aside whether the view moves or rests. The held plates are named, so the caller keeps them. */
+/** The plates to draw, in the order: plates are drawn only of the newest version. With none pending, the plates of the version shown (`wants`), drawn in place. With one pending, only its plates, drawn aside: first its mirror (the
+ * places the screen shown reads, nearest first by reach), which lets it show; then what the screen is to be, as `wants` orders it (the cover, the reach). The version shown draws nothing new, not even the places that come into view (they
+ * show its coarser plates until the pending one is shown), so no plate is ranked against a plate of the other version. The held plates are named, so the caller keeps them. */
 export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
-  const own = wants(g, sc, a.kept, a.ready, a.stale, a.room), out: Queued[] = [];
-  if (!a.mirror) return own.map(want => ({ want, aside: false }));
-  const rank = (at: PlateAt) => ({ at, far: reach(g, sc, at), near: distance(g, sc, at) });
-  const next = a.mirror.map(rank).sort((x, y) => x.far - y.far || x.near - y.near).map(({ at, far }) => {
+  if (!a.mirror) return wants(g, sc, a.kept, a.ready, a.stale, a.room).map(want => ({ want, aside: false }));
+  const first = a.mirror.map(at => ({ at, far: reach(g, sc, at), near: distance(g, sc, at) })).sort((x, y) => x.far - y.far || x.near - y.near).map(({ at }): Want => {
     const held = a.fresh(at);
-    return { far, queued: { want: { at, why: 'reach' as Why, held, ready: held || a.ready(at) }, aside: true } };
+    return { at, why: 'reach', held, ready: held || a.ready(at) };
   });
-  let i = 0;
-  for (const want of own) {
-    const far = want.why === 'cover' ? -Infinity : want.why === 'asset' ? Infinity : reach(g, sc, want.at);
-    while (i < next.length && next[i].far < far) out.push(next[i++].queued);
-    out.push({ want, aside: false });
-  }
-  while (i < next.length) out.push(next[i++].queued);
-  return out;
+  const named = new Set(first.map(w => keyOf(w.at.depth, w.at.x, w.at.y)));
+  const rest = wants(g, sc, a.fresh, a.ready, [], a.room).filter(w => !named.has(keyOf(w.at.depth, w.at.x, w.at.y)));
+  return [...first, ...rest].map(want => ({ want, aside: true }));
 }
 
 /** The tiles of the ground to ask for, in the order of need, the reach's order again: those under the cells of the screen (the live layer reads them), then those the plates of `queue`

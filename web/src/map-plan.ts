@@ -77,7 +77,7 @@ function groundReady(st: MapState, g: Grid, p: PlateAt, version: Version | null)
  * shown (the cover first); the version pending is drawn aside, a mirror of the screen (map-month.ts), whether the view moves or rests (plate-queue.ts `queueFor`). */
 export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   const { versions, store } = st, tiles = st.land?.tiles, { shown, pending } = versions;
-  const room = Math.floor((store.size - basePlates(g).length) / (pending && shown ? 2 : 1));
+  const room = store.size - basePlates(g).length;
   const queue: Plan['queue'] = [], into = shown ?? pending, reads = new Set<number>();
   if (into) {
     const mirror = pending && shown ? mirrorOf(g, choose(g, sc, p => store.best(p))) : null;
@@ -103,7 +103,7 @@ export function screenPage(st: MapState, g: Grid, sc: Screen): Page {
 /** The reach of a plate for the store to give up the one of most: `reach` from the screen `sc`, and below every reach the plates of the base. */
 export function plateReach(g: Grid, sc: Screen): (p: PlateAt) => number { return p => (isBase(g, p) ? BASE_REACH : reach(g, sc, p)); }
 
-/** Whether the plan says the screen reads the plate at `p`: a plate the version pending is never drawn over. */
+/** Whether the plan says the plate at `p` is one the version pending is to hold, or the screen reads for it: never given up for another plate. */
 export function reads(plan: Plan): (p: PlateAt) => boolean { return p => plan.reads.has(placeKey(p)); }
 
 /** Every plate of the base: all of the coarsest `BASE_DEPTHS` depths (the slots the plan leaves for them). */

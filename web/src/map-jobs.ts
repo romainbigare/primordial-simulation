@@ -131,7 +131,7 @@ function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   if (st.drawing) return st.drawing;
   const w = plan.queue.find(q => !q.held && q.ready);
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside, w.aside ? reads(plan) : undefined);
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateReach(st.grid!, plan.sc), w.aside, reads(plan));
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));

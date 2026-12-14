@@ -53,7 +53,7 @@ class Run {
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
-    if (this.due && this.pending === null) { this.pending = this.shown + 1; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; }
+    if (this.due && this.pending === null) { this.pending = this.shown + 1; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; if (this.cur && this.cur.version === this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; } }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
     if (this.fade > 0 && --this.fade === 0) {
       this.shown = this.pending; this.shownAt = this.pendingAt; this.pending = null; this.store.swap(); this.store.retire(slot => slot.version < this.shown); this.planDue = true;
@@ -80,10 +80,12 @@ class Run {
     const { g, store } = this, root = P.cellsInView(g, sc, g.meta.depths[0]);
     if (!root.every(p => store.best(p) !== null)) { if (record) this.veil++; return; }
     let soft = [0, 0, 0, 0];
+    const share = this.fade > 0 ? 1 - this.fade / FADE_FRAMES : 0;
     for (const [name, slotOf, version] of [['shown', p => store.best(p), this.shown], ...(this.fade > 0 ? [['pending', p => this.freshSlot(p), this.pending]] : [])]) {
       const cells = P.choose(g, sc, slotOf), c = P.cover(g, sc, cells);
       if (c.uncoveredPx !== 0) this.fail(`uncovered ${c.uncoveredPx} px of the ${name}`);
-      if (name === 'shown') soft = c.softPx;
+      if (name === 'shown') soft = c.softPx.map(a => a * (1 - share));
+      else soft = soft.map((a, i) => a + c.softPx[i] * share);
       const strays = P.strays(P.feathered(g, cells, slotOf), slot => store.slot(slot).version !== version);
       if (strays) this.fail(`${strays} sources of the ${name} are of another version than ${version}`);
       for (const cell of cells) for (const [src, asked, used] of [[cell.fine, cell.at, cell.mix < 1], [cell.coarse, cell.at, cell.mix > 0]]) {
@@ -93,7 +95,7 @@ class Run {
       }
     }
     const area = soft.reduce((a, b) => a + b, 0);
-    if (record) this.rec.push({ frame: this.frame, soft: soft.map(a => a / area), rest: this.resting, behind: this.arrived - this.shownAt });
+    if (record) this.rec.push({ frame: this.frame, soft: soft.map(a => a / area), rest: this.resting, pending: this.pending !== null, behind: this.arrived - this.shownAt });
   }
 
   /** The plan, made again only as the page makes it (map-frame.ts `replan`): where the camera moved or the view moved or came to rest, a job landed, a version began or was shown, or the ground came. */
@@ -101,7 +103,7 @@ class Run {
     const { g, store } = this, arrived = [...this.ground.values()].filter(at => at + GROUND_FRAMES <= this.frame).length;
     if (!P.planOld(this.plan, sc) && !this.planDue && arrived === this.groundReadyAt) return this.plan.list;
     this.planDue = false; this.groundReadyAt = arrived;
-    const room = Math.floor((SLOTS - BASE_PLATES) / (this.pending === null ? 1 : 2)), mirror = this.pending === null ? null : P.mirrorOf(g, P.choose(g, sc, p => store.best(p)));
+    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, P.choose(g, sc, p => store.best(p)));
     const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: [], room, mirror });
     this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), reads: new Set((mirror ?? []).map(key)) };
     return this.plan.list;
@@ -120,7 +122,7 @@ class Run {
       if (!this.cur) {
         const w = queue.shift();
         if (!w) break;
-        const slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : P.reach(g, sc, p)), w.aside, w.aside ? p => this.plan.reads.has(key(p)) : undefined);
+        const slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : P.reach(g, sc, p)), w.aside, p => this.plan.reads.has(key(p)));
         if (slot === null) { if (!w.aside && P.reach(g, sc, w.at) === 0) this.fail(`every slot holds a plate of less reach (a plate of the screen, ${w.at.depth}/${w.at.x}/${w.at.y}; held ${store.counts().held})`); break; }
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.at));
@@ -156,12 +158,12 @@ export function play(size, sc, mp) {
 
 function summary(run, sc) {
   const rec = run.rec, over2 = r => r.soft[2] + r.soft[3], deepest = r => (r.soft[3] > NO_AREA ? 3 : r.soft[2] > NO_AREA ? 2 : r.soft[1] > NO_AREA ? 1 : 0);
-  const moving = rec.slice(0, sc.frames), resting = rec.slice(sc.frames), settled = resting.findIndex(r => over2(r) < NO_AREA);
+  const moving = rec.slice(0, sc.frames), resting = rec.slice(sc.frames), settled = resting.findIndex(r => over2(r) < NO_AREA || r.pending);
   return {
     name: sc.name, frames: rec.length, behindAtRest: Math.max(0, ...rec.filter(r => r.rest).map(r => r.behind)), veil: run.veil, violations: run.violations, jobs: run.jobs,
     worst: Math.max(...rec.map(deepest)), peak2: Math.max(...rec.map(over2)), mean2: moving.reduce((a, r) => a + over2(r), 0) / Math.max(moving.length, 1),
     begun: run.begun, shown: run.shown, pending: run.pending, mostSlots: run.mostSlots, fadeFrames: run.fadeFrames, fadeMoving: run.fadeMoving,
-    frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).map(over2)),
+    frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).filter(r => !r.pending).map(over2)), softPending: rec.filter(r => r.pending && over2(r) > NO_AREA).length,
     settleS: settled < 0 ? Infinity : settled / FPS, evicted: run.store.counts().evicted, rec,
   };
 }

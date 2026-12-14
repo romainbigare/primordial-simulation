@@ -107,13 +107,11 @@ test('stale marks the whole plates under a rectangle, and only those', () => {
   assert.equal(store.stale(g, null).length, 3);
 });
 
-test('a plate taken aside never gives up a plate the caller spares, and a plate aside goes before a plate kept of the same reach', () => {
-  const store = storeOf(3), kept = draw(store, 1, 1), asideSlot = draw(store, 2, 2, true, () => 1), other = draw(store, 3, 1, false, () => 1);
-  assert.equal(store.take(at(9), 2, () => 1, true, p => p.x === 3), asideSlot, 'equal reach: the plate aside, not the kept ones');
-  assert.notEqual(kept, other);
-  const tight = storeOf(1), only = draw(tight, 1, 1);
-  assert.equal(tight.take(at(2), 2, () => 1, true, p => p.x === 1), null, 'the plate spared is never given up');
-  assert.equal(tight.take(at(2), 2, () => 1, true), only);
+test('take never gives up a plate the caller spares, aside or kept', () => {
+  const tight = storeOf(2), kept = draw(tight, 1, 1), beside = draw(tight, 2, 2, true, () => 1);
+  assert.equal(tight.take(at(9), 2, () => 1, true, p => p.x === 1 || p.x === 2), null, 'both are spared');
+  assert.equal(tight.take(at(9), 2, () => 1, true, p => p.x === 1), beside, 'the one not spared is given up');
+  assert.notEqual(kept, beside);
 });
 
 test('retire gives up the whole plates kept that the version shown has left, and not those aside', () => {

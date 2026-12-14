@@ -33,18 +33,18 @@ export class PlateStore {
   /** Whether the whole plate kept at `p` is not stale (a change of the ground). */
   fresh(p: PlateAt): boolean { const slot = this.best(p); return slot !== null && !this.slots[slot]!.stale; }
 
-  /** A slot to draw the plate `p` of `version` into: an empty one, else that of the whole plate of most reach (`reachOf`, the reach the caller gives; at equal reach a plate drawn aside, which is not on the screen, before a plate kept),
+  /** A slot to draw the plate `p` of `version` into: an empty one, else that of the whole plate of most reach (`reachOf`, the reach the caller gives),
    * if its reach is not less than the reach of `p` (and not the whole plate at `p`, kept or aside, which keeps showing until the new one is whole); null where there is none. A plate in hand (not whole) is never given up, nor are
-   * the plates `spare` names (where the plate taken is of the version pending: the plates the screen reads). Drawn `aside`, the plate does not replace the kept one when whole, and takes its place when it is swapped in or is let go (`dropAside`). */
+   * the plates `spare` names (the plates a version pending is to hold and the plates the screen reads for it). Drawn `aside`, the plate does not replace the kept one when whole, and takes its place when it is swapped in or is let go (`dropAside`). */
   take(p: PlateAt, version: number, reachOf: (p: PlateAt) => number, aside = false, spare?: (p: PlateAt) => boolean): number | null {
     const shown = this.best(p), beside = this.aside(p), own = reachOf(p);
-    let best = -1, most = own, mostAside = false;
+    let best = -1, most = own;
     for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[i];
       if (s === null) { best = i; break; }
-      if (!s.whole || i === shown || i === beside || (!s.aside && spare?.(s.at))) continue;
+      if (!s.whole || i === shown || i === beside || spare?.(s.at)) continue;
       const far = reachOf(s.at);
-      if (far >= own && (best < 0 || far > most || (far === most && (s.aside || !mostAside)))) { best = i; most = far; mostAside = s.aside; }
+      if (far >= own && (best < 0 || far > most)) { best = i; most = far; }
     }
     if (best < 0) return null;
     if (this.slots[best]) { this.free(best); this.evictions++; }

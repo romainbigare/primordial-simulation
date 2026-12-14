@@ -7,7 +7,7 @@ import { playAll, table } from './plate-gesture.mjs';
 
 /** The renderer's speeds, megapixels of plates a frame: a slow phone close in, a phone, a fast phone or a desktop card
  * (a phone draws the map's full screen of 1.3 drawn megapixels in 100 ms or more, `AROUND_SLOW_MS` today); and the maps' sizes. */
-const SPEEDS = [0.05, 0.15, 0.4], SIZES = [32, 128];
+const SPEEDS = [0.03, 0.05, 0.15, 0.4], SIZES = [32, 128];
 /** The least speed at which the view must be sharp soon after rest (a phone's). */
 const PHONE_MP = 0.15;
 /** The frames of a gesture that may show the root alone: those after a lost context. */
@@ -21,7 +21,7 @@ test('every frame of every gesture is covered, of one version, and names only sl
 });
 
 test('the root alone is shown for a few frames only: at the start and after a lost context', () => {
-  for (const r of results) assert.ok(r.veil <= VEIL_MOST, `${r.name} (${r.size}, ${r.mp} MP): ${r.veil} frames`);
+  for (const r of results.filter(x => x.mp >= 0.05)) assert.ok(r.veil <= VEIL_MOST, `${r.name} (${r.size}, ${r.mp} MP): ${r.veil} frames`);
 });
 
 test('at most one level is soft within half a second of rest, on a phone and faster cards', () => {
@@ -55,6 +55,6 @@ test('seasons that come all the time never stop the screen from getting sharp', 
   }
 });
 
-test('at rest the screen is at most one season behind the world: one refresh is pending at a time and it begins as soon as its season is due, in the owner\'s rhythm of a pan, a short rest and a season every 30 s, on a phone and faster cards (a card of 0.05 MP a frame draws the view\'s new places of the month shown first, and the month waits)', () => {
-  for (const r of results.filter(x => x.name.startsWith('the owner') && x.mp >= PHONE_MP)) assert.ok(r.behindAtRest <= 1, `${r.name} (${r.size}, ${r.mp} MP): ${r.behindAtRest} seasons behind at rest`);
+test('at rest the screen is at most one season behind the world: one refresh is pending at a time and it begins as soon as its season is due, in the owner\'s rhythm of a pan, a short rest and a season every 30 s, on a phone (0.03 MP a frame) and faster cards', () => {
+  for (const r of results.filter(x => x.name.startsWith('the owner'))) assert.ok(r.behindAtRest <= 1, `${r.name} (${r.size}, ${r.mp} MP): ${r.behindAtRest} seasons behind at rest`);
 });

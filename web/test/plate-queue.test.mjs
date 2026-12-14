@@ -85,18 +85,17 @@ test('with no version pending every plate is drawn in place', () => {
   assert.ok(out.every(q => !q.aside));
 });
 
-test('the version pending is drawn aside whether the view moves or rests, and the plates of the screen are drawn in place', () => {
-  const mirror = screenPlates(), out = P.queueFor(g, sc, inputs({ kept: p => mirror.some(m => key(m) === key(p)), mirror }));
-  assert.ok(mirror.every(at => out.some(q => q.aside && key(q.want.at) === key(at))), 'the mirror is in the queue, aside');
-  assert.ok(out.some(q => !q.aside), 'plates of the version shown are wanted in place beside them');
+test('with a version pending only its plates are drawn, aside, whether the view moves or rests: its mirror first, then what the screen is to be; the version shown draws nothing new', () => {
+  const mirror = screenPlates(), out = P.queueFor(g, sc, inputs({ kept: () => true, mirror, stale: [mirror[0]] }));
+  assert.ok(out.every(q => q.aside));
+  assert.deepEqual(out.slice(0, mirror.length).map(q => key(q.want.at)).sort(), mirror.map(key).sort(), 'the mirror comes first');
+  assert.equal(new Set(out.map(q => key(q.want.at))).size, out.length, 'each plate once');
 });
 
-test('a plate of the version shown comes before a plate of the version pending of the same reach, and the cover before every plate of the pending one', () => {
-  const mirror = screenPlates(), out = P.queueFor(g, sc, inputs({ mirror })), far = q => (q.want.why === 'cover' ? -Infinity : P.reach(g, sc, q.want.at));
-  const firstAside = out.findIndex(q => q.aside);
-  assert.ok(out.slice(0, firstAside).every(q => !q.aside));
-  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) if (out[i].aside && !out[j].aside && out[j].want.why === 'reach') assert.ok(far(out[i]) < far(out[j]), 'a plate of the shown version of less or equal reach is never after one of the pending version of more');
-  assert.ok(out.some(q => !q.aside && q.want.why === 'cover' && out.indexOf(q) < firstAside) || !out.some(q => q.want.why === 'cover'));
+test('the mirror is in the order of reach, and a plate held of the version pending is named so', () => {
+  const mirror = screenPlates(), held = new Set([key(mirror[0])]), out = P.queueFor(g, sc, inputs({ mirror, fresh: p => held.has(key(p)) }));
+  for (let i = 1; i < mirror.length; i++) assert.ok(P.reach(g, sc, out[i - 1].want.at) <= P.reach(g, sc, out[i].want.at));
+  assert.equal(out.find(q => key(q.want.at) === key(mirror[0])).want.held, true);
 });
 
 test('a plan is old where the camera or the size changed, and only then', () => {
