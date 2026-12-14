@@ -102,6 +102,7 @@ export class MapView {
   /** The trails the animals wear into the ground (null: none drawn). */
   set trails(t: TrailBook | null) { this.st.trails = t; }
   set overlay(f: MapState['overlay']) { this.st.overlay = f; }
+  set shake(f: MapState['shake']) { this.st.shake = f; }
   /** A tool that paints with the pointer (god mode): see `MapState.paint`. */
   set paint(p: MapState['paint']) { this.st.paint = p; }
 

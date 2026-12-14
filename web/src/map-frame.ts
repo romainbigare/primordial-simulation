@@ -88,6 +88,9 @@ export function draw(st: MapState): void {
   // Once moved, a globe is drawn again east and west of itself, so panning round it shows no seam.
   const wrap = st.globe !== null && !st.fitted;
   if (wrap) cam.ox = (((cam.ox % span) - span) % span);
+  // (The camera stands shaken for this frame alone: what reads it below draws the world moved, and the gesture's own camera is whole again after.)
+  const [dx, dy] = st.shake();
+  cam.ox += dx; cam.oy += dy;
   const { ox, oy, s } = cam, xs: number[] = [ox];
   if (wrap) for (let x = ox + span; x < W; x += span) xs.push(x);
   ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -101,6 +104,7 @@ export function draw(st: MapState): void {
     for (const x of xs) ctx.strokeRect(x + (i % w) * s - 0.5, oy + Math.floor(i / w) * s - 0.5, s + 1, s + 1);
   }
   scaleBar(st);
+  cam.ox -= dx; cam.oy -= dy;
   const v = viewOf(st), key = [v.x, v.y, v.w, v.h, v.s].join();
   if (key !== st.seen) { st.seen = key; st.onView(v); }
   if (wantsFrame(st) || moving(st) && st.gesture.size > 0) st.redraw();

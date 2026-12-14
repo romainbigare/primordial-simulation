@@ -137,7 +137,8 @@ const mapBox = $('map');
 /** The flash of a blast over the map (the Jolt's, jolt.ts). */
 const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));
 flash.style.display = 'none';
-map.overlay = pageOverlay({ map, slots, god, brushes, mapBox, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
+map.shake = () => (page.live !== null && godOn() ? god.shake() : [0, 0]);
+map.overlay = pageOverlay({ map, slots, god, brushes, flash, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
 map.paint = { on: () => godOn() && god.toolOn(), direct: () => !god.aiming(), start: (x, y) => page.live !== null && godOn() && !god.aiming() && god.start(x, y), move: (x, y) => god.move(x, y), end: () => god.end() };
 map.ready.then(g => { page.drawing = g; if (!g) fail('This browser has no WebGL2, so the map cannot be drawn.'); });
 slots.listen($<HTMLCanvasElement>('cv'), () => inspect());
