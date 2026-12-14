@@ -241,8 +241,8 @@ function lib() {
     D.last = null;
     const L = { most: [], behind: [], gwait: [], wrong: [], mp: [], t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
     const long = [], checks = [], plates = [], notCompared = {};
-    // The state of the plates (`D.dump`) at the lift of each move of the script and `LIFT_LATER_MS` after it: what the plan, the store and the ground held when the fingers left, and what is still wanted later.
-    const ends = [], sampleAt = (spec.phases ?? []).filter(ph => ph[3]).flatMap(([name, , to]) => [[name, to, 0], [name, to + LIFT_LATER_MS, LIFT_LATER_MS]]).sort((x, y) => x[1] - y[1]);
+    // The state of the plates (`D.dump`) at the lift of each move of the script and `spec.laterMs` after it: what the plan, the store and the ground held when the fingers left, and what is still wanted later.
+    const ends = [], sampleAt = (spec.phases ?? []).filter(ph => ph[3]).flatMap(([name, , to]) => [[name, to, 0], [name, to + spec.laterMs, spec.laterMs]]).sort((x, y) => x[1] - y[1]);
     let wrongNow = 0;
     e.check.on(spec.check); e.check.take(); e.check.takeLevels(); e.check.kept.length = 0; e.check.keptPlates.length = 0;
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
@@ -599,7 +599,7 @@ async function main() {
       if (!sc.until) await waitFor(be, 'the check makes its pipelines', 'return window.__dev.warm()', v => v === true, SETTLE_MOST_MS);
       if (sc.play) await be.exec('window.__dev.play(arguments[0])', [sc.play]);
       if (!sc.until && be.record && recording !== false) recording = await be.record.start().then(() => { log('the hub records the screen'); return true; }, e => { summary.recording = `the hub gives no screen recording (${String(e.message).slice(0, 160)}); the pictures are the screenshots and the flagged frames`; log(summary.recording); return false; });
-      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ check: CHECK_EVERY, early, clean: sc.still ? EARLY_CLEAN : 0, redraw: sc.redraw, replay: sc.replay, strokes: sc.strokes, ms: sc.ms, until: sc.until, view: sc.until ? [forest.x, forest.y, sc.mpp] : undefined }]);
+      const sent = Date.now(), { epoch } = await be.exec('return window.__dev.run(arguments[0])', [{ check: CHECK_EVERY, early, clean: sc.still ? EARLY_CLEAN : 0, redraw: sc.redraw, replay: sc.replay, phases: sc.phases, laterMs: LIFT_LATER_MS, strokes: sc.strokes, ms: sc.ms, until: sc.until, view: sc.until ? [forest.x, forest.y, sc.mpp] : undefined }]);
       const startNode = epoch - clock.offset; // when the script began, on this machine's clock
       log(`script ${key} started (${sc.about}); the hub took ${Date.now() - sent} ms to answer`);
       const mine = [];
