@@ -19,6 +19,8 @@ const NOT_LOW_M = -10000.0;
 const ASHORE_RADII = 2.6;
 // The core's `FULL_SHARE`.
 const FULL_SHARE = 0.45;
+// The core's `SURFACE_M`.
+const SURFACE_M = 1.8;
 // The core's `GRAVITY`.
 const GRAVITY = 9.81;
 // The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
@@ -73,6 +75,16 @@ const BURN_RAGGED = 0.45;
 const TRAIL_SEGS = 64;
 // The most marks of the small god tools the ground reads at once (lib/blows.wgsl).
 const BLOW_SEGS = 16;
+// The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, brush-blow.ts).
+const CLOD_VARIANTS = 10;
+// The crumbs of soil among the clods' shapes (blow.wgsl, brush-blow.ts).
+const CLOD_CRUMBS = 2;
+// The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts).
+const CLOD_TUMBLES = 8;
+// The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts).
+const CLOD_MIPS = 5;
+// The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts).
+const DUST_PUFFS = 6;
 // The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).
 const COVER_LATTICES = 3;
 // The lattice of the trees' stands (lattices.ts).

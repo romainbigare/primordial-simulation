@@ -70,6 +70,15 @@ export interface CameraOfPlates { name: string; centre: [number, number]; s: num
  * from `from` to `to` css px a square. */
 export interface PlatesScene { cameras: CameraOfPlates[]; zoom?: { centre: [number, number]; from: number; to: number; frames: number } }
 
+/** A thing of the small tools' layer: its place (m from the scene's origin), when it starts (s, 0 by default) and how long it shows, s; and what its kind says: a boot's `sizeM` (the sole's length) and `turn`
+ * (radians clockwise from east), a gust's `angle`, `sweepM`, `widthM` and `throwM`, a rain of soil's `halfWidthM`, `halfM`, `angle` and `throwM` (negative: water), and the `seed` its random details are drawn from. */
+export interface BlowItemScene {
+  at: [number, number]; t0?: number; lifeS?: number; seed?: number; sizeM?: number; turn?: number; angle?: number; sweepM?: number; widthM?: number; throwM?: number; halfWidthM?: number; halfM?: number;
+}
+
+/** The small god tools (the `blow` layer, `blow.ts`): boots, gusts and rains of soil, each as the page's events make them (`tool-events.ts`). */
+export interface BlowScene { boots?: BlowItemScene[]; gusts?: BlowItemScene[]; clods?: BlowItemScene[] }
+
 export interface Scene {
   name: string;
   camera: CameraScene;
@@ -90,6 +99,8 @@ export interface Scene {
   signsUnit?: 'm' | 'px';
   /** The plates' script: the screen composed from made-up plates (the `plates` layer, `plates.ts`). */
   plates?: PlatesScene;
+  /** The small god tools: boots, gusts and rains of soil (the `blow` layer, `blow.ts`). */
+  blow?: BlowScene;
   /** The animal chosen in the Animals panel: its signs take its colour and pulse. */
   chosen?: string;
   /** The real times (s from the scene's start) of the pictures (0 by default). */

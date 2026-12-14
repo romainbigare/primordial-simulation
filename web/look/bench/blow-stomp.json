@@ -1,0 +1,3 @@
+{"name": "blow-stomp", "camera": {"center": [0, 6], "mpp": [0.1, 0.05, 0.03], "px": 400}, "background": {"color": "#4f5a3c", "grid": 5},
+ "blow": {"boots": [{"at": [0, 0], "sizeM": 30, "turn": 0, "t0": 0, "lifeS": 1.45, "seed": 7}], "clods": [{"at": [0, 0], "halfWidthM": 5.5, "halfM": 15, "angle": 0, "throwM": 0, "t0": 0.32, "lifeS": 3.1, "seed": 7}]},
+ "times": [0.2, 0.45, 0.7, 1.0, 1.4, 2.0, 2.8]}

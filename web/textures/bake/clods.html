@@ -1,0 +1,13 @@
+<!doctype html><meta charset=utf8><body style="margin:0;background:#888">
+<script type="importmap">{"imports":{"three":"./three_nm/three/build/three.module.js","three/addons/":"./three_nm/three/examples/jsm/"}}</script>
+<script type="module">
+// The clods of torn turf (clods_render.js): loads the game's grass and soil photographs, then `window.clodSprite` renders a lump.
+import * as THREE from 'three';
+const tl = new THREE.TextureLoader();
+const load = u => new Promise(r => tl.load(u, r));
+const [grass, soil] = await Promise.all(['clods/grass.jpg', 'clods/soil.jpg'].map(load));
+for (const t of [grass, soil]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; }
+window.THREE = THREE; window.grass = grass; window.soil = soil;
+await import('./clods_render.js');
+window.ready = true;
+</script>

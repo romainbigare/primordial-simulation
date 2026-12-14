@@ -16,7 +16,7 @@
 //   track.
 
 struct Blow {
-  // The origin of the draw, m from the map's corner (a whole multiple of 1024), the metres a pixel takes, the time, s.
+  // The origin of the draw, m from the map's corner (a whole multiple of 1024), the metres a pixel takes.
   frame: vec4f,
   // The world's point under the first pixel, m from the origin; how many boots and how many gusts show.
   corner: vec4f,
@@ -45,11 +45,18 @@ struct Blow {
   pose_box: array<vec4f, 4>,
   // The atlas's size, px, the metres a texel of it takes, and the length of the sole it is baked for, m.
   atlas: vec4f,
+  // The clods' and the dust's atlas: its size, px, a cell's side, px and the px a clod's radius takes; the first row of the dust, px, and a puff's side, px.
+  clay: vec4f,
+  clay_b: vec4f,
+  // How deep the lowest point of each clod lies under its middle, in radii: a variant's turns in a row.
+  feet: array<vec4f, (CLOD_VARIANTS * CLOD_TUMBLES + 3) / 4>,
 }
 @group(0) @binding(2) var<uniform> blow: Blow;
 // The boot's atlas, straight alpha, in the screen's shares.
 @group(0) @binding(3) var boot_tex: texture_2d<f32>;
 @group(0) @binding(4) var boot_sampler: sampler;
+// The clods' and the dust's atlas, straight alpha, in the screen's shares.
+@group(0) @binding(5) var clay_tex: texture_2d<f32>;
 
 const NOISE_K = 1701;
 const MAP_VIEW_K = 0.8192;
@@ -57,11 +64,13 @@ const MAP_VIEW_K = 0.8192;
 const SHADOW_RUN = 0.905;
 const SHADOW_DIR = vec2f(0.70711, 0.70711);
 const SUN_RGB = vec3f(1.0, 0.96, 0.9); const SKY_RGB = vec3f(0.55, 0.62, 0.75); const SKY_SHARE = 0.35;
-const SOIL_RGB = vec3f(0.075, 0.052, 0.036); const TURF_RGB = vec3f(0.045, 0.085, 0.02); const DUST_RGB = vec3f(0.11, 0.08, 0.055);
 const LEAF_RGB = vec3f(0.09, 0.1, 0.03); const DRY_LEAF_RGB = vec3f(0.17, 0.11, 0.05);
-// A clod's radius is this many times that of a lump of turf a boot's size throws, so it shows against the boot at the views that hold the boot whole.
-const CLOD_SCALE = 2.0;
-// Turned-up soil is lighter than the dark topsoil of a clod's underside.
+// A clod is this wide at most, m, for a blow of 30 m, and this share of it at least; one under `CRUMB_M` (its radius) is mostly a crumb of soil. A shadow is read of the picture with its height squashed by this share.
+const THROWN_M = 2.4; const THROWN_LEAST = 0.1; const CRUMB_M = 0.22; const FOOT_SQUASH = 1.1;
+// A puff of dust is `DUST_HALF` radii from its middle to the edge of its picture; its density is eroded up to `DUST_ERODE` of its range as it ages, by a ramp `DUST_SOFT` wide, and it covers `DUST_OPAQUE` at most.
+const DUST_HALF = 1.5; const DUST_ERODE = 0.7; const DUST_SOFT = 0.45; const DUST_OPAQUE = 0.5;
+// The noise a puff's density is broken by: its strength at a third, a ninth and a twenty-seventh of its radius.
+const DUST_GRAIN = vec3f(0.3, 0.2, 0.12);
 // A splash's ring reaches this many times the body's half length at most.
 const SPLASH_RING = 2.5;
 const GOUGE_RGB = vec3f(0.17, 0.115, 0.075);
@@ -172,94 +181,96 @@ fn boot_sprite(rel: vec2f, len: f32, turn: f32, z: f32) -> vec4f {
   return vec4f(c.rgb * c.a, c.a);
 }
 
-// The dust a boot drives out: it leaves the sole's edge at the press as a shell that spreads, rises and thins, at `rel` from the sole's middle.
-fn boot_air(rel: vec2f, len: f32, turn: f32, age: f32, fall: f32, seed: i32, e: f32, time: f32) -> vec4f {
+// The dust a boot drives out: from the press, puffs leave the sole's edge all round it, roll out, rise, swell and thin away (`dust_puff`), at `rel` m from the sole's middle.
+const BOOT_PUFFS = 44;
+const BOOT_DUST_S = 2.2;
+fn boot_air(rel: vec2f, len: f32, turn: f32, age: f32, fall: f32, seed: i32, e: f32) -> vec4f {
   var out = vec4f(0.0);
-  // The dust: it leaves the sole's edge at the press, rises and thins.
   let t = age - fall;
-  if (t > 0.0) {
-    let spread = len * (0.15 + 0.7 * (1.0 - exp(-t / 0.6)));
-    let rise = len * (0.05 + 0.12 * t);
-    let at = rel - vec2f(0.0, -MAP_VIEW_K * rise);
-    let sdd = sole_sd(frame_of(at, turn), len);
-    let cell = 0.3 * len;
-    let n = fbm2(at / cell + vec2f(f32(seed) * 0.37, 0.0), NOISE_K + 2, 4);
-    let shell = exp(-pow((sdd - 0.45 * spread) / (0.5 * spread + 0.5), 2.0));
-    let dens = shell * (0.2 + 1.3 * ease(0.15, 0.85, 0.5 + 0.6 * n.x)) * exp(-t / 1.7) * ease(0.0, 0.08, t);
-    if (dens > 0.004) {
-      let a = (1.0 - exp(-1.8 * dens)) * 0.45;
-      out = vec4f(lit(DUST_RGB, normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
-    }
+  if (t <= 0.0 || length(rel) > 1.6 * len) { return out; }
+  let wide = len * SOLE_WIDTH;
+  for (var j = 0; j < rolled(BOOT_PUFFS); j++) {
+    let r1 = pick(seed, j, 41);
+    let r2 = pick(seed, j, 42);
+    let r3 = pick(seed, j, 43);
+    let ts = t - 0.05 * r2;
+    if (ts <= 0.0 || ts > BOOT_DUST_S) { continue; }
+    // The puff starts on the sole's edge (an ellipse, as long and as wide as the sole) and runs out along its normal.
+    let th = 6.2832 * (f32(j) + r1) / f32(BOOT_PUFFS);
+    let edge = vec2f(cos(th) * 0.5 * len, sin(th) * 0.5 * wide);
+    let out_way = normalize(vec2f(cos(th) * wide, sin(th) * len));
+    let travel = len * (0.03 + 0.42 * (1.0 - exp(-ts / 0.6))) * (0.55 + 0.9 * r2 * r3);
+    let g = rot(edge + out_way * travel, turn);
+    let grow = 1.0 - exp(-ts / 0.8);
+    let rad = len * (0.03 + 0.035 * r2 * r1) * (1.0 + 1.2 * grow);
+    let z = len * (0.02 + 0.05 * ts) + 0.3 * rad;
+    out = over(dust_puff(rel, g, z, rad, ts, BOOT_DUST_S, i32(r3 * f32(DUST_PUFFS)), seed + 31 * j, e), out);
   }
   return out;
 }
 
-// The shadow and the lump of a clod (a ball of earth with turf, or of water where it `wet`) of radius `rc` m at the ground place `g`, `z` m up, turned by `spin`, at the pixel `p`; `r2`..`r4`, `seed` and `i` are its draws. `gone` is how much of it still shows.
-struct Lump { shadow: f32, cover: vec4f }
-fn ball(p: vec2f, g: vec2f, z: f32, rc: f32, spin: f32, r2: f32, r3: f32, r4: f32, seed: i32, i: i32, wet: bool, gone: f32, e: f32) -> Lump {
-  var out = Lump(0.0, vec4f(0.0));
-  // Its shadow: on the ground, laid south-east by its height.
-  let sp = p - (g + SHADOW_RUN * z * vec2f(1.0, 1.0));
-  let sh = length(sp / vec2f(1.15, 0.8)) / (rc * (1.0 + 0.04 * z));
-  out.shadow = (1.0 - ease(0.7, 1.2 + e / rc, sh)) * 0.55 * gone * (1.0 - 0.5 * ease(0.0, 8.0, z)) * select(1.0, 0.3, wet);
-  // The lump: of earth a chunk of torn turf (grass over soil, thick), of water a drop. Its outline is a ragged blob turning about its middle.
-  let rel = p - (g - vec2f(0.0, MAP_VIEW_K * z));
-  let th = select(0.55 * rc, 0.0, wet);
-  if (length(rel - vec2f(0.0, 0.5 * th)) > 1.7 * rc + th + 2.0 * e) { return out; }
-  let l = rot(rel, -spin) / rc;
-  let phi = atan2(l.y, l.x);
-  let shape = 1.0 + 0.22 * sin(3.0 * phi + 6.0 * r2) + 0.14 * sin(5.0 * phi + 9.0 * r3) + 0.08 * sin(9.0 * phi + 4.0 * r4);
-  let rr = length(l) / shape;
-  let nz = noise(l * 3.0 + vec2f(f32(seed % 31), f32(i)), NOISE_K + 5);
-  if (wet) {
-    if (rr > 1.0 + e / rc) { return out; }
-    let h = sqrt(max(1.0 - rr * rr, 0.02)) + 0.18 * nz.x;
-    let nrm = normalize(vec3f(-rot(l, spin) / max(h + 0.4, 0.4) * 0.9 - 0.25 * rot(nz.yz, spin), 1.0));
-    let a = (1.0 - ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr)) * gone * 0.7;
-    out.cover = vec4f(lit(WATER_RGB, nrm) * a, a);
-    return out;
+// The clods and the dust are baked sprites (textures/clods.webp, bake/clods.py): a clod is a lump of torn turf seen by the map's camera and lit by the map's sun, in
+// `CLOD_VARIANTS` shapes (the last `CLOD_CRUMBS` crumbs of soil with no turf) each in `CLOD_TUMBLES` turns about the east-west axis (0 grass up, 4 upside down); a puff of
+// dust is one of `DUST_PUFFS` billows whose alpha is its density, which the puff's age erodes into wisps. A cell holds a lump with its middle at the cell's middle and
+// its radius `blow.clay.w` px; where a lump's picture is read, its mip level is the pixel's size (the atlas holds its levels).
+// How coarse a clod's picture is read at most (mip level): its cells' margins keep the neighbours out up to it.
+const CLAY_LOD_MOST = f32(CLOD_MIPS - 1);
+fn feet_of(v: i32, k: i32) -> f32 { let i = v * CLOD_TUMBLES + k; return blow.feet[i / 4][i % 4]; }
+
+// The picture of the clod `v` in its turn `k`, radius `rc` m, at `rel` m from its middle (east, south): its colour in the screen's shares, premultiplied; `soft`: the blur, m.
+fn clod_look(rel: vec2f, rc: f32, v: i32, k: i32, soft: f32) -> vec4f {
+  let cell = blow.clay.z;
+  let mpt = rc / blow.clay.w;
+  let s = rel / mpt;
+  if (abs(s.x) >= 0.5 * cell || abs(s.y) >= 0.5 * cell) { return vec4f(0.0); }
+  let uv = (vec2f(f32(v), f32(k)) * cell + 0.5 * cell + s) / blow.clay.xy;
+  let c = textureSampleLevel(clay_tex, boot_sampler, uv, clamp(log2(max(soft / mpt, 1.0)), 0.0, CLAY_LOD_MOST));
+  return vec4f(c.rgb * c.a, c.a);
+}
+
+// What one clod gives a pixel: the shadow it casts on the ground and its picture (premultiplied, the screen's shares).
+struct Lump { shadow: f32, look: vec4f }
+
+// The clod `v` in its turn `k` of radius `rc` m, its lowest point `z` m over the ground place `g`, at the pixel `p`. It is seen with its middle `feet_of` radii up the screen from its foot (the map draws a height K up the screen);
+// its shadow is its own shape laid on the ground along the sun: the middle's shadow lies `SHADOW_RUN` m on each axis for each m of height, its thickness smears it the same way, and it is softer the higher the clod is.
+fn clod_at(p: vec2f, g: vec2f, z: f32, rc: f32, v: i32, k: i32, gone: f32, e: f32) -> Lump {
+  let foot = feet_of(v, k);
+  let mid = z + foot * rc;
+  let rel = p - (g - vec2f(0.0, MAP_VIEW_K * mid));
+  let soft = max(e, 0.04 * rc);
+  var out = Lump(0.0, clod_look(rel, rc, v, k, e) * gone);
+  let lay = p - g - vec2f(SHADOW_RUN * mid);
+  let blur = soft + 0.05 * rc + 0.04 * z;
+  let smear = SHADOW_RUN * 0.6 * foot * rc;
+  var cover = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    let l = lay + vec2f(smear * f32(j));
+    cover = max(cover, clod_look(vec2f(l.x, l.y * FOOT_SQUASH), rc, v, k, blur).a);
   }
-  // (The chunk's top is grass while it lies or flies turf up, soil and roots when it has tumbled over; its south side is the thickness, in the shade of the sun in the north-west.)
-  let up = select(select(1.0, -1.0, r4 < 0.3), cos(spin * 0.7 + 6.0 * r3), z > 0.05);
-  let low = rel - vec2f(0.0, th);
-  let rr_low = length(rot(low, -spin) / rc) / shape;
-  let edge = ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr);
-  let edge_low = ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr_low);
-  let top = 1.0 - edge;
-  let side = (1.0 - edge_low) * (1.0 - top);
-  var rgb = vec3f(0.0);
-  var a = 0.0;
-  if (top > 0.0) {
-    let h = sqrt(max(1.0 - rr * rr, 0.0)) * 0.5 + 0.2 * nz.x;
-    let nrm = normalize(vec3f(-rot(l, spin) * 0.35 - 0.3 * rot(nz.yz, spin), 1.0));
-    let blades = 0.8 + 0.5 * nz.x + 0.25 * noise(l * 11.0, NOISE_K + 8).x;
-    let grass = mix(TURF_RGB * blades, SOIL_RGB * (1.2 + 0.4 * nz.x), ease(0.8, 1.05, rr) * 0.8);
-    let roots = mix(SOIL_RGB * (1.5 + 0.6 * nz.x), GOUGE_RGB * 0.7, 0.5 + 0.5 * noise(l * 9.0, NOISE_K + 9).x * 0.5);
-    rgb = lit(select(roots, grass, up > 0.0), nrm) * (1.0 - 0.25 * ease(0.6, 1.0, rr));
-    a = top;
-  } else if (side > 0.0) {
-    let strata = 0.65 + 0.35 * sin(14.0 * low.y / rc + 3.0 * nz.x + 6.0 * r2);
-    // (The side faces south: the sun in the north-west lights it a little, the sky the rest.)
-    rgb = lit(SOIL_RGB * strata * (0.8 + 0.5 * nz.x), normalize(vec3f(0.0, 1.0, 0.25))) * (1.0 - 0.3 * ease(0.0, 1.0, rr_low));
-    a = side;
-  }
-  a *= gone;
-  out.cover = vec4f(rgb * a, a);
+  out.shadow = cover * 0.62 * gone * (1.0 - 0.45 * ease(0.0, 8.0, z));
   return out;
 }
 
-// A soft puff of dust of radius `rad` m at the ground place `g`, `z` m up, at the pixel `p`: soil-coloured, lit from the north-west, thin at its edge; `fade` is how much of it shows.
-fn puff(p: vec2f, g: vec2f, z: f32, rad: f32, fade: f32, seed: i32, i: i32) -> vec4f {
+// A puff of dust whose middle is `z` m over the ground place `g`, radius `rad` m, at the pixel `p`, `age` s after it rose, gone at `life` s: billow `v` of the atlas (a draw `seed` picks its fine detail), lit from the north-west (bright above,
+// dark under), its density broken by noise at three scales (so it has structure at any zoom) and eroded with its age: thin at first, then thick, then wisps that break and are gone, the ground showing through its gaps.
+fn dust_puff(p: vec2f, g: vec2f, z: f32, rad: f32, age: f32, life: f32, v: i32, seed: i32, e: f32) -> vec4f {
   let rel = p - (g - vec2f(0.0, MAP_VIEW_K * z));
-  if (length(rel) > 1.3 * rad) { return vec4f(0.0); }
-  let n = fbm2(rel / rad * 1.6 + vec2f(f32(seed % 97), f32(i) * 1.3), NOISE_K + 6, 3);
-  let body = 1.0 - ease(0.2, 1.0, length(rel) / rad * (0.8 + 0.4 * n.x));
-  let a = body * fade * 0.65;
-  return vec4f(lit(DUST_RGB, normalize(vec3f(-0.5 * n.yz - 0.3 * rel / rad, 1.0))) * a, a);
+  let half = DUST_HALF * rad;
+  if (abs(rel.x) >= half || abs(rel.y) >= half) { return vec4f(0.0); }
+  let side = blow.clay_b.y;
+  let uv = (vec2f(f32(v) * side, blow.clay_b.x) + 0.5 * side + rel * (0.5 * side / half)) / blow.clay.xy;
+  let c = textureSampleLevel(clay_tex, boot_sampler, uv, clamp(log2(max(e * 0.5 * side / half, 1.0)), 0.0, CLAY_LOD_MOST));
+  let q = rel / rad;
+  let sd = vec2f(f32(seed % 61) * 0.37, f32(seed % 53) * 0.61);
+  let n = DUST_GRAIN.x * noise(q * 3.0 + sd, NOISE_K + 9).x + DUST_GRAIN.y * noise(q * 9.0 + sd, NOISE_K + 10).x + DUST_GRAIN.z * noise(q * 27.0 + sd, NOISE_K + 11).x;
+  let dens = c.a + n * ease(0.0, 0.3, c.a);
+  let eaten = ease(0.1 * life, 0.95 * life, age) * DUST_ERODE;
+  let a = ease(eaten, eaten + DUST_SOFT, dens) * ease(0.0, 0.1, age) * DUST_OPAQUE;
+  return vec4f(unsrgb(c.rgb) * (1.0 + 0.5 * n) * a, a);
 }
 
-// The shadow and the lump of one clod `i` of the rain `k` at the pixel `p`: where it is at `age` s, drawn up the screen by its
-// height, shaded by the sun; its shadow on the ground beside. A rain whose throw is below 0 is a splash: water thrown up, its ring (`splash_ring`).
+// The clod `i` of the rain `k` at the pixel `p`: where it is at `age` s. It leaves the ground, flies its arc turning (its turn runs through the atlas's turns and slows to the one it lands in) and lies where it fell, a while.
+// A rain whose throw is below 0 is a splash: water thrown up, its ring (`splash_ring`), and the drop is a ball of water.
 fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   let c = blow.clod[k];
   let b = blow.clod_b[k];
@@ -279,6 +290,8 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   let r4 = pick(seed, i, 24);
   let r5 = pick(seed, i, 25);
   let r6 = pick(seed, i, 26);
+  let r7 = pick(seed, i, 27);
+  let r8 = pick(seed, i, 28);
   let t = age - 0.06 * r5;
   if (t < 0.0) { return Lump(0.0, vec4f(0.0)); }
   let s0 = c.xy + rot(vec2f((2.0 * r1 - 1.0) * hl * 0.9, (2.0 * r2 - 1.0) * hw * 0.9), ang);
@@ -291,10 +304,34 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   let tf = min(t, fall);
   let z = max(vz * tf - 4.905 * tf * tf, 0.0);
   let g = s0 + way * vh * (tf - 0.18 * tf * tf / max(fall, 1e-3));
-  let rc = CLOD_SCALE * (0.12 + 0.5 * r6 * r6 + 0.16 * r2) * scale * select(1.0, 0.45, wet);
+  // Its size: many small ones and few large (the square of a draw), `THROWN_M` m across (the diameter) at most for a blow of 30 m.
+  let rc = 0.5 * THROWN_M * mix(THROWN_LEAST, 1.0, r6 * r6) * clamp(sqrt(size / 30.0), 0.6, 1.5) * select(1.0, 0.45, wet);
   let gone = select(1.0 - ease(0.8 * life, life, t), 1.0 - ease(fall * 0.9, fall, t), wet);
   if (gone <= 0.0) { return Lump(0.0, vec4f(0.0)); }
-  return ball(p, g, z, rc, 6.28 * r1 + t * (3.0 + 7.0 * r5) * select(1.0, 0.0, t > fall), r2, r3, r4, seed, i, wet, gone, e);
+  if (wet) { return water_drop(p, g, z, rc, gone, e); }
+  // Which lump: turf, or a crumb of soil for the small ones (and some larger); how it lies (grass up mostly, upside down or on an edge) and how it tumbles.
+  let crumb = (rc < CRUMB_M && r7 < 0.75) || r7 > 0.93;
+  let v = select(i32(r1 * f32(CLOD_VARIANTS - CLOD_CRUMBS)), CLOD_VARIANTS - CLOD_CRUMBS + i32(r3 * f32(CLOD_CRUMBS)), crumb);
+  let rest = select(select(0, 4, r4 < 0.3), select(2, 6, r8 < 0.5), r4 > 0.8);
+  let turns = 1.0 + floor(2.5 * r5);
+  let left = 1.0 - tf / max(fall, 1e-3);
+  let turn = (rest + i32(select(-1.0, 1.0, r8 > 0.5) * round(turns * f32(CLOD_TUMBLES) * left * sqrt(left))) + 8 * CLOD_TUMBLES) % CLOD_TUMBLES;
+  return clod_at(p, g, z, rc, v, turn, gone, e);
+}
+
+// A drop of water thrown up (a splash): a round lump of water lit by the sun and the sky; its shadow on the ground.
+fn water_drop(p: vec2f, g: vec2f, z: f32, rc: f32, gone: f32, e: f32) -> Lump {
+  var out = Lump(0.0, vec4f(0.0));
+  let sp = p - (g + SHADOW_RUN * z * vec2f(1.0, 1.0));
+  out.shadow = (1.0 - ease(0.7, 1.2 + e / rc, length(sp / vec2f(1.15, 0.8)) / (rc * (1.0 + 0.04 * z)))) * 0.17 * gone * (1.0 - 0.5 * ease(0.0, 8.0, z));
+  let rel = p - (g - vec2f(0.0, MAP_VIEW_K * z));
+  if (length(rel) > 1.2 * rc + 2.0 * e) { return out; }
+  let l = rel / rc;
+  let rr = length(l);
+  let h = sqrt(max(1.0 - rr * rr, 0.02));
+  let a = (1.0 - ease(1.0 - 0.8 * e / rc, 1.0 + 0.4 * e / rc, rr)) * gone * 0.7;
+  out.look = vec4f(srgb(lit(WATER_RGB, normalize(vec3f(-l * 0.9 / max(h + 0.4, 0.4), 1.0)))) * a, a);
+  return out;
 }
 
 // The ring a splash sends out over the water at `rel` m from where it fell: a thin ring that widens and fades.
@@ -308,7 +345,7 @@ fn splash_ring(rel: vec2f, size: f32, age: f32, e: f32) -> vec4f {
 // a front runs along the strip and, where it passes, the turf is torn up: soil and clods are thrown up and out to both sides, a dust
 // rises from them, and leaves and bits of grass stream along behind. Nothing of it stands at a fixed place: each thing has its own
 // place, time and way, so the strip has no edge a screen could show. Under all of it the soil lies turned up (`gouge`), which the core's mark replaces.
-const SPRAY = 56;
+const SPRAY = 72;
 const SPRAY_S = 2.4;
 const LEAVES = 40;
 const GUST_WAVE_S = 0.3;
@@ -323,8 +360,8 @@ fn gouge(f: vec2f, wide: f32, sweep: f32, age: f32, seed: i32, e: f32) -> vec4f 
   return vec4f(lit(GOUGE_RGB * (0.8 + 0.4 * n.x), normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
 }
 
-// The spray at the front at the pixel `p`: clods and puffs of dust. It adds the clods' shadows to `shadow`.
-fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32, shadow: ptr<function, f32>) -> vec4f {
+// The spray at the front at the pixel `p`: puffs of dust (returned), and clods (added to `clods`, with their shadows to `shadow`).
+fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32, age: f32, seed: i32, e: f32, shadow: ptr<function, f32>, clods: ptr<function, vec4f>) -> vec4f {
   var out = vec4f(0.0);
   let d = dir_of(angle);
   let side = vec2f(-d.y, d.x);
@@ -349,15 +386,19 @@ fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32,
     let fall = 2.0 * vz / 9.81;
     let tf = min(t, fall);
     let z = max(vz * tf - 4.905 * tf * tf, 0.0);
-    if (i % 3 == 0) {
-      let rc = CLOD_SCALE * (0.1 + 0.3 * r6 * r6 + 0.1 * r3) * s;
+    if (i % 3 != 1) {
+      let rc = 0.5 * THROWN_M * mix(THROWN_LEAST, 0.7, r6 * r6) * s;
       let gone = 1.0 - ease(0.6 * SPRAY_S, SPRAY_S, t);
-      let l = ball(p, g, z, rc, 6.28 * r1 + t * (3.0 + 7.0 * r5) * select(1.0, 0.0, t > fall), r2, r3, r4, seed, i, false, gone, e);
+      let crumb = (rc < CRUMB_M && r1 < 0.75) || r1 > 0.93;
+      let v = select(i32(r2 * f32(CLOD_VARIANTS - CLOD_CRUMBS)), CLOD_VARIANTS - CLOD_CRUMBS + i32(r3 * f32(CLOD_CRUMBS)), crumb);
+      let left = 1.0 - tf / max(fall, 1e-3);
+      let k = (i32(select(-1.0, 1.0, r4 > 0.5) * round((1.0 + floor(2.5 * r5)) * f32(CLOD_TUMBLES) * left * sqrt(left))) + 8 * CLOD_TUMBLES) % CLOD_TUMBLES;
+      let l = clod_at(p, g, z, rc, v, k, gone, e);
       *shadow = max(*shadow, l.shadow);
-      out = over(l.cover, out);
+      *clods = over(l.look, *clods);
     } else {
-      let rad = s * (2.0 + 5.0 * (1.0 - exp(-t / 0.6))) * (0.6 + 0.8 * r3);
-      out = over(puff(p, g, z + 0.5 * t * s, rad, exp(-t / 0.9) * ease(0.0, 0.08, t), seed, i), out);
+      let rad = s * (1.0 + 2.4 * (1.0 - exp(-t / 0.6))) * (0.6 + 0.8 * r3);
+      out = over(dust_puff(p, g, z + 0.5 * t * s, rad, t, SPRAY_S, i32(r1 * f32(DUST_PUFFS)), seed + 17 * i, e), out);
     }
   }
   return out;
@@ -395,15 +436,31 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
   return out;
 }
 
+// The dust a body that falls raises where it lands (a rain of soil with no length), at `rel` m from where it fell, the rain's half width `half`, its age and its life, s.
+const LANDING_PUFFS = 5;
+fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -> vec4f {
+  var out = vec4f(0.0);
+  if (age < 0.0 || length(rel) > 5.0 * half) { return out; }
+  for (var j = 0; j < rolled(LANDING_PUFFS); j++) {
+    let r1 = pick(seed, j, 51);
+    let r2 = pick(seed, j, 52);
+    let r3 = pick(seed, j, 53);
+    let g = dir_of(6.2832 * r1) * half * (0.3 + 1.4 * r2) * (0.4 + 0.6 * (1.0 - exp(-age / 0.5)));
+    let rad = half * (0.5 + 0.5 * r3) * (0.8 + 1.2 * (1.0 - exp(-age / 0.7)));
+    out = over(dust_puff(rel, g, 0.3 * rad + 0.4 * half * age, rad, age, 0.8 * life, i32(r3 * f32(DUST_PUFFS)), seed + 13 * j, e), out);
+  }
+  return out;
+}
+
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   pix_origin = blow.frame.xy;
   pix_local = blow.corner.xy + v.px * blow.frame.z;
   let p = pix_local;
   let e = blow.frame.z;
-  let time = blow.frame.w;
   var shadow = 0.0;
   var cover = vec4f(0.0);
   var sprite = vec4f(0.0);
+  var flung = vec4f(0.0);
   // Before a blow strikes, only its shadow.
   if (blow.more.y > 0.5) {
     let at = blow.aim.xy;
@@ -433,7 +490,7 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
     // The dark of the sole against the ground while it is near it.
     let near = 1.0 - ease(0.0, 0.15 * b.z, z);
     shadow = max(shadow, 0.55 * near * shade_of(sole_sd(frame_of(rel, b.w), b.z) - 0.04 * b.z, 0.05 * b.z));
-    cover = over(boot_air(rel, b.z, b.w, t.x, t.y, i32(t.w), e, time), cover);
+    cover = over(boot_air(rel, b.z, b.w, t.x, t.y, i32(t.w), e), cover);
     let s = boot_sprite(rel, b.z, b.w, z);
     sprite = over(s, sprite);
   }
@@ -444,7 +501,7 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
     let f = frame_of(p - g.xy, g.z);
     cover = over(gouge(f, h.x, g.w, h.z, seed, e), cover);
     cover = over(gust_leaves(p, g.xy, g.z, g.w, h.x, h.y, h.z, seed, e), cover);
-    cover = over(spray_at(p, g.xy, g.z, g.w, h.x, h.y, h.z, seed, e, &shadow), cover);
+    cover = over(spray_at(p, g.xy, g.z, g.w, h.x, h.y, h.z, seed, e, &shadow, &flung), cover);
   }
   for (var k = 0; k < rolled(i32(blow.more.x)); k++) {
     let c = blow.clod[k];
@@ -454,20 +511,23 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
     let reach = c.w + c.z + select(34.0 * scale, 90.0 * scale + 0.3 * b.y, b.y > 0.0);
     if (length(p - c.xy) > reach) { continue; }
     if (b.y < 0.0) { cover = over(splash_ring(p - c.xy, SPLASH_RING * size, b.z, e), cover); }
-    let n = select(10, 48, c.w > 0.0);
+    let n = select(10, 64, c.w > 0.0);
     for (var i = 0; i < rolled(n); i++) {
       let l = lump_at(p, k, i, e);
       shadow = max(shadow, l.shadow);
-      cover = over(l.cover, cover);
+      flung = over(l.look, flung);
     }
+    // A body that lands (no length to the shape) raises a few puffs of dust where it fell.
+    if (c.w <= 0.0 && b.y >= 0.0) { cover = over(landing_dust(p - c.xy, c.z, b.z, b.w, i32(blow.clod_c[k].x), e), cover); }
   }
   // What lies on the ground (the shadows) under what covers it, then the boot's own picture over all.
   let dark = vec4f(0.0, 0.0, 0.0, 0.58 * shadow);
   cover = over(cover, dark);
   let a = min(cover.a, 0.95);
   let base = srgb(cover.rgb / max(cover.a, 1e-4)) * a;
-  var alpha = a;
-  var rgb = base;
+  // The clods in flight over it (their pictures are in the screen's shares), and the boot's over all.
+  var rgb = flung.rgb + (1.0 - flung.a) * base;
+  var alpha = flung.a + (1.0 - flung.a) * a;
   rgb = sprite.rgb + (1.0 - sprite.a) * rgb;
   alpha = sprite.a + (1.0 - sprite.a) * alpha;
   if (alpha <= 0.0 && dot(rgb, rgb) <= 0.0) { return vec4f(0.0); }

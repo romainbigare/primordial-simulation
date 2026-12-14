@@ -333,6 +333,10 @@ rewrites their materials as metal-roughness (the diffuse texture becomes the bas
 
 The boot of the Stomp tool: "Wolverine Work Boot" by inciprocal (CC BY 4.0, https://sketchfab.com/3d-models/wolverine-work-boot-25a1d798e17e44dfa9a1e96ec9dbadbf), with a denim leg of Poly Haven's denim_fabric (CC0). Two poses of the side view (the toe east, the toe west), flat, lit from the north-west, each at 0.05 m a texel for a 30 m sole, the leg running off the top; `bake/boot.html` and `bake/boot_render.js` (three.js) render a pose, `bake/boot_pose.cjs` takes the poses, and `bake/boot.py` packs them into the atlas and its table; the model's files (`boot/boot.gltf` and its maps) are the download's.
 
+## clods.webp, clods.json
+
+The flying clods of the Stomp and Flick tools and the dust of their rain: 10 lumps of torn turf and soil crumbs, each at 8 tumble angles, and 6 dust puffs, in one atlas. The lumps are 3D shapes (three.js, `bake/clods.html`, `bake/clods_render.js`, `bake/clods.cjs`) that carry the grass of Poly Haven's `sparse_grass` (Amal Kumar, CC0) and the soil of its `dirt_aerial_02` (Rob Tuytel, CC0), with roots and blades as tubes, lit from the north-west at the map's camera. `bake/clods.py` packs the renders and draws the dust puffs (numpy noise, no photograph). The two photographs are fetched by `bake/god_fetch.sh`.
+
 ## god/
 
 The pictures of god mode's tools (`god/<name>@480.jpg`, 480 x 270, drawn at 960 x 540 and shrunk; the plant kinds
