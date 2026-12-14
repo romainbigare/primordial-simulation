@@ -7,7 +7,7 @@ import { PLATE_SIDE } from './plate-grid';
 /** What a job's work is counted in. */
 export type Work = 'plate' | 'beat' | 'detail' | 'animals';
 
-/** The target time of a job while the view moves, ms: a quarter of a frame, so the frame composed behind it is late by little and a touch is answered within a frame. */
+/** The target time of a job while the view moves fast, ms: a quarter of a frame, so the frame composed behind it is late by little and a touch is answered within a frame. */
 const TARGET_MOVING_MS = 4;
 /** The target time of a job at rest, ms: more than half a frame, since nothing moves to be late; a larger job costs fewer fences and uploads. */
 const TARGET_REST_MS = 10;
@@ -24,8 +24,8 @@ const RECOVER = 1.25;
 /** The period of a frame before any was seen, ms. */
 const FRAME_FIRST_MS = 1000 / 60;
 
-/** A job sent: its work, what it holds, whether the view moved, and the ms the page's thread took to make it (set once it is sent). */
-export interface Sent { work: Work; units: number; moving: boolean; thread: number }
+/** A job sent: its work, what it holds, its target time (ms), and the ms the page's thread took to make it (set once it is sent). */
+export interface Sent { work: Work; units: number; target: number; thread: number }
 
 export class JobBudget {
   /** The share of the estimated cost each work holds to (1: the card does what is thought; less after an overrun). */
@@ -39,23 +39,23 @@ export class JobBudget {
     this.lastFrame = now;
   }
 
-  /** The time a job or a step of the page's thread may take, ms: the target of the mode, the view `moving` or at rest (the one source of the targets). */
-  targetMs(moving: boolean): number { return moving ? TARGET_MOVING_MS : TARGET_REST_MS; }
+  /** The time a job or a step of the page's thread may take, ms: the target at rest, less the way to the target while the view moves that the camera's speed has gone, `pace` (0 at rest to 1: camera-motion.ts `pace`; the one source of the targets). */
+  targetMs(pace: number): number { return TARGET_REST_MS - (TARGET_REST_MS - TARGET_MOVING_MS) * pace; }
 
-  /** The units the next job of `work` holds at most, the view `moving` or at rest: its target time at the estimated cost and the share held, and at least the floor. */
-  units(work: Work, moving: boolean): number {
-    return Math.max(this.targetMs(moving) * this.shareOf(work) / COST_MS[work], FLOOR[work]);
+  /** The units the next job of `work` holds at most at `pace`: its target time at the estimated cost and the share held, and at least the floor. */
+  units(work: Work, pace: number): number {
+    return Math.max(this.targetMs(pace) * this.shareOf(work) / COST_MS[work], FLOOR[work]);
   }
 
   private shareOf(work: Work): number { return this.share.get(work) ?? 1; }
 
   /** A job of `units` was sent. */
-  sent(work: Work, units: number, moving: boolean): Sent { return { work, units, moving, thread: 0 }; }
+  sent(work: Work, units: number, pace: number): Sent { return { work, units, target: this.targetMs(pace), thread: 0 }; }
 
   /** The job `s` was seen landed, its fence `fenceMs` after its sending: its time is the card's (the fence's less a frame's period) or the page thread's where that was longer. A job over `OVERRUN` targets halves the share its work holds, one in time raises it. */
   landed(s: Sent, fenceMs: number): void {
     const took = Math.max(fenceMs - this.period, s.thread), share = this.shareOf(s.work);
-    this.share.set(s.work, took > OVERRUN * this.targetMs(s.moving) ? Math.max(share / 2, SHARE_LEAST) : Math.min(share * RECOVER, 1));
+    this.share.set(s.work, took > OVERRUN * s.target ? Math.max(share / 2, SHARE_LEAST) : Math.min(share * RECOVER, 1));
   }
 
   /** The pixels of a plate's job that a cell of its marks decided costs: the one cost table's ratio, so a job holds the decision of a plate and its rows within one target. */

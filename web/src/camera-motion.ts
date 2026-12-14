@@ -1,5 +1,5 @@
 // Where the camera is going: the one reading of its motion. The camera is sampled once a frame (`note`), whoever moved it (a pointer, a wheel, a flight), and its
-// motion is read from the samples of the last `MOTION_WINDOW_MS`; `ahead` is the camera `LOOKAHEAD_MS` on at that motion. Pure: no DOM.
+// motion is read from the samples of the last `MOTION_WINDOW_MS`; `ahead` is the camera `LOOKAHEAD_MS` on at that motion, `pace` how fast it moves. Pure: no DOM.
 import type { Camera } from './gesture';
 
 /** The motion is read from the camera's samples of this long, ms: a touch's last frames, not its whole stroke. */
@@ -8,6 +8,9 @@ export const MOTION_WINDOW_MS = 100;
 export const LOOKAHEAD_MS = 400;
 /** A zoom faster than this, octaves a second, passes through its levels: it asks for the parents of the level it is at and the level it settles at (`fastZoom`). */
 export const FAST_ZOOM_OCTAVES_S = 1;
+/** A zoom of this many octaves a second, and a pan of this many screens a second, each takes a job's target (`pace`) most of the way, 63%, from the target at rest to the target while the view moves. */
+export const PACE_ZOOM_OCTAVES_S = 1;
+export const PACE_PAN_SCREENS_S = 1;
 /** The farthest the camera is predicted to move, in screens: a jump (a fit, a flight's first frame) is one sample of a huge speed, not a gesture. */
 const AHEAD_SCREENS_MOST = 1;
 
@@ -26,14 +29,30 @@ export class CameraMotion {
     while (this.samples.length > 2 && this.samples[1].t <= now - MOTION_WINDOW_MS) this.samples.shift();
   }
 
+  /** What the camera moved over the samples held: its middle (squares), its scale (log2) and the ms they span; null where there is no motion to read. */
+  private change(): { dx: number; dy: number; dz: number; ms: number } | null {
+    const first = this.samples[0], last = this.samples[this.samples.length - 1];
+    if (!first || last === first || last.t <= first.t) return null;
+    return { dx: last.x - first.x, dy: last.y - first.y, dz: last.z - first.z, ms: last.t - first.t };
+  }
+
   /** The camera `LOOKAHEAD_MS` on, if it goes on at the speed of the last `MOTION_WINDOW_MS` (`cam` of a screen `w` by `h`). */
   ahead(cam: Camera, w: number, h: number): Camera {
-    const first = this.samples[0], last = this.samples[this.samples.length - 1];
-    if (!first || last === first || last.t <= first.t) return cam;
-    const k = LOOKAHEAD_MS / (last.t - first.t), most = AHEAD_SCREENS_MOST;
-    const dx = within((last.x - first.x) * k, (most * w) / cam.s), dy = within((last.y - first.y) * k, (most * h) / cam.s);
-    const s = cam.s * 2 ** ((last.z - first.z) * k), cx = (w / 2 - cam.ox) / cam.s + dx, cy = (h / 2 - cam.oy) / cam.s + dy;
+    const c = this.change();
+    if (!c) return cam;
+    const k = LOOKAHEAD_MS / c.ms, most = AHEAD_SCREENS_MOST;
+    const dx = within(c.dx * k, (most * w) / cam.s), dy = within(c.dy * k, (most * h) / cam.s);
+    const s = cam.s * 2 ** (c.dz * k), cx = (w / 2 - cam.ox) / cam.s + dx, cy = (h / 2 - cam.oy) / cam.s + dy;
     return { s, ox: w / 2 - cx * s, oy: h / 2 - cy * s };
+  }
+
+  /** How far the camera's speed takes a job's target from the target at rest (0) to the target while the view moves (1), at time `now`, ms, for a screen `w` by `h` css px: one minus e to the speed in units of `PACE_ZOOM_OCTAVES_S` and
+   * `PACE_PAN_SCREENS_S` (the zoom's and the pan's added), from the same samples as `ahead`. A camera not sampled for `MOTION_WINDOW_MS` is at rest. */
+  pace(now: number, w: number, h: number): number {
+    const c = this.change(), last = this.samples[this.samples.length - 1];
+    if (!c || now - last.t > MOTION_WINDOW_MS) return 0;
+    const perS = 1000 / c.ms, s = 2 ** last.z;
+    return 1 - Math.exp(-(Math.abs(c.dz) * perS / PACE_ZOOM_OCTAVES_S + Math.hypot((c.dx * s) / w, (c.dy * s) / h) * perS / PACE_PAN_SCREENS_S));
   }
 }
 

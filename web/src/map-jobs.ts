@@ -10,7 +10,7 @@ import { PLATE_SIDE, type PlateAt } from './plate-grid';
 import { inHand } from './plate-queue';
 import { PlateDrawing, decidePlate, drawPlate, plateState, startPlate } from './plate-draw';
 import { readClasses, readWindow } from './map-readback';
-import { moving } from './map-camera';
+import { pace } from './map-camera';
 import { type MapState } from './map-state';
 import { behind, momentOf } from './map-version';
 import { waterLive } from './map-clock';
@@ -56,7 +56,7 @@ function sentJob(st: MapState, fence: Fence, began: number, kind: JobKind, whole
 /** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
 export function monthStep(st: MapState): void {
   if (!st.month.running()) return;
-  const began = performance.now(), squares = st.month.run(st.budget.targetMs(moving(st)));
+  const began = performance.now(), squares = st.month.run(st.budget.targetMs(pace(st)));
   if (squares === 0) return;
   spend(BOOK.units.month, squares); spend(BOOK.month.steps, performance.now() - began);
   st.invalidate();
@@ -72,9 +72,9 @@ export function sendUpload(st: MapState, gpu: HeldGpu): Job | null {
     spend(BOOK.units.ground, sent);
     return sentJob(st, gpu.submit(), began, 'ground');
   }, bytes = (work: 'detail' | 'animals', send: (limit: number) => number): Job | null => {
-    const units = send(st.budget.units(work, moving(st)));
+    const speed = pace(st), units = send(st.budget.units(work, speed));
     if (units === 0) return null;
-    return sentJob(st, gpu.submit(), began, work, [], st.budget.sent(work, units, moving(st)));
+    return sentJob(st, gpu.submit(), began, work, [], st.budget.sent(work, units, speed));
   };
   gpu.begin();
   return (st.land && tileJob()) || (detailWaiting() ? bytes('detail', detailUpload) : null) || (st.live.toSend() ? bytes('animals', limit => st.live.upload(gpu, limit)) : null);
@@ -98,9 +98,9 @@ export function sendDraw(st: MapState, gpu: HeldGpu, plan: Plan | null): Job | n
  * in view or the card cannot keep up (`waterLive`). */
 function beatJob(st: MapState, gpu: HeldGpu, plan: Plan): Sent | null {
   if (!waterLive(st)) return null;
-  const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fps(), asked = st.budget.units('beat', moving(st));
+  const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fps(), speed = pace(st), asked = st.budget.units('beat', speed);
   const px = lightWater(st, gpu, plan.sc, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step, asked);
-  return px > 0 ? st.budget.sent('beat', px, moving(st)) : null;
+  return px > 0 ? st.budget.sent('beat', px, speed) : null;
 }
 
 /** Light the plates in view that hold moving water and that `due` names, the oldest light first, at the real time now, up to `limit`
@@ -145,7 +145,8 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   const ps = plateState(st);
   if (!ps) return null;
   const whole: Job['whole'] = [], cellPx = st.budget.cellPx();
-  let left = st.budget.units('plate', moving(st)), used = 0, drawn = 0, cells = 0;
+  const speed = pace(st);
+  let left = st.budget.units('plate', speed), used = 0, drawn = 0, cells = 0;
   while (left >= PLATE_SIDE) {
     const d = inHandOf(st, plan);
     if (!d) break;
@@ -166,5 +167,5 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   }
   if (used === 0) return null;
   spend(BOOK.plateMp, drawn); spend(BOOK.units.decide, cells);
-  return { whole, cost: st.budget.sent('plate', used, moving(st)) };
+  return { whole, cost: st.budget.sent('plate', used, speed) };
 }

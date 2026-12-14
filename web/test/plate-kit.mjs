@@ -3,7 +3,7 @@
 import { plain } from './kit.mjs';
 
 const NAMES = ['layout', 'ground-types', 'plate-grid', 'camera-motion', 'plate-choice', 'plate-rank', 'plate-store', 'plate-queue', 'job-budget', 'map-season'];
-export const P = new Function(`${NAMES.map(plain).join('\n')}\nreturn { keyOf, squaresOf, across, PLATE_PX, PLATE_SIDE, PLATE_SOFTEST_PX, MIX_BAND, BASE_DEPTHS, gridOf, squaresOfPlate, texelM, parentOf, isBase, groundUnder, levelsAt, cellsInView, choose, copiesOf, screenAt, cover, cellRect, areaOf, activeOf, feathered, FEATHER, plateInView, rankOf, rankKeyOf, rankNumber, compareKeys, wantedPlates, squaresRank, thenScreen, sweptScreen, CameraMotion, fastZoom, LOOKAHEAD_MS, SOFT_LEVELS, PlateStore, wants, inHand, JobBudget, oldestWithin, queueFor, groundWanted, grownScreen, planOld, mirrorOf, mirrorHeld, dueNext, strays, sourcesOf, rootPlates };`)();
+export const P = new Function(`${NAMES.map(plain).join('\n')}\nreturn { keyOf, squaresOf, across, PLATE_PX, PLATE_SIDE, PLATE_SOFTEST_PX, MIX_BAND, BASE_DEPTHS, gridOf, squaresOfPlate, texelM, parentOf, isBase, groundUnder, levelsAt, cellsInView, choose, copiesOf, screenAt, cover, cellRect, areaOf, activeOf, feathered, FEATHER, plateInView, rankOf, rankKeyOf, rankNumber, compareKeys, wantedPlates, squaresRank, thenScreen, sweptScreen, CameraMotion, fastZoom, LOOKAHEAD_MS, MOTION_WINDOW_MS, SOFT_LEVELS, PlateStore, wants, inHand, JobBudget, oldestWithin, queueFor, groundWanted, grownScreen, planOld, mirrorOf, mirrorHeld, dueNext, strays, sourcesOf, rootPlates };`)();
 
 /** The plate of `depth` (not finer than `p`) that holds `p`. */
 P.ancestorAt = (p, depth) => ({ depth, x: p.x >> (p.depth - depth), y: p.y >> (p.depth - depth) });

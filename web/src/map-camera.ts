@@ -9,11 +9,14 @@ export const MOST_PX_PER_M = 80;
 const LEAST_ZOOM = 0.5;
 
 /** While a pointer is down on the map, or the view moved within this long, ms, it moves (`MapView.handBusy`): the frame
- * sends jobs of the short target time (job-budget.ts `JobBudget`). */
+ * the map's hand is busy. */
 export const MOVE_REST_MS = 120;
 
 /** Whether the view moves: a pointer is down on the map or it moved within `MOVE_REST_MS`. */
 export function moving(st: MapState): boolean { return st.gesture.size > 0 || performance.now() - st.movedAt < MOVE_REST_MS; }
+
+/** How fast the camera moves, as the share of the way from the rest target to the moving target that a job's time is cut (job-budget.ts `JobBudget`, camera-motion.ts `pace`). */
+export function pace(st: MapState): number { return st.motion.pace(performance.now(), st.cv.clientWidth, st.cv.clientHeight); }
 
 /** How long a flight of the camera to a place takes, ms (`lookAt`). */
 const LOOK_MS = 900;

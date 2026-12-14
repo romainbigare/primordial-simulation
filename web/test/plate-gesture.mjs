@@ -45,6 +45,7 @@ class Run {
   screenOf(pose) {
     const cam = { s: pose.s, ox: pose.w / 2 - pose.cx * pose.s, oy: pose.h / 2 - pose.cy * pose.s };
     this.motion.note((this.frame + 1) * FRAME_MS, cam, pose.w, pose.h, this.globe ? this.g.map.w : 0);
+    this.size = [pose.w, pose.h];
     return { cam, then: this.motion.ahead(cam, pose.w, pose.h), w: pose.w, h: pose.h, dpr: DRAWN_DPR, copies: P.copiesOf(this.g, cam, pose.w, this.globe), wrap: this.globe };
   }
 
@@ -117,11 +118,11 @@ class Run {
   /** The next job: the rest of the plate in hand, then the plates wanted in order, as many rows as the budget allows. Plates are drawn in place, of the version shown
    * (the version shown); the version pending is drawn aside, moving or at rest. */
   send(sc, moving) {
-    const { g, store } = this, list = this.planFor(sc, !moving);
+    const { g, store } = this, list = this.planFor(sc, !moving), pace = this.motion.pace(this.frame * FRAME_MS, ...this.size);
     for (const w of list) if (!w.held && !w.ready) this.askGround(w.at);
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.at)));
     if (!this.cur && queue.length === 0) return;
-    let left = this.budget.units('plate', moving), used = 0;
+    let left = this.budget.units('plate', pace), used = 0;
     const done = [];
     while (left >= P.PLATE_SIDE) {
       if (!this.cur) {
@@ -138,7 +139,7 @@ class Run {
     }
     if (used === 0) return;
     this.mpAll += used / 1e6; if (this.sharp) this.mpSharp += used / 1e6;
-    const cost = this.budget.sent('plate', used, moving);
+    const cost = this.budget.sent('plate', used, pace);
     this.job = { cost, sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(used / (this.mp * 1e6))), done };
     this.jobs++;
   }

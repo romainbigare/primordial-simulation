@@ -2,7 +2,7 @@
 // (ground tiles, detail layers: map-jobs.ts `sendUpload`); choose and compose the screen from the plates resident (plate-compose.ts),
 // flush; send the draws wanted (`sendDraw`), at most one job in all; then what the 2D canvas draws over it. The composed frame waits
 // behind at most one job; no timer polls the card, no job is held back and the moving view has no path of its own: only the budget's
-// target differs (`moving`, job-budget.ts `JobBudget`).
+// target differs, with the camera's speed (`pace`, job-budget.ts `JobBudget`).
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { choose, type Screen } from './plate-choice';
