@@ -62,6 +62,8 @@ const SHARP_SHARE = 0.999;
 const CHECK_EVERY = 6;
 /** A run that stops early ends its script at the first wrong frame or plate, or (a still view) after this many clean checked frames. */
 const EARLY_CLEAN = 8;
+/** How long after the fingers lift a move of a script the state of the plates is looked at again, ms. */
+const LIFT_LATER_MS = 1500;
 /** A local run's phone: an iPhone 16 Pro's page in css px and its three screen pixels to a css px. */
 const LOCAL_SCREEN = { width: 402, height: 678 }, LOCAL_DPR = 3;
 /** The worlds: the owner's (device runs), and the small one of local runs (a card's `ew run` words). */
@@ -239,6 +241,8 @@ function lib() {
     D.last = null;
     const L = { most: [], behind: [], gwait: [], wrong: [], mp: [], t: [], s: [], ox: [], oy: [], fx: [], fy: [], fs: [], comp: [], unc: [], soft: [[], [], [], []], set: [], why: [], live: [], unlaid: [], churn: [], jobs: [], fences: [], book: [] };
     const long = [], checks = [], plates = [], notCompared = {};
+    // The state of the plates (`D.dump`) at the lift of each move of the script and `LIFT_LATER_MS` after it: what the plan, the store and the ground held when the fingers left, and what is still wanted later.
+    const ends = [], sampleAt = (spec.phases ?? []).filter(ph => ph[3]).flatMap(([name, , to]) => [[name, to, 0], [name, to + LIFT_LATER_MS, LIFT_LATER_MS]]).sort((x, y) => x[1] - y[1]);
     let wrongNow = 0;
     e.check.on(spec.check); e.check.take(); e.check.takeLevels(); e.check.kept.length = 0; e.check.keptPlates.length = 0;
     try { new PerformanceObserver(list => { for (const x of list.getEntries()) long.push([x.startTime - t0, x.duration]); }).observe({ entryTypes: ['longtask'] }); } catch { /* Safari has none */ }
@@ -313,13 +317,14 @@ function lib() {
       L.t.push(ts - t0); L.s.push(cam.s); L.ox.push(cam.ox); L.oy.push(cam.oy); L.fx.push(finger.x); L.fy.push(finger.y); L.fs.push(finger.spread);
       const px = read.softPx, all = px.reduce((a, b) => a + b, 0) || 1;
       L.most.push(read.softMost); L.behind.push(read.behind); L.gwait.push(read.waitingForGround); L.comp.push(composed); L.unc.push(read.uncoveredPx); px.forEach((v, i) => L.soft[i].push(v / all)); { const why = e.map.unsettled(); L.set.push(why.length ? 0 : 1); L.why.push(why.join('+')); L.live.push(st.live.waiting.join('+')); L.unlaid.push(st.live.waiting.includes('signs laid out') ? e.unlaid() : ''); L.churn.push(e.churn()); }
+      while (sampleAt.length && ts - t0 >= sampleAt[0][1]) { const [phase, , after] = sampleAt.shift(); ends.push({ phase, after, t: ts - t0, state: D.dump() }); }
       for (const c of e.check.take()) { checks.push({ ...c, t: c.t - t0 }); wrongNow = c.share; }
       { const lv = e.check.takeLevels(); plates.push(...lv.done.map(x => ({ ...x, t: x.t - t0 }))); for (const [k, n] of Object.entries(lv.skipped)) notCompared[k] = (notCompared[k] ?? 0) + n; }
       L.wrong.push(wrongNow); L.mp.push(read.sums.plateMp);
       L.jobs.push(read.sums.jobs.reduce((a, b) => a + b, 0)); L.fences.push(read.sums.fences); L.book.push(e.book());
       if (spec.until && !over && e.map.settled() && e.map.programsMade()) spec.ms = ts - t0;
       if (spec.early && !over && (checks.some(c => c.bad) || plates.some(p => p.bad) || (spec.clean && checks.length >= spec.clean))) spec.ms = Math.min(spec.ms, ts - t0);
-      if (over && ts - t0 > spec.ms + 50) { D.last = plain({ L, long, checks, plates, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), keptPlates: e.check.keptPlates.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }); return; }
+      if (over && ts - t0 > spec.ms + 50) { D.last = plain({ L, ends, long, checks, plates, notCompared, size: e.check.size, kept: e.check.kept.splice(0).map(k => ({ ...k, t: k.t - t0 })), keptPlates: e.check.keptPlates.splice(0).map(k => ({ ...k, t: k.t - t0 })), late, slow: st.gpu.slow.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), looks: st.gpu.slowLooks.splice(0).map(s => ({ ...s, at: s.at - t0 })).filter(s => s.at >= 0), programs: e.programs().map(p => ({ ...p, at: p.at - t0 })), sent, epoch, ms: spec.ms, months: e.between.frames - months0 }); return; }
       requestAnimationFrame(frame);
     };
     const timer = setInterval(tick, 8);
