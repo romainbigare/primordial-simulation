@@ -119,10 +119,10 @@ export function frameCheck(map, K) {
   /** Called at the end of a frame's draw, before it is sent (not while the loading screen covers the canvas: no one sees it): the frame and the plates' view, each made small, read back. */
   const sample = () => {
     const g = st.gpu, grid = st.grid, v = st.versions, shown = v.shown;
-    if (!out.every || busy || boot.up || !g || !grid || !shown || !st.compose || !st.arrays || !st.dirty || st.composed === seen || st.composed % out.every) return;
+    if (!out.every || boot.up || !g || !grid || !shown || !st.compose || !st.arrays || !st.dirty || st.composed === seen || st.composed % out.every) return;
+    seen = st.composed; // a composed frame is looked at at the submit that ends its draw, or not at all (a later submit of the next frame finds the canvas not yet drawn)
     const sc = screenOf(st, grid);
-    if (sc.wrap) return;
-    seen = st.composed;
+    if (sc.wrap || busy) return;
     const gl = g.back.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, r = rigFor(g, W, H), last = r.frame[r.frame.length - 1], lastView = r.view[r.view.length - 1];
     gl.disable(gl.SCISSOR_TEST);
     halve(gl, r.frame, null, W, H, true);

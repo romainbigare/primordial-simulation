@@ -26,7 +26,7 @@ export async function month(out, { at, scenes, views, flags, say, s }) {
   // The device tool's picture check (frame-check.mjs) looks at every composed frame, at rest and in the held fade: it must find none wrong, and some in the fade.
   await until(page, () => window.__ew.check.warm(), 'the picture check to be made');
   await page.evaluate(() => { window.__ew.check.on(1); window.__ew.check.take(); });
-  const checked = () => page.evaluate(() => { const s = window.__ew.check.take(); return { frames: s.length, wrong: s.filter(x => x.bad).length, worst: Math.max(0, ...s.map(x => x.share)) }; });
+  const checked = () => page.evaluate(() => { const s = window.__ew.check.take(); return { frames: s.length, wrong: s.filter(x => x.bad).length, worst: Math.max(0, ...s.map(x => x.share)), at: s.map((x, i) => [i, +x.share.toFixed(3), +x.limit.toFixed(3)]).filter(x => x[1] > x[2]).slice(0, 12) }; });
   for (const scene of scenes) for (const mpp of views(scene)) {
     const name = `${scene.name}_${mpp}`, t0 = Date.now();
     await P.look(page, { x: scene.at[0], y: scene.at[1], mpp });
