@@ -14,6 +14,9 @@ export const CLOCK = `(() => {
     run: () => { if (held !== null) { offset = held - real(); held = null; } },
     held: () => held !== null,
   };
+  // (The frames' own time is this clock's too: the page stamps what it holds with performance.now and the guard that lets go of a world held too long reads the frame's time, so the two must be one clock, or a held clock far behind the real one makes the guard settle a stroke that has barely begun.)
+  const frame = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = cb => frame(() => cb(performance.now()));
   let s = 12345;
   Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 })();`;
