@@ -62,6 +62,8 @@ const LEAF_RGB = vec3f(0.09, 0.1, 0.03); const DRY_LEAF_RGB = vec3f(0.17, 0.11, 
 // A clod's radius is this many times that of a lump of turf a boot's size throws, so it shows against the boot at the views that hold the boot whole.
 const CLOD_SCALE = 2.0;
 // Turned-up soil is lighter than the dark topsoil of a clod's underside.
+// A splash's ring reaches this many times the body's half length at most.
+const SPLASH_RING = 2.5;
 const GOUGE_RGB = vec3f(0.17, 0.115, 0.075);
 const WATER_RGB = vec3f(0.35, 0.42, 0.48);
 // A leaf is drawn this many times the size of a real one so it shows against the strip.
@@ -183,7 +185,7 @@ fn boot_air(rel: vec2f, len: f32, turn: f32, age: f32, fall: f32, seed: i32, e: 
     let cell = 0.3 * len;
     let n = fbm2(at / cell + vec2f(f32(seed) * 0.37, 0.0), NOISE_K + 2, 4);
     let shell = exp(-pow((sdd - 0.45 * spread) / (0.5 * spread + 0.5), 2.0));
-    let dens = shell * clamp(0.55 + 0.85 * n.x, 0.0, 1.5) * exp(-t / 1.7) * ease(0.0, 0.08, t);
+    let dens = shell * (0.2 + 1.3 * ease(0.15, 0.85, 0.5 + 0.6 * n.x)) * exp(-t / 1.7) * ease(0.0, 0.08, t);
     if (dens > 0.004) {
       let a = (1.0 - exp(-1.8 * dens)) * 0.45;
       out = vec4f(lit(DUST_RGB, normalize(vec3f(-0.3 * n.yz, 1.0))) * a, a);
@@ -451,7 +453,7 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
     let scale = clamp(sqrt(size / 30.0), 0.3, 1.8);
     let reach = c.w + c.z + select(34.0 * scale, 90.0 * scale + 0.3 * b.y, b.y > 0.0);
     if (length(p - c.xy) > reach) { continue; }
-    if (b.y < 0.0) { cover = over(splash_ring(p - c.xy, size, b.z, e), cover); }
+    if (b.y < 0.0) { cover = over(splash_ring(p - c.xy, SPLASH_RING * size, b.z, e), cover); }
     let n = select(10, 48, c.w > 0.0);
     for (var i = 0; i < rolled(n); i++) {
       let l = lump_at(p, k, i, e);
