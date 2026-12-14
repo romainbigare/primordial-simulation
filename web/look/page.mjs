@@ -42,7 +42,7 @@ const softMost = () => {
   }
   return most;
 };
-/** Why the ground tiles wanted are not all there: for each tile lacking, what needs it (the cells of the view, or the plates of the plan by their least reach: map-plan.ts plateReach), its place in the demand, and the tiles being made that the last demand no more names. */
+/** Why the ground tiles wanted are not all there: for each tile lacking, what needs it (the cells of the view, or the plates of the plan by their least reach: map-plan.ts plateReach), its place in the demand, the depths of the tiles lacking against the depth shown (fine), and the tiles being made that the last demand no more names. */
 const groundWhy = () => {
   const st = map.st, g = st.grid, tiles = st.land?.tiles;
   if (!g || !tiles) return null;
@@ -51,10 +51,10 @@ const groundWhy = () => {
   const need = new Map();
   for (const w of st.plan?.queue ?? []) for (const t of groundUnder(g, w.at, MARKS_REACH_M)) need.set(key(t), Math.min(need.get(key(t)) ?? Infinity, reachOf(w.at)));
   const band = r => (r === undefined ? 'none' : r === Infinity ? 'out' : r < 0 ? 'base' : r === 0 ? '0' : r <= 1 ? '0-1' : r <= 3 ? '1-3' : '3+');
-  const lacking = {}, at = [];
-  tiles.demanded.forEach((t, i) => { if (tiles.has(t)) return; const k = view.has(key(t)) ? 'view' : 'plates reach ' + band(need.get(key(t))); lacking[k] = (lacking[k] ?? 0) + 1; at.push(i); });
+  const lacking = {}, at = [], depths = {};
+  tiles.demanded.forEach((t, i) => { if (tiles.has(t)) return; const k = view.has(key(t)) ? 'view' : 'plates reach ' + band(need.get(key(t))); lacking[k] = (lacking[k] ?? 0) + 1; at.push(i); depths[t.depth] = (depths[t.depth] ?? 0) + 1; });
   const demanded = new Set(tiles.demanded.map(key));
-  return { lacking, indexes: at, ofView: view.size, making: [...tiles.making].length, makingNotDemanded: [...tiles.making].filter(k => !demanded.has(k)).length };
+  return { lacking, indexes: at, depths, fine: levelsAt(g, sc.cam.s * sc.dpr).fine, groundStep: g.groundStep, ofView: view.size, making: [...tiles.making].length, makingNotDemanded: [...tiles.making].filter(k => !demanded.has(k)).length };
 };
 window.__ew = { groundWhy, reachNow: () => { const st = map.st; return st.grid ? plateReach(st.grid, screenOf(st, st.grid)) : null; }, unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
