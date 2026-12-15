@@ -5,10 +5,11 @@
 // every frame, and no plate is drawn again for it.
 //
 // The byte. 255 (`SEASON_NONE`): the season changes nothing there (liquid, which keeps its own frozen cover as its
-// version's cells hold it; the sea beyond the world; a layer's view; the tape's ground, which lays its own snow). A
+// version's cells hold it; the sea beyond the world; a layer's view; the tape's ground, which lays its own snow; a
+// plant's wood and a dead tree, whose colour the season does not change). A
 // ground texel (under 128): the line of the cells' share its snow comes at (`SNOW_LINES` levels, `snow_line` units),
 // and in the lowest bit of each of its colour's three bytes the snow's light there (`SNOW_LIGHTS` levels: the ground's
-// colour keeps 7 bits a channel). A plant texel (128 to 191): which of the four squares about the texel its plant's kind
+// colour keeps 7 bits a channel). A plant's leaves (128 to 191): which of the four squares about the texel its plant's kind
 // stands in (2 bits) and the kind's column in that square's row of the version's kinds (4 bits: at most 16 kinds a
 // square). A texel of the far field's crowns (192 to 207): the share of it they cover (`FIELD_LEVELS` levels). The light
 // and the share, smooth over the ground, are laid with an ordered dither of the texel (`dither`), so the four texels a
@@ -39,8 +40,8 @@ const SNOW_LINES = 128u; const SNOW_LINE_HELD = SNOW_LINE_MOST + SNOW_PATCHY;
 const SNOW_LIGHTS = 8u; const SNOW_LIGHT_RANGE = vec2f(0.3, 1.5);
 // The share of a texel the far field's crowns cover, in `FIELD_LEVELS` levels.
 const FIELD_LEVELS = 16u;
-// A texel is a plant's (a mark's, or the far field's crowns') where they cover at least this share of it; the rest are
-// ground.
+// A texel is a plant's (a mark's, or the far field's crowns') where they cover at least this share of it, and its kind's
+// where its leaves are at least this share of what covers it (its wood is the season's none); the rest are ground.
 const LEAF_LEAST = 0.5;
 // Snow lies on a crown's lit leaves up to this share of their colour, as much as the crown holds it (closed and in
 // leaf: a bare one holds little), in the colour of fresh snow (`SNOW`): on none lit under `SNOW_LIT`.x of its kind's

@@ -711,7 +711,8 @@ the flows, the moving water): the clock's own share (`Between.now`).
 shown over them at every frame (`web/src/season.ts`, `web/shaders/lib/season.wgsl`, `plates.wgsl`), so the leaves and
 the snow move on gradually and no plate is drawn again for them. Each texel's alpha byte says what the season changes
 there: nothing (liquid, which keeps its own frozen cover as its version drew it; the sea; a layer view; a tape's map,
-which lays its own snow), a plant (the kind of its square, by its column in the square's kinds), the far trees' field
+which lays its own snow; a plant's wood, a dead tree), a plant's leaves (the kind of its square, by its column in the
+square's kinds), the far trees' field
 (the share of the ground under their crowns), or dry ground (where in its cell the snow comes, the line of
 `land_state.wgsl` `snow_line_at`, in the alpha byte, and the light the snow takes there, the marks' shadows on it, in
 the lowest bit of the three colour bytes). The compose reads the 4 texels about a pixel, lays the month on each, and

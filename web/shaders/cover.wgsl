@@ -22,14 +22,17 @@
 @group(0) @binding(46) var plate_scratch: texture_2d_array<f32>;
 
 // What the season changes of the pixel (lib/season.wgsl): the byte of the last mark laid that covers most of it
-// (`LEAF_LEAST`: a living plant's kind, `plant_byte`; nothing of a dead tree), -1 where none does (the ground's then);
-// the byte of the mark being laid; and the first of the four squares about the pixel, which a plant's square is told
-// against.
+// (`LEAF_LEAST`): its living plant's kind where its leaves are most of what covers it (`plant_byte`), else nothing (its
+// wood, a dead tree: the season does not change their colour); -1 where none does (the ground's then); the byte of the
+// living plant being laid; and the first of the four squares about the pixel, which a plant's square is told against.
 var<private> season_top: f32 = -1.0;
 var<private> season_now: f32 = 1.0;
 var<private> squares_at: vec2i = vec2i(0);
-// The mark being laid covers the pixel by `a`: its byte is the pixel's where it covers most of it.
-fn note_season(a: f32) { if (a >= LEAF_LEAST) { season_top = season_now; } }
+// The mark being laid covers the pixel by `a`, `leaves` of it its living plant's leaves: its byte is the pixel's where
+// it covers most of it.
+fn note_season(a: f32, leaves: f32) {
+  if (a >= LEAF_LEAST) { season_top = select(no_season_byte(), season_now, leaves >= LEAF_LEAST); }
+}
 // The byte of the living plant of mark `m` (`mark_kind`): its square among the four about the pixel (east and west
 // round a globe's seam), its column.
 fn plant_season(m: Seen) -> f32 {
@@ -77,7 +80,7 @@ fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: v
   }
   over(dst, rgb, seen.rgba.a * fade * hides);
   note_front(seen.rgba.a * fade * hides);
-  note_season(seen.rgba.a * fade * hides);
+  note_season(seen.rgba.a * fade * hides, 0.0);
 }
 
 // What the colour (linear) of a plant standing on ground the sun lights `lit` times flat ground's (mark_foot.wgsl `Foot`)
@@ -135,7 +138,6 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       let m = decided(l, k, p - foot, e);
       if (m.code == 0u) { continue; }
       foot_shade = m.shade;
-      season_now = no_season_byte();
       let light = ground_lit(m.lit);
       if (m.code - 1u >= dead_code()) {
         // A snag a print breaks (blows.wgsl `blows_foot`, as a tall plant) is a splintered stump and wood thrown about it, drawn with the mats (blow_mats.wgsl).
@@ -204,7 +206,7 @@ fn plant(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Plant, p: vec2
   let m = clump_plant(q, fit, p, e);
   if (m.a > 0.0) { over(dst, burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), m.a * fade); }
   note_front(m.a * fade);
-  note_season(m.a * fade);
+  note_season(m.a * fade, leaves_drawn);
 }
 
 // The plate's texel: the marks over its ground (the scratch's first layer), its alpha what the season changes there (the

@@ -212,11 +212,14 @@ const CLUMP_COVERED = 0.95;
 fn clump_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
   if (fit.k <= 1.0) { return model_plant(q, fit, p, e); }
   var got = vec4f(0.0);
+  var leaves = 0.0;
   for (var i = i32(fit.k) - 1; i >= 0 && got.a <= CLUMP_COVERED; i--) {
     let one = clump_one(q, fit, i);
     let m = model_plant(one.q, one.fit, p, e);
+    leaves += leaves_drawn * m.a * (1.0 - got.a);
     got += vec4f(m.rgb * m.a, m.a) * (1.0 - got.a);
   }
+  leaves_drawn = leaves / max(got.a, 1e-6);
   return vec4f(got.rgb / max(got.a, 1e-6), got.a);
 }
 
@@ -242,12 +245,18 @@ fn thin_twigs(s: i32, g: f32) -> f32 {
   return mix(1.0, thin, ease(TWIG_TEXELS.x, TWIG_TEXELS.y, g * TWIN_SIDE * model_w(twin)));
 }
 
+// The share of the colour the last `model_plant` or `clump_plant` drew that is its kind's leaves (painted in its kind's
+// colour), not its wood (its stems, its bare twigs) nor a sprite that keeps its own colour (`tinted`): what the season's
+// change of the kind's colour moves (cover.wgsl `note_season`).
+var<private> leaves_drawn: f32 = 0.0;
+
 // Plant q drawn from its model sprite `fit` (`model_fit`) at p, e m a pixel: its colour
-// (linear) and cover; none where it does not reach. Its leafy sprite keeps the share of its leaves left this season in
+// (linear) and cover; none where it does not reach; and the share of it that is its leaves (`leaves_drawn`). Its leafy sprite keeps the share of its leaves left this season in
 // sprays (`SPRAYS` across the sprite) that fall whole, over its bare twin. Its stem's foot (tex.wgsl `foot_rise`)
 // stands on its foot; standing in liquid, on the bed, and each of its texels under the surface by its own height
 // (tex.wgsl `model_height_m`) is seen through the liquid (style.wgsl `seen_in_liquid`).
 fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
+  leaves_drawn = 0.0;
   let s = fit.s; let w = fit.w; let h = fit.h;
   let lean = q.lean.x * h;
   let up = q.at.y - p.y;
@@ -275,6 +284,7 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
   let under = bare.a * (1.0 - a);
   let own = t.rgb * (OWN_LEAF / max(model_leaf(s), 1e-4));
   let rgb = (mix(select(t.rgb, own, tinted(s) == 0.0), leaf, leafy * tinted(s)) * a + bare.rgb * under) / (a + under);
+  leaves_drawn = leafy * tinted(s) * a / (a + under);
   if (q.wades <= 0.0) { return vec4f(rgb, a + under); }
   return vec4f(seen_in_liquid(rgb, q.wades, model_height_m(s, uv, e / w, up, h), e / MAP_VIEW.y), a + under);
 }
