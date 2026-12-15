@@ -430,7 +430,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 1. **Plates.** The slow layer is drawn into plates: pictures of 256 texels (258 with the gutter of the world drawn round them) of
    a square of the world, in the quadtree of the ground's own tiles (`plate-grid.ts`: plate `(depth, x, y)` covers the squares of
    ground tile `(depth, x, y)`). They live in the layers of arrays made once (colour, the trees' depth, the water's two motion
-   arrays: `plate-arrays.ts`); `plate-store.ts` says which layer holds which plate, of which version and with which assets, and
+   arrays: `plate-arrays.ts`), as many as the device's screen needs (`slotsNeeded`, `plate-budget.ts`: twice the most plates the mirror holds, over every zoom, for the shown version and the pending one beside it, and the base), within the card's limit and `LAYERS_MOST`; `plate-store.ts` says which layer holds which plate, of which version and with which assets, and
    which plates to give up. A plate is a function of its place, its version and its assets alone, so it is drawn once and kept
    until the version it is of is left (idea 3).
    One order, the **rank** of a plate (`plate-rank.ts` `rankKeyOf`), says what is drawn next (least first) and what is given up (most first). The camera's motion is read once a frame (`camera-motion.ts`: its last 100 ms)

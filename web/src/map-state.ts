@@ -21,6 +21,7 @@ import { CameraMotion } from './camera-motion';
 import { Stage } from './month-stage';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
+import { slotsNeeded } from './plate-budget';
 import type { PlateDrawing } from './plate-draw';
 import { Versions } from './map-version';
 import { Catchup } from './ground-catchup';
@@ -188,9 +189,10 @@ export class MapState {
   /** The pixels of the map's canvas a css pixel (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
-  /** Make the plates' arrays on `gpu`, as large as the card allows, and the store that names their layers. */
+  /** Make the plates' arrays on `gpu`, large enough for the device's screen (`slotsNeeded`, its taller way or its wider) as far as the card allows, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {
-    this.arrays = new PlateArrays(gpu);
+    const { width, height } = window.screen, dpr = this.drawnDpr();
+    this.arrays = new PlateArrays(gpu, Math.max(slotsNeeded(width, height, dpr), slotsNeeded(height, width, dpr)));
     this.store = new PlateStore(this.arrays.slots);
   }
 
