@@ -21,6 +21,13 @@ test('a season goes before the squares an event swept, a look before both, and n
   assert.equal(P.dueNext({ current: false, lookChanged: false, pending: false, seasonDue: false, swept: false }), 'season');
 });
 
+test('a season due with no version pending wants a frame: refresh runs only in a frame, so a quiet screen would stay a season behind', () => {
+  assert.equal(P.versionWantsFrame({ pending: false, fading: false, due: true }), true);
+  assert.equal(P.versionWantsFrame({ pending: false, fading: false, due: false }), false, 'a settled screen wants none');
+  assert.equal(P.versionWantsFrame({ pending: true, fading: false, due: false }), true);
+  assert.equal(P.versionWantsFrame({ pending: false, fading: true, due: false }), true);
+});
+
 /** Frames a second, frames a season (every 30 s: three months of 10 s), frames the card takes to draw what a version needs, and frames between two catch-ups (4 a second). */
 const FPS = 60, SEASON = 30 * FPS, DRAW = 40, SWEEP = 15;
 

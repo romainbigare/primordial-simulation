@@ -7,10 +7,10 @@ import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import type { Screen } from './plate-choice';
 import type { Grid } from './plate-grid';
-import { mirrorOf, mirrorHeld } from './map-season';
+import { mirrorOf, mirrorHeld, versionWantsFrame } from './map-season';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
-import { refresh, betweenSoon, releaseGenerations } from './map-clock';
+import { refresh, betweenSoon, releaseGenerations, seasonDue } from './map-clock';
 import { clearScreen, composeScreen, focusStep } from './map-compose';
 import { landJob, monthStep, sendDraw, sendUpload } from './map-jobs';
 import { freshSlot, planFor, screenOf } from './map-plan';
@@ -77,7 +77,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
 function wantsFrame(st: MapState): boolean {
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || st.versions.pending !== null || st.versions.fading() || st.sharp.moving() || detailWaiting() || st.live.toSend()
+  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || versionWantsFrame({ pending: st.versions.pending !== null, fading: st.versions.fading(), due: seasonDue(st) }) || st.sharp.moving() || detailWaiting() || st.live.toSend()
     || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 
