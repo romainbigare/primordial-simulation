@@ -1,0 +1,7 @@
+d: 1898 marks; mean exact 5.28, mean job ground 5.35, A at the foot 6.67
+ kind group |  marks | share | mean exact | job ground | job/exact
+    0     0 |   1815 |  0.96 |       4.86 |       4.96 |      1.02
+    0     1 |     52 |  0.03 |      19.36 |      18.93 |      0.98
+    0     2 |      8 |  0.00 |      10.31 |       9.21 |      0.89
+    0     3 |     10 |  0.01 |       8.05 |       7.56 |      0.94
+    1     0 |     13 |  0.01 |       1.81 |       1.80 |      1.00
