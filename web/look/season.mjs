@@ -138,7 +138,7 @@ async function settleAt(page, pose, most = 600000) {
   throw new Error(`not settled in ${most / 1000} s: ${r?.unsettled}`);
 }
 
-const at = worlds('season', WORLD, [WORLD.at])[WORLD.at];
+const at = worlds(`season-${WORLD.run.join('').replace(/[^0-9a-z]+/g, '')}`, WORLD, [WORLD.at])[WORLD.at];
 P.site('site-season');
 {
   const { readFileSync } = await import('node:fs');
