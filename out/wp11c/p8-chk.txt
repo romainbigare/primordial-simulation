@@ -1,0 +1,2 @@
+point R | marks | exact/mark | A/mark | A/exact | render(mean a)/mark | render/poisson | render(a>.5)/mark   (poisson: the render the marks exact areas give where marks overlap, disc*(1-exp(-sum exact/disc))/marks)
+out/wp11c/p8 no ga
