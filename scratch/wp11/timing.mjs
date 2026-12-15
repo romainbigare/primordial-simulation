@@ -5,6 +5,13 @@ import { P, at, ROOT } from './common.mjs';
 const out = process.argv[2]; mkdirSync(out, { recursive: true });
 const builds = { base: process.env.BASE_DIST, new: join(ROOT, 'web/dist') };
 const [vx, vy] = [28.31, 13.45];
+/** Told: what a page that is not whole waits for: the programs made, what `unsettled()` names, the plates refused by what, and the page's errors. */
+const made = [];
+async function say(page, tag, t0) {
+  const d = await page.evaluate(() => { const e = window.__ew, gpu = e.map.st.gpu; return { ready: Object.fromEntries(['land', 'marks', 'reach', 'cover', 'ground'].map(n => [n, gpu.ready(n)])), unsettled: e.map.unsettled(), shown: !!e.map.st.versions.shown, made: e.programs() }; });
+  made.push(...d.made); d.made = made.map(p => JSON.stringify(p).slice(0, 90)).slice(-14);
+  console.log('SAY', tag, Math.round((Date.now() - t0) / 1000), JSON.stringify(d), JSON.stringify(page.errors.slice(0, 3)));
+}
 for (const tag of (process.env.BUILDS ?? 'base,new').split(',')) {
   process.env.LOOK_DIST = builds[tag];
   P.site('wp11t-' + tag, null);
@@ -14,7 +21,8 @@ for (const tag of (process.env.BUILDS ?? 'base,new').split(',')) {
   const page = await P.open(b, url, 'wp11t-' + tag, at, { px: 390, scale: 2, months: 0 });
   const tOpen = Date.now() - t0;
   await P.look(page, { x: vx, y: vy, mpp: 5 });
-  const w1 = await P.settle(page, 1500000);
+  let w1 = -1;
+  for (let i = 0; i < 25 && w1 < 0; i++) { w1 = await P.settle(page, 60000); if (w1 < 0 && (i === 0 || i % 4 === 3)) await say(page, tag, t0); }
   const tFirst = Date.now() - t0;
   const r = { tag, openMs: tOpen, firstFullScreenMs: tFirst, settled: w1 >= 0, unsettled: w1 >= 0 ? null : await page.evaluate(() => window.__ew.map.unsettled()), errors: page.errors.slice(0, 5) };
   const t1 = Date.now();
@@ -28,7 +36,9 @@ for (const tag of (process.env.BUILDS ?? 'base,new').split(',')) {
   }
   if (tag === 'new') {
     r.ground = await page.evaluate(() => {
-      const st = window.__ew.map.st, gpu = st.gpu, layer = st.layer, ver = st.versions.shown, rec = layer.record(ver.cover, st.cellM, 50);
+      const st = window.__ew.map.st, gpu = st.gpu, layer = st.layer, ver = st.versions.shown;
+      if (!ver) return { error: 'no version is shown' };
+      const rec = layer.record(ver.cover, st.cellM, 50);
       const tiny = gpu.texture('t', 1, 1, 'rgba8unorm', 1, 1, true), res = { layers: rec.gen.field.layers, w: rec.gen.field.w, h: rec.gen.field.h };
       const run = () => { rec.gen.grounded.clear(); const todo = layer.groundTodo(rec), d = layer.decidingOf(gpu, todo), texels = todo.reduce((n, t) => n + t.rect[2] * t.rect[3], 0); const t = performance.now(); layer.decideSome(gpu, d, Infinity); gpu.readNow(tiny); return { texels, ms: performance.now() - t, cells: d.cells }; };
       res.job = [run(), run(), run()];
