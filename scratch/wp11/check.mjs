@@ -14,6 +14,14 @@ const V = {
   alpha: [['cover.wgsl', 'for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy, false); }', 'for (var l = 0; l < rolled(COVER_LATTICES); l++) { if (l != STANDS) { continue; } lattice(&dst, &shade, p, l, e, canopy, false); }'], ['cover.wgsl', 'return vec4f(painted(srgb(dst.rgb / dst.a)) * (shade_laid.x / max(shade_laid.y, 1e-6)), 1.0) * dst.a * cover_look.look.x;', 'return vec4f(1.0, 0.0, 1.0, 1.0) * dst.a;']],
   none: [['cover.wgsl', 'if (dst.a <= 0.0) { return vec4f(0.0); }', 'if (dst.a >= 0.0) { return vec4f(0.0); }']],
 };
+// GROUP=1: the trees' query gives per mark, instead of the patch, dense and clump size, its kind and group with its clump size (`(kind * 4 + group) * 8 + k`), the ground the job gives that kind and group in its square
+// (lib/mark_ground.wgsl `group_ground`) and the box's width, m: for the check of the job's mean against the marks of each group (scratch/wp11/group.py).
+if (process.env.GROUP) {
+  V.ga = [['trees_query.wgsl', '  var x = vec4f(f32(one.fit.s + 1), one.q.at.x, one.q.at.y, one.fit.h / STAND);\n  var y = vec4f(one.fit.w, one.q.rgb);', '  if (slot > 0) { return none; }\n  let foot = cover.corner.xy + mark_foot(l, k);\n  let packed = i32(m.code - 1u);\n  let kd = packed / (GROUPS * PLACE_STEPS);\n  let sq = kd / kinds_n();\n  let kind_at = kd % kinds_n();\n  let group_at = (packed % (GROUPS * PLACE_STEPS)) / PLACE_STEPS;\n  var x = vec4f(f32(fit.s + 1), q.at.x, q.at.y, fit.w);\n  var y = vec4f(plant_ground(q, fit), mark_ground(l, foot), f32((kind_at * 4 + group_at) * 8 + i32(fit.k)), group_ground(l, vec2i(sq % i32(land.map.y), sq / i32(land.map.y)), kind_at, group_at));'],
+    ['trees_query.wgsl', '// uses: draw.wgsl ', '// uses: mark_ground.wgsl draw.wgsl ']];
+}
+// THIN=1: only a ninth of the cells hold a mark (every third cell each way), so a mark's crown stands apart from the others' and its alpha can be told from theirs.
+if (process.env.THIN) for (const n of Object.keys(V)) if (n !== 'none') V[n].push(['lib/cells.wgsl', '  let t = mark_texel(l, k);\n  let code = word_of(textureLoad(marks_kind, t, 0));', '  if (i32(floor(k.x)) % 3 != 0 || i32(floor(k.y)) % 3 != 0) { return none; }\n  let t = mark_texel(l, k);\n  let code = word_of(textureLoad(marks_kind, t, 0));']);
 // UNCAP=1: the marks and the field ask for the share the clumps give, without the cap of one mark a cell (lib/clumps.wgsl `marks_union`).
 const UNCAP = [
   ['lib/mark.wgsl', 'return marks_union(max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(left, 1e-6), mark_ground(l, at), cover.grid[l].z);', 'return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(left, 1e-6);'],
@@ -22,6 +30,7 @@ const UNCAP = [
 if (process.env.UNCAP) for (const n of Object.keys(V)) V[n].push(...UNCAP);
 for (const name of todo) {
   const json = programs('wp11c-' + name, dir => V[name].forEach(([f, t, b]) => patch(dir, f, t, b, 'check')));
+  if (process.env.BUILD_ONLY) { console.log('built', name, json.length); continue; }
   const site = 'wp11c-' + name;
   P.site(site, json);
   const { server, url } = await P.serve();
