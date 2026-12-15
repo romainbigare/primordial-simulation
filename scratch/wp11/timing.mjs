@@ -16,7 +16,7 @@ for (const tag of (process.env.BUILDS ?? 'base,new').split(',')) {
   await P.look(page, { x: vx, y: vy, mpp: 5 });
   const w1 = await P.settle(page, 1500000);
   const tFirst = Date.now() - t0;
-  const r = { tag, openMs: tOpen, firstFullScreenMs: tFirst, settled: w1 >= 0, errors: page.errors.slice(0, 5) };
+  const r = { tag, openMs: tOpen, firstFullScreenMs: tFirst, settled: w1 >= 0, unsettled: w1 >= 0 ? null : await page.evaluate(() => window.__ew.map.unsettled()), errors: page.errors.slice(0, 5) };
   const t1 = Date.now();
   await P.step(page, 1);
   await P.look(page, { x: vx, y: vy, mpp: 5 });
@@ -24,8 +24,7 @@ for (const tag of (process.env.BUILDS ?? 'base,new').split(',')) {
   r.kindsChangeMs = Date.now() - t1;
   for (const mpp of [10, 5, 2.5]) {
     await P.look(page, { x: vx, y: vy, mpp });
-    const { png } = await P.shot(page);
-    writeFileSync(`${out}/vid_${mpp}_${tag}.png`, png);
+    try { const { png } = await P.shot(page); writeFileSync(`${out}/vid_${mpp}_${tag}.png`, png); } catch (e) { r['shot' + mpp] = String(e.message).slice(0, 120) + ' unsettled: ' + JSON.stringify(await page.evaluate(() => window.__ew.map.unsettled())); }
   }
   if (tag === 'new') {
     r.ground = await page.evaluate(() => {
