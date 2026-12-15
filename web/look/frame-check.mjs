@@ -27,8 +27,8 @@ export const CHECK = {
   POP_OPEN: 8,
   /** A small pixel changing by more than this between two frames at a still camera is counted (of 255; the device report's limit, device.mjs `POP_MOST`). */
   POP_MOST: 4,
-  /** What a pixel can differ by between two frames of one picture for the 8-bit colour's rounding (of 255). */
-  POP_ROUND: 1,
+  /** What a pixel can differ by between two pictures for the 8-bit colour's rounding, one each (of 255). */
+  POP_ROUND: 2,
   /** What the level read back from the 16-bit float lattice can differ by between two frames, levels: the step of a half float at 8 to 16 (2 ** -7), the levels' range (`FIELD_SUB` levels below the depth shown at most). */
   HALF_STEP: 2 ** -7,
   /** The longest side of the small pictures compared, px (the canvas is halved till it is this or less). */
@@ -180,8 +180,8 @@ export function frameCheck(map, K) {
 
   /** The no-pop measure: the plates the map composes now (its own cells and field, the version shown and, in a fade, the one fading in), made small and read back, against those of the frame before
    * when the camera has not moved. A pixel pops where it changes more than the field's rate allows: the field moves a level in `FOCUS_MS` at most (`STEP_CAP_MS` a frame at most), a pixel is a mix of the plates
-   * of two depths, so it changes by at most the share the level moved times the contrast between the depths it blends. That contrast is read from the same view with every level of the field one up and one down
-   * (the pixel's change to either side), and the bound is that times the least share the frames' time allows, plus what the 8-bit colour and the 16-bit float of the level can lose (`POP_ROUND`, `HALF_STEP`).
+   * of two depths, so its colour lies between those the same view has with every level of the field moved up and down by what the frames' time allows (drawn at once, each frame, with that move: the
+   * pixel's colour is read against the range of the three), plus what the 8-bit colour and the 16-bit float of the level can lose (`POP_ROUND`, `HALF_STEP`).
    * A pair where the field's level fell (a plate lost: it falls at once) is counted apart (`fell`). Where the field is at rest the bound is `POP_MOST` of 255. `most` (of 255) and `over` (pixels over `POP_MOST`) are kept for the record.
    * Called at the end of a frame's draw (`sample`), at every composed frame while `out.pop` is on: each frame's reads are asked at once (a read keeps the picture of its own frame, gpu-webgl2.ts `read`), up to `POP_OPEN` at a time. */
   const popped = { last: null, open: 0, seen: -1, samples: [] };
@@ -194,35 +194,36 @@ export function frameCheck(map, K) {
     const gl = g.back.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, r = rigFor(g, W, H), last = r.plates[r.plates.length - 1], c = st.composed;
     gl.disable(gl.SCISSOR_TEST);
     // (the plates as drawn, not as the beat lights their water: that moves on purpose, `litCells`)
-    const shift = (own, k) => ({ ...own, field: { ...own.field, lattice: { ...own.field.lattice, levels: own.field.lattice.levels.map(x => x + k), stamp: -(2 * own.field.lattice.stamp + (k > 0 ? 1 : 2)) } } });
+    const c0 = popped.last, same = c0 && c0.cam === (sc.cam.s + ',' + sc.cam.ox + ',' + sc.cam.oy + ',' + sc.w + ',' + sc.h) && c > c0.composed;
+    const at = performance.now(), frames = same ? c - c0.composed : 0, allowed = same ? (frames * Math.min((at - c0.at) / frames, STEP_CAP_MS)) / FOCUS_MS + K.HALF_STEP : 0;
+    const shift = (own, k) => ({ ...own, field: { ...own.field, lattice: { ...own.field.lattice, levels: own.field.lattice.levels.map(x => x + k), stamp: -(2 * c + (k > 0 ? 1 : 2)) } } });
     const draw = (into, k) => {
       r.compose.screen(g, st.arrays.colour, k ? shift(shownOf(st, grid, p => st.store.best(p)), k) : shownOf(st, grid, p => st.store.best(p)), sc, 1, into);
       if (v.fading()) r.compose.screen(g, st.arrays.colour, k ? shift(shownOf(st, grid, p => freshSlot(st, grid, p)), k) : shownOf(st, grid, p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), into);
     };
     draw(r.platesWhole, 0);
     halve(gl, r.plates, r.platesWhole.inner.fb, W, H, false);
-    r.shifted.forEach((x, i) => { draw(x.whole, i ? -1 : 1); halve(gl, x.chain, x.whole.inner.fb, W, H, false); });
+    if (same) r.shifted.forEach((x, i) => { draw(x.whole, i ? -allowed : allowed); halve(gl, x.chain, x.whole.inner.fb, W, H, false); });
     popped.open++;
-    const cam = [sc.cam.s, sc.cam.ox, sc.cam.oy, sc.w, sc.h].join(), at = performance.now(), moving = st.sharp.moving(), levels = field.lattice.levels.slice(), dims = field.lattice.cols + 'x' + field.lattice.rows;
-    Promise.all([last, ...r.shifted.map(x => x.chain[x.chain.length - 1])].map(l => g.read(l.tex))).then(([now, up, down]) => {
-      const before = popped.last;
-      if (before && before.cam === cam && before.data.length === now.length && c > before.composed) {
-        const frames = c - before.composed, dt = at - before.at, rate = (frames * Math.min(dt / frames, STEP_CAP_MS)) / FOCUS_MS, allowed = rate + K.HALF_STEP;
-        let fell = before.dims !== dims;
-        if (!fell) for (let i = 0; i < levels.length; i++) if (before.levels[i] - levels[i] > allowed) { fell = true; break; }
-        let most = 0, where = 0, over = 0, rateOver = 0;
-        for (let i = 0; i < now.length; i++) {
-          if (i % 4 === 3) continue;
-          const d = Math.abs(now[i] - before.data[i]), contrast = Math.max(Math.abs(up[i] - now[i]), Math.abs(now[i] - down[i]));
-          if (d > most) { most = d; where = i >> 2; }
-          if (d > K.POP_MOST) over++;
-          if (d > allowed * contrast + K.POP_ROUND) rateOver++;
-        }
-        const w = last.w;
-        popped.samples.push({ t: at, composed: c, frames, dt, rate, most, moving, over, rateOver, fell, x: (where % w) / w, y: Math.floor(where / w) / last.h });
+    const cam = [sc.cam.s, sc.cam.ox, sc.cam.oy, sc.w, sc.h].join(), moving = st.sharp.moving(), levels = field.lattice.levels.slice(), dims = field.lattice.cols + 'x' + field.lattice.rows;
+    const reads = Promise.all([last, ...(same ? r.shifted.map(x => x.chain[x.chain.length - 1]) : [])].map(l => g.read(l.tex)));
+    const whole = Array.from({ length: st.store.size }, (_, i) => st.store.slot(i)).filter(x => x?.whole).map(x => `${x.at.depth},${x.at.x},${x.at.y}`), cells = field.cells.map(x => [x.lx, x.ly, x.top, x.high, x.zoom]), own = { cam, composed: c, at, levels, dims, whole, cells, data: reads.then(x => x[0]) };
+    popped.last = own;
+    reads.then(([now, up, down]) => c0 && same ? c0.data.then(was => {
+      let fell = c0.dims !== dims;
+      if (!fell) for (let i = 0; i < levels.length; i++) if (c0.levels[i] - levels[i] > allowed) { fell = true; break; }
+      const rate = allowed - K.HALF_STEP;
+      let most = 0, where = 0, over = 0, rateOver = 0, worst = { excess: -1 };
+      for (let i = 0; i < now.length; i++) {
+        if (i % 4 === 3) continue;
+        const d = Math.abs(now[i] - was[i]), lo = Math.min(now[i], up[i], down[i]) - K.POP_ROUND, hi = Math.max(now[i], up[i], down[i]) + K.POP_ROUND;
+        if (d > most) { most = d; where = i >> 2; }
+        if (d > K.POP_MOST) over++;
+        if (was[i] < lo || was[i] > hi) { rateOver++; const excess = Math.max(lo - was[i], was[i] - hi); if (excess > worst.excess) worst = { excess, d, now: now[i], up: up[i], down: down[i], was: was[i], i: i >> 2 }; }
       }
-      if (!before || c > before.composed) popped.last = { cam, data: now, composed: c, at, levels, dims };
-    }).finally(() => { popped.open--; });
+      const w = last.w;
+      popped.samples.push({ changed: cells.map((x, i) => [x, c0.cells[i]]).filter(([x, y]) => !y || x.join() !== y.join()).slice(0, 8), landed: whole.filter(k => !c0.whole.includes(k)), lost: c0.whole.filter(k => !whole.includes(k)), t: at, composed: c, frames, dt: at - c0.at, rate, most, moving, over, rateOver, fell, worst: { ...worst, x: (worst.i % w) / w, y: Math.floor(worst.i / w) / last.h }, x: (where % w) / w, y: Math.floor(where / w) / last.h });
+    }) : null).finally(() => { popped.open--; });
   };
 
   /** A plate that became whole is compared with its parent, of the same version (the world's month and generation): the plate halved to its parent's texel
