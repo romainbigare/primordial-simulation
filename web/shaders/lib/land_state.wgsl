@@ -30,9 +30,9 @@ fn gully_drift(spur: f32, fold: f32) -> f32 { return SNOW_FOLD_M * (1.0 - 2.0 * 
 
 // A snow line is ragged: at its margin the snow breaks into drifts in hollows behind knobs, bare knobs first, at every
 // scale from `SNOW_PATCH_M` down to the pixel (ragged.wgsl `ragged`), `SNOW_PATCHY` of the index either way (noise
-// stream `SNOW_NOISE`). The melt moves the cells' share there, so the line where the snow melts with height is as
+// stream `SNOW_NOISE`; season.wgsl). The melt moves the cells' share there, so the line where the snow melts with height is as
 // ragged.
-const SNOW_PATCH_M = 320.0; const SNOW_NOISE = 80;
+const SNOW_NOISE = 80;
 
 // The line of the cells' snow (season.wgsl `snow_line`) past which the snow lies at `at`, seen at `e` m a pixel, whose
 // ground sheds it as `bares` (`snow_bares`), where the cells hold `share` of their ground under snow at the point and

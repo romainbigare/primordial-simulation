@@ -220,11 +220,12 @@ struct CoverOut { @location(0) colour: vec4f, @location(1) motion: vec4f, @locat
   let ground = textureLoad(plate_scratch, texel, 0, 0);
   let water = textureLoad(plate_scratch, texel, 1, 0);
   let a = marks.a;
-  var season = season_top;
-  if (season < 0.0) {
-    let b = season_byte(ground.a);
-    season = select(ground.a, ground_byte(b.line, b.light * (1.0 - a), v.px), b.is == SEASON_IS_GROUND);
+  let rgb = marks.rgb + ground.rgb * (1.0 - a);
+  var colour = vec4f(rgb, season_top);
+  if (season_top < 0.0) {
+    let b = season_byte(ground);
+    colour = select(vec4f(rgb, ground.a), ground_texel(rgb, b.line, b.light * (1.0 - a), v.px), b.is == SEASON_IS_GROUND);
   }
   let at = (v.px - draw.rect.xy) * cover.corner.z;
-  return CoverOut(vec4f(marks.rgb + ground.rgb * (1.0 - a), season), vec4f(water.rgb * (1.0 - a), a + water.a * (1.0 - a)), depth_packed(front_foot - at.y, deepest, front_cover));
+  return CoverOut(colour, vec4f(water.rgb * (1.0 - a), a + water.a * (1.0 - a)), depth_packed(front_foot - at.y, deepest, front_cover));
 }

@@ -93,15 +93,15 @@ fn live_map(v: Varying) -> vec4f {
   // In the Earth view the world fades into the open sea towards its edges, as the page paints the sea beyond them.
   if (styled()) { rgb = mix(255.0 * earth.sea.rgb, rgb, edge_kept(at, earth.place.zw)); }
   // (The plate's alpha holds what the season changes of the texel: season.wgsl.)
-  return vec4f(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)), season_at(v.px, spots));
+  return season_at(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)), v.px, spots);
 }
 
-// What the season changes of the texel at `px` (season.wgsl), in the Earth view on dry ground (no liquid stands over
-// most of it, and no channel's water): where the far field's woody crowns cover most of it, their share; else the line
-// its snow comes at and the snow's light there, shaded as the ground is. Nothing elsewhere.
-fn season_at(px: vec2f, spots: Spots) -> f32 {
+// The texel of colour `rgb` at `px` with what the season changes of it (season.wgsl), in the Earth view on dry ground
+// (no liquid stands over most of it, and no channel's water): where the far field's woody crowns cover most of it, their
+// share; else the line its snow comes at and the snow's light there, shaded as the ground is. Nothing elsewhere.
+fn season_at(rgb: vec3f, px: vec2f, spots: Spots) -> vec4f {
   let p = spots.dry;
-  if (!styled() || p.depth > 0.0 || spots.pool >= 0.5 || spots.share >= 0.5) { return no_season_byte(); }
-  if (p.far >= LEAF_LEAST) { return field_byte(p.far, px); }
-  return ground_byte(p.snow_line, snow_light_at(p) * dry_shade(p.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill), px);
+  if (!styled() || p.depth > 0.0 || spots.pool >= 0.5 || spots.share >= 0.5) { return vec4f(rgb, no_season_byte()); }
+  if (p.far >= LEAF_LEAST) { return vec4f(rgb, field_byte(p.far, px)); }
+  return ground_texel(rgb, p.snow_line, snow_light_at(p) * dry_shade(p.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill), px);
 }

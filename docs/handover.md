@@ -713,9 +713,12 @@ the snow move on gradually and no plate is drawn again for them. Each texel's al
 there: nothing (liquid, which keeps its own frozen cover as its version drew it; the sea; a layer view; a tape's map,
 which lays its own snow), a plant (the kind of its square, by its column in the square's kinds), the far trees' field
 (the share of the ground under their crowns), or dry ground (where in its cell the snow comes, the line of
-`land_state.wgsl` `snow_line_at`, and the light the snow takes there, the marks' shadows on it). The compose reads the 4
-texels about a pixel, lays the month on each, and blends them; the levels in the byte are dithered, and the
-four texels hold the four quarters of a step, so the ground takes their mean. A plant's texel moves, in linear light, by its kind's
+`land_state.wgsl` `snow_line_at`, in the alpha byte, and the light the snow takes there, the marks' shadows on it, in
+the lowest bit of the three colour bytes). The compose reads the 4 texels about a pixel, lays the month on each, and
+blends them. The line is fine enough to lay as it is, so the snow's edge is as fine as the ground it lies on; the light
+and the far trees' share are dithered, the four texels holding the four quarters of a step, and the compose takes their
+mean. The snow's edge is eased over the patches a pixel spans (ragged.wgsl `meet_spread`, as `snow_line_at` lays
+them), so far away a cell's snow thins out as a share, not as specks. A plant's texel moves, in linear light, by its kind's
 colour now less the colour its version drew it in, as much as it is lit against that colour (a leaf of the kind's colour
 becomes the new colour, lit as it was); its crown holds snow as its kind holds it; a
 snow deeper than its kind's height (weighted by members) buries it. The month shown is one blend: from where it stood

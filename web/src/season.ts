@@ -60,7 +60,8 @@ export class Season {
   private ice = new Float32Array(0);
   private temp = new Float32Array(0);
   private melt = 0;
-  private squares = { w: 0, h: 0 };
+  /** The map's squares across and down, and a square's side, m. */
+  private squares = { w: 0, h: 0, m: 0 };
   /** The clock's frame the month shown last turned for (-1: none yet), the clock's share then, the turns so far, and `u` where the fast gear holds it (null: it does not). */
   private turnedFor = -1;
   private shareAt = 0;
@@ -106,7 +107,7 @@ export class Season {
       m[3 * i] = a; m[3 * i + 1] = b; m[3 * i + 2] = v;
     }
     this.melt = land.meltingPoint;
-    this.squares = { w: land.tiles.map.w, h: land.tiles.map.h };
+    this.squares = { w: land.tiles.map.w, h: land.tiles.map.h, m: land.tiles.map.cell_m };
     const end = kinds ? kindsShot(kinds) : null, start = new Float32Array(end ? end.rgb.length : 0), was = this.end;
     if (end) for (let i = 0; i < end.w * end.h; i++) for (let t = 0; t < end.K; t++) {
       const at = i * end.K + t, old = was && was.w === end.w && was.h === end.h ? columnOf(was, i, end.label[at]) : -1;
@@ -121,7 +122,7 @@ export class Season {
    * shown sees them, the snow shown and the month's share; with no season (a tape's map, which lays its own snow) the season is not laid. */
   binds(gpu: Gpu, layer: GpuLayer | null, gen: number, globe: boolean): Draw['binds'] {
     const on = this.turnedFor >= 0, shot = on && layer ? layer.shot(gen) : null, K = shot?.K ?? 0;
-    const u = new Uniforms(2).vec4(this.u(), this.melt, K, on ? 1 : 0).vec4(this.squares.w, this.squares.h, globe ? 1 : 0);
+    const u = new Uniforms(2).vec4(this.u(), this.melt, K, on ? 1 : 0).vec4(this.squares.w, this.squares.h, globe ? 1 : 0, this.squares.m);
     const blank = (this.blank ??= blankOf(gpu));
     return { [BIND.season]: u.buffer, [BIND.seasonKinds]: on && shot ? this.kindsTexture(gpu, gen, shot) : blank, [BIND.seasonSnow]: on ? this.snowTexture(gpu) : blank };
   }
