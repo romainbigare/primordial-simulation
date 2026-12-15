@@ -27,7 +27,7 @@ Kinds:
 - world: the world shown. from: new (made by the page), saved (opened from a snapshot) or tape. meta: its
   seed, size, metres a square, latitudes. asked and page_query: the New world form's settings; the page
   opened with page_query added to its address makes the same new world.
-- state: the date (year), whether the world runs, the gear (0 real time, 1 to 4 shares of the device's most), why the world holds, the layer, the god tool, the view.
+- state: the date (year), whether the world runs, the gear (0 real time, 1 fast), why the world holds, the layer, the god tool, the view.
 - view: the view moved or zoomed. centre_sq and centre_m: the middle of the view; window_sq: x, y, w, h of
   the part of the map in view; px_per_sq; m_per_px; zoom (1 = the map fits); tile: the ground tile at the
   middle at the depth drawn (depth, col, row), and the tiles kept and still to come in view.
@@ -43,7 +43,7 @@ Kinds:
   world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU); world_mb, js_heap_mb;
   live_beats (beats of the live layer a second), path_plan_ms (ms a second of the page's thread spent planning the squares' paths), path_settle_ms
   (ms a second the path workers took for their jobs, wall time), sign_bytes and line_bytes (bytes a second written to the signs' and lines'
-  data textures); gear (0 to 4), held (the reasons the world stands still; empty when it runs), playing, year, probe_wait_ms (how long the
+  data textures); gear (0 real time, 1 fast), held (the reasons the world stands still; empty when it runs), playing, year, probe_wait_ms (how long the
   last probe waited for the world's worker, ms); tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come. A browser does not tell a page its CPU or GPU use: these
   numbers are the nearest it gives.
 - plates (inside perf): what the map's plates did that second. composed (frames composed), composed_gap_ms (the

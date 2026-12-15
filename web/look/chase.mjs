@@ -99,7 +99,7 @@ async function findScene(page, say) {
   throw new Error(`no kill became a scene on open ground in ${MONTHS_MOST} months`);
 }
 
-/** The scene played with the world running at each of the gears `gears` (0 real time, 4 full): the page's clock is put `PACE_BEFORE_S` before the charge and let
+/** The scene played with the world running at each of the gears `gears` (0 real time, 1 fast): the page's clock is put `PACE_BEFORE_S` before the charge and let
  * run, the world is let go and plays, and the camera stays on the hunter `hunter` at `PACE_MPP` m a pixel, so the live layer draws the scene. Every `PACE_LOOK_MS`
  * the key the live layer holds for the hunter's own row (the texels the card plays: speed, pose, the stretch it holds) is read. Returns, for each
  * gear, the months a second the world really ran at, the least and most speed played in the pose Run (m/s), how many looks saw it, how many of

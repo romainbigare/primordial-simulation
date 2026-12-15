@@ -451,7 +451,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    two reads a pixel. A plate that lands moves `r`, not the picture: the screen comes to it in `FOCUS_MS` a level, and no square edge shows. What cannot blend (the trees' depth) reads the plate of the chain nearest the level.
    The plates drawn are those the rank wants (`wants`, `plate-queue.ts`), in the order of their rank, then the stale: a cell whose source is too soft is filled level by level from its source down, and the
    screen comes into focus evenly, not from the middle out. The camera's motion is read: a pan is met by the plates ahead of it, a zoom out by the coarser depths held, a fast zoom out by the level it settles at; a zoom in is not looked ahead (the prediction never asks for detail the screen has not reached).
-3. **The screen shows one version.** A version is a season (the world's frames of the season's first month, or of an event: an edit, a new or opened world, a tape's frame, a flood's course laid in; `Between.epoch`), the look, the scene time its fire stands at and the squares it is of
+3. **The screen shows one version.** A version is a season (the world's frames of the season's first month, or at the fast gear of the one season held of the year, or of an event: an edit, a new or opened world, a tape's frame, a flood's course laid in; `Between.epoch`), the look, the scene time its fire stands at and the squares it is of
    (`map-version.ts`). One begins a season (`YEAR_SEASONS` a year, 4: every three months), not oftener: no keyframes; the months between seasons change the world, not the plates. At every moment every cell of the screen reads plates of the version shown, or the
    nearest ancestor of the version shown, never a plate of another version; while a season fades in, the screen is the blend of exactly two versions (`strays`, `map-season.ts`,
    is 0 at every composed frame). The version shown has its plates in place (`PlateStore`'s index): a plate the view lacks is drawn of it, and the screen comes to it in the field's own time (idea 2), whether the view moves or rests.
@@ -629,15 +629,21 @@ view, so a place keeps its colour after any pan or zoom.
 ### 10.6 Time
 
 A live world always runs: there is no pause. One button in the middle of the bar sets the gear (`web/src/gear.ts`,
-`gear-law.ts`): real time (a year in 120 s), then 25, 50, 75 and 100 % of the device's most. A share is the share of
-its time the world's worker is busy: after a tick that was busy for `t` ms it rests `t (1 - share) / share` ms
-(`worker-pace.ts`), so the rest is true idle time and nothing is measured first; no gear is slower than real time.
+`gear-law.ts`): two gears. **Real time** (a year in 120 s; the map shows the seasons) and **fast** (as fast as the device
+can: the worker steps and never rests, `worker-pace.ts`; the map shows one season of the year, below). No gear is slower than
+real time.
+At the fast gear the map holds the season of the year it showed when the player switched (`Between.keepSeason`, `shownSeason`):
+the switch makes no jump, the version of the map turns once a year, at that season, by the fade of a season, and the colours stay
+in one season. Back at real time the seasons show again from the world's latest, through the version that turns as a season does.
+A tape has the same two gears on the same button: at real time the world's time runs at its real rate (a year in 120 s) and the frame is the last one at or before it, whatever the spacing of the frames; fast it steps
+one frame a turn of the page's clock, as fast as the page draws; the map follows the same season rule (a tape's frame played fast draws the map again only
+where the season shown turns; a frame the player scrubs to always does) (`gear-law.ts` `tapeStep`).
 The worker never waits for the page: it posts a frame only after the page answered the last, and the page answers no
 sooner than twice the time a whole map takes, and never while the view moves or a finger is down (`live.ts`). The world
 holds in three cases (`web/src/gear-hold.ts`): while a stroke of a god tool runs, while a flood's course runs (the date
 waits), and while the picture tool holds it; a hold older than a minute with no finger down is let go by a guard after it
 laid the course and settled the stroke. With a tool in the hand the world runs at real time at most. A tape has a
-timeline with its events and charts of its series, its own play and pause in the time bar, and five speeds on the same
+timeline with its events and charts of its series, its own play and pause in the time bar, and the same two gears on the same
 button. The core steps a month (or several) at a time; the page never jumps to the new frame. `web/src/between.ts` is the
 one clock between two frames of the world: `share` goes from 0 at the frame before to 1 at the latest at an even pace, over
 the time the world takes to the next frame (a month at real time, else the time since the last frame came). It also holds
@@ -648,7 +654,7 @@ is done. The shaders read the same numbers from the live map's uniforms (`lib/be
 
 **The scene clock** (`web/src/scene-clock.ts`) is the time of what an event does after the player's hand: a fire's front and
 the cooling of its embers, a wave's run to the shore, a flood's course, the dead's embers. It is the real clock bent: scene
-seconds a real second by the gear's speed (`SCENE_SPEEDS`: 1, 8, 16, 24, 32). Its anchors are set anew when the gear changes
+seconds a real second by the gear's speed (`SCENE_SPEEDS`: 1, 32). Its anchors are set anew when the gear changes
 and when the page is hidden or seen, so it never goes back or jumps, stands still while the page is hidden, and gives every
 reader at one moment one time. The tool's own moment (the brush, the heat under the finger, a meteor's fall, the flash, the
 shake, the storm cloud) stays on real time. The date waits only while a flood's course runs; a fire burns to its end over

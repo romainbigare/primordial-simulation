@@ -302,10 +302,10 @@ async function anim(out) {
 
 /** The views of a kill's film, m a css px. */
 const CHASE_VIEWS = [0.3, 0.05];
-/** The gears a scene's pace is read at (`--gears`): real time and full. */
-const CHASE_GEARS = [0, 4];
+/** The gears a scene's pace is read at (`--gears`): real time and fast. */
+const CHASE_GEARS = [0, 1];
 
-/** `chase OUT [--views 0.3,0.05] [--gears 0,4]`: on the hunters world, a kill played as a scene on the real clock (web/src/walk/walk-chases.ts) and filmed from the hunter's stalk to its
+/** `chase OUT [--views 0.3,0.05] [--gears 0,1]`: on the hunters world, a kill played as a scene on the real clock (web/src/walk/walk-chases.ts) and filmed from the hunter's stalk to its
  * meal at 0.3 and 0.05 m/px (chase.mjs): `OUT/chase_<mpp>.gif`, `OUT/chase_<mpp>.png`, the frames, and `OUT/chase.json` (how long each part lasts, the
  * fastest body of the scene against its slot's gait). */
 async function chaseCmd(out) {
@@ -336,7 +336,7 @@ async function bodiesCmd(out) {
 /** `bench SCENE.json OUT [--phone yes] [--watch yes]`: the live layer's programs over a still background, no world (bench.mjs). */
 const benchCmd = (scene, out) => bench(scene, out, flags, say);
 
-/** `play OUT [--scenes herds] [--gear 4] [--warm 12] [--frames 12] [--dt 0.5] [--ground yes]`: the animals at a faster gear, filmed as the page plays them (play.mjs). */
+/** `play OUT [--scenes herds] [--gear 1] [--warm 12] [--frames 12] [--dt 0.5] [--ground yes]`: the animals at a faster gear, filmed as the page plays them (play.mjs). */
 async function playCmd(out) {
   flags.scenes ??= 'herds';
   const { set, world, scenes } = setOf();

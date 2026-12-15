@@ -5,8 +5,7 @@
 // changed enough to show (wasm/src/frames.rs `discharge`), where load came into a body of liquid (`plumes`), and the relief
 // once the world built its samples anew (`relief`, with its version `reliefVersion`); it makes no pictures.
 //
-// The world always runs, at the gear the page tells (gear-law.ts, worker-pace.ts): months at the real rate, or as many as fit in
-// a share of the worker's time. It never waits for the page: it posts a frame only once the page answered the last (`shown`),
+// The world always runs, at the gear the page tells (gear-law.ts, worker-pace.ts): months at the real rate, or as many as the device can. It never waits for the page: it posts a frame only once the page answered the last (`shown`),
 // and steps on meanwhile. It stands still in two cases: the page holds it (`hold`: a stroke of a tool, a flood's course, the
 // picture tool), and the page is out of sight (`sight`); then it posts the frame it stands at, and runs on when freed.
 import { edit } from './worker-edits';
@@ -45,7 +44,7 @@ function tick(): void {
     failed(e);
     return;
   }
-  timer = setTimeout(tick, pacer.after(made, performance.now() - t0, GAP_MS));
+  timer = setTimeout(tick, pacer.after(made, GAP_MS));
 }
 
 /** Step on from now if the world runs: its pace is measured anew and no month is owed for the time it stood still. */
@@ -88,7 +87,7 @@ host.onmessage = async e => {
       run.core = (await WebAssembly.instantiate(run.compiled, {})).exports as unknown as Core;
       host.postMessage({ kind: 'ready' }, []);
     } else if ((m.cmd === 'new' || m.cmd === 'open') && run.compiled) await open(m);
-    else if (m.cmd === 'gear') { pacer.set({ rate: m.rate, share: m.share }, performance.now()); resume(); }
+    else if (m.cmd === 'gear') { pacer.set({ rate: m.rate, fast: m.fast }, performance.now()); resume(); }
     else if (m.cmd === 'hold') hold(m.on);
     else if (m.cmd === 'sight') { unseen = m.on; resume(); }
     else if (run.stopped && m.cmd !== 'shown') host.postMessage({ kind: 'error', text: run.stopped }, []);

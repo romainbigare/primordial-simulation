@@ -16,7 +16,7 @@ const make = () => {
 test('a gear has a speed of events, rising with it, 1 at real time', () => {
   assert.equal(law.SCENE_SPEEDS.length, law.GEARS.length);
   assert.equal(law.SCENE_SPEEDS[0], 1);
-  assert.deepEqual(law.SCENE_SPEEDS, [1, 8, 16, 24, 32]);
+  assert.deepEqual(law.SCENE_SPEEDS, [1, 32]);
 });
 
 test('the scene clock runs at the speed set and never goes back', () => {

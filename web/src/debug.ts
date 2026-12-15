@@ -29,7 +29,7 @@ export interface DebugPage extends PlateSource {
   playing(): boolean;
   /** Whether the page is not yet to be used: the loading screen is up, or a new world grows behind it. */
   busy(): boolean;
-  /** The least months of the world a second at any gear, and the gear set (0..4), and why the world holds ('': it does not). */
+  /** The least months of the world a second at any gear, and the gear set (0 real time, 1 fast), and why the world holds ('': it does not). */
   least(): number;
   gear(): number;
   held(): string;
