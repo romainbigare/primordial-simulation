@@ -19,13 +19,14 @@ const V = {
 // GROUP=2: the same, with the box's width replaced by the kind's density on the rest and, as the fraction of the code over 4, in the strips.
 // GROUP=3: the code is `((square * 16 + kind) * 4 + group) * 8 + k`, the ground column is the sum of the chances of all kinds and groups of the mark's square, and the box's width is the chance of the mark's own group:
 // for the check of the placed mix against the chance weights (scratch/wp11/mix.py).
+// GROUP=4: as 3, with the chance in the height column replaced by the plant's `dense` (models.wgsl `ModelFit`), for the bands of dense (scratch/wp11/dense.py).
 const GROUP_MODE = Number(process.env.GROUP ?? 0);
 if (GROUP_MODE) {
   const sqv = 'vec2i(sq % i32(land.map.y), sq / i32(land.map.y))';
   const dense = GROUP_MODE === 2;
-  const x4 = GROUP_MODE === 3 ? `abs(kind(chance_plane(l, kind_at), ${sqv}))[group_at]` : dense ? `kind(rest_plane(kind_at / 4), ${sqv})[kind_at % 4]` : 'fit.w';
-  const z = GROUP_MODE === 3 ? `f32(((sq * 16 + kind_at) * 4 + group_at) * 8 + i32(fit.k))` : `f32((kind_at * 4 + group_at) * 8 + i32(fit.k))` + (dense ? ` + kind(strips_plane(kind_at / 4), ${sqv})[kind_at % 4] / 4.0` : '');
-  const w = GROUP_MODE === 3 ? 'chance_all' : `group_ground(l, ${sqv}, kind_at, group_at)`;
+  const x4 = GROUP_MODE === 4 ? `fit.dense` : GROUP_MODE === 3 ? `abs(kind(chance_plane(l, kind_at), ${sqv}))[group_at]` : dense ? `kind(rest_plane(kind_at / 4), ${sqv})[kind_at % 4]` : 'fit.w';
+  const z = GROUP_MODE >= 3 ? `f32(((sq * 16 + kind_at) * 4 + group_at) * 8 + i32(fit.k))` : `f32((kind_at * 4 + group_at) * 8 + i32(fit.k))` + (dense ? ` + kind(strips_plane(kind_at / 4), ${sqv})[kind_at % 4] / 4.0` : '');
+  const w = GROUP_MODE >= 3 ? 'chance_all' : `group_ground(l, ${sqv}, kind_at, group_at)`;
   V.ga = [['trees_query.wgsl', '  var x = vec4f(f32(one.fit.s + 1), one.q.at.x, one.q.at.y, one.fit.h / STAND);\n  var y = vec4f(one.fit.w, one.q.rgb);', `  if (slot > 0) { return none; }
   let foot = cover.corner.xy + mark_foot(l, k);
   let packed = i32(m.code - 1u);
