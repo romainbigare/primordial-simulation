@@ -1,0 +1,13 @@
+making world season at 11.583333333333334: cargo run --profile fast -q -p cli -- run --seed 1 --size 12 --band 40,68 --roster --years 12 --frames-every 1000 --snapshots-at 11.583333333333334 --out /home/user/primordial-simulation/out/look/worlds/season-v223-9ad4a0f90db2
+  made in 3 s
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+13:53:27 world worlds/season-v223-9ad4a0f90db2/snap_00011_07.bin.gz { cellM: 2000, w: 12, h: 12, renderer: 'WebKit WebGL' }
+file:///home/user/primordial-simulation/web/look/season.mjs:162
+    if (k > 20000) throw new Error('the world did not open');
+                         ^
+
+Error: the world did not open
+    at fresh (file:///home/user/primordial-simulation/web/look/season.mjs:162:26)
+    at async file:///home/user/primordial-simulation/web/look/season.mjs:219:18
+
+Node.js v22.23.5
