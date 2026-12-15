@@ -28,6 +28,7 @@ mod wetness;
 pub use bends::{FLOOD, STATION_EXP};
 pub use channels::{held_flow, Law, ALONG_WRAP_M, LINE_GROW, LINE_MOST, LINE_PX, SHOW_M, STEP_MOST, TYPICAL_RUNOFF};
 pub use half::{half, unhalf};
+pub use segment::LIST_ROWS;
 pub use valley::{VALLEY_FROM, VALLEY_M};
 
 use pcore::space::network::NONE;
@@ -330,18 +331,18 @@ impl Ground {
     }
 
     /// The tile of `depth` at column `tx` and row `ty` of tiles, `TILE` + 2 `GUTTER` texels a side row by row from its
-    /// north-west corner, as 16-bit floats in three planes. The first, four a texel: the terrain's mean height over the
+    /// north-west corner, as 16-bit floats in four planes. The first, four a texel: the terrain's mean height over the
     /// texel, m, as the sum of two (the nearest 16-bit float to it, and what it lacks); the wetness index of the place
     /// (`wetness::field`); and the distance to the line of the channel it keeps, m, signed by the side
-    /// (`channels::Field`; 60,000 where none reaches it). The second, eight a texel (two texels of a texture): that channel's sample, as its
+    /// (`channels::Field`; 60,000 where none reaches it). The second, four a texel: that channel's sample, as its
     /// step from the sample that holds the texel's centre (`channels::code`; 0 for none), and one more than the pond
     /// whose liquid may stand on the texel (`shore::Shore::drawn`; 0 for none), whole numbers a 16-bit float holds
     /// exactly up to `PONDS_EXACT`; and of
     /// the nearest point of that channel's line, how far along the channel it lies, m, modulo `ALONG_WRAP_M`, and the
-    /// distance to the nearest channel's line without its bends, m, signed by the side (60,000 where none reaches it); and the piece of that
-    /// channel's line the first plane's distance is to, its two points, m from the texel's centre (`segment::stored`).
+    /// distance to the nearest channel's line without its bends, m, signed by the side (60,000 where none reaches it).
     /// The third, two a texel: the sample of the nearest line of another channel (`channels::Field::other`), as the
-    /// second plane's, and the distance to it, m (60,000 for none). Texels off the map are those of its edge.
+    /// second plane's, and the distance to it, m (60,000 for none). The fourth, the pieces of the lines the first plane's distances are to
+    /// (`segment::pack`): the texels' places in a list, then the list, whole rows under the second plane's. Texels off the map are those of its edge.
     pub fn tile(&self, depth: u8, tx: i64, ty: i64) -> Vec<u16> {
         assert!(self.depths().contains(&depth), "a tile of a depth the ground is drawn at");
         let side = TILE + 2 * GUTTER;
@@ -389,30 +390,34 @@ impl Ground {
         let at = |p: usize| {
             (clamp(x0 + (p % side) as i64, across) - win[0]) as usize + (clamp(y0 + (p / side) as i64, down) - win[1]) as usize * wide
         };
-        let mut out = Vec::with_capacity(14 * side * side);
+        let mut out = Vec::with_capacity(11 * side * side + 4 * side * segment::rows(side, 0));
         for i in (0..side * side).map(at) {
             let hi = half(heights[i] as f32);
             out.extend([hi, half((heights[i] - unhalf(hi) as f64) as f32), half(twi[i] as f32), half(near.dist[i] as f32)]);
         }
-        let (metres, texel_m) = (self.map.length(SAMPLE_DEPTH), k * self.map.length(SAMPLE_DEPTH));
         for i in (0..side * side).map(at) {
             let pond = ponds[i];
             let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
             let along = near.along[i].rem_euclid(ALONG_WRAP_M);
-            let centre = [(texel[0] as f64 + 0.5) * k, (texel[1] as f64 + 0.5) * k];
-            let piece = if near.sample[i] == NONE { [0.0; 4] } else { segment::stored(near.seg[i], centre, metres, near.dist[i], texel_m) };
             out.extend([
                 half(channels::code(&self.samples, texel, k, near.sample[i]) as f32),
                 half(pond),
                 half(along as f32),
                 half(near.calm[i] as f32),
             ]);
-            out.extend(piece.map(|v| half(v as f32)));
         }
         for i in (0..side * side).map(at) {
             let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
             out.extend([half(channels::code(&self.samples, texel, k, near.other[i]) as f32), half(near.other_dist[i] as f32)]);
         }
+        let held = (0..side * side).map(at).map(|i| {
+            if near.sample[i] == NONE || near.dist[i].abs() >= channels::NO_CHANNEL_M {
+                None
+            } else {
+                Some(near.seg[i])
+            }
+        });
+        out.extend(segment::pack(side, held, k, [x0, y0]));
         out
     }
 

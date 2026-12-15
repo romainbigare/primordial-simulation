@@ -30,7 +30,7 @@ fn finest(metres: f64) -> u8 {
 }
 
 /// The numbers of a texel in a tile's second plane.
-const SECOND: usize = 8;
+const SECOND: usize = 4;
 
 /// Texels this many samples a side: fine enough to draw the bends of the larger channels.
 const TEXEL_SAMPLES: f64 = 1.0 / 128.0;

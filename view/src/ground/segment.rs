@@ -1,72 +1,139 @@
-//! The piece of a channel's line a texel holds its distance to, as a tile stores it: the points of the piece, m from the
-//! texel's centre. A shell measures a point of the texel (and of the texels about it) against that piece, so the
-//! distance it reads is the distance to the one line at the point itself, not a blend of distances taken at texel
-//! centres (`web/shaders/lib/land_tile.wgsl` `segment_sd`).
+//! The pieces of the channels' lines a tile holds, as it stores them for a shell: a list of the pieces its texels hold their distances
+//! to, and for each texel the place of its piece in the list. A shell measures a point (and the four texels about it) against those
+//! pieces, so the distance it reads is the distance to the one line at the point itself, not a blend of distances taken at texel
+//! centres (`web/shaders/lib/land_tile.wgsl` `line_at`). A piece is held once however many texels hold it.
+//!
+//! The tile's second plane has `side / 4 + LIST_ROWS` rows more under its texels (the areas' texture, four 16-bit numbers a texel, `side`
+//! texels a row): first the places of the texels, four to a texel, row by row, then the list. A place is 0 for no piece, else one more than
+//! the piece's place in the list, written as the bits of a normal 16-bit float (`index_bits`: a card reads those back exactly, and a
+//! float read as one is a plain 32-bit number that the shell finds the bits of). A piece is two texels of the list: its two points, in
+//! texels from the tile's first texel (the gutter's), each number the sum of two 16-bit floats (the nearest, and what it lacks).
 
-/// A piece is kept as far from the texel's centre as a point of the texel's four corners' neighbourhood may find its
-/// nearest point on it: its own distance and this many texels more (a point lies within a texel's diagonal of the
-/// centres of the four texels it blends; its nearest point on the piece within that and its distance of its own).
-const KEEP_TEXELS: f64 = 2.0;
+use super::half::{half, unhalf};
 
-/// The piece `seg` (samples) of a line, as the texel with centre `centre` (samples, a sample `metres` m) that holds it
-/// at the signed distance `dist` m, `texel` m wide, stores it: its two points, m from the centre, the piece cut to the
-/// disc of `KEEP_TEXELS` and the distance about the centre (a long piece's far end would not keep its precision in a
-/// 16-bit float; nothing it cuts off is nearest to a point the texel serves).
-pub(super) fn stored(seg: [[f64; 2]; 2], centre: [f64; 2], metres: f64, dist: f64, texel: f64) -> [f64; 4] {
-    let to = |p: [f64; 2]| [(p[0] - centre[0]) * metres, (p[1] - centre[1]) * metres];
-    let (a, b) = (to(seg[0]), to(seg[1]));
-    let (d, r) = ([b[0] - a[0], b[1] - a[1]], dist.abs() + KEEP_TEXELS * texel);
-    let (qa, qb, qc) = (d[0] * d[0] + d[1] * d[1], a[0] * d[0] + a[1] * d[1], a[0] * a[0] + a[1] * a[1] - r * r);
-    let disc = qb * qb - qa * qc;
-    if qa <= 0.0 || disc < 0.0 {
-        return [a[0], a[1], b[0], b[1]];
+/// The rows of the list of pieces a tile holds under its places, texels a row: a piece takes two texels, so a tile holds `LIST_ROWS` x `side` / 2
+/// pieces at most; the pieces of the most a tile reads from a world (about 4,000 on the 32-square island) with room for a denser one. A piece
+/// past it is not held, and the texels that would hold it hold none.
+pub const LIST_ROWS: usize = 64;
+
+/// The bits of a normal 16-bit float, 0x0400 and up, that name the piece `i` of the list (0-based).
+const FIRST_BITS: u16 = 0x0400;
+
+/// How a texel names the piece `i` (0-based) of the list: 0 is for none.
+pub(super) fn index_bits(i: usize) -> u16 {
+    FIRST_BITS + i as u16
+}
+
+/// The rows a tile's pieces take under its texels, whole rows: the places of the texels, four to a texel, and the list.
+pub(super) fn rows(side: usize, pieces: usize) -> usize {
+    side / 4 + (2 * pieces).div_ceil(side)
+}
+
+/// The places of the texels `held` of a tile `side` texels across (a texel's piece, its two points in samples, or none) and the list of
+/// the pieces they hold, as the tile stores them below its second plane (`rows`): the points are taken to texels (`k` samples each) from the
+/// tile's first texel, at `corner` texels of its depth's grid. A piece past `LIST_ROWS` is held by none.
+pub(super) fn pack(side: usize, held: impl Iterator<Item = Option<[[f64; 2]; 2]>>, k: f64, corner: [i64; 2]) -> Vec<u16> {
+    assert!(side.is_multiple_of(4), "a tile's side is a whole number of texels of four places");
+    let room = LIST_ROWS * side / 2;
+    let mut at = std::collections::HashMap::new();
+    let mut list: Vec<[u64; 4]> = Vec::new();
+    let mut points: Vec<[f64; 4]> = Vec::new();
+    let mut out: Vec<u16> = held
+        .map(|seg| {
+            let Some(seg) = seg else { return 0 };
+            let to = |p: [f64; 2]| [p[0] / k - corner[0] as f64, p[1] / k - corner[1] as f64];
+            let (a, b) = (to(seg[0]), to(seg[1]));
+            let key = [a[0].to_bits(), a[1].to_bits(), b[0].to_bits(), b[1].to_bits()];
+            let next = list.len();
+            let i = *at.entry(key).or_insert_with(|| {
+                list.push(key);
+                points.push([a[0], a[1], b[0], b[1]]);
+                next
+            });
+            if i < room {
+                index_bits(i)
+            } else {
+                0
+            }
+        })
+        .collect();
+    for p in points.iter().take(room) {
+        for v in p {
+            let hi = half(*v as f32);
+            out.extend([hi, half((*v - unhalf(hi) as f64) as f32)]);
+        }
     }
-    let (t0, t1) = (((-qb - disc.sqrt()) / qa).clamp(0.0, 1.0), ((-qb + disc.sqrt()) / qa).clamp(0.0, 1.0));
-    [a[0] + t0 * d[0], a[1] + t0 * d[1], a[0] + t1 * d[0], a[1] + t1 * d[1]]
+    // Pad to whole rows.
+    out.resize(4 * side * rows(side, points.len().min(room)), 0);
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ground::channels::to_segment;
-    use crate::ground::half::{half, unhalf};
 
-    /// The distance of the point `p` (m from the centre) to the piece `s` as stored, m, and the side.
-    fn read(s: [f64; 4], p: [f64; 2]) -> (f64, f64) {
-        let (side, d2, _) = to_segment(p, [s[0], s[1]], [s[2], s[3]]);
-        (side, d2.sqrt())
+    /// The piece a texel names, read back from what `pack` makes (the way a shell reads it): its two points, texels from the tile's corner.
+    fn read(out: &[u16], side: usize, texel: usize) -> Option<[f64; 4]> {
+        let bits = out[texel];
+        if bits == 0 {
+            return None;
+        }
+        let at = side * side + 8 * (bits - FIRST_BITS) as usize;
+        let v = |j: usize| unhalf(out[at + 2 * j]) as f64 + unhalf(out[at + 2 * j + 1]) as f64;
+        Some([v(0), v(1), v(2), v(3)])
     }
 
-    /// A piece cut to the disc a texel's points can find their nearest point in keeps the distance of every point of the
-    /// texel to the piece, and its side, to what a 16-bit float holds (0.05 m) of its points, for the texels of the
-    /// coarsest ground a plant reads (7.8125 m) and finer, and a piece of a sample's length (a long one has the far end the most to lose).
+    /// A tile holds a piece once however many texels hold it, names it back as it was put to what a texel's width shows of it (under a thousandth), and
+    /// holds none past its room: the texels that would name them name none.
     #[test]
-    fn a_piece_cut_to_the_texels_reach_keeps_the_distance_of_its_points() {
-        let metres = 125.0;
+    fn a_tile_holds_each_piece_once_and_names_it_back() {
+        let side = 12;
+        let (k, corner) = (0.5, [40_000, 70_000]);
+        let seg = |i: usize| {
+            [
+                [(corner[0] as f64 + 3.0 + i as f64 * 0.01) * k, (corner[1] as f64 + 5.0) * k],
+                [(corner[0] as f64 + 9.25) * k, (corner[1] as f64 + 1.5 + i as f64) * k],
+            ]
+        };
+        let held: Vec<Option<[[f64; 2]; 2]>> = (0..side * side).map(|t| if t % 3 == 0 { None } else { Some(seg(t % 4)) }).collect();
+        let out = pack(side, held.iter().copied(), k, corner);
+        assert_eq!(out.len(), 4 * side * rows(side, 4));
         let mut worst = 0f64;
-        for texel in [0.98, 1.95, 3.9, 7.8125] {
-            for (dist, angle) in [(0.3, 0.2), (2.0, 1.1), (9.0, 2.5), (30.0, 4.0), (60.0, 5.5)] {
-                let n = [f64::cos(angle), f64::sin(angle)];
-                // A piece of two samples' length running across the direction to its nearest point, which lies `dist` from the centre.
-                let (c, a, b) = (
-                    [4.0, 5.0],
-                    [n[0] * dist + n[1] * 125.0, n[1] * dist - n[0] * 125.0],
-                    [n[0] * dist - n[1] * 125.0, n[1] * dist + n[0] * 125.0],
-                );
-                let seg = [[c[0] + a[0] / metres, c[1] + a[1] / metres], [c[0] + b[0] / metres, c[1] + b[1] / metres]];
-                let held = stored(seg, c, metres, dist, texel);
-                let held = held.map(|v| unhalf(half(v as f32)) as f64);
-                for i in 0..9 {
-                    for j in 0..9 {
-                        let p = [(i as f64 - 4.0) * texel * 0.18, (j as f64 - 4.0) * texel * 0.18];
-                        let (side, d2, _) = to_segment(p, a, b);
-                        let (held_side, held_d) = read(held, p);
-                        worst = worst.max((held_d - d2.sqrt()).abs());
-                        assert_eq!(side, held_side, "texel {texel}, distance {dist}: the side");
-                    }
+        for (t, h) in held.iter().enumerate() {
+            match (h, read(&out, side, t)) {
+                (None, None) => {}
+                (Some(s), Some(r)) => {
+                    let want = [
+                        s[0][0] / k - corner[0] as f64,
+                        s[0][1] / k - corner[1] as f64,
+                        s[1][0] / k - corner[0] as f64,
+                        s[1][1] / k - corner[1] as f64,
+                    ];
+                    worst = want.iter().zip(&r).map(|(a, b)| (a - b).abs()).fold(worst, f64::max);
                 }
+                _ => panic!("texel {t}: a piece named or lost"),
             }
         }
-        assert!(worst < 0.05, "a point of a texel lies {worst} m from where the piece it holds puts it");
+        assert!(worst < 1e-3, "a point is {worst} texels from where it was put");
+        // The list holds each of the four pieces once.
+        let named: std::collections::HashSet<u16> = out[..side * side].iter().copied().filter(|b| *b != 0).collect();
+        assert_eq!(named.len(), 4);
+        // Past its room: none is named, whatever the count.
+        let wide = 64;
+        let many = (0..wide * wide).map(|t| Some([[t as f64, 0.0], [t as f64, 1.0]]));
+        let full = pack(wide, many, 1.0, [0, 0]);
+        let named = full[..wide * wide].iter().filter(|b| **b != 0).count();
+        assert_eq!(named, LIST_ROWS * wide / 2);
+        assert_eq!(full.len(), 4 * wide * rows(wide, LIST_ROWS * wide / 2));
+    }
+
+    /// Every name of a piece is a normal 16-bit float, so a card reads its bits back as they were written.
+    #[test]
+    fn a_name_is_a_normal_float() {
+        for i in [0, 1, 4095, 8191, 30_000] {
+            let v = unhalf(index_bits(i));
+            assert!(v.is_normal() && v > 0.0, "the name of piece {i} reads as {v}");
+            assert_eq!(((v.to_bits() >> 13) - (112 << 10)) as usize - FIRST_BITS as usize, i);
+        }
     }
 }

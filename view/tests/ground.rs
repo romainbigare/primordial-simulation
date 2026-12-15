@@ -24,9 +24,12 @@ fn ground() -> (Ground, std::ops::RangeInclusive<u8>) {
 /// and the spline through the samples reaches 2 more).
 const SHORE_SAMPLES: i64 = 4;
 
-/// The numbers of a texel of a tile's first plane, and of its second (code, pond, place along, calm distance, then the two points of the line's piece).
+/// The numbers of a texel of a tile's first plane, and of its second (code, pond, place along, calm distance).
 const TEXEL: usize = 4;
-const SECOND: usize = 8;
+const SECOND: usize = 4;
+/// The numbers of a texel in a tile's third plane, and where the pieces of line begin (the places of the texels, then the list).
+const THIRD: usize = 2;
+const PIECES: usize = SIDE * SIDE * (TEXEL + SECOND + THIRD);
 
 /// The texel at column `x` and row `y` of tile `t`, counted from its own corner (inside the gutter): its height, m (the
 /// sum of its first two numbers), and its other numbers.
@@ -252,28 +255,29 @@ fn a_ground_made_from_parts_draws_as_the_world() {
 
 /// The channel's line at a point of a texel as the shell reads it (`land_tile.wgsl` `segment_sd`): of the four texels
 /// whose centres a point lies among, the least distance to the piece of line each stores, signed by the side.
-fn read_line(t: &[u16], texel_m: f64, p: [f64; 2], corner: [i64; 2]) -> Option<f64> {
+fn read_line(t: &[u16], texel_m: f64, p: [f64; 2], corner: [i64; 2], n: i64) -> Option<f64> {
     let u = [p[0] / texel_m - 0.5, p[1] / texel_m - 0.5];
+    let first = |v: f64| if n % 2 == 1 { v.round() as i64 - n / 2 } else { v.floor() as i64 - (n - 2) / 2 };
+    // The point in texels from the tile's first texel, the gutter's, as the pieces are.
+    let at = [p[0] / texel_m - (corner[0] - GUTTER as i64) as f64, p[1] / texel_m - (corner[1] - GUTTER as i64) as f64];
     let mut best: Option<f64> = None;
-    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-        let (cx, cy) = (u[0].floor() as i64 + dx - corner[0], u[1].floor() as i64 + dy - corner[1]);
+    for (dx, dy) in (0..n).flat_map(|y| (0..n).map(move |x| (x, y))) {
+        let (cx, cy) = (first(u[0]) + dx - corner[0], first(u[1]) + dy - corner[1]);
         if !(-(GUTTER as i64)..(TILE + GUTTER) as i64).contains(&cx) || !(-(GUTTER as i64)..(TILE + GUTTER) as i64).contains(&cy) {
             continue;
         }
-        let (x, y) = (cx as usize, cy as usize);
-        let base = SIDE * SIDE * TEXEL + SECOND * ((y + GUTTER) * SIDE + x + GUTTER);
-        if at(t, x, y, 3).abs() > 5.0e4 {
+        let bits = t[PIECES + ((cy + GUTTER as i64) as usize) * SIDE + (cx + GUTTER as i64) as usize] as usize;
+        if bits == 0 {
             continue;
         }
-        let s: Vec<f64> = (4..8).map(|k| unhalf(t[base + k]) as f64).collect();
-        let c = [(cx + corner[0]) as f64 + 0.5, (cy + corner[1]) as f64 + 0.5];
-        let q = [p[0] - c[0] * texel_m - s[0], p[1] - c[1] * texel_m - s[1]];
-        let d = [s[2] - s[0], s[3] - s[1]];
+        let base = PIECES + SIDE * SIDE + 8 * (bits - 0x400);
+        let s: Vec<f64> = (0..4).map(|j| unhalf(t[base + 2 * j]) as f64 + unhalf(t[base + 2 * j + 1]) as f64).collect();
+        let (q, d) = ([at[0] - s[0], at[1] - s[1]], [s[2] - s[0], s[3] - s[1]]);
         let len = d[0] * d[0] + d[1] * d[1];
         let w = if len > 0.0 { ((q[0] * d[0] + q[1] * d[1]) / len).clamp(0.0, 1.0) } else { 0.0 };
         let (rx, ry) = (q[0] - w * d[0], q[1] - w * d[1]);
         let side = if d[0] * q[1] - d[1] * q[0] >= 0.0 { 1.0 } else { -1.0 };
-        let sd = side * rx.hypot(ry);
+        let sd = side * rx.hypot(ry) * texel_m;
         if best.is_none_or(|b| sd.abs() < b.abs()) {
             best = Some(sd);
         }
@@ -312,7 +316,7 @@ fn a_coarse_tile_reads_the_one_line_as_the_finest_does() {
                 let tile = fines.entry(key).or_insert_with(|| g.tile(fine_depth, key.0, key.1));
                 let exact = at(tile, gx.rem_euclid(TILE as i64) as usize, gy.rem_euclid(TILE as i64) as usize, 3) as f64;
                 let p = [(gx as f64 + 0.5) * fine_m, (gy as f64 + 0.5) * fine_m];
-                if let Some(read) = read_line(&coarse, coarse_m, p, [tx * TILE as i64, ty * TILE as i64]).filter(|_| exact.abs() < 6.0) {
+                if let Some(read) = read_line(&coarse, coarse_m, p, [tx * TILE as i64, ty * TILE as i64], 2).filter(|_| exact.abs() < 6.0) {
                     errs.push(read.abs() - exact.abs());
                     for (i, w) in [0.5, 1.0, 2.0, 4.0].into_iter().enumerate() {
                         if exact.abs() < w {

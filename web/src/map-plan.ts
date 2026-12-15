@@ -33,7 +33,7 @@ export function screenOf(st: MapState, g: Grid): Screen {
 /** The metres a tape's map reads the plates' grid by: a map has no ground tiles, so its plates are of a grid whose coarsest depth
  * holds the whole map (a side of the next power of two of its squares). */
 function tapeMeta(w: number, h: number): TileMeta {
-  return { size: 2 ** Math.ceil(Math.log2(Math.max(w, h, 1))), gutter: 0, depths: [0, 0], step_most: 0, along_wrap: 0, row: 0, kind_row: 0, place_row: 0, dead_row: 0, walls: [0, 0, 0] };
+  return { size: 2 ** Math.ceil(Math.log2(Math.max(w, h, 1))), gutter: 0, list_rows: 0, depths: [0, 0], step_most: 0, along_wrap: 0, row: 0, kind_row: 0, place_row: 0, dead_row: 0, walls: [0, 0, 0] };
 }
 
 /** The plates' grid of the map held (its live map's ground, else its squares' own), made anew with the world: the plates drawn,

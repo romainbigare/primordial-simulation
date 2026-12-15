@@ -3,7 +3,7 @@
 // written as they change. The page keeps no copy of a tile.
 import { Gpu, Texture } from './gpu';
 import { BOOK, spend } from './cost';
-import { Kept, MOST_TILES, Page, PLANE_A, PLANE_B, PLANE_C, TileMeta } from './ground-types';
+import { Kept, MOST_TILES, Page, PLANE_A, PLANE_B, PLANE_C, TileMeta, pieceRows, piecesHeld } from './ground-types';
 
 /** Pages (shapes of page) kept on the GPU at most, each its own texture: the pages of a draw are not all one size. */
 const PAGE_SHAPES = 8;
@@ -69,7 +69,7 @@ export class TileUpload {
   private make(gpu: Gpu): void {
     const side = this.meta.size + 2 * this.meta.gutter;
     this.atlas ??= gpu.texture('tiles', side, side, 'rgba16float', MOST_TILES);
-    this.areas ??= gpu.texture('tiles', 2 * side, side, 'rgba16float', MOST_TILES);
+    this.areas ??= gpu.texture('tiles', side, side + pieceRows(side, this.meta.list_rows), 'rgba16float', MOST_TILES);
     this.others ??= gpu.texture('tiles', side, side, 'rg16float', MOST_TILES);
     this.tilesTex ??= gpu.texture('tiles', MOST_TILES, 2, 'rgba32float');
   }
@@ -88,8 +88,10 @@ export class TileUpload {
     if (!c) return 0;
     this.make(gpu);
     this.noteFirst(c.layer);
-    const side = this.meta.size + 2 * this.meta.gutter, planes = [[this.atlas!, 0, PLANE_A, 1], [this.areas!, PLANE_A, PLANE_B, 2], [this.others!, PLANE_A + PLANE_B, PLANE_C, 1]] as const;
-    for (const [t, first, width, wide] of planes) gpu.writeBox(t, c.data.subarray(first * side * side, (first + width) * side * side), [0, 0, wide * side, side], 0, c.layer);
+    const side = this.meta.size + 2 * this.meta.gutter, planes = [[this.atlas!, 0, PLANE_A], [this.areas!, PLANE_A, PLANE_B], [this.others!, PLANE_A + PLANE_B, PLANE_C]] as const;
+    for (const [t, first, width] of planes) gpu.writeBox(t, c.data.subarray(first * side * side, (first + width) * side * side), [0, 0, side, side], 0, c.layer);
+    // The pieces of line the tile holds, under the second plane (whole rows).
+    gpu.writeBox(this.areas!, c.data.subarray((PLANE_A + PLANE_B + PLANE_C) * side * side), [0, side, side, piecesHeld(c.data.length, side)], 0, c.layer);
     this.written++;
     this.sendNumbers(gpu);
     return c.data.byteLength;
