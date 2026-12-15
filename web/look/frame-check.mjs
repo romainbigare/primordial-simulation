@@ -208,7 +208,7 @@ export function frameCheck(map, K) {
     const cam = [sc.cam.s, sc.cam.ox, sc.cam.oy, sc.w, sc.h].join(), moving = st.sharp.moving(), levels = field.lattice.levels.slice(), dims = field.lattice.cols + 'x' + field.lattice.rows;
     const reads = Promise.all([last, ...(same ? r.shifted.map(x => x.chain[x.chain.length - 1]) : [])].map(l => g.read(l.tex)));
     const cols = field.lattice.cols, span = x => { let lo = Infinity, hi = -Infinity; for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { const v = Math.min(levels[(x.ly + j) * cols + x.lx + i], x.zoom); lo = Math.min(lo, v); hi = Math.max(hi, v); } return `${lo.toFixed(2)}..${hi.toFixed(2)}`; };
-    const whole = Array.from({ length: st.store.size }, (_, i) => st.store.slot(i)).filter(x => x?.whole).map(x => `${x.at.depth},${x.at.x},${x.at.y}`), cells = shownOf(st, grid, p => st.store.best(p)).cells.map(x => [x.lx, x.ly, x.top, x.high, span(x), x.chain.map(l => (l.at ? `${l.at.depth},${l.at.x},${l.at.y}@${l.slot}` : '-')).join(' ')]), own = { cam, composed: c, at, levels, dims, whole, cells, data: reads.then(x => x[0]) };
+    const whole = Array.from({ length: st.store.size }, (_, i) => st.store.slot(i)).filter(x => x?.whole).map(x => `${x.at.depth},${x.at.x},${x.at.y}v${x.version}`), cells = shownOf(st, grid, p => st.store.best(p)).cells.map(x => [x.lx, x.ly, x.top, x.high, span(x), x.chain.map(l => (l.at ? `${l.at.depth},${l.at.x},${l.at.y}@${l.slot}` : '-')).join(' ')]), own = { cam, composed: c, at, levels, dims, whole, cells, data: reads.then(x => x[0]) };
     popped.last = own;
     reads.then(([now, up, down]) => c0 && same ? c0.data.then(was => {
       let fell = c0.dims !== dims;
@@ -223,7 +223,7 @@ export function frameCheck(map, K) {
         if (was[i] < lo || was[i] > hi) { rateOver++; const excess = Math.max(lo - was[i], was[i] - hi); if (excess > worst.excess) worst = { excess, d, now: now[i], up: up[i], down: down[i], was: was[i], i: i >> 2 }; }
       }
       const w = last.w;
-      popped.samples.push({ changed: cells.map((x, i) => [x, c0.cells[i]]).filter(([x, y]) => !y || x[2] !== y[2] || x[5] !== y[5]).slice(0, 8), landed: whole.filter(k => !c0.whole.includes(k)), lost: c0.whole.filter(k => !whole.includes(k)), t: at, composed: c, frames, dt: at - c0.at, rate, most, moving, over, rateOver, fell, worst: { ...worst, x: (worst.i % w) / w, y: Math.floor(worst.i / w) / last.h }, x: (where % w) / w, y: Math.floor(where / w) / last.h });
+      popped.samples.push({ fading: v.fading(), changed: cells.map((x, i) => [x, c0.cells[i]]).filter(([x, y]) => !y || x[2] !== y[2] || x[5] !== y[5]).slice(0, 8), landed: whole.filter(k => !c0.whole.includes(k)), lost: c0.whole.filter(k => !whole.includes(k)), t: at, composed: c, frames, dt: at - c0.at, rate, most, moving, over, rateOver, fell, worst: { ...worst, x: (worst.i % w) / w, y: Math.floor(worst.i / w) / last.h }, x: (where % w) / w, y: Math.floor(where / w) / last.h });
     }) : null).finally(() => { popped.open--; });
   };
 
