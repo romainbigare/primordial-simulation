@@ -1,0 +1,4 @@
+real: 1909 marks; mean exact 1.77, mean job ground 1.80, A at the foot 2.28
+ kind group |  marks | share | mean exact | job ground | job/exact
+    0     0 |   1908 |  1.00 |       1.77 |       1.80 |      1.02
+    0     3 |      1 |  0.00 |       2.27 |       1.33 |      0.59
