@@ -219,9 +219,10 @@ export class Live {
   /** A new island of `seed` and `size` between the latitudes `band` (south, north; NaN: the core's default band), its
    * large shape drawn from the seed if `drawn`, else one rise in the middle, its cells holding at most `variety` kinds
    * of cover, its weather soft if `soft` (the core's `soft_weather`), else strong. */
-  newWorld(seed: number, size: number, band: [number, number], drawn: boolean, variety: number, soft: boolean): void { this.worker.postMessage({ cmd: 'new', seed, size, band, drawn, variety, soft }); }
-  /** The saved world `saved` (the gzip of a snapshot of `ew run`, handed over), which then steps on as a new world does. */
-  open(saved: ArrayBuffer): void { this.worker.postMessage({ cmd: 'open', saved }, [saved]); }
+  newWorld(seed: number, size: number, band: [number, number], drawn: boolean, variety: number, soft: boolean, held: boolean): void { this.worker.postMessage({ cmd: 'new', seed, size, band, drawn, variety, soft, held }); }
+  /** The saved world `saved` (the gzip of a snapshot of `ew run`, handed over), which then steps on as a new world does; held
+   * from its first frame if `held`. */
+  open(saved: ArrayBuffer, held: boolean): void { this.worker.postMessage({ cmd: 'open', saved, held }, [saved]); }
   /** Pace the world by a gear (gear-law.ts). */
   gear(p: Pacing): void { this.worker.postMessage({ cmd: 'gear', ...p }); }
   /** Hold the world, or let it go (gear-hold.ts): a hold brings the frame the world stands at, and the frames that waited are

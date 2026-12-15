@@ -58,9 +58,10 @@ function resume(): void {
   timer = setTimeout(tick, 0);
 }
 
-/** A new world, or the saved one handed in (on a new instance of the core where it stopped). */
+/** A new world, or the saved one handed in (on a new instance of the core where it stopped), held as the page holds it when it
+ * asks (`held`): a held page's world stands at its first frame, never runs till the page has taken it. */
 async function open(m: Extract<Command, { cmd: 'new' | 'open' }>): Promise<void> {
-  held = false;
+  held = m.held;
   clearTimeout(timer);
   if (!run.core) { run.core = (await WebAssembly.instantiate(run.compiled!, {})).exports as unknown as Core; run.stopped = ''; }
   run.fromSaved = m.cmd === 'open';

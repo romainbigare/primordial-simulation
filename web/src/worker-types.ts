@@ -52,8 +52,8 @@ export interface Core {
 /** What the page tells the worker. */
 export type Command =
   | { cmd: 'init'; wasm: ArrayBuffer }
-  | { cmd: 'new'; seed: number; size: number; band: [number, number]; drawn: boolean; variety: number; soft: boolean }
-  | { cmd: 'open'; saved: ArrayBuffer }
+  | { cmd: 'new'; seed: number; size: number; band: [number, number]; drawn: boolean; variety: number; soft: boolean; held: boolean }
+  | { cmd: 'open'; saved: ArrayBuffer; held: boolean }
   | ({ cmd: 'gear' } & Pacing)
   | { cmd: 'hold'; on: boolean }
   | { cmd: 'sight'; on: boolean }

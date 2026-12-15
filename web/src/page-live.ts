@@ -190,7 +190,7 @@ export function newWorld(): void {
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');
   boot.wait('land', air ? BOOT_MS.air : BOOT_MS.land, air ? 'and the air of the planet' : '');
   banded ||= band[0] < band[1];
-  page.live?.newWorld(seed, size, band, drawn, variety, soft);
+  page.live?.newWorld(seed, size, band, drawn, variety, soft, holds.has());
 }
 
 /** Stand the live world on the saved world `gz` (the gzip of a snapshot of `ew run`). */
@@ -198,5 +198,5 @@ export function openSaved(gz: ArrayBuffer): void {
   page.playing = false; page.saved = true;
   say('Opening the saved world…');
   boot.wait('open', BOOT_MS.open);
-  page.live?.open(gz);
+  page.live?.open(gz, holds.has());
 }
