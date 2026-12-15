@@ -44,6 +44,9 @@ export function dueNext(a: { current: boolean; lookChanged: boolean; pending: bo
   return a.seasonDue ? 'season' : a.swept ? 'box' : null;
 }
 
+/** Whether the versions need a frame: one pending or fading is drawn on, and one that is due (a season came, a look changed, squares were swept) is begun by `refresh`, which runs in a frame. */
+export function versionWantsFrame(a: { pending: boolean; fading: boolean; due: boolean }): boolean { return a.pending || a.fading || a.due; }
+
 /** How many sources of the cells are not of the version they are composed for: a plate they read (`readsOf`, as `slotOf` names the plates) that is `behind` it. The screen shows one month where this is 0 for the version shown, and, while a fade runs, for the pending one in its cells. */
 export function strays(g: Grid, cells: FieldCell[], slotOf: (p: PlateAt) => number | null, behind: (slot: number) => boolean): number {
   let n = 0;

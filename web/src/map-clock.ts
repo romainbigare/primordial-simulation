@@ -33,14 +33,17 @@ export function screenMs(st: MapState): number {
   return g ? st.budget.screenMs(st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
 }
 
+/** Whether the world's frames of a season came that no version was begun for (the epoch has moved on from the one the last version was begun for): a version is due, and a frame is wanted to begin it. */
+export function seasonDue(st: MapState): boolean { return st.epochFor !== between.epoch; }
+
 /** Begin the version that is due (map-season.ts `dueNext`): the first, at once; a look; then, where none is pending, the world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
  * then the squares an event swept (ground-catchup.ts), each as soon as it is due, moving or at rest, so a card slower than the world shows each version it can and never starves the screen. A look the player asked for is drawn at once in place of
  * the one being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins. */
 export function refresh(st: MapState): void {
   if (st.month.running()) return;
   const { versions } = st, v = versions.current;
-  const swept = v && !versions.pending && st.epochFor === between.epoch ? st.catchup.tick(performance.now(), screenMs(st)) : null;
-  const due = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, seasonDue: st.epochFor !== between.epoch, swept: swept !== null });
+  const swept = v && !versions.pending && !seasonDue(st) ? st.catchup.tick(performance.now(), screenMs(st)) : null;
+  const due = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, seasonDue: seasonDue(st), swept: swept !== null });
   if (due === 'season') beginVersion(st, null, SEASON_FADE_MS);
   else if (due === 'look') beginVersion(st, null, 0);
   else if (due === 'box') beginVersion(st, swept, BOX_FADE_MS);
