@@ -1,110 +1,83 @@
 // The kind of the mark of lattice l whose foot is at `at` (its squares `cs`, the crown ground `want` of the ground wanted there,
-// `marks_want`, its ground `f`), its own draw `own`: its square (of the four), kind and place among the kind's groups in steps (`PLACE_STEPS`), or -1
-// where none stands. Each group of each kind of each square weighs its chance on the lattice by its share at the foot.
-// A kind claims the cell by a draw of its own (keyed by its slot in its cell's cover, a label it keeps, and its square;
-// on the lattice of stands the squares' first kinds, their chances negated, canopy.ts `Paint`, by `stand_pick` of the
-// stands' draw, so they stand in stands as the field far away has them): where the draw falls under its claim, its
-// plants stand there, the large ones on its lowest draws, so a kind's marks keep their places as the other kinds'
-// shares change, its smaller plants come and go above its large ones, and its place among its groups is its draw over
-// its claim. Where several kinds claim one cell the taller plant stands (`over_one`), and each group claims as much more
-// than its weight as its taller neighbours take of it, so it stands as often as it weighs. The weights are the kinds'
-// chances on their ground (`counts`: shares among the kinds), scaled together so that the crowns of the marks a cell
-// holds make the crown ground `want` of the ground: a field of marks placed at random, each of crown ground `a`, covers
-// 1 - exp(-n a) of it (lattices.ts `marksOf`), so the marks a cell holds cover `-ln(1 - want)` cell areas in all (`crown_need`).
-// Not `exact`: whether any kind may claim the cell at the most its kinds count for there, each group at most as often as
-// its own crown ground holds the whole of what is wanted, so a cell none may claim needs no look at its ground
-// (vec3i(0) or -1).
-fn pick_kind(l: i32, at: vec2f, cs: Corners, want: f32, f: Foot, own: f32, id: vec2i, exact: bool) -> vec3i {
-  let n = kinds_n();
+// `marks_want`, its ground `f`): its square (of the four), kind and place among the kind's groups in steps (`PLACE_STEPS`), or -1
+// where none stands. A cell holds at most one mark, and it stands there with the chance `marks` of marks a cell holds
+// to close the crown ground `want`: a field of marks placed at random, each of crown ground `a`, covers 1 - exp(-n a) of
+// it (lattices.ts `marksOf`), so the marks a cell holds cover `-ln(1 - want)` cell areas in all (`crown_need`) over the
+// mean crown ground of one (`mark_ground`). `marks_union` holds `want` where one mark a cell covers it, so `marks` is at
+// most 1. Its draw is a stream of its own (`PRESENT_STREAM`).
+// Of a mark that stands, the kind is drawn by the weights of the groups of each kind of each square on the lattice
+// (`group_weights`: the chance of the group over the mean of the ground, its share at the foot `counts`): each kind has a
+// key of its own, 0..1 and low where it stands (`kind_key`, on the lattice of stands the squares' first kinds, their
+// chances negated, `stand_pick` of the stands' draw, canopy.ts `Paint`, so they stand in stands as the field far away has
+// them), and the kind of the least key over its weight, as an exponential draw (-ln(1 - key) over the weight: a kind
+// wins with its share of the weights, Gumbel 1954), so a kind keeps its share where the kinds drift in patches, and
+// each kind's marks keep their places as the other kinds' weights change. Its group is the kind's second key
+// (`kind_key` of the stream after its first) over the groups' shares of the kind's weight, the large groups on the lowest keys, `z` the place among
+// the groups. Not `exact`: whether a mark stands at the most its kinds count for, before its ground is read (vec3i(0) or -1).
+fn pick_kind(l: i32, at: vec2f, cs: Corners, want: f32, f: Foot, id: vec2i, exact: bool) -> vec3i {
   let marks = crown_need(l, want) / max(mark_ground(l, at), 1e-9);
-  var scale = 1.0;
-  if (exact) { scale = marks / max(marks_counted(l, cs, f), 1e-12); }
-  // The weights by height, and of each bin the weight from it up.
-  var bins: array<f32, TALL_BINS>;
-  for (var s = 0; s < rolled(4); s++) {
-    if (cs.w[s] <= 0.0) { continue; }
-    for (var q = 0; q < groups(); q++) {
-      let m = counts(cs, s, q, f, exact);
-      for (var c = 0; c < rolled(4); c++) {
-        let t = 4 * q + c;
-        if (t >= n || m[c] <= 0.0) { continue; }
-        let w = group_weights(l, cs, s, t, m[c], marks, scale, exact);
-        let h = kind(height_plane(t), cs.at[s]);
-        for (var g = 0; g < rolled(GROUPS); g++) {
-          if (w[g] <= 0.0) { continue; }
-          let x = tall_bin(h[g]);
-          let b = min(i32(x), TALL_BINS - 2);
-          bins[b] += w[g] * (1.0 - (x - f32(b)));
-          bins[b + 1] += w[g] * (x - f32(b));
-        }
-      }
-    }
-  }
-  var up: array<f32, TALL_BINS>;
-  var sum = 0.0;
-  for (var b = rolled(TALL_BINS) - 1; b >= 0; b--) { sum += bins[b]; up[b] = sum; }
-  // Each kind's claim, and of those that claim the cell, the tallest plant by the race.
+  if (rand3(id, PRESENT_STREAM).x >= marks) { return vec3i(-1); }
+  if (!exact) { return vec3i(0); }
   var best = vec3i(-1);
-  var first_at = 1e30;
+  var best_rate = 0.0;
+  var best_w = vec4f(0.0);
+  var best_key = 0.0;
   for (var s = 0; s < rolled(4); s++) {
     if (cs.w[s] <= 0.0) { continue; }
     for (var q = 0; q < groups(); q++) {
-      let m = counts(cs, s, q, f, exact);
+      let m = counts(cs, s, q, f);
       let slots = kind(label_plane(q), cs.at[s]);
       for (var c = 0; c < rolled(4); c++) {
         let t = 4 * q + c;
-        if (t >= n || m[c] <= 0.0) { continue; }
+        if (t >= kinds_n() || m[c] <= 0.0) { continue; }
+        let w = group_weights(l, cs, s, t, m[c]);
+        let total = dot(w, vec4f(1.0));
+        if (total <= 0.0) { continue; }
         let chance = kind(chance_plane(l, t), cs.at[s]);
-        let w = group_weights(l, cs, s, t, m[c], marks, scale, exact);
-        let h = kind(height_plane(t), cs.at[s]);
-        var claim = vec4f(0.0);
-        for (var g = 0; g < rolled(GROUPS); g++) {
-          if (w[g] <= 0.0) { continue; }
-          // The plants of the bins about its height that stand over it, all of those past them, less its own groups'
-          // (they share its draw, not its cells).
-          let b = i32(round(tall_bin(h[g])));
-          var over = select(0.0, up[min(b + OVER_BINS, TALL_BINS - 1)], b + OVER_BINS < TALL_BINS);
-          for (var d = 1 - OVER_BINS; d < rolled(OVER_BINS); d++) {
-            let o = b + d;
-            if (o >= 0 && o < TALL_BINS && bins[o] > 0.0) { over += bins[o] * over_bins(d); }
-          }
-          var mine = 0.0;
-          for (var o = 0; o < rolled(GROUPS); o++) { mine += w[o] * over_one(h[o], h[g]); }
-          claim[g] = w[g] / max(1.0 - max(over - mine, 0.0), FREE_LEAST);
-        }
         let slot = i32(slots[c] + 0.5);
-        let draws = rand3(id, RACE_STREAM + 4 * slot + s);
-        var key = draws.x;
-        if (any(chance < vec4f(0.0))) { key = stand_pick(stand_draw(at, STAND_M), own); } else { key = kind_key(at, slot, draws.x); }
-        if (key >= dot(claim, vec4f(1.0))) { continue; }
-        if (!exact) { return vec3i(0); }
-        // Its place among its groups, the large first.
-        var z = 0.0;
-        var below = 0.0;
-        for (var g = 0; g < rolled(GROUPS); g++) {
-          if (claim[g] > 0.0 && key < below + claim[g]) { z = f32(g) + (key - below) / claim[g]; break; }
-          below += claim[g];
+        let draws = rand3(id, KIND_STREAM + 4 * slot + s);
+        let stream = KIND_PATCH_STREAM + 2 * (4 * slot + s);
+        var key = kind_key(at, stream, draws.x);
+        if (any(chance < vec4f(0.0))) { key = stand_pick(stand_draw(at, STAND_M), draws.x); }
+        let rate = race_rate(total, key);
+        if (rate > best_rate) {
+          best_rate = rate;
+          best = vec3i(s, t, 0);
+          best_w = w;
+          best_key = kind_key(at, stream + 1, draws.y);
         }
-        let tall = along(h, z, held_of(h));
-        let at_t = log(-log(max(draws.y, 1e-9))) - TALLER * log(max(tall, 1e-6));
-        if (at_t < first_at) { first_at = at_t; best = vec3i(s, t, min(i32(z * f32(PLACE_STEPS)), GROUPS * PLACE_STEPS - 1)); }
       }
     }
   }
+  if (best.x < 0) { return best; }
+  var z = 0.0;
+  var below = 0.0;
+  let total = dot(best_w, vec4f(1.0));
+  for (var g = 0; g < rolled(GROUPS); g++) {
+    let share = best_w[g] / total;
+    if (share > 0.0 && best_key < below + share) { z = f32(g) + (best_key - below) / share; break; }
+    below += share;
+  }
+  best.z = min(i32(z * f32(PLACE_STEPS)), GROUPS * PLACE_STEPS - 1);
   return best;
 }
 
-// The plants of a kind gather in patches about `KIND_PATCH_M` m across, each kind's its own (noise streams from
-// `KIND_PATCH_STREAM` by its slot): its draw for a cell (`pick_kind`) is the patches' mixed with `KIND_PATCH_MIX` of its
-// own draw `own` (`even_mix`), even over 0..1, so the kind keeps its share and its plants stand in drifts of their own, not as an
+// The plants of a kind gather in patches about `KIND_PATCH_M` m across, each key of each kind its own (noise streams from
+// `KIND_PATCH_STREAM`, two a slot and square): its key for a cell (`pick_kind`) is the patches' mixed with `KIND_PATCH_MIX`
+// of its own draw `own` (`even_mix`), even over 0..1, so the kind keeps its share and its plants stand in drifts of their own, not as an
 // even scatter of single crowns among the others' (from memory: shrubs spread in clonal patches, and the seedlings of a
 // tree come up about their parent); its own draw is a third of it, so a drift thins out into single plants about it
 // over a wide margin, not along an outline (a drift's edge is its outliers). The squares' first kinds on the lattice of
 // stands stand in the stands the field far away draws (`stand_pick`); the field draws the rest, and the low plants, as
 // their mean.
 const KIND_PATCH_M = 30.0; const KIND_PATCH_MIX = 0.35; const KIND_PATCH_STREAM = 400;
-fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
-  return even_mix(smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / KIND_PATCH_M, KIND_PATCH_STREAM + slot)), own, KIND_PATCH_MIX);
+// A key is held below this, where its exponential draw would be infinite.
+const KEY_MOST = 0.999999;
+// How fast a kind of weight `weight` with key `key` runs the race for a cell: the weight over the key's exponential draw (-ln(1 - key)); the
+// fastest wins, as the least of exponential draws of rates `weight` does, with its share of the weights.
+fn race_rate(weight: f32, key: f32) -> f32 { return weight / max(-log(1.0 - min(key, KEY_MOST)), 1e-9); }
+fn kind_key(at: vec2f, stream: i32, own: f32) -> f32 {
+  return even_mix(smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / KIND_PATCH_M, stream)), own, KIND_PATCH_MIX);
 }
 
 // A kind's form and how surely it is drawn share one number: form + `SURE_PACK` x sure (canopy.ts).

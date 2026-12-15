@@ -7,7 +7,6 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
   if (all <= 0.0) { return unclaimed; }
   // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
-  let own = rand3(id, l).y;
   var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
   let clumps = clumps_at(at, 0.0);
   var want = marks_want(l, at, clumps, 1.0, 1.0);
@@ -21,7 +20,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
       loose = foot_loose(at, cs);
       want = marks_want(l, at, clumps, f.lush, marks_hold(l, at, loose, f.lush));
     }
-    pick = pick_kind(l, at, cs, want, f, own, id, exact);
+    pick = pick_kind(l, at, cs, want, f, id, exact);
     if (pick.x < 0) { return unclaimed; }
   }
   let n = vec2i(i32(land.map.y), i32(land.map.z));

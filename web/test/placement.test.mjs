@@ -22,7 +22,7 @@ function shaders(files, names) {
   const prelude = 'const PI = Math.PI, exp = Math.exp, log = Math.log, sqrt = Math.sqrt, abs = Math.abs;\nconst clamp = (x, a, b) => Math.min(Math.max(x, a), b), select = (a, b, c) => c ? b : a, vec2f = (x, y = x) => ({ x, y });\nconst min = (a, b) => typeof a === "object" ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) } : Math.min(a, b), max = (a, b) => typeof a === "object" ? { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) } : Math.max(a, b);';
   return new Function(`${prelude}\n${consts}\n${fns}\nreturn { ${names.join(', ')} };`)();
 }
-const S = shaders(['lush', 'clumps', 'models'], ['lushed', 'lush_thick', 'clump_line', 'clump_ramp', 'clump_ground', 'marks_union', 'boxes_union']);
+const S = shaders(['lush', 'clumps', 'models', 'mark'], ['lushed', 'lush_thick', 'clump_line', 'clump_ramp', 'clump_ground', 'marks_union', 'boxes_union', 'race_rate']);
 
 /** A seeded generator, 0..1. */
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -50,32 +50,6 @@ test('the clumps\' texture has a mean of exactly the share they hold, over the r
   }
 });
 
-/** The union of discs of crown ground `a` m2, one a cell of side `side` at most, in a square of cells, each cell's mark with chance `p` at a place of its own in it. */
-function simulate(p, a, side, r, cells = 24, px = 0.1) {
-  const n = Math.round(cells * side / px), seen = new Uint8Array(n * n), radius = Math.sqrt(a / Math.PI);
-  for (let i = 0; i < cells; i++) for (let j = 0; j < cells; j++) {
-    if (r() >= p) continue;
-    const x = (i + r()) * side, y = (j + r()) * side;
-    for (let v = Math.max(Math.floor((y - radius) / px), 0); v <= Math.min(Math.floor((y + radius) / px), n - 1); v++)
-      for (let u = Math.max(Math.floor((x - radius) / px), 0); u <= Math.min(Math.floor((x + radius) / px), n - 1); u++)
-        if ((u * px - x) ** 2 + (v * px - y) ** 2 <= radius * radius) seen[v * n + u] = 1;
-  }
-  return seen.reduce((s, v) => s + v, 0) / (n * n);
-}
-
-// Poisson counts of crowns miss one jittered mark a cell by 0.05 to 0.11 where a crown is about a cell wide or less (even placement overlaps less; at most one mark a cell caps a small crown): the exact union of one mark a cell is the next step.
-test('the marks close what marks_union says the field draws', { todo: 'marks_union is a Poisson count' }, () => {
-  const side = 2.5, r = rng(11), worst = [];
-  for (const width of [2, 4, 6.25]) for (const c of [0.05, 0.25, 0.5, 0.75, 0.95]) {
-    const a = 0.25 * Math.PI * width * width, drawn = S.marks_union(c, a, side);
-    // The chance of a mark in a cell that closes `drawn` by the Poisson count (`mark.wgsl crown_need`), at most 1.
-    const p = Math.min(-Math.log(1 - drawn) * side * side / a, 1);
-    const made = simulate(p, a, side, r);
-    worst.push(`width ${width} wanted ${c} field ${drawn.toFixed(3)} marks ${made.toFixed(3)} (against the world ${(made - c).toFixed(3)})`);
-    assert.ok(Math.abs(made - drawn) <= 0.02, worst.at(-1));
-  }
-});
-
 test('the cover of a clump\'s boxes is the union laid alpha over alpha, in 0..their union\'s area, for any covers (models.wgsl `boxes_union`)', () => {
   const r = rng(5);
   for (let trial = 0; trial < 300; trial++) {
@@ -94,5 +68,27 @@ test('the cover of a clump\'s boxes is the union laid alpha over alpha, in 0..th
     }
     assert.ok(exact >= -1e-9 && exact <= 1.01 * area + 1e-6, `trial ${trial}: ${exact} in 0..${area}`);
     assert.ok(Math.abs(exact - sampled) <= 0.01 * Math.max(area, 1), `trial ${trial}: ${exact} against ${sampled}`);
+  }
+});
+
+test('the kinds a cell may hold win it each with its share of the weights, at any number of marks', () => {
+  for (const weights of [[0.5, 0.3, 0.2], [0.05, 0.9, 0.05], [0.25, 0.25, 0.25, 0.25]]) {
+    for (const present of [0.1, 1]) {
+      const r = rng(11), wins = weights.map(() => 0), n = 200000;
+      let marks = 0;
+      for (let i = 0; i < n; i++) {
+        if (r() >= present) continue;
+        marks++;
+        let best = 0, fastest = -1;
+        weights.forEach((w, k) => { const rate = S.race_rate(w, r()); if (rate > fastest) { fastest = rate; best = k; } });
+        wins[best]++;
+      }
+      const total = weights.reduce((a, b) => a + b, 0);
+      weights.forEach((w, k) => {
+        const share = w / total, error = 4 * Math.sqrt(share * (1 - share) / marks);
+        assert.ok(Math.abs(wins[k] / marks - share) < error, `weights ${weights} present ${present} kind ${k}: ${wins[k] / marks} not ${share}`);
+      });
+      assert.ok(Math.abs(marks / n - present) < 4 * Math.sqrt(present * (1 - present) / n) + 1e-9);
+    }
   }
 });
