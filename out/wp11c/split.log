@@ -1,0 +1,16 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+split F 10
+split F 5
+split F 2.5
+split F 1.2
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+split N 10
+split N 5
+split N 2.5
+split N 1.2
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+split A 10
+split A 5
+split A 2.5
+split A 1.2
+split: done
