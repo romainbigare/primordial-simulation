@@ -4,6 +4,10 @@ import { P, programs, patch, at } from './common.mjs';
 const out = process.argv[2]; mkdirSync(out, { recursive: true });
 const places = JSON.parse(readFileSync(process.env.PTS ?? 'scratch/wp11/pts6.json', 'utf8'));
 const todo = (process.env.VARS ?? 'ga,alpha,none').split(',');
+/** The picture of the page, or null (told, with what `unsettled()` names and the page's errors) where it is not whole in time. */
+async function shotOrSay(page, what) {
+  try { return await P.shot(page); } catch (e) { console.log('NOT WHOLE', what, String(e.message).slice(0, 100), 'unsettled:', JSON.stringify(await page.evaluate(() => window.__ew.map.unsettled())), 'errors:', JSON.stringify(page.errors.slice(0, 5))); return null; }
+}
 const MPP = 0.244140625, EXTENT = 125;
 const V = {
   ga: [['trees_query.wgsl', '  var x = vec4f(f32(one.fit.s + 1), one.q.at.x, one.q.at.y, one.fit.h / STAND);\n  var y = vec4f(one.fit.w, one.q.rgb);', '  if (slot > 0) { return none; }\n  let foot = cover.corner.xy + mark_foot(l, k);\n  let fpp = foot_patch_at(foot);\n  var x = vec4f(f32(fit.s + 1), q.at.x, q.at.y, fit.k);\n  var y = vec4f(plant_ground(q, fit), mark_ground(l, foot), f32(fpp.x), fit.dense);']],
@@ -21,7 +25,7 @@ for (const name of todo) {
   for (const p of places) {
     const [x, y] = p.at;
     if (name === 'ga') {
-      await P.look(page, { x, y, mpp: 0.2 }); await P.shot(page);
+      await P.look(page, { x, y, mpp: 0.2 }); await shotOrSay(page, 'ga ' + p.name);
       await page.evaluate(() => window.__ew.map.warmTrees());
       await page.waitForFunction(() => window.__ew.map.st.gpu.ready('trees_query') && window.__ew.map.st.gpu.ready('ground'), null, { timeout: 900000, polling: 500 });
       const marks = await page.evaluate(([x, y]) => {
@@ -34,8 +38,8 @@ for (const name of todo) {
       await page.evaluate(px => { for (const id of ['cv', 'ui', 'fit']) document.getElementById(id).style.visibility = 'hidden'; Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }); }, px);
       await new Promise(r => setTimeout(r, 300));
       await P.look(page, { x, y, mpp: MPP });
-      const { png } = await P.shot(page);
-      writeFileSync(`${out}/${p.name}_${name}.png`, png); console.log(name, p.name);
+      const got = await shotOrSay(page, name + ' ' + p.name);
+      if (got) { writeFileSync(`${out}/${p.name}_${name}.png`, got.png); console.log(name, p.name); }
     }
   }
   await b.close(); server.close();
