@@ -4,6 +4,7 @@
 import { across, squaresOf } from './ground-types';
 import type { Camera } from './gesture';
 import { type Grid, type PlateAt, type Squares, levelsAt, ancestorAt, squaresOfPlate } from './plate-grid';
+import { PLATE_CHAIN } from './layout';
 
 /** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, the
  * left edge of each copy of the map that shows (css px; one copy for an island, the copies of a globe's columns side by
@@ -59,14 +60,16 @@ export function cellsInView(g: Grid, sc: Screen, depth: number): PlateAt[] {
   return visible(g, sc, depth).filter(({ at }) => { const key = `${at.x},${at.y}`; return !seen.has(key) && seen.add(key); }).map(({ at }) => at);
 }
 
-/** The source of the plate `at`: the deepest plate on its way down from the first depth with every plate above it `slotOf` holds too (slot -1, soft infinite: none). A plate with a gap above it is not
- * a source: two neighbours then show one level from plates of two different depths, and the picture has an edge where they meet. */
+/** The source of the plate `at`: the deepest plate on its way down from the first depth that `slotOf` holds with the `PLATE_CHAIN` - 1 plates above it held too (all of them, where fewer lie above it); slot -1, soft
+ * infinite: none. A plate with a gap in that window above it is not a source: two neighbours would then show one level from plates of two different depths, and the picture would have an edge where they meet. The
+ * window is what a cell's chain reads (`PLATE_CHAIN`, plate-focus.ts), so a version that holds the chains and the roots has the same sources. */
 export function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null): Source {
-  let source = NO_SOURCE;
-  for (let depth = g.meta.depths[0]; depth <= at.depth; depth++) {
+  const first = g.meta.depths[0];
+  let source = NO_SOURCE, run = 0;
+  for (let depth = first; depth <= at.depth; depth++) {
     const p = ancestorAt(at, depth), slot = slotOf(p);
-    if (slot === null) break;
-    source = { slot, soft: at.depth - depth, at: p };
+    run = slot === null ? 0 : run + 1;
+    if (slot !== null && run >= Math.min(PLATE_CHAIN, depth - first + 1)) source = { slot, soft: at.depth - depth, at: p };
   }
   return source;
 }

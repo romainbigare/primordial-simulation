@@ -3,7 +3,7 @@
 import { type MapOf, type PlateAt, type Squares, type TileMeta, across, squaresOf } from './ground-types';
 
 export type { PlateAt, Squares };
-import { PLATE_GUTTER, PLATE_PX } from './layout';
+import { PLATE_CHAIN, PLATE_GUTTER, PLATE_PX } from './layout';
 
 // (`PLATE_PX`, the texels a side of a plate's content, and `PLATE_GUTTER`, those of the world drawn round it, are shared
 // with the compose's shader: layout.ts.)
@@ -79,18 +79,19 @@ export function groundTiles(g: Grid, depth: number, under: Squares, reachM: numb
 }
 
 /** The most plates the mirror of a screen holds (map-season.ts `mirrorOf`) when the cells are the plates at `depth` and a plate is `pxPerSquare` drawn pixels a square: the cells
- * the room's screen can touch, at the worst place of the camera, and the parents of those at each depth above them to the first (a run of `c` places has at most `c / 2` + 1
- * parents; the roots are the last). */
+ * the room's screen can touch, at the worst place of the camera, and for each of the `PLATE_CHAIN` depths above them the parents of those (a run of `c` places has at most
+ * `c / 2` + 1 parents), and the roots where the chain does not reach them. */
 export function mirrorMost(g: Grid, depth: number, pxPerSquare: number): number {
-  const side = squaresOf(g.meta, g.map, depth) * pxPerSquare, d0 = g.meta.depths[0];
+  const side = squaresOf(g.meta, g.map, depth) * pxPerSquare, d0 = g.meta.depths[0], levels = Math.min(PLATE_CHAIN, depth - d0 + 1);
   let cols = Math.ceil(g.room.w / side) + 1, rows = Math.ceil(g.room.h / side) + 1, total = 0;
-  for (let level = depth; level >= d0; level--) {
-    const [nx, ny] = across(g.meta, g.map, level);
+  for (let i = 0; i < levels; i++) {
+    const [nx, ny] = across(g.meta, g.map, depth - i);
     cols = Math.min(cols, nx); rows = Math.min(rows, ny);
     total += cols * rows;
     cols = (cols >> 1) + 1; rows = (rows >> 1) + 1;
   }
-  return total;
+  const [rx, ry] = across(g.meta, g.map, d0);
+  return depth - d0 + 1 > PLATE_CHAIN ? total + rx * ry : total;
 }
 
 /** The plates of the base: the first `BASE_DEPTHS` depths, which stay. */

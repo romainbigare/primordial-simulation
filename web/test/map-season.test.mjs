@@ -70,14 +70,24 @@ test('what the pending version must hold (its mirror): the plates the screen com
   assert.equal(P.mirrorHeld(g, sc, false, [], () => false, () => null), false, 'no version shown, nothing drawn');
 });
 
-test('the version swapped in alone composes what the screen composed: its mirror holds every plate above the chains, down to the roots', () => {
+test('the version swapped in alone composes what the screen composed: the chains and the roots give the same chains, and every cell the same source depth', () => {
   for (const mpp of [0.3, 3, 12.2]) {
     const s = 2000 / mpp, sc = screenOf(21.77, 12.9, s, 390, 844, 2), lv = P.levelsAt(g, s * 2), held = pathsOf(g, sc, lv.fine, p => P.keyOf(p.depth, p.x, p.y) + 1);
     const field = fieldOf(g, sc, held), mirror = P.mirrorOf(g, field, held), have = new Set(mirror.map(key));
-    assert.ok(mirror.every(at => at.depth === g.meta.depths[0] || have.has(key(P.parentOf(at)))), `${mpp} m/px: the mirror holds the parent of each of its plates`);
     const alone = p => (have.has(key(p)) ? held(p) : null);
     for (const c of field.cells) assert.deepEqual(P.chainOf(g, c, alone).map(l => l.slot), P.chainOf(g, c, held).map(l => l.slot), `${mpp} m/px: a cell's chain of the mirror alone`);
+    const depths = new Set(P.choose(g, sc, alone).map(c => c.resident.at.depth));
+    assert.deepEqual([...depths], [lv.fine], `${mpp} m/px: every cell reads the depth shown, so neighbours agree`);
+    assert.equal(P.cover(g, sc, P.choose(g, sc, alone)).uncoveredPx, 0);
   }
+});
+
+test('a zoom out by two depths right after a swap is never bare: the roots and the chains give a source to every cell, soft till the plates above are drawn', () => {
+  const s = 2000 / 0.3, sc = screenOf(21.77, 12.9, s, 390, 844, 2), lv = P.levelsAt(g, s * 2), held = pathsOf(g, sc, lv.fine, () => 1);
+  const have = new Set(P.mirrorOf(g, fieldOf(g, sc, held), held).map(key)), alone = p => (have.has(key(p)) ? held(p) : null);
+  const out = screenOf(21.77, 12.9, s / 4, 390, 844, 2), cells = P.choose(g, out, alone);
+  assert.equal(P.cover(g, out, cells).uncoveredPx, 0);
+  assert.ok(cells.every(c => c.resident.at !== null));
 });
 
 test('a screen reads one version: the sources not of it are counted', () => {

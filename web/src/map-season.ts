@@ -5,7 +5,7 @@ import { across } from './ground-types';
 import type { Screen } from './plate-choice';
 import { choose, cover } from './plate-choice';
 import { type Field, type FieldCell, drawCells, readsOf } from './plate-focus';
-import { type Grid, type PlateAt, parentOf } from './plate-grid';
+import { type Grid, type PlateAt } from './plate-grid';
 import { placeKey } from './plate-store';
 
 /** The root plates: the plates of the coarsest depth, which every cell's chain of coarser plates ends at. */
@@ -15,16 +15,14 @@ export function rootPlates(g: Grid): PlateAt[] {
   return out;
 }
 
-/** The places the pending version is to hold, its mirror: the plates the screen composes from now (each field cell's chain, `drawCells`: the nearest plate the shown version holds at each of its depths), every plate above them down to the roots (a plate with a gap above it is no source,
- * `sourceOf`: the version swapped in alone must read what the screen read) and the roots. The version shown spares a larger
+/** The places the pending version is to hold, its mirror: the plates the screen composes from now (each field cell's chain, `drawCells`: the nearest plate the shown version holds at each of its depths) and the roots: a plate's source needs only the `PLATE_CHAIN` plates above it
+ * (`sourceOf`), which the chain holds, so the version swapped in alone reads what the screen read. The version shown spares a larger
  * set from eviction (`fieldReads`: every plate its field can read, now or once in focus); those it does not compose from are drawn of the new version afterwards, in rank order, like any plate. So the mirror is what a fade needs, and
  * two versions of it fit in the slots (a version pending beside the version shown). */
 export function mirrorOf(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null): PlateAt[] {
-  const seen = new Set<number>(), out: PlateAt[] = [], first = g.meta.depths[0];
+  const seen = new Set<number>(), out: PlateAt[] = [];
   const chains = field ? drawCells(g, field, slotOf).flatMap(c => c.chain.map(l => l.at).filter((at): at is PlateAt => at !== null)) : [];
-  for (const plate of [...chains, ...rootPlates(g)]) {
-    for (let at = plate; at.depth >= first && !seen.has(placeKey(at)); at = parentOf(at)) { seen.add(placeKey(at)); out.push(at); }
-  }
+  for (const at of [...chains, ...rootPlates(g)]) if (!seen.has(placeKey(at))) { seen.add(placeKey(at)); out.push(at); }
   return out;
 }
 
