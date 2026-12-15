@@ -66,7 +66,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     return changed || swapped;
   });
   if (shown) timed(BOOK.frame.plan, () => replan(st, g, sc));
-  const turned = st.season.update(st.land, st.layer);
+  const turned = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
   if (versions.fading() || turned || st.season.moving()) st.dirty = true;
   if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); gpu.submit(); st.dirty = false; }
   else if (!versions.shown) clearScreen(gpu);

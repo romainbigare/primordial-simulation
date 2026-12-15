@@ -6,8 +6,12 @@
 // share comes to the end of its blend (between.ts). It turns once the latest month's land and cover are published for the clock's latest frame: the new start
 // is where the blend stood (at its end, the month before), so the month shown goes on from where it stood, with no step.
 //  - The kinds' colours: each kind of each square, by its label (its slot in its cell's cover, kinds_before.ts), from its start colour to its end colour. The
-//    compose moves a plant's texel by that colour less the colour its version drew it in, in linear light, scaled by the texel's light against its kind's
+//    compose moves a leaf's texel by that colour less the colour its version drew it in, in linear light, scaled by the texel's light against its kind's
 //    colour: a leaf in the kind's colour lit so becomes the new colour lit so, and no channel is multiplied up from near none.
+//  - The kinds' leaves left, from start to end as the colours: the compose takes away the leaves the version drew that the month shown has not (a leaf's
+//    texel falls at a random share of the loss of its own, plates.wgsl `fallen`), and what shows there is the ground under the crown as the compose knows it: the snow
+//    where it lies, else the dormant brown (style.ts `BARE_RGB`). It cannot add leaves: where a kind has more leaves now than its version drew, the
+//    version turns (`carries`, between.ts `outgrown`), as at a season's turn.
 //  - The snow: the cells' dry ground's frozen cover and temperature of three months `a`, `b`, `c`, the compose's snow shown ½ mix(a, b, u) + ½ mix(b, c, u)
 //    (plates.wgsl `snow_shown`): a month's snow comes in over two blends of the clock (about 20 s at real time), and at the turn (a, b, c) become
 //    (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
@@ -19,25 +23,27 @@ import { between } from './between';
 import { type Kinds, STOOD } from './canopy';
 import { kindHeld, kindSlot, kindTexel } from './kinds_before';
 import type { Land } from './land';
-import { BIND } from './layout';
+import { BIND, LEFT_STEPS } from './layout';
 import type { GpuLayer } from './map-types';
+import { BARE_RGB } from './style';
 
 /** The compose is drawn again this many times a second while the month shown moves: a month's change takes a blend of about ten seconds, so a frame moves it
  * by a hundredth of a step. */
 export const SEASON_FPS = 10;
 
 /** The kinds of a cover as the season reads them, kind `t` of square `i` at `i K + t`: its label (-1: no kind stands there), its colour (linear, the mean of the
- * colours its plants span), and what `STOOD` says of its plants. */
-export interface KindsShot { w: number; h: number; K: number; label: Float32Array; rgb: Float32Array; stood: Float32Array }
+ * colours its plants span), the share of its leaves left (its marks', in steps of 1 / `LEFT_STEPS`, canopy.ts), and what `STOOD` says of its plants. */
+export interface KindsShot { w: number; h: number; K: number; label: Float32Array; rgb: Float32Array; left: Float32Array; stood: Float32Array }
 
 /** What the season reads of the kinds `k`: taken whole, as the buffers of a frame are laid over again (cover-made.ts). */
 export function kindsShot(k: Kinds): KindsShot {
   const n = k.w * k.h, K = k.planes.kinds, P = k.planes;
-  const shot: KindsShot = { w: k.w, h: k.h, K, label: new Float32Array(n * K).fill(-1), rgb: new Float32Array(3 * n * K), stood: k.stood.slice(0, STOOD.n * n * K) };
+  const shot: KindsShot = { w: k.w, h: k.h, K, label: new Float32Array(n * K).fill(-1), rgb: new Float32Array(3 * n * K), left: new Float32Array(n * K), stood: k.stood.slice(0, STOOD.n * n * K) };
   for (let i = 0; i < n; i++) for (let t = 0; t < K; t++) {
     if (!kindHeld(k, i, t)) continue;
     const at = i * K + t, from = kindTexel(k, P.from + t, i), to = kindTexel(k, P.to + t, i);
     shot.label[at] = kindSlot(k, i, t);
+    shot.left[at] = Math.floor(k.table[kindTexel(k, P.form + t, i)]) / LEFT_STEPS;
     for (let c = 0; c < 3; c++) shot.rgb[3 * at + c] = 0.5 * (k.table[from + c] + k.table[to + c]);
   }
   return shot;
@@ -49,11 +55,25 @@ function columnOf(s: KindsShot, i: number, label: number): number {
   return -1;
 }
 
+/** The bands of the kinds' table (`Season.kindsTexture`). */
+const KIND_BANDS = 4;
+
+/** Whether the plates of a version whose kinds are `drawn` can be carried to the month whose kinds are `now`: the compose takes a kind's leaves away and moves its colour,
+ * but cannot add leaves the version did not draw, so no kind may have more leaves left now than it drew. */
+function carries(drawn: KindsShot, now: KindsShot): boolean {
+  if (drawn.w !== now.w || drawn.h !== now.h) return true;
+  for (let i = 0; i < now.w * now.h; i++) for (let t = 0; t < now.K; t++) {
+    const at = i * now.K + t, col = now.label[at] < 0 ? -1 : columnOf(drawn, i, now.label[at]);
+    if (col >= 0 && now.left[at] > drawn.left[i * drawn.K + col]) return false;
+  }
+  return true;
+}
+
 /** A version's kinds as the month shown sees them, on the card (`kindsTexture`), and the turn they were written at. */
 interface Table { texture: Texture; turn: number }
 
 export class Season {
-  /** The month shown's kinds: the end's (the latest month's) and, column for column with them, the start's colours (null: no cover). */
+  /** The month shown's kinds: the end's (the latest month's) and, column for column with them, the start's colours and leaves left, four numbers a kind (null: no cover). */
   private end: KindsShot | null = null;
   private start = new Float32Array(0);
   /** The cells' dry ground's frozen cover, m of ice, and temperature, K, of the three months the snow blends, three numbers a square; and the melting point, K. */
@@ -83,8 +103,9 @@ export class Season {
   /** Whether the month shown moves (the compose is drawn again at `SEASON_FPS`). */
   moving(): boolean { return this.turnedFor >= 0 && this.held === null && this.u() < 1; }
 
-  /** Turn the month shown where the latest month of `land` and of `layer`'s cover is published for the clock's latest frame, or the fast gear was left; hold it at the fast gear. Whether it turned. */
-  update(land: Land | null, layer: GpuLayer | null): boolean {
+  /** Turn the month shown where the latest month of `land` and of `layer`'s cover is published for the clock's latest frame, or the fast gear was left; hold it at the fast gear. Where the
+   * version the plates are of (its cover generation `drawn`) cannot be carried to the new month, its version is due again (`carries`). Whether it turned. */
+  update(land: Land | null, layer: GpuLayer | null, drawn: number | null): boolean {
     if (!land) return false;
     if (between.keeping()) { this.held ??= this.u(); return false; }
     const left = this.held !== null, due = land.frame === between.frames && (!layer || layer.coverFrame() === between.frames) && this.turnedFor !== between.frames;
@@ -93,6 +114,8 @@ export class Season {
     this.held = null;
     this.turnedFor = between.frames;
     this.shareAt = between.now().share;
+    const shot = layer && drawn !== null ? layer.shot(drawn) : null;
+    if (this.end && shot && !carries(shot, this.end)) between.outgrown();
     return true;
   }
 
@@ -108,10 +131,12 @@ export class Season {
     }
     this.melt = land.meltingPoint;
     this.squares = { w: land.tiles.map.w, h: land.tiles.map.h, m: land.tiles.map.cell_m };
-    const end = kinds ? kindsShot(kinds) : null, start = new Float32Array(end ? end.rgb.length : 0), was = this.end;
+    const end = kinds ? kindsShot(kinds) : null, start = new Float32Array(end ? 4 * end.left.length : 0), was = this.end;
     if (end) for (let i = 0; i < end.w * end.h; i++) for (let t = 0; t < end.K; t++) {
       const at = i * end.K + t, old = was && was.w === end.w && was.h === end.h ? columnOf(was, i, end.label[at]) : -1;
-      for (let c = 0; c < 3; c++) start[3 * at + c] = old < 0 ? end.rgb[3 * at + c] : this.start[3 * (i * was!.K + old) + c] + u * (was!.rgb[3 * (i * was!.K + old) + c] - this.start[3 * (i * was!.K + old) + c]);
+      const ends = (x: KindsShot, a: number) => [x.rgb[3 * a], x.rgb[3 * a + 1], x.rgb[3 * a + 2], x.left[a]];
+      const to = ends(end, at), from = old < 0 ? to : ends(was!, i * was!.K + old);
+      for (let c = 0; c < 4; c++) start[4 * at + c] = old < 0 ? to[c] : this.start[4 * (i * was!.K + old) + c] + u * (from[c] - this.start[4 * (i * was!.K + old) + c]);
     }
     this.end = end;
     this.start = start;
@@ -122,7 +147,7 @@ export class Season {
    * shown sees them, the snow shown and the month's share; with no season (a tape's map, which lays its own snow) the season is not laid. */
   binds(gpu: Gpu, layer: GpuLayer | null, gen: number, globe: boolean): Draw['binds'] {
     const on = this.turnedFor >= 0, shot = on && layer ? layer.shot(gen) : null, K = shot?.K ?? 0;
-    const u = new Uniforms(2).vec4(this.u(), this.melt, K, on ? 1 : 0).vec4(this.squares.w, this.squares.h, globe ? 1 : 0, this.squares.m);
+    const u = new Uniforms(3).vec4(this.u(), this.melt, K, on ? 1 : 0).vec4(this.squares.w, this.squares.h, globe ? 1 : 0, this.squares.m).vec4(...BARE_RGB, 0);
     const blank = (this.blank ??= blankOf(gpu));
     return { [BIND.season]: u.buffer, [BIND.seasonKinds]: on && shot ? this.kindsTexture(gpu, gen, shot) : blank, [BIND.seasonSnow]: on ? this.snowTexture(gpu) : blank };
   }
@@ -141,33 +166,32 @@ export class Season {
   }
 
   /** The kinds of the version of generation `gen`, `shot`, as the month shown sees them, on the card (plates.wgsl `season_kinds`), written where the month turned since. Of each
-   * square `K` + 1 texels across (its kinds, then its far field's crowns: its kinds' by the share of the ground their crowns cover), in three bands (colours linear): the
-   * start colour and the snow the crowns hold; the end colour and the plants' height, m; the version's colour. */
+   * square `K` + 1 texels across (its kinds, then its far field's crowns: its kinds' by the share of the ground their crowns cover), in `KIND_BANDS` bands (colours linear): the
+   * start colour and leaves left; the end colour and leaves left; the version's colour and leaves left; the snow the crowns hold and the plants' height, m. */
   private kindsTexture(gpu: Gpu, gen: number, shot: KindsShot): Texture {
     const { w, h, K } = shot, across = K + 1, held = this.tables.get(gen);
-    let table = held && held.texture.w === w * across && held.texture.h === 3 * h ? held : null;
-    if (!table) { if (held) gpu.drop(held.texture); table = { texture: gpu.texture('season kinds', w * across, 3 * h, 'rgba32float'), turn: -1 }; this.tables.set(gen, table); }
+    let table = held && held.texture.w === w * across && held.texture.h === KIND_BANDS * h ? held : null;
+    if (!table) { if (held) gpu.drop(held.texture); table = { texture: gpu.texture('season kinds', w * across, KIND_BANDS * h, 'rgba32float'), turn: -1 }; this.tables.set(gen, table); }
     if (table.turn === this.turns) return table.texture;
-    const data = new Float32Array(4 * w * across * 3 * h), end = this.end, same = end !== null && end.w === w && end.h === h;
-    const texel = (i: number, t: number, band: number) => 4 * ((band * h + Math.floor(i / w)) * w * across + (i % w) * across + t);
+    const data = new Float32Array(4 * w * across * KIND_BANDS * h), end = this.end, same = end !== null && end.w === w && end.h === h;
+    const put = (i: number, t: number, q: number[]) => {
+      for (let band = 0; band < KIND_BANDS; band++) data.set(q.slice(4 * band, 4 * band + 4), 4 * ((band * h + Math.floor(i / w)) * w * across + (i % w) * across + t));
+    };
     for (let i = 0; i < w * h; i++) {
-      const field = { v: [0, 0, 0], start: [0, 0, 0], end: [0, 0, 0], hold: 0, height: 0, crowns: 0 };
+      const field = new Array<number>(4 * KIND_BANDS).fill(0);
+      let crowns = 0;
       for (let t = 0; t < K; t++) {
         const at = i * K + t, label = shot.label[at], s = STOOD.n * at;
         if (label < 0) continue;
-        const col = same ? columnOf(end, i, label) : -1, v = [0, 1, 2].map(c => shot.rgb[3 * at + c]);
-        const startRgb = v.map((x, c) => (col < 0 ? x : this.start[3 * (i * end!.K + col) + c])), endRgb = v.map((x, c) => (col < 0 ? x : end!.rgb[3 * (i * end!.K + col) + c]));
-        const a = texel(i, t, 0), b = texel(i, t, 1), d = texel(i, t, 2), crowns = shot.stood[s + STOOD.crowns];
-        for (let c = 0; c < 3; c++) {
-          data[a + c] = startRgb[c]; data[b + c] = endRgb[c]; data[d + c] = v[c];
-          field.v[c] += crowns * v[c]; field.start[c] += crowns * startRgb[c]; field.end[c] += crowns * endRgb[c];
-        }
-        data[a + 3] = shot.stood[s + STOOD.hold]; data[b + 3] = shot.stood[s + STOOD.height];
-        field.hold += crowns * shot.stood[s + STOOD.hold]; field.height += crowns * shot.stood[s + STOOD.height]; field.crowns += crowns;
+        const col = same ? columnOf(end, i, label) : -1, e = col < 0 ? -1 : i * end!.K + col;
+        const drawn = [shot.rgb[3 * at], shot.rgb[3 * at + 1], shot.rgb[3 * at + 2], shot.left[at]];
+        const from = col < 0 ? drawn : Array.from(this.start.subarray(4 * e, 4 * e + 4)), to = col < 0 ? drawn : [end!.rgb[3 * e], end!.rgb[3 * e + 1], end!.rgb[3 * e + 2], end!.left[e]];
+        const q = [...from, ...to, ...drawn, shot.stood[s + STOOD.hold], shot.stood[s + STOOD.height], 0, 0], c = shot.stood[s + STOOD.crowns];
+        put(i, t, q);
+        q.forEach((x, n) => (field[n] += c * x));
+        crowns += c;
       }
-      const a = texel(i, K, 0), b = texel(i, K, 1), d = texel(i, K, 2), f = Math.max(field.crowns, 1e-9);
-      for (let c = 0; c < 3; c++) { data[a + c] = field.start[c] / f; data[b + c] = field.end[c] / f; data[d + c] = field.v[c] / f; }
-      data[a + 3] = field.hold / f; data[b + 3] = field.height / f;
+      put(i, K, field.map(x => x / Math.max(crowns, 1e-9)));
     }
     gpu.write(table.texture, data);
     table.turn = this.turns;

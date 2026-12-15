@@ -8,15 +8,16 @@
 
 @group(0) @binding(2) var plate_colour: texture_2d_array<f32>;
 // The season shown (web/src/season.ts). The kinds of the version the plates are of, a texel a kind of a square (`season.now`.z columns a square, then its far
-// field's), in three bands, colours linear: the month shown's start colour and how much snow the crowns hold (as closed and in leaf as they are); its end
-// colour and the kind's height, m (its plants' mean, by their count); the colour the version drew it in.
+// field's), in four bands, colours linear: the month shown's start colour and leaves left; its end colour and leaves left; the colour and the leaves left
+// the version drew it with; how much snow the crowns hold (as closed and in leaf as they are) and the kind's height, m (its plants' mean, by their count).
 @group(0) @binding(6) var season_kinds: texture_2d<f32>;
 // The cells' frozen cover on dry ground, m of ice, and their temperature, K, of the three months the snow shown blends (`snow_shown`), a texel a square,
 // in two bands.
 @group(0) @binding(7) var season_snow: texture_2d<f32>;
 // How far the month shown has come from its start (`u`), the frozen cover's melting point, K, the kinds a square, and whether the season is laid (1) or
-// not (0: the plates hold none of it); the map's squares across and down, whether it is a globe (1: it repeats east and west), and a square's side, m.
-struct SeasonShown { now: vec4f, map: vec4f }
+// not (0: the plates hold none of it); the map's squares across and down, whether it is a globe (1: it repeats east and west), and a square's side, m;
+// the dormant brown a crown shows where its leaves fell and no snow lies (linear, web/src/style.ts `BARE_RGB`).
+struct SeasonShown { now: vec4f, map: vec4f, bare: vec4f }
 @group(0) @binding(8) var<uniform> season: SeasonShown;
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> PlateCell { return plate_corner(i, n); }
@@ -63,38 +64,52 @@ fn snow_edge(e: f32, across: f32) -> f32 {
   return max(SNOW_PATCHY * max(meet_spread(e, SNOW_PATCH_M), SNOW_THIN), 0.5 * across);
 }
 
-// A kind of the version as the month shown sees it (`season_kinds`): its colour now less its version's (linear), how much snow its crowns hold, its
-// height, m, and the luminance of its colour in the version.
-struct KindShown { shift: vec3f, hold: f32, height: f32, lum: f32 }
+// A kind of the version as the month shown sees it (`season_kinds`): its colour now less its version's (linear), the share of the leaves its version drew
+// that it keeps now (it keeps them all where it has as many or more: the compose takes leaves away, never adds them, season.ts `carries`), how much snow
+// its crowns hold, its height, m, and the luminance of its colour in the version.
+struct KindShown { shift: vec3f, keep: f32, hold: f32, height: f32, lum: f32 }
 fn kind_shown(s: vec2i, column: i32) -> KindShown {
   let at = vec2i(s.x * (i32(season.now.z) + 1) + column, s.y);
   let rows = i32(season.map.y);
   let start = textureLoad(season_kinds, at, 0);
   let end = textureLoad(season_kinds, at + vec2i(0, rows), 0);
-  let drawn = textureLoad(season_kinds, at + vec2i(0, 2 * rows), 0).rgb;
-  return KindShown(mix(start.rgb, end.rgb, season.now.x) - drawn, start.w, end.w, dot(drawn, LUMA));
+  let drawn = textureLoad(season_kinds, at + vec2i(0, 2 * rows), 0);
+  let stood = textureLoad(season_kinds, at + vec2i(0, 3 * rows), 0);
+  let now = mix(start, end, season.now.x);
+  return KindShown(now.rgb - drawn.rgb, select(1.0, now.w / drawn.w, now.w < drawn.w), stood.x, stood.y, dot(drawn.rgb, LUMA));
 }
 // The far field's crowns at `q` (squares from the map's corner), blended between the squares' centres as the field is.
 fn field_shown(q: vec2f) -> KindShown {
   let p = q - 0.5;
   let i = vec2i(floor(p));
   let f = p - floor(p);
-  var sum = KindShown(vec3f(0.0), 0.0, 0.0, 0.0);
+  var sum = KindShown(vec3f(0.0), 0.0, 0.0, 0.0, 0.0);
   for (var k = 0; k < 4; k++) {
     let o = vec2i(k & 1, k >> 1);
     let w = mix(1.0 - f.x, f.x, f32(o.x)) * mix(1.0 - f.y, f.y, f32(o.y));
     let e = kind_shown(square_of(i + o), i32(season.now.z));
-    sum = KindShown(sum.shift + w * e.shift, sum.hold + w * e.hold, sum.height + w * e.height, sum.lum + w * e.lum);
+    sum = KindShown(sum.shift + w * e.shift, sum.keep + w * e.keep, sum.hold + w * e.hold, sum.height + w * e.height, sum.lum + w * e.lum);
   }
   return sum;
 }
 
-// The texel `c` (the plate's colour) whose byte says `b` (lib/season.wgsl) at `q` (squares from the map's corner) under the snow shown `sn`: a ground's
-// snow over it as far as the cells' line passes its own (`snow_over`), in the colour of snow lit as it is; a plant's colour (or the far field's crowns'
-// share of it) moved by its kind's change since the version's month, as much as the texel is lit against its kind's colour (a leaf of the kind's colour
-// becomes the new colour, lit as it was), the snow its crown holds on its lit leaves (`CROWN_SNOW`), the snow on the ground between the far field's
-// crowns, and the snow that buries it as deep as it lies against its kind's height (`above_snow`).
-fn seasoned(c: vec3f, b: SeasonByte, q: vec2f, sn: SnowShown, edge: f32) -> vec3f {
+// How much of a leaf's texel at `texel` (of its plate) has fallen where its kind keeps `keep` of the leaves its version drew: each texel falls from its own
+// share of the loss, a random number of its own (stream `LEAF_FALL_STREAM`), over `LEAF_FALL_SPREAD` more of it, so about as many fall as the kind lost,
+// one by one as the loss grows, in no pattern (an ordered dither's 2 x 2 shows as a grid where a texel is several pixels), none at once in a frame, none
+// with no loss and all with all lost.
+const LEAF_FALL_STREAM = 490; const LEAF_FALL_SPREAD = 0.1;
+fn fallen(keep: f32, texel: vec2i) -> f32 {
+  return clamp(((1.0 - keep) * (1.0 + LEAF_FALL_SPREAD) - unit(texel, LEAF_FALL_STREAM)) / LEAF_FALL_SPREAD, 0.0, 1.0);
+}
+
+// The texel `c` (the plate's colour) at `texel` of its plate whose byte says `b` (lib/season.wgsl) at `q` (squares from the map's corner) under the snow
+// shown `sn`: a ground's snow over it as far as the cells' line passes its own (`snow_over`), in the colour of snow lit as it is; a plant's colour (or the
+// far field's crowns' share of it) moved by its kind's change since the version's month, as much as the texel is lit against its kind's colour (a leaf of
+// the kind's colour becomes the new colour, lit as it was), the snow its crown holds on its lit leaves (`CROWN_SNOW`, as its leaves left hold it), its leaves fallen since the
+// version's month (`fallen`; of the far field, the share of its crowns lost), the snow on the ground between the far field's crowns, and the snow that
+// buries it as deep as it lies against its kind's height (`above_snow`). The plate holds no ground under a crown: where the leaves fell, and between the
+// far field's crowns, the ground is the cells' snow on ground of their mean line, else the dormant brown (`season.bare`), lit as the leaf was.
+fn seasoned(c: vec3f, b: SeasonByte, q: vec2f, sn: SnowShown, edge: f32, texel: vec2i) -> vec3f {
   if (b.is == SEASON_IS_NONE) { return c; }
   if (b.is == SEASON_IS_GROUND) { return mix(c, snow_seen(b.light), snow_over(b.line, sn.line, edge) * sn.kept); }
   let plant = b.is == SEASON_IS_PLANT;
@@ -105,9 +120,11 @@ fn seasoned(c: vec3f, b: SeasonByte, q: vec2f, sn: SnowShown, edge: f32) -> vec3
   let lit = dot(drawn, LUMA) / max(e.lum, 1e-4);
   var lin = max(drawn + share * lit * e.shift, vec3f(0.0));
   let leaves = select(1.0, lit, plant);
-  lin = mix(lin, SNOW * leaves, CROWN_SNOW * sn.share * e.hold * share * smoothstep(SNOW_LIT.x, SNOW_LIT.y, leaves) * sn.kept);
+  lin = mix(lin, SNOW * leaves, CROWN_SNOW * sn.share * e.hold * e.keep * share * smoothstep(SNOW_LIT.x, SNOW_LIT.y, leaves) * sn.kept);
   let lying = snow_seen(1.0);
-  let out = mix(painted(srgb(lin)), lying, (1.0 - share) * snow_over(0.0, sn.line, edge) * sn.kept);
+  let under = snow_over(0.0, sn.line, edge) * sn.kept;
+  let gone = select(share * (1.0 - e.keep), fallen(e.keep, texel), plant);
+  let out = mix(mix(painted(srgb(lin)), mix(painted(srgb(season.bare.rgb * leaves)), lying, under), gone), lying, (1.0 - share) * under);
   return mix(out, lying, share * (1.0 - above_snow(sn.depth, e.height)) * sn.kept);
 }
 
@@ -116,6 +133,8 @@ fn seasoned(c: vec3f, b: SeasonByte, q: vec2f, sn: SnowShown, edge: f32) -> vec3
 // four texels about a point hold the four quarters of a step, so each ground texel takes the mean light of the ground among them, and each texel of the
 // far field the mean share. The snow's edge is as wide as the plate's texel and the change of the line across it say (`snow_edge`). (No mip levels: a
 // plate is never shown much smaller.)
+// The texel `o` (0 or 1 each way) of the four about the point `base` + ½ of a plate (in its texels), held inside it.
+fn texel_of(base: vec2f, o: vec2i) -> vec2i { return clamp(vec2i(base) + o, vec2i(0), vec2i(PLATE_SIDE - 1)); }
 fn plate_at(v: PlateCell, i: i32, sn: SnowShown) -> vec3f {
   let layer = i32(chain_slot(v, i) + 0.5);
   let t = stored(chain_point(v, i)) * f32(PLATE_SIDE) - 0.5;
@@ -128,7 +147,7 @@ fn plate_at(v: PlateCell, i: i32, sn: SnowShown) -> vec3f {
   var field = vec2f(0.0);
   for (var k = 0; k < 4; k++) {
     let o = vec2i(k & 1, k >> 1);
-    c[k] = textureLoad(plate_colour, clamp(vec2i(base) + o, vec2i(0), vec2i(PLATE_SIDE - 1)), layer, 0);
+    c[k] = textureLoad(plate_colour, texel_of(base, o), layer, 0);
     b[k] = season_byte(c[k]);
     if (b[k].is == SEASON_IS_GROUND) { light += vec2f(b[k].light, 1.0); lines = vec2f(min(lines.x, b[k].line), max(lines.y, b[k].line)); }
     if (b[k].is == SEASON_IS_FIELD) { field += vec2f(b[k].share, 1.0); }
@@ -143,7 +162,7 @@ fn plate_at(v: PlateCell, i: i32, sn: SnowShown) -> vec3f {
       var e = b[k];
       if (e.is == SEASON_IS_GROUND) { e.light = light.x / light.y; }
       if (e.is == SEASON_IS_FIELD) { e.share = field.x / field.y; }
-      rgb = seasoned(rgb, e, chain_square(v, i, base + o), sn, edge);
+      rgb = seasoned(rgb, e, chain_square(v, i, base + o), sn, edge, texel_of(base, vec2i(o)));
     }
     sum += mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * rgb;
   }

@@ -425,6 +425,7 @@ Drawing only: no law reads them. Each name is a `const` in the files named; the 
 | `SNOW_PER_ICE` (3) | `lib/draw.wgsl` | m of snow per m of ice | settled snow about 300 kg/m³ against ice 917 (Paterson 1994, from memory) | anchored |
 | `BURIED_FROM`; `CROWN_SNOW`, `SNOW_LIT` | `lib/draw.wgsl`; `lib/season.wgsl` | snow burying plants and lying on crowns | none | tuned, by eye |
 | `SNOW_LINES` (128), `SNOW_LINE_HELD`, `SNOW_LIGHTS` (8), `SNOW_LIGHT_RANGE` (0.3 to 1.5), `FIELD_LEVELS` (16), `LEAF_LEAST` (0.5) | `lib/season.wgsl` | what a plate's texel keeps for the season: the levels of where in its cell the snow comes (its alpha), of the light the snow takes (the lowest bit of its three colour bytes) and of the far trees' share of the ground; the light and the share dithered 2 × 2 between their two nearest; the cover over which a texel is its plant's | none: the levels of a byte, a step under what the eye parts at a pixel | tuned, by eye |
+| `LEAF_FALL_SPREAD` (0.1) | `plates.wgsl` | the share of its kind's loss of leaves over which a leaf's texel falls at the compose | none: wide enough that no texel falls in one frame of a month's blend | tuned, by eye |
 | `BED_VARY`, `BED_VARY_M`, `BED_NEAR`, `BANK_FADE_M`, `BEND_OFF`, `POOL_NARROW`, `RIFFLE_WIDE`, `POOL_AT_BANK`, `POOL_SKEW`, `BAR_SAND_STONE`, `BED_MOST_M`; `RAG_M`, `RAG_SHARE`, `RAG_MOST_M`, `STEEP_STONE`, `BED_OUT`; `CHANNEL_NEAR` | `lib/rock_channel.wgsl`; `lib/river.wgsl`, `lib/river_spots.wgsl`; `lib/live_spots.wgsl` | a bed's width along it, pools and riffles; how far past its bed a channel's banks reach, fading | pools at bends, riffles between, 5 to 7 widths apart (Leopold and Wolman 1957; Keller and Melhorn 1978) | tuned, by eye |
 | `BAR_MOTTLE`, `BAR_PATCH_M`, `STRAND_M`, `STRAND_W`, `STRAND`, `STRAND_WAVE_M`, `BAR_GROWN`, `BAR_TUFT_M`, `BANK_GROWN`, `BAR_OF_BED`, `BAR_RISE`, `BAR_WASHED`, `BAR_DAMP`, `BANK_M`, `BANK_SHARE`, `BANK_SHADE`, `BANK_LOW`, `EDGE_M`, `EDGE_LIGHT`; `CUT_M`, `CUT_SHARE`, `CUT_PATCH_M`, `CUT_FROM`, `CUT_DARK`, `LIP_DARK`, `ROOT_M`, `ROOT_DARK`, `DAMP_M`, `DAMP_SWING`; `WATER_SOFT`, `BED_SOFT`, `JOIN_SOFT`, `DRIFTWOOD_UP` | `lib/river.wgsl`, `lib/river_spots.wgsl` | bars, banks, cut banks, soft edges, and two channels' waters joined | the outer bank is cut, a point bar builds inside (Leopold and Wolman 1960); wet rough ground about half as bright (Lekner and Dorf 1988) | tuned, by eye |
 | `WATER_WEIGHT`, `POWER_BARE`, `BRAID_S`, `BRAID_EXP`, `BRAID_OVER`, `BRAID_WIDE_M`, `STEP_POOL_S`, `BRAID_M`, `BRAID_ACROSS`, `BRAID_FROM`, `BRAID_FLANK`, `BRAID_UP`, `BRAID_SOFT` | `lib/river.wgsl` | what a reach builds: bars bare or grown by its floods' power, braided past a slope for its flood | braiding from S = 0.0125 Q^-0.44 (Leopold and Wolman 1957); flood plains by stream power (Nanson and Croke 1992); steps above a slope of 0.03 (Montgomery and Buffington 1997) | anchored |
@@ -630,12 +631,12 @@ The 174 rows of Config, Speed settings and Physics are the 174 saved fields of `
 | physical | 7 | 10 | 1 | 0 |
 | anchored | 134 | 48 | 14 | 10 |
 | extrapolated | 0 | 1 | 0 | 0 |
-| tuned (and tuned, by eye) | 8 | 13 | 54 | 39 |
+| tuned (and tuned, by eye) | 8 | 13 | 55 | 39 |
 | tuned, first guess | 21 | 25 | 3 | 14 |
 | speed | 2 | 3 | 1 | 0 |
 | setting | 1 | 0 | 0 | 0 |
 | container | 1 | 0 | 0 | 0 |
 
 Rows marked tuned (with first guess): 29 fields and 38 rows of the laws and the start. This is the count that may not
-grow (handover 14.3). The drawing's 57 and the page's 53 tuned rows are looks chosen by eye: no law reads them, so they
+grow (handover 14.3). The drawing's 58 and the page's 53 tuned rows are looks chosen by eye: no law reads them, so they
 are counted apart. A row of the drawing or the page groups the constants of one look. Rules chosen for a run: 1.

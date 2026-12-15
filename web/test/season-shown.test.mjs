@@ -1,10 +1,10 @@
 // The month shown on the plates (web/src/season.ts `Season`): its snow goes on from where it stood as the month turns, a month's snow is reached over two blends of
-// the clock, and at the fast gear the month shown holds. Run after `npx tsc -p .`: `node --test test/season-shown.test.mjs`.
+// the clock, at the fast gear the month shown holds, and a version is carried to the month shown only while no kind has more leaves than it drew. Run after `npx tsc -p .`: `node --test test/season-shown.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { Season, between } = new Function('document', `${['data', 'layout', 'scene-clock', 'between', 'season'].map(plain).join('\n')}\nreturn { Season, between };`)({ hidden: false, addEventListener() {} });
+const { Season, between, carries } = new Function('document', `${['data', 'layout', 'scene-clock', 'between', 'season'].map(plain).join('\n')}\nreturn { Season, between, carries };`)({ hidden: false, addEventListener() {} });
 
 /** A world of one square whose dry ground holds `ice` m of frozen cover, its land published for the clock's frame `frame`. */
 const landOf = (ice, frame) => ({ frame, meltingPoint: 273, tiles: { map: { w: 1, h: 1 } }, dryCover: (i, t) => { i[0] = ice; t[0] = 260; } });
@@ -56,4 +56,17 @@ test('at the fast gear the month shown holds where it stood, and goes on from th
   assert.ok(s.update(landOf(5, between.frames), null));
   assert.ok(Math.abs(shown(s) - at) < 1e-12, 'leaving the gear makes no step');
   between.hold(null);
+});
+
+/** The kinds of one square: of each its label and the share of its leaves left. */
+const shotOf = kinds => ({ w: 1, h: 1, K: kinds.length, label: Float32Array.from(kinds.map(k => k[0])), rgb: new Float32Array(3 * kinds.length), left: Float32Array.from(kinds.map(k => k[1])), stood: new Float32Array(3 * kinds.length) });
+
+test('a version is carried to the month shown while no kind has more leaves than it drew, and turns where one has', () => {
+  const drawn = shotOf([[3, 1], [7, 0.35]]);
+  assert.ok(carries(drawn, shotOf([[7, 0.35], [3, 0.35]])), 'leaves taken away: carried (kinds matched by label, not by column)');
+  assert.ok(carries(drawn, shotOf([[3, 1], [9, 1]])), 'a kind the version did not draw is not its leaves');
+  assert.ok(!carries(drawn, shotOf([[3, 1], [7, 0.6]])), 'a kind leafing out: the compose cannot add leaves');
+  const epoch = between.epoch;
+  between.outgrown();
+  assert.equal(between.epoch, epoch + 1, 'the version is due again, as at a season turn');
 });

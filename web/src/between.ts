@@ -138,12 +138,17 @@ export class Between {
     this.pace = 1 / this.duration(Math.min(gapMs, lately));
   }
 
-  /** The season shown is the latest frame's, or the one held: the version is due again where it changes (`again`: whatever it is). The one rule of when the plates' version turns. */
+  /** The season shown is the latest frame's, or the one held: the version is due again where it changes (`again`: whatever it is). The one rule of when the plates' version turns:
+   * a version is shown while the compose can carry it to the month shown (season.ts), and it turns at each season and where it cannot (`outgrown`). */
   private showSeason(again: boolean): void {
     const shown = shownSeason(this.latest, this.kept);
     if (again || shown !== this.season) this.epoch++;
     this.season = shown;
   }
+
+  /** The month shown has more leaves than the version shown drew (season.ts `carries`): the compose takes leaves away but cannot add them, so the version is due again, as at a
+   * season's turn. (At the fast gear the month shown is held and never turns, so this is never asked.) */
+  outgrown(): void { this.showSeason(true); }
 
   /** At the fast gear (`on`) the map holds the season of the year it shows now, so that the switch makes no jump and the version turns once a year; else it shows
    * the seasons, from the world's latest, through the version that turns as a season does. */
