@@ -1,0 +1,21 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+13:46:43 world worlds/season-v223-9ad4a0f90db2/snap_00011_07.bin.gz { cellM: 2000, w: 12, h: 12, renderer: 'WebKit WebGL' }
+13:48:05 still still_m0_60.png (year 12.083): settled in 0 s
+13:48:07 still still_m1_60.png (year 12.167): settled in 0 s
+13:48:08 still still_m2_60.png (year 12.250): settled in 0 s
+13:48:09 still still_m3_60.png (year 12.333): settled in 0 s
+13:48:10 still still_m4_60.png (year 12.417): settled in 0 s
+13:48:10 place [ 5.28, 5.16 ]
+13:49:43 long+pan_1: settled in 92 s, year 11.667; GPU 317 MB
+13:49:43 long+pan_1 f0: year 11.667, fading false 0.00, plates 5.54 MP, 93 s
+13:49:53 long+pan_1 f240: year 11.750, fading true 0.04, plates 8.51 MP, 103 s
+13:50:00 long+pan_1 f480: year 11.750, fading true 0.20, plates 8.51 MP, 110 s
+13:50:08 long+pan_1 f720: year 11.750, fading true 0.36, plates 9.39 MP, 118 s
+13:50:15 long+pan_1 f960: year 11.833, fading true 0.52, plates 9.40 MP, 125 s
+13:50:21 long+pan_1 f1200: year 11.833, fading true 0.68, plates 9.40 MP, 131 s
+13:50:28 long+pan_1 f1440: year 11.917, fading true 0.84, plates 9.40 MP, 138 s
+13:50:34 long+pan_1 f1680: year 11.917, fading false 0.00, plates 9.40 MP, 144 s
+13:50:40 long+pan_1 f1920: year 11.917, fading false 0.00, plates 9.40 MP, 150 s
+13:50:52 long+pan_1 f2160: year 12.000, fading true 0.12, plates 12.70 MP, 162 s
+13:50:59 long+pan_1: {"composed":2279,"mostStep":5,"framesOver2":36,"framesOver4":18,"pxOver4":42,"meanStepMost":0.6889625,"totalChange":190.5,"spreadS":30.1,"from10":372,"to90":2175,"fadingFrames":1917,"plateMp":7.16,"composeMs":0,"composes":2399,"softFrames":1026}
+13:50:59 errors []
