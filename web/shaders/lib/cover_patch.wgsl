@@ -291,6 +291,7 @@ fn field_at(at: vec2f, l: i32) -> vec4f {
 // (the layers `GROUND_LAYER` and `COUNT_LAYER`, which the ground job fills: lib/mark_ground.wgsl): their quotient, so the squares'
 // marks weigh by their numbers, as the blend weighs the squares. None where no mark stands.
 fn mark_grounds(ground: vec4f, count: vec4f) -> vec4f { return ground / max(count, vec4f(MARK_COUNT_LEAST)); }
+// The least count a mark's mean ground is divided by, where no mark stands (`mark_grounds`).
 const MARK_COUNT_LEAST = 1e-9;
 // The ground one mark of each lattice covers at `at`, read as `field_at` reads the field: the marks' read at their feet and the field's far away read
 // it alike (`mark_ground`, cover_field.wgsl `lattice_field`), so the marks near and the field far away stand on the same amount.
