@@ -1,0 +1,23 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+14:36:09 world worlds/season-seed1size12band4068roster-v223-9ad4a0f90db2/snap_00011_07.bin.gz { cellM: 2000, w: 12, h: 12, renderer: 'WebKit WebGL' }
+14:37:16 world opened again at year 11.583
+14:38:04 still still_m0_60.png (year 11.667): settled in 0 s
+14:38:06 still still_m1_60.png (year 11.750): settled in 0 s
+14:38:07 still still_m2_60.png (year 11.833): settled in 0 s
+14:38:09 still still_m3_60.png (year 11.917): settled in 0 s
+14:38:10 still still_m4_60.png (year 12.000): settled in 0 s
+14:38:10 place [ 7.2, 7.86 ]
+14:38:11 world opened again at year 11.583
+14:39:30 base_1: settled in 79 s, year 11.667; GPU 317 MB
+14:39:30 base_1 f0: year 11.667, fading false 0.00, plates 4.94 MP, 80 s
+14:39:41 base_1 f240: year 11.750, fading true 0.77, plates 7.44 MP, 91 s
+14:39:48 base_1 f480: year 11.750, fading false 0.00, plates 7.44 MP, 99 s
+14:39:55 base_1 f720: year 11.750, fading false 0.00, plates 7.44 MP, 106 s
+14:40:02 base_1 f960: year 11.833, fading false 0.00, plates 7.44 MP, 113 s
+14:40:10 base_1 f1200: year 11.833, fading false 0.00, plates 7.44 MP, 120 s
+14:40:17 base_1 f1440: year 11.917, fading false 0.00, plates 7.44 MP, 127 s
+14:40:24 base_1 f1680: year 11.917, fading false 0.00, plates 7.44 MP, 134 s
+14:40:31 base_1 f1920: year 11.917, fading false 0.00, plates 7.44 MP, 141 s
+14:40:41 base_1 f2160: year 12.000, fading false 0.00, plates 9.92 MP, 152 s
+14:40:49 base_1: {"composed":2399,"mostStep":3,"framesOver2":90,"framesOver4":0,"pxOver4":0,"meanStepMost":1.1313458333333333,"totalChange":105.28,"spreadS":30.6,"from10":209,"to90":2042,"fadingFrames":181,"plateMp":4.99,"composeMs":0,"composes":2399,"softFrames":0}
+14:40:49 errors []
