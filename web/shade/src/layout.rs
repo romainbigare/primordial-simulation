@@ -9,6 +9,9 @@
 use std::collections::BTreeMap;
 use view::layout::{numbers, records, Number};
 
+/// The field cells across a plate's place (`FIELD_SUB` of `PAGE_NUMBERS`; `PLATE_CHAIN` follows from it).
+const FIELD_SUB: usize = 4;
+
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
 const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
@@ -111,9 +114,9 @@ const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
         Number::Whole(1),
     ),
     ("PLATE_CELLS_ACROSS", "The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(256)),
-    ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(5)),
-    ("FIELD_SUB", "The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).", Number::Whole(4)),
-    ("PLATE_CHAIN", "The plates a cell names for its pixels to read, one for each of the whole depths a plate's levels span: `FIELD_SUB` + 1 (lib/plate_cells.wgsl, plate-focus.ts).", Number::Whole(5)),
+    ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(6)),
+    ("FIELD_SUB", "The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).", Number::Whole(FIELD_SUB)),
+    ("PLATE_CHAIN", "The plates a cell names for its pixels to read, one for each whole depth its levels span: its corners differ by at most `FIELD_SUB` levels, so from the floor of the least to the ceiling of the most are `FIELD_SUB` + 2 (lib/plate_cells.wgsl, plate-focus.ts).", Number::Whole(FIELD_SUB + 2)),
 ];
 
 /// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's

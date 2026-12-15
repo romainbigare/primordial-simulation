@@ -115,8 +115,9 @@ export class PlateCompose {
       f[o] = ox + c.at.x * side * k; f[o + 1] = oy + c.at.y * side * k;
       f[o + 2] = ox + (c.at.x + 1) * side * k; f[o + 3] = oy + (c.at.y + 1) * side * k;
       f[o + 4] = c.at.x; f[o + 5] = c.at.y; f[o + 6] = c.lx; f[o + 7] = c.ly;
-      f[o + 8] = c.top - depth; f[o + 9] = c.zoom - depth; f[o + 10] = c.chain[4].slot; f[o + 11] = c.chain[4].k;
+      f[o + 8] = c.top - depth; f[o + 9] = c.zoom - depth; f[o + 10] = c.chain[4].slot; f[o + 11] = c.chain[5].slot;
       for (let i = 0; i < 4; i++) { f[o + 12 + i] = c.chain[i].slot; f[o + 16 + i] = c.chain[i].k; }
+      f[o + 20] = c.chain[4].k; f[o + 21] = c.chain[5].k;
     });
     gpu.write(into.texture, f);
     return into;

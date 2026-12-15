@@ -155,3 +155,19 @@ test('while plates land in any order, a pixel changes by at most the rate, and t
     }
   }
 });
+
+test('a cell whose corners differ by the most the field allows shows each pixel as the plates at the floor and the ceiling of its level, whatever the fraction', () => {
+  const cell = rest(new P.Focus(), sharp).cells[0], focus = new P.Focus(), cols = SUB + 2;
+  const byDepth = l => (l.at ? l.at.depth : -1);
+  for (let step = 1; step < 20; step++) {
+    const offset = step / 20, levels = new Float32Array(cols * cols);
+    for (let y = 0; y < cols; y++) for (let x = 0; x < cols; x++) levels[y * cols + x] = n - SUB - 1 + offset + Math.max(x, y);
+    const lattice = { cols, rows: cols, n, levels, stamp: 0 }, c = focus.cellOf(cell, lattice, 0, 0, n + 1, d0, n), f = { n, lattice, cells: [c] }, chain = P.chainOf(g, c, sharp);
+    c.chain = chain;
+    for (let i = 0; i <= 8; i++) {
+      const level = P.levelAt(f, c, i / 8, i / 8), low = Math.floor(level), ideal = new Map([[low, 1 - (level - low)]]);
+      if (level > low) ideal.set(low + 1, level - low);
+      assert.ok(apart(shows(f, c, i / 8, i / 8, byDepth), ideal) < 1e-6, `at level ${level} the pixel shows the wrong depths`);
+    }
+  }
+});
