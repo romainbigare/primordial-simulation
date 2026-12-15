@@ -119,9 +119,9 @@ export class MapState {
   store = new PlateStore(0);
   /** The plates' arrays on the GPU (null before the GPU opens and after a lost context, until made again). */
   arrays: PlateArrays | null = null;
-  /** The screen's sharpness: the focus field (plate-focus.ts), and the places of the plates it reads, which eviction spares. */
+  /** The screen's sharpness: the focus field (plate-focus.ts), and the places of every plate it can read (`fieldReads`), the plates eviction spares for the version shown: a larger set than the mirror (map-season.ts `mirrorOf`), which is what the screen composes from now. */
   readonly sharp = new Focus();
-  readonly reads = new Set<number>();
+  readonly spared = new Set<number>();
   /** The screen composed from them (made with the grid), and what a job costs the card. */
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();

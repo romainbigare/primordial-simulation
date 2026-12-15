@@ -122,7 +122,7 @@ class Run {
     this.planDue = false; this.groundReadyAt = arrived;
     const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.focus.field, p => store.best(p));
     const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: [], room, mirror });
-    this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), reads: new Set((mirror ?? []).map(key)) };
+    this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), mirror: new Set((mirror ?? []).map(key)) };
     return this.plan.list;
   }
 
@@ -139,7 +139,7 @@ class Run {
       if (!this.cur) {
         const w = queue.shift();
         if (!w) break;
-        const rank = P.rankOf(g, sc, p => store.best(p) !== null), slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : rank(p)), w.aside, p => this.plan.reads.has(key(p)) || this.spared.has(key(p)));
+        const rank = P.rankOf(g, sc, p => store.best(p) !== null), slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : rank(p)), w.aside, p => this.plan.mirror.has(key(p)) || this.spared.has(key(p)));
         if (slot === null) { if (!w.aside && rank(w.at) < RANK_URGENT) this.fail(`every slot holds a plate of less rank (a plate of the screen, ${w.at.depth}/${w.at.x}/${w.at.y}; held ${store.counts().held})`); break; }
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.at));
