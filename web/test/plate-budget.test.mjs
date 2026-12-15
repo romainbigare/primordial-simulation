@@ -51,3 +51,18 @@ test('the version shown and the version pending, side by side, fit the slots at 
     }
   }
 });
+
+test('the mirror stays within the most the bound allows whatever level each cell reads and whatever depth its source is (two windows a cell, as far apart as the 2:1 rule lets them lie)', () => {
+  const g = worldOf(32, 0, undefined, { slots: P.slotsFor(708), ...SCREEN }), d0 = g.meta.depths[0];
+  let seed = 7;
+  const random = n => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed % n; };
+  for (const mpp of MPP) {
+    for (const [x, y] of PLACES) {
+      const s = 2000 / mpp, sc = screenOf(x, y, s, 390, 844, 2), n = P.levelsAt(g, s * 2).fine, field = fieldOf(g, sc, pathsOf(g, sc, n, () => 1)), most = P.mirrorMost(g, n, s * 2);
+      const assign = (top, source) => ({ ...field, cells: field.cells.map((c, i) => { const t = top(i), r = source(i, t); return { ...c, top: t, resident: { ...c.resident, at: P.ancestorAt(c.at, r) } }; }) });
+      const spread = [assign(() => d0, () => n), assign(i => Math.max(n - P.PLATE_CHAIN, d0), () => n), assign(i => Math.max(n - 2 * P.PLATE_CHAIN, d0), i => n - (i % 2) * P.PLATE_CHAIN)];
+      for (let k = 0; k < 20; k++) spread.push(assign(() => d0 + random(n - d0 + 1), (i, t) => t + random(n - t + 1)));
+      for (const f of spread) assert.ok(P.mirrorOf(g, f).length <= most, `${mpp} m/px at (${x}, ${y}): a mirror of ${P.mirrorOf(g, f).length} plates is over the bound ${most}`);
+    }
+  }
+});
