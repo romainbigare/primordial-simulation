@@ -79,7 +79,8 @@ test('at rest neighbours differ by at most one level, and a sharp cell beside a 
   for (let b = 0; b < rows; b++) for (let a = 0; a < cols; a++) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
     if (a + dx < cols && b + dy >= 0 && b + dy < rows) assert.ok(Math.abs(at(a, b) - at(a + dx, b + dy)) <= 1 + 1e-6);
   }
-  assert.ok(Math.max(...levels) > n - 1e-6 && Math.min(...levels) < n - 2, 'both a sharp part and a soft one');
+  // (the view's cells lie in one plate of depth n - 2: the soft part is the cells whose own plates are not held, two levels soft.)
+  assert.ok(Math.max(...levels) > n - 1e-6 && Math.min(...levels) < n - 1, 'both a sharp part and a soft one');
   const width = f.cells.map(c => { let w = 0; for (let k = 0; k <= SUB; k++) if (P.levelAt(f, c, k / SUB, 0.5) < n - 1e-6) w++; return w; });
   assert.ok(Math.max(...width) <= SUB + 1);
 });
@@ -189,4 +190,14 @@ test('a plate the field reads is every plate whose loss would move a level: noth
     }
   }
   assert.ok(tried.size > 20);
+});
+
+test('the field reads only what is drawn: places off the screen that hold nothing but their roots pull no level of the screen down, so a screen sharp at its centre is as sharp at its rim', () => {
+  for (const mpp of [0.03, 0.3, 3]) {
+    const s = 2000 / mpp, view = screenOf(21.77, 12.9, s, 390, 844, 2), depth = P.levelsAt(g, s * 2).fine, key = a => P.keyOf(a.depth, a.x, a.y), kept = new Set(P.rootPlates(g).map(key));
+    for (const at of P.cellsInView(g, view, depth)) for (const w of P.windowOf(g, at, depth)) kept.add(key(w));
+    const slotOf = p => (kept.has(key(p)) ? key(p) + 1 : null), f = rest(new P.Focus(), slotOf, 0, view);
+    assert.ok(f.cells.every(c => c.top === depth), `${mpp} m/px: every cell reads the depth shown`);
+    assert.ok(Array.from(f.lattice.levels).every(v => v === depth), `${mpp} m/px: every corner is at the depth shown`);
+  }
 });

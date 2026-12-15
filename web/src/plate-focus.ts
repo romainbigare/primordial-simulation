@@ -79,13 +79,13 @@ export function readsOf(g: Grid, c: { at: PlateAt; high: number }, slotOf: (p: P
   return out;
 }
 
-/** The plates the field reads: for each place of the box of its cells and one place beyond (the corner levels and the 2:1 rule read the plates of the field cells over the box's rim), the plates `slotOf` holds
+/** The plates the field reads: for each place of the box of its cells (the corner levels and the 2:1 rule read only what is drawn: the field cells beyond the box's rim hold no level and pull none), the plates `slotOf` holds
  * from the depth shown down to the first depth (each once). A plate off this list changes no level and no pixel when it is let go. */
 export function fieldReads(g: Grid, f: Field, slotOf: (p: PlateAt) => number | null): Source[] {
-  const [nx, ny] = across(g.meta, g.map, f.n), cols = f.cells.map(c => c.at.x + c.copy * nx), rows = f.cells.map(c => c.at.y);
+  const [nx] = across(g.meta, g.map, f.n), cols = f.cells.map(c => c.at.x + c.copy * nx), rows = f.cells.map(c => c.at.y);
   const out: Source[] = [], seen = new Set<number>();
-  for (let y = Math.max(Math.min(...rows) - 1, 0); y <= Math.min(Math.max(...rows) + 1, ny - 1); y++) {
-    for (let u = Math.min(...cols) - 1; u <= Math.max(...cols) + 1; u++) {
+  for (let y = Math.min(...rows); y <= Math.max(...rows); y++) {
+    for (let u = Math.min(...cols); u <= Math.max(...cols); u++) {
       for (const s of readsOf(g, { at: { depth: f.n, x: ((u % nx) + nx) % nx, y }, high: f.n }, slotOf)) if (!seen.has(keyOf(s.at!.depth, s.at!.x, s.at!.y))) { seen.add(keyOf(s.at!.depth, s.at!.x, s.at!.y)); out.push(s); }
     }
   }
@@ -150,8 +150,10 @@ export class Focus {
     const size = cols * rows;
     if (this.scratch.held.length < size) this.scratch = { held: new Float32Array(2 * size), target: new Float32Array(2 * size), shown: new Float32Array(2 * size) };
     const { held, target, shown } = this.scratch;
+    // The ring of field cells round the box lies off the screen: it holds no level and pulls none (the 2:1 rule and the corners read only what is drawn); its corners take the level of the cell beside it.
+    const rim = (ix: number, iy: number) => ix === 0 || iy === 0 || ix === cols - 1 || iy === rows - 1;
     for (let iy = 0; iy < rows; iy++) for (let ix = 0; ix < cols; ix++) {
-      const r = depthOf(Math.floor((x0 + ix) / FIELD_SUB), Math.floor((y0 + iy) / FIELD_SUB)), i = iy * cols + ix;
+      const r = rim(ix, iy) ? NaN : depthOf(Math.floor((x0 + ix) / FIELD_SUB), Math.floor((y0 + iy) / FIELD_SUB)), i = iy * cols + ix;
       held[i] = r; target[i] = Number.isNaN(r) ? Infinity : r;
     }
     // The 2:1 rule: a cell is at most one level above its neighbours' target (a distance transform: a forward and a backward sweep).
@@ -171,6 +173,7 @@ export class Focus {
     this.moves = false;
     for (let iy = 0; iy < rows; iy++) for (let ix = 0; ix < cols; ix++) {
       const i = iy * cols + ix;
+      if (rim(ix, iy)) continue;
       if (Number.isNaN(held[i])) { shown[i] = NaN; continue; }
       const x = wrapAt(x0 + ix, wide), y = y0 + iy, was = before(x, y), goal = target[i];
       const v = Math.min(was === undefined ? goal : was + Math.min(Math.max(goal - was, -rate), rate), held[i]);
@@ -179,6 +182,7 @@ export class Focus {
       if (was === undefined || v !== was) changed = true;
       if (Math.abs(v - goal) > AT_TARGET) this.moves = true;
     }
+    for (let iy = 0; iy < rows; iy++) for (let ix = 0; ix < cols; ix++) if (rim(ix, iy)) shown[iy * cols + ix] = shown[Math.min(Math.max(iy, 1), rows - 2) * cols + Math.min(Math.max(ix, 1), cols - 2)];
     this.shown = next; this.depth = m; this.last = now;
     const lattice = this.cornersOf(shown, cols, rows, n), same = this.field !== null && this.field.lattice.cols === lattice.cols && this.field.lattice.rows === lattice.rows
       && this.field.lattice.n === n && this.field.lattice.levels.every((v, i) => v === lattice.levels[i]);
