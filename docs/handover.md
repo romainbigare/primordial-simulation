@@ -635,13 +635,15 @@ real time.
 At the fast gear the map holds the season of the year it showed when the player switched (`Between.keepSeason`, `shownSeason`):
 the switch makes no jump, the version of the map turns once a year, at that season, by the fade of a season, and the colours stay
 in one season. Back at real time the seasons show again from the world's latest, through the version that turns as a season does.
-The tape's five speeds are the tape's own (`TAPE_SPEEDS`).
+A tape has the same two gears on the same button: at real time its frames play at the world's rate (a year in 120 s, whatever the frames' spacing), fast it steps
+one frame a turn of the page's clock, as fast as the page draws; the map follows the same season rule (a tape's frame played fast draws the map again only
+where the season shown turns; a frame the player scrubs to always does) (`gear-law.ts` `tapeFrames`).
 The worker never waits for the page: it posts a frame only after the page answered the last, and the page answers no
 sooner than twice the time a whole map takes, and never while the view moves or a finger is down (`live.ts`). The world
 holds in three cases (`web/src/gear-hold.ts`): while a stroke of a god tool runs, while a flood's course runs (the date
 waits), and while the picture tool holds it; a hold older than a minute with no finger down is let go by a guard after it
 laid the course and settled the stroke. With a tool in the hand the world runs at real time at most. A tape has a
-timeline with its events and charts of its series, its own play and pause in the time bar, and five speeds on the same
+timeline with its events and charts of its series, its own play and pause in the time bar, and the same two gears on the same
 button. The core steps a month (or several) at a time; the page never jumps to the new frame. `web/src/between.ts` is the
 one clock between two frames of the world: `share` goes from 0 at the frame before to 1 at the latest at an even pace, over
 the time the world takes to the next frame (a month at real time, else the time since the last frame came). It also holds

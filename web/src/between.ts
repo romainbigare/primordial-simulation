@@ -118,13 +118,13 @@ export class Between {
 
   /** A frame of the world at world time `worldS` (s) arrived, and the next comes `gapMs` after it at the gear asked (ms;
    * Infinity: as long as since the last frame came, the pace of a gear above real time). `blend` false (an edit's frame, a
-   * new or opened world, a tape's frame): it is shown at once, and is a frame the plates are drawn again for, as is the first frame of a `season` (`epoch`). */
-  arrive(worldS: number, gapMs: number, blend: boolean, season: number): void {
+   * new or opened world, a tape's frame): it is shown at once, and is a frame the plates are drawn again for (`again`, true by default: a tape's frame that plays at the fast gear is not, its version turns with the season shown), as is the first frame of a `season` (`epoch`). */
+  arrive(worldS: number, gapMs: number, blend: boolean, season: number, again = !blend): void {
     const ms = performance.now(), lately = ms - this.arrived;
     this.arrived = ms;
     this.frames++;
     this.latest = season;
-    this.showSeason(!blend);
+    this.showSeason(again);
     this.waiting = null;
     clearTimeout(this.timer);
     if (!blend) { this.from = this.to = worldS; this.start = 1; this.since = ms; this.pace = 0; return; }

@@ -53,6 +53,20 @@ test('the switch to fast does not change the season shown, and the switch back s
   assert.equal(play(b, 10, 11)[0], same + 2, 'and the next season turns as it does at real time');
 });
 
+test('a tape\'s frame is drawn again where it is not played fast, and at fast only where the season shown turns', () => {
+  const b = new Between();
+  play(b, 0, 7);
+  b.keepSeason(true);
+  const e0 = b.epoch;
+  b.arrive(0, 0, false, 8, true);
+  assert.equal(b.epoch, e0 + 1, 'a scrubbed frame is drawn');
+  b.arrive(0, 0, false, 9, false);
+  b.arrive(0, 0, false, 9, false);
+  assert.equal(b.epoch, e0 + 1, 'played fast, within the year: the version stays');
+  b.arrive(0, 0, false, 10, false);
+  assert.equal(b.epoch, e0 + 2, 'a year after the season held, it turns');
+});
+
 test('a frame that skips the held season (a fast tick of several months) begins the version once, and an edit\'s frame still begins one', () => {
   const b = new Between();
   play(b, 0, 2);

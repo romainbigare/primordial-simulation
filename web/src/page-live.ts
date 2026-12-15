@@ -47,12 +47,12 @@ export async function load(buf: ArrayBuffer): Promise<void> {
   debug.newWorld();
 }
 
-/** The live world or a tape: what only one of them has is shown, and the gears are its own. */
+/** The live world or a tape: what only one of them has is shown, and the gear starts at real time. */
 function setMode(isLive: boolean): void {
   document.querySelectorAll<HTMLElement>('.live-only').forEach(el => (el.hidden = !isLive));
   document.querySelectorAll<HTMLElement>('.tape-only').forEach(el => (el.hidden = isLive));
   if (!isLive) setGod(false);
-  gear.setMode(isLive);
+  gear.reset();
 }
 
 function setup(w: World): void {
@@ -66,7 +66,7 @@ function setup(w: World): void {
     page.growing = true;
     boot.lifted.then(() => { if (page.live !== l || !page.growing) return; page.growing = false; applyGear(); });
   }
-  if (page.live) { forgetGear(); applyGear(); }
+  forgetGear(); applyGear();
   if (boot.up) boot.world(w);
   inspector.newWorld(m.w * m.h);
   map.setWorld(m.w, m.h, m.cell_m, m.globe ? { north: m.lat_north, south: m.lat_south } : null);
@@ -93,7 +93,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   page.world = null; page.savesAsked = [];
   const l = page.live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
-    world: w => { holds.clear(); l.hold(holds.has()); gear.setMode(true); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
+    world: w => { holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (page.live !== l) return;

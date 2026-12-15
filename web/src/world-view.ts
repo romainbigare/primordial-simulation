@@ -20,4 +20,10 @@ export function landBox(w: World): [number, number, number, number] | null {
 /** The season frame `f` of world `w` stands in: the number of seasons since the start, from the first month (a month's year is its start, as `YEAR_MONTHS` months a year). */
 export const seasonOf = (w: World, f: number) => Math.floor(w.meta.frames[f].year * YEAR_SEASONS + 1e-6);
 
+/** The years between two frames of world `w`, on the mean (1 where it has under two). */
+export const frameSpacing = (w: World): number => {
+  const f = w.meta.frames;
+  return f.length < 2 ? 1 : (f[f.length - 1].year - f[0].year) / (f.length - 1);
+};
+
 export const worldSeconds = (w: World, f: number) => w.meta.frames[f].year * w.meta.days_per_year * DAY_S;

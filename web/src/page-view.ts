@@ -10,10 +10,10 @@ import { layerLabel } from './inspect';
 import { between } from './between';
 import { seasonOf, worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
-import { animalView, animalsPanel, blowBook, boot, charts, debug, fire, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
+import { animalView, animalsPanel, blowBook, boot, charts, debug, fire, gear, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
 import { readMarks } from './blow-book';
 import { SlotTable, readTakers } from './herds';
-import { GEARS } from './gear-law';
+import { GEARS, GEAR_FAST } from './gear-law';
 import { NO_WAYS } from './ways';
 import { effectiveGear, syncGear } from './page-play';
 import { part, type Steps } from './month-stage';
@@ -54,7 +54,7 @@ export function setFrame(f: number): void {
   $<HTMLInputElement>('tl').value = String(page.frame);
   $('year').innerHTML = `<b>Year ${fmtYear(Math.floor(y))}</b><small>month ${Math.floor((y - Math.floor(y)) * YEAR_MONTHS) + 1}</small>`;
   document.body.dataset.year = String(y);
-  if (!page.live) { charts.setYear(y); showStats(null); between.arrive(worldSeconds(w, page.frame), 0, false, seasonOf(w, page.frame)); }
+  if (!page.live) { charts.setYear(y); showStats(null); between.arrive(worldSeconds(w, page.frame), 0, false, seasonOf(w, page.frame), !(page.playing && gear.value === GEAR_FAST)); }
   repaint();
 }
 

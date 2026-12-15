@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const law = new Function(`${['data', 'gear-law'].map(plain).join('\n')}\nreturn { GEARS, GEAR_FAST, REAL_RATE, YEAR_REAL_S, yearWords, gearTitle };`)();
+const law = new Function(`${['data', 'gear-law'].map(plain).join('\n')}\nreturn { GEARS, GEAR_FAST, REAL_RATE, YEAR_REAL_S, yearWords, gearTitle, tapeFrames };`)();
 const pace = new Function(`${plain('worker-pace')}\nreturn { Pacer, TICK_MS };`)();
 const hold = new Function(`${plain('gear-hold')}\nreturn { WorldHold, HOLD_MOST_S };`)();
 
@@ -41,6 +41,19 @@ test('at real time the worker steps the months it owes, one by one; fast, it ste
   assert.equal(fast.more(1, pace.TICK_MS + 1), false);
   assert.equal(fast.more(1, 1), true, 'fast steps while the tick lasts');
   assert.equal(fast.after(3, 4), 0, 'fast never rests');
+});
+
+test('a tape at real time steps frames at the world\'s rate, a year in YEAR_REAL_S; fast, a frame a turn', () => {
+  const year = law.YEAR_REAL_S;
+  // Monthly frames: twelve a year, so 12 / YEAR_REAL_S a second.
+  let owed = 0, got = 0;
+  for (let t = 0; t < year; t += 1 / 60) { const d = law.tapeFrames(0, 1 / 60, owed, 1 / 12); owed = d.owed; got += d.n; }
+  assert.ok(Math.abs(got - 12) <= 1, `a year of monthly frames in a year: ${got}`);
+  // Yearly frames: one every YEAR_REAL_S.
+  owed = 0; got = 0;
+  for (let t = 0; t < 3 * year + 1; t += 0.5) { const d = law.tapeFrames(0, 0.5, owed, 1); owed = d.owed; got += d.n; }
+  assert.equal(got, 3);
+  assert.deepEqual(law.tapeFrames(law.GEAR_FAST, 0.016, 0.3, 1), { n: 1, owed: 0 });
 });
 
 test('the world holds while any reason stands, and is let go once none does', () => {

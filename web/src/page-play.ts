@@ -4,12 +4,13 @@ import { World } from './data';
 import { schedule } from './schedule';
 import { between } from './between';
 import { GROW_YEARS } from './boot-watch';
-import { GEARS, GEAR_FAST, REAL_RATE, SCENE_SPEEDS } from './gear-law';
+import { GEARS, GEAR_FAST, REAL_RATE, SCENE_SPEEDS, tapeFrames } from './gear-law';
 import { HOLD_BLEND_MS } from './gear-hold';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { animalView, course, debug, fire, floodLive, gear, god, holds, map, panels, treks } from './page-parts';
 import { setFrame, syncUi } from './page-view';
+import { frameSpacing } from './world-view';
 
 /** The time a month takes at real time, ms: the blend of a frame at gear 0 lasts as long. */
 export const MONTH_MS = 1000 / REAL_RATE;
@@ -20,18 +21,18 @@ function watchView(): void {
   if (animalView.watch(fast, v.w * v.h, ms / 1000)) map.wake();
   if (!fast) treks.stop(ms);
 }
-let last = 0, acc = 0;
+let last = 0, owed = 0;
 /** One turn of the page's clock: a tape steps its frames at the speed shown, the animal view, fire and floods are watched, and
  * the guard lets go of a world held too long. */
 export function loop(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25); last = now;
   const w = page.world;
   if (page.playing && w && !page.live) {
-    acc += dt * gear.tapeSpeed;
-    if (acc >= 1) {
-      const n = Math.floor(acc); acc -= n;
-      if (page.frame + n >= w.meta.frames.length - 1) { page.playing = false; syncUi(); }
-      setFrame(page.frame + n);
+    const due = tapeFrames(gear.value, dt, owed, frameSpacing(w));
+    owed = due.owed;
+    if (due.n > 0) {
+      if (page.frame + due.n >= w.meta.frames.length - 1) { page.playing = false; syncUi(); }
+      setFrame(page.frame + due.n);
     }
   }
   watchView();
@@ -66,8 +67,8 @@ export function applyGear(): void {
   const l = page.live;
   // (Events play at the speed of the gear the player set: a tool in the hand holds the world's months to real time, not the fire.)
   scene.setSpeed(l ? SCENE_SPEEDS[page.growing ? GEAR_FAST : gear.value] : 1);
-  // (The map holds one season of the year at the fast gear the player set, and shows the seasons again at real time.)
-  between.keepSeason(l !== null && !page.growing && gear.value === GEAR_FAST);
+  // (The map holds one season of the year at the fast gear the player set, a world's or a tape's, and shows the seasons again at real time.)
+  between.keepSeason(!page.growing && gear.value === GEAR_FAST);
   if (l) {
     const g = effectiveGear();
     if (g !== told) {
@@ -112,7 +113,7 @@ export function togglePlay(): void {
   const w = page.world;
   if (!w || page.live) return;
   if (!page.playing && page.frame >= w.meta.frames.length - 1) setFrame(0);
-  page.playing = !page.playing; acc = 0; syncUi();
+  page.playing = !page.playing; owed = 0; syncUi();
   debug.event('play', { on: page.playing });
 }
 
