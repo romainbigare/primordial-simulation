@@ -2,7 +2,7 @@
 // `node --test test/plate-queue.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { P, fieldOf, screenOf, worldOf } from './plate-kit.mjs';
+import { P, fieldOf, pathsOf, screenOf, worldOf } from './plate-kit.mjs';
 
 const g = worldOf(32), [d0] = g.meta.depths, S = 400;
 const sc = screenOf(10, 10, S), lv = P.levelsAt(g, S * 2);
@@ -29,16 +29,17 @@ test('the plates of rank are in the order of their keys', () => {
   for (let i = 1; i < keys.length; i++) assert.ok(P.compareKeys(keys[i - 1], keys[i]) <= 0, `plate ${i}`);
 });
 
-test('from the root alone, the parent of the cells shown comes first, not the depths between, and each plate of a level before any of the next', () => {
-  const root = P.cellsInView(g, sc, d0), held = new Set(root.map(key));
-  const out = P.wants(g, sc, p => held.has(key(p)), ready, [], ROOM).filter(w => !w.held);
-  assert.equal(out[0].at.depth, lv.fine - 1);
-  const parents = out.filter(w => w.at.depth === lv.fine - 1).length, cells = out.filter(w => w.at.depth === lv.fine).length;
-  assert.deepEqual(out.slice(0, parents + cells).map(w => w.at.depth), [...Array(parents).fill(lv.fine - 1), ...Array(cells).fill(lv.fine)]);
+test('from the root alone, the plates come level by level: each plate of a depth before any of the next, the depth under the cells last', () => {
+  const root = P.cellsInView(g, sc, d0), held = new Set(root.map(key)), keyOf = P.rankKeyOf(g, sc, p => held.has(key(p)));
+  const out = P.wants(g, sc, p => held.has(key(p)), ready, [], ROOM).filter(w => !w.held && keyOf(w.at).lack > 0);
+  assert.equal(out[0].at.depth, d0 + 1);
+  const depths = out.map(w => w.at.depth);
+  assert.deepEqual(depths, [...depths].sort((a, b) => a - b));
+  assert.equal(depths.at(-1), lv.fine);
 });
 
-test('with nothing resident the screen lacks most at the parent of its cells: that is wanted first', () => {
-  assert.equal(P.wants(g, sc, () => false, ready, [], ROOM)[0].at.depth, lv.fine - 1);
+test('with nothing resident the screen lacks the same at every plate: the coarsest depth is wanted first', () => {
+  assert.equal(P.wants(g, sc, () => false, ready, [], ROOM)[0].at.depth, d0);
 });
 
 test('a plate whose ground is not ready is listed as not ready, and the rest still follow', () => {
@@ -69,7 +70,7 @@ test('a plate in hand that is no more wanted, or whose ground is not ready, or w
 });
 
 const inputs = (over = {}) => ({ kept: () => false, fresh: () => false, ready, stale: [], room: ROOM, mirror: null, ...over });
-const screenPlates = () => { const slotOf = p => (P.cellsInView(g, sc, lv.fine).some(c => key(c) === key(p)) ? 1 : null); return P.mirrorOf(g, fieldOf(g, sc, slotOf).cells, slotOf); };
+const screenPlates = () => { const slotOf = pathsOf(g, sc, lv.fine, () => 1); return P.mirrorOf(g, fieldOf(g, sc, slotOf).cells, slotOf); };
 
 test('with no version pending every plate is drawn in place', () => {
   const out = P.queueFor(g, sc, inputs());

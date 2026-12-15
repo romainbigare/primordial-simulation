@@ -8,7 +8,7 @@ const [d0] = g.meta.depths;
 const SUB = P.FIELD_SUB;
 /** Plates held: every plate down to depth `d`, and below it those `keep` names. */
 const held = (d, keep = () => false) => p => (p.depth <= d || keep(p) ? P.keyOf(p.depth, p.x, p.y) + 1 : null);
-const sharp = held(n), soft = held(n - 3), half = held(n - 3, p => p.depth === n && p.x < 42);
+const sharp = held(n), soft = held(n - 3), half = held(n - 3, p => p.depth > n - 3 && p.depth <= n && p.x * 2 ** (n - p.depth) < 42);
 /** The field stepped `frames` frames from `from` (a frame each), the plates as `slotOf` names; the fields it passed through. */
 function run(focus, slotOf, frames, from = 0, screen = sc) {
   const out = [];
@@ -116,4 +116,42 @@ test('a globe is one field across its seam, and a map with no plates holds none'
   assert.ok(f.cells.some(c => c.copy === 1) && Number.isFinite(Math.min(...f.lattice.levels)));
   focus.step(g, wide, P.choose(g, wide, () => null), () => null, 1e6);
   assert.equal(focus.field, null);
+});
+
+/** What a pixel at (`tx`, `ty`) of the cell `c` shows: the share of each plate (by `key`) the level asks (the shader's two reads of the chain). */
+function shows(f, c, tx, ty, key) {
+  const below = Math.min(Math.max(c.top - P.levelAt(f, c, tx, ty), 0), P.PLATE_CHAIN - 1), near = Math.min(Math.floor(below), P.PLATE_CHAIN - 2), share = below - near, out = new Map();
+  for (const [link, w] of [[c.chain[near], 1 - share], [c.chain[near + 1], share]]) out.set(key(link), (out.get(key(link)) ?? 0) + w);
+  return out;
+}
+const apart = (a, b) => { let d = 0; for (const k of new Set([...a.keys(), ...b.keys()])) d += Math.abs((a.get(k) ?? 0) - (b.get(k) ?? 0)); return d / 2; };
+
+test('while plates land in any order, a pixel changes by at most the rate, and two cells meet on the same depth of plate at every border', () => {
+  const cellsOf = P.cellsInView(g, sc, n), resident = new Set(), later = [];
+  for (let d = d0; d <= n - 6; d++) for (const p of P.cellsInView(g, sc, d)) resident.add(P.keyOf(p.depth, p.x, p.y));
+  for (let d = n - 5; d <= n; d++) for (const p of P.cellsInView(g, sc, d)) later.push(p);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  later.sort(() => rnd() - 0.5);
+  const slotOf = p => (resident.has(P.keyOf(p.depth, p.x, p.y)) ? P.keyOf(p.depth, p.x, p.y) + 1 : null), focus = new P.Focus(), rate = FRAME / P.FOCUS_MS;
+  const byPlate = l => (l.at ? P.keyOf(l.at.depth, l.at.x, l.at.y) : -1), byDepth = l => (l.at ? l.at.depth : -1);
+  let before = null, t = 0;
+  assert.ok(cellsOf.length > 4);
+  for (let frame = 0; frame < 700; frame++) {
+    t += FRAME;
+    for (let k = 0; k < 3 && later.length; k++) { const p = later.shift(); resident.add(P.keyOf(p.depth, p.x, p.y)); }
+    focus.step(g, sc, P.choose(g, sc, slotOf), slotOf, t);
+    const f = focus.field, cells = P.drawCells(g, f, slotOf), at = new Map(cells.map(c => [`${c.at.x},${c.at.y}`, c])), now = new Map();
+    for (const c of cells) for (let i = 0; i <= 2; i++) for (let j = 0; j <= 2; j++) now.set(`${c.at.x},${c.at.y},${i},${j}`, shows(f, c, i / 2, j / 2, byPlate));
+    if (before) for (const [k, v] of now) if (before.has(k)) assert.ok(apart(v, before.get(k)) <= rate + 1e-6, `a pixel changed by ${apart(v, before.get(k))} in a frame`);
+    before = now;
+    for (const c of cells) for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const o = at.get(`${c.at.x + dx},${c.at.y + dy}`);
+      if (!o) continue;
+      for (let k = 0; k <= 4; k++) {
+        const a = dx ? shows(f, c, 1, k / 4, byDepth) : shows(f, c, k / 4, 1, byDepth), b = dx ? shows(f, o, 0, k / 4, byDepth) : shows(f, o, k / 4, 0, byDepth);
+        assert.ok(apart(a, b) < 1e-6, `cells meet on plates of different depths at frame ${frame}`);
+      }
+    }
+  }
 });

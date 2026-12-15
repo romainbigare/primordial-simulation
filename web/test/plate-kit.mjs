@@ -19,3 +19,10 @@ export function fieldOf(g, sc, slotOf, focus = new P.Focus(), now = 0) {
   focus.step(g, sc, P.choose(g, sc, slotOf), slotOf, now);
   return focus.field;
 }
+
+/** The plates held when the screen `sc` holds, at depth `depth`, only its cells and all the plates above them: the way down from the first depth is whole (`sourceOf`), `slot` names each plate's layer. */
+export function pathsOf(g, sc, depth, slot = p => P.keyOf(p.depth, p.x, p.y) + 1) {
+  const keys = new Set();
+  for (const c of P.cellsInView(g, sc, depth)) for (let d = g.meta.depths[0]; d <= depth; d++) keys.add(P.keyOf(d, c.x >> (depth - d), c.y >> (depth - d)));
+  return p => (keys.has(P.keyOf(p.depth, p.x, p.y)) ? slot(p) : null);
+}

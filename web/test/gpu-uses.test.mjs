@@ -36,7 +36,7 @@ test('a draw is a way the table declares, or it throws', () => {
 
 test('the plates and their trees are drawn on the screen, in a fade, and into a picture, as declared', () => {
   const gpu = card(), compose = new PlateCompose({ meta: {}, map: {} });
-  const link = { slot: 0, k: 0, at: { x: 0, y: 0, depth: 0 } }, cell = { at: link.at, copy: 0, lx: 1, ly: 1, top: 0, zoom: 0, low: 0, high: 0, chain: [link, link, link, link, link] };
+  const link = { slot: 0, k: 0, at: { x: 0, y: 0, depth: 0 } }, cell = { at: link.at, copy: 0, lx: 1, ly: 1, top: 0, zoom: 0, high: 0, chain: [link, link, link, link, link] };
   const view = { cells: [cell], field: { n: 0, cells: [cell], lattice: { cols: 6, rows: 6, n: 0, levels: new Float32Array(36), stamp: 1 } } };
   const sc = { cam: { s: 1, ox: 0, oy: 0 }, w: 8, h: 8, dpr: 1, copies: [0] };
   compose.screen(gpu, tex('rgba8unorm', 4), view, sc, 1, null);

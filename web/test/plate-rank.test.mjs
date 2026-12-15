@@ -14,6 +14,8 @@ const moved = (dx, dy, k = 1) => {
   return { s, ox: rest.w / 2 - cx * s, oy: rest.h / 2 - cy * s };
 };
 const view = P.cellsInView(g, rest, fine);
+/** The keys of the plates from the first depth down to the plate `at` (a source has none missing above it). */
+const down = at => { const keys = new Set(); for (let d = d0; d <= at.depth; d++) keys.add(key(P.ancestorAt(at, d))); return keys; };
 
 test('the order of keys: the more levels lacking first, then the coarser depth, then the nearer', () => {
   const k = (lack, depth, near) => ({ lack, depth, near }), sorted = [k(3, 5, 0.9), k(3, 6, 0.1), k(2, 1, 0), k(2, 1, 0.5), k(0, 0, 0)];
@@ -28,13 +30,13 @@ test('the number of a key orders as the key does, over every key the grid holds,
   assert.equal(P.rankNumber(g, null), Infinity);
 });
 
-test('a rank has the levels the screen lacks at the place of a plate, counted from the nearest plate held above it', () => {
-  const cell = view[0], held = new Set([key(P.ancestorAt(cell, fine - 3))]), keyOf = P.rankKeyOf(g, rest, p => held.has(key(p)));
+test('a rank has the levels the screen lacks at the place of a plate, counted from the deepest plate held above it with every plate above it held too', () => {
+  const cell = view[0], held = down(P.ancestorAt(cell, fine - 3)), keyOf = P.rankKeyOf(g, rest, p => held.has(key(p)));
   assert.equal(keyOf(cell).lack, 3);
   assert.equal(keyOf(P.parentOf(cell)).lack, 3);
-  held.add(key(P.parentOf(cell)));
+  down(P.parentOf(cell)).forEach(k => held.add(k));
   assert.equal(keyOf(cell).lack, 1, 'its parent is held now');
-  assert.equal(keyOf(P.ancestorAt(cell, fine - 3)).lack, 0, 'a depth coarser than the parent of the depth shown is a skirt: no lack');
+  assert.equal(keyOf(P.ancestorAt(cell, fine - 3)).lack, 4, 'a plate on the way down is as urgent as the places below it');
 });
 
 test('level by level: with the screen lacking the same everywhere, every plate of a depth comes before any plate of the next', () => {
@@ -42,11 +44,11 @@ test('level by level: with the screen lacking the same everywhere, every plate o
   const want = P.wantedPlates(g, rest).filter(p => !held.has(key(p))).map(p => ({ p, k: keyOf(p) })).filter(w => w.k.lack > 0).sort((a, b) => P.compareKeys(a.k, b.k));
   const depths = want.map(w => w.p.depth);
   assert.deepEqual(depths, [...depths].sort((a, b) => a - b));
-  assert.deepEqual([...new Set(depths)], [fine - 1, fine]);
+  assert.deepEqual([...new Set(depths)], Array.from({ length: fine - d0 }, (_, i) => d0 + 1 + i));
 });
 
 test('the softest place first: a plate whose place lacks more levels ranks before one that lacks fewer, wherever they lie', () => {
-  const [a, b] = [view[0], view[view.length - 1]], held = new Set([key(P.ancestorAt(a, fine - 1)), key(P.ancestorAt(b, fine - 4))]);
+  const [a, b] = [view[0], view[view.length - 1]], held = new Set([...down(P.ancestorAt(a, fine - 1)), ...down(P.ancestorAt(b, fine - 4))]);
   const keyOf = P.rankKeyOf(g, rest, p => held.has(key(p)));
   assert.ok(P.compareKeys(keyOf(b), keyOf(a)) < 0);
 });

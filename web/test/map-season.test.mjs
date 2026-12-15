@@ -2,7 +2,7 @@
 // never held back by the catch-ups of the ground. Run after `npx tsc -p .`: `node --test test/map-season.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { P, fieldOf, screenOf, worldOf } from './plate-kit.mjs';
+import { P, fieldOf, pathsOf, screenOf, worldOf } from './plate-kit.mjs';
 import { plain } from './kit.mjs';
 
 const between = { epoch: 0, plate: fireMs => ({ share: 1, flowShare: 1, fireMs }) };
@@ -50,7 +50,7 @@ test('catch-ups at four a second never hold a season back: the screen is at most
 });
 
 test('what the pending version must hold: the plates the screen reads and the roots; the first version, a covered screen', () => {
-  const slotOf = p => (P.cellsInView(g, sc, lv.fine).some(c => key(c) === key(p)) ? 1 : null), cells = fieldOf(g, sc, slotOf).cells, mirror = P.mirrorOf(g, cells, slotOf);
+  const slotOf = pathsOf(g, sc, lv.fine, () => 1), cells = fieldOf(g, sc, slotOf).cells, mirror = P.mirrorOf(g, cells, slotOf);
   assert.ok(P.cellsInView(g, sc, lv.fine).every(at => mirror.some(m => key(m) === key(at))), 'every cell of the screen is a place of the mirror');
   assert.ok(P.rootPlates(g).every(at => mirror.some(m => key(m) === key(at))), 'so are the roots');
   assert.ok(mirror.length <= P.sourcesOf(g, cells, slotOf).length + P.rootPlates(g).length, 'and no plate of the base besides');
@@ -63,7 +63,7 @@ test('what the pending version must hold: the plates the screen reads and the ro
 });
 
 test('a screen reads one version: the sources not of it are counted', () => {
-  const slotOf = p => (P.cellsInView(g, sc, lv.fine).some(c => key(c) === key(p)) ? p.x + 1 : null), cells = fieldOf(g, sc, slotOf).cells;
+  const slotOf = pathsOf(g, sc, lv.fine, p => key(p) + 1), cells = fieldOf(g, sc, slotOf).cells;
   assert.equal(P.strays(g, cells, slotOf, () => false), 0);
   assert.ok(P.strays(g, cells, slotOf, slot => slot === cells[0].resident.slot) >= 1);
 });

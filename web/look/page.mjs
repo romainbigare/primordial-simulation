@@ -69,6 +69,11 @@ window.__ew = { groundWhy, rankNow: () => { const st = map.st; return st.grid ? 
   reads: () => { const c = map.cover(); return { composed: map.st.composed, strays: map.st.onScreen.strays, fading: map.st.onScreen.fading, fadeShare: map.st.onScreen.share, level: map.st.onScreen.level, uncoveredPx: c.uncoveredPx, softPx: c.softPx, softMost: softMost(), behind: map.st.versions.shown ? between.epoch - map.st.versions.shown.epoch : 0, waitingForGround: map.gauges()?.waitingForGround ?? 0, settled: map.settled(), unsettled: map.unsettled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
   book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
+  field: () => {
+    const st = map.st, fld = st.sharp.field, cells = shownOf(st, st.grid, p => st.store.best(p)).cells;
+    return { n: fld.n, lattice: { cols: fld.lattice.cols, rows: fld.lattice.rows, stamp: fld.lattice.stamp, levels: Array.from(fld.lattice.levels) }, count: cells.length,
+      cells: cells.map(c => ({ at: c.at, lx: c.lx, ly: c.ly, top: c.top, zoom: c.zoom, high: c.high, res: c.resident, chain: c.chain, lv: [0, 0.5, 1].map(ty => [0, 0.5, 1].map(tx => levelAt(fld, c, tx, ty))) })) };
+  },
   seaTo: rgb => { openSea = rgb ? () => rgb : openSeaWas; } };
 const openSeaWas = openSea;
 window.__ew.check = (${frameCheck})(map, ${JSON.stringify(CHECK)});

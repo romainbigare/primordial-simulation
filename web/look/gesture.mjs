@@ -40,13 +40,24 @@ const kept = sc => sc.globe !== true && !Object.values(sc.events ?? {}).includes
  * asked for until `__gest.step(ms)` runs them, at the time the held clock stands at. Before `on` the page's frames are the browser's. */
 const STEPPER = `(() => {
   const native = window.requestAnimationFrame.bind(window), nativeCancel = window.cancelAnimationFrame.bind(window);
+  // A frame asked for before \`on\` waits in the browser's own queue, which may never run it (a page the browser does not show): \`on\` takes it into the tool's queue, or the page, which asks for a frame only where it has none waiting, would wait for it for ever.
   let queue = [], issued = 0, on = false, now = 0;
-  window.requestAnimationFrame = cb => { if (!on) return native(cb); queue.push([++issued, cb]); return issued; };
-  window.cancelAnimationFrame = h => { queue = queue.filter(([i]) => i !== h); nativeCancel(h); };
+  const browser = new Map();
+  window.requestAnimationFrame = cb => {
+    const handle = ++issued;
+    if (on) queue.push([handle, cb]);
+    else browser.set(handle, { cb, own: native(t => { browser.delete(handle); cb(t); }) });
+    return handle;
+  };
+  window.cancelAnimationFrame = h => { queue = queue.filter(([i]) => i !== h); if (browser.has(h)) { nativeCancel(browser.get(h).own); browser.delete(h); } };
   window.__gest = {
-    on: () => { on = true; now = performance.now(); window.__clock.hold(now); },
+    on: () => {
+      on = true; now = performance.now(); window.__clock.hold(now);
+      for (const [handle, { cb, own }] of browser) { nativeCancel(own); queue.push([handle, cb]); }
+      browser.clear();
+    },
     step: ms => { now += ms; window.__clock.hold(now); const run = queue; queue = []; for (const [, cb] of run) cb(now); return run.length; },
-    off: () => { on = false; window.__clock.run(); const run = queue; queue = []; for (const [, cb] of run) native(cb); },
+    off: () => { on = false; window.__clock.run(); const run = queue; queue = []; for (const [, cb] of run) window.requestAnimationFrame(cb); },
   };
 })();`;
 
@@ -74,20 +85,17 @@ function frameIn(page, pose, event, dt) {
 
 /** Frames at `pose` until the map has stood settled `CALM_FRAMES` frames in a row, or `mostMs` ms of real time; the frames it took, or -1. */
 async function settleAt(page, pose, mostMs, wait) {
-  const errors = () => page.errors.slice(0, 5).join(' | ');
   let calm = 0;
   const t0 = Date.now();
-  let last = null, shownErrors = false;
+  let last = null;
   for (let i = 0; Date.now() - t0 < mostMs; i++) {
     const r = await frameIn(page, pose, null, 1000 / FPS);
     calm = r.settled ? calm + 1 : 0;
     if (calm >= CALM_FRAMES) return i;
     last = r;
-    if (i % 1500 === 0) console.log(`  waiting ${((Date.now() - t0) / 1000).toFixed(0)} s: ${r.unsettled.join(', ')}`);
-    if (page.errors.length && !shownErrors) { shownErrors = true; console.log(`page errors: ${errors()}`); }
     await sleep(wait);
   }
-  console.log(`not settled: ${last?.unsettled.join(', ')}; uncovered ${last?.uncoveredPx}, soft ${last?.softPx}; page errors: ${errors()}`);
+  console.log(`not settled: ${last?.unsettled.join(', ')}; uncovered ${last?.uncoveredPx}, soft ${last?.softPx}`);
   return -1;
 }
 
@@ -118,7 +126,7 @@ const added = (a, b) => ({ jobs: a.sums.jobs.map((v, i) => v - b.sums.jobs[i]), 
 const shares = px => { const n = px.reduce((x, y) => x + y, 0) || 1; return px.map(v => v / n); };
 
 /** Play script `sc` on the page: the frames of its move and its rest, then frames at its last pose until the map settles. */
-async function playOne(page, labPage, sc, { size, wait, say }) {
+async function playOne(page, labPage, sc, { size, wait, say, dump }) {
   const start = sc.at(0), rows = [], shots = [];
   await shape(page, start.w, start.h);
   const warm = await settleAt(page, start, WARM_MOST_MS, wait);
@@ -134,10 +142,11 @@ async function playOne(page, labPage, sc, { size, wait, say }) {
     pose = scripted ? sc.at(Math.min(f, sc.frames)) : pose;
     if (pose.w !== size2[0] || pose.h !== size2[1]) { await shape(page, pose.w, pose.h); size2 = [pose.w, pose.h]; }
     const r = await frameIn(page, pose, scripted ? sc.events?.[f] : null, 1000 / FPS), d = added(r, was);
+    if (dump && f === dump.f) writeFileSync(dump.file, JSON.stringify(await page.evaluate(() => window.__ew.field())));
     was = r;
     const soft = shares(r.softPx), phase = !scripted ? 'settle' : f < sc.frames ? 'move' : 'rest';
     const pops = (await page.evaluate(() => window.__ew.check.takePops())).filter(x => x.frames === 1);
-    rows.push({ f, phase, composed: d.composed, uncoveredPx: r.uncoveredPx, strays: r.strays, soft, settled: r.settled, jobs: d.jobs, drawCalls: d.drawCalls, popMost: pops.reduce((m, x) => Math.max(m, x.most), 0), pops: pops.length });
+    rows.push({ f, phase, composed: d.composed, uncoveredPx: r.uncoveredPx, strays: r.strays, soft, settled: r.settled, jobs: d.jobs, drawCalls: d.drawCalls, popMost: pops.reduce((m, x) => Math.max(m, x.most), 0), pops: pops.length, popAbove: pops.reduce((m, x) => Math.max(m, x.above), -9), popWorst: pops.reduce((w, x) => (x.most > (w?.most ?? 0) ? x : w), null) });
     if (scripted ? f % SHOT_EVERY === 0 : rows.slice(-CALM_FRAMES).every(x => x.settled)) {
       const box = await page.evaluate(() => { const b = document.getElementById('map').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; });
       const png = await page.screenshot({ clip: box, animations: 'allow' }), magenta = await magentaIn(labPage, png, worldRect(pose, size), 1);
@@ -188,10 +197,11 @@ export async function gesture(out, { at, place, flags, say, s }) {
   await page.evaluate(() => { window.__gest.on(); window.__ew.seaTo([1, 0, 1]); });
   const only = flags.scripts?.split(','), results = [], doc = { world: at, phone: process.argv.includes('--phone'), start: where, scripts: {} };
   for (const sc of scenarios(size, where).filter(kept).filter(x => !only || only.some(w => x.name.includes(w)))) {
-    const t = Date.now(), { rows, shots } = await playOne(page, s.lab, sc, { size, wait, say }), r = summary(sc, rows);
+    const t = Date.now(), { rows, shots } = await playOne(page, s.lab, sc, { size, wait, say, dump: flags.dump ? { f: +flags.dump, file: join(out, 'dump.json') } : null }), r = summary(sc, rows);
     results.push(r); doc.scripts[sc.name] = { summary: r, frames: rows };
+    writeFileSync(join(out, 'gesture.json'), JSON.stringify(doc));
     if (shots.length) writeFileSync(join(out, `sheet_${sc.name.replace(/[^a-z0-9.]+/gi, '_')}.png`), await sheet(s.lab, shots, SHEET_COLS));
-    say(`${sc.name}: ${rows.length} frames in ${((Date.now() - t) / 1000).toFixed(0)} s; uncovered ${r.uncoveredPxMost} px, magenta ${r.magentaPx} px in ${r.pictures} pictures`);
+    say(`${sc.name}: ${rows.length} frames in ${((Date.now() - t) / 1000).toFixed(0)} s; uncovered ${r.uncoveredPxMost} px, magenta ${r.magentaPx} px in ${r.pictures} pictures; no-pop ${r.popMost}/255 in ${r.popPairs} frame pairs`);
   }
   doc.pass = results.every(r => r.uncoveredFrames === 0 && r.strayFrames === 0 && r.magentaPx === 0 && r.settledAtEnd && r.popMost <= POP_MOST);
   doc.errors = page.errors;
