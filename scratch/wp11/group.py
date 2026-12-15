@@ -10,6 +10,13 @@ for t in np.unique(kind):
     for q in np.unique(grp[kind == t]):
         s = (kind == t) & (grp == q)
         print(f' {t:4d} {q:5d} | {s.sum():6d} | {s.sum()/len(m):5.2f} | {m[s,2].mean():10.2f} | {m[s,5].mean():10.2f} | {m[s,5].mean()/m[s,2].mean():9.2f}')
+import os
+if os.environ.get('DENSE'):
+    rest, strips = m[:, 6], (m[:, 4] - np.floor(m[:, 4])) * 4
+    print(' per square (its job ground per kind and group): marks | job ground | density on the rest | in the strips | A at the foot')
+    for v in np.unique(np.round(m[:, 5], 3)):
+        s = np.round(m[:, 5], 3) == v
+        print(f' {v:8.3f} | {s.sum():5d} | {rest[s].mean():5.2f} | {strips[s].mean():5.2f} | {m[s,3].mean():6.2f}')
 def lin(p):
     p = p / 255.0; return np.where(p <= 0.04045, p / 12.92, ((p + 0.055) / 1.055) ** 2.4)
 try:
