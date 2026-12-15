@@ -51,7 +51,7 @@ fn a_texel_names_the_channel_it_measures() {
     let most = (0..s.up.len()).filter(|&q| s.to[q] != NONE).max_by(|&a, &b| s.up[a].total_cmp(&s.up[b])).expect("a river");
     let mut named = 0;
     for k in [TEXEL_SAMPLES, 8.0 * TEXEL_SAMPLES, 64.0 * TEXEL_SAMPLES] {
-        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), SAMPLE_DEPTH + (1.0 / k).log2().round() as u8);
+        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), SAMPLE_DEPTH + (1.0 / k).log2().round() as u8, finest(metres));
         let [x0, y0] = [((most % s.across) as f64 / k) as i64 - 64, ((most / s.across) as f64 / k) as i64 - 64];
         let f = ch.field(Window { x0, y0, wide: 128, high: 128, k });
         for (i, &q) in f.sample.iter().enumerate().filter(|p| *p.1 != NONE && f.dist[p.0].abs() < NO_CHANNEL_M) {
@@ -81,7 +81,7 @@ fn a_channels_line_runs_on_from_sample_to_sample() {
     let bends = Bends::new(&r);
     let none = vec![false; s.up.len()];
     let lines = LineBook::default();
-    let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), finest(metres));
+    let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), finest(metres), finest(metres));
     let (mut joints, mut bent) = (0, 0);
     for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32) {
         let (own, next) = (ch.piece(k).expect("a channel").line, ch.piece(s.to[k] as usize).expect("a channel").line);
@@ -138,13 +138,13 @@ fn a_line_as_drawn_lies_within_the_tolerance_of_the_line_at_the_finest_texels() 
     let none = vec![false; s.up.len()];
     let fine = finest(metres);
     let book = LineBook::default();
-    let reference = Channels::new(r, &bends, &none, &book, most_drained(&s), fine);
+    let reference = Channels::new(r, &bends, &none, &book, most_drained(&s), fine, fine);
     let off = |p: &[f64; 2], line: &[[f64; 2]]| line.windows(2).map(|w| to_segment(*p, w[0], w[1]).1.sqrt()).fold(f64::INFINITY, f64::min);
     let points = |d: &super::super::lines::Drawn| [d.line.iter().map(|v| v.p).collect::<Vec<_>>(), d.calm.clone()];
     let (mut found, mut drawn, mut worst) = (0, 0, 0f64);
     for depth in (fine - 6..=fine).step_by(2) {
         let lines = LineBook::default();
-        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), depth);
+        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), depth, fine);
         // (The tolerance of the line at the finest texels is the reference's own.)
         let tolerance = (ch.tolerance() + reference.tolerance()) / metres;
         let mut worst_here = 0f64;

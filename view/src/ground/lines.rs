@@ -17,8 +17,8 @@ pub(super) const LINE_TEXEL_M: f64 = super::FINEST_M;
 /// A stretch of a line is found in straight pieces no shorter than this many texels (and a stretch without bends in
 /// at most `CALM_STEPS`): the curve it is found from.
 const STEP_TEXELS: f64 = 0.5;
-/// A line as a tile of texels of `t` m draws it lies within `TOLERANCE_TEXELS` * `t` of the line laid at the finest texels: what an eighth
-/// of a texel's width shows, 1 m on the 7.8 m texels a plant decides on and under a pixel on every coarser tile (`Channels::tolerance`).
+/// A line as a tile of texels of `t` m draws it lies within `TOLERANCE_TEXELS` * `t` of the line laid at the finest texels (none on the finest
+/// tiles): an eighth of a texel's width, a fraction of the pixel the tile is shown at its closest (`Channels::tolerance`).
 pub(super) const TOLERANCE_TEXELS: f64 = 0.125;
 /// The share of that tolerance the bends left out may take (`Channels::piece`: a piece whose bends swing no wider than it is drawn without
 /// them); the rest is the points left out (`Drawn::simplified`).
@@ -213,8 +213,13 @@ impl Channels<'_> {
         Some(Drawn { line: marks.iter().map(point).collect(), calm })
     }
 
-    /// How far the line a tile draws may lie from the line laid at the finest texels, m: `TOLERANCE_TEXELS` of the tile's texel.
+    /// How far the line a tile draws may lie from the line laid at the finest texels, m: `TOLERANCE_TEXELS` of the tile's texel, and none on the
+    /// finest tiles. A tile of any other depth is shown no closer than a pixel of `PLATE_SOFTEST_PX` to a texel, where an eighth of a texel is a fraction of a
+    /// pixel; the finest is stretched as far as the view goes, so it lays the line as it is.
     pub(super) fn tolerance(&self) -> f64 {
+        if self.depth >= self.finest {
+            return 0.0;
+        }
         TOLERANCE_TEXELS * self.r.metres * 2f64.powi(i32::from(SAMPLE_DEPTH) - i32::from(self.depth))
     }
 
