@@ -37,6 +37,8 @@ const FIRST_MONTH = 120;
 const PAN_FRAMES = 120, PAN_PX_S = 300;
 /** The longest wait for a world opened again to stand, real ms. */
 const OPEN_MOST_MS = 180000;
+/** How far from its saved date a world opened again may stand, years (a day). */
+const DATE_SLACK_Y = 1 / 365;
 /** Real ms between two frames (the card works meanwhile). */
 const REAL_MS = 15;
 
@@ -147,18 +149,18 @@ P.site('site-season');
 }
 const { server, url } = await P.serve(), browser = await P.launch();
 const page = await P.open(browser, url, 'site-season', at, { px, scale: +(flags.scale ?? 1), init: CLOCK + STEPPER, months: 0 });
-await page.evaluate(() => window.__ew.hold(true));
 const info = await page.evaluate(() => ({ cellM: window.__ew.world.meta.cell_m, w: window.__ew.world.meta.w, h: window.__ew.world.meta.h, renderer: window.__ew.map.st.gpu?.back?.gl?.getParameter(window.__ew.map.st.gpu.back.gl.RENDERER) }));
 say('world', at, info);
 const centre = flags.at ? flags.at.split(',').map(Number) : [info.w / 2, info.h / 2];
-await page.evaluate(() => { window.__ew.hold(true); window.__gest.on(); });
+await page.evaluate(() => window.__gest.on());
 
 const doc = { world: { ...WORLD, file: at }, info, frames, options: {}, fades };
-/** Open the saved world again, play it one month (September), hold it, set option `opt` and settle the view at `pose`; the ms it took to settle. */
+/** Open the saved world again, play it one month (September), set option `opt` and settle the view at `pose`; the ms it took to settle.
+ * The one rule of the world's date: the tools' `look` hold stands from the page's first frame and a world opened keeps it
+ * (gear-hold.ts `clear`), so a world opened stands at its saved date until `monthOn` steps it. This never touches the hold;
+ * it waits for the new world and its ground, and fails if the world does not stand at its date. */
 async function fresh(pose, opt) {
-  // The hold is let go for the open; the world opened clears the page's holds and is held again the moment it comes,
-  // before its ground is made (a minute here: at real time it would run months meanwhile).
-  await page.evaluate(u => { const e = window.__ew; window.__ewWas = e.world; window.__ewHeld = null; e.hold(false); return e.open(u); }, `${url}/${at}`);
+  await page.evaluate(u => { window.__ewWas = window.__ew.world; return window.__ew.open(u); }, `${url}/${at}`);
   const t0 = Date.now();
   for (;;) {
     await frameIn(page, pose, null, -1);
@@ -166,15 +168,16 @@ async function fresh(pose, opt) {
       const e = window.__ew, msg = document.getElementById('msg');
       if (msg && !msg.hidden && /^(Not a saved world|A saved|The world (was refused|stopped))/.test(msg.textContent)) return { refused: msg.textContent };
       const fresh = !!e.world && e.world !== window.__ewWas;
-      if (fresh && !window.__ewHeld) { e.hold(true); window.__ewHeld = e.world; window.__ewHeldYear = e.world.meta.frames[0].year; }
-      const ok = fresh && !!e.land && !!e.land.tiles.rock;
-      return { ok, year: e.world?.meta.frames[0].year, came: window.__ewHeldYear, fresh, land: !!e.land?.tiles.rock };
+      return { ok: fresh && !!e.land && !!e.land.tiles.rock, fresh, land: !!e.land?.tiles.rock, year: e.world?.meta.frames[0].year, why: e.holds.why() };
     });
     if (s.refused) throw new Error(`the page refused the world (a page built of another commit? run npm run wasm and npm run build): ${s.refused}`);
-    if (s.ok) { say(`world opened again at year ${s.came.toFixed(3)}, held; its ground made at ${s.year.toFixed(3)}`); break; }
+    if (s.ok) break;
     if (Date.now() - t0 > OPEN_MOST_MS) throw new Error(`the world did not open in ${OPEN_MOST_MS / 1000} s: ${JSON.stringify(s)}`);
     await sleep(REAL_MS);
   }
+  const year = await page.evaluate(() => window.__ew.world.meta.frames[0].year);
+  say(`world opened again at year ${year.toFixed(3)}`);
+  if (Math.abs(year - WORLD.at) > DATE_SLACK_Y) throw new Error(`the world opened again at year ${year.toFixed(3)}, not at its saved ${WORLD.at.toFixed(3)}: the look hold did not stand`);
   await page.evaluate(o => window.__season.set(o), opt);
   return monthOn(pose);
 }
