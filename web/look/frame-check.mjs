@@ -27,6 +27,10 @@ export const CHECK = {
   POP_OPEN: 8,
   /** A small pixel changing by more than this between two frames at a still camera is counted (of 255; the device report's limit, device.mjs `POP_MOST`). */
   POP_MOST: 4,
+  /** What a pixel can differ by between two frames of one picture for the 8-bit colour's rounding (of 255). */
+  POP_ROUND: 1,
+  /** What the level read back from the 16-bit float lattice can differ by between two frames, levels: the step of a half float at 8 to 16 (2 ** -7), the levels' range (`FIELD_SUB` levels below the depth shown at most). */
+  HALF_STEP: 2 ** -7,
   /** The longest side of the small pictures compared, px (the canvas is halved till it is this or less). */
   LONG_SIDE: 160,
   /** A small pixel is wrong where a channel of it is this far (of 255) outside the range of the other picture's 3 x 3 pixels round it, and the other's outside this one's (above the step between neighbouring levels, 1 to 2 in the mean). */
@@ -90,8 +94,8 @@ export function frameCheck(map, K) {
   /** The textures for a canvas of `w` x `h`: the chains of the frame and of the plates' view, and the view drawn whole. */
   const rigFor = (g, w, h) => {
     if (rig && rig.w === w && rig.h === h) return rig;
-    if (rig) { [...rig.frame, ...rig.view, ...rig.plates].forEach(l => g.drop(l.tex)); g.drop(rig.whole); g.drop(rig.platesWhole); }
-    rig = { w, h, frame: chain(g, w, h), view: chain(g, w, h), whole: g.texture('check view', w, h, 'rgba8unorm', 1, 1, true), plates: chain(g, w, h), platesWhole: g.texture('check plates', w, h, 'rgba8unorm', 1, 1, true), compose: new st.compose.constructor(st.compose.placing) };
+    if (rig) { [...rig.frame, ...rig.view, ...rig.plates, ...rig.shifted.flatMap(x => x.chain)].forEach(l => g.drop(l.tex)); g.drop(rig.whole); g.drop(rig.platesWhole); rig.shifted.forEach(x => g.drop(x.whole)); }
+    rig = { w, h, frame: chain(g, w, h), view: chain(g, w, h), whole: g.texture('check view', w, h, 'rgba8unorm', 1, 1, true), plates: chain(g, w, h), platesWhole: g.texture('check plates', w, h, 'rgba8unorm', 1, 1, true), shifted: [1, -1].map(() => ({ whole: g.texture('check shifted', w, h, 'rgba8unorm', 1, 1, true), chain: chain(g, w, h) })), compose: new st.compose.constructor(st.compose.placing) };
     out.size = [rig.frame[rig.frame.length - 1].w, rig.frame[rig.frame.length - 1].h];
     return rig;
   };
@@ -175,33 +179,49 @@ export function frameCheck(map, K) {
   };
 
   /** The no-pop measure: the plates the map composes now (its own cells and field, the version shown and, in a fade, the one fading in), made small and read back, against those of the frame before
-   * when the camera has not moved: the most a channel of a small pixel changed (of 255). Called at the end of a frame's draw (`sample`), at every composed frame while `out.pop` is on: each frame's read is asked at once (a read keeps the picture of its own frame, gpu-webgl2.ts `read`), up to `POP_OPEN` at a time, so the pairs are the composed frames that follow each other, not those a read was free for. */
+   * when the camera has not moved. A pixel pops where it changes more than the field's rate allows: the field moves a level in `FOCUS_MS` at most (`STEP_CAP_MS` a frame at most), a pixel is a mix of the plates
+   * of two depths, so it changes by at most the share the level moved times the contrast between the depths it blends. That contrast is read from the same view with every level of the field one up and one down
+   * (the pixel's change to either side), and the bound is that times the least share the frames' time allows, plus what the 8-bit colour and the 16-bit float of the level can lose (`POP_ROUND`, `HALF_STEP`).
+   * A pair where the field's level fell (a plate lost: it falls at once) is counted apart (`fell`). Where the field is at rest the bound is `POP_MOST` of 255. `most` (of 255) and `over` (pixels over `POP_MOST`) are kept for the record.
+   * Called at the end of a frame's draw (`sample`), at every composed frame while `out.pop` is on: each frame's reads are asked at once (a read keeps the picture of its own frame, gpu-webgl2.ts `read`), up to `POP_OPEN` at a time. */
   const popped = { last: null, open: 0, seen: -1, samples: [] };
   const pop = () => {
     const g = st.gpu, grid = st.grid, v = st.versions;
     if (!out.pop || popped.open >= K.POP_OPEN || st.composed === popped.seen) return;
     popped.seen = st.composed;
-    const sc = screenOf(st, grid);
-    if (sc.wrap) return;
+    const sc = screenOf(st, grid), field = st.sharp.field;
+    if (sc.wrap || !field) return;
     const gl = g.back.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, r = rigFor(g, W, H), last = r.plates[r.plates.length - 1], c = st.composed;
     gl.disable(gl.SCISSOR_TEST);
     // (the plates as drawn, not as the beat lights their water: that moves on purpose, `litCells`)
-    r.compose.screen(g, st.arrays.colour, shownOf(st, grid, p => st.store.best(p)), sc, 1, r.platesWhole);
-    if (v.fading()) r.compose.screen(g, st.arrays.colour, shownOf(st, grid, p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), r.platesWhole);
+    const shift = (own, k) => ({ ...own, field: { ...own.field, lattice: { ...own.field.lattice, levels: own.field.lattice.levels.map(x => x + k), stamp: -(2 * own.field.lattice.stamp + (k > 0 ? 1 : 2)) } } });
+    const draw = (into, k) => {
+      r.compose.screen(g, st.arrays.colour, k ? shift(shownOf(st, grid, p => st.store.best(p)), k) : shownOf(st, grid, p => st.store.best(p)), sc, 1, into);
+      if (v.fading()) r.compose.screen(g, st.arrays.colour, k ? shift(shownOf(st, grid, p => freshSlot(st, grid, p)), k) : shownOf(st, grid, p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), into);
+    };
+    draw(r.platesWhole, 0);
     halve(gl, r.plates, r.platesWhole.inner.fb, W, H, false);
+    r.shifted.forEach((x, i) => { draw(x.whole, i ? -1 : 1); halve(gl, x.chain, x.whole.inner.fb, W, H, false); });
     popped.open++;
-    const sig = (shownOf(st, grid, p => st.store.best(p))?.cells ?? []).map(q => q.chain.map(l => l.slot).join('.')).join(',');
-    const field = st.sharp.field, above = field ? Math.max(...field.cells.map(q => Math.max(...[0, 0.5, 1].flatMap(ty => [0, 0.5, 1].map(tx => levelAt(field, q, tx, ty) - (q.at.depth - q.resident.soft)))))) : 0;
-    const cam = [sc.cam.s, sc.cam.ox, sc.cam.oy, sc.w, sc.h].join(), at = performance.now(), moving = st.sharp.moving();
-    g.read(last.tex).then(now => {
+    const cam = [sc.cam.s, sc.cam.ox, sc.cam.oy, sc.w, sc.h].join(), at = performance.now(), moving = st.sharp.moving(), levels = field.lattice.levels.slice(), dims = field.lattice.cols + 'x' + field.lattice.rows;
+    Promise.all([last, ...r.shifted.map(x => x.chain[x.chain.length - 1])].map(l => g.read(l.tex))).then(([now, up, down]) => {
       const before = popped.last;
       if (before && before.cam === cam && before.data.length === now.length && c > before.composed) {
-        let most = 0, where = 0, over = 0;
-        for (let i = 0; i < now.length; i++) if (i % 4 !== 3) { const d = Math.abs(now[i] - before.data[i]); if (d > most) { most = d; where = i >> 2; } if (d > K.POP_MOST) over++; }
+        const frames = c - before.composed, dt = at - before.at, rate = (frames * Math.min(dt / frames, STEP_CAP_MS)) / FOCUS_MS, allowed = rate + K.HALF_STEP;
+        let fell = before.dims !== dims;
+        if (!fell) for (let i = 0; i < levels.length; i++) if (before.levels[i] - levels[i] > allowed) { fell = true; break; }
+        let most = 0, where = 0, over = 0, rateOver = 0;
+        for (let i = 0; i < now.length; i++) {
+          if (i % 4 === 3) continue;
+          const d = Math.abs(now[i] - before.data[i]), contrast = Math.max(Math.abs(up[i] - now[i]), Math.abs(now[i] - down[i]));
+          if (d > most) { most = d; where = i >> 2; }
+          if (d > K.POP_MOST) over++;
+          if (d > allowed * contrast + K.POP_ROUND) rateOver++;
+        }
         const w = last.w;
-        popped.samples.push({ t: at, composed: c, frames: c - before.composed, most, moving, over, x: (where % w) / w, y: Math.floor(where / w) / last.h, chain: sig !== before.sig, above });
+        popped.samples.push({ t: at, composed: c, frames, dt, rate, most, moving, over, rateOver, fell, x: (where % w) / w, y: Math.floor(where / w) / last.h });
       }
-      if (!before || c > before.composed) popped.last = { cam, data: now, composed: c, sig };
+      if (!before || c > before.composed) popped.last = { cam, data: now, composed: c, at, levels, dims };
     }).finally(() => { popped.open--; });
   };
 

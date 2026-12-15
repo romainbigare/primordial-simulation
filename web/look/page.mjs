@@ -69,6 +69,12 @@ window.__ew = { groundWhy, rankNow: () => { const st = map.st; return st.grid ? 
   reads: () => { const c = map.cover(); return { composed: map.st.composed, strays: map.st.onScreen.strays, fading: map.st.onScreen.fading, fadeShare: map.st.onScreen.share, level: map.st.onScreen.level, uncoveredPx: c.uncoveredPx, softPx: c.softPx, softMost: softMost(), behind: map.st.versions.shown ? between.epoch - map.st.versions.shown.epoch : 0, waitingForGround: map.gauges()?.waitingForGround ?? 0, settled: map.settled(), unsettled: map.unsettled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
   book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
+  dropRight: () => {
+    const st = map.st, g = st.grid, sc = screenOf(st, g), mid = (sc.w / 2 - sc.cam.ox) / sc.cam.s, fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
+    st.store.retire(slot => slot.at.depth >= fine - 3 && (squaresOfPlate(g, slot.at)[0] + squaresOfPlate(g, slot.at)[2]) / 2 >= mid);
+    st.planDue = true; st.dirty = true; map.invalidate();
+    return fine;
+  },
   field: () => {
     const st = map.st, fld = st.sharp.field, cells = shownOf(st, st.grid, p => st.store.best(p)).cells;
     return { n: fld.n, lattice: { cols: fld.lattice.cols, rows: fld.lattice.rows, stamp: fld.lattice.stamp, levels: Array.from(fld.lattice.levels) }, count: cells.length,

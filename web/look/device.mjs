@@ -666,11 +666,13 @@ function loadOf(L) {
     phases: { to_first_picture: { moving: false, from: 0, ms: Math.max(L.t[a], 1) }, to_all_sharp: span(a, b), to_settled: span(b, end) } };
 }
 
-/** The most a small pixel of the plates the map composes changed between two composed frames that followed each other with the camera still (frame-check.mjs `pop`; of 255): the samples, the most, and the most while the
- * field was still coming into focus. */
+/** The no-pop measure of a script (frame-check.mjs `pop`; pixels of the small picture of the plates the map composes, between two composed frames that followed each other with the camera still): the pairs, the pixels over the
+ * field's rate bound where it moved (a pop: none allowed; pairs where a level fell, a plate lost, are counted apart), the pixels over `POP_MOST` of 255 where it was at rest (a pop too), and for the record the most a pixel
+ * changed and the pixels over `POP_MOST` in all. */
 function popOf(pops) {
-  const pairs = pops.filter(p => p.frames === 1), most = list => list.reduce((m, p) => Math.max(m, p.most), 0), focusing = pairs.filter(p => p.moving);
-  return { pairs: pairs.length, most: most(pairs), focusingPairs: focusing.length, focusingMost: most(focusing) };
+  const pairs = pops.filter(p => p.frames === 1), sum = (list, f) => list.reduce((n, p) => n + f(p), 0);
+  return { pairs: pairs.length, rate: sum(pairs.filter(p => p.moving && !p.fell), p => p.rateOver), rest: sum(pairs.filter(p => !p.moving), p => p.over), fell: pairs.filter(p => p.fell).length,
+    over: sum(pairs, p => p.over), most: pairs.reduce((m, p) => Math.max(m, p.most), 0) };
 }
 
 /** The picture check of a script (frame-check.mjs): the samples (`checks`: ms, share of small pixels wrong), how many frames were wrong, the worst share and the seconds that held a wrong frame. */
@@ -812,7 +814,7 @@ function analyse(out, summary) {
     const c = sc.check, v = sc.verdict;
     if (v?.byPhase) lines.push(`  verdict: ${v.fails.length ? 'FAIL' : 'PASS'}; flat frames ${v.flat} (most levels soft ${v.flatWorst}); 2 or more levels soft by phase ${v.byPhase.map(p => `${p.name} ${f(100 * p.share)}% (limit ${100 * p.limit}%)`).join(', ')}; longest spell after a lift ${f(v.spell)} s (limit ${LIFT_SPELL_MOST_S}); screen behind the world at rest at most ${v.behind} months (limit ${BEHIND_MOST})`);
     if (v?.byPhase) lines.push(`  plates: ${v.mpPerS === null ? 'none wanted' : `${f(v.mpPerS, 2)} MP/s drawn while plates were wanted (${f(v.wantedS)} s)`}; frames with no job while a plate waits for ground ${v.waitingNoJob} of ${v.waitingFrames}; ground jobs (tiles) a second ${f(v.tilesPerS)}`);
-    lines.push(`  no pop: ${sc.pop.pairs} frame pairs at a still camera, a small pixel changed by at most ${sc.pop.most}/255 (${sc.pop.focusingPairs} pairs while the field was coming into focus: at most ${sc.pop.focusingMost}); the limit is ${POP_MOST}`);
+    lines.push(`  no pop: ${sc.pop.pairs} frame pairs at a still camera: ${sc.pop.rate} pixels over the field's rate bound, ${sc.pop.rest} over ${POP_MOST}/255 at rest (for the record: ${sc.pop.over} pixels over ${POP_MOST}/255, most ${sc.pop.most}/255; ${sc.pop.fell} pairs with a level fallen)`);
     lines.push(`  picture check (${c.size ? c.size.join('x') : '?'} small pixels): ${c.sampled} frames, ${c.wrongFrames} wrong, worst ${f(100 * c.worstShare)}% of pixels, ${c.wrongSeconds} s with a wrong frame (limit there ${f(100 * (c.worstLimit ?? 0))}%; raw difference of its pixels, of 255, half/90%/99% at most ${(c.worstSpread ?? []).join('/')})${c.firstWrongS === null ? '' : `, the first at ${f(c.firstWrongS)} s`}`);
     const lv = c.plates, where = x => `plate ${x.at.depth}/${x.at.x}/${x.at.y} (${x.texelM.toPrecision(3)} m a texel)`, plate = x => `${where(x)} of version ${x.version} (parent ${x.parentVersion}): ${f(100 * x.share)}% of texels wrong`;
     lines.push(`  level check: ${lv.compared} plates compared with their parents, ${lv.wrong} wrong${lv.worst ? `, worst ${plate(lv.worst)}, raw difference at most ${lv.worst.spread.join('/')}` : ''}; not compared: ${Object.entries(lv.notCompared).map(([k, n]) => `${k} ${n}`).join(', ')}`);
@@ -825,7 +827,7 @@ function analyse(out, summary) {
   const sampled = sum(c => c.sampled), wrong = sum(c => c.wrongFrames) + sum(c => c.plates.wrong), uncovered = all.reduce((n, p) => n + p.framesUncovered, 0);
   lines.push('', `frames with uncovered pixels: ${uncovered} of ${all.reduce((n, p) => n + p.frames, 0)} (must be 0)`);
   const errors = [...[...(summary.pageErrors ?? []), ...Object.entries(summary.scripts).flatMap(([k, sc]) => sc.dropped.map(d => `${k}: the log left out ${d}, which is no plain data`))].reduce((m, e) => m.set(e, (m.get(e) ?? 0) + 1), new Map())];
-  const popped = Object.entries(summary.scripts).filter(([, sc]) => sc.pop.most > POP_MOST).map(([key, sc]) => `${key}: a small pixel changed by ${sc.pop.most}/255 between two frames at a still camera (the limit is ${POP_MOST}): the screen pops`);
+  const popped = Object.entries(summary.scripts).filter(([, sc]) => sc.pop.rate > 0 || sc.pop.rest > 0).map(([key, sc]) => `${key}: ${sc.pop.rate} pixels changed by more than the field's rate allows and ${sc.pop.rest} by more than ${POP_MOST}/255 at rest, between two frames at a still camera: the screen pops`);
   const reasons = [...(!sampled ? ['the picture check made no sample'] : []), ...popped, ...(wrong ? [`${wrong} of ${sampled + sum(c => c.plates.compared)} checks (frames and plates) wrong, worst frame ${f(100 * Math.max(...checks.map(c => c.worstShare)))}% of small pixels, ${sum(c => c.wrongSeconds)} s with a wrong frame`] : []),
     ...(uncovered ? [`${uncovered} frames with uncovered pixels`] : []), ...(errors.length ? [`${errors.reduce((n, [, k]) => n + k, 0)} page errors`] : []),
     ...Object.entries(summary.scripts).flatMap(([key, sc]) => sc.verdict.fails.map(x => `${key}: ${x}`))];

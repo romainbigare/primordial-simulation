@@ -15,6 +15,7 @@ import { bench } from './bench.mjs';
 import { play } from './play.mjs';
 import { ground } from './ground.mjs';
 import { gesture } from './gesture.mjs';
+import { half } from './half.mjs';
 import { ladder } from './ladder.mjs';
 import { trees } from './trees.mjs';
 import { month } from './month.mjs';
@@ -354,6 +355,14 @@ async function gestureCmd(out) {
   if (!pass) process.exitCode = 1;
 }
 
+/** `half OUT [--views 0.98,0.24,0.02] [--at X,Y] [--wait MS] [--phone yes]`: the screen half sharp and half soft, pictures to look at for square edges (half.mjs). */
+async function halfCmd(out) {
+  flags.scenes ??= 'owner';
+  const { set, world, scenes } = setOf(), at = worlds(set.world, world, dates(world))[world.at], s = await start();
+  await half(out, { at, place: (scenes.find(c => c.name === 'edge') ?? scenes[0]).at, flags, say, s });
+  await s.stop();
+}
+
 /** `month OUT [--scenes owner] [--only A,B] [--views M,M] [--share 0.5]`: the set's world with a month played and its fade held at a share: the screen is the blend of the two months (month.mjs). */
 async function monthCmd(out) {
   flags.scenes ??= 'owner';
@@ -381,8 +390,8 @@ async function treesCmd(out) {
   await s.stop();
 }
 
-const COMMANDS = { trees: treesCmd, gesture: gestureCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- trees|gesture|month|ladder|bench|play|ground|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+const COMMANDS = { trees: treesCmd, gesture: gestureCmd, half: halfCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- trees|gesture|half|month|ladder|bench|play|ground|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));
