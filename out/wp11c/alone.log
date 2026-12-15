@@ -1,0 +1,7 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+ALONE base marks {"linked":6059,"draw":1,"status":36053,"err":1282,"parallel":true,"fragment":242674}
+ALONE base cover {"linked":4997,"draw":35,"status":36053,"err":1282,"parallel":true,"fragment":163527}
+ALONE new marks {"linked":6501,"draw":1,"status":36053,"err":1282,"parallel":true,"fragment":245612}
+ALONE new cover {"linked":5328,"draw":36,"status":36053,"err":1282,"parallel":true,"fragment":165088}
+ALONE new ground {"linked":317,"draw":23,"status":36053,"err":1282,"parallel":true,"fragment":43752}
+alone: done

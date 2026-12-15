@@ -1,0 +1,218 @@
+// Written by `cargo run -p ew-shade -- layout` (web/shade/src/layout.rs): do not edit; `npm run build` writes it again.
+// The core's `HERD_SLOTS`.
+const HERD_SLOTS = 8;
+// The core's `GROUPS`.
+const GROUPS = 4;
+// The core's `MARK_PRINT`.
+const MARK_PRINT = 0;
+// The core's `MARK_SCRAPE`.
+const MARK_SCRAPE = 1;
+// The core's `MARK_HEAP`.
+const MARK_HEAP = 2;
+// The core's `MARKS_KEPT`.
+const MARKS_KEPT = 64;
+// The core's `PATCHES`.
+const PATCHES = 3;
+// The core's `NOT_LOW_M`.
+const NOT_LOW_M = -10000.0;
+// The core's `ASHORE_RADII`.
+const ASHORE_RADII = 2.6;
+// The core's `FULL_SHARE`.
+const FULL_SHARE = 0.45;
+// The core's `SURFACE_M`.
+const SURFACE_M = 1.8;
+// The core's `GRAVITY`.
+const GRAVITY = 9.81;
+// The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
+const ROLL_LONGEST_M = 64.0;
+// The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
+const ROLL_OCTAVES = 4;
+// The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).
+const KEY_TEXELS = 5;
+// The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).
+const GRAZE_CYCLES = 128;
+// The units a grazing round is made of, whole holds of `GRAZE_HELD` (lib/herd_poses.wgsl, sprite-keys.ts).
+const GRAZE_UNITS = 64;
+// The level of a grazing head right up: the standing pose; the levels below it are the head-down frames, 0 in the grass (lib/herd_poses.wgsl).
+const GRAZE_UP = 3;
+// The live layer is drawn this many times a second at most for the frames of the rounds of the grazers in view (sprite-layer.ts).
+const GRAZE_BEAT_HZ = 8.0;
+// How far the head end of a body that eats with one head-down frame dips at most, as a share of its length (members.wgsl).
+const SWAY_GRAZE_DIP = 0.06;
+// The cycles the sway of a body that eats with one head-down frame makes in `REAL_WRAP_S` (a whole number, members.wgsl).
+const SWAY_GRAZE_CYCLES = 1600.0;
+// How far a standing body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts).
+const SWAY_STAND_DIP = 0.012;
+// The cycles a standing body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).
+const SWAY_STAND_CYCLES = 1000.0;
+// How far a lying body's head end dips at most, as a share of its length (members.wgsl, sprite-keys.ts).
+const SWAY_LIE_DIP = 0.008;
+// The cycles a lying body's sway makes in `REAL_WRAP_S` (a whole number, members.wgsl, sprite-keys.ts).
+const SWAY_LIE_CYCLES = 1200.0;
+// The code of a key's animal, cause of death and pose is `animal * ANIMAL_CODE + cause * CAUSE_CODE + pose` (members.wgsl, sprite-keys.ts).
+const ANIMAL_CODE = 64;
+// The code of a key's cause of death is `cause * CAUSE_CODE`, a pose under it (members.wgsl, sprite-keys.ts).
+const CAUSE_CODE = 8;
+// The cause of a body a blast broke (lib/body_marks.wgsl, body-types.ts); 0 is a body that lives or lies of a chase.
+const CAUSE_BROKEN = 1;
+// The cause of a body that burnt (lib/body_marks.wgsl, body-types.ts).
+const CAUSE_FLAME = 2;
+// The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts).
+const CAUSE_DROWNED = 3;
+// The cause of a body a boot crushed (lib/body_marks.wgsl, body-types.ts).
+const CAUSE_CRUSHED = 4;
+// The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts).
+const LEAF_STEPS = 127;
+// The power a tree body's leaf colour is encoded with in its key (lib/body_tree.wgsl, sprite-keys.ts).
+const LEAF_GAMMA = 2.2;
+// The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).
+const ANIMAL_LOOKUP_ACROSS = 256;
+// The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).
+const SHADOW_REACH = 2.4;
+// A burn of god mode's edge is ragged by this share of how far it reached (lib/fire_burn.wgsl, burns.ts `Burns.swept`).
+const BURN_RAGGED = 0.45;
+// The most segments of the trails the ground reads at once (lib/trail.wgsl).
+const TRAIL_SEGS = 64;
+// The most marks of the small god tools the ground reads at once (lib/blows.wgsl).
+const BLOW_SEGS = 16;
+// The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, brush-blow.ts).
+const CLOD_VARIANTS = 10;
+// The crumbs of soil among the clods' shapes (blow.wgsl, brush-blow.ts).
+const CLOD_CRUMBS = 2;
+// The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts).
+const CLOD_TUMBLES = 8;
+// The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts).
+const CLOD_MIPS = 5;
+// The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts).
+const DUST_PUFFS = 6;
+// The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).
+const COVER_LATTICES = 3;
+// The lattice of the trees' stands (lattices.ts).
+const STANDS = 2;
+// The cells a block of a tree tile has a side: the least that holds the cells a mark's pixel looks at past its own (lattices.ts `FELL_REACH`, `ROWS_MOST`, one more for a pixel's size), so a tile's blocks about a block decide all it reads (tree-tiles.ts).
+const BLOCK_CELLS = 20;
+// The blocks a tree tile has a side, its own, a block of cells about them more on each side (lib/cells.wgsl `TILE_CELLS`, tree-tiles.ts).
+const TILE_BLOCKS = 13;
+// The texels a slot of the atlas of the tree tiles has a side: the tile's blocks and a block more on each side, `(TILE_BLOCKS + 2) x BLOCK_CELLS` (checked where the atlas is made).
+const TILE_TEXELS = 300;
+// The slots of the atlas of the tree tiles across it (lib/cells.wgsl `tile_holding`, tree-tiles.ts).
+const TREE_COLS = 6;
+// The most plants a mark draws as its clump (lib/models.wgsl `model_fit`, `clump_one`; the trees' query reads that many places a mark).
+const CLUMP_MOST = 6.0;
+// The numbers the trees' query writes of a plant: its sprite, foot, height, crown and leaf colour (lib/trees_query.wgsl, trees-query.ts).
+const TREE_WORDS = 8;
+// A plant stands up this share of its height on the map (lib/plant.wgsl).
+const STAND = 0.5;
+// The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`).
+const CLOSED_MOST = 0.95;
+// The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts).
+const TREE_M = 3.0;
+// The width in pixels from which a lattice's marks are drawn, one by one, in place of the field's mean (lib/draw.wgsl `CROWN_PX`, textures.ts).
+const CROWN_FIRST_PX = 2.0;
+// The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts).
+const CROWN_SHADOW = 0.42;
+// A kind's form and how surely it is drawn share one number: form + this x sure (lib/mark.wgsl).
+const SURE_PACK = 0.5;
+// A kind's shedding in whole steps, packed with its tenderness (lib/mark.wgsl).
+const SHED_STEPS = 8.0;
+// A kind's tenderness to frost, under one, is packed times this (lib/mark.wgsl).
+const TENDER_PACK = 0.99;
+// A kind's leaves left in steps of 1 over this, packed with how closed its crown is (lib/mark.wgsl).
+const LEFT_STEPS = 100.0;
+// The kinds' table lays its planes this many under each other (lib/mark_kinds.wgsl).
+const PLANES_DOWN = 32;
+// The real seconds the page's clock wraps at (lib/water.wgsl, between.ts).
+const REAL_WRAP_S = 4096.0;
+// The style of a sign that is an animal's icon with its members under it (signs.wgsl, sign-list.ts).
+const SIGN_BADGE = 0;
+// The style of a sign that is an animal's small icon alone (signs.wgsl, sign-list.ts).
+const SIGN_RIDER = 1;
+// The style of a sign that is a ring about a herd's range with its icon and members above it (signs.wgsl, sign-list.ts).
+const SIGN_RING = 2;
+// The side of a cell of the animals' icons sheet, texels (textures/animal-icons.png, signs.wgsl).
+const SIGN_ICON_SIDE = 96;
+// The glyphs of the signs' words, `0123456789.kM`, and so the code that means no glyph (sign-art.ts, signs.wgsl).
+const SIGN_GLYPHS = 13;
+// The glyphs a sign's members take at most, packed in one number in base `SIGN_GLYPHS + 1` (sign-list.ts, signs.wgsl).
+const SIGN_GLYPHS_MOST = 4;
+// The texels a sign takes in the signs' data texture (signs.wgsl).
+const SIGN_TEXELS = 3;
+// The side of a badge's icon, css px (signs.wgsl, sign-list.ts).
+const SIGN_PX = 22.0;
+// A sign fades in, or out, over this many real seconds (signs.wgsl, sign-list.ts).
+const SIGN_FADE_S = 1.0;
+// A sign moves to its new place over this many real seconds (signs.wgsl, sign-list.ts).
+const SIGN_MOVE_S = 1.2;
+// The texels a segment takes in the lines' data texture (lines.wgsl, line-list.ts).
+const LINE_TEXELS = 4;
+// The class of a line that is the way a lot of members walks to another cell at a faster gear (lines.wgsl, treks.ts).
+const LINE_TREK = 0;
+// The class of a line that is a path inside a square (lines.wgsl, line-list.ts).
+const LINE_PATH = 1;
+// A line fades in, or out, over this many real seconds (lines.wgsl, line-list.ts).
+const LINE_FADE_S = 1.0;
+// A trek's line fades away this many real seconds after its head passed (lines.wgsl, treks.ts).
+const TREK_FADE_S = 8.0;
+// The texels across the content of a plate of the slow layer (plates.wgsl, plate-grid.ts).
+const PLATE_PX = 256;
+// The texels of the world beyond a plate's content kept along each of its edges, so a bilinear read across a border is exact (plates.wgsl, plate-grid.ts).
+const PLATE_GUTTER = 1;
+// The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
+const PLATE_CELLS_ACROSS = 256;
+// The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
+const PLATE_CELL_TEXELS = 6;
+// The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).
+const FIELD_SUB = 4;
+// The plates a cell names for its pixels to read, one for each whole depth its levels span: its corners differ by at most `FIELD_SUB` levels, so from the floor of the least to the ceiling of the most are `FIELD_SUB` + 2 (lib/plate_cells.wgsl, plate-focus.ts).
+const PLATE_CHAIN = 6;
+// The levels of the head of a grazing body, hold after hold of its round: 0 in the grass, 1 and 2 lifted, `GRAZE_UP` right up (lib/herd_poses.wgsl, sprite-keys.ts).
+const GRAZE_LEVEL_N = 13;
+const GRAZE_LEVEL = array<i32, 13>(0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0);
+// The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`.
+const GRAZE_HELD_N = 13;
+const GRAZE_HELD = array<i32, 13>(10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4);
+// A layer of the cover field. The herbs' sward.
+const SWARD_LAYER = 3;
+// A layer of the cover field. The sward's flowers.
+const FLOWER_LAYER = 4;
+// A layer of the cover field. The part of the sward that is its first kind.
+const SWARD_FIRST = 5;
+// A layer of the cover field. The part of the lattice of stands that is its first kind.
+const STANDS_FIRST = 6;
+// A layer of the cover field. The plants' mean height, m.
+const TALL_LAYER = 7;
+// A layer of the cover field. The share of the ground the plants cover where their roots hold.
+const HELD_LAYER = 8;
+// A layer of the cover field. The mean depth of loose ground the roots need, m.
+const NEED_LAYER = 9;
+// A layer of the cover field. The marks' mean width, m.
+const WIDE_LAYER = 10;
+// A layer of the cover field. The share of the ground the shadows fall on.
+const SHADE_LAYER = 11;
+// A layer of the cover field. 1 where a square's cell holds land or a kind stands in it.
+const LAND_LAYER = 12;
+// A layer of the cover field. What the sward's kinds but the first make.
+const SWARD_REST = 13;
+// A layer of the cover field. What the stands' kinds but the first make.
+const STANDS_REST = 14;
+// A layer of the cover field. The plants that stand in liquid.
+const WET_LAYER = 15;
+// A layer of the cover field. The share of the ground the plants' leaves close.
+const LEAVES_LAYER = 16;
+// The layers of one patch's field of the cover.
+const FIELD_LAYERS = 17;
+// The first of the three layers of where a cell's other patches lie.
+const PLACES_LAYER = 17;
+// The first layer of the dead walls of a cell's patches.
+const DEAD_LAYER = 20;
+// The first layer of the field of a cell's second patch.
+const PATCH_FIELDS = 25;
+// The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.
+const GROUND = 0;
+const LIQUID = 1;
+const SOIL = 2;
+const SURFACE = 3;
+const LAND_ICE = 4;
+const VIEW = 5;
+const GRAIN_SHIFT = 6;
+const PLANES = 7;
