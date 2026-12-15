@@ -1,0 +1,16 @@
+plants 45606  dense min 1.00 median 1.00 max 24.1
+all 45606
+  dense 1       plants  66.7%  exact ground  37.4%
+  dense 1 to 2  plants  21.2%  exact ground  46.8%
+  dense 2 to 4  plants   9.8%  exact ground  13.9%
+  dense over 4  plants   2.2%  exact ground   1.9%
+trees 45579
+  dense 1       plants  66.7%  exact ground  37.4%
+  dense 1 to 2  plants  21.3%  exact ground  46.8%
+  dense 2 to 4  plants   9.8%  exact ground  13.9%
+  dense over 4  plants   2.2%  exact ground   1.9%
+other sprites 27
+  dense 1       plants  74.1%  exact ground  75.7%
+  dense 1 to 2  plants   3.7%  exact ground   5.4%
+  dense 2 to 4  plants  22.2%  exact ground  18.9%
+  dense over 4  plants   0.0%  exact ground   0.0%
