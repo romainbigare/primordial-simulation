@@ -154,11 +154,11 @@ await page.evaluate(() => { window.__ew.hold(true); window.__gest.on(); });
 const doc = { world: { ...WORLD, file: at }, info, frames, options: {}, fades };
 /** Open the saved world again, play it one month (September), hold it, set option `opt` and settle the view at `pose`; the ms it took to settle. */
 async function fresh(pose, opt) {
-  await page.evaluate(u => window.__ew.open(u), `${url}/${at}`);
-  // A world opened clears the page's holds: the saved one is known by its date, and held at once.
+  await page.evaluate(u => { window.__ewWas = window.__ew.world; return window.__ew.open(u); }, `${url}/${at}`);
+  // A world opened clears the page's holds: the saved one is known as a new world at its date, and held at once.
   for (let k = 0; ; k++) {
     await frameIn(page, pose, null, -1);
-    if (await page.evaluate(y => { const e = window.__ew; const ok = e.world && Math.abs(e.world.meta.frames[0].year - y) < 1e-3 && e.land && e.land.tiles.rock; if (ok) e.hold(true); return ok; }, WORLD.at)) break;
+    if (await page.evaluate(y => { const e = window.__ew; const ok = e.world && e.world !== window.__ewWas && Math.abs(e.world.meta.frames[0].year - y) < 1e-3 && e.land && e.land.tiles.rock; if (ok) e.hold(true); return ok; }, WORLD.at)) break;
     if (k > 20000) throw new Error('the world did not open');
     await sleep(REAL_MS);
   }
