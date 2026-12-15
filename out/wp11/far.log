@@ -1,0 +1,22 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+far cap 10
+far cap 5
+node:fs:440
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open '/home/user/primordial-simulation/out/look/wp11f-nocap-shaders/cover_field.wgsl'
+    at readFileSync (node:fs:440:20)
+    at patch (file:///home/user/primordial-simulation/web/look/variant.mjs:11:34)
+    at file:///home/user/primordial-simulation/scratch/wp11/far.mjs:11:69
+    at Array.forEach (<anonymous>)
+    at file:///home/user/primordial-simulation/scratch/wp11/far.mjs:11:46
+    at programs (file:///home/user/primordial-simulation/web/look/variant.mjs:23:3)
+    at file:///home/user/primordial-simulation/scratch/wp11/far.mjs:11:16 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: '/home/user/primordial-simulation/out/look/wp11f-nocap-shaders/cover_field.wgsl'
+}
+
+Node.js v22.23.5
