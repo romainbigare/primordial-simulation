@@ -34,6 +34,8 @@ const SLOPE_POWER = 0.5, SLOPE_LEAST = 0.15;
 const BEACH_M = 5;
 /** Of the uniforms of land.wgsl (`Land`), four-wide members. */
 const LAND_VEC4S = 10;
+/** The place of the clock between two frames among the members of the land uniform (lib/land.wgsl `Land.between`). */
+const LAND_BETWEEN = 8;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
  * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
  * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
@@ -249,6 +251,13 @@ export class Land {
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
       .vec4(moment.share, moment.flowShare, moment.realS, g.rows).vec4(g.run);
     return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => g.windTex), [BIND.windSampler]: 'smooth', ...felled.binds };
+  }
+
+  /** The land uniform alone (lib/land.wgsl `Land`) for a draw that reads the kinds of the squares and no ground (the ground job, textures.ts `groundTodo`): the squares' size, and `share` of the way from the kinds of the frame before to the latest's. */
+  kindsBinds(share: number): Draw['binds'] {
+    const m = this.tiles.map, none: number[] = [0, 0, 0, 0], u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth);
+    for (let i = 1; i < LAND_BETWEEN; i++) u.vec4(...none);
+    return { [BIND.land]: u.vec4(share, share).buffer };
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the

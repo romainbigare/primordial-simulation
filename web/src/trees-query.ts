@@ -36,7 +36,7 @@ const treeDraw = (x: number, y: number): number => (Math.imul(Math.round(x * 100
  * program is not ready (the program is asked for, so the next question finds it). */
 export function treesIn(st: MapState, shape: Shape): TreeStand[] {
   const gpu = st.gpu, grid = st.grid, layer = st.layer, version = st.versions.shown, land = st.land;
-  if (!gpu || !grid || !layer || !version || !land || !detailReady() || notMade(gpu, ['trees_query']).length) return [];
+  if (!gpu || !grid || !layer || !version || !land || !detailReady() || notMade(gpu, ['trees_query', 'ground']).length) return [];
   const [west, north, east, south] = shapeBox(shape), cellM = st.cellM;
   const s = cellM / QUERY_M_PX, record = layer.record(version.cover, s, QUERY_M_PX / QUERY_SEEN_M_PX);
   if (!record) return [];
@@ -51,8 +51,9 @@ export function treesIn(st: MapState, shape: Shape): TreeStand[] {
   const waiting: string[] = [];
   const decision = layer.prepare(gpu, view, waiting);
   if (!decision || waiting.length) return [];
-  if (decision.todo.length) {
-    const deciding = layer.decidingOf(gpu, decision.todo);
+  const todo = [...layer.groundTodo(cover), ...decision.todo];
+  if (todo.length) {
+    const deciding = layer.decidingOf(gpu, todo);
     while (deciding.todo.length) layer.decideSome(gpu, deciding, Infinity);
   }
   const [cx, cy] = [cellsOver(STANDS, decision.marks.at[0], decision.marks.at[0] + (east - west), 0), cellsOver(STANDS, decision.marks.at[1], decision.marks.at[1] + (south - north), 0)], cells = { cols: cx[1] - cx[0] + 1, rows: cy[1] - cy[0] + 1 };

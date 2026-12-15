@@ -286,6 +286,14 @@ fn field_at(at: vec2f, l: i32) -> vec4f {
   return with_patch(on_land(field_tap(uv, l), land_plain), l);
 }
 
+// The ground, m2, one mark of each lattice covers where the blend of the squares has `ground` of ground over `count` marks a cell
+// (the layers `GROUND_LAYER` and `COUNT_LAYER`, which the ground job fills: lib/mark_ground.wgsl): their quotient, so the squares'
+// marks weigh by their numbers, as the blend weighs the squares. None where no mark stands.
+fn mark_grounds(ground: vec4f, count: vec4f) -> vec4f { return ground / max(count, vec4f(MARK_COUNT_LEAST)); }
+const MARK_COUNT_LEAST = 1e-9;
+// The ground one mark of lattice l covers at a mark's foot at `at`, read as `field_at` reads the field.
+fn mark_ground(l: i32, at: vec2f) -> f32 { return mark_grounds(field_at(at, GROUND_LAYER), field_at(at, COUNT_LAYER))[l]; }
+
 // The share of the cover of each lattice and of the sward (`leafy_at(at)[l]`, the sward's fourth) that its leaves close at
 // `at`: the ground their leaves close (`LEAVES_LAYER`) over the ground they cover, each blended as `field_at` blends it,
 // so the share of a blend of squares is its leaves' over its cover, not a blend of their shares. 1 where none covers.

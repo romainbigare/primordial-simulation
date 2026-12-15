@@ -43,7 +43,7 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
  * background (`Gpu.warm`), while the world is being made, so no zoom waits for one (a card may take seconds for each, and on WebKit draws no frame
  * meanwhile). The two that read a texture once (`HeldGpu.touch`) come first: a texture made after they are ready is read when it is empty,
  * before any real draw reads it. Then the programs the first plates need, then the rest. The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs'];
+const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'plates', 'plate_trees', 'land', 'ground', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs'];
 const warmLive = (gpu: Gpu): void => LIVE_PROGRAMS.forEach(name => gpu.warm(name));
 
 export class MapView {
@@ -298,5 +298,5 @@ export class MapView {
   treesIn(shape: Shape): TreeStand[] { return treesIn(this.st, shape); }
 
   /** Make the program `treesIn` asks with, before the first question (a card may take seconds for it). */
-  warmTrees(): void { this.st.gpu?.warm('trees_query'); }
+  warmTrees(): void { this.st.gpu?.warm('trees_query'); this.st.gpu?.warm('ground'); }
 }

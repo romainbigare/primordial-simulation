@@ -10,7 +10,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
   let own = rand3(id, l).y;
   var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
   let clumps = clumps_at(at, 0.0);
-  var thick = marks_thick(l, at, clumps, 1.0, 1.0);
+  var want = marks_want(l, at, clumps, 1.0, 1.0);
   var loose = 0.0;
   var pick = vec3i(-1);
   for (var look = 0; look < rolled(2); look++) {
@@ -19,9 +19,9 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
       if (!ground_open(at)) { return unclaimed; }
       f = foot(at);
       loose = foot_loose(at, cs);
-      thick = marks_thick(l, at, clumps, f.lush, marks_hold(l, at, loose, f.lush));
+      want = marks_want(l, at, clumps, f.lush, marks_hold(l, at, loose, f.lush));
     }
-    pick = pick_kind(l, at, cs, thick, f, loose, own, id, exact);
+    pick = pick_kind(l, at, cs, want, f, own, id, exact);
     if (pick.x < 0) { return unclaimed; }
   }
   let n = vec2i(i32(land.map.y), i32(land.map.z));

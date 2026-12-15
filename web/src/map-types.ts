@@ -27,6 +27,8 @@ export interface GpuLayer {
   /** The trees' tiles. */
   readonly tiles: TreeTiles;
   under(rec: CoverRecord): Draw['binds'];
+  /** The rectangles of the ground job of the cover `rec` still to draw (a plate decides them before the marks it reads). */
+  groundTodo(rec: CoverRecord): Decide[];
   /** The latest generation of the cover on the card, made where a month was published since (a version begins on it); its number. */
   adopt(gpu: Gpu): number;
   /** Give up the generations of the cover but those numbered in `keep`. */

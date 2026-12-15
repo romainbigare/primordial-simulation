@@ -9,15 +9,18 @@ import { BOOK, spend, timed } from './cost';
 import { part, type Steps } from './month-stage';
 import { Draw, Gpu, Pass, Texture, Uniforms } from './gpu';
 import { Kinds, half, patchLayer } from './canopy';
+import type { Decide } from './deciding';
 import { BOX_STEPS, BOX_STEPS_FELLED, LATTICES, REACH, ROWS_MOST, markMargin } from './lattices';
 import { between } from './between';
 import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
-import { BIND, CROWN_FIRST_PX, PLANES_DOWN, STAND, STANDS } from './layout';
+import { BIND, CROWN_FIRST_PX, FIELD, PATCHES, PATCH_FIELDS, PLANES_DOWN, STAND, STANDS } from './layout';
 import { Generations } from './generations';
 
 /** The squares a step of the field's 16-bit floats takes (a square's are a few numbers, a square laid takes many times that). */
 const HALF_SQUARES_A_STEP = 16;
+/** The rows of squares one rectangle of the ground job takes (`CoverMarks.groundTodo`): the least that is drawn whole, so a plate dropped half way loses at most this many rows. */
+const GROUND_ROWS = 8;
 /** Of the uniforms of cover.wgsl (`Cover`) and of cover_field.wgsl (`CoverLook`), four-wide members. */
 const COVER_VEC4S = 4 + 5 * LATTICES.length, LOOK_VEC4S = 3;
 /** A draw of the marks: its rectangle of the target, px; the metres a pixel of the target and of the screen (which the
@@ -29,7 +32,7 @@ export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [numb
 type Facts = Pick<Kinds, 'tallest' | 'widest' | 'walls' | 'felled'> & { kinds: number };
 /** One generation of the cover on the card: its kinds' table and its field (the two frames', `halves`), and the numbers of its kinds the marks are decided from (null: no cover). A version
  * names one (`CoverMarks.adopt`) and every plate of the version reads that one alone. */
-interface CoverGen { id: number; table: Texture; field: Texture; facts: Facts | null }
+interface CoverGen { id: number; table: Texture; field: Texture; facts: Facts | null; grounded: Set<number> }
 /** What a plate reads of the cover, taken once when the plate begins (`CoverMarks.record`): its generation and, of each lattice, whether its marks show (1) or the field draws it (0). */
 export interface CoverRecord { gen: CoverGen; shown: number[] }
 
@@ -105,8 +108,8 @@ export class CoverMarks {
     return this.gens.adopt(id => {
       const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = 2 * (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
       const gen: CoverGen = {
-        id, table: gpu.texture('cover', tw, th, 'rgba32float'), field: gpu.texture('cover', w, h, 'rgba16float', 2 * layers),
-        facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds },
+        id, table: gpu.texture('cover', tw, th, 'rgba32float'), field: gpu.texture('cover', w, h, 'rgba16float', 2 * layers, 1, true),
+        facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds }, grounded: new Set(),
       };
       spend(BOOK.generations.cover, 1);
       spend(BOOK.generations.coverBytes, 16 * tw * th + 8 * 2 * layers * w * h);
@@ -114,6 +117,27 @@ export class CoverMarks {
       if (k) timed(BOOK.month.coverWrite, () => { gpu.write(gen.table, this.laid.sheet); gpu.write(gen.field, this.halves!); });
       return gen;
     });
+  }
+
+  /** The rectangles of the ground job of the generation of `rec` still to draw: of each patch of a cell's cover and each frame of the kinds' table, the layers `FIELD.count` and `FIELD.ground` of the field (the marks a cell
+   * holds and the ground they cover: lib/mark_ground.wgsl), `GROUND_ROWS` rows of squares at a time, each noted done once drawn. `land`: the land uniform for a share between the frames (`Land.kindsBinds`). None where it is
+   * all drawn; the marks and the field read these layers, so a plate waits for it as it waits for its blocks of the trees' tiles (plate-draw.ts). */
+  groundTodo(rec: CoverRecord, land: (share: number) => Draw['binds']): Decide[] {
+    const { gen } = rec, k = gen.facts, frame = gen.field.layers / 2;
+    if (!k) return [];
+    const none = LATTICES.flatMap(() => [[0, 0, 0, 0], [-1, -1, -1, -1]]), u = this.uniform(k, [0, 0], 1, [1, 0], [0, 0, 0, 0], this.cells(k, [0, 0]), none);
+    const todo: Decide[] = [], patches = frame > PATCH_FIELDS ? PATCHES : 1;
+    for (let frameAt = 0; frameAt < 2; frameAt++) {
+      for (let p = 0; p < patches; p++) {
+        const first = (p === 0 ? 0 : patchLayer(p)) + frameAt * frame, into = [FIELD.ground, FIELD.count].map(l => ({ of: gen.field, layer: first + l }));
+        const binds = { ...land(1 - frameAt), [BIND.cover]: u.buffer, [BIND.kinds]: gen.table, [BIND.groundPatch]: new Uniforms(1).ivec4(p).buffer };
+        for (let y = 0; y < gen.field.h; y += GROUND_ROWS) {
+          const key = (frameAt * PATCHES + p) * gen.field.h + y;
+          if (!gen.grounded.has(key)) todo.push({ pass: 'ground', rect: [0, y, gen.field.w, Math.min(GROUND_ROWS, gen.field.h - y)], binds, into, landed: () => gen.grounded.add(key) });
+        }
+      }
+    }
+    return todo;
   }
 
   /** Give up the generations but those numbered in `keep` (those of the versions that can still draw plates). */

@@ -306,6 +306,19 @@ pub fn rows(w: &World, i: usize, level: f64, kinds: usize) -> Vec<f64> {
 mod tests {
     use super::*;
 
+    /// A kind's density on its land's strips and on its rest keeps the square's mean: weighted by the share of the land each
+    /// is (`saturated`), it is 1, whatever share of its plants stand on the strips.
+    #[test]
+    fn density_on_strips_and_rest_keeps_the_mean() {
+        for saturated in [0.0, 0.05, 0.3, 0.7, 1.0] {
+            for strip in [0.0, 0.2, saturated, 0.9, 1.0] {
+                let [strips, rest] = dense(strip, saturated);
+                let mean = saturated * strips + (1.0 - saturated) * rest;
+                assert!((mean - 1.0).abs() < 1e-12, "{saturated} {strip}: {mean}");
+            }
+        }
+    }
+
     /// The rows hold the cell's cover slot by slot: two slots of one starting kind, far apart in their genes, make two
     /// rows, the heaviest first, whose built cover is each slot's and whose plants are each slot's own count, per m² of
     /// the ground it stands on (`Cover::stands`). Plants with no capture area stand

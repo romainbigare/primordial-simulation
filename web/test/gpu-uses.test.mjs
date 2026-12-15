@@ -26,7 +26,8 @@ test('a draw is a way the table declares, or it throws', () => {
     for (const u of uses) {
       const targets = u.to === 'canvas' ? null : Array.from({ length: u.n }, () => tex(u.to));
       U.checkDraw(name, u.n === 1 && targets ? targets[0] : targets, u.blend);
-      if (u.to !== 'canvas') assert.throws(() => U.checkDraw(name, targets.length === 1 ? { of: tex('rgba16float', 4), layer: 1 } : targets.map(() => tex('rgba16float')), u.blend), /does not declare/, `${name}: another format`);
+      const other = u.to === 'rgba16float' ? 'rgba8unorm' : 'rgba16float';
+      if (u.to !== 'canvas') assert.throws(() => U.checkDraw(name, targets.length === 1 ? { of: tex(other, 4), layer: 1 } : targets.map(() => tex(other)), u.blend), /does not declare/, `${name}: another format`);
       if (!uses.some(o => o.to === u.to && o.n === u.n && o.blend !== u.blend)) assert.throws(() => U.checkDraw(name, targets, !u.blend), /does not declare/, `${name}: the other blend`);
     }
   }

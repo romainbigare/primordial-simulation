@@ -13,7 +13,7 @@ import { Paint, leavesFalling, putField, swardOf } from './paint';
 import { DEAD_LAYER, FIELD, LEFT_STEPS, NOT_LOW_M, PATCHES, PATCH_FIELDS, FIELD_LAYERS, PLACES_LAYER, PLANES_DOWN, SHED_STEPS, STANDS, SURE_PACK, TENDER_PACK, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
 
 /** A kind whose mean rooted share in its square is this near 1 is held at every point of it: its root need is sent as 0
- * (mark_foot.wgsl `holds`, cover_roots.wgsl `held_at`), so the marks and the field read no loose ground there. */
+ * (mark.wgsl `marks_hold`, cover_roots.wgsl `held_at`), so the marks and the field read no loose ground there. */
 const ROOTED_ALL = 0.999;
 /** The planes of the kinds' table (lib/mark_kinds.wgsl `kind`) for squares of `kinds` kinds (the world's variety, the core's
  * `Config::variety`): of each lattice and each kind, the chance a cell holds a mark of each of its groups (kind_row.ts `GROUPS`, the

@@ -103,7 +103,7 @@ const CLUMP_MOST = 6.0;
 const TREE_WORDS = 8;
 // A plant stands up this share of its height on the map (lib/plant.wgsl).
 const STAND = 0.5;
-// The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`).
+// The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_want`).
 const CLOSED_MOST = 0.95;
 // The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts).
 const TREE_M = 3.0;
@@ -199,14 +199,18 @@ const STANDS_REST = 14;
 const WET_LAYER = 15;
 // A layer of the cover field. The share of the ground the plants' leaves close.
 const LEAVES_LAYER = 16;
+// A layer of the cover field. The ground, m2, the marks a cell holds cover, by lattice (the ground job, lib/mark_ground.wgsl).
+const GROUND_LAYER = 17;
+// A layer of the cover field. The marks a cell holds, by lattice (the ground job).
+const COUNT_LAYER = 18;
 // The layers of one patch's field of the cover.
-const FIELD_LAYERS = 17;
+const FIELD_LAYERS = 19;
 // The first of the three layers of where a cell's other patches lie.
-const PLACES_LAYER = 17;
+const PLACES_LAYER = 19;
 // The first layer of the dead walls of a cell's patches.
-const DEAD_LAYER = 20;
+const DEAD_LAYER = 22;
 // The first layer of the field of a cell's second patch.
-const PATCH_FIELDS = 25;
+const PATCH_FIELDS = 27;
 // The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.
 const GROUND = 0;
 const LIQUID = 1;

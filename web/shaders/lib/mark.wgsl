@@ -1,5 +1,5 @@
-// The kind of the mark of lattice l whose foot is at `at` (its squares `cs`, `thick` times their mean, its ground `f`),
-// its own draw `own`: its square (of the four), kind and place among the kind's groups in steps (`PLACE_STEPS`), or -1
+// The kind of the mark of lattice l whose foot is at `at` (its squares `cs`, the crown ground `want` of the ground wanted there,
+// `marks_want`, its ground `f`), its own draw `own`: its square (of the four), kind and place among the kind's groups in steps (`PLACE_STEPS`), or -1
 // where none stands. Each group of each kind of each square weighs its chance on the lattice by its share at the foot.
 // A kind claims the cell by a draw of its own (keyed by its slot in its cell's cover, a label it keeps, and its square;
 // on the lattice of stands the squares' first kinds, their chances negated, canopy.ts `Paint`, by `stand_pick` of the
@@ -7,21 +7,28 @@
 // plants stand there, the large ones on its lowest draws, so a kind's marks keep their places as the other kinds'
 // shares change, its smaller plants come and go above its large ones, and its place among its groups is its draw over
 // its claim. Where several kinds claim one cell the taller plant stands (`over_one`), and each group claims as much more
-// than its weight as its taller neighbours take of it, so it stands as often as it weighs. Not `exact`: whether any
-// kind may claim the cell at the most its kinds count for there (`counts`), so a cell none may claim needs no look at
-// its ground (vec3i(0) or -1).
-fn pick_kind(l: i32, at: vec2f, cs: Corners, thick: f32, f: Foot, loose: f32, own: f32, id: vec2i, exact: bool) -> vec3i {
+// than its weight as its taller neighbours take of it, so it stands as often as it weighs. The weights are the kinds'
+// chances on their ground (`counts`: shares among the kinds), scaled together so that the crowns of the marks a cell
+// holds make the crown ground `want` of the ground: a field of marks placed at random, each of crown ground `a`, covers
+// 1 - exp(-n a) of it (lattices.ts `marksOf`), so the marks a cell holds cover `-ln(1 - want)` cell areas in all (`crown_need`).
+// Not `exact`: whether any kind may claim the cell at the most its kinds count for there, each group at most as often as
+// its own crown ground holds the whole of what is wanted, so a cell none may claim needs no look at its ground
+// (vec3i(0) or -1).
+fn pick_kind(l: i32, at: vec2f, cs: Corners, want: f32, f: Foot, own: f32, id: vec2i, exact: bool) -> vec3i {
   let n = kinds_n();
+  let marks = crown_need(l, want) / max(mark_ground(l, at), 1e-9);
+  var scale = 1.0;
+  if (exact) { scale = marks / max(marks_counted(l, cs, f), 1e-12); }
   // The weights by height, and of each bin the weight from it up.
   var bins: array<f32, TALL_BINS>;
   for (var s = 0; s < rolled(4); s++) {
     if (cs.w[s] <= 0.0) { continue; }
     for (var q = 0; q < groups(); q++) {
-      let m = counts(cs, s, q, thick, f, loose, exact);
+      let m = counts(cs, s, q, f, exact);
       for (var c = 0; c < rolled(4); c++) {
         let t = 4 * q + c;
         if (t >= n || m[c] <= 0.0) { continue; }
-        let w = abs(kind(chance_plane(l, t), cs.at[s])) * m[c];
+        let w = group_weights(l, cs, s, t, m[c], marks, scale, exact);
         let h = kind(height_plane(t), cs.at[s]);
         for (var g = 0; g < rolled(GROUPS); g++) {
           if (w[g] <= 0.0) { continue; }
@@ -42,13 +49,13 @@ fn pick_kind(l: i32, at: vec2f, cs: Corners, thick: f32, f: Foot, loose: f32, ow
   for (var s = 0; s < rolled(4); s++) {
     if (cs.w[s] <= 0.0) { continue; }
     for (var q = 0; q < groups(); q++) {
-      let m = counts(cs, s, q, thick, f, loose, exact);
+      let m = counts(cs, s, q, f, exact);
       let slots = kind(label_plane(q), cs.at[s]);
       for (var c = 0; c < rolled(4); c++) {
         let t = 4 * q + c;
         if (t >= n || m[c] <= 0.0) { continue; }
         let chance = kind(chance_plane(l, t), cs.at[s]);
-        let w = abs(chance) * m[c];
+        let w = group_weights(l, cs, s, t, m[c], marks, scale, exact);
         let h = kind(height_plane(t), cs.at[s]);
         var claim = vec4f(0.0);
         for (var g = 0; g < rolled(GROUPS); g++) {
@@ -172,23 +179,22 @@ fn decide(l: i32, k: vec2f) -> Mark {
   return living.mark;
 }
 
-// How many times their mean the plants of lattice l stand at a mark's foot at `at` among clumps `c` where the ground
-// is as lush as `lush` (lush.wgsl `lushed`; the most they may, before the ground is read, where it is the lushest, 1)
-// and their roots hold `hold` of it (`marks_hold`; 1 before the ground is read):
-// as the field draws them (cover_field.wgsl `lattice_field`), the share they cover of the ground the trees leave in
-// clumps (clumps.wgsl `clumped`, the trees' edges eased over their crowns, `crowned`, the low plants in the trees'
-// gaps, `low_rank`) over their mean (`more_marks`, by the ground their crowns cover together); so on the mean they
-// keep their cover, and a clump's edge thins mark by mark. The share is of the ground their crowns cover as their wood
-// holds them, not as their leaves close it this season (canopy.ts `FIELD`): the clumps, and the marks in them, keep
-// their places through the year.
-fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32, hold: f32) -> f32 {
+// The crown ground of the ground at a mark's foot at `at` that lattice l's plants are wanted to close, among clumps `c` where
+// the ground is as lush as `lush` (lush.wgsl `lushed`; the most it may be, before the ground is read, where it is the lushest,
+// 1) and their roots hold `hold` of it (`marks_hold`; 1 before the ground is read): the field's crowns
+// (cover_field.wgsl `lattice_field`: the cover the square gives, where its roots hold, moved toward lush ground, then the
+// share it takes in the clumps the ground trees leave in groves, clumps.wgsl `clumped`, `crowned`, the low plants in the
+// trees' gaps, `low_rank`), so the marks draw the field's cover and the field far away is their mean. The share is of the
+// ground their crowns cover as their wood holds them, not as their leaves close it this season (canopy.ts `FIELD`): the
+// clumps, and the marks in them, keep their places through the year.
+fn marks_want(l: i32, at: vec2f, c: Clumps, lush: f32, hold: f32) -> f32 {
   let trees = min(field_at(at, STANDS).a, 1.0);
   let own = min(min(select(field_at(at, l).a, trees, l == STANDS), 1.0) * hold, 1.0);
   let left = select(1.0 - trees, 1.0, l == STANDS);
   var cl = c;
   if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_rank(c); }
   let near = lushed(own, lush) * left;
-  return more_marks(max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(left, 1e-6), own);
+  return marks_union(max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(left, 1e-6), mark_ground(l, at), cover.grid[l].z);
 }
 
 // The share of the ground at `at` that lattice l's plants cover where their roots hold, over the share the field
@@ -196,14 +202,6 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32, hold: f32) -> f32 {
 // `foot_loose`, and `lush` for the ground's lushness), so the clumps the marks stand in are the field's.
 fn marks_hold(l: i32, at: vec2f, loose: f32, lush: f32) -> f32 {
   return held_at(at, Beneath(0.0, 0.0, vec2f(0.0), 0.0, loose, loose, 0.0, 0.0, 0.0, lush))[l];
-}
-
-// How many times as many marks of a lattice whose marks cover `own` of the ground cover `want` of it. Marks at random places whose crowns sum to x of the ground cover 1 - e^-x of it
-// (lattices.ts `marksOf`), so the marks that cover a share s sum to -ln(1 - s) of it, and the field's share is the
-// marks' cover, not the sum of their crowns: a clump's edge that holds half the marks of a stand that closes 0.9 of
-// its ground holds the cover 1 - 0.1^0.5, not half of 0.9.
-fn more_marks(want: f32, own: f32) -> f32 {
-  return log(1.0 - min(want, CLOSED_MOST)) / log(1.0 - min(max(own, 1e-6), CLOSED_MOST));
 }
 
 // The share of the ground at a mark's foot at `at` that the trees' crowns close in leaf, among clumps `c` where the

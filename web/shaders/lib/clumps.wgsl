@@ -15,7 +15,7 @@
 // Each clump's top is lit by its slope toward the light (`Clumps.bumps`), by `lit` of its colour a unit of it: the
 // trees' by `CANOPY_BUMP`, the low plants' by `LOW_BUMP`; and its plants stand darker toward its heart and lighter
 // toward its edge, by up to `CLUMP_TONE` either way (taller and denser where the clump is old, from memory). The marks
-// near (mark.wgsl `marks_thick`) and the field far (cover_field.wgsl) read one rank, so a clump drawn far is the
+// near (mark.wgsl `marks_want`) and the field far (cover_field.wgsl) read one rank, so a clump drawn far is the
 // plants drawn near.
 // The rank is made of `CLUMP_OCTAVES` octaves of gradient noise from `CLUMP_M` m down to about a crown, each
 // `CLUMP_STEP` times finer, weighing `CLUMP_FALL` of the last and turned from it by `CLUMP_TURN` radians (so no grid
@@ -114,6 +114,12 @@ fn clumped(c: Clumps, far: f32, near: f32) -> f32 {
   if (c.shows <= 0.0) { return far; }
   return mix(far, max(c.fill, near) * clump_ramp(c.rank, clump_line(c, near)), c.shows);
 }
+// The share of the ground that marks of ground `a` m2 each (`mark_ground`) close of the `c` wanted, in cells of side `side` m: a
+// cell holds one mark at most, so marks placed at random close at most `1 - exp(-a / side^2)` of the ground (a Poisson
+// count of marks, as `crown_need` inverts). The marks choose their chances by it and the field far away draws it, so the
+// far picture is the mean of the near one.
+fn marks_union(c: f32, a: f32, side: f32) -> f32 { return min(c, 1.0 - exp(-a / max(side * side, 1e-9))); }
+
 // The share of the ground clumps `c` take where their plants cover `near` of it.
 fn clump_ground(c: Clumps, near: f32) -> f32 { return near / max(c.fill, near); }
 

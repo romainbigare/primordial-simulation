@@ -20,7 +20,7 @@ struct CoverAt { cover: vec4f, canopy: f32, shed: f32, wet: vec4f, herbs: f32, l
 // blended need, or over a blended share, holds a stand's plants on the ground of its neighbours' and thins them where
 // it is their own. Plants thin
 // out over `ROOTS_SOFT` of their need across their rule's edge, on the loose ground's depth `ROOTS_REACH` of the way
-// from its patches to its mean without them (`rooted_loose`), the marks as the field (mark_foot.wgsl `holds`,
+// from its patches to its mean without them (`rooted_loose`), the marks as the field (mark.wgsl `marks_hold`,
 // `foot_loose`): roots reach metres about a plant, across the patches, and plants thin out toward bare ground over the
 // thinning soil, the herbs with no outline, a stand's edge in single crowns (from memory).
 const ROOTS_SOFT = 0.3; const ROOTS_REACH = 0.2;

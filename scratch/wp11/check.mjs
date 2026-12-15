@@ -1,0 +1,43 @@
+// node check.mjs OUT : (1) per mark the drawn ground and the expected ground A at its foot (trees_query probe), (2) the marks' alpha over the ground and the ground alone (mean-alpha render), at the points.
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { P, programs, patch, at } from './common.mjs';
+const out = process.argv[2]; mkdirSync(out, { recursive: true });
+const places = JSON.parse(readFileSync(process.env.PTS ?? 'scratch/wp11/pts6.json', 'utf8'));
+const todo = (process.env.VARS ?? 'ga,alpha,none').split(',');
+const MPP = 0.244140625, EXTENT = 125;
+const V = {
+  ga: [['trees_query.wgsl', '  var x = vec4f(f32(one.fit.s + 1), one.q.at.x, one.q.at.y, one.fit.h / STAND);\n  var y = vec4f(one.fit.w, one.q.rgb);', '  if (slot > 0) { return none; }\n  let foot = cover.corner.xy + mark_foot(l, k);\n  let fpp = foot_patch_at(foot);\n  var x = vec4f(f32(fit.s + 1), q.at.x, q.at.y, fit.k);\n  var y = vec4f(plant_ground(q, fit), mark_ground(l, foot), f32(fpp.x), fit.dense);']],
+  alpha: [['cover.wgsl', 'for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy, false); }', 'for (var l = 0; l < rolled(COVER_LATTICES); l++) { if (l != STANDS) { continue; } lattice(&dst, &shade, p, l, e, canopy, false); }'], ['cover.wgsl', 'return vec4f(painted(srgb(dst.rgb / dst.a)) * (shade_laid.x / max(shade_laid.y, 1e-6)), 1.0) * dst.a * cover_look.look.x;', 'return vec4f(1.0, 0.0, 1.0, 1.0) * dst.a;']],
+  none: [['cover.wgsl', 'if (dst.a <= 0.0) { return vec4f(0.0); }', 'if (dst.a >= 0.0) { return vec4f(0.0); }']],
+};
+for (const name of todo) {
+  const json = programs('wp11c-' + name, dir => V[name].forEach(([f, t, b]) => patch(dir, f, t, b, 'check')));
+  const site = 'wp11c-' + name;
+  P.site(site, json);
+  const { server, url } = await P.serve();
+  const b = await P.launch();
+  const px = name === 'ga' ? 512 : Math.round(EXTENT / MPP);
+  const page = await P.open(b, url, site, at, { px, scale: 1, months: 1 });
+  for (const p of places) {
+    const [x, y] = p.at;
+    if (name === 'ga') {
+      await P.look(page, { x, y, mpp: 0.2 }); await P.shot(page);
+      await page.evaluate(() => window.__ew.map.warmTrees());
+      await page.waitForFunction(() => window.__ew.map.st.gpu.ready('trees_query') && window.__ew.map.st.gpu.ready('ground'), null, { timeout: 900000, polling: 500 });
+      const marks = await page.evaluate(([x, y]) => {
+        const e = window.__ew, c = e.world.meta.cell_m, shape = { x: x * c, y: y * c, turn: 0, lengthM: 125, widthM: 125 };
+        let trees = []; for (let t = 0; t < 40 && !trees.length; t++) trees = e.map.treesIn(shape);
+        return { cx: x * c, cy: y * c, n: trees.length, m: trees.map(t => [t.x, t.y, t.crownM, t.leaf[0], t.leaf[1], t.leaf[2], t.heightM, t.sprite]) };
+      }, [x, y]);
+      writeFileSync(`${out}/${p.name}_ga.json`, JSON.stringify(marks)); console.log('ga', p.name, marks.n);
+    } else {
+      await page.evaluate(px => { for (const id of ['cv', 'ui', 'fit']) document.getElementById(id).style.visibility = 'hidden'; Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }); }, px);
+      await new Promise(r => setTimeout(r, 300));
+      await P.look(page, { x, y, mpp: MPP });
+      const { png } = await P.shot(page);
+      writeFileSync(`${out}/${p.name}_${name}.png`, png); console.log(name, p.name);
+    }
+  }
+  await b.close(); server.close();
+}
+console.log('check: done');

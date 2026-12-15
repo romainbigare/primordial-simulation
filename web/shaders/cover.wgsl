@@ -6,7 +6,7 @@
 // draw.wgsl), so the marks hold while the camera moves and stand in no rows. A mark picks its
 // kind at its own foot: of the four squares about it, blended as the map's other fields (land_cells.wgsl `corners`), each
 // kind's chance that a cell holds one of its plants (in the field's clumps and as lush as its ground is, clumps.wgsl,
-// mark.wgsl `marks_thick`), on the saturated ground at the foot (land_soil.wgsl `saturated_at`) and on the drier ground as densely as the
+// mark.wgsl `marks_want`), on the saturated ground at the foot (land_soil.wgsl `saturated_at`) and on the drier ground as densely as the
 // core splits the kind's plants between its land's saturated strips and its rest (mark_foot.wgsl `dense_at`), and less where
 // its loose ground is thinner than its roots need (land_soil.wgsl `rooted`, its chance raised where its square's ground is
 // thin, so the square keeps its cover); a plant buried by the snow's depth against its height does not show, one

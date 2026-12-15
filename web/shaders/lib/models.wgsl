@@ -187,6 +187,32 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
   return ClumpOne(one, ModelFit(fit.s, fit.w * size, fit.h * size, fit.dense / fit.k, 1.0, 0.0));
 }
 
+// The points of a grid of this many across each way that `clump_ground` reads a clump's ground at.
+const GROUND_GRID = 10;
+// The ground, m2, that the sprites of mark plant q's clump (`model_fit` `fit`) cover on the map: each of its plants where `clump_one` puts it, its box
+// (its width across, its height north of its foot) covering by the sprite's mean cover drawn `dense` times as dense (`layered_cover`),
+// the plants over one another as the marks lay them, alpha over alpha (cover.wgsl `lattice`); read at the middles of a grid of points over the
+// boxes' reach, so the clump's caps and its feet's law are the drawing's own.
+fn plant_ground(q: Plant, fit: ModelFit) -> f32 {
+  let reach = fit.spread + 0.5 * fit.w;
+  let north = fit.spread + fit.h;
+  let size = vec2f(2.0 * reach, north + fit.spread);
+  var covered = 0.0;
+  for (var v = 0; v < GROUND_GRID; v++) {
+    for (var u = 0; u < GROUND_GRID; u++) {
+      let p = vec2f(-reach, -north) + size * (vec2f(f32(u), f32(v)) + 0.5) / f32(GROUND_GRID);
+      var open = 1.0;
+      for (var i = 0; i < i32(fit.k); i++) {
+        let one = clump_one(q, fit, i);
+        let rel = p - (one.q.at - q.at);
+        if (abs(rel.x) <= 0.5 * one.fit.w && rel.y >= -one.fit.h && rel.y <= 0.0) { open *= 1.0 - layered_cover(model_fill(one.fit.s), one.fit.dense); }
+      }
+      covered += 1.0 - open;
+    }
+  }
+  return size.x * size.y * covered / f32(GROUND_GRID * GROUND_GRID);
+}
+
 // A texel's cover `a` of sprite s drawn `dense` times as dense: the share of `dense` layers of it that a ray meets, so a
 // sprite held narrower than its crown (by its height or its reach, `model_fit`) still covers its crown's ground, as the
 // field far away counts it (lattices.ts `marksOf`), and is not squeezed. A tree's then shows where that passes a half

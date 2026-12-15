@@ -62,7 +62,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
     ("CLUMP_MOST", "The most plants a mark draws as its clump (lib/models.wgsl `model_fit`, `clump_one`; the trees' query reads that many places a mark).", Number::Real(6.0)),
     ("TREE_WORDS", "The numbers the trees' query writes of a plant: its sprite, foot, height, crown and leaf colour (lib/trees_query.wgsl, trees-query.ts).", Number::Whole(8)),
     ("STAND", "A plant stands up this share of its height on the map (lib/plant.wgsl).", Number::Real(0.5)),
-    ("CLOSED_MOST", "The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`).", Number::Real(0.95)),
+    ("CLOSED_MOST", "The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_want`).", Number::Real(0.95)),
     ("TREE_M", "The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts).", Number::Real(3.0)),
     ("CROWN_FIRST_PX", "The width in pixels from which a lattice's marks are drawn, one by one, in place of the field's mean (lib/draw.wgsl `CROWN_PX`, textures.ts).", Number::Real(2.0)),
     ("CROWN_SHADOW", "The share of the sun a crown's shadow takes from the ground (lib/draw.wgsl, paint.ts).", Number::Real(0.42)),
@@ -121,7 +121,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
 
 /// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's
 /// `FIELD` has, the name of the shader's constant, the one-line doc (cover_layers.wgsl, paint.ts).
-const FIELD_LAYER_NAMES: [(&str, &str, &str); 14] = [
+const FIELD_LAYER_NAMES: [(&str, &str, &str); 16] = [
     ("sward", "SWARD_LAYER", "The herbs' sward."),
     ("flowers", "FLOWER_LAYER", "The sward's flowers."),
     ("swardFirst", "SWARD_FIRST", "The part of the sward that is its first kind."),
@@ -136,6 +136,8 @@ const FIELD_LAYER_NAMES: [(&str, &str, &str); 14] = [
     ("standsRest", "STANDS_REST", "What the stands' kinds but the first make."),
     ("wet", "WET_LAYER", "The plants that stand in liquid."),
     ("leaves", "LEAVES_LAYER", "The share of the ground the plants' leaves close."),
+    ("ground", "GROUND_LAYER", "The ground, m2, the marks a cell holds cover, by lattice (the ground job, lib/mark_ground.wgsl)."),
+    ("count", "COUNT_LAYER", "The marks a cell holds, by lattice (the ground job)."),
 ];
 
 /// The cover field's layers in numbers: each named layer's place; the layers of one patch's field; where the layers of

@@ -25,7 +25,7 @@ import { type FieldsOf, type Version, behindSquares } from './map-version';
 /** The programs a plate is drawn with besides the plant cover's. */
 const GROUND_PROGRAMS = ['backdrop', 'land'];
 /** The programs that decide and draw the plant cover's marks. */
-const COVER_PROGRAMS = ['marks', 'reach', 'cover'];
+const COVER_PROGRAMS = ['ground', 'marks', 'reach', 'cover'];
 
 /** What `drawPlate` reads of the map: the map's state, the plates' arrays and store and the grid of plates
  * (MapState holds the last three). */
@@ -125,7 +125,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   if (waiting.length) return false;
   if (d.covers.some(m => m)) d.trees = arrays.takeTrees(d.slot, stamp);
   if (st.land?.watered(x0, y0, x1 - x0, y1 - y0, texelM(g, d.at.depth))) d.water = arrays.takeWater(d.slot, stamp);
-  const todo = d.covers.flatMap(c => c?.todo ?? []);
+  const todo = [...(cover ? st.layer!.groundTodo(cover) : []), ...d.covers.flatMap(c => c?.todo ?? [])];
   d.deciding = todo.length ? st.layer!.decidingOf(gpu, todo) : null;
   d.decided = d.deciding === null;
   d.begun = true;

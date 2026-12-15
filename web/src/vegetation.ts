@@ -89,6 +89,9 @@ export class Vegetation implements GpuLayer {
   /** What a plate of generation `gen` reads of the cover, a square taking `s` css px and a css px `seen` px of the screen, taken once when it begins (null: the generation is not alive). */
   record(gen: number, s: number, seen: number): CoverRecord | null { return this.marks.record(gen, this.cellM / (s * seen)); }
 
+  /** The rectangles of the ground job of the cover `rec` still to draw (`CoverMarks.groundTodo`): what a plate decides before the marks it reads (none where a lattice's marks and field are none). */
+  groundTodo(rec: CoverRecord): Decide[] { return this.land ? this.marks.groundTodo(rec, share => this.land!.kindsBinds(share)) : []; }
+
   /** The bindings the live map's ground draws the cover's field with (cover_field.wgsl), as a plate's `record` says. */
   under(rec: CoverRecord): Draw['binds'] { return this.marks.fieldBinds(rec); }
 

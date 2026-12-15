@@ -47,13 +47,6 @@ fn stand_in(depth: f32, reach: vec4f) -> vec4f {
   return vec4f(stands_in(depth, reach.x), stands_in(depth, reach.y), stands_in(depth, reach.z), stands_in(depth, reach.w));
 }
 
-// The share of each kind that stands where its roots need `need` m of loose ground (0: its square's ground holds it
-// everywhere, canopy.ts) and `loose` m lies (land_soil.wgsl `rooted`, over the field's span, cover_roots.wgsl `ROOTS_SOFT`).
-fn holds(loose: f32, need: vec4f) -> vec4f {
-  let s = ROOTS_SOFT * need;
-  return select(vec4f(rooted(loose, need.x, s.x), rooted(loose, need.y, s.y), rooted(loose, need.z, s.z), rooted(loose, need.w, s.w)), vec4f(1.0), need <= vec4f(0.0));
-}
-
 // How dense the four kinds from 4q stand at a point of the square at c that is saturated by `saturated` (land.wgsl
 // `saturated_at`), over their mean on its land: the core's split of each kind's plants between its land's saturated
 // strips and its drier rest (view/src/stands.rs `dense`, canopy.ts), the strips' where the point is saturated, the
@@ -62,15 +55,51 @@ fn dense_at(saturated: f32, c: vec2i, q: i32) -> vec4f {
   return mix(kind(rest_plane(q), c), kind(strips_plane(q), c), saturated);
 }
 
-// What the four kinds from 4q of square s count for at a foot of ground `f` where `loose` m of loose ground lies,
-// `thick` times their mean (`marks_thick`): its share there (`patch_corners`), none for a kind of another patch of its cell's cover
-// than the foot's (`cell_patch`), how dense each stands on that ground (`dense_at`), how much of it its roots
-// hold and whether they reach through the liquid there (`stand_in`); or, not `exact`, the most they may count for
-// there, before the ground is read (`pick_kind`; `thick` then the most it may be): the denser of the two grounds.
-fn counts(cs: Corners, s: i32, q: i32, thick: f32, f: Foot, loose: f32, exact: bool) -> vec4f {
+// What the four kinds from 4q of square s count for at a foot of ground `f`, their shares among the kinds (`pick_kind` scales them
+// together to the crown ground wanted there): its share there (`patch_corners`), none for a kind of another patch of its cell's
+// cover than the foot's (`cell_patch`), how dense each stands on that ground (`dense_at`) and whether it reaches through the
+// liquid there (`stand_in`); or, not `exact`, the most they may count for there, before the ground is read: the denser of
+// the two grounds. (Where the roots hold is in the crown ground wanted, `marks_want`.)
+fn counts(cs: Corners, s: i32, q: i32, f: Foot, exact: bool) -> vec4f {
   let here = select(vec4f(0.0), vec4f(cs.w[s]), kind(patch_plane(q), cs.at[s]) == vec4f(f32(cell_patch)));
-  if (!exact) { return here * thick * max(kind(strips_plane(q), cs.at[s]), kind(rest_plane(q), cs.at[s])); }
-  return here * thick * dense_at(f.saturated, cs.at[s], q) * holds(loose, kind(roots_plane(q), cs.at[s])) * stand_in(f.depth, kind(reach_plane(q), cs.at[s]));
+  if (!exact) { return here * max(kind(strips_plane(q), cs.at[s]), kind(rest_plane(q), cs.at[s])); }
+  return here * dense_at(f.saturated, cs.at[s], q) * stand_in(f.depth, kind(reach_plane(q), cs.at[s]));
+}
+
+// The crown ground, m2, the marks of lattice l's cell hold to close `want` of the ground: marks placed at random, each of
+// ground a, cover 1 - exp(-n a) of it (lattices.ts `marksOf`), so n a = -ln(1 - want) a cell area. `want` is held
+// below `CLOSED_MOST`, where a lattice's cell holds no more.
+fn crown_need(l: i32, want: f32) -> f32 {
+  let side = cover.grid[l].z;
+  return -log(1.0 - min(want, CLOSED_MOST)) * side * side;
+}
+
+// The weights of the groups of kind t of square s at the foot (`counts` of it `m`): their chances over the mean of the
+// ground (the planes, `chance_plane`) as the kinds' shares scaled by `scale` to the `marks` a cell holds; not `exact`,
+// each group's at the most it may be: all of them.
+fn group_weights(l: i32, cs: Corners, s: i32, t: i32, m: f32, marks: f32, scale: f32, exact: bool) -> vec4f {
+  let chance = abs(kind(chance_plane(l, t), cs.at[s])) * m;
+  if (exact) { return chance * scale; }
+  return select(vec4f(0.0), vec4f(marks), chance > vec4f(0.0));
+}
+
+// The marks, summed over the groups of the kinds at the foot at their weights as the planes give them (`counts`,
+// `exact`): what `pick_kind` scales their weights by `marks` over, so a cell holds as many marks as the ground wanted
+// asks (`mark_ground`).
+fn marks_counted(l: i32, cs: Corners, f: Foot) -> f32 {
+  var sum = 0.0;
+  for (var s = 0; s < rolled(4); s++) {
+    if (cs.w[s] <= 0.0) { continue; }
+    for (var q = 0; q < groups(); q++) {
+      let m = counts(cs, s, q, f, true);
+      for (var c = 0; c < rolled(4); c++) {
+        let t = 4 * q + c;
+        if (t >= kinds_n() || m[c] <= 0.0) { continue; }
+        sum += dot(abs(kind(chance_plane(l, t), cs.at[s])), vec4f(1.0)) * m[c];
+      }
+    }
+  }
+  return sum;
 }
 
 // The squares `cs` about the point `at` as their kinds count there: in a patch past the first of its cell's cover
