@@ -52,6 +52,9 @@ interface Loading {
 }
 let loads = 0;
 
+/** A tree's texel shows where its cover passes this (models.wgsl `dense_cover`, with an edge a pixel wide; detail-worker.ts
+ * keeps the share of texels that pass it in the mips). */
+const CUT = 128;
 /** The detail's texels are sRGB: the GPU reads them as light, and blends and filters them in light (tex.wgsl). */
 const DETAIL_FORMAT = 'rgba8unorm-srgb';
 /** Of each group, the layers of a strip that hold numbers, not colours, from its first: the fire's flames and puffs
@@ -61,10 +64,10 @@ const DETAIL_FORMAT = 'rgba8unorm-srgb';
 const NUMBER_LAYERS: Partial<Record<StripGroup, number>> = { fire: 1, water: Infinity, heights: Infinity };
 
 /** The strips' files of `set` beside the page at layers `side` texels a side (web/textures/bake/sizes.py), in their layers'
- * order, and how many of its first layers hold numbers (`NUMBER_LAYERS`). */
-function stripFiles(set: LayerSet, side: number): [string, number][] {
+ * order, whether each is the trees' (cut-outs) and how many of its first layers hold numbers (`NUMBER_LAYERS`). */
+function stripFiles(set: LayerSet, side: number): [string, boolean, number][] {
   const at = (f: string) => (side === PHOTO_SIDE ? f : f.replace(/(\.[a-z]+)$/, `@${side}$1`));
-  return set.groups.flatMap(g => (STRIPS[g] ?? []).map(f => [at(f), NUMBER_LAYERS[g] ?? 0] as [string, number]));
+  return set.groups.flatMap(g => (STRIPS[g] ?? []).map(f => [at(f), g === 'trees', NUMBER_LAYERS[g] ?? 0] as [string, boolean, number]));
 }
 
 /** The height of the image in `bytes`, px, read from its head (a PNG's IHDR, a JPEG's start of frame), so the layers
@@ -116,7 +119,7 @@ async function fetchDetail(l: Loading): Promise<void> {
     while (ahead >= STRIPS_AHEAD) { await waiting; waiting = one(); }
     const strip = await createImageBitmap(new Blob([bytes[k]])).catch(e => Promise.reject(new Error(`${files[k][0]}: ${e}`)));
     if (!current()) { strip.close(); return; }
-    w.postMessage({ strip, first, numbers: files[k][1], side: l.side }, [strip]);
+    w.postMessage({ strip, first, cutOut: files[k][1], numbers: files[k][2], side: l.side, cut: CUT }, [strip]);
     ahead++;
   }
   while (ahead > 0) { await waiting; waiting = one(); }

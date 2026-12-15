@@ -454,6 +454,14 @@ function scaled(cv, k) {
   return cv;
 }
 
+// The mean cover over the box of the content `w` by `h` (shares of the cell) standing on the cell's foot.
+function fillOf(cv, w, h) {
+  const n = cv.width, x0 = Math.round(n / 2 - (w * n) / 2), x1 = Math.round(n / 2 + (w * n) / 2), y1 = n - FOOT, y0 = Math.round(y1 - h * n);
+  const d = cv.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  let sum = 0; for (let i = 3; i < d.length; i += 4) sum += d[i];
+  return sum / 255 / (d.length / 4);
+}
+
 const sprites = [];
 // Renders sprite `s` into a cell `size` texels wide (and, with `s.bare`, its bare twin: the meshes whose material matches
 // `s.bare` hidden, in the same frame, at half the side; with `heightSize`, its heights: the height pass in the same
@@ -466,10 +474,10 @@ window.sprite = async (s, size, heightSize) => {
   const k = (size * (1 - EDGE)) / Math.max(2 * b.half, b.bottom - b.top);
   const w = (2 * b.half * k) / size, h = ((b.bottom - b.top) * k) / size;
   const cell = placed(leafy, b, size, k), raw = leafLight(cell), light = s.leaf ? s.leaf / Math.max(raw, 1e-6) : 1;
-  const kept = { cell: scaled(cell, light), row: { w, h, leaf: raw * light } };
+  const kept = { cell: scaled(cell, light), row: { w, h, fill: fillOf(cell, w, h), leaf: raw * light } };
   if (s.bare) {
     const bare = scaled(placed(await render(s, px, s.bare), b, size / 2, k / 2), light);
-    kept.bare = { cell: bare, row: { w, h, leaf: kept.row.leaf } };
+    kept.bare = { cell: bare, row: { w, h, fill: fillOf(bare, w, h), leaf: kept.row.leaf } };
   }
   if (heightSize) {
     // The content's height in the model's units: its texels over the frame's.

@@ -228,27 +228,22 @@ fn boxes_union(feet: array<vec2f, CLUMP_SLOTS>, boxes: array<vec3f, CLUMP_SLOTS>
 
 // A texel's cover `a` of sprite s drawn `dense` times as dense: the share of `dense` layers of it that a ray meets, so a
 // sprite held narrower than its crown (by its height or its reach, `model_fit`) still covers its crown's ground, as the
-// field far away counts it (lattices.ts `marksOf`), and is not squeezed. A tree's then shows where that passes its cut
-// (`model_cut`: at each size of the sprite the cover at which as many of its texels show as its mean cover `model_fill`
-// says, textures/bake/cuts.py), so a crown of fine leaves keeps the ground it covers and its edge at every size, and does
-// not fade into a haze of half-covered texels; its mips are the plain mean. The edge is as wide as the cover changes over
-// a pixel: where a texel spans `m` pixels its cover (read linearly) climbs by `1 / m` a pixel across a texel's step, so
-// the band the edge passes over is `TREE_EDGE_PX / m` either way of the cut, which is a pixel wide at any magnification
-// (the alpha-test sharpening of Castaño 2010, with the derivative worked out from the sprite's scale, as no derivative of
-// a read in the marks' loops is allowed): crisp, not stepped by texels; and at most `TREE_EDGE` either way, from a
-// texel a pixel or smaller. A sprite `px` pixels across shows its cover so only from `SHARP_PX`.y pixels, not at all
-// under `.x`, where its mip is a texel or two across and its cover is its share of the box. The cut is of the sprite's
-// cover; where `dense` layers it, it is layered too.
+// field far away counts it (lattices.ts `marksOf`), and is not squeezed. A tree's then shows where that passes a half
+// (its mips keep the share of its texels that show, detail-worker.ts `keepShown`), so a crown of fine leaves far away
+// keeps its cover and its edge and does not fade into a haze of half-covered texels. The edge is as wide as the cover
+// changes over a pixel: where a texel spans `m` pixels its cover (read linearly) climbs by `1 / m` a pixel across a texel's
+// step, so the band the edge passes over is `TREE_EDGE_PX / m` either way of a half, which is a pixel wide at any
+// magnification (the alpha-test sharpening of Castaño 2010, with the derivative worked out from the sprite's scale, as
+// no derivative of a read in the marks' loops is allowed): crisp, not stepped by texels; and at most `TREE_EDGE` either
+// way, from a texel a pixel or smaller. A sprite `px` pixels across shows its cover so only from `SHARP_PX`.y pixels, not
+// at all under `.x`: there its mip is a texel or two across, its cover there is its share of the box, and a share pushed
+// past a half fills the whole box (a narrow young tree drawn as a solid bar).
 const TREE_EDGE = 0.25; const TREE_EDGE_PX = 0.5; const SHARP_PX = vec2f(3.0, 6.0);
 fn dense_cover(s: i32, a: f32, dense: f32, px: f32) -> f32 {
   let d = layered_cover(a, dense);
   if (s >= TREES) { return d; }
   let edge = min(TREE_EDGE, TREE_EDGE_PX / max(model_magnified(s, 1.0 / px), 1.0));
-  let level = clamp(log2(max(model_w(s) * CUT_SIDE / px, 1.0)), 0.0, f32(CUT_LEVELS - 2));
-  let k = i32(level);
-  let cut = mix(model_cut(s, k), model_cut(s, k + 1), level - f32(k));
-  let at = layered_cover(cut, dense);
-  return mix(d, smoothstep(at - edge, at + edge, d), ease(SHARP_PX.x, SHARP_PX.y, px));
+  return mix(d, smoothstep(0.5 - edge, 0.5 + edge, d), ease(SHARP_PX.x, SHARP_PX.y, px));
 }
 
 // A clump's sprites at a pixel gathered front to back are taken as covering it from this much cover on (the ones behind

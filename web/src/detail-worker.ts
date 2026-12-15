@@ -9,7 +9,7 @@
 
 /** A strip handed in: its image, its first layer's number, whether its layers are cut-outs, how many of its first
  * layers hold numbers, not colours (detail.ts `NUMBER_LAYERS`), the side of its layers and the cut-outs' cover. */
-interface Strip { strip: ImageBitmap; first: number; numbers: number; side: number }
+interface Strip { strip: ImageBitmap; first: number; cutOut: boolean; numbers: number; side: number; cut: number }
 /** An animal's pack file handed in (animal-store.ts): its bytes, and the mip levels to make of each cell. */
 interface PackJob { pack: ArrayBuffer; levels: number; job: number }
 const host = self as unknown as { postMessage(m: unknown, transfer: Transferable[]): void; onmessage: ((e: MessageEvent<Strip | PackJob>) => void) | null };
@@ -29,12 +29,16 @@ function srgbByte(x: number): number {
 
 /** The levels of `layers` layers `w` x `h` texels each (`mips` of them), each of its `layers` after the last: level 0 as the image holds
  * it, each next one the mean of four texels (their colour weighted by their cover), in light (the GPU reads the texels
- * as light, so a level is the light of the one before on the mean). With
+ * as light, so a level is the light of the one before on the mean); of the layers from `cutFrom` on (cut-outs drawn by
+ * their cover's edge at cover `cut`, tex.wgsl `model_texel`), each level's cover scaled so as many of its texels show
+ * as of level 0 (Castaño 2010), so a crown of fine leaves keeps its cover far away and does not fade to a haze. With
  * `numbers`, the layers hold numbers, not colours: each level is their mean, and each is written as the sRGB byte whose
  * light is that number, so the GPU reads it back. With `premultiplied`, each colour is already its cover's share of the colour (the animals'), so a
  * level's colour is the plain mean of the four texels' (the cover's mean too). */
-function photoMips(base: Uint8Array, layers: number, w: number, h: number, mips: number, numbers: boolean, premultiplied: boolean): Uint8Array[] {
-  const out = [base];
+function photoMips(base: Uint8Array, layers: number, cutFrom: number, w: number, h: number, mips: number, cut: number, numbers: boolean, premultiplied: boolean): Uint8Array[] {
+  const out = [base], area = w * h;
+  const showing = (level: Uint8Array, l: number, n: number) => { let k = 0; for (let i = 0; i < n; i++) k += level[4 * (l * n + i) + 3] >= cut ? 1 : 0; return k / n; };
+  const shown = Array.from({ length: layers }, (_, l) => (l >= cutFrom ? showing(base, l, area) : 0));
   // The colour of each texel of the last level made: its light (of a colour), or its number over 255 (each fourth, its
   // cover, unused).
   let from = new Float32Array(base.length);
@@ -56,11 +60,23 @@ function photoMips(base: Uint8Array, layers: number, w: number, h: number, mips:
         }
         next[o + 3] = (sum + 2) >> 2;
       }
+      if (l >= cutFrom && shown[l] > 0) keepShown(next, l, sw * sh, shown[l], cut);
     }
     out.push(next);
     from = made;
   }
   return out;
+}
+
+/** Scale the cover of layer `l` (`n` texels) of `level` so the share `shown` of its texels reach `cut`: the least cover
+ * of that share's most covered texels is lifted (or lowered) to `cut`. */
+function keepShown(level: Uint8Array, l: number, n: number, shown: number, cut: number): void {
+  const counts = new Array(256).fill(0);
+  for (let i = 0; i < n; i++) counts[level[4 * (l * n + i) + 3]]++;
+  let above = 0, v = 255;
+  while (v > 1 && above + counts[v] <= shown * n) above += counts[v--];
+  const scale = cut / (v + 1);
+  for (let i = 0; i < n; i++) { const o = 4 * (l * n + i) + 3; level[o] = Math.min(255, Math.round(level[o] * scale)); }
 }
 
 /** The pack file `file` read: the pixels of its image (RGBA bytes, `width` x `height`) and the table in its chunk (animal-pack.cjs `tableChunk`). The PNG is decoded here, not by
@@ -103,7 +119,7 @@ async function packOf({ pack, levels, job }: PackJob): Promise<void> {
   cells.forEach((c, i) => {
     const base = new Uint8Array(4 * c.w * c.h);
     for (let y = 0; y < c.h; y++) base.set(pixels.subarray(4 * ((c.y + y) * width + c.x), 4 * ((c.y + y) * width + c.x + c.w)), 4 * y * c.w);
-    const made = photoMips(base, 1, c.w, c.h, levels, false, true);
+    const made = photoMips(base, 1, 1, c.w, c.h, levels, 0, false, true);
     host.postMessage({ job, cell: i, levels: made }, made.map(l => l.buffer));
   });
   host.postMessage({ job, done: true }, []);
@@ -115,12 +131,12 @@ host.onmessage = e => {
     packOf(e.data).catch(err => host.postMessage({ job, error: String(err instanceof Error ? err.message : err) }, []));
     return;
   }
-  const { strip, first, numbers, side } = e.data;
+  const { strip, first, cutOut, numbers, side, cut } = e.data;
   const c = new OffscreenCanvas(side, side), g = c.getContext('2d')!;
   for (let y = 0, layer = first; y < strip.height; y += side, layer++) {
     g.clearRect(0, 0, side, side);
     g.drawImage(strip, 0, -y);
-    const levels = photoMips(new Uint8Array(g.getImageData(0, 0, side, side).data.buffer), 1, side, side, Math.log2(side) + 1, layer - first < numbers, false);
+    const levels = photoMips(new Uint8Array(g.getImageData(0, 0, side, side).data.buffer), 1, cutOut ? 0 : 1, side, side, Math.log2(side) + 1, cut, layer - first < numbers, false);
     host.postMessage({ layer, levels }, levels.map(l => l.buffer));
   }
   strip.close();

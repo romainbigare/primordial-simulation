@@ -104,11 +104,6 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
 - To judge the map's streaming: `npm run look -- gesture OUT --phone yes` plays the scripted gestures on the page and fails if any
   screen pixel has no plate under it (the sea painted magenta shows where) or the map does not settle; `npm run look -- ladder OUT`
   says where neighbouring levels differ in colour or tree cover (`web/look/README.md`, "The gestures", "The ladder").
-- After the sprites are baked again (`textures/bake/sprites.cjs`, then `python3 textures/bake/sizes.py textures`),
-  run `python3 textures/bake/cuts.py` from `web/`. It writes `shaders/lib/sprite_cuts.wgsl`: each sprite's cover
-  (`model_fill`) and each tree's cut at each size (`model_cut`), both from the files the page loads.
-  `cuts.py --check` prints how much of the ground the smallest crowns draw against their `model_fill`, and fails
-  if a median is more than 6% off from 4 px on.
 - The worlds the tool opens are made by `ew` (`fast` profile) and kept in `out/look/worlds/` until the code of `core`,
   `worldgen`, `tape`, `view` or `cli` changes.
 

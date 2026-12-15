@@ -145,6 +145,7 @@ const wgslArray = (name, rows, doc, digits = 3) => `${doc ? doc + '\n' : ''}${wg
     ...[...sets].map(([n, [from, k]]) => `const ${n}_FROM = ${from}; const ${n}_N = ${k};`),
     wgslArray('model_w', rows.map(r => r.w), '// Each sprite\'s content, as a share of its layer (a tree) or its quarter: its width and its height.'),
     wgslArray('model_h', rows.map(r => r.h), ''),
+    wgslArray('model_fill', rows.map(r => r.fill), '// Each sprite\'s mean cover over its content\'s box.'),
     wgslArray('model_leaf', rows.map(r => r.leaf), '// Each sprite\'s mean leaf lightness (linear; a bare twin its tree\'s), 0 where it has no leaves.', 4),
     '// Each tree\'s bare twin (its leaves hidden, in its own frame at half the side), -1 where it has none.',
     wgslTable('bare_of', 'BARE_TABLE', 'i32', bareOf),
