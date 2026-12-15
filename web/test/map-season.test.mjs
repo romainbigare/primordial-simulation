@@ -70,6 +70,16 @@ test('what the pending version must hold (its mirror): the plates the screen com
   assert.equal(P.mirrorHeld(g, sc, false, [], () => false, () => null), false, 'no version shown, nothing drawn');
 });
 
+test('the version swapped in alone composes what the screen composed: its mirror holds every plate above the chains, down to the roots', () => {
+  for (const mpp of [0.3, 3, 12.2]) {
+    const s = 2000 / mpp, sc = screenOf(21.77, 12.9, s, 390, 844, 2), lv = P.levelsAt(g, s * 2), held = pathsOf(g, sc, lv.fine, p => P.keyOf(p.depth, p.x, p.y) + 1);
+    const field = fieldOf(g, sc, held), mirror = P.mirrorOf(g, field, held), have = new Set(mirror.map(key));
+    assert.ok(mirror.every(at => at.depth === g.meta.depths[0] || have.has(key(P.parentOf(at)))), `${mpp} m/px: the mirror holds the parent of each of its plates`);
+    const alone = p => (have.has(key(p)) ? held(p) : null);
+    for (const c of field.cells) assert.deepEqual(P.chainOf(g, c, alone).map(l => l.slot), P.chainOf(g, c, held).map(l => l.slot), `${mpp} m/px: a cell's chain of the mirror alone`);
+  }
+});
+
 test('a screen reads one version: the sources not of it are counted', () => {
   const slotOf = pathsOf(g, sc, lv.fine, p => key(p) + 1), cells = fieldOf(g, sc, slotOf).cells;
   assert.equal(P.strays(g, cells, slotOf, () => false), 0);
