@@ -4,13 +4,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { P, fieldOf, pathsOf, screenOf, worldOf } from './plate-kit.mjs';
 
-const SCREEN = { w: 390 * 2, h: 844 * 2 }, SLOTS = [184, 220, P.slotsFor(708)];
+const SCREEN = { w: 390 * 2, h: 844 * 2 }, SLOTS = [184, 220, P.slotsFor(P.LAYERS_TOUCH)];
 const key = a => P.keyOf(a.depth, a.x, a.y);
 const MPP = [0.02, 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 4, 5, 8, 12.2, 20, 60];
 const PLACES = [[16.1, 15.9], [12.83, 7.41], [25.66, 19.12], [5.2, 26.7], [21.77, 12.9]];
 
 test('the slots and the layers they bring (colour with the lit layers, trees with the blank, two water arrays, the sink) are within the layers given', () => {
-  for (const layers of [400, 708, 1056]) {
+  for (const layers of [400, P.LAYERS_TOUCH, P.LAYERS_POINTER]) {
     const slots = P.slotsFor(layers), used = n => (n + P.WATER_LAYERS) + (n + 1) + 2 * P.WATER_LAYERS + 2;
     assert.ok(used(slots) <= layers && used(slots + 1) > layers, `${layers} layers`);
   }
@@ -53,7 +53,7 @@ test('the version shown and the version pending, side by side, fit the slots at 
 });
 
 test('the mirror stays within the most the bound allows whatever level each cell reads and whatever depth its source is (two windows a cell, as far apart as the 2:1 rule lets them lie)', () => {
-  const g = worldOf(32, 0, undefined, { slots: P.slotsFor(708), ...SCREEN }), d0 = g.meta.depths[0];
+  const g = worldOf(32, 0, undefined, { slots: P.slotsFor(P.LAYERS_TOUCH), ...SCREEN }), d0 = g.meta.depths[0];
   let seed = 7;
   const random = n => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed % n; };
   for (const mpp of MPP) {

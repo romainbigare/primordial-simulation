@@ -6,10 +6,8 @@ import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import type { DrawCell, Link } from './plate-focus';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
-import { WATER_LAYERS, slotsFor } from './plate-budget';
+import { LAYERS_POINTER, LAYERS_TOUCH, WATER_LAYERS, slotsFor } from './plate-budget';
 
-/** The layers of all the arrays a device gives the plates (`slotsFor`): a phone 180 MB (a layer is 258 x 258 texels of 4 bytes, 0.25 MB), a screen with a pointer 268 MB. The card's own maximum is `Gpu.maxLayers`. */
-const LAYERS_TOUCH = 708, LAYERS_POINTER = 1056;
 /** The trees' layer a plate with no trees reads: blank (zeros). */
 export const NO_TREES = 0;
 

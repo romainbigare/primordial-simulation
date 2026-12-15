@@ -2,6 +2,10 @@
 // trees' array a layer for each plate that can have trees, and the blank one; the water's arrays a fixed number. How much of the world the slots hold is `levelsAt`'s: the
 // field's depth keeps the shown version, a version pending beside it and the base within them. Pure: no GPU, no DOM.
 
+/** The layers of all the arrays a device gives the plates (`slotsFor`), a layer 258 x 258 texels of 4 bytes (0.25 MB): a phone 232 MB, the least at which a version pending beside the version
+ * shown fits the slots at every zoom of the tallest phone (`levelsAt` cuts no depth); a screen with a pointer 268 MB. The card's own maximum is `Gpu.maxLayers`. */
+export const LAYERS_TOUCH = 913, LAYERS_POINTER = 1056;
+
 /** The layers of each water array, and of the colour array's layers past the slots (the plates lit): water is a live layer of the places in view, a few at a time. */
 export const WATER_LAYERS = 72;
 
