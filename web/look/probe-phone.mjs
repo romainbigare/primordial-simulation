@@ -21,7 +21,7 @@ const state = () => page.evaluate(() => { const e = window.__ew, st = e.map.st, 
   let aside = 0; for (let i = 0; i < store.size; i++) if (store.slot(i)?.aside) aside++;
   const q = plan ? plan.queue : [];
   return { t: +(performance.now() / 1000).toFixed(0), year: +e.world.meta.frames[0].year.toFixed(3), epoch: e.between.epoch, shown: v.shown && v.shown.id, pending: v.pending && v.pending.id, fading: v.fading(),
-    slots: store.size, held: store.counts().held, aside, spared: st.spared.size, mirror: plan ? plan.mirror.size : 0, layers: st.arrays.colour.layers, queue: q.length, qHeld: q.filter(w => w.held).length, qReady: q.filter(w => !w.held && w.ready).length, qNotReady: q.filter(w => !w.held && !w.ready).length, evicted: store.counts().evicted, drawing: !!st.drawing, job: !!st.job, field: st.sharp.field ? st.sharp.field.cells.length : 0, w: st.cv.clientWidth, h: st.cv.clientHeight, dpr: st.drawnDpr() }; });
+    slots: store.size, held: store.counts().held, aside, spared: st.spared.size, mirror: plan ? plan.mirror.size : 0, layers: st.arrays.colour.layers, fine: st.sharp.field ? st.sharp.field.n : 0, stolen: st.arrays.stolen(), queue: q.length, qHeld: q.filter(w => w.held).length, qReady: q.filter(w => !w.held && w.ready).length, qNotReady: q.filter(w => !w.held && !w.ready).length, evicted: store.counts().evicted, drawing: !!st.drawing, job: !!st.job, field: st.sharp.field ? st.sharp.field.cells.length : 0, w: st.cv.clientWidth, h: st.cv.clientHeight, dpr: st.drawnDpr() }; });
 for (const spec of views.split(',')) {
   const [sn, mpp] = spec.split(':'), scene = set.scenes.find(s => s.name === sn), name = `${sn}_${mpp}`;
   await P.look(page, { x: scene.at[0], y: scene.at[1], mpp: +mpp });

@@ -76,6 +76,7 @@ export class MapView {
       st.gpu = g;
       if (g) {
         st.openArrays(g);
+        if (st.grid) gridFor(st);
         warmLive(g);
         // The ground's detail is whole: the plates wait for no more (an asset: shown at once).
         sendDetail(g, () => { st.planDue = true; st.invalidate(); }, () => st.redraw());

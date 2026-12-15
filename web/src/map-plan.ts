@@ -42,7 +42,7 @@ export function gridFor(st: MapState): void {
   const tiles = st.land?.tiles, mostPx = MOST_PX_PER_M * (tiles?.map.cell_m ?? st.cellM) * st.drawnDpr();
   const map = tiles?.map ?? (st.mapOf && st.w ? { w: st.w, h: st.h, cell_m: st.cellM, square_depth: 0 } : null);
   const meta = tiles?.meta ?? (map ? tapeMeta(map.w, map.h) : null);
-  st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0) : null;
+  st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0, st.room()) : null;
   st.store.clear(); st.layer?.tiles.clear(); st.versions.lost(); st.sharp.clear(); st.spared.clear();
   st.job = null; st.drawing = null; st.plan = null; st.planDue = true;
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }

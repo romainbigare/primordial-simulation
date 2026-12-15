@@ -13,7 +13,7 @@ import type { BlowBook } from './blow-book';
 import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
-import { type Grid, type Squares, TOUCH_GROUND_STEP } from './plate-grid';
+import { type Grid, type Room, type Squares, TOUCH_GROUND_STEP } from './plate-grid';
 import { PlateStore } from './plate-store';
 import { Focus } from './plate-focus';
 import { JobBudget } from './job-budget';
@@ -21,7 +21,6 @@ import { CameraMotion } from './camera-motion';
 import { Stage } from './month-stage';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
-import { slotsNeeded } from './plate-budget';
 import type { PlateDrawing } from './plate-draw';
 import { Versions } from './map-version';
 import { Catchup } from './ground-catchup';
@@ -189,10 +188,12 @@ export class MapState {
   /** The pixels of the map's canvas a css pixel (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
-  /** Make the plates' arrays on `gpu`, large enough for the device's screen (`slotsNeeded`, its taller way or its wider) as far as the card allows, and the store that names their layers. */
+  /** The room the device gives the plates: the slots of its arrays (unbounded before they are made) and its screen, in drawn pixels. */
+  room(): Room { const d = this.drawnDpr(); return { slots: this.arrays?.slots ?? Infinity, w: window.screen.width * d, h: window.screen.height * d }; }
+
+  /** Make the plates' arrays on `gpu`, as large as the device's memory for them and the card allow, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {
-    const { width, height } = window.screen, dpr = this.drawnDpr();
-    this.arrays = new PlateArrays(gpu, Math.max(slotsNeeded(width, height, dpr), slotsNeeded(height, width, dpr)));
+    this.arrays = new PlateArrays(gpu);
     this.store = new PlateStore(this.arrays.slots);
   }
 

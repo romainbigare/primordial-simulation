@@ -2,17 +2,14 @@
 // of the plates that have trees (lib/live_depth.wgsl bytes) and the numbers of the moving water of those that have water (lib/motion.wgsl). The two
 // side arrays hold fewer layers than the colour array, so a slot of the colour array names its side layers through a `SideMap`. The colour array has
 // layers past the slots' for the plates whose moving water is lit at the real time (beat.ts): the screen shows such a layer in place of the plate's own.
-import { Gpu, Texture } from './gpu';
+import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import type { DrawCell, Link } from './plate-focus';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
-import { WATER_SHARE, layersFor } from './plate-budget';
+import { WATER_LAYERS, slotsFor } from './plate-budget';
 
-/** The most layers the colour array holds (a plate each, 258 x 258 texels of 4 bytes: 0.27 MB a layer): 130 MB, whatever the screen asks (the card's own maximum is `Gpu.maxLayers`). */
-const LAYERS_MOST = 512;
-/** The share of the colour array's layers the trees' depth array holds: only the plates at the depths where the cover's marks show (the few finest, near the
- * view) have trees; the layer 0 is blank and shared by every plate that has none. */
-const TREES_SHARE = 0.5;
+/** The layers of all the arrays a device gives the plates (`slotsFor`): a phone 180 MB (a layer is 258 x 258 texels of 4 bytes, 0.25 MB), a screen with a pointer 268 MB. The card's own maximum is `Gpu.maxLayers`. */
+const LAYERS_TOUCH = 708, LAYERS_POINTER = 1056;
 /** The trees' layer a plate with no trees reads: blank (zeros). */
 export const NO_TREES = 0;
 
@@ -30,15 +27,13 @@ export class PlateArrays {
   /** The plates the colour array holds (its layers but those of the plates lit). */
   readonly slots: number;
 
-  /** Arrays that hold `need` plates (`slotsNeeded` of the screen), as far as the card and `LAYERS_MOST` allow; one line says where they cannot. */
-  constructor(gpu: Gpu, need: number) {
-    const total = Math.min(layersFor(need), LAYERS_MOST, gpu.maxLayers()), layers = (share: number) => Math.max(2, Math.round(total * share));
-    this.slots = total - layers(WATER_SHARE);
-    if (this.slots < need) console.warn(`plate arrays: ${total} layers hold ${this.slots} plates, the screen needs ${need}: a season may be late`);
-    this.colour = gpu.texture('plates', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', total, 1, true);
-    this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', layers(TREES_SHARE) + 1, 1, true);
-    this.motionA = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', layers(WATER_SHARE), 1, true);
-    this.motionB = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', layers(WATER_SHARE), 1, true);
+  /** Arrays as large as the device's memory for the plates and the card allow (`slotsFor`). */
+  constructor(gpu: Gpu) {
+    this.slots = Math.min(slotsFor(TOUCH_SCREEN ? LAYERS_TOUCH : LAYERS_POINTER), gpu.maxLayers() - WATER_LAYERS);
+    this.colour = gpu.texture('plates', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + WATER_LAYERS, 1, true);
+    this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + 1, 1, true);
+    this.motionA = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
+    this.motionB = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
     const sink = gpu.texture('plate sink', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', 2, 1, true);
     this.sink = [{ of: sink, layer: 0 }, { of: sink, layer: 1 }];
     this.treesOf = new SideMap(this.trees.layers, NO_TREES + 1);
@@ -57,6 +52,9 @@ export class PlateArrays {
 
   /** The lit layer of slot `slot`, taken for a beat at `frame`. */
   takeLit(slot: number, frame: number): number { return this.slots + this.litOf.take(slot, frame); }
+
+  /** How many layers of the trees' and of the water's arrays were taken from a plate that still held them (its plate then shows without trees, or without moving water). */
+  stolen(): { trees: number; water: number } { return { trees: this.treesOf.stolen, water: this.waterOf.stolen }; }
 
   /** How many plates hold a lit layer. */
   litCount(): number { return this.litOf.held; }

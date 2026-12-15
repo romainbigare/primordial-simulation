@@ -59,7 +59,7 @@ function treeDepth(g: Grid, l: number): number {
 
 /** The finest texels, m, a ground tile lays a channel's line with: the coarsest ground texel any lattice's decision reads (`treeDepth`, `groundDepth`) on the map at the touch screen's ground step, whatever screen the page runs on, so the water and every plant read one line at every zoom and on every device. One number for a world, handed to the makers of the ground's tiles (ground.ts). */
 export function lineTexelM(meta: TileMeta, map: MapOf): number {
-  const g: Grid = { meta, map, top: meta.depths[0], groundStep: TOUCH_GROUND_STEP };
+  const g: Grid = { meta, map, top: meta.depths[0], groundStep: TOUCH_GROUND_STEP, room: { slots: Infinity, w: 0, h: 0 } };
   while (texelM(g, g.top) > Math.min(...LATTICES)) g.top++;
   return Math.max(...LATTICES.map((_, l) => texelM(g, groundDepth(g, treeDepth(g, l)))));
 }
