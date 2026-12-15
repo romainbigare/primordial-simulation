@@ -7,7 +7,8 @@
 
 // The plants one group of one kind is drawn as, to take the mean of its mark's ground over the sprites and sizes its plants
 // draw: each from its own hashed numbers, the same for every world and every frame. The mean is the mean of this many draws of
-// the mark's ground (`GROUND_DRAWS`, layout.wgsl), so its error is the draws' relative spread (docs/numbers.md) over the root of this.
+// the mark's ground (`GROUND_DRAWS`, layout.wgsl), so its error is the draws' relative spread (docs/numbers.md) over the root of this. The loop is `rolled`, so
+// the plant's code is built once, not once a draw.
 // The draws take the size every mark draws (`place(id, l).z`, even over 0..1) and its place among its group's (even over the group) as the quantiles of
 // their range, so the mean is over the sizes and heights the marks have, not over one: a plant's ground saturates with its size (the crown's reach, the
 // height its rows let it stand), so the ground of the plant of mean size is more than the mean ground. The place steps by the golden ratio
@@ -21,7 +22,7 @@ fn group_ground(l: i32, sq: vec2i, t: i32, g: i32) -> f32 {
   let c = (vec2f(sq) + 0.5) * side - cover.corner.xy;
   let up = (cover.grid[l].w + cover.reach[l].x) * cover.grid[l].z;
   var sum = 0.0;
-  for (var d = 0; d < GROUND_DRAWS; d++) {
+  for (var d = 0; d < rolled(GROUND_DRAWS); d++) {
     let r = rand3(sq, 7000 + (t * GROUPS + g) * GROUND_DRAWS + d);
     let size = (f32(d) + 0.5) / f32(GROUND_DRAWS);
     let q = plant_of(l, sq, t, f32(g) + fract((f32(d) + 0.5) * GROUND_PLACE_STEP), c, size, r, 0.5, up, 0.0, 0.0, crowns_at(cover.corner.xy + c));

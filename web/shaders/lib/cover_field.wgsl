@@ -13,7 +13,7 @@ fn cover_holds(at: vec2f, e: f32, b: Beneath) -> CoverHolds {
   bs.loose_px = max(b.loose_px, loose_unseen(b.loose_mean, e));
   // The marks' mean widths, read once.
   let wide = field_at(at, WIDE_LAYER);
-  let ground = mark_grounds(field_smooth(at, GROUND_LAYER), field_smooth(at, COUNT_LAYER));
+  let ground = mark_ground_at(at);
   var hold = held_at(at, bs);
   hold.w *= mix(THIN_COVER, 1.0, ease(THIN_FROM_M - 0.5 * bs.loose_px, THIN_TO_M + 0.5 * bs.loose_px, rooted_loose(b.loose, b.loose_mean)));
   // The trees' field, read once: their crowns' share on the mean, and at the point in their clumps; less those a flood's

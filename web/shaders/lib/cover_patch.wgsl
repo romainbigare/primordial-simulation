@@ -292,8 +292,11 @@ fn field_at(at: vec2f, l: i32) -> vec4f {
 // marks weigh by their numbers, as the blend weighs the squares. None where no mark stands.
 fn mark_grounds(ground: vec4f, count: vec4f) -> vec4f { return ground / max(count, vec4f(MARK_COUNT_LEAST)); }
 const MARK_COUNT_LEAST = 1e-9;
-// The ground one mark of lattice l covers at a mark's foot at `at`, read as `field_at` reads the field.
-fn mark_ground(l: i32, at: vec2f) -> f32 { return mark_grounds(field_at(at, GROUND_LAYER), field_at(at, COUNT_LAYER))[l]; }
+// The ground one mark of each lattice covers at `at`, read as `field_at` reads the field: the marks' read at their feet and the field's far away read
+// it alike (`mark_ground`, cover_field.wgsl `lattice_field`), so the marks near and the field far away stand on the same amount.
+fn mark_ground_at(at: vec2f) -> vec4f { return mark_grounds(field_at(at, GROUND_LAYER), field_at(at, COUNT_LAYER)); }
+// That of lattice l.
+fn mark_ground(l: i32, at: vec2f) -> f32 { return mark_ground_at(at)[l]; }
 
 // The share of the cover of each lattice and of the sward (`leafy_at(at)[l]`, the sward's fourth) that its leaves close at
 // `at`: the ground their leaves close (`LEAVES_LAYER`) over the ground they cover, each blended as `field_at` blends it,
