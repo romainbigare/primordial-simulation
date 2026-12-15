@@ -1,0 +1,7 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+far cap 10
+far cap 5
+far cap 2.5
+far cap 1.2
+far cap 0.6
+far: done
