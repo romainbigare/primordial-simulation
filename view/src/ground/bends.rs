@@ -103,6 +103,14 @@ pub(super) enum Start {
 }
 
 impl Start {
+    /// Where the line lies across its wander at the piece's start, m (the side it is on).
+    pub(super) fn across(&self) -> f64 {
+        match self {
+            Start::Straight(_) => 0.0,
+            Start::Bent(e) => e.edge[0],
+        }
+    }
+
     /// How far along the channel's line the piece starts, m.
     pub(super) fn along(&self) -> f64 {
         match self {

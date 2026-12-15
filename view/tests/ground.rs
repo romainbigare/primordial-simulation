@@ -283,8 +283,9 @@ fn read_line(t: &[u16], texel_m: f64, p: [f64; 2], corner: [i64; 2]) -> Option<f
 
 /// How far a point read from a tile of coarse texels is from the line, against the same point read from the finest tile
 /// (whose texels hold the distance to the one line at their own centres): at the ground a plant's decision reads (7.8 m
-/// texels) nineteen points in twenty within the finest texel and ninety-nine in a hundred within 1.5 m, over the points
-/// within 6 m of the line. (The rest lie where a texel holds another channel's line: a tributary in the bed of the channel it joins.)
+/// texels) ninety-nine points in a hundred within the two tiles' tolerances (an eighth of a texel each, `lines::TOLERANCE_TEXELS`), the
+/// median exact, over the points within 6 m of the line. (The rest lie where a texel holds another channel's line: a tributary in
+/// the bed of the channel it joins, or the other strand of a tight bend.)
 #[test]
 fn a_coarse_tile_reads_the_one_line_as_the_finest_does() {
     let (g, depths) = ground();
@@ -323,6 +324,9 @@ fn a_coarse_tile_reads_the_one_line_as_the_finest_does() {
             }
         }
     }
+    let bound = (coarse_m + fine_m) / 8.0;
+    let (far_in, far_out) = (errs.iter().filter(|e| **e > bound).count(), errs.iter().filter(|e| **e < -bound).count());
+    eprintln!("beyond the lines' tolerance {bound:.2} m: {far_out} read nearer, {far_in} read farther of {}", errs.len());
     errs.sort_by(|a, b| a.total_cmp(b));
     let q = |f: f64| errs[((errs.len() - 1) as f64 * f) as usize];
     eprintln!(
@@ -339,8 +343,8 @@ fn a_coarse_tile_reads_the_one_line_as_the_finest_does() {
     eprintln!("points inside a channel of half width 0.5, 1, 2, 4 m (fine tile) that read outside it: {inside:?}");
     assert!(errs.len() > 1000, "{} points read", errs.len());
     assert!(
-        q(0.5).abs() < 0.01 && q(0.95) < fine_m && q(0.99) < 1.5,
-        "{} m at the 95th, {} m at the 99th of {} points (the finest texel {fine_m} m)",
+        q(0.5).abs() < 0.01 && q(0.95) < bound && q(0.99) < bound && (far_in + far_out) * 100 < errs.len(),
+        "{} m at the 95th, {} m at the 99th of {} points, {far_out} + {far_in} beyond {bound} m",
         q(0.95),
         q(0.99),
         errs.len()

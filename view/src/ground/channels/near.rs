@@ -12,8 +12,15 @@ impl<'a> Channels<'a> {
     /// The channels `r`, their pieces starting as `bends` holds, the lines of `strips` carrying their wetness index,
     /// the largest area a sample of them drains `most` (`most_drained`). Their lines are one and the same for every tile
     /// (`lines::LINE_TEXEL_M`).
-    pub(in crate::ground) fn new(r: Reaches<'a>, bends: &'a Bends, strips: &'a [bool], lines: &'a LineBook, most: f64) -> Channels<'a> {
-        Channels { r, bends, strips, lines, cap: r.widest(1.0), most }
+    pub(in crate::ground) fn new(
+        r: Reaches<'a>,
+        bends: &'a Bends,
+        strips: &'a [bool],
+        lines: &'a LineBook,
+        most: f64,
+        depth: u8,
+    ) -> Channels<'a> {
+        Channels { r, bends, strips, lines, cap: r.widest(1.0), most, depth }
     }
 
     /// The lines that reach the window `win` of texels of `texel` m, or whose wetness index does

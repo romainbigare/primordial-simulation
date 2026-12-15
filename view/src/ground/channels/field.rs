@@ -63,7 +63,7 @@ impl Field {
 
 /// The channels of a map (`bends::Reaches`) and how each one's piece starts (`bends::Bends`), the samples whose line
 /// carries its wetness index (`wetness::strips`); the channel's reach per m² drained to the power b, and the
-/// largest drained area, and the book of their lines (`LineBook`).
+/// largest drained area, the book of their lines (`LineBook`), and the depth of the tiles that read them (`Channels::tolerance`).
 pub(in crate::ground) struct Channels<'a> {
     pub r: Reaches<'a>,
     pub bends: &'a Bends,
@@ -71,6 +71,7 @@ pub(in crate::ground) struct Channels<'a> {
     pub(in crate::ground) lines: &'a LineBook,
     pub(super) cap: f64,
     pub(super) most: f64,
+    pub(in crate::ground) depth: u8,
 }
 
 /// A line near a window of texels: its sample, the line as drawn, where it joins the next sample's, what its

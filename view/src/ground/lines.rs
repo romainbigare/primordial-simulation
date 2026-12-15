@@ -6,6 +6,7 @@ use super::belt::STEPS;
 use super::bends::{ease, Mark, Start};
 use super::channels::{to_segment, Channels};
 use pcore::space::network::NONE;
+use pcore::space::terrain::SAMPLE_DEPTH;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -16,8 +17,12 @@ pub(super) const LINE_TEXEL_M: f64 = super::FINEST_M;
 /// A stretch of a line is found in straight pieces no shorter than this many texels (and a stretch without bends in
 /// at most `CALM_STEPS`): the curve it is found from.
 const STEP_TEXELS: f64 = 0.5;
-/// A line as a tile draws it departs from the curve it is found from by at most this many texels: what a quarter of a texel's width shows.
-pub(super) const LINE_DEVIATION_TEXELS: f64 = 0.25;
+/// A line as a tile of texels of `t` m draws it lies within `TOLERANCE_TEXELS` * `t` of the line laid at the finest texels: what an eighth
+/// of a texel's width shows, 1 m on the 7.8 m texels a plant decides on and under a pixel on every coarser tile (`Channels::tolerance`).
+pub(super) const TOLERANCE_TEXELS: f64 = 0.125;
+/// The share of that tolerance the bends left out may take (`Channels::piece`: a piece whose bends swing no wider than it is drawn without
+/// them); the rest is the points left out (`Drawn::simplified`).
+const BEND_SHARE: f64 = 0.5;
 const CALM_STEPS: usize = 48;
 /// A line holds a channel's wander and bends whole where their wavelength is at least `HELD_TEXELS[1]` texels, and not
 /// at all under `HELD_TEXELS[0]` (a bend turns on about a fifth of its length, and a turn tighter than the line is wide
@@ -38,26 +43,27 @@ pub(in crate::ground) type Laid = (Arc<Drawn>, Option<Join>);
 /// book holds the lines of a view at every depth of tile (about 1 KB each).
 const LINES_KEPT: usize = 16384;
 
-/// The lines of the channels laid so far, by sample (`Channels::line`): a line is one polyline for every tile, so a tile
-/// finds the lines near its window in the book, and lays the ones that are not in it yet. Made again with the ground's edits.
+/// The lines of the channels laid so far, by sample and the depth of the tiles that read it (`Channels::line`: the line is one polyline for
+/// every tile, within the tile's tolerance), so a tile finds the lines near its window in the book, and lays the ones that are not in
+/// it yet. Made again with the ground's edits.
 #[derive(Default)]
 pub(in crate::ground) struct LineBook {
-    held: Mutex<HashMap<usize, Option<Laid>>>,
+    held: Mutex<HashMap<(usize, u8), Option<Laid>>>,
 }
 
 impl LineBook {
-    /// The line of sample `k`: as the book holds it, else as `lay` makes it, which the book then holds (it lets go of all it holds when it
-    /// holds `LINES_KEPT`).
-    fn line(&self, k: usize, lay: impl FnOnce() -> Option<(Drawn, Option<Join>)>) -> Option<Laid> {
+    /// The line of sample `k` for tiles of `depth`: as the book holds it, else as `lay` makes it, which the book then holds (it lets go of all
+    /// it holds when it holds `LINES_KEPT`).
+    fn line(&self, k: usize, depth: u8, lay: impl FnOnce() -> Option<(Drawn, Option<Join>)>) -> Option<Laid> {
         let mut held = self.held.lock().expect("the book of lines is held by one thread at a time");
-        if let Some(line) = held.get(&k) {
+        if let Some(line) = held.get(&(k, depth)) {
             return line.clone();
         }
         let line = lay().map(|(drawn, join)| (Arc::new(drawn), join));
         if held.len() >= LINES_KEPT {
             held.clear();
         }
-        held.insert(k, line.clone());
+        held.insert((k, depth), line.clone());
         line
     }
 
@@ -165,14 +171,26 @@ impl Channels<'_> {
         let lean = |u: f64| wanders * self.bends.leans(r, k, &frame, u.clamp(0.0, len));
         let n = ((len / (STEP_TEXELS * texel)).ceil() as usize).clamp(1, CALM_STEPS);
         let calm: Vec<[f64; 2]> = (0..=n).map(|i| i as f64 * len / n as f64).map(|u| frame.at(u, lean(u))).collect();
-        if bends == [0.0; 2] || (matches!(start, Start::Straight(_)) && r.room(k, &frame).belt == 0.0) {
+        // The bends of a walk that starts on its wander lie within the belt's half width of it (`belt::Walk`); one that enters a piece in a swing
+        // runs on to its wander by a path no bound here holds.
+        let calm_enough = matches!(start, Start::Straight(_)) && r.room(k, &frame).belt <= BEND_SHARE * self.tolerance();
+        if bends == [0.0; 2] || calm_enough {
             // No bends to draw: its wander alone, the line's own length spread evenly along it (the bends' too, where
-            // they are too small to draw).
-            let (from, to) = (start.along(), r.walk(k, &frame, start, &mut |_| {}).along());
+            // they are too small to draw: within the tolerance of the line with them), led across from where the line lies at its
+            // start to where the next piece's starts, which the walk found (none at a join or a sink, where the line ends on its wander).
+            let ends = if runs_on { self.bends.start(s.to[k] as usize) } else { Start::Straight(0.0) };
+            let to = if runs_on { ends.along() } else { r.walk(k, &frame, start, &mut |_| {}).along() };
+            let from = start.along();
+            let across = [start.across() * bends[0], ends.across() * bends[1]];
             let line = calm
                 .iter()
                 .enumerate()
-                .map(|(i, &p)| Vertex { p, t: frame.share(i as f64 * len / n as f64), s: from + (to - from) * i as f64 / n as f64 })
+                .map(|(i, &p)| {
+                    let (u, share) = (i as f64 * len / n as f64, i as f64 / n as f64);
+                    let off = across[0] + (across[1] - across[0]) * share;
+                    let p = if off == 0.0 { p } else { frame.at(u, lean(u) + off) };
+                    Vertex { p, t: frame.share(u), s: from + (to - from) * share }
+                })
                 .collect();
             return Some(Drawn { line, calm });
         }
@@ -195,12 +213,18 @@ impl Channels<'_> {
         Some(Drawn { line: marks.iter().map(point).collect(), calm })
     }
 
-    /// The line of sample `k` as a tile draws it: the line found (`joined`) with the points left out that it departs from by no more than `LINE_DEVIATION_TEXELS`
-    /// (a stretch that runs straight, or bends by little, is one piece however finely it was found), so a texel is measured against the pieces that shape it.
+    /// How far the line a tile draws may lie from the line laid at the finest texels, m: `TOLERANCE_TEXELS` of the tile's texel.
+    pub(super) fn tolerance(&self) -> f64 {
+        TOLERANCE_TEXELS * self.r.metres * 2f64.powi(i32::from(SAMPLE_DEPTH) - i32::from(self.depth))
+    }
+
+    /// The line of sample `k` as a tile draws it: the line found (`joined`) with the points left out that it departs from by no more than
+    /// `BEND_SHARE` of the tolerance less (a stretch that runs straight, or bends by little, is one piece however finely it was found), so a
+    /// texel is measured against the pieces that shape it.
     pub(super) fn line(&self, k: usize) -> Option<Laid> {
-        self.lines.line(k, || {
+        self.lines.line(k, self.depth, || {
             let (found, join) = self.joined(k)?;
-            Some((found.simplified(LINE_DEVIATION_TEXELS * LINE_TEXEL_M / self.r.metres), join))
+            Some((found.simplified((1.0 - BEND_SHARE) * self.tolerance() / self.r.metres), join))
         })
     }
 
