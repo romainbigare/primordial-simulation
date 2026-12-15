@@ -8,7 +8,7 @@
 // leaves off it: its sprays fall and show its bare twin (sprites.wgsl `bare_of`: the same tree rendered without its
 // leaves) under them.
 
-// A sprite is drawn so its cover (sprites.wgsl `model_fill` of its box) is its crown's ground, pi/4 of its width squared, as
+// A sprite is drawn so its cover (sprite_ground.wgsl `sprite_ground` of its box, drawn once) is its crown's ground, pi/4 of its width squared, as
 // the field far away counts it (lattices.ts `marksOf`): its leaves have gaps, so it is wider than the crown, at most
 // `MODEL_WIDER` times (lattices.ts `SPRITE_WIDER`).
 const MODEL_WIDER = 1.6;
@@ -152,7 +152,7 @@ fn model_fit(q: Plant) -> ModelFit {
   // lattice's reach with its lean (the pixel looks no farther for it: cover.wgsl `lattice`).
   let stands = select(BUSH_DEEP * q.d, STAND * q.h, q.design == TREE);
   // A thin crown (how closed in leaf) is a smaller one, never a half-bare one.
-  let covers = q.d * min(sqrt(0.25 * PI * q.closed / (model_fill(s) * aspect)), MODEL_WIDER);
+  let covers = q.d * min(sqrt(0.25 * PI * q.closed / (sprite_ground(s, 1.0) * aspect)), MODEL_WIDER);
   let held = min(covers, q.reach / (0.5 + abs(q.lean.x) * aspect));
   let w = min(held, stands / aspect);
   // A mark whose crown's ground is wider than one plant of its height covers (a clump of its plants, lattices.ts
@@ -190,7 +190,7 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
 // The plants of a clump a mark holds at most (the number `CLUMP_MOST` of layout.wgsl as a whole number).
 const CLUMP_SLOTS = i32(CLUMP_MOST);
 // The ground, m2, that the sprites of mark plant q's clump (`model_fit` `fit`) cover on the map: each of its plants where `clump_one` puts it, its box
-// (its width across, its height north of its foot) covering by the sprite's mean cover drawn `dense` times as dense (`layered_cover`),
+// (its width across, its height north of its foot) covering by the sprite's mean cover drawn `dense` times as dense (`sprite_ground`),
 // the plants over one another as the marks lay them, alpha over alpha (cover.wgsl `lattice`), so the clump's caps and its feet's law are the
 // drawing's own. Exact: the cover of the boxes' union is the sum over each set of boxes of its overlap's area times the product of their covers,
 // added for an odd set and taken for an even one (inclusion and exclusion; `CLUMP_MOST` plants make 63 sets).
@@ -201,7 +201,7 @@ fn plant_ground(q: Plant, fit: ModelFit) -> f32 {
   for (var i = 0; i < n; i++) {
     let one = clump_one(q, fit, i);
     feet[i] = one.q.at - q.at;
-    boxes[i] = vec3f(0.5 * one.fit.w, one.fit.h, layered_cover(model_fill(one.fit.s), one.fit.dense));
+    boxes[i] = vec3f(0.5 * one.fit.w, one.fit.h, sprite_ground(one.fit.s, one.fit.dense));
   }
   return boxes_union(feet, boxes, n);
 }
@@ -281,7 +281,7 @@ const TWIG_TEXELS = vec2f(0.5, 2.0);
 // pixel spans several of its texels, as a whole crown of fine twigs is seen from afar as a haze, not as its few branches.
 fn thin_twigs(s: i32, g: f32) -> f32 {
   let twin = bare_of(s);
-  let thin = clamp(BARE_COVER / max(model_fill(twin), 1e-3), 1.0, 3.0);
+  let thin = clamp(BARE_COVER / max(sprite_ground(twin, 1.0), 1e-3), 1.0, 3.0);
   return mix(1.0, thin, ease(TWIG_TEXELS.x, TWIG_TEXELS.y, g * TWIN_SIDE * model_w(twin)));
 }
 

@@ -58,7 +58,7 @@ fn grass_tufts() -> Tufts { return Tufts(TUFT_FROM, TUFT_N, vec2i(TUFT_FROM, TUF
 // The tufts of the set of `n` sprites from `first`, the share `others` of them of the set `other`, measured on its first
 // sprite (sprites.wgsl).
 fn sprite_tufts(first: i32, n: i32, other: vec2i, others: f32, cell_m: f32, south: i32, k: i32, shadow: vec3f) -> Tufts {
-  return Tufts(first, n, other, others, cell_m, model_fill(first), model_h(first) / model_w(first), south, k, shadow);
+  return Tufts(first, n, other, others, cell_m, sprite_ground(first, 1.0), model_h(first) / model_w(first), south, k, shadow);
 }
 // Reeds, and cattails as deep as liquid `depth` m stands over their ground.
 fn reed_tufts(depth: f32) -> Tufts {

@@ -104,6 +104,9 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
 - To judge the map's streaming: `npm run look -- gesture OUT --phone yes` plays the scripted gestures on the page and fails if any
   screen pixel has no plate under it (the sea painted magenta shows where) or the map does not settle; `npm run look -- ladder OUT`
   says where neighbouring levels differ in colour or tree cover (`web/look/README.md`, "The gestures", "The ladder").
+- After the sprites are baked again (`textures/bake/sprites.cjs`, then `python3 textures/bake/sizes.py textures`), run `python3 textures/bake/covers.py` from `web/`. It writes
+  `shaders/lib/sprite_ground.wgsl`: the bins of each sprite's texel covers, from the files the page loads, from which `sprite_ground(s, dense)` gives the ground the sprite
+  covers at any `dense` (the mean cover of its box at 1). `covers.py --check` prints the largest error of the bins.
 - The worlds the tool opens are made by `ew` (`fast` profile) and kept in `out/look/worlds/` until the code of `core`,
   `worldgen`, `tape`, `view` or `cli` changes.
 

@@ -301,3 +301,6 @@ fn unsrgb(s: vec3f) -> vec3f {
 // The light of a texel of an image read as light (an sRGB texture, which the GPU reads back to light): `srgb`
 // backwards, past its exposure.
 fn exposed(light: vec3f) -> vec3f { return light / EXPOSURE; }
+
+// The share of `dense` layers of a texel's cover `a` that a ray meets.
+fn layered_cover(a: f32, dense: f32) -> f32 { return 1.0 - pow(1.0 - min(a, 1.0), dense); }

@@ -1,7 +1,4 @@
-// What a thing that stands up from its foot casts on the ground (models.wgsl, herd_marks.wgsl): the cover of a ray through
-// layers of leaves or of a coat, and the cast shadow of a sprite.
-// The share of `dense` layers of a texel's cover `a` that a ray meets.
-fn layered_cover(a: f32, dense: f32) -> f32 { return 1.0 - pow(1.0 - min(a, 1.0), dense); }
+// What a thing that stands up from its foot casts on the ground (models.wgsl, herd_marks.wgsl): the cast shadow of a sprite.
 // A ray through a crown's whole depth, not down through its top as the map sees it, meets `SHADOW_LAYERS` times as many leaves (for a small crown and for a big one).
 const SHADOW_LAYERS = vec2f(2.0, 3.0);
 
