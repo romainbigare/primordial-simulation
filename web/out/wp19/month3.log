@@ -1,0 +1,16 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+14:42:01 world worlds/season-seed1size12band4068roster-v223-9ad4a0f90db2/snap_00011_07.bin.gz { cellM: 2000, w: 12, h: 12, renderer: 'WebKit WebGL' }
+14:43:11 world opened again at year 11.583
+14:45:20 month_1: settled in 129 s, year 11.667; GPU 316 MB
+14:45:20 month_1 f0: year 11.667, fading false 0.00, plates 2.63 MP, 199 s
+14:45:32 month_1 f240: year 11.750, fading true 0.16, plates 5.09 MP, 211 s
+14:45:40 month_1 f480: year 11.750, fading true 0.73, plates 5.09 MP, 219 s
+14:45:48 month_1 f720: year 11.750, fading false 0.00, plates 5.09 MP, 227 s
+14:46:00 month_1 f960: year 11.833, fading true 0.46, plates 7.57 MP, 239 s
+14:46:08 month_1 f1200: year 11.833, fading false 0.00, plates 7.57 MP, 247 s
+14:46:19 month_1 f1440: year 11.917, fading true 0.18, plates 10.06 MP, 259 s
+14:46:28 month_1 f1680: year 11.917, fading true 0.75, plates 10.06 MP, 267 s
+14:46:36 month_1 f1920: year 11.917, fading false 0.00, plates 10.06 MP, 275 s
+14:46:47 month_1 f2160: year 12.000, fading true 0.46, plates 12.54 MP, 286 s
+14:46:56 month_1: {"composed":2399,"mostStep":1,"framesOver2":0,"framesOver4":0,"pxOver4":0,"meanStepMost":0.71686875,"totalChange":429.77,"spreadS":31.7,"from10":372,"to90":2272,"fadingFrames":1681,"plateMp":9.91,"composeMs":0,"composes":2399,"softFrames":0}
+14:46:56 errors []
