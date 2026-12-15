@@ -39,7 +39,7 @@ test('the version shown and the version pending, side by side, fit the slots at 
       for (const [x, y] of PLACES) {
         const s = 2000 / mpp, sc = screenOf(x, y, s, 390, 844, 2), lv = P.levelsAt(g, s * 2);
         const held = pathsOf(g, sc, lv.fine, () => 1), field = fieldOf(g, sc, held), store = new P.PlateStore(slots);
-        const mirror = P.mirrorOf(g, field, held), reads = P.fieldReads(g, field, held);
+        const mirror = P.mirrorOf(g, field), reads = P.fieldReads(g, field, held);
         assert.ok(mirror.length <= P.mirrorMost(g, lv.fine, s * 2), `${mpp} m/px at (${x}, ${y}): the mirror (${mirror.length}) is within the most it can hold`);
         const spared = new Set([...reads.map(r => key(r.at)), ...base.map(key)]), mirrorKeys = new Set(mirror.map(key));
         const place = (at, version, aside, spare) => { const slot = store.take(at, version, p => (P.isBase(g, p) ? -1 : 1), aside, spare); if (slot !== null) store.whole(slot, at, version); return slot; };

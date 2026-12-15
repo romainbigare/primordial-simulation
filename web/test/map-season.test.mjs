@@ -57,7 +57,7 @@ test('catch-ups at four a second never hold a season back: the screen is at most
 });
 
 test('what the pending version must hold (its mirror): the plates the screen composes from now and the roots,', () => {
-  const slotOf = pathsOf(g, sc, lv.fine, () => 1), field = fieldOf(g, sc, slotOf), mirror = P.mirrorOf(g, field, slotOf);
+  const slotOf = pathsOf(g, sc, lv.fine, () => 1), field = fieldOf(g, sc, slotOf), mirror = P.mirrorOf(g, field);
   const chains = P.drawCells(g, field, slotOf).flatMap(c => c.chain.filter(l => l.at).map(l => l.at));
   assert.ok(chains.length > 0 && chains.every(at => mirror.some(m => key(m) === key(at))), 'every plate of every cell\'s chain is a place of the mirror');
   assert.ok(P.cellsInView(g, sc, lv.fine).every(at => mirror.some(m => key(m) === key(at))), 'so is every cell of the screen');
@@ -73,7 +73,7 @@ test('what the pending version must hold (its mirror): the plates the screen com
 test('the version swapped in alone composes what the screen composed: the chains and the roots give the same chains, and every cell the same source depth', () => {
   for (const mpp of [0.3, 3, 12.2]) {
     const s = 2000 / mpp, sc = screenOf(21.77, 12.9, s, 390, 844, 2), lv = P.levelsAt(g, s * 2), held = pathsOf(g, sc, lv.fine, p => P.keyOf(p.depth, p.x, p.y) + 1);
-    const field = fieldOf(g, sc, held), mirror = P.mirrorOf(g, field, held), have = new Set(mirror.map(key));
+    const field = fieldOf(g, sc, held), mirror = P.mirrorOf(g, field), have = new Set(mirror.map(key));
     const alone = p => (have.has(key(p)) ? held(p) : null);
     for (const c of field.cells) assert.deepEqual(P.chainOf(g, c, alone).map(l => l.slot), P.chainOf(g, c, held).map(l => l.slot), `${mpp} m/px: a cell's chain of the mirror alone`);
     const depths = new Set(P.choose(g, sc, alone).map(c => c.resident.at.depth));
@@ -82,9 +82,23 @@ test('the version swapped in alone composes what the screen composed: the chains
   }
 });
 
+test('a version swapped in alone reads every cell as deep as the version shown, also where a cell\'s level is below its source (the field\'s rim) and the plates between the window and the roots are not held', () => {
+  for (const mpp of [0.03, 0.3, 3]) {
+    const s = 2000 / mpp, sc = screenOf(21.77, 12.9, s, 390, 844, 2), n = P.levelsAt(g, s * 2).fine, d0 = g.meta.depths[0];
+    // The plates held right after a swap: the window of every cell and the roots.
+    const kept = new Set(P.rootPlates(g).map(key));
+    for (const at of P.cellsInView(g, sc, n)) for (const w of P.windowOf(g, at, n)) kept.add(key(w));
+    const held = p => (kept.has(key(p)) ? key(p) + 1 : null), field = fieldOf(g, sc, held);
+    assert.ok(field.cells.some(c => c.top < c.resident.at.depth), `${mpp} m/px: some cell reads a level below its source`);
+    const have = new Set(P.mirrorOf(g, field).map(key)), alone = p => (have.has(key(p)) ? key(p) + 1 : null), shown = P.choose(g, sc, held), next = P.choose(g, sc, alone);
+    shown.forEach((c, i) => assert.ok(next[i].resident.at.depth >= c.resident.at.depth, `${mpp} m/px: cell ${key(c.at)} reads depth ${next[i].resident.at.depth}, was ${c.resident.at.depth}`));
+    for (const c of P.drawCells(g, field, alone)) c.chain.forEach((l, i) => assert.equal(l.at.depth, Math.max(c.top - i, d0), `${mpp} m/px: a chain is made of its own plates, none stood in for another`));
+  }
+});
+
 test('a zoom out by two depths right after a swap is never bare: the roots and the chains give a source to every cell, soft till the plates above are drawn', () => {
   const s = 2000 / 0.3, sc = screenOf(21.77, 12.9, s, 390, 844, 2), lv = P.levelsAt(g, s * 2), held = pathsOf(g, sc, lv.fine, () => 1);
-  const have = new Set(P.mirrorOf(g, fieldOf(g, sc, held), held).map(key)), alone = p => (have.has(key(p)) ? held(p) : null);
+  const have = new Set(P.mirrorOf(g, fieldOf(g, sc, held)).map(key)), alone = p => (have.has(key(p)) ? held(p) : null);
   const out = screenOf(21.77, 12.9, s / 4, 390, 844, 2), cells = P.choose(g, out, alone);
   assert.equal(P.cover(g, out, cells).uncoveredPx, 0);
   assert.ok(cells.every(c => c.resident.at !== null));

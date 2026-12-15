@@ -80,7 +80,7 @@ export function groundTiles(g: Grid, depth: number, under: Squares, reachM: numb
 
 /** The most plates the mirror of a screen holds (map-season.ts `mirrorOf`) when the cells are the plates at `depth` and a plate is `pxPerSquare` drawn pixels a square: the cells
  * the room's screen can touch, at the worst place of the camera, and for each of the `PLATE_CHAIN` depths above them the parents of those (a run of `c` places has at most
- * `c / 2` + 1 parents), and the roots where the chain does not reach them. */
+ * `c / 2` + 1 parents), and the roots where the chain does not reach them (a window below the chain's first plate adds to the parents only where a cell's level lies below its source). */
 export function mirrorMost(g: Grid, depth: number, pxPerSquare: number): number {
   const side = squaresOf(g.meta, g.map, depth) * pxPerSquare, d0 = g.meta.depths[0], levels = Math.min(PLATE_CHAIN, depth - d0 + 1);
   let cols = Math.ceil(g.room.w / side) + 1, rows = Math.ceil(g.room.h / side) + 1, total = 0;

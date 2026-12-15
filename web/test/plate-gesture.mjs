@@ -87,7 +87,7 @@ class Run {
 
   /** The version pending shows when it holds every place the screen reads and the roots (map-season.ts `mirrorHeld`). */
   commits(sc) {
-    const { g, store } = this, mirror = P.mirrorOf(g, this.focus.field, p => store.best(p));
+    const { g, store } = this, mirror = P.mirrorOf(g, this.focus.field);
     return P.mirrorHeld(g, sc, true, mirror, p => this.freshSlot(p) !== null, p => store.best(p));
   }
 
@@ -122,7 +122,7 @@ class Run {
     const { g, store } = this, arrived = [...this.ground.values()].filter(at => at + GROUND_FRAMES <= this.frame).length;
     if (!P.planOld(this.plan, sc) && !this.planDue && arrived === this.groundReadyAt) return this.plan.list;
     this.planDue = false; this.groundReadyAt = arrived;
-    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.focus.field, p => store.best(p));
+    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.focus.field);
     const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: [], room, mirror });
     this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), mirror: new Set((mirror ?? []).map(key)) };
     return this.plan.list;
