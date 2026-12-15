@@ -26,9 +26,9 @@ const [out, ...rest] = process.argv.slice(2), flags = {};
 for (let i = 0; i < rest.length; i++) if (rest[i].startsWith('--')) flags[rest[i].slice(2)] = rest[++i];
 if (!out) throw new Error('usage: node look/season.mjs OUT [--options base,long,month] [--views 1] [--at X,Y] [--frames 2160] [--pan F] [--pictures F,F] [--px 400]');
 
-/** The world: the page's own laws on 12 x 12 squares (seed 1, band 20 to 65: a cold north with snow, forest and the eight kinds), made in 4 s;
+/** The world: the page's own laws on 12 x 12 squares (seed 1, band 40 to 68: land at about -2 °C in winter and 14 °C in summer, so leaves turn, snow comes, and forest with the eight kinds), made in 4 s;
  * saved in August of year 11, and the page plays it one month: September, the last month of summer. */
-const WORLD = { run: ['--seed', '1', '--size', '12', '--band', '20,65', '--roster'], at: 11 + 7 / 12 };
+const WORLD = { run: ['--seed', '1', '--size', '12', '--band', '40,68', '--roster'], at: 11 + 7 / 12 };
 /** Frames a second of the page's clock, and a month at real time (a year in 120 s), in frames. */
 const FPS = 60, MONTH_FRAMES = 600;
 /** The first month is stepped at this frame (the season turns: October), then one every `MONTH_FRAMES` (January, the next season, at 1920). */
