@@ -1,4 +1,4 @@
-// The page's keys: undo, the gear (space: the next, shift and space: real time, 1 to 5: that gear; a tape: play and pause), a step back
+// The page's keys: undo, the gear (space: the next, shift and space: real time, 1 and 2: that gear, 1 to 5 for a tape's speeds; a tape: play and pause), a step back
 // or forward (ten with shift), escape, and fit.
 
 /** What the keys do. */
@@ -8,7 +8,7 @@ export interface KeyActions {
   undo(): void;
   /** Space: the next gear of a live world (with shift: real time), or a tape's play and pause. */
   space(shift: boolean): void;
-  /** The key 1 to 5: gear 0 to 4. */
+  /** The key 1 to 5: the gear of that number, if there is one (a live world has two). */
   gear(n: number): void;
   /** Step `n` frames (negative: back). */
   step(n: number): void;

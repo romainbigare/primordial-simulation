@@ -42,12 +42,12 @@ const told = page => page.evaluate(() => {
   return { year: +e.world.meta.frames[0].year.toFixed(2), signs: e.signs.list.shown, lines: e.lines.shown.length, looks: e.animalView.at(performance.now() / 1000) };
 });
 
-/** `play OUT [--scenes herds] [--only A,B] [--views M,M] [--gear 4] [--warm 3] [--frames 12] [--dt 0.5] [--ground yes]` on the set `set` of
+/** `play OUT [--scenes herds] [--only A,B] [--views M,M] [--gear 1] [--warm 3] [--frames 12] [--dt 0.5] [--ground yes]` on the set `set` of
  * the world `world` (look.mjs `setOf`): for each scene and view the page plays at gear `--gear` for `--warm` s, then `--frames` pictures are
  * taken `--dt` s apart: `OUT/<scene>_<mpp>_NN.png`, a sheet `OUT/<scene>_<mpp>.png`, the animation `.gif` and `.webp`, and `OUT/play.json`. */
 export async function play(out, { set, world, scenes, flags, px, scale, say }) {
   const t0 = Date.now(), at = worlds(set.world, world, dates(world))[world.at], ground = flags.ground === 'yes';
-  const gear = +(flags.gear ?? 4), warm = +(flags.warm ?? 3), frames = +(flags.frames ?? 12), dt = +(flags.dt ?? 0.5);
+  const gear = +(flags.gear ?? 1), warm = +(flags.warm ?? 3), frames = +(flags.frames ?? 12), dt = +(flags.dt ?? 0.5);
   mkdirSync(out, { recursive: true });
   P.site('site-play', ground ? null : stubbed());
   const { server, url } = await P.serve(), browser = await P.launch(), labPage = await lab(browser);

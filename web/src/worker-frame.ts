@@ -74,8 +74,7 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
     meter.frameMs = meter.framed ? meter.framingMs / meter.framed : 0; meter.framing = meter.framingMs / (now - meter.since);
     meter.stepped = 0; meter.steppingMs = 0; meter.framed = 0; meter.framingMs = 0; meter.since = now;
   }
-  // (`topPace`: the months a second the worker makes while it steps, which a gear above 0 keeps a share of.)
-  const stats = { cells: c.cells(), pace: meter.pace, topPace: meter.monthMs > 0 ? 1000 / meter.monthMs : 0, monthMs: meter.monthMs, busy: meter.busy, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
+  const stats = { cells: c.cells(), pace: meter.pace, monthMs: meter.monthMs, busy: meter.busy, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
   const moved = [frame.buffer, marks.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
   host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, marks, takers: takersChanged ? takers : null, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   feed.posted = now; feed.owed = false; feed.unshown++;

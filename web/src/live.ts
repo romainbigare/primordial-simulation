@@ -12,7 +12,7 @@ import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } fro
 /** What the core reports with each frame: its cells, the months stepped per second of real time, the months a second it
  * makes while it steps, the time a month took to step, ms, the share of the time the worker stepped, the time a frame took to
  * make, ms, the share of the time the worker made frames, and the bytes of its memory. */
-export interface Stats { cells: number; pace: number; topPace: number; monthMs: number; busy: number; frameMs: number; framing: number; memory: number }
+export interface Stats { cells: number; pace: number; monthMs: number; busy: number; frameMs: number; framing: number; memory: number }
 
 /** The longest time a frame waits for its answer when no animation frame comes, ms: the worker posts its next frame
  * only once the last is answered, so where the page's animation frames stop the date shown still moves each second. */
@@ -74,7 +74,7 @@ export class Live {
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/world.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
-  stats: Stats = { cells: 0, pace: 0, topPace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
+  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
   /** The version of the world's samples, as the last frame said (wasm/src/world.rs `ground_version`). */
   version = 0;
   /** The starting kinds the world's plan places (wasm/src/edit/reads.rs `kinds`). */

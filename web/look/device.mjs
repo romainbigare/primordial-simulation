@@ -340,11 +340,11 @@ function lib() {
     if (on && !d) { d = document.createElement('div'); d.id = '__mark'; d.style.cssText = 'position:fixed;inset:0;background:#f0f;z-index:2147483647'; document.body.appendChild(d); }
     if (!on && d) d.remove();
   };
-  /** The world plays at `rate` months a second (the page's gear 25 % blends over the time since the last frame, its worker held to that rate), or is held again (null). */
+  /** The world plays at `rate` months a second (the page's fast gear blends over the time since the last frame, its worker held to that rate), or is held again (null). */
   D.play = rate => {
     if (rate === null) { e.hold(true); e.setGear(0); return; }
     if (rate === 'real') { e.setGear(0); e.hold(false); return; }
-    e.setGear(1); e.hold(false); e.live.gear({ rate, share: null });
+    e.setGear(1); e.hold(false); e.live.gear({ rate, fast: false });
   };
   D.warm = () => e.check.warm();
   D.result = () => D.last;

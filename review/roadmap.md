@@ -240,7 +240,7 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   chooses which stays, and the other is deleted.
 - **The wait of a probe:** rule 10 of the page's speed (a tool answers a hover and a first touch within 150 ms at every gear) is not
   measured on a phone; the debug log's `probe_wait_ms` is there to read it.
-- **Gear 4 is busy about 95 % of the time:** full speed keeps the worker and the page's thread nearly always at work; on a phone it heats.
+- **The fast gear is busy about 95 % of the time:** fast keeps the worker and the page's thread nearly always at work; on a phone it heats.
 - **Grey rivers after a month's step:** rivers show grey for a moment after a month's frame lands (as on older main).
 - **Faint paths:** in places with little wear a path is faint or missing at close zoom.
 - **Costs:** `docs/costs.md` is to be measured again on a quiet machine; the shared picture machine gave noisy times.

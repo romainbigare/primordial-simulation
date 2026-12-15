@@ -31,6 +31,7 @@
 // redraw of its own. A frame that comes while the blend is under way waits till it is done (`whenDone`):
 // the picture never jumps. A hold of the world (a stroke of a tool) brings the blend to its end in a short time (`hurry`).
 
+import { YEAR_SEASONS } from './data';
 import { REAL_WRAP_S } from './layout';
 import { scene } from './scene-clock';
 
@@ -41,6 +42,12 @@ export const DAY_S = 86400;
  * (a month of real time). */
 const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 10000;
 
+/** The season the map shows when the world's latest frame is in season `season` (the number of seasons since the start): that season itself, or, where the map holds
+ * the season `kept` of the year (0..`YEAR_SEASONS`-1), the latest season of that name up to it, which changes once a year. */
+export function shownSeason(season: number, kept: number | null): number {
+  return kept === null ? season : season - ((((season - kept) % YEAR_SEASONS) + YEAR_SEASONS) % YEAR_SEASONS);
+}
+
 /** The clock at one moment: how far the picture stands between the frame before (0) and the latest (1), the world's
  * time shown, s, the page's real time, s, and the same real time in ms (what the flow's signs and the flames slide by). */
 /** A moment of the page: the share between the frames of a generation, the share between the frames the flows hold, the world's time shown, s, the real time (wrapped, and ms) it stands at, and the scene time (ms) the fire stands at (a plate is drawn of its version's). */
@@ -49,10 +56,12 @@ export interface Moment { share: number; flowShare: number; worldS: number; real
 export class Between {
   /** How many frames arrived (`arrive`, `cut`): a timed layer turns its from and to states when it changes. */
   frames = 0;
-  /** How many times the plates' version of the world is due again: a season turned, or a frame that is no month's (an edit's, a new or opened world's, a tape's, a flood's course laid in) arrived. */
+  /** How many times the plates' version of the world is due again: the season shown turned, or a frame that is no month's (an edit's, a new or opened world's, a tape's, a flood's course laid in) arrived. */
   epoch = 0;
-  /** The season of the latest frame. */
+  /** The season of the latest frame, the season shown (`shownSeason`), and the season of the year the map holds at the fast gear (null: it shows the seasons). */
+  private latest = NaN;
   private season = NaN;
+  private kept: number | null = null;
   /** The world time of the frame before and of the latest, s. */
   private from = 0;
   private to = 0;
@@ -114,8 +123,8 @@ export class Between {
     const ms = performance.now(), lately = ms - this.arrived;
     this.arrived = ms;
     this.frames++;
-    if (!blend || season !== this.season) this.epoch++;
-    this.season = season;
+    this.latest = season;
+    this.showSeason(!blend);
     this.waiting = null;
     clearTimeout(this.timer);
     if (!blend) { this.from = this.to = worldS; this.start = 1; this.since = ms; this.pace = 0; return; }
@@ -124,6 +133,21 @@ export class Between {
     this.start = 0;
     this.since = ms;
     this.pace = 1 / this.duration(Math.min(gapMs, lately));
+  }
+
+  /** The season shown is the latest frame's, or the one held: the version is due again where it changes (`again`: whatever it is). The one rule of when the plates' version turns. */
+  private showSeason(again: boolean): void {
+    const shown = shownSeason(this.latest, this.kept);
+    if (again || shown !== this.season) this.epoch++;
+    this.season = shown;
+  }
+
+  /** At the fast gear (`on`) the map holds the season of the year it shows now, so that the switch makes no jump and the version turns once a year; else it shows
+   * the seasons, from the world's latest, through the version that turns as a season does. */
+  keepSeason(on: boolean): void {
+    if (on === (this.kept !== null)) return;
+    this.kept = on && !Number.isNaN(this.season) ? ((this.season % YEAR_SEASONS) + YEAR_SEASONS) % YEAR_SEASONS : null;
+    if (!on && !Number.isNaN(this.latest)) this.showSeason(false);
   }
 
   /** The time a whole blend takes, ms, where the next frame comes `gapMs` after: no more than that, and no less than

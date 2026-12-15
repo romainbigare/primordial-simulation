@@ -14,7 +14,7 @@ import { watch, quiet, whole, waiting, pause, summary, beat } from './film-page.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /** The speed of events at gear `g` (web/src/gear-law.ts `SCENE_SPEEDS`). */
-const SCENE_SPEEDS = [1, 8, 16, 24, 32];
+const SCENE_SPEEDS = [1, 32];
 /** A time of the event at real time (s since the stroke began) at gear `gear`: the hand's own time (the stroke's hold) stays, what
  * comes after it plays `SCENE_SPEEDS` times faster. */
 const atGear = (t, hold, gear) => (t <= hold ? t : hold + (t - hold) / SCENE_SPEEDS[gear]);
@@ -222,7 +222,7 @@ async function afterStroke(page) {
   await sleep(FRAME_MS);
 }
 
-/** `flood OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 22 | --times S,S,...] [--pair S] [--gear 0..4]`: each scene of the set
+/** `flood OUT [--scenes NAME] [--only A,B] [--views M,M] [--frames 22 | --times S,S,...] [--pair S] [--gear 0..1]`: each scene of the set
  * filmed at each of its views (`film` of the set), then at each of its `still` views (taken once the event is over: the
  * water left standing), with a second picture `--pair` s after each of the event's; the frames of each film, a contact
  * sheet and an animation, and `OUT/flood.json`. */

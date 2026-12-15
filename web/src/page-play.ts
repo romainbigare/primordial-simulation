@@ -4,7 +4,7 @@ import { World } from './data';
 import { schedule } from './schedule';
 import { between } from './between';
 import { GROW_YEARS } from './boot-watch';
-import { GEARS, GEAR_FULL, REAL_RATE, SCENE_SPEEDS } from './gear-law';
+import { GEARS, GEAR_FAST, REAL_RATE, SCENE_SPEEDS } from './gear-law';
 import { HOLD_BLEND_MS } from './gear-hold';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
@@ -53,10 +53,10 @@ function guard(now: number): void {
   god.whenSettled(() => { holds.drop('stroke'); holds.drop('course'); });
 }
 
-/** The gear the world is paced by: the player's, but full while a new world grows behind the loading screen, and real time at
+/** The gear the world is paced by: the player's, but fast while a new world grows behind the loading screen, and real time at
  * most while a tool is in the hand (a month is one call that nothing can break into: the tools answer at once). */
 export function effectiveGear(): number {
-  return page.growing ? GEAR_FULL : god.toolOn() ? 0 : gear.value;
+  return page.growing ? GEAR_FAST : god.toolOn() ? 0 : gear.value;
 }
 
 /** The gear the worker was last told, and what its button says. */
@@ -65,7 +65,9 @@ let told = -1;
 export function applyGear(): void {
   const l = page.live;
   // (Events play at the speed of the gear the player set: a tool in the hand holds the world's months to real time, not the fire.)
-  scene.setSpeed(l ? SCENE_SPEEDS[page.growing ? GEAR_FULL : gear.value] : 1);
+  scene.setSpeed(l ? SCENE_SPEEDS[page.growing ? GEAR_FAST : gear.value] : 1);
+  // (The map holds one season of the year at the fast gear the player set, and shows the seasons again at real time.)
+  between.keepSeason(l !== null && !page.growing && gear.value === GEAR_FAST);
   if (l) {
     const g = effectiveGear();
     if (g !== told) {
