@@ -1,0 +1,5 @@
+dist/index.html 2684.7 KB
+COMPILE rgba8 [["plate_copy",31546,2],["touch_layers",31568,0],["backdrop",31573,0],["plates",31577,1],["plate_trees",31589,0],["land",31593,1142],["ground",32746,37117],["marks",69900,345],["reach",70282,0],["cover",70300,1],["members",70306,1],["still",70311,0],["lines",70315,0],["signs",70319,0]]
+COMPILE gaps (first draw of the program before, s) rgba8 [["land",1.153],["ground",37.154]]
+COMPILE total s rgba8 76
+Updated 1 path from the index
