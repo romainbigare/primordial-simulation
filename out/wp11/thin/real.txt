@@ -1,0 +1,8 @@
+real: 213 marks; mean exact 1.87, mean job ground 1.83, A at the foot 2.28
+ kind group |  marks | share | mean exact | job ground | job/exact
+    0     0 |    213 |  1.00 |       1.87 |       1.83 |      0.98
+isolated marks 20
+ all: exact 1.14 rendered 0.60 ratio 0.53
+ clump 1: n= 19 exact 0.99 rendered 0.63 ratio 0.64
+ crown width 0.8-1.3 m: n=  6 exact 1.47 rendered 0.39 ratio 0.26
+ crown width 1.3-2 m: n= 14 exact 0.99 rendered 0.69 ratio 0.70
