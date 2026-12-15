@@ -1,0 +1,26 @@
+making world season at 11.583333333333334: cargo run --profile fast -q -p cli -- run --seed 1 --size 12 --band 20,65 --roster --years 12 --frames-every 1000 --snapshots-at 11.583333333333334 --out /home/user/primordial-simulation/out/look/worlds/season-v223-9ad4a0f90db2
+  made in 3 s
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+13:42:18 world worlds/season-v223-9ad4a0f90db2/snap_00011_07.bin.gz { cellM: 2000, w: 12, h: 12, renderer: 'WebKit WebGL' }
+13:43:59 still still_m0_60.png (year 12.167): settled in 0 s
+13:44:00 still still_m1_60.png (year 12.250): settled in 0 s
+13:44:01 still still_m2_60.png (year 12.333): settled in 0 s
+13:44:03 still still_m3_60.png (year 12.417): settled in 0 s
+13:44:04 still still_m4_60.png (year 12.500): settled in 0 s
+13:44:04 place [ 5.76, 4.32 ]
+13:44:38 still still_m0_10.png (year 11.667): settled in 0 s
+13:45:12 still still_m0_1.png (year 11.667): settled in 24 s
+13:45:17 still still_m0_0.05.png (year 11.667): settled in 4 s
+13:45:20 still still_m1_10.png (year 11.750): settled in 0 s
+13:45:26 still still_m1_1.png (year 11.750): settled in 6 s
+13:45:31 still still_m1_0.05.png (year 11.750): settled in 4 s
+13:45:34 still still_m2_10.png (year 11.833): settled in 0 s
+13:45:40 still still_m2_1.png (year 11.833): settled in 6 s
+13:45:45 still still_m2_0.05.png (year 11.833): settled in 4 s
+13:45:47 still still_m3_10.png (year 11.917): settled in 0 s
+13:45:53 still still_m3_1.png (year 11.917): settled in 5 s
+13:45:58 still still_m3_0.05.png (year 11.917): settled in 4 s
+13:46:00 still still_m4_10.png (year 12.000): settled in 0 s
+13:46:07 still still_m4_1.png (year 12.000): settled in 5 s
+13:46:10 still still_m4_0.05.png (year 12.000): settled in 3 s
+13:46:10 errors []
