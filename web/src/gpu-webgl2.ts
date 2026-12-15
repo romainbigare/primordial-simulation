@@ -90,6 +90,8 @@ class WebGl2 implements Back {
       return s;
     };
     this.samplers = { smooth: sampler(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR), mip: sampler(gl.LINEAR_MIPMAP_NEAREST, gl.LINEAR), texel: sampler(gl.NEAREST, gl.NEAREST), tile: sampler(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT) };
+    // The float textures the page draws into (the ground job's, gpu-uses.ts) are drawn into only where the card allows it.
+    if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('gpu: this card cannot draw into float textures (EXT_color_buffer_float)');
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     this.noise = this.texture('noise', NOISE_SIDE, NOISE_SIDE, 'rgba32float') as WebGl2Texture;
     this.write(this.noise, noiseTable());
@@ -132,6 +134,8 @@ class WebGl2 implements Back {
         else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, a.t.tex, 0, a.layer);
       });
       gl.drawBuffers(all.map((a, k) => (a ? gl.COLOR_ATTACHMENT0 + k : gl.NONE)));
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+      if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`gpu: the targets ${key} (formats ${all.map(a => a?.t.format).join(',')}) make an incomplete framebuffer (status ${status})`);
       kept = { fb, ids: all.flatMap(a => (a ? [a.t.id] : [])) };
       this.framebuffers.set(key, kept);
     }
