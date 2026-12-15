@@ -1,0 +1,24 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+14:01:36 world worlds/season-v223-9ad4a0f90db2/snap_00011_07.bin.gz { cellM: 2000, w: 12, h: 12, renderer: 'WebKit WebGL' }
+14:02:09 still still_m0_60.png (year 11.667): settled in 0 s
+14:02:10 still still_m1_60.png (year 11.750): settled in 0 s
+14:02:11 still still_m2_60.png (year 11.833): settled in 0 s
+14:02:12 still still_m3_60.png (year 11.917): settled in 0 s
+14:02:13 still still_m4_60.png (year 12.000): settled in 0 s
+14:02:14 place [ 4.5600000000000005, 5.4 ]
+14:02:47 still still_m0_10.png (year 11.667): settled in 0 s
+14:03:08 still still_m0_1.png (year 11.667): settled in 20 s
+14:03:13 still still_m0_0.05.png (year 11.667): settled in 4 s
+14:03:15 still still_m1_10.png (year 11.750): settled in 0 s
+14:03:19 still still_m1_1.png (year 11.750): settled in 4 s
+14:03:25 still still_m1_0.05.png (year 11.750): settled in 5 s
+14:03:27 still still_m2_10.png (year 11.833): settled in 0 s
+14:03:32 still still_m2_1.png (year 11.833): settled in 4 s
+14:03:37 still still_m2_0.05.png (year 11.833): settled in 4 s
+14:03:39 still still_m3_10.png (year 11.917): settled in 0 s
+14:03:44 still still_m3_1.png (year 11.917): settled in 4 s
+14:03:49 still still_m3_0.05.png (year 11.917): settled in 5 s
+14:03:52 still still_m4_10.png (year 12.000): settled in 0 s
+14:03:56 still still_m4_1.png (year 12.000): settled in 4 s
+14:04:01 still still_m4_0.05.png (year 12.000): settled in 4 s
+14:04:01 errors []
