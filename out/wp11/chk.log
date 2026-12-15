@@ -1,0 +1,10 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+file:///home/user/primordial-simulation/web/look/page.mjs:268
+  if (waited < 0) throw new Error(`the picture was not whole after ${SETTLE_MOST_MS / 1000} s: not taken${out ? ` (${out})` : ''}`);
+                        ^
+
+Error: the picture was not whole after 900 s: not taken
+    at Module.shot (file:///home/user/primordial-simulation/web/look/page.mjs:268:25)
+    at async file:///home/user/primordial-simulation/scratch/wp11/check.mjs:24:47
+
+Node.js v22.23.5

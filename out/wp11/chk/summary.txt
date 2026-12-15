@@ -1,0 +1,7 @@
+point R | marks | exact/mark | A/mark | A/exact | render(mean a)/mark | render/exact | render(a>.5)/mark
+real no ga
+rest no ga
+b no ga
+d no ga
+c no ga
+e no ga
