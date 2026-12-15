@@ -1,0 +1,22 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+ga real 1909
+ga rest 1595
+ga b 1476
+ga c 358
+ga d 1899
+ga e 1753
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+alpha real
+alpha rest
+alpha b
+alpha c
+alpha d
+alpha e
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+none real
+none rest
+none b
+none c
+none d
+none e
+check: done

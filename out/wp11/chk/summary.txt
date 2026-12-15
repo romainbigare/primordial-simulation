@@ -1,0 +1,25 @@
+point R | marks | exact/mark | A/mark | A/exact | render(mean a)/mark | render/exact | render(a>.5)/mark
+real   40 |  797 |   1.75 |   2.22 |  1.27 |   1.93 | 880.09 |   1.48
+      patch 0:  797 marks exact   1.75 A   2.22 A/exact  1.27
+real   55 | 1505 |   1.78 |   2.22 |  1.25 |   1.97 | 1665.81 |   1.51
+      patch 0: 1505 marks exact   1.78 A   2.22 A/exact  1.25
+rest   40 |  645 |   4.49 |   8.09 |  1.80 |   3.52 | 505.47 |   3.13
+      patch 0:  645 marks exact   4.49 A   8.09 A/exact  1.80
+rest   55 | 1245 |   6.10 |   8.07 |  1.32 |   3.91 | 797.66 |   3.59
+      patch 0: 1245 marks exact   6.10 A   8.07 A/exact  1.32
+b      40 |  619 |  10.62 |  11.67 |  1.10 |   5.49 | 319.88 |   5.33
+      patch 0:  619 marks exact  10.62 A  11.67 A/exact  1.10
+b      55 | 1158 |   9.58 |  11.67 |  1.22 |   5.16 | 623.80 |   4.96
+      patch 0: 1158 marks exact   9.58 A  11.67 A/exact  1.22
+d      40 |  805 |   6.46 |   6.60 |  1.02 |   3.97 | 494.75 |   3.72
+      patch 0:  805 marks exact   6.46 A   6.60 A/exact  1.02
+d      55 | 1487 |   5.94 |   6.61 |  1.11 |   3.73 | 933.84 |   3.46
+      patch 0: 1487 marks exact   5.94 A   6.61 A/exact  1.11
+c      40 |  160 |   7.48 |  10.95 |  1.46 |   6.43 | 137.59 |   5.62
+      patch 0:  160 marks exact   7.48 A  10.95 A/exact  1.46
+c      55 |  253 |  11.75 |  10.89 |  0.93 |   7.69 | 165.59 |   6.98
+      patch 0:  253 marks exact  11.75 A  10.89 A/exact  0.93
+e      40 |  714 |   1.64 |   1.72 |  1.05 |   1.90 | 826.97 |   1.43
+      patch 0:  714 marks exact   1.64 A   1.72 A/exact  1.05
+e      55 | 1363 |   1.62 |   1.73 |  1.07 |   1.88 | 1581.33 |   1.40
+      patch 0: 1363 marks exact   1.62 A   1.73 A/exact  1.07
