@@ -112,7 +112,7 @@ export class CoverMarks {
       const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = 2 * (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
       const gen: CoverGen = {
         id, table: gpu.texture('cover', tw, th, 'rgba32float'), field: gpu.texture('cover', w, h, 'rgba16float', 2 * layers),
-        made: gpu.texture('cover', w, h, 'rgba16float', 2 * madeLayers(layers), 1, true),
+        made: gpu.texture('cover', w, h, 'rgba16float', madeLayers(layers), 1, true),
         facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds }, grounded: new Set(),
       };
       spend(BOOK.generations.cover, 1);

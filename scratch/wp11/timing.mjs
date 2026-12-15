@@ -40,7 +40,7 @@ for (const tag of (process.env.BUILDS ?? 'base,new').split(',')) {
       if (!ver) return { error: 'no version is shown' };
       const rec = layer.record(ver.cover, st.cellM, 50);
       const tiny = gpu.texture('t', 1, 1, 'rgba8unorm', 1, 1, true), res = { layers: rec.gen.field.layers, w: rec.gen.field.w, h: rec.gen.field.h };
-      const run = () => { rec.gen.grounded.clear(); const todo = layer.groundTodo(rec), d = layer.decidingOf(gpu, todo), texels = todo.reduce((n, t) => n + t.rect[2] * t.rect[3], 0); const t = performance.now(); layer.decideSome(gpu, d, Infinity); gpu.readNow(tiny); return { texels, ms: performance.now() - t, cells: d.cells }; };
+      const run = () => { rec.gen.grounded.clear(); const todo = layer.groundTodo(rec, ver.land), d = layer.decidingOf(gpu, todo), texels = todo.reduce((n, t) => n + t.rect[2] * t.rect[3], 0); const t = performance.now(); layer.decideSome(gpu, d, Infinity); gpu.readNow(tiny); return { texels, ms: performance.now() - t, cells: d.cells }; };
       res.job = [run(), run(), run()];
       let cells = 0; const od = layer.decidingOf.bind(layer); layer.decidingOf = (g, t) => { const d = od(g, t); cells += d.cells; return d; };
       const e = window.__ew, c = e.world.meta.cell_m, shape = { x: 28.92 * c, y: 17.07 * c, turn: 0, lengthM: 300, widthM: 300 };
