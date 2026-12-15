@@ -18,6 +18,9 @@ struct CoverLook {
 // the patches lie is the latest's alone.
 @group(0) @binding(15) var cover_field_tex: texture_2d_array<f32>;
 @group(0) @binding(16) var cover_field_sampler: sampler;
+// The layers the ground job makes (lib/mark_ground.wgsl), `MADE_LAYERS` for each patch of a cell (the first patch's, then the others'), for the latest frame, then
+// for the frame before in as many layers after them: a texture of their own, which the job writes and the field it reads (the crowns, the rain) is not.
+@group(0) @binding(47) var cover_made_tex: texture_2d_array<f32>;
 // The layers of the field of one frame.
 fn field_layers() -> i32 { return i32(textureNumLayers(cover_field_tex)) / 2; }
 // Layer l of the field at texel q, between the frame before and the latest.
@@ -25,6 +28,13 @@ fn field_texel(q: vec2i, l: i32) -> vec4f {
   let latest = textureLoad(cover_field_tex, q, l, 0);
   if (between_share() >= 1.0) { return latest; }
   return between_amount(textureLoad(cover_field_tex, q, l + field_layers(), 0), latest);
+}
+// The made layer `l` (`GROUND_LAYER`, `COUNT_LAYER`) of the patch `which` of a cell (0: the first), at texel q, between the frame before and the latest.
+fn made_texel(q: vec2i, which: i32, l: i32) -> vec4f {
+  let at = which * MADE_LAYERS + l - FIELD_LAYERS;
+  let latest = textureLoad(cover_made_tex, q, at, 0);
+  if (between_share() >= 1.0) { return latest; }
+  return between_amount(textureLoad(cover_made_tex, q, at + i32(textureNumLayers(cover_made_tex)) / 2, 0), latest);
 }
 
 // The layers of the field after the lattices' (layout.wgsl, written from web/shade/src/layout.rs; paint.ts `FIELD`): the herbs' sward and their flowers, and the part of

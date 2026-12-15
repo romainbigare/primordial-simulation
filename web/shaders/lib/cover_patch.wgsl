@@ -232,6 +232,7 @@ fn dead_here() -> vec3f {
 fn patch_field(l: i32) -> vec4f { return patch_field_of(cell_patch, l); }
 // Layer l of the field of patch `which` of the cell `patch_cell`.
 fn patch_field_of(which: i32, l: i32) -> vec4f {
+  if (l >= FIELD_LAYERS) { return made_texel(patch_cell, which, l); }
   return field_texel(patch_cell, PATCH_FIELDS + (which - 1) * FIELD_LAYERS + l);
 }
 // Layer l of the patches at the point alone, each by its share of them (`patch_share`, `other_share`), pulled toward
@@ -269,10 +270,10 @@ fn spline_field(at: vec2f, l: i32) -> vec4f {
   let centre = vec2f(c.i) + 0.5;
   let near = (centre - vec2f(1.0) + vec2f(c.wx.y, c.wy.y) / pair) / dims;
   let far = (centre + vec2f(1.0)) / dims;
-  return pair.x * pair.y * field_tap(near, l)
-    + pair.x * c.wy.z * field_tap(vec2f(near.x, far.y), l)
-    + c.wx.z * pair.y * field_tap(vec2f(far.x, near.y), l)
-    + c.wx.z * c.wy.z * field_tap(far, l);
+  return pair.x * pair.y * layer_tap(near, l)
+    + pair.x * c.wy.z * layer_tap(vec2f(near.x, far.y), l)
+    + c.wx.z * pair.y * layer_tap(vec2f(far.x, near.y), l)
+    + c.wx.z * c.wy.z * layer_tap(far, l);
 }
 
 // The field of lattice l at `at`, m from the map's north-west corner: the colour its marks cover the ground with (a
@@ -283,7 +284,7 @@ fn field_at(at: vec2f, l: i32) -> vec4f {
   let uv = at / (land.map.x * land.map.yz);
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
   if (patch_share + other_share >= 1.0) { return patches_field(l); }
-  return with_patch(on_land(field_tap(uv, l), land_plain), l);
+  return with_patch(on_land(layer_tap(uv, l), land_plain), l);
 }
 
 // The ground, m2, one mark of each lattice covers where the blend of the squares has `ground` of ground over `count` marks a cell
@@ -308,6 +309,21 @@ fn field_tap(uv: vec2f, l: i32) -> vec4f {
   if (between_share() >= 1.0) { return latest; }
   return between_amount(textureSampleLevel(cover_field_tex, cover_field_sampler, uv, l + field_layers(), 0.0), latest);
 }
+// The made layer `l` (`GROUND_LAYER`, `COUNT_LAYER`) of a cell's first patch at uv, blended between its texels.
+fn made_tap(uv: vec2f, l: i32) -> vec4f {
+  let at = l - FIELD_LAYERS;
+  let latest = textureSampleLevel(cover_made_tex, cover_field_sampler, uv, at, 0.0);
+  if (between_share() >= 1.0) { return latest; }
+  return between_amount(textureSampleLevel(cover_made_tex, cover_field_sampler, uv, at + i32(textureNumLayers(cover_made_tex)) / 2, 0.0), latest);
+}
+// Layer l, of the field or made by the ground job, of the first patch at uv.
+fn layer_tap(uv: vec2f, l: i32) -> vec4f {
+  if (l >= FIELD_LAYERS) { return made_tap(uv, l); }
+  return field_tap(uv, l);
+}
+// The share of the ground the trees' crowns cover at `at`, m from the map's corner, as the field holds it (`STANDS`): the one source the marks' plants
+// (`mark_plant`) and the ground job's (mark_ground.wgsl) take it from.
+fn crowns_at(at: vec2f) -> f32 { return min(field_tap(at / (land.map.x * land.map.yz), STANDS).a, 1.0); }
 
 // The field of lattice l at `at` through its texels' centres as a B-spline read texel by texel (draw.wgsl `b_spline`)
 // over the squares with land (`on_land`, `land_smooth`): no square shows in it, and no staircase of the GPU's blend. Over

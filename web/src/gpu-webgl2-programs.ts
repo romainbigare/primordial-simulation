@@ -5,7 +5,7 @@ import { spend } from './cost';
 import { trace } from './trace';
 
 /** A linked program: where each binding of its WGSL lies. */
-export interface Linked { prog: WebGLProgram; units: { unit: number; texture: number; sampler: number | null }[] }
+export interface Linked { prog: WebGLProgram; units: { unit: number; texture: number; sampler: number | null }[]; uniforms: number[] }
 /** A program sent to compile and link (`build`): when, and the ms of the page's thread sending it took. */
 interface Built { prog: WebGLProgram; at: number; pageMs: number }
 /** The extension that compiles and links programs without stopping the page, and asks whether they are done. */
@@ -103,17 +103,17 @@ export class ProgramLinker {
       throw new Error(`gpu: ${name}: ${gl.getProgramInfoLog(prog)}\n${logs}`);
     }
     gl.useProgram(prog);
-    const units: Linked['units'] = [];
+    const units: Linked['units'] = [], uniforms: number[] = [];
     for (const [glName, b] of Object.entries(p.binds)) {
       if ('uniform' in b) {
         const k = gl.getUniformBlockIndex(prog, glName);
-        if (k !== gl.INVALID_INDEX) gl.uniformBlockBinding(prog, k, this.slots.get(b.uniform[1])!);
+        if (k !== gl.INVALID_INDEX) { gl.uniformBlockBinding(prog, k, this.slots.get(b.uniform[1])!); uniforms.push(b.uniform[1]); }
       } else {
         gl.uniform1i(gl.getUniformLocation(prog, glName), units.length);
         units.push({ unit: units.length, texture: b.texture[1], sampler: b.sampler ? b.sampler[1] : null });
       }
     }
-    const l = { prog, units };
+    const l = { prog, units, uniforms };
     this.linked.set(name, l);
     this.builds++;
     const now = performance.now();

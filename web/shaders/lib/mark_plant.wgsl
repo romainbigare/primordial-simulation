@@ -29,7 +29,7 @@ fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32
   let id = cover.base[l].xy + vec2i(k);
   let salt = select(0.0, sea_share(cover.corner.xy + mark_foot(l, k)), wades > 0.0);
   let foot = mark_foot(l, k);
-  let crowns = min(field_tap((cover.corner.xy + foot) / (land.map.x * land.map.yz), STANDS).a, 1.0);
+  let crowns = crowns_at(cover.corner.xy + foot);
   return plant_of(l, sq, t, z, foot, place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt, crowns);
 }
 

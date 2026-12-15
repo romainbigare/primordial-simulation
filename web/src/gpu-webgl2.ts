@@ -35,6 +35,9 @@ function attach(x: Target | null): Attach | null {
 /** A fence the GPU signals once it has done all sent before it, and what waits for it. */
 interface OpenFence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[] }
 /** A promise that is kept once the fence `f` is seen signalled. */
+/** The names `BIND` gives bind `n` (the programs' binds share numbers), for a message. */
+const bindName = (n: number): string => Object.entries(BIND).filter(([, v]) => v === n).map(([k]) => k).join('/');
+
 const waitFor = (f: OpenFence): Promise<void> => new Promise(resolve => (f.seen !== null ? resolve() : f.waiting.push(resolve)));
 
 /** A timing under way: the card's query, and what waits for its result. */
@@ -194,7 +197,11 @@ class WebGl2 implements Back {
         gl.useProgram(l.prog);
         this.uniform(0, drawHeader(size, t ? -1 : 1, d));
         for (const [n, v] of Object.entries(d.binds)) if (v instanceof ArrayBuffer) this.uniform(+n, v);
+        // Every bind the program reads is given: a draw that leaves one out fails here, on its first frame, naming it.
+        for (const n of l.uniforms) if (n !== BIND.draw && !(d.binds[n] instanceof ArrayBuffer)) throw new Error(`gpu: ${name} reads uniform bind ${bindName(n)} (${n}), which its draw does not give`);
         for (const u of l.units) {
+          if (u.texture !== BIND.noiseGradients && d.binds[u.texture] === undefined) throw new Error(`gpu: ${name} reads texture bind ${bindName(u.texture)} (${u.texture}), which its draw does not give`);
+          if (u.sampler !== null && d.binds[u.sampler] === undefined) throw new Error(`gpu: ${name} reads sampler bind ${bindName(u.sampler)} (${u.sampler}), which its draw does not give`);
           gl.activeTexture(gl.TEXTURE0 + u.unit);
           // (The noise's gradients are the renderer's own: no draw gives them.)
           const tex = (u.texture === BIND.noiseGradients ? this.noise : d.binds[u.texture]) as WebGl2Texture;

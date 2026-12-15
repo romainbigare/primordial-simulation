@@ -222,15 +222,19 @@ export const GRAZE_LEVEL = [0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 1, 0] as const;
 /** The units of the round (`GRAZE_UNITS`, a half second each) each hold of `GRAZE_LEVEL` lasts; they add up to `GRAZE_UNITS`. */
 export const GRAZE_HELD = [10, 2, 8, 2, 10, 2, 8, 2, 1, 12, 1, 2, 4] as const;
 /** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */
-export const FIELD = { sward: 3, flowers: 4, swardFirst: 5, standsFirst: 6, tall: 7, held: 8, need: 9, wide: 10, shade: 11, land: 12, swardRest: 13, standsRest: 14, wet: 15, leaves: 16, ground: 17, count: 18 } as const;
+export const FIELD = { sward: 3, flowers: 4, swardFirst: 5, standsFirst: 6, tall: 7, held: 8, need: 9, wide: 10, shade: 11, land: 12, swardRest: 13, standsRest: 14, wet: 15, leaves: 16 } as const;
+/** The layers the ground job makes for each patch of a frame, by name (textures.ts `CoverGen.made`). */
+export const MADE = { ground: 0, count: 1 } as const;
+/** The layers the ground job makes for each patch. */
+export const MADE_LAYERS = 2;
 /** The layers of one patch's field of the cover. */
-export const FIELD_LAYERS = 19;
+export const FIELD_LAYERS = 17;
 /** The first of the three layers of where a cell's other patches lie. */
-export const PLACES_LAYER = 19;
+export const PLACES_LAYER = 17;
 /** The first layer of the dead walls of a cell's patches. */
-export const DEAD_LAYER = 22;
+export const DEAD_LAYER = 20;
 /** The first layer of the field of a cell's second patch. */
-export const PATCH_FIELDS = 27;
+export const PATCH_FIELDS = 25;
 /** The planes of the cells' table, of four numbers a square (land.wgsl), by name. */
 export const TABLE_PLANE = { ground: 0, liquid: 1, soil: 2, surface: 3, landIce: 4, view: 5, grainShift: 6 } as const;
 /** The planes of the cells' table. */
@@ -238,4 +242,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: the first past the core's row. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, groundPatch: 46, heightField: 2, herds: 3, insideField: 7, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, rockField: 18, seaTex: 6, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, coverMadeTex: 47, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, groundPatch: 46, heightField: 2, herds: 3, insideField: 7, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, marksBox: 22, marksKind: 5, marksReach: 23, marksShows: 6, marksSnow: 7, matterField: 3, motionA: 2, motionB: 3, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, rockField: 18, seaTex: 6, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, still: 4, storm: 2, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

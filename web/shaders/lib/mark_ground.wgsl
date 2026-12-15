@@ -10,8 +10,8 @@
 // the mark's ground, so its error is the draws' relative spread (docs/numbers.md) over the root of this.
 const GROUND_DRAWS = 8;
 
-// The ground, m2, one mark of group g of kind t of lattice l covers in the square sq: the mean over `GROUND_DRAWS` plants, drawn in the open
-// (no crowns over them: the job writes the field that holds the crowns, so it cannot read them).
+// The ground, m2, one mark of group g of kind t of lattice l covers in the square sq: the mean over `GROUND_DRAWS` plants, with the crowns over the
+// square's centre as the field holds them (`crowns_at`), as the marks' plants have.
 fn group_ground(l: i32, sq: vec2i, t: i32, g: i32) -> f32 {
   let side = land.map.x;
   let c = (vec2f(sq) + 0.5) * side - cover.corner.xy;
@@ -19,7 +19,7 @@ fn group_ground(l: i32, sq: vec2i, t: i32, g: i32) -> f32 {
   var sum = 0.0;
   for (var d = 0; d < GROUND_DRAWS; d++) {
     let r = rand3(sq, 7000 + (t * GROUPS + g) * GROUND_DRAWS + d);
-    let q = plant_of(l, sq, t, f32(g) + 0.5, c, 0.5, r, 0.5, up, 0.0, 0.0, 0.0);
+    let q = plant_of(l, sq, t, f32(g) + 0.5, c, 0.5, r, 0.5, up, 0.0, 0.0, crowns_at(cover.corner.xy + c));
     sum += plant_ground(q, model_fit(q));
   }
   return sum / f32(GROUND_DRAWS);

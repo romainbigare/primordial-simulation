@@ -121,7 +121,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
 
 /// The layers of the cover field after the lattices' own, in the order the field lays them: the name the page's
 /// `FIELD` has, the name of the shader's constant, the one-line doc (cover_layers.wgsl, paint.ts).
-const FIELD_LAYER_NAMES: [(&str, &str, &str); 16] = [
+const FIELD_LAYER_NAMES: [(&str, &str, &str); 14] = [
     ("sward", "SWARD_LAYER", "The herbs' sward."),
     ("flowers", "FLOWER_LAYER", "The sward's flowers."),
     ("swardFirst", "SWARD_FIRST", "The part of the sward that is its first kind."),
@@ -136,8 +136,13 @@ const FIELD_LAYER_NAMES: [(&str, &str, &str); 16] = [
     ("standsRest", "STANDS_REST", "What the stands' kinds but the first make."),
     ("wet", "WET_LAYER", "The plants that stand in liquid."),
     ("leaves", "LEAVES_LAYER", "The share of the ground the plants' leaves close."),
-    ("ground", "GROUND_LAYER", "The ground, m2, the marks a cell holds cover, by lattice (the ground job, lib/mark_ground.wgsl)."),
-    ("count", "COUNT_LAYER", "The marks a cell holds, by lattice (the ground job)."),
+];
+
+/// The layers the ground job makes (lib/mark_ground.wgsl), named as a patch's field names its layers but lying past them, in the ground texture
+/// (textures.ts `CoverGen.made`): one pair for each patch of a frame, read as the field's layers are (lib/cover_patch.wgsl `patch_field_of`, `field_tap`).
+const MADE_LAYER_NAMES: [(&str, &str, &str); 2] = [
+    ("ground", "GROUND_LAYER", "The ground, m2, the marks a cell holds cover, by lattice."),
+    ("count", "COUNT_LAYER", "The marks a cell holds, by lattice."),
 ];
 
 /// The cover field's layers in numbers: each named layer's place; the layers of one patch's field; where the layers of
@@ -158,8 +163,8 @@ fn field_layers() -> FieldLayers {
         panic!("the lattices are whole")
     };
     let dead_words = records().into_iter().find(|r| r.name == "TABLE_DEAD").expect("the dead walls' record").words.len();
-    let named: Vec<_> = FIELD_LAYER_NAMES.iter().enumerate().map(|(i, (ts, wgsl, doc))| (*ts, *wgsl, *doc, lattices + i)).collect();
     let per_patch = lattices + FIELD_LAYER_NAMES.len();
+    let named: Vec<_> = FIELD_LAYER_NAMES.iter().enumerate().map(|(i, (ts, wgsl, doc))| (*ts, *wgsl, *doc, lattices + i)).collect();
     FieldLayers { named, per_patch, places: per_patch, dead: per_patch + 3, patch_fields: per_patch + 3 + dead_words }
 }
 
@@ -238,6 +243,10 @@ pub fn wgsl() -> String {
     for (_, name, doc, at) in &f.named {
         out += &format!("// A layer of the cover field. {doc}\nconst {name} = {at};\n");
     }
+    out += &format!("// The layers the ground job makes for each patch.\nconst MADE_LAYERS = {};\n", MADE_LAYER_NAMES.len());
+    for (i, (_, name, doc)) in MADE_LAYER_NAMES.iter().enumerate() {
+        out += &format!("// A layer the ground job makes, past the field's own in a patch's layers. {doc}\nconst {name} = {};\n", f.per_patch + i);
+    }
     out += &format!("// The layers of one patch's field of the cover.\nconst FIELD_LAYERS = {};\n", f.per_patch);
     out += &format!("// The first of the three layers of where a cell's other patches lie.\nconst PLACES_LAYER = {};\n", f.places);
     out += &format!("// The first layer of the dead walls of a cell's patches.\nconst DEAD_LAYER = {};\n", f.dead);
@@ -281,6 +290,9 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     let f = field_layers();
     let layers: Vec<String> = f.named.iter().map(|(ts, _, _, at)| format!("{ts}: {at}")).collect();
     out += &format!("/** The layers of the cover field after the lattices' own, by name (cover_layers.wgsl). */\nexport const FIELD = {{ {} }} as const;\n", layers.join(", "));
+    let made: Vec<String> = MADE_LAYER_NAMES.iter().enumerate().map(|(i, (ts, _, _))| format!("{ts}: {i}")).collect();
+    out += &format!("/** The layers the ground job makes for each patch of a frame, by name (textures.ts `CoverGen.made`). */\nexport const MADE = {{ {} }} as const;\n", made.join(", "));
+    out += &format!("/** The layers the ground job makes for each patch. */\nexport const MADE_LAYERS = {};\n", MADE_LAYER_NAMES.len());
     out += &format!("/** The layers of one patch's field of the cover. */\nexport const FIELD_LAYERS = {};\n", f.per_patch);
     out +=
         &format!("/** The first of the three layers of where a cell's other patches lie. */\nexport const PLACES_LAYER = {};\n", f.places);

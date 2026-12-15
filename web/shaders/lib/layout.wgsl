@@ -199,18 +199,20 @@ const STANDS_REST = 14;
 const WET_LAYER = 15;
 // A layer of the cover field. The share of the ground the plants' leaves close.
 const LEAVES_LAYER = 16;
-// A layer of the cover field. The ground, m2, the marks a cell holds cover, by lattice (the ground job, lib/mark_ground.wgsl).
+// The layers the ground job makes for each patch.
+const MADE_LAYERS = 2;
+// A layer the ground job makes, past the field's own in a patch's layers. The ground, m2, the marks a cell holds cover, by lattice.
 const GROUND_LAYER = 17;
-// A layer of the cover field. The marks a cell holds, by lattice (the ground job).
+// A layer the ground job makes, past the field's own in a patch's layers. The marks a cell holds, by lattice.
 const COUNT_LAYER = 18;
 // The layers of one patch's field of the cover.
-const FIELD_LAYERS = 19;
+const FIELD_LAYERS = 17;
 // The first of the three layers of where a cell's other patches lie.
-const PLACES_LAYER = 19;
+const PLACES_LAYER = 17;
 // The first layer of the dead walls of a cell's patches.
-const DEAD_LAYER = 22;
+const DEAD_LAYER = 20;
 // The first layer of the field of a cell's second patch.
-const PATCH_FIELDS = 27;
+const PATCH_FIELDS = 25;
 // The planes of the cells' table (land.wgsl): of the core's numbers, then the page's.
 const GROUND = 0;
 const LIQUID = 1;
