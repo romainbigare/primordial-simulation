@@ -42,10 +42,10 @@ test('every cell of a decision is decided once, the marks pass before the reach 
 
 test('the ground job is decided first, each patch and frame into its own layers, a texel costing many cells', () => {
   const landed = [], gpu = card(), into = [['n0'], ['n1']];
-  const ground = into.map((t, i) => ({ pass: 'ground', rect: [0, 8 * i, 32, 8], binds: {}, landed: () => landed.push('ground' + i), into: t }));
+  const ground = into.map((t, i) => ({ pass: 'ground', rect: [0, 8 * i, 32, 8], binds: {}, landed: () => landed.push('ground' + i), into: t, unit: 96 }));
   const marks = { pass: 'marks', rect: [0, 0, 1000, 4], binds: {}, landed: () => landed.push('marks') };
   const d = decidingOf([marks, ...ground], { words: ['w'], reach: 'r' });
-  assert.ok(d.cells > 2 * 32 * 8 * 50, 'a texel of the ground job counts for many cells of the marks');
+  assert.equal(d.cells, 2 * 32 * 8 * 96 + 1000 * 4 * 0.5, 'a texel of the ground job counts for its unit, a marks texel for half a cell');
   while (d.left > 0) decideSome(gpu, d, 1e9);
   assert.deepEqual(gpu.drawn.map(r => r.targets), [['n0'], ['n1'], ['w']], 'each rectangle of the job is drawn into its own layers, before the marks');
   assert.deepEqual(landed, ['ground0', 'ground1', 'marks']);

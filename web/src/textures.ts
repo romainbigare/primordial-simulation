@@ -14,7 +14,7 @@ import { BOX_STEPS, BOX_STEPS_FELLED, LATTICES, REACH, ROWS_MOST, markMargin } f
 import { between } from './between';
 import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
-import { BIND, CROWN_FIRST_PX, MADE, MADE_LAYERS, PATCHES, PATCH_FIELDS, PLANES_DOWN, STAND, STANDS } from './layout';
+import { BIND, CROWN_FIRST_PX, GROUND_DRAWS, GROUPS, MADE, MADE_LAYERS, PATCHES, PATCH_FIELDS, PLANES_DOWN, STAND, STANDS } from './layout';
 import { Generations } from './generations';
 
 /** The squares a step of the field's 16-bit floats takes (a square's are a few numbers, a square laid takes many times that). */
@@ -130,7 +130,7 @@ export class CoverMarks {
     const { gen } = rec, k = gen.facts, frame = madeLayers(gen.field.layers / 2) / 2;
     if (!k) return [];
     const none = LATTICES.flatMap(() => [[0, 0, 0, 0], [-1, -1, -1, -1]]), u = this.uniform(k, [0, 0], 1, [1, 0], [0, 0, 0, 0], this.cells(k, [0, 0]), none);
-    const todo: Decide[] = [], patches = frame / MADE_LAYERS;
+    const todo: Decide[] = [], patches = frame / MADE_LAYERS, unit = GROUND_DRAWS * LATTICES.length * k.kinds * GROUPS;
     for (let frameAt = 0; frameAt < 2; frameAt++) {
       for (let p = 0; p < patches; p++) {
         const first = frameAt * frame + p * MADE_LAYERS, into = [MADE.ground, MADE.count].map(l => ({ of: gen.made, layer: first + l }));
@@ -140,7 +140,7 @@ export class CoverMarks {
         };
         for (let y = 0; y < gen.field.h; y += GROUND_ROWS) {
           const key = (frameAt * PATCHES + p) * gen.field.h + y;
-          if (!gen.grounded.has(key)) todo.push({ pass: 'ground', rect: [0, y, gen.field.w, Math.min(GROUND_ROWS, gen.field.h - y)], binds, into, landed: () => gen.grounded.add(key) });
+          if (!gen.grounded.has(key)) todo.push({ pass: 'ground', rect: [0, y, gen.field.w, Math.min(GROUND_ROWS, gen.field.h - y)], binds, into, unit, landed: () => gen.grounded.add(key) });
         }
       }
     }

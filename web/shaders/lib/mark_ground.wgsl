@@ -7,8 +7,7 @@
 
 // The plants one group of one kind is drawn as, to take the mean of its mark's ground over the sprites and sizes its plants
 // draw: each from its own hashed numbers, the same for every world and every frame. The mean is the mean of this many draws of
-// the mark's ground, so its error is the draws' relative spread (docs/numbers.md) over the root of this.
-const GROUND_DRAWS = 8;
+// the mark's ground (`GROUND_DRAWS`, layout.wgsl), so its error is the draws' relative spread (docs/numbers.md) over the root of this.
 // The draws take the size every mark draws (`place(id, l).z`, even over 0..1) and its place among its group's (even over the group) as the quantiles of
 // their range, so the mean is over the sizes and heights the marks have, not over one: a plant's ground saturates with its size (the crown's reach, the
 // height its rows let it stand), so the ground of the plant of mean size is more than the mean ground. The place steps by the golden ratio

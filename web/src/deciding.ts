@@ -4,13 +4,11 @@
 import type { Draw, Gpu, Target, Texture } from './gpu';
 
 /** A rectangle of the atlas to draw (x, y, w, h texels) in a pass, with the bindings of the tile it is in, and what to do once its last row is drawn (the blocks in it are decided: tree-tiles.ts `BlockRect`).
- * The ground job's (`ground`: the layers of a generation's field it makes, textures.ts `groundTodo`) are drawn into their own targets `into`, a texel a square. */
-export interface Decide { pass: 'marks' | 'reach' | 'ground'; rect: number[]; binds: Draw['binds']; landed: () => void; into?: Target[] }
+ * The ground job's (`ground`: the layers of a generation's field it makes, textures.ts `groundTodo`) are drawn into their own targets `into`, a texel a square, each counting for `unit` cells: the plants it decides (one cell each). */
+export interface Decide { pass: 'marks' | 'reach' | 'ground'; rect: number[]; binds: Draw['binds']; landed: () => void; into?: Target[]; unit?: number }
 
-/** The cells of the marks' passes (a texel of each) a texel of the ground job counts for: it decides each lattice's groups' plants `GROUND_DRAWS` times over (lib/mark_ground.wgsl; measured, docs/costs.md). */
-const GROUND_CELLS = 200;
-/** The cells a texel of rectangle `t` counts for: half a cell of the marks' pass, a cell of both of them. */
-const cellsOf = (t: Pick<Decide, 'pass'>): number => (t.pass === 'ground' ? GROUND_CELLS : 0.5);
+/** The cells a texel of rectangle `t` counts for: its `unit`, else half a cell of the marks' pass (a cell is both passes' texel). */
+const cellsOf = (t: Pick<Decide, 'unit'>): number => t.unit ?? 0.5;
 
 /** The cells of a decision still to be decided: the rectangles to draw, taken from the front a few rows at a time (`decideSome`), so a job holds as many cells as its budget asks. */
 export interface Deciding {

@@ -137,6 +137,8 @@ export const CLOD_TUMBLES = 8;
 export const CLOD_MIPS = 5;
 /** The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts). */
 export const DUST_PUFFS = 6;
+/** The plants the ground job draws for each group of each kind of each lattice, to take the mean ground of its mark (lib/mark_ground.wgsl, textures.ts `groundTodo`). */
+export const GROUND_DRAWS = 8;
 /** The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made). */
 export const COVER_LATTICES = 3;
 /** The lattice of the trees' stands (lattices.ts). */

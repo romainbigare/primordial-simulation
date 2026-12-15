@@ -13,7 +13,7 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 72] = [
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
     ("ROLL_OCTAVES", "The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Whole(4)),
     ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(5)),
@@ -49,6 +49,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
     ("CLOD_TUMBLES", "The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts).", Number::Whole(8)),
     ("CLOD_MIPS", "The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts).", Number::Whole(5)),
     ("DUST_PUFFS", "The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts).", Number::Whole(6)),
+    ("GROUND_DRAWS", "The plants the ground job draws for each group of each kind of each lattice, to take the mean ground of its mark (lib/mark_ground.wgsl, textures.ts `groundTodo`).", Number::Whole(8)),
     ("COVER_LATTICES", "The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).", Number::Whole(3)),
     ("STANDS", "The lattice of the trees' stands (lattices.ts).", Number::Whole(2)),
     (
