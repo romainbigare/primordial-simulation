@@ -2,7 +2,8 @@
 import json, numpy as np, sys
 import sys
 d=sys.argv[1]; import glob; W=32; SIDE=2000.0
-pts=['real','rest','b','c','d','e']
+pts=sorted(f.split('/')[-1][:-8] for f in glob.glob(d+'/*_ga.json'))
+pts=[n for n in pts if json.load(open(f'{d}/{n}_ga.json'))['n']>0]
 G={}; ALL={}
 chance={}; Nsq={}
 for n in pts:
