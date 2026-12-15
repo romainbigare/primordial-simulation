@@ -185,9 +185,9 @@ export function frameCheck(map, K) {
     if (sc.wrap) return;
     const gl = g.back.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, r = rigFor(g, W, H), last = r.plates[r.plates.length - 1], c = st.composed;
     gl.disable(gl.SCISSOR_TEST);
-    const viewOf = slotOf => { const own = shownOf(st, grid, slotOf); return { ...own, cells: st.arrays.litCells(own.cells) }; };
-    r.compose.screen(g, st.arrays.colour, viewOf(p => st.store.best(p)), sc, 1, r.platesWhole);
-    if (v.fading()) r.compose.screen(g, st.arrays.colour, viewOf(p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), r.platesWhole);
+    // (the plates as drawn, not as the beat lights their water: that moves on purpose, `litCells`)
+    r.compose.screen(g, st.arrays.colour, shownOf(st, grid, p => st.store.best(p)), sc, 1, r.platesWhole);
+    if (v.fading()) r.compose.screen(g, st.arrays.colour, shownOf(st, grid, p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), r.platesWhole);
     halve(gl, r.plates, r.platesWhole.inner.fb, W, H, false);
     popped.open++;
     const sig = (shownOf(st, grid, p => st.store.best(p))?.cells ?? []).map(q => q.chain.map(l => l.slot).join('.')).join(',');
