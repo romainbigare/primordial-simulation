@@ -2,15 +2,15 @@
 // view/src/ground/mod.rs) for a map of `size` squares across.
 import { plain } from './kit.mjs';
 
-const NAMES = ['layout', 'ground-types', 'plate-grid', 'camera-motion', 'plate-choice', 'plate-focus', 'plate-rank', 'plate-store', 'plate-queue', 'job-budget', 'map-season'];
-export const P = new Function(`${NAMES.map(plain).join('\n')}\nreturn { versionWantsFrame, keyOf, squaresOf, across, PLATE_PX, PLATE_SIDE, PLATE_SOFTEST_PX, ZOOM_BAND, BASE_DEPTHS, gridOf, squaresOfPlate, texelM, parentOf, ancestorAt, isBase, groundUnder, levelsAt, cellsInView, choose, copiesOf, screenAt, cover, cellRect, areaOf, sourceOf, Focus, FOCUS_MS, STEP_CAP_MS, FIELD_SUB, PLATE_CHAIN, levelAt, chainOf, drawCells, readsOf, fieldReads, plateInView, rankOf, rankKeyOf, rankNumber, compareKeys, wantedPlates, squaresRank, thenScreen, sweptScreen, CameraMotion, fastZoom, LOOKAHEAD_MS, MOTION_WINDOW_MS, SOFT_LEVELS, PlateStore, wants, inHand, JobBudget, oldestWithin, queueFor, groundWanted, grownScreen, planOld, mirrorOf, mirrorHeld, dueNext, strays, sourcesOf, rootPlates };`)();
+const NAMES = ['layout', 'ground-types', 'plate-grid', 'camera-motion', 'plate-choice', 'plate-focus', 'plate-rank', 'plate-store', 'plate-queue', 'job-budget', 'map-season', 'plate-budget'];
+export const P = new Function(`${NAMES.map(plain).join('\n')}\nreturn { versionWantsFrame, keyOf, squaresOf, across, PLATE_PX, PLATE_SIDE, PLATE_SOFTEST_PX, ZOOM_BAND, BASE_DEPTHS, gridOf, squaresOfPlate, texelM, parentOf, ancestorAt, isBase, groundUnder, levelsAt, cellsInView, choose, copiesOf, screenAt, cover, cellRect, areaOf, sourceOf, windowOf, Focus, FOCUS_MS, STEP_CAP_MS, FIELD_SUB, PLATE_CHAIN, levelAt, chainOf, drawCells, readsOf, fieldReads, plateInView, rankOf, rankKeyOf, rankNumber, compareKeys, wantedPlates, squaresRank, thenScreen, sweptScreen, CameraMotion, fastZoom, LOOKAHEAD_MS, MOTION_WINDOW_MS, SOFT_LEVELS, PlateStore, wants, inHand, JobBudget, oldestWithin, queueFor, groundWanted, grownScreen, planOld, slotsFor, WATER_LAYERS, mirrorMost, baseCount, mirrorOf, mirrorHeld, dueNext, strays, rootPlates };`)();
 
 /** The ground of an island of `size` x `size` squares of 2 km: tiles of 256 texels, the square depth 0, the finest tiles of
  * 1 m texels (a tile of 256 squares at depth 0). */
-export function worldOf(size, groundStep = 0, mostPxPerSquare = 80 * 2000 * 2) {
+export function worldOf(size, groundStep = 0, mostPxPerSquare = 80 * 2000 * 2, room = { slots: Infinity, w: 780, h: 1688 }) {
   const whole = Math.floor(Math.log2(256 / size)), meta = { size: 256, gutter: 1, depths: [whole, 11] };
   const map = { w: size, h: size, cell_m: 2000, square_depth: 0 };
-  return P.gridOf(meta, map, mostPxPerSquare, groundStep);
+  return P.gridOf(meta, map, mostPxPerSquare, groundStep, room);
 }
 /** A screen of a camera that shows the squares from (`x`, `y`) at `s` css px a square. */
 export const screenOf = (x, y, s, w = 390, h = 844, dpr = 2) => ({ cam: { s, ox: -x * s, oy: -y * s }, then: { s, ox: -x * s, oy: -y * s }, w, h, dpr, copies: [-x * s], wrap: false });

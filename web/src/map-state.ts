@@ -12,7 +12,7 @@ import type { BlowBook } from './blow-book';
 import { Camera, Gesture } from './gesture';
 import { Beat } from './beat';
 import { Ticks } from './ticks';
-import { type Grid, type Squares } from './plate-grid';
+import { type Grid, type Room, type Squares } from './plate-grid';
 import { PlateStore } from './plate-store';
 import { Focus } from './plate-focus';
 import { JobBudget } from './job-budget';
@@ -117,9 +117,9 @@ export class MapState {
   store = new PlateStore(0);
   /** The plates' arrays on the GPU (null before the GPU opens and after a lost context, until made again). */
   arrays: PlateArrays | null = null;
-  /** The screen's sharpness: the focus field (plate-focus.ts), and the places of the plates it reads, which eviction spares. */
+  /** The screen's sharpness: the focus field (plate-focus.ts), and the places of every plate it can read (`fieldReads`), the plates eviction spares for the version shown: a larger set than the mirror (map-season.ts `mirrorOf`), which is what the screen composes from now. */
   readonly sharp = new Focus();
-  readonly reads = new Set<number>();
+  readonly spared = new Set<number>();
   /** The screen composed from them (made with the grid), and what a job costs the card. */
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
@@ -193,7 +193,10 @@ export class MapState {
   /** The pixels of the map's canvas a css pixel (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
-  /** Make the plates' arrays on `gpu`, as large as the card allows, and the store that names their layers. */
+  /** The room the device gives the plates: the slots of its arrays (unbounded before they are made) and its screen, in drawn pixels. */
+  room(): Room { const d = this.drawnDpr(); return { slots: this.arrays?.slots ?? Infinity, w: window.screen.width * d, h: window.screen.height * d }; }
+
+  /** Make the plates' arrays on `gpu`, as large as the device's memory for them and the card allow, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {
     this.arrays = new PlateArrays(gpu);
     this.store = new PlateStore(this.arrays.slots);

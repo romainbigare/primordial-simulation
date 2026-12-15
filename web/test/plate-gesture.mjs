@@ -9,8 +9,8 @@ import { FPS, WORLD_CHANGE_AT, LOST_AT, scenarios } from './plate-scripts.mjs';
 const NO_AREA = 1e-6;
 /** Frames after rest by which at most one level may be soft (0.5 s). */
 const REST_CHECK_FRAMES = 30;
-/** Slots of the plate arrays; drawn pixels a css pixel (a phone at dpr 3 draws at 2). */
-const SLOTS = 184, DRAWN_DPR = 2;
+/** Slots of the plate arrays a phone is given (`LAYERS_TOUCH`, plate-arrays.ts); drawn pixels a css pixel (a phone at dpr 3 draws at 2); the phone's screen, drawn pixels. */
+const SLOTS = P.slotsFor(708), DRAWN_DPR = 2, SCREEN = { w: 390 * DRAWN_DPR, h: 844 * DRAWN_DPR };
 /** Frames the ground takes to answer; the farthest a mark reaches past a plate, m; frames the view rests before the script
  * starts; frames a season fades over (1.5 s); frames after the last move that still count as moving (150 ms). */
 const GROUND_FRAMES = 4, REACH_M = 20, WARM_FRAMES = 150, FADE_FRAMES = 90, MOVE_REST_FRAMES = 9;
@@ -25,7 +25,7 @@ const RANK_URGENT = 32 * 32;
 /** One run of a scenario at `mp` megapixels a frame the renderer finishes, on a map of `size` squares. */
 class Run {
   constructor(size, globe, mp) {
-    this.g = worldOf(size, 1);
+    this.g = worldOf(size, 1, undefined, { slots: SLOTS, ...SCREEN });
     this.mp = mp; this.globe = globe;
     this.frame = 0; this.shown = 1; this.pending = null; this.fade = 0; this.due = false; this.begun = 0; this.arrived = 0; this.shownAt = 0; this.pendingAt = 0; this.mostSlots = 0; this.fadeFrames = 0; this.fadeMoving = 0;
     this.busy = new Set();
@@ -87,7 +87,7 @@ class Run {
 
   /** The version pending shows when it holds every place the screen reads and the roots (map-season.ts `mirrorHeld`). */
   commits(sc) {
-    const { g, store } = this, mirror = P.mirrorOf(g, this.focus.field, p => store.best(p));
+    const { g, store } = this, mirror = P.mirrorOf(g, this.focus.field);
     return P.mirrorHeld(g, sc, true, mirror, p => this.freshSlot(p) !== null, p => store.best(p));
   }
 
@@ -97,8 +97,10 @@ class Run {
     if (!root.every(p => store.best(p) !== null)) { if (record) this.veil++; return; }
     let soft = [0, 0, 0, 0];
     const share = this.fade > 0 ? 1 - this.fade / FADE_FRAMES : 0;
+    const shownCells = P.choose(g, sc, p => store.best(p));
     for (const [name, slotOf, version] of [['shown', p => store.best(p), this.shown], ...(this.fade > 0 ? [['pending', p => this.freshSlot(p), this.pending]] : [])]) {
       const cells = P.choose(g, sc, slotOf), c = P.cover(g, sc, cells);
+      if (name === 'pending') for (const [i, cell] of cells.entries()) if ((cell.resident.at?.depth ?? -1) < (shownCells[i].resident.at?.depth ?? -1)) this.fail(`the pending version reads ${cell.resident.at?.depth ?? 'no'} deep where the shown reads ${shownCells[i].resident.at.depth} (cell ${key(cell.at)})`);
       if (c.uncoveredPx !== 0) this.fail(`uncovered ${c.uncoveredPx} px of the ${name}`);
       if (name === 'shown') soft = c.softPx.map(a => a * (1 - share));
       else soft = soft.map((a, i) => a + c.softPx[i] * share);
@@ -120,9 +122,9 @@ class Run {
     const { g, store } = this, arrived = [...this.ground.values()].filter(at => at + GROUND_FRAMES <= this.frame).length;
     if (!P.planOld(this.plan, sc) && !this.planDue && arrived === this.groundReadyAt) return this.plan.list;
     this.planDue = false; this.groundReadyAt = arrived;
-    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.focus.field, p => store.best(p));
+    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.focus.field);
     const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: [], room, mirror });
-    this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), reads: new Set((mirror ?? []).map(key)) };
+    this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), mirror: new Set((mirror ?? []).map(key)) };
     return this.plan.list;
   }
 
@@ -139,7 +141,7 @@ class Run {
       if (!this.cur) {
         const w = queue.shift();
         if (!w) break;
-        const rank = P.rankOf(g, sc, p => store.best(p) !== null), slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : rank(p)), w.aside, p => this.plan.reads.has(key(p)) || this.spared.has(key(p)));
+        const rank = P.rankOf(g, sc, p => store.best(p) !== null), slot = store.take(w.at, w.version, p => (P.isBase(g, p) ? -1 : rank(p)), w.aside, p => this.plan.mirror.has(key(p)) || this.spared.has(key(p)));
         if (slot === null) { if (!w.aside && rank(w.at) < RANK_URGENT) this.fail(`every slot holds a plate of less rank (a plate of the screen, ${w.at.depth}/${w.at.x}/${w.at.y}; held ${store.counts().held})`); break; }
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.at));

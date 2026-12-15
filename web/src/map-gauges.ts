@@ -4,6 +4,7 @@ import { pace } from './map-camera';
 import { screenCover } from './map-compose';
 import { screenOf } from './map-plan';
 import type { MapState } from './map-state';
+import { levelsAt } from './plate-grid';
 
 const MB = 2 ** 20;
 
@@ -15,7 +16,7 @@ export function gaugesOf(st: MapState, unsettled: string[]): PlateGauges | null 
   let waitingForGround = 0;
   for (const w of st.plan?.queue ?? []) { queue[w.why]++; if (!w.held && !w.ready) waitingForGround++; }
   return {
-    uncoveredPx, softPx, settled: unsettled.length === 0, unsettled, slicePx: st.budget.units('plate', pace(st)), queue, waitingForGround, held, lit: st.arrays?.litCount() ?? 0,
+    uncoveredPx, softPx, settled: unsettled.length === 0, unsettled, slicePx: st.budget.units('plate', pace(st)), queue, waitingForGround, held, lit: st.arrays?.litCount() ?? 0, cut: levelsAt(g, st.cam.s * st.drawnDpr()).cut, stolen: st.arrays?.stolen() ?? { trees: 0, water: 0, inUse: { trees: 0, water: 0 } },
     msPerMp: st.budget.msPerMp(), versions: st.versions.alive().length, fades: st.versions.fading() ? 1 : 0, memoryMb: st.gpu.memory().map(([label, bytes]) => [label, bytes / MB]),
   };
 }

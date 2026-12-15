@@ -3,8 +3,8 @@
 // Which version begins next, and whether a screen shows no month but its own, are the pure rules here (no GPU, no DOM), so a test drives them.
 import { across } from './ground-types';
 import type { Screen } from './plate-choice';
-import { choose, cover } from './plate-choice';
-import { type Field, type FieldCell, fieldReads, readsOf } from './plate-focus';
+import { choose, cover, windowOf } from './plate-choice';
+import { type Field, type FieldCell, readsOf } from './plate-focus';
 import { type Grid, type PlateAt } from './plate-grid';
 import { placeKey } from './plate-store';
 
@@ -15,15 +15,13 @@ export function rootPlates(g: Grid): PlateAt[] {
   return out;
 }
 
-/** The places the field reads its pictures and levels from (`fieldReads`), each place once. */
-export function sourcesOf(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null): PlateAt[] {
-  return field ? fieldReads(g, field, slotOf).map(s => s.at!) : [];
-}
-
-/** The places the pending version is to hold: those the screen shown reads (`field`) and the roots. */
-export function mirrorOf(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null): PlateAt[] {
+/** The places the pending version is to hold, its mirror: for each field cell, the window (`windowOf`) of the depth its pixels read now (`top`, the chain's first plate) and of the depth of its source in the version shown, and the roots. Each window is whole plates of the place, so in the version
+ * swapped in alone every cell has a source as deep as it had, and a chain with no stand-in for a plate it lacked. The version shown spares a larger set from eviction (`fieldReads`: every plate its field can read, now or once in focus); those the mirror
+ * does not hold are drawn of the new version afterwards, in rank order, like any plate. So the mirror is what a fade needs, and two versions of it fit in the slots (a version pending beside the version shown). */
+export function mirrorOf(g: Grid, field: Field | null): PlateAt[] {
   const seen = new Set<number>(), out: PlateAt[] = [];
-  for (const at of [...sourcesOf(g, field, slotOf), ...rootPlates(g)]) if (!seen.has(placeKey(at))) { seen.add(placeKey(at)); out.push(at); }
+  const windows = field ? field.cells.flatMap(c => [c.top, c.resident.at!.depth].flatMap(depth => windowOf(g, c.at, depth))) : [];
+  for (const at of [...windows, ...rootPlates(g)]) if (!seen.has(placeKey(at))) { seen.add(placeKey(at)); out.push(at); }
   return out;
 }
 

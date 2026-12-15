@@ -2,6 +2,7 @@
 // each gesture, a finger down to the map at rest (`gesture`). The map keeps the sums (cost.ts `BOOK`) and gives its levels
 // (`PlateGauges`); this turns them into numbers a reader of the log can use.
 import { BOOK, longest, spent, total } from './cost';
+import type { Stolen } from './plate-arrays';
 
 /** What the map's plates are at this moment. */
 export interface PlateGauges {
@@ -20,6 +21,8 @@ export interface PlateGauges {
   waitingForGround: number;
   /** Plates held and those of moving water lit. */
   held: number; lit: number;
+  /** The depths the field is kept above the plates' finest by the slots (`levelsAt`), and the layers of the trees' and the water's arrays taken from a plate that held them. */
+  cut: number; stolen: Stolen;
   /** The cost of a megapixel of plates drawn, ms, at each depth the budget has measured: [depth, ms]. */
   msPerMp: number;
   /** Versions of the world being drawn, and fades running. */
@@ -153,7 +156,7 @@ export class PlateWatch {
       uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled, unsettled: p.unsettled,
       jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: digits(p.msPerMp),
       queue: p.queue, waiting_for_ground: p.waitingForGround,
-      store: { held: p.held, evicted: d.evicted, lit: p.lit }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),
+      store: { held: p.held, evicted: d.evicted, lit: p.lit, cut_depths: p.cut, stolen: p.stolen }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),
       versions: p.versions, fades: p.fades, commit_ms: spent(`${BOOK.commit} n`) > 0 ? digits(spent(BOOK.commit) / spent(`${BOOK.commit} n`)) : null,
       fences_per_frame: this.frames ? digits(d.fences / this.frames, 2) : null,
     };
