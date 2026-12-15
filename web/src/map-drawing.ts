@@ -9,6 +9,7 @@ import type { PlateMotion } from './beat';
 import type { MapState } from './map-state';
 import type { Page } from './ground-types';
 import type { Rect } from './map-types';
+import type { FieldsOf } from './map-version';
 import { BIND } from './layout';
 import type { CoverRecord } from './textures';
 
@@ -19,8 +20,8 @@ export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data
 
 /** How a draw reads the map: the camera (css px a square, the map's corner), the page of ground tiles the live map's ground is read from
  * (`GroundTiles.pageFor`; null where the map has no ground), the moment of the
- * world it is drawn at (a plate's slices all read the one the version gives: its share, its real time and the time its fire stands at). */
-export interface Reading { cam: Camera; page: Page | null; moment: Moment; cover: CoverRecord | null; land: number }
+ * world it is drawn at (a plate's slices all read the one the version gives: its share, its real time and the time its fire stands at), and the fields of the version it is drawn from. */
+export interface Reading { cam: Camera; page: Page | null; moment: Moment; cover: CoverRecord | null; land: number; fields: FieldsOf | null }
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
  * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). The live map
@@ -40,7 +41,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
   const { into, clear, clip: part, data } = target;
   gpu.pass(data, [0, 0, 0, 0], part).end();
   let p = gpu.pass(into, clear, part);
-  drawBackdrop(st, reading.cam, p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? made : st.mapOf !== null);
+  drawBackdrop(st, reading.cam, p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? made : reading.fields !== null);
   if (live) {
     if (made) xs.forEach((_, c) => {
       const x0 = Math.max(edge(c), 0), x1 = Math.min(edge(c + 1), size[0]), y0 = Math.max(oy * k, 0), y1 = Math.min((oy + h * s) * k, size[1]);
@@ -55,7 +56,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       p = gpu.pass(into, undefined, part);
       if (target.copies && !target.copies.some(o => o.rect.join() === rect.join())) target.copies.push({ rect, frame: frames[c] });
     });
-  } else if (st.mapOf) { const squares = st.squares()!; xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: squares.binds(gpu, look) }, false)); }
+  } else if (reading.fields) { const squares = st.squaresOf(reading.fields)!; xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: squares.binds(gpu, look) }, false)); }
   return p;
 }
 

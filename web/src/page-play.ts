@@ -33,8 +33,9 @@ export function loop(now: number): void {
     const to = tapeStep(gear.value, years, page.frame, playYear, dt);
     playYear = to.playYear; playFrame = to.frame;
     if (to.frame !== page.frame) {
-      if (to.frame >= years.length - 1) { page.playing = false; syncUi(); }
+      // (The last frame is drawn as the others are played; then the play stops.)
       setFrame(to.frame);
+      if (to.frame >= years.length - 1) { page.playing = false; syncUi(); }
     }
   }
   watchView();

@@ -7,7 +7,7 @@
 import { Gpu, HeldGpu, openGpu } from './gpu';
 import { schedule } from './schedule';
 import { between } from './between';
-import { Fields } from './fields';
+import type { FieldsOf } from './map-version';
 import { MapLook } from './field-window';
 import { Land } from './land';
 import type { Fire } from './fire';
@@ -120,15 +120,11 @@ export class MapView {
     gridFor(st);
   }
 
-  /** Draw the map's squares from the fields `fields` makes (made once they are drawn). The squares are a look (`epoch`), a new
-   * version of the plates the screen shows till it is whole, where the plates are drawn from them (a tape's map: a live map draws its own
+  /** The frame of the world now makes the map's squares from the fields `fields` makes (made once they are drawn): the version that begins next draws from them (a tape's map: a live map draws its own
    * ground, and its squares serve its classes alone); the grid is made only where the map has none yet. */
-  setMap(fields: () => Fields): void {
+  setMap(fields: FieldsOf): void {
     const st = this.st;
-    st.map?.drop(st.gpu);
-    st.map = null;
     st.mapOf = fields;
-    if (!st.land) st.epoch++;
     if (!st.grid) gridFor(st);
     st.invalidate();
   }

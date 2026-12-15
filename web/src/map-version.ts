@@ -10,6 +10,7 @@
 import { between, type Moment } from './between';
 import { type Grid, type Squares, overlaps, squaresOfPlate } from './plate-grid';
 import type { Slot } from './plate-store';
+import type { Fields } from './fields';
 
 /** The fade a season comes in over the season shown, ms (the screen is the blend of the two over it). */
 export const SEASON_FADE_MS = 1500;
@@ -20,9 +21,11 @@ const FADE_HALF = 0.5;
 
 
 /** One version: its number (they grow), the world's epoch it is of (`between.epoch`), the look, the scene time its fire stands at (ms), the
- * generations of the cover (`GpuLayer.adopt`) and of the live map's month (`Land.adopt`) it is drawn from, the squares it is of (null: the whole map), the number of the latest version
+ * generations of the cover (`GpuLayer.adopt`) and of the live map's month (`Land.adopt`) it is drawn from, what makes the fields of the map's squares it is drawn from (`fields`: a tape's frame; null: none), the squares it is of (null: the whole map), the number of the latest version
  * of the whole map up to it (`base`: a plate of a version before it is behind it, outside the squares of a version of a box), how long it fades in over the one shown (`fadeMs`; 0: at once) and when it began (performance.now, ms). */
-export interface Version { id: number; base: number; epoch: number; look: string; fireMs: number; cover: number; land: number; box: Squares | null; fadeMs: number; at: number }
+/** What makes the fields of a frame of the map's squares. */
+export type FieldsOf = () => Fields;
+export interface Version { id: number; base: number; epoch: number; look: string; fireMs: number; cover: number; land: number; fields: FieldsOf | null; box: Squares | null; fadeMs: number; at: number }
 /** The fade of the pending version: when it began, ms (performance.now). */
 interface Fade { at: number }
 
@@ -39,8 +42,8 @@ export class Versions {
   /** The version the plates are drawn of now: the pending one, else the shown. */
   get current(): Version | null { return this.pending ?? this.shown; }
 
-  /** The generations of one kind (`cover`, `land`) the versions that can draw plates or show the live layer read: the shown and the pending. */
-  held(kind: 'cover' | 'land'): number[] { return [this.shown, this.pending].filter((v): v is Version => v !== null).map(v => v[kind]); }
+  /** What one kind (`cover`, `land`, `fields`) of what the versions that can draw plates or show the live layer read is: the shown and the pending. */
+  held<K extends 'cover' | 'land' | 'fields'>(kind: K): Version[K][] { return [this.shown, this.pending].filter((v): v is Version => v !== null).map(v => v[kind]); }
 
   /** The version alive numbered `id` (null: none). */
   of(id: number): Version | null { return [this.shown, this.pending].find(v => v?.id === id) ?? null; }
@@ -48,11 +51,11 @@ export class Versions {
   /** The numbers of the versions alive: shown and pending. */
   alive(): number[] { return [this.shown, this.pending].filter((v): v is Version => v !== null).map(v => v.id); }
 
-  /** Begin refreshing `box` (null: the whole map) of the world's epoch `epoch` in `look`, its fire standing at scene time `fireMs`, drawn from generation `cover` of the cover and `land` of the live map's month.
+  /** Begin refreshing `box` (null: the whole map) of the world's epoch `epoch` in `look`, its fire standing at scene time `fireMs`, drawn from generation `cover` of the cover and `land` of the live map's month, and the fields `fields` of the map's squares.
    * One begun before and not yet shown is let go: its plates are never shown. */
-  begin(epoch: number, look: string, fireMs: number, cover: number, land: number, box: Squares | null, fadeMs: number): Version {
+  begin(epoch: number, look: string, fireMs: number, cover: number, land: number, fields: FieldsOf | null, box: Squares | null, fadeMs: number): Version {
     const id = ++this.issued;
-    this.pending = { id, base: box ? this.shown?.base ?? 0 : id, epoch, look, fireMs, cover, land, box, fadeMs, at: performance.now() };
+    this.pending = { id, base: box ? this.shown?.base ?? 0 : id, epoch, look, fireMs, cover, land, fields, box, fadeMs, at: performance.now() };
     this.fade = null;
     return this.pending;
   }

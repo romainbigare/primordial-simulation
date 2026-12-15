@@ -3,7 +3,6 @@
 // each field has the one part that writes it named in its comment.
 import { HeldGpu, Texture, TOUCH_SCREEN } from './gpu';
 import { schedule } from './schedule';
-import { Fields } from './fields';
 import { FieldWindow, MapLook } from './field-window';
 import { Land } from './land';
 import { LivePass } from './live-pass';
@@ -22,7 +21,7 @@ import { Stage } from './month-stage';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
 import type { PlateDrawing } from './plate-draw';
-import { Versions } from './map-version';
+import { type FieldsOf, Versions } from './map-version';
 import { Catchup } from './ground-catchup';
 import type { Job } from './map-jobs';
 import type { Plan } from './map-plan';
@@ -90,12 +89,10 @@ export class MapState {
   movedAt = -Infinity;
 
   // ---- the world drawn
-  /** The map's squares (a tape's map, and the classes of the live map's squares): what makes them, and them, made only
-   * once drawn (`squares`: the live map draws them only for its classes); and the live map. */
-  mapOf: (() => Fields) | null = null;
-  map: FieldWindow | null = null;
-  /** How many times the map's squares were set anew (`MapView.setMap`). */
-  epoch = 0;
+  /** What makes the fields of the map's squares at the latest frame (a tape's frame, and the classes of the live map's squares): each version takes it as it begins and draws from it alone (`Version.fields`);
+   * the windows made of fields, each made once drawn (`squaresOf`: the live map draws them only for its classes), and the live map. */
+  mapOf: FieldsOf | null = null;
+  private windows = new Map<FieldsOf, FieldWindow>();
   land: Land | null = null;
   look: MapLook = { mode: 'earth', layer: '', ramp: [], ground: 0 };
   /** The map's classes asked for: what waits for them, and the texture they are drawn into. */
@@ -172,10 +169,17 @@ export class MapState {
   /** Run a frame (`MapView.frame`) at the next animation frame. */
   redraw(): void { if (!this.raf) this.raf = schedule.next(() => { this.raf = 0; this.drawFrame(); }); }
 
-  /** The map's squares, made from `mapOf` the first time they are drawn; null: none. */
-  squares(): FieldWindow | null {
-    if (!this.map && this.mapOf) this.map = new FieldWindow(this.mapOf());
-    return this.map;
+  /** The map's squares of the fields `fields` make, made the first time they are drawn; null: none. */
+  squaresOf(fields: FieldsOf | null): FieldWindow | null {
+    if (!fields) return null;
+    let w = this.windows.get(fields);
+    if (!w) this.windows.set(fields, w = new FieldWindow(fields()));
+    return w;
+  }
+
+  /** Give up the squares of every fields but those `keep` (the shown version's and the pending one's, and the latest frame's). */
+  releaseSquares(keep: (FieldsOf | null)[]): void {
+    for (const [fields, w] of this.windows) if (!keep.includes(fields)) { w.drop(this.gpu); this.windows.delete(fields); }
   }
 
   /** The scale at which the whole map fits the part of the canvas the controls leave free (css px a square). */
@@ -194,9 +198,9 @@ export class MapState {
     this.store = new PlateStore(this.arrays.slots);
   }
 
-  /** The look the map is drawn in and the map's squares it draws, as text: a plate of another is another version. */
+  /** The look the map is drawn in, as text: a plate of another is another version. */
   lookKey(): string {
     const { look } = this;
-    return [look.mode, look.layer, look.ground, this.epoch].join();
+    return [look.mode, look.layer, look.ground].join();
   }
 }

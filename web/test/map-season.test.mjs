@@ -34,14 +34,14 @@ const FPS = 60, SEASON = 30 * FPS, DRAW = 40, SWEEP = 15;
 test('catch-ups at four a second never hold a season back: the screen is at most one season behind at rest, and the season shows within the draw, the fade and one catch-up', () => {
   const v = new V.Versions();
   let arrived = 0, epochFor = 0, shownEpoch = 0, lag = 0, swept = false, behind = 0, drawn = 0, fade = null, begun = [];
-  v.begin(0, 'day', 0, 1, 1, null, V.SEASON_FADE_MS); v.commit(0);
+  v.begin(0, 'day', 0, 1, 1, null, null, V.SEASON_FADE_MS); v.commit(0);
   for (let f = 1; f <= 20 * SEASON; f++) {
     if (f % SEASON === 0) { arrived++; between.epoch = arrived; }
     if (f % SWEEP === 0) swept = true;
     const now = f * (1000 / FPS), pending = v.pending !== null;
     const due = P.dueNext({ current: true, lookChanged: false, pending, seasonDue: epochFor !== arrived, swept });
-    if (due === 'season') { v.begin(arrived, 'day', 0, 1, 1, null, V.SEASON_FADE_MS); epochFor = arrived; drawn = 0; begun.push(f); }
-    else if (due === 'box') { v.begin(shownEpoch, 'day', 0, 1, 1, [0, 0, 1, 1], V.BOX_FADE_MS); swept = false; drawn = 0; }
+    if (due === 'season') { v.begin(arrived, 'day', 0, 1, 1, null, null, V.SEASON_FADE_MS); epochFor = arrived; drawn = 0; begun.push(f); }
+    else if (due === 'box') { v.begin(shownEpoch, 'day', 0, 1, 1, null, [0, 0, 1, 1], V.BOX_FADE_MS); swept = false; drawn = 0; }
     if (v.pending) {
       drawn++;
       if (!v.fading() && drawn >= DRAW) v.commit(now);
@@ -73,4 +73,33 @@ test('a screen reads one version: the sources not of it are counted', () => {
   const slotOf = pathsOf(g, sc, lv.fine, p => key(p) + 1), cells = fieldOf(g, sc, slotOf).cells;
   assert.equal(P.strays(g, cells, slotOf, () => false), 0);
   assert.ok(P.strays(g, cells, slotOf, slot => slot === cells[0].resident.slot) >= 1);
+});
+
+test('frames that come faster than a version draws never restart the pending one; each landing is followed by a version of the newest frame, which never mixes two frames', () => {
+  // A tape played fast: a frame comes every tick (the world's epoch moves, and the fields of the map's squares are those of the frame), a version takes DRAW ticks to draw (a plate a tick, each reading the fields its version holds).
+  const v = new V.Versions(), DRAW_TICKS = 7, TICKS = 400;
+  let frame = 0, fieldsNow = () => 0, epochFor = 0, drawn = 0, begun = 0, landed = 0;
+  const readBy = new Map(), landings = [];
+  between.epoch = 0;
+  v.begin(0, 'day', 0, 1, 1, fieldsNow, null, 0); v.commit(0); readBy.set(v.shown.id, new Set([0]));
+  for (let t = 1; t <= TICKS; t++) {
+    frame++; between.epoch = frame; const mine = frame; fieldsNow = () => mine;
+    const due = P.dueNext({ current: true, lookChanged: false, pending: v.pending !== null, seasonDue: epochFor !== between.epoch, swept: false });
+    if (due === 'season') { const before = v.pending; assert.equal(before, null, 'a version begins only where none is pending'); v.begin(frame, 'day', 0, 1, 1, fieldsNow, null, V.SEASON_FADE_MS); epochFor = frame; drawn = 0; begun++; readBy.set(v.pending.id, new Set()); }
+    if (v.pending) {
+      const id = v.pending.id;
+      readBy.get(id).add(v.pending.fields()); // a plate of the pending version reads what its version holds, whatever frame came since
+      if (++drawn >= DRAW_TICKS && !v.fading()) v.commit(t * 16);
+      if (v.fading() && v.endFade(t * 16 + V.SEASON_FADE_MS)) { landed++; landings.push({ id: v.shown.id, frame: v.shown.fields(), at: frame }); }
+      if (!v.pending && v.shown.id === id && !landings.some(l => l.id === id)) { landed++; landings.push({ id, frame: v.shown.fields(), at: frame }); }
+    }
+  }
+  assert.ok(begun >= TICKS / (DRAW_TICKS + 3), `versions began: ${begun}`);
+  assert.ok(landed >= begun - 1, `every version begun landed but the last: ${landed} of ${begun}`);
+  assert.ok([...readBy.values()].every(r => r.size <= 1), 'one version reads one frame');
+  const frames = landings.map(l => l.frame);
+  assert.deepEqual(frames, [...frames].sort((a, b) => a - b), 'the shown frame only advances');
+  assert.ok(landings.every(l => l.at - l.frame <= DRAW_TICKS + 2), 'what lands is at most a draw old when it lands');
+  // Each version after a landing is of the newest frame at that moment: the frame it reads is the one that came with its begin.
+  assert.ok(new Set(frames).size === frames.length, 'no frame shown twice');
 });

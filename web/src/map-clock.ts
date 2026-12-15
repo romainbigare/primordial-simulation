@@ -56,17 +56,18 @@ function beginVersion(st: MapState, box: Squares | null, fadeMs: number): void {
   const shown = st.versions.shown, same = box !== null && shown !== null;
   const cover = same ? shown.cover : st.gpu && st.layer ? st.layer.adopt(st.gpu) : 0, land = same ? shown.land : st.gpu && st.land ? st.land.adopt(st.gpu) : 0;
   st.store.dropAside(); st.layer?.tiles.store.dropAside();
-  st.versions.begin(same ? shown.epoch : between.epoch, st.lookKey(), scene.ms(), cover, land, box, fadeMs);
+  st.versions.begin(same ? shown.epoch : between.epoch, st.lookKey(), scene.ms(), cover, land, same ? shown.fields : st.mapOf, box, fadeMs);
   if (!same) st.epochFor = between.epoch;
   if (!box) st.catchup.clear();
   releaseGenerations(st);
 }
 
-/** Give up the generations of the cover and of the live map's month that no version able to draw plates reads (the shown and the pending): at most two of each are on the card. */
+/** Give up the generations of the cover and of the live map's month, and the map's squares, that no version able to draw plates reads (the shown and the pending): at most two of each are on the card. */
 export function releaseGenerations(st: MapState): void {
   if (!st.gpu) return;
   st.layer?.release(st.gpu, st.versions.held('cover'));
   st.land?.release(st.gpu, st.versions.held('land'));
+  st.releaseSquares([...st.versions.held('fields'), st.mapOf]);
 }
 
 /** Draw what is due in real time: the layer's next step where it moves in real time (`GpuLayer.moving`), the live layer's next change (`LivePass.dueIn`), the

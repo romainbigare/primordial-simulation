@@ -119,7 +119,8 @@ export function lightWater(st: MapState, gpu: HeldGpu, due: (slot: number) => bo
 
 /** A read asked for: the map's classes or a ground window, drawn and handed to the card to read back. Whether one was sent. */
 function readJob(st: MapState, gpu: HeldGpu): boolean {
-  if (st.asked.length && st.squares()) { readClasses(st, gpu, st.squares()!); return true; }
+  const squares = st.asked.length ? st.squaresOf(st.mapOf) : null;
+  if (squares) { readClasses(st, gpu, squares); return true; }
   return st.windowAsk !== null && readWindow(st, gpu);
 }
 

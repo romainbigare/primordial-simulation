@@ -5,7 +5,7 @@ import { plain } from './kit.mjs';
 
 const between = { epoch: 3, plate: fireMs => ({ share: 1, flowShare: 1, fireMs }) };
 const V = new Function('between', `${plain('map-version')}\nreturn { Versions, momentOf };`)(between);
-const begin = (v, epoch, look = 'day', fireMs = 0, box = null, fadeMs = 400) => v.begin(epoch, look, fireMs, 1, 1, box, fadeMs);
+const begin = (v, epoch, look = 'day', fireMs = 0, box = null, fadeMs = 400) => v.begin(epoch, look, fireMs, 1, 1, null, box, fadeMs);
 
 test('the first version is shown at once at its commit, with no fade', () => {
   const v = new V.Versions(), a = begin(v, 3);
