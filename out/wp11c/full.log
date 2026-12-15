@@ -1,0 +1,3 @@
+COMPILE full [["plate_copy",452,1],["touch_layers",453,0],["backdrop",31620,0],["plates",31652,0],["plate_trees",31664,0],["land",31670,3],["ground",31674,0],["marks",31678,1],["reach",31683,0],["cover",31688,1],["members",31692,1],["still",31696,0],["lines",31700,0],["signs",31705,0]]
+COMPILE gaps (first draw of the program before, s) full [["touch_layers",31.167]]
+COMPILE total s full 35
