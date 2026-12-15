@@ -95,7 +95,7 @@ export class ProgramLinker {
    * blocks bound to their bindings and its samplers to units. `how`: a draw needs it now, or it was made ahead
    * (`warm`). Told to the debug log (trace.ts) with the ms since it was sent and the ms the page's thread spent on it
    * (where the browser makes it on the page's thread, the page stops that long), summed as `programs` (cost.ts). */
-  private finish(name: string, b: Built, how: 'draw' | 'ahead'): Linked {
+  private finish(name: string, b: Built, how: 'draw' | 'ahead', drawn?: () => void): Linked {
     const gl = this.gl, p = programs()[name], prog = b.prog, t0 = performance.now();
     this.built.delete(name);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
@@ -118,7 +118,10 @@ export class ProgramLinker {
     this.builds++;
     const now = performance.now();
     spend('programs', now - t0);
-    trace('program', { name, how, made_ms: Math.round(now - b.at), page_ms: Math.round(b.pageMs + now - t0) });
+    // A program made ahead is drawn once and the card waited for (`gl.finish`), so `draw_ms` is its first draw's own time, where the card builds what a draw needs.
+    let draw_ms: number | undefined;
+    if (drawn) { drawn(); this.gl.finish(); draw_ms = Math.round(performance.now() - now); }
+    trace('program', { name, how, made_ms: Math.round(now - b.at), page_ms: Math.round(b.pageMs + now - t0), draw_ms });
     return l;
   }
 
@@ -130,8 +133,7 @@ export class ProgramLinker {
       const look = () => {
         if (gl.isContextLost() || this.built.get(name) !== b) return done();
         if (parallel && !gl.getProgramParameter(b.prog, parallel.COMPLETION_STATUS_KHR)) { setTimeout(look, WARM_POLL_MS); return; }
-        this.finish(name, b, 'ahead');
-        this.firstDraw(name);
+        this.finish(name, b, 'ahead', () => this.firstDraw(name));
         done();
       };
       if (this.parallel) look(); else idle(look);
