@@ -34,15 +34,16 @@ export class PlateStore {
   fresh(p: PlateAt): boolean { const slot = this.best(p); return slot !== null && !this.slots[slot]!.stale; }
 
   /** A slot to draw the plate `p` of `version` into: an empty one, else that of the whole plate of most rank (`rankOf`, the rank the caller gives),
-   * if its rank is not less than the rank of `p` (and not the whole plate at `p`, kept or aside, which keeps showing until the new one is whole); null where there is none. A plate in hand (not whole) is never given up, nor are
+   * if its rank is not less than the rank of `p` (and not the whole plate at `p`, kept or aside, which keeps showing until the new one is whole); null where there is none. A plate with a whole plate of its version below it (a child) is never given up, nor is the parent of `p`:
+   * plates go leaves first, so a plate held has its parent held (but for a version just swapped in, which holds only what its screen reads). A plate in hand (not whole) is never given up, nor are
    * the plates `spare` names (the plates a version pending is to hold and the plates the screen reads for it). Drawn `aside`, the plate does not replace the kept one when whole, and takes its place when it is swapped in or is let go (`dropAside`). */
   take(p: PlateAt, version: number, rankOf: (p: PlateAt) => number, aside = false, spare?: (p: PlateAt) => boolean): number | null {
-    const shown = this.best(p), beside = this.aside(p), own = rankOf(p);
+    const shown = this.best(p), beside = this.aside(p), own = rankOf(p), above = placeKey({ depth: p.depth - 1, x: p.x >> 1, y: p.y >> 1 });
     let best = -1, most = own;
     for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[i];
       if (s === null) { best = i; break; }
-      if (!s.whole || i === shown || i === beside || spare?.(s.at)) continue;
+      if (!s.whole || i === shown || i === beside || spare?.(s.at) || this.hasChild(s) || placeKey(s.at) === above) continue;
       const far = rankOf(s.at);
       if (far >= own && (best < 0 || far > most)) { best = i; most = far; }
     }
@@ -104,6 +105,13 @@ export class PlateStore {
   /** The slots whole and the slots given up to make room, all told. */
   counts(): { held: number; evicted: number } {
     return { held: this.slots.filter(s => s !== null && s.whole).length, evicted: this.evictions };
+  }
+
+  /** Whether a whole plate of the slot's version (kept, or aside) lies below it, in one of its four children's places. */
+  private hasChild(s: Slot): boolean {
+    const index = s.aside ? this.asideIndex : this.index;
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) if (index.has(placeKey({ depth: s.at.depth + 1, x: s.at.x * 2 + dx, y: s.at.y * 2 + dy }))) return true;
+    return false;
   }
 
   private whole_(index: Map<number, number>, p: PlateAt): number | null {

@@ -43,3 +43,14 @@ test('the copies of a globe show a plate once each, and the screen is covered ac
   assert.ok(P.cellsInView(g, at390, cells[0].at.depth).length < cells.length, 'a plate in both copies is one plate');
 });
 
+
+test('a plate is a source with the plates of its window above it held: gaps above the window do not matter, a gap within it does', () => {
+  const at = { depth: d0 + 10, x: 1 << 10, y: 1 << 10 };
+  const holding = depths => p => (depths.includes(p.depth) && P.ancestorAt(at, p.depth).x === p.x && P.ancestorAt(at, p.depth).y === p.y ? 7 : null);
+  const up = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  const around = depths => P.sourceOf(g, at, holding(depths.map(d => d0 + d))).at?.depth - d0;
+  assert.equal(around([...up(0, 2), ...up(5, 10)]), 10, 'a gap above the window of the deepest plate');
+  assert.equal(around([...up(0, 2), ...up(5, 8), ...up(10, 10)]), 2, 'a gap inside every window: the plates of the base are the source');
+  assert.equal(around(up(0, 4)), 4);
+  assert.equal(around([...up(0, 10)].filter(d => d !== 4)), 10, 'a gap more than five plates above the deepest (at depth 4 of 10) is outside its window');
+});

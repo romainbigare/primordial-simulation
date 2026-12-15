@@ -13,6 +13,9 @@ const LAYERS_TOUCH = 708, LAYERS_POINTER = 1056;
 /** The trees' layer a plate with no trees reads: blank (zeros). */
 export const NO_TREES = 0;
 
+/** The side layers taken from a slot that held them. */
+export interface Stolen { trees: number; water: number; inUse: { trees: number; water: number } }
+
 export class PlateArrays {
   readonly colour: Texture;
   readonly trees: Texture;
@@ -53,8 +56,8 @@ export class PlateArrays {
   /** The lit layer of slot `slot`, taken for a beat at `frame`. */
   takeLit(slot: number, frame: number): number { return this.slots + this.litOf.take(slot, frame); }
 
-  /** How many layers of the trees' and of the water's arrays were taken from a plate that still held them (its plate then shows without trees, or without moving water). */
-  stolen(): { trees: number; water: number } { return { trees: this.treesOf.stolen, water: this.waterOf.stolen }; }
+  /** How many layers of the trees' and of the water's arrays were taken from a plate that still held them (its plate then shows without trees, or without moving water), and how many of those from a plate on the screen (`inUse`). */
+  stolen(): Stolen { return { trees: this.treesOf.stolen, water: this.waterOf.stolen, inUse: { trees: this.treesOf.stolenInUse, water: this.waterOf.stolenInUse } }; }
 
   /** How many plates hold a lit layer. */
   litCount(): number { return this.litOf.held; }

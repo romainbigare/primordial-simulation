@@ -87,7 +87,7 @@ class Run {
 
   /** The version pending shows when it holds every place the screen reads and the roots (map-season.ts `mirrorHeld`). */
   commits(sc) {
-    const { g, store } = this, mirror = P.mirrorOf(g, this.focus.field, p => store.best(p));
+    const { g, store } = this, mirror = P.mirrorOf(g, this.focus.field);
     return P.mirrorHeld(g, sc, true, mirror, p => this.freshSlot(p) !== null, p => store.best(p));
   }
 
@@ -97,8 +97,10 @@ class Run {
     if (!root.every(p => store.best(p) !== null)) { if (record) this.veil++; return; }
     let soft = [0, 0, 0, 0];
     const share = this.fade > 0 ? 1 - this.fade / FADE_FRAMES : 0;
+    const shownCells = P.choose(g, sc, p => store.best(p));
     for (const [name, slotOf, version] of [['shown', p => store.best(p), this.shown], ...(this.fade > 0 ? [['pending', p => this.freshSlot(p), this.pending]] : [])]) {
       const cells = P.choose(g, sc, slotOf), c = P.cover(g, sc, cells);
+      if (name === 'pending') for (const [i, cell] of cells.entries()) if ((cell.resident.at?.depth ?? -1) < (shownCells[i].resident.at?.depth ?? -1)) this.fail(`the pending version reads ${cell.resident.at?.depth ?? 'no'} deep where the shown reads ${shownCells[i].resident.at.depth} (cell ${key(cell.at)})`);
       if (c.uncoveredPx !== 0) this.fail(`uncovered ${c.uncoveredPx} px of the ${name}`);
       if (name === 'shown') soft = c.softPx.map(a => a * (1 - share));
       else soft = soft.map((a, i) => a + c.softPx[i] * share);
@@ -120,7 +122,7 @@ class Run {
     const { g, store } = this, arrived = [...this.ground.values()].filter(at => at + GROUND_FRAMES <= this.frame).length;
     if (!P.planOld(this.plan, sc) && !this.planDue && arrived === this.groundReadyAt) return this.plan.list;
     this.planDue = false; this.groundReadyAt = arrived;
-    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.focus.field, p => store.best(p));
+    const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.focus.field);
     const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: [], room, mirror });
     this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), mirror: new Set((mirror ?? []).map(key)) };
     return this.plan.list;

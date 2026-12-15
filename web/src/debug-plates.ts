@@ -2,6 +2,7 @@
 // each gesture, a finger down to the map at rest (`gesture`). The map keeps the sums (cost.ts `BOOK`) and gives its levels
 // (`PlateGauges`); this turns them into numbers a reader of the log can use.
 import { BOOK, longest, spent, total } from './cost';
+import type { Stolen } from './plate-arrays';
 
 /** What the map's plates are at this moment. */
 export interface PlateGauges {
@@ -21,7 +22,7 @@ export interface PlateGauges {
   /** Plates held and those of moving water lit. */
   held: number; lit: number;
   /** The depths the field is kept above the plates' finest by the slots (`levelsAt`), and the layers of the trees' and the water's arrays taken from a plate that held them. */
-  cut: number; stolen: { trees: number; water: number };
+  cut: number; stolen: Stolen;
   /** The cost of a megapixel of plates drawn, ms, at each depth the budget has measured: [depth, ms]. */
   msPerMp: number;
   /** Versions of the world being drawn, and fades running. */

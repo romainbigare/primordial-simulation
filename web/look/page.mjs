@@ -126,6 +126,8 @@ export function serve() {
 /** `--phone` on the command line: the pages open as on a screen touched with a finger (`(pointer: coarse)`, as a phone or
  * a tablet), which loads the ground's detail at half its side (web/src/detail.ts `SIDE_MOST`). */
 const PHONE = process.argv.includes('--phone');
+/** The screen of the phone the `--phone` pages stand for (css px): the page sizes its plate arrays and its field's depth by the device's screen, not by the window. */
+const PHONE_SCREEN = { width: 390, height: 844 };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -152,7 +154,7 @@ export async function launch() {
  * the core steps and is not saved, so a world just opened shows them all at rest); `init` is a script run in the page
  * before its own (clock.mjs). Errors of the page are kept in `page.errors`. */
 export async function open(browser, base, site, world, { px = 400, scale = 1, init = null, months = 1 } = {}) {
-  const page = await (await browser.newContext({ viewport: { width: px + 340, height: px + 200 }, deviceScaleFactor: scale, hasTouch: PHONE })).newPage();
+  const page = await (await browser.newContext({ viewport: { width: px + 340, height: px + 200 }, deviceScaleFactor: scale, hasTouch: PHONE, screen: PHONE ? PHONE_SCREEN : undefined })).newPage();
   if (init) await page.addInitScript(init);
   page.errors = [];
   page.on('console', m => { if (m.type() === 'error' && !/GPU stall|adapter/i.test(m.text())) page.errors.push(m.text()); });

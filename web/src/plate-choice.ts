@@ -4,6 +4,7 @@
 import { across, squaresOf } from './ground-types';
 import type { Camera } from './gesture';
 import { type Grid, type PlateAt, type Squares, levelsAt, ancestorAt, squaresOfPlate } from './plate-grid';
+import { PLATE_CHAIN } from './layout';
 
 /** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, the
  * left edge of each copy of the map that shows (css px; one copy for an island, the copies of a globe's columns side by
@@ -59,14 +60,25 @@ export function cellsInView(g: Grid, sc: Screen, depth: number): PlateAt[] {
   return visible(g, sc, depth).filter(({ at }) => { const key = `${at.x},${at.y}`; return !seen.has(key) && seen.add(key); }).map(({ at }) => at);
 }
 
-/** The source of the plate `at`: the deepest plate on its way down from the first depth with every plate above it `slotOf` holds too (slot -1, soft infinite: none). A plate with a gap above it is not
- * a source: two neighbours then show one level from plates of two different depths, and the picture has an edge where they meet. */
+/** The depth a plate's window starts at: the plate `depth` is read with the `PLATE_CHAIN` - 1 plates above it, never above the first depth. */
+function windowFrom(g: Grid, depth: number): number { return Math.max(g.meta.depths[0], depth - PLATE_CHAIN + 1); }
+
+/** The window of the plate of `at`'s place at `depth`: its own place and the `PLATE_CHAIN` - 1 above it (all of them, where fewer lie above it). The one set a plate needs to be a source (`sourceOf`) and a cell needs to read it (the mirror, map-season.ts). */
+export function windowOf(g: Grid, at: PlateAt, depth: number): PlateAt[] {
+  const out: PlateAt[] = [];
+  for (let d = windowFrom(g, depth); d <= depth; d++) out.push(ancestorAt(at, d));
+  return out;
+}
+
+/** The source of the plate `at`: the deepest plate on its way down from the first depth whose window (`windowOf`) `slotOf` holds whole; slot -1, soft infinite: none. A plate with a gap in its window is not a source: two neighbours would then
+ * show one level from plates of two different depths, and the picture would have an edge where they meet. */
 export function sourceOf(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null): Source {
-  let source = NO_SOURCE;
-  for (let depth = g.meta.depths[0]; depth <= at.depth; depth++) {
+  const first = g.meta.depths[0];
+  let source = NO_SOURCE, run = 0;
+  for (let depth = first; depth <= at.depth; depth++) {
     const p = ancestorAt(at, depth), slot = slotOf(p);
-    if (slot === null) break;
-    source = { slot, soft: at.depth - depth, at: p };
+    run = slot === null ? 0 : run + 1;
+    if (slot !== null && run >= depth - windowFrom(g, depth) + 1) source = { slot, soft: at.depth - depth, at: p };
   }
   return source;
 }
