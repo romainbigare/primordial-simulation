@@ -71,7 +71,7 @@ window.__ew = { groundWhy, rankNow: () => { const st = map.st; return st.grid ? 
   book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
   dropRight: () => {
     const st = map.st, g = st.grid, sc = screenOf(st, g), mid = (sc.w / 2 - sc.cam.ox) / sc.cam.s, fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
-    st.store.retire(slot => slot.at.depth >= fine - 3 && (squaresOfPlate(g, slot.at)[0] + squaresOfPlate(g, slot.at)[2]) / 2 >= mid);
+    st.store.retire(slot => slot.at.depth >= fine - 3 && squaresOfPlate(g, slot.at)[0] >= mid);
     st.planDue = true; st.dirty = true; map.invalidate();
     return fine;
   },
