@@ -29,29 +29,31 @@ fn square_of(s: vec2i) -> vec2i {
   return vec2i(x, clamp(s.y, 0, n.y - 1));
 }
 
-// The snow shown at the point `q` (squares from the map's corner): the cells' share and depth, m, blended between the squares' centres as the live map
-// blends the cells (land_state.wgsl `state_on`), of each of the three months `a`, `b`, `c` (`snow_of`, `snow_depth`), and between the months as
-// ½ mix(a, b, u) + ½ mix(b, c, u): a month's snow comes in over two blends of the clock, and as the months turn (web/src/season.ts) the value goes on where
-// it stood; the line its share draws (`snow_line`); and how much of the map's own colour the point keeps at the world's edge (`edge_kept`).
+// The snow shown at the point `q` (squares from the map's corner): the cells' share and depth, m, of each of the three months `a`, `b`, `c` (`snow_of`,
+// `snow_depth`) of each square, blended between the squares' centres as the live map blends the cells (land_state.wgsl `state_on`: the shares, not the
+// frozen cover and the temperature, so a snowy square beside a bare one draws its share falling across the space between their centres, not at once along
+// the line where the blended cover or temperature crosses what covers all or melts), and between the months as ½ mix(a, b, u) + ½ mix(b, c, u): a month's
+// snow comes in over two blends of the clock, and as the months turn (web/src/season.ts) the value goes on where it stood; the line its share draws
+// (`snow_line`); and how much of the map's own colour the point keeps at the world's edge (`edge_kept`).
 struct SnowShown { share: f32, depth: f32, line: f32, kept: f32 }
 fn snow_shown(q: vec2f) -> SnowShown {
   let p = q - 0.5;
   let i = vec2i(floor(p));
   let f = p - floor(p);
   let rows = i32(season.map.y);
-  var ice = vec3f(0.0);
-  var t = vec3f(0.0);
+  let melt = season.now.y;
+  var s = vec3f(0.0);
+  var d = vec3f(0.0);
   for (var k = 0; k < 4; k++) {
     let o = vec2i(k & 1, k >> 1);
-    let s = square_of(i + o);
+    let at = square_of(i + o);
     let w = mix(1.0 - f.x, f.x, f32(o.x)) * mix(1.0 - f.y, f.y, f32(o.y));
-    ice += w * textureLoad(season_snow, s, 0).xyz;
-    t += w * textureLoad(season_snow, s + vec2i(0, rows), 0).xyz;
+    let ice = textureLoad(season_snow, at, 0).xyz;
+    let t = textureLoad(season_snow, at + vec2i(0, rows), 0).xyz;
+    s += w * vec3f(snow_of(ice.x, t.x, melt), snow_of(ice.y, t.y, melt), snow_of(ice.z, t.z, melt));
+    d += w * vec3f(snow_depth(ice.x, t.x, melt), snow_depth(ice.y, t.y, melt), snow_depth(ice.z, t.z, melt));
   }
-  let melt = season.now.y;
   let u = season.now.x;
-  let s = vec3f(snow_of(ice.x, t.x, melt), snow_of(ice.y, t.y, melt), snow_of(ice.z, t.z, melt));
-  let d = vec3f(snow_depth(ice.x, t.x, melt), snow_depth(ice.y, t.y, melt), snow_depth(ice.z, t.z, melt));
   let share = 0.5 * mix(s.x, s.y, u) + 0.5 * mix(s.y, s.z, u);
   return SnowShown(share, 0.5 * mix(d.x, d.y, u) + 0.5 * mix(d.y, d.z, u), snow_line(share), edge_kept(q, season.map.xy));
 }
