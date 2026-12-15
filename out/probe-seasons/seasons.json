@@ -1,0 +1,352 @@
+{
+ "res": [
+  {
+   "name": "edge_0.3",
+   "k": 0,
+   "year": 47.667,
+   "epoch": 1,
+   "epochFor": -1,
+   "shown": null,
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 0
+  },
+  {
+   "name": "edge_0.3",
+   "k": 1,
+   "year": 47.75,
+   "epoch": 2,
+   "epochFor": 2,
+   "shown": [
+    2,
+    2
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 14.328
+  },
+  {
+   "name": "edge_0.3",
+   "k": 2,
+   "year": 48,
+   "epoch": 3,
+   "epochFor": 3,
+   "shown": [
+    3,
+    3
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 14.534
+  },
+  {
+   "name": "edge_0.3",
+   "k": 3,
+   "year": 48.25,
+   "epoch": 4,
+   "epochFor": 4,
+   "shown": [
+    4,
+    4
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 18.145
+  },
+  {
+   "name": "edge_0.3",
+   "k": 4,
+   "year": 48.5,
+   "epoch": 5,
+   "epochFor": 5,
+   "shown": [
+    5,
+    5
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 18.199
+  },
+  {
+   "name": "herd_0.3",
+   "k": 0,
+   "year": 48.5,
+   "epoch": 5,
+   "epochFor": 5,
+   "shown": [
+    5,
+    5
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 0
+  },
+  {
+   "name": "herd_0.3",
+   "k": 1,
+   "year": 48.75,
+   "epoch": 6,
+   "epochFor": 6,
+   "shown": [
+    6,
+    6
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 54.261
+  },
+  {
+   "name": "herd_0.3",
+   "k": 2,
+   "year": 49,
+   "epoch": 7,
+   "epochFor": 7,
+   "shown": [
+    7,
+    7
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 16.445
+  },
+  {
+   "name": "herd_0.3",
+   "k": 3,
+   "year": 49.25,
+   "epoch": 8,
+   "epochFor": 8,
+   "shown": [
+    8,
+    8
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 14.277
+  },
+  {
+   "name": "herd_0.3",
+   "k": 4,
+   "year": 49.5,
+   "epoch": 9,
+   "epochFor": 9,
+   "shown": [
+    9,
+    9
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 15.383
+  },
+  {
+   "name": "river_0.3",
+   "k": 0,
+   "year": 49.5,
+   "epoch": 9,
+   "epochFor": 9,
+   "shown": [
+    9,
+    9
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 0
+  },
+  {
+   "name": "river_0.3",
+   "k": 1,
+   "year": 49.75,
+   "epoch": 10,
+   "epochFor": 10,
+   "shown": [
+    10,
+    10
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 25.683
+  },
+  {
+   "name": "river_0.3",
+   "k": 2,
+   "year": 50,
+   "epoch": 11,
+   "epochFor": 11,
+   "shown": [
+    11,
+    11
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 22.721
+  },
+  {
+   "name": "river_0.3",
+   "k": 3,
+   "year": 50.25,
+   "epoch": 12,
+   "epochFor": 12,
+   "shown": [
+    12,
+    12
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 23.761
+  },
+  {
+   "name": "river_0.3",
+   "k": 4,
+   "year": 50.5,
+   "epoch": 13,
+   "epochFor": 13,
+   "shown": [
+    13,
+    13
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 22.958
+  },
+  {
+   "name": "sand_0.3",
+   "k": 0,
+   "year": 50.5,
+   "epoch": 13,
+   "epochFor": 13,
+   "shown": [
+    13,
+    13
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 0
+  },
+  {
+   "name": "sand_0.3",
+   "k": 1,
+   "year": 50.75,
+   "epoch": 14,
+   "epochFor": 14,
+   "shown": [
+    14,
+    14
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 11.569
+  },
+  {
+   "name": "sand_0.3",
+   "k": 2,
+   "year": 51,
+   "epoch": 15,
+   "epochFor": 15,
+   "shown": [
+    15,
+    15
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 12.207
+  },
+  {
+   "name": "sand_0.3",
+   "k": 3,
+   "year": 51.25,
+   "epoch": 16,
+   "epochFor": 16,
+   "shown": [
+    16,
+    16
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 15.056
+  },
+  {
+   "name": "sand_0.3",
+   "k": 4,
+   "year": 51.5,
+   "epoch": 17,
+   "epochFor": 17,
+   "shown": [
+    17,
+    17
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 10.659
+  },
+  {
+   "name": "edge_0.05",
+   "k": 0,
+   "year": 51.5,
+   "epoch": 17,
+   "epochFor": 17,
+   "shown": [
+    17,
+    17
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 0
+  },
+  {
+   "name": "edge_0.05",
+   "k": 1,
+   "year": 51.75,
+   "epoch": 18,
+   "epochFor": 18,
+   "shown": [
+    18,
+    18
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 97.194
+  },
+  {
+   "name": "edge_0.05",
+   "k": 2,
+   "year": 52,
+   "epoch": 19,
+   "epochFor": 19,
+   "shown": [
+    19,
+    19
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 13.073
+  },
+  {
+   "name": "edge_0.05",
+   "k": 3,
+   "year": 52.25,
+   "epoch": 20,
+   "epochFor": 20,
+   "shown": [
+    20,
+    20
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 12.533
+  },
+  {
+   "name": "edge_0.05",
+   "k": 4,
+   "year": 52.5,
+   "epoch": 21,
+   "epochFor": 21,
+   "shown": [
+    21,
+    21
+   ],
+   "pending": null,
+   "fading": false,
+   "secondsToShow": 86.166
+  }
+ ],
+ "errors": []
+}
