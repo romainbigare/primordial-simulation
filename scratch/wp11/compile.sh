@@ -7,7 +7,7 @@ if [ "$v" = base ]; then
   rm -rf ../wp11-base; git worktree add -f ../wp11-base 11b43aa1
   ln -s "$PWD/web/node_modules" ../wp11-base/web/node_modules
   (cd ../wp11-base/web && npm run build 2>&1 | tail -1)
-  LOOK_DIST=$PWD/../wp11-base/web/dist node scratch/wp11/compile.mjs base 2>&1 | grep COMPILE | tee out/wp11c/base.log
+  NAMES=land,marks,reach,cover LOOK_DIST=$PWD/../wp11-base/web/dist node scratch/wp11/compile.mjs base 2>&1 | grep COMPILE | tee out/wp11c/base.log
   exit 0
 fi
 case $v in
