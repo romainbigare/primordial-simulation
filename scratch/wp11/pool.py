@@ -25,6 +25,7 @@ def expected(m):
         for key,c in chance.items(): exp[key]+=cw.get(key[0],0)*c/tot
     return exp
 rows={}
+area={}
 tot_obs={k:0 for k in chance}; tot_exp={k:0.0 for k in chance}; nmarks=0
 per={}
 for n in pts:
@@ -33,6 +34,7 @@ for n in pts:
     for key in chance:
         o=int(((sq==key[0])&(kind==key[1])&(grp==key[2])).sum())
         tot_obs[key]+=o; tot_exp[key]+=e[key]; per[n][key]=(o,e[key])
+        area[key]=area.get(key,0.0)+m[(sq==key[0])&(kind==key[1])&(grp==key[2]),2].sum()
 print('pooled over',nmarks,'marks (6 places, each its own foot weights); sum of expected',round(sum(tot_exp.values()),0))
 print(' square kind group |   obs |   exp | obs/exp | per place obs/exp')
 for key in sorted(chance, key=lambda k:-tot_exp[k]):
@@ -42,3 +44,13 @@ for key in sorted(chance, key=lambda k:-tot_exp[k]):
 
 ex=sum(G[n][:,2].sum() for n in pts); A=sum(G[n][:,3].sum() for n in pts)
 print('pooled A / exact =',round(A/ex,3),'over',nmarks,'marks in',len(pts),'places')
+
+# By area: each row's exact ground per mark (its marks pooled) times the marks the chance weights give it, against the area placed.
+print(' area: square kind group | obs m2 | expected m2 (chance share x mean exact of the row) | obs/exp | share of the expected area')
+tot_area_exp=sum(tot_exp[k]*(area[k]/tot_obs[k]) for k in chance if tot_obs[k]>0)
+for key in sorted(chance, key=lambda k:-(tot_exp[k]*(area[k]/max(tot_obs[k],1)))):
+    if tot_obs[key]<1: continue
+    mean=area[key]/tot_obs[key]; ex=tot_exp[key]*mean
+    if ex<0.01*tot_area_exp: continue
+    print(f' {key[0]:6d} {key[1]:4d} {key[2]:5d} | {area[key]:8.0f} | {ex:8.0f} | {area[key]/ex:5.2f} | {ex/tot_area_exp:5.2f}')
+print('mean exact per mark: placed',round(sum(area.values())/nmarks,3),' chance mix (rows with marks)',round(tot_area_exp/sum(tot_exp[k] for k in chance if tot_obs[k]>0),3))

@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl motion.wgsl running.wgsl still_light.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl sprites.wgsl sprite_cuts.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl motion.wgsl running.wgsl still_light.wgsl
 // The light pass of the moving water over a plate (web/src/beat.ts `Beat.light`): the plate is a layer of the plates' colour array, its water's numbers are a layer of each of
 // the two water arrays (web/src/plate-arrays.ts); the pass is drawn into another layer of the colour array, which the screen shows in place of the plate while the water
 // moves. See lib/still_light.wgsl.
