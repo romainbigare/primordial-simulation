@@ -1,0 +1,11 @@
+dist/index.html 2683.0 KB
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+n4 job ms [ 149, 149, 147 ] texels 6144 marks [{"cells":0,"ms":0.8999999999650754,"trees":0},{"cells":0,"ms":0,"trees":0},{"cells":0,"ms":0,"trees":0},{"cells":0,"ms":0,"trees":0}]
+dist/index.html 2683.0 KB
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+n8 job ms [ 285, 284, 283 ] texels 6144 marks [{"cells":0,"ms":1.099999999976717,"trees":0},{"cells":0,"ms":0,"trees":0},{"cells":0,"ms":0,"trees":0},{"cells":0,"ms":0,"trees":0}]
+dist/index.html 2683.0 KB
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+n32 job ms [ 1142, 1112, 1143 ] texels 6144 marks [{"cells":0,"ms":0.8000000000465661,"trees":0},{"cells":0,"ms":0,"trees":0},{"cells":0,"ms":0,"trees":0},{"cells":0,"ms":0,"trees":0}]
+Updated 3 paths from the index
+FIN
