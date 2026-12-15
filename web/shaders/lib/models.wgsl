@@ -203,6 +203,10 @@ fn plant_ground(q: Plant, fit: ModelFit) -> f32 {
     feet[i] = one.q.at - q.at;
     boxes[i] = vec3f(0.5 * one.fit.w, one.fit.h, layered_cover(model_fill(one.fit.s), one.fit.dense));
   }
+  return boxes_union(feet, boxes, n);
+}
+// The cover, m2, of the union of the first `n` boxes, each standing north of its foot `feet` (its half width, its height and its cover in `boxes`), laid one over another alpha over alpha.
+fn boxes_union(feet: array<vec2f, CLUMP_SLOTS>, boxes: array<vec3f, CLUMP_SLOTS>, n: i32) -> f32 {
   var total = 0.0;
   for (var subset = 1u; subset < (1u << u32(n)); subset++) {
     var lo = vec2f(-1e9);

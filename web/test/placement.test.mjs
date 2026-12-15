@@ -15,14 +15,14 @@ function shaders(files, names) {
     let depth = 0, i = text.indexOf('{', at);
     const open = i;
     for (; i < text.length; i++) { if (text[i] === '{') depth++; if (text[i] === '}' && --depth === 0) break; }
-    const params = text.slice(text.indexOf('(', at) + 1, text.indexOf(')', at)).split(',').map(p => p.split(':')[0].trim()).filter(Boolean);
-    const body = text.slice(open + 1, i).replace(/\blet\b/g, 'const').replace(/\bvar\b/g, 'let').replace(/: (f32|i32|vec2f)\b/g, '');
+    const params = text.slice(text.indexOf('(', at) + 1, text.indexOf(')', at)).split(/,(?![^<]*>)/).map(p => p.split(':')[0].trim()).filter(Boolean);
+    const body = text.slice(open + 1, i).replace(/\blet\b/g, 'const').replace(/\bvar\b/g, 'let').replace(/: (f32|i32|vec2f)\b/g, '').replace(/: array<[^>]*>/g, ' = []').replace(/\b(\d+)u\b/g, '$1').replace(/\bu32\(/g, '(').replace(/\bi32\(/g, 'Math.trunc(');
     return `function ${n}(${params.join(', ')}) {${body}}`;
   }).join('\n');
-  const prelude = 'const PI = Math.PI, min = Math.min, max = Math.max, exp = Math.exp, log = Math.log, sqrt = Math.sqrt, abs = Math.abs;\nconst clamp = (x, a, b) => Math.min(Math.max(x, a), b), select = (a, b, c) => c ? b : a, vec2f = (x, y) => ({ x, y });';
+  const prelude = 'const PI = Math.PI, exp = Math.exp, log = Math.log, sqrt = Math.sqrt, abs = Math.abs;\nconst clamp = (x, a, b) => Math.min(Math.max(x, a), b), select = (a, b, c) => c ? b : a, vec2f = (x, y = x) => ({ x, y });\nconst min = (a, b) => typeof a === "object" ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) } : Math.min(a, b), max = (a, b) => typeof a === "object" ? { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) } : Math.max(a, b);';
   return new Function(`${prelude}\n${consts}\n${fns}\nreturn { ${names.join(', ')} };`)();
 }
-const S = shaders(['lush', 'clumps'], ['lushed', 'lush_thick', 'clump_line', 'clump_ramp', 'clump_ground', 'marks_union']);
+const S = shaders(['lush', 'clumps', 'models'], ['lushed', 'lush_thick', 'clump_line', 'clump_ramp', 'clump_ground', 'marks_union', 'boxes_union']);
 
 /** A seeded generator, 0..1. */
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -73,5 +73,26 @@ test('the marks close what marks_union says the field draws', { todo: 'marks_uni
     const made = simulate(p, a, side, r);
     worst.push(`width ${width} wanted ${c} field ${drawn.toFixed(3)} marks ${made.toFixed(3)} (against the world ${(made - c).toFixed(3)})`);
     assert.ok(Math.abs(made - drawn) <= 0.02, worst.at(-1));
+  }
+});
+
+test('the cover of a clump\'s boxes is the union laid alpha over alpha, in 0..their union\'s area, for any covers (models.wgsl `boxes_union`)', () => {
+  const r = rng(5);
+  for (let trial = 0; trial < 300; trial++) {
+    const n = 1 + Math.floor(r() * 6), feet = [], boxes = [];
+    for (let i = 0; i < n; i++) { feet.push({ x: (r() - 0.5) * 3, y: (r() - 0.5) * 3 }); boxes.push({ x: 0.3 + r() * 1.2, y: 0.5 + r() * 2.5, z: trial % 5 === 0 ? 1 : r() }); }
+    const exact = S.boxes_union(feet, boxes, n);
+    // The reference: a fine grid of the boxes' region, each point's cover 1 - the product of what each box leaves open.
+    const grid = 500, x0 = Math.min(...feet.map((f, i) => f.x - boxes[i].x)), x1 = Math.max(...feet.map((f, i) => f.x + boxes[i].x)), y0 = Math.min(...feet.map((f, i) => f.y - boxes[i].y)), y1 = Math.max(...feet.map(f => f.y));
+    const sx = (x1 - x0) / grid, sy = (y1 - y0) / grid;
+    let sampled = 0, area = 0;
+    for (let v = 0; v < grid; v++) for (let u = 0; u < grid; u++) {
+      const px = x0 + (u + 0.5) * sx, py = y0 + (v + 0.5) * sy;
+      let open = 1, inside = false;
+      for (let i = 0; i < n; i++) if (Math.abs(px - feet[i].x) <= boxes[i].x && py - feet[i].y >= -boxes[i].y && py - feet[i].y <= 0) { open *= 1 - boxes[i].z; inside = true; }
+      sampled += (1 - open) * sx * sy; if (inside) area += sx * sy;
+    }
+    assert.ok(exact >= -1e-9 && exact <= 1.01 * area + 1e-6, `trial ${trial}: ${exact} in 0..${area}`);
+    assert.ok(Math.abs(exact - sampled) <= 0.01 * Math.max(area, 1), `trial ${trial}: ${exact} against ${sampled}`);
   }
 });
