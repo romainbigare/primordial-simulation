@@ -1,0 +1,32 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+shot 0_start settled after ms -1 {"year":0,"epoch":2,"pending":1,"fading":false,"unsettled":["first picture"],"gear":0,"playing":false,"frames":27}
+real 5 {"year":0,"epoch":2,"shown":1,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 10 {"year":0,"epoch":2,"shown":1,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 15 {"year":0.083,"epoch":3,"shown":2,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 20 {"year":0.083,"epoch":3,"shown":2,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 25 {"year":0.167,"epoch":4,"shown":3,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 30 {"year":0.167,"epoch":4,"shown":3,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 35 {"year":0.25,"epoch":5,"shown":4,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 40 {"year":0.25,"epoch":5,"shown":4,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 45 {"year":0.333,"epoch":6,"shown":5,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 50 {"year":0.333,"epoch":6,"shown":5,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 55 {"year":0.417,"epoch":7,"shown":6,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 60 {"year":0.417,"epoch":7,"shown":6,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 65 {"year":0.5,"epoch":8,"shown":7,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 70 {"year":0.5,"epoch":8,"shown":7,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 75 {"year":0.583,"epoch":9,"shown":8,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 80 {"year":0.583,"epoch":9,"shown":8,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 85 {"year":0.667,"epoch":10,"shown":9,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 90 {"year":0.667,"epoch":10,"shown":9,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 95 {"year":0.75,"epoch":11,"shown":10,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+real 100 {"year":0.75,"epoch":11,"shown":10,"fading":false,"unsettled":[],"gear":0,"playing":true,"frames":27}
+shot 1_real_after_100s settled after ms 760 {"year":0.75,"epoch":11,"shown":10,"fading":false,"unsettled":[],"gear":0,"playing":false,"frames":27}
+shot 2_rewound settled after ms 1020 {"year":0,"epoch":12,"shown":11,"fading":false,"unsettled":[],"gear":0,"playing":false,"frames":27}
+switched to fast {"year":0,"epoch":12,"shown":11,"fading":false,"unsettled":[],"gear":1,"playing":false,"frames":27} epoch before 12
+fast: epoch 12 at year 0 shown 11 pending undefined
+fast: epoch 13 at year 1 shown 11 pending 22
+fast: epoch 14 at year 2 shown 11 pending 34
+fast: epoch 16 at year 4 shown 11 pending 37
+fast ended {"year":4,"epoch":16,"shown":11,"pending":37,"fading":false,"unsettled":["version pending","job in flight","plate drawing"],"gear":1,"playing":false,"frames":27}
+shot 3_fast_end settled after ms 762 {"year":4,"epoch":16,"shown":37,"fading":false,"unsettled":[],"gear":1,"playing":false,"frames":27}
+errors []
