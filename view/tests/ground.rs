@@ -4,9 +4,6 @@
 use pcore::Config;
 use view::{unhalf, Ground, GUTTER, TILE};
 
-/// The finest texels, m, the tests' tiles lay a channel's line with (a value the page hands over, web/src/tree-tiles.ts `lineTexelM`).
-const LINE_TEXEL: f64 = 7.8125;
-
 /// Texels along a side of a tile with its gutter.
 const SIDE: usize = TILE + 2 * GUTTER;
 
@@ -20,16 +17,19 @@ fn ground() -> (Ground, std::ops::RangeInclusive<u8>) {
     let cfg = Config::default();
     let (map, terrain) = worldgen::terrain::island_ground(SEED, (SIDE_SQUARES, SIDE_SQUARES), pcore::space::terrain::Shape::One, &cfg.phys);
     let depths = view::depths(&map);
-    (Ground::new(SEED, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity, LINE_TEXEL), depths)
+    (Ground::new(SEED, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity), depths)
 }
 
 /// The samples about a pond in which its shore is drawn smooth (`view/src/ground/shore.rs`: the nearest pond within 2,
 /// and the spline through the samples reaches 2 more).
 const SHORE_SAMPLES: i64 = 4;
 
-/// The numbers of a texel of a tile's first plane, and of its second.
+/// The numbers of a texel of a tile's first plane, and of its second (code, pond, place along, calm distance).
 const TEXEL: usize = 4;
 const SECOND: usize = 4;
+/// The numbers of a texel in a tile's third plane, and where the pieces of line begin (the places of the texels, then the list).
+const THIRD: usize = 2;
+const PIECES: usize = SIDE * SIDE * (TEXEL + SECOND + THIRD);
 
 /// The texel at column `x` and row `y` of tile `t`, counted from its own corner (inside the gutter): its height, m (the
 /// sum of its first two numbers), and its other numbers.
@@ -182,7 +182,7 @@ fn every_tile_agrees_on_where_a_pond_is() {
 fn a_rebuilt_ground_draws_as_one_made_anew() {
     let mut w = worldgen::testkit::squares(1, 16, 16);
     (0..14).for_each(|_| pcore::step(&mut w));
-    let mut ground = Ground::of(&w, LINE_TEXEL);
+    let mut ground = Ground::of(&w);
     let depths = view::depths(&w.map);
     let (middle, finest) = ((depths.start() + depths.end()) / 2, *depths.end());
     // The tiles of a depth over a window of `most` a side from the map's north-west corner.
@@ -194,7 +194,7 @@ fn a_rebuilt_ground_draws_as_one_made_anew() {
     let before: Vec<Vec<u16>> = all.iter().map(|&(d, x, y)| ground.tile(d, x, y)).collect();
     pcore::flow::build::build(&mut w);
     let changed = ground.rebuild(w.terrain_samples());
-    let fresh = Ground::of(&w, LINE_TEXEL);
+    let fresh = Ground::of(&w);
     let check = |ground: &Ground, before: &[Vec<u16>], changed: &[bool], fresh: &Ground| {
         for (t, &(d, x, y)) in all.iter().enumerate() {
             let (now, made) = (ground.tile(d, x, y), fresh.tile(d, x, y));
@@ -215,13 +215,8 @@ fn a_rebuilt_ground_draws_as_one_made_anew() {
     let s = std::sync::Arc::new(s);
     let changed = ground.rebuild(s.clone());
     assert!(changed.iter().any(|&c| !c), "a sample raised alone leaves some squares as they were");
-    let fresh = Ground::on(
-        w.terrain.seed,
-        (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)),
-        (&w.cfg.phys, w.cfg.gravity),
-        s,
-        LINE_TEXEL,
-    );
+    let fresh =
+        Ground::on(w.terrain.seed, (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)), (&w.cfg.phys, w.cfg.gravity), s);
     check(&ground, &before, &changed, &fresh);
 }
 
@@ -233,11 +228,11 @@ fn a_ground_of_squares_rebuilt_from_a_world_draws_as_the_world() {
     let mut w = worldgen::testkit::one_rise(1, 16, 16);
     let (map, terrain) = worldgen::terrain::island_ground(1, (16, 16), pcore::space::terrain::Shape::One, &w.cfg.phys);
     assert!(map.leaves().len() > w.map.leaves().len(), "the world's cells are coarser than its squares");
-    let mut ground = Ground::new(1, map, terrain, (w.cfg.lat_south, w.cfg.lat_north), &w.cfg.phys, w.cfg.gravity, LINE_TEXEL);
+    let mut ground = Ground::new(1, map, terrain, (w.cfg.lat_south, w.cfg.lat_north), &w.cfg.phys, w.cfg.gravity);
     pcore::step(&mut w);
     pcore::flow::build::build(&mut w);
     ground.rebuild_from(&Ground::relief_bytes(&w)).expect("the relief is read");
-    let (made, finest) = (Ground::of(&w, LINE_TEXEL), *view::depths(&w.map).end());
+    let (made, finest) = (Ground::of(&w), *view::depths(&w.map).end());
     assert!((0..2).all(|t| ground.tile(finest, t, t) == made.tile(finest, t, t)), "drawn as the world's ground");
 }
 
@@ -249,11 +244,113 @@ fn a_ground_made_from_parts_draws_as_the_world() {
     let mut w = worldgen::testkit::squares(1, 16, 16);
     (0..14).for_each(|_| pcore::step(&mut w));
     pcore::flow::build::build(&mut w);
-    let (made, parts) = (Ground::of(&w, LINE_TEXEL), Ground::from_parts(&Ground::parts_bytes(&w), LINE_TEXEL).expect("the parts are read"));
+    let (made, parts) = (Ground::of(&w), Ground::from_parts(&Ground::parts_bytes(&w)).expect("the parts are read"));
     let depths = view::depths(&w.map);
     let colours = [[0.5; 3]];
     assert!(made.rock(&colours) == parts.rock(&colours), "the rock is drawn as the world's");
     for depth in [(depths.start() + depths.end()) / 2, *depths.end()] {
         assert!((0..2).all(|t| made.tile(depth, t, t) == parts.tile(depth, t, t)), "the tiles of depth {depth} are drawn as the world's");
     }
+}
+
+/// The channel's line at a point of a texel as the shell reads it (`land_tile.wgsl` `segment_sd`): of the four texels
+/// whose centres a point lies among, the least distance to the piece of line each stores, signed by the side.
+fn read_line(t: &[u16], texel_m: f64, p: [f64; 2], corner: [i64; 2], n: i64) -> Option<f64> {
+    let u = [p[0] / texel_m - 0.5, p[1] / texel_m - 0.5];
+    let first = |v: f64| if n % 2 == 1 { v.round() as i64 - n / 2 } else { v.floor() as i64 - (n - 2) / 2 };
+    // The point in texels from the tile's first texel, the gutter's, as the pieces are.
+    let at = [p[0] / texel_m - (corner[0] - GUTTER as i64) as f64, p[1] / texel_m - (corner[1] - GUTTER as i64) as f64];
+    let mut best: Option<f64> = None;
+    for (dx, dy) in (0..n).flat_map(|y| (0..n).map(move |x| (x, y))) {
+        let (cx, cy) = (first(u[0]) + dx - corner[0], first(u[1]) + dy - corner[1]);
+        if !(-(GUTTER as i64)..(TILE + GUTTER) as i64).contains(&cx) || !(-(GUTTER as i64)..(TILE + GUTTER) as i64).contains(&cy) {
+            continue;
+        }
+        let bits = t[PIECES + ((cy + GUTTER as i64) as usize) * SIDE + (cx + GUTTER as i64) as usize] as usize;
+        if bits == 0 {
+            continue;
+        }
+        let base = PIECES + SIDE * SIDE + 8 * (bits - 0x400);
+        let s: Vec<f64> = (0..4).map(|j| unhalf(t[base + 2 * j]) as f64 + unhalf(t[base + 2 * j + 1]) as f64).collect();
+        let (q, d) = ([at[0] - s[0], at[1] - s[1]], [s[2] - s[0], s[3] - s[1]]);
+        let len = d[0] * d[0] + d[1] * d[1];
+        let w = if len > 0.0 { ((q[0] * d[0] + q[1] * d[1]) / len).clamp(0.0, 1.0) } else { 0.0 };
+        let (rx, ry) = (q[0] - w * d[0], q[1] - w * d[1]);
+        let side = if d[0] * q[1] - d[1] * q[0] >= 0.0 { 1.0 } else { -1.0 };
+        let sd = side * rx.hypot(ry) * texel_m;
+        if best.is_none_or(|b| sd.abs() < b.abs()) {
+            best = Some(sd);
+        }
+    }
+    best
+}
+
+/// How far a point read from a tile of coarse texels is from the line, against the same point read from the finest tile
+/// (whose texels hold the distance to the one line at their own centres): at the ground a plant's decision reads (7.8 m
+/// texels) ninety-nine points in a hundred within the two tiles' tolerances (an eighth of a texel each, `lines::TOLERANCE_TEXELS`), the
+/// median exact, over the points within 6 m of the line. (The rest lie where a texel holds another channel's line: a tributary in
+/// the bed of the channel it joins, or the other strand of a tight bend.)
+#[test]
+fn a_coarse_tile_reads_the_one_line_as_the_finest_does() {
+    let (g, depths) = ground();
+    let cfg = Config::default();
+    let (map, _) = worldgen::terrain::island_ground(SEED, (SIDE_SQUARES, SIDE_SQUARES), pcore::space::terrain::Shape::One, &cfg.phys);
+    let (fine_depth, steps) = (*depths.end(), 3u8);
+    let coarse_depth = fine_depth - steps;
+    let (fine_m, coarse_m) = (map.length(fine_depth), map.length(coarse_depth));
+    let ratio = 1i64 << steps;
+    let across = ((1i64 << (coarse_depth - map.square_depth())) * map.w as i64 + TILE as i64 - 1) / TILE as i64;
+    let (tx, ty) = (across / 2, across / 2);
+    let coarse = g.tile(coarse_depth, tx, ty);
+    let mut fines = std::collections::HashMap::new();
+    let mut errs = Vec::new();
+    let mut inside = [(0usize, 0usize); 4];
+    for y in (0..TILE).step_by(2) {
+        for x in (0..TILE).step_by(2) {
+            if at(&coarse, x, y, 3).abs() as f64 > coarse_m || errs.len() > 4000 {
+                continue;
+            }
+            for k in (0..ratio * ratio).step_by(9) {
+                let (gx, gy) = ((tx * TILE as i64 + x as i64) * ratio + k % ratio, (ty * TILE as i64 + y as i64) * ratio + k / ratio);
+                let key = (gx.div_euclid(TILE as i64), gy.div_euclid(TILE as i64));
+                let tile = fines.entry(key).or_insert_with(|| g.tile(fine_depth, key.0, key.1));
+                let exact = at(tile, gx.rem_euclid(TILE as i64) as usize, gy.rem_euclid(TILE as i64) as usize, 3) as f64;
+                let p = [(gx as f64 + 0.5) * fine_m, (gy as f64 + 0.5) * fine_m];
+                if let Some(read) = read_line(&coarse, coarse_m, p, [tx * TILE as i64, ty * TILE as i64], 2).filter(|_| exact.abs() < 6.0) {
+                    errs.push(read.abs() - exact.abs());
+                    for (i, w) in [0.5, 1.0, 2.0, 4.0].into_iter().enumerate() {
+                        if exact.abs() < w {
+                            inside[i].0 += 1;
+                            inside[i].1 += (read.abs() >= w) as usize;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let bound = (coarse_m + fine_m) / 8.0;
+    let (far_in, far_out) = (errs.iter().filter(|e| **e > bound).count(), errs.iter().filter(|e| **e < -bound).count());
+    eprintln!("beyond the lines' tolerance {bound:.2} m: {far_out} read nearer, {far_in} read farther of {}", errs.len());
+    errs.sort_by(|a, b| a.total_cmp(b));
+    let q = |f: f64| errs[((errs.len() - 1) as f64 * f) as usize];
+    eprintln!(
+        "{} points, error quantiles 0, 1, 5, 50, 95, 99, 100 %: {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} m",
+        errs.len(),
+        q(0.0),
+        q(0.01),
+        q(0.05),
+        q(0.5),
+        q(0.95),
+        q(0.99),
+        q(1.0)
+    );
+    eprintln!("points inside a channel of half width 0.5, 1, 2, 4 m (fine tile) that read outside it: {inside:?}");
+    assert!(errs.len() > 1000, "{} points read", errs.len());
+    assert!(
+        q(0.5).abs() < 0.01 && q(0.95) < bound && q(0.99) < bound && (far_in + far_out) * 100 < errs.len(),
+        "{} m at the 95th, {} m at the 99th of {} points, {far_out} + {far_in} beyond {bound} m",
+        q(0.95),
+        q(0.99),
+        errs.len()
+    );
 }

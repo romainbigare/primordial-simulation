@@ -2,7 +2,7 @@
 //! a channel's line runs on unbroken from sample to sample, and its bends stay in their belt.
 
 use super::super::bends::{Bends, Reaches, BEND_MOST};
-use super::super::lines::{held, kept_points, LINE_DEVIATION_TEXELS};
+use super::super::lines::{held, kept_points, LineBook};
 use super::super::stems::points;
 use super::{code, most_drained, to_segment, Channels, Law, Window, NO_CHANNEL_M, STEP_MOST};
 use pcore::space::network::NONE;
@@ -23,15 +23,22 @@ fn reaches<'a>(s: &'a Samples, at: &'a [[f64; 2]], metres: f64, law: Law) -> Rea
     Reaches { seed: 1, s, at, law, metres }
 }
 
-/// The finest texels, m, the tests' tiles lay a line with: the coarsest ground a plant reads on a 32-square map at the touch screen's ground step.
-const LINE_TEXEL: f64 = 7.8125;
+/// The depth of the tiles whose texels are `LINE_TEXEL_M` m, the finest, for samples of `metres`; and the depth `steps` doublings of the
+/// texel coarser.
+fn finest(metres: f64) -> u8 {
+    SAMPLE_DEPTH + metres.log2().round() as u8
+}
+
+/// The numbers of a texel in a tile's second plane.
+const SECOND: usize = 4;
 
 /// Texels this many samples a side: fine enough to draw the bends of the larger channels.
 const TEXEL_SAMPLES: f64 = 1.0 / 128.0;
 
 /// Each texel a tile holds a channel's line in names the sample whose line it holds the distance to: the distance
 /// from the texel's centre to that sample's own line is the texel's (so the discharge a shell reads there is the
-/// channel's own), and the sample comes back from the texel's step as a shell finds it.
+/// channel's own), and the sample comes back from the texel's step as a shell finds it. A channel has one line: the
+/// tiles of every texel, a fine one and coarser ones, measure their texels against the same polyline.
 #[test]
 fn a_texel_names_the_channel_it_measures() {
     let (s, metres, law) = island();
@@ -39,26 +46,28 @@ fn a_texel_names_the_channel_it_measures() {
     let r = reaches(&s, &at, metres, law);
     let bends = Bends::new(&r);
     let none = vec![false; s.up.len()];
-    let ch = Channels::new(r, &bends, &none, most_drained(&s), LINE_TEXEL);
-    let k = TEXEL_SAMPLES;
+    let lines = LineBook::default();
     // A window about the sample the most drains through, its outlet's river.
     let most = (0..s.up.len()).filter(|&q| s.to[q] != NONE).max_by(|&a, &b| s.up[a].total_cmp(&s.up[b])).expect("a river");
-    let [x0, y0] = [((most % s.across) as f64 / k) as i64 - 64, ((most / s.across) as f64 / k) as i64 - 64];
-    let f = ch.field(Window { x0, y0, wide: 128, high: 128, k });
     let mut named = 0;
-    for (i, &q) in f.sample.iter().enumerate().filter(|p| *p.1 != NONE && f.dist[p.0].abs() < NO_CHANNEL_M) {
-        let texel = [x0 + (i % 128) as i64, y0 + (i / 128) as i64];
-        let at = [(texel[0] as f64 + 0.5) * k, (texel[1] as f64 + 0.5) * k];
-        let pts = ch.line(q as usize, ch.line_texel(k * metres)).expect("a channel").0.line;
-        let own = pts.windows(2).map(|w| to_segment(at, w[0].p, w[1].p).1.sqrt()).fold(f64::INFINITY, f64::min) * metres;
-        assert!((f.dist[i].abs() - own).abs() < 1e-9, "texel {texel:?}: {} m against {own} m to its own sample's line", f.dist[i]);
-        let c = code(&s, texel, k, q) as i64 - 1;
-        let side = 2 * STEP_MOST + 1;
-        let back = |t: i64, step: i64| ((t as f64 + 0.5) * k).floor() as i64 + step - STEP_MOST;
-        assert_eq!((back(texel[1], c / side) * s.across as i64 + back(texel[0], c % side)) as u32, q, "texel {texel:?}");
-        named += 1;
+    for k in [TEXEL_SAMPLES, 8.0 * TEXEL_SAMPLES, 64.0 * TEXEL_SAMPLES] {
+        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), SAMPLE_DEPTH + (1.0 / k).log2().round() as u8, finest(metres));
+        let [x0, y0] = [((most % s.across) as f64 / k) as i64 - 64, ((most / s.across) as f64 / k) as i64 - 64];
+        let f = ch.field(Window { x0, y0, wide: 128, high: 128, k });
+        for (i, &q) in f.sample.iter().enumerate().filter(|p| *p.1 != NONE && f.dist[p.0].abs() < NO_CHANNEL_M) {
+            let texel = [x0 + (i % 128) as i64, y0 + (i / 128) as i64];
+            let at = [(texel[0] as f64 + 0.5) * k, (texel[1] as f64 + 0.5) * k];
+            let pts = &ch.line(q as usize).expect("a channel").0.line;
+            let own = pts.windows(2).map(|w| to_segment(at, w[0].p, w[1].p).1.sqrt()).fold(f64::INFINITY, f64::min) * metres;
+            assert!((f.dist[i].abs() - own).abs() < 1e-9, "texel {texel:?}: {} m against {own} m to its own sample's line", f.dist[i]);
+            let c = code(&s, texel, k, q) as i64 - 1;
+            let side = 2 * STEP_MOST + 1;
+            let back = |t: i64, step: i64| ((t as f64 + 0.5) * k).floor() as i64 + step - STEP_MOST;
+            assert_eq!((back(texel[1], c / side) * s.across as i64 + back(texel[0], c % side)) as u32, q, "texel {texel:?}");
+            named += 1;
+        }
     }
-    assert!(named > 100, "{named} texels hold a channel");
+    assert!(named > 300, "{named} texels hold a channel");
 }
 
 /// Where a sample is the main one upstream of the next, its line ends where the next one's begins, its bends and all,
@@ -71,11 +80,11 @@ fn a_channels_line_runs_on_from_sample_to_sample() {
     let r = reaches(&s, &at, metres, law);
     let bends = Bends::new(&r);
     let none = vec![false; s.up.len()];
-    let ch = Channels::new(r, &bends, &none, most_drained(&s), LINE_TEXEL);
-    let texel = TEXEL_SAMPLES * metres;
+    let lines = LineBook::default();
+    let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), finest(metres), finest(metres));
     let (mut joints, mut bent) = (0, 0);
     for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32) {
-        let (own, next) = (ch.piece(k, texel).expect("a channel").line, ch.piece(s.to[k] as usize, texel).expect("a channel").line);
+        let (own, next) = (ch.piece(k).expect("a channel").line, ch.piece(s.to[k] as usize).expect("a channel").line);
         let (a, b) = (own[own.len() - 1], next[0]);
         let gap = (a.p[0] - b.p[0]).hypot(a.p[1] - b.p[1]) * metres;
         assert!(gap < 1e-6, "sample {k}: a gap of {gap} m to the next");
@@ -116,33 +125,49 @@ fn a_line_keeps_the_points_that_shape_it() {
     }
 }
 
-/// A channel's line as a tile draws it lies within `LINE_DEVIATION_TEXELS` of a texel of the line found (`Channels::piece`), over the island's channels, and has fewer points.
+/// A channel's line as a tile of texels of `t` m draws it lies within its tolerance (`Channels::tolerance`, an eighth of `t`) of the line laid at the
+/// finest texels, both ways (every point of either lies that near the other), over the island's channels, from the finest tile to
+/// one of 64 times the texels, and has fewer points: the bends a piece leaves out swing within their share of it (`Channels::piece`), the points
+/// left out lie within the rest (`Drawn::simplified`).
 #[test]
-fn a_line_as_drawn_departs_from_the_line_found_by_a_quarter_texel_at_most() {
+fn a_line_as_drawn_lies_within_the_tolerance_of_the_line_at_the_finest_texels() {
     let (s, metres, law) = island();
     let at = points(&s, &super::super::shore::Shore::new(&s)).0;
     let r = reaches(&s, &at, metres, law);
     let bends = Bends::new(&r);
     let none = vec![false; s.up.len()];
-    let ch = Channels::new(r, &bends, &none, most_drained(&s), LINE_TEXEL);
-    let texel = TEXEL_SAMPLES * metres;
-    let tolerance = LINE_DEVIATION_TEXELS * TEXEL_SAMPLES;
+    let fine = finest(metres);
+    let book = LineBook::default();
+    let reference = Channels::new(r, &bends, &none, &book, most_drained(&s), fine, fine);
+    let off = |p: &[f64; 2], line: &[[f64; 2]]| line.windows(2).map(|w| to_segment(*p, w[0], w[1]).1.sqrt()).fold(f64::INFINITY, f64::min);
+    let points = |d: &super::super::lines::Drawn| [d.line.iter().map(|v| v.p).collect::<Vec<_>>(), d.calm.clone()];
     let (mut found, mut drawn, mut worst) = (0, 0, 0f64);
-    // (A channel that runs on into the next one's is drawn as its own piece alone.)
-    for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32).step_by(7) {
-        let (dense, line) = (ch.piece(k, texel).expect("a channel"), ch.line(k, texel).expect("a channel").0);
-        for (was, now) in [
-            (dense.line.iter().map(|v| v.p).collect::<Vec<_>>(), line.line.iter().map(|v| v.p).collect::<Vec<_>>()),
-            (dense.calm.clone(), line.calm.clone()),
-        ] {
-            for p in &was {
-                worst = worst.max(now.windows(2).map(|w| to_segment(*p, w[0], w[1]).1.sqrt()).fold(f64::INFINITY, f64::min));
+    for depth in (fine - 6..=fine).step_by(2) {
+        let lines = LineBook::default();
+        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), depth, fine);
+        // (The tolerance of the line at the finest texels is the reference's own.)
+        let tolerance = (ch.tolerance() + reference.tolerance()) / metres;
+        let mut worst_here = 0f64;
+        // (A channel that runs on into the next one's is drawn as its own piece alone.)
+        for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32).step_by(7) {
+            let (was, now) = (reference.line(k).expect("a channel").0, ch.line(k).expect("a channel").0);
+            for (was, now) in points(&was).into_iter().zip(points(&now)) {
+                for p in &was {
+                    worst_here = worst_here.max(off(p, &now));
+                }
+                for p in &now {
+                    worst_here = worst_here.max(off(p, &was));
+                }
+                if depth == fine - 6 {
+                    (found, drawn) = (found + was.len(), drawn + now.len());
+                }
             }
-            (found, drawn) = (found + was.len(), drawn + now.len());
         }
+        assert!(worst_here <= tolerance, "tiles of depth {depth}: a point lies {worst_here} samples from the other line, over {tolerance}");
+        worst = worst.max(worst_here * metres);
     }
-    assert!(worst <= tolerance + 1e-12, "a point of the line found lies {worst} samples from the line drawn, over {tolerance}");
-    assert!(drawn * 2 < found, "{drawn} points drawn of {found} found");
+    assert!(worst > 0.0, "the lines differ");
+    assert!(drawn * 4 < found, "{drawn} points drawn of {found} at the finest texels");
 }
 
 /// The shore drawn smooth (`shore`) moves the line where the samples' ground crosses its level, not the area under it:
@@ -210,7 +235,7 @@ fn a_ground_made_again_is_the_ground_made_anew() {
         told.is_some()
     };
     stroke(&mut w, 20.0);
-    let (mut again, mut table) = (super::super::Ground::of(&w, LINE_TEXEL), crate::Table::new(&w));
+    let (mut again, mut table) = (super::super::Ground::of(&w), crate::Table::new(&w));
     assert!(stroke(&mut w, -10.0), "the second stroke's relief is told before it settles");
     table.update(&w);
     assert!(
@@ -220,7 +245,7 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     again.rebuild_from(&super::super::Ground::relief_bytes(&w)).expect("the relief");
     // (A shell hands the levels of the world's ponds after each build, as the table holds them.)
     again.stand(&crate::table::drawn_levels(&w).expect("the world's liquid"));
-    let anew = super::super::Ground::of(&w, LINE_TEXEL);
+    let anew = super::super::Ground::of(&w);
     let colours = vec![[0.5; 3]; w.terrain.makes.len()];
     assert!(again.at == anew.at && again.raw == anew.raw && again.shore.dry() == anew.shore.dry(), "the points and the shore");
     assert!(again.rock(&colours) == anew.rock(&colours), "the rock and the texture");
@@ -245,7 +270,6 @@ fn a_dry_pond_draws_no_shore() {
             (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)),
             (&w.cfg.phys, w.cfg.gravity),
             s.clone(),
-            LINE_TEXEL,
         )
     };
     let (full, mut g) = (make(), make());
@@ -263,7 +287,7 @@ fn a_dry_pond_draws_no_shore() {
     for &(tx, ty) in &tiles {
         let t = g.tile(depth, tx, ty);
         assert!(
-            (0..side * side).all(|i| super::super::unhalf(t[4 * side * side + 4 * i + 1]) as usize != q + 1),
+            (0..side * side).all(|i| super::super::unhalf(t[4 * side * side + SECOND * i + 1]) as usize != q + 1),
             "tile {tx}, {ty} names the dry pond"
         );
     }

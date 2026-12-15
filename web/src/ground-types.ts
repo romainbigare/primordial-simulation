@@ -2,10 +2,10 @@
 // numbers they share, and where a tile lies (its squares, its key).
 
 /** The tiles of the ground as the core makes them (wasm/src/frames.rs `meta`): texels a side inside the gutter, texels of
- * the gutter along each edge, the depths from the coarsest to the finest, the most steps along each axis by which a
+ * the gutter along each edge, the rows of the list of pieces of line a tile holds, the depths from the coarsest to the finest, the most steps along each axis by which a
  * texel names its channel's sample, the length its place along its channel is kept modulo, m, numbers of a row of the
  * cells' table (of a cell, of a kind, of its patches' places and of their dead walls), and the reflectance of the walls the cover builds. */
-export interface TileMeta { size: number; gutter: number; depths: [number, number]; step_most: number; along_wrap: number; row: number; kind_row: number; place_row: number; dead_row: number; walls: [number, number, number] }
+export interface TileMeta { size: number; gutter: number; list_rows: number; depths: [number, number]; step_most: number; along_wrap: number; row: number; kind_row: number; place_row: number; dead_row: number; walls: [number, number, number] }
 /** Whose ground the tiles are of: a new island's, made from its seed, size, band of latitudes (south, north) and
  * whether its large shape is drawn from the seed (wasm/src/ground.rs `ground`); or a saved world's, the parts its ground
  * is made of (`ground_of_parts`, from the world's worker, `ground_parts`: the relief, terrain, map and laws, not the world). */
@@ -14,14 +14,20 @@ export type GroundOf = { seed: number; size: number; band: [number, number]; dra
 export interface MapOf { w: number; h: number; cell_m: number; square_depth: number }
 
 /** Tiles kept on the GPU at most: a view touches at most `VIEW_TILES` at its depth and a quarter as many at the one
- * above, and the coarsest; the rest is room for a pan. Each takes 1.1 MB on the card (16 bytes a texel), so 56 take
- * 61 MB. */
+ * above, and the coarsest; the rest is room for a pan. Each takes about 1.5 MB on the card (`pieceRows`: 22 bytes a texel of
+ * the ground's planes and about 6 under them for the pieces of its lines), so 56 take about 91 MB. */
 export const MOST_TILES = 56;
 /** Of a tile, 16-bit floats a texel: the first plane four (the height as two, the wetness index, the signed distance to
  * its channel's line), the second four (that channel's sample, as its step from the texel's own, and one more than the
  * pond the texel lies in; 0: none; how far along its channel's line the texel lies, and its distance to that channel's line without its bends),
- * the third two (the sample of the nearest line of another channel, as the second's, and the distance to it). */
+ * the third two (the sample of the nearest line of another channel, as the second's, and the distance to it); then the pieces of line the
+ * first plane's distances are to (view/src/ground/segment.rs): whole rows of the areas' texture under the second plane. */
 export const PLANE_A = 4, PLANE_B = 4, PLANE_C = 2;
+
+/** The rows the pieces of line may take under a tile's second plane in the areas' texture, `side` texels a row: the places of the texels
+ * (four to a texel) and the list's `listRows`; and the rows of them a tile of `halves` 16-bit floats holds (as many as it needs). */
+export const pieceRows = (side: number, listRows: number) => side / 4 + listRows;
+export const piecesHeld = (halves: number, side: number) => (halves - (PLANE_A + PLANE_B + PLANE_C) * side * side) / (4 * side);
 
 /** The walk's own tiles (`navTile`, walk-nav.ts) are of the depth this many above a square's: texels of a square's side over
  * 2 to this power (8 m for a 2 km square), the one depth, whatever the view is drawn at, so a body's way never depends on

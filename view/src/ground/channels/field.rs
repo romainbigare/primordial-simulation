@@ -1,7 +1,8 @@
 //! A window of texels and what is found of each: its channel, its distance and its place along it.
 
 use crate::ground::bends::{Bends, Reaches};
-use crate::ground::lines::{Drawn, Join};
+use crate::ground::lines::{Drawn, Join, LineBook};
+use std::sync::Arc;
 
 /// A window of texels: from column `x0` and row `y0`, `wide` x `high` of them, each `k` samples a side.
 #[derive(Clone, Copy)]
@@ -27,7 +28,8 @@ impl Window {
 }
 
 /// The field of the channels over a window of texels (`Channels::field`): of each texel its channel's sample (`NONE`
-/// for none), the distance to that channel's line, m, signed by the side (`NO_CHANNEL_M` for none), of the line's
+/// for none), the distance to that channel's line, m, signed by the side (`NO_CHANNEL_M` for none), the piece of the line
+/// that distance is to (its two points, samples), of the line's
 /// nearest point how far along the channel it lies, m, and the signed distance to the nearest channel's line without
 /// its bends, m (`NO_CHANNEL_M` for none); the valleys about the lines (`valley`): the sum of their weights at the
 /// texel and of their floors' heights so weighted, m; and the deepest mouth of the lines that reach it
@@ -39,6 +41,7 @@ impl Window {
 /// each knows the other's water.
 pub(in crate::ground) struct Field {
     pub dist: Vec<f64>,
+    pub seg: Vec<[[f64; 2]; 2]>,
     pub sample: Vec<u32>,
     pub along: Vec<f64>,
     pub calm: Vec<f64>,
@@ -60,16 +63,16 @@ impl Field {
 
 /// The channels of a map (`bends::Reaches`) and how each one's piece starts (`bends::Bends`), the samples whose line
 /// carries its wetness index (`wetness::strips`); the channel's reach per m² drained to the power b, and the
-/// largest drained area; and the finest texels, m, a tile lays a line with (`line_texel`).
+/// largest drained area, the book of their lines (`LineBook`), the depth of the tiles that read them, and the finest depth there is (`Channels::tolerance`).
 pub(in crate::ground) struct Channels<'a> {
     pub r: Reaches<'a>,
     pub bends: &'a Bends,
     pub(super) strips: &'a [bool],
+    pub(in crate::ground) lines: &'a LineBook,
     pub(super) cap: f64,
     pub(super) most: f64,
-    /// A tile lays each channel's line as if its texels were no finer than this, m: the page hands it over, the coarsest
-    /// ground a plant's decision reads, so the water and every plant read one line at every zoom (`line_texel`).
-    pub(super) line_texel: f64,
+    pub(in crate::ground) depth: u8,
+    pub(in crate::ground) finest: u8,
 }
 
 /// A line near a window of texels: its sample, the line as drawn, where it joins the next sample's, what its
@@ -78,7 +81,7 @@ pub(in crate::ground) struct Channels<'a> {
 /// drawn on these texels at all (a line near only for its wetness index is not).
 pub(in crate::ground) struct Near {
     pub q: usize,
-    pub drawn: Drawn,
+    pub drawn: Arc<Drawn>,
     pub(super) join: Option<Join>,
     pub(super) scale: f64,
     pub(super) reach: f64,

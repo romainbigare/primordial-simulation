@@ -18,6 +18,7 @@ mod lines;
 mod mend;
 mod rebuild;
 mod rock;
+mod segment;
 mod shore;
 mod stems;
 mod valley;
@@ -27,6 +28,7 @@ mod wetness;
 pub use bends::{FLOOD, STATION_EXP};
 pub use channels::{held_flow, Law, ALONG_WRAP_M, LINE_GROW, LINE_MOST, LINE_PX, SHOW_M, STEP_MOST, TYPICAL_RUNOFF};
 pub use half::{half, unhalf};
+pub use segment::LIST_ROWS;
 pub use valley::{VALLEY_FROM, VALLEY_M};
 
 use pcore::space::network::NONE;
@@ -127,17 +129,16 @@ pub struct Ground {
     rock_rows: (usize, usize),
     phys: Physics,
     gravity: f64,
-    line_texel: f64,
+    lines: lines::LineBook,
 }
 
 impl Ground {
     /// The ground of `terrain` on the island `map` for `seed`, its rows between latitudes `lat`, under the laws `phys`
     /// at gravity `gravity`: its channels sized by them (`Law`), and its samples' texture (`pcore::soil::textures`). Its
-    /// tiles lay each channel's line with texels no finer than `line_texel` m (`channels::Channels`): the page hands the
-    /// coarsest ground a plant's decision reads (web/src/tree-tiles.ts `lineTexelM`).
-    pub fn new(seed: u64, map: Square, terrain: Terrain, lat: (f64, f64), phys: &Physics, gravity: f64, line_texel: f64) -> Ground {
+    /// tiles all measure one line for each channel (`lines::LINE_TEXEL_M`).
+    pub fn new(seed: u64, map: Square, terrain: Terrain, lat: (f64, f64), phys: &Physics, gravity: f64) -> Ground {
         let samples = terrain.samples(seed, &map, lat);
-        Ground::on(seed, (map, terrain, lat), (phys, gravity), samples, line_texel)
+        Ground::on(seed, (map, terrain, lat), (phys, gravity), samples)
     }
 
     /// The same on the terrain's samples `samples` (the seed's, or as a world built them: `Terrain::built`).
@@ -146,7 +147,6 @@ impl Ground {
         (map, terrain, lat): (Square, Terrain, (f64, f64)),
         (phys, gravity): (&Physics, f64),
         samples: Arc<Samples>,
-        line_texel: f64,
     ) -> Ground {
         let law = Law::of(phys);
         assert!(!map.wrap, "tiles of the ground are made for an island");
@@ -176,13 +176,13 @@ impl Ground {
             rock_rows,
             phys: *phys,
             gravity,
-            line_texel,
+            lines: lines::LineBook::default(),
         }
     }
 
     /// The ground of world `w`, on its samples as last built (`World::terrain_samples`), its ponds' liquid where it
     /// stands (`stand`).
-    pub fn of(w: &World, line_texel: f64) -> Ground {
+    pub fn of(w: &World) -> Ground {
         // (Its samples first, so the terrain it keeps holds them and how they were raised, `Terrain::built`.)
         let samples = w.terrain_samples();
         let mut g = Ground::on(
@@ -190,7 +190,6 @@ impl Ground {
             (w.map.clone(), w.terrain.clone(), (w.cfg.lat_south, w.cfg.lat_north)),
             (&w.cfg.phys, w.cfg.gravity),
             samples,
-            line_texel,
         );
         // (Its ponds' liquid where the world holds its state: a world just read holds none till its month's start.)
         if let Some(stood) = crate::table::drawn_levels(w) {
@@ -218,12 +217,12 @@ impl Ground {
     }
 
     /// The ground made of the parts `bytes` (`parts_bytes`): as `of` makes the world's, on the samples its relief built.
-    pub fn from_parts(bytes: &[u8], line_texel: f64) -> Result<Ground, String> {
+    pub fn from_parts(bytes: &[u8]) -> Result<Ground, String> {
         type Parts = (Relief, f64, Square, Terrain, (f64, f64), Physics, f64, Option<Vec<f64>>);
         let (relief, years, map, terrain, lat, phys, gravity, levels): Parts =
             bincode::deserialize(bytes).map_err(|e| format!("a ground's parts: {e}"))?;
         let samples = terrain.built(terrain.seed, &map, lat, &relief, years);
-        let mut g = Ground::on(terrain.seed, (map, terrain, lat), (&phys, gravity), samples, line_texel);
+        let mut g = Ground::on(terrain.seed, (map, terrain, lat), (&phys, gravity), samples);
         if let Some(stood) = levels {
             g.stand(&stood);
         }
@@ -307,6 +306,7 @@ impl Ground {
         let squares = rebuild::squares(&self.map, &new, &rebuild::readers(&new, &changed));
         self.most = channels::most_drained(&new);
         (self.samples, self.at, self.raw, self.shore, self.grain, self.strips, self.hill) = (new, at, raw, shore, grain, strips, hill);
+        self.lines.clear();
         squares
     }
 
@@ -326,11 +326,12 @@ impl Ground {
         let changed: Vec<bool> = (0..s.h.len()).map(|k| shore_moved[k] || was[k] != self.at[k]).collect();
         let reaches = bends::Reaches { seed: self.seed, s: &s, at: &self.at, law: self.law, metres: self.map.length(SAMPLE_DEPTH) };
         self.bends.update(&reaches, &rebuild::readers(&s, &rebuild::near(&s, &changed, rebuild::BENDS_READ)));
+        self.lines.clear();
         rebuild::squares(&self.map, &s, &rebuild::readers(&s, &changed))
     }
 
     /// The tile of `depth` at column `tx` and row `ty` of tiles, `TILE` + 2 `GUTTER` texels a side row by row from its
-    /// north-west corner, as 16-bit floats in two planes. The first, four a texel: the terrain's mean height over the
+    /// north-west corner, as 16-bit floats in four planes. The first, four a texel: the terrain's mean height over the
     /// texel, m, as the sum of two (the nearest 16-bit float to it, and what it lacks); the wetness index of the place
     /// (`wetness::field`); and the distance to the line of the channel it keeps, m, signed by the side
     /// (`channels::Field`; 60,000 where none reaches it). The second, four a texel: that channel's sample, as its
@@ -340,7 +341,8 @@ impl Ground {
     /// the nearest point of that channel's line, how far along the channel it lies, m, modulo `ALONG_WRAP_M`, and the
     /// distance to the nearest channel's line without its bends, m, signed by the side (60,000 where none reaches it).
     /// The third, two a texel: the sample of the nearest line of another channel (`channels::Field::other`), as the
-    /// second plane's, and the distance to it, m (60,000 for none). Texels off the map are those of its edge.
+    /// second plane's, and the distance to it, m (60,000 for none). The fourth, the pieces of the lines the first plane's distances are to
+    /// (`segment::pack`): the texels' places in a list, then the list, whole rows under the second plane's. Texels off the map are those of its edge.
     pub fn tile(&self, depth: u8, tx: i64, ty: i64) -> Vec<u16> {
         assert!(self.depths().contains(&depth), "a tile of a depth the ground is drawn at");
         let side = TILE + 2 * GUTTER;
@@ -353,13 +355,8 @@ impl Ground {
         let (wide, high) = ((win[2] - win[0] + 1) as usize, (win[3] - win[1] + 1) as usize);
         let heights = self.terrain.heights_on(&self.samples, &self.map, self.lat, win, depth);
         let k = 2f64.powi(SAMPLE_DEPTH as i32 - depth as i32);
-        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, self.most, self.line_texel).field(channels::Window {
-            x0: win[0],
-            y0: win[1],
-            wide,
-            high,
-            k,
-        });
+        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, &self.lines, self.most, depth, *self.depths().end())
+            .field(channels::Window { x0: win[0], y0: win[1], wide, high, k });
         let twi = wetness::field(&self.samples, &self.hill, depth, [win[0], win[1]], [wide, high], &near.bank);
         // The valleys about the channels drawn into the ground out of the ponds (`channels::Field::drawn`); near a pond
         // (`shore::Shore::beside`) a valley only lowers the ground, and never under the pond's level where the ground is
@@ -393,7 +390,7 @@ impl Ground {
         let at = |p: usize| {
             (clamp(x0 + (p % side) as i64, across) - win[0]) as usize + (clamp(y0 + (p / side) as i64, down) - win[1]) as usize * wide
         };
-        let mut out = Vec::with_capacity(10 * side * side);
+        let mut out = Vec::with_capacity(11 * side * side + 4 * side * segment::rows(side, 0));
         for i in (0..side * side).map(at) {
             let hi = half(heights[i] as f32);
             out.extend([hi, half((heights[i] - unhalf(hi) as f64) as f32), half(twi[i] as f32), half(near.dist[i] as f32)]);
@@ -413,6 +410,14 @@ impl Ground {
             let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
             out.extend([half(channels::code(&self.samples, texel, k, near.other[i]) as f32), half(near.other_dist[i] as f32)]);
         }
+        let held = (0..side * side).map(at).map(|i| {
+            if near.sample[i] == NONE || near.dist[i].abs() >= channels::NO_CHANNEL_M {
+                None
+            } else {
+                Some(near.seg[i])
+            }
+        });
+        out.extend(segment::pack(side, held, k, [x0, y0]));
         out
     }
 

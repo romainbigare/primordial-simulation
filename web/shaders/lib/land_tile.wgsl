@@ -24,11 +24,6 @@ fn ponds_of_texels(a4: array<vec4f, 4>, bilinear: vec4f) -> vec3f {
   return vec3f(high, dot(bilinear, wet), pond4[highest].y);
 }
 
-// A distance changes by at most the step taken (the distance to a set of lines is 1-Lipschitz), so the slope of a
-// distance has length 1 at most. Where one of the four texels about a point holds none (`NO_LINE_M` away), their blend
-// differs by far more than the texels' spacing, and the slope it gives is cut to that limit.
-fn lipschitz(slope: vec2f) -> vec2f { return slope / max(length(slope), 1.0); }
-
 // The place along the channel: the nearest texel's (`corner`), blended with those of the others that hold the same
 // stretch of the line (their places taken the short way round the length they are kept modulo).
 // (In a draw from afar (draw.wgsl `least_e`), where no bed's shape shows, `shaped` is false: the nearest texel's as it
@@ -75,6 +70,68 @@ fn blend_held(v: vec4f, held: vec4f, f: vec2f) -> vec3f {
   return vec3f(value, (dot(east, v) - value * dot(east, vec4f(1.0))) / all, (dot(south, v) - value * dot(south, vec4f(1.0))) / all);
 }
 
+// The distance of the point `p` (texels from the tile's first texel, the gutter's) to the piece `s` of a channel's line a texel holds
+// (its two points, in the same texels: view/src/ground/segment.rs): x the distance, texels, signed by the side of the piece the point
+// lies on as view/src/ground/channels/geometry.rs `to_segment` signs it (positive to the left of the piece from its first point to its
+// second), yz the direction from the line's nearest point to the point (the slope of the unsigned distance).
+fn segment_sd(s: vec4f, p: vec2f) -> vec3f {
+  let d = s.zw - s.xy;
+  let q = p - s.xy;
+  let len = dot(d, d);
+  let t = select(0.0, clamp(dot(q, d) / len, 0.0, 1.0), len > 0.0);
+  let r = q - t * d;
+  let dist = length(r);
+  let side = select(-1.0, 1.0, d.x * q.y - d.y * q.x >= 0.0);
+  return vec3f(side * dist, r / max(dist, 1e-6));
+}
+
+// The texel `n` of layer `layer`'s areas (the sample, the pond, the place along, the calm distance).
+fn area_at(n: vec2i, layer: i32) -> vec4f { return textureLoad(areas, n, layer, 0); }
+
+// The place in the tile's list of the piece of line the texel `n` of layer `layer` holds its distance to, 1 and up (0: none). Under the
+// areas' texels lie the places of the texels, four to a texel in the texels' order, each the bits of a normal 16-bit float, 0x0400 for
+// the first piece (a float read from the texture is a plain number, whose 32-bit bits hold the 16 of the half: the exponent less the
+// difference of the two biases, and the fraction shifted).
+fn piece_place(n: vec2i, layer: i32) -> u32 {
+  let side = i32(textureDimensions(areas).x);
+  let at = n.y * side + n.x;
+  let v = textureLoad(areas, vec2i((at / 4) % side, side + (at / 4) / side), layer, 0)[at % 4];
+  return select(0u, (bitcast<u32>(v) >> 13u) - (112u << 10u) - 0x3ffu, v > 0.0);
+}
+
+// The piece of line at place `place` (`piece_place`) of layer `layer`'s list, which lies under the places: two texels, its points' x, y
+// each the sum of two numbers. xyzw: the first point, then the second, in texels from the tile's first texel.
+fn piece_of(place: u32, layer: i32) -> vec4f {
+  let side = i32(textureDimensions(areas).x);
+  let at = side * side / 4 + 2 * i32(place - 1u);
+  let first = vec2i(at % side, side + at / side);
+  let a = textureLoad(areas, first, layer, 0);
+  let b = textureLoad(areas, first + vec2i(1, 0), layer, 0);
+  return vec4f(a.x + a.y, a.z + a.w, b.x + b.y, b.z + b.w);
+}
+
+// The signed distance at the point `pt` (texels from the tile's first texel; its texel `f` past the first of the four texels `at4`, `texel` m
+// wide) to the channel's line, the least of its distances to the pieces of line the `held` texels (`same_line_of`) hold, m, and the
+// direction from the nearest point (the unsigned distance's slope): the one line the tile holds, as near as the pieces it stores show it
+// at the point itself, whatever the texels' size. Each piece is part of the line, so the point is never read nearer to the line than it
+// is. xyz as `segment_sd` in m; x is `NO_LINE_M` and more where no held texel holds a line.
+fn line_at(layer: i32, at4: array<vec2i, 4>, held: vec4f, pt: vec2f, texel: f32) -> vec3f {
+  var best = vec3f(NO_LINE_M * 2.0, 0.0, 0.0);
+  // (The texels about a point mostly hold one piece: it is read once.)
+  var seen = vec4u(0u);
+  for (var n = 0; n < 4; n++) {
+    if (held[n] > 0.0) {
+      let place = piece_place(at4[n], layer);
+      if (place > 0u && !any(seen == vec4u(place))) {
+        seen[n] = place;
+        let m = segment_sd(piece_of(place, layer), pt);
+        if (abs(m.x) * texel < abs(best.x)) { best = vec3f(m.x * texel, m.yz); }
+      }
+    }
+  }
+  return best;
+}
+
 // The ground of layer `layer` at `at`, m from the map's north-west corner, blended between the texels' centres (its
 // slope that blend's); with `spline`, its height and slope through them as a Catmull-Rom spline (so light on a slope
 // drawn over many pixels a texel shows no creases). `t` is the layer's row of `tile_of`.
@@ -93,22 +150,20 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let top = mix(c00, c10, f.x);
   let bottom = mix(c01, c11, f.x);
   let o = mix(top, bottom, f.y);
-  // The channel's signed distance blended across its line (exact for a straight one) over the texels that hold the
-  // nearest texel's channel; its slope, and the distance itself.
+  // The channel's signed distance to its line at the point (`line_at`, over the texels that hold the nearest texel's channel),
+  // and the unsigned distance's slope.
   let raw = vec4f(c00.w, c10.w, c01.w, c11.w);
   let corner = select(0, 1, f.x > 0.5) + select(0, 2, f.y > 0.5);
   let held = same_line_of(raw, corner, texel);
-  var sd = raw;
-  let range = range_held(sd, held);
-  let lo = range.x;
-  let hi = range.y;
-  if (lo < 0.0 && hi > 0.0 && hi - lo > SAME_LINE_TEXELS * texel) { sd = abs(sd); }
-  let blended = blend_held(sd, held, f);
-  let full = blended.x;
-  let full_slope = blended.yz / texel;
-  // The channel's sample of the texel nearest the point.
-  let a4 = array<vec4f, 4>(textureLoad(areas, a, layer, 0), textureLoad(areas, vec2i(b.x, a.y), layer, 0), textureLoad(areas, vec2i(a.x, b.y), layer, 0), textureLoad(areas, b, layer, 0));
+  let hi = range_held(raw, held).y;
   let at4 = array<vec2i, 4>(a, vec2i(b.x, a.y), vec2i(a.x, b.y), b);
+  let a4 = array<vec4f, 4>(area_at(a, layer), area_at(at4[1], layer), area_at(at4[2], layer), area_at(b, layer));
+  let nearest = line_at(layer, at4, held, q + 0.5, texel);
+  let found = abs(nearest.x) < NO_LINE_M;
+  // (Where no held texel holds a line: their blend, far.)
+  let signed = select(blend_held(raw, held, f).x, nearest.x, found);
+  let d_slope = select(vec2f(0.0), nearest.yz, found);
+  // The channel's sample of the texel nearest the point.
   let channel = sample_of(at4[corner], t.x, t.yz, i32(a4[corner].x + 0.5));
   let ends = max(abs(raw[corner]) - HALF_DIAGONAL * texel, 0.0);
   let bilinear = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
@@ -125,8 +180,6 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let calm = calm_blend.x;
   // The line as the tiles hold it, with the bends its texels show; the lean is its swing off the line without them.
   let both = c_hi < NO_LINE_M && hi < NO_LINE_M;
-  let signed = full;
-  let d_slope = sign(signed) * lipschitz(full_slope);
   let lean = select(0.0, calm - signed, shaped && both);
   // Without the spline, the slope of the heights blended between the four texels.
   let h4 = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);

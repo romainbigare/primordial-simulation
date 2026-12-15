@@ -35,7 +35,7 @@ pub const STATION_EXP: f64 = 0.26;
 /// width where a number that never changes needs one.
 pub const BED_RUNOFF: f64 = FLOOD * TYPICAL_RUNOFF;
 /// A bend's wavelength, in bed widths: 7 to 15 in rivers of every size, about 11 on their mean (Leopold and Wolman
-/// 1960). A tile holds the bends whose wavelength its texels show, the texels no finer than `Channels::line_texel` (`lines::HELD_TEXELS`).
+/// 1960). A line holds the bends whose wavelength its texels show (`lines::LINE_TEXEL_M`, `lines::HELD_TEXELS`).
 const BEND_WIDTHS: f64 = 11.0;
 /// How far a line's bends swing to each side of its wander, in bed widths, where nothing holds them (belts are 4 to
 /// 20 widths across, Williams 1986), and the share of that left on a hard bed.
@@ -103,6 +103,14 @@ pub(super) enum Start {
 }
 
 impl Start {
+    /// Where the line lies across its wander at the piece's start, m (the side it is on).
+    pub(super) fn across(&self) -> f64 {
+        match self {
+            Start::Straight(_) => 0.0,
+            Start::Bent(e) => e.edge[0],
+        }
+    }
+
     /// How far along the channel's line the piece starts, m.
     pub(super) fn along(&self) -> f64 {
         match self {

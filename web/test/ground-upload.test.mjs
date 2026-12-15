@@ -5,19 +5,22 @@ import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
 const U = new Function(`${['ground-types', 'cost', 'ground-upload'].map(plain).join('\n')}\nreturn { TileUpload, PLANE_A, PLANE_B, PLANE_C };`)();
-const META = { size: 14, gutter: 1, depths: [3, 5] }, SIDE = 16, PLANES = U.PLANE_A + U.PLANE_B + U.PLANE_C;
+const META = { size: 14, gutter: 1, list_rows: 2, depths: [3, 5] }, SIDE = 16, PLANES = U.PLANE_A + U.PLANE_B + U.PLANE_C, PIECE_ROWS = 6;
 const fakeGpu = () => ({ boxes: [], texture: () => ({}), write() {}, writeBox(t, data, box, level, layer) { this.boxes.push({ box, layer, n: data.length }); } });
-const tileData = () => new Uint16Array(SIDE * SIDE * PLANES);
+// A tile: its planes, then the rows of its pieces of line (the places of its texels, four to a texel, and the pieces it holds).
+const tileData = () => new Uint16Array(SIDE * SIDE * PLANES + 4 * SIDE * PIECE_ROWS);
 
 test('a tile goes up whole in one job, each plane once, and is on the card when the job is sent', () => {
   const up = new U.TileUpload(META), gpu = fakeGpu();
   up.send(3, tileData(), undefined, 0);
   assert.equal(up.waits(3), true);
-  assert.equal(up.sendTile(gpu), SIDE * SIDE * PLANES * 2);
+  assert.equal(up.sendTile(gpu), (SIDE * SIDE * PLANES + 4 * SIDE * PIECE_ROWS) * 2);
   assert.equal(up.waits(3), false);
-  assert.equal(gpu.boxes.length, 3, 'one write for each plane');
-  assert.ok(gpu.boxes.every(b => b.layer === 3 && b.box[2] === SIDE && b.box[3] === SIDE));
-  assert.deepEqual(gpu.boxes.map(b => b.n), [U.PLANE_A, U.PLANE_B, U.PLANE_C].map(w => w * SIDE * SIDE));
+  assert.equal(gpu.boxes.length, 4, 'one write for each plane, and one for the pieces of line under the second');
+  assert.ok(gpu.boxes.every(b => b.layer === 3 && b.box[2] === SIDE));
+  assert.deepEqual(gpu.boxes.map(b => b.box[3]), [SIDE, SIDE, SIDE, PIECE_ROWS]);
+  assert.deepEqual(gpu.boxes.map(b => b.box[1]), [0, 0, 0, SIDE], 'the pieces lie under the areas');
+  assert.deepEqual(gpu.boxes.map(b => b.n), [U.PLANE_A, U.PLANE_B, U.PLANE_C].map(w => w * SIDE * SIDE).concat(4 * SIDE * PIECE_ROWS));
   assert.equal(up.sendTile(gpu), 0, 'nothing left to send');
 });
 
@@ -26,6 +29,6 @@ test('the tiles go up one a job, the first that came first', () => {
   for (const layer of [5, 2, 7]) up.send(layer, tileData(), undefined, 0);
   up.release(2);
   for (const layer of [5, 7]) { assert.ok(up.sendTile(gpu) > 0); assert.equal(up.waits(layer), false); }
-  assert.deepEqual(gpu.boxes.map(b => b.layer), [5, 5, 5, 7, 7, 7]);
+  assert.deepEqual(gpu.boxes.map(b => b.layer), [5, 5, 5, 5, 7, 7, 7, 7]);
   assert.equal(up.any(), false);
 });

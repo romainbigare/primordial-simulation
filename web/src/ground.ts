@@ -15,7 +15,6 @@ import { Pages } from './ground-page';
 import { GroundReader, lieOf } from './ground-reads';
 import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
-import { lineTexelM } from './tree-tiles';
 import { TileTextures, TileUpload } from './ground-upload';
 import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
 
@@ -72,7 +71,7 @@ export class GroundTiles {
     this.reader = new GroundReader(meta, map, this.kept);
     this.pages = new Pages(meta, map, this.kept, k => !this.uploads.waits(k.layer));
     this.url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-    this.workers = startWorkers(this.url, wasm, ground, lineTexelM(meta, map), {
+    this.workers = startWorkers(this.url, wasm, ground, {
       error,
       ready: rock => { if (rock) { this.rock = rock; this.rockVersion++; } this.changed(null); this.next(); },
       tile: m => { if (m.nav) { this.nav.took(m.x, m.y, m.data); this.next(); } else timed('tiles', () => this.took(m.depth, m.x, m.y, m.data, m.gen)); },

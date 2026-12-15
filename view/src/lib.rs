@@ -11,8 +11,8 @@ mod things;
 mod ways;
 
 pub use ground::{
-    depths, half, held_flow, unhalf, Ground, ALONG_WRAP_M, FLOOD, GUTTER, LINE_GROW, LINE_MOST, LINE_PX, PONDS_EXACT, SHOW_M, STATION_EXP,
-    STEP_MOST, TILE, TYPICAL_RUNOFF, VALLEY_FROM, VALLEY_M,
+    depths, half, held_flow, unhalf, Ground, ALONG_WRAP_M, FLOOD, GUTTER, LINE_GROW, LINE_MOST, LINE_PX, LIST_ROWS, PONDS_EXACT, SHOW_M,
+    STATION_EXP, STEP_MOST, TILE, TYPICAL_RUNOFF, VALLEY_FROM, VALLEY_M,
 };
 pub use herds::{herds, CELL_WORDS, FLOW_WORDS, KILL_WORDS, SLOT_WORDS};
 pub use marks::{marks, MARK_WORDS};
