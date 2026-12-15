@@ -14,7 +14,6 @@ case $v in
   nocrowns) sed -i 's|^fn crowns_at(at: vec2f) -> f32 { return .*|fn crowns_at(at: vec2f) -> f32 { return 0.0; }|' web/shaders/lib/cover_patch.wgsl ;;
   noground) sed -i 's|^fn mark_ground(l: i32, at: vec2f) -> f32 { return .*|fn mark_ground(l: i32, at: vec2f) -> f32 { return 1.0; }|' web/shaders/lib/cover_patch.wgsl ;;
   rgba8) sed -i "s|ground: \[{ to: 'rgba16float'|ground: [{ to: 'rgba8unorm'|" web/src/gpu-uses.ts ;;
-  nofinish) sed -i 's|drawn(); this.gl.finish(); draw_ms = Math.round(performance.now() - now);|drawn();|' web/src/gpu-webgl2-programs.ts ;;
   full) ;;
 esac
 (cd web && npm run build 2>&1 | tail -1)

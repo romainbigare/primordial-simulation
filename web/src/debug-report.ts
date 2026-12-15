@@ -76,7 +76,7 @@ Kinds:
   the GPU, over some frames). detail-failed: a load failed (text).
 - program: a program of the GPU was made (the browser compiles it). how: draw (a draw needed it at once: the
   page waited page_ms) or ahead (made in the background); made_ms: from asked to ready; page_ms: the page's
-  thread spent on it (a long one stops the screen); draw_ms: of one made ahead, its first draw waited for.
+  thread spent on it (a long one stops the screen).
 - screen-resumed, sim-resumed: a freeze ended. console-warn: the page's warnings. snapshot: a world kept (late_ms: how long it took to come).
 
 A snapshot in worlds/ opens in the page as index.html?world=<its URL>, at its date, or with
