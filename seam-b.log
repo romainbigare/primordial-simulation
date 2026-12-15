@@ -1,0 +1,6 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+b river 0.1
+b river 0.03
+b g-10 0.1
+b g-10 0.03
+b errors 0 []
