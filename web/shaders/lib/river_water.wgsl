@@ -44,16 +44,16 @@ const MEAN_REL = 0.69;
 // (river_spots.wgsl `river_spots`), as far as its bed's shape shows (`shaped`), running `down`: its bed, soaked bare ground (washed sand and gravel: the flow takes the
 // plants) under its film (`BED_FILM`), seen through running water as deep as it is there (water.wgsl), in the style
 // coloured by what it holds (style.wgsl `inland_optics`) and by its bed's shape (`river_seen`); its surface's waves
-// and foam (`running_surface`); snow lies on it as on standing liquid (colour.wgsl `colour_on`), and a layer's view
+// and foam (`running_surface`); its frozen cover lies on it as on standing liquid (colour.wgsl `colour_on`), and a layer's view
 // shades its bed as far as it shows (`Shaded.m`).
 fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32) -> Shaded {
-  let lit = light(1.0 + (p.shade - 1.0) * (0.8 + 0.3 * p.snow), p.slope);
+  let lit = light(1.0 + (p.shade - 1.0) * (0.8 + 0.3 * p.ice), p.slope);
   let soaked_bed = soil(g, 1.0, lit);
   // White water: over its steps and cascades, where its riffles break, and in the wakes of the stones that stand out
   // of it.
   var white = max(flow.y, RIFFLE_FOAM * ease(RIFFLE_WHITE, 1.0, flow.x) * (1.0 - ease(0.0, RIFFLE_SHALLOW, w.x)) * shaped);
-  let s = Stony(p.stony, p.stone, p.small, p.worn, BED_SUNK, 0.0, 0.0, 0.0, 1.0);
-  let fallen = Stony(p.blocks, SCREE_STONE_M, 1.0, 0.0, BED_SUNK, 0.0, 0.0, STONE_RARE, 1.0);
+  let s = Stony(p.stony, p.stone, p.small, p.worn, BED_SUNK, 0.0, 1.0);
+  let fallen = Stony(p.blocks, SCREE_STONE_M, 1.0, 0.0, BED_SUNK, STONE_RARE, 1.0);
   let least = p.depth / STONE_STANDS;
   let stones_seen = styled() && p.stony > 0.0 && !unseen(STONE_MOST_M / THING_PX.x);
   if (stones_seen && flow.z > 0.0) {
@@ -62,8 +62,8 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   }
   // (The way it runs and how broken and fast it is as the light pass reads them: bytes, motion.wgsl.)
   let code = running_coded(down, flow);
-  let surf = running_surface(p.e, running_down(code), running_flow(code), white * (1.0 - p.snow), motion_clock());
-  let calm = 1.0 - p.snow;
+  let surf = running_surface(p.e, running_down(code), running_flow(code), white * (1.0 - p.ice), motion_clock());
+  let calm = 1.0 - p.ice;
   let k = loaded_k(RUNNING_CLEAR, p.load);
   let o = inland_optics(p.t, p.grain.z, p.load);
   let beam = FORWARD_SCATTER * dot(o.k, LUMA);
@@ -92,7 +92,7 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
       moves *= 1.0 - block.a * (1.0 - STONE_WATERED);
     }
   }
-  let rgb = mix(water, SNOW, p.snow * 0.85);
-  motion_out = Motion(vec4f(moves * (1.0 - 0.85 * p.snow) / WEIGHT_MOST, MOTION_RUNNING, code.x, code.y), vec4f(code.z, 0.0, 0.0, 0.0));
+  let rgb = mix(water, SNOW, p.ice * 0.85);
+  motion_out = Motion(vec4f(moves * (1.0 - 0.85 * p.ice) / WEIGHT_MOST, MOTION_RUNNING, code.x, code.y), vec4f(code.z, 0.0, 0.0, 0.0));
   return Shaded(rgb, 1.0 + (lit - 1.0) * exp(-2.0 * k.g * p.depth), RIVER);
 }

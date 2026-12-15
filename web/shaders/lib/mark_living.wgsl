@@ -8,7 +8,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
   // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
   let own = rand3(id, l).y;
-  var f = Foot(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+  var f = Foot(0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
   let clumps = clumps_at(at, 0.0);
   var thick = marks_thick(l, at, clumps, 1.0, 1.0);
   var loose = 0.0;
@@ -28,8 +28,6 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
   let sq = clamp(cs.at[pick.x], vec2i(0), n - 1);
   let wades = wading(f);
   let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades);
-  let shows = above_snow(f.snow * f.snow_m, q.h);
-  if (shows <= 0.0) { return none; }
   // A plant under `TRAIL_TREE_M` tall on a trail is trodden away by its own draw with the chance the trail's wear there takes (trail.wgsl).
   if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x).x) { return none; }
   // A herb on ground a tool's mark tears bare (blows.wgsl `blows_on`) is torn out by its own draw with the chance the mark's work there takes. A woody plant (the
@@ -70,15 +68,15 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
     let whole = course_felled(l, k, q.h, way, vec2f(1.0, 0.0));
     let most = carried_most(l, whole);
     let c = carried(at, whole.w, most);
-    let seen = shows * c.seen;
+    let seen = c.seen;
     if (seen <= 0.0) { return none; }
     let now = vec2f(c.fall, c.far / max(most, 1e-6));
-    return Living(Mark(code, seen, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now), 0.0), lie.x, lie.y), true);
+    return Living(Mark(code, seen, wades, f.lit, f.shade, fire_shares(vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now), 0.0), lie.x, lie.y), true);
   }
   // A tree a print lays flat lies wider than it stood: its box holds its mat (blow_reach.wgsl).
   let lie = select(0.0, crushed_reach(q), l == STANDS && blow_count() > 0 && blows_foot(vec2f(0.0), at).squash > 0.0);
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
-  return Living(Mark(code, shows, wades, f.lit, f.shade, ground_shares(f.snow, burnt), mark_box(l, q, lie), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
+  return Living(Mark(code, 1.0, wades, f.lit, f.shade, fire_shares(burnt), mark_box(l, q, lie), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
 
 // The way (east, south) a plant of kind `t` of the square at `sq` at place z among its groups (`along`), its foot at

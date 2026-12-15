@@ -17,7 +17,7 @@ import { groundDetail } from './detail';
 import { type Moment, between } from './between';
 import { Felling } from './flood-felling';
 import type { CourseFrame } from './flood-course';
-import { BIND, ROLL_LONGEST_M, ROLL_OCTAVES } from './layout';
+import { BIND, ROLL_LONGEST_M, ROLL_OCTAVES, TABLE_PLANE } from './layout';
 import { Generations } from './generations';
 import type { Laws, SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
@@ -168,6 +168,24 @@ export class Land {
       this.liquid = wet.wet;
       this.wind.set(w, turn);
     };
+  }
+
+  /** The clock's frame (`between.frames`) the table was last set for. */
+  get frame(): number { return this.frameSeen; }
+
+  /** The melting point of the frozen cover, K (0: none), as the latest table said it. */
+  get meltingPoint(): number { return this.melt; }
+
+  /** Into `ice` and `t`, of each square of the latest table, the frozen cover on its dry ground, m of ice, and its temperature there, K: its cells' (land_state.wgsl `state_on`:
+   * a sea's square, its air's fall marked negative, gives dry ground the land's, the `LAND_ICE` and `VIEW` planes). Zeros where no table is made yet. */
+  dryCover(ice: Float32Array, t: Float32Array): void {
+    const d = this.data, n = ice.length, at = (plane: number, i: number) => 4 * (plane * n + i);
+    if (!d) { ice.fill(0); t.fill(0); return; }
+    for (let i = 0; i < n; i++) {
+      const g = at(TABLE_PLANE.ground, i), sea = d[g + 2] < 0;
+      ice[i] = sea ? d[at(TABLE_PLANE.landIce, i)] : d[g + 3];
+      t[i] = sea ? d[at(TABLE_PLANE.view, i) + 2] : d[g + 1];
+    }
   }
 
   /** How many times as steep the tiles' slope is read (colour_spot.wgsl `Earth.look`.x, cells.wgsl `Cover.seen`.y), at the

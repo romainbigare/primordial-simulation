@@ -16,7 +16,7 @@
 // frame of the one pace (`LivePass.pace`), or when it next changes. It draws in the pass over the screen (`draw`). The pass writes the view block
 // (live-view.ts) once a frame, and every layer's program reads where the screen lies from it; the map composes again when the pass says (`LivePass.need`).
 import type { Moment } from './between';
-import { Draw, Gpu, Pass, Target, Texture } from './gpu';
+import { Draw, Gpu, Pass, Texture } from './gpu';
 import type { Point } from './gesture';
 import { BIND } from './layout';
 import { Lod, lodOf } from './live-lod';
@@ -27,9 +27,6 @@ import { LivePace } from './pace';
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
  * its cover wrote (none where it drew no cover). */
 export interface Under { rect: number[]; trees: Texture | null }
-
-/** What the plant cover is drawn into: the colour of the ground drawn, the trees' depth and the first of the water's numbers (null: none). */
-export interface CoverTargets { picture: Target; trees: Target | null; motion: Target | null }
 
 /** What the map says of a frame: the map's corner (css px) and a square's size (css px), the target's pixels a css px (the screen's), the view's size (css px), the
  * map's squares across and down and a square's metres, whether the view is a layer's (no fire), and the page's clock now. */
@@ -88,18 +85,6 @@ export class LivePass {
 
   /** The ms until the layers' next change asks for a frame (0: past; none: Infinity). */
   dueIn(nowMs: number): number { return Math.max(this.nextAt - nowMs, 0); }
-
-  /** Draw the plant cover over the ground drawn into `to.picture` inside `clip` (x, y, w, h px) where given, and beside it
-   * the trees' depth: cleared first, then written by the cover's draw (`draw`, which is given the pass) in a pass of the three targets, the third the picture's
-   * first motion target, over which the cover blends its alpha so that the light pass sees
-   * how much of the water shows (lib/motion.wgsl). A target left out (null) is let go: a plate with no trees keeps no depth, a picture that is never shown under the
-   * live layer (those about the view) none, and one with no moving water no motion. */
-  coverInto(gpu: Gpu, to: CoverTargets, draw: (p: Pass) => void, clip?: number[]): void {
-    if (to.trees) gpu.pass(to.trees, [0, 0, 0, 0], clip).end();
-    const p = gpu.pass(to.motion ? [to.picture, to.trees, to.motion] : [to.picture, to.trees], undefined, clip);
-    draw(p);
-    p.end();
-  }
 
   /** Work out the layers' frame, and draw them over what the screen shows now (the slow picture `under`, composed just before), in one pass. Nothing is made at a frame
    * but what a layer makes. */

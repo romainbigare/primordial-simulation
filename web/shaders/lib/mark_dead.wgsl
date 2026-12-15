@@ -1,4 +1,4 @@
-// The months since a plant a burn killed died, as its ground's byte (`ground_shares`): 1 more than them, at most the
+// The months since a plant a burn killed died, as its fire's byte (`fire_shares`): 1 more than them, at most the
 // byte's top but one (0: living). `dead_months` reads it back.
 fn dead_word(months: f32) -> f32 { return min(1.0 + round(max(months, 0.0)), 254.0) / 255.0; }
 
@@ -46,7 +46,7 @@ fn dead_at(l: i32, k: vec2f, fp: vec3i, lie: vec2f) -> Dead {
 // (`decide`): with the chance its mean makes (`dead_at`; its own draw, fixed in the world, so a cell's dead tree stays
 // as long as the walls that make it stand), those of a burn spread over the rest of its cell standing on the land it
 // burnt (fire_burn.wgsl `dead_on_scar`), on open ground (`ground_open`) with no liquid over `FILM_M` and loose ground
-// over the bed, as deep in snow as shows it: a mark of `dead_code` and its box (`dead_box`). `fp` is the patch at its
+// over the bed: a mark of `dead_code` and its box (`dead_box`). `fp` is the patch at its
 // foot (`foot_patch`).
 fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   let none = NO_MARK;
@@ -64,8 +64,6 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   let wades = wading(f);
   if (wades > SURGE_STANDS * dead.q.h || !ground_open(at) || (dead.q.kind != KIND_FELLED && bed_shows(loose_at(sample_place(at, 0.0))) > 0.5)) { return none; }
   // (The draw shows them as things by the ground they cover, as their specks far away give way to them, burn.wgsl `dead_far`, cover.wgsl `lattice`.)
-  let shows = above_snow(f.snow * f.snow_m, dead.q.h);
-  if (shows <= 0.0) { return none; }
   // (A scrape or a heap tears a snag out as it does a tall plant; a print breaks it: its box holds the splinters, blow_reach.wgsl.)
   var broken = 0.0;
   if (blow_count() > 0 && dead.q.kind != KIND_FELLED) {
@@ -73,7 +71,7 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
     if (hit.torn > 0.0) { return none; }
     broken = select(0.0, splinter_reach(dead.q.h), hit.squash > 0.0);
   }
-  return Mark(dead_code() + 1u, shows, wades, f.lit, f.shade, ground_shares(f.snow, vec3f(0.0)), dead_box(l, dead.q, broken), lie_marked(lie).x, lie_marked(lie).y);
+  return Mark(dead_code() + 1u, 1.0, wades, f.lit, f.shade, fire_shares(vec3f(0.0)), dead_box(l, dead.q, broken), lie_marked(lie).x, lie_marked(lie).y);
 }
 
 // The box dead tree q of lattice l covers about its foot, as `mark_box`: its sprite with its lean, and its shadow.

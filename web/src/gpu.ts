@@ -271,7 +271,7 @@ export class HeldGpu implements Gpu {
    * to the texture: a large array is read once, at its making. */
   private touch(): void {
     for (const t of this.untouched) {
-      const name = t.layers > 1 ? 'touch_layers' : 'plate_copy';
+      const name = t.layers > 1 ? 'touch_layers' : 'touch';
       if (!this.back.ready(name)) continue;
       this.untouched.delete(t); this.bound.add(t); this.made.push(t.label);
       this.touched ??= this.back.texture('touched', 1, 1, 'rgba8unorm', 1, 1, true);

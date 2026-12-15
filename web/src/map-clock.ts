@@ -66,6 +66,7 @@ function beginVersion(st: MapState, box: Squares | null, fadeMs: number): void {
 export function releaseGenerations(st: MapState): void {
   if (!st.gpu) return;
   st.layer?.release(st.gpu, st.versions.held('cover'));
+  st.season.release(st.gpu, st.versions.held('cover'));
   st.land?.release(st.gpu, st.versions.held('land'));
   st.releaseSquares([...st.versions.held('fields'), st.mapOf]);
 }

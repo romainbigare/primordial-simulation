@@ -8,9 +8,9 @@
 // the world, and each size drawn as itself by the one rule for things (draw.wgsl `as_thing`), below as the tone its
 // stones give the ground. A stone of a size is `STONE_SIZES` of it across, the small ones the more often (the draw to
 // the power 1.5), and lies anywhere in its cell that holds it whole, with its shadow: a small one far from the cell's
-// middle, so no rows show. A stone stands `STONE_TOP` of its radius high (the snow buries it by that); it and its
+// middle, so no rows show. It and its
 // shadow lie within `STONE_REACH` of its radii of its centre. Each stone has its own lightness, and some are ochre (`stone_own`).
-const STONE_TOP = 0.75; const STONE_SHADOW = 0.45; const STONE_SHADOW_REACH = 0.4; const STONE_TONE = 1.15;
+const STONE_SHADOW = 0.45; const STONE_SHADOW_REACH = 0.4; const STONE_TONE = 1.15;
 const STONE_OCTAVES = 4; const STONE_STEP = 2.2; const STONE_FEW = 0.5; const STONE_RARE = 0.2;
 const STONE_GAP = 3.0; const STONE_SIZES = vec2f(0.55, 1.45); const STONE_REACH = 1.6;
 // The mean of the square of a stone's width factor (`placed`: `STONE_SIZES.x` plus the span to `.y` times the draw to the power 1.5, whose mean is 0.4 and whose square's is 0.25): the share of a cell a stone covers on the mean.
@@ -115,10 +115,9 @@ fn stone_own(tone: vec3f, p: Placed) -> vec3f {
 // What makes the stones of a place: the share of the cells that hold one; the largest's size, m, which sets where
 // they lie (so it changes only in steps from place to place: a size that changed smoothly would move every stone);
 // what each stone is of that size there, 0..1 (this may change smoothly: finer up a bar); how worn they are (0 angular
-// .. 1 rounded), how deep their feet are sunk (0..1 of their height), the snow on their ground, 0..1, and its depth
-// where it lies, m; the share of the cells of the largest size that hold a block; and how wet their faces are, 0..1
+// .. 1 rounded), how deep their feet are sunk (0..1 of their height); the share of the cells of the largest size that hold a block; and how wet their faces are, 0..1
 // (`wet_stone`).
-struct Stony { density: f32, size: f32, small: f32, worn: f32, sunk: f32, snow: f32, snow_m: f32, rare: f32, wet: f32 }
+struct Stony { density: f32, size: f32, small: f32, worn: f32, sunk: f32, rare: f32, wet: f32 }
 
 // The share of the cells of octave `o` (0: the largest) that hold a stone of `s`: none where fewer than
 // `STONES_LEAST` of the places hold one (a stone in a hundred places is no scree, and the ground under closed plants
@@ -160,7 +159,6 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
   var out = vec4f(0.0);
   if (s.density <= STONES_LEAST || s.size <= 0.0) { return out; }
   let tone = bed * STONE_TONE;
-  let snow_m = s.snow * s.snow_m;
   let least = w.depth / STONE_STANDS;
   var size = s.size / pow(STONE_STEP, f32(STONE_OCTAVES - 1));
   // The smallest first, the larger over them.
@@ -170,24 +168,20 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
     var stands = 1.0;
     if (least > 0.0) { stands = ease(least, 1.5 * least, s.small * size); }
     // Drawn one by one from a speck's size (`SPECK_PX`), as its sprite from a thing's (draw.wgsl `as_thing`);
-    // smaller, the share of the ground they cover, as a tone (as far as the snow leaves them).
+    // smaller, the share of the ground they cover, as a tone.
     var one = 0.0;
     var near = 0.0;
     if (!unseen(STONE_MOST_M / SPECK_PX.x)) { one = ease(SPECK_PX.x * e, SPECK_PX.y * e, s.small * size); }
     if (stone_sprites() && !unseen(STONE_MOST_M / THING_PX.x)) { near = as_thing(s.small * size, e); }
-    let high = STONE_TOP * (1.0 - s.sunk);
-    let mean = 2.0 * density * stands * above_snow(snow_m, high * 0.5 * s.small * size) * PI * 0.25 * STONE_AREA * stone_cover(s.worn) * s.small * s.small / (STONE_GAP * STONE_GAP) * (1.0 - one);
+    let mean = 2.0 * density * stands * PI * 0.25 * STONE_AREA * stone_cover(s.worn) * s.small * s.small / (STONE_GAP * STONE_GAP) * (1.0 - one);
     out = mix(out, vec4f(wet_stone(tone, 1.0, s.wet, s.worn), 1.0), mean);
     if (one > 0.0 && density > 0.0 && stone_seen(STONE_SIZES.y * s.small * size, w) > STONE_UNDER) {
       for (var l = 0; l < 2; l++) {
         let p = placed(size, density, o, l, k, vec2f(0.0));
         let r = s.small * p.r;
         if (!p.held || dot(p.v, p.v) > STONE_REACH * STONE_REACH * r * r) { continue; }
-        // Under snow deeper than it is tall, a stone does not show.
-        let shows = above_snow(snow_m, high * r);
-        if (shows <= 0.0) { continue; }
-        if (near > 0.0) { out = stone_sprite(out, p, s, e, near * shows, tone, w); }
-        if (one > near) { out = stone_speck(out, p, s, e, (one - near) * shows, tone, w); }
+        if (near > 0.0) { out = stone_sprite(out, p, s, e, near, tone, w); }
+        if (one > near) { out = stone_speck(out, p, s, e, one - near, tone, w); }
       }
     }
     size *= STONE_STEP;

@@ -27,15 +27,11 @@ fn change_of(t: i32, a: vec3f, b: vec3f, w: f32, hue: f32) -> vec3f {
   return mix(vec3f(dot(ratio, LUMA)), ratio, hue);
 }
 
-// Layer t of a tile of cover in patch `l` (of a lattice `CARPET_PATCH` tiles wide), shifted by the patch's draw x and,
-// where nothing on the tile stands up (`flat`), turned by it: a half turn or none, and up to `FLAT_TILT` radians either
-// way, so its wind ripples keep their line. `g` tiles a pixel.
-const FLAT_TILT = 0.3;
-fn carpet_patch(t: i32, l: Lat, x: u32, flat: bool, g: f32) -> vec3f {
-  let turn = select(0.0, PI * f32((x >> 20u) & 1u) + FLAT_TILT * (f32(x >> 21u) / 1024.0 - 1.0), flat);
-  let r = mat2x2f(cos(turn), sin(turn), -sin(turn), cos(turn));
+// Layer t of a tile of cover in patch `l` (of a lattice `CARPET_PATCH` tiles wide), shifted by the patch's draw x. `g`
+// tiles a pixel.
+fn carpet_patch(t: i32, l: Lat, x: u32, g: f32) -> vec3f {
   let shift = vec2f(f32(x & 1023u), f32((x >> 10u) & 1023u)) / 1024.0;
-  return photo(t, r * (l.f * CARPET_PATCH) + shift, r * vec2f(g, 0.0), r * vec2f(0.0, g));
+  return photo(t, l.f * CARPET_PATCH + shift, vec2f(g, 0.0), vec2f(0.0, g));
 }
 
 // The change tile of cover c gives the ground's colour at the pixel, at e m a pixel. The tile is laid in patches
@@ -55,10 +51,10 @@ fn carpet(c: i32, e: f32) -> vec3f {
   let inside_b = min(min(pb.f.x, 1.0 - pb.f.x), min(pb.f.y, 1.0 - pb.f.y));
   let wave = CARPET_WAVE * noise_l(lat_turned(0.5 * s, vec2f(0.3)), CARPET_WAVES + c).x;
   let d = (inside_b - inside_a + wave) / CARPET_SEAM;
-  if (d <= -CLAIMS_WITHIN) { return change_of(t, carpet_patch(t, pa, lowbias(pa.i, CARPET_SHIFTS + c), c == SNOW_CARPET, e / s), vec3f(0.0), 0.0, CARPET_HUE); }
-  let b = carpet_patch(t, pb, lowbias(pb.i, CARPET_SHIFTS + c), c == SNOW_CARPET, e / s);
+  if (d <= -CLAIMS_WITHIN) { return change_of(t, carpet_patch(t, pa, lowbias(pa.i, CARPET_SHIFTS + c), e / s), vec3f(0.0), 0.0, CARPET_HUE); }
+  let b = carpet_patch(t, pb, lowbias(pb.i, CARPET_SHIFTS + c), e / s);
   if (d >= CLAIMS_WITHIN) { return change_of(t, b, b, 1.0, CARPET_HUE); }
-  let a = carpet_patch(t, pa, lowbias(pa.i, CARPET_SHIFTS + c), c == SNOW_CARPET, e / s);
+  let a = carpet_patch(t, pa, lowbias(pa.i, CARPET_SHIFTS + c), e / s);
   let mean = max(dot(photo_mean(t), LUMA), 1e-3);
   return change_of(t, a, b, height_mix(d, dot(a, LUMA) / mean, dot(b, LUMA) / mean), CARPET_HUE);
 }

@@ -41,7 +41,7 @@ export async function composedPicture(st: MapState): Promise<MapPicture | null> 
   const sc = screenOf(st, g), w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr), view = shownOf(st, g, p => st.store.best(p));
   if (!view) return null;
   const t = gpu.texture('picture', w, h, 'rgba8unorm', 1, 1, true);
-  compose.screen(gpu, arrays.colour, { ...view, cells: arrays.litCells(view.cells) }, sc, 1, t);
+  compose.screen(gpu, arrays.colour, { ...view, cells: arrays.litCells(view.cells) }, sc, 1, t, st.season.binds(gpu, st.layer, shown.cover, st.globe !== null));
   gpu.submit();
   const data = await gpu.read(t);
   gpu.drop(t);

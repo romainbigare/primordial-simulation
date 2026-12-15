@@ -1,15 +1,18 @@
 // The array textures the slow layer's plates are drawn into, made once (docs: strategy "2.2 Memory and format"): the plates' colour, the trees' depth
 // of the plates that have trees (lib/live_depth.wgsl bytes) and the numbers of the moving water of those that have water (lib/motion.wgsl). The two
 // side arrays hold fewer layers than the colour array, so a slot of the colour array names its side layers through a `SideMap`. The colour array has
-// layers past the slots' for the plates whose moving water is lit at the real time (beat.ts): the screen shows such a layer in place of the plate's own.
+// layers past the slots' for the plates whose moving water is lit at the real time (beat.ts): the screen shows such a layer in place of the plate's own. A pass never
+// draws into a layer of an array it reads, so what is drawn of a plate is drawn first into the scratch, and the pass that writes the plate's layers reads it there
+// (plate-draw.ts, beat.ts).
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import type { DrawCell, Link } from './plate-focus';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
-import { LAYERS_POINTER, LAYERS_TOUCH, WATER_LAYERS, slotsFor } from './plate-budget';
+import { LAYERS_POINTER, LAYERS_TOUCH, SCRATCH, WATER_LAYERS, slotsFor } from './plate-budget';
 
 /** The trees' layer a plate with no trees reads: blank (zeros). */
 export const NO_TREES = 0;
+
 
 /** The side layers taken from a slot that held them. */
 export interface Stolen { trees: number; water: number; inUse: { trees: number; water: number } }
@@ -19,8 +22,8 @@ export class PlateArrays {
   readonly trees: Texture;
   readonly motionA: Texture;
   readonly motionB: Texture;
-  /** The two targets the water's numbers of a plate with no moving water are written to, and nothing reads (the live map is drawn into three targets always). */
-  readonly sink: { of: Texture; layer: number }[];
+  /** What is drawn of a plate before the pass that writes its layers (`SCRATCH`). */
+  readonly scratch: Texture;
   private readonly treesOf: SideMap;
   private readonly waterOf: SideMap;
   private readonly litOf: SideMap;
@@ -35,8 +38,7 @@ export class PlateArrays {
     this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + 1, 1, true);
     this.motionA = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
     this.motionB = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
-    const sink = gpu.texture('plate sink', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', 2, 1, true);
-    this.sink = [{ of: sink, layer: 0 }, { of: sink, layer: 1 }];
+    this.scratch = gpu.texture('plate scratch', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', Object.keys(SCRATCH).length, 1, true);
     this.treesOf = new SideMap(this.trees.layers, NO_TREES + 1);
     this.waterOf = new SideMap(this.motionA.layers);
     this.litOf = new SideMap(this.motionA.layers);
@@ -88,5 +90,5 @@ export class PlateArrays {
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.litOf.clear(); }
 
   /** The arrays are let go. */
-  drop(gpu: Gpu): void { [this.colour, this.trees, this.motionA, this.motionB, this.sink[0].of].forEach(t => gpu.drop(t)); }
+  drop(gpu: Gpu): void { [this.colour, this.trees, this.motionA, this.motionB, this.scratch].forEach(t => gpu.drop(t)); }
 }

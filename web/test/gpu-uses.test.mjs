@@ -7,7 +7,6 @@ import { plain } from './kit.mjs';
 
 const U = new Function(`${plain('gpu-uses')}\nreturn { USES, checkDraw, usesOf };`)();
 const { PlateCompose } = new Function('openSea', 'squaresOf', 'half', `${['layout', 'plate-compose'].map(plain).join('\n')}\nreturn { PlateCompose };`)(() => [0, 0, 0], () => 1, v => v);
-const { LivePass } = new Function(`${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { LivePass };`)();
 
 /** A card that draws nothing and checks each draw as the renderer does. */
 const card = () => ({
@@ -45,9 +44,8 @@ test('the plates and their trees are drawn on the screen, in a fade, and into a 
   compose.trees(gpu, tex('rgba8unorm', 4), view, sc);
 });
 
-test('the cover is drawn into the picture and the trees, and the water where there is any, as declared', () => {
-  const gpu = card(), live = new LivePass(), at = layer => ({ of: tex('rgba8unorm', 8), layer });
-  live.coverInto(gpu, { picture: at(0), trees: at(1), motion: null }, p => p.draw('cover', {}, true));
-  live.coverInto(gpu, { picture: at(0), trees: at(1), motion: at(2) }, p => p.draw('cover', {}, true));
-  assert.throws(() => live.coverInto(gpu, { picture: at(0), trees: at(1), motion: null }, p => p.draw('cover', {}, false)), /does not declare/);
+test('a plate is laid in one pass with blending off: its ground copied from the scratch and the cover over it, into its colour, its water where there is any and its trees', () => {
+  const at = layer => ({ of: tex('rgba8unorm', 8), layer });
+  for (const water of [null, at(2)]) for (const name of ['plate_copy', 'cover']) U.checkDraw(name, [at(0), water, at(1)], false);
+  assert.throws(() => U.checkDraw('cover', [at(0), null, at(1)], true), /does not declare/);
 });

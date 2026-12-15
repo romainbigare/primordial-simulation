@@ -53,8 +53,14 @@ export interface CoverField { w: number; h: number; layers: number; data: Float3
 /** The cover of a frame: the kinds' table (`planesOf` its `planes`, a texel a square, row by row, plane under plane,
  * `PLANES_DOWN` planes a column: `cols` columns), its field, of each lattice the tallest plant and the widest mark drawn
  * on it, m (0: no square holds its marks), the reflectance of the walls the cover builds (its stems), whether trunks lie
- * felled on some square, and of each square its trees (`Trees`). */
-export interface Kinds { w: number; h: number; planes: Planes; cols: number; table: Float32Array; field: CoverField; tallest: number[]; widest: number[]; walls: Rgb; felled: boolean; trees: Trees[]; fresh: Uint32Array | null }
+ * felled on some square, of each square its trees (`Trees`), and of each kind of each square what the season reads of
+ * its plants (`STOOD`). */
+export interface Kinds { w: number; h: number; planes: Planes; cols: number; table: Float32Array; field: CoverField; tallest: number[]; widest: number[]; walls: Rgb; felled: boolean; trees: Trees[]; stood: Float32Array; fresh: Uint32Array | null }
+/** What the season (season.ts) reads of each kind that stands as plants, `STOOD.n` numbers a kind of a square (kind `k` of square `i` from
+ * `STOOD.n` (i `kinds` + k)): its plants' height, m, their mean by count (the snow buries them by it); the share of the ground its crowns cover as
+ * closed and in leaf as its marks draw them (the far field's crowns are its kinds' by it); and how much snow its crowns hold, as closed and in leaf
+ * as they are (0..1). 0 for a kind that stands as no plants. */
+export const STOOD = { height: 0, crowns: 1, hold: 2, n: 3 } as const;
 /** The trees of a square as the marks of the lattice of stands draw them, a group of a kind each: the share of the
  * ground their crowns cover as their wood holds them, their height, m, and the most of min(h, H)² u² their stems bear in
  * a flood, m⁴/s² (kind_row.ts `boundOf`; flood-felling.ts reads which a flood breaks). */
@@ -78,7 +84,7 @@ function shadowWidths(width: number, run: number): number {
  * and its trees. */
 export interface Sheet {
   t: CellTable; kindRow: number; walls: Rgb; falling: number; run: number;
-  P: Planes; n: number; w: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tall: Float64Array; wide: Float64Array; felled: Uint8Array; trees: Trees[];
+  P: Planes; n: number; w: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tall: Float64Array; wide: Float64Array; felled: Uint8Array; trees: Trees[]; stood: Float32Array;
 }
 
 /** The place of square `i`'s row in the core's table `t`. */
@@ -109,6 +115,7 @@ export function makeSquare(s: Sheet, i: number, layers: number): void {
   LATTICES.forEach((_, l) => { s.tall[l * n + i] = 0; s.wide[l * n + i] = 0; });
   s.felled[i] = 0;
   s.trees[i] = { covers: [], height: [], bound: [] };
+  s.stood.fill(0, STOOD.n * i * s.P.kinds, STOOD.n * (i + 1) * s.P.kinds);
   // A square whose cell holds no land and no kind (view/src/stands.rs: a kind may stand on its ponds' ground) holds
   // 0 in every layer of the field.
   let holds = numberAt(s, i, TABLE_ROW.land) > 0;
@@ -218,6 +225,9 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   const closed = Math.min(leafy ? leafy[K.crown] : 1, 1 - 1e-3), packed = Math.round(left * LEFT_STEPS) + closed;
   const shape = formOf({ leaf: r[K.leaf], frost: r[K.frost], moist: r[K.moist], seed: r[K.seed] });
   const ofGroups = (plane: number, v: (q: number) => number) => groups.forEach((_, q) => put(plane + k, q, v(q)));
+  const stood = STOOD.n * (i * kinds + k), count = groups.reduce((a, q) => a + q[K.perM2], 0);
+  s.stood[stood + STOOD.height] = groups.reduce((a, q) => a + q[K.perM2] * q[K.height], 0) / count;
+  s.stood[stood + STOOD.hold] = closed * left;
   put(group(P.strips), k & 3, r[K.strips]);
   put(group(P.rest), k & 3, r[K.rest]);
   put(group(P.roots), k & 3, stand[2]);
@@ -244,6 +254,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       // The share of the ground its crowns cover as their wood holds them (where its marks stand, all year), and of it
       // as closed and as leafy as its marks draw them (`closed`, `left`).
       const covers = o.covers * stands;
+      s.stood[stood + STOOD.crowns] += covers * closed * left;
       g.paint[l].add(k, order, c, covers, covers * closed * left, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * closed * left, [pl[K.height], mean, stand[2]], o.width);
       g.shed += leavesFalling(covers * pl[K.crown], look.left, s.falling);
       if (l === STANDS) { const t = s.trees[i]; t.covers.push(covers); t.height.push(pl[K.height]); t.bound.push(boundOf(r, q)); }

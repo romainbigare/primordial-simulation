@@ -13,10 +13,11 @@ const canvas = (blend: boolean): Use => ({ to: 'canvas', n: 1, blend });
 
 /** The ways each program (web/shaders/<name>.wgsl) is drawn, where the page draws it. */
 export const USES: Record<string, Use[]> = {
-  // The plate's ground: its colour layer, and beside it the water's two numbers where it has moving water (map-drawing.ts, plate-draw.ts).
+  // The plate's ground, into the plates' scratch: its colour, and beside it the water's two numbers (map-drawing.ts, plate-draw.ts).
   backdrop: [into(1)], earth: [into(1)], land: [into(3)],
-  // The plants: the marks' four words at once, the cells they reach, and the cover over the ground with the trees' depth, and the water's numbers where it has any (textures.ts, live-pass.ts).
-  marks: [into(4)], reach: [into(1)], cover: [into(2, true), into(3, true)],
+  // The plants: the marks' four words at once, the cells they reach (textures.ts), and the pass that writes a plate (plate-draw.ts): its ground copied from the
+  // scratch and the cover over it, into its colour, its water's first number and its trees' depth.
+  marks: [into(4)], reach: [into(1)], cover: [into(3)], plate_copy: [into(3), into(1)],
   // The plants of the trees' lattice a tool takes up, read back (trees-query.ts).
   trees_query: [into(1)],
   // The plates on the screen, over the open sea or, in a world change's fade, over what is drawn, or into the picture read back (plate-compose.ts, map-readback.ts); their trees' depth.
@@ -26,7 +27,7 @@ export const USES: Record<string, Use[]> = {
   brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], blow: [canvas(true)],
   cloud: [{ to: 'rgba8unorm-srgb', n: 1, blend: true }],
   // A texel read once (`HeldGpu.touch`), the animals' light (beat.ts), the smoke, the readbacks (map-readback.ts).
-  plate_copy: [into(1)], touch_layers: [into(1)], still: [into(1)], smoke: [into(1)], class: [into(1)], shore: [into(1)],
+  touch: [into(1)], touch_layers: [into(1)], still: [into(1)], smoke: [into(1)], class: [into(1)], shore: [into(1)],
 };
 
 /** The uses of program `name`. */

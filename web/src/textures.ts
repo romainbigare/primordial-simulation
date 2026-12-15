@@ -15,6 +15,7 @@ import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
 import { BIND, CROWN_FIRST_PX, PLANES_DOWN, STAND, STANDS } from './layout';
 import { Generations } from './generations';
+import { type KindsShot, kindsShot } from './season';
 
 /** The squares a step of the field's 16-bit floats takes (a square's are a few numbers, a square laid takes many times that). */
 const HALF_SQUARES_A_STEP = 16;
@@ -29,7 +30,7 @@ export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [numb
 type Facts = Pick<Kinds, 'tallest' | 'widest' | 'walls' | 'felled'> & { kinds: number };
 /** One generation of the cover on the card: its kinds' table and its field (the two frames', `halves`), and the numbers of its kinds the marks are decided from (null: no cover). A version
  * names one (`CoverMarks.adopt`) and every plate of the version reads that one alone. */
-interface CoverGen { id: number; table: Texture; field: Texture; facts: Facts | null }
+interface CoverGen { id: number; table: Texture; field: Texture; facts: Facts | null; shot: KindsShot | null }
 /** What a plate reads of the cover, taken once when the plate begins (`CoverMarks.record`): its generation and, of each lattice, whether its marks show (1) or the field draws it (0). */
 export interface CoverRecord { gen: CoverGen; shown: number[] }
 
@@ -54,8 +55,12 @@ export class CoverMarks {
   /** `alpha`: how strongly the cover covers the map. */
   constructor(private alpha: number) {}
 
-  /** The cover of the latest frame (none: no cover is drawn). */
+  /** The cover of the latest frame (none: no cover is drawn), and the clock's frame it was published for (`between.frames`). */
   get cover(): Kinds | null { return this.kinds; }
+  get frame(): number { return this.frameSeen; }
+
+  /** What the season reads of the kinds generation `id` was made of (null: not alive, or no cover). */
+  shot(id: number): KindsShot | null { return this.gens.get(id)?.shot ?? null; }
 
   /** The steps that lay the cover `k` (none: no cover is drawn) for the GPU, in the spare buffers beside those the GPU is sent from: the table laid against the frame before, the field as
    * 16-bit floats (a step is a square). What they return reads the cover from `k`, the spare buffers becoming those sent: it is called where no other cover was read since the steps began, and
@@ -106,7 +111,7 @@ export class CoverMarks {
       const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = 2 * (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
       const gen: CoverGen = {
         id, table: gpu.texture('cover', tw, th, 'rgba32float'), field: gpu.texture('cover', w, h, 'rgba16float', 2 * layers),
-        facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds },
+        facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds }, shot: k && kindsShot(k),
       };
       spend(BOOK.generations.cover, 1);
       spend(BOOK.generations.coverBytes, 16 * tw * th + 8 * 2 * layers * w * h);
@@ -173,6 +178,7 @@ export class CoverMarks {
     return { ...land, ...this.fieldBinds(rec), [BIND.cover]: u.buffer, [BIND.kinds]: rec.gen.table, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
   }
 
-  /** Draw marks `m` in pass `p`, which has the cover's targets (live-pass.ts), as `binds` (`drawBinds`, with the atlas's textures) say. */
-  draw(p: Pass, m: Marks, binds: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds }, true); }
+  /** Draw marks `m` in pass `p`, which writes a plate (plate-draw.ts `layPlate`), as `binds` (`drawBinds`, with the atlas's textures and the plate's ground) say:
+   * blending off, the cover laying the marks over the ground itself (cover.wgsl). */
+  draw(p: Pass, m: Marks, binds: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds }, false); }
 }

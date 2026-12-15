@@ -53,12 +53,16 @@ fn low_cover(at: vec2f, e: f32, b: Beneath, h: CoverHolds, drift: vec3f) -> vec4
 // The cover's field at `at` seen at `e` m a pixel over `b`, premultiplied, and the trees' crowns' share: the herbs'
 // sward, then each lattice (`lattice_field`), the lower under the taller, as the ground is lush (lush.wgsl
 // `lushed`), in clumps (clumps.wgsl), as far as it holds there (`held_at`).
+// The share of the point the woody lattices' crowns cover as the field draws them, each over those below
+// (`lattice_field`, `CoverAt.far`).
+var<private> far_crowns: f32 = 0.0;
 fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   land_weights(at);
+  far_crowns = 0.0;
   // Under liquid where no square about the point holds cover, none stands: every layer reads none (`on_land`; the
   // squares of the cells about it hold none in any layer, its patch's too, as the patch's cell is one of the four
   // about it), and under liquid no burn reads its patch (burn.wgsl). Neither the patch nor a layer is read.
-  if (b.depth > 0.0 && land_plain <= LAND_LEAST && land_smooth <= LAND_LEAST) { return CoverAt(vec4f(0.0), 0.0, 0.0, vec4f(0.0), 0.0, 0.0); }
+  if (b.depth > 0.0 && land_plain <= LAND_LEAST && land_smooth <= LAND_LEAST) { return CoverAt(vec4f(0.0), 0.0, 0.0, vec4f(0.0), 0.0, 0.0, 0.0); }
   cell_patch_at(at, e);
   let h = cover_holds(at, e, b);
   // Under the trees: the sward and the low lattices (`low_cover`), then the trees over them.
@@ -67,7 +71,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   let low = dst.a;
   dst = lattice_field(at, e, STANDS, h.trees, h.wide, b, h.hold[STANDS], h.leafy[STANDS], dst, h.tc, 0.0, 0.0);
   // The crowns that stand over the point in leaf shade its floor (crag.wgsl `floor_of`).
-  return CoverAt(dst, h.shading, field_at(at, SHADE_LAYER).w, h.wet, min(field_at(at, SWARD_LAYER).a, 1.0), low);
+  return CoverAt(dst, h.shading, field_at(at, SHADE_LAYER).w, h.wet, min(field_at(at, SWARD_LAYER).a, 1.0), low, far_crowns);
 }
 
 // Lattice l's field `f` at `at`, seen at `e` m a pixel over `b`, its marks' mean widths there `wide` (`WIDE_LAYER`),
@@ -76,7 +80,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
 // in the gaps of the trees, which close `closed` of the ground on their mean (0 for the trees: clumps.wgsl `clumped`),
 // over `dst` (premultiplied): its shadows darken what lies below, its crowns cover their share as far as their leaves
 // close it (`leafy`, `leafy_at`: a bare crown is seen through, in its place); the trees' in their
-// stands, snowy as the ground under them, their clumps' edges made of crowns (clumps.wgsl `crowned`), their canopy
+// stands, their clumps' edges made of crowns (clumps.wgsl `crowned`), their canopy
 // grained by their groups (crowns.wgsl `canopy_grain`); the low plants under `canopy` of the trees' crowns in their
 // shade, as the sward (`SWARD_SHADE`). A lattice no square holds (its side 0, textures.ts) adds nothing.
 // The field is the mean of the marks: a plant is drawn one by one, at its own place, by the marks from `CROWN_FIRST_PX`
@@ -107,6 +111,7 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
   if (l != STANDS) {
     let col = f.rgb / f.a * clump_light(c, near) * (1.0 - SWARD_SHADE * min(canopy, 1.0));
     let share = min(crowns, 1.0) * unshown * leafy;
+    far_crowns = share + far_crowns * (1.0 - share);
     return vec4f(col * share, share) + darkened(dst, min(dark, 1.0) * unshown) * (1.0 - share);
   }
   let kinds = stands_of(at, e, f, STANDS, STANDS_FIRST, STANDS_REST, STAND_M);
@@ -120,8 +125,9 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
     dark = max(dark, CROWN_SHADOW * c.shows * shaded * min(max(c.fill, near) / CANOPY_FILL, 1.0) * leafy);
   }
   if (unshown <= 0.0) { return dst; }
-  let col = mix(stands_colour(kinds, kinds.share) * clump_light(c, near) * tone, vec3f(1.0), CANOPY_SNOW * b.snow);
+  let col = stands_colour(kinds, kinds.share) * clump_light(c, near) * tone;
   let share = min(crowns, 1.0) * unshown * leafy;
+  far_crowns = share + far_crowns * (1.0 - share);
   return vec4f(col * share, share) + darkened(dst, min(dark, 1.0) * unshown) * (1.0 - share);
 }
 // The cover `dst` (premultiplied) under a shadow `dark` deep: what lies below darkened, the shadow's own cover added.

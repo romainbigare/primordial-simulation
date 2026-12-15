@@ -2,7 +2,7 @@
 // plants take too few pixels to be drawn as marks (cover.wgsl): of each lattice of marks the colour its plants cover
 // the ground with and the share they cover, blended between the squares' centres, at their mean, the ground between
 // darkened by their shadows; and the herbs as a sward with their flowers, at every scale. So the far and the near pictures come from
-// the same numbers. Nothing stands where liquid stands over the roots or under snow.
+// the same numbers. Nothing stands where liquid stands over the roots.
 
 struct CoverLook {
   // Of each lattice: its cell's side, m (0: no square holds it), and 1 where any of its marks takes enough pixels to show
@@ -100,6 +100,3 @@ const THIN_COVER = 0.25; const THIN_FROM_M = 0.05; const THIN_TO_M = 0.5;
 // The light the trees leave the kinds below on the mean of a square is counted no less than this, so a square its
 // trees close does not heap its low kinds on its last open ground.
 const LIT_LEAST = 0.05;
-// Snow lies on the trees' crowns as on the ground under them, up to this share of their colour seen from afar (the
-// evergreen ones hold it; the bare ones are thin and dark).
-const CANOPY_SNOW = 0.35;

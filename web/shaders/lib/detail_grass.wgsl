@@ -176,11 +176,3 @@ fn flower_heads(e: f32) -> vec2f {
   return vec2f(min(v, 1.0), clamp(v, 0.5, 1.6));
 }
 
-// Snow's own texture over its colour (1 on the mean): wind drifts `DRIFT_M` m long and a quarter of that across, lying
-// along the wind (`WIND_TURN`), lit by their slope (the sun's side warm white, the lee side in the sky's blue,
-// `SNOW_LEE`), sastrugi `SASTRUGI_M` m long carved along them, the crust's grain (`SNOW_CRUST`), and a glint here and there where a
-// crystal turns to the sun (`GLINT`, one in `GLINT_RARE` of the cells `GLINT_M` across); near, its tile of cover:
-// wind ripples, stones and dry stalks.
-const DRIFT_M = 18.0; const SASTRUGI_M = 2.5; const WIND_TURN = 0.35; const SNOW_RELIEF = 0.28; const SASTRUGI = 0.12;
-const SNOW_LEE = vec3f(0.86, 0.91, 1.02); const SNOW_SUN = vec3f(1.03, 1.02, 0.98); const SNOW_CRUST = 0.05; const SNOW_CRUST_M = 0.06;
-const GLINT = 0.5; const GLINT_RARE = 0.012; const GLINT_M = 0.04;

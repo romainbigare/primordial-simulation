@@ -1,0 +1,59 @@
+// The month shown on the plates (web/src/season.ts `Season`): its snow goes on from where it stood as the month turns, a month's snow is reached over two blends of
+// the clock, and at the fast gear the month shown holds. Run after `npx tsc -p .`: `node --test test/season-shown.test.mjs`.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { plain } from './kit.mjs';
+
+const { Season, between } = new Function('document', `${['data', 'layout', 'scene-clock', 'between', 'season'].map(plain).join('\n')}\nreturn { Season, between };`)({ hidden: false, addEventListener() {} });
+
+/** A world of one square whose dry ground holds `ice` m of frozen cover, its land published for the clock's frame `frame`. */
+const landOf = (ice, frame) => ({ frame, meltingPoint: 273, tiles: { map: { w: 1, h: 1 } }, dryCover: (i, t) => { i[0] = ice; t[0] = 260; } });
+
+/** The frozen cover shown (plates.wgsl `snow_shown`): ½ mix(a, b, u) + ½ mix(b, c, u). */
+const shown = s => {
+  const [a, b, c] = s.ice, u = s.u();
+  return 0.5 * (a + u * (b - a)) + 0.5 * (b + u * (c - b));
+};
+
+/** A month of `ice` arrives at the clock, and its land is published once the clock's share is `share`: the month shown turns. The snow shown just before and just after. */
+function month(s, ice, share) {
+  between.arrive(between.frames, 1e4, true, between.frames);
+  between.hold(share);
+  const before = shown(s);
+  assert.ok(s.update(landOf(ice, between.frames), null), 'it turns');
+  return [before, shown(s)];
+}
+
+/** The snow shown as the clock's share goes from `from` to 1. */
+const blend = (s, from) => Array.from({ length: 11 }, (_, k) => { between.hold(from + (k / 10) * (1 - from)); return shown(s); });
+
+test('the snow shown goes on from where it stood as the month turns, and reaches a month over two blends', () => {
+  const s = new Season();
+  month(s, 0, 0);
+  for (const [ice, share, end] of [[1, 0.3, 0.5], [1, 0.6, 1], [0, 0, 0.5]]) {
+    const [before, after] = month(s, ice, share), path = blend(s, share);
+    assert.ok(Math.abs(after - before) < 1e-12, `no step at the turn: ${before} ${after}`);
+    path.slice(1).forEach((v, k) => assert.ok(Math.abs(v - path[k]) <= 0.1, `no frame jumps: ${path}`));
+    assert.ok(Math.abs(path.at(-1) - end) < 1e-12, `at the end of the blend: ${path.at(-1)}, not ${end}`);
+  }
+  between.hold(null);
+});
+
+test('at the fast gear the month shown holds where it stood, and goes on from there once the gear is left', () => {
+  const s = new Season();
+  month(s, 0, 0);
+  month(s, 1, 0);
+  between.hold(0.5);
+  const at = shown(s);
+  between.keepSeason(true);
+  assert.equal(s.update(landOf(1, between.frames), null), false, 'at the switch it holds where it stands (the map asks at every frame)');
+  between.arrive(between.frames, 1e4, true, between.frames);
+  between.hold(0.9);
+  assert.equal(s.update(landOf(5, between.frames), null), false);
+  assert.equal(shown(s), at, 'held: no turn, no move');
+  assert.equal(s.moving(), false);
+  between.keepSeason(false);
+  assert.ok(s.update(landOf(5, between.frames), null));
+  assert.ok(Math.abs(shown(s) - at) < 1e-12, 'leaving the gear makes no step');
+  between.hold(null);
+});

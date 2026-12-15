@@ -1,24 +1,131 @@
-// uses: draw.wgsl plate_cells.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl season.wgsl plate_cells.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
 // borders at any magnification. The colour is premultiplied by the draw's alpha (lib/draw.wgsl: a world change's fade draws the new composition over the old by it).
+// Each of the four texels a read blends is laid under the season shown first, as its alpha byte says (lib/season.wgsl `seasoned`): the plates are drawn at their
+// version's month, and the leaves and the snow move on at every frame.
 
 @group(0) @binding(2) var plate_colour: texture_2d_array<f32>;
-@group(0) @binding(3) var plate_colour_sampler: sampler;
+// The season shown (web/src/season.ts). The kinds of the version the plates are of, a texel a kind of a square (`season.now`.z columns a square, then its far
+// field's), in three bands: the month shown's start colour over the version's (linear, each channel) and how much snow the crowns hold (as closed and in
+// leaf as they are); the end colour over the version's and the kind's height, m (its plants' mean, by their count); the version's colour (linear).
+@group(0) @binding(6) var season_kinds: texture_2d<f32>;
+// The cells' frozen cover on dry ground, m of ice, and their temperature, K, of the three months the snow shown blends (`snow_shown`), a texel a square,
+// in two bands.
+@group(0) @binding(7) var season_snow: texture_2d<f32>;
+// How far the month shown has come from its start (`u`), the frozen cover's melting point, K, the kinds a square, and whether the season is laid (1) or
+// not (0: the plates hold none of it); the map's squares across and down, and whether it is a globe (1: it repeats east and west).
+struct SeasonShown { now: vec4f, map: vec4f }
+@group(0) @binding(8) var<uniform> season: SeasonShown;
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> PlateCell { return plate_corner(i, n); }
 
-// The colour of chain entry `i` of the cell at the pixel. (No mip levels: a plate is never shown much smaller.)
-fn plate_at(v: PlateCell, i: i32) -> vec3f {
-  return textureSampleLevel(plate_colour, plate_colour_sampler, stored(chain_point(v, i)), i32(chain_slot(v, i) + 0.5), 0.0).rgb;
+// Square `s` on the map: round a globe east and west, else the nearest.
+fn square_of(s: vec2i) -> vec2i {
+  let n = vec2i(season.map.xy);
+  let x = select(clamp(s.x, 0, n.x - 1), ((s.x % n.x) + n.x) % n.x, season.map.z > 0.0);
+  return vec2i(x, clamp(s.y, 0, n.y - 1));
+}
+
+// The snow shown at the point `q` (squares from the map's corner): the cells' share and depth, m, blended between the squares' centres as the live map
+// blends the cells (land_state.wgsl `state_on`), of each of the three months `a`, `b`, `c` (`snow_of`, `snow_depth`), and between the months as
+// ½ mix(a, b, u) + ½ mix(b, c, u): a month's snow comes in over two blends of the clock, and as the months turn (web/src/season.ts) the value goes on where
+// it stood; the line its share draws (`snow_line`); and how much of the map's own colour the point keeps at the world's edge (`edge_kept`).
+struct SnowShown { share: f32, depth: f32, line: f32, kept: f32 }
+fn snow_shown(q: vec2f) -> SnowShown {
+  let p = q - 0.5;
+  let i = vec2i(floor(p));
+  let f = p - floor(p);
+  let rows = i32(season.map.y);
+  var ice = vec3f(0.0);
+  var t = vec3f(0.0);
+  for (var k = 0; k < 4; k++) {
+    let o = vec2i(k & 1, k >> 1);
+    let s = square_of(i + o);
+    let w = mix(1.0 - f.x, f.x, f32(o.x)) * mix(1.0 - f.y, f.y, f32(o.y));
+    ice += w * textureLoad(season_snow, s, 0).xyz;
+    t += w * textureLoad(season_snow, s + vec2i(0, rows), 0).xyz;
+  }
+  let melt = season.now.y;
+  let u = season.now.x;
+  let s = vec3f(snow_of(ice.x, t.x, melt), snow_of(ice.y, t.y, melt), snow_of(ice.z, t.z, melt));
+  let d = vec3f(snow_depth(ice.x, t.x, melt), snow_depth(ice.y, t.y, melt), snow_depth(ice.z, t.z, melt));
+  let share = 0.5 * mix(s.x, s.y, u) + 0.5 * mix(s.y, s.z, u);
+  return SnowShown(share, 0.5 * mix(d.x, d.y, u) + 0.5 * mix(d.y, d.z, u), snow_line(share), edge_kept(q, season.map.xy));
+}
+
+// A kind of the version as the month shown sees it (`season_kinds`): what its colour is multiplied by (linear, each channel), how much snow its crowns
+// hold, its height, m, and the luminance of its colour in the version.
+struct KindShown { ratio: vec3f, hold: f32, height: f32, lum: f32 }
+fn kind_shown(s: vec2i, column: i32) -> KindShown {
+  let at = vec2i(s.x * (i32(season.now.z) + 1) + column, s.y);
+  let rows = i32(season.map.y);
+  let start = textureLoad(season_kinds, at, 0);
+  let end = textureLoad(season_kinds, at + vec2i(0, rows), 0);
+  return KindShown(mix(start.rgb, end.rgb, season.now.x), start.w, end.w, dot(textureLoad(season_kinds, at + vec2i(0, 2 * rows), 0).rgb, LUMA));
+}
+// The far field's crowns at `q` (squares from the map's corner), blended between the squares' centres as the field is.
+fn field_shown(q: vec2f) -> KindShown {
+  let p = q - 0.5;
+  let i = vec2i(floor(p));
+  let f = p - floor(p);
+  var sum = KindShown(vec3f(0.0), 0.0, 0.0, 0.0);
+  for (var k = 0; k < 4; k++) {
+    let o = vec2i(k & 1, k >> 1);
+    let w = mix(1.0 - f.x, f.x, f32(o.x)) * mix(1.0 - f.y, f.y, f32(o.y));
+    let e = kind_shown(square_of(i + o), i32(season.now.z));
+    sum = KindShown(sum.ratio + w * e.ratio, sum.hold + w * e.hold, sum.height + w * e.height, sum.lum + w * e.lum);
+  }
+  return sum;
+}
+
+// The texel `c` (the plate's colour and its byte, lib/season.wgsl) at `q` (squares from the map's corner) under the snow shown `sn`: a ground's snow
+// over it as far as the cells' line passes its own (`snow_over`), in the colour of snow lit as it is; a plant's colour (or the far field's crowns' share
+// of it) times its kind's change since the version's month, the snow its crown holds on its lit leaves (`CROWN_SNOW`, against its kind's mean), the snow
+// on the ground between the far field's crowns, and the snow that buries it as deep as it lies against its kind's height (`above_snow`).
+fn seasoned(c: vec4f, q: vec2f, sn: SnowShown) -> vec3f {
+  let b = season_byte(c.a);
+  if (b.is == SEASON_IS_NONE) { return c.rgb; }
+  if (b.is == SEASON_IS_GROUND) { return mix(c.rgb, snow_seen(b.light), snow_over(b.line, sn.line) * sn.kept); }
+  let plant = b.is == SEASON_IS_PLANT;
+  var e: KindShown;
+  if (plant) { e = kind_shown(square_of(vec2i(floor(q - 0.5)) + b.corner), b.column); } else { e = field_shown(q); }
+  let share = select(b.share, 1.0, plant);
+  let drawn = unsrgb(unpainted(c.rgb));
+  let lit = select(1.0, dot(drawn, LUMA) / max(e.lum, 1e-4), plant);
+  var lin = drawn * (1.0 + share * (e.ratio - 1.0));
+  lin = mix(lin, SNOW * lit, CROWN_SNOW * sn.share * e.hold * share * smoothstep(SNOW_LIT.x, SNOW_LIT.y, lit) * sn.kept);
+  let lying = snow_seen(1.0);
+  let out = mix(painted(srgb(lin)), lying, (1.0 - share) * snow_over(0.0, sn.line) * sn.kept);
+  return mix(out, lying, share * (1.0 - above_snow(sn.depth, e.height)) * sn.kept);
+}
+
+// The colour of chain entry `i` of the cell at the pixel: the four texels about its point blended, each laid under the season shown first. (No mip levels:
+// a plate is never shown much smaller.)
+fn plate_at(v: PlateCell, i: i32, sn: SnowShown) -> vec3f {
+  let layer = i32(chain_slot(v, i) + 0.5);
+  let t = stored(chain_point(v, i)) * f32(PLATE_SIDE) - 0.5;
+  let base = floor(t);
+  let f = t - base;
+  var sum = vec3f(0.0);
+  for (var k = 0; k < 4; k++) {
+    let o = vec2f(f32(k & 1), f32(k >> 1));
+    let c = textureLoad(plate_colour, clamp(vec2i(base + o), vec2i(0), vec2i(PLATE_SIDE - 1)), layer, 0);
+    var rgb = c.rgb;
+    if (season.now.w > 0.0) { rgb = seasoned(c, chain_square(v, i, base + o), sn); }
+    sum += mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * rgb;
+  }
+  return sum;
 }
 
 @fragment fn fs(v: PlateCell) -> @location(0) vec4f {
   let below = plate_below(v, plate_level(v));
   let near = min(i32(floor(below)), PLATE_CHAIN - 2);
   let share = below - f32(near);
-  var colour = plate_at(v, near);
-  if (share > 0.0) { colour = mix(colour, plate_at(v, near + 1), share); }
+  var sn = SnowShown(0.0, 0.0, -SNOW_LINE_MOST, 1.0);
+  if (season.now.w > 0.0) { sn = snow_shown((v.place.xy + v.local) * v.squares); }
+  var colour = plate_at(v, near, sn);
+  if (share > 0.0) { colour = mix(colour, plate_at(v, near + 1, sn), share); }
   return vec4f(colour * draw.alpha, draw.alpha);
 }

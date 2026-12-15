@@ -1,10 +1,12 @@
 // The map's shared shapes: the view, where a draw goes, what others draw over it.
-import type { Draw, Gpu, HeldGpu, Pass } from './gpu';
+import type { Draw, Gpu, HeldGpu, Pass, Texture } from './gpu';
 import type { CoverDraw, CoverView } from './vegetation';
 import type { CoverRecord } from './textures';
 import type { Decide, Deciding } from './deciding';
 import type { Grid, Squares } from './plate-grid';
 import type { TileAt, TreeTiles } from './tree-tiles';
+import type { Kinds } from './canopy';
+import type { KindsShot } from './season';
 
 /** The part of the map in view: its window in squares (clipped to the map), the pixels a square takes, and the zoom (1: the map fits). */
 export interface View { x: number; y: number; w: number; h: number; s: number; zoom: number }
@@ -21,7 +23,7 @@ export interface GpuLayer {
   prepare(gpu: HeldGpu, v: CoverView, waiting: string[]): CoverDraw | null;
   decidingOf(gpu: HeldGpu, todo: Decide[]): Deciding;
   decideSome(gpu: HeldGpu, d: Deciding, limit: number): number;
-  drawDecided(p: Pass, d: CoverDraw): void;
+  drawDecided(p: Pass, d: CoverDraw, ground: Texture): void;
   /** The tiles of the trees a plate over the squares `rect`, its texel `mpp` m, of `rec`, reads. */
   treesRead(g: Grid, rect: Squares, mpp: number, rec: CoverRecord): TileAt[];
   /** The trees' tiles. */
@@ -33,6 +35,11 @@ export interface GpuLayer {
   release(gpu: Gpu, keep: number[]): void;
   /** What a plate of generation `gen` reads of the cover (taken once when the plate begins; null: the generation is not alive). */
   record(gen: number, s: number, seen: number): CoverRecord | null;
+  /** The cover of the latest frame (none: no cover is drawn), and the clock's frame (`between.frames`) it was published for. */
+  cover(): Kinds | null;
+  coverFrame(): number;
+  /** What the season reads of the kinds generation `gen` was made of (season.ts; null: the generation is not alive or holds no cover). */
+  shot(gen: number): KindsShot | null;
   /** The period, ms, at which what the layer draws moves in real time (none: it holds still): the map is drawn anew at it (`betweenSoon`). */
   moving?(): number | null;
 }

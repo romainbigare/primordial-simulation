@@ -22,6 +22,7 @@ import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
 import type { PlateDrawing } from './plate-draw';
 import { type FieldsOf, Versions } from './map-version';
+import { Season } from './season';
 import { Catchup } from './ground-catchup';
 import type { Job } from './map-jobs';
 import type { Plan } from './map-plan';
@@ -129,6 +130,8 @@ export class MapState {
   readonly month = new Stage();
   /** The versions of the world the plates are of (map-version.ts). */
   readonly versions = new Versions();
+  /** The month shown over the plates (season.ts). */
+  readonly season = new Season();
   /** The squares the player changed, whose plates are drawn first (`MapView.stale`).*/
   hurry: Squares | null = null;
   /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */

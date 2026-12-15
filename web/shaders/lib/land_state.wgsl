@@ -1,18 +1,17 @@
 // The state of the ground at a point: the depth of a flood's sheet over it (the live layer draws its water), and of the
 // ponds' liquid standing over it and its height over that liquid's surface, m; how wet it is, 0..1; its temperature, K; the snow and ice on it, 0..1, as its cells' share left unmelted
-// there (`snow_at` places it), and the snow's depth, m; how readily it sheds its snow (`snow_bares`; `snow_at` reads
+// there, and the same of the cells at their own mean height (`snow_line_at` reads both); how readily it sheds its snow (`snow_bares`; `snow_line_at` reads
 // it); and the share of its pores the soil's liquid fills there, 0..1.
-struct State { flood: f32, depth: f32, over: f32, wet: f32, t: f32, snow: f32, snow_m: f32, bares: f32, filled: f32 }
+struct State { flood: f32, depth: f32, over: f32, wet: f32, t: f32, snow: f32, cells_snow: f32, bares: f32, filled: f32 }
 
 // Inside a cell its snow lies first where the ground holds it (`snow_bares`): high ground before low (colder: the air's
 // fall with height; over `SNOW_RISE_M` a unit), slopes turned from the sun before those facing it (they melt first;
 // `SNOW_SUNNY` a unit of slope toward the light), hollows before knobs (drift fills them; `SNOW_HOLLOW_M` of the
-// relief's height a unit). The cell's share `s` covers where this index lies under `SNOW_SPREAD` ln(s / (1 - s)): of
-// an index spread about 1 either way (a logistic one), the share s, so as much snow is drawn as the cell holds.
-// The index is held softly within `SNOW_BARES_MOST` either way, so a cell's last few hundredths of snow lie nowhere,
-// and no snow ends on the straight line where the blended share reaches none (a line through the squares' centres).
-const SNOW_RISE_M = 40.0; const SNOW_SUNNY = 2.0; const SNOW_HOLLOW_M = 0.25; const SNOW_SPREAD = 1.0;
-const SNOW_BARES_MOST = 3.0;
+// relief's height a unit). The cell's share covers where this index lies under its line (season.wgsl `snow_line`):
+// of an index spread about 1 either way (a logistic one), the share, so as much snow is drawn as the cell holds. The
+// index is held softly within `SNOW_BARES_MOST` either way, so a cell's last few hundredths of snow lie nowhere, and
+// no snow ends on the straight line where the blended share reaches none (a line through the squares' centres).
+const SNOW_RISE_M = 40.0; const SNOW_SUNNY = 2.0; const SNOW_HOLLOW_M = 0.25;
 
 // How readily the ground of slope `slope` (east, south), `rise` m over its cells' mean and `knob` m over its relief's
 // mean (relief.wgsl), sheds its snow: the lower, the longer it keeps it.
@@ -29,37 +28,20 @@ const SNOW_FOLD_M = 300.0; const SNOW_SPUR_M = 80.0;
 // The height, m, a point's gullies (spur, fold: 0 a floor .. 1 a spur) add to its ground's as its snow reads it.
 fn gully_drift(spur: f32, fold: f32) -> f32 { return SNOW_FOLD_M * (1.0 - 2.0 * fold) + SNOW_SPUR_M * (1.0 - 2.0 * spur); }
 
-// A snow line is ragged (ragged.wgsl `meet`): at its margin the snow breaks into drifts in hollows behind knobs, bare
-// knobs first, at every scale from `SNOW_PATCH_M` down to the pixel, `SNOW_PATCHY` of the index either way (noise
-// stream `SNOW_NOISE`), and lies in its own patches, thinning to none over `SNOW_THIN` of that swing at a patch's
-// edge (a drift tapers, the ground showing through the thin snow). The melt moves the cells' share there, so the line
-// where the snow melts with height is as ragged.
-const SNOW_PATCH_M = 320.0; const SNOW_PATCHY = 2.5; const SNOW_NOISE = 80; const SNOW_THIN = 0.25;
-// How far the index of the line the cell's share draws is held from its middle either way: past what the patches and
-// the ground's index (`SNOW_BARES_MOST`) reach, so a share near none or all lies as none or all, and the change of the
-// line across a pixel stays finite.
-const SNOW_LINE_MOST = SNOW_BARES_MOST + 2.0 * SNOW_PATCHY;
+// A snow line is ragged: at its margin the snow breaks into drifts in hollows behind knobs, bare knobs first, at every
+// scale from `SNOW_PATCH_M` down to the pixel (ragged.wgsl `ragged`), `SNOW_PATCHY` of the index either way (noise
+// stream `SNOW_NOISE`). The melt moves the cells' share there, so the line where the snow melts with height is as
+// ragged.
+const SNOW_PATCH_M = 320.0; const SNOW_NOISE = 80;
 
-// How far a point whose cells hold `share` of their ground under snow and whose ground sheds it as `bares`
-// (`snow_bares`) lies past the line its snow ends at, in the index's units (into the snow).
-fn snow_past(share: f32, bares: f32) -> f32 {
-  let s = clamp(share, 1e-6, 1.0 - 1e-6);
-  return clamp(SNOW_SPREAD * log(s / (1.0 - s)), -SNOW_LINE_MOST, SNOW_LINE_MOST) - bares;
+// The line of the cells' snow (season.wgsl `snow_line`) past which the snow lies at `at`, seen at `e` m a pixel, whose
+// ground sheds it as `bares` (`snow_bares`), where the cells hold `share` of their ground under snow at the point and
+// `cells` at their own mean height: the compose (season.wgsl `snow_over`) lays the snow there where the cells' line
+// at their mean height passes it. So the point's own melt (its height against its cells') moves its line as the
+// share at the point does, and the plate's month lays the snow where the point's own share would.
+fn snow_line_at(at: vec2f, e: f32, share: f32, cells: f32, bares: f32) -> f32 {
+  return snow_line(cells) - snow_line(share) + bares - SNOW_PATCHY * ragged(at, e, SNOW_PATCH_M, MEET_OCTAVES, SNOW_NOISE);
 }
-
-// The snow at `at`, seen at `e` m a pixel, whose cells hold `share` of their ground under snow, `past` the line its snow
-// ends at (`snow_past`), that changing by `px` across a pixel by the cells' share and by `grain` by the ground's index
-// (`snow_bares`): 1 where it lies, 0 where not, the pixel's share at its edge. Where the cells' share falls to none
-// its index falls steeply (a logarithm), and a zone of `MEET_LEAST_M` as wide as that change would swing the patches
-// past all of the index's range: a thin rim of snow far out on bare ground. So the change counts as no more than the
-// patches' own swing over that zone (`SNOW_PATCHY`).
-fn snow_at(at: vec2f, e: f32, share: f32, past: f32, px: f32, grain: f32) -> f32 {
-  if (share <= 0.0 || share >= 1.0) { return share; }
-  return meet(at, e, past, SNOW_PATCHY, SNOW_THIN, min(px, SNOW_PATCHY * e / MEET_LEAST_M), grain, SNOW_PATCH_M, SNOW_NOISE);
-}
-// How much the ground's index (`snow_bares`) changes across a pixel by its relief finer than the tiles, whose height
-// changes by `knob_px` m across it: at most the index's whole range.
-fn bares_grain(knob_px: f32) -> f32 { return min(knob_px / SNOW_HOLLOW_M, 2.0 * SNOW_BARES_MOST); }
 
 // The height of ground `g`, cut `cut` m deep, over the level of the ponds about it, m (`NO_LIQUID_M`: none about it):
 // it counts the more the less of the point is theirs.
@@ -197,7 +179,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   // The ground's temperature is its cell's at the cell's mean height, less the air's fall with height above it.
   p.t = ground.y - ground.z * (g.h - ground.x);
   p.snow = covered * unmelted(p.t, land.shows.x);
-  p.snow_m = snow_depth(ground.w, p.t, land.shows.x);
+  p.cells_snow = snow_of(ground.w, ground.y, land.shows.x);
   p.bares = snow_bares(form.yz, g.h - ground.x + drift, form.x);
   return p;
 }

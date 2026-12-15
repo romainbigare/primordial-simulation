@@ -20,7 +20,7 @@ const STUMP_BARK = vec3f(0.07, 0.05, 0.035);
 
 // The leaf-coloured mat of plant q about its foot, over dst, at p (m from the draw's corner), `e` m a pixel; `fade` is how strongly the mark shows and `age`
 // the print's.
-fn mat_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: f32, fade: f32, light: vec3f, snow: f32, age: f32) {
+fn mat_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: f32, fade: f32, light: vec3f, age: f32) {
   let d = p - q.at;
   let r_mat = mat_radius(fit);
   let ragged = 1.0 + MAT_RAGGED * noise(d / (0.4 * r_mat + 0.05) + 13.0 * q.r.xy, MAT_NOISE).x;
@@ -36,7 +36,7 @@ fn mat_over(dst: ptr<function, vec4f>, q: Plant, fit: ModelFit, p: vec2f, e: f32
   let sprite_at = vec2f(q.at.x + fan.x * across, q.at.y - (1.0 - CROWN_MID - foot_rise(fit.s)) * fit.h + fan.y * down);
   var upright = q;
   upright.lean = vec2f(0.0);
-  let m = model_plant(upright, fit, sprite_at, e * across, snow);
+  let m = model_plant(upright, fit, sprite_at, e * across);
   let a = clamp(m.a * MAT_CLOSED.x + MAT_CLOSED.y, 0.0, 1.0) * (1.0 - edge) * (1.0 - ease(BLOW_MAT_FADE.x, BLOW_MAT_FADE.y, age));
   if (a <= 0.0) { return; }
   var rgb = mix(q.rgb * 0.45, m.rgb, ease(0.0, 0.3, m.a));
@@ -92,9 +92,9 @@ fn stump_over(dst: ptr<function, vec4f>, foot: vec2f, h: f32, key: f32, p: vec2f
 }
 
 // Plant q (tall: `Plant.design` a tree or a tall bush) laid flat by the print whose age is `age`: its mat, its torn leaves and its stump, over dst at p.
-fn crushed_over(dst: ptr<function, vec4f>, q: Plant, p: vec2f, e: f32, fade: f32, light: vec3f, snow: f32, age: f32) {
+fn crushed_over(dst: ptr<function, vec4f>, q: Plant, p: vec2f, e: f32, fade: f32, light: vec3f, age: f32) {
   let fit = model_fit(q);
-  mat_over(dst, q, fit, p, e, fade, light, snow, age);
+  mat_over(dst, q, fit, p, e, fade, light, age);
   scraps_over(dst, q, fit, p, e, fade, light, age);
   stump_over(dst, q.at, q.h, q.r.y, p, fade, light);
 }

@@ -1,15 +1,14 @@
 // What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land_state.wgsl `state_at`: the ponds'
 // and channels', where only the kinds that root through it stand), the depth of a flood's sheet over it, m (the plants
 // stood there before it came: the core drowns them, and they wade in it till then), how
-// saturated it is (land_soil.wgsl `saturated_at`: the law's strips), the snow there (lib/land_state.wgsl `snow_at`, 1 where it
-// lies), its cells' snow's depth, m, and how lush it is (lush.wgsl `lush_of`, on the tiles' ground and in its gullies
+// saturated it is (land_soil.wgsl `saturated_at`: the law's strips), and how lush it is (lush.wgsl `lush_of`, on the tiles' ground and in its gullies
 // as the ground under it draws them at the marks' size of a pixel, relief.wgsl; no relief finer than them); and the
 // light the ground's colour takes there, as the live map lights it (live_map.wgsl): the sun's and the fill light's on
-// its slope, with its relief at the marks' size of a pixel (style.wgsl `snow_lit`, `relief_light`, `filled`), and
+// its slope, with its relief at the marks' size of a pixel (style.wgsl `snow_lit` of bare ground, `relief_light`, `filled`), and
 // what its colour on the screen is multiplied by (style.wgsl `dry_shade`). The plant standing there takes both, so the
 // crowns drawn one by one are shaded as the field under them (cover.wgsl `plant`); a channel's riparian dark is not
 // read here.
-struct Foot { depth: f32, flood: f32, saturated: f32, snow: f32, snow_m: f32, lush: f32, lit: f32, shade: f32 }
+struct Foot { depth: f32, flood: f32, saturated: f32, lush: f32, lit: f32, shade: f32 }
 // The depth a plant at foot `f` stands in, m: its liquid's or its flood's, whichever is deeper; none under a film.
 fn wading(f: Foot) -> f32 {
   let d = max(f.depth, f.flood);
@@ -31,14 +30,13 @@ fn foot(at: vec2f) -> Foot {
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
   let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(fine.spur, fine.fold));
-  let snow = select(snow_at(at, 0.0, st.snow, snow_past(st.snow, st.bares), 0.0, 0.0), st.snow, max(st.depth, st.flood) > 0.0);
   // (The tiles' slope as the map reads it, `Cover.seen`.y, with the relief finer than them.)
   let slope = g.slope + fine.slope;
   let k = EXAGGERATE * cover.seen.y;
   let knob = vec2f(fine.knob.x, fine.knob.y * e);
-  let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(laid.horizon, knob)), snow)), fill_shade(slope, k));
+  let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(laid.horizon, knob)), 0.0)), fill_shade(slope, k));
   let shade = dry_shade(length(slope) * cover.seen.y, laid.horizon, knob, tone_of(sample_place(at, e).n), fine.fold, fine.rill);
-  return Foot(st.depth, st.flood, saturated_of(g, at), snow, st.snow_m, lush, lit, shade);
+  return Foot(st.depth, st.flood, saturated_of(g, at), lush, lit, shade);
 }
 
 // Of each of four kinds that stand in liquid as deep as `reach` m (canopy.ts: down to the core's `Cover::line`), 1 where

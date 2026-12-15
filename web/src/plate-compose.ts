@@ -1,6 +1,6 @@
 // Putting the slow layer's plates on the screen (docs: strategy "2.5 Composing a frame"). The screen is a list of cells: each a place at the depth shown
 // with the chain of plates its pixels read (plate-focus.ts `drawCells`), and the focus field's lattice, which gives each pixel its level. One instanced
-// draw (shaders/plates.wgsl) draws all of them from the plates' array texture, the cells' numbers laid in one reused data texture (the pattern of lines.ts),
+// draw (shaders/plates.wgsl) draws all of them from the plates' array texture under the season shown (season.ts), the cells' numbers laid in one reused data texture (the pattern of lines.ts),
 // the lattice in one small float texture: no texture is made, and no array, in a frame that has no more cells than the last. A second small draw
 // (shaders/plate_trees.wgsl) writes the trees' depth of the same cells, the bytes of the nearest texel and never a blend, into one screen-sized texture
 // the live layer reads as it reads a picture's.
@@ -38,13 +38,14 @@ export class PlateCompose {
   constructor(public placing: Placing) {}
 
   /** Draw the cells on `into` (null: the screen's canvas), filling it first with the open sea's colour: each cell as `colour`, the plates'
-   * array, holds it, mixed with its coarse source. With `alpha` under 1 the cells are drawn over what `into` holds, covering it by
-   * `alpha` (a world change's fade), and it is not cleared. */
-  screen(gpu: Gpu, colour: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null): void {
+   * array, holds it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
+   * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
+  screen(gpu: Gpu, colour: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds']): void {
     const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
-    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateColourSampler] = 'smooth';
+    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour;
+    Object.assign(d.binds, season);
     this.bindField(gpu, view.field, d);
     const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
     if (cells.length) p.draw('plates', d, alpha < 1);
@@ -117,7 +118,7 @@ export class PlateCompose {
       f[o + 4] = c.at.x; f[o + 5] = c.at.y; f[o + 6] = c.lx; f[o + 7] = c.ly;
       f[o + 8] = c.top - depth; f[o + 9] = c.zoom - depth; f[o + 10] = c.chain[4].slot; f[o + 11] = c.chain[5].slot;
       for (let i = 0; i < 4; i++) { f[o + 12 + i] = c.chain[i].slot; f[o + 16 + i] = c.chain[i].k; }
-      f[o + 20] = c.chain[4].k; f[o + 21] = c.chain[5].k;
+      f[o + 20] = c.chain[4].k; f[o + 21] = c.chain[5].k; f[o + 22] = side;
     });
     gpu.write(into.texture, f);
     return into;

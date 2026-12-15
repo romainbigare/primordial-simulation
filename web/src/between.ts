@@ -110,6 +110,9 @@ export class Between {
   /** Whether a test holds the page at a moment (`hold`). */
   isHeld(): boolean { return this.held !== null; }
 
+  /** Whether the map holds the season of the year it shows (the fast gear, `keepSeason`). */
+  keeping(): boolean { return this.kept !== null; }
+
   /** The time the blend under way takes whole, ms. */
   length(): number { return this.pace > 0 ? 1 / this.pace : 0; }
 
