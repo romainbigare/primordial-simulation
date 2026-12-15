@@ -16,9 +16,27 @@ const V = {
 };
 // GROUP=1: the trees' query gives per mark, instead of the patch, dense and clump size, its kind and group with its clump size (`(kind * 4 + group) * 8 + k`), the ground the job gives that kind and group in its square
 // (lib/mark_ground.wgsl `group_ground`) and the box's width, m: for the check of the job's mean against the marks of each group (scratch/wp11/group.py).
-const GROUP_DENSE = process.env.GROUP === '2';
-if (process.env.GROUP) {
-  V.ga = [['trees_query.wgsl', '  var x = vec4f(f32(one.fit.s + 1), one.q.at.x, one.q.at.y, one.fit.h / STAND);\n  var y = vec4f(one.fit.w, one.q.rgb);', '  if (slot > 0) { return none; }\n  let foot = cover.corner.xy + mark_foot(l, k);\n  let packed = i32(m.code - 1u);\n  let kd = packed / (GROUPS * PLACE_STEPS);\n  let sq = kd / kinds_n();\n  let kind_at = kd % kinds_n();\n  let group_at = (packed % (GROUPS * PLACE_STEPS)) / PLACE_STEPS;\n  var x = vec4f(f32(fit.s + 1), q.at.x, q.at.y, ' + (GROUP_DENSE ? 'kind(rest_plane(kind_at / 4), vec2i(sq % i32(land.map.y), sq / i32(land.map.y)))[kind_at % 4]' : 'fit.w') + ');\n  var y = vec4f(plant_ground(q, fit), mark_ground(l, foot), f32((kind_at * 4 + group_at) * 8 + i32(fit.k)) + ' + (GROUP_DENSE ? 'kind(strips_plane(kind_at / 4), vec2i(sq % i32(land.map.y), sq / i32(land.map.y)))[kind_at % 4] / 4.0' : '0.0') + ', group_ground(l, vec2i(sq % i32(land.map.y), sq / i32(land.map.y)), kind_at, group_at));'],
+// GROUP=2: the same, with the box's width replaced by the kind's density on the rest and, as the fraction of the code over 4, in the strips.
+// GROUP=3: the code is `((square * 16 + kind) * 4 + group) * 8 + k`, the ground column is the sum of the chances of all kinds and groups of the mark's square, and the box's width is the chance of the mark's own group:
+// for the check of the placed mix against the chance weights (scratch/wp11/mix.py).
+const GROUP_MODE = Number(process.env.GROUP ?? 0);
+if (GROUP_MODE) {
+  const sqv = 'vec2i(sq % i32(land.map.y), sq / i32(land.map.y))';
+  const dense = GROUP_MODE === 2;
+  const x4 = GROUP_MODE === 3 ? `abs(kind(chance_plane(l, kind_at), ${sqv}))[group_at]` : dense ? `kind(rest_plane(kind_at / 4), ${sqv})[kind_at % 4]` : 'fit.w';
+  const z = GROUP_MODE === 3 ? `f32(((sq * 16 + kind_at) * 4 + group_at) * 8 + i32(fit.k))` : `f32((kind_at * 4 + group_at) * 8 + i32(fit.k))` + (dense ? ` + kind(strips_plane(kind_at / 4), ${sqv})[kind_at % 4] / 4.0` : '');
+  const w = GROUP_MODE === 3 ? 'chance_all' : `group_ground(l, ${sqv}, kind_at, group_at)`;
+  V.ga = [['trees_query.wgsl', '  var x = vec4f(f32(one.fit.s + 1), one.q.at.x, one.q.at.y, one.fit.h / STAND);\n  var y = vec4f(one.fit.w, one.q.rgb);', `  if (slot > 0) { return none; }
+  let foot = cover.corner.xy + mark_foot(l, k);
+  let packed = i32(m.code - 1u);
+  let kd = packed / (GROUPS * PLACE_STEPS);
+  let sq = kd / kinds_n();
+  let kind_at = kd % kinds_n();
+  let group_at = (packed % (GROUPS * PLACE_STEPS)) / PLACE_STEPS;
+  var chance_all = 0.0;
+  for (var tt = 0; tt < kinds_n(); tt++) { chance_all += dot(abs(kind(chance_plane(l, tt), ${sqv})), vec4f(1.0)); }
+  var x = vec4f(f32(fit.s + 1), q.at.x, q.at.y, ${x4});
+  var y = vec4f(plant_ground(q, fit), mark_ground(l, foot), ${z}, ${w});`],
     ['trees_query.wgsl', '// uses: draw.wgsl ', '// uses: mark_ground.wgsl draw.wgsl ']];
 }
 // THIN=1: only a ninth of the cells hold a mark (every third cell each way), so a mark's crown stands apart from the others' and its alpha can be told from theirs.
