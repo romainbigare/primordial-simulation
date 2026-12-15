@@ -156,21 +156,22 @@ await page.evaluate(() => { window.__ew.hold(true); window.__gest.on(); });
 const doc = { world: { ...WORLD, file: at }, info, frames, options: {}, fades };
 /** Open the saved world again, play it one month (September), hold it, set option `opt` and settle the view at `pose`; the ms it took to settle. */
 async function fresh(pose, opt) {
-  // A held world does not take a new one (the worker's open waits for the hold), so the hold is let go first; the world
-  // opened clears the page's holds, and is held again as soon as it stands (it ran at real time meanwhile: a few days).
-  await page.evaluate(u => { const e = window.__ew; window.__ewWas = e.world; e.hold(false); return e.open(u); }, `${url}/${at}`);
+  // The hold is let go for the open; the world opened clears the page's holds and is held again the moment it comes,
+  // before its ground is made (a minute here: at real time it would run months meanwhile).
+  await page.evaluate(u => { const e = window.__ew; window.__ewWas = e.world; window.__ewHeld = null; e.hold(false); return e.open(u); }, `${url}/${at}`);
   const t0 = Date.now();
   for (;;) {
     await frameIn(page, pose, null, -1);
     const s = await page.evaluate(() => {
       const e = window.__ew, msg = document.getElementById('msg');
       if (msg && !msg.hidden && /^(Not a saved world|A saved|The world (was refused|stopped))/.test(msg.textContent)) return { refused: msg.textContent };
-      const ok = !!e.world && e.world !== window.__ewWas && !!e.land && !!e.land.tiles.rock;
-      if (ok) e.hold(true);
-      return { ok, year: e.world?.meta.frames[0].year, fresh: !!e.world && e.world !== window.__ewWas, land: !!e.land?.tiles.rock };
+      const fresh = !!e.world && e.world !== window.__ewWas;
+      if (fresh && !window.__ewHeld) { e.hold(true); window.__ewHeld = e.world; window.__ewHeldYear = e.world.meta.frames[0].year; }
+      const ok = fresh && !!e.land && !!e.land.tiles.rock;
+      return { ok, year: e.world?.meta.frames[0].year, came: window.__ewHeldYear, fresh, land: !!e.land?.tiles.rock };
     });
     if (s.refused) throw new Error(`the page refused the world (a page built of another commit? run npm run wasm and npm run build): ${s.refused}`);
-    if (s.ok) { say(`world opened again at year ${s.year.toFixed(3)}`); break; }
+    if (s.ok) { say(`world opened again at year ${s.came.toFixed(3)}, held; its ground made at ${s.year.toFixed(3)}`); break; }
     if (Date.now() - t0 > OPEN_MOST_MS) throw new Error(`the world did not open in ${OPEN_MOST_MS / 1000} s: ${JSON.stringify(s)}`);
     await sleep(REAL_MS);
   }
