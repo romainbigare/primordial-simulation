@@ -4,13 +4,12 @@ import { World } from './data';
 import { schedule } from './schedule';
 import { between } from './between';
 import { GROW_YEARS } from './boot-watch';
-import { GEARS, GEAR_FAST, REAL_RATE, SCENE_SPEEDS, tapeFrames } from './gear-law';
+import { GEARS, GEAR_FAST, REAL_RATE, SCENE_SPEEDS, tapeStep } from './gear-law';
 import { HOLD_BLEND_MS } from './gear-hold';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { animalView, course, debug, fire, floodLive, gear, god, holds, map, panels, treks } from './page-parts';
 import { setFrame, syncUi } from './page-view';
-import { frameSpacing } from './world-view';
 
 /** The time a month takes at real time, ms: the blend of a frame at gear 0 lasts as long. */
 export const MONTH_MS = 1000 / REAL_RATE;
@@ -21,18 +20,21 @@ function watchView(): void {
   if (animalView.watch(fast, v.w * v.h, ms / 1000)) map.wake();
   if (!fast) treks.stop(ms);
 }
-let last = 0, owed = 0;
+let last = 0, playYear = 0, playFrame = -1;
 /** One turn of the page's clock: a tape steps its frames at the speed shown, the animal view, fire and floods are watched, and
  * the guard lets go of a world held too long. */
 export function loop(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25); last = now;
   const w = page.world;
   if (page.playing && w && !page.live) {
-    const due = tapeFrames(gear.value, dt, owed, frameSpacing(w));
-    owed = due.owed;
-    if (due.n > 0) {
-      if (page.frame + due.n >= w.meta.frames.length - 1) { page.playing = false; syncUi(); }
-      setFrame(page.frame + due.n);
+    const years = w.meta.frames.map(f => f.year);
+    // (A frame the player moved to is where the play goes on from.)
+    if (page.frame !== playFrame) playYear = years[page.frame];
+    const to = tapeStep(gear.value, years, page.frame, playYear, dt);
+    playYear = to.playYear; playFrame = to.frame;
+    if (to.frame !== page.frame) {
+      if (to.frame >= years.length - 1) { page.playing = false; syncUi(); }
+      setFrame(to.frame);
     }
   }
   watchView();
@@ -113,7 +115,7 @@ export function togglePlay(): void {
   const w = page.world;
   if (!w || page.live) return;
   if (!page.playing && page.frame >= w.meta.frames.length - 1) setFrame(0);
-  page.playing = !page.playing; owed = 0; syncUi();
+  page.playing = !page.playing; syncUi();
   debug.event('play', { on: page.playing });
 }
 

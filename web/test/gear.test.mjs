@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const law = new Function(`${['data', 'gear-law'].map(plain).join('\n')}\nreturn { GEARS, GEAR_FAST, REAL_RATE, YEAR_REAL_S, yearWords, gearTitle, tapeFrames };`)();
+const law = new Function(`${['data', 'gear-law'].map(plain).join('\n')}\nreturn { GEARS, GEAR_FAST, REAL_RATE, YEAR_REAL_S, yearWords, gearTitle, tapeStep };`)();
 const pace = new Function(`${plain('worker-pace')}\nreturn { Pacer, TICK_MS };`)();
 const hold = new Function(`${plain('gear-hold')}\nreturn { WorldHold, HOLD_MOST_S };`)();
 
@@ -43,17 +43,15 @@ test('at real time the worker steps the months it owes, one by one; fast, it ste
   assert.equal(fast.after(3, 4), 0, 'fast never rests');
 });
 
-test('a tape at real time steps frames at the world\'s rate, a year in YEAR_REAL_S; fast, a frame a turn', () => {
-  const year = law.YEAR_REAL_S;
-  // Monthly frames: twelve a year, so 12 / YEAR_REAL_S a second.
-  let owed = 0, got = 0;
-  for (let t = 0; t < year; t += 1 / 60) { const d = law.tapeFrames(0, 1 / 60, owed, 1 / 12); owed = d.owed; got += d.n; }
-  assert.ok(Math.abs(got - 12) <= 1, `a year of monthly frames in a year: ${got}`);
-  // Yearly frames: one every YEAR_REAL_S.
-  owed = 0; got = 0;
-  for (let t = 0; t < 3 * year + 1; t += 0.5) { const d = law.tapeFrames(0, 0.5, owed, 1); owed = d.owed; got += d.n; }
-  assert.equal(got, 3);
-  assert.deepEqual(law.tapeFrames(law.GEAR_FAST, 0.016, 0.3, 1), { n: 1, owed: 0 });
+test('a tape at real time runs the world\'s time at its real rate, whatever the spacing of its frames; fast, a frame a turn', () => {
+  const years = [0, 1 / 12, 2 / 12, 1, 2, 3];
+  const run = (frame, at, seconds, dt) => { let s = { frame, playYear: at }; for (let t = 0; t < seconds; t += dt) s = law.tapeStep(0, years, s.frame, s.playYear, dt); return s; };
+  assert.equal(run(0, 0, law.YEAR_REAL_S / 12 * 1.01, 0.5).frame, 1, 'a month of real time: the frame a month on');
+  assert.equal(run(0, 0, law.YEAR_REAL_S * 0.99, 0.5).frame, 2, 'just under a year: the last monthly frame');
+  assert.equal(run(0, 0, law.YEAR_REAL_S * 1.01, 0.5).frame, 3, 'a year: the frame of the year');
+  assert.equal(run(0, 0, 10 * law.YEAR_REAL_S, 1).frame, 5, 'it stops at the last frame');
+  assert.deepEqual(law.tapeStep(law.GEAR_FAST, years, 2, 0, 0.016), { frame: 3, playYear: 1 });
+  assert.equal(law.tapeStep(law.GEAR_FAST, years, 5, 0, 0.016).frame, 5, 'and not past the last');
 });
 
 test('the world holds while any reason stands, and is let go once none does', () => {

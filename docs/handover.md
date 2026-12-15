@@ -635,9 +635,9 @@ real time.
 At the fast gear the map holds the season of the year it showed when the player switched (`Between.keepSeason`, `shownSeason`):
 the switch makes no jump, the version of the map turns once a year, at that season, by the fade of a season, and the colours stay
 in one season. Back at real time the seasons show again from the world's latest, through the version that turns as a season does.
-A tape has the same two gears on the same button: at real time its frames play at the world's rate (a year in 120 s, whatever the frames' spacing), fast it steps
+A tape has the same two gears on the same button: at real time the world's time runs at its real rate (a year in 120 s) and the frame is the last one at or before it, whatever the spacing of the frames; fast it steps
 one frame a turn of the page's clock, as fast as the page draws; the map follows the same season rule (a tape's frame played fast draws the map again only
-where the season shown turns; a frame the player scrubs to always does) (`gear-law.ts` `tapeFrames`).
+where the season shown turns; a frame the player scrubs to always does) (`gear-law.ts` `tapeStep`).
 The worker never waits for the page: it posts a frame only after the page answered the last, and the page answers no
 sooner than twice the time a whole map takes, and never while the view moves or a finger is down (`live.ts`). The world
 holds in three cases (`web/src/gear-hold.ts`): while a stroke of a god tool runs, while a flood's course runs (the date

@@ -24,12 +24,16 @@ export const GEAR_START = 0;
  * seconds a real second (scene-clock.ts): events play faster at the fast gear, by a fixed table. */
 export const SCENE_SPEEDS = [1, 32];
 
-/** The frames a tape steps in a turn of the page's clock of `dtS` seconds, after `owed` frames were left over (fractions included): at real time its frames come at the world's rate
- * (a year in `YEAR_REAL_S`, the frames `spacingYears` apart); at the fast gear one a turn, as fast as the page draws. Returns the whole frames to step and the fraction left. */
-export function tapeFrames(gear: number, dtS: number, owed: number, spacingYears: number): { n: number; owed: number } {
-  if (gear === GEAR_FAST) return { n: 1, owed: 0 };
-  const due = owed + dtS / (spacingYears * YEAR_REAL_S), n = Math.floor(due);
-  return { n, owed: due - n };
+/** One turn of a tape's play. `years` are the years of its frames, `frame` the one shown, `playYear` the time the play has run to (years) and `dtS` the seconds since the last turn. At real time the world's
+ * time runs at its real rate (a year in `YEAR_REAL_S`) and the frame is the last one at or before it, whatever the spacing of the frames; at the fast gear the next frame comes, a frame a turn, as fast as the page draws.
+ * Returns the frame to show and the time the play has run to. */
+export function tapeStep(gear: number, years: number[], frame: number, playYear: number, dtS: number): { frame: number; playYear: number } {
+  const last = years.length - 1;
+  if (gear === GEAR_FAST) { const next = Math.min(frame + 1, last); return { frame: next, playYear: years[next] }; }
+  const at = Math.max(playYear, years[frame]) + dtS / YEAR_REAL_S;
+  let f = frame;
+  while (f < last && years[f + 1] <= at + 1e-9) f++;
+  return { frame: f, playYear: at };
 }
 
 /** How long a year takes at a pace of `monthsPerS` months a second, in words ("about 6 s a year"); '' where none was measured. */
