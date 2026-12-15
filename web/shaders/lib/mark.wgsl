@@ -114,9 +114,9 @@ fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
 
 // The plant at place z among the groups (`along`) of kind `t` of the square at `sq` on lattice l with its foot at `c`, its size's draw `size`,
 // its own random numbers `r` (its hue's and tone's draws, its lean's direction, its lean) and its colour's draw
-// `tint` (`tint_draw`); no taller than `up` m north of its foot lets it stand (the rows looked at, textures.ts
+// `tint` (`tint_draw`), the share `crowns` of the ground at its foot the trees' crowns cover (0..1); no taller than `up` m north of its foot lets it stand (the rows looked at, textures.ts
 // `ROWS_MOST`); no wider than its lattice's reach each way.
-fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32, salt: f32) -> Plant {
+fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32, salt: f32, crowns: f32) -> Plant {
   let form = kind(form_plane(t), sq);
   // Its leaves left this season, and how closed its crown is in leaf.
   let left = floor(form.x) / LEFT_STEPS;
@@ -150,7 +150,7 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
   let tall = min(height, up / STAND);
   let lean = LEAN * r.z * vec2f(cos(2.0 * PI * r.y), sin(2.0 * PI * r.y));
   let rgb = vary(mix(first.rgb, to.rgb, tint), fract(r.yz * 13.0));
-  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades, salt, sheds);
+  return Plant(c, min(width, 2.0 * reach), tall, closed, rgb, first.w, own, design, shape.x, shape.y, lean, reach, dry, tender, left, wet, wades, salt, sheds, crowns);
 }
 
 // What lattice l decides of the mark of its cell k (counted from its base, `cover.base`): its square, kind and place

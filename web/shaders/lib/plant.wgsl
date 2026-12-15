@@ -9,7 +9,7 @@
 // the squares about its foot are sea, 0..1 (`sea_share`; only read where it wades); and how much its kind sheds its leaves, 0..1 (form.ts `Form`).
 struct Plant {
   at: vec2f, d: f32, h: f32, closed: f32, rgb: vec3f, wood: f32, r: vec3f, design: f32,
-  form: f32, sure: f32, lean: vec2f, reach: f32, dry: f32, tender: f32, left: f32, wet: f32, wades: f32, salt: f32, sheds: f32,
+  form: f32, sure: f32, lean: vec2f, reach: f32, dry: f32, tender: f32, left: f32, wet: f32, wades: f32, salt: f32, sheds: f32, crowns: f32,
 }
 
 // A plant's own draw among the sets its kind's numbers choose between (models.wgsl `model_set`, mark.wgsl `plant_of`),

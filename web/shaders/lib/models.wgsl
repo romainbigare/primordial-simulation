@@ -98,7 +98,7 @@ const SUCCULENT_TENDER = vec2f(0.97, 1.0);
 fn succulent_share(q: Plant) -> f32 {
   let tender = smoothstep(SUCCULENT_TENDER.x, SUCCULENT_TENDER.y, q.tender);
   if (tender <= 0.0) { return 0.0; }
-  return tender * desert_share(cover.corner.xy + q.at);
+  return tender * desert_share(cover.corner.xy + q.at, q.crowns);
 }
 fn model_set(q: Plant) -> vec2i {
   let u = set_draw(q.r);

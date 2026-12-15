@@ -28,7 +28,9 @@ fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32
   let g = cover.grid[l];
   let id = cover.base[l].xy + vec2i(k);
   let salt = select(0.0, sea_share(cover.corner.xy + mark_foot(l, k)), wades > 0.0);
-  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt);
+  let foot = mark_foot(l, k);
+  let crowns = min(field_tap((cover.corner.xy + foot) / (land.map.x * land.map.yz), STANDS).a, 1.0);
+  return plant_of(l, sq, t, z, foot, place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt, crowns);
 }
 
 // The living plant a mark `m` read from the marks' textures (`decided`) stands for in cell k of lattice l: its square, kind and place among the kind's
@@ -55,12 +57,11 @@ fn sea_share(at: vec2f) -> f32 {
 // falls a year (Whittaker 1975, the deserts and semi-deserts), and their woody plants close little of the ground. The
 // ground at `at` (m from the map's corner) is so much a desert as its year's rain (the table's `LAND_ICE` plane, m,
 // blended over the four squares about it) falls under `DESERT_RAIN_M`, m, and the share of it the trees' crowns cover
-// (the cover field's `STANDS`, blended alike) under `DESERT_CROWNS`: a plant's own draw against it makes a band, not a line.
+// `crowns` (the cover field's `STANDS` at the foot, `mark_plant`) under `DESERT_CROWNS`: a plant's own draw against it makes a band, not a line.
 const DESERT_RAIN_M = vec2f(0.25, 0.5);
 const DESERT_CROWNS = vec2f(0.1, 0.3);
-fn desert_share(at: vec2f) -> f32 {
+fn desert_share(at: vec2f, crowns: f32) -> f32 {
   let rain = blended(LAND_ICE, corners(at / land.map.x)).z;
-  let crowns = min(field_tap(at / (land.map.x * land.map.yz), STANDS).a, 1.0);
   return (1.0 - smoothstep(DESERT_RAIN_M.x, DESERT_RAIN_M.y, rain)) * (1.0 - smoothstep(DESERT_CROWNS.x, DESERT_CROWNS.y, crowns));
 }
 

@@ -253,11 +253,11 @@ export class Land {
     return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => g.windTex), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 
-  /** The land uniform alone (lib/land.wgsl `Land`) for a draw that reads the kinds of the squares and no ground (the ground job, textures.ts `groundTodo`): the squares' size, and `share` of the way from the kinds of the frame before to the latest's. */
-  kindsBinds(share: number): Draw['binds'] {
+  /** The land uniform and the table of generation `gen` (lib/land.wgsl `Land`) for a draw that reads the kinds and the rain of the squares and no ground (the ground job, textures.ts `groundTodo`): the squares' size, and `share` of the way from the kinds of the frame before to the latest's. */
+  kindsBinds(share: number, gen: number): Draw['binds'] {
     const m = this.tiles.map, none: number[] = [0, 0, 0, 0], u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth);
     for (let i = 1; i < LAND_BETWEEN; i++) u.vec4(...none);
-    return { [BIND.land]: u.vec4(share, share).buffer };
+    return { [BIND.land]: u.vec4(share, share).buffer, [BIND.table]: this.gens.get(gen)!.tex };
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the

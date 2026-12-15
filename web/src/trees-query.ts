@@ -51,7 +51,7 @@ export function treesIn(st: MapState, shape: Shape): TreeStand[] {
   const waiting: string[] = [];
   const decision = layer.prepare(gpu, view, waiting);
   if (!decision || waiting.length) return [];
-  const todo = [...layer.groundTodo(cover), ...decision.todo];
+  const todo = [...layer.groundTodo(cover, version.land), ...decision.todo];
   if (todo.length) {
     const deciding = layer.decidingOf(gpu, todo);
     while (deciding.todo.length) layer.decideSome(gpu, deciding, Infinity);
