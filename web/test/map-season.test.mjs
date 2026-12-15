@@ -82,16 +82,17 @@ test('the version swapped in alone composes what the screen composed: the chains
   }
 });
 
-test('a version swapped in alone reads every cell as deep as the version shown, also where a cell\'s level is below its source (the field\'s rim) and the plates between the window and the roots are not held', () => {
-  for (const mpp of [0.03, 0.3, 3]) {
+test('a version swapped in alone reads every cell as deep as the version shown, also where a cell\'s level is far below its source (a field still coming into focus) and the plates between the window and the roots are not held', () => {
+  for (const mpp of [0.03, 0.3, 3]) for (const lag of [0, 3, 8]) {
     const s = 2000 / mpp, sc = screenOf(21.77, 12.9, s, 390, 844, 2), n = P.levelsAt(g, s * 2).fine, d0 = g.meta.depths[0];
     // The plates held right after a swap: the window of every cell and the roots.
     const kept = new Set(P.rootPlates(g).map(key));
     for (const at of P.cellsInView(g, sc, n)) for (const w of P.windowOf(g, at, n)) kept.add(key(w));
-    const held = p => (kept.has(key(p)) ? key(p) + 1 : null), field = fieldOf(g, sc, held);
-    assert.ok(field.cells.some(c => c.top < c.resident.at.depth), `${mpp} m/px: some cell reads a level below its source`);
+    const held = p => (kept.has(key(p)) ? key(p) + 1 : null), whole = fieldOf(g, sc, held);
+    const field = { ...whole, cells: whole.cells.map(c => ({ ...c, top: Math.max(c.top - lag, d0) })) };
+    assert.ok(lag === 0 || field.cells.every(c => c.top <= c.resident.at.depth - Math.min(lag, c.resident.at.depth - d0)), `${mpp} m/px: every cell reads a level ${lag} below its source`);
     const have = new Set(P.mirrorOf(g, field).map(key)), alone = p => (have.has(key(p)) ? key(p) + 1 : null), shown = P.choose(g, sc, held), next = P.choose(g, sc, alone);
-    shown.forEach((c, i) => assert.ok(next[i].resident.at.depth >= c.resident.at.depth, `${mpp} m/px: cell ${key(c.at)} reads depth ${next[i].resident.at.depth}, was ${c.resident.at.depth}`));
+    shown.forEach((c, i) => assert.ok(next[i].resident.at.depth >= c.resident.at.depth, `${mpp} m/px, lag ${lag}: cell ${key(c.at)} reads depth ${next[i].resident.at.depth}, was ${c.resident.at.depth}`));
     for (const c of P.drawCells(g, field, alone)) c.chain.forEach((l, i) => assert.equal(l.at.depth, Math.max(c.top - i, d0), `${mpp} m/px: a chain is made of its own plates, none stood in for another`));
   }
 });
