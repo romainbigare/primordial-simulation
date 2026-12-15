@@ -1,0 +1,16 @@
+b: 1466 marks; mean exact 9.81, mean job ground 9.58, A at the foot 11.74
+ kind group |  marks | share | mean exact | job ground | job/exact
+    0     0 |   1152 |  0.79 |       8.71 |       8.54 |      0.98
+    0     1 |    194 |  0.13 |      19.80 |      19.13 |      0.97
+    0     2 |      7 |  0.00 |       7.16 |       7.81 |      1.09
+    0     3 |     35 |  0.02 |       8.87 |       8.25 |      0.93
+    1     0 |     78 |  0.05 |       1.88 |       1.80 |      0.96
+ per square (its job ground per kind and group): marks | job ground | density on the rest | in the strips | A at the foot
+    1.594 |   743 |  1.00 |  1.00 |  11.75
+    1.805 |    78 |  1.00 |  0.99 |  11.87
+    8.254 |    35 |  1.00 |  0.81 |  11.67
+   10.294 |     5 |  1.00 |  0.81 |  11.68
+   16.790 |     9 |  1.00 |  0.81 |  11.59
+   18.750 |   219 |  1.00 |  0.96 |  11.77
+   19.731 |   180 |  1.00 |  0.96 |  11.76
+   23.163 |   197 |  1.00 |  0.81 |  11.60
