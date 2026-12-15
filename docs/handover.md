@@ -726,7 +726,11 @@ when it last turned to the latest month, by the clock's share. It turns once the
 published, from where it stood, so it never steps. The snow comes in over two of the clock's blends, about 20 s at real
 time (`snow_shown`: ½ mix(a, b, u) + ½ mix(b, c, u) of the three latest months). At the fast gear the month shown holds
 where it stood at the switch (`Between.keepSeason`): it does not turn until the gear is left. What only a drawing shows
-(a crown going bare, the grass, the lake's ice) changes with the version. The signs and the lines fade in and out where the herds change, which is a change of the world. `Between` is the one timer for
+(a crown going bare, the grass, the lake's ice) changes with the version. **Open:** the compose's snow shows no rocks
+through it, no caps on things and no trail as a groove, and has no texture of its own (`carpets.jpg` layer 7 is drawn by
+nothing); its light has `SNOW_LIGHTS` levels from 0.3 of flat ground's, so the deepest shade may clip. What the compose
+costs on a phone (4 texels and the kinds' table a pixel, drawn `SEASON_FPS` times a second while the month moves) is
+not measured. The signs and the lines fade in and out where the herds change, which is a change of the world. `Between` is the one timer for
 every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").
 
