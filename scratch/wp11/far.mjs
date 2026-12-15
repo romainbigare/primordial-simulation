@@ -11,7 +11,7 @@ for (const name of (process.env.VARIANTS ?? Object.keys(V).join(',')).split(',')
   P.site(site, programs(site, dir => V[name].forEach(([f, t, b]) => patch(dir, f, t, b, 'far'))));
   const { server, url } = await P.serve();
   const b = await P.launch();
-  const page = await P.open(b, url, site, at, { px: 780, scale: 1, months: 1 });
+  const page = await P.open(b, url, site, at, { px: 390, scale: 2, months: 0 });
   for (const mpp of (process.env.MPPS ?? '10,5').split(',').map(Number)) {
     await P.look(page, { x: 28.31, y: 13.45, mpp });
     let w = -1; for (let i = 0; i < 40 && w < 0; i++) w = await P.settle(page, 60000);

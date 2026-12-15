@@ -14,6 +14,12 @@ const V = {
   alpha: [['cover.wgsl', 'for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy, false); }', 'for (var l = 0; l < rolled(COVER_LATTICES); l++) { if (l != STANDS) { continue; } lattice(&dst, &shade, p, l, e, canopy, false); }'], ['cover.wgsl', 'return vec4f(painted(srgb(dst.rgb / dst.a)) * (shade_laid.x / max(shade_laid.y, 1e-6)), 1.0) * dst.a * cover_look.look.x;', 'return vec4f(1.0, 0.0, 1.0, 1.0) * dst.a;']],
   none: [['cover.wgsl', 'if (dst.a <= 0.0) { return vec4f(0.0); }', 'if (dst.a >= 0.0) { return vec4f(0.0); }']],
 };
+// UNCAP=1: the marks and the field ask for the share the clumps give, without the cap of one mark a cell (lib/clumps.wgsl `marks_union`).
+const UNCAP = [
+  ['lib/mark.wgsl', 'return marks_union(max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(left, 1e-6), mark_ground(l, at), cover.grid[l].z);', 'return max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(left, 1e-6);'],
+  ['lib/cover_field.wgsl', 'let crowns = left * marks_union(clumped(c, mean, near) / max(left, 1e-6), ground, cover_look.sides[l]);', 'let crowns = clumped(c, mean, near);'],
+];
+if (process.env.UNCAP) for (const n of Object.keys(V)) V[n].push(...UNCAP);
 for (const name of todo) {
   const json = programs('wp11c-' + name, dir => V[name].forEach(([f, t, b]) => patch(dir, f, t, b, 'check')));
   const site = 'wp11c-' + name;
