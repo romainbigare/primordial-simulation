@@ -80,7 +80,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   const room = store.size - basePlates(g).length;
   const queue: Plan['queue'] = [], into = shown ?? pending, reads = new Set<number>();
   if (into) {
-    const mirror = pending && shown ? mirrorOf(g, st.sharp.field?.cells ?? [], p => store.best(p)) : null;
+    const mirror = pending && shown ? mirrorOf(g, st.sharp.field, p => store.best(p)) : null;
     mirror?.forEach(at => reads.add(placeKey(at)));
     const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p, pending ?? into), stale: staleOf(st), room, mirror });
     for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (aside ? pending! : into).id, aside });

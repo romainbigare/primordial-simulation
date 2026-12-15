@@ -6,7 +6,7 @@ import { between } from './between';
 import { openSea } from './field-window';
 import { choose, cover } from './plate-choice';
 import type { Screen } from './plate-choice';
-import { type Field, drawCells, levelAt, readsOf } from './plate-focus';
+import { type Field, drawCells, fieldReads, levelAt } from './plate-focus';
 import type { Composition } from './plate-compose';
 import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
@@ -20,7 +20,7 @@ export function focusStep(st: MapState, g: Grid, sc: Screen, now: number): void 
   const best = (p: PlateAt) => st.store.best(p);
   if (st.sharp.step(g, sc, choose(g, sc, best), best, now) || st.sharp.moving()) st.dirty = true;
   st.reads.clear();
-  for (const c of st.sharp.field?.cells ?? []) for (const s of readsOf(g, c, best)) st.reads.add(placeKey(s.at!));
+  if (st.sharp.field) for (const s of fieldReads(g, st.sharp.field, best)) st.reads.add(placeKey(s.at!));
 }
 
 /** The least level the middle of a cell of the field shows: the screen at its softest. */

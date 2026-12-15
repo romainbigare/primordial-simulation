@@ -23,7 +23,7 @@ import type { MapState } from './map-state';
 /** Whether the pending version is whole: it holds the plates the screen shown reads and the roots (map-season.ts `mirrorHeld`). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   if (!st.versions.pending) return false;
-  const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, st.sharp.field?.cells ?? [], p => st.store.best(p)) : [];
+  const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, st.sharp.field, p => st.store.best(p)) : [];
   return mirrorHeld(g, sc, shown, mirror, p => freshSlot(st, g, p) !== null, p => st.store.best(p));
 }
 

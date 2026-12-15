@@ -171,3 +171,22 @@ test('a cell whose corners differ by the most the field allows shows each pixel 
     }
   }
 });
+
+test('a plate the field reads is every plate whose loss would move a level: nothing else is needed to keep the screen as it is', () => {
+  const f = rest(new P.Focus(), half), reads = new Set(P.fieldReads(g, f, half).map(s => s.slot));
+  const [nx] = P.across(g.meta, g.map, n), xs = f.cells.map(c => c.at.x), ys = f.cells.map(c => c.at.y);
+  const levels = field => (field ? Array.from(field.lattice.levels).map(v => +v.toFixed(6)).join() : 'none');
+  const before = levels(f), tried = new Set();
+  for (let y = Math.min(...ys) - 2; y <= Math.max(...ys) + 2; y++) for (let x = Math.min(...xs) - 2; x <= Math.max(...xs) + 2; x++) {
+    if (x < 0 || y < 0 || x >= nx) continue;
+    for (let d = d0; d <= n; d++) {
+      const p = P.ancestorAt({ depth: n, x, y }, d), key = P.keyOf(p.depth, p.x, p.y);
+      if (tried.has(key) || half(p) === null) continue;
+      tried.add(key);
+      const without = q => (P.keyOf(q.depth, q.x, q.y) === key ? null : half(q));
+      const g2 = rest(new P.Focus(), without);
+      if (levels(g2) !== before) assert.ok(reads.has(half(p)), `the loss of plate ${p.depth}/${p.x}/${p.y} moves a level, but the field does not read it`);
+    }
+  }
+  assert.ok(tried.size > 20);
+});

@@ -70,7 +70,7 @@ test('a plate in hand that is no more wanted, or whose ground is not ready, or w
 });
 
 const inputs = (over = {}) => ({ kept: () => false, fresh: () => false, ready, stale: [], room: ROOM, mirror: null, ...over });
-const screenPlates = () => { const slotOf = pathsOf(g, sc, lv.fine, () => 1); return P.mirrorOf(g, fieldOf(g, sc, slotOf).cells, slotOf); };
+const screenPlates = () => { const slotOf = pathsOf(g, sc, lv.fine, () => 1); return P.mirrorOf(g, fieldOf(g, sc, slotOf), slotOf); };
 
 test('with no version pending every plate is drawn in place', () => {
   const out = P.queueFor(g, sc, inputs());

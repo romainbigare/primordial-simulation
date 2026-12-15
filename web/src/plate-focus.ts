@@ -3,7 +3,7 @@
 // plate's place), that moves toward the level of the plates the cell holds, never faster than one level in `FOCUS_MS`. The field's corners (the least of the
 // field cells that share one) are read bilinearly, so the level is continuous over every border; a pixel's level is that, or the level the zoom asks if less
 // (`levelsAt`). A pixel shows the plates at the level's floor and ceiling, each its nearest resident ancestor, mixed by its fraction. Pure: no GPU, no DOM.
-import { across } from './ground-types';
+import { across, keyOf } from './ground-types';
 import { FIELD_SUB, PLATE_CHAIN } from './layout';
 import { type Cell, type Screen, type Source, sourceOf } from './plate-choice';
 import { type Grid, type PlateAt, ancestorAt, levelsAt } from './plate-grid';
@@ -65,11 +65,24 @@ export function chainOf(g: Grid, c: FieldCell, slotOf: (p: PlateAt) => number | 
 export function drawCells(g: Grid, f: Field, slotOf: (p: PlateAt) => number | null): DrawCell[] { return f.cells.map(c => ({ ...c, chain: chainOf(g, c, slotOf) })); }
 
 /** The plates the cell's pixels can read, now or when it has come to focus: at each whole depth from `high` down to the first depth, the one `slotOf` holds (each once; the source, `sourceOf`, holds all of them). */
-export function readsOf(g: Grid, c: FieldCell, slotOf: (p: PlateAt) => number | null): Source[] {
+export function readsOf(g: Grid, c: { at: PlateAt; high: number }, slotOf: (p: PlateAt) => number | null): Source[] {
   const out: Source[] = [];
   for (let depth = c.high; depth >= g.meta.depths[0]; depth--) {
     const s = heldAtOrAbove(g, c.at, depth, slotOf);
     if (s.at && !out.some(o => o.slot === s.slot)) out.push(s);
+  }
+  return out;
+}
+
+/** The plates the field reads: for each place of the box of its cells and one place beyond (the corner levels and the 2:1 rule read the plates of the field cells over the box's rim), the plates `slotOf` holds
+ * from the depth shown down to the first depth (each once). A plate off this list changes no level and no pixel when it is let go. */
+export function fieldReads(g: Grid, f: Field, slotOf: (p: PlateAt) => number | null): Source[] {
+  const [nx, ny] = across(g.meta, g.map, f.n), cols = f.cells.map(c => c.at.x + c.copy * nx), rows = f.cells.map(c => c.at.y);
+  const out: Source[] = [], seen = new Set<number>();
+  for (let y = Math.max(Math.min(...rows) - 1, 0); y <= Math.min(Math.max(...rows) + 1, ny - 1); y++) {
+    for (let u = Math.min(...cols) - 1; u <= Math.max(...cols) + 1; u++) {
+      for (const s of readsOf(g, { at: { depth: f.n, x: ((u % nx) + nx) % nx, y }, high: f.n }, slotOf)) if (!seen.has(keyOf(s.at!.depth, s.at!.x, s.at!.y))) { seen.add(keyOf(s.at!.depth, s.at!.x, s.at!.y)); out.push(s); }
+    }
   }
   return out;
 }

@@ -4,7 +4,7 @@
 import { across } from './ground-types';
 import type { Screen } from './plate-choice';
 import { choose, cover } from './plate-choice';
-import { type FieldCell, readsOf } from './plate-focus';
+import { type Field, type FieldCell, fieldReads, readsOf } from './plate-focus';
 import { type Grid, type PlateAt } from './plate-grid';
 import { placeKey } from './plate-store';
 
@@ -15,17 +15,15 @@ export function rootPlates(g: Grid): PlateAt[] {
   return out;
 }
 
-/** The places the cells read their pictures from: the plates their pixels can read now or when the field has come to focus (`readsOf`), each place once, in the order of the cells. */
-export function sourcesOf(g: Grid, cells: FieldCell[], slotOf: (p: PlateAt) => number | null): PlateAt[] {
-  const seen = new Set<number>(), out: PlateAt[] = [];
-  for (const c of cells) for (const s of readsOf(g, c, slotOf)) if (!seen.has(placeKey(s.at!))) { seen.add(placeKey(s.at!)); out.push(s.at!); }
-  return out;
+/** The places the field reads its pictures and levels from (`fieldReads`), each place once. */
+export function sourcesOf(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null): PlateAt[] {
+  return field ? fieldReads(g, field, slotOf).map(s => s.at!) : [];
 }
 
-/** The places the pending version is to hold: those the screen shown reads (`cells`) and the roots. */
-export function mirrorOf(g: Grid, cells: FieldCell[], slotOf: (p: PlateAt) => number | null): PlateAt[] {
+/** The places the pending version is to hold: those the screen shown reads (`field`) and the roots. */
+export function mirrorOf(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null): PlateAt[] {
   const seen = new Set<number>(), out: PlateAt[] = [];
-  for (const at of [...sourcesOf(g, cells, slotOf), ...rootPlates(g)]) if (!seen.has(placeKey(at))) { seen.add(placeKey(at)); out.push(at); }
+  for (const at of [...sourcesOf(g, field, slotOf), ...rootPlates(g)]) if (!seen.has(placeKey(at))) { seen.add(placeKey(at)); out.push(at); }
   return out;
 }
 
