@@ -238,7 +238,7 @@ fn boxes_union(feet: array<vec2f, CLUMP_SLOTS>, boxes: array<vec3f, CLUMP_SLOTS>
 // a read in the marks' loops is allowed): crisp, not stepped by texels; and at most `TREE_EDGE` either way, from a
 // texel a pixel or smaller. A sprite `px` pixels across shows its cover so only from `SHARP_PX`.y pixels, not at all
 // under `.x`, where its mip is a texel or two across and its cover is its share of the box. The cut is of the sprite's
-// cover; where `dense` layers it, it is layered too (a cut out of 0..1 stays).
+// cover; where `dense` layers it, it is layered too.
 const TREE_EDGE = 0.25; const TREE_EDGE_PX = 0.5; const SHARP_PX = vec2f(3.0, 6.0);
 fn dense_cover(s: i32, a: f32, dense: f32, px: f32) -> f32 {
   let d = layered_cover(a, dense);
@@ -247,7 +247,7 @@ fn dense_cover(s: i32, a: f32, dense: f32, px: f32) -> f32 {
   let level = clamp(log2(max(model_w(s) * CUT_SIDE / px, 1.0)), 0.0, f32(CUT_LEVELS - 2));
   let k = i32(level);
   let cut = mix(model_cut(s, k), model_cut(s, k + 1), level - f32(k));
-  let at = select(cut, layered_cover(cut, dense), cut > 0.0 && cut < 1.0);
+  let at = layered_cover(cut, dense);
   return mix(d, smoothstep(at - edge, at + edge, d), ease(SHARP_PX.x, SHARP_PX.y, px));
 }
 
