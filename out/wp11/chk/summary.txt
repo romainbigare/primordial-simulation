@@ -1,0 +1,6 @@
+point R | marks | exact/mark | A/mark | A/exact | render(mean a)/mark | render/exact | render(a>.5)/mark
+Traceback (most recent call last):
+  File "/home/user/primordial-simulation/scratch/wp11/chk.py", line 24, in <module>
+    d=np.hypot(m[:,0]-cx,m[:,1]-cy)<=R; k=d.sum()
+               ~^^^^^
+IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed
