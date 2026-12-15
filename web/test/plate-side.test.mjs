@@ -24,6 +24,18 @@ test('a full map gives the layer used least recently, and its slot loses it', ()
   assert.equal(m.of(1), null);
   assert.equal(m.of(0), layers[0]);
   assert.equal(m.stolen, 1);
+  assert.equal(m.stolenInUse, 0, 'the slot was last used at frame 1, ten frames before');
+});
+
+test('a layer taken from a slot used within two frames is counted as in use', () => {
+  const m = new SideMap(2);
+  m.take(0, 10); m.take(1, 11);
+  m.take(5, 12);
+  assert.equal(m.stolen, 1);
+  assert.equal(m.stolenInUse, 1, 'slot 0 was used at frame 10, two frames before');
+  m.take(6, 20);
+  assert.equal(m.stolen, 2);
+  assert.equal(m.stolenInUse, 1, 'slot 1 was used at frame 11, nine frames before');
 });
 
 test('a released layer is the first given again, and clear gives all back', () => {
