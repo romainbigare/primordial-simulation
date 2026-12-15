@@ -22,7 +22,7 @@ function shaders(files, names) {
   const prelude = 'const PI = Math.PI, exp = Math.exp, log = Math.log, sqrt = Math.sqrt, abs = Math.abs;\nconst clamp = (x, a, b) => Math.min(Math.max(x, a), b), select = (a, b, c) => c ? b : a, vec2f = (x, y = x) => ({ x, y });\nconst min = (a, b) => typeof a === "object" ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y) } : Math.min(a, b), max = (a, b) => typeof a === "object" ? { x: Math.max(a.x, b.x), y: Math.max(a.y, b.y) } : Math.max(a, b);';
   return new Function(`${prelude}\n${consts}\n${fns}\nreturn { ${names.join(', ')} };`)();
 }
-const S = shaders(['lush', 'clumps', 'models', 'mark'], ['lushed', 'lush_thick', 'clump_line', 'clump_ramp', 'clump_ground', 'marks_union', 'boxes_union', 'race_rate']);
+const S = shaders(['lush', 'clumps', 'models', 'mark', 'cover_sward', 'cover_layers'], ['lushed', 'lush_thick', 'clump_line', 'clump_ramp', 'clump_ground', 'marks_union', 'boxes_union', 'race_rate', 'even_mix', 'stand_pick', 'stands_win']);
 
 /** A seeded generator, 0..1. */
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -91,4 +91,18 @@ test('the kinds a cell may hold win it each with its share of the weights, at an
       assert.ok(Math.abs(marks / n - present) < 4 * Math.sqrt(present * (1 - present) / n) + 1e-9);
     }
   }
+});
+
+test('the squares\' first kinds, sharing one stands\' draw, and the other kinds each win their share of the weights', () => {
+  const stands = [0.4, 0.15, 0.1], others = [0.25, 0.1], all = [...stands, ...others], total = all.reduce((a, b) => a + b, 0);
+  const share = stands.reduce((a, b) => a + b, 0) / total, r = rng(23), wins = all.map(() => 0), n = 400000;
+  for (let i = 0; i < n; i++) {
+    const u = r();
+    const race = ws => { let best = 0, fastest = -1; ws.forEach((w, k) => { const rate = S.race_rate(w, r()); if (rate > fastest) { fastest = rate; best = k; } }); return best; };
+    if (S.stands_win(u, r(), share)) wins[race(stands)]++; else wins[stands.length + race(others)]++;
+  }
+  all.forEach((w, k) => {
+    const want = w / total, error = 4 * Math.sqrt(want * (1 - want) / n);
+    assert.ok(Math.abs(wins[k] / n - want) < error, `kind ${k}: ${wins[k] / n} not ${want}`);
+  });
 });

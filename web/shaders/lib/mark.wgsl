@@ -6,22 +6,25 @@
 // mean crown ground of one (`mark_ground`). `marks_union` holds `want` where one mark a cell covers it, so `marks` is at
 // most 1. Its draw is a stream of its own (`PRESENT_STREAM`).
 // Of a mark that stands, the kind is drawn by the weights of the groups of each kind of each square on the lattice
-// (`group_weights`: the chance of the group over the mean of the ground, its share at the foot `counts`): each kind has a
-// key of its own, 0..1 and low where it stands (`kind_key`, on the lattice of stands the squares' first kinds, their
-// chances negated, `stand_pick` of the stands' draw, canopy.ts `Paint`, so they stand in stands as the field far away has
-// them), and the kind of the least key over its weight, as an exponential draw (-ln(1 - key) over the weight: a kind
-// wins with its share of the weights, Gumbel 1954), so a kind keeps its share where the kinds drift in patches, and
-// each kind's marks keep their places as the other kinds' weights change. Its group is the kind's second key
-// (`kind_key` of the stream after its first) over the groups' shares of the kind's weight, the large groups on the lowest keys, `z` the place among
-// the groups. Not `exact`: whether a mark stands at the most its kinds count for, before its ground is read (vec3i(0) or -1).
+// (`group_weights`: the chance of the group over the mean of the ground, its share at the foot `counts`). Each kind has a
+// key of its own, 0..1 and low where it stands (`kind_key`), and the kind of the least key over its weight, as an exponential draw
+// (-ln(1 - key) over the weight), wins: with its share of the weights (Gumbel 1954), whatever the weights are, so a kind keeps its
+// share where the kinds drift in patches, and its marks keep their places as the other kinds' weights change. On the lattice
+// of stands the squares' first kinds (their chances negated, canopy.ts `Paint`) are one entry together: they stand in the stands
+// the field far away draws, where the stands' draw mixed with the cell's own falls under their share of the weights
+// (`stand_pick`, as `stand_share`); which of them it is, is a race among them, and the other kinds race for the rest. The group of
+// the winning kind is a second key of the kind over the groups' shares of its weight, the large groups on the lowest keys, `z`
+// the place among the groups. Not `exact`: whether a mark stands at the most its kinds count for, before its ground is read
+// (vec3i(0) or -1).
 fn pick_kind(l: i32, at: vec2f, cs: Corners, want: f32, f: Foot, id: vec2i, exact: bool) -> vec3i {
   let marks = crown_need(l, want) / max(mark_ground(l, at), 1e-9);
-  if (rand3(id, PRESENT_STREAM).x >= marks) { return vec3i(-1); }
+  let cell = rand3(id, PRESENT_STREAM);
+  if (cell.x >= marks) { return vec3i(-1); }
   if (!exact) { return vec3i(0); }
-  var best = vec3i(-1);
-  var best_rate = 0.0;
-  var best_w = vec4f(0.0);
-  var best_key = 0.0;
+  var firsts = Race(0.0, vec3i(-1), vec4f(0.0), 0.0);
+  var others = Race(0.0, vec3i(-1), vec4f(0.0), 0.0);
+  var weight_firsts = 0.0;
+  var weight_all = 0.0;
   for (var s = 0; s < rolled(4); s++) {
     if (cs.w[s] <= 0.0) { continue; }
     for (var q = 0; q < groups(); q++) {
@@ -33,34 +36,40 @@ fn pick_kind(l: i32, at: vec2f, cs: Corners, want: f32, f: Foot, id: vec2i, exac
         let w = group_weights(l, cs, s, t, m[c]);
         let total = dot(w, vec4f(1.0));
         if (total <= 0.0) { continue; }
-        let chance = kind(chance_plane(l, t), cs.at[s]);
         let slot = i32(slots[c] + 0.5);
         let draws = rand3(id, KIND_STREAM + 4 * slot + s);
         let stream = KIND_PATCH_STREAM + 2 * (4 * slot + s);
-        var key = kind_key(at, stream, draws.x);
-        if (any(chance < vec4f(0.0))) { key = stand_pick(stand_draw(at, STAND_M), draws.x); }
-        let rate = race_rate(total, key);
-        if (rate > best_rate) {
-          best_rate = rate;
-          best = vec3i(s, t, 0);
-          best_w = w;
-          best_key = kind_key(at, stream + 1, draws.y);
-        }
+        let rate = race_rate(total, kind_key(at, stream, draws.x));
+        let first = any(kind(chance_plane(l, t), cs.at[s]) < vec4f(0.0));
+        weight_all += total;
+        if (first) { weight_firsts += total; }
+        var race = others;
+        if (first) { race = firsts; }
+        if (rate > race.rate) { race = Race(rate, vec3i(s, t, 0), w, kind_key(at, stream + 1, draws.y)); }
+        if (first) { firsts = race; } else { others = race; }
       }
     }
   }
-  if (best.x < 0) { return best; }
+  var won = others;
+  if (firsts.pick.x >= 0 && stands_win(stand_draw(at, STAND_M), cell.y, weight_firsts / weight_all)) { won = firsts; }
+  if (won.pick.x < 0) { return won.pick; }
   var z = 0.0;
   var below = 0.0;
-  let total = dot(best_w, vec4f(1.0));
+  let total = dot(won.w, vec4f(1.0));
   for (var g = 0; g < rolled(GROUPS); g++) {
-    let share = best_w[g] / total;
-    if (share > 0.0 && best_key < below + share) { z = f32(g) + (best_key - below) / share; break; }
+    let share = won.w[g] / total;
+    if (share > 0.0 && won.key < below + share) { z = f32(g) + (won.key - below) / share; break; }
     below += share;
   }
-  best.z = min(i32(z * f32(PLACE_STEPS)), GROUPS * PLACE_STEPS - 1);
-  return best;
+  return vec3i(won.pick.xy, min(i32(z * f32(PLACE_STEPS)), GROUPS * PLACE_STEPS - 1));
 }
+
+// Whether the squares' first kinds stand at a cell, their share `share` of the weights: where the stands' draw `u` mixed with the cell's own draw `own` falls under it (`stand_pick`).
+fn stands_win(u: f32, own: f32, share: f32) -> bool { return stand_pick(u, own) < share; }
+
+// The kind that runs fastest so far in a race for a cell (`pick_kind`): its rate (`race_rate`), its square, kind and place (z set at the
+// end), the weights of its groups and the key of its group.
+struct Race { rate: f32, pick: vec3i, w: vec4f, key: f32 }
 
 // The plants of a kind gather in patches about `KIND_PATCH_M` m across, each key of each kind its own (noise streams from
 // `KIND_PATCH_STREAM`, two a slot and square): its key for a cell (`pick_kind`) is the patches' mixed with `KIND_PATCH_MIX`
