@@ -10,12 +10,12 @@ for n in sys.argv[2:]:
     tot = sum(corner.get(s, 0) * N[s] for s in N)
     print(f'{n}: {len(m)} marks, mean exact {m[:,2].mean():.2f}, A at the foot {m[:,3].mean():.2f}; squares placed {sorted(N)}, corner weights {[(s, round(corner.get(s,0),2)) for s in sorted(N)]}')
     print(' square kind group |  marks | obs share | chance share | obs/chance | mean exact')
-    esum = 0
+    esum = sexp = 0
     for s in sorted(N):
         for t in np.unique(kind[sq == s]):
             for gq in np.unique(grp[(sq == s) & (kind == t)]):
                 r = (sq == s) & (kind == t) & (grp == gq)
                 c = m[r, 6][0]; exp = corner.get(s, 0) * c / tot; obs = r.sum() / len(m)
-                esum += exp * m[r, 2].mean()
+                esum += exp * m[r, 2].mean(); sexp += exp
                 print(f' {s:6d} {t:4d} {gq:5d} | {r.sum():6d} | {obs:9.3f} | {exp:12.3f} | {obs/max(exp,1e-9):10.2f} | {m[r,2].mean():10.2f}')
-    print(f' mean exact of the chance mix (placed rows only): {esum / sum(corner.get(s,0) * 0 + 1 for s in [0]):.2f}')
+    print(f' mean exact of the chance mix (rows with marks) {esum / sexp:.2f}, of the placed marks {m[:,2].mean():.2f}; the chance shares of these rows sum to {sexp:.2f}')
