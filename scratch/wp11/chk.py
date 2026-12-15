@@ -2,12 +2,12 @@ import os
 import json,sys,numpy as np
 from PIL import Image
 D=os.environ.get('CHK','out/wp11/chk')+'/'
-MPP=0.244140625
+MPP=float(os.environ.get('MPP','0.244140625'))
 def lin(p):
     p=p/255.0; return np.where(p<=0.04045,p/12.92,((p+0.055)/1.055)**2.4)
 def load(n,v): return lin(np.asarray(Image.open(f'{D}{n}_{v}.png').convert('RGB')).astype(float))
 names=sys.argv[1:] or ['real','rest','b','d','c','e']
-print('point R | marks | exact/mark | A/mark | A/exact | render(mean a)/mark | render/exact | render(a>.5)/mark')
+print('point R | marks | exact/mark | A/mark | A/exact | render(mean a)/mark | render/poisson | render(a>.5)/mark   (poisson: the render the marks'' exact areas give where marks overlap, disc*(1-exp(-sum exact/disc))/marks)')
 for n in names:
     try: g=json.load(open(f'{D}{n}_ga.json'))
     except Exception as e: print(n,'no ga'); continue
@@ -27,7 +27,7 @@ for n in names:
         row=f'{n:5s} {R:3d} | {k:4d} | {sg/k:6.2f} | {sa/k:6.2f} | {sa/sg:5.2f}'
         if a is not None:
             area=(a[rr<=R].sum())*MPP**2; thr=((a>0.5)[rr<=R].sum())*MPP**2
-            row+=f' | {area/k:6.2f} | {area/sg*k:5.2f} | {thr/k:6.2f}'
+            disc=np.pi*R*R; row+=f' | {area/k:6.2f} | {area/(disc*(1-np.exp(-sg/disc))):5.2f} | {thr/k:6.2f}'
         print(row)
         for p in (0,1,2):
             dp=d&(m[:,4]==p)

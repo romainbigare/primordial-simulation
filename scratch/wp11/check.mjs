@@ -2,13 +2,13 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { P, programs, patch, at } from './common.mjs';
 const out = process.argv[2]; mkdirSync(out, { recursive: true });
-const places = JSON.parse(readFileSync(process.env.PTS ?? 'scratch/wp11/pts6.json', 'utf8'));
+const only = process.env.ONLY?.split(','), places = JSON.parse(readFileSync(process.env.PTS ?? 'scratch/wp11/pts6.json', 'utf8')).filter(p => !only || only.includes(p.name));
 const todo = (process.env.VARS ?? 'ga,alpha,none').split(',');
 /** The picture of the page, or null (told, with what `unsettled()` names and the page's errors) where it is not whole in time. */
 async function shotOrSay(page, what) {
   try { return await P.shot(page); } catch (e) { console.log('NOT WHOLE', what, String(e.message).slice(0, 100), 'unsettled:', JSON.stringify(await page.evaluate(() => window.__ew.map.unsettled())), 'errors:', JSON.stringify(page.errors.slice(0, 5))); return null; }
 }
-const MPP = 0.244140625, EXTENT = 125;
+const MPP = Number(process.env.MPP ?? 0.244140625), EXTENT = 125;
 const V = {
   ga: [['trees_query.wgsl', '  var x = vec4f(f32(one.fit.s + 1), one.q.at.x, one.q.at.y, one.fit.h / STAND);\n  var y = vec4f(one.fit.w, one.q.rgb);', '  if (slot > 0) { return none; }\n  let foot = cover.corner.xy + mark_foot(l, k);\n  let fpp = foot_patch_at(foot);\n  var x = vec4f(f32(fit.s + 1), q.at.x, q.at.y, fit.k);\n  var y = vec4f(plant_ground(q, fit), mark_ground(l, foot), f32(fpp.x), fit.dense);']],
   alpha: [['cover.wgsl', 'for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy, false); }', 'for (var l = 0; l < rolled(COVER_LATTICES); l++) { if (l != STANDS) { continue; } lattice(&dst, &shade, p, l, e, canopy, false); }'], ['cover.wgsl', 'return vec4f(painted(srgb(dst.rgb / dst.a)) * (shade_laid.x / max(shade_laid.y, 1e-6)), 1.0) * dst.a * cover_look.look.x;', 'return vec4f(1.0, 0.0, 1.0, 1.0) * dst.a;']],
