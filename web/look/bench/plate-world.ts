@@ -17,7 +17,7 @@ export const SIDE = PLATE_SIDE;
 /** The map: 64 squares across and down, a plate of depth 0 holds all of it. */
 export const MAP_SQUARES = 64;
 export const PLACING: Placing = {
-  meta: { size: MAP_SQUARES, gutter: PLATE_GUTTER, depths: [0, 8], step_most: 0, along_wrap: 0, row: 0, kind_row: 0, place_row: 0, dead_row: 0, walls: [0, 0, 0] },
+  meta: { size: MAP_SQUARES, gutter: PLATE_GUTTER, list_rows: 0, depths: [0, 8], step_most: 0, along_wrap: 0, row: 0, kind_row: 0, place_row: 0, dead_row: 0, walls: [0, 0, 0] },
   map: { w: MAP_SQUARES, h: MAP_SQUARES, cell_m: 1000, square_depth: 0 },
 };
 /** The finest depth of the plates the screen is cut into. */
