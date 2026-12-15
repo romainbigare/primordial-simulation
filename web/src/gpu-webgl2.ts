@@ -134,8 +134,6 @@ class WebGl2 implements Back {
         else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, a.t.tex, 0, a.layer);
       });
       gl.drawBuffers(all.map((a, k) => (a ? gl.COLOR_ATTACHMENT0 + k : gl.NONE)));
-      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-      if (status !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`gpu: the targets ${key} (formats ${all.map(a => a?.t.format).join(',')}) make an incomplete framebuffer (status ${status})`);
       kept = { fb, ids: all.flatMap(a => (a ? [a.t.id] : [])) };
       this.framebuffers.set(key, kept);
     }
