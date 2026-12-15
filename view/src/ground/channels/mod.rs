@@ -5,8 +5,7 @@
 //! that liquid runs into ends the curve at its centre, under the low ground's liquid. The line swings about that curve
 //! in its bends (`bends`, `belt`). A channel is as wide as the channel law makes its discharge (`Physics::channel`:
 //! width = w0 × discharge^b), and what a m² drained passes on never passes `MOST_RUNOFF`, so a channel of drained area
-//! a covers no point farther than w0 × (`MOST_RUNOFF` a)^b / 2 from its line (its reach). Of the channels within their
-//! reach, a texel keeps the one whose distance over the larger of its reach and the texel's size is least: the one that
+//! a covers no point farther than w0 × (`MOST_RUNOFF` a)^b / 2 from its line (its reach). Of the channels whose reach, grown by half the texel's diagonal, touches the texel, a texel keeps the one whose distance over the larger of its reach and the texel's size is least: the one that
 //! covers it first as the flux grows, or, where every channel is narrower than a texel, the nearest; but a line whose
 //! bed, widened by `CLAIM_TEXELS`, covers the texel's centre is as near as can be, so a rill keeps the texels it runs
 //! through and those about them however wide the river whose reach they lie in (a shell blends four texels, all of the
@@ -31,5 +30,8 @@ pub(in crate::ground) use field::{Channels, Field, Near, Window};
 use geometry::banks_read;
 pub(in crate::ground) use geometry::{base, most_drained, to_segment};
 pub use law::{held_flow, Law, ALONG_WRAP_M, LINE_GROW, LINE_MOST, LINE_PX, SHOW_M, STEP_MOST, TYPICAL_RUNOFF};
-use law::{CLAIM_TEXELS, CSS_TEXELS_MOST, LEAST_TEXELS, LINE_MARGIN, NEAREST_TIE, NEXT_OFF, OTHER_CLAIMS, SPAN, TEXEL_PX_MOST, WET_TIMES};
+use law::{
+    CLAIM_TEXELS, CSS_TEXELS_MOST, HALF_DIAGONAL, LEAST_TEXELS, LINE_MARGIN, NEAREST_TIE, NEXT_OFF, OTHER_CLAIMS, SPAN, TEXEL_PX_MOST,
+    WET_TIMES,
+};
 pub(in crate::ground) use law::{MOST_RUNOFF, NO_CHANNEL_M};

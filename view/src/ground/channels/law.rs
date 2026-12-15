@@ -47,6 +47,8 @@ pub const LINE_MOST: f64 = 2.5;
 /// A css pixel takes at most this many texels: a texel takes a screen's pixel or more (`TEXEL_PX_MOST`), and a
 /// phone's screen has three pixels to a css pixel.
 pub(super) const CSS_TEXELS_MOST: f64 = 3.0;
+/// Half the diagonal of a texel, texels: a texel holds a line whose reach touches any point of it, not only its centre.
+pub(super) const HALF_DIAGONAL: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// A line reaches this many texels past its edge: a shell blends the distance between texels and spreads the edge
 /// over a pixel.
 pub(super) const LINE_MARGIN: f64 = 1.5;

@@ -68,18 +68,18 @@ fn keep(g: view::Ground) -> Vec<u8> {
 /// (`view::Ground`): its terrain and its map's squares (`worldgen::terrain::island_ground`; how its cells are cut does
 /// not change the ground), with the default laws. Returns nothing (`out_len` 0), or why it cannot be drawn (`keep`).
 #[no_mangle]
-pub extern "C" fn ground(seed: u32, size: u32, south: f64, north: f64, drawn: u32, line_texel: f64) -> *const u8 {
+pub extern "C" fn ground(seed: u32, size: u32, south: f64, north: f64, drawn: u32) -> *const u8 {
     let (seed, cfg) = (seed as u64, island((south, north)));
     let (map, terrain) = worldgen::terrain::island_ground(seed, (size as usize, size as usize), shape_of(drawn), &cfg.phys);
-    give(keep(view::Ground::new(seed, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity, line_texel)))
+    give(keep(view::Ground::new(seed, map, terrain, (cfg.lat_south, cfg.lat_north), &cfg.phys, cfg.gravity)))
 }
 
 /// Make the ground of the parts handed in (`input`; `view::Ground::from_parts`, from `ground_parts` of the world's worker):
 /// the ground of a saved world, which this worker makes without reading the world. Returns nothing (`out_len` 0), or why
 /// it is refused or cannot be drawn (`keep`), as text.
 #[no_mangle]
-pub extern "C" fn ground_of_parts(line_texel: f64) -> *const u8 {
-    give(match view::Ground::from_parts(&handed(), line_texel) {
+pub extern "C" fn ground_of_parts() -> *const u8 {
+    give(match view::Ground::from_parts(&handed()) {
         Ok(ground) => keep(ground),
         Err(e) => e.into_bytes(),
     })

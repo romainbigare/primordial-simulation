@@ -18,11 +18,6 @@ export const ZOOM_BAND = 0.3;
 /** The coarsest depths, counted from the first, that stay resident for ever (one plate holds the map at the first). */
 export const BASE_DEPTHS = 3;
 
-/** How many depths coarser than a plate the ground it reads is, where a touch screen's one worker makes the ground's tiles: a
- * tile serves 16 plates (a ground texel of four plate texels) so that a zoom asks for a few tiles a level. One to one elsewhere
- * (`GROUND_STEP`, map-state.ts). */
-export const TOUCH_GROUND_STEP = 2;
-
 /** The plates' grid: the ground's tiles, the map, the finest depth of a plate, and how many depths coarser than a plate
  * the ground it reads is (0, or 1 where a ground texel is two plate texels). */
 export interface Grid { meta: TileMeta; map: MapOf; top: number; groundStep: number }
@@ -56,15 +51,9 @@ export function isBase(g: Grid, p: PlateAt): boolean { return p.depth < g.meta.d
  * shadow reaches), inside the map, row by row. The ground depth is the plate's less `groundStep`, kept within the ground's. */
 export function groundUnder(g: Grid, p: PlateAt, reachM: number): PlateAt[] { return groundTiles(g, p.depth, squaresOfPlate(g, p), reachM); }
 
-/** The depth of the ground tiles a draw of depth `depth` (a plate's) reads: its own less `groundStep`, kept within the ground's. */
-export function groundDepth(g: Grid, depth: number): number {
-  const [d0, d1] = g.meta.depths;
-  return Math.min(Math.max(depth - g.groundStep, d0), d1);
-}
-
-/** The ground tiles a draw of depth `depth` (a plate's) reads under the squares `under` grown by `reachM`: those at its ground depth (`groundDepth`), inside the map, row by row. */
+/** The ground tiles a draw of depth `depth` (a plate's) reads under the squares `under` grown by `reachM`: those at its ground depth (less `groundStep`, kept within the ground's), inside the map, row by row. */
 export function groundTiles(g: Grid, depth: number, under: Squares, reachM: number): PlateAt[] {
-  const own = groundDepth(g, depth);
+  const [d0, d1] = g.meta.depths, own = Math.min(Math.max(depth - g.groundStep, d0), d1);
   const side = squaresOf(g.meta, g.map, own), [nx, ny] = across(g.meta, g.map, own), grow = reachM / g.map.cell_m;
   const [x0, y0, x1, y1] = under;
   const lo = (from: number, n: number) => Math.min(Math.max(Math.floor((from - grow) / side), 0), n - 1);

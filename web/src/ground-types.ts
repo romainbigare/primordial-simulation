@@ -14,14 +14,14 @@ export type GroundOf = { seed: number; size: number; band: [number, number]; dra
 export interface MapOf { w: number; h: number; cell_m: number; square_depth: number }
 
 /** Tiles kept on the GPU at most: a view touches at most `VIEW_TILES` at its depth and a quarter as many at the one
- * above, and the coarsest; the rest is room for a pan. Each takes 1.1 MB on the card (16 bytes a texel), so 56 take
- * 61 MB. */
+ * above, and the coarsest; the rest is room for a pan. Each takes 1.9 MB on the card (28 bytes a texel), so 56 take
+ * 106 MB. */
 export const MOST_TILES = 56;
-/** Of a tile, 16-bit floats a texel: the first plane four (the height as two, the wetness index, the signed distance to
- * its channel's line), the second four (that channel's sample, as its step from the texel's own, and one more than the
- * pond the texel lies in; 0: none; how far along its channel's line the texel lies, and its distance to that channel's line without its bends),
+/** Of a tile, 16-bit floats a texel (14): the first plane four (the height as two, the wetness index, the signed distance to
+ * its channel's line), the second eight, two texels of the areas' texture (that channel's sample, as its step from the texel's own, and one more than the
+ * pond the texel lies in; 0: none; how far along its channel's line the texel lies, and its distance to that channel's line without its bends; then the two points of the piece of that line the first plane's distance is to, m from the texel's centre),
  * the third two (the sample of the nearest line of another channel, as the second's, and the distance to it). */
-export const PLANE_A = 4, PLANE_B = 4, PLANE_C = 2;
+export const PLANE_A = 4, PLANE_B = 8, PLANE_C = 2;
 
 /** The walk's own tiles (`navTile`, walk-nav.ts) are of the depth this many above a square's: texels of a square's side over
  * 2 to this power (8 m for a 2 km square), the one depth, whatever the view is drawn at, so a body's way never depends on

@@ -6,23 +6,65 @@ use super::belt::STEPS;
 use super::bends::{ease, Mark, Start};
 use super::channels::{to_segment, Channels};
 use pcore::space::network::NONE;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
+/// The texels, m, a channel's line is laid with, whatever tile it is laid into: the finest the ground draws (`FINEST_M`). The line is one
+/// polyline for the whole map: a tile of any texel measures its texels against it, so the water, the banks, the ground and every plant's
+/// decision read the same line at every zoom.
+pub(super) const LINE_TEXEL_M: f64 = super::FINEST_M;
 /// A stretch of a line is found in straight pieces no shorter than this many texels (and a stretch without bends in
 /// at most `CALM_STEPS`): the curve it is found from.
 const STEP_TEXELS: f64 = 0.5;
 /// A line as a tile draws it departs from the curve it is found from by at most this many texels: what a quarter of a texel's width shows.
 pub(super) const LINE_DEVIATION_TEXELS: f64 = 0.25;
 const CALM_STEPS: usize = 48;
-/// A tile draws a channel's wander and bends whole where their wavelength is at least `HELD_TEXELS[1]` texels, and not
+/// A line holds a channel's wander and bends whole where their wavelength is at least `HELD_TEXELS[1]` texels, and not
 /// at all under `HELD_TEXELS[0]` (a bend turns on about a fifth of its length, and a turn tighter than the line is wide
 /// reads as the teeth of a saw); between the two it grows, the same at both ends of a joint. Every view draws the
-/// ground of its tile as the tile holds it, so a level of tiles draws what its texels hold and no more, its texels no finer than `Channels::line_texel`.
+/// ground the line holds, laid in `LINE_TEXEL_M` texels.
 const HELD_TEXELS: [f64; 2] = [6.0, 12.0];
 
-/// The share of a sway of `length` m a tile of texels `texel` m wide draws (`HELD_TEXELS`): a function of the texels
-/// the length takes alone, so each level of tiles draws the same as the next where both hold it.
+/// The share of a sway of `length` m a line laid in texels of `texel` m draws (`HELD_TEXELS`): a function of the texels
+/// the length takes alone.
 pub(super) fn held(length: f64, texel: f64) -> f64 {
     ease(HELD_TEXELS[0], HELD_TEXELS[1], length / texel)
+}
+
+/// A line laid: its points, and where it joins the next sample's (`Join`).
+pub(in crate::ground) type Laid = (Arc<Drawn>, Option<Join>);
+
+/// The lines the book keeps at most: a window of the coarsest tiles near the island's channels holds about 4,000, and the
+/// book holds the lines of a view at every depth of tile (about 1 KB each).
+const LINES_KEPT: usize = 16384;
+
+/// The lines of the channels laid so far, by sample (`Channels::line`): a line is one polyline for every tile, so a tile
+/// finds the lines near its window in the book, and lays the ones that are not in it yet. Made again with the ground's edits.
+#[derive(Default)]
+pub(in crate::ground) struct LineBook {
+    held: Mutex<HashMap<usize, Option<Laid>>>,
+}
+
+impl LineBook {
+    /// The line of sample `k`: as the book holds it, else as `lay` makes it, which the book then holds (it lets go of all it holds when it
+    /// holds `LINES_KEPT`).
+    fn line(&self, k: usize, lay: impl FnOnce() -> Option<(Drawn, Option<Join>)>) -> Option<Laid> {
+        let mut held = self.held.lock().expect("the book of lines is held by one thread at a time");
+        if let Some(line) = held.get(&k) {
+            return line.clone();
+        }
+        let line = lay().map(|(drawn, join)| (Arc::new(drawn), join));
+        if held.len() >= LINES_KEPT {
+            held.clear();
+        }
+        held.insert(k, line.clone());
+        line
+    }
+
+    /// Let go of every line (the ground's channels changed).
+    pub(in crate::ground) fn clear(&self) {
+        self.held.lock().expect("the book of lines is held by one thread at a time").clear();
+    }
 }
 
 /// A point of a channel's line as drawn: its place, samples; the share of its piece's curve it lies along (0 to 1);
@@ -102,11 +144,12 @@ fn kept(stride: f64, texel: f64) -> u32 {
 }
 
 impl Channels<'_> {
-    /// Sample `k`'s own piece as drawn on texels of `texel` m, from its start to its end (none for a sink none runs
+    /// Sample `k`'s own piece as drawn, from its start to its end (none for a sink none runs
     /// into): its curve moved by its wander (`bends::Bends::leans`), and that with its walked bends
     /// (`bends::Reaches::walk`), each as far across as the tile holds it (`HELD_TEXELS`: at each end as the
     /// joint there is drawn, so two pieces meet; no bend where the line ends, at a join or a sink).
-    pub(super) fn piece(&self, k: usize, texel: f64) -> Option<Drawn> {
+    pub(super) fn piece(&self, k: usize) -> Option<Drawn> {
+        let texel = LINE_TEXEL_M;
         let (r, s) = (&self.r, self.r.s);
         let frame = r.frame(k)?;
         let (len, start) = (frame.len(), self.bends.start(k));
@@ -152,24 +195,27 @@ impl Channels<'_> {
         Some(Drawn { line: marks.iter().map(point).collect(), calm })
     }
 
-    /// The line of sample `k` on texels of `texel` m as a tile draws it: the line found (`joined`) with the points left out that it departs from by no more than `LINE_DEVIATION_TEXELS`
+    /// The line of sample `k` as a tile draws it: the line found (`joined`) with the points left out that it departs from by no more than `LINE_DEVIATION_TEXELS`
     /// (a stretch that runs straight, or bends by little, is one piece however finely it was found), so a texel is measured against the pieces that shape it.
-    pub(super) fn line(&self, k: usize, texel: f64) -> Option<(Drawn, Option<Join>)> {
-        let (found, join) = self.joined(k, texel)?;
-        Some((found.simplified(LINE_DEVIATION_TEXELS * texel / self.r.metres), join))
+    pub(super) fn line(&self, k: usize) -> Option<Laid> {
+        self.lines.line(k, || {
+            let (found, join) = self.joined(k)?;
+            Some((found.simplified(LINE_DEVIATION_TEXELS * LINE_TEXEL_M / self.r.metres), join))
+        })
     }
 
-    /// The line of sample `k` on texels of `texel` m, found: its own piece, and on to the middle of the next sample's line
+    /// The line of sample `k` found: its own piece, and on to the middle of the next sample's line
     /// where a tributary joins (with its bends and without); and there, that point and the direction of the line it
     /// joins (`Join`).
-    fn joined(&self, k: usize, texel: f64) -> Option<(Drawn, Option<Join>)> {
+    fn joined(&self, k: usize) -> Option<(Drawn, Option<Join>)> {
         let (r, s) = (&self.r, self.r.s);
-        let mut own = self.piece(k, texel)?;
+        let texel = LINE_TEXEL_M;
+        let mut own = self.piece(k)?;
         let j = s.to[k];
         if j == NONE || s.main[j as usize] == k as u32 {
             return Some((own, None));
         }
-        let join = self.piece(j as usize, texel).map(|next| {
+        let join = self.piece(j as usize).map(|next| {
             let i = (0..next.line.len())
                 .min_by(|&a, &b| (next.line[a].t - 0.5).abs().total_cmp(&(next.line[b].t - 0.5).abs()))
                 .expect("a piece has points");

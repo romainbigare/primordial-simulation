@@ -65,6 +65,7 @@ impl Channels<'_> {
                 let calm = nearest(at, line.calm.iter().copied()).map_or(NO_CHANNEL_M, |(d2, side, ..)| side * d2.sqrt() * self.r.metres);
                 (f.sample[i], f.dist[i], f.along[i], f.calm[i]) =
                     (q, side * d2.sqrt() * self.r.metres, line.line[n].s + (line.line[n + 1].s - line.line[n].s) * t, calm);
+                f.seg[i] = [line.line[n].p, line.line[n + 1].p];
                 break;
             }
         }

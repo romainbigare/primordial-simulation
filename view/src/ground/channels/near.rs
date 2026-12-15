@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ground::bends::{Bends, Reaches};
+use crate::ground::lines::LineBook;
 use crate::ground::mend::STRIP;
 use crate::ground::shore::drowned;
 use crate::ground::valley::{carve, VALLEY_M};
@@ -9,16 +10,10 @@ use pcore::space::network::NONE;
 
 impl<'a> Channels<'a> {
     /// The channels `r`, their pieces starting as `bends` holds, the lines of `strips` carrying their wetness index,
-    /// the largest area a sample of them drains `most` (`most_drained`), their lines laid with texels no finer than
-    /// `line_texel` m.
-    pub(in crate::ground) fn new(r: Reaches<'a>, bends: &'a Bends, strips: &'a [bool], most: f64, line_texel: f64) -> Channels<'a> {
-        Channels { r, bends, strips, cap: r.widest(1.0), most, line_texel }
-    }
-
-    /// The texels, m, a tile whose texels are `texel` m lays a channel's line with: no finer than `line_texel`, so every
-    /// tile finer than that holds one and the same line.
-    pub(in crate::ground) fn line_texel(&self, texel: f64) -> f64 {
-        texel.max(self.line_texel)
+    /// the largest area a sample of them drains `most` (`most_drained`). Their lines are one and the same for every tile
+    /// (`lines::LINE_TEXEL_M`).
+    pub(in crate::ground) fn new(r: Reaches<'a>, bends: &'a Bends, strips: &'a [bool], lines: &'a LineBook, most: f64) -> Channels<'a> {
+        Channels { r, bends, strips, lines, cap: r.widest(1.0), most }
     }
 
     /// The lines that reach the window `win` of texels of `texel` m, or whose wetness index does
@@ -40,7 +35,7 @@ impl<'a> Channels<'a> {
         let reach_of = |a: f64| {
             let own = self.cap * a.powf(self.r.law.width_exp);
             let reach = if a >= line_from { own.max(line_reach(a)) } else { own };
-            (own, (reach / metres).min(most_reach))
+            (own, (reach / metres + HALF_DIAGONAL * k).min(most_reach))
         };
         // A channel that is held by no line and whose widest is under `LEAST_TEXELS` of a texel is not held.
         let least = (LEAST_TEXELS * texel / self.cap).powf(1.0 / self.r.law.width_exp).min(line_from);
@@ -72,7 +67,7 @@ impl<'a> Channels<'a> {
                 if win.texels(edge(0, true), edge(0, false), 0).is_empty() || win.texels(edge(1, true), edge(1, false), 1).is_empty() {
                     continue;
                 }
-                if let Some((drawn, join)) = self.line(q, self.line_texel(texel)) {
+                if let Some((drawn, join)) = self.line(q) {
                     let claims = (self.r.bed_of(q).0 / 2.0 / metres + CLAIM_TEXELS * k).min(reach);
                     near.push(Near { q, drawn, join, scale: own.max(texel) / metres, reach, claims, carves, shown });
                 }
@@ -124,6 +119,7 @@ impl<'a> Channels<'a> {
         let c = |v: &[f64]| cut(v, win.high, m, wide);
         Field {
             dist: c(&f.dist),
+            seg: cut(&f.seg, win.high, m, wide),
             sample: cut(&f.sample, win.high, m, wide),
             along: c(&f.along),
             calm: c(&f.calm),
@@ -171,6 +167,7 @@ impl<'a> Channels<'a> {
         let n = win.wide * win.high;
         let mut f = Field {
             dist: vec![NO_CHANNEL_M; n],
+            seg: vec![[[0.0; 2]; 2]; n],
             sample: vec![NONE; n],
             along: vec![0.0; n],
             calm: vec![NO_CHANNEL_M; n],
@@ -186,7 +183,8 @@ impl<'a> Channels<'a> {
         for l in near.iter().filter(|l| l.shown) {
             for w in l.drawn.line.windows(2) {
                 self.lay(win, l, [w[0].p, w[1].p], &mut best, &|_| true, &mut |i, d, t| {
-                    (f.dist[i], f.sample[i], f.along[i]) = (d, l.q as u32, w[0].s + (w[1].s - w[0].s) * t)
+                    (f.dist[i], f.sample[i], f.along[i]) = (d, l.q as u32, w[0].s + (w[1].s - w[0].s) * t);
+                    f.seg[i] = [w[0].p, w[1].p];
                 });
                 let (width, depth) = self.r.bed_of(l.q);
                 about(win, l, [w[0].p, w[1].p], &mut |i, _, _, d2, _| {

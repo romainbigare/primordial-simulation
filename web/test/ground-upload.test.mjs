@@ -16,7 +16,8 @@ test('a tile goes up whole in one job, each plane once, and is on the card when 
   assert.equal(up.sendTile(gpu), SIDE * SIDE * PLANES * 2);
   assert.equal(up.waits(3), false);
   assert.equal(gpu.boxes.length, 3, 'one write for each plane');
-  assert.ok(gpu.boxes.every(b => b.layer === 3 && b.box[2] === SIDE && b.box[3] === SIDE));
+  assert.ok(gpu.boxes.every(b => b.layer === 3 && b.box[3] === SIDE));
+  assert.deepEqual(gpu.boxes.map(b => b.box[2]), [SIDE, 2 * SIDE, SIDE], 'the areas hold two texels of the texture for each texel of the tile: its numbers and the piece of its line');
   assert.deepEqual(gpu.boxes.map(b => b.n), [U.PLANE_A, U.PLANE_B, U.PLANE_C].map(w => w * SIDE * SIDE));
   assert.equal(up.sendTile(gpu), 0, 'nothing left to send');
 });
