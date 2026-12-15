@@ -35,6 +35,8 @@ const FPS = 60, MONTH_FRAMES = 600;
 const FIRST_MONTH = 120;
 /** A pan: frames, and css px a second (to the east). */
 const PAN_FRAMES = 120, PAN_PX_S = 300;
+/** The longest wait for a world opened again to stand, real ms. */
+const OPEN_MOST_MS = 180000;
 /** Real ms between two frames (the card works meanwhile). */
 const REAL_MS = 15;
 
@@ -154,12 +156,22 @@ await page.evaluate(() => { window.__ew.hold(true); window.__gest.on(); });
 const doc = { world: { ...WORLD, file: at }, info, frames, options: {}, fades };
 /** Open the saved world again, play it one month (September), hold it, set option `opt` and settle the view at `pose`; the ms it took to settle. */
 async function fresh(pose, opt) {
-  await page.evaluate(u => { window.__ewWas = window.__ew.world; return window.__ew.open(u); }, `${url}/${at}`);
-  // A world opened clears the page's holds: the saved one is known as a new world at its date, and held at once.
-  for (let k = 0; ; k++) {
+  // A held world does not take a new one (the worker's open waits for the hold), so the hold is let go first; the world
+  // opened clears the page's holds, and is held again as soon as it stands (it ran at real time meanwhile: a few days).
+  await page.evaluate(u => { const e = window.__ew; window.__ewWas = e.world; e.hold(false); return e.open(u); }, `${url}/${at}`);
+  const t0 = Date.now();
+  for (;;) {
     await frameIn(page, pose, null, -1);
-    if (await page.evaluate(y => { const e = window.__ew; const ok = e.world && e.world !== window.__ewWas && Math.abs(e.world.meta.frames[0].year - y) < 1e-3 && e.land && e.land.tiles.rock; if (ok) e.hold(true); return ok; }, WORLD.at)) break;
-    if (k > 20000) throw new Error('the world did not open');
+    const s = await page.evaluate(() => {
+      const e = window.__ew, msg = document.getElementById('msg');
+      if (msg && !msg.hidden && /^(Not a saved world|A saved|The world (was refused|stopped))/.test(msg.textContent)) return { refused: msg.textContent };
+      const ok = !!e.world && e.world !== window.__ewWas && !!e.land && !!e.land.tiles.rock;
+      if (ok) e.hold(true);
+      return { ok, year: e.world?.meta.frames[0].year, fresh: !!e.world && e.world !== window.__ewWas, land: !!e.land?.tiles.rock };
+    });
+    if (s.refused) throw new Error(`the page refused the world (a page built of another commit? run npm run wasm and npm run build): ${s.refused}`);
+    if (s.ok) { say(`world opened again at year ${s.year.toFixed(3)}`); break; }
+    if (Date.now() - t0 > OPEN_MOST_MS) throw new Error(`the world did not open in ${OPEN_MOST_MS / 1000} s: ${JSON.stringify(s)}`);
     await sleep(REAL_MS);
   }
   await page.evaluate(o => window.__season.set(o), opt);
@@ -171,7 +183,7 @@ async function monthOn(pose) {
   const was = (await frameIn(page, pose, 'month', -1)).year;
   for (let k = 0; ; k++) {
     if ((await frameIn(page, pose, null, -1)).year > was + 0.5 / 12) break;
-    if (k > 20000) throw new Error('the month did not come');
+    if (k > 20000) throw new Error(`the month did not come: the world stands at year ${was.toFixed(3)}`);
     await sleep(REAL_MS);
   }
   for (let k = 0; k < 30; k++) await frameIn(page, pose, null, -1);
