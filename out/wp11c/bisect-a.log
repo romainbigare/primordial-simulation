@@ -1,0 +1,3 @@
+COMPILE bis-a [["plate_copy",445,2],["touch_layers",446,0],["backdrop",32005,1],["plates",32039,1],["plate_trees",32053,0],["land",32060,1242],["ground",33314,36256],["marks",69606,37],["reach",69679,0],["cover",69692,10943],["members",80677,1],["still",80689,0],["lines",80693,0],["signs",80697,0]]
+COMPILE gaps (first draw of the program before, s) bis-a [["touch_layers",31.559],["land",1.254],["ground",36.292],["cover",10.985]]
+COMPILE total s bis-a 86
