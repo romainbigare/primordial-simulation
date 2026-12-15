@@ -1,0 +1,4 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+COMPILE full [["plate_copy",476],["touch_layers",478],["backdrop",28426],["plates",28462],["plate_trees",28475],["land",28478],["ground",29221],["marks",63846],["reach",64157],["cover",64179],["members",75732],["still",75743],["lines",75748],["signs",75752]]
+COMPILE gaps (first draw of the program before, s) full [["touch_layers",27.948],["land",0.743],["ground",34.625],["cover",11.553]]
+COMPILE total s full 81
