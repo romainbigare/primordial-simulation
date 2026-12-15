@@ -187,30 +187,39 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
   return ClumpOne(one, ModelFit(fit.s, fit.w * size, fit.h * size, fit.dense / fit.k, 1.0, 0.0));
 }
 
-// The points of a grid of this many across each way that `clump_ground` reads a clump's ground at.
-const GROUND_GRID = 10;
+// The plants of a clump a mark holds at most (the number `CLUMP_MOST` of layout.wgsl as a whole number).
+const CLUMP_SLOTS = i32(CLUMP_MOST);
 // The ground, m2, that the sprites of mark plant q's clump (`model_fit` `fit`) cover on the map: each of its plants where `clump_one` puts it, its box
 // (its width across, its height north of its foot) covering by the sprite's mean cover drawn `dense` times as dense (`layered_cover`),
-// the plants over one another as the marks lay them, alpha over alpha (cover.wgsl `lattice`); read at the middles of a grid of points over the
-// boxes' reach, so the clump's caps and its feet's law are the drawing's own.
+// the plants over one another as the marks lay them, alpha over alpha (cover.wgsl `lattice`), so the clump's caps and its feet's law are the
+// drawing's own. Exact: the cover of the boxes' union is the sum over each set of boxes of its overlap's area times the product of their covers,
+// added for an odd set and taken for an even one (inclusion and exclusion; `CLUMP_MOST` plants make 63 sets).
 fn plant_ground(q: Plant, fit: ModelFit) -> f32 {
-  let reach = fit.spread + 0.5 * fit.w;
-  let north = fit.spread + fit.h;
-  let size = vec2f(2.0 * reach, north + fit.spread);
-  var covered = 0.0;
-  for (var v = 0; v < GROUND_GRID; v++) {
-    for (var u = 0; u < GROUND_GRID; u++) {
-      let p = vec2f(-reach, -north) + size * (vec2f(f32(u), f32(v)) + 0.5) / f32(GROUND_GRID);
-      var open = 1.0;
-      for (var i = 0; i < i32(fit.k); i++) {
-        let one = clump_one(q, fit, i);
-        let rel = p - (one.q.at - q.at);
-        if (abs(rel.x) <= 0.5 * one.fit.w && rel.y >= -one.fit.h && rel.y <= 0.0) { open *= 1.0 - layered_cover(model_fill(one.fit.s), one.fit.dense); }
-      }
-      covered += 1.0 - open;
-    }
+  var feet: array<vec2f, CLUMP_SLOTS>;
+  var boxes: array<vec3f, CLUMP_SLOTS>;
+  let n = min(i32(fit.k), CLUMP_SLOTS);
+  for (var i = 0; i < n; i++) {
+    let one = clump_one(q, fit, i);
+    feet[i] = one.q.at - q.at;
+    boxes[i] = vec3f(0.5 * one.fit.w, one.fit.h, layered_cover(model_fill(one.fit.s), one.fit.dense));
   }
-  return size.x * size.y * covered / f32(GROUND_GRID * GROUND_GRID);
+  var total = 0.0;
+  for (var subset = 1u; subset < (1u << u32(n)); subset++) {
+    var lo = vec2f(-1e9);
+    var hi = vec2f(1e9);
+    var cover = 1.0;
+    var odd = false;
+    for (var i = 0; i < n; i++) {
+      if (((subset >> u32(i)) & 1u) == 0u) { continue; }
+      lo = max(lo, vec2f(feet[i].x - boxes[i].x, feet[i].y - boxes[i].y));
+      hi = min(hi, vec2f(feet[i].x + boxes[i].x, feet[i].y));
+      cover *= boxes[i].z;
+      odd = !odd;
+    }
+    let area = max(hi.x - lo.x, 0.0) * max(hi.y - lo.y, 0.0);
+    total += select(-1.0, 1.0, odd) * cover * area;
+  }
+  return total;
 }
 
 // A texel's cover `a` of sprite s drawn `dense` times as dense: the share of `dense` layers of it that a ray meets, so a
