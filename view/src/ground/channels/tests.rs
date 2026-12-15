@@ -2,7 +2,7 @@
 //! a channel's line runs on unbroken from sample to sample, and its bends stay in their belt.
 
 use super::super::bends::{Bends, Reaches, BEND_MOST};
-use super::super::lines::{held, kept_points, LineBook};
+use super::super::lines::{held, kept_points, LineBook, DECIDED_TEXEL_M};
 use super::super::stems::points;
 use super::{code, most_drained, to_segment, Channels, Law, Window, NO_CHANNEL_M, STEP_MOST};
 use pcore::space::network::NONE;
@@ -51,7 +51,7 @@ fn a_texel_names_the_channel_it_measures() {
     let most = (0..s.up.len()).filter(|&q| s.to[q] != NONE).max_by(|&a, &b| s.up[a].total_cmp(&s.up[b])).expect("a river");
     let mut named = 0;
     for k in [TEXEL_SAMPLES, 8.0 * TEXEL_SAMPLES, 64.0 * TEXEL_SAMPLES] {
-        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), SAMPLE_DEPTH + (1.0 / k).log2().round() as u8, finest(metres));
+        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), SAMPLE_DEPTH + (1.0 / k).log2().round() as u8);
         let [x0, y0] = [((most % s.across) as f64 / k) as i64 - 64, ((most / s.across) as f64 / k) as i64 - 64];
         let f = ch.field(Window { x0, y0, wide: 128, high: 128, k });
         for (i, &q) in f.sample.iter().enumerate().filter(|p| *p.1 != NONE && f.dist[p.0].abs() < NO_CHANNEL_M) {
@@ -81,7 +81,7 @@ fn a_channels_line_runs_on_from_sample_to_sample() {
     let bends = Bends::new(&r);
     let none = vec![false; s.up.len()];
     let lines = LineBook::default();
-    let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), finest(metres), finest(metres));
+    let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), finest(metres));
     let (mut joints, mut bent) = (0, 0);
     for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32) {
         let (own, next) = (ch.piece(k).expect("a channel").line, ch.piece(s.to[k] as usize).expect("a channel").line);
@@ -138,13 +138,13 @@ fn a_line_as_drawn_lies_within_the_tolerance_of_the_line_at_the_finest_texels() 
     let none = vec![false; s.up.len()];
     let fine = finest(metres);
     let book = LineBook::default();
-    let reference = Channels::new(r, &bends, &none, &book, most_drained(&s), fine, fine);
+    let reference = Channels::new(r, &bends, &none, &book, most_drained(&s), fine);
     let off = |p: &[f64; 2], line: &[[f64; 2]]| line.windows(2).map(|w| to_segment(*p, w[0], w[1]).1.sqrt()).fold(f64::INFINITY, f64::min);
     let points = |d: &super::super::lines::Drawn| [d.line.iter().map(|v| v.p).collect::<Vec<_>>(), d.calm.clone()];
     let (mut found, mut drawn, mut worst) = (0, 0, 0f64);
     for depth in (fine - 6..=fine).step_by(2) {
         let lines = LineBook::default();
-        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), depth, fine);
+        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), depth);
         // (The tolerance of the line at the finest texels is the reference's own.)
         let tolerance = (ch.tolerance() + reference.tolerance()) / metres;
         let mut worst_here = 0f64;
@@ -168,6 +168,36 @@ fn a_line_as_drawn_lies_within_the_tolerance_of_the_line_at_the_finest_texels() 
     }
     assert!(worst > 0.0, "the lines differ");
     assert!(drawn * 4 < found, "{drawn} points drawn of {found} at the finest texels");
+}
+
+/// The tiles a decision reads lay the line whole: a tile whose texels are no longer than `DECIDED_TEXEL_M` has no tolerance, and its line is the
+/// line at the finest texels point for point, while a tile of longer texels has one.
+#[test]
+fn a_tile_a_decision_reads_lays_the_line_at_the_finest_texels() {
+    let (s, metres, law) = island();
+    let at = points(&s, &super::super::shore::Shore::new(&s)).0;
+    let r = reaches(&s, &at, metres, law);
+    let bends = Bends::new(&r);
+    let none = vec![false; s.up.len()];
+    let fine = finest(metres);
+    let book = LineBook::default();
+    let reference = Channels::new(r, &bends, &none, &book, most_drained(&s), fine);
+    let mut compared = 0;
+    for depth in fine - 8..=fine {
+        let lines = LineBook::default();
+        let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), depth);
+        let texel = metres * 2f64.powi(i32::from(SAMPLE_DEPTH) - i32::from(depth));
+        assert_eq!(ch.tolerance() == 0.0, texel <= DECIDED_TEXEL_M, "tiles of texels of {texel} m");
+        if ch.tolerance() > 0.0 {
+            continue;
+        }
+        for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32).step_by(7) {
+            let (was, now) = (reference.line(k).expect("a channel").0, ch.line(k).expect("a channel").0);
+            assert!(was.line.len() == now.line.len() && was.line.iter().zip(&now.line).all(|(a, b)| a.p == b.p), "tiles of depth {depth}, channel {k}");
+            compared += 1;
+        }
+    }
+    assert!(compared > 0, "lines were compared");
 }
 
 /// The shore drawn smooth (`shore`) moves the line where the samples' ground crosses its level, not the area under it:

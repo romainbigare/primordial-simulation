@@ -14,8 +14,8 @@ export type GroundOf = { seed: number; size: number; band: [number, number]; dra
 export interface MapOf { w: number; h: number; cell_m: number; square_depth: number }
 
 /** Tiles kept on the GPU at most: a view touches at most `VIEW_TILES` at its depth and a quarter as many at the one
- * above, and the coarsest; the rest is room for a pan. Each takes about 1.5 MB on the card (`pieceRows`: 22 bytes a texel of
- * the ground's planes and about 6 under them for the pieces of its lines), so 56 take about 91 MB. */
+ * above, and the coarsest; the rest is room for a pan. Each takes about 1.75 MB on the card (`pieceRows`: 22 bytes a texel of
+ * the ground's planes and about 6 under them for the pieces of its lines), so 56 take about 98 MB. */
 export const MOST_TILES = 56;
 /** Of a tile, 16-bit floats a texel: the first plane four (the height as two, the wetness index, the signed distance to
  * its channel's line), the second four (that channel's sample, as its step from the texel's own, and one more than the

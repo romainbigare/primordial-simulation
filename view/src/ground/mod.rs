@@ -355,7 +355,7 @@ impl Ground {
         let (wide, high) = ((win[2] - win[0] + 1) as usize, (win[3] - win[1] + 1) as usize);
         let heights = self.terrain.heights_on(&self.samples, &self.map, self.lat, win, depth);
         let k = 2f64.powi(SAMPLE_DEPTH as i32 - depth as i32);
-        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, &self.lines, self.most, depth, *self.depths().end())
+        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, &self.lines, self.most, depth)
             .field(channels::Window { x0: win[0], y0: win[1], wide, high, k });
         let twi = wetness::field(&self.samples, &self.hill, depth, [win[0], win[1]], [wide, high], &near.bank);
         // The valleys about the channels drawn into the ground out of the ponds (`channels::Field::drawn`); near a pond

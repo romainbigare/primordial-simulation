@@ -12,9 +12,9 @@
 use super::half::{half, unhalf};
 
 /// The rows of the list of pieces a tile holds under its places, texels a row: a piece takes two texels, so a tile holds `LIST_ROWS` x `side` / 2
-/// pieces at most; the pieces of the most a tile reads from a world (about 4,000 on the 32-square island) with room for a denser one. A piece
+/// pieces at most; the pieces of the most a tile reads from a world (about 12,200 on the 32-square island, at the tiles of 4 to 8 m texels, which lay the lines whole) with room for a denser one. A piece
 /// past it is not held, and the texels that would hold it hold none.
-pub const LIST_ROWS: usize = 64;
+pub const LIST_ROWS: usize = 128;
 
 /// The bits of a normal 16-bit float, 0x0400 and up, that name the piece `i` of the list (0-based).
 const FIRST_BITS: u16 = 0x0400;

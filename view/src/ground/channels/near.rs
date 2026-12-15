@@ -19,9 +19,8 @@ impl<'a> Channels<'a> {
         lines: &'a LineBook,
         most: f64,
         depth: u8,
-        finest: u8,
     ) -> Channels<'a> {
-        Channels { r, bends, strips, lines, cap: r.widest(1.0), most, depth, finest }
+        Channels { r, bends, strips, lines, cap: r.widest(1.0), most, depth }
     }
 
     /// The lines that reach the window `win` of texels of `texel` m, or whose wetness index does
