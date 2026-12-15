@@ -1,0 +1,25 @@
+point R | marks | exact/mark | A/mark | A/exact | render(mean a)/mark | render/poisson | render(a>.5)/mark   (poisson: the render the marks exact areas give where marks overlap, disc*(1-exp(-sum exact/disc))/marks)
+real   40 |  797 |   1.73 |   2.28 |  1.31 |   1.92 |  1.27 |   1.46
+      patch 0:  797 marks exact   1.73 A   2.28 A/exact  1.31
+real   55 | 1505 |   1.77 |   2.28 |  1.28 |   1.97 |  1.27 |   1.51
+      patch 0: 1505 marks exact   1.77 A   2.28 A/exact  1.28
+rest   40 |  643 |   5.58 |   8.15 |  1.46 |   3.99 |  1.00 |   3.64
+      patch 0:  643 marks exact   5.58 A   8.15 A/exact  1.46
+rest   55 | 1243 |   7.25 |   8.13 |  1.12 |   4.37 |  0.93 |   4.10
+      patch 0: 1243 marks exact   7.25 A   8.13 A/exact  1.12
+b      40 |  615 |  10.76 |  11.73 |  1.09 |   5.53 |  0.92 |   5.37
+      patch 0:  615 marks exact  10.76 A  11.73 A/exact  1.09
+b      55 | 1153 |   9.62 |  11.73 |  1.22 |   5.22 |  0.92 |   5.03
+      patch 0: 1153 marks exact   9.62 A  11.73 A/exact  1.22
+d      40 |  805 |  10.84 |   6.67 |  0.61 |   5.17 |  1.00 |   5.04
+      patch 0:  805 marks exact  10.84 A   6.67 A/exact  0.61
+d      55 | 1486 |   9.46 |   6.67 |  0.71 |   4.76 |  0.96 |   4.58
+      patch 0: 1486 marks exact   9.46 A   6.67 A/exact  0.71
+c      40 |  160 |   7.33 |  10.98 |  1.50 |   6.36 |  0.97 |   5.58
+      patch 0:  160 marks exact   7.33 A  10.98 A/exact  1.50
+c      55 |  253 |  11.66 |  10.93 |  0.94 |   7.59 |  0.76 |   6.89
+      patch 0:  253 marks exact  11.66 A  10.93 A/exact  0.94
+e      40 |  711 |   1.72 |   1.77 |  1.03 |   1.97 |  1.29 |   1.50
+      patch 0:  711 marks exact   1.72 A   1.77 A/exact  1.03
+e      55 | 1360 |   1.70 |   1.77 |  1.04 |   1.94 |  1.29 |   1.47
+      patch 0: 1360 marks exact   1.70 A   1.77 A/exact  1.04
