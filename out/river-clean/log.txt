@@ -1,0 +1,10 @@
+HEAD 4e00e1aeda7e59c9df2981310a4d45549c988d98
+wasm sha1 c081bf54ab953814d10f62e053bbbbfbf9d7ea09  web/dist/ew.wasm
+world used: /root/worlds/owner223/snap_00047_07.bin.gz
+
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+clean river 0.1
+clean river 0.03
+clean g-10 0.1
+clean g-10 0.03
+clean errors 0 []
