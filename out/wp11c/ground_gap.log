@@ -1,0 +1,4 @@
+COMPILE gaps (first draw of the program before, s) full [["touch_layers",30.228],["land",1.063],["ground",34.928],["cover",11.249]]
+COMPILE gaps (first draw of the program before, s) union [["land",1.132],["ground",38.504],["cover",12.12]]
+COMPILE gaps (first draw of the program before, s) plant [["land",1.042],["ground",37.004],["cover",11.302]]
+COMPILE gaps (first draw of the program before, s) fit [["touch_layers",32.576],["land",1.216],["ground",36.256],["cover",11.575]]
