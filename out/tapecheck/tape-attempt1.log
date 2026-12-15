@@ -1,0 +1,26 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+elementHandle.screenshot: Timeout 30000ms exceeded.
+Call log:
+[2m  - taking element screenshot[22m
+[2m  - waiting for fonts to load...[22m
+[2m  - fonts loaded[22m
+[2m  - attempting scroll into view action[22m
+[2m    - waiting for element to be stable[22m
+
+    at shot (/tmp/claude-0/s/063153697837/scratchpad/tape-run.mjs:19:110)
+    at async file:///tmp/claude-0/s/063153697837/scratchpad/tape-run.mjs:20:1 {
+  log: [
+    '  - taking element screenshot',
+    '  - waiting for fonts to load...',
+    '  - fonts loaded',
+    '  - attempting scroll into view action',
+    '    - waiting for element to be stable'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5
