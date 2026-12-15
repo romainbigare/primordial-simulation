@@ -9,6 +9,7 @@ def L(n,v): return lin(np.asarray(Image.open(f'{n}_{v}.png').convert('RGB')).ast
 print('pt R | share asked (1-exp(-sumA/disc)) | share of exact areas | rendered share | rendered/asked')
 for n in ['rest','b','d','real','e','c']:
     g=json.load(open(f'{n}_ga.json')); m=np.array(g['m']); cx,cy=g['cx'],g['cy']
+    if not os.path.exists(f'{n}_alpha.png'): print(n,'no pictures'); continue
     A=L(n,'alpha'); B=L(n,'none'); a=np.clip((A[...,0]-B[...,0])/np.maximum(1-B[...,0],1e-3),0,1)
     H,W=a.shape; yy,xx=np.mgrid[0:H,0:W]; rr=np.hypot((xx+0.5-W/2)*MPP,(yy+0.5-H/2)*MPP)
     for R in (40,55):

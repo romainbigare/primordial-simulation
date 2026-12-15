@@ -1,12 +1,15 @@
+# python3 scratch/wp11/chk.py [DIR] [POINT...] (or CHK=DIR): per point, the marks' exact and expected grounds and the rendered alpha over the ground; a point with no picture prints its marks only.
 import os
 import json,sys,numpy as np
 from PIL import Image
+args=sys.argv[1:]
+if args and os.path.isdir(args[0]): os.environ['CHK']=args.pop(0)
 D=os.environ.get('CHK','out/wp11/chk')+'/'
 MPP=float(os.environ.get('MPP','0.244140625'))
 def lin(p):
     p=p/255.0; return np.where(p<=0.04045,p/12.92,((p+0.055)/1.055)**2.4)
 def load(n,v): return lin(np.asarray(Image.open(f'{D}{n}_{v}.png').convert('RGB')).astype(float))
-names=sys.argv[1:] or ['real','rest','b','d','c','e']
+names=args or ['real','rest','b','d','c','e']
 print('point R | marks | exact/mark | A/mark | A/exact | render(mean a)/mark | render/poisson | render(a>.5)/mark   (poisson: the render the marks'' exact areas give where marks overlap, disc*(1-exp(-sum exact/disc))/marks)')
 for n in names:
     try: g=json.load(open(f'{D}{n}_ga.json'))
