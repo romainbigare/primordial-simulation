@@ -1,0 +1,20 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+SAY new 135 {"ready":{"land":true,"marks":true,"reach":true,"cover":true,"ground":true},"unsettled":["job in flight","plate drawing","plates not current"],"shown":true,"made":["{\"name\":\"plate_copy\",\"how\":\"ahead\",\"made_ms\":25816,\"page_ms\":0,\"at\":27905.70000000001}","{\"name\":\"touch_layers\",\"how\":\"ahead\",\"made_ms\":25923,\"page_ms\":0,\"at\":28013.600000000035}","{\"name\":\"backdrop\",\"how\":\"ahead\",\"made_ms\":25928,\"page_ms\":0,\"at\":28018.400000000023}","{\"name\":\"plates\",\"how\":\"ahead\",\"made_ms\":25932,\"page_ms\":0,\"at\":28022.70000000001}","{\"name\":\"plate_trees\",\"how\":\"ahead\",\"made_ms\":25948,\"page_ms\":0,\"at\":28038.900000000023}","{\"name\":\"land\",\"how\":\"ahead\",\"made_ms\":25964,\"page_ms\":3,\"at\":28054.70000000001}","{\"name\":\"ground\",\"how\":\"ahead\",\"made_ms\":25967,\"page_ms\":1,\"at\":28061}","{\"name\":\"marks\",\"how\":\"ahead\",\"made_ms\":25971,\"page_ms\":2,\"at\":28065.600000000035}","{\"name\":\"reach\",\"how\":\"ahead\",\"made_ms\":70069,\"page_ms\":0,\"at\":72165.70000000001}","{\"name\":\"cover\",\"how\":\"ahead\",\"made_ms\":70123,\"page_ms\":1,\"at\":72219.60000000003}","{\"name\":\"members\",\"how\":\"ahead\",\"made_ms\":70135,\"page_ms\":1,\"at\":72232.10000000003}","{\"name\":\"still\",\"how\":\"ahead\",\"made_ms\":70145,\"page_ms\":1,\"at\":72243.5}","{\"name\":\"lines\",\"how\":\"ahead\",\"made_ms\":70149,\"page_ms\":0,\"at\":72247.90000000002}","{\"name\":\"signs\",\"how\":\"ahead\",\"made_ms\":70153,\"page_ms\":0,\"at\":72252.10000000003}"]} []
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.evaluate: TypeError: Cannot read properties of null (reading 'tex')
+    at Land.kindsBinds (http://127.0.0.1:38591/wp11t-new/index.html?world=http://127.0.0.1:38591/worlds/owner223/snap_00048.bin.gz:673:45582)
+    at http://127.0.0.1:38591/wp11t-new/index.html?world=http://127.0.0.1:38591/worlds/owner223/snap_00048.bin.gz:600:183690
+    at CoverMarks.groundTodo (http://127.0.0.1:38591/wp11t-new/index.html?world=http://127.0.0.1:38591/worlds/owner223/snap_00048.bin.gz:600:179480)
+    at Vegetation.groundTodo (http://127.0.0.1:38591/wp11t-new/index.html?world=http://127.0.0.1:38591/worlds/owner223/snap_00048.bin.gz:600:183658)
+    at run (eval at evaluate (:311:30), <anonymous>:6:72)
+    at eval (eval at evaluate (:311:30), <anonymous>:7:18)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+    at /home/user/primordial-simulation/scratch/wp11/timing.mjs:38:27 {
+  log: []
+}
+
+Node.js v22.23.5
