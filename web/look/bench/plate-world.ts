@@ -25,7 +25,7 @@ export const TOP_DEPTH = 8;
 /** Every plate down to this depth is resident; below it, only those that touch the window `NEAR_SQUARES` (squares: west, north, east, south), down to `NEAR_DEPTH`. */
 const ALL_DEPTH = 3, NEAR_DEPTH = 5, NEAR_SQUARES = [24, 24, 40, 40];
 /** The grid of the bench's plates (the page's own, plate-grid.ts `Grid`). */
-const BENCH_GRID: Grid = { meta: PLACING.meta, map: PLACING.map, top: TOP_DEPTH, groundStep: 0 };
+const BENCH_GRID: Grid = { meta: PLACING.meta, map: PLACING.map, top: TOP_DEPTH, groundStep: 0, room: { slots: Infinity, w: 0, h: 0 } };
 /** The field is moved this many steps of `STEP_MS` before the cells are given: far more than a level a step takes, so every cell has come to its target. */
 const STEPS = 200, STEP_MS = 50;
 /** The layers of the plates' arrays. */

@@ -56,11 +56,12 @@ test('catch-ups at four a second never hold a season back: the screen is at most
   assert.ok(lag <= 1, `the screen was ${lag} seasons behind`);
 });
 
-test('what the pending version must hold: the plates the screen reads and the roots; the first version, a covered screen', () => {
-  const slotOf = pathsOf(g, sc, lv.fine, () => 1), field = fieldOf(g, sc, slotOf), cells = field.cells, mirror = P.mirrorOf(g, field, slotOf);
-  assert.ok(P.cellsInView(g, sc, lv.fine).every(at => mirror.some(m => key(m) === key(at))), 'every cell of the screen is a place of the mirror');
+test('what the pending version must hold (its mirror): the plates the screen composes from now and the roots,', () => {
+  const slotOf = pathsOf(g, sc, lv.fine, () => 1), field = fieldOf(g, sc, slotOf), mirror = P.mirrorOf(g, field, slotOf);
+  const chains = P.drawCells(g, field, slotOf).flatMap(c => c.chain.filter(l => l.at).map(l => l.at));
+  assert.ok(chains.length > 0 && chains.every(at => mirror.some(m => key(m) === key(at))), 'every plate of every cell\'s chain is a place of the mirror');
+  assert.ok(P.cellsInView(g, sc, lv.fine).every(at => mirror.some(m => key(m) === key(at))), 'so is every cell of the screen');
   assert.ok(P.rootPlates(g).every(at => mirror.some(m => key(m) === key(at))), 'so are the roots');
-  assert.ok(mirror.length <= P.sourcesOf(g, field, slotOf).length + P.rootPlates(g).length, 'and no plate of the base besides');
   assert.equal(new Set(mirror.map(key)).size, mirror.length);
   const held = new Set(mirror.map(key));
   assert.equal(P.mirrorHeld(g, sc, true, mirror, p => held.has(key(p)), () => null), true);

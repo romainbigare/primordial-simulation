@@ -15,12 +15,12 @@ import { behind } from './map-version';
 import { strays } from './map-season';
 import { placeKey } from './plate-store';
 
-/** Move the focus field one step toward the plates held, at the camera now, and say what the screen reads (the plates eviction spares). The screen is composed again where it changed or still moves. */
+/** Move the focus field one step toward the plates held, at the camera now, and say which plates it can read (`st.spared`, the plates eviction spares for the version shown). The screen is composed again where it changed or still moves. */
 export function focusStep(st: MapState, g: Grid, sc: Screen, now: number): void {
   const best = (p: PlateAt) => st.store.best(p);
   if (st.sharp.step(g, sc, choose(g, sc, best), best, now) || st.sharp.moving()) st.dirty = true;
-  st.reads.clear();
-  if (st.sharp.field) for (const s of fieldReads(g, st.sharp.field, best)) st.reads.add(placeKey(s.at!));
+  st.spared.clear();
+  if (st.sharp.field) for (const s of fieldReads(g, st.sharp.field, best)) st.spared.add(placeKey(s.at!));
 }
 
 /** The least level the middle of a cell of the field shows: the screen at its softest. */

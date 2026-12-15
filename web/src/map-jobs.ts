@@ -16,7 +16,7 @@ import { behind, momentOf } from './map-version';
 import { waterLive } from './map-clock';
 import { shownOf } from './map-compose';
 import { BEAT_EARLY } from './ticks';
-import { type Plan, plateRank, reads } from './map-plan';
+import { type Plan, plateRank, spares } from './map-plan';
 import { squaresRank } from './plate-rank';
 import { tileSquares } from './tree-tiles';
 
@@ -132,7 +132,7 @@ function inHandOf(st: MapState, plan: Plan): PlateDrawing | null {
   if (st.drawing) return st.drawing;
   const w = plan.queue.find(q => !q.held && q.ready);
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, reads(st, plan));
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, spares(st, plan));
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));

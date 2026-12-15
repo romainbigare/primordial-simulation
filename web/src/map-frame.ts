@@ -20,7 +20,7 @@ import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
-/** Whether the pending version is whole: it holds the plates the screen shown reads and the roots (map-season.ts `mirrorHeld`). */
+/** Whether the pending version is whole: it holds its mirror, the plates the screen composes from now and the roots (map-season.ts `mirrorHeld`). */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   if (!st.versions.pending) return false;
   const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, st.sharp.field, p => st.store.best(p)) : [];

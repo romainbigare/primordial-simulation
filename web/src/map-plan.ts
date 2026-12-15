@@ -19,8 +19,8 @@ import { MOST_PX_PER_M } from './map-camera';
 /** The rank of the plates of the base: below every rank, the floor a jump falls back to, given up last. */
 const BASE_RANK = -1;
 
-/** The plan: the screen, the plates to draw in order (each of a version alive, drawn aside where it is of the version pending), the places the plates the screen reads stand at (the version pending never takes their slots), and what it was made for. */
-export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; reads: Set<number> }
+/** The plan: the screen, the plates to draw in order (each of a version alive, drawn aside where it is of the version pending), the places of the mirror, the plates the screen composes from now (the version pending holds them and never takes their slots), and what it was made for. */
+export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; mirror: Set<number> }
 
 /** The screen as the map's canvas shows it: its camera, size in css px, the drawn pixels a css pixel and the copies of a
  * globe's columns. */
@@ -42,8 +42,8 @@ export function gridFor(st: MapState): void {
   const tiles = st.land?.tiles, mostPx = MOST_PX_PER_M * (tiles?.map.cell_m ?? st.cellM) * st.drawnDpr();
   const map = tiles?.map ?? (st.mapOf && st.w ? { w: st.w, h: st.h, cell_m: st.cellM, square_depth: 0 } : null);
   const meta = tiles?.meta ?? (map ? tapeMeta(map.w, map.h) : null);
-  st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0) : null;
-  st.store.clear(); st.layer?.tiles.clear(); st.versions.lost(); st.sharp.clear(); st.reads.clear();
+  st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0, st.room()) : null;
+  st.store.clear(); st.layer?.tiles.clear(); st.versions.lost(); st.sharp.clear(); st.spared.clear();
   st.job = null; st.drawing = null; st.plan = null; st.planDue = true;
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
@@ -78,17 +78,17 @@ function groundReady(st: MapState, g: Grid, p: PlateAt, version: Version | null)
 export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   const { versions, store } = st, tiles = st.land?.tiles, { shown, pending } = versions;
   const room = store.size - basePlates(g).length;
-  const queue: Plan['queue'] = [], into = shown ?? pending, reads = new Set<number>();
+  const queue: Plan['queue'] = [], into = shown ?? pending, held = new Set<number>();
   if (into) {
     const mirror = pending && shown ? mirrorOf(g, st.sharp.field, p => store.best(p)) : null;
-    mirror?.forEach(at => reads.add(placeKey(at)));
+    mirror?.forEach(at => held.add(placeKey(at)));
     const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p, pending ?? into), stale: staleOf(st), room, mirror });
     for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (aside ? pending! : into).id, aside });
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   const current = pending ?? into;
   tiles?.want(groundWanted(g, sc, queue, w => (current ? plateReads(st, g, w.at, current.cover).ground : [])));
-  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, reads };
+  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, mirror: held };
 }
 
 /** The page of the ground the live layers over the screen read through (`Land.screen`): at the depth the plates shown read, under the
@@ -103,8 +103,8 @@ export function screenPage(st: MapState, g: Grid, sc: Screen): Page {
 /** The rank of a plate for the store to give up the one of most: its rank (plate-rank.ts `rankOf`) for the screen `sc`, `held` naming the plates resident, and below every rank the plates of the base. */
 export function plateRank(g: Grid, sc: Screen, held: (p: PlateAt) => boolean): (p: PlateAt) => number { const rank = rankOf(g, sc, held); return p => (isBase(g, p) ? BASE_RANK : rank(p)); }
 
-/** Whether the plate at `p` is one the screen reads (`MapState.reads`), or the plan says the version pending is to hold: never given up for another plate. */
-export function reads(st: MapState, plan: Plan): (p: PlateAt) => boolean { return p => st.reads.has(placeKey(p)) || plan.reads.has(placeKey(p)); }
+/** Whether the plate at `p` is one the version shown spares (`MapState.spared`: all the field can read) or one the version pending holds (`Plan.mirror`): never given up for another plate. */
+export function spares(st: MapState, plan: Plan): (p: PlateAt) => boolean { return p => st.spared.has(placeKey(p)) || plan.mirror.has(placeKey(p)); }
 
 /** Every plate of the base: all of the coarsest `BASE_DEPTHS` depths (the slots the plan leaves for them). */
 function basePlates(g: Grid): PlateAt[] {

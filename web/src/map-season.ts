@@ -4,7 +4,7 @@
 import { across } from './ground-types';
 import type { Screen } from './plate-choice';
 import { choose, cover } from './plate-choice';
-import { type Field, type FieldCell, fieldReads, readsOf } from './plate-focus';
+import { type Field, type FieldCell, drawCells, readsOf } from './plate-focus';
 import { type Grid, type PlateAt } from './plate-grid';
 import { placeKey } from './plate-store';
 
@@ -15,15 +15,13 @@ export function rootPlates(g: Grid): PlateAt[] {
   return out;
 }
 
-/** The places the field reads its pictures and levels from (`fieldReads`), each place once. */
-export function sourcesOf(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null): PlateAt[] {
-  return field ? fieldReads(g, field, slotOf).map(s => s.at!) : [];
-}
-
-/** The places the pending version is to hold: those the screen shown reads (`field`) and the roots. */
+/** The places the pending version is to hold, its mirror: the plates the screen composes from now (each field cell's chain, `drawCells`: the nearest plate the shown version holds at each of its depths) and the roots. The version shown spares a larger
+ * set from eviction (`fieldReads`: every plate its field can read, now or once in focus); those it does not compose from are drawn of the new version afterwards, in rank order, like any plate. So the mirror is what a fade needs, and
+ * two versions of it fit in the slots (a version pending beside the version shown). */
 export function mirrorOf(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null): PlateAt[] {
   const seen = new Set<number>(), out: PlateAt[] = [];
-  for (const at of [...sourcesOf(g, field, slotOf), ...rootPlates(g)]) if (!seen.has(placeKey(at))) { seen.add(placeKey(at)); out.push(at); }
+  const chains = field ? drawCells(g, field, slotOf).flatMap(c => c.chain.map(l => l.at).filter((at): at is PlateAt => at !== null)) : [];
+  for (const at of [...chains, ...rootPlates(g)]) if (!seen.has(placeKey(at))) { seen.add(placeKey(at)); out.push(at); }
   return out;
 }
 
