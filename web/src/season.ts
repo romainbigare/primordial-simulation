@@ -6,7 +6,8 @@
 // share comes to the end of its blend (between.ts). It turns once the latest month's land and cover are published for the clock's latest frame: the new start
 // is where the blend stood (at its end, the month before), so the month shown goes on from where it stood, with no step.
 //  - The kinds' colours: each kind of each square, by its label (its slot in its cell's cover, kinds_before.ts), from its start colour to its end colour. The
-//    compose multiplies a plant's texel by that colour over the colour its version drew it in, each channel in linear light.
+//    compose moves a plant's texel by that colour less the colour its version drew it in, in linear light, scaled by the texel's light against its kind's
+//    colour: a leaf in the kind's colour lit so becomes the new colour lit so, and no channel is multiplied up from near none.
 //  - The snow: the cells' dry ground's frozen cover and temperature of three months `a`, `b`, `c`, the compose's snow shown ½ mix(a, b, u) + ½ mix(b, c, u)
 //    (plates.wgsl `snow_shown`): a month's snow comes in over two blends of the clock (about 20 s at real time), and at the turn (a, b, c) become
 //    (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
@@ -24,9 +25,6 @@ import type { GpuLayer } from './map-types';
 /** The compose is drawn again this many times a second while the month shown moves: a month's change takes a blend of about ten seconds, so a frame moves it
  * by a hundredth of a step. */
 export const SEASON_FPS = 10;
-
-/** The colour a kind's texel is multiplied by is taken over its version's colour at least this bright (linear), so a black kind does not divide by none. */
-const COLOUR_LEAST = 1e-4;
 
 /** The kinds of a cover as the season reads them, kind `t` of square `i` at `i K + t`: its label (-1: no kind stands there), its colour (linear, the mean of the
  * colours its plants span), and what `STOOD` says of its plants. */
@@ -142,8 +140,8 @@ export class Season {
   }
 
   /** The kinds of the version of generation `gen`, `shot`, as the month shown sees them, on the card (plates.wgsl `season_kinds`), written where the month turned since. Of each
-   * square `K` + 1 texels across (its kinds, then its far field's crowns: its kinds' by the share of the ground their crowns cover), in three bands: the start colour
-   * over the version's and the snow the crowns hold; the end colour over the version's and the plants' height, m; the version's colour. */
+   * square `K` + 1 texels across (its kinds, then its far field's crowns: its kinds' by the share of the ground their crowns cover), in three bands (colours linear): the
+   * start colour and the snow the crowns hold; the end colour and the plants' height, m; the version's colour. */
   private kindsTexture(gpu: Gpu, gen: number, shot: KindsShot): Texture {
     const { w, h, K } = shot, across = K + 1, held = this.tables.get(gen);
     let table = held && held.texture.w === w * across && held.texture.h === 3 * h ? held : null;
@@ -160,18 +158,14 @@ export class Season {
         const startRgb = v.map((x, c) => (col < 0 ? x : this.start[3 * (i * end!.K + col) + c])), endRgb = v.map((x, c) => (col < 0 ? x : end!.rgb[3 * (i * end!.K + col) + c]));
         const a = texel(i, t, 0), b = texel(i, t, 1), d = texel(i, t, 2), crowns = shot.stood[s + STOOD.crowns];
         for (let c = 0; c < 3; c++) {
-          data[a + c] = startRgb[c] / Math.max(v[c], COLOUR_LEAST); data[b + c] = endRgb[c] / Math.max(v[c], COLOUR_LEAST); data[d + c] = v[c];
+          data[a + c] = startRgb[c]; data[b + c] = endRgb[c]; data[d + c] = v[c];
           field.v[c] += crowns * v[c]; field.start[c] += crowns * startRgb[c]; field.end[c] += crowns * endRgb[c];
         }
         data[a + 3] = shot.stood[s + STOOD.hold]; data[b + 3] = shot.stood[s + STOOD.height];
         field.hold += crowns * shot.stood[s + STOOD.hold]; field.height += crowns * shot.stood[s + STOOD.height]; field.crowns += crowns;
       }
       const a = texel(i, K, 0), b = texel(i, K, 1), d = texel(i, K, 2), f = Math.max(field.crowns, 1e-9);
-      for (let c = 0; c < 3; c++) {
-        data[a + c] = field.crowns > 0 ? field.start[c] / Math.max(field.v[c], COLOUR_LEAST * f) : 1;
-        data[b + c] = field.crowns > 0 ? field.end[c] / Math.max(field.v[c], COLOUR_LEAST * f) : 1;
-        data[d + c] = field.v[c] / f;
-      }
+      for (let c = 0; c < 3; c++) { data[a + c] = field.start[c] / f; data[b + c] = field.end[c] / f; data[d + c] = field.v[c] / f; }
       data[a + 3] = field.hold / f; data[b + 3] = field.height / f;
     }
     gpu.write(table.texture, data);

@@ -714,8 +714,10 @@ there: nothing (liquid, which keeps its own frozen cover as its version drew it;
 which lays its own snow), a plant (the kind of its square, by its column in the square's kinds), the far trees' field
 (the share of the ground under their crowns), or dry ground (where in its cell the snow comes, the line of
 `land_state.wgsl` `snow_line_at`, and the light the snow takes there, the marks' shadows on it). The compose reads the 4
-texels about a pixel, lays the month on each, and blends them. A plant's texel is multiplied, each channel in linear
-light, by its kind's colour now over the colour its version drew it in; its crown holds snow as its kind holds it; a
+texels about a pixel, lays the month on each, and blends them; the levels in the byte are dithered, and the
+four texels hold the four quarters of a step, so the ground takes their mean. A plant's texel moves, in linear light, by its kind's
+colour now less the colour its version drew it in, as much as it is lit against that colour (a leaf of the kind's colour
+becomes the new colour, lit as it was); its crown holds snow as its kind holds it; a
 snow deeper than its kind's height (weighted by members) buries it. The month shown is one blend: from where it stood
 when it last turned to the latest month, by the clock's share. It turns once the latest month's land and cover are
 published, from where it stood, so it never steps. The snow comes in over two of the clock's blends, about 20 s at real
