@@ -121,7 +121,10 @@ fn plate_at(v: PlateCell, i: i32, sn: SeasonNow, q: vec2f) -> vec3f {
   let q = (v.place.xy + v.local) * v.squares;
   var sn: SeasonNow;
   if (season.info.x > 0.0) { sn = season_now(q); }
-  var colour = plate_at(v, near, sn, q);
-  if (share > 0.0) { colour = mix(colour, plate_at(v, near + 1, sn, q), share); }
+  // One call site for both plates: the shader holds the plate's code once, and the loop's count is not known when it is made.
+  var colour = vec3f(0.0);
+  for (var k = 0; k <= i32(share > 0.0); k++) {
+    colour += plate_at(v, near + k, sn, q) * select(1.0 - share, share, k > 0);
+  }
   return vec4f(colour * draw.alpha, draw.alpha);
 }
