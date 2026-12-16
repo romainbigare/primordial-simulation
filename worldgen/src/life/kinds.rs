@@ -65,12 +65,13 @@ const TREE: [f32; cover::NG] = with(
 /// The genes of a big slow cover of wet ground: the tree's, but fully active only while its ground holds nine tenths of
 /// what it holds for roots (`MOIST` -0.05: a light capacity per kg near twice the tree's where the ground is that wet,
 /// and dormant sooner where it dries), thin leaves of 0.05 kg dry per m² (`LMA` -1.301) a share 0.28 of its living cover (1.4 m² of capture area per kg of living cover), and frozen below
-/// 272 K (tender, as the trees of warm swamps: the cheapest frost limit below the key liquid's melting point, `c_firm`), and roots whose volume is
+/// 267 K (tender, as the trees of warm swamps: where the line of this kind in the runs settles, 265 to 270 K; its thin leaves
+/// freeze at 268 K, `leaf_limit`), and roots whose volume is
 /// three tenths gas space (`GAS`: plants of wet ground hold 20 to 55%; Justin and Armstrong 1987). Drought-avoiding
 /// trees of wet ground hold more capacity per leaf and close their pores early (Wright and others 2004, from memory).
 const WET_TREE: [f32; cover::NG] = with(
     TREE,
-    &[(cover::LIGHT, -3.845), (cover::MOIST, -0.05), (cover::LEAF, 0.28), (cover::LMA, -1.301), (cover::FROST, 272.0), (cover::GAS, 0.3)],
+    &[(cover::LIGHT, -3.845), (cover::MOIST, -0.05), (cover::LEAF, 0.28), (cover::LMA, -1.301), (cover::FROST, 267.0), (cover::GAS, 0.3)],
 );
 
 /// The genes of a hardy big slow cover of wet ground: the wet ground's tree (`WET_TREE`), frozen below 243 K as the
