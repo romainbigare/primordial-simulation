@@ -147,10 +147,10 @@ function mapTarget(st: PlateState, d: PlateDrawing, clip: number[]) {
 function layPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]): void {
   const { arrays, layer } = st;
   const at = (t: Texture, n: number | null): Target | null => (n === null ? null : { of: t, layer: n });
-  const p = gpu.pass([at(arrays.colour, d.slot), at(arrays.motionA, d.water), at(arrays.trees, d.trees)], undefined, clip);
-  p.draw('plate_copy', { rect: [0, 0, PLATE_SIDE, PLATE_SIDE], binds: { [BIND.plateScratch]: arrays.scratch } }, false);
-  if (layer) d.covers.forEach(cover => { if (cover) layer.drawDecided(p, cover, arrays.scratch); });
-  p.end();
+  const p = timed(BOOK.plateParts.layStart, () => gpu.pass([at(arrays.colour, d.slot), at(arrays.motionA, d.water), at(arrays.trees, d.trees)], undefined, clip));
+  timed(BOOK.plateParts.layCopy, () => p.draw('plate_copy', { rect: [0, 0, PLATE_SIDE, PLATE_SIDE], binds: { [BIND.plateScratch]: arrays.scratch } }, false));
+  if (layer) d.covers.forEach(cover => { if (cover) timed(BOOK.plateParts.layCover, () => layer.drawDecided(p, cover, arrays.scratch)); });
+  timed(BOOK.plateParts.layEnd, () => p.end());
 }
 
 /** A plate was not drawn for the reason `why` (`BOOK.refused`): false. */
@@ -178,7 +178,10 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d.at, d.cover?.gen.id ?? 0, d.fields)) return refused(BOOK.refused.data);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
-  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
+  timed(BOOK.plateParts.ground, () => {
+    const pass = timed(BOOK.plateParts.groundDraw, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land, fields: d.fields }));
+    timed(BOOK.plateParts.groundEnd, () => pass.end());
+  });
   timed(BOOK.plateParts.lay, () => layPlate(st, gpu, d, clip));
   if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windOf(d.land) ?? null });
   d.rows += count;
