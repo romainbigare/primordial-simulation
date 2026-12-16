@@ -1,0 +1,88 @@
+   Compiling pcore v0.1.0 (/home/user/primordial-simulation/core)
+   Compiling tape v0.1.0 (/home/user/primordial-simulation/tape)
+   Compiling worldgen v0.1.0 (/home/user/primordial-simulation/worldgen)
+   Compiling view v0.1.0 (/home/user/primordial-simulation/view)
+    Finished `fast` profile [optimized] target(s) in 34.38s
+     Running tests/leaf_probe.rs (target/fast/deps/leaf_probe-1e7a2c1e34658a6a)
+
+running 1 test
+month 7 of 12 (year 47.583)
+square 539
+  kind   6 kg/m2 15.323 walls 1.01 h 13.74 m stem 0.2459 m per m2 0.0545 width 3.42 m cover 0.502 crown(core) 0.827 rooted 0.703 | leaf area/ground 1.250 wood width 4.05 m wood cover 0.703 closed(page) 0.714
+  kind   2 kg/m2 1.298 walls 0.93 h 11.92 m stem 0.1988 m per m2 0.0116 width 1.49 m cover 0.020 crown(core) 0.637 rooted 0.824 | leaf area/ground 0.025 wood width 3.98 m wood cover 0.144 closed(page) 0.133
+  kind   1 kg/m2 0.243 walls 0.05 h 1.37 m stem 0.0078 m per m2 0.0000 width 0.45 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.45 m wood cover 0.000 closed(page) 0.632
+  kind   1 kg/m2 0.046 walls 0.04 h 0.92 m stem 0.0043 m per m2 0.9245 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.09 m wood cover 0.005 closed(page) 0.001
+  kind   2 kg/m2 0.014 walls 0.87 h 0.21 m stem 0.0005 m per m2 1.6511 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.000
+  kind   6 kg/m2 0.000 walls 1.02 h 0.00 m stem 0.0000 m per m2 0.1302 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   1 kg/m2 0.000 walls 0.71 h 0.13 m stem 0.0002 m per m2 0.0000 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.001
+square 571
+  kind   6 kg/m2 10.212 walls 0.96 h 12.28 m stem 0.2078 m per m2 0.0715 width 3.58 m cover 0.719 crown(core) 0.863 rooted 0.907 | leaf area/ground 1.575 wood width 4.02 m wood cover 0.907 closed(page) 0.793
+  kind   1 kg/m2 0.733 walls 0.04 h 2.99 m stem 0.0250 m per m2 0.0191 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 0.50 m wood cover 0.004 closed(page) 0.000
+  kind   1 kg/m2 0.000 walls 0.02 h 0.67 m stem 0.0027 m per m2 0.1025 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 0.05 m wood cover 0.000 closed(page) 0.000
+  kind   1 kg/m2 0.000 walls 0.59 h 0.00 m stem 0.0000 m per m2 0.0307 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   2 kg/m2 0.000 walls 0.94 h 0.00 m stem 0.0000 m per m2 0.0073 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.326
+square 572
+  kind   7 kg/m2 11.612 walls 1.05 h 10.66 m stem 0.1682 m per m2 0.1615 width 0.78 m cover 0.077 crown(core) 0.647 rooted 0.997 | leaf area/ground 0.080 wood width 2.80 m wood cover 0.997 closed(page) 0.077
+  kind   6 kg/m2 0.438 walls 1.00 h 1.11 m stem 0.0056 m per m2 35.0101 width 0.12 m cover 0.429 crown(core) 0.729 rooted 1.000 | leaf area/ground 0.561 wood width 0.12 m wood cover 0.429 closed(page) 0.729
+  kind   1 kg/m2 0.327 walls 0.04 h 0.80 m stem 0.0035 m per m2 37.7015 width 0.15 m cover 0.687 crown(core) 0.816 rooted 1.000 | leaf area/ground 1.161 wood width 0.15 m wood cover 0.687 closed(page) 0.816
+  kind   1 kg/m2 0.198 walls 0.04 h 1.24 m stem 0.0066 m per m2 3.3789 width 0.45 m cover 0.532 crown(core) 0.760 rooted 1.000 | leaf area/ground 0.760 wood width 0.45 m wood cover 0.532 closed(page) 0.760
+  kind   2 kg/m2 0.000 walls 0.86 h 0.02 m stem 0.0000 m per m2 0.0564 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.000
+  kind   2 kg/m2 0.000 walls 0.93 h 0.06 m stem 0.0001 m per m2 0.0000 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground -0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.000
+square 444
+  kind   6 kg/m2 9.989 walls 1.05 h 11.35 m stem 0.1846 m per m2 0.1055 width 0.77 m cover 0.049 crown(core) 0.642 rooted 0.958 | leaf area/ground 0.053 wood width 3.40 m wood cover 0.958 closed(page) 0.052
+  kind   1 kg/m2 0.274 walls 0.08 h 5.89 m stem 0.0690 m per m2 0.0000 width 0.00 m cover 0.000 crown(core) 0.000 rooted 0.999 | leaf area/ground -0.000 wood width 1.38 m wood cover 0.000 closed(page) 0.000
+  kind   2 kg/m2 0.006 walls 0.87 h 0.10 m stem 0.0002 m per m2 3.1943 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.632
+  kind   2 kg/m2 0.001 walls 1.01 h 0.08 m stem 0.0001 m per m2 0.0000 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.000
+  kind   6 kg/m2 0.000 walls 1.02 h 0.45 m stem 0.0014 m per m2 0.0000 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 0.03 m wood cover 0.000 closed(page) 0.000
+  kind   1 kg/m2 0.000 walls 0.07 h 0.03 m stem 0.0000 m per m2 0.0000 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.435
+  kind   6 kg/m2 0.000 walls 0.81 h 0.06 m stem 0.0001 m per m2 0.0000 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.000
+square 443
+  kind   6 kg/m2 14.582 walls 0.96 h 12.49 m stem 0.2132 m per m2 0.0983 width 2.70 m cover 0.565 crown(core) 0.877 rooted 0.688 | leaf area/ground 1.722 wood width 2.98 m wood cover 0.688 closed(page) 0.821
+  kind   6 kg/m2 3.922 walls 1.01 h 5.05 m stem 0.0547 m per m2 0.9474 width 0.64 m cover 0.308 crown(core) 0.701 rooted 0.956 | leaf area/ground 0.389 wood width 1.09 m wood cover 0.891 closed(page) 0.341
+  kind   2 kg/m2 2.703 walls 0.87 h 3.44 m stem 0.0308 m per m2 3.0265 width 0.37 m cover 0.326 crown(core) 0.702 rooted 0.994 | leaf area/ground 0.398 wood width 0.62 m wood cover 0.903 closed(page) 0.355
+  kind   2 kg/m2 0.036 walls 1.01 h 0.43 m stem 0.0014 m per m2 0.0028 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 0.03 m wood cover 0.000 closed(page) 0.000
+  kind   1 kg/m2 0.000 walls 0.08 h 0.02 m stem 0.0000 m per m2 2.8486 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.632
+  kind   6 kg/m2 0.000 walls 0.81 h 0.35 m stem 0.0010 m per m2 0.0000 width 0.07 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground -0.000 wood width 0.07 m wood cover 0.000 closed(page) 0.000
+  kind   1 kg/m2 0.000 walls 0.05 h 0.02 m stem 0.0000 m per m2 0.0000 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.442
+square 445
+  kind   1 kg/m2 0.103 walls 0.02 h 0.53 m stem 0.0019 m per m2 184.4582 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 0.04 m wood cover 0.201 closed(page) 0.000
+  kind   2 kg/m2 0.001 walls 1.02 h 0.22 m stem 0.0005 m per m2 11.9875 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.001 closed(page) 0.182
+  kind   6 kg/m2 0.000 walls 1.05 h 0.00 m stem 0.0000 m per m2 9.2799 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   6 kg/m2 0.000 walls 1.03 h 0.00 m stem 0.0000 m per m2 0.3932 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   1 kg/m2 0.000 walls 0.06 h 0.03 m stem 0.0000 m per m2 0.0011 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.632
+  kind   2 kg/m2 0.000 walls 0.88 h 0.00 m stem 0.0000 m per m2 1.1056 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   1 kg/m2 0.000 walls 0.74 h 0.00 m stem 0.0000 m per m2 0.0000 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.000
+square 412
+  kind   6 kg/m2 7.319 walls 0.97 h 10.01 m stem 0.1529 m per m2 0.1202 width 2.18 m cover 0.450 crown(core) 0.736 rooted 0.995 | leaf area/ground 0.601 wood width 3.06 m wood cover 0.882 closed(page) 0.492
+  kind   2 kg/m2 3.436 walls 1.00 h 4.35 m stem 0.0438 m per m2 1.6980 width 0.41 m cover 0.222 crown(core) 0.677 rooted 1.000 | leaf area/ground 0.251 wood width 0.87 m wood cover 1.000 closed(page) 0.222
+  kind   2 kg/m2 1.329 walls 0.88 h 5.40 m stem 0.0606 m per m2 0.0213 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 1.21 m wood cover 0.025 closed(page) 0.000
+  kind   6 kg/m2 1.214 walls 1.02 h 7.62 m stem 0.1015 m per m2 0.0465 width 0.00 m cover 0.000 crown(core) 0.000 rooted 0.997 | leaf area/ground -0.000 wood width 2.03 m wood cover 0.150 closed(page) 0.000
+  kind   1 kg/m2 0.003 walls 0.10 h 0.36 m stem 0.0010 m per m2 0.0004 width 0.07 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.07 m wood cover 0.000 closed(page) 0.632
+  kind   6 kg/m2 0.000 walls 0.80 h 0.24 m stem 0.0006 m per m2 0.0000 width 0.05 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.05 m wood cover 0.000 closed(page) 0.050
+  kind   1 kg/m2 0.000 walls 0.07 h 0.02 m stem 0.0000 m per m2 0.0000 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.046
+square 476
+  kind   6 kg/m2 9.937 walls 1.06 h 14.88 m stem 0.2771 m per m2 0.0254 width 3.90 m cover 0.303 crown(core) 0.738 rooted 0.661 | leaf area/ground 0.613 wood width 5.54 m wood cover 0.614 closed(page) 0.484
+  kind   2 kg/m2 2.442 walls 1.02 h 6.70 m stem 0.0838 m per m2 0.2033 width 0.00 m cover 0.000 crown(core) 0.000 rooted 0.978 | leaf area/ground -0.000 wood width 1.68 m wood cover 0.448 closed(page) 0.000
+  kind   2 kg/m2 1.537 walls 0.87 h 2.45 m stem 0.0185 m per m2 5.4135 width 0.18 m cover 0.140 crown(core) 0.660 rooted 0.996 | leaf area/ground 0.151 wood width 0.37 m wood cover 0.583 closed(page) 0.227
+  kind   6 kg/m2 0.460 walls 1.01 h 1.84 m stem 0.0120 m per m2 5.1243 width 0.25 m cover 0.244 crown(core) 0.682 rooted 0.997 | leaf area/ground 0.280 wood width 0.25 m wood cover 0.244 closed(page) 0.682
+  kind   1 kg/m2 0.013 walls 0.03 h 0.43 m stem 0.0014 m per m2 0.0008 width 0.05 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.05 m wood cover 0.000 closed(page) 0.632
+  kind   1 kg/m2 0.000 walls 0.08 h 0.03 m stem 0.0000 m per m2 0.0132 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.632
+  kind   1 kg/m2 0.000 walls 0.72 h 1.56 m stem 0.0094 m per m2 0.0000 width 0.16 m cover 0.000 crown(core) 0.632 rooted 0.997 | leaf area/ground 0.000 wood width 0.19 m wood cover 0.000 closed(page) 0.032
+square 477
+  kind   1 kg/m2 2.085 walls 0.01 h 4.28 m stem 0.0428 m per m2 0.0008 width 1.54 m cover 0.001 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.001 wood width 1.54 m wood cover 0.001 closed(page) 0.632
+  kind   1 kg/m2 0.006 walls 0.09 h 0.09 m stem 0.0001 m per m2 153.4125 width 0.01 m cover 0.008 crown(core) 0.634 rooted 1.000 | leaf area/ground 0.008 wood width 0.01 m wood cover 0.008 closed(page) 0.634
+  kind   6 kg/m2 0.001 walls 1.06 h 0.90 m stem 0.0041 m per m2 0.0795 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 0.08 m wood cover 0.000 closed(page) 0.000
+  kind   2 kg/m2 0.000 walls 0.96 h 0.17 m stem 0.0003 m per m2 0.0000 width 0.00 m cover 0.000 crown(core) 0.000 rooted 1.000 | leaf area/ground -0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.000
+  kind   2 kg/m2 0.000 walls 0.87 h 0.02 m stem 0.0000 m per m2 15.1736 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   6 kg/m2 0.000 walls 1.01 h 0.00 m stem 0.0000 m per m2 6.9024 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+square 413
+  kind   1 kg/m2 0.422 walls 0.11 h 0.95 m stem 0.0045 m per m2 0.5671 width 0.19 m cover 0.016 crown(core) 0.635 rooted 1.000 | leaf area/ground 0.016 wood width 0.19 m wood cover 0.016 closed(page) 0.635
+  kind   2 kg/m2 0.317 walls 1.00 h 1.02 m stem 0.0050 m per m2 51.3048 width 0.02 m cover 0.024 crown(core) 0.637 rooted 1.000 | leaf area/ground 0.024 wood width 0.10 m wood cover 0.402 closed(page) 0.059
+  kind   6 kg/m2 0.000 walls 0.98 h 0.01 m stem 0.0000 m per m2 44.1071 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   2 kg/m2 0.000 walls 0.88 h 0.02 m stem 0.0000 m per m2 12.5137 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   6 kg/m2 0.000 walls 1.01 h 0.00 m stem 0.0000 m per m2 2.6765 width 0.00 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.00 m wood cover 0.000 closed(page) 0.632
+  kind   1 kg/m2 0.000 walls 0.08 h 0.01 m stem 0.0000 m per m2 0.0000 width 0.01 m cover 0.000 crown(core) 0.632 rooted 1.000 | leaf area/ground 0.000 wood width 0.01 m wood cover 0.000 closed(page) 0.006
+test leaf_probe ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
+
