@@ -715,10 +715,13 @@ which lays its own snow; a plant's wood, a dead tree), a plant's leaves (the kin
 square's kinds), the far trees' field
 (the share of the ground under their crowns), or dry ground (where in its cell the snow comes, the line of
 `land_state.wgsl` `snow_line_at`, in the alpha byte, and the light the snow takes there, the marks' shadows on it, in
-the lowest bit of the three colour bytes). The compose reads the 4 texels about a pixel, lays the month on each, and
-blends them. The line is fine enough to lay as it is, so the snow's edge is as fine as the ground it lies on; the light
-and the far trees' share are dithered, the four texels holding the four quarters of a step, and the compose takes their
-mean. The snow's edge is eased over the patches a pixel spans (ragged.wgsl `meet_spread`, as `snow_line_at` lays
+the lowest bit of the three colour bytes). The compose reads the 4 texels about a pixel and lays the month on them by
+what they are: each ground texel on its own, and the leaves' texels (plants' and far trees') once, from what they blend
+to (colour, kind, cover and the share that fell). What is smooth over the pixel is read once for it, not once for each
+texel and each of the two levels it blends: the snow shown, and the far trees' kind; a plant's kind is read once where
+its texels share one. The line is fine enough to lay as it is, so the snow's edge is as fine as the ground it lies on, and
+each leaf texel falls at its own place, so the fall is as fine as the plate; the light and the far trees' share are
+dithered, the four texels holding the four quarters of a step, and the compose takes their mean. The snow's edge is eased over the patches a pixel spans (ragged.wgsl `meet_spread`, as `snow_line_at` lays
 them), so far away a cell's snow thins out as a share, not as specks. A plant's texel moves, in linear light, by its kind's
 colour now less the colour its version drew it in, as much as it is lit against that colour (a leaf of the kind's colour
 becomes the new colour, lit as it was); its crown holds snow as its kind holds it; a
