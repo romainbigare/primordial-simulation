@@ -613,6 +613,21 @@ On the remote (`git ls-remote --heads origin`). Study files never go to `main`.
   size 64; held. `wip/moist-price`, `wip/root-dry`, `wip/dry-cold-plants`, `wip/drought-idle`: the dry and cold land
   (section 4). `wip/dry-belt-probe`: probes of the land's rain (`EW_PROBE`) and its rain by latitude (priority 5).
   `wip/thirsty-plants`: probes of the plants' share of the land's evaporation (section 4).
+- `claude/wp11c-mark-cover`: the trees' marks and the field far away read one ground per mark (a ground job writes,
+  for each lattice and square, the marks' ground and count; the near's marks and the far's field divide one by the
+  other), one placement draw against that ground, float targets, and no wait for the card while programs are made. Not
+  merged: far away (10 m a pixel) the trees cover a quarter of what the near shows over the same ground. The cause is
+  known in part: the field takes the crowns' cap from the wood cover and then multiplies by `leafy` (closure times
+  leaves left), while the marks ask for the wood cover and draw leafy sprites at the cap, with no closure. Where trees
+  hold few leaves (in the owner's year-47 world a square of 11 m trees with a leaf area of 0.05 a square metre) the far
+  is nearer the world. Open before a merge: whether the core's leaf area already holds the season (then `closed` times
+  `left` counts it twice); why the core's `crown` and the page's `standingCrowns` differ; one rule for what both sides
+  draw for wood with few leaves (leaf ground = wood cover times closure, the rest as bare crowns); and the near's sprays,
+  which keep about 2 `left` − 1 of their leaves where the far counts `left`. Placement is judged only pooled over many
+  places (one place swings by 30 % from its drift patches). Its probes live in `scratch/wp11/`, and
+  `view/tests/leaf_probe.rs` is a probe: both go before a merge. `claude/wp11c-sprite-ground`: a crown's ground as the
+  mean of its layered texels; not to merge (the page's mips layer blurred texels, so the drawn ground depends on the
+  pixel size).
 - `wip/ground-bench`, `wip/bare-mini`: the picture tool's ground bench and a tiny bare world for the ground's looks.
 - `wip/look-refs`: the owner's reference pictures (`review/looks/faults/`, `review/looks/want/`).
 - `wip/animals-look-dots`, `wip/animals-look-bodies`, `wip/animals-look-herds`: the three rejected looks of animals.
