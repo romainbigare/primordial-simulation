@@ -1,0 +1,24 @@
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+factors V0 10
+factors V0 5
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+factors V1 10
+factors V1 5
+renderer: ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.goto: Timeout 30000ms exceeded.
+Call log:
+[2m  - navigating to "http://127.0.0.1:46269/wp11x-V2/index.html?world=http://127.0.0.1:46269/worlds/owner223/snap_00047_07.bin.gz", waiting until "load"[22m
+
+    at Module.open (/home/user/primordial-simulation/web/look/page.mjs:163:14)
+    at async file:///home/user/primordial-simulation/scratch/wp11/factors.mjs:24:16 {
+  log: [
+    '  - navigating to "http://127.0.0.1:46269/wp11x-V2/index.html?world=http://127.0.0.1:46269/worlds/owner223/snap_00047_07.bin.gz", waiting until "load"'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.23.5

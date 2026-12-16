@@ -1,0 +1,8 @@
+ 10 m/px V0: ch 0.225 (p10 0.144 p90 0.262)  ch 0.242 (p10 0.216 p90 0.266)  ch 0.247 (p10 0.223 p90 0.266)
+ 10 m/px V1: trees f.a 0.794 (p10 0.440 p90 0.947)  mean 0.860 (p10 0.405 p90 1.000)  clumped before the cap 0.856 (p10 0.397 p90 1.000)
+ 10 m/px V2: ground A / 64 0.040 (p10 0.034 p90 0.044)  cap 1 - exp(-A / side^2) 0.527 (p10 0.332 p90 0.604)  crowns after the cap 0.511 (p10 0.337 p90 0.604)
+ 10 m/px V3: unshown 0.909 (p10 0.571 p90 1.000)  leafy 0.215 (p10 0.162 p90 0.258)  share drawn 0.100 (p10 0.063 p90 0.117)
+  5 m/px V0: ch 0.153 (p10 0.061 p90 0.235)  ch 0.203 (p10 0.147 p90 0.250)  ch 0.160 (p10 0.070 p90 0.238)
+  5 m/px V1: trees f.a 0.472 (p10 0.109 p90 0.815)  mean 0.566 (p10 0.254 p90 0.896)  clumped before the cap 0.486 (p10 0.122 p90 0.871)
+  5 m/px V2: ground A / 64 0.039 (p10 0.025 p90 0.048)  cap 1 - exp(-A / side^2) 0.379 (p10 0.212 p90 0.546)  crowns after the cap 0.304 (p10 0.093 p90 0.515)
+  5 m/px V3: unshown 0.027 (p10 0.014 p90 0.038)  leafy 0.224 (p10 0.153 p90 0.296)  share drawn 0.021 (p10 0.001 p90 0.025)
