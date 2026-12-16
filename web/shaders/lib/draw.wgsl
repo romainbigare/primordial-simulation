@@ -296,16 +296,25 @@ fn above_snow(snow_m: f32, height: f32) -> f32 { return 1.0 - ease(BURIED_FROM *
 // the surface), then encoded once by the sRGB transfer curve (IEC 61966-2-1), at an exposure that shows sunlit flat
 // ground of reflectance `1 / EXPOSURE` as full white.
 const EXPOSURE = 1.0;
+// The transfer curve's toe is exact (linear, to `SRGB_TOE` of the screen's scale, `SRGB_TOE_LIGHT` of light); above it the curve is a fit that stays within a fifth of a step of the
+// screen's 8 bits of the exact curve (web/test/srgb.test.mjs): light is `SRGB_LIGHT` (a degree 4 polynomial, constant first) of the screen's share, and the screen's share is
+// `SRGB_SHARE` over the square root, fourth and eighth roots of light and light itself. A `pow` is two transcendental calls a channel and a branch.
+const SRGB_TOE = 0.04045; const SRGB_TOE_LIGHT = 0.0031308;
+const SRGB_LIGHT = array<f32, 5>(0.00107659, 0.02748397, 0.56400841, 0.52307725, -0.11660742);
+const SRGB_SHARE = vec4f(0.64258931, 0.71192099, -0.33680171, -0.01770165);
 // Linear light `c` as the screen's share of full scale, 0..1.
 fn srgb(c: vec3f) -> vec3f {
   let x = clamp(EXPOSURE * c, vec3f(0.0), vec3f(1.0));
-  return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - 0.055, 12.92 * x, x <= vec3f(0.0031308));
+  let r = sqrt(x);
+  let r4 = sqrt(r);
+  let r8 = sqrt(r4);
+  return select(SRGB_SHARE.x * r + SRGB_SHARE.y * r4 + SRGB_SHARE.z * r8 + SRGB_SHARE.w * x, 12.92 * x, x <= vec3f(SRGB_TOE_LIGHT));
 }
 
 // The linear light that `srgb` shows as `s` (0..1), where it did not clip.
 fn unsrgb(s: vec3f) -> vec3f {
-  let x = select(pow((s + vec3f(0.055)) / 1.055, vec3f(2.4)), s / 12.92, s <= vec3f(0.04045));
-  return x / EXPOSURE;
+  let poly = SRGB_LIGHT[0] + s * (SRGB_LIGHT[1] + s * (SRGB_LIGHT[2] + s * (SRGB_LIGHT[3] + s * SRGB_LIGHT[4])));
+  return select(poly, s / 12.92, s <= vec3f(SRGB_TOE)) / EXPOSURE;
 }
 
 // The light of a texel of an image read as light (an sRGB texture, which the GPU reads back to light): `srgb`
