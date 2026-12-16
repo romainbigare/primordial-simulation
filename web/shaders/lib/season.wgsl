@@ -40,3 +40,17 @@ const SNOW = vec3f(0.90, 0.92, 0.95);
 // The colour of snow lit `light` (the light on flat ground 1) as the map shows it (0..1): fresh snow
 // (`SNOW`) cool in the shade and warm in the light (style.wgsl `relief_tint`), in the style (`painted`).
 fn snow_seen(light: f32) -> vec3f { return painted(srgb(relief_tint(SNOW, light))); }
+
+// The season's bindings of the compose and of the ramp (web/src/season.ts `Season.binds`): whether the season is laid (1) or not (0: a tape's map, which lays its own snow;
+// no month is published yet), the map's squares across and down, and a square's side, m; the dormant brown a crown shows where its leaves fell and no snow lies (linear,
+// web/src/style.ts `BARE_RGB`); and whether the map is a globe (1: it repeats east and west).
+struct SeasonShown { info: vec4f, bare: vec4f, globe: vec4f }
+
+// The snow ramp (snow_ramp.wgsl, read by plates.wgsl): a texture of `SNOW_RAMP` + 1 texels across and two rows. The first row: the colour of snow (`snow_seen`) at the `SNOW_RAMP`
+// lights from `SNOW_LIGHT_RANGE`'s least to its most, then, in the last texel, the colour of snow on flat ground (light 1). The second row: the dormant brown of a crown (`bare`)
+// lit `lit` times its kind's mean, `lit` from 0 to `bare_lit_most` in steps of a square root (the colour changes fastest in the dark).
+// Past `bare_lit_most` every channel of the brown is at white (`srgb` holds it there), so the colour no longer changes.
+fn bare_lit_most(bare: vec3f) -> f32 { return 1.0 / (EXPOSURE * max(min(bare.r, min(bare.g, bare.b)), 1e-9)); }
+// The ramp's texels are bytes (0..1), and a painted colour reaches a little past 0 and 1 (`painted`: its contrast and lift take a clamped 0..1 to about -0.05..1.05), so a colour is
+// kept as `(colour - RAMP_LOW) / RAMP_SPAN`: partly eased snow brighter than white then keeps its brightness as it had it worked out for each pixel.
+const RAMP_LOW = -0.06; const RAMP_SPAN = 1.15;

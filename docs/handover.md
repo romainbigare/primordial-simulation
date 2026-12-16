@@ -725,8 +725,9 @@ of them the snow's depth buries against their height, and the change of their co
 luminance of the colour the version drew them in). There is no loop in the compose and no look-up of a texel's kind: a kind is a
 square's, not a plant's.
 On the ground (the share of a pixel not under crowns) the snow lies where the square's share passes the texel's own line
-(`season.wgsl` `snow_over`), eased over the patches a pixel spans (ragged.wgsl `meet_spread`), so far away a cell's snow
-thins out as a share, not as specks, in the light the plate's snow byte holds. A crown moves, in linear light, by the
+(`season.wgsl` `snow_over`), eased over the patches a texel spans (ragged.wgsl `meet_spread`, worked out for each cell's corners, not for each pixel), so far away a cell's snow
+thins out as a share, not as specks, in the light the plate's snow byte holds. The colours that light gives snow, and that a crown's dormant brown has at a light, are
+looked up in the snow ramp, a small texture drawn once by `snow_ramp.wgsl` from the functions the ground is drawn with. A crown moves, in linear light, by the
 change of its kinds' colour, as much as it is lit against that colour (a leaf of the kind's colour becomes the new
 colour, lit as it was); it holds snow as its kinds hold it; snow deeper than its kinds' height buries it. Leaves
 that fell since the version was drawn leave at the compose: each texel falls at a share of the loss of its own, a smooth

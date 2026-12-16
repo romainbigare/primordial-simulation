@@ -38,6 +38,9 @@ struct PlateCell {
   // The layers of the snow array of the chain's entries 0 to 3, and of 4 and 5.
   @location(8) @interpolate(flat) snows: vec4f,
   @location(9) @interpolate(flat) snows_deep: vec2f,
+  // The width the snow's edge is eased over on the plates of the chain's entries 0 to 3, and of 4 and 5 (plates.wgsl; zero where the cell has no season).
+  @location(10) @interpolate(flat) edges: vec4f,
+  @location(11) @interpolate(flat) edges_deep: vec2f,
 }
 
 fn cell_texel(n: u32, k: i32) -> vec4f {
@@ -63,6 +66,8 @@ fn plate_corner(i: u32, n: u32) -> PlateCell {
   v.squares = deep.z;
   v.snows = cell_texel(n, 6);
   v.snows_deep = cell_texel(n, 7).xy;
+  v.edges = vec4f(0.0);
+  v.edges_deep = vec2f(0.0);
   return v;
 }
 
@@ -77,6 +82,7 @@ fn plate_below(v: PlateCell, level: f32) -> f32 { return clamp(v.levels.x - leve
 
 fn chain_slot(v: PlateCell, i: i32) -> f32 { return select(v.slots[min(i, 3)], v.slots_deep[clamp(i - 4, 0, 1)], i > 3); }
 fn chain_snow(v: PlateCell, i: i32) -> f32 { return select(v.snows[min(i, 3)], v.snows_deep[clamp(i - 4, 0, 1)], i > 3); }
+fn chain_edge(v: PlateCell, i: i32) -> f32 { return select(v.edges[min(i, 3)], v.edges_deep[clamp(i - 4, 0, 1)], i > 3); }
 fn chain_k(v: PlateCell, i: i32) -> f32 { return select(v.ks[min(i, 3)], v.ks_deep[clamp(i - 4, 0, 1)], i > 3); }
 
 // The point of the content of the plate of chain entry `i` that the pixel shows (0..1 across it).
