@@ -634,6 +634,16 @@ On the remote (`git ls-remote --heads origin`). Study files never go to `main`.
   `view/tests/leaf_probe.rs` is a probe: both go before a merge. `claude/wp11c-sprite-ground`: a crown's ground as the
   mean of its layered texels; not to merge (the page's mips layer blurred texels, so the drawn ground depends on the
   pixel size).
+- `claude/keen-archimedes-cv4du7`: the smooth seasons at the compose (the owner's option A: the leaves and the snow move
+  on at every frame, no plate drawn for them; 20 s for a month's snow to come in). Not merged: on an iPhone 15 Pro
+  (iOS 17) the load runs at 24 to 35 fps where `main` runs at 54, with one stop of about 1 s, and a slow pan at 37
+  where `main` runs at 60. The compose is not the cause: with the season's compose off the phone is as slow. The cost
+  is in the plate's draw: the ground is drawn into the scratch, and one more pass (`plate_copy`, then the marks with
+  blending off reading the scratch) writes the plate, so that each texel's alpha holds its season byte. That pass takes
+  about 6 ms of the page's thread a plate job on the phone (`plate lay ms`), where the marks' pass with blending took
+  under 1. Open before a merge: a plate's draw that writes the season byte in the passes it had (the ground's pass, and
+  the marks' pass blending the colour and setting the byte), and a measure of where WebKit spends those ms. The
+  picture tool on this branch reads `season.binds`, which a page without the season lacks: run a page's own `look/`.
 - `wip/ground-bench`, `wip/bare-mini`: the picture tool's ground bench and a tiny bare world for the ground's looks.
 - `wip/look-refs`: the owner's reference pictures (`review/looks/faults/`, `review/looks/want/`).
 - `wip/animals-look-dots`, `wip/animals-look-bodies`, `wip/animals-look-herds`: the three rejected looks of animals.
