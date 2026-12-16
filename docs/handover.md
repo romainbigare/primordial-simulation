@@ -735,8 +735,11 @@ a version draws each kind at its leaves now, or at full leaf where that kind's l
 left above last month's, `canopy.ts` `drawnLeft`: both months are known when the version is drawn), and the compose
 takes away down to the month shown. A version turns at each season turn, and also when a kind now has more leaves than
 the version drew (`season.ts` `carries`, read from the kinds' table the compose reads, at each turn of the month
-shown; `Between.outgrown` is the one rule's other cause): in spring, once, where leaves begin to come back after the
-version was drawn. Such a turn fades as a season's does. The month shown is one blend: from where it stood
+shown; `Between.outgrown` is the one rule's other cause): in spring, where a kind's leaves begin to come back after the
+version was drawn, which is once for each month in which a new kind begins (in the test world May and June). Such
+a turn fades as a season's does. **Open:** a version that draws every leafy kind at full leaf all year, the compose taking
+the leaves away to the month shown, would turn for no leaves; the crown's bare winter look would then be the compose's,
+not the drawing's. The month shown is one blend: from where it stood
 when it last turned to the latest month, by the clock's share. It turns once the latest month's land and cover are
 published, from where it stood, so it never steps. The snow comes in over two of the clock's blends, about 20 s at real
 time (`snow_shown`: ½ mix(a, b, u) + ½ mix(b, c, u) of the three latest months). At the fast gear the month shown holds
