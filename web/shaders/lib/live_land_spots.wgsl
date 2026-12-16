@@ -98,20 +98,16 @@ fn liquid_spot(at: vec2f, w: LandWater) -> Spot {
   return p;
 }
 
-// The snow on the ground and its colour: soaked by a flood's sheet, sheened by what it laid, and its debris line.
+// The ground's frozen cover and the line its snow comes at, and its colour: soaked by a flood's sheet, sheened by what
+// it laid, and its debris line.
 fn wet_ground_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater) -> Spot {
   var p = p0;
   let st = w.st;
   let mark = w.left.w;
-  // The cells' snow placed where the ground holds it (`snow_at`); on standing liquid, the cells' share.
-  // (The line's zone is as wide as the cells' share moves it across a pixel: the ground's own index changes at the
-  // scale of the forms the snow lies by, down to a few metres, and its change across a pixel's block of four would draw
-  // the blocks. Its edge is eased over the index's change across the pixel by those forms' slope, `bares_grain`, worked
-  // out, not taken from the block.)
-  // (A pond freezes over as the cells' share says; a surge's sheet does not freeze, its water melts the snow it covers.)
-  let snow_x = snow_past(st.snow, st.bares);
-  let ponded = st.depth > st.flood;
-  p.snow = select(snow_at(at, e, st.snow, snow_x, fwidth(snow_past(st.snow, 0.0)), bares_grain(lg.fine.drift.w * e)) * (1.0 - w.flooded), st.snow, ponded);
+  // Liquid freezes as the cells' share says: a pond over; a surge's sheet does not freeze. The snow on dry ground comes
+  // where the cells' line passes the ground's own (land_state.wgsl `snow_line_at`): the compose lays it.
+  p.ice = st.snow * select(1.0 - w.flooded, 1.0, st.depth > st.flood);
+  p.snow_line = snow_line_at(at, e, st.snow, st.cells_snow, st.bares);
   p.ground = w.surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
   let wrack = w.left.y;
@@ -159,9 +155,10 @@ fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: 
 // The cover over a point: its plants, their canopy, what sheds, how they stand in liquid, and the bed bared.
 fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_over: f32, lush: f32) -> Spot {
   var p = p0;
-  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), p.snow, w.st.snow_m, lush));
+  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush));
   p.cover = cf.cover;
   p.canopy = cf.canopy;
+  p.far = cf.far;
   p.shed = cf.shed;
   p.wading = cf.wet.x;
   p.reach = cf.wet.y;
@@ -209,7 +206,6 @@ fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen
   var make = seen.make;
   var made = seen.made;
   let loose = lg.loose;
-  p.snow_m = w.st.snow_m;
   // The bed's colour where it shows or stones of it lie: a channel's, and the scree's and the lag's on thin loose
   // ground.
   let stones_of_bed = loose < max(SCREE_LOOSE_M, PAVEMENT_LOOSE_M);
@@ -222,7 +218,7 @@ fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen
   // On a deposit (colour_spot.wgsl `laid_share`) the waves sort sand up their storms' swash alone: past it lies what the
   // floods laid, a delta's top or a flood plain, not a beach.
   p.sand = beach(p.sea, lg.g.h - earth.view.z, p.over, length(lg.g.slope), p.loose, look.z * (1.0 - laid_share(p)), waves);
-  p.swash = swash_of(over_ponds(lg.tiled, 0.0), waves, length(lg.tiled.slope), at, e, p.snow);
+  p.swash = swash_of(over_ponds(lg.tiled, 0.0), waves, length(lg.tiled.slope), at, e);
   // A beach of pebbles takes their colour from the bed they are worn from (colour_spot.wgsl `shore_grain`).
   if (p.sand > 0.0 && p.rock <= 0.0 && p.stony <= 0.0 && !stones_of_bed) {
     if (!made) { make = bed_make_at(at, lg.place.at, e, loose < SOIL_SMEAR_M); }

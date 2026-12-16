@@ -49,7 +49,7 @@ fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32) -> StyledWater {
 // with its film of liquid.
 fn under_liquid(p: Spot, g: Ground, lit: f32) -> Shaded {
   // The light its waves focus on its bed in the shallows (water.wgsl `CAUSTICS`).
-  let calm = 1.0 - p.snow;
+  let calm = 1.0 - p.ice;
   let surf = waves_read(p.e, vec2f(0.0), wave_patch(p.e));
   let bed = soil(g, 1.0, lit) * mix(1.0, surf.z, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
   var water: vec3f;
@@ -73,7 +73,7 @@ fn under_liquid(p: Spot, g: Ground, lit: f32) -> Shaded {
   water *= 1.0 - CROWN_SHADOW * min(p.canopy, 1.0) * standing;
   if (standing > 0.0) { water = mix(water, lit_by(p.cover.rgb / p.cover.a, lit), standing); }
   // Ice where the cells' share of it lies (ice.wgsl `ice_cover`), as floes at its margin.
-  let ice = ice_cover(p.snow, p.depth, p.at, p.e);
+  let ice = ice_cover(p.ice, p.depth, p.at, p.e);
   let rgb = ice_on(water, ice, p.depth, p.at, p.e);
   motion_out = Motion(vec4f(moves * (1.0 - ice) * (1.0 - standing) / WEIGHT_MOST, MOTION_STANDING, code.a.x, code.a.y), vec4f(code.a.z, code.b.x, code.b.y, 0.0));
   var kind = select(LAKE, select(SHALLOW, DEEP, p.depth > DEEP_SEA_M), p.sea >= 0.5);
@@ -89,7 +89,7 @@ fn over_ground(p: Spot, g: Ground, lit: f32) -> Shaded {
   let s = mix(max(soaked(p), p.swash.x), 1.0, g.peat);
   let film = ease(FILM_FROM, 1.0, s) * mix(g.bare, 1.0, g.peat);
   var rgb = mix(soil(g, s, lit), FOAM_RGB * lit, BORE_FOAM * p.swash.y * g.bare);
-  let river = p.river * (1.0 - 0.6 * p.snow);
+  let river = p.river;
   if (film <= 0.0 && river <= 0.0) { return Shaded(rgb, lit, g.kind); }
   // A film on soaked ground lies still and mirrors the sky; the swash's sheet runs, rippled `SWASH_CALM` less than
   // standing liquid. A river's water is rippled.

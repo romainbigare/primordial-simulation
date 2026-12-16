@@ -12,9 +12,9 @@ const PATCHES = [
     '      mask_stands = l == STANDS;\n      plant(dst, shade, q, p, e,'],
   ['cover.wgsl', 'over(dst, burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), m.a * fade);',
     `over(dst, select(burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), ${MAGENTA}, mask_stands), m.a * fade);`],
-  ['lib/cover_field.wgsl', '  let col = mix(stands_colour(kinds, first)', '  var col = mix(stands_colour(kinds, first)'],
-  ['lib/cover_field.wgsl', '  share *= unshown * leafy;',
-    `  if (l == STANDS) { col = ${MAGENTA}; }\n  share *= unshown * leafy;`],
+  ['lib/cover_field.wgsl', '  let col = stands_colour(kinds, kinds.share)', '  var col = stands_colour(kinds, kinds.share)'],
+  ['lib/cover_field.wgsl', '  let share = min(crowns, 1.0) * unshown * leafy;\n  far_crowns = share + far_crowns * (1.0 - share);\n  return vec4f(col * share',
+    `  if (l == STANDS) { col = ${MAGENTA}; }\n  let share = min(crowns, 1.0) * unshown * leafy;\n  far_crowns = share + far_crowns * (1.0 - share);\n  return vec4f(col * share`],
 ];
 
 /** The programs of the mask build, as the JSON web/shade writes (for `page.site`). */

@@ -6,6 +6,7 @@
 // colours (colour.wgsl).
 import { World } from './data';
 import type { Kinds } from './canopy';
+import type { KindsShot } from './season';
 import { CoverMaker } from './cover-made';
 import { shadowRun } from './sun';
 import { part, type Steps } from './month-stage';
@@ -77,8 +78,12 @@ export class Vegetation implements GpuLayer {
     made.read();
   }
 
-  /** The cover of the frame shown (none: no cover is drawn). */
+  /** The cover of the latest frame (none: no cover is drawn), and the clock's frame it was published for. */
   cover(): Kinds | null { return this.marks.cover; }
+  coverFrame(): number { return this.marks.frame; }
+
+  /** What the season reads of the kinds generation `gen` was made of (null: not alive, or no cover). */
+  shot(gen: number): KindsShot | null { return this.marks.shot(gen); }
 
   /** The latest generation of the cover on `gpu`, made once a month's publish came (a version begins on it): its number (`CoverMarks.adopt`). */
   adopt(gpu: Gpu): number { return this.marks.adopt(gpu); }
@@ -117,9 +122,10 @@ export class Vegetation implements GpuLayer {
     const laws = land.lawBinds(gpu, v.page, v.moment, v.land);
     if (missing.length || !laws) return null;
     const mpp = this.cellM / s, c = v.clip ?? [0, 0, Infinity, Infinity];
-    // The map's part of the view, on whole device pixels, inside the clip.
-    const x0 = Math.max(Math.floor(Math.max(ox, 0) * d), c[0]), y0 = Math.max(Math.floor(Math.max(oy, 0) * d), c[1]);
-    const x1 = Math.min(Math.ceil(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.ceil(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
+    // The map's part of the view inside the clip, on the whole device pixels its ground is drawn on (map-drawing.ts `drawMap`: copies meet there), so each
+    // pixel is written by one copy's draw.
+    const x0 = Math.max(Math.round(Math.max(ox, 0) * d), c[0]), y0 = Math.max(Math.round(Math.max(oy, 0) * d), c[1]);
+    const x1 = Math.min(Math.round(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.round(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
     if (x1 <= x0 || y1 <= y0) return null;
     const live = (frame: number[], px: [number, number]) => ({ ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frame, px, v.moment.share), ...this.blows.binds(frame, px, v.moment.share) });
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: land.slopeRead(v.page.depth), land: {} };
@@ -133,7 +139,7 @@ export class Vegetation implements GpuLayer {
     });
     const keep = new Set(reads.flatMap(r => r?.tiles.map(placeKey) ?? [])), rankOf = (t: TileAt) => (keep.has(placeKey(t)) ? -Infinity : v.trees.rankOf(t));
     const felled = k.felled || land.felling.on, table: number[][] = [], todo: Decide[] = [], atlas = this.tiles.atlas(gpu);
-    const words = Object.fromEntries([BIND.marksKind, BIND.marksShows, BIND.marksSnow, BIND.marksBox].map((b, w) => [b, atlas.words[w]]));
+    const words = Object.fromEntries([BIND.marksKind, BIND.marksShows, BIND.marksFire, BIND.marksBox].map((b, w) => [b, atlas.words[w]]));
     for (const read of reads) {
       if (!read || !read.tiles.length) { table.push([0, 0, 0, 0], [-1, -1, -1, -1]); continue; }
       const first = [Math.min(...read.tiles.map(t => t.x)), Math.min(...read.tiles.map(t => t.y))], slots = [-1, -1, -1, -1];
@@ -175,6 +181,6 @@ export class Vegetation implements GpuLayer {
   /** The decision of the rectangles `todo` of a plate's draws (deciding.ts `decidingOf`). */
   decidingOf(gpu: Gpu, todo: Decide[]): Deciding { return decidingOf(todo, this.tiles.atlas(gpu)); }
 
-  /** Draw the marks `draw` made in pass `p`, which has the targets of the cover (live-pass.ts `cover`). */
-  drawDecided(p: Pass, draw: CoverDraw): void { this.marks.draw(p, draw.marks, draw.binds); }
+  /** Draw the marks `draw` made in pass `p`, which writes a plate (plate-draw.ts `layPlate`), over its ground drawn in `ground` (the plates' scratch). */
+  drawDecided(p: Pass, draw: CoverDraw, ground: Texture): void { this.marks.draw(p, draw.marks, { ...draw.binds, [BIND.plateScratch]: ground }); }
 }

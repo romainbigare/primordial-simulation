@@ -7,6 +7,7 @@ import { between } from '../../src/between';
 import type { Gpu, Pass, Texture } from '../../src/gpu';
 import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import { PlateCompose } from '../../src/plate-compose';
+import { Season } from '../../src/season';
 import type { Screen } from '../../src/plate-choice';
 import { BenchCtx, BenchLayer, BenchLive, STILL } from './layers';
 import { Found, check, say } from './plate-check';
@@ -32,6 +33,8 @@ interface Totals { cameras: number; magenta: number; colour: number; border: num
 
 class BenchPlates implements BenchLive {
   private compose = new PlateCompose(PLACING);
+  /** The season, never turned: the made-up plates are composed as drawn. */
+  private season = new Season();
   private shown: { sc: Screen; camera: CameraOfPlates; index: number } | null = null;
   private shot: Texture | null = null;
   private control: Plates | null = null;
@@ -49,7 +52,7 @@ class BenchPlates implements BenchLive {
     const index = Math.max(0, Math.min(this.script.length - 1, Math.round(between.now().ms / 1000 - this.ctx.clockS)));
     const sc = this.screenOf(index, f.w, f.d);
     this.shown = { sc, camera: this.script[index], index };
-    this.compose.screen(f.gpu, this.plates.colour, cellsFor(sc, this.plates.slots), sc, 1, null);
+    this.compose.screen(f.gpu, this.plates.colour, cellsFor(sc, this.plates.slots), sc, 1, null, this.season.binds(f.gpu, null, 0, false));
     return STILL;
   }
   draw(_p: Pass): void {}
@@ -59,7 +62,7 @@ class BenchPlates implements BenchLive {
   private async read(gpu: Gpu, plates: Plates, sc: Screen, withTrees: boolean): Promise<[Uint8Array, Uint8Array]> {
     const w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr), cells = cellsFor(sc, plates.slots);
     if (this.shot?.w !== w || this.shot?.h !== h) this.shot = gpu.texture('plates shot', w, h, 'rgba8unorm', 1, 1, true);
-    this.compose.screen(gpu, plates.colour, cells, sc, 1, this.shot);
+    this.compose.screen(gpu, plates.colour, cells, sc, 1, this.shot, this.season.binds(gpu, null, 0, false));
     const trees = withTrees ? this.compose.trees(gpu, plates.depth, cells, sc) : null;
     gpu.submit();
     return [await gpu.read(this.shot), trees ? await gpu.read(trees) : new Uint8Array(0)];

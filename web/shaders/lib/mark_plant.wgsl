@@ -1,7 +1,7 @@
-// The share of the ground at a mark's foot that snow covers, and the fire on its plant (`living_decided`: its soot,
-// whether it is dead and since when, `dead_word`, and its burning), each 0..1 (`decide`): a byte each of the marks'
-// texture `marks_snow` as they are (cells.wgsl `mark_word`).
-fn ground_shares(snow: f32, g: vec3f) -> vec4f { return vec4f(snow, g.x, g.y, clamp(g.z, 0.0, 1.0)); }
+// The fire on a mark's plant (`living_decided`: its soot, whether it is dead and since when, `dead_word`, and its
+// burning), each 0..1 (`decide`): a byte each of the marks' texture `marks_fire` as they are (cells.wgsl `mark_word`;
+// its fourth byte holds nothing).
+fn fire_shares(g: vec3f) -> vec4f { return vec4f(g.x, g.y, clamp(g.z, 0.0, 1.0), 0.0); }
 
 // The box plant q of lattice l covers about its foot, so a pixel outside it does not draw it (cover.wgsl `lattice`):
 // its sprite with its lean and its shadow (models.wgsl `model_fit`, `model_plant`, `model_shadow`), within what a mark
@@ -34,11 +34,16 @@ fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32
 // The living plant a mark `m` read from the marks' textures (`decided`) stands for in cell k of lattice l: its square, kind and place among the kind's
 // groups (mark.wgsl `decide`), its colour draw and the liquid over its foot as the marks kept them.
 fn marked_plant(l: i32, k: vec2f, m: Seen) -> Plant {
-  let packed = i32(m.code - 1u);
-  let kd = packed / (GROUPS * PLACE_STEPS);
+  let kind = mark_kind(m);
+  return mark_plant(l, k, kind.xy, kind.z, place_of(i32(m.code - 1u) % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
+}
+// The square (column, row) and the kind (its column in the square's row of the kinds' table) of the living plant of
+// mark `m` (mark.wgsl `decide`).
+fn mark_kind(m: Seen) -> vec3i {
+  let kd = i32(m.code - 1u) / (GROUPS * PLACE_STEPS);
   let s = kd / kinds_n();
   let n = i32(land.map.y);
-  return mark_plant(l, k, vec2i(s % n, s / n), kd % kinds_n(), place_of(packed % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
+  return vec3i(s % n, s / n, kd % kinds_n());
 }
 
 // How much of the four squares about `at` (m from the map's corner), blended, are sea (a sea's square: its air's fall

@@ -162,10 +162,10 @@ const SHEET_WET_M = 0.3; const SHEET_WET_DARK = vec3f(0.5, 0.55, 0.68);
 // What a trail does to the ground it lies on, by the ground the spot already draws: under crowns (`TRAIL_WOOD`, the canopy from
 // where to where it closes) it is a gap in the cover, bare soil and litter; on a sward (`TRAIL_SWARD`, its cover) the plants of its core
 // are trodden away to bare packed soil, and in the verge about it the grass lies lodged, still there (`TRAIL_LODGED_KEEP` of it) and
-// paler (`TRAIL_LODGED_LIGHT`); on sand it scuffs the ground darker (`TRAIL_SCUFF`); on snow it packs a groove (`TRAIL_GROOVE` of the
-// light lost); on bare rock it is none.
+// paler (`TRAIL_LODGED_LIGHT`); on sand it scuffs the ground darker (`TRAIL_SCUFF`); on bare rock it is
+// none.
 const TRAIL_WOOD = vec2f(0.25, 0.6); const TRAIL_SWARD = vec2f(0.3, 0.7);
-const TRAIL_LODGED_KEEP = 0.6; const TRAIL_LODGED_LIGHT = 0.5; const TRAIL_SCUFF = 0.15; const TRAIL_GROOVE = 0.25;
+const TRAIL_LODGED_KEEP = 0.6; const TRAIL_LODGED_LIGHT = 0.5; const TRAIL_SCUFF = 0.15;
 
 // Spot `p` with the trail on dry ground at it, as the ground it lies on is worn by it (`Spot.trail` is the share left to bare, packed
 // soil and litter, read by colour_ground.wgsl `ground_of`).
@@ -176,7 +176,7 @@ fn trodden(p: Spot) -> Spot {
   if (w.z <= 0.0) { return q; }
   let t = w.x;
   let wood = ease(TRAIL_WOOD.x, TRAIL_WOOD.y, min(p.canopy, 1.0));
-  let sward = (1.0 - wood) * ease(TRAIL_SWARD.x, TRAIL_SWARD.y, p.cover.a) * (1.0 - p.snow) * (1.0 - min(p.sand, 1.0));
+  let sward = (1.0 - wood) * ease(TRAIL_SWARD.x, TRAIL_SWARD.y, p.cover.a) * (1.0 - min(p.sand, 1.0));
   let bare = mix(t, w.y, sward);
   let lodged = w.z * (1.0 - w.y) * sward;
   q.trail = bare;
@@ -184,7 +184,6 @@ fn trodden(p: Spot) -> Spot {
   q.cover = vec4f(p.cover.rgb * living * (1.0 + TRAIL_LODGED_LIGHT * lodged), p.cover.a * living);
   q.low = p.low * (1.0 - bare);
   q.ground = p.ground * (1.0 - TRAIL_SCUFF * t * min(p.sand, 1.0));
-  q.shade = p.shade * (1.0 - TRAIL_GROOVE * t * p.snow);
   return q;
 }
 
@@ -202,6 +201,6 @@ fn blown(p: Spot) -> Spot {
   q.canopy = p.canopy * (1.0 - w.x);
   q.trail = max(p.trail, BLOW_PRESSED * w.y);
   q.ground = p.ground * (1.0 - BLOW_FRESH_DARK * w.z * w.x);
-  q.wet = max(p.wet, BLOW_FRESH_WET * w.z * w.x * (1.0 - p.snow));
+  q.wet = max(p.wet, BLOW_FRESH_WET * w.z * w.x);
   return q;
 }

@@ -149,11 +149,11 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
 // What lattice l decides of the mark of its cell k (counted from its base, `cover.base`): its square, kind and place
 // among the kind's groups packed as ((row x squares across + column) x the kinds a square holds (`kinds_n`) + kind) x
 // `GROUPS` x `PLACE_STEPS` + its place in steps, one more (`Mark`; 0:
-// none stands there, or the snow buries it, or its lattice's marks there take too few pixels to show), the share of it
-// that shows (over the snow; the draw eases it in as a crown by the width of its lattice's marks at its foot, draw.wgsl `as_crown`, cover.wgsl `crown_of`: the
+// none stands there, or its lattice's marks there take too few pixels to show), the share of it
+// that shows (the draw eases it in as a crown by the width of its lattice's marks at its foot, draw.wgsl `as_crown`, cover.wgsl `crown_of`: the
 // field far away, cover_field.wgsl `lattice_field`, is drawn by the same width where they do not) with the depth of the
-// liquid over its foot and the light and shade its ground takes (`Foot`), the shares of the ground at its foot
-// (`ground_shares`) and its box.
+// liquid over its foot and the light and shade its ground takes (`Foot`), the fire on its plant
+// (`fire_shares`) and its box.
 // A function of the cell alone, so it is decided once a frame for each cell in view (marks.wgsl) and read by every
 // pixel the mark may cover (cover.wgsl `lattice`).
 fn decide(l: i32, k: vec2f) -> Mark {
@@ -195,7 +195,7 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32, hold: f32) -> f32 {
 // holds there (cover_roots.wgsl `held_at`, as the field reads it with `loose` m of loose ground their roots hold by,
 // `foot_loose`, and `lush` for the ground's lushness), so the clumps the marks stand in are the field's.
 fn marks_hold(l: i32, at: vec2f, loose: f32, lush: f32) -> f32 {
-  return held_at(at, Beneath(0.0, 0.0, vec2f(0.0), 0.0, loose, loose, 0.0, 0.0, 0.0, lush))[l];
+  return held_at(at, Beneath(0.0, 0.0, vec2f(0.0), 0.0, loose, loose, 0.0, lush))[l];
 }
 
 // How many times as many marks of a lattice whose marks cover `own` of the ground cover `want` of it. Marks at random places whose crowns sum to x of the ground cover 1 - e^-x of it

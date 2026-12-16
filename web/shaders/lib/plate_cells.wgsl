@@ -6,7 +6,7 @@
 //   texel 2: the level its chain starts at and the zoom's level, both less the depth shown; the layers of chain entries 4 and 5.
 //   texel 3: the layers of chain entries 0 to 3 (-1: none).
 //   texel 4: the `k` of chain entries 0 to 3: how many levels coarser than the depth shown the plate is.
-//   texel 5: the `k` of chain entries 4 and 5.
+//   texel 5: the `k` of chain entries 4 and 5, and the squares across a cell at the depth shown.
 // Chain entry `i` is the nearest resident plate at the whole depth `top - i`. A pixel's level is the field's lattice read bilinearly at its
 // place (`FIELD_SUB` lattice steps across the cell), or the zoom's level if that is less: the plates at its floor and its ceiling are mixed.
 // A plate holds its content `PLATE_PX` texels across with `PLATE_GUTTER` texels of the world beyond each edge.
@@ -32,6 +32,8 @@ struct PlateCell {
   @location(4) @interpolate(flat) ks: vec4f,
   @location(5) @interpolate(flat) slots_deep: vec2f,
   @location(6) @interpolate(flat) ks_deep: vec2f,
+  // The squares across a cell at the depth shown.
+  @location(7) @interpolate(flat) squares: f32,
 }
 
 fn cell_texel(n: u32, k: i32) -> vec4f {
@@ -52,7 +54,9 @@ fn plate_corner(i: u32, n: u32) -> PlateCell {
   v.slots = cell_texel(n, 3);
   v.ks = cell_texel(n, 4);
   v.slots_deep = chain.zw;
-  v.ks_deep = cell_texel(n, 5).xy;
+  let deep = cell_texel(n, 5);
+  v.ks_deep = deep.xy;
+  v.squares = deep.z;
   return v;
 }
 
@@ -72,6 +76,14 @@ fn chain_k(v: PlateCell, i: i32) -> f32 { return select(v.ks[min(i, 3)], v.ks_de
 fn chain_point(v: PlateCell, i: i32) -> vec2f {
   let size = exp2(-chain_k(v, i));
   return fract(v.place.xy * size) + v.local * size;
+}
+
+// The point (squares from the map's corner) of the centre of texel `t` (its column and row as stored, gutter included) of
+// the plate of chain entry `i`.
+fn chain_square(v: PlateCell, i: i32, t: vec2f) -> vec2f {
+  let size = exp2(-chain_k(v, i));
+  let uv = (t + 0.5 - f32(PLATE_GUTTER)) / f32(PLATE_PX);
+  return (floor(v.place.xy * size) + uv) / size * v.squares;
 }
 
 // The point `uv` of a plate's content (0..1 across it) in the plate as it is stored, 0..1 across its content and gutter: a texel's

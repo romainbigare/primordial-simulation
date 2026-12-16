@@ -1,20 +1,21 @@
 // What lies under and over the cover at a point (land.wgsl `land_spots`): how soaked its ground is, 0..1; its height
 // over the nearest water's level, m, and its slope (rise over run, east and south); the depth of the liquid standing
 // over it, m; the depth of its loose ground with its patches (rock.wgsl `loose_seen`), without them (`loose_at`) and
-// that depth's change across a pixel, m; the share snow covers and the snow's depth, m; and how lush it is (`lush_of`).
-struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, loose_mean: f32, loose_px: f32, snow: f32, snow_m: f32, lush: f32 }
+// that depth's change across a pixel, m; and how lush it is (`lush_of`).
+struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, loose_mean: f32, loose_px: f32, lush: f32 }
 
 // The cover's field at a point, premultiplied; the share the trees' crowns close over the ground there; the share of
 // the ground there and about it (blended over the squares with land) under crowns whose leaves fall this month; and
 // of the plants there in liquid (`WET_LAYER`): the share of the cover of the kinds that stand in it, the depth they
 // stand in (down to their line), m, and the herbs' depth and height, m; the share of the ground the herbs cover; and the
 // share the low plants (the sward and the low lattices, `low_cover`) cover at the point on their mean, as thick as they
-// stand there.
-struct CoverAt { cover: vec4f, canopy: f32, shed: f32, wet: vec4f, herbs: f32, low: f32 }
+// stand there; and the share of the point the woody plants' crowns cover as the field draws them (where their marks do
+// not: the compose tints and snows them as their kinds', season.wgsl).
+struct CoverAt { cover: vec4f, canopy: f32, shed: f32, wet: vec4f, herbs: f32, low: f32, far: f32 }
 
 // Of each lattice and the sward (red, green, blue, alpha), the share of its plants that stand at a point over `b`:
 // where their roots hold (land_soil.wgsl `rooted`, over the share of their square that holds them, so the square keeps its
-// cover) and out of the snow (draw.wgsl `above_snow`). Each layer is read only where it may limit them. The roots'
+// cover). Each layer is read only where it may limit them. The roots'
 // rule is read in each of the four squares about the point by its own need and the cover it holds where they hold
 // (`HELD_LAYER`), and blended after, as the marks sum the squares (mark_foot.wgsl `counts`): a rule this sharp read on a
 // blended need, or over a blended share, holds a stand's plants on the ground of its neighbours' and thins them where
@@ -28,35 +29,24 @@ const ROOTS_SOFT = 0.3; const ROOTS_REACH = 0.2;
 // them (rock.wgsl `loose_seen`, `loose_at`).
 fn rooted_loose(seen: f32, mean: f32) -> f32 { return mix(seen, mean, ROOTS_REACH); }
 fn held_at(at: vec2f, b: Beneath) -> vec4f {
-  let roots = any(field_at(at, NEED_LAYER) > vec4f(0.0));
-  // The snow over the point: its cells' depth where it lies, none where it does not (as the stones, stone.wgsl).
-  let buried = b.snow * b.snow_m;
-  if (!roots && buried <= 0.0) { return vec4f(1.0); }
-  var out = vec4f(1.0);
-  if (roots) {
-    let loose = rooted_loose(b.loose, b.loose_mean);
-    // The four squares blended as `field_at` blends them (over the squares with land, `on_land`), and over the share of
-    // the point a patch takes, the patch's (`with_patch`).
-    let patched = patch_share + other_share;
-    var held = vec4f(0.0);
-    if (patched < 1.0) {
-      let cs = corners(at / land.map.x);
-      let last = vec2i(land.map.yz) - 1;
-      for (var s = 0; s < 4; s++) {
-        let q = clamp(cs.at[s], vec2i(0), last);
-        held += cs.w[s] * held_on(field_texel(q, HELD_LAYER), field_texel(q, NEED_LAYER), loose, b.loose_px);
-      }
-      held = on_land(held, land_plain);
+  if (!any(field_at(at, NEED_LAYER) > vec4f(0.0))) { return vec4f(1.0); }
+  let loose = rooted_loose(b.loose, b.loose_mean);
+  // The four squares blended as `field_at` blends them (over the squares with land, `on_land`), and over the share of
+  // the point a patch takes, the patch's (`with_patch`).
+  let patched = patch_share + other_share;
+  var held = vec4f(0.0);
+  if (patched < 1.0) {
+    let cs = corners(at / land.map.x);
+    let last = vec2i(land.map.yz) - 1;
+    for (var s = 0; s < 4; s++) {
+      let q = clamp(cs.at[s], vec2i(0), last);
+      held += cs.w[s] * held_on(field_texel(q, HELD_LAYER), field_texel(q, NEED_LAYER), loose, b.loose_px);
     }
-    if (patched > 0.0) { held = mix(held, held_on(patches_field(HELD_LAYER), patches_field(NEED_LAYER), loose, b.loose_px), min(patched, 1.0)); }
-    let covers = vec4f(field_at(at, 0).a, field_at(at, 1).a, field_at(at, STANDS).a, field_at(at, SWARD_LAYER).a);
-    out = select(held / max(covers, vec4f(1e-6)), vec4f(1.0), covers <= vec4f(0.0));
+    held = on_land(held, land_plain);
   }
-  if (buried > 0.0) {
-    let tall = field_at(at, TALL_LAYER);
-    for (var c = 0; c < 4; c++) { out[c] *= above_snow(buried, tall[c]); }
-  }
-  return out;
+  if (patched > 0.0) { held = mix(held, held_on(patches_field(HELD_LAYER), patches_field(NEED_LAYER), loose, b.loose_px), min(patched, 1.0)); }
+  let covers = vec4f(field_at(at, 0).a, field_at(at, 1).a, field_at(at, STANDS).a, field_at(at, SWARD_LAYER).a);
+  return select(held / max(covers, vec4f(1e-6)), vec4f(1.0), covers <= vec4f(0.0));
 }
 
 // Of one square (or patch) whose layers cover `held` of the ground where their roots hold and whose roots need `need`

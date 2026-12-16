@@ -24,10 +24,11 @@ fn soil_image(i: i32, p: Spot, wet: f32) -> vec3f {
 }
 
 // Ripples lie in fields whose crests run one way, across the flow that made them: photograph t laid with each hexagon
-// turned within `FLAT_TILT` either way of a way that swings slowly over the ground, along noise `RIPPLE_SWING_M`
-// across of stream `RIPPLE_WAYS` (the page knows no flow over a flat). At e m a pixel.
-const RIPPLE_SWING_M = 40.0; const RIPPLE_WAYS = 184;
-fn ripples_laid(t: i32, e: f32) -> vec3f { return detail_turned(t, e, RIPPLE_SWING_M, 2.0 * FLAT_TILT); }
+// turned within `RIPPLE_TILT` radians either way of a way that swings slowly over the ground, along noise
+// `RIPPLE_SWING_M` across of stream `RIPPLE_WAYS` (the page knows no flow over a flat), so the crests keep their line.
+// At e m a pixel.
+const RIPPLE_SWING_M = 40.0; const RIPPLE_WAYS = 184; const RIPPLE_TILT = 0.3;
+fn ripples_laid(t: i32, e: f32) -> vec3f { return detail_turned(t, e, RIPPLE_SWING_M, 2.0 * RIPPLE_TILT); }
 
 // A beach's bare sand, soaked to `wet` (0..1): dry sand, and damp sand streaked by the swash where it is soaked past
 // half, the two meeting by their heights over an edge ragged by `SAND_WET_RAG` of noise over `SAND_WET_RAG_M`.

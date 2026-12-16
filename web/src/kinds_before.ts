@@ -27,16 +27,16 @@ function kindEntries(P: Planes, t: number): KindEntry[] {
 }
 
 /** The place of the first number of plane `plane` of square `i` in the kinds' table of `k`. */
-const kindTexel = (k: Kinds, plane: number, i: number) => 4 * ((((plane % PLANES_DOWN) * k.h + Math.floor(i / k.w)) * k.cols + Math.floor(plane / PLANES_DOWN)) * k.w + (i % k.w));
+export const kindTexel = (k: Kinds, plane: number, i: number) => 4 * ((((plane % PLANES_DOWN) * k.h + Math.floor(i / k.w)) * k.cols + Math.floor(plane / PLANES_DOWN)) * k.w + (i % k.w));
 
 /** Whether kind `t` of square `i` of `k` holds plants: some group has a height (kinds with none are not set out). */
-function kindHeld(k: Kinds, i: number, t: number): boolean {
+export function kindHeld(k: Kinds, i: number, t: number): boolean {
   const at = kindTexel(k, k.planes.height + t, i);
   return k.table[at] + k.table[at + 1] + k.table[at + 2] + k.table[at + 3] > 0;
 }
 
 /** The slot of kind `t` of square `i` of `k` in its cell's cover. */
-const kindSlot = (k: Kinds, i: number, t: number) => k.table[kindTexel(k, k.planes.label + (t >> 2), i) + (t & 3)];
+export const kindSlot = (k: Kinds, i: number, t: number) => k.table[kindTexel(k, k.planes.label + (t >> 2), i) + (t & 3)];
 
 /** Copy kind `from` of square `i` of `src` into kind `to` of square `i` of the table `into` of `dst`, a lattice's chance of marks as 0 where `calm`. */
 function copyKindTo(src: Kinds, from: number, dst: Kinds, into: Float32Array, to: number, i: number, calm: boolean): void {

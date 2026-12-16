@@ -13,7 +13,7 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 73] = [
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
     ("ROLL_OCTAVES", "The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Whole(4)),
     ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(5)),
@@ -34,6 +34,8 @@ const PAGE_NUMBERS: [(&str, &str, Number); 71] = [
     ("CAUSE_DROWNED", "The cause of a body that drowned (lib/body_marks.wgsl, body-types.ts).", Number::Whole(3)),
     ("CAUSE_CRUSHED", "The cause of a body a boot crushed (lib/body_marks.wgsl, body-types.ts).", Number::Whole(4)),
     ("LEAF_STEPS", "The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts).", Number::Whole(127)),
+    ("SPRAYS", "The sprays an open crown loses its leaves in, across its sprite: a plant drawn from its model (lib/models.wgsl `model_plant`) and a plate's leaves that fell at the compose (plates.wgsl `fallen`).", Number::Real(30.0)),
+    ("TWIN_COVER", "The mean cover a bare crown's twin has over its box (the oaks', chestnuts' and figs' twins): the share of a bare crown's ground its twigs hide (lib/models.wgsl, plates.wgsl `seasoned`).", Number::Real(0.14)),
     ("LEAF_GAMMA", "The power a tree body's leaf colour is encoded with in its key (lib/body_tree.wgsl, sprite-keys.ts).", Number::Real(2.2)),
     (
         "ANIMAL_LOOKUP_ACROSS",

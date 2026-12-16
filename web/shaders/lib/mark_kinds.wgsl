@@ -1,6 +1,6 @@
 // The marks of the plant cover (cover.wgsl): each lattice of marks lies fixed in the world, one mark a cell at a place
 // and rank hashed from the cell (cells.wgsl), and what each mark is (whether a plant stands there, of which square and
-// kind, how much of it shows over the snow, the box it covers) is a function of its cell alone (`decide`): decided once
+// kind, how much of it shows, the box it covers) is a function of its cell alone (`decide`): decided once
 // a frame for each cell in view (marks.wgsl), it is read by every pixel the mark may cover.
 
 // The designs (style.ts `DESIGN`).

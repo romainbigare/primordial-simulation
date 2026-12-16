@@ -127,6 +127,10 @@ const fromLch = (c: Rgb): Rgb => [c[0], c[1] * Math.cos((c[2] * Math.PI) / 180),
  * look of every kind of every square from them. */
 const YELLOW_LAB = fromLch(YELLOW), BARE_LAB = fromLch(BARE), STRAW_LAB = fromLch(STRAW), PETALS_LAB = PETALS.map(fromLch), LEAF_PHYS_L = oklab(LEAF_PHYS)[0];
 
+/** The dormant brown (linear): what a crown shows where its leaves fell and no snow lies under it, as the compose lays it
+ * (web/shaders/plates.wgsl `seasoned`). */
+export const BARE_RGB: Rgb = linear(BARE_LAB);
+
 /** How much the ground is cooling at `year` (years: its fraction is the season from the north's midwinter) at latitude
  * `lat`, degrees: 0 (warming) .. 1 (cooling). */
 export function cooling(year: number, lat: number): number {

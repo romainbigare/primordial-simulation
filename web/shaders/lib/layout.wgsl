@@ -63,6 +63,10 @@ const CAUSE_DROWNED = 3;
 const CAUSE_CRUSHED = 4;
 // The steps of each channel of a tree body's leaf colour in its key, a whole number: the colour is stored as `1 + r + (LEAF_STEPS + 1) (g + (LEAF_STEPS + 1) b)` of its encoded channels (lib/body_tree.wgsl, sprite-keys.ts).
 const LEAF_STEPS = 127;
+// The sprays an open crown loses its leaves in, across its sprite: a plant drawn from its model (lib/models.wgsl `model_plant`) and a plate's leaves that fell at the compose (plates.wgsl `fallen`).
+const SPRAYS = 30.0;
+// The mean cover a bare crown's twin has over its box (the oaks', chestnuts' and figs' twins): the share of a bare crown's ground its twigs hide (lib/models.wgsl, plates.wgsl `seasoned`).
+const TWIN_COVER = 0.14;
 // The power a tree body's leaf colour is encoded with in its key (lib/body_tree.wgsl, sprite-keys.ts).
 const LEAF_GAMMA = 2.2;
 // The texels of one row of the animals' lookup texture, an even number (lib/animals.wgsl `cell_box`, animal-store.ts).

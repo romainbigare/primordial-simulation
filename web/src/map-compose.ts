@@ -52,8 +52,9 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   gpu.warmCanvas();
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
   const next = fading ? shownOf(st, g, p => freshSlot(st, g, p)) : null;
-  compose.screen(gpu, arrays.colour, { ...kept, cells: arrays.litCells(kept.cells) }, sc, 1, null);
-  if (next) compose.screen(gpu, arrays.colour, { ...next, cells: arrays.litCells(next.cells) }, sc, share, null);
+  const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null);
+  compose.screen(gpu, arrays.colour, { ...kept, cells: arrays.litCells(kept.cells) }, sc, 1, null, season(shown.cover));
+  if (next) compose.screen(gpu, arrays.colour, { ...next, cells: arrays.litCells(next.cells) }, sc, share, null, season(pending!.cover));
   const seen = next && share >= versions.half() ? next : kept;
   const trees = compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc);
   spend(BOOK.drawCalls, gpu.draws - draws);

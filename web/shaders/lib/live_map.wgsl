@@ -88,20 +88,20 @@ fn live_map(v: Varying) -> vec4f {
   // In the Earth view the dry ground takes the shade of its steepness and of the heights toward the light, its tone,
   // the dark of its gullies' broad hollows and of its rills' floors, and of a channel's riparian strip.
   if (styled() && spots.dry.depth <= 0.0) {
-    rgb *= dry_shade(spots.dry.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill) * (1.0 - RIPARIAN_DARK * spots.damp * (1.0 - spots.dry.snow));
+    rgb *= dry_shade(spots.dry.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill) * (1.0 - RIPARIAN_DARK * spots.damp);
   }
   // In the Earth view the world fades into the open sea towards its edges, as the page paints the sea beyond them.
-  if (styled()) { rgb = mix(255.0 * earth.sea.rgb, rgb, edge_kept(at)); }
-  return vec4f(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)) * draw.alpha, draw.alpha);
+  if (styled()) { rgb = mix(255.0 * earth.sea.rgb, rgb, edge_kept(at, earth.place.zw)); }
+  // (The plate's alpha holds what the season changes of the texel: season.wgsl.)
+  return season_at(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)), v.px, spots);
 }
 
-// The world fades into the open sea over this share of its narrower side from each of its edges: the map shows no edge
-// where its own sea, shallower than the open sea, or its ice meets the sea beyond.
-const EDGE_FADE_SHARE = 0.08;
-// How much of the map's own colour the point `at` (m from the world's corner) keeps: none at the world's edges, all
-// past `EDGE_FADE_SHARE` of its narrower side from them.
-fn edge_kept(at: vec2f) -> f32 {
-  let size = earth.place.zw;
-  let near = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
-  return smoothstep(0.0, EDGE_FADE_SHARE * min(size.x, size.y), near);
+// The texel of colour `rgb` at `px` with what the season changes of it (season.wgsl), in the Earth view on dry ground
+// (no liquid stands over most of it, and no channel's water): where the far field's woody crowns cover most of it, their
+// share; else the line its snow comes at and the snow's light there, shaded as the ground is. Nothing elsewhere.
+fn season_at(rgb: vec3f, px: vec2f, spots: Spots) -> vec4f {
+  let p = spots.dry;
+  if (!styled() || p.depth > 0.0 || spots.pool >= 0.5 || spots.share >= 0.5) { return vec4f(rgb, no_season_byte()); }
+  if (p.far >= LEAF_LEAST) { return vec4f(rgb, field_byte(p.far, px)); }
+  return ground_texel(rgb, p.snow_line, snow_light_at(p) * dry_shade(p.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill), px);
 }

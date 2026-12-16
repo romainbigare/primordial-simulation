@@ -34,10 +34,8 @@ const DEEP = 0u; const SHALLOW = 1u; const LAKE = 2u; const RIVER = 3u; const IC
 const ROCK = 5u; const BARE = 6u; const PLANTS = 7u;
 
 // The reflectances (red, green, blue) of the hand rules' grounds: dry sand (0.3 to 0.5, quartz the most), the pale
-// ground of the cold and of the heights, and fresh snow (about 0.9); from memory (Bowker and others 1985; Warren
-// 1982).
+// ground of the cold and of the heights (fresh snow's is season.wgsl `SNOW`); from memory (Bowker and others 1985).
 const SAND = vec3f(0.45, 0.40, 0.30); const TUNDRA = vec3f(0.30, 0.31, 0.26); const UPLAND = vec3f(0.30, 0.27, 0.21);
-const SNOW = vec3f(0.90, 0.92, 0.95);
 // A beach (`beach`) lies on ground whose slope (rise over run) is under `BEACH_SLOPE`, none where it passes
 // `ROCK_SLOPE` (a steep coast is a rock shore: waves carry the sand away), and on loose ground at least `BEACH_LOOSE_M`
 // deep (sand is the load the wear laid at the shore); by a lake up to `LAKE_BEACH` of the sea's height over its level
@@ -155,10 +153,11 @@ struct Spot {
   // The depth of the liquid standing there, m (0: none); the ground's height over the liquid's surface, m (0 under
   // it); the share of the liquid that is the sea's; how wet the ground is, 0..1.
   depth: f32, over: f32, sea: f32, wet: f32,
-  // Snow and ice on it, 0..1; the ground's temperature, K; the ground's own reflectance; the plants on it as far as
-  // they are not drawn one by one: their reflectance times the share of the ground they cover, and
+  // The frozen cover of its liquid (standing or running), 0..1, as its cells' share left unmelted there (the snow on
+  // dry ground is the compose's: season.wgsl); the ground's temperature, K; the ground's own reflectance; the plants on
+  // it as far as they are not drawn one by one: their reflectance times the share of the ground they cover, and
   // that share; the ground's height, m; its slope (rise over run); the light on it over the light on flat ground.
-  snow: f32, t: f32, ground: vec3f, cover: vec4f, z: f32, slope: f32, shade: f32,
+  ice: f32, t: f32, ground: vec3f, cover: vec4f, z: f32, slope: f32, shade: f32,
   // The fill light on it (`fill_shade`).
   fill: f32,
   // Beach sand on it and a river through it, 0..1, and the river's depth, m; how much of a river's mouth it is, 0..1
@@ -167,15 +166,16 @@ struct Spot {
   // The reflectance of its bed; the share of the bed that shows (rock.wgsl `bed_shows`); the depth of its loose
   // ground, m; and of its channel's stones there (stone.wgsl `Stony`): the largest's size as drawn, m, what each is
   // of that size, the share of the places that hold one (0: none), how round the channel has worn them, 0..1, and
-  // the share of a scree's places that hold a block fallen into a steep reach; the depth of the snow where it lies, m;
-  // and how far the point lies below the bed that sheds its scree, `BELOW_LEAST`..1 (crag.wgsl).
-  bed: vec3f, rock: f32, loose: f32, stone: f32, small: f32, stony: f32, worn: f32, blocks: f32, snow_m: f32, below: f32,
+  // the share of a scree's places that hold a block fallen into a steep reach; the line of the cells' snow its snow
+  // comes at on dry ground (land_state.wgsl `snow_line_at`); and how far the point lies below the bed that sheds its
+  // scree, `BELOW_LEAST`..1 (crag.wgsl).
+  bed: vec3f, rock: f32, loose: f32, stone: f32, small: f32, stony: f32, worn: f32, blocks: f32, snow_line: f32, below: f32,
   // The share of the ground the tallest plants' crowns close over it (their litter lies under them), the share of it
   // and the ground about it under woody crowns whose leaves fall this month (cover_field.wgsl `CoverAt.shed`), and the
   // share of its plants' cover of kinds that stand in liquid there and the depth they stand in, m (`CoverAt.wet`), and
   // the share of the liquid's surface the herbs that stand in it deeper than they are tall cover with their floating
-  // leaves (land.wgsl).
-  canopy: f32, shed: f32, wading: f32, reach: f32, pads: f32,
+  // leaves (land.wgsl); the share of it the woody plants' crowns cover as the field draws them (`CoverAt.far`).
+  canopy: f32, shed: f32, wading: f32, reach: f32, pads: f32, far: f32,
   // The fetch of the lake beside it, m (water.wgsl `waves_of`; 0 where none is known: no waves).
   fetch: f32,
   // How soaked the waves' swash leaves it, and the share of it the foam of the last bore covers, 0..1 (`swash_of`).
@@ -211,10 +211,9 @@ struct Spot {
 struct Shaded { rgb: vec3f, m: f32, kind: u32 }
 
 // The colour of the ground of spot p, unlit: its own colour, tinted by the hand rules of cold, height and sand, and its bed
-// where it shows; snow `snow` over it; its stones, as far as they stand out of the snow; and over all the plants that
-// stand out of it (its cover, as far as
-// liquid over their roots leaves them on the bed, draw.wgsl `stands_in`; the cover's field holds how the snow buries them and how the bed
-// holds them). The share of it that is bare, its map class, the share of its bare part that takes the soil's tint
+// where it shows; its stones; and over all the plants (its cover, as far as liquid over their roots leaves them on the
+// bed, draw.wgsl `stands_in`; the cover's field holds how the bed holds them). The snow on dry ground is the compose's
+// (season.wgsl). The share of it that is bare, its map class, the share of its bare part that takes the soil's tint
 // (`soil`: a beach's sand keeps its own colour), its loose ground's grain (`Spot.grain`), and the share of it whose
 // soil is seen from above: its bare part, and `SWARD_GAP` of its low plants, the gaps between their leaves; and how far
 // its liquid stands at its surface among its plants (`wet_through`: peat, a marsh).

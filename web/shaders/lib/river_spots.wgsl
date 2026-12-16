@@ -54,8 +54,6 @@ const BAR_WASHED = 0.6; const BAR_DAMP = 0.55;
 // Driftwood lies on a bar from `DRIFTWOOD_UP.x` of the way up it to the bank, most from `DRIFTWOOD_UP.y` (the floods' wrack
 // line, at the top of the bars).
 const DRIFTWOOD_UP = vec2f(0.1, 0.35);
-// Snow bridges a channel's water narrower than the snow is deep, as it buries a plant lower than that (draw.wgsl
-// `above_snow`): a rill under a snowfield does not show.
 // The water within `EDGE_M` of its edge is lighter by up to `EDGE_LIGHT`: the wash at the bank, where the bed's last
 // centimetres show.
 const EDGE_M = 0.35; const EDGE_LIGHT = 0.25;
@@ -105,7 +103,7 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, g
   let runs = 1.0 - mouth;
   let apart = 1.0 - select(0.0, joined(other.x, other.y), other.x > 0.0);
   let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * wide);
-  out.share = r.share * above_snow(s.dry.snow * s.dry.snow_m, 2.0 * max(ch.water, line)) * cuts * seen;
+  out.share = r.share * cuts * seen;
   // The bars' colour (`BAR_OF_BED`); the bed seen through the water is the same, soaked (colour_ground.wgsl `soil`).
   let gravel = mix(s.dry.ground, bed_make_at(at, s.dry.place, e, false).soft, BAR_OF_BED * ease(0.0, BAR_SAND_STONE, stone));
   // On its bars the ground is that gravel, bare, rising from the water's edge, as far as they cover the pixel.

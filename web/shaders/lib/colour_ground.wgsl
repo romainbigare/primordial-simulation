@@ -1,10 +1,10 @@
-fn ground_of(p: Spot, snow: f32) -> Ground {
+fn ground_of(p: Spot) -> Ground {
   var g: Ground;
   g.rgb = p.ground;
   g.kind = BARE;
   g.warm = 1.0;
   g.grain = grain_seen(p);
-  // Ground the plants cover whole shows none of its soil, bed, snow, stones or things: none of them is drawn. The
+  // Ground the plants cover whole shows none of its soil, bed, stones or things: none of them is drawn. The
   // waves' swash (`swash_of`) strips the plants where it runs as far as its waves are high against the sea's: the sea's
   // swash bares its beach, a lake's small waves leave its plants standing to the water.
   let stripped = waves_strip(p, p.swash.x);
@@ -25,8 +25,7 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
   // never bares the ground.
   let steep = p.slope / earth.look.x;
   var bed = p.bed;
-  // (Under full snow none of it shows: the snow below takes the pixel whole.)
-  if (styled() && snow < 1.0) {
+  if (styled()) {
     // Thin loose ground shows its lag of stones from above (`lag_of`): the lightness of the rock's photograph, which
     // bare bed shows too, as far as the photograph shows at the pixel (from afar it is its mean: nothing is read).
     let lag = lag_of(p) * (1.0 - min(p.canopy, 1.0)) * rock_shows(p.e);
@@ -50,12 +49,8 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
   if (styled()) { g.rgb = washed(g.rgb, p.wash); }
   if (p.rock > 0.5) { g.kind = ROCK; }
   g.bare = 1.0 - plants;
-  g.rgb = mix(g.rgb, SNOW * select(vec3f(1.0), snow_texture(p.e), styled()), snow);
-  // Snow is not bare soil: it takes neither the soil's warmth nor its darkening when wet (`soil`).
-  g.bare *= 1.0 - snow;
-  g.seen = seen_of(p, plants) * (1.0 - snow);
-  g.peat = wet_through(p) * (1.0 - snow);
-  if (snow > 0.5) { g.kind = ICE; }
+  g.seen = seen_of(p, plants);
+  g.peat = wet_through(p);
   // Stones over it (stone.wgsl): scree, on bare bed, and in a channel; none on a beach.
   if (styled()) {
     let thin = 1.0 - ease(0.0, SCREE_LOOSE_M, p.loose);
@@ -65,8 +60,8 @@ fn ground_of(p: Spot, snow: f32) -> Ground {
     // (and a channel's, as its ground is soaked). (Dry open ground's
     // stones are the things on the ground, things.wgsl `objects`.)
     for (var k = 0; k < rolled(2); k++) {
-      var s = Stony(scree * (1.0 - plants), SCREE_STONE_M, 1.0, 0.0, sunk, snow, p.snow_m, STONE_RARE, p.swash.x);
-      if (k == 1) { s = Stony(p.stony * (1.0 - p.sand), p.stone, p.small, p.worn, BED_SUNK, snow, p.snow_m, 0.0, max(soaked(p), p.swash.x)); }
+      var s = Stony(scree * (1.0 - plants), SCREE_STONE_M, 1.0, 0.0, sunk, STONE_RARE, p.swash.x);
+      if (k == 1) { s = Stony(p.stony * (1.0 - p.sand), p.stone, p.small, p.worn, BED_SUNK, 0.0, max(soaked(p), p.swash.x)); }
       let st = stones(p.e, s, DRY, sooted(select(min(p.bed * SCREE_LIFT, vec3f(1.0)), p.bed, k == 1), p), 61 + 8 * k);
       g.rgb = mix(g.rgb, st.rgb / max(st.a, 1e-4), st.a);
     }
@@ -95,9 +90,9 @@ const SWASH_CALM = 0.8;
 const BORE_REACH = 0.15; const BORE_CLUMP_M = 0.7; const BORE_DENSE = 0.75; const BORE_SPARSE = 1.2;
 const BORE_SOFT = 0.3; const BORE_FOAM = 0.5; const BORE_EDGE = 0.3; const BORE_EDGE_M = 0.8;
 // The swash on ground `over` m over standing liquid (`NO_LIQUID_M` far from any), `sea` of it the sea's, of slope
-// `slope` (rise over run), at `at` seen at `e` m a pixel, under snow `snow`: how soaked it leaves the ground, and the
+// `slope` (rise over run), at `at` seen at `e` m a pixel: how soaked it leaves the ground, and the
 // share of it the last bore's foam covers (from afar, where its clumps do not show, their mean).
-fn swash_of(over: f32, waves: vec2f, slope: f32, at: vec2f, e: f32, snow: f32) -> vec2f {
+fn swash_of(over: f32, waves: vec2f, slope: f32, at: vec2f, e: f32) -> vec2f {
   let reach = run_up(waves, slope);
   if (over >= (1.0 + 1.4 * SWASH_VARY) * reach) { return vec2f(0.0); }
   let ragged = noise_turned(at / SWASH_VARY_M, 111) + 0.35 * noise_turned(at / (0.2 * SWASH_VARY_M), 113);
@@ -113,7 +108,7 @@ fn swash_of(over: f32, waves: vec2f, slope: f32, at: vec2f, e: f32, snow: f32) -
     let shows = shows_at(BORE_CLUMP_M, e);
     foam = max(band * mix(0.2 * (1.0 - level), clumps, shows), edge * mix(0.3, ease(0.1, 0.6, n), shows));
   }
-  return vec2f(wet, foam) * (1.0 - snow);
+  return vec2f(wet, foam);
 }
 
 // Ground g soaked to s, lit by `lit` (its shade's multiplier): its bare part (on peat its soil seen, `wets`) the darker the more soaked (and in the
@@ -145,20 +140,23 @@ fn reads_ground(p: Spot) -> bool {
   return through(p.depth).b > SHOWS;
 }
 
-// The ground spot p's colour reads (`ground_of`), the bed of running water where `running` (always read): with its
-// snow over the liquid, without it under the liquid (frozen liquid lies on the surface); black where it is not read.
+// The ground spot p's colour reads (`ground_of`), the bed of running water where `running` (always read); black where
+// it is not read.
 // Each pixel's colours read it at one place in the code (land.wgsl `fs`), so its rock and stones are compiled once.
 fn ground_for(p: Spot, running: bool) -> Ground {
   if (!running && !reads_ground(p)) { return Ground(vec3f(0.0), 1.0, BARE, 1.0, p.grain, 1.0, 0.0); }
-  return ground_of(p, select(p.snow, 0.0, p.depth > 0.0 || running));
+  return ground_of(p);
 }
 
 // Bare steep ground shows its relief `BARE_RELIEF` more (its slopes' light and shade drawn that much stronger), fully
 // from the slope `BARE_STEEP.y`, none under `.x`: no plants soften it, and a fresh scarp or a crater's wall stands out.
 const BARE_RELIEF = 0.8; const BARE_STEEP = vec2f(0.2, 0.6);
-// The light on spot p over the light on flat ground, in the view drawn (`light`, in the style `relief_light`).
-fn lit_at(p: Spot) -> f32 {
-  let bare = (1.0 - p.cover.a) * ease(BARE_STEEP.x, BARE_STEEP.y, p.slope);
-  let x = 1.0 + (snow_lit(p.shade, p.snow) - 1.0) * (1.0 + BARE_RELIEF * bare);
+// The light on spot p over the light on flat ground, in the view drawn (`light`, in the style `relief_light`): on its
+// ground (`lit_at`), and on snow lying over it (`snow_light_at`: snow shows the relief as `snow_lit` says, and hides
+// the plants, so its steep ground is bare).
+fn lit_at(p: Spot) -> f32 { return lit_on(p, 0.0, (1.0 - p.cover.a) * ease(BARE_STEEP.x, BARE_STEEP.y, p.slope)); }
+fn snow_light_at(p: Spot) -> f32 { return lit_on(p, 1.0, ease(BARE_STEEP.x, BARE_STEEP.y, p.slope)); }
+fn lit_on(p: Spot, snow: f32, bare: f32) -> f32 {
+  let x = 1.0 + (snow_lit(p.shade, snow) - 1.0) * (1.0 + BARE_RELIEF * bare);
   return select(light(x, p.slope), filled(relief_light(x), p.fill), styled());
 }

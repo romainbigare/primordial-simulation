@@ -66,11 +66,12 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.sea = m.z;
   s.wet = inside.x;
   s.t = m.y;
-  s.snow = snow_of(m.x, s.t, look.y);
+  // The frozen cover of its cells, on liquid and on dry ground alike (`tape_colour` lays the dry ground's snow).
+  s.ice = snow_of(m.x, s.t, look.y);
   s.ground = textureSampleLevel(ground_field, smooth_sampler, uv, 0.0).xyz;
   // A tape holds no kinds of cover: its plants are one foliage, as closed as their capture area closes the ground, of
   // no known height, so hidden where snow covers the ground.
-  s.cover = vec4f(TAPE_FOLIAGE, 1.0) * (1.0 - inside.z) * (1.0 - s.snow);
+  s.cover = vec4f(TAPE_FOLIAGE, 1.0) * (1.0 - inside.z) * (1.0 - s.ice);
   s.z = h.x;
   s.slope = length(h.zw) * look.x;
   s.shade = hill_shade(h.zw, EXAGGERATE * look.x);
@@ -84,9 +85,10 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.stony = 0.0;
   s.worn = 0.0;
   s.blocks = 0.0;
-  s.snow_m = 0.0;
+  s.snow_line = 0.0;
   s.below = 1.0;
   s.canopy = 0.0;
+  s.far = 0.0;
   // A tape knows no lake's fetch (`Spot.fetch` 0): a lake's shore has no waves there.
   s.sand = beach(s.sea, s.over, s.over, length(h.zw), s.loose, look.z, waves_of(s.sea, 0.0));
   s.river = m.w;
@@ -101,8 +103,19 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.basin = 0.5;
   return s;
 }
+// The colour of spot p of a tape (`colour`) with the snow on its dry ground: a tape's plates are drawn at its frame
+// and lay their snow themselves (the live map's are laid at the compose, season.wgsl), as its cells' frozen cover
+// covers the ground, in fresh snow's colour lit as snow is (colour_ground.wgsl `snow_light_at`); a ground mostly under
+// it is of the frozen kind.
+fn tape_colour(p: Spot) -> Shaded {
+  var c = colour(p);
+  let snow = select(p.ice, 0.0, p.depth > 0.0 || p.river >= 0.5);
+  c.rgb = mix(c.rgb, relief_tint(SNOW, snow_light_at(p)), snow);
+  if (snow > 0.5) { c.kind = ICE; }
+  return c;
+}
 // The colour of spot p at uv in the view drawn (`in_view_of`).
 fn in_view(p: Spot, uv: vec2f) -> vec3f {
   let o = textureSampleLevel(view_field, smooth_sampler, uv, 0.0);
-  return in_view_of(colour(p), o.x);
+  return in_view_of(tape_colour(p), o.x);
 }

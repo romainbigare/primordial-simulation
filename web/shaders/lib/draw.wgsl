@@ -256,6 +256,16 @@ fn snow_of(ice_m: f32, t: f32, melt: f32) -> f32 {
 // The share of the frozen cover left at a point at `t` K where it melts at `melt` K (0: not known, all of it).
 fn unmelted(t: f32, melt: f32) -> f32 { return select(1.0, 1.0 - ease(melt - 1.0, melt + 1.0, t), melt > 0.0); }
 
+// The world fades into the open sea over this share of its narrower side from each of its edges: the map shows no edge
+// where its own sea, shallower than the open sea, or its ice meets the sea beyond.
+const EDGE_FADE_SHARE = 0.08;
+// How much of the map's own colour the point `at` keeps in a world `size` across (both in one unit): none at the
+// world's edges, all past `EDGE_FADE_SHARE` of its narrower side from them.
+fn edge_kept(at: vec2f, size: vec2f) -> f32 {
+  let near = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
+  return smoothstep(0.0, EDGE_FADE_SHARE * min(size.x, size.y), near);
+}
+
 // Lying snow holds this many times the depth of the ice it is made of: settled seasonal snow of about 300 kg/m³ against
 // ice of 917 (Paterson 1994, from memory).
 const SNOW_PER_ICE = 3.0;

@@ -24,7 +24,7 @@ const PAD_RGB = vec3f(0.06, 0.16, 0.035); const PAD_FAR = 0.3;
 
 // Water `water` (linear) of spot p with what floats on it over it: how much of the pixel each covers, their colours.
 fn afloat(water: vec3f, p: Spot) -> vec3f {
-  let still = (1.0 - p.sea) * (1.0 - p.mouth) * (1.0 - p.snow);
+  let still = (1.0 - p.sea) * (1.0 - p.mouth) * (1.0 - p.ice);
   if (still <= 0.0 || (p.shed <= 0.0 && p.pads <= 0.0) || unseen(LEAF_CELL_M)) { return water; }
   var out = water;
   let slope = max(p.slope / earth.look.x, 1e-2);

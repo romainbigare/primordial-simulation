@@ -7,6 +7,7 @@
 import { Gpu, HeldGpu, openGpu } from './gpu';
 import { schedule } from './schedule';
 import { between } from './between';
+import { SEASON_FPS } from './season';
 import type { FieldsOf } from './map-version';
 import { MapLook } from './field-window';
 import { Land } from './land';
@@ -44,7 +45,7 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
  * (a card may take seconds for each, and on WebKit draws no frame meanwhile). The two that read a texture once (`HeldGpu.touch`) come first: a
  * texture made after they are ready is read when it is empty, before any real draw reads it. Then the programs the first plates need, then the
  * rest. The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs', 'moving_flood', 'smoke', 'flames'];
+const LIVE_PROGRAMS = ['touch', 'touch_layers', 'plate_copy', 'backdrop', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs', 'moving_flood', 'smoke', 'flames'];
 const warmLive = (gpu: Gpu): void => LIVE_PROGRAMS.forEach(name => gpu.warm(name));
 
 export class MapView {
@@ -57,6 +58,7 @@ export class MapView {
     st.ticks = new Ticks([
       { fps: () => st.live.pace.fps(), wants: () => !document.hidden && st.live.need.moves, run: () => st.invalidate() },
       { fps: () => st.beat.pace.fps(), wants: () => waterLive(st), run: () => st.invalidate() },
+      { fps: () => SEASON_FPS, wants: () => !document.hidden && st.season.moving(), run: () => st.invalidate() },
     ]);
     // The GPU's canvas, under the map's canvas.
     const c = document.createElement('canvas');
@@ -152,7 +154,7 @@ export class MapView {
 
   /** Draw the live map `land` in place of the map's squares (null: the squares). */
   setLand(land: Land | null): void {
-    if (this.st.land !== land) this.st.land?.stop(this.st.gpu);
+    if (this.st.land !== land) { this.st.land?.stop(this.st.gpu); this.st.season.reset(this.st.gpu); }
     this.st.land = land;
     gridFor(this.st);
     this.st.invalidate();
