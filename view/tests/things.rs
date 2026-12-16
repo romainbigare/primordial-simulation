@@ -2,7 +2,7 @@
 //! their numbers, read from the world.
 
 use pcore::cover::{GENES, NG, STORE, WALLS};
-use worldgen::life::{KINDS, LIGHT_ROW};
+use worldgen::life::LIGHT_ROW;
 use worldgen::testkit;
 
 /// Reads the list in order.
@@ -58,7 +58,7 @@ fn a_window_lists_what_lies_in_its_cells() {
 
     // The slot of cover: its kind, its built cover and capture area per m² (`cover::leaf_area` per kg of its living cover,
     // `Cover::living`) and its genes.
-    let genes = KINDS[LIGHT_ROW].genes;
+    let genes = worldgen::testkit::mild_kind(LIGHT_ROW);
     assert_eq!(r.u32(), LIGHT_ROW as u32);
     let built = r.f32() as f64;
     assert!((built - 0.5 / (1.0 + 10f64.powf(genes[STORE] as f64))).abs() < 1e-6, "built cover {built} kg/m²");

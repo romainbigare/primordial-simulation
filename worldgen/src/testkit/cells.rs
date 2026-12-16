@@ -4,11 +4,12 @@ use pcore::chem::Phase;
 use pcore::store::{Boundary, Class, Node};
 use pcore::World;
 
-/// `kg` per m² of the cover of the light-eaters (their genes and label, `life::LIGHT_ROW`) placed in cell `i`
+/// `kg` per m² of the cover of the light-eaters (their genes hardy to the world's nights, `mild_kind`, and their label,
+/// `life::LIGHT_ROW`) placed in cell `i`
 /// (`cover::place`).
 pub fn cover(w: &mut World, i: usize, kg: f64) {
     assert!(
-        pcore::cover::place(w, i, 0, crate::life::KINDS[crate::life::LIGHT_ROW].genes, crate::life::LIGHT_ROW as u32, kg),
+        pcore::cover::place(w, i, 0, super::mild_kind(crate::life::LIGHT_ROW), crate::life::LIGHT_ROW as u32, kg),
         "no room for cover in cell {i}"
     );
 }

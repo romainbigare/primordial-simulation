@@ -1317,9 +1317,14 @@ Macherel 2009). A day:
   its capacity could store in a day, dearer by 1 + (key liquid's melting point − `FROST`) / `c_firm`; times the repair
   factor 1 − `c_repair` + `c_repair` 2^`REPAIR` (`Physics::repair`). A bare slot's rest pays its basal upkeep;
 - `c_leaf` per m² of capture area, times the repair factor;
+- leaves built anew: the mass of its leaves (`Cover::leaf_mass`) renewed as often a year as they live, 1 / `cover::leaf_life`
+  = 1 / (`leaf_life` × (`LMA` / `leaf_life_lma`)^`leaf_life_slope`) years (Kikuzawa 1991; Wright and others 2004), at
+  `Parts::living_cost`, as the fine roots are (`upkeep::built_anew`). A leaf's thickness sets both its cost and its life: a
+  thick leaf holds less area per kg, lasts longer and costs more to build; a bare slot pays none. This keep is in the
+  leaves' keep of "Season and shedding" (`keep_per_kg`);
 - `c_sapwood` per kg of conducting walls;
 - fine roots: as many kg as the month's drawn liquid needs at `root_uptake` × (1 − φ) (`upkeep::uptake`; minerals come
-  by mass flow, Barber 1995), breathing `c_basal` a kg, renewed `root_turnover` a year at `Parts::living_cost` (Gill
+  by mass flow, Barber 1995), breathing `c_basal` a kg, renewed `root_turnover` a year at `Parts::living_cost` (`upkeep::built_anew`; Gill
   and Jackson 2000). Gas spaces tighten roots against liquid as against gas loss (Colmer 2003; Garthwaite and others
   2008), so they cost more fine roots.
 It burns no more than its fuel and the air's share offers; the budget splits what it paid over the seven parts.

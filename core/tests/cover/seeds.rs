@@ -120,7 +120,10 @@ fn plants_under_the_liquid_live_on_their_store_and_seedlings_take_the_ground_it_
     let shore = (0..area.len())
         .find(|&j| (0.3..0.9).contains(&(contract::land(&w, j) / area[j])) && cover::soak(&w, &p, j, w.g(p.liquid, j)).1.loose > 0.0)
         .expect("a shore cell");
-    assert!(pcore::cover::place(&mut w, shore, 0, TREE.genes, TREE_ROW as u32, 2.0));
+    // A store of 0.4 kg of fuel a kg built: the flood is a month the tree's leaves are built anew through (`leaf_life`).
+    let mut genes = TREE.genes;
+    genes[cover::STORE] = -0.4;
+    assert!(pcore::cover::place(&mut w, shore, 0, genes, TREE_ROW as u32, 2.0));
     let (mm, month, drowned) = (p.mm(&w.chem), w.cfg.calendar().month as f64, pcore::life::DROWNED as usize);
     let mut c = w.life.cover(shore).clone();
     let x = c.held().next().expect("the stand");

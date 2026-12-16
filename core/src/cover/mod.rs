@@ -36,8 +36,8 @@ pub(crate) use budget::{BURNT, ROUNDED};
 pub(crate) use build::per_input;
 pub use cell::{all_kg, built_kg, built_shares, leaf_per_matter, soft_in, Cover};
 pub use genes::{
-    activity, distance, frozen, leaf_area, leaf_limit, leaf_part, mix, niche_distance, on, BURN_CURBS, FIX, FROST, GAS, GENES, LEAF, LIGHT,
-    LMA, MOIST, NG, NICHE, OFF, RANGE, REPAIR, SEED, SPLIT_CURBS, STORE, UNIT, WALLS,
+    activity, distance, frozen, leaf_area, leaf_life, leaf_limit, leaf_part, mix, niche_distance, on, BURN_CURBS, FIX, FROST, GAS, GENES,
+    LEAF, LIGHT, LMA, MOIST, NG, NICHE, OFF, RANGE, REPAIR, SEED, SPLIT_CURBS, STORE, UNIT, WALLS,
 };
 pub use groups::{Group, Sizes};
 pub use grow::{live, step, Books};

@@ -150,6 +150,13 @@ pub fn leaf_limit(ph: &crate::Physics, melt: f64, g: &[f32; NG]) -> f64 {
     frost + (1.0 - hardy) * (melt - ph.leaf_thin_k - frost).max(0.0)
 }
 
+/// How long a leaf of a kind of genes `g` lives, years: `Physics::leaf_life` at the leaf mass per area `leaf_life_lma`,
+/// rising as a power `leaf_life_slope` of its leaf mass per area (`LMA`): a thicker leaf costs more to build and lasts
+/// longer (Kikuzawa 1991; Wright and others 2004).
+pub fn leaf_life(ph: &crate::Physics, g: &[f32; NG]) -> f64 {
+    ph.leaf_life * (dec(g[LMA]) / ph.leaf_life_lma).powf(ph.leaf_life_slope)
+}
+
 /// How far apart two gene vectors are, in units of likeness: the largest gap of a gene over its unit (`UNIT`). An off
 /// gene counts as its off level (`OFF`), where differences do nothing. Whether a kind's seeds join a stand of it.
 pub fn distance(a: &[f32; NG], b: &[f32; NG]) -> f32 {

@@ -11,9 +11,9 @@ pub(crate) const TREE_ROW: usize = 2;
 /// The big slow kind of cover.
 pub(crate) const TREE: &worldgen::life::Kind = &KINDS[TREE_ROW];
 
-/// The genes of the light-eaters.
+/// The genes of the light-eaters, hardy to the nights of the small world (`testkit::mild_kind`).
 pub(crate) fn genes() -> [f32; cover::NG] {
-    KINDS[worldgen::life::LIGHT_ROW].genes
+    worldgen::testkit::mild_kind(worldgen::life::LIGHT_ROW)
 }
 
 /// A small world with its soil, after a month (Flow's state built), and the dry land cell that rain reaches most.

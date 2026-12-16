@@ -1,6 +1,6 @@
 //! Placing the cover of a starting kind: a spray of variants, the fixers among it, and the line that reports it.
 
-use super::kinds::KINDS;
+use super::kinds::{Kind, KINDS};
 use super::open_land;
 use pcore::rng::{Purpose, Rng};
 use pcore::{cover, World};
@@ -47,7 +47,12 @@ pub fn seed(w: &mut World, which: usize) -> String {
 /// genes after `rounds` rounds of mutation (a random walk keyed by the cell), the fixing gene on in the share `fixers`
 /// of the cells. Returns what was placed, in one line.
 pub fn seed_with(w: &mut World, which: usize, how: &Seeding) -> String {
-    let Some(kind) = KINDS.get(which) else { return String::new() };
+    KINDS.get(which).map_or_else(String::new, |kind| seed_kind(w, (kind, which), how))
+}
+
+/// `seed_with` for a kind `kind` that is row `which` of the table or a copy of it with other genes (the worlds of the
+/// tests, `testkit::living`).
+pub fn seed_kind(w: &mut World, (kind, which): (&Kind, usize), how: &Seeding) -> String {
     pcore::month_start(w);
     let mut r = Rng::new(w.seed, w.day(), kind.key as u64, Purpose::Place);
     let (mut cells, mut fixers, mut kg) = (0, 0, 0.0);

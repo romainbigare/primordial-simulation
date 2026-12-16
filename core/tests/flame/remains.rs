@@ -196,7 +196,7 @@ fn a_low_plant_burnt_to_its_base_keeps_its_plants_and_store() {
     assert_eq!((plants(&w, low), w.life.cover(i).mol[low][FUEL]), (low0, fuel0), "the low slot lost plants or store");
     let base = w.cfg.phys.base_share;
     assert!(
-        built(&w) < built0 && built(&w) >= built0 * (1.0 - share * (1.0 - base)) - 1e-12,
+        built(&w) < built0 && built(&w) >= built0 * (1.0 - share * (1.0 - base)) * (1.0 - 1e-12),
         "built {} of {built0}, burnt {share}",
         built(&w)
     );

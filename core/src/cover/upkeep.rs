@@ -5,7 +5,7 @@ use super::budget::{self, DIED, UPKEEP, UPKEEP_PARTS};
 use super::build::per_input;
 use super::dna::Dna;
 use super::grow::{Books, Slot};
-use super::{Cover, Parts, FUEL, GAS, NG, WALL};
+use super::{leaf_life, leaf_part, Cover, Parts, FUEL, GAS, NG, WALL};
 use crate::chem::Chemistry;
 use crate::life::{AGE, DROWNED, PHASE, SPENT};
 use crate::units::{DAY, FERMENT_YIELD};
@@ -36,7 +36,10 @@ pub(super) fn upkeep(
     // as many as the liquid it drew this month needs (`root_uptake`; the minerals come in that liquid by mass flow,
     // Barber 1995), breathe as living cover and are built anew `root_turnover` times a year (Gill and Jackson 2000).
     let roots = s.drunk / dt / uptake(ph, &c.genes[x]);
-    let renew = roots * ph.root_turnover * p.living_cost(chem, ph) / w.cfg.months_per_year as f64;
+    // Its leaves are built anew as often as they live (`leaf_life`), as many kg as it holds (`Cover::leaf_mass`).
+    let year = w.cfg.months_per_year as f64;
+    let renew = built_anew(chem, ph, p, year, (roots, ph.root_turnover))
+        + built_anew(chem, ph, p, year, (leaf_part(&c.genes[x]) * s.lit, 1.0 / leaf_life(ph, &c.genes[x])));
     // Its living cover keeps its liquid whatever its ground holds (`WET_TISSUE`), so it breathes at its temperature's
     // pace in a dry month too: only its gain follows the liquid it can draw (Flexas and others 2006; Atkin and Macherel
     // 2009). A dry seed's upkeep falls with its liquid (`Physics::activity`, `lying`); a leaf's does not.
@@ -132,15 +135,17 @@ fn airless(c: &mut Cover, x: usize, s: &Slot, burnt: f64) -> f64 {
 
 /// What one kg of the living cover of slot `x` in full leaf costs to keep for `dt` at `t` K in a month it draws no
 /// liquid, J: its upkeep (`upkeep_rates`), its capture area's (`c_leaf`) and that of the conducting walls that feed it
-/// (`stand::sapwood` of a kg's capture area, as tall as its plants); its fine roots draw nothing then. And of that the basal upkeep
+/// (`stand::sapwood` of a kg's capture area, as tall as its plants) and its leaves built anew as often as they live
+/// (`leaf_life`); its fine roots draw nothing then. And of that the basal upkeep
 /// of a kg of its living cover, which its rest pays whether it holds leaves or not. Defined with no living cover too.
 pub(super) fn keep_per_kg(w: &World, c: &Cover, p: &Parts, x: usize, (s, dt): (&Slot, f64)) -> (f64, f64) {
     let (chem, ph, dna, pace) = (&w.chem, &w.cfg.phys, &s.dna, s.pace);
     let (mm, rho, days) = (p.mm(chem), chem.subs[p.sub[super::WALL]].density[0], dt / DAY);
     let sapwood = super::stand::sapwood(ph, (dna.leaf, c.lift(ph, &mm, rho, x)), f64::INFINITY, rho);
+    let leaves = built_anew(chem, ph, p, w.cfg.months_per_year as f64, (leaf_part(&c.genes[x]), 1.0 / leaf_life(ph, &c.genes[x])));
     let rates = upkeep_rates(chem, ph, p, dna, pace);
     let living: f64 = rates.iter().sum();
-    ((living + ph.c_leaf * dna.leaf * dna.mend * pace + ph.c_sapwood * sapwood * pace) * days, rates[0] * days)
+    ((living + ph.c_leaf * dna.leaf * dna.mend * pace + ph.c_sapwood * sapwood * pace) * days + leaves, rates[0] * days)
 }
 
 /// The share of what a leaf of a kind of genes `g` stores at `t` K over `dt` that the fine roots drawing its liquid cost,
@@ -149,8 +154,15 @@ pub(super) fn keep_per_kg(w: &World, c: &Cover, p: &Parts, x: usize, (s, dt): (&
 /// unit stores. It goes with the air's thirst, not with the leaf: from 1 a leaf's pores lose more than they bring.
 pub(super) fn root_share(w: &World, p: &Parts, (pace, dt): (f64, f64), drink: f64, g: &[f32; NG]) -> f64 {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
-    let per_kg = ph.c_basal * dt / DAY * pace + ph.root_turnover * p.living_cost(chem, ph) / w.cfg.months_per_year as f64;
+    let per_kg = ph.c_basal * dt / DAY * pace + built_anew(chem, ph, p, w.cfg.months_per_year as f64, (1.0, ph.root_turnover));
     drink / (dt * uptake(ph, g)) * per_kg / chem.dh(p.light)
+}
+
+/// What building `kg` of tissue anew `per_year` times a year costs in one month, J: each time its kg are made again at
+/// `Parts::living_cost` (`year` months a year). Fine roots wear out `Physics::root_turnover` times a year (Gill and Jackson
+/// 2000) and leaves as often as they live (`cover::leaf_life`).
+fn built_anew(chem: &Chemistry, ph: &crate::Physics, p: &Parts, year: f64, (kg, per_year): (f64, f64)) -> f64 {
+    kg * per_year * p.living_cost(chem, ph) / year
 }
 
 /// The key liquid a kg of living fine roots of a kind of genes `g` carries, mol/s: `root_uptake` times the share of

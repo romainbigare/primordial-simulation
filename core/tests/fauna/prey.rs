@@ -69,6 +69,7 @@ fn cover_hides_small_prey_from_a_hunter() {
     let mut w = testkit::living(8, 12);
     let i = testkit::mild_land(&w);
     testkit::cover(&mut w, i, FED_KG);
+    low(&mut w, i);
     let crowns = pcore::contract::leaf_by_crown(&w, i, w.life.cell_at(i));
     // The capture area per m³ over the height of a member of mass `m` kg: where the cover hides it (`take::Prey::screen`).
     let screen = |m: f64| {
@@ -193,10 +194,10 @@ fn a_kill_takes_a_time() {
     assert!(kills(60.0, 3.0) > kills(5.0, 3.0), "a large hunter kills more 3 kg members a month than a small one");
 }
 
-/// Plants of the lush cover of the test below per m²: many small ones, so its crown lies low where a hunter reaches it.
+/// Plants of the lush cover and the sward of the tests below per m²: many small ones, so its crown lies low where a hunter reaches it.
 const LUSH_PLANTS_M2: f64 = 500.0;
 
-/// The plants of the lush cover of cell `i` set as `LUSH_PLANTS_M2` of one size (the slot's plants left by the world's
+/// The plants of the cover of cell `i` set as `LUSH_PLANTS_M2` of one size (the slot's plants left by the world's
 /// months before differ with every law of the cover, and with them the height a hunter reaches).
 fn low(w: &mut World, i: usize) {
     let p = pcore::cover::Parts::of(&w.chem).expect("cover parts");

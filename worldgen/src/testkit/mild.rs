@@ -12,15 +12,18 @@ pub const MILD_LAT: [f64; 2] = [31.0, 33.3];
 /// nights near 254 K, `Physics::coldest_night`), K: a kind of it stands there through the year, frost taking no part.
 pub const MILD_HARDY: f32 = 250.0;
 
-/// How far below the key liquid's melting point a thin leaf freezes in the worlds of `small_world`, K: below any night
-/// there, so a leaf is as hardy as its plant (`cover::leaf_limit`) and leaf frost takes no part, as plants' frost does not
-/// (`MILD_HARDY`).
-const MILD_LEAF_THIN_K: f64 = 100.0;
-
-/// The genes of the starting kind of row `row` of `life::KINDS`, hardy to the nights of `small_world` (`MILD_HARDY`).
+/// The genes of the starting kind of row `row` of `life::KINDS`, hardy to the nights of `small_world` (`MILD_HARDY`)
+/// and with leaves as thick as the plant's hardiness reaches (`Physics::lma_hard`): leaf frost takes no part, as plants'
+/// frost does not.
 pub fn mild_kind(row: usize) -> [f32; pcore::cover::NG] {
     let mut g = crate::life::KINDS[row].genes;
     g[pcore::cover::FROST] = g[pcore::cover::FROST].min(MILD_HARDY);
+    // Thicker leaves of the same capture area per kg: a larger share of the living cover is leaf (at most `RANGE`'s).
+    let thick = pcore::Physics::default().lma_hard.log10() as f32;
+    if g[pcore::cover::LMA] < thick {
+        let share = g[pcore::cover::LEAF] * 10f32.powf(thick - g[pcore::cover::LMA]);
+        (g[pcore::cover::LMA], g[pcore::cover::LEAF]) = (thick, share.min(pcore::cover::RANGE[pcore::cover::LEAF].2));
+    }
     g
 }
 
@@ -39,8 +42,7 @@ pub fn with_more_substances(extra: usize) -> World {
         &init.air,
         chem.heat_spans,
     );
-    let mut cfg = Config { lat_south: MILD_LAT[0], lat_north: MILD_LAT[1], ..Default::default() };
-    cfg.phys.leaf_thin_k = MILD_LEAF_THIN_K;
+    let cfg = Config { lat_south: MILD_LAT[0], lat_north: MILD_LAT[1], ..Default::default() };
     let mut w = crate::terrain::build(1, crate::terrain::island(ISLAND_SIDES[0], ISLAND_SIDES[0]), chem, &init, cfg);
     pcore::step(&mut w);
     let i = dry_land(&w);
@@ -61,21 +63,21 @@ pub fn small_world() -> World {
 /// The world of `small_world` with `side` x `side` cells.
 pub(super) fn mild_world(side: usize) -> World {
     let (chem, init) = crate::chemistry0();
-    let mut cfg = Config { lat_south: MILD_LAT[0], lat_north: MILD_LAT[1], ..Default::default() };
-    cfg.phys.leaf_thin_k = MILD_LEAF_THIN_K;
+    let cfg = Config { lat_south: MILD_LAT[0], lat_north: MILD_LAT[1], ..Default::default() };
     let mut w = crate::terrain::build(1, crate::terrain::island(side, side), chem, &init, cfg);
     pcore::step(&mut w);
     w
 }
 
 /// An island of `side` x `side` cells of seed 1 with the kind of `ew run` placed at its start as `ew run` places it
-/// (the soil, the light-eaters: `life::seed`), after `months` months, where frost takes no part in the cover's seasons:
-/// its leaves as hardy as its plants (`MILD_LEAF_THIN_K`).
+/// (the soil, the light-eaters: `life::seed`), after `months` months, the light-eaters hardy to its nights with leaves as
+/// thick as their hardiness reaches (`mild_kind`), so frost takes no part in the cover's seasons.
 pub fn living(side: usize, months: u32) -> World {
     let mut w = one_rise(1, side, side);
-    w.cfg.phys.leaf_thin_k = MILD_LEAF_THIN_K;
+
     crate::life::soil(&mut w, &crate::chemistry0().1.soil);
-    _ = crate::life::seed(&mut w, crate::life::LIGHT_ROW);
+    let kind = crate::life::Kind { genes: mild_kind(crate::life::LIGHT_ROW), ..crate::life::KINDS[crate::life::LIGHT_ROW] };
+    _ = crate::life::seed_kind(&mut w, (&kind, crate::life::LIGHT_ROW), &Default::default());
     (0..months).for_each(|_| pcore::step(&mut w));
     w
 }

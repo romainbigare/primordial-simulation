@@ -44,6 +44,12 @@ pub struct Physics {
     pub lma_thin: f64,
     /// Leaf mass per area from which a leaf is as hardy as its plant, kg/m²
     pub lma_hard: f64,
+    /// Life of a leaf of leaf mass per area `leaf_life_lma`, years
+    pub leaf_life: f64,
+    /// Leaf mass per area at which a leaf lives `leaf_life` years, kg/m²
+    pub leaf_life_lma: f64,
+    /// Power of its leaf mass per area that a leaf's life rises with
+    pub leaf_life_slope: f64,
     /// K of the cover's frost tolerance below its key liquid's melting point that add its light capacity's upkeep again
     pub c_firm: f64,
     /// Basal upkeep of living tissue, J per kg per day
