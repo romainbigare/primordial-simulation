@@ -60,6 +60,10 @@ fn a_plant_eater_with_cover_to_spare_takes_what_it_uses() {
     );
 }
 
+/// The cover of the sward of the test below per m²: of leaves thick enough to stand the nights of the test's world, a kg of
+/// living cover holds about 1.5 m² of capture area, so the sward of 7 m² to a m² of ground weighs about this.
+const SWARD_KG: f64 = 2.0 * FED_KG;
+
 /// Cover hides prey (laws.md 3b, concealment): on the cover of a cell of ground wet through its growing season (a sward
 /// about a metre tall of 7 m² of capture area to each m² of ground), a hunter that sees 4 m of open ground finds, in a month
 /// of stock that is more than it can find, far fewer members of a small kind (3 kg) than it does on bare ground,
@@ -68,7 +72,7 @@ fn a_plant_eater_with_cover_to_spare_takes_what_it_uses() {
 fn cover_hides_small_prey_from_a_hunter() {
     let mut w = testkit::living(8, 12);
     let i = testkit::mild_land(&w);
-    testkit::cover(&mut w, i, FED_KG);
+    testkit::cover(&mut w, i, SWARD_KG);
     low(&mut w, i);
     let crowns = pcore::contract::leaf_by_crown(&w, i, w.life.cell_at(i));
     // The capture area per m³ over the height of a member of mass `m` kg: where the cover hides it (`take::Prey::screen`).

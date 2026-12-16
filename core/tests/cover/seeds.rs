@@ -47,7 +47,10 @@ fn snow_hides_what_lies_under_it() {
     let mut w = testkit::living(8, 12);
     let lying = cover::lying(&w);
     let i = (0..lying.len()).max_by(|&a, &b| lying[a].total_cmp(&lying[b])).expect("cells");
-    let (layer, (base, top)) = *contract::slots(&w, i, w.life.cell_at(i)).iter().find(|s| s.1 .1 > s.1 .0).expect("a slot with a crown");
+    let (layer, (base, top)) = *contract::slots(&w, i, w.life.cell_at(i))
+        .iter()
+        .max_by(|a, b| (a.1 .1 - a.1 .0).total_cmp(&(b.1 .1 - b.1 .0)))
+        .expect("a slot with a crown");
     let h = top - base;
     let open = shown(&w, i, layer);
     w.life.env[i][3] = base + 0.5 * h;

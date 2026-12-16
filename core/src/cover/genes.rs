@@ -3,7 +3,7 @@
 use crate::math::dec;
 
 // The genes of a kind of cover (laws.md 3).
-/// Capacity of the light reaction, log10 mol per kg of living cover per s at `t_cat` (at a moisture need of 1)
+/// Capacity of the light reaction, log10 mol per kg of dry leaf of leaf mass per area `Physics::lma_ref` per s at `t_cat` (at a moisture need of 1)
 pub const LIGHT: usize = 0;
 /// The share of its living cover its leaves are in full leaf (`Cover::in_leaf` 1)
 pub const LEAF: usize = 1;
@@ -150,11 +150,21 @@ pub fn leaf_limit(ph: &crate::Physics, melt: f64, g: &[f32; NG]) -> f64 {
     frost + (1.0 - hardy) * (melt - ph.leaf_thin_k - frost).max(0.0)
 }
 
-/// How long a leaf of a kind of genes `g` lives, years: `Physics::leaf_life` at the leaf mass per area `leaf_life_lma`,
+/// The light capacity of a kg of living cover of a kind of genes `g` in full leaf, mol/s at `t_cat` (at a moisture need of
+/// 1). The light reaction sits in the leaf: the gene (`LIGHT`) is the capacity of a kg of dry leaf of leaf mass per area
+/// `Physics::lma_ref`, and it falls with a power `leaf_capacity_exp` of the thickness (Reich and others 1997; Wright and
+/// others 2004). A kg of living cover holds the share φ (`leaf_part`) of it as leaf, of which the share not liquid is
+/// dry (`WET_TISSUE`). The one place a capacity is worked out: the light reaction and the upkeep of its capacity read it
+/// (`Dna::light`).
+pub fn capacity(ph: &crate::Physics, g: &[f32; NG]) -> f64 {
+    dec(g[LIGHT]) * leaf_part(g) * (1.0 - crate::life::WET_TISSUE) * (dec(g[LMA]) / ph.lma_ref).powf(-ph.leaf_capacity_exp)
+}
+
+/// How long a leaf of a kind of genes `g` lives, years: `Physics::leaf_life` at the leaf mass per area `lma_ref`,
 /// rising as a power `leaf_life_slope` of its leaf mass per area (`LMA`): a thicker leaf costs more to build and lasts
 /// longer (Kikuzawa 1991; Wright and others 2004).
 pub fn leaf_life(ph: &crate::Physics, g: &[f32; NG]) -> f64 {
-    ph.leaf_life * (dec(g[LMA]) / ph.leaf_life_lma).powf(ph.leaf_life_slope)
+    ph.leaf_life * (dec(g[LMA]) / ph.lma_ref).powf(ph.leaf_life_slope)
 }
 
 /// How far apart two gene vectors are, in units of likeness: the largest gap of a gene over its unit (`UNIT`). An off

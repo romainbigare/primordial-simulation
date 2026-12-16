@@ -18,11 +18,15 @@ pub const MILD_HARDY: f32 = 250.0;
 pub fn mild_kind(row: usize) -> [f32; pcore::cover::NG] {
     let mut g = crate::life::KINDS[row].genes;
     g[pcore::cover::FROST] = g[pcore::cover::FROST].min(MILD_HARDY);
-    // Thicker leaves of the same capture area per kg: a larger share of the living cover is leaf (at most `RANGE`'s).
+    // Thicker leaves of the same capture area per kg: a larger share of the living cover is leaf (at most `RANGE`'s), and
+    // of the same capacity per kg of living cover: a leaf holds less of it per kg the thicker it is (`cover::capacity`).
     let thick = pcore::Physics::default().lma_hard.log10() as f32;
     if g[pcore::cover::LMA] < thick {
-        let share = g[pcore::cover::LEAF] * 10f32.powf(thick - g[pcore::cover::LMA]);
-        (g[pcore::cover::LMA], g[pcore::cover::LEAF]) = (thick, share.min(pcore::cover::RANGE[pcore::cover::LEAF].2));
+        let (leaf, lma) = (g[pcore::cover::LEAF], g[pcore::cover::LMA]);
+        let share = (leaf * 10f32.powf(thick - lma)).min(pcore::cover::RANGE[pcore::cover::LEAF].2);
+        let exp = pcore::Physics::default().leaf_capacity_exp as f32;
+        g[pcore::cover::LIGHT] += (leaf / share).log10() + exp * (thick - lma);
+        (g[pcore::cover::LMA], g[pcore::cover::LEAF]) = (thick, share);
     }
     g
 }

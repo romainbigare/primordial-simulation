@@ -1,6 +1,6 @@
 //! Cover under the liquid and in dry or frozen seasons.
 
-use crate::support::{start, TREE, TREE_ROW};
+use crate::support::{start, tree_genes, TREE_ROW};
 use pcore::cover::{self};
 use worldgen::testkit::{self};
 
@@ -17,7 +17,8 @@ const GOOD: usize = 9;
 #[test]
 fn a_stand_drops_its_leaves_for_a_long_dry_season_but_not_for_a_frozen_one() {
     let (mut w, i) = start();
-    assert!(pcore::cover::place(&mut w, i, 0, TREE.genes, TREE_ROW as u32, 2.0));
+    let genes = tree_genes(&w);
+    assert!(pcore::cover::place(&mut w, i, 0, genes, TREE_ROW as u32, 2.0));
     let p = cover::Parts::of(&w.chem).expect("cover parts");
     let (mm, area) = (p.mm(&w.chem), cover::ground(&w, i));
     let (sun, month) = (200.0, w.cfg.calendar().month as f64);

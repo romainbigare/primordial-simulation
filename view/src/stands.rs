@@ -4,7 +4,7 @@
 //! `cover::stem`: the buckling limit, McMahon 1973), and the crown from its share of the ground. The page only draws what they give.
 
 use crate::layout::words;
-use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, LIGHT, MOIST, NP, SEED, STORE, WALLS};
+use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, MOIST, NP, SEED, STORE, WALLS};
 use pcore::{edit, Physics, World};
 use tape::per_land;
 
@@ -158,7 +158,7 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         (KindWord::crown, p.crown),
         (KindWord::wood, c.walls(ph, mm, x) / built.max(1e-300)),
         (KindWord::leaf, area),
-        (KindWord::pigment, gene(LIGHT) + gene(MOIST) - area),
+        (KindWord::pigment, cover::capacity(ph, &genes).log10() + gene(MOIST) - area),
         (KindWord::moist, gene(MOIST)),
         (KindWord::frost, gene(FROST)),
         (KindWord::fuel, c.mol[x][FUEL] * mm[FUEL] / reserve.max(1e-300)),

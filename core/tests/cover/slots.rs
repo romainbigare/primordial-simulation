@@ -1,6 +1,6 @@
 //! Slots of cover what takers and seeds do to them and how stands thin.
 
-use crate::support::{genes, shown, start, TREE, TREE_ROW};
+use crate::support::{genes, shown, start, tree_genes, TREE, TREE_ROW};
 use pcore::contract::{self, Layer};
 use pcore::cover::{self, FROST};
 use pcore::life::{Parts, BROKEN, FUEL, MATTER, WALL};
@@ -150,7 +150,8 @@ fn a_new_kind_enters_a_full_cell() {
 fn a_stand_never_passes_the_thinning_law_as_it_grows_tall() {
     let (mut w, i) = start();
     let books = Books::now(&w);
-    assert!(pcore::cover::place(&mut w, i, 0, TREE.genes, TREE_ROW as u32, 0.001));
+    let genes = tree_genes(&w);
+    assert!(pcore::cover::place(&mut w, i, 0, genes, TREE_ROW as u32, 0.001));
     let p = cover::Parts::of(&w.chem).expect("cover parts");
     let (mm, area, rho) = (p.mm(&w.chem), w.mesh.cells().area()[i], w.chem.subs[p.sub[cover::WALL]].density[0]);
     let stand = |w: &pcore::World| {

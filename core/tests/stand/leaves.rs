@@ -37,7 +37,7 @@ fn through_a_cold_month(w: &World, i: usize, lma: f64) -> ([f64; 2], [f64; 2], f
 /// stand of hard leaves (`lma_hard`), as hardy as its plants, keeps its leaves.
 #[test]
 fn a_cold_night_kills_thin_leaves_and_spares_hard_ones() {
-    let (mut w, i) = grown(TREE_ROW, 5.0, 8);
+    let (w, i) = grown(TREE_ROW, 5.0, 8);
     let ph = &w.cfg.phys;
     let (thin, hard) = (through_a_cold_month(&w, i, ph.lma_thin), through_a_cold_month(&w, i, ph.lma_hard));
     println!("leaf m2, plants, frozen kg: thin {thin:?}, hard {hard:?}");

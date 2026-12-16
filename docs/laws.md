@@ -1295,7 +1295,10 @@ the mean by plants there. Seeds take hold on each as a plant gains there; what a
 plants die back where roots fail. Ground that turns saturated or drains takes its plants. A slot's strip share is at
 most the strips' share of the land.
 
-**The light reaction** (reaction 0, `grow::light`): stores `light_yield` of the light caught, at most 10^`LIGHT` ×
+**The light reaction** (reaction 0, `grow::light`) sits in the leaf: the gene `LIGHT` is the capacity of a kg of dry leaf of leaf
+mass per area `lma_ref`, and per kg it falls as (`LMA` / `lma_ref`)^−`leaf_capacity_exp` (Reich and others 1997; Wright and
+others 2004), so a thin leaf is stronger per kg and a kg of living cover holds the share φ of it (`cover::capacity`; the
+upkeep of the capacity follows it onto the leaves). It stores `light_yield` of the light caught, at most `cover::capacity` ×
 10^`MOIST` mol per kg of living cover per s × its pace (k e^(−Ea/T) over its value at `t_cat`) × activity, all times
 (x − `gas_floor`) / (x + 2 `gas_floor`) over its value at `gas_ref`, x the air's share of its gas (`Physics::gas_factor`;
 Farquhar, von Caemmerer and Berry 1980): the cover cannot strip the air below the floor. All slots are cut together to
@@ -1318,7 +1321,7 @@ Macherel 2009). A day:
   factor 1 − `c_repair` + `c_repair` 2^`REPAIR` (`Physics::repair`). A bare slot's rest pays its basal upkeep;
 - `c_leaf` per m² of capture area, times the repair factor;
 - leaves built anew: the mass of its leaves (`Cover::leaf_mass`) renewed as often a year as they live, 1 / `cover::leaf_life`
-  = 1 / (`leaf_life` × (`LMA` / `leaf_life_lma`)^`leaf_life_slope`) years (Kikuzawa 1991; Wright and others 2004), at
+  = 1 / (`leaf_life` × (`LMA` / `lma_ref`)^`leaf_life_slope`) years (Kikuzawa 1991; Wright and others 2004), at
   `Parts::living_cost`, as the fine roots are (`upkeep::built_anew`). A leaf's thickness sets both its cost and its life: a
   thick leaf holds less area per kg, lasts longer and costs more to build; a bare slot pays none. This keep is in the
   leaves' keep of "Season and shedding" (`keep_per_kg`);

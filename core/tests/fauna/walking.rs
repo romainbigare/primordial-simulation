@@ -95,7 +95,7 @@ fn faith_keeps_members_in_their_range() {
 #[test]
 fn a_walker_takes_its_crowd_along() {
     let sent = |crowd: f32| {
-        let mut w = testkit::living(8, 12);
+        let mut w = testkit::living(8, 13);
         let i = testkit::mild_land(&w);
         let mut genes = TAKER_KINDS[3].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (0.0, crowd, 0.0, 0.0);

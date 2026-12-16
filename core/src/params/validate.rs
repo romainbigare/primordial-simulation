@@ -180,10 +180,10 @@ impl Config {
             )
         })?;
         // A leaf's life runs as a power of its leaf mass per area (`cover::leaf_life`).
-        require(p.leaf_life > 0.0 && p.leaf_life_lma > 0.0 && p.leaf_life_slope > 0.0, || {
+        require(p.leaf_life > 0.0 && p.lma_ref > 0.0 && p.leaf_life_slope > 0.0 && p.leaf_capacity_exp >= 0.0, || {
             format!(
-                "leaf_life ({}), leaf_life_lma ({}) and leaf_life_slope ({}) must be above 0",
-                p.leaf_life, p.leaf_life_lma, p.leaf_life_slope
+                "leaf_life ({}), lma_ref ({}) and leaf_life_slope ({}) must be above 0 and leaf_capacity_exp ({}) not below",
+                p.leaf_life, p.lma_ref, p.leaf_life_slope, p.leaf_capacity_exp
             )
         })?;
         // Hardening lowers a lethal limit, never raises it.
