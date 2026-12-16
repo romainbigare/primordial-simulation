@@ -165,6 +165,8 @@ const PLATE_GUTTER = 1;
 const PLATE_CELLS_ACROSS = 256;
 // The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
 const PLATE_CELL_TEXELS = 8;
+// The texels across one cell of the noise the leaves fall by (shaders/fall_noise.wgsl, plate-compose.ts): the noise is read between them.
+const FALL_NOISE_CELL = 4;
 // The texels across one row of the snow ramp: the colours of snow by its light and of bare crowns by their light (lib/season.wgsl, plate-compose.ts).
 const SNOW_RAMP = 256;
 // The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).

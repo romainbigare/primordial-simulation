@@ -11,7 +11,8 @@ import type { Grid } from './plate-grid';
 import type { Screen } from './plate-choice';
 import { type DrawCell, type Field } from './plate-focus';
 import { half } from './canopy';
-import { BIND, PLATE_CELLS_ACROSS, PLATE_CELL_TEXELS, SNOW_RAMP } from './layout';
+import { BIND, FALL_NOISE_CELL, PLATE_CELLS_ACROSS, PLATE_CELL_TEXELS, SNOW_RAMP } from './layout';
+import { NOISE_SIDE } from './gpu-noise';
 import { BARE_RGB } from './style';
 
 /** What the cells' places are worked out from: the ground's tiles' shape and the map (a `Grid` serves). */
@@ -22,6 +23,9 @@ const CELL_FLOATS = 4 * PLATE_CELL_TEXELS;
 
 /** What a draw shows (a composition): the cells, and the field whose lattice gives their pixels' levels. */
 export interface Composition { cells: DrawCell[]; field: Field }
+
+/** The texels across the fall noise's texture (shaders/fall_noise.wgsl): `FALL_NOISE_CELL` texels for each cell of the noise's period. */
+const FALL_NOISE_SIDE = NOISE_SIDE * FALL_NOISE_CELL;
 
 /** A data texture of cells, and the floats it is written from. */
 interface Cells { texture: Texture; floats: Float32Array; rows: number }
@@ -34,8 +38,8 @@ export class PlateCompose {
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   /** The lattice of the focus field as the card holds it (levels less the depth shown, 16-bit floats), its bits, and the stamp of the lattice they are of. */
   private lattice: { texture: Texture; bits: Uint16Array; stamp: number } | null = null;
-  /** The snow ramp (shaders/snow_ramp.wgsl) and whether it is drawn: the colours of snow and of bare crowns by their light, which the compose looks up. */
-  private snowRamp: { texture: Texture; drawn: boolean } | null = null;
+  /** The textures the compose looks up that a program draws once (`bake`), by that program's name. */
+  private readonly baked = new Map<string, { texture: Texture; drawn: boolean }>();
 
   /** `placing` says where a plate lies in squares (it changes with the world). */
   constructor(public placing: Placing) {}
@@ -47,7 +51,8 @@ export class PlateCompose {
     const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
-    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.ramp(gpu);
+    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 2, { [BIND.season]: new Uniforms(3).vec4(0, 0, 0, 0).vec4(...BARE_RGB, 0).vec4(0, 0, 0, 0).buffer });
+    d.binds[BIND.fallNoise] = this.bake(gpu, 'fall_noise', FALL_NOISE_SIDE, FALL_NOISE_SIDE, {}); d.binds[BIND.fallSampler] = 'tile';
     Object.assign(d.binds, season);
     this.bindField(gpu, view.field, d);
     const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
@@ -55,16 +60,17 @@ export class PlateCompose {
     p.end();
   }
 
-  /** The snow ramp, drawn once the program that draws it is made (until then it is empty, and so is the programs' first frame). */
-  private ramp(gpu: Gpu): Texture {
-    const r = this.snowRamp ??= { texture: gpu.texture('snow ramp', SNOW_RAMP + 1, 2, 'rgba8unorm', 1, 1, true), drawn: false };
-    if (!r.drawn && !notMade(gpu, ['snow_ramp']).length) {
-      const p = gpu.pass(r.texture, [0, 0, 0, 1]);
-      p.draw('snow_ramp', { rect: [0, 0, SNOW_RAMP + 1, 2], binds: { [BIND.season]: new Uniforms(3).vec4(0, 0, 0, 0).vec4(...BARE_RGB, 0).vec4(0, 0, 0, 0).buffer } }, false);
+  /** The texture of `w` x `h` texels that program `name` draws once, once it is made (until then it is empty, and so is the programs' first frame). */
+  private bake(gpu: Gpu, name: string, w: number, h: number, binds: Draw['binds']): Texture {
+    const b = this.baked.get(name) ?? { texture: gpu.texture(name, w, h, 'rgba8unorm', 1, 1, true), drawn: false };
+    this.baked.set(name, b);
+    if (!b.drawn && !notMade(gpu, [name]).length) {
+      const p = gpu.pass(b.texture, [0, 0, 0, 1]);
+      p.draw(name, { rect: [0, 0, w, h], binds }, false);
       p.end();
-      r.drawn = true;
+      b.drawn = true;
     }
-    return r.texture;
+    return b.texture;
   }
 
   /** The trees' depth of the cells: each pixel holds the bytes of the nearest texel of its cell's fine source in `trees`, the plates' array
@@ -93,6 +99,8 @@ export class PlateCompose {
     for (const c of [this.colourCells, this.depthCells]) if (c) gpu.drop(c.texture);
     if (this.depth) gpu.drop(this.depth);
     if (this.lattice) gpu.drop(this.lattice.texture);
+    for (const b of this.baked.values()) gpu.drop(b.texture);
+    this.baked.clear();
     this.colourCells = this.depthCells = this.depth = this.lattice = null;
   }
 

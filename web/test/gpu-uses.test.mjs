@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { plain } from './kit.mjs';
 
 const U = new Function(`${plain('gpu-uses')}\nreturn { USES, checkDraw, usesOf };`)();
-const { PlateCompose } = new Function('openSea', 'squaresOf', 'half', 'notMade', 'Uniforms', 'BARE_RGB', `${['layout', 'plate-compose'].map(plain).join('\n')}\nreturn { PlateCompose };`)(() => [0, 0, 0], () => 1, v => v, () => [], class { vec4() { return this; } get buffer() { return new ArrayBuffer(48); } }, [0, 0, 0]);
+const { PlateCompose } = new Function('openSea', 'squaresOf', 'half', 'notMade', 'Uniforms', 'BARE_RGB', `${['layout', 'gpu-noise', 'plate-compose'].map(plain).join('\n')}\nreturn { PlateCompose };`)(() => [0, 0, 0], () => 1, v => v, () => [], class { vec4() { return this; } get buffer() { return new ArrayBuffer(48); } }, [0, 0, 0]);
 const { LivePass } = new Function(`${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { LivePass };`)();
 
 /** A card that draws nothing and checks each draw as the renderer does. */

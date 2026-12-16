@@ -13,7 +13,7 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 74] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 75] = [
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
     ("ROLL_OCTAVES", "The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Whole(4)),
     ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(5)),
@@ -117,6 +117,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 74] = [
     ),
     ("PLATE_CELLS_ACROSS", "The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(256)),
     ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(8)),
+    ("FALL_NOISE_CELL", "The texels across one cell of the noise the leaves fall by (shaders/fall_noise.wgsl, plate-compose.ts): the noise is read between them.", Number::Whole(4)),
     ("SNOW_RAMP", "The texels across one row of the snow ramp: the colours of snow by its light and of bare crowns by their light (lib/season.wgsl, plate-compose.ts).", Number::Whole(256)),
     ("FIELD_SUB", "The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).", Number::Whole(FIELD_SUB)),
     ("PLATE_CHAIN", "The plates a cell names for its pixels to read, one for each whole depth its levels span: its corners differ by at most `FIELD_SUB` levels, so from the floor of the least to the ceiling of the most are `FIELD_SUB` + 2 (lib/plate_cells.wgsl, plate-focus.ts).", Number::Whole(FIELD_SUB + 2)),

@@ -731,7 +731,7 @@ looked up in the snow ramp, a small texture drawn once by `snow_ramp.wgsl` from 
 change of its kinds' colour, as much as it is lit against that colour (a leaf of the kind's colour becomes the new
 colour, lit as it was); it holds snow as its kinds hold it; snow deeper than its kinds' height buries it. Leaves
 that fell since the version was drawn leave at the compose: each texel falls at a share of the loss of its own, a smooth
-noise of the place at the scale of a plant's own sprays (`SPRAYS` across a crown `CROWN_M` wide), so as many fall as were lost, in
+noise of the place at the scale of a plant's own sprays (`SPRAYS` across a crown `CROWN_M` wide; one period of the noise drawn once by `fall_noise.wgsl` and read between its texels), so as many fall as were lost, in
 clumps, not texel by texel, and where the sprays are finer than a texel the loss is a share; the plate holds no ground under a
 crown, so where the leaves fell the compose shows the snow where it lies (the cells' share on ground of their mean line), else the
 dormant brown (`style.ts` `BARE_RGB`), lit as the leaf was, and over it the crown's bare twigs (`TWIN_COVER` of it, as the bare

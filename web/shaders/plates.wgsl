@@ -25,6 +25,9 @@
 @group(0) @binding(8) var<uniform> season: SeasonShown;
 // The snow ramp (snow_ramp.wgsl, lib/season.wgsl): the colour of snow by its light and of bare crowns by theirs, looked up where they were worked out for each pixel.
 @group(0) @binding(9) var snow_ramp: texture_2d<f32>;
+// The noise the leaves fall by (fall_noise.wgsl): the noise of stream `LEAF_FALL_STREAM`, 0..1, over its period `NOISE_SIDE` cells, read between its texels and repeated.
+@group(0) @binding(10) var fall_noise: texture_2d<f32>;
+@group(0) @binding(11) var fall_sampler: sampler;
 
 // The width the snow's edge is eased over on the plate of chain entry `i` of the cell: over the patches its texels do not show (ragged.wgsl `meet_spread`, `SNOW_THIN`). It is the
 // same for every pixel of the cell, so it is worked out for the cell's corners and not for each pixel.
@@ -45,7 +48,7 @@ fn level_edge(v: PlateCell, i: i32) -> f32 {
 const CROWN_SNOW = 0.8; const SNOW_LIT = vec2f(0.5, 1.2);
 // The width of a crown's sprays of falling leaves as a plate shows them, m: `SPRAYS` across a crown of this width (models.wgsl `model_plant`).
 const CROWN_M = 6.0;
-const LEAF_FALL_STREAM = 490; const LEAF_FALL_SPREAD = 0.1;
+const LEAF_FALL_SPREAD = 0.1;
 
 // The season at the point `q` (squares from the map's corner): what the page's texture holds, blended between the squares' centres, as the map's other fields are,
 // and the snow's line the share draws (`snow_line`) and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it, not once for each level.
@@ -64,7 +67,7 @@ fn season_now(q: vec2f) -> SeasonNow {
 // own (stream `LEAF_FALL_STREAM`), each place from its own share of the loss, over `LEAF_FALL_SPREAD` more of it, so about as many fall as the kinds lost, in clumps, none
 // at once in a frame, none with no loss and all with all lost. Where the sprays are finer than the texel (`e` m) they average out: the share lost is the loss.
 fn fallen(keep: f32, at: vec2f, e: f32) -> f32 {
-  let share = 0.5 + 0.5 * noise(at * (SPRAYS / CROWN_M), LEAF_FALL_STREAM).x;
+  let share = textureSampleLevel(fall_noise, fall_sampler, at * (SPRAYS / CROWN_M) / f32(NOISE_SIDE), 0.0).r;
   let clumped = clamp(((1.0 - keep) * (1.0 + LEAF_FALL_SPREAD) - share) / LEAF_FALL_SPREAD, 0.0, 1.0);
   return mix(clumped, 1.0 - keep, smoothstep(0.5 * CROWN_M / SPRAYS, 2.0 * CROWN_M / SPRAYS, e));
 }

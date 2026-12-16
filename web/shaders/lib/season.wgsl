@@ -41,6 +41,9 @@ const SNOW = vec3f(0.90, 0.92, 0.95);
 // (`SNOW`) cool in the shade and warm in the light (style.wgsl `relief_tint`), in the style (`painted`).
 fn snow_seen(light: f32) -> vec3f { return painted(srgb(relief_tint(SNOW, light))); }
 
+// The stream of the noise the leaves fall by (plates.wgsl `fallen`, fall_noise.wgsl).
+const LEAF_FALL_STREAM = 490;
+
 // The season's bindings of the compose and of the ramp (web/src/season.ts `Season.binds`): whether the season is laid (1) or not (0: a tape's map, which lays its own snow;
 // no month is published yet), the map's squares across and down, and a square's side, m; the dormant brown a crown shows where its leaves fell and no snow lies (linear,
 // web/src/style.ts `BARE_RGB`); and whether the map is a globe (1: it repeats east and west).
