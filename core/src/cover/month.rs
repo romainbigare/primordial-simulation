@@ -8,11 +8,12 @@ use serde::{Deserialize, Serialize};
 
 /// What a slot of cover ran at in its cell's month, as the law used it, for the tape (`Counters::ran_month`; no law
 /// reads it): its activity (`cover::activity` of its footing, under the liquid full), the share of it frozen
-/// (`cover::frozen`), and the share of its ground under the liquid (`Footing::wet`).
+/// (`cover::frozen`), the share of its leaves it lost to the cold and the season, and the share of its ground under the liquid (`Footing::wet`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ran {
     pub act: f32,
     pub frozen: f32,
+    pub fell: f32,
     pub wet: f32,
 }
 

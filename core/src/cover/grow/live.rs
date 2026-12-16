@@ -177,7 +177,7 @@ fn close_month(
 pub(super) fn ran(s: &[Slot; SLOTS], order: &[usize], (i, roots): (usize, f64), counts: &mut Counters) {
     let mut out = crate::cover::CellRan { roots: roots as f32, ..Default::default() };
     for &q in order {
-        out.slots[q] = crate::cover::Ran { act: s[q].act as f32, frozen: s[q].frozen as f32, wet: s[q].wet as f32 };
+        out.slots[q] = crate::cover::Ran { act: s[q].act as f32, frozen: s[q].frozen as f32, fell: s[q].fell as f32, wet: s[q].wet as f32 };
     }
     counts.ran.push((i as u32, out));
 }

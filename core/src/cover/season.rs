@@ -6,14 +6,17 @@ use super::budget::SHED;
 use super::grow::{Books, Slot};
 use super::upkeep::{keep_per_kg, upkeep};
 use super::{Cover, Parts, FUEL, NP, SLOTS, SOFT, WALL};
-use crate::life::SPENT;
+use crate::life::{PHASE, SPENT};
 use crate::{Counters, World};
 
 /// Each slot of cover `c` in `order` over `dt` at `t` K, its fine roots leaving it 1 − `Slot::roots` of what a leaf gains: it is in
 /// season while what its top leaves gain, less its fine roots, pays what a kg of leaf and the walls that feed it cost to
-/// keep for the month (`keep_per_kg`). Out of season it drops first, before it pays the month's upkeep, the leaves it
+/// keep for the month (`keep_per_kg`) and the share `f` of a kg's building that this month's coldest night freezes
+/// (`leaf_limit`), `f` times `rebuild`. Out of season it drops first, before it pays the month's upkeep, the leaves it
 /// would cost more to keep through the months it expects without gain (`Cover::idle`) than to build anew, and those its
-/// fuel could not keep through them (`shed`). It pays its upkeep (`upkeep`), what it lost counted in `counts`; in season
+/// fuel could not keep through them (`shed`). Of the leaves left the share its leaves' frost limit freezes beyond what
+/// its plants' limit takes of them with the plants in `upkeep` dies of the night (`PHASE`), shed as the others are,
+/// each leaf once. It pays its upkeep (`upkeep`), what it lost counted in `counts`; in season
 /// a layer whose one more kg would not pay its keep at the bottom of its layer (of its slot `s`) lies in its own shade
 /// and is shed; its balance over about a year moves by what it stored (`stored`) less its upkeep. Its top and its depth
 /// are its crown's in the canopy (`Slot::layer`), whatever slots share that crown, so a stand cut into slots keeps its
@@ -30,27 +33,38 @@ pub(super) fn pay(
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let (mm, rho) = (p.mm(chem), chem.subs[p.sub[WALL]].density[0]);
     let (year, rebuild) = (w.cfg.months_per_year as f32, p.living_cost(chem, ph));
+    let melt = chem.subs[p.liquid].melt;
     // The months its kinds expect without gain: those of the last year its ground held nothing for roots (`Cover::idle`).
     let months = c.idle as f64 * w.cfg.months_per_year as f64;
     let (mut pays, mut season) = ([false; SLOTS], [false; SLOTS]);
     for &x in order {
         let keep = keep_per_kg(w, c, p, x, (&s[x], dt));
         let net = (1.0 - s[x].roots).max(f64::MIN_POSITIVE);
-        season[x] = s[x].gain * net * s[x].layer.exp() > keep;
+        s[x].frozen = super::frozen(ph, melt, s[x].dna.frost, t);
+        let (leaf, night) = (s[x].leaf, super::frozen(ph, melt, super::leaf_limit(ph, melt, &c.genes[x]), t));
+        season[x] = s[x].gain * net * s[x].layer.exp() > keep + night * rebuild;
         if !season[x] {
             // What its fuel can pay: keeping a kg through the months it expects, this one at least.
             let fuel = c.mol[x][FUEL].max(0.0) * e[FUEL] / (s[x].living * keep * months.max(1.0)).max(f64::MIN_POSITIVE);
             let shed = shed(c, (ph, &mm), x, &s[x], (floor(keep, (keep, rebuild), Some(months)) / net, fuel));
-            shed_to(ph, c, (x, rho), (b, counts), (p, &mm, e), shed);
+            shed_to(ph, c, (x, rho), (b, counts), (p, &mm, e), (shed, SPENT));
             s[x] = after_shed(ph, c, (&mm, rho), x, s[x]);
         }
-        let (lost, cost) = upkeep(w, c, p, x, &mut s[x], (t, dt), b);
+        // Of the leaves of the plants that survive: the share left of the leaves' frozen share after the plants' own.
+        let bare = (night - s[x].frozen) / (1.0 - s[x].frozen).max(f64::MIN_POSITIVE);
+        if bare > 0.0 {
+            let shed = shed(c, (ph, &mm), x, &s[x], (0.0, 1.0 - bare));
+            shed_to(ph, c, (x, rho), (b, counts), (p, &mm, e), (shed, PHASE));
+            s[x] = after_shed(ph, c, (&mm, rho), x, s[x]);
+        }
+        s[x].fell = if leaf > 0.0 { 1.0 - s[x].leaf / leaf } else { 0.0 };
+        let (lost, cost) = upkeep(w, c, p, x, &mut s[x], dt, b);
         counts.cover_lost.iter_mut().zip(lost).for_each(|(a, l)| *a += l);
         pays[x] = s[x].gain * net > keep;
         c.full[x] = !pays[x];
         if !pays[x] && season[x] {
             let shed = shed(c, (ph, &mm), x, &s[x], (floor(keep, (keep, rebuild), None) / net, 1.0));
-            shed_to(ph, c, (x, rho), (b, counts), (p, &mm, e), shed);
+            shed_to(ph, c, (x, rho), (b, counts), (p, &mm, e), (shed, SPENT));
         }
         // Its balance over about a year: what it stored less its upkeep, per kg.
         c.net[x] += (((stored[x] - cost) / s[x].built) as f32 - c.net[x]) / year;
@@ -59,8 +73,7 @@ pub(super) fn pay(
 }
 
 /// What slot `x` of cover `c` shed, `shed` mol of each part of its soft tissue (`life::SOFT`) and of the walls of its
-/// leaves (`Cover::leaf_walls`), is counted as spent
-/// (`SPENT`). Where its plants stand no taller than `surface_m` (its walls of density `rho`) the dead leaves stay
+/// leaves (`Cover::leaf_walls`), is counted as lost to `cause` (`SPENT` or `PHASE`). Where its plants stand no taller than `surface_m` (its walls of density `rho`) the dead leaves stay
 /// standing on them, cured, among the cover's own (`Cover::cured`), as the dead leaves of herbs stay on their stems
 /// through a dry season; the leaves of taller plants fall at once to its remains, booked (`SHED`).
 fn shed_to(
@@ -69,9 +82,9 @@ fn shed_to(
     (x, rho): (usize, f64),
     (b, counts): (&mut Books, &mut Counters),
     (p, mm, e): (&Parts, &[f64; NP], &[f64; NP]),
-    shed: [f64; NP],
+    (shed, cause): ([f64; NP], u8),
 ) {
-    counts.cover_lost[SPENT as usize] += SOFT.iter().chain(&[WALL]).map(|&q| shed[q] * mm[q]).sum::<f64>();
+    counts.cover_lost[cause as usize] += SOFT.iter().chain(&[WALL]).map(|&q| shed[q] * mm[q]).sum::<f64>();
     let stands = c.height(ph, mm, rho, x) <= ph.surface_m;
     for q in SOFT.into_iter().chain([WALL]) {
         if stands {

@@ -28,15 +28,15 @@ export const TABLE_ROW = { z: 0, t: 1, cools: 2, ice: 3, top: 4, low: 5, stands:
 /** The words of the record `TABLE_ROW`. */
 export const TABLE_ROW_WORDS = 11;
 /** The place of each word of the record `TABLE_KIND` (view/src/layout.rs), by name. */
-export const TABLE_KIND = { root: 0, kg: 1, stem: 2, perM2: 3, height: 4, width: 5, cover: 6, crown: 7, wood: 8, leaf: 9, pigment: 10, moist: 11, frost: 12, fuel: 13, act: 14, frozen: 15, seed: 16, rooted: 17, need: 18, walls: 19, slot: 20, patch: 21 } as const;
+export const TABLE_KIND = { root: 0, kg: 1, stem: 2, perM2: 3, height: 4, width: 5, cover: 6, crown: 7, wood: 8, leaf: 9, pigment: 10, moist: 11, frost: 12, fuel: 13, act: 14, frozen: 15, fell: 16, seed: 17, rooted: 18, need: 19, walls: 20, slot: 21, patch: 22 } as const;
 /** The words of the record `TABLE_KIND`. */
-export const TABLE_KIND_WORDS = 22;
+export const TABLE_KIND_WORDS = 23;
 /** The place of each word of the record `TABLE_GROUP` (view/src/layout.rs), by name. */
 export const TABLE_GROUP = { perM2: 0, height: 1, stem: 2, width: 3, bound: 4 } as const;
 /** The words of the record `TABLE_GROUP`. */
 export const TABLE_GROUP_WORDS = 5;
 /** The place of each word of the record `TABLE_TAIL` (view/src/layout.rs), by name. */
-export const TABLE_TAIL = { deep: 42, wet: 43, strips: 44, rest: 45 } as const;
+export const TABLE_TAIL = { deep: 43, wet: 44, strips: 45, rest: 46 } as const;
 /** The words of the record `TABLE_TAIL`. */
 export const TABLE_TAIL_WORDS = 4;
 /** The place of each word of the record `TABLE_PLACE` (view/src/layout.rs), by name. */

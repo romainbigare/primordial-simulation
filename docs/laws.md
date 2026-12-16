@@ -1323,13 +1323,23 @@ the month's coldest night (`Physics::coldest_night`): T less `night_depth` − `
 the key liquid's melting point, held at its deepest (26 K) below x = −26 K and at none where it would pass zero; the
 mean hides the nights and cold spells, which lie 10 to 26 K below it, deeper in a colder month (Prentice and others
 1992). A plant hardens as its season cools as far as its kind allows, so its range ends where the year's coldest night
-passes its gene (Levitt 1980; Sakai and Larcher 1987; Woodward 1987). Hardiness is paid every month (`c_firm`). Dead plants no taller than
+passes its gene (Levitt 1980; Sakai and Larcher 1987; Woodward 1987). Hardiness is paid every month (`c_firm`). The
+leaves freeze at their own limit (`cover::leaf_limit`), never below their plants' (`FROST`): a thin leaf has no
+hardiness of its own and freezes `leaf_thin_k` below the key liquid's melting point, a thick leaf hardens with its
+plant's stems and buds (Sakai and Larcher 1987; Larcher 2003). With LMA = 10^−`LEAF` kg/m², h = clamp((log10 LMA −
+log10 `lma_thin`) / (log10 `lma_hard` − log10 `lma_thin`), 0, 1) and the limit is `FROST` + (1 − h) × max(0, melt −
+`leaf_thin_k` − `FROST`). Each month the leaves' frozen share (`cover::frozen` at that limit) is lost; the plants that
+die take their leaves with them (above), so of the leaves of the plants that stay the share (leaf share − plant share)
+/ (1 − plant share) dies, shed as in "Season and shedding" and counted as frozen (`PHASE`); stems, fuel and plants stay.
+Dead plants no taller than
 `surface_m` stand as cured leaves (3c), their fuel to the ground. Large plants dead of all but wear add to `Cover::fell`.
 
 **Season and shedding** (`season::pay`, `shed`, `floor`). Through a crown the light falls as e^(−z), z the capture area
 above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gains its crown base's gain × e^(y − z).
 - **In season**: its top leaves' gain, less their fine roots' share, beats a kg of leaf's month of keep with the walls
-  that feed it (`upkeep::keep_per_kg`). Top leaves are the crown's top whatever slots share it.
+  that feed it (`upkeep::keep_per_kg`) and the share of a kg's building that the month's coldest night freezes
+  (leaves' frozen share × `Parts::living_cost`: a kg built into a frost loses its building). Top leaves are the crown's
+  top whatever slots share it. A slot whose nights kill its leaves is out of season, and builds none until a leaf pays.
 - **Full** (`Cover::full`): one more kg at its layer's bottom would not pay. It sheds the layers that do not pay (Monsi
   and Saeki 1953; Hirose 2005) and builds no more living cover.
 - **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year (`idle`: share of the
@@ -1337,6 +1347,9 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   the month's upkeep it keeps the layers whose loss over those months is less than building them anew
   (`Parts::living_cost`; Kikuzawa 1991), no more than its fuel keeps through them; the rest it drops as leaves. With no
   gain its layers are alike: all or none.
+- **Order in a month**: season test, then the out-of-season shed, then the leaves the night freezes (of what is left,
+  so a leaf is lost once), then the upkeep, in which the plants that freeze die whole. The share of its leaves a slot
+  lost to the cold and the season (capture area; `Ran::fell`) is the table word `fell` of the page's kinds.
 - Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`), with
   the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A leafless slot pays no upkeep, builds and exudes nothing; once a leaf would pay again
   (known from its `LEAF` gene) it builds leaves of its whole store.

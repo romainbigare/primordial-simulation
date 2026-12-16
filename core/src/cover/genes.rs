@@ -119,6 +119,19 @@ pub fn frozen(ph: &crate::Physics, melt: f64, frost: f64, t: f64) -> f64 {
     ph.frozen_below(frost, ph.coldest_night(t, melt))
 }
 
+/// The temperature below which the leaves of a kind of genes `g` freeze, K, where its key liquid melts at `melt` K. A
+/// thin leaf has no hardiness of its own: it freezes `Physics::leaf_thin_k` below the melting point, or at its plant's
+/// frost gene if the plant is more tender. A thick leaf hardens with its plant's stems and buds (Sakai and Larcher
+/// 1987; Larcher 2003): the leaf's hardiness rises with the log of its leaf mass per area (10^-`LEAF` kg/m²) from none
+/// at `Physics::lma_thin` to its plant's whole at `Physics::lma_hard` (the leaf economics spectrum, Wright and others
+/// 2004). It is never hardier than its plant.
+pub fn leaf_limit(ph: &crate::Physics, melt: f64, g: &[f32; NG]) -> f64 {
+    let (thin, hard) = (ph.lma_thin.log10(), ph.lma_hard.log10());
+    let hardy = ((-(g[LEAF] as f64) - thin) / (hard - thin)).clamp(0.0, 1.0);
+    let frost = g[FROST] as f64;
+    frost + (1.0 - hardy) * (melt - ph.leaf_thin_k - frost).max(0.0)
+}
+
 /// How far apart two gene vectors are, in units of likeness: the largest gap of a gene over its unit (`UNIT`). An off
 /// gene counts as its off level (`OFF`), where differences do nothing. Whether a kind's seeds join a stand of it.
 pub fn distance(a: &[f32; NG], b: &[f32; NG]) -> f32 {

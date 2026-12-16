@@ -10,7 +10,7 @@ use tape::per_land;
 
 words! {
     /// The numbers of a kind's row before its groups, by the names the page reads them under (`TABLE_KIND`, `row`).
-    KindWord { root, kg, stem, perM2, height, width, cover, crown, wood, leaf, pigment, moist, frost, fuel, act, frozen, seed, rooted, need, walls, slot, patch }
+    KindWord { root, kg, stem, perM2, height, width, cover, crown, wood, leaf, pigment, moist, frost, fuel, act, frozen, fell, seed, rooted, need, walls, slot, patch }
 }
 words! {
     /// The numbers of a group of plants in a kind's row (`TABLE_GROUP`).
@@ -109,7 +109,7 @@ struct Ground<'a> {
 /// closed a crown is; its walls' share; its capture
 /// area per kg of living cover, log10 m²/kg (`LEAF`); its light capacity per m² of capture area, log10 mol/m²/s (more
 /// pigment per area); its moisture gene (`MOIST`) and frost gene, K (`FROST`); its fuel over its reserve (`STORE`); its
-/// activity there and the share of it frozen in its cell's last month, as the law used them (`cover::Ran`; a slot that
+/// activity there, the share of it frozen and the share of its leaves (capture area) it lost to the cold and the season in its cell's last month, as the law used them (`cover::Ran`; a slot that
 /// has not run since it took hold, its `Cover::need` not found yet, is active and not frozen); the share of what it builds
 /// that goes to seeds (`SEED`); the share of the ground it stands on whose loose ground holds its plants (`Cover::rooted`, a share of the
 /// ground its cover lives on) and the loose ground their roots need, m (`Cover::need`; all of the land and 0 for a slot
@@ -163,6 +163,7 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         (KindWord::fuel, c.mol[x][FUEL] * mm[FUEL] / reserve.max(1e-300)),
         (KindWord::act, ran.act as f64),
         (KindWord::frozen, ran.frozen as f64),
+        (KindWord::fell, ran.fell as f64),
         (KindWord::seed, gene(SEED)),
         (KindWord::rooted, rooted),
         (KindWord::need, need as f64),

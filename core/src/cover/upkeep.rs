@@ -14,7 +14,7 @@ use crate::World;
 /// Slot `x` pays its upkeep over `dt` at `t` K by burning its fuel (its plants without the oxidising gas at the yield
 /// of their fuel without it, `FERMENT_YIELD`), then loses to its cell's remains the plants on its
 /// ground under the liquid past its roots' reach whose store is spent (`airless`, `DROWNED`), the share unpaid
-/// (`SPENT`), the share its wear gives (`AGE`) and the share frozen (`PHASE`, kept in `Slot::frozen`). Returns the kg
+/// (`SPENT`), the share its wear gives (`AGE`) and the share frozen (`PHASE`, `Slot::frozen`, set by `season::pay`). Returns the kg
 /// lost by cause, and the upkeep, J.
 pub(super) fn upkeep(
     w: &World,
@@ -22,7 +22,7 @@ pub(super) fn upkeep(
     p: &Parts,
     x: usize,
     s: &mut Slot,
-    (t, dt): (f64, f64),
+    dt: f64,
     b: &mut Books,
 ) -> ([f64; crate::life::DEATHS], f64) {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
@@ -67,7 +67,6 @@ pub(super) fn upkeep(
     // Members of a field wear out at the rate of living (Rubner 1908), a dormant one at least at `Physics::dormant` of
     // the active rate; where the month's coldest night falls below its frost gene, its frozen share dies (laws.md 3).
     let worn = active * s.act.max(ph.dormant) / (s.living * ph.e_life * s.dna.repair).max(1e-300);
-    s.frozen = super::frozen(ph, chem.subs[p.liquid].melt, s.dna.frost, t);
     let frozen = s.frozen;
     let drowned = airless(c, x, s, burnt / held_fuel.max(1e-300) / (FERMENT_YIELD * dear));
     let mut lost = [0.0; crate::life::DEATHS];

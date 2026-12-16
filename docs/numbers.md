@@ -113,6 +113,9 @@ law of its main burning from there.
 | `night_depth` | 21.9 K | depth of a month's coldest night below its mean, at a mean at the key liquid's melting point | the year's lowest temperature from its coldest month's mean, Tmin = 0.006 Tc² + 1.316 Tc − 21.9 °C (BIOME, Prentice and others 1992; it gives no frost where Tc passes about 15 °C, the bound of frost-free vegetation, Box 1981) | anchored |
 | `night_slope` | 0.316 | fall of that depth per K of the mean above the melting point | the same fit | anchored |
 | `night_curve` | 0.006 /K | further fall per K² from the melting point | the same fit | anchored |
+| `leaf_thin_k` | 5 K | how far below the key liquid's melting point a thin leaf freezes | summer-green leaves die at -2 to -8 °C (Sakai and Larcher 1987, from memory) | anchored, from memory |
+| `lma_thin` | 0.05 kg/m² | leaf mass per area at and below which a leaf has no hardiness of its own | a deciduous broadleaf's leaf mass per area is 0.03 to 0.08 kg/m² (Wright and others 2004, from memory) | anchored, from memory |
+| `lma_hard` | 0.2 kg/m² | leaf mass per area from which a leaf is as hardy as its plant | evergreen needles and hard leaves 0.15 to 0.4 kg/m², the thick end of the leaf economics spectrum (Wright and others 2004, from memory) | anchored, from memory |
 | `c_firm` | 20 K | K of frost tolerance below the key liquid's melting point that add the light capacity's upkeep again | none found: Zhen, Dhakal and Ungerer 2011 measured no fitness cost of acclimating in Arabidopsis (its fruit even rose), so it gives no cost per K | tuned, first guess |
 | `c_basal` | 4.22e4 J/(kg day) | basal upkeep of living tissue | Kleiber's resting rate less resting muscle, at `t_cat` (Kleiber 1947; Elia 1992); plants' maintenance breathing agrees (Penning de Vries 1975) | anchored |
 | `c_leaf` | 2e3 J/(m² day) | upkeep of capture area | run: so the starting plants pay their way; a leaf's own breathing is 20 times more | tuned |
