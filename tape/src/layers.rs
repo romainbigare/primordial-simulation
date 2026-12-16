@@ -214,7 +214,7 @@ impl<'a> Ctx<'a> {
             absorber: vec![],
             plants: per_m2(w, Cover::kg),
             wood: per_m2(w, |c, mm, x| c.walls(&w.cfg.phys, mm, x)),
-            leaf: per_m2(w, |c, mm, x| c.leaf(&w.cfg.phys, mm, x)),
+            leaf: per_m2(w, |c, mm, x| c.leaf(mm, x)),
             seeds: lying(w),
             grown,
             takers: pcore::fauna::per_km2(w),

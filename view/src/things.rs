@@ -47,7 +47,7 @@ fn cell(w: &World, i: usize, out: &mut Out) {
         for x in slots {
             out.u32(cover.root[x]);
             out.f32(cover.built(&mm, x) / area);
-            out.f32(cover.leaf(&w.cfg.phys, &mm, x) / area);
+            out.f32(cover.leaf(&mm, x) / area);
             cover.genes[x][..NG].iter().for_each(|&g| out.f32(g as f64));
             out.0.extend([cover.full[x] as u8, cover.patch[x], 0, 0]);
         }

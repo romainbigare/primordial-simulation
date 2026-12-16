@@ -1,9 +1,10 @@
 //! The cover of one ground cell, in slots, and the sums of its amounts.
 
 use super::{
-    dec, leaf_part, on, patches, soak, Lying, Parts, Patch, Seed, BURN_CURB, BURN_CURBS, CURBS, FUEL, GROUPS, LEAF, MATTER, NG, NO_ROOT,
+    leaf_area, leaf_part, on, patches, soak, Lying, Parts, Patch, Seed, BURN_CURB, BURN_CURBS, CURBS, FUEL, GROUPS, MATTER, NG, NO_ROOT,
     NP, PATCHES, SLOTS, SOFT, SPLIT_CURB, SPLIT_CURBS, WALL,
 };
+use crate::math::dec;
 use crate::{chem::Chemistry, mols::Mols};
 use serde::{Deserialize, Serialize};
 
@@ -161,7 +162,7 @@ impl Cover {
     /// as dense as that over its whole height.
     pub fn crown(&self, ph: &crate::Physics, mm: &[f64; NP], ground: f64, x: usize, top: f64) -> (f64, f64) {
         let held = ground * self.patch_share(x) * self.on(x).max(f32::MIN_POSITIVE as f64);
-        let depth = self.leaf(ph, mm, x) / held.max(1e-300) / ph.crown_density;
+        let depth = self.leaf(mm, x) / held.max(1e-300) / ph.crown_density;
         ((top - depth).max(0.0), top)
     }
     /// All the cover of slot `x`, kg (`all_kg`).
@@ -206,18 +207,18 @@ impl Cover {
     /// leaf the share φ (`leaf_part`) of it, so its full leaves weigh φ R / (1 − φ) and with the share `s` of them its
     /// living cover L = R + s φ R / (1 − φ); the capture area is that of the full leaves' share `s`, and it stands for
     /// `s` L / (1 − φ (1 − s)) kg: all of L in full leaf.
-    pub fn lit(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
-        let (s, part) = (self.in_leaf[x] as f64, leaf_part(ph, &self.genes[x]));
+    pub fn lit(&self, mm: &[f64; NP], x: usize) -> f64 {
+        let (s, part) = (self.in_leaf[x] as f64, leaf_part(&self.genes[x]));
         s * self.living(mm, x) / (1.0 - part * (1.0 - s))
     }
-    /// Its capture area, m²: its `LEAF` gene's per kg of the living cover it stands for (`lit`). The one place a capture
+    /// Its capture area, m²: its kind's per kg of the living cover it stands for (`lit`, `leaf_area`). The one place a capture
     /// area is worked out.
-    pub fn leaf(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
-        dec(self.genes[x][LEAF]) * self.lit(ph, mm, x)
+    pub fn leaf(&self, mm: &[f64; NP], x: usize) -> f64 {
+        leaf_area(&self.genes[x]) * self.lit(mm, x)
     }
     /// The mass of its leaves, kg of living cover: the share φ of what its capture area stands for (`lit`).
-    pub fn leaf_mass(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
-        leaf_part(ph, &self.genes[x]) * self.lit(ph, mm, x)
+    pub fn leaf_mass(&self, mm: &[f64; NP], x: usize) -> f64 {
+        leaf_part(&self.genes[x]) * self.lit(mm, x)
     }
     /// Slot `x` has built `added` kg of living cover that is all leaves, its leaves in full leaf weighing `full` kg: it holds
     /// that much more of its full leaves (all of them within `FULL_LEAF` of them).
@@ -227,8 +228,8 @@ impl Cover {
     }
     /// The mass its leaves have in full leaf, kg of living cover: φ L / (1 − φ (1 − s)), the weight by which slots join
     /// (`Cover::in_leaf`).
-    pub fn full_leaf_mass(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
-        let (s, part) = (self.in_leaf[x] as f64, leaf_part(ph, &self.genes[x]));
+    pub fn full_leaf_mass(&self, mm: &[f64; NP], x: usize) -> f64 {
+        let (s, part) = (self.in_leaf[x] as f64, leaf_part(&self.genes[x]));
         part * self.living(mm, x) / (1.0 - part * (1.0 - s))
     }
     /// The mol of substance `k` it holds with its seeds lying (0 for a substance it is not made of).

@@ -196,7 +196,7 @@ pub fn leaf_by_crown(w: &World, i: usize, cell: &Cell) -> Vec<(f64, (f64, f64))>
 pub fn leaf_in(w: &World, (i, cell): (usize, &Cell), crowns: &[(usize, (f64, f64))]) -> Vec<(f64, (f64, f64))> {
     let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
     let (mm, ground) = (p.mm(&w.chem), land(w, i));
-    crowns.iter().map(|&(x, span)| (cell.cover.leaf(&w.cfg.phys, &mm, x) / ground.max(1e-300), span)).collect()
+    crowns.iter().map(|&(x, span)| (cell.cover.leaf(&mm, x) / ground.max(1e-300), span)).collect()
 }
 
 /// The capture area per m² of land between the heights `band` m, over `floor` m (the snow lying), of the cover whose slots

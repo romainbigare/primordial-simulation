@@ -256,7 +256,7 @@ pub(super) fn merge_alike(c: &mut Cover, mm: &[f64; NP], (ph, n): (&Physics, usi
                 continue;
             }
             let (big, small) = if c.built(mm, z) > c.built(mm, a) { (z, a) } else { (a, z) };
-            join(c, (ph, mm), big, small);
+            join(c, mm, big, small);
         }
     }
 }
@@ -267,9 +267,9 @@ pub(super) fn merge_alike(c: &mut Cover, mm: &[f64; NP], (ph, n): (&Physics, usi
 /// liquid burnt and its share in the strips the mean by built cover, its line the lower of the two (the ground of both; the one set where the other
 /// is not, `UNSET`), its starting kind the
 /// heavier's; `small` is empty after.
-pub(super) fn join(c: &mut Cover, (ph, mm): (&Physics, &[f64; NP]), big: usize, small: usize) {
+pub(super) fn join(c: &mut Cover, mm: &[f64; NP], big: usize, small: usize) {
     let (wb, ws) = (c.built(mm, big), c.built(mm, small));
-    let leaves = ((c.in_leaf[big], c.full_leaf_mass(ph, mm, big)), (c.in_leaf[small], c.full_leaf_mass(ph, mm, small)));
+    let leaves = ((c.in_leaf[big], c.full_leaf_mass(mm, big)), (c.in_leaf[small], c.full_leaf_mass(mm, small)));
     let f = (ws / (wb + ws).max(1e-300)) as f32;
     let (gs, ms) = (c.genes[small], c.mol[small]);
     super::mix(&mut c.genes[big], &gs, f, c.root[big] == c.root[small]);

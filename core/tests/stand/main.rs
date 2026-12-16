@@ -2,6 +2,7 @@
 //! stand, so a cell whose slot is cut into alike pieces stands as the uncut cell does.
 
 mod leaf_pool;
+mod leaves;
 mod patches;
 mod slots;
 mod support;

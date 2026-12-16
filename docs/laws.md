@@ -1184,7 +1184,7 @@ temperature.
 **What a cell holds** (`Cover`): slots in arrays of `cover::SLOTS` (16). A cell of one patch uses its first
 `Config::variety`; a cell of more patches uses all, each patch at most `variety`. Per slot: the mol of five parts
 (`life::Parts`, from the chemistry's roles: fuel 5, body matter 10, walls 13, and the curbs 23 and 24,
-`Chemistry::curb`); 12 genes (`cover::LIGHT`, `LEAF`, `WALLS`, `STORE`, `FROST`, `MOIST`, `SEED`, `REPAIR`, `FIX`,
+`Chemistry::curb`); 13 genes (`cover::LIGHT`, `LEAF`, `LMA`, `WALLS`, `STORE`, `FROST`, `MOIST`, `SEED`, `REPAIR`, `FIX`,
 `GAS`, `SPLIT_CURBS`, `BURN_CURBS`; units `cover::GENES`, steps and ranges `cover::RANGE`); its starting kind (`root`);
 its plants by size group; its line and footing; `net`, `full`, `patch`, `fell`, `in_leaf`. Per cell: seeds lying (`Lying`), cured
 leaves (`cured`), patches (`Patch`), `idle`, heat `e`.
@@ -1198,12 +1198,12 @@ leaves (`cured`), patches (`Patch`), `idle`, heat `e`.
   no part of built or living cover. Walls pay no upkeep and do not wear, so capacity, capture area, upkeep, wear and
   fixing go by living cover (Ryan 1990). The cover's own burning does not read its curbs (Poulton 1990).
 - **A leaf of its own** (`Cover::in_leaf`, `Cover::lit`). A slot's living cover is its rest (living stem tissue, fine
-  roots' living tissue) and its leaves. In full leaf the leaves are the share φ = 10^`LEAF` × `leaf_lma` / (1 −
-  `WET_TISSUE`) of its living cover (`cover::leaf_part`; `leaf_lma`, the dry mass of a m² of leaf, `Physics::leaf_lma`),
-  no more than `LEAF_PART_MOST`. The slot holds the share s of its full leaves, `in_leaf`, 1 in full leaf and 0 bare:
-  its capture area is 10^`LEAF` × s L / (1 − φ (1 − s)) for its living cover L (`Cover::leaf`, the one place a
-  capture area is worked out), which is 10^`LEAF` L in full leaf. Its leaves weigh φ s L / (1 − φ (1 − s)) kg
-  (`Cover::leaf_mass`). Slots that join hold the mean of their s by the mass their leaves would have in full leaf
+  roots' living tissue) and its leaves, two genes: `LEAF`, the share φ of its living cover that its leaves are in full
+  leaf (0.05 to 0.9), and `LMA`, their dry mass per m² of leaf (log10 kg/m²; Wright and others 2004). In full leaf its
+  capture area is φ L (1 − `WET_TISSUE`) / LMA for its living cover L (`cover::leaf_area` per kg: derived, no gene). The
+  slot holds the share s of its full leaves, `in_leaf`, 1 in full leaf and 0 bare: its capture area is
+  `leaf_area` × s L / (1 − φ (1 − s)) (`Cover::leaf`, the one place a capture area is worked out), which is `leaf_area`
+  L in full leaf. Its leaves weigh φ s L / (1 − φ (1 − s)) kg (`Cover::leaf_mass`). Slots that join hold the mean of their s by the mass their leaves would have in full leaf
   (`joined_in_leaf`); seeds and new slots start in full leaf.
 - **Genes.** The fixing and curb genes are off at or below a level (`cover::OFF`, `cover::on`), and off genes are alike.
   `cover::distance` is the largest gap of a gene over its unit (`cover::UNIT`: its step, a decade for the curbs);
@@ -1263,7 +1263,7 @@ thinning again, alike slots merge (`stand::merge_alike`), empty slots go to the 
 (`grow::fall`); books close (`life::book`).
 
 **Light** (`canopy::shade`). The light caught since its last month per m² of capture area (`World::light`, already
-through the rings and the liquid over them, 1.4) falls on its capture area (10^`LEAF` m² per kg of the living cover its leaves stand for, `Cover::lit`) less
+through the rings and the liquid over them, 1.4) falls on its capture area (`cover::leaf_area` m² per kg of the living cover its leaves stand for, `Cover::lit`) less
 what its parts reflect (`Cover::reflectance`). It passes down the crowns by Beer's law, each slot's capture area spread
 evenly through its crown, the light at each height absorbed by all crowns of the patch there. A slot on rooted share s
 has capture area x / s on that ground; nested shares make rings, each held by slots of a share at least its own. So
@@ -1331,13 +1331,23 @@ the month's coldest night (`Physics::coldest_night`): T less `night_depth` − `
 the key liquid's melting point, held at its deepest (26 K) below x = −26 K and at none where it would pass zero; the
 mean hides the nights and cold spells, which lie 10 to 26 K below it, deeper in a colder month (Prentice and others
 1992). A plant hardens as its season cools as far as its kind allows, so its range ends where the year's coldest night
-passes its gene (Levitt 1980; Sakai and Larcher 1987; Woodward 1987). Hardiness is paid every month (`c_firm`). Dead plants no taller than
+passes its gene (Levitt 1980; Sakai and Larcher 1987; Woodward 1987). Hardiness is paid every month (`c_firm`). The
+leaves freeze at their own limit (`cover::leaf_limit`), never below their plants' (`FROST`): a thin leaf has no
+hardiness of its own and freezes `leaf_thin_k` below the key liquid's melting point, a thick leaf hardens with its
+plant's stems and buds (Sakai and Larcher 1987; Larcher 2003). With h = clamp((`LMA` − log10 `lma_thin`) / (log10
+`lma_hard` − log10 `lma_thin`), 0, 1) the limit is `FROST` + (1 − h) × max(0, melt − `leaf_thin_k` − `FROST`). The
+leaves' frozen share (`cover::frozen` at that limit) is lost each month; the plants that die take their leaves with
+them (above), so of the leaves of the plants that stay the share (leaf share − plant share) / (1 − plant share) dies
+and drops as in "Season and shedding", counted as frozen (`PHASE`); stems, fuel and plants stay. Dead plants no taller than
 `surface_m` stand as cured leaves (3c), their fuel to the ground. Large plants dead of all but wear add to `Cover::fell`.
 
 **Season and shedding** (`season::pay`, `kept`, `floor`). Through a crown the light falls as e^(−z), z the capture area
 above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gains its crown base's gain × e^(y − z).
 - **In season**: its top leaves' gain, less their fine roots' share, beats a kg of leaf's month of keep with the walls
-  that feed it (`upkeep::keep_per_kg`). Top leaves are the crown's top whatever slots share it.
+  that feed it (`upkeep::keep_per_kg`) and the share of the leaves' building that the month's coldest night freezes
+  (the leaves' frozen share × their share of a kg × `Parts::living_cost`: a kg built into a frost loses its building).
+  Top leaves are the crown's top whatever slots share it. A slot whose nights kill its leaves is out of season, and
+  builds none until a leaf pays.
 - **Full** (`Cover::full`): one more kg at its layer's bottom would not pay. It sheds the layers that do not pay (Monsi
   and Saeki 1953; Hirose 2005) and builds no more living cover.
 - **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year (`idle`: share of the
@@ -1349,8 +1359,11 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
 - Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`), with
   the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A bare slot's rest stays and pays
   its basal upkeep from its store, builds nothing and exudes nothing; once a leaf would pay again (known from its
-  `LEAF` gene) it builds its leaves first, from its fuel at `Parts::living_cost` a kg of leaf, up to full leaf
+  leaf genes) it builds its leaves first, from its fuel at `Parts::living_cost` a kg of leaf, up to full leaf
   (`grow::building::leaves`), and then grows as in season does.
+- **Order in a month**: season test, then the out-of-season drop, then the leaves the night freezes (of what is left,
+  so a leaf is lost once), then the upkeep, in which the plants that freeze die whole. The share of its leaves a slot
+  lost to the cold and the season (capture area; `Ran::fell`) is the table word `fell` of the page's kinds.
 - One idea with two causes: a slot sheds living cover when it does not pay, and the leaf's share of it is what it
   drops out of season (`s` falls, the rest stays), while a layer in its own shade in season is shed from the whole
   living cover alike and `s` stays (the stand prunes itself).

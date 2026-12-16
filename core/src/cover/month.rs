@@ -8,11 +8,13 @@ use serde::{Deserialize, Serialize};
 
 /// What a slot of cover ran at in its cell's month, as the law used it, for the tape (`Counters::ran_month`; no law
 /// reads it): its activity (`cover::activity` of its footing, under the liquid full), the share of it frozen
-/// (`cover::frozen`), and the share of its ground under the liquid (`Footing::wet`).
+/// (`cover::frozen`), the share of its leaves it lost to the cold and the season, and the share of its ground under the
+/// liquid (`Footing::wet`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ran {
     pub act: f32,
     pub frozen: f32,
+    pub fell: f32,
     pub wet: f32,
 }
 
@@ -77,7 +79,7 @@ fn claims(w: &World) -> Vec<f64> {
     let Some(p) = super::Parts::of(&w.chem) else { return claim };
     let mm = p.mm(&w.chem);
     for (i, c) in w.life.cells.iter().map(|x| &x.cover).enumerate().filter(|e| e.1.keep > 0.0) {
-        let abs: f64 = c.held().map(|x| c.leaf(&w.cfg.phys, &mm, x) * (1.0 - c.reflectance(&w.chem, &p, x))).sum();
+        let abs: f64 = c.held().map(|x| c.leaf(&mm, x) * (1.0 - c.reflectance(&w.chem, &p, x))).sum();
         claim[i] += c.keep as f64 * abs * (w.light[i] - c.mark);
     }
     claim

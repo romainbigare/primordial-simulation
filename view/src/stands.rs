@@ -4,13 +4,13 @@
 //! `cover::stem`: the buckling limit, McMahon 1973), and the crown from its share of the ground. The page only draws what they give.
 
 use crate::layout::words;
-use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, LEAF, LIGHT, MOIST, NP, SEED, STORE, WALLS};
+use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, LIGHT, MOIST, NP, SEED, STORE, WALLS};
 use pcore::{edit, Physics, World};
 use tape::per_land;
 
 words! {
     /// The numbers of a kind's row before its groups, by the names the page reads them under (`TABLE_KIND`, `row`).
-    KindWord { root, kg, stem, perM2, height, width, cover, crown, wood, leaf, pigment, moist, frost, fuel, act, frozen, inLeaf, seed, rooted, need, walls, slot, patch }
+    KindWord { root, kg, stem, perM2, height, width, cover, crown, wood, leaf, pigment, moist, frost, fuel, act, frozen, fell, inLeaf, seed, rooted, need, walls, slot, patch }
 }
 words! {
     /// The numbers of a group of plants in a kind's row (`TABLE_GROUP`).
@@ -107,9 +107,9 @@ struct Ground<'a> {
 /// kg/m²; its large plants (`plants` of its large group, `cover::Sizes::large`, with that group's built cover and capture
 /// area): the stem's width, m, how many a m², height and crown's width, m, the share of the ground they cover, how
 /// closed a crown is; its walls' share; its capture
-/// area per kg of living cover, log10 m²/kg (`LEAF`); its light capacity per m² of capture area, log10 mol/m²/s (more
+/// area per kg of living cover in full leaf, log10 m²/kg (`cover::leaf_area`); its light capacity per m² of capture area, log10 mol/m²/s (more
 /// pigment per area); its moisture gene (`MOIST`) and frost gene, K (`FROST`); its fuel over its reserve (`STORE`); its
-/// activity there and the share of it frozen in its cell's last month, as the law used them (`cover::Ran`; a slot that
+/// activity there, the share of it frozen and the share of its leaves (capture area) it lost to the cold and the season in its cell's last month, as the law used them (`cover::Ran`; a slot that
 /// has not run since it took hold, its `Cover::need` not found yet, is active and not frozen); the share of what it builds
 /// that goes to seeds (`SEED`); the share of the ground it stands on whose loose ground holds its plants (`Cover::rooted`, a share of the
 /// ground its cover lives on) and the loose ground their roots need, m (`Cover::need`; all of the land and 0 for a slot
@@ -136,7 +136,7 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     let group = |k: usize| {
         plants(
             ph,
-            (per_ground(s.mass[k] * s.count[k]), per_ground(c.leaf(ph, mm, x) * s.leaf[k]), per_ground(s.count[k])),
+            (per_ground(s.mass[k] * s.count[k]), per_ground(c.leaf(mm, x) * s.leaf[k]), per_ground(s.count[k])),
             rooted,
             s.walls[k],
             g.rho,
@@ -145,6 +145,7 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     let p = group(s.large());
     let reserve = dec(genes[STORE]) * built;
     let gene = |k: usize| genes[k] as f64;
+    let area = cover::leaf_area(&genes).log10();
     let mut out = [0.0; KIND_ROW];
     let head: [(KindWord, f64); KIND_HEAD] = [
         (KindWord::root, c.root[x] as f64),
@@ -156,13 +157,14 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         (KindWord::cover, p.cover),
         (KindWord::crown, p.crown),
         (KindWord::wood, c.walls(ph, mm, x) / built.max(1e-300)),
-        (KindWord::leaf, gene(LEAF)),
-        (KindWord::pigment, gene(LIGHT) + gene(MOIST) - gene(LEAF)),
+        (KindWord::leaf, area),
+        (KindWord::pigment, gene(LIGHT) + gene(MOIST) - area),
         (KindWord::moist, gene(MOIST)),
         (KindWord::frost, gene(FROST)),
         (KindWord::fuel, c.mol[x][FUEL] * mm[FUEL] / reserve.max(1e-300)),
         (KindWord::act, ran.act as f64),
         (KindWord::frozen, ran.frozen as f64),
+        (KindWord::fell, ran.fell as f64),
         (KindWord::inLeaf, c.in_leaf[x] as f64),
         (KindWord::seed, gene(SEED)),
         (KindWord::rooted, rooted),

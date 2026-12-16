@@ -87,7 +87,6 @@ impl Config {
         require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
         require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;
         require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;
-        require(p.leaf_lma > 0.0 && p.leaf_lma.is_finite(), || format!("leaf_lma ({}) must be above 0", p.leaf_lma))?;
         require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || {
             format!("duff_hold ({}) and smoulder_moist ({}) must not be below 0", p.duff_hold, p.smoulder_moist)
         })?;
@@ -171,6 +170,13 @@ impl Config {
             format!(
                 "night_depth ({}) and night_slope ({}) must be at least 0 and night_curve ({}) above it",
                 p.night_depth, p.night_slope, p.night_curve
+            )
+        })?;
+        // A leaf's hardiness runs over its leaf mass per area, from `lma_thin` to `lma_hard` (`cover::leaf_limit`).
+        require(p.lma_thin > 0.0 && p.lma_hard > p.lma_thin && p.leaf_thin_k >= 0.0, || {
+            format!(
+                "lma_thin ({}) must be above 0, lma_hard ({}) above it and leaf_thin_k ({}) at least 0",
+                p.lma_thin, p.lma_hard, p.leaf_thin_k
             )
         })?;
         // Hardening lowers a lethal limit, never raises it.

@@ -61,7 +61,7 @@ pub fn stand(w: &World, i: usize) -> Stand {
 pub fn stands(w: &mut World) {
     let n = w.mesh.cells().n();
     w.life.stands = match Parts::of(&w.chem) {
-        Some(p) => crate::par::map_n(n, crate::par::UNCOUNTED, |i| w.life.cells[i].cover.stand(&w.cfg.phys, &w.chem, &p)),
+        Some(p) => crate::par::map_n(n, crate::par::UNCOUNTED, |i| w.life.cells[i].cover.stand(&w.chem, &p)),
         None => vec![Stand::default(); n],
     };
 }

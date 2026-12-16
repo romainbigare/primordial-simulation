@@ -1,7 +1,7 @@
 //! The things of a window (`view::things`): the genes it names, then each cell there lists its slots of cover with
 //! their numbers, read from the world.
 
-use pcore::cover::{GENES, LEAF, NG, STORE, WALLS};
+use pcore::cover::{GENES, NG, STORE, WALLS};
 use worldgen::life::{KINDS, LIGHT_ROW};
 use worldgen::testkit;
 
@@ -56,7 +56,7 @@ fn a_window_lists_what_lies_in_its_cells() {
     assert_eq!((r.take::<1>(), r.f32s::<2>()), ([1], [1.0, 0.0]), "one patch, all of the cell, of age 0");
     assert_eq!(r.u16(), 1, "one slot of cover");
 
-    // The slot of cover: its kind, its built cover and capture area per m² (10^`LEAF` per kg of its living cover,
+    // The slot of cover: its kind, its built cover and capture area per m² (`cover::leaf_area` per kg of its living cover,
     // `Cover::living`) and its genes.
     let genes = KINDS[LIGHT_ROW].genes;
     assert_eq!(r.u32(), LIGHT_ROW as u32);
@@ -66,7 +66,7 @@ fn a_window_lists_what_lies_in_its_cells() {
     let p = pcore::cover::Parts::of(&w.chem).expect("cover parts");
     let (c, area) = (w.life.cover(i), w.mesh.cells().area()[i]);
     let living = c.living(&p.mm(&w.chem), c.held().next().expect("a slot")) / area;
-    assert!((leaf / (living * 10f64.powf(genes[LEAF] as f64)) - 1.0).abs() < 1e-5, "capture area {leaf} m²/m²");
+    assert!((leaf / (living * pcore::cover::leaf_area(&genes)) - 1.0).abs() < 1e-5, "capture area {leaf} m²/m²");
     let seen = r.f32s::<{ pcore::cover::NG }>();
     assert_eq!(seen[WALLS], genes[WALLS]);
     assert_eq!(r.take::<4>(), [0; 4], "not full, in patch 0");

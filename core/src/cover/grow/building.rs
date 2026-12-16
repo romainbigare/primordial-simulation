@@ -78,7 +78,7 @@ fn leaves(
     b: &mut Books,
 ) {
     let (ph, mm) = (&w.cfg.phys, p.mm(&w.chem));
-    let (share, full) = (c.in_leaf[x] as f64, c.full_leaf_mass(ph, &mm, x));
+    let (share, full) = (c.in_leaf[x] as f64, c.full_leaf_mass(&mm, x));
     let missing = full * (1.0 - share);
     let Some(k) = crate::cover::build::per_kg(w, c, p, x, (s, growth, true)).filter(|_| missing > 0.0) else { return };
     // What it lacks, kg of living cover, as kg of built cover: its body matter dry, with the walls of its leaves.

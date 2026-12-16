@@ -328,9 +328,8 @@ pub(crate) fn open_event(
     (k, s, point): (usize, f64, u32),
     by: impl Fn(&Cover) -> [[f64; GROUPS]; SLOTS],
 ) -> Option<(usize, Vec<usize>)> {
-    let ph = at.0;
     let empty = |c: &Cover| c.root.iter().filter(|&&r| r == NO_ROOT).count();
-    while empty(c) < c.held_in(k).count() && super::seed::room(c, (ph, at.1), SLOTS, k).is_some() {}
+    while empty(c) < c.held_in(k).count() && super::seed::room(c, at.1, SLOTS, k).is_some() {}
     let free: Vec<usize> = (0..SLOTS).filter(|&x| c.root[x] == NO_ROOT).collect();
     let into = carve(c, at, (k, s, point), &by(c))?;
     Some((into, free.into_iter().filter(|&x| c.root[x] != NO_ROOT).collect()))
@@ -347,7 +346,7 @@ pub(crate) fn settle(c: &mut Cover, (ph, mm): (&Physics, &[f64; NP]), variety: u
 /// (`seed::room`); a cover left with one patch keeps its slots in its first `variety` (`Cover::slots`).
 pub(super) fn fold(c: &mut Cover, (ph, mm): (&Physics, &[f64; NP]), variety: usize) {
     for k in 0..c.patch_count() {
-        while c.held_in(k).count() > variety && super::seed::room(c, (ph, mm), SLOTS, k).is_some() {}
+        while c.held_in(k).count() > variety && super::seed::room(c, mm, SLOTS, k).is_some() {}
     }
     if c.patch_count() == 1 {
         let past: Vec<usize> = (variety..SLOTS).filter(|&x| c.root[x] != NO_ROOT).collect();

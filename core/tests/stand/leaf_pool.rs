@@ -1,7 +1,7 @@
 //! A slot's leaves are a pool of their own (laws.md 3): they fall and grow back whole while its rest stays.
 
 use crate::support::TREE_ROW;
-use pcore::cover::{self, Cover, LEAF};
+use pcore::cover::{self, Cover};
 use pcore::World;
 use worldgen::life::KINDS;
 use worldgen::testkit::{self};
@@ -29,7 +29,7 @@ fn month(w: &World, c: &mut Cover, i: usize, (m, dry): (u64, bool)) -> (f64, f64
         c.kg(&mm, x),
         c.in_leaf[x]
     );
-    (c.leaf(&w.cfg.phys, &mm, x), c.living(&mm, x))
+    (c.leaf(&mm, x), c.living(&mm, x))
 }
 
 /// The stand of the tests: a tree of the garden's warmth.
@@ -53,7 +53,7 @@ fn a_slot_in_season_all_year_stays_in_full_leaf() {
         let (leaf, living) = month(&w, &mut c, i, (m, false));
         for x in c.held() {
             assert_eq!(c.in_leaf[x], 1.0, "month {m}: slot {x} dropped leaves in season");
-            assert_eq!(c.leaf(&w.cfg.phys, &mm, x), pcore::cover::dec(c.genes[x][LEAF]) * c.living(&mm, x));
+            assert_eq!(c.leaf(&mm, x), pcore::cover::leaf_area(&c.genes[x]) * c.living(&mm, x));
         }
         println!("month {m}: capture area {leaf:?}, living cover {living:?}");
     }
@@ -75,7 +75,7 @@ fn a_dry_season_drops_the_leaves_and_keeps_the_rest() {
         leafless = c.in_leaf[x] as f64;
         let _ = leaf;
     }
-    let part = cover::leaf_part(&w.cfg.phys, &c.genes[c.held().next().expect("a stand")]);
+    let part = cover::leaf_part(&c.genes[c.held().next().expect("a stand")]);
     println!("living cover wet {wet}, least dry {least}, leaves held {leafless}, leaves are {part} of it in full leaf");
     assert!(leafless < 0.01, "it kept its leaves through its dry season");
     assert!(least > 0.5 * (1.0 - part) * wet, "its rest went with its leaves: {least} of {wet}");

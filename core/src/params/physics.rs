@@ -38,6 +38,12 @@ pub struct Physics {
     pub night_slope: f64,
     /// Further fall of that depth per K² the month's mean stands from the melting point, 1/K
     pub night_curve: f64,
+    /// How far below the key liquid's melting point a thin leaf freezes, K
+    pub leaf_thin_k: f64,
+    /// Leaf mass per area of the thinnest leaves, which have no hardiness of their own, kg/m²
+    pub lma_thin: f64,
+    /// Leaf mass per area from which a leaf is as hardy as its plant, kg/m²
+    pub lma_hard: f64,
     /// K of the cover's frost tolerance below its key liquid's melting point that add its light capacity's upkeep again
     pub c_firm: f64,
     /// Basal upkeep of living tissue, J per kg per day
@@ -184,8 +190,6 @@ pub struct Physics {
     pub thin_exp: f64,
     /// The share of a leaf's dry mass that is cell wall, kg a kg: the leaves of a slot hold this much of it of its walls, no more than all
     pub leaf_walls: f64,
-    /// Dry mass of a m² of leaf, kg: the leaves of a slot in full leaf are the share `cover::leaf_part` of its living cover
-    pub leaf_lma: f64,
     /// The share of the cells of a layer that holds walls that a taker's chewing breaks open, kg a kg: what a gut with no splitting of walls frees of their contents
     pub chewed: f64,
     /// The share of a leaf's walls that a fermenting gut splits when all its cells are open, kg a kg

@@ -127,7 +127,7 @@ impl Cover {
             let mut k = 0;
             for &x in order.iter().filter(|&&x| self.patch[x] as usize == patch) {
                 let s = self.sizes(ph, mm, x);
-                let per = self.leaf(ph, mm, x) / self.holds(area, x).max(1e-300);
+                let per = self.leaf(mm, x) / self.holds(area, x).max(1e-300);
                 for g in 0..s.held {
                     (all[k], k) = ((x, g, s.height(ph, rho, g), per * s.leaf[g]), k + 1);
                 }
