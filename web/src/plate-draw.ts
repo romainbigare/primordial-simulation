@@ -144,7 +144,7 @@ function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]
   if (!layer || !d.covers.some(m => m)) return;
   const at = (t: Texture, n: number | null): Target | null => (n === null ? null : { of: t, layer: n });
   const to = { picture: at(arrays.colour, d.slot)!, trees: at(arrays.trees, d.trees), motion: at(arrays.motionA, d.water) };
-  st.live.coverInto(gpu, to, p => d.covers.forEach(cover => { if (cover) layer.drawDecided(p, cover); }), clip);
+  st.live.coverInto(gpu, to, p => d.covers.forEach(cover => { if (cover) timed(BOOK.plateParts.coverDraws, () => layer.drawDecided(p, cover)); }), clip);
 }
 
 /** A plate was not drawn for the reason `why` (`BOOK.refused`): false. */
@@ -172,7 +172,10 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d.at, d.cover?.gen.id ?? 0, d.fields)) return refused(BOOK.refused.data);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
-  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
+  timed(BOOK.plateParts.ground, () => {
+    const pass = timed(BOOK.plateParts.groundDraw, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land, fields: d.fields }));
+    timed(BOOK.plateParts.groundEnd, () => pass.end());
+  });
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
   if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windOf(d.land) ?? null });
   d.rows += count;

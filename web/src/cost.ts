@@ -21,7 +21,7 @@ export const BOOK = {
   /** ms of the page's thread spent making and sending a job, by kind (a card that makes the thread wait for its work shows it here, not in the fence's time). */
   sendMs: { plate: 'send ms plate', ground: 'send ms ground', detail: 'send ms detail', readback: 'send ms readback', beat: 'send ms beat', animals: 'send ms animals' },
   /** ms of the page's thread in the parts of drawing a plate (plate-draw.ts): beginning it (once a plate), deciding its marks (once a job of cells), finding the ground page it reads, drawing the ground's rows and the cover's (once a slice). */
-  plateParts: { begin: 'plate begin ms', decide: 'plate decide ms', page: 'plate page ms', ground: 'plate ground ms', cover: 'plate cover ms' },
+  plateParts: { begin: 'plate begin ms', decide: 'plate decide ms', page: 'plate page ms', ground: 'plate ground ms', cover: 'plate cover ms', groundDraw: 'plate ground draw ms', groundEnd: 'plate ground end ms', coverStart: 'plate cover start ms', coverDraws: 'plate cover draws ms', coverEnd: 'plate cover end ms' },
   /** ms of the page's thread in the parts that make a draw of the live map's bindings (land.ts `lawBinds`, map-drawing.ts `drawMap`): each texture it makes or writes where one is new. */
   landParts: { table: 'land table ms', flows: 'land flows ms', rock: 'land rock ms', wind: 'land wind ms', felling: 'land felling ms', fire: 'land fire ms', under: 'land under ms' },
   /** Frames a plate in hand was refused (`drawPlate` false), by what it waited for: a program, its ground or the models, the marks' programs when it begins (counts). */

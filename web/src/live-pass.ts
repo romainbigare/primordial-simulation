@@ -18,6 +18,7 @@
 import type { Moment } from './between';
 import { Draw, Gpu, Pass, Target, Texture } from './gpu';
 import type { Point } from './gesture';
+import { BOOK, timed } from './cost';
 import { BIND } from './layout';
 import { Lod, lodOf } from './live-lod';
 import { liveS } from './live-time';
@@ -95,10 +96,12 @@ export class LivePass {
    * how much of the water shows (lib/motion.wgsl). A target left out (null) is let go: a plate with no trees keeps no depth, a picture that is never shown under the
    * live layer (those about the view) none, and one with no moving water no motion. */
   coverInto(gpu: Gpu, to: CoverTargets, draw: (p: Pass) => void, clip?: number[]): void {
-    if (to.trees) gpu.pass(to.trees, [0, 0, 0, 0], clip).end();
-    const p = gpu.pass(to.motion ? [to.picture, to.trees, to.motion] : [to.picture, to.trees], undefined, clip);
+    const p = timed(BOOK.plateParts.coverStart, () => {
+      if (to.trees) gpu.pass(to.trees, [0, 0, 0, 0], clip).end();
+      return gpu.pass(to.motion ? [to.picture, to.trees, to.motion] : [to.picture, to.trees], undefined, clip);
+    });
     draw(p);
-    p.end();
+    timed(BOOK.plateParts.coverEnd, () => p.end());
   }
 
   /** Work out the layers' frame, and draw them over what the screen shows now (the slow picture `under`, composed just before), in one pass. Nothing is made at a frame
