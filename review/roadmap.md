@@ -232,6 +232,12 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   and 30 m a pixel, each whole picture takes the phone's card 1 to 2 s, and the page waits on it (two stalls of several
   seconds in the owner's debug log). Farther out than about 34 m a pixel it stops. Cause not found: the next step is to
   time each drawing program at close, middle and far views on a machine with a graphics card.
+- **The card falls behind in a fast pinch in (iPhone 15 Pro, iOS 17, script e):** in some runs, during the first pinch in
+  from the whole island, the card runs up to about 180 ms behind the page (`fence age`), frames stop for 100 to 190 ms, and
+  the job budget halves to its floor (`send plate ms` counted as an overrun). The same build gave 58, 50 and 40 fps in
+  three runs; main gives about 40. Not the plate arrays' size (clearing every layer at creation changed nothing). Next
+  step: a budget that counts what a job costs the card, not the page's wait (`job-budget.ts`: ms = a + b x units, a and
+  b measured on the phone), and the ground jobs' share during a gesture.
 - **Line width:** Rust is formatted at 140 characters (`rustfmt.toml`). Comment lines and long strings past 140 stay
   (stable rustfmt does not wrap them), and the page's TypeScript and WGSL have no formatter yet. The formatting made
   some files longer than about 400 lines (`tape/tests/tape.rs`, `tape/tests/ranges.rs`, `core/src/flow/air/rain.rs`,
