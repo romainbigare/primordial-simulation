@@ -95,13 +95,14 @@ fn field_shown(q: vec2f) -> KindShown {
   return sum;
 }
 
-// How much of a leaf's texel at `texel` (of its plate) has fallen where its kind keeps `keep` of the leaves its version drew: each texel falls from its own
-// share of the loss, a random number of its own (stream `LEAF_FALL_STREAM`), over `LEAF_FALL_SPREAD` more of it, so about as many fall as the kind lost,
-// one by one as the loss grows, in no pattern (an ordered dither's 2 x 2 shows as a grid where a texel is several pixels), none at once in a frame, none
-// with no loss and all with all lost.
+// How much of a leaf's texel at `at` (metres from the map's corner, of a kind `height` m tall) has fallen where its kind keeps `keep` of the leaves its version drew:
+// the leaves fall in sprays, as a plant's own (models.wgsl `model_plant`: `SPRAYS` across a crown about as wide as it is tall, a smooth noise), each texel from its
+// own share of the loss, a smooth noise of the place (stream `LEAF_FALL_STREAM`, as that is of the sprite), over `LEAF_FALL_SPREAD` more of it, so about as many fall
+// as the kind lost, in clumps, none at once in a frame, none with no loss and all with all lost.
 const LEAF_FALL_STREAM = 490; const LEAF_FALL_SPREAD = 0.1;
-fn fallen(keep: f32, texel: vec2i) -> f32 {
-  return clamp(((1.0 - keep) * (1.0 + LEAF_FALL_SPREAD) - unit(texel, LEAF_FALL_STREAM)) / LEAF_FALL_SPREAD, 0.0, 1.0);
+fn fallen(keep: f32, at: vec2f, height: f32) -> f32 {
+  let share = 0.5 + 0.5 * noise(at * (SPRAYS / max(height, 1e-3)), LEAF_FALL_STREAM).x;
+  return clamp(((1.0 - keep) * (1.0 + LEAF_FALL_SPREAD) - share) / LEAF_FALL_SPREAD, 0.0, 1.0);
 }
 
 // The texel `c` (the plate's colour) at `texel` of its plate whose byte says `b` (lib/season.wgsl) at `q` (squares from the map's corner) under the snow
@@ -111,7 +112,7 @@ fn fallen(keep: f32, texel: vec2i) -> f32 {
 // version's month (`fallen`; of the far field, the share of its crowns lost), the snow on the ground between the far field's crowns, and the snow that
 // buries it as deep as it lies against its kind's height (`above_snow`). The plate holds no ground under a crown: where the leaves fell, and between the
 // far field's crowns, the ground is the cells' snow on ground of their mean line, else the dormant brown (`season.bare`), lit as the leaf was.
-fn seasoned(c: vec3f, b: SeasonByte, q: vec2f, sn: SnowShown, edge: f32, texel: vec2i) -> vec3f {
+fn seasoned(c: vec3f, b: SeasonByte, q: vec2f, sn: SnowShown, edge: f32) -> vec3f {
   if (b.is == SEASON_IS_NONE) { return c; }
   if (b.is == SEASON_IS_GROUND) { return mix(c, snow_seen(b.light), snow_over(b.line, sn.line, edge) * sn.kept); }
   let plant = b.is == SEASON_IS_PLANT;
@@ -125,8 +126,12 @@ fn seasoned(c: vec3f, b: SeasonByte, q: vec2f, sn: SnowShown, edge: f32, texel: 
   lin = mix(lin, SNOW * leaves, CROWN_SNOW * sn.share * e.hold * e.keep * share * smoothstep(SNOW_LIT.x, SNOW_LIT.y, leaves) * sn.kept);
   let lying = snow_seen(1.0);
   let under = snow_over(0.0, sn.line, edge) * sn.kept;
-  let gone = select(share * (1.0 - e.keep), fallen(e.keep, texel), plant);
-  let out = mix(mix(painted(srgb(lin)), mix(painted(srgb(season.bare.rgb * leaves)), lying, under), gone), lying, (1.0 - share) * under);
+  let gone = select(share * (1.0 - e.keep), fallen(e.keep, q * season.map.w, e.height), plant);
+  let bare = painted(srgb(season.bare.rgb * leaves));
+  let below = mix(bare, lying, under);
+  // Where the leaves fell, the crown's twigs lie over the ground (the bare twin's cover, `TWIN_COVER`); between the far field's crowns, the ground alone.
+  let ground = select(below, mix(below, bare, TWIN_COVER), plant);
+  let out = mix(mix(painted(srgb(lin)), ground, gone), lying, (1.0 - share) * under);
   return mix(out, lying, share * (1.0 - above_snow(sn.depth, e.height)) * sn.kept);
 }
 
@@ -164,7 +169,7 @@ fn plate_at(v: PlateCell, i: i32, sn: SnowShown) -> vec3f {
       var e = b[k];
       if (e.is == SEASON_IS_GROUND) { e.light = light.x / light.y; }
       if (e.is == SEASON_IS_FIELD) { e.share = field.x / field.y; }
-      rgb = seasoned(rgb, e, chain_square(v, i, base + o), sn, edge, texel_of(base, vec2i(o)));
+      rgb = seasoned(rgb, e, chain_square(v, i, base + o), sn, edge);
     }
     sum += mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * rgb;
   }

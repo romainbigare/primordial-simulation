@@ -11,7 +11,9 @@
 //  - The kinds' leaves left, from start to end as the colours: the compose takes away the leaves the version drew that the month shown has not (a leaf's
 //    texel falls at a random share of the loss of its own, plates.wgsl `fallen`), and what shows there is the ground under the crown as the compose knows it: the snow
 //    where it lies, else the dormant brown (style.ts `BARE_RGB`). It cannot add leaves: where a kind has more leaves now than its version drew, the
-//    version turns (`carries`, between.ts `outgrown`), as at a season's turn.
+//    version turns (`carries`, between.ts `outgrown`), as at a season's turn. A version draws a kind in full leaf where its leaves are coming back (more than the
+//    month before's, canopy.ts `drawnLeft`), so while they come back it carries the month shown, and turns once, where a kind's leaves begin to come back
+//    after it was drawn.
 //  - The snow: the cells' dry ground's frozen cover and temperature of three months `a`, `b`, `c`, the compose's snow shown ½ mix(a, b, u) + ½ mix(b, c, u)
 //    (plates.wgsl `snow_shown`): a month's snow comes in over two blends of the clock (about 20 s at real time), and at the turn (a, b, c) become
 //    (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
@@ -32,18 +34,20 @@ import { BARE_RGB } from './style';
 export const SEASON_FPS = 10;
 
 /** The kinds of a cover as the season reads them, kind `t` of square `i` at `i K + t`: its label (-1: no kind stands there), its colour (linear, the mean of the
- * colours its plants span), the share of its leaves left (its marks', in steps of 1 / `LEFT_STEPS`, canopy.ts), and what `STOOD` says of its plants. */
-export interface KindsShot { w: number; h: number; K: number; label: Float32Array; rgb: Float32Array; left: Float32Array; stood: Float32Array }
+ * colours its plants span), the share of its leaves left (in steps of 1 / `LEFT_STEPS`, canopy.ts), the share of its leaves its marks draw (`drew`: all where its
+ * leaves are coming back, canopy.ts `drawnLeft`), and what `STOOD` says of its plants. */
+export interface KindsShot { w: number; h: number; K: number; label: Float32Array; rgb: Float32Array; left: Float32Array; drew: Float32Array; stood: Float32Array }
 
 /** What the season reads of the kinds `k`: taken whole, as the buffers of a frame are laid over again (cover-made.ts). */
 export function kindsShot(k: Kinds): KindsShot {
   const n = k.w * k.h, K = k.planes.kinds, P = k.planes;
-  const shot: KindsShot = { w: k.w, h: k.h, K, label: new Float32Array(n * K).fill(-1), rgb: new Float32Array(3 * n * K), left: new Float32Array(n * K), stood: k.stood.slice(0, STOOD.n * n * K) };
+  const shot: KindsShot = { w: k.w, h: k.h, K, label: new Float32Array(n * K).fill(-1), rgb: new Float32Array(3 * n * K), left: new Float32Array(n * K), drew: new Float32Array(n * K), stood: k.stood.slice(0, STOOD.n * n * K) };
   for (let i = 0; i < n; i++) for (let t = 0; t < K; t++) {
     if (!kindHeld(k, i, t)) continue;
     const at = i * K + t, from = kindTexel(k, P.from + t, i), to = kindTexel(k, P.to + t, i);
     shot.label[at] = kindSlot(k, i, t);
-    shot.left[at] = Math.floor(k.table[kindTexel(k, P.form + t, i)]) / LEFT_STEPS;
+    shot.drew[at] = Math.floor(k.table[kindTexel(k, P.form + t, i)]) / LEFT_STEPS;
+    shot.left[at] = Math.round(k.stood[STOOD.n * at + STOOD.left] * LEFT_STEPS) / LEFT_STEPS;
     for (let c = 0; c < 3; c++) shot.rgb[3 * at + c] = 0.5 * (k.table[from + c] + k.table[to + c]);
   }
   return shot;
@@ -59,12 +63,13 @@ function columnOf(s: KindsShot, i: number, label: number): number {
 const KIND_BANDS = 4;
 
 /** Whether the plates of a version whose kinds are `drawn` can be carried to the month whose kinds are `now`: the compose takes a kind's leaves away and moves its colour,
- * but cannot add leaves the version did not draw, so no kind may have more leaves left now than it drew. */
+ * but cannot add leaves the version did not draw, so no kind may have more leaves left now than it drew. A version draws a kind in full leaf where its leaves are
+ * coming back, so this holds as they do, and fails where a kind's leaves come back after its version was drawn. */
 function carries(drawn: KindsShot, now: KindsShot): boolean {
   if (drawn.w !== now.w || drawn.h !== now.h) return true;
   for (let i = 0; i < now.w * now.h; i++) for (let t = 0; t < now.K; t++) {
     const at = i * now.K + t, col = now.label[at] < 0 ? -1 : columnOf(drawn, i, now.label[at]);
-    if (col >= 0 && now.left[at] > drawn.left[i * drawn.K + col]) return false;
+    if (col >= 0 && now.left[at] > drawn.drew[i * drawn.K + col]) return false;
   }
   return true;
 }
@@ -184,7 +189,7 @@ export class Season {
         const at = i * K + t, label = shot.label[at], s = STOOD.n * at;
         if (label < 0) continue;
         const col = same ? columnOf(end, i, label) : -1, e = col < 0 ? -1 : i * end!.K + col;
-        const drawn = [shot.rgb[3 * at], shot.rgb[3 * at + 1], shot.rgb[3 * at + 2], shot.left[at]];
+        const drawn = [shot.rgb[3 * at], shot.rgb[3 * at + 1], shot.rgb[3 * at + 2], shot.drew[at]];
         const from = col < 0 ? drawn : Array.from(this.start.subarray(4 * e, 4 * e + 4)), to = col < 0 ? drawn : [end!.rgb[3 * e], end!.rgb[3 * e + 1], end!.rgb[3 * e + 2], end!.left[e]];
         const q = [...from, ...to, ...drawn, shot.stood[s + STOOD.hold], shot.stood[s + STOOD.height], 0, 0], c = shot.stood[s + STOOD.crowns];
         put(i, t, q);

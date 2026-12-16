@@ -12,8 +12,6 @@
 // the field far away counts it (lattices.ts `marksOf`): its leaves have gaps, so it is wider than the crown, at most
 // `MODEL_WIDER` times (lattices.ts `SPRITE_WIDER`).
 const MODEL_WIDER = 1.6;
-// An open crown loses its leaves in sprays, this many across its sprite.
-const SPRAYS = 30.0;
 // A tree's shadow darkens the ground by `CROWN_SHADOW` (draw.wgsl); a bush's by this share of that.
 const BUSH_SHADOW = 0.3;
 // A crown's leaves are lit as a dome (crowns.wgsl `dome_tone`, as its speck far away is) whose middle lies `CROWN_MID`
@@ -230,18 +228,16 @@ fn bare_texel(s: i32, uv: vec2f, g: f32) -> vec4f {
   return model_texel(bare_of(s), uv, g);
 }
 
-// The mean cover a bare crown's twin has over its box (the oaks', chestnuts' and figs' twins).
-const BARE_COVER = 0.14;
 // A bare twin's texels across its quarter of a layer of models.png.
 const TWIN_SIDE = 256.0;
 // How many texels of its twin a pixel spans, from which the twigs' extra density shows (none under the first, all from the second).
 const TWIG_TEXELS = vec2f(0.5, 2.0);
 // How many times as dense a bare twin's twigs are drawn at `g` of its content a pixel: a twin with fewer twigs than
-// `BARE_COVER` (a birch's, whose model has few of the real crown's fine twigs) is drawn that much denser once a
+// `TWIN_COVER` (a birch's, whose model has few of the real crown's fine twigs) is drawn that much denser once a
 // pixel spans several of its texels, as a whole crown of fine twigs is seen from afar as a haze, not as its few branches.
 fn thin_twigs(s: i32, g: f32) -> f32 {
   let twin = bare_of(s);
-  let thin = clamp(BARE_COVER / max(model_fill(twin), 1e-3), 1.0, 3.0);
+  let thin = clamp(TWIN_COVER / max(model_fill(twin), 1e-3), 1.0, 3.0);
   return mix(1.0, thin, ease(TWIG_TEXELS.x, TWIG_TEXELS.y, g * TWIN_SIDE * model_w(twin)));
 }
 

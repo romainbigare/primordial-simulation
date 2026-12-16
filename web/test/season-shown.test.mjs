@@ -58,8 +58,8 @@ test('at the fast gear the month shown holds where it stood, and goes on from th
   between.hold(null);
 });
 
-/** The kinds of one square: of each its label and the share of its leaves left. */
-const shotOf = kinds => ({ w: 1, h: 1, K: kinds.length, label: Float32Array.from(kinds.map(k => k[0])), rgb: new Float32Array(3 * kinds.length), left: Float32Array.from(kinds.map(k => k[1])), stood: new Float32Array(3 * kinds.length) });
+/** The kinds of one square: of each its label and the share of its leaves left (and drawn). */
+const shotOf = kinds => ({ w: 1, h: 1, K: kinds.length, label: Float32Array.from(kinds.map(k => k[0])), rgb: new Float32Array(3 * kinds.length), left: Float32Array.from(kinds.map(k => k[1])), drew: Float32Array.from(kinds.map(k => k[1])), stood: new Float32Array(4 * kinds.length) });
 
 test('a version is carried to the month shown while no kind has more leaves than it drew, and turns where one has', () => {
   const drawn = shotOf([[3, 1], [7, 0.35]]);

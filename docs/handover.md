@@ -723,21 +723,29 @@ them), so far away a cell's snow thins out as a share, not as specks. A plant's 
 colour now less the colour its version drew it in, as much as it is lit against that colour (a leaf of the kind's colour
 becomes the new colour, lit as it was); its crown holds snow as its kind holds it; a
 snow deeper than its kind's height (weighted by members) buries it. A kind that has fewer leaves left than its version
-drew loses the rest at the compose: each texel of its leaves falls at a random share of the loss of its own, so as
-many fall as it lost, one by one, in no pattern; the far trees' field loses that share of its crowns, and a crown holds
-snow as its leaves left hold it. The plate holds no ground under a
-crown, so where the leaves fell the compose shows the snow where it lies (the cells' share on ground of their mean
-line), else the dormant brown (`style.ts` `BARE_RGB`), lit as the leaf was. **A version is shown while the compose can
+drew loses the rest at the compose: each texel of its leaves falls at a share of the loss of its own, a smooth noise of the
+place at the scale of a plant's own sprays (`SPRAYS` across a crown as wide as its kind is tall, as `model_plant` drops
+them), so as many fall as it lost, in clumps, not texel by texel; the far trees' field loses that share of its crowns,
+and a crown holds snow as its leaves left hold it. The plate holds no ground under a
+crown, so where the leaves fell the compose shows the ground under it, the snow where it lies (the cells' share on ground
+of their mean line), else the dormant brown (`style.ts` `BARE_RGB`), lit as the leaf was, and over it the crown's bare
+twigs (`TWIN_COVER` of it in the dormant brown, as the bare twin draws them). **A version is shown while the compose can
 carry it to the month shown.** The compose can take leaves away and move colour and snow, but it cannot add leaves. So
-a version turns at each season turn, and also when a kind now has more leaves than the version drew (`season.ts`
-`carries`, read from the kinds' table the compose reads, at each turn of the month shown; `Between.outgrown` is the one
-rule's other cause). Such a turn fades as a season's does. The month shown is one blend: from where it stood
+a version draws each kind at its leaves now, or at full leaf where that kind's leaves are rising (this month's leaves
+left above last month's, `canopy.ts` `drawnLeft`: both months are known when the version is drawn), and the compose
+takes away down to the month shown. A version turns at each season turn, and also when a kind now has more leaves than
+the version drew (`season.ts` `carries`, read from the kinds' table the compose reads, at each turn of the month
+shown; `Between.outgrown` is the one rule's other cause): in spring, once, where leaves begin to come back after the
+version was drawn. Such a turn fades as a season's does. The month shown is one blend: from where it stood
 when it last turned to the latest month, by the clock's share. It turns once the latest month's land and cover are
 published, from where it stood, so it never steps. The snow comes in over two of the clock's blends, about 20 s at real
 time (`snow_shown`: ½ mix(a, b, u) + ½ mix(b, c, u) of the three latest months). At the fast gear the month shown holds
 where it stood at the switch (`Between.keepSeason`): it does not turn until the gear is left, so no version turns for
 leaves there. What only a drawing shows (a crown's bare branches, leaves that come out, the grass, the lake's ice)
-changes with the version. **Open:** the compose's snow shows no rocks
+changes with the version. **Open:** far away the snow can end along a straight line: a bilinear blend of the squares' shares reaches zero along the
+next row of the squares' centres (`snow_shown`; `land_state.wgsl` `state_on` does the same on the live map). The snow line
+should follow the fine heights inside a square (the square's temperature plus the lapse with the fine height, from the
+one ground temperature). **Open:** the compose's snow shows no rocks
 through it, no caps on things and no trail as a groove, and has no texture of its own (`carpets.jpg` layer 7 is drawn by
 nothing); its light has `SNOW_LIGHTS` levels from 0.3 of flat ground's, so the deepest shade may clip. What the compose
 costs on a phone (4 texels and the kinds' table a pixel, drawn `SEASON_FPS` times a second while the month moves) is
