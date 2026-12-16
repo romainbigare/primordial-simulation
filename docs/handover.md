@@ -497,7 +497,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
    `gpu.ts` `HeldGpu.touch`). Each way costs a pipeline at its full price (the card makes one for each set of targets and each blend), so a program draws
    in as few ways as it can. Every draw is checked against that table (`checkDraw`: the targets, their format and the blending): a way it does not declare throws in a development build and in the tests, and is told once in a page for play.
-   The programs of the live map are all asked when the card opens, in one list, and sent to compile and link at once (the card links them in parallel); each is then set up and drawn once, one after another in the order asked
+   The programs of the live map, its live layer's (moving water, smoke, flames) among them, are all asked when the card opens, in one list, and sent to compile and link at once (the card links them in parallel); each is then set up and drawn once, one after another in the order asked
    (`Warming`), as soon as its link is done, with no job, frame or timer of the page between: the two that read a texture first (a texture made after they are ready
    is read while it is empty), then the programs the first plates need, then the rest. A program a draw needs sooner is asked first.
 
