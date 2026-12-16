@@ -256,22 +256,25 @@ pub(super) fn merge_alike(c: &mut Cover, mm: &[f64; NP], (ph, n): (&Physics, usi
                 continue;
             }
             let (big, small) = if c.built(mm, z) > c.built(mm, a) { (z, a) } else { (a, z) };
-            join(c, mm, big, small);
+            join(c, (ph, mm), big, small);
         }
     }
 }
 
-/// Slot `small` joins slot `big` of the same cover: amounts added, and their groups of plants together
+/// Slot `small` joins slot `big` of the same cover: amounts added, the share of full leaves the mean by the mass of
+/// leaves each would hold in full leaf (`joined_in_leaf`), and their groups of plants together
 /// (`Cover::join_groups`; the stand thins at its month, `thin`), genes (`cover::mix`), balance and the store its plants under the
 /// liquid burnt and its share in the strips the mean by built cover, its line the lower of the two (the ground of both; the one set where the other
 /// is not, `UNSET`), its starting kind the
 /// heavier's; `small` is empty after.
-pub(super) fn join(c: &mut Cover, mm: &[f64; NP], big: usize, small: usize) {
+pub(super) fn join(c: &mut Cover, (ph, mm): (&Physics, &[f64; NP]), big: usize, small: usize) {
     let (wb, ws) = (c.built(mm, big), c.built(mm, small));
+    let leaves = ((c.in_leaf[big], c.full_leaf_mass(ph, mm, big)), (c.in_leaf[small], c.full_leaf_mass(ph, mm, small)));
     let f = (ws / (wb + ws).max(1e-300)) as f32;
     let (gs, ms) = (c.genes[small], c.mol[small]);
     super::mix(&mut c.genes[big], &gs, f, c.root[big] == c.root[small]);
     c.net[big] += f * (c.net[small] - c.net[big]);
+    c.in_leaf[big] = super::cell::joined_in_leaf(leaves.0, leaves.1);
     c.airless[big] += f * (c.airless[small] - c.airless[big]);
     c.drained[big] += f * (c.drained[small] - c.drained[big]);
     c.strip[big] += f * (c.strip[small] - c.strip[big]);

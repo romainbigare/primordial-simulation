@@ -28,7 +28,9 @@ pub(super) fn upkeep(
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let (burn, days, pace) = (&chem.reactions[p.burn], dt / DAY, s.pace);
     let k = s.dna.mend * pace;
-    let living = upkeep_rates(chem, ph, p, &s.dna, pace).map(|x| s.living * days * x);
+    // Its basal upkeep is its whole living cover's; its capacity's and its firmness's are its leaves' (the living cover its capture area stands for).
+    let (rates, kg) = (upkeep_rates(chem, ph, p, &s.dna, pace), [s.living, s.lit, s.lit]);
+    let living: [f64; 3] = std::array::from_fn(|q| kg[q] * days * rates[q]);
     let active = living.iter().sum::<f64>() + ph.c_leaf * s.leaf * days * k;
     // Its conducting walls breathe whatever the season gives (`stand::sapwood`), at the burning's pace. Its fine roots,
     // as many as the liquid it drew this month needs (`root_uptake`; the minerals come in that liquid by mass flow,
@@ -129,15 +131,17 @@ fn airless(c: &mut Cover, x: usize, s: &Slot, burnt: f64) -> f64 {
     s.airless
 }
 
-/// What one kg of the living cover of slot `x` costs to keep for `dt` at `t` K in a month it draws no liquid, J: its
-/// upkeep (`upkeep_rates`), its capture area's (`c_leaf`) and that of the conducting walls that feed it (`stand::sapwood`
-/// of a kg's capture area, as tall as its plants); its fine roots draw nothing then. Defined with no living cover too.
-pub(super) fn keep_per_kg(w: &World, c: &Cover, p: &Parts, x: usize, (s, dt): (&Slot, f64)) -> f64 {
+/// What one kg of the living cover of slot `x` in full leaf costs to keep for `dt` at `t` K in a month it draws no
+/// liquid, J: its upkeep (`upkeep_rates`), its capture area's (`c_leaf`) and that of the conducting walls that feed it
+/// (`stand::sapwood` of a kg's capture area, as tall as its plants); its fine roots draw nothing then. And of that the basal upkeep
+/// of a kg of its living cover, which its rest pays whether it holds leaves or not. Defined with no living cover too.
+pub(super) fn keep_per_kg(w: &World, c: &Cover, p: &Parts, x: usize, (s, dt): (&Slot, f64)) -> (f64, f64) {
     let (chem, ph, dna, pace) = (&w.chem, &w.cfg.phys, &s.dna, s.pace);
     let (mm, rho, days) = (p.mm(chem), chem.subs[p.sub[super::WALL]].density[0], dt / DAY);
     let sapwood = super::stand::sapwood(ph, (dna.leaf, c.lift(ph, &mm, rho, x)), f64::INFINITY, rho);
-    let living: f64 = upkeep_rates(chem, ph, p, dna, pace).iter().sum();
-    (living + ph.c_leaf * dna.leaf * dna.mend * pace + ph.c_sapwood * sapwood * pace) * days
+    let rates = upkeep_rates(chem, ph, p, dna, pace);
+    let living: f64 = rates.iter().sum();
+    ((living + ph.c_leaf * dna.leaf * dna.mend * pace + ph.c_sapwood * sapwood * pace) * days, rates[0] * days)
 }
 
 /// The share of what a leaf of a kind of genes `g` stores at `t` K over `dt` that the fine roots drawing its liquid cost,

@@ -184,6 +184,8 @@ pub struct Physics {
     pub thin_exp: f64,
     /// The share of a leaf's dry mass that is cell wall, kg a kg: the leaves of a slot hold this much of it of its walls, no more than all
     pub leaf_walls: f64,
+    /// Dry mass of a m² of leaf, kg: the leaves of a slot in full leaf are the share `cover::leaf_part` of its living cover
+    pub leaf_lma: f64,
     /// The share of the cells of a layer that holds walls that a taker's chewing breaks open, kg a kg: what a gut with no splitting of walls frees of their contents
     pub chewed: f64,
     /// The share of a leaf's walls that a fermenting gut splits when all its cells are open, kg a kg

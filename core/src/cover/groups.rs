@@ -127,7 +127,7 @@ impl Cover {
             let mut k = 0;
             for &x in order.iter().filter(|&&x| self.patch[x] as usize == patch) {
                 let s = self.sizes(ph, mm, x);
-                let per = self.leaf(mm, x) / self.holds(area, x).max(1e-300);
+                let per = self.leaf(ph, mm, x) / self.holds(area, x).max(1e-300);
                 for g in 0..s.held {
                     (all[k], k) = ((x, g, s.height(ph, rho, g), per * s.leaf[g]), k + 1);
                 }
@@ -181,6 +181,7 @@ impl Cover {
     /// Slot `x` empties: no amounts, genes of no kind, no plants, in the first patch.
     pub(super) fn clear(&mut self, x: usize) {
         (self.mol[x], self.root[x], self.full[x], self.net[x], self.rooted[x], self.need[x]) = ([0.0; NP], NO_ROOT, false, 0.0, 0.0, 0.0);
+        self.in_leaf[x] = 1.0;
         (self.line[x], self.stands[x], self.airless[x], self.drained[x], self.strip[x]) = (0.0, 0.0, 0.0, 0.0, 0.0);
         (self.plants[x], self.share[x], self.patch[x], self.fell[x]) = ([0.0; GROUPS], [0.0; GROUPS], 0, 0.0);
     }

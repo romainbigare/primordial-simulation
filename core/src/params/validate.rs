@@ -87,6 +87,7 @@ impl Config {
         require(p.split_open > 0.0 && p.split_open <= 1.0, || format!("split_open ({}) must be above 0 and at most 1", p.split_open))?;
         require((0.0..=1.0).contains(&p.chewed), || format!("chewed ({}) must be in [0, 1]", p.chewed))?;
         require((0.0..1.0).contains(&p.leaf_walls), || format!("leaf_walls ({}) must be in [0, 1)", p.leaf_walls))?;
+        require(p.leaf_lma > 0.0 && p.leaf_lma.is_finite(), || format!("leaf_lma ({}) must be above 0", p.leaf_lma))?;
         require(p.duff_hold >= 0.0 && p.smoulder_moist >= 0.0, || {
             format!("duff_hold ({}) and smoulder_moist ({}) must not be below 0", p.duff_hold, p.smoulder_moist)
         })?;

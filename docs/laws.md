@@ -1186,7 +1186,7 @@ temperature.
 (`life::Parts`, from the chemistry's roles: fuel 5, body matter 10, walls 13, and the curbs 23 and 24,
 `Chemistry::curb`); 12 genes (`cover::LIGHT`, `LEAF`, `WALLS`, `STORE`, `FROST`, `MOIST`, `SEED`, `REPAIR`, `FIX`,
 `GAS`, `SPLIT_CURBS`, `BURN_CURBS`; units `cover::GENES`, steps and ranges `cover::RANGE`); its starting kind (`root`);
-its plants by size group; its line and footing; `net`, `full`, `patch`, `fell`. Per cell: seeds lying (`Lying`), cured
+its plants by size group; its line and footing; `net`, `full`, `patch`, `fell`, `in_leaf`. Per cell: seeds lying (`Lying`), cured
 leaves (`cured`), patches (`Patch`), `idle`, heat `e`.
 - **Masses.** Living cover = body matter / (1 − `WET_TISSUE`) (`Cover::living`). Built cover = body matter + walls
   (`cover::built_kg`); a plant's mass, crown and room go by it. The walls are the leaves' and the stems': a leaf is
@@ -1197,6 +1197,14 @@ leaves (`cured`), patches (`Patch`), `idle`, heat `e`.
   holds (`life::SOFT`, `cover::soft_in`): they leave with it (shed, burnt, seeds), pay no upkeep, do not wear, and are
   no part of built or living cover. Walls pay no upkeep and do not wear, so capacity, capture area, upkeep, wear and
   fixing go by living cover (Ryan 1990). The cover's own burning does not read its curbs (Poulton 1990).
+- **A leaf of its own** (`Cover::in_leaf`, `Cover::lit`). A slot's living cover is its rest (living stem tissue, fine
+  roots' living tissue) and its leaves. In full leaf the leaves are the share φ = 10^`LEAF` × `leaf_lma` / (1 −
+  `WET_TISSUE`) of its living cover (`cover::leaf_part`; `leaf_lma`, the dry mass of a m² of leaf, `Physics::leaf_lma`),
+  no more than `LEAF_PART_MOST`. The slot holds the share s of its full leaves, `in_leaf`, 1 in full leaf and 0 bare:
+  its capture area is 10^`LEAF` × s L / (1 − φ (1 − s)) for its living cover L (`Cover::leaf`, the one place a
+  capture area is worked out), which is 10^`LEAF` L in full leaf. Its leaves weigh φ s L / (1 − φ (1 − s)) kg
+  (`Cover::leaf_mass`). Slots that join hold the mean of their s by the mass their leaves would have in full leaf
+  (`joined_in_leaf`); seeds and new slots start in full leaf.
 - **Genes.** The fixing and curb genes are off at or below a level (`cover::OFF`, `cover::on`), and off genes are alike.
   `cover::distance` is the largest gap of a gene over its unit (`cover::UNIT`: its step, a decade for the curbs);
   `cover::niche_distance` the same over `cover::NICHE` (all but the curbs). `cover::mix` means genes by mass; between
@@ -1255,7 +1263,7 @@ thinning again, alike slots merge (`stand::merge_alike`), empty slots go to the 
 (`grow::fall`); books close (`life::book`).
 
 **Light** (`canopy::shade`). The light caught since its last month per m² of capture area (`World::light`, already
-through the rings and the liquid over them, 1.4) falls on its capture area (10^`LEAF` m² per kg of living cover) less
+through the rings and the liquid over them, 1.4) falls on its capture area (10^`LEAF` m² per kg of the living cover its leaves stand for, `Cover::lit`) less
 what its parts reflect (`Cover::reflectance`). It passes down the crowns by Beer's law, each slot's capture area spread
 evenly through its crown, the light at each height absorbed by all crowns of the patch there. A slot on rooted share s
 has capture area x / s on that ground; nested shares make rings, each held by slots of a share at least its own. So
@@ -1305,9 +1313,9 @@ A slot whose fine roots would cost all a leaf gains (`upkeep::root_share` ≥ 1)
 **Upkeep** (`upkeep::upkeep`, `upkeep_rates`), paid every month by burning fuel (reaction 1) at the burning's pace at T
 over `t_cat`: living tissue keeps its liquid, so it breathes in a dry month too (Flexas and others 2006; Atkin and
 Macherel 2009). A day:
-- per kg of living cover, `c_basal` + `c_capacity` × what its capacity could store in a day, the capacity part dearer by
-  1 + (key liquid's melting point − `FROST`) / `c_firm`; times the repair factor 1 − `c_repair` + `c_repair` 2^`REPAIR`
-  (`Physics::repair`);
+- per kg of living cover, `c_basal`; per kg of the living cover its leaves stand for (`Cover::lit`), `c_capacity` × what
+  its capacity could store in a day, dearer by 1 + (key liquid's melting point − `FROST`) / `c_firm`; times the repair
+  factor 1 − `c_repair` + `c_repair` 2^`REPAIR` (`Physics::repair`). A bare slot's rest pays its basal upkeep;
 - `c_leaf` per m² of capture area, times the repair factor;
 - `c_sapwood` per kg of conducting walls;
 - fine roots: as many kg as the month's drawn liquid needs at `root_uptake` × (1 − φ) (`upkeep::uptake`; minerals come
@@ -1326,7 +1334,7 @@ mean hides the nights and cold spells, which lie 10 to 26 K below it, deeper in 
 passes its gene (Levitt 1980; Sakai and Larcher 1987; Woodward 1987). Hardiness is paid every month (`c_firm`). Dead plants no taller than
 `surface_m` stand as cured leaves (3c), their fuel to the ground. Large plants dead of all but wear add to `Cover::fell`.
 
-**Season and shedding** (`season::pay`, `shed`, `floor`). Through a crown the light falls as e^(−z), z the capture area
+**Season and shedding** (`season::pay`, `kept`, `floor`). Through a crown the light falls as e^(−z), z the capture area
 above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gains its crown base's gain × e^(y − z).
 - **In season**: its top leaves' gain, less their fine roots' share, beats a kg of leaf's month of keep with the walls
   that feed it (`upkeep::keep_per_kg`). Top leaves are the crown's top whatever slots share it.
@@ -1334,16 +1342,22 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   and Saeki 1953; Hirose 2005) and builds no more living cover.
 - **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year (`idle`: share of the
   last year's months its ground held nothing for roots, frozen or dry; the cell's, so it outlives its plants). Before
-  the month's upkeep it keeps the layers whose loss over those months is less than building them anew
-  (`Parts::living_cost`; Kikuzawa 1991), no more than its fuel keeps through them; the rest it drops as leaves. With no
-  gain its layers are alike: all or none.
+  the month's upkeep it keeps the share of its leaves whose loss over those months is less than building them anew
+  (`Parts::living_cost` of the leaves' mass; Kikuzawa 1991), no more than its fuel keeps through them after its rest's
+  upkeep; the rest of its leaves it drops (`s` falls by that share). The leaves' keep is what a kg of living cover
+  costs less the basal upkeep of its rest, which it pays either way. With no gain its leaves are alike: all or none.
 - Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`), with
-  the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A leafless slot pays no upkeep, builds and exudes nothing; once a leaf would pay again
-  (known from its `LEAF` gene) it builds leaves of its whole store.
+  the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A bare slot's rest stays and pays
+  its basal upkeep from its store, builds nothing and exudes nothing; once a leaf would pay again (known from its
+  `LEAF` gene) it builds its leaves first, from its fuel at `Parts::living_cost` a kg of leaf, up to full leaf
+  (`grow::building::leaves`), and then grows as in season does.
+- One idea with two causes: a slot sheds living cover when it does not pay, and the leaf's share of it is what it
+  drops out of season (`s` falls, the rest stays), while a layer in its own shade in season is shed from the whole
+  living cover alike and `s` stays (the stand prunes itself).
 - `Cover::net`: stored less upkeep per kg, a running mean over a year.
 
 **Growth** (`grow::grow`, `build::per_kg`, `build::build`, `build::frame`), in season only:
-- From the fuel over its reserve (10^`STORE` × built cover; none once all leaves are shed) and its share of the
+- From the fuel over its reserve (10^`STORE` × built cover × `in_leaf`; none once all leaves are shed) and its share of the
   minerals, by the conversions of growth, paying `c_copy` a kg by burning fuel.
 - **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Where it holds
   enough, by what each would take; where short, by fine roots (Casper and Jackson 1997), none past its want.
@@ -1446,7 +1460,7 @@ lying (`contract::take`, `contract::Layer`), each part in proportion; work press
 (`contract::press`). What stands on its cell (`Cover::stand`, `contract::Stand`: mass, capture area, absorbed and kept
 light) shades (1.4) and holds the ground (1.3).
 
-**Known limit**: a leafless plant's resting stem breathes nothing here; a real one spends its store slowly.
+**Known limit**: a leafless plant keeps its whole rest alive from its store; a real one lets part of it go dormant.
 
 ## 3b. Life: the takers, as a field
 `core/src/fauna/`. A cell holds up to `fauna::FS` slots (`Fauna`, `life::Cell::fauna`), each one kind in two groups,

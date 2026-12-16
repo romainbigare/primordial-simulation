@@ -10,7 +10,7 @@ use tape::per_land;
 
 words! {
     /// The numbers of a kind's row before its groups, by the names the page reads them under (`TABLE_KIND`, `row`).
-    KindWord { root, kg, stem, perM2, height, width, cover, crown, wood, leaf, pigment, moist, frost, fuel, act, frozen, seed, rooted, need, walls, slot, patch }
+    KindWord { root, kg, stem, perM2, height, width, cover, crown, wood, leaf, pigment, moist, frost, fuel, act, frozen, inLeaf, seed, rooted, need, walls, slot, patch }
 }
 words! {
     /// The numbers of a group of plants in a kind's row (`TABLE_GROUP`).
@@ -136,7 +136,7 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     let group = |k: usize| {
         plants(
             ph,
-            (per_ground(s.mass[k] * s.count[k]), per_ground(c.leaf(mm, x) * s.leaf[k]), per_ground(s.count[k])),
+            (per_ground(s.mass[k] * s.count[k]), per_ground(c.leaf(ph, mm, x) * s.leaf[k]), per_ground(s.count[k])),
             rooted,
             s.walls[k],
             g.rho,
@@ -163,6 +163,7 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         (KindWord::fuel, c.mol[x][FUEL] * mm[FUEL] / reserve.max(1e-300)),
         (KindWord::act, ran.act as f64),
         (KindWord::frozen, ran.frozen as f64),
+        (KindWord::inLeaf, c.in_leaf[x] as f64),
         (KindWord::seed, gene(SEED)),
         (KindWord::rooted, rooted),
         (KindWord::need, need as f64),

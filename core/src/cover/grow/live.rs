@@ -104,7 +104,7 @@ fn read_slots(
             continue;
         }
         let (dna, living) = (Dna::of(ph, &c.genes[q]), c.living(mm, q));
-        let leaf = dna.leaf * living;
+        let (leaf, lit) = (c.leaf(ph, mm, q), c.lit(ph, mm, q));
         let refl = c.reflectance(chem, p, q);
         let sizes = c.sizes(ph, mm, q);
         let h = sizes.height(ph, rho, sizes.large());
@@ -117,6 +117,7 @@ fn read_slots(
             built,
             living,
             leaf,
+            lit,
             abs: leaf * (1.0 - refl),
             act,
             work,

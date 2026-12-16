@@ -6,7 +6,7 @@
 use super::budget::{held, DIED, PLACED, SEEDS};
 use super::groups::Group;
 use super::lying::LANDED;
-use super::{built_kg, dec, distance, Cover, Parts, APART, FUEL, NG, NO_ROOT, NP, STORE, WALLS};
+use super::{built_kg, dec, distance, Cover, Parts, APART, FUEL, MATTER, NG, NO_ROOT, NP, STORE, WALLS};
 use crate::chem::Chemistry;
 use crate::life::kin;
 use crate::store::{Class, Node};
@@ -128,6 +128,10 @@ pub fn lodge(
             let new = (kg * f / (kg * f + c.built(mm, x)).max(1e-300)) as f32;
             (0..NG).for_each(|g| c.genes[x][g] += new * (s.genes[g] - c.genes[x][g]));
             c.strip[x] += new * (strip as f32 - c.strip[x]);
+            // Seeds are in full leaf: the slot's share of full leaves is the mean with theirs by the mass of leaves each holds in full leaf.
+            let (own, theirs) =
+                (c.full_leaf_mass(ph, mm, x), super::leaf_part(ph, &c.genes[x]) * crate::life::living_kg(part[MATTER], mm[MATTER]));
+            c.in_leaf[x] = super::cell::joined_in_leaf((c.in_leaf[x], own), (1.0, theirs));
             (0..NP).for_each(|q| c.mol[x][q] += part[q]);
         }
         c.e += s.heat;
@@ -141,13 +145,14 @@ pub fn lodge(
     let (x, out) = match (empty, poorest) {
         (Some(x), _) => (x, None),
         (None, Some(x)) => (x, Some(c.mol[x])),
-        (None, None) => match room(c, mm, n, k) {
+        (None, None) => match room(c, (ph, mm), n, k) {
             Some(x) => (x, None),
             None => return Landed::Refused,
         },
     };
     (c.patch[x], c.fell[x]) = (k as u8, 0.0);
     (c.mol[x], c.genes[x], c.root[x], c.full[x], c.net[x]) = (s.mol, s.genes, s.root, false, 0.0);
+    c.in_leaf[x] = 1.0;
     (c.rooted[x], c.need[x]) = (rooted as f32, ph.root_least as f32);
     (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]) = (super::UNSET, share as f32, 0.0, 0.0, strip as f32);
     match stand {
@@ -183,7 +188,7 @@ pub(super) fn lines(
 /// slots are a limit of the bookkeeping, and the two hold the same niche to within what it resolves; where the patch
 /// holds fewer than two, the two nearest of another patch. Returns the slot it leaves empty (none where no patch holds
 /// two).
-pub(super) fn room(c: &mut Cover, mm: &[f64; NP], n: usize, k: usize) -> Option<usize> {
+pub(super) fn room(c: &mut Cover, (ph, mm): (&crate::Physics, &[f64; NP]), n: usize, k: usize) -> Option<usize> {
     let held = |x: usize| c.root[x] != NO_ROOT;
     let pair = kin::nearest(&c.genes[..n], super::niche_distance, |a, z| {
         held(a) && held(z) && c.patch[a] == c.patch[z] && c.patch[a] as usize == k
@@ -191,7 +196,7 @@ pub(super) fn room(c: &mut Cover, mm: &[f64; NP], n: usize, k: usize) -> Option<
     let (a, z) =
         pair.or_else(|| kin::nearest(&c.genes[..n], super::niche_distance, |a, z| held(a) && held(z) && c.patch[a] == c.patch[z]))?;
     let (big, small) = if c.built(mm, z) > c.built(mm, a) { (z, a) } else { (a, z) };
-    super::stand::join(c, mm, big, small);
+    super::stand::join(c, (ph, mm), big, small);
     Some(small)
 }
 

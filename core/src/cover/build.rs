@@ -20,7 +20,7 @@ const KEY_STEPS: f32 = 1024.0;
 
 /// What slot `x` of cover `c` (its slot `s` in the month) builds a kg of at its share of walls (`WALLS`; a small plant
 /// builds few walls, `stand::walled`, each group of its plants by its share `growth` of what it builds,
-/// `Cover::walled_new`; a slot that shed all its leaves builds them anew on the walls it stands on, no stems), and the
+/// `Cover::walled_new`; a slot that builds its leaves anew (`leaves`) builds no stems), and the
 /// walls of its leaves (`leaf_per_matter`) with each kg of body matter, by the
 /// conversions of growth (`Chemistry::build`, `builds`): the units of each conversion, what they take of each
 /// substance, mol, and the fuel a kg costs with the work of building (`c_copy`), mol. None where the chemistry builds no
@@ -31,9 +31,15 @@ pub(super) struct PerKg<'a> {
     fpk: f64,
 }
 
-pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, (s, growth): (&Slot, &[f64; GROUPS])) -> Option<PerKg<'a>> {
+pub(super) fn per_kg<'a>(
+    w: &'a World,
+    c: &Cover,
+    p: &Parts,
+    x: usize,
+    (s, growth, leaves): (&Slot, &[f64; GROUPS], bool),
+) -> Option<PerKg<'a>> {
     let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
-    let stems = if s.living > 0.0 { s.dna.walls * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
+    let stems = if s.living > 0.0 && !leaves { s.dna.walls * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
     let walls = stems + super::leaf_per_matter(ph);
     let shares = super::built_shares(&c.genes[x], walls);
     let made = |q: usize| {
@@ -51,10 +57,11 @@ pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, (s, growt
     Some(PerKg { units, need, fpk })
 }
 
-/// The fuel slot `x` of cover `c` (its slot `s` in the month) holds over its reserve (`STORE`), mol: it keeps its
-/// reserve back while it holds leaves; a slot that shed them all builds them anew of its store.
+/// The fuel slot `x` of cover `c` (its slot `s` in the month) holds over its reserve (`STORE`), mol: it keeps the share
+/// of its reserve back that it holds of its full leaves (`Cover::in_leaf`); a slot that dropped them builds them anew of
+/// its store.
 fn surplus(c: &Cover, mm: &[f64; NP], x: usize, s: &Slot) -> f64 {
-    let reserve = if s.living > 0.0 { s.dna.store * s.built / mm[FUEL] } else { 0.0 };
+    let reserve = if s.living > 0.0 { s.dna.store * s.built * c.in_leaf[x] as f64 / mm[FUEL] } else { 0.0 };
     (c.mol[x][FUEL] - reserve).max(0.0)
 }
 
@@ -75,14 +82,15 @@ pub(super) fn wants(w: &World, (c, k): (&Cover, &PerKg), p: &Parts, x: usize, s:
 /// that land where the dispersal kernel draws (`life::lot`, `seed::send`), with a generation's mutation; all of it where
 /// one more kg would not pay its upkeep (`pays` false: its light at the bottom of its layer is under its compensation
 /// point), so a cover stops thickening where its lowest leaves would not pay for themselves (Monsi and Saeki 1953;
-/// Hirose 2005).
+/// Hirose 2005). With `leaves` (the most it builds, kg of built cover) it builds leaves alone: no more than that, none
+/// of it as seeds.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build(
     w: &World,
     (c, k): (&mut Cover, &PerKg),
     p: &Parts,
     x: usize,
-    (s, pays): (&Slot, bool),
+    (s, pays, leaves): (&Slot, bool, Option<f64>),
     (i, tick, t, dt): (usize, u64, f64, f64),
     ground: &mut [f64],
     b: &mut Books,
@@ -116,7 +124,7 @@ pub(super) fn build(
         b.run(chem, &p.sub, &mut c.mol[x], rx, y);
     }
     // Building's work burns fuel with the gas the cell's share of its air node still offers.
-    kg = kg.min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300));
+    kg = kg.min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300)).min(leaves.unwrap_or(f64::INFINITY));
     if kg <= 0.0 {
         return;
     }
@@ -132,7 +140,10 @@ pub(super) fn build(
     let grew: [f64; NP] = std::array::from_fn(|q| if q == FUEL { 0.0 } else { (c.mol[x][q] - before[q]).max(0.0) });
     let new = super::built_kg(&mm, &grew);
     let store = s.dna.store / mm[FUEL];
-    let seed = (if pays { g[SEED].clamp(0.0, 1.0) as f64 } else { 1.0 }).min(c.mol[x][FUEL].max(0.0) / (store * new).max(1e-300));
+    let seed = match leaves {
+        Some(_) => 0.0,
+        None => (if pays { g[SEED].clamp(0.0, 1.0) as f64 } else { 1.0 }).min(c.mol[x][FUEL].max(0.0) / (store * new).max(1e-300)),
+    };
     if seed > 0.0 {
         // Seeds are soft tissue first (an embryo and its store, with what that tissue holds as it grew, and the walls of
         // its leaves), then other walls.

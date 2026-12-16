@@ -26,7 +26,7 @@ pub fn sums(w: &crate::World) -> Vec<Sum> {
                 out.resize(r + 1, Sum::default());
             }
             let (s, built) = (&mut out[r], c.built(&mm, x));
-            (s.slots, s.kg, s.built, s.leaf) = (s.slots + 1.0, s.kg + c.kg(&mm, x), s.built + built, s.leaf + c.leaf(&mm, x));
+            (s.slots, s.kg, s.built, s.leaf) = (s.slots + 1.0, s.kg + c.kg(&mm, x), s.built + built, s.leaf + c.leaf(&w.cfg.phys, &mm, x));
             s.genes.iter_mut().zip(c.genes[x]).for_each(|(a, g)| *a += built * g as f64);
         }
     }

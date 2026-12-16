@@ -96,6 +96,7 @@ impl Default for Physics {
             crown_density: 1.0,
             thin_exp: 2.0 / 3.0,
             leaf_walls: 0.45,
+            leaf_lma: 0.08,
             chewed: 0.2,
             split_open: 0.5,
             flux_ahead: 0.05,

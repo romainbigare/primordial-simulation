@@ -34,8 +34,8 @@ fn cut(w: &World, c: &mut Cover, k: usize) {
     (c.mol[x], c.plants[x]) = (c.mol[x].map(|m| m / k as f64), c.plants[x].map(|n| n / k as f64));
     for _ in 1..k {
         let e = (0..cover::SLOTS).find(|&y| c.root[y] == NO_ROOT).expect("room");
-        (c.mol[e], c.plants[e], c.share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e]) =
-            (c.mol[x], c.plants[x], c.share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x]);
+        (c.mol[e], c.plants[e], c.share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e], c.in_leaf[e]) =
+            (c.mol[x], c.plants[x], c.share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x], c.in_leaf[x]);
         (c.line[e], c.stands[e], c.airless[e], c.drained[e], c.strip[e]) = (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]);
     }
 }
@@ -103,7 +103,7 @@ fn moist(m: u64) -> f64 {
 /// start of each month of two years, its month (`cover::live`) is the uncut stand's to `SAME`, the light it caught and
 /// the seeds it sent with it: the months in season, the drying months in which its top leaves stop paying and it sheds
 /// for its dry season (Kikuzawa 1991), the leafless months on its store and the month it leafs out again, whatever
-/// slots hold it. It does lose all its leaves in its first dry season and grows them again (checked), so the cut holds
+/// slots hold it. It does drop its leaves in its first dry season, keeping its rest, and grows them again (checked), so the cut holds
 /// those laws.
 #[test]
 fn a_stand_cut_into_slots_keeps_its_seasons_as_the_whole() {
@@ -139,7 +139,10 @@ fn a_stand_cut_into_slots_keeps_its_seasons_as_the_whole() {
         living.push(c.held().map(|x| c.living(&mm, x)).sum::<f64>());
     }
     let (wet, bare) = (living[3], living[4..12].iter().copied().fold(f64::INFINITY, f64::min));
-    assert!(bare < 1e-3 * wet && living[12] > 0.5 * wet, "it kept its leaves through its dry season or grew none again: {living:?}");
+    assert!(
+        bare > 0.0 && bare < 0.5 * wet && living[12] > 1.2 * bare,
+        "it kept its leaves through its dry season, lost its rest or grew no leaves again: {living:?}"
+    );
 }
 
 /// The heaviest slot of cell `i` of world `w`: its slot, the height of its large plants, m, its plants, and its plants

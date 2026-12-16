@@ -64,11 +64,11 @@ fn a_thick_cover_does_not_thicken() {
     let (mut w, i) = start();
     let books = Books::now(&w);
     assert!(pcore::cover::place(&mut w, i, 0, genes(), 0, 20.0));
-    let (kg0, leaf0) = (cover::per_m2(&w, cover::Cover::kg)[i], cover::per_m2(&w, cover::Cover::leaf)[i]);
+    let (kg0, leaf0) = (cover::per_m2(&w, cover::Cover::kg)[i], cover::per_m2(&w, |c, mm, x| c.leaf(&w.cfg.phys, mm, x))[i]);
     for _ in 0..6 {
         pcore::step(&mut w);
     }
-    let (kg, leaf) = (cover::per_m2(&w, cover::Cover::kg)[i], cover::per_m2(&w, cover::Cover::leaf)[i]);
+    let (kg, leaf) = (cover::per_m2(&w, cover::Cover::kg)[i], cover::per_m2(&w, |c, mm, x| c.leaf(&w.cfg.phys, mm, x))[i]);
     println!("cover on its cell {kg0:.2} kg/m2 (capture area {leaf0:.1}), six months later {kg:.2} kg/m2 ({leaf:.1})");
     assert!(kg < kg0, "the thick cover thickened: {kg0} then {kg}");
     assert!(leaf < 0.5 * leaf0, "the thick cover kept its layers that do not pay: {leaf0} then {leaf}");

@@ -14,17 +14,17 @@ impl Cover {
     /// (`Cover::keep`); and the rings of the ground its slots with capture area stand on in each patch
     /// (`canopy::catch_rings`), each ring's share of the patch's ground times the patch's share of the cell and its
     /// capture area over that share: the light passes through each patch's crowns over its own ground.
-    pub fn stand(&self, chem: &Chemistry, p: &Parts) -> Stand {
+    pub fn stand(&self, ph: &crate::Physics, chem: &Chemistry, p: &Parts) -> Stand {
         let (mut s, mm) = (Stand::default(), p.mm(chem));
         for x in self.held() {
-            let leaf = self.leaf(&mm, x);
+            let leaf = self.leaf(ph, &mm, x);
             let abs = leaf * (1.0 - self.reflectance(chem, p, x));
             (s.mass, s.leaf, s.absorbed, s.kept) =
                 (s.mass + self.kg(&mm, x), s.leaf + leaf, s.absorbed + abs, s.kept + abs * self.keep as f64);
         }
         for k in 0..self.patch_count() {
             let (mut slots, mut n, f) = ([(0.0, 0.0); SLOTS], 0, self.patches[k].share);
-            for (x, leaf) in self.held_in(k).map(|x| (x, self.leaf(&mm, x))).filter(|e| e.1 > 0.0) {
+            for (x, leaf) in self.held_in(k).map(|x| (x, self.leaf(ph, &mm, x))).filter(|e| e.1 > 0.0) {
                 (slots[n], n) = ((leaf, self.on(x)), n + 1);
             }
             let (rings, count) = super::canopy::catch_rings(&slots[..n]);

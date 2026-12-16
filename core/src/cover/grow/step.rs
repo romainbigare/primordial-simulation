@@ -39,7 +39,7 @@ pub(super) fn remember(c: &mut Cover, moist: f64, year: f32) {
 }
 
 /// What a slot is in a month: its built cover and its living cover (`Cover::living`), kg; its capture area and what of
-/// it absorbs, m²; its light per unit of absorbing area over the cover's mean, and at the bottom of its layer (its
+/// it absorbs, m², and the living cover that area stands for, kg (`Cover::lit`); its light per unit of absorbing area over the cover's mean, and at the bottom of its layer (its
 /// crown's base), and the capture area per unit of ground the light passes through its crown (`canopy::shade`); its
 /// activity (`cover::activity`) and the share of it frozen (`cover::frozen`, set by `upkeep`), the share of its roots
 /// that work (`cover::working`), the share of its ground under the
@@ -55,6 +55,7 @@ pub(in crate::cover) struct Slot {
     pub(in crate::cover) built: f64,
     pub(in crate::cover) living: f64,
     pub(in crate::cover) leaf: f64,
+    pub(in crate::cover) lit: f64,
     pub(in crate::cover) abs: f64,
     pub(in crate::cover) shade: f64,
     pub(in crate::cover) bottom: f64,

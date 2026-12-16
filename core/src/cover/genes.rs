@@ -110,6 +110,19 @@ pub fn activity(genes: &[f32; NG], available: f64) -> f64 {
     (available / dec(genes[MOIST])).clamp(0.0, 1.0)
 }
 
+/// The most of its living cover a kind's leaves can be, a guard against a capture area per kg of living cover (`LEAF`)
+/// so large that its leaves would outweigh the rest of its living cover: the genes seen in runs (`LEAF` from -0.5 to 0.8,
+/// 0.3 to 6 m² per kg) put the leaves between a tenth and nine tenths of it (docs/numbers.md, `leaf_lma`).
+pub const LEAF_PART_MOST: f64 = 0.9;
+
+/// The share of its living cover that the leaves of a kind of genes `g` are when it is in full leaf (`Cover::in_leaf` 1):
+/// its capture area per kg of living cover times the fresh mass of a m² of leaf, `Physics::leaf_lma` over the share of
+/// living tissue that is not liquid (`life::WET_TISSUE`), no more than `LEAF_PART_MOST`. The rest of its living cover (living stem tissue, the
+/// living tissue of its fine roots) stays when its leaves fall.
+pub fn leaf_part(ph: &crate::Physics, g: &[f32; NG]) -> f64 {
+    (dec(g[LEAF]) * ph.leaf_lma / (1.0 - crate::life::WET_TISSUE)).min(LEAF_PART_MOST)
+}
+
 /// The share of a kind of cover of frost gene `frost` K that freezes in a month whose ground stands at `t` K, where its
 /// key liquid melts at `melt` K: its frost gene is the lowest temperature its shoots survive, met on the month's coldest
 /// night (`Physics::coldest_night`). A plant hardens as its season cools, as far as its kind allows (Levitt 1980; Sakai

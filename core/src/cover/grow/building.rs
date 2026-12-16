@@ -30,7 +30,7 @@ pub(super) fn grow(
         .iter()
         .map(|&x| {
             (season[x] && (pays[x] || crate::cover::build::frame_short(w, c, p, x, &s[x]) <= 0.0))
-                .then(|| crate::cover::build::per_kg(w, c, p, x, (&s[x], &growth[x])))
+                .then(|| crate::cover::build::per_kg(w, c, p, x, (&s[x], &growth[x], false)))
                 .flatten()
         })
         .collect();
@@ -60,6 +60,32 @@ pub(super) fn grow(
         let mut ground = if shared { std::mem::replace(&mut got[q], Mols::zero(0)) } else { a.ground.clone() };
         grow_slot(w, c, (p, e), x, (&s[x], pays[x], season[x], plan.as_ref(), &growth[x]), (i, a.tick, a.t, dt), &mut ground, (b, counts));
     }
+}
+
+/// Slot `x` of cover `c` (cell `i`), in season, builds the leaves it lacks of its full leaves (`Cover::in_leaf`) from its
+/// fuel over its reserve and its share `ground` of its ground's minerals: leaves alone (`build::per_kg`: their body
+/// matter and their walls, no stems), no more of them than it lacks, at `Parts::living_cost` a kg, none of them as seeds
+/// (`build::build`). It holds then the share of full leaves its living cover gained makes.
+#[allow(clippy::too_many_arguments)]
+fn leaves(
+    w: &World,
+    c: &mut Cover,
+    p: &Parts,
+    x: usize,
+    (s, growth): (&Slot, &[f64; GROUPS]),
+    (i, tick, t, dt): (usize, u64, f64, f64),
+    ground: &mut [f64],
+    b: &mut Books,
+) {
+    let (ph, mm) = (&w.cfg.phys, p.mm(&w.chem));
+    let (share, full) = (c.in_leaf[x] as f64, c.full_leaf_mass(ph, &mm, x));
+    let missing = full * (1.0 - share);
+    let Some(k) = crate::cover::build::per_kg(w, c, p, x, (s, growth, true)).filter(|_| missing > 0.0) else { return };
+    // What it lacks, kg of living cover, as kg of built cover: its body matter dry, with the walls of its leaves.
+    let cap = missing * (1.0 - crate::life::WET_TISSUE) * (1.0 + crate::cover::leaf_per_matter(ph));
+    let living = c.living(&mm, x);
+    crate::cover::build::build(w, (c, &k), p, x, (s, true, Some(cap)), (i, tick, t, dt), ground, b);
+    c.leafed(x, (c.living(&mm, x) - living, full));
 }
 
 /// The shares of `held` mol of a mineral of the slots that would take `want` of it, their fine roots `roots`: where
@@ -114,8 +140,12 @@ pub(super) fn grow_slot(
 ) {
     let mm = p.mm(&w.chem);
     let (held, sent, made, out) = (budget::held(e, &c.mol[x]), b.budget[SEEDS], c.built(&mm, x), c.seeds.len());
+    // A slot that dropped leaves builds them anew first (`leaves`), then it grows.
+    if plan.is_some() && pays {
+        leaves(w, c, p, x, (s, growth), (i, tick, t, dt), ground, b);
+    }
     if let Some(k) = plan {
-        crate::cover::build::build(w, (c, k), p, x, (s, pays), (i, tick, t, dt), ground, b);
+        crate::cover::build::build(w, (c, k), p, x, (s, pays, None), (i, tick, t, dt), ground, b);
     }
     if season {
         crate::cover::build::frame(w, c, p, x, s, b);

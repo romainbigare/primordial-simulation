@@ -77,7 +77,7 @@ fn claims(w: &World) -> Vec<f64> {
     let Some(p) = super::Parts::of(&w.chem) else { return claim };
     let mm = p.mm(&w.chem);
     for (i, c) in w.life.cells.iter().map(|x| &x.cover).enumerate().filter(|e| e.1.keep > 0.0) {
-        let abs: f64 = c.held().map(|x| c.leaf(&mm, x) * (1.0 - c.reflectance(&w.chem, &p, x))).sum();
+        let abs: f64 = c.held().map(|x| c.leaf(&w.cfg.phys, &mm, x) * (1.0 - c.reflectance(&w.chem, &p, x))).sum();
         claim[i] += c.keep as f64 * abs * (w.light[i] - c.mark);
     }
     claim

@@ -34,7 +34,7 @@ pub(super) fn sheltered(w: &World, p: &Parts, (i, k): (usize, usize), depth: f64
     let open = (OPEN_K / log(bed)).min(1.0);
     let tall = c.held_in(k).map(|x| (x, c.height(ph, &mm, rho, x))).filter(|&(_, h)| h > ph.surface_m);
     let (leaf, top) = tall.fold((0.0, None), |(l, t): (f64, Option<(usize, f64)>), (x, h)| {
-        (l + c.leaf(&mm, x), if t.is_none_or(|t| h > t.1) { Some((x, h)) } else { t })
+        (l + c.leaf(ph, &mm, x), if t.is_none_or(|t| h > t.1) { Some((x, h)) } else { t })
     });
     let Some((x, h)) = top else { return open };
     let cover = 1.0 - (-leaf / own).exp();
