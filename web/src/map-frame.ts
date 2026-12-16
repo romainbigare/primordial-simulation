@@ -43,12 +43,12 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   timed(BOOK.frame.look, () => gpu.tick());
   spend(BOOK.frame.behind, gpu.behind());
   st.budget.frame(now);
-  landJob(st);
-  monthStep(st);
-  if (st.job === null) st.job = sendUpload(st, gpu);
-  refresh(st);
+  timed(BOOK.frame.land, () => landJob(st));
+  timed(BOOK.frame.month, () => monthStep(st));
+  if (st.job === null) st.job = timed(BOOK.frame.upload, () => sendUpload(st, gpu));
+  timed(BOOK.frame.refresh, () => refresh(st));
   const sc = screenOf(st, g);
-  if (versions.shown) focusStep(st, g, sc, now);
+  if (versions.shown) timed(BOOK.frame.focus, () => focusStep(st, g, sc, now));
   timed(BOOK.frame.plan, () => replan(st, g, sc));
   const shown = timed(BOOK.frame.commit, () => {
     let swapped = false, changed = false;
@@ -66,11 +66,11 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     return changed || swapped;
   });
   if (shown) timed(BOOK.frame.plan, () => replan(st, g, sc));
-  const turned = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
+  const turned = timed(BOOK.frame.season, () => st.season.update(st.land, st.layer, st.versions.current?.cover ?? null));
   if (versions.fading() || turned || st.season.moving()) st.dirty = true;
-  if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); gpu.submit(); st.dirty = false; }
+  if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); timed(BOOK.frame.composeSubmit, () => gpu.submit()); st.dirty = false; }
   else if (!versions.shown) clearScreen(gpu);
-  if (st.job === null) st.job = sendDraw(st, gpu, st.plan);
+  if (st.job === null) st.job = timed(BOOK.frame.send, () => sendDraw(st, gpu, st.plan));
 }
 
 /** Whether a frame is wanted after this one: a job is in flight (its fence is looked at next frame), the screen is not composed

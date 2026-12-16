@@ -24,6 +24,7 @@ import { type Kinds, STOOD, half } from './canopy';
 import { kindHeld, kindSlot, kindTexel } from './kinds_before';
 import type { Land } from './land';
 import { BIND, LEFT_STEPS } from './layout';
+import { BOOK, spend, timed } from './cost';
 import type { GpuLayer } from './map-types';
 import { BARE_RGB } from './style';
 
@@ -185,8 +186,10 @@ export class Season {
     if (!table) { if (held) gpu.drop(held.texture); table = { texture: gpu.texture('season now', w + 2, h + 2, 'rgba16float', NOW_LAYERS), turn: -1, u: -1, globe, shot }; this.tables.set(gen, table); }
     const u = this.stamped;
     if (table.turn === this.turns && table.globe === globe && table.u === u && table.shot === shot) return table.texture;
-    const data = this.squaresNow(shot, u, globe);
-    for (let l = 0; l < NOW_LAYERS; l++) gpu.write(table.texture, data[l], 0, l);
+    const byMonth = table.turn !== this.turns || table.u !== u || table.globe !== globe;
+    const data = timed(BOOK.frame.seasonFill, () => this.squaresNow(shot, u, globe));
+    timed(BOOK.frame.seasonUpload, () => { for (let l = 0; l < NOW_LAYERS; l++) gpu.write(table.texture, data[l], 0, l); });
+    spend(BOOK.frame.seasonWrites, 1); spend(byMonth ? BOOK.frame.seasonByMonth : BOOK.frame.seasonByKinds, 1); spend(BOOK.frame.seasonBytes, data[0].byteLength + data[1].byteLength);
     Object.assign(table, { turn: this.turns, u, globe, shot });
     return table.texture;
   }
