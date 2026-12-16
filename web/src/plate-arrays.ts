@@ -1,18 +1,16 @@
-// The array textures the slow layer's plates are drawn into, made once (docs: strategy "2.2 Memory and format"): the plates' colour, the trees' depth
+// The array textures the slow layer's plates are drawn into, made once (docs: strategy "2.2 Memory and format"): the plates' colour (its alpha the share of a texel the woody crowns cover,
+// lib/season.wgsl), the ground's snow of each plate (a layer for each slot), the trees' depth
 // of the plates that have trees (lib/live_depth.wgsl bytes) and the numbers of the moving water of those that have water (lib/motion.wgsl). The two
 // side arrays hold fewer layers than the colour array, so a slot of the colour array names its side layers through a `SideMap`. The colour array has
-// layers past the slots' for the plates whose moving water is lit at the real time (beat.ts): the screen shows such a layer in place of the plate's own. A pass never
-// draws into a layer of an array it reads, so what is drawn of a plate is drawn first into the scratch, and the pass that writes the plate's layers reads it there
-// (plate-draw.ts, beat.ts).
+// layers past the slots' for the plates whose moving water is lit at the real time (beat.ts): the screen shows such a layer in place of the plate's own.
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import type { DrawCell, Link } from './plate-focus';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
-import { LAYERS_POINTER, LAYERS_TOUCH, SCRATCH, WATER_LAYERS, slotsFor } from './plate-budget';
+import { LAYERS_POINTER, LAYERS_TOUCH, WATER_LAYERS, slotsFor } from './plate-budget';
 
 /** The trees' layer a plate with no trees reads: blank (zeros). */
 export const NO_TREES = 0;
-
 
 /** The side layers taken from a slot that held them. */
 export interface Stolen { trees: number; water: number; inUse: { trees: number; water: number } }
@@ -20,10 +18,12 @@ export interface Stolen { trees: number; water: number; inUse: { trees: number; 
 export class PlateArrays {
   readonly colour: Texture;
   readonly trees: Texture;
+  /** The ground's snow of each slot's plate: where its snow comes and how it is lit (lib/season.wgsl `snow_texel`), two bytes a texel. */
+  readonly snow: Texture;
   readonly motionA: Texture;
   readonly motionB: Texture;
-  /** What is drawn of a plate before the pass that writes its layers (`SCRATCH`). */
-  readonly scratch: Texture;
+  /** The two targets the water's numbers of a plate with no moving water are written to, and nothing reads (the live map is drawn into four targets always: the colour, these two and the snow). */
+  readonly sink: { of: Texture; layer: number }[];
   private readonly treesOf: SideMap;
   private readonly waterOf: SideMap;
   private readonly litOf: SideMap;
@@ -35,10 +35,12 @@ export class PlateArrays {
   constructor(gpu: Gpu) {
     this.slots = Math.min(slotsFor(TOUCH_SCREEN ? LAYERS_TOUCH : LAYERS_POINTER), gpu.maxLayers() - WATER_LAYERS);
     this.colour = gpu.texture('plates', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + WATER_LAYERS, 1, true);
+    this.snow = gpu.texture('plate snow', PLATE_SIDE, PLATE_SIDE, 'rg8unorm', this.slots, 1, true);
     this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + 1, 1, true);
     this.motionA = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
     this.motionB = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
-    this.scratch = gpu.texture('plate scratch', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', Object.keys(SCRATCH).length, 1, true);
+    const sink = gpu.texture('plate sink', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', 2, 1, true);
+    this.sink = [{ of: sink, layer: 0 }, { of: sink, layer: 1 }];
     this.treesOf = new SideMap(this.trees.layers, NO_TREES + 1);
     this.waterOf = new SideMap(this.motionA.layers);
     this.litOf = new SideMap(this.motionA.layers);
@@ -80,9 +82,9 @@ export class PlateArrays {
   /** The cells with each plate of a chain named by its layer of the trees' array, for `PlateCompose.trees` (which reads the layer `slot` of the array it is given). */
   treeCells(cells: DrawCell[]): DrawCell[] { return cells.map(c => ({ ...c, chain: c.chain.map(l => ({ ...l, slot: l.slot < 0 ? l.slot : this.side(l.slot) })) })); }
 
-  /** The cells with each plate of a chain that has a lit layer named by it, for the colour draw (`PlateCompose.screen`). */
+  /** The cells with each plate of a chain that has a lit layer named by it, for the colour draw (`PlateCompose.screen`); a plate's snow is read from its slot all the same. */
   litCells(cells: DrawCell[]): DrawCell[] {
-    const lit = (l: Link): Link => ({ ...l, slot: l.slot < 0 ? l.slot : this.lit(l.slot) ?? l.slot });
+    const lit = (l: Link): Link => ({ ...l, slot: l.slot < 0 ? l.slot : this.lit(l.slot) ?? l.slot, snow: l.slot });
     return cells.map(c => ({ ...c, chain: c.chain.map(lit) }));
   }
 
@@ -90,5 +92,5 @@ export class PlateArrays {
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.litOf.clear(); }
 
   /** The arrays are let go. */
-  drop(gpu: Gpu): void { [this.colour, this.trees, this.motionA, this.motionB, this.scratch].forEach(t => gpu.drop(t)); }
+  drop(gpu: Gpu): void { [this.colour, this.snow, this.trees, this.motionA, this.motionB, this.sink[0].of].forEach(t => gpu.drop(t)); }
 }

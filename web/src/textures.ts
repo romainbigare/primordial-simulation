@@ -178,7 +178,6 @@ export class CoverMarks {
     return { ...land, ...this.fieldBinds(rec), [BIND.cover]: u.buffer, [BIND.kinds]: rec.gen.table, [BIND.detailTex]: detail, [BIND.detailSampler]: 'tile' };
   }
 
-  /** Draw marks `m` in pass `p`, which writes a plate (plate-draw.ts `layPlate`), as `binds` (`drawBinds`, with the atlas's textures and the plate's ground) say:
-   * blending off, the cover laying the marks over the ground itself (cover.wgsl). */
-  draw(p: Pass, m: Marks, binds: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds }, false); }
+  /** Draw marks `m` in pass `p`, which has the cover's targets (live-pass.ts), as `binds` (`drawBinds`, with the atlas's textures) say. */
+  draw(p: Pass, m: Marks, binds: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds }, true); }
 }

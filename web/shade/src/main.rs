@@ -243,8 +243,8 @@ mod tests {
         assert!(all.contains_key("earth") && all.contains_key("cover"));
         // The marks' program decides each mark's four words into four targets at once.
         assert_eq!(all["marks"]["targets"], json!(4));
-        // The live map writes its colour and the two words of water motion at once.
-        assert_eq!(all["land"]["targets"], json!(3));
+        // The live map writes its colour, the two words of water motion and the plate's snow at once.
+        assert_eq!(all["land"]["targets"], json!(4));
         assert_eq!(all["still"]["targets"], json!(1));
         for (name, p) in &all {
             for stage in ["vertex", "fragment"] {

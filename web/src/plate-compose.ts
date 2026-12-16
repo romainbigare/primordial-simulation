@@ -38,13 +38,13 @@ export class PlateCompose {
   constructor(public placing: Placing) {}
 
   /** Draw the cells on `into` (null: the screen's canvas), filling it first with the open sea's colour: each cell as `colour`, the plates'
-   * array, holds it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
+   * array, and `snow`, the plates' snow array, hold it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
    * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
-  screen(gpu: Gpu, colour: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds']): void {
+  screen(gpu: Gpu, colour: Texture, snow: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds']): void {
     const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
-    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour;
+    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateColourSampler] = 'smooth';
     Object.assign(d.binds, season);
     this.bindField(gpu, view.field, d);
     const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
@@ -119,6 +119,7 @@ export class PlateCompose {
       f[o + 8] = c.top - depth; f[o + 9] = c.zoom - depth; f[o + 10] = c.chain[4].slot; f[o + 11] = c.chain[5].slot;
       for (let i = 0; i < 4; i++) { f[o + 12 + i] = c.chain[i].slot; f[o + 16 + i] = c.chain[i].k; }
       f[o + 20] = c.chain[4].k; f[o + 21] = c.chain[5].k; f[o + 22] = side;
+      for (let i = 0; i < 6; i++) f[o + 24 + i] = c.chain[i].snow ?? c.chain[i].slot;
     });
     gpu.write(into.texture, f);
     return into;

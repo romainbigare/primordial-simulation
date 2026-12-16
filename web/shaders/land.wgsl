@@ -4,9 +4,9 @@
 // steps: web/src/land-laws.ts `leastOf`): seen from afar, the detail of the ground and the plants that cannot show is
 // skipped (from 30 m, the whole island on a phone, the sea ice's floes and the pack's texture: ice.wgsl).
 
-// The colour, and what the light pass needs to move the water in it (motion.wgsl).
-struct Out { @location(0) colour: vec4f, @location(1) a: vec4f, @location(2) b: vec4f }
+// The colour (its alpha the far field's crowns' share: lib/season.wgsl), what the light pass needs to move the water in it (motion.wgsl), and the ground's snow.
+struct Out { @location(0) colour: vec4f, @location(1) a: vec4f, @location(2) b: vec4f, @location(3) snow: vec4f }
 @fragment fn fs(v: Varying) -> Out {
-  let colour = live_map(v);
-  return Out(colour, motion_final.a, motion_final.b);
+  let m = live_map(v);
+  return Out(m.colour, motion_final.a, motion_final.b, m.snow);
 }

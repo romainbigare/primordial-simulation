@@ -74,11 +74,11 @@ export class Warming {
 const SLOW_SUBMIT_MS = 30;
 
 /** Bytes of a texel of each format. */
-export const TEXEL_BYTES: Record<Format, number> = { rgba8unorm: 4, 'rgba8unorm-srgb': 4, rgba32float: 16, rgba16float: 8, rg16float: 4, r16float: 2 };
+export const TEXEL_BYTES: Record<Format, number> = { rgba8unorm: 4, rg8unorm: 2, 'rgba8unorm-srgb': 4, rgba32float: 16, rgba16float: 8, rg16float: 4, r16float: 2 };
 
 /** What a texel holds: four bytes (read as 0..1), or four 32-bit floats, or four or one 16-bit floats (the floats read
  * whole texels at a time). */
-export type Format = 'rgba8unorm' | 'rgba8unorm-srgb' | 'rgba32float' | 'rgba16float' | 'rg16float' | 'r16float';
+export type Format = 'rgba8unorm' | 'rg8unorm' | 'rgba8unorm-srgb' | 'rgba32float' | 'rgba16float' | 'rg16float' | 'r16float';
 /** The data a texture of each format is filled with: bytes, 32-bit floats, or 16-bit floats as their bits. */
 export type TexelData = Uint8Array | Float32Array | Uint16Array;
 /** A box of a texture's texels: its west column, north row, width and height. */
@@ -271,7 +271,7 @@ export class HeldGpu implements Gpu {
    * to the texture: a large array is read once, at its making. */
   private touch(): void {
     for (const t of this.untouched) {
-      const name = t.layers > 1 ? 'touch_layers' : 'touch';
+      const name = t.layers > 1 ? 'touch_layers' : 'plate_copy';
       if (!this.back.ready(name)) continue;
       this.untouched.delete(t); this.bound.add(t); this.made.push(t.label);
       this.touched ??= this.back.texture('touched', 1, 1, 'rgba8unorm', 1, 1, true);

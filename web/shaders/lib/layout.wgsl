@@ -164,7 +164,7 @@ const PLATE_GUTTER = 1;
 // The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
 const PLATE_CELLS_ACROSS = 256;
 // The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).
-const PLATE_CELL_TEXELS = 6;
+const PLATE_CELL_TEXELS = 8;
 // The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).
 const FIELD_SUB = 4;
 // The plates a cell names for its pixels to read, one for each whole depth its levels span: its corners differ by at most `FIELD_SUB` levels, so from the floor of the least to the ceiling of the most are `FIELD_SUB` + 2 (lib/plate_cells.wgsl, plate-focus.ts).

@@ -1,28 +1,26 @@
-// The season on the plates (web/shaders/lib/season.wgsl): a plate is drawn at its version's month without its snow, each texel's alpha saying what the season
-// changes there, and the compose (web/shaders/plates.wgsl) lays the month shown over the plates at every frame. So the leaves and the snow move on a little at every
-// frame, and no plate is drawn again for them; the plates are drawn again as a season turns, for what only a drawing shows (a crown that goes bare, the grass).
+// The season on the plates (web/shaders/lib/season.wgsl): a plate is drawn at its version's month without its snow, holding beside its colour the share of each texel the woody
+// crowns cover and where the snow comes on its ground, and the compose (web/shaders/plates.wgsl) lays the month shown over the plates at every frame. So the leaves and the snow move
+// on a little at every frame, and no plate is drawn again for them; the plates are drawn again as a season turns, for what only a drawing shows (a crown that goes bare, the grass).
 //
 // The month shown is one blend, from where it stood when it last turned (`start`) to the latest month (`end`), by `u`: from 0 at the turn to 1 as the clock's
 // share comes to the end of its blend (between.ts). It turns once the latest month's land and cover are published for the clock's latest frame: the new start
 // is where the blend stood (at its end, the month before), so the month shown goes on from where it stood, with no step.
-//  - The kinds' colours: each kind of each square, by its label (its slot in its cell's cover, kinds_before.ts), from its start colour to its end colour. The
-//    compose moves a leaf's texel by that colour less the colour its version drew it in, in linear light, scaled by the texel's light against its kind's
-//    colour: a leaf in the kind's colour lit so becomes the new colour lit so, and no channel is multiplied up from near none.
-//  - The kinds' leaves left, from start to end as the colours: the compose takes away the leaves the version drew that the month shown has not (a leaf's
-//    texel falls at a random share of the loss of its own, plates.wgsl `fallen`), and what shows there is the ground under the crown as the compose knows it: the snow
-//    where it lies, else the dormant brown (style.ts `BARE_RGB`). It cannot add leaves: where a kind has more leaves now than its version drew, the
-//    version turns (`carries`, between.ts `outgrown`), as at a season's turn. A version draws a kind in full leaf where its leaves are coming back (more than the
-//    month before's, canopy.ts `drawnLeft`), so while they come back it carries the month shown, and turns once, where a kind's leaves begin to come back
-//    after it was drawn.
-//  - The snow: the cells' dry ground's frozen cover and temperature of three months `a`, `b`, `c`, the compose's snow shown ½ mix(a, b, u) + ½ mix(b, c, u)
-//    (plates.wgsl `snow_shown`): a month's snow comes in over two blends of the clock (about 20 s at real time), and at the turn (a, b, c) become
-//    (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
+//  - The season now is one texture of a texel a square of the map (`Season.binds`), written here as the month moves (at most `SEASON_FPS` times a second, and where it turns): the
+//    compose reads it with filtering at the pixel's place. For a version's plates (the kinds it drew, `KindsShot`) each square holds:
+//  - The snow: the cells' dry ground's frozen cover and temperature of three months `a`, `b`, `c`, its share and depth ½ mix(a, b, u) + ½ mix(b, c, u): a month's snow comes in over
+//    two blends of the clock (about 20 s at real time), and at the turn (a, b, c) become (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
+//  - The kinds' change since the version, each kind of the square by its label (its slot in its cell's cover, kinds_before.ts), weighted by the share of the ground its crowns
+//    cover: its colour from its start to its end by `u` less the colour its version drew (over the luminance of that colour: the compose moves a leaf's texel by it, scaled by
+//    the texel's light, so a leaf in the kind's colour lit so becomes the new colour lit so, and no channel is multiplied up from near none), the share of the leaves its
+//    version drew that it keeps (from start to end as the colours; the compose takes the rest away, and cannot add leaves: where a kind has more leaves now than its version drew, the
+//    version turns, `carries`, between.ts `outgrown`; a version draws a kind in full leaf where its leaves are coming back, canopy.ts `drawnLeft`), how much snow its crowns hold,
+//    and how much of it the snow's depth buries against its height.
 // At the fast gear the map holds the season it shows (between.ts `keepSeason`): the month shown holds where it stands (no turn, `u` held), and turns once the gear
 // is left, as every turn does, from where it stood.
 import type { Draw, Gpu, Texture } from './gpu';
 import { Uniforms } from './gpu';
 import { between } from './between';
-import { type Kinds, STOOD } from './canopy';
+import { type Kinds, STOOD, half } from './canopy';
 import { kindHeld, kindSlot, kindTexel } from './kinds_before';
 import type { Land } from './land';
 import { BIND, LEFT_STEPS } from './layout';
@@ -59,8 +57,24 @@ function columnOf(s: KindsShot, i: number, label: number): number {
   return -1;
 }
 
-/** The bands of the kinds' table (`Season.kindsTexture`). */
-const KIND_BANDS = 4;
+/** Frozen cover on a square this deep (m of ice) covers all but e^-1 of its dry ground, and the share the cover is melted where it is warmer than its melting point: the
+ * page's copy of web/shaders/lib/draw.wgsl `snow_of`, `unmelted` and `snow_depth`. */
+const COVER_ICE_M = 0.008, SNOW_PER_ICE = 3, BURIED_FROM = 0.6;
+const ease = (a: number, b: number, x: number): number => { const t = Math.min(Math.max((x - a) / (b === a ? 1 : b - a), 0), 1); return t * t * (3 - 2 * t); };
+const unmelted = (t: number, melt: number): number => (melt > 0 ? 1 - ease(melt - 1, melt + 1, t) : 1);
+/** The share of ground of `ice` m of frozen cover at `t` K that snow and ice cover, and the depth of the snow there, m. */
+const snowOf = (ice: number, t: number, melt: number): number => Math.tanh(Math.min(Math.max(ice / COVER_ICE_M, 0), 10)) * unmelted(t, melt);
+const snowDepth = (ice: number, t: number, melt: number): number => SNOW_PER_ICE * ice * unmelted(t, melt);
+/** The share of a plant `height` m tall that shows over snow `depth` m deep (draw.wgsl `above_snow`). */
+const aboveSnow = (depth: number, height: number): number => 1 - ease(BURIED_FROM * height, height, depth);
+/** The luminance of a linear colour (style.wgsl `LUMA`). */
+const luma = (r: number, g: number, b: number): number => 0.299 * r + 0.587 * g + 0.114 * b;
+
+/** The texels of the season now (plates.wgsl `season_tex`): a square and one all round it, in two layers of four numbers. */
+const NOW_LAYERS = 2;
+
+/** The season now of a version's plates on the card, and what it was written for: the turn of the month, the month's blend `u`, whether the map is a globe and the kinds it was laid from. */
+interface Table { texture: Texture; turn: number; u: number; globe: boolean; shot: KindsShot | null }
 
 /** Whether the plates of a version whose kinds are `drawn` can be carried to the month whose kinds are `now`: the compose takes a kind's leaves away and moves its colour,
  * but cannot add leaves the version did not draw, so no kind may have more leaves left now than it drew. A version draws a kind in full leaf where its leaves are
@@ -73,9 +87,6 @@ function carries(drawn: KindsShot, now: KindsShot): boolean {
   }
   return true;
 }
-
-/** A version's kinds as the month shown sees them, on the card (`kindsTexture`), and the turn they were written at. */
-interface Table { texture: Texture; turn: number }
 
 export class Season {
   /** The month shown's kinds: the end's (the latest month's) and, column for column with them, the start's colours and leaves left, four numbers a kind (null: no cover). */
@@ -92,8 +103,9 @@ export class Season {
   private shareAt = 0;
   private turns = 0;
   private held: number | null = null;
-  private snow: Texture | null = null;
-  private snowTurn = -1;
+  /** The blend the season now is written for (`update`): `u` as it stood when a frame last took it, at most `SEASON_FPS` times a second, so every compose of a frame reads one season now. */
+  private stamped = 0;
+  private stampedAt = 0;
   private readonly tables = new Map<number, Table>();
   private blank: Texture | null = null;
 
@@ -111,6 +123,13 @@ export class Season {
   /** Turn the month shown where the latest month of `land` and of `layer`'s cover is published for the clock's latest frame, or the fast gear was left; hold it at the fast gear. Where the
    * version the plates are of (its cover generation `drawn`) cannot be carried to the new month, its version is due again (`carries`). Whether it turned. */
   update(land: Land | null, layer: GpuLayer | null, drawn: number | null): boolean {
+    const turned = this.advance(land, layer, drawn), now = performance.now();
+    if (turned || this.u() >= 1 || now - this.stampedAt >= 1000 / SEASON_FPS) { this.stamped = this.u(); this.stampedAt = now; }
+    return turned;
+  }
+
+  /** `update`'s turn of the month. */
+  private advance(land: Land | null, layer: GpuLayer | null, drawn: number | null): boolean {
     if (!land) return false;
     if (between.keeping()) { this.held ??= this.u(); return false; }
     const left = this.held !== null, due = land.frame === between.frames && (!layer || layer.coverFrame() === between.frames) && this.turnedFor !== between.frames;
@@ -148,77 +167,89 @@ export class Season {
     this.turns++;
   }
 
-  /** The bindings of the compose (plates.wgsl) for the plates of the version whose cover is generation `gen` of `layer` (none: no cover): the kinds of the version as the month
-   * shown sees them, the snow shown and the month's share; with no season (a tape's map, which lays its own snow) the season is not laid. */
+  /** The bindings of the compose (plates.wgsl) for the plates of the version whose cover is generation `gen` of `layer` (none: no cover): the season now (`nowTexture`) and whether
+   * it is laid; with no season (a tape's map, which lays its own snow, or before a month is published) it is not laid. */
   binds(gpu: Gpu, layer: GpuLayer | null, gen: number, globe: boolean): Draw['binds'] {
-    const on = this.turnedFor >= 0, shot = on && layer ? layer.shot(gen) : null, K = shot?.K ?? 0;
-    const u = new Uniforms(3).vec4(this.u(), this.melt, K, on ? 1 : 0).vec4(this.squares.w, this.squares.h, globe ? 1 : 0, this.squares.m).vec4(...BARE_RGB, 0);
-    const blank = (this.blank ??= blankOf(gpu));
-    return { [BIND.season]: u.buffer, [BIND.seasonKinds]: on && shot ? this.kindsTexture(gpu, gen, shot) : blank, [BIND.seasonSnow]: on ? this.snowTexture(gpu) : blank };
+    const on = this.turnedFor >= 0, shot = on && layer ? layer.shot(gen) : null;
+    const u = new Uniforms(3).vec4(on ? 1 : 0, this.squares.w, this.squares.h, this.squares.m).vec4(...BARE_RGB, 0).vec4(globe ? 1 : 0, 0, 0, 0);
+    return { [BIND.season]: u.buffer, [BIND.seasonTex]: on ? this.nowTexture(gpu, gen, shot, globe) : (this.blank ??= blankOf(gpu)) };
   }
 
-  /** The snow's months on the card (plates.wgsl `season_snow`): the frozen cover, then the temperature, a band each, written at each turn. */
-  private snowTexture(gpu: Gpu): Texture {
-    const { w, h } = this.squares, n = w * h;
-    if (!this.snow || this.snow.w !== w || this.snow.h !== 2 * h) { if (this.snow) gpu.drop(this.snow); this.snow = gpu.texture('season snow', w, 2 * h, 'rgba32float'); this.snowTurn = -1; }
-    if (this.snowTurn !== this.turns) {
-      const data = new Float32Array(4 * 2 * n);
-      for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) { data[4 * i + c] = this.ice[3 * i + c]; data[4 * (n + i) + c] = this.temp[3 * i + c]; }
-      gpu.write(this.snow, data);
-      this.snowTurn = this.turns;
-    }
-    return this.snow;
-  }
-
-  /** The kinds of the version of generation `gen`, `shot`, as the month shown sees them, on the card (plates.wgsl `season_kinds`), written where the month turned since. Of each
-   * square `K` + 1 texels across (its kinds, then its far field's crowns: its kinds' by the share of the ground their crowns cover), in `KIND_BANDS` bands (colours linear): the
-   * start colour and leaves left; the end colour and leaves left; the version's colour and leaves left; the snow the crowns hold and the plants' height, m. */
-  private kindsTexture(gpu: Gpu, gen: number, shot: KindsShot): Texture {
-    const { w, h, K } = shot, across = K + 1, held = this.tables.get(gen);
-    let table = held && held.texture.w === w * across && held.texture.h === KIND_BANDS * h ? held : null;
-    if (!table) { if (held) gpu.drop(held.texture); table = { texture: gpu.texture('season kinds', w * across, KIND_BANDS * h, 'rgba32float'), turn: -1 }; this.tables.set(gen, table); }
-    if (table.turn === this.turns) return table.texture;
-    const data = new Float32Array(4 * w * across * KIND_BANDS * h), end = this.end, same = end !== null && end.w === w && end.h === h;
-    const put = (i: number, t: number, q: number[]) => {
-      for (let band = 0; band < KIND_BANDS; band++) data.set(q.slice(4 * band, 4 * band + 4), 4 * ((band * h + Math.floor(i / w)) * w * across + (i % w) * across + t));
-    };
-    for (let i = 0; i < w * h; i++) {
-      const field = new Array<number>(4 * KIND_BANDS).fill(0);
-      let crowns = 0;
-      for (let t = 0; t < K; t++) {
-        const at = i * K + t, label = shot.label[at], s = STOOD.n * at;
-        if (label < 0) continue;
-        const col = same ? columnOf(end, i, label) : -1, e = col < 0 ? -1 : i * end!.K + col;
-        const drawn = [shot.rgb[3 * at], shot.rgb[3 * at + 1], shot.rgb[3 * at + 2], shot.drew[at]];
-        const from = col < 0 ? drawn : Array.from(this.start.subarray(4 * e, 4 * e + 4)), to = col < 0 ? drawn : [end!.rgb[3 * e], end!.rgb[3 * e + 1], end!.rgb[3 * e + 2], end!.left[e]];
-        const q = [...from, ...to, ...drawn, shot.stood[s + STOOD.hold], shot.stood[s + STOOD.height], 0, 0], c = shot.stood[s + STOOD.crowns];
-        put(i, t, q);
-        q.forEach((x, n) => (field[n] += c * x));
-        crowns += c;
-      }
-      put(i, K, field.map(x => x / Math.max(crowns, 1e-9)));
-    }
-    gpu.write(table.texture, data);
-    table.turn = this.turns;
+  /** The season now of the version of generation `gen` (its kinds `shot`: null where it holds none), on the card: written where the month turned since it was, and while the month moves for the blend
+   * the frame took (`update`: at most `SEASON_FPS` times a second, the last write of a blend never skipped). Layer 0 of each square: the share of the ground the snow covers, how much of the crowns it buries,
+   * the share of the leaves the version drew that its kinds keep, how much snow they hold; layer 1: the colour the kinds have taken on since, over the luminance of their colour in the
+   * version (linear), and that luminance. A square's kinds weigh by the share of the ground their crowns cover. */
+  private nowTexture(gpu: Gpu, gen: number, shot: KindsShot | null, globe: boolean): Texture {
+    const { w, h } = this.squares, held = this.tables.get(gen);
+    let table = held && held.texture.w === w + 2 && held.texture.h === h + 2 ? held : null;
+    if (!table) { if (held) gpu.drop(held.texture); table = { texture: gpu.texture('season now', w + 2, h + 2, 'rgba16float', NOW_LAYERS), turn: -1, u: -1, globe, shot }; this.tables.set(gen, table); }
+    const u = this.stamped;
+    if (table.turn === this.turns && table.globe === globe && table.u === u && table.shot === shot) return table.texture;
+    const data = this.squaresNow(shot, u, globe);
+    for (let l = 0; l < NOW_LAYERS; l++) gpu.write(table.texture, data[l], 0, l);
+    Object.assign(table, { turn: this.turns, u, globe, shot });
     return table.texture;
   }
 
-  /** Give up the kinds' tables of the generations but those numbered in `keep`. */
+  /** The numbers of the season now (`nowTexture`) at month blend `u` for the kinds `shot`, a texel a square with one all round it, as 16-bit floats of the two layers. */
+  private squaresNow(shot: KindsShot | null, u: number, globe: boolean): Uint16Array[] {
+    const { w, h } = this.squares, side = w + 2, layers = [new Uint16Array(4 * side * (h + 2)), new Uint16Array(4 * side * (h + 2))];
+    const end = this.end, same = shot !== null && end !== null && end.w === shot.w && end.h === shot.h, sq = new Float32Array(8);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      this.squareNow(sq, i, u, shot, same ? end : null);
+      for (let n = 0; n < 8; n++) layers[n >> 2][4 * ((y + 1) * side + x + 1) + (n & 3)] = half(sq[n]);
+    }
+    // (All round it the squares past the map's edge: east and west round a globe, else the edge's own.)
+    for (let y = 0; y < h + 2; y++) for (let x = 0; x < side; x++) {
+      if (y >= 1 && y <= h && x >= 1 && x <= w) continue;
+      const sx = globe ? (x - 1 + w) % w + 1 : Math.min(Math.max(x, 1), w), sy = Math.min(Math.max(y, 1), h);
+      for (const layer of layers) for (let n = 0; n < 4; n++) layer[4 * (y * side + x) + n] = layer[4 * (sy * side + sx) + n];
+    }
+    return layers;
+  }
+
+  /** The eight numbers of the season now of square `i` into `out` (`nowTexture`). */
+  private squareNow(out: Float32Array, i: number, u: number, shot: KindsShot | null, end: KindsShot | null): void {
+    const mix = (a: number, b: number) => a + u * (b - a), months = (f: (k: number) => number) => 0.5 * mix(f(0), f(1)) + 0.5 * mix(f(1), f(2));
+    const share = months((k) => snowOf(this.ice[3 * i + k], this.temp[3 * i + k], this.melt)), depth = months((k) => snowDepth(this.ice[3 * i + k], this.temp[3 * i + k], this.melt));
+    out.set([share, 0, 1, 0, 0, 0, 0, 1]);
+    if (!shot) return;
+    let weight = 0, buried = 0, keep = 0, hold = 0, lum = 0;
+    const shift = [0, 0, 0];
+    for (let t = 0; t < shot.K; t++) {
+      const k = i * shot.K + t, label = shot.label[k], s = STOOD.n * k, c = shot.stood[s + STOOD.crowns];
+      if (label < 0 || c <= 0) continue;
+      const col = end ? columnOf(end, i, label) : -1, e = col < 0 ? -1 : i * end!.K + col, l = luma(shot.rgb[3 * k], shot.rgb[3 * k + 1], shot.rgb[3 * k + 2]);
+      let left = shot.drew[k];
+      const now = [0, 0, 0];
+      for (let n = 0; n < 3; n++) now[n] = col < 0 ? shot.rgb[3 * k + n] : mix(this.start[4 * e + n], end!.rgb[3 * e + n]);
+      if (col >= 0) left = mix(this.start[4 * e + 3], end!.left[e]);
+      for (let n = 0; n < 3; n++) shift[n] += c * (now[n] - shot.rgb[3 * k + n]) / Math.max(l, 1e-4);
+      weight += c; lum += c * l; hold += c * shot.stood[s + STOOD.hold];
+      keep += c * (left < shot.drew[k] ? left / shot.drew[k] : 1);
+      buried += c * (1 - aboveSnow(depth, shot.stood[s + STOOD.height]));
+    }
+    if (weight <= 0) return;
+    out.set([share, buried / weight, keep / weight, hold / weight, shift[0] / weight, shift[1] / weight, shift[2] / weight, lum / weight]);
+  }
+
+  /** Give up the season now of the generations but those numbered in `keep`. */
   release(gpu: Gpu, keep: number[]): void {
     for (const [gen, t] of this.tables) if (!keep.includes(gen)) { gpu.drop(t.texture); this.tables.delete(gen); }
   }
 
   /** A new world: what it holds on `gpu` is let go, and the month shown starts again at the next publish. */
   reset(gpu: Gpu | null): void {
-    if (gpu) for (const t of [...[...this.tables.values()].map(x => x.texture), this.snow]) if (t) gpu.drop(t);
-    this.tables.clear(); this.snow = null; this.snowTurn = -1;
+    if (gpu) for (const t of [...[...this.tables.values()].map(x => x.texture), this.blank]) if (t) gpu.drop(t);
+    this.tables.clear(); this.blank = null;
     this.turnedFor = -1; this.held = null; this.end = null;
   }
 }
 
 /** The texture the compose reads where the season is not laid (it reads nothing of it). */
 function blankOf(gpu: Gpu): Texture {
-  const t = gpu.texture('season blank', 1, 1, 'rgba32float');
-  gpu.write(t, new Float32Array(4));
+  const t = gpu.texture('season blank', 1, 1, 'rgba16float', NOW_LAYERS);
+  gpu.write(t, new Uint16Array(4 * NOW_LAYERS));
   return t;
 }

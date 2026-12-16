@@ -116,7 +116,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 73] = [
         Number::Whole(1),
     ),
     ("PLATE_CELLS_ACROSS", "The cells of one row of the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(256)),
-    ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(6)),
+    ("PLATE_CELL_TEXELS", "The texels a cell takes in the plates' data texture (lib/plate_cells.wgsl, plate-compose.ts).", Number::Whole(8)),
     ("FIELD_SUB", "The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).", Number::Whole(FIELD_SUB)),
     ("PLATE_CHAIN", "The plates a cell names for its pixels to read, one for each whole depth its levels span: its corners differ by at most `FIELD_SUB` levels, so from the floor of the least to the ceiling of the most are `FIELD_SUB` + 2 (lib/plate_cells.wgsl, plate-focus.ts).", Number::Whole(FIELD_SUB + 2)),
 ];

@@ -26,8 +26,8 @@ export interface FieldCell extends Cell { lx: number; ly: number; top: number; z
 export interface Lattice { cols: number; rows: number; n: number; levels: Float32Array; stamp: number }
 /** What the screen is shown as: its cells and the lattice their levels are read from. */
 export interface Field { n: number; lattice: Lattice; cells: FieldCell[] }
-/** A plate a pixel may read: its layer, how many levels coarser than the depth shown it is, and its place (layer -1, place null: none). */
-export interface Link { slot: number; k: number; at: PlateAt | null }
+/** A plate a pixel may read: its layer, how many levels coarser than the depth shown it is, and its place (layer -1, place null: none); and the layer of the snow array it reads, where it is not its slot (`slot` then names a layer of its plate lit). */
+export interface Link { slot: number; k: number; at: PlateAt | null; snow?: number }
 /** A cell with the plates of its chain, entry `i` the nearest resident ancestor at depth `top - i` (`PLATE_CHAIN` of them). */
 export interface DrawCell extends FieldCell { chain: Link[] }
 

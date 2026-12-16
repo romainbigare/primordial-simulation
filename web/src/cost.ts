@@ -20,8 +20,8 @@ export const BOOK = {
   jobs: { plate: 'job plate', ground: 'job ground', detail: 'job detail', readback: 'job readback', beat: 'job beat', animals: 'job animals' },
   /** ms of the page's thread spent making and sending a job, by kind (a card that makes the thread wait for its work shows it here, not in the fence's time). */
   sendMs: { plate: 'send ms plate', ground: 'send ms ground', detail: 'send ms detail', readback: 'send ms readback', beat: 'send ms beat', animals: 'send ms animals' },
-  /** ms of the page's thread in the parts of drawing a plate (plate-draw.ts): beginning it (once a plate), deciding its marks (once a job of cells), finding the ground page it reads, drawing the ground's rows, and the pass that writes them with the cover over them (once a slice). */
-  plateParts: { begin: 'plate begin ms', decide: 'plate decide ms', page: 'plate page ms', ground: 'plate ground ms', lay: 'plate lay ms' },
+  /** ms of the page's thread in the parts of drawing a plate (plate-draw.ts): beginning it (once a plate), deciding its marks (once a job of cells), finding the ground page it reads, drawing the ground's rows and the cover's (once a slice). */
+  plateParts: { begin: 'plate begin ms', decide: 'plate decide ms', page: 'plate page ms', ground: 'plate ground ms', cover: 'plate cover ms' },
   /** ms of the page's thread in the parts that make a draw of the live map's bindings (land.ts `lawBinds`, map-drawing.ts `drawMap`): each texture it makes or writes where one is new. */
   landParts: { table: 'land table ms', flows: 'land flows ms', rock: 'land rock ms', wind: 'land wind ms', felling: 'land felling ms', fire: 'land fire ms', under: 'land under ms' },
   /** Frames a plate in hand was refused (`drawPlate` false), by what it waited for: a program, its ground or the models, the marks' programs when it begins (counts). */
@@ -30,8 +30,8 @@ export const BOOK = {
   month: { frame: 'world frames', steps: 'month steps ms', land: 'month land ms', tiles: 'month tiles ms', cover: 'month cover ms', creatures: 'month creatures ms', herds: 'month herds ms', treks: 'month treks ms', coverWrite: 'month cover write ms', flowsBuild: 'month flows build ms', floodBuild: 'month flood build ms' },
   /** ms of the page's thread in the parts of a month's steps: the land's table rows, its table laid over the frame before, the cover's kinds, the copy of the laid table, its laying, its 16-bit floats. */
   stepParts: { table: 'step table ms', both: 'step table both ms', make: 'step cover make ms', copy: 'step cover copy ms', lay: 'step cover lay ms', half: 'step cover half ms', takers: 'step takers ms' },
-  /** ms of the page's thread in the parts of lighting a plate's water (beat.ts `light`): the bindings' making (the wind's texture), the timer's making, the still draws, the copy into the plate's layer. */
-  beatParts: { binds: 'beat binds ms', timer: 'beat timer ms', still: 'beat still ms', copy: 'beat copy ms' },
+  /** ms of the page's thread in the parts of lighting a plate's water (beat.ts `light`): the bindings' making (the wind's texture), the timer's making, the scratch texture's making, the still draws, the copy into the plate's layer. */
+  beatParts: { binds: 'beat binds ms', timer: 'beat timer ms', scratch: 'beat scratch ms', still: 'beat still ms', copy: 'beat copy ms' },
   /** ms of the page's thread in the map's draw of a frame whole, and in the sends of the frame to the card (`HeldGpu.submit`: where a card that is busy makes the thread wait), and the sends the card had not finished when a frame was sent (a count a frame), then the ms of the parts of a frame that are not drawing: the look at the fences (`HeldGpu.tick`), the plan, and the commit of a version. */
   frame: { draw: 'map draw ms', submit: 'gpu submit ms', flight: 'frames in flight', behind: 'card behind ms', fence: 'fence age ms', look: 'frame look ms', plan: 'frame plan ms', commit: 'frame commit ms' },
   /** The generations of what a month publishes that were made (counts; bytes of their textures; the cover's kinds, K, summed over the generations: divide by the count): `Generations`. */

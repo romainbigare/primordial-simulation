@@ -48,7 +48,7 @@ fn other_of(at: vec2f) -> vec4f {
 // layers are few (a channel's bars are part of the ground's).
 const LAYER_GROUND = 0; const LAYER_EDGE = 1; const LAYER_RIVER = 2; const LAYERS = 3;
 
-fn live_map(v: Varying) -> vec4f {
+fn live_map(v: Varying) -> Mapped {
   // The pixel's place from its own pixel (not from the map's whole rectangle, whose steps a float shows at a
   // centimetre): its distance from the draw's origin, which fine detail is hashed from (draw.wgsl `lat`), and its place
   // in the world.
@@ -92,16 +92,15 @@ fn live_map(v: Varying) -> vec4f {
   }
   // In the Earth view the world fades into the open sea towards its edges, as the page paints the sea beyond them.
   if (styled()) { rgb = mix(255.0 * earth.sea.rgb, rgb, edge_kept(at, earth.place.zw)); }
-  // (The plate's alpha holds what the season changes of the texel: season.wgsl.)
-  return season_at(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)), v.px, spots);
+  return season_at(clamp(rgb / 255.0, vec3f(0.0), vec3f(1.0)), spots);
 }
 
-// The texel of colour `rgb` at `px` with what the season changes of it (season.wgsl), in the Earth view on dry ground
-// (no liquid stands over most of it, and no channel's water): where the far field's woody crowns cover most of it, their
-// share; else the line its snow comes at and the snow's light there, shaded as the ground is. Nothing elsewhere.
-fn season_at(rgb: vec3f, px: vec2f, spots: Spots) -> vec4f {
+// The texel of colour `rgb` with what the season changes of it (season.wgsl): in the Earth view on dry ground (no liquid stands over most of it, and no channel's
+// water), in the colour's alpha the share the far field's woody crowns cover, and in the snow texture the line its snow comes at and the snow's light there, shaded as
+// the ground is. Nothing elsewhere: no crowns, and no snow ever.
+struct Mapped { colour: vec4f, snow: vec4f }
+fn season_at(rgb: vec3f, spots: Spots) -> Mapped {
   let p = spots.dry;
-  if (!styled() || p.depth > 0.0 || spots.pool >= 0.5 || spots.share >= 0.5) { return vec4f(rgb, no_season_byte()); }
-  if (p.far >= LEAF_LEAST) { return vec4f(rgb, field_byte(p.far, px)); }
-  return ground_texel(rgb, p.snow_line, snow_light_at(p) * dry_shade(p.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill), px);
+  if (!styled() || p.depth > 0.0 || spots.pool >= 0.5 || spots.share >= 0.5) { return Mapped(vec4f(rgb, 0.0), vec4f(0.0)); }
+  return Mapped(vec4f(rgb, p.far), snow_texel(p.snow_line, snow_light_at(p) * dry_shade(p.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill)));
 }

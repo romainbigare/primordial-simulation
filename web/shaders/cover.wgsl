@@ -15,32 +15,7 @@
 // the hollows. None stands where liquid stands over its roots. Its size, shape and colour are its kind's
 // numbers (canopy.ts, web/src/style.ts, web/src/form.ts): each plant is its model's sprite (lib/models.wgsl) standing up
 // on its foot over its shadow, leaning a little its own way. Points are in metres from the draw's top-left corner.
-// Each mark is decided once a frame for its cell (lib/mark.wgsl, marks.wgsl) and drawn here, over the plate's ground
-// (the plates' scratch, web/src/plate-draw.ts) in one pass that writes the plate (blending off): the marks over the
-// ground, and what the season changes of the texel (lib/season.wgsl: the compose tints and snows the plants by their
-// kind, and buries them).
-@group(0) @binding(46) var plate_scratch: texture_2d_array<f32>;
-
-// What the season changes of the pixel (lib/season.wgsl): the byte of the last mark laid that covers most of it
-// (`LEAF_LEAST`): its living plant's kind where its leaves are most of what covers it (`plant_byte`), else nothing (its
-// wood, a dead tree: the season does not change their colour); -1 where none does (the ground's then); the byte of the
-// living plant being laid; and the first of the four squares about the pixel, which a plant's square is told against.
-var<private> season_top: f32 = -1.0;
-var<private> season_now: f32 = 1.0;
-var<private> squares_at: vec2i = vec2i(0);
-// The mark being laid covers the pixel by `a`, `leaves` of it its living plant's leaves: its byte is the pixel's where
-// it covers most of it.
-fn note_season(a: f32, leaves: f32) {
-  if (a >= LEAF_LEAST) { season_top = select(no_season_byte(), season_now, leaves >= LEAF_LEAST); }
-}
-// The byte of the living plant of mark `m` (`mark_kind`): its square among the four about the pixel (east and west
-// round a globe's seam), its column.
-fn plant_season(m: Seen) -> f32 {
-  let kind = mark_kind(m);
-  let n = i32(land.map.y);
-  let d = kind.xy - squares_at;
-  return plant_byte(vec2i(((d.x % n) + n) % n, d.y), kind.z);
-}
+// Each mark is decided once a frame for its cell (lib/mark.wgsl, marks.wgsl) and drawn here.
 
 // The front-most tree at the pixel so far (lib/live_depth.wgsl): the foot of the mark being laid (m down the draw) while it
 // is of the lattice of stands, and of the trees laid on the pixel the foot that is farthest south (a mark that covers
@@ -80,7 +55,6 @@ fn snag_over(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Snag, p: v
   }
   over(dst, rgb, seen.rgba.a * fade * hides);
   note_front(seen.rgba.a * fade * hides);
-  note_season(seen.rgba.a * fade * hides, 0.0);
 }
 
 // What the colour (linear) of a plant standing on ground the sun lights `lit` times flat ground's (mark_foot.wgsl `Foot`)
@@ -166,7 +140,6 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       }
       if (felled) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.xz), p, l, k, e, shows, light, m.depth); continue; }
       if (g.y > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.y)), p, l, k, e, shows, light, 0.0); continue; }
-      season_now = plant_season(m);
       plant(dst, shade, q, p, e, shows, g.xz, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
     }
   }
@@ -177,7 +150,6 @@ fn marks_over(v: Varying) -> vec4f {
   let p = (v.px - draw.rect.xy) * cover.corner.z;
   // Detail is chosen by the screen's pixel, so a picture drawn at fewer pixels is the same picture.
   let e = cover.seen.x;
-  squares_at = vec2i(floor((cover.corner.xy + p) / land.map.x - 0.5));
   var dst = vec4f(0.0);
   var shade = 0.0;
   var canopy = vec3f(1.0);
@@ -206,28 +178,17 @@ fn plant(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Plant, p: vec2
   let m = clump_plant(q, fit, p, e);
   if (m.a > 0.0) { over(dst, burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), m.a * fade); }
   note_front(m.a * fade);
-  note_season(m.a * fade, leaves_drawn);
 }
 
-// The plate's texel: the marks over its ground (the scratch's first layer), its alpha what the season changes there (the
-// top plant's kind, else the ground's, its snow's light shaded by the marks' shadows and cover over it, so a tree's
-// shadow lies on the snow the compose lays); the picture's first motion texture (lib/motion.wgsl, the scratch's second
-// layer) under the cover's alpha `A`, so what the light pass reads of the water there (`motion_read`) is scaled by what
-// shows of it, `1 - A`; and the trees' depth (lib/live_depth.wgsl): how far south of the pixel the front-most tree's foot
-// lies, and the shadows and the trees' cover laid on it. (A target the draw has none for takes nothing.)
-struct CoverOut { @location(0) colour: vec4f, @location(1) motion: vec4f, @location(2) depth: vec4f }
+// The marks' colour, and beside it the trees' depth (lib/live_depth.wgsl): how far south of the pixel the front-most tree's
+// foot lies, and the shadows and the trees' cover laid on it. A third target holds the picture's first motion texture
+// (lib/motion.wgsl): the cover's alpha `A` as its alpha, blended as the colour is, so what the light pass reads of the
+// water there (`motion_read`) is scaled by what shows of it, `1 - A`. The colour's own alpha is blended so too: the plate's
+// alpha, the far field's crowns' share the ground wrote there, ends as the share the crowns of both cover (lib/season.wgsl).
+// (A target the draw has none for takes nothing.)
+struct CoverOut { @location(0) colour: vec4f, @location(1) depth: vec4f, @location(2) motion: vec4f }
 @fragment fn fs(v: Varying) -> CoverOut {
-  let marks = marks_over(v);
-  let texel = vec2i(v.px);
-  let ground = textureLoad(plate_scratch, texel, 0, 0);
-  let water = textureLoad(plate_scratch, texel, 1, 0);
-  let a = marks.a;
-  let rgb = marks.rgb + ground.rgb * (1.0 - a);
-  var colour = vec4f(rgb, season_top);
-  if (season_top < 0.0) {
-    let b = season_byte(ground);
-    colour = select(vec4f(rgb, ground.a), ground_texel(rgb, b.line, b.light * (1.0 - a), v.px), b.is == SEASON_IS_GROUND);
-  }
+  let colour = marks_over(v);
   let at = (v.px - draw.rect.xy) * cover.corner.z;
-  return CoverOut(colour, vec4f(water.rgb * (1.0 - a), a + water.a * (1.0 - a)), depth_packed(front_foot - at.y, deepest, front_cover));
+  return CoverOut(colour, depth_packed(front_foot - at.y, deepest, front_cover), vec4f(0.0, 0.0, 0.0, colour.a));
 }

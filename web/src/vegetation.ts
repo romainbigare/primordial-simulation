@@ -181,6 +181,6 @@ export class Vegetation implements GpuLayer {
   /** The decision of the rectangles `todo` of a plate's draws (deciding.ts `decidingOf`). */
   decidingOf(gpu: Gpu, todo: Decide[]): Deciding { return decidingOf(todo, this.tiles.atlas(gpu)); }
 
-  /** Draw the marks `draw` made in pass `p`, which writes a plate (plate-draw.ts `layPlate`), over its ground drawn in `ground` (the plates' scratch). */
-  drawDecided(p: Pass, draw: CoverDraw, ground: Texture): void { this.marks.draw(p, draw.marks, { ...draw.binds, [BIND.plateScratch]: ground }); }
+  /** Draw the marks `draw` made in pass `p`, which has the targets of the cover (live-pass.ts `cover`). */
+  drawDecided(p: Pass, draw: CoverDraw): void { this.marks.draw(p, draw.marks, draw.binds); }
 }

@@ -9,7 +9,7 @@ const { Season, between, carries } = new Function('document', `${['data', 'layou
 /** A world of one square whose dry ground holds `ice` m of frozen cover, its land published for the clock's frame `frame`. */
 const landOf = (ice, frame) => ({ frame, meltingPoint: 273, tiles: { map: { w: 1, h: 1 } }, dryCover: (i, t) => { i[0] = ice; t[0] = 260; } });
 
-/** The frozen cover shown (plates.wgsl `snow_shown`): ½ mix(a, b, u) + ½ mix(b, c, u). */
+/** The frozen cover shown (season.ts `squareNow`): ½ mix(a, b, u) + ½ mix(b, c, u). */
 const shown = s => {
   const [a, b, c] = s.ice, u = s.u();
   return 0.5 * (a + u * (b - a)) + 0.5 * (b + u * (c - b));

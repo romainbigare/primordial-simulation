@@ -1,5 +1,5 @@
 // The map's shared shapes: the view, where a draw goes, what others draw over it.
-import type { Draw, Gpu, HeldGpu, Pass, Texture } from './gpu';
+import type { Draw, Gpu, HeldGpu, Pass } from './gpu';
 import type { CoverDraw, CoverView } from './vegetation';
 import type { CoverRecord } from './textures';
 import type { Decide, Deciding } from './deciding';
@@ -23,7 +23,7 @@ export interface GpuLayer {
   prepare(gpu: HeldGpu, v: CoverView, waiting: string[]): CoverDraw | null;
   decidingOf(gpu: HeldGpu, todo: Decide[]): Deciding;
   decideSome(gpu: HeldGpu, d: Deciding, limit: number): number;
-  drawDecided(p: Pass, d: CoverDraw, ground: Texture): void;
+  drawDecided(p: Pass, d: CoverDraw): void;
   /** The tiles of the trees a plate over the squares `rect`, its texel `mpp` m, of `rec`, reads. */
   treesRead(g: Grid, rect: Squares, mpp: number, rec: CoverRecord): TileAt[];
   /** The trees' tiles. */

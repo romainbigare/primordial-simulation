@@ -430,7 +430,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 1. **Plates.** The slow layer is drawn into plates: pictures of 256 texels (258 with the gutter of the world drawn round them) of
    a square of the world, in the quadtree of the ground's own tiles (`plate-grid.ts`: plate `(depth, x, y)` covers the squares of
    ground tile `(depth, x, y)`). They live in the layers of arrays made once (colour, the trees' depth, the water's two motion
-   arrays: `plate-arrays.ts`), as many as the device's memory for them allows (`plate-budget.ts`: a phone 232 MB, the least at which no depth of the tallest phone is cut, a screen with a pointer 268 MB, within the card's limit; the trees' array a layer for each slot, the water's arrays a fixed number, and the scratch three layers: a plate's ground is drawn into the scratch, and one pass with blending off writes the plate's layers from it, the cover laid over it, `plate-draw.ts` `layPlate`). The slots fix the depth of the field: `levelsAt` never gives a depth at which twice the most plates the mirror can hold (`mirrorMost`: every place over the cells the device's screen can touch, at the worst place of the camera, whatever level each cell reads: a cell's level can lie as far below its source as the 2:1 rule lets it) and the base do not fit them, so a version pending always lands and the screen is the same before and after a season begins; `plate-store.ts` says which layer holds which plate, of which version and with which assets, and
+   arrays: `plate-arrays.ts`), as many as the device's memory for them allows (`plate-budget.ts`: a phone 276 MB, the least at which no depth of the tallest phone is cut, a screen with a pointer 321 MB, within the card's limit; the trees' array a layer for each slot, the snow array (below) half a layer for each, the water's arrays a fixed number). A plate is drawn in two passes: its ground into the colour layer and the snow layer (and the water's numbers), then its cover blended over the colour; the colour's alpha is the share of each texel under crowns (10.6). The slots fix the depth of the field: `levelsAt` never gives a depth at which twice the most plates the mirror can hold (`mirrorMost`: every place over the cells the device's screen can touch, at the worst place of the camera, whatever level each cell reads: a cell's level can lie as far below its source as the 2:1 rule lets it) and the base do not fit them, so a version pending always lands and the screen is the same before and after a season begins; `plate-store.ts` says which layer holds which plate, of which version and with which assets, and
    which plates to give up. A plate is a function of its place, its version and its assets alone, so it is drawn once and kept
    until the version it is of is left (idea 3).
    One order, the **rank** of a plate (`plate-rank.ts` `rankKeyOf`), says what is drawn next (least first) and what is given up (most first). The camera's motion is read once a frame (`camera-motion.ts`: its last 100 ms)
@@ -681,11 +681,11 @@ pixel, `web/src/land.ts`): the picture is the style's own (its ripples, the wind
 drifting along the wind at the speed of its waves, two copies blended so the pattern changes as it slides; and on a
 channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
 drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside each plate that holds moving water, in two layers of the plates' water arrays, the share of each
-pixel that is moving water and a few bytes that say which surface it is (a plate with none writes the second into a layer of the scratch nothing reads, so the live map has one way of being drawn, into three targets, and one pipeline). At each beat of the page's one real-time timer
+pixel that is moving water and a few bytes that say which surface it is (a plate with none writes them to the sink, two layers nothing reads, so the live map has one way of being drawn, into four targets (the colour, the two of the water, the snow), and one pipeline). At each beat of the page's one real-time timer
 (`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
 light the plate was drawn at away and puts its light now in its place, over those pixels alone, by the share of the
 water's light that shows through the plant cover drawn over it (the cover blends its alpha into the first target too: a
-shadow darkens the change, a crown hides it); the plate is not drawn again. The light is drawn into the scratch and copied into a layer of the plates' colour array of its own (`PlateArrays.takeLit`), which the screen shows in place of the plate. Both read the same function of the same bytes, so a plate drawn at a time and the plate moved to that time
+shadow darkens the change, a crown hides it); the plate is not drawn again. The light is drawn into a layer of the plates' colour array of its own (`PlateArrays.takeLit`), which the screen shows in place of the plate. Both read the same function of the same bytes, so a plate drawn at a time and the plate moved to that time
 agree; so the pass reads the wind each plate was drawn with, never a later frame's (`land.ts` `stillBinds`). The plates in view that hold moving water are lit in one job when their light is older than a step (`beatJob`, `web/src/map-jobs.ts`): while the world plays and
 its versions fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
 the page is hidden, no moving water is in view or the card cannot keep up (`WaterPace`, `pace.ts`). The live layer has one pace: while any layer of it moves (`LiveNeed.moves`: a body steps, a fire burns, a path pulses, a flood runs) the map is composed at every frame of it, 60 a second, stepped down to 30 and 20 where the frames come late (`LivePace`, `pace.ts`); where nothing moves it is composed when the soonest layer says it changes (`LiveNeed.nextMs`).
@@ -709,53 +709,53 @@ the flows, the moving water): the clock's own share (`Between.now`).
 
 **The month shown.** A version's plates hold its plants' colours and no snow on dry ground; the compose lays the month
 shown over them at every frame (`web/src/season.ts`, `web/shaders/lib/season.wgsl`, `plates.wgsl`), so the leaves and
-the snow move on gradually and no plate is drawn again for them. Each texel's alpha byte says what the season changes
-there: nothing (liquid, which keeps its own frozen cover as its version drew it; the sea; a layer view; a tape's map,
-which lays its own snow; a plant's wood, a dead tree), a plant's leaves (the kind of its square, by its column in the
-square's kinds), the far trees' field
-(the share of the ground under their crowns), or dry ground (where in its cell the snow comes, the line of
-`land_state.wgsl` `snow_line_at`, in the alpha byte, and the light the snow takes there, the marks' shadows on it, in
-the lowest bit of the three colour bytes). The compose reads the 4 texels about a pixel and lays the month on them by
-what they are: each ground texel on its own, and the leaves' texels (plants' and far trees') once, from what they blend
-to (colour, kind, cover and the share that fell). What is smooth over the pixel is read once for it, not once for each
-texel and each of the two levels it blends: the snow shown, and the far trees' kind; a plant's kind is read once where
-its texels share one. The line is fine enough to lay as it is, so the snow's edge is as fine as the ground it lies on, and
-each leaf texel falls at its own place, so the fall is as fine as the plate; the light and the far trees' share are
-dithered, the four texels holding the four quarters of a step, and the compose takes their mean. The snow's edge is eased over the patches a pixel spans (ragged.wgsl `meet_spread`, as `snow_line_at` lays
-them), so far away a cell's snow thins out as a share, not as specks. A plant's texel moves, in linear light, by its kind's
-colour now less the colour its version drew it in, as much as it is lit against that colour (a leaf of the kind's colour
-becomes the new colour, lit as it was); its crown holds snow as its kind holds it; a
-snow deeper than its kind's height (weighted by members) buries it. A kind that has fewer leaves left than its version
-drew loses the rest at the compose: each texel of its leaves falls at a share of the loss of its own, a smooth noise of the
-place at the scale of a plant's own sprays (`SPRAYS` across a crown as wide as its kind is tall, as `model_plant` drops
-them), so as many fall as it lost, in clumps, not texel by texel; the far trees' field loses that share of its crowns,
-and a crown holds snow as its leaves left hold it. The plate holds no ground under a
-crown, so where the leaves fell the compose shows the ground under it, the snow where it lies (the cells' share on ground
-of their mean line), else the dormant brown (`style.ts` `BARE_RGB`), lit as the leaf was, and over it the crown's bare
-twigs (`TWIN_COVER` of it in the dormant brown, as the bare twin draws them). **A version is shown while the compose can
-carry it to the month shown.** The compose can take leaves away and move colour and snow, but it cannot add leaves. So
-a version draws each kind at its leaves now, or at full leaf where that kind's leaves are rising (this month's leaves
-left above last month's, `canopy.ts` `drawnLeft`: both months are known when the version is drawn), and the compose
-takes away down to the month shown. A version turns at each season turn, and also when a kind now has more leaves than
-the version drew (`season.ts` `carries`, read from the kinds' table the compose reads, at each turn of the month
-shown; `Between.outgrown` is the one rule's other cause): in spring, where a kind's leaves begin to come back after the
-version was drawn, which is once for each month in which a new kind begins (in the test world May and June). Such
-a turn fades as a season's does. **Open:** a version that draws every leafy kind at full leaf all year, the compose taking
-the leaves away to the month shown, would turn for no leaves; the crown's bare winter look would then be the compose's,
-not the drawing's. The month shown is one blend: from where it stood
+the snow move on gradually and no plate is drawn again for them. A plate holds two things for it, written when it is drawn:
+the **crowns' share** of each texel, the alpha of the plate's colour (the far trees' field writes its crowns' share, bare ground 0,
+and the cover's marks blend over it like the colour, so it ends as the union of what the plants cover), and the ground's
+**snow**, one array of its own (`rg8unorm`, one layer for each slot, written by the ground pass alone): the line the snow
+comes at (a byte: where in its cell the snow comes, `land_state.wgsl` `snow_line_at`) and the light it takes there. A
+version's colour and snow are read by the compose with filtering, once for each of the two levels a pixel blends.
+The page writes **the season now** as a texture of a texel a square of the map (and one more all round it), two layers
+of four numbers, for each version on the card, at each turn of the month and while the month moves `SEASON_FPS` times a
+second; the compose reads it with filtering, twice for a pixel, once for both levels. A square holds the share of its
+ground the cells' snow covers (the dry ground's frozen cover and temperature of three months, ½ mix(a, b, u) + ½ mix(b, c, u):
+a month's snow comes in over two blends of the clock, about 20 s at real time), and, of its kinds weighed by the share of
+the ground their crowns cover: how much snow they hold, how much of their leaves their version drew they keep, how much
+of them the snow's depth buries against their height, and the change of their colour since the version (linear, over the
+luminance of the colour the version drew them in). There is no loop in the compose and no look-up of a texel's kind: a kind is a
+square's, not a plant's.
+On the ground (the share of a pixel not under crowns) the snow lies where the square's share passes the texel's own line
+(`season.wgsl` `snow_over`), eased over the patches a pixel spans (ragged.wgsl `meet_spread`), so far away a cell's snow
+thins out as a share, not as specks, in the light the plate's snow byte holds. A crown moves, in linear light, by the
+change of its kinds' colour, as much as it is lit against that colour (a leaf of the kind's colour becomes the new
+colour, lit as it was); it holds snow as its kinds hold it; snow deeper than its kinds' height buries it. Leaves
+that fell since the version was drawn leave at the compose: each texel falls at a share of the loss of its own, a smooth
+noise of the place at the scale of a plant's own sprays (`SPRAYS` across a crown `CROWN_M` wide), so as many fall as were lost, in
+clumps, not texel by texel, and where the sprays are finer than a texel the loss is a share; the plate holds no ground under a
+crown, so where the leaves fell the compose shows the snow where it lies (the cells' share on ground of their mean line), else the
+dormant brown (`style.ts` `BARE_RGB`), lit as the leaf was, and over it the crown's bare twigs (`TWIN_COVER` of it, as the bare
+twin draws them). **A version is shown while the compose can carry it to the month shown.** The compose can take leaves
+away and move colour and snow, but it cannot add leaves. So a version draws each kind at its leaves now, or at full leaf where that kind's
+leaves are rising (this month's leaves left above last month's, `canopy.ts` `drawnLeft`: both months are known when the
+version is drawn), and the compose takes away down to the month shown. A version turns at each season turn, and also when a kind now has more leaves than
+the version drew (`season.ts` `carries`, at each turn of the month shown; `Between.outgrown` is the one rule's other cause): in spring,
+where a kind's leaves begin to come back after the version was drawn. Such a turn fades as a season's does. **Open:** a version that draws every leafy
+kind at full leaf all year, the compose taking the leaves away to the month shown, would turn for no leaves; the crown's bare
+winter look would then be the compose's, not the drawing's. The month shown is one blend: from where it stood
 when it last turned to the latest month, by the clock's share. It turns once the latest month's land and cover are
-published, from where it stood, so it never steps. The snow comes in over two of the clock's blends, about 20 s at real
-time (`snow_shown`: ½ mix(a, b, u) + ½ mix(b, c, u) of the three latest months). At the fast gear the month shown holds
+published, from where it stood, so it never steps; at a turn of a version the per-square change starts again from
+the new version's own colours. At the fast gear the month shown holds
 where it stood at the switch (`Between.keepSeason`): it does not turn until the gear is left, so no version turns for
 leaves there. What only a drawing shows (a crown's bare branches, leaves that come out, the grass, the lake's ice)
 changes with the version. **Open:** far away the snow can end along a straight line: a bilinear blend of the squares' shares reaches zero along the
-next row of the squares' centres (`snow_shown`; `land_state.wgsl` `state_on` does the same on the live map). The snow line
+next row of the squares' centres (`state_on` in `land_state.wgsl` does the same on the live map). The snow line
 should follow the fine heights inside a square (the square's temperature plus the lapse with the fine height, from the
 one ground temperature). **Open:** the compose's snow shows no rocks
 through it, no caps on things and no trail as a groove, and has no texture of its own (`carpets.jpg` layer 7 is drawn by
-nothing); its light has `SNOW_LIGHTS` levels from 0.3 of flat ground's, so the deepest shade may clip. What the compose
-costs on a phone (4 texels and the kinds' table a pixel, drawn `SEASON_FPS` times a second while the month moves) is
-not measured. The signs and the lines fade in and out where the herds change, which is a change of the world. `Between` is the one timer for
+nothing); the light of its snow is the ground's alone, so the cover's shadows do not darken it. **Open:** the crowns' share is the union of every
+plant's cover (a plant's wood and a crown's shadow count in it), and a square's kinds act on all of it alike, so a mixed square shows the mean change of
+its kinds, not each plant's own. What the compose costs on a phone (6 filtered reads a pixel, drawn `SEASON_FPS` times a second while the month
+moves) is in `docs/costs.md`. The signs and the lines fade in and out where the herds change, which is a change of the world. `Between` is the one timer for
 every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").
 
