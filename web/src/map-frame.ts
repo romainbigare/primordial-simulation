@@ -42,12 +42,12 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const { versions, store } = st, now = performance.now();
   timed(BOOK.frame.look, () => gpu.tick());
   spend(BOOK.frame.behind, gpu.behind());
-  st.budget.frame(now);
+  timed(BOOK.frame.budget, () => st.budget.frame(now));
   timed(BOOK.frame.land, () => landJob(st));
   timed(BOOK.frame.month, () => monthStep(st));
   if (st.job === null) st.job = timed(BOOK.frame.upload, () => sendUpload(st, gpu));
   timed(BOOK.frame.refresh, () => refresh(st));
-  const sc = screenOf(st, g);
+  const sc = timed(BOOK.frame.screen, () => screenOf(st, g));
   if (versions.shown) timed(BOOK.frame.focus, () => focusStep(st, g, sc, now));
   timed(BOOK.frame.plan, () => replan(st, g, sc));
   const shown = timed(BOOK.frame.commit, () => {
@@ -67,9 +67,9 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   });
   if (shown) timed(BOOK.frame.plan, () => replan(st, g, sc));
   const turned = timed(BOOK.frame.season, () => st.season.update(st.land, st.layer, st.versions.current?.cover ?? null));
-  if (versions.fading() || turned || st.season.moving()) st.dirty = true;
-  if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); gpu.submit(); st.dirty = false; }
-  else if (!versions.shown) clearScreen(gpu);
+  timed(BOOK.frame.gate, () => { if (versions.fading() || turned || st.season.moving()) st.dirty = true; });
+  if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); timed(BOOK.frame.sent, () => gpu.submit()); st.dirty = false; }
+  else if (!versions.shown) timed(BOOK.frame.clear, () => clearScreen(gpu));
   if (st.job === null) st.job = timed(BOOK.frame.send, () => sendDraw(st, gpu, st.plan));
 }
 
