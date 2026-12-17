@@ -6,19 +6,20 @@
 // (`seenFar`). Colours are worked in OKLab (Ottosson 2020), whose distances follow the eye's, and handed on as
 // reflectances in linear light.
 import { clamp, smooth } from './earth';
-import { formOf, PALM, SHED_LEAF } from './form';
+import { formOf, PALM } from './form';
 import { TREE_M } from './layout';
 
 export type Rgb = [number, number, number];
-/** The numbers of a kind its look reads (`Kind::row`): its capture area per kg, log10 m²/kg; its walls' share; its
+/** The numbers of a kind its look reads (`Kind::row`): its capture area per kg in full leaf, log10 m²/kg; its walls' share; its
  * grown plants' walls' share (`grownWalls`); its moisture gene; its frost gene, K; its light capacity per m² of capture
- * area, log10 mol/m²/s; its activity; the share of it frozen this month; the share of what it builds that goes to
- * seeds; its design (`DESIGN`); and its ground's temperature and the melting point of the frozen cover, K. */
-export interface Leafy { leaf: number; wood: number; walls: number; moist: number; frost: number; pigment: number; act: number; frozen: number; seed: number; design: number; t: number; melt: number }
+ * area, log10 mol/m²/s; its activity; the share of it frozen this month; the share of its leaves it lost to the cold and
+ * the season this month (`fell`); the share of its full leaves it holds now (`inLeaf`); the share of what it builds that
+ * goes to seeds; its design (`DESIGN`); and its ground's temperature and the melting point of the frozen cover, K. */
+export interface Leafy { leaf: number; wood: number; walls: number; moist: number; frost: number; pigment: number; act: number; frozen: number; fell: number; inLeaf: number; seed: number; design: number; t: number; melt: number }
 
 /** A kind's look this month: the colours its plants span (each plant takes a point between them by its own random
- * number), a reflectance each; the share of its leaves left this season (less as a kind that sheds stands bare while
- * dormant); and its flowers: their colour and the share of its plants in flower (the sward draws a herb's). */
+ * number), a reflectance each; the share of its full leaves it holds (the core's `inLeaf`: its plants stand bare at 0); and
+ * its flowers: their colour and the share of its plants in flower (the sward draws a herb's). */
 export interface KindLook { from: Rgb; to: Rgb; left: number; petal: Rgb; bloom: number }
 
 /** The designs a kind's plants are drawn with: a tree's crown on its stem and a bush (cover.wgsl
@@ -59,19 +60,15 @@ const SWARD_L = 0.6, SWARD_L_KEEP = 0.5, SWARD_CHROMA = 0.85;
 const PHYSICAL_L = 0.3;
 const LEAF_PHYS: Rgb = [0.05, 0.12, 0.04];
 
-// The season: a woody kind with thin leaves sheds them (thin leaves are short-lived, and a short-lived leaf is shed in
-// the season that cannot pay for it: Kikuzawa 1991; Wright and others 2004). It turns while the ground cools (autumn)
-// towards its frost gene, through yellow and orange as far towards red as its leaves' pigment reaches, then stands
-// brown and thin while dormant; while the ground warms (spring) it greens again from bare. Any kind turns where the
-// cold shuts it down (frozen ground, its frozen share), an evergreen kind only then. A kind shut down by drought goes
+// The season: the core holds each kind's leaves (laws.md 3: a slot's share of its full leaves, and the share it lost to
+// the cold and the season this month), and the look only shows them. A kind that loses leaves this month turns first: its
+// leaves go through yellow and orange as far towards red as their pigment reaches while they fall, and what is left of
+// them is the core's (`inLeaf`, bare at none). A kind that loses none stays green, darker in the cold. Any kind turns where
+// the cold shuts it down (frozen ground, its frozen share), a herb dies back to straw, and a kind shut down by drought goes
 // straw, then brown.
-/** A shedding kind's turn starts this many K over its frost gene; ground within this many K over the melting point of
- * the frozen cover holds its liquid frozen, so a kind dormant there is dormant from the cold, not from drought. */
-const COLD_NEAR_K = 25, FROZEN_GROUND_K = 1.5;
-/** The coldest time of the year in the north, a share of the year after its midwinter (the ground lags the sun): the
- * ground cools for half a year before it and warms for half a year after it; mirrored in the south. The turn shows
- * fully once the ground's warming, as the sine of the season, falls under `-COOLING_SINE`. */
-const COLDEST = 0.15, COOLING_SINE = 0.3;
+/** A kind that loses this share of its leaves in a month is fully turned; ground within `FROZEN_GROUND_K` over the melting
+ * point of the frozen cover holds its liquid frozen, so a kind dormant there is dormant from the cold, not from drought. */
+const FELL_TURNED = 0.25, FROZEN_GROUND_K = 1.5;
 /** The turning colours (OKLCH: lightness, chroma, hue): yellow, orange, red, dormant brown, and straw. */
 const YELLOW: Rgb = [0.78, 0.13, 92], ORANGE: Rgb = [0.66, 0.14, 58], RED: Rgb = [0.54, 0.15, 28], BARE: Rgb = [0.5, 0.06, 55], STRAW: Rgb = [0.8, 0.09, 88];
 /** How far a kind turns from yellow through orange to red: from 0 to 1 as its light capacity per m² of capture area
@@ -79,7 +76,7 @@ const YELLOW: Rgb = [0.78, 0.13, 92], ORANGE: Rgb = [0.66, 0.14, 58], RED: Rgb =
  * either way. */
 const RED_FROM = -5.32, RED_TO = -5.12, HUE_SPREAD = 0.3;
 /** The stages of the turn: green to a pale form of its deepest colour by `TO_PALE` (this share of the way from
- * yellow to it), to its deepest by `TO_DEEP`, to bare by `TO_BARE`. */
+ * yellow to it), to its deepest by `TO_DEEP`, to dormant brown by `TO_BARE`. */
 const TO_PALE = 0.25, PALE = 0.4, TO_DEEP = 0.45, TO_BARE = 0.8;
 /** A kind dry this far into its dormancy has gone straw; past it, brown. */
 const TO_STRAW = 0.5;
@@ -88,9 +85,6 @@ const WEATHERED = 0.35;
 /** One plant turns at its own time: the plants of a kind span this much of the turn either way of its stage, once the
  * stage is twice this far in. */
 const TURN_SPREAD = 0.2;
-/** A dormant crown of a kind that sheds keeps this share of its leaves (and a crown whose plants stand bare, canopy.ts
- * `kindsOf`). */
-export const BARE_LEFT = 0.35;
 /** A kind that keeps its leaves keeps them green through the cold and the drought: darker by up to this share of its
  * lightness in the cold, and duller by up to this share of its chroma in the drought. */
 const KEPT_DARK = 0.25, KEPT_DULL = 0.4;
@@ -130,13 +124,6 @@ const YELLOW_LAB = fromLch(YELLOW), BARE_LAB = fromLch(BARE), STRAW_LAB = fromLc
 /** The dormant brown (linear): what a crown shows where its leaves fell and no snow lies under it, as the compose lays it
  * (web/shaders/plates.wgsl `seasoned`). */
 export const BARE_RGB: Rgb = linear(BARE_LAB);
-
-/** How much the ground is cooling at `year` (years: its fraction is the season from the north's midwinter) at latitude
- * `lat`, degrees: 0 (warming) .. 1 (cooling). */
-export function cooling(year: number, lat: number): number {
-  const phase = year - Math.floor(year) - COLDEST + (lat < 0 ? 0.5 : 0);
-  return smooth(COOLING_SINE, -COOLING_SINE, Math.sin(2 * Math.PI * phase));
-}
 
 /** The design of the standing plants of a kind whose plants stand `height` m tall and whose walls gene is `walls`
  * (log10 kg of walls per kg of matter, the core's `WALLS`): a tree from the height its plants are trees from
@@ -201,41 +188,33 @@ function deepest(reach: number): Rgb {
   return r < 0.5 ? lerp3(YELLOW, ORANGE, 2 * r) : lerp3(ORANGE, RED, 2 * r - 1);
 }
 
-/** Colour (OKLab) at stage `s` of the turn (0 green .. 1 dormant) from green `g`, reaching `reach` (`deepest`), while
- * the ground cools by `falling`: through a pale form of its deepest colour to it; while it warms, from bare to green. */
-function turned(g: Rgb, s: number, reach: number, falling: number): Rgb {
-  const deep = fromLch(deepest(reach)), pale = lerp3(YELLOW_LAB, deep, PALE), bare = BARE_LAB;
-  const autumn = s < TO_PALE ? lerp3(g, pale, s / TO_PALE) : s < TO_DEEP ? lerp3(pale, deep, (s - TO_PALE) / (TO_DEEP - TO_PALE))
-    : lerp3(deep, bare, Math.min((s - TO_DEEP) / (TO_BARE - TO_DEEP), 1));
-  const spring = lerp3(g, bare, smooth(TO_DEEP, TO_BARE, s));
-  return lerp3(spring, autumn, falling);
+/** Colour (OKLab) at stage `s` of the turn (0 green .. 1 dormant) from green `g`, reaching `reach` (`deepest`): through a
+ * pale form of its deepest colour to it, then to dormant brown. */
+function turned(g: Rgb, s: number, reach: number): Rgb {
+  const deep = fromLch(deepest(reach)), pale = lerp3(YELLOW_LAB, deep, PALE);
+  return s < TO_PALE ? lerp3(g, pale, s / TO_PALE) : s < TO_DEEP ? lerp3(pale, deep, (s - TO_PALE) / (TO_DEEP - TO_PALE))
+    : lerp3(deep, BARE_LAB, Math.min((s - TO_DEEP) / (TO_BARE - TO_DEEP), 1));
 }
 
-/** How much kind `k` sheds its leaves in the cold or the drought, 0..1: as thin as its leaves are; herbs not (they
- * die back, `kindLook`), nor evergreen standing plants (`softOf`). */
-function shedOf(k: Leafy): number {
-  return k.design === DESIGN.herb ? 0 : smooth(SHED_LEAF[0], SHED_LEAF[1], k.leaf) * (1 - softOf(k));
-}
-
-/** The look of kind `k` whose physical leaf reflects `phys` (linear), while the ground cools by `falling` (`cooling`):
- * its stage in the cold's turn (a shedding kind as its ground nears its frost gene; any kind on frozen ground or by its
- * frozen share) and in the drought's (dormant on unfrozen ground). Only a kind of thin leaves turns and sheds (`shedOf`;
- * a herb dies back to straw); one of thick leaves keeps them, darker in the cold and duller in the drought; an evergreen
- * standing plant (soft, or of a palm crown) keeps its leaves and its colour all year (`softOf`). */
-export function kindLook(k: Leafy, phys: Rgb, falling: number): KindLook {
+/** The look of kind `k` whose physical leaf reflects `phys` (linear): its turn, the more the more of its leaves the core
+ * says it lost this month (`fell`, a woody kind: it turns as it sheds; a herb dies back to straw instead), and its stage in the
+ * cold's shutdown (frozen ground, its frozen share) and the drought's (dormant on unfrozen ground). A woody kind that loses no
+ * leaves keeps them, darker in the cold and duller in the drought; an evergreen standing plant (soft, or of a palm crown) keeps
+ * its colour all year (`softOf`). Its leaves left are the core's (`inLeaf`). */
+export function kindLook(k: Leafy, phys: Rgb): KindLook {
   const g = green(k, phys), frozenGround = smooth(k.melt + FROZEN_GROUND_K, k.melt, k.t);
-  const sheds = k.design === DESIGN.herb ? 1 : shedOf(k), seasons = 1 - softOf(k);
-  const cold = seasons * Math.max(shedOf(k) * smooth(k.frost + COLD_NEAR_K, k.frost, k.t), (1 - k.act) * frozenGround, k.frozen);
+  const herb = k.design === DESIGN.herb, seasons = 1 - softOf(k);
+  const turn = herb ? 0 : seasons * smooth(0, FELL_TURNED, k.fell), sheds = herb ? 1 : turn;
+  const cold = seasons * Math.max(TO_DEEP * turn, (1 - k.act) * frozenGround, k.frozen);
   const drought = seasons * (1 - k.act) * (1 - frozenGround);
   const dry = (c: Rgb) => lerp3(lerp3(c, STRAW_LAB, smooth(0, TO_STRAW, drought)), BARE_LAB, smooth(TO_STRAW, 1, drought));
   const reach = smooth(RED_FROM, RED_TO, k.pigment), spread = TURN_SPREAD * smooth(0, 2 * TURN_SPREAD, cold);
   const kept: Rgb = [g[0] * (1 - KEPT_DARK * clamp(cold)), g[1] * (1 - KEPT_DULL * drought), g[2] * (1 - KEPT_DULL * drought)];
-  const at = (s: number, r: number) => linear(lerp3(kept, dry(turned(g, clamp(s), r, falling)), sheds));
-  const dormant = Math.max(smooth(TO_DEEP, TO_BARE, cold), smooth(TO_STRAW, 1, drought)) * sheds;
+  const at = (s: number, r: number) => linear(lerp3(kept, dry(turned(g, clamp(s), r)), sheds));
   const place = PETAL_0 + PETAL_PER_SEED * (k.seed - SEED_0) + PETAL_PER_MOIST * (k.moist - MOIST_0);
   const x = (((place % 1) + 1) % 1) * PETALS.length, i = Math.floor(x);
   return {
-    from: at(cold - spread, reach - HUE_SPREAD), to: at(cold + spread, reach + HUE_SPREAD), left: 1 - (1 - BARE_LEFT) * dormant,
+    from: at(cold - spread, reach - HUE_SPREAD), to: at(cold + spread, reach + HUE_SPREAD), left: k.inLeaf,
     petal: linear(lerp3(PETALS_LAB[i], PETALS_LAB[(i + 1) % PETALS.length], x - i)),
     bloom: clamp(BLOOM_PER_SEED * k.seed) * (1 - Math.max(cold, drought)),
   };

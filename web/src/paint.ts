@@ -93,18 +93,17 @@ export class Paint {
  * share of the ground, each as closed as its crown, and their stems stand where their leaves are gone (cured straw), closing the ground as their walls'
  * area does. */
 export function swardOf(r: Float32Array, k: number, order: number, look: KindLook, part: number, stand: number[], sward: Paint, flowers: Paint): void {
-  const c = seenFar(look), crown = r[K.crown] * look.left;
+  const c = seenFar(look), crown = r[K.crown];
   const straw = (1 - Math.exp(-STRAW_AREA * r[K.kg] * r[K.wood])) * (1 - crown), closes = crown + straw;
   const covers = part * r[K.cover] * closes, mixed = closes > 0 ? straw / closes : 0, s = strawSeen();
   if (covers > 0) sward.add(k, order, [0, 1, 2].map(q => c[q] + (s[q] - c[q]) * mixed) as Rgb, covers, covers, 0, stand, 0);
   flowers.add(k, 0, look.petal, covers * look.bloom, covers * look.bloom, 0, stand, 0);
 }
 
-/** The share of the ground whose leaves fall this month under crowns that close `closed` of it in leaf, of which
- * `left` is left this season, while the ground cools by `falling` (style.ts `cooling`): the leaves a kind has lost
- * fall as the season turns, and none while it warms. */
-export function leavesFalling(closed: number, left: number, falling: number): number {
-  return closed * (1 - left) * falling;
+/** The share of the ground whose leaves fall this month under crowns that close `closed` of it in leaf, of which the core says
+ * the kind lost the share `fell` to the cold and the season this month (the table's `fell`). */
+export function leavesFalling(closed: number, fell: number): number {
+  return closed * fell;
 }
 
 /** Into `field` at square `i` (`layer` the place of a layer's texel of a square): what each lattice's marks (`paint`), the sward and

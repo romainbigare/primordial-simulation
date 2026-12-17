@@ -5,7 +5,7 @@
 // draw make. No kind is a class: a plant's size, shape and colour are functions of its numbers.
 import type { Rgb } from './style';
 import type { CellTable } from './cell-table';
-import { BARE_LEFT, DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './style';
+import { DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './style';
 import { formOf } from './form';
 import { kindHeld, kindSlot } from './kinds_before';
 import { K, boundOf, groupsOf, lookOfRow, standingCrowns } from './kind_row';
@@ -90,12 +90,12 @@ function shadowWidths(width: number, run: number): number {
 
 /** Where a frame's kinds come from in the core's table (view/src/table.rs) and what they are set out into: the table
  * `t`, in which a square reads its cell's row: its numbers (`ROW`), then `kinds` kinds of `kindRow` numbers, then the
- * places of its patches and their dead walls; the reflectance of the walls; the ground cooling by `falling`; the shadows' run `run`; the
+ * places of its patches and their dead walls; the reflectance of the walls; the shadows' run `run`; the
  * kinds' table and the field being made, of `n` squares (`texel` the place of a plane of a square); of each lattice
  * and square the tallest plant and the widest mark drawn on it, and of each square whether trunks lie felled on it
  * and its trees. */
 export interface Sheet {
-  t: CellTable; kindRow: number; walls: Rgb; falling: number; run: number; before: Kinds | null;
+  t: CellTable; kindRow: number; walls: Rgb; run: number; before: Kinds | null;
   P: Planes; n: number; w: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tall: Float64Array; wide: Float64Array; felled: Uint8Array; trees: Trees[]; stood: Float32Array;
 }
 
@@ -208,7 +208,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   // where they are held everywhere, `ROOTED_ALL`).
   const mean = Math.max(r[K.rooted], 1e-3), stand = [r[K.height], mean, mean >= ROOTED_ALL ? 0 : r[K.need]];
   // The square's ground temperature (the table's second number of a row) and the frozen cover's melting point.
-  const lookAs = (design: number) => lookOfRow(r, design, s.walls, numberAt(s, i, 1), s.t.melt, s.falling);
+  const lookAs = (design: number) => lookOfRow(r, design, s.walls, numberAt(s, i, 1), s.t.melt);
   // What of it does not stand as plants is the sward (`standsOf`).
   const stands = standsOf(r[K.height], r[K.walls]);
   // Its place in the order the first kind is chosen by: its starting kind (a label fixed in the world, so neighbouring
@@ -228,12 +228,11 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
     return q;
   });
   if (!groups.length) return;
-  const large = groups[0], c = seenFar(look);
-  // Its leaves left this season and how closed its crown is in leaf: its large plants'. Where they stand bare (no
-  // capture area) it is drawn as a dormant crown (`BARE_LEFT`), as closed as that of its largest plants in leaf (its
-  // whole frame where none are), so its marks keep their size and show their bare wood.
+  const c = seenFar(look);
+  // Its leaves left (the core's share of its full leaves) and how closed its crown is in leaf: that of its largest plants in leaf
+  // (its whole frame where none are: bare plants keep their size and show their wood).
   // Its marks draw every group as closed as that (mark.wgsl `plant_of`), so the field counts each group's cover so too.
-  const leafy = groups.find(q => q[K.crown] > 0), left = large[K.crown] > 0 ? look.left : Math.min(look.left, BARE_LEFT);
+  const leafy = groups.find(q => q[K.crown] > 0), left = look.left;
   const closed = Math.min(leafy ? leafy[K.crown] : 1, 1 - 1e-3), drawn = leafy ? drawnLeft(left, s.before, i, r[K.slot]) : left, packed = Math.round(drawn * LEFT_STEPS) + closed;
   const shape = formOf({ leaf: r[K.leaf], frost: r[K.frost], moist: r[K.moist], seed: r[K.seed] });
   const ofGroups = (plane: number, v: (q: number) => number) => groups.forEach((_, q) => put(plane + k, q, v(q)));
@@ -269,7 +268,7 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       const covers = o.covers * stands;
       s.stood[stood + STOOD.crowns] += covers * closed * drawn;
       g.paint[l].add(k, order, c, covers, covers * closed * drawn, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * closed * drawn, [pl[K.height], mean, stand[2]], o.width);
-      g.shed += leavesFalling(covers * pl[K.crown], look.left, s.falling);
+      g.shed += leavesFalling(covers * pl[K.crown], r[K.fell]);
       if (l === STANDS) { const t = s.trees[i]; t.covers.push(covers); t.height.push(pl[K.height]); t.bound.push(boundOf(r, q)); }
     });
   });

@@ -13,19 +13,19 @@ import { LATTICES } from './lattices';
 /** The sets of buffers: the cover shown, the cover before it and the one being made. */
 const SETS = 3;
 
-/** A set of buffers, and what it was made for: the table and its version, the version its month before was of (`since`: what a kind draws in leaf depends on both months, canopy.ts `drawnLeft`), the cooling, the shadows' run and the melting point. */
-interface Made { sheet: Sheet; layers: number; table: CellTable; version: number; since: number; falling: number; run: number; melt: number }
+/** A set of buffers, and what it was made for: the table and its version, the version its month before was of (`since`: what a kind draws in leaf depends on both months, canopy.ts `drawnLeft`), the shadows' run and the melting point. */
+interface Made { sheet: Sheet; layers: number; table: CellTable; version: number; since: number; run: number; melt: number }
 
 export class CoverMaker {
   private sets: (Made | null)[] = new Array(SETS).fill(null);
   /** The set the last kinds were made in, and those kinds. */
   private last: { made: Made; kinds: Kinds; slot: number } | null = null;
 
-  /** The kinds of the table `t` of a map `w` x `h` squares, the cover's walls `walls`, the ground cooling by `falling`
-   * (style.ts `cooling`) and the shadows' run `run` (sun.ts `shadowRun`): those made before where `t`, the cooling and the run are as they were. A step is a square made (yields 1); nothing of the set shown or
+  /** The kinds of the table `t` of a map `w` x `h` squares, the cover's walls `walls`
+   * and the shadows' run `run` (sun.ts `shadowRun`): those made before where `t` and the run are as they were. A step is a square made (yields 1); nothing of the set shown or
    * of the kinds last made is taken up before the last step, so a stage that is let go leaves them whole, and the set it was making is made again. */
-  *steps(w: number, h: number, t: CellTable, kindRow: number, walls: Rgb, falling: number, run: number): Steps<Kinds> {
-    const same = (m: Made) => m.table === t && m.falling === falling && m.run === run && m.melt === t.melt;
+  *steps(w: number, h: number, t: CellTable, kindRow: number, walls: Rgb, run: number): Steps<Kinds> {
+    const same = (m: Made) => m.table === t && m.run === run && m.melt === t.melt;
     if (this.last && same(this.last.made) && this.last.made.version === t.version && this.last.kinds.w === w && this.last.kinds.h === h) return this.last.kinds;
     const n = w * h, kinds = t.kinds, { P, cols, down, texel } = layoutOf(w, h, kinds);
     const layers = patchLayer(patched(t, n) ? PATCHES : 1);
@@ -33,17 +33,17 @@ export class CoverMaker {
     const fits = held !== null && held.sheet.w === w && held.sheet.n === n && held.sheet.P.kinds === kinds && held.layers === layers;
     // The kinds of the month before (none: the first, or of another map), which what a kind draws in leaf is made against (canopy.ts `drawnLeft`).
     const prior = this.last && this.last.kinds.w === w && this.last.kinds.h === h && this.last.kinds.planes.kinds === kinds ? this.last : null;
-    const made: Made = fits ? held : { sheet: sheetOf({ t, kindRow, walls, falling, run, before: null, P, n, w, cols, down, texel, layers }), layers, table: t, version: -1, since: -1, falling, run, melt: t.melt };
+    const made: Made = fits ? held : { sheet: sheetOf({ t, kindRow, walls, run, before: null, P, n, w, cols, down, texel, layers }), layers, table: t, version: -1, since: -1, run, melt: t.melt };
     // The squares to make again: those of the cells changed since this set's month before was made (what a kind draws in leaf depends on its
-    // cell's rows of two months), all where it is new or was made for another table or cooling.
+    // cell's rows of two months), all where it is new or was made for another table.
     const squares = fits && same(made) ? t.squaresChanged(made.since - 1) : null;
-    Object.assign(made.sheet, { t, kindRow, walls, falling, run, before: prior?.kinds ?? null });
+    Object.assign(made.sheet, { t, kindRow, walls, run, before: prior?.kinds ?? null });
     for (let j = 0, m = squares ? squares.length : n; j < m; j++) { makeSquare(made.sheet, squares ? squares[j] : j, layers); yield 1; }
     // The squares that differ from the kinds made last: those of the cells changed since (all where they were made for
-    // another table or cooling, or are of another size).
+    // another table, or are of another size).
     const before = prior && same(prior.made) ? prior.made : null;
     const fresh = before ? t.squaresChanged(before.since - 1) : null;
-    Object.assign(made, { table: t, version: t.version, since: prior ? prior.made.version : t.version, falling, run, melt: t.melt });
+    Object.assign(made, { table: t, version: t.version, since: prior ? prior.made.version : t.version, run, melt: t.melt });
     const s = made.sheet, widest = (a: Float64Array, l: number) => a.subarray(l * n, (l + 1) * n).reduce((x, y) => Math.max(x, y), 0);
     const out: Kinds = {
       w, h, planes: P, cols, table: s.table, field: { w, h, layers, data: s.field },
@@ -56,7 +56,7 @@ export class CoverMaker {
 }
 
 /** The buffers of a set for a map of `n` squares, `w` across, whose kinds' table lays its planes as `texel` says. */
-function sheetOf(a: Pick<Sheet, 't' | 'kindRow' | 'walls' | 'falling' | 'run' | 'before' | 'P' | 'n' | 'w' | 'texel'> & { cols: number; down: number; layers: number }): Sheet {
+function sheetOf(a: Pick<Sheet, 't' | 'kindRow' | 'walls' | 'run' | 'before' | 'P' | 'n' | 'w' | 'texel'> & { cols: number; down: number; layers: number }): Sheet {
   const { cols, down, layers, ...rest } = a;
   return { ...rest, table: new Float32Array(4 * cols * down * a.n), field: new Float32Array(4 * layers * a.n), tall: new Float64Array(LATTICES.length * a.n), wide: new Float64Array(LATTICES.length * a.n), felled: new Uint8Array(a.n), trees: new Array(a.n), stood: new Float32Array(STOOD.n * a.P.kinds * a.n) };
 }

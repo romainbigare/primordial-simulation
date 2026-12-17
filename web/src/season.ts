@@ -12,7 +12,7 @@
 //  - The kinds' change since the version, each kind of the square by its label (its slot in its cell's cover, kinds_before.ts), weighted by the share of the ground its crowns
 //    cover: its colour from its start to its end by `u` less the colour its version drew (over the luminance of that colour: the compose moves a leaf's texel by it, scaled by
 //    the texel's light, so a leaf in the kind's colour lit so becomes the new colour lit so, and no channel is multiplied up from near none), the share of the leaves its
-//    version drew that it keeps (from start to end as the colours; the compose takes the rest away, and cannot add leaves: where a kind has more leaves now than its version drew, the
+//    version drew that it keeps (from start to end over the last of the blend, after the colours, `leavesAt`; the compose takes the rest away, and cannot add leaves: where a kind has more leaves now than its version drew, the
 //    version turns, `carries`, between.ts `outgrown`; a version draws a kind in full leaf where its leaves are coming back, canopy.ts `drawnLeft`), how much snow its crowns hold,
 //    and how much of it the snow's depth buries against its height.
 // At the fast gear the map holds the season it shows (between.ts `keepSeason`): the month shown holds where it stands (no turn, `u` held), and turns once the gear
@@ -61,6 +61,10 @@ function columnOf(s: KindsShot, i: number, label: number): number {
  * page's copy of web/shaders/lib/draw.wgsl `snow_of`, `unmelted` and `snow_depth`. */
 const COVER_ICE_M = 0.008, SNOW_PER_ICE = 3, BURIED_FROM = 0.6;
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(Math.max((x - a) / (b === a ? 1 : b - a), 0), 1); return t * t * (3 - 2 * t); };
+/** A month's leaves come or go over the last share of its blend (the blend's `u` from `LEAVES_FROM` to 1), after its colours have turned: a kind that loses leaves in the month
+ * (the core's `fell`) turns first, as they are the leaves about to fall, and they fall once turned. `leavesAt` is the share of the change of the leaves left made at `u`. */
+const LEAVES_FROM = 0.4;
+const leavesAt = (u: number): number => ease(LEAVES_FROM, 1, u);
 const unmelted = (t: number, melt: number): number => (melt > 0 ? 1 - ease(melt - 1, melt + 1, t) : 1);
 /** The share of ground of `ice` m of frozen cover at `t` K that snow and ice cover, and the depth of the snow there, m. */
 const snowOf = (ice: number, t: number, melt: number): number => Math.tanh(Math.min(Math.max(ice / COVER_ICE_M, 0), 10)) * unmelted(t, melt);
@@ -160,7 +164,7 @@ export class Season {
       const at = i * end.K + t, old = was && was.w === end.w && was.h === end.h ? columnOf(was, i, end.label[at]) : -1;
       const ends = (x: KindsShot, a: number) => [x.rgb[3 * a], x.rgb[3 * a + 1], x.rgb[3 * a + 2], x.left[a]];
       const to = ends(end, at), from = old < 0 ? to : ends(was!, i * was!.K + old);
-      for (let c = 0; c < 4; c++) start[4 * at + c] = old < 0 ? to[c] : this.start[4 * (i * was!.K + old) + c] + u * (from[c] - this.start[4 * (i * was!.K + old) + c]);
+      for (let c = 0; c < 4; c++) start[4 * at + c] = old < 0 ? to[c] : this.start[4 * (i * was!.K + old) + c] + (c === 3 ? leavesAt(u) : u) * (from[c] - this.start[4 * (i * was!.K + old) + c]);
     }
     this.end = end;
     this.start = start;
@@ -224,7 +228,7 @@ export class Season {
       let left = shot.drew[k];
       const now = [0, 0, 0];
       for (let n = 0; n < 3; n++) now[n] = col < 0 ? shot.rgb[3 * k + n] : mix(this.start[4 * e + n], end!.rgb[3 * e + n]);
-      if (col >= 0) left = mix(this.start[4 * e + 3], end!.left[e]);
+      if (col >= 0) left = this.start[4 * e + 3] + leavesAt(u) * (end!.left[e] - this.start[4 * e + 3]);
       for (let n = 0; n < 3; n++) shift[n] += c * (now[n] - shot.rgb[3 * k + n]) / Math.max(l, 1e-4);
       weight += c; lum += c * l; hold += c * shot.stood[s + STOOD.hold];
       keep += c * (left < shot.drew[k] ? left / shot.drew[k] : 1);

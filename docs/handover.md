@@ -724,6 +724,13 @@ the ground their crowns cover: how much snow they hold, how much of their leaves
 of them the snow's depth buries against their height, and the change of their colour since the version (linear, over the
 luminance of the colour the version drew them in). There is no loop in the compose and no look-up of a texel's kind: a kind is a
 square's, not a plant's.
+**The leaves are the core's.** The page holds no model of leaf fall. Each kind's row carries the share of its full leaves it holds
+(`inLeaf`, bare at 0) and the share of its leaves it lost to the cold and the season this month (`fell`; laws.md 3, "Season and
+shedding"). The leaves a kind keeps in the compose are its `inLeaf` (`canopy.ts` `kindOf`; `season.ts` `keep`), the leaves
+falling on the ground are its `fell` (`paint.ts` `leavesFalling`), and the kind's colour turns as it sheds: yellow, orange, red
+as far as its leaves' pigment reaches, more the more of its leaves it loses in the month (`style.ts` `kindLook`, `FELL_TURNED`). A
+month's colour blends from the month before's to this one's over the whole blend and its leaves over the last of it (`season.ts`
+`LEAVES_FROM`), so the leaves that are about to fall turn first and fall once turned; a kind that loses none stays green.
 On the ground (the share of a pixel not under crowns) the snow lies where the square's share passes the texel's own line
 (`season.wgsl` `snow_over`), eased over the patches a texel spans (ragged.wgsl `meet_spread`, worked out for each cell's corners, not for each pixel), so far away a cell's snow
 thins out as a share, not as specks, in the light the plate's snow byte holds. The colours that light gives snow, and that a crown's dormant brown has at a light, are
