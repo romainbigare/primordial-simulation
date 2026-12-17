@@ -6,10 +6,10 @@
 //! rise to the open liquid on the terrain's own ways (`STREAMS`); the terrain gives the rock, the crags, the gullies, the dry
 //! coast and the shore. For any change of the ground's look or cost, take the card set first.
 
-use super::{hold_ground, put, put_kg_m2, LIQUID};
+use super::{hold_ground, one_rise_in, put, put_kg_m2, LIQUID};
 use crate::life::KINDS;
 use pcore::cover::{Parts, WALL};
-use pcore::World;
+use pcore::{Config, World};
 
 /// The island the card stands on: one rise of seed `SEED` on `SIDES` squares (`one_rise`), whose land holds a block of
 /// `CARD` squares from square `FROM` (column, row).
@@ -22,7 +22,7 @@ const CARD: (usize, usize) = (6, 4);
 /// ground, woody plants of dry ground, tall soft plants.
 const SMALL_HERBS: usize = 0;
 const HERBS: usize = 1;
-const TREES: usize = 2;
+pub(super) const TREES: usize = 2;
 const WET_TREES: usize = 3;
 const DRY_WOODY: usize = 4;
 const TALL_SOFT: usize = 5;
@@ -32,18 +32,18 @@ const TALL_SOFT: usize = 5;
 /// against the large plant's.
 pub struct Stand {
     pub row: usize,
-    kg: f64,
+    pub(super) kg: f64,
     pub tall: Option<f64>,
-    groups: &'static [(f64, f64)],
+    pub(super) groups: &'static [(f64, f64)],
 }
 
 /// One group, all of the stand.
-const ONE: &[(f64, f64)] = &[(1.0, 1.0)];
+pub(super) const ONE: &[(f64, f64)] = &[(1.0, 1.0)];
 /// Four groups of a closed stand: the large plants hold most of it, the saplings and seedlings under them little.
 const FOUR: &[(f64, f64)] = &[(0.7, 1.0), (0.2, 0.25), (0.07, 0.04), (0.03, 0.004)];
 
 /// A sward of herbs under a stand or alone.
-const SWARD: Stand = Stand { row: HERBS, kg: 0.3, tall: None, groups: ONE };
+pub(super) const SWARD: Stand = Stand { row: HERBS, kg: 0.3, tall: None, groups: ONE };
 /// The ground temperature of a square in the cold season, K: its coldest night below the trees' frost gene, so a kind of thin leaves
 /// stands bare, and below the liquid's melting point, so the snow laid on it lies.
 pub const COLD_K: f64 = 262.0;
@@ -72,11 +72,14 @@ pub enum Flame {
 }
 
 /// A square in the warm season with no stands, no ice, no flames and no flood; the squares below change what differs.
-const PLAIN: Square = Square { stands: &[], cold: false, snow: false, ice: false, flame: Flame::None, flood: false };
+pub(super) const PLAIN: Square = Square { stands: &[], cold: false, snow: false, ice: false, flame: Flame::None, flood: false };
+
+/// The squares of a card: the block of `CARD` squares, row by row from `FROM`.
+pub(super) type Squares = [[Square; CARD.0]; CARD.1];
 
 /// The card's squares, row by row from `FROM` (`CARD`); the squares about the block keep their bare ground, and the
 /// island its shore and the low liquid about it.
-pub const SQUARES: [[Square; CARD.0]; CARD.1] = [
+pub const SQUARES: Squares = [
     [
         // A tall closed stand of four size groups.
         Square { stands: &[Stand { row: TREES, kg: 25.0, tall: Some(24.0), groups: FOUR }], ..PLAIN },
@@ -150,12 +153,21 @@ const MONTH: u64 = 9;
 
 /// The test card: the island of `SEED` with its soil, set in late summer (`MONTH`), each square of `SQUARES` holding
 /// its stands, its ground at `WARM_K` and wet (`wet`), or in the cold season at `COLD_K` with `SNOW_KG` of snow where
-/// asked; and Flow's state of it.
+/// asked; and Flow's state of it, its streams laid on the terrain's ways.
 pub fn card() -> World {
-    let mut w = super::one_rise(SEED, SIDES.0, SIDES.1);
+    let mut w = set(&SQUARES, MONTH, Config::default());
+    run_streams(&mut w);
+    w
+}
+
+/// The island of `SEED` of the settings `cfg` with its soil set in month `month` of its first year, each square of `squares` holding its stands, its ground at
+/// `WARM_K` and wet (`wet`), or in the cold season at `COLD_K` with `SNOW_KG` of snow where asked; what flames did, what a flood left, and
+/// Flow's state of it.
+pub(super) fn set(squares: &Squares, month: u64, cfg: Config) -> World {
+    let mut w = one_rise_in(SEED, SIDES.0, SIDES.1, cfg);
     crate::life::soil(&mut w, &crate::chemistry0().1.soil);
-    w.time = MONTH * w.cfg.calendar().month;
-    for (r, row) in SQUARES.iter().enumerate() {
+    w.time = month * w.cfg.calendar().month;
+    for (r, row) in squares.iter().enumerate() {
         for (c, sq) in row.iter().enumerate() {
             let i = w.cell_of((FROM.0 + c, FROM.1 + r));
             assert!(w.is_land(i), "square {} {} of the card is land", FROM.0 + c, FROM.1 + r);
@@ -163,8 +175,8 @@ pub fn card() -> World {
         }
     }
     pcore::flow::state(&mut w, true);
-    wet(&mut w);
-    for (r, row) in SQUARES.iter().enumerate() {
+    wet(&mut w, squares);
+    for (r, row) in squares.iter().enumerate() {
         for (c, sq) in row.iter().enumerate() {
             let i = w.cell_of((FROM.0 + c, FROM.1 + r));
             if sq.snow {
@@ -178,9 +190,8 @@ pub fn card() -> World {
     }
     // Flow's state found again from the ground as set, so what a shell reads of each cell is the card's.
     pcore::flow::state(&mut w, true);
-    burn(&mut w);
-    flooded(&mut w);
-    run_streams(&mut w);
+    burn(&mut w, squares);
+    flooded(&mut w, squares);
     w
 }
 
@@ -200,12 +211,12 @@ const ALIGHT: pcore::flame::Flamed = pcore::flame::Flamed { share: 0.5, length: 
 
 /// What flames did, in the tape's own counts (`World::counts`): each scar square its last burn and its age, each burning square
 /// that and its flames this month.
-fn burn(w: &mut World) {
+fn burn(w: &mut World, squares: &Squares) {
     let n = w.mesh.cells().n();
     w.counts.burnt_age.resize(n, pcore::flame::AGE_MOST);
     w.counts.burnt_last.resize(n, [0.0; 2]);
     w.counts.flame_month.resize(n, Default::default());
-    for (r, row) in SQUARES.iter().enumerate() {
+    for (r, row) in squares.iter().enumerate() {
         for (c, sq) in row.iter().enumerate() {
             let i = w.cell_of((FROM.0 + c, FROM.1 + r));
             match sq.flame {
@@ -218,12 +229,12 @@ fn burn(w: &mut World) {
 }
 
 /// The floods the card holds, in what the floods leave (`World::aftermath`): each sample of a flooded square holds `FLOODED`.
-fn flooded(w: &mut World) {
+fn flooded(w: &mut World, squares: &Squares) {
     let s = w.terrain_samples();
     let per_square = (s.across / SIDES.0, s.down / SIDES.1);
     for k in 0..s.h.len() {
         let (c, r) = ((k % s.across / per_square.0).wrapping_sub(FROM.0), (k / s.across / per_square.1).wrapping_sub(FROM.1));
-        if SQUARES.get(r).and_then(|row| row.get(c)).is_some_and(|sq| sq.flood) {
+        if squares.get(r).and_then(|row| row.get(c)).is_some_and(|sq| sq.flood) {
             w.aftermath.flood.push((k as u32, FLOODED));
         }
     }
@@ -260,8 +271,8 @@ fn run_streams(w: &mut World) {
 
 /// The loose ground of the card's warm squares that hold stands wetted to `WET` of its pores' room (as Flow found it,
 /// `flow::means`); bare ground stays as dry as built (wet bare ground grows mats of moss on the map).
-fn wet(w: &mut World) {
-    let wetted = |&(c, r): &(usize, usize)| !SQUARES[r][c].cold && !SQUARES[r][c].stands.is_empty();
+fn wet(w: &mut World, squares: &Squares) {
+    let wetted = |&(c, r): &(usize, usize)| !squares[r][c].cold && !squares[r][c].stands.is_empty();
     let squares = (0..CARD.1).flat_map(|r| (0..CARD.0).map(move |c| (c, r))).filter(wetted);
     let cells: Vec<usize> = squares.map(|(c, r)| w.cell_of((FROM.0 + c, FROM.1 + r))).collect();
     let means = pcore::flow::means(w, &cells).expect("Flow's state of the card");

@@ -1,7 +1,7 @@
 //! The test card (`worldgen::testkit::card`): its world passes the checks, and the cells' table a shell draws from holds
 //! what each square was set to.
 
-use worldgen::testkit::{self, Flame, COLD_K, FROM, SQUARES, WARM_K};
+use worldgen::testkit::{self, Flame, COLD_K, FROM, SEASON_SQUARES, SQUARES, WARM_K};
 
 /// Of a kind's numbers in a square's row (view/src/stands.rs `row`): its starting kind, its built cover and its large
 /// plants' height; of a cell's row (`Table::frame`), its ground's temperature and its ice.
@@ -51,4 +51,23 @@ fn the_card_holds_what_was_set() {
     }
     assert!(!w.aftermath.flood.is_empty(), "a flood stands on the card");
     assert!(w.discharge.iter().any(|&q| q > 0.0), "streams run on the card");
+}
+
+/// The season card's first row, a stand of trees of thin leaves, one of both kinds and one of trees of thick leaves, is in full leaf in
+/// July; played by the laws to January, the trees of thin leaves have shed theirs and the trees of thick leaves keep theirs.
+#[test]
+fn the_season_card_sheds_thin_leaves_and_keeps_thick_ones() {
+    let mut w = testkit::season_card();
+    let (thin, thick) = (SEASON_SQUARES[0][0].stands[0].row as u32, SEASON_SQUARES[0][2].stands[0].row as u32);
+    let in_leaf = |w: &pcore::World, c: usize, root: u32| -> Vec<f32> {
+        let cover = w.life.cover(w.cell_of((FROM.0 + c, FROM.1)));
+        cover.held().filter(|&x| cover.root[x] == root).map(|x| cover.in_leaf[x]).collect()
+    };
+    assert!(in_leaf(&w, 0, thin).iter().chain(&in_leaf(&w, 2, thick)).all(|&l| l == 1.0), "full leaf in July");
+    while w.month() < 12 {
+        pcore::step(&mut w);
+    }
+    let (shed, kept) = (in_leaf(&w, 0, thin), in_leaf(&w, 2, thick));
+    assert!(!shed.is_empty() && shed.iter().all(|&l| l < 0.1), "trees of thin leaves in January: {shed:?}");
+    assert!(!kept.is_empty() && kept.iter().all(|&l| l > 0.9), "trees of thick leaves in January: {kept:?}");
 }

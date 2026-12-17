@@ -57,6 +57,12 @@
       "at": 0.75,
       "step": 0
     },
+    "card_season": {
+      "about": "the season card (worldgen::testkit::season_card): July of year 0, three tall stands side by side, of trees of thin leaves, of both kinds and of trees of thick leaves, the page plays it on through the months",
+      "card": true,
+      "season": true,
+      "at": 0.5
+    },
     "seed1_wet": {
       "about": "the page's own world in its wettest months (42.5), stepped a month in the page: a month's load and plumes are counted as it steps, not saved",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
@@ -615,6 +621,16 @@
         { "name": "low_soft", "about": "low soft plants over a sward", "at": [6.5, 5.5] },
         { "name": "tall_bushes", "about": "tall bushes", "at": [7.5, 5.5] },
         { "name": "wet_closed", "about": "a tall closed stand of trees of wet ground, four size groups", "at": [5.5, 6.5] }
+      ]
+    },
+    "card_season": {
+      "about": "the season on trees: the season card's stands (thin leaves that fall, thick leaves that stay, both) from far to as a phone zoomed in far, month by month and between months (`season`, README.md 'The season set')",
+      "world": "card_season",
+      "views": [1, 0.1, 0.02],
+      "scenes": [
+        { "name": "strip", "about": "the stands and the high ground from far", "at": [5.0, 4.5], "views": [80] },
+        { "name": "mixed", "about": "the stand of both kinds of leaf, trees of thin leaves beside trees of thick leaves", "at": [4.5, 3.5] },
+        { "name": "snow", "about": "a stand of trees of thick leaves on the high ground, where the snow lies first", "at": [6.5, 5.5], "views": [1] }
       ]
     },
     "river_kinds": {

@@ -20,10 +20,15 @@ import { ladder } from './ladder.mjs';
 import { trees } from './trees.mjs';
 import { month } from './month.mjs';
 import { diff } from './diff.mjs';
+import { season } from './season.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
 const PX = 400;
+/** The map's side of the season set's pictures, css pixels. */
+const SEASON_PX = 160;
+/** The scene set of `season` where `--scenes` does not name one. */
+const SEASON_SET = 'card_season';
 
 const [cmd, ...rest] = process.argv.slice(2);
 /** The words after the command: those not of a flag, and the flags' values (`--name value`). */
@@ -37,8 +42,8 @@ const secs = t0 => `${((Date.now() - t0) / 1000).toFixed(0)} s`;
 
 /** The scene set named by `--scenes` (the first of scenes.json by default), its world's spec and the scenes kept by
  * `--only A,B`. */
-function setOf() {
-  const name = flags.scenes ?? Object.keys(SCENES.sets)[0], named = SCENES.sets[name];
+function setOf(name = flags.scenes ?? Object.keys(SCENES.sets)[0]) {
+  const named = SCENES.sets[name];
   if (!named) throw new Error(`no scene set ${name} (scenes.json: ${Object.keys(SCENES.sets).join(', ')})`);
   // (A set with `like` takes the views and scenes of the set it names, and its own world.)
   const set = named.like ? { ...SCENES.sets[named.like], ...named } : named;
@@ -391,8 +396,11 @@ async function treesCmd(out) {
   await s.stop();
 }
 
-const COMMANDS = { trees: treesCmd, gesture: gestureCmd, half: halfCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, diff: (a, b) => diff(a, b, say), flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- trees|gesture|half|month|ladder|bench|play|ground|diff|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+/** `season OUT`: the card's trees through the seasons and the blend from month to month (season.mjs); the pictures are small (`--px` 160 by default). */
+const seasonCmd = out => season(out, { ...setOf(flags.scenes ?? SEASON_SET), flags, px: +(flags.px ?? SEASON_PX), scale, say });
+
+const COMMANDS = { trees: treesCmd, season: seasonCmd, gesture: gestureCmd, half: halfCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, diff: (a, b) => diff(a, b, say), flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- trees|season|gesture|half|month|ladder|bench|play|ground|diff|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

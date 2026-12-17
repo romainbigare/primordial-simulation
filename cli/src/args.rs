@@ -80,6 +80,8 @@ pub const USAGE: &str = "usage:
                           (J/kg a month) and genes (none)
   ew card     write the test card, a small island whose squares are set by hand (worldgen::testkit::card), as a
               snapshot the page opens; nothing is placed later
+    --season              the season card instead (worldgen::testkit::season_card): in July, tall stands of trees of thin
+                          leaves and of thick leaves side by side, for the page to play on through the seasons
     --out FILE            the snapshot (card.bin.gz)
   ew planet   run the planet's strip (worldgen::planet::planet) and write its table, which the build holds (run it
               from the repository's root after a change of the laws or of chemistry 0)

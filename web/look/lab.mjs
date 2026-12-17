@@ -76,18 +76,18 @@ export async function same(page, a, b) {
   }, { a: a.toString('base64'), b: b.toString('base64'), keep: MIDDLE });
 }
 
-/** A contact sheet (PNG bytes) of `items` ({ label, png }) in `cols` columns, each picture whole, its label above it. */
+/** A contact sheet (PNG bytes) of `items` ({ label, png }) in `cols` columns, each picture whole, its label above it (an item whose png is null is left blank). */
 export async function sheet(page, items, cols) {
   const b64 = await page.evaluate(async ({ items, cols }) => {
     const LABEL = 22;
-    const imgs = await Promise.all(items.map(async it => { const i = new Image(); i.src = `data:image/png;base64,${it.png}`; await i.decode(); return i; }));
-    const w = Math.max(...imgs.map(i => i.width)), h = Math.max(...imgs.map(i => i.height)), rows = Math.ceil(imgs.length / cols);
+    const imgs = await Promise.all(items.map(async it => { if (!it.png) return null; const i = new Image(); i.src = `data:image/png;base64,${it.png}`; await i.decode(); return i; }));
+    const shown = imgs.filter(Boolean), w = Math.max(...shown.map(i => i.width)), h = Math.max(...shown.map(i => i.height)), rows = Math.ceil(imgs.length / cols);
     const c = document.getElementById('c'); c.width = cols * w; c.height = rows * (h + LABEL);
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     g.font = '13px sans-serif'; g.fillStyle = '#000';
-    imgs.forEach((im, k) => { const x = (k % cols) * w, y = Math.floor(k / cols) * (h + LABEL); g.fillText(items[k].label, x + 4, y + 15); g.drawImage(im, x, y + LABEL); });
+    imgs.forEach((im, k) => { if (!im) return; const x = (k % cols) * w, y = Math.floor(k / cols) * (h + LABEL); g.fillText(items[k].label, x + 4, y + 15); g.drawImage(im, x, y + LABEL); });
     return c.toDataURL('image/png').split(',')[1];
-  }, { items: items.map(it => ({ label: it.label, png: it.png.toString('base64') })), cols });
+  }, { items: items.map(it => ({ label: it.label, png: it.png && it.png.toString('base64') })), cols });
   return Buffer.from(b64, 'base64');
 }
 

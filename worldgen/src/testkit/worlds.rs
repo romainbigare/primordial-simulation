@@ -12,7 +12,12 @@ pub fn squares(seed: u64, w: usize, h: usize) -> World {
 /// from land in coarse cells (`terrain::new_island`): the world the tests of the laws stand on, as `ew run --shape one`
 /// makes it.
 pub fn one_rise(seed: u64, w: usize, h: usize) -> World {
-    crate::terrain::new_island(seed, (w, h), pcore::space::terrain::Shape::One, Config::default())
+    one_rise_in(seed, w, h, Config::default())
+}
+
+/// `one_rise` for the settings `cfg` (its latitudes).
+pub fn one_rise_in(seed: u64, w: usize, h: usize, cfg: Config) -> World {
+    crate::terrain::new_island(seed, (w, h), pcore::space::terrain::Shape::One, cfg)
 }
 
 /// The sides, in cells, of the islands `island_with` tries, smallest first.

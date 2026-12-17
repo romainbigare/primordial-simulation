@@ -131,6 +131,9 @@ const PHONE_SCREEN = { width: 390, height: 844 };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/** The longest wait for a page's load event, ms: the full page takes about 45 s to load here. */
+const LOAD_MOST_MS = 300000;
+
 /** The browser's flags that draw WebGL2 with Mesa's llvmpipe through EGL: about twice as fast as Chromium's own
  * SwiftShader on every core of a machine with no graphics card, the page opened ten times faster. Needs the system's
  * EGL (`libegl1`, `libegl-mesa0`: docs/workflow.md); without it Chromium falls back to SwiftShader. */
@@ -160,7 +163,7 @@ export async function open(browser, base, site, world, { px = 400, scale = 1, in
   page.on('console', m => { if (m.type() === 'error' && !/GPU stall|adapter/i.test(m.text())) page.errors.push(m.text()); });
   // (the page's own note that a card has not finished a frame in 30 s: llvmpipe making its programs, not an error of the page)
   page.on('pageerror', e => { if (!/^gpu: the card .* has not finished a frame of the map/.test(e.message)) page.errors.push('pageerror: ' + e.message); });
-  await page.goto(`${base}/${site}/index.html?world=${base}/${world}`);
+  await page.goto(`${base}/${site}/index.html?world=${base}/${world}`, { timeout: LOAD_MOST_MS });
   await page.evaluate(px => { Object.assign(document.getElementById('map').style, { width: `${px}px`, height: `${px}px` }); document.getElementById('ui').hidden = true; }, px);
   await opened(page);
   if (months > 0) await step(page, months);
