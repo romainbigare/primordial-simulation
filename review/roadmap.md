@@ -238,6 +238,18 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   three runs; main gives about 40. Not the plate arrays' size (clearing every layer at creation changed nothing). Next
   step: a budget that counts what a job costs the card, not the page's wait (`job-budget.ts`: ms = a + b x units, a and
   b measured on the phone), and the ground jobs' share during a gesture.
+- **The season's compose is too large for the phone (iPhone 15 Pro, iOS 17):** with the season in `plates.wgsl` the load
+  runs at about 49 fps where the same page with the season's code compiled out runs at 52 to 53 (as the page without
+  seasons), and script e at 33 to 41 where it runs at 42 to 45. Turning the season off by a uniform branch changes
+  little, and a smaller plate budget changes nothing: the program's size is the cost, not its work. Next step: find
+  which part makes it too large, and a compose whose season work is small or in its own program.
+- **The season moves bark with the leaves:** the compose shifts every crown texel toward the colour of the month shown,
+  so bare twigs and trunks tint blue-green while a turn blends, and a blend's first frame is not the month before's
+  picture. Next step: a plate that tells the compose which texels are leaves.
+- **A short autumn:** in the owner's world the broad-leaved kinds lose their leaves in one month (the cold kills them),
+  so their autumn colours show for about one month's blend.
+- **The long air step's winter bias:** with the default air step `t_land_summer` is 0.325 K off the 1-day step (limit
+  0.30) and `runoff_sea` 2.8 % (limit 1.95 %); `tape/tests/ranges.rs` `the_long_step_keeps_the_climate` (ignored) fails.
 - **Line width:** Rust is formatted at 140 characters (`rustfmt.toml`). Comment lines and long strings past 140 stay
   (stable rustfmt does not wrap them), and the page's TypeScript and WGSL have no formatter yet. The formatting made
   some files longer than about 400 lines (`tape/tests/tape.rs`, `tape/tests/ranges.rs`, `core/src/flow/air/rain.rs`,
@@ -635,16 +647,9 @@ On the remote (`git ls-remote --heads origin`). Study files never go to `main`.
   `view/tests/leaf_probe.rs` is a probe: both go before a merge. `claude/wp11c-sprite-ground`: a crown's ground as the
   mean of its layered texels; not to merge (the page's mips layer blurred texels, so the drawn ground depends on the
   pixel size).
-- `claude/keen-archimedes-cv4du7`: the smooth seasons at the compose (the owner's option A: the leaves and the snow move
-  on at every frame, no plate drawn for them; 20 s for a month's snow to come in). Not merged: on an iPhone 15 Pro
-  (iOS 17) the load runs at 24 to 35 fps where `main` runs at 54, with one stop of about 1 s, and a slow pan at 37
-  where `main` runs at 60. The compose is not the cause: with the season's compose off the phone is as slow. The cost
-  is in the plate's draw: the ground is drawn into the scratch, and one more pass (`plate_copy`, then the marks with
-  blending off reading the scratch) writes the plate, so that each texel's alpha holds its season byte. That pass takes
-  about 6 ms of the page's thread a plate job on the phone (`plate lay ms`), where the marks' pass with blending took
-  under 1. Open before a merge: a plate's draw that writes the season byte in the passes it had (the ground's pass, and
-  the marks' pass blending the colour and setting the byte), and a measure of where WebKit spends those ms. The
-  picture tool on this branch reads `season.binds`, which a page without the season lacks: run a page's own `look/`.
+- `claude/wp29-ground-under-crowns`: the marks drawn first and the ground under closed crowns drawn with less detail; not
+  to merge (two draws of the ground cost more than they save, and the cheaper ground under crowns moves texels by up to
+  18/255).
 - `wip/ground-bench`, `wip/bare-mini`: the picture tool's ground bench and a tiny bare world for the ground's looks.
 - `wip/look-refs`: the owner's reference pictures (`review/looks/faults/`, `review/looks/want/`).
 - `wip/animals-look-dots`, `wip/animals-look-bodies`, `wip/animals-look-herds`: the three rejected looks of animals.
