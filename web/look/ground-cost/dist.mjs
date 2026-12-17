@@ -32,4 +32,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 }
 
 /** The page of the plates' bench (plates.js: whole plates drawn again by the page's own code, timed, and their bytes kept) in `out`, from `dist` (default web/dist). */
-export function assemblePlates(out, dist = join(HERE, '../../dist')) { assemble(dist, out, {}, {}, { extra: text('plates.js') }); }
+export function assemblePlates(out, dist = join(HERE, '../../dist')) {
+  assemble(dist, out, {}, {}, { extra: text('plates.js') });
+  // (The covered detail the ground is drawn with, `COVERED_LEAST`, is read from `window.__gpLeast` where it is set: a build of the page for the bench alone.)
+  const file = join(out, 'index.html'), html = readFileSync(file, 'utf8'), at = html.replace(/Math\.max\((\w+),COVERED_LEAST\)/, 'Math.max($1,window.__gpLeast??COVERED_LEAST)');
+  if (at !== html) writeFileSync(file, at);
+}

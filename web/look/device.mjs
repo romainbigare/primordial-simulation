@@ -142,13 +142,13 @@ async function hubBackend(devices, platformVersion, pinned) {
 }
 
 /** The headless browser of this machine (page.mjs `launch`), on a phone-sized screen, served the built page's folder. */
-async function localBackend(distDir) {
+async function localBackend(distDir, o = {}) {
   const { launch, serve, site } = await import('./page.mjs');
   process.env.LOOK_DIST = distDir;
   const { copyFileSync } = await import('node:fs');
   copyFileSync(join(distDir, 'index.html'), join(site('device'), 'index.html')); // the page without the picture tool's hooks, as shipped
   const { server, url } = await serve(), browser = await launch();
-  const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: LOCAL_DPR, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
+  const page = await (await browser.newContext({ viewport: o.screen ? { width: +o.screen.split('x')[0], height: +o.screen.split('x')[1] } : LOCAL_SCREEN, deviceScaleFactor: o.dpr ? +o.dpr : LOCAL_DPR, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
   return {
     device: { deviceName: 'local headless browser', platformVersion: '' }, site: `${url}/device/`,
     navigate: u => page.goto(u, { timeout: 300e3 }),
@@ -535,7 +535,7 @@ async function main() {
   const worldBytes = readFileSync(snap), pageBytes = pageFile && readFileSync(pageFile), wasmBytes = pageFile && readFileSync(join(dirname(pageFile), 'ew.wasm'));
   log(`world ${snap} ${(worldBytes.length / 1e6).toFixed(2)} MB${pageFile ? `, page ${pageFile} ${(pageBytes.length / 1e6).toFixed(2)} MB` : ', live page'}`);
 
-  const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.device ? [o.device] : o.devices ? o.devices.split(',') : DEVICES, o.os, o.device);
+  const be = o.local === 'yes' ? await localBackend(distDir, o) : await hubBackend(o.device ? [o.device] : o.devices ? o.devices.split(',') : DEVICES, o.os, o.device);
   const base = be.site ?? LIVE, deadline = setTimeout(async () => { log('run time is up: ending the session'); await be.close(); process.exit(2); }, o.minutes ? +o.minutes * 60e3 : RUN_MOST_MS);
   const onSignal = async () => { await be.close(); process.exit(130); };
   process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
@@ -648,20 +648,25 @@ async function benchOn(be, o, out) {
   const fn = o['bench-fn'] ?? '__gc';
   await be.exec('window.__gcDone = false; window.' + fn + '.run(arguments[0]).then(() => { window.__gcDone = true; }, e => { window.__gcLog.push("failed: " + e.message); window.__gcDone = true; }); return 1;', [o['bench-opts'] ? JSON.parse(o['bench-opts']) : {}]);
   let seen = 0;
+  const kept = new Set();
+  /** (Another bench, ground-cost/plates.js: the bytes it kept, a file for each, taken as they come, so a run that fails keeps what it made.) */
+  const keep = async () => {
+    if (fn === '__gc') return;
+    mkdirSync(join(out, 'dump'), { recursive: true });
+    for (const key of await be.exec('return Object.keys(window.__gpDump)')) if (!kept.has(key)) { kept.add(key); writeFileSync(join(out, 'dump', key.replace(/\//g, '_') + '.b64'), await be.exec('return window.__gpDump[arguments[0]]', [key])); }
+    writeFileSync(join(out, 'bench.json'), JSON.stringify(await be.exec('return window.__gcResult || []')));
+  };
   for (;;) {
     const v = await be.exec('return [window.__gcLog.slice(arguments[0]), window.__gcDone]', [seen]);
     for (const line of v[0]) log(line);
     seen += v[0].length;
+    if (v[0].length) await keep();
     if (v[1]) break;
     await sleep(5000);
   }
+  await keep();
+  if (fn !== '__gc') return;
   const rows = await be.exec('return window.__gcResult');
-  if (fn !== '__gc') {   // (another bench: its rows, and the bytes it kept, a file for each: ground-cost/plates.js)
-    writeFileSync(join(out, 'bench.json'), JSON.stringify(rows));
-    mkdirSync(join(out, 'dump'), { recursive: true });
-    for (const key of await be.exec('return Object.keys(window.__gpDump)')) writeFileSync(join(out, 'dump', key.replace(/\//g, '_') + '.b64'), await be.exec('return window.__gpDump[arguments[0]]', [key]));
-    return;
-  }
   const tables = await be.exec('return window.__gcTables(window.__gcResult, window.__gcStatics, window.__gcParts, window.__gc.SIZES.map(s => s[0]))');
   writeFileSync(join(out, 'bench.json'), JSON.stringify(rows)); writeFileSync(join(out, 'bench.md'), tables + '\n');
   console.log(tables);
