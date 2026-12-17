@@ -7,6 +7,7 @@ mod card;
 mod cells;
 mod ground;
 mod mild;
+mod season_card;
 mod substances;
 mod taker;
 mod worlds;
@@ -19,10 +20,11 @@ pub use cells::{
 };
 pub use ground::{creep, flat_round, flatten, flow_step, loose_volume};
 pub use mild::{dry_land, dry_lands, inland, living, mild_kind, mild_land, small_world, start, with_more_substances, MILD_HARDY, MILD_LAT};
+pub use season_card::{season_card, SEASON_SQUARES};
 pub use substances::{
     ABSORBER, BURN, BURNING_GAS, CHAR, DISSOLVED, DISSOLVING, FIX_GAS, FRAME, FREE_6, LIQUID, MATTER, MINERAL, MINERAL_BREAKS, OX, OXIDE_6,
     RICH, ROCK, ROCK_ELEMENT, SETTLING,
 };
 pub use taker::Taker;
 use worlds::ISLAND_SIDES;
-pub use worlds::{island_in_with, island_with, one_rise, squares};
+pub use worlds::{island_in_with, island_with, one_rise, one_rise_in, squares};

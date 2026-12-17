@@ -124,9 +124,10 @@ fn loaded(from: &str) -> World {
     w
 }
 
-/// `ew card`: write the test card (`worldgen::testkit::card`) as a snapshot, with a plan that places nothing.
+/// `ew card`: write the test card (`worldgen::testkit::card`, or with `--season` the season card, `season_card`) as a snapshot, with a
+/// plan that places nothing.
 fn card(a: &Args) {
-    let w = worldgen::testkit::card();
+    let w = if a.has("--season") { worldgen::testkit::season_card() } else { worldgen::testkit::card() };
     let plan = (Schedule::new(None, &[], worldgen::life::Seeding::default()), Recorder::new(&w, FRAMES_EVERY, 0).kept());
     let (out, mut bytes) = (a.get("--out", String::from("card.bin.gz")), Vec::new());
     if let Err(e) = tape::snapshot_bytes(&w, &plan, &mut bytes).and_then(|_| tape::write_snapshot(&bytes, &out)) {

@@ -34,7 +34,7 @@ export function dates(w, years = false) {
 }
 
 /** The snapshots of world `name` (`spec`, of scenes.json) at `when` (dates), made where missing (`ew run`, or `ew card`
- * for the test card, set at its one date): their paths under `out/look`, by date. `log` hears what is made. */
+ * for the test card, set at its one date, `season` the season card): their paths under `out/look`, by date. `log` hears what is made. */
 export function worlds(name, spec, when, log = console.log) {
   const b = build(), rel = `worlds/${name}-v${b.version}-${b.code}`, dir = join(OUT, rel);
   const missing = when.filter(d => !existsSync(join(dir, snapName(d))));
@@ -42,7 +42,7 @@ export function worlds(name, spec, when, log = console.log) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const last = Math.max(...when), years = String(Math.ceil(last + 1 / (2 * MONTHS)));
-    const ew = spec.card ? ['card', '--out', join(dir, snapName(spec.at))] : ['run', ...spec.run, '--years', years, '--frames-every', '1000', '--snapshots-at', when.join(','), '--out', dir];
+    const ew = spec.card ? ['card', ...(spec.season ? ['--season'] : []), '--out', join(dir, snapName(spec.at))] : ['run', ...spec.run, '--years', years, '--frames-every', '1000', '--snapshots-at', when.join(','), '--out', dir];
     const args = ['run', '--profile', 'fast', '-q', '-p', 'cli', '--', ...ew];
     log(`making world ${name} at ${when.join(', ')}: cargo ${args.join(' ')}`);
     const t0 = Date.now();

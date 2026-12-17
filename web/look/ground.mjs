@@ -12,20 +12,20 @@ import { worlds, dates } from './worlds.mjs';
 import { ROOT } from './page.mjs';
 
 /** The programs made by default: the map's ground, with its sea behind it, the plates' compose and the programs that compose reads (the snow's ramp, the fall's noise, the crowns' plate). */
-const KEEP = ['backdrop', 'plates', 'snow_ramp', 'fall_noise', 'plate_trees', 'land'];
+export const KEEP = ['backdrop', 'plates', 'snow_ramp', 'fall_noise', 'plate_trees', 'land'];
 /** A program the page is not asked to make: it compiles at once and draws nothing, where it is drawn at all. */
 const STUB_VERTEX = '#version 300 es\nvoid main() { gl_Position = vec4(0.0); }\n';
 const stubFragment = targets => `#version 300 es\nprecision highp float;\n${Array.from({ length: targets }, (_, k) => `layout(location = ${k}) out vec4 o${k};`).join('\n')}\nvoid main() { ${Array.from({ length: targets }, (_, k) => `o${k} = vec4(0.0);`).join(' ')} }\n`;
 /** Mesa's llvmpipe makes the machine code of a program when it first draws it, and the ground's takes 90 s with its optimisation passes
  * and about 35 s without (`GALLIVM_PERF=nopt`); the pictures are a few small frames, so the code's speed hardly shows. */
-const LLVM_PASSES = 'nopt';
+export const LLVM_PASSES = 'nopt';
 /** A change of a file is acted on once it has been still this long, ms. */
 const SETTLE_MS = 300;
 
 const secs = ms => `${(ms / 1000).toFixed(1)} s`;
 
 /** The page's programs as web/shade writes them from web/shaders now, with all but those of `keep` made stubs: the JSON text. */
-function programs(keep, file) {
+export function programs(keep, file) {
   execFileSync('cargo', ['run', '-q', '--profile', 'fast', '-p', 'ew-shade', '--', 'shaders', file], { cwd: join(ROOT, 'web'), stdio: ['ignore', 'ignore', 'inherit'] });
   const all = JSON.parse(readFileSync(file, 'utf8'));
   for (const [name, p] of Object.entries(all)) if (!keep.includes(name)) all[name] = { ...p, vertex: STUB_VERTEX, fragment: stubFragment(p.targets ?? 1) };
