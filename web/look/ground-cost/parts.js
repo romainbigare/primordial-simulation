@@ -16,7 +16,7 @@ window.__gp = (() => {
   async function made() {
     const variants = groundVariants(), t0 = performance.now();
     while (!variants.every(v => st().gpu.ready(v))) {
-      if (performance.now() - t0 > 6e5) throw new Error('a variant of the ground program was not made');
+      if (performance.now() - t0 > 36e5) throw new Error('a variant of the ground program was not made');
       variants.forEach(v => st().gpu.warm(v, true));
       await gc.sleep(500);
     }
