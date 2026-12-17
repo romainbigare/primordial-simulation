@@ -11,6 +11,8 @@
 //        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
 //        [--settle SECONDS] [--os 18]
 //   node web/look/device.mjs --analyse DIR [--top Y]
+//   node web/look/device.mjs --bench yes --page DIR/index.html --world SNAPSHOT.bin.gz [--minutes M] [--bench-opts '{"n":16,"repeats":5}'] [--out DIR]
+//        (the ground-cost bench, ground-cost/README: the page of `ground-cost/dist.mjs`; it prints the table and writes bench.json)
 //
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
 // page's script. With no `--page` it takes the live page's own text (fetched by the phone, so main as deployed); with
@@ -149,7 +151,7 @@ async function localBackend(distDir) {
   const page = await (await browser.newContext({ viewport: LOCAL_SCREEN, deviceScaleFactor: LOCAL_DPR, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; local)' })).newPage();
   return {
     device: { deviceName: 'local headless browser', platformVersion: '' }, site: `${url}/device/`,
-    navigate: u => page.goto(u),
+    navigate: u => page.goto(u, { timeout: 300e3 }),
     exec: (script, a = []) => page.evaluate(([s, x]) => new Function(s).apply(null, x), [script, a]),
     shot: () => page.screenshot(),
     close: async () => { await browser.close(); server.close(); },
@@ -534,7 +536,7 @@ async function main() {
   log(`world ${snap} ${(worldBytes.length / 1e6).toFixed(2)} MB${pageFile ? `, page ${pageFile} ${(pageBytes.length / 1e6).toFixed(2)} MB` : ', live page'}`);
 
   const be = o.local === 'yes' ? await localBackend(distDir) : await hubBackend(o.device ? [o.device] : o.devices ? o.devices.split(',') : DEVICES, o.os, o.device);
-  const base = be.site ?? LIVE, deadline = setTimeout(async () => { log('run time is up: ending the session'); await be.close(); process.exit(2); }, RUN_MOST_MS);
+  const base = be.site ?? LIVE, deadline = setTimeout(async () => { log('run time is up: ending the session'); await be.close(); process.exit(2); }, o.minutes ? +o.minutes * 60e3 : RUN_MOST_MS);
   const onSignal = async () => { await be.close(); process.exit(130); };
   process.on('SIGINT', onSignal); process.on('SIGTERM', onSignal);
   const summary = { when: new Date().toISOString(), mode: pageFile ? `page ${pageFile}` : 'live page, as deployed', device: be.device, snapshot: snap, scripts: {} };
@@ -571,6 +573,7 @@ async function main() {
     await be.exec(boot, [blob, base, hookText, end, !!pageFile, wasmUrl]);
     const opened = await waitOpen(be);
     log(`world open ${JSON.stringify(opened)}`);
+    if (o.bench === 'yes') { await benchOn(be, o, out); return; }
     await be.exec(`return (${lib})()`);
     const info = await be.exec('return window.__dev.info()');
     summary.info = info; log(`screen ${info.innerW}x${info.innerH} dpr ${info.dpr}, map ${JSON.stringify(info.rect)}, ${info.gl}, longtask ${info.longtask}`);
@@ -638,6 +641,22 @@ async function main() {
   }
   if (summary.info) analyse(out, summary);
   if (failure) throw failure;
+}
+
+/** The ground-cost bench (ground-cost/bench.js, in the page of ground-cost/dist.mjs): starts it, prints its log lines as they come, writes the rows and the tables. */
+async function benchOn(be, o, out) {
+  await be.exec('window.__gcDone = false; window.__gc.run(arguments[0]).then(() => { window.__gcDone = true; }, e => { window.__gcLog.push("failed: " + e.message); window.__gcDone = true; }); return 1;', [o['bench-opts'] ? JSON.parse(o['bench-opts']) : {}]);
+  let seen = 0;
+  for (;;) {
+    const v = await be.exec('return [window.__gcLog.slice(arguments[0]), window.__gcDone]', [seen]);
+    for (const line of v[0]) log(line);
+    seen += v[0].length;
+    if (v[1]) break;
+    await sleep(5000);
+  }
+  const rows = await be.exec('return window.__gcResult'), tables = await be.exec('return window.__gcTables(window.__gcResult, window.__gcStatics, window.__gcParts, window.__gc.SIZES.map(s => s[0]))');
+  writeFileSync(join(out, 'bench.json'), JSON.stringify(rows)); writeFileSync(join(out, 'bench.md'), tables + '\n');
+  console.log(tables);
 }
 
 /** The names of the columns of the log's `book` (page.mjs `book`): jobs sent by kind (cost.ts `BOOK.jobs`), then ms of composing
