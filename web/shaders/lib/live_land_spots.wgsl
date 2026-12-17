@@ -2,9 +2,6 @@
 // finer than they are added to its height and slope, the loose ground, the bed it bares and what the liquid laid.
 struct LandGround { g: Tiled, tiled: Tiled, place: Place, loose_mean: f32, loose: f32, bare: f32, laid: Laid, reach: vec2i, fine: Relief }
 
-// The fine relief and the horizon of the ground's self-shade with the marks of the tools' relief added (marks_on.wgsl `blown_relief`).
-struct Marked { fine: Relief, horizon: f32 }
-
 fn land_ground(at: vec2f, e: f32) -> LandGround {
   var g = ground_at(at, true);
   // The place the samples' fields are read at (rock.wgsl `sample_place`).
@@ -18,10 +15,14 @@ fn land_ground(at: vec2f, e: f32) -> LandGround {
   var laid = laid_at(place);
   let reach = g.channel;
   var fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - earth.view.z, over_ponds(g, 0.0))));
-  // The marks of the small god tools (marks_on.wgsl) are relief too: their height and slope are added to the ground's fine relief, their self-shade to its horizon.
-  let marked = blown_relief(fine, laid.horizon, e);
-  fine = marked.fine;
-  laid.horizon = marked.horizon;
+  // The marks of the small god tools (blows.wgsl) are relief too: their height and slope are added to the ground's fine relief, their self-shade to its horizon.
+  if (blow_count() > 0) {
+    let blow = blows_relief(pix_origin, pix_local, e);
+    fine.h += blow.h;
+    fine.slope += blow.slope;
+    fine.knob = vec2f(fine.knob.x + blow.h, length(vec2f(fine.knob.y, length(blow.slope))));
+    laid.horizon = max(laid.horizon, blow.horizon);
+  }
   // The waves' swash follows the shore as the tiles draw it: the relief's bumps would break its line into specks.
   let tiled = g;
   // The relief moves the ground's height as much as the ground drawn is steep (`RELIEF_EDGE_SLOPE`): on a flat shore a
@@ -162,7 +163,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
   var moved = 0.0;
   var fall = 0.0;
   var cobble = COBBLE_M;
-  if (lc.near && w.ch.bed > 0.0 && BED_PX * least_e() < BED_MOST_M) {
+  if (lc.near && w.ch.bed > 0.0 && !bed_unseen()) {
     let own = stone_and_fall(lg.reach);
     let grown = mix(own, stone_and_fall(lc.next.s), lc.next.share);
     moved = grown.x;
@@ -171,7 +172,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
     cobble = max(STONE_SEEN * own.x, COBBLE_M);
   }
   let deepens = vec2f(dpdx(lg.loose), rows_down() * dpdy(lg.loose));
-  if (!unseen(STONE_MOST_M / THING_PX.x)) {
+  if (!thing_unseen(STONE_MOST_M)) {
     p = stony(p, g, w.ch, lc.q, moved, cobble);
     p.below = mix(BELOW_LEAST, 1.0, 0.5 - 0.5 * dot(deepens, g.slope) / max(length(deepens) * length(g.slope), 1e-9));
   }

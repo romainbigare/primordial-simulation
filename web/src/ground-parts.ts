@@ -3,10 +3,10 @@
 // part is neutral wherever the plate does not hold it, so a variant draws the same bytes as the whole program; the choice is the card's speed alone.
 import { type Gpu, programs } from './gpu';
 
-/** The ground program, whole, and the parts of it a variant may leave out: the marks of the animals' trails, fire and the tools (the page's own books say whether a draw holds
- * any: `map-drawing.ts`), the channels (a tile names one: `Holds.channel`) and the liquid (a tile holds a pond, or a flood stands: `Holds.pond`, `LandFlows.flooded`). */
+/** The ground program, whole, and the parts of it a variant may leave out: the channels (a tile names one: `Holds.channel`) and the liquid (a tile holds a pond, or a flood stands: `Holds.pond`, `LandFlows.flooded`). */
 export const GROUND = 'land';
-export type Part = 'marks' | 'rivers' | 'liquid';
+export const PARTS = ['rivers', 'liquid'] as const;
+export type Part = typeof PARTS[number];
 
 /** The variants of the ground program, as the shaders made them (not the whole program itself). */
 export function groundVariants(): string[] { return Object.entries(programs()).filter(([name, p]) => p.of === GROUND && name !== GROUND).map(([name]) => name); }

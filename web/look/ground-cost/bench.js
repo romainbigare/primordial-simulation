@@ -79,10 +79,9 @@ window.__gc = (() => {
   /** The programs of the variants made and set up in the renderer (`linked`, as `land_<name>`); `select` puts one in the place of the page's `land`. */
   const linker = () => st().gpu.back.programs;
   function makeVariants() {
-    const l = linker();
-    for (const [name, p] of Object.entries(window.__gcVariants)) { SHADERS['land_' + name] = p; l.link('land_' + name); }
+    for (const [name, p] of Object.entries(window.__gcVariants)) SHADERS['land_' + name] = p;
   }
-  const select = name => { const l = linker(); l.linked.set('land', l.linked.get('land_' + name)); };
+  const select = name => { const l = linker(); if (!l.linked.get('land_' + name)) l.link('land_' + name); l.linked.set('land', l.linked.get('land_' + name)); };
 
   /** The ms of drawing the plates `list` once, to the GPU's end (a read of the first target), and the part of it the page's thread spent. */
   function once(list) {

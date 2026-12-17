@@ -7,8 +7,8 @@ import { plain } from './kit.mjs';
 
 const programs = {
   land: { of: 'land', without: [] },
-  land_dry: { of: 'land', without: ['marks', 'rivers', 'liquid'] },
-  land_wet: { of: 'land', without: ['marks'] },
+  land_dry: { of: 'land', without: ['rivers', 'liquid'] },
+  land_wet: { of: 'land', without: ['liquid'] },
   plates: { of: 'plates', without: [] },
 };
 const P = new Function('programs', `${plain('ground-parts')}\nreturn { groundProgram, groundVariants, GROUND };`)(() => programs);
@@ -22,7 +22,7 @@ test('the page names the parts the ground program names', () => {
   const wgsl = readFileSync(new URL('../shaders/land.wgsl', import.meta.url), 'utf8');
   const named = [...wgsl.matchAll(/^\/\/ part (\w+):/gm)].map(m => m[1]).sort();
   const ts = readFileSync(new URL('../src/ground-parts.ts', import.meta.url), 'utf8');
-  assert.deepEqual([...ts.match(/export type Part = ([^;]*);/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort(), named);
+  assert.deepEqual([...ts.match(/export const PARTS = \[([^\]]*)\]/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]).sort(), named);
 });
 
 test('a plate takes the made variant that leaves out the most parts it does not hold', () => {
@@ -30,12 +30,12 @@ test('a plate takes the made variant that leaves out the most parts it does not 
   assert.deepEqual(P.groundVariants().sort(), ['land_dry', 'land_wet']);
   assert.equal(P.groundProgram(all, []), 'land_dry');
   assert.equal(P.groundProgram(all, ['rivers']), 'land_wet');
-  assert.equal(P.groundProgram(all, ['liquid', 'rivers']), 'land_wet');
-  assert.equal(P.groundProgram(all, ['marks']), 'land');
-  assert.equal(P.groundProgram(all, ['marks', 'rivers']), 'land');
+  assert.equal(P.groundProgram(all, ['liquid']), 'land');
+  assert.equal(P.groundProgram(all, ['liquid', 'rivers']), 'land');
   // A variant not made yet is not taken: the whole program is the choice that is always made.
   assert.equal(P.groundProgram(ready('land'), []), 'land');
   assert.equal(P.groundProgram(ready('land', 'land_wet'), []), 'land_wet');
+  assert.equal(P.groundProgram(ready('land', 'land_wet'), ['liquid']), 'land');
 });
 
 test('a tile holds a channel where a texel names a sample, and a pond where a texel lies in one', () => {

@@ -8,7 +8,7 @@ import { Draw, Gpu, Texture, Uniforms } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { GroundTiles, Preview } from './ground';
 import type { Holds, Page } from './ground-types';
-import type { Part } from './ground-parts';
+import { PARTS, type Part } from './ground-parts';
 import { World } from './data';
 import { MapLook, earthUniforms } from './field-window';
 import { Wet } from './earth';
@@ -207,9 +207,10 @@ export class Land {
     return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], g.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
   }
 
-  /** The parts of the ground program (ground-parts.ts) a draw of ground that holds `holds` (`GroundTiles.holds`) needs besides the marks: the channels where a tile names one, the liquid where a tile
-   * holds a pond or the flood's texture (which the draw has just been given, `lawBinds`) holds anything. */
-  partsOf(holds: Holds): Part[] {
+  /** The parts of the ground program (ground-parts.ts) a draw of ground that holds `holds` (`GroundTiles.holds`; null: nothing is known, so all) needs: the channels where a tile names one, the liquid
+   * where a tile holds a pond or the flood's texture (which the draw has just been given, `lawBinds`) holds anything. */
+  partsOf(holds: Holds | null): Part[] {
+    if (!holds) return [...PARTS];
     return [...(holds.channel ? ['rivers' as const] : []), ...(holds.pond || this.flows.flooded ? ['liquid' as const] : [])];
   }
 

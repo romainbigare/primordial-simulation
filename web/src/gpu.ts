@@ -91,7 +91,7 @@ export type Sampler = 'smooth' | 'mip' | 'tile';
 export interface Texture { readonly w: number; readonly h: number; readonly layers: number; readonly mips: number; readonly format: Format }
 
 /** One draw: its rectangle of the target (x, y, w, h px), what of the source it shows (u0, v0, u1, v1), how strongly
- * it covers what is under it, the least metres a pixel of it takes (draw.wgsl `least_e`; none: 0), and its other
+ * it covers what is under it, the metres a pixel of it takes (draw.wgsl `least_e`; none: 0), and its other
  * bindings by number: uniforms (a buffer laid out as the WGSL struct), textures and samplers. A program with a vertex
  * stage of its own (web/shade) draws `instances` quads, each as its vertex stage places it, in place of the rectangle. */
 export interface Draw { rect: number[]; src?: number[]; alpha?: number; least?: number; instances?: number; binds: Record<number, ArrayBuffer | Texture | Sampler> }

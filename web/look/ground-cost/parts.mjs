@@ -75,8 +75,8 @@ export const PARTS = {
       ['stub', 'burn.wgsl', 'burnt_spot', 'p'],
       ['stub', 'burn.wgsl', 'burnt_floor', 'vec4f(c, 0.0)'],
       ['stub', 'burn.wgsl', 'sooted', 'c'],
-      ['stub', 'marks_on.wgsl', 'trodden', 'p'],
-      ['stub', 'marks_on.wgsl', 'blown', 'p'],
+      ['stub', 'live_spots.wgsl', 'trodden', 'p'],
+      ['stub', 'live_spots.wgsl', 'blown', 'p'],
     ],
   },
   rock: {

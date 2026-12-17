@@ -22,10 +22,13 @@ const PAD_PATCH_M = 9.0; const PAD_CELL_M = 0.45; const PAD_R_M = vec2f(0.12, 0.
 const PAD_BLOOM_K = vec2f(291.0, 295.0); const PAD_BLOOMS = 0.1; const PAD_FLOWER_M = 0.14;
 const PAD_RGB = vec3f(0.06, 0.16, 0.035); const PAD_FAR = 0.3;
 
+// From this many metres a pixel on, what floats on a still water leaves no tint on it.
+const TINT_UNTIL_E = 0.5;
+
 // Water `water` (linear) of spot p with what floats on it over it: how much of the pixel each covers, their colours.
 fn afloat(water: vec3f, p: Spot) -> vec3f {
   let still = (1.0 - p.sea) * (1.0 - p.mouth) * (1.0 - p.ice);
-  if (still <= 0.0 || (p.shed <= 0.0 && p.pads <= 0.0) || unseen(LEAF_CELL_M)) { return water; }
+  if (still <= 0.0 || (p.shed <= 0.0 && p.pads <= 0.0) || least_e() >= TINT_UNTIL_E) { return water; }
   var out = water;
   let slope = max(p.slope / earth.look.x, 1e-2);
   let leaves = LEAVES_MOST * p.shed * (1.0 - ease(0.0, LEAF_REACH_M, p.depth / slope)) * still;
