@@ -13,7 +13,7 @@ import type { Deciding } from './deciding';
 import { type TileAt, tileGround } from './tree-tiles';
 import type { MapState } from './map-state';
 import type { CoverRecord } from './textures';
-import { PLATE_GUTTER, PLATE_PX } from './layout';
+import { BIND, PLATE_GUTTER, PLATE_PX } from './layout';
 import { type Grid, type PlateAt, type Squares, PLATE_SIDE, groundUnder, squaresOfPlate, texelM } from './plate-grid';
 import type { PlateArrays } from './plate-arrays';
 import type { PlateStore } from './plate-store';
@@ -25,7 +25,7 @@ import { type FieldsOf, type Version, behindSquares } from './map-version';
 /** The programs a plate is drawn with besides the plant cover's. */
 const GROUND_PROGRAMS = ['backdrop', 'land'];
 /** The programs that decide and draw the plant cover's marks. */
-const COVER_PROGRAMS = ['marks', 'reach', 'cover'];
+const COVER_PROGRAMS = ['marks', 'reach', 'cover', 'plate_cover'];
 
 /** What `drawPlate` reads of the map: the map's state, the plates' arrays and store and the grid of plates
  * (MapState holds the last three). */
@@ -133,20 +133,26 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
 }
 
 /** The targets the plate's ground is drawn into: its colour layer (its alpha the far field's crowns' share, lib/season.wgsl: cleared to none), and beside it the water's numbers where it has moving water (the sink's two
- * layers, which nothing reads, where it has none) and its layer of the snow array (cleared to no snow ever). */
-function mapTarget(st: PlateState, d: PlateDrawing, clip: number[]) {
+ * layers, which nothing reads, where it has none) and its layer of the snow array (cleared to no snow ever). Where the plate has marks (`marked`), the ground is drawn in two parts, by where they cover (map-drawing.ts). */
+function mapTarget(st: PlateState, d: PlateDrawing, clip: number[], marked: boolean) {
   const { arrays } = st, layer = (t: typeof arrays.colour, at: number): Target => ({ of: t, layer: at });
   const water = d.water === null ? arrays.sink : [layer(arrays.motionA, d.water), layer(arrays.motionB, d.water)];
-  return { into: layer(arrays.colour, d.slot), clear: [...openSea(), 0], clip, data: [...water, layer(arrays.snow, d.slot)], copies: d.copies };
+  return { into: layer(arrays.colour, d.slot), clear: [...openSea(), 0], clip, data: [...water, layer(arrays.snow, d.slot)], copies: d.copies, marked };
 }
 
-/** Draw the plant cover over the ground of the rows `clip` of the plate: the marks decided before its first slice, copy by copy. */
+/** Draw the plant cover of the rows `clip` of the plate into the marks' picture (and the trees' depth, and the depth buffer that says where they cover): the marks decided before its first slice, copy by copy. */
 function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]): void {
   const { arrays, layer } = st;
-  if (!layer || !d.covers.some(m => m)) return;
   const at = (t: Texture, n: number | null): Target | null => (n === null ? null : { of: t, layer: n });
-  const to = { picture: at(arrays.colour, d.slot)!, trees: at(arrays.trees, d.trees), motion: at(arrays.motionA, d.water) };
-  st.live.coverInto(gpu, to, p => d.covers.forEach(cover => { if (cover) layer.drawDecided(p, cover); }), clip);
+  st.live.coverInto(gpu, { picture: arrays.marks, trees: at(arrays.trees, d.trees) }, p => d.covers.forEach(cover => { if (cover) layer!.drawDecided(p, cover); }), clip);
+}
+
+/** Lay the plant cover drawn of the rows `clip` over the plate's ground (and over its water's numbers, where it has any): the blend that lays one picture over another (plate_cover.wgsl). */
+function layCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]): void {
+  const { arrays } = st, at = (t: Texture, n: number | null): Target | null => (n === null ? null : { of: t, layer: n });
+  const p = gpu.pass([at(arrays.colour, d.slot), at(arrays.motionA, d.water)], undefined, clip);
+  p.draw('plate_cover', { rect: clip, binds: { [BIND.picture]: arrays.marks } }, true);
+  p.end();
 }
 
 /** A plate was not drawn for the reason `why` (`BOOK.refused`): false. */
@@ -174,8 +180,10 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d.at, d.cover?.gen.id ?? 0, d.fields)) return refused(BOOK.refused.data);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
-  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
-  timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
+  const marked = st.layer !== null && d.covers.some(m => m);
+  if (marked) timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
+  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip, marked), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
+  if (marked) timed(BOOK.plateParts.over, () => layCover(st, gpu, d, clip));
   if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windOf(d.land) ?? null });
   d.rows += count;
   return true;

@@ -20,6 +20,8 @@ export class PlateArrays {
   readonly trees: Texture;
   /** The ground's snow of each slot's plate: where its snow comes and how it is lit (lib/season.wgsl `snow_texel`), two bytes a texel. */
   readonly snow: Texture;
+  /** The picture the cover of the plate being drawn is drawn into before it is laid over the plate's ground (plate-draw.ts `drawCover`), one for all the plates. */
+  readonly marks: Texture;
   readonly motionA: Texture;
   readonly motionB: Texture;
   /** The two targets the water's numbers of a plate with no moving water are written to, and nothing reads (the live map is drawn into four targets always: the colour, these two and the snow). */
@@ -36,6 +38,7 @@ export class PlateArrays {
     this.slots = Math.min(slotsFor(TOUCH_SCREEN ? LAYERS_TOUCH : LAYERS_POINTER), gpu.maxLayers() - WATER_LAYERS);
     this.colour = gpu.texture('plates', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + WATER_LAYERS, 1, true);
     this.snow = gpu.texture('plate snow', PLATE_SIDE, PLATE_SIDE, 'rg8unorm', this.slots, 1, true);
+    this.marks = gpu.texture('plate marks', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', 1, 1, true);
     this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + 1, 1, true);
     this.motionA = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
     this.motionB = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
@@ -92,5 +95,5 @@ export class PlateArrays {
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.litOf.clear(); }
 
   /** The arrays are let go. */
-  drop(gpu: Gpu): void { [this.colour, this.snow, this.trees, this.motionA, this.motionB, this.sink[0].of].forEach(t => gpu.drop(t)); }
+  drop(gpu: Gpu): void { [this.colour, this.snow, this.marks, this.trees, this.motionA, this.motionB, this.sink[0].of].forEach(t => gpu.drop(t)); }
 }

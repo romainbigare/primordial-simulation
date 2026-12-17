@@ -645,7 +645,8 @@ async function main() {
 
 /** The ground-cost bench (ground-cost/bench.js, in the page of ground-cost/dist.mjs): starts it, prints its log lines as they come, writes the rows and the tables. */
 async function benchOn(be, o, out) {
-  await be.exec('window.__gcDone = false; window.__gc.run(arguments[0]).then(() => { window.__gcDone = true; }, e => { window.__gcLog.push("failed: " + e.message); window.__gcDone = true; }); return 1;', [o['bench-opts'] ? JSON.parse(o['bench-opts']) : {}]);
+  const fn = o['bench-fn'] ?? '__gc';
+  await be.exec('window.__gcDone = false; window.' + fn + '.run(arguments[0]).then(() => { window.__gcDone = true; }, e => { window.__gcLog.push("failed: " + e.message); window.__gcDone = true; }); return 1;', [o['bench-opts'] ? JSON.parse(o['bench-opts']) : {}]);
   let seen = 0;
   for (;;) {
     const v = await be.exec('return [window.__gcLog.slice(arguments[0]), window.__gcDone]', [seen]);
@@ -654,7 +655,14 @@ async function benchOn(be, o, out) {
     if (v[1]) break;
     await sleep(5000);
   }
-  const rows = await be.exec('return window.__gcResult'), tables = await be.exec('return window.__gcTables(window.__gcResult, window.__gcStatics, window.__gcParts, window.__gc.SIZES.map(s => s[0]))');
+  const rows = await be.exec('return window.__gcResult');
+  if (fn !== '__gc') {   // (another bench: its rows, and the bytes it kept, a file for each: ground-cost/plates.js)
+    writeFileSync(join(out, 'bench.json'), JSON.stringify(rows));
+    mkdirSync(join(out, 'dump'), { recursive: true });
+    for (const key of await be.exec('return Object.keys(window.__gpDump)')) writeFileSync(join(out, 'dump', key.replace(/\//g, '_') + '.b64'), await be.exec('return window.__gpDump[arguments[0]]', [key]));
+    return;
+  }
+  const tables = await be.exec('return window.__gcTables(window.__gcResult, window.__gcStatics, window.__gcParts, window.__gc.SIZES.map(s => s[0]))');
   writeFileSync(join(out, 'bench.json'), JSON.stringify(rows)); writeFileSync(join(out, 'bench.md'), tables + '\n');
   console.log(tables);
 }

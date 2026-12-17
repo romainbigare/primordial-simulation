@@ -21,6 +21,8 @@ const LEAST_STEPS_M = [30, 3, 1, 0.5];
 /** The share of the metres a pixel takes that the least is chosen within, so every pixel of the draw takes at least
  * that many (they differ by a pixel's rounding). */
 const LEAST_SPARE = 0.99;
+/** The least metres a pixel takes that the ground draws with where the plate's marks cover the pixel (cover.wgsl `COVERED_FROM`), where the ground shows by at most 0.235 of the colour (marks cover by `COVER_ALPHA`): its fine detail is not worked out. */
+export const COVERED_LEAST = 0;
 /** The least metres a pixel takes that a draw of the live map whose pixels take `e` m says (`LEAST_STEPS_M`). */
 export function leastOf(e: number): number { return LEAST_STEPS_M.find(m => m <= e * LEAST_SPARE) ?? 0; }
 

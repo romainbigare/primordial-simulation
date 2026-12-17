@@ -1,7 +1,7 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
-import { Back, Box, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
+import { Back, Box, DepthUse, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
 import { USES, checkDraw, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
@@ -51,6 +51,8 @@ class WebGl2 implements Back {
   /** The framebuffers that draw into layers or into several outputs at once, kept by what they draw into, with the
    * textures' ids (so they go with their textures). */
   private framebuffers = new Map<string, { fb: WebGLFramebuffer | null; ids: number[] }>();
+  /** The depth buffers, one for each size of the targets drawn with a depth (`pass`). */
+  private depths = new Map<string, WebGLRenderbuffer>();
   /** The fences sent and not yet seen signalled, the first sent first (the GPU signals them in that order), and the
    * timings under way. */
   private fences: OpenFence[] = [];
@@ -73,7 +75,7 @@ class WebGl2 implements Back {
     // the card, which the browser drops the context for) is seen.
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lose(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear(); this.canvasWarmed.clear();
+      this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.depths.clear(); this.blank = null; this.warmTargets.clear(); this.canvasWarmed.clear();
       this.setUp();
       restored();
     });
@@ -115,10 +117,10 @@ class WebGl2 implements Back {
 
   /** The framebuffer that draws into `all` at once, in their order (a null: that output goes nowhere); a texture's own,
    * else one made once and kept. */
-  private framebuffer(all: (Attach | null)[]): WebGLFramebuffer | null {
+  private framebuffer(all: (Attach | null)[], depth = false): WebGLFramebuffer | null {
     const gl = this.gl, only = all.length === 1 ? all[0] : null;
-    if (only && only.layer === null) return only.t.fb;
-    const key = all.map(a => (a ? `${a.t.id}:${a.layer ?? ''}` : '-')).join(',');
+    if (only && only.layer === null && !depth) return only.t.fb;
+    const key = all.map(a => (a ? `${a.t.id}:${a.layer ?? ''}` : '-')).join(',') + (depth ? '+depth' : '');
     let kept = this.framebuffers.get(key);
     if (!kept) {
       const fb = gl.createFramebuffer();
@@ -128,11 +130,25 @@ class WebGl2 implements Back {
         if (a.layer === null) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, a.t.tex, 0);
         else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, a.t.tex, 0, a.layer);
       });
+      if (depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depthOf(all.find(a => a)!.t));
       gl.drawBuffers(all.map((a, k) => (a ? gl.COLOR_ATTACHMENT0 + k : gl.NONE)));
       kept = { fb, ids: all.flatMap(a => (a ? [a.t.id] : [])) };
       this.framebuffers.set(key, kept);
     }
     return kept.fb;
+  }
+
+  /** The depth buffer of the size of texture `t` (16 bits: it holds 0 and 1 alone), made once. */
+  private depthOf(t: WebGl2Texture): WebGLRenderbuffer {
+    const gl = this.gl, key = `${t.w}x${t.h}`;
+    let rb = this.depths.get(key);
+    if (!rb) {
+      rb = gl.createRenderbuffer()!;
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, t.w, t.h);
+      this.depths.set(key, rb);
+    }
+    return rb;
   }
 
   write(t: Texture, data: TexelData, level = 0, layer?: number): void {
@@ -177,19 +193,26 @@ class WebGl2 implements Back {
     }
   }
 
-  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass {
+  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[], depth?: DepthUse): Pass {
     const gl = this.gl, all = (Array.isArray(target) ? target : [target]).map(attach), t = all.find(a => a)?.t ?? null;
     const size: [number, number] = t ? [t.w, t.h] : [this.canvas.width, this.canvas.height];
-    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? this.framebuffer(all) : null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t ? this.framebuffer(all, depth !== undefined) : null);
     gl.viewport(0, 0, size[0], size[1]);
     // A texture's rows are kept top first (`flip`), the canvas's bottom first. (The clip holds for the clear too.)
     if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(clip[0], t ? clip[1] : size[1] - clip[1] - clip[3], clip[2], clip[3]); }
     else gl.disable(gl.SCISSOR_TEST);
-    if (clear) { gl.clearColor(clear[0], clear[1], clear[2], clear[3]); gl.clear(gl.COLOR_BUFFER_BIT); }
+    // (A depth test with a depth written by the program: `write` always passes and writes, the others only test.)
+    if (depth === undefined) gl.disable(gl.DEPTH_TEST);
+    else { gl.enable(gl.DEPTH_TEST); gl.depthMask(depth === 'write'); gl.depthFunc(depth === 'write' ? gl.ALWAYS : depth === 'below' ? gl.LESS : gl.GEQUAL); }
+    if (clear) {
+      gl.clearColor(clear[0], clear[1], clear[2], clear[3]);
+      if (depth === 'write') gl.clearDepth(1);
+      gl.clear(gl.COLOR_BUFFER_BIT | (depth === 'write' ? gl.DEPTH_BUFFER_BIT : 0));
+    }
     return {
       draw: (name: string, d: Draw, blend: boolean) => {
         if (gl.isContextLost()) return;
-        checkDraw(name, target, blend);
+        checkDraw(name, target, blend, depth !== undefined);
         const l = this.programs.link(name);
         gl.useProgram(l.prog);
         this.uniform(0, drawHeader(size, t ? -1 : 1, d));
@@ -368,7 +391,7 @@ class WebGl2 implements Back {
       const key = `${use.to}x${use.n}`;
       let targets = this.warmTargets.get(key);
       if (!targets) { targets = Array.from({ length: use.n }, () => this.texture('warm', 1, 1, use.to as Format, 1, 1, true) as WebGl2Texture); this.warmTargets.set(key, targets); }
-      const pass = this.pass(targets);
+      const pass = this.pass(targets, undefined, undefined, use.depth ? 'write' : undefined);
       pass.draw(name, { rect: [0, 0, 1, 1], binds, instances }, use.blend);
       pass.end();
     }

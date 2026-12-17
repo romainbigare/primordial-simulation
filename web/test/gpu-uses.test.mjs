@@ -12,7 +12,7 @@ const { LivePass } = new Function(`${['layout', 'live-lod', 'live-time', 'live-v
 /** A card that draws nothing and checks each draw as the renderer does. */
 const card = () => ({
   texture: (label, w, h, format, layers = 1) => ({ label, w, h, format, layers }), write() {}, drop() {},
-  pass: target => ({ draw: (name, _d, blend) => U.checkDraw(name, target, blend), end() {} }),
+  pass: (target, _clear, _clip, depth) => ({ draw: (name, _d, blend) => U.checkDraw(name, target, blend, depth !== undefined), end() {} }),
 });
 const tex = (format = 'rgba8unorm', layers = 1) => ({ format, layers });
 
@@ -25,9 +25,9 @@ test('a draw is a way the table declares, or it throws', () => {
   for (const [name, uses] of Object.entries(U.USES)) {
     for (const u of uses) {
       const targets = u.to === 'canvas' ? null : Array.from({ length: u.n }, () => tex(u.to));
-      U.checkDraw(name, u.n === 1 && targets ? targets[0] : targets, u.blend);
+      U.checkDraw(name, u.n === 1 && targets ? targets[0] : targets, u.blend, u.depth);
       if (u.to !== 'canvas') assert.throws(() => U.checkDraw(name, targets.length === 1 ? { of: tex('rgba16float', 4), layer: 1 } : targets.map(() => tex('rgba16float')), u.blend), /does not declare/, `${name}: another format`);
-      if (!uses.some(o => o.to === u.to && o.n === u.n && o.blend !== u.blend)) assert.throws(() => U.checkDraw(name, targets, !u.blend), /does not declare/, `${name}: the other blend`);
+      if (!uses.some(o => o.to === u.to && o.n === u.n && o.blend !== u.blend && o.depth === u.depth)) assert.throws(() => U.checkDraw(name, targets, !u.blend, u.depth), /does not declare/, `${name}: the other blend`);
     }
   }
   assert.throws(() => U.checkDraw('land', tex(), false), /land is drawn into rgba8unorm without blending/);
@@ -45,9 +45,8 @@ test('the plates and their trees are drawn on the screen, in a fade, and into a 
   compose.trees(gpu, tex('rgba8unorm', 4), view, sc);
 });
 
-test('the cover is drawn into the picture and the trees, and the water where there is any, as declared', () => {
+test('the cover is drawn into its picture and the trees with a depth buffer, as declared', () => {
   const gpu = card(), live = new LivePass(), at = layer => ({ of: tex('rgba8unorm', 8), layer });
-  live.coverInto(gpu, { picture: at(0), trees: at(1), motion: null }, p => p.draw('cover', {}, true));
-  live.coverInto(gpu, { picture: at(0), trees: at(1), motion: at(2) }, p => p.draw('cover', {}, true));
-  assert.throws(() => live.coverInto(gpu, { picture: at(0), trees: at(1), motion: null }, p => p.draw('cover', {}, false)), /does not declare/);
+  live.coverInto(gpu, { picture: at(0), trees: at(1) }, p => p.draw('cover', {}, true));
+  assert.throws(() => live.coverInto(gpu, { picture: at(0), trees: at(1) }, p => p.draw('cover', {}, false)), /does not declare/);
 });

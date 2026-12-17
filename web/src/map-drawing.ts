@@ -1,9 +1,9 @@
 // Drawing the map into a layer of the plates' arrays: the background, and the live map or the map's squares (plate-draw.ts adds the plant cover).
-import { Gpu, Pass, Target, Uniforms, notMade } from './gpu';
+import { DepthUse, Gpu, Pass, Target, Uniforms, notMade } from './gpu';
 import { BOOK, timed } from './cost';
 import type { Moment } from './between';
 import { frameOf, openSea } from './field-window';
-import { leastOf } from './land-laws';
+import { COVERED_LEAST, leastOf } from './land-laws';
 import type { Camera } from './gesture';
 import type { PlateMotion } from './beat';
 import type { MapState } from './map-state';
@@ -15,8 +15,9 @@ import type { CoverRecord } from './textures';
 
 /** Where a draw of the map goes (`drawMap`): the target (a texture, or a layer of an array), what it is first filled with, the part of it drawn (x, y, w, h px),
  * the two targets beside it that the live map writes its moving water to (lib/motion.wgsl; a picture with no moving water gives two that nothing reads, so the live map is drawn one way only), and the places of the copies of
- * the map it draws (beat.ts `PlateMotion.copies`). */
-export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data: Target[]; copies?: PlateMotion['copies'] }
+ * the map it draws (beat.ts `PlateMotion.copies`). With `marked` the plate's marks were drawn first, and the depth buffer holds where they cover: the live map is drawn twice, where they do not (its own detail) and where they do
+ * (with the detail `COVERED_LEAST` leaves), each pixel by one of the two. */
+export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data: Target[]; copies?: PlateMotion['copies']; marked?: boolean }
 
 /** How a draw reads the map: the camera (css px a square, the map's corner), the page of ground tiles the live map's ground is read from
  * (`GroundTiles.pageFor`; null where the map has no ground), the moment of the
@@ -50,9 +51,12 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       const rect = [x0, y0, x1 - x0, y1 - y0], fire = timed(BOOK.landParts.fire, () => ({ ...st.fire?.groundBinds(gpu, look, moment), ...st.trails?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share), ...st.blows?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share) }));
       const binds = { ...lands[c]!, ...under, ...fire };
       p.end();
-      const q = gpu.pass([into, ...data], undefined, part);
-      q.draw('land', { rect, least, binds }, false);
-      q.end();
+      const parts: [DepthUse | undefined, number][] = target.marked ? [['below', least], ['above', Math.max(least, COVERED_LEAST)]] : [[undefined, least]];
+      for (const [depth, detail] of parts) {
+        const q = gpu.pass([into, ...data], undefined, part, depth);
+        q.draw('land', { rect, least: detail, binds }, false);
+        q.end();
+      }
       p = gpu.pass(into, undefined, part);
       if (target.copies && !target.copies.some(o => o.rect.join() === rect.join())) target.copies.push({ rect, frame: frames[c] });
     });

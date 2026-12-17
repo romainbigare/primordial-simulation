@@ -99,6 +99,9 @@ export interface Draw { rect: number[]; src?: number[]; alpha?: number; least?: 
 /** What a pass draws into: a texture, or one layer of an array texture. */
 export type Target = Texture | { of: Texture; layer: number };
 
+/** How a pass uses the depth buffer of its targets' size (`Gpu.pass`). */
+export type DepthUse = 'write' | 'below' | 'above';
+
 /** Draws into one target, in order. */
 export interface Pass {
   /** Draw program `name`; `blend` draws over what is there (colours premultiplied by their cover), else replaces it. */
@@ -125,8 +128,9 @@ export interface Gpu {
   /** Draw into `target` (null: the canvas, sized to its pixels; several textures or layers of one size and format: a
    * program's targets, in the order of its outputs; null in place of one: that output is let go, kept
    * nowhere), first filling it with `clear` (r, g, b, a, 0..1) if given, and only inside `clip` (x, y, w, h px from its
-   * top-left corner) if given. */
-  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass;
+   * top-left corner) if given. With `depth` the pass has a depth buffer of the targets' size, one for each size, held by the renderer: `write` fills it with the depth
+   * the program writes (`clear` first sets it to 1), `below` draws only where the buffer holds more than the draw's own depth (where nothing wrote 0), `above` only where it holds no more (where a draw wrote 0). */
+  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[], depth?: DepthUse): Pass;
   /** Make program `name` in the background: all asked are sent to compile at once, and set up and drawn once each in the order asked (`first`: before all others), so
    * its first draw need not wait for it. */
   warm(name: string, first?: boolean): void;
@@ -304,10 +308,10 @@ export class HeldGpu implements Gpu {
     this.dropped.forEach(t => this.back.drop(t.inner));
     this.dropped = [];
   }
-  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[]): Pass {
+  pass(target: Target | (Target | null)[] | null, clear?: number[], clip?: number[], depth?: DepthUse): Pass {
     this.touch();
     for (const t of Array.isArray(target) ? target : [target]) if (t) this.bound.add((('of' in t ? t.of : t)) as HeldTexture);
-    const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(t => this.inner(t)) : this.inner(target), clear, clip);
+    const p = this.back.pass(target === null ? null : Array.isArray(target) ? target.map(t => this.inner(t)) : this.inner(target), clear, clip, depth);
     return {
       draw: (name, d, blend) => {
         this.draws++;

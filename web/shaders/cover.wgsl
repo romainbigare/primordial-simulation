@@ -27,6 +27,11 @@ var<private> front_solid: bool = false;
 var<private> front_cover: f32 = 0.0;
 // The deepest shadow laid on the pixel (`marks_over`).
 var<private> deepest: f32 = 0.0;
+// The share of the pixel the marks cover before the cover's look (`COVER_ALPHA`, `cover_look.look.x`): the union of their alpha.
+var<private> covered: f32 = 0.0;
+// From this share of a pixel covered the ground under it shows by at most `1 - COVER_ALPHA * COVERED_FROM` of the plate's colour, and the plate's ground is drawn there with less detail
+// (web/src/map-drawing.ts `COVERED_LEAST`): the pass writes depth 0 where the marks cover this much, 1 elsewhere.
+const COVERED_FROM = 0.9;
 
 // The mark being laid covers the pixel by `a`: it joins the trees there where it is a tree's.
 fn note_front(a: f32) {
@@ -158,6 +163,7 @@ fn marks_over(v: Varying) -> vec4f {
   if (blow_count() > 0) { lattice(&dst, &shade, p, STANDS, e, canopy, true); }
   for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy, false); }
   deepest = shade;
+  covered = dst.a;
   // Linear light turned into the screen's share once (draw.wgsl `srgb`), in the style (style.wgsl `painted`), times the
   // ground's shade under the marks (`shade_laid`), premultiplied.
   if (dst.a <= 0.0) { return vec4f(0.0); }
@@ -180,15 +186,12 @@ fn plant(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Plant, p: vec2
   note_front(m.a * fade);
 }
 
-// The marks' colour, and beside it the trees' depth (lib/live_depth.wgsl): how far south of the pixel the front-most tree's
-// foot lies, and the shadows and the trees' cover laid on it. A third target holds the picture's first motion texture
-// (lib/motion.wgsl): the cover's alpha `A` as its alpha, blended as the colour is, so what the light pass reads of the
-// water there (`motion_read`) is scaled by what shows of it, `1 - A`. The colour's own alpha is blended so too: the plate's
-// alpha, the far field's crowns' share the ground wrote there, ends as the share the crowns of both cover (lib/season.wgsl).
-// (A target the draw has none for takes nothing.)
-struct CoverOut { @location(0) colour: vec4f, @location(1) depth: vec4f, @location(2) motion: vec4f }
+// The marks' colour (premultiplied, over nothing: plate_cover.wgsl lays it over the ground), and beside it the trees' depth
+// (lib/live_depth.wgsl): how far south of the pixel the front-most tree's foot lies, and the shadows and the trees' cover laid
+// on it. The depth buffer holds where the marks cover the pixel (`COVERED_FROM`), which the ground's draws are split by.
+struct CoverOut { @location(0) colour: vec4f, @location(1) depth: vec4f, @builtin(frag_depth) covers: f32 }
 @fragment fn fs(v: Varying) -> CoverOut {
   let colour = marks_over(v);
   let at = (v.px - draw.rect.xy) * cover.corner.z;
-  return CoverOut(colour, depth_packed(front_foot - at.y, deepest, front_cover), vec4f(0.0, 0.0, 0.0, colour.a));
+  return CoverOut(colour, depth_packed(front_foot - at.y, deepest, front_cover), select(1.0, 0.0, covered >= COVERED_FROM));
 }

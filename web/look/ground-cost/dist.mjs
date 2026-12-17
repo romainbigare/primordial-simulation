@@ -11,13 +11,13 @@ export const places = () => JSON.parse(text('places.json'));
 export const partNames = () => ['rivers', 'gullies', 'herbs', 'crowns', 'detail', 'things', 'fire', 'rock', 'water', 'ice', 'colour'];
 
 /** Copy `dist` (the page's folder) to `out` and write its index.html with the bench: `variants` (the JSON of variants.mjs). */
-export function assemble(dist, out, variants, statics, { lift = false } = {}) {
+export function assemble(dist, out, variants, statics, { lift = false, extra = '' } = {}) {
   mkdirSync(out, { recursive: true });
   cpSync(dist, out, { recursive: true });
   let html = readFileSync(join(dist, 'index.html'), 'utf8');
   const at = html.lastIndexOf(SCRIPT_END);
   if (at < 0) throw new Error('the page has no script end');
-  const bench = `window.__gcVariants=${JSON.stringify(variants)};\nwindow.__gcPlaces=${JSON.stringify(places())};\nwindow.__gcStatics=${JSON.stringify(statics)};\nwindow.__gcParts=${JSON.stringify(partNames())};\nwindow.__gcTables=${text('report.js').replace(/^\/\/.*\n/gm, '')};\nwindow.__ev=s=>eval(s);\n${text('bench.js')}`;
+  const bench = `window.__gcVariants=${JSON.stringify(variants)};\nwindow.__gcPlaces=${JSON.stringify(places())};\nwindow.__gcStatics=${JSON.stringify(statics)};\nwindow.__gcParts=${JSON.stringify(partNames())};\nwindow.__gcTables=${text('report.js').replace(/^\/\/.*\n/gm, '')};\nwindow.__ev=s=>eval(s);\n${text('bench.js')}\n${extra}`;
   html = html.slice(0, at) + (lift ? EARLY_LIFT : '') + HOOKS + bench + '\n' + html.slice(at);
   writeFileSync(join(out, 'index.html'), html);
 }
@@ -30,3 +30,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   assemble(join(HERE, '../../dist'), out, variants, sizes);
   console.log(`bench page: ${join(out, 'index.html')}`);
 }
+
+/** The page of the plates' bench (plates.js: whole plates drawn again by the page's own code, timed, and their bytes kept) in `out`, from `dist` (default web/dist). */
+export function assemblePlates(out, dist = join(HERE, '../../dist')) { assemble(dist, out, {}, {}, { extra: text('plates.js') }); }
