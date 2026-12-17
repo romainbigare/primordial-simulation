@@ -39,7 +39,7 @@ window.__gp = (() => {
     return plateGround(st().grid, p.at).map(t => {
       const lie = st().land.tiles.kept.get(keyOf(t.depth, t.x, t.y))?.lie;
       if (!lie) return { depth: t.depth, kept: false };
-      return { depth: t.depth, kept: true, pond: +(lie.pond.reduce((n, v) => n + (v >= 0 ? 1 : 0), 0) / lie.pond.length).toFixed(3), ponds: [...new Set(lie.pond)].filter(v => v >= 0).slice(0, 4), ponded: lie.ponded, named: lie.code.reduce((n, v) => n + (v > 0 ? 1 : 0), 0), nearest: +lie.line.reduce((m, v) => Math.min(m, v), Infinity).toFixed(1) };
+      return { depth: t.depth, kept: true, pond: +(lie.pond.reduce((n, v) => n + (v >= 0 ? 1 : 0), 0) / lie.pond.length).toFixed(3), ponds: [...new Set(lie.pond)].filter(v => v >= 0).slice(0, 4), ponded: lie.ponded, slots: lie.sample.filter(v => v >= 0).length, always: lie.sample.filter(v => v === -2).length };
     });
   }
   /** The name of a set of parts. */
@@ -91,7 +91,7 @@ window.__gp = (() => {
         row.alts = stat;
         RESULT.push(row);
         log(`${place.name} ${sizeName} (depth ${depth}, ${row.texel_m.toFixed(3)} m): needs ${JSON.stringify(row.needs)}; ${stat.map(a => `${a.label}: checked ${a.checked}, real diff max ${a.max} bytes ${a.count} (moving ${a.moving})`).join('; ')}; ms ${JSON.stringify(row.ms)}`);
-        log(`  tiles ${JSON.stringify(row.tiles.map(t => t.tiles.map(x => x.kept ? `d${x.depth} pond ${x.pond} named ${x.named}, nearest line ${x.nearest} m` : `d${x.depth} gone`)))}`);
+        log(`  tiles ${JSON.stringify(row.tiles.map(t => t.tiles.map(x => x.kept ? `d${x.depth} pond ${x.pond} channel samples in blocks ${x.slots}, blocks that always need ${x.always}` : `d${x.depth} gone`)))}`);
       }
     }
     window.__gpResult = RESULT;

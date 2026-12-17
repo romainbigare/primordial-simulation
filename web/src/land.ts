@@ -212,7 +212,7 @@ export class Land {
   partsOf(reads: Reads | null, e: number): Part[] {
     if (!reads) return [...PARTS];
     const f = this.flows, reach = (q: number) => riversReach(this.laws, this.drawn, q, e);
-    return [...(this.tiles.channelNear(reads.tiles, reads.window, this.samples, reach(f.dischargeMost), k => reach(f.dischargeNear(k))) ? ['rivers' as const] : []), ...(f.flooded || this.tiles.ponded(reads.tiles) ? ['liquid' as const] : [])];
+    return [...(this.tiles.channelNear(reads.tiles, reads.window, reach(f.dischargeMost), k => reach(f.dischargeNear(k))) ? ['rivers' as const] : []), ...(f.flooded || this.tiles.ponded(reads.tiles) ? ['liquid' as const] : [])];
   }
 
   /** The wind of generation `gen` (null: none alive, or the world holds none): a plate of a version keeps the wind of the version beside its moving water (beat.ts `Motion.wind`), whenever it is drawn. */

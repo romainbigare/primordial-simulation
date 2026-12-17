@@ -428,10 +428,12 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
   speed alone. A plate takes, of the programs made, the one that leaves out the most parts it does not hold (a draw that knows nothing of its tiles holds all)
   (`groundProgram`); the whole program is always made first and is always a valid choice. What a plate holds comes from
   data the page already has, never a copy of a field: the channels from the tiles' texels in the plate's own window: a texel that names a channel's sample, within the
-  reach of that sample's discharge of the channel's line (`rivers_reach`, `riversReach`, `channelNear`: past it the program
+  reach of that sample's discharge of the channel's line (`rivers_reach`, `riversReach`, `channelNear`, over a summary of blocks of a tile made when it comes (`channelBlocks`): past it the program
   draws the channel as none, so the part is neutral there), the ponds from the tiles (`Lie.ponded`, worked out once when a tile
   comes), a flood from the flood's texture (`LandFlows.flooded`). A part joins when its test is
-  exact (the shader's own input) and its twin is neutral wherever the test is false.
+  exact (the shader's own input) and its twin is neutral wherever the test is false. The parts are not independent: the liquid
+  reads the channels' data, so a program that leaves out the channels alone is not the same picture where liquid stands; only the
+  variant that leaves out both is made.
 - The page hands the card fields, not pictures: the ground's tiles (height, wetness index, nearest channel), the
   cells' table, the cover's kinds and plants. The card applies the laws inside a cell at each pixel and turns them
   into colours. The page decides what counts as sea, river or forest; the core never does.

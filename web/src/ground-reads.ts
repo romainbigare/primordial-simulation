@@ -1,22 +1,21 @@
 // What the page reads of the ground's tiles on the CPU: the height, wetness index and pond of each texel of a tile, and the
 // ground at a point as the land program reads it (lib/land_cells.wgsl `tile_at`, `read_tile`).
 import { unhalf } from './canopy';
+import { channelBlocks } from './ground-near';
+import type { SamplesOf } from './land-laws';
 import { GroundPoint, Kept, Lie, MapOf, PLANE_A, PLANE_B, TileMeta, keyOf, squaresOf } from './ground-types';
 
-/** The height, wetness index and pond of each texel of the tile `data` (the first plane's first three numbers, the second
- * plane's second), the channel's sample each names (the second plane's first number, above 0 as lib/land_tile.wgsl `sample_of` reads it) and how far its centre lies from that channel's line (the first plane's fourth, the signed distance, m). */
-export function lieOf(meta: TileMeta, data: Uint16Array): Lie {
-  const n = (meta.size + 2 * meta.gutter) ** 2, h = new Float32Array(n), twi = new Uint16Array(n), pond = new Int16Array(n), code = new Uint16Array(n), line = new Float32Array(n).fill(Infinity);
+/** The height, wetness index and pond of each texel of the tile `data` (the first plane's first three numbers, the second plane's second), and the summary of the channels its texels name (ground-near.ts `channelBlocks`) of the tile of `depth` at column `x` and row `y` of tiles. */
+export function lieOf(meta: TileMeta, data: Uint16Array, map: MapOf, samples: SamplesOf, depth: number, x: number, y: number): Lie {
+  const n = (meta.size + 2 * meta.gutter) ** 2, h = new Float32Array(n), twi = new Uint16Array(n), pond = new Int16Array(n);
   let ponded = false;
   for (let t = 0; t < n; t++) {
     h[t] = unhalf(data[PLANE_A * t]) + unhalf(data[PLANE_A * t + 1]);
     twi[t] = data[PLANE_A * t + 2];
     pond[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t + 1]) + 0.5) - 1;
     if (pond[t] >= 0) ponded = true;
-    code[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t]) + 0.5);
-    if (code[t] > 0) line[t] = Math.abs(unhalf(data[PLANE_A * t + 3]));
   }
-  return { h, twi, pond, code, line, ponded };
+  return { h, twi, pond, ponded, ...channelBlocks(meta, map, samples, depth, x, y, data) };
 }
 
 export class GroundReader {

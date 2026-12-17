@@ -1,6 +1,8 @@
 // The ground's tiles as shapes: what a tile is, what the page reads of one, the page that names them for the GPU, the
 // numbers they share, and where a tile lies (its squares, its key).
 
+/** The texels a side of a block of a tile's summary of the channels its texels name (ground-near.ts), and the samples of a block it keeps (a block that names more is held to need the channels always). */
+export const CHANNEL_BLOCK = 8, CHANNEL_SLOTS = 4;
 /** The tiles of the ground as the core makes them (wasm/src/frames.rs `meta`): texels a side inside the gutter, texels of
  * the gutter along each edge, the rows of the list of pieces of line a tile holds, the depths from the coarsest to the finest, the most steps along each axis by which a
  * texel names its channel's sample, the length its place along its channel is kept modulo, m, numbers of a row of the
@@ -64,9 +66,9 @@ export interface Page { depth: number; d0: number; window: [number, number, numb
 export interface Kept { depth: number; x: number; y: number; layer: number; asked: number; gen: number; version: number; lie: Lie }
 /** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m
  * (the tile's two height planes added, as land_tile.wgsl `read_tile` adds them), its wetness index (the first plane's third
- * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none), the channel's sample it names (`code`, the second plane's first number; 0: none) and the distance of its centre to that channel's line, m (the first plane's fourth; `Infinity` where it names none), and whether any texel lies in a pond. The wetness index stays as the half the tile holds it as (`unhalf`
+ * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none), whether any texel lies in a pond, and for each block of `CHANNEL_BLOCK` texels square (ground-near.ts) the samples its texels name and how near the line of their channel a point of the block may lie, m. The wetness index stays as the half the tile holds it as (`unhalf`
  * reads it), so a tile's copy takes 8 bytes a texel, not 12. */
-export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array; code: Uint16Array; line: Float32Array; ponded: boolean }
+export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array; ponded: boolean; near: Float32Array; sample: Int32Array }
 /** What a plate's draw reads of the ground, for the parts its program may leave out (ground-parts.ts): the tiles it reads and the window of the map it draws, m from the map's north-west corner (west, north, east, south). */
 export interface Reads { tiles: PlateAt[]; window: number[] }
 /** What the walk reads of a tile of its own depth (`navTile`), a texel each, without the gutter: the ground's height, m, the
