@@ -1,6 +1,10 @@
 //! The test card: a small island whose squares are set by hand, each a kind of stand or ground the map draws, so a
 //! picture of the map before and after a change of the page shows the same scene whatever the laws do (`ew card`, the
-//! scene set `card` of `web/look`). It is not stepped: the page shows it as it is set.
+//! scene sets `card` and `card_ground` of `web/look`). It is not stepped: the page shows it as it is set. It is made in
+//! under a second and holds every kind of ground the ground's program draws: closed and open stands, swards and bare
+//! ground, snow, ice, ground a flood covers and leaves, ground that flames burnt and flames burning now, and streams from the
+//! rise to the open liquid on the terrain's own ways (`STREAMS`); the terrain gives the rock, the crags, the gullies, the dry
+//! coast and the shore. For any change of the ground's look or cost, take the card set first.
 
 use super::{hold_ground, put, put_kg_m2, LIQUID};
 use crate::life::KINDS;
@@ -48,78 +52,92 @@ pub const WARM_K: f64 = 290.0;
 /// The snow laid on a cold square, kg per m² (as liquid).
 const SNOW_KG: f64 = 60.0;
 
-/// What a square of the card holds: its stands, and whether it is in the cold season with snow on it.
+/// What a square of the card holds: its stands, whether it is in the cold season with snow on it or frozen over a thick ice, what
+/// flames did on it, and whether a flood stands on it.
 pub struct Square {
     pub stands: &'static [Stand],
     pub cold: bool,
     pub snow: bool,
+    pub ice: bool,
+    pub flame: Flame,
+    pub flood: bool,
 }
+
+/// What flames did on a square: nothing, a scar of a burn some months old, or flames burning now over a young scar.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Flame {
+    None,
+    Scar,
+    Burning,
+}
+
+/// A square in the warm season with no stands, no ice, no flames and no flood; the squares below change what differs.
+const PLAIN: Square = Square { stands: &[], cold: false, snow: false, ice: false, flame: Flame::None, flood: false };
 
 /// The card's squares, row by row from `FROM` (`CARD`); the squares about the block keep their bare ground, and the
 /// island its shore and the low liquid about it.
 pub const SQUARES: [[Square; CARD.0]; CARD.1] = [
     [
         // A tall closed stand of four size groups.
-        Square { stands: &[Stand { row: TREES, kg: 25.0, tall: Some(24.0), groups: FOUR }], cold: false, snow: false },
+        Square { stands: &[Stand { row: TREES, kg: 25.0, tall: Some(24.0), groups: FOUR }], ..PLAIN },
         // An open stand of tall trees over a sward.
-        Square { stands: &[Stand { row: TREES, kg: 3.0, tall: Some(20.0), groups: ONE }, SWARD], cold: false, snow: false },
+        Square { stands: &[Stand { row: TREES, kg: 3.0, tall: Some(20.0), groups: ONE }, SWARD], ..PLAIN },
         // A young dense stand whose plants are near 4 m (where the page hands plants from one lattice to the next).
-        Square { stands: &[Stand { row: TREES, kg: 4.0, tall: Some(4.0), groups: ONE }], cold: false, snow: false },
+        Square { stands: &[Stand { row: TREES, kg: 4.0, tall: Some(4.0), groups: ONE }], ..PLAIN },
         // Tall soft plants.
-        Square { stands: &[Stand { row: TALL_SOFT, kg: 3.0, tall: Some(6.0), groups: ONE }], cold: false, snow: false },
+        Square { stands: &[Stand { row: TALL_SOFT, kg: 3.0, tall: Some(6.0), groups: ONE }], ..PLAIN },
         // Bushes over a sward.
-        Square { stands: &[Stand { row: DRY_WOODY, kg: 1.5, tall: Some(1.5), groups: ONE }, SWARD], cold: false, snow: false },
+        Square { stands: &[Stand { row: DRY_WOODY, kg: 1.5, tall: Some(1.5), groups: ONE }, SWARD], ..PLAIN },
         // A sward of two kinds.
-        Square { stands: &[SWARD, Stand { row: SMALL_HERBS, kg: 0.15, tall: None, groups: ONE }], cold: false, snow: false },
+        Square { stands: &[SWARD, Stand { row: SMALL_HERBS, kg: 0.15, tall: None, groups: ONE }], ..PLAIN },
     ],
     [
         // Bare loose ground.
-        Square { stands: &[], cold: false, snow: false },
+        Square { stands: &[], ..PLAIN },
         // Trees of wet ground over a sward.
-        Square { stands: &[Stand { row: WET_TREES, kg: 12.0, tall: Some(16.0), groups: ONE }, SWARD], cold: false, snow: false },
+        Square { stands: &[Stand { row: WET_TREES, kg: 12.0, tall: Some(16.0), groups: ONE }, SWARD], ..PLAIN },
         // Snow on a sward.
-        Square { stands: &[SWARD], cold: true, snow: true },
+        Square { stands: &[SWARD], cold: true, snow: true, ..PLAIN },
         // A woody stand in the cold season, without leaves (a kind of thin leaves, which sheds them).
-        Square { stands: &[Stand { row: WET_TREES, kg: 12.0, tall: Some(16.0), groups: ONE }], cold: true, snow: false },
+        Square { stands: &[Stand { row: WET_TREES, kg: 12.0, tall: Some(16.0), groups: ONE }], cold: true, ..PLAIN },
         // Tall trees over bushes.
         Square {
             stands: &[
                 Stand { row: TREES, kg: 10.0, tall: Some(22.0), groups: ONE },
                 Stand { row: DRY_WOODY, kg: 1.0, tall: Some(1.2), groups: ONE },
             ],
-            cold: false,
-            snow: false,
+            ..PLAIN
         },
-        // A thin sward.
-        Square { stands: &[Stand { row: HERBS, kg: 0.05, tall: None, groups: ONE }], cold: false, snow: false },
+        // Ground a flood covers and leaves.
+        Square { stands: &[], flood: true, ..PLAIN },
     ],
     [
-        // A sward.
-        Square { stands: &[SWARD], cold: false, snow: false },
+        // A sward on ground that flames burnt some months ago.
+        Square { stands: &[SWARD], flame: Flame::Scar, ..PLAIN },
         // A middle-aged stand of four size groups.
-        Square { stands: &[Stand { row: TREES, kg: 6.0, tall: Some(10.0), groups: FOUR }], cold: false, snow: false },
-        // Bare loose ground.
-        Square { stands: &[], cold: false, snow: false },
+        Square { stands: &[Stand { row: TREES, kg: 6.0, tall: Some(10.0), groups: FOUR }], ..PLAIN },
+        // Bare ground high on the rise, under snow.
+        Square { stands: &[], cold: true, snow: true, ..PLAIN },
         // Low soft plants over a sward.
-        Square { stands: &[Stand { row: TALL_SOFT, kg: 1.0, tall: Some(3.0), groups: ONE }, SWARD], cold: false, snow: false },
+        Square { stands: &[Stand { row: TALL_SOFT, kg: 1.0, tall: Some(3.0), groups: ONE }, SWARD], ..PLAIN },
         // Tall bushes.
-        Square { stands: &[Stand { row: DRY_WOODY, kg: 3.0, tall: Some(2.5), groups: ONE }], cold: false, snow: false },
-        // A sward.
-        Square { stands: &[SWARD], cold: false, snow: false },
+        Square { stands: &[Stand { row: DRY_WOODY, kg: 3.0, tall: Some(2.5), groups: ONE }], ..PLAIN },
+        // A middle-aged stand that flames burn now.
+        Square { stands: &[Stand { row: TREES, kg: 6.0, tall: Some(10.0), groups: FOUR }], flame: Flame::Burning, ..PLAIN },
     ],
     [
         // Bare loose ground.
-        Square { stands: &[], cold: false, snow: false },
+        Square { stands: &[], ..PLAIN },
         // A sward.
-        Square { stands: &[SWARD], cold: false, snow: false },
+        Square { stands: &[SWARD], ..PLAIN },
         // A tall closed stand of trees of wet ground in four size groups.
-        Square { stands: &[Stand { row: WET_TREES, kg: 25.0, tall: Some(24.0), groups: FOUR }], cold: false, snow: false },
+        Square { stands: &[Stand { row: WET_TREES, kg: 25.0, tall: Some(24.0), groups: FOUR }], ..PLAIN },
         // Snow on a sward.
-        Square { stands: &[SWARD], cold: true, snow: true },
-        // Bare loose ground.
-        Square { stands: &[], cold: false, snow: false },
-        // A sward.
-        Square { stands: &[SWARD], cold: false, snow: false },
+        Square { stands: &[SWARD], cold: true, snow: true, ..PLAIN },
+        // Frozen ground under a thick ice.
+        Square { stands: &[], cold: true, ice: true, ..PLAIN },
+        // A thin sward.
+        Square { stands: &[Stand { row: HERBS, kg: 0.05, tall: None, groups: ONE }], ..PLAIN },
     ],
 ];
 
@@ -152,12 +170,92 @@ pub fn card() -> World {
             if sq.snow {
                 put_kg_m2(&mut w, LIQUID, i, SNOW_KG);
             }
+            if sq.ice {
+                put_kg_m2(&mut w, LIQUID, i, ICE_KG);
+            }
             hold_ground(&mut w, i, if sq.cold { COLD_K } else { WARM_K });
         }
     }
     // Flow's state found again from the ground as set, so what a shell reads of each cell is the card's.
     pcore::flow::state(&mut w, true);
+    burn(&mut w);
+    flooded(&mut w);
+    run_streams(&mut w);
     w
+}
+
+/// The ice laid on an ice square, kg per m² (as liquid): about 3 m thick.
+const ICE_KG: f64 = 3000.0;
+/// What a flood left on each sample of a flooded square (`Aftermath::flood`): the depth its liquid stands over the ground, the
+/// deepest it stood, m, and the dead plants it laid, kg per m².
+const FLOODED: [f32; 3] = [2.0, 2.5, 0.3];
+
+/// The months since the burn of a scar the card holds.
+const SCAR_AGE: f32 = 3.0;
+/// The share of a burnt square's land the flame burnt and the share of the soft tissue standing there it killed.
+const BURNT: [f32; 2] = [0.9, 0.9];
+/// Flames burning now on a square (`pcore::flame::Flamed`): the share of the land alight, its flames' mean length, m, and
+/// the ash, the gas and the share of the soft tissue killed so far.
+const ALIGHT: pcore::flame::Flamed = pcore::flame::Flamed { share: 0.5, length: 3.0, ash: 0.1, air: 0.3, crown: 0.6 };
+
+/// What flames did, in the tape's own counts (`World::counts`): each scar square its last burn and its age, each burning square
+/// that and its flames this month.
+fn burn(w: &mut World) {
+    let n = w.mesh.cells().n();
+    w.counts.burnt_age.resize(n, pcore::flame::AGE_MOST);
+    w.counts.burnt_last.resize(n, [0.0; 2]);
+    w.counts.flame_month.resize(n, Default::default());
+    for (r, row) in SQUARES.iter().enumerate() {
+        for (c, sq) in row.iter().enumerate() {
+            let i = w.cell_of((FROM.0 + c, FROM.1 + r));
+            match sq.flame {
+                Flame::None => {}
+                Flame::Scar => (w.counts.burnt_last[i], w.counts.burnt_age[i]) = (BURNT, SCAR_AGE),
+                Flame::Burning => (w.counts.burnt_last[i], w.counts.burnt_age[i], w.counts.flame_month[i]) = (BURNT, 0.0, ALIGHT),
+            }
+        }
+    }
+}
+
+/// The floods the card holds, in what the floods leave (`World::aftermath`): each sample of a flooded square holds `FLOODED`.
+fn flooded(w: &mut World) {
+    let s = w.terrain_samples();
+    let per_square = (s.across / SIDES.0, s.down / SIDES.1);
+    for k in 0..s.h.len() {
+        let (c, r) = ((k % s.across / per_square.0).wrapping_sub(FROM.0), (k / s.across / per_square.1).wrapping_sub(FROM.1));
+        if SQUARES.get(r).and_then(|row| row.get(c)).is_some_and(|sq| sq.flood) {
+            w.aftermath.flood.push((k as u32, FLOODED));
+        }
+    }
+}
+
+/// The streams of the card: each runs from the highest terrain sample of its square (column, row) down the samples' ways
+/// to the open liquid, its discharge growing from `SOURCE_SHARE` of `mouth` at its head to `mouth` at its end, m³/s.
+const STREAMS: [((usize, usize), f64); 3] = [((6, 5), 12.0), ((4, 4), 1.5), ((7, 4), 0.3)];
+/// The share of its mouth's discharge a stream carries at its head.
+const SOURCE_SHARE: f64 = 0.005;
+
+/// The streams `STREAMS` laid as the discharge Flow's runoff keeps (`World::discharge`, mol/s) of the samples on their ways: a
+/// stream's flow has the course the terrain gives it.
+fn run_streams(w: &mut World) {
+    let s = w.terrain_samples();
+    let per_m3 = 1.0 / w.chem.molar_volume(LIQUID, pcore::chem::Phase::Liquid);
+    let per_square = (s.across / SIDES.0, s.down / SIDES.1);
+    w.discharge.resize(s.h.len(), 0.0);
+    for &((col, row), mouth) in &STREAMS {
+        let square = (0..s.h.len()).filter(|&k| (k % s.across / per_square.0, k / s.across / per_square.1) == (col, row));
+        let mut k = square.max_by(|&a, &b| s.h[a].total_cmp(&s.h[b])).expect("the stream's square has samples");
+        let mut way = vec![k];
+        while s.h[k] > 0.0 && s.to[k] != pcore::space::network::NONE && way.len() < s.h.len() {
+            k = s.to[k] as usize;
+            way.push(k);
+        }
+        let last = (way.len() - 1).max(1) as f64;
+        for (n, &k) in way.iter().enumerate() {
+            let share = SOURCE_SHARE + (1.0 - SOURCE_SHARE) * n as f64 / last;
+            w.discharge[k] += (mouth * share * per_m3) as f32;
+        }
+    }
 }
 
 /// The loose ground of the card's warm squares that hold stands wetted to `WET` of its pores' room (as Flow found it,

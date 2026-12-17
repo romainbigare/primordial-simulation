@@ -23,6 +23,7 @@ back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in gi
 | `play OUT [--scenes herds] [--views M,M] [--gear 1] [--warm 3] [--frames 12] [--dt 0.5] [--ground yes]` | the animals at a faster gear, filmed as the page plays them on its own clock: the real page on the small world `herds` (seed 1, size 12, the takers from year 3) plays at gear `--gear` for `--warm` s, then `--frames` pictures of the map are taken `--dt` s apart, for each view of the set: `OUT/<scene>_<mpp>_NN.png`, the sheet `OUT/<scene>_<mpp>.png`, `.gif` and `.webp` (needs ffmpeg), and `OUT/play.json` (the year, the signs and the lines of each picture). Only the programs of the animals' looks are made, so the ground is black; `--ground yes` draws the whole map | the film's own time once the page is open (`--warm` + `--frames` x `--dt` s a view); with `--ground yes` the page's programs first (about 1.5 min) |
 | `ground OUT [--scenes NAME] [--only A,B] [--views M,M] [--programs land,cover] [--against DIR] [--watch yes]` | the set's places drawn by the real page on the set's world with only the ground's program made (below, "The ground bench"): `OUT/<scene>_<mpp>.png` (the nearest view of a scene first), `OUT/sheet.png`, and with `--against` `OUT/against.png` | first sheet 1 to 3 min, then with `--watch yes` an edit of a shader to a new sheet in 35 to 90 s |
 | `set OUT [--scenes NAME] [--only A,B] [--px 400] [--crowns no]` | every scene and view of a scene set: `OUT/<scene>_<mpp>.png`, the mask pictures in `OUT/mask/`, `OUT/sheet.png`, `OUT/numbers.json`; prints each scene's kinds of cover (from the cells' table) | 10 min for `seed1` (28 + 28 pictures), 4.5 min with `--crowns no`; about 25 s more when the world is made first |
+| `diff OUT_A OUT_B` | two folders of pictures of one set (of `ground` or `set`): for each picture of the same name the largest difference of a channel, and the shares of pixels that differ by more than 1/255 and 4/255; `OUT_B/diff_<A>.txt` and a sheet of those that differ (below, "The card set") | a few s |
 | `compare OUT_A OUT_B` | the numbers of two `set`s side by side with their differences (printed, and `OUT_B/compare_<A>.txt`), and `OUT_B/compare_<A>.png`: each picture of A beside B | a few s |
 | `trees OUT [--scenes owner] [--only edge] [--views 0.3,0.1]` | the trees the page says stand in three shapes (`web/src/trees-query.ts`, the question a tool asks at a flick) laid over a forest: the map's picture plain and with each shape's outline and a dot at the foot of each tree found, `OUT/<scene>_<mpp>_shape<N>.png`, `OUT/sheet.png`, and `OUT/trees.json` (each tree's foot, sprite, height, crown and leaf colour, and the ms a question takes) | 2 min for the page, then a few s a question |
 | `shot OUT.png --at X,Y --mpp M [--world FILE]` | one picture: of the set's world, or of a snapshot you give | about 1.5 min (the page makes its programs first) |
@@ -115,11 +116,29 @@ squares whose block of 6 x 4 squares from square 3, 3 is set by hand, each squar
 draws (a tall closed stand of four size groups, an open stand over a sward, a young dense stand near 4 m, tall soft
 plants, bushes, swards, bare loose ground, trees of wet ground, snow on a sward, a woody stand in the cold season, and
 more), so a picture before and after a change of the page shows the same scene whatever the laws do. It is not stepped (`step` 0):
-the page opens it held still, in late summer of year 0. Not set by hand: a river (what runs in a channel comes from Flow's
-steps), stony ground with thin loose cover (the ground's tiles come from the terrain's samples, not from the cells), and
-the season (one for the whole world: a square is warm or cold by its ground's temperature, which the page's leaves and
-snow follow; a warm square's soil is wetted, as the card has had no rain). The shore is the island's own (scene
-`shore`).
+the page opens it held still, in late summer of year 0. It holds as well, set by hand: snow on bare ground, ice (liquid
+frozen over its ground), liquid standing over flat ground, ground a fire burnt three months ago, a fire burning now (the tape's counts of fire),
+and three rivers laid on the terrain's own ways from the rise to the sea (`RIVERS`: about 12, 1.5 and 0.3 m³/s at their mouths; the discharge Flow's runoff keeps).
+The rock, the crags, the gullies, the dry coast and the shore are the terrain's. Not set by hand: stony ground with thin loose cover
+(the ground's tiles come from the terrain's samples, not from the cells), and the season (one for the whole world: a square is warm or cold by its
+ground's temperature, which the page's leaves and snow follow; a warm square's soil is wetted, as the card has had no rain). The ground's program draws no
+glacier of its own: ice on land is the cell's ice plane.
+
+## The card set (`card_ground`)
+
+The set for a change of the ground's look or cost, on the card: `npm run look -- ground OUT --scenes card_ground --phone yes --px 160`
+draws each kind of ground of the card on its own square (`about` of each scene) at 2, 0.5, 0.1 and 0.02 m a pixel, and the card from far (85 m a pixel),
+in one page: the world is made in under a second, the page opens in 30 s, the far picture and the first view of each place cost 25 to 40 s (the page's plates
+of the ground at each depth; the nearest view of a place first), and the other views of a place 1 to 3 s. `--only A,B` and `--views M,M` take part of it. The moving water changes between runs: the pictures of `river`, `stream`, `rill`, `shore` and `sward` (a stream crosses it) differ by their water alone (`diff` says how much); all the dry ground is the same in two runs.
+`ground` makes the ground's program with the snow's ramp, the fall's noise and the crowns' plate; the trees, the animals and the flames are not drawn
+(a closed stand shows its ground). Two builds are compared with `diff`:
+
+    npm run look -- ground ../out/a --scenes card_ground --phone yes --px 160     # before the change
+    npm run look -- ground ../out/b --scenes card_ground --phone yes --px 160     # after it
+    npm run look -- diff ../out/a ../out/b
+
+`diff OUT_A OUT_B` prints, for each picture of the same name, the largest difference of a channel (of 255) and the shares of pixels that differ by more than 1/255 and 4/255,
+and writes `OUT_B/diff_<A>.txt` and a sheet of the pictures that differ (before, after, the difference eight times as strong). Two runs of one build give the same pictures.
 
 ## The ground bench (`ground`)
 
@@ -127,7 +146,7 @@ For the look of the ground's programs (`web/shaders/lib/things.wgsl`, `detail_*.
 
 It is the real page on the set's saved world, so what it draws is what the page draws (the same `land` program, tiles, table and detail textures; no copy, no made-up inputs). It differs from `set` in three ways:
 
-- Only `backdrop`, `picture` and `land` are made; every other program is a stub that draws nothing (`--programs land,cover` adds the trees' marks). The page makes its programs one after the other, so this saves minutes. Trees, animals, signs and flames are not drawn.
+- Only `backdrop`, `plates`, `snow_ramp`, `fall_noise`, `plate_trees` and `land` are made; every other program is a stub that draws nothing (`--programs land,cover` adds the trees' marks). The page makes its programs one after the other, so this saves minutes. Trees, animals, signs and flames are not drawn.
 - llvmpipe makes its machine code with no optimisation passes (`GALLIVM_PERF=nopt`, set by the tool): 2.5 times faster to make, and the frames of a few small pictures are no slower to notice. The pictures are the same.
 - With `--watch yes` the page stays open. A change in `web/shaders` builds the programs (0.4 s), swaps the ones that changed into the page (`__ew.shaders`) and draws the places again; the world, the ground's tiles and the detail's textures stay. Start it once in the background and keep editing.
 

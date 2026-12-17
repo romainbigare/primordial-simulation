@@ -104,6 +104,7 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
 - To judge the map's streaming: `npm run look -- gesture OUT --phone yes` plays the scripted gestures on the page and fails if any
   screen pixel has no plate under it (the sea painted magenta shows where) or the map does not settle; `npm run look -- ladder OUT`
   says where neighbouring levels differ in colour or tree cover (`web/look/README.md`, "The gestures", "The ladder").
+- **For any change of the ground's look or cost, use the card set first**: `npm run look -- ground OUT --scenes card_ground --phone yes --px 160` draws every kind of ground the ground's program draws (forest, sward, bare and dry ground, a river, a stream and a rill, crags, snow, ice, shore, burnt ground, a fire, liquid standing) at 2, 0.5, 0.1 and 0.02 m a pixel, and the card from far, on the test card (`worldgen/src/testkit/card.rs`, made in under a second), and `npm run look -- diff OUT_A OUT_B` says, picture by picture, the largest difference and the share of pixels that differ by more than 1/255 and 4/255 (`web/look/README.md`, "The card set"). Take the full world's pictures (`set`, `owner`) only after it.
 - The worlds the tool opens are made by `ew` (`fast` profile) and kept in `out/look/worlds/` until the code of `core`,
   `worldgen`, `tape`, `view` or `cli` changes.
 

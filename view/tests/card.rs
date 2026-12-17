@@ -1,7 +1,7 @@
 //! The test card (`worldgen::testkit::card`): its world passes the checks, and the cells' table a shell draws from holds
 //! what each square was set to.
 
-use worldgen::testkit::{self, COLD_K, FROM, SQUARES, WARM_K};
+use worldgen::testkit::{self, Flame, COLD_K, FROM, SQUARES, WARM_K};
 
 /// Of a kind's numbers in a square's row (view/src/stands.rs `row`): its starting kind, its built cover and its large
 /// plants' height; of a cell's row (`Table::frame`), its ground's temperature and its ice.
@@ -15,7 +15,8 @@ const TALL_WITHIN: f64 = 0.01;
 
 /// The card passes the checks of the settings; each square's kinds in the table are its stands, of their starting
 /// kinds, the large plants as tall as set; a bare square holds none; a cold square's ground is as cold as set, and a
-/// snowy one holds ice.
+/// snowy or iced one holds ice; a flooded one has samples in the floods' aftermath; a square a flame burnt or burns holds its
+/// burn in the tape's counts; and streams run on the terrain's samples.
 #[test]
 fn the_card_holds_what_was_set() {
     let w = testkit::card();
@@ -42,7 +43,12 @@ fn the_card_holds_what_was_set() {
             }
             let t = if sq.cold { COLD_K } else { WARM_K };
             assert!((cell[T] as f64 - t).abs() < 0.5, "square {c} {r}: {} K, set {t} K", cell[T]);
-            assert_eq!(cell[ICE] > 0.0, sq.snow, "square {c} {r}: ice {} m", cell[ICE]);
+            assert_eq!(cell[ICE] > 0.0, sq.snow || sq.ice, "square {c} {r}: ice {} m", cell[ICE]);
+            let i = w.cell_of((FROM.0 + c, FROM.1 + r));
+            let (burnt, flame) = (w.counts.burnt_last[i][0] > 0.0, w.counts.flame_month[i].share > 0.0);
+            assert_eq!((burnt, flame), (sq.flame != Flame::None, sq.flame == Flame::Burning), "square {c} {r}: flame");
         }
     }
+    assert!(!w.aftermath.flood.is_empty(), "a flood stands on the card");
+    assert!(w.discharge.iter().any(|&q| q > 0.0), "streams run on the card");
 }

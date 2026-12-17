@@ -12,7 +12,7 @@ mod taker;
 mod worlds;
 
 pub use books::{node_totals, open_air, Books, AIR_COLUMN, OPEN_CAP};
-pub use card::{card, Square, Stand, COLD_K, FROM, SQUARES, WARM_K};
+pub use card::{card, Flame, Square, Stand, COLD_K, FROM, SQUARES, WARM_K};
 pub use cells::{
     copy, cover, empty_cell, garden, ground_of, hold_ground, in_all, loam, put, put_kg_m2, set_amount, set_heat, set_loam, set_pores,
     takers, takers_month,
