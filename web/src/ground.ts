@@ -16,7 +16,7 @@ import { GroundReader, lieOf } from './ground-reads';
 import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
 import { TileTextures, TileUpload } from './ground-upload';
-import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
+import { Built, GroundOf, Holds, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
 
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
@@ -139,6 +139,17 @@ export class GroundTiles {
   has(p: PlateAt): boolean {
     const k = this.kept.get(keyOf(p.depth, p.x, p.y));
     return this.made(p) && !this.uploads.waits(k!.layer);
+  }
+
+  /** What the tiles `tiles` hold between them (`Holds`): a tile not kept holds all (a point no tile holds is read from the coarsest). */
+  holds(tiles: PlateAt[]): Holds {
+    const all: Holds = { channel: false, pond: false };
+    for (const t of tiles) {
+      const h = this.kept.get(keyOf(t.depth, t.x, t.y))?.lie.holds ?? { channel: true, pond: true };
+      all.channel ||= h.channel;
+      all.pond ||= h.pond;
+    }
+    return all;
   }
 
   /** How many of the tiles last wanted are not there yet, and how many were wanted. */

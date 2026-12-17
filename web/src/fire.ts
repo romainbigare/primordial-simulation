@@ -246,6 +246,9 @@ export class Fire {
     return { [BIND.fireTex]: this.tex, [BIND.fireSampler]: 'smooth', [BIND.fire]: u.buffer, [BIND.smokeTex]: this.smoke && !this.smokeDue ? this.smoke : this.noSmoke };
   }
 
+  /** Whether the ground's draws read fire (`groundBinds` holds more than none): a fire is known and the view is not a layer's. */
+  holdsGround(look: MapLook): boolean { return look.mode !== 'layer' && this.data !== null; }
+
   /** The bindings fire.wgsl reads on `gpu` in the ground's draws (land.wgsl, lib/burn.wgsl), as `binds`; where no fire
    * is known, or in a layer's view, a texture of one texel and squares of side 0: the ground reads none of it. */
   groundBinds(gpu: Gpu, look: MapLook, m: Moment): Draw['binds'] {

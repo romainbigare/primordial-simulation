@@ -10,12 +10,12 @@ export const PARTS = {
     about: 'rivers and channels: the channel through a point, its banks, its water, its bed, its stones',
     files: ['river.wgsl', 'river_spots.wgsl', 'river_water.wgsl', 'rock_channel.wgsl', 'rock_flows.wgsl', 'flow.wgsl'],
     edits: [
-      ['stub', 'live_land_spots.wgsl', 'land_channel', 'LandChannel(0.0, 0.0, false, Next(lg.reach, 0.0), vec2f(0.0))'],
+      ['stub', 'rivers_on.wgsl', 'land_channel', 'LandChannel(0.0, 0.0, false, Next(lg.reach, 0.0), vec2f(0.0))'],
       ['stub', 'rock_channel.wgsl', 'channel_of', 'Channel(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0)'],
       ['stub', 'river_spots.wgsl', 'river_spots', 's'],
       ['stub', 'river_spots.wgsl', 'riparian', '0.0'],
       ['stub', 'river_water.wgsl', 'river_on', 'Shaded(g.rgb, 1.0, BARE)'],
-      ['stub', 'live_map.wgsl', 'other_of', 'vec4f(0.0)'],
+      ['stub', 'rivers_on.wgsl', 'other_of', 'vec4f(0.0)'],
     ],
   },
   gullies: {
@@ -65,7 +65,7 @@ export const PARTS = {
       ['stub', 'things.wgsl', 'objects', 'g'],
       ['stub', 'things.wgsl', 'bed_photos', 'under'],
       ['stub', 'things.wgsl', 'stone_sprite', 'out'],
-      ['stub', 'detail_snow.wgsl', 'dry_filler', 'g0'],
+      ['stub', 'detail_filler.wgsl', 'dry_filler', 'g0'],
     ],
   },
   fire: {
@@ -75,8 +75,8 @@ export const PARTS = {
       ['stub', 'burn.wgsl', 'burnt_spot', 'p'],
       ['stub', 'burn.wgsl', 'burnt_floor', 'vec4f(c, 0.0)'],
       ['stub', 'burn.wgsl', 'sooted', 'c'],
-      ['stub', 'live_spots.wgsl', 'trodden', 'p'],
-      ['stub', 'live_spots.wgsl', 'blown', 'p'],
+      ['stub', 'marks_on.wgsl', 'trodden', 'p'],
+      ['stub', 'marks_on.wgsl', 'blown', 'p'],
     ],
   },
   rock: {
@@ -105,13 +105,11 @@ export const PARTS = {
     ],
   },
   ice: {
-    about: 'ice and snow: the snow share, its texture, standing ice and floes',
-    files: ['ice.wgsl', 'detail_snow.wgsl', 'land_state.wgsl'],
+    about: 'ice: standing ice and the sea ice\'s floes',
+    files: ['ice.wgsl'],
     edits: [
       ['stub', 'ice.wgsl', 'ice_cover', '0.0'],
       ['stub', 'ice.wgsl', 'ice_on', 'water'],
-      ['stub', 'detail_snow.wgsl', 'snow_texture', 'vec3f(1.0)'],
-      ['stub', 'land_state.wgsl', 'snow_at', 'share'],
     ],
   },
   colour: {
@@ -134,19 +132,19 @@ export const STAGES = {
   spots: {
     about: 'stage cut: only land_spots (tiles, relief, channel, water, cover) is worked out; no colour',
     edits: [['text', 'live_map.wgsl', 'let spots = land_spots(at, earth.frame.w);',
-      'let spots = land_spots(at, earth.frame.w);\n  if (true) { let a = spots.dry; let b = spots.wet; return vec4f(a.z * 1e-4 + a.slope + a.shade + a.fill + a.snow + a.rock + a.loose + a.deposit.x + a.depth + spots.pool, dot(a.cover, vec4f(1.0)) + a.canopy + a.low + a.shed + a.scar.x + a.trail + a.hollow + a.basin + a.wash + spots.fold + spots.rill + spots.tone, b.depth + b.river_depth + spots.share + spots.horizon + spots.knob.x + spots.damp + a.grain.x + a.over + a.wet + a.stony + a.stone, 1.0); }']],
+      'let spots = land_spots(at, earth.frame.w);\n  if (true) { let a = spots.dry; let b = spots.wet; return Mapped(vec4f(a.z * 1e-4 + a.slope + a.shade + a.fill + a.snow_line + a.rock + a.loose + a.deposit.x + a.depth + spots.pool, dot(a.cover, vec4f(1.0)) + a.canopy + a.low + a.shed + a.scar.x + a.trail + a.hollow + a.basin + a.wash + spots.fold + spots.rill + spots.tone, b.depth + b.river_depth + spots.share + spots.horizon + spots.knob.x + spots.damp + a.grain.x + a.over + a.wet + a.stony + a.stone, 1.0), vec4f(0.0)); }']],
   },
   // The plants share at each texel (the ground's own: `ground_of` ends at 1) is the colour's red: the bench counts the texels the cover hides.
   probe: {
     about: 'diagnostic, not a part: the share of the texel the plants cover, in the red byte',
     edits: [['text', 'live_map.wgsl', 'let spots = land_spots(at, earth.frame.w);',
-      'let spots = land_spots(at, earth.frame.w);\n  if (true) { return vec4f(clamp(spots.dry.cover.a * stands_in(spots.dry.depth, 0.0), 0.0, 1.0), 0.0, 0.0, 1.0); }']],
+      'let spots = land_spots(at, earth.frame.w);\n  if (true) { return Mapped(vec4f(clamp(spots.dry.cover.a * stands_in(spots.dry.depth, 0.0), 0.0, 1.0), 0.0, 0.0, 1.0), vec4f(0.0)); }']],
   },
   // The ground's colour is made (`ground_for`) but the colour of the liquid and the style are not.
   ground: {
     about: 'stage cut: land_spots and ground_for (the ground\'s own colour); no liquid colour, no style',
     edits: [
-      ['text', 'live_map.wgsl', 'if (k == LAYER_RIVER) { o = river_on(p, g, spots.flow, spots.water, spots.down, spots.shaped); } else { o = colour_on(p, g); }',
+      ['text', 'live_map.wgsl', 'if (k == LAYER_RIVER) { o = river_colour(p, g, spots.flow, spots.water, spots.down, spots.shaped); } else { o = colour_on(p, g); }',
         'o = Shaded(g.rgb * (1.0 + g.bare + g.seen + g.peat + g.warm + g.grain.x), 1.0, g.kind);'],
     ],
   },

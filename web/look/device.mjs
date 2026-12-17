@@ -11,7 +11,7 @@
 //        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
 //        [--settle SECONDS] [--os 18]
 //   node web/look/device.mjs --analyse DIR [--top Y]
-//   node web/look/device.mjs --bench yes --page DIR/index.html --world SNAPSHOT.bin.gz [--minutes M] [--bench-opts '{"n":16,"repeats":5}'] [--out DIR]
+//   node web/look/device.mjs --bench yes|parts --page DIR/index.html --world SNAPSHOT.bin.gz [--minutes M] [--bench-opts '{"n":16,"repeats":5}'] [--out DIR]
 //        (the ground-cost bench, ground-cost/README: the page of `ground-cost/dist.mjs`; it prints the table and writes bench.json)
 //
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
@@ -573,7 +573,7 @@ async function main() {
     await be.exec(boot, [blob, base, hookText, end, !!pageFile, wasmUrl]);
     const opened = await waitOpen(be);
     log(`world open ${JSON.stringify(opened)}`);
-    if (o.bench === 'yes') { await benchOn(be, o, out); return; }
+    if (o.bench) { await benchOn(be, o, out); return; }
     await be.exec(`return (${lib})()`);
     const info = await be.exec('return window.__dev.info()');
     summary.info = info; log(`screen ${info.innerW}x${info.innerH} dpr ${info.dpr}, map ${JSON.stringify(info.rect)}, ${info.gl}, longtask ${info.longtask}`);
@@ -645,7 +645,8 @@ async function main() {
 
 /** The ground-cost bench (ground-cost/bench.js, in the page of ground-cost/dist.mjs): starts it, prints its log lines as they come, writes the rows and the tables. */
 async function benchOn(be, o, out) {
-  await be.exec('window.__gcDone = false; window.__gc.run(arguments[0]).then(() => { window.__gcDone = true; }, e => { window.__gcLog.push("failed: " + e.message); window.__gcDone = true; }); return 1;', [o['bench-opts'] ? JSON.parse(o['bench-opts']) : {}]);
+  const run = o.bench === 'parts' ? 'window.__gp.run' : 'window.__gc.run';
+  await be.exec(`window.__gcDone = false; ${run}(arguments[0]).then(() => { window.__gcDone = true; }, e => { window.__gcLog.push("failed: " + e.message); window.__gcDone = true; }); return 1;`, [o['bench-opts'] ? JSON.parse(o['bench-opts']) : {}]);
   let seen = 0;
   for (;;) {
     const v = await be.exec('return [window.__gcLog.slice(arguments[0]), window.__gcDone]', [seen]);
@@ -654,7 +655,8 @@ async function benchOn(be, o, out) {
     if (v[1]) break;
     await sleep(5000);
   }
-  const rows = await be.exec('return window.__gcResult'), tables = await be.exec('return window.__gcTables(window.__gcResult, window.__gcStatics, window.__gcParts, window.__gc.SIZES.map(s => s[0]))');
+  const parts = o.bench === 'parts';
+  const rows = await be.exec(parts ? 'return window.__gpResult' : 'return window.__gcResult'), tables = await be.exec(parts ? 'return window.__gpTables()' : 'return window.__gcTables(window.__gcResult, window.__gcStatics, window.__gcParts, window.__gc.SIZES.map(s => s[0]))');
   writeFileSync(join(out, 'bench.json'), JSON.stringify(rows)); writeFileSync(join(out, 'bench.md'), tables + '\n');
   console.log(tables);
 }

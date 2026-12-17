@@ -3,7 +3,7 @@ fn colour(p: Spot) -> Shaded { return colour_on(p, ground_for(p, false)); }
 // The colour of spot p over its ground g (`ground_for`), lit.
 fn colour_on(p: Spot, g: Ground) -> Shaded {
   let lit = lit_at(p);
-  if (p.depth > 0.0) { return under_liquid(p, g, lit); }
+  if (p.depth > 0.0) { return under_standing(p, g, lit); }
   return over_ground(p, g, lit);
 }
 

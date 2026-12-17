@@ -174,7 +174,7 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d.at, d.cover?.gen.id ?? 0, d.fields)) return refused(BOOK.refused.data);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
-  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
+  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, holds: st.land ? st.land.tiles.holds(plateGround(st.grid, d.at)) : null, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
   if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windOf(d.land) ?? null });
   d.rows += count;

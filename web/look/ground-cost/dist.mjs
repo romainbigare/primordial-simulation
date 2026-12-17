@@ -11,22 +11,26 @@ export const places = () => JSON.parse(text('places.json'));
 export const partNames = () => ['rivers', 'gullies', 'herbs', 'crowns', 'detail', 'things', 'fire', 'rock', 'water', 'ice', 'colour'];
 
 /** Copy `dist` (the page's folder) to `out` and write its index.html with the bench: `variants` (the JSON of variants.mjs). */
-export function assemble(dist, out, variants, statics, { lift = false } = {}) {
+export function assemble(dist, out, variants, statics, { lift = false, extra = [] } = {}) {
   mkdirSync(out, { recursive: true });
   cpSync(dist, out, { recursive: true });
   let html = readFileSync(join(dist, 'index.html'), 'utf8');
   const at = html.lastIndexOf(SCRIPT_END);
   if (at < 0) throw new Error('the page has no script end');
-  const bench = `window.__gcVariants=${JSON.stringify(variants)};\nwindow.__gcPlaces=${JSON.stringify(places())};\nwindow.__gcStatics=${JSON.stringify(statics)};\nwindow.__gcParts=${JSON.stringify(partNames())};\nwindow.__gcTables=${text('report.js').replace(/^\/\/.*\n/gm, '')};\nwindow.__ev=s=>eval(s);\n${text('bench.js')}`;
+  const bench = `window.__gcVariants=${JSON.stringify(variants)};\nwindow.__gcPlaces=${JSON.stringify(places())};\nwindow.__gcStatics=${JSON.stringify(statics)};\nwindow.__gcParts=${JSON.stringify(partNames())};\nwindow.__gcTables=${text('report.js').replace(/^\/\/.*\n/gm, '')};\nwindow.__ev=s=>eval(s);\n${text('bench.js')}\n${extra.map(text).join('\n')}`;
   html = html.slice(0, at) + (lift ? EARLY_LIFT : '') + HOOKS + bench + '\n' + html.slice(at);
   writeFileSync(join(out, 'index.html'), html);
 }
 
 // node web/look/ground-cost/dist.mjs OUT_DIR [VARIANTS_DIR]: the bench page into OUT_DIR from web/dist (built first) and the variants (made by variants.mjs into VARIANTS_DIR, or here).
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { build } = await import('./variants.mjs');
-  const [out, vdir = join(out, '.variants')] = process.argv.slice(2);
-  const { variants, sizes } = build(vdir);
-  assemble(join(HERE, '../../dist'), out, variants, sizes);
+  const [out, second] = process.argv.slice(2);
+  // `parts`: the page with the check of the ground program's variants (parts.js) in place of the part bench's cut programs.
+  if (second === 'parts') assemble(join(HERE, '../../dist'), out, {}, {}, { extra: ['parts.js'] });
+  else {
+    const { build } = await import('./variants.mjs');
+    const { variants, sizes } = build(second ?? join(out, '.variants'));
+    assemble(join(HERE, '../../dist'), out, variants, sizes);
+  }
   console.log(`bench page: ${join(out, 'index.html')}`);
 }

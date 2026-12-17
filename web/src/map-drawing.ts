@@ -1,5 +1,6 @@
 // Drawing the map into a layer of the plates' arrays: the background, and the live map or the map's squares (plate-draw.ts adds the plant cover).
-import { Gpu, Pass, Target, Uniforms, notMade } from './gpu';
+import { Draw, Gpu, Pass, Target, Uniforms, notMade } from './gpu';
+import type { MapLook } from './field-window';
 import { BOOK, timed } from './cost';
 import type { Moment } from './between';
 import { frameOf, openSea } from './field-window';
@@ -7,7 +8,8 @@ import { leastOf } from './land-laws';
 import type { Camera } from './gesture';
 import type { PlateMotion } from './beat';
 import type { MapState } from './map-state';
-import type { Page } from './ground-types';
+import type { Holds, Page } from './ground-types';
+import { groundProgram, type Part } from './ground-parts';
 import type { Rect } from './map-types';
 import type { FieldsOf } from './map-version';
 import { BIND } from './layout';
@@ -19,9 +21,9 @@ import type { CoverRecord } from './textures';
 export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data: Target[]; copies?: PlateMotion['copies'] }
 
 /** How a draw reads the map: the camera (css px a square, the map's corner), the page of ground tiles the live map's ground is read from
- * (`GroundTiles.pageFor`; null where the map has no ground), the moment of the
+ * (`GroundTiles.pageFor`; null where the map has no ground) and what those tiles hold (`GroundTiles.holds`), the moment of the
  * world it is drawn at (a plate's slices all read the one the version gives: its share, its real time and the time its fire stands at), and the fields of the version it is drawn from. */
-export interface Reading { cam: Camera; page: Page | null; moment: Moment; cover: CoverRecord | null; land: number; fields: FieldsOf | null }
+export interface Reading { cam: Camera; page: Page | null; holds: Holds | null; moment: Moment; cover: CoverRecord | null; land: number; fields: FieldsOf | null }
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
  * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). The live map
@@ -46,12 +48,13 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
     if (made) xs.forEach((_, c) => {
       const x0 = Math.max(edge(c), 0), x1 = Math.min(edge(c + 1), size[0]), y0 = Math.max(oy * k, 0), y1 = Math.min((oy + h * s) * k, size[1]);
       if (x1 <= x0 || y1 <= y0) return;
-      // With the marks of fire on the ground (none in a layer's view, or where no fire is known).
+      // With the marks of fire on the ground (none in a layer's view, or where no fire is known), of the animals' trails and of the tools; the program leaves out the parts the ground holds none of (ground-parts.ts).
       const rect = [x0, y0, x1 - x0, y1 - y0], fire = timed(BOOK.landParts.fire, () => ({ ...st.fire?.groundBinds(gpu, look, moment), ...st.trails?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share), ...st.blows?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share) }));
       const binds = { ...lands[c]!, ...under, ...fire };
+      const needs: Part[] = [...(reading.holds ? st.land!.partsOf(reading.holds) : []), ...(marksIn(st, look, fire) ? ['marks' as const] : [])];
       p.end();
       const q = gpu.pass([into, ...data], undefined, part);
-      q.draw('land', { rect, least, binds }, false);
+      q.draw(groundProgram(gpu, needs), { rect, least, binds }, false);
       q.end();
       p = gpu.pass(into, undefined, part);
       if (target.copies && !target.copies.some(o => o.rect.join() === rect.join())) target.copies.push({ rect, frame: frames[c] });
@@ -69,4 +72,10 @@ function drawBackdrop(st: MapState, cam: Camera, p: Pass, xs: number[], k: numbe
   const y0 = Math.min(Math.max(map[1], 0), H), y1 = Math.min(Math.max(map[3], y0), H);
   const rects = covered ? [[0, 0, W, y0], [0, y1, W, H - y1], [0, y0, x0, y1 - y0], [x1, y0, W - x1, y1 - y0]] : [[0, 0, W, H]];
   for (const rect of rects) if (rect[2] > 0 && rect[3] > 0) p.draw('backdrop', { rect, binds: { [BIND.backdrop]: backdrop.buffer } }, false);
+}
+
+/** Whether a draw's ground holds marks (ground-parts.ts `Part`): fire is known to the page in this view, or the bindings of the trails (BIND.trails) or of the tools' marks (BIND.blows) hold a segment: the count the shader reads (lib/trail.wgsl, lib/blows.wgsl) is the first number of each. */
+function marksIn(st: MapState, look: MapLook, binds: Draw['binds']): boolean {
+  const count = (bind: number) => binds[bind] instanceof ArrayBuffer && new Float32Array(binds[bind] as ArrayBuffer, 0, 1)[0] > 0;
+  return (st.fire?.holdsGround(look) ?? false) || count(BIND.trails) || count(BIND.blows);
 }

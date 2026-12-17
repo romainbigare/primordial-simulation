@@ -10,8 +10,8 @@ import { BIND } from './layout';
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
 type Bind = { uniform: [number, number] } | { texture: [number, number]; sampler: [number, number] | null };
-/** A program as web/shade writes it: its GLSL stages and the GLSL names of its bindings. */
-export interface Program { vertex: string; fragment: string; binds: Record<string, Bind> }
+/** A program as web/shade writes it: its GLSL stages and the GLSL names of its bindings, the program it is a variant of (its own name where it is none) and the parts it leaves out (web/shaders/land.wgsl `variant`). */
+export interface Program { vertex: string; fragment: string; binds: Record<string, Bind>; of: string; without: string[] }
 /** The page's programs (web/shaders/<name>.wgsl), by name. */
 declare const SHADERS: Record<string, Program>;
 export function programs(): Record<string, Program> { return SHADERS; }

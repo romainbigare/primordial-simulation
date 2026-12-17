@@ -42,6 +42,8 @@ export class LandFlows {
   private floods: Texture | null = null;
   private flowsData: Uint16Array | null = null;
   private floodData: Uint16Array | null = null;
+  /** Whether the flood's texture holds anything (in either of its frames): a depth stood, a wrack or a mark. */
+  flooded = false;
   private flowsDue = true;
   private floodDue = true;
   private plumesDue = false;
@@ -182,6 +184,7 @@ export class LandFlows {
     for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
     for (const k of this.courseMarked.filter(k => k < n)) out[4 * k + 3] = half(1);
     if (was?.length !== out.length) out.copyWithin(4 * n, 0, 4 * n);
+    this.flooded = out.some(v => v !== 0);
     return out;
   }
 

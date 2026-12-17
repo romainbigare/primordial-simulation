@@ -4,6 +4,12 @@
 //! line names (`// uses: a.wgsl b.wgsl`) before it, and the entry points `vs` and `fs` (`vs`: that of `lib/quad.wgsl` unless
 //! the program's own text holds one).
 //!
+//! A program may be made in variants that leave parts out. Its second lines name the parts (`// part NAME: FILES = TWINS`: the
+//! files of `lib/` that hold a part's code, and the files of its neutral twins, the same functions returning what the part
+//! adds nowhere) and the variants (`// variant NAME: PARTS`: the parts it leaves out): the variant is program `<program>_<NAME>`,
+//! made of the program's text with each left out part's files replaced by its twins. Each program is written with the parts it
+//! leaves out (`without`) and the program it is a variant of (`of`).
+//!
 //! `ew-shade layout SHADERS_DIR LAYOUT.ts` writes the numbers both languages hold (`layout`).
 //!
 //! `ew-shade SHADERS_DIR OUT.json` writes, for each program: its GLSL vertex and fragment shaders (each with only what its entry
@@ -29,17 +35,63 @@ const QUAD: &str = "quad.wgsl";
 const VERTEX: &str = "@vertex";
 /// The file of `lib/` that holds the numbers the page's two languages share (`layout`): put before the files a program uses.
 const LAYOUT: &str = "layout.wgsl";
+/// The lines that name a program's parts (`// part NAME: FILES = TWINS`) and its variants (`// variant NAME: PARTS`).
+const PART: &str = "// part ";
+const VARIANT: &str = "// variant ";
 
-/// The program in `dir` named `name`: its own text with the files of `lib/` it uses before it. Its first line must name
-/// them (`USES`), and no other line may.
-fn source(dir: &Path, name: &str) -> Result<String, String> {
+/// A part of a program: the files of `lib/` that hold its code and the files of its neutral twins.
+struct Part {
+    name: String,
+    files: Vec<String>,
+    twins: Vec<String>,
+}
+
+/// A variant of a program: its name and the parts it leaves out.
+struct Variant {
+    name: String,
+    without: Vec<String>,
+}
+
+/// The parts and the variants `own` (the text of a program's file) names.
+fn parts_of(name: &str, own: &str) -> Result<(Vec<Part>, Vec<Variant>), String> {
+    let (mut parts, mut variants) = (Vec::new(), Vec::new());
+    for line in own.lines() {
+        if let Some(rest) = line.strip_prefix(PART) {
+            let (head, twins) = rest.split_once('=').ok_or(format!("{name}: \"{PART}{rest}\" has no `=`"))?;
+            let (part, files) = head.split_once(':').ok_or(format!("{name}: \"{PART}{rest}\" has no `:`"))?;
+            let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+            parts.push(Part { name: part.trim().into(), files: words(files), twins: words(twins) });
+        } else if let Some(rest) = line.strip_prefix(VARIANT) {
+            let (variant, left) = rest.split_once(':').ok_or(format!("{name}: \"{VARIANT}{rest}\" has no `:`"))?;
+            variants.push(Variant { name: variant.trim().into(), without: left.split_whitespace().map(String::from).collect() });
+        }
+    }
+    for v in &variants {
+        if let Some(missing) = v.without.iter().find(|w| !parts.iter().any(|p| &p.name == *w)) {
+            return Err(format!("{name}: variant {} leaves out {missing}, which is no part", v.name));
+        }
+    }
+    Ok((parts, variants))
+}
+
+/// The program in `dir` named `name` (the file `<file>.wgsl`) with the parts `without` left out: its own text with the files of
+/// `lib/` it uses before it, each left out part's files replaced by its twins. Its first line must name the files (`USES`), and no
+/// other line may.
+fn source(dir: &Path, file: &str, without: &[String]) -> Result<String, String> {
+    let name = file;
     let own = fs::read_to_string(dir.join(format!("{name}.wgsl"))).map_err(|e| format!("{name}: {e}"))?;
     let uses = own.lines().next().and_then(|l| l.strip_prefix(USES)).ok_or(format!("{name}: its first line is not \"{USES}\""))?;
     if own.lines().skip(1).any(|l| l.starts_with(USES)) {
         return Err(format!("{name}: \"{USES}\" past its first line"));
     }
+    let (parts, _) = parts_of(name, &own)?;
+    let mut files: Vec<String> = uses.split_whitespace().map(String::from).collect();
+    for part in parts.iter().filter(|p| without.contains(&p.name)) {
+        files.retain(|f| !part.files.contains(f));
+        files.extend(part.twins.iter().cloned());
+    }
     let mut text = String::new();
-    for lib in std::iter::once(LAYOUT).chain(uses.split_whitespace()) {
+    for lib in std::iter::once(LAYOUT).chain(files.iter().map(String::as_str)) {
         text += &fs::read_to_string(dir.join("lib").join(lib)).map_err(|e| format!("{name}: {lib}: {e}"))?;
         text.push('\n');
     }
@@ -128,8 +180,9 @@ fn reachable(module: &Module, entry: &str) -> Result<(Module, naga::valid::Modul
 }
 
 /// Program `name` in `dir`, checked and translated.
-fn program(dir: &Path, name: &str) -> Result<Value, String> {
-    let wgsl = source(dir, name)?;
+fn program(dir: &Path, entry: &Entry) -> Result<Value, String> {
+    let name = entry.name.as_str();
+    let wgsl = source(dir, &entry.file, &entry.without)?;
     let module = naga::front::wgsl::parse_str(&wgsl).map_err(|e| e.emit_to_string_with_path(&wgsl, &format!("{name}.wgsl")))?;
     Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
@@ -140,25 +193,40 @@ fn program(dir: &Path, name: &str) -> Result<Value, String> {
     let (fs, fs_info) = reachable(&module, "fs").map_err(|e| format!("{name}: {e}"))?;
     let fragment = glsl_of(&fs, &fs_info, ShaderStage::Fragment, "fs", &mut binds).map_err(|e| format!("{name}: {e}"))?;
     let targets = targets_of(&module).map_err(|e| format!("{name}: {e}"))?;
-    Ok(json!({ "vertex": vertex, "fragment": fragment, "binds": binds, "targets": targets }))
+    Ok(json!({ "vertex": vertex, "fragment": fragment, "binds": binds, "targets": targets, "of": entry.file, "without": entry.without }))
 }
 
-/// The names of the programs in `dir`, in order: its files `<name>.wgsl`.
-fn program_names(dir: &Path) -> Result<Vec<String>, String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
+/// A program the page asks for by `name`: made of the file `file`, with the parts `without` left out.
+struct Entry {
+    name: String,
+    file: String,
+    without: Vec<String>,
+}
+
+/// The programs in `dir`, in order: each file `<name>.wgsl` as the program `<name>`, then the variants it names as `<name>_<variant>`.
+fn program_names(dir: &Path) -> Result<Vec<Entry>, String> {
+    let mut files: Vec<String> = fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .filter_map(|e| e.ok()?.file_name().to_str()?.strip_suffix(".wgsl").map(String::from))
         .collect();
-    names.sort();
-    Ok(names)
+    files.sort();
+    let mut all = Vec::new();
+    for file in files {
+        let own = fs::read_to_string(dir.join(format!("{file}.wgsl"))).map_err(|e| format!("{file}: {e}"))?;
+        let (_, variants) = parts_of(&file, &own)?;
+        all.push(Entry { name: file.clone(), file: file.clone(), without: Vec::new() });
+        all.extend(variants.into_iter().map(|v| Entry { name: format!("{file}_{}", v.name), file: file.clone(), without: v.without }));
+    }
+    Ok(all)
 }
 
 /// The names of the global variables of every program in `dir` that have a binding, each with its binding number
 /// (the page binds by this number alone: group 0). The same name must hold the same number in every program.
 fn bindings(dir: &Path) -> Result<BTreeMap<String, u32>, String> {
     let mut found: BTreeMap<String, u32> = BTreeMap::new();
-    for name in program_names(dir)? {
-        let wgsl = source(dir, &name)?;
+    for entry in program_names(dir)? {
+        let name = entry.name;
+        let wgsl = source(dir, &entry.file, &entry.without)?;
         let module = naga::front::wgsl::parse_str(&wgsl).map_err(|e| e.emit_to_string_with_path(&wgsl, &format!("{name}.wgsl")))?;
         for (_, global) in module.global_variables.iter() {
             let (Some(var), Some(b)) = (global.name.as_ref(), global.binding.as_ref()) else { continue };
@@ -179,7 +247,7 @@ const UNIFORM_SLOTS_MOST: usize = 24;
 /// `UNIFORM_SLOTS_MOST`.
 fn programs(dir: &Path) -> Result<Map<String, Value>, String> {
     let all: Map<String, Value> =
-        program_names(dir)?.into_iter().map(|name| Ok((name.clone(), program(dir, &name)?))).collect::<Result<_, String>>()?;
+        program_names(dir)?.into_iter().map(|entry| Ok((entry.name.clone(), program(dir, &entry)?))).collect::<Result<_, String>>()?;
     let uniforms: std::collections::BTreeSet<i64> =
         all.values().filter_map(|p| p["binds"].as_object()).flat_map(|b| b.values().filter_map(|v| v["uniform"][1].as_i64())).collect();
     if uniforms.len() > UNIFORM_SLOTS_MOST {
@@ -246,10 +314,45 @@ mod tests {
         // The live map writes its colour, the two words of water motion and the plate's snow at once.
         assert_eq!(all["land"]["targets"], json!(4));
         assert_eq!(all["still"]["targets"], json!(1));
+        // The ground program's variants draw the same targets and read bindings the whole program reads.
+        assert_eq!(all["land_dry"]["targets"], all["land"]["targets"]);
+        assert_eq!(all["land_dry"]["of"], json!("land"));
+        let whole = &all["land"]["binds"];
+        assert!(all["land_dry"]["binds"].as_object().unwrap().keys().all(|k| whole.get(k).is_some()));
         for (name, p) in &all {
             for stage in ["vertex", "fragment"] {
                 assert!(p[stage].as_str().is_some_and(|g| g.starts_with("#version 300 es")), "{name} {stage}");
             }
         }
+    }
+
+    /// The names of the functions `text` defines at the top of a line.
+    fn functions(text: &str) -> std::collections::BTreeSet<String> {
+        text.lines().filter_map(|l| l.strip_prefix("fn ")).filter_map(|l| l.split('(').next()).map(String::from).collect()
+    }
+
+    /// A part's twins define only functions the part's files define (a twin returns what the part adds nowhere: no function of its own), and a variant leaves out parts the program names.
+    #[test]
+    fn a_twin_defines_what_its_part_defines() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../shaders");
+        let mut seen = 0;
+        for entry in program_names(&dir).unwrap_or_else(|e| panic!("{e}")) {
+            let own = fs::read_to_string(dir.join(format!("{}.wgsl", entry.file))).unwrap();
+            let (parts, _) = parts_of(&entry.file, &own).unwrap_or_else(|e| panic!("{e}"));
+            for part in &parts {
+                let read =
+                    |files: &[String]| files.iter().map(|f| fs::read_to_string(dir.join("lib").join(f)).unwrap()).collect::<String>();
+                let (real, twin) = (functions(&read(&part.files)), functions(&read(&part.twins)));
+                assert!(
+                    twin.is_subset(&real),
+                    "{}: part {}: twin functions {:?} are not the part's",
+                    entry.file,
+                    part.name,
+                    twin.difference(&real).collect::<Vec<_>>()
+                );
+                seen += 1;
+            }
+        }
+        assert!(seen > 0);
     }
 }

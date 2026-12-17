@@ -4,15 +4,18 @@ import { unhalf } from './canopy';
 import { GroundPoint, Kept, Lie, MapOf, PLANE_A, PLANE_B, TileMeta, keyOf, squaresOf } from './ground-types';
 
 /** The height, wetness index and pond of each texel of the tile `data` (the first plane's first three numbers, the second
- * plane's second). */
+ * plane's second), and whether any texel names a channel's sample (the second plane's first number, above 0 as lib/land_tile.wgsl `sample_of` reads it) or lies in a pond. */
 export function lieOf(meta: TileMeta, data: Uint16Array): Lie {
   const n = (meta.size + 2 * meta.gutter) ** 2, h = new Float32Array(n), twi = new Uint16Array(n), pond = new Int16Array(n);
+  const holds = { channel: false, pond: false };
   for (let t = 0; t < n; t++) {
     h[t] = unhalf(data[PLANE_A * t]) + unhalf(data[PLANE_A * t + 1]);
     twi[t] = data[PLANE_A * t + 2];
     pond[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t + 1]) + 0.5) - 1;
+    if (pond[t] >= 0) holds.pond = true;
+    if (Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t]) + 0.5) > 0) holds.channel = true;
   }
-  return { h, twi, pond };
+  return { h, twi, pond, holds };
 }
 
 export class GroundReader {

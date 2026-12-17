@@ -44,19 +44,35 @@ window.__gc = (() => {
     return out.sort((a, b) => a.d - b.d).slice(0, n);
   }
 
-  /** The spare targets the ground is drawn into: a colour layer and the two of the water's numbers. */
+  /** The spare targets the ground is drawn into: a colour layer, the two of the water's numbers and the snow's (as the plates' arrays hold them). */
   let spare = null;
-  const targets = () => spare ??= ['bench colour', 'bench water a', 'bench water b'].map(l => s_gpu().texture(l, PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', 1, 1, true));
+  const targets = () => spare ??= [['bench colour', 'rgba8unorm'], ['bench water a', 'rgba8unorm'], ['bench water b', 'rgba8unorm'], ['bench snow', 'rg8unorm']].map(([l, f]) => s_gpu().texture(l, PLATE_SIDE, PLATE_SIDE, f, 1, 1, true));
   const s_gpu = () => st().gpu;
+
+  /** The ground program every draw of the ground is made with (null: the page's own choice, ground-parts.ts `groundProgram`), and the names the page chose, in order. */
+  let forced = null;
+  const drawn = [];
+  let wrapped = false;
+  function wrapPass() {
+    if (wrapped) return;
+    wrapped = true;
+    const gpu = s_gpu(), pass = gpu.pass.bind(gpu);
+    gpu.pass = (...args) => {
+      const q = pass(...args), draw = q.draw;
+      q.draw = (name, d, blend) => { if (name.startsWith('land')) drawn.push(name); return draw(forced && name.startsWith('land') ? forced : name, d, blend); };
+      return q;
+    };
+  }
+  const force = name => { wrapPass(); forced = name; };
 
   /** Draw the ground of plate `p` (the page's `drawPlate` ground step, over all its rows) into the spare targets. */
   function drawGround(p) {
-    const s = st(), g = s.grid, gpu = s.gpu, [c, a, b] = targets(), dpr = s.drawnDpr();
+    const s = st(), g = s.grid, gpu = s.gpu, [c, a, b, snow] = targets(), dpr = s.drawnDpr();
     const { cam, k } = plateCamera(g, p.at, dpr), version = s.versions.of(p.version) ?? s.versions.shown;
     const cover = s.land && s.layer ? s.layer.record(version.cover, cam.s, k) : null, xs = copiesAt(s, cam, k);
     const page = s.land.tiles.pageFor(plateGround(g, p.at)[0].depth, plateRect(g, p.at));
-    const into = c, data = [a, b];
-    drawMap(s, gpu, { into, clear: [...openSea(), 1], clip: [0, 0, PLATE_SIDE, PLATE_SIDE], data, copies: [] }, xs, k, k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...cam, ox: xs[0] }, page, moment: momentOf(version), cover, land: version.land, fields: version.fields }).end();
+    const into = c, data = [a, b, snow];
+    drawMap(s, gpu, { into, clear: [...openSea(), 1], clip: [0, 0, PLATE_SIDE, PLATE_SIDE], data, copies: [] }, xs, k, k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...cam, ox: xs[0] }, page, holds: s.land.tiles.holds(plateGround(g, p.at)), moment: momentOf(version), cover, land: version.land, fields: version.fields }).end();
     return into;
   }
 
@@ -102,6 +118,7 @@ window.__gc = (() => {
     if (!at) throw new Error(`no places for the world of year ${year}`);
     log(`ground cost: world year ${year.toFixed(2)}, ${o.n} plates a set, ${o.repeats} repeats, renderer ${s_gpu().back.about()}, dpr ${st().drawnDpr()}, screen ${window.screen.width}x${window.screen.height}`);
     makeVariants();
+    force('land');
     for (const place of at.places) {
       if (o.places && !o.places.includes(place.name)) continue;
       for (const [sizeName, target] of SIZES) {
@@ -132,5 +149,5 @@ window.__gc = (() => {
     return RESULT;
   }
 
-  return { run, log: LOG, result: RESULT, view, platesAt, depthOf, SIZES, drawGround, once, makeVariants, select, hidden, sleep };
+  return { run, log: LOG, result: RESULT, force, drawn, targets, view, platesAt, depthOf, SIZES, drawGround, once, makeVariants, select, hidden, sleep };
 })();
