@@ -35,6 +35,18 @@ fn line_of(q: f32, e: f32) -> f32 {
 }
 // The half width of the widest line drawn where a pixel takes `e` m, m.
 fn line_most(e: f32) -> f32 { return 0.5 * land.line.x * land.line.z * e * land.samples.w; }
+
+// The farthest from its line a channel of discharge `q` marks the ground, seen at `e` m a pixel over a tile of `texel` m texels, m: past it
+// the channel is none (`land_bed`: its bed, water, strip, stones and banks are those of a point with no channel), so the page draws a plate
+// whose tiles all lie farther from every channel without the channels' code (web/src/land-laws.ts `riversReach` says the same). The bed
+// is at most 3.05 half widths of the law (`banks_of`) wide (flared by `MOUTH_FLARE` and `MOUTH_OPENS` at a mouth, varied by `BED_VARY`);
+// what reads it reaches at most: its edge `BED_OUT.x` beds, its stones `STONES_OUT` beds, its riparian strip `RIPARIAN_LAWS` laws
+// (varied by `RIPARIAN_VARY`) or the drawn line's width and `RIPARIAN_PX` pixels, its damp margin two beds (the water and the middle off
+// its line), a margin of `DAMP_EDGE_M` m and `DAMP_EDGE_SHARE` of the water, `DAMP_RAG` more, and a pixel, and its banks one fade of
+// `BANK_FADE_M` or a texel. The most of them is `RIVERS_REACH_BANKS` half widths; the line, the pixels, the fade and the texel add.
+fn rivers_reach(q: f32, e: f32, texel: f32) -> f32 {
+  return RIVERS_REACH_BANKS * banks_of(q) + 2.0 * line_most(e) + 3.0 * e + RIVERS_REACH_M + texel;
+}
 // A channel's bed, its ragged edge and its banks lie within `BED_OUT.x` of its bed's half widths and `BED_OUT.y` m of
 // its line.
 const BED_OUT = vec2f(2.0, 1.0);

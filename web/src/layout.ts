@@ -77,6 +77,10 @@ export const SURFACE_M = 1.8;
 export const GRAVITY = 9.81;
 /** The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`). */
 export const ROLL_LONGEST_M = 64.0;
+/** How many half widths of a channel's widest bed (its law's, flared at its mouth and varied along it) its marks on the ground reach at most from its line: its riparian strip and damp margin, its stones and banks (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`). */
+export const RIVERS_REACH_BANKS = 11.0;
+/** The metres the channel's marks reach beyond what its half widths and the pixels give, the banks' fade over the ground (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`). */
+export const RIVERS_REACH_M = 3.0;
 /** The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`). */
 export const ROLL_OCTAVES = 4;
 /** The texels a key takes in the live row table (members.wgsl, sprite-keys.ts). */

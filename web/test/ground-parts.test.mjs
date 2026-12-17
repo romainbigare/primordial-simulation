@@ -38,12 +38,16 @@ test('a plate takes the made variant that leaves out the most parts it does not 
   assert.equal(P.groundProgram(ready('land', 'land_wet'), ['liquid']), 'land');
 });
 
-test('a tile holds a channel where a texel names a sample, and a pond where a texel lies in one', () => {
+test('a tile holds how near a channel line its texels that name a sample lie, and a pond where a texel lies in one', () => {
   const side = 3, n = side * side, data = new Uint16Array((4 + 4 + 2) * n);
-  const set = (t, plane, k, v) => { data[4 * n + 4 * t + k] = half(v); };
-  assert.deepEqual(R.lieOf({ size: 1, gutter: 1 }, data).holds, { channel: false, pond: false });
-  set(4, 'b', 0, 5);
-  assert.deepEqual(R.lieOf({ size: 1, gutter: 1 }, data).holds, { channel: true, pond: false });
-  data.fill(0); set(2, 'b', 1, 1);
-  assert.deepEqual(R.lieOf({ size: 1, gutter: 1 }, data).holds, { channel: false, pond: true });
+  const set = (t, k, v) => { data[4 * n + 4 * t + k] = half(v); };
+  const far = (t, v) => { data[4 * t + 3] = half(v); };
+  assert.deepEqual(R.lieOf({ size: 1, gutter: 1 }, data).holds, { line: Infinity, pond: false });
+  // A texel that names no sample holds no line, whatever distance it stores.
+  far(4, 7);
+  assert.deepEqual(R.lieOf({ size: 1, gutter: 1 }, data).holds, { line: Infinity, pond: false });
+  set(4, 0, 5); set(2, 0, 3); far(2, -12);
+  assert.deepEqual(R.lieOf({ size: 1, gutter: 1 }, data).holds, { line: 7, pond: false });
+  data.fill(0); set(2, 1, 1);
+  assert.deepEqual(R.lieOf({ size: 1, gutter: 1 }, data).holds, { line: Infinity, pond: true });
 });

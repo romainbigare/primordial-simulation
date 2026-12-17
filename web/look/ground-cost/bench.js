@@ -148,5 +148,7 @@ window.__gc = (() => {
     return RESULT;
   }
 
-  return { run, log: LOG, result: RESULT, force, drawn, targets, view, platesAt, depthOf, SIZES, drawGround, once, makeVariants, select, hidden, sleep };
+  /** The metres a pixel of plate `p` takes (map-drawing.ts `mpp`). */
+  const mppOf = p => { const s = st(), { cam, k } = plateCamera(s.grid, p.at, s.drawnDpr()); return s.cellM / (cam.s * k); };
+  return { run, mppOf, log: LOG, result: RESULT, force, drawn, targets, view, platesAt, depthOf, SIZES, drawGround, once, makeVariants, select, hidden, sleep };
 })();

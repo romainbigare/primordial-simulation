@@ -427,8 +427,9 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
   where the plate holds none of it, so every variant draws the same bytes as the whole program: the choice is the card's
   speed alone. A plate takes, of the programs made, the one that leaves out the most parts it does not hold (a draw that knows nothing of its tiles holds all)
   (`groundProgram`); the whole program is always made first and is always a valid choice. What a plate holds comes from
-  data the page already has, never a copy of a field: the channels and the ponds from the tiles it reads (`Holds`, worked out once
-  when a tile comes: `lieOf`), a flood from the flood's texture (`LandFlows.flooded`). A part joins when its test is
+  data the page already has, never a copy of a field: the channels from how near the tiles it reads lie to a channel's line against the channel's reach
+  (`rivers_reach`, `riversReach`: past it the program draws the channel as none, so the part is neutral there), the ponds from the
+  tiles (`Holds`, worked out once when a tile comes: `lieOf`), a flood from the flood's texture (`LandFlows.flooded`). A part joins when its test is
   exact (the shader's own input) and its twin is neutral wherever the test is false.
 - The page hands the card fields, not pictures: the ground's tiles (height, wetness index, nearest channel), the
   cells' table, the cover's kinds and plants. The card applies the laws inside a cell at each pixel and turns them

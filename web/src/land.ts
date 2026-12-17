@@ -20,7 +20,7 @@ import { Felling } from './flood-felling';
 import type { CourseFrame } from './flood-course';
 import { BIND, ROLL_LONGEST_M, ROLL_OCTAVES, TABLE_PLANE } from './layout';
 import { Generations } from './generations';
-import type { Laws, SamplesOf } from './land-laws';
+import { riversReach, type Laws, type SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
 import { LandRock } from './land-rock';
@@ -207,11 +207,11 @@ export class Land {
     return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], g.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
   }
 
-  /** The parts of the ground program (ground-parts.ts) a draw of ground that holds `holds` (`GroundTiles.holds`; null: nothing is known, so all) needs: the channels where a tile names one, the liquid
+  /** The parts of the ground program (ground-parts.ts) a draw of ground that holds `holds` (`GroundTiles.holds`; null: nothing is known, so all) needs: the channels where a tile lies within a channel's reach of its line at the draw's `e` m a pixel (`riversReach`), the liquid
    * where a tile holds a pond or the flood's texture (which the draw has just been given, `lawBinds`) holds anything. */
-  partsOf(holds: Holds | null): Part[] {
+  partsOf(holds: Holds | null, e: number): Part[] {
     if (!holds) return [...PARTS];
-    return [...(holds.channel ? ['rivers' as const] : []), ...(holds.pond || this.flows.flooded ? ['liquid' as const] : [])];
+    return [...(holds.line <= riversReach(this.laws, this.drawn, this.flows.dischargeMost, e) ? ['rivers' as const] : []), ...(holds.pond || this.flows.flooded ? ['liquid' as const] : [])];
   }
 
   /** The wind of generation `gen` (null: none alive, or the world holds none): a plate of a version keeps the wind of the version beside its moving water (beat.ts `Motion.wind`), whenever it is drawn. */

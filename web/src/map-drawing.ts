@@ -49,7 +49,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       // With the marks of fire on the ground (none in a layer's view, or where no fire is known), of the animals' trails and of the tools; the program leaves out the parts the ground holds none of (ground-parts.ts).
       const rect = [x0, y0, x1 - x0, y1 - y0], fire = timed(BOOK.landParts.fire, () => ({ ...st.fire?.groundBinds(gpu, look, moment), ...st.trails?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share), ...st.blows?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share) }));
       const binds = { ...lands[c]!, ...under, ...fire };
-      const needs = st.land!.partsOf(reading.holds);
+      const needs = st.land!.partsOf(reading.holds, mpp);
       p.end();
       const q = gpu.pass([into, ...data], undefined, part);
       q.draw(groundProgram(gpu, needs), { rect, least: seen, binds }, false);

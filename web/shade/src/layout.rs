@@ -13,8 +13,10 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 75] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 77] = [
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
+    ("RIVERS_REACH_BANKS", "How many half widths of a channel's widest bed (its law's, flared at its mouth and varied along it) its marks on the ground reach at most from its line: its riparian strip and damp margin, its stones and banks (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`).", Number::Real(11.0)),
+    ("RIVERS_REACH_M", "The metres the channel's marks reach beyond what its half widths and the pixels give, the banks' fade over the ground (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`).", Number::Real(3.0)),
     ("ROLL_OCTAVES", "The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Whole(4)),
     ("KEY_TEXELS", "The texels a key takes in the live row table (members.wgsl, sprite-keys.ts).", Number::Whole(5)),
     ("GRAZE_CYCLES", "The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`).", Number::Whole(128)),

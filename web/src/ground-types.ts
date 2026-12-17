@@ -67,8 +67,9 @@ export interface Kept { depth: number; x: number; y: number; layer: number; aske
  * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). The wetness index stays as the half the tile holds it as (`unhalf`
  * reads it), so a tile's copy takes 8 bytes a texel, not 12. */
 export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array; holds: Holds }
-/** What a tile holds that the ground program draws a part for (ground-parts.ts): a texel that names a channel's sample (lib/land_tile.wgsl `sample_of`) and a texel in a pond. */
-export interface Holds { channel: boolean; pond: boolean }
+/** What tiles hold that the ground program draws a part for (ground-parts.ts): `line`, m, how near a channel's line a point of them lies at least (of a tile, its texels' least distance from the centre of a texel that names a channel's sample, lib/land_tile.wgsl `sample_of`,
+ * to its line; `Infinity`: none names one; of tiles, less a texel's reach more, `GroundTiles.holds`), and whether a texel is in a pond. */
+export interface Holds { line: number; pond: boolean }
 /** What the walk reads of a tile of its own depth (`navTile`), a texel each, without the gutter: the ground's height, m, the
  * signed distance to its channel's line, m (`NO_CHANNEL_M` where none reaches), that channel's sample as the tile names it
  * (its step from the texel's own: view/src/ground/channels.rs `code`; 0: none) and the pond the texel lies in (-1: none);

@@ -49,7 +49,7 @@ fn land_water(at: vec2f, e: f32, cs: Corners, lg: LandGround, lc: LandChannel) -
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   let flood_rim = flood_rise(length(lg.tiled.slope), e);
   let mouth = through_band(lg.g, e);
-  let ch = land_bed(lg.g, lc, mouth);
+  let ch = land_bed(lg.g, lc, mouth, e);
   let st = state_on(at, lg.g, cs, depth_in(lg.g, ch), vec3f(fine.drift.x, lg.tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold), sheet);
   let surface = blended(SURFACE, cs);
   let left = sheet_left(at);

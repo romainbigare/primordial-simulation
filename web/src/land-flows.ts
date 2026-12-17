@@ -42,6 +42,8 @@ export class LandFlows {
   private floods: Texture | null = null;
   private flowsData: Uint16Array | null = null;
   private floodData: Uint16Array | null = null;
+  /** The most any sample's discharge is in either frame of the flows, m³/s: no channel carries more (`riversReach`). */
+  dischargeMost = 0;
   /** Whether the flood's texture holds anything (in either of its frames): a depth stood, a wrack or a mark. */
   flooded = false;
   private flowsDue = true;
@@ -199,6 +201,8 @@ export class LandFlows {
     layPlumes(out, this.plumes, this.discharge, s, this.sampleM, this.plumed);
     this.layChannels(out);
     if (first) out.copyWithin(4 * n, 0, 4 * n);
+    this.dischargeMost = 0;
+    for (let k = 0; k < 2 * n; k++) this.dischargeMost = Math.max(this.dischargeMost, unhalf(out[4 * k]));
     return out;
   }
 

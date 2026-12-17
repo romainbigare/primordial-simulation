@@ -141,13 +141,14 @@ export class GroundTiles {
     return this.made(p) && !this.uploads.waits(k!.layer);
   }
 
-  /** What the tiles `tiles` hold between them (`Holds`): a tile not kept holds all (a point no tile holds is read from the coarsest). */
+  /** What the tiles `tiles` hold between them (`Holds`): a tile not kept holds all (a point no tile holds is read from the coarsest). A point a tile reads lies in the texel
+   * nearest it, so up to a texel's diagonal from that texel's centre, and the draw's reach of a channel adds a texel (lib/river_spots.wgsl `rivers_reach`): `line` is less two texels. */
   holds(tiles: PlateAt[]): Holds {
-    const all: Holds = { channel: false, pond: false };
+    const all: Holds = { line: Infinity, pond: false };
     for (const t of tiles) {
-      const h = this.kept.get(keyOf(t.depth, t.x, t.y))?.lie.holds ?? { channel: true, pond: true };
-      all.channel ||= h.channel;
-      all.pond ||= h.pond;
+      const h = this.kept.get(keyOf(t.depth, t.x, t.y))?.lie.holds;
+      all.line = Math.min(all.line, h ? h.line - 2 * this.map.cell_m / 2 ** (t.depth - this.map.square_depth) : -Infinity);
+      all.pond ||= h ? h.pond : true;
     }
     return all;
   }

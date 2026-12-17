@@ -45,9 +45,12 @@ fn other_of(at: vec2f) -> vec4f {
   return sum / weight;
 }
 
-// The channel's bed through a point of ground `g`, of the discharge and banks `lc` says, `mouth` of the way through the band
-// of shallows of the liquid it runs into (rock_channel.wgsl `channel_of`).
-fn land_bed(g: Tiled, lc: LandChannel, mouth: f32) -> Channel { return channel_of(g, lc.q, lc.banks, mouth); }
+// The channel's bed through a point of ground `g` seen at `e` m a pixel, of the discharge and banks `lc` says, `mouth` of the way through
+// the band of shallows of the liquid it runs into (rock_channel.wgsl `channel_of`); none past the channel's reach (river_spots.wgsl `rivers_reach`).
+fn land_bed(g: Tiled, lc: LandChannel, mouth: f32, e: f32) -> Channel {
+  if (g.d > rivers_reach(lc.q, e, g.texel)) { return Channel(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0); }
+  return channel_of(g, lc.q, lc.banks, mouth);
+}
 
 fn land_channel(at: vec2f, e: f32, lg: LandGround) -> LandChannel {
   // Its channel: what runs through it and the largest stone it moves, each grown evenly along it (rock.wgsl

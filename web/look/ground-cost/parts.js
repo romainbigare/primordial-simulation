@@ -47,7 +47,7 @@ window.__gp = (() => {
 
   /** The table of one run: for each place and size, how many plates need each set of parts, the plates the check ran on (those that need none of the parts the variant leaves out), the largest real difference and how many bytes differ really, and the ms a plate by program. */
   const table = rows => ['| place | size | texel m | plates | needs (plates) | variant | checked | real diff max | real diff bytes | moving bytes | ms by program |', '|---|---|---:|---:|---|---|---:|---:|---:|---:|---|',
-    ...rows.flatMap(r => r.alts.map(a => `| ${r.place} | ${r.size} | ${r.texel_m.toFixed(3)} | ${r.plates} | ${Object.entries(r.needs).map(([k, v]) => `${k} ${v}`).join(', ')} | ${a.name} | ${a.checked} | ${a.max} | ${a.count} | ${a.moving} | ${Object.entries(r.ms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')} |`))].join('\n');
+    ...rows.flatMap(r => r.alts.map(a => `| ${r.place} | ${r.size} | ${r.texel_m.toFixed(3)} | ${r.plates} | ${Object.entries(r.needs).map(([k, v]) => `${k} ${v}`).join(', ')} | ${a.label} | ${a.checked} | ${a.max} | ${a.count} | ${a.moving} | ${Object.entries(r.ms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')} |`))].join('\n');
 
   /** `opts`: n plates, repeats, places and sizes (names), `time` (false: no timing), `alts` (the variants every plate is drawn with and checked against the whole program, names; default the one the page chooses), `spots` (places of our own: [{ name, x, y }], squares, in place of places.json's). */
   async function run(opts) {
@@ -66,20 +66,19 @@ window.__gp = (() => {
         if (!list.length) { log(`${place.name} ${sizeName}: no plate`); continue; }
         const row = { place: place.name, size: sizeName, depth, texel_m: texelM(g, depth), plates: list.length, needs: {}, alts: [], ms: {}, tiles: [] };
         const names = o.alts ?? [null];
-        const stat = names.map(name => ({ name, checked: 0, max: 0, count: 0, moving: 0 }));
+        const stat = names.map(name => ({ name, label: name ?? 'chosen', checked: 0, max: 0, count: 0, moving: 0 }));
         for (const p of list) {
-          const needs = st().land.partsOf(st().land.tiles.holds(plateGround(g, p.at)));
+          const needs = st().land.partsOf(st().land.tiles.holds(plateGround(g, p.at)), gc.mppOf(p));
           row.needs[nameOf(needs)] = (row.needs[nameOf(needs)] ?? 0) + 1;
           row.tiles.push({ at: p.at, needs, tiles: tilesOf(p) });
           gc.force('land'); gc.drawGround(p); const whole = read();
           for (const a of stat) {
             gc.force(a.name); gc.drawn.length = 0; gc.drawGround(p); const used = gc.drawn[gc.drawn.length - 1], mine = read();
-            a.name ??= used;
             gc.force('land'); gc.drawGround(p); const again = read();
-            const left = programs()[used]?.without ?? [], needed = left.some(x => needs.includes(x));
+            const prog = a.name ?? used, left = programs()[prog]?.without ?? [], needed = left.some(x => needs.includes(x));
             const d = differ(whole, mine, again);
             const real = d.reduce((n, x) => n + x.count, 0), max = d.reduce((m, x) => Math.max(m, x.max), 0), moving = d.reduce((n, x) => n + x.moving, 0);
-            if (!needed) { a.checked++; a.max = Math.max(a.max, max); a.count += real; if (real) { wrong++; log(`DIFFERENT: ${place.name} ${sizeName} plate ${JSON.stringify(p.at)} needs ${nameOf(needs)}, drawn with ${used}: largest ${d.map(x => x.max).join(',')}, bytes ${d.map(x => x.count).join(',')}`); } }
+            if (!needed) { a.checked++; a.max = Math.max(a.max, max); a.count += real; if (real) { wrong++; log(`DIFFERENT: ${place.name} ${sizeName} plate ${JSON.stringify(p.at)} needs ${nameOf(needs)}, drawn with ${prog}: largest ${d.map(x => x.max).join(',')}, bytes ${d.map(x => x.count).join(',')}`); } }
             a.moving += moving;
           }
         }
@@ -91,8 +90,8 @@ window.__gp = (() => {
         gc.force(null);
         row.alts = stat;
         RESULT.push(row);
-        log(`${place.name} ${sizeName} (depth ${depth}, ${row.texel_m.toFixed(3)} m): needs ${JSON.stringify(row.needs)}; ${stat.map(a => `${a.name}: checked ${a.checked}, real diff max ${a.max} bytes ${a.count} (moving ${a.moving})`).join('; ')}; ms ${JSON.stringify(row.ms)}`);
-        log(`  tiles ${JSON.stringify(row.tiles.map(t => t.tiles.map(x => x.kept ? `d${x.depth} pond ${x.pond} ${x.holds.channel ? 'ch' : ''}` : `d${x.depth} gone`)))}`);
+        log(`${place.name} ${sizeName} (depth ${depth}, ${row.texel_m.toFixed(3)} m): needs ${JSON.stringify(row.needs)}; ${stat.map(a => `${a.label}: checked ${a.checked}, real diff max ${a.max} bytes ${a.count} (moving ${a.moving})`).join('; ')}; ms ${JSON.stringify(row.ms)}`);
+        log(`  tiles ${JSON.stringify(row.tiles.map(t => t.tiles.map(x => x.kept ? `d${x.depth} pond ${x.pond} line ${x.holds.line.toFixed(1)}` : `d${x.depth} gone`)))}`);
       }
     }
     window.__gpResult = RESULT;
