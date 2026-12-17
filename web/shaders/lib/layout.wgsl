@@ -173,8 +173,18 @@ const PLATE_CELLS_ACROSS = 256;
 const PLATE_CELL_TEXELS = 8;
 // The texels across one cell of the noise the leaves fall by (shaders/fall_noise.wgsl, plate-compose.ts): the noise is read between them.
 const FALL_NOISE_CELL = 4;
-// The texels across one row of the snow ramp: the colours of snow by its light and of bare crowns by their light (lib/season.wgsl, plate-compose.ts).
+// The texels across the snow ramp: the colours of snow by its light (lib/season.wgsl, plate-compose.ts).
 const SNOW_RAMP = 256;
+// How far the Earth view's style goes, 0 (the physical colours) to 1 (lib/style.wgsl `painted`, season-mix.ts `storedColour`).
+const STYLE = 0.7;
+// The style's saturation at full strength: a colour's departure from its grey this much stronger (lib/style.wgsl `painted`, season-mix.ts `storedColour`).
+const PAINT_SATURATE = 0.35;
+// The style's contrast at full strength: a colour's departure from the middle grey this much stronger (lib/style.wgsl `painted`, season-mix.ts `storedColour`).
+const PAINT_CONTRAST = 0.15;
+// The share of the way to white the style lifts a colour at full strength (lib/style.wgsl `painted`, season-mix.ts `storedColour`).
+const PAINT_LIFT = 0.06;
+// The exposure the screen's colours are encoded at: sunlit flat ground of reflectance `1 / EXPOSURE` is full white (lib/draw.wgsl `srgb`, season-mix.ts `storedColour`).
+const EXPOSURE = 1.0;
 // The field cells across a plate's place in the focus field, a power of two (lib/plate_cells.wgsl, plate-focus.ts).
 const FIELD_SUB = 4;
 // The plates a cell names for its pixels to read, one for each whole depth its levels span: its corners differ by at most `FIELD_SUB` levels, so from the floor of the least to the ceiling of the most are `FIELD_SUB` + 2 (lib/plate_cells.wgsl, plate-focus.ts).
