@@ -39,7 +39,7 @@ window.__gp = (() => {
     return plateGround(st().grid, p.at).map(t => {
       const lie = st().land.tiles.kept.get(keyOf(t.depth, t.x, t.y))?.lie;
       if (!lie) return { depth: t.depth, kept: false };
-      return { depth: t.depth, kept: true, pond: +(lie.pond.reduce((n, v) => n + (v >= 0 ? 1 : 0), 0) / lie.pond.length).toFixed(3), ponds: [...new Set(lie.pond)].filter(v => v >= 0).slice(0, 4), holds: lie.holds };
+      return { depth: t.depth, kept: true, pond: +(lie.pond.reduce((n, v) => n + (v >= 0 ? 1 : 0), 0) / lie.pond.length).toFixed(3), ponds: [...new Set(lie.pond)].filter(v => v >= 0).slice(0, 4), ponded: lie.ponded, named: lie.code.reduce((n, v) => n + (v > 0 ? 1 : 0), 0), nearest: +lie.line.reduce((m, v) => Math.min(m, v), Infinity).toFixed(1) };
     });
   }
   /** The name of a set of parts. */
@@ -68,7 +68,7 @@ window.__gp = (() => {
         const names = o.alts ?? [null];
         const stat = names.map(name => ({ name, label: name ?? 'chosen', checked: 0, max: 0, count: 0, moving: 0 }));
         for (const p of list) {
-          const needs = st().land.partsOf(st().land.tiles.holds(plateGround(g, p.at)), gc.mppOf(p));
+          const needs = st().land.partsOf(groundReads(g, p.at, st().land.tiles.map.cell_m), gc.mppOf(p));
           row.needs[nameOf(needs)] = (row.needs[nameOf(needs)] ?? 0) + 1;
           row.tiles.push({ at: p.at, needs, tiles: tilesOf(p) });
           gc.force('land'); gc.drawGround(p); const whole = read();
@@ -91,7 +91,7 @@ window.__gp = (() => {
         row.alts = stat;
         RESULT.push(row);
         log(`${place.name} ${sizeName} (depth ${depth}, ${row.texel_m.toFixed(3)} m): needs ${JSON.stringify(row.needs)}; ${stat.map(a => `${a.label}: checked ${a.checked}, real diff max ${a.max} bytes ${a.count} (moving ${a.moving})`).join('; ')}; ms ${JSON.stringify(row.ms)}`);
-        log(`  tiles ${JSON.stringify(row.tiles.map(t => t.tiles.map(x => x.kept ? `d${x.depth} pond ${x.pond} line ${x.holds.line.toFixed(1)}` : `d${x.depth} gone`)))}`);
+        log(`  tiles ${JSON.stringify(row.tiles.map(t => t.tiles.map(x => x.kept ? `d${x.depth} pond ${x.pond} named ${x.named}, nearest line ${x.nearest} m` : `d${x.depth} gone`)))}`);
       }
     }
     window.__gpResult = RESULT;

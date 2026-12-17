@@ -3,7 +3,7 @@
 // part is neutral wherever the plate does not hold it, so a variant draws the same bytes as the whole program; the choice is the card's speed alone.
 import { type Gpu, programs } from './gpu';
 
-/** The ground program, whole, and the parts of it a variant may leave out: the channels (a tile names one: `Holds.channel`) and the liquid (a tile holds a pond, or a flood stands: `Holds.pond`, `LandFlows.flooded`). */
+/** The ground program, whole, and the parts of it a variant may leave out: the channels (a point the draw makes may lie within a channel's reach of its line: `GroundTiles.channelNear`) and the liquid (a tile holds a pond, or a flood stands: `GroundTiles.ponded`, `LandFlows.flooded`). */
 export const GROUND = 'land';
 export const PARTS = ['rivers', 'liquid'] as const;
 export type Part = typeof PARTS[number];

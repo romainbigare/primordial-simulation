@@ -81,6 +81,8 @@ export const ROLL_LONGEST_M = 64.0;
 export const RIVERS_REACH_BANKS = 11.0;
 /** The metres the channel's marks reach beyond what its half widths and the pixels give, the banks' fade over the ground (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`). */
 export const RIVERS_REACH_M = 3.0;
+/** The samples down its way a channel's discharge looks along for the most that flows through a lake it crosses (lib/rock_channel.wgsl `discharge_through`; land-flows.ts `dischargeNear`). */
+export const POND_STEPS = 4;
 /** The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`). */
 export const ROLL_OCTAVES = 4;
 /** The texels a key takes in the live row table (members.wgsl, sprite-keys.ts). */

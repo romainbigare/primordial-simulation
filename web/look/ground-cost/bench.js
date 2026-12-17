@@ -72,7 +72,7 @@ window.__gc = (() => {
     const cover = s.land && s.layer ? s.layer.record(version.cover, cam.s, k) : null, xs = copiesAt(s, cam, k);
     const page = s.land.tiles.pageFor(plateGround(g, p.at)[0].depth, plateRect(g, p.at));
     const into = c, data = [a, b, snow];
-    drawMap(s, gpu, { into, clear: [...openSea(), 1], clip: [0, 0, PLATE_SIDE, PLATE_SIDE], data, copies: [] }, xs, k, k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...cam, ox: xs[0] }, page, holds: s.land.tiles.holds(plateGround(g, p.at)), moment: momentOf(version), cover, land: version.land, fields: version.fields }).end();
+    drawMap(s, gpu, { into, clear: [...openSea(), 1], clip: [0, 0, PLATE_SIDE, PLATE_SIDE], data, copies: [] }, xs, k, k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...cam, ox: xs[0] }, page, reads: groundReads(g, p.at, s.land.tiles.map.cell_m), moment: momentOf(version), cover, land: version.land, fields: version.fields }).end();
     return into;
   }
 

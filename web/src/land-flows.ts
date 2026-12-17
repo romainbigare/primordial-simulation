@@ -5,6 +5,7 @@ import { BOOK, timed } from './cost';
 import { Box, Gpu, Texture } from './gpu';
 import type { Preview } from './ground';
 import { half, unhalf } from './canopy';
+import { POND_STEPS } from './layout';
 import { floodSamples, floodSilt, floodSwollen, standingOf } from './flood-state';
 import type { Swollen } from './flood-state';
 import type { CourseFrame } from './flood-course';
@@ -42,8 +43,10 @@ export class LandFlows {
   private floods: Texture | null = null;
   private flowsData: Uint16Array | null = null;
   private floodData: Uint16Array | null = null;
-  /** The most any sample's discharge is in either frame of the flows, m³/s: no channel carries more (`riversReach`). */
+  /** The most any sample's discharge is in either frame of the flows, m³/s: no channel carries more (`riversReach`), and for each sample the most that any sample within `POND_STEPS` + 1 of it carries in either frame
+   * (`dischargeNear`). */
   dischargeMost = 0;
+  private near = new Float32Array(0);
   /** Whether the flood's texture holds anything (in either of its frames): a depth stood, a wrack or a mark. */
   flooded = false;
   private flowsDue = true;
@@ -201,10 +204,30 @@ export class LandFlows {
     layPlumes(out, this.plumes, this.discharge, s, this.sampleM, this.plumed);
     this.layChannels(out);
     if (first) out.copyWithin(4 * n, 0, 4 * n);
-    this.dischargeMost = 0;
-    for (let k = 0; k < 2 * n; k++) this.dischargeMost = Math.max(this.dischargeMost, unhalf(out[4 * k]));
+    this.nearOf(out);
     return out;
   }
+
+  /** `dischargeMost` and each sample's most of the samples about it, made of the flows `out` (both frames). */
+  private nearOf(out: Uint16Array): void {
+    const { across, down } = this.samples, n = across * down, reach = POND_STEPS + 1, own = new Float32Array(n), along = new Float32Array(n);
+    this.dischargeMost = 0;
+    for (let k = 0; k < n; k++) { own[k] = Math.max(unhalf(out[4 * k]), unhalf(out[4 * (n + k)])); this.dischargeMost = Math.max(this.dischargeMost, own[k]); }
+    for (let r = 0; r < down; r++) for (let c = 0; c < across; c++) {
+      let m = 0;
+      for (let x = Math.max(c - reach, 0); x <= Math.min(c + reach, across - 1); x++) m = Math.max(m, own[r * across + x]);
+      along[r * across + c] = m;
+    }
+    this.near = new Float32Array(n);
+    for (let r = 0; r < down; r++) for (let c = 0; c < across; c++) {
+      let m = 0;
+      for (let y = Math.max(r - reach, 0); y <= Math.min(r + reach, down - 1); y++) m = Math.max(m, along[y * across + c]);
+      this.near[r * across + c] = m;
+    }
+  }
+
+  /** The most discharge through any sample within `POND_STEPS` + 1 of sample `k` in either frame, m³/s: what a channel the sample's texels name may carry as the land program reads it (lib/rock_channel.wgsl `discharge_through`, `next_along`). */
+  dischargeNear(k: number): number { return this.near[k] ?? Infinity; }
 
   /** In the flows the GPU reads, the plumes laid anew: the windows the last were laid in cleared, then the new laid
    * (`layPlumes`); the rows of samples [from, to) they span (null: none). */

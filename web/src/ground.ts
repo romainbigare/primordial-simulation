@@ -12,11 +12,13 @@ import { timed } from './cost';
 import { fitting, oldestUnpinned, pinKeys } from './ground-keep';
 import { NavTiles } from './ground-nav';
 import { Pages } from './ground-page';
+import { channelNear } from './ground-near';
+import type { SamplesOf } from './land-laws';
 import { GroundReader, lieOf } from './ground-reads';
 import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
 import { TileTextures, TileUpload } from './ground-upload';
-import { Built, GroundOf, Holds, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
+import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
 
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
@@ -141,16 +143,12 @@ export class GroundTiles {
     return this.made(p) && !this.uploads.waits(k!.layer);
   }
 
-  /** What the tiles `tiles` hold between them (`Holds`): a tile not kept holds all (a point no tile holds is read from the coarsest). A point a tile reads lies in the texel
-   * nearest it, so up to a texel's diagonal from that texel's centre, and the draw's reach of a channel adds a texel (lib/river_spots.wgsl `rivers_reach`): `line` is less two texels. */
-  holds(tiles: PlateAt[]): Holds {
-    const all: Holds = { line: Infinity, pond: false };
-    for (const t of tiles) {
-      const h = this.kept.get(keyOf(t.depth, t.x, t.y))?.lie.holds;
-      all.line = Math.min(all.line, h ? h.line - 2 * this.map.cell_m / 2 ** (t.depth - this.map.square_depth) : -Infinity);
-      all.pond ||= h ? h.pond : true;
-    }
-    return all;
+  /** Whether a texel of the tiles `tiles` lies in a pond (a tile not kept holds all: a point no tile holds is read from the coarsest). */
+  ponded(tiles: PlateAt[]): boolean { return tiles.some(t => this.kept.get(keyOf(t.depth, t.x, t.y))?.lie.ponded ?? true); }
+
+  /** Whether a point of `window` (m from the map's north-west corner) may lie within a channel's reach of its line, of the tiles `tiles` it reads (ground-near.ts). */
+  channelNear(tiles: PlateAt[], window: number[], samples: SamplesOf, most: number, reach: (sample: number) => number): boolean {
+    return channelNear(this.kept, this.meta, this.map, tiles, window, samples, most, reach);
   }
 
   /** How many of the tiles last wanted are not there yet, and how many were wanted. */

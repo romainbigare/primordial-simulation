@@ -26,7 +26,6 @@ fn next_along(s: vec2i, at: vec2f) -> Next {
 // of that and the discharges of the samples down its way, up to `POND_STEPS` of them, so the line from where a lake's
 // drawn water ends to its outlet carries what leaves the lake: the shore drawn lies up to a few samples from the
 // samples' own (view/src/ground/shore.rs `MOUTH_MOST`).
-const POND_STEPS = 4;
 fn discharge_through(s: vec2i) -> f32 {
   var q = discharge_of(s);
   var k = s;

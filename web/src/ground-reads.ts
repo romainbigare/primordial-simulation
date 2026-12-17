@@ -4,18 +4,19 @@ import { unhalf } from './canopy';
 import { GroundPoint, Kept, Lie, MapOf, PLANE_A, PLANE_B, TileMeta, keyOf, squaresOf } from './ground-types';
 
 /** The height, wetness index and pond of each texel of the tile `data` (the first plane's first three numbers, the second
- * plane's second), and how near the line of its channel the centre of a texel that names a channel's sample lies at least (the second plane's first number, above 0 as lib/land_tile.wgsl `sample_of` reads it; the first plane's fourth, the signed distance, m), and whether a texel lies in a pond. */
+ * plane's second), the channel's sample each names (the second plane's first number, above 0 as lib/land_tile.wgsl `sample_of` reads it) and how far its centre lies from that channel's line (the first plane's fourth, the signed distance, m). */
 export function lieOf(meta: TileMeta, data: Uint16Array): Lie {
-  const n = (meta.size + 2 * meta.gutter) ** 2, h = new Float32Array(n), twi = new Uint16Array(n), pond = new Int16Array(n);
-  const holds = { line: Infinity, pond: false };
+  const n = (meta.size + 2 * meta.gutter) ** 2, h = new Float32Array(n), twi = new Uint16Array(n), pond = new Int16Array(n), code = new Uint16Array(n), line = new Float32Array(n).fill(Infinity);
+  let ponded = false;
   for (let t = 0; t < n; t++) {
     h[t] = unhalf(data[PLANE_A * t]) + unhalf(data[PLANE_A * t + 1]);
     twi[t] = data[PLANE_A * t + 2];
     pond[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t + 1]) + 0.5) - 1;
-    if (pond[t] >= 0) holds.pond = true;
-    if (Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t]) + 0.5) > 0) holds.line = Math.min(holds.line, Math.abs(unhalf(data[PLANE_A * t + 3])));
+    if (pond[t] >= 0) ponded = true;
+    code[t] = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t]) + 0.5);
+    if (code[t] > 0) line[t] = Math.abs(unhalf(data[PLANE_A * t + 3]));
   }
-  return { h, twi, pond, holds };
+  return { h, twi, pond, code, line, ponded };
 }
 
 export class GroundReader {

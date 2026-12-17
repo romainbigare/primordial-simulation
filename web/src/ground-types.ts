@@ -64,12 +64,11 @@ export interface Page { depth: number; d0: number; window: [number, number, numb
 export interface Kept { depth: number; x: number; y: number; layer: number; asked: number; gen: number; version: number; lie: Lie }
 /** What the page reads of a tile on the CPU (`groundAt`), a texel each, the tile's gutter included: the ground's height, m
  * (the tile's two height planes added, as land_tile.wgsl `read_tile` adds them), its wetness index (the first plane's third
- * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none). The wetness index stays as the half the tile holds it as (`unhalf`
+ * number, `Tiled.twi`), and the pond the texel lies in (the tile's second plane's pond number; -1: none), the channel's sample it names (`code`, the second plane's first number; 0: none) and the distance of its centre to that channel's line, m (the first plane's fourth; `Infinity` where it names none), and whether any texel lies in a pond. The wetness index stays as the half the tile holds it as (`unhalf`
  * reads it), so a tile's copy takes 8 bytes a texel, not 12. */
-export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array; holds: Holds }
-/** What tiles hold that the ground program draws a part for (ground-parts.ts): `line`, m, how near a channel's line a point of them lies at least (of a tile, its texels' least distance from the centre of a texel that names a channel's sample, lib/land_tile.wgsl `sample_of`,
- * to its line; `Infinity`: none names one; of tiles, less a texel's reach more, `GroundTiles.holds`), and whether a texel is in a pond. */
-export interface Holds { line: number; pond: boolean }
+export interface Lie { h: Float32Array; twi: Uint16Array; pond: Int16Array; code: Uint16Array; line: Float32Array; ponded: boolean }
+/** What a plate's draw reads of the ground, for the parts its program may leave out (ground-parts.ts): the tiles it reads and the window of the map it draws, m from the map's north-west corner (west, north, east, south). */
+export interface Reads { tiles: PlateAt[]; window: number[] }
 /** What the walk reads of a tile of its own depth (`navTile`), a texel each, without the gutter: the ground's height, m, the
  * signed distance to its channel's line, m (`NO_CHANNEL_M` where none reaches), that channel's sample as the tile names it
  * (its step from the texel's own: view/src/ground/channels.rs `code`; 0: none) and the pond the texel lies in (-1: none);
