@@ -12,7 +12,7 @@
 //        [--settle SECONDS] [--os 18]
 //   node web/look/device.mjs --analyse DIR [--top Y]
 //   node web/look/device.mjs --bench yes|parts --page DIR/index.html --world SNAPSHOT.bin.gz [--minutes M] [--bench-opts '{"n":16,"repeats":5}'] [--out DIR]
-//        (the ground-cost bench, ground-cost/README: the page of `ground-cost/dist.mjs`; it prints the table and writes bench.json)
+//        (the ground-cost bench: the page of `ground-cost/dist.mjs`; it prints the table and writes bench.json)
 //
 // The shipped page holds no `window.__ew`: the tool puts the picture tool's hooks (page.mjs `HOOKS`) at the end of the
 // page's script. With no `--page` it takes the live page's own text (fetched by the phone, so main as deployed); with
