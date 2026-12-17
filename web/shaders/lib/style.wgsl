@@ -4,11 +4,8 @@
 // gentle by the liquid, a slope's light is its slope. The kinds' colours are styled on the page (web/src/style.ts).
 // Nothing here reads the view: a place keeps its look at any pan or zoom.
 
-// How far the step goes, 0 (the physical colours) .. 1.
-const STYLE = 0.7;
-// At full strength: the colours' departure from their grey this much stronger, their departure from the middle grey
-// this much stronger, and the whole lifted towards white by this share.
-const SATURATE = 0.35; const CONTRAST = 0.15; const LIFT = 0.06;
+// How far the step goes, `STYLE`, 0 (the physical colours) .. 1 (layout.wgsl). At full strength: the colours' departure from their grey is `PAINT_SATURATE`
+// stronger, their departure from the middle grey `PAINT_CONTRAST` stronger, and the whole lifted towards white by `PAINT_LIFT`.
 
 // The relief: the light's departure from flat ground's this many times stronger at full strength, held between the
 // shade's soft ambient light and the brightest lit side; the shaded side cool, the lit side warm.
@@ -164,18 +161,18 @@ fn snow_lit(shade: f32, snow: f32) -> f32 { return 1.0 + (shade - 1.0) * (0.8 + 
 // A display colour (the screen's share, 0..1) in the style: more saturated, more contrast, lifted.
 fn painted(c: vec3f) -> vec3f {
   let grey = dot(c, LUMA);
-  var out = vec3f(grey) + (c - vec3f(grey)) * (1.0 + SATURATE * STYLE);
-  out = vec3f(0.5) + (out - vec3f(0.5)) * (1.0 + CONTRAST * STYLE);
-  return mix(out, vec3f(1.0), LIFT * STYLE);
+  var out = vec3f(grey) + (c - vec3f(grey)) * (1.0 + PAINT_SATURATE * STYLE);
+  out = vec3f(0.5) + (out - vec3f(0.5)) * (1.0 + PAINT_CONTRAST * STYLE);
+  return mix(out, vec3f(1.0), PAINT_LIFT * STYLE);
 }
 
 // The display colour that `painted` made `y` from (its steps backwards: the lift, the contrast, then the saturation,
 // which keeps the grey).
 fn unpainted(y: vec3f) -> vec3f {
-  let out2 = (y - vec3f(LIFT * STYLE)) / (1.0 - LIFT * STYLE);
-  let out1 = vec3f(0.5) + (out2 - vec3f(0.5)) / (1.0 + CONTRAST * STYLE);
+  let out2 = (y - vec3f(PAINT_LIFT * STYLE)) / (1.0 - PAINT_LIFT * STYLE);
+  let out1 = vec3f(0.5) + (out2 - vec3f(0.5)) / (1.0 + PAINT_CONTRAST * STYLE);
   let grey = dot(out1, LUMA);
-  return vec3f(grey) + (out1 - vec3f(grey)) / (1.0 + SATURATE * STYLE);
+  return vec3f(grey) + (out1 - vec3f(grey)) / (1.0 + PAINT_SATURATE * STYLE);
 }
 
 // The light on ground whose light is `x` times flat ground's: its departure made stronger, held softly between the

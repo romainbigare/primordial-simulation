@@ -299,8 +299,7 @@ fn above_snow(snow_m: f32, height: f32) -> f32 { return 1.0 - ease(BURIED_FROM *
 
 // Light leaves the map as a screen shows it: every colour is worked in linear light (a reflectance times the light on
 // the surface), then encoded once by the sRGB transfer curve (IEC 61966-2-1), at an exposure that shows sunlit flat
-// ground of reflectance `1 / EXPOSURE` as full white.
-const EXPOSURE = 1.0;
+// ground of reflectance `1 / EXPOSURE` as full white (`EXPOSURE`, layout.wgsl).
 // The transfer curve's toe is exact (linear, to `SRGB_TOE` of the screen's scale, `SRGB_TOE_LIGHT` of light); above it the curve is a fit that stays within a fifth of a step of the
 // screen's 8 bits of the exact curve (web/test/srgb.test.mjs): light is `SRGB_LIGHT` (a degree 5 polynomial, constant first) of the screen's share, and the screen's share is
 // `SRGB_SHARE` over the square root, fourth and eighth roots of light and light itself. A `pow` is two transcendental calls a channel and a branch.

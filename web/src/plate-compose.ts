@@ -4,7 +4,7 @@
 // the lattice in one small float texture: no texture is made, and no array, in a frame that has no more cells than the last. A second small draw
 // (shaders/plate_trees.wgsl) writes the trees' depth of the same cells, the bytes of the nearest texel and never a blend, into one screen-sized texture
 // the live layer reads as it reads a picture's.
-import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
+import { Draw, Gpu, Texture, notMade } from './gpu';
 import { openSea } from './field-window';
 import { squaresOf } from './ground-types';
 import type { Grid } from './plate-grid';
@@ -13,7 +13,6 @@ import { type DrawCell, type Field } from './plate-focus';
 import { half } from './canopy';
 import { BIND, FALL_NOISE_CELL, PLATE_CELLS_ACROSS, PLATE_CELL_TEXELS, SNOW_RAMP } from './layout';
 import { NOISE_SIDE } from './gpu-noise';
-import { BARE_RGB } from './style';
 
 /** What the cells' places are worked out from: the ground's tiles' shape and the map (a `Grid` serves). */
 export type Placing = Pick<Grid, 'meta' | 'map'>;
@@ -51,7 +50,7 @@ export class PlateCompose {
     const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
-    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 2, { [BIND.season]: new Uniforms(3).vec4(0, 0, 0, 0).vec4(...BARE_RGB, 0).vec4(0, 0, 0, 0).buffer });
+    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1, {});
     d.binds[BIND.fallNoise] = this.bake(gpu, 'fall_noise', FALL_NOISE_SIDE, FALL_NOISE_SIDE, {}); d.binds[BIND.fallSampler] = 'tile';
     Object.assign(d.binds, season);
     this.bindField(gpu, view.field, d);

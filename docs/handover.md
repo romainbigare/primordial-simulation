@@ -722,22 +722,27 @@ next frame, and a plate drawn again of the same version replaces the one it stan
 the flows, the moving water): the clock's own share (`Between.now`).
 
 **The month shown.** A version's plates hold its plants' colours and no snow on dry ground; the compose lays the month
-shown over them at every frame (`web/src/season.ts`, `web/shaders/lib/season.wgsl`, `plates.wgsl`), so the leaves and
+shown over them at every frame (`web/src/season.ts`, `web/src/season-mix.ts`, `web/shaders/lib/season.wgsl`, `plates.wgsl`), so the leaves and
 the snow move on gradually and no plate is drawn again for them. A plate holds two things for it, written when it is drawn:
 the **crowns' share** of each texel, the alpha of the plate's colour (the far trees' field writes its crowns' share, bare ground 0,
 and the cover's marks blend over it like the colour, so it ends as the union of what the plants cover), and the ground's
 **snow**, one array of its own (`rg8unorm`, one layer for each slot, written by the ground pass alone): the line the snow
-comes at (a byte: where in its cell the snow comes, `land_state.wgsl` `snow_line_at`) and the light it takes there. A
-version's colour and snow are read by the compose with filtering, once for each of the two levels a pixel blends.
-The page writes **the season now** as a texture of a texel a square of the map (and one more all round it), two layers
+comes at (a byte: where in its cell the snow comes, `land_state.wgsl` `snow_line_at`) and the light it takes there. The compose reads a version's colour and snow
+with filtering for each of the two levels a pixel blends, mixes the two levels (colour, crowns' share, snow, and the width the snow's edge is eased over), and lays the season **once**, on the mix.
+**The compose works in the plates' own colour space** (a colour as the screen shows it: encoded and painted). It never undoes the encoding or the style per pixel: what needs them is worked
+out by the page, per square (`season-mix.ts` `storedColour`, which holds the style's numbers of `layout.rs` as `style.wgsl` does), or once per light (the snow ramp).
+The page writes **the season now** as a texture of a texel a square of the map (and one more all round it), four layers
 of four numbers, for each version on the card, at each turn of the month and while the month moves `SEASON_FPS` times a
-second; the compose reads it with filtering, twice for a pixel, once for both levels. A square holds the share of its
+second; the compose reads it with filtering, four times for a pixel. A square holds the share of its
 ground the cells' snow covers (the dry ground's frozen cover and temperature of three months, ½ mix(a, b, u) + ½ mix(b, c, u):
 a month's snow comes in over two blends of the clock, about 20 s at real time), and, of its kinds weighed by the share of
 the ground their crowns cover: how much snow they hold, how much of their leaves their version drew they keep, how much
-of them the snow's depth buries against their height, and the change of their colour since the version (linear, over the
-luminance of the colour the version drew them in). There is no loop in the compose and no look-up of a texel's kind: a kind is a
-square's, not a plant's.
+of them the snow's depth buries against their height, and what the compose needs of their colours. A crown texel is **leaf and bark mixed** (linear unmixing of two
+endmembers, Adams and others 1986): c = l B + m (Ld - B), `B` the colour of the bark as the marks draw it (the tree sprites' bark, `season-mix.ts` `BARK_RGB`), `Ld` the colour of the leaves
+the version drew (the mean of the square's kinds' colours), `l` the light, `m` the light on the leaves. The page works out, per square, the row that reads `m` from `c` (the least squares of the 2 x 3
+system; none where `B` and `Ld` cannot be told apart by their colour: a dormant brown leaf), and the colours `Ln - Ld` (the leaves' change since the version) and `Ln` (their colour now). The compose
+changes only `m` of a texel: `c + m (Ln - Ld)`, so a texel of bark (m = 0), a twig or a trunk, keeps its colour while the month blends, and at a blend's first frame, where the leaves are as they
+were, the texel is as it was. There is no loop in the compose and no look-up of a texel's kind: a kind is a square's, not a plant's.
 **The leaves are the core's.** The page holds no model of leaf fall. Each kind's row carries the share of its full leaves it holds
 (`inLeaf`, bare at 0) and the share of its leaves it lost to the cold and the season this month (`fell`; laws.md 3, "Season and
 shedding"). The leaves a kind keeps in the compose are its `inLeaf` (`canopy.ts` `kindOf`; `season.ts` `keep`), the leaves
@@ -747,15 +752,15 @@ month's colour blends from the month before's to this one's over the whole blend
 `LEAVES_FROM`), so the leaves that are about to fall turn first and fall once turned; a kind that loses none stays green.
 On the ground (the share of a pixel not under crowns) the snow lies where the square's share passes the texel's own line
 (`season.wgsl` `snow_over`), eased over the patches a texel spans (ragged.wgsl `meet_spread`, worked out for each cell's corners, not for each pixel), so far away a cell's snow
-thins out as a share, not as specks, in the light the plate's snow byte holds. The colours that light gives snow, and that a crown's dormant brown has at a light, are
-looked up in the snow ramp, a small texture drawn once by `snow_ramp.wgsl` from the functions the ground is drawn with. A crown moves, in linear light, by the
-change of its kinds' colour, as much as it is lit against that colour (a leaf of the kind's colour becomes the new
-colour, lit as it was); it holds snow as its kinds hold it; snow deeper than its kinds' height buries it. Leaves
+thins out as a share, not as specks, in the light the plate's snow byte holds. The colours that light gives snow are
+looked up in the snow ramp, a small texture drawn once by `snow_ramp.wgsl` from the function the ground is drawn with. The leaves of a crown (`m` of a texel) move by the
+change of their kinds' colour, as much as they are lit (a leaf of the kind's colour becomes the new
+colour, lit as it was); they take the snow their kinds' crowns hold, in the colour of snow on flat ground, as much as they are lit; snow deeper than the kinds' height buries the whole crown. Leaves
 that fell since the version was drawn leave at the compose: each texel falls at a share of the loss of its own, a smooth
 noise of the place at the scale of a plant's own sprays (`SPRAYS` across a crown `CROWN_M` wide; one period of the noise drawn once by `fall_noise.wgsl` and read between its texels), so as many fall as were lost, in
 clumps, not texel by texel, and where the sprays are finer than a texel the loss is a share; the plate holds no ground under a
-crown, so where the leaves fell the compose shows the snow where it lies (the cells' share on ground of their mean line), else the
-dormant brown (`style.ts` `BARE_RGB`), lit as the leaf was, and over it the crown's bare twigs (`TWIN_COVER` of it, as the bare
+crown, so where the leaves fell the compose shows, in place of the leaves, the snow where it lies (the cells' share on ground of their mean line), else the
+dormant brown (`style.ts` `BARE_RGB`, in the plates' colour space), lit as the leaf was, and over it the crown's bare twigs (`TWIN_COVER` of it, as the bare
 twin draws them). **A version is shown while the compose can carry it to the month shown.** The compose can take leaves
 away and move colour and snow, but it cannot add leaves. So a version draws each kind at its leaves now, or at full leaf where that kind's
 leaves are rising (this month's leaves left above last month's, `canopy.ts` `drawnLeft`: both months are known when the
