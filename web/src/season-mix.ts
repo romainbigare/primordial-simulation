@@ -2,20 +2,19 @@
 // light encoded (draw.wgsl `srgb`) and painted (style.wgsl `painted`). The compose never leaves that space: the page works out, for each square of the map, the colours the compose needs
 // there, here, in that space, and the compose reads them.
 //
-// A texel of a crown is leaf and bark (a leaf's green and a twig's brown). Per square the page knows the bark's colour `B` and the leaves' colour the version drew `Ld`, and models a crown texel's
-// colour `c` as a mix of the two, lit: c = l B + m (Ld - B), `l` the light, `m` the light on the leaves (`m` = `l` where the texel is all leaf, 0 where it is all bark). That is linear unmixing of
-// two endmembers (Adams and others 1986): `unmixing` gives the row that reads `m` from `c` (the least squares of the 2 x 3 system). The compose changes the leaves by `m (Ln - Ld)`, `Ln` the colour
-// they have now, so bark (m = 0) keeps its colour and a leaf of the drawn colour becomes the new colour, lit as it was.
+// A crown texel is leaf and bark (a leaf's green or orange, a twig's grey-brown). Bark's colour lies on one line through black, whatever the light (`BARK_DIR`); a leaf's colour lies off it. So
+// how much of a texel is leaf is how far its colour lies off the bark line, over how far the colour of the square's leaves drawn lies off it (`leavesOf`): a length, so any leaf colour counts as
+// leaf (green, orange, teal) and twigs and trunks count as none. All the leaves of a square change colour, fall and take snow as the square's kinds do together: the compose changes the leaf part of
+// a texel, `m`, by `m (Ln - Ld)`, `Ld` the colour of the leaves drawn and `Ln` their colour now.
 import { EXPOSURE, PAINT_CONTRAST, PAINT_LIFT, PAINT_SATURATE, STYLE } from './layout';
 import type { Rgb } from './style';
 
 /** The colour of the bark of the plants' sprites (linear): the mean of the texels of the tree sprites (web/textures/trees*.png) that are not leaf (tex.wgsl `LEAF_GREEN`), which is how the marks draw
  * bark: a sprite's own colour, not a kind's. */
-export const BARK_RGB: Rgb = [0.060, 0.051, 0.046];
+const BARK_RGB: Rgb = [0.060, 0.051, 0.046];
 
-/** The least `sin²` of the angle between the bark's colour and the leaves' colour change from which a leaf is told from bark, and the `sin²` from which it is fully: a leaf colour in the bark's
- * direction (dormant brown) cannot be told from bark by its colour, and the row fades to none towards it (`unmixing`). */
-const TOLD_APART: [number, number] = [0.01, 0.04];
+/** The leaves' colour must lie this far off the bark line (a length in the plates' colour space) to be told from bark: none under the first, fully from the second. */
+const OFF_LINE: [number, number] = [0.03, 0.08];
 
 /** The luminance of a colour (style.wgsl `LUMA`). */
 export const luma = (c: Rgb): number => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
@@ -34,16 +33,22 @@ export function storedColour(c: Rgb): Rgb {
   }) as Rgb;
 }
 
-/** What the compose reads of a square's crowns (plates.wgsl `SeasonNow`), in the plates' colour space: `unmix`, the row that reads the light on a texel's leaves from its colour; `lit`, what
- * a texel's luminance is multiplied by to read its light (1 over the luminance of the leaves drawn); `change`, the leaves' colour now less the colour drawn; and `now`, the colour now. */
-export interface Leaves { unmix: Rgb; lit: number; change: Rgb; now: Rgb }
+/** The bark line's direction in the plates' colour space (a unit vector): the compose measures how far a texel's colour lies off it (plates.wgsl `season_laid`). */
+export const BARK_DIR: Rgb = (() => { const b = storedColour(BARK_RGB), n = Math.hypot(...b); return b.map(v => v / n) as Rgb; })();
 
-/** The leaves of a square drawn in the linear colour `drawn` and now of `now`, over bark of the linear colour `bark`: the unmixing row of the crowns' texels, and how the leaves have changed. */
-export function leavesOf(drawn: Rgb, now: Rgb, bark: Rgb = BARK_RGB): Leaves {
-  const b = storedColour(bark), ld = storedColour(drawn), ln = storedColour(now), e = ld.map((v, i) => v - b[i]) as Rgb;
-  const bb = dot3(b, b), ee = dot3(e, e), be = dot3(b, e), det = bb * ee - be * be;
-  // The row that reads m: (BB E - BE B) / det, the second row of the pseudo-inverse of [B E]; none where the two colours point the same way.
-  const told = det > 0 ? smoothBetween(TOLD_APART[0], TOLD_APART[1], det / (bb * ee)) : 0;
-  const unmix = (told > 0 ? e.map((v, i) => told * (bb * v - be * b[i]) / det) : [0, 0, 0]) as Rgb;
-  return { unmix, lit: 1 / Math.max(luma(ld), 1e-4), change: ln.map((v, i) => v - ld[i]) as Rgb, now: ln };
+/** How far colour `c` lies off the bark line: the length of what is left of it when its part along `BARK_DIR` is taken away. */
+export function offBark(c: Rgb): number {
+  const along = dot3(c, BARK_DIR);
+  return Math.hypot(c[0] - along * BARK_DIR[0], c[1] - along * BARK_DIR[1], c[2] - along * BARK_DIR[2]);
+}
+
+/** What the compose reads of a square's crowns (plates.wgsl `SeasonNow`), in the plates' colour space: `off`, what a texel's distance off the bark line is multiplied by to read its leaf part (1 over the
+ * leaves drawn's, none where they lie too near the line); `lit`, what a texel's luminance is multiplied by to read its light (1 over the luminance of the leaves drawn); `change`, the leaves' colour now less the
+ * colour drawn; and `now`, the colour now. */
+export interface Leaves { off: number; lit: number; change: Rgb; now: Rgb }
+
+/** The leaves of a square drawn in the linear colour `drawn` and now of `now`: how a crown texel's leaf part is read, and how the leaves have changed. */
+export function leavesOf(drawn: Rgb, now: Rgb): Leaves {
+  const ld = storedColour(drawn), ln = storedColour(now), off = offBark(ld);
+  return { off: off > 0 ? smoothBetween(OFF_LINE[0], OFF_LINE[1], off) / off : 0, lit: 1 / Math.max(luma(ld), 1e-4), change: ln.map((v, i) => v - ld[i]) as Rgb, now: ln };
 }

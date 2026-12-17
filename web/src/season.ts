@@ -11,7 +11,7 @@
 //    two blends of the clock (about 20 s at real time), and at the turn (a, b, c) become (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
 //  - The kinds' leaves since the version, each kind of the square by its label (its slot in its cell's cover, kinds_before.ts), weighted by the share of the ground its crowns
 //    cover: the mean of their colours drawn by the version and now (their colour from its start to its end by `u`), as the compose reads them in the plates' colour space (season-mix.ts `leavesOf`: the
-//    row that tells a crown texel's leaves from its bark, the colour change and the colour now), the share of the leaves its version drew that its kinds keep (from start to end over the last of the
+//    how a crown texel's leaf part is read from its colour, the colour change and the colour now), the share of the leaves its version drew that its kinds keep (from start to end over the last of the
 //    blend, after the colours, `leavesAt`; the compose takes the rest away, and cannot add leaves: where a kind has more leaves now than its version drew, the
 //    version turns, `carries`, between.ts `outgrown`; a version draws a kind in full leaf where its leaves are coming back, canopy.ts `drawnLeft`), how much snow its crowns hold,
 //    and how much of it the snow's depth buries against its height.
@@ -25,7 +25,7 @@ import { kindHeld, kindSlot, kindTexel } from './kinds_before';
 import type { Land } from './land';
 import { BIND, LEFT_STEPS } from './layout';
 import type { GpuLayer } from './map-types';
-import { leavesOf, storedColour } from './season-mix';
+import { BARK_DIR, leavesOf, storedColour } from './season-mix';
 import { BARE_RGB, type Rgb } from './style';
 
 /** The compose is drawn again this many times a second while the month shown moves: a month's change takes a blend of about ten seconds, so a frame moves it
@@ -72,8 +72,8 @@ const snowOf = (ice: number, t: number, melt: number): number => Math.tanh(Math.
 const snowDepth = (ice: number, t: number, melt: number): number => SNOW_PER_ICE * ice * unmelted(t, melt);
 /** The share of a plant `height` m tall that shows over snow `depth` m deep (draw.wgsl `above_snow`). */
 const aboveSnow = (depth: number, height: number): number => 1 - ease(BURIED_FROM * height, height, depth);
-/** The texels of the season now (plates.wgsl `season_tex`): a square and one all round it, in four layers of four numbers. */
-const NOW_LAYERS = 4;
+/** The texels of the season now (plates.wgsl `season_tex`): a square and one all round it, in three layers of four numbers. */
+const NOW_LAYERS = 3;
 
 /** The season now of a version's plates on the card, and what it was written for: the turn of the month, the month's blend `u`, whether the map is a globe and the kinds it was laid from. */
 interface Table { texture: Texture; turn: number; u: number; globe: boolean; shot: KindsShot | null }
@@ -173,14 +173,14 @@ export class Season {
    * it is laid; with no season (a tape's map, which lays its own snow, or before a month is published) it is not laid. */
   binds(gpu: Gpu, layer: GpuLayer | null, gen: number, globe: boolean): Draw['binds'] {
     const on = this.turnedFor >= 0, shot = on && layer ? layer.shot(gen) : null;
-    const u = new Uniforms(3).vec4(on ? 1 : 0, this.squares.w, this.squares.h, this.squares.m).vec4(...storedColour(BARE_RGB), 0).vec4(globe ? 1 : 0, 0, 0, 0);
+    const u = new Uniforms(4).vec4(on ? 1 : 0, this.squares.w, this.squares.h, this.squares.m).vec4(...storedColour(BARE_RGB), 0).vec4(globe ? 1 : 0, 0, 0, 0).vec4(...BARK_DIR, 0);
     return { [BIND.season]: u.buffer, [BIND.seasonTex]: on ? this.nowTexture(gpu, gen, shot, globe) : (this.blank ??= blankOf(gpu)) };
   }
 
   /** The season now of the version of generation `gen` (its kinds `shot`: null where it holds none), on the card: written where the month turned since it was, and while the month moves for the blend
    * the frame took (`update`: at most `SEASON_FPS` times a second, the last write of a blend never skipped). Layer 0 of each square: the share of the ground the snow covers, how much of the crowns it buries,
-   * the share of the leaves the version drew that its kinds keep, how much snow they hold; layer 1: the row that reads the light on a crown texel's leaves from its colour, and what its luminance is
-   * multiplied by to read the light; layer 2: the colour the leaves have taken on since the version; layer 3: the colour they have now (all in the plates' colour space, season-mix.ts). A square's
+   * the share of the leaves the version drew that its kinds keep, how much snow they hold; layer 1: what a texel's distance off the bark line is multiplied by to read its leaf part, then the colour the leaves have taken on since the version;
+   * layer 2: what a texel's luminance is multiplied by to read its light, then the colour they have now (all in the plates' colour space, season-mix.ts). A square's
    * kinds weigh by the share of the ground their crowns cover. */
   private nowTexture(gpu: Gpu, gen: number, shot: KindsShot | null, globe: boolean): Texture {
     const { w, h } = this.squares, held = this.tables.get(gen);
@@ -194,7 +194,7 @@ export class Season {
     return table.texture;
   }
 
-  /** The numbers of the season now (`nowTexture`) at month blend `u` for the kinds `shot`, a texel a square with one all round it, as 16-bit floats of the four layers. */
+  /** The numbers of the season now (`nowTexture`) at month blend `u` for the kinds `shot`, a texel a square with one all round it, as 16-bit floats of the three layers. */
   private squaresNow(shot: KindsShot | null, u: number, globe: boolean): Uint16Array[] {
     const { w, h } = this.squares, side = w + 2, layers = Array.from({ length: NOW_LAYERS }, () => new Uint16Array(4 * side * (h + 2)));
     const end = this.end, same = shot !== null && end !== null && end.w === shot.w && end.h === shot.h, sq = new Float32Array(4 * NOW_LAYERS);
@@ -237,7 +237,7 @@ export class Season {
     }
     if (weight <= 0) return;
     const leaves = leavesOf(drawn.map(v => v / weight) as Rgb, now.map(v => v / weight) as Rgb);
-    out.set([share, buried / weight, keep / weight, hold / weight, ...leaves.unmix, leaves.lit, ...leaves.change, 0, ...leaves.now, 0]);
+    out.set([share, buried / weight, keep / weight, hold / weight, leaves.off, ...leaves.change, leaves.lit, ...leaves.now]);
   }
 
   /** Give up the season now of the generations but those numbered in `keep`. */

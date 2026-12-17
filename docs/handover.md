@@ -731,18 +731,18 @@ comes at (a byte: where in its cell the snow comes, `land_state.wgsl` `snow_line
 with filtering for each of the two levels a pixel blends, mixes the two levels (colour, crowns' share, snow, and the width the snow's edge is eased over), and lays the season **once**, on the mix.
 **The compose works in the plates' own colour space** (a colour as the screen shows it: encoded and painted). It never undoes the encoding or the style per pixel: what needs them is worked
 out by the page, per square (`season-mix.ts` `storedColour`, which holds the style's numbers of `layout.rs` as `style.wgsl` does), or once per light (the snow ramp).
-The page writes **the season now** as a texture of a texel a square of the map (and one more all round it), four layers
+The page writes **the season now** as a texture of a texel a square of the map (and one more all round it), three layers
 of four numbers, for each version on the card, at each turn of the month and while the month moves `SEASON_FPS` times a
-second; the compose reads it with filtering, four times for a pixel. A square holds the share of its
+second; the compose reads it with filtering, three times for a pixel. A square holds the share of its
 ground the cells' snow covers (the dry ground's frozen cover and temperature of three months, ½ mix(a, b, u) + ½ mix(b, c, u):
 a month's snow comes in over two blends of the clock, about 20 s at real time), and, of its kinds weighed by the share of
 the ground their crowns cover: how much snow they hold, how much of their leaves their version drew they keep, how much
-of them the snow's depth buries against their height, and what the compose needs of their colours. A crown texel is **leaf and bark mixed** (linear unmixing of two
-endmembers, Adams and others 1986): c = l B + m (Ld - B), `B` the colour of the bark as the marks draw it (the tree sprites' bark, `season-mix.ts` `BARK_RGB`), `Ld` the colour of the leaves
-the version drew (the mean of the square's kinds' colours), `l` the light, `m` the light on the leaves. The page works out, per square, the row that reads `m` from `c` (the least squares of the 2 x 3
-system; none where `B` and `Ld` cannot be told apart by their colour: a dormant brown leaf), and the colours `Ln - Ld` (the leaves' change since the version) and `Ln` (their colour now). The compose
-changes only `m` of a texel: `c + m (Ln - Ld)`, so a texel of bark (m = 0), a twig or a trunk, keeps its colour while the month blends, and at a blend's first frame, where the leaves are as they
-were, the texel is as it was. There is no loop in the compose and no look-up of a texel's kind: a kind is a square's, not a plant's.
+of them the snow's depth buries against their height, and what the compose needs of their colours. A crown texel is **leaf and bark mixed**: bark's colour lies on one line through black in that colour space (`season-mix.ts` `BARK_DIR`, the tree sprites' bark, `BARK_RGB`), a leaf's colour of any hue
+lies off it. A texel's **leaf part** `m` is how far its colour lies off the bark line, over how far the colour of the leaves the version drew (the mean of the square's kinds' colours, `Ld`) lies off it, at most
+the light on the texel: a length, so green, orange and teal leaves all count, and twigs and trunks (on the bark line) count as none; where `Ld` lies too near the line (dormant brown) the part is faded to none.
+The page works out, per square, what reads that part, the colour `Ln - Ld` (the leaves' change since the version) and `Ln` (their colour now). The compose
+changes only `m` of a texel: `c + m (Ln - Ld)`, and all the leaf parts of a square change colour, fall and take snow as the square's kinds do together (a conifer among broad-leaved kinds takes some of their tint and some
+of their fall). A texel of bark keeps its colour while the month blends, and at a blend's first frame, where the leaves are as they were, the texel is as it was. There is no loop in the compose and no look-up of a texel's kind: a kind is a square's, not a plant's.
 **The leaves are the core's.** The page holds no model of leaf fall. Each kind's row carries the share of its full leaves it holds
 (`inLeaf`, bare at 0) and the share of its leaves it lost to the cold and the season this month (`fell`; laws.md 3, "Season and
 shedding"). The leaves a kind keeps in the compose are its `inLeaf` (`canopy.ts` `kindOf`; `season.ts` `keep`), the leaves

@@ -7,11 +7,11 @@
 // The month shown (web/src/season.ts, lib/season.wgsl). A plate is drawn at its version's month, without its snow; it holds, beside its colour, the share of each
 // texel the woody crowns cover (the colour's alpha) and where the snow comes on its ground (the plates' snow array). The compose reads both of the two levels, mixes them (colour,
 // crowns' share, snow, and the width the snow's edge is eased over), and lays the month shown over the mix once, in the plates' colour space (the colours as the screen shows them): there is
-// no light or style to undo per pixel. The season now of the pixel's place (`season_now`: four filtered reads of a texture of a texel a square, which the page writes as the month moves)
-// holds, for the square's crowns, what the page worked out in that colour space (web/src/season-mix.ts): the row that tells a texel's leaves from its bark, and the colour its leaves
-// have now. On the ground, the snow lies where the cells' line passes the texel's own. On the crowns, a texel is leaf and bark mixed (c = l bark + m (leaf drawn - bark), `m` read from the colour by the
-// row, 0 for bark): the leaves' change since the version was drawn, the snow the crown holds, and the leaves fallen since (the floor, lit as the leaf was, and over it bare twigs where a plant's own
-// sprays show) all act on `m` alone, so twigs and trunks keep their colour. No loop, and no look-up of a texel's kind. What the pixel would work out the same way for every pixel of a cell or for every light
+// no light or style to undo per pixel. The season now of the pixel's place (`season_now`: three filtered reads of a texture of a texel a square, which the page writes as the month moves)
+// holds, for the square's crowns, what the page worked out in that colour space (web/src/season-mix.ts): how to read a texel's leaf part, and the colour its leaves have
+// now. On the ground, the snow lies where the cells' line passes the texel's own. On the crowns, a texel is leaf and bark mixed: its leaf part `m` is how far its colour lies off the bark line
+// (`season.bark`), over how far the square's leaves drawn lie off it (0 for bark, so twigs and trunks keep their colour). The leaves' change since the version was drawn, the snow the crown holds,
+// and the leaves fallen since (the floor, lit as the leaf was, and over it bare twigs where a plant's own sprays show) act on `m` alone, all as the square's kinds together have them. No loop, and no look-up of a texel's kind. What the pixel would work out the same way for every pixel of a cell or for every light
 // is worked out once: the edge the snow is eased over (for the cell's corners, `level_edge`), and the colours of snow by their light (the snow ramp, `snow_ramp.wgsl`, one read). A part the square does
 // not change is not worked out (no snow, no crowns, no fall).
 
@@ -20,9 +20,9 @@
 // The ground's snow of each plate (lib/season.wgsl `snow_texel`), a layer for each slot.
 @group(0) @binding(6) var plate_snow: texture_2d_array<f32>;
 // The season now (web/src/season.ts `Season.binds`): a texel a square of the map and one more all round (the squares past its edge as the map holds them: east and
-// west round a globe), in four layers. The first: the share of the ground the cells' snow covers, how much of the crowns it buries, the share of the version's leaves its
-// kinds keep, how much snow its crowns hold. The second: the row that reads the light on a crown texel's leaves from its colour, and what a texel's luminance is multiplied by to read the
-// light. The third: the colour its leaves have taken on since the version. The fourth: the colour its leaves have now. The colours are those of the plates (web/src/season-mix.ts).
+// west round a globe), in three layers. The first: the share of the ground the cells' snow covers, how much of the crowns it buries, the share of the version's leaves its
+// kinds keep, how much snow its crowns hold. The second: what a texel's distance off the bark line is multiplied by to read its leaf part, and the colour its leaves have taken on since the version.
+// The third: what a texel's luminance is multiplied by to read its light, and the colour its leaves have now. The colours are those of the plates (web/src/season-mix.ts).
 @group(0) @binding(7) var season_tex: texture_2d_array<f32>;
 // The season's bindings (lib/season.wgsl `SeasonShown`).
 @group(0) @binding(8) var<uniform> season: SeasonShown;
@@ -55,8 +55,8 @@ const LEAF_FALL_SPREAD = 0.1;
 
 // The season at the point `q` (squares from the map's corner): what the page's texture holds, blended between the squares' centres, as the map's other fields are,
 // and the snow's line the share draws (`snow_line`) and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it.
-// `unmix` and `lit` read a crown texel's leaves from its colour, `change` and `now` are the leaves' colour since the version and now (web/src/season-mix.ts `Leaves`).
-struct SeasonNow { share: f32, line: f32, buried: f32, keep: f32, hold: f32, unmix: vec3f, lit: f32, change: vec3f, now: vec3f, kept: f32 }
+// `off` and `lit` read a crown texel's leaf part and light from its colour, `change` and `now` are the leaves' colour since the version and now (web/src/season-mix.ts `Leaves`).
+struct SeasonNow { share: f32, line: f32, buried: f32, keep: f32, hold: f32, off: f32, change: vec3f, lit: f32, now: vec3f, kept: f32 }
 fn season_now(q: vec2f) -> SeasonNow {
   let squares = season.info.yz;
   var at = q;
@@ -65,8 +65,7 @@ fn season_now(q: vec2f) -> SeasonNow {
   let a = textureSampleLevel(season_tex, plate_colour_sampler, uv, 0, 0.0);
   let b = textureSampleLevel(season_tex, plate_colour_sampler, uv, 1, 0.0);
   let c = textureSampleLevel(season_tex, plate_colour_sampler, uv, 2, 0.0);
-  let d = textureSampleLevel(season_tex, plate_colour_sampler, uv, 3, 0.0);
-  return SeasonNow(a.x, snow_line(a.x), a.y, a.z, a.w, b.xyz, b.w, c.xyz, d.xyz, edge_kept(q, squares));
+  return SeasonNow(a.x, snow_line(a.x), a.y, a.z, a.w, b.x, b.yzw, c.x, c.yzw, edge_kept(q, squares));
 }
 
 // How much of a texel at `at` (m from the map's corner) has lost its leaves where its kinds keep `keep` of those their version drew: the leaves fall in sprays, as a plant's
@@ -84,7 +83,7 @@ fn ramp_flat() -> vec3f { return textureLoad(snow_ramp, vec2i(SNOW_RAMP, 0), 0).
 
 // The colour `c` (red, green, blue; alpha the crowns' share) the two levels mix to, with their snow texel `z` and the width `edge` their snow's edge is eased over, at the point `q` (squares
 // from the map's corner), where a texel is `texel_m` m across, under the season now: the ground's part (1 - alpha) by the snow over it as far as the cells' line passes its own (`snow_over`),
-// eased by `edge` and by the light the snow takes there; the crowns' part (alpha) by what happens to the texel's leaves, `m` of it (the light on them, read from the colour; none on bark): their
+// eased by `edge` and by the light the snow takes there; the crowns' part (alpha) by what happens to the texel's leaves, `m` of it (the light on them, read from its distance off the bark line; none on bark): their
 // colour changes since the version's month, the snow their crown holds, the leaves fallen since (the ground under a crown: the snow where it lies, else the dormant brown, and over it the
 // crown's bare twigs where a plant's own sprays show), each of them as the leaf colour the page worked out for the square, lit as the leaf was; and the snow that buries the crowns as deep as it lies
 // against their kinds' height. What a square does not change is not worked out (a square that kept all its leaves, or lost all of them, draws no sprays).
@@ -94,7 +93,7 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
   let over = (1.0 - c.a) * snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
   if (over > 0.0) { out += over * (ramp_snow(z.y) - c.rgb); }
   let lit = dot(c.rgb, LUMA) * sn.lit;
-  let m = clamp(dot(c.rgb, sn.unmix), 0.0, lit);
+  let m = clamp(length(c.rgb - season.bark.xyz * dot(c.rgb, season.bark.xyz)) * sn.off, 0.0, lit);
   if (c.a * m > 0.0) {
     let snowed = CROWN_SNOW * sn.share * sn.hold * sn.keep * smoothstep(SNOW_LIT.x, SNOW_LIT.y, lit) * sn.kept;
     var leaf = mix(sn.now, ramp_flat(), snowed);
