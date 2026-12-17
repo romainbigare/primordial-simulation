@@ -140,7 +140,7 @@ export const STAGES = {
   probe: {
     about: 'diagnostic, not a part: the share of the texel the plants cover, in the red byte',
     edits: [['text', 'live_map.wgsl', 'let spots = land_spots(at, earth.frame.w);',
-      'let spots = land_spots(at, earth.frame.w);\n  if (true) { return vec4f(clamp(spots.dry.cover.a * stands_in(spots.dry.depth, 0.0), 0.0, 1.0), 0.0, 0.0, 1.0); }']],
+      'let spots = land_spots(at, earth.frame.w);\n  if (true) { return Mapped(vec4f(clamp(spots.dry.cover.a * stands_in(spots.dry.depth, 0.0), 0.0, 1.0), 0.0, 0.0, 1.0), vec4f(0.0)); }']],
   },
   // The ground's colour is made (`ground_for`) but the colour of the liquid and the style are not.
   ground: {

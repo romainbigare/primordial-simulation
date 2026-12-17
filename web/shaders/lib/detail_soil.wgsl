@@ -23,6 +23,15 @@ fn soil_image(i: i32, p: Spot, wet: f32) -> vec3f {
   return carpet(SOIL_CARPETS[i], p.e);
 }
 
+// The side of the photograph or the tile of cover that `soil_image` lays for image i, m.
+fn soil_image_m(i: i32) -> f32 {
+  if (i == SOIL_MUD) { return detail_m(MUD_TEX); }
+  if (i == SOIL_FLAT || i == SOIL_SILT) { return detail_m(select(RIPPLE_SILT_TEX, RIPPLE_FLAT_TEX, i == SOIL_FLAT)); }
+  if (i == SOIL_BEACH) { return detail_m(DRY_SAND_TEX); }
+  if (i >= SOIL_PEBBLES) { return detail_m(SOIL_PHOTOS[i - SOIL_PEBBLES]); }
+  return carpet_m(SOIL_CARPETS[i]);
+}
+
 // Ripples lie in fields whose crests run one way, across the flow that made them: photograph t laid with each hexagon
 // turned within `RIPPLE_TILT` radians either way of a way that swings slowly over the ground, along noise
 // `RIPPLE_SWING_M` across of stream `RIPPLE_WAYS` (the page knows no flow over a flat), so the crests keep their line.
@@ -109,11 +118,17 @@ fn soil_detail(p: Spot) -> vec3f {
     d[i] = (take - u) / SOIL_EDGE;
     if (d[i] >= CLAIMS_WITHIN) { last = i; break; }
   }
-  var out = soil_image(last, p, wet);
-  for (var i = last - 1; i >= 0; i--) {
-    if (d[i] <= -CLAIMS_WITHIN) { continue; }
-    let c = soil_image(i, p, wet);
-    out = mix(out, c, height_mix(d[i], height_of(out), height_of(c)));
+  // (Where none of the images that lie here shows, each is its mean: no change, read from no texel.)
+  var most = soil_image_m(last);
+  for (var i = last - 1; i >= 0; i--) { if (d[i] > -CLAIMS_WITHIN) { most = max(most, soil_image_m(i)); } }
+  var out = vec3f(1.0);
+  if (!unseen(most)) {
+    out = soil_image(last, p, wet);
+    for (var i = last - 1; i >= 0; i--) {
+      if (d[i] <= -CLAIMS_WITHIN) { continue; }
+      let c = soil_image(i, p, wet);
+      out = mix(out, c, height_mix(d[i], height_of(out), height_of(c)));
+    }
   }
   // A channel's gravel and cobbles where the bed's stones lie (things.wgsl).
   out = bed_photos(out, p);

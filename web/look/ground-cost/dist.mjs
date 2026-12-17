@@ -11,14 +11,15 @@ export const places = () => JSON.parse(text('places.json'));
 export const partNames = () => ['rivers', 'gullies', 'herbs', 'crowns', 'detail', 'things', 'fire', 'rock', 'water', 'ice', 'colour'];
 
 /** Copy `dist` (the page's folder) to `out` and write its index.html with the bench: `variants` (the JSON of variants.mjs). */
-export function assemble(dist, out, variants, statics, { lift = false } = {}) {
+export function assemble(dist, out, variants, statics, { lift = false, stubbed = false } = {}) {
   mkdirSync(out, { recursive: true });
   cpSync(dist, out, { recursive: true });
   let html = readFileSync(join(dist, 'index.html'), 'utf8');
   const at = html.lastIndexOf(SCRIPT_END);
   if (at < 0) throw new Error('the page has no script end');
+  const stub = `for (const [n, p] of Object.entries(SHADERS)) if (!['backdrop', 'plates', 'land'].includes(n)) SHADERS[n] = { ...p, vertex: '#version 300 es\\nvoid main() { gl_Position = vec4(0.0); }\\n', fragment: '#version 300 es\\nprecision highp float;\\n' + Array.from({ length: p.targets ?? 1 }, (_, k) => 'layout(location = ' + k + ') out vec4 o' + k + ';').join('\\n') + '\\nvoid main() { ' + Array.from({ length: p.targets ?? 1 }, (_, k) => 'o' + k + ' = vec4(0.0);').join(' ') + ' }\\n' };\n`;
   const bench = `window.__gcVariants=${JSON.stringify(variants)};\nwindow.__gcPlaces=${JSON.stringify(places())};\nwindow.__gcStatics=${JSON.stringify(statics)};\nwindow.__gcParts=${JSON.stringify(partNames())};\nwindow.__gcTables=${text('report.js').replace(/^\/\/.*\n/gm, '')};\nwindow.__ev=s=>eval(s);\n${text('bench.js')}`;
-  html = html.slice(0, at) + (lift ? EARLY_LIFT : '') + HOOKS + bench + '\n' + html.slice(at);
+  html = html.slice(0, at) + (lift ? EARLY_LIFT : '') + (stubbed ? stub : '') + HOOKS + bench + '\n' + html.slice(at);
   writeFileSync(join(out, 'index.html'), html);
 }
 

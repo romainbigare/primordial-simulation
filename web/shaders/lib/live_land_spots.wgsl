@@ -183,7 +183,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
   var moved = 0.0;
   var fall = 0.0;
   var cobble = COBBLE_M;
-  if (lc.near && w.ch.bed > 0.0 && BED_PX * least_e() < BED_MOST_M) {
+  if (lc.near && w.ch.bed > 0.0 && !bed_unseen()) {
     let own = stone_and_fall(lg.reach);
     let grown = mix(own, stone_and_fall(lc.next.s), lc.next.share);
     moved = grown.x;
@@ -192,7 +192,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
     cobble = max(STONE_SEEN * own.x, COBBLE_M);
   }
   let deepens = vec2f(dpdx(lg.loose), rows_down() * dpdy(lg.loose));
-  if (!unseen(STONE_MOST_M / THING_PX.x)) {
+  if (!thing_unseen(STONE_MOST_M)) {
     p = stony(p, g, w.ch, lc.q, moved, cobble);
     p.below = mix(BELOW_LEAST, 1.0, 0.5 - 0.5 * dot(deepens, g.slope) / max(length(deepens) * length(g.slope), 1e-9));
   }

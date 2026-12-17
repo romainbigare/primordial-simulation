@@ -418,8 +418,8 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 - The map is drawn on the graphics card with **WebGL2** at the screen's own pixels (`web/src/gpu.ts`,
   `gpu-webgl2.ts`). The shaders are written once in **WGSL** (`web/shaders/`, shared parts in `web/shaders/lib/`);
   at build time `web/shade` checks them and writes GLSL ES 3.00 with naga. Each program is made once; a draw says the
-  least metres a pixel of it takes (draw.wgsl `least_e`), and the detail that cannot show there is skipped, the same
-  picture with less work.
+  metres a pixel of it takes (draw.wgsl `least_e`: a plate's draw says its texel), and a part whose own share is none
+  at that size is skipped by one branch (`unseen`, `thing_unseen`, `speck_unseen`), the same picture with less work.
 - The page hands the card fields, not pictures: the ground's tiles (height, wetness index, nearest channel), the
   cells' table, the cover's kinds and plants. The card applies the laws inside a cell at each pixel and turns them
   into colours. The page decides what counts as sea, river or forest; the core never does.

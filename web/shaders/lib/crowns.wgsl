@@ -29,7 +29,7 @@ const SPECK_LOOK_PX = vec2f(1.5, 3.0); const SPECK_MOST_M = 10.0;
 struct Specks { on: f32, tone: f32, own: f32 }
 fn specks(at: vec2f, w: f32, share: f32, e: f32, k: i32) -> Specks {
   let none = Specks(min(share, 1.0), 1.0, 0.5);
-  if (SPECK_PX.x * least_e() >= SPECK_MOST_M) { return none; }
+  if (speck_unseen(SPECK_MOST_M)) { return none; }
   let detail = specks_show(w, e);
   if (detail <= 0.0 || share <= 0.0) { return none; }
   let octave = log2(w / SPECK_BASE_M);

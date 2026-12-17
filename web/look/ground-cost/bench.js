@@ -46,16 +46,16 @@ window.__gc = (() => {
 
   /** The spare targets the ground is drawn into: a colour layer and the two of the water's numbers. */
   let spare = null;
-  const targets = () => spare ??= ['bench colour', 'bench water a', 'bench water b'].map(l => s_gpu().texture(l, PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', 1, 1, true));
+  const targets = () => spare ??= [['bench colour', 'rgba8unorm'], ['bench water a', 'rgba8unorm'], ['bench water b', 'rgba8unorm'], ['bench snow', 'rg8unorm']].map(([l, f]) => s_gpu().texture(l, PLATE_SIDE, PLATE_SIDE, f, 1, 1, true));
   const s_gpu = () => st().gpu;
 
   /** Draw the ground of plate `p` (the page's `drawPlate` ground step, over all its rows) into the spare targets. */
   function drawGround(p) {
-    const s = st(), g = s.grid, gpu = s.gpu, [c, a, b] = targets(), dpr = s.drawnDpr();
+    const s = st(), g = s.grid, gpu = s.gpu, [c, a, b, w] = targets(), dpr = s.drawnDpr();
     const { cam, k } = plateCamera(g, p.at, dpr), version = s.versions.of(p.version) ?? s.versions.shown;
     const cover = s.land && s.layer ? s.layer.record(version.cover, cam.s, k) : null, xs = copiesAt(s, cam, k);
     const page = s.land.tiles.pageFor(plateGround(g, p.at)[0].depth, plateRect(g, p.at));
-    const into = c, data = [a, b];
+    const into = c, data = [a, b, w];
     drawMap(s, gpu, { into, clear: [...openSea(), 1], clip: [0, 0, PLATE_SIDE, PLATE_SIDE], data, copies: [] }, xs, k, k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...cam, ox: xs[0] }, page, moment: momentOf(version), cover, land: version.land, fields: version.fields }).end();
     return into;
   }
@@ -63,10 +63,9 @@ window.__gc = (() => {
   /** The programs of the variants made and set up in the renderer (`linked`, as `land_<name>`); `select` puts one in the place of the page's `land`. */
   const linker = () => st().gpu.back.programs;
   function makeVariants() {
-    const l = linker();
-    for (const [name, p] of Object.entries(window.__gcVariants)) { SHADERS['land_' + name] = p; l.link('land_' + name); }
+    for (const [name, p] of Object.entries(window.__gcVariants)) SHADERS['land_' + name] = p;
   }
-  const select = name => { const l = linker(); l.linked.set('land', l.linked.get('land_' + name)); };
+  const select = name => { const l = linker(); if (!l.linked.get('land_' + name)) l.link('land_' + name); l.linked.set('land', l.linked.get('land_' + name)); };
 
   /** The ms of drawing the plates `list` once, to the GPU's end (a read of the first target), and the part of it the page's thread spent. */
   function once(list) {

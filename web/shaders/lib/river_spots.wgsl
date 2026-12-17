@@ -38,9 +38,6 @@ fn line_most(e: f32) -> f32 { return 0.5 * land.line.x * land.line.z * e * land.
 // A channel's bed, its ragged edge and its banks lie within `BED_OUT.x` of its bed's half widths and `BED_OUT.y` m of
 // its line.
 const BED_OUT = vec2f(2.0, 1.0);
-// A channel's bed is as wide as its floods make it (lib/rock_channel.wgsl `banks_of`). This month's water runs in it between
-// bars of washed gravel (lib/river.wgsl `reach_at`). Where the bed takes under `BED_PX` pixels it is all water.
-const BED_PX = 3.0;
 // A channel's bars are the ground's own soil, and where its flow moves stones of `BAR_SAND_STONE` m `BAR_OF_BED` of the
 // way to its bed's make (gravel worn from it: no bar is bare rock's colour). A bar rises from the water's edge at
 // `BAR_RISE` (rise over run), which is how far up it the water's fringe wets and darkens it; past that fringe its gravel
@@ -90,7 +87,7 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, g
   if (g.d > BED_OUT.x * ch.bed + BED_OUT.y + 2.0 * e && g.d > line + 2.0 * e) { return out; }
   var open = 0.0;
   // (No bed takes `BED_PX` pixels in a draw from this far (draw.wgsl `least_e`): rock_channel.wgsl `BED_MOST_M`.)
-  if (BED_PX * least_e() < BED_MOST_M) { open = ease(BED_PX * e, 2.0 * BED_PX * e, ch.law) * (1.0 - ease(ch.law, 2.0 * ch.law, line)); }
+  if (!bed_unseen()) { open = ease(BED_PX * e, 2.0 * BED_PX * e, ch.law) * (1.0 - ease(ch.law, 2.0 * ch.law, line)); }
   let r = reach_at(e, g, ch, line, open, stone, reach_kind(q, fall, stone, ch.law), other);
   // The other channel's riparian strip lies along it as its own does, on both sides of the line the tiles' texels
   // divide the ground between them by (the strip is no more than the nearer channel's).

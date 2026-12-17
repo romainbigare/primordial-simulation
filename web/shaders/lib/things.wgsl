@@ -166,7 +166,7 @@ fn presence(h: f32, total: f32) -> f32 { return clamp(0.5 + (total - h) / (2.0 *
 fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
   let total = t.a.n + t.b.n + t.c.n;
   let most = max(max(widest(t.a), widest(t.b)), widest(t.c));
-  if (total <= NEARLY_NONE || unseen(most / THING_PX.x) || as_thing(most, p.e) <= 0.0) { return g; }
+  if (total <= NEARLY_NONE || thing_unseen(most) || as_thing(most, p.e) <= 0.0) { return g; }
   let cell_m = t.cell_m;
   let l = lat_axes(cell_m, vec2f(0.0));
   var out = g;
@@ -195,9 +195,11 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
   return out;
 }
 
+// The widest thing any lattice lays, m: no draw shows one from `THING_PX.x` pixels of this size a pixel on.
+const THINGS_MOST_M = max(max(WOOD_M.y, DRIFTWOOD_M.y), max(ROCK_M.y, BED_ROCK_CELL_M));
 // The things lying on ground of colour g at spot p, where the plants leave `bare` of it bare.
 fn objects(g: vec3f, p: Spot, bare: f32) -> vec3f {
-  if (!models_ready()) { return g; }
+  if (!models_ready() || thing_unseen(THINGS_MOST_M)) { return g; }
   let canopy = min(p.canopy, 1.0);
   let open = bare * (1.0 - SAND_BARE * p.sand) * (1.0 - canopy) * (1.0 - PACKED_OPEN * p.trail);
   let stony = open * max(max(p.rock, ease(0.15, 0.6, p.slope)), 0.35 + 0.65 * ease(1.0, 0.1, p.loose));

@@ -3,7 +3,6 @@ import { Gpu, Pass, Target, Uniforms, notMade } from './gpu';
 import { BOOK, timed } from './cost';
 import type { Moment } from './between';
 import { frameOf, openSea } from './field-window';
-import { leastOf } from './land-laws';
 import type { Camera } from './gesture';
 import type { PlateMotion } from './beat';
 import type { MapState } from './map-state';
@@ -24,7 +23,7 @@ export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data
 export interface Reading { cam: Camera; page: Page | null; moment: Moment; cover: CoverRecord | null; land: number; fields: FieldsOf | null }
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
- * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (land-laws.ts `leastOf`). The live map
+ * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (draw.wgsl `least_e`). The live map
  * writes its moving water to the data targets, in a pass of its own with the target. Returns the pass that goes on drawing into the target. */
 export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k: number, d: number, size: number[], reading: Reading): Pass {
   const { w, h, look } = st, { s, oy } = reading.cam, { moment } = reading;
@@ -32,7 +31,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
   const edge = (c: number) => Math.round((xs[0] + c * w * s) * k);
   if (st.land) st.land.drawn = d;
   const mpp = st.cellM / (s * k), seen = st.cellM / (s * d), under = timed(BOOK.landParts.under, () => (reading.cover ? st.layer?.under(reading.cover) : undefined));
-  const made = st.land !== null && !notMade(gpu, ['land']).length, least = leastOf(seen);
+  const made = st.land !== null && !notMade(gpu, ['land']).length;
   // Each copy is drawn over the part of the target it covers, so what a pixel reads of its place (`frameOf`) never
   // runs over more than the target's pixels.
   const frames = xs.map((_, c) => frameOf(edge(c), oy * k, mpp, seen));
@@ -51,7 +50,7 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       const binds = { ...lands[c]!, ...under, ...fire };
       p.end();
       const q = gpu.pass([into, ...data], undefined, part);
-      q.draw('land', { rect, least, binds }, false);
+      q.draw('land', { rect, least: seen, binds }, false);
       q.end();
       p = gpu.pass(into, undefined, part);
       if (target.copies && !target.copies.some(o => o.rect.join() === rect.join())) target.copies.push({ rect, frame: frames[c] });

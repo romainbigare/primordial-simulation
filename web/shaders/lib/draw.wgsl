@@ -10,7 +10,7 @@ struct Draw {
   rect: vec4f,
   // What the rectangle shows of its source, in the source's uv: from (x, y) at its top-left corner to (z, w).
   src: vec4f,
-  // x: the least metres a pixel takes in the draw (`least_e`; 0 where the draw does not say).
+  // x: the metres a pixel takes in the draw (`least_e`; 0 where the draw does not say).
   least: vec4f,
 }
 @group(0) @binding(0) var<uniform> draw: Draw;
@@ -56,13 +56,14 @@ fn ease(a: f32, b: f32, x: f32) -> f32 {
   return t * t * (3.0 - 2.0 * t);
 }
 
-// The least metres a pixel takes in the draw, as the draw header says (0: not said; the live map's draws say it,
-// web/src/land-laws.ts `leastOf`). Detail that cannot show at that size of a pixel is skipped by a branch every pixel of
-// the draw takes alike: the picture is the same, and the GPU runs less code.
+// The metres a pixel takes in the draw, as the draw header says (0: not said). A plate's draw says its texel, the one
+// size of every pixel in it (web/src/map-drawing.ts `drawMap`); the other programs that read the ground say none, and
+// skip nothing. Detail that cannot show at that size is skipped by a branch every pixel of the draw takes alike: the
+// picture is the same, and the GPU runs less code. A branch skips a part where the part's own share is none (`unseen`,
+// `thing_unseen`, `speck_unseen`: the tests of `shows_at`, `as_thing` and `SPECK_PX`).
 fn least_e() -> f32 { return draw.least.x; }
 
-// Whether detail `size` m across shows at no pixel of the draws of this program (`shows_at` is 0 from 0.75 of its size
-// a pixel on).
+// Whether detail `size` m across shows at no pixel of the draw (`shows_at` is 0 from 0.75 of its size a pixel on).
 fn unseen(size: f32) -> bool { return 0.75 * size <= least_e(); }
 
 // The share of detail `size` m across that shows at `e` m a pixel: none below a pixel.
@@ -76,6 +77,8 @@ fn shows_at(size: f32, e: f32) -> f32 {
 // `THING_PX.x` (it would be a speck: its colour is its ground's mean), all from `THING_PX.y`.
 const THING_PX = vec2f(4.0, 8.0);
 fn as_thing(size: f32, e: f32) -> f32 { return ease(THING_PX.x * e, THING_PX.y * e, size); }
+// Whether a thing of `size` m shows at no pixel of the draw (`as_thing` is 0 up to `THING_PX.x` pixels).
+fn thing_unseen(size: f32) -> bool { return size <= THING_PX.x * least_e(); }
 // The rule for a plant's mark (living or dead), from fewer pixels: a crown is a round blot that reads as a plant from a
 // pixel on, drawn from its model's small levels. A mark is a tree at its own place, so the marks take the place of the
 // field's mean as the crown grows from `CROWN_FIRST_PX` pixels across (layout) to `.y`: none narrower (its place in
@@ -85,6 +88,8 @@ fn as_crown(size: f32, e: f32) -> f32 { return ease(CROWN_PX.x * e, CROWN_PX.y *
 // Smaller than a thing's sprite, a stone is still drawn one by one as a speck (stone.wgsl `stone_speck`) and a tuft or a
 // tussock as one (crowns.wgsl `specks`) from `SPECK_PX.x` pixels across, fully from `.y`; under that it melts into its mean.
 const SPECK_PX = vec2f(1.0, 3.0);
+// Whether a speck of `size` m shows at no pixel of the draw.
+fn speck_unseen(size: f32) -> bool { return size <= SPECK_PX.x * least_e(); }
 
 // The mix of the page's random words (lowbias32, Wellons 2018): every random number of the shaders is this mix of a
 // cell and a stream, so the page has one family of hashes.

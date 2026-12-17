@@ -168,7 +168,7 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let ends = max(abs(raw[corner]) - HALF_DIAGONAL * texel, 0.0);
   let bilinear = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
   let water = ponds_of_texels(a4, bilinear);
-  let shaped = !unseen(BED_VARY * BED_MOST_M);
+  let shaped = !bed_unseen();
   let along = along_of_texels(a4, corner, bilinear, texel, shaped);
   // The line without its bends, blended as the line's own; the line stands off it by the difference of the two
   // signed distances (exact where they run side by side): its swing in its bend.
