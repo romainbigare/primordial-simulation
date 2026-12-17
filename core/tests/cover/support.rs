@@ -11,9 +11,18 @@ pub(crate) const TREE_ROW: usize = 2;
 /// The big slow kind of cover.
 pub(crate) const TREE: &worldgen::life::Kind = &KINDS[TREE_ROW];
 
-/// The genes of the light-eaters.
+/// The genes of the tree with a light capacity per kg of living cover as a leaf of the leaf mass per area `lma_ref`
+/// would give it (`cover::capacity`): the tree's thick leaves hold less per kg, and the tests of its growth ask what
+/// its stand does with the capacity of a leaf of the middle of the spectrum.
+pub(crate) fn tree_genes(w: &pcore::World) -> [f32; cover::NG] {
+    let mut g = TREE.genes;
+    g[cover::LIGHT] += w.cfg.phys.leaf_capacity_exp as f32 * (cover::dec(g[cover::LMA]) / w.cfg.phys.lma_ref).log10() as f32;
+    g
+}
+
+/// The genes of the light-eaters, hardy to the nights of the small world (`testkit::mild_kind`).
 pub(crate) fn genes() -> [f32; cover::NG] {
-    KINDS[worldgen::life::LIGHT_ROW].genes
+    worldgen::testkit::mild_kind(worldgen::life::LIGHT_ROW)
 }
 
 /// A small world with its soil, after a month (Flow's state built), and the dry land cell that rain reaches most.

@@ -263,7 +263,7 @@ These must emerge. If one does not, improve physics, perception, memory or learn
 ### 6.7 Life as fields (built)
 
 - **The cover** (`core/src/cover/`): each cell holds up to `Config::variety` kinds of plant cover (8 by default), each
-  slot its amounts (fuel, body matter, frame, two solids that slow a reaction), 12 genes and its plants by size. Once a month it
+  slot its amounts (fuel, body matter, frame, two solids that slow a reaction), 13 genes and its plants by size. Once a month it
   catches light, runs its light reaction, pays upkeep, fixes nitrogen, builds, dies and sends seeds, which lie on the
   ground until it lets them grow (`docs/laws.md` 3).
 - **The takers** (`core/src/fauna/`): animals as a field. Up to 8 slots a cell, each one kind in adults and young,

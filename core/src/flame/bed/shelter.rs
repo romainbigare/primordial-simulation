@@ -2,9 +2,8 @@
 
 use super::*;
 use crate::chem::Phase;
-use crate::cover::{dec, Parts, LEAF, WALL};
+use crate::cover::{dec, Parts, LMA, WALL};
 use crate::flame::{Unlit, SORB_T};
-use crate::life::WET_TISSUE;
 use crate::World;
 
 /// Albini and Baughman's (1979) share of the wind at 20 feet that blows at mid-flame (Andrews 2012): over a bed `depth`
@@ -45,14 +44,13 @@ pub(super) fn sheltered(w: &World, p: &Parts, (i, k): (usize, usize), depth: f64
     (1.0 - cover) * open + cover * under
 }
 
-/// The capture area a kg of the remains on patch `k` of cell `i` held as leaves, m² per kg dry: the `LEAF` gene of its
-/// slots over the dry share of living tissue, their mean by their built cover (their leaves fall as its remains); none
-/// with no cover.
+/// The capture area a kg of the remains on patch `k` of cell `i` held as leaves, m² per kg dry: one over the leaf mass per
+/// area (`LMA`) of its slots, their mean by their built cover (their leaves fall as its remains); none with no cover.
 pub(super) fn leaf_per_kg(w: &World, p: &Parts, i: usize, k: usize) -> f64 {
     let (c, mm) = (w.life.cover(i), p.mm(&w.chem));
     let (sum, all) = c.held_in(k).fold((0.0, 0.0), |(s, a), x| {
         let b = c.built(&mm, x);
-        (s + b * dec(c.genes[x][LEAF]) / (1.0 - WET_TISSUE), a + b)
+        (s + b / dec(c.genes[x][LMA]), a + b)
     });
     if all > 0.0 {
         sum / all

@@ -284,6 +284,7 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 - **A closed island** draws its carbon gas far below Earth's range. No test holds that world; the page makes none.
 - **Chemistry 0:** plant and animal matter are one substance (C:N about 20; real animals about 6), so the mineral never
   limits a taker; dead leaves keep all their nitrogen, so a flame sends too much of it to the air.
+- **Leaves give back no minerals:** a per-slot mineral store, so leaves can give back minerals before they fall (Aerts 1996).
 - **Water:** liquid poured over a one-sample pond stands over that part only, as a pillar. Where a level truly moves
   (ice, a god's hand) the ground must be worn again there.
 - **The page:** a cell with no cover takes green from the cells about it through the smooth blend.

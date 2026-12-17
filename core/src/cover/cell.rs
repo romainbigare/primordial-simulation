@@ -1,9 +1,10 @@
 //! The cover of one ground cell, in slots, and the sums of its amounts.
 
 use super::{
-    dec, on, patches, soak, Lying, Parts, Patch, Seed, BURN_CURB, BURN_CURBS, CURBS, FUEL, GROUPS, LEAF, MATTER, NG, NO_ROOT, NP, PATCHES,
-    SLOTS, SOFT, SPLIT_CURB, SPLIT_CURBS, WALL,
+    leaf_area, leaf_part, on, patches, soak, Lying, Parts, Patch, Seed, BURN_CURB, BURN_CURBS, CURBS, FUEL, GROUPS, MATTER, NG, NO_ROOT,
+    NP, PATCHES, SLOTS, SOFT, SPLIT_CURB, SPLIT_CURBS, WALL,
 };
+use crate::math::dec;
 use crate::{chem::Chemistry, mols::Mols};
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,10 @@ pub struct Cover {
     /// less its upkeep, a running mean over a year's months (`grow::live`); below zero it is in deficit and gives way to
     /// arriving seeds (`seed::lodge`)
     pub net: [f32; SLOTS],
+    /// Per slot: the share of its full leaves it holds, 0 (leafless) to 1 (in full leaf): its capture area per kg of
+    /// living cover stands at its gene's value only in full leaf (`Cover::lit`); its leaves fall and grow back whole
+    /// (`season`, `build::leaves`) while its rest stays
+    pub in_leaf: [f32; SLOTS],
     /// Per slot: its plants in the cell by size group (`groups`), a real count each, the smallest plants first and the
     /// empty groups last; and each group's share of its built cover (over its held groups they sum to 1): a group's
     /// share of its built cover over its count is its plant's mass
@@ -86,6 +91,7 @@ impl Default for Cover {
             root: [NO_ROOT; SLOTS],
             full: [false; SLOTS],
             net: [0.0; SLOTS],
+            in_leaf: [1.0; SLOTS],
             plants: [[0.0; GROUPS]; SLOTS],
             share: [[0.0; GROUPS]; SLOTS],
             rooted: [0.0; SLOTS],
@@ -196,9 +202,35 @@ impl Cover {
             self.leaf_walls(ph, mm, x) / walls
         }
     }
-    /// Its capture area, m².
+    /// The living cover of slot `x` that its capture area stands for, kg: the leaves it holds (`Cover::in_leaf` `s`) with
+    /// the share of the rest of its living cover that bears them. Its living cover is its rest R and its leaves, in full
+    /// leaf the share φ (`leaf_part`) of it, so its full leaves weigh φ R / (1 − φ) and with the share `s` of them its
+    /// living cover L = R + s φ R / (1 − φ); the capture area is that of the full leaves' share `s`, and it stands for
+    /// `s` L / (1 − φ (1 − s)) kg: all of L in full leaf.
+    pub fn lit(&self, mm: &[f64; NP], x: usize) -> f64 {
+        let (s, part) = (self.in_leaf[x] as f64, leaf_part(&self.genes[x]));
+        s * self.living(mm, x) / (1.0 - part * (1.0 - s))
+    }
+    /// Its capture area, m²: its kind's per kg of the living cover it stands for (`lit`, `leaf_area`). The one place a capture
+    /// area is worked out.
     pub fn leaf(&self, mm: &[f64; NP], x: usize) -> f64 {
-        dec(self.genes[x][LEAF]) * self.living(mm, x)
+        leaf_area(&self.genes[x]) * self.lit(mm, x)
+    }
+    /// The mass of its leaves, kg of living cover: the share φ of what its capture area stands for (`lit`).
+    pub fn leaf_mass(&self, mm: &[f64; NP], x: usize) -> f64 {
+        leaf_part(&self.genes[x]) * self.lit(mm, x)
+    }
+    /// Slot `x` has built `added` kg of living cover that is all leaves, its leaves in full leaf weighing `full` kg: it holds
+    /// that much more of its full leaves (all of them within `FULL_LEAF` of them).
+    pub fn leafed(&mut self, x: usize, (added, full): (f64, f64)) {
+        let s = (self.in_leaf[x] as f64 + added / full.max(1e-300)).min(1.0);
+        self.in_leaf[x] = if s > FULL_LEAF { 1.0 } else { s as f32 };
+    }
+    /// The mass its leaves have in full leaf, kg of living cover: φ L / (1 − φ (1 − s)), the weight by which slots join
+    /// (`Cover::in_leaf`).
+    pub fn full_leaf_mass(&self, mm: &[f64; NP], x: usize) -> f64 {
+        let (s, part) = (self.in_leaf[x] as f64, leaf_part(&self.genes[x]));
+        part * self.living(mm, x) / (1.0 - part * (1.0 - s))
     }
     /// The mol of substance `k` it holds with its seeds lying (0 for a substance it is not made of).
     pub fn amount(&self, p: &Parts, k: usize) -> f64 {
@@ -234,6 +266,19 @@ impl Cover {
             (0..NP).for_each(|q| a[p.sub[q]] += m[q]);
         }
         a
+    }
+}
+
+/// The share of its full leaves at which a slot counts as in full leaf: building them leaves rounding of this size.
+const FULL_LEAF: f64 = 1.0 - 1e-6;
+
+/// The share of full leaves a slot holds when slots of shares `a` and `b` of their full leaves, whose leaves in full leaf
+/// weigh `fa` and `fb` kg, join: the mean by those masses (full leaf, 1, where neither holds leaves).
+pub fn joined_in_leaf((a, fa): (f32, f64), (b, fb): (f32, f64)) -> f32 {
+    if fa + fb > 0.0 {
+        ((a as f64 * fa + b as f64 * fb) / (fa + fb)) as f32
+    } else {
+        1.0
     }
 }
 

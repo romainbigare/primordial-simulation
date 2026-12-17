@@ -46,8 +46,8 @@ pub(super) fn light(
         let cap = s[q].dna.light * need * pace * s[q].act * dt;
         let lit = |f: f64| per * s[q].abs * f * ph.light_yield / dh;
         // Only its roots that get the oxidising gas draw the liquid its pores lose (`Slot::work`): the rest close.
-        x[q] = if s[q].roots < 1.0 { lit(s[q].shade).min(cap * s[q].living).max(0.0) * gas * s[q].work } else { 0.0 };
-        // One more kg of living cover: its capture area's absorbing share (`LEAF`, its parts' colours) at the bottom of
+        x[q] = if s[q].roots < 1.0 { lit(s[q].shade).min(cap * s[q].lit).max(0.0) * gas * s[q].work } else { 0.0 };
+        // One more kg of living cover: its capture area's absorbing share (`cover::leaf_area`, its parts' colours) at the bottom of
         // its layer, so a slot that shed all its leaves still knows what a leaf would gain.
         let abs_kg = s[q].dna.leaf * (1.0 - s[q].refl);
         s[q].gain = if s[q].built > 0.0 {

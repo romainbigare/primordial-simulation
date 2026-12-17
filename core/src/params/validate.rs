@@ -172,6 +172,20 @@ impl Config {
                 p.night_depth, p.night_slope, p.night_curve
             )
         })?;
+        // A leaf's hardiness runs over its leaf mass per area, from `lma_thin` to `lma_hard` (`cover::leaf_limit`).
+        require(p.lma_thin > 0.0 && p.lma_hard > p.lma_thin && p.leaf_thin_k >= 0.0, || {
+            format!(
+                "lma_thin ({}) must be above 0, lma_hard ({}) above it and leaf_thin_k ({}) at least 0",
+                p.lma_thin, p.lma_hard, p.leaf_thin_k
+            )
+        })?;
+        // A leaf's life runs as a power of its leaf mass per area (`cover::leaf_life`).
+        require(p.leaf_life > 0.0 && p.lma_ref > 0.0 && p.leaf_life_slope > 0.0 && p.leaf_capacity_exp >= 0.0, || {
+            format!(
+                "leaf_life ({}), lma_ref ({}) and leaf_life_slope ({}) must be above 0 and leaf_capacity_exp ({}) not below",
+                p.leaf_life, p.lma_ref, p.leaf_life_slope, p.leaf_capacity_exp
+            )
+        })?;
         // Hardening lowers a lethal limit, never raises it.
         require(p.harden >= 0.0 && p.harden.is_finite(), || format!("harden ({}) must be at least 0", p.harden))?;
         // A taker's coat divides by its insulation (`fauna`).

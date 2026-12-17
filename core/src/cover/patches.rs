@@ -167,6 +167,7 @@ impl Cover {
             self.set_groups(x, &mut left[..held]);
         }
         (self.genes[q], self.root[q], self.full[q], self.net[q]) = (self.genes[x], self.root[x], self.full[x], self.net[x]);
+        self.in_leaf[q] = self.in_leaf[x];
         (self.rooted[q], self.need[q], self.line[q], self.stands[q]) = (self.rooted[x], self.need[x], self.line[x], self.stands[x]);
         (self.airless[q], self.drained[q], self.strip[q], self.patch[q]) = (self.airless[x], self.drained[x], self.strip[x], self.patch[x]);
         if even && s[0] >= 1.0 {

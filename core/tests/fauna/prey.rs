@@ -60,6 +60,10 @@ fn a_plant_eater_with_cover_to_spare_takes_what_it_uses() {
     );
 }
 
+/// The cover of the sward of the test below per m²: of leaves thick enough to stand the nights of the test's world, a kg of
+/// living cover holds about 1.5 m² of capture area, so the sward of 7 m² to a m² of ground weighs about this.
+const SWARD_KG: f64 = 2.0 * FED_KG;
+
 /// Cover hides prey (laws.md 3b, concealment): on the cover of a cell of ground wet through its growing season (a sward
 /// about a metre tall of 7 m² of capture area to each m² of ground), a hunter that sees 4 m of open ground finds, in a month
 /// of stock that is more than it can find, far fewer members of a small kind (3 kg) than it does on bare ground,
@@ -68,7 +72,8 @@ fn a_plant_eater_with_cover_to_spare_takes_what_it_uses() {
 fn cover_hides_small_prey_from_a_hunter() {
     let mut w = testkit::living(8, 12);
     let i = testkit::mild_land(&w);
-    testkit::cover(&mut w, i, FED_KG);
+    testkit::cover(&mut w, i, SWARD_KG);
+    low(&mut w, i);
     let crowns = pcore::contract::leaf_by_crown(&w, i, w.life.cell_at(i));
     // The capture area per m³ over the height of a member of mass `m` kg: where the cover hides it (`take::Prey::screen`).
     let screen = |m: f64| {
@@ -193,6 +198,19 @@ fn a_kill_takes_a_time() {
     assert!(kills(60.0, 3.0) > kills(5.0, 3.0), "a large hunter kills more 3 kg members a month than a small one");
 }
 
+/// Plants of the lush cover and the sward of the tests below per m²: many small ones, so its crown lies low where a hunter reaches it.
+const LUSH_PLANTS_M2: f64 = 500.0;
+
+/// The plants of the cover of cell `i` set as `LUSH_PLANTS_M2` of one size (the slot's plants left by the world's
+/// months before differ with every law of the cover, and with them the height a hunter reaches).
+fn low(w: &mut World, i: usize) {
+    let p = pcore::cover::Parts::of(&w.chem).expect("cover parts");
+    let mm = p.mm(&w.chem);
+    let (c, land) = (w.life.cover(i), pcore::contract::land(w, i));
+    let built: f64 = c.held().map(|x| c.built(&mm, x)).sum();
+    assert!(pcore::cover::set_plants(w, i, worldgen::life::LIGHT_ROW as u32, &[(LUSH_PLANTS_M2 * land, built)]), "the lush slot");
+}
+
 /// A taker senses the energy it can digest (laws.md 3b, movement): hunters of the 5 kg kind that weigh forage alone
 /// (`FORAGE` 4), in the mildest cell, with lush cover in one cell beside it and prey in an equal cell the same way off, end
 /// the month in the cell of prey when their guts split no walls (a kg of leaves gives them only what chewing frees, a kg of
@@ -203,6 +221,7 @@ fn a_hunter_walks_toward_what_it_can_digest() {
         let mut w = testkit::living(8, 12);
         let (i, lush, prey) = twin_neighbours(&w);
         testkit::cover(&mut w, lush, LUSH_KG);
+        low(&mut w, lush);
         let m_prey = fauna::adult(&TAKER_KINDS[SMALL_PREY_ROW].genes);
         let members = PREY_ENERGY_KG * pcore::contract::land(&w, prey) / m_prey;
         testkit::takers(&mut w, prey, SMALL_PREY_ROW, (members, 0.1 * m_prey));

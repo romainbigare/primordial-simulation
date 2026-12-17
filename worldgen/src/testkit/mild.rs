@@ -12,10 +12,22 @@ pub const MILD_LAT: [f64; 2] = [31.0, 33.3];
 /// nights near 254 K, `Physics::coldest_night`), K: a kind of it stands there through the year, frost taking no part.
 pub const MILD_HARDY: f32 = 250.0;
 
-/// The genes of the starting kind of row `row` of `life::KINDS`, hardy to the nights of `small_world` (`MILD_HARDY`).
+/// The genes of the starting kind of row `row` of `life::KINDS`, hardy to the nights of `small_world` (`MILD_HARDY`)
+/// and with leaves as thick as the plant's hardiness reaches (`Physics::lma_hard`): leaf frost takes no part, as plants'
+/// frost does not.
 pub fn mild_kind(row: usize) -> [f32; pcore::cover::NG] {
     let mut g = crate::life::KINDS[row].genes;
     g[pcore::cover::FROST] = g[pcore::cover::FROST].min(MILD_HARDY);
+    // Thicker leaves of the same capture area per kg: a larger share of the living cover is leaf (at most `RANGE`'s), and
+    // of the same capacity per kg of living cover: a leaf holds less of it per kg the thicker it is (`cover::capacity`).
+    let thick = pcore::Physics::default().lma_hard.log10() as f32;
+    if g[pcore::cover::LMA] < thick {
+        let (leaf, lma) = (g[pcore::cover::LEAF], g[pcore::cover::LMA]);
+        let share = (leaf * 10f32.powf(thick - lma)).min(pcore::cover::RANGE[pcore::cover::LEAF].2);
+        let exp = pcore::Physics::default().leaf_capacity_exp as f32;
+        g[pcore::cover::LIGHT] += (leaf / share).log10() + exp * (thick - lma);
+        (g[pcore::cover::LMA], g[pcore::cover::LEAF]) = (thick, share);
+    }
     g
 }
 
@@ -62,11 +74,14 @@ pub(super) fn mild_world(side: usize) -> World {
 }
 
 /// An island of `side` x `side` cells of seed 1 with the kind of `ew run` placed at its start as `ew run` places it
-/// (the soil, the light-eaters: `life::seed`), after `months` months.
+/// (the soil, the light-eaters: `life::seed`), after `months` months, the light-eaters hardy to its nights with leaves as
+/// thick as their hardiness reaches (`mild_kind`), so frost takes no part in the cover's seasons.
 pub fn living(side: usize, months: u32) -> World {
     let mut w = one_rise(1, side, side);
+
     crate::life::soil(&mut w, &crate::chemistry0().1.soil);
-    _ = crate::life::seed(&mut w, crate::life::LIGHT_ROW);
+    let kind = crate::life::Kind { genes: mild_kind(crate::life::LIGHT_ROW), ..crate::life::KINDS[crate::life::LIGHT_ROW] };
+    _ = crate::life::seed_kind(&mut w, (&kind, crate::life::LIGHT_ROW), &Default::default());
     (0..months).for_each(|_| pcore::step(&mut w));
     w
 }

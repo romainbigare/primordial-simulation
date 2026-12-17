@@ -38,6 +38,20 @@ pub struct Physics {
     pub night_slope: f64,
     /// Further fall of that depth per K² the month's mean stands from the melting point, 1/K
     pub night_curve: f64,
+    /// How far below the key liquid's melting point a thin leaf freezes, K
+    pub leaf_thin_k: f64,
+    /// Leaf mass per area of the thinnest leaves, which have no hardiness of their own, kg/m²
+    pub lma_thin: f64,
+    /// Leaf mass per area from which a leaf is as hardy as its plant, kg/m²
+    pub lma_hard: f64,
+    /// Life of a leaf of leaf mass per area `lma_ref`, years
+    pub leaf_life: f64,
+    /// Leaf mass per area at which a leaf lives `leaf_life` years and holds its kind's light capacity per kg, kg/m²
+    pub lma_ref: f64,
+    /// Power of its leaf mass per area that a leaf's life rises with
+    pub leaf_life_slope: f64,
+    /// Power of its leaf mass per area that a leaf's light capacity per kg falls with
+    pub leaf_capacity_exp: f64,
     /// K of the cover's frost tolerance below its key liquid's melting point that add its light capacity's upkeep again
     pub c_firm: f64,
     /// Basal upkeep of living tissue, J per kg per day

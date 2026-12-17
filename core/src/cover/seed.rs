@@ -6,7 +6,7 @@
 use super::budget::{held, DIED, PLACED, SEEDS};
 use super::groups::Group;
 use super::lying::LANDED;
-use super::{built_kg, dec, distance, Cover, Parts, APART, FUEL, NG, NO_ROOT, NP, STORE, WALLS};
+use super::{built_kg, dec, distance, Cover, Parts, APART, FUEL, MATTER, NG, NO_ROOT, NP, STORE, WALLS};
 use crate::chem::Chemistry;
 use crate::life::kin;
 use crate::store::{Class, Node};
@@ -128,6 +128,9 @@ pub fn lodge(
             let new = (kg * f / (kg * f + c.built(mm, x)).max(1e-300)) as f32;
             (0..NG).for_each(|g| c.genes[x][g] += new * (s.genes[g] - c.genes[x][g]));
             c.strip[x] += new * (strip as f32 - c.strip[x]);
+            // Seeds are in full leaf: the slot's share of full leaves is the mean with theirs by the mass of leaves each holds in full leaf.
+            let (own, theirs) = (c.full_leaf_mass(mm, x), super::leaf_part(&c.genes[x]) * crate::life::living_kg(part[MATTER], mm[MATTER]));
+            c.in_leaf[x] = super::cell::joined_in_leaf((c.in_leaf[x], own), (1.0, theirs));
             (0..NP).for_each(|q| c.mol[x][q] += part[q]);
         }
         c.e += s.heat;
@@ -148,6 +151,7 @@ pub fn lodge(
     };
     (c.patch[x], c.fell[x]) = (k as u8, 0.0);
     (c.mol[x], c.genes[x], c.root[x], c.full[x], c.net[x]) = (s.mol, s.genes, s.root, false, 0.0);
+    c.in_leaf[x] = 1.0;
     (c.rooted[x], c.need[x]) = (rooted as f32, ph.root_least as f32);
     (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]) = (super::UNSET, share as f32, 0.0, 0.0, strip as f32);
     match stand {

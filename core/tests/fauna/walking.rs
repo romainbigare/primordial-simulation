@@ -91,7 +91,8 @@ fn faith_keeps_members_in_their_range() {
 
 /// A member that walks takes its kind's crowding with it (laws.md 3b): a lone slot, with every cell round it empty, finds
 /// an empty cell as crowded as its own, so a weight on the crowd (`CROWD` -4) sends no more of its members away than no
-/// weight does.
+/// weight does. The members start with a full store, so none starves in the month: what is sent is what walks (a hungry
+/// member that dies in the month is not sent, and how many do depends on the cover of the month).
 #[test]
 fn a_walker_takes_its_crowd_along() {
     let sent = |crowd: f32| {
@@ -99,7 +100,8 @@ fn a_walker_takes_its_crowd_along() {
         let i = testkit::mild_land(&w);
         let mut genes = TAKER_KINDS[3].genes;
         (genes[FORAGE], genes[CROWD], genes[WARM], genes[FAITH]) = (0.0, crowd, 0.0, 0.0);
-        assert!(fauna::introduce(&mut w, i, (genes, 3), (MANY, 0.1 * fauna::adult(&genes))));
+        let full = w.cfg.phys.store_most * fauna::adult(&genes);
+        assert!(fauna::introduce(&mut w, i, (genes, 3), (MANY, full)));
         pcore::step(&mut w);
         w.counts.takers_moved[0] / MANY
     };

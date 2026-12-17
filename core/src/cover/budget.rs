@@ -20,7 +20,7 @@ pub const BUDGET: [&str; 18] = [
     "leaves",
     "sapwood",
     "root_breath",
-    "root_renew",
+    "renewed",
     "building",
     "shed",
     "died",
