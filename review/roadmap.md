@@ -238,14 +238,14 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   three runs; main gives about 40. Not the plate arrays' size (clearing every layer at creation changed nothing). Next
   step: a budget that counts what a job costs the card, not the page's wait (`job-budget.ts`: ms = a + b x units, a and
   b measured on the phone), and the ground jobs' share during a gesture.
-- **The season's compose is too large for the phone (iPhone 15 Pro, iOS 17):** with the season in `plates.wgsl` the load
-  runs at about 49 fps where the same page with the season's code compiled out runs at 52 to 53 (as the page without
-  seasons), and script e at 33 to 41 where it runs at 42 to 45. Turning the season off by a uniform branch changes
-  little, and a smaller plate budget changes nothing: the program's size is the cost, not its work. Next step: find
-  which part makes it too large, and a compose whose season work is small or in its own program.
-- **The season moves bark with the leaves:** the compose shifts every crown texel toward the colour of the month shown,
-  so bare twigs and trunks tint blue-green while a turn blends, and a blend's first frame is not the month before's
-  picture. Next step: a plate that tells the compose which texels are leaves.
+- **Snow on crowns in a mixed square:** the compose lays the season on the leaf part of a crown texel (its distance off the
+  bark line) by the square's mean change, fall and snow, so a conifer beside broad-leaved kinds takes some of their
+  colour and fall, and in the season card the crowns hold less snow than the compose that shifted whole texels showed.
+  The cause of the weaker crown snow is not found.
+- **Leaves that come back jump at the month's turn:** a version draws a kind whose leaves come back in full leaf
+  (`canopy.ts` `drawnLeft`), and the compose takes leaves away by the square's mean share kept, so a kind far from that
+  mean shows its new month's crown at the blend's first frame. Next step, if the owner wants it: a plate that tells the
+  compose which kind each crown texel is, so each kind turns and falls by its own numbers.
 - **A short autumn:** in the owner's world the broad-leaved kinds lose their leaves in one month (the cold kills them),
   so their autumn colours show for about one month's blend.
 - **The long air step's winter bias:** with the default air step `t_land_summer` is 0.325 K off the 1-day step (limit
