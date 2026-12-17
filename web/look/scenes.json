@@ -567,6 +567,31 @@
       ],
       "cost_views": [0.25]
     },
+    "card_ground": {
+      "about": "the card's every kind of ground, each on its own square, from 2 to 0.02 m a pixel, and the card from far: the set for a change of the ground's look or cost (`ground`, README.md 'The card set')",
+      "world": "card",
+      "views": [2, 0.5, 0.1, 0.02],
+      "cost_views": [2, 0.1],
+      "scenes": [
+        {"name": "card", "about": "the whole card from far (the sea round it, the rise in the middle)", "at": [6.5, 5.0], "views": [85]},
+        {"name": "forest", "about": "a tall closed stand of four size groups", "at": [3.5, 3.5]},
+        {"name": "sward", "about": "a sward of two kinds", "at": [8.5, 3.5]},
+        {"name": "thin", "about": "a thin sward on dry ground", "at": [8.5, 6.5]},
+        {"name": "bare", "about": "bare loose ground", "at": [3.5, 4.5]},
+        {"name": "dry", "about": "the dry, bare tan ground of the north coast", "at": [5.5, 1.8]},
+        {"name": "river", "about": "a river of about 10 m3/s near its mouth over the south flank", "at": [6.20313, 7.73414]},
+        {"name": "stream", "about": "a stream of about 0.35 m3/s through forest and sward", "at": [4.87, 4.193]},
+        {"name": "rill", "about": "a stream of about 0.03 m3/s, the smallest the page draws", "at": [7.23635, 4.6762]},
+        {"name": "rock", "about": "bare steep rock and crags of the south flank", "at": [4.5, 7.5]},
+        {"name": "crag", "about": "steep bare ground cut by gullies, crags on the south flank", "at": [6.7, 7.05]},
+        {"name": "snow", "about": "snow on a sward", "at": [5.5, 4.5]},
+        {"name": "ice", "about": "ice 3 m thick over frozen ground", "at": [7.5, 6.5]},
+        {"name": "shore", "about": "the shore and the shallow sea", "at": [2.186, 4.998]},
+        {"name": "burnt", "about": "a sward on ground a fire burnt three months ago", "at": [3.5, 5.5]},
+        {"name": "fire", "about": "a stand with a fire burning in it", "at": [8.5, 5.5]},
+        {"name": "flood", "about": "ground a flood covers and leaves (the floods' aftermath: silt and debris; the sheet itself is drawn by a program this bench leaves out)", "at": [8.5, 4.5]}
+      ]
+    },
     "card": {
       "world": "card",
       "views": [0.26],
