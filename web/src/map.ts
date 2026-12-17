@@ -6,6 +6,7 @@
 // This file is the map's public face; its parts are `map-*.ts` (map-state.ts says what each holds, map-frame.ts how a frame goes).
 import { Gpu, HeldGpu, openGpu } from './gpu';
 import { schedule } from './schedule';
+import { groundVariants } from './ground-parts';
 import { between } from './between';
 import { SEASON_FPS } from './season';
 import type { FieldsOf } from './map-version';
@@ -46,7 +47,8 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
  * texture made after they are ready is read when it is empty, before any real draw reads it. Then the programs the first plates need, then the
  * rest. The god tools' are made when first used. */
 const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'snow_ramp', 'fall_noise', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs', 'moving_flood', 'smoke', 'flames'];
-const warmLive = (gpu: Gpu): void => LIVE_PROGRAMS.forEach(name => gpu.warm(name));
+/** The live map's programs are asked in order, then the variants of the ground program (ground-parts.ts): a plate takes the one that leaves out the most parts it holds none of, of those made, so none is waited for. */
+const warmLive = (gpu: Gpu): void => [...LIVE_PROGRAMS, ...groundVariants()].forEach(name => gpu.warm(name));
 
 export class MapView {
   private readonly st: MapState;

@@ -26,7 +26,6 @@ fn next_along(s: vec2i, at: vec2f) -> Next {
 // of that and the discharges of the samples down its way, up to `POND_STEPS` of them, so the line from where a lake's
 // drawn water ends to its outlet carries what leaves the lake: the shore drawn lies up to a few samples from the
 // samples' own (view/src/ground/shore.rs `MOUTH_MOST`).
-const POND_STEPS = 4;
 fn discharge_through(s: vec2i) -> f32 {
   var q = discharge_of(s);
   var k = s;
@@ -64,6 +63,11 @@ const BED_VARY = 0.22; const BED_VARY_M = vec2f(32.0, 8.0); const BED_NEAR = 4.0
 // In a draw seen from afar (draw.wgsl `least_e`), a bed's half width is taken as no more than this, m (the bed of a
 // river of some 300 m³/s): what of a bed that wide cannot show at the draw's pixels is skipped.
 const BED_MOST_M = 60.0;
+// A channel's bed is as wide as its floods make it (`banks_of`). This month's water runs in it between bars of washed
+// gravel (lib/river.wgsl `reach_at`). Where the bed takes under `BED_PX` pixels it is all water.
+const BED_PX = 3.0;
+// Whether no bed takes `BED_PX` pixels in the draw: its shape does not show, and its half width is its fitted one.
+fn bed_unseen() -> bool { return BED_PX * least_e() >= BED_MOST_M; }
 // A bend shows from where the line has swung `BEND_OFF.x` of the bed's half width from its line without bends
 // (`Tiled.lean`), and is full from `BEND_OFF.y`: at its apex. There the water is a pool against the outer bank,
 // `POOL_NARROW` narrower, over a bar on the inside (Leopold and Wolman 1960); where the line crosses over between two
@@ -132,7 +136,7 @@ fn channel_of(g: Tiled, q: f32, banks: f32, mouth: f32) -> Channel {
   let flare = 1.0 + MOUTH_FLARE * max(mouth, MOUTH_OPENS.y * nearing);
   let law = banks * flare;
   var vary = 1.0;
-  if (!unseen(BED_VARY * BED_MOST_M) && g.d < BED_NEAR * law) { vary += BED_VARY * (noise_reach(g.along, BED_VARY_M.x, 0.0, 68) + 0.5 * noise_reach(g.along, BED_VARY_M.y, 0.0, 69)) / 1.5; }
+  if (!bed_unseen() && g.d < BED_NEAR * law) { vary += BED_VARY * (noise_reach(g.along, BED_VARY_M.x, 0.0, 68) + 0.5 * noise_reach(g.along, BED_VARY_M.y, 0.0, 69)) / 1.5; }
   let bend = ease(BEND_OFF.x * law, BEND_OFF.y * law, abs(g.lean));
   let outer = select(1.0, -1.0, g.lean < 0.0);
   let bed = law * vary;

@@ -418,8 +418,22 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 - The map is drawn on the graphics card with **WebGL2** at the screen's own pixels (`web/src/gpu.ts`,
   `gpu-webgl2.ts`). The shaders are written once in **WGSL** (`web/shaders/`, shared parts in `web/shaders/lib/`);
   at build time `web/shade` checks them and writes GLSL ES 3.00 with naga. Each program is made once; a draw says the
-  least metres a pixel of it takes (draw.wgsl `least_e`), and the detail that cannot show there is skipped, the same
-  picture with less work.
+  metres a pixel of it takes (draw.wgsl `least_e`: a plate's draw says its texel), and a part whose own share is none
+  at that size is skipped by one branch (`unseen`, `thing_unseen`, `speck_unseen`), the same picture with less work.
+- **The ground program is made in variants** (`web/shaders/land.wgsl`: `part` and `variant` lines; `web/src/ground-parts.ts`).
+  A part is the code of one thing the ground may hold: the channels, the liquid over the ground (the marks of fire, trails and tools are cheap and stay in every program). A part is a pair of files: the real functions, and a twin (`no_<part>.wgsl`) with the
+  same functions returning what a point that holds none has. A variant is the program with the twins of the parts it leaves
+  out (`ew-shade` swaps the files, so the program really is smaller; a uniform `if` would not make it so). A part is neutral
+  where the plate holds none of it, so every variant draws the same bytes as the whole program: the choice is the card's
+  speed alone. A plate takes, of the programs made, the one that leaves out the most parts it does not hold (a draw that knows nothing of its tiles holds all)
+  (`groundProgram`); the whole program is always made first and is always a valid choice. What a plate holds comes from
+  data the page already has, never a copy of a field: the channels from the tiles' texels in the plate's own window: a texel that names a channel's sample, within the
+  reach of that sample's discharge of the channel's line (`rivers_reach`, `riversReach`, `channelNear`, over a summary of blocks of a tile made when it comes (`channelBlocks`): past it the program
+  draws the channel as none, so the part is neutral there), the ponds from the tiles (`Lie.ponded`, worked out once when a tile
+  comes), a flood from the flood's texture (`LandFlows.flooded`). A part joins when its test is
+  exact (the shader's own input) and its twin is neutral wherever the test is false. The parts are not independent: the liquid
+  reads the channels' data, so a program that leaves out the channels alone is not the same picture where liquid stands; only the
+  variant that leaves out both is made.
 - The page hands the card fields, not pictures: the ground's tiles (height, wetness index, nearest channel), the
   cells' table, the cover's kinds and plants. The card applies the laws inside a cell at each pixel and turns them
   into colours. The page decides what counts as sea, river or forest; the core never does.

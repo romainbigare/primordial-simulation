@@ -36,26 +36,6 @@ fn land_ground(at: vec2f, e: f32) -> LandGround {
 // The channel through a point: its discharge and banks, and the neighbour sample it grows toward.
 struct LandChannel { q: f32, banks: f32, near: bool, next: Next, grows_short: vec2f }
 
-fn land_channel(at: vec2f, e: f32, lg: LandGround) -> LandChannel {
-  // Its channel: what runs through it and the largest stone it moves, each grown evenly along it (rock.wgsl
-  // `next_along`).
-  var q = discharge_through(lg.reach);
-  // (Its change across a pixel taken the short way round the length the place along is kept modulo.)
-  let grows = vec2f(dpdx(lg.g.along), rows_down() * dpdy(lg.g.along));
-  let grows_short = grows - land.reach.x * round(grows / land.reach.x);
-  var next = Next(lg.reach, 0.0);
-  // (Most points that hold a channel lie far from its line, in its reach alone: there its own sample's discharge says
-  // enough, and what grows along it, its stones and its neighbour's are read within `CHANNEL_NEAR` of its line.)
-  var banks = banks_of(q);
-  let near = lg.g.d < max(CHANNEL_NEAR * banks, line_most(e)) + 2.0 * e;
-  if (near) {
-    next = next_along(lg.reach, at);
-    q = mix(q, discharge_through(next.s), next.share);
-    banks = banks_of(q);
-  }
-  return LandChannel(q, banks, near, next, grows_short);
-}
-
 // The liquid at a point: a flood's sheet over the ground, the channel it swells, the state of the ground under all of it,
 // what a flood left and the colour of the surface.
 struct LandWater { sheet: f32, flooded: f32, flood_rim: f32, mouth: f32, ch: Channel, st: State, left: vec4f, surface: vec4f }
@@ -65,14 +45,14 @@ fn land_water(at: vec2f, e: f32, cs: Corners, lg: LandGround, lc: LandChannel) -
   // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land-flows.ts `layChannels`), and
   // its water is the channel's: the one drawer of the water in a channel, while a course runs and once it is laid.
   // (The sheet's level against the ground with all its relief, whatever the slope: its shore follows every bump.)
-  let sheet = flood_over(at, lg.tiled.h + fine.h, length(lg.tiled.slope), e);
+  let sheet = sheet_over(at, lg.tiled.h + fine.h, length(lg.tiled.slope), e);
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   let flood_rim = flood_rise(length(lg.tiled.slope), e);
   let mouth = through_band(lg.g, e);
-  let ch = channel_of(lg.g, lc.q, lc.banks, mouth);
+  let ch = land_bed(lg.g, lc, mouth, e);
   let st = state_on(at, lg.g, cs, depth_in(lg.g, ch), vec3f(fine.drift.x, lg.tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold), sheet);
   let surface = blended(SURFACE, cs);
-  let left = flood_at(at);
+  let left = sheet_left(at);
   return LandWater(sheet, flooded, flood_rim, mouth, ch, st, left, surface);
 }
 
@@ -183,7 +163,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
   var moved = 0.0;
   var fall = 0.0;
   var cobble = COBBLE_M;
-  if (lc.near && w.ch.bed > 0.0 && BED_PX * least_e() < BED_MOST_M) {
+  if (lc.near && w.ch.bed > 0.0 && !bed_unseen()) {
     let own = stone_and_fall(lg.reach);
     let grown = mix(own, stone_and_fall(lc.next.s), lc.next.share);
     moved = grown.x;
@@ -192,7 +172,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
     cobble = max(STONE_SEEN * own.x, COBBLE_M);
   }
   let deepens = vec2f(dpdx(lg.loose), rows_down() * dpdy(lg.loose));
-  if (!unseen(STONE_MOST_M / THING_PX.x)) {
+  if (!thing_unseen(STONE_MOST_M)) {
     p = stony(p, g, w.ch, lc.q, moved, cobble);
     p.below = mix(BELOW_LEAST, 1.0, 0.5 - 0.5 * dot(deepens, g.slope) / max(length(deepens) * length(g.slope), 1e-9));
   }
@@ -275,14 +255,6 @@ fn land_spots(at: vec2f, e: f32) -> Spots {
   p = burnt_spot(trodden(p));
   // (A tool's marks last: they take the specks of the dead trees seen from afar with the rest of the cover.)
   p = blown(p);
-  var out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e), tone_of(lg.place.n), lg.fine.fold, lg.fine.rill, 0.0);
-  if (p.depth <= 0.0) { out.damp = riparian(g, ch, line_of(lc.q, e), e); }
-  // A channel is drawn on the land and through the band of shallows of the liquid it runs into, no farther.
-  if (ch.water <= 0.0 || w.mouth >= 1.0) { return out; }
-  if (p.depth <= 0.0) { out.dry.over = shore_over; }
-  if (!lc.near) { return out; }
-  var r = river_spots(out, g, ch, lc.q, stones.moved, stones.fall, lc.grows_short, line_of(lc.q, e), w.mouth, other_of(at));
-  // A channel's water carries its sample's load, grown along it as its discharge is.
-  r.wet.load = max(mix(load_of(lg.reach), load_of(lc.next.s), lc.next.share), land.reach.w * p.mud);
-  return r;
+  let out = Spots(p, p, 0.0, pool, vec3f(0.0), vec2f(0.0), vec2f(0.0), 0.0, lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e), tone_of(lg.place.n), lg.fine.fold, lg.fine.rill, 0.0);
+  return rivers_on(out, lg, lc, w, shore_over, stones, at, e);
 }

@@ -7,7 +7,8 @@
 import { Draw, Gpu, Texture, Uniforms } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { GroundTiles, Preview } from './ground';
-import type { Page } from './ground-types';
+import type { Page, Reads } from './ground-types';
+import { PARTS, type Part } from './ground-parts';
 import { World } from './data';
 import { MapLook, earthUniforms } from './field-window';
 import { Wet } from './earth';
@@ -19,7 +20,7 @@ import { Felling } from './flood-felling';
 import type { CourseFrame } from './flood-course';
 import { BIND, ROLL_LONGEST_M, ROLL_OCTAVES, TABLE_PLANE } from './layout';
 import { Generations } from './generations';
-import type { Laws, SamplesOf } from './land-laws';
+import { riversReach, type Laws, type SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
 import { LandRock } from './land-rock';
@@ -204,6 +205,14 @@ export class Land {
     const m = this.tiles.map;
     const read = [this.slopeRead(page.depth), g.melt, BEACH_M, g.fade];
     return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], g.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
+  }
+
+  /** The parts of the ground program (ground-parts.ts) a draw that reads `reads` (null: nothing is known, so all) at `e` m a pixel needs: the channels where a point it draws may lie within the reach of a channel
+   * (`riversReach` of the discharge the sample a texel names may carry, `GroundTiles.channelNear`), the liquid where a tile holds a pond or the flood's texture (which the draw has just been given, `lawBinds`) holds anything. */
+  partsOf(reads: Reads | null, e: number): Part[] {
+    if (!reads) return [...PARTS];
+    const f = this.flows, reach = (q: number) => riversReach(this.laws, this.drawn, q, e);
+    return [...(this.tiles.channelNear(reads.tiles, reads.window, reach(f.dischargeMost), k => reach(f.dischargeNear(k))) ? ['rivers' as const] : []), ...(f.flooded || this.tiles.ponded(reads.tiles) ? ['liquid' as const] : [])];
   }
 
   /** The wind of generation `gen` (null: none alive, or the world holds none): a plate of a version keeps the wind of the version beside its moving water (beat.ts `Motion.wind`), whenever it is drawn. */

@@ -171,8 +171,8 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
     // smaller, the share of the ground they cover, as a tone.
     var one = 0.0;
     var near = 0.0;
-    if (!unseen(STONE_MOST_M / SPECK_PX.x)) { one = ease(SPECK_PX.x * e, SPECK_PX.y * e, s.small * size); }
-    if (stone_sprites() && !unseen(STONE_MOST_M / THING_PX.x)) { near = as_thing(s.small * size, e); }
+    if (!speck_unseen(STONE_MOST_M)) { one = ease(SPECK_PX.x * e, SPECK_PX.y * e, s.small * size); }
+    if (stone_sprites() && !thing_unseen(STONE_MOST_M)) { near = as_thing(s.small * size, e); }
     let mean = 2.0 * density * stands * PI * 0.25 * STONE_AREA * stone_cover(s.worn) * s.small * s.small / (STONE_GAP * STONE_GAP) * (1.0 - one);
     out = mix(out, vec4f(wet_stone(tone, 1.0, s.wet, s.worn), 1.0), mean);
     if (one > 0.0 && density > 0.0 && stone_seen(STONE_SIZES.y * s.small * size, w) > STONE_UNDER) {

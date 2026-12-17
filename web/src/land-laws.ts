@@ -1,6 +1,8 @@
 // What the live map takes from the core's laws and the terrain's samples: the numbers of the laws inside a cell, the
 // channel's width and depth they give, and the least detail a draw says (land.ts).
 
+import { RIVERS_REACH_BANKS, RIVERS_REACH_M } from './layout';
+
 /** The numbers of the laws inside a cell as the core sends them (wasm/src/frames.rs `meta`, `Physics`), the discharge per
  * metre a css pixel takes past which a channel shows as a line, m³/s per m, and that line's law (its css pixels, the
  * power it widens by, the most times: view/src/ground/channels.rs `LINE_PX`), and the volume of a mol of the key
@@ -14,15 +16,11 @@ export const THREAD_DEEP = 1.5;
 export function channelAt(l: Laws, q: number): { width: number; depth: number } {
   return { width: l.channel_width * (l.flood * q) ** l.channel_width_exp * l.flood ** -l.station, depth: l.channel_depth * q ** l.channel_depth_exp };
 }
-/** The least metres a pixel takes that the live map's draws say (draw.wgsl `least_e`), the most first: a draw whose
- * pixels take `e` m says the largest no more than `LEAST_SPARE` of `e` (else none), so its detail is chosen in these
- * steps and the picture of a view does not change with each step of a zoom. */
-const LEAST_STEPS_M = [30, 3, 1, 0.5];
-/** The share of the metres a pixel takes that the least is chosen within, so every pixel of the draw takes at least
- * that many (they differ by a pixel's rounding). */
-const LEAST_SPARE = 0.99;
-/** The least metres a pixel takes that a draw of the live map whose pixels take `e` m says (`LEAST_STEPS_M`). */
-export function leastOf(e: number): number { return LEAST_STEPS_M.find(m => m <= e * LEAST_SPARE) ?? 0; }
-
+/** The farthest from its line a channel that carries up to `q` m³/s marks the ground, m, seen at `e` m a pixel over `drawn` pixels a css pixel, without the tile's texel (lib/river_spots.wgsl `rivers_reach`, which says why;
+ * `banks_of` and `line_most` are the half width of its bed's law at `Laws.flood` times the flow, and of the widest line it is drawn as). */
+export function riversReach(l: Laws, drawn: number, q: number, e: number): number {
+  const banks = 0.5 * l.channel_width * (l.flood * q) ** l.channel_width_exp, lineMost = 0.5 * l.line_law[0] * l.line_law[2] * e * drawn;
+  return RIVERS_REACH_BANKS * banks + 2 * lineMost + 3 * e + RIVERS_REACH_M;
+}
 /** The terrain's samples: across, down, and their depth. */
 export interface SamplesOf { across: number; down: number; depth: number }

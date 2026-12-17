@@ -29,9 +29,11 @@ export const USES: Record<string, Use[]> = {
   plate_copy: [into(1)], touch_layers: [into(1)], still: [into(1)], smoke: [into(1)], class: [into(1)], shore: [into(1)],
 };
 
-/** The uses of program `name`. */
+declare const SHADERS: Record<string, { of: string }> | undefined;
+
+/** The uses of program `name`: its own, or those of the program it is a variant of (web/shaders/land.wgsl `variant`). */
 export function usesOf(name: string): Use[] {
-  const uses = USES[name];
+  const uses = USES[name] ?? USES[(typeof SHADERS === 'undefined' ? undefined : SHADERS[name]?.of) ?? name];
   if (!uses) throw new Error(`gpu: ${name}: no use is declared (gpu-uses.ts)`);
   return uses;
 }

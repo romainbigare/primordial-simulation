@@ -360,6 +360,8 @@ fn flood_wade(c: vec3f, depth: f32, height: f32, e: f32) -> vec4f {
 // where it would only show the pixels. (Where that fades it to none nothing more is read; and more than `FOAM_PAST` of
 // the lines' spacing past the last line, the lines are none: a line's wander and width reach 0.68 of it at most.)
 const FOAM_PAST = 1.0;
+// From this many metres a pixel on, the foam of a shore is its rim alone.
+const FOAM_LINES_UNTIL_E = 20.0;
 fn foam(depth: f32, slope: f32, e: f32, at: vec2f) -> f32 {
   let rise = max(slope, 1e-3);
   let shows = ease(FOAM_PX.x, FOAM_PX.y, FOAM_M / rise / max(e, 1e-3));
@@ -367,7 +369,7 @@ fn foam(depth: f32, slope: f32, e: f32, at: vec2f) -> f32 {
   var white = FOAM_RIM * (1.0 - ease(0.0, FOAM_M, depth));
   // (The lines' breaks cannot show in a draw from far, draw.wgsl `least_e`: there the foam is its rim, and the lines
   // are skipped.)
-  if (!unseen(FOAM_BREAK_M)) {
+  if (least_e() < FOAM_LINES_UNTIL_E) {
     let lines = ease(FOAM_LINE_PX.x, FOAM_LINE_PX.y, FOAM_LINE_M / rise / max(e, 1e-3));
     // The lines, counted from the edge of the water drawn (`FILM_M`): the nearest one's share at this depth.
     let x = max(depth - FILM_M, 0.0) / FOAM_LINE_M;

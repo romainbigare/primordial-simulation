@@ -1,46 +1,3 @@
-// The tiles' third plane (web/src/ground-types.ts `PLANE_C`): of each texel that holds a channel, the sample of the nearest
-// line of another channel (named as `areas` names its own, land_tile.wgsl `sample_of`; 0: none) and the distance to it, m
-// (view/src/ground/channels.rs `others`). Read only where a point holds a channel near its line.
-@group(0) @binding(24) var others: texture_2d_array<f32>;
-
-// The other channel near the point at `at` (river.wgsl `joined`): its water's half width, m (on a straight reach at
-// its mean flow this month: `land.reach.z` of the bed, `RIFFLE_WIDE` wider, rock_channel.wgsl `channel_of`), the
-// distance to its line, m, the depth of its middle, m (`BED_MIDDLE`) and its bed's half width, m (`banks_of`); none (0)
-// where no other channel is near. Each is blended over the four texels about the
-// point as the channel's own signed distance is (land_tile.wgsl `read_tile`): over those that hold a line of another
-// channel within `SAME_LINE_TEXELS` of the nearest texel's distance to it, each by its own sample's flow, so no value
-// steps at a texel's edge.
-fn other_of(at: vec2f) -> vec4f {
-  let page = page_at(at);
-  if (page.x < 0.0) { return vec4f(0.0); }
-  let layer = i32(page.x);
-  let t = textureLoad(tile_of, vec2i(layer, 0), 0);
-  let texel = land.map.x / exp2(t.x - land.map.w);
-  let q = at / texel - (t.yz * land.tiles.x - land.tiles.y) - 0.5;
-  let i = vec2i(floor(q));
-  let f = q - floor(q);
-  let last = i32(textureDimensions(others).x) - 1;
-  let at4 = array<vec2i, 4>(clamp(i, vec2i(0), vec2i(last)), clamp(i + vec2i(1, 0), vec2i(0), vec2i(last)), clamp(i + vec2i(0, 1), vec2i(0), vec2i(last)), clamp(i + 1, vec2i(0), vec2i(last)));
-  let corner = select(0, 1, f.x > 0.5) + select(0, 2, f.y > 0.5);
-  let w = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
-  let own = textureLoad(others, at4[corner], layer, 0);
-  if (sample_of(at4[corner], t.x, t.yz, i32(own.x + 0.5)).x < 0) { return vec4f(0.0); }
-  var sum = vec4f(0.0);
-  var weight = 0.0;
-  for (var n = 0; n < 4; n++) {
-    let o = select(textureLoad(others, at4[n], layer, 0), own, n == corner);
-    let s = sample_of(at4[n], t.x, t.yz, i32(o.x + 0.5));
-    let qo = discharge_of(s);
-    if (qo > 0.0 && abs(o.y - own.y) <= SAME_LINE_TEXELS * texel) {
-      let bed = banks_of(qo);
-      sum += w[n] * vec4f(min(bed * land.reach.z * (1.0 + RIFFLE_WIDE), bed), o.y, BED_MIDDLE * land.channel.z * pow(qo, land.channel.w), bed);
-      weight += w[n];
-    }
-  }
-  if (weight <= 0.0) { return vec4f(0.0); }
-  return sum / weight;
-}
-
 // The colours a pixel mixes, each over the last by the share of the pixel it covers: its ground (`LAYER_GROUND`); where
 // the edge of standing liquid crosses the pixel, the other side of it (`LAYER_EDGE`); then a channel's water
 // (`LAYER_RIVER`). One loop draws all three, so the ground's colour (`ground_for`, the largest part of the program) is
@@ -76,7 +33,7 @@ fn live_map(v: Varying) -> Mapped {
     let g = ground_for(p, k == LAYER_RIVER);
     var o: Shaded;
     motion_out = Motion(vec4f(0.0), vec4f(0.0));
-    if (k == LAYER_RIVER) { o = river_on(p, g, spots.flow, spots.water, spots.down, spots.shaped); } else { o = colour_on(p, g); }
+    if (k == LAYER_RIVER) { o = river_colour(p, g, spots.flow, spots.water, spots.down, spots.shaped); } else { o = colour_on(p, g); }
     c = Shaded(mix(c.rgb, o.rgb, share), mix(c.m, o.m, share), select(c.kind, o.kind, share > 0.5));
     share_moving = mix(share_moving, motion_out.a.x, share);
     if (motion_out.a.x * share >= most && motion_out.a.x > 0.0) { most = motion_out.a.x * share; moving = motion_out; }

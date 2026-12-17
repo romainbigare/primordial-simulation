@@ -12,6 +12,8 @@ import { timed } from './cost';
 import { fitting, oldestUnpinned, pinKeys } from './ground-keep';
 import { NavTiles } from './ground-nav';
 import { Pages } from './ground-page';
+import { channelNear } from './ground-near';
+import type { SamplesOf } from './land-laws';
 import { GroundReader, lieOf } from './ground-reads';
 import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
@@ -64,7 +66,7 @@ export class GroundTiles {
   get navEdits(): number { return this.nav.edits; }
 
   /** `version`: the version of the world's samples `ground` is made of. */
-  constructor(source: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly meta: TileMeta, version: number, private changed: (under: Squares | null) => void, error: (text: string) => void) {
+  constructor(source: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly samples: SamplesOf, readonly meta: TileMeta, version: number, private changed: (under: Squares | null) => void, error: (text: string) => void) {
     this.nav = new NavTiles(meta, map, () => this.next());
     this.uploads = new TileUpload(meta);
     this.previewed = version;
@@ -139,6 +141,14 @@ export class GroundTiles {
   has(p: PlateAt): boolean {
     const k = this.kept.get(keyOf(p.depth, p.x, p.y));
     return this.made(p) && !this.uploads.waits(k!.layer);
+  }
+
+  /** Whether a texel of the tiles `tiles` lies in a pond (a tile not kept holds all: a point no tile holds is read from the coarsest). */
+  ponded(tiles: PlateAt[]): boolean { return tiles.some(t => this.kept.get(keyOf(t.depth, t.x, t.y))?.lie.ponded ?? true); }
+
+  /** Whether a point of `window` (m from the map's north-west corner) may lie within a channel's reach of its line, of the tiles `tiles` it reads (ground-near.ts). */
+  channelNear(tiles: PlateAt[], window: number[], most: number, reach: (sample: number) => number): boolean {
+    return channelNear(this.kept, this.meta, this.map, tiles, window, most, reach);
   }
 
   /** How many of the tiles last wanted are not there yet, and how many were wanted. */
@@ -223,7 +233,7 @@ export class GroundTiles {
     }
     if (layer !== undefined) {
       const version = this.builds.versionAt(gen);
-      this.kept.set(keyOf(depth, x, y), { depth, x, y, layer, asked: this.views, gen, version, lie: lieOf(this.meta, data) });
+      this.kept.set(keyOf(depth, x, y), { depth, x, y, layer, asked: this.views, gen, version, lie: lieOf(this.meta, data, this.map, this.samples, depth, x, y) });
       this.pinned.add(key);
       this.layout++;
       this.reader.changed();

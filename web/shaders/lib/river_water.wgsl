@@ -55,7 +55,7 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   let s = Stony(p.stony, p.stone, p.small, p.worn, BED_SUNK, 0.0, 1.0);
   let fallen = Stony(p.blocks, SCREE_STONE_M, 1.0, 0.0, BED_SUNK, STONE_RARE, 1.0);
   let least = p.depth / STONE_STANDS;
-  let stones_seen = styled() && p.stony > 0.0 && !unseen(STONE_MOST_M / THING_PX.x);
+  let stones_seen = styled() && p.stony > 0.0 && !thing_unseen(STONE_MOST_M);
   if (stones_seen && flow.z > 0.0) {
     white = max(white, WAKE * max(flow.z, WAKE_SLOW) * wake(p.e, s, least, down, 61 + 8));
     if (p.blocks > 0.0) { white = max(white, WAKE * max(flow.z, WAKE_SLOW) * wake(p.e, fallen, least, down, 61)); }

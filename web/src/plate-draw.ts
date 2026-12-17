@@ -13,6 +13,7 @@ import type { Deciding } from './deciding';
 import { type TileAt, tileGround } from './tree-tiles';
 import type { MapState } from './map-state';
 import type { CoverRecord } from './textures';
+import type { Reads } from './ground-types';
 import { PLATE_GUTTER, PLATE_PX } from './layout';
 import { type Grid, type PlateAt, type Squares, PLATE_SIDE, groundUnder, squaresOfPlate, texelM } from './plate-grid';
 import type { PlateArrays } from './plate-arrays';
@@ -46,6 +47,9 @@ export function plateRect(g: Grid, p: PlateAt): Squares {
   const [x0, y0, x1, y1] = squaresOfPlate(g, p), grow = (PLATE_GUTTER * (x1 - x0)) / PLATE_PX;
   return [x0 - grow, y0 - grow, x1 + grow, y1 + grow];
 }
+
+/** What plate `p`'s ground draw reads of the ground: its tiles (`plateGround`) and its rectangle (`plateRect`) in m from the map's north-west corner, where `cellM` is a square's side (ground-types.ts `Reads`). */
+export function groundReads(g: Grid, p: PlateAt, cellM: number): Reads { return { tiles: plateGround(g, p), window: plateRect(g, p).map(v => v * cellM) }; }
 
 /** The ground tiles plate `p` reads: those at its ground depth under its rectangle (`plateRect`). */
 export function plateGround(g: Grid, p: PlateAt): PlateAt[] { return groundUnder(g, p, PLATE_GUTTER * texelM(g, p.depth)); }
@@ -174,7 +178,7 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d.at, d.cover?.gen.id ?? 0, d.fields)) return refused(BOOK.refused.data);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
-  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
+  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, reads: st.land ? groundReads(st.grid, d.at, st.land.tiles.map.cell_m) : null, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
   if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windOf(d.land) ?? null });
   d.rows += count;

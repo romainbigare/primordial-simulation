@@ -10,8 +10,8 @@ import { BIND } from './layout';
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
 type Bind = { uniform: [number, number] } | { texture: [number, number]; sampler: [number, number] | null };
-/** A program as web/shade writes it: its GLSL stages and the GLSL names of its bindings. */
-export interface Program { vertex: string; fragment: string; binds: Record<string, Bind> }
+/** A program as web/shade writes it: its GLSL stages and the GLSL names of its bindings, the program it is a variant of (its own name where it is none) and the parts it leaves out (web/shaders/land.wgsl `variant`). */
+export interface Program { vertex: string; fragment: string; binds: Record<string, Bind>; of: string; without: string[] }
 /** The page's programs (web/shaders/<name>.wgsl), by name. */
 declare const SHADERS: Record<string, Program>;
 export function programs(): Record<string, Program> { return SHADERS; }
@@ -91,7 +91,7 @@ export type Sampler = 'smooth' | 'mip' | 'tile';
 export interface Texture { readonly w: number; readonly h: number; readonly layers: number; readonly mips: number; readonly format: Format }
 
 /** One draw: its rectangle of the target (x, y, w, h px), what of the source it shows (u0, v0, u1, v1), how strongly
- * it covers what is under it, the least metres a pixel of it takes (draw.wgsl `least_e`; none: 0), and its other
+ * it covers what is under it, the metres a pixel of it takes (draw.wgsl `least_e`; none: 0), and its other
  * bindings by number: uniforms (a buffer laid out as the WGSL struct), textures and samplers. A program with a vertex
  * stage of its own (web/shade) draws `instances` quads, each as its vertex stage places it, in place of the rectangle. */
 export interface Draw { rect: number[]; src?: number[]; alpha?: number; least?: number; instances?: number; binds: Record<number, ArrayBuffer | Texture | Sampler> }

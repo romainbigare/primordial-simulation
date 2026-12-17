@@ -9,6 +9,8 @@ fn rock_shows(e: f32) -> f32 { return shows_at(detail_m(ROCK_TEX), e); }
 const GRASS_PATCH_M = 6.0; const GRASS_THIN = 0.5;
 const GRASS_FAR = 0.5; const GRASS_FAR_E = vec2f(0.01, 0.04);
 fn grass_detail(e: f32, straw: f32, reeds: f32, s: f32) -> vec3f {
+  // (From `GRASS_DETAIL_M` a pixel on, each tile is its own blur (`hex_tile`): no change, read from no texel.)
+  if (least_e() >= GRASS_DETAIL_M) { return vec3f(1.0); }
   // Which kinds the hexagons hold: short turf, a meadow, tussocks, as a noise over `GRASS_PATCH_M` m falls, a thinner
   // sward leaning to tussocks (`GRASS_THIN`).
   let n = smoothstep(-EVEN_ONE, EVEN_ONE, noise_l(lat_turned(GRASS_PATCH_M, vec2f(0.4)), 102).x

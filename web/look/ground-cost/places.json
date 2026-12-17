@@ -1,0 +1,80 @@
+[
+ {
+  "year": 47.5833,
+  "about": "snap_00047_07 (August, year 47)",
+  "places": [
+   {
+    "name": "forest",
+    "x": 22.5,
+    "y": 15.5,
+    "note": "square (22,15): tall crowns cover 1.76 of the ground, the most of the island"
+   },
+   {
+    "name": "grass",
+    "x": 18.5,
+    "y": 24.5,
+    "note": "square (18,24): no tall crowns, low plants 1.14, gentle, no river"
+   },
+   {
+    "name": "river",
+    "x": 17.25,
+    "y": 24.7,
+    "note": "square (17,24): the reach of the island's largest river (2.4 m3/s), on land"
+   },
+   {
+    "name": "rock",
+    "x": 19.5,
+    "y": 10.5,
+    "note": "square (19,10): bare, slope 0.39, no cover, no snow"
+   },
+   {
+    "name": "glacier",
+    "x": 19.5,
+    "y": 13.5,
+    "note": "square (19,13): 34 m of ice and snow at 2578 m"
+   },
+   {
+    "name": "shore",
+    "x": 15.5,
+    "y": 6.5,
+    "note": "square (15,6): half sea, half land: the shore and the shallows"
+   },
+   {
+    "name": "dry",
+    "x": 9.5,
+    "y": 22.5,
+    "note": "square (9,22): warm (299 K), no cover, flat, no river, loose ground"
+   },
+   {
+    "name": "burnt",
+    "x": 16.5,
+    "y": 21.5,
+    "note": "square (16,21): burnt 2.8 months before, the whole square's land, 0.76 of the crowns killed"
+   }
+  ]
+ },
+ {
+  "year": 48.0,
+  "about": "snap_00048 (January, year 48)",
+  "places": [
+   {
+    "name": "snow",
+    "x": 16.5,
+    "y": 10.5,
+    "note": "square (16,10): bare slope .2, no plants, ice .27 at 270 K: the picture is all white"
+   },
+   {
+    "name": "snow_thin",
+    "x": 14.5,
+    "y": 9.5,
+    "note": "square (14,9): bare, ice .41: 87% of the texels white"
+   },
+   {
+    "name": "snow_forest",
+    "x": 22.5,
+    "y": 15.5,
+    "note": "square (22,15): the forest of the August world, in January"
+   }
+  ]
+ }
+]
