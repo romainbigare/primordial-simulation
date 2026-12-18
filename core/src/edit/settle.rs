@@ -2,6 +2,7 @@
 //! no time runs at once, with no time on the world's clock (laws.md 0), in stages.
 
 use super::Settled;
+use crate::flow::build::Rebuild;
 use crate::job::Job;
 use crate::schedule::{Pass, START};
 use crate::World;
@@ -11,7 +12,7 @@ use crate::World;
 enum Settles {
     /// the ground edits shaped worn (`World::wear_edits`, where not yet)
     Wear,
-    /// the samples built again over it (`flow::build::reshape`)
+    /// a stage of the samples built again over it (`flow::build::Rebuild::reshape`)
     Reshape,
     /// a pass of a month's start (`schedule::START`), which finds the state of the ground from them
     Start(Pass),
@@ -24,41 +25,44 @@ enum Settles {
 }
 
 impl Settles {
-    fn name(self) -> &'static str {
-        match self {
+    /// The stage's name (a stage of the reshape's, `reshape`).
+    fn name(self, reshape: Option<&Rebuild>) -> Option<&'static str> {
+        Some(match self {
             Settles::Wear => "wear",
-            Settles::Reshape => "reshape",
+            Settles::Reshape => return reshape?.stage(),
             Settles::Start(pass) => pass.name(),
             Settles::Wet => "wet",
             Settles::Liquid => "liquid",
             Settles::Flames => "flames",
-        }
+        })
     }
 }
 
 /// The settling of the edits since the month began (`World::settle`) as a job: where edits shaped the ground
-/// (`Relief::due`, known as it begins), it is worn, the samples are built again over it, the passes of a month's start
+/// (`Relief::due`, known as it begins), it is worn, the samples are built again over it (a job of its own, each of its
+/// stages one of the settling's), the passes of a month's start
 /// find the state of the ground from them (`month_start`, each pass a stage) and the liquid settles over it; then the
 /// flames, whose stage gives the answer (`answer`).
 pub struct Settle {
     stages: Vec<Settles>,
     at: usize,
-    ground: bool,
+    /// the samples built again, where edits shaped the ground
+    reshape: Option<Rebuild>,
     answer: Option<Settled>,
 }
 
 impl Settle {
     /// The settling of world `w`'s edits as they stand.
     pub fn new(w: &World) -> Settle {
-        let ground = w.relief.due;
-        let mut stages = Vec::new();
-        if ground {
-            stages.extend([Settles::Wear, Settles::Reshape]);
+        let (mut stages, reshape) = (Vec::new(), w.relief.due.then(|| Rebuild::reshape(w)));
+        if let Some(r) = &reshape {
+            stages.push(Settles::Wear);
+            stages.extend(std::iter::repeat_n(Settles::Reshape, r.of()));
             stages.extend(START.map(Settles::Start));
             stages.extend([Settles::Wet, Settles::Liquid]);
         }
         stages.push(Settles::Flames);
-        Settle { stages, at: 0, ground, answer: None }
+        Settle { stages, at: 0, reshape, answer: None }
     }
 
     /// What settling did (`Settled`), once it is done; none before.
@@ -71,14 +75,14 @@ impl Job for Settle {
     type On = World;
 
     fn stage(&self) -> Option<&'static str> {
-        self.stages.get(self.at).map(|p| p.name())
+        self.stages.get(self.at).and_then(|p| p.name(self.reshape.as_ref()))
     }
 
     fn step(&mut self, w: &mut World) {
         let Some(&stage) = self.stages.get(self.at) else { return };
         match stage {
             Settles::Wear => w.wear_edits(),
-            Settles::Reshape => crate::flow::build::reshape(w),
+            Settles::Reshape => self.reshape.as_mut().expect("a reshape where the ground was shaped").step(w),
             Settles::Start(pass) => crate::schedule::run(w, pass, w.cfg.calendar().month as f64),
             Settles::Wet => crate::contract::wet_grounds(w),
             Settles::Liquid => crate::flow::settle(w),
@@ -87,7 +91,7 @@ impl Job for Settle {
                 // (The stroke ends: its train of waves is over.)
                 w.laid.clear();
                 let slain = std::mem::take(&mut w.counts.taker_slain);
-                self.answer = Some(Settled { ground: self.ground, burnt, flooded: crate::flow::sheet_depths(w), slain });
+                self.answer = Some(Settled { ground: self.reshape.is_some(), burnt, flooded: crate::flow::sheet_depths(w), slain });
             }
         }
         self.at += 1;

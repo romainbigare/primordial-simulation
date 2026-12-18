@@ -311,7 +311,11 @@ There is one world clock (whole seconds). Seasons exist because the air steps tw
 
 Long work on a world is a **job** (`core/src/job.rs`): a fixed list of named stages run in order, each whole, with a
 cursor and what passes from one stage to the next. The month is one (`schedule::Month`: each pass a stage, each air
-step its own), so is the settling of edits (`edit::Settle`: wear, reshape, the month's start, the liquid, the flames),
+step its own), so is the build of the samples and their reshape after edits (`flow::build::Rebuild`: the mouths, the
+lobes, the cells' offsets, the samples, the cells' curves, the bodies, the ground's state, the booking; a loop over
+the cells in slices; Flow's working memory stays in the job from its first stage to its last, so its lifts and falls
+are booked once), whose stages are the month's and the settling's, so is the settling of edits (`edit::Settle`: wear,
+the reshape, the month's start, the liquid, the flames),
 what a plan places at a year's start (`worldgen::schedule::Founding`: the soil, each kind of cover, the takers, the
 edits) and a new island (`worldgen::island::NewIsland`: the terrain worn, the cells, the ground, the planet's air).
 `ew`, the tests and the tape run a job straight through (`step`, `World::settle`, `Schedule::place`,

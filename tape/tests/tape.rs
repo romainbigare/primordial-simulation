@@ -134,8 +134,9 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
             assert!(job.at() == at + 1 && job.at() <= job.of(), "stage {stage} ran as {} of {}", job.at(), job.of());
         }
     };
-    // A year's start: the creep and the refresh are due too.
+    // A year's start: the creep, the refresh and a build of the samples (every year here) are due too.
     let mut w = two_kinds();
+    w.cfg.build_years = 1;
     let months = w.cfg.months_per_year;
     run(&mut w, months - 1);
     let i = worldgen::testkit::dry_land(&w);
@@ -143,6 +144,7 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
     run(&mut w, 1);
     let mut staged = w.clone();
     step(&mut w);
+    assert!(pcore::flow::build::due(&staged));
     stepped(&mut Month::new(&staged), &mut staged);
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a month in stages");
     // Ground raised and a strike: every stage of a settling runs.

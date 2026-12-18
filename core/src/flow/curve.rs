@@ -353,18 +353,16 @@ pub(super) fn build(w: &World, s: &mut Scratch) {
     s.curves = crate::par::map_n(w.map.leaves().len(), crate::par::UNCOUNTED, |i| of(w, i));
 }
 
-/// The curves found again on the terrain's samples now from those of the samples `old` (`Scratch::curves`): a cell's
-/// curve reads its own samples' heights and ponds alone, so it is found again only where one of those differs, to the
-/// last bit (all of them where there are none).
-pub(super) fn update(w: &World, s: &mut Scratch, old: &Samples) {
+/// The curves of the cells `cells` found again on the terrain's samples now from those of the samples `old`
+/// (`Scratch::curves`, which the law's working memory holds for every cell, `flow::open`): a cell's curve reads its own
+/// samples' heights and ponds alone, so it is found again only where one of those differs, to the last bit (all of them
+/// where the samples differ in number).
+pub(super) fn update(w: &World, s: &mut Scratch, old: &Samples, cells: std::ops::Range<usize>) {
     let new = w.terrain_samples();
-    if stale(w, s) || old.h.len() != new.h.len() {
-        return build(w, s);
-    }
-    for (i, l) in w.map.leaves().iter().enumerate() {
-        let moved =
-            l.split(SAMPLE_DEPTH).map(|f| new.index(&f)).any(|k| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k]);
-        if moved {
+    let all = old.h.len() != new.h.len();
+    for i in cells {
+        let moved = |k: usize| old.h[k].to_bits() != new.h[k].to_bits() || old.pond[k] != new.pond[k];
+        if all || w.map.leaves()[i].split(SAMPLE_DEPTH).map(|f| new.index(&f)).any(moved) {
             s.curves[i] = of(w, i);
         }
     }
