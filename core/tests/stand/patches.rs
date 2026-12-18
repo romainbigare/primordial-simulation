@@ -2,6 +2,7 @@
 
 use crate::support::{grown, TREE_ROW};
 use pcore::cover::{self, WALL};
+use pcore::World;
 use worldgen::life::LIGHT_ROW;
 use worldgen::testkit::{self};
 
@@ -69,4 +70,96 @@ fn a_place_inside_a_cell_has_its_ground_and_its_patch() {
         assert_eq!(here.liquid_m > 0.0, !pcore::flow::dry_at(&s, &ponds, samples[p]));
     }
     assert!((0..samples.len()).any(|p| g.of[p] > 0), "a patch past the first lies somewhere");
+}
+
+/// Share of the cell opened by the clearing.
+const CLEARED: f64 = 0.2;
+
+/// Years in which the cleared patch can recover and meet the surrounding stand.
+const CLEARING_YEARS: usize = 80;
+
+/// The share of the taller or heavier patch within which heights and built cover agree (`patches::alike`).
+const PATCH_SIMILARITY: f64 = 0.2;
+
+/// All patches at a year boundary, after the year's last fusion pass.
+fn next_patch_year(w: &mut World) {
+    let months = w.cfg.months_per_year as u64;
+    loop {
+        pcore::step(w);
+        if w.month().is_multiple_of(months) {
+            return;
+        }
+    }
+}
+
+/// Built cover per share of the cell, and height weighted by stem cross-section (Lorey's height).
+fn patch_structure(w: &World, i: usize, k: usize) -> (f64, f64) {
+    let c = w.life.cover(i);
+    let p = cover::Parts::of(&w.chem).expect("cover parts");
+    let (mm, rho, ph) = (p.mm(&w.chem), w.chem.subs[p.sub[WALL]].density[0], &w.cfg.phys);
+    let (mut built, mut cross, mut moment) = (0.0, 0.0, 0.0);
+    for x in c.held_in(k) {
+        built += c.built(&mm, x);
+        let s = c.sizes(ph, &mm, x);
+        for g in 0..s.held {
+            let section = s.count[g] * s.stem(ph, rho, g).powi(2);
+            cross += section;
+            moment += section * s.height(ph, rho, g);
+        }
+    }
+    (built / c.patches[k].share, if cross > 0.0 { moment / cross } else { 0.0 })
+}
+
+/// Clearing returns the tissue and its heat to the ground. The patch regrows from seeds. Restoring a
+/// matching stand to a recolonized clearing lets it fuse. With natural recovery, patches of similar
+/// mass can still differ in stem height and remain separate.
+#[test]
+fn a_clearing_recovers_and_fuses_when_its_stand_is_alike() {
+    let (mut w, i) = grown(LIGHT_ROW, 0.1, 8);
+    let books = testkit::Books::now(&w);
+    let mm = cover::Parts::of(&w.chem).expect("cover parts").mm(&w.chem);
+    let kg = |w: &World| w.life.cover(i).held().map(|x| w.life.cover(i).kg(&mm, x)).sum::<f64>();
+    let before = kg(&w);
+    assert!(w.clear(i, CLEARED, None));
+    assert!((kg(&w) / before - (1.0 - CLEARED)).abs() < 1e-12, "the clearing took {} of the cover", 1.0 - kg(&w) / before);
+    assert_eq!(w.life.cover(i).patch_count(), 2);
+    assert!(w.life.cover(i).held_in(1).next().is_none());
+    books.assert_kept(&w, 1e-9);
+
+    let herb = LIGHT_ROW as u32;
+    let near = |a: f64, b: f64| (a - b).abs() <= PATCH_SIMILARITY * a.max(b);
+    next_patch_year(&mut w);
+    assert!(w.life.cover(i).held_in(1).any(|x| w.life.cover(i).root[x] == herb), "no herbs recovered in the clearing");
+
+    let mut restored = w.clone();
+    let stand = cover::grown(&restored, herb).expect("the surrounding herb stand");
+    assert!(cover::place_grown(&mut restored, i, 1, &stand));
+    let (old, new) = (patch_structure(&restored, i, 0), patch_structure(&restored, i, 1));
+    assert!(near(old.0, new.0) && near(old.1, new.1), "restored patches differ: {old:?}, {new:?}");
+    next_patch_year(&mut restored);
+    let c = restored.life.cover(i);
+    assert_eq!(c.patch_count(), 1, "alike patches did not fuse after restoration");
+    assert!(c.held().all(|x| x < restored.cfg.variety), "slots past the world's variety: {:?}", c.root);
+    books.assert_kept(&restored, 1e-9);
+
+    let mut similar_cover = false;
+    for year in 1..=CLEARING_YEARS {
+        let c = w.life.cover(i);
+        if c.patch_count() == 1 {
+            assert!(c.held().all(|x| x < w.cfg.variety), "slots past the world's variety: {:?}", c.root);
+            break;
+        }
+        assert!(c.held().all(|x| c.root[x] == herb));
+        let (old, new) = (patch_structure(&w, i, 0), patch_structure(&w, i, 1));
+        println!("year {year}: built cover per share and mean height, old {old:?}, new {new:?}");
+        if near(old.0, new.0) {
+            similar_cover = true;
+            assert!(!near(old.1, new.1), "alike patches did not fuse at year {year}: {old:?}, {new:?}");
+        }
+        if year < CLEARING_YEARS {
+            next_patch_year(&mut w);
+        }
+    }
+    assert!(similar_cover || w.life.cover(i).patch_count() == 1, "the clearing did not regain comparable cover in {CLEARING_YEARS} years");
+    books.assert_kept(&w, 1e-9);
 }

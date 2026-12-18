@@ -242,10 +242,8 @@ fn a_slot_keeps_its_groups_whole() {
     books.assert_kept(&w, 1e-9);
 }
 
-/// The share of a cell split off as a second patch alike to the first, and the share cleared.
+/// The share of a cell split off as a second patch alike to the first.
 const SPLIT: f64 = 0.3;
-
-const CLEARED: f64 = 0.2;
 
 /// The kg per m² of cover of each patch of cell `i` of world `w` (`Cover::kg` over its share of the cell's area).
 fn per_patch(w: &World, i: usize) -> Vec<f64> {
@@ -281,37 +279,6 @@ fn a_split_that_changes_nothing_changes_nothing() {
         }
     }
     panic!("no year's end in a year");
-}
-
-/// Years a clearing of herbs is given to fuse back: until its cover per m² is near the rest's (`ALIKE_COVER`), which
-/// takes this world's thinning herb stand 73 years (seen).
-const CLEARING_YEARS: usize = 80;
-
-/// A clearing keeps the books (laws.md 3): `CLEARED` of a cell of herbs made a patch whose plants die (`World::clear`)
-/// loses that share of its cover to its ground, the elements and energy kept; the herbs fill the clearing again from
-/// the seeds lying, and once the two patches are alike they fuse back into one, its slots in the world's first
-/// `Config::variety`.
-#[test]
-fn a_clearing_keeps_the_books_and_fuses_back() {
-    let (mut w, i) = grown(LIGHT_ROW, 0.1, 8);
-    let books = testkit::Books::now(&w);
-    let mm = cover::Parts::of(&w.chem).expect("cover parts").mm(&w.chem);
-    let kg = |w: &World| w.life.cover(i).held().map(|x| w.life.cover(i).kg(&mm, x)).sum::<f64>();
-    let before = kg(&w);
-    assert!(w.clear(i, CLEARED, None));
-    println!("cover {before} kg, cleared {} kg; patches {:?}", kg(&w), w.life.cover(i).patches);
-    assert!((kg(&w) / before - (1.0 - CLEARED)).abs() < 1e-12, "the clearing took {} of the cover", 1.0 - kg(&w) / before);
-    books.assert_kept(&w, 1e-9);
-    let mut years = 0;
-    while w.life.cover(i).patch_count() > 1 {
-        assert!(years < CLEARING_YEARS, "the clearing did not fuse back in {years} years: {:?}", per_patch(&w, i));
-        (0..w.cfg.months_per_year).for_each(|_| pcore::step(&mut w));
-        years += 1;
-        println!("year {years}: kg per m2 of each patch {:?}", per_patch(&w, i));
-    }
-    let c = w.life.cover(i);
-    assert!(c.held().all(|x| x < w.cfg.variety), "slots past the world's variety: {:?}", c.root);
-    books.assert_kept(&w, 1e-9);
 }
 
 /// A patch lies on its ground (laws.md 3, `inside::patch_ground`): of two clearings, one about a point on the cell's
