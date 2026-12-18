@@ -5,7 +5,7 @@
 //! before they enter standing cover.
 
 use super::budget::{held, DIED, SEEDS_DIED};
-use super::seed::{lodge_at, Landed, Seed};
+use super::seed::{admit, Landed, Seed};
 use super::{built_kg, distance, Around, Cover, Parts, APART, EMPTY_KG, FROST, FUEL, NG, NO_ROOT, NP, PATCHES, SLOTS};
 use crate::life::kin;
 use crate::units::DAY;
@@ -193,7 +193,7 @@ fn establish(
             let seed = Seed { to: i as u32, mol: survives, genes: c.lying.genes[x], root: c.lying.root[x], heat: 0.0 };
             let mut recruits = [0.0; SLOTS];
             let foot = sprout.foot;
-            let (landed, found) = lodge_at(c, mm, (&seed, None), &w.cfg, (foot.share, foot.strip, forecast.rooted), &mut recruits, k);
+            let (landed, changed) = admit(c, mm, &seed, &w.cfg, (foot.share, foot.strip, forecast.rooted), &mut recruits, k);
             match landed {
                 Landed::In => {}
                 Landed::Out(mol) => {
@@ -202,8 +202,8 @@ fn establish(
                 }
                 Landed::Refused => continue,
             }
-            if let Some(x) = found {
-                new |= 1 << x;
+            if changed != 0 {
+                new |= changed;
             } else {
                 c.line = super::seed::lines(w, c, i, &forecast.a.soak, (&recruits, built_kg(mm, &survives)), area * foot.share);
             }

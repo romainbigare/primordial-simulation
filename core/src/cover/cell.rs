@@ -21,8 +21,8 @@ pub struct Cover {
     /// leaves as seeds
     pub full: [bool; SLOTS],
     /// Per slot: its balance over about its last year, J per kg of built cover a month: what its light reaction stored
-    /// less its upkeep, a running mean over a year's months (`grow::live`); below zero it is in deficit and gives way to
-    /// arriving seeds (`seed::lodge`)
+    /// less its upkeep, a running mean over a year's months (`grow::live`). A deliberate placement can replace a slot
+    /// in deficit (`seed::lodge`).
     pub net: [f32; SLOTS],
     /// Per slot: the share of its full leaves it holds, 0 (leafless) to 1 (in full leaf): its capture area per kg of
     /// living cover stands at its gene's value only in full leaf (`Cover::lit`); its leaves fall and grow back whole

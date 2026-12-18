@@ -1,15 +1,18 @@
 //! Seeds (laws.md 3): what a slot sends out in its month lands, when every cell has had its month, in the cell it
 //! goes to, cell by cell in the order made, and lies on its ground (`lying`); what establishes there takes hold in the
-//! cover (`lodge`), joining slots of its kind or founding a slot of its own.
+//! cover (`admit`), joining slots of its kind or founding a slot of its own.
 
 use super::budget::{held, DIED, PLACED, SEEDS};
 use super::groups::Group;
 use super::lying::LANDED;
-use super::{built_kg, dec, distance, Cover, Parts, APART, FUEL, MATTER, NG, NO_ROOT, NP, STORE, WALLS};
+use super::{built_kg, dec, Cover, Parts, FUEL, NG, NO_ROOT, NP, STORE, WALLS};
 use crate::chem::Chemistry;
-use crate::life::kin;
 use crate::store::{Class, Node};
 use crate::World;
+
+mod lodging;
+pub(super) use lodging::{admit, room};
+pub use lodging::{lodge, Landed};
 
 /// Seeds of one slot for cell `to`: mol of each part, their genes, their starting kind and their heat, J.
 #[derive(Clone, Debug)]
@@ -70,111 +73,6 @@ pub fn land(w: &mut World) {
     crate::store::life_sent(w, sent.into_iter().enumerate().filter(|x| x.1 != [0.0; 2]));
 }
 
-/// Where seeds went (`lodge`): into the cell's cover; into a slot in deficit, whose amounts (mol of each part) die; or
-/// nowhere, the cell's one slot held by a stand of another kind that pays its way (they stay as seeds).
-pub enum Landed {
-    In,
-    Out([f64; NP]),
-    Refused,
-}
-
-/// Seeds `s` lodge in patch `k` of cover `c` on the share `share` of the patch's ground (of its cell's ground of `area`
-/// m², `cover::ground`) their kind stands on (`cover::footing` of the ground it may hold), the share `strip` of them in
-/// its land's saturated strips (`Footing::strip`), of a world of settings `cfg`, with their heat and their store, as
-/// seedlings (one per `seed_kg`) or, given `stand`, as the plants placed by an edit (`place`, `place_grown`): into
-/// the most alike slot of their starting kind in the patch within `APART` × `alike` steps (`distance`), the genes and
-/// the share in the strips the mean by built cover, the plants each slot took in added to `recruits` (where they take
-/// ground below its line, `soak::lowered`); else they found a slot of their own (its line `UNSET`) among the slots the
-/// cell uses (`Cover::slots`), its rooted share `rooted` of the cell, found at the least root need (`Cover::rooted`,
-/// `stand::rooted_in`; its first roots are shallow), the patch holding at most `Config::variety`: an empty one; else the patch's one in
-/// deficit (`Cover::net` below zero, the worst first), whose cover dies; else the two slots nearest each other by their
-/// genes join (`room`) and they found the slot it frees; a world whose cells hold one kind (`Config::variety` 1) has no
-/// two to join, and the seeds do not take hold (`Landed::Refused`). A holder that pays its way never gives up its slot.
-pub fn lodge(
-    c: &mut Cover,
-    mm: &[f64; NP],
-    (s, stand): (&Seed, Option<&[Group]>),
-    cfg: &crate::Config,
-    (_area, share, strip, rooted): (f64, f64, f64, f64),
-    recruits: &mut [f64; super::SLOTS],
-    k: usize,
-) -> Landed {
-    lodge_at(c, mm, (s, stand), cfg, (share, strip, rooted), recruits, k).0
-}
-
-/// Lodge an established packet or placed stand, returning the new slot if it founds one.
-pub(super) fn lodge_at(
-    c: &mut Cover,
-    mm: &[f64; NP],
-    (s, stand): (&Seed, Option<&[Group]>),
-    cfg: &crate::Config,
-    (share, strip, rooted): (f64, f64, f64),
-    recruits: &mut [f64; super::SLOTS],
-    k: usize,
-) -> (Landed, Option<usize>) {
-    let (ph, n) = (&cfg.phys, c.slots(cfg.variety));
-    let kg = built_kg(mm, &s.mol);
-    let plants = stand.map_or_else(|| kg / ph.seed_kg, |g| g.iter().map(|g| g.n).sum());
-    let (mut kin, mut n_kin) = ([0; super::SLOTS], 0);
-    for x in kin::kins(&c.genes[..n], &c.root[..n], (&s.genes, s.root), APART * ph.alike, distance).filter(|&x| c.patch[x] as usize == k) {
-        (kin[n_kin], n_kin) = (x, n_kin + 1);
-    }
-    let kin = &kin[..n_kin];
-    if !kin.is_empty() {
-        // The seeds join the stand of their kind, shared over the slots that hold it by their built cover (a kind cut
-        // into slots takes its seeds as the whole would), each as a slot of its own would, the genes the mean by built
-        // cover; the last takes what the others leave, so the amounts are kept exactly.
-        let all: f64 = kin.iter().map(|&x| c.built(mm, x)).sum();
-        let mut left = s.mol;
-        for (k, &x) in kin.iter().enumerate() {
-            let f = if all > 0.0 { c.built(mm, x) / all } else { 1.0 / kin.len() as f64 };
-            let part: [f64; NP] = std::array::from_fn(|q| if k + 1 == kin.len() { left[q] } else { (s.mol[q] * f).min(left[q]) });
-            (0..NP).for_each(|q| left[q] -= part[q]);
-            let own = c.full_leaf_mass(mm, x);
-            match stand {
-                Some(g) => c.take_in(mm, x, g, f),
-                None => c.recruit(mm, x, (plants * f, built_kg(mm, &part))),
-            }
-            recruits[x] += plants * f;
-            let new = (kg * f / (kg * f + c.built(mm, x)).max(1e-300)) as f32;
-            (0..NG).for_each(|g| c.genes[x][g] += new * (s.genes[g] - c.genes[x][g]));
-            c.strip[x] += new * (strip as f32 - c.strip[x]);
-            // Seeds are in full leaf: the slot's share of full leaves is the mean with theirs by the mass of leaves each holds in full leaf.
-            let theirs = if stand.is_none() { &s.genes } else { &c.genes[x] };
-            let own = if stand.is_none() { own } else { c.full_leaf_mass(mm, x) };
-            let theirs = super::leaf_part(theirs) * crate::life::living_kg(part[MATTER], mm[MATTER]);
-            c.in_leaf[x] = super::cell::joined_in_leaf((c.in_leaf[x], own), (1.0, theirs));
-            (0..NP).for_each(|q| c.mol[x][q] += part[q]);
-        }
-        c.e += s.heat;
-        return (Landed::In, None);
-    }
-    let mine = |x: usize| c.root[x] != NO_ROOT && c.patch[x] as usize == k;
-    let poorest = (0..n)
-        .filter(|&x| mine(x) && c.net[x] < 0.0)
-        .min_by(|&a, &b| c.net[a].total_cmp(&c.net[b]).then(c.built(mm, a).total_cmp(&c.built(mm, b))));
-    let empty = kin::empty(&c.root[..n]).filter(|_| (0..n).filter(|&x| mine(x)).count() < cfg.variety);
-    let (x, out) = match (empty, poorest) {
-        (Some(x), _) => (x, None),
-        (None, Some(x)) => (x, Some(c.mol[x])),
-        (None, None) => match room(c, mm, n, k) {
-            Some(x) => (x, None),
-            None => return (Landed::Refused, None),
-        },
-    };
-    (c.patch[x], c.fell[x]) = (k as u8, 0.0);
-    (c.mol[x], c.genes[x], c.root[x], c.full[x], c.net[x]) = (s.mol, s.genes, s.root, false, 0.0);
-    c.in_leaf[x] = 1.0;
-    (c.rooted[x], c.need[x]) = (rooted as f32, ph.root_least as f32);
-    (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]) = (super::UNSET, share as f32, 0.0, 0.0, strip as f32);
-    match stand {
-        Some(g) => c.set_groups(x, &mut g.to_vec()),
-        None => c.found(x, plants),
-    }
-    c.e += s.heat;
-    (out.map_or(Landed::In, Landed::Out), Some(x))
-}
-
 /// The lines of the slots of cover `c` of cell `i`, its land meeting their roots as `soak`, after seeds of `kg` of
 /// built cover took hold in them as `recruits` plants (`lodge`), on `aired` m² of its ground their kind stands on: each
 /// falls as its seedlings take its ground below it where their roots get the oxidising gas (`Footing::free`,
@@ -193,23 +91,6 @@ pub(super) fn lines(
         super::soak::lowered(w, i, c.line[x] as f64, (recruits[x] / c.patch_share(x), kg / n), (aired, free)) as f32
     };
     std::array::from_fn(|x| if recruits[x] > 0.0 { lower(x) } else { c.line[x] })
-}
-
-/// Room in patch `k` of cover `c` whose `n` slots in use hold cover that pays its way: the two of the patch nearest each
-/// other by their niche genes (`niche_distance`), of any starting kind, join, the lighter into the heavier (`stand::join`): the
-/// slots are a limit of the bookkeeping, and the two hold the same niche to within what it resolves; where the patch
-/// holds fewer than two, the two nearest of another patch. Returns the slot it leaves empty (none where no patch holds
-/// two).
-pub(super) fn room(c: &mut Cover, mm: &[f64; NP], n: usize, k: usize) -> Option<usize> {
-    let held = |x: usize| c.root[x] != NO_ROOT;
-    let pair = kin::nearest(&c.genes[..n], super::niche_distance, |a, z| {
-        held(a) && held(z) && c.patch[a] == c.patch[z] && c.patch[a] as usize == k
-    });
-    let (a, z) =
-        pair.or_else(|| kin::nearest(&c.genes[..n], super::niche_distance, |a, z| held(a) && held(z) && c.patch[a] == c.patch[z]))?;
-    let (big, small) = if c.built(mm, z) > c.built(mm, a) { (z, a) } else { (a, z) };
-    super::stand::join(c, mm, big, small);
-    Some(small)
 }
 
 /// An edit: `kg` per m² of the ground its kind stands on in patch `k` of cell `i` (`cover::footing` at the

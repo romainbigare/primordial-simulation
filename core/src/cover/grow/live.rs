@@ -38,7 +38,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
         return (bare_month(w, c, (p, a), (&mm, &e, n), (Books::new(a.air.clone(), flows), &lying), counts), 0.0);
     }
     let mut b = Books::new(a.air.clone(), flows);
-    // A new stand has its own roots even where it took the place of a stand in deficit.
+    // Founding or joining stands changes which ground their roots hold.
     while new != 0 {
         let x = new.trailing_zeros() as usize;
         new &= new - 1;

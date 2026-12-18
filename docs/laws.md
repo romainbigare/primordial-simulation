@@ -1469,12 +1469,16 @@ point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to 
   the cost of keeping it alive for the month. The supported fraction can join standing cover. This forecast
   spends nothing. The month's actual reactions book the exchanges of the admitted plants once.
   Failed sprouts pass to the remains. A viable packet refused a slot stays in the seed bank.
-- **Lodging** (`seed::lodge`). In each patch the established share joins its kind's slots within `APART`
-  × `alike` in every gene, shared by their built cover; else it founds a slot: an empty one while the patch has fewer
-  than `variety`; else the patch's slot most in deficit (`Cover::net` < 0), whose cover dies; else the two slots of the
-  patch nearest by niche genes, of any kind, join (`seed::room`) and it takes the freed slot. With `variety` 1 nothing
-  joins and seeds wait. A holder that pays its way is never pushed out by weight: what lives is the light's to decide
-  (Shugart 1984).
+- **Lodging** (`seed::admit`). In each patch the established share joins its kind's slots within `APART`
+  × `alike` in every gene, shared by their built cover. Otherwise it founds a slot where one is free.
+  To make room, the law compares two resident niches with the option of fitting the arrival to a resident niche
+  in its patch. The cost of representing two niches by their mean is the sum of squared differences in niche gene
+  units times the product of their built masses over their sum. A small packet thus has little weight in the choice.
+  The resident pair with the lowest cost joins if its cost is strictly lower than every fit for the arrival.
+  Equal resident costs use slot order. If the patch is full, the pair must be in that patch. If only the cell is
+  full, the pair can be in any one patch. A viable packet that finds no room stays in the seed bank. Upkeep and
+  competition determine the deaths of standing plants. A deliberate placement (`seed::lodge`) can replace the
+  patch's slot with the greatest running deficit, or join two resident niches to make room.
 - A slot is bookkeeping: every law acts on the stand, so a slot cut into alike slots ends each month as the uncut one
   (`core/tests/stand/`). Selection is between slots and cells (`core/tests/cover/`).
 
