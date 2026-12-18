@@ -7,6 +7,7 @@ mod cell;
 mod cells;
 mod corners;
 mod daily;
+mod days;
 mod draw;
 mod drift;
 mod edge;

@@ -37,15 +37,14 @@ impl Ground {
         &self.wet
     }
     /// How far the air `t` (per node, K) and `x` (per gas of the air and node, `[gi * na + j]`, mol) of `act` is from the
-    /// air of the step's start, per node its temperature then each active gas (`[q * (1 + nx) + v]`, as `gives` reads it).
-    pub(super) fn moved(&self, act: &[Active], (t, x): (&[f64], &[f64])) -> Vec<f64> {
+    /// air of the step's start, into `d`: per node its temperature then each active gas (`[q * (1 + nx) + v]`, as `gives`
+    /// reads it).
+    pub(super) fn moved(&self, act: &[Active], (t, x): (&[f64], &[f64]), d: &mut [f64]) {
         let (outs, na) = (1 + self.nx, t.len());
-        let mut d = vec![0.0; na * outs];
         for (q, dq) in d.chunks_exact_mut(outs).enumerate() {
             dq[0] = t[q] - self.t0[q];
             act.iter().enumerate().for_each(|(y, ac)| dq[1 + y] = x[ac.gi * na + q] - self.x0[y * na + q]);
         }
-        d
     }
     /// What each node gets over the whole step under the air that is `d` from the step's start (`moved`), into `got`
     /// (`[j * (1 + nx) + o]`): per node, on the pool where it pays.
@@ -105,10 +104,9 @@ impl Ground {
     }
 }
 
-/// What each node's ground gives it over the step under the air `t`, K, and `x` (`Ground::gives`): per node its heat,
-/// then each active gas, `[j * (1 + nx) + o]`.
-pub(super) fn given(ground: &Ground, act: &[Active], (t, x): (&[f64], &[f64])) -> Vec<f64> {
-    let (mut got, d) = (vec![0.0; t.len() * (1 + act.len())], ground.moved(act, (t, x)));
-    ground.gives(&d, &mut got);
-    got
+/// What each node's ground gives it over the step under the air `t`, K, and `x` (`Ground::gives`), into `got`: per node
+/// its heat, then each active gas, `[j * (1 + nx) + o]`; the air's distance from the step's start in `d` (`moved`).
+pub(super) fn given(ground: &Ground, act: &[Active], (t, x): (&[f64], &[f64]), (d, got): (&mut [f64], &mut [f64])) {
+    ground.moved(act, (t, x), d);
+    ground.gives(d, got);
 }
