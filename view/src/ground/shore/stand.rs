@@ -35,7 +35,8 @@ impl Shore {
     /// The same, its ponds' liquid standing at the levels `stood`, m (NaN where a pond holds none; the table's levels,
     /// table.rs `drawn_levels`): each pond whose level drawn moves by more than `STAND_STEP_M` (or that comes to hold
     /// liquid or holds none any more) takes its new level, and each number is found again where it may read one of its
-    /// samples (as `update`). Returns the samples whose offset or depth may differ (none where no level moved).
+    /// samples (as `update`, all at once). Returns the samples whose offset or depth may differ (none where no level
+    /// moved).
     pub(in crate::ground) fn stand(&mut self, s: &Samples, stood: &[f64]) -> Vec<bool> {
         let told = levels_of(s, stood);
         let moved: Vec<bool> = (0..s.ponds.len())
@@ -52,6 +53,6 @@ impl Shore {
         self.levels = levels_of(s, &self.stood);
         let of = |q: u32| q != NONE && moved[q as usize];
         let read: Vec<bool> = (0..s.h.len()).map(|k| of(s.pond[k]) || of(self.pond[k])).collect();
-        self.refresh(s, &read)
+        super::Redraw::of(s, &read).run(self, s)
     }
 }

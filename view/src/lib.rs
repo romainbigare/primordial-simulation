@@ -17,6 +17,6 @@ pub use ground::{
 pub use herds::{herds, CELL_WORDS, FLOW_WORDS, KILL_WORDS, SLOT_WORDS};
 pub use marks::{marks, MARK_WORDS};
 pub use stands::{DEAD_ROW, KIND_ROW, PLACE_ROW};
-pub use table::{Rows, Table, ROW};
+pub use table::{Rows, Table, TableWork, ROW};
 pub use things::things;
 pub use ways::{Ways, WAYS_A_CELL, WAYS_LEAST, WAYS_YEARS};
