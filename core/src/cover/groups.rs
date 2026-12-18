@@ -102,6 +102,11 @@ impl Cover {
     pub fn lift(&self, ph: &Physics, mm: &[f64; NP], rho: f64, x: usize) -> f64 {
         self.sizes(ph, mm, x).lift(ph, rho)
     }
+    /// The loose depth needed by a slot's shared roots, using the height its living tissue supports.
+    /// Full-leaf shares also describe its living tissue while bare.
+    pub(super) fn root_need(&self, ph: &Physics, mm: &[f64; NP], rho: f64, x: usize) -> f64 {
+        stand::need(ph, self.lift(ph, mm, rho, x))
+    }
     /// Each group's contribution to the stem target per kg of new body matter, using its size before growth.
     pub(super) fn stem_growth_weights(&self, ph: &Physics, mm: &[f64; NP], x: usize, growth: &[f64; GROUPS], wall: f64) -> [f64; GROUPS] {
         let sizes = self.sizes(ph, mm, x);

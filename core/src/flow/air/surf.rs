@@ -20,7 +20,7 @@ use crate::{bits::Bits, mols::Mols, store::Class, World, AIR};
 
 /// Which part of a surface the cover can stand on, the crowns' interception before liquid
 /// attenuates it, and the share of incident sunlight that reaches that ground through liquid.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Canopy {
     pub(super) ground: f64,
     pub(super) leaf: f64,

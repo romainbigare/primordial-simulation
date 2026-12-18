@@ -1324,9 +1324,11 @@ find the light transmitted through adult crowns. A change in the crowns after Fl
 If the current crowns would absorb more than Flow booked to the original crowns and reachable ground together,
 Cover reduces their incident light by the same share across the cell. Light left unused by the reaction warms the ground.
 
-**Roots** (`stand::need`, `stand::rooted`): a plant roots in `root_per_height` × its height of loose ground, at least
-`root_least` (Schenk and Jackson 2002). A point holds it from `rooted_from` of that need (none) to the need (all),
-smooth between. Each cell keeps its area in `stand::BINS` log bins of loose depth (`World::loose_bins`,
+**Roots** (`Cover::root_need`, `stand::need`, `stand::rooted`): a slot needs `root_per_height` times its height
+weighted by each group's full-leaf share, with a minimum of `root_least` (Schenk and Jackson 2002). Full-leaf
+shares follow the groups' living tissue through leaf fall. The depth guides both where roots can take hold and
+where they can work. A point holds roots from `rooted_from` of that need (none) to the need (all), smoothly
+between. Each cell keeps its area in `stand::BINS` log bins of loose depth (`World::loose_bins`,
 `cover::loose_bins`), and a kind holds their mean (`stand::rooted_share`).
 
 **Drought** (`soak::soak`, `Pores::available`, `cover::activity`): w = (θ − wilt) / (field − wilt) within 0 and 1 (4),

@@ -43,7 +43,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
         feet[x] = foot(w, c, (&mm, rho), i, &a.soak, x);
     }
     let before_light = crate::cover::stand::thin(c, (p, &mm, &e), (ph, rho, n), area, &mut b);
-    let mut s = read_slots(w, c, (p, a), (i, area, dt), (&mm, rho, n), &feet);
+    let mut s = read_slots(w, c, (p, a), (area, dt), (&mm, rho, n), &feet);
     (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
     let before = c.content(&e);
     let absorbing_area = s[..n].iter().map(|x| x.cohort_capture.iter().sum::<f64>() * (1.0 - x.refl)).sum::<f64>();
@@ -103,9 +103,9 @@ fn bare_month(
 /// stand on, `Footing::act`; under the liquid full) and its roots' share of the key liquid, over the ground of area `area`, m².
 fn read_slots(
     w: &World,
-    c: &mut Cover,
+    c: &Cover,
     (p, a): (&Parts, &Around),
-    (i, area, dt): (usize, f64, f64),
+    (area, dt): (f64, f64),
     (mm, rho, n): (&[f64; NP], f64, usize),
     feet: &[Footing; SLOTS],
 ) -> [Slot; SLOTS] {
@@ -125,8 +125,6 @@ fn read_slots(
         let (leaf, lit) = (c.leaf(mm, q), c.lit(mm, q));
         let refl = c.reflectance(chem, p, q);
         let sizes = c.sizes(ph, mm, q);
-        let h = sizes.height(ph, rho, sizes.large());
-        let need = crate::cover::stand::need(ph, h);
         let foot = feet[q];
         let (act, work) = ((1.0 - foot.wet) * foot.act + foot.wet * crate::cover::activity(&c.genes[q], 1.0), foot.work);
         let sapwood = crate::cover::stand::sapwood(ph, (leaf, sizes.lift(ph, rho)), c.walls(ph, mm, q), rho);
@@ -148,12 +146,6 @@ fn read_slots(
             dna,
             ..Default::default()
         };
-        // The share of its ground (`cover::ground`) its plants hold: where its loose ground is as deep as their roots need (found again
-        // only when their need has moved by more than a bin of depth).
-        if crate::cover::stand::moved(c.need[q], need) {
-            c.rooted[q] = crate::cover::stand::rooted_in(w, i, need) as f32;
-            c.need[q] = need as f32;
-        }
         sq.cohort_leaf = sizes.leaf;
         used += Layer::read(ph, &sizes, (q, rho, leaf), (area * c.patch_share(q), c.on(q)), &mut layers[used..]);
     }
@@ -214,11 +206,16 @@ pub(super) fn ran(s: &[Slot; SLOTS], order: &[usize], (i, roots): (usize, f64), 
     counts.ran.push((i as u32, out));
 }
 
-/// The ground of slot `x` of cell `i` at its large plants' root depth. A new stand takes its first
+/// The ground of slot `x` of cell `i` at its shared root depth. A new stand takes its first
 /// line over the ground it can hold. A surviving stand follows its line as the liquid rises or falls.
 fn foot(w: &World, c: &mut Cover, (mm, rho): (&[f64; NP], f64), i: usize, soak: &crate::cover::Soak, x: usize) -> Footing {
     let ph = &w.cfg.phys;
-    let need = crate::cover::stand::need(ph, c.height(ph, mm, rho, x));
+    let need = c.root_need(ph, mm, rho, x);
+    // The ground available for roots and the share of roots that work read the same depth.
+    if crate::cover::stand::moved(c.need[x], need) {
+        c.rooted[x] = crate::cover::stand::rooted_in(w, i, need) as f32;
+        c.need[x] = need as f32;
+    }
     let line = (c.line[x] >= 0.0).then_some((c.line[x] as f64, c.strip[x] as f64));
     let f = crate::cover::footing(w, i, &c.genes[x], need, soak, line);
     (c.line[x], c.stands[x], c.strip[x]) = (f.line as f32, f.share as f32, f.strip as f32);

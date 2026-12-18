@@ -157,3 +157,22 @@ fn a_rare_woody_group_keeps_its_stem_fraction() {
     assert_eq!(sizes.large(), 2);
     assert_eq!(sizes.walls[2], 1.0);
 }
+
+#[test]
+fn shared_roots_follow_living_tissue_through_leaf_fall() {
+    let ph = Physics::default();
+    let mut cover = with_stems(&ph, 40.0);
+    let stem = Group { stem: 0.001, ..Group::new(1e-9, 0.001) };
+    let living = Group { stem: 40.0 - stem.stem, ..Group::new(80.0, BUILT - stem.kg) };
+    cover.set_groups(0, &mut [living, stem]);
+    let sizes = cover.sizes(&ph, &MM, 0);
+    let expected = stand::need(&ph, sizes.height(&ph, STEM_DENSITY, 0));
+    assert!(stand::need(&ph, sizes.height(&ph, STEM_DENSITY, sizes.large())) > expected);
+    close(cover.root_need(&ph, &MM, STEM_DENSITY, 0), expected);
+
+    let shed = crate::cover::leaf_part(&cover.genes[0]);
+    cover.mol[0][WALL] -= cover.leaf_walls(&ph, &MM, 0) * shed;
+    cover.mol[0][MATTER] *= 1.0 - shed;
+    cover.in_leaf[0] = 0.0;
+    close(cover.root_need(&ph, &MM, STEM_DENSITY, 0), expected);
+}
