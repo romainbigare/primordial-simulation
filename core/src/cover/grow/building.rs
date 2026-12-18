@@ -8,8 +8,7 @@ use crate::mols::Mols;
 use crate::{Counters, World};
 
 /// The slots of cover `c` in `order` (cell `i`, that reads `a`) grow over `dt` (`grow_slot`), each as its slot `s` in
-/// the month says, whether it pays (`pays`) and whether it is in season (`season`), its parts `p` holding `e` J a mol
-/// and its walls with density `rho` kg/m³.
+/// the month says, whether it pays (`pays`) and whether it is in season (`season`), its parts `p` holding `e` J a mol.
 /// Its minerals in the ground are shared out over the slots of each patch, its share of them (`shares`): where the ground holds what they would take
 /// (`build::wants`) each gets its share of all of it by that; where it is short, by their fine roots, as roots compete
 /// below ground in proportion to their size (Casper and Jackson 1997), none more than it would take. Where
@@ -19,7 +18,7 @@ use crate::{Counters, World};
 pub(super) fn grow(
     w: &World,
     c: &mut Cover,
-    (p, e, rho): (&Parts, &[f64; NP], f64),
+    (p, e): (&Parts, &[f64; NP]),
     (s, pays, season): (&[Slot; SLOTS], [bool; SLOTS], [bool; SLOTS]),
     order: &[usize],
     (i, a, dt): (usize, &Around, f64),
@@ -28,7 +27,7 @@ pub(super) fn grow(
     let mm = p.mm(&w.chem);
     let mut growth = [[0.0; GROUPS]; SLOTS];
     for &x in order {
-        growth[x] = c.growth(&w.cfg.phys, &mm, rho, x);
+        growth[x] = c.growth(&w.cfg.phys, &mm, x);
     }
     let plans: Vec<_> = order
         .iter()

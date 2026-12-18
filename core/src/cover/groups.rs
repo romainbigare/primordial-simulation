@@ -42,13 +42,17 @@ impl Sizes {
     pub fn lift(&self, ph: &Physics, rho: f64) -> f64 {
         (0..self.held).map(|g| self.leaf[g] * self.height(ph, rho, g)).sum()
     }
+    /// Optical depth over group `g`'s footprint at the limiting density.
+    fn packed_depth(&self, ph: &Physics, leaf: f64, g: usize) -> f64 {
+        let footprint = stand::plant_ground(ph, self.mass[g]) * self.count[g];
+        leaf * self.leaf[g] / footprint.max(1e-300)
+    }
     /// Each group's share of the slot's capture area `leaf` weighted by its mean light (Beer's law). Its crown covers
     /// at least the footprint at the limiting density and the area it needs to fit its leaves within its height.
     pub(super) fn interception(&self, ph: &Physics, rho: f64, leaf: f64) -> [f64; GROUPS] {
         let mut weights = [0.0; GROUPS];
         for (g, weight) in weights[..self.held].iter_mut().enumerate() {
-            let footprint = stand::plant_ground(ph, self.mass[g]) * self.count[g];
-            let optical_depth = leaf * self.leaf[g] / footprint.max(1e-300);
+            let optical_depth = self.packed_depth(ph, leaf, g);
             let depth_at_full_height = ph.crown_density * self.height(ph, rho, g);
             *weight = self.leaf[g] * crate::math::mean_decay(optical_depth.min(depth_at_full_height));
         }
@@ -146,16 +150,19 @@ impl Cover {
         let s = self.sizes(ph, mm, x);
         (0..s.held).map(|g| growth[g] * stand::walled(ph, s.mass[g])).sum()
     }
-    /// The share of what slot `x` builds that goes to each of its groups, by the light their own full crowns can
-    /// intercept. Full crowns give each group a share of the leaves the slot builds anew after leaf fall.
-    pub(super) fn growth(&self, ph: &Physics, mm: &[f64; NP], rho: f64, x: usize) -> [f64; GROUPS] {
+    /// The share of what slot `x` builds that goes to each group, weighted by its full crown over its packed footprint.
+    /// Full crowns give each group a share of the leaves the slot builds anew after leaf fall.
+    pub(super) fn growth(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> [f64; GROUPS] {
+        let mut shares = [0.0; GROUPS];
         if self.held_groups(x) == 1 {
-            let mut shares = [0.0; GROUPS];
             shares[0] = 1.0;
             return shares;
         }
         let sizes = self.sizes(ph, mm, x);
-        let mut shares = sizes.interception(ph, rho, self.full_leaf(mm, x));
+        let leaf = self.full_leaf(mm, x);
+        for (g, share) in shares[..sizes.held].iter_mut().enumerate() {
+            *share = sizes.leaf[g] * crate::math::mean_decay(sizes.packed_depth(ph, leaf, g));
+        }
         let sum: f64 = shares.iter().sum();
         if sum > 0.0 {
             shares.iter_mut().for_each(|f| *f /= sum);

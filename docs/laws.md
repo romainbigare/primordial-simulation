@@ -1253,12 +1253,10 @@ the same factor. Each group's share of that other cover sets its share of the sl
   f of the final mass, the lower cutoff relative to the mean changes from 1 − s to (1 − s)(1 − f + f b).
   This approximates differences within a group by the light gradient of its slot. It changes neither the mass
   built nor its cost. Dividing a patch preserves each group's distribution.
-- `canopy::shade` sets the light available to each slot. The slot shares what it builds by how much light each group
-  can intercept in full leaf (`Cover::growth`). A group's weight is its share of the full capture area times the mean
-  light within its own crown. By Beer's law this mean is (1 − exp(−d)) / d, where d is the capture area per m² of crown
-  footprint. The crown covers at least the group's footprint at the limiting density and the area needed to fit its
-  leaves within its height at `crown_density`. This limits d to `crown_density` times the group's height. Full crowns
-  give the groups shares of what the slot builds even when it is growing back its leaves. Deaths by upkeep, wear,
+- A slot shares what it builds by each group's full crown over the space its plants occupy at the limiting density
+  (`Cover::growth`). A group's weight is its share of the full capture area times (1 − exp(−d)) / d, the mean
+  light by Beer's law for full capture area d per m² of that footprint. This ties the allocation to each group's
+  demand for growing space and gives it a share even while the slot grows back its leaves. Deaths by upkeep, wear,
   frost or drowning are whole plants of every group alike. Bites and shedding take mass of every group alike.
 
 **Height and crown** (`stand::height`, `stand::stem`): stems make a stem of `stem_form` and `stem_solid`, as tall as
@@ -1304,10 +1302,11 @@ what its parts reflect (`Cover::reflectance`). It passes down the crowns by Beer
 evenly through its crown, the light at each height absorbed by all crowns of the patch there. A slot on rooted share s
 has capture area x / s on that ground; nested shares make rings, each held by slots of a share at least its own. So
 tall kinds compete on deep ground only and bare bed holds only the smallest. Other patches do not shade.
-The light a slot can use is also limited by the incident light its groups' crowns can intercept, using their present
-leaves and the same crown footprint calculation as growth (`Sizes::interception`). The two calculations describe the
-same leaves at different scales, so the smaller of the two light budgets sets the limit. Light left unused by the
-reaction warms the ground.
+The light a slot can use is also limited by the incident light its groups' crowns can intercept with their present
+leaves (`Sizes::interception`). For this exposure, a short crown spreads over at least the area it needs to fit its
+leaves within its height at `crown_density`. The optical depth over its footprint is therefore limited to this
+density times the group's height. The smaller of the light budgets from the canopy and the groups sets the limit.
+Light left unused by the reaction warms the ground.
 
 **Roots** (`stand::need`, `stand::rooted`): a plant roots in `root_per_height` × its height of loose ground, at least
 `root_least` (Schenk and Jackson 2002). A point holds it from `rooted_from` of that need (none) to the need (all),
