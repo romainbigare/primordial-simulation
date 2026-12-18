@@ -162,7 +162,7 @@ pub(super) fn grow_slot(
     counts.grown.push((i as u32, c.built(&mm, x) - made + seeds));
     // The fuel it holds past its reserve when it has built what it could goes to its ground, as roots exude the
     // fuel a plant cannot use (Jones, Hodge and Kuzyakov 2004), where the open world's rot takes it.
-    let over = if season { (c.mol[x][FUEL] - s.dna.store * c.built(&mm, x) / mm[FUEL]).max(0.0) } else { 0.0 };
+    let over = if season { (c.mol[x][FUEL] - crate::cover::build::reserve(c, &mm, x, s.dna.store)).max(0.0) } else { 0.0 };
     (c.mol[x][FUEL], b.dead[p.sub[FUEL]]) = (c.mol[x][FUEL] - over, b.dead[p.sub[FUEL]] + over);
     b.budget[EXUDED] -= over * e[FUEL];
     // What rounding left below zero is set to zero and counted (a larger overdraw is this law's fault).

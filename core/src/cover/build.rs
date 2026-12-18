@@ -57,19 +57,23 @@ pub(super) fn per_kg<'a>(
     Some(PerKg { units, need, fpk })
 }
 
-/// The fuel slot `x` of cover `c` (its slot `s` in the month) holds over its reserve (`STORE`), mol: it keeps the share
-/// of its reserve back that it holds of its full leaves (`Cover::in_leaf`); a slot that dropped them builds them anew of
-/// its store.
-fn surplus(c: &Cover, mm: &[f64; NP], x: usize, s: &Slot) -> f64 {
-    let reserve = if s.living > 0.0 { s.dna.store * s.built * c.in_leaf[x] as f64 / mm[FUEL] } else { 0.0 };
-    (c.mol[x][FUEL] - reserve).max(0.0)
+/// A slot's full fuel reserve, mol, from its current built cover and its `STORE` gene.
+pub(super) fn reserve(c: &Cover, mm: &[f64; NP], x: usize, store: f64) -> f64 {
+    store * c.built(mm, x) / mm[FUEL]
+}
+
+/// The fuel slot `x` holds over the share of its full reserve it keeps for its present leaves, mol.
+/// As leaves return, their stand sets aside fuel to keep them.
+fn surplus(c: &Cover, mm: &[f64; NP], x: usize, store: f64) -> f64 {
+    let kept = if c.living(mm, x) > 0.0 { reserve(c, mm, x, store) * c.in_leaf[x] as f64 } else { 0.0 };
+    (c.mol[x][FUEL] - kept).max(0.0)
 }
 
 /// What slot `x` of cover `c` (its slot `s` in the month), building a kg as `k` says (`per_kg`), would take of each
 /// mineral of its ground were the ground to hold all it asks: what its fuel over its reserve builds (`build`), mol of
 /// each substance.
 pub(super) fn wants(w: &World, (c, k): (&Cover, &PerKg), p: &Parts, x: usize, s: &Slot) -> Mols {
-    let kg = surplus(c, &p.mm(&w.chem), x, s) / k.fpk;
+    let kg = surplus(c, &p.mm(&w.chem), x, s.dna.store) / k.fpk;
     let mut want = Mols::zero(w.chem.ns());
     (0..w.chem.ns()).filter(|&q| q != p.sub[FUEL] && k.need[q] > 0.0).for_each(|q| want[q] = kg * k.need[q]);
     want
@@ -100,7 +104,7 @@ pub(super) fn build(
     let (units, need, fpk) = (&k.units, &k.need, k.fpk);
     let burn = &chem.reactions[p.burn];
     let burn_e = -chem.dh(p.burn);
-    let surplus = surplus(c, &mm, x, s);
+    let surplus = surplus(c, &mm, x, s.dna.store);
     // The most each limit allows, kg: the fuel, and each mineral from the ground; a fixer then makes what the mineral it
     // fixes lacks, its fuel counted.
     let minerals = || (0..chem.ns()).filter(|&k| need[k] > 0.0 && k != p.sub[FUEL]);
@@ -195,10 +199,39 @@ pub(super) fn frame(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &Slot, b: 
     let (fuel_burn, burn_e) = (per_input(burn, p.sub[FUEL]).unwrap_or(1.0), -chem.dh(p.burn));
     let units = 1.0 / mm[WALL] / wall.outputs[0].1 as f64;
     let fpk = per_input(wall, p.sub[FUEL]).unwrap_or(0.0) * units + ph.c_copy / burn_e * fuel_burn;
-    let surplus = (c.mol[x][FUEL] - s.dna.store * c.built(&mm, x) / mm[FUEL]).max(0.0);
+    let surplus = (c.mol[x][FUEL] - reserve(c, &mm, x, s.dna.store)).max(0.0);
     let kg = short.min(surplus / fpk).min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300));
     if kg > 0.0 {
         b.run(chem, &p.sub, &mut c.mol[x], burn, kg * ph.c_copy / burn_e);
         b.run(chem, &p.sub, &mut c.mol[x], wall, kg * units);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn growth_fuel_tracks_tissue_loss_and_leaf_recovery() {
+        let mut cover = Cover::default();
+        let mm = [1.0; NP];
+        let store = 0.5;
+        cover.mol[0][MATTER] = 16.0;
+        cover.mol[0][WALL] = 16.0;
+        cover.mol[0][FUEL] = 16.0;
+        assert_eq!(surplus(&cover, &mm, 0, store), 0.0);
+
+        // A whole-plant loss takes built tissue and fuel together.
+        cover.mol[0] = cover.mol[0].map(|mol| mol * 0.25);
+        cover.mol[0][FUEL] += 2.0;
+        assert_eq!(surplus(&cover, &mm, 0, store), 2.0);
+
+        cover.in_leaf[0] = 0.5;
+        assert_eq!(surplus(&cover, &mm, 0, store), 4.0);
+
+        cover.mol[0][MATTER] += 2.0;
+        cover.mol[0][FUEL] -= 2.0;
+        cover.in_leaf[0] = 1.0;
+        assert_eq!(surplus(&cover, &mm, 0, store), 0.0);
     }
 }

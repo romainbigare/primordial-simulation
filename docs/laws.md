@@ -1417,17 +1417,18 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
 - `Cover::net`: stored less upkeep per kg, a running mean over a year.
 
 **Growth** (`grow::grow`, `build::per_kg`, `build::build`, `build::frame`), in season only:
-- From the fuel over its reserve (10^`STORE` × built cover × `in_leaf`; none once all leaves are shed) and its share of the
-  minerals, by the conversions of growth, paying `c_copy` a kg by burning fuel.
+- The full reserve is 10^`STORE` times the current built cover. After losses it follows the surviving tissue and rises
+  again as the stand rebuilds. Leaves and new mixed tissue are built from fuel over the `in_leaf` share of that reserve
+  and the stand's share of the minerals, paying `c_copy` a kg by burning fuel.
 - **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Where it holds
   enough, by what each would take; where short, by fine roots (Casper and Jackson 1997), none past its want.
 - **A kg** (`cover::built_shares`): matter, and walls at `leaf_per_matter` for its leaves plus 10^`WALLS` ×
   `stand::walled` per kg of matter for its stems (by group, `Cover::walled_new`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
 - **A fixer** (`FIX` on) makes the mineral its growth lacks by reaction 10, at most 10^`FIX` mol per kg living per s at
   the reaction's pace and its activity, paid in fuel.
-- **Stems alone** (`build::frame`, `frame_short`): then walls of the fuel over its reserve, up to the stems its plants
+- **Stems alone** (`build::frame`, `frame_short`): then walls of the fuel over its full reserve, up to the stems its plants
   hold (`Cover::walled_held`). A plant short of minerals, or full, still grows taller, and its stand thins.
-- **Exudation**: in season the fuel over its reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
+- **Exudation**: in season the fuel over its full reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
   2004), where the open world rots it.
 
 **Seeds.**
