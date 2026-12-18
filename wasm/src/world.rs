@@ -1,13 +1,13 @@
 //! The world's life in the shell: made, opened, saved and stepped, and the numbers about it the page asks for.
 
-use crate::work::{self, Making, Monthly};
+use crate::work::{self, Monthly, NewWorld};
 use crate::{give, held, island, shape_of, with, Live, Saved, IN, LIFE_YEAR, SPRAY_ROUNDS, TAKERS_YEAR};
 use pcore::Config;
 use worldgen::island::NewIsland;
 use worldgen::life::{Seeding, FIXERS};
 use worldgen::schedule::Schedule;
 
-/// Begin a new world as a job (`work::Making`): an island of `size` x `size` cells and the large shape of `drawn`
+/// Begin a new world as a job (`work::NewWorld`): an island of `size` x `size` cells and the large shape of `drawn`
 /// (`shape_of`) from `seed` between the latitudes `south` and `north` (`island`), its cells holding at most `variety`
 /// kinds of cover (`Config::variety`), standing in the planet's air where they are given (`worldgen::planet::stand`, the
 /// table the build holds), its weather soft where `soft` is not 0 (`worldgen::terrain::soft_weather`, `ew run --weather
@@ -27,7 +27,7 @@ pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, drawn:
         takers: Some(TAKERS_YEAR),
         ..Schedule::new(Some(LIFE_YEAR), &worldgen::life::ROSTER, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS })
     };
-    work::begin(Making::new(island, plan));
+    work::begin(held(|live| NewWorld::begin(island, plan, live)));
     0
 }
 

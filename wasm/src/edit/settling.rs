@@ -1,7 +1,9 @@
-//! The settling of the live world's edits as a job (`pcore::job::Job`): the end of the stroke under way where it ends
-//! (`Ending`), the core's settling (`pcore::edit::Settle`), each a stage, then the answer of the call that began it.
+//! The settling of the live world's edits as a job (`pcore::job::Job`, its parts in order: `work::seq`): the end of the
+//! stroke under way where it ends (`Ending`), the core's settling (`pcore::edit::Settle`), then the answer of the call
+//! that began it.
 
 use super::stroke::{Ended, Ending};
+use crate::work::seq::{left, Part, Seq, Sequence};
 use crate::Live;
 use pcore::edit::{Settle, Settled};
 use pcore::job::Job;
@@ -20,39 +22,22 @@ pub(crate) enum Answer {
 }
 
 /// The settling of the live world's edits (the module's doc): the stroke's end where `Answer::Stroke` or `Answer::Month`
-/// (`Ending`), then the core's settling, begun once the stroke's end is made (it reads what the stroke's end did),
-/// then the answer (`answer`, its stage named "answer"): the live world follows the samples built again (`Live::follow`).
+/// (`Ending`); once it is made, the world before the stroke kept for an undo and the core's settling begun (it reads what
+/// the stroke's end did); then the answer ("answer", `text`): the live world follows the samples built again
+/// (`Live::follow`).
 pub(crate) struct Settling {
     ending: Option<Ending>,
     core: Option<Settle>,
     answer: Answer,
-    at: usize,
-    text: Option<String>,
+    /// the answer of the call, as JSON text (empty for a month, and before it is done)
+    pub(crate) text: String,
 }
 
 impl Settling {
     /// The settling of `l`'s edits for the call `answer`.
-    pub(crate) fn begin(l: &mut Live, answer: Answer) -> Settling {
+    pub(crate) fn begin(l: &mut Live, answer: Answer) -> Seq<Settling> {
         let ending = matches!(answer, Answer::Stroke | Answer::Month).then(|| Ending::begin(l));
-        let mut s = Settling { ending, core: None, answer, at: 0, text: None };
-        s.ready(l);
-        s
-    }
-
-    /// The core's settling begun once the stroke's end is made, the world before the stroke kept for an undo first.
-    fn ready(&mut self, l: &mut Live) {
-        if self.core.is_some() || self.ending.as_ref().is_some_and(|e| e.stage().is_some()) {
-            return;
-        }
-        if let Some(e) = self.ending.as_mut() {
-            e.keep(l);
-        }
-        self.core = Some(Settle::new(&l.world));
-    }
-
-    /// The answer of the call, as JSON text (empty for a month, and before it is done).
-    pub(crate) fn text(self) -> String {
-        self.text.unwrap_or_default()
+        Seq::new(Settling { ending, core: None, answer, text: String::new() }, l)
     }
 
     /// The answer of the call that began it, from what the settling did (`done`).
@@ -87,38 +72,34 @@ fn stroke_answer(l: &Live, e: Ended, squares: Value) -> Value {
     out
 }
 
-impl Job for Settling {
+impl Sequence for Settling {
     type On = Live;
-
-    fn stage(&self) -> Option<&'static str> {
-        if self.text.is_some() {
-            return None;
-        }
-        self.ending.as_ref().and_then(Ending::stage).or_else(|| self.core.as_ref().and_then(Job::stage)).or(Some("answer"))
-    }
-
-    fn step(&mut self, l: &mut Live) {
-        if let Some(e) = self.ending.as_mut().filter(|e| e.stage().is_some()) {
-            e.step(l);
-            self.ready(l);
-        } else if let Some(core) = self.core.as_mut().filter(|c| c.stage().is_some()) {
-            core.step(&mut l.world);
-        } else if let Some(core) = self.core.take() {
-            let done = core.answer().expect("a settling done answers");
-            self.text = Some(self.answer(l, done).unwrap_or_default());
-        }
-        self.at += 1;
-    }
-
-    fn at(&self) -> usize {
-        self.at
-    }
-
-    /// (The core's settling counts one stage till it begins: it learns its stages then.)
-    fn of(&self) -> usize {
-        if self.text.is_some() {
-            return self.at;
-        }
-        self.ending.as_ref().map_or(0, Ending::of) + self.core.as_ref().map_or(1, Job::of) + 1
-    }
+    const PARTS: &'static [Part<Settling, Live>] = &[
+        Part::Job(
+            |s| left(s.ending.as_ref()),
+            |s, l| {
+                if let Some(e) = s.ending.as_mut() {
+                    e.step(l);
+                }
+            },
+        ),
+        Part::Set(|s, l| {
+            if let Some(e) = s.ending.as_mut() {
+                e.keep(l);
+            }
+            s.core = Some(Settle::new(&l.world));
+        }),
+        Part::Job(
+            |s| left(s.core.as_ref()),
+            |s, l| {
+                if let Some(core) = s.core.as_mut() {
+                    core.step(&mut l.world);
+                }
+            },
+        ),
+        Part::Stage("answer", |s, l| {
+            let done = s.core.take().and_then(Settle::answer).expect("a settling done answers");
+            s.text = s.answer(l, done).unwrap_or_default();
+        }),
+    ];
 }

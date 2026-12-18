@@ -3,6 +3,7 @@
 use crate::shown::Area;
 use crate::Live;
 use pcore::edit::Brush;
+use pcore::job::Job;
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::space::tree::Leaf;
 use pcore::World;
@@ -59,9 +60,10 @@ enum Ends {
     Wreck,
 }
 
-/// The end of the stroke under way, before its edits settle (`edit::Settling`): taken from the live world as it begins,
-/// its planting, its rain and its wreck made, each a stage where it has one; then (`keep`) the world before it kept for
-/// an undo where it changed the world, else dropped; and once the world settled, what it did (`ended`).
+/// The end of the stroke under way, before its edits settle (`edit::Settling`), as a job (`pcore::job::Job`): taken from
+/// the live world as it begins, its planting, its rain and its wreck made, each a stage where it has one; then (`keep`)
+/// the world before it kept for an undo where it changed the world, else dropped; and once the world settled, what it
+/// did (`ended`).
 pub(crate) struct Ending {
     stroke: Option<Stroke>,
     stages: Vec<Ends>,
@@ -86,38 +88,6 @@ impl Ending {
         Ending { stroke, stages, at: 0, planted, unrained: String::new(), changed: false }
     }
 
-    /// The name of the next stage; none once they are done.
-    pub(crate) fn stage(&self) -> Option<&'static str> {
-        self.stages.get(self.at).map(|e| match e {
-            Ends::Plant => "plant",
-            Ends::Rain => "rain",
-            Ends::Wreck => "wreck",
-        })
-    }
-
-    /// Its stages.
-    pub(crate) fn of(&self) -> usize {
-        self.stages.len()
-    }
-
-    /// Run the next stage on `l`.
-    pub(crate) fn step(&mut self, l: &mut Live) {
-        let (Some(&end), Some(st)) = (self.stages.get(self.at), self.stroke.as_mut()) else { return };
-        match end {
-            Ends::Plant => {
-                self.planted = l.plant(&st.planting, st.row);
-                st.changed |= self.planted.made;
-            }
-            Ends::Rain => {
-                let fell = l.rain(&st.raining);
-                st.changed |= fell;
-                self.unrained = String::from(if fell { "" } else { "NoLand" });
-            }
-            Ends::Wreck => st.changed |= l.wreck(&st.buried, &st.blasted),
-        }
-        self.at += 1;
-    }
-
     /// Its stages done, the world before the stroke kept in `l` for an undo where the stroke changed the world.
     pub(crate) fn keep(&mut self, l: &mut Live) {
         if let Some(st) = self.stroke.take() {
@@ -137,6 +107,43 @@ impl Ending {
         l.follow();
         let p = self.planted;
         Ended { done, unplanted: p.why, unrained: self.unrained, planted: p.area, roots: p.roots, undo: self.changed, filled }
+    }
+}
+
+impl Job for Ending {
+    type On = Live;
+
+    fn stage(&self) -> Option<&'static str> {
+        self.stages.get(self.at).map(|e| match e {
+            Ends::Plant => "plant",
+            Ends::Rain => "rain",
+            Ends::Wreck => "wreck",
+        })
+    }
+
+    fn step(&mut self, l: &mut Live) {
+        let (Some(&end), Some(st)) = (self.stages.get(self.at), self.stroke.as_mut()) else { return };
+        match end {
+            Ends::Plant => {
+                self.planted = l.plant(&st.planting, st.row);
+                st.changed |= self.planted.made;
+            }
+            Ends::Rain => {
+                let fell = l.rain(&st.raining);
+                st.changed |= fell;
+                self.unrained = String::from(if fell { "" } else { "NoLand" });
+            }
+            Ends::Wreck => st.changed |= l.wreck(&st.buried, &st.blasted),
+        }
+        self.at += 1;
+    }
+
+    fn at(&self) -> usize {
+        self.at
+    }
+
+    fn of(&self) -> usize {
+        self.stages.len()
     }
 }
 
