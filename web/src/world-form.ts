@@ -20,7 +20,7 @@ const SIZE_STEP = 8, VARIETY_STEP = 1;
 const SEED_RANDOM_MOST = 100000;
 /** The climates a live island may have: a name, and the band of latitudes it stands for (south, north), its air the
  * planet's air over that band. The first is the page's. */
-const BANDS: string[][] = [['Wide: 20° to 65°', '20,65'], ['Mild: 30° to 55°', '30,55'], ['Warm: 5° to 50°', '5,50']];
+const BANDS: string[][] = [['Wide: 20° to 65°', '20,65'], ['Mixed: 15° to 65°', '15,65'], ['Mild: 30° to 55°', '30,55'], ['Warm: 5° to 50°', '5,50']];
 /** The large shapes a live island may have: the URL's word for it, a name, and a picture of its land on the sea. The first
  * is the page's. */
 const SHAPES: Choice[] = [

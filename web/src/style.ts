@@ -40,7 +40,7 @@ const SOFT_STANDS_M = [2, 4];
 // departure from the starting cover's.
 /** Hue at the starting cover's numbers, degrees, and its change per decade of capture area, per K of frost gene, per
  * decade of moisture gene. */
-const HUE_MID = 135, HUE_PER_LEAF = -55, HUE_PER_FROST = -2, HUE_PER_MOIST = 25;
+const HUE_MID = 135, HUE_PER_LEAF = -55, HUE_PER_FROST = -2, HUE_PER_MOIST = 50;
 /** The greens' hues stay living greens, from yellow-green to blue-green, degrees: a kind of thick hardy leaves is the
  * bluest green of the palette, not a teal. */
 const HUE_GREENS = [106, 150];

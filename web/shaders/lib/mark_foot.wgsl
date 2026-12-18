@@ -15,7 +15,8 @@ fn wading(f: Foot) -> f32 {
   return select(0.0, d, d > FILM_M);
 }
 // A low, gentle coast behind the beach, fading inland with height above the water, m.
-// Shallow soils store little water between rains. Saturation removes that signal.
+// Shallow soils store little water between rains. The saturated strips remove that signal.
+// A passing shower can wet a rock garden without turning it into a marsh.
 const SHORE_RISE_M = vec2f(2.0, 12.0); const THIN_SOIL_M = vec2f(0.15, 0.6);
 fn foot(at: vec2f) -> Foot {
   let g = ground_at(at, false);
@@ -42,8 +43,9 @@ fn foot(at: vec2f) -> Foot {
   let sea = blended(SURFACE, cs).w;
   let shore = (1.0 - ease(SHORE_RISE_M.x, SHORE_RISE_M.y, g.h - land.shows.z)) * (1.0 - ease(BEACH_SLOPE, ROCK_SLOPE, length(g.slope)));
   let salt = select(sea * shore, sea, st.depth > FILM_M);
-  let exposed = (1.0 - ease(THIN_SOIL_M.x, THIN_SOIL_M.y, loose_seen(at, loose, e))) * (1.0 - st.wet);
-  return Foot(st.depth, st.flood, saturated_of(g, at), lush, lit, shade, site_byte(salt, exposed));
+  let saturated = saturated_of(g, at);
+  let exposed = (1.0 - ease(THIN_SOIL_M.x, THIN_SOIL_M.y, loose_seen(at, loose, e))) * (1.0 - saturated);
+  return Foot(st.depth, st.flood, saturated, lush, lit, shade, site_byte(salt, exposed));
 }
 
 // Of each of four kinds that stand in liquid as deep as `reach` m (canopy.ts: down to the core's `Cover::line`), 1 where

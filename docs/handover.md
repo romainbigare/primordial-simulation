@@ -619,9 +619,10 @@ The distant field gives way to individual crowns only where a pixel fits within 
 This keeps each plate within two tree tiles on each side.
 
 The page chooses a plant's shape from its genes, size and the ground at its foot. The low, gentle sea
-coast favours palms among trees sensitive to frost. Tall broad crowns of wet, warm forests can have
-buttresses. Dry kinds in open sun can take succulent forms in deserts and on thin, dry soil. These
-are visual forms of plants already present. They add no plants or mass to the world.
+coast favours palms among trees sensitive to frost. The spreading crowns of warm, wet forests appear
+gradually as trees grow from 6 to 12 m tall. Those trees can have buttresses. Dry kinds in open sun can
+take succulent forms in deserts and on thin, dry soil. These are visual forms of plants already present.
+They add no plants or mass to the world.
 
 ### 10.4 Drawn from numbers
 
@@ -824,7 +825,19 @@ every timed layer: none asks for a redraw of its own. **Planned:** event markers
 
 Cultures as colours (alike cultures, alike colours), flows as moving lines, borders, routes, buildings.
 
-### 10.8 Inspect panel
+### 10.8 Exploring the map
+
+The World panel offers four climates for new islands. Wide (20° to 65°) is the default. Mixed (15° to 65°)
+reaches further into the tropics at the southern end. Mild (30° to 55°) and Warm (5° to 50°) span fewer
+latitudes. The seed supplies the land and the weather and plant laws determine what grows there.
+
+When World opens on a live island, Explore finds places in the current frame. Forest uses the most closed
+leaf canopy above tree height, and Tall trees the tallest mean stand if it is distinct. Both need more
+than 35% leaf cover and the map's vegetation field. High ground looks for the highest square over 300 m.
+Coast looks across the edge of the warmest dry square next to the sea. These searches use square means.
+Local relief can move a beach or a summit away from the centre of the picture.
+
+**Inspect panel**
 
 With the Look card open, click a square: its class and each layer's value (with the card closed, no square is
 picked or outlined). Close up, hover a cell: each slot of its cover, its numbers and

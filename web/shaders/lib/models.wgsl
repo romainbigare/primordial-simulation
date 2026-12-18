@@ -26,8 +26,8 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // kind's genes and local growing conditions. Each plant crosses between families by its own draw (`set_draw`, `under_edge`), so a
 // kind whose genes drift changes plant by plant. Height sets the stage of growth and which trees reach the canopy.
 // A tree by its crown's form (form.ts `formOf`, as surely as it leads: the rest round): a round
-// crown a broad-leaved tree (island trees, oaks, horse chestnuts), of a tender kind, where it stands tall (over
-// `RAINFOREST_M` m) and not dry, a rainforest's canopy tree on its buttressed foot; a cone a spruce, hemlock or fir
+// crown a broad-leaved tree (island trees, oaks, horse chestnuts), of a tender kind, as it reaches the canopy
+// (`RAINFOREST_M`) on moist ground, a rainforest's canopy tree on its buttressed foot; a cone a spruce, hemlock or fir
 // (young under `CONE_YOUNG_M` m); a column, the seedy pioneer, of a kind that sheds as much as it does, a birch (thin
 // leaves are short-lived and shed), else a poplar (young under `COLUMN_YOUNG_M` m); tiers a pine
 // (young under `PINE_YOUNG_M` m); an umbrella an acacia or a baobab of warm dry country (Scholes and Archer 1997; the
@@ -77,9 +77,9 @@ const ACACIAS = 0.6; const SUCCULENTS = 0.5;
 const FERNS = vec4f(0.1, 0.3, 0.5, 0.8);
 // The share of a soft kind's plants that are tree ferns: as wet as its ground is, as lightly tender as `FERNS`.
 fn fern_share(q: Plant) -> f32 { return (1.0 - q.dry) * smoothstep(FERNS.x, FERNS.y, q.tender) * (1.0 - smoothstep(FERNS.z, FERNS.w, q.tender)); }
-// A tender kind's round-crowned trees at least this tall, m, in ground not dry (`RAINFOREST_DRY`) are rainforest canopy
-// trees: younger canopy trees share the broad crowns and buttresses of the taller forest.
-const RAINFOREST_M = 12.0; const RAINFOREST_DRY = 0.5;
+// Height range, m, over which tender broadleaf trees in humid forest take the spreading crowns
+// of the canopy. Each tree makes the transition at its own height as it outgrows the understory.
+const RAINFOREST_M = vec2f(6.0, 12.0); const RAINFOREST_DRY = 0.5;
 // Annual rain, m, over which the broad crowns of moist tropical forests take over from seasonal woodland.
 const WET_FOREST_M = vec2f(1.4, 2.0);
 // The palm sprites of a palm h m tall: a grown palm's, or under `PALM_YOUNG_M` a young one's.
@@ -134,9 +134,10 @@ fn model_set(q: Plant) -> vec2i {
     return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(ACACIA_FROM, ACACIA_N), family < ACACIAS);
   }
   if (f == PALM) { return palm_set(q.h); }
-  if (frost_tender && q.h >= RAINFOREST_M && q.dry < RAINFOREST_DRY) {
+  if (frost_tender && q.h > RAINFOREST_M.x && q.dry < RAINFOREST_DRY) {
     let wet = smoothstep(WET_FOREST_M.x, WET_FOREST_M.y, annual_rain(cover.corner.xy + q.at));
-    if (family < wet) { return vec2i(RAINFOREST_FROM, RAINFOREST_N); }
+    let canopy = smoothstep(RAINFOREST_M.x, RAINFOREST_M.y, q.h);
+    if (family < wet * canopy) { return vec2i(RAINFOREST_FROM, RAINFOREST_N); }
   }
   if (f == LOBED) { return vec2i(LOBED_FROM, LOBED_N); }
   return vec2i(ROUND_FROM, ROUND_N);

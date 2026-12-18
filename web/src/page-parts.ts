@@ -48,6 +48,8 @@ import { $, pageState as page } from './page-state';
 import { applyGear, godOn, holdChanged, setGod } from './page-play';
 import { fail, inspect, repaint, setFrame, setLayer, showStats } from './page-view';
 import { viewSoon } from './page-live';
+import { iconSvg } from './icons';
+import { explorePlaces } from './explore';
 
 /** The share of the free map's narrower side a herd Find flies to takes. */
 const FIND_SHARE = 0.4;
@@ -155,7 +157,30 @@ export const charts = new Charts($('charts'), year => page.world && setFrame(nea
 /** The loading screen, over the page till the map first stands whole. */
 export const boot = new Boot($('boot'), () => bootWatch.watch({ world: page.world, drawing: page.drawing, land: page.land, growing: page.growing }));
 export const bootWatch = new BootWatch(boot, map);
-export const panels = new Panels($('cv'), p => { if (p === $('panel-map') && page.world) layerTiles.draw(page.world, page.frame, wetOf(page.world, page.frame).sea); });
+export const panels = new Panels($('cv'), p => {
+  if (p === $('panel-map') && page.world) layerTiles.draw(page.world, page.frame, wetOf(page.world, page.frame).sea);
+  if (p === $('panel-world')) drawExplore();
+});
+
+/** Find places only when the World panel opens, from the latest live table. */
+function drawExplore(): void {
+  const box = $('explore'), list = $('explore-places'), world = page.world, table = page.live?.cells;
+  list.replaceChildren(); box.hidden = true;
+  if (!world?.meta.tiles || !table?.len) return;
+  const { cell_m } = world.meta;
+  const places = explorePlaces(world.meta, table, wetOf(world, page.frame), vegetation.cover()?.field ?? null);
+  for (const place of places) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.innerHTML = iconSvg(place.icon); button.append(place.label);
+    button.addEventListener('click', () => {
+      panels.close(); if (page.layer) setLayer(null);
+      const side = Math.min(mapBox.clientWidth, mapBox.clientHeight);
+      map.lookAt(place.x, place.y, cell_m * side / place.width, mapBox.clientWidth / 2, mapBox.clientHeight / 2);
+    });
+    list.append(button);
+  }
+  box.hidden = places.length === 0;
+}
 /** The Animals panel: Find flies the map to a herd, in the middle of the map's part above the panel on a phone. */
 export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, (x, y, wide) => {
   if (!page.world) return;
