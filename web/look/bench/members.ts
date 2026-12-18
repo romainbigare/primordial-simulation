@@ -3,7 +3,7 @@
 // source: the layer lists the bodies, makes their keys, sends the rows and works out its pace as it does on the page; the draw is worked out
 // by `herdView` (herd-view.ts), the animals' sprites asked for as the page asks (animal-store.ts `seen`).
 import { groundDetail } from '../../src/detail';
-import type { Pass } from '../../src/gpu';
+import type { Pass, Texture } from '../../src/gpu';
 import { herdView } from '../../src/herd-view';
 import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import { LiveBox, LiveItem, LiveSource, addItem } from '../../src/live-source';
@@ -107,7 +107,7 @@ export class Members implements BenchLive {
   follows(t: number): [number, number] | null { return this.follow ? this.follow(t) : null; }
   drop(): void { /* the layer's table goes with the page */ }
   frame(f: LiveFrame): LiveNeed { return this.layer.frame(f); }
-  draw(p: Pass): void { this.layer.draw(p); }
+  draw(p: Pass, f: LiveFrame, trees: Texture): void { this.layer.draw(p, f, trees); }
   async notes(): Promise<string | null> { return `bodies: ${this.layer.live} rows, ${this.layer.told} keys made and ${this.layer.sent} bytes sent in the last frame`; }
 }
 

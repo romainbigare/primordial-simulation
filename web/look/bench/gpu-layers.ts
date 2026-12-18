@@ -18,6 +18,7 @@ const FRAMES_MOST = 3000;
 
 /** A program with no bindings: it fills its target with red (output 0), green (1) and blue (2), the three outputs of a pass of three targets. */
 const PROGRAM: Program = {
+  of: NAME, without: [],
   vertex: '#version 300 es\nvoid main() { gl_Position = vec4(float(gl_VertexID & 1) * 2.0 - 1.0, float(gl_VertexID >> 1) * 2.0 - 1.0, 0.0, 1.0); }',
   fragment: '#version 300 es\nprecision highp float;\nlayout(location = 0) out vec4 a;\nlayout(location = 1) out vec4 b;\nlayout(location = 2) out vec4 c;\n'
     + 'void main() { a = vec4(1.0, 0.0, 0.0, 1.0); b = vec4(0.0, 1.0, 0.0, 1.0); c = vec4(0.0, 0.0, 1.0, 1.0); }',

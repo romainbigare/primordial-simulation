@@ -230,6 +230,8 @@ class WebGl2 implements Back {
 
   inFlight(): number { return this.fences.length; }
 
+  lost(): boolean { return this.gl.isContextLost(); }
+
   behind(): number { return this.fences.length ? performance.now() - this.fences[0].at : 0; }
 
   /** Once the GPU has finished all that was sent now. */
