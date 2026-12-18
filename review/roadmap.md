@@ -248,8 +248,9 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   compose which kind each crown texel is, so each kind turns and falls by its own numbers.
 - **A short autumn:** in the owner's world the broad-leaved kinds lose their leaves in one month (the cold kills them),
   so their autumn colours show for about one month's blend.
-- **The long air step's winter bias:** with the default air step `t_land_summer` is 0.325 K off the 1-day step (limit
-  0.30) and `runoff_sea` 2.8 % (limit 1.95 %); `tape/tests/ranges.rs` `the_long_step_keeps_the_climate` (ignored) fails.
+- **The long air step.** On the three climate islands the 15-day step gives 2.61% more runoff to the sea than
+  the daily step. The daily runs’ mean year-to-year range is 2.34%. Summer land temperature differs by 0.286 K
+  (limit 0.30 K). The runoff comparison uses the year-end values of a moving average.
 - **Line width:** Rust is formatted at 140 characters (`rustfmt.toml`). Comment lines and long strings past 140 stay
   (stable rustfmt does not wrap them), and the page's TypeScript and WGSL have no formatter yet. The formatting made
   some files longer than about 400 lines (`tape/tests/tape.rs`, `tape/tests/ranges.rs`, `core/src/flow/air/rain.rs`,
@@ -263,8 +264,8 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
 - **Faint paths:** in places with little wear a path is faint or missing at close zoom.
 - **Costs:** `docs/costs.md` is to be measured again on a quiet machine; the shared picture machine gave noisy times.
 - **Red or skipped tests:** `the_laws_do_not_depend_on_the_size_of_the_cells` is kept as the owner decided (section
-  1). `the_long_step_keeps_the_climate` fails on the runoff to the sea (+1.5 % against its 0.75 %; the owner keeps the
-  air's 15-day step, as a 3-day step costs about 70 % more time; priority 5).
+  1). `the_long_step_keeps_the_climate` fails on runoff (see the long air step above). The owner keeps
+  the 15-day step as a 3-day step costs about 70% more time (priority 5).
 - **The variety is not neutral:** cover grows with the setting up to about 8 slots, then stops changing. Full cells of
   stands that pay their way shut better kinds out. A better rule at the limit is open.
 - **The moisture gene costs nothing real:** one step of the light gene gives the same capacity at the same upkeep. A
@@ -286,8 +287,11 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   shade warms the ground by about 1 K, so the air's dryness at the leaves rises 18 to 24 % and the roots cost more.
   That is physical but too strong, because the leaves sit at the ground's temperature; leaves of their own
   temperature are open. The ground starts empty, which traps plants in their first years.
-- **Crowding.** The mass spread retained in each group and its structural crown depth are estimates. Check
-  recruitment, stem counts by size, litter and canopy recovery in stands of comparable climate and age.
+- **Crowding.** The mass spread retained in each group and its structural crown depth are estimates. Forest cells
+  have many short, thin stems. At year 43, across six 32 × 32 islands in the 20–65° band, median diameters by
+  mean cross-section are 4.7–6.0 cm for groups with at least one plant and mean diameter ≥2.54 cm on cells with
+  ≥90% exposed land and ≥10 m²/ha of stem cross-section. At year 100 on seeds 1 and 2 they reach 8.8 and 7.9 cm.
+  Check crown shape, recruitment, stem counts by size and canopy recovery in stands of comparable climate and age.
 - **Seeds lying:** far more seeds per m² than measured seed banks (a full slot sends all it builds as seeds), and they
   would last centuries where the row says years to decades.
 - **Bare places:** cold near-tundra stays bare where real ground holds a low cover; in hot wet months roots cost all of
