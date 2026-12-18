@@ -62,8 +62,10 @@ const TREE: [f32; cover::NG] = with(
 );
 
 /// The genes of a big slow cover of wet ground: the tree's, but fully active only while its ground holds nine tenths of
-/// what it holds for roots (`MOIST` -0.05: a light capacity per kg near twice the tree's where the ground is that wet,
-/// and dormant sooner where it dries), thin leaves of 0.05 kg dry per m² (`LMA` -1.301) a share 0.28 of its living cover (1.4 m² of capture area per kg of living cover), and frozen below
+/// what it holds for roots (`MOIST` -0.05), and dormant sooner where it dries. In full leaf, `LIGHT` and the mass and
+/// share of leaves give 2.16 times the tree's light capacity per living kg at equal moisture need. The higher moisture
+/// need raises the ratio to 3.84 where both are fully active. It has thin leaves of 0.05 kg dry per m² (`LMA` -1.301),
+/// a share 0.28 of its living cover (1.4 m² of capture area per kg of living cover), and freezes below
 /// 267 K (tender, as the trees of warm swamps: where the line of this kind in the runs settles, 265 to 270 K; its thin leaves
 /// freeze at 268 K, `leaf_limit`), and roots whose volume is
 /// three tenths gas space (`GAS`: plants of wet ground hold 20 to 55%; Justin and Armstrong 1987). Drought-avoiding
