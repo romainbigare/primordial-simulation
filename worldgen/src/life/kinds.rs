@@ -46,8 +46,7 @@ const COVER_GENES: [f32; cover::NG] = [-4.176, 0.4, 0.0, -1.0, 258.0, -0.3, 0.1,
 /// (`LMA` -0.824; needles 0.2 to 0.4, firs and spruces from 0.15) that are 0.6 of its living cover (`LEAF`) (a leaf area of 5 m² per m² on 14 kg/m²
 /// of dry matter at walls ten times its matter, the low end of temperate forests' 10 to 50 kg/m², Whittaker and Likens
 /// 1975; more living cover would cost more upkeep than a stand's light stores), a fifth of its built cover kept as
-/// fuel, 5% of what it builds to seeds, the repair gene 0: its wear life is then about 40 years at `t_cat`, as forest
-/// stands turn over in 50 to 100 years (tree deaths of 1 to 2% a year), and frozen below 243 K (the twigs of temperate
+/// fuel, 5% of what it builds to seeds, the reference repair gene 0 for background wear, and frozen below 243 K (the twigs of temperate
 /// broad-leaved trees survive −25 to −40 °C; Sakai and Larcher 1987, from memory).
 const TREE: [f32; cover::NG] = with(
     COVER_GENES,

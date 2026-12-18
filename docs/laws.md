@@ -1371,11 +1371,16 @@ Macherel 2009). A day:
   2008), so they cost more fine roots.
 It burns no more than its fuel and the air's share offers; the budget splits what it paid over the seven parts.
 
-**Deaths** (`upkeep::upkeep`), each on what the one before left: drowned (`DROWNED`); unpaid (`SPENT`); 1 − e^(−wear)
-(`AGE`), wear = living and leaf upkeep × max(activity, `dormant`) / (living cover × `e_life` × 10^`REPAIR`) (Rubner
-1908); frozen (`PHASE`, `cover::frozen`): min(1, (`FROST` − T_night) / `frost_k`) dies (`Physics::frozen_below`), T_night
-the month's coldest night (`Physics::coldest_night`): T less `night_depth` − `night_slope` x − `night_curve` x², x = T −
-the key liquid's melting point, held at its deepest (26 K) below x = −26 K and at none where it would pass zero; the
+**Deaths** (`upkeep::upkeep`) act in order on what the previous cause left. The drowned die first (`DROWNED`), then the
+share whose upkeep went unpaid (`SPENT`), then the share 1 − e^(−wear) (`AGE`). Wear uses the basal upkeep of living
+cover less foliage, plus the upkeep of conducting walls. Divide that work by their combined mass × `e_life` ×
+10^`REPAIR` and multiply by max(activity, `dormant`). This gives background mortality. Short-lived organs have their own
+upkeep and renewal over the plant's life (Lanner 2002).
+
+Finally, the share that freezes (`PHASE`, `cover::frozen`) is min(1, (`FROST` − T_night) / `frost_k`)
+(`Physics::frozen_below`). T_night is the month's coldest night (`Physics::coldest_night`), T less `night_depth` −
+`night_slope` x − `night_curve` x², with x = T − the key liquid's melting point. The drop stays at its deepest (26 K)
+below x = −26 K and at zero where it would pass zero. The
 mean hides the nights and cold spells, which lie 10 to 26 K below it, deeper in a colder month (Prentice and others
 1992). A plant hardens as its season cools as far as its kind allows, so its range ends where the year's coldest night
 passes its gene (Levitt 1980; Sakai and Larcher 1987; Woodward 1987). Hardiness is paid every month (`c_firm`). The
