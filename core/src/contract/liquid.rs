@@ -72,11 +72,12 @@ pub struct Ways {
 }
 
 /// The way from cell `i` over land to the nearest cell whose open liquid over the month can meet a need of `need` mol
-/// (at least the decade above it), m, and that cell (`ways_to_liquid`; an infinite way where none is reached).
+/// (at least the decade above it), m, and that cell (`ways_to_liquid`; an infinite way where none is reached). No need
+/// asks for no way: none, and the cell itself, and no field is found for it.
 pub fn to_liquid(w: &World, i: usize, need: f64) -> (f64, usize) {
     let k = (need.max(1.0).log10().ceil() as usize).min(LEVELS - 1);
     let ways = &w.life.to_liquid;
-    if i >= ways.open.len() {
+    if need <= 0.0 || i >= ways.open.len() {
         return (f64::INFINITY, i);
     }
     let field =

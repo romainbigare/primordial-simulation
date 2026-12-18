@@ -126,7 +126,8 @@ pub fn sense(w: &mut World) {
 
 /// The cells a slot that walks (`hop::wanders`) can reach in a month: its own and those within `hop::HOPS` steps of it, each
 /// step to a neighbour that is tried (`hop::Spread::tried`) by the widest spread of a hop among the slots that reach the
-/// cell it steps from. The cover of the others is not looked at: no hop of the month ends there.
+/// cell it steps from (each hop spreads from the spreads `now` held after the hop before). The cover of the others is not
+/// looked at: no hop of the month ends there.
 fn reached(w: &World) -> Vec<bool> {
     let cells = w.mesh.cells();
     let none = f64::NEG_INFINITY;
@@ -135,8 +136,9 @@ fn reached(w: &World) -> Vec<bool> {
         f.held().filter(|&x| hop::wanders(w, i, &f.genes[x])).map(|x| hop::Spread::of(&f.genes[x]).0).fold(none, f64::max)
     };
     let mut at: Vec<f64> = (0..cells.n()).map(widest).collect();
+    let mut now = vec![none; cells.n()];
     for _ in 0..hop::HOPS {
-        let now = at.clone();
+        now.copy_from_slice(&at);
         for c in (0..cells.n()).filter(|&c| now[c] > none) {
             let (links, around) = cells.around(c);
             for (&l, &k) in links.iter().zip(around) {

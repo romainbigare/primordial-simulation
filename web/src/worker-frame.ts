@@ -20,8 +20,8 @@ export const meter = { stepped: 0, since: 0, pace: 0, steppingMs: 0, monthMs: 0,
 let runoffOf = '';
 /** The version of the samples (`ground_version`) whose relief the page has: a new one's is sent with the next frame. */
 let sentBuilds = 0;
-/** The takers (wasm/src/frames.rs `takers`) last posted: a frame carries them only when they differ. */
-let sentTakers: Uint8Array | null = null;
+/** The version of the takers (`takers_version`) the page has: a frame carries them when it moved (a new world's always). */
+let sentTakers = -1;
 /** The version of the ways (`ways_version`) the page has the list of: a frame carries the list when it moved (a new world's always). */
 let sentWays = -1;
 
@@ -58,10 +58,9 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   const relief = c.ground_version() !== sentBuilds ? bytes(c.relief(), c.out_len()) : null;
   sentBuilds = c.ground_version();
   const marks = bytes(c.marks(), c.out_len());
-  const takers = bytes(c.takers(), c.out_len());
-  const takersChanged = kind === 'world' || !sentTakers || sentTakers.length !== takers.length || sentTakers.some((b, i) => b !== takers[i]);
-  // (A copy: the buffer posted is handed over.)
-  if (takersChanged) sentTakers = takers.slice();
+  const takersVersion = c.takers_version();
+  const takers = kind === 'world' || takersVersion !== sentTakers ? bytes(c.takers(), c.out_len()) : null;
+  sentTakers = takersVersion;
   const waysChanged = kind === 'world' || c.ways_version() !== sentWays;
   const ways = waysChanged ? bytes(c.ways(), c.out_len()) : null;
   sentWays = c.ways_version();
@@ -75,7 +74,7 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
     meter.stepped = 0; meter.steppingMs = 0; meter.framed = 0; meter.framingMs = 0; meter.since = now;
   }
   const stats = { cells: c.cells(), pace: meter.pace, monthMs: meter.monthMs, busy: meter.busy, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, marks.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, marks, takers: takersChanged ? takers : null, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const moved = [frame.buffer, marks.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takers ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, marks, takers, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   feed.posted = now; feed.owed = false; feed.unshown++;
 }
