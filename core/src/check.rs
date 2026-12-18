@@ -147,6 +147,12 @@ pub fn broken(w: &World) -> Option<String> {
     let f32s = [("rain", &w.rain), ("liquid_flux", &w.liquid_flux)];
     let found = amounts.into_iter().chain(energies).find_map(|(name, v)| first_bad(name, v, at_least_0));
     let found = found.or_else(|| f32s.into_iter().find_map(|(name, v)| first_bad(name, v, at_least_0)));
+    let found = found.or_else(|| {
+        w.life.cover_light.iter().enumerate().find_map(|(i, light)| {
+            (!at_least_0(light.absorbed) || !at_least_0(light.aside) || light.aside > light.absorbed)
+                .then(|| format!("cover light[{i}] = {light:?}"))
+        })
+    });
     let cover = w.life.cells.iter().enumerate().find_map(|(i, x)| {
         let c = &x.cover;
         let mol = first_bad("mol", c.mol.as_flattened(), at_least_0).or_else(|| first_bad("lying", c.lying.mol.as_flattened(), at_least_0));

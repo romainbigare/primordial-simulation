@@ -20,6 +20,8 @@ pub struct Around {
     pub liquid: f64,
     pub soak: super::Soak,
     pub light: f64,
+    /// Light Flow booked as absorbed by the cover this month, J.
+    pub absorbed_light: f64,
     pub gas: f64,
     pub thirst: f64,
     pub pores: f64,
@@ -71,7 +73,19 @@ pub(crate) fn around(w: &World, moves: &Moves, p: &Parts, i: usize) -> Around {
     let lost = near.map_or(0.0, |(_, p_liquid, _)| thirst(chem, p.liquid, film, t, p_liquid));
     let air = Mols::from_fn(chem.ns(), |kk| if chem.phase(kk, t) == Phase::Gas { seen(kk) } else { f64::INFINITY });
     let ground = Mols::from_fn(chem.ns(), |x| moves.amount(w, Node::ground(i), x));
-    Around { t, liquid, soak, light: w.light[i], gas, thirst: lost, pores: film, air, ground, tick: w.month() }
+    Around {
+        t,
+        liquid,
+        soak,
+        light: w.light[i],
+        absorbed_light: w.life.cover_light(i).absorbed,
+        gas,
+        thirst: lost,
+        pores: film,
+        air,
+        ground,
+        tick: w.month(),
+    }
 }
 
 /// The film of a leaf's pores at `t` K for the vapour of the key liquid `liquid`, per mol a s of the gas `gas` they take

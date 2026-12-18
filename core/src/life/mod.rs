@@ -29,6 +29,13 @@ pub struct Cell {
     pub fauna: Fauna,
 }
 
+/// Solar energy the air's steps book for a cell's cover during the month, J.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct CoverLight {
+    pub absorbed: f64,
+    pub aside: f64,
+}
+
 #[derive(Debug, Default)]
 pub struct Life {
     /// The life of each ground cell (taken out of the world while the cover's month runs on it, `chunk::run`)
@@ -37,6 +44,8 @@ pub struct Life {
     /// month's start, where it is built before any law reads it; the tape reads it first, so `tape::load_snapshot`
     /// builds it again (`contract::stands`)
     pub(crate) stands: Vec<crate::contract::Stand>,
+    /// Light already booked by Flow and still available to the cover. Empty after its monthly pass.
+    pub(crate) cover_light: Vec<CoverLight>,
     /// Per cell, from the month's start (`contract::surroundings`): ground temperature, liquid depth, surface height
     /// (`contract::place`)
     pub env: Vec<[f64; 4]>,
@@ -71,10 +80,11 @@ impl Clone for Life {
     /// A copy of it, without the ways to liquid (`Life::to_liquid`) and the takers' view (`Life::sense`), which life's
     /// month finds again before its takers read them, and with no pass running (`Life::air_seen` empty).
     fn clone(&self) -> Life {
-        let Life { cells, stands, env, land, levels, wet, to_liquid: _, sense: _, sorted, air_seen: _ } = self;
+        let Life { cells, stands, cover_light, env, land, levels, wet, to_liquid: _, sense: _, sorted, air_seen: _ } = self;
         Life {
             cells: cells.clone(),
             stands: stands.clone(),
+            cover_light: cover_light.clone(),
             env: env.clone(),
             land: land.clone(),
             levels: levels.clone(),
@@ -113,6 +123,7 @@ pub fn month(w: &mut World) {
         crate::fauna::step(w, d);
         d.counts.taker_ns[STEP_TIME] += w.now_ns() - t;
     });
+    w.life.cover_light.clear();
     crate::flame::month(w);
     crate::cover::landed(w);
     let t = w.now_ns();
@@ -142,6 +153,10 @@ impl Life {
         let n = mesh.cells().n();
         Life { cells: vec![Cell::default(); n], stands: vec![Default::default(); n], ..Default::default() }
     }
+    pub(crate) fn cover_light(&self, i: usize) -> CoverLight {
+        self.cover_light.get(i).copied().unwrap_or_default()
+    }
+
     /// The cover of cell `i`.
     pub fn cover(&self, i: usize) -> &Cover {
         &self.cells[i].cover

@@ -6,7 +6,7 @@ use super::super::layers;
 use super::super::parts::{after_air, LAND, TOP};
 use super::super::potential::apply;
 use super::super::{follow, year_weight, Scratch};
-use super::cells::{Response, AIR_SUN, KEPT, LIGHT, LINK, SPACE, SUN, UP};
+use super::cells::{Response, ABSORBED, AIR_SUN, KEPT, LIGHT, LINK, SPACE, SUN, UP};
 use super::daily::Mean;
 use super::exchange::cloud;
 use super::rain::Landed;
@@ -110,7 +110,12 @@ pub(super) fn book(
         (0..n).any(|i| net(i) < 0.0).then(|| s.add_loose(ac.k, false));
         (0..n).filter(|&i| net(i) != 0.0).for_each(|i| s.note(ac.k, i, -net(i), area[i]));
     }
-    w.light.iter_mut().enumerate().for_each(|(i, l)| *l += response.fixed(i, LIGHT));
+    w.life.cover_light.resize(n, Default::default());
+    for (i, (light, budget)) in w.light.iter_mut().zip(&mut w.life.cover_light).enumerate() {
+        *light += response.fixed(i, LIGHT);
+        budget.absorbed += response.fixed(i, ABSORBED);
+        budget.aside += response.fixed(i, KEPT);
+    }
     s.state.cloud = (0..na)
         .map(|j| {
             // What condensed over the node in the step as liquid, m³.

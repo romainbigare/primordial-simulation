@@ -43,6 +43,23 @@ fn stand() -> (World, Cover, usize) {
     (w, c, i)
 }
 
+#[test]
+fn a_canopy_with_more_light_demand_than_flow_booked_is_limited_to_the_budget() {
+    let (w, c, i) = stand();
+    let p = cover::Parts::of(&w.chem).expect("cover parts");
+    let dt = w.cfg.calendar().month as f64;
+    let mut a = testkit::garden(&w, &c, (295.0, 1.0, 200.0, 0));
+    let (_, demand) = cover::live(&w, &mut c.clone(), &p, &a, (i, dt), &mut w.counts.clone());
+    assert!(demand > 0.0);
+    let stored = cover::BUDGET.iter().position(|&name| name == "stored").expect("light stored in fuel");
+    for booked in [demand / 4.0, 0.0] {
+        a.absorbed_light = booked;
+        let (b, absorbed) = cover::live(&w, &mut c.clone(), &p, &a, (i, dt), &mut w.counts.clone());
+        assert!(absorbed <= booked && absorbed >= booked * (1.0 - 1e-12));
+        assert!(b.budget[stored] <= booked * w.cfg.phys.light_yield + 1e-12 * demand);
+    }
+}
+
 /// A slot that never goes out of season holds all its leaves (`in_leaf` 1), and its capture area is its gene's per kg
 /// of its living cover, to the bit.
 #[test]

@@ -10,12 +10,11 @@ pub struct Stand {
     pub mass: f64,
     /// Its capture area, m²
     pub leaf: f64,
-    /// Its capture area times the share of the light it absorbs, m², and that times the share set aside for its light
-    /// reaction, m²
-    pub absorbed: f64,
-    pub kept: f64,
-    /// The share of incident light intercepted by the cover's crowns.
+    /// Shares of incident light intercepted and absorbed, over the cover's ground.
     pub caught: f64,
+    pub absorbed: f64,
+    /// The share of absorbed light set aside for the reaction.
+    pub keep: f32,
 }
 
 impl Stand {
@@ -25,18 +24,16 @@ impl Stand {
     pub fn canopy(&self, area: f64) -> f64 {
         self.leaf / area
     }
-    /// The share of the light reaching its capture area that it absorbs (a share, in single precision).
-    pub fn absorb(&self) -> f64 {
-        if self.leaf > 0.0 {
-            (self.absorbed / self.leaf) as f32 as f64
-        } else {
-            0.0
-        }
+    /// Add a crown's intercepted and absorbed shares of incident light.
+    pub(crate) fn intercept(&mut self, intercepted: f64, absorptance: f64) {
+        self.caught += intercepted;
+        self.absorbed += intercepted * absorptance;
     }
-    /// The share of the light it absorbs that is set aside for its light reaction (a share, in single precision).
-    pub fn keep(&self) -> f64 {
-        if self.absorbed > 0.0 {
-            (self.kept / self.absorbed) as f32 as f64
+
+    /// The fraction of intercepted light that the cover absorbs.
+    pub fn absorb(&self) -> f64 {
+        if self.caught > 0.0 {
+            self.absorbed / self.caught
         } else {
             0.0
         }

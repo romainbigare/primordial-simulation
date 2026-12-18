@@ -48,11 +48,12 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     let mut s = read_slots(w, c, (p, a), (i, area, dt), (&mm, rho, n), &feet);
     (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
     let before = c.content(&e);
-    let caught = sun * s[..n].iter().map(|x| x.cohort_capture.iter().sum::<f64>() * (1.0 - x.refl)).sum::<f64>();
+    let absorbing_area = s[..n].iter().map(|x| x.cohort_capture.iter().sum::<f64>() * (1.0 - x.refl)).sum::<f64>();
+    let (sun, caught) = available_light(sun, absorbing_area, a.absorbed_light);
     let stored = light(chem, ph, c, p, &mut s[..n], (sun, w.mesh.cells().area()[i], a, dt), &mut b);
     b.budget[STORED] += c.content(&e) - before;
     let all: f64 = stored.iter().sum();
-    c.keep = if caught > 0.0 { (all / caught) as f32 } else { 0.0 };
+    c.keep = if caught > 0.0 { (all / caught).min(1.0) as f32 } else { 0.0 };
     let (mut order, mut n_order) = ([0; SLOTS], 0);
     for q in (0..n).filter(|&q| s[q].built > 0.0) {
         (order[n_order], n_order) = (q, n_order + 1);
@@ -66,6 +67,13 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     let after_growth = close_month(w, c, (p, a), (&mm, &e, rho, n), (area, dt), (&stored, &feet, order), (&mut b, counts));
     counts.turnover.add(crate::cover::Turnover { before_light, after_growth, litter: litter(p, &mm, &b) });
     (b, caught)
+}
+
+/// Share the light booked for the original canopy over the current crowns. A larger
+/// inferred demand reduces the incident light equally for their reactions.
+fn available_light(incident: f64, absorbing_area: f64, booked: f64) -> (f64, f64) {
+    let incident = if absorbing_area > 0.0 { incident.min(booked / absorbing_area) } else { incident };
+    (incident, (incident * absorbing_area).min(booked))
 }
 
 /// Dry tissue falling to the ground in a month, kg, excluding free fuel and mineral stores.

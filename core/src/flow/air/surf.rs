@@ -106,7 +106,7 @@ impl Surf {
             canopy: cover[0],
             catch: cover[1] * reach,
             absorb: crate::contract::stand(w, i).absorb(),
-            keep: crate::contract::stand(w, i).keep(),
+            keep: crate::contract::stand(w, i).keep as f64,
             second: w.second_film(i).map(|(k, film, reach)| (k, film * w.mesh.cells().area()[i], reach)),
             cell: i,
             part: None,

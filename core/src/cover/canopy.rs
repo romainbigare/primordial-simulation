@@ -71,10 +71,6 @@ impl GroundLight {
         Self { rings: out, count }
     }
 
-    pub(super) fn catch(&self) -> f64 {
-        self.rings[..self.count].iter().map(|&[ring, depth]| ring * crate::math::one_minus_exp(depth)).sum()
-    }
-
     /// Mean transmission across the specified interval of rooted ground.
     pub(super) fn mean(&self, (outer, inner): (f64, f64)) -> f64 {
         let mut sum = 0.0;
@@ -203,7 +199,7 @@ fn fit_layers(l: &mut [Layer], ph: &crate::Physics) {
     }
 }
 
-const LAYERS: usize = SLOTS * super::GROUPS;
+pub(super) const LAYERS: usize = SLOTS * super::GROUPS;
 
 fn layer_rings(l: &[Layer]) -> ([(f64, f64); SLOTS], usize) {
     let mut shares = [0.0; SLOTS];
@@ -276,7 +272,7 @@ fn passing(l: &[Layer]) -> [[f64; 3]; LAYERS] {
             }
             let Some(&below) = heights[..n_dist].get(k + 1) else { break };
             let through = |q: usize| l[q].base <= below && l[q].top >= h && l[q].top > l[q].base;
-            let part = |q: usize| l[q].depth * (h - below) / (l[q].top - l[q].base);
+            let part = |q: usize| l[q].depth * ((h - below) / (l[q].top - l[q].base));
             let y: f64 = on.iter().filter(|&&q| through(q)).map(|&q| part(q)).sum();
             let mean = (-tau).exp() * mean_decay(y);
             for &q in on.iter().filter(|&&q| through(q)) {

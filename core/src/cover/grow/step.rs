@@ -86,9 +86,10 @@ pub(super) fn cell(w: &World, d: &mut Chunk, p: &Parts, i: usize, dt: f64) {
     let (c, moves, counts) = d.cover_with(i);
     moves.open(w, i, Node::new(Class::Life, i));
     let a = around(w, moves, p, i);
-    let keep = c.keep;
     let (b, caught) = live(w, c, p, &a, (i, dt), counts);
-    // The light its aside node set aside for it (`Cover::keep`), as far as the node holds it.
-    let set_aside = (keep as f64 * caught).min(moves.heat(w, Node::aside(i))).max(0.0);
+    let budget = w.life.cover_light(i);
+    // Draw the share of Flow’s reserve that belongs to the light the current crowns used.
+    let share = if budget.absorbed > 0.0 { (caught / budget.absorbed).min(1.0) } else { 0.0 };
+    let set_aside = (share * budget.aside).min(moves.heat(w, Node::aside(i))).max(0.0);
     c.e = crate::life::book(w, moves, (i, a.t), (c.e, set_aside), c.cap(&w.chem, p) * a.t, &b);
 }

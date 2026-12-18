@@ -27,12 +27,13 @@ pub(super) const SPACE: usize = 2;
 pub(super) const UP: usize = 3;
 /// The outputs that do not: the sunlight it absorbs, J; the light per unit of its cover's capture area, J/m²; the light
 /// set aside for its cover, J; the sunlight the air over it and its cloud absorb on its way down and back up, J
-/// (`Light::shares`).
+/// (`Light::shares`); and the cover’s total absorbed light, J.
 pub(super) const SUN: usize = 0;
 pub(super) const LIGHT: usize = 1;
 pub(super) const KEPT: usize = 2;
 pub(super) const AIR_SUN: usize = 3;
-pub(super) const FIXED: usize = 4;
+pub(super) const ABSORBED: usize = 4;
+pub(super) const FIXED: usize = 5;
 /// The parts the changing outputs are made of (`put`), each laid out as an output is: the heat the cell gives its air
 /// node and the heat it sends to space, J (`Balance`), then what evaporates of each active gas, mol.
 pub(super) const TO_AIR: usize = 0;
@@ -251,6 +252,7 @@ pub(super) fn respond(cx: &Ctx, patches: &[Vec<u32>], room: Vec<f64>) -> Respons
                 p.fixed[LIGHT],
                 p.fixed[KEPT] * heat,
                 p.fixed[AIR_SUN] * heat,
+                p.fixed[ABSORBED] * heat,
             ]);
         }
     }

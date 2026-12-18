@@ -3,7 +3,8 @@
 //! (`Cover::take`, `Cover::take_lying`, `lose`). All of it is read from
 //! the cover's own numbers when asked; it keeps no copy.
 
-use super::{Cover, Parts, NP, WALL};
+use super::canopy::{shade, Layer, LAYERS};
+use super::{Cover, Parts, NP, SLOTS, WALL};
 use crate::chem::Chemistry;
 use crate::contract::{Shown, Stand};
 use crate::mols::Mols;
@@ -11,19 +12,27 @@ use crate::mols::Mols;
 impl Cover {
     /// The mass, capture area and light received by the cover over its patches.
     pub fn stand(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, area: f64) -> Stand {
-        let (mut s, mm) = (Stand::default(), p.mm(chem));
+        let mm = p.mm(chem);
+        let rho = chem.subs[p.sub[WALL]].density[0];
+        let mut s = Stand { keep: self.keep, ..Stand::default() };
+        let mut absorptance = [0.0; SLOTS];
+        let mut layers = [Layer::default(); LAYERS];
+        let mut used = 0;
         for x in self.held() {
             let leaf = self.leaf(&mm, x);
-            let abs = leaf * (1.0 - self.reflectance(chem, p, x));
-            (s.mass, s.leaf, s.absorbed, s.kept) =
-                (s.mass + self.kg(&mm, x), s.leaf + leaf, s.absorbed + abs, s.kept + abs * self.keep as f64);
-        }
-        if s.leaf > 0.0 && area > 0.0 {
-            let rho = chem.subs[p.sub[WALL]].density[0];
-            for k in 0..self.patch_count() {
-                let f = self.patches[k].share;
-                s.caught += f * super::canopy::GroundLight::of(self, ph, (&mm, rho), area * f, k).catch();
+            s.mass += self.kg(&mm, x);
+            s.leaf += leaf;
+            if leaf > 0.0 && area > 0.0 {
+                absorptance[x] = 1.0 - self.reflectance(chem, p, x);
+                let sizes = self.sizes(ph, &mm, x);
+                used += Layer::read(ph, &sizes, (x, rho, leaf), (area * self.patch_share(x), self.on(x)), &mut layers[used..]);
             }
+        }
+        if used > 0 {
+            shade(self, ph, &layers[..used], |layer, intercepted, _, _| {
+                let x = layer.slot;
+                s.intercept(intercepted * self.patch_share(x), absorptance[x]);
+            });
         }
         s
     }

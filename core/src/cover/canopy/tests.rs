@@ -64,7 +64,25 @@ fn the_reaction_and_seedlings_share_one_light_budget_over_rooted_rings() {
     let crowns = [Layer::new(&ph, (0, 0), (8.0, 0.4, 0.5), (1.0, 0.5)), Layer::new(&ph, (1, 0), (3.0, 0.5, 1.0), (1.0, 1.0))];
     let ground = super::GroundLight::from_layers(&crowns);
     let caught: f64 = passing(&crowns)[..crowns.len()].iter().map(|g| g[0]).sum();
-    close(caught, ground.catch());
     close(caught + ground.mean((1.0, 0.0)), 1.0);
     assert!(ground.mean((0.5, 0.0)) < ground.mean((1.0, 0.5)));
+}
+
+#[test]
+fn equal_leaf_areas_with_different_absorptance_use_the_light_each_crown_intercepts() {
+    let ph = Physics::default();
+    let upper = Layer::new(&ph, (0, 0), (4.0, 1.0, 1.0), (1.0, 1.0));
+    let lower = Layer::new(&ph, (1, 0), (2.0, 1.0, 1.0), (1.0, 1.0));
+    let absorptance = [0.25, 0.75];
+    let mut stand = crate::contract::Stand::default();
+    let cover = super::Cover::default();
+    super::shade(&cover, &ph, &[upper, lower], |layer, intercepted, _, _| {
+        stand.intercept(intercepted, absorptance[layer.slot]);
+    });
+    let reached_lower = (-1.0_f64).exp();
+    let absorbed = (1.0 - reached_lower) * (absorptance[0] + reached_lower * absorptance[1]);
+    close(stand.caught, 1.0 - (-2.0_f64).exp());
+    close(stand.absorbed, absorbed);
+    close(stand.absorb(), absorbed / stand.caught);
+    assert!(stand.absorb() < 0.5);
 }

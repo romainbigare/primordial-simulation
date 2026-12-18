@@ -786,14 +786,16 @@ the ground (`cover::release`). Then:
   taken by the cloud's share. **Known limit:** droplets are spread like the air's mass, so a deep cloud sends its heat to
   space from the top of the air.
 - **The cover's share** (`contract::Stand::caught`, at the month's start): the intercepted light over each rooted
-  ring, its area times one minus the transmission through its crowns (`cover::canopy::GroundLight`, 3),
+  ring, its area times one minus the transmission through its crowns (`cover::canopy::shade`, 3),
   on the cover's own ground (`cover::ground`: all of a cell of parts, else its land), over its land first, then under its
   liquid (`cover::over`), dimmed there by e^(−depth / `light_depth`) (`cover::dimmed`); the light the liquid stops warms
-  the liquid. The cover reflects part of what it catches and absorbs the rest; per m² of capture area that is the cell's
-  light (`World::light`), which the cover shares down through its crowns (3).
-- **The aside node** (`Class::Aside`, one per cell): the light the cover absorbs warms the ground, except the share its
-  light reaction stores (the cover's `keep`), booked from the sun into this node; the cover takes it in its month, and
-  `cover::release` gives back what it does not claim before each air step.
+  the liquid. Each crown reflects a share of the light it intercepts and absorbs the rest. Adding the absorbed shares
+  of the crowns gives the canopy’s absorption for Flow. The intercepted light per m² of leaf area (`World::light`)
+  gives Cover the light available above its crowns (3).
+- **The aside node** (`Class::Aside`, one per cell): Flow records the joules absorbed by the cover, including the
+  part it reserves for the reaction (`Cover::keep`). The rest warms the ground. Before each air step `cover::release`
+  returns aside heat beyond the reserve to the ground. Cover takes the reserve in proportion to the absorbed light
+  its current crowns use. Light it stores beyond its reserve comes from the ground. Unused reserve returns there.
 - **A body as one surface** (`air::surf`, `basin::one_surface`): under each air node the cells of a body that mix as
   one (1.2) face the air as one surface (`surf::Patch`): one balance with their summed area, heat, heat capacity and
   gases, at their mean temperature, reflectance, height and air, and the sun of their mean latitude. Each cell takes its
@@ -1307,7 +1309,9 @@ fraction f of its rooted ground transmits (1 − f) + f exp(−d) of the light e
 of this transmission is its equivalent optical depth across the ring. The light passes through these depths down the
 crowns. At each height the crowns share the light intercepted there in proportion to their depths. Light at the base
 of the crown includes the shade under its own leaves. Flow and the seedling forecast use the same optical depths to
-find the light transmitted through adult crowns. Light left unused by the reaction warms the ground.
+find the light transmitted through adult crowns. A change in the crowns after Flow can change who absorbs the light.
+If the current crowns would absorb more than Flow booked, their incident light falls by the same share across the
+cell. Light left unused by the reaction warms the ground.
 
 **Roots** (`stand::need`, `stand::rooted`): a plant roots in `root_per_height` × its height of loose ground, at least
 `root_least` (Schenk and Jackson 2002). A point holds it from `rooted_from` of that need (none) to the need (all),
