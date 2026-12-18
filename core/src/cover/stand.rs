@@ -87,21 +87,6 @@ pub fn plant_ground(ph: &Physics, mass: f64) -> f64 {
     (mass / ph.thin_kg).powf(2.0 / 3.0)
 }
 
-impl Cover {
-    /// The share `dead` of the large plants of slot `x` (its tallest group) died of an event (upkeep unpaid, frost,
-    /// drowning, flame): the ground their crowns held where their stand is closed (`plant_ground`) adds to its fallen
-    /// crowns (`Cover::fell`), the opening a gap is made of (`gaps`). Plants worn out (`upkeep`) or crowded out
-    /// (`thin`) open no ground: they are the stand's own turnover, and the crowns of the living fill the room they free
-    /// (Yoda and others 1963).
-    pub(super) fn fell(&mut self, ph: &Physics, mm: &[f64; NP], x: usize, dead: f64) {
-        let sizes = self.sizes(ph, mm, x);
-        if sizes.held > 0 {
-            let k = sizes.large();
-            self.fell[x] += sizes.count[k] * dead * plant_ground(ph, sizes.mass[k]);
-        }
-    }
-}
-
 /// The loose ground a plant `height` m tall roots in, m: `root_per_height` of its height, no less than `root_least`
 /// (rooting depth grows with a plant's size; Schenk and Jackson 2002).
 pub(super) fn need(ph: &Physics, height: f64) -> f64 {

@@ -37,6 +37,14 @@ impl Sizes {
     pub fn height(&self, ph: &Physics, rho: f64, g: usize) -> f64 {
         stand::height(ph, self.mass[g], self.walls[g], rho)
     }
+    /// The groups whose dead tissue stays standing at the surface (`season`, `upkeep`).
+    pub(super) fn surface_groups(&self, ph: &Physics, rho: f64) -> [f64; GROUPS] {
+        std::array::from_fn(|g| if g < self.held && self.height(ph, rho, g) <= ph.surface_m { 1.0 } else { 0.0 })
+    }
+    /// How many square metres the group's crowns would hold in a closed stand.
+    pub(super) fn footprint(&self, ph: &Physics, g: usize) -> f64 {
+        self.count[g] * stand::plant_ground(ph, self.mass[g])
+    }
     /// The width of the main stem of a plant of group `g`, m (`stand::stem`), its walls of density `rho` kg/m³.
     pub fn stem(&self, ph: &Physics, rho: f64, g: usize) -> f64 {
         stand::stem(ph, self.mass[g], self.walls[g], rho)
@@ -231,7 +239,7 @@ impl Cover {
     /// the ground. A group of plants no taller than `surface_m` keeps its part below the ground, the share `base_share`
     /// of its built cover, and its plants: they grow again from it and their store, as herbs and shrubs burnt to the
     /// ground sprout from their base (Bond and Midgley 2001). A group of taller plants loses that share of its plants and
-    /// of its built cover, and of its large plants the ground their crowns held falls (`Cover::fell`). Returns what they
+    /// of its built cover. The canopy groups' crown ground is counted as fallen (`gaps::fell`). Returns what they
     /// lost, kg: of the plants that sprout and of those that died, their body matter and their stems (the walls of their
     /// leaves go with the body matter, `Cover::leaf_walls`); how many died; and the height of those that died, m (the
     /// mean by their walls; 0: none). The caller takes those amounts from the slot.
@@ -254,16 +262,13 @@ impl Cover {
     ) -> ([[f64; 2]; 2], f64, f64) {
         let s = self.sizes(ph, mm, x);
         let (mut kg, mut died, mut tall) = ([[0.0; 2]; 2], 0.0, 0.0);
-        let large = s.large();
+        super::gaps::fell(self, (ph, mm, rho), x, (&s, shares));
         // (What is not stem is body matter and the walls of its leaves, a kg of matter holding `per_matter` kg of them.)
         let per_matter =
             if self.mol[x][MATTER] > 0.0 { self.leaf_walls(ph, mm, x) * mm[WALL] / (self.mol[x][MATTER] * mm[MATTER]) } else { 0.0 };
         for k in (0..g.len()).filter(|&k| shares[k] > 0.0) {
             let f = shares[k];
             let sprouts = s.height(ph, rho, k) <= ph.surface_m;
-            if !sprouts && k == large {
-                self.fell(ph, mm, x, f);
-            }
             let dead = g[k].kg * f * if sprouts { 1.0 - ph.base_share } else { 1.0 };
             let lost = &mut kg[(!sprouts) as usize];
             (lost[0], lost[1]) = (lost[0] + dead * (1.0 - s.walls[k]) / (1.0 + per_matter), lost[1] + dead * s.walls[k]);

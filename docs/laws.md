@@ -1409,7 +1409,8 @@ plant's stems and buds (Sakai and Larcher 1987; Larcher 2003). With h = clamp((`
 leaves' frozen share (`cover::frozen` at that limit) is lost each month; the plants that die take their leaves with
 them (above), so of the leaves of the plants that stay the share (leaf share − plant share) / (1 − plant share) dies
 and drops as in "Season and shedding", counted as frozen (`PHASE`); stems, fuel and plants stay. Dead plants no taller than
-`surface_m` stand as cured leaves (3c), their fuel to the ground. Large plants dead of all but wear add to `Cover::fell`.
+`surface_m` stand as cured leaves (3c), their fuel to the ground. Each canopy group dead of all but wear adds its fallen
+crowns to `Cover::fell`.
 
 **Season and shedding** (`season::pay`, `kept`, `floor`). Each slot reads the leaf-weighted light at the tops and
 bases of its groups’ crowns. It evaluates photosynthetic capacity at both levels. Between them the compensation
@@ -1428,8 +1429,9 @@ point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to 
   (`Parts::living_cost` of the leaves' mass; Kikuzawa 1991), no more than its fuel keeps through them after its rest's
   upkeep; the rest of its leaves it drops (`s` falls by that share). The leaves' keep is what a kg of living cover
   costs less the basal upkeep of its rest, which it pays either way. With no gain its leaves are alike: all or none.
-- Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`), with
-  the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A bare slot's rest stays and pays
+- Shed soft tissue and leaf walls (`Cover::leaf_walls`) follow each size group's share of soft tissue. The share of
+  groups no taller than `surface_m` stands cured (`season::shed_to`). The rest goes to the remains. Stems, fuel and
+  plants stay. A bare slot's rest stays and pays
   its basal upkeep from its store, builds nothing and exudes nothing; once a leaf would pay again (known from its
   leaf genes) it can spend the fuel left after the month's upkeep to replace leaves up to full leaf
   (`build::LeafPlan`), then replenishes its reserve before it can grow stems, build seeds or expand.
@@ -1537,10 +1539,12 @@ under two brushes of one stroke takes the part nearest one of their centres.
   An event that hits and leaves at least `EVENT_LEAST` of a patch makes what it hit a new patch of age 0 about a drawn
   sample (`patches::point`); one that leaves less hits it whole. Room is made first (`seed::room`); with all `PATCHES`
   in use the new patch joins the one most alike to bare ground (`patches::open`).
-- **Gaps** (`cover/gaps.rs`): at the year's end each patch sums `Cover::fell` of its canopy (slots taller than
-  `surface_m` reaching its tallest crown's base). Where that share is an event's part, it becomes a gap
-  (`rng::Purpose::Gap`): each slot gives the plants that stood there (`Cover::part`), the canopy none of its large plants
-  (already dead), so the gap holds the plants under them in full light. Fallen crowns are forgotten each year.
+- **Gaps** (`cover/gaps.rs`): before event mortality, each patch estimates the canopy base as the mean of tall groups'
+  crown bases, weighted by stem cross-section. Each group's crown depth uses its full-leaf area per expected footprint
+  in a closed stand. Groups taller than `surface_m` that reach that base add the footprint of the plants they lose to
+  `Cover::fell`. At year's end the patch sums its fallen crown area. Where that share is an event's part, it becomes a
+  gap (`rng::Purpose::Gap`), taking its share of the plants below the canopy (`Cover::part`). A slot that empties passes
+  its fallen crown area to a survivor in its patch, if any. Fallen crowns are forgotten each year.
 
 **Edits of the cover** (`World::edit`, `edit::Act`; handover 11): an edit runs the month-start passes, then acts on the
 cell under its place (`World::cell_under`).
@@ -1869,7 +1873,7 @@ cell (its ground's body matter and walls, `contract::remains`) may burn. What bu
 the chemistry's burning reactions (`Chemistry::burner`); the speed comes from the bed's heat balance, not the
 reactions' rates (those of rot): surface fires are limited by heating the next fuel (Rothermel 1972).
 
-**Cured leaves**: slots no taller than `surface_m` keep shed leaves and their dead plants' matter and walls standing
+**Cured leaves**: size groups no taller than `surface_m` keep shed leaves and their dead plants' matter and walls standing
 (`Cover::cured`, `season::shed_to`, `upkeep`), as herbs' dead stems stand through a dry season; they fall with mean life
 `cured_life` (`grow::fall`). Taller plants drop theirs at once.
 

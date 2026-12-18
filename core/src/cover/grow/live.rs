@@ -245,6 +245,14 @@ pub(super) fn empty(c: &mut Cover, (p, mm, e, n): (&Parts, &[f64; NP], &[f64; NP
         if c.root[x] != NO_ROOT && c.built(mm, x) <= EMPTY_KG {
             (0..NP).for_each(|q| b.dead[p.sub[q]] += c.mol[x][q]);
             b.budget[DIED] -= budget::held(e, &c.mol[x]);
+            if c.fell[x] > 0.0 {
+                // A surviving slot keeps the patch's crown area until gaps open at the year's end.
+                let k = c.patch[x] as usize;
+                let survivor = c.held_in(k).find(|&q| q != x && c.built(mm, q) > EMPTY_KG);
+                if let Some(q) = survivor {
+                    c.fell[q] += c.fell[x];
+                }
+            }
             c.clear(x);
         }
     }

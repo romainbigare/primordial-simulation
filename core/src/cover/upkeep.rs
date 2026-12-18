@@ -5,7 +5,7 @@ use super::budget::{self, DIED, UPKEEP, UPKEEP_PARTS};
 use super::build::per_input;
 use super::dna::Dna;
 use super::grow::{Books, Slot};
-use super::{leaf_life, leaf_part, Cover, Parts, FUEL, GAS, NG, WALL};
+use super::{leaf_life, leaf_part, Cover, Parts, FUEL, GAS, GROUPS, NG, WALL};
 use crate::chem::Chemistry;
 use crate::life::{AGE, DROWNED, PHASE, SPENT};
 use crate::units::{DAY, FERMENT_YIELD};
@@ -78,9 +78,11 @@ pub(super) fn upkeep(
         // The dead of plants no taller than `surface_m` stand, cured, as their dead leaves do (`season::shed_to`): their
         // body matter and walls stay among the cover's own until they fall; their fuel goes to the ground. Their height
         // is the stand's before they die.
-        let stands = c.height(ph, &mm, chem.subs[p.sub[WALL]].density[0], x) <= ph.surface_m;
+        let rho = chem.subs[p.sub[WALL]].density[0];
+        let sizes = c.sizes(ph, &mm, x);
+        let standing = c.shares_of(ph, &mm, x, &sizes.surface_groups(ph, rho));
         // The worn out are the stand's own turnover, spread over it; the rest die of an event that may open a gap.
-        c.fell(ph, &mm, x, (dies - lost[AGE as usize]).max(0.0));
+        super::gaps::fell(c, (ph, &mm, rho), x, (&sizes, &[(dies - lost[AGE as usize]).max(0.0); GROUPS]));
         let all = c.kg(&mm, x);
         lost.iter_mut().for_each(|l| *l *= all);
         // What dies are whole plants: each one left keeps its mass.
@@ -90,12 +92,11 @@ pub(super) fn upkeep(
         for (q, &per) in e.iter().enumerate() {
             let m = c.mol[x][q].max(0.0) * dies;
             c.mol[x][q] -= m;
-            if stands && q != FUEL {
-                c.cured[q] += m;
-            } else {
-                b.dead[p.sub[q]] += m;
-                b.budget[DIED] -= m * per;
-            }
+            let cured = if q == FUEL { 0.0 } else { m * standing[q] };
+            let ground = m - cured;
+            c.cured[q] += cured;
+            b.dead[p.sub[q]] += ground;
+            b.budget[DIED] -= ground * per;
         }
     }
     (lost, dear * cost)

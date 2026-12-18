@@ -83,9 +83,9 @@ pub(super) fn pay(
 }
 
 /// What slot `x` of cover `c` shed, `shed` mol of each part of its soft tissue (`life::SOFT`) and of the walls of its
-/// leaves (`Cover::leaf_walls`), is counted as lost to `cause` (`SPENT` or `PHASE`). Where its plants stand no taller than `surface_m` (its walls of density `rho`) the dead leaves stay
-/// standing on them, cured, among the cover's own (`Cover::cured`), as the dead leaves of herbs stay on their stems
-/// through a dry season; the leaves of taller plants fall at once to its remains, booked (`SHED`).
+/// leaves (`Cover::leaf_walls`), is counted as lost to `cause` (`SPENT` or `PHASE`). Plants no taller than `surface_m`
+/// (their walls of density `rho`) keep their share as cured leaves (`Cover::cured`), as herbs keep dead leaves on
+/// their stems through a dry season. The leaves of taller plants fall at once to the remains, booked (`SHED`).
 fn shed_to(
     ph: &crate::Physics,
     c: &mut Cover,
@@ -95,14 +95,14 @@ fn shed_to(
     (shed, cause): ([f64; NP], u8),
 ) {
     counts.cover_lost[cause as usize] += SOFT.iter().chain(&[WALL]).map(|&q| shed[q] * mm[q]).sum::<f64>();
-    let stands = c.height(ph, mm, rho, x) <= ph.surface_m;
+    let short = c.sizes(ph, mm, x).surface_groups(ph, rho);
+    let standing = short.iter().zip(&c.other_share[x]).map(|(group, share)| group * share).sum::<f64>().clamp(0.0, 1.0);
     for q in SOFT.into_iter().chain([WALL]) {
-        if stands {
-            c.cured[q] += shed[q];
-        } else {
-            b.dead[p.sub[q]] += shed[q];
-            b.budget[SHED] -= shed[q] * e[q];
-        }
+        let cured = shed[q] * standing;
+        let ground = shed[q] - cured;
+        c.cured[q] += cured;
+        b.dead[p.sub[q]] += ground;
+        b.budget[SHED] -= ground * e[q];
     }
 }
 
