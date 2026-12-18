@@ -1237,8 +1237,11 @@ mass builds, m / (m + `wall_kg`) (`stand::walled`, Poorter and others 2012), eac
 The rest of each group's built cover is its living cover and capture area.
 - Each `seed_kg` of established built cover starts one plant. A new cohort of equal seedlings starts with zero
   spread. A stand placed by mass (`seed::place`) starts with at most the count that fits at that mass
-  (`stand::founded`). Where only the mean is known, mass in excess of seed mass follows an exponential
-  distribution. Placing a copy of a grown stand copies its size distribution.
+  (`stand::founded`). Kinds placed together (`seed::place_mixed`) each keep their dose and footing. Their mean plant
+  mass is the larger of `seed_kg` and D³ / `thin_kg`², where D is the sum of their built kg per m² after taking out
+  each kind's fuel. This mass sets both their plant counts and their initial stem walls. Where only the mean is
+  known, mass in excess of seed mass follows an exponential distribution. Placing a copy of a grown stand copies
+  its size distribution.
 - Groups of one mass become one. When there are too many, the two smaller groups nearest in mass fuse until the
   groups fit (`groups::fit`, Moorcroft, Hurtt and Pacala 2001). A merger pools the variances within and between
   groups by count. Relative spread is limited to one, so the inferred smallest mass cannot be negative.

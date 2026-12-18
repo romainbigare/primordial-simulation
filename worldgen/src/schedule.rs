@@ -50,19 +50,16 @@ impl Schedule {
         Schedule { life, kinds, seeding, takers: None, edits: Vec::new() }
     }
 
-    /// Place what is due in the world's year now (call at the start of each year): the soil, then the kinds in their
-    /// order, then the edits in theirs. Returns the lines to print.
+    /// Place what is due at the start of the world's year: the soil, the kinds of cover due together in schedule order,
+    /// the takers, and the edits in their order. Returns the lines to print.
     pub fn place(&self, w: &mut World) -> Vec<String> {
         let year = w.cfg.calendar().years(w.time);
         let mut said = vec![];
         if self.life == Some(year) {
             said.push(life::soil(w, &crate::chemistry0().1.soil));
         }
-        for &(kind, at) in &self.kinds {
-            if at == year {
-                said.push(life::seed_with(w, kind, &self.seeding));
-            }
-        }
+        let rows: Vec<_> = self.kinds.iter().filter_map(|&(row, at)| (at == year).then_some(row)).collect();
+        said.extend(life::seed_together(w, &rows, &self.seeding));
         if let (Some(_), Some(from)) = (self.life, self.takers) {
             if year >= from {
                 said.extend(life::place_takers(w, year - from));

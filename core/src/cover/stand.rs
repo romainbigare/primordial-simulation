@@ -153,6 +153,11 @@ pub(super) fn founded(ph: &Physics, kg: f64, area: f64) -> f64 {
     (kg / ph.seed_kg).min(area * most_plants(ph, kg / area))
 }
 
+/// Mean plant mass of cover placed together at a total built density `density`, kg/m².
+pub(super) fn founding_mass(ph: &Physics, density: f64) -> f64 {
+    (density / most_plants(ph, density)).max(ph.seed_kg)
+}
+
 /// Alike kinds of a patch of a cell (`APART` × `Physics::alike` steps in every gene, `distance`) share a slot: of its
 /// `n` slots in use, the lighter joins the heavier (`join`).
 pub(super) fn merge_alike(c: &mut Cover, mm: &[f64; NP], (ph, n): (&Physics, usize)) {
