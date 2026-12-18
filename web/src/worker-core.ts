@@ -12,9 +12,10 @@ export const host = self as unknown as { postMessage(m: unknown, transfer: Trans
  * (`work_answer`) and the time its stages took, ms; and that time so far. */
 export interface Job { ended: (answer: string, ms: number) => void; ms: number }
 
-/** The core now (null: none yet, or it stopped), the core compiled (`init`), why it stopped, whether the world stands on a saved
- * one (`open`: the tiles' workers are handed the parts its ground is made of), and the job in progress (null: none). */
-export const run: { core: Core | null; compiled: WebAssembly.Module | null; stopped: string; fromSaved: boolean; job: Job | null } = { core: null, compiled: null, stopped: '', fromSaved: false, job: null };
+/** The core now (null: none yet, or it stopped), the core compiled (`init`), why it stopped, whether the core holds a world
+ * (a new one's job ended, or a saved one opened), whether the world stands on a saved one (`open`: the tiles' workers are
+ * handed the parts its ground is made of), and the job in progress (null: none). */
+export const run: { core: Core | null; compiled: WebAssembly.Module | null; stopped: string; world: boolean; fromSaved: boolean; job: Job | null } = { core: null, compiled: null, stopped: '', world: false, fromSaved: false, job: null };
 
 /** The core began a job (`month`, `new_world`, or a call that answered `{"work":true}`): `ended` runs once its last stage ran. */
 export function begin(ended: Job['ended']): void { run.job = { ended, ms: 0 }; }
@@ -63,7 +64,7 @@ export function text(at: number): string {
 /** Tell the page of the error `e`; a trap inside the core stops it (`run.stopped`). */
 export function failed(e: unknown): void {
   if (e instanceof WebAssembly.RuntimeError) {
-    run.core = null; run.job = null;
+    run.core = null; run.job = null; run.world = false;
     run.stopped = `The world stopped: the core failed inside (${e.message}). Make a new world, or open a saved one.`;
   }
   host.postMessage({ kind: 'error', text: run.stopped || (e instanceof Error ? e.message : String(e)) }, []);

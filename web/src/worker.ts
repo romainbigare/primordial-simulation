@@ -10,7 +10,8 @@
 // the page says of how the world runs acts at once (`init`, `gear`, `hold`, `sight`, `shown`); everything that reads or changes
 // the world waits in one queue while a job is in progress and runs, in the order asked, as soon as it ends, before a new month
 // begins. A call whose long part runs as a job is answered when the job ends (worker-edits.ts). Frames are posted only between
-// jobs, so the page sees whole months alone.
+// jobs, so the page sees whole months alone. How far a new world's job is goes to the page once a tick (`stage`): its
+// loading screen shows it.
 //
 // The world always runs, at the gear the page tells (gear-law.ts, worker-pace.ts): a month begins when the clock owes one at
 // real time, and as soon as the last ended at the fast gear. Between ticks with nothing to do it sleeps till the next month or
@@ -39,12 +40,12 @@ let held = false, unseen = false;
 let timer = 0;
 
 /** Whether the world begins months now. */
-const running = (): boolean => run.core !== null && !held && !unseen;
+const running = (): boolean => run.world && !held && !unseen;
 
 /** How long from `now` (ms) till the frame owed may be posted, ms: a held world's at once, as the player's hand finds it;
  * else once the page drew the last and `FRAME_MS` passed. Infinity: none is owed, or the page has not drawn the last. */
 function frameIn(now: number): number {
-  if (!run.core || !feed.owed) return Infinity;
+  if (!run.world || !feed.owed) return Infinity;
   if (held) return 0;
   return feed.unshown === 0 ? Math.max(0, feed.posted + FRAME_MS - now) : Infinity;
 }
@@ -64,11 +65,13 @@ function tick(): void {
       const m = queue.shift();
       if (m) { command(m); continue; }
       if (frameIn(now) === 0) postFrame('frame');
-      if (running() && now - t0 < TICK_MS && pacer.dueIn(now) === 0) { month(); continue; }
+      if (running() && now - t0 < TICK_MS && pacer.dueIn(now) === 0) { month(clocked); continue; }
       break;
     }
-    // How far the job is, once a tick while one is in progress.
-    if (run.core && run.job) host.postMessage({ kind: 'stage', ...(JSON.parse(text(run.core.work_stage())) as Stage) }, []);
+    if (run.core && run.job) {
+      const s = JSON.parse(text(run.core.work_stage())) as Stage;
+      if (s.job === 'world') host.postMessage({ kind: 'stage', ...s }, []);
+    }
   } catch (e) {
     failed(e);
   }
@@ -93,25 +96,28 @@ function plan(): void {
   if (wait < Infinity) timer = setTimeout(tick, wait);
 }
 
-/** Begin the month the clock owes: once it ended the world owes a frame. */
-function month(): void {
+/** Begin a month: `ended` runs once it ended, handed the time its stages took, ms. */
+function month(ended: (ms: number) => void): void {
   if (run.core!.month() !== 0) throw new Error('The month was refused.');
-  begin((_, ms) => { pacer.ended(); meter.stepped++; meter.steppingMs += ms; feed.owed = true; });
+  begin((_, ms) => ended(ms));
+}
+
+/** The month the clock owes ended (taking `ms`): the world owes a frame. */
+function clocked(ms: number): void {
+  pacer.ended(); meter.stepped++; meter.steppingMs += ms; feed.owed = true;
 }
 
 /** The picture tool's exact play: `months` whole months, a frame after each, whatever the clock says; the rest waits at the
  * head of the queue while each runs. */
 function step(months: number): void {
-  if (months <= 0) return;
-  if (run.core!.month() !== 0) throw new Error('The month was refused.');
-  begin(() => { postFrame('frame'); if (months > 1) queue.unshift({ cmd: 'step', months: months - 1 }); });
+  if (months > 0) month(() => { postFrame('frame'); if (months > 1) queue.unshift({ cmd: 'step', months: months - 1 }); });
 }
 
 /** Run a world command (no job is in progress). */
 function command(m: WorldCommand): void {
   if (m.cmd === 'new' || m.cmd === 'open') return open(m);
   if (run.stopped) return host.postMessage({ kind: 'error', text: run.stopped }, []);
-  if (!run.core) return;
+  if (!run.core || !run.world) return;
   if (m.cmd === 'step') return step(m.months);
   if (m.cmd === 'things') {
     // The window's things are answered at once, and each frame brings them anew.
@@ -125,20 +131,21 @@ function command(m: WorldCommand): void {
 /** A new world (a job), or the saved one handed in, on a new instance of the core where it stopped. */
 function open(m: Extract<Command, { cmd: 'new' | 'open' }>): void {
   if (!run.compiled) return;
-  if (!run.core) { run.core = new WebAssembly.Instance(run.compiled, {}).exports as unknown as Core; run.stopped = ''; }
-  run.fromSaved = m.cmd === 'open';
+  if (!run.core) { run.core = new WebAssembly.Instance(run.compiled, {}).exports as unknown as Core; run.stopped = ''; run.world = false; }
   const c = run.core;
   if (m.cmd === 'open') {
     const refused = handIn(m.saved, () => c.open_world());
     if (refused) throw new Error(refused);
-    return opened();
+    return opened(m);
   }
   if (c.new_world(m.seed, m.size, m.band[0], m.band[1], m.drawn ? 1 : 0, m.variety, m.soft ? 1 : 0) !== 0) throw new Error('The world was refused.');
-  begin(opened);
+  begin(() => opened(m));
 }
 
-/** The world is made: its first frame, and it steps on from now. */
-function opened(): void {
+/** The world `m` asked for is made: it is held as the page asked (a held page's world stands at its first frame, and never
+ * runs till the page has taken it), its first frame is posted, and it steps on from now. */
+function opened(m: Extract<Command, { cmd: 'new' | 'open' }>): void {
+  run.world = true; run.fromSaved = m.cmd === 'open'; held = m.held;
   const now = performance.now();
   resetMeter(now);
   postFrame('world');
@@ -165,12 +172,7 @@ host.onmessage = async e => {
     else if (m.cmd === 'hold') { if (m.on !== held) { held = m.on; resume(); } }
     else if (m.cmd === 'sight') { unseen = m.on; resume(); }
     else if (m.cmd === 'shown') feed.unshown = Math.max(0, feed.unshown - m.frames);
-    else {
-      // A new world is held as the page asks from now (`held`): a held page's world stands at its first frame, never runs
-      // till the page has taken it.
-      if (m.cmd === 'new' || m.cmd === 'open') held = m.held;
-      queue.push(m);
-    }
+    else queue.push(m);
   } catch (err) {
     failed(err);
   }
