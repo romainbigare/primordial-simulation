@@ -39,9 +39,9 @@ test('the plates and their trees are drawn on the screen, in a fade, and into a 
   const link = { slot: 0, k: 0, at: { x: 0, y: 0, depth: 0 } }, cell = { at: link.at, copy: 0, lx: 1, ly: 1, top: 0, zoom: 0, high: 0, chain: Array(6).fill(link) };
   const view = { cells: [cell], field: { n: 0, cells: [cell], lattice: { cols: 6, rows: 6, n: 0, levels: new Float32Array(36), stamp: 1 } } };
   const sc = { cam: { s: 1, ox: 0, oy: 0 }, w: 8, h: 8, dpr: 1, copies: [0] };
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 1, null);
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 0.5, null);
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
+  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 1, null);
+  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 0.5, null);
+  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
   compose.trees(gpu, tex('rgba8unorm', 4), view, sc);
 });
 

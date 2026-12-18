@@ -300,22 +300,18 @@ class WebGl2 implements Back {
     timer = window.setTimeout(next, HIDDEN_LOOK_MS);
   }
 
-  /** (A timing during which a program was sent, set up or being made is null: where the card makes programs in the
-   * queue it draws from, as WebKit does, the time would be the program's, and without the card's timer the time till
-   * `done` holds it.) */
-  timer(): { end(): Promise<number | null> } {
+  /** Only one outstanding sample per context, so a disjoint event invalidates the entire sample. */
+  timer(): { end(): Promise<number | null> } | null {
     const gl = this.gl, ext = this.timerExt, builds = this.programs.count;
-    const clean = (ms: number | null) => (builds === this.programs.count && !this.programs.making ? ms : null);
-    if (!ext || this.timing || gl.isContextLost()) {
-      return { end: () => { const t0 = performance.now(); return this.done().then(() => clean(performance.now() - t0)); } };
-    }
+    if (!ext || this.timing || this.timings.length || gl.isContextLost() || this.programs.making) return null;
     const query = gl.createQuery();
+    if (!query) return null;
+    const clean = (ms: number | null) => builds === this.programs.count && !this.programs.making ? ms : null;
     gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
     this.timing = true;
     return {
       end: () => {
         gl.endQuery(ext.TIME_ELAPSED_EXT);
-        gl.flush();
         this.timing = false;
         return new Promise(resolve => {
           this.timings.push({ query, finish: ms => resolve(clean(ms)) });

@@ -60,3 +60,14 @@ test('an uncovered pixel read while the map composes is the most of the second',
   assert.equal(p.watch.perf(1000).uncovered_px, 7);
   assert.equal(p.watch.perf(2000).uncovered_px, 0);
 });
+
+test('a long gesture times out only after movement stops and says why', () => {
+  const p = play(0, 1, {});
+  p.watch.moved(0);
+  p.watch.moved(19000);
+  p.watch.frame(21000);
+  assert.equal(p.events.length, 0);
+  p.watch.frame(39001);
+  assert.equal(p.events[0].end_reason, 'timeout');
+  assert.equal(p.events[0].settled_after_ms, 20001);
+});

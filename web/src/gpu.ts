@@ -7,6 +7,11 @@ import { openWebGl2 } from './gpu-webgl2';
 import { BOOK, spend } from './cost';
 import { BIND } from './layout';
 
+/** Frames between GPU samples of one kind. */
+const SAMPLE_EVERY = 8;
+/** A different period keeps paired screen and support passes from always competing for one query. */
+const SCREEN_SAMPLE_EVERY = 7;
+
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
 type Bind = { uniform: [number, number] } | { texture: [number, number]; sampler: [number, number] | null };
@@ -142,10 +147,6 @@ export interface Gpu {
   inFlight(): number;
   /** How long the oldest fence open has been open, ms (0: none): the time a card that is behind has held the page's work. */
   behind(): number;
-  /** Time on the GPU what is sent from now till `end`: its ms once the GPU has drawn it, by a timer on the card where it
-   * has one (null where that timer was disturbed: no time), else the time from `end` till the GPU has finished all
-   * sent, the page's own work in it. */
-  timer(): { end(): Promise<number | null> };
   /** The bytes of texture `t`, or of a layer of it (four a texel, rows top first), once the GPU has drawn it. */
   read(t: Target): Promise<Uint8Array>;
   /** The same bytes at once: the page waits for the GPU to finish what was drawn (a small texture, read at a moment the page can stall: a tool's one question). */
@@ -160,6 +161,8 @@ export interface Fence { landed(): boolean; ms(): number; done(): Promise<void> 
 /** The back end (gpu-webgl2.ts), which also says, for a card that does not finish its frames, the programs it is
  * making ahead (`Warming.pending`) and what card it is. */
 export interface Back extends Gpu {
+  /** Hardware time only. Missing and disjoint queries never count as GPU execution. */
+  timer(): { end(): Promise<number | null> } | null;
   lost(): boolean;
   /** Look once at each fence and timing open, and let go of those the card has finished. Where no caller does it every
    * frame, the back end looks by itself at the next frame while any is open. */
@@ -345,7 +348,24 @@ export class HeldGpu implements Gpu {
     const ms = performance.now() - began;
     if (ms >= SLOW_SUBMIT_MS) this.slowLooks.push({ at: Math.round(began), ms: Math.round(ms), flight });
   }
-  timer(): { end(): Promise<number | null> } { return this.back.timer(); }
+  private samples = new Map<string, number>();
+  /** Sample periodically per kind. The fence remains the only fallback on cards without timer queries. */
+  sample<T>(label: string, run: () => T, measured?: (value: T, ms: number) => void): T {
+    const count = this.samples.get(label) ?? 0;
+    this.samples.set(label, (count + 1) % (label === 'map screen' ? SCREEN_SAMPLE_EVERY : SAMPLE_EVERY));
+    const timer = count === 0 ? this.back.timer() : null;
+    if (!timer) return run();
+    let value: T | undefined;
+    try { value = run(); return value; }
+    finally {
+      timer.end().then(ms => {
+        if (ms === null || value == null) return;
+        spend('gpu ' + label + ' ms', ms);
+        spend('gpu ' + label + ' n', 1);
+        measured?.(value, ms);
+      });
+    }
+  }
   read(t: Target): Promise<Uint8Array> { return this.back.read(this.inner(t)!); }
   readNow(t: Target): Uint8Array { return this.back.readNow(this.inner(t)!); }
   /** The programs being made (`Warming.pending`), as text. */

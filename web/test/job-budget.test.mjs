@@ -79,9 +79,34 @@ test('the targets of the page thread are the budget\'s: ten ms at rest, four at 
   assert.equal(b.units('plate', 0.5), 7e4, 'a job holds what its target allows');
 });
 
-test('a beat lights at most the plates the budget holds, the one lit longest ago first, and one at least', () => {
-  const lit = new Map([[1, 500], [2, 100], [3, 300], [4, 200]]), age = s => lit.get(s), each = 100;
-  assert.deepEqual(P.oldestWithin([1, 2, 3, 4], age, each, 250), [2, 4]);
-  assert.deepEqual(P.oldestWithin([1, 2, 3, 4], age, each, 1e9), [2, 4, 3, 1]);
-  assert.deepEqual(P.oldestWithin([1, 2, 3, 4], age, each, 10), [2], 'a job is never empty');
+test('water jobs prefer visible area and give old plates a turn within budget', () => {
+  const lit = new Map([[1, 900], [2, 100], [3, 800], [4, 200]]), area = new Map([[1, 100], [2, 1], [3, 50], [4, 2]]);
+  const pick = limit => P.waterWithin([1, 2, 3, 4], s => lit.get(s), s => area.get(s), 1000, 500, 100, limit);
+  assert.deepEqual(pick(250), [2, 4]);
+  assert.deepEqual(pick(1e9), [2, 4, 1, 3]);
+  assert.deepEqual(pick(10), [2]);
+});
+
+test('a late first poll still reduces work, idle gaps do not count as missed deadlines', () => {
+  const b = steady(), s = b.sent('plate', 100000, 0);
+  assert.equal(b.frame(700), true);
+  b.landed(s, 200);
+  assert.equal(b.units('plate', 0), 50000);
+  assert.equal(b.frame(5000, false), false);
+});
+
+test('hardware timings distinguish fixed pass overhead from per-pixel work', () => {
+  const b = steady();
+  for (const units of [20000, 80000, 20000, 80000]) b.measured(b.sent('plate', units, 0), 1 + units / 20000);
+  assert.ok(Math.abs(b.units('plate', 0) - 180000) < 1);
+  assert.equal(b.units('detail', 0), 2.5e6);
+});
+
+test('a late screen alone limits work temporarily without charging it to GPU throughput', () => {
+  const b = steady(), before = b.units('detail', 0);
+  b.frame(600);
+  assert.equal(b.units('detail', 0), before / 2);
+  assert.equal(b.msPerMp(), 100);
+  for (let i = 1; i <= 4; i++) b.frame(600 + i * F);
+  assert.equal(b.units('detail', 0), before);
 });

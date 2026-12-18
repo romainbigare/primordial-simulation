@@ -1,7 +1,7 @@
 // What the debug log (debug.ts) watches on its own while it records: the page's pace each second (its frames, the time
 // its thread and the GPU spend, the world's worker, the memory, the ground's tiles and its detail), and the moments it flags by
 // itself: the screen that stops drawing, the world that stops stepping while it plays, an error, a lost GPU.
-import { spent } from './cost';
+import { BOOK, spent } from './cost';
 import { detailSent } from './detail';
 import type { DebugPage } from './debug';
 import { PlateWatch } from './debug-plates';
@@ -29,6 +29,7 @@ export class DebugWatch {
   /** Since the last sample: animation frames, slow ones, the longest gap between two (ms), and the long tasks' time
    * (ms, where the browser says it). */
   private frames = 0; private slow = 0; private worst = 0; private longTasks = 0;
+  private gaps: number[] = [];
   /** When the last animation frame came, and when the page last became visible (ms). */
   private lastRaf = 0; private shownAt = 0;
   private stuck = false;
@@ -51,6 +52,7 @@ export class DebugWatch {
   start(): void {
     const now = performance.now();
     this.frames = this.slow = this.worst = this.longTasks = 0;
+    this.gaps = [];
     this.lastRaf = this.shownAt = this.dateAt = now;
     this.stuck = this.simStuck = false; this.wasPlaying = this.page.playing();
     this.plates.start(now);
@@ -101,6 +103,7 @@ export class DebugWatch {
     if (this.stuck) { this.stuck = false; this.log('screen-resumed', { stuck_ms: Math.round(gap) }); return; }
     // (A page just shown again had no frames while hidden: no freeze.)
     if (document.hidden || now - this.shownAt < gap) return;
+    this.gaps.push(gap);
     if (gap > FREEZE_MS) this.flag('screen-freeze', { gap_ms: Math.round(gap), playing: this.page.playing() });
     else if (gap > SLOW_FRAME_MS) this.slow++;
   }
@@ -116,20 +119,36 @@ export class DebugWatch {
     this.watchWorld(now);
     const s = this.page.stats(), plates = this.plates.perf(now), heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
     const tiles = this.page.tiles(), round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d, [sent, layers, side] = detailSent();
+    const gaps = this.gaps.sort((a, b) => a - b), percentile = (p: number) => gaps.length ? Math.round(gaps[Math.ceil(gaps.length * p) - 1]) : null;
+    const timing = (prefix: string, kinds: string[]) => Object.fromEntries(kinds.map(kind => {
+      const key = `${prefix} ${kind}`, n = spent(`${key} n`);
+      return [kind, { samples_per_s: round(n), mean_ms: n ? round(spent(`${key} ms`) / n) : null }];
+    }));
     this.log('perf', {
-      fps: this.frames, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
+      fps: this.frames, frame_gap_ms: { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), over_33: gaps.filter(g => g > 33).length, over_50: gaps.filter(g => g > 50).length, over_100: gaps.filter(g => g > 100).length }, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
       long_tasks_ms: Math.round(this.longTasks),
+      gpu_ms: { map: timing('gpu map', ['plate', 'ground', 'beat', 'detail', 'animals', 'screen']), brush: timing('gpu brush', ['effects']) },
+      fence_observed_ms: { map: timing('fence map', ['plate', 'ground', 'beat', 'detail', 'animals', 'screen']), brush: timing('fence brush', ['effects']) },
+      effects: { submitted_per_s: round(spent('effects submitted')), skipped_per_s: round(spent('effects skipped')),
+        wet_per_s: round(spent('impacts wet')), dry_per_s: round(spent('impacts dry')),
+        mean_age_ms: spent('impacts wet') + spent('impacts dry') ? round(spent('impact age ms') / (spent('impacts wet') + spent('impacts dry'))) : null,
+        cloud_draws_per_s: round(spent('cloud draws')), target_pixels_per_s: round(spent('cloud target pixels')) },
+      screen_pixels_per_s: round(spent('map screen pixels')), live_draws_per_s: round(spent('live draws')),
+      upload_bytes_per_s: { ground: round(spent(BOOK.units.ground)), animals: round(spent(BOOK.units.animals)), detail: round(spent(BOOK.units.detail)) },
+      ground_delivery: Object.fromEntries(['ground request', 'ground worker', 'ground request worker ms', 'ground upload', 'ground request upload ms', 'ground prediction used', 'ground prediction missed', 'ground first visible', 'ground request visible ms', 'ground unused eviction'].map(key => [key, round(spent(key))])),
+      frame_deadline_misses_per_s: round(spent('frame deadline misses')),
+      input_camera_ms: spent('input camera n') ? round(spent('input camera ms') / spent('input camera n')) : null,
       page_world_frames_ms: round(spent('world frames')), page_tiles_ms: round(spent('tiles')),
       page_detail_ms: round(spent('detail')), page_programs_ms: round(spent('programs')), detail_sent: [sent, layers], detail_side: side,
       ...(s ? { world_months_per_s: round(s.pace), world_month_ms: round(s.monthMs), worker_busy_pct: Math.round(100 * s.busy), world_stage_ms: round(s.stageMs), world_stage: s.stageName, world_frame_ms: round(s.frameMs), worker_framing_pct: Math.round(100 * s.framing), world_mb: round(s.memory / 2 ** 20) } : {}),
-      live_beats: round(spent('live beats')), path_plan_ms: round(spent('path plan')), path_settle_ms: round(spent('path settle')),
+      path_plan_ms: round(spent('path plan')), path_settle_ms: round(spent('path settle')),
       sign_bytes: Math.round(spent('sign bytes')), line_bytes: Math.round(spent('line bytes')),
       tiles_worker_ms: round(spent('tile ms')), tiles_kept: tiles?.kept ?? null, tiles_to_come: tiles?.toCome ?? null,
       js_heap_mb: heap ? round(heap / 2 ** 20) : null,
       ...(plates ? { plates } : {}),
       year: this.page.year(), playing: this.page.playing(), gear: this.page.gear(), held: this.page.held(), probe_wait_ms: round(this.page.probeMs()), hidden: document.hidden,
     });
-    this.frames = this.slow = this.worst = this.longTasks = 0;
+    this.frames = this.slow = this.worst = this.longTasks = 0; this.gaps = [];
   }
 
   /** A playing world whose date does not move is flagged once, till it moves again. */

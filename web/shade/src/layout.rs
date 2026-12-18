@@ -13,7 +13,10 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 83] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 86] = [
+    ("CLOUD_NEAR_RATE", "Cloud clock rate in a near view (lib/shower.wgsl).", Number::Real(2.5)),
+    ("CLOUD_S", "A meteor cloud lasts this many seconds (lib/shower.wgsl).", Number::Real(40.0)),
+    ("NEAR_RADII", "View height in crater radii at which the meteor cloud is seen from afar (lib/shower.wgsl).", Number::Real(10.0)),
     ("ROLL_LONGEST_M", "The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).", Number::Real(64.0)),
     ("RIVERS_REACH_BANKS", "How many half widths of a channel's widest bed (its law's, flared at its mouth and varied along it) its marks on the ground reach at most from its line: its riparian strip and damp margin, its stones and banks (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`).", Number::Real(11.0)),
     ("RIVERS_REACH_M", "The metres the channel's marks reach beyond what its half widths and the pixels give, the banks' fade over the ground (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`).", Number::Real(3.0)),

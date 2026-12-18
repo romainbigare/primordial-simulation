@@ -19,9 +19,9 @@ const ROW = 2 ** 22;
 /** A cell has come to its target where it is this near, levels. */
 const AT_TARGET = 1e-6;
 
-/** A cell of the field's view: a cell of the screen with where its plate's corners lie in the lattice (`lx`, `ly`), the level its chain starts at (`top`: a whole depth, the ceiling of the highest level a
+/** A cell of the field's view: a cell of the screen with where its plate's corners lie in the lattice (`lx`, `ly`), the lowest blend endpoint (`bottom`), the level its chain starts at (`top`: a whole depth, the ceiling of the highest level a
  * pixel of it shows), the zoom's level (`zoom`), and the deepest depth its pixels can read now or when it has come to focus (`high`; its plates are all those from the first depth to it). */
-export interface FieldCell extends Cell { lx: number; ly: number; top: number; zoom: number; high: number }
+export interface FieldCell extends Cell { lx: number; ly: number; bottom: number; top: number; zoom: number; high: number }
 /** The levels at the corners of the field cells over the view, row by row (`cols` x `rows` points); the depth shown `n`; a number that changes with the levels (`stamp`). */
 export interface Lattice { cols: number; rows: number; n: number; levels: Float32Array; stamp: number }
 /** What the screen is shown as: its cells and the lattice their levels are read from. */
@@ -105,7 +105,8 @@ export class Focus {
   private shown = new Map<number, number>();
   private last = -Infinity;
   private moves = false;
-  private stamps = 0;
+  /** Different focus fields can feed the same compositor. Their upload stamps must be distinct. */
+  private static stamps = 0;
   private scratch: Scratch = { held: new Float32Array(0), target: new Float32Array(0), shown: new Float32Array(0) };
   /** The field of the last step (null: none yet). */
   field: Field | null = null;
@@ -186,7 +187,7 @@ export class Focus {
     this.shown = next; this.depth = m; this.last = now;
     const lattice = this.cornersOf(shown, cols, rows, n), same = this.field !== null && this.field.lattice.cols === lattice.cols && this.field.lattice.rows === lattice.rows
       && this.field.lattice.n === n && this.field.lattice.levels.every((v, i) => v === lattice.levels[i]);
-    lattice.stamp = same ? this.field!.lattice.stamp : ++this.stamps;
+    lattice.stamp = same ? this.field!.lattice.stamp : ++Focus.stamps;
     const out: FieldCell[] = resident.map(c => this.cellOf(c, lattice, (col(c) - px0) * FIELD_SUB + 1, (c.at.y - py0) * FIELD_SUB + 1, lv.zoom, d0, n));
     this.field = { n, lattice, cells: out };
     return changed && !same;
@@ -208,10 +209,26 @@ export class Focus {
 
   /** The field's cell for the screen's cell `c`, its plate's corners at (`lx`, `ly`) of the lattice. */
   private cellOf(c: Cell, lattice: Lattice, lx: number, ly: number, zoom: number, d0: number, n: number): FieldCell {
-    let hi = -Infinity;
-    for (let b = 0; b <= FIELD_SUB; b++) for (let a = 0; a <= FIELD_SUB; a++) hi = Math.max(hi, lattice.levels[(ly + b) * lattice.cols + lx + a]);
+    let hi = -Infinity, lo = Infinity;
+    for (let b = 0; b <= FIELD_SUB; b++) for (let a = 0; a <= FIELD_SUB; a++) {
+      const level = lattice.levels[(ly + b) * lattice.cols + lx + a];
+      hi = Math.max(hi, level);
+      lo = Math.min(lo, level);
+    }
+    const bottom = Math.max(d0, Math.floor(Math.min(lo, zoom)));
     const eps = 1e-9, top = Math.min(Math.max(Math.ceil(Math.min(hi, zoom) - eps), d0), n);
     const high = Math.max(Math.ceil(Math.min(c.resident.at!.depth, zoom) - eps), d0);
-    return { ...c, lx, ly, top, zoom, high };
+    return { ...c, lx, ly, bottom, top, zoom, high };
   }
+}
+
+/** Distinct plates a cell can blend. Bilinear interpolation stays between its lattice extrema.
+ * Ancestor fallback can repeat a slot only in adjacent links. */
+export function contributingSlots(c: DrawCell): number[] {
+  const slots: number[] = [];
+  for (let i = 0; i <= c.top - c.bottom && i < c.chain.length; i++) {
+    const slot = c.chain[i].slot;
+    if (slot >= 0 && slot !== c.chain[i - 1]?.slot) slots.push(slot);
+  }
+  return slots;
 }

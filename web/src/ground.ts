@@ -7,8 +7,9 @@
 // it, the page of the coarsest tiles. Each draw reads the page built for its own rectangle. The tiles that came go to the
 // GPU one at a time (`upload`), and a tile is had (`has`) once it is there. The page keeps no copy of a tile: after a lost
 // context the card's are empty, and it asks for them again (`lost`).
+import { GroundDelivery } from './ground-delivery';
 import { Gpu } from './gpu';
-import { timed } from './cost';
+import { spend, timed } from './cost';
 import { fitting, oldestUnpinned, pinKeys } from './ground-keep';
 import { NavTiles } from './ground-nav';
 import { Pages } from './ground-page';
@@ -23,6 +24,9 @@ import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS,
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
 
+/** Share given to a new tile in the worker cost for its depth. */
+const TILE_SAMPLE = 0.2;
+
 /** The rectangle that holds the squares `a` and `b` (`a` null: `b`). */
 function unite(a: Squares | null, b: Squares): Squares { return a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b; }
 export class GroundTiles {
@@ -35,6 +39,8 @@ export class GroundTiles {
   /** The tiles asked for and not kept (or kept stale), in order; those being made. */
   private queue: PlateAt[] = [];
   private making = new Set<number>();
+  private tileCosts = new Map<number, number>();
+  readonly delivery = new GroundDelivery();
   /** The demands made so far, the keys of the tiles the last demand pinned and the tiles it named (`want`). */
   private views = 0;
   private pinned = new Set<number>();
@@ -76,7 +82,12 @@ export class GroundTiles {
     this.workers = startWorkers(this.url, wasm, ground, {
       error,
       ready: rock => { if (rock) { this.rock = rock; this.rockVersion++; } this.changed(null); this.next(); },
-      tile: m => { if (m.nav) { this.nav.took(m.x, m.y, m.data); this.next(); } else timed('tiles', () => this.took(m.depth, m.x, m.y, m.data, m.gen)); },
+      tile: m => {
+        if (m.nav) { this.nav.took(m.x, m.y, m.data); this.next(); return; }
+        const last = this.tileCosts.get(m.depth) ?? m.ms;
+        if (m.ms > 0) this.tileCosts.set(m.depth, last + TILE_SAMPLE * (m.ms - last));
+        timed('tiles', () => this.took(m.depth, m.x, m.y, m.data, m.gen));
+      },
       rebuilt: (first, gen) => this.madeAgain(first, gen),
     });
     this.builds = new TileBuilds(this.workers, version, () => this.previewed);
@@ -112,7 +123,7 @@ export class GroundTiles {
       const x1 = Math.min(Math.ceil((k.x + 1) * s), this.map.w), y1 = Math.min(Math.ceil((k.y + 1) * s), this.map.h);
       let changed = false;
       for (let y = y0; y < y1 && !changed; y++) for (let x = x0; x < x1 && !changed; x++) changed = squares[y * this.map.w + x] === 1;
-      if (changed) { this.stale.add(key); under = unite(under, [x0, y0, x1, y1]); continue; }
+      if (changed) { this.delivery.evicted(key); this.stale.add(key); under = unite(under, [x0, y0, x1, y1]); continue; }
       // A tile over no square the build changed holds the ground of this build too: it is of its version, so the
       // preview of the next edits (of what moved since the version shown) is drawn over it.
       k.gen = gen;
@@ -129,10 +140,14 @@ export class GroundTiles {
    * let go); the workers make those not kept, or kept stale, in this order. */
   want(keys: PlateAt[]): void {
     this.demanded = fitting(this.meta, this.map, keys);
+    this.delivery.want(this.demanded, p => this.made(p), key => this.making.has(key) || this.kept.has(key));
     this.pinned = pinKeys(this.meta, this.kept, this.demanded, ++this.views);
     this.queue = this.demanded.filter(q => !this.made(q));
     this.next();
   }
+
+  /** Mean worker time for a tile at this depth, ms. */
+  tileCost(p: PlateAt): number { return this.tileCosts.get(p.depth) ?? this.tileCosts.get(p.depth - 1) ?? this.tileCosts.get(p.depth + 1) ?? 1; }
 
   /** Whether the tile `p` is kept and not stale: made, whether or not it is on the GPU yet (the workers make a tile once). */
   private made(p: PlateAt): boolean { return this.kept.has(keyOf(p.depth, p.x, p.y)) && !this.stale.has(keyOf(p.depth, p.x, p.y)); }
@@ -199,7 +214,11 @@ export class GroundTiles {
         continue;
       }
       const [t] = this.queue.splice(k, 1);
-      this.making.add(keyOf(t.depth, t.x, t.y));
+      const requestKey = keyOf(t.depth, t.x, t.y);
+      this.making.add(requestKey);
+      spend('ground worker', 1);
+      const requested = this.delivery.since(requestKey);
+      if (requested !== undefined) spend('ground request worker ms', performance.now() - requested);
       w.busy = true;
       w.worker.postMessage({ cmd: 'tile', depth: t.depth, x: t.x, y: t.y, gen: this.builds.gen });
     }
@@ -211,6 +230,7 @@ export class GroundTiles {
   /** After a lost context the card's tiles are empty: forget them and ask for those last wanted again. */
   lost(): void {
     this.kept.clear();
+    this.delivery.clear();
     this.layout++;
     this.reader.changed();
     this.stale.clear();
@@ -229,7 +249,14 @@ export class GroundTiles {
     let layer = had ? had.layer : this.free.pop();
     if (layer === undefined) {
       const old = this.oldest();
-      if (old) { this.kept.delete(keyOf(old.depth, old.x, old.y)); this.stale.delete(keyOf(old.depth, old.x, old.y)); this.uploads.release(old.layer); layer = old.layer; }
+      if (old) {
+        const oldKey = keyOf(old.depth, old.x, old.y);
+        this.delivery.evicted(oldKey);
+        this.kept.delete(oldKey);
+        this.stale.delete(oldKey);
+        this.uploads.release(old.layer);
+        layer = old.layer;
+      }
     }
     if (layer !== undefined) {
       const version = this.builds.versionAt(gen);
@@ -291,7 +318,23 @@ export class GroundTiles {
   }
 
   /** Send a tile whole. The bytes sent (0: nothing to send). */
-  upload(gpu: Gpu, layer?: number): number { return this.uploads.sendTile(gpu, layer); }
+  upload(gpu: Gpu, layer?: number): number {
+    return this.uploads.sendTile(gpu, layer, (depth, x, y) => this.delivery.uploaded(keyOf(depth, x, y)));
+  }
+
+  /** The debug sampler asks for the oldest dependency holding up the pending view. */
+  blocker(tiles: PlateAt[], now: number) {
+    let oldest = Infinity, reason = '', tile: PlateAt | null = null;
+    for (const t of tiles) {
+      if (this.has(t)) continue;
+      const key = keyOf(t.depth, t.x, t.y), since = this.delivery.since(key) ?? now;
+      if (since >= oldest) continue;
+      oldest = since;
+      tile = t;
+      reason = this.made(t) ? 'upload' : this.making.has(key) ? 'worker' : this.delivery.since(key) !== undefined ? 'queued' : 'capacity';
+    }
+    return tile && { depth: tile.depth, x: tile.x, y: tile.y, reason, age_ms: Math.round(now - oldest) };
+  }
 
   /** The textures the land program reads (land.wgsl) for `page`, made on `gpu` and the page and numbers sent as they change. */
   textures(gpu: Gpu, page: Page): TileTextures { return this.uploads.textures(gpu, page); }

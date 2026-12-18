@@ -139,7 +139,7 @@ export const god = new God({
 god.listen($<HTMLCanvasElement>('cv'));
 /** The effects of the god tools over the map, in one canvas and one GPU made when the first shows: the brush's fire, the
  * waves (and the map shaken as they break and as meteors land, `God.shake`), the meteor shower and the storm. */
-export const brushes = new BrushOverlay($('cv'), seaMask);
+export const brushes = new BrushOverlay($('cv'), seaMask, () => map.redraw());
 const mapBox = $('map');
 /** The flash of a blast over the map (the Jolt's, jolt.ts). */
 const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));

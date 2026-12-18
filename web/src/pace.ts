@@ -44,6 +44,9 @@ export class BeatPace {
   /** Whether the card is too slow for it to beat (the slowest rate takes too much of its step). */
   stopped(now: number): boolean { return now < this.stopUntil; }
 
+  /** Revisit a throttled beat on the shared scheduler even if no other layer is moving. */
+  resumeIn(now: number): number { return this.stopped(now) ? this.stopUntil - now : Infinity; }
+
   /** Take the time `ms` a beat took the GPU at time `now` (performance.now, ms). */
   time(ms: number, now: number): void {
     this.timed.push(ms);
@@ -61,8 +64,12 @@ export class BeatPace {
   }
 }
 
-/** The pace of the water's light. */
-export class WaterPace extends BeatPace { constructor() { super(WATER_FPS); } }
+/** At distant scales the smaller visible motion needs no more than twelve beats a second. */
+const WATER_DISTANT_M_PER_PX = 100;
+export class WaterPace extends BeatPace {
+  constructor() { super(WATER_FPS); }
+  fpsAt(metresPerPx: number): number { return Math.min(this.fps(), metresPerPx >= WATER_DISTANT_M_PER_PX ? 12 : 24); }
+}
 
 /** The pace of the live layer's frames, one for all its layers. */
 export class LivePace extends BeatPace { constructor() { super(LIVE_FPS); } }

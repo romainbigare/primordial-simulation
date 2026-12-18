@@ -495,7 +495,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    depth under that grown by the zoom out that shows it one level soft, and the depth the scale settles at under the screen it goes to; a zoom out faster than an octave a second passes through its levels and asks only for the
    level it settles at, its parent and the coarser depths. A plate wanted ranks by the levels the screen lacks at its place (the depth shown less the depth of the source of its parent, `sourceOf`; the softest place first; every plate under the screen has it, so a place with a gap above it is filled from the gap down), then by its depth (the coarser first, so each level is
    drawn over the whole place before the next), then by its distance from where the camera is going. A plate not wanted has no rank, and the store gives it up first. The coarsest depths (the base) are never given up.
-   The ground's demand follows the same order (`plate-queue.ts` `groundWanted`): the tiles under the view, the tiles of the plates wanted in order of rank, and last the tiles of the view one level each way (one level coarser under the screen grown one octave, one level finer under the screen shrunk one octave: what a zoom of an octave shows), which take the worker's idle time only.
+   Ground requests (`plate-queue.ts` `groundWanted`) start with the live view. Dependencies of the pending mirror come next. Within each group a missing tile gains priority from the visible area of each plate it helps, divided by the number of missing inputs and the estimated worker time at that depth. Keep each plate's inputs together when pinning. Only the adjacent depth in the direction of zoom can use spare capacity. `GroundDelivery` adjusts that speculative share according to how often a prefetched tile reaches a contributing plate before replacement. The debug sampler reports the oldest missing dependency, its stage and how many plates are ready to draw.
 2. **The screen is composed from resident plates only** (`plate-compose.ts`). Each cell holds its plate or the nearest
    resident ancestor, so no pixel is without a plate (`cover()` counts uncovered pixels). One instanced draw lays down
    colour, with a second colour draw during a fade. Once the live layers have prepared their draws, a single depth pass
@@ -541,13 +541,11 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 4. **One screen and one supporting job can be in flight** (`map-frame.ts`). The frame polls their fences without
    waiting. Camera and world updates while the screen is busy leave it dirty. The next draw reads the latest state.
    A pending draw keeps the frame loop alive even when the gesture has ended. The limit applies to drawing only.
-   The simulation still completes every step.
+   The simulation still completes every step. A queue change alone leaves the picture intact. Overlay updates follow the last submitted camera, including its temporary shake. A poll alone leaves the 2D canvas intact.
 
    **One budget sizes supporting jobs** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate: the cells of the tree-tile blocks it still waits for decided first (each counts as the pixels it costs, `cellPx`; a plate's decision is as many jobs as its cells ask), then its rows, in one job,
    the light of moving water, a ground tile (a job of its own size), a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
-   with the fences looked at once a frame, and a submit makes the one fence a job is seen by. A job holds what its target time (10 ms at rest, falling toward 4 ms as the camera's speed grows: `CameraMotion.pace`, the same reading as the look ahead) allows at a fixed
-   cost for a unit of its work (pixels, cells, bytes: measured on a phone), times a share of it that starts whole: a job that took over twice its target (the card's
-   fence time less a frame's period, or the page thread's time for making it where that was longer) halves the share of its work, and each job in time brings it back. A step
+   with the fences looked at once a frame, and a submit makes the one fence a job is seen by. A job holds what its target time (10 ms at rest, falling toward 4 ms as the camera's speed grows: `CameraMotion.pace`, the same reading as the look ahead) allows. The initial costs are per pixel, cell or byte. Where timer queries work, samples refine the fixed and per-unit costs separately for each kind of job. The scheduler measures pressure as the larger of CPU submission time and observed fence latency less one 60 Hz interval. Pressure over twice the target halves the share of that work. Timely jobs bring it back gradually. A step
    of the page's thread is timed exactly: it runs until the time spent this frame reaches the same target.
    `docs/costs.md` has the rules and numbers.
 5. **Work of the page's thread is made in steps** (`month-stage.ts` `Stage`): a month of the live world, and the layout of the signs (10.9), aside, and published whole. The cover's kinds, their
@@ -773,12 +771,12 @@ pixel, `web/src/land.ts`): the picture is the style's own (its ripples, the wind
 drifting along the wind at the speed of its waves, two copies blended so the pattern changes as it slides; and on a
 channel the rolls of a reach, each fading out where a pixel is too big to show it. The map draws the surface at the real time it is
 drawn at (`lib/motion.wgsl`, `lib/running.wgsl`) and writes beside each plate that holds moving water, in two layers of the plates' water arrays, the share of each
-pixel that is moving water and a few bytes that say which surface it is (a plate with none writes them to the sink, two layers nothing reads, so the live map has one way of being drawn, into four targets (the colour, the two of the water, the snow), and one pipeline). At each beat of the page's one real-time timer
+pixel that is moving water and a few bytes that say which surface it is. Dry plates leave the two motion outputs unbound. At each beat of the page's one real-time timer
 (`web/src/ticks.ts`; the live layer beats on it too, 10.9) the light pass `still.wgsl` (`web/src/beat.ts`) takes the surface's
 light the plate was drawn at away and puts its light now in its place, over those pixels alone, by the share of the
 water's light that shows through the plant cover drawn over it (the cover blends its alpha into the first target too: a
-shadow darkens the change, a crown hides it); the plate is not drawn again. The light is drawn into a layer of the plates' colour array of its own (`PlateArrays.takeLit`), which the screen shows in place of the plate. Both read the same function of the same bytes, so a plate drawn at a time and the plate moved to that time
-agree; so the pass reads the wind each plate was drawn with, never a later frame's (`land.ts` `stillBinds`). The plates in view that hold moving water are lit in one job when their light is older than a step (`beatJob`, `web/src/map-jobs.ts`): while the world plays and
+shadow darkens the change, a crown hides it); the plate is not drawn again. The light is drawn directly into a separate array of 72 layers (`PlateArrays.takeLit`), which the screen shows in place of the plate. Both read the same function of the same bytes, so a plate drawn at a time and the plate moved to that time
+agree; so the pass reads the wind each plate was drawn with, never a later frame's (`land.ts` `stillBinds`). The focus lattice supplies both blend endpoints of each cell. Composition records their area, weighted by the version's share. Each tick permits one budgeted lighting job (`beatJob`, `web/src/map-jobs.ts`). The largest eligible areas go first until a plate is four steps old, when the oldest goes first. The ceiling is 24 Hz nearby and 12 Hz from 100 m per CSS pixel. While the world plays and
 its versions fade in over each other, the water moves on at its own pace, as the live layer does. The beat stops where
 the page is hidden, no moving water is in view or the card cannot keep up (`WaterPace`, `pace.ts`). The live layer has one pace: while any layer of it moves (`LiveNeed.moves`: a body steps, a fire burns, a path pulses, a flood runs) the map is composed at every frame of it, 60 a second, stepped down to 30 and 20 where the frames come late (`LivePace`, `pace.ts`); where nothing moves it is composed when the soonest layer says it changes (`LiveNeed.nextMs`).
 
@@ -1039,7 +1037,7 @@ impact, the Fire look for what burns, `launch` (ring) when afloat, and the Jolt.
 hands the front to `launch`; the Fire tool owns its brush.
 
 What the GPU draws over the map for the tools (the brush's fire, the shower, the storm, the waves) shares one canvas and one
-GPU context (`brush-overlay.ts`; a phone allows few). A tool is one entry of `god-tools.ts`, and its stroke is the `Run` in
+GPU context (`brush-overlay.ts`). It keeps one effects submission in flight. While busy, it repositions the previous picture and coalesces updates. Cloud draws skip wet and expired blasts. Their bounds include wind, lift and the ground shadow. Late fences lower cloud resolution from half to three eighths to one quarter on each axis and reduce ray samples. Sixty timely frames recover one step. The flash and streaks stay at canvas resolution. A tool is one entry of `god-tools.ts`, and its stroke is the `Run` in
 it (`god-types.ts`): `god-run.ts` holds what each kind of `Run` does, so a new tool of a kind that exists is one entry. How
 high a meteor's waves are is the core's (`splash_height`), asked through the worker.
 

@@ -9,7 +9,7 @@ import { mirrorOf } from './map-season';
 import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
 import { type Want, groundWanted, queueFor } from './plate-queue';
-import { type Version, behind } from './map-version';
+import { behind } from './map-version';
 import { PlateCompose } from './plate-compose';
 import { type Page, across } from './ground-types';
 import { plateReads } from './plate-draw';
@@ -20,7 +20,7 @@ import { MOST_PX_PER_M } from './map-camera';
 const BASE_RANK = -1;
 
 /** The plan: the screen, the plates to draw in order (each of a version alive, drawn aside where it is of the version pending), the places of the mirror, the plates the screen composes from now (the version pending holds them and never takes their slots), and what it was made for. */
-export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; mirror: Set<number>; visibleGround: Set<number> }
+export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; mirror: Set<number>; visibleGround: Set<number>; dependencies: Map<number, PlateAt[]> }
 
 /** The screen as the map's canvas shows it: its camera, size in css px, the drawn pixels a css pixel and the copies of a
  * globe's columns. */
@@ -45,6 +45,7 @@ export function gridFor(st: MapState): void {
   st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0, st.room()) : null;
   st.store.clear(); st.layer?.tiles.clear(); st.versions.lost(); st.sharp.clear(); st.spared.clear();
   st.resetWork();
+  st.beat.clear();
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
 
@@ -70,30 +71,39 @@ function staleOf(st: MapState): PlateAt[] {
   return out;
 }
 
-/** Whether the ground the plate `p` of version `version` reads, and the ground the tiles of the trees it reads are decided over, is on the GPU (a map of a tape reads none). */
-function groundReady(st: MapState, g: Grid, p: PlateAt, version: Version | null): boolean { return !st.land || !version || plateReads(st, g, p, version.cover).ground.every(t => st.land!.tiles.has(t)); }
-
 /** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order. The plates the screen lacks are drawn in place, of the version
  * shown (the cover first); the version pending is drawn aside, a mirror of the screen (map-season.ts), whether the view moves or rests (plate-queue.ts `queueFor`). */
 export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   const { versions, store } = st, tiles = st.land?.tiles, { shown, pending } = versions;
   const room = store.size - basePlates(g).length;
   const queue: Plan['queue'] = [], into = shown ?? pending, held = new Set<number>();
+  const current = pending ?? into, dependencies = new Map<number, PlateAt[]>();
+  // The same dependency list drives readiness, dispatch, pinning and the first-use measurement.
+  function ready(p: PlateAt): boolean {
+    if (!tiles || !current) return true;
+    const key = placeKey(p);
+    let ground = dependencies.get(key);
+    if (!ground) {
+      const reads = plateReads(st, g, p, current.cover).ground;
+      ground = [...new Map(reads.map(t => [placeKey(t), t])).values()];
+      dependencies.set(key, ground);
+    }
+    return ground.every(t => tiles.has(t));
+  }
   if (into) {
     const mirror = pending && shown ? mirrorOf(g, st.sharp.field) : null;
     mirror?.forEach(at => held.add(placeKey(at)));
-    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready: p => groundReady(st, g, p, pending ?? into), stale: staleOf(st), room, mirror });
+    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready, stale: staleOf(st), room, mirror });
     for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (aside ? pending! : into).id, aside });
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
-  const current = pending ?? into;
   const visibleGround = new Set<number>();
   tiles?.want(groundWanted(g, sc, queue, w => {
-    const ground = current ? plateReads(st, g, w.at, current.cover).ground : [];
+    const ground = dependencies.get(placeKey(w.at)) ?? [];
     if (held.has(placeKey(w.at)) || plateInView(g, sc, w.at)) for (const t of ground) visibleGround.add(placeKey(t));
     return ground;
-  }));
-  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, mirror: held, visibleGround };
+  }, t => tiles.has(t), t => tiles.tileCost(t), p => held.has(placeKey(p)), extra => tiles.delivery.predict(extra)));
+  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, mirror: held, visibleGround, dependencies };
 }
 
 /** The page of the ground the live layers over the screen read through (`Land.screen`): at the depth the plates shown read, under the

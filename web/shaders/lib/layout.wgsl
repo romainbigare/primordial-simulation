@@ -23,6 +23,12 @@ const FULL_SHARE = 0.45;
 const SURFACE_M = 1.8;
 // The core's `GRAVITY`.
 const GRAVITY = 9.81;
+// Cloud clock rate in a near view (lib/shower.wgsl).
+const CLOUD_NEAR_RATE = 2.5;
+// A meteor cloud lasts this many seconds (lib/shower.wgsl).
+const CLOUD_S = 40.0;
+// View height in crater radii at which the meteor cloud is seen from afar (lib/shower.wgsl).
+const NEAR_RADII = 10.0;
 // The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`).
 const ROLL_LONGEST_M = 64.0;
 // How many half widths of a channel's widest bed (its law's, flared at its mouth and varied along it) its marks on the ground reach at most from its line: its riparian strip and damp margin, its stones and banks (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`).

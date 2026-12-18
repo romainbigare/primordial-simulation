@@ -91,7 +91,7 @@ export function choose(g: Grid, sc: Screen, slotOf: (p: PlateAt) => number | nul
 
 /** The part of the screen a cell takes, css px (west, north, east, south), cut to the map and the screen; empty where
  * it lies outside. */
-export function cellRect(g: Grid, sc: Screen, cell: Cell): Squares {
+export function cellRect(g: Grid, sc: Screen, cell: Pick<Cell, 'at' | 'copy'>): Squares {
   const side = squaresOf(g.meta, g.map, cell.at.depth), s = sc.cam.s;
   const x0 = sc.copies[cell.copy] + Math.min(Math.max(cell.at.x * side, 0), g.map.w) * s;
   const x1 = sc.copies[cell.copy] + Math.min((cell.at.x + 1) * side, g.map.w) * s;

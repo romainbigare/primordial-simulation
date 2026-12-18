@@ -21,8 +21,38 @@ const OVERRUN = 2;
 const SHARE_LEAST = 1 / 64;
 /** Each job of a work that is not an overrun brings its share back by this much, up to the whole. */
 const RECOVER = 1.25;
-/** The period of a frame before any was seen, ms. */
-const FRAME_FIRST_MS = 1000 / 60;
+/** A missed active frame caps supporting work for the next few frames, without compounding a job overrun. */
+const LATE_FRAME_SHARE = 0.5;
+/** The frame deadline and normal fence polling allowance, ms. */
+export const RENDER_FRAME_MS = 1000 / 60;
+/** At most four times the initial throughput, even on a very fast sample. */
+const RATE_LIMIT = 4;
+/** Weight of the latest hardware sample in the cost fit. */
+const WEIGHT = 0.125;
+
+/** Estimate fixed overhead and cost per unit by exponentially weighted least squares. */
+class PassCost {
+  private size = 0;
+  private time = 0;
+  private variance = 0;
+  private covariance = 0;
+  fixed = 0;
+  constructor(readonly initial: number, public rate = initial) {}
+
+  record(units: number, ms: number): void {
+    if (!(units > 0 && ms > 0 && Number.isFinite(ms))) return;
+    if (!this.size) { this.size = units; this.time = ms; return; }
+    const dx = units - this.size, dy = ms - this.time;
+    this.size += WEIGHT * dx;
+    this.time += WEIGHT * dy;
+    this.variance = (1 - WEIGHT) * (this.variance + WEIGHT * dx * dx);
+    this.covariance = (1 - WEIGHT) * (this.covariance + WEIGHT * dx * dy);
+    const slope = this.variance > (this.size * WEIGHT) ** 2 ? this.covariance / this.variance : this.time / this.size;
+    const rate = slope > 0 ? Math.min(slope, this.time / this.size) : this.time / this.size;
+    this.rate = Math.max(this.initial / RATE_LIMIT, Math.min(this.initial * RATE_LIMIT, rate));
+    this.fixed = Math.max(0, Math.min(TARGET_MOVING_MS / 2, this.time - this.rate * this.size));
+  }
+}
 
 /** A job sent: its work, what it holds, its target time (ms), and the ms the page's thread took to make it (set once it is sent). */
 export interface Sent { work: Work; units: number; target: number; thread: number }
@@ -30,13 +60,23 @@ export interface Sent { work: Work; units: number; target: number; thread: numbe
 export class JobBudget {
   /** The share of the estimated cost each work holds to (1: the card does what is thought; less after an overrun). */
   private readonly share = new Map<Work, number>();
-  private period = FRAME_FIRST_MS;
+  private costs = new Map<Work, PassCost>();
   private lastFrame = 0;
+  private frameShare = 1;
 
-  /** A frame of the page begins at `now`, ms: the gap since the last is the period of a frame (a fence is looked at once a frame, so a job's fence takes one more than the card did). */
-  frame(now: number): void {
-    if (this.lastFrame > 0 && now > this.lastFrame) this.period = now - this.lastFrame;
+  /** A long gap only misses a deadline if work was outstanding. Idle time never stretches the budget. */
+  frame(now: number, active = true): boolean {
+    const late = active && this.lastFrame > 0 && now - this.lastFrame > RENDER_FRAME_MS * 1.5;
+    if (active) this.frameShare = late ? LATE_FRAME_SHARE : Math.min(1, this.frameShare * RECOVER);
     this.lastFrame = now;
+    return late;
+  }
+
+  /** Only hardware samples enter the fit. A late fence also includes queueing and polling delays. */
+  measured(s: Sent, ms: number): void {
+    let cost = this.costs.get(s.work);
+    if (!cost) this.costs.set(s.work, cost = new PassCost(COST_MS[s.work]));
+    cost.record(s.units, ms);
   }
 
   /** The time a job or a step of the page's thread may take, ms: the target at rest, less the way to the target while the view moves that the camera's speed has gone, `pace` (0 at rest to 1: camera-motion.ts `pace`; the one source of the targets). */
@@ -44,7 +84,8 @@ export class JobBudget {
 
   /** The units the next job of `work` holds at most at `pace`: its target time at the estimated cost and the share held, and at least the floor. */
   units(work: Work, pace: number): number {
-    return Math.max(this.targetMs(pace) * this.shareOf(work) / COST_MS[work], FLOOR[work]);
+    const fit = this.costs.get(work);
+    return Math.max((this.targetMs(pace) - (fit?.fixed ?? 0)) * Math.min(this.frameShare, this.shareOf(work)) / (fit?.rate ?? COST_MS[work]), FLOOR[work]);
   }
 
   private shareOf(work: Work): number { return this.share.get(work) ?? 1; }
@@ -52,23 +93,29 @@ export class JobBudget {
   /** A job of `units` was sent. */
   sent(work: Work, units: number, pace: number): Sent { return { work, units, target: this.targetMs(pace), thread: 0 }; }
 
-  /** The job `s` was seen landed, its fence `fenceMs` after its sending: its time is the card's (the fence's less a frame's period) or the page thread's where that was longer. A job over `OVERRUN` targets halves the share its work holds, one in time raises it. */
-  landed(s: Sent, fenceMs: number): void {
-    const took = Math.max(fenceMs - this.period, s.thread), share = this.shareOf(s.work);
+  /** Budget pressure in ms. Allow one normal polling interval, even when the first poll itself was late. */
+  landed(s: Sent, fenceMs: number): number {
+    const took = Math.max(fenceMs - RENDER_FRAME_MS, s.thread), share = this.shareOf(s.work);
     this.share.set(s.work, took > OVERRUN * s.target ? Math.max(share / 2, SHARE_LEAST) : Math.min(share * RECOVER, 1));
+    return took;
   }
 
   /** The pixels of a plate's job that a cell of its marks decided costs: the one cost table's ratio, so a job holds the decision of a plate and its rows within one target. */
   cellPx(): number { return COST_MS.decide / COST_MS.plate; }
 
   /** Milliseconds a megapixel of plates is thought to take. */
-  msPerMp(): number { return (COST_MS.plate * 1e6) / this.shareOf('plate'); }
+  msPerMp(): number { return this.screenMs(1e6); }
 
   /** Milliseconds `px` pixels of plates are thought to take. */
-  screenMs(px: number): number { return (COST_MS.plate * px) / this.shareOf('plate'); }
+  screenMs(px: number): number { const fit = this.costs.get('plate');
+    return (fit?.fixed ?? 0) + (fit?.rate ?? COST_MS.plate) * px / this.shareOf('plate'); }
 }
 
-/** The items of `items` a job of `limit` units holds, the one lit longest ago first (`age`: when it was last drawn, smaller is older), each taking `each` units; the first always, so a job is never empty. */
-export function oldestWithin<T>(items: T[], age: (item: T) => number, each: number, limit: number): T[] {
-  return [...items].sort((a, b) => age(a) - age(b)).slice(0, Math.max(1, Math.floor(limit / each)));
+/** Water slots by projected area, with old slots first once they reach the age limit. */
+export function waterWithin(items: number[], age: (slot: number) => number, impact: (slot: number) => number, now: number, maxAge: number, each: number, limit: number): number[] {
+  return [...items].sort((a, b) => {
+    const overdueA = now - age(a) >= maxAge, overdueB = now - age(b) >= maxAge;
+    if (overdueA !== overdueB) return overdueA ? -1 : 1;
+    return overdueA ? age(a) - age(b) : (impact(b) - impact(a)) || age(a) - age(b);
+  }).slice(0, Math.max(1, Math.floor(limit / each)));
 }

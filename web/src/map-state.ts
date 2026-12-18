@@ -73,6 +73,9 @@ export class MapState {
 
   // ---- the camera (map-camera.ts)
   cam: Camera = { s: 1, ox: 0, oy: 0 };
+  /** Camera of the most recently submitted map picture. */
+  submittedView: Camera | null = null;
+  overlayDirty = true;
   /** The pointers' gesture, which sets the camera once a frame (`draw`). */
   gesture!: Gesture;
   fitted = true;
@@ -176,10 +179,13 @@ export class MapState {
   invalidate(): void { this.dirty = true; this.redraw(); }
 
   /** Run a frame (`MapView.frame`) at the next animation frame. */
-  redraw(): void { if (!this.raf) this.raf = schedule.next(() => { this.raf = 0; this.drawFrame(); }); }
+  redraw(): void { this.overlayDirty = true; this.scheduleFrame(); }
+  scheduleFrame(): void { if (!this.raf) this.raf = schedule.next(() => { this.raf = 0; this.drawFrame(); }); }
 
   /** Drop work for the old grid. Its fences still occupy their slots until the GPU reaches them. */
   resetWork(contextLost = false): void {
+    this.submittedView = null;
+    this.overlayDirty = true;
     if (contextLost) {
       this.job = null;
       this.screenFence = null;

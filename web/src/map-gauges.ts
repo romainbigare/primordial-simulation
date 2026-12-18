@@ -4,6 +4,7 @@ import { pace } from './map-camera';
 import { screenCover } from './map-compose';
 import { screenOf } from './map-plan';
 import type { MapState } from './map-state';
+import { placeKey } from './plate-store';
 import { levelsAt } from './plate-grid';
 
 const MB = 2 ** 20;
@@ -15,8 +16,12 @@ export function gaugesOf(st: MapState, unsettled: string[]): PlateGauges | null 
   const { uncoveredPx, softPx } = screenCover(st, g, screenOf(st, g)), { held } = st.store.counts(), queue = { rank: 0, asset: 0 };
   let waitingForGround = 0;
   for (const w of st.plan?.queue ?? []) { queue[w.why]++; if (!w.held && !w.ready) waitingForGround++; }
+  const plan = st.plan;
+  const blockers = st.versions.pending && plan ? plan.queue.filter(w => !w.held && (plan.mirror.has(placeKey(w.at)) || !st.versions.shown)) : [];
+  const missing = blockers.flatMap(w => plan!.dependencies.get(placeKey(w.at)) ?? []);
+  const blocked = { plates: blockers.length, ready: blockers.filter(w => w.ready).length, oldest: st.land?.tiles.blocker(missing, performance.now()) ?? null };
   return {
-    uncoveredPx, softPx, settled: unsettled.length === 0, unsettled, slicePx: st.budget.units('plate', pace(st)), queue, waitingForGround, held, lit: st.arrays?.litCount() ?? 0, cut: levelsAt(g, st.cam.s * st.drawnDpr()).cut, stolen: st.arrays?.stolen() ?? { trees: 0, water: 0, inUse: { trees: 0, water: 0 } },
+    blocked, uncoveredPx, softPx, settled: unsettled.length === 0, unsettled, slicePx: st.budget.units('plate', pace(st)), queue, waitingForGround, held, lit: st.arrays?.litCount() ?? 0, cut: levelsAt(g, st.cam.s * st.drawnDpr()).cut, stolen: st.arrays?.stolen() ?? { trees: 0, water: 0, inUse: { trees: 0, water: 0 } },
     msPerMp: st.budget.msPerMp(), versions: st.versions.alive().length, fades: st.versions.fading() ? 1 : 0, memoryMb: st.gpu.memory().map(([label, bytes]) => [label, bytes / MB]),
   };
 }

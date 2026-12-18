@@ -15,7 +15,7 @@ import type { Squares } from './plate-grid';
  * still: the water moves as the live layer does, never by plates that fade in over each other. */
 export function waterLive(st: MapState): boolean {
   const v = viewOf(st), land = st.land;
-  return !document.hidden && !!land && st.look.mode === 'earth' && !st.beat.pace.stopped(performance.now()) && !between.isHeld()
+  return !document.hidden && st.beat.visible.size > 0 && !!land && st.look.mode === 'earth' && !st.beat.pace.stopped(performance.now()) && !between.isHeld()
     && land.watered(v.x, v.y, v.w, v.h, st.cellM / (v.s * st.drawnDpr()));
 }
 
@@ -81,7 +81,7 @@ export function betweenSoon(st: MapState): void {
   const step = st.layer?.moving?.() ?? null;
   const caught = st.versions.pending ? Infinity : st.catchup.wait(now, screenMs(st));
   const drawn = Math.min(caught === Infinity ? Infinity : caught + 1, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
-  const wait = Math.min(drawn, st.ticks.wait(now));
+  const wait = Math.min(drawn, st.ticks.wait(now), st.beat.pace.resumeIn(now));
   if (wait === Infinity) return;
   st.soonTimer = schedule.after(wait, () => {
     st.ticks.run(performance.now());

@@ -136,11 +136,10 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   return true;
 }
 
-/** The targets the plate's ground is drawn into: its colour layer (its alpha the far field's crowns' share, lib/season.wgsl: cleared to none), and beside it the water's numbers where it has moving water (the sink's two
- * layers, which nothing reads, where it has none) and its layer of the snow array (cleared to no snow ever). */
+/** The targets the plate's ground is drawn into: its colour layer (its alpha the far field's crowns' share, lib/season.wgsl: cleared to none), and beside it the water's numbers where it has moving water (discarded where it has none) and its layer of the snow array (cleared to no snow ever). */
 function mapTarget(st: PlateState, d: PlateDrawing, clip: number[]) {
   const { arrays } = st, layer = (t: typeof arrays.colour, at: number): Target => ({ of: t, layer: at });
-  const water = d.water === null ? arrays.sink : [layer(arrays.motionA, d.water), layer(arrays.motionB, d.water)];
+  const water = d.water === null ? [null, null] : [layer(arrays.motionA, d.water), layer(arrays.motionB, d.water)];
   return { into: layer(arrays.colour, d.slot), clear: [...openSea(), 0], clip, data: [...water, layer(arrays.snow, d.slot)], copies: d.copies };
 }
 

@@ -142,14 +142,19 @@ test('a pinch in never gives up a plate of less rank than the one it draws, and 
   assert.ok(final.filter(w => w.why === 'rank').slice(0, 20).every(w => w.held), 'the plates of least rank are held');
 });
 
-test('the ground is asked in the order: the tiles of the view, those of the plates in the order of the queue, and last those of the view one level coarser and one finer', () => {
-  const queue = P.wants(g, sc, () => false, ready, [], ROOM), marksM = 20, out = P.groundWanted(g, sc, queue, w => P.groundUnder(g, w.at, marksM)).map(key);
-  assert.equal(new Set(out).size, out.length, 'each tile once');
-  const under = (ats, m) => ats.flatMap(at => P.groundUnder(g, at, m)).map(key), uniq = ks => [...new Set(ks)];
-  const view = uniq(under(P.cellsInView(g, sc, lv.fine), 0)), plates = uniq(under(queue.map(w => w.at), marksM)).filter(k => !view.includes(k));
-  assert.deepEqual(out.slice(0, view.length), view, 'the view first');
-  assert.deepEqual(out.slice(view.length, view.length + plates.length), plates, 'then the plates, in order');
-  const known = new Set([...view, ...plates]), ring = uniq([...under(P.cellsInView(g, P.grownScreen(g, sc, 1), lv.fine - 1), 0), ...under(P.cellsInView(g, P.grownScreen(g, sc, -1), lv.fine + 1), 0)]).filter(k => !known.has(k));
-  assert.ok(ring.length > 0, 'a zoom needs tiles that nothing asked');
-  assert.deepEqual(out.slice(view.length + plates.length), ring, 'the tiles of a zoom out and a zoom in come last, the coarser first');
+test('ground keeps live needs first and ranks shared version blockers ahead of other work', () => {
+  const view = P.cellsInView(g, sc, lv.fine).flatMap(at => P.groundUnder(g, at, 0));
+  const used = new Set(view.map(key));
+  const tiles = [];
+  for (let y = 0; y < 32 && tiles.length < 3; y++) for (let x = 0; x < 32 && tiles.length < 3; x++) {
+    const t = { depth: lv.fine, x, y }; if (!used.has(key(t))) tiles.push(t);
+  }
+  assert.equal(tiles.length, 3);
+  const plates = [0, 1, 2].map(x => ({ at: { depth: lv.fine, x, y: 0 } }));
+  const deps = [[tiles[0], tiles[1]], [tiles[1]], [tiles[2]]];
+  const result = P.groundWanted(g, sc, plates, w => deps[plates.indexOf(w)], () => false, () => 1, p => p.x === 1);
+  const ordered = result.map(key), first = [...new Set(view.map(key))];
+  assert.deepEqual(ordered.slice(0, first.length), first);
+  assert.ok(ordered.indexOf(key(tiles[1])) < ordered.indexOf(key(tiles[0])));
+  assert.ok(ordered.indexOf(key(tiles[1])) < ordered.indexOf(key(tiles[2])));
 });

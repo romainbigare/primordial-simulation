@@ -21,6 +21,11 @@ function run(focus, slotOf, frames, from = 0, screen = sc) {
 const rest = (focus, slotOf, from = 0, screen = sc) => run(focus, slotOf, 400, from, screen).pop();
 const cellsAt = f => new Map(f.cells.map(c => [`${c.at.x},${c.at.y}`, c]));
 
+test('independent focus fields never share a GPU upload stamp', () => {
+  const first = run(new P.Focus(), sharp, 1)[0], second = run(new P.Focus(), half, 1)[0];
+  assert.notEqual(first.lattice.stamp, second.lattice.stamp);
+});
+
 test('the level is continuous over every border of the cells and at every corner', () => {
   const focus = new P.Focus(), f = rest(focus, half), at = cellsAt(f);
   let pairs = 0;
@@ -199,5 +204,22 @@ test('the field reads only what is drawn: places off the screen that hold nothin
     const slotOf = p => (kept.has(key(p)) ? key(p) + 1 : null), f = rest(new P.Focus(), slotOf, 0, view);
     assert.ok(f.cells.every(c => c.top === depth), `${mpp} m/px: every cell reads the depth shown`);
     assert.ok(Array.from(f.lattice.levels).every(v => v === depth), `${mpp} m/px: every corner is at the depth shown`);
+  }
+});
+
+test('contributing slots cover both blend endpoints without unused fallbacks or duplicate ancestors', () => {
+  const focus = new P.Focus();
+  for (const f of [...run(focus, half, 4), ...run(focus, sharp, 6, 4 * FRAME)]) {
+    for (const c of P.drawCells(g, f, sharp)) {
+      const slots = P.contributingSlots(c);
+      let low = Infinity, high = -Infinity;
+      for (let y = 0; y <= SUB; y++) for (let x = 0; x <= SUB; x++) {
+        const level = P.levelAt(f, c, x / SUB, y / SUB);
+        low = Math.min(low, level); high = Math.max(high, level);
+      }
+      const expected = c.chain.filter((_, i) => c.top - i >= Math.floor(low) && c.top - i <= Math.ceil(high));
+      assert.deepEqual(slots, [...new Set(expected.map(link => link.slot))]);
+      assert.deepEqual(P.contributingSlots({ ...c, chain: c.chain.map(() => ({ slot: 3 })) }), [3]);
+    }
   }
 });

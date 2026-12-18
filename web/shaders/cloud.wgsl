@@ -14,23 +14,53 @@ const SHADOW_DARK = 0.5;
 // the cloud from below for e^-(t / `UNDER_LIT_S`), s.
 const CLOUD_JITTER_STREAM = 9175; const BALL_COOL_S = 0.8; const SOOT_S = 1.6; const UNDER_LIT_S = 4.0;
 
-@fragment fn fs(v: Varying) -> @location(0) vec4f {
+struct CloudVertex {
+  @builtin(position) pos: vec4f,
+  @location(0) px: vec2f,
+  @location(1) @interpolate(flat) geometry: vec4f,
+  @location(2) @interpolate(flat) extra: vec4f,
+  @location(3) @interpolate(flat) light: vec4f,
+  @location(4) @interpolate(flat) flatness: f32,
+}
+
+// Bound both the view ray and the sun ray with the same reach as their rejection tests.
+@vertex fn vs(@builtin(vertex_index) i: u32) -> CloudVertex {
+  let k = i32(pick.k.x);
+  let l = landing_of(k);
+  let b = blast_for(l.rc, l.clock, shower.frame.z, l.seed);
+  let wind = length(shower.wind.xy) * b.clock * HIGH_WIND;
+  let reach = 2.2 * b.rb + b.flare + wind;
+  let slant = LIGHT.xy / LIGHT.z * b.zt;
+  let lo = min(vec2f(-reach, -reach - MAP_VIEW.y * b.zt), vec2f(-reach) - max(slant, vec2f(0.0)));
+  let hi = max(vec2f(reach), vec2f(reach) - min(slant, vec2f(0.0)));
+  let centre = (shower.hit[k].xy - shower.corner.xy) / shower.frame.z;
+  let corner = vec2f(f32(i & 1u), f32(i >> 1u));
+  let px = centre + mix(lo, hi, corner) / shower.frame.z;
+  var v: CloudVertex;
+  v.pos = vec4f(2.0 * px.x / draw.size.x - 1.0, (1.0 - 2.0 * px.y / draw.size.y) * draw.flip, 0.0, 1.0);
+  v.px = px;
+  v.flatness = b.flat;
+  v.geometry = vec4f(b.rc, b.rb, b.zc, b.zt);
+  v.extra = vec4f(b.flare, b.clock, f32(b.oct), f32(b.seed));
+  v.light = vec4f(l.thin * (1.0 - ease(CLOUD_FADE * CLOUD_S, CLOUD_S, l.clock)), l.exposure, exp(-l.clock / BALL_COOL_S), ease(0.15, SOOT_S, l.clock));
+  return v;
+}
+
+@fragment fn fs(v: CloudVertex) -> @location(0) vec4f {
   pix_origin = shower.frame.xy;
   pix_local = shower.corner.xy + v.px * shower.frame.z;
   let e = shower.frame.z;
   let k = i32(pick.k.x);
-  let l = landing_of(k);
-  let fade = 1.0 - ease(CLOUD_FADE * CLOUD_S, CLOUD_S, l.clock);
-  let share = l.thin * fade;
-  if (l.wet || share <= 0.0) { return vec4f(0.0); }
+  let share = v.light.x;
+  if (share <= 0.0) { return vec4f(0.0); }
   let rel = pix_local - shower.hit[k].xy;
-  let b = blast_for(l.rc, l.clock, e, l.seed);
+  let b = Blast(v.geometry.x, v.geometry.y, v.geometry.z, v.geometry.w, v.extra.x, v.extra.y, i32(v.extra.z), i32(v.extra.w), v.flatness);
   let shade = blast_shadow(rel, b) * SHADOW_DARK * share;
   // The cloud: a fireball that cools, blackens with soot, and rises into a column under a billowing cap.
   let jitter = unit(vec2i(floor(pix_local / e)), CLOUD_JITTER_STREAM);
-  let hot = exp(-l.clock / BALL_COOL_S);
-  let soot = ease(0.15, SOOT_S, l.clock);
-  let under = exp(-l.clock / UNDER_LIT_S) * ease(0.5, 1.5, l.clock);
-  let cloud = blast_march(rel, b, hot, soot, under, l.exposure, jitter) * share;
+  let hot = v.light.z;
+  let soot = v.light.w;
+  let under = exp(-b.clock / UNDER_LIT_S) * ease(0.5, 1.5, b.clock);
+  let cloud = blast_march(rel, b, hot, soot, under, v.light.y, jitter) * share;
   return over(cloud, vec4f(0.0, 0.0, 0.0, shade));
 }

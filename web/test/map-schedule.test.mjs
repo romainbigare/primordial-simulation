@@ -7,7 +7,7 @@ function fixture() {
   const queue = [], commands = [];
   let peak = 0, lost = false, months = 0, uploads = 0, polls = 0;
   const gpu = {
-    tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
+    sample: (_label, run) => run(), tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
     submit() {
       const job = { commands: commands.splice(0), done: false };
       queue.push(job);
@@ -21,7 +21,7 @@ function fixture() {
     constructor(slot, at, version) { Object.assign(this, { slot, at, version }); }
   }
   const deps = {
-    TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: noop, releaseGenerations: noop,
+    cameraSubmitted: noop, TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: noop, releaseGenerations: noop,
     screenOf: st => ({ camera: st.camera }), planOld: () => false, planFor: st => st.plan,
     plateInView: (_g, _sc, at) => at.visible, squaresInView: () => true, tileSquares: () => [],
     versionWantsFrame: () => false, seasonDue: () => false, behind: () => false,
@@ -40,9 +40,9 @@ function fixture() {
     upload: (_gpu, layer) => { commands.push(['ground', layer]); uploads++; return 70_000; },
   };
   const st = {
-    gpu, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
+    gpu, beat: { pending: false }, cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
     support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
-    plan: { queue: [], mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
+    plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
       current: { id: 1 }, shown: { id: 1 }, pending: null, fade: false,
       fading() { return this.fade; },
@@ -163,4 +163,18 @@ test('failed or obsolete class reads settle every caller', async () => {
   await pending;
   assert.deepEqual(accepted, [null, null]);
   assert.deepEqual(st.asked, []);
+});
+
+test('offscreen uploads only replan, but temporary camera movement and its return both submit', () => {
+  const m = fixture();
+  m.st.land.tiles.uploadChoice = () => ({ layer: 5, visible: false });
+  const screens = () => m.queue.filter(q => q.commands[0]?.[0] === 'screen').length;
+  m.frame(); m.land(); m.frame();
+  assert.equal(screens(), 1);
+  m.st.cam.ox = 3;
+  m.land(); m.frame();
+  assert.equal(screens(), 2);
+  m.st.cam.ox = 0;
+  m.land(); m.frame();
+  assert.equal(screens(), 3);
 });

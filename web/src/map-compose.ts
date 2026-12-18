@@ -4,9 +4,9 @@ import type { HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
 import { between } from './between';
 import { openSea } from './field-window';
-import { choose, cover } from './plate-choice';
+import { areaOf, cellRect, choose, cover } from './plate-choice';
 import type { Screen } from './plate-choice';
-import { type Field, drawCells, fieldReads, levelAt } from './plate-focus';
+import { type Field, contributingSlots, drawCells, fieldReads, levelAt } from './plate-focus';
 import type { Composition } from './plate-compose';
 import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
@@ -54,14 +54,31 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
   const next = fading ? shownOf(st, g, p => freshSlot(st, g, p)) : null;
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null);
-  compose.screen(gpu, arrays.colour, arrays.snow, { ...kept, cells: arrays.litCells(kept.cells) }, sc, 1, null, season(shown.cover));
-  if (next) compose.screen(gpu, arrays.colour, arrays.snow, { ...next, cells: arrays.litCells(next.cells) }, sc, share, null, season(pending!.cover));
+  compose.screen(gpu, arrays.colour, arrays.litColour, arrays.snow, { ...kept, cells: arrays.litCells(kept.cells) }, sc, 1, null, season(shown.cover));
+  if (next) compose.screen(gpu, arrays.colour, arrays.litColour, arrays.snow, { ...next, cells: arrays.litCells(next.cells) }, sc, share, null, season(pending!.cover));
   const seen = next && share >= versions.half() ? next : kept;
   const trees = needsTrees ? compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc) : null;
   spend(BOOK.drawCalls, gpu.draws - draws);
   const best = (p: PlateAt) => store.best(p);
   st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, p => freshSlot(st, g, p), slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
+  const beforeLive = gpu.draws;
   st.live.drawPrepared(gpu, trees);
+  spend('live draws', gpu.draws - beforeLive);
+  spend('map screen pixels', Math.round(sc.w * sc.dpr) * Math.round(sc.h * sc.dpr));
+  // Record contributing slots once. The next water deadline can run without rebuilding the view and its chains.
+  const visible = st.beat.visible, delivery = st.land?.tiles.delivery;
+  visible.clear();
+  for (const view of [kept, next]) if (view) {
+    const weight = !next ? 1 : view === next ? share : 1 - share;
+    for (const c of view.cells) {
+      const area = areaOf(cellRect(g, sc, c)) * weight;
+      if (area <= 0) continue;
+      for (const slot of contributingSlots(c)) {
+        if (delivery?.reporting) delivery.displayed(store.slot(slot)!);
+        if (arrays.water(slot) !== null) visible.set(slot, (visible.get(slot) ?? 0) + area);
+      }
+    }
+  }
   st.composed++;
 }
 

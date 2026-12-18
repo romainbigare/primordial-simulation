@@ -1,5 +1,6 @@
 // Poll the two GPU slots, advance the world and plan, then submit at most one supporting job and one screen.
 // A queued screen keeps its textures until its fence lands; when it is free, new work reads the latest view.
+import { cameraSubmitted } from './map-pointer';
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import type { Screen } from './plate-choice';
@@ -30,8 +31,8 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
   const tiles = st.land?.tiles;
   if (!planOld(st.plan, sc) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
   st.planDue = false;
+  // Camera changes invalidate through the input path. Planning alone does not change any pixels.
   st.plan = planFor(st, g, sc);
-  st.dirty = true;
 }
 
 /** The plates part of a frame: land the job, begin and show versions, plan, compose, send the next job. */
@@ -39,10 +40,14 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const { versions, store } = st, now = performance.now();
   timed(BOOK.frame.look, () => gpu.tick());
   spend(BOOK.frame.behind, gpu.behind());
-  st.budget.frame(now);
+  if (st.budget.frame(now, !!(st.screenFence || st.job))) spend('frame deadline misses', 1);
   monthStep(st);
   if (gpu.lost()) return;
-  if (st.screenFence?.landed()) st.screenFence = null;
+  if (st.screenFence?.landed()) {
+    spend('fence map screen ms', st.screenFence.ms());
+    spend('fence map screen n', 1);
+    st.screenFence = null;
+  }
   landJob(st);
   refresh(st);
   const sc = screenOf(st, g);
@@ -74,11 +79,23 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (st.screenFence) return;
   // Put texture writes before the next screen so they never write behind a screen reading those textures.
   if (!st.job) st.job = sendJob(st, gpu);
-  if (!st.dirty) return;
+  const last = st.submittedView, { ox, oy, s } = st.cam;
+  // Includes the temporary camera offset of a shaking ground, and its return to rest.
+  const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
+  if (!st.dirty && !(versions.shown && moved)) return;
   gpu.begin();
-  if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, sc));
-  else clearScreen(gpu);
-  st.screenFence = gpu.submit();
+  st.screenFence = gpu.sample('map screen', () => {
+    if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, sc));
+    else clearScreen(gpu);
+    return gpu.submit();
+  });
+  if (versions.shown) {
+    if (moved) {
+      st.submittedView = { ox, oy, s };
+      st.overlayDirty = true;
+    }
+    cameraSubmitted();
+  }
   st.dirty = false;
 }
 
@@ -105,22 +122,26 @@ export function draw(st: MapState): void {
   // (The camera stands shaken for this frame alone: what reads it below draws the world moved, and the gesture's own camera is whole again after.)
   const [dx, dy] = st.shake();
   cam.ox += dx; cam.oy += dy;
-  const { ox, oy, s } = cam, xs: number[] = [ox];
-  if (wrap) for (let x = ox + span; x < W; x += span) xs.push(x);
-  ctx.setTransform(d, 0, 0, d, 0, 0);
-  ctx.clearRect(0, 0, W, H);
   if (st.gpu && st.grid) timed(BOOK.frame.draw, () => plates(st, st.gpu!, st.grid!));
-  st.overlay?.(ctx, ox, oy, s);
-  if (st.globe) latitudeLines(st, ox, oy, xs.length * span);
-  for (const [i, col] of [[st.pick, '#fff'], [st.hover, '#000']] as const) {
-    if (i < 0 || !st.looking || st.paint?.on()) continue;
-    ctx.lineWidth = 1.5; ctx.strokeStyle = col;
-    for (const x of xs) ctx.strokeRect(x + (i % w) * s - 0.5, oy + Math.floor(i / w) * s - 0.5, s + 1, s + 1);
+  const { ox, oy, s } = st.submittedView ?? cam, xs: number[] = [ox];
+  const shownSpan = w * s;
+  if (wrap) for (let x = ox + shownSpan; x < W; x += shownSpan) xs.push(x);
+  if (st.overlayDirty) {
+    st.overlayDirty = false;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    st.overlay?.(ctx, ox, oy, s);
+    if (st.globe) latitudeLines(st, ox, oy, xs.length * shownSpan, s);
+    for (const [i, col] of [[st.pick, '#fff'], [st.hover, '#000']] as const) {
+      if (i < 0 || !st.looking || st.paint?.on()) continue;
+      ctx.lineWidth = 1.5; ctx.strokeStyle = col;
+      for (const x of xs) ctx.strokeRect(x + (i % w) * s - 0.5, oy + Math.floor(i / w) * s - 0.5, s + 1, s + 1);
+    }
+    scaleBar(st, s);
   }
-  scaleBar(st);
   cam.ox -= dx; cam.oy -= dy;
   const v = viewOf(st), key = [v.x, v.y, v.w, v.h, v.s].join();
   if (key !== st.seen) { st.seen = key; st.onView(v); }
-  if (wantsFrame(st) || moving(st) && st.gesture.size > 0) st.redraw();
+  if (wantsFrame(st) || moving(st) && st.gesture.size > 0) st.scheduleFrame();
   betweenSoon(st);
 }

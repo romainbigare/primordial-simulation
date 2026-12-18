@@ -2,7 +2,7 @@
 // canvas and one GPU context for all of them, in a canvas of its own before the map's, hidden and not drawn while no
 // effect shows. A phone allows few contexts, so the effects share this one; each is a `BrushEffect` that draws its
 // program into the frame this makes. The canvas and the GPU are made when the first effect shows.
-import { Gpu, HeldGpu, Pass, Texture, notMade, openGpu } from './gpu';
+import { Gpu, HeldGpu, Pass, Texture, notMade, openGpu, type Fence } from './gpu';
 import type { GroundWindow } from './map';
 import { BrushFire, type BrushFireSpec } from './brush-fire';
 import { BrushBlow, type BlowSpec } from './brush-blow';
@@ -10,6 +10,8 @@ import { BrushMeteor, type MeteorSpec } from './brush-meteor';
 import { BrushStorm, type StormSpec } from './brush-storm';
 import { BrushWave, type SeaMask } from './brush-wave';
 import type { WaveSpec } from './god-wave';
+import { spend } from './cost';
+import { EffectsPace } from './effects-pace';
 
 /** The effects draw at no more pixels a css pixel than this (a phone's screen has more than it needs). */
 const MOST_DPR = 2;
@@ -56,7 +58,7 @@ export class BrushFrame {
   private fine: GroundWindow | null | undefined;
   private texture: Texture | null = null;
 
-  constructor(readonly gpu: HeldGpu, private ground: GroundCopy, private view: BrushView, readonly W: number, readonly H: number, readonly dpr: number) {
+  constructor(readonly gpu: HeldGpu, private ground: GroundCopy, private view: BrushView, readonly W: number, readonly H: number, readonly dpr: number, readonly quality: number) {
     this.mpp = view.squareM / (view.s * dpr);
     this.corner = [(-view.ox / view.s) * view.squareM, (-view.oy / view.s) * view.squareM];
     this.origin = [Math.floor(this.corner[0] / ORIGIN_M) * ORIGIN_M, Math.floor(this.corner[1] / ORIGIN_M) * ORIGIN_M];
@@ -105,6 +107,9 @@ function layerOf<S>(effect: BrushEffect<S>, spec: S | null): Layer | null {
 export class BrushOverlay {
   private canvas: HTMLCanvasElement | null = null;
   private gpu: HeldGpu | null = null;
+  private fence: Fence | null = null;
+  private drawn: Pick<BrushView, 'ox' | 'oy' | 's'> | null = null;
+  private pace = new EffectsPace();
   private ground = new GroundCopy();
   private opened = false;
   private fire = new BrushFire();
@@ -115,10 +120,9 @@ export class BrushOverlay {
 
   /** `over`: the canvas the map is drawn under; the effects' canvas stands before it. `mask`: the sea's squares of the
    * world (the waves' shore). */
-  constructor(private over: HTMLCanvasElement, mask: () => SeaMask | null) { this.wave = new BrushWave(mask); }
+  constructor(private over: HTMLCanvasElement, mask: () => SeaMask | null, private redraw: () => void) { this.wave = new BrushWave(mask); }
 
-  /** Draw the effects `specs` on the map as `view` has it. Returns whether all are drawn (false: a program is still being
-   * made, and the caller asks again). */
+  /** Draw the effects `specs` on the map as `view` has it. Returns whether all are drawn (false while programs or a previous draw are pending). */
   show(view: BrushView, specs: BrushSpecs | null): boolean {
     // (Later effects stand over earlier ones.)
     const layers = (specs ? [layerOf(this.fire, specs.fire), layerOf(this.storm, specs.storm), layerOf(this.meteor, specs.meteor), layerOf(this.wave, specs.wave), layerOf(this.blow, specs.blow)] : []).filter((l): l is Layer => l !== null);
@@ -126,18 +130,41 @@ export class BrushOverlay {
     if (!this.opened) this.open();
     const gpu = this.gpu, cv = this.canvas;
     if (!gpu || !cv) return true;
+    gpu.tick();
+    if (gpu.lost()) { this.fence = null; this.hide(); return true; }
+    const dpr = Math.min(window.devicePixelRatio || 1, MOST_DPR), W = Math.round(this.over.clientWidth * dpr), H = Math.round(this.over.clientHeight * dpr);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; this.hide(); }
+    if (this.fence && !this.fence.landed()) {
+      // Keep the last complete picture registered with the map during a pan, pinch or shake.
+      if (this.drawn) {
+        const scale = view.s / this.drawn.s;
+        cv.style.transform = `translate(${view.ox - scale * this.drawn.ox}px, ${view.oy - scale * this.drawn.oy}px) scale(${scale})`;
+      }
+      spend('effects skipped', 1);
+      return false;
+    }
+    if (this.fence) {
+      const age = this.fence.ms();
+      spend('fence brush effects ms', age);
+      spend('fence brush effects n', 1);
+      this.pace.landed(age);
+    }
+    this.fence = null;
     const ready = layers.filter(l => notMade(gpu as Gpu, l.programs).length === 0);
     if (!ready.length) return false;
-    const dpr = Math.min(window.devicePixelRatio || 1, MOST_DPR), W = Math.round(this.over.clientWidth * dpr), H = Math.round(this.over.clientHeight * dpr);
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    cv.style.transform = '';
+    this.drawn = { ox: view.ox, oy: view.oy, s: view.s };
     cv.style.display = '';
-    const f = new BrushFrame(gpu, this.ground, view, W, H, dpr);
+    const f = new BrushFrame(gpu, this.ground, view, W, H, dpr, this.pace.quality);
     gpu.begin();
-    for (const l of ready) l.prepare(f);
-    const pass = gpu.pass(null, [0, 0, 0, 0]);
-    for (const l of ready) l.draw(pass, f);
-    pass.end();
-    gpu.submit();
+    this.fence = gpu.sample('brush effects', () => {
+      for (const l of ready) l.prepare(f);
+      const pass = gpu.pass(null, [0, 0, 0, 0]);
+      for (const l of ready) l.draw(pass, f);
+      pass.end();
+      return gpu.submit();
+    });
+    spend('effects submitted', 1);
     return ready.length === layers.length;
   }
 
@@ -149,11 +176,18 @@ export class BrushOverlay {
     this.opened = true;
     const c = document.createElement('canvas');
     c.className = 'gpu';
+    c.style.transformOrigin = '0 0';
     c.style.display = 'none';
     this.over.before(c);
     this.canvas = c;
     // (After a lost context the effects' textures are filled again.)
-    this.gpu = openGpu(c, () => { if (this.gpu) { this.wave.restored(this.gpu); this.blow.restored(this.gpu); } }, true);
+    c.addEventListener('webglcontextlost', () => { this.fence = null; this.hide(); });
+    this.gpu = openGpu(c, () => {
+      if (!this.gpu) return;
+      this.wave.restored(this.gpu);
+      this.blow.restored(this.gpu);
+      this.redraw();
+    }, true);
     if (!this.gpu) { c.remove(); this.canvas = null; return; }
     this.wave.open(this.gpu);
     this.blow.open(this.gpu);

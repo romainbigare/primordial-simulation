@@ -164,8 +164,8 @@ export function frameCheck(map, K) {
     halve(gl, r.frame, null, W, H, true);
     let side = 0, rects = [];
     const viewOf = (slotOf, trust) => { const w = plateView(grid, sc, slotOf, last.w / sc.w); side = w.side; if (trust) rects = w.rects; return { cells: st.arrays.litCells(w.cells), field: w.field }; }, kept = p => st.store.best(p);
-    r.compose.screen(g, st.arrays.colour, st.arrays.snow, viewOf(kept, true), sc, 1, r.whole, seasonOf(shown));
-    if (v.fading()) r.compose.screen(g, st.arrays.colour, st.arrays.snow, viewOf(p => freshSlot(st, grid, p), false), sc, v.faded(performance.now()), r.whole, seasonOf(v.pending));
+    r.compose.screen(g, st.arrays.colour, st.arrays.litColour, st.arrays.snow, viewOf(kept, true), sc, 1, r.whole, seasonOf(shown));
+    if (v.fading()) r.compose.screen(g, st.arrays.colour, st.arrays.litColour, st.arrays.snow, viewOf(p => freshSlot(st, grid, p), false), sc, v.faded(performance.now()), r.whole, seasonOf(v.pending));
     halve(gl, r.view, r.whole.inner.fb, W, H, false);
     busy = true;
     const at = performance.now(), c = st.composed, plate = side * sc.cam.s, limit = K.PLATE_SHARE * Math.min(plate * plate / (sc.w * sc.h), 1);
@@ -200,8 +200,8 @@ export function frameCheck(map, K) {
     const at = performance.now(), frames = same ? c - c0.composed : 0, allowed = same ? (frames * Math.min((at - c0.at) / frames, STEP_CAP_MS)) / FOCUS_MS + K.HALF_STEP : 0;
     const shift = (own, k) => ({ ...own, field: { ...own.field, lattice: { ...own.field.lattice, levels: own.field.lattice.levels.map(x => x + k), stamp: -(2 * c + (k > 0 ? 1 : 2)) } } });
     const draw = (into, k) => {
-      r.compose.screen(g, st.arrays.colour, st.arrays.snow, k ? shift(shownOf(st, grid, p => st.store.best(p)), k) : shownOf(st, grid, p => st.store.best(p)), sc, 1, into, seasonOf(v.shown));
-      if (v.fading()) r.compose.screen(g, st.arrays.colour, st.arrays.snow, k ? shift(shownOf(st, grid, p => freshSlot(st, grid, p)), k) : shownOf(st, grid, p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), into, seasonOf(v.pending));
+      r.compose.screen(g, st.arrays.colour, st.arrays.litColour, st.arrays.snow, k ? shift(shownOf(st, grid, p => st.store.best(p)), k) : shownOf(st, grid, p => st.store.best(p)), sc, 1, into, seasonOf(v.shown));
+      if (v.fading()) r.compose.screen(g, st.arrays.colour, st.arrays.litColour, st.arrays.snow, k ? shift(shownOf(st, grid, p => freshSlot(st, grid, p)), k) : shownOf(st, grid, p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), into, seasonOf(v.pending));
     };
     draw(r.platesWhole, 0);
     halve(gl, r.plates, r.platesWhole.inner.fb, W, H, false);
@@ -283,7 +283,7 @@ export function frameCheck(map, K) {
     const gl = g.back.gl, r = rigFor(g, gl.drawingBufferWidth, gl.drawingBufferHeight), depth = grid.meta.depths[0], link = { slot: 0, k: 0, at: { depth, x: 0, y: 0 } };
     const cell = { at: link.at, copy: 0, resident: { slot: 0, soft: 0, at: link.at }, lx: 0, ly: 0, top: depth, zoom: depth, high: depth, chain: Array(PLATE_CHAIN).fill(link) };
     const field = { n: depth, cells: [cell], lattice: { cols: 2 * FIELD_SUB, rows: 2 * FIELD_SUB, n: depth, levels: new Float32Array(4 * FIELD_SUB * FIELD_SUB).fill(depth), stamp: depth } };
-    for (const alpha of [1, 0.5]) r.compose.screen(g, st.arrays.colour, st.arrays.snow, { cells: st.arrays.litCells([cell]), field }, screenOf(st, grid), alpha, r.whole, seasonOf(null));
+    for (const alpha of [1, 0.5]) r.compose.screen(g, st.arrays.colour, st.arrays.litColour, st.arrays.snow, { cells: st.arrays.litCells([cell]), field }, screenOf(st, grid), alpha, r.whole, seasonOf(null));
     popped.last = null;
     g.submit();
     gl.finish();

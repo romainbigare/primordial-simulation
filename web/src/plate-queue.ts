@@ -1,6 +1,6 @@
 // Which plates to draw next, in what order, and how much of one to draw in a job. Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
-import { type Screen, cellsInView, plateInView } from './plate-choice';
+import { type Screen, cellsInView, plateInView, cellRect, areaOf } from './plate-choice';
 import { type Grid, type PlateAt, groundUnder, levelsAt } from './plate-grid';
 import { compareKeys, grownScreen, rankKeyOf, wantedPlates } from './plate-rank';
 
@@ -58,18 +58,39 @@ export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
   return [...first, ...rest].map(want => ({ want, aside: true }));
 }
 
-/** The tiles of the ground to ask for, in the order of need, the rank's order again: those under the cells of the screen (the live layer reads them), then those the plates of `queue`
- * read (`under`: their own and those the tiles of the trees they read are decided over), in its order, then those the view needs one level each way: at the next coarser depth under the screen grown one octave (what a zoom out of an octave shows) and at the next finer depth
- * under the screen shrunk one octave (what a zoom in of an octave shows), each as many tiles as the view's own: last, so that they take the worker's idle time only, and are made before the zoom comes to that depth. */
-export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], under: (w: { at: PlateAt }) => PlateAt[]): PlateAt[] {
+/** Ground needed by the live layer first, then dependencies ranked by visible area per measured worker time.
+ * Mirror plates block the atomic version switch, including roots outside the current viewport. */
+export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], under: (w: { at: PlateAt }) => PlateAt[], has: (t: PlateAt) => boolean = () => false, cost: (t: PlateAt) => number = () => 1, mirror: (p: PlateAt) => boolean = () => false, predict: (extra: PlateAt[]) => PlateAt[] = extra => extra): PlateAt[] {
   const keys: PlateAt[] = [], seen = new Set<number>(), fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
   const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
   for (const at of cellsInView(g, sc, fine)) groundUnder(g, at, 0).forEach(add);
-  for (const w of queue) under(w).forEach(add);
-  for (const [octaves, depth] of [[1, fine - 1], [-1, fine + 1]]) {
-    if (depth >= g.meta.depths[0] && depth <= g.top) for (const at of cellsInView(g, grownScreen(g, sc, octaves), depth)) groundUnder(g, at, 0).forEach(add);
+  // Keep each plate's ready inputs pinned with its missing inputs. A phone can hold only a prefix of this list.
+  const scores = new Map<number, number>();
+  const groups = queue.map(w => {
+    const tiles = under(w), missing = tiles.filter(t => !has(t));
+    let pixels = 0;
+    for (let copy = 0; copy < sc.copies.length; copy++) {
+      pixels += areaOf(cellRect(g, sc, { at: w.at, copy }));
+    }
+    for (const t of missing) {
+      const key = keyOf(t.depth, t.x, t.y);
+      scores.set(key, (scores.get(key) ?? 0) + pixels / missing.length / cost(t));
+    }
+    return { tiles, missing, blocker: mirror(w.at), score: 0 };
+  });
+  for (const group of groups) {
+    for (const t of group.missing) group.score = Math.max(group.score, scores.get(keyOf(t.depth, t.x, t.y))!);
   }
-  return keys;
+  groups.sort((a, b) => +b.blocker - +a.blocker || b.score - a.score);
+  for (const group of groups) group.tiles.forEach(add);
+  // Predict only the direction of travel; stationary cameras spend no worker time on adjacent depths.
+  const required = keys.length;
+  const direction = Math.sign(sc.then.s - sc.cam.s), depth = fine + direction;
+  if (direction && depth >= g.meta.depths[0] && depth <= g.top) {
+    for (const at of cellsInView(g, grownScreen(g, sc, -direction), depth)) groundUnder(g, at, 0).forEach(add);
+  }
+  const extra = keys.splice(required);
+  return keys.concat(predict(extra));
 }
 
 /** The plate in hand (being drawn over several jobs) kept while it is wanted and can be drawn: its version alive and the plate in the

@@ -8,7 +8,7 @@
 // The cloud's size over time and its place: its cap, m (`rb`), and the height of the cap's middle (`zc`) and of its top
 // (`zt`), m; the stem's radius at its foot (`flare`), m; the time (`clock`, s), the crater's radius (`rc`, m); the octaves of
 // noise that show (`oct`) and the stream of the landing (`seed`).
-struct Blast { rc: f32, rb: f32, zc: f32, zt: f32, flare: f32, clock: f32, oct: i32, seed: i32 }
+struct Blast { rc: f32, rb: f32, zc: f32, zt: f32, flare: f32, clock: f32, oct: i32, seed: i32, flat: f32 }
 
 // The cap is this many radii across at first, and grows to this many more over e^-(t / `CAP_SWELL_S`) and by `CAP_CREEP` of
 // a radius a second; its middle stands this many radii up at first and rises this many more over e^-(t / `CAP_RISE_S`).
@@ -38,13 +38,12 @@ fn blast_for(rc: f32, clock: f32, e: f32, seed: i32) -> Blast {
   b.rb = rc * (CAP_R.x + CAP_R.y * (1.0 - exp(-clock / CAP_SWELL_S)) + CAP_CREEP * clock);
   b.zc = rc * (CAP_Z.x + CAP_Z.y * (1.0 - exp(-clock / CAP_RISE_S)));
   let flat = mix(CAP_FLAT.x, CAP_FLAT.y, ease(CAP_FLAT_S.x, CAP_FLAT_S.y, clock));
+  b.flat = flat;
   b.zt = b.zc + (flat + 0.1) * b.rb;
   b.flare = 1.1 * rc;
   b.oct = clamp(octaves_of(b.rb / BILLOW_CELLS, e), 1, 4);
   return b;
 }
-
-fn flatness(clock: f32) -> f32 { return mix(CAP_FLAT.x, CAP_FLAT.y, ease(CAP_FLAT_S.x, CAP_FLAT_S.y, clock)); }
 
 // How far the cloud's middle is carried by the wind at height `z`, m (east, south): nothing at the ground, the high wind's
 // at the cap.
@@ -54,7 +53,7 @@ fn drift_at(b: Blast, z: f32) -> vec2f { return shower.wind.xy * b.clock * (1.0 
 // the cap, its rolled rim, the stem and the dust's flare at its foot.
 fn blast_shape(P: vec3f, b: Blast) -> f32 {
   let d = P.xy - drift_at(b, P.z);
-  let flat = flatness(b.clock);
+  let flat = b.flat;
   let rho = length(d);
   let cap = 1.0 - length(vec3f(d / b.rb, (P.z - b.zc) / (flat * b.rb)));
   let ring = 1.0 - length(vec2f(rho / b.rb - 0.78, (P.z - (b.zc - 0.28 * b.rb)) / (ROLL_THICK * b.rb))) / 0.5;
@@ -83,18 +82,20 @@ fn blast_density_soft(P: vec3f, b: Blast, oct: i32, soft: f32) -> f32 {
 fn blast_march(rel: vec2f, b: Blast, heat: f32, soot: f32, under: f32, exposure: f32, jitter: f32) -> vec4f {
   let reach = 1.35 * b.rb + 0.5 * b.flare + length(shower.wind.xy) * b.clock * HIGH_WIND;
   if (abs(rel.x) > reach || rel.y > reach || rel.y < -reach - MAP_VIEW.y * b.zt) { return vec4f(0.0); }
-  let dz = b.zt / f32(MARCH_STEPS);
+  let steps = i32(mix(16.0, f32(MARCH_STEPS), shower.wind.w));
+  let sun_steps = i32(mix(1.0, f32(SUN_STEPS), shower.wind.w));
+  let dz = b.zt / f32(steps);
   let seg = dz * length(vec2f(1.0, MAP_VIEW.y));
   var col = vec3f(0.0);
   var T = 1.0;
   // (From the top, nearest the eye, down to the ground.)
-  for (var s = 0; s < rolled(MARCH_STEPS); s++) {
+  for (var s = 0; s < rolled(steps); s++) {
     let z = b.zt - (f32(s) + jitter) * dz;
     let P = vec3f(rel.x, rel.y + MAP_VIEW.y * z, z);
     let dens = blast_density(P, b, b.oct);
     if (dens > 0.004) {
       var sun = 1.0;
-      for (var j = 0; j < rolled(SUN_STEPS); j++) {
+      for (var j = 0; j < rolled(sun_steps); j++) {
         sun *= exp(-SUN_SHADE[j] * blast_density(P + LIGHT * b.rb * SUN_REACH[j], b, max(b.oct - 2 * j, 1)));
       }
       let zr = clamp(z / max(b.zt, 1.0), 0.0, 1.0);
@@ -123,10 +124,11 @@ fn blast_shadow(rel: vec2f, b: Blast) -> f32 {
   // where it can touch it.)
   let along = clamp(-dot(rel, slant) / max(dot(slant, slant), 1e-6), 0.0, b.zt);
   if (length(rel + slant * along) > 2.2 * b.rb + b.flare + length(shower.wind.xy) * b.clock * HIGH_WIND) { return 0.0; }
-  let dz = b.zt / f32(MARCH_STEPS);
+  let steps = i32(mix(8.0, f32(MARCH_STEPS), shower.wind.w));
+  let dz = b.zt / f32(steps);
   let seg = dz / LIGHT.z;
   var tau = 0.0;
-  for (var s = 0; s < rolled(MARCH_STEPS); s++) {
+  for (var s = 0; s < rolled(steps); s++) {
     let z = (f32(s) + 0.5) * dz;
     tau += blast_density_soft(vec3f(rel + slant * z, z), b, 3, 0.3 + 0.9 * z / b.zt) * seg;
   }

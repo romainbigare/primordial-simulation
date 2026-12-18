@@ -16,6 +16,7 @@
 // not change is not worked out (no snow, no crowns, no fall).
 
 @group(0) @binding(2) var plate_colour: texture_2d_array<f32>;
+@group(0) @binding(12) var plate_lit: texture_2d_array<f32>;
 @group(0) @binding(3) var plate_colour_sampler: sampler;
 // The ground's snow of each plate (lib/season.wgsl `snow_texel`), a layer for each slot.
 @group(0) @binding(6) var plate_snow: texture_2d_array<f32>;
@@ -57,12 +58,15 @@ const LEAF_FALL_SPREAD = 0.1;
 // and the snow's line the share draws (`snow_line`) and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it.
 // `off` and `lit` read a crown texel's leaf part and light from its colour, `change` and `now` are the leaves' colour since the version and now (web/src/season-mix.ts `Leaves`).
 struct SeasonNow { share: f32, line: f32, buried: f32, keep: f32, hold: f32, off: f32, change: vec3f, lit: f32, now: vec3f, kept: f32 }
-fn season_now(q: vec2f) -> SeasonNow {
+fn season_now(q: vec2f, crowns: bool) -> SeasonNow {
   let squares = season.info.yz;
   var at = q;
   if (season.globe.x > 0.0) { at.x = at.x - floor(at.x / squares.x) * squares.x; }
   let uv = (at + 1.0) / (squares + 2.0);
   let a = textureSampleLevel(season_tex, plate_colour_sampler, uv, 0, 0.0);
+  if (!crowns) {
+    return SeasonNow(a.x, snow_line(a.x), 0.0, 1.0, 0.0, 0.0, vec3f(0.0), 0.0, vec3f(0.0), edge_kept(q, squares));
+  }
   let b = textureSampleLevel(season_tex, plate_colour_sampler, uv, 1, 0.0);
   let c = textureSampleLevel(season_tex, plate_colour_sampler, uv, 2, 0.0);
   return SeasonNow(a.x, snow_line(a.x), a.y, a.z, a.w, b.x, b.yzw, c.x, c.yzw, edge_kept(q, squares));
@@ -88,10 +92,11 @@ fn ramp_flat() -> vec3f { return textureLoad(snow_ramp, vec2i(SNOW_RAMP, 0), 0).
 // crown's bare twigs where a plant's own sprays show), each of them as the leaf colour the page worked out for the square, lit as the leaf was; and the snow that buries the crowns as deep as it lies
 // against their kinds' height. What a square does not change is not worked out (a square that kept all its leaves, or lost all of them, draws no sprays).
 fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
-  let sn = season_now(q);
+  let sn = season_now(q, c.a > 0.0);
   var out = c.rgb;
   let over = (1.0 - c.a) * snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
   if (over > 0.0) { out += over * (ramp_snow(z.y) - c.rgb); }
+  if (c.a == 0.0) { return out; }
   let lit = dot(c.rgb, LUMA) * sn.lit;
   let m = clamp(length(c.rgb - season.bark.xyz * dot(c.rgb, season.bark.xyz)) * sn.off, 0.0, lit);
   if (c.a * m > 0.0) {
@@ -100,7 +105,8 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
     if (sn.keep < 1.0) {
       let floor_ = mix(season.bare.rgb, ramp_flat(), snow_over(0.0, sn.line, edge) * sn.kept);
       let sprays = 1.0 - smoothstep(0.5 * CROWN_M / SPRAYS, 2.0 * CROWN_M / SPRAYS, texel_m);
-      let fall = select(fallen(sn.keep, q * season.info.w, texel_m), 1.0, sn.keep <= 0.0);
+      var fall = 1.0;
+      if (sn.keep > 0.0) { fall = fallen(sn.keep, q * season.info.w, texel_m); }
       leaf = mix(leaf, mix(floor_, season.bare.rgb, TWIN_COVER * sprays), fall);
     }
     out += c.a * m * (leaf - sn.now + sn.change);
@@ -119,12 +125,32 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
   var z = vec4f(0.0);
   var edge = 0.0;
   var k = 0.0;
+  var first_c = vec4f(0.0);
+  var first_z = vec4f(0.0);
   for (var j = 0; j <= i32(share > 0.0); j++) {
     let i = near + j;
     let w = select(1.0 - share, share, j > 0);
     let at = stored(chain_point(v, i));
-    c += w * textureSampleLevel(plate_colour, plate_colour_sampler, at, i32(chain_slot(v, i) + 0.5), 0.0);
-    if (laid) { z += w * textureSampleLevel(plate_snow, plate_colour_sampler, at, i32(chain_snow(v, i) + 0.5), 0.0); }
+    let same_point = j > 0 && chain_k(v, i) == chain_k(v, near);
+    var sample_c = first_c;
+    if (!same_point || chain_slot(v, i) != chain_slot(v, near)) {
+      let slot = chain_slot(v, i);
+      if (slot < 0.0) {
+        sample_c = textureSampleLevel(plate_lit, plate_colour_sampler, at, i32(-slot - 1.0), 0.0);
+      } else {
+        sample_c = textureSampleLevel(plate_colour, plate_colour_sampler, at, i32(slot + 0.5), 0.0);
+      }
+    }
+    if (j == 0) { first_c = sample_c; }
+    c += w * sample_c;
+    if (laid) {
+      var sample_z = first_z;
+      if (!same_point || chain_snow(v, i) != chain_snow(v, near)) {
+        sample_z = textureSampleLevel(plate_snow, plate_colour_sampler, at, i32(chain_snow(v, i) + 0.5), 0.0);
+      }
+      if (j == 0) { first_z = sample_z; }
+      z += w * sample_z;
+    }
     edge += w * chain_edge(v, i);
     k += w * chain_k(v, i);
   }

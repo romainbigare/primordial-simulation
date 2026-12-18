@@ -35,7 +35,7 @@ Kinds:
 - control: a button or a choice was tapped (its id and words). change: a setting changed (its value).
   key: a key pressed. visible: the page hidden or shown. screen: the window resized.
 - gear, hold, hold-stale, play (a tape), layer, powers, stroke-start, stroke-end: what the player did, as the page did it (hold: the world holds or is let go and why; hold-stale: the guard let go of a hold older than a minute).
-- perf: once a second. fps; slow_frames (gaps over 100 ms); worst_frame_ms; timer_late_ms (how late the
+- perf: once a second. frame_gap_ms: visible requestAnimationFrame gap percentiles and counts over 33, 50 and 100 ms; gpu_ms: timer-query durations by context and work; fence_observed_ms: observed fence latency by context and work; effects: overlay submissions, skips, cloud area and draws, wet and dry hits and mean age; upload_bytes_per_s: bytes by work type; input_camera_ms: mean oldest input to next map submission; ground_delivery: request, worker, upload, first contributing plate composition and unused eviction counters per second. fps; slow_frames (gaps over 100 ms); worst_frame_ms; timer_late_ms (how late the
   page's timer ran: the page's thread was busy); long_tasks_ms; page_world_frames_ms,
   page_tiles_ms, page_detail_ms (sending the ground's detail to the GPU), page_programs_ms (making the GPU's
   programs) (ms a second of the page's thread); detail_sent (the detail's layers sent and all of the set being
@@ -43,20 +43,20 @@ Kinds:
   world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU), world_stage_ms and world_stage (the
   longest stage of a job of the core in the worker's last second, and its name: the longest the worker kept the page
   waiting); world_mb, js_heap_mb;
-  live_beats (beats of the live layer a second), path_plan_ms (ms a second of the page's thread spent planning the squares' paths), path_settle_ms
+  path_plan_ms (ms a second of the page's thread spent planning the squares' paths), path_settle_ms
   (ms a second the path workers took for their jobs, wall time), sign_bytes and line_bytes (bytes a second written to the signs' and lines'
   data textures); gear (0 real time, 1 fast), held (the reasons the world stands still; empty when it runs), playing, year, probe_wait_ms (how long the
   last probe waited for the world's worker, ms); tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come. A browser does not tell a page its CPU or GPU use: these
   numbers are the nearest it gives.
 - plates (inside perf): what the map's plates did that second. composed (frames composed), composed_gap_ms (the
   longest gap between two composed frames), compose_ms ([mean, most] ms of the page's thread in a composed frame),
-  draw_calls (GL draw calls a composed frame); uncovered_px (the most screen pixels with no plate under them; must be
+  draw_calls (plate and tree draws per composition), live_draws_per_s (live layer draws); uncovered_px (the most screen pixels with no plate under them; must be
   0) and soft_share (the share of the screen shown from a plate 0, 1, 2 and 3 or more levels softer than asked) and
   settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name); jobs (sent a second by kind: plate, ground, detail, readback,
   beat, animals), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
   card gives), slice_px (plate pixels the next job is sized to), plate_mpx_s (megapixels of plates drawn a second),
   ms_per_mp (ms a megapixel of plates, as the budget thinks it); queue (plates wanted, by reason: rank, asset),
-  waiting_for_ground (plates that wait for the ground's tiles); store (held, evicted a second, lit: plates of
+  waiting_for_ground (plates that wait for the ground's tiles); version_blockers (pending plates, ready plates and oldest missing tile); store (held, evicted a second, lit: plates of
   moving water lit); memory_mb (by array); versions (of the world being drawn), fades (running), commit_ms (from a
   world frame to its commit); fences_per_frame (fences looked at in an animation frame).
 - gesture: a finger (or a wheel) moved the map, and it came to rest. ms (from the first touch until the plates were

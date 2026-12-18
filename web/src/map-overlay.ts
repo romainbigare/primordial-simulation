@@ -8,8 +8,8 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 const SCALE_MARGIN_PX = 14;
 
 /** A globe's lines of latitude every LAT_STEP degrees (the equator heavier), named at the map's west edge. */
-export function latitudeLines(st: MapState, ox: number, oy: number, width: number): void {
-  const { ctx, cam: { s }, h, globe } = st;
+export function latitudeLines(st: MapState, ox: number, oy: number, width: number, s: number): void {
+  const { ctx, h, globe } = st;
   if (!globe) return;
   const { north, south } = globe, left = Math.max(ox, 0);
   ctx.save();
@@ -27,8 +27,8 @@ export function latitudeLines(st: MapState, ox: number, oy: number, width: numbe
   ctx.restore();
 }
 
-export function scaleBar(st: MapState): void {
-  const { ctx, cam: { s }, cellM } = st, target = (96 / s) * cellM; // metres for ~96 px
+export function scaleBar(st: MapState, s: number): void {
+  const { ctx, cellM } = st, target = (96 / s) * cellM; // metres for ~96 px
   const p = 10 ** Math.floor(Math.log10(target)), m = [1, 2, 5, 10].map(k => k * p).reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a));
   const px = (m / cellM) * s, x = st.covered[3] + SCALE_MARGIN_PX, y = st.cv.clientHeight - st.covered[2] - SCALE_MARGIN_PX;
   // (On the page in the ink's colour; over the map drawn out to the screen's edges, white with a dark halo.)

@@ -59,7 +59,7 @@ export class MapView {
     st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.invalidate(); }, s => limit(st, s));
     st.ticks = new Ticks([
       { fps: () => st.live.pace.fps(), wants: () => !document.hidden && st.live.need.moves, run: () => st.invalidate() },
-      { fps: () => st.beat.pace.fps(), wants: () => waterLive(st), run: () => st.invalidate() },
+      { fps: () => st.beat.pace.fpsAt(st.cellM / st.cam.s), wants: () => waterLive(st), run: () => { st.beat.pending = true; st.scheduleFrame(); } },
       { fps: () => SEASON_FPS, wants: () => !document.hidden && st.season.moving(), run: () => st.invalidate() },
     ]);
     // The GPU's canvas, under the map's canvas.

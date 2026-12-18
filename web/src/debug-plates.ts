@@ -19,6 +19,7 @@ export interface PlateGauges {
   /** Plates wanted, by reason, and plates that wait for the ground's tiles. */
   queue: { rank: number; asset: number };
   waitingForGround: number;
+  blocked: { plates: number; ready: number; oldest: { depth: number; x: number; y: number; reason: string; age_ms: number } | null };
   /** Plates held and those of moving water lit. */
   held: number; lit: number;
   /** The depths the field is kept above the plates' finest by the slots (`levelsAt`), and the layers of the trees' and the water's arrays taken from a plate that held them. */
@@ -133,10 +134,11 @@ export class PlateWatch {
   /** A gesture at rest ends once the map is settled (or `GESTURE_MOST_MS` is out): its event. */
   private rest(now: number, g: Gesture): void {
     const p = this.source.plates();
-    if (p && !p.settled && now - g.at < GESTURE_MOST_MS) return;
+    if (p && !p.settled && now - Math.max(this.movedAt, g.at) < GESTURE_MOST_MS) return;
     this.gesture = null;
     const d = minus(sumsOf(), g.sums);
     this.log('gesture', {
+      end_reason: !p ? 'no-map' : p.settled ? 'settled' : 'timeout',
       ms: Math.round(now - g.at), settled_after_ms: Math.round(now - Math.max(this.movedAt, g.at)), frames: g.frames, composed: g.composed, worst_gap_ms: Math.round(g.worstGap),
       uncovered_px: g.uncovered, worst_soft_levels: g.worstSoft, mean_share_2_or_more_soft: digits(g.reads ? g.meanSoft2 / g.reads : 0, 3),
       ms_until_under_2_soft: Math.max(0, Math.round(g.soft2At - Math.max(this.movedAt, g.at))),
@@ -155,7 +157,7 @@ export class PlateWatch {
       draw_calls: composes > 0 ? digits(spent(BOOK.drawCalls) / composes) : null,
       uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled, unsettled: p.unsettled,
       jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: digits(p.msPerMp),
-      queue: p.queue, waiting_for_ground: p.waitingForGround,
+      queue: p.queue, waiting_for_ground: p.waitingForGround, version_blockers: p.blocked,
       store: { held: p.held, evicted: d.evicted, lit: p.lit, cut_depths: p.cut, stolen: p.stolen }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),
       versions: p.versions, fades: p.fades, commit_ms: spent(`${BOOK.commit} n`) > 0 ? digits(spent(BOOK.commit) / spent(`${BOOK.commit} n`)) : null,
       fences_per_frame: this.frames ? digits(d.fences / this.frames, 2) : null,

@@ -7,7 +7,7 @@ struct Shower {
   frame: vec4f,
   // The world's point under the first pixel, m from the origin; how many bodies fall and how many landed.
   corner: vec4f,
-  // The wind, m/s east and south; the height of the view, m.
+  // The wind, m/s east and south; the height of the view, m; the effects quality, 0..1.
   wind: vec4f,
   // Of each body falling: where its head is drawn, m from the origin, its radius, m, and the share of its fall done;
   // where the top of its trail is drawn, m from the origin, its whole fall, s, and its own number; where the shadows of
@@ -55,7 +55,7 @@ fn over(top: vec4f, under: vec4f) -> vec4f { return top + (1.0 - top.a) * under;
 // The cloud lasts this long, s, thinning out from `CLOUD_FADE` of it; a view no taller than `NEAR_RADII` crater radii sees it
 // thin faster (the camera is in it), down to `NEAR_COVER` of its cover, and holds the light to `NEAR_LIGHT` of what it is from
 // afar (the eye's exposure).
-const CLOUD_S = 40.0; const CLOUD_FADE = 0.35; const NEAR_RADII = 10.0; const NEAR_COVER = 0.3; const NEAR_LIGHT = 0.12;
+const CLOUD_FADE = 0.35; const NEAR_COVER = 0.3; const NEAR_LIGHT = 0.12;
 
 // Landing `k` as the view sees it: its crater's radius, m, its age, s, whether it struck liquid, its own number; how near the eye
 // stands (0..1: a view only a few crater radii tall is in the cloud), the eye's exposure, how much of what it left shows
@@ -65,5 +65,5 @@ fn landing_of(k: i32) -> Landing {
   let c = shower.hit[k];
   let s = shower.state[k];
   let near = clamp(shower.wind.z / (NEAR_RADII * c.z), 0.0, 1.0);
-  return Landing(c.z, c.w, s.x > 0.5, i32(s.z), near, mix(NEAR_LIGHT, 1.0, near * near), mix(NEAR_COVER, 1.0, near) * s.y, c.w * mix(2.5, 1.0, near));
+  return Landing(c.z, c.w, s.x > 0.5, i32(s.z), near, mix(NEAR_LIGHT, 1.0, near * near), mix(NEAR_COVER, 1.0, near) * s.y, c.w * mix(CLOUD_NEAR_RATE, 1.0, near));
 }

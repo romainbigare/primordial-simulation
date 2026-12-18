@@ -87,7 +87,7 @@ export class TileUpload {
   }
 
   /** Send one tile whole, including its metadata. A tile that has waited takes its turn before later arrivals. */
-  sendTile(gpu: Gpu, preferred?: number): number {
+  sendTile(gpu: Gpu, preferred?: number, sent?: (depth: number, x: number, y: number) => void): number {
     const oldest = this.come.keys().next().value;
     if (oldest === undefined) return 0;
     const first = this.come.get(oldest)!;
@@ -101,6 +101,7 @@ export class TileUpload {
     gpu.writeBox(this.areas!, tile.data.subarray((PLANE_A + PLANE_B + PLANE_C) * side * side), [0, side, side, piecesHeld(tile.data.length, side)], 0, layer);
     const metadata = this.sendNumbers(gpu);
     this.come.delete(layer);
+    sent?.(this.numbers[4 * layer], this.numbers[4 * layer + 1], this.numbers[4 * layer + 2]);
     this.sent++;
     this.written++;
     return tile.data.byteLength + metadata;
