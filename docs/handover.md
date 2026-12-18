@@ -402,8 +402,12 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 - **Headless:** `ew run` steps a world and writes its tape and snapshots; `ew view` and `ew cells` read a snapshot.
 - **Live:** the core runs as WebAssembly in a Web Worker, so the screen never freezes. It posts, a few times a
   second, a tape frame, the cells' table (`view::Table`), the samples' discharge when it changed, and the cover's
-  stands and things where the view is close. One or two more workers, each with its own core, make the ground's
-  tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
+  stands and things where the view is close. Long work on the world (a month, a new world, a stroke settled) is a job of
+  the core in stages: the worker runs one job at a time, a stage after another in ticks of 50 ms, and reads the page's
+  messages between ticks; what says how the world runs (the gear, a hold) acts at once, every command that reads or
+  changes the world waits in one queue till the job ends and then runs in the order asked, and frames are posted only
+  between jobs (`web/src/worker.ts`). With nothing to do it sleeps till the next month comes due. One or two more
+  workers, each with its own core, make the ground's tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
   a tile goes to the card as one job. A touch screen has one worker and a plate reads the ground two depths coarser (`GROUND_STEP`: one tile
   serves 16 plates), so a zoom asks for the few tiles a worker makes in a level's time. A snapshot opens and steps on; "Save the world" writes one back.
 - **A tape:** the page also plays a run's `world.ewf.gz`; its map is drawn from its squares, with no ground tiles.
@@ -642,7 +646,7 @@ view, so a place keeps its colour after any pan or zoom.
 
 A live world always runs: there is no pause. One button in the middle of the bar sets the gear (`web/src/gear.ts`,
 `gear-law.ts`): two gears. **Real time** (a year in 120 s; the map shows the seasons) and **fast** (as fast as the device
-can: the worker steps and never rests, `worker-pace.ts`; the map shows one season of the year, below). No gear is slower than
+can: a month begins as soon as the last ended and the worker never rests, `worker-pace.ts`; the map shows one season of the year, below). No gear is slower than
 real time.
 At the fast gear the map holds the season of the year it showed when the player switched (`Between.keepSeason`, `shownSeason`):
 the switch makes no jump, the version of the map turns once a year, at that season, by the fade of a season, and the colours stay

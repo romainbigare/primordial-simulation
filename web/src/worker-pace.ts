@@ -1,9 +1,7 @@
-// How the world's worker keeps its gear (gear-law.ts): at real time it steps the months the clock owes it, at the fast gear
-// it steps as fast as the device can, and never rests.
+// How the world's worker keeps its gear (gear-law.ts): at real time a month begins when the clock owes one, at the fast gear
+// a month begins as soon as the last ended, and the worker never rests.
 import type { Pacing } from './gear-law';
 
-/** Longest time a tick steps before it lets messages in, ms. */
-export const TICK_MS = 50;
 /** The most the clock owes at once, in seconds of its months (and never less than one month). */
 const OWED_MOST_S = 2;
 
@@ -19,22 +17,15 @@ export class Pacer {
   /** No month is owed from `now` (ms). */
   restart(now: number): void { this.due = 0; this.at = now; }
 
-  /** A tick begins at `now` (ms): the months the least rate owes since the last are added. */
-  begin(now: number): void {
+  /** How long from `now` (ms) till a month is owed, ms: 0 when one is (fast, always), Infinity when none ever comes. */
+  dueIn(now: number): number {
     const rate = this.pacing.rate;
     this.due = Math.min(this.due + ((now - this.at) / 1000) * rate, Math.max(rate * OWED_MOST_S, 1));
     this.at = now;
+    if (this.pacing.fast || this.due >= 1) return 0;
+    return rate > 0 ? ((1 - this.due) / rate) * 1000 : Infinity;
   }
 
-  /** Whether a tick that made `made` months in `spentMs` steps another: at real time while a month is owed, when fast always
-   * its first and then while the tick's time lasts. */
-  more(made: number, spentMs: number): boolean {
-    return this.pacing.fast ? made === 0 || spentMs < TICK_MS : spentMs < TICK_MS && this.due - made >= 1;
-  }
-
-  /** The tick made `made` months: how long to wait before the next, ms. At real time `gapMs`; when fast none. */
-  after(made: number, gapMs: number): number {
-    this.due = Math.max(0, this.due - made);
-    return this.pacing.fast ? 0 : gapMs;
-  }
+  /** A month the clock owed ended. */
+  ended(): void { this.due = Math.max(0, this.due - 1); }
 }

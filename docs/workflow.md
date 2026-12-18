@@ -170,7 +170,7 @@ downloads a zip, `ew-debug-<date>-<time>.zip`:
 
 The page flags by itself: a frame that took over 0.7 s (`screen-freeze`), no frame for 2.5 s while its thread is free
 (`screen-stuck`), a running world (not held) whose date did not move (`sim-freeze`), an error, a lost GPU. A browser does not tell
-a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread, how busy the world's worker is, memory, the ground's tiles, the ground's detail sent and the GPU's programs
+a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the time of the page's thread, how busy the world's worker is and its longest stage of a job, `world_stage_ms` and `world_stage`, memory, the ground's tiles, the ground's detail sent and the GPU's programs
 made, the gear, whether the world is held, how long the last probe waited for the worker, `probe_wait_ms`, the live layer's beats a second, the ms spent on paths, and the bytes written to the signs' and lines' textures).
 Its `plates` part says what the map's plates did that second: the frames composed and the longest gap between two, the page thread's ms
 in a composed frame (mean and most) and the draw calls in it, the screen pixels with no plate under them (`uncovered_px`: always 0) and the

@@ -9,10 +9,11 @@ import type { Pacing } from './gear-law';
 import { readWays, type Way } from './ways';
 import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
 
-/** What the core reports with each frame: its cells, the months stepped per second of real time, the months a second it
- * makes while it steps, the time a month took to step, ms, the share of the time the worker stepped, the time a frame took to
- * make, ms, the share of the time the worker made frames, and the bytes of its memory. */
-export interface Stats { cells: number; pace: number; monthMs: number; busy: number; frameMs: number; framing: number; memory: number }
+/** What the core reports with each frame: its cells, the months stepped per second of real time, the time a month took to
+ * step, ms, the share of the time the worker ran the core's jobs, the longest stage of a job of the last second, ms, and its
+ * name (`job stage`, worker.ts), the time a frame took to make, ms, the share of the time the worker made frames, and the
+ * bytes of its memory. */
+export interface Stats { cells: number; pace: number; monthMs: number; busy: number; stageMs: number; stageName: string; frameMs: number; framing: number; memory: number }
 
 /** The longest time a frame waits for its answer when no animation frame comes, ms: the worker posts its next frame
  * only once the last is answered, so where the page's animation frames stop the date shown still moves each second. */
@@ -74,7 +75,7 @@ export class Live {
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/world.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
-  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
+  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, stageMs: 0, stageName: '', frameMs: 0, framing: 0, memory: 0 };
   /** The version of the world's samples, as the last frame said (wasm/src/world.rs `ground_version`). */
   version = 0;
   /** The starting kinds the world's plan places (wasm/src/edit/reads.rs `kinds`). */
@@ -165,6 +166,8 @@ export class Live {
     this.take = take;
     this.worker.onmessage = e => {
       const m = e.data as Message;
+      // How far the worker's job is (worker.ts `stage`): the page shows nothing of it.
+      if (m.kind === 'stage') return;
       // A month's frame waits while the player's hand is on the map, and takes its turn after the frames before it; any other
       // message finds the frames before it taken.
       if (m.kind === 'frame' && !m.edited && !this.policy.held() && (this.later.length > 0 || this.policy.busy())) { this.later.push(m); this.poll(); return; }

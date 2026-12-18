@@ -5,10 +5,18 @@ import type { Pacing } from './gear-law';
 /** The core's exports (wasm/src/lib.rs and its modules). */
 export interface Core {
   memory: WebAssembly.Memory;
+  /** Begins the job that makes a new world (0; 1: refused, nothing begun): the world exists once the job ends. */
   new_world(seed: number, size: number, south: number, north: number, drawn: number, variety: number, soft: number): number;
   input(len: number): number;
   open_world(): number;
-  step_month(): void;
+  /** Begins the job of a month (0). */
+  month(): number;
+  /** Runs the next stage of the job in progress: 1 when no job remains (it just ended, or there was none), else 0. */
+  work_step(): number;
+  /** The next stage of the job in progress, as JSON text (`Stage`; `{}` when none). */
+  work_stage(): number;
+  /** The answer of the job that ended last, taken once, as text (empty when none). */
+  work_answer(): number;
   year(): number;
   day(): number;
   meta(): number;
@@ -41,6 +49,8 @@ export interface Core {
   /** A blow of Stomp or Flick (wasm/src/edit/blow.rs): the place (squares), the sole's or strip's length and width (m), its turn, its depth (m) and a number; the victims in the input. */
   stomp(x: number, y: number, lengthM: number, widthM: number, turn: number, depthM: number, seed: number): number;
   flick(x: number, y: number, lengthM: number, widthM: number, turn: number, depthM: number, seed: number, toX: number, toY: number): number;
+  /** The stroke settles; its answer, as `brush`'s, `stomp`'s, `flick`'s and `course_end`'s, is `{"work":true}` where the
+   * settling runs as a job, and then comes from `work_answer` once the job ends. */
   settle(): number;
   save_world(): number;
   undo(): number;
@@ -48,6 +58,10 @@ export interface Core {
   preview(part: number): number;
   out_len(): number;
 }
+
+/** The next stage of the job in progress (wasm `work_stage`): its job, its name, the stages done and how many there are
+ * (`of` may grow as the job runs). */
+export interface Stage { job: 'world' | 'month' | 'settle'; stage: string; at: number; of: number }
 
 /** What the page tells the worker. */
 export type Command =
@@ -73,3 +87,8 @@ export type Command =
   | { cmd: 'groundShown'; version: number }
   | { cmd: 'save' }
   | { cmd: 'shown'; frames: number };
+
+/** What the page tells the worker of how it runs, which acts at once, even while a job is in progress. */
+export type Control = Extract<Command, { cmd: 'init' | 'gear' | 'hold' | 'sight' | 'shown' }>;
+/** What reads or changes the world: it waits in the queue while a job is in progress. */
+export type WorldCommand = Exclude<Command, Control>;

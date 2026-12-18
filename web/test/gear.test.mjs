@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
 const law = new Function(`${['data', 'gear-law'].map(plain).join('\n')}\nreturn { GEARS, GEAR_FAST, REAL_RATE, YEAR_REAL_S, yearWords, gearTitle, tapeStep };`)();
-const pace = new Function(`${plain('worker-pace')}\nreturn { Pacer, TICK_MS };`)();
+const pace = new Function(`${plain('worker-pace')}\nreturn { Pacer };`)();
 const hold = new Function(`${plain('gear-hold')}\nreturn { WorldHold, HOLD_MOST_S };`)();
 
 test('the gears are real time and fast, and a year at real time takes YEAR_REAL_S', () => {
@@ -25,22 +25,22 @@ test('the button says the gear and how long a year takes at the pace measured', 
   assert.equal(law.gearTitle(0, 0), 'Speed: real time');
 });
 
-test('at real time the worker steps the months it owes, one by one; fast, it steps one at least and never rests', () => {
-  const real = new pace.Pacer();
+test('at real time a month begins when the clock owes one, and the worker sleeps till then; fast, one begins as soon as the last ended', () => {
+  const real = new pace.Pacer(), monthMs = 1000 / law.REAL_RATE;
   real.set(law.GEARS[0].pacing, 0); real.restart(0);
-  real.begin(5000);
-  assert.equal(real.more(0, 0), false, 'half a month owed: none');
-  real.begin(10000);
-  assert.equal(real.more(0, 0), true);
-  assert.equal(real.more(1, 5), false, 'only one month was owed');
-  assert.equal(real.after(1, 4), 4, 'real time waits a short gap');
+  assert.ok(Math.abs(real.dueIn(monthMs / 2) - monthMs / 2) < 1e-6, 'half a month owed: it sleeps the other half');
+  assert.equal(real.dueIn(monthMs), 0);
+  real.ended();
+  assert.ok(Math.abs(real.dueIn(monthMs) - monthMs) < 1e-6, 'the month it owed ended: the next is a month away');
+  real.restart(0);
+  assert.equal(real.dueIn(100 * monthMs), 0);
+  for (let i = 0; i < 100; i++) real.ended();
+  assert.ok(real.dueIn(100 * monthMs) > 0, 'it owes no more than a few seconds of months');
   const fast = new pace.Pacer();
   fast.set(law.GEARS[1].pacing, 0); fast.restart(0);
-  fast.begin(1);
-  assert.equal(fast.more(0, 0), true);
-  assert.equal(fast.more(1, pace.TICK_MS + 1), false);
-  assert.equal(fast.more(1, 1), true, 'fast steps while the tick lasts');
-  assert.equal(fast.after(3, 4), 0, 'fast never rests');
+  assert.equal(fast.dueIn(1), 0);
+  fast.ended();
+  assert.equal(fast.dueIn(1), 0, 'fast never rests');
 });
 
 test('a tape at real time runs the world\'s time at its real rate, whatever the spacing of its frames; fast, a frame a turn', () => {
