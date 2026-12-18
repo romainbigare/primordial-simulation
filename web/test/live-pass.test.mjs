@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { lodOf, LivePass, LivePace, ViewBlock } = new Function(`${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { lodOf, LivePass, LivePace, ViewBlock };`)();
+const { BIND, lodOf, LivePass, LivePace, ViewBlock } = new Function(`${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { BIND, lodOf, LivePass, LivePace, ViewBlock };`)();
 
 /** A card that draws nothing and counts the passes it is asked for. */
 const card = () => { const c = { passes: 0, pass: () => { c.passes++; return { draw() {}, end() {} }; }, texture: () => ({}), write() {} }; return c; };
@@ -84,4 +84,23 @@ test('the pace steps down when the frames come late, and stays where the card ke
   assert.equal(pace.fps(), 60, 'frames on time: no step');
   for (let i = 0; i < 5; i++) pace.time(30, 10000 + 1000 * i);
   assert.equal(pace.fps(), 30, 'frames late by more than half a step: down one');
+});
+
+test('the standalone live pass uses the blank after drawing over a picture with depth', () => {
+  const pass = new LivePass(), gpu = card(), sampled = [];
+  const depth = { label: 'picture depth' };
+  gpu.texture = (label, w, h) => ({ label, w, h });
+  pass.layers = [{
+    frame: f => {
+      assert.equal(f.binds[BIND.treesTex], undefined, 'preparation sees no previous depth');
+      return { trees: true, moves: false, nextMs: Infinity };
+    },
+    draw: (_pass, _f, trees) => sampled.push(trees),
+  }];
+  pass.draw(gpu, sight(gpu), { ...under, trees: depth });
+  pass.draw(gpu, sight(gpu), under);
+  pass.draw(gpu, sight(gpu), under);
+  assert.equal(sampled[0], depth);
+  assert.deepEqual(sampled[1], { label: 'trees', w: 1, h: 1 });
+  assert.equal(sampled[2], sampled[1], 'the blank is reused');
 });
