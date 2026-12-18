@@ -73,7 +73,12 @@ fn low_crowns_remain_available_beside_tall_plants_of_the_same_kind() {
     assert!(contract::reached(band, 0.0, high_span) < 1.0);
     let crowns = contract::leaf_by_crown(&w, i, cell);
     assert!(crowns.iter().any(|&(leaf, span)| leaf > 0.0 && span == low_span));
+    let p = Parts::of(&w.chem).unwrap();
+    let mm = p.mm(&w.chem);
+    let fuel = p.sub[FUEL];
     let tall_before = shown(&w, i, tall);
+    let frame = shown(&w, i, Layer::Frame(0, 1));
+    let tall_built = tall_before.mol[p.sub[MATTER]] * mm[MATTER] + (tall_before.mol[p.sub[WALL]] + frame.mol[p.sub[WALL]]) * mm[WALL];
     let low_before = shown(&w, i, low);
     assert!(tall_before.kg > 0.0 && low_before.kg > 0.0);
 
@@ -86,9 +91,14 @@ fn low_crowns_remain_available_beside_tall_plants_of_the_same_kind() {
         contract::give(w, d, i, bite.mol.iter().copied().enumerate().filter(|(_, mol)| *mol > 0.0), bite.heat);
     });
     let after = shown(&w, i, tall);
-    for (before, after) in tall_before.mol.iter().zip(&after.mol) {
-        assert!((before - after).abs() <= 1e-9 * before);
+    // The tall crown keeps its own tissues. The remaining fuel is a shared reserve per kg built.
+    let reserve = tall_before.mol[fuel] + 0.5 * low_before.mol[fuel];
+    let expected_fuel = reserve * tall_built / w.life.cover(i).built(&mm, 0);
+    for (k, (&before, &after)) in tall_before.mol.iter().zip(&after.mol).enumerate() {
+        let expected = if k == fuel { expected_fuel } else { before };
+        assert!((expected - after).abs() <= 1e-9 * expected, "part {k}: expected {expected}, found {after}");
     }
+    assert!((frame.kg - shown(&w, i, Layer::Frame(0, 1)).kg).abs() <= 1e-9 * frame.kg);
     books.assert_kept(&w, 1e-9);
 }
 

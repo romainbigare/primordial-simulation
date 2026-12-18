@@ -1,7 +1,7 @@
 //! The growth of the cover by its budget and what stops it.
 
 use crate::support::{genes, shown, start};
-use pcore::contract::{self, Layer};
+use pcore::contract::Layer;
 use pcore::cover::{self, FROST};
 use pcore::life::{PHASE, TAKEN};
 use pcore::World;
@@ -145,8 +145,8 @@ fn the_cover_dies_in_frost() {
     books.assert_kept(&w, 1e-9);
 }
 
-/// A taker on the contract (`testkit::Taker`) takes each month a share of the lowest crown of a cell's cover
-/// (`contract::slots`) and passes it to the ground: what it takes is what the cell loses, to rounding, and is counted
+/// A taker on the contract (`testkit::Taker`) takes each month a share of a cell's standing cover
+/// (`Layer::Cover`) and passes it to the ground: what it takes is what the cell loses, to rounding, and is counted
 /// as taken; every element and the energy are kept; and the cell grazed harder holds less cover after a year.
 #[test]
 fn what_a_taker_takes_the_cover_loses() {
@@ -161,12 +161,12 @@ fn what_a_taker_takes_the_cover_loses() {
             pcore::step(&mut w);
             // (In the open: no snow hides any of it, `snow_hides_what_lies_under_it`.)
             w.life.env[i][3] = 0.0;
-            let Some(&(lowest, _)) = contract::slots(&w, i, w.life.cell_at(i)).first() else { break };
-            taker.layer = lowest;
+            // Compare grazing intensities on the same pool. The lowest crown alone can be a new seedling.
             let before = shown(&w, i, Layer::Cover);
             let took = taker.month(&mut w);
             let after = shown(&w, i, Layer::Cover);
             for (k, &t) in took.iter().enumerate() {
+                assert!((t - share * before.mol[k]).abs() <= 1e-12 * before.mol[k]);
                 let lost = before.mol[k] - after.mol[k];
                 assert!((lost - t).abs() <= 1e-12 * before.mol[k], "substance {k}: took {t:e} mol, the cover lost {lost:e}");
             }

@@ -260,34 +260,34 @@ fn seedlings_establish_on_the_light_below_the_crowns() {
     let (_, absorbed) = cover::live(&w, &mut bare.clone(), &p, &a, (i, dt), &mut pcore::Counters::default());
     assert_eq!(absorbed, 0.0);
 
-    let month = |c: &mut cover::Cover, (sun, moisture)| {
-        let a = testkit::garden(&w, c, (290.0, moisture, sun, 0));
+    let month = |w: &World, c: &mut cover::Cover, (sun, moisture)| {
+        let a = testkit::garden(w, c, (290.0, moisture, sun, 0));
         let mut counts = pcore::Counters::default();
-        let (b, _) = cover::live(&w, c, &p, &a, (i, dt), &mut counts);
+        let (b, _) = cover::live(w, c, &p, &a, (i, dt), &mut counts);
         let flow = counts.seeds;
         assert!((flow[cover::SPROUTED] - flow[cover::ESTABLISHED] - flow[cover::FAILED]).abs() < 1e-12 * seed_kg);
         (flow, b.dead)
     };
-    let (open, _) = month(&mut bare, (200.0, 1.0));
+    let (open, _) = month(&w, &mut bare, (200.0, 1.0));
     assert!(open[cover::ESTABLISHED] > 0.0);
 
     let mut reserved = s.clone();
     reserved.mol[cover::FUEL] = seed_kg / mm[cover::FUEL];
     let mut dark = cover::Cover::default();
     dark.lying.lodge(&mm, &reserved, w.cfg.phys.alike);
-    let (reserve, _) = month(&mut dark, (0.0, 1.0));
+    let (reserve, _) = month(&w, &mut dark, (0.0, 1.0));
     assert!(reserve[cover::ESTABLISHED] > 0.0, "seed reserves carry seedlings through darkness");
 
     let mut depleted = reserved.clone();
     depleted.mol[cover::FUEL] *= 1e-6;
     let mut dark = cover::Cover::default();
     dark.lying.lodge(&mm, &depleted, w.cfg.phys.alike);
-    let (depleted, _) = month(&mut dark, (0.0, 1.0));
+    let (depleted, _) = month(&w, &mut dark, (0.0, 1.0));
     assert!(depleted[cover::ESTABLISHED] == 0.0 && depleted[cover::FAILED] > 0.0, "a weak reserve cannot pay for darkness");
 
     let mut dry = cover::Cover::default();
     dry.lying.lodge(&mm, &reserved, w.cfg.phys.alike);
-    let (dry, _) = month(&mut dry, (200.0, 0.0));
+    let (dry, _) = month(&w, &mut dry, (200.0, 0.0));
     assert_eq!(dry[cover::SPROUTED], 0.0, "seeds wait for liquid before waking");
 
     // The established canopy has ample leaf area on all of its ground.
@@ -302,18 +302,28 @@ fn seedlings_establish_on_the_light_below_the_crowns() {
     let mut closed = c.clone();
     closed.in_leaf[x] = 0.0;
     closed.lying.lodge(&mm, &reserved, w.cfg.phys.alike);
-    let (full, _) = month(&mut closed, (200.0, 1.0));
+    let (full, _) = month(&w, &mut closed, (200.0, 1.0));
     assert!(full[cover::ESTABLISHED] == 0.0 && full[cover::FAILED] > 0.0);
 
-    // Give the leafy stand half the site's footprint, keeping the same opaque canopy.
+    // Give the leafy stand half the site's footprint. Gaps between crowns admit seedlings.
     // At fixed mass the footprint grows with the cube root of the count.
     let plants = c.count(x);
     let need = plants * cover::plant_ground(&w.cfg.phys, c.built(&mm, x) / plants);
     c.plants[x][0] *= (0.5 * area / need).powi(3);
+    let mut gaps = c.clone();
+    gaps.lying.lodge(&mm, &s, w.cfg.phys.alike);
+    let (through, _) = month(&w, &mut gaps, (200.0, 1.0));
+    assert!(through[cover::ESTABLISHED] > 0.0);
+
+    // Spread the same leaves over all the ground, without occupying the open rooting sites.
+    let rho = w.chem.subs[p.sub[cover::WALL]].density[0];
+    let height = c.height(&w.cfg.phys, &mm, rho, x);
+    let mut shaded = w.clone();
+    shaded.cfg.phys.crown_density = c.leaf(&mm, x) / (area * height);
     let mut control = c.clone();
     c.lying.lodge(&mm, &s, w.cfg.phys.alike);
-    let (_, adult_dead) = month(&mut control, (200.0, 1.0));
-    let (shade, dead) = month(&mut c, (200.0, 1.0));
+    let (_, adult_dead) = month(&shaded, &mut control, (200.0, 1.0));
+    let (shade, dead) = month(&shaded, &mut c, (200.0, 1.0));
     assert_eq!(shade[cover::ESTABLISHED], 0.0, "an opaque canopy admits no reserve-free seedlings");
     assert!(shade[cover::FAILED] > 0.0);
     assert_eq!((c.genes, c.mol, c.line, c.plants), (control.genes, control.mol, control.line, control.plants));
