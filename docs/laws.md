@@ -1438,9 +1438,12 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   liquid past their reach wait.
 - **Establishment** (`lying::establishment`). Before any new plant joins a stand, all waking lots face the
   same adult canopy. Each patch divides its ground into nested rings of suitable rooting area. On each ring
-  the waking plants share space at the footprint of a seedling. The light under the adult leaves follows
+  existing plants reserve their footprints on the ground their roots hold, including after leaf fall.
+  The sum of their demands over the ring leaves the space for waking plants at the footprint of a
+  seedling. This pools space within a ring, just as liquid is pooled there. The light under the adult leaves follows
   Beer's law and falls further through the seedlings' leaves. The forecast limits gain by light, capacity,
-  working roots and available liquid, then compares the gain after root costs plus the seed's reserve to
+  working roots and available liquid. Only the share of a lot standing in liquid draws from the pond.
+  The forecast compares the gain after root costs plus the seed's reserve to
   the cost of keeping it alive for the month. The supported fraction can join standing cover. This forecast
   spends nothing. The month's actual reactions book the exchanges of the admitted plants once.
   Failed sprouts pass to the remains. A viable packet refused a slot stays in the seed bank.

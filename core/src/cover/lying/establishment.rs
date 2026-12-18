@@ -84,13 +84,31 @@ impl<'a> Forecast<'a> {
         for (share, lot) in shares.iter_mut().zip(lots) {
             *share = self.rooted * lot.foot.share;
         }
-        let shade = GroundLight::of(c, self.mm, area * c.patches[patch].share, patch);
+        let patch_area = area * c.patches[patch].share;
+        let shade = GroundLight::of(c, self.mm, patch_area, patch);
+        // Existing plants keep their rooting sites even with no leaves.
+        let mut occupied = [(0.0, 0.0); crate::cover::SLOTS];
+        let mut used = 0;
+        for x in c.held().filter(|&x| c.patch[x] as usize == patch) {
+            let (g, n) = c.groups(self.mm, x);
+            let footprint: f64 = g[..n].iter().map(|g| g.n * stand::plant_ground(&self.w.cfg.phys, g.plant())).sum();
+            let on = c.on(x);
+            if on > 0.0 {
+                occupied[used] = (on, footprint / (patch_area * on));
+                used += 1;
+            }
+        }
         let (rings, count) = rings(&shares[..lots.len()]);
         for &(outer, width) in &rings[..count] {
             let eligible = || (0..lots.len()).filter(|&q| shares[q] >= outer);
             // Lot amounts are for the full cell, so patch and ring shares cancel in density and liquid limits.
             let demand = eligible().map(|q| lots[q].ground).sum::<f64>();
-            let room = (area / demand.max(1e-300)).min(1.0);
+            let filled: f64 =
+                occupied[..used].iter().map(|&(on, fraction)| fraction * ((on.min(outer) - (outer - width)).max(0.0) / width)).sum();
+            let room = (area * (1.0 - filled).max(0.0) / demand.max(1e-300)).min(1.0);
+            if room == 0.0 {
+                continue;
+            }
             let depth = eligible().map(|q| lots[q].leaf).sum::<f64>() * room / area;
             let sun = sun * shade.mean((outer, (outer - width).max(0.0))) * self.w.cfg.phys.light_yield;
             let mean = mean_decay(depth);

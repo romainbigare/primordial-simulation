@@ -286,6 +286,19 @@ fn seedlings_establish_on_the_light_below_the_crowns() {
         cover::lodge(&mut c, &mm, (&canopy, None), &w.cfg, (area, 1.0, 0.0, 1.0), &mut [0.0; cover::SLOTS], 0),
         cover::Landed::In
     ));
+    // A leafless stand still occupies its rooting sites, even when every seed can pay by reserve.
+    let x = c.held().next().unwrap();
+    let mut closed = c.clone();
+    closed.in_leaf[x] = 0.0;
+    closed.lying.lodge(&mm, &reserved, w.cfg.phys.alike);
+    let (full, _) = month(&mut closed, (200.0, 1.0));
+    assert!(full[cover::ESTABLISHED] == 0.0 && full[cover::FAILED] > 0.0);
+
+    // Give the leafy stand half the site's footprint, keeping the same opaque canopy.
+    // At fixed mass the footprint grows with the cube root of the count.
+    let plants = c.count(x);
+    let need = plants * cover::plant_ground(&w.cfg.phys, c.built(&mm, x) / plants);
+    c.plants[x][0] *= (0.5 * area / need).powi(3);
     let mut control = c.clone();
     c.lying.lodge(&mm, &s, w.cfg.phys.alike);
     let (_, adult_dead) = month(&mut control, (200.0, 1.0));
