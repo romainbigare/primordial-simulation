@@ -11,7 +11,7 @@
 // trees' depth into the plates' trees array (lib/live_depth.wgsl): where trees stand, how far south of the pixel the
 // front-most one's foot lies, how strongly they cover it, and the shadows laid there. A live thing reads it at its own
 // pixel and is hidden by the trees whose foot lies as far south as its own (lib/trees_read.wgsl). While a version fades
-// in over another, the depth is the newer's: a depth cannot be blended (its bytes are a number).
+// in over another, the depth is the version's with the larger share: its bytes encode a number.
 // A layer (`LiveLayer`) works out its frame (`frame`) and says what it needs (`LiveNeed`): that it moves, so the map is composed at every
 // frame of the one pace (`LivePass.pace`), or when it next changes. It draws in the pass over the screen (`draw`). The pass writes the view block
 // (live-view.ts) once a frame, and every layer's program reads where the screen lies from it; the map composes again when the pass says (`LivePass.need`).
@@ -39,11 +39,11 @@ export interface LiveSight {
 }
 
 /** What a layer is given at each frame: the map's sight, what is shown at this zoom (live-lod.ts), the programs a layer goes without as they are not made yet (or
- * what else it waits for: a picture is not whole while one is told), and the bindings every live program reads: the view block and the picture's trees. */
+ * what else it waits for: a picture is not whole while one is told), and the bindings every live program reads: the view block. */
 export interface LiveFrame extends LiveSight { lod: Lod; waiting: string[]; binds: Draw['binds'] }
 
-/** What a layer needs of the map after a frame: that it moves (the map is composed at every frame of the pace), and when it next changes if it does not (ms from now). */
-export interface LiveNeed { moves: boolean; nextMs: number }
+/** What a layer needs of the map: whether it moves, when it next changes (ms from now) and whether its prepared draw reads tree depth. */
+export interface LiveNeed { moves: boolean; nextMs: number; trees?: boolean }
 
 /** What a tap on a layer hit: a sign or a sprite, its id in that layer, and where (css px of the map's canvas). */
 export interface Tap { kind: 'sign' | 'sprite'; id: number; at: Point }
@@ -53,7 +53,7 @@ export interface LiveLayer {
   /** Work out what it draws for the frame, in place and with no allocation, before the pass; say what it needs. */
   frame(f: LiveFrame): LiveNeed;
   /** Draw it in `pass`, the pass over the screen, as `frame` decided. */
-  draw(pass: Pass, f: LiveFrame, under: Under): void;
+  draw(pass: Pass, f: LiveFrame, trees: Texture): void;
   /** What it has at the point (x, y) css px of the map's canvas, if it takes a tap there. */
   tapAt?(x: number, y: number): Tap | null;
   /** The textures it holds are gone (a lost context): it makes them anew. */
@@ -101,38 +101,50 @@ export class LivePass {
     p.end();
   }
 
-  /** Work out the layers' frame, and draw them over what the screen shows now (the slow picture `under`, composed just before), in one pass. Nothing is made at a frame
-   * but what a layer makes. */
-  draw(gpu: Gpu, sight: LiveSight, under: Under): void {
-    const f = this.setFrame(gpu, sight, under);
-    let moves = false, next = Infinity;
+  /** Work out the layers' frame once and say whether any prepared draw needs the picture's tree depth. */
+  prepare(sight: LiveSight, rect: number[]): boolean {
+    const f = this.setFrame(sight, rect);
+    let moves = false, next = Infinity, trees = false;
     for (const l of this.layers) {
       const need = l.frame(f);
       moves = moves || need.moves;
       next = Math.min(next, need.nextMs);
+      trees = trees || need.trees === true;
     }
     this.waiting = f.waiting;
     if (this.waiting.length > 0) next = Math.min(next, MADE_POLL_MS);
     this.timeFrame();
     this.need.moves = moves; this.need.nextMs = next;
     this.nextAt = this.lastAt + next;
-    if (!this.layers.length) return;
+    return trees;
+  }
+
+  /** Draw the prepared layers in one pass, with the depth for this picture or a blank. */
+  drawPrepared(gpu: Gpu, trees: Texture | null): void {
+    const f = this.f;
+    if (!f || !this.layers.length) return;
+    const depth = trees ?? this.blankTrees(gpu);
     const p = gpu.pass(null);
-    for (const l of this.layers) l.draw(p, f, under);
+    for (const l of this.layers) l.draw(p, f, depth);
     p.end();
   }
 
-  /** The layers' frame for `sight`, set in place: the zoom's detail, the view block and the picture's trees every program reads. */
-  private setFrame(gpu: Gpu, sight: LiveSight, under: Under): LiveFrame {
+  /** Prepare and draw over a picture whose depth is already known. */
+  draw(gpu: Gpu, sight: LiveSight, under: Under): void {
+    this.prepare(sight, under.rect);
+    this.drawPrepared(gpu, under.trees);
+  }
+
+  /** The layers' frame for `sight`, set in place: the zoom's detail and the shared view block. */
+  private setFrame(sight: LiveSight, rect: number[]): LiveFrame {
     const f = this.f ??= { ...sight, lod: lodOf(1, false), waiting: [], binds: {} };
-    f.gpu = gpu; f.ox = sight.ox; f.oy = sight.oy; f.s = sight.s; f.d = sight.d; f.w = sight.w; f.h = sight.h;
+    f.gpu = sight.gpu; f.ox = sight.ox; f.oy = sight.oy; f.s = sight.s; f.d = sight.d; f.w = sight.w; f.h = sight.h;
     f.map = sight.map; f.layerView = sight.layerView; f.moment = sight.moment;
     f.waiting.length = 0;
     const cellM = sight.map.cellM, v = this.view;
     f.lod = lodOf((sight.s * sight.d) / cellM, this.phone());
-    v.ox = sight.ox; v.oy = sight.oy; v.s = sight.s; v.d = sight.d; v.cellM = cellM; v.realS = liveS(sight.moment.ms); v.pic = under.rect;
+    v.ox = sight.ox; v.oy = sight.oy; v.s = sight.s; v.d = sight.d; v.cellM = cellM; v.realS = liveS(sight.moment.ms); v.pic = rect;
     f.binds[BIND.liveView] = this.block.write(v);
-    f.binds[BIND.treesTex] = under.trees ?? this.blankTrees(gpu);
     return f;
   }
 

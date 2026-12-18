@@ -9,8 +9,8 @@
 //    a frame sends no more than `BYTES_MOST` of the rows that did.
 //  - What the layer needs of the map (`LiveNeed`) comes from the keys told: that it moves where legs, heads or sways show at this zoom or a body goes
 //    fast enough to move a pixel at every frame, else when the soonest key, frame of a grazing round or pixel of a slow body is due.
-import { CAUSE_DROWNED, CAUSE_FLAME, GRAZE_BEAT_HZ, KEY_TEXELS } from './layout';
-import { Draw, Gpu, Pass, notMade } from './gpu';
+import { BIND, CAUSE_DROWNED, CAUSE_FLAME, GRAZE_BEAT_HZ, KEY_TEXELS } from './layout';
+import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
 import type { AnimalStore } from './animal-store';
 import { baked, headDownFrames } from './animal-form';
 import { HerdBlock, HerdMap, HerdView, herdDraw } from './herd-view';
@@ -116,6 +116,7 @@ export class SpriteLayer implements LiveLayer {
     this.told = this.sent = 0;
     const view = this.host.frame(f);
     if (view) this.work(f, view);
+    need.trees = this.shows;
     const host = this.host.need();
     need.moves = need.moves || host.moves;
     need.nextMs = Math.min(need.nextMs, host.nextMs);
@@ -125,8 +126,10 @@ export class SpriteLayer implements LiveLayer {
     return need;
   }
 
-  draw(p: Pass): void {
-    if (this.shows) p.draw('members', this.drawn, true);
+  draw(p: Pass, _f: LiveFrame, trees: Texture): void {
+    if (!this.shows) return;
+    this.drawn.binds[BIND.treesTex] = trees;
+    p.draw('members', this.drawn, true);
   }
 
   /** What the animals' sprites have to send to the card (animal-store.ts). */

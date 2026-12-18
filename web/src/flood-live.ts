@@ -100,6 +100,7 @@ export class FloodLive implements LiveLayer {
     this.course.tick();
     this.prepare(f);
     this.need.moves = this.course.active() || !!this.land?.standing;
+    this.need.trees = this.drawn !== null;
     return this.need;
   }
 
@@ -130,8 +131,10 @@ export class FloodLive implements LiveLayer {
     this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [BIND.course]: u.buffer, [BIND.courseState]: state, [BIND.courseMore]: more, [BIND.courseSilt]: silt, ...f.binds } };
   }
 
-  draw(p: Pass): void {
-    if (this.drawn) p.draw('moving_flood', this.drawn, true);
+  draw(p: Pass, _f: LiveFrame, trees: Texture): void {
+    if (!this.drawn) return;
+    this.drawn.binds[BIND.treesTex] = trees;
+    p.draw('moving_flood', this.drawn, true);
   }
 
   /** The water the floods left standing as the layer draws it, still (null: none stands). */
