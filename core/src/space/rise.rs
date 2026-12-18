@@ -6,14 +6,16 @@
 //! and what lies under the stand and joins the open low ground is of it (`Worn`). In the same fixed serial order as
 //! run whole.
 
+use super::delta::Laid;
 use super::drain::{draws, open_low, starts, Flood, Flooding, FLOOD_SLICE};
 use super::grid::Grid;
+use super::lobing::Lobing;
 use super::mantle::{age, mantle};
 use super::shelf::{Edge, Laying};
-use super::stand::{high_lay, high_shore, high_take, Shore, Taken};
+use super::stand::{high_book, high_lobing, high_take, Taken};
 use super::wear::{Books, Marks, Worn, CREEP, LOW_STAND_M, OOZE_M, STAGES, STAND_M, WEAR_YEARS};
 use super::wearing::slices;
-use crate::job::Job;
+use crate::job::{step_part, Job};
 
 /// The ground the wear's last stage left, carried to the samples (`wearing::Wear`): heights, the open low ground at the
 /// low stand, the makes of the bed at the heights, the load passed to the open low ground, m³ per m², what settled, m,
@@ -46,16 +48,21 @@ enum Part {
     Load(Box<Carried>, Vec<f64>),
     /// the shelf's width under search
     Shelf(Box<Carried>, Vec<f64>, Box<Laying>),
-    /// the shelf's edge to round and lay
+    /// the shelf's edge to spread (`Edge::spread`), where there is a shelf
     Edge(Box<Carried>, Vec<f64>, Option<Edge>),
+    /// the shelf's edge to round from its spread (`Edge::rounded`)
+    Spread(Box<Carried>, Vec<f64>, Option<(Edge, Vec<f64>)>),
+    /// the shelf to lay with its edge rounded (`Edge::lay`)
+    Rounded(Box<Carried>, Vec<f64>, Option<(Edge, Vec<f64>)>),
     /// the high stand's flood over the open low ground (under `STAND_M`) with its draws, under way
     High(Box<Carried>, Vec<f64>, (Vec<bool>, Vec<f64>), Flooding),
     /// the high stand's take over its flood
     Take(Box<Carried>, Vec<f64>, Vec<bool>, Flood),
-    /// the shore the high stand's lobes build out from
+    /// the bodies of the open low ground the high stand's lobes build into
     Shore(Box<Carried>, Vec<f64>, Vec<bool>, Taken),
-    /// the high stand's lobes
-    Lobes(Box<Carried>, Vec<f64>, Vec<bool>, (Taken, Shore)),
+    /// the high stand's lobes of the load taken, m³, under way on the heights and the loose ground (out of `Carried`
+    /// while they lay)
+    Lobes(Box<Carried>, f64, Box<Lobing>),
     /// the ground worn
     Done(Worn),
 }
@@ -80,10 +87,10 @@ impl Rise {
     }
 
     /// The stages of the end of a wear on grid `g`, as far as it knows them before it begins: the mantle, the shelf's
-    /// load, its edge, the high stand's flood, its take, its shore and its lobes (the tries of the shelf's width it
-    /// learns of as it runs).
+    /// load, its edge spread, rounded and laid, the high stand's flood, its take, its shore and its lobes (the tries of the shelf's width and the
+    /// slices of its mouths it learns of as it runs).
     pub(super) fn stages(g: &Grid) -> usize {
-        6 + slices(g.n(), FLOOD_SLICE)
+        7 + Lobing::stages(0) + slices(g.n(), FLOOD_SLICE)
     }
 
     /// The loose ground (`space::mantle`) the last stage's marks give on its grid `from` samples a side to one, of
@@ -94,12 +101,12 @@ impl Rise {
         g.carried((from, &soil), 1).iter().zip(&c.low).map(|(&d, &o)| if o { OOZE_M } else { d.max(0.0) }).collect()
     }
 
-    /// Lay the shelf's edge `edge` on the ground `c` and its loose ground `loose` (none where there is no load; its load
-    /// carried smooth from coarser grids, not to the samples of the shore its mouths reach: the waves take it all along
-    /// the shore), and begin the high stand's flood.
-    fn shelf(&mut self, mut c: Box<Carried>, mut loose: Vec<f64>, edge: Option<Edge>) -> Part {
+    /// Lay the shelf `edge` with its edge `rounded` on the ground `c` and its loose ground `loose` (none where there is
+    /// no load; its load carried smooth from coarser grids, not to the samples of the shore its mouths reach: the waves
+    /// take it all along the shore), and begin the high stand's flood.
+    fn shelf(&mut self, mut c: Box<Carried>, mut loose: Vec<f64>, edge: Option<(Edge, Vec<f64>)>) -> Part {
         let g = &self.g;
-        self.books.shelf = edge.map_or(0.0, |e| e.lay(g, (&mut c.h, &mut loose), &c.low));
+        self.books.shelf = edge.map_or(0.0, |(e, rounded)| e.lay(g, (&mut c.h, &mut loose), &rounded));
         self.books.beyond = (0..g.n()).map(|k| c.offshore[k] * g.area(k)).sum::<f64>() - self.books.shelf;
         let open = open_low(g, &c.h, STAND_M);
         let flood = Flooding::new(&c.h, &open, &starts(g, &open, false));
@@ -107,15 +114,11 @@ impl Rise {
         Part::High(c, loose, (open, draw), flood)
     }
 
-    /// The high stand's lobes `taken` from their shore on the ground `c` and its loose ground `loose` (none on ground
-    /// with no land), and the liquid's rise to its stand: what lies under it and joins the open low ground `open` is of
-    /// it.
-    fn risen(&mut self, mut c: Carried, mut loose: Vec<f64>, open: &[bool], taken: Option<(Taken, Shore)>) -> Worn {
+    /// The high stand's lobes `laid` on the ground `c` and its loose ground `loose` (none on ground with no land), and
+    /// the liquid's rise to its stand: what lies under it and joins the open low ground is of it.
+    fn risen(&mut self, c: Carried, loose: Vec<f64>, laid: Option<Laid>) -> Worn {
         let (g, n) = (&self.g, self.g.n());
-        let (high, high_age) = match taken {
-            Some(t) => high_lay(g, (&mut c.h, &mut loose), open, t, &mut self.books),
-            None => (vec![0.0; n], vec![0.0; n]),
-        };
+        let (high, high_age) = laid.map_or_else(|| (vec![0.0; n], vec![0.0; n]), |l| (l.on, l.age));
         let Carried { h, low, make, settled, lowers, .. } = c;
         let settled: Vec<f64> = (0..n).map(|k| if low[k] { loose[k] } else { (settled[k] + high[k]).clamp(0.0, loose[k]) }).collect();
         // The age of the loose ground is the mean of its layers' by their depths: what the high stand laid (as old as
@@ -148,11 +151,13 @@ impl Job for Rise {
             Part::Mantle(..) => "mantle",
             Part::Load(..) => "shelf load",
             Part::Shelf(..) => "shelf",
-            Part::Edge(..) => "shelf edge",
+            Part::Edge(..) => "shelf spread",
+            Part::Spread(..) => "shelf round",
+            Part::Rounded(..) => "shelf edge",
             Part::High(..) => "high stand flood",
             Part::Take(..) => "high stand",
             Part::Shore(..) => "shore",
-            Part::Lobes(..) => "lobes",
+            Part::Lobes(.., lobing) => return lobing.stage(),
             Part::Done(_) => return None,
         })
     }
@@ -177,7 +182,18 @@ impl Job for Rise {
                     Part::Shelf(c, loose, laying)
                 }
             }
-            Part::Edge(c, loose, edge) => self.shelf(c, loose, edge),
+            Part::Edge(c, loose, edge) => {
+                let spread = edge.map(|e| {
+                    let spread = e.spread(g);
+                    (e, spread)
+                });
+                Part::Spread(c, loose, spread)
+            }
+            Part::Spread(c, loose, spread) => {
+                let rounded = spread.map(|(e, spread)| (e, Edge::rounded(g, &c.low, spread)));
+                Part::Rounded(c, loose, rounded)
+            }
+            Part::Rounded(c, loose, rounded) => self.shelf(c, loose, rounded),
             Part::High(c, loose, (open, draw), mut flood) => {
                 flood.take(g, (&c.h, &draw), FLOOD_SLICE);
                 if flood.done() {
@@ -188,13 +204,21 @@ impl Job for Rise {
             }
             Part::Take(mut c, loose, open, f) => match high_take(g, &mut c.h, (&c.lowers, self.channel), (&open, &f), &mut self.books) {
                 Some(taken) => Part::Shore(c, loose, open, taken),
-                None => Part::Done(self.risen(*c, loose, &open, None)),
+                None => Part::Done(self.risen(*c, loose, None)),
             },
-            Part::Shore(c, loose, open, taken) => {
-                let shore = high_shore(g, &open);
-                Part::Lobes(c, loose, open, (taken, shore))
+            Part::Shore(mut c, loose, open, taken) => {
+                let (taken, lobing) = high_lobing(g, (std::mem::take(&mut c.h), loose), open, taken);
+                Part::Lobes(c, taken, Box::new(lobing))
             }
-            Part::Lobes(c, loose, open, taken) => Part::Done(self.risen(*c, loose, &open, Some(taken))),
+            Part::Lobes(c, taken, mut lobing) => {
+                if step_part(lobing.as_mut(), &mut ()) {
+                    Part::Lobes(c, taken, lobing)
+                } else {
+                    let ((h, loose), laid) = lobing.end();
+                    high_book(taken, &laid, &mut self.books);
+                    Part::Done(self.risen(Carried { h, ..*c }, loose, Some(laid)))
+                }
+            }
             done @ Part::Done(_) => done,
         });
         self.at += usize::from(!done);
@@ -210,12 +234,14 @@ impl Job for Rise {
             + match self.part.as_ref().expect("the rise's part") {
                 Part::Mantle(..) => Self::stages(&self.g),
                 Part::Load(..) => Self::stages(&self.g) - 1,
-                Part::Shelf(.., laying) => laying.tries() + 5 + slices(n, FLOOD_SLICE),
-                Part::Edge(..) => 4 + slices(n, FLOOD_SLICE),
-                Part::High(.., f) => slices(f.left(), FLOOD_SLICE) + 3,
-                Part::Take(..) => 3,
-                Part::Shore(..) => 2,
-                Part::Lobes(..) => 1,
+                Part::Shelf(.., laying) => laying.tries() + 6 + Lobing::stages(0) + slices(n, FLOOD_SLICE),
+                Part::Edge(..) => 5 + Lobing::stages(0) + slices(n, FLOOD_SLICE),
+                Part::Spread(..) => 4 + Lobing::stages(0) + slices(n, FLOOD_SLICE),
+                Part::Rounded(..) => 3 + Lobing::stages(0) + slices(n, FLOOD_SLICE),
+                Part::High(.., f) => slices(f.left(), FLOOD_SLICE) + 2 + Lobing::stages(0),
+                Part::Take(..) => 2 + Lobing::stages(0),
+                Part::Shore(..) => 1 + Lobing::stages(0),
+                Part::Lobes(.., lobing) => lobing.of() - lobing.at(),
                 Part::Done(_) => 0,
             }
     }

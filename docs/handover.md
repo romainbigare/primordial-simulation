@@ -318,11 +318,15 @@ are booked once), whose stages are the month's and the settling's, so is the set
 the reshape, the month's start, the liquid, the flames),
 what a plan places at a year's start (`worldgen::schedule::Founding`: the soil, each kind of cover, the takers, the
 edits), a new island (`worldgen::island::NewIsland`: the island, its terrain's samples, the cells, the ground, the
-soil, the liquid, the planet's air) and the terrain's samples (`space::samples::SeedSamples`, the seed's: the noise,
-the wear and the ways; `BuiltSamples`, those of a version of the relief: the lift, the laid ground and the ways).
+soil, the liquid, its balance with the air, the planet's air) and the terrain's samples
+(`space::samples::SeedSamples`, the seed's: the noise, the wear and the ways; `BuiltSamples`, those of a version of
+the relief: the lift, a blur a stage, the laid ground and the ways). The lobes of a stand's mouths are a job too
+(`space::lobing::Lobing`: how open the liquid is to the waves, the way out from the coast, the lobes, the hollows),
+run at the world's start and at each build.
 A long loop over the terrain's samples runs in slices, each its own stage, that take its samples in the same order as
 the loop run whole: the flood (`drain::Flooding`), the passes along its order (the area that drains, the cut, the load
-settling), the reads of the noise; and the wear's steps and the shelf's tries are stages.
+settling), the reads of the noise, the mouths' lobes; and the wear's steps, the shelf's tries and the spreads of its
+edge are stages.
 `ew`, the tests and the tape run a job straight through (`step`, `World::settle`, `Schedule::place`,
 `terrain::new_island`); the live page's worker runs the shell's jobs (`wasm/src/work/`: a new world, a month, a
 settling, each a list of parts in order, `work::seq`: the core's jobs and the shell's own stages) one stage a call, at
@@ -330,7 +334,7 @@ most one at a time, and listens to the page between stages; no other call reads 
 under way. The cells' table a new world's job makes, and finds again after a build or a reshape, is a job of its own
 too (`view::TableWork`: the shore's numbers and the dry samples in slices of the samples). The same stages run in the
 same order either way, so the world is the same bit for bit. Its limits: a stage runs whole, so the page waits on the
-longest (the lobes, the shelf's edge, a new world's soil and liquid); a job in progress is never cut short; and an edit
+longest (a new world's soil and liquid, the mantle); a job in progress is never cut short; and an edit
 waits for the month in progress to end.
 
 ### 7.4 Threads and chunks

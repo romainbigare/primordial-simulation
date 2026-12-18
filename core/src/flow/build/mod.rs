@@ -12,7 +12,7 @@ mod lay;
 mod ponds;
 
 use super::{bodies::Bodies, close, curve, ground_now, open, scratch::Holding, Scratch};
-use crate::job::{counted, step_part, Job};
+use crate::job::{counted, stages_of, step_part, Job};
 use crate::space::samples::{BuiltSamples, Samples};
 use crate::World;
 use std::sync::Arc;
@@ -46,7 +46,7 @@ enum Step {
     /// Flow's working memory taken out of the world, and the mouths of the load piled since the last build
     /// (`lay::Piles::of`)
     Mouths,
-    /// the lobes the mouths lay (`lay::Piles::lobes`)
+    /// the lobes the mouths lay, a stage each of their job (`lay::Piles::lobes`)
     Lobes,
     /// what the lobes laid, on the relief and by cell (`lay::Piles::lay`), and the ponds' list compacted
     Laid,
@@ -140,10 +140,13 @@ impl Rebuild {
         Rebuild::of(w, [Step::SlowGround], [Step::Reroute])
     }
 
-    /// The stages done and of the whole rebuild, the samples' counted by their own once begun (`job::counted`).
+    /// The stages done and of the whole rebuild, the lobes' and the samples' counted by their own once begun
+    /// (`job::counted`).
     fn counted(&self) -> [usize; 2] {
-        let samples = self.carried.samples.as_ref().map(|job| (job, self.steps[..self.at].contains(&Step::Samples)));
-        counted(self.steps.len(), self.at, samples)
+        let passed = |step: Step| self.steps[..self.at].contains(&step);
+        let lobes = self.carried.piles.lobing().map(|job| (stages_of(job), passed(Step::Lobes)));
+        let samples = self.carried.samples.as_ref().map(|job| (stages_of(job), passed(Step::Samples)));
+        counted(self.steps.len(), self.at, lobes.into_iter().chain(samples))
     }
 
     /// The steps `first`, then those of every rebuild, then `last`, then the booking.
@@ -163,8 +166,9 @@ impl Job for Rebuild {
 
     fn stage(&self) -> Option<&'static str> {
         let step = self.steps.get(self.at)?;
-        Some(match (step, &self.carried.samples) {
-            (Step::Samples, Some(job)) => job.stage().unwrap_or("samples"),
+        Some(match (step, self.carried.piles.lobing(), &self.carried.samples) {
+            (Step::Lobes, Some(job), _) => job.stage().unwrap_or("lobes"),
+            (Step::Samples, _, Some(job)) => job.stage().unwrap_or("samples"),
             _ => step.name(),
         })
     }
@@ -187,6 +191,13 @@ impl Job for Rebuild {
                 let s = self.flow.insert(open(w, true));
                 super::scratch::refresh(w, s);
                 self.carried.old = Some(w.terrain_samples());
+            }
+            Step::Lobes => {
+                let old = self.carried.old.clone().expect("the samples before");
+                // (The step stays the next one until the lobes' job is done.)
+                if self.carried.piles.lobes(w, &old) {
+                    self.at -= 1;
+                }
             }
             Step::Samples => {
                 let s = self.flow.as_mut().expect(NOT_OPEN);
@@ -231,7 +242,6 @@ impl Carried {
     fn run(&mut self, w: &mut World, s: &mut Scratch, step: Step) {
         let old = self.old.clone().expect("the samples before");
         match step {
-            Step::Lobes => self.piles.lobes(w, &old),
             Step::Laid => {
                 self.piles.lay(w, s, &old);
                 w.relief.built = w.relief.laid.clone();
@@ -259,7 +269,7 @@ impl Carried {
                 ponds::reroute(w, (&old, &w.terrain_samples()), (&self.from, &full));
                 super::book_by(w, s, Some(crate::store::Boundary::Outside));
             }
-            Step::Mouths | Step::SlowGround | Step::Samples | Step::Book => unreachable!("these steps run in `step`"),
+            Step::Mouths | Step::Lobes | Step::SlowGround | Step::Samples | Step::Book => unreachable!("these steps run in `step`"),
         }
     }
 }

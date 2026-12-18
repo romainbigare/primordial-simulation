@@ -1,15 +1,18 @@
 //! The samples found for a map: the worn ground, kept with the terrain and built again from the relief.
 
+use super::built::BuiltSamples;
 use super::found::Ground;
-use super::jobs::{BuiltSamples, SeedSamples};
+use super::jobs::SeedSamples;
 use super::{sample_index, Samples};
-use crate::space::delta::{exposures, lobes, Liquid, Mouth};
+use crate::space::delta::Mouth;
 use crate::space::drain::draws;
 use crate::space::fill::heading;
 use crate::space::grid::Grid;
+use crate::space::lift::Lift;
+use crate::space::lobing::Lobing;
 use crate::space::mantle::edited;
 use crate::space::network::NONE;
-use crate::space::relief::{Lift, Relief};
+use crate::space::relief::Relief;
 use crate::space::square::Square;
 use crate::space::terrain::{Terrain, SAMPLE_DEPTH};
 use crate::space::tree::BLOCK;
@@ -18,7 +21,7 @@ use std::sync::{Arc, Mutex};
 
 /// The samples a terrain found, kept with it (not saved: found again when first read): the seed's, and those last built
 /// from what the running world laid and edits shaped (`Terrain::built`), with the version of the relief they are of;
-/// how the cells' offsets last raised them (`relief::Lift`), which serves every version of the same offsets (edits
+/// how the cells' offsets last raised them (`lift::Lift`), which serves every version of the same offsets (edits
 /// that shape the ground move no offset, `flow::build::reshape`); and the draws of the ways down for a seed and a
 /// number of samples (`drain::draws`, which every build reads).
 #[derive(Debug, Default)]
@@ -129,16 +132,17 @@ impl Terrain {
         }
     }
 
-    /// How the cells' offsets of the relief `r` raise the seed's samples `s0` of `map` (`relief::lift`), kept for the
-    /// offsets: every version of the same offsets reads it (edits that shape the ground move no offset,
-    /// `flow::build::reshape`).
-    pub(super) fn lift_of(&self, s0: &Samples, map: &Square, r: &Relief) -> Arc<Lift> {
-        let known = self.kept.2.lock().expect("the lift").as_ref().filter(|l| l.offset == r.offset).cloned();
-        known.unwrap_or_else(|| {
-            let l = Arc::new(crate::space::relief::lift(s0, map, r));
-            *self.kept.2.lock().expect("the lift") = Some(l.clone());
-            l
-        })
+    /// How the cells' offsets `offset` raise the seed's samples (`lift::Lift`), where it keeps them: every version of
+    /// the same offsets reads it (edits that shape the ground move no offset, `flow::build::reshape`).
+    pub(super) fn kept_lift(&self, offset: &[f64]) -> Option<Arc<Lift>> {
+        self.kept.2.lock().expect("the lift").as_ref().filter(|l| l.offset == offset).cloned()
+    }
+
+    /// Keep the lift `l` for its offsets (`kept_lift`).
+    pub(super) fn keep_lift(&self, l: Lift) -> Arc<Lift> {
+        let l = Arc::new(l);
+        *self.kept.2.lock().expect("the lift") = Some(l.clone());
+        l
     }
 
     /// The samples kept as built for the version `from` of the relief kept as those of version `to` (`built`): a world
@@ -149,12 +153,13 @@ impl Terrain {
         }
     }
 
-    /// The lobes the running world's mouths lay at a build of the samples `s` of `map` (`delta::lobes`, one call on the
-    /// whole grid): the liquid stands on the samples of a body `body` (`NONE` for none) at each one's `level`, m; each mouth an entry sample, the
-    /// load it brings, m³, and its top, m, its way in along its main channel (`Samples::main`, `fill::heading`); over `years`, nothing behind them. Returns each sample each lobe laid on, with the
-    /// volume, m³, and the mouth's place in `mouths`; and the load they found no room for, m³. The ages of the layers are
-    /// not read (the running world keeps no age of its relief).
-    pub fn lobes_of(
+    /// The lobes the running world's mouths lay at a build of the samples `s` of `map` as a job (`lobing::Lobing`): the
+    /// liquid stands on the samples of a body `body` (`NONE` for none) at each one's `level`, m; each mouth an entry
+    /// sample, the load it brings, m³, and its top, m, its way in along its main channel (`Samples::main`,
+    /// `fill::heading`); over `years`, nothing behind them. Its parts are each sample each lobe laid on, with the volume,
+    /// m³, and the mouth's place in `mouths`; and the load they found no room for, m³. The ages of the layers are not
+    /// read (the running world keeps no age of its relief).
+    pub fn lobing(
         &self,
         map: &Square,
         lat: (f64, f64),
@@ -162,21 +167,13 @@ impl Terrain {
         (body, level): (&[u32], &[f64]),
         mouths: &[(usize, f64, f64)],
         years: f64,
-    ) -> (Vec<(usize, f64, u32)>, f64) {
+    ) -> Lobing {
         let (grid, _, _) = grid_of(map, lat);
         let open: Vec<bool> = body.iter().map(|&b| b != NONE).collect();
-        let exposed = exposures(&grid, &open);
-        let liquid = Liquid::new(&grid, (&open, &exposed), (level, body));
         let heading = |k: usize| if s.main[k] == NONE { [0.0; 2] } else { heading(&grid, |j| s.main[j], (s.main[k] as usize, k)) };
-        let mut order: Vec<usize> = (0..mouths.len()).collect();
-        order.sort_by(|&a, &b| mouths[b].1.total_cmp(&mouths[a].1).then(mouths[a].0.cmp(&mouths[b].0)));
-        let laid_out: Vec<Mouth> = order
-            .iter()
-            .map(|&m| Mouth { entry: mouths[m].0, load: mouths[m].1, top: mouths[m].2, heading: heading(mouths[m].0) })
-            .collect();
-        let (mut h, mut loose) = (s.h.clone(), s.loose.clone());
-        let laid = lobes(&grid, (&mut h, &mut loose), (&liquid, &vec![false; grid.n()]), &laid_out, years);
-        (laid.parts.into_iter().map(|(k, v, m)| (k, v, order[m as usize] as u32)).collect(), laid.unlaid)
+        let mouths = mouths.iter().map(|&(entry, load, top)| Mouth { entry, load, top, heading: heading(entry) }).collect();
+        let behind = vec![false; grid.n()];
+        Lobing::new(&grid, (s.h.clone(), s.loose.clone()), (open, level.to_vec(), body.to_vec()), (mouths, behind), years)
     }
 
     /// The draws of the ways down of `n` samples for `seed` (`drain::draws`), found once and kept.

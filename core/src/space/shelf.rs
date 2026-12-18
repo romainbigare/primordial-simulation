@@ -248,15 +248,24 @@ pub(super) struct Edge {
 }
 
 impl Edge {
-    /// Lay the shelf with its edge rounded over `ROUNDED_M` (its mean over a square that wide, the land in it as none,
-    /// laid on the open low ground `open` of grid `g` alone; its top's edge rounds off toward the shore), thinned or
+    /// Its thickness spread over `ROUNDED_M` on grid `g` (`Grid::spread`): the first stage of its rounding (`lay`).
+    pub(super) fn spread(&self, g: &Grid) -> Vec<f64> {
+        g.spread(&self.thick, ROUNDED_M)
+    }
+
+    /// Its thickness rounded over `ROUNDED_M` from its `spread` (`spread`): the mean over a square that wide, the land
+    /// in it as none, on the open low ground `open` of grid `g` alone.
+    pub(super) fn rounded(g: &Grid, open: &[bool], spread: Vec<f64>) -> Vec<f64> {
+        let share = g.spread(&vec![1.0; g.n()], ROUNDED_M);
+        (0..g.n()).map(|k| if open[k] { spread[k] / share[k] } else { 0.0 }).collect()
+    }
+
+    /// Lay the shelf with its edge rounded (`rounded`: its top's edge rounds off toward the shore), thinned or
     /// thickened to hold its volume, never over the room each sample has: where the rounding would raise a sample over
-    /// it, the rest thickens the others, a round at a time. Laid on the heights `h` and the loose ground `loose`, m;
-    /// returns the volume laid, m³.
-    pub(super) fn lay(self, g: &Grid, (h, loose): (&mut [f64], &mut [f64]), open: &[bool]) -> f64 {
-        let Edge { thick, room, target } = self;
-        let (spread, share) = (g.spread(&thick, ROUNDED_M), g.spread(&vec![1.0; g.n()], ROUNDED_M));
-        let rounded: Vec<f64> = (0..g.n()).map(|k| if open[k] { spread[k] / share[k] } else { 0.0 }).collect();
+    /// it, the rest thickens the others, a round at a time. Laid on the heights `h` and the loose ground `loose`, m, of
+    /// grid `g`; returns the volume laid, m³.
+    pub(super) fn lay(self, g: &Grid, (h, loose): (&mut [f64], &mut [f64]), rounded: &[f64]) -> f64 {
+        let Edge { room, target, .. } = self;
         let held = |scale: f64| (0..g.n()).map(|k| (rounded[k] * scale).min(room[k]) * g.area(k)).sum::<f64>();
         let mut scale = 1.0;
         for _ in 0..ROUNDS {

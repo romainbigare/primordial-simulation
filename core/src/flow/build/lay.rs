@@ -3,12 +3,13 @@
 
 use super::ponds::body_levels;
 use crate::flow::{land::solid, range, runoff, Scratch};
-use crate::space::{delta::flood_depth, network::NONE, samples::Samples, terrain::SAMPLE_DEPTH};
+use crate::job::step_part;
+use crate::space::{delta::flood_depth, lobing::Lobing, network::NONE, samples::Samples, terrain::SAMPLE_DEPTH};
 use crate::World;
 
 /// The load piled at the mouths since the last build (what was laid on the samples of the bodies since, `Relief::since`),
-/// laid out as lobes on the samples as last built (`Terrain::lobes_of`, `delta::lobes`) in three steps: the mouths
-/// (`Piles::of`), the lobes (`Piles::lobes`) and what they laid (`Piles::lay`). Each body's liquid stands at its level
+/// laid out as lobes on the samples as last built (`Terrain::lobing`) in three steps: the mouths
+/// (`Piles::of`), the lobes (`Piles::lobes`, a stage at a time) and what they laid (`Piles::lay`). Each body's liquid stands at its level
 /// now (from what its parts hold), the samples of its liquid its pond's (a lobe stays in its mouth's body); each
 /// mouth's top is its level and the flood's depth over its entry (`delta::flood_depth`), no higher than its pass. The
 /// piles leave the relief, the lobes join it, and what found no room is matter of the entry cell, which its offset
@@ -23,10 +24,8 @@ pub(super) struct Piles {
     level: Vec<f64>,
     /// each mouth: its entry sample, the load piled there, m³, and its top, m
     mouths: Vec<(usize, f64, f64)>,
-    /// each sample a lobe laid on, the volume, m³, and the mouth's place in `mouths`; and the load no lobe found room
-    /// for, m³
-    lobes: Vec<(usize, f64, u32)>,
-    unlaid: f64,
+    /// the lobes of the mouths (`Terrain::lobing`), from their first stage on
+    lobing: Option<Lobing>,
 }
 
 impl Piles {
@@ -47,27 +46,33 @@ impl Piles {
         Piles { body, level, mouths, ..Piles::default() }
     }
 
-    /// The lobes of the mouths, where there are any.
-    pub(super) fn lobes(&mut self, w: &World, samples: &Samples) {
+    /// The next stage of the lobes of the mouths, where there are any: whether they have stages left.
+    pub(super) fn lobes(&mut self, w: &World, samples: &Samples) -> bool {
         if self.mouths.is_empty() {
-            return;
+            return false;
         }
         let lat = (w.cfg.lat_south, w.cfg.lat_north);
         let years = w.cfg.build_years as f64;
-        (self.lobes, self.unlaid) = w.terrain.lobes_of(&w.map, lat, samples, (&self.body, &self.level), &self.mouths, years);
+        let (body, level, mouths) = (&self.body, &self.level, &self.mouths);
+        let job = self.lobing.get_or_insert_with(|| w.terrain.lobing(&w.map, lat, samples, (body, level), mouths, years));
+        step_part(job, &mut ())
+    }
+
+    /// The lobes of the mouths, once begun.
+    pub(super) fn lobing(&self) -> Option<&Lobing> {
+        self.lobing.as_ref()
     }
 
     /// What each lobe laid, on the relief and by cell (`move_out`), where there are mouths.
     pub(super) fn lay(&self, w: &mut World, s: &mut Scratch, samples: &Samples) {
-        if self.mouths.is_empty() {
-            return;
-        }
+        let Some(lobing) = self.lobing.as_ref() else { return };
+        let (lobes, unlaid) = lobing.parts();
         let (n, b) = (samples.h.len(), &s.bodies);
         // Of each sample laid on, its cells and their shares of its area.
         let cells = cells_of(w, samples);
         let mut out: Vec<((u32, u32), f64)> = Vec::new();
         let mut index = std::collections::HashMap::new();
-        for &(k, v, m) in &self.lobes {
+        for &(k, v, m) in lobes {
             w.relief.lay(k, v / samples.area(k), n);
             let from = b.cell_of[self.mouths[m as usize].0];
             for &(to, share) in &cells[k] {
@@ -81,7 +86,7 @@ impl Piles {
             }
         }
         let short = move_out(w, s, &out);
-        (w.counts.load[5], w.counts.load[6]) = (w.counts.load[5] + self.unlaid.max(0.0), w.counts.load[6] + short);
+        (w.counts.load[5], w.counts.load[6]) = (w.counts.load[5] + unlaid.max(0.0), w.counts.load[6] + short);
     }
 }
 

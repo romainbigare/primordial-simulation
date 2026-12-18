@@ -1,6 +1,6 @@
 //! A new world's start on its terrain (`build_on`), in parts a new island makes as stages of its job (`island`): the
 //! world with its ground, bed and air (`ground_on`), its soil (`Start::soil`), and its starting liquid at balance with
-//! the air and the way its cells face (`Start::liquid`).
+//! the air and the way its cells face (`Start::liquid`, `balance`).
 
 use crate::chemistry::Init;
 use crate::terrain::{air_of, ground_and_bed, heights, t_start, BASE_Z};
@@ -31,15 +31,19 @@ impl Start {
         world.soil = pcore::soil::of_world(world);
     }
 
-    /// The starting liquid of the world `world` (`start_liquid`) at balance with the air (`balance_liquid`), the way the
-    /// ground of each cell faces (laws.md 0), and no liquid running yet down the terrain's samples.
+    /// The starting liquid of the world `world` (`start_liquid`), not yet at balance with the air (`balance`).
     pub(crate) fn liquid(self, world: &mut World) {
         start_liquid(world, &self.init, (&self.hz, &self.loose), &self.t_air);
-        balance_liquid(world);
-        world.rise_south = world.rise_at_build();
-        world.loose_bins = pcore::cover::loose_bins(world);
-        world.discharge = vec![0.0; world.terrain_samples().h.len()];
     }
+}
+
+/// The starting liquid of the world `world` at balance with the air (`balance_liquid`), the way the ground of each cell
+/// faces (laws.md 0), and no liquid running yet down the terrain's samples.
+pub(crate) fn balance(world: &mut World) {
+    balance_liquid(world);
+    world.rise_south = world.rise_at_build();
+    world.loose_bins = pcore::cover::loose_bins(world);
+    world.discharge = vec![0.0; world.terrain_samples().h.len()];
 }
 
 /// `build` on `terrain` (`ground_on`), its soil and its starting liquid.
@@ -47,6 +51,7 @@ pub(crate) fn build_on(seed: u64, map: Square, terrain: Terrain, (chem, init): (
     let (mut world, start) = ground_on(seed, map, terrain, (chem, init), cfg);
     start.soil(&mut world);
     start.liquid(&mut world);
+    balance(&mut world);
     world
 }
 

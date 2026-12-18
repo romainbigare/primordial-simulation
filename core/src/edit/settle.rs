@@ -3,7 +3,7 @@
 
 use super::Settled;
 use crate::flow::build::Rebuild;
-use crate::job::{counted, step_part, Job};
+use crate::job::{counted, stages_of, step_part, Job};
 use crate::schedule::{Pass, START};
 use crate::World;
 
@@ -67,7 +67,7 @@ impl Settle {
 
     /// The stages done and of the whole settling, the reshape's counted by its own (`job::counted`).
     fn counted(&self) -> [usize; 2] {
-        let reshape = self.reshape.as_ref().map(|r| (r, self.stages[..self.at].contains(&Settles::Reshape)));
+        let reshape = self.reshape.as_ref().map(|r| (stages_of(r), self.stages[..self.at].contains(&Settles::Reshape)));
         counted(self.stages.len(), self.at, reshape)
     }
 

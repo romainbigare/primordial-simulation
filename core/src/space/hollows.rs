@@ -21,7 +21,7 @@ pub(super) type Lift = (usize, f64, u32);
 pub(super) fn hollows(g: &Grid, (built, before): (&mut [f64], &[f64]), shut_by: &[u32], (liquid, behind): (&Liquid, &[bool])) -> Vec<Lift> {
     let n = g.n();
     let wet: Vec<bool> = (0..n).map(|k| liquid.open[k] && built[k] < liquid.level[k]).collect();
-    let main = kept(g, liquid.body, &wet);
+    let main = kept(g, &liquid.body, &wet);
     let laid: Vec<bool> = (0..n).map(|k| built[k] > before[k] || (wet[k] && !main[k]) || behind[k]).collect();
     // (Of each sample, the lowest height the flood reached it at so far, and the lobe it came over last on that way.)
     let (mut done, mut best, mut from) = ((0..n).map(|k| !laid[k]).collect::<Vec<bool>>(), vec![f64::INFINITY; n], vec![NONE; n]);

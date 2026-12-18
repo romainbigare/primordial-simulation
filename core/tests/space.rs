@@ -1,6 +1,7 @@
 //! Space: the mesh of a map has its cells (areas, links, the air as a coarser level), cells of many squares among
 //! them; and the terrain's channels on its samples.
 
+use pcore::job::Job;
 use pcore::space::square::Square;
 use pcore::space::tree::BLOCK;
 use pcore::space::{Leaf, Level, Mesh};
@@ -389,7 +390,7 @@ fn the_terrains_channels_run_down() {
     println!("{} ponds over {} samples", s.ponds.len(), s.pond.iter().filter(|&&p| p != NONE).count());
 }
 
-/// The lobes the running world's mouths lay keep the load (`Terrain::lobes_of`): what they lay over the samples and what
+/// The lobes the running world's mouths lay keep the load (`Terrain::lobing`): what they lay over the samples and what
 /// found no room are the mouths' loads, to 1e-9; and each lobe lays only on samples of its mouth's body.
 #[test]
 fn the_lobes_keep_the_load_the_mouths_bring() {
@@ -403,7 +404,9 @@ fn the_lobes_keep_the_load_the_mouths_bring() {
     entries.sort_by(|&a, &b| s.up[b].total_cmp(&s.up[a]).then(a.cmp(&b)));
     let mouths: Vec<(usize, f64, f64)> = entries.iter().take(3).zip([1e6, 3e5, 1e5]).map(|(&k, load)| (k, load, level[k] + 1.0)).collect();
     assert_eq!(mouths.len(), 3, "three mouths");
-    let (parts, unlaid) = w.terrain.lobes_of(&w.map, lat, &s, (&s.pond, &level), &mouths, 10.0);
+    let mut lobing = w.terrain.lobing(&w.map, lat, &s, (&s.pond, &level), &mouths, 10.0);
+    lobing.run(&mut ());
+    let (parts, unlaid) = lobing.parts();
     let laid: f64 = parts.iter().map(|p| p.1).sum();
     let brought: f64 = mouths.iter().map(|m| m.1).sum();
     assert!((laid + unlaid - brought).abs() <= 1e-9 * brought, "laid {laid} m3 and {unlaid} m3 without room, of {brought} m3");

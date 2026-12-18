@@ -36,11 +36,14 @@ pub fn step_part<J: Job>(part: &mut J, on: &mut J::On) -> bool {
     part.stage().is_some()
 }
 
-/// The stages done and of the whole (`[at, of]`) of a list of `entries` entries, `passed` of them done, where one entry
-/// may be a job of its own (`part`, and whether its entry is done), counted by its stages (`step_part`).
-pub fn counted<J: Job>(entries: usize, passed: usize, part: Option<(&J, bool)>) -> [usize; 2] {
-    match part {
-        Some((job, done)) => [passed - done as usize + job.at(), entries - 1 + job.of()],
-        None => [passed, entries],
-    }
+/// The stages done and of the whole (`[at, of]`) of a list of `entries` entries, `passed` of them done, where some
+/// entries may be jobs of their own (`parts`: each one's stages done and of its whole, and whether its entry is done),
+/// counted by their stages (`step_part`).
+pub fn counted(entries: usize, passed: usize, parts: impl IntoIterator<Item = ([usize; 2], bool)>) -> [usize; 2] {
+    parts.into_iter().fold([passed, entries], |[at, of], ([done_in, of_part], done)| [at - done as usize + done_in, of - 1 + of_part])
+}
+
+/// The stages done and of the whole of job `part` (`counted`).
+pub fn stages_of<J: Job>(part: &J) -> [usize; 2] {
+    [part.at(), part.of()]
 }

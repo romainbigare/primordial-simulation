@@ -3,10 +3,9 @@
 //! lobe that shut each (`space::hollows`); each lobe holds its own load to the end. The waves shape where a lobe goes, not how high it builds: on a coast they build beaches up to the level and
 //! over it, so a lobe's top is the surface of its channel's flood (`top`).
 
-use super::fill::{fill, offset, Lobe, Seen};
+use super::fill::{offset, Lobe};
 use super::grid::Grid;
-use super::hollows::{hollows, Lift};
-use super::network::NONE;
+use super::hollows::Lift;
 
 /// The flood that sorts what settles and that a delta's top builds up to: its runoff from the area that drains
 /// through a sample, m/s.
@@ -14,7 +13,7 @@ pub(crate) const FLOOD_RUNOFF: f64 = 1e-6;
 /// The run of open liquid at which the waves are those of an open coast, m; a longer run counts as this.
 const FETCH_REF_M: f64 = 50e3;
 /// The share of the stand ago what fills a hollow was laid: it fills over the whole stand.
-const HOLLOW_AGE: f64 = 0.5;
+pub(super) const HOLLOW_AGE: f64 = 0.5;
 
 /// A mouth: the sample of the open low ground its channel comes into, the load it brings, m³, the top its lobe builds to,
 /// m, and the way its channel comes in, a unit vector east and south.
@@ -48,19 +47,19 @@ pub(crate) fn flood_depth(drains: f64, channel: [f64; 2]) -> f64 {
 /// out from the coast at each (a unit vector east and south along the rise of the distance from the land; none where it
 /// has none), the level of the liquid at each, m (its body's; any for a sample of no body), and the body each lies in
 /// (`network::NONE` for none): a lobe stays in its mouth's body.
-pub(super) struct Liquid<'a> {
-    pub(super) open: &'a [bool],
-    pub(super) exposed: &'a [f64],
+pub(super) struct Liquid {
+    pub(super) open: Vec<bool>,
+    pub(super) exposed: Vec<f64>,
     pub(super) seaward: Vec<[f64; 2]>,
-    pub(super) level: &'a [f64],
-    pub(super) body: &'a [u32],
+    pub(super) level: Vec<f64>,
+    pub(super) body: Vec<u32>,
 }
 
-impl<'a> Liquid<'a> {
+impl Liquid {
     /// The open liquid `open` of grid `g`, its samples as open to the waves as `exposed`, its liquid at `level`, m, each
     /// in its body `body`.
-    pub(super) fn new(g: &Grid, (open, exposed): (&'a [bool], &'a [f64]), (level, body): (&'a [f64], &'a [u32])) -> Liquid<'a> {
-        let edge = g.edge_distance(open);
+    pub(super) fn new(g: &Grid, (open, exposed): (Vec<bool>, Vec<f64>), (level, body): (Vec<f64>, Vec<u32>)) -> Liquid {
+        let edge = g.edge_distance(&open);
         let seaward = (0..g.n())
             .map(|k| {
                 let [(e, _), (w, _), (north, _), (s, _)] = g.sides(k);
@@ -92,54 +91,10 @@ pub(super) struct Laid {
     pub(super) parts: Vec<(usize, f64, u32)>,
 }
 
-/// The lobes of the `mouths` (largest load first, then by entry) on grid `g` of heights `h`, laid over the open low
-/// ground `liquid` over a stand of `years`: each fills its own load (`fill::fill`) on the heights the lobes before it
-/// left; the hollows they leave, in the liquid and in the valleys behind them (`behind`: ground that drains to a mouth
-/// and lies under the highest top), are filled from the lobe that shut each (`hollows::hollows`), at most what that
-/// lobe holds (`charge`); each lobe holds its own load, laid on the heights and the loose ground `loose`, m (`Laid`).
-pub(super) fn lobes(
-    g: &Grid,
-    (h, loose): (&mut [f64], &mut [f64]),
-    (liquid, behind): (&Liquid, &[bool]),
-    mouths: &[Mouth],
-    years: f64,
-) -> Laid {
-    let n = g.n();
-    let mut built = h.to_vec();
-    let (mut seen, mut near) = (Seen::new(n), Seen::new(n));
-    let mut shut_by = vec![NONE; n];
-    let mut lobes: Vec<Lobe> = Vec::with_capacity(mouths.len());
-    for (m, mouth) in mouths.iter().enumerate() {
-        let lobe = fill(g, &mut built, (liquid, mouth, m as u32), (&mut seen, &mut near));
-        lobe.top.iter().chain(&lobe.front).for_each(|&(k, _)| shut_by[k] = m as u32);
-        lobes.push(lobe);
-    }
-    let lifts = hollows(g, (&mut built, h), &shut_by, (liquid, behind));
-    let held = charge(g, &mut built, &mut lobes, &lifts);
-    let was = h.to_vec();
-    let (mut age, mut holds, mut parts) = (vec![0.0; n], vec![0.0; mouths.len()], Vec::new());
-    for (m, (lobe, mouth)) in lobes.iter().zip(mouths).enumerate() {
-        for (k, put, laid) in laid_by(lobe, (mouth.load, years)) {
-            (h[k], loose[k], age[k]) = (h[k] + put / g.area(k), loose[k] + put / g.area(k), laid);
-            holds[m] += put;
-            parts.push((k, put, m as u32));
-        }
-    }
-    for &(k, by, m) in &held {
-        (h[k], loose[k], age[k]) = (h[k] + by, loose[k] + by, HOLLOW_AGE * years);
-        holds[m as usize] += by * g.area(k);
-        parts.push((k, by * g.area(k), m));
-    }
-    let volume = holds.iter().sum();
-    let unlaid = mouths.iter().zip(&holds).map(|(mouth, held)| mouth.load - held).sum();
-    let on = (0..n).map(|k| (h[k] - was[k]).max(0.0)).collect();
-    Laid { volume, on, age, unlaid, parts }
-}
-
 /// The hollows' raises `lifts` charged to the lobes that shut them: each lobe gives what its hollows take, at most all
 /// it holds (`unfill`); where it holds less, its hollows are raised by that share of what they would take. Returns the
 /// raises as laid, on the heights `built`.
-fn charge(g: &Grid, built: &mut [f64], lobes: &mut [Lobe], lifts: &[Lift]) -> Vec<Lift> {
+pub(super) fn charge(g: &Grid, built: &mut [f64], lobes: &mut [Lobe], lifts: &[Lift]) -> Vec<Lift> {
     let mut want = vec![0.0; lobes.len()];
     lifts.iter().for_each(|&(k, by, m)| want[m as usize] += by * g.area(k));
     let share: Vec<f64> = lobes
@@ -195,7 +150,7 @@ type Part = (usize, f64, f64);
 /// What lobe `lobe` (of a mouth that brought `load` m³) laid out of its hollows, each sample with the m³ it holds and how
 /// long ago its top was laid, of a stand of `years`: its top by the share of its load laid after it (in the order
 /// filled), its front none.
-fn laid_by(lobe: &Lobe, (load, years): (f64, f64)) -> Vec<Part> {
+pub(super) fn laid_by(lobe: &Lobe, (load, years): (f64, f64)) -> Vec<Part> {
     let mut laid = 0.0;
     let mut parts: Vec<(usize, f64, f64)> = lobe
         .top

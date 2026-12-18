@@ -1,6 +1,6 @@
 //! The order of the laws: one world step is one month, a fixed list of passes, written once here (laws.md 0).
 
-use crate::job::{counted, step_part, Job};
+use crate::job::{counted, stages_of, step_part, Job};
 use crate::{change, check, contract, flow, life, soil, world::World};
 
 /// The air runs in steps of this many days, a whole number of them in a month: each cell's exchange over a step is
@@ -225,7 +225,7 @@ impl Month {
 
     /// The stages done and of the whole month, the build's counted by its own (`job::counted`).
     fn counted(&self) -> [usize; 2] {
-        let build = self.build.as_ref().map(|b| (b, self.stages[..self.at].iter().any(|s| s.0 == Pass::Build)));
+        let build = self.build.as_ref().map(|b| (stages_of(b), self.stages[..self.at].iter().any(|s| s.0 == Pass::Build)));
         counted(self.stages.len(), self.at, build)
     }
 

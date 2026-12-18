@@ -4,7 +4,7 @@
 //! it straight through).
 
 use crate::chemistry::chemistry0;
-use crate::start::{ground_on, Start};
+use crate::start::{balance, ground_on, Start};
 use crate::terrain::{coarse_low, island, island_ground};
 use pcore::job::Job;
 use pcore::space::samples::SeedSamples;
@@ -38,8 +38,10 @@ enum Makes {
     Ground,
     /// its soil (`Start::soil`)
     Soil,
-    /// its starting liquid and the way its cells face (`Start::liquid`)
+    /// its starting liquid (`Start::liquid`)
     Liquid,
+    /// its liquid at balance with the air and the way its cells face (`start::balance`)
+    Balance,
     /// the world stands in the planet's air (`planet::stand`)
     Air,
 }
@@ -62,7 +64,7 @@ pub struct NewIsland {
 impl NewIsland {
     /// The job of the island (the type's doc).
     pub fn new(seed: u64, size: (usize, usize), shape: Shape, cfg: Config, planet: bool) -> NewIsland {
-        let mut stages = vec![Makes::Terrain, Makes::Cells, Makes::Ground, Makes::Soil, Makes::Liquid];
+        let mut stages = vec![Makes::Terrain, Makes::Cells, Makes::Ground, Makes::Soil, Makes::Liquid, Makes::Balance];
         stages.extend(planet.then_some(Makes::Air));
         NewIsland { seed, size, shape, cfg, stages, next: 0, at: 0, made: Made::Nothing }
     }
@@ -94,6 +96,7 @@ impl Job for NewIsland {
             Makes::Ground => "ground",
             Makes::Soil => "soil",
             Makes::Liquid => "liquid",
+            Makes::Balance => "balance",
             Makes::Air => "air",
         })
     }
@@ -128,6 +131,10 @@ impl Job for NewIsland {
             }
             (Makes::Liquid, Made::Started(mut w, start)) => {
                 start.liquid(&mut w);
+                Made::World(w)
+            }
+            (Makes::Balance, Made::World(mut w)) => {
+                balance(&mut w);
                 Made::World(w)
             }
             (Makes::Air, Made::World(mut w)) => {

@@ -11,6 +11,8 @@ mod drain;
 mod fill;
 mod grid;
 mod hollows;
+mod lift;
+pub mod lobing;
 mod mantle;
 pub mod network;
 mod ponds;
