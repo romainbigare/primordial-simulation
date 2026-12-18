@@ -95,7 +95,11 @@ test('world replacement retains occupied slots and context restoration drops the
   m.frame(1);
   m.st.job.whole.push({ slot: 0, version: 1, at: { x: 5 } });
   m.st.drawing = { slot: 0 };
+  const replies = [];
+  m.st.asked.push(result => replies.push(result));
   m.reset();
+  assert.deepEqual(replies, [null]);
+  assert.equal(m.st.asked.length, 0);
   assert.deepEqual(m.st.job.whole, []);
   assert.equal(m.st.drawing, null);
   assert.ok(m.st.screenFence && m.st.job);

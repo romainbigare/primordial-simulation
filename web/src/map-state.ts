@@ -187,7 +187,10 @@ export class MapState {
       this.job.whole = [];
       this.job.cost = null;
     }
+    // Requests still queued belong to the old grid. Submitted reads check the same generation on completion.
     this.readGeneration++;
+    for (const accept of this.asked) accept(null);
+    this.asked.length = 0;
     this.windowAsk = this.windowGot = null;
     this.windowBusy = false;
     this.drawing = this.plan = null;
