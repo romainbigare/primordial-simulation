@@ -50,28 +50,31 @@ const OPEN_M: f32 = 30.0; const DEEP_M: f32 = 600.0;
 // (`INLAND_CLEAR`, stretched as the clear sea's is), by the organic matter dissolved from organic soils, which takes
 // the blue most and the red least (its absorption falls as exp(-0.014 (λ - 440 nm)): Bricaud and others 1981, red,
 // green and blue `DOM_SPECTRUM`), and by the grains it carries. What comes back from water too deep to show its bed is
-// what its particles scatter back over all that takes the light, R = 0.33 b_b / (a + b_b) (Gordon and others 1975).
+// based on R = 0.33 b_b / (a + b_b) (Gordon and others 1975). The map colours the return from rock flour (`FLOUR_BLUE`).
 // Inland water always carries the finest grains and colloids, which hardly settle and scatter the blue most (its wash
 // load; with pure water's own scatter, Morel 1974), `BB_FINES` (stretched: a river's backscatter is some 0.01 to 0.05
 // per m), so deep water keeps a blue-green hue and is never black. Three more kinds of grains scatter: the load it
 // carries (`load` g/m³; `BB_LOAD` a g/m³, brown: a muddy river); rock flour, fresh fine rock ground by ice and snow,
-// carried by meltwater, so as much as the ground it runs on lies at melting (`MELT_K`): milky; and the fine calcite
+// carried by meltwater, so as much as the ground it runs on lies at melting (`MELT_K`): glacial blue; and the fine calcite
 // that warm water lays down, as the solubility of calcium carbonate falls as water warms (whitings, Thompson and others
 // 1997), from `WHITING_K.x` to `WHITING_K.y`: turquoise. So cool clear water reads dark blue-green, warm clear water
-// turquoise, meltwater milky, the water of peat amber to dark brown, a loaded river muddy. The numbers are fitted, on
+// turquoise, meltwater bright blue, the water of peat amber to dark brown, a loaded river muddy. The numbers are fitted, on
 // that structure, to the colours on screen of clear lakes and rivers of those kinds (the owner's pictures).
 // The organic matter dissolved, as its absorption at 440 nm, 1/m (stretched): `DOM_MOST` times how dark the soil is
 // with it (`humus`) to the power `DOM_POW` (only peat-dark soils give brown water), none where the ground is frozen, all
-// of it from `DOM_THAW.y` (microbes make it in thawed soil). The flour scatters back up to `FLOUR` per m (`FLOUR_TINT`:
-// its finest grains scatter the blue most) as the ground lies from `MELT_K.x` to `MELT_K.y` K and no more from
-// `MELT_K.z` to `MELT_K.w` (below, the water is frozen; above, its snow has melted); the calcite up to `WHITING` per m
-// (`WHITING_TINT`).
+// of it from `DOM_THAW.y` (microbes make it in thawed soil). The flour backscatter rises to `FLOUR` times `FLOUR_TINT`
+// from `MELT_K.x` to `MELT_K.y` K, then falls to zero from `MELT_K.z` to `MELT_K.w` (below, the water is frozen; above,
+// the snow has melted). The map emphasizes the fine grains' blue scatter to give meltwater its bright blue. Calcite
+// scatters back up to `WHITING` times `WHITING_TINT`.
 const INLAND_CLEAR = vec3f(0.36, 0.067, 0.022);
 const DOM_SPECTRUM = vec3f(0.06, 0.25, 0.9); const DOM_MOST = 3.0; const DOM_POW = 2.3; const DOM_THAW = vec2f(273.0, 283.0);
 const BB_FINES = vec3f(0.003, 0.003, 0.1); const BACKSCATTER = 0.33;
 const BB_LOAD = vec3f(0.05, 0.044, 0.03);
 const FLOUR = 1.5; const FLOUR_TINT = vec3f(1.04, 1.0, 3.0); const MELT_K = vec4f(271.0, 273.5, 275.5, 279.0);
 const WHITING = 0.36; const WHITING_TINT = vec3f(0.25, 1.0, 0.84); const WHITING_K = vec2f(285.0, 300.0);
+// The painted return of the light scattered by rock flour. Its icy blue changes the colour alone.
+// How much of the bed shows through still comes from the total attenuation of all the grains.
+const FLOUR_BLUE = vec3f(0.045, 0.76, 1.0);
 // What inland water takes from light, 1/m, and sends back where it is too deep to show its bed (linear).
 struct Optics { k: vec3f, deep: vec3f }
 // The optics of inland water on ground at `t` K whose soil's organic share is `organic`, carrying `load` g/m³.
@@ -79,9 +82,11 @@ fn inland_optics(t: f32, organic: f32, load: f32) -> Optics {
   let dom = DOM_MOST * pow(humus(organic), DOM_POW) * ease(DOM_THAW.x, DOM_THAW.y, t);
   let flour = FLOUR * ease(MELT_K.x, MELT_K.y, t) * (1.0 - ease(MELT_K.z, MELT_K.w, t));
   let whiting = WHITING * ease(WHITING_K.x, WHITING_K.y, t);
-  let bb = BB_FINES + flour * FLOUR_TINT + whiting * WHITING_TINT + load * BB_LOAD;
+  let grains = BB_FINES + whiting * WHITING_TINT + load * BB_LOAD;
+  let ice_fines = flour * FLOUR_TINT;
   let a = INLAND_CLEAR + dom * DOM_SPECTRUM + load * LOAD_ATTENUATION;
-  return Optics(a + bb, BACKSCATTER * bb / (a + bb));
+  let k = a + grains + ice_fines;
+  return Optics(k, (BACKSCATTER * grains + FLOUR_BLUE * ice_fines) / k);
 }
 // Clear inland water at no particular place: no organic matter, no load, cool (the water about a plant's stem,
 // `seen_in_liquid`).

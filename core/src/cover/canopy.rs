@@ -138,8 +138,13 @@ impl Layer {
     }
 }
 
+/// Ground a cohort's crown projects over, m², from its footprint and the room its leaves need.
+pub fn crown_projection(ph: &crate::Physics, top: f64, leaf: f64, footprint: f64, grounded: f64) -> f64 {
+    footprint.max(leaf / (top * ph.crown_density).max(1e-300)).min(grounded)
+}
+
 fn optics(ph: &crate::Physics, top: f64, leaf: f64, footprint: f64, grounded: f64) -> (f64, f64) {
-    let crown = footprint.max(leaf / (top * ph.crown_density).max(1e-300)).min(grounded);
+    let crown = crown_projection(ph, top, leaf, footprint, grounded);
     let own = leaf / crown.max(1e-300);
     let depth = if crown >= grounded {
         own

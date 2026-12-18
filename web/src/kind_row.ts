@@ -16,7 +16,7 @@ export const K = { ...TABLE_KIND, ...TABLE_TAIL } as const;
 const groupAt = (g: number, word: number) => TABLE_KIND_WORDS + g * TABLE_GROUP_WORDS + word;
 
 /** The groups of plants of the kind of row `r` (`TABLE_GROUP`), the held ones, the large first: each a row of its own of
- * its plants' count, height, stem and crown, and the share of the ground its crowns cover (view/src/stands.rs `plants`:
+ * its plants' count, height, width and closure in full leaf, and the share of the ground its crowns cover (view/src/stands.rs `row`:
  * the crowns of its plants a m² at their width), the rest its kind's. The rows are scratch the next call fills anew
  * (a frame finds the groups of every kind of every square). */
 export function groupsOf(r: Float32Array): Float32Array[] {
@@ -25,7 +25,8 @@ export function groupsOf(r: Float32Array): Float32Array[] {
     if (!(r[groupAt(g, TABLE_GROUP.perM2)] > 0)) break;
     const q = GROUP_ROWS[g];
     q.set(r.subarray(0, TABLE_KIND_WORDS));
-    q[K.perM2] = r[groupAt(g, TABLE_GROUP.perM2)]; q[K.height] = r[groupAt(g, TABLE_GROUP.height)]; q[K.stem] = r[groupAt(g, TABLE_GROUP.stem)]; q[K.width] = r[groupAt(g, TABLE_GROUP.width)];
+    q[K.perM2] = r[groupAt(g, TABLE_GROUP.perM2)]; q[K.height] = r[groupAt(g, TABLE_GROUP.height)]; q[K.width] = r[groupAt(g, TABLE_GROUP.width)];
+    q[K.crown] = r[groupAt(g, TABLE_GROUP.closed)];
     q[K.cover] = (Math.PI / 4) * q[K.perM2] * q[K.width] * q[K.width];
     out.push(q);
   }
@@ -35,26 +36,6 @@ export function groupsOf(r: Float32Array): Float32Array[] {
 /** The most of min(h, H)² u² a flood presses the stems of group `g` of the kind of row `r` with that they bear, m⁴/s²
  * (the core's `edit::bound`: a flood whose `edit::reach` passes it breaks them; infinite for plants that bend). */
 export const boundOf = (r: Float32Array, g: number) => r[groupAt(g, TABLE_GROUP.bound)];
-
-/** A crown's width over its stem's: about 20 for broad-leaved trees grown in the open (Hemery, Savill and Pryor 2005:
- * 20 to 25), the reach its branches hold whatever leaves they bear. */
-const CROWN_PER_STEM = 20;
-
-/** The crowns of a kind that stands as plants (row `r`) on the share `rooted` of its square: as wide as its wood holds
- * them through the year, not as its leaves cover the ground this month, so its plants keep their size and place as it
- * sheds and leafs out, bare ones too (no capture area, `view/src/stands.rs` `plants`): `CROWN_PER_STEM` of its stem's
- * width, no wider than its plants' share of the ground lets them stand, never narrower than its leaves cover; the share
- * of the ground they cover then, and how closed a crown is with the leaves it bears (the cover's light law over that
- * ground, as `view/src/stands.rs` `plants`; 0 for a bare one). */
-export function standingCrowns(r: Float32Array, rooted: number): { width: number; cover: number; closed: number } {
-  if (r[K.perM2] <= 0) return { width: r[K.width], cover: r[K.cover], closed: r[K.crown] };
-  const room = Math.sqrt(rooted / ((Math.PI / 4) * r[K.perM2]));
-  const width = Math.max(r[K.width], Math.min(CROWN_PER_STEM * r[K.stem], room));
-  const cover = Math.min((Math.PI / 4) * r[K.perM2] * width * width, rooted);
-  // Its capture area a m² of its square, from the cover its leaves close (the light law's inverse).
-  const leaf = -rooted * Math.log(Math.max(1 - r[K.cover] / rooted, 1e-6));
-  return { width, cover, closed: 1 - Math.exp(-leaf / Math.max(cover, 1e-9)) };
-}
 
 // Colour: reflectances in linear light, from a leaf's measured reflectance moved by the numbers the model holds; the
 // GPU turns light into the screen's bytes once (draw.wgsl `srgb`). Chemistry 0 gives every part of the cover one

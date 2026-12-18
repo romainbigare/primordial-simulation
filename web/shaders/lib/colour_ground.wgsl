@@ -41,7 +41,7 @@ fn ground_of(p: Spot) -> Ground {
     g.warm *= 1.0 - burnt.a;
     // Bed the waves' swash wets takes the one wet look of rock (stone.wgsl `wet_stone`) as far as it is soaked.
     if (p.rock > 0.0) {
-      bed = rock_face(p.bed, p.z, p.at, steep, p.e, p.shade) * stones_seen;
+      bed = rock_face(p.bed, p.z, p.at, steep, p.e) * stones_seen;
       if (p.swash.x > 0.0) { bed = mix(bed, wet_stone(bed, p.shade, 1.0, 0.0), p.swash.x); }
     }
   }
@@ -156,7 +156,12 @@ const BARE_RELIEF = 0.8; const BARE_STEEP = vec2f(0.2, 0.6);
 // the plants, so its steep ground is bare).
 fn lit_at(p: Spot) -> f32 { return lit_on(p, 0.0, (1.0 - p.cover.a) * ease(BARE_STEEP.x, BARE_STEEP.y, p.slope)); }
 fn snow_light_at(p: Spot) -> f32 { return lit_on(p, 1.0, ease(BARE_STEEP.x, BARE_STEEP.y, p.slope)); }
+// The Earth light trades some of the steep-side gain for more separation on hills and room for the walls' fill light.
+const EARTH_HILL_RELIEF = 1.25; const EARTH_WALL_RELIEF = 0.2;
 fn lit_on(p: Spot, snow: f32, bare: f32) -> f32 {
-  let x = 1.0 + (snow_lit(p.shade, snow) - 1.0) * (1.0 + BARE_RELIEF * bare);
-  return select(light(x, p.slope), filled(relief_light(x), p.fill), styled());
+  let departure = snow_lit(p.shade, snow) - 1.0;
+  if (styled()) {
+    return filled(relief_light(1.0 + departure * (EARTH_HILL_RELIEF + EARTH_WALL_RELIEF * bare)), p.fill);
+  }
+  return light(1.0 + departure * (1.0 + BARE_RELIEF * bare), p.slope);
 }

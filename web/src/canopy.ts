@@ -8,7 +8,7 @@ import type { CellTable } from './cell-table';
 import { DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './style';
 import { formOf } from './form';
 import { kindHeld, kindSlot } from './kinds_before';
-import { K, boundOf, groupsOf, lookOfRow, standingCrowns } from './kind_row';
+import { K, boundOf, groupsOf, lookOfRow } from './kind_row';
 import { LATTICES, marksOf } from './lattices';
 import { Paint, leavesFalling, putField, swardOf } from './paint';
 import { DEAD_LAYER, FIELD, LEFT_STEPS, NOT_LOW_M, PATCHES, PATCH_FIELDS, FIELD_LAYERS, PLACES_LAYER, PLANES_DOWN, SHED_STEPS, STANDS, SURE_PACK, TENDER_PACK, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
@@ -26,19 +26,19 @@ const ROOTED_ALL = 0.999;
  * its cell's cover (a label it keeps, so its marks keep their places as the kinds' order and shares change, mark.wgsl
  * `pick_kind`), the depth of liquid it stands in, m (how deep its line lies under the level, the core's
  * `Cover::line`), and the patch of its cell's cover it stands in (the core's `Cover::patch`); then of each kind its
- * form (how closed its crown is and the leaves it has left, `LEFT_STEPS`, its crown's form and how surely, form.ts
+ * form (the leaves it has left, `LEFT_STEPS`, its crown's form and how surely, form.ts
  * `formOf`, packed as one number, `SURE_PACK`, how dry its ground less how wet (one number: a kind is never both) and how
  * tender to frost it is with how much it sheds, `SHED_STEPS`), the
  * colours its plants span (style.ts `KindLook`: the first with its grown plants' walls' share, `grownWalls`); of each
  * of its groups its plants' height, m; of each lattice the width its groups' marks are drawn, m
  * (lattices.ts `marksOf`); and of each of its groups the most of min(h, H)² u² a flood presses its stems with that they
- * bear, m⁴/s² (kind_row.ts `boundOf`, at most `BOUND_MOST`). A plane holds four numbers: one for each kind of a group of four of a square
+ * bear, m⁴/s² (kind_row.ts `boundOf`, at most `BOUND_MOST`) and how closed its crown is. A plane holds four numbers: one for each kind of a group of four of a square
  * (`groups` such planes for each such number), or one of each group of a kind. */
 export function planesOf(kinds: number) {
   const g = Math.ceil(kinds / 4), lat = LATTICES.length, strips = lat * kinds, form = strips + 6 * g;
   return {
     kinds, groups: g, chance: 0, strips, rest: strips + g, roots: strips + 2 * g, label: strips + 3 * g, reach: strips + 4 * g, patch: strips + 5 * g, form, from: form + kinds, to: form + 2 * kinds,
-    height: form + 3 * kinds, width: form + 4 * kinds, bound: form + (4 + lat) * kinds, count: form + (5 + lat) * kinds,
+    height: form + 3 * kinds, width: form + 4 * kinds, bound: form + (4 + lat) * kinds, closed: form + (5 + lat) * kinds, count: form + (6 + lat) * kinds,
   };
 }
 export type Planes = ReturnType<typeof planesOf>;
@@ -221,24 +221,15 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   }
   if (stands <= 0) return;
   const design = designOf(r[K.height], r[K.walls]), look = lookAs(design);
-  // Each group's crowns as wide as their wood holds them through the year (`standingCrowns`), as closed as its leaves.
-  const groups = groupsOf(r).map(q => {
-    const crowns = standingCrowns(q, mean);
-    q[K.width] = crowns.width; q[K.cover] = crowns.cover; q[K.crown] = crowns.closed;
-    return q;
-  });
+  const groups = groupsOf(r);
   if (!groups.length) return;
   const c = seenFar(look);
-  // Its leaves left (the core's share of its full leaves) and how closed its crown is in leaf: that of its largest plants in leaf
-  // (its whole frame where none are: bare plants keep their size and show their wood).
-  // Its marks draw every group as closed as that (mark.wgsl `plant_of`), so the field counts each group's cover so too.
-  const leafy = groups.find(q => q[K.crown] > 0), left = look.left;
-  const closed = Math.min(leafy ? leafy[K.crown] : 1, 1 - 1e-3), drawn = leafy ? drawnLeft(left, s.before, i, r[K.slot]) : left, packed = Math.round(drawn * LEFT_STEPS) + closed;
+  const left = look.left, drawn = drawnLeft(left, s.before, i, r[K.slot]);
   const shape = formOf({ leaf: r[K.leaf], frost: r[K.frost], moist: r[K.moist], seed: r[K.seed] });
   const ofGroups = (plane: number, v: (q: number) => number) => groups.forEach((_, q) => put(plane + k, q, v(q)));
   const stood = STOOD.n * (i * kinds + k), count = groups.reduce((a, q) => a + q[K.perM2], 0);
   s.stood[stood + STOOD.height] = groups.reduce((a, q) => a + q[K.perM2] * q[K.height], 0) / count;
-  s.stood[stood + STOOD.hold] = closed * drawn;
+  let held = 0;
   s.stood[stood + STOOD.left] = left;
   put(group(P.strips), k & 3, r[K.strips]);
   put(group(P.rest), k & 3, r[K.rest]);
@@ -247,12 +238,13 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   put(group(P.reach), k & 3, wades);
   put(group(P.patch), k & 3, r[K.patch]);
   // Its form and how surely as one number (form + `SURE_PACK` x sure).
-  [packed, shape.form + SURE_PACK * shape.sure, shape.dry - shape.wet, Math.round(SHED_STEPS * shape.sheds) + TENDER_PACK * shape.tender].forEach((v, q) => put(P.form + k, q, v));
+  [Math.round(drawn * LEFT_STEPS), shape.form + SURE_PACK * shape.sure, shape.dry - shape.wet, Math.round(SHED_STEPS * shape.sheds) + TENDER_PACK * shape.tender].forEach((v, q) => put(P.form + k, q, v));
   [...look.from, grownWalls(r[K.walls])].forEach((v, q) => put(P.from + k, q, v));
   const from = treeFrom(r[K.walls]);
   look.to.forEach((v, q) => put(P.to + k, q, v));
   ofGroups(P.height, q => groups[q][K.height]);
   ofGroups(P.bound, q => Math.min(boundOf(r, q), BOUND_MOST));
+  ofGroups(P.closed, q => groups[q][K.crown]);
   LATTICES.forEach((a, l) => {
     const on = marksOf(groups, l, from, mean), chances = on.map(o => o.chance * stands);
     if (!chances.some(x => x > 0)) return;
@@ -264,14 +256,16 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       s.tall[l * s.n + i] = Math.max(s.tall[l * s.n + i], pl[K.height]);
       s.wide[l * s.n + i] = Math.max(s.wide[l * s.n + i], o.width);
       // The share of the ground its crowns cover as their wood holds them (where its marks stand, all year), and of it
-      // as closed and as leafy as its marks draw them (`closed`, `drawn`).
-      const covers = o.covers * stands;
-      s.stood[stood + STOOD.crowns] += covers * closed * drawn;
-      g.paint[l].add(k, order, c, covers, covers * closed * drawn, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * closed * drawn, [pl[K.height], mean, stand[2]], o.width);
-      g.shed += leavesFalling(covers * pl[K.crown], r[K.fell]);
+      // under leaves in full leaf. The season (`drawn`) thins the leaves once.
+      const covers = o.covers * stands, closes = o.closes * stands;
+      held += covers;
+      s.stood[stood + STOOD.crowns] += closes * drawn;
+      g.paint[l].add(k, order, c, covers, closes * drawn, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * pl[K.crown] * drawn, [pl[K.height], mean, stand[2]], o.width);
+      g.shed += leavesFalling(closes, r[K.fell]);
       if (l === STANDS) { const t = s.trees[i]; t.covers.push(covers); t.height.push(pl[K.height]); t.bound.push(boundOf(r, q)); }
     });
   });
+  s.stood[stood + STOOD.hold] = held > 0 ? s.stood[stood + STOOD.crowns] / held : 0;
 }
 
 /** Scratch of `half`: one float and its bits. */

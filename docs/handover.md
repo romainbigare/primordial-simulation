@@ -589,6 +589,12 @@ The **Earth view** is the map in one hand-painted style over the physical colour
 `web/src/style.ts`); every look still means what the model holds. **Layers** show one number of the model at a time
 as a colour ramp (`tape/src/layers.rs`).
 
+In the Earth view, ground near the melting point gives moving water a blue tint. Temperature is a proxy for
+rock flour in meltwater. The tint affects the light returned by those grains. Water depth and the grains in the
+water still set how much of the bed shows through. The slope light brings out gentle hills and leaves detail in
+steep faces. Only exposed bed shows rock bands. These follow height and fade as each band gets too small to see.
+They are texture within a rock type. The ground tiles supply the rock type and the shape of the land.
+
 ### 10.3 The base map
 
 Drawn per pixel on the graphics card from the ground's tiles and the cells' table, with light on the slopes. The
@@ -596,6 +602,12 @@ page, never the core, names each square's **map class** (sea, lake, river, snow,
 `web/src/earth.ts`). Plants are drawn plant by plant where a plant takes a few pixels, and as a field of the same
 colours where it takes less, so near and far agree (`web/src/vegetation.ts`, `web/shaders/cover.wgsl`). Later,
 farmland and settlements come from the pattern finder, with match badges.
+
+Each size group has its own crown width and share of light stopped in full leaf. The width follows the same
+footprint, depth of leaves and rooting limit as the cover's light law (`cover::crown_projection`). The page uses
+that shape for the individual plants and the distant field. It allows for overlap among randomly placed crowns
+and splits their area across drawing scales. The season sets how much of the foliage remains.
+A bare tree keeps its wood.
 
 ### 10.4 Drawn from numbers
 

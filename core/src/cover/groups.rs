@@ -42,7 +42,7 @@ impl Sizes {
         std::array::from_fn(|g| if g < self.held && self.height(ph, rho, g) <= ph.surface_m { 1.0 } else { 0.0 })
     }
     /// How many square metres the group's crowns would hold in a closed stand.
-    pub(super) fn footprint(&self, ph: &Physics, g: usize) -> f64 {
+    pub fn footprint(&self, ph: &Physics, g: usize) -> f64 {
         self.count[g] * stand::plant_ground(ph, self.mass[g])
     }
     /// The width of the main stem of a plant of group `g`, m (`stand::stem`), its walls of density `rho` kg/m³.

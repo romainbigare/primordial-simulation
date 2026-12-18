@@ -34,6 +34,7 @@ pub use around::{dimmed, pores, thirst, Around};
 pub use budget::{content, BUDGET, TAKERS};
 pub(crate) use budget::{BURNT, ROUNDED};
 pub(crate) use build::per_input;
+pub use canopy::crown_projection;
 pub use cell::{all_kg, built_kg, built_shares, leaf_per_matter, soft_in, Cover};
 pub use genes::{
     activity, capacity, distance, frozen, leaf_area, leaf_life, leaf_limit, leaf_part, mix, niche_distance, on, BURN_CURBS, FIX, FROST,

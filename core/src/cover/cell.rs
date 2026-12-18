@@ -237,7 +237,7 @@ impl Cover {
         part * self.living(mm, x) / (1.0 - part * (1.0 - s))
     }
     /// Its capture area in full leaf, m²: the mass of its full leaves times their capture area per kg.
-    pub(super) fn full_leaf(&self, mm: &[f64; NP], x: usize) -> f64 {
+    pub fn full_leaf(&self, mm: &[f64; NP], x: usize) -> f64 {
         let genes = &self.genes[x];
         self.full_leaf_mass(mm, x) * (leaf_area(genes) / leaf_part(genes).max(1e-300))
     }
