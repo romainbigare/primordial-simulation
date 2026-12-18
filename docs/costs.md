@@ -62,9 +62,20 @@ The cost of the takers by difference of Cover between a run with and one without
 The target of `review/roadmap.md` 5.4 is under 40 µs a land cell and month. **It is not met**: the takers cost 100 to
 240 µs, 2.5 to 6 times over, and the whole month costs 340 µs a land cell at size 32. The spread of the 64 rows is the noise of the machine.
 
+**Plant groups, whole run.** With one Rayon thread, the `fast` binary and seeds 4 and 5 run twice each in
+opposite build order, process CPU time averaged 207 ms per simulated month with separate stem and other tissue
+shares and 172 ms on the single tissue share baseline (c2fc1fda). The four paired increases ranged from 12% to 36%.
+Use `ew run --seed N --size 32 --band 20,65 --roster --fauna-year 10 --years 12 --every 1 --monthly-years 0
+--frames-every 100 --out DIR` and divide user plus system time by 144. Startup and export are included. This
+compares different living populations on a shared machine. It cannot isolate the cost of any one pass.
+
+The per-cell rows below are array sizes. The whole-world and peak rows are baseline measurements before the
+two extra arrays. Separate stem and other tissue shares require one more array than the original joint share.
+
 | Memory | 32 | 64 | 128 |
 |---|---|---|---|
 | Of the loaded world, plant mass spread (MB, 16 slots × 4 groups × 8 bytes per cell) | 0.39 | 1.48 | 5.44 |
+| Additional stem shares (MB, 16 slots × 4 groups × 8 bytes per cell) | 0.39 | 1.48 | 5.44 |
 | One world, loaded (MB) | 11 | 36 | 133 |
 | One world with Flow's state built (MB) | 79 | 225 | 828 |
 | A copy of it (`World::clone`: the state and what Flow built, not its tables of the map, MB) | 14 | 36 | 227 |
