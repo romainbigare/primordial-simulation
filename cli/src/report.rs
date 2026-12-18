@@ -48,7 +48,7 @@ pub fn balances(w: &World) -> Vec<String> {
     out
 }
 
-/// The time spent so far, by stage (flow, change, the cover) and in the tape (the recorder each month, the snapshot and
+/// The time spent so far, by part of the month (flow, change, the cover) and in the tape (the recorder each month, the snapshot and
 /// the files each time they are written, and the pictures); and the year of the last yearly line, with the time spent
 /// then.
 pub struct Clock {
@@ -62,7 +62,7 @@ impl Clock {
         Clock { spent: Spent::default(), printed: Spent::default(), since }
     }
 
-    /// The time spent so far in all stages and the tape.
+    /// The time spent so far in all parts of the month and the tape.
     pub fn total(&self) -> Duration {
         self.spent.iter().sum()
     }
@@ -75,14 +75,14 @@ impl Clock {
 
 /// The yearly line: drift since `t0` (the worst, and of each element signed), the cover, the takers by starting kind
 /// (members and living kg, where any were placed, and the members that died since the start by cause), and the speed by
-/// stage.
+/// part of the month.
 pub fn year(w: &World, y: u64, t0: &Totals, clock: &Clock) -> String {
     let ((de, dq), now) = (pcore::check::drift(w, t0), pcore::check::totals(w));
     let each: Vec<String> = (0..now.elems.len()).map(|j| format!("{:+.1e}", pcore::check::elem_drift(&now, t0, j))).collect();
     let years = (y - clock.since) as f64;
     let ms: Vec<f64> =
         clock.spent.iter().zip(&clock.printed).map(|(now, before)| (*now - *before).as_secs_f64() * 1000.0 / years).collect();
-    let stage = |s: pcore::Stage| pcore::Pass::ALL.iter().zip(&ms).filter(|(p, _)| p.stage() == s).map(|(_, x)| x).sum::<f64>();
+    let part = |s: pcore::Part| pcore::Pass::ALL.iter().zip(&ms).filter(|(p, _)| p.part() == s).map(|(_, x)| x).sum::<f64>();
     let cover = pcore::cover::sums(w);
     let (kg, slots, kinds) = (
         cover.iter().map(|s| s.kg).sum::<f64>(),
@@ -103,9 +103,9 @@ pub fn year(w: &World, y: u64, t0: &Totals, clock: &Clock) -> String {
         w.counts.clamped_heat,
         w.counts.rounded[0],
         w.counts.rounded[1],
-        stage(pcore::Stage::Flow),
-        stage(pcore::Stage::Change),
-        stage(pcore::Stage::Cover),
+        part(pcore::Part::Flow),
+        part(pcore::Part::Change),
+        part(pcore::Part::Cover),
         ms[TAPE]
     )
 }

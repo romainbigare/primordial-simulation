@@ -112,10 +112,12 @@ pub(super) fn make_ground(l: &mut Live, edits: &[Edit], centres: &[[f64; 2]], ra
 /// the ground it threw out wrecked when the stroke ends (`Live::wreck`); where it strikes standing liquid none heated, its crater cut in
 /// the floor (the page then sends the waves it raises, `Tool::RingSurge`). Where `now` (the page's `row` 1), what the edits of
 /// the stroke so far start that takes no time runs at once (`World::settle`: the samples built again, the liquid
-/// settled, what was heated burnt), the stroke going on: the page draws the world's own ground and fire as the shower
-/// falls. Returns, as JSON, whether each place was afloat (`afloat`), and of a settling the cells the flames reached and
-/// when, s after their strike (`burnt`), the takers the edits since the last settling killed (`slain`, as `settle`'s), and the squares whose centre lies in one of them (`squares`), with the whole
-/// preview and a frame (as `lake`); else the preview of the part the craters moved, as `shape`'s. It names no cells.
+/// settled, what was heated burnt) as a job (`Settling`; it answers `{"work": true}`), the stroke going on: the page
+/// draws the world's own ground and fire as the shower falls. The job's answer, as JSON: whether each place was afloat
+/// (`afloat`), and of the settling the cells the flames reached and when, s after their strike (`burnt`), the takers
+/// the edits since the last settling killed (`slain`, as `settle`'s), and the squares whose centre lies in one of them
+/// (`squares`), with the whole preview and a frame (as `lake`). Else it returns the preview of the part the craters
+/// moved, as `shape`'s, and whether each place was afloat. It names no cells.
 pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now: bool) -> serde_json::Value {
     let m = l.world.meteors(stamps, radius);
     let blast = l.world.cfg.edit_blast_radii * radius;
@@ -128,10 +130,9 @@ pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now:
     if !now {
         return json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": wet});
     }
-    let e = l.world.settle();
-    l.follow();
-    let reached: std::collections::BTreeSet<usize> = e.burnt.iter().map(|b| b.0 as usize).collect();
-    json!({"cells": [], "changed": done, "preview": "whole", "frame": true, "afloat": wet, "burnt": e.burnt, "slain": e.slain, "squares": l.cells.squares_in(|i| reached.contains(&i))})
+    let job = super::Settling::begin(l, super::Answer::Impact { changed: done, afloat: wet });
+    crate::work::begin(job);
+    serde_json::from_str(crate::work::WORKING).expect("JSON")
 }
 
 /// A lake under the brush `b` at once, its floor `depth` m under its rim, full to its pass (`Act::Basin`: the samples

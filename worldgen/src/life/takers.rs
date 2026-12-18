@@ -116,16 +116,21 @@ pub fn start_hunters(m: f64, prey: f64) -> f64 {
     START_SHARE * PREDATOR_LINE * prey / m
 }
 
+/// Whether some starting kind of takers (`TAKER_KINDS`) is due `after` years after the takers' year.
+pub fn takers_due(after: u64) -> bool {
+    TAKER_KINDS.iter().any(|k| k.after == after)
+}
+
 /// Place the starting kinds of takers (`TAKER_KINDS`) that are due `after` years after the takers' year, on the open
 /// land, each in every open land cell with its genes. A kind that takes no prey: its members `start_members` on the cell's
 /// land (`open_land`). A kind that takes prey (`STRENGTH` over 0): its members `start_hunters` on the mass the cell's
 /// takers weigh as the placing starts, so the kinds placed together start alike. Whole below `N_WHOLE` by a draw keyed by
 /// the cell that keeps the mean. Returns a line per kind.
 pub fn place_takers(w: &mut World, after: u64) -> Vec<String> {
-    let due: Vec<(usize, &TakerKind)> = TAKER_KINDS.iter().enumerate().filter(|(_, k)| k.after == after).collect();
-    if due.is_empty() {
+    if !takers_due(after) {
         return Vec::new();
     }
+    let due = TAKER_KINDS.iter().enumerate().filter(|(_, k)| k.after == after);
     pcore::month_start(w);
     let mut said = Vec::new();
     let (open, prey) = (open_land(w), fauna::kg_per_cell(w));

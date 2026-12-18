@@ -5,6 +5,7 @@ use crate::chemistry::{chemistry0, Init};
 use pcore::change::Reactor;
 use pcore::chem::{Chemistry, Heat, Phase};
 use pcore::flow::scale_height;
+use pcore::job::Job;
 use pcore::life::Life;
 use pcore::space::samples::Samples;
 use pcore::space::square::Square;
@@ -158,14 +159,12 @@ pub fn new_map(seed: u64, map: Square) -> World {
     build(seed, map, chem, &init, Config::default())
 }
 
-/// A new island of `w × h` squares from a seed with the large shape `shape` (`space::rises`; `ew run` and the page draw
-/// it from the seed unless one rise is asked for) and the settings `cfg`, its rows between the latitudes
-/// `Config::lat_south` and `lat_north`, its low ground away from land in coarse cells (`coarse_low`): terrain, chemistry
-/// 0, ground, liquid and air. One terrain, so its worn samples are found once.
-pub fn new_island(seed: u64, (w, h): (usize, usize), shape: Shape, cfg: Config) -> World {
-    let ((squares, terrain), (chem, init)) = (island_ground(seed, (w, h), shape, &cfg.phys), chemistry0());
-    let map = coarse_low(seed, squares, &terrain, &cfg);
-    build_on(seed, map, terrain, (chem, &init), cfg)
+/// A new island of `w × h` squares from a seed with the large shape `shape` and the settings `cfg`, not standing in the
+/// planet's air: the job `island::NewIsland` straight through.
+pub fn new_island(seed: u64, size: (usize, usize), shape: Shape, cfg: Config) -> World {
+    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false);
+    job.run(&mut ());
+    job.world()
 }
 
 /// The ground of the island of `w × h` squares and the large shape `shape` that `new_island` makes from `seed`: the
@@ -178,7 +177,7 @@ pub fn island_ground(seed: u64, (w, h): (usize, usize), shape: Shape, ph: &pcore
 /// `map` (of squares) with its low ground away from land in coarse cells (`coarsen`): an air block whose squares all
 /// lie below 0 m on `terrain` of `seed` (its rows between the latitudes of `cfg`), none within `LAND_RING` squares of
 /// one that does not, is coarse.
-fn coarse_low(seed: u64, map: Square, terrain: &Terrain, cfg: &Config) -> Square {
+pub(crate) fn coarse_low(seed: u64, map: Square, terrain: &Terrain, cfg: &Config) -> Square {
     let z = heights(seed, &map, terrain, (cfg.lat_south, cfg.lat_north));
     let ring = -LAND_RING..=LAND_RING;
     let open: Vec<bool> =

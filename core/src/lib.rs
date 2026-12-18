@@ -14,13 +14,14 @@ pub mod flame;
 pub mod flow;
 mod ground;
 pub mod inside;
+pub mod job;
 pub mod life;
 mod math;
 pub mod mols;
 pub mod par;
 mod params;
 pub mod rng;
-mod schedule;
+pub mod schedule;
 pub mod soil;
 pub mod solve;
 pub mod space;
@@ -30,6 +31,6 @@ mod world;
 
 pub use params::{Config, Physics};
 pub use schedule::{
-    day_with_month_at_start, day_with_month_at_start_marked, month_start, step, step_marked, step_with_air, Pass, Stage, AIR_STEP_DAYS,
+    day_with_month_at_start, day_with_month_at_start_marked, month_start, step, step_marked, step_with_air, Part, Pass, AIR_STEP_DAYS,
 };
 pub use world::{Counters, Taken, World, AIR};

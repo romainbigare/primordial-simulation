@@ -4,7 +4,7 @@
 use pcore::clock::Sleep;
 use pcore::store::Class;
 use pcore::units::DAY_S;
-use pcore::{Config, Physics, Stage};
+use pcore::{Config, Part, Physics};
 use worldgen::testkit::small_world;
 
 /// The day, the month, the year and the season are the world's seconds counted in its calendar.
@@ -26,12 +26,12 @@ fn a_month_runs_its_passes_in_their_order() {
     let mut w = small_world();
     let (t0, cal) = (w.time, w.cfg.calendar());
     let mut marks = vec![];
-    pcore::step_marked(&mut w, &mut |_, s| marks.push(s.stage()));
+    pcore::step_marked(&mut w, &mut |_, s| marks.push(s.part()));
     assert_eq!(w.time, t0 + cal.month);
     let air = (w.cfg.days_per_month / pcore::AIR_STEP_DAYS) as usize;
-    let flow = marks[1..].iter().take_while(|&&m| m == Stage::Flow).count();
-    assert!(marks[0] == Stage::Cover && flow >= 3 + air, "{marks:?}");
-    assert_eq!(marks[1 + flow..], [Stage::Cover, Stage::Change]);
+    let flow = marks[1..].iter().take_while(|&&m| m == Part::Flow).count();
+    assert!(marks[0] == Part::Cover && flow >= 3 + air, "{marks:?}");
+    assert_eq!(marks[1 + flow..], [Part::Cover, Part::Change]);
     let (d, m) = (w.day(), w.month());
     pcore::day_with_month_at_start(&mut w);
     assert_eq!((w.day(), w.month(), w.time % cal.day), (d + 1, m, 0));

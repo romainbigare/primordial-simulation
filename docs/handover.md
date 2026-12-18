@@ -309,6 +309,17 @@ its own pace:
 
 There is one world clock (whole seconds). Seasons exist because the air steps twice a month and the sun moves.
 
+Long work on a world is a **job** (`core/src/job.rs`): a fixed list of named stages run in order, each whole, with a
+cursor and what passes from one stage to the next. The month is one (`schedule::Month`: each pass a stage, each air
+step its own), so is the settling of edits (`edit::Settle`: wear, reshape, the month's start, the liquid, the flames),
+what a plan places at a year's start (`worldgen::schedule::Founding`: the soil, each kind of cover, the takers, the
+edits) and a new island (`worldgen::island::NewIsland`: the terrain worn, the cells, the ground, the planet's air).
+`ew`, the tests and the tape run a job straight through (`step`, `World::settle`, `Schedule::place`,
+`terrain::new_island`); the live page's worker runs the shell's jobs (`wasm/src/work.rs`: a new world, a month, a
+settling, each made of the core's jobs and the shell's own stages) one stage a call, at most one at a time, and listens
+to the page between stages; no other call reads or changes the world while one is under way. The same stages run in
+the same order either way, so the world is the same bit for bit.
+
 ### 7.4 Threads and chunks
 
 The history is the same with and without threads, on any number of threads (the feature `threads` of `pcore`; none

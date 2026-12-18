@@ -1,5 +1,6 @@
 //! The order of the laws: one world step is one month, a fixed list of passes, written once here (laws.md 0).
 
+use crate::job::Job;
 use crate::{change, check, contract, flow, life, soil, world::World};
 
 /// The air runs in steps of this many days, a whole number of them in a month: each cell's exchange over a step is
@@ -12,9 +13,9 @@ const CREEP_MONTHS: u64 = 12;
 /// The slow-changing ground and the substances present are rechecked once in this many months (`flow::refresh`).
 const REFRESH_MONTHS: u64 = 3;
 
-/// A stage of the month: the passes that make a column of the tape's time (`Pass::stage`).
+/// The part of the month a pass belongs to: the passes that make a column of the tape's time (`Pass::part`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stage {
+pub enum Part {
     /// the parts of Flow (`flow`), and the surroundings it gives life (`contract::surroundings`)
     Flow,
     /// `change::step`
@@ -79,32 +80,48 @@ impl Pass {
         }
     }
 
-    /// The stage the pass belongs to.
-    pub const fn stage(self) -> Stage {
+    /// The part of the month the pass belongs to.
+    pub const fn part(self) -> Part {
         match self {
-            Pass::Surroundings | Pass::Soil | Pass::Build | Pass::Air | Pass::Liquid | Pass::Creep | Pass::Refresh => Stage::Flow,
-            Pass::Stands | Pass::Life => Stage::Cover,
-            Pass::Change => Stage::Change,
+            Pass::Surroundings | Pass::Soil | Pass::Build | Pass::Air | Pass::Liquid | Pass::Creep | Pass::Refresh => Part::Flow,
+            Pass::Stands | Pass::Life => Part::Cover,
+            Pass::Change => Part::Change,
         }
     }
 }
 
-/// A pass and what it runs.
-type Run = (Pass, fn(&mut World));
-
 /// The passes of a month's start, in order: what stands on each cell (`contract::stands`), then the surroundings,
 /// Flow's state built in full and each cell's place from it (`contract::surroundings`), then each cell's soil from what
 /// its ground holds (`soil::month`), Flow's state built anew where its pores changed.
-const START: [Run; 3] = [(Pass::Stands, contract::stands), (Pass::Surroundings, contract::surroundings), (Pass::Soil, soil::month)];
+pub(crate) const START: [Pass; 3] = [Pass::Stands, Pass::Surroundings, Pass::Soil];
+
+/// Run the pass `pass` over `span` seconds from the world's time: the air's is one of its steps, the creep's its months
+/// (`CREEP_MONTHS`); the passes of a month's start, the build, the refresh and life's month stand for the month.
+pub(crate) fn run(w: &mut World, pass: Pass, span: f64) {
+    match pass {
+        Pass::Stands => contract::stands(w),
+        Pass::Surroundings => contract::surroundings(w),
+        Pass::Soil => soil::month(w),
+        Pass::Build => flow::build::build(w),
+        Pass::Air => flow::air(w, span),
+        Pass::Liquid => flow::liquid(w, span),
+        Pass::Creep => flow::creep(w, span),
+        Pass::Refresh => flow::refresh(w),
+        Pass::Life => life::month(w),
+        Pass::Change => change::step(w, span),
+    }
+}
 
 /// The passes of a month's start alone (`START`), then the wet ground life's month finds (`contract::wet_grounds`):
 /// for a world placed or edited between months, which the laws read as they would at a month's start.
 pub fn month_start(w: &mut World) {
-    START.iter().for_each(|&(_, run)| run(w));
+    let len = w.cfg.calendar().month as f64;
+    START.iter().for_each(|&pass| run(w, pass, len));
     contract::wet_grounds(w);
 }
 
-/// Advance the world by one month. This is the whole step: `next_state = step(state)`.
+/// Advance the world by one month: the month's job run straight through (`Month`). This is the whole step:
+/// `next_state = step(state)`.
 pub fn step(w: &mut World) {
     step_marked(w, &mut |_, _| {});
 }
@@ -132,60 +149,114 @@ pub fn day_with_month_at_start_marked(w: &mut World, mark: &mut dyn FnMut(&mut W
     run_for(w, w.cfg.calendar().day, AIR_STEP_DAYS, mark);
 }
 
-/// Run `span` seconds from the world's time: the month's passes at each month's start on the way (`month`).
+/// Run `span` seconds from the world's time: the month's job (`Month`) straight through at each month's start on the
+/// way, `mark(world, pass)` after each of its passes.
 fn run_for(w: &mut World, span: u64, air_days: u32, mark: &mut dyn FnMut(&mut World, Pass)) {
     let (len, end) = (w.cfg.calendar().month, w.time + span);
     while w.time < end {
         if w.time.is_multiple_of(len) {
-            month(w, air_days, mark);
+            let mut month = Month::of(w, air_days, end);
+            while let Some(pass) = month.pass() {
+                month.step(w);
+                mark(w, pass);
+            }
+        } else {
+            w.time = (w.time - w.time % len + len).min(end);
         }
-        w.time = (w.time - w.time % len + len).min(end);
     }
 }
 
-/// The passes of one month from its start, each for the whole month unless it says otherwise; after each,
-/// `mark(world, pass)`, and in debug builds a stop at the first that leaves the world broken.
-fn month(w: &mut World, air_days: u32, mark: &mut dyn FnMut(&mut World, Pass)) {
-    let cal = w.cfg.calendar();
-    let (t0, len, months) = (w.time, cal.month, cal.months(w.time));
-    let mut pass = |w: &mut World, which: Pass, run: &dyn Fn(&mut World)| {
-        run(w);
-        mark(w, which);
-        if let Some(e) = cfg!(debug_assertions).then(|| check::broken(w)).flatten() {
-            panic!("broken after {} (day {}): {e}", which.name(), w.day());
+/// The month as a job (`job::Job`): its passes from its start, each a stage, each for the whole month unless it says
+/// otherwise, in the order of `Pass::ALL`; the air in steps (`AIR_STEP_DAYS`), each its own stage at its own time in the
+/// month; the build and the slow passes only when they are due. Which run is known at the month's start. In debug
+/// builds it stops at the first pass that leaves the world broken. Its last stage moves the world's clock to the
+/// month's end (or to the end of the span it runs in, `run_for`).
+pub struct Month {
+    /// each stage: its pass, the world's time it runs at and the span it runs over, s (`run`)
+    stages: Vec<(Pass, u64, f64)>,
+    /// the stages done
+    at: usize,
+    /// the month's start and where its last stage leaves the world's clock
+    t0: u64,
+    end: u64,
+}
+
+impl Month {
+    /// The job of the month that starts at the world's time now (a month's start).
+    pub fn new(w: &World) -> Month {
+        Month::of(w, AIR_STEP_DAYS, w.time + w.cfg.calendar().month)
+    }
+
+    /// The job of the month that starts at the world's time now, its air in steps of `air_days` days, its last stage
+    /// leaving the clock at `end` at most.
+    fn of(w: &World, air_days: u32, end: u64) -> Month {
+        let cal = w.cfg.calendar();
+        let (t0, len, months) = (w.time, cal.month, cal.months(w.time));
+        assert!(t0.is_multiple_of(len), "a month's passes start at a month's start");
+        let whole = len as f64;
+        // The month's start builds Flow's state in full for the cells' surroundings.
+        let mut stages: Vec<(Pass, u64, f64)> = START.iter().map(|&pass| (pass, t0, whole)).collect();
+        // At a year's start, every `build_years`, the terrain's samples are built from what the load laid
+        // (`flow::build`), once the month's start has built Flow's state (a loaded world's too), so the lobes' moves
+        // book their lifts and falls from it.
+        if flow::build::due(w) {
+            stages.push((Pass::Build, t0, whole));
         }
-    };
-    // The month's start builds Flow's state in full for the cells' surroundings.
-    for (which, run) in START {
-        pass(w, which, &run);
+        // The air in steps of `air_days`, each at its own time in the month (the sun's season), its state brought up to
+        // date first and the sink of the liquid over field capacity into the bed's store after (`flow::air`).
+        let air = air_days as u64 * cal.day;
+        stages.extend((0..len / air).map(|k| (Pass::Air, t0 + k * air, air as f64)));
+        stages.push((Pass::Liquid, t0, whole));
+        if months.is_multiple_of(CREEP_MONTHS) {
+            stages.push((Pass::Creep, t0, (CREEP_MONTHS * len) as f64));
+        }
+        if months.is_multiple_of(REFRESH_MONTHS) {
+            stages.push((Pass::Refresh, t0, whole));
+        }
+        // The month of life (the cover, then the takers) reads Flow's state and the air as its last step left it; then
+        // Change.
+        stages.extend([(Pass::Life, t0, whole), (Pass::Change, t0, whole)]);
+        Month { stages, at: 0, t0, end: end.min(t0 + len) }
     }
-    // At a year's start, every `build_years`, the terrain's samples are built from what the load laid (`flow::build`),
-    // once the month's start has built Flow's state (a loaded world's too), so the lobes' moves book their lifts and falls
-    // from it.
-    if flow::build::due(w) {
-        pass(w, Pass::Build, &flow::build::build);
+
+    /// The pass of the next stage; none once the month is done.
+    pub fn pass(&self) -> Option<Pass> {
+        self.stages.get(self.at).map(|s| s.0)
     }
-    // Flow's parts follow each other with nothing between, from here to its refresh: their lifts and falls are booked
-    // once (`flow::chain`).
-    flow::chain(w, true);
-    // The air in steps of `air_days`, each at its own time in the month (the sun's season), its state brought up to date
-    // first and the sink of the liquid over field capacity into the bed's store after (`flow::air`).
-    let air = air_days as u64 * cal.day;
-    for k in 0..len / air {
-        w.time = t0 + k * air;
-        pass(w, Pass::Air, &|w| flow::air(w, air as f64));
+}
+
+impl Job for Month {
+    type On = World;
+
+    fn stage(&self) -> Option<&'static str> {
+        self.pass().map(Pass::name)
     }
-    w.time = t0;
-    pass(w, Pass::Liquid, &|w| flow::liquid(w, len as f64));
-    if months.is_multiple_of(CREEP_MONTHS) {
-        pass(w, Pass::Creep, &|w| flow::creep(w, (CREEP_MONTHS * len) as f64));
+
+    fn step(&mut self, w: &mut World) {
+        let Some(&(pass, time, span)) = self.stages.get(self.at) else { return };
+        w.time = time;
+        // Flow's parts follow each other with nothing between, from the air's first step to its refresh: their lifts
+        // and falls are booked once (`flow::chain`), before life's month.
+        match pass {
+            Pass::Air if time == self.t0 => flow::chain(w, true),
+            Pass::Life => flow::chain(w, false),
+            _ => {}
+        }
+        run(w, pass, span);
+        if let Some(e) = cfg!(debug_assertions).then(|| check::broken(w)).flatten() {
+            panic!("broken after {} (day {}): {e}", pass.name(), w.day());
+        }
+        self.at += 1;
+        if self.at == self.stages.len() {
+            w.time = self.end;
+        }
     }
-    if months.is_multiple_of(REFRESH_MONTHS) {
-        pass(w, Pass::Refresh, &flow::refresh);
+
+    fn at(&self) -> usize {
+        self.at
     }
-    flow::chain(w, false);
-    // The month of life (the cover, then the takers) reads Flow's state and the air as its last step left it; then
-    // Change.
-    pass(w, Pass::Life, &life::month);
-    pass(w, Pass::Change, &|w| change::step(w, len as f64));
+
+    fn of(&self) -> usize {
+        self.stages.len()
+    }
 }
