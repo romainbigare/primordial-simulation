@@ -20,6 +20,8 @@ pub struct Around {
     pub liquid: f64,
     pub soak: super::Soak,
     pub light: f64,
+    /// Light Flow booked as absorbed by the crowns and ground the cover can reach this month, J.
+    pub light_budget: f64,
     pub gas: f64,
     pub thirst: f64,
     pub pores: f64,
@@ -32,20 +34,6 @@ pub struct Around {
 /// rest.
 pub fn dimmed(ph: &crate::Physics, depth: f64) -> f64 {
     (-depth / ph.light_depth).exp()
-}
-
-/// How the cover of cell `i` stands over `area` m² of the cell that lie after `before` m² of it, its land first and
-/// then the ground under its liquid: its slots stand on its own ground (`ground`, over which its rings spread,
-/// `contract::Stand`), from the land on, so it covers what of the part that ground reaches. Its capture area per m² of
-/// the part and the share of the light reaching the part that its leaves catch (`Stand::catch`), before any liquid
-/// over them dims it (`dimmed`).
-pub fn over(w: &World, i: usize, (before, area): (f64, f64)) -> [f64; 2] {
-    let (stand, own) = (crate::contract::stand(w, i), super::ground(w, i));
-    let covered = if area > 0.0 { (own - before).clamp(0.0, area) / area } else { 0.0 };
-    if covered <= 0.0 {
-        return [0.0; 2];
-    }
-    [covered * stand.canopy(own), covered * stand.catch(own)]
 }
 
 /// What the cover of cell `i` reads of the world now, through the moves `moves` opened on it.
@@ -71,7 +59,19 @@ pub(crate) fn around(w: &World, moves: &Moves, p: &Parts, i: usize) -> Around {
     let lost = near.map_or(0.0, |(_, p_liquid, _)| thirst(chem, p.liquid, film, t, p_liquid));
     let air = Mols::from_fn(chem.ns(), |kk| if chem.phase(kk, t) == Phase::Gas { seen(kk) } else { f64::INFINITY });
     let ground = Mols::from_fn(chem.ns(), |x| moves.amount(w, Node::ground(i), x));
-    Around { t, liquid, soak, light: w.light[i], gas, thirst: lost, pores: film, air, ground, tick: w.month() }
+    Around {
+        t,
+        liquid,
+        soak,
+        light: w.light[i],
+        light_budget: w.life.cover_light(i).available(),
+        gas,
+        thirst: lost,
+        pores: film,
+        air,
+        ground,
+        tick: w.month(),
+    }
 }
 
 /// The film of a leaf's pores at `t` K for the vapour of the key liquid `liquid`, per mol a s of the gas `gas` they take

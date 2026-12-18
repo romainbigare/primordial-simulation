@@ -31,9 +31,8 @@ fn kind(k: i32, c: vec2i) -> vec4f {
 }
 
 // Plane `k` of the kinds' table between the frame before `before` and the latest `latest`: the amounts (a chance of marks,
-// the density, the roots' need, the depth of liquid, the colours, the heights and widths, how dry and wet, how tender)
-// blend; the labels (a kind's slot and its patch, and the crown's form) are the latest's; the leaves left and how
-// closed the crown is, which share one number (canopy.ts `LEFT_STEPS`), blend each by itself; a chance keeps its sign
+// the density, the roots' need, the depth of liquid, the colours, the heights and widths, how dry and wet, how tender, how closed the crowns are)
+// blend; the labels (a kind's slot and its patch, and the crown's form) are the latest's; a chance keeps its sign
 // (the first kind of a square on the lattice of stands is negated, `Paint`): the latest's, else the frame before's.
 fn kind_blend(k: i32, before: vec4f, latest: vec4f) -> vec4f {
   let n = kinds_n();
@@ -49,14 +48,13 @@ fn kind_blend(k: i32, before: vec4f, latest: vec4f) -> vec4f {
   if (r >= 6 * g && r < 6 * g + n) { return form_blend(before, latest, share); }
   return mix(before, latest, share);
 }
-// A kind's form plane between the frames: its leaves left (the whole part of the first number, in steps of 1 / `LEFT_STEPS`)
-// and how closed its crown is (the fraction) blend each by itself, its crown's form (the whole part of the second) is the
-// latest's and how surely it is drawn (the fraction) blends, how dry and wet and how tender blend.
+// A kind's form plane between frames: the leaves left (the first number, in steps of 1 / `LEFT_STEPS`) blend.
+// The crown's form (the second number's whole part) is the latest's and its certainty (the fraction) blends.
+// The dryness, wetness and tenderness blend.
 fn form_blend(before: vec4f, latest: vec4f, share: f32) -> vec4f {
-  let left = round(mix(floor(before.x), floor(latest.x), share));
-  let closed = mix(fract(before.x), fract(latest.x), share);
+  let left = round(mix(before.x, latest.x, share));
   let sure = mix(fract(before.y), fract(latest.y), share);
-  return vec4f(left + closed, floor(latest.y) + sure, mix(before.zw, latest.zw, share));
+  return vec4f(left, floor(latest.y) + sure, mix(before.zw, latest.zw, share));
 }
 
 // The kinds' table's planes (canopy.ts `planesOf`) for squares of `kinds_n` kinds: of the planes of one number a kind,
@@ -78,6 +76,7 @@ fn to_plane(t: i32) -> i32 { return kind_plane(2, t); }
 fn height_plane(t: i32) -> i32 { return kind_plane(3, t); }
 fn width_plane(l: i32, t: i32) -> i32 { return kind_plane(4 + l, t); }
 fn bound_plane(t: i32) -> i32 { return kind_plane(4 + COVER_LATTICES, t); }
+fn closed_plane(t: i32) -> i32 { return kind_plane(5 + COVER_LATTICES, t); }
 // A kind's plants come in up to this many groups by size, the large first (`GROUPS`, lib/layout.wgsl); a mark's place among
 // them is kept in this many steps a group (`decide`).
 const PLACE_STEPS = 16;

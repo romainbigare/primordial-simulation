@@ -6,8 +6,8 @@ import { CLOSED_MOST, COVER_LATTICES, STAND, STANDS } from './layout';
 
 /** The side of a cell of each lattice of marks, m: one mark a cell at most. A mark reaches at most `REACH` cells from its
  * cell, so it is drawn at most twice that many sides across; a kind is drawn on the lattices whose side is nearest its
- * crown's width (on a log scale), so the three hold every bush and tree from 5 cm to 6 m across, wider ones as more
- * marks. Herbs have no marks: they are the ground's sward (cover_sward.wgsl `sward`). */
+ * crown's width (on a log scale), so the three hold every bush and tree from 5 cm to 6 m across. Wider crowns draw at the reach
+ * limit. Herbs have no marks: they are the ground's sward (cover_sward.wgsl `sward`). */
 export const LATTICES = [0.1, 0.5, 2.5];
 if (LATTICES.length !== COVER_LATTICES) throw new Error(`the page has ${LATTICES.length} lattices of marks, the layout ${COVER_LATTICES} (web/shade/src/layout.rs)`);
 /** Of each lattice, the cells a mark reaches from its own (cover.wgsl looks that many cells each way about a pixel): the
@@ -73,33 +73,38 @@ function shareOn(w: number, h: number, l: number): number {
   return (passed + shareByWidth(w, l)) * standsOn(h, l);
 }
 
-/** The marks of a group of a kind on a lattice: the chance a cell holds one (as a share of the whole square), the width
- * a mark is drawn, m, and the share of the square its marks on this lattice cover. */
-export interface MarksOn { chance: number; width: number; covers: number }
+/** Share of cells holding a mark, its width in m, and the ground under crowns and under leaves in full leaf. */
+export interface MarksOn { chance: number; width: number; covers: number; closes: number }
 
-/** The marks of the groups `groups` of a kind (`kind_row.ts` `groupsOf`, their crowns as they stand) on lattice `l`, its
- * plants trees from `from` m, on the share `rooted` of the square that holds it. Its plants stand in patches that
- * cover the share of the square its crowns do, each crown the ground it holds there; a cell of a patch holds the plants
- * of a group that fall in it as one mark (a clump where they are many, `clumpOf`), never more marks than plants. Each
- * mark is drawn as much wider as closes the kind's canopy, all its groups together, at random places (`CLOSED_MOST`),
- * at most `REACH` cells from its own, and where that is too narrow its marks stand more often (at most one a cell), so
- * the ground they cover on the rooted share is the kind's, each group by its crowns' share of it. A group's width is
- * given whatever its share on the lattice, so a mark's size passes smoothly between its kind's groups (mark.wgsl
- * `along`). */
+/** Each group's crowns hold a share of the rooted ground. Of that share its leaves intercept `K.crown`.
+ * Random marks overlap, so closing a fraction f requires their leaf silhouettes to sum to -ln(1-f) per m².
+ * Widen each mark by the square root of that area ratio, within the reach of its lattice. Split the area
+ * among lattices before taking the union, so a group crossing a size boundary keeps its canopy.
+ * A mark can stand for a clump, but never draw more marks than plants or more than one per cell. */
 export function marksOf(groups: Float32Array[], l: number, from: number, rooted: number): MarksOn[] {
   const a = LATTICES[l], most = (2 * REACH[l] * a) / SPRITE_WIDER;
-  const all = groups.reduce((s, q) => s + Math.max(q[K.cover], 0), 0);
-  // The crowns of all its groups sum to -ln(1 - closed) of the ground (taken as ln(1 + x), exact for a stand that
-  // closes almost none).
-  const closed = Math.min(all / rooted, CLOSED_MOST), sum = -Math.log1p(-closed), wider = closed > 0 ? Math.sqrt(sum / closed) : 1;
-  return groups.map(q => {
+  const marks = groups.map(q => {
     const grow = clumpOf(q[K.height], from), share = shareOn(q[K.width] * grow, q[K.height], l);
+    const cover = Math.min(q[K.cover] / rooted, 1), leaf = cover * q[K.crown];
+    const depth = -Math.log1p(-Math.min(leaf, CLOSED_MOST));
+    const overlap = leaf > 0 ? depth / leaf : 1;
     const plants = q[K.cover] > 0 ? Math.max((q[K.perM2] / q[K.cover]) * a * a / (grow * grow), 1) : 1;
-    const width = Math.min(Math.min(q[K.width] * grow * Math.sqrt(plants), most) * wider, most);
-    if (share <= 0 || q[K.cover] <= 0 || q[K.perM2] <= 0 || all <= 0) return { chance: 0, width, covers: 0 };
-    // The marks a cell of the rooted share holds: their crowns sum to the group's part of the kind's, or as near as
-    // one a cell comes; the ground they cover is what is drawn, near and far.
-    const area = (Math.PI / 4) * width * width, chance = Math.min(1, ((q[K.cover] / all) * sum * a * a) / area);
-    return { chance: share * chance * rooted, width, covers: share * rooted * -Math.expm1(-(chance * area) / (a * a)) };
+    const width = Math.min(q[K.width] * grow * Math.sqrt(plants * overlap), most);
+    const area = (Math.PI / 4) * width * width;
+    if (share <= 0 || area <= 0 || cover <= 0) return { chance: 0, width, covers: 0, closes: 0 };
+    const chance = share * Math.min(rooted, q[K.perM2] * a * a, rooted * cover * overlap * a * a / area);
+    return { chance, width, covers: 0, closes: 0 };
   });
+  // All groups of a kind share a single draw. Where their clumps would compete for the same cell, put
+  // more plants in each clump and widen it by the same area ratio, up to the lattice's reach.
+  const crowd = Math.max(1, marks.reduce((n, m) => n + m.chance, 0) / rooted);
+  marks.forEach((m, i) => {
+    if (m.chance <= 0) return;
+    m.chance /= crowd;
+    m.width = Math.min(m.width * Math.sqrt(crowd), most);
+    const sum = (Math.PI / 4) * m.width * m.width * m.chance / (a * a * rooted);
+    m.covers = -rooted * Math.expm1(-sum);
+    m.closes = -rooted * Math.expm1(-sum * groups[i][K.crown]);
+  });
+  return marks;
 }

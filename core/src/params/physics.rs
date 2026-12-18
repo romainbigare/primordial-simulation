@@ -102,7 +102,7 @@ pub struct Physics {
     pub root_turnover: f64,
     /// Built cover of a plant that builds half the walls its `WALLS` gene sets, kg
     pub wall_kg: f64,
-    /// The self-thinning law: mean plant mass = this × (plants per m²)^(-3/2), kg (per m² to the 1/2)
+    /// The self-thinning law: mean plant mass = this × (plants per m²)^(-3/2), kg per m³
     pub thin_kg: f64,
     /// A plant's height over its stem's width to the 2/3 (the buckling limit), m^(1/3)
     pub tall: f64,

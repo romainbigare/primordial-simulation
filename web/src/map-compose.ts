@@ -41,8 +41,8 @@ export function screenCover(st: MapState, g: Grid, sc: Screen): { uncoveredPx: n
 }
 
 /** Compose the screen `sc` from the plates of the version shown, over the open sea; while the version pending fades in, then the plates it names (those drawn aside and the kept it does not draw again) over them by the share the fade has
- * come to, at the same levels (one field: the pending version holds the places the field reads), so each pixel is the blend of exactly the two versions. The trees' depth, which cannot blend, is the version's with the larger share. Then the live
- * layer over it, as the camera stands now. Nothing is composed before the first version is whole. */
+ * come to, at the same levels (one field: the pending version holds the places the field reads), so each pixel is the blend of exactly the two versions. The live layer draws over this picture as the camera stands now. When it needs tree depth,
+ * it reads the version with the larger share. Nothing is composed before the first version is whole. */
 export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): void {
   const { versions, compose, arrays, store } = st, now = performance.now();
   const shown = versions.shown, pending = versions.pending;
@@ -50,27 +50,28 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   const kept = shownOf(st, g, p => store.best(p));
   if (!kept) return;
   gpu.warmCanvas();
+  const needsTrees = prepareLive(st, gpu, g, sc);
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
   const next = fading ? shownOf(st, g, p => freshSlot(st, g, p)) : null;
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null);
   compose.screen(gpu, arrays.colour, arrays.snow, { ...kept, cells: arrays.litCells(kept.cells) }, sc, 1, null, season(shown.cover));
   if (next) compose.screen(gpu, arrays.colour, arrays.snow, { ...next, cells: arrays.litCells(next.cells) }, sc, share, null, season(pending!.cover));
   const seen = next && share >= versions.half() ? next : kept;
-  const trees = compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc);
+  const trees = needsTrees ? compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc) : null;
   spend(BOOK.drawCalls, gpu.draws - draws);
   const best = (p: PlateAt) => store.best(p);
   st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, p => freshSlot(st, g, p), slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
-  drawLive(st, gpu, g, sc, trees);
+  st.live.drawPrepared(gpu, trees);
   st.composed++;
 }
 
 /** Clear the screen to the open sea (no plate is whole yet). */
 export function clearScreen(gpu: HeldGpu): void { gpu.pass(null, [...openSea(), 1]).end(); }
 
-/** Draw the live layer over the screen composed just before, whose trees' depth is `trees`. */
-function drawLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, trees: import('./gpu').Texture): void {
+/** Prepare the live layer for this view and say whether it reads the screen's tree depth. */
+function prepareLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
   const { s, ox, oy } = sc.cam, d = sc.dpr;
   if (st.land) { st.land.drawn = d; st.land.screen = screenPage(st, g, sc); }
   const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', moment: between.now() };
-  st.live.draw(gpu, frame, { rect: [0, 0, Math.round(sc.w * d), Math.round(sc.h * d)], trees });
+  return st.live.prepare(frame, [0, 0, Math.round(sc.w * d), Math.round(sc.h * d)]);
 }

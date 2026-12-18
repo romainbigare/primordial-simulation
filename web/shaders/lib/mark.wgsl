@@ -102,8 +102,7 @@ fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
 
 // A kind's form and how surely it is drawn share one number: form + `SURE_PACK` x sure (canopy.ts).
 // A kind's shedding in steps of `SHED_STEPS` (a whole number) plus `TENDER_PACK` x its tenderness to frost (canopy.ts).
-// How closed a kind's crown is and the share of its leaves left share one number: the leaves left in steps of
-// 1 / `LEFT_STEPS` + how closed (canopy.ts).
+// A kind keeps a share of its leaves in steps of 1 / `LEFT_STEPS`. Each group has its own closure in full leaf.
 
 // The plant at place z among the groups (`along`) of kind `t` of the square at `sq` on lattice l with its foot at `c`, its size's draw `size`,
 // its own random numbers `r` (its hue's and tone's draws, its lean's direction, its lean) and its colour's draw
@@ -111,15 +110,17 @@ fn kind_key(at: vec2f, slot: i32, own: f32) -> f32 {
 // `ROWS_MOST`); no wider than its lattice's reach each way.
 fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, tint: f32, up: f32, wades: f32, salt: f32) -> Plant {
   let form = kind(form_plane(t), sq);
-  // Its leaves left this season, and how closed its crown is in leaf.
-  let left = floor(form.x) / LEFT_STEPS;
-  let closed = fract(form.x);
   let first = kind(from_plane(t), sq);
   let to = kind(to_plane(t), sq);
   // Its own size: the plants of a stand differ, by up to `SIZES` either way of their place's.
   let grow = 1.0 + SIZES * (2.0 * size - 1.0);
   let heights = kind(height_plane(t), sq);
   let held = held_of(heights);
+  // Read the chosen group's fraction directly. A bare frame still draws its wood.
+  let crown = kind(closed_plane(t), sq)[i32(z)];
+  let has_leaves = crown > 0.0;
+  let left = select(0.0, form.x / LEFT_STEPS, has_leaves);
+  let closed = select(1.0, crown, has_leaves);
   let height = along(heights, z, held) * grow;
   // A tree from the height a woody plant is one (`TREE_M`), a soft plant from its first (its own draw, as models.wgsl
   // `model_set` picks its sprites).

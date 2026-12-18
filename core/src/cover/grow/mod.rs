@@ -9,7 +9,8 @@ mod live;
 mod step;
 
 use building::grow;
-use light::{drink, light};
+pub(in crate::cover) use light::drink;
+use light::light;
 pub use live::live;
 use step::remember;
 pub(in crate::cover) use step::Slot;

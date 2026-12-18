@@ -111,8 +111,8 @@ lean of `space::below`. At the end the sea rises to 0 m and drowns the valleys c
 **One step** (`schedule::step`, a month; time in whole seconds) is a fixed list of passes (`schedule.rs` `fn month`),
 each for the whole month:
 
-1. The month's start (`schedule::START`; alone, `month_start`): what stands on each cell (`contract::stands`); the
-   surroundings (`contract::surroundings`: Flow's state built in full and each cell's place from it); each cell's soil
+1. The month's start (`schedule::START`; alone, `month_start`): the surroundings (`contract::surroundings`: Flow's
+   state built in full and each cell's place from it); what stands on each cell (`contract::stands`); each cell's soil
    from its ground (`soil::month`).
 2. At a year's start every `build_years`: the build of the samples (`flow::build`, 1.3).
 3. Flow (`flow::chain` books its parts as one): the air in steps of `AIR_STEP_DAYS` (two a month), each at
@@ -788,15 +788,21 @@ the ground (`cover::release`). Then:
   (`heat::drops_heat`). Clear and clouded skies are each their own column (`sun::Light`, `heat::Skies`),
   taken by the cloud's share. **Known limit:** droplets are spread like the air's mass, so a deep cloud sends its heat to
   space from the top of the air.
-- **The cover's share** (`contract::Stand::catch`, at the month's start): over each ring of ground its slots stand on
-  in each patch (`cover::canopy::catch_rings`), the ring's share × (1 − e^(−capture area per m²)) (Beer's law per patch),
+- **The cover's share** (`contract::Stand::caught`, at the month's start): the intercepted light over each rooted
+  ring, its area times one minus the transmission through its crowns (`cover::canopy::shade`, 3),
   on the cover's own ground (`cover::ground`: all of a cell of parts, else its land), over its land first, then under its
-  liquid (`cover::over`), dimmed there by e^(−depth / `light_depth`) (`cover::dimmed`); the light the liquid stops warms
-  the liquid. The cover reflects part of what it catches and absorbs the rest; per m² of capture area that is the cell's
-  light (`World::light`), which the cover shares down through its crowns (3).
-- **The aside node** (`Class::Aside`, one per cell): the light the cover absorbs warms the ground, except the share its
-  light reaction stores (the cover's `keep`), booked from the sun into this node; the cover takes it in its month, and
-  `cover::release` gives back what it does not claim before each air step.
+  liquid. The liquid dims the light that can reach the crowns and their ground by e^(−depth / `light_depth`)
+  (`cover::dimmed`). Each crown reflects a share of the light it intercepts and absorbs the rest. Adding the absorbed shares
+  of the crowns gives the canopy’s absorption for Flow. Flow records the incident light above the crowns, averaged
+  over the ground available to plants (`World::light`).
+- **Shortwave energy for Cover**: Flow records the joules absorbed by the standing cover and the shortwave heat
+  absorbed by plant ground through gaps in those crowns. Only the light that reaches this ground, including through
+  any standing liquid, enters the budget. The ground stores its share as heat. A seedling can use that light when
+  its leaves catch it (3).
+- **The aside node** (`Class::Aside`, one per cell): Flow sets aside a share of the standing cover’s absorbed light
+  (`Cover::keep`). Before each air step `cover::release` returns aside heat beyond this reserve to the ground. Cover
+  draws the reserve in proportion to the original canopy’s absorbed light it uses. Light it stores beyond its reserve
+  comes from the ground. Unused reserve returns there.
 - **A body as one surface** (`air::surf`, `basin::one_surface`): under each air node the cells of a body that mix as
   one (1.2) face the air as one surface (`surf::Patch`): one balance with their summed area, heat, heat capacity and
   gases, at their mean temperature, reflectance, height and air, and the sun of their mean latitude. Each cell takes its
@@ -1205,7 +1211,7 @@ leaves (`cured`), patches (`Patch`), `idle`, heat `e`.
   leaf (0.05 to 0.9), and `LMA`, their dry mass per m² of leaf (log10 kg/m²; Wright and others 2004). In full leaf its
   capture area is φ L (1 − `WET_TISSUE`) / LMA for its living cover L (`cover::leaf_area` per kg: derived, no gene). The
   slot holds the share s of its full leaves, `in_leaf`, 1 in full leaf and 0 bare: its capture area is
-  `leaf_area` × s L / (1 − φ (1 − s)) (`Cover::leaf`, the one place a capture area is worked out), which is `leaf_area`
+  `leaf_area` × s L / (1 − φ (1 − s)) (`Cover::leaf`), which is `leaf_area`
   L in full leaf. Its leaves weigh φ s L / (1 − φ (1 − s)) kg (`Cover::leaf_mass`). Slots that join hold the mean of their s by the mass their leaves would have in full leaf
   (`joined_in_leaf`); seeds and new slots start in full leaf.
 - **Genes.** The fixing and curb genes are off at or below a level (`cover::OFF`, `cover::on`), and off genes are alike.
@@ -1233,48 +1239,99 @@ ground under standing liquid, by height from the terrain's samples and the level
 - **Ground below its line is taken by seedlings only**: those that join their stand below its line where their roots
   get the gas take ground at self-thinning density and the line falls to hold it (`soak::lowered`, `seed::lines`).
 
-**Plants by size** (`cover/groups.rs`). One pool of matter per slot; its plants in up to `GROUPS` size groups, each a
-real count (`Cover::plants`) and a share of built cover (`Cover::share`), smallest first. Walls go to groups by built
-cover times the share of stems a plant of that mass builds, m / (m + `wall_kg`) (`stand::walled`; Poorter and others
-2012), each at most all of its plant; the rest is each group's living cover and capture area (`Cover::sizes`).
-- Founding seeds are one group, a plant per `seed_kg`, at most the self-thinning count (`stand::founded`). Joining seeds
-  are a new group, or join the smallest where all are held (`Cover::recruit`). When slots join, groups of one mass are
-  one and, while too many, the two smaller nearest in mass fuse (`groups::fit`; Moorcroft, Hurtt and Pacala 2001).
-- Growth goes to groups by capture area times the light under all taller leaves of the patch (`Cover::growth`): size
-  asymmetry for light (Weiner 1990). Deaths by upkeep, wear, frost or drowning are whole plants of every group alike;
-  bites and shedding take mass of every group alike.
+**Plants by size** (`cover/groups.rs`). A slot keeps one pool of matter and up to `GROUPS` size groups.
+Each group has a count (`Cover::plants`), a fraction of the stems (`Cover::stem_share`), a fraction of all other
+built tissue (`Cover::other_share`) and a standard deviation of individual mass relative to its mean
+(`Cover::spread`). The second fraction sets the group's share of capture area. The group's target stem mass
+per kg of body matter is 10^`WALLS` × m / (m + `wall_kg`) for a plant of mass m
+(`stand::walled`, Poorter and others 2012). This target guides new growth. Losing foliage leaves existing stems
+with the same plants.
+- Each `seed_kg` of established built cover starts one plant. A new cohort of equal seedlings starts with zero
+  spread. A stand placed by mass (`seed::place`) starts with at most the count that fits at that mass
+  (`stand::founded`). Kinds placed together (`seed::place_mixed`) each keep their dose and footing. Their mean plant
+  mass is the larger of `seed_kg` and D³ / `thin_kg`², where D is the sum of their built kg per m² after taking out
+  each kind's fuel. This mass sets both their plant counts and their initial stem walls. Where only the mean is
+  known, mass in excess of seed mass follows an exponential distribution. Placing a copy of a grown stand copies
+  its size distribution.
+- Groups with equal total and stem mass per plant to rounding tolerance become one. When there are too many,
+  keep the tallest and heaviest groups and fuse the closest pair of the remaining groups (`groups::fit`, Moorcroft,
+  Hurtt and Pacala 2001). The distance is the larger of the relative difference in total mass and the relative
+  difference in stem mass weighted by the larger stem share. A merger pools the variances within and between groups
+  by count. Relative spread is limited to one, so the inferred smallest mass cannot be negative.
+- Proportional losses and growth in uniform light preserve relative spread. Where light falls through a crown,
+  take the gain per kg of the smallest plant within each group to be the group's mean gain per kg times the
+  gain at the crown base relative to the mean gain (b), both limited by leaf capacity. Growth from reserves
+  alone has b = 1. If new growth accounts for a fraction
+  f of the final mass, the lower cutoff relative to the mean changes from 1 − s to (1 − s)(1 − f + f b).
+  This approximates differences within a group by the gain gradient of its crown. It changes neither the mass
+  built nor its cost. Dividing a patch preserves each group's distribution.
+- Each group owns a share of the slot's stem tissue and a share of its other built cover. Fresh fuel follows the
+  group that made it, and reserves and upkeep follow built mass. Deduct the full reserve before sharing growth.
+  Groups share mixed growth by their positive fuel balances and give each group the stem fraction set by its size before growth. The non-stem shares guide leaf
+  loss and replacement. Growth from fuel spent on stems alone fills each group's deficit first,
+  then follows the contributing groups' marginal stem allocation. Reserve-only growth preserves relative spread.
+  Whole-plant deaths remove both tissues together with the same fraction of reserves and fresh fuel. Dividing or joining patches preserves their ownership.
 
 **Height and crown** (`stand::height`, `stand::stem`): stems make a stem of `stem_form` and `stem_solid`, as tall as
-`tall` × width^(2/3), the buckling limit (McMahon 1973). The last group sets the slot's height (`Cover::height`). The
+`tall` × width^(2/3), the buckling limit (McMahon 1973). The group with the most stem mass per plant sets the slot's height (`Cover::height`). The
 crown (`Cover::crown`) runs down from the top the depth its capture area fills at `crown_density` over the ground its
 plants hold, no lower than the ground. Conducting walls (`stand::sapwood`): the pipe model, `huber` × capture area of
 cross-section as tall as each group (`Cover::lift`; Shinozaki and others 1964), at most its walls.
 
-**Self-thinning** (`stand::thin`, after the seeds wake and after building). At most (`thin_kg` / kg per m²)² plants a
-m² (Yoda and others 1963): a plant of mean mass m holds (m / `thin_kg`)^(2/3) m² (`stand::plant_ground`). Plants crowd
-those of their patch whose crowns share their layer, whatever slot holds them. Where the crowd passes a slot's ground
-it loses plants, not mass, by the excess cubed, **the small first** (`stand::lose`: the smallest group dies until its
-survivors match the next, then they fuse). The large plants lose no more than the crowd of the large plants sharing
-their layer asks (Weiner 1990; Purves and others 2008).
+**Self-thinning** (`stand::thin`, after establishment and after building). A plant of mass m occupies
+(m / `thin_kg`)^(2/3) m² in a closed stand (Yoda and others 1963). Each size group's count times this area at
+its mean mass gives its demand for growing space. Crown depth for packing is its full-leaf capture area per
+unit of that footprint over `crown_density`. The frame holds its space through leaf fall. The leaves actually
+present determine light interception.
+
+Groups in the same patch take growing space in order of crown height. A group's footprint must fit in every
+horizontal band through its crown. The upper band is the most crowded by the taller crowns already fitted.
+At each nested standing area the total footprint of plants confined to it must fit there. Plants that can use
+more ground can grow outside that area. Groups at the same height take room in proportion to demand until a
+shared area fills. A group can keep taking room in areas that still have space. Tops equal to rounding share
+the highest plane in their tier. A lower group can live in a separate layer even within the same slot
+(Weiner 1990, Purves and others 2008). Loose ground that holds roots limits establishment, light capture and
+access to liquid. A patch whose total demand fits even its smallest standing area needs no crown comparison.
+
+A group of mean mass m and relative spread s has a lower cutoff m (1 − s) and an exponential tail of scale
+s m (`Group::survivors`). Cutting off another z standard deviations leaves exp(−z) of the plants, with mean
+m (1 + s z) and relative spread s / (1 + s z). The survivors occupy exp(−z) (1 + s z)^(2/3) of the former
+footprint. The group retains its raised cutoff, so subdividing a given footprint reduction without growth
+removes the same plants and mass. When s is zero the same fraction of plants and mass dies. The dead leave
+their shares of soft tissue, walls, reserves, minerals and heat to the ground through the monthly books.
+Four groups still approximate a continuous size distribution. Packing uses each group's crown at the start
+of a thinning pass. The survivors' mean size sets their crown for the next pass. The sum of separate layers'
+footprints can exceed the area of their patch.
 
 **The month of a cell's cover** (`grow::live`): its plants follow the wet strips (`Cover::follow_wet`); each slot finds
-its footing; its seeds lying wear, freeze and wake (`lying::month`); its stand thins; each slot's state is set
-(`grow::Slot`; rooted share found again when its root need moved by more than a bin, `stand::moved`); light passes down
-(`canopy::shade`) and the light reaction runs (`grow::light`); in order of their light, best lit first, each slot's
-season, shedding, upkeep and deaths (`season::pay`); growth (`grow::grow`); strips shares move to where plants gained;
-thinning again, alike slots merge (`stand::merge_alike`), empty slots go to the remains, cured leaves and dead walls fall
-(`grow::fall`); books close (`life::book`).
+its footing. Seeds wear, freeze, wake and establish (`lying::month`). A newly occupied or replaced slot gets
+its own footing immediately. The stand thins. Each slot checks its rooted share when the depth it needs
+moves by more than one bin. Light passes down the crowns (`canopy::shade`) and the light reaction runs
+(`grow::light`). In order from the best lit, each slot sheds, pays upkeep and loses plants (`season::pay`).
+After growth (`grow::grow`), shares of the plants on strips change with their gains. The stand thins again,
+alike slots merge, empty slots go to the remains, and cured leaves and dead walls fall (`grow::fall`).
+The monthly books then close (`life::book`).
 
-**Light** (`canopy::shade`). The light caught since its last month per m² of capture area (`World::light`, already
-through the rings and the liquid over them, 1.4) falls on its capture area (`cover::leaf_area` m² per kg of the living cover its leaves stand for, `Cover::lit`) less
-what its parts reflect (`Cover::reflectance`). It passes down the crowns by Beer's law, each slot's capture area spread
-evenly through its crown, the light at each height absorbed by all crowns of the patch there. A slot on rooted share s
-has capture area x / s on that ground; nested shares make rings, each held by slots of a share at least its own. So
-tall kinds compete on deep ground only and bare bed holds only the smallest. Other patches do not shade.
+**Light** (`canopy::shade`). Flow records the light incident on the plant ground since the last month (`World::light`,
+1.4). Each group's leaves hang
+at its own height. Its crown occupies at least the footprint set by the self-thinning law. A short crown spreads over
+more rooted ground if its leaves need the space to fit within its height at `crown_density`. The ground the group's
+roots hold limits its spread. Crowns of equivalent shape on the same ground fill their footprint together.
 
-**Roots** (`stand::need`, `stand::rooted`): a plant roots in `root_per_height` × its height of loose ground, at least
-`root_least` (Schenk and Jackson 2002). A point holds it from `rooted_from` of that need (none) to the need (all),
-smooth between. Each cell keeps its area in `stand::BINS` log bins of loose depth (`World::loose_bins`,
+The ground of a patch forms nested rings of the area its groups' roots hold. A crown with optical depth d covering
+fraction f of its rooted ground transmits (1 − f) + f exp(−d) of the light entering its ring. The negative logarithm
+of this transmission is its equivalent optical depth across the ring. The light passes through these depths down the
+crowns. At each height the crowns share the light intercepted there in proportion to their depths. Light at the base
+of the crown includes the shade under its own leaves. Flow and the seedling forecast use the same optical depths to
+find the light transmitted through adult crowns. A change in the crowns after Flow can change who absorbs the light.
+If the current crowns would absorb more than Flow booked to the original crowns and reachable ground together,
+Cover reduces their incident light by the same share across the cell. Light left unused by the reaction warms the ground.
+
+**Roots** (`Cover::root_need`, `stand::need`, `stand::rooted`): a slot needs `root_per_height` times its height
+weighted by each group's full-leaf share, with a minimum of `root_least` (Schenk and Jackson 2002). Full-leaf
+shares follow the groups' living tissue through leaf fall. The depth guides both where roots can take hold and
+where they can work. A point holds roots from `rooted_from` of that need (none) to the need (all), smoothly
+between. Each cell keeps its area in `stand::BINS` log bins of loose depth (`World::loose_bins`,
 `cover::loose_bins`), and a kind holds their mean (`stand::rooted_share`).
 
 **Drought** (`soak::soak`, `Pores::available`, `cover::activity`): w = (θ − wilt) / (field − wilt) within 0 and 1 (4),
@@ -1335,11 +1392,16 @@ Macherel 2009). A day:
   2008), so they cost more fine roots.
 It burns no more than its fuel and the air's share offers; the budget splits what it paid over the seven parts.
 
-**Deaths** (`upkeep::upkeep`), each on what the one before left: drowned (`DROWNED`); unpaid (`SPENT`); 1 − e^(−wear)
-(`AGE`), wear = living and leaf upkeep × max(activity, `dormant`) / (living cover × `e_life` × 10^`REPAIR`) (Rubner
-1908); frozen (`PHASE`, `cover::frozen`): min(1, (`FROST` − T_night) / `frost_k`) dies (`Physics::frozen_below`), T_night
-the month's coldest night (`Physics::coldest_night`): T less `night_depth` − `night_slope` x − `night_curve` x², x = T −
-the key liquid's melting point, held at its deepest (26 K) below x = −26 K and at none where it would pass zero; the
+**Deaths** (`upkeep::upkeep`) act in order on what the previous cause left. The drowned die first (`DROWNED`), then the
+share whose upkeep went unpaid (`SPENT`), then the share 1 − e^(−wear) (`AGE`). Wear uses the basal upkeep of living
+cover less foliage, plus the upkeep of conducting walls. Divide that work by their combined mass × `e_life` ×
+10^`REPAIR` and multiply by max(activity, `dormant`). This gives background mortality. Short-lived organs have their own
+upkeep and renewal over the plant's life (Lanner 2002).
+
+Finally, the share that freezes (`PHASE`, `cover::frozen`) is min(1, (`FROST` − T_night) / `frost_k`)
+(`Physics::frozen_below`). T_night is the month's coldest night (`Physics::coldest_night`), T less `night_depth` −
+`night_slope` x − `night_curve` x², with x = T − the key liquid's melting point. The drop stays at its deepest (26 K)
+below x = −26 K and at zero where it would pass zero. The
 mean hides the nights and cold spells, which lie 10 to 26 K below it, deeper in a colder month (Prentice and others
 1992). A plant hardens as its season cools as far as its kind allows, so its range ends where the year's coldest night
 passes its gene (Levitt 1980; Sakai and Larcher 1987; Woodward 1987). Hardiness is paid every month (`c_firm`). The
@@ -1350,28 +1412,32 @@ plant's stems and buds (Sakai and Larcher 1987; Larcher 2003). With h = clamp((`
 leaves' frozen share (`cover::frozen` at that limit) is lost each month; the plants that die take their leaves with
 them (above), so of the leaves of the plants that stay the share (leaf share − plant share) / (1 − plant share) dies
 and drops as in "Season and shedding", counted as frozen (`PHASE`); stems, fuel and plants stay. Dead plants no taller than
-`surface_m` stand as cured leaves (3c), their fuel to the ground. Large plants dead of all but wear add to `Cover::fell`.
+`surface_m` stand as cured leaves (3c), their fuel to the ground. Each canopy group dead of all but wear adds its fallen
+crowns to `Cover::fell`.
 
-**Season and shedding** (`season::pay`, `kept`, `floor`). Through a crown the light falls as e^(−z), z the capture area
-above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gains its crown base's gain × e^(y − z).
+**Season and shedding** (`season::pay`, `kept`, `floor`). Each slot reads the leaf-weighted light at the tops and
+bases of its groups’ crowns. It evaluates photosynthetic capacity at both levels. Between them the compensation
+point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to base light.
 - **In season**: its top leaves' gain, less their fine roots' share, beats a kg of leaf's month of keep with the walls
   that feed it (`upkeep::keep_per_kg`) and the share of the leaves' building that the month's coldest night freezes
   (the leaves' frozen share × their share of a kg × `Parts::living_cost`: a kg built into a frost loses its building).
-  Top leaves are the crown's top whatever slots share it. A slot whose nights kill its leaves is out of season, and
-  builds none until a leaf pays.
+  A slot whose nights kill its leaves is out of season and builds none until a leaf pays.
 - **Full** (`Cover::full`): one more kg at its layer's bottom would not pay. It sheds the layers that do not pay (Monsi
   and Saeki 1953; Hirose 2005) and builds no more living cover.
-- **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year (`idle`: share of the
-  last year's months its ground held nothing for roots, frozen or dry; the cell's, so it outlives its plants). Before
+- **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year. The cell remembers
+  water limitation with a one-year time scale. A month contributes the built-mass-weighted loss of root activity,
+  counting fully dry months as one and partially active months proportionally. Bare ground counts months with no
+  available moisture. Before
   the month's upkeep it keeps the share of its leaves whose loss over those months is less than building them anew
   (`Parts::living_cost` of the leaves' mass; Kikuzawa 1991), no more than its fuel keeps through them after its rest's
   upkeep; the rest of its leaves it drops (`s` falls by that share). The leaves' keep is what a kg of living cover
   costs less the basal upkeep of its rest, which it pays either way. With no gain its leaves are alike: all or none.
-- Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`), with
-  the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A bare slot's rest stays and pays
+- Shed soft tissue and leaf walls (`Cover::leaf_walls`) follow each size group's share of soft tissue. The share of
+  groups no taller than `surface_m` stands cured (`season::shed_to`). The rest goes to the remains. Stems, fuel and
+  plants stay. A bare slot's rest stays and pays
   its basal upkeep from its store, builds nothing and exudes nothing; once a leaf would pay again (known from its
-  leaf genes) it builds its leaves first, from its fuel at `Parts::living_cost` a kg of leaf, up to full leaf
-  (`grow::building::leaves`), and then grows as in season does.
+  leaf genes) it can spend the fuel left after the month's upkeep to replace leaves up to full leaf
+  (`build::LeafPlan`), then replenishes its reserve before it can grow stems, build seeds or expand.
 - **Order in a month**: season test, then the out-of-season drop, then the leaves the night freezes (of what is left,
   so a leaf is lost once), then the upkeep, in which the plants that freeze die whole. The share of its leaves a slot
   lost to the cold and the season (capture area; `Ran::fell`) is the table word `fell` of the page's kinds.
@@ -1380,23 +1446,35 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   living cover alike and `s` stays (the stand prunes itself).
 - `Cover::net`: stored less upkeep per kg, a running mean over a year.
 
-**Growth** (`grow::grow`, `build::per_kg`, `build::build`, `build::frame`), in season only:
-- From the fuel over its reserve (10^`STORE` × built cover × `in_leaf`; none once all leaves are shed) and its share of the
-  minerals, by the conversions of growth, paying `c_copy` a kg by burning fuel.
-- **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Where it holds
-  enough, by what each would take; where short, by fine roots (Casper and Jackson 1997), none past its want.
+**Growth** (`grow::grow`, `build::Costs`, `build::build`, `build::frame`), in season only:
+- The full reserve is 10^`STORE` kg of fuel per kg of current built cover, converted to moles for the fuel account.
+  It follows surviving tissue after loss and rises again as the stand rebuilds. Replacement leaves can draw on
+  this reserve. Ordinary growth pays `c_copy` a kg by burning fuel and funds the reserve for any new tissue, whether
+  it stays in the stand or leaves as seed.
+- **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Requests include
+  leaf replacement and the ordinary growth the fuel left over could support while holding the new reserve. Where
+  the ground holds enough, share by what each slot would take. Where short, share by fine roots (Casper and Jackson
+  1997), up to each slot's request.
 - **A kg** (`cover::built_shares`): matter, and walls at `leaf_per_matter` for its leaves plus 10^`WALLS` ×
-  `stand::walled` per kg of matter for its stems (by group, `Cover::walled_new`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
+  `stand::walled` per kg of matter for its stems, and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS`
+  as 23 and 24 (none where off). For each group, divide its fuel by the cost of a kg of body matter with its leaf
+  walls and soft parts plus the cost of the stems it builds with that kg. Both costs include the new reserve, their conversions
+  and building work. The slot runs one set of reactions using the stem ratio weighted by the body each group can
+  build. Each group receives its share of the body and the stems its own body calls for.
 - **A fixer** (`FIX` on) makes the mineral its growth lacks by reaction 10, at most 10^`FIX` mol per kg living per s at
   the reaction's pace and its activity, paid in fuel.
-- **Stems alone** (`build::frame`, `frame_short`): then walls of the fuel over its reserve, up to the stems its plants
-  hold (`Cover::walled_held`). A plant short of minerals, or full, still grows taller, and its stand thins.
-- **Exudation**: in season the fuel over its reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
+- **Stems alone** (`build::frame`, `frame_deficit`) grow from fuel above the full reserve. Each group pays its own
+  deficit from its share of that fuel. With leaves present, its remaining fuel supports additional stems according
+  to its non-seed share and ordinary stem fraction. The gas available for building work can reduce each group's
+  request by the same fraction. When additional foliage would pay, the frame uses what remains after mineral-limited
+  growth. In a full canopy it precedes seed production.
+- **Exudation**: in season the fuel over its full reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
   2004), where the open world rots it.
 
 **Seeds.**
-- **Made** (`build::build`): the share `SEED` of what it builds, all of it when full; soft tissue first (with the walls of its leaves), then
-  other walls; each carries fuel at its `STORE` gene (short fuel makes fewer seeds, not lighter ones); one generation's mutation
+- **Made** (`build::build`): the share `SEED` of normal growth. In a full canopy the fuel left after stem growth
+  goes to seed tissue. Seeds carry soft tissue with its leaf walls, up to the amount just built. Each seed carries fuel at its `STORE` gene,
+  so a fuel shortage makes fewer seeds, and one generation's mutation applies
   (`life::kin::mutate`: noise × step × `mut_size`).
 - **Dispersal** (`life::lot`, `seed::send`): `seed::LOTS` lots, each from a point drawn evenly over its cell, moved by an
   isotropic Gaussian of `kernel_near` or (chance `kernel_far_share`) `kernel_far` (Clark et al. 1999); what lands in its
@@ -1412,12 +1490,27 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   pace × working roots) **wakes**: a = (w / 10^`MOIST`)^`dormancy` (`Physics::activity`; full under the liquid), pace
   over its value at `t_cat`, working roots those of its first roots on its kind's ground (Bewley 1997). Seeds under the
   liquid past their reach wait.
-- **Lodging** (`seed::lodge`), in each patch by its share: what wakes joins its kind's slots in the patch within `APART`
-  × `alike` in every gene, shared by their built cover; else it founds a slot: an empty one while the patch has fewer
-  than `variety`; else the patch's slot most in deficit (`Cover::net` < 0), whose cover dies; else the two slots of the
-  patch nearest by niche genes, of any kind, join (`seed::room`) and it takes the freed slot. With `variety` 1 nothing
-  joins and seeds wait. A holder that pays its way is never pushed out by weight: what lives is the light's to decide
-  (Shugart 1984).
+- **Establishment** (`lying::establishment`). Before any new plant joins a stand, all waking lots face the
+  same adult canopy. Each patch divides its ground into nested rings of suitable rooting area. On each ring
+  existing plants reserve their footprints on the ground their roots hold, including after leaf fall.
+  The sum of their demands over the ring leaves the space for waking plants at the footprint of a
+  seedling. This pools space within a ring, just as liquid is pooled there. The light under the adult leaves follows
+  Beer's law and falls further through the seedlings' leaves. The forecast limits gain by light, capacity,
+  working roots and available liquid. Only the share of a lot standing in liquid draws from the pond.
+  The forecast compares the gain after root costs plus the seed's reserve to
+  the cost of keeping it alive for the month. The supported fraction can join standing cover. This forecast
+  spends nothing. The month's actual reactions book the exchanges of the admitted plants once.
+  Failed sprouts pass to the remains. A viable packet refused a slot stays in the seed bank.
+- **Lodging** (`seed::admit`). In each patch the established share joins its kind's slots within `APART`
+  × `alike` in every gene, shared by their built cover. Otherwise it founds a slot where one is free.
+  To make room, the law compares two resident niches with the option of fitting the arrival to a resident niche
+  in its patch. The cost of representing two niches by their mean is the sum of squared differences in niche gene
+  units times the product of their built masses over their sum. A small packet thus has little weight in the choice.
+  The resident pair with the lowest cost joins if its cost is strictly lower than every fit for the arrival.
+  Equal resident costs use slot order. If the patch is full, the pair must be in that patch. If only the cell is
+  full, the pair can be in any one patch. A viable packet that finds no room stays in the seed bank. Upkeep and
+  competition determine the deaths of standing plants. A deliberate placement (`seed::lodge`) can replace the
+  patch's slot with the greatest running deficit, or join two resident niches to make room.
 - A slot is bookkeeping: every law acts on the stand, so a slot cut into alike slots ends each month as the uncut one
   (`core/tests/stand/`). Selection is between slots and cells (`core/tests/cover/`).
 
@@ -1441,16 +1534,20 @@ deepest; else those
 nearest its sample (`Patch::at`). Where a patch joins another, the larger keeps its ground. **Known limit:** a cell
 under two brushes of one stroke takes the part nearest one of their centres.
 - **Once a year** (`patches::year`): patches age; alike ones fuse, the younger into the older (same starting kinds hold
-  them, `HOLDS`; tallest plants within `ALIKE_HEIGHT`; built cover per m² within `ALIKE_COVER`); slots meet their kind,
+  them, `HOLDS`; mean height by stem cross-section within `ALIKE_HEIGHT`; built cover per m² within
+  `ALIKE_COVER`). Lorey's mean height weights each group by count times stem diameter squared. The
+  equivalent weight count times height cubed avoids finding the diameter again. Slots meet their kind,
   a patch over `variety` slots folds (`patches::fold`); then gaps open.
 - **Events** (`patches::hit`, `open_event`, `carve`, `settle`) are for a share of a stand hit at once, never one plant.
   An event that hits and leaves at least `EVENT_LEAST` of a patch makes what it hit a new patch of age 0 about a drawn
   sample (`patches::point`); one that leaves less hits it whole. Room is made first (`seed::room`); with all `PATCHES`
   in use the new patch joins the one most alike to bare ground (`patches::open`).
-- **Gaps** (`cover/gaps.rs`): at the year's end each patch sums `Cover::fell` of its canopy (slots taller than
-  `surface_m` reaching its tallest crown's base). Where that share is an event's part, it becomes a gap
-  (`rng::Purpose::Gap`): each slot gives the plants that stood there (`Cover::part`), the canopy none of its large plants
-  (already dead), so the gap holds the plants under them in full light. Fallen crowns are forgotten each year.
+- **Gaps** (`cover/gaps.rs`): before event mortality, each patch estimates the canopy base as the mean of tall groups'
+  crown bases, weighted by stem cross-section. Each group's crown depth uses its full-leaf area per expected footprint
+  in a closed stand. Groups taller than `surface_m` that reach that base add the footprint of the plants they lose to
+  `Cover::fell`. At year's end the patch sums its fallen crown area. Where that share is an event's part, it becomes a
+  gap (`rng::Purpose::Gap`), taking its share of the plants below the canopy (`Cover::part`). A slot that empties passes
+  its fallen crown area to a survivor in its patch, if any. Fallen crowns are forgotten each year.
 
 **Edits of the cover** (`World::edit`, `edit::Act`; handover 11): an edit runs the month-start passes, then acts on the
 cell under its place (`World::cell_under`).
@@ -1479,8 +1576,8 @@ counted (`Counters::rounded`); more fails a debug assertion. For the tape only, 
 `cover_lost`, `grown_last`, `ran_month` (`cover::Ran`).
 
 **To the rest** (the contract, 0): it takes liquid and minerals from its ground and gases from the air, gives gases
-to its aside node and its dead to its ground, each with its heat. Takers take a slot's soft part or frame or the seeds
-lying (`contract::take`, `contract::Layer`), each part in proportion; work pressed on a cell breaks it
+to its aside node and its dead to its ground, each with its heat. Takers take a size group's soft part or frame or the seeds
+lying (`contract::take`, `contract::Layer`), each part in proportion. They use the stocks shown at the start of their take and each size group keeps its remaining tissue; work pressed on a cell breaks it
 (`contract::press`). What stands on its cell (`Cover::stand`, `contract::Stand`: mass, capture area, absorbed and kept
 light) shades (1.4) and holds the ground (1.3).
 
@@ -1535,13 +1632,13 @@ its own mass):
   makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
   digestion below, a body held warm that makes more than its coat loses sheds the rest as vapour, and it wears the body
   as any burning does.
-- **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each cover slot as its soft part (its soft tissue,
-  its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in its crown (`contract::crown`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
+- **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each size group of cover as its soft part (its soft tissue,
+  its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in the crown fitted by the light law (`cover::canopy`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
   ± `fauna::BAND` decades about `REACH`, no higher than `reach_len` L, no lower than `bite_floor` L over the snow
   (`contract::reached`); seeds only where its floor and band reach under `contract::GROUND_M`.
 - **A jaw cuts** (`contract::cut`) a stem of width d where `jaw` m^`jaw_exp` N is the frame's stress for a cut
   (`Substance::shear`) over `stem_solid` π d² / 4. A stand holds (d / D)^`thin_exp` of its frame in stems thinner than d
-  (Shinozaki and others 1964; West, Brown and Enquist 1999), D its main stem (`Cover::width`).
+  (Shinozaki and others 1964; West, Brown and Enquist 1999), D its size group's main stem (`Sizes::stem`).
 - **The take** (`take::scheme`; Holling's disk law, Holling 1959): it walks at v = √(`walk_froude` g h), h = `stand_lengths` L its hip
   height (Alexander and Jayes 1983), a bite clips A = (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
   in `bite_time` (Shipley et al. 1994), so it clips a = 1 / (1 / (v L) + `bite_time` / A) m²/s for `busy` of the day
@@ -1570,7 +1667,7 @@ its own mass):
   sees d = `Body::hunt` / (2 v) m in the open. The cover hides prey: a line of sight of length x through capture area
   a per m³ stays clear with the chance e^(−a x) (Beer's law, the cover's own light law, `cover::canopy`), a the capture
   area of the cover between the ground (over the snow) and the height of a member, its length (m / `rho_body`)^(1/3), over
-  that height (`contract::leafage`, each slot's capture area spread over its crown, `contract::reached`). The width a hunter
+  that height (`contract::leafage`, each size group's capture area spread over its crown, `contract::reached`). The width a hunter
   detects at is the integral of that over its sight, (1 − e^(−a d)) / a, of d in the open: its search of the layer is cut by
   that share over d. On bare ground nothing changes; in dense low cover a small prey is hard to find and one standing above
   it is not. A walk senses the same cut. Prey are found only while they are out: a layer of prey is met at that rate over the
@@ -1779,7 +1876,7 @@ cell (its ground's body matter and walls, `contract::remains`) may burn. What bu
 the chemistry's burning reactions (`Chemistry::burner`); the speed comes from the bed's heat balance, not the
 reactions' rates (those of rot): surface fires are limited by heating the next fuel (Rothermel 1972).
 
-**Cured leaves**: slots no taller than `surface_m` keep shed leaves and their dead plants' matter and walls standing
+**Cured leaves**: size groups no taller than `surface_m` keep shed leaves and their dead plants' matter and walls standing
 (`Cover::cured`, `season::shed_to`, `upkeep`), as herbs' dead stems stand through a dry season; they fall with mean life
 `cured_life` (`grow::fall`). Taller plants drop theirs at once.
 
@@ -1812,7 +1909,8 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Wind** (`flame::downwind`): along a way the speed is R (1 + φ_w), φ_w Rothermel's (1972) wind factor of the low
   wind (`World::low_wind`) along that way (none against it) at mid-flame: Albini and Baughman's (1979) share
   (`bed::sheltered`; Andrews 2012), over open ground by the flaming depth, under a canopy by its height and crown fill,
-  weighted by the cover of slots taller than `surface_m`; particles' surface to volume 4 / `fine_d`.
+  weighted by the interception of the fitted crowns taller than `surface_m` (3), which also weights their height and
+  crown depth; particles' surface to volume 4 / `fine_d`.
 - A burnt patch carries no flame until its leaves rebuild its remains: a firebreak, from which the mosaic of burn ages
   comes.
 - **Edit strikes** (`edit::Act::Strike`, `World::strikes`, `flame::lights`) light their cell in the coming month, or at
@@ -1829,8 +1927,9 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs through
   cells whose remains carry a flame, for `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed before the low
   wind (none against it or across it), R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD` e^(`CROWN_M` M) m/min (U the wind along
-  the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the leaves (`Cover::foliage`) of the slots taller than
-  `surface_m` over the depth from their lowest crown base to their highest top (`bed::canopy`). Where R × CBD reaches
+  the way in km/h, M the lead bed's moisture in %), CBD the mass of foliage (`Cover::foliage`) belonging to cohorts taller
+  than `surface_m`, divided by the patch area and the fuel-weighted mean depth of their fitted crowns (`bed::crowns`).
+  Where R × CBD reaches
   Van Wagner's (1977) `CROWN_FLOW` the flame is active; short of it, passive, at R e^(−R CBD / `CROWN_FLOW`). The crowns
   torch as the flame on the ground reaches them, so it is never slower than that flame (`join::run`'s surface speed),
   in calm air too. Every cell it reaches, its own first, burns all its covered ground with the crowns over it
@@ -1850,8 +1949,9 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   above burns. A taller one loses f of its plants and built cover: soft tissue, the walls of its leaves and fuel to the
   ground, stems standing dead on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`; of their soft tissue what stood
   in the flame burns. The walls of a slot's leaves go with its body matter: those of the matter that burns burn as walls
-  do, those of the matter that dies lie with the remains. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
-  height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
+  do, those of the matter that dies lie with the remains. The flame and plume reach each cohort through its own fitted
+  crown (3). Surviving cohorts taller than `surface_m` lose their exposed tissue, leaving each cohort with its own
+  remaining tissue (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
 - **Takers** (`flame/catch.rs`, `fauna::flight`, `fauna::slay`, cause `FLAME`): on the share of the cell's land a patch's
   flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g h)

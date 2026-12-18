@@ -3,41 +3,152 @@
 //! (`Cover::take`, `Cover::take_lying`, `lose`). All of it is read from
 //! the cover's own numbers when asked; it keeps no copy.
 
-use super::{Cover, Parts, NP, SLOTS, WALL};
+use super::canopy::{fitted, passing, shade, Layer, LAYERS};
+use super::{Cover, Parts, FUEL, GROUPS, MATTER, NP, SLOTS, WALL};
 use crate::chem::Chemistry;
-use crate::contract::{Shown, Stand};
+use crate::contract::{Crown, Shown, Stand};
 use crate::mols::Mols;
 
+/// The crown fuel density and optical shelter of a patch above the surface bed.
+#[derive(Default)]
+pub(crate) struct CrownProfile {
+    pub(crate) density: f64,
+    pub(crate) projected: f64,
+    pub(crate) height: f64,
+    pub(crate) depth: f64,
+}
+
 impl Cover {
-    /// What it stands on its cell as (`contract::Stand`): over its slots that hold cover its mass, capture area, that
-    /// times the share of light it absorbs (`reflectance`) and that times the share set aside for its light reaction
-    /// (`Cover::keep`); and the rings of the ground its slots with capture area stand on in each patch
-    /// (`canopy::catch_rings`), each ring's share of the patch's ground times the patch's share of the cell and its
-    /// capture area over that share: the light passes through each patch's crowns over its own ground.
-    pub fn stand(&self, chem: &Chemistry, p: &Parts) -> Stand {
-        let (mut s, mm) = (Stand::default(), p.mm(chem));
+    /// The mass, capture area and light received by the cover over its patches.
+    pub fn stand(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, area: f64) -> Stand {
+        let mm = p.mm(chem);
+        let rho = chem.subs[p.sub[WALL]].density[0];
+        let mut s = Stand { keep: self.keep, ..Stand::default() };
+        let mut absorptance = [0.0; SLOTS];
+        let mut layers = [Layer::default(); LAYERS];
+        let mut used = 0;
         for x in self.held() {
             let leaf = self.leaf(&mm, x);
-            let abs = leaf * (1.0 - self.reflectance(chem, p, x));
-            (s.mass, s.leaf, s.absorbed, s.kept) =
-                (s.mass + self.kg(&mm, x), s.leaf + leaf, s.absorbed + abs, s.kept + abs * self.keep as f64);
+            s.mass += self.kg(&mm, x);
+            s.leaf += leaf;
+            if leaf > 0.0 && area > 0.0 {
+                absorptance[x] = 1.0 - self.reflectance(chem, p, x);
+                let sizes = self.sizes(ph, &mm, x);
+                used += Layer::read(ph, &sizes, (x, rho, leaf), (area * self.patch_share(x), self.on(x)), &mut layers[used..]);
+            }
         }
-        for k in 0..self.patch_count() {
-            let (mut slots, mut n, f) = ([(0.0, 0.0); SLOTS], 0, self.patches[k].share);
-            for (x, leaf) in self.held_in(k).map(|x| (x, self.leaf(&mm, x))).filter(|e| e.1 > 0.0) {
-                (slots[n], n) = ((leaf, self.on(x)), n + 1);
-            }
-            let (rings, count) = super::canopy::catch_rings(&slots[..n]);
-            for &[ring, leaf] in &rings[..count] {
-                (s.rings[s.n_rings], s.n_rings) = ([ring * f, leaf / f], s.n_rings + 1);
-            }
+        if used > 0 {
+            shade(self, ph, &layers[..used], |layer, intercepted, _, _| {
+                let x = layer.slot;
+                s.intercept(intercepted * self.patch_share(x), absorptance[x]);
+            });
         }
         s
     }
+    /// The fitted crowns used by the light law, with each group's own frame and other tissue.
+    pub(crate) fn forage_crowns(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, area: f64) -> Vec<Crown> {
+        let mm = p.mm(chem);
+        let rho = chem.subs[p.sub[WALL]].density[0];
+        let mut crowns = Vec::new();
+        for patch in 0..self.patch_count() {
+            let mut layers = [Layer::default(); LAYERS];
+            let layers = fitted(self, ph, (&mm, rho), area * self.patches[patch].share, patch, &mut layers);
+            let mut widths = [[0.0; GROUPS]; SLOTS];
+            for x in self.held_in(patch) {
+                let sizes = self.sizes(ph, &mm, x);
+                for (g, width) in widths[x][..sizes.held].iter_mut().enumerate() {
+                    *width = sizes.stem(ph, rho, g);
+                }
+            }
+            crowns.extend(layers.iter().map(|layer| Crown {
+                slot: layer.slot,
+                group: layer.group,
+                span: (layer.base, layer.top),
+                capture: layer.leaf,
+                width: widths[layer.slot][layer.group],
+            }));
+        }
+        crowns
+    }
+
+    /// The fuel of crowns above the bed divided by the patch ground and the mean depth of
+    /// those crowns weighted by fuel. Their fitted interception weights the shelter geometry.
+    pub(crate) fn crown_profile(&self, ph: &crate::Physics, (mm, rho): (&[f64; NP], f64), ground: f64, patch: usize) -> CrownProfile {
+        let area = ground * self.patches[patch].share;
+        if area <= 0.0 {
+            return CrownProfile::default();
+        }
+        let mut layers = [Layer::default(); LAYERS];
+        let fitted = fitted(self, ph, (mm, rho), area, patch, &mut layers);
+        let tall: Vec<_> = fitted.iter().copied().filter(|m| m.top > ph.surface_m && m.top > m.base && m.leaf > 0.0).collect();
+        let mut foliage_kg = [None; SLOTS];
+        let (mut fuel, mut fuel_depth, mut projected, mut height, mut depth) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        for (layer, [caught, _, _]) in tall.iter().zip(passing(&tall)) {
+            let width = layer.top - layer.base;
+            let kg = *foliage_kg[layer.slot]
+                .get_or_insert_with(|| self.foliage(ph, mm, layer.slot).iter().zip(mm).map(|(m, kg)| m * kg).sum::<f64>())
+                * self.other_share[layer.slot][layer.group];
+            fuel += kg;
+            fuel_depth += kg * width;
+            projected += caught;
+            height += caught * layer.top;
+            depth += caught * width;
+        }
+        CrownProfile {
+            density: if fuel_depth > 0.0 { fuel / area * (fuel / fuel_depth) } else { 0.0 },
+            projected: projected.clamp(0.0, 1.0),
+            height: height / projected.max(f64::MIN_POSITIVE),
+            depth: depth / projected.max(f64::MIN_POSITIVE),
+        }
+    }
+
+    /// The fractions of each slot part a particular crown holds as its soft tissue or frame.
+    pub(crate) fn forage_parts(&self, ph: &crate::Physics, mm: &[f64; NP], (x, g): (usize, usize), frame: bool) -> [f64; NP] {
+        let leaf = self.leaf_share(ph, mm, x);
+        let other = self.other_share[x][g];
+        let stem = self.stem_share[x][g];
+        if frame {
+            return std::array::from_fn(|q| if q == WALL { stem * (1.0 - leaf) } else { 0.0 });
+        }
+        let built = self.built(mm, x);
+        let stem_kg = self.walls(ph, mm, x);
+        let fuel = (stem * stem_kg + other * (built - stem_kg).max(0.0)) / built.max(1e-300);
+        std::array::from_fn(|q| match q {
+            WALL => other * leaf,
+            FUEL => fuel.clamp(0.0, 1.0),
+            _ => other,
+        })
+    }
+
+    /// Remove the bites booked against one unchanged view of the cover, and leave each
+    /// group with its own remaining tissues before sorting the groups again.
+    pub(crate) fn lose_forage(
+        &mut self,
+        ph: &crate::Physics,
+        mm: &[f64; NP],
+        x: usize,
+        (gone, frames, left): (&[[f64; NP]; GROUPS], &[f64; GROUPS], [f64; NP]),
+    ) {
+        let (mut groups, held) = self.groups(ph, mm, x);
+        for (g, group) in groups[..held].iter_mut().enumerate() {
+            let stem = frames[g] * mm[WALL];
+            let other = gone[g][MATTER] * mm[MATTER] + (gone[g][WALL] - frames[g]).max(0.0) * mm[WALL];
+            let remaining_other = (group.kg - group.stem - other).max(0.0);
+            group.stem = (group.stem - stem).max(0.0);
+            group.kg = remaining_other + group.stem;
+        }
+        self.mol[x] = left;
+        self.set_groups(x, &mut groups[..held]);
+    }
+
     /// What the shares `of(x)` of each part of each slot `x` show a taker (`contract::Shown`): its mass, what it holds of
     /// each substance and the energy to break it.
     pub fn shown(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, of: impl Fn(usize) -> [f64; NP]) -> Shown {
         shown_of(chem, ph, p, self.mol.iter().enumerate().map(|(x, m)| (m, of(x))))
+    }
+    /// What these fractions of a single slot's parts show a taker.
+    pub(crate) fn shown_slot(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, x: usize, of: [f64; NP]) -> Shown {
+        shown_of(chem, ph, p, std::iter::once((&self.mol[x], of)))
     }
     /// What the share `of` of the seeds lying on its ground shows a taker: its mass and what it holds of each substance.
     pub fn shown_lying(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, of: f64) -> Shown {
@@ -88,15 +199,6 @@ impl Cover {
         let heat = (chem.heat_cap(&p.sub, &gone) * t).min(self.e);
         self.e -= heat;
         (gone, heat)
-    }
-    /// The share `g` of the shares `of(x)` of each part of each slot `x` taken whole, each part in its own proportion (a
-    /// bite): returns what is taken of each substance, mol, and the heat that goes with it, J (at its temperature).
-    pub(crate) fn take(&mut self, chem: &Chemistry, p: &Parts, g: f64, of: impl Fn(usize) -> [f64; NP]) -> (Mols, f64) {
-        let t = self.temp(chem, p);
-        let (got, heat) = take_from(chem, p, g, t, self.mol.iter_mut().enumerate().map(|(x, m)| (m, of(x))));
-        let heat = heat.min(self.e);
-        self.e -= heat;
-        (got, heat)
     }
     /// The share `g` of the share `of` of the seeds lying on its ground taken whole, from each lot alike: returns what is
     /// taken, mol of each substance, and its heat, J (`take`).

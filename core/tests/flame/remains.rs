@@ -137,6 +137,36 @@ fn with_tree() -> (World, usize, usize, usize) {
     (w, i, low, tall)
 }
 
+/// A tiny cohort's height cannot supply the fuel or wind shelter of the rest of its slot.
+#[test]
+fn a_tiny_high_crown_has_only_its_own_fuel_and_shelter() {
+    let (mut w, i, _, tall) = with_tree();
+    let before = bed_of(&w, i);
+    let mut alone = testkit::copy(&w);
+    let p = Parts::of(&w.chem).unwrap();
+    let mm = p.mm(&w.chem);
+    let rho = w.chem.subs[p.sub[WALL]].density[0];
+    let root = w.life.cover(i).root[tall];
+    assert!(pcore::cover::set_plants(&mut w, i, root, &[(1.0, 1.0), (1e-30, 1e-24)]));
+    let sizes = w.life.cover(i).sizes(&w.cfg.phys, &mm, tall);
+    assert_eq!(sizes.held, 2);
+    let [ordinary, high] = [0, 1].map(|g| sizes.height(&w.cfg.phys, rho, g));
+    assert!(high > 2.0 * ordinary && ordinary > w.cfg.phys.surface_m);
+    assert!(sizes.leaf[1] < 1e-20);
+    let after = bed_of(&w, i);
+    assert!(before.canopy > 0.0 && (after.canopy - before.canopy).abs() <= 1e-9 * before.canopy);
+    assert!((after.waf - before.waf).abs() <= 1e-9);
+    // When the ordinary cohort is below the surface limit, only the tiny crown contributes.
+    let limit = (ordinary + high) / 2.0;
+    alone.cfg.phys.surface_m = limit;
+    w.cfg.phys.surface_m = limit;
+    let open = bed_of(&alone, i);
+    let sparse = bed_of(&w, i);
+    assert_eq!(open.canopy, 0.0);
+    assert!(sparse.canopy <= 1e-9 * before.canopy);
+    assert!((sparse.waf - open.waf).abs() <= 1e-9);
+}
+
 /// Heat added under a brush lights the crowns over the remains with them (`flame::heated`): on the share it lights, a
 /// tall plant whose crown a flame of the remains alone leaves standing (`a_low_plant_burnt_to_its_base_keeps_its_plants
 /// _and_store`) dies, its soft tissue burnt, its walls left standing dead; the walls of its leaves go with its leaves
@@ -192,7 +222,15 @@ fn a_low_plant_burnt_to_its_base_keeps_its_plants_and_store() {
     let beds: Vec<Vec<_>> = (0..w.mesh.cells().n()).map(|j| flame::beds(&w, &p, j).into_iter().map(Result::ok).collect()).collect();
     let share = flame::shares(&w, &beds, w.cfg.calendar().month as f64, &[]).share[i];
     assert!(share > 0.0, "the cell burns");
+    let living = |w: &World| {
+        let c = w.life.cover(i);
+        c.held().map(|x| c.kg(&mm, x)).sum::<f64>()
+    };
+    let loss = |w: &World| w.counts.cover_lost[pcore::life::FLAME as usize];
+    let (before, reported) = (living(&w), loss(&w));
     flame::month(&mut w);
+    let removed = before - living(&w);
+    assert!(removed > 0.0 && (removed - (loss(&w) - reported)).abs() <= 1e-12 * before);
     assert_eq!((plants(&w, low), w.life.cover(i).mol[low][FUEL]), (low0, fuel0), "the low slot lost plants or store");
     let base = w.cfg.phys.base_share;
     assert!(

@@ -51,8 +51,8 @@ impl Schedule {
         Schedule { life, kinds, seeding, takers: None, edits: Vec::new() }
     }
 
-    /// What is due at the world's time now, as a job (`Founding`): at a year's start, the soil, then the kinds in their
-    /// order, then the takers, then the edits in theirs; nothing at other times.
+    /// What is due at the world's time now, as a job (`Founding`): at a year's start, the soil, then the kinds of cover
+    /// due together in schedule order, then the takers, then the edits in their order; nothing at other times.
     pub fn founding(&self, w: &World) -> Founding {
         let (cal, mut stages) = (w.cfg.calendar(), Vec::new());
         let year = cal.years(w.time);
@@ -60,7 +60,8 @@ impl Schedule {
             if self.life == Some(year) {
                 stages.push(Found::Soil);
             }
-            stages.extend(self.kinds.iter().filter(|k| k.1 == year).map(|k| Found::Kind(k.0)));
+            let rows: Vec<usize> = self.kinds.iter().filter_map(|&(row, at)| (at == year).then_some(row)).collect();
+            stages.extend((!rows.is_empty()).then_some(Found::Kinds(rows)));
             if let (Some(_), Some(from)) = (self.life, self.takers) {
                 stages.extend((year >= from && life::takers_due(year - from)).then_some(Found::Takers(year - from)));
             }
@@ -83,8 +84,8 @@ impl Schedule {
 enum Found {
     /// the soil (`life::soil`)
     Soil,
-    /// the cover of a starting kind, a row of `KINDS` (`life::seed_with`)
-    Kind(usize),
+    /// the cover of the starting kinds due together, rows of `KINDS` (`life::seed_together`)
+    Kinds(Vec<usize>),
     /// the starting kinds of takers due so many years after the takers' year (`life::place_takers`)
     Takers(u64),
     /// the edits due, in their order (`World::edit`)
@@ -107,7 +108,7 @@ impl Job for Founding {
     fn stage(&self) -> Option<&'static str> {
         self.stages.get(self.at).map(|f| match f {
             Found::Soil => "soil placed",
-            Found::Kind(_) => "cover",
+            Found::Kinds(_) => "cover",
             Found::Takers(_) => "takers",
             Found::Edits(_) => "edits",
         })
@@ -117,7 +118,7 @@ impl Job for Founding {
         let Some(found) = self.stages.get(self.at) else { return };
         match found {
             Found::Soil => self.said.push(life::soil(w, &crate::chemistry0().1.soil)),
-            Found::Kind(row) => self.said.push(life::seed_with(w, *row, &self.seeding)),
+            Found::Kinds(rows) => self.said.extend(life::seed_together(w, rows, &self.seeding)),
             Found::Takers(after) => self.said.extend(life::place_takers(w, *after)),
             Found::Edits(due) => {
                 let done = w.edit(due);

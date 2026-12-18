@@ -75,6 +75,7 @@ pub const USAGE: &str = "usage:
               and erodibility
     --from FILE           the snapshot (snap_NNNNN.bin.gz)
     --out FILE            the table (cells.csv)
+    --stands FILE         also write the plant groups with counts, sizes, stem mass and capture area (none)
     --takers FILE         also write the takers: a row a held slot of a cell, with the cell's centre and side (squares),
                           the slot, its starting kind, adults, young, living mass (kg, and per km² of land), balance
                           (J/kg a month) and genes (none)

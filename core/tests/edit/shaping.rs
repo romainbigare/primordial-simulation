@@ -260,14 +260,12 @@ fn a_planted_kind_stands_as_the_worlds_grown_stand_of_it() {
     let area = cover::ground(&w, to) * c.patch_share(x) * c.stands[x] as f64;
     let per: f64 = source.groups.iter().map(|g| g.kg).sum();
     assert!((c.built(&mm, x) / area / per - 1.0).abs() < 1e-9, "{} kg/m2 for {per}", c.built(&mm, x) / area);
-    let mass = |n: f64, share: f64| share * c.built(&mm, x) / n;
+    let rho = w.chem.subs[Parts::of(&w.chem).unwrap().sub[cover::WALL]].density[0];
+    let sizes = c.sizes(&w.cfg.phys, &mm, x);
     for (k, g) in source.groups.iter().enumerate() {
-        assert!(
-            (mass(c.plants[x][k], c.share[x][k]) / (g.kg / g.n) - 1.0).abs() < 1e-9,
-            "group {k}: {:?} {:?} for {g:?}",
-            c.plants[x],
-            c.share[x]
-        );
+        assert!((sizes.mass[k] / (g.kg / g.n) - 1.0).abs() < 1e-9, "group {k}: {sizes:?} for {g:?}");
+        assert!((sizes.mass[k] * sizes.walls[k] - g.stem / g.n).abs() < 1e-9);
+        assert!(sizes.height(&w.cfg.phys, rho, k).is_finite());
     }
 }
 

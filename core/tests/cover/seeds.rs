@@ -49,6 +49,7 @@ fn snow_hides_what_lies_under_it() {
     let i = (0..lying.len()).max_by(|&a, &b| lying[a].total_cmp(&lying[b])).expect("cells");
     let (layer, (base, top)) = *contract::slots(&w, i, w.life.cell_at(i))
         .iter()
+        .filter(|(layer, _)| matches!(layer, Layer::Soft(..)))
         .max_by(|a, b| (a.1 .1 - a.1 .0).total_cmp(&(b.1 .1 - b.1 .0)))
         .expect("a slot with a crown");
     let h = top - base;
@@ -229,4 +230,140 @@ fn plants_under_the_liquid_live_on_their_store_and_seedlings_take_the_ground_it_
     }
     let drowned = counts.cover_lost[pcore::life::DROWNED as usize] - w.counts.cover_lost[pcore::life::DROWNED as usize];
     assert!(drowned > 0.5 * kg, "{drowned} kg of {kg} drowned");
+}
+
+/// A sprout whose reserves are empty needs light before it contributes to a stand. Under an opaque canopy its tissue
+/// goes to the ground and its genes and body do not enter the adult stand.
+#[test]
+fn seedlings_establish_on_the_light_below_the_crowns() {
+    let (mut w, i) = start();
+    w.loose_bins[i] = [0.0; cover::BINS];
+    w.loose_bins[i][cover::BINS - 1] = 1.0;
+    let p = cover::Parts::of(&w.chem).expect("cover parts");
+    let area = cover::ground(&w, i);
+    let mm = p.mm(&w.chem);
+    let dt = w.cfg.calendar().month as f64;
+    let mut changed = TREE.genes;
+    changed[cover::REPAIR] += cover::RANGE[cover::REPAIR].0 / 4.0;
+    let mut s = cover::sown(&w.chem, &w.cfg.phys, &p, (i, area, 290.0), changed, TREE_ROW as u32, 1e-3);
+    s.mol[cover::FUEL] = 0.0;
+    let seed_kg = cover::all_kg(&mm, &s.mol);
+    let mut bare = w.life.cover(i).clone();
+    bare.lying.lodge(&mm, &s, w.cfg.phys.alike);
+    // A cell with no standing canopy has no canopy reserve, but the sun still warms its plant ground.
+    let mut a = testkit::garden(&w, &bare, (290.0, 1.0, 200.0, 0));
+    let booked_to_ground = 100.0 * area * dt;
+    a.light_budget = booked_to_ground;
+    let (_, absorbed) = cover::live(&w, &mut bare.clone(), &p, &a, (i, dt), &mut pcore::Counters::default());
+    assert!(absorbed > 0.0 && absorbed <= booked_to_ground);
+    a.light_budget = 0.0;
+    let (_, absorbed) = cover::live(&w, &mut bare.clone(), &p, &a, (i, dt), &mut pcore::Counters::default());
+    assert_eq!(absorbed, 0.0);
+
+    let month = |w: &World, c: &mut cover::Cover, (sun, moisture)| {
+        let a = testkit::garden(w, c, (290.0, moisture, sun, 0));
+        let mut counts = pcore::Counters::default();
+        let (b, _) = cover::live(w, c, &p, &a, (i, dt), &mut counts);
+        let flow = counts.seeds;
+        assert!((flow[cover::SPROUTED] - flow[cover::ESTABLISHED] - flow[cover::FAILED]).abs() < 1e-12 * seed_kg);
+        (flow, b.dead)
+    };
+    let (open, _) = month(&w, &mut bare, (200.0, 1.0));
+    assert!(open[cover::ESTABLISHED] > 0.0);
+
+    let mut reserved = s.clone();
+    reserved.mol[cover::FUEL] = seed_kg / mm[cover::FUEL];
+    let mut dark = cover::Cover::default();
+    dark.lying.lodge(&mm, &reserved, w.cfg.phys.alike);
+    let (reserve, _) = month(&w, &mut dark, (0.0, 1.0));
+    assert!(reserve[cover::ESTABLISHED] > 0.0, "seed reserves carry seedlings through darkness");
+
+    let mut depleted = reserved.clone();
+    depleted.mol[cover::FUEL] *= 1e-6;
+    let mut dark = cover::Cover::default();
+    dark.lying.lodge(&mm, &depleted, w.cfg.phys.alike);
+    let (depleted, _) = month(&w, &mut dark, (0.0, 1.0));
+    assert!(depleted[cover::ESTABLISHED] == 0.0 && depleted[cover::FAILED] > 0.0, "a weak reserve cannot pay for darkness");
+
+    let mut dry = cover::Cover::default();
+    dry.lying.lodge(&mm, &reserved, w.cfg.phys.alike);
+    let (dry, _) = month(&w, &mut dry, (200.0, 0.0));
+    assert_eq!(dry[cover::SPROUTED], 0.0, "seeds wait for liquid before waking");
+
+    // The established canopy has ample leaf area on all of its ground.
+    let mut c = cover::Cover::default();
+    let canopy = cover::sown(&w.chem, &w.cfg.phys, &p, (i, area, 290.0), TREE.genes, TREE_ROW as u32, 200.0);
+    assert!(matches!(
+        cover::lodge(&mut c, &mm, (&canopy, None), &w.cfg, (area, 1.0, 0.0, 1.0), &mut [0.0; cover::SLOTS], 0),
+        cover::Landed::In
+    ));
+    // A leafless stand still occupies its rooting sites, even when every seed can pay by reserve.
+    let x = c.held().next().unwrap();
+    let mut closed = c.clone();
+    closed.in_leaf[x] = 0.0;
+    closed.lying.lodge(&mm, &reserved, w.cfg.phys.alike);
+    let (full, _) = month(&w, &mut closed, (200.0, 1.0));
+    assert!(full[cover::ESTABLISHED] == 0.0 && full[cover::FAILED] > 0.0);
+
+    // Give the leafy stand half the site's footprint. Gaps between crowns admit seedlings.
+    // At fixed mass the footprint grows with the cube root of the count.
+    let plants = c.count(x);
+    let need = plants * cover::plant_ground(&w.cfg.phys, c.built(&mm, x) / plants);
+    c.plants[x][0] *= (0.5 * area / need).powi(3);
+    let mut gaps = c.clone();
+    gaps.lying.lodge(&mm, &s, w.cfg.phys.alike);
+    let (through, _) = month(&w, &mut gaps, (200.0, 1.0));
+    assert!(through[cover::ESTABLISHED] > 0.0);
+
+    // Spread the same leaves over all the ground, without occupying the open rooting sites.
+    let rho = w.chem.subs[p.sub[cover::WALL]].density[0];
+    let height = c.height(&w.cfg.phys, &mm, rho, x);
+    let mut shaded = w.clone();
+    shaded.cfg.phys.crown_density = c.leaf(&mm, x) / (area * height);
+    let mut control = c.clone();
+    c.lying.lodge(&mm, &s, w.cfg.phys.alike);
+    let (_, adult_dead) = month(&shaded, &mut control, (200.0, 1.0));
+    let (shade, dead) = month(&shaded, &mut c, (200.0, 1.0));
+    assert_eq!(shade[cover::ESTABLISHED], 0.0, "an opaque canopy admits no reserve-free seedlings");
+    assert!(shade[cover::FAILED] > 0.0);
+    assert_eq!((c.genes, c.mol, c.line, c.plants), (control.genes, control.mol, control.line, control.plants));
+    for (q, &k) in p.sub.iter().enumerate() {
+        let expected = s.mol[q] - c.lying.mol[0][q];
+        assert!(((dead[k] - adult_dead[k]) - expected).abs() <= 1e-9 * expected.max(1.0), "part {q} did not reach the ground");
+    }
+}
+
+/// A living seedling refused by the slot limit stays in the bank. Either kind can establish on the same ground
+/// when a slot is available, and changing the physical positions of the lots cannot change admission.
+#[test]
+fn seedling_admission_uses_viability_before_slot_availability() {
+    let (mut w, i) = start();
+    w.cfg.variety = 1;
+    w.loose_bins[i] = [0.0; cover::BINS];
+    w.loose_bins[i][cover::BINS - 1] = 1.0;
+    assert!(cover::place(&mut w, i, 0, genes(), 0, 1e-3));
+    let p = cover::Parts::of(&w.chem).expect("cover parts");
+    let (area, mm) = (cover::ground(&w, i), p.mm(&w.chem));
+    let dt = w.cfg.calendar().month as f64;
+    let seed = |root| cover::sown(&w.chem, &w.cfg.phys, &p, (i, area, 290.0), genes(), root, 1e-3);
+    let mut c = w.life.cover(i).clone();
+    let (kin, other) = (seed(0), seed(1));
+    c.lying.lodge(&mm, &kin, w.cfg.phys.alike);
+    c.lying.lodge(&mm, &other, w.cfg.phys.alike);
+    let mut reversed = c.clone();
+    reversed.lying.root.swap(0, 1);
+    reversed.lying.genes.swap(0, 1);
+    reversed.lying.mol.swap(0, 1);
+    let month = |c: &mut cover::Cover| {
+        let a = testkit::garden(&w, c, (290.0, 1.0, 200.0, 0));
+        let mut counts = pcore::Counters::default();
+        let _ = cover::live(&w, c, &p, &a, (i, dt), &mut counts);
+        counts.seeds
+    };
+    let flow = month(&mut c);
+    let reversed_flow = month(&mut reversed);
+    assert!(flow[cover::ESTABLISHED] > 0.0 && flow[cover::FAILED] == 0.0);
+    assert!(c.lying.mol[1][cover::MATTER] > c.lying.mol[0][cover::MATTER]);
+    assert_eq!((c.root, c.mol, c.plants, flow), (reversed.root, reversed.mol, reversed.plants, reversed_flow));
+    assert_eq!(c.lying.mol[1], reversed.lying.mol[0]);
 }

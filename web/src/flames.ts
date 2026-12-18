@@ -4,7 +4,8 @@
 // The trees of the picture hide what stands behind them (lib/trees_read.wgsl). The layer keeps no timer: it moves while a fire
 // burns in view, and the live pass composes the map at its pace.
 import { between } from './between';
-import { Draw, Pass, notMade } from './gpu';
+import { Draw, Pass, Texture, notMade } from './gpu';
+import { BIND } from './layout';
 import type { Box, Fire } from './fire';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
@@ -35,6 +36,7 @@ export class Flames implements LiveLayer {
     this.drawn = null;
     this.prepare(f);
     this.need.moves = this.burning;
+    this.need.trees = this.drawn !== null;
     return this.need;
   }
 
@@ -61,7 +63,9 @@ export class Flames implements LiveLayer {
   }
 
   /** Draw the flames in `p`, as `frame` decided. */
-  draw(p: Pass): void {
-    if (this.drawn) p.draw('flames', this.drawn, true);
+  draw(p: Pass, _f: LiveFrame, trees: Texture): void {
+    if (!this.drawn) return;
+    this.drawn.binds[BIND.treesTex] = trees;
+    p.draw('flames', this.drawn, true);
   }
 }

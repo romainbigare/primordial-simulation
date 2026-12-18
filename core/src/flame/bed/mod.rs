@@ -7,7 +7,7 @@ mod patch;
 mod shelter;
 
 use layer::{least, Layer};
-use light::canopy;
+use light::crowns;
 pub use light::{heated, light_m2};
 pub use patch::{beds, Bed};
 use patch::{fuel, parts, Fuel};

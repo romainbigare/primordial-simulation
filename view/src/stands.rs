@@ -1,7 +1,7 @@
 //! The cover of a cell as a viewer draws it (laws.md 3, docs/tape.md): each of its slots, and of each its plants. The
 //! model holds each slot's mass, its plants by size group (`cover::Sizes`), the loose ground their roots need and the
 //! share of the cell that holds them; a plant's height and its stem come from the cover's own law (`cover::height`,
-//! `cover::stem`: the buckling limit, McMahon 1973), and the crown from its share of the ground. The page only draws what they give.
+//! `cover::stem`: the buckling limit, McMahon 1973), and the horizontal crown projection from the cover's canopy law.
 
 use crate::layout::words;
 use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, MOIST, NP, SEED, STORE, WALLS};
@@ -14,7 +14,7 @@ words! {
 }
 words! {
     /// The numbers of a group of plants in a kind's row (`TABLE_GROUP`).
-    GroupWord { perM2, height, stem, width, bound }
+    GroupWord { perM2, height, closed, width, bound }
 }
 words! {
     /// The numbers of a kind's row after its groups: where it stands under the liquid, and how dense on its land's
@@ -118,8 +118,9 @@ struct Ground<'a> {
 /// keeps while it lives (a slot that joins another is gone, the other keeps its own), so a viewer tells two slots of
 /// one starting kind apart from month to month; and the patch of its cell's cover it stands in (`Cover::patch`), whose
 /// ground a viewer draws it on (`inside::patch_ground`). Then of each of its
-/// groups, the large plants first (empty groups last, all 0): how many a m², and a plant's height, stem's width and
-/// crown's width, m (`plants` of that group), and the most of min(h, H)² u² its stems bear in the world's liquid, m⁴/s²
+/// groups, the large plants first (empty groups last, all 0): how many a m², and a plant's height and
+/// full-leaf crown's width, m, and how closed it is (`cover::crown_projection`); and the most of min(h, H)² u²
+/// its stems bear in the world's liquid, m⁴/s²
 /// (`edit::bound`: a flood whose `edit::reach` passes it breaks them, `World::press`; infinite for plants no taller than
 /// `Physics::surface_m`, which bend under the flow). Then where it stands: how deep under its cell's level its line lies, m
 /// (`Cover::line`: it stands on the ground above it, on land and under the liquid as deep as that; plants do not move,
@@ -133,14 +134,9 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
     let per_ground = |v: f64| per_land(v / g.area, c.patch_share(x) * c.stands[x] as f64);
     let ran = g.ran.filter(|_| c.need[x] > 0.0).map_or(cover::Ran { act: 1.0, ..Default::default() }, |r| r[x]);
     let s = c.sizes(ph, mm, x);
+    let leaf = c.leaf(mm, x);
     let group = |k: usize| {
-        plants(
-            ph,
-            (per_ground(s.mass[k] * s.count[k]), per_ground(c.leaf(mm, x) * s.leaf[k]), per_ground(s.count[k])),
-            rooted,
-            s.walls[k],
-            g.rho,
-        )
+        plants(ph, (per_ground(s.mass[k] * s.count[k]), per_ground(leaf * s.leaf[k]), per_ground(s.count[k])), rooted, s.walls[k], g.rho)
     };
     let p = group(s.large());
     let reserve = dec(genes[STORE]) * built;
@@ -180,13 +176,21 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         true => edit::bound(ph, g.rupture, g.liquid, s.stem(ph, g.rho, k), s.mass[k] * s.walls[k]),
         false => f64::INFINITY,
     };
-    for (k, at) in (0..s.held).rev().zip((KIND_HEAD..KIND_ROW).step_by(GROUP_ROW)) {
-        let q = group(k);
+    let mut order: [usize; cover::GROUPS] = std::array::from_fn(|k| k);
+    order[..s.held].sort_by(|&a, &b| s.stem_mass(b).total_cmp(&s.stem_mass(a)).then(b.cmp(&a)));
+    let full = c.full_leaf(mm, x);
+    for (&k, at) in order[..s.held].iter().zip((KIND_HEAD..KIND_ROW).step_by(GROUP_ROW)) {
+        let count = per_ground(s.count[k]);
+        let height = s.height(ph, g.rho, k);
+        let capture = per_ground(full * s.leaf[k]);
+        let crown = cover::crown_projection(ph, height, capture, per_ground(s.footprint(ph, k)), rooted);
+        let width = (crown / (std::f64::consts::FRAC_PI_4 * count).max(1e-300)).sqrt();
+        let closed = -(-capture / crown.max(1e-300)).exp_m1();
         let group: [(GroupWord, f64); GROUP_ROW] = [
-            (GroupWord::perM2, q.per_m2),
-            (GroupWord::height, q.height),
-            (GroupWord::stem, q.stem),
-            (GroupWord::width, q.width),
+            (GroupWord::perM2, count),
+            (GroupWord::height, height),
+            (GroupWord::closed, closed),
+            (GroupWord::width, width),
             (GroupWord::bound, bound(k)),
         ];
         group.into_iter().for_each(|(word, v)| out[at + usize::from(word)] = v);
@@ -339,6 +343,48 @@ mod tests {
             "{bare:?} against {leafy:?}"
         );
         assert!(bare.height > 0.0 && bare.width == 0.0 && bare.cover == 0.0 && bare.crown == 0.0 && leafy.width < 1e-5, "bare: {bare:?}");
+    }
+
+    #[test]
+    fn group_rows_keep_counts_heights_and_crown_optics() {
+        let mut w = worldgen::testkit::small_world();
+        let i = worldgen::testkit::mild_land(&w);
+        worldgen::testkit::cover(&mut w, i, 3.0);
+        let p = Parts::of(&w.chem).expect("chemistry 0 has cover");
+        let mm = p.mm(&w.chem);
+        let c = w.life.cover(i);
+        let x = c.held().next().unwrap();
+        let (root, kg) = (c.root[x], c.built(&mm, x));
+        assert!(cover::set_plants(&mut w, i, root, &[(kg * 0.2, kg * 0.4), (kg * 0.01, kg * 0.6)]));
+        let mut c = w.life.cover(i).clone();
+        let g = Ground {
+            level: 0.0,
+            ran: None,
+            saturated: 0.0,
+            rho: w.chem.subs[p.sub[cover::WALL]].density[0],
+            area: w.mesh.cells().area()[i],
+            rupture: 1.0,
+            liquid: 1.0,
+        };
+        for left in [1.0, 0.5, 0.0] {
+            c.in_leaf[x] = left;
+            let numbers = row(&w, &c, &mm, x, &g);
+            let groups = &numbers[KIND_HEAD..KIND_TAIL_AT];
+            let counted: f64 = groups.chunks_exact(GROUP_ROW).map(|r| r[usize::from(GroupWord::perM2)]).sum();
+            let area = g.area * c.patch_share(x) * c.stands[x] as f64;
+            assert!((counted * area / c.count(x) - 1.0).abs() < 1e-12);
+            assert_eq!(numbers[usize::from(KindWord::inLeaf)], f64::from(left));
+            for group in groups.chunks_exact(GROUP_ROW).take(2) {
+                assert!(group[usize::from(GroupWord::height)] > 0.0);
+                assert!(group[usize::from(GroupWord::width)] > 0.0);
+                assert!(group[usize::from(GroupWord::closed)] > 0.0);
+            }
+            assert_ne!(groups[usize::from(GroupWord::height)], groups[GROUP_ROW + usize::from(GroupWord::height)]);
+            assert_ne!(groups[usize::from(GroupWord::closed)], groups[GROUP_ROW + usize::from(GroupWord::closed)]);
+            if left == 0.0 {
+                assert_eq!(numbers[usize::from(KindWord::cover)], 0.0);
+            }
+        }
     }
 
     /// A slot of a patch is drawn per m² of its patch's ground: cover placed in a clearing of a quarter of a cell at

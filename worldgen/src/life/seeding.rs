@@ -54,23 +54,78 @@ pub fn seed_with(w: &mut World, which: usize, how: &Seeding) -> String {
 /// tests, `testkit::living`).
 pub fn seed_kind(w: &mut World, (kind, which): (&Kind, usize), how: &Seeding) -> String {
     pcore::month_start(w);
-    let mut r = Rng::new(w.seed, w.day(), kind.key as u64, Purpose::Place);
-    let (mut cells, mut fixers, mut kg) = (0, 0, 0.0);
-    for (i, m2) in open_land(w) {
+    let land = open_land(w);
+    let founders = spray(w, kind, how, &land);
+    place_founders(w, (kind, which), how, &land, founders, None)
+}
+
+/// Place the kinds due together in their order. They found their stands at the total built density on each site.
+pub(crate) fn seed_together(w: &mut World, rows: &[usize], how: &Seeding) -> Vec<String> {
+    // A one-slot patch admits at most one kind, by the usual placement rule.
+    if w.cfg.variety == 1 || rows.iter().filter(|&&row| row < KINDS.len()).take(2).count() < 2 {
+        return rows.iter().map(|&row| seed_with(w, row, how)).collect();
+    }
+    pcore::month_start(w);
+    let land = cover::Parts::of(&w.chem).map_or_else(Vec::new, |_| open_land(w));
+    let mut density = vec![0.0; land.len()];
+    let kinds: Vec<_> = rows
+        .iter()
+        .map(|&row| {
+            let kind = KINDS.get(row)?;
+            let founders: Vec<_> =
+                spray(w, kind, how, &land).inspect(|f| density[f.site] += cover::founding_density(&f.genes, kind.kg)).collect();
+            Some(((kind, row), founders))
+        })
+        .collect();
+    kinds
+        .into_iter()
+        .map(|k| k.map_or_else(String::new, |(kind, founders)| place_founders(w, kind, how, &land, founders, Some(&density))))
+        .collect()
+}
+
+struct Founder {
+    site: usize,
+    genes: [f32; cover::NG],
+    fixes: bool,
+}
+
+fn spray<'a>(w: &World, kind: &'a Kind, how: &'a Seeding, land: &'a [(usize, f64)]) -> impl Iterator<Item = Founder> + 'a {
+    let (seed, day, mut_size) = (w.seed, w.day(), w.cfg.phys.mut_size);
+    let mut r = Rng::new(seed, day, kind.key as u64, Purpose::Place);
+    land.iter().enumerate().filter_map(move |(site, &(i, _))| {
         if r.f64() >= kind.chance {
-            continue;
+            return None;
         }
         let id = founder_id(kind.key, i);
         let mut genes = kind.genes;
-        let mut rg = Rng::new(w.seed, w.day(), id, Purpose::Make);
+        let mut rg = Rng::new(seed, day, id, Purpose::Make);
         for _ in 0..how.rounds {
-            genes = pcore::life::kin::mutate(&genes, &cover::RANGE, w.cfg.phys.mut_size, &mut rg);
+            genes = pcore::life::kin::mutate(&genes, &cover::RANGE, mut_size, &mut rg);
         }
-        let fixes = Rng::new(w.seed, w.day(), id, Purpose::Fixer).f64() < how.fixers;
+        let fixes = Rng::new(seed, day, id, Purpose::Fixer).f64() < how.fixers;
         if fixes {
             genes[cover::FIX] = FIX_GENE;
         }
-        if pcore::cover::place(w, i, 0, genes, which as u32, kind.kg) {
+        Some(Founder { site, genes, fixes })
+    })
+}
+
+fn place_founders(
+    w: &mut World,
+    (kind, which): (&Kind, usize),
+    how: &Seeding,
+    land: &[(usize, f64)],
+    founders: impl IntoIterator<Item = Founder>,
+    density: Option<&[f64]>,
+) -> String {
+    let (mut cells, mut fixers, mut kg) = (0, 0, 0.0);
+    for Founder { site, genes, fixes } in founders {
+        let (i, m2) = land[site];
+        let placed = match density {
+            Some(density) => cover::place_mixed(w, i, 0, genes, which as u32, kind.kg, density[site]),
+            None => cover::place(w, i, 0, genes, which as u32, kind.kg),
+        };
+        if placed {
             (cells, fixers, kg) = (cells + 1, fixers + fixes as usize, kg + kind.kg * m2);
         }
     }

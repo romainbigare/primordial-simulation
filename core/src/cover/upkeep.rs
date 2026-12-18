@@ -5,7 +5,7 @@ use super::budget::{self, DIED, UPKEEP, UPKEEP_PARTS};
 use super::build::per_input;
 use super::dna::Dna;
 use super::grow::{Books, Slot};
-use super::{leaf_life, leaf_part, Cover, Parts, FUEL, GAS, NG, WALL};
+use super::{leaf_life, leaf_part, Cover, Parts, FUEL, GAS, GROUPS, NG, WALL};
 use crate::chem::Chemistry;
 use crate::life::{AGE, DROWNED, PHASE, SPENT};
 use crate::units::{DAY, FERMENT_YIELD};
@@ -31,27 +31,21 @@ pub(super) fn upkeep(
     // Its basal upkeep is its whole living cover's; its capacity's and its firmness's are its leaves' (the living cover its capture area stands for).
     let (rates, kg) = (upkeep_rates(chem, ph, p, &s.dna, pace), [s.living, s.lit, s.lit]);
     let living: [f64; 3] = std::array::from_fn(|q| kg[q] * days * rates[q]);
-    let active = living.iter().sum::<f64>() + ph.c_leaf * s.leaf * days * k;
     // Its conducting walls breathe whatever the season gives (`stand::sapwood`), at the burning's pace. Its fine roots,
     // as many as the liquid it drew this month needs (`root_uptake`; the minerals come in that liquid by mass flow,
     // Barber 1995), breathe as living cover and are built anew `root_turnover` times a year (Gill and Jackson 2000).
     let roots = s.drunk / dt / uptake(ph, &c.genes[x]);
     // Its leaves are built anew as often as they live (`leaf_life`), as many kg as it holds (`Cover::leaf_mass`).
     let year = w.cfg.months_per_year as f64;
+    let leaves = leaf_part(&c.genes[x]) * s.lit;
     let renew = built_anew(chem, ph, p, year, (roots, ph.root_turnover))
-        + built_anew(chem, ph, p, year, (leaf_part(&c.genes[x]) * s.lit, 1.0 / leaf_life(ph, &c.genes[x])));
+        + built_anew(chem, ph, p, year, (leaves, 1.0 / leaf_life(ph, &c.genes[x])));
+    let sapwood_upkeep = ph.c_sapwood * s.sapwood * days * pace;
     // Its living cover keeps its liquid whatever its ground holds (`WET_TISSUE`), so it breathes at its temperature's
     // pace in a dry month too: only its gain follows the liquid it can draw (Flexas and others 2006; Atkin and Macherel
     // 2009). A dry seed's upkeep falls with its liquid (`Physics::activity`, `lying`); a leaf's does not.
-    let parts: [f64; UPKEEP_PARTS] = [
-        living[0],
-        living[1],
-        living[2],
-        ph.c_leaf * s.leaf * days * k,
-        ph.c_sapwood * s.sapwood * days * pace,
-        ph.c_basal * roots * days * pace,
-        renew,
-    ];
+    let parts: [f64; UPKEEP_PARTS] =
+        [living[0], living[1], living[2], ph.c_leaf * s.leaf * days * k, sapwood_upkeep, ph.c_basal * roots * days * pace, renew];
     let cost: f64 = parts.iter().sum();
     // Its plants under the liquid past their roots' reach (`Slot::airless`) get no oxidising gas: their tissue frees
     // only `FERMENT_YIELD` of its fuel's energy for its upkeep, so it burns that many times more fuel for it (what it
@@ -69,9 +63,7 @@ pub(super) fn upkeep(
     // What the burning took of its content, shared out over the parts of the upkeep as they asked for it.
     let paid = budget::held(&e, &c.mol[x]) - unburnt;
     (0..UPKEEP_PARTS).for_each(|q| b.budget[UPKEEP + q] += if cost > 0.0 { paid * parts[q] / cost } else { 0.0 });
-    // Members of a field wear out at the rate of living (Rubner 1908), a dormant one at least at `Physics::dormant` of
-    // the active rate; where the month's coldest night falls below its frost gene, its frozen share dies (laws.md 3).
-    let worn = active * s.act.max(ph.dormant) / (s.living * ph.e_life * s.dna.repair).max(1e-300);
+    let worn = perennial_wear_hazard(ph, s, (leaves, living[0], sapwood_upkeep));
     let frozen = s.frozen;
     let drowned = airless(c, x, s, burnt / held_fuel.max(1e-300) / (FERMENT_YIELD * dear));
     let mut lost = [0.0; crate::life::DEATHS];
@@ -86,25 +78,35 @@ pub(super) fn upkeep(
         // The dead of plants no taller than `surface_m` stand, cured, as their dead leaves do (`season::shed_to`): their
         // body matter and walls stay among the cover's own until they fall; their fuel goes to the ground. Their height
         // is the stand's before they die.
-        let stands = c.height(ph, &mm, chem.subs[p.sub[WALL]].density[0], x) <= ph.surface_m;
+        let rho = chem.subs[p.sub[WALL]].density[0];
+        let sizes = c.sizes(ph, &mm, x);
+        let standing = c.shares_of(ph, &mm, x, &sizes.surface_groups(ph, rho));
         // The worn out are the stand's own turnover, spread over it; the rest die of an event that may open a gap.
-        c.fell(ph, &mm, x, (dies - lost[AGE as usize]).max(0.0));
+        super::gaps::fell(c, (ph, &mm, rho), x, (&sizes, &[(dies - lost[AGE as usize]).max(0.0); GROUPS]));
         let all = c.kg(&mm, x);
         lost.iter_mut().for_each(|l| *l *= all);
         // What dies are whole plants: each one left keeps its mass.
         c.plants[x].iter_mut().for_each(|n| *n *= left);
+        // The fresh part of the fuel follows the same survivors as the whole store.
+        s.fuel_made *= left;
         for (q, &per) in e.iter().enumerate() {
             let m = c.mol[x][q].max(0.0) * dies;
             c.mol[x][q] -= m;
-            if stands && q != FUEL {
-                c.cured[q] += m;
-            } else {
-                b.dead[p.sub[q]] += m;
-                b.budget[DIED] -= m * per;
-            }
+            let cured = if q == FUEL { 0.0 } else { m * standing[q] };
+            let ground = m - cured;
+            c.cured[q] += cured;
+            b.dead[p.sub[q]] += ground;
+            b.budget[DIED] -= ground * per;
         }
     }
     (lost, dear * cost)
+}
+
+/// Plants renew organs throughout their lives (Lanner 2002). Background wear uses the upkeep of persistent tissue.
+fn perennial_wear_hazard(ph: &crate::Physics, s: &Slot, (leaves, basal_upkeep, sapwood_upkeep): (f64, f64, f64)) -> f64 {
+    let body = (s.living - leaves).max(0.0);
+    let work = basal_upkeep * body / s.living.max(1e-300) + sapwood_upkeep;
+    work * s.act.max(ph.dormant) / ((body + s.sapwood) * ph.e_life * s.dna.repair).max(1e-300)
 }
 
 /// The share of slot `x` of cover `c` (its slot `s` in the month) that dies with its store spent on ground under the
@@ -139,10 +141,16 @@ fn airless(c: &mut Cover, x: usize, s: &Slot, burnt: f64) -> f64 {
 /// (`leaf_life`); its fine roots draw nothing then. And of that the basal upkeep
 /// of a kg of its living cover, which its rest pays whether it holds leaves or not. Defined with no living cover too.
 pub(super) fn keep_per_kg(w: &World, c: &Cover, p: &Parts, x: usize, (s, dt): (&Slot, f64)) -> (f64, f64) {
-    let (chem, ph, dna, pace) = (&w.chem, &w.cfg.phys, &s.dna, s.pace);
-    let (mm, rho, days) = (p.mm(chem), chem.subs[p.sub[super::WALL]].density[0], dt / DAY);
+    let (chem, ph, dna) = (&w.chem, &w.cfg.phys, &s.dna);
+    let (mm, rho) = (p.mm(chem), chem.subs[p.sub[super::WALL]].density[0]);
     let sapwood = super::stand::sapwood(ph, (dna.leaf, c.lift(ph, &mm, rho, x)), f64::INFINITY, rho);
-    let leaves = built_anew(chem, ph, p, w.cfg.months_per_year as f64, (leaf_part(&c.genes[x]), 1.0 / leaf_life(ph, &c.genes[x])));
+    keep_in_leaf(w, p, (&c.genes[x], dna), (s.pace, dt), sapwood)
+}
+
+/// Upkeep per kg of living cover in full leaf, before drawing liquid, and of that the basal upkeep, J.
+pub(super) fn keep_in_leaf(w: &World, p: &Parts, (genes, dna): (&[f32; NG], &Dna), (pace, dt): (f64, f64), sapwood: f64) -> (f64, f64) {
+    let (chem, ph, days) = (&w.chem, &w.cfg.phys, dt / DAY);
+    let leaves = built_anew(chem, ph, p, w.cfg.months_per_year as f64, (leaf_part(genes), 1.0 / leaf_life(ph, genes)));
     let rates = upkeep_rates(chem, ph, p, dna, pace);
     let living: f64 = rates.iter().sum();
     ((living + ph.c_leaf * dna.leaf * dna.mend * pace + ph.c_sapwood * sapwood * pace) * days + leaves, rates[0] * days)
@@ -182,4 +190,30 @@ pub(super) fn upkeep_rates(chem: &Chemistry, ph: &crate::Physics, p: &Parts, dna
     let firm = 1.0 + (chem.subs[p.liquid].melt - dna.frost).max(0.0) / ph.c_firm;
     let k = dna.mend * pace;
     [ph.c_basal, ph.c_capacity * cap, ph.c_capacity * cap * (firm - 1.0)].map(|x| x * k)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{perennial_wear_hazard, Dna, Slot};
+    use crate::Physics;
+
+    #[test]
+    fn perennial_wear_follows_activity_and_persistent_tissue() {
+        let ph = Physics::default();
+        let mut slot = Slot { living: 4.0, sapwood: 2.0, act: 1.0, dna: Dna { repair: 1.0, ..Dna::default() }, ..Slot::default() };
+        let bare = perennial_wear_hazard(&ph, &slot, (0.0, 8.0, 2.0));
+        slot.living = 8.0;
+        let leafed_upkeep = (4.0, 16.0, 2.0);
+        let leafed = perennial_wear_hazard(&ph, &slot, leafed_upkeep);
+        assert!(bare > 0.0);
+        assert_eq!(leafed, bare);
+
+        slot.act = 0.5;
+        assert_eq!(perennial_wear_hazard(&ph, &slot, leafed_upkeep), leafed * 0.5);
+        slot.act = ph.dormant;
+        let dormant = perennial_wear_hazard(&ph, &slot, leafed_upkeep);
+        slot.act = 0.0;
+        assert!(dormant > 0.0);
+        assert_eq!(perennial_wear_hazard(&ph, &slot, leafed_upkeep), dormant);
+    }
 }

@@ -1,8 +1,7 @@
 //! The rule by which what lands in a cell finds its place among the few entries the cell keeps (laws.md 3): the slots
-//! of its cover (`cover::lodge`) and the lots of the seeds lying on its ground (`cover::Lying`). An entry is its genes
+//! of its cover (`cover::seed`) and the lots of the seeds lying on its ground (`cover::Lying`). An entry is its genes
 //! and its starting kind (`NO_ROOT`: empty); alike entries of a starting kind are one (within a distance its life sets,
-//! by its own measure of how far apart two gene vectors are), and the cover lets the two nearest join when all are held,
-//! since its entries are a limit of the bookkeeping and the two hold the same niche to within what it resolves.
+//! by its own measure of how far apart two gene vectors are). The rules of each entry decide which can join to make room.
 
 /// The root of an empty entry.
 pub const NO_ROOT: u32 = u32::MAX;

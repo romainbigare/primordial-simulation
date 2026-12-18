@@ -6,6 +6,27 @@ use crate::store::{apply, Batch, Class};
 use crate::World;
 use serde::{Deserialize, Serialize};
 
+/// The plants lost to competition between crowns, before light capture and after growth. Each pair
+/// counts the kg of all parts returned to the ground and the number of plants that held them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Turnover {
+    /// Body matter and walls falling from cover and its bank in the monthly books, kg.
+    pub litter: f64,
+    pub before_light: (f64, f64),
+    pub after_growth: (f64, f64),
+}
+
+impl Turnover {
+    /// Add the losses of a cell or a chunk in the order of the work.
+    pub(crate) fn add(&mut self, other: Self) {
+        self.litter += other.litter;
+        self.before_light.0 += other.before_light.0;
+        self.before_light.1 += other.before_light.1;
+        self.after_growth.0 += other.after_growth.0;
+        self.after_growth.1 += other.after_growth.1;
+    }
+}
+
 /// What a slot of cover ran at in its cell's month, as the law used it, for the tape (`Counters::ran_month`; no law
 /// reads it): its activity (`cover::activity` of its footing, under the liquid full), the share of it frozen
 /// (`cover::frozen`), the share of its leaves it lost to the cold and the season, and the share of its ground under the
@@ -72,25 +93,11 @@ fn grown(w: &mut World) {
     }
 }
 
-/// Per cell, what its cover claims of its aside node, J: the light set aside for it since its last month
-/// (`cover::step`), its `Cover::keep` of what its capture area absorbed since.
-fn claims(w: &World) -> Vec<f64> {
-    let mut claim = vec![0.0; w.mesh.cells().n()];
-    let Some(p) = super::Parts::of(&w.chem) else { return claim };
-    let mm = p.mm(&w.chem);
-    for (i, c) in w.life.cells.iter().map(|x| &x.cover).enumerate().filter(|e| e.1.keep > 0.0) {
-        let abs: f64 = c.held().map(|x| c.leaf(&mm, x) * (1.0 - c.reflectance(&w.chem, &p, x))).sum();
-        claim[i] += c.keep as f64 * abs * (w.light[i] - c.mark);
-    }
-    claim
-}
-
-/// Before an air step: the heat each aside node holds that its cover does not claim (`claims`) goes back to its
-/// ground, so the step starts from it.
+/// Before an air step, give the ground the heat in each aside node beyond what Flow has set aside for the cover.
 pub fn release(w: &mut World) {
     let mut back = Batch::new([Class::Aside, Class::Ground], &[]);
-    for (i, c) in claims(w).into_iter().enumerate() {
-        let free = w.store.heat(Class::Aside)[i] - c;
+    for (i, &heat) in w.store.heat(Class::Aside).iter().enumerate() {
+        let free = heat - w.life.cover_light(i).aside;
         if free > 0.0 {
             back.link((i, i), free);
         }

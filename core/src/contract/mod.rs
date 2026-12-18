@@ -4,7 +4,7 @@
 //! from its cover when a taker asks. Its takers are the takers' field (`fauna`) and the plain taker of the tests
 //! (`worldgen::testkit::Taker`).
 //!
-//! - **What a cell shows**: its cover as a whole and slot by slot by the height its plants stand at (`shown`,
+//! - **What a cell shows**: its cover as a whole and by size group by the height its plants stand at (`shown`,
 //!   `slots`), with the energy to break it, the seeds lying on its ground, and its place (`place`).
 //! - **Take** (`take`, a bite of all a layer's parts in their proportions), **give** (`give`) and **press** (`press`):
 //!   each booked on both sides, never more than is there.
@@ -16,16 +16,19 @@
 //! When: the place is as the month's start left it (`surroundings`), and so is what stands; the cover is as it is now.
 //! Takes land during the takers' month, and the cover feels them in its own next month.
 
-use crate::cover::{Parts, NP, SLOTS, TAKEN_LYING, TAKERS};
-use crate::life::{Cell, Chunk, BROKEN, TAKEN};
+use crate::cover::{Parts, NP, TAKERS};
+use crate::life::{Cell, Chunk, BROKEN};
 use crate::mols::Mols;
 use crate::store::Node;
 use crate::World;
 
+mod forage;
 mod liquid;
 mod place;
 mod stand;
 pub use crate::store::Moves;
+pub(crate) use forage::{forage, take_forage, Crown};
+pub use forage::{leaf_by_crown, leafage, shown, slots, take, Bite, Shown};
 pub use liquid::{fetched, liquid, to_liquid, vapour, ways_to_liquid, Liquid, Ways, LEVELS};
 pub use place::{env_of, land, lands, levels, place, surroundings, wet_grounds, Place};
 pub use stand::{stand, stands, Stand};
@@ -35,34 +38,13 @@ pub use stand::{stand, stands, Stand};
 pub enum Layer {
     /// All the cover, each slot giving in proportion to what it holds of what is taken (a bite of the field)
     Cover,
-    /// The soft part of the plants of one slot: its soft tissue (the leaves that capture light and the living cells of
+    /// The soft part of one size group: its soft tissue (the leaves that capture light and the living cells of
     /// its sapwood, with what that tissue holds), its fuel and the walls of its leaves
-    Soft(usize),
-    /// The frame of the plants of one slot: the rest of its walls (its stems and branches)
-    Frame(usize),
+    Soft(usize, usize),
+    /// The frame of one size group: the rest of its walls (its stems and branches)
+    Frame(usize, usize),
     /// The seeds lying on the ground, each lot giving in proportion to what it holds
     Seeds,
-}
-
-impl Layer {
-    /// The share of each part of slot `x` of the cover this layer holds (`life::Parts`), `leaf` the share of its walls that
-    /// stand in its leaves (`Cover::leaf_share`, found only for the slot the layer is of): the soft part its fuel, its soft
-    /// tissue (`life::SOFT`) and the walls of its leaves, the frame the rest of its walls.
-    fn parts(self, x: usize, leaf: impl FnOnce() -> f64) -> [f64; NP] {
-        use crate::life::WALL;
-        match self {
-            Layer::Cover => [1.0; NP],
-            Layer::Soft(y) if x == y => {
-                let leaf = leaf();
-                std::array::from_fn(|q| if q == WALL { leaf } else { 1.0 })
-            }
-            Layer::Frame(y) if x == y => {
-                let leaf = leaf();
-                std::array::from_fn(|q| if q == WALL { 1.0 - leaf } else { 0.0 })
-            }
-            _ => [0.0; NP],
-        }
-    }
 }
 
 /// What lies on the ground (the seeds lying, height 0) stands this high to a mouth, m: a mouth whose floor is under it
@@ -70,8 +52,8 @@ impl Layer {
 pub const GROUND_M: f64 = 0.01;
 
 /// The share of what stands from `base` to `top` m that a mouth reaches between the heights `band` m, above `floor` m
-/// (the snow lying, and the least height its bite reaches down to): it is spread evenly over that span (a slot's soft
-/// part over its crown, `crown`), so the share is the length of the span within the band and over the floor over its
+/// (the snow lying, and the least height its bite reaches down to): it is spread evenly over that span (a cohort's soft
+/// part over its crown, `forage`), so the share is the length of the span within the band and over the floor over its
 /// length; a span of no length is reached whole where it lies within the band and over the floor. What lies on the
 /// ground (a top of 0) is reached whole where the floor and the band's bottom are under `GROUND_M`, else not at all.
 pub fn reached((low, high): (f64, f64), floor: f64, (base, top): (f64, f64)) -> f64 {
@@ -98,53 +80,6 @@ pub fn crown(w: &World, i: usize, cell: &Cell, p: &Parts, x: usize) -> (f64, f64
     cell.cover.crown(ph, &mm, land(w, i), x, top)
 }
 
-/// The share of each part of each slot of `layer` of cell `i` a taker can reach (`above`): of each part the layer holds
-/// of a slot of its cover the share of its crown above the snow (`crown`); of the seeds lying all where no snow lies,
-/// none where it lies.
-fn reach<'a>(w: &'a World, i: usize, cell: &'a Cell, p: &'a Parts, layer: Layer, snow: f64) -> impl Fn(usize) -> [f64; NP] + 'a {
-    move |x| match layer {
-        Layer::Seeds => [above(snow, (0.0, 0.0)); NP],
-        _ => {
-            let parts = layer.parts(x, || cell.cover.leaf_share(&w.cfg.phys, &p.mm(&w.chem), x));
-            if parts == [0.0; NP] {
-                parts
-            } else {
-                parts.map(|f| f * above(snow, crown(w, i, cell, p, x)))
-            }
-        }
-    }
-}
-
-/// A layer of a cell's cover as a taker sees it: its mass, kg, what it holds of each substance, mol, the energy to
-/// break all of it, J (`life::breaking`), and of a frame the width of its plants' main stem, m (`Cover::width`; 0 for
-/// any other layer).
-#[derive(Clone, Debug)]
-pub struct Shown {
-    pub kg: f64,
-    pub mol: Mols,
-    pub breaking: f64,
-    pub width: f64,
-}
-
-/// What `layer` of the cover of cell `i` shows a taker (`Cover::shown`, `Cover::shown_lying`): what it can reach above
-/// the snow of its place (`reach`); none with no cover in the chemistry.
-pub fn shown(w: &World, i: usize, cell: &Cell, layer: Layer) -> Option<Shown> {
-    let p = Parts::of(&w.chem)?;
-    Some(shown_by(w, cell, &p, layer, reach(w, i, cell, &p, layer, place(w, i).snow)))
-}
-
-/// What `layer` of `cell`'s cover shows a taker, where it reaches of each part of each slot `of(x)` (`shown`).
-fn shown_by(w: &World, cell: &Cell, p: &Parts, layer: Layer, of: impl Fn(usize) -> [f64; NP]) -> Shown {
-    match layer {
-        Layer::Seeds => cell.cover.shown_lying(&w.chem, &w.cfg.phys, p, of(0)[0]),
-        Layer::Frame(x) => {
-            let rho = w.chem.subs[p.sub[crate::life::WALL]].density[0];
-            Shown { width: cell.cover.width(&w.cfg.phys, &p.mm(&w.chem), rho, x), ..cell.cover.shown(&w.chem, &w.cfg.phys, p, of) }
-        }
-        _ => cell.cover.shown(&w.chem, &w.cfg.phys, p, of),
-    }
-}
-
 /// The widest stem d, m, that a jaw closing with `force` N can cut: where the force is at least the frame's stress for
 /// a cut (`Substance::shear`) over the solid wall of the stem's section (`stem_solid` of π d² / 4).
 pub fn widest(w: &World, p: &Parts, force: f64) -> f64 {
@@ -162,86 +97,6 @@ pub fn cut(w: &World, width: f64, widest: f64) -> f64 {
     } else {
         (widest / width).powf(w.cfg.phys.thin_exp)
     }
-}
-
-/// The crown of each slot of the cover of `cell` (cell `i`) that holds plants, by slot, from its base to its top, m
-/// (`crown`).
-pub fn crowns(w: &World, i: usize, cell: &Cell) -> Vec<(usize, (f64, f64))> {
-    let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
-    cell.cover.held().map(|x| (x, crown(w, i, cell, &p, x))).collect()
-}
-
-/// The slots of the cover of `cell` (cell `i`) that hold plants, each as its soft part and its frame, with the span of
-/// their crown from its base to its top, m (`crown`: the frame a mouth can cut is the thin stems that carry the leaves;
-/// its thick stems stand on the ground, and no jaw cuts them), from the lowest top.
-pub fn slots(w: &World, i: usize, cell: &Cell) -> Vec<(Layer, (f64, f64))> {
-    slots_in(&crowns(w, i, cell))
-}
-
-/// The slots of the cover that hold plants as `slots` gives them, of their `crowns`.
-pub fn slots_in(crowns: &[(usize, (f64, f64))]) -> Vec<(Layer, (f64, f64))> {
-    let mut v: Vec<(Layer, (f64, f64))> =
-        crowns.iter().flat_map(|&(x, crown)| [(Layer::Soft(x), crown), (Layer::Frame(x), crown)]).collect();
-    v.sort_by(|a, b| a.1 .1.total_cmp(&b.1 .1));
-    v
-}
-
-/// The capture area of each slot of the cover of `cell` (cell `i`) per m² of its land, m²/m², with the span of its crown
-/// (`crown`): what a line of sight through the cover meets (`leafage`).
-pub fn leaf_by_crown(w: &World, i: usize, cell: &Cell) -> Vec<(f64, (f64, f64))> {
-    leaf_in(w, (i, cell), &crowns(w, i, cell))
-}
-
-/// The capture area per m² of land of each slot of `cell` (cell `i`) with its span, from its `crowns` (`leaf_by_crown`).
-pub fn leaf_in(w: &World, (i, cell): (usize, &Cell), crowns: &[(usize, (f64, f64))]) -> Vec<(f64, (f64, f64))> {
-    let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
-    let (mm, ground) = (p.mm(&w.chem), land(w, i));
-    crowns.iter().map(|&(x, span)| (cell.cover.leaf(&mm, x) / ground.max(1e-300), span)).collect()
-}
-
-/// The capture area per m² of land between the heights `band` m, over `floor` m (the snow lying), of the cover whose slots
-/// are `crowns` (`leaf_by_crown`): the capture area of each spread evenly over its crown, as the light's law spreads it
-/// (`cover::canopy::shade`), so the share of it within the band is `reached`. A line of sight through it, over a length x
-/// at the mean density this is over the band's depth, stays clear with the chance e^(−that density x), Beer's law.
-pub fn leafage(crowns: &[(f64, (f64, f64))], band: (f64, f64), floor: f64) -> f64 {
-    crowns.iter().map(|&(leaf, span)| leaf * reached(band, floor, span)).sum()
-}
-
-/// What a taker took in one bite (`take`): its mass, kg, what it holds of each substance, mol, and its heat, J.
-#[derive(Clone, Debug)]
-pub struct Bite {
-    pub kg: f64,
-    pub mol: Mols,
-    pub heat: f64,
-}
-
-/// A taker bites `want` kg of `layer` of the cover of cell `i` of chunk `d`: a bite takes the parts of what it reaches whole,
-/// each in its own proportion, as a mouth takes a piece of a plant (no more than the layer shows within its reach above
-/// the snow, `reach`). It gets what is granted (`Bite`). The cover books its side (`Cover::take`, `Cover::take_lying`),
-/// what it loses counted as taken (`Counters::cover_lost` or `Counters::seeds`, `cover::TAKERS` of its budget); the taker
-/// books its own.
-pub fn take(w: &World, d: &mut Chunk, i: usize, layer: Layer, want: f64) -> Bite {
-    let none = Bite { kg: 0.0, mol: Mols::zero(w.chem.ns()), heat: 0.0 };
-    let Some(p) = Parts::of(&w.chem) else { return none };
-    // What each slot's parts reach is found once, for what the layer shows and for what is taken.
-    let of: Vec<[f64; NP]> = (0..SLOTS).map(reach(w, i, d.at(i), &p, layer, place(w, i).snow)).collect();
-    let seen = shown_by(w, d.at(i), &p, layer, |x| of[x]);
-    if seen.kg <= 0.0 || want <= 0.0 {
-        return none;
-    }
-    let (e, g) = (p.content(&w.chem), (want / seen.kg).min(1.0));
-    let held = d.cover(i).content(&e);
-    let (mol, heat) = match layer {
-        Layer::Seeds => d.cover(i).take_lying(&w.chem, &p, g, of[0][0]),
-        _ => d.cover(i).take(&w.chem, &p, g, |x| of[x]),
-    };
-    let kg: f64 = mol.iter().zip(&w.chem.subs).map(|(m, s)| m * s.molar_mass).sum();
-    match layer {
-        Layer::Seeds => d.counts.seeds[TAKEN_LYING] += kg,
-        _ => d.counts.cover_lost[TAKEN as usize] += kg,
-    }
-    d.counts.cover_budget[TAKERS] += d.cover(i).content(&e) - held;
-    Bite { kg, mol, heat }
 }
 
 /// A taker gives `amounts` (substance, mol) and `heat` J to the ground of cell `i` of chunk `d` (remains, what passes

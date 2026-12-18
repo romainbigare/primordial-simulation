@@ -37,29 +37,19 @@ const LITTER = 0.8; const LITTER_TINT = vec3f(0.7, 0.78, 0.5); const UNDER_DARK 
 const FLOOR_GREY = 0.8;
 const MOSS = 0.45; const MOSS_M = 1.5; const MOSS_TINT = vec3f(0.6, 0.95, 0.45);
 
-// Bare bed: its own colour greyed by `ROCK_GREY` and times `ROCK_TONE`, mottled by up to `MOTTLE` over `MOTTLE_M`
-// (so it reads as rock from far, never as a smooth blot), its light's departure from flat ground's `ROCK_RELIEF` times
-// as strong (a face shows how it is turned).
-const ROCK_GREY = 0.55; const ROCK_TONE = 0.95; const MOTTLE = 0.25; const MOTTLE_M = 60.0; const ROCK_RELIEF = 1.8;
-// One make of bed is not one colour. Its layers show as bands along the contours, `BAND_M` of height apart, each its own
-// tone (up to `BANDS` either way), blended smoothly into the next (bedding seen across a slope), wobbling by up to
-// `BAND_WOBBLE_M` along the mottle's noise; they fade out where a band takes under `BAND_PX` pixels. A stable gentle
-// surface weathers darker and warmer (`VARNISH`: rock varnish and crusts of lichen take years to centuries to darken
-// it), a steep face is broken fresh; lichens tint it grey-green or ochre by up to `LICHEN_HUE` along the mottle's
-// noise (from memory).
-const BAND_M = 18.0; const BANDS = 0.22; const BAND_WOBBLE_M = 6.0; const BAND_PX = vec2f(1.5, 4.0);
+// The bed keeps its make's colour, lightly greyed and mottled. Long facets carry the colour across a whole face.
+const ROCK_GREY = 0.28; const ROCK_TONE = 0.95; const MOTTLE = 0.18; const MOTTLE_M = 60.0;
 const VARNISH = vec3f(0.8, 0.74, 0.66); const LICHEN_HUE = vec3f(0.06, 0.03, -0.08);
-// Gentle bare bed is slabs: a network of cracks `CRACK_W` of their spacing wide, every `SLAB_M`, darker by
-// `CRACK_DARK`; each slab's tone differs by up to `SLAB_TONES`.
+// The texture within a single make follows the face's height at three scales. The broad bands show across an exposed
+// slope, with finer layers and sharper changes across steep walls. Each scale fades as a pixel spans its height.
+const BED_BAND_M = vec3f(96.0, 18.0, 3.0);
+const BED_BAND_TONE = vec3f(0.30, 0.22, 0.14);
+const BED_BAND_PX = vec2f(2.5, 6.0);
+const BED_BAND_WOBBLE_M = 4.0;
+// Bare bed takes the slab texture on gentle slopes and the face texture on steep slopes.
+const CLIFF_FROM = 0.35; const CLIFF_FULL = 0.95;
 const SLAB_M = 4.0; const CRACK_W = 0.06; const CRACK_DARK = 0.5; const SLAB_TONES = 0.15;
-// Bare bed steeper than `CLIFF_FROM` (rise over run) is a cliff's face by `CLIFF_FULL`: its strata along the contours
-// every `STRATA_M` of height and `STRATA_FINE` of that, each bed of rock its own tone (up to `STRATA_TONES` either way)
-// with a dark ledge at its foot (`STRATA_LINE` of its thickness, `STRATA_DARK`), wobbling by up to `STRATA_WOBBLE` m
-// over `STRATA_WAVE_M` and broken where the noise over `BREAK_M` is under `BREAKS`; cracked down its face every
-// `FACE_CRACK_M`.
-const CLIFF_FROM = 0.9; const CLIFF_FULL = 1.4;
-const STRATA_M = 8.0; const STRATA_FINE = 0.25; const STRATA_TONES = 0.35; const STRATA_LINE = 0.15; const STRATA_DARK = 0.4;
-const STRATA_WOBBLE = 3.0; const STRATA_WAVE_M = 30.0; const BREAK_M = 20.0; const BREAKS = -0.25; const FACE_CRACK_M = 6.0;
+const FACE_CRACK_M = 6.0;
 // Stones (stone.wgsl): bare bed sheds blocks, which lie thick at its foot and thin out down the slope. So they lie
 // where the loose ground is thinner than `SCREE_LOOSE_M` (the thinner the more of them: the square of how thin), on
 // a slope from `SCREE_FROM` (all of them from `SCREE_FULL`), and below the bed that sheds them (where the loose
@@ -136,44 +126,39 @@ fn cliff_of(steep: f32) -> f32 { return ease(CLIFF_FROM, CLIFF_FULL, steep); }
 // A dark line where noise `n` (-1..1) crosses 0, `width` of its spacing wide: a network of cracks.
 fn crack(n: f32, width: f32) -> f32 { return 1.0 - smoothstep(0.0, width, abs(n)); }
 
-// Bare bed `bed` (linear, unlit) at height `z`, m, and `at`, of slope `steep`, lit `shade` times flat ground, seen at
-// `e` m a pixel, in the style: slabs where gentle, a cliff's face where steep (the constants above). Each detail fades
-// where a pixel spans more than a quarter of it.
-fn rock_face(bed: vec3f, z: f32, at: vec2f, steep: f32, e: f32, shade: f32) -> vec3f {
+// Bare bed's material colour at height `z` and slope `steep`, seen at `e` m a pixel. The ground light shades it
+// with the rest of the ground (colour_ground.wgsl `lit_at`).
+fn rock_face(bed: vec3f, z: f32, at: vec2f, steep: f32, e: f32) -> vec3f {
   let mottle = noise_turned(at / MOTTLE_M, 57);
   let cliff = cliff_of(steep);
   let weathered = mix(VARNISH, vec3f(1.0), cliff) * (1.0 + LICHEN_HUE * mottle);
-  let grey = mix(bed, vec3f(dot(bed, LUMA)), ROCK_GREY) * ROCK_TONE * weathered;
-  var tone = (1.0 + MOTTLE * mottle) * (1.0 + (ROCK_RELIEF - 1.0) * (shade - 1.0));
-  // Its layers' bands, read only where they show (each layer's tone hashed, no texture read).
-  let band_shows = 1.0 - ease(BAND_M / BAND_PX.y, BAND_M / BAND_PX.x, steep * e);
-  if (band_shows > 0.0) {
-    let layer = (z + BAND_WOBBLE_M * mottle) / BAND_M;
-    let k = floor(layer);
-    let own = vec2f(f32(lowbias(vec2i(i32(k), 7), 54) & 255u), f32(lowbias(vec2i(i32(k) + 1, 7), 54) & 255u)) / 255.0 - 0.5;
-    tone *= 1.0 + 2.0 * BANDS * band_shows * mix(own.x, own.y, smoothstep(0.0, 1.0, layer - k));
-  }
-  // The slabs and their cracks, read only where they show.
-  let slab_shows = shows_at(SLAB_M * CRACK_W * 4.0, e);
-  var slabs = 1.0;
-  if (slab_shows > 0.0) { slabs = 1.0 + SLAB_TONES * noise_turned(at / SLAB_M + 17.0, 59) - CRACK_DARK * crack(noise_turned(at / SLAB_M, 58), CRACK_W); }
-  var face = 1.0;
-  // A face is no less steep than `CLIFF_FROM`, so its pixels span at least that much height: its strata are gone where
-  // that is 0.3 of their spacing, and its cracks where they are under a pixel (draw.wgsl `least_e`).
-  if (cliff > 0.0 && CLIFF_FROM * least_e() < 0.3 * STRATA_M) {
-    let h = z + STRATA_WOBBLE * noise_turned(at / STRATA_WAVE_M, 53);
-    let whole = ease(BREAKS - 0.1, BREAKS + 0.1, noise_turned(at / BREAK_M, 60));
-    let span = steep * e;
-    for (var k = 0; k < 2; k++) {
-      let spacing = STRATA_M * select(1.0, STRATA_FINE, k == 1);
-      let layer = h / spacing;
-      let shown = 1.0 - ease(0.15 * spacing, 0.3 * spacing, span);
-      let own = f32(lowbias(vec2i(i32(floor(layer)), k), 56) & 255u) / 255.0 - 0.5;
-      let ledge = (1.0 - smoothstep(STRATA_LINE * spacing, STRATA_LINE * spacing + span, fract(layer) * spacing)) * whole;
-      face *= 1.0 + shown * (STRATA_TONES * own - (1.0 - STRATA_DARK) * ledge);
+  let colour = mix(bed, vec3f(dot(bed, LUMA)), ROCK_GREY) * ROCK_TONE * weathered;
+  var tone = 1.0 + MOTTLE * mottle;
+  let span = steep * e;
+  let band_height = z + BED_BAND_WOBBLE_M * mottle;
+  for (var k = 0; k < 3; k++) {
+    let spacing = BED_BAND_M[k];
+    let shown = 1.0 - ease(spacing / BED_BAND_PX.y, spacing / BED_BAND_PX.x, span);
+    let face = select(cliff, mix(0.25, 1.0, cliff), k == 0);
+    if (shown * face > 0.0) {
+      let layer = band_height / spacing;
+      let index = i32(floor(layer));
+      let a = f32(lowbias(vec2i(index, k), 54) & 255u);
+      let b = f32(lowbias(vec2i(index + 1, k), 54) & 255u);
+      let width = min(1.0, mix(1.0, 0.35, cliff) + span / spacing);
+      let blend = smoothstep(0.0, width, fract(layer));
+      let shade = mix(a, b, blend) / 127.5 - 1.0;
+      tone += face * shown * BED_BAND_TONE[k] * shade;
     }
-    face *= 1.0 - CRACK_DARK * crack(noise_turned(at / FACE_CRACK_M, 61), CRACK_W) * shows_at(FACE_CRACK_M * CRACK_W * 4.0, e);
   }
-  tone *= mix(mix(1.0, slabs, slab_shows), face, cliff);
-  return grey * max(tone, 0.0);
+  let slab_shows = (1.0 - cliff) * shows_at(SLAB_M * CRACK_W * 4.0, e);
+  if (slab_shows > 0.0) {
+    let slabs = SLAB_TONES * noise_turned(at / SLAB_M + 17.0, 59);
+    tone += slab_shows * (slabs - CRACK_DARK * crack(noise_turned(at / SLAB_M, 58), CRACK_W));
+  }
+  let face_shows = cliff * shows_at(FACE_CRACK_M * CRACK_W * 4.0, e);
+  if (face_shows > 0.0) {
+    tone *= 1.0 - face_shows * CRACK_DARK * crack(noise_turned(at / FACE_CRACK_M, 61), CRACK_W);
+  }
+  return colour * max(tone, 0.0);
 }

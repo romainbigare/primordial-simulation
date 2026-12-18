@@ -30,10 +30,11 @@ mod stand;
 mod sums;
 mod upkeep;
 
-pub use around::{dimmed, over, pores, thirst, Around};
+pub use around::{dimmed, pores, thirst, Around};
 pub use budget::{content, BUDGET, TAKERS};
 pub(crate) use budget::{BURNT, ROUNDED};
 pub(crate) use build::per_input;
+pub use canopy::crown_projection;
 pub use cell::{all_kg, built_kg, built_shares, leaf_per_matter, soft_in, Cover};
 pub use genes::{
     activity, capacity, distance, frozen, leaf_area, leaf_life, leaf_limit, leaf_part, mix, niche_distance, on, BURN_CURBS, FIX, FROST,
@@ -42,11 +43,11 @@ pub use genes::{
 pub use groups::{Group, Sizes};
 pub use grow::{live, step, Books};
 pub use grown::{grown, Grown};
-pub use lying::{Lying, FROZEN, LANDED, SEED_FLOWS, SPROUTED, TAKEN_LYING, WORN};
-pub use month::{landed, release, CellRan, Ran};
+pub use lying::{Lying, ESTABLISHED, FAILED, FROZEN, LANDED, SEED_FLOWS, SPROUTED, TAKEN_LYING, WORN};
+pub use month::{landed, release, CellRan, Ran, Turnover};
 pub(crate) use patches::{hit, open_event, point, settle, Hit};
 pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
-pub use seed::{land, lodge, place, place_grown, set_plants, sown, Landed, Seed};
+pub use seed::{founding_density, land, lodge, place, place_grown, place_mixed, set_plants, sown, Landed, Seed};
 pub(crate) use show::lose;
 pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, soak_bare, strips_moved, strips_share, working, Footing, Soak};
 pub use stand::{bears, height, loose_bins, plant_ground, stem, BINS};
@@ -68,3 +69,4 @@ pub const EMPTY_KG: f64 = 1e-9;
 pub use crate::life::kin::APART;
 pub use crate::life::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NO_ROOT, NP, SOFT, SPLIT_CURB, WALL};
 pub use crate::math::dec;
+pub(crate) use show::CrownProfile;

@@ -122,8 +122,10 @@ built anywhere else shows `dev`. The number the next push to `main` gets is the 
 
     gh api 'repos/romainbigare/primordial-simulation/actions/workflows/pages.yml/runs?per_page=1' --jq '.workflow_runs[0].run_number + 1'
 
-`index.html?world=<URL of a snapshot>` opens a saved world at its date, at gear 0 (the picture tool holds it still, `web/look/README.md`). The page's own new world is
-`ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 43 --snapshots-at 42.75 --out DIR`.
+`index.html?world=<URL of a snapshot>` opens a saved world at its date, at gear 0 (the picture tool holds it still, `web/look/README.md`). A new world grows until the first frame at or past year 20 (`GROW_YEARS`, `web/src/boot-watch.ts`). To compare
+the default island at that age and in its first summer on screen, use
+`ew run --seed 1 --size 32 --band 20,65 --roster --fauna-year 10 --years 21 --snapshots-at 20,20.416666666666668 --out DIR`.
+The picture tool's `owner` set takes the second snapshot and plays one month into July.
 
 ## 8. Leading helpers
 

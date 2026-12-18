@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 /// The most patches a cell's cover holds.
 pub const PATCHES: usize = 3;
-/// Two patches are alike when the same kinds hold them (`HOLDS`), their tallest plants stand within this share of
+/// Two patches are alike when the same kinds hold them (`HOLDS`), their basal-area weighted heights are within this share of
 /// the taller's height and their built cover per m² of their own ground within `ALIKE_COVER` of the larger's: rules
 /// of the model, as `kin::APART` is for slots.
 pub const ALIKE_HEIGHT: f64 = 0.2;
@@ -145,9 +145,9 @@ impl Cover {
     /// crowns the share of its built cover they hold; and the rest of its numbers as they are. With one share for every
     /// group, that share of each amount (all of it with 1, and slot `x` is emptied then).
     pub(super) fn part(&mut self, (ph, mm): (&Physics, &[f64; NP]), x: usize, q: usize, s: &[f64; GROUPS]) {
-        let (g, held) = self.groups(mm, x);
+        let (g, held) = self.groups(ph, mm, x);
         let even = s[..held].iter().all(|&f| f == s[0]);
-        let by = if even { [s[0]; NP] } else { self.shares_of(ph, mm, x, s) };
+        let by = self.shares_of(ph, mm, x, s);
         for (k, f) in by.iter().enumerate() {
             let m = self.mol[x][k] * f;
             (self.mol[q][k], self.mol[x][k]) = (m, self.mol[x][k] - m);
@@ -159,10 +159,17 @@ impl Cover {
                 let n = self.plants[x][k] * s[0];
                 (self.plants[q][k], self.plants[x][k]) = (n, self.plants[x][k] - n);
             }
-            self.share[q] = self.share[x];
+            self.other_share[q] = self.other_share[x];
+            self.stem_share[q] = self.stem_share[x];
+            self.spread[q] = self.spread[x];
         } else {
-            let mut taken: [Group; GROUPS] = std::array::from_fn(|k| Group { n: g[k].n * s[k], kg: g[k].kg * s[k] });
-            let mut left: [Group; GROUPS] = std::array::from_fn(|k| Group { n: g[k].n - taken[k].n, kg: g[k].kg - taken[k].kg });
+            let mut taken: [Group; GROUPS] = std::array::from_fn(|k| g[k].scaled(s[k]));
+            let mut left: [Group; GROUPS] = std::array::from_fn(|k| Group {
+                n: g[k].n - taken[k].n,
+                kg: g[k].kg - taken[k].kg,
+                stem: g[k].stem - taken[k].stem,
+                ..g[k]
+            });
             self.set_groups(q, &mut taken[..held]);
             self.set_groups(x, &mut left[..held]);
         }
@@ -174,38 +181,35 @@ impl Cover {
             self.clear(x);
         }
     }
-    /// The share of each of the amounts of slot `x` that the share `s[g]` of the plants of each of its groups `g` hold
-    /// (`Cover::part`): of its soft tissue (`life::SOFT`) and walls each group's (`Cover::sizes`), of its
-    /// fuel its built cover's.
-    fn shares_of(&self, ph: &Physics, mm: &[f64; NP], x: usize, s: &[f64; GROUPS]) -> [f64; NP] {
-        let z = self.sizes(ph, mm, x);
-        let of = |part: &dyn Fn(usize) -> f64| {
-            let all: f64 = (0..z.held).map(|g| z.count[g] * z.mass[g] * part(g)).sum();
-            (0..z.held).map(|g| s[g] * z.count[g] * z.mass[g] * part(g)).sum::<f64>() / all.max(1e-300)
-        };
-        let (fuel, soft, walls) = (of(&|_| 1.0), of(&|g| 1.0 - z.walls[g]), of(&|g| z.walls[g]));
-        std::array::from_fn(|q| match q {
-            FUEL => fuel,
-            WALL => walls,
-            _ => soft,
-        })
-    }
 }
 
-/// What patch `k` of cover `c` is to another (`alike`): the height its tallest plants stand at, m, its built cover over
+/// What patch `k` of cover `c` is to another (`alike`): its mean height by stem cross-section, m, its built cover over
 /// its share of the cell (kg; as its cover per m² of its own ground, the cell's ground the same for every patch), and
 /// the starting kinds that hold it (`HOLDS`), in order.
 fn sketch(c: &Cover, (ph, mm, rho): (&Physics, &[f64; NP], f64), k: usize) -> (f64, f64, Vec<u32>) {
-    let all: f64 = c.held_in(k).map(|x| c.built(mm, x)).sum();
-    let tallest = c.held_in(k).map(|x| c.height(ph, mm, rho, x)).fold(0.0, f64::max);
-    let mut kinds: Vec<u32> = c.held_in(k).map(|x| c.root[x]).collect();
+    // Lorey's mean height weights each group by the cross-section of its stems. Height goes as diameter
+    // to the two thirds, so height cubed is proportional to cross-section, with one factor for all groups.
+    let (mut all, mut section, mut moment) = (0.0, 0.0, 0.0);
+    let mut kinds = Vec::new();
+    for x in c.held_in(k) {
+        all += c.built(mm, x);
+        kinds.push(c.root[x]);
+        let sizes = c.sizes(ph, mm, x);
+        for g in 0..sizes.held {
+            let h = sizes.height(ph, rho, g);
+            let weight = sizes.count[g] * h.powi(3);
+            section += weight;
+            moment += h * weight;
+        }
+    }
+    let height = if section > 0.0 { moment / section } else { 0.0 };
     kinds.sort_unstable();
     kinds.dedup();
     kinds.retain(|&r| c.held_in(k).filter(|&x| c.root[x] == r).map(|x| c.built(mm, x)).sum::<f64>() >= HOLDS * all);
-    (tallest, all / c.patches[k].share, kinds)
+    (height, all / c.patches[k].share, kinds)
 }
 
-/// Whether two patches of sketches `a` and `b` (`sketch`) are alike: the same kinds hold them, their tallest plants
+/// Whether two patches of sketches `a` and `b` (`sketch`) are alike: the same kinds hold them, their mean heights
 /// stand within `ALIKE_HEIGHT` of the taller's height and their built cover per m² of their own ground within
 /// `ALIKE_COVER` of the larger's.
 fn alike(a: &(f64, f64, Vec<u32>), b: &(f64, f64, Vec<u32>)) -> bool {
@@ -241,7 +245,11 @@ fn join(c: &mut Cover, into: usize, from: usize) {
 /// (nothing changes then).
 pub(super) fn open(c: &mut Cover, s: f64, point: u32, from: Option<usize>, at: (&Physics, &[f64; NP], f64)) -> Option<usize> {
     let n = c.patch_count();
-    let low = (n == PATCHES).then(|| (0..n).min_by(|&a, &b| sketch(c, at, a).0.total_cmp(&sketch(c, at, b).0)).unwrap_or(0));
+    let low = (n == PATCHES).then(|| {
+        let (ph, mm, rho) = at;
+        let tallest = |k| c.held_in(k).map(|x| c.height(ph, mm, rho, x)).fold(0.0, f64::max);
+        (0..n).map(|k| (k, tallest(k))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(0, |(k, _)| k)
+    });
     if low.is_some() && low == from {
         return None;
     }
@@ -329,7 +337,7 @@ pub(crate) fn open_event(
     by: impl Fn(&Cover) -> [[f64; GROUPS]; SLOTS],
 ) -> Option<(usize, Vec<usize>)> {
     let empty = |c: &Cover| c.root.iter().filter(|&&r| r == NO_ROOT).count();
-    while empty(c) < c.held_in(k).count() && super::seed::room(c, at.1, SLOTS, k).is_some() {}
+    while empty(c) < c.held_in(k).count() && super::seed::room(c, at.0, at.1, SLOTS, k).is_some() {}
     let free: Vec<usize> = (0..SLOTS).filter(|&x| c.root[x] == NO_ROOT).collect();
     let into = carve(c, at, (k, s, point), &by(c))?;
     Some((into, free.into_iter().filter(|&x| c.root[x] != NO_ROOT).collect()))
@@ -346,7 +354,7 @@ pub(crate) fn settle(c: &mut Cover, (ph, mm): (&Physics, &[f64; NP]), variety: u
 /// (`seed::room`); a cover left with one patch keeps its slots in its first `variety` (`Cover::slots`).
 pub(super) fn fold(c: &mut Cover, (ph, mm): (&Physics, &[f64; NP]), variety: usize) {
     for k in 0..c.patch_count() {
-        while c.held_in(k).count() > variety && super::seed::room(c, mm, SLOTS, k).is_some() {}
+        while c.held_in(k).count() > variety && super::seed::room(c, ph, mm, SLOTS, k).is_some() {}
     }
     if c.patch_count() == 1 {
         let past: Vec<usize> = (variety..SLOTS).filter(|&x| c.root[x] != NO_ROOT).collect();

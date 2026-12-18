@@ -496,8 +496,11 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    level it settles at, its parent and the coarser depths. A plate wanted ranks by the levels the screen lacks at its place (the depth shown less the depth of the source of its parent, `sourceOf`; the softest place first; every plate under the screen has it, so a place with a gap above it is filled from the gap down), then by its depth (the coarser first, so each level is
    drawn over the whole place before the next), then by its distance from where the camera is going. A plate not wanted has no rank, and the store gives it up first. The coarsest depths (the base) are never given up.
    The ground's demand follows the same order (`plate-queue.ts` `groundWanted`): the tiles under the view, the tiles of the plates wanted in order of rank, and last the tiles of the view one level each way (one level coarser under the screen grown one octave, one level finer under the screen shrunk one octave: what a zoom of an octave shows), which take the worker's idle time only.
-2. **The screen is composed from resident plates only**, every frame, in two instanced draws (`plate-compose.ts`): each cell holds
-   its plate, or the nearest resident ancestor of it, so no pixel is ever without a plate (`cover()` counts it, and it is 0).
+2. **The screen is composed from resident plates only** (`plate-compose.ts`). Each cell holds its plate or the nearest
+   resident ancestor, so no pixel is without a plate (`cover()` counts uncovered pixels). One instanced draw lays down
+   colour, with a second colour draw during a fade. Once the live layers have prepared their draws, a single depth pass
+   supplies the trees that can hide sprites, flames or a flood. If no draw needs that depth the pass is skipped. The
+   live layer then uses the blank binding. The stored plates keep all their detail in either case.
    **Its sharpness is one continuous field, in space and in time** (`plate-focus.ts`). A *level* is a depth of the quadtree, a real number (13.4: 60 % of depth 13 under 40 % of
    depth 14). The field holds a shown level for each of `FIELD_SUB` x `FIELD_SUB` field cells across a plate's place. A cell moves toward the level of the plates it holds
    (`r`: the depth of its source, `sourceOf`: the deepest plate resident with the `PLATE_CHAIN` - 1 plates above it resident too (all of them where fewer lie above it); the same source depth the rank counts the levels the screen lacks against. A plate with a gap in that window shows nothing yet: two neighbours would meet on plates of two depths at one level, and an edge would show. The window is what a cell's chain reads, so a version that holds the chains and the roots has the same sources. Plates go leaves first (`PlateStore.take` never gives up a plate with a plate below it, nor the parent of the one it takes), so outside a version just swapped in a plate held has its parent held) by at most one level in `FOCUS_MS`, up or down, never above `r`: it falls at once only where its plate is lost, and eviction never
@@ -535,7 +538,12 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    without a call to the card (their syncs die with the context), the textures are made again, and the map drops its versions, plates, trees' tiles and generations, so it is built again from the world.
 
    **The trees' tiles.** The marks of the cover (which plant stands in which cell of a lattice, `lib/mark.wgsl` `decide`) are decided once for a version of the world, not once for each plate. A tile of a lattice is `TILE_BLOCKS` x `TILE_BLOCKS` blocks of `BLOCK_CELLS` x `BLOCK_CELLS` cells of that lattice (cell-aligned: cell `c` is in tile `floor(c / TILE_CELLS)`), held in a slot of a 24-slot atlas (`web/src/tree-tiles.ts`: five textures, the four words of a mark and the reach words of its neighbours' marks, a block of cells more all about the tile for what a pixel reads past its own cell). A tile is a place of the one `PlateStore` and of one version, like a plate: it is kept by its rank (the least rank of the plates that read it: its nearness to where the camera is going, none beyond the places swept), and it is behind a version where `behindSquares` says (`map-version.ts`), so a catch-up of a box makes the tiles under it wait for it and no more. A block is decided once, when a plate (or a tool's question) reads it: the plate waits for the blocks of its square and the margin its marks reach (`FELL_REACH` + `ROWS_MOST` + the cells a pixel touches), the marks first and the reach words after, nearest first, as jobs of the one budget (`cellPx` a cell); no rule at a block's edge differs from its middle. A lattice that no mark of it is wide enough to show at the plate's texel (`CROWN_FIRST_PX`) needs no tile. What is not a function of the marks alone is kept out of a block: a crown's size at the pixel's size (`as_crown`) is applied in the draw, with the pixel's. The draw reads the tiles through one table (`cover.tiles`: for each lattice, the tiles it holds in four slots).
-4. **One job at most a frame, sized by one budget** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate: the cells of the tree-tile blocks it still waits for decided first (each counts as the pixels it costs, `cellPx`; a plate's decision is as many jobs as its cells ask), then its rows, in one job,
+4. **One screen and one supporting job can be in flight** (`map-frame.ts`). The frame polls their fences without
+   waiting. Camera and world updates while the screen is busy leave it dirty. The next draw reads the latest state.
+   A pending draw keeps the frame loop alive even when the gesture has ended. The limit applies to drawing only.
+   The simulation still completes every step.
+
+   **One budget sizes supporting jobs** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate: the cells of the tree-tile blocks it still waits for decided first (each counts as the pixels it costs, `cellPx`; a plate's decision is as many jobs as its cells ask), then its rows, in one job,
    the light of moving water, a ground tile (a job of its own size), a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
    with the fences looked at once a frame, and a submit makes the one fence a job is seen by. A job holds what its target time (10 ms at rest, falling toward 4 ms as the camera's speed grows: `CameraMotion.pace`, the same reading as the look ahead) allows at a fixed
    cost for a unit of its work (pixels, cells, bytes: measured on a phone), times a share of it that starts whole: a job that took over twice its target (the card's
@@ -624,6 +632,12 @@ The **Earth view** is the map in one hand-painted style over the physical colour
 `web/src/style.ts`); every look still means what the model holds. **Layers** show one number of the model at a time
 as a colour ramp (`tape/src/layers.rs`).
 
+In the Earth view, ground near the melting point gives moving water a blue tint. Temperature is a proxy for
+rock flour in meltwater. The tint affects the light returned by those grains. Water depth and the grains in the
+water still set how much of the bed shows through. The slope light brings out gentle hills and leaves detail in
+steep faces. Only exposed bed shows rock bands. These follow height and fade as each band gets too small to see.
+They are texture within a rock type. The ground tiles supply the rock type and the shape of the land.
+
 ### 10.3 The base map
 
 Drawn per pixel on the graphics card from the ground's tiles and the cells' table, with light on the slopes. The
@@ -631,6 +645,12 @@ page, never the core, names each square's **map class** (sea, lake, river, snow,
 `web/src/earth.ts`). Plants are drawn plant by plant where a plant takes a few pixels, and as a field of the same
 colours where it takes less, so near and far agree (`web/src/vegetation.ts`, `web/shaders/cover.wgsl`). Later,
 farmland and settlements come from the pattern finder, with match badges.
+
+Each size group has its own crown width and share of light stopped in full leaf. The width follows the same
+footprint, depth of leaves and rooting limit as the cover's light law (`cover::crown_projection`). The page uses
+that shape for the individual plants and the distant field. It allows for overlap among randomly placed crowns
+and splits their area across drawing scales. The season sets how much of the foliage remains.
+A bare tree keeps its wood.
 
 ### 10.4 Drawn from numbers
 
@@ -850,8 +870,9 @@ walks, a flame flickers and a fire front creeps, and nothing of it is part of th
 layer still stands in front: beside its colour the plants' cover writes a **depth** into a second array of plates of the same
 size (`web/shaders/lib/live_depth.wgsl`: how far south of the pixel the front-most tree's foot lies, how much the trees
 cover it, the shadows laid there). Shadows follow the sun of the frame's month: the core's sun gives its noon height (`view/src/table.rs` `sun_elevation`, sent with the table), and a thing's shadow runs south-east as far as its cotangent says, long in winter and short in summer (`web/src/sun.ts`, `lib/land.wgsl` `shadow_run`). A live thing reads it at its own pixel (`lib/trees_read.wgsl`) and is hidden by the
-trees whose foot lies as far south as its own. While a version fades in over another, the depth is the newer one's:
-a depth is a number and cannot be blended, and the newer version is the one the slow layer ends on. The live layer runs
+trees whose foot lies as far south as its own. A live layer asks for depth when it has prepared a draw that reads it.
+The screen then composes the trees from the version with the larger share, switching to the new version at half
+of the fade. Depth encodes the position of the tree, so blending it would put the tree in the wrong place. The live layer runs
 only while a layer of it moves or is due (`LivePass.need`), at a beat of the page's one real-time timer (`web/src/ticks.ts`). A frame is composed in this order: the plates, the water's light
 over them (`beat.ts`), then the live layer, read against the depth of the plates. Flames are drawn by the
 live layer alone. The lines (the treks and the paths, `web/src/lines.ts`, `web/shaders/lines.wgsl`) are one more layer of it, drawn last: one draw of

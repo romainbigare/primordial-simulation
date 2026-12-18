@@ -5,6 +5,7 @@ mod chem;
 mod numbers;
 mod render;
 mod report;
+mod stands;
 mod writer;
 
 use args::{Args, FRAMES_EVERY, PICTURES_EVERY, SNAPSHOTS_EVERY, USAGE};
@@ -106,13 +107,13 @@ fn view(a: &Args) {
     }
 }
 
-/// `ew cells`: write a table of a snapshot's cells (`render::table`), and with `--takers` a table of its takers
-/// (`render::takers`).
+/// Write a snapshot's cell table and, when requested, its takers and plant size groups.
 fn cells(a: &Args) {
     let from = a.get("--from", String::new());
     let w = loaded(&from);
     let tables = [
         Some(render::table(&w, &a.get("--out", String::from("cells.csv")))),
+        a.value::<String>("--stands").map(|path| stands::census(&w, &path)),
         a.value::<String>("--takers").map(|path| render::takers(&w, &path)),
     ];
     if let Some(e) = tables.into_iter().flatten().find_map(Result::err) {

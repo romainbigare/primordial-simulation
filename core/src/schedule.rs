@@ -27,10 +27,10 @@ pub enum Part {
 /// A pass of a month, as `step_marked` reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
-    /// what stands on each cell (`contract::stands`)
-    Stands,
     /// Flow's state built in full and each cell's place from it (`contract::surroundings`)
     Surroundings,
+    /// what stands on each cell (`contract::stands`)
+    Stands,
     /// each cell's soil (`soil::month`)
     Soil,
     /// the terrain's samples, at a year's start (`flow::build`)
@@ -52,8 +52,8 @@ pub enum Pass {
 impl Pass {
     /// Every pass, in the order of a month.
     pub const ALL: [Pass; 10] = [
-        Pass::Stands,
         Pass::Surroundings,
+        Pass::Stands,
         Pass::Soil,
         Pass::Build,
         Pass::Air,
@@ -90,10 +90,10 @@ impl Pass {
     }
 }
 
-/// The passes of a month's start, in order: what stands on each cell (`contract::stands`), then the surroundings,
-/// Flow's state built in full and each cell's place from it (`contract::surroundings`), then each cell's soil from what
-/// its ground holds (`soil::month`), Flow's state built anew where its pores changed.
-pub(crate) const START: [Pass; 3] = [Pass::Stands, Pass::Surroundings, Pass::Soil];
+/// The passes of a month's start, in order: Flow's state built in full and each cell's place from it
+/// (`contract::surroundings`), what stands on each cell (`contract::stands`), then each cell's soil from what its ground
+/// holds (`soil::month`), Flow's state built anew where its pores changed.
+pub(crate) const START: [Pass; 3] = [Pass::Surroundings, Pass::Stands, Pass::Soil];
 
 /// The pass `pass` over `span` seconds from the world's time as an entry of a job (`job::Seq`): the air's is one of its
 /// steps, the creep's its months (`CREEP_MONTHS`); the passes of a month's start, the build, the refresh and life's

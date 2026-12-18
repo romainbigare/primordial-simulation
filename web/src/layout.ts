@@ -32,7 +32,7 @@ export const TABLE_KIND = { root: 0, kg: 1, stem: 2, perM2: 3, height: 4, width:
 /** The words of the record `TABLE_KIND`. */
 export const TABLE_KIND_WORDS = 24;
 /** The place of each word of the record `TABLE_GROUP` (view/src/layout.rs), by name. */
-export const TABLE_GROUP = { perM2: 0, height: 1, stem: 2, width: 3, bound: 4 } as const;
+export const TABLE_GROUP = { perM2: 0, height: 1, closed: 2, width: 3, bound: 4 } as const;
 /** The words of the record `TABLE_GROUP`. */
 export const TABLE_GROUP_WORDS = 5;
 /** The place of each word of the record `TABLE_TAIL` (view/src/layout.rs), by name. */

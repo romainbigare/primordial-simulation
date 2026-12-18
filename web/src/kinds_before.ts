@@ -21,7 +21,7 @@ function kindEntries(P: Planes, t: number): KindEntry[] {
   return [
     ...quad,
     ...LATTICES.map((_, l) => wide(P.chance + l * P.kinds, true)),
-    wide(P.form), wide(P.from), wide(P.to), wide(P.height),
+    wide(P.form), wide(P.from), wide(P.to), wide(P.height), wide(P.closed),
     ...LATTICES.map((_, l) => wide(P.width + l * P.kinds)),
   ];
 }

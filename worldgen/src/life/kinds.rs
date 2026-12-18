@@ -46,8 +46,7 @@ const COVER_GENES: [f32; cover::NG] = [-4.176, 0.4, 0.0, -1.0, 258.0, -0.3, 0.1,
 /// (`LMA` -0.824; needles 0.2 to 0.4, firs and spruces from 0.15) that are 0.6 of its living cover (`LEAF`) (a leaf area of 5 m² per m² on 14 kg/m²
 /// of dry matter at walls ten times its matter, the low end of temperate forests' 10 to 50 kg/m², Whittaker and Likens
 /// 1975; more living cover would cost more upkeep than a stand's light stores), a fifth of its built cover kept as
-/// fuel, 5% of what it builds to seeds, the repair gene 0: its wear life is then about 40 years at `t_cat`, as forest
-/// stands turn over in 50 to 100 years (tree deaths of 1 to 2% a year), and frozen below 243 K (the twigs of temperate
+/// fuel, 5% of what it builds to seeds, the reference repair gene 0 for background wear, and frozen below 243 K (the twigs of temperate
 /// broad-leaved trees survive −25 to −40 °C; Sakai and Larcher 1987, from memory).
 const TREE: [f32; cover::NG] = with(
     COVER_GENES,
@@ -63,8 +62,10 @@ const TREE: [f32; cover::NG] = with(
 );
 
 /// The genes of a big slow cover of wet ground: the tree's, but fully active only while its ground holds nine tenths of
-/// what it holds for roots (`MOIST` -0.05: a light capacity per kg near twice the tree's where the ground is that wet,
-/// and dormant sooner where it dries), thin leaves of 0.05 kg dry per m² (`LMA` -1.301) a share 0.28 of its living cover (1.4 m² of capture area per kg of living cover), and frozen below
+/// what it holds for roots (`MOIST` -0.05), and dormant sooner where it dries. In full leaf, `LIGHT` and the mass and
+/// share of leaves give 2.16 times the tree's light capacity per living kg at equal moisture need. The higher moisture
+/// need raises the ratio to 3.84 where both are fully active. It has thin leaves of 0.05 kg dry per m² (`LMA` -1.301),
+/// a share 0.28 of its living cover (1.4 m² of capture area per kg of living cover), and freezes below
 /// 267 K (tender, as the trees of warm swamps: where the line of this kind in the runs settles, 265 to 270 K; its thin leaves
 /// freeze at 268 K, `leaf_limit`), and roots whose volume is
 /// three tenths gas space (`GAS`: plants of wet ground hold 20 to 55%; Justin and Armstrong 1987). Drought-avoiding

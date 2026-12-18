@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::chem::Phase;
-use crate::cover::{dec, Parts, LMA, WALL};
+use crate::cover::{dec, CrownProfile, Parts, LMA};
 use crate::flame::{Unlit, SORB_T};
 use crate::World;
 
@@ -20,28 +20,19 @@ pub(super) const CROWN_FILL: f64 = 3.0;
 /// Metres in a foot, for the fits in feet.
 pub(super) const M_PER_FT: f64 = 0.3048;
 
-/// The share of the low wind that reaches the flame of a bed `depth` m deep on patch `k` of cell `i` (`Bed::waf`):
-/// Albini and Baughman's (1979) for open ground and for ground under a canopy, by the share of the patch's ground the
-/// canopy covers, 1 − e^(−its capture area a m²), of its slots taller than `surface_m`; the canopy's height and its
-/// crowns' depth are those of its tallest slot (`Cover::crown`).
-pub(super) fn sheltered(w: &World, p: &Parts, (i, k): (usize, usize), depth: f64) -> f64 {
-    let (ph, mm, c) = (&w.cfg.phys, p.mm(&w.chem), w.life.cover(i));
-    let (ground, rho) = (crate::cover::ground(w, i).max(f64::MIN_POSITIVE), w.chem.subs[p.sub[WALL]].density[0]);
-    let own = ground * c.patches[k].share;
+/// Albini and Baughman's wind share, mixed by the projected shelter of the fitted crowns.
+/// Their intercepted share of incident light weights their height and crown depth.
+pub(super) fn sheltered(crowns: &CrownProfile, depth: f64) -> f64 {
     let log = |h: f64| ((WAF_A + WAF_B * h) / (WAF_C * h)).ln();
     let bed = (depth / M_PER_FT).max(f64::MIN_POSITIVE);
     let open = (OPEN_K / log(bed)).min(1.0);
-    let tall = c.held_in(k).map(|x| (x, c.height(ph, &mm, rho, x))).filter(|&(_, h)| h > ph.surface_m);
-    let (leaf, top) = tall.fold((0.0, None), |(l, t): (f64, Option<(usize, f64)>), (x, h)| {
-        (l + c.leaf(&mm, x), if t.is_none_or(|t| h > t.1) { Some((x, h)) } else { t })
-    });
-    let Some((x, h)) = top else { return open };
-    let cover = 1.0 - (-leaf / own).exp();
-    let (base, h) = c.crown(ph, &mm, ground, x, h);
-    let fill = cover * (h - base) / h / CROWN_FILL;
-    let feet = h / M_PER_FT;
+    if crowns.projected <= 0.0 {
+        return open;
+    }
+    let fill = crowns.projected * crowns.depth / crowns.height / CROWN_FILL;
+    let feet = crowns.height / M_PER_FT;
     let under = (SHELTER_K / ((fill * feet).sqrt().max(f64::MIN_POSITIVE) * log(feet))).min(open);
-    (1.0 - cover) * open + cover * under
+    (1.0 - crowns.projected) * open + crowns.projected * under
 }
 
 /// The capture area a kg of the remains on patch `k` of cell `i` held as leaves, m² per kg dry: one over the leaf mass per

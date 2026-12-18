@@ -42,6 +42,7 @@ pub fn garden(w: &World, c: &pcore::cover::Cover, (t, moist, sun, tick): (f64, f
             pond: 0.0,
         },
         light: c.mark + sun * month,
+        light_budget: f64::INFINITY,
         gas: 1.0,
         thirst: 0.0,
         pores: 0.0,

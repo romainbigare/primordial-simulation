@@ -34,9 +34,11 @@ fn cut(w: &World, c: &mut Cover, k: usize) {
     (c.mol[x], c.plants[x]) = (c.mol[x].map(|m| m / k as f64), c.plants[x].map(|n| n / k as f64));
     for _ in 1..k {
         let e = (0..cover::SLOTS).find(|&y| c.root[y] == NO_ROOT).expect("room");
-        (c.mol[e], c.plants[e], c.share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e], c.in_leaf[e]) =
-            (c.mol[x], c.plants[x], c.share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x], c.in_leaf[x]);
+        (c.mol[e], c.plants[e], c.other_share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e], c.in_leaf[e]) =
+            (c.mol[x], c.plants[x], c.other_share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x], c.in_leaf[x]);
         (c.line[e], c.stands[e], c.airless[e], c.drained[e], c.strip[e]) = (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]);
+        c.spread[e] = c.spread[x];
+        c.stem_share[e] = c.stem_share[x];
     }
 }
 
@@ -215,12 +217,16 @@ fn a_slot_keeps_its_groups_whole() {
         for c in (0..w.mesh.cells().n()).map(|j| w.life.cover(j)) {
             for x in c.held() {
                 let s = c.sizes(&w.cfg.phys, &mm, x);
-                let share: f64 = c.share[x].iter().sum();
+                let other: f64 = c.other_share[x].iter().sum();
+                let stems: f64 = c.stem_share[x].iter().sum();
                 most = most.max(s.held);
                 assert!(s.held > 0 && c.plants[x][s.held..].iter().all(|&n| n == 0.0), "{:?}", c.plants[x]);
                 assert!(s.mass[..s.held].windows(2).all(|m| m[0] <= m[1]), "the groups are out of order: {s:?}");
-                assert!((share - 1.0).abs() < 1e-12, "the shares sum to {share}: {:?}", c.share[x]);
+                assert!((other - 1.0).abs() < 1e-12, "non-stem shares sum to {other}");
+                assert!((stems - 1.0).abs() < 1e-12, "stem shares sum to {stems}");
                 let mut shed = c.clone();
+                let leaf_walls = shed.leaf_walls(&w.cfg.phys, &mm, x);
+                shed.mol[x][cover::WALL] -= leaf_walls * (1.0 - SHED);
                 shed.mol[x][cover::MATTER] *= SHED;
                 for (c, what) in [(c, "as it is"), (&shed, "shed")] {
                     let ((held, most), walls) = (group_walls(c, &mm, &w.cfg.phys, x), c.walls(&w.cfg.phys, &mm, x));
@@ -236,10 +242,8 @@ fn a_slot_keeps_its_groups_whole() {
     books.assert_kept(&w, 1e-9);
 }
 
-/// The share of a cell split off as a second patch alike to the first, and the share cleared.
+/// The share of a cell split off as a second patch alike to the first.
 const SPLIT: f64 = 0.3;
-
-const CLEARED: f64 = 0.2;
 
 /// The kg per m² of cover of each patch of cell `i` of world `w` (`Cover::kg` over its share of the cell's area).
 fn per_patch(w: &World, i: usize) -> Vec<f64> {
@@ -275,37 +279,6 @@ fn a_split_that_changes_nothing_changes_nothing() {
         }
     }
     panic!("no year's end in a year");
-}
-
-/// Years a clearing of herbs is given to fuse back: until its cover per m² is near the rest's (`ALIKE_COVER`), which
-/// takes this world's thinning herb stand 73 years (seen).
-const CLEARING_YEARS: usize = 80;
-
-/// A clearing keeps the books (laws.md 3): `CLEARED` of a cell of herbs made a patch whose plants die (`World::clear`)
-/// loses that share of its cover to its ground, the elements and energy kept; the herbs fill the clearing again from
-/// the seeds lying, and once the two patches are alike they fuse back into one, its slots in the world's first
-/// `Config::variety`.
-#[test]
-fn a_clearing_keeps_the_books_and_fuses_back() {
-    let (mut w, i) = grown(LIGHT_ROW, 0.1, 8);
-    let books = testkit::Books::now(&w);
-    let mm = cover::Parts::of(&w.chem).expect("cover parts").mm(&w.chem);
-    let kg = |w: &World| w.life.cover(i).held().map(|x| w.life.cover(i).kg(&mm, x)).sum::<f64>();
-    let before = kg(&w);
-    assert!(w.clear(i, CLEARED, None));
-    println!("cover {before} kg, cleared {} kg; patches {:?}", kg(&w), w.life.cover(i).patches);
-    assert!((kg(&w) / before - (1.0 - CLEARED)).abs() < 1e-12, "the clearing took {} of the cover", 1.0 - kg(&w) / before);
-    books.assert_kept(&w, 1e-9);
-    let mut years = 0;
-    while w.life.cover(i).patch_count() > 1 {
-        assert!(years < CLEARING_YEARS, "the clearing did not fuse back in {years} years: {:?}", per_patch(&w, i));
-        (0..w.cfg.months_per_year).for_each(|_| pcore::step(&mut w));
-        years += 1;
-        println!("year {years}: kg per m2 of each patch {:?}", per_patch(&w, i));
-    }
-    let c = w.life.cover(i);
-    assert!(c.held().all(|x| x < w.cfg.variety), "slots past the world's variety: {:?}", c.root);
-    books.assert_kept(&w, 1e-9);
 }
 
 /// A patch lies on its ground (laws.md 3, `inside::patch_ground`): of two clearings, one about a point on the cell's

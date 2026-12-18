@@ -179,6 +179,16 @@ pub fn niche_distance(a: &[f32; NG], b: &[f32; NG]) -> f32 {
     gap(a, b, |g| NICHE[g])
 }
 
+/// Increase in mass-weighted squared error from representing two niche points by their mean. Each coordinate is
+/// measured in gene units, with off levels read as in `distance`. The reduced mass is evaluated without multiplying
+/// the two masses, so the cost scales with the smaller entry even when their masses are very different.
+pub(super) fn niche_merge_cost((a, ma): (&[f32; NG], f64), (b, mb): (&[f32; NG], f64)) -> f64 {
+    let distance_squared: f64 =
+        (0..NG).filter(|&g| NICHE[g]).map(|g| ((f64::from(level(a, g)) - f64::from(level(b, g))) / f64::from(UNIT[g])).powi(2)).sum();
+    let (small, big) = (ma.min(mb), ma.max(mb));
+    small / (1.0 + small / big.max(1e-300)) * distance_squared
+}
+
 /// The largest gap of the genes `of` keeps over their units (`UNIT`), off genes at their off level.
 fn gap(a: &[f32; NG], b: &[f32; NG], of: impl Fn(usize) -> bool) -> f32 {
     (0..NG).filter(|&g| of(g)).map(|g| (level(a, g) - level(b, g)).abs() / UNIT[g]).fold(0.0, f32::max)

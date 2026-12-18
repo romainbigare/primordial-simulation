@@ -40,7 +40,7 @@ export class HerdBlock {
 }
 
 /** Fill `draw` (made once) with the draw of `count` bodies (the rows of the row table `keys`) over view `v`: its rectangle of the target and its
- * bindings, the ground's (`laws`), the view block and the trees' (`shared`: `LiveFrame.binds`), the animals' block `herds` and their textures. */
+ * bindings: the ground's (`laws`), the view block (`shared`: `LiveFrame.binds`), the animals' block `herds` and their textures. */
 export function herdDraw(draw: Draw, v: HerdView, laws: Draw['binds'], shared: Draw['binds'], herds: ArrayBuffer, keys: Texture, count: number): void {
   const rect = draw.rect;
   rect[0] = v.x0; rect[1] = v.y0; rect[2] = v.x1 - v.x0; rect[3] = v.y1 - v.y0;

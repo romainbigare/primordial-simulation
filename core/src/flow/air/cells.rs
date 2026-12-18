@@ -14,7 +14,7 @@ use super::soak::{cols, Soak};
 use super::solve::{exchange, Work};
 use super::step::Active;
 use super::sun::{on_slope, sun_by_latitude};
-use super::surf::{parts_respond, Patch, Surf};
+use super::surf::{cell_canopy, part_canopy, parts_respond, Patch, Surf};
 use crate::{World, AIR};
 
 /// The outputs of a cell's exchange that change with its air: what its air node gains over the step, J (sensible heat,
@@ -25,14 +25,16 @@ pub(super) const GAINS: usize = 0;
 pub(super) const LINK: usize = 1;
 pub(super) const SPACE: usize = 2;
 pub(super) const UP: usize = 3;
-/// The outputs that do not: the sunlight it absorbs, J; the light per unit of its cover's capture area, J/m²; the light
+/// The outputs that do not: the sunlight it absorbs, J; the light incident on its cover, J/m²; the light
 /// set aside for its cover, J; the sunlight the air over it and its cloud absorb on its way down and back up, J
-/// (`Light::shares`).
+/// (`Light::shares`); the cover’s total absorbed light, J; and the sunlight absorbed by reachable ground, J.
 pub(super) const SUN: usize = 0;
 pub(super) const LIGHT: usize = 1;
 pub(super) const KEPT: usize = 2;
 pub(super) const AIR_SUN: usize = 3;
-pub(super) const FIXED: usize = 4;
+pub(super) const ABSORBED: usize = 4;
+pub(super) const GROUND_LIGHT: usize = 5;
+pub(super) const FIXED: usize = 6;
 /// The parts the changing outputs are made of (`put`), each laid out as an output is: the heat the cell gives its air
 /// node and the heat it sends to space, J (`Balance`), then what evaporates of each active gas, mol.
 pub(super) const TO_AIR: usize = 0;
@@ -231,30 +233,40 @@ pub(super) fn respond(cx: &Ctx, patches: &[Vec<u32>], room: Vec<f64>) -> Respons
     for (&i, [land, liquid]) in mixed.iter().zip(both) {
         let row = &mut rows[i * width..(i + 1) * width];
         row.iter_mut().zip(land.iter().zip(&liquid)).for_each(|(r, (a, b))| *r = a + b);
-        // The light per unit of the cover's capture area: what both parts' leaves caught over all of them, each part's by
-        // its capture area (`surf::part_cover`).
+        // Incident light is averaged over the ground available to plants in both parts.
         let area = cx.w.mesh.cells().area()[i];
-        let leaf = [LAND, TOP].map(|q| {
+        let ground = [LAND, TOP].map(|q| {
             let share = cx.s.mixed(i).map_or(0.0, |m| m.piece[q].share);
-            super::surf::part_cover(cx, i, (q, share), area).0[0] * area * share
+            part_canopy(cx, i, (q, share), area).ground * share
         });
-        let all = leaf[0] + leaf[1];
-        row[LIGHT] = if all > 0.0 { (land[LIGHT] * leaf[0] + liquid[LIGHT] * leaf[1]) / all } else { land[LIGHT] };
+        row[LIGHT] = ground_light_mean([land[LIGHT], liquid[LIGHT]], ground);
         wet.push((i as u32, liquid));
     }
     let patches = crate::par::map(patches, |cells| Patch::of(cx, cells));
     for p in &patches {
         for (&i, share) in p.cells.iter().zip(p.share.chunks_exact(1 + nx)) {
             let heat = share[0];
+            let canopy = cell_canopy(cx, i as usize);
             rows[i as usize * width..i as usize * width + FIXED].copy_from_slice(&[
                 p.fixed[SUN] * heat,
-                p.fixed[LIGHT],
+                p.fixed[LIGHT] * canopy.reach,
                 p.fixed[KEPT] * heat,
                 p.fixed[AIR_SUN] * heat,
+                p.fixed[ABSORBED] * heat,
+                p.fixed[SUN] * heat * canopy.open_ground(),
             ]);
         }
     }
     Response { nx, rows, seen, patches, alone, wet }
+}
+
+fn ground_light_mean(incident: [f64; 2], ground: [f64; 2]) -> f64 {
+    let area = ground[0] + ground[1];
+    if area > 0.0 {
+        (incident[0] * ground[0] + incident[1] * ground[1]) / area
+    } else {
+        0.0
+    }
 }
 
 /// The mean sunlight at the top of the air at latitude `lat`, degrees, over the days of the step, their sun's
@@ -277,4 +289,16 @@ pub(super) fn rise(cx: &Ctx, i: usize) -> f64 {
 /// The numbers of a cell's changing outputs in its row: per output its value and its slopes (`put`).
 fn changing(nx: usize) -> usize {
     (UP + nx) * (2 + nx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ground_light_mean;
+
+    #[test]
+    fn incident_light_over_mixed_surfaces_is_weighted_by_plant_ground() {
+        assert_eq!(ground_light_mean([100.0, 20.0], [0.25, 0.75]), 40.0);
+        assert_eq!(ground_light_mean([100.0, 20.0], [0.25, 0.0]), 100.0);
+        assert_eq!(ground_light_mean([100.0, 20.0], [0.0; 2]), 0.0);
+    }
 }

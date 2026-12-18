@@ -123,7 +123,7 @@ law of its main burning from there.
 | `c_firm` | 20 K | K of frost tolerance below the key liquid's melting point that add the light capacity's upkeep again | none found: Zhen, Dhakal and Ungerer 2011 measured no fitness cost of acclimating in Arabidopsis (its fruit even rose), so it gives no cost per K | tuned, first guess |
 | `c_basal` | 4.22e4 J/(kg day) | basal upkeep of living tissue | Kleiber's resting rate less resting muscle, at `t_cat` (Kleiber 1947; Elia 1992); plants' maintenance breathing agrees (Penning de Vries 1975) | anchored |
 | `c_leaf` | 2e3 J/(m² day) | upkeep of capture area | run: so the starting plants pay their way; a leaf's own breathing is 20 times more | tuned |
-| `e_life` | 1e9 J/kg | energy a kg of tissue turns over before it is worn out, at `REPAIR` 0 | about 1e6 J per g in a life of resting energy (Rubner 1908, as reviewed by Speakman 2005; a taker's wear counts its rest, a plant's its upkeep); a taker's is times its tissue's share (`c_ecto`) | anchored |
+| `e_life` | 1e9 J/kg | energy scale for background wear at `REPAIR` 0 | about 1e6 J per g in a life of resting energy (Rubner 1908, reviewed by Speakman 2005). Cover uses the scale for persistent tissue. Takers scale it by their tissue share (`c_ecto`) | anchored |
 | `c_repair` | 0.25 | share of upkeep that is repair at `REPAIR` 0 | remaking a body's matter takes 20 to 30% of resting upkeep (from memory) | anchored |
 | `dormancy` | 5.7 | power of a dry seed's activity on the liquid it holds | Harrington's rule: seed life doubles for each 1% less moisture, n = ln 512 / ln 3 (Harrington 1972) | anchored |
 | `dormant` | 0.02 | least activity a dormant slot wears out at | dry seeds live about 50 times longer than active tissue (Walters 1998, from memory) | anchored |
@@ -152,7 +152,7 @@ law of its main burning from there.
 | `root_uptake` | 1.6e-3 mol/(kg s) | key liquid a kg of living fine roots takes up | peak transpiration over live fine roots, tropical deciduous forest (Jackson, Mooney and Schulze 1997) | anchored |
 | `root_turnover` | 0.6 /yr | fine roots built anew a year | 0.56 over the world's biomes (Gill and Jackson 2000, from memory) | anchored, from memory |
 | `wall_kg` | 0.05 kg | built cover of a plant that builds half the walls its `WALLS` gene sets | stems pass half of a plant's mass near 0.1 to 1 kg (Poorter et al. 2012, from memory) | anchored, first guess |
-| `thin_kg` | 5 kg (per m² to the 1/2) | self-thinning: mean plant mass = this × (plants per m²)^−3/2 | the law (Yoda et al. 1963; White 1981); forests give 3 to 8 | anchored |
+| `thin_kg` | 5 kg m⁻³ | self-thinning: mean plant mass = this × (plants per m²)^−3/2 | the law (Yoda et al. 1963; White 1981); forests give 3 to 8 | anchored |
 | `tall` | 35 m^(1/3) | height over stem width to the 2/3 (buckling limit) | about 35 for McMahon's trees (McMahon 1973, from memory) | anchored |
 | `stem_form` | 0.5 | a stem's volume over its cylinder's | form factors 0.4 to 0.5 (from memory) | anchored |
 | `stem_solid` | 0.4 | share of a stem that is wall solid | wood of 300 to 900 kg/m³ of walls of 1500 (Gibson and Ashby 1997, from memory) | anchored |

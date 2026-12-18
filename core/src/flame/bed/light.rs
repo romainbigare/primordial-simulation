@@ -57,24 +57,10 @@ pub(super) fn crowns_take(w: &World, p: &Parts, (i, k): (usize, usize), t: f64, 
     c.held_in(k).map(|x| warm(x) + boil(x)).sum::<f64>() / own
 }
 
-/// The bulk density of the soft tissue of the crowns standing over patch `k` of cell `i` (its slots taller than
-/// `surface_m`), kg/m³: their soft tissue over the patch's ground, over the depth from their lowest crown's base to
-/// their highest crown's top (`Cover::crown`; Cruz, Alexander and Wakimoto 2005 take the canopy's fine fuel so). None
-/// with no such slot.
-pub(super) fn canopy(w: &World, p: &Parts, (i, k): (usize, usize)) -> f64 {
-    let (ph, mm, c) = (&w.cfg.phys, p.mm(&w.chem), w.life.cover(i));
-    let (ground, rho) = (crate::cover::ground(w, i), w.chem.subs[p.sub[WALL]].density[0]);
-    let own = ground * c.patches[k].share;
-    let tall = c.held_in(k).map(|x| (x, c.height(ph, &mm, rho, x))).filter(|&(_, h)| h > ph.surface_m);
-    let (kg, base, top) = tall.fold((0.0, f64::INFINITY, 0.0), |(kg, b, t): (f64, f64, f64), (x, h)| {
-        let (base, top) = c.crown(ph, &mm, ground, x, h);
-        (kg + c.foliage(ph, &mm, x).iter().zip(&mm).map(|(m, kg)| m * kg).sum::<f64>(), b.min(base), t.max(top))
-    });
-    if own > 0.0 && top > base {
-        kg / own / (top - base)
-    } else {
-        0.0
-    }
+/// The fuel density and shelter of the fitted crowns over this patch.
+pub(super) fn crowns(w: &World, p: &Parts, (i, k): (usize, usize)) -> crate::cover::CrownProfile {
+    let rho = w.chem.subs[p.sub[WALL]].density[0];
+    w.life.cover(i).crown_profile(&w.cfg.phys, (&p.mm(&w.chem), rho), crate::cover::ground(w, i), k)
 }
 
 /// The liquid of land cell `i`'s ground a m² of its land, kg.
@@ -101,6 +87,7 @@ pub fn heated(w: &World, p: &Parts, i: usize, (e, over): (f64, f64)) -> Vec<Resu
                 to_light(w, p, (i, k, part), ground_liquid, &mut layer_of)?;
             let lit = over * (e / q.max(f64::MIN_POSITIVE)).min(1.0) * (1.0 - l.saturated);
             let particle_rho = chem.subs[p.sub[WALL]].density[0];
+            let crowns = crowns(w, p, (i, k));
             let mut bed = Bed {
                 share,
                 part,
@@ -116,11 +103,11 @@ pub fn heated(w: &World, p: &Parts, i: usize, (e, over): (f64, f64)) -> Vec<Resu
                 smoulder: 1.0,
                 particle_rho,
                 waf: 0.0,
-                canopy: canopy(w, p, (i, k)),
+                canopy: crowns.density,
                 over: lit,
                 kept: true,
             };
-            bed.waf = sheltered(w, p, (i, k), bed.depth(ph));
+            bed.waf = sheltered(&crowns, bed.depth(ph));
             Ok((bed, q * lit * land * share, liquid * lit * land * share))
         })
         .collect()

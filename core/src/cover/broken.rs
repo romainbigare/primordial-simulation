@@ -63,10 +63,11 @@ fn snap(c: &mut Cover, fall: &mut Fall, x: usize, shares: &[f64; GROUPS]) {
         return;
     }
     let mut dead = soft_in(&mm, &c.mol[x], whole[0]);
-    dead[FUEL] = c.mol[x][FUEL].max(0.0) * (whole[0] + whole[1]) / built.max(f64::MIN_POSITIVE);
     if soft[MATTER] > 0.0 {
         dead[WALL] += leaf_walls * (dead[MATTER] / soft[MATTER]).clamp(0.0, 1.0);
     }
+    let dead_built = whole[0] + whole[1] + dead[WALL] * mm[WALL];
+    dead[FUEL] = soft[FUEL].max(0.0) * dead_built / built.max(f64::MIN_POSITIVE);
     let stems = (whole[1] / mm[WALL]).min((c.mol[x][WALL] - dead[WALL]).max(0.0));
     let felled = stems * fall.stand;
     dead[WALL] += stems - felled;

@@ -65,11 +65,11 @@ impl Vapour {
         // The leaves catch the share `Surf::catch` of the light, so the soil under them gets the rest of what dries it
         // (Ritchie 1972; Allen and others 1998, FAO-56 eq. 75-76); the leaves' own film keeps the whole air film.
         let store = if layers::key(w) == Some(ac.k) && g.part != Some(TOP) && ac.up {
-            g.canopy * w.cfg.phys.canopy_store * area / sp.v[1]
+            g.canopy.leaf * w.cfg.phys.canopy_store * area / sp.v[1]
         } else {
             0.0
         };
-        let shade = if layered { 1.0 - g.catch.clamp(0.0, 1.0) } else { 1.0 };
+        let shade = if layered { 1.0 - g.canopy.intercepted().clamp(0.0, 1.0) } else { 1.0 };
         // The air takes a liquid up from the pores at the open rate while what the ground holds for roots is over its
         // field capacity, none at the wilting point, in proportion between (Manabe 1969); a solid down to none. The
         // top layer is dried in two stages (Ritchie 1972; Allen and others 1998, FAO-56 eq. 71-74): at the open rate

@@ -84,6 +84,14 @@ impl Recorder {
         for (cause, &x) in CAUSES.iter().zip(&self.year.cover_lost) {
             row.push(format!("cover_died_{cause}"), "kg/yr", x);
         }
+        let loss = self.year.turnover;
+        row.push("cover_litter_kg", "kg/yr", loss.litter);
+        row.push("cover_grown_kg", "kg/yr", w.counts.grown_last.iter().sum::<f64>());
+        row.push("cover_died_crowded", "kg/yr", loss.before_light.0 + loss.after_growth.0);
+        for (stage, (kg, plants)) in [("before_light", loss.before_light), ("after_growth", loss.after_growth)] {
+            row.push(format!("thinned_{stage}_kg"), "kg/yr", kg);
+            row.push(format!("thinned_{stage}_plants"), "1/yr", plants);
+        }
         // The flows of the cover's budget in the year, + into the cover (`cover::BUDGET`).
         for (flow, &x) in pcore::cover::BUDGET.iter().zip(&self.year.cover_budget) {
             row.push(format!("cover_budget_{flow}"), "J/yr", x);

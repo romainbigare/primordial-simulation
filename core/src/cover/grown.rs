@@ -28,8 +28,8 @@ pub fn grown(w: &World, root: u32) -> Option<Grown> {
             if area <= 0.0 || built <= 0.0 || best.as_ref().is_some_and(|b| built / area <= b.0) {
                 continue;
             }
-            let (g, held) = c.groups(&mm, x);
-            let groups = g[..held].iter().map(|g| Group { n: g.n / area, kg: g.kg / area }).collect();
+            let (g, held) = c.groups(&w.cfg.phys, &mm, x);
+            let groups = g[..held].iter().map(|g| g.scaled(1.0 / area)).collect();
             best = Some((built / area, Grown { genes: c.genes[x], root, mol: c.mol[x].map(|m| m / area), groups }));
         }
     }

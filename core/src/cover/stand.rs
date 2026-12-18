@@ -4,8 +4,12 @@
 //! (Schenk and Jackson 2002), and the share of its cell whose loose ground holds them. One place for these laws: the light's layers
 //! (`grow`), the seeds (`seed`) and the page's drawing (`view::stands`) read them.
 
-use super::groups::Group;
-use super::{Cover, NO_ROOT, NP, SLOTS};
+mod crowding;
+
+pub(super) use crowding::thin;
+
+use super::grow::Books;
+use super::{Cover, NP};
 use crate::life::kin;
 use crate::space::terrain::SAMPLE_DEPTH;
 use crate::Physics;
@@ -83,118 +87,6 @@ pub fn plant_ground(ph: &Physics, mass: f64) -> f64 {
     (mass / ph.thin_kg).powf(2.0 / 3.0)
 }
 
-/// The plants of the `n` slots in use of cover `c` on its cell's ground of `area` m² (`cover::ground`), each slot on
-/// its share of its patch's ground (`Cover::stands`; the grounds nested, so of another slot's plants the share on a
-/// slot's own ground is the lesser ground over that slot's, and none of another patch's), its walls of density `rho`
-/// kg/m³, thin out together: plants crowd the plants of their patch whose crowns share their layer of the air (`Cover::crown`),
-/// whatever slot holds them, as the self-thinning law is the crowns of a stand filling its space (Yoda and others 1963)
-/// and the layers of a stand thin apart (an understory under a closed canopy). Of each slot the ground its layer's
-/// plants hold (its plants at their mean mass, the law's own measure of a stand, `plant_ground`), each other slot's
-/// counted by the share of its crown's depth that slot's crown shares, is set against its ground; where it is more,
-/// the slot loses plants, not mass, as its whole layer would: by that excess cubed (a plant's ground goes as its
-/// mass^(2/3), and its mass as 1 / the count), the small first (`lose`); its large plants lose no more than the crowd
-/// of the large plants of the slots that share their layer asks, each at their own mass (smaller plants take no room
-/// from them: the size-asymmetric competition of Weiner 1990; Purves and others 2008).
-pub(super) fn thin(c: &mut Cover, mm: &[f64; NP], (ph, rho, n): (&Physics, f64, usize), area: f64) {
-    let (mut held, mut ground, mut span) = ([0; SLOTS], [0.0; SLOTS], [(0.0, 0.0); SLOTS]);
-    let mut k = 0;
-    for x in (0..n).filter(|&x| c.root[x] != NO_ROOT && c.count(x) > 0.0 && c.built(mm, x) > 0.0) {
-        (held[k], ground[k]) = (x, c.count(x) * plant_ground(ph, c.built(mm, x) / c.count(x)));
-        k += 1;
-    }
-    let (held, ground) = (&held[..k], &ground[..k]);
-    // The ground each slot stands on, m², and the share of each other slot's plants that stand on it: none of a slot
-    // of another patch.
-    let own: [f64; SLOTS] = std::array::from_fn(|q| if q < k { area * c.patch_share(held[q]) * c.stands[held[q]] as f64 } else { 0.0 });
-    let patch = c.patch;
-    let apart = |q: usize, r: usize| patch[held[q]] != patch[held[r]];
-    let on_own = |q: usize, r: usize| {
-        if r == q {
-            1.0
-        } else if apart(q, r) {
-            0.0
-        } else {
-            own[q].min(own[r]) / own[r].max(1e-300)
-        }
-    };
-    // A crown shares all of itself: a lone slot's crowd is its own ground, and its crown is not needed.
-    if k > 1 {
-        held.iter().zip(span.iter_mut()).for_each(|(&x, s)| *s = c.crown(ph, mm, area, x, c.height(ph, mm, rho, x)));
-    }
-    let by = |q: usize, r: usize| if r == q { 1.0 } else { shared(span[q], span[r]) * on_own(q, r) };
-    let crowd: [f64; SLOTS] = std::array::from_fn(|q| if q < k { (0..k).map(|r| by(q, r) * ground[r]).sum() } else { 0.0 });
-    if (0..k).all(|q| crowd[q] <= own[q]) {
-        return;
-    }
-    // Each slot's large plants, their count and the ground they hold at their own mass.
-    let mut large = [(0.0, 0.0); SLOTS];
-    for (q, &x) in held.iter().enumerate() {
-        let s = c.sizes(ph, mm, x);
-        large[q] = (s.count[s.large()], s.count[s.large()] * plant_ground(ph, s.mass[s.large()]));
-    }
-    for (q, &x) in held.iter().enumerate() {
-        let (crowd, room) = (crowd[q], own[q]);
-        if crowd > room {
-            // The large plants lose no more than the crowd of the large plants of the slots that share their layer
-            // asks, each at their own mass: smaller plants take no room from them.
-            let alone: f64 = (0..k).map(|r| by(q, r) * large[r].1).sum();
-            let most = if alone > room { large[q].0 * (1.0 - (room / alone).powi(3)) } else { 0.0 };
-            lose(c, mm, x, (c.count(x) * (1.0 - (room / crowd).powi(3)), most));
-        }
-    }
-}
-
-/// Slot `x` of cover `c` loses `dead` of its plants, the small first: the suppressed plants of a crowded stand die
-/// first (Yoda and others 1963; Weiner 1990), and the survivors take what the dead freed. Its smallest group loses
-/// plants until its survivors are as large as the next group's plants, the two then fuse (their plants alike), and so
-/// on; what is left falls on its large plants, at most `most` of them.
-fn lose(c: &mut Cover, mm: &[f64; NP], x: usize, (mut dead, most): (f64, f64)) {
-    let (mut g, held) = c.groups(mm, x);
-    let mut k = 0;
-    while k + 1 < held && dead > 0.0 {
-        // The share of its plants that, taking all its mass, are as large as the next group's (all where they are).
-        let keep = (g[k].plant() / g[k + 1].plant()).min(1.0);
-        if dead <= g[k].n * (1.0 - keep) {
-            break;
-        }
-        dead -= g[k].n * (1.0 - keep);
-        g[k + 1] = Group { n: g[k + 1].n + g[k].n * keep, kg: g[k + 1].kg + g[k].kg };
-        g[k] = Group::default();
-        k += 1;
-    }
-    if k + 1 == held {
-        dead = dead.min(most);
-    }
-    g[k].n = (g[k].n - dead.max(0.0)).max(f64::MIN_POSITIVE);
-    c.set_groups(x, &mut g[..held]);
-}
-
-impl Cover {
-    /// The share `dead` of the large plants of slot `x` (its last group) died of an event (upkeep unpaid, frost,
-    /// drowning, flame): the ground their crowns held where their stand is closed (`plant_ground`) adds to its fallen
-    /// crowns (`Cover::fell`), the opening a gap is made of (`gaps`). Plants worn out (`upkeep`) or crowded out
-    /// (`thin`) open no ground: they are the stand's own turnover, and the crowns of the living fill the room they free
-    /// (Yoda and others 1963).
-    pub(super) fn fell(&mut self, ph: &Physics, mm: &[f64; NP], x: usize, dead: f64) {
-        let (g, held) = self.groups(mm, x);
-        if let Some(l) = held.checked_sub(1).map(|l| g[l]) {
-            self.fell[x] += l.n * dead * plant_ground(ph, l.plant());
-        }
-    }
-}
-
-/// The share of the crown from `b` to `t` m that the crown from `b2` to `t2` shares; of a crown of no depth, whether the
-/// other holds its height.
-fn shared((b, t): (f64, f64), (b2, t2): (f64, f64)) -> f64 {
-    if t > b {
-        (t.min(t2) - b.max(b2)).max(0.0) / (t - b)
-    } else if b2 <= t && t <= t2 {
-        1.0
-    } else {
-        0.0
-    }
-}
-
 /// The loose ground a plant `height` m tall roots in, m: `root_per_height` of its height, no less than `root_least`
 /// (rooting depth grows with a plant's size; Schenk and Jackson 2002).
 pub(super) fn need(ph: &Physics, height: f64) -> f64 {
@@ -241,10 +133,15 @@ pub fn loose_bins(w: &crate::World) -> Vec<[f32; BINS]> {
         by.map(|a| (a / all) as f32)
     })
 }
-/// The plants that `kg` of seeds found on ground of `area` m²: one for each `seed_kg`, as many as the self-thinning
+/// The plants in a stand placed by mass on `area` m²: one for each `seed_kg` of built cover up to the self-thinning
 /// law lets stand (`most_plants`).
 pub(super) fn founded(ph: &Physics, kg: f64, area: f64) -> f64 {
     (kg / ph.seed_kg).min(area * most_plants(ph, kg / area))
+}
+
+/// Mean plant mass of cover placed together at a total built density `density`, kg/m².
+pub(super) fn founding_mass(ph: &Physics, density: f64) -> f64 {
+    (density / most_plants(ph, density)).max(ph.seed_kg)
 }
 
 /// Alike kinds of a patch of a cell (`APART` × `Physics::alike` steps in every gene, `distance`) share a slot: of its
@@ -256,7 +153,7 @@ pub(super) fn merge_alike(c: &mut Cover, mm: &[f64; NP], (ph, n): (&Physics, usi
                 continue;
             }
             let (big, small) = if c.built(mm, z) > c.built(mm, a) { (z, a) } else { (a, z) };
-            join(c, mm, big, small);
+            join(c, ph, mm, big, small);
         }
     }
 }
@@ -267,7 +164,7 @@ pub(super) fn merge_alike(c: &mut Cover, mm: &[f64; NP], (ph, n): (&Physics, usi
 /// liquid burnt and its share in the strips the mean by built cover, its line the lower of the two (the ground of both; the one set where the other
 /// is not, `UNSET`), its starting kind the
 /// heavier's; `small` is empty after.
-pub(super) fn join(c: &mut Cover, mm: &[f64; NP], big: usize, small: usize) {
+pub(super) fn join(c: &mut Cover, ph: &Physics, mm: &[f64; NP], big: usize, small: usize) {
     let (wb, ws) = (c.built(mm, big), c.built(mm, small));
     let leaves = ((c.in_leaf[big], c.full_leaf_mass(mm, big)), (c.in_leaf[small], c.full_leaf_mass(mm, small)));
     let f = (ws / (wb + ws).max(1e-300)) as f32;
@@ -280,7 +177,7 @@ pub(super) fn join(c: &mut Cover, mm: &[f64; NP], big: usize, small: usize) {
     c.strip[big] += f * (c.strip[small] - c.strip[big]);
     let lines = (c.line[big], c.line[small]);
     c.line[big] = if lines.0 < 0.0 || lines.1 < 0.0 { lines.0.max(lines.1) } else { lines.0.min(lines.1) };
-    c.join_groups(mm, big, small);
+    c.join_groups(ph, mm, big, small);
     c.fell[big] += c.fell[small];
     (0..NP).for_each(|q| c.mol[big][q] += ms[q]);
     c.clear(small);

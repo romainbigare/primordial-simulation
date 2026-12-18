@@ -18,12 +18,19 @@ reaction burns; in chemistry 0, 0 is substance 12 and 1 is substance 11), `<K>` 
 | `yearNNNN.png` | five panels side by side: map, temperature, rain, the cover (life) and the depth of the cells (a cell of one square light grey, coarser dark, finer warmer); every `--pictures-every` years, at the start and at the end; none by default |
 
 Other commands write files of a snapshot, not of a run: `ew view` a PNG of one panel (`view.png`), `ew cells` a table of
-the cells (`cells.csv`; with `--takers FILE` also a table of the takers, a row a held slot: cell, its centre and side
-in squares, slot, starting kind, adults, young, living kg and kg/km² of land, `net`, its genes), `ew card` the test card (`worldgen::testkit::card`) as a snapshot with a plan that places nothing.
+the cells (`cells.csv`) and `ew card` the test card (`worldgen::testkit::card`) as a snapshot with a plan that places nothing.
+Two extra tables are available from `ew cells`.
+- `--takers FILE` writes a row per held slot with the cell, its centre and side in squares, slot, starting kind,
+  adults, young, living kg and kg/km² of land, `net` and genes.
+- `--stands FILE` writes one row per plant size group with the cell, land area, patch, slot, starting kind,
+  group (smallest first), plant count, mean built mass in kg, relative mass spread, stem width and height in m,
+  total stem and branch mass in kg and capture area in m². Use the land area once per cell. Stands may also
+  extend into shallow liquid.
 
-**Snapshots.** A snapshot is taken at a month's start and holds no cache: what the laws build again before they read it
-(Flow's caches, `flow::Scratch`; each cell's place, `Life::env`; what stands on each cell, `contract::Stand`, worked out
-again at load) is not saved. A snapshot of another format version is refused with both versions named.
+**Snapshots.** Run snapshots are taken between monthly passes. They carry what the laws have already booked,
+including pending absorbed and reserved cover light if the caller saves before Cover has used it. Flow’s working
+memory, each cell’s place, and its stand geometry are rebuilt before the laws use them. A snapshot of another
+format version is refused with both versions named.
 
 **How the files are written.** Every 10 years (`TAPE_EVERY`), at every snapshot and at the run's end, the main thread
 copies the tape and makes the snapshot's bytes; a writer thread (`cli/src/writer.rs`) compresses and writes them while
@@ -130,10 +137,12 @@ Means over the map are weighted by cell area (`measure::area_mean`); counts of c
 | `cells` | 1 | cells of the map |
 | `cover_slots`, `cover_kg` | 1, kg | slots of cover in the world, and its mass |
 | `takers_moved`, `takers_walked` | 1, kg m | since the run began: the members of takers that walked to other cells (`fauna::send`), and the living mass of all that walked about the cells times the distance (`fauna::hop`) |
-| `cover_died_<cause>` | kg/yr | cover that died in the year: `lack`, `phase` (frost), `spent` (upkeep unpaid), `taken` (by a taker), `broken` (pressed loose), `age`, `drowned`, `flame`, `crushed` (a boot) |
+| `cover_died_<cause>` | kg/yr | cover that died in the year: `lack`, `phase` (frost), `spent` (upkeep unpaid), `taken` (by a taker), `broken` (pressed loose), `age`, `drowned`, `flame`, `crushed` (a boot), `crowded` (both passes of self-thinning) |
+| `thinned_<stage>_kg`, `thinned_<stage>_plants` | kg/yr, 1/yr | the mass and number crowded out `before_light` and `after_growth`. The two masses sum to `cover_died_crowded` |
+| `cover_grown_kg`, `cover_litter_kg` | kg/yr | dry matter built including seeds, and body matter and walls returned to the ground by the monthly plant and seed processes, excluding free fuel and separate disturbances |
 | `cover_budget_<flow>` | J/yr | flows of the cover's budget, + into the cover (`cover::BUDGET`): `stored`, `basal`, `capacity`, `firmness`, `leaves`, `sapwood`, `root_breath`, `renewed` (fine roots and leaves built anew), `building`, `shed`, `died`, `exuded`, `seeds`, `seeds_died`, `takers`, `placed`, `rounded`, `burnt` |
 | `seeds_kg` | kg | seeds lying on the ground |
-| `seeds_<flow>` | kg/yr | seed flows (`cover::SEED_FLOWS`): `landed`, `sprouted`, `worn`, `frozen`, `taken` |
+| `seeds_<flow>` | kg/yr | seed flows (`cover::SEED_FLOWS`) for `landed`, `sprouted`, `worn`, `frozen`, `taken`, `established` and `failed`. The last two sum to `sprouted`. Established plants can still die in the same month |
 | `burnt_land` | 1/yr | share of the land flames burnt in the last year's months (twice counts twice) |
 | `flame_<flow>` | kg/yr | what flames burnt and killed (`flame::FLOWS`): `remains`, `smouldered`, `living`, `scorched`, `killed`, `killed_walls`, `cured`; and `plants` (1/yr), the plants killed |
 | `flame_air_<k>` | kg/yr | of each gas at the surface, what flames gave the air less what they took |
@@ -194,7 +203,7 @@ own (`web/src/cell-table.ts`).
 | head | melting point of the frozen cover, K; the kinds a cell holds (`stands::kinds`); the cells; the ponds |
 | ponds | level of each pond, m (NaN where no body holds it or it holds less than `DRY_M`, 0.1 m, on its mean); then the fetch of each, the side of a square as large as its liquid's surface, m |
 | `ROW` (11) a cell | mean terrain height, m; ground temperature, K; how fast the air cools with height, K/m; ice, m; level of its standing liquid and its lowest ground, m; depth that stands, m; liquid in the pores and what they hold full, m; the wetness index level its soil's liquid departs about; share of its area that is land |
-| kinds, `KIND_ROW` (48) each, a cell | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`view/src/stands.rs` `rows`): 24 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, the share of its leaves it lost to the cold and the season, share of full leaves, rooting, slot, patch), 5 numbers for each of 4 groups of plants (plants a m², height, stem's width, crown's width, and the most of min(h, H)² u² its stems bear in the liquid, m⁴/s²: `edit::bound`, infinite for plants that bend), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
+| kinds, `KIND_ROW` (48) each, a cell | its slots standing on any of its ground, heaviest first, per m² of the ground each stands on (`view/src/stands.rs` `rows`): 24 numbers of the slot (kind, built cover, its large plants, genes, activity, frozen share, the share of its leaves it lost to the cold and the season, share of full leaves, rooting, slot, patch), 5 numbers for each of 4 groups of plants (plants a m², height, the fraction of light a crown blocks in full leaf, its width in full leaf, and the most of min(h, H)² u² its stems bear in the liquid, m⁴/s²: `edit::bound`, infinite for plants that bend), 4 of where it stands (line under the level, share under liquid, density on saturated strips and on the drier rest, its plants kept on their ground as the share saturated moved since its last month, `cover::strips_moved`) |
 | `PLACE_ROW` (8) a cell | of each patch past the first, where the edit that made it lay (`Patch::foot`): point (x, y, squares: its brush's centre, or the middle of the ground a flood killed plants on; may lie outside the cell), reach (squares: about the point, the ground it holds), and level (m: of a flood's patch the height its ground lies under, its ground the cell's ground under that height within the reach, the first patch's first, by the samples' heights as the core lays it (the page sets the level against the coarsest tile, `coarse_ground`, never the fine ground); `NOT_LOW_M`, −10⁴ m, for the others) |
 | `DEAD_ROW` (15) a cell | of each patch: dead walls, kg/m²; their height, m; years since they died; how they lie, east and south (`Patch::lie`: the mean of a unit vector foot to top along each trunk a blast felled, none for one standing; its length the share lying) |
 

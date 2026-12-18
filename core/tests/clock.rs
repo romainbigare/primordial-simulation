@@ -4,7 +4,7 @@
 use pcore::clock::Sleep;
 use pcore::store::Class;
 use pcore::units::DAY_S;
-use pcore::{Config, Part, Physics};
+use pcore::{Config, Part, Pass, Physics};
 use worldgen::testkit::small_world;
 
 /// The day, the month, the year and the season are the world's seconds counted in its calendar.
@@ -18,7 +18,7 @@ fn day_month_and_season_come_from_the_seconds() {
     assert_eq!(cal.season(cal.year / 2), 0.5);
 }
 
-/// A month of `step`: its start (what stands, the surroundings), Flow's state, the air (with the sink into the bed's
+/// A month of `step`: its start (the surroundings, what stands and the soil), the air (with the sink into the bed's
 /// store) in steps of `AIR_STEP_DAYS`, the liquid (with creep and the refresh at their months), the cover's month, then
 /// Change, each once. The clock ends a whole month on, and `day_with_month_at_start` moves it by one day, the month's passes only at a month's start.
 #[test]
@@ -26,12 +26,16 @@ fn a_month_runs_its_passes_in_their_order() {
     let mut w = small_world();
     let (t0, cal) = (w.time, w.cfg.calendar());
     let mut marks = vec![];
-    pcore::step_marked(&mut w, &mut |_, s| marks.push(s.part()));
+    pcore::step_marked(&mut w, &mut |_, pass| marks.push(pass));
     assert_eq!(w.time, t0 + cal.month);
     let air = (w.cfg.days_per_month / pcore::AIR_STEP_DAYS) as usize;
-    let flow = marks[1..].iter().take_while(|&&m| m == Part::Flow).count();
-    assert!(marks[0] == Part::Cover && flow >= 3 + air, "{marks:?}");
-    assert_eq!(marks[1 + flow..], [Part::Cover, Part::Change]);
+    assert_eq!(marks[..3], [Pass::Surroundings, Pass::Stands, Pass::Soil]);
+    let flow = marks[3..].iter().take_while(|&&m| m.part() == Part::Flow).count();
+    assert!(flow > air, "{marks:?}");
+    assert_eq!(marks[3 + flow..], [Pass::Life, Pass::Change]);
+    for (i, pass) in Pass::ALL.into_iter().enumerate() {
+        assert_eq!(pass as usize, i, "timing index for {}", pass.name());
+    }
     let (d, m) = (w.day(), w.month());
     pcore::day_with_month_at_start(&mut w);
     assert_eq!((w.day(), w.month(), w.time % cal.day), (d + 1, m, 0));

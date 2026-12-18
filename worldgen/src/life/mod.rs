@@ -8,6 +8,7 @@ mod soil;
 mod takers;
 
 pub use kinds::{Kind, KINDS, LIGHT_ROW, ONE, ROSTER};
+pub(crate) use seeding::seed_together;
 pub use seeding::{seed, seed_kind, seed_with, Seeding, FIXERS, FIX_GENE};
 pub use soil::soil;
 pub use takers::{place_takers, start_hunters, start_members, takers_due, TakerKind, PREY_TAKERS_AFTER, START_STORE, TAKER_KINDS};

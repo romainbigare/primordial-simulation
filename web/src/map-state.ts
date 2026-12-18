@@ -1,7 +1,7 @@
 // What the map holds between frames: the camera, the world it draws, the plates the slow layer is drawn into and the versions
 // they are of, the one job in flight, the timers of what is under way. Every part of the map (map-*.ts) reads and sets it;
 // each field has the one part that writes it named in its comment.
-import { HeldGpu, Texture, TOUCH_SCREEN } from './gpu';
+import { type Fence, HeldGpu, Texture, TOUCH_SCREEN } from './gpu';
 import { schedule } from './schedule';
 import { FieldWindow, MapLook } from './field-window';
 import { Land } from './land';
@@ -25,6 +25,7 @@ import { type FieldsOf, Versions } from './map-version';
 import { Season } from './season';
 import { Catchup } from './ground-catchup';
 import type { Job } from './map-jobs';
+import { SupportOrder } from './map-order';
 import type { Plan } from './map-plan';
 import type { GpuLayer, GroundWindow, View } from './map-types';
 
@@ -98,7 +99,7 @@ export class MapState {
   land: Land | null = null;
   look: MapLook = { mode: 'earth', layer: '', ramp: [], ground: 0 };
   /** The map's classes asked for: what waits for them, and the texture they are drawn into. */
-  asked: ((cls: Uint8Array) => void)[] = [];
+  asked: ((cls: Uint8Array | null) => void)[] = [];
   classes: Texture | null = null;
   /** The ground window asked for and not yet drawn, the one being read back, the texture it is drawn into and the last
    * one read (`groundWindow`). */
@@ -136,6 +137,10 @@ export class MapState {
   hurry: Squares | null = null;
   /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */
   job: Job | null = null;
+  screenFence: Fence | null = null;
+  readonly support = new SupportOrder();
+  /** Invalidates asynchronous readbacks when the context or world is replaced. */
+  readGeneration = 0;
   drawing: PlateDrawing | null = null;
   /** The plates the plan wants, in order, and the camera and size it was made for (map-plan.ts). */
   plan: Plan | null = null;
@@ -172,6 +177,26 @@ export class MapState {
 
   /** Run a frame (`MapView.frame`) at the next animation frame. */
   redraw(): void { if (!this.raf) this.raf = schedule.next(() => { this.raf = 0; this.drawFrame(); }); }
+
+  /** Drop work for the old grid. Its fences still occupy their slots until the GPU reaches them. */
+  resetWork(contextLost = false): void {
+    if (contextLost) {
+      this.job = null;
+      this.screenFence = null;
+    } else if (this.job) {
+      this.job.whole = [];
+      this.job.cost = null;
+    }
+    // Requests still queued belong to the old grid. Submitted reads check the same generation on completion.
+    this.readGeneration++;
+    for (const accept of this.asked) accept(null);
+    this.asked.length = 0;
+    this.windowAsk = this.windowGot = null;
+    this.windowBusy = false;
+    this.drawing = this.plan = null;
+    this.planDue = this.dirty = true;
+    this.support.clear();
+  }
 
   /** The map's squares of the fields `fields` make, made the first time they are drawn; null: none. */
   squaresOf(fields: FieldsOf | null): FieldWindow | null {

@@ -277,8 +277,21 @@ export class GroundTiles {
    * the same page, not a new one, while the tiles it names did not change. */
   pageFor(depth: number, under: Squares): Page { return this.pages.for(depth, under, this.arrivals); }
 
-  /** Send the tile that came first to `gpu`: one job. The bytes sent (0: none came). */
-  upload(gpu: Gpu): number { return this.uploads.sendTile(gpu); }
+  /** Prefer ground under the screen or blocking a visible plate, then follow the current plan's order. */
+  uploadChoice(visible: (tile: PlateAt) => boolean): { layer?: number; visible: boolean } | null {
+    if (!this.uploads.any()) return null;
+    let first: number | undefined;
+    for (const p of this.demanded) {
+      const held = this.kept.get(keyOf(p.depth, p.x, p.y));
+      if (!held || !this.made(p) || !this.uploads.waits(held.layer)) continue;
+      if (visible(p)) return { layer: held.layer, visible: true };
+      first ??= held.layer;
+    }
+    return { layer: first, visible: false };
+  }
+
+  /** Send a tile whole. The bytes sent (0: nothing to send). */
+  upload(gpu: Gpu, layer?: number): number { return this.uploads.sendTile(gpu, layer); }
 
   /** The textures the land program reads (land.wgsl) for `page`, made on `gpu` and the page and numbers sent as they change. */
   textures(gpu: Gpu, page: Page): TileTextures { return this.uploads.textures(gpu, page); }
