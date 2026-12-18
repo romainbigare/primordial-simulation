@@ -1,7 +1,7 @@
 //! The plants of a slot by size (laws.md 3): a slot keeps one pool of matter, its genes and its starting kind, and its
 //! plants in up to `GROUPS` size groups, each a real count, ownership of built tissue, and a spread of plant masses.
-//! Seeds that take hold form their own group. When there are more than `GROUPS` groups, the two smaller groups
-//! closest in size fuse (Moorcroft, Hurtt and Pacala 2001). The shares hold nothing: the books are the slot's.
+//! Seeds that take hold form their own group. When there are more than `GROUPS` groups, the closest pair below
+//! the upper crown and mass ranges fuses (Moorcroft, Hurtt and Pacala 2001). The shares hold nothing: the books are the slot's.
 
 use super::{stand, Cover, FUEL, GROUPS, MATTER, NO_ROOT, NP, WALL};
 use crate::Physics;
@@ -82,7 +82,7 @@ impl Cover {
         for (k, group) in groups[..held].iter().enumerate() {
             sizes.count[k] = group.n;
             sizes.mass[k] = group.plant();
-            sizes.walls[k] = group.stem / group.kg.max(1e-300);
+            sizes.walls[k] = group.stem_fraction();
             sizes.leaf[k] = if has_other { self.other_share[x][k] } else { 0.0 };
         }
         sizes
@@ -270,9 +270,8 @@ impl Cover {
 /// (a stand cut into alike slots holds plants as large to it).
 pub(super) const SAME: f64 = 1e-9;
 
-/// Groups `g` made a slot's: the empty ones (no plants) dropped, the rest in the order of their plants' mass; two that
-/// hold plants of one mass (to `SAME`) are one group, and while they are more than `GROUPS`, the two of the smaller
-/// plants (all but the largest) nearest in mass (the least ratio) fuse. Returns how many.
+/// Order living groups by mass per plant. Fuse groups whose plants have the same total and stem mass to `SAME`.
+/// To make room, fuse the closest remaining pair below the largest group by total mass and the tallest by stem mass.
 pub(super) fn fit(g: &mut [Group]) -> usize {
     let mut held = 0;
     for k in 0..g.len() {
@@ -280,19 +279,43 @@ pub(super) fn fit(g: &mut [Group]) -> usize {
             (g[held], held) = (g[k], held + 1);
         }
     }
-    g[..held].sort_by(|a, b| a.plant().total_cmp(&b.plant()));
     while held > 1 {
-        let ratio = |k: usize| g[k + 1].plant() / g[k].plant().max(f64::MIN_POSITIVE);
-        // (Plants of one mass are one group; room is made among the smaller plants: the large plants fuse only with
-        // plants of their mass.)
-        let k = match (0..held - 1).find(|&k| ratio(k) <= 1.0 + SAME) {
-            Some(k) => k,
-            None if held > GROUPS => (0..held - 2).min_by(|&a, &b| ratio(a).total_cmp(&ratio(b))).expect("two groups"),
+        g[..held].sort_by(|a, b| a.plant().total_cmp(&b.plant()).then(a.stem_per_plant().total_cmp(&b.stem_per_plant())));
+        let pairs = || (0..held).flat_map(|a| (a + 1..held).map(move |b| (a, b)));
+        let same = pairs().find(|&(a, b)| {
+            relative_gap(g[a].plant(), g[b].plant()) <= SAME && relative_gap(g[a].stem_per_plant(), g[b].stem_per_plant()) <= SAME
+        });
+        let (a, b) = match same {
+            Some(pair) => pair,
+            None if held > GROUPS => {
+                let largest = held - 1;
+                let tallest = (0..held).max_by(|&a, &b| g[a].stem_per_plant().total_cmp(&g[b].stem_per_plant())).expect("a held group");
+                let distance = |(a, b): (usize, usize)| {
+                    let mass_gap = relative_gap(g[a].plant(), g[b].plant());
+                    let stem_gap = relative_gap(g[a].stem_per_plant(), g[b].stem_per_plant());
+                    // Sparse stems contribute in proportion to the mass they account for.
+                    let woody = g[a].stem_fraction().max(g[b].stem_fraction());
+                    mass_gap.max(stem_gap * woody)
+                };
+                pairs()
+                    .filter(|&(a, b)| a != tallest && b != tallest && b != largest)
+                    .min_by(|&a, &b| distance(a).total_cmp(&distance(b)))
+                    .expect("two smaller groups")
+            }
             None => break,
         };
-        g[k] = g[k].joined(g[k + 1]);
-        g.copy_within(k + 2..held, k + 1);
+        g[a] = g[a].joined(g[b]);
+        g.copy_within(b + 1..held, b);
         held -= 1;
     }
     held
+}
+
+/// Symmetric relative distance, with identical zero masses at distance zero.
+fn relative_gap(a: f64, b: f64) -> f64 {
+    if a == b {
+        0.0
+    } else {
+        1.0 - a.min(b) / a.max(b)
+    }
 }

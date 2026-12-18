@@ -33,6 +33,20 @@ impl Group {
         self.kg / self.n.max(f64::MIN_POSITIVE)
     }
 
+    /// Its plant's stem mass, kg.
+    pub(super) fn stem_per_plant(self) -> f64 {
+        self.stem / self.n.max(f64::MIN_POSITIVE)
+    }
+
+    /// The fraction of its built tissue held in stems.
+    pub(super) fn stem_fraction(self) -> f64 {
+        if self.kg > 0.0 {
+            self.stem / self.kg
+        } else {
+            0.0
+        }
+    }
+
     /// Plants of both groups together. The pooled variance includes their difference in mean mass.
     pub(super) fn joined(self, other: Self) -> Self {
         let (n, kg) = (self.n + other.n, self.kg + other.kg);

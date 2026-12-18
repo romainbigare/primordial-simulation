@@ -63,7 +63,8 @@ pub(super) fn grow(
             c,
             (p, e),
             x,
-            (&s[x], pays[x], season[x], plan.as_ref(), (&growth[x], &stems[x])),
+            (&s[x], pays[x], season[x], plan.as_ref()),
+            (&growth[x], &stems[x]),
             (i, a.tick, a.t, dt),
             &mut ground,
             (b, counts),
@@ -150,12 +151,13 @@ pub(super) fn shares(held: f64, want: &[f64], roots: &[f64]) -> Vec<f64> {
 /// receive new tissue at each stage. It counts what it built (`Counters::grown`), exudes the fuel past its
 /// reserve it could not use (out of season its fuel is its store), and sets what rounding left below zero to zero.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn grow_slot(
+fn grow_slot(
     w: &World,
     c: &mut Cover,
     (p, e): (&Parts, &[f64; NP]),
     x: usize,
-    (s, pays, season, plan, (growth, stems)): (&Slot, bool, bool, Option<&crate::cover::build::PerKg>, (&[f64; GROUPS], &[f64; GROUPS])),
+    (s, pays, season, plan): (&Slot, bool, bool, Option<&crate::cover::build::PerKg>),
+    (growth, stems): (&[f64; GROUPS], &[f64; GROUPS]),
     (i, tick, t, dt): (usize, u64, f64, f64),
     ground: &mut [f64],
     (b, counts): (&mut Books, &mut Counters),

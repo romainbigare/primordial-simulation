@@ -91,9 +91,10 @@ fn crown_burns(
     let mut walls = [0.0; NP];
     walls[WALL] = standing;
     c.patches[c.patch[x] as usize].stand_dead(&walls, tall, 0.0, [0.0; 2]);
-    flows[KILLED] += dead.iter().zip(&mm).map(|(m, kg)| m * kg).sum::<f64>() + standing * mm[WALL];
+    flows[KILLED] += standing * mm[WALL];
     flows[KILLED_WALLS] += standing * mm[WALL];
     flows[PLANTS] += died;
+    let mut scorched = [0.0; NP];
     if top > ph.surface_m {
         // Of the leaves of the plants that live, with what their tissue holds, those in the flame burn and those under
         // the scorch height die.
@@ -101,9 +102,8 @@ fn crown_burns(
         let alive = if matter > 0.0 { ((c.mol[x][MATTER] - dead[MATTER]) / matter).max(0.0) } else { 0.0 };
         for q in SOFT {
             flows[LIVING] += burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[q], soft[q] * lit * alive) * mm[q];
-            let scorched = (soft[q] * (under - lit) * alive).clamp(0.0, (c.mol[x][q] - dead[q]).max(0.0));
-            dead[q] += scorched;
-            flows[SCORCHED] += scorched * mm[q];
+            scorched[q] = (soft[q] * (under - lit) * alive).clamp(0.0, (c.mol[x][q] - dead[q]).max(0.0));
+            dead[q] += scorched[q];
         }
     }
     // The walls of its leaves go with the body matter: those of the matter that burnt burn as its walls do, those of
@@ -114,10 +114,14 @@ fn crown_burns(
         let walls_burnt = burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[WALL], mol);
         flows[LIVING] += walls_burnt * mm[WALL];
         dead[WALL] += leaf_walls * (burnt + dead[MATTER] / soft[MATTER]).clamp(0.0, 1.0) - walls_burnt;
+        scorched[WALL] = leaf_walls * (scorched[MATTER] / soft[MATTER]).clamp(0.0, 1.0);
     }
     // (Shares of the slot taken one after another may pass what it holds by rounding: no more than it holds dies.)
     for (q, &d) in dead.iter().enumerate() {
         let d = d.min(c.mol[x][q].max(0.0));
+        let scorched = scorched[q].min(d);
+        flows[SCORCHED] += scorched * mm[q];
+        flows[KILLED] += (d - scorched) * mm[q];
         (c.mol[x][q], b.dead[p.sub[q]]) = (c.mol[x][q] - d, b.dead[p.sub[q]] + d);
     }
 }

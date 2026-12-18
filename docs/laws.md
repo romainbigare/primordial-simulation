@@ -1250,9 +1250,11 @@ with the same plants.
   each kind's fuel. This mass sets both their plant counts and their initial stem walls. Where only the mean is
   known, mass in excess of seed mass follows an exponential distribution. Placing a copy of a grown stand copies
   its size distribution.
-- Groups of one mass become one. When there are too many, the two smaller groups nearest in mass fuse until the
-  groups fit (`groups::fit`, Moorcroft, Hurtt and Pacala 2001). A merger pools the variances within and between
-  groups by count. Relative spread is limited to one, so the inferred smallest mass cannot be negative.
+- Groups with equal total and stem mass per plant to rounding tolerance become one. When there are too many,
+  keep the tallest and heaviest groups and fuse the closest pair of the remaining groups (`groups::fit`, Moorcroft,
+  Hurtt and Pacala 2001). The distance is the larger of the relative difference in total mass and the relative
+  difference in stem mass weighted by the larger stem share. A merger pools the variances within and between groups
+  by count. Relative spread is limited to one, so the inferred smallest mass cannot be negative.
 - Proportional losses and growth in uniform light preserve relative spread. Where light falls through a crown,
   take the gain per kg of the smallest plant within each group to be the group's mean gain per kg times the
   gain at the crown base relative to the mean gain (b), both limited by leaf capacity. Growth from reserves

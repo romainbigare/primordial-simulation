@@ -1,4 +1,4 @@
-use super::{stand, Cover, Group, Physics, FUEL, MATTER, NP, WALL};
+use super::{fit, stand, Cover, Group, Physics, FUEL, GROUPS, MATTER, NP, WALL};
 use crate::cover::{dec, leaf_per_matter, BURN_CURB, LEAF, LMA, SPLIT_CURB, WALLS};
 
 const GROUP_KG: [f64; 2] = [90.0, 10.0];
@@ -122,4 +122,38 @@ fn the_tallest_group_has_the_most_stem_mass_per_plant() {
     assert!(sizes.mass[0] < sizes.mass[1]);
     assert_eq!(sizes.large(), 0);
     assert_eq!(cover.height(&ph, &MM, STEM_DENSITY, 0), sizes.height(&ph, STEM_DENSITY, 0));
+}
+
+#[test]
+fn equally_heavy_plants_with_different_stems_keep_separate_groups() {
+    let leafy = Group::new(8.0, 8.0);
+    let woody = Group { stem: 0.75, ..Group::new(1.0, 1.0) };
+    let mut groups = [leafy, woody, woody.scaled(2.0)];
+    assert_eq!(fit(&mut groups), 2);
+    assert_eq!((groups[0].n, groups[0].stem), (8.0, 0.0));
+    assert_eq!((groups[1].n, groups[1].stem), (3.0, 2.25));
+}
+
+#[test]
+fn making_room_keeps_the_tallest_and_heaviest_groups() {
+    let tallest = Group { stem: 1.75, ..Group::new(1.0, 2.0) };
+    let heaviest = Group::new(1.0, 8.0);
+    let mut groups = [Group::new(1.0, 2.01), heaviest, tallest, Group::new(1.0, 4.0), Group::new(1.0, 4.1)];
+    assert_eq!(fit(&mut groups), GROUPS);
+    assert_eq!((groups[0].n, groups[0].stem), (1.0, tallest.stem));
+    assert_eq!(groups[2].n, 2.0);
+    close(groups[2].kg, 8.1);
+    assert_eq!((groups[3].n, groups[3].kg), (1.0, heaviest.kg));
+}
+
+#[test]
+fn a_rare_woody_group_keeps_its_stem_fraction() {
+    let ph = Physics::default();
+    let mut cover = with_stems(&ph, 40.0);
+    let rare = Group { stem: 1e-305, ..Group::new(1e-307, 1e-305) };
+    let adult = Group { stem: 40.0, ..Group::new(1.0, 49.0) };
+    cover.set_groups(0, &mut [Group::new(1.0, 1.0), adult, rare]);
+    let sizes = cover.sizes(&ph, &MM, 0);
+    assert_eq!(sizes.large(), 2);
+    assert_eq!(sizes.walls[2], 1.0);
 }

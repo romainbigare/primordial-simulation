@@ -169,7 +169,7 @@ fn distinct(values: &mut [f64]) -> &[f64] {
 
 /// A taller crown that intersects any part of this tier also intersects its upper cross-section.
 /// Farther down the accepted footprint only decreases, until the next tier enters. Tips equal to
-/// rounding share a plane at the highest tip so the test also covers the bands between them.
+/// rounding share the highest tip so the test also covers the bands between them.
 fn fit_at_top(higher: &[Crown], peers: &mut [Crown], grounds: &[f64], top: f64) {
     let mut filled = [0.0; SLOTS];
     for g in higher.iter().filter(|g| g.bottom() < top) {

@@ -192,7 +192,15 @@ fn a_low_plant_burnt_to_its_base_keeps_its_plants_and_store() {
     let beds: Vec<Vec<_>> = (0..w.mesh.cells().n()).map(|j| flame::beds(&w, &p, j).into_iter().map(Result::ok).collect()).collect();
     let share = flame::shares(&w, &beds, w.cfg.calendar().month as f64, &[]).share[i];
     assert!(share > 0.0, "the cell burns");
+    let living = |w: &World| {
+        let c = w.life.cover(i);
+        c.held().map(|x| c.kg(&mm, x)).sum::<f64>()
+    };
+    let loss = |w: &World| w.counts.cover_lost[pcore::life::FLAME as usize];
+    let (before, reported) = (living(&w), loss(&w));
     flame::month(&mut w);
+    let removed = before - living(&w);
+    assert!(removed > 0.0 && (removed - (loss(&w) - reported)).abs() <= 1e-12 * before);
     assert_eq!((plants(&w, low), w.life.cover(i).mol[low][FUEL]), (low0, fuel0), "the low slot lost plants or store");
     let base = w.cfg.phys.base_share;
     assert!(
