@@ -128,7 +128,7 @@ programs still being made, so the time of a month in the page itself is 1.2 to 1
 (photographs and plants) adds up to 63 MB on a phone (`web/src/detail.ts`; 87 MB with the animals) and 255 MB on a desktop, loaded once when the card opens at the one side the card holds (no plate is drawn before it is whole). The 102 layers of the trees are 34 MB of the phone's, and would be 136 MB at 512 texels (1.4 MB a layer with its levels, 0.35 MB at 256), so a phone keeps 256 for them. The animals' sprites
 are one array of their own (`web/src/animal-packs.ts`): 19 layers of 512 texels with 2 levels on a phone (23.75 MiB) and 18 of 1024 with 3 levels on a desktop (94.5 MiB), on the card only while an animal stands within one view of the view and for a minute after; the packs of the animals in view load at the size their length on the screen needs, the largest on the screen first. Their files (`animals/<name>-<pack>-<size>.png`, premultiplied light shelved in packs) are 91.6 MB in all (142 files); the page fetches the packs it needs.
 
-The ways of the takers (`ways`, `view/src/ways.rs`), on the live page's world (seed 1, size 32, band 20 to 65, the takers placed at year 10, as `new_world` makes it; stepped by `step_month`). A way is 16 bytes. The list is made again once a year, so its bytes change at most once a year; made again after each month they changed every month (about 10 ways a month moved by half or by double).
+The ways of the takers (`ways`, `view/src/ways.rs`), on the live page's world (seed 1, size 32, band 20 to 65, the takers placed at year 10, as `new_world` makes it; stepped by `month()`, each run to its end through `work_step()`). A way is 16 bytes. The list is made again once a year, so its bytes change at most once a year; made again after each month they changed every month (about 10 ways a month moved by half or by double).
 
 | Year | Ways | Bytes | Changes of the bytes a year |
 |---|---|---|---|
@@ -168,7 +168,8 @@ snapshot at the end of a run, with `tape::load_snapshot(path)`, then `pcore::flo
 `w.clone()`, and reads `VmRSS` of `/proc/self/status` after each. It is not kept in the repository.
 
 **The page's frame.** Build `cd web && npm run wasm && npm run build`. Instantiate `web/dist/ew.wasm` in Node as
-`web/src/worker.ts` does: `new_world(1, size, 20, 65, 1, 8, 0)`, `step_month()` for 156 months, then time `frame()`,
+`web/src/worker.ts` does: `new_world(1, size, 20, 65, 1, 8, 0)` run to its end through `work_step()`, then 156 months, each
+`month()` run to its end through `work_step()`, then time `frame()`,
 `table()`, `discharge()`, `plumes()`, `flood()` and `takers()`, each followed by `out_len()` for its bytes. `frame` makes
 the table, so `table` shows no time.
 

@@ -1,6 +1,6 @@
 // What the world's worker (worker.ts) answers of the player's hand: the questions about a place, the flood's course, the brush,
 // the settling of a stroke, undo, and the world saved. Each answer is posted to the page in the order asked: a call whose long
-// part runs as a job (a brush, a blow, a course laid or a stroke settled that settles the world) is answered once its job
+// part runs as a job (a brush, a blow or a stroke settled that settles the world) is answered once its job
 // ended (`answered`), and the worker runs nothing else meanwhile (worker.ts).
 import { answered, bytes, handIn, host, moved, preview, run, text } from './worker-core';
 import { postFrame, reliefSent, sentRelief } from './worker-frame';
@@ -27,7 +27,7 @@ export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | '
     const frame = bytes(core.course_advance(m.until), core.out_len());
     host.postMessage({ kind: 'courseFrame', course: frame }, [frame.buffer]);
   }
-  else if (m.cmd === 'courseEnd') answered(text(core.course_end()), courseEnded);
+  else if (m.cmd === 'courseEnd') courseEnded(text(core.course_end()));
   else if (m.cmd === 'brush') {
     // The brush between two months at the places of a paint (wasm/src/edit/reads.rs `brush`): its answer says whether the
     // page is sent the preview of the ground it moved (of the part the paint may have moved, or whole; drawn till the
