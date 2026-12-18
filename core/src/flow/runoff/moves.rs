@@ -25,34 +25,44 @@ impl Crossings {
         self.a.push(from);
         self.b.push(to);
     }
-    /// Its moves as columns: the mol of each kind over the links (`[c * links + l]`), then the heat.
-    pub(super) fn columns(&self) -> Vec<f64> {
-        let links = self.a.len();
-        let mut col = vec![0.0; self.width * links];
+    /// Its moves as columns appended to `col`: the mol of each kind over the links (`[c * links + l]`), then the heat.
+    fn columns(&self, col: &mut Vec<f64>) {
+        let (links, at) = (self.a.len(), col.len());
+        col.resize(at + self.width * links, 0.0);
         for (l, row) in self.rows.chunks_exact(self.width).enumerate() {
-            row.iter().enumerate().for_each(|(c, &x)| col[c * links + l] = x);
+            row.iter().enumerate().for_each(|(c, &x)| col[at + c * links + l] = x);
         }
-        col
     }
 }
 
 /// The moves `moves` of the kinds `kinds` booked through the store together, as one set of link fluxes
 /// (`liquid::book`): a cell may give in one what it gets in another (a cell at the open edge gives over its level what
 /// came in from the boundary), so each cell's sum is booked at once, never a part of it that would ask it for more than
-/// it holds.
+/// it holds. Their columns lie one after another in the room the passes keep (`spare::Spare::columns`).
 pub(super) fn book_all(w: &mut World, s: &mut Scratch, kinds: &[usize], moves: &[&Crossings]) {
     let ks: Vec<u16> = kinds.iter().map(|&k| k as u16).collect();
-    let cols: Vec<Vec<f64>> = moves.iter().map(|x| x.columns()).collect();
+    let mut col = std::mem::take(&mut s.spare.columns);
+    col.clear();
+    let starts: Vec<usize> = moves
+        .iter()
+        .map(|x| {
+            let at = col.len();
+            x.columns(&mut col);
+            at
+        })
+        .collect();
     let fluxes: Vec<LinkFlux> = moves
         .iter()
-        .zip(&cols)
+        .zip(&starts)
         .filter(|(x, _)| !x.a.is_empty())
-        .map(|(x, col)| {
-            let at = (x.width - 1) * x.a.len();
-            LinkFlux { class: x.class, a: &x.a, b: &x.b, ks: &ks, mol: &col[..at], heat: &col[at..] }
+        .map(|(x, &at)| {
+            let (mid, end) = (at + (x.width - 1) * x.a.len(), at + x.width * x.a.len());
+            LinkFlux { class: x.class, a: &x.a, b: &x.b, ks: &ks, mol: &col[at..mid], heat: &col[mid..end] }
         })
         .collect();
     book(w, s, &fluxes, Leaves::Liquid);
+    drop(fluxes);
+    s.spare.columns = col;
 }
 
 /// What the liquid standing in ground node `i` gains by `row` mol of the liquids `liq` that come to it (`basin::gain`), m³.
