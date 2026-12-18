@@ -160,6 +160,7 @@ export interface Fence { landed(): boolean; ms(): number; done(): Promise<void> 
 /** The back end (gpu-webgl2.ts), which also says, for a card that does not finish its frames, the programs it is
  * making ahead (`Warming.pending`) and what card it is. */
 export interface Back extends Gpu {
+  lost(): boolean;
   /** Look once at each fence and timing open, and let go of those the card has finished. Where no caller does it every
    * frame, the back end looks by itself at the next frame while any is open. */
   tick(): void;
@@ -337,6 +338,7 @@ export class HeldGpu implements Gpu {
   /** Look at every open fence once: called at the start of a frame. */
   inFlight(): number { return this.back.inFlight(); }
   behind(): number { return this.back.behind(); }
+  lost(): boolean { return this.back.lost(); }
   tick(): void {
     const began = performance.now(), flight = this.back.inFlight();
     this.back.tick();

@@ -59,7 +59,7 @@ export class Inspector {
     if (!world || i < 0) { el.innerHTML = '<p class="hint">Hover or tap the map.</p>'; return; }
     if (this.classesOf !== this.paints) {
       this.classesOf = this.paints;
-      map.mapClasses().then(c => { if (this.world === world) { this.cls = c; this.show(this.world, this.frame); } });
+      map.mapClasses().then(c => { if (c && this.world === world) { this.cls = c; this.show(this.world, this.frame); } });
     }
     const { meta } = world, [name, color] = CLASSES[this.cls[i]];
     const share = (n: string) => world.lut[world.index.get(n)!][plane(world, frame, n)[i]];

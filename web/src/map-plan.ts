@@ -2,7 +2,7 @@
 // and the ground they need (`planFor`, from plate-queue.ts), and which plate to give up (`plateRank`). A plan
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
-import { cellsInView, copiesOf, type Screen } from './plate-choice';
+import { cellsInView, copiesOf, plateInView, type Screen } from './plate-choice';
 import { rankOf } from './plate-rank';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-season';
@@ -20,7 +20,7 @@ import { MOST_PX_PER_M } from './map-camera';
 const BASE_RANK = -1;
 
 /** The plan: the screen, the plates to draw in order (each of a version alive, drawn aside where it is of the version pending), the places of the mirror, the plates the screen composes from now (the version pending holds them and never takes their slots), and what it was made for. */
-export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; mirror: Set<number> }
+export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; mirror: Set<number>; visibleGround: Set<number> }
 
 /** The screen as the map's canvas shows it: its camera, size in css px, the drawn pixels a css pixel and the copies of a
  * globe's columns. */
@@ -44,7 +44,7 @@ export function gridFor(st: MapState): void {
   const meta = tiles?.meta ?? (map ? tapeMeta(map.w, map.h) : null);
   st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0, st.room()) : null;
   st.store.clear(); st.layer?.tiles.clear(); st.versions.lost(); st.sharp.clear(); st.spared.clear();
-  st.job = null; st.drawing = null; st.plan = null; st.planDue = true;
+  st.resetWork();
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
 
@@ -87,8 +87,13 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   const current = pending ?? into;
-  tiles?.want(groundWanted(g, sc, queue, w => (current ? plateReads(st, g, w.at, current.cover).ground : [])));
-  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, mirror: held };
+  const visibleGround = new Set<number>();
+  tiles?.want(groundWanted(g, sc, queue, w => {
+    const ground = current ? plateReads(st, g, w.at, current.cover).ground : [];
+    if (held.has(placeKey(w.at)) || plateInView(g, sc, w.at)) for (const t of ground) visibleGround.add(placeKey(t));
+    return ground;
+  }));
+  return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, mirror: held, visibleGround };
 }
 
 /** The page of the ground the live layers over the screen read through (`Land.screen`): at the depth the plates shown read, under the

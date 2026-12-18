@@ -1,6 +1,6 @@
 // The map, drawn on the GPU (gpu.ts) from plates: pictures of the slow layer (ground, plants, snow, soil) of fixed places of the
-// world at fixed pixel sizes, drawn in the background one job a frame (map-jobs.ts) and composed into the screen at every frame
-// (map-frame.ts, plate-compose.ts); over them what others draw on the GPU (the live layer: animals, flames, floods).
+// world at fixed pixel sizes, drawn in bounded jobs and composed into the screen as it changes
+// (map-jobs.ts, map-frame.ts, plate-compose.ts); over them what others draw on the GPU (the live layer: animals, flames, floods).
 // The page's map canvas lies over the GPU's own canvas, takes the pointer, and holds in 2D what is drawn by hand: a globe's lines
 // of latitude, the squares under the pointer and picked, and the scale bar.
 // This file is the map's public face; its parts are `map-*.ts` (map-state.ts says what each holds, map-frame.ts how a frame goes).
@@ -72,7 +72,7 @@ export class MapView {
     document.addEventListener('visibilitychange', () => betweenSoon(st));
     const restored = () => {
       st.store.clear(); st.versions.lost(); releaseGenerations(st);
-      st.job = null; st.drawing = null; st.plan = null; st.planDue = true;
+      st.resetWork(true);
       st.beat.clear(); st.arrays?.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
       if (st.gpu) warmLive(st.gpu);
       st.invalidate();
@@ -148,8 +148,9 @@ export class MapView {
   setLook(look: MapLook): void { this.st.look = look; this.st.invalidate(); }
 
   /** The map class of each square (earth.ts `CLASSES`), as the GPU colours the map's squares now. */
-  mapClasses(): Promise<Uint8Array> {
-    const done = new Promise<Uint8Array>(resolve => this.st.asked.push(resolve));
+  mapClasses(): Promise<Uint8Array | null> {
+    if (!this.st.gpu || this.st.gpu.lost() || !this.st.mapOf) return Promise.resolve(null);
+    const done = new Promise<Uint8Array | null>(resolve => this.st.asked.push(resolve));
     this.st.invalidate();
     return done;
   }
@@ -270,7 +271,7 @@ export class MapView {
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
       ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
-      ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
+      ['screen waiting', st.dirty && st.screenFence !== null], ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],
     ];

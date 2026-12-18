@@ -77,10 +77,11 @@ function windowPage(st: MapState, rect: GroundWindow['rect'], n: number): Page {
 }
 
 /** Draw the ground window asked for (`groundWindow`) and read it back, once the card can (the program is made, the ground's
- * tiles and laws are on it). Whether it was drawn. */
-export function readWindow(st: MapState, gpu: Gpu): boolean {
+ * tiles and laws are on it). The promise settles when the read completes. */
+export function readWindow(st: MapState, gpu: Gpu): Promise<void> | null {
+  if (notMade(gpu, ['shore']).length) return null;
   const ask = st.windowAsk!, ground = st.land?.lawBinds(gpu, windowPage(st, ask.rect, ask.n), between.ground());
-  if (!ground || notMade(gpu, ['shore']).length) return false;
+  if (!ground) return null;
   st.windowAsk = null;
   if (st.windowTex?.w !== ask.n) {
     if (st.windowTex) gpu.drop(st.windowTex);
@@ -90,24 +91,33 @@ export function readWindow(st: MapState, gpu: Gpu): boolean {
   p.draw('shore', { rect: [0, 0, ask.n, ask.n], binds: { ...ground, [BIND.window]: new Uniforms(1).vec4(...ask.rect).buffer } }, false);
   p.end();
   st.windowBusy = true;
-  const tiles = st.land?.contents(between.ground()) ?? '', at = performance.now();
-  gpu.read(st.windowTex).then(data => { st.windowGot = { rect: ask.rect, n: ask.n, data: smoothHeights(data, ask.n), ground: tiles, at }; st.windowBusy = false; });
-  return true;
+  const tiles = st.land?.contents(between.ground()) ?? '', at = performance.now(), generation = st.readGeneration;
+  const current = () => st.readGeneration === generation && !st.gpu?.lost();
+  return gpu.read(st.windowTex).then(data => {
+    if (current()) st.windowGot = { rect: ask.rect, n: ask.n, data: smoothHeights(data, ask.n), ground: tiles, at };
+  }).finally(() => { if (current()) st.windowBusy = false; });
 }
 
 /** Draw the classes of the map's squares, a pixel a square, and hand them to those that asked. */
-export function readClasses(st: MapState, gpu: Gpu, map: FieldWindow): void {
-  const asked = st.asked;
+export async function readClasses(st: MapState, gpu: Gpu, map: FieldWindow): Promise<void> {
+  const asked = st.asked, { w, h, look, mapOf, readGeneration } = st;
   st.asked = [];
-  if (st.classes?.w !== st.w || st.classes.h !== st.h) {
-    if (st.classes) gpu.drop(st.classes);
-    st.classes = gpu.texture('classes', st.w, st.h, 'rgba8unorm', 1, 1, true);
+  let classes: Uint8Array | null = null;
+  try {
+    if (st.classes?.w !== w || st.classes.h !== h) {
+      if (st.classes) gpu.drop(st.classes);
+      st.classes = gpu.texture('classes', w, h, 'rgba8unorm', 1, 1, true);
+    }
+    const p = gpu.pass(st.classes);
+    p.draw('class', { rect: [0, 0, w, h], binds: map.binds(gpu, look) }, false);
+    p.end();
+    const rgba = await gpu.read(st.classes);
+    if (st.readGeneration === readGeneration && st.mapOf === mapOf && st.look === look && !st.gpu?.lost()) {
+      classes = Uint8Array.from({ length: w * h }, (_, i) => rgba[4 * i]);
+    }
+  } catch (error) {
+    reportError(error);
+  } finally {
+    asked.forEach(accept => accept(classes));
   }
-  const p = gpu.pass(st.classes);
-  p.draw('class', { rect: [0, 0, st.w, st.h], binds: map.binds(gpu, st.look) }, false);
-  p.end();
-  gpu.read(st.classes).then(rgba => {
-    const cls = Uint8Array.from({ length: st.w * st.h }, (_, i) => rgba[4 * i]);
-    asked.forEach(a => a(cls));
-  });
 }
