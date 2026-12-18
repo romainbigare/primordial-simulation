@@ -3,13 +3,13 @@
 //! relief both end with it (`samples::jobs`).
 
 use super::{index::index_from, sample_index, Pond, Samples};
+use crate::job::slices;
 use crate::job::Job;
 use crate::space::drain::{starts, Flood, Flooding, FLOOD_SLICE};
 use crate::space::grid::Grid;
 use crate::space::network::{accumulate, NONE};
 use crate::space::ponds::{basins, grade, open_parts, shallow};
 use crate::space::wear::Books;
-use crate::space::wearing::slices;
 use std::sync::Arc;
 
 /// The ground of the samples that the flood over them does not find: of each its bed's make, its loose ground, what of
@@ -40,12 +40,12 @@ pub(super) struct Found {
     ground: Ground,
     was: Option<Arc<Samples>>,
     channel: [f64; 2],
-    part: Option<Part>,
+    part: Option<FoundPart>,
     at: usize,
 }
 
 /// Where the ways stand.
-enum Part {
+enum FoundPart {
     /// the flood under way
     Flood(Flooding),
     /// the ways and the ponds over the flood
@@ -76,7 +76,7 @@ impl Found {
         (draw, channel): (Arc<Vec<f64>>, [f64; 2]),
     ) -> Found {
         let flood = Flooding::new(&h, &open, &starts(&grid, &open, false));
-        Found { seed, grid, rows, h, open, draw, graded, ground, was, channel, part: Some(Part::Flood(flood)), at: 0 }
+        Found { seed, grid, rows, h, open, draw, graded, ground, was, channel, part: Some(FoundPart::Flood(flood)), at: 0 }
     }
 
     /// The stages of the ways of `n` samples.
@@ -86,7 +86,7 @@ impl Found {
 
     /// The samples found; panics before the job is done.
     pub(super) fn samples(self) -> Samples {
-        let Some(Part::Done(ways, twi)) = self.part else { panic!("the samples are found only when their job is done") };
+        let Some(FoundPart::Done(ways, twi)) = self.part else { panic!("the samples are found only when their job is done") };
         let Ways { f, up, main, pond, ponds } = *ways;
         let Ground { make, loose, settled, age, books } = self.ground;
         let (across, down) = (self.grid.across, self.grid.down);
@@ -149,31 +149,31 @@ impl Job for Found {
 
     fn stage(&self) -> Option<&'static str> {
         Some(match self.part.as_ref()? {
-            Part::Flood(_) => "flood",
-            Part::Ways(_) => "ways",
-            Part::Wetness(..) => "wetness",
-            Part::Done(..) => return None,
+            FoundPart::Flood(_) => "flood",
+            FoundPart::Ways(_) => "ways",
+            FoundPart::Wetness(..) => "wetness",
+            FoundPart::Done(..) => return None,
         })
     }
 
     fn step(&mut self, _: &mut ()) {
         let part = self.part.take().expect("the ways' part");
-        let done = matches!(part, Part::Done(..));
+        let done = matches!(part, FoundPart::Done(..));
         self.part = Some(match part {
-            Part::Flood(mut flood) => {
+            FoundPart::Flood(mut flood) => {
                 flood.take(&self.grid, (&self.h, &self.draw), FLOOD_SLICE);
                 if flood.done() {
-                    Part::Ways(flood.end())
+                    FoundPart::Ways(flood.end())
                 } else {
-                    Part::Flood(flood)
+                    FoundPart::Flood(flood)
                 }
             }
-            Part::Ways(f) => Part::Wetness(Box::new(self.ways(f))),
-            Part::Wetness(w) => {
+            FoundPart::Ways(f) => FoundPart::Wetness(Box::new(self.ways(f))),
+            FoundPart::Wetness(w) => {
                 let twi = self.wetness(&w);
-                Part::Done(w, twi)
+                FoundPart::Done(w, twi)
             }
-            done @ Part::Done(..) => done,
+            done @ FoundPart::Done(..) => done,
         });
         self.at += usize::from(!done);
     }
@@ -185,10 +185,10 @@ impl Job for Found {
     fn of(&self) -> usize {
         self.at
             + match self.part.as_ref().expect("the ways' part") {
-                Part::Flood(f) => slices(f.left(), FLOOD_SLICE) + 2,
-                Part::Ways(_) => 2,
-                Part::Wetness(..) => 1,
-                Part::Done(..) => 0,
+                FoundPart::Flood(f) => slices(f.left(), FLOOD_SLICE) + 2,
+                FoundPart::Ways(_) => 2,
+                FoundPart::Wetness(..) => 1,
+                FoundPart::Done(..) => 0,
             }
     }
 }

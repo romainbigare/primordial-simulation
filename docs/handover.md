@@ -310,7 +310,9 @@ its own pace:
 There is one world clock (whole seconds). Seasons exist because the air steps twice a month and the sun moves.
 
 Long work on a world is a **job** (`core/src/job.rs`): a fixed list of named stages run in order, each whole, with a
-cursor and what passes from one stage to the next. The month is one (`schedule::Month`: each pass a stage, each air
+cursor and what passes from one stage to the next. A job made of other jobs is a sequence (`job::Seq`): a list of
+entries run in order, each a stage of its own or a child job made when the sequence reaches it; its stages done and
+left are counted once there, for every job. The month is one (`schedule::Month`: each pass a stage, each air
 step its own), so is the build of the samples and their reshape after edits (`flow::build::Rebuild`: the mouths, the
 lobes, the cells' offsets, the samples, the cells' curves, the bodies, the ground's state, the booking; a loop over
 the cells in slices; Flow's working memory stays in the job from its first stage to its last, so its lifts and falls
@@ -329,7 +331,7 @@ settling), the reads of the noise, the mouths' lobes; and the wear's steps, the 
 edge are stages.
 `ew`, the tests and the tape run a job straight through (`step`, `World::settle`, `Schedule::place`,
 `terrain::new_island`); the live page's worker runs the shell's jobs (`wasm/src/work/`: a new world, a month, a
-settling, each a list of parts in order, `work::seq`: the core's jobs and the shell's own stages) one stage a call, at
+settling, each a sequence of the core's jobs and the shell's own stages) one stage a call, at
 most one at a time, and listens to the page between stages; no other call reads or changes the world while one is
 under way. The cells' table a new world's job makes, and finds again after a build or a reshape, is a job of its own
 too (`view::TableWork`: the shore's numbers and the dry samples in slices of the samples). The same stages run in the

@@ -3,13 +3,12 @@
 
 use super::ponds::body_levels;
 use crate::flow::{land::solid, range, runoff, Scratch};
-use crate::job::step_part;
 use crate::space::{delta::flood_depth, lobing::Lobing, network::NONE, samples::Samples, terrain::SAMPLE_DEPTH};
 use crate::World;
 
 /// The load piled at the mouths since the last build (what was laid on the samples of the bodies since, `Relief::since`),
 /// laid out as lobes on the samples as last built (`Terrain::lobing`) in three steps: the mouths
-/// (`Piles::of`), the lobes (`Piles::lobes`, a stage at a time) and what they laid (`Piles::lay`). Each body's liquid stands at its level
+/// (`Piles::of`), the lobes (`Piles::lobing`, a job of their own) and what they laid (`Piles::lay`). Each body's liquid stands at its level
 /// now (from what its parts hold), the samples of its liquid its pond's (a lobe stays in its mouth's body); each
 /// mouth's top is its level and the flood's depth over its entry (`delta::flood_depth`), no higher than its pass. The
 /// piles leave the relief, the lobes join it, and what found no room is matter of the entry cell, which its offset
@@ -24,7 +23,7 @@ pub(super) struct Piles {
     level: Vec<f64>,
     /// each mouth: its entry sample, the load piled there, m³, and its top, m
     mouths: Vec<(usize, f64, f64)>,
-    /// the lobes of the mouths (`Terrain::lobing`), from their first stage on
+    /// the lobes of the mouths (`Terrain::lobing`), once laid
     lobing: Option<Lobing>,
 }
 
@@ -46,21 +45,26 @@ impl Piles {
         Piles { body, level, mouths, ..Piles::default() }
     }
 
-    /// The next stage of the lobes of the mouths, where there are any: whether they have stages left.
-    pub(super) fn lobes(&mut self, w: &World, samples: &Samples) -> bool {
-        if self.mouths.is_empty() {
-            return false;
-        }
+    /// The job of the lobes of the mouths on the samples `samples`, where there are any (`Terrain::lobing`).
+    pub(super) fn lobing(&self, w: &World, samples: &Samples) -> Option<Lobing> {
         let lat = (w.cfg.lat_south, w.cfg.lat_north);
         let years = w.cfg.build_years as f64;
-        let (body, level, mouths) = (&self.body, &self.level, &self.mouths);
-        let job = self.lobing.get_or_insert_with(|| w.terrain.lobing(&w.map, lat, samples, (body, level), mouths, years));
-        step_part(job, &mut ())
+        let mouths = (!self.mouths.is_empty()).then_some(&self.mouths)?;
+        Some(w.terrain.lobing(&w.map, lat, samples, (&self.body, &self.level), mouths, years))
     }
 
-    /// The lobes of the mouths, once begun.
-    pub(super) fn lobing(&self) -> Option<&Lobing> {
-        self.lobing.as_ref()
+    /// The stages of the lobes of the mouths, as far as they are known (none before the mouths are found).
+    pub(super) fn stages(&self) -> usize {
+        if self.mouths.is_empty() {
+            0
+        } else {
+            Lobing::stages(self.mouths.len())
+        }
+    }
+
+    /// The lobes of the mouths laid (their job done).
+    pub(super) fn laid_by(&mut self, lobing: Lobing) {
+        self.lobing = Some(lobing);
     }
 
     /// What each lobe laid, on the relief and by cell (`move_out`), where there are mouths.

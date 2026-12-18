@@ -1,19 +1,18 @@
 //! The shell's work in stages (`pcore::job::Job`, handover.md 7.3): long work on the live world is a job, at most one
 //! at a time (`WORK`), which the worker runs one stage a call (`work_step`) and between whose stages it listens to the
 //! page. While one is under way no other export may read or change the world (`with` traps). The jobs: a new world
-//! (`NewWorld`), a month (`Monthly`) and a settling of edits (`Settling`), each its parts in order (`seq`); the answer
-//! of the last that ended waits in `ANSWER` (`work_answer`).
+//! (`NewWorld`), a month (`Monthly`) and a settling of edits (`Settling`), each a sequence of entries
+//! (`pcore::job::Seq`); the answer of the last that ended waits in `ANSWER` (`work_answer`).
 
-pub(crate) mod follow;
+mod follow;
 mod jobs;
-pub(crate) mod seq;
 
+pub(crate) use follow::follow;
 pub(crate) use jobs::{Monthly, NewWorld};
 
 use crate::edit::Settling;
 use crate::{give, Live, LIVE};
 use pcore::job::Job;
-use seq::Seq;
 use serde_json::json;
 use std::cell::RefCell;
 
@@ -29,9 +28,9 @@ pub(crate) const WORKING: &str = r#"{"work":true}"#;
 
 /// A job of the shell.
 pub(crate) enum Work {
-    World(Box<Seq<NewWorld>>),
-    Month(Box<Seq<Monthly>>),
-    Settle(Box<Seq<Settling>>),
+    World(Box<NewWorld>),
+    Month(Box<Monthly>),
+    Settle(Box<Settling>),
 }
 
 impl Work {
@@ -72,24 +71,24 @@ impl Work {
     /// What the job answers once it ended (empty for a new world and a month).
     fn answer(self) -> String {
         match self {
-            Work::Settle(j) => j.job().text,
+            Work::Settle(j) => j.text(),
             Work::World(_) | Work::Month(_) => String::new(),
         }
     }
 }
 
-impl From<Seq<NewWorld>> for Work {
-    fn from(j: Seq<NewWorld>) -> Work {
+impl From<NewWorld> for Work {
+    fn from(j: NewWorld) -> Work {
         Work::World(Box::new(j))
     }
 }
-impl From<Seq<Monthly>> for Work {
-    fn from(j: Seq<Monthly>) -> Work {
+impl From<Monthly> for Work {
+    fn from(j: Monthly) -> Work {
         Work::Month(Box::new(j))
     }
 }
-impl From<Seq<Settling>> for Work {
-    fn from(j: Seq<Settling>) -> Work {
+impl From<Settling> for Work {
+    fn from(j: Settling) -> Work {
         Work::Settle(Box::new(j))
     }
 }

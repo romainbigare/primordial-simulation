@@ -145,7 +145,7 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
     let mut staged = w.clone();
     step(&mut w);
     assert!(pcore::flow::build::due(&staged));
-    stepped(&mut Month::new(&staged), &mut staged);
+    stepped(&mut Month::new(&mut staged), &mut staged);
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a month in stages");
     // Ground raised and a strike: every stage of a settling runs.
     let [x0, y0, x1, y1] = w.map.bounds(i);
@@ -154,7 +154,7 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
     let edits = [Edit { place, act }, Edit { place, act: Act::Strike }];
     assert_eq!(w.edit(&edits), staged.edit(&edits));
     let whole = w.settle();
-    let mut job = Settle::new(&staged);
+    let mut job = Settle::new(&mut staged);
     stepped(&mut job, &mut staged);
     assert!(whole.ground);
     assert_eq!(job.answer(), Some(whole), "the answer of a settling in stages");
@@ -197,7 +197,8 @@ fn the_terrains_jobs_in_stages_are_the_jobs_run_whole() {
     let (whole, mut built) = (fresh(&staged.terrain), fresh(&staged.terrain));
     let (r, years) = (&staged.relief, staged.built_years());
     let found = whole.built(whole.seed, &staged.map, lat, r, years);
-    let mut job = BuiltSamples::new(&built, built.seed, &staged.map, lat, r, years);
+    let seed = built.seed;
+    let mut job = BuiltSamples::new(&mut built, seed, &staged.map, lat, r, years);
     while let Some(stage) = job.stage() {
         let at = job.at();
         job.step(&mut built);

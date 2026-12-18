@@ -106,7 +106,7 @@ impl Job for Founding {
 
     fn stage(&self) -> Option<&'static str> {
         self.stages.get(self.at).map(|f| match f {
-            Found::Soil => "soil",
+            Found::Soil => "soil placed",
             Found::Kind(_) => "cover",
             Found::Takers(_) => "takers",
             Found::Edits(_) => "edits",

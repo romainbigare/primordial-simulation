@@ -11,7 +11,7 @@ use super::fill::{fill, Lobe, Seen};
 use super::grid::Grid;
 use super::hollows::hollows;
 use super::network::NONE;
-use super::wearing::slices;
+use crate::job::slices;
 use crate::job::Job;
 
 /// Mouths whose lobes a stage fills at most: a slice that keeps a stage short in a browser's worker.
@@ -27,12 +27,12 @@ pub struct Lobing {
     order: Vec<usize>,
     behind: Vec<bool>,
     years: f64,
-    part: Option<Part>,
+    part: Option<LobingPart>,
     at: usize,
 }
 
 /// Where the lobes stand.
-enum Part {
+enum LobingPart {
     /// how open the open low ground is to the waves to find, with the level of its liquid, m, and its bodies
     Exposures(Vec<bool>, (Vec<f64>, Vec<u32>)),
     /// the way out from the coast to find
@@ -69,12 +69,12 @@ impl Lobing {
         let mut placed: Vec<(usize, Mouth)> = mouths.into_iter().enumerate().collect();
         placed.sort_by(|(_, a), (_, b)| b.load.total_cmp(&a.load).then(a.entry.cmp(&b.entry)));
         let (order, mouths) = placed.into_iter().unzip();
-        let part = Some(Part::Exposures(open, (level, body)));
+        let part = Some(LobingPart::Exposures(open, (level, body)));
         Lobing { g: g.clone(), h, loose, mouths, order, behind, years, part, at: 0 }
     }
 
     /// The stages of the lobes of `mouths` mouths: the exposures, the way out, the lobes' slices and the hollows.
-    pub(super) fn stages(mouths: usize) -> usize {
+    pub(crate) fn stages(mouths: usize) -> usize {
         3 + slices(mouths, MOUTH_SLICE)
     }
 
@@ -82,7 +82,7 @@ impl Lobing {
     /// is done.
     pub(super) fn end(self) -> ((Vec<f64>, Vec<f64>), Laid) {
         match self.part {
-            Some(Part::Done(laid)) => ((self.h, self.loose), laid),
+            Some(LobingPart::Done(laid)) => ((self.h, self.loose), laid),
             _ => panic!("the lobes are laid only when their job is done"),
         }
     }
@@ -91,7 +91,7 @@ impl Lobing {
     /// room for, m³. Panics before the job is done.
     pub fn parts(&self) -> (&[(usize, f64, u32)], f64) {
         match self.part.as_ref() {
-            Some(Part::Done(laid)) => (&laid.parts, laid.unlaid),
+            Some(LobingPart::Done(laid)) => (&laid.parts, laid.unlaid),
             _ => panic!("the lobes are laid only when their job is done"),
         }
     }
@@ -139,38 +139,38 @@ impl Job for Lobing {
 
     fn stage(&self) -> Option<&'static str> {
         Some(match self.part.as_ref()? {
-            Part::Exposures(..) => "exposures",
-            Part::Seaward(..) => "seaward",
-            Part::Fill(_) => "lobes",
-            Part::Hollows(_) => "hollows",
-            Part::Done(_) => return None,
+            LobingPart::Exposures(..) => "exposures",
+            LobingPart::Seaward(..) => "seaward",
+            LobingPart::Fill(_) => "lobes",
+            LobingPart::Hollows(_) => "hollows",
+            LobingPart::Done(_) => return None,
         })
     }
 
     fn step(&mut self, _: &mut ()) {
         let (part, g, n) = (self.part.take().expect("the lobes' part"), &self.g, self.g.n());
-        let done = matches!(part, Part::Done(_));
+        let done = matches!(part, LobingPart::Done(_));
         self.part = Some(match part {
-            Part::Exposures(open, liquid) => {
+            LobingPart::Exposures(open, liquid) => {
                 let exposed = exposures(g, &open);
-                Part::Seaward((open, exposed), liquid)
+                LobingPart::Seaward((open, exposed), liquid)
             }
-            Part::Seaward(open, liquid) => {
+            LobingPart::Seaward(open, liquid) => {
                 let liquid = Liquid::new(g, open, liquid);
                 let (built, seen) = (self.h.clone(), (Seen::new(n), Seen::new(n)));
                 let lobes = Vec::with_capacity(self.mouths.len());
-                Part::Fill(Box::new(Filling { liquid, built, seen, shut_by: vec![NONE; n], lobes }))
+                LobingPart::Fill(Box::new(Filling { liquid, built, seen, shut_by: vec![NONE; n], lobes }))
             }
-            Part::Fill(mut f) => {
+            LobingPart::Fill(mut f) => {
                 self.fill(&mut f);
                 if f.lobes.len() == self.mouths.len() {
-                    Part::Hollows(f)
+                    LobingPart::Hollows(f)
                 } else {
-                    Part::Fill(f)
+                    LobingPart::Fill(f)
                 }
             }
-            Part::Hollows(f) => Part::Done(self.laid(*f)),
-            done @ Part::Done(_) => done,
+            LobingPart::Hollows(f) => LobingPart::Done(self.laid(*f)),
+            done @ LobingPart::Done(_) => done,
         });
         self.at += usize::from(!done);
     }
@@ -182,11 +182,11 @@ impl Job for Lobing {
     fn of(&self) -> usize {
         self.at
             + match self.part.as_ref().expect("the lobes' part") {
-                Part::Exposures(..) => Self::stages(self.mouths.len()),
-                Part::Seaward(..) => Self::stages(self.mouths.len()) - 1,
-                Part::Fill(f) => slices(self.mouths.len() - f.lobes.len(), MOUTH_SLICE) + 1,
-                Part::Hollows(_) => 1,
-                Part::Done(_) => 0,
+                LobingPart::Exposures(..) => Self::stages(self.mouths.len()),
+                LobingPart::Seaward(..) => Self::stages(self.mouths.len()) - 1,
+                LobingPart::Fill(f) => slices(self.mouths.len() - f.lobes.len(), MOUTH_SLICE) + 1,
+                LobingPart::Hollows(_) => 1,
+                LobingPart::Done(_) => 0,
             }
     }
 }

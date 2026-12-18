@@ -6,19 +6,20 @@
 //! out as lobes (`lay`): the only matter a build moves. What a cell's parts of the bodies held follows each part's pond
 //! (`held`), and the state of the ground nodes is found again; the places of the ponds' list no pond holds are dropped
 //! there where they are too many (`Samples::compact_keys`). After edits shaped the ground the same is done at once,
-//! without the lobes and keeping every number (`reshape`). Each is a job of its steps (`Rebuild`).
+//! without the lobes and keeping every number (`reshape`). Each is a job of its stages (`Rebuild`).
 
 mod lay;
 mod ponds;
 
 use super::{bodies::Bodies, close, curve, ground_now, open, scratch::Holding, Scratch};
-use crate::job::{counted, stages_of, step_part, Job};
+use crate::job::{nothing, Entry, Job, Seq};
 use crate::space::samples::{BuiltSamples, Samples};
+use crate::space::terrain::Terrain;
 use crate::World;
 use std::sync::Arc;
 
-/// Cells a stage that works cell by cell takes at most (`Step::Offsets`, `Step::Curves`): a slice of a rebuild's work
-/// that keeps a stage short in a browser's worker.
+/// Cells a stage that works cell by cell takes at most ("offsets", "curves"): a slice of a rebuild's work that keeps a
+/// stage short in a browser's worker.
 const SLICE_CELLS: usize = 256;
 
 /// Is a build of the samples due at the world's time now: a year's start, every `Config::build_years` years (none at the
@@ -40,72 +41,24 @@ pub fn reshape(w: &mut World) {
     Rebuild::reshape(w).run(w);
 }
 
-/// A step of a rebuild of the samples (`Rebuild`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Step {
-    /// Flow's working memory taken out of the world, and the mouths of the load piled since the last build
-    /// (`lay::Piles::of`)
-    Mouths,
-    /// the lobes the mouths lay, a stage each of their job (`lay::Piles::lobes`)
-    Lobes,
-    /// what the lobes laid, on the relief and by cell (`lay::Piles::lay`), and the ponds' list compacted
-    Laid,
-    /// the offsets over the samples the lobes join (`lay::offsets`) of the cells from this one on, `SLICE_CELLS` of them
-    /// at most
-    Offsets(usize),
-    /// Flow's working memory taken out of the world, and the slow-changing ground's caches found again
-    /// (`scratch::refresh`: the bed an edit moved)
-    SlowGround,
-    /// the version of the relief moves (`Relief::version`), then its samples are built, a stage each of their job
-    /// (`World::samples_job`, which keeps them for `World::terrain_samples`)
-    Samples,
-    /// the curves of the cells from this one on, `SLICE_CELLS` of them at most (`curve::update`)
-    Curves(usize),
-    /// the bodies, the pond each pond came from (`ponds::came_from`) and what each cell's parts hold
-    /// (`ponds::held_by_pond`)
-    Bodies,
-    /// the state of the ground nodes (`ground_now`)
-    Ground,
-    /// the discharge carried onto the new ways (`ponds::reroute`), and the lifts the new samples make paid by the outside
-    Reroute,
-    /// the lifts and falls booked and Flow's working memory back in the world, then the ground the cells' plants root in
-    /// and the way they face (`after`)
-    Book,
-}
+/// A rebuild of the samples as a job (`job::Seq`): a build (`Rebuild::build`) or a reshape (`Rebuild::reshape`), its
+/// stages in order: Flow's working memory taken out of the world ("mouths", "slow ground"), and for a build the lobes of
+/// the mouths (a job of their own, `lobing::Lobing`), what they laid ("lobes laid") and the cells' offsets in slices
+/// ("offsets"); then the samples of the relief's new version (`BuiltSamples`, a job of its own on the world's terrain),
+/// the cells' curves in slices ("curves"), the bodies ("bodies"), the state of the ground nodes ("ground state"), for a
+/// reshape the discharge carried onto the new ways ("reroute"), and the booking ("book"). Flow's working memory is out of
+/// the world from its first stage to its last, as `flow::with` holds it over its work (`open`, `close`), so the lifts and
+/// falls of the whole rebuild are booked once, at its end; what passes from one stage to the next stays in the job
+/// (`Between`).
+pub struct Rebuild(Seq<Between, World>);
 
-impl Step {
-    fn name(self) -> &'static str {
-        match self {
-            Step::Mouths => "mouths",
-            Step::Lobes => "lobes",
-            Step::Laid => "laid",
-            Step::Offsets(_) => "offsets",
-            Step::SlowGround => "slow ground",
-            Step::Samples => "samples",
-            Step::Curves(_) => "curves",
-            Step::Bodies => "bodies",
-            Step::Ground => "ground",
-            Step::Reroute => "reroute",
-            Step::Book => "book",
-        }
-    }
-}
+crate::sequence_job!(Rebuild, World);
 
-/// A rebuild of the samples as a job (`job::Job`): a build (`Rebuild::build`) or a reshape (`Rebuild::reshape`), its
-/// steps in order (`Step`). Flow's working memory is out of the world from its first step to its last, as `flow::with`
-/// holds it over its work (`open`, `close`), so the lifts and falls of the whole rebuild are booked once, at its end;
-/// what passes from one step to the next stays in the job (`Carried`).
-pub struct Rebuild {
-    steps: Vec<Step>,
-    at: usize,
+/// What passes from one stage of a rebuild to the next.
+#[derive(Default)]
+struct Between {
     /// Flow's working memory while the job is under way
     flow: Option<Scratch>,
-    carried: Carried,
-}
-
-/// What passes from one step of a rebuild to the next.
-#[derive(Default)]
-struct Carried {
     /// the samples before the rebuild
     old: Option<Arc<Samples>>,
     /// the load piled at the mouths, and its lobes (a build's)
@@ -114,18 +67,59 @@ struct Carried {
     was: (Vec<Vec<u32>>, Vec<Holding>),
     /// the pond of the samples before each new pond came from (`ponds::came_from`)
     from: Vec<u32>,
-    /// the build of the new version's samples (`Step::Samples`), from its first stage on
-    samples: Option<BuiltSamples>,
 }
 
-/// What a step that reads Flow's working memory finds before the first step took it out of the world.
-const NOT_OPEN: &str = "a rebuild's first step opens Flow";
+/// What a stage that reads Flow's working memory finds before the first stage took it out of the world.
+const NOT_OPEN: &str = "a rebuild's first stage opens Flow";
+
+/// What a stage that reads the samples before the rebuild finds before the first stage kept them.
+const NOT_KEPT: &str = "a rebuild's first stage keeps the samples before";
+
+/// A stage of a rebuild that works on the world `w`, Flow's working memory `s` and the samples before `old`.
+fn stage(name: &'static str, run: impl FnOnce(&mut Between, &mut World, &mut Scratch, &Samples) + 'static) -> Entry<Between, World> {
+    Entry::stage(name, move |b: &mut Between, w: &mut World| {
+        let (mut s, old) = (b.flow.take().expect(NOT_OPEN), b.old.clone().expect(NOT_KEPT));
+        run(b, w, &mut s, &old);
+        b.flow = Some(s);
+    })
+}
+
+/// The terrain of world `w`, which the samples' job works on.
+fn terrain<'a>(_: &'a mut Between, w: &'a mut World) -> &'a mut Terrain {
+    &mut w.terrain
+}
 
 impl Rebuild {
     /// The build of world `w`'s samples (the module's doc).
-    pub fn build(w: &World) -> Rebuild {
-        let offsets = slices(w).map(Step::Offsets);
-        Rebuild::of(w, [Step::Mouths, Step::Lobes, Step::Laid].into_iter().chain(offsets), [])
+    pub fn build(w: &mut World) -> Rebuild {
+        let mut first = vec![
+            Entry::stage("mouths", |b: &mut Between, w: &mut World| {
+                let s = b.flow.insert(open(w, true));
+                let old = w.terrain_samples();
+                b.piles = lay::Piles::of(w, s, &old);
+                b.old = Some(old);
+            }),
+            Entry::later(
+                |b: &mut Between, w: &mut World| b.piles.lobing(w, b.old.as_ref().expect(NOT_KEPT)),
+                |b| b.piles.stages(),
+                nothing,
+                |b, lobing, _| b.piles.laid_by(lobing),
+            ),
+            stage("lobes laid", |b, w, s, old| {
+                b.piles.lay(w, s, old);
+                w.relief.built = w.relief.laid.clone();
+                w.relief.builds += 1;
+                w.relief.ponds = old.compact_keys(&w.relief.ponds);
+            }),
+        ];
+        first.extend(slices(w).map(|cells| {
+            Entry::stage("offsets", move |_, w: &mut World| {
+                w.relief.offset.resize(w.mesh.cells().n(), 0.0);
+                let offsets = lay::offsets(w, cells.clone());
+                w.relief.offset[cells].copy_from_slice(&offsets);
+            })
+        }));
+        Rebuild::of(w, first, [])
     }
 
     /// The samples built anew after edits shaped the relief: as a build, but no lobes are laid, no build of the years is
@@ -136,152 +130,64 @@ impl Rebuild {
     /// of the cells (where in a cell it lies) is the edits' work: the outside node pays it, not the cells' heat
     /// (`book_by`), so the outside pays all an edit changes of the potential energy (`World::cross` paid for its matter
     /// as the cells stood before).
-    pub fn reshape(w: &World) -> Rebuild {
-        Rebuild::of(w, [Step::SlowGround], [Step::Reroute])
+    pub fn reshape(w: &mut World) -> Rebuild {
+        let first = Entry::stage("slow ground", |b: &mut Between, w: &mut World| {
+            let n = w.mesh.cells().n();
+            if w.relief.offset.len() != n {
+                w.relief.offset = lay::offsets(w, 0..n);
+            }
+            let s = b.flow.insert(open(w, true));
+            super::scratch::refresh(w, s);
+            b.old = Some(w.terrain_samples());
+        });
+        let reroute = stage("reroute", |b, w, s, old| {
+            let full = ponds::spilling(w, s);
+            ponds::reroute(w, (old, &w.terrain_samples()), (&b.from, &full));
+            super::book_by(w, s, Some(crate::store::Boundary::Outside));
+        });
+        Rebuild::of(w, vec![first], [reroute])
     }
 
-    /// The stages done and of the whole rebuild, the lobes' and the samples' counted by their own once begun
-    /// (`job::counted`).
-    fn counted(&self) -> [usize; 2] {
-        let passed = |step: Step| self.steps[..self.at].contains(&step);
-        let lobes = self.carried.piles.lobing().map(|job| (stages_of(job), passed(Step::Lobes)));
-        let samples = self.carried.samples.as_ref().map(|job| (stages_of(job), passed(Step::Samples)));
-        counted(self.steps.len(), self.at, lobes.into_iter().chain(samples))
-    }
-
-    /// The steps `first`, then those of every rebuild, then `last`, then the booking.
-    fn of(w: &World, first: impl IntoIterator<Item = Step>, last: impl IntoIterator<Item = Step>) -> Rebuild {
-        let mut steps: Vec<Step> = first.into_iter().collect();
-        steps.push(Step::Samples);
-        steps.extend(slices(w).map(Step::Curves));
-        steps.extend([Step::Bodies, Step::Ground]);
-        steps.extend(last);
-        steps.push(Step::Book);
-        Rebuild { steps, at: 0, flow: None, carried: Carried::default() }
+    /// The stages `first`, then those of every rebuild, then `last`, then the booking.
+    fn of(w: &mut World, mut entries: Vec<Entry<Between, World>>, last: impl IntoIterator<Item = Entry<Between, World>>) -> Rebuild {
+        let samples = BuiltSamples::stages(&w.map, (w.cfg.lat_south, w.cfg.lat_north));
+        entries.push(Entry::later(|b: &mut Between, w: &mut World| Some(b.version(w)), move |_| samples, terrain, |_, _, _| {}));
+        entries.extend(slices(w).map(|cells| stage("curves", move |_, w, s, old| curve::update(w, s, old, cells))));
+        entries.push(stage("bodies", |b, w, s, old| {
+            s.bodies = Bodies::of(w, &s.curves);
+            let new = w.terrain_samples();
+            w.relief.ponds = new.pond_keys(&w.relief.ponds);
+            b.from = ponds::came_from(old, &new);
+            let (was, held) = std::mem::take(&mut b.was);
+            s.state.held = ponds::held_by_pond(s, &b.from, (&was, held));
+        }));
+        entries.push(stage("ground state", |_, w, s, _| ground_now(w, s, true)));
+        entries.extend(last);
+        entries.push(Entry::stage("book", |b: &mut Between, w: &mut World| {
+            close(w, b.flow.take().expect(NOT_OPEN));
+            after(w);
+        }));
+        Rebuild(Seq::new(Between::default(), entries, w))
     }
 }
 
-impl Job for Rebuild {
-    type On = World;
-
-    fn stage(&self) -> Option<&'static str> {
-        let step = self.steps.get(self.at)?;
-        Some(match (step, self.carried.piles.lobing(), &self.carried.samples) {
-            (Step::Lobes, Some(job), _) => job.stage().unwrap_or("lobes"),
-            (Step::Samples, _, Some(job)) => job.stage().unwrap_or("samples"),
-            _ => step.name(),
-        })
-    }
-
-    fn step(&mut self, w: &mut World) {
-        let Some(&step) = self.steps.get(self.at) else { return };
-        self.at += 1;
-        match step {
-            Step::Mouths => {
-                let s = self.flow.insert(open(w, true));
-                let old = w.terrain_samples();
-                self.carried.piles = lay::Piles::of(w, s, &old);
-                self.carried.old = Some(old);
-            }
-            Step::SlowGround => {
-                let n = w.mesh.cells().n();
-                if w.relief.offset.len() != n {
-                    w.relief.offset = lay::offsets(w, 0..n);
-                }
-                let s = self.flow.insert(open(w, true));
-                super::scratch::refresh(w, s);
-                self.carried.old = Some(w.terrain_samples());
-            }
-            Step::Lobes => {
-                let old = self.carried.old.clone().expect("the samples before");
-                // (The step stays the next one until the lobes' job is done.)
-                if self.carried.piles.lobes(w, &old) {
-                    self.at -= 1;
-                }
-            }
-            Step::Samples => {
-                let s = self.flow.as_mut().expect(NOT_OPEN);
-                if self.carried.samples.is_none() {
-                    self.carried.samples = Some(self.carried.version(w, s));
-                }
-                let job = self.carried.samples.as_mut().expect("the samples' job");
-                // (The step stays the next one until the samples' job is done.)
-                if step_part(job, &mut w.terrain) {
-                    self.at -= 1;
-                }
-            }
-            Step::Book => {
-                close(w, self.flow.take().expect(NOT_OPEN));
-                after(w);
-            }
-            step => self.carried.run(w, self.flow.as_mut().expect(NOT_OPEN), step),
-        }
-    }
-
-    fn at(&self) -> usize {
-        self.counted()[0]
-    }
-
-    fn of(&self) -> usize {
-        self.counted()[1]
-    }
-}
-
-impl Carried {
-    /// The relief's version moved on `w` and the ponds each cell's parts held kept from Flow's working memory `s`: the
-    /// job that builds the new version's samples (`World::samples_job`).
-    fn version(&mut self, w: &mut World, s: &mut Scratch) -> BuiltSamples {
+impl Between {
+    /// The relief's version moved on `w` and the ponds each cell's parts held kept from Flow's working memory: the job
+    /// that builds the new version's samples (`World::samples_job`).
+    fn version(&mut self, w: &mut World) -> BuiltSamples {
+        let s = self.flow.as_mut().expect(NOT_OPEN);
         w.relief.version += 1;
         w.relief.due = false;
         let ponds = s.curves.iter().map(|c| c.ponds().iter().map(|p| p.pond).collect()).collect();
         self.was = (ponds, std::mem::take(&mut s.state.held));
         w.samples_job()
     }
-
-    /// Run the step `step` between the first and the last (`Step`) on `w` and Flow's working memory `s`.
-    fn run(&mut self, w: &mut World, s: &mut Scratch, step: Step) {
-        let old = self.old.clone().expect("the samples before");
-        match step {
-            Step::Laid => {
-                self.piles.lay(w, s, &old);
-                w.relief.built = w.relief.laid.clone();
-                w.relief.builds += 1;
-                w.relief.ponds = old.compact_keys(&w.relief.ponds);
-            }
-            Step::Offsets(first) => {
-                let cells = slice(w, first);
-                w.relief.offset.resize(w.mesh.cells().n(), 0.0);
-                let offsets = lay::offsets(w, cells.clone());
-                w.relief.offset[cells].copy_from_slice(&offsets);
-            }
-            Step::Curves(first) => curve::update(w, s, &old, slice(w, first)),
-            Step::Bodies => {
-                s.bodies = Bodies::of(w, &s.curves);
-                let new = w.terrain_samples();
-                w.relief.ponds = new.pond_keys(&w.relief.ponds);
-                self.from = ponds::came_from(&old, &new);
-                let (was, held) = std::mem::take(&mut self.was);
-                s.state.held = ponds::held_by_pond(s, &self.from, (&was, held));
-            }
-            Step::Ground => ground_now(w, s, true),
-            Step::Reroute => {
-                let full = ponds::spilling(w, s);
-                ponds::reroute(w, (&old, &w.terrain_samples()), (&self.from, &full));
-                super::book_by(w, s, Some(crate::store::Boundary::Outside));
-            }
-            Step::Mouths | Step::Lobes | Step::SlowGround | Step::Samples | Step::Book => unreachable!("these steps run in `step`"),
-        }
-    }
 }
 
-/// The first cell of each slice of world `w`'s cells (`SLICE_CELLS`).
-fn slices(w: &World) -> impl Iterator<Item = usize> {
-    (0..w.mesh.cells().n()).step_by(SLICE_CELLS)
-}
-
-/// The cells of the slice from cell `first` on.
-fn slice(w: &World, first: usize) -> std::ops::Range<usize> {
-    first..(first + SLICE_CELLS).min(w.mesh.cells().n())
+/// The cells of each slice of world `w`'s cells (`SLICE_CELLS`).
+fn slices(w: &World) -> impl Iterator<Item = std::ops::Range<usize>> {
+    let n = w.mesh.cells().n();
+    (0..n).step_by(SLICE_CELLS).map(move |first| first..(first + SLICE_CELLS).min(n))
 }
 
 /// The ground the cells' plants root in and the way they face, from the samples as built.

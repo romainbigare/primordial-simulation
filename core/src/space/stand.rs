@@ -73,7 +73,7 @@ fn catchments(g: &Grid, h: &[f64], f: &Flood, open: &[bool]) -> Catchments {
 
 /// What the high stand's catchments gave their mouths (`high_take`): the mouths, the samples of the catchments that lie
 /// lower than the highest mouth's top, and the load they took, m³.
-pub(super) struct Taken {
+pub(super) struct HighTake {
     mouths: Vec<Mouth>,
     behind: Vec<bool>,
     taken: f64,
@@ -82,7 +82,7 @@ pub(super) struct Taken {
 /// The high stand's take on grid `g` of heights `h` (the module's doc) under the channel law `channel`, the wear's last
 /// stage having lowered each sample at `lowers`, m a year, over the flood `f` of `h` from all its open low ground `open`
 /// (under `STAND_M`, `drain::open_low`): lowers each catchment by its load where it lowered fastest, and books what the
-/// yield law asked and what the mouths got in `books`. Returns the mouths' loads (`Taken`); none on ground with no
+/// yield law asked and what the mouths got in `books`. Returns the mouths' loads (`HighTake`); none on ground with no
 /// land, which has no catchment and no mouth: it lays nothing and takes nothing.
 pub(super) fn high_take(
     g: &Grid,
@@ -90,7 +90,7 @@ pub(super) fn high_take(
     (lowers, channel): (&[f64], [f64; 2]),
     (open, f): (&[bool], &Flood),
     books: &mut Books,
-) -> Option<Taken> {
+) -> Option<HighTake> {
     let n = g.n();
     if !open.contains(&false) {
         books.yields = 0.0;
@@ -119,13 +119,13 @@ pub(super) fn high_take(
             Mouth { entry, load: given[k], top: mouth_top(k), heading: heading(g, |j| c.up[j], (k, entry)) }
         })
         .collect();
-    Some(Taken { mouths, behind, taken: given.iter().sum() })
+    Some(HighTake { mouths, behind, taken: given.iter().sum() })
 }
 
 /// The high stand's lobes on grid `g` of heights `h` and loose ground `loose`, m (`lobing::Lobing`): the load the
 /// catchments gave their mouths (`high_take`) builds the lobes at the mouths into the open low ground `open`, its liquid
 /// at `STAND_M` in each of its bodies (`hollows::parts`), over the stand. Returns the load taken, m³, and the job.
-pub(super) fn high_lobing(g: &Grid, (h, loose): (Vec<f64>, Vec<f64>), open: Vec<bool>, t: Taken) -> (f64, Lobing) {
+pub(super) fn high_lobing(g: &Grid, (h, loose): (Vec<f64>, Vec<f64>), open: Vec<bool>, t: HighTake) -> (f64, Lobing) {
     let body = super::hollows::parts(g, &open).0;
     let level = vec![STAND_M; g.n()];
     (t.taken, Lobing::new(g, (h, loose), (open, level, body), (t.mouths, t.behind), HIGH_STAND_YEARS))

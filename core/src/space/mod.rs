@@ -30,6 +30,7 @@ mod strata;
 pub mod terrain;
 pub mod tree;
 pub mod wear;
+mod wear_grids;
 mod wearing;
 
 pub use mantle::REST;

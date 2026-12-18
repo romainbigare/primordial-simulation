@@ -150,7 +150,7 @@ pub(super) fn shallow(h: &[f64], f: &Flood, members: &[u32]) -> bool {
 /// toward the height its pass has now (`fill`), and what it cannot hold runs on over the pass. What reaches the open
 /// low ground is added to `offshore` there, m³ (`space::shelf`). It runs a slice of the flood's order at a time
 /// (`take`): the basins of `was`, the load of each sample and that of each basin, and how many samples it has passed.
-pub(super) struct Settling {
+pub(super) struct LoadSettling {
     of: Vec<u32>,
     basins: Vec<Vec<u32>>,
     load: Vec<f64>,
@@ -158,14 +158,19 @@ pub(super) struct Settling {
     at: usize,
 }
 
-impl Settling {
+impl LoadSettling {
     /// The load of the step on grid `g` from the heights `was` to the heights `h` cut along the flood `f` (the type's
     /// doc), none passed yet.
-    pub(super) fn new(g: &Grid, h: &[f64], f: &Flood, was: &[f64], (up, open): (&[f64], &[bool]), dt: f64) -> Settling {
+    pub(super) fn new(g: &Grid, h: &[f64], f: &Flood, was: &[f64], (up, open): (&[f64], &[bool]), dt: f64) -> LoadSettling {
         let (of, basins) = basins(g, was, f);
         let load = (0..g.n()).map(|k| if open[k] { 0.0 } else { (was[k] + up[k] * dt - h[k]).max(0.0) * g.area(k) }).collect();
         let into = vec![0.0; basins.len()];
-        Settling { of, basins, load, into, at: 0 }
+        LoadSettling { of, basins, load, into, at: 0 }
+    }
+
+    /// The samples of the flood `f`'s order left to pass.
+    pub(super) fn left(&self, f: &Flood) -> usize {
+        f.order.len() - self.at
     }
 
     /// Pass the next `most` samples of the flood `f`'s order, from the last reached, settling their load on the heights

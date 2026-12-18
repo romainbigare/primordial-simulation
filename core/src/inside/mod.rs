@@ -54,9 +54,9 @@ impl World {
     /// The job that finds the terrain's samples of the world's relief as it stands (`space::samples::BuiltSamples`,
     /// `terrain_samples`): run on the world's terrain (`Job::step(&mut world.terrain)`), it keeps them there, so
     /// `terrain_samples` then finds them; none left to find where they are kept.
-    pub fn samples_job(&self) -> crate::space::samples::BuiltSamples {
-        let lat = (self.cfg.lat_south, self.cfg.lat_north);
-        crate::space::samples::BuiltSamples::new(&self.terrain, self.terrain.seed, &self.map, lat, &self.relief, self.built_years())
+    pub fn samples_job(&mut self) -> crate::space::samples::BuiltSamples {
+        let (lat, years, seed) = ((self.cfg.lat_south, self.cfg.lat_north), self.built_years(), self.terrain.seed);
+        crate::space::samples::BuiltSamples::new(&mut self.terrain, seed, &self.map, lat, &self.relief, years)
     }
     /// The years since the start at the last build of the samples (`Relief::builds`, every `Config::build_years`).
     pub fn built_years(&self) -> f64 {

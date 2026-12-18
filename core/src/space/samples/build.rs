@@ -4,6 +4,7 @@ use super::built::BuiltSamples;
 use super::found::Ground;
 use super::jobs::SeedSamples;
 use super::{sample_index, Samples};
+use crate::job::Job;
 use crate::space::delta::Mouth;
 use crate::space::drain::draws;
 use crate::space::fill::heading;
@@ -31,6 +32,24 @@ pub(in crate::space) struct Kept(
     Mutex<Option<Arc<Lift>>>,
     Mutex<Option<(u64, Arc<Vec<f64>>)>>,
 );
+
+impl Kept {
+    /// Keep what `other` keeps, where it keeps some (what a job found on a copy of the terrain, `Terrain::samples`).
+    fn join(&self, other: Kept) {
+        let Kept(seed, built, lift, draws) = other;
+        put(&self.0, seed);
+        put(&self.1, built);
+        put(&self.2, lift);
+        put(&self.3, draws);
+    }
+}
+
+/// Keep in `at` what `from` keeps, where it keeps some.
+fn put<T>(at: &Mutex<Option<T>>, from: Mutex<Option<T>>) {
+    if let Some(x) = from.into_inner().expect("the kept samples") {
+        *at.lock().expect("the kept samples") = Some(x);
+    }
+}
 
 impl Clone for Kept {
     fn clone(&self) -> Kept {
@@ -84,9 +103,16 @@ impl Terrain {
         *self.kept.0.lock().expect("the kept samples") = Some(Arc::new(s));
     }
 
-    /// The worn samples of `map` for `seed` (its rows between latitudes `lat`, `SeedSamples`), found once and kept.
+    /// The worn samples of `map` for `seed` (its rows between latitudes `lat`, `SeedSamples`, run on a copy of the
+    /// terrain), found once and kept.
     pub fn samples(&self, seed: u64, map: &Square, lat: (f64, f64)) -> Arc<Samples> {
-        self.kept_seed(seed).unwrap_or_else(|| SeedSamples::new(seed, map, lat).finish(self))
+        self.kept_seed(seed).unwrap_or_else(|| {
+            let mut t = self.clone();
+            let mut job = SeedSamples::new(seed, map, lat, &mut t);
+            job.run(&mut t);
+            self.kept.join(t.kept);
+            job.samples()
+        })
     }
 
     /// The samples of `map` for `seed` (its rows between latitudes `lat`) as built from the relief `r` laid over
@@ -94,7 +120,13 @@ impl Terrain {
     /// the seed's where there was no build.
     pub fn built(&self, seed: u64, map: &Square, lat: (f64, f64), r: &Relief, years: f64) -> Arc<Samples> {
         let ready = if r.version == 0 || r.offset.is_empty() { self.kept_seed(seed) } else { self.kept_built(seed, r.version) };
-        ready.unwrap_or_else(|| BuiltSamples::new(self, seed, map, lat, r, years).finish(self))
+        ready.unwrap_or_else(|| {
+            let mut t = self.clone();
+            let mut job = BuiltSamples::new(&mut t, seed, map, lat, r, years);
+            job.run(&mut t);
+            self.kept.join(t.kept);
+            job.samples()
+        })
     }
 
     /// The seed's samples for `seed`, where kept.
