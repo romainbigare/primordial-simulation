@@ -1,6 +1,7 @@
 //! The live viewer's shell: a world that the page makes and steps, and the ground it draws, as plain `extern "C"`
 //! exports (no wasm-bindgen). The page calls these from two Web Workers, each with its own instance, and reads the
-//! results from the instance's memory. One steps the world: `meta` is JSON in the form of a tape's header, `frame` is
+//! results from the instance's memory. One steps the world, its long work (a new world, a month, a settling) as jobs it
+//! runs one stage a call (`work`): `meta` is JSON in the form of a tape's header, `frame` is
 //! the bytes of one tape frame and `table` the cells' table made with it (`view::Table`), `discharge` what runs through
 //! each of the terrain's samples when it changed enough to show, `things` the list of what lies in the cells of a
 //! window (`view::things`), `takers` the takers of every cell (`view::herds`). The other makes
@@ -19,6 +20,7 @@ mod frames;
 mod ground;
 mod shown;
 mod tool;
+mod work;
 mod world;
 use edit::Stroke;
 
@@ -146,9 +148,16 @@ thread_local! {
 /// page's save).
 type Saved = (World, (Schedule, tape::Kept));
 
-/// Run `f` on the live world; panics if `new_world` has not been called.
+/// Run `f` on the live world; panics if `new_world` has not made one, or while a job is under way (`held`).
 fn with<T>(f: impl FnOnce(&mut Live) -> T) -> T {
-    LIVE.with(|c| f(c.borrow_mut().as_mut().expect("no world: call new_world first")))
+    held(|live| f(live.as_mut().expect("no world: call new_world first")))
+}
+
+/// Run `f` on what holds the live world (none before one is made); panics while a job is under way (`work`: the worker
+/// runs no other call on the world till it ends). The one way to the world but the job's own (`work::work_step`).
+fn held<T>(f: impl FnOnce(&mut Option<Live>) -> T) -> T {
+    assert!(!work::busy(), "a job is in progress");
+    LIVE.with(|c| f(&mut c.borrow_mut()))
 }
 
 /// What the shell hands the page: bytes, or numbers of 16 or 32 bits (floats or words), handed as they lie in memory: little-endian, as

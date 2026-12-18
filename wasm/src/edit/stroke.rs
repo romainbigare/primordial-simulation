@@ -7,7 +7,7 @@ use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::space::tree::Leaf;
 use pcore::World;
 
-/// A stroke of the brush under way: where it plants, and the starting kind (planted when it ends, `Live::settle`); where
+/// A stroke of the brush under way: where it plants, and the starting kind (planted when it ends, `Ending`); where
 /// it rains and how much, m at each paint's centre (fallen when it ends, `Live::rain`); where
 /// the blankets of its meteors' ejecta and their blasts (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
 /// began, whether one of its edits was made (then that world is the one an undo puts back), and the samples its paints
@@ -24,7 +24,7 @@ pub(crate) struct Stroke {
     pub(super) moved: Area,
 }
 
-/// What ending a stroke did (`Live::settle`): what settling did; of its planting, why it placed nothing ("" where it
+/// What ending a stroke did (`Ending`): what settling did; of its planting, why it placed nothing ("" where it
 /// placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
 /// roots held last month, by area (`CellRan::roots`; none where no month ran there since the world was opened);
 /// of its rain, why none fell (`Live::rain`: "" where some fell, or there was none); whether the stroke can be undone;
@@ -48,40 +48,99 @@ pub(super) struct Planted {
     pub(super) roots: Option<f64>,
 }
 
-impl Live {
-    /// End the stroke under way: its planting made (`plant`), the world's edits settled (`World::settle`); the world
-    /// before it kept for an undo where it changed the world, else dropped. Returns what it did (`Ended`).
-    pub(crate) fn settle(&mut self) -> Ended {
-        self.changing();
-        let mut p = Planted { made: false, why: String::new(), area: 0.0, roots: None };
-        let (mut changed, mut unrained) = (false, String::new());
-        if let Some(mut st) = self.stroke.take() {
-            if !st.planting.is_empty() {
-                p = self.plant(&st.planting, st.row);
-                st.changed |= p.made;
-            }
-            if !st.raining.is_empty() {
-                let fell = self.rain(&st.raining);
-                st.changed |= fell;
-                unrained = String::from(if fell { "" } else { "NoLand" });
-            }
-            if !st.blasted.is_empty() {
-                st.changed |= self.wreck(&st.buried, &st.blasted);
-            }
-            if st.changed {
-                self.before = Some((st.before, st.moved));
-            }
-            changed = st.changed;
-        }
-        let done = self.world.settle();
-        let filled = match (&self.before, changed && done.ground) {
-            (Some((before, _)), true) => filled(before, &self.world),
-            _ => 0.0,
-        };
-        self.follow();
-        Ended { done, unplanted: p.why, unrained, planted: p.area, roots: p.roots, undo: changed, filled }
+/// What the end of a stroke makes before its edits settle, each a stage (`Ending`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Ends {
+    /// its planting (`Live::plant`)
+    Plant,
+    /// its rain (`Live::rain`)
+    Rain,
+    /// its wreck of the plants under its meteors' blankets and blasts (`Live::wreck`)
+    Wreck,
+}
+
+/// The end of the stroke under way, before its edits settle (`edit::Settling`): taken from the live world as it begins,
+/// its planting, its rain and its wreck made, each a stage where it has one; then (`keep`) the world before it kept for
+/// an undo where it changed the world, else dropped; and once the world settled, what it did (`ended`).
+pub(crate) struct Ending {
+    stroke: Option<Stroke>,
+    stages: Vec<Ends>,
+    at: usize,
+    planted: Planted,
+    unrained: String,
+    changed: bool,
+}
+
+impl Ending {
+    /// The end of the stroke under way of `l` (none: an end that makes nothing before the settling).
+    pub(crate) fn begin(l: &mut Live) -> Ending {
+        l.changing();
+        let stroke = l.stroke.take();
+        let stages = stroke.as_ref().map_or_else(Vec::new, |st| {
+            [(Ends::Plant, !st.planting.is_empty()), (Ends::Rain, !st.raining.is_empty()), (Ends::Wreck, !st.blasted.is_empty())]
+                .into_iter()
+                .filter_map(|(e, has)| has.then_some(e))
+                .collect()
+        });
+        let planted = Planted { made: false, why: String::new(), area: 0.0, roots: None };
+        Ending { stroke, stages, at: 0, planted, unrained: String::new(), changed: false }
     }
 
+    /// The name of the next stage; none once they are done.
+    pub(crate) fn stage(&self) -> Option<&'static str> {
+        self.stages.get(self.at).map(|e| match e {
+            Ends::Plant => "plant",
+            Ends::Rain => "rain",
+            Ends::Wreck => "wreck",
+        })
+    }
+
+    /// Its stages.
+    pub(crate) fn of(&self) -> usize {
+        self.stages.len()
+    }
+
+    /// Run the next stage on `l`.
+    pub(crate) fn step(&mut self, l: &mut Live) {
+        let (Some(&end), Some(st)) = (self.stages.get(self.at), self.stroke.as_mut()) else { return };
+        match end {
+            Ends::Plant => {
+                self.planted = l.plant(&st.planting, st.row);
+                st.changed |= self.planted.made;
+            }
+            Ends::Rain => {
+                let fell = l.rain(&st.raining);
+                st.changed |= fell;
+                self.unrained = String::from(if fell { "" } else { "NoLand" });
+            }
+            Ends::Wreck => st.changed |= l.wreck(&st.buried, &st.blasted),
+        }
+        self.at += 1;
+    }
+
+    /// Its stages done, the world before the stroke kept in `l` for an undo where the stroke changed the world.
+    pub(crate) fn keep(&mut self, l: &mut Live) {
+        if let Some(st) = self.stroke.take() {
+            if st.changed {
+                l.before = Some((st.before, st.moved));
+            }
+            self.changed = st.changed;
+        }
+    }
+
+    /// What the stroke's end did, its edits settled (`done`), the live world `l` following the samples built again.
+    pub(crate) fn ended(self, l: &mut Live, done: pcore::edit::Settled) -> Ended {
+        let filled = match (&l.before, self.changed && done.ground) {
+            (Some((before, _)), true) => filled(before, &l.world),
+            _ => 0.0,
+        };
+        l.follow();
+        let p = self.planted;
+        Ended { done, unplanted: p.why, unrained: self.unrained, planted: p.area, roots: p.roots, undo: self.changed, filled }
+    }
+}
+
+impl Live {
     /// The planting of the brushes `planting` (`World::plant_edits`): of each cell under them the share they covered cleared,
     /// and the starting kind of row `row` placed in it as the world's grown stand of it (`Act::Grown`; where none stands
     /// yet, as seedlings). What it did (`Planted`): whether any of these edits was made

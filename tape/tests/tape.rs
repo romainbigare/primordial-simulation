@@ -120,6 +120,45 @@ fn a_copy_of_the_world_steps_as_the_world() {
     assert_eq!(fingerprint(&copy), fingerprint(&w));
 }
 
+/// A month and a settling run one stage at a time, as the live page's worker runs them (`pcore::job::Job`), leave the
+/// world as `step` and `World::settle` do, to the last bit: the same fingerprint, the same answer.
+#[test]
+fn a_job_run_in_stages_is_the_job_run_whole() {
+    use pcore::edit::{Act, Edit, Settle};
+    use pcore::job::Job;
+    use pcore::schedule::Month;
+    let stepped = |job: &mut dyn Job<On = World>, w: &mut World| {
+        while let Some(stage) = job.stage() {
+            let at = job.at();
+            job.step(w);
+            assert!(job.at() == at + 1 && job.at() <= job.of(), "stage {stage} ran as {} of {}", job.at(), job.of());
+        }
+    };
+    // A year's start: the creep and the refresh are due too.
+    let mut w = two_kinds();
+    let months = w.cfg.months_per_year;
+    run(&mut w, months - 1);
+    let i = worldgen::testkit::dry_land(&w);
+    worldgen::testkit::takers(&mut w, i, 0, (10.0, 0.1));
+    run(&mut w, 1);
+    let mut staged = w.clone();
+    step(&mut w);
+    stepped(&mut Month::new(&staged), &mut staged);
+    assert_eq!(fingerprint(&staged), fingerprint(&w), "a month in stages");
+    // Ground raised and a strike: every stage of a settling runs.
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    let act = Act::Ground { radius_m: 0.4 * w.map.side, height_m: 20.0, stroke_m: 0.0, make: 0 };
+    let edits = [Edit { place, act }, Edit { place, act: Act::Strike }];
+    assert_eq!(w.edit(&edits), staged.edit(&edits));
+    let whole = w.settle();
+    let mut job = Settle::new(&staged);
+    stepped(&mut job, &mut staged);
+    assert!(whole.ground);
+    assert_eq!(job.answer(), Some(whole), "the answer of a settling in stages");
+    assert_eq!(fingerprint(&staged), fingerprint(&w), "a settling in stages");
+}
+
 /// The copy a shell keeps for an undo (`World::clone`, lean) put back after edits and found again (`flow::ensure`) is
 /// the world it was: its snapshot is the copy's to the last bit before, and after, the books are kept and the ground
 /// holds what it did to within the rounding of the new state of its ground nodes; and the month after steps as the
