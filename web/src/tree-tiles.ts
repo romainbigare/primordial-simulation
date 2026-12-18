@@ -16,7 +16,7 @@ const SLOT_BLOCKS = TILE_BLOCKS + 2;
 /** The slots of the atlas down it (across it, `TREE_COLS`): 24 of 1.8 MB, the tiles a view of a phone reads and room for a pan. */
 const TREE_ROWS = 4;
 export const TREE_SLOTS = TREE_COLS * TREE_ROWS;
-/** The cells about a cell its pixel's size touches, at most (a mark shows from two pixels, a mark is at most 2.5 cells wide: `CROWN_FIRST_PX`, lattices.ts), and the cells a pixel looks at past those (a felled trunk's, the rows
+/** The cells about a cell its pixel's size touches, at most (a mark shows from two pixels, a mark is at most four cells wide: `CROWN_FIRST_PX`, lattices.ts), and the cells a pixel looks at past those (a felled trunk's, the rows
  * south): all of them fall within a block, so the block about a block decides every mark a block's reach reads. */
 const TOUCH_CELLS_MOST = 2;
 if (TILE_TEXELS !== SLOT_BLOCKS * BLOCK_CELLS) throw new Error(`a slot of the trees' atlas is ${SLOT_BLOCKS * BLOCK_CELLS} texels a side, the layout ${TILE_TEXELS} (web/shade/src/layout.rs)`);

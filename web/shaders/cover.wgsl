@@ -129,7 +129,7 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       let shows = fade * m.shows * crown_of(l, foot, e);
       if (shows <= 0.0) { continue; }
       let g = decided_fire(l, k);
-      let q = marked_plant(l, k, m);
+      let q = marked_plant(l, k, m, g.w);
       let felled = course_felled_byte(g.y);
       // A tree the print of a tool lays flat (blows.wgsl `blows_foot`) is a mat on the ground, drawn first, under every plant that stands (blow_mats.wgsl).
       let squash = stood_squash(l, foot, !felled);

@@ -9,7 +9,7 @@ import { DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './sty
 import { formOf } from './form';
 import { kindHeld, kindSlot } from './kinds_before';
 import { K, boundOf, groupsOf, lookOfRow } from './kind_row';
-import { LATTICES, marksOf } from './lattices';
+import { detailWidth, LATTICES, marksOf } from './lattices';
 import { Paint, leavesFalling, putField, swardOf } from './paint';
 import { DEAD_LAYER, FIELD, LEFT_STEPS, NOT_LOW_M, PATCHES, PATCH_FIELDS, FIELD_LAYERS, PLACES_LAYER, PLANES_DOWN, SHED_STEPS, STANDS, SURE_PACK, TENDER_PACK, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
 
@@ -254,13 +254,14 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       if (chances[q] <= 0) return;
       const pl = groups[q];
       s.tall[l * s.n + i] = Math.max(s.tall[l * s.n + i], pl[K.height]);
-      s.wide[l * s.n + i] = Math.max(s.wide[l * s.n + i], o.width);
+      const detail = detailWidth(l, o.width);
+      s.wide[l * s.n + i] = Math.max(s.wide[l * s.n + i], detail);
       // The share of the ground its crowns cover as their wood holds them (where its marks stand, all year), and of it
       // under leaves in full leaf. The season (`drawn`) thins the leaves once.
       const covers = o.covers * stands, closes = o.closes * stands;
       held += covers;
       s.stood[stood + STOOD.crowns] += closes * drawn;
-      g.paint[l].add(k, order, c, covers, closes * drawn, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * pl[K.crown] * drawn, [pl[K.height], mean, stand[2]], o.width);
+      g.paint[l].add(k, order, c, covers, closes * drawn, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * pl[K.crown] * drawn, [pl[K.height], mean, stand[2]], detail);
       g.shed += leavesFalling(closes, r[K.fell]);
       if (l === STANDS) { const t = s.trees[i]; t.covers.push(covers); t.height.push(pl[K.height]); t.bound.push(boundOf(r, q)); }
     });

@@ -41,3 +41,13 @@ test('size groups sharing a lattice fit one draw without losing foliage when the
   assert.ok(Math.abs(marks[0].chance + marks[1].chance - 0.8) < 1e-6);
   marks.forEach((m, i) => assert.ok(Math.abs(m.closes - groups[i][K.cover] * groups[i][K.crown]) < 1e-6));
 });
+
+test('a mature crown within reach keeps its spread and stem count', () => {
+  const tree = group(8, 0.35, 0.75);
+  tree[K.height] = 26;
+  const l = LATTICES.length - 1;
+  const mark = marksOf([tree], l, 1, 1)[0];
+  assert.ok(mark.width >= tree[K.width]);
+  assert.ok(Math.abs(mark.chance / LATTICES[l] ** 2 - tree[K.perM2]) < 1e-8);
+  assert.ok(Math.abs(mark.closes - tree[K.cover] * tree[K.crown]) < 1e-6);
+});

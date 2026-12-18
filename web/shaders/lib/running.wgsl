@@ -97,5 +97,12 @@ fn running_surface(e: f32, down: vec2f, flow: vec3f, white: f32, t: f32) -> Surf
 fn running_coded(down: vec2f, flow: vec3f) -> vec3f { return vec3f(quant(fract(atan2(down.y, down.x) / TAU)), quant(flow.x), quant(flow.z)); }
 fn running_down(code: vec3f) -> vec2f { return vec2f(cos(TAU * code.x), sin(TAU * code.x)); }
 fn running_flow(code: vec3f) -> vec3f { return vec3f(code.y, 0.0, code.z); }
+// Bright facets face the sun. Slopes in units of the calm pool's rms slope, so unresolved ripples
+// leave no flat white veil. The map and the moving light pass mirror the same fraction of the sky.
+const GLINT_SLOPES = vec2f(0.45, 2.2); const GLINT_SKY = 0.19;
+fn running_glint(g: vec2f) -> vec3f {
+  let tilt = dot(g, normalize(LIGHT.xy)) / sqrt(0.5 * POOL_MSS);
+  return GLINT_SKY * SKY * smoothstep(GLINT_SLOPES.x, GLINT_SLOPES.y, tilt);
+}
 // The light the surface of running water adds (linear, the map's view).
-fn running_light(s: Surface) -> vec3f { return surface_seen(s.g, MAP_VIEW, s.hidden); }
+fn running_light(s: Surface) -> vec3f { return surface_seen(s.g, MAP_VIEW, s.hidden) + running_glint(s.g); }

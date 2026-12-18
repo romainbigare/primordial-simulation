@@ -7,20 +7,23 @@
 // its slope, with its relief at the marks' size of a pixel (style.wgsl `snow_lit` of bare ground, `relief_light`, `filled`), and
 // what its colour on the screen is multiplied by (style.wgsl `dry_shade`). The plant standing there takes both, so the
 // crowns drawn one by one are shaded as the field under them (cover.wgsl `plant`); a channel's riparian dark is not
-// read here.
-struct Foot { depth: f32, flood: f32, saturated: f32, lush: f32, lit: f32, shade: f32 }
+// read here. The site byte records the influence of the sea and the exposure of thin soil.
+struct Foot { depth: f32, flood: f32, saturated: f32, lush: f32, lit: f32, shade: f32, site: f32 }
 // The depth a plant at foot `f` stands in, m: its liquid's or its flood's, whichever is deeper; none under a film.
 fn wading(f: Foot) -> f32 {
   let d = max(f.depth, f.flood);
   return select(0.0, d, d > FILM_M);
 }
+// A low, gentle coast behind the beach, fading inland with height above the water, m.
+// Shallow soils store little water between rains. Saturation removes that signal.
+const SHORE_RISE_M = vec2f(2.0, 12.0); const THIN_SOIL_M = vec2f(0.15, 0.6);
 fn foot(at: vec2f) -> Foot {
   let g = ground_at(at, false);
-  let st = state_at(at, g, corners(at / land.map.x));
+  let cs = corners(at / land.map.x);
+  let st = state_at(at, g, cs);
   let place = sample_place(at, 0.0);
   let loose = loose_at(place);
-  // (The gullies are read on the lattices of the foot's place, draw.wgsl `lat`, and the pixel's place is set back;
-  // the ground's height over the sea is not known here, the ponds' alone.)
+  // Read the gullies at the foot, then restore the pixel's place.
   let pixel = vec4f(pix_origin, pix_local);
   pix_origin = 1024.0 * floor(at / 1024.0);
   pix_local = at - pix_origin;
@@ -36,7 +39,11 @@ fn foot(at: vec2f) -> Foot {
   let knob = vec2f(fine.knob.x, fine.knob.y * e);
   let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(laid.horizon, knob)), 0.0)), fill_shade(slope, k));
   let shade = dry_shade(length(slope) * cover.seen.y, laid.horizon, knob, tone_of(sample_place(at, e).n), fine.fold, fine.rill);
-  return Foot(st.depth, st.flood, saturated_of(g, at), lush, lit, shade);
+  let sea = blended(SURFACE, cs).w;
+  let shore = (1.0 - ease(SHORE_RISE_M.x, SHORE_RISE_M.y, g.h - land.shows.z)) * (1.0 - ease(BEACH_SLOPE, ROCK_SLOPE, length(g.slope)));
+  let salt = select(sea * shore, sea, st.depth > FILM_M);
+  let exposed = (1.0 - ease(THIN_SOIL_M.x, THIN_SOIL_M.y, loose_seen(at, loose, e))) * (1.0 - st.wet);
+  return Foot(st.depth, st.flood, saturated_of(g, at), lush, lit, shade, site_byte(salt, exposed));
 }
 
 // Of each of four kinds that stand in liquid as deep as `reach` m (canopy.ts: down to the core's `Cover::line`), 1 where
@@ -65,10 +72,10 @@ fn dense_at(saturated: f32, c: vec2i, q: i32) -> vec4f {
 // than the foot's (`cell_patch`), how dense each stands on that ground (`dense_at`), how much of it its roots
 // hold and whether they reach through the liquid there (`stand_in`); or, not `exact`, the most they may count for
 // there, before the ground is read (`pick_kind`; `thick` then the most it may be): the denser of the two grounds.
-fn counts(cs: Corners, s: i32, q: i32, thick: f32, f: Foot, loose: f32, exact: bool) -> vec4f {
-  let here = select(vec4f(0.0), vec4f(cs.w[s]), kind(patch_plane(q), cs.at[s]) == vec4f(f32(cell_patch)));
-  if (!exact) { return here * thick * max(kind(strips_plane(q), cs.at[s]), kind(rest_plane(q), cs.at[s])); }
-  return here * thick * dense_at(f.saturated, cs.at[s], q) * holds(loose, kind(roots_plane(q), cs.at[s])) * stand_in(f.depth, kind(reach_plane(q), cs.at[s]));
+fn counts(square: vec2i, q: i32, thick: f32, f: Foot, loose: f32, exact: bool) -> vec4f {
+  let here = select(vec4f(0.0), vec4f(1.0), kind(patch_plane(q), square) == vec4f(f32(cell_patch)));
+  if (!exact) { return here * thick * max(kind(strips_plane(q), square), kind(rest_plane(q), square)); }
+  return here * thick * dense_at(f.saturated, square, q) * holds(loose, kind(roots_plane(q), square)) * stand_in(f.depth, kind(reach_plane(q), square));
 }
 
 // The squares `cs` about the point `at` as their kinds count there: in a patch past the first of its cell's cover

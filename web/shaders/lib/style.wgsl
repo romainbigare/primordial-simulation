@@ -88,6 +88,26 @@ fn inland_optics(t: f32, organic: f32, load: f32) -> Optics {
   let k = a + grains + ice_fines;
   return Optics(k, (BACKSCATTER * grains + FLOUR_BLUE * ice_fines) / k);
 }
+// The map draws a river's suspended fines in colour. Pale turquoise in the shallows grades to
+// sapphire over the deepest thread. The bed still shows through the measured column. Colder water
+// carries the brighter wash of rock flour. Organic absorption and heavy loads mute these colours.
+const THREAD_SHALLOW = vec3f(0.015, 0.54, 0.51); const THREAD_DEEP = vec3f(0.003, 0.105, 0.32);
+const MELT_SHALLOW = vec3f(0.014, 0.95, 0.90); const MELT_DEEP = vec3f(0.002, 0.195, 0.98);
+// The greatest share of the channel colours lost to organic staining.
+const STAIN_MUTE = 0.6;
+// Bubbles in broken water scatter light back near the surface. At most this share of
+// the deep colour gives way to the lighter shallows. The full blue stays in a calm pool.
+const RIFFLE_LIFT = 0.55;
+fn channel_optics(t: f32, organic: f32, load: f32, rel: f32, rough: f32) -> Optics {
+  let o = inland_optics(t, organic, load);
+  let cold = 1.0 - ease(MELT_K.z, WHITING_K.x, t);
+  let thread = ease(0.0, 1.0, rel * rel) * (1.0 - RIFFLE_LIFT * rough);
+  let clear = mix(THREAD_SHALLOW, THREAD_DEEP, thread);
+  let ice = mix(MELT_SHALLOW, MELT_DEEP, thread);
+  let stain = humus(organic) * ease(DOM_THAW.x, DOM_THAW.y, t);
+  let share = (1.0 - STAIN_MUTE * stain) * LOAD_HALF / (LOAD_HALF + load);
+  return Optics(o.k, mix(o.deep, mix(clear, ice, cold), share));
+}
 // Clear inland water at no particular place: no organic matter, no load, cool (the water about a plant's stem,
 // `seen_in_liquid`).
 fn clear_inland() -> Optics { return inland_optics(WHITING_K.x, 0.0, 0.0); }
@@ -135,6 +155,8 @@ const BED_SHOWN = 0.8;
 
 // Beach sand (colour_spot.wgsl `beach`), bright and dry; a beach takes this share of its colour from its loose ground's
 // own, lifted this many times (washed and dry, a ground is lighter).
+// From a sandy shore to a cliff by its slope (rise over run), for the beach and the trees behind it.
+const BEACH_SLOPE = 0.15; const ROCK_SLOPE = 0.35;
 const BEACH_SAND = vec3f(0.62, 0.53, 0.36);
 const BEACH_OWN = 0.3; const BEACH_LIFT = 1.8;
 

@@ -1,7 +1,14 @@
 // The fire on a mark's plant (`living_decided`: its soot, whether it is dead and since when, `dead_word`, and its
 // burning), each 0..1 (`decide`): a byte each of the marks' texture `marks_fire` as they are (cells.wgsl `mark_word`;
-// its fourth byte holds nothing).
+// the fourth byte holds the site of a living plant).
 fn fire_shares(g: vec3f) -> vec4f { return vec4f(g.x, g.y, clamp(g.z, 0.0, 1.0), 0.0); }
+
+// A living mark keeps its salt coast and exposed soil shares in four bits each. Both the box and
+// the drawing choose the sprite from these same bits without reading the ground again per pixel.
+fn site_byte(salt: f32, exposed: f32) -> f32 {
+  let q = vec2u(round(clamp(vec2f(salt, exposed), vec2f(0.0), vec2f(1.0)) * LOOK_STEPS));
+  return f32(q.x | (q.y << 4u)) / 255.0;
+}
 
 // The box plant q of lattice l covers about its foot, so a pixel outside it does not draw it (cover.wgsl `lattice`):
 // its sprite with its lean and its shadow (models.wgsl `model_fit`, `model_plant`, `model_shadow`), within what a mark
@@ -24,18 +31,18 @@ fn mark_box(l: i32, q: Plant, lie: f32) -> f32 {
 // The plant at place z among the groups of kind `t` of the square at `sq` in cell k of lattice l (`decide`): at its
 // place in the cell, of its size, its own random numbers and its colour's draw `tint` (`tint_draw`), no taller than the
 // rows looked at let it stand; liquid `wades` m deep over its foot (0: on land).
-fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32) -> Plant {
+fn mark_plant(l: i32, k: vec2f, sq: vec2i, t: i32, z: f32, tint: f32, wades: f32, site: f32) -> Plant {
   let g = cover.grid[l];
   let id = cover.base[l].xy + vec2i(k);
-  let salt = select(0.0, sea_share(cover.corner.xy + mark_foot(l, k)), wades > 0.0);
-  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, salt);
+  let bits = u32(round(site * 255.0));
+  return plant_of(l, sq, t, z, mark_foot(l, k), place(id, l).z, rand3(id, l + COVER_LATTICES), tint, (g.w + cover.reach[l].x) * g.z, wades, vec2f(f32(bits & 15u), f32(bits >> 4u)) / LOOK_STEPS);
 }
 
 // The living plant a mark `m` read from the marks' textures (`decided`) stands for in cell k of lattice l: its square, kind and place among the kind's
 // groups (mark.wgsl `decide`), its colour draw and the liquid over its foot as the marks kept them.
-fn marked_plant(l: i32, k: vec2f, m: Seen) -> Plant {
+fn marked_plant(l: i32, k: vec2f, m: Seen, site: f32) -> Plant {
   let kind = mark_kind(m);
-  return mark_plant(l, k, kind.xy, kind.z, place_of(i32(m.code - 1u) % (GROUPS * PLACE_STEPS)), m.tint, m.depth);
+  return mark_plant(l, k, kind.xy, kind.z, place_of(i32(m.code - 1u) % (GROUPS * PLACE_STEPS)), m.tint, m.depth, site);
 }
 // The square (column, row) and the kind (its column in the square's row of the kinds' table) of the living plant of
 // mark `m` (mark.wgsl `decide`).
@@ -46,27 +53,19 @@ fn mark_kind(m: Seen) -> vec3i {
   return vec3i(s % n, s / n, kd % kinds_n());
 }
 
-// How much of the four squares about `at` (m from the map's corner), blended, are sea (a sea's square: its air's fall
-// is marked negative in the table, web/src/land.ts), 0..1: a tree that wades stands in salt water there, in fresh
-// water elsewhere.
-fn sea_share(at: vec2f) -> f32 {
-  let cs = corners(at / land.map.x);
-  var share = 0.0;
-  for (var k = 0; k < 4; k++) { share += cs.w[k] * select(0.0, 1.0, cell(GROUND, cs.at[k]).z < 0.0); }
-  return share;
-}
-
-// Succulent lands are dry and open: cacti and succulent shrublands stand where less than about 250 to 500 mm of rain
-// falls a year (Whittaker 1975, the deserts and semi-deserts), and their woody plants close little of the ground. The
-// ground at `at` (m from the map's corner) is so much a desert as its year's rain (the table's `LAND_ICE` plane, m,
-// blended over the four squares about it) falls under `DESERT_RAIN_M`, m, and the share of it the trees' crowns cover
-// (the cover field's `STANDS`, blended alike) under `DESERT_CROWNS`: a plant's own draw against it makes a band, not a line.
+// Succulents grow in open deserts and on exposed shallow soils in drier warm country. The annual rain and tree
+// cover are blended over the squares, while `exposed` is the plant foot's shallow-ground share. Shallow ground drains
+// and dries quickly, so it can support succulents beyond the rainfall of a desert, but not in wet forest.
 const DESERT_RAIN_M = vec2f(0.25, 0.5);
+const EXPOSED_RAIN_M = vec2f(1.0, 1.8);
 const DESERT_CROWNS = vec2f(0.1, 0.3);
-fn desert_share(at: vec2f) -> f32 {
-  let rain = blended(LAND_ICE, corners(at / land.map.x)).z;
+fn annual_rain(at: vec2f) -> f32 { return blended(LAND_ICE, corners(at / land.map.x)).z; }
+fn desert_share(at: vec2f, exposed: f32) -> f32 {
+  let rain = annual_rain(at);
   let crowns = min(field_tap(at / (land.map.x * land.map.yz), STANDS).a, 1.0);
-  return (1.0 - smoothstep(DESERT_RAIN_M.x, DESERT_RAIN_M.y, rain)) * (1.0 - smoothstep(DESERT_CROWNS.x, DESERT_CROWNS.y, crowns));
+  let desert = 1.0 - smoothstep(DESERT_RAIN_M.x, DESERT_RAIN_M.y, rain);
+  let shallow = exposed * (1.0 - smoothstep(EXPOSED_RAIN_M.x, EXPOSED_RAIN_M.y, rain));
+  return max(desert, shallow) * (1.0 - smoothstep(DESERT_CROWNS.x, DESERT_CROWNS.y, crowns));
 }
 
 // A plant's colour lies between its kind's two (`plant_of`: a leaf turning in its season, `KindLook`) by its own draw

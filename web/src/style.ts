@@ -40,14 +40,14 @@ const SOFT_STANDS_M = [2, 4];
 // departure from the starting cover's.
 /** Hue at the starting cover's numbers, degrees, and its change per decade of capture area, per K of frost gene, per
  * decade of moisture gene. */
-const HUE_MID = 130, HUE_PER_LEAF = -55, HUE_PER_FROST = -2, HUE_PER_MOIST = 25;
+const HUE_MID = 135, HUE_PER_LEAF = -55, HUE_PER_FROST = -2, HUE_PER_MOIST = 25;
 /** The greens' hues stay living greens, from yellow-green to blue-green, degrees: a kind of thick hardy leaves is the
  * bluest green of the palette, not a teal. */
-const HUE_GREENS = [100, 145];
+const HUE_GREENS = [106, 150];
 /** Lightness at the starting cover's numbers, and its change per decade of capture area and per share of walls. */
-const L_MID = 0.58, L_PER_LEAF = 0.14, L_PER_WOOD = -0.2;
+const L_MID = 0.61, L_PER_LEAF = 0.14, L_PER_WOOD = -0.2;
 /** Chroma at the starting cover's numbers, and its share lost per decade of moisture gene below theirs. */
-const C_MID = 0.09, C_DRY = 0.3;
+const C_MID = 0.11, C_DRY = 0.3;
 /** The starting cover's numbers (worldgen/src/life/kinds.rs `COVER_GENES`): capture area, log10 m²/kg; walls' share;
  * moisture gene; frost gene, K; seeds' share. */
 const LEAF_0 = 0.4, WOOD_0 = 0.5, MOIST_0 = -0.3, FROST_0 = 258, SEED_0 = 0.1;

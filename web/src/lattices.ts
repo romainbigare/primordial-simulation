@@ -2,11 +2,11 @@
 // each stands, and how a kind's groups of plants are set out on them as marks.
 import { clamp } from './earth';
 import { K } from './kind_row';
-import { CLOSED_MOST, COVER_LATTICES, STAND, STANDS } from './layout';
+import { CLOSED_MOST, CROWN_FIRST_PX, COVER_LATTICES, STAND, STANDS } from './layout';
 
 /** The side of a cell of each lattice of marks, m: one mark a cell at most. A mark reaches at most `REACH` cells from its
  * cell, so it is drawn at most twice that many sides across; a kind is drawn on the lattices whose side is nearest its
- * crown's width (on a log scale), so the three hold every bush and tree from 5 cm to 6 m across. Wider crowns draw at the reach
+ * crown's width (on a log scale), so the three hold every bush and tree from 5 cm to 10 m across. Wider crowns draw at the reach
  * limit. Herbs have no marks: they are the ground's sward (cover_sward.wgsl `sward`). */
 export const LATTICES = [0.1, 0.5, 2.5];
 if (LATTICES.length !== COVER_LATTICES) throw new Error(`the page has ${LATTICES.length} lattices of marks, the layout ${COVER_LATTICES} (web/shade/src/layout.rs)`);
@@ -25,7 +25,8 @@ export const ROWS_MOST = 3;
 /** The cells a pixel looks at about its own along each axis on lattice `l` (lib/cells.wgsl `margin`): the farthest a mark reaches, `REACH`, and on the trees' lattice where trunks lie felled `FELL_REACH`. */
 export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);
 /** A mark's sprite is drawn up to this much wider than its crown, so its leaves, which have gaps, cover its
- * crown's ground (models.wgsl `MODEL_WIDER`): a crown is at most its reach over this. */
+ * crown's ground (models.wgsl `MODEL_WIDER`): a clump reserves this margin for its sprites.
+ * A single large tree can use the whole reach, with the model fitted to that space. */
 const SPRITE_WIDER = 1.6;
 /** A bush's mark is a clump of its plants this many times as wide as one, so its lobes read at a 10 m scale bar. */
 const BUSH_GROW = 2.5;
@@ -73,6 +74,13 @@ function shareOn(w: number, h: number, l: number): number {
   return (passed + shareByWidth(w, l)) * standsOn(h, l);
 }
 
+/** Width used only to bring individual crowns into view. A plate and the one cell it needs on either
+ * side fit a tree tile when its texel spans at most one lattice cell (tree-tiles.ts). A large tree
+ * keeps its full drawing width once visible. The field and the marks use this same transition. */
+export function detailWidth(l: number, width: number): number {
+  return Math.min(width, CROWN_FIRST_PX * LATTICES[l]);
+}
+
 /** Share of cells holding a mark, its width in m, and the ground under crowns and under leaves in full leaf. */
 export interface MarksOn { chance: number; width: number; covers: number; closes: number }
 
@@ -82,13 +90,15 @@ export interface MarksOn { chance: number; width: number; covers: number; closes
  * among lattices before taking the union, so a group crossing a size boundary keeps its canopy.
  * A mark can stand for a clump, but never draw more marks than plants or more than one per cell. */
 export function marksOf(groups: Float32Array[], l: number, from: number, rooted: number): MarksOn[] {
-  const a = LATTICES[l], most = (2 * REACH[l] * a) / SPRITE_WIDER;
+  const a = LATTICES[l], reach = 2 * REACH[l] * a, clump = reach / SPRITE_WIDER;
   const marks = groups.map(q => {
     const grow = clumpOf(q[K.height], from), share = shareOn(q[K.width] * grow, q[K.height], l);
     const cover = Math.min(q[K.cover] / rooted, 1), leaf = cover * q[K.crown];
     const depth = -Math.log1p(-Math.min(leaf, CLOSED_MOST));
     const overlap = leaf > 0 ? depth / leaf : 1;
     const plants = q[K.cover] > 0 ? Math.max((q[K.perM2] / q[K.cover]) * a * a / (grow * grow), 1) : 1;
+    // A mature tree keeps its own spread where grouping it any tighter would require extra stems.
+    const most = Math.min(reach, Math.max(clump, q[K.width] * Math.sqrt(overlap)));
     const width = Math.min(q[K.width] * grow * Math.sqrt(plants * overlap), most);
     const area = (Math.PI / 4) * width * width;
     if (share <= 0 || area <= 0 || cover <= 0) return { chance: 0, width, covers: 0, closes: 0 };
@@ -101,7 +111,7 @@ export function marksOf(groups: Float32Array[], l: number, from: number, rooted:
   marks.forEach((m, i) => {
     if (m.chance <= 0) return;
     m.chance /= crowd;
-    m.width = Math.min(m.width * Math.sqrt(crowd), most);
+    m.width = Math.min(m.width * Math.sqrt(crowd), Math.max(clump, m.width));
     const sum = (Math.PI / 4) * m.width * m.width * m.chance / (a * a * rooted);
     m.covers = -rooted * Math.expm1(-sum);
     m.closes = -rooted * Math.expm1(-sum * groups[i][K.crown]);

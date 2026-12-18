@@ -16,6 +16,11 @@
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
       "at": 20.416666666666668
     },
+    "warm150": {
+      "about": "A mature warm island with low coastal woods and tall, broad crowns. July of year 150, played a month.",
+      "run": ["--seed", "1", "--size", "32", "--band", "5,50", "--roster", "--fauna-year", "10"],
+      "at": 150.5
+    },
     "owner_oct": {
       "about": "the owner's world as `owner`, saved in September of year 19 and played one month by the page: October of year 19",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
@@ -506,6 +511,26 @@
         { "name": "sink_river", "about": "one thrown deer lands in the river: its splash, then it sinks and is gone", "tool": "flick", "at": [26.2, 14.55], "sink": { "from": [26.0, 14.6], "to": [26.2, 14.55], "ent": 0, "len": 1.6 }, "hold": 0.0, "span": 4.0, "views": [0.3, 0.1], "loop": true, "still": [], "months": [], "land": [26.2, 14.55], "open": [26.2, 14.55] },
         { "name": "flick_forest", "about": "a fast swipe through a tall closed forest: the trees thrown with their leaves", "tool": "flick", "at": [21.5, 20.5], "swipe": [200, 0, 120], "hold": 0.2, "span": 4.0, "views": [1.0, 0.3, 0.1], "loop": true, "still": [], "months": [], "land": [21.5, 20.5], "open": [21.5, 20.5] },
         { "name": "flick_horse", "about": "a fast swipe through the biggest herd about (23.5, 19.4), open grassland", "tool": "flick", "herd": true, "at": [23.5, 19.4], "swipe": [200, 0, 120], "hold": 0.2, "span": 4.0, "views": [1.0, 0.3, 0.1], "loop": true, "still": [], "months": [], "land": [23.5, 19.4], "open": [23.5, 19.4] }
+      ]
+    },
+    "grove": {
+      "world": "owner",
+      "views": [0.18, 0.6, 4],
+      "scenes": [
+        { "name": "young", "about": "A dense young grove at the centre of one square, from its individual crowns to the distant field", "at": [15.5, 24.5] },
+        { "name": "cold", "about": "The deep thread, shallows and bed of a cold stream", "at": [19.5418, 12.5538], "views": [0.105, 0.35, 1.5] }
+      ]
+    },
+    "warm_canopy": {
+      "world": "warm150",
+      "views": [0.15, 0.48, 4],
+      "scenes": [
+        { "name": "tall", "about": "The trees of the largest size group stand about 39 m tall", "at": [28.5, 13.5] },
+        { "name": "green", "about": "Two size groups of a mature stand about 16 and 20 m tall", "at": [23.5, 13.5], "views": [0.1, 0.25, 0.6] },
+        { "name": "inland", "about": "Broad crowns above the coast", "at": [27.5, 11.5] },
+        { "name": "shore", "about": "The coastal creek", "at": [28.3535, 13.7988], "views": [0.09, 0.22, 0.6] },
+        { "name": "palms", "about": "The tops of tall crowns at the edge of the river", "at": [28.9277, 12.7207], "views": [0.075, 0.25, 0.6] },
+        { "name": "bay", "about": "The eastern shore", "at": [28.78, 13.64], "views": [0.115, 0.25, 0.56] }
       ]
     },
     "zoom": {

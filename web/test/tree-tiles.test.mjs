@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const T = new Function(`${['layout', 'earth', 'kind_row', 'lattices', 'ground-types', 'plate-grid', 'plate-store', 'tree-tiles'].map(plain).join('\n')}\nreturn { TILE_CELLS, BLOCK_CELLS, TILE_BLOCKS, TREE_SLOTS, TreeTiles, blocksRead, cellsOver, tilesOf, LATTICES, REACH, FELL_REACH, ROWS_MOST };`)();
+const T = new Function(`${['layout', 'earth', 'kind_row', 'lattices', 'ground-types', 'plate-grid', 'plate-store', 'tree-tiles'].map(plain).join('\n')}\nreturn { detailWidth, PLATE_SIDE, CROWN_FIRST_PX, TILE_CELLS, BLOCK_CELLS, TILE_BLOCKS, TREE_SLOTS, TreeTiles, blocksRead, cellsOver, tilesOf, LATTICES, REACH, FELL_REACH, ROWS_MOST };`)();
 const L = 2, side = T.BLOCK_CELLS * T.TILE_BLOCKS;
 
 test('a cell is in the tile its whole number says, and a draw reads the tiles of its cells and no others', () => {
@@ -42,4 +42,15 @@ test('only the blocks not decided are drawn, a row of them a rectangle, and a bl
   assert.notEqual(tiles.slot(t, 2, () => true, far, false), slot, 'a tile behind the version is made anew, no block of it decided');
   const again = tiles.slot(t, 2, never, far, false);
   assert.equal(tiles.missing(again, 'marks', want).length, 2);
+});
+
+test('a plate resolving the widest crowns fits the four tree tile slots at every offset', () => {
+  for (const [l, a] of T.LATTICES.entries()) {
+    const mpp = T.detailWidth(l, Infinity) / T.CROWN_FIRST_PX;
+    for (let i = 0; i < side; i++) {
+      const from = (side + i + 0.5) * a;
+      const span = T.cellsOver(l, from, from + T.PLATE_SIDE * mpp, Math.ceil(mpp / a));
+      assert.ok(T.tilesOf(l, span, span, [side * 5, side * 5]).length <= 4);
+    }
+  }
 });

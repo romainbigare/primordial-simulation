@@ -43,7 +43,7 @@ const SAND = vec3f(0.45, 0.40, 0.30); const TUNDRA = vec3f(0.30, 0.31, 0.26); co
 // It reaches up the shore as far as its height times the share of `BEACH_DEEP_M` the loose ground is deep, so it is
 // wide where the shore's load lies deep and thin where little lies, and at least as far as the storms' swash
 // (`STORM_RUN_UP`), which works it.
-const BEACH_SLOPE = 0.15; const ROCK_SLOPE = 0.35; const BEACH_LOOSE_M = 0.5; const LAKE_BEACH = 0.3; const BEACH_DEEP_M = 4.0;
+const BEACH_LOOSE_M = 0.5; const LAKE_BEACH = 0.3; const BEACH_DEEP_M = 4.0;
 // Water standing deeper than this, m, is the deep sea's.
 const DEEP_SEA_M = 200.0;
 // Soaked bare ground reflects this much less than dry (Lobell and Asner 2002: about half); a film of liquid starts to

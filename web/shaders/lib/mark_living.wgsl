@@ -1,14 +1,17 @@
 // The mark of a living plant of cell k of lattice l (`decide`), or that none claims the cell (its dead tree is decided
 // then, `dead_decided`).
 struct Living { mark: Mark, claimed: bool }
-fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32) -> Living {
+fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, square: i32) -> Living {
   let none = Living(NO_MARK, true);
   let unclaimed = Living(NO_MARK, false);
-  if (all <= 0.0) { return unclaimed; }
+  // Skip the ground and the competition where this square has no marks on the lattice.
+  if (cs.w[square] <= 0.0) { return unclaimed; }
+  var total = 0.0;
+  for (var t = 0; t < kinds_n(); t++) { total += dot(abs(kind(chance_plane(l, t), cs.at[square])), vec4f(1.0)); }
+  if (total <= 0.0) { return unclaimed; }
   // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
-  let own = rand3(id, l).y;
-  var f = Foot(0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+  var f = Foot(0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0);
   let clumps = clumps_at(at, 0.0);
   var thick = marks_thick(l, at, clumps, 1.0, 1.0);
   var loose = 0.0;
@@ -21,13 +24,13 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
       loose = foot_loose(at, cs);
       thick = marks_thick(l, at, clumps, f.lush, marks_hold(l, at, loose, f.lush));
     }
-    pick = pick_kind(l, at, cs, thick, f, loose, own, id, exact);
+    pick = pick_kind(l, at, cs.at[square], square, thick, f, loose, id, exact);
     if (pick.x < 0) { return unclaimed; }
   }
   let n = vec2i(i32(land.map.y), i32(land.map.z));
   let sq = clamp(cs.at[pick.x], vec2i(0), n - 1);
   let wades = wading(f);
-  let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades);
+  let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades, f.site);
   // A plant under `TRAIL_TREE_M` tall on a trail is trodden away by its own draw with the chance the trail's wear there takes (trail.wgsl).
   if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x).x) { return none; }
   // A herb on ground a tool's mark tears bare (blows.wgsl `blows_on`) is torn out by its own draw with the chance the mark's work there takes. A woody plant (the
@@ -76,7 +79,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, all: f32)
   // A tree a print lays flat lies wider than it stood: its box holds its mat (blow_reach.wgsl).
   let lie = select(0.0, crushed_reach(q), l == STANDS && blow_count() > 0 && blows_foot(vec2f(0.0), at).squash > 0.0);
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
-  return Living(Mark(code, 1.0, wades, f.lit, f.shade, fire_shares(burnt), mark_box(l, q, lie), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
+  return Living(Mark(code, 1.0, wades, f.lit, f.shade, vec4f(fire_shares(burnt).xyz, f.site), mark_box(l, q, lie), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
 
 // The way (east, south) a plant of kind `t` of the square at `sq` at place z among its groups (`along`), its foot at

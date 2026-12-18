@@ -21,7 +21,7 @@
   let g = decided_fire(l, k);
   let felled = course_felled_byte(g.y);
   if (felled || g.y > 0.0 || stood_squash(l, mark_foot(l, k), true).squash > 0.0) { return none; }
-  let q = marked_plant(l, k, m);
+  let q = marked_plant(l, k, m, g.w);
   let fit = model_fit(q);
   if (f32(slot) >= fit.k) { return none; }
   let one = clump_one(q, fit, slot);
