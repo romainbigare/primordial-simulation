@@ -321,9 +321,9 @@ the reshape, the month's start, the liquid, the flames), so is the ground read a
 (`edit::Anew`: the wear, the reshape, the month's start), which an edit that reads the samples runs first, and so are
 the edits that build the samples again (`edit::Fill`, a basin of liquid: the dig, the reshape, the fill;
 `edit::CourseEnd`, a flood's course: its run to the end in pieces, the laying, the scour, the reshape, the sheet),
-what a plan places at a year's start (`worldgen::schedule::Founding`: the soil, each kind of cover, the takers, the
-edits), a new island (`worldgen::island::NewIsland`: the island, its terrain's samples, the cells, the ground, the
-soil, the liquid, its balance with the air, the planet's air) and the terrain's samples
+what a plan places at a year's start (`worldgen::schedule::Founding`: the soil, the kinds of cover due together, the takers,
+the edits), a new island (`worldgen::island::NewIsland`: the island, its terrain's samples, the cells, the ground,
+the soil, the liquid, its balance with the air, the planet's air) and the terrain's samples
 (`space::samples::SeedSamples`, the seed's: the noise, the wear and the ways; `BuiltSamples`, those of a version of
 the relief: the lift, a blur a stage, the laid ground and the ways). The lobes of a stand's mouths are a job too
 (`space::lobing::Lobing`: how open the liquid is to the waves, the way out from the coast, the lobes, the hollows),
