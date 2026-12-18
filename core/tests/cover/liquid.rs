@@ -7,6 +7,16 @@ use worldgen::testkit::{self};
 /// Good months of each year of the test below.
 const GOOD: usize = 9;
 
+/// Tissue and stores in kg/m² and the share of the full crown in leaf.
+#[derive(Clone, Copy, Debug)]
+struct Stand {
+    leaves: f64,
+    rest: f64,
+    walls: f64,
+    fuel: f64,
+    in_leaf: f32,
+}
+
 /// A stand of the tree kind (2 kg per m²) on ground that held nothing for roots half of the last year
 /// (`Cover::idle`) lives through two years of nine good months and three months without gain (`cover::live` with a
 /// garden's surroundings: warm sun, its ground full; then either its ground holds nothing for roots at the same warmth,
@@ -32,23 +42,40 @@ fn a_stand_drops_its_leaves_for_a_long_dry_season_but_not_for_a_frozen_one() {
             let a = testkit::garden(&w, &c, (if good || !frozen { 295.0 } else { 270.0 }, if good { 1.0 } else { 0.0 }, sun, m));
             let _ = cover::live(&w, &mut c, &p, &a, (i, month), &mut counts);
             let Some(x) = c.held().find(|&x| c.root[x] == TREE_ROW as u32) else { panic!("month {m}: the stand died; {held:?}") };
-            held.push((c.living(&mm, x) / area, c.walls(&w.cfg.phys, &mm, x) / area, c.mol[x][cover::FUEL] * mm[cover::FUEL] / area));
+            let leaves = c.leaf_mass(&mm, x);
+            held.push(Stand {
+                leaves: leaves / area,
+                rest: (c.living(&mm, x) - leaves) / area,
+                walls: c.walls(&w.cfg.phys, &mm, x) / area,
+                fuel: c.mol[x][cover::FUEL] * mm[cover::FUEL] / area,
+                in_leaf: c.in_leaf[x],
+            });
         }
         held
     };
     let (dry, cold) = (seasons(false), seasons(true));
-    for (m, (d, f)) in dry.iter().zip(&cold).enumerate() {
-        println!(
-            "month {m:2}: dry year living, walls, fuel kg/m² {:.3} {:.3} {:.3}; frozen year {:.3} {:.3} {:.3}",
-            d.0, d.1, d.2, f.0, f.1, f.2
-        );
+    for (m, (dry, cold)) in dry.iter().zip(&cold).enumerate() {
+        println!("month {m:2}: dry {dry:?}, frozen {cold:?}");
     }
-    // Its dry season: no leaves, its rest (living stem tissue), its walls and its store kept; the wet months after:
-    // leaves again.
-    let (wet, bare) = (dry[GOOD - 1], dry[GOOD..12].iter().map(|d| d.0).fold(0.0, f64::max));
-    assert!(bare < 0.9 * wet.0 && bare > 0.0, "its leaves or its rest are wrong: {bare} kg/m² in its dry season (had {})", wet.0);
-    assert!(dry[11].1 > 0.9 * wet.1 && dry[11].2 > 0.0, "it lost its walls or its store: {wet:?} then {:?}", dry[11]);
-    assert!(dry[12].0 > dry[11].0 && dry[17].0 > wet.0, "it grew no leaves again: {:?} then {:?}", dry[12], dry[17]);
-    // Frozen seasons: its leaves are kept.
-    assert!(cold[11].0 > 0.9 * cold[GOOD - 1].0, "it dropped its leaves for a frozen season: {:?} then {:?}", cold[GOOD - 1], cold[11]);
+    for start in [0, 12] {
+        let wet = dry[start + GOOD - 1];
+        let before_freeze = cold[start + GOOD - 1];
+        assert!(wet.leaves > 0.0 && before_freeze.leaves > 0.0);
+        for m in start + GOOD..start + 12 {
+            let shed = dry[m];
+            assert_eq!(shed.leaves, 0.0, "month {m}: it kept leaves in drought: {shed:?}");
+            assert!(
+                shed.rest > 0.9 * wet.rest && shed.walls > 0.9 * wet.walls && shed.fuel > 0.0,
+                "month {m}: it lost its rest, walls or store: {wet:?} then {shed:?}"
+            );
+            let frozen = cold[m];
+            assert!(
+                frozen.in_leaf == before_freeze.in_leaf && frozen.leaves > 0.9 * before_freeze.leaves,
+                "month {m}: it lost leaves in the frozen season: {before_freeze:?} then {frozen:?}"
+            );
+        }
+    }
+    assert!(dry[12].leaves > 0.0 && dry[12].fuel < dry[11].fuel, "it did not use its store to leaf out: {:?} then {:?}", dry[11], dry[12]);
+    // The recovered crown can be at its compensation point with slightly less living tissue than before the drought.
+    assert_eq!(dry[17].in_leaf, 1.0, "it did not recover a full crown by month 17: {:?}", dry[17]);
 }

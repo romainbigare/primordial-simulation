@@ -291,13 +291,19 @@ mod tests {
         cover.mol[0][FUEL] += 2.0;
         assert_eq!(surplus(&cover, &mm, 0, store), 2.0);
 
+        // A bare crown can draw on storage for leaf replacement. It cannot release
+        // the surviving tissue's reserve for expansion or reproduction.
         cover.in_leaf[0] = 0.5;
-        assert_eq!(surplus(&cover, &mm, 0, store), 4.0);
+        assert_eq!(reserve(&cover, &mm, 0, store), 4.0);
+        assert_eq!(surplus(&cover, &mm, 0, store), 2.0);
 
         cover.mol[0][MATTER] += 2.0;
         cover.mol[0][FUEL] -= 2.0;
         cover.in_leaf[0] = 1.0;
+        assert_eq!(reserve(&cover, &mm, 0, store), 5.0);
         assert_eq!(surplus(&cover, &mm, 0, store), 0.0);
+        cover.mol[0][FUEL] += 1.5;
+        assert_eq!(surplus(&cover, &mm, 0, store), 0.5);
     }
 
     #[test]
