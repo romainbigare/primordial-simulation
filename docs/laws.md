@@ -1426,14 +1426,18 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   `stand::walled` per kg of matter for its stems (by group, `Cover::walled_new`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
 - **A fixer** (`FIX` on) makes the mineral its growth lacks by reaction 10, at most 10^`FIX` mol per kg living per s at
   the reaction's pace and its activity, paid in fuel.
-- **Stems alone** (`build::frame`, `frame_short`): then walls of the fuel over its full reserve, up to the stems its plants
-  hold (`Cover::walled_held`). A plant short of minerals, or full, still grows taller, and its stand thins.
+- **Stems alone** (`build::frame`, `frame_short`) grow from fuel above the full reserve. A plant with leaves
+  invests the non-seed fraction times its usual stem fraction in new walls, or fills its frame shortfall
+  (`Cover::walled_held`) if larger, within the available fuel and gas. This uses the usual reaction and building
+  cost. When additional foliage would pay, this uses what remains after mineral-limited growth. When the canopy
+  is full, it precedes seed production.
 - **Exudation**: in season the fuel over its full reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
   2004), where the open world rots it.
 
 **Seeds.**
-- **Made** (`build::build`): the share `SEED` of what it builds, all of it when full; soft tissue first (with the walls of its leaves), then
-  other walls; each carries fuel at its `STORE` gene (short fuel makes fewer seeds, not lighter ones); one generation's mutation
+- **Made** (`build::build`): the share `SEED` of normal growth. In a full canopy the fuel left after stem growth
+  goes to seed tissue. Soft tissue goes first with its leaf walls. Each seed carries fuel at its `STORE` gene,
+  so a fuel shortage makes fewer seeds, and one generation's mutation applies
   (`life::kin::mutate`: noise × step × `mut_size`).
 - **Dispersal** (`life::lot`, `seed::send`): `seed::LOTS` lots, each from a point drawn evenly over its cell, moved by an
   isotropic Gaussian of `kernel_near` or (chance `kernel_far_share`) `kernel_far` (Clark et al. 1999); what lands in its

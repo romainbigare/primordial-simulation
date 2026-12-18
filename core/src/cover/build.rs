@@ -1,6 +1,6 @@
 //! Growth of a slot of cover in its month (laws.md 3): it builds body matter and walls from its fuel and the minerals
-//! of its ground, fixing what it lacks if it can, and sends seeds out (`build`); and it builds walls alone, which pay no
-//! upkeep, up to those its plants hold (`frame`).
+//! of its ground, fixing what it lacks if it can, and sends seeds out (`build`). When light or minerals limit growth,
+//! surplus fuel can still build stems (`frame`).
 
 use super::grow::{Books, Slot};
 use super::{Cover, Parts, BURN_CURB, FIX, FUEL, GROUPS, MATTER, NP, SEED, SPLIT_CURB, WALL};
@@ -20,7 +20,7 @@ const KEY_STEPS: f32 = 1024.0;
 
 /// What slot `x` of cover `c` (its slot `s` in the month) builds a kg of at its share of walls (`WALLS`; a small plant
 /// builds few walls, `stand::walled`, each group of its plants by its share `growth` of what it builds,
-/// `Cover::walled_new`; a slot that builds its leaves anew (`leaves`) builds no stems), and the
+/// `Cover::walled_new`; leaf renewal and seed-only production build no stems), and the
 /// walls of its leaves (`leaf_per_matter`) with each kg of body matter, by the
 /// conversions of growth (`Chemistry::build`, `builds`): the units of each conversion, what they take of each
 /// substance, mol, and the fuel a kg costs with the work of building (`c_copy`), mol. None where the chemistry builds no
@@ -36,10 +36,10 @@ pub(super) fn per_kg<'a>(
     c: &Cover,
     p: &Parts,
     x: usize,
-    (s, growth, leaves): (&Slot, &[f64; GROUPS], bool),
+    (s, growth, foliage_only): (&Slot, &[f64; GROUPS], bool),
 ) -> Option<PerKg<'a>> {
     let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
-    let stems = if s.living > 0.0 && !leaves { s.dna.walls * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
+    let stems = if s.living > 0.0 && !foliage_only { s.dna.walls * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
     let walls = stems + super::leaf_per_matter(ph);
     let shares = super::built_shares(&c.genes[x], walls);
     let made = |q: usize| {
@@ -83,9 +83,9 @@ pub(super) fn wants(w: &World, (c, k): (&Cover, &PerKg), p: &Parts, x: usize, s:
 /// mol) allow, by the conversions of growth at its share of walls (`k`, `per_kg`), paying `c_copy` per kg by burning fuel; a
 /// fixer (`FIX`) makes the mineral it lacks, at its
 /// capacity, paid by the fixing reaction's fuel. The share `SEED` of what it builds leaves as seeds, in `seed::LOTS` lots
-/// that land where the dispersal kernel draws (`life::lot`, `seed::send`), with a generation's mutation; all of it where
-/// one more kg would not pay its upkeep (`pays` false: its light at the bottom of its layer is under its compensation
-/// point), so a cover stops thickening where its lowest leaves would not pay for themselves (Monsi and Saeki 1953;
+/// that land where the dispersal kernel draws (`life::lot`, `seed::send`), with a generation's mutation. Where
+/// additional foliage would not pay its upkeep, the surplus left after stem growth builds seed tissue. A cover
+/// stops adding foliage where its lowest leaves would not pay for themselves (Monsi and Saeki 1953;
 /// Hirose 2005). With `leaves` (the most it builds, kg of built cover) it builds leaves alone: no more than that, none
 /// of it as seeds.
 #[allow(clippy::too_many_arguments)]
@@ -181,17 +181,16 @@ pub(super) fn build(
 
 /// The stems and branches slot `x` lacks of those its plants hold (`WALLS` × `stand::walled` of each group's plant by its
 /// share, `Cover::walled_held`, per kg of matter; `Cover::walls`), kg.
-pub(super) fn frame_short(w: &World, c: &Cover, p: &Parts, x: usize, s: &Slot) -> f64 {
+fn frame_short(w: &World, c: &Cover, p: &Parts, x: usize, s: &Slot) -> f64 {
     let mm = p.mm(&w.chem);
     let walls = s.dna.walls * c.walled_held(&w.cfg.phys, &mm, x);
     (walls * c.mol[x][MATTER] * mm[MATTER] - c.walls(&w.cfg.phys, &mm, x)).max(0.0)
 }
 
-/// Slot `x` builds stems alone of its fuel over its reserve (`STORE`), up to those its plants hold (`frame_short`),
-/// paying `c_copy` per kg by burning fuel with the gas the cell's share of its air node still offers. Walls are built of
-/// the fuel alone and pay no upkeep, so a plant short of minerals, or whose leaves are all its light pays for, still
-/// grows its frame, and with it its height, from the fuel it makes; it then thins out (`stand::most_plants`).
-pub(super) fn frame(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &Slot, b: &mut Books) {
+/// Slot `x` can fill its frame shortfall from fuel above reserve even without minerals. When foliage is limited by light or minerals,
+/// its existing foliage also supports stem growth. Its ordinary stem allocation sets that fraction
+/// of surplus fuel after its seed share. Building burns fuel with the gas the cell still offers.
+pub(super) fn frame(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &Slot, growth: &[f64; GROUPS], b: &mut Books) {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let Some(wall) = chem.builds.iter().find(|r| r.outputs[0].0 as usize == p.sub[WALL]) else { return };
     let (mm, short) = (p.mm(chem), frame_short(w, c, p, x, s));
@@ -200,7 +199,15 @@ pub(super) fn frame(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &Slot, b: 
     let units = 1.0 / mm[WALL] / wall.outputs[0].1 as f64;
     let fpk = per_input(wall, p.sub[FUEL]).unwrap_or(0.0) * units + ph.c_copy / burn_e * fuel_burn;
     let surplus = (c.mol[x][FUEL] - reserve(c, &mm, x, s.dna.store)).max(0.0);
-    let kg = short.min(surplus / fpk).min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300));
+    let stem_room = surplus / fpk;
+    let new_frame = if c.leaf(&mm, x) > 0.0 {
+        let stems = s.dna.walls * c.walled_new(ph, &mm, x, growth);
+        let seed = c.genes[x][SEED].clamp(0.0, 1.0) as f64;
+        stem_room * (1.0 - seed) * stems / (1.0 + super::leaf_per_matter(ph) + stems)
+    } else {
+        0.0
+    };
+    let kg = short.max(new_frame).min(stem_room).min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300));
     if kg > 0.0 {
         b.run(chem, &p.sub, &mut c.mol[x], burn, kg * ph.c_copy / burn_e);
         b.run(chem, &p.sub, &mut c.mol[x], wall, kg * units);

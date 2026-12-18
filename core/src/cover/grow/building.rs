@@ -11,10 +11,9 @@ use crate::{Counters, World};
 /// the month says, whether it pays (`pays`) and whether it is in season (`season`), its parts `p` holding `e` J a mol.
 /// Its minerals in the ground are shared out over the slots of each patch, its share of them (`shares`): where the ground holds what they would take
 /// (`build::wants`) each gets its share of all of it by that; where it is short, by their fine roots, as roots compete
-/// below ground in proportion to their size (Casper and Jackson 1997), none more than it would take. Where
-/// one more kg would not pay a slot builds living cover no more, but walls alone while its plants lack them; out of
-/// season it builds nothing: its fuel is its store, kept for the leaves it builds anew. What a slot builds goes to its
-/// groups of plants by `Cover::growth`.
+/// below ground in proportion to their size (Casper and Jackson 1997), none more than it would take. When more
+/// foliage would not pay, surplus fuel supports stems and seeds. Out of season it keeps its fuel for the leaves it
+/// builds anew. What a slot builds goes to its groups of plants by `Cover::growth`.
 pub(super) fn grow(
     w: &World,
     c: &mut Cover,
@@ -31,11 +30,7 @@ pub(super) fn grow(
     }
     let plans: Vec<_> = order
         .iter()
-        .map(|&x| {
-            (season[x] && (pays[x] || crate::cover::build::frame_short(w, c, p, x, &s[x]) <= 0.0))
-                .then(|| crate::cover::build::per_kg(w, c, p, x, (&s[x], &growth[x], false)))
-                .flatten()
-        })
+        .map(|&x| season[x].then(|| crate::cover::build::per_kg(w, c, p, x, (&s[x], &growth[x], !pays[x]))).flatten())
         .collect();
     // (A lone slot of a lone patch's share is all of it.)
     let shared = order.len() > 1 || c.patch_count() > 1;
@@ -147,11 +142,14 @@ pub(super) fn grow_slot(
     if plan.is_some() && pays {
         leaves(w, c, p, x, (s, growth), (i, tick, t, dt), ground, b);
     }
+    if season && !pays {
+        crate::cover::build::frame(w, c, p, x, s, growth, b);
+    }
     if let Some(k) = plan {
         crate::cover::build::build(w, (c, k), p, x, (s, pays, None), (i, tick, t, dt), ground, b);
     }
-    if season {
-        crate::cover::build::frame(w, c, p, x, s, b);
+    if season && pays {
+        crate::cover::build::frame(w, c, p, x, s, growth, b);
     }
     // Use the light gradient already measured by the canopy. In darkness the reserves alone feed growth.
     let base = if s.shade > 0.0 { (s.bottom / s.shade).clamp(0.0, 1.0) } else { 1.0 };

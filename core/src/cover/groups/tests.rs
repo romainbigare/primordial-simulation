@@ -127,7 +127,7 @@ fn stems_and_foliage_are_shared_by_both_sizes() {
 }
 
 #[test]
-fn dividing_a_wooded_slot_keeps_each_parts_mass() {
+fn dividing_a_slot_with_stems_keeps_each_parts_mass() {
     let ph = Physics::default();
     let mut cover = with_stems(&ph, 40.0);
     let original = cover.clone();
