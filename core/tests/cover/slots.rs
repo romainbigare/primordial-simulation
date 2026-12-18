@@ -35,7 +35,7 @@ fn a_leaf_holds_its_share_of_walls() {
     let p = Parts::of(&w.chem).expect("the cover's parts");
     let books = Books::now(&w);
     let walls = |w: &pcore::World| {
-        let (soft, frame) = (shown(w, i, Layer::Soft(0)), shown(w, i, Layer::Frame(0)));
+        let (soft, frame) = (shown(w, i, Layer::Soft(0, 0)), shown(w, i, Layer::Frame(0, 0)));
         let (matter, leaf) =
             (soft.mol[p.sub[MATTER]] * w.chem.subs[p.sub[MATTER]].molar_mass, soft.mol[p.sub[WALL]] * w.chem.subs[p.sub[WALL]].molar_mass);
         assert!(frame.mol[p.sub[MATTER]] == 0.0 && frame.mol[p.sub[FUEL]] == 0.0, "the frame holds only walls");
@@ -49,6 +49,46 @@ fn a_leaf_holds_its_share_of_walls() {
     let (share, frame) = walls(&w);
     assert!(frame > 0.0, "a kind of stems holds a frame");
     assert!((share - w.cfg.phys.leaf_walls).abs() < 1e-6, "a leaf holds {share} walls after a year, not {}", w.cfg.phys.leaf_walls);
+    books.assert_kept(&w, 1e-9);
+}
+
+/// Low and high cohorts of one starting kind offer their own crowns. A bite of the low
+/// crown leaves the tissues of the high one in place, and transfers what it takes.
+#[test]
+fn low_crowns_remain_available_beside_tall_plants_of_the_same_kind() {
+    let (mut w, i) = start();
+    let g = tree_genes(&w);
+    assert!(cover::place(&mut w, i, 0, g, 0, 1.0));
+    assert!(cover::set_plants(&mut w, i, 0, &[(10_000.0, 1.0), (1.0, 1.0)]));
+    w.life.env[i][3] = 0.0;
+    let low = Layer::Soft(0, 0);
+    let tall = Layer::Soft(0, 1);
+    let cell = w.life.cell_at(i);
+    let layers = contract::slots(&w, i, cell);
+    let span = |layer| layers.iter().find(|(part, _)| *part == layer).expect("cohort crown").1;
+    let (low_span, high_span) = (span(low), span(tall));
+    assert!(low_span.1 > 0.0 && low_span.1 < high_span.1);
+    let band = (0.0, low_span.1);
+    assert_eq!(contract::reached(band, 0.0, low_span), 1.0);
+    assert!(contract::reached(band, 0.0, high_span) < 1.0);
+    let crowns = contract::leaf_by_crown(&w, i, cell);
+    assert!(crowns.iter().any(|&(leaf, span)| leaf > 0.0 && span == low_span));
+    let tall_before = shown(&w, i, tall);
+    let low_before = shown(&w, i, low);
+    assert!(tall_before.kg > 0.0 && low_before.kg > 0.0);
+
+    let books = Books::now(&w);
+    w.in_cell(i, |w, d| {
+        let bite = contract::take(w, d, i, low, 0.5 * low_before.kg);
+        for (component, stock) in bite.mol.iter().zip(&low_before.mol) {
+            assert!((component - 0.5 * stock).abs() <= 1e-12 * stock);
+        }
+        contract::give(w, d, i, bite.mol.iter().copied().enumerate().filter(|(_, mol)| *mol > 0.0), bite.heat);
+    });
+    let after = shown(&w, i, tall);
+    for (before, after) in tall_before.mol.iter().zip(&after.mol) {
+        assert!((before - after).abs() <= 1e-9 * before);
+    }
     books.assert_kept(&w, 1e-9);
 }
 

@@ -1560,8 +1560,8 @@ counted (`Counters::rounded`); more fails a debug assertion. For the tape only, 
 `cover_lost`, `grown_last`, `ran_month` (`cover::Ran`).
 
 **To the rest** (the contract, 0): it takes liquid and minerals from its ground and gases from the air, gives gases
-to its aside node and its dead to its ground, each with its heat. Takers take a slot's soft part or frame or the seeds
-lying (`contract::take`, `contract::Layer`), each part in proportion; work pressed on a cell breaks it
+to its aside node and its dead to its ground, each with its heat. Takers take a size group's soft part or frame or the seeds
+lying (`contract::take`, `contract::Layer`), each part in proportion. They use the stocks shown at the start of their take and each size group keeps its remaining tissue; work pressed on a cell breaks it
 (`contract::press`). What stands on its cell (`Cover::stand`, `contract::Stand`: mass, capture area, absorbed and kept
 light) shades (1.4) and holds the ground (1.3).
 
@@ -1616,13 +1616,13 @@ its own mass):
   makes; Blaxter 1989; ARC 1980). That heat adds to its rest and walk in its heat balance: it is burnt by the order of
   digestion below, a body held warm that makes more than its coat loses sheds the rest as vapour, and it wears the body
   as any burning does.
-- **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each cover slot as its soft part (its soft tissue,
-  its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in its crown (`contract::crown`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
+- **Reach** (`take::layers`, `take::reachable`, `contract::slots`): each size group of cover as its soft part (its soft tissue,
+  its fuel and the walls of its leaves, so it breaks at the walls' stress) and its frame (its stems), standing in the crown fitted by the light law (`cover::canopy`), and the seeds lying. A member of length L = (m / `rho_body`)^(1/3) searches
   ± `fauna::BAND` decades about `REACH`, no higher than `reach_len` L, no lower than `bite_floor` L over the snow
   (`contract::reached`); seeds only where its floor and band reach under `contract::GROUND_M`.
 - **A jaw cuts** (`contract::cut`) a stem of width d where `jaw` m^`jaw_exp` N is the frame's stress for a cut
   (`Substance::shear`) over `stem_solid` π d² / 4. A stand holds (d / D)^`thin_exp` of its frame in stems thinner than d
-  (Shinozaki and others 1964; West, Brown and Enquist 1999), D its main stem (`Cover::width`).
+  (Shinozaki and others 1964; West, Brown and Enquist 1999), D its size group's main stem (`Sizes::stem`).
 - **The take** (`take::scheme`; Holling's disk law, Holling 1959): it walks at v = √(`walk_froude` g h), h = `stand_lengths` L its hip
   height (Alexander and Jayes 1983), a bite clips A = (`bite_breadth` m^`bite_exp`)² (Illius and Gordon 1987; Gordon, Illius and Milne 1996)
   in `bite_time` (Shipley et al. 1994), so it clips a = 1 / (1 / (v L) + `bite_time` / A) m²/s for `busy` of the day
@@ -1651,7 +1651,7 @@ its own mass):
   sees d = `Body::hunt` / (2 v) m in the open. The cover hides prey: a line of sight of length x through capture area
   a per m³ stays clear with the chance e^(−a x) (Beer's law, the cover's own light law, `cover::canopy`), a the capture
   area of the cover between the ground (over the snow) and the height of a member, its length (m / `rho_body`)^(1/3), over
-  that height (`contract::leafage`, each slot's capture area spread over its crown, `contract::reached`). The width a hunter
+  that height (`contract::leafage`, each size group's capture area spread over its crown, `contract::reached`). The width a hunter
   detects at is the integral of that over its sight, (1 − e^(−a d)) / a, of d in the open: its search of the layer is cut by
   that share over d. On bare ground nothing changes; in dense low cover a small prey is hard to find and one standing above
   it is not. A walk senses the same cut. Prey are found only while they are out: a layer of prey is met at that rate over the

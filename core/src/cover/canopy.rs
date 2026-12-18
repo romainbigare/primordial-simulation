@@ -89,7 +89,7 @@ pub(super) struct Layer {
     own: f64,
     depth: f64,
     self_shade: f64,
-    leaf: f64,
+    pub(super) leaf: f64,
     footprint: f64,
     grounded: f64,
 }
@@ -156,7 +156,7 @@ fn optics(ph: &crate::Physics, top: f64, leaf: f64, footprint: f64, grounded: f6
 
 /// Plant groups with the same crown shape fill their part of a ring together. In
 /// particular, cutting one group into identical pieces must leave its shade unchanged.
-fn fit_layers(l: &mut [Layer], ph: &crate::Physics) {
+pub(super) fn fit_layers(l: &mut [Layer], ph: &crate::Physics) {
     if l.len() < 2 {
         return;
     }

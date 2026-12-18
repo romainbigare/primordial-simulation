@@ -51,7 +51,7 @@ pub(super) enum Source {
 }
 
 /// A layer of a cell as the takers find it: what it is, what it shows above the snow (of prey, the body matter and store
-/// of its members, kg), and the span of heights it stands over, m (`contract::crown`; none for prey).
+/// of its members, kg), and the span of heights it stands over, m (`contract::forage`; none for prey).
 pub(super) struct Found {
     pub(super) source: Source,
     pub(super) shown: Shown,
@@ -62,7 +62,7 @@ impl Found {
     /// What of it decides how much of it a mouth reaches and what a member digests of it (`Fodder`), for life of parts `p` and
     /// a gut `gut`: a kg holds the fuel and body matter it shows, burnt, and the walls it shows.
     pub(super) fn fodder(&self, chem: &crate::chem::Chemistry, (p, gut): (&Parts, &Gut)) -> Fodder {
-        let frame = matches!(self.source, Source::Cover(Layer::Frame(_)));
+        let frame = matches!(self.source, Source::Cover(Layer::Frame(..)));
         let prey = if let Source::Prey(p) = self.source { Some(p) } else { None };
         let per_kg = |q: usize| self.shown.mol[p.sub[q]].max(0.0) / self.shown.kg;
         let energy = per_kg(FUEL) * gut.fuel(chem) + per_kg(MATTER) * gut.matter(chem);
@@ -117,28 +117,25 @@ pub(super) fn hunts(f: &Fauna) -> bool {
     f.held().any(|x| f.genes[x][STRENGTH] > 0.0)
 }
 
-/// The layers of `cell` (cell `i`) that show anything: each slot of its cover by height, then the seeds lying, then,
+/// The layers of `cell` (cell `i`) that show anything: each size group of its cover by height, then the seeds lying, then,
 /// where `hunting` (some takers take prey), each group of its takers that holds members (`Source::Prey`): the stock is
 /// the members' body matter and store, kg, the energy to break it that of the body matter as living tissue
 /// (`life::breaking`), so the handling time of prey is breaking over chewing power, as for any layer.
 pub(super) fn layers(w: &World, i: usize, cell: &Cell, hunting: bool) -> Vec<Found> {
-    let crowns = contract::crowns(w, i, cell);
-    let slots = contract::slots_in(&crowns).into_iter().chain([(Layer::Seeds, (0.0, 0.0))]);
-    let cover = slots
-        .filter_map(|(layer, span)| Some(Found { source: Source::Cover(layer), shown: contract::shown(w, i, cell, layer)?, span }))
-        .filter(|f| f.shown.kg > 0.0);
+    let (stock, crowns) = contract::forage(w, i, cell);
+    let cover = stock.into_iter().map(|(layer, span, shown)| Found { source: Source::Cover(layer), shown, span });
     cover.chain(if hunting { prey(w, (i, cell), &crowns) } else { Vec::new() }).collect()
 }
 
 /// The groups of takers of `cell` (cell `i`) as prey layers (`layers`), each with the cover about its members' height: its
 /// length (m / `rho_body`)^(1/3) over the snow (`contract::leafage`).
-fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(usize, (f64, f64))]) -> Vec<Found> {
+fn prey(w: &World, (i, cell): (usize, &Cell), crowns: &[(f64, (f64, f64))]) -> Vec<Found> {
     let Some(p) = Parts::of(&w.chem) else { return Vec::new() };
     let (sub, mm, f) = (sub(&p), mm(&w.chem, &p), &cell.fauna);
-    let (crowns, snow) = (contract::leaf_in(w, (i, cell), crowns), contract::place(w, i).snow);
+    let snow = contract::place(w, i).snow;
     let screen = |mass: f64| {
         let height = super::length(&w.cfg.phys, mass);
-        contract::leafage(&crowns, (0.0, snow + height), snow) / height
+        contract::leafage(crowns, (0.0, snow + height), snow) / height
     };
     (0..GROUPS)
         .filter(|&g| f.n[g] > 0.0 && f.mol[g][BODY] > 0.0)
@@ -270,13 +267,17 @@ pub(super) fn bite(
     taken: &[Vec<f64>],
 ) -> ([Mols; GROUPS], [[f64; NP]; GROUPS], [f64; GROUPS]) {
     let (mut mol, mut walled, mut heat) = (std::array::from_fn(|_| Mols::zero(w.chem.ns())), [[0.0; NP]; GROUPS], [0.0; GROUPS]);
-    for (l, f) in layers.iter().enumerate() {
-        let Source::Cover(layer) = f.source else { continue };
-        let want: f64 = taken.iter().map(|t| t[l]).sum();
-        if want <= 0.0 {
-            continue;
-        }
-        let got = contract::take(w, d, i, layer, want);
+    let wants: Vec<_> = layers
+        .iter()
+        .enumerate()
+        .filter_map(|(l, f)| {
+            let Source::Cover(layer) = f.source else { return None };
+            let want: f64 = taken.iter().map(|t| t[l]).sum();
+            (want > 0.0).then_some((l, layer, &f.shown, want))
+        })
+        .collect();
+    let bites = contract::take_forage(w, d, i, wants.iter().map(|&(_, layer, shown, want)| (layer, shown, want)));
+    for ((l, _, _, want), got) in wants.into_iter().zip(bites) {
         let behind_walls = got.mol[p.sub[WALL]] > 0.0;
         for x in 0..GROUPS {
             let share = taken[x][l] / want;

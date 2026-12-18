@@ -49,6 +49,7 @@ fn snow_hides_what_lies_under_it() {
     let i = (0..lying.len()).max_by(|&a, &b| lying[a].total_cmp(&lying[b])).expect("cells");
     let (layer, (base, top)) = *contract::slots(&w, i, w.life.cell_at(i))
         .iter()
+        .filter(|(layer, _)| matches!(layer, Layer::Soft(..)))
         .max_by(|a, b| (a.1 .1 - a.1 .0).total_cmp(&(b.1 .1 - b.1 .0)))
         .expect("a slot with a crown");
     let h = top - base;
