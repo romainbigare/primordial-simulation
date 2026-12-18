@@ -1,7 +1,8 @@
 // What the world's worker (worker.ts) answers of the player's hand: the questions about a place, the flood's course, the brush,
 // the settling of a stroke, undo, and the world saved. Each answer is posted to the page in the order asked: a call whose long
-// part runs as a job (a brush, a blow or a stroke settled that settles the world) is answered once its job
-// ended (`answered`), and the worker runs nothing else meanwhile (worker.ts).
+// part runs as a job (a brush that settles the world or makes a lake, a blow, a stroke settled, a flood begun or joined on
+// ground read anew, a flood's end, an undo) is answered once its job ended (`answered`), and the worker runs nothing else
+// meanwhile (worker.ts).
 import { answered, bytes, handIn, host, moved, preview, run, text } from './worker-core';
 import { postFrame, reliefSent, sentRelief } from './worker-frame';
 import type { WorldCommand } from './worker-types';
@@ -18,16 +19,16 @@ export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | '
   else if (m.cmd === 'splash') host.postMessage({ kind: 'splash', height: core.splash_height(m.crater) }, []);
   else if (m.cmd === 'course') {
     // A flood's course begins, or one more wave joins it (wasm/src/course.rs).
-    const [x, y] = m.at, began = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : core.course_join(x, y, m.radius, m.amount, m.tool, m.time);
-    host.postMessage({ kind: 'course', began: began !== 0 }, []);
+    const [x, y] = m.at, at = m.op === 'begin' ? core.course_begin(x, y, m.radius, m.amount, m.tool) : core.course_join(x, y, m.radius, m.amount, m.tool, m.time);
+    answered(text(at), coursed);
   }
-  else if (m.cmd === 'courseRain') host.postMessage({ kind: 'course', began: core.course_rain() !== 0 }, []);
+  else if (m.cmd === 'courseRain') answered(text(core.course_rain()), coursed);
   else if (m.cmd === 'courseAdvance') {
     // The course under way advanced to a course time, and its frame (wasm/src/course.rs `course_advance`).
     const frame = bytes(core.course_advance(m.until), core.out_len());
     host.postMessage({ kind: 'courseFrame', course: frame }, [frame.buffer]);
   }
-  else if (m.cmd === 'courseEnd') courseEnded(text(core.course_end()));
+  else if (m.cmd === 'courseEnd') answered(text(core.course_end()), courseEnded);
   else if (m.cmd === 'brush') {
     // The brush between two months at the places of a paint (wasm/src/edit/reads.rs `brush`): its answer says whether the
     // page is sent the preview of the ground it moved (of the part the paint may have moved, or whole; drawn till the
@@ -51,9 +52,11 @@ export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | '
   else if (m.cmd === 'undo') {
     // The world as before the last stroke (`undo`): its frame, the relief of its ground's new version, and the preview
     // of what moved since the ground the page shows.
-    const done = text(core.undo()), p = preview();
-    host.postMessage({ kind: 'undone', text: done, preview: p }, moved(p));
-    postFrame('frame', true);
+    answered(text(core.undo()), done => {
+      const p = preview();
+      host.postMessage({ kind: 'undone', text: done, preview: p }, moved(p));
+      postFrame('frame', true);
+    });
   }
   else {
     // The page's ground shows the samples of this version now: what edits moved since (`preview`).
@@ -78,6 +81,11 @@ function blown(answer: string): void {
   const done = JSON.parse(answer) as { changed: boolean; slain: unknown[] };
   host.postMessage({ kind: 'brushed', text: JSON.stringify({ cells: [], changed: done.changed, slain: done.slain }) }, []);
   if (done.changed) postFrame('frame', true);
+}
+
+/** Whether a flood's course began or joined (wasm/src/course.rs `course_begin`, `course_join`, `course_rain`, their answer). */
+function coursed(answer: string): void {
+  host.postMessage({ kind: 'course', began: (JSON.parse(answer) as { began: boolean }).began }, []);
 }
 
 /** The course laid on the world (wasm/src/course.rs `course_end`, its answer): the page is sent the ground it moved, and a

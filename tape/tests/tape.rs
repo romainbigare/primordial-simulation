@@ -120,20 +120,23 @@ fn a_copy_of_the_world_steps_as_the_world() {
     assert_eq!(fingerprint(&copy), fingerprint(&w));
 }
 
-/// A month and a settling run one stage at a time, as the live page's worker runs them (`pcore::job::Job`), leave the
-/// world as `step` and `World::settle` do, to the last bit: the same fingerprint, the same answer.
+/// The job `job` run one stage at a time on `on`, as the live page's worker runs it (`pcore::job::Job`): each stage
+/// counts one, the stages it knows of never fall under those done, and they are those done at its end.
+fn stepped<J: pcore::job::Job + ?Sized>(job: &mut J, on: &mut J::On) {
+    while let Some(stage) = job.stage() {
+        let at = job.at();
+        job.step(on);
+        assert!(job.at() == at + 1 && job.at() <= job.of(), "stage {stage} ran as {} of {}", job.at(), job.of());
+    }
+    assert_eq!(job.at(), job.of(), "a job done counts its stages done");
+}
+
+/// A month and a settling run one stage at a time, as the live page's worker runs them (`stepped`), leave the world as
+/// `step` and `World::settle` do, to the last bit: the same fingerprint, the same answer.
 #[test]
 fn a_job_run_in_stages_is_the_job_run_whole() {
     use pcore::edit::{Act, Edit, Settle};
-    use pcore::job::Job;
     use pcore::schedule::Month;
-    let stepped = |job: &mut dyn Job<On = World>, w: &mut World| {
-        while let Some(stage) = job.stage() {
-            let at = job.at();
-            job.step(w);
-            assert!(job.at() == at + 1 && job.at() <= job.of(), "stage {stage} ran as {} of {}", job.at(), job.of());
-        }
-    };
     // A year's start: the creep, the refresh and a build of the samples (every year here) are due too.
     let mut w = two_kinds();
     w.cfg.build_years = 1;
@@ -166,16 +169,11 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
 /// (`BuiltSamples`, on a terrain that keeps none, so the seed's are found in it first) are those `Terrain::built` finds.
 #[test]
 fn the_terrains_jobs_in_stages_are_the_jobs_run_whole() {
-    use pcore::job::Job;
     use pcore::space::samples::BuiltSamples;
     use pcore::space::terrain::{Shape, Terrain};
     let w = world();
     let mut job = worldgen::island::NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false);
-    while let Some(stage) = job.stage() {
-        let at = job.at();
-        job.step(&mut ());
-        assert!(job.at() == at + 1 && job.at() <= job.of(), "stage {stage} ran as {} of {}", job.at(), job.of());
-    }
+    stepped(&mut job, &mut ());
     let mut staged = job.world();
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a new island in stages");
     let lat = (w.cfg.lat_south, w.cfg.lat_north);
@@ -199,13 +197,40 @@ fn the_terrains_jobs_in_stages_are_the_jobs_run_whole() {
     let found = whole.built(whole.seed, &staged.map, lat, r, years);
     let seed = built.seed;
     let mut job = BuiltSamples::new(&mut built, seed, &staged.map, lat, r, years);
-    while let Some(stage) = job.stage() {
-        let at = job.at();
-        job.step(&mut built);
-        assert!(job.at() == at + 1 && job.at() <= job.of(), "stage {stage} ran as {} of {}", job.at(), job.of());
-    }
+    stepped(&mut job, &mut built);
     let kept = built.built(built.seed, &staged.map, lat, r, years);
     assert_eq!(format!("{kept:?}"), format!("{found:?}"), "a version's samples in stages");
+}
+
+/// A lake and a flood's end run one stage at a time as the live page's worker runs them (`stepped`; the ground read anew
+/// first where edits shaped it, `Anew`) leave the world as `World::edit` does, to the last bit.
+#[test]
+fn an_edit_that_reads_the_ground_in_stages_is_the_edit_made_whole() {
+    use pcore::edit::{Act, Anew, CourseEnd, Edit, Fill};
+    let mut w = world();
+    run(&mut w, 1);
+    let mut staged = w.clone();
+    let i = worldgen::testkit::dry_land(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) / 2.0, (y0 + y1) / 2.0];
+    // A lake on the seed's samples: the ground is read anew first.
+    let lake = Edit { place, act: Act::Basin { radius_m: 0.3 * w.map.side, depth_m: 20.0 } };
+    assert!(w.stale());
+    let mut job = Fill::new(&mut staged, lake);
+    stepped(&mut job, &mut staged);
+    assert_eq!(w.edit(&[lake]), [job.tell(&mut staged)]);
+    assert_eq!(fingerprint(&staged), fingerprint(&w), "a lake in stages");
+    // Ground raised, then a deluge on it: the ground read anew, the course begun, then its end.
+    let ground = Edit { place, act: Act::Ground { radius_m: 0.4 * w.map.side, height_m: 20.0, stroke_m: 0.0, make: 0 } };
+    assert_eq!(w.edit(&[ground]), staged.edit(&[ground]));
+    let rain = Edit { place, act: Act::Rain { radius_m: 0.3 * w.map.side, depth_m: 0.5 } };
+    assert!(staged.stale());
+    stepped(&mut Anew::new(&mut staged), &mut staged);
+    let course = staged.begin_course(&rain).expect("a course");
+    let mut job = CourseEnd::new(&mut staged, course);
+    stepped(&mut job, &mut staged);
+    assert_eq!(w.edit(&[rain]), [job.tell(&mut staged)]);
+    assert_eq!(fingerprint(&staged), fingerprint(&w), "a deluge in stages");
 }
 
 /// The copy a shell keeps for an undo (`World::clone`, lean) put back after edits and found again (`flow::ensure`) is

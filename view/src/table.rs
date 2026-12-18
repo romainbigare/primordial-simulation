@@ -8,6 +8,7 @@ use crate::layout::words;
 use pcore::inside::Means;
 use pcore::job::Job;
 use pcore::space::network::NONE;
+use pcore::space::square::Square;
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
 use std::f64::consts::FRAC_PI_2;
@@ -88,6 +89,14 @@ pub struct Table {
 /// (`pcore::job::Job`): the shore's numbers, then which samples it leaves dry (`ground::Drying`), in slices of the
 /// samples.
 pub struct TableWork(Drying);
+
+impl TableWork {
+    /// The stages of the work on the table of a world of the map `map` (as many for any version of its samples).
+    pub fn stages(map: &Square) -> usize {
+        let (across, down) = pcore::space::samples::sides(map);
+        Drying::steps(across * down)
+    }
+}
 
 impl Job for TableWork {
     type On = Table;

@@ -32,8 +32,9 @@ fn table<'a>(m: &'a mut Made, _: &'a mut Option<Live>) -> &'a mut view::Table {
 }
 
 impl NewWorld {
-    /// The new world of the island `island` and the plan `plan`, begun on what holds the live world `live`.
-    pub(crate) fn begin(island: NewIsland, plan: Schedule, live: &mut Option<Live>) -> NewWorld {
+    /// The new world of the island `island` and the plan `plan`, begun on what holds the live world `live`; the work
+    /// on its table's shore takes `shore` stages (`view::TableWork::stages`).
+    pub(crate) fn begin(island: NewIsland, plan: Schedule, shore: usize, live: &mut Option<Live>) -> NewWorld {
         let entries = vec![
             Entry::job(island, nothing, |m: &mut Made, island: NewIsland, _| m.world = Some(island.world())),
             Entry::stage("state", |m: &mut Made, _: &mut Option<Live>| pcore::flow::state(m.world.as_mut().expect("a world"), true)),
@@ -41,7 +42,12 @@ impl NewWorld {
                 let (table, work) = view::Table::begin(m.world.as_ref().expect("a world"));
                 m.table = Some((table, Some(work)));
             }),
-            Entry::later(|m: &mut Made, _: &mut Option<Live>| m.table.as_mut().and_then(|t| t.1.take()), |_| 0, table, |_, _, _| {}),
+            Entry::later(
+                |m: &mut Made, _: &mut Option<Live>| m.table.as_mut().and_then(|t| t.1.take()),
+                move |_| shore,
+                table,
+                |_, _, _| {},
+            ),
             Entry::stage("live", |m: &mut Made, live: &mut Option<Live>| {
                 let (world, plan) = (m.world.take().expect("a world"), m.plan.take().expect("a plan"));
                 let (kept, cells) = (tape::Kept::new(&world), m.table.take().expect("a table").0);
@@ -89,7 +95,7 @@ impl Monthly {
                 l.world.drain_events();
                 l.ways.month(&l.world);
             }),
-            follow(),
+            follow(l),
         ]);
         Monthly(Seq::new((), entries, l))
     }

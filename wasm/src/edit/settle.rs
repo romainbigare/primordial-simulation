@@ -2,7 +2,8 @@
 
 use super::{Answer, Settling};
 use crate::work::{self, WORKING};
-use crate::{give, with};
+use crate::{give, with, Live};
+use pcore::job::Entry;
 use serde_json::json;
 
 /// The relief the world's samples will be built from when its stroke settles (`view::Ground::settled_relief_bytes`),
@@ -41,7 +42,9 @@ pub extern "C" fn settle() -> *const u8 {
 
 /// Put the world back as it was before the last stroke of the brush that changed it began, once (one level). Its
 /// samples take a new version (`Relief::version`, above every one before, so no version names two grounds), and the
-/// page asks for its relief as after a build. Returns, as JSON, whether there was a stroke to undo.
+/// page asks for its relief as after a build. The cells' table follows them as a job (`work::follow`; the call answers
+/// `{"work": true}`, and its answer comes from `work_answer` when the job ends), then what the stroke moved is moved
+/// back ("undone"). Answers, as JSON, whether there was a stroke to undo (`done`).
 #[no_mangle]
 pub extern "C" fn undo() -> *const u8 {
     let out = with(|l| {
@@ -55,11 +58,13 @@ pub extern "C" fn undo() -> *const u8 {
         // (A copy holds what Flow built, and not the tables of the map: they are built again.)
         pcore::flow::ensure(&mut l.world);
         l.stroke = None;
-        l.follow();
-        // (It moves back what the stroke moved.)
-        let last = l.since.last_mut().expect("a version");
-        last.moved = last.moved.or(moved);
-        json!({"done": true})
+        let undone = Entry::stage("undone", move |answer: &mut serde_json::Value, l: &mut Live| {
+            // (It moves back what the stroke moved.)
+            let last = l.since.last_mut().expect("a version");
+            last.moved = last.moved.or(moved);
+            *answer = json!({"done": true});
+        });
+        work::answer(l, vec![work::follow(l), undone])
     });
     give(out.to_string().into_bytes())
 }

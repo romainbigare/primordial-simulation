@@ -126,16 +126,8 @@ impl Live {
             herds: (Vec::new(), 0),
         }
     }
-    /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'
-    /// ground and the shore moved (`following`, its work run whole, then `followed`).
-    fn follow(&mut self) {
-        if let Some(mut work) = self.following() {
-            pcore::job::Job::run(&mut work, &mut self.cells);
-            self.followed();
-        }
-    }
     /// Where the world built its samples anew since the cells' table was found: the table found again for them
-    /// (`view::Table::again`), and the work that finds its shore again, which a job runs in stages (`follows`) before
+    /// (`view::Table::again`), and the work that finds its shore again, which a job runs in stages (`work::follow`) before
     /// `followed`.
     fn following(&mut self) -> Option<view::TableWork> {
         (self.world.relief.version != self.built).then(|| self.cells.again(&self.world))

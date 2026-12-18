@@ -1,4 +1,4 @@
-//! The cells' table following the world's samples built anew (`Live::follow` in stages), as an entry of a job of the
+//! The cells' table following the world's samples built anew (a build, a reshape, an undo), as an entry of a job of the
 //! shell (`follow`): a stage ("table") that finds the table again where they were (`Live::following`), the work on its
 //! shore (`view::TableWork`, a job of its own on the table), and its end (`Live::followed`).
 
@@ -17,16 +17,24 @@ fn cells<'a>(_: &'a mut Option<TableWork>, l: &'a mut Live) -> &'a mut Table {
 }
 
 /// The table following the world's samples (the module's doc), as an entry of a job of the shell whose state is `S`.
-pub(crate) fn follow<S: 'static>() -> Entry<S, Live> {
+/// Its stages are known as it is made: the table's, and those of the work on the shore (`TableWork::stages`, as many for
+/// every version of the samples), which it drops where the table is of the version now.
+pub(crate) fn follow<S: 'static>(l: &Live) -> Entry<S, Live> {
+    let shore = TableWork::stages(&l.world.map);
     Entry::later(
-        |_, l: &mut Live| {
+        move |_, l: &mut Live| {
             let entries = vec![
                 Entry::stage("table", |work: &mut Option<TableWork>, l: &mut Live| *work = l.following()),
-                Entry::later(|work: &mut Option<TableWork>, _: &mut Live| work.take(), |_| 0, cells, |_, _, l: &mut Live| l.followed()),
+                Entry::later(
+                    |work: &mut Option<TableWork>, _: &mut Live| work.take(),
+                    move |_| shore,
+                    cells,
+                    |_, _, l: &mut Live| l.followed(),
+                ),
             ];
             Some(Following(Seq::new(None, entries, l)))
         },
-        |_| 1,
+        move |_| 1 + shore,
         same,
         |_, _, _| {},
     )

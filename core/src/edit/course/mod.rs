@@ -15,6 +15,7 @@
 mod drag;
 mod field;
 mod forcing;
+mod frame;
 mod read;
 mod rise;
 mod step;
@@ -25,6 +26,7 @@ use crate::World;
 use field::{Field, Grid};
 pub(super) use forcing::Forcing;
 use forcing::{fill, Joined};
+pub use frame::Frame;
 use read::{Cache, Reader};
 use rise::Rise;
 pub(super) use rise::{rung, RUNGS};
@@ -89,33 +91,6 @@ pub(super) struct Start {
     pub landing: Option<Landing>,
     pub rain: Vec<(usize, f64)>,
     pub put: Vec<(usize, f64)>,
-}
-
-/// A frame of a course for a shell to draw (`Course::frame`): the box of samples the course spans (its first column
-/// and row, its width and height), its time, s, and of each sample of the box row by row the depth of the liquid over
-/// its ground, m (of the open liquid none), its velocity east and south, m/s, and when the liquid first stood on it, s
-/// (NaN: not yet), and its records so far as the flood's force reads them at the end (`Kept`, `World::press`): the most
-/// of depth squared times speed squared over its banks, m⁴/s², the way it ran then (a unit vector east and south) and
-/// the most of its speed squared, m²/s²; what its channel carries now, m³/s: the larger of the stream through it
-/// (`Field::through`) and what the liquid the laying keeps standing on the land drains through it (`drains`), the flow
-/// a shell swells its channel by (`flow::swollen`; at the course's end the laid world's `flow::flood_channels`); the
-/// samples the laying would keep as flooded now (`keeps`: the flood's mark, `Aftermath::flood`); and the samples of the
-/// open liquid the course gave liquid to so far, with how much, m³ (`offshore`).
-#[derive(Clone, Debug, Default)]
-pub struct Frame {
-    pub first: [usize; 2],
-    pub across: usize,
-    pub down: usize,
-    pub time: f64,
-    pub depth: Vec<f32>,
-    pub velocity: Vec<[f32; 2]>,
-    pub arrive: Vec<f32>,
-    pub push: Vec<f32>,
-    pub lean: Vec<[f32; 2]>,
-    pub rush: Vec<f32>,
-    pub channel: Vec<f32>,
-    pub marked: Vec<u32>,
-    pub offshore: Vec<(usize, f64)>,
 }
 
 impl Course {
@@ -197,12 +172,45 @@ impl Course {
     /// (`over`). Each step is as long as the state allows (`Field::allows`), no longer than `FORCING_STEPS` of the
     /// shortest of its forcings' times: never cut where a piece ends, so pieces give one go's course bit for bit.
     pub fn advance(&mut self, w: &World, until: f64) {
+        self.run(w, until, usize::MAX);
+    }
+
+    /// The course advanced on the world `w` it began on by `steps` steps, or till it ends (`over`): a piece of it, as
+    /// `advance`'s.
+    pub fn steps(&mut self, w: &World, steps: usize) {
+        self.run(w, f64::INFINITY, steps);
+    }
+
+    /// The steps it takes to the latest it may end (`AFTER_S` after its forcings), at its step now, as far as it knows
+    /// them (its steps are set by its state as it runs); none once it ended.
+    pub fn steps_left(&self) -> usize {
+        if self.over {
+            return 0;
+        }
+        let step = self.dt.min(self.longest()).max(f64::MIN_POSITIVE);
+        ((self.ends() + AFTER_S - self.t).max(0.0) / step).ceil() as usize
+    }
+
+    /// When its last forcing ends, s from its start.
+    fn ends(&self) -> f64 {
+        self.joined.iter().map(|j| j.from + j.forcing.ends()).fold(0.0, f64::max)
+    }
+
+    /// The longest step its forcings allow (`FORCING_STEPS`), s.
+    fn longest(&self) -> f64 {
+        self.joined.iter().map(|j| j.forcing.ends() / FORCING_STEPS).fold(f64::INFINITY, f64::min)
+    }
+
+    /// The course advanced (`advance`) until its time is `until` s or more, `steps` steps at most, or it ends.
+    fn run(&mut self, w: &World, until: f64, steps: usize) {
         let law = Law { g: w.cfg.gravity, n: w.cfg.edit_roughness, roots: w.cfg.edit_drown_m };
-        let ends = self.joined.iter().map(|j| j.from + j.forcing.ends()).fold(0.0, f64::max);
-        let longest = self.joined.iter().map(|j| j.forcing.ends() / FORCING_STEPS).fold(f64::INFINITY, f64::min);
+        let (ends, longest) = (self.ends(), self.longest());
         let Course { field, rise, forced, room, cache, samples, levels, bodies, joined, t, dt, over, came, left, .. } = self;
         let mut reader = Reader { w, s: samples, levels, bodies, cache };
-        while !*over && *t < until {
+        for _ in 0..steps {
+            if *over || *t >= until {
+                break;
+            }
             let step = dt.min(longest);
             fill(joined, (*t, step), field.len(), forced);
             let done = field.step((step, *t), &law, forced, &mut reader, room);
@@ -212,58 +220,11 @@ impl Course {
         }
     }
 
-    /// The frame of the course now on the world `w` it began on (`Frame`); an empty one where its set is empty.
-    pub fn frame(&self, w: &World) -> Frame {
-        let f = &self.field;
-        let Some([x0, y0, across, down]) = f.bounds() else { return Frame { time: self.t, offshore: self.offshore(), ..Frame::default() } };
-        let n = across * down;
-        let drains = self.drains(w);
-        let (none, still) = (vec![0.0; n], vec![[0.0; 2]; n]);
-        let mut out = Frame {
-            first: [x0, y0],
-            across,
-            down,
-            time: self.t,
-            depth: none.clone(),
-            velocity: still.clone(),
-            arrive: vec![f32::NAN; n],
-            push: none.clone(),
-            lean: still,
-            rush: none.clone(),
-            channel: none,
-            marked: Vec::new(),
-            offshore: self.offshore(),
-        };
-        for c in (0..f.len()).filter(|&c| !f.open[c]) {
-            let k = f.k[c] as usize;
-            let at = (k / f.grid.across - y0) * across + k % f.grid.across - x0;
-            let v = f.velocity(c);
-            (out.depth[at], out.velocity[at], out.arrive[at]) = (f.d[c] as f32, [v[0] as f32, v[1] as f32], f.arrive[c]);
-            (out.push[at], out.lean[at], out.rush[at], out.channel[at]) =
-                (f.push[c], f.lean[c], f.rush[c], f.through[c].max(drains[k] as f32));
-            if self.keeps(k, f.peak[c] as f64) {
-                out.marked.push(k as u32);
-            }
-        }
-        out
-    }
-
     /// Whether the laying keeps the sample `k` of the course's terrain, the deepest the liquid stood over it `peak` m, as
-    /// flooded (`World::lay_course`): land out of the liquid that stands (`flow::dry_at`), flooded deeper than
+    /// flooded (`World::take_course`): land out of the liquid that stands (`flow::dry_at`), flooded deeper than
     /// `FLOODED_LEAST_M`.
     pub(super) fn keeps(&self, k: usize, peak: f64) -> bool {
         peak > super::flood::FLOODED_LEAST_M && crate::flow::dry_at(&self.samples, &self.levels, k)
-    }
-
-    /// What the liquid the course would leave standing on the land now drains through each terrain sample, m³/s
-    /// (`flow::sheet_runs`): of each sample the laying keeps (`keeps`), its depth over its area. Once laid, that depth is
-    /// the one `Aftermath::flood` keeps, and `flow::flood_channels` drains it by the same rule.
-    fn drains(&self, w: &World) -> Vec<f64> {
-        let f = &self.field;
-        let standing = (0..f.len())
-            .filter(|&c| !f.open[c] && self.keeps(f.k[c] as usize, f.peak[c] as f64))
-            .map(|c| (f.k[c] as usize, f.d[c] * f.area(c)));
-        crate::flow::sheet_runs(&self.samples, standing, w.cfg.edit_sheet_days * crate::units::DAY)
     }
 
     /// Of each sample of its set that is not the open liquid: its place among the terrain's samples, the depth it began

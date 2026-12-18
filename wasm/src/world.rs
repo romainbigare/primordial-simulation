@@ -27,7 +27,8 @@ pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, drawn:
         takers: Some(TAKERS_YEAR),
         ..Schedule::new(Some(LIFE_YEAR), &worldgen::life::ROSTER, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS })
     };
-    work::begin(held(|live| NewWorld::begin(island, plan, live)));
+    let shore = view::TableWork::stages(&worldgen::terrain::island(size as usize, size as usize));
+    work::begin(held(|live| NewWorld::begin(island, plan, shore, live)));
     0
 }
 

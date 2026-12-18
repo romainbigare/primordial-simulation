@@ -9,9 +9,9 @@
 //! entries before it left) and run on what the sequence's work reaches of it (`same`, `nothing`, or the entry's own
 //! way); what the child leaves passes to the sequence's state as it ends. The stages of a sequence are its entries'
 //! stages in order, the ones done and those left counted once here for every sequence. The month (`schedule::Month`),
-//! the build of the samples (`flow::build::Rebuild`), the settling of edits (`edit::Settle`), the edits that build the
-//! samples again (`edit::Lake`, `edit::Laying`), the terrain's samples, a new island (`worldgen`) and the shell's work
-//! on its live world are sequences.
+//! the build of the samples (`flow::build::Rebuild`), the settling of edits (`edit::Settle`), the ground read anew
+//! (`edit::Anew`), the edits that build the samples again (`edit::Fill`, `edit::CourseEnd`), the terrain's samples, a
+//! new island (`worldgen`) and the shell's work on its live world are sequences.
 
 /// A job (the module's doc) on what its stages change (`On`: a world, or nothing for a job that makes one).
 pub trait Job {

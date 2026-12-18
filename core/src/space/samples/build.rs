@@ -222,11 +222,16 @@ impl Terrain {
     }
 }
 
+/// The terrain's samples across and down the map `map`: its squares' leaves at `SAMPLE_DEPTH`.
+pub fn sides(map: &Square) -> (usize, usize) {
+    let per = 1usize << (SAMPLE_DEPTH - map.square_depth());
+    (map.w * per, map.h * per)
+}
+
 /// The grid of the samples of `map` (its rows between latitudes `south` and `north`): each row's samples as wide as
 /// they lie there; the area of a sample of each row, m² (`Square::place_of`); and the leaf of each sample.
 pub(in crate::space) fn grid_of(map: &Square, (south, north): (f64, f64)) -> (Grid, Vec<f64>, impl Fn(usize) -> Leaf) {
-    let per = 1usize << (SAMPLE_DEPTH - map.square_depth());
-    let (across, down) = (map.w * per, map.h * per);
+    let (across, down) = sides(map);
     let leaf = move |k: usize| leaf_at(across, k);
     let dy = map.length(SAMPLE_DEPTH);
     let rows: Vec<f64> = (0..down).map(|r| map.place_of(&leaf(r * across), south, north).0).collect();

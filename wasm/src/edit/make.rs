@@ -2,8 +2,9 @@
 
 use super::*;
 use crate::shown::Area;
-use crate::Live;
-use pcore::edit::{Act, Brush, Edit};
+use crate::{work, Live};
+use pcore::edit::{Act, Brush, Edit, Fill};
+use pcore::job::Entry;
 use serde_json::json;
 
 /// A stroke of the brush begun where none is under way (`Stroke`), with a copy of the world as it is for its undo (lean,
@@ -135,15 +136,35 @@ pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now:
     serde_json::from_str(crate::work::WORKING).expect("JSON")
 }
 
-/// A lake under the brush `b` at once, its floor `depth` m under its rim, full to its pass (`Act::Basin`: the samples
-/// are built again and the liquid settles; the page asks for the new relief): a frame, and the whole preview until the
-/// page's ground shows it. It names no cells, as `shape`.
-pub(super) fn lake(l: &mut Live, b: Brush, depth: f64) -> serde_json::Value {
-    let done = make(l, &[Edit { place: b.centre, act: Act::Basin { radius_m: b.radius_m, depth_m: depth } }]);
-    l.follow();
-    let area = reach(l, &[b.centre], b.radius_m);
-    moved_ground(l, area);
-    json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
+/// A lake under a brush of radius `radius` m at each place of `stamps` (x and y in squares, its floor's depth under its
+/// rim, m), in turn, full to its pass (`Act::Basin`: the samples are built again and the liquid settles; the page asks
+/// for the new relief), as a job (`work::answer`; it answers `{"work": true}`): each lake (`Fill`, a job of the core,
+/// told as `World::edit` tells it), the cells' table following the samples built again (`work::follow`), and the ground
+/// it may have moved kept for the preview ("lake moved"). The job's answer, as JSON, of the last: a frame, and the whole
+/// preview until the page's ground shows it. It names no cells, as `shape`.
+pub(super) fn lake(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> serde_json::Value {
+    l.changing();
+    let fresh = Fill::stages(&mut l.world);
+    let mut entries = Vec::new();
+    for &(centre, depth_m) in stamps {
+        let e = Edit { place: centre, act: Act::Basin { radius_m: radius, depth_m } };
+        entries.push(Entry::later(
+            move |_, l: &mut Live| Some(Fill::new(&mut l.world, e)),
+            move |_| fresh,
+            work::world,
+            |answer: &mut serde_json::Value, lake: Fill, l: &mut Live| {
+                let done = lake.tell(&mut l.world);
+                made(l, done);
+                *answer = json!({"cells": [], "changed": done, "preview": "whole", "frame": done});
+            },
+        ));
+        entries.push(work::follow(l));
+        entries.push(Entry::stage("lake moved", move |_, l: &mut Live| {
+            let area = reach(l, &[centre], radius);
+            moved_ground(l, area);
+        }));
+    }
+    work::answer(l, entries)
 }
 
 /// `joules_m2` J a m² of heat added under the brush `b` to the remains lying there (`Act::Heat`), which dries and lights
@@ -187,7 +208,7 @@ pub(super) fn keep_planting(l: &mut Live, b: Brush, row: u32) -> serde_json::Val
     json!({"cells": cells, "changed": false, "preview": "", "frame": false})
 }
 
-/// The rain of `depth` m at the centre of the brush `b` kept for the stroke, fallen when it ends (`Live::rain`): the page
+/// The rain of `depth` m at the centre of the brush `b` kept for the stroke, fallen when it ends (`Ending`): the page
 /// paints it at each frame while the brush is held (a rate, m a second at the centre), and the flood is that of the
 /// whole stroke's rain. Each cell under it, the share it covers, whether it holds land (`done`) and "NoLand" where not;
 /// and the rain the stroke has kept so far at this place (`rained`, m at the centre: `World::rained_at`).

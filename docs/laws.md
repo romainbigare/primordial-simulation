@@ -414,6 +414,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   or carries load). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows
   (`mantle::edited`). **Known limit:** the samples' bed make does not follow an edit; the soil keeps its texture.
+- **The ground read anew** (`edit::anew`, `World::stale`): an edit that reads the samples (a basin, a flood) reads
+  them over the ground as it stands. Where edits shaped the ground since they were built, or they are still the seed's,
+  it first does (a) to (c) of settling (`edit::Anew`); a flood then runs the month's start before it begins.
 - The live page settles when a stroke ends, the world held; while a ground stroke is held, liquid, channels and
   plants do not follow it.
 

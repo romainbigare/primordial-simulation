@@ -25,7 +25,7 @@ pub(crate) struct Drying {
 
 impl Drying {
     /// The steps of the work on `samples` samples.
-    fn steps(samples: usize) -> usize {
+    pub(crate) fn steps(samples: usize) -> usize {
         Redraw::steps(samples) + samples.div_ceil(SLICE_SAMPLES)
     }
 

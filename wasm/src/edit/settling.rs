@@ -2,7 +2,7 @@
 //! (`Ending`), the core's settling (`pcore::edit::Settle`), the cells' table following the samples built again, then
 //! the answer of the call that began it.
 
-use super::stroke::{Ended, Ending};
+use super::stroke::{Ended, Ending, Strokes};
 use crate::work::follow;
 use crate::Live;
 use pcore::edit::{Settle, Settled};
@@ -33,7 +33,7 @@ pcore::sequence_job!(Settling, Live);
 /// What a settling passes on to its answer: the stroke's end, the call that began it, what the core's settling did,
 /// and the answer of the call, as JSON text (empty for a month, and before it is done).
 struct Answering {
-    ending: Option<Ending>,
+    ending: Option<Strokes>,
     answer: Answer,
     done: Option<Settled>,
     text: String,
@@ -49,19 +49,19 @@ impl Settling {
     pub(crate) fn begin(l: &mut Live, answer: Answer) -> Settling {
         let mut entries = Vec::new();
         if matches!(answer, Answer::Stroke | Answer::Month) {
-            entries.push(Entry::job(Ending::begin(l), same, |a: &mut Answering, mut ending: Ending, l: &mut Live| {
-                ending.keep(l);
-                a.ending = Some(ending);
+            entries.push(Entry::job(Ending::begin(l), same, |a: &mut Answering, ending: Ending, l: &mut Live| {
+                a.ending = Some(ending.kept(l));
             }));
         }
+        let settle = Settle::stages(&mut l.world);
         entries.extend([
             Entry::later(
                 |_, l: &mut Live| Some(Settle::new(&mut l.world)),
-                |_| 1,
+                move |_| settle,
                 world,
                 |a: &mut Answering, settle: Settle, _| a.done = settle.answer(),
             ),
-            follow(),
+            follow(l),
             Entry::stage("answer", |a: &mut Answering, l: &mut Live| {
                 let done = a.done.take().expect("a settling done answers");
                 a.text = a.answer(l, done).unwrap_or_default();

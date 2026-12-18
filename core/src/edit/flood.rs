@@ -55,13 +55,17 @@ impl Flooded {
     }
 }
 
-/// What a course leaves when it ends (`World::flood`): the volume each sample of its set gained over the course (lost
-/// where under none), m³; the depth of the liquid over each sample of its set at its end, m; the liquid an edit puts straight into each cell's ground, m³ (a deluge's: what soaked in, what
-/// fell on the open liquid); and each sample of the open liquid the flood ran into with what it laid there, m³ (none in
-/// a body a surge rose from: what ran back into it is its own liquid); the bodies its surges rose from; and what it did
-/// to the takers of each cell it ran over (`World::caught`); and whether it was a surge (`Course::landing`: its surface is
-/// the open liquid's level run up the land, not a sheet running down it).
+/// What a course leaves when it ends (`World::flood`): the key liquid (`liquid`); its land samples flooded deeper than
+/// `FLOODED_LEAST_M` (`flooded`); the volume each sample of its set gained over the course (lost where under none), m³;
+/// the depth of the liquid over each sample of its set at its end, m; the liquid an edit puts straight into each cell's
+/// ground, m³ (a deluge's: what soaked in, what fell on the open liquid); and each sample of the open liquid the flood
+/// ran into with what it laid there, m³ (none in a body a surge rose from: what ran back into it is its own liquid); the
+/// bodies its surges rose from; what it did to the takers of each cell it ran over (`World::caught`); whether it was a
+/// surge (`Course::landing`: its surface is the open liquid's level run up the land, not a sheet running down it); and
+/// what its scour laid on each land sample, m (`World::scour_flood`).
 pub(super) struct Left {
+    pub liquid: usize,
+    pub flooded: Vec<Flooded>,
     pub stands: Vec<(usize, f64)>,
     pub ends: Vec<(usize, f64)>,
     pub put: Vec<(usize, f64)>,
@@ -69,15 +73,16 @@ pub(super) struct Left {
     pub bodies: Vec<u32>,
     pub caught: BTreeMap<usize, super::caught::Ladder>,
     pub surge: bool,
+    pub laid: Vec<(usize, f64)>,
 }
 
 impl World {
-    /// The flood of the course `c` that ended laid on the world (`World::flood`): its land samples flooded deeper than
-    /// `FLOODED_LEAST_M` (`Flooded`, its rank by how fast it ran there against the fastest), and what it leaves
-    /// (`Left`, with what it did to the takers, `World::caught`); the streams it left running (`World::keep_streams`).
-    /// Whether it was made: a surge that flooded no land lays nothing.
-    pub(super) fn lay_course(&mut self, c: Course) -> bool {
-        let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
+    /// What the course `c` that ended leaves (`Left`): its land samples flooded deeper than `FLOODED_LEAST_M`
+    /// (`Flooded`, its rank by how fast it ran there against the fastest), and what it did to the takers
+    /// (`World::caught`); the streams it left running are kept (`World::keep_streams`). None where it lays nothing: a
+    /// surge that flooded no land, or a world with no key liquid.
+    pub(super) fn take_course(&mut self, c: &Course) -> Option<Left> {
+        let liquid = crate::cover::Parts::of(&self.chem).map(|p| p.liquid)?;
         let s = c.ground();
         let kept: Vec<_> = c.samples().filter(|p| c.keeps(p.k, p.peak)).collect();
         let fastest = kept.iter().map(|p| p.fast).fold(0.0f64, f64::max);
@@ -103,7 +108,7 @@ impl World {
             .collect();
         let surge = c.landing.is_some();
         if surge && !flooded.iter().any(|f| crate::contract::land(self, f.cell) > 0.0) {
-            return false;
+            return None;
         }
         self.keep_streams(
             &c.samples().filter(|p| p.through >= crate::flow::FLOOD_LEAST_M3S).map(|p| (p.k as u32, p.through)).collect::<Vec<_>>(),
@@ -117,9 +122,9 @@ impl World {
         self.aftermath.silt = silt.into_iter().collect();
         let offshore = reached.into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
         let ends = c.samples().map(|p| (p.k, p.end)).collect();
-        let left = Left { stands, ends, put: c.put.clone(), offshore, bodies: c.bodies.clone(), caught: self.caught(&c), surge };
-        self.flood(liquid, &flooded, left);
-        true
+        let caught = self.caught(c);
+        let (put, bodies) = (c.put.clone(), c.bodies.clone());
+        Some(Left { liquid, flooded, stands, ends, put, offshore, bodies, caught, surge, laid: Vec::new() })
     }
 
     /// The streams `ended` a course left running as it ended (each a sample and its stream then, m³/s, `Field::through`: its last
@@ -136,9 +141,20 @@ impl World {
         self.aftermath.streams_at = self.time;
     }
 
-    /// The one flood path (handover.md 11.3) of the land samples `flooded`, its liquid left as `left`. The ground under
-    /// them is scoured and laid (`World::scour`, the samples built again over it; the backwash carries what the land does
-    /// not take to the floor of the open liquid it ran into). It drowns the share `Flooded::drown_share` of the plants of
+    /// The ground under the land samples a flood left (`left`) scoured and laid (`World::scour`; the backwash carries
+    /// what the land does not take to the floor of the open liquid it ran into), what it laid kept in `left.laid`.
+    /// Whether it moved ground: then the samples are built again over it before the flood goes on (`World::flood`).
+    pub(super) fn scour_flood(&mut self, left: &mut Left) -> bool {
+        if left.flooded.is_empty() {
+            return false;
+        }
+        let shore: Vec<usize> = left.offshore.iter().map(|o| o.0).collect();
+        left.laid = self.scour(&left.flooded.iter().collect::<Vec<_>>(), &shore);
+        true
+    }
+
+    /// The one flood path (handover.md 11.3) of the land samples a flood left (`left`), its ground scoured and laid
+    /// (`scour_flood`) and the samples built again over it. It drowns the share `Flooded::drown_share` of the plants of
     /// the land it covers that is land still (`World::drown`; of a cell's land, `contract::land`), the dead trees left
     /// standing, and the takers it caught that could not swim (`World::drown_takers`, by `Left::caught`); the dead that
     /// lie, plants and takers, are carried to its edge (`World::wrack`), and the takers counted with where they came
@@ -151,17 +167,16 @@ impl World {
     /// `World::settle` answers each cell it stands over (`Settled::flooded`). For the page each cell keeps the ground
     /// laid on it and the mud of its sheet (`Counters::load_month`), and each land sample flooded the depth and the
     /// dead plants laid (`Aftermath::flood`).
-    pub(super) fn flood(&mut self, liquid: usize, flooded: &[Flooded], left: Left) {
+    pub(super) fn flood(&mut self, left: Left) {
+        let (liquid, flooded, laid) = (left.liquid, &left.flooded, &left.laid);
         let n = self.mesh.cells().n();
         let area = self.mesh.cells().area().to_vec();
-        let shore: Vec<usize> = left.offshore.iter().map(|o| o.0).collect();
-        let laid = if flooded.is_empty() { Vec::new() } else { self.scour(&flooded.iter().collect::<Vec<_>>(), &shore) };
         crate::month_start(self);
         let (s, ponds) = (self.terrain_samples(), self.pond_levels());
         // (The plants of the land it scoured under the open liquid are not drowned there: that land is not land now.)
         let standing: Vec<&Flooded> = flooded.iter().filter(|f| crate::flow::dry_at(&s, &ponds, f.k)).collect();
         let mut mud = vec![0.0f32; n];
-        for &(k, m) in &laid {
+        for &(k, m) in laid {
             let i = self.cell_under(self.sample_place(k, s.across));
             mud[i] += (m * s.area(k) / area[i]) as f32;
         }

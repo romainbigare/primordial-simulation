@@ -1,17 +1,14 @@
 //! The settling of edits (`World::settle`) as a job (`job::Job`): what the edits since the month began start that takes
 //! no time runs at once, with no time on the world's clock (laws.md 0), in stages.
 
+use super::anew::{anew, Anew};
 use super::Settled;
-use crate::flow::build::Rebuild;
-use crate::job::{same, Entry, Job, Seq};
-use crate::schedule::{entry, START};
+use crate::job::{Entry, Job, Seq};
 use crate::World;
 
 /// The settling of the edits since the month began (`World::settle`) as a job: where edits shaped the ground
-/// (`Relief::due`, known as it begins), it is worn ("wear", `World::wear_edits`, where not yet), the samples are built
-/// again over it (`Rebuild::reshape`, a job of its own), the passes of a month's start find the state of the ground
-/// from them (`schedule::START`, each pass a stage), with the wet ground life's month finds ("wet",
-/// `contract::wet_grounds`), and the liquid settles over it ("liquid settled", `flow::settle`); then the flames ("flames",
+/// (`Relief::due`, known as it begins), it is read anew (`anew`: worn, the samples built again over it, the passes of a
+/// month's start), and the liquid settles over it ("liquid settled", `flow::settle`); then the flames ("flames",
 /// `flame::now`), the strikes of edits and the heat they added burnt, whose stage gives the answer (`answer`).
 pub struct Settle(Seq<Option<Settled>, World>);
 
@@ -22,11 +19,7 @@ impl Settle {
     pub fn new(w: &mut World) -> Settle {
         let (mut entries, ground) = (Vec::new(), w.relief.due);
         if ground {
-            let len = w.cfg.calendar().month as f64;
-            entries.push(Entry::stage("wear", |_, w: &mut World| w.wear_edits()));
-            entries.push(Entry::job(Rebuild::reshape(w), same, |_, _, _| {}));
-            entries.extend(START.map(|pass| entry(w, pass, len)));
-            entries.push(Entry::stage("wet", |_, w| crate::contract::wet_grounds(w)));
+            entries.extend(anew(w));
             entries.push(Entry::stage("liquid settled", |_, w| crate::flow::settle(w)));
         }
         entries.push(Entry::stage("flames", move |answer: &mut Option<Settled>, w: &mut World| {
@@ -37,6 +30,16 @@ impl Settle {
             *answer = Some(Settled { ground, burnt, flooded: crate::flow::sheet_depths(w), slain });
         }));
         Settle(Seq::new(None, entries, w))
+    }
+
+    /// The stages of the settling of world `w`'s edits as they stand: the ground read anew and the liquid settled where
+    /// edits shaped it, and the flames.
+    pub fn stages(w: &mut World) -> usize {
+        if w.relief.due {
+            Anew::new(w).of() + 2
+        } else {
+            1
+        }
     }
 
     /// What settling did (`Settled`), once it is done; none before.

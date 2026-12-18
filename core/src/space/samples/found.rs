@@ -148,10 +148,12 @@ impl Job for Found {
     type On = ();
 
     fn stage(&self) -> Option<&'static str> {
+        // (The seed's ways, graded, and a version's are named apart: a version's job may find the seed's first.)
+        let names = if self.graded { ["seed flood", "seed ways", "seed wetness"] } else { ["flood", "ways", "wetness"] };
         Some(match self.part.as_ref()? {
-            FoundPart::Flood(_) => "flood",
-            FoundPart::Ways(_) => "ways",
-            FoundPart::Wetness(..) => "wetness",
+            FoundPart::Flood(_) => names[0],
+            FoundPart::Ways(_) => names[1],
+            FoundPart::Wetness(..) => names[2],
             FoundPart::Done(..) => return None,
         })
     }

@@ -40,10 +40,14 @@ export interface Core {
   probe(x: number, y: number): number;
   run_up(x: number, y: number, radius: number, height: number, tool: number): number;
   splash_height(crater: number): number;
+  /** A flood's course begins, joins the one under way, or runs the stroke's rain; its answer, `{"began": bool}`, is
+   * `{"work":true}` where the ground is read anew first as a job, and then comes from `work_answer` once the job ends. */
   course_begin(x: number, y: number, radius: number, amount: number, tool: number): number;
   course_join(x: number, y: number, radius: number, amount: number, tool: number, time: number): number;
   course_rain(): number;
   course_advance(until: number): number;
+  /** The course laid; its answer, as `brush`'s, is `{"work":true}` and then comes from `work_answer` (`{"changed":
+   * false}` at once where no course is under way). */
   course_end(): number;
   kinds(): number;
   brush(tool: number, radius: number, row: number): number;
@@ -54,6 +58,8 @@ export interface Core {
    * settling runs as a job, and then comes from `work_answer` once the job ends. */
   settle(): number;
   save_world(): number;
+  /** The last stroke undone; its answer, `{"done": bool}`, is `{"work":true}` while the cells' table follows as a job,
+   * and then comes from `work_answer`. */
   undo(): number;
   ground_shown(version: number): void;
   preview(part: number): number;
@@ -62,7 +68,7 @@ export interface Core {
 
 /** The next stage of the job in progress (wasm `work_stage`): its job, its name, the stages done and how many there are
  * (`of` may grow as the job runs). */
-export interface Stage { job: 'world' | 'month' | 'settle'; stage: string; at: number; of: number }
+export interface Stage { job: 'world' | 'month' | 'settle' | 'edit'; stage: string; at: number; of: number }
 
 /** What the page tells the worker. */
 export type Command =

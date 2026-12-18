@@ -140,10 +140,14 @@ impl BuiltSamples {
         entries
     }
 
-    /// The stages of the job of a version's samples of `map` (its rows between latitudes `lat`) where the seed's and
-    /// the lift are kept: the heights, the open low ground, the laid ground, the ways and the edited ground.
-    pub fn stages(map: &Square, lat: (f64, f64)) -> usize {
-        4 + Found::stages(grid_of(map, lat).0.n())
+    /// The stages of the job of a version's samples of `map` (its rows between latitudes `lat`) on the terrain `t`,
+    /// for a relief of the cells' offsets `offset` (none: offsets not known yet, whose lift it keeps none of): the
+    /// seed's where `t` keeps none (`SeedSamples::stages`), the lift where it keeps none for those offsets, the
+    /// heights, the open low ground, the laid ground, the ways and the edited ground.
+    pub fn stages(t: &Terrain, map: &Square, lat: (f64, f64), offset: Option<&[f64]>) -> usize {
+        let seed = if t.kept_seed(t.seed).is_some() { 0 } else { SeedSamples::stages(map, lat) };
+        let lift = if offset.is_some_and(|o| t.kept_lift(o).is_some()) { 0 } else { Lifting::STAGES };
+        seed + lift + 4 + Found::stages(grid_of(map, lat).0.n())
     }
 
     /// The samples found and kept; panics before the job is done.

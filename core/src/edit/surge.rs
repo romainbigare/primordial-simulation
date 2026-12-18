@@ -77,25 +77,21 @@ impl World {
         0.75 * level.powf(4.0 / 3.0) / (self.cfg.edit_roughness.powi(2) * self.cfg.gravity)
     }
 
-    /// The flood primitive that comes ashore (`Act::Surge`, handover.md 11.3), the edit `e`: a wave `height` m high at the
-    /// brush `b`, from `source`, as a course (`course::Forcing::Surge`), the samples built again first where edits
-    /// shaped the ground. It comes ashore over the open liquid under the place it comes ashore at and `ASHORE_RADII` of
-    /// the brush's radii to each side, of the one body of it nearest the place (of a ring, the widest within the radius:
-    /// a wave runs over one); the place is the brush's centre, or of the open low ground the coast nearest it within
-    /// `reach_m` (`coast`). Over each sample of that body there beside other ground, its level rises by `edit_runup` ×
-    /// the wave's height (no more than `edit_breaking` of the body's typical depth d there, the median over those
-    /// samples) × `breadth` of its distance from the place in `ASHORE_RADII` (a ring's by all of it), as sin²(π t / T)
-    /// over the wave's passage T = 2 r / √(g d): a long wave as long as the brush is wide (its radius r) runs at √(g d)
-    /// (Lamb 1932; a long wave's length is about twice its source's breadth: Kajiura 1963). None where it has no liquid
-    /// to come from.
+    /// The flood primitive that comes ashore (`Act::Surge`, handover.md 11.3), the edit `e`: a wave `height` m high at
+    /// the brush `b`, from `source`, as a course (`course::Forcing::Surge`), on the ground read anew
+    /// (`World::start_of`). It comes ashore over the open liquid under the place it comes ashore at and `ASHORE_RADII`
+    /// of the brush's radii to each side, of the one body of it nearest the place (of a ring, the widest within the
+    /// radius: a wave runs over one); the place is the brush's centre, or of the open low ground the coast nearest it
+    /// within `reach_m` (`coast`). Over each sample of that body there beside other ground, its level rises by
+    /// `edit_runup` × the wave's height (no more than `edit_breaking` of the body's typical depth d there, the median
+    /// over those samples) × `breadth` of its distance from the place in `ASHORE_RADII` (a ring's by all of it), as
+    /// sin²(π t / T) over the wave's passage T = 2 r / √(g d): a long wave as long as the brush is wide (its radius r)
+    /// runs at √(g d) (Lamb 1932; a long wave's length is about twice its source's breadth: Kajiura 1963). None where
+    /// it has no liquid to come from.
     pub(super) fn begin_surge(&mut self, e: Edit, b: Brush, height: f64, source: Source) -> Option<Start> {
         crate::cover::Parts::of(&self.chem)?;
         if height <= 0.0 {
             return None;
-        }
-        if self.relief.due || self.relief.version == 0 {
-            self.wear_edits();
-            crate::flow::build::reshape(self);
         }
         let (s, levels) = (self.terrain_samples(), self.pond_levels());
         let wet = |k: usize| !crate::flow::dry_at(&s, &levels, k);

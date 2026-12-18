@@ -317,7 +317,10 @@ step its own), so is the build of the samples and their reshape after edits (`fl
 lobes, the cells' offsets, the samples, the cells' curves, the bodies, the ground's state, the booking; a loop over
 the cells in slices; Flow's working memory stays in the job from its first stage to its last, so its lifts and falls
 are booked once), whose stages are the month's and the settling's, so is the settling of edits (`edit::Settle`: wear,
-the reshape, the month's start, the liquid, the flames),
+the reshape, the month's start, the liquid, the flames), so is the ground read anew where edits shaped it
+(`edit::Anew`: the wear, the reshape, the month's start), which an edit that reads the samples runs first, and so are
+the edits that build the samples again (`edit::Fill`, a basin of liquid: the dig, the reshape, the fill;
+`edit::CourseEnd`, a flood's course: its run to the end in pieces, the laying, the scour, the reshape, the sheet),
 what a plan places at a year's start (`worldgen::schedule::Founding`: the soil, each kind of cover, the takers, the
 edits), a new island (`worldgen::island::NewIsland`: the island, its terrain's samples, the cells, the ground, the
 soil, the liquid, its balance with the air, the planet's air) and the terrain's samples
@@ -331,13 +334,19 @@ settling), the reads of the noise, the mouths' lobes; and the wear's steps, the 
 edge are stages.
 `ew`, the tests and the tape run a job straight through (`step`, `World::settle`, `Schedule::place`,
 `terrain::new_island`); the live page's worker runs the shell's jobs (`wasm/src/work/`: a new world, a month, a
-settling, each a sequence of the core's jobs and the shell's own stages) one stage a call, at
+settling, the edits that build the samples again or read them anew (a lake, a flood's course begun or ended, a rain
+stroke ended, an undo), each a sequence of the core's jobs and the shell's own stages) one stage a call, at
 most one at a time, and listens to the page between stages; no other call reads or changes the world while one is
 under way. The cells' table a new world's job makes, and finds again after a build or a reshape, is a job of its own
 too (`view::TableWork`: the shore's numbers and the dry samples in slices of the samples). The same stages run in the
 same order either way, so the world is the same bit for bit. Its limits: a stage runs whole, so the page waits on the
-longest (a new world's soil and liquid, the mantle); a job in progress is never cut short; and an edit
-waits for the month in progress to end.
+longest: on a map 64 squares wide about half a second for a month's liquid, a quarter to a third for a new world's state
+the planet reaches, its soil at the start, its shelf's edge and its mantle, a fifth for its liquid at the start, its
+wear's grid, its ground and the wear of what edits shaped (`World::wear_edits`); on a map 32 wide a tenth for a month's life
+and for its liquid. Opening a saved world builds its cells' table whole (`wasm/src/world.rs`). A forecast of
+a surge's run-up runs its course to its end whole, on a copy of the world, and reads the ground anew there whole where
+it is stale. The shelf's tries end when they meet, so a new world's count of stages grows by one at each try past the
+estimate. A job in progress is never cut short, and an edit waits for the month in progress to end.
 
 ### 7.4 Threads and chunks
 

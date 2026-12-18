@@ -14,6 +14,7 @@ mod found;
 mod index;
 mod jobs;
 
+pub use build::sides;
 pub(in crate::space) use build::{grid_of, Kept};
 pub use built::BuiltSamples;
 pub use data::{Pond, Samples};

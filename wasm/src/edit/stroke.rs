@@ -2,14 +2,14 @@
 
 use crate::shown::Area;
 use crate::Live;
-use pcore::edit::Brush;
-use pcore::job::Job;
+use pcore::edit::{Anew, Brush, Course, CourseEnd};
+use pcore::job::{Entry, Seq};
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::space::tree::Leaf;
 use pcore::World;
 
 /// A stroke of the brush under way: where it plants, and the starting kind (planted when it ends, `Ending`); where
-/// it rains and how much, m at each paint's centre (fallen when it ends, `Live::rain`); where
+/// it rains and how much, m at each paint's centre (fallen when it ends, `Ending`); where
 /// the blankets of its meteors' ejecta and their blasts (their plants wrecked when it ends, `Live::wreck`); the make of the loose ground it lays where it raises the ground (`World::draw_make`), the world as it was before it
 /// began, whether one of its edits was made (then that world is the one an undo puts back), and the samples its paints
 /// may have moved.
@@ -28,7 +28,7 @@ pub(crate) struct Stroke {
 /// What ending a stroke did (`Ending`): what settling did; of its planting, why it placed nothing ("" where it
 /// placed some, or there was none), the ground it planted, m², and the share of what that ground holds for roots its
 /// roots held last month, by area (`CellRan::roots`; none where no month ran there since the world was opened);
-/// of its rain, why none fell (`Live::rain`: "" where some fell, or there was none); whether the stroke can be undone;
+/// of its rain, why none fell ("NoLand"; "" where some fell, or there was none); whether the stroke can be undone;
 /// and the open liquid it filled where it built the ground again, m².
 pub(crate) struct Ended {
     pub done: pcore::edit::Settled,
@@ -49,27 +49,26 @@ pub(super) struct Planted {
     pub(super) roots: Option<f64>,
 }
 
-/// What the end of a stroke makes before its edits settle, each a stage (`Ending`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Ends {
-    /// its planting (`Live::plant`)
-    Plant,
-    /// its rain (`Live::rain`)
-    Rain,
-    /// its wreck of the plants under its meteors' blankets and blasts (`Live::wreck`)
-    Wreck,
-}
+/// The end of the stroke under way, before its edits settle (`edit::Settling`), as a job (`pcore::job::Seq`): taken
+/// from the live world as it begins, its planting ("plant", `Live::plant`), its rain (`raining`: each deluge's course
+/// begun and ended in stages, on the ground read anew first where it is stale) and its wreck of the plants under its
+/// meteors' blankets and blasts ("wreck", `Live::wreck`), each where it has one; then (`Strokes::kept`) the world before
+/// it kept for an undo where it changed the world, else dropped; and once the world settled, what it did
+/// (`Strokes::ended`).
+pub(crate) struct Ending(Seq<Strokes, Live>);
 
-/// The end of the stroke under way, before its edits settle (`edit::Settling`), as a job (`pcore::job::Job`): taken from
-/// the live world as it begins, its planting, its rain and its wreck made, each a stage where it has one; then (`keep`)
-/// the world before it kept for an undo where it changed the world, else dropped; and once the world settled, what it
-/// did (`ended`).
-pub(crate) struct Ending {
+pcore::sequence_job!(Ending, Live);
+
+/// What the end of a stroke passes from one stage to the next: the stroke (till it is kept), what its planting did,
+/// whether it rained, the deluges begun and whether its rain fell on land, the course of the deluge under way, and
+/// whether the stroke changed the world.
+pub(crate) struct Strokes {
     stroke: Option<Stroke>,
-    stages: Vec<Ends>,
-    at: usize,
     planted: Planted,
-    unrained: String,
+    rained: bool,
+    begun: usize,
+    fell: bool,
+    course: Option<Course>,
     changed: bool,
 }
 
@@ -78,26 +77,88 @@ impl Ending {
     pub(crate) fn begin(l: &mut Live) -> Ending {
         l.changing();
         let stroke = l.stroke.take();
-        let stages = stroke.as_ref().map_or_else(Vec::new, |st| {
-            [(Ends::Plant, !st.planting.is_empty()), (Ends::Rain, !st.raining.is_empty()), (Ends::Wreck, !st.blasted.is_empty())]
-                .into_iter()
-                .filter_map(|(e, has)| has.then_some(e))
-                .collect()
-        });
+        let mut entries = Vec::new();
+        if let Some(st) = stroke.as_ref() {
+            if !st.planting.is_empty() {
+                entries.push(Entry::stage("plant", |e: &mut Strokes, l: &mut Live| {
+                    let st = e.stroke.as_mut().expect(STROKE);
+                    e.planted = l.plant(&st.planting, st.row);
+                    st.changed |= e.planted.made;
+                }));
+            }
+            entries.extend(raining(l, &st.raining));
+            if !st.blasted.is_empty() {
+                entries.push(Entry::stage("wreck", |e: &mut Strokes, l: &mut Live| {
+                    let st = e.stroke.as_mut().expect(STROKE);
+                    st.changed |= l.wreck(&st.buried, &st.blasted);
+                }));
+            }
+        }
         let planted = Planted { made: false, why: String::new(), area: 0.0, roots: None };
-        Ending { stroke, stages, at: 0, planted, unrained: String::new(), changed: false }
+        let rained = stroke.as_ref().is_some_and(|st| !st.raining.is_empty());
+        Ending(Seq::new(Strokes { stroke, planted, rained, begun: 0, fell: false, course: None, changed: false }, entries, l))
     }
 
     /// Its stages done, the world before the stroke kept in `l` for an undo where the stroke changed the world.
-    pub(crate) fn keep(&mut self, l: &mut Live) {
-        if let Some(st) = self.stroke.take() {
+    pub(crate) fn kept(self, l: &mut Live) -> Strokes {
+        let mut e = self.0.into_state();
+        if let Some(st) = e.stroke.take() {
             if st.changed {
                 l.before = Some((st.before, st.moved));
             }
-            self.changed = st.changed;
+            e.changed = st.changed;
         }
+        e
     }
+}
 
+/// What a stage of a stroke's end reads before the stroke is kept.
+const STROKE: &str = "the stroke under way";
+
+/// The rain of a stroke's paints `raining` (each its brush and the depth it adds at its centre, m) fallen at once on the
+/// live world `l` (`Act::Rain`, one deluge for the paints of one place, `World::rain_places`), so the flood is that of
+/// all of it, not of each paint's share, as `World::edit` makes them, in stages: the ground read anew where it is stale
+/// (`Anew`, a job of the core); then of each deluge its course begun ("rain", `World::begin_course`) and ended
+/// (`CourseEnd`, a job of the core), its edit told. None where it has none.
+fn raining(l: &mut Live, raining: &[(Brush, f64)]) -> Vec<Entry<Strokes, Live>> {
+    let edits = l.world.rain_edits(raining);
+    if edits.is_empty() {
+        return Vec::new();
+    }
+    let mut entries = Vec::new();
+    if l.world.stale() {
+        entries.push(Entry::job(Anew::new(&mut l.world), world, |_, _, _| {}));
+    }
+    let end = CourseEnd::stages(&mut l.world);
+    for (i, e) in edits.into_iter().enumerate() {
+        entries.push(Entry::stage("rain", move |s: &mut Strokes, l: &mut Live| {
+            s.begun += 1;
+            s.course = l.world.begin_course(&e);
+            if s.course.is_none() {
+                l.world.tell(&e, false);
+            }
+        }));
+        entries.push(Entry::later(
+            |s: &mut Strokes, l: &mut Live| s.course.take().map(|c| CourseEnd::new(&mut l.world, c)),
+            move |s: &Strokes| if s.begun <= i || s.course.is_some() { end } else { 0 },
+            world,
+            |s: &mut Strokes, end: CourseEnd, l: &mut Live| {
+                let laid = end.tell(&mut l.world);
+                l.unframed |= laid;
+                s.fell |= laid;
+                s.stroke.as_mut().expect(STROKE).changed |= laid;
+            },
+        ));
+    }
+    entries
+}
+
+/// The live world, which the core's jobs of a stroke's end work on.
+fn world<'a>(_: &'a mut Strokes, l: &'a mut Live) -> &'a mut World {
+    &mut l.world
+}
+
+impl Strokes {
     /// What the stroke's end did, its edits settled (`done`), on the live world `l` (its cells' table following the
     /// samples built again, `work::follow`).
     pub(crate) fn ended(self, l: &mut Live, done: pcore::edit::Settled) -> Ended {
@@ -106,44 +167,8 @@ impl Ending {
             _ => 0.0,
         };
         let p = self.planted;
-        Ended { done, unplanted: p.why, unrained: self.unrained, planted: p.area, roots: p.roots, undo: self.changed, filled }
-    }
-}
-
-impl Job for Ending {
-    type On = Live;
-
-    fn stage(&self) -> Option<&'static str> {
-        self.stages.get(self.at).map(|e| match e {
-            Ends::Plant => "plant",
-            Ends::Rain => "rain",
-            Ends::Wreck => "wreck",
-        })
-    }
-
-    fn step(&mut self, l: &mut Live) {
-        let (Some(&end), Some(st)) = (self.stages.get(self.at), self.stroke.as_mut()) else { return };
-        match end {
-            Ends::Plant => {
-                self.planted = l.plant(&st.planting, st.row);
-                st.changed |= self.planted.made;
-            }
-            Ends::Rain => {
-                let fell = l.rain(&st.raining);
-                st.changed |= fell;
-                self.unrained = String::from(if fell { "" } else { "NoLand" });
-            }
-            Ends::Wreck => st.changed |= l.wreck(&st.buried, &st.blasted),
-        }
-        self.at += 1;
-    }
-
-    fn at(&self) -> usize {
-        self.at
-    }
-
-    fn of(&self) -> usize {
-        self.stages.len()
+        let unrained = String::from(if self.fell || !self.rained { "" } else { "NoLand" });
+        Ended { done, unplanted: p.why, unrained, planted: p.area, roots: p.roots, undo: self.changed, filled }
     }
 }
 
@@ -175,16 +200,6 @@ impl Live {
         }
         let wet = under.iter().filter(|u| pcore::contract::land(w, u.cell) <= 0.0).count();
         Planted { made, why: String::from(if 2 * wet >= under.len() { "NoLand" } else { "NoRoom" }), area, roots }
-    }
-
-    /// The rain of a stroke's paints `raining` (each its brush and the depth it adds at its centre, m) fallen at once
-    /// (`Act::Rain`, one deluge for the paints of one place, `World::rain_places`), so the flood is that of all of it, not of each
-    /// paint's share. Whether any fell on land.
-    pub(super) fn rain(&mut self, raining: &[(Brush, f64)]) -> bool {
-        let edits = self.world.rain_edits(raining);
-        let made = self.world.edit(&edits).iter().any(|&d| d);
-        self.unframed |= made;
-        made
     }
 
     /// The plants of the cells under the blankets `buried` and the blasts `blasted` wrecked (`World::wreck_edits`). Whether

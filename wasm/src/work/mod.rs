@@ -1,12 +1,15 @@
 //! The shell's work in stages (`pcore::job::Job`, handover.md 7.3): long work on the live world is a job, at most one
 //! at a time (`WORK`), which the worker runs one stage a call (`work_step`) and between whose stages it listens to the
 //! page. While one is under way no other export may read or change the world (`with` traps). The jobs: a new world
-//! (`NewWorld`), a month (`Monthly`) and a settling of edits (`Settling`), each a sequence of entries
-//! (`pcore::job::Seq`); the answer of the last that ended waits in `ANSWER` (`work_answer`).
+//! (`NewWorld`), a month (`Monthly`), a settling of edits (`Settling`) and a call's work on the world (`Editing`: a
+//! lake, a flood's beginning or end, an undo), each a sequence of entries (`pcore::job::Seq`); the answer of the last
+//! that ended waits in `ANSWER` (`work_answer`).
 
+mod editing;
 mod follow;
 mod jobs;
 
+pub(crate) use editing::{anew, answer, world, Editing};
 pub(crate) use follow::follow;
 pub(crate) use jobs::{Monthly, NewWorld};
 
@@ -31,6 +34,7 @@ pub(crate) enum Work {
     World(Box<NewWorld>),
     Month(Box<Monthly>),
     Settle(Box<Settling>),
+    Edit(Box<Editing>),
 }
 
 impl Work {
@@ -40,6 +44,7 @@ impl Work {
             Work::World(_) => "world",
             Work::Month(_) => "month",
             Work::Settle(_) => "settle",
+            Work::Edit(_) => "edit",
         }
     }
 
@@ -48,6 +53,7 @@ impl Work {
             Work::World(j) => j.stage(),
             Work::Month(j) => j.stage(),
             Work::Settle(j) => j.stage(),
+            Work::Edit(j) => j.stage(),
         }
     }
 
@@ -56,6 +62,7 @@ impl Work {
             Work::World(j) => (j.at(), j.of()),
             Work::Month(j) => (j.at(), j.of()),
             Work::Settle(j) => (j.at(), j.of()),
+            Work::Edit(j) => (j.at(), j.of()),
         }
     }
 
@@ -65,6 +72,7 @@ impl Work {
             Work::World(j) => j.step(live),
             Work::Month(j) => j.step(live.as_mut().expect("a month of a world")),
             Work::Settle(j) => j.step(live.as_mut().expect("a settling of a world")),
+            Work::Edit(j) => j.step(live.as_mut().expect("an edit of a world")),
         }
     }
 
@@ -72,6 +80,7 @@ impl Work {
     fn answer(self) -> String {
         match self {
             Work::Settle(j) => j.text(),
+            Work::Edit(j) => j.text(),
             Work::World(_) | Work::Month(_) => String::new(),
         }
     }
@@ -90,6 +99,11 @@ impl From<Monthly> for Work {
 impl From<Settling> for Work {
     fn from(j: Settling) -> Work {
         Work::Settle(Box::new(j))
+    }
+}
+impl From<Editing> for Work {
+    fn from(j: Editing) -> Work {
+        Work::Edit(Box::new(j))
     }
 }
 
@@ -137,7 +151,8 @@ pub extern "C" fn work_stage() -> *const u8 {
 }
 
 /// The answer of the job that ended last, taken once: the JSON a call that began it would have answered at once
-/// (`settle`, `brush`, `stomp`, `flick`), or empty text (none, or a new world or a month).
+/// (`settle`, `brush`, `stomp`, `flick`, `course_begin`, `course_join`, `course_rain`, `course_end`, `undo`), or empty
+/// text (none, or a new world or a month).
 #[no_mangle]
 pub extern "C" fn work_answer() -> *const u8 {
     let text = ANSWER.with(|a| std::mem::take(&mut *a.borrow_mut()));
@@ -158,14 +173,15 @@ mod tests {
         })
     }
 
-    /// A job runs to its end one stage a call, each stage named while it waits; then nothing is under way. Returns the
-    /// name of its last stage.
+    /// A job runs to its end one stage a call, each stage named while it waits, the stages it knows of more than those
+    /// done; then nothing is under way. Returns the name of its last stage.
     fn finish(job: &str) -> String {
         let mut at = 0;
         loop {
             work_stage();
             let stage: serde_json::Value = serde_json::from_str(&text()).expect("JSON");
             assert_eq!((stage["job"].as_str(), stage["at"].as_u64()), (Some(job), Some(at)), "{stage}");
+            assert!(stage["of"].as_u64() > Some(at), "{stage}");
             at += 1;
             if work_step() == 1 {
                 assert!(!busy() && work_step() == 1);
