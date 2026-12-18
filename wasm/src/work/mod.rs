@@ -4,6 +4,7 @@
 //! (`NewWorld`), a month (`Monthly`) and a settling of edits (`Settling`), each its parts in order (`seq`); the answer
 //! of the last that ended waits in `ANSWER` (`work_answer`).
 
+pub(crate) mod follow;
 mod jobs;
 pub(crate) mod seq;
 
@@ -183,7 +184,7 @@ mod tests {
         assert!(crate::world::cells() > 0);
         crate::world::month();
         assert!(busy());
-        assert_eq!(finish("month"), "after");
+        assert_eq!(finish("month"), "table");
         assert_eq!(crate::world::day(), 30.0);
         begin(crate::with(|l| Settling::begin(l, Answer::Stroke)));
         assert_eq!(finish("settle"), "answer");

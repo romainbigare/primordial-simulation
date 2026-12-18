@@ -322,9 +322,11 @@ edits) and a new island (`worldgen::island::NewIsland`: the terrain worn, the ce
 `terrain::new_island`); the live page's worker runs the shell's jobs (`wasm/src/work/`: a new world, a month, a
 settling, each a list of parts in order, `work::seq`: the core's jobs and the shell's own stages) one stage a call, at
 most one at a time, and listens to the page between stages; no other call reads or changes the world while one is
-under way. The same stages run in the same order either way, so the world is the same bit for bit. Its limits: a stage
-runs whole, so the page waits on the longest (a new world's terrain, the build, the reshape after edits); a job in
-progress is never cut short; and an edit waits for the month in progress to end.
+under way. The cells' table a new world's job makes, and finds again after a build or a reshape, is a job of its own
+too (`view::TableWork`: the shore's numbers and the dry samples in slices of the samples). The same stages run in the
+same order either way, so the world is the same bit for bit. Its limits: a stage runs whole, so the page waits on the
+longest (a new world's terrain, the samples of a build or a reshape, the lobes); a job in progress is never cut short;
+and an edit waits for the month in progress to end.
 
 ### 7.4 Threads and chunks
 

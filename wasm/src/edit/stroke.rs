@@ -98,13 +98,13 @@ impl Ending {
         }
     }
 
-    /// What the stroke's end did, its edits settled (`done`), the live world `l` following the samples built again.
+    /// What the stroke's end did, its edits settled (`done`), on the live world `l` (its cells' table following the
+    /// samples built again, `work::follow`).
     pub(crate) fn ended(self, l: &mut Live, done: pcore::edit::Settled) -> Ended {
         let filled = match (&l.before, self.changed && done.ground) {
             (Some((before, _)), true) => filled(before, &l.world),
             _ => 0.0,
         };
-        l.follow();
         let p = self.planted;
         Ended { done, unplanted: p.why, unrained: self.unrained, planted: p.area, roots: p.roots, undo: self.changed, filled }
     }

@@ -90,7 +90,7 @@ struct Built {
 impl Built {
     /// The version of the world `w`'s samples now.
     fn of(w: &World) -> Built {
-        let shaped = w.relief.shaped.iter().enumerate().filter(|p| *p.1 != 0.0).map(|(k, &m)| (k, m)).collect();
+        let shaped = w.relief.shaped.some().filter(|p| p.1 != 0.0).collect();
         Built { version: w.relief.version, shaped, moved: shown::Area::NONE }
     }
     /// What edits had shaped of sample `k` at this version, m.
@@ -100,10 +100,9 @@ impl Built {
 }
 
 impl Live {
-    /// The live world `world`, its plan and what a recorder keeps of it, the cells' table made for it; the page shows
-    /// its ground as it is.
-    fn new(world: World, (plan, kept): (Schedule, tape::Kept)) -> Live {
-        let cells = view::Table::new(&world);
+    /// The live world `world`, its plan and what a recorder keeps of it, and the cells' table made for it `cells`; the
+    /// page shows its ground as it is.
+    fn new(world: World, (plan, kept): (Schedule, tape::Kept), cells: view::Table) -> Live {
         let since = vec![Built::of(&world)];
         Live {
             built: world.relief.version,
@@ -128,13 +127,23 @@ impl Live {
         }
     }
     /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'
-    /// ground and the shore moved (`view::Table::update`), and what edits had shaped kept as the new version's.
+    /// ground and the shore moved (`following`, its work run whole, then `followed`).
     fn follow(&mut self) {
-        if self.world.relief.version != self.built {
-            self.cells.update(&self.world);
-            self.built = self.world.relief.version;
-            self.since.push(Built::of(&self.world));
+        if let Some(mut work) = self.following() {
+            pcore::job::Job::run(&mut work, &mut self.cells);
+            self.followed();
         }
+    }
+    /// Where the world built its samples anew since the cells' table was found: the table found again for them
+    /// (`view::Table::again`), and the work that finds its shore again, which a job runs in stages (`follows`) before
+    /// `followed`.
+    fn following(&mut self) -> Option<view::TableWork> {
+        (self.world.relief.version != self.built).then(|| self.cells.again(&self.world))
+    }
+    /// The cells' table is of the version of the world's samples now, and what edits had shaped is kept as its.
+    fn followed(&mut self) {
+        self.built = self.world.relief.version;
+        self.since.push(Built::of(&self.world));
     }
 }
 
