@@ -1,6 +1,7 @@
 //! World generation: chemistry, terrain and the starting state.
 
 pub mod chemistry;
+pub mod island;
 pub mod life;
 pub mod planet;
 pub mod schedule;

@@ -4,6 +4,7 @@
 
 use crate::life::{self, Seeding, KINDS};
 use pcore::edit::{Act, Edit};
+use pcore::job::Job;
 use pcore::World;
 use serde::{Deserialize, Serialize};
 
@@ -50,27 +51,88 @@ impl Schedule {
         Schedule { life, kinds, seeding, takers: None, edits: Vec::new() }
     }
 
-    /// Place what is due in the world's year now (call at the start of each year): the soil, then the kinds in their
-    /// order, then the edits in theirs. Returns the lines to print.
+    /// What is due at the world's time now, as a job (`Founding`): at a year's start, the soil, then the kinds in their
+    /// order, then the takers, then the edits in theirs; nothing at other times.
+    pub fn founding(&self, w: &World) -> Founding {
+        let (cal, mut stages) = (w.cfg.calendar(), Vec::new());
+        let year = cal.years(w.time);
+        if w.time.is_multiple_of(cal.year) {
+            if self.life == Some(year) {
+                stages.push(Found::Soil);
+            }
+            stages.extend(self.kinds.iter().filter(|k| k.1 == year).map(|k| Found::Kind(k.0)));
+            if let (Some(_), Some(from)) = (self.life, self.takers) {
+                stages.extend((year >= from && life::takers_due(year - from)).then_some(Found::Takers(year - from)));
+            }
+            let due: Vec<Edit> = self.edits.iter().filter(|e| e.year == year).map(|e| e.edit).collect();
+            stages.extend((!due.is_empty()).then_some(Found::Edits(due)));
+        }
+        Founding { stages, at: 0, seeding: self.seeding, said: Vec::new() }
+    }
+
+    /// Place what is due at the world's time now (`founding`, straight through). Returns the lines to print.
     pub fn place(&self, w: &mut World) -> Vec<String> {
-        let year = w.cfg.calendar().years(w.time);
-        let mut said = vec![];
-        if self.life == Some(year) {
-            said.push(life::soil(w, &crate::chemistry0().1.soil));
-        }
-        for &(kind, at) in &self.kinds {
-            if at == year {
-                said.push(life::seed_with(w, kind, &self.seeding));
+        let mut job = self.founding(w);
+        job.run(w);
+        job.said
+    }
+}
+
+/// A stage of a founding: what it places.
+#[derive(Clone, Debug)]
+enum Found {
+    /// the soil (`life::soil`)
+    Soil,
+    /// the cover of a starting kind, a row of `KINDS` (`life::seed_with`)
+    Kind(usize),
+    /// the starting kinds of takers due so many years after the takers' year (`life::place_takers`)
+    Takers(u64),
+    /// the edits due, in their order (`World::edit`)
+    Edits(Vec<Edit>),
+}
+
+/// What a plan places at a year's start as a job (`job::Job`, `Schedule::founding`): each thing placed one stage, in
+/// the order of the plan, each with its own preparation (a kind's month start, `life::seed_kind`), so the world is the
+/// one the plan placed straight through; and the lines it said (`said`).
+pub struct Founding {
+    stages: Vec<Found>,
+    at: usize,
+    seeding: Seeding,
+    pub said: Vec<String>,
+}
+
+impl Job for Founding {
+    type On = World;
+
+    fn stage(&self) -> Option<&'static str> {
+        self.stages.get(self.at).map(|f| match f {
+            Found::Soil => "soil",
+            Found::Kind(_) => "cover",
+            Found::Takers(_) => "takers",
+            Found::Edits(_) => "edits",
+        })
+    }
+
+    fn step(&mut self, w: &mut World) {
+        let Some(found) = self.stages.get(self.at) else { return };
+        match found {
+            Found::Soil => self.said.push(life::soil(w, &crate::chemistry0().1.soil)),
+            Found::Kind(row) => self.said.push(life::seed_with(w, *row, &self.seeding)),
+            Found::Takers(after) => self.said.extend(life::place_takers(w, *after)),
+            Found::Edits(due) => {
+                let done = w.edit(due);
+                self.said
+                    .extend(due.iter().zip(done).map(|(e, done)| format!("year {:.1}: {}", w.year(), e.line(w.cell_under(e.place), done))));
             }
         }
-        if let (Some(_), Some(from)) = (self.life, self.takers) {
-            if year >= from {
-                said.extend(life::place_takers(w, year - from));
-            }
-        }
-        let due: Vec<Edit> = self.edits.iter().filter(|e| e.year == year).map(|e| e.edit).collect();
-        let done = w.edit(&due);
-        said.extend(due.iter().zip(done).map(|(e, done)| format!("year {:.1}: {}", w.year(), e.line(w.cell_under(e.place), done))));
-        said
+        self.at += 1;
+    }
+
+    fn at(&self) -> usize {
+        self.at
+    }
+
+    fn of(&self) -> usize {
+        self.stages.len()
     }
 }
