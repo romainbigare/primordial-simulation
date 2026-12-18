@@ -51,7 +51,7 @@ impl Default for Physics {
             root_turnover: 0.6,
             wall_kg: 0.05,
             thin_kg: 5.0,
-            tall: 42.0,
+            tall: 35.0,
             stem_form: 0.5,
             stem_solid: 0.4,
             uproot: 250.0,
