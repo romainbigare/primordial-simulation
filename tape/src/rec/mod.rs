@@ -198,6 +198,7 @@ impl Recorder {
         );
         let Some(c) = ctx else { return };
         if let Some(t) = taken.filter(|_| yearly) {
+            self.year.turnover = t.turnover;
             (self.year.cover_lost, self.year.cover_budget, self.year.seeds, self.year.flame, self.year.flame_air, self.year.taker_ns) =
                 (t.cover_lost, t.cover_budget, t.seeds, t.flame, t.flame_air, t.taker_ns);
         }

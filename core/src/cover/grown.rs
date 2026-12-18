@@ -29,7 +29,7 @@ pub fn grown(w: &World, root: u32) -> Option<Grown> {
                 continue;
             }
             let (g, held) = c.groups(&mm, x);
-            let groups = g[..held].iter().map(|g| Group { n: g.n / area, kg: g.kg / area }).collect();
+            let groups = g[..held].iter().map(|g| g.scaled(1.0 / area)).collect();
             best = Some((built / area, Grown { genes: c.genes[x], root, mol: c.mol[x].map(|m| m / area), groups }));
         }
     }

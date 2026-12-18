@@ -11,6 +11,8 @@ pub(super) struct YearTally {
     /// month of the year, `World::is_land`; none until then)
     pub t_land: Vec<f64>,
     pub land: Option<Vec<u32>>,
+    /// Crowding losses and litter from the cover.
+    pub turnover: pcore::cover::Turnover,
     /// Cover that died, kg, by cause (`Counters::cover_lost`)
     pub cover_lost: [f64; pcore::life::DEATHS],
     /// The flows of the cover's budget, J (`Counters::cover_budget`)

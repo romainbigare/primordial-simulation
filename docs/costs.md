@@ -64,6 +64,7 @@ The target of `review/roadmap.md` 5.4 is under 40 µs a land cell and month. **I
 
 | Memory | 32 | 64 | 128 |
 |---|---|---|---|
+| Of the loaded world, plant mass spread (MB, 16 slots × 4 groups × 8 bytes per cell) | 0.39 | 1.48 | 5.44 |
 | One world, loaded (MB) | 11 | 36 | 133 |
 | One world with Flow's state built (MB) | 79 | 225 | 828 |
 | A copy of it (`World::clone`: the state and what Flow built, not its tables of the map, MB) | 14 | 36 | 227 |

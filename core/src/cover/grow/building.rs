@@ -150,7 +150,9 @@ pub(super) fn grow_slot(
     if season {
         crate::cover::build::frame(w, c, p, x, s, b);
     }
-    c.grew(x, (made, c.built(&mm, x)), growth);
+    // Use the light gradient already measured by the canopy. In darkness the reserves alone feed growth.
+    let base = if s.shade > 0.0 { (s.bottom / s.shade).clamp(0.0, 1.0) } else { 1.0 };
+    c.grew(x, (made, c.built(&mm, x)), growth, base);
     b.budget[BUILDING] += budget::held(e, &c.mol[x]) - held - (b.budget[SEEDS] - sent);
     // What it built, kg of dry matter: what it holds more of, and what it sent as seeds.
     let seeds: f64 = c.seeds[out..].iter().map(|s| crate::cover::built_kg(&mm, &s.mol)).sum();

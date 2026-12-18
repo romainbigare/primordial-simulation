@@ -37,6 +37,7 @@ fn cut(w: &World, c: &mut Cover, k: usize) {
         (c.mol[e], c.plants[e], c.share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e], c.in_leaf[e]) =
             (c.mol[x], c.plants[x], c.share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x], c.in_leaf[x]);
         (c.line[e], c.stands[e], c.airless[e], c.drained[e], c.strip[e]) = (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]);
+        c.spread[e] = c.spread[x];
     }
 }
 

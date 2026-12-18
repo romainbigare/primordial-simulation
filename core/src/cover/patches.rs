@@ -160,9 +160,10 @@ impl Cover {
                 (self.plants[q][k], self.plants[x][k]) = (n, self.plants[x][k] - n);
             }
             self.share[q] = self.share[x];
+            self.spread[q] = self.spread[x];
         } else {
-            let mut taken: [Group; GROUPS] = std::array::from_fn(|k| Group { n: g[k].n * s[k], kg: g[k].kg * s[k] });
-            let mut left: [Group; GROUPS] = std::array::from_fn(|k| Group { n: g[k].n - taken[k].n, kg: g[k].kg - taken[k].kg });
+            let mut taken: [Group; GROUPS] = std::array::from_fn(|k| g[k].scaled(s[k]));
+            let mut left: [Group; GROUPS] = std::array::from_fn(|k| Group { n: g[k].n - taken[k].n, kg: g[k].kg - taken[k].kg, ..g[k] });
             self.set_groups(q, &mut taken[..held]);
             self.set_groups(x, &mut left[..held]);
         }

@@ -6,6 +6,27 @@ use crate::store::{apply, Batch, Class};
 use crate::World;
 use serde::{Deserialize, Serialize};
 
+/// The plants lost to competition between crowns, before light capture and after growth. Each pair
+/// counts the kg of all parts returned to the ground and the number of plants that held them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Turnover {
+    /// Body matter and walls falling from cover and its bank in the monthly books, kg.
+    pub litter: f64,
+    pub before_light: (f64, f64),
+    pub after_growth: (f64, f64),
+}
+
+impl Turnover {
+    /// Add the losses of a cell or a chunk in the order of the work.
+    pub(crate) fn add(&mut self, other: Self) {
+        self.litter += other.litter;
+        self.before_light.0 += other.before_light.0;
+        self.before_light.1 += other.before_light.1;
+        self.after_growth.0 += other.after_growth.0;
+        self.after_growth.1 += other.after_growth.1;
+    }
+}
+
 /// What a slot of cover ran at in its cell's month, as the law used it, for the tape (`Counters::ran_month`; no law
 /// reads it): its activity (`cover::activity` of its footing, under the liquid full), the share of it frozen
 /// (`cover::frozen`), the share of its leaves it lost to the cold and the season, and the share of its ground under the

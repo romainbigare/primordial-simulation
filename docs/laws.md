@@ -1231,14 +1231,23 @@ ground under standing liquid, by height from the terrain's samples and the level
   get the gas take ground at self-thinning density and the line falls to hold it (`soak::lowered`, `seed::lines`).
 
 **Plants by size** (`cover/groups.rs`). One pool of matter per slot; its plants in up to `GROUPS` size groups, each a
-real count (`Cover::plants`) and a share of built cover (`Cover::share`), smallest first. Walls go to groups by built
-cover times the share of stems a plant of that mass builds, m / (m + `wall_kg`) (`stand::walled`; Poorter and others
-2012), each at most all of its plant; the rest is each group's living cover and capture area (`Cover::sizes`).
-- One seedling sprouts per `seed_kg` of built cover. Seedlings form a new group or join the smallest where all
-  are held (`Cover::recruit`). The groups thin together before they catch light. A stand placed by mass
-  (`seed::place`) starts with at most the count that fits at that mass (`stand::founded`). When slots join,
-  groups of one mass become one. If too many groups remain, the two smaller nearest in mass fuse until the
-  groups fit (`groups::fit`, Moorcroft, Hurtt and Pacala 2001).
+real count (`Cover::plants`), share of built cover (`Cover::share`) and standard deviation of individual mass
+relative to the mean (`Cover::spread`). Walls go to groups by built cover times the share of stems a plant of that
+mass builds, m / (m + `wall_kg`) (`stand::walled`, Poorter and others 2012), each at most all of its plant.
+The rest of each group's built cover is its living cover and capture area.
+- Each `seed_kg` of established built cover starts one plant. A new cohort of equal seedlings starts with zero
+  spread. A stand placed by mass (`seed::place`) starts with at most the count that fits at that mass
+  (`stand::founded`). Where only the mean is known, mass in excess of seed mass follows an exponential
+  distribution. Placing a copy of a grown stand copies its size distribution.
+- Groups of one mass become one. When there are too many, the two smaller groups nearest in mass fuse until the
+  groups fit (`groups::fit`, Moorcroft, Hurtt and Pacala 2001). A merger pools the variances within and between
+  groups by count. Relative spread is limited to one, so the inferred smallest mass cannot be negative.
+- Proportional losses and growth in uniform light preserve relative spread. Where light falls through a crown,
+  take the gain per kg of the smallest plant within each group to be the group's mean gain per kg times the
+  light at the crown base relative to the mean light in the crown (b). If new growth accounts for a fraction
+  f of the final mass, the lower cutoff relative to the mean changes from 1 − s to (1 − s)(1 − f + f b).
+  This approximates differences within a group by the light gradient of its slot. It changes neither the mass
+  built nor its cost. Dividing a patch preserves each group's distribution.
 - Growth goes to groups by capture area times the light under all taller leaves of the patch (`Cover::growth`): size
   asymmetry for light (Weiner 1990). Deaths by upkeep, wear, frost or drowning are whole plants of every group alike;
   bites and shedding take mass of every group alike.
@@ -1249,32 +1258,36 @@ crown (`Cover::crown`) runs down from the top the depth its capture area fills a
 plants hold, no lower than the ground. Conducting walls (`stand::sapwood`): the pipe model, `huber` × capture area of
 cross-section as tall as each group (`Cover::lift`; Shinozaki and others 1964), at most its walls.
 
-**Self-thinning** (`stand::thin`, after the seeds wake and after building). A plant of mass m holds
+**Self-thinning** (`stand::thin`, after establishment and after building). A plant of mass m occupies
 (m / `thin_kg`)^(2/3) m² in a closed stand (Yoda and others 1963). Each size group's count times this area at
-its mean mass gives the ground it needs (`stand::plant_ground`). Stands in the same patch compete in proportion
-to the overlap of their ground and crowns. All see the crowd before any deaths. The largest group in each stand
-competes with the other large groups first. The smaller groups share what ground remains, the smallest dying
-first within each stand (Weiner 1990, Purves and others 2008).
+its mean mass gives its demand for growing space. Crown depth for packing is its full-leaf capture area per
+unit of that footprint over `crown_density`. The frame holds its space through leaf fall. The leaves actually
+present determine light interception.
 
-Within a group only the count and total mass are known. Approximate the masses by an exponential distribution,
-the maximum entropy distribution for nonnegative mass with a given mean (Jaynes 1957). The smallest plants die
-first here too. Above z times the mean, the survivors hold exp(−z) of the count and (1 + z) exp(−z) of the mass.
-At their new mean mass they need (1 + z)^(2/3) exp(−z) of the group's ground. `stand::survivors` finds z to fit
-the available ground. The dead leave their share of the group's tissue, walls and fuel for the remains
-(`Cover::shares_of`, `Books::dead`, `DIED`). The monthly books move their heat as well.
+Groups in the same patch compete where both their crowns and their standing ground overlap. Taller groups
+take room first. Groups at the same height share the remaining room in proportion to demand. A shorter group
+can live in a separate layer even when it belongs to the same slot as the taller group (Weiner 1990, Purves
+and others 2008). The standing area limits packing. The loose ground that holds roots limits establishment,
+light capture and access to liquid. A patch whose total demand fits even its smallest standing area needs
+no crown comparison.
 
-**Limits.** Groups in one slot share a crown for competition with other slots. Its seedlings compete for
-their own stand's ground even where they grow below its canopy. Each thinning estimates the spread of masses
-anew within each group and keeps the differences between groups. Splitting a month's growth across more
-thinning steps can reduce the mass lost to competition.
+A group of mean mass m and relative spread s has a lower cutoff m (1 − s) and an exponential tail of scale
+s m (`Group::survivors`). Cutting off another z standard deviations leaves exp(−z) of the plants, with mean
+m (1 + s z) and relative spread s / (1 + s z). The survivors occupy exp(−z) (1 + s z)^(2/3) of the former
+footprint. The group retains its raised cutoff, so subdividing a given footprint reduction without growth
+removes the same plants and mass. When s is zero the same fraction of plants and mass dies. The dead leave
+their shares of soft tissue, walls, reserves, minerals and heat to the ground through the monthly books.
+Four groups still approximate a continuous size distribution. The sum of several layers' footprints can
+exceed the area of their patch.
 
 **The month of a cell's cover** (`grow::live`): its plants follow the wet strips (`Cover::follow_wet`); each slot finds
-its footing; its seeds lying wear, freeze and wake (`lying::month`); its stand thins; each slot's state is set
-(`grow::Slot`; rooted share found again when its root need moved by more than a bin, `stand::moved`); light passes down
-(`canopy::shade`) and the light reaction runs (`grow::light`); in order of their light, best lit first, each slot's
-season, shedding, upkeep and deaths (`season::pay`); growth (`grow::grow`); strips shares move to where plants gained;
-thinning again, alike slots merge (`stand::merge_alike`), empty slots go to the remains, cured leaves and dead walls fall
-(`grow::fall`); books close (`life::book`).
+its footing. Seeds wear, freeze, wake and establish (`lying::month`). A newly occupied or replaced slot gets
+its own footing immediately. The stand thins. Each slot checks its rooted share when the depth it needs
+moves by more than one bin. Light passes down the crowns (`canopy::shade`) and the light reaction runs
+(`grow::light`). In order from the best lit, each slot sheds, pays upkeep and loses plants (`season::pay`).
+After growth (`grow::grow`), shares of the plants on strips change with their gains. The stand thins again,
+alike slots merge, empty slots go to the remains, and cured leaves and dead walls fall (`grow::fall`).
+The monthly books then close (`life::book`).
 
 **Light** (`canopy::shade`). The light caught since its last month per m² of capture area (`World::light`, already
 through the rings and the liquid over them, 1.4) falls on its capture area (`cover::leaf_area` m² per kg of the living cover its leaves stand for, `Cover::lit`) less
@@ -1423,7 +1436,15 @@ above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gain
   pace × working roots) **wakes**: a = (w / 10^`MOIST`)^`dormancy` (`Physics::activity`; full under the liquid), pace
   over its value at `t_cat`, working roots those of its first roots on its kind's ground (Bewley 1997). Seeds under the
   liquid past their reach wait.
-- **Lodging** (`seed::lodge`), in each patch by its share: what wakes joins its kind's slots in the patch within `APART`
+- **Establishment** (`lying::establishment`). Before any new plant joins a stand, all waking lots face the
+  same adult canopy. Each patch divides its ground into nested rings of suitable rooting area. On each ring
+  the waking plants share space at the footprint of a seedling. The light under the adult leaves follows
+  Beer's law and falls further through the seedlings' leaves. The forecast limits gain by light, capacity,
+  working roots and available liquid, then compares the gain after root costs plus the seed's reserve to
+  the cost of keeping it alive for the month. The supported fraction can join standing cover. This forecast
+  spends nothing. The month's actual reactions book the exchanges of the admitted plants once.
+  Failed sprouts pass to the remains. A viable packet refused a slot stays in the seed bank.
+- **Lodging** (`seed::lodge`). In each patch the established share joins its kind's slots within `APART`
   × `alike` in every gene, shared by their built cover; else it founds a slot: an empty one while the patch has fewer
   than `variety`; else the patch's slot most in deficit (`Cover::net` < 0), whose cover dies; else the two slots of the
   patch nearest by niche genes, of any kind, join (`seed::room`) and it takes the freed slot. With `variety` 1 nothing

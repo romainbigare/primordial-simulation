@@ -33,6 +33,8 @@ pub struct Cover {
     /// share of its built cover over its count is its plant's mass
     pub plants: [[f64; GROUPS]; SLOTS],
     pub share: [[f64; GROUPS]; SLOTS],
+    /// Per group: standard deviation of plant mass as a fraction of mean plant mass (`groups::Group`).
+    pub spread: [[f64; GROUPS]; SLOTS],
     /// Per slot: the share of its ground (`ground`) whose loose ground holds its plants (`stand::rooted_share`), and the loose ground
     /// its roots needed when that was found, m (`stand::need`; a slot founded by seeds takes them at `root_least`)
     pub rooted: [f32; SLOTS],
@@ -94,6 +96,7 @@ impl Default for Cover {
             in_leaf: [1.0; SLOTS],
             plants: [[0.0; GROUPS]; SLOTS],
             share: [[0.0; GROUPS]; SLOTS],
+            spread: [[0.0; GROUPS]; SLOTS],
             rooted: [0.0; SLOTS],
             need: [0.0; SLOTS],
             line: [0.0; SLOTS],
@@ -251,13 +254,7 @@ impl Cover {
     }
     /// The reflectance of the cover of slot `x`: the mean of its solid parts' three bands, by volume.
     pub fn reflectance(&self, chem: &Chemistry, p: &Parts, x: usize) -> f64 {
-        let (mut v, mut r) = (1e-30, 0.0);
-        for (q, &k) in p.sub.iter().enumerate() {
-            let s = &chem.subs[k];
-            let vol = self.mol[x][q] * s.molar_mass / s.density[0];
-            (v, r) = (v + vol, r + vol * s.refl[0].iter().map(|&b| b as f64).sum::<f64>() / 3.0);
-        }
-        r / v
+        reflectance(chem, p, &self.mol[x])
     }
     /// Its amounts by substance with its seeds lying, mol.
     pub fn amounts(&self, ns: usize, p: &Parts) -> Mols {
@@ -267,6 +264,17 @@ impl Cover {
         }
         a
     }
+}
+
+/// Reflectance of the solid parts, averaged over the three bands by volume.
+pub(super) fn reflectance(chem: &Chemistry, p: &Parts, mol: &[f64; NP]) -> f64 {
+    let (mut v, mut r) = (1e-30, 0.0);
+    for (q, &k) in p.sub.iter().enumerate() {
+        let s = &chem.subs[k];
+        let vol = mol[q] * s.molar_mass / s.density[0];
+        (v, r) = (v + vol, r + vol * s.refl[0].iter().map(|&b| b as f64).sum::<f64>() / 3.0);
+    }
+    r / v
 }
 
 /// The share of its full leaves at which a slot counts as in full leaf: building them leaves rounding of this size.

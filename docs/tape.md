@@ -18,8 +18,14 @@ reaction burns; in chemistry 0, 0 is substance 12 and 1 is substance 11), `<K>` 
 | `yearNNNN.png` | five panels side by side: map, temperature, rain, the cover (life) and the depth of the cells (a cell of one square light grey, coarser dark, finer warmer); every `--pictures-every` years, at the start and at the end; none by default |
 
 Other commands write files of a snapshot, not of a run: `ew view` a PNG of one panel (`view.png`), `ew cells` a table of
-the cells (`cells.csv`; with `--takers FILE` also a table of the takers, a row a held slot: cell, its centre and side
-in squares, slot, starting kind, adults, young, living kg and kg/km² of land, `net`, its genes), `ew card` the test card (`worldgen::testkit::card`) as a snapshot with a plan that places nothing.
+the cells (`cells.csv`) and `ew card` the test card (`worldgen::testkit::card`) as a snapshot with a plan that places nothing.
+Two extra tables are available from `ew cells`.
+- `--takers FILE` writes a row per held slot with the cell, its centre and side in squares, slot, starting kind,
+  adults, young, living kg and kg/km² of land, `net` and genes.
+- `--stands FILE` writes one row per plant size group with the cell, land area, patch, slot, starting kind,
+  group (smallest first), plant count, mean built mass in kg, relative mass spread, stem width and height in m,
+  total stem and branch mass in kg and capture area in m². Use the land area once per cell. Stands may also
+  extend into shallow liquid.
 
 **Snapshots.** A snapshot is taken at a month's start and holds no cache: what the laws build again before they read it
 (Flow's caches, `flow::Scratch`; each cell's place, `Life::env`; what stands on each cell, `contract::Stand`, worked out
@@ -130,10 +136,12 @@ Means over the map are weighted by cell area (`measure::area_mean`); counts of c
 | `cells` | 1 | cells of the map |
 | `cover_slots`, `cover_kg` | 1, kg | slots of cover in the world, and its mass |
 | `takers_moved`, `takers_walked` | 1, kg m | since the run began: the members of takers that walked to other cells (`fauna::send`), and the living mass of all that walked about the cells times the distance (`fauna::hop`) |
-| `cover_died_<cause>` | kg/yr | cover that died in the year: `lack`, `phase` (frost), `spent` (upkeep unpaid), `taken` (by a taker), `broken` (pressed loose), `age`, `drowned`, `flame`, `crushed` (a boot) |
+| `cover_died_<cause>` | kg/yr | cover that died in the year: `lack`, `phase` (frost), `spent` (upkeep unpaid), `taken` (by a taker), `broken` (pressed loose), `age`, `drowned`, `flame`, `crushed` (a boot), `crowded` (both passes of self-thinning) |
+| `thinned_<stage>_kg`, `thinned_<stage>_plants` | kg/yr, 1/yr | the mass and number crowded out `before_light` and `after_growth`. The two masses sum to `cover_died_crowded` |
+| `cover_grown_kg`, `cover_litter_kg` | kg/yr | dry matter built including seeds, and body matter and walls returned to the ground by the monthly plant and seed processes, excluding free fuel and separate disturbances |
 | `cover_budget_<flow>` | J/yr | flows of the cover's budget, + into the cover (`cover::BUDGET`): `stored`, `basal`, `capacity`, `firmness`, `leaves`, `sapwood`, `root_breath`, `renewed` (fine roots and leaves built anew), `building`, `shed`, `died`, `exuded`, `seeds`, `seeds_died`, `takers`, `placed`, `rounded`, `burnt` |
 | `seeds_kg` | kg | seeds lying on the ground |
-| `seeds_<flow>` | kg/yr | seed flows (`cover::SEED_FLOWS`): `landed`, `sprouted`, `worn`, `frozen`, `taken` |
+| `seeds_<flow>` | kg/yr | seed flows (`cover::SEED_FLOWS`) for `landed`, `sprouted`, `worn`, `frozen`, `taken`, `established` and `failed`. The last two sum to `sprouted`. Established plants can still die in the same month |
 | `burnt_land` | 1/yr | share of the land flames burnt in the last year's months (twice counts twice) |
 | `flame_<flow>` | kg/yr | what flames burnt and killed (`flame::FLOWS`): `remains`, `smouldered`, `living`, `scorched`, `killed`, `killed_walls`, `cured`; and `plants` (1/yr), the plants killed |
 | `flame_air_<k>` | kg/yr | of each gas at the surface, what flames gave the air less what they took |

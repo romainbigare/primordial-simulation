@@ -318,6 +318,14 @@ fn yearly_series_has_the_measures_per_starting_kind() {
             .iter()
             .all(|c| head.contains(&format!("root_{k}_{c}").as_str())));
     }
+    for r in &rows {
+        let sprouts = col("seeds_sprouted", r);
+        let losses = col("cover_died_crowded", r);
+        assert!((sprouts - col("seeds_established", r) - col("seeds_failed", r)).abs() <= 1e-9 * sprouts);
+        assert_eq!(losses, col("thinned_before_light_kg", r) + col("thinned_after_growth_kg", r));
+        let plants = col("thinned_before_light_plants", r) + col("thinned_after_growth_plants", r);
+        assert_eq!(plants > 0., losses > 0.);
+    }
     let last = rows.last().unwrap();
     let sum: f64 = kinds.iter().map(|k| col(&format!("root_{k}_cover_kg"), last)).sum();
     assert!((sum - col("cover_kg", last)).abs() <= 1e-9 * sum, "the kinds' cover {sum}, the world's {}", col("cover_kg", last));

@@ -1,7 +1,6 @@
 //! Seeds (laws.md 3): what a slot sends out in its month lands, when every cell has had its month, in the cell it
-//! goes to, cell by cell in the order made, and lies on its ground (`lying`); what wakes there takes hold in the cover
-//! (`lodge`): in the nearest slot of its kind, or as seedlings in a slot of its own; what lives after is the light's to
-//! decide.
+//! goes to, cell by cell in the order made, and lies on its ground (`lying`); what establishes there takes hold in the
+//! cover (`lodge`), joining slots of its kind or founding a slot of its own.
 
 use super::budget::{held, DIED, PLACED, SEEDS};
 use super::groups::Group;
@@ -90,9 +89,7 @@ pub enum Landed {
 /// `stand::rooted_in`; its first roots are shallow), the patch holding at most `Config::variety`: an empty one; else the patch's one in
 /// deficit (`Cover::net` below zero, the worst first), whose cover dies; else the two slots nearest each other by their
 /// genes join (`room`) and they found the slot it frees; a world whose cells hold one kind (`Config::variety` 1) has no
-/// two to join, and the seeds do not take hold (`Landed::Refused`). So a cell of more slots is never closed to seeds
-/// and a holder that pays its way is never pushed out: what lives after is the light's to decide, as seedlings live on
-/// the light that reaches the bottom of the layers above them and what does not pay dies (the gap models, Shugart 1984).
+/// two to join, and the seeds do not take hold (`Landed::Refused`). A holder that pays its way never gives up its slot.
 pub fn lodge(
     c: &mut Cover,
     mm: &[f64; NP],
@@ -102,9 +99,21 @@ pub fn lodge(
     recruits: &mut [f64; super::SLOTS],
     k: usize,
 ) -> Landed {
+    lodge_at(c, mm, (s, stand), cfg, (share, strip, rooted), recruits, k).0
+}
+
+/// Lodge an established packet or placed stand, returning the new slot if it founds one.
+pub(super) fn lodge_at(
+    c: &mut Cover,
+    mm: &[f64; NP],
+    (s, stand): (&Seed, Option<&[Group]>),
+    cfg: &crate::Config,
+    (share, strip, rooted): (f64, f64, f64),
+    recruits: &mut [f64; super::SLOTS],
+    k: usize,
+) -> (Landed, Option<usize>) {
     let (ph, n) = (&cfg.phys, c.slots(cfg.variety));
     let kg = built_kg(mm, &s.mol);
-    // All that wake enter as seedlings. Crowding, with its loss of matter, follows in `stand::thin`.
     let plants = stand.map_or_else(|| kg / ph.seed_kg, |g| g.iter().map(|g| g.n).sum());
     let (mut kin, mut n_kin) = ([0; super::SLOTS], 0);
     for x in kin::kins(&c.genes[..n], &c.root[..n], (&s.genes, s.root), APART * ph.alike, distance).filter(|&x| c.patch[x] as usize == k) {
@@ -121,6 +130,7 @@ pub fn lodge(
             let f = if all > 0.0 { c.built(mm, x) / all } else { 1.0 / kin.len() as f64 };
             let part: [f64; NP] = std::array::from_fn(|q| if k + 1 == kin.len() { left[q] } else { (s.mol[q] * f).min(left[q]) });
             (0..NP).for_each(|q| left[q] -= part[q]);
+            let own = c.full_leaf_mass(mm, x);
             match stand {
                 Some(g) => c.take_in(mm, x, g, f),
                 None => c.recruit(mm, x, (plants * f, built_kg(mm, &part))),
@@ -130,12 +140,14 @@ pub fn lodge(
             (0..NG).for_each(|g| c.genes[x][g] += new * (s.genes[g] - c.genes[x][g]));
             c.strip[x] += new * (strip as f32 - c.strip[x]);
             // Seeds are in full leaf: the slot's share of full leaves is the mean with theirs by the mass of leaves each holds in full leaf.
-            let (own, theirs) = (c.full_leaf_mass(mm, x), super::leaf_part(&c.genes[x]) * crate::life::living_kg(part[MATTER], mm[MATTER]));
+            let theirs = if stand.is_none() { &s.genes } else { &c.genes[x] };
+            let own = if stand.is_none() { own } else { c.full_leaf_mass(mm, x) };
+            let theirs = super::leaf_part(theirs) * crate::life::living_kg(part[MATTER], mm[MATTER]);
             c.in_leaf[x] = super::cell::joined_in_leaf((c.in_leaf[x], own), (1.0, theirs));
             (0..NP).for_each(|q| c.mol[x][q] += part[q]);
         }
         c.e += s.heat;
-        return Landed::In;
+        return (Landed::In, None);
     }
     let mine = |x: usize| c.root[x] != NO_ROOT && c.patch[x] as usize == k;
     let poorest = (0..n)
@@ -147,7 +159,7 @@ pub fn lodge(
         (None, Some(x)) => (x, Some(c.mol[x])),
         (None, None) => match room(c, mm, n, k) {
             Some(x) => (x, None),
-            None => return Landed::Refused,
+            None => return (Landed::Refused, None),
         },
     };
     (c.patch[x], c.fell[x]) = (k as u8, 0.0);
@@ -160,7 +172,7 @@ pub fn lodge(
         None => c.found(x, plants),
     }
     c.e += s.heat;
-    out.map_or(Landed::In, Landed::Out)
+    (out.map_or(Landed::In, Landed::Out), Some(x))
 }
 
 /// The lines of the slots of cover `c` of cell `i`, its land meeting their roots as `soak`, after seeds of `kg` of
@@ -210,7 +222,7 @@ pub fn place(w: &mut World, i: usize, k: usize, genes: [f32; NG], root: u32, kg:
         let s = sown(&w.chem, &w.cfg.phys, &p, (i, area, w.t_ground_last(i)), genes, root, kg);
         let kg = built_kg(&p.mm(&w.chem), &s.mol);
         let n = super::stand::founded(&w.cfg.phys, kg, area);
-        (s, vec![Group { n, kg }])
+        (s, vec![Group::founding(n, kg, w.cfg.phys.seed_kg)])
     })
 }
 
@@ -222,7 +234,7 @@ pub fn place_grown(w: &mut World, i: usize, k: usize, g: &super::Grown) -> bool 
     put(w, (i, k), g.genes, |w, area| {
         let mol: [f64; NP] = std::array::from_fn(|q| g.mol[q] * area);
         let heat = w.chem.heat_cap(&p.sub, &mol) * w.t_ground_last(i);
-        let stand = g.groups.iter().map(|x| Group { n: x.n * area, kg: x.kg * area }).collect();
+        let stand = g.groups.iter().map(|x| x.scaled(area)).collect();
         (Seed { to: i as u32, mol, genes: g.genes, root: g.root, heat }, stand)
     })
 }
@@ -277,7 +289,7 @@ fn put(w: &mut World, (i, k): (usize, usize), genes: [f32; NG], made: impl FnOnc
 pub fn set_plants(w: &mut World, i: usize, root: u32, groups: &[(f64, f64)]) -> bool {
     let c = &mut w.life.cells[i].cover;
     let Some(x) = c.held().find(|&x| c.root[x] == root) else { return false };
-    let mut g: Vec<Group> = groups.iter().map(|&(n, kg)| Group { n, kg }).collect();
+    let mut g: Vec<Group> = groups.iter().map(|&(n, kg)| Group::new(n, kg)).collect();
     c.set_groups(x, &mut g);
     true
 }

@@ -21,6 +21,8 @@ fn a_crowded_stand_loses_the_mass_of_its_suppressed_plants() {
         let plants = c.count(x);
         let room = plants * cover::plant_ground(&w.cfg.phys, built / plants);
         c.plants[x][0] *= (2.0 * area / room).powi(3);
+        // This stand already contains plants of different sizes.
+        c.spread[x][0] = 0.5;
         let (n, before) = (c.count(x), c.content(&e));
         let garden = testkit::garden(&w, &c, (295.0, 1.0, 0.0, 0));
         let mut counts = w.counts.clone();

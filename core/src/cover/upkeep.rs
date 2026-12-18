@@ -139,10 +139,16 @@ fn airless(c: &mut Cover, x: usize, s: &Slot, burnt: f64) -> f64 {
 /// (`leaf_life`); its fine roots draw nothing then. And of that the basal upkeep
 /// of a kg of its living cover, which its rest pays whether it holds leaves or not. Defined with no living cover too.
 pub(super) fn keep_per_kg(w: &World, c: &Cover, p: &Parts, x: usize, (s, dt): (&Slot, f64)) -> (f64, f64) {
-    let (chem, ph, dna, pace) = (&w.chem, &w.cfg.phys, &s.dna, s.pace);
-    let (mm, rho, days) = (p.mm(chem), chem.subs[p.sub[super::WALL]].density[0], dt / DAY);
+    let (chem, ph, dna) = (&w.chem, &w.cfg.phys, &s.dna);
+    let (mm, rho) = (p.mm(chem), chem.subs[p.sub[super::WALL]].density[0]);
     let sapwood = super::stand::sapwood(ph, (dna.leaf, c.lift(ph, &mm, rho, x)), f64::INFINITY, rho);
-    let leaves = built_anew(chem, ph, p, w.cfg.months_per_year as f64, (leaf_part(&c.genes[x]), 1.0 / leaf_life(ph, &c.genes[x])));
+    keep_in_leaf(w, p, (&c.genes[x], dna), (s.pace, dt), sapwood)
+}
+
+/// Upkeep per kg of living cover in full leaf, before drawing liquid, and of that the basal upkeep, J.
+pub(super) fn keep_in_leaf(w: &World, p: &Parts, (genes, dna): (&[f32; NG], &Dna), (pace, dt): (f64, f64), sapwood: f64) -> (f64, f64) {
+    let (chem, ph, days) = (&w.chem, &w.cfg.phys, dt / DAY);
+    let leaves = built_anew(chem, ph, p, w.cfg.months_per_year as f64, (leaf_part(genes), 1.0 / leaf_life(ph, genes)));
     let rates = upkeep_rates(chem, ph, p, dna, pace);
     let living: f64 = rates.iter().sum();
     ((living + ph.c_leaf * dna.leaf * dna.mend * pace + ph.c_sapwood * sapwood * pace) * days + leaves, rates[0] * days)

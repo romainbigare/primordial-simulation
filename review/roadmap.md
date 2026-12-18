@@ -286,10 +286,8 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   shade warms the ground by about 1 K, so the air's dryness at the leaves rises 18 to 24 % and the roots cost more.
   That is physical but too strong, because the leaves sit at the ground's temperature; leaves of their own
   temperature are open. The ground starts empty, which traps plants in their first years.
-- **Footing at germination.** Each slot gets its footing before seeds wake. A seedling in a new slot uses
-  the empty slot's footing for the month. A seedling that replaces a stand uses the previous stand's footing.
-- **Crowding.** The size distribution within a group is an estimate (`cover::stand::survivors`). Its effect on
-  growth over different month lengths is open.
+- **Crowding.** The mass spread retained in each group and its structural crown depth are estimates. Check
+  recruitment, stem counts by size, litter and canopy recovery in stands of comparable climate and age.
 - **Seeds lying:** far more seeds per m² than measured seed banks (a full slot sends all it builds as seeds), and they
   would last centuries where the row says years to decades.
 - **Bare places:** cold near-tundra stays bare where real ground holds a low cover; in hot wet months roots cost all of

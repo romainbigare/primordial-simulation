@@ -9,7 +9,7 @@ use crate::cover::{Cover, Parts, SLOTS};
 /// Per unit of the light reaction a leaf at the ground's temperature of `a` takes in: the key liquid it draws, mol (what
 /// the reaction takes and what its pores lose for its gas, `Around::thirst` per mol of gas taken in), what of that its
 /// pores lose, mol, and the mol of gas it takes in.
-pub(super) fn drink(chem: &Chemistry, p: &Parts, a: &Around) -> (f64, f64, f64) {
+pub(in crate::cover) fn drink(chem: &Chemistry, p: &Parts, a: &Around) -> (f64, f64, f64) {
     let rx = &chem.reactions[p.light];
     let gas_in: f64 = rx.inputs.iter().filter(|q| chem.phase(q.0 as usize, a.t) == Phase::Gas).map(|q| q.1 as f64).sum();
     let lost = a.thirst * gas_in;

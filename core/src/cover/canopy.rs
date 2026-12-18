@@ -2,7 +2,7 @@
 //! roots hold (`rings`); the light, passing down through their crowns over those rings (`shade`); and the key liquid of
 //! each ring (`drawn`). Each formula acts on the stand, so a kind cut into slots catches and draws as the whole.
 
-use super::{Cover, SLOTS};
+use super::{Cover, NP, SLOTS};
 use crate::math::mean_decay;
 
 /// The rings of ground that slots standing on nested shares `shares` of it make (a slot of a smaller share stands within
@@ -42,6 +42,42 @@ pub(super) fn catch_rings(slots: &[(f64, f64)]) -> ([[f64; 2]; SLOTS], usize) {
         *o = [ring, leaf];
     }
     (out, count)
+}
+
+/// Light transmitted to the bottom of a patch's adult crowns over nested shares of its ground.
+pub(super) struct GroundLight {
+    rings: [[f64; 2]; SLOTS],
+    count: usize,
+}
+
+impl GroundLight {
+    pub(super) fn of(c: &Cover, mm: &[f64; NP], area: f64, patch: usize) -> Self {
+        let (mut crowns, mut count) = ([(0.0, 0.0); SLOTS], 0);
+        for x in c.held().filter(|&x| c.patch[x] as usize == patch) {
+            let leaf = c.leaf(mm, x);
+            if leaf > 0.0 {
+                (crowns[count], count) = ((leaf / area, c.on(x)), count + 1);
+            }
+        }
+        let (mut rings, count) = catch_rings(&crowns[..count]);
+        for [_, depth] in &mut rings[..count] {
+            *depth = (-*depth).exp();
+        }
+        Self { rings, count }
+    }
+
+    /// Mean transmission in the part of the patch between the two nested shares `outer` and `inner`.
+    pub(super) fn mean(&self, (outer, inner): (f64, f64)) -> f64 {
+        let mut sum = 0.0;
+        let mut boundary: f64 = self.rings[..self.count].iter().map(|r| r[0]).sum();
+        sum += (outer - boundary.max(inner)).max(0.0);
+        for &[ring, through] in &self.rings[..self.count] {
+            let next = (boundary - ring).max(0.0);
+            sum += (outer.min(boundary) - inner.max(next)).max(0.0) * through;
+            boundary = next;
+        }
+        sum / (outer - inner)
+    }
 }
 
 /// The share of the ground a slot of rooted share `s` stands on (no less than a tiny one).

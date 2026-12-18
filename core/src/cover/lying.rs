@@ -1,28 +1,34 @@
 //! Seeds lying on the ground (laws.md 3): what lands in a cell lies on its ground as a few lots until the ground lets it
 //! grow. A seed is a small dormant plant, matter with its store of fuel and its kind's genes, so the cover's own laws
 //! hold for it: it wakes as its kind wakes (its activity on that ground at its chemistry's pace), wears at the dormant
-//! floor and freezes below its frost gene at the ground's temperature, and what wakes takes hold in the cover as seeds
-//! always did (`seed::lodge`).
+//! floor and freezes below its frost gene at the ground's temperature. Its sprouts establish below the existing crowns
+//! before they enter standing cover.
 
 use super::budget::{held, DIED, SEEDS_DIED};
-use super::seed::{lodge, Landed, Seed};
-use super::{built_kg, distance, Around, Cover, Parts, APART, FROST, NG, NO_ROOT, NP, SLOTS};
-
-/// Lots of seeds a cell's ground holds, whatever the kinds its cover may hold.
-const GROUND_LOTS: usize = 12;
+use super::seed::{lodge_at, Landed, Seed};
+use super::{built_kg, distance, Around, Cover, Parts, APART, EMPTY_KG, FROST, FUEL, NG, NO_ROOT, NP, PATCHES, SLOTS};
 use crate::life::kin;
 use crate::units::DAY;
 use crate::{Counters, World};
+use establishment::{Forecast, Sprout};
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering::Equal;
 
-/// The flows of seeds counted for the tape (`Counters::seeds`), kg: landed on a ground, sprouted (taken hold in the
-/// cover), worn out, frozen, taken by a taker.
-pub const SEED_FLOWS: [&str; 5] = ["landed", "sprouted", "worn", "frozen", "taken"];
+mod establishment;
+
+/// Lots of seeds a cell's ground holds, whatever the kinds its cover may hold.
+const GROUND_LOTS: usize = 12;
+
+/// The flows of seeds counted for the tape (`Counters::seeds`), kg. Sprouted seed mass leaves the bank and is
+/// either established or lost before joining the standing cover.
+pub const SEED_FLOWS: [&str; 7] = ["landed", "sprouted", "worn", "frozen", "taken", "established", "failed"];
 pub const LANDED: usize = 0;
 pub const SPROUTED: usize = 1;
 pub const WORN: usize = 2;
 pub const FROZEN: usize = 3;
 pub const TAKEN_LYING: usize = 4;
+pub const ESTABLISHED: usize = 5;
+pub const FAILED: usize = 6;
 
 /// The seeds lying on a cell's ground, in up to `GROUND_LOTS` lots, whatever the kinds its cover may hold: each its mol of each
 /// part (`Parts`), its genes and its starting kind (`NO_ROOT`: empty). Their heat is the cover's (`Cover::e`): they lie
@@ -78,97 +84,141 @@ impl Lying {
     }
 }
 
-/// The month over `dt` s of the seeds lying in cover `c` of cell `i` of `area` m², on ground as `a` reads it. Of each
-/// lot the share its wear gives dies (dormant cover's wear: its upkeep at full activity over a kg, at the floor
-/// `Physics::dormant`, over `e_life` × 10^`REPAIR`), and the share frozen below its frost gene at the ground's mean
-/// temperature (a seed lies in the ground, whose depth evens out the month's cold nights, unlike its plants' shoots,
-/// `cover::frozen`); of the rest the share min(1, its activity on that ground × the pace of its burning at the ground's
-/// temperature over its pace at `t_cat`) wakes, so at `t_cat` all that is active wakes in a month (seeds of temperate
-/// plants sprout in days to weeks once warm and wet; Bewley 1997, from memory), and takes hold in the cover
-/// (`seed::lodge`); on no ground none wakes. Returns what dies, mol of each part (with a slot in deficit the waking seeds push out), for the
-/// cell's remains; its budget's flows and the seeds' flows are counted in `budget` and `counts`.
+/// Seeds lying on the ground wear, freeze and wake on warm, wet ground. Establishment is evaluated for all
+/// waking lots against the same standing cover. Returns the remains and a bit for each new slot needing its footing.
 pub(super) fn month(
     w: &World,
     c: &mut Cover,
     p: &Parts,
     a: &Around,
-    (i, area, dt): (usize, f64, f64),
+    (i, area, dt, dl): (usize, f64, f64, f64),
     budget: &mut [f64],
     counts: &mut Counters,
-) -> [f64; NP] {
+) -> ([f64; NP], u16) {
     let mut dead = [0.0; NP];
     if c.lying.held().next().is_none() {
-        return dead;
+        return (dead, 0);
     }
     let (chem, ph) = (&w.chem, &w.cfg.phys);
     let (mm, e) = (p.mm(chem), p.content(chem));
-    let burn = &chem.reactions[p.burn];
-    let pace = burn.relative_rate(a.t, ph.t_cat);
-    // The share of the cell whose loose ground holds the first roots of what takes hold (`seed::lodge`).
-    let rooted = super::stand::rooted_in(w, i, ph.root_least);
+    let pace = chem.reactions[p.burn].relative_rate(a.t, ph.t_cat);
+    let rooted = if area > 0.0 { super::stand::rooted_in(w, i, ph.root_least) } else { 0.0 };
+    let forecast = Forecast::new((w, p, a), &mm, (dt, pace, e[FUEL], rooted));
+    let (mut sprouts, mut n) = ([Sprout::default(); GROUND_LOTS], 0);
     for x in 0..GROUND_LOTS {
         if c.lying.root[x] == NO_ROOT {
             continue;
         }
-        let (g, root) = (c.lying.genes[x], c.lying.root[x]);
-        let dna = super::dna::Dna::of(ph, &g);
+        let genes = &c.lying.genes[x];
+        let dna = super::dna::Dna::of(ph, genes);
         let rate: f64 = super::upkeep::upkeep_rates(chem, ph, p, &dna, pace).iter().sum();
         let worn = crate::math::one_minus_exp(dt / DAY * rate * ph.dormant / (ph.e_life * dna.repair));
-        let cold = ph.frozen_below(g[FROST] as f64, a.t);
-        let lot = c.lying.mol[x];
-        let kg = super::all_kg(&mm, &lot);
+        let cold = ph.frozen_below(genes[FROST] as f64, a.t);
+        let lot = &mut c.lying.mol[x];
+        let kg = super::all_kg(&mm, lot);
         counts.seeds[WORN] += worn * kg;
         counts.seeds[FROZEN] += (1.0 - worn) * cold * kg;
         let dies = 1.0 - (1.0 - worn) * (1.0 - cold);
-        // A seed is dry tissue: it wakes as the liquid it can take in lets it, by the seeds' rule (`Physics::activity`;
-        // full under the liquid), and as far as its first roots get the oxidising gas, on the ground its kind stands on
-        // at the least root need (`footing`); where that is none it waits.
-        let foot = super::footing(w, i, &g, ph.root_least, &a.soak, None);
+        let gone = lot.map(|m| m * dies);
+        decay(&e, &gone, (budget, &mut dead));
+        (0..NP).for_each(|q| lot[q] -= gone[q]);
+        if area <= 0.0 {
+            continue;
+        }
+        let foot = super::footing(w, i, genes, ph.root_least, &a.soak, None);
         let wet = ph.activity(a.soak.moist / dna.moist) * (1.0 - foot.wet) + foot.wet;
-        let wakes = if area * foot.share > 0.0 { (wet * pace * foot.work).min(1.0) * (1.0 - dies) } else { 0.0 };
-        let (gone, up): ([f64; NP], [f64; NP]) = (lot.map(|m| m * dies), lot.map(|m| m * wakes));
-        budget[SEEDS_DIED] -= held(&e, &gone);
-        (0..NP).for_each(|q| dead[q] += gone[q]);
-        // What wakes takes hold where the cover has room for it (`seed::lodge`), in each patch by its share of the
-        // cell (the last taking what the others leave); what a patch has no room for stays lying.
-        // Those that join a stand of their kind take, as seedlings, its ground below its line where they land
-        // (`seed::lines`): its grown plants stand where they stood.
-        let mut recruits = [0.0; SLOTS];
-        let (mut left, mut took, mut share_took, last) = (up, [0.0; NP], 0.0, c.patch_count() - 1);
-        for k in (0..=last).filter(|_| up.iter().any(|&m| m > 0.0)) {
-            let f = c.patches[k].share;
-            let part: [f64; NP] = std::array::from_fn(|q| if k == last { left[q] } else { (up[q] * f).min(left[q]) });
-            (0..NP).for_each(|q| left[q] -= part[q]);
-            match lodge(
-                c,
-                &mm,
-                (&Seed { to: i as u32, mol: part, genes: g, root, heat: 0.0 }, None),
-                &w.cfg,
-                (area, foot.share, foot.strip, rooted),
-                &mut recruits,
-                k,
-            ) {
-                Landed::In => {}
-                Landed::Out(m) => {
-                    budget[DIED] -= held(&e, &m);
-                    (0..NP).for_each(|q| dead[q] += m[q]);
-                }
-                Landed::Refused => continue,
-            }
-            (0..NP).for_each(|q| took[q] += part[q]);
-            share_took += f;
+        let wakes = if foot.share > 0.0 { (wet * pace * foot.work).min(1.0) } else { 0.0 };
+        if wakes > 0.0 {
+            let up = lot.map(|m| m * wakes);
+            (sprouts[n], n) = (forecast.sprout(x, up, (genes, &dna), foot), n + 1);
         }
-        c.line = super::seed::lines(w, c, i, &a.soak, (&recruits, built_kg(&mm, &up)), area * foot.share);
-        c.lying.mol[x] = std::array::from_fn(|q| (lot[q] - gone[q] - took[q]).max(0.0));
-        if share_took > 0.0 {
-            counts.seeds[SPROUTED] += wakes * kg * share_took;
-        }
-        if built_kg(&mm, &c.lying.mol[x]) <= super::EMPTY_KG {
-            let rest = std::mem::take(&mut c.lying.mol[x]);
-            budget[SEEDS_DIED] -= held(&e, &rest);
-            (0..NP).for_each(|q| dead[q] += rest[q]);
+    }
+    let mut new = 0;
+    if n > 0 {
+        let lots = &mut sprouts[..n];
+        // The bank's lot positions depend on where seeds landed first; they do not rank establishment.
+        lots.sort_unstable_by(|a, b| {
+            let (x, y) = (a.lot, b.lot);
+            let genes = |q| c.lying.genes[q];
+            c.lying.root[x]
+                .cmp(&c.lying.root[y])
+                .then_with(|| genes(x).iter().zip(genes(y)).map(|(a, b)| a.total_cmp(&b)).find(|o| !o.is_eq()).unwrap_or(Equal))
+                .then_with(|| a.mol.iter().zip(&b.mol).map(|(a, b)| a.total_cmp(b)).find(|o| !o.is_eq()).unwrap_or(Equal))
+        });
+        new = establish(c, &forecast, lots, (i, area, dl), (&e, budget, &mut dead), counts);
+    }
+    for x in 0..GROUND_LOTS {
+        if c.lying.root[x] != NO_ROOT && built_kg(&mm, &c.lying.mol[x]) <= EMPTY_KG {
+            decay(&e, &std::mem::take(&mut c.lying.mol[x]), (budget, &mut dead));
             c.lying.root[x] = NO_ROOT;
         }
     }
-    dead
+    (dead, new)
+}
+
+/// Apply the patch forecasts. A seed that can establish but has no slot stays in the bank, while failed seedlings
+/// leave it as remains. A lot is apportioned over patches with the last receiving each part's rounding remainder.
+fn establish(
+    c: &mut Cover,
+    forecast: &Forecast<'_>,
+    lots: &[Sprout],
+    (i, area, dl): (usize, f64, f64),
+    (e, budget, dead): (&[f64; NP], &mut [f64], &mut [f64; NP]),
+    counts: &mut Counters,
+) -> u16 {
+    let (w, mm) = (forecast.w, forecast.mm);
+    let sun = establishment::incident(w, i, (area, dl));
+    let mut survival = [[0.0; GROUND_LOTS]; PATCHES];
+    let last = c.patch_count() - 1;
+    for (k, patch) in survival.iter_mut().enumerate().take(last + 1) {
+        *patch = forecast.patch(c, (area, sun, k), lots);
+    }
+    let mut new = 0;
+    for (q, sprout) in lots.iter().enumerate() {
+        let x = sprout.lot;
+        let (mut left, mut removed) = (sprout.mol, [0.0; NP]);
+        for (k, patch) in survival.iter().enumerate().take(last + 1) {
+            let part = std::array::from_fn(|q| if k == last { left[q] } else { (sprout.mol[q] * c.patches[k].share).min(left[q]) });
+            (0..NP).for_each(|q| left[q] -= part[q]);
+            let survives = part.map(|m| m * patch[q].clamp(0.0, 1.0));
+            let viable = built_kg(mm, &survives) > EMPTY_KG;
+            let failed = if viable { std::array::from_fn(|q| part[q] - survives[q]) } else { part };
+            let kg = super::all_kg(mm, &failed);
+            counts.seeds[FAILED] += kg;
+            counts.seeds[SPROUTED] += kg;
+            decay(e, &failed, (budget, dead));
+            (0..NP).for_each(|q| removed[q] += failed[q]);
+            if !viable {
+                continue;
+            }
+            let seed = Seed { to: i as u32, mol: survives, genes: c.lying.genes[x], root: c.lying.root[x], heat: 0.0 };
+            let mut recruits = [0.0; SLOTS];
+            let foot = sprout.foot;
+            let (landed, found) = lodge_at(c, mm, (&seed, None), &w.cfg, (foot.share, foot.strip, forecast.rooted), &mut recruits, k);
+            match landed {
+                Landed::In => {}
+                Landed::Out(mol) => {
+                    budget[DIED] -= held(e, &mol);
+                    (0..NP).for_each(|q| dead[q] += mol[q]);
+                }
+                Landed::Refused => continue,
+            }
+            if let Some(x) = found {
+                new |= 1 << x;
+            } else {
+                c.line = super::seed::lines(w, c, i, &forecast.a.soak, (&recruits, built_kg(mm, &survives)), area * foot.share);
+            }
+            let kg = super::all_kg(mm, &survives);
+            counts.seeds[ESTABLISHED] += kg;
+            counts.seeds[SPROUTED] += kg;
+            (0..NP).for_each(|q| removed[q] += survives[q]);
+        }
+        (0..NP).for_each(|q| c.lying.mol[x][q] = (c.lying.mol[x][q] - removed[q]).max(0.0));
+    }
+    new
+}
+
+fn decay(e: &[f64; NP], gone: &[f64; NP], (budget, dead): (&mut [f64], &mut [f64; NP])) {
+    budget[SEEDS_DIED] -= held(e, gone);
+    (0..NP).for_each(|q| dead[q] += gone[q]);
 }

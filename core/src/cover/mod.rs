@@ -42,8 +42,8 @@ pub use genes::{
 pub use groups::{Group, Sizes};
 pub use grow::{live, step, Books};
 pub use grown::{grown, Grown};
-pub use lying::{Lying, FROZEN, LANDED, SEED_FLOWS, SPROUTED, TAKEN_LYING, WORN};
-pub use month::{landed, release, CellRan, Ran};
+pub use lying::{Lying, ESTABLISHED, FAILED, FROZEN, LANDED, SEED_FLOWS, SPROUTED, TAKEN_LYING, WORN};
+pub use month::{landed, release, CellRan, Ran, Turnover};
 pub(crate) use patches::{hit, open_event, point, settle, Hit};
 pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub use seed::{land, lodge, place, place_grown, set_plants, sown, Landed, Seed};

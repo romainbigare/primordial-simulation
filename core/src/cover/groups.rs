@@ -1,27 +1,14 @@
 //! The plants of a slot by size (laws.md 3): a slot keeps one pool of matter, its genes and its starting kind, and its
-//! plants in up to `GROUPS` size groups, each a real count and a share of the slot's built cover, so seedlings that
-//! join a stand leave its large plants as large as they were. A group's plant is its share of the built cover over its
-//! count. Seeds that take hold come in as a group of their own, or, where every group is held, join the group of the
-//! smallest plants: nothing happens to a plant because smaller plants arrived. Where slots join and their groups are
-//! more than `GROUPS`, the two groups of smaller plants nearest in mass fuse, as cohorts fuse in the ecosystem
-//! demography model (Moorcroft, Hurtt and Pacala 2001). The shares hold nothing: the books are the slot's.
+//! plants in up to `GROUPS` size groups, each a real count, a share of built cover, and a spread of plant masses.
+//! Seeds that take hold form their own group. When there are more than `GROUPS` groups, the two smaller groups
+//! closest in size fuse (Moorcroft, Hurtt and Pacala 2001). The shares hold nothing: the books are the slot's.
 
 use super::{stand, Cover, FUEL, GROUPS, MATTER, NO_ROOT, NP, SLOTS, WALL};
 use crate::Physics;
 
-/// A group as the bookkeeping moves it: its plants, a real count, and its built cover, kg.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Group {
-    pub n: f64,
-    pub kg: f64,
-}
+mod cohort;
 
-impl Group {
-    /// Its plant's mass, kg.
-    pub(super) fn plant(&self) -> f64 {
-        self.kg / self.n.max(f64::MIN_POSITIVE)
-    }
-}
+pub use cohort::Group;
 
 /// The plants of a slot by group as the laws read them (`Cover::sizes`): its held groups, the smallest plants first;
 /// of each its plants (a real count), its plant's mass, kg, the share of that mass its walls make, and the group's share
@@ -182,7 +169,7 @@ impl Cover {
     pub(super) fn groups(&self, mm: &[f64; NP], x: usize) -> ([Group; GROUPS], usize) {
         let (built, mut g) = (self.built(mm, x), [Group::default(); GROUPS]);
         let held = self.held_groups(x);
-        (0..held).for_each(|k| g[k] = Group { n: self.plants[x][k], kg: self.share[x][k] * built });
+        (0..held).for_each(|k| g[k] = Group { n: self.plants[x][k], kg: self.share[x][k] * built, spread: self.spread[x][k] });
         (g, held)
     }
     /// The plants of slot `x` become `groups` (`fit`): their counts, and their shares by their built cover (by their
@@ -191,14 +178,14 @@ impl Cover {
         let held = fit(groups);
         let all: f64 = groups[..held].iter().map(|g| g.kg).sum();
         let by = |g: &Group| if all > 0.0 { g.kg / all } else { g.n / groups[..held].iter().map(|g| g.n).sum::<f64>() };
-        (self.plants[x], self.share[x]) = ([0.0; GROUPS], [0.0; GROUPS]);
+        (self.plants[x], self.share[x], self.spread[x]) = ([0.0; GROUPS], [0.0; GROUPS], [0.0; GROUPS]);
         for (k, g) in groups[..held].iter().enumerate() {
-            (self.plants[x][k], self.share[x][k]) = (g.n, by(g));
+            (self.plants[x][k], self.share[x][k], self.spread[x][k]) = (g.n, by(g), g.spread);
         }
     }
     /// Slot `x` is founded by `n` plants: one group, all its built cover.
     pub(super) fn found(&mut self, x: usize, n: f64) {
-        (self.plants[x], self.share[x]) = ([0.0; GROUPS], [0.0; GROUPS]);
+        (self.plants[x], self.share[x], self.spread[x]) = ([0.0; GROUPS], [0.0; GROUPS], [0.0; GROUPS]);
         (self.plants[x][0], self.share[x][0]) = (n, 1.0);
     }
     /// Slot `x` empties: no amounts, genes of no kind, no plants, in the first patch.
@@ -206,25 +193,23 @@ impl Cover {
         (self.mol[x], self.root[x], self.full[x], self.net[x], self.rooted[x], self.need[x]) = ([0.0; NP], NO_ROOT, false, 0.0, 0.0, 0.0);
         self.in_leaf[x] = 1.0;
         (self.line[x], self.stands[x], self.airless[x], self.drained[x], self.strip[x]) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        (self.plants[x], self.share[x], self.patch[x], self.fell[x]) = ([0.0; GROUPS], [0.0; GROUPS], 0, 0.0);
+        (self.plants[x], self.share[x], self.spread[x]) = ([0.0; GROUPS], [0.0; GROUPS], [0.0; GROUPS]);
+        (self.patch[x], self.fell[x]) = (0, 0.0);
     }
     /// `n` plants of `kg` of built cover take hold in slot `x` (seeds of its kind, before their amounts join it): a
-    /// group of their own, or, where every group is held, the group of its smallest plants.
+    /// group of their own, fused with similar plants when it needs room (`fit`).
     pub(super) fn recruit(&mut self, mm: &[f64; NP], x: usize, (n, kg): (f64, f64)) {
-        let (mut g, held) = self.groups(mm, x);
-        if held < GROUPS {
-            g[held] = Group { n, kg };
-            self.set_groups(x, &mut g[..held + 1]);
-            return;
-        }
-        g[0] = Group { n: g[0].n + n, kg: g[0].kg + kg };
-        self.set_groups(x, &mut g[..held]);
+        let (g, held) = self.groups(mm, x);
+        let mut all = [Group::default(); GROUPS + 1];
+        all[..held].copy_from_slice(&g[..held]);
+        all[held] = Group::new(n, kg);
+        self.set_groups(x, &mut all[..held + 1]);
     }
     /// The plants of a grown stand, `groups` times `f`, take hold in slot `x` (before their amounts join it): its groups
     /// and theirs together, as the laws order and fuse them (`set_groups`).
     pub(super) fn take_in(&mut self, mm: &[f64; NP], x: usize, groups: &[Group], f: f64) {
         let (g, held) = self.groups(mm, x);
-        let mut all: Vec<Group> = g[..held].iter().copied().chain(groups.iter().map(|g| Group { n: g.n * f, kg: g.kg * f })).collect();
+        let mut all: Vec<Group> = g[..held].iter().copied().chain(groups.iter().map(|g| g.scaled(f))).collect();
         self.set_groups(x, &mut all);
     }
     /// Slot `small` joins slot `big` (`stand::join`, before their amounts join): their groups together.
@@ -276,7 +261,7 @@ impl Cover {
                 tall += dead * s.walls[k] * s.height(ph, rho, k);
             }
             let gone = if sprouts { 0.0 } else { g[k].n * f };
-            (g[k], died) = (Group { n: g[k].n - gone, kg: g[k].kg - dead }, died + gone);
+            (g[k].n, g[k].kg, died) = (g[k].n - gone, g[k].kg - dead, died + gone);
         }
         if kg.iter().flatten().any(|&m| m > 0.0) {
             self.set_groups(x, &mut g[..held]);
@@ -284,20 +269,31 @@ impl Cover {
         (kg, died, if kg[1][1] > 0.0 { tall / kg[1][1] } else { 0.0 })
     }
     /// Slot `x`, whose built cover went from `made` to `now` kg in its growth, shares what it built over its groups by
-    /// `growth` (`Cover::growth`; by their shares where that is none, a slot with no leaves); what it lost goes from each
-    /// group by its share. Its counts stay.
-    pub(super) fn grew(&mut self, x: usize, (made, now): (f64, f64), growth: &[f64; GROUPS]) {
+    /// `growth` (`Cover::growth`). Within each group take the lowest plant's gain per kg to be the mean
+    /// gain per kg times the ratio of light at the crown base to mean light. For a relative spread s, the lower cutoff
+    /// is 1 − s times the mean. A share f of new tissue therefore raises s by (1 − s) f (1 − base). Equal light
+    /// gives proportional growth. Without growth the cutoff cannot fall through this process.
+    pub(super) fn grew(&mut self, x: usize, (made, now): (f64, f64), growth: &[f64; GROUPS], base: f64) {
         let held = self.held_groups(x);
-        let mut g = [Group::default(); GROUPS];
         let gain = (now - made).max(0.0);
-        (0..held).for_each(|k| g[k] = Group { n: self.plants[x][k], kg: self.share[x][k] * made + growth[k] * gain });
+        if gain == 0.0 {
+            return;
+        }
+        let mut g = [Group::default(); GROUPS];
+        for k in 0..held {
+            let added = growth[k] * gain;
+            let kg = self.share[x][k] * made + added;
+            let s = self.spread[x][k];
+            let spread = s + (1.0 - s) * (added / kg.max(f64::MIN_POSITIVE)) * (1.0 - base);
+            g[k] = Group { n: self.plants[x][k], kg, spread };
+        }
         self.set_groups(x, &mut g[..held]);
     }
 }
 
 /// Plant masses and heights nearer than this share of each other are one: the rounding of sums taken in another order
 /// (a stand cut into alike slots holds plants as large to it).
-const SAME: f64 = 1e-9;
+pub(super) const SAME: f64 = 1e-9;
 
 /// Groups `g` made a slot's: the empty ones (no plants) dropped, the rest in the order of their plants' mass; two that
 /// hold plants of one mass (to `SAME`) are one group, and while they are more than `GROUPS`, the two of the smaller
@@ -319,7 +315,7 @@ pub(super) fn fit(g: &mut [Group]) -> usize {
             None if held > GROUPS => (0..held - 2).min_by(|&a, &b| ratio(a).total_cmp(&ratio(b))).expect("two groups"),
             None => break,
         };
-        g[k] = Group { n: g[k].n + g[k + 1].n, kg: g[k].kg + g[k + 1].kg };
+        g[k] = g[k].joined(g[k + 1]);
         g.copy_within(k + 2..held, k + 1);
         held -= 1;
     }

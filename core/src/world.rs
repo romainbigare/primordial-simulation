@@ -23,6 +23,9 @@ pub struct Counters {
     /// Cover that died, kg, by cause (`life::LACK` to `CRUSHED`)
     #[serde(skip)]
     pub cover_lost: [f64; crate::life::DEATHS],
+    /// Crowding at the two stages (kg, plants) and litter entering the ground (kg).
+    #[serde(skip)]
+    pub turnover: crate::cover::Turnover,
     /// The flows of the cover's budget, J, + into the cover (`cover::BUDGET`)
     #[serde(skip)]
     pub cover_budget: [f64; crate::cover::BUDGET.len()],
@@ -113,6 +116,7 @@ impl Counters {
             clamped_heat,
             rounded,
             cover_lost,
+            turnover,
             cover_budget,
             seeds,
             takers_died,
@@ -143,6 +147,7 @@ impl Counters {
         } = std::mem::take(c);
         self.clamped_heat += clamped_heat;
         self.add_rounded(rounded);
+        self.turnover.add(turnover);
         self.cover_lost.iter_mut().zip(cover_lost).for_each(|(a, b)| *a += b);
         self.cover_budget.iter_mut().zip(cover_budget).for_each(|(a, b)| *a += b);
         self.seeds.iter_mut().zip(seeds).for_each(|(a, b)| *a += b);
@@ -186,6 +191,7 @@ impl Counters {
 /// The counts the shell takes once a year (`World::take_counters`).
 #[derive(Debug, Default)]
 pub struct Taken {
+    pub turnover: crate::cover::Turnover,
     pub cover_lost: [f64; crate::life::DEATHS],
     pub cover_budget: [f64; crate::cover::BUDGET.len()],
     pub seeds: [f64; crate::cover::SEED_FLOWS.len()],
@@ -306,11 +312,12 @@ impl World {
     pub fn drain_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
     }
-    /// Hand the shell the yearly counts (`Counters::cover_lost`, `cover_budget`, `seeds`, `flame`, `flame_air`, `taker_ns`), and
+    /// Hand the shell the yearly counts (`Counters::cover_lost`, `turnover`, `cover_budget`, `seeds`, `flame`, `flame_air`, `taker_ns`), and
     /// start them again.
     pub fn take_counters(&mut self) -> Taken {
         let c = &mut self.counts;
         Taken {
+            turnover: std::mem::take(&mut c.turnover),
             cover_lost: std::mem::take(&mut c.cover_lost),
             cover_budget: std::mem::take(&mut c.cover_budget),
             seeds: std::mem::take(&mut c.seeds),
