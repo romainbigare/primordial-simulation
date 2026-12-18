@@ -230,7 +230,8 @@ members the takers killed in the last month (`fauna::kill`, `Counters::taker_kil
 for each the cell (u32), the group of its prey (u32), the group of the eaters that killed them (u32) and the members killed
 (f32). A group is a slot's adults (0 to `slots` - 1) or its young (`slots` on), so a record says whether adults or young were
 killed, and a hunter grips only prey up to its strength times its own mass. One record for each cell, prey group and eater
-group, in that order. The page is sent the list again when it changed.
+group, in that order. The wasm shell keeps the list it last made and `takers_version`, one more each time its bytes
+changed; the page asks `takers` only then (a new world's always).
 
 **Ways** (`ways`, `view/src/ways.rs`; kept by the wasm shell, not by the core, not saved: a new or an opened world starts with
 none): the lots of the takers' list of each month, added to their edge (the cell they left, the cell they joined, the starting

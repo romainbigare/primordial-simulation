@@ -20,6 +20,7 @@ export interface Core {
   plumes(): number;
   flood(): number;
   takers(): number;
+  takers_version(): number;
   marks(): number;
   ways(): number;
   ways_version(): number;

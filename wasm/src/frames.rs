@@ -179,11 +179,24 @@ pub extern "C" fn things(x: f64, y: f64, w: f64, h: f64) -> *const u8 {
     give(bytes)
 }
 
-/// The takers of every cell, for the page to draw as herds (`view::herds`).
+/// The takers of every cell as `takers_version` last made them, for the page to draw as herds (`view::herds`).
 #[no_mangle]
 pub extern "C" fn takers() -> *const u8 {
-    let bytes = with(|l| view::herds(&l.world));
+    let bytes = with(|l| l.herds.0.clone());
     give(bytes)
+}
+
+/// The takers' list made anew from the world (`view::herds`) and its version: one more each time its bytes changed, so
+/// the page asks `takers` only when it moved.
+#[no_mangle]
+pub extern "C" fn takers_version() -> u32 {
+    with(|l| {
+        let bytes = view::herds(&l.world);
+        if bytes != l.herds.0 {
+            l.herds = (bytes, l.herds.1.wrapping_add(1));
+        }
+        l.herds.1
+    })
 }
 
 /// The marks of the small tools (`view::marks`: `MARK`, `MARK_WORDS` words of 32 bits each), for the page to draw into the ground.
