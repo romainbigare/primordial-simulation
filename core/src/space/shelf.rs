@@ -52,101 +52,239 @@ impl PartialEq for Inside {
 }
 impl Eq for Inside {}
 
-/// Lay the load `offshore` (m³ per m² of each sample of grid `g`, by the shore, where it was carried from coarser grids
-/// smooth) on the open low ground `open` of heights `h`, its liquid at `stand`, m, as a shelf, adding it to the loose
-/// ground `loose`, m; returns the volume laid, m³: all the load, or on a map whose open low ground the platform fills,
-/// what it holds.
-pub(super) fn lay(g: &Grid, h: &mut [f64], (open, stand, offshore): (&[bool], f64, &[f64]), loose: &mut [f64]) -> f64 {
-    let n = g.n();
-    let brought: Vec<f64> = (0..n).map(|k| offshore[k] * g.area(k)).collect();
-    let volume: f64 = brought.iter().sum();
-    if volume <= 0.0 {
-        return 0.0;
-    }
-    let shore: Vec<f64> = (0..n).map(|k| if open[k] && g.around(k).any(|(j, _)| !open[j]) { 1.0 } else { 0.0 }).collect();
-    let (along, shores) = (g.spread(&brought, ALONG_M), g.spread(&shore, ALONG_M));
-    let load: Vec<f64> = (0..n).map(|k| if shore[k] > 0.0 { along[k] / shores[k] } else { 0.0 }).collect();
-    let floor = (0..n).filter(|&k| open[k]).map(|k| h[k]).fold(0.0, f64::min);
-    let top = stand - TOPSET_M;
-    let laid = |wide: f64| shelf(g, h, open, (&load, wide), (top, floor));
-    let wide = width(g, (&load, volume), &|wide| laid(wide).iter().map(|&(k, t)| t * g.area(k)).sum::<f64>());
-    let mut thick = vec![0.0; n];
-    laid(wide).iter().for_each(|&(k, t)| thick[k] = t);
-    let target = volume.min((0..n).map(|k| thick[k] * g.area(k)).sum::<f64>());
-    let room: Vec<f64> = h.iter().map(|&z| (top - z).max(0.0)).collect();
-    // (The platform is the mean over all the square, the land in it as none: its edge rounds off toward the shore.)
-    round(g, (h, loose), (open, &vec![1.0; n]), (&thick, &room, target))
+/// The shelf laid on the open low ground of grid `g` from the load `offshore` (m³ per m² of each sample, by the shore,
+/// where it was carried from coarser grids smooth), adding it to the loose ground: the load each sample of the shore
+/// takes, the volume, m³, the height of the platform and the lowest of the open low ground, m, and the search for the
+/// width a m³ of load builds (`Width`), a try at a time (`try_width`), then its edge (`edge`).
+pub(super) struct Laying {
+    load: Vec<f64>,
+    volume: f64,
+    top: f64,
+    floor: f64,
+    width: Width,
 }
 
-/// The width a m³ of the `load` of each sample of the shore of grid `g` builds, m per m³, at which the shelf holds
-/// `volume`, m³, as `held(width)` finds it: first as if the shelf stood `TOPSET_M` thick along a shore of the samples'
-/// side, doubled until the shelf holds the load (where the open low ground is full to the platform before, the rest
-/// leaves the map), then by false position between the two last (Illinois: Dowell and Jarratt 1971).
-fn width(g: &Grid, (load, volume): (&[f64], f64), held: &dyn Fn(f64) -> f64) -> f64 {
-    let along_shore: f64 = load.iter().sum::<f64>() * g.dy * TOPSET_M;
-    let (mut lo, mut hi) = ((0.0, f64::NAN), (volume / along_shore / g.dy, 0.0));
-    hi.1 = held(hi.0) - volume;
-    while hi.1 < 0.0 {
-        let next = (2.0 * hi.0, held(2.0 * hi.0) - volume);
-        if next.1 <= hi.1 {
-            break;
+impl Laying {
+    /// The shelf of the load `offshore` on the open low ground `open` of heights `h` on grid `g`, its liquid at `stand`,
+    /// m (the type's doc), no width tried yet.
+    pub(super) fn new(g: &Grid, h: &[f64], (open, stand, offshore): (&[bool], f64, &[f64])) -> Laying {
+        let n = g.n();
+        let brought: Vec<f64> = (0..n).map(|k| offshore[k] * g.area(k)).collect();
+        let volume: f64 = brought.iter().sum();
+        let shore: Vec<f64> = (0..n).map(|k| if open[k] && g.around(k).any(|(j, _)| !open[j]) { 1.0 } else { 0.0 }).collect();
+        let (along, shores) = (g.spread(&brought, ALONG_M), g.spread(&shore, ALONG_M));
+        let load: Vec<f64> = (0..n).map(|k| if shore[k] > 0.0 { along[k] / shores[k] } else { 0.0 }).collect();
+        let floor = (0..n).filter(|&k| open[k]).map(|k| h[k]).fold(0.0, f64::min);
+        let width = Width::new(g, (&load, volume));
+        Laying { load, volume, top: stand - TOPSET_M, floor, width }
+    }
+
+    /// Try the next width on the open low ground `open` of heights `h` on grid `g` (`Width`); returns whether the width
+    /// is found.
+    pub(super) fn try_width(&mut self, g: &Grid, h: &[f64], open: &[bool]) -> bool {
+        let Some(wide) = self.width.next() else { return true };
+        let held = self.laid(g, h, open, wide).iter().map(|&(k, t)| t * g.area(k)).sum::<f64>();
+        self.width.held(held);
+        false
+    }
+
+    /// The shelf's thickness on each sample it reaches at the width `wide` (`shelf`).
+    fn laid(&self, g: &Grid, h: &[f64], open: &[bool], wide: f64) -> Vec<(usize, f64)> {
+        shelf(g, h, open, (&self.load, wide), (self.top, self.floor))
+    }
+
+    /// The shelf at the width found on the heights `h` (`Edge`): none where there is no load.
+    pub(super) fn edge(self, g: &Grid, h: &[f64], open: &[bool]) -> Option<Edge> {
+        if self.volume <= 0.0 {
+            return None;
         }
-        (lo, hi) = (hi, next);
+        let n = g.n();
+        let mut thick = vec![0.0; n];
+        self.laid(g, h, open, self.width.hi.0).iter().for_each(|&(k, t)| thick[k] = t);
+        let target = self.volume.min((0..n).map(|k| thick[k] * g.area(k)).sum::<f64>());
+        let room: Vec<f64> = h.iter().map(|&z| (self.top - z).max(0.0)).collect();
+        Some(Edge { thick, room, target })
     }
-    if lo.1.is_nan() && hi.1 > 0.0 {
-        lo.1 = held(0.0) - volume;
+
+    /// The tries the search may still take, as far as it knows them.
+    pub(super) fn tries(&self) -> usize {
+        self.width.tries()
     }
-    // Where the fronts alone, with no platform, hold more than the load, they are thinned to it.
-    if lo.1 >= 0.0 {
-        hi = lo;
+}
+
+/// The search for the width a m³ of the load of each sample of the shore builds, m per m³, at which the shelf holds
+/// the volume, m³, a try at a time (`next`, `held`): first as if the shelf stood `TOPSET_M` thick along a shore of the
+/// samples' side, doubled until the shelf holds the load (where the open low ground is full to the platform before,
+/// the rest leaves the map), then by false position between the two last (Illinois: Dowell and Jarratt 1971). Its
+/// lowest and highest widths tried, each with what the shelf held there less the volume, m³, and the side the last
+/// false position moved.
+struct Width {
+    volume: f64,
+    lo: (f64, f64),
+    hi: (f64, f64),
+    side: i8,
+    ask: Ask,
+}
+
+/// What the search tries next: the first width, twice the highest, none (where the first held more than the load), a
+/// width between the lowest and the highest by false position; or nothing, the width found (the highest).
+#[derive(Clone, Copy)]
+enum Ask {
+    First,
+    Twice,
+    Zero,
+    Between,
+    Found,
+}
+
+impl Width {
+    /// The search for the load `load` of each sample of grid `g` and its volume `volume`, m³ (the type's doc): none to
+    /// search where there is no load.
+    fn new(g: &Grid, (load, volume): (&[f64], f64)) -> Width {
+        let along_shore: f64 = load.iter().sum::<f64>() * g.dy * TOPSET_M;
+        let ask = if volume > 0.0 { Ask::First } else { Ask::Found };
+        Width { volume, lo: (0.0, f64::NAN), hi: (volume / along_shore / g.dy, 0.0), side: 0, ask }
     }
-    let mut side = 0;
-    while hi.1 > TOLERANCE * volume && lo.1 < 0.0 && hi.0 - lo.0 > TOLERANCE * hi.0 {
-        let w = (lo.0 * hi.1 - hi.0 * lo.1) / (hi.1 - lo.1);
-        let f = held(w) - volume;
-        if f < 0.0 {
-            lo = (w, f);
-            hi.1 /= if side == -1 { 2.0 } else { 1.0 };
-            side = -1;
+
+    /// The width to try next, m per m³; none once found.
+    fn next(&self) -> Option<f64> {
+        match self.ask {
+            Ask::First => Some(self.hi.0),
+            Ask::Twice => Some(2.0 * self.hi.0),
+            Ask::Zero => Some(0.0),
+            Ask::Between => Some(self.between()),
+            Ask::Found => None,
+        }
+    }
+
+    /// The width between the lowest and the highest by false position.
+    fn between(&self) -> f64 {
+        let (lo, hi) = (self.lo, self.hi);
+        (lo.0 * hi.1 - hi.0 * lo.1) / (hi.1 - lo.1)
+    }
+
+    /// What the shelf holds at the width `next` gave, m³.
+    fn held(&mut self, held: f64) {
+        let f = held - self.volume;
+        match self.ask {
+            Ask::First => {
+                self.hi.1 = f;
+                self.doubling();
+            }
+            Ask::Twice if f <= self.hi.1 => self.doubled(),
+            Ask::Twice => {
+                (self.lo, self.hi) = (self.hi, (2.0 * self.hi.0, f));
+                self.doubling();
+            }
+            Ask::Zero => {
+                self.lo.1 = f;
+                self.zeroed();
+            }
+            Ask::Between => {
+                let w = self.between();
+                if f < 0.0 {
+                    self.lo = (w, f);
+                    self.hi.1 /= if self.side == -1 { 2.0 } else { 1.0 };
+                    self.side = -1;
+                } else {
+                    self.hi = (w, f);
+                    self.lo.1 /= if self.side == 1 { 2.0 } else { 1.0 };
+                    self.side = 1;
+                }
+                self.closing();
+            }
+            Ask::Found => {}
+        }
+    }
+
+    /// The highest width doubled while the shelf holds less than the load there.
+    fn doubling(&mut self) {
+        if self.hi.1 < 0.0 {
+            self.ask = Ask::Twice;
         } else {
-            hi = (w, f);
-            lo.1 /= if side == 1 { 2.0 } else { 1.0 };
-            side = 1;
+            self.doubled();
         }
     }
-    hi.0
+
+    /// The doubling done: where no lower width was tried and the highest holds more, what none holds is tried.
+    fn doubled(&mut self) {
+        if self.lo.1.is_nan() && self.hi.1 > 0.0 {
+            self.ask = Ask::Zero;
+        } else {
+            self.zeroed();
+        }
+    }
+
+    /// Where the fronts alone, with no platform, hold more than the load, they are thinned to it; then the false
+    /// position.
+    fn zeroed(&mut self) {
+        if self.lo.1 >= 0.0 {
+            self.hi = self.lo;
+        }
+        self.closing();
+    }
+
+    /// False position while the highest holds more than `TOLERANCE` of the load over it, the lowest less, and they lie
+    /// more than `TOLERANCE` of the highest apart.
+    fn closing(&mut self) {
+        let (lo, hi) = (self.lo, self.hi);
+        let open = hi.1 > TOLERANCE * self.volume && lo.1 < 0.0 && hi.0 - lo.0 > TOLERANCE * hi.0;
+        self.ask = if open { Ask::Between } else { Ask::Found };
+    }
+
+    /// The tries left, as far as the search knows them: the next one, till the width is found.
+    fn tries(&self) -> usize {
+        usize::from(!matches!(self.ask, Ask::Found))
+    }
 }
 
-/// A deposit of `thick` m on each sample of grid `g` with its edge rounded over `ROUNDED_M` (its mean over a square that
-/// wide, by the weight `over` of each sample, laid on the samples `open` alone), thinned or thickened to hold `target`
-/// m³, never over the `room` each sample has, m: where the rounding would raise a sample over it, the rest thickens the
-/// others, a round at a time. Laid on the heights `h` and the loose ground `loose`, m; returns the volume laid, m³.
-pub(super) fn round(
-    g: &Grid,
-    (h, loose): (&mut [f64], &mut [f64]),
-    (open, over): (&[bool], &[f64]),
-    (thick, room, target): (&[f64], &[f64], f64),
-) -> f64 {
-    let (spread, share) = (g.spread(thick, ROUNDED_M), g.spread(over, ROUNDED_M));
-    let rounded: Vec<f64> = (0..g.n()).map(|k| if open[k] { spread[k] / share[k] } else { 0.0 }).collect();
-    let held = |scale: f64| (0..g.n()).map(|k| (rounded[k] * scale).min(room[k]) * g.area(k)).sum::<f64>();
-    let mut scale = 1.0;
-    for _ in 0..ROUNDS {
-        let now = held(scale);
-        if now <= 0.0 || (now - target).abs() <= EXACT * target {
-            break;
-        }
-        scale *= target / now;
+/// The shelf at the width found (`Laying::edge`): its thickness on each sample, m, the room each sample has under the
+/// platform, m, and the volume it holds, m³: all the load, or on a map whose open low ground the platform fills, what
+/// it holds.
+pub(super) struct Edge {
+    thick: Vec<f64>,
+    room: Vec<f64>,
+    target: f64,
+}
+
+impl Edge {
+    /// Its thickness spread over `ROUNDED_M` on grid `g` (`Grid::spread`): the first stage of its rounding (`lay`).
+    pub(super) fn spread(&self, g: &Grid) -> Vec<f64> {
+        g.spread(&self.thick, ROUNDED_M)
     }
-    (0..g.n())
-        .filter(|&k| rounded[k] > 0.0)
-        .map(|k| {
-            let t = (rounded[k] * scale).min(room[k]);
-            h[k] += t;
-            loose[k] += t;
-            t * g.area(k)
-        })
-        .sum()
+
+    /// Its thickness rounded over `ROUNDED_M` from its `spread` (`spread`): the mean over a square that wide, the land
+    /// in it as none, on the open low ground `open` of grid `g` alone.
+    pub(super) fn rounded(g: &Grid, open: &[bool], spread: Vec<f64>) -> Vec<f64> {
+        let share = g.spread(&vec![1.0; g.n()], ROUNDED_M);
+        (0..g.n()).map(|k| if open[k] { spread[k] / share[k] } else { 0.0 }).collect()
+    }
+
+    /// Lay the shelf with its edge rounded (`rounded`: its top's edge rounds off toward the shore), thinned or
+    /// thickened to hold its volume, never over the room each sample has: where the rounding would raise a sample over
+    /// it, the rest thickens the others, a round at a time. Laid on the heights `h` and the loose ground `loose`, m, of
+    /// grid `g`; returns the volume laid, m³.
+    pub(super) fn lay(self, g: &Grid, (h, loose): (&mut [f64], &mut [f64]), rounded: &[f64]) -> f64 {
+        let Edge { room, target, .. } = self;
+        let held = |scale: f64| (0..g.n()).map(|k| (rounded[k] * scale).min(room[k]) * g.area(k)).sum::<f64>();
+        let mut scale = 1.0;
+        for _ in 0..ROUNDS {
+            let now = held(scale);
+            if now <= 0.0 || (now - target).abs() <= EXACT * target {
+                break;
+            }
+            scale *= target / now;
+        }
+        (0..g.n())
+            .filter(|&k| rounded[k] > 0.0)
+            .map(|k| {
+                let t = (rounded[k] * scale).min(room[k]);
+                h[k] += t;
+                loose[k] += t;
+                t * g.area(k)
+            })
+            .sum()
+    }
 }
 
 /// The thickness of the shelf on each sample of the open low ground `open` it reaches, m, where each sample of the

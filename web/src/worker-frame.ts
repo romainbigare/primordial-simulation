@@ -1,5 +1,5 @@
 // The frame the world's worker posts (worker.ts): the core's state as bytes for the page, and what the worker measures of
-// its own work (the months it steps and the time they take, the frames it makes).
+// its own work (the months it steps and the time they take, the stages of its jobs, the frames it makes).
 import { bytes, host, run, text } from './worker-core';
 
 /** Real time the pace of the world is measured over, ms. */
@@ -10,18 +10,27 @@ const PACE_MS = 1000;
  * (null: none). */
 export const feed: { owed: boolean; posted: number; unshown: number; thingsAt: [number, number, number, number] | null } = { owed: false, posted: 0, unshown: 0, thingsAt: null };
 
-/** The months stepped since `since` (ms) and the time stepping them took, ms, and of the last whole second: the pace,
- * months per second, the time a month took, ms, and the share of the time spent stepping; and the same of the frames made:
- * the time a frame took, ms, and the share of the time making frames. */
-export const meter = { stepped: 0, since: 0, pace: 0, steppingMs: 0, monthMs: 0, busy: 0, framed: 0, framingMs: 0, frameMs: 0, framing: 0 };
+/** Since `since` (ms): the months ended and the time their stages took, ms, the time the stages of every job took, ms, and
+ * the longest stage and its name (`job stage`); and of the last whole second: the pace, months per second, the time a month
+ * took, ms, the share of the time spent in jobs, and the longest stage and its name; and the same of the frames made: the
+ * time a frame took, ms, and the share of the time making frames. */
+export const meter = {
+  stepped: 0, since: 0, pace: 0, steppingMs: 0, monthMs: 0, workingMs: 0, busy: 0, stageMost: 0, stageOf: '', stageMs: 0, stageName: '',
+  framed: 0, framingMs: 0, frameMs: 0, framing: 0,
+};
+
+/** The meter measures anew from `now` (ms). */
+export function meterFrom(now: number): void {
+  meter.stepped = meter.steppingMs = meter.workingMs = meter.stageMost = meter.framed = meter.framingMs = 0; meter.stageOf = ''; meter.since = now;
+}
 
 /** The date (year, day) the samples' runoff was last handed to the page for: it runs once a month (`Flow`), so it is
  * made and sent only when the date moved or an edit changed the world. */
 let runoffOf = '';
 /** The version of the samples (`ground_version`) whose relief the page has: a new one's is sent with the next frame. */
 let sentBuilds = 0;
-/** The takers (wasm/src/frames.rs `takers`) last posted: a frame carries them only when they differ. */
-let sentTakers: Uint8Array | null = null;
+/** The version of the takers (`takers_version`) the page has: a frame carries them when it moved (a new world's always). */
+let sentTakers = -1;
 /** The version of the ways (`ways_version`) the page has the list of: a frame carries the list when it moved (a new world's always). */
 let sentWays = -1;
 
@@ -33,7 +42,7 @@ export const reliefSent = (): number => sentBuilds;
 /** A new world's frames count from nothing. */
 export function resetMeter(now: number): void {
   feed.thingsAt = null; feed.owed = false; feed.unshown = 0;
-  meter.stepped = meter.pace = meter.steppingMs = meter.framed = meter.framingMs = 0; meter.since = now;
+  meter.pace = 0; meterFrom(now);
 }
 
 /** Post the world's frame: a new world's with its header and starting kinds; `edited`, a frame of the same date that
@@ -58,10 +67,9 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   const relief = c.ground_version() !== sentBuilds ? bytes(c.relief(), c.out_len()) : null;
   sentBuilds = c.ground_version();
   const marks = bytes(c.marks(), c.out_len());
-  const takers = bytes(c.takers(), c.out_len());
-  const takersChanged = kind === 'world' || !sentTakers || sentTakers.length !== takers.length || sentTakers.some((b, i) => b !== takers[i]);
-  // (A copy: the buffer posted is handed over.)
-  if (takersChanged) sentTakers = takers.slice();
+  const takersVersion = c.takers_version();
+  const takers = kind === 'world' || takersVersion !== sentTakers ? bytes(c.takers(), c.out_len()) : null;
+  sentTakers = takersVersion;
   const waysChanged = kind === 'world' || c.ways_version() !== sentWays;
   const ways = waysChanged ? bytes(c.ways(), c.out_len()) : null;
   sentWays = c.ways_version();
@@ -70,12 +78,13 @@ export function postFrame(kind: 'world' | 'frame', edited = false): void {
   meter.framed++; meter.framingMs += now - made;
   if (now - meter.since >= PACE_MS) {
     meter.pace = (meter.stepped * 1000) / (now - meter.since); meter.monthMs = meter.stepped ? meter.steppingMs / meter.stepped : meter.monthMs;
-    meter.busy = meter.steppingMs / (now - meter.since);
+    meter.busy = meter.workingMs / (now - meter.since);
+    meter.stageMs = meter.stageMost; meter.stageName = meter.stageOf;
     meter.frameMs = meter.framed ? meter.framingMs / meter.framed : 0; meter.framing = meter.framingMs / (now - meter.since);
-    meter.stepped = 0; meter.steppingMs = 0; meter.framed = 0; meter.framingMs = 0; meter.since = now;
+    meterFrom(now);
   }
-  const stats = { cells: c.cells(), pace: meter.pace, monthMs: meter.monthMs, busy: meter.busy, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
-  const moved = [frame.buffer, marks.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takersChanged ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
-  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, marks, takers: takersChanged ? takers : null, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
+  const stats = { cells: c.cells(), pace: meter.pace, monthMs: meter.monthMs, busy: meter.busy, stageMs: meter.stageMs, stageName: meter.stageName, frameMs: meter.frameMs, framing: meter.framing, memory: c.memory.buffer.byteLength };
+  const moved = [frame.buffer, marks.buffer, table.buffer, plumes.buffer, ...(squares ? [squares.buffer] : []), ...(ground ? [ground.buffer] : []), flood.buffer, ...(things ? [things.buffer] : []), ...(takers ? [takers.buffer] : []), ...(ways ? [ways.buffer] : []), ...(discharge ? [discharge.buffer] : []), ...(relief ? [relief.buffer] : [])];
+  host.postMessage({ kind, meta: head, kinds, edited, frame, table: table.buffer, squares, ground, discharge, plumes, flood, marks, takers, ways, relief, reliefVersion: sentBuilds, year: c.year(), day: c.day(), stats, things }, moved);
   feed.posted = now; feed.owed = false; feed.unshown++;
 }

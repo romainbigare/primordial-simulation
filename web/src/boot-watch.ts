@@ -16,9 +16,9 @@ const BOOT_STEPS: Record<string, BootStep> = {
   picture: { label: 'Draw the first picture', weight: 10 },
 };
 /** The time the steps that say nothing of their progress are expected to take, ms: the core downloaded where its
- * length is not known, the core started, a world made (and the first time, the air of the planet around it), a saved
- * world opened, the ground's workers ready, and the map's picture drawn whole. */
-export const BOOT_MS = { core: 3000, start: 1500, land: 2000, air: 5000, open: 3000, rock: 8000, picture: 2000 };
+ * length is not known, the core started, a saved world opened, the ground's workers ready, and the map's picture drawn
+ * whole. (A new world's land says how far it is: the stages of its job, page-live.ts.) */
+export const BOOT_MS = { core: 3000, start: 1500, open: 3000, rock: 8000, picture: 2000 };
 /** Of the step that builds the ground, the share its workers take to be ready (the rest: the tiles in view). */
 const ROCK_SHARE = 0.3;
 /** The loading screen lifts once the picture stays whole this long, ms; or this long after the map began to draw it,

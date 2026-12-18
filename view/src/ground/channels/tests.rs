@@ -247,7 +247,8 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     again.stand(&crate::table::drawn_levels(&w).expect("the world's liquid"));
     let anew = super::super::Ground::of(&w);
     let colours = vec![[0.5; 3]; w.terrain.makes.len()];
-    assert!(again.at == anew.at && again.raw == anew.raw && again.shore.dry() == anew.shore.dry(), "the points and the shore");
+    let dry = |g: &super::super::Ground| (0..g.samples.h.len()).map(|k| g.shore.dry_at(k)).collect::<Vec<bool>>();
+    assert!(again.at == anew.at && again.raw == anew.raw && dry(&again) == dry(&anew), "the points and the shore");
     assert!(again.rock(&colours) == anew.rock(&colours), "the rock and the texture");
     let depths = super::super::depths(&w.map);
     for depth in [*depths.start(), depths.start() + 2] {

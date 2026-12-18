@@ -93,6 +93,8 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   page.world = null; page.savesAsked = [];
   const l = page.live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
+    // The new world's job moves the loading screen's step of the land: the stages done of all (the planet's air its own).
+    stage: (name, at, of) => { if (page.live === l) boot.at('land', at / of, name === 'air' ? 'and the air of the planet' : ''); },
     world: w => { holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
     frame: (stats, changed, edited) => {
@@ -188,7 +190,7 @@ export function newWorld(): void {
   page.playing = false; page.saved = false;
   const air = band[0] < band[1] && !banded;
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');
-  boot.wait('land', air ? BOOT_MS.air : BOOT_MS.land, air ? 'and the air of the planet' : '');
+  boot.at('land', 0);
   banded ||= band[0] < band[1];
   page.live?.newWorld(seed, size, band, drawn, variety, soft, holds.has());
 }

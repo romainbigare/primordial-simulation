@@ -51,6 +51,13 @@ impl World {
     pub fn terrain_samples(&self) -> std::sync::Arc<crate::space::samples::Samples> {
         self.terrain.built(self.terrain.seed, &self.map, (self.cfg.lat_south, self.cfg.lat_north), &self.relief, self.built_years())
     }
+    /// The job that finds the terrain's samples of the world's relief as it stands (`space::samples::BuiltSamples`,
+    /// `terrain_samples`): run on the world's terrain (`Job::step(&mut world.terrain)`), it keeps them there, so
+    /// `terrain_samples` then finds them; none left to find where they are kept.
+    pub fn samples_job(&mut self) -> crate::space::samples::BuiltSamples {
+        let (lat, years, seed) = ((self.cfg.lat_south, self.cfg.lat_north), self.built_years(), self.terrain.seed);
+        crate::space::samples::BuiltSamples::new(&mut self.terrain, seed, &self.map, lat, &self.relief, years)
+    }
     /// The years since the start at the last build of the samples (`Relief::builds`, every `Config::build_years`).
     pub fn built_years(&self) -> f64 {
         (self.relief.builds as u64 * self.cfg.build_years) as f64

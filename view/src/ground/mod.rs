@@ -11,6 +11,7 @@
 mod belt;
 mod bends;
 mod channels;
+mod dry;
 mod frame;
 mod half;
 mod horizon;
@@ -27,6 +28,7 @@ mod wetness;
 
 pub use bends::{FLOOD, STATION_EXP};
 pub use channels::{held_flow, Law, ALONG_WRAP_M, LINE_GROW, LINE_MOST, LINE_PX, SHOW_M, STEP_MOST, TYPICAL_RUNOFF};
+pub(crate) use dry::{Dry, Drying};
 pub use half::{half, unhalf};
 pub use segment::LIST_ROWS;
 pub use valley::{VALLEY_FROM, VALLEY_M};
@@ -47,29 +49,6 @@ pub const GUTTER: usize = 2;
 pub const PONDS_EXACT: usize = 2048;
 /// The finest tiles' texels are no longer than this, m: finer, a shell magnifies them.
 const FINEST_M: f64 = 1.0;
-
-/// Whether the shore a shell draws leaves each sample out of its pond's liquid (`shore::Shore::dry`, `dry`), kept with
-/// the shore and the samples it was found on, so after edits it is found again only where the shore moved (`update`).
-pub struct Dry {
-    shore: shore::Shore,
-    samples: Arc<Samples>,
-    pub dry: Vec<bool>,
-}
-
-impl Dry {
-    /// Of the samples `s`.
-    pub fn new(s: Arc<Samples>) -> Dry {
-        let shore = shore::Shore::new(&s);
-        Dry { dry: shore.dry(), shore, samples: s }
-    }
-    /// The same on the samples `new`: the shore found again where it reads what changed (`shore::Shore::update`), and
-    /// each sample's whether it is dry where its spline reads a sample whose shore moved (two each way).
-    pub fn update(&mut self, new: Arc<Samples>) {
-        let moved = rebuild::near(&new, &self.shore.update(&self.samples, &new), shore::SPLINE_SAMPLES);
-        (0..new.h.len()).filter(|&k| moved[k]).for_each(|k| self.dry[k] = self.shore.dry_at(k));
-        self.samples = new;
-    }
-}
 
 /// Of world `w`'s relief, what the samples are built from (`Terrain::built`), as the samples of version `version`: not what
 /// lies on each sample now (`Relief::laid`), which a build does not read.
@@ -278,7 +257,7 @@ impl Ground {
     pub fn rebuild(&mut self, new: Arc<Samples>) -> Vec<bool> {
         let old = self.samples.clone();
         let mut shore = std::mem::take(&mut self.shore);
-        let shore_moved = shore.update(&old, &new);
+        let shore_moved = shore.update(&old, &new).run(&mut shore, &new);
         let ways: Vec<bool> = (0..new.h.len()).map(|k| old.main[k] != new.main[k] || old.to[k] != new.to[k]).collect();
         let (mut at, mut raw) = (self.at.clone(), std::mem::take(&mut self.raw));
         stems::update(&new, &shore, (&mut at, &mut raw), (&ways, &shore_moved));

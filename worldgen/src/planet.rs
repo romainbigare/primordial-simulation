@@ -5,7 +5,8 @@
 //! holds it to the strip run again, bit for bit.
 
 use crate::chemistry::chemistry0;
-use crate::terrain::{build_on, coarsen, makes_of, AIR_SCALE};
+use crate::start::build_on;
+use crate::terrain::{coarsen, makes_of, AIR_SCALE};
 use pcore::flow::Planet;
 use pcore::space::square::Square;
 use pcore::space::terrain::Terrain;

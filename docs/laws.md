@@ -414,6 +414,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
   or carries load). Then strikes and added heat burn (`flame::now`, 3c). This is honest because a month's step already
   treats these as one event, and every move goes through the store. The samples' loose ground follows
   (`mantle::edited`). **Known limit:** the samples' bed make does not follow an edit; the soil keeps its texture.
+- **The ground read anew** (`edit::anew`, `World::stale`): an edit that reads the samples (a basin, a flood) reads
+  them over the ground as it stands. Where edits shaped the ground since they were built, or they are still the seed's,
+  it first does (a) to (c) of settling (`edit::Anew`); a flood then runs the month's start before it begins.
 - The live page settles when a stroke ends, the world held; while a ground stroke is held, liquid, channels and
   plants do not follow it.
 
@@ -715,7 +718,7 @@ settles there.
 **The build** (`flow::build`, at a year's start every `build_years`, after the month's start built Flow's state):
 
 1. **The mouths lay their lobes**: what piled on the bodies' samples since the last build is laid as the start's lobes
-   (0; `delta::lobes`), its top its body's level plus the flood's depth over its entry (`delta::flood_depth`), no
+   (0; `lobing::Lobing`), its top its body's level plus the flood's depth over its entry (`delta::flood_depth`), no
    higher than its pass. What a lobe lays in another cell moves there from the entry cell's loose ground with its heat
    and potential energy (`runoff::book_solids`), at most what that cell holds loose: the only matter a build moves.
 2. **The samples stand at the seed's heights** with what the relief laid and edits shaped, raised so each cell's

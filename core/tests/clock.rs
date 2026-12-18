@@ -4,7 +4,7 @@
 use pcore::clock::Sleep;
 use pcore::store::Class;
 use pcore::units::DAY_S;
-use pcore::{Config, Pass, Physics, Stage};
+use pcore::{Config, Part, Pass, Physics};
 use worldgen::testkit::small_world;
 
 /// The day, the month, the year and the season are the world's seconds counted in its calendar.
@@ -30,7 +30,7 @@ fn a_month_runs_its_passes_in_their_order() {
     assert_eq!(w.time, t0 + cal.month);
     let air = (w.cfg.days_per_month / pcore::AIR_STEP_DAYS) as usize;
     assert_eq!(marks[..3], [Pass::Surroundings, Pass::Stands, Pass::Soil]);
-    let flow = marks[3..].iter().take_while(|&&m| m.stage() == Stage::Flow).count();
+    let flow = marks[3..].iter().take_while(|&&m| m.part() == Part::Flow).count();
     assert!(flow > air, "{marks:?}");
     assert_eq!(marks[3 + flow..], [Pass::Life, Pass::Change]);
     for (i, pass) in Pass::ALL.into_iter().enumerate() {

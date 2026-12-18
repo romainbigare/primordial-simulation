@@ -40,7 +40,9 @@ Kinds:
   page_tiles_ms, page_detail_ms (sending the ground's detail to the GPU), page_programs_ms (making the GPU's
   programs) (ms a second of the page's thread); detail_sent (the detail's layers sent and all of the set being
   loaded), detail_side (the side, texels, of the set drawn; 0: none);
-  world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU); world_mb, js_heap_mb;
+  world_months_per_s, world_month_ms, worker_busy_pct (the world's worker: its CPU), world_stage_ms and world_stage (the
+  longest stage of a job of the core in the worker's last second, and its name: the longest the worker kept the page
+  waiting); world_mb, js_heap_mb;
   live_beats (beats of the live layer a second), path_plan_ms (ms a second of the page's thread spent planning the squares' paths), path_settle_ms
   (ms a second the path workers took for their jobs, wall time), sign_bytes and line_bytes (bytes a second written to the signs' and lines'
   data textures); gear (0 real time, 1 fast), held (the reasons the world stands still; empty when it runs), playing, year, probe_wait_ms (how long the
@@ -124,11 +126,12 @@ function summaryOf(r: Recording): string {
   }
   const perf = of('perf').filter(p => !p.hidden), nums = (key: string, k?: number) => perf.map(p => (k === undefined ? p[key] : (p[key] as unknown[] | undefined)?.[k])).filter((v): v is number => typeof v === 'number').sort((a, b) => a - b);
   const mid = (v: number[]) => (v.length ? v[Math.floor(v.length / 2)] : null), most = (v: number[]) => (v.length ? v[v.length - 1] : null);
+  const longStage = perf.reduce<Record<string, unknown> | null>((m, p) => (typeof p.world_stage_ms === 'number' && (!m || p.world_stage_ms > (m.world_stage_ms as number)) ? p : m), null);
   out.push('', `Pace over ${perf.length} s seen:`,
     `- fps: median ${mid(nums('fps'))}, least ${nums('fps')[0] ?? null}`,
     `- worst frame ${most(nums('worst_frame_ms'))} ms; slow frames ${nums('slow_frames').reduce((a, b) => a + b, 0)}`,
     `- detail sent ms a second most ${most(nums('page_detail_ms'))}; GPU programs ms a second most ${most(nums('page_programs_ms'))}`,
-    `- world worker busy %: median ${mid(nums('worker_busy_pct'))}; months a second median ${mid(nums('world_months_per_s'))}`,
+    `- world worker busy %: median ${mid(nums('worker_busy_pct'))}; months a second median ${mid(nums('world_months_per_s'))}; longest stage ${longStage ? `${longStage.world_stage_ms} ms (${longStage.world_stage})` : null}`,
     `- js heap MB most ${most(nums('js_heap_mb'))}; world MB most ${most(nums('world_mb'))}`);
   const done = of('detail-done'), made = of('program'), slowest = (es: Record<string, unknown>[], key: string) => es.reduce<Record<string, unknown> | null>((m, e) => (m && (m[key] as number) >= (e[key] as number) ? m : e), null);
   const slowLoad = slowest(done, 'total_ms'), slowProgram = slowest(made, 'page_ms');

@@ -233,8 +233,8 @@ export async function beatAt(page, real, share = 1) {
   throw new Error(`the light pass of the water drew no picture at ${real} s`);
 }
 
-/** Play the world in `page` exactly `months` months (the worker steps them at once and posts a frame after each, `Live.step`,
- * not by the clock), and wait until the page shows the last: what the core counts only as it steps and does not save (a
+/** Play the world in `page` exactly `months` months (the worker runs them one after another, ahead of anything asked
+ * after, and posts a frame after each, `Live.step`, not by the clock), and wait until the page shows the last: what the core counts only as it steps and does not save (a
  * month's load in the channels, its plumes) is then drawn. */
 export async function step(page, months) {
   const y0 = await year(page);

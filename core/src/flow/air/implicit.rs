@@ -144,7 +144,8 @@ fn pressure(
     (moved, mm, kg): (&mut Moved, &[f64], &mut [f64]),
 ) {
     let (na, ng, nb) = (e.len(), s.state.gas.len(), border.len());
-    let t = temps(s, x, e);
+    let mut t = vec![0.0; na];
+    temps(s, x, e, &mut t);
     let nt: Vec<f64> = (0..na).map(|j| (0..ng).map(|q| x[q * na + j]).sum()).collect();
     let c: Vec<f64> = (0..na).map(|j| R_GAS * t[j] / s.vol[j]).collect();
     let mut links_of = vec![0usize; na];

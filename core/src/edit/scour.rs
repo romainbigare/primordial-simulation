@@ -31,8 +31,7 @@ impl World {
     /// of its load on (Goto and others 2011: the sheet of a whole wave train is mostly under a metre), so six waves
     /// lay at most about 2 `edit_deposit_m` on one sample. The rest goes out with the backwash, laid on the floor of
     /// the open liquid it reached `offshore` (samples under the planet's level) by its depth there, the deep floor
-    /// taking the most; where it reached none (a deluge reaches none), all is laid on the land. The samples are then built again over the
-    /// ground (`flow::build::reshape`).
+    /// taking the most; where it reached none (a deluge reaches none), all is laid on the land.
     /// Returns what was laid on each land sample, m.
     pub(super) fn scour(&mut self, flooded: &[&Flooded], offshore: &[usize]) -> Vec<(usize, f64)> {
         let s = self.terrain_samples();
@@ -69,7 +68,6 @@ impl World {
             laid.iter().for_each(|&(k, m)| *self.laid.entry(k as u32).or_default() += m);
             self.move_ground_as(&self.cells_of(&out, across), (1.0, &mix), Relief::lay_built);
         }
-        crate::flow::build::reshape(self);
         laid
     }
 }

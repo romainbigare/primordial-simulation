@@ -112,48 +112,114 @@ pub(super) fn starts(g: &Grid, open: &[bool], shore: bool) -> Vec<usize> {
     (0..g.n()).filter(|&i| open[i] && (!shore || g.around(i).any(|(j, _)| !open[j]))).collect()
 }
 
-/// The flood of heights `z` on grid `g` from the samples `start` of the open low ground `open` (`Flood`, `starts`): the sample of the lowest level first, then the
-/// lowest on the flood's surface, then the least index. A neighbour across a side it reaches stands at its own height
-/// or the level the flood came at, the higher, and on the surface at its own height or `FLOOD_RISE` times their
-/// distance times one and its draw higher than the sample it was reached from, the higher, so each sample of land has a
-/// way down; of its ways down it takes one by its draw `draw` (`pick`).
+/// The samples a slice of a flood takes (`Flooding::take`): about 15 ms in the page's worker, a 32nd of the flood of
+/// the finest grid of a map 64 squares wide.
+pub(super) const FLOOD_SLICE: usize = 1 << 15;
+
+/// The flood of heights `z` on grid `g` from the samples `start` of the open low ground `open` (`Flood`, `starts`), run
+/// to its end (`Flooding`).
 pub(super) fn flood(g: &Grid, z: &[f64], open: &[bool], (start, draw): (&[usize], &[f64])) -> Flood {
-    let n = z.len();
-    let (mut surface, mut level, mut seen) = (z.to_vec(), z.to_vec(), open.to_vec());
-    let (mut to, mut apart, mut rank, mut order) = (vec![NONE; n], vec![0.0; n], vec![NONE; n], Vec::with_capacity(n));
-    // The starts wait in their own list, sorted so its last is the lowest (`Low`), and the samples the flood reaches in a
-    // heap: the next is the lower of the two lowest, so the flood takes them in the order one heap of all would, and the
-    // heap holds only the flood's edge.
-    let mut first: Vec<Low> = start.iter().map(|&i| Low(z[i], z[i], i)).collect();
-    first.sort_unstable();
-    let mut heap: BinaryHeap<Low> = BinaryHeap::new();
-    let mut down: Vec<(u32, f64, f64)> = Vec::with_capacity(8);
-    let mut next = |heap: &mut BinaryHeap<Low>| match (heap.peek(), first.last()) {
-        (Some(h), Some(f)) if f > h => first.pop(),
-        (Some(_), _) => heap.pop(),
-        (None, _) => first.pop(),
-    };
-    while let Some(Low(l, s, i)) = next(&mut heap) {
-        rank[i] = order.len() as u32;
-        order.push(i as u32);
-        down.clear();
-        for (j, corner, d) in g.ways(i) {
-            // Reached before: no higher on the surface. A way down where it is lower; across a corner only from ground
-            // that drains and where both samples beside the corner were reached before too, so the way passes over no
-            // ridge between them.
-            if rank[j] != NONE && s > surface[j] && (!corner || (l <= z[i] && g.corner_sides(i, j).iter().all(|&q| rank[q] != NONE))) {
-                down.push((j as u32, (s - surface[j]) / d, d));
-            }
-            if seen[j] || corner {
-                continue;
-            }
-            seen[j] = true;
-            (surface[j], level[j]) = (z[j].max(s + FLOOD_RISE * d * (1.0 + draw[j])), z[j].max(l));
-            heap.push(Low(level[j], surface[j], j));
+    let mut f = Flooding::new(z, open, start);
+    f.take(g, (z, draw), usize::MAX);
+    f.end()
+}
+
+/// A flood under way (`Flood`): the sample of the lowest level first, then the lowest on the flood's surface, then the
+/// least index. A neighbour across a side it reaches stands at its own height or the level the flood came at, the
+/// higher, and on the surface at its own height or `FLOOD_RISE` times their distance times one and its draw higher than
+/// the sample it was reached from, the higher, so each sample of land has a way down; of its ways down it takes one by
+/// its draw (`pick`). It takes its samples a slice at a time (`take`), the same ones in the same order however it is
+/// sliced, so a flood in slices is the flood run whole bit for bit. The starts wait in their own list, sorted so its
+/// last is the lowest (`Low`), and the samples the flood reaches in a heap: the next is the lower of the two lowest, so
+/// the flood takes them in the order one heap of all would, and the heap holds only the flood's edge.
+pub(super) struct Flooding {
+    surface: Vec<f64>,
+    level: Vec<f64>,
+    seen: Vec<bool>,
+    to: Vec<u32>,
+    apart: Vec<f64>,
+    rank: Vec<u32>,
+    order: Vec<u32>,
+    first: Vec<Low>,
+    heap: BinaryHeap<Low>,
+    unseen: usize,
+}
+
+impl Flooding {
+    /// The flood of heights `z` from the samples `start` of the open low ground `open`, none taken yet.
+    pub(super) fn new(z: &[f64], open: &[bool], start: &[usize]) -> Flooding {
+        let n = z.len();
+        let mut first: Vec<Low> = start.iter().map(|&i| Low(z[i], z[i], i)).collect();
+        first.sort_unstable();
+        Flooding {
+            surface: z.to_vec(),
+            level: z.to_vec(),
+            seen: open.to_vec(),
+            to: vec![NONE; n],
+            apart: vec![0.0; n],
+            rank: vec![NONE; n],
+            order: Vec::with_capacity(n),
+            first,
+            heap: BinaryHeap::new(),
+            unseen: open.iter().filter(|&&o| !o).count(),
         }
-        (to[i], apart[i]) = pick(&down, draw[i]);
     }
-    Flood { surface, level, to, apart, rank, order }
+
+    /// Take the next `most` samples of the flood (all it has left where fewer) on grid `g`, of the heights `z` and the
+    /// draws `draw` it was begun on (the same at every slice).
+    pub(super) fn take(&mut self, g: &Grid, (z, draw): (&[f64], &[f64]), most: usize) {
+        let mut down: Vec<(u32, f64, f64)> = Vec::with_capacity(8);
+        for _ in 0..most {
+            let Some(Low(l, s, i)) = self.next() else { return };
+            self.rank[i] = self.order.len() as u32;
+            self.order.push(i as u32);
+            down.clear();
+            for (j, corner, d) in g.ways(i) {
+                // Reached before: no higher on the surface. A way down where it is lower; across a corner only from
+                // ground that drains and where both samples beside the corner were reached before too, so the way
+                // passes over no ridge between them.
+                let rank = &self.rank;
+                if rank[j] != NONE
+                    && s > self.surface[j]
+                    && (!corner || (l <= z[i] && g.corner_sides(i, j).iter().all(|&q| rank[q] != NONE)))
+                {
+                    down.push((j as u32, (s - self.surface[j]) / d, d));
+                }
+                if self.seen[j] || corner {
+                    continue;
+                }
+                (self.seen[j], self.unseen) = (true, self.unseen - 1);
+                (self.surface[j], self.level[j]) = (z[j].max(s + FLOOD_RISE * d * (1.0 + draw[j])), z[j].max(l));
+                self.heap.push(Low(self.level[j], self.surface[j], j));
+            }
+            (self.to[i], self.apart[i]) = pick(&down, draw[i]);
+        }
+    }
+
+    /// The next sample of the flood: the lower of the lowest start and the lowest of the heap.
+    fn next(&mut self) -> Option<Low> {
+        match (self.heap.peek(), self.first.last()) {
+            (Some(h), Some(f)) if f > h => self.first.pop(),
+            (Some(_), _) => self.heap.pop(),
+            (None, _) => self.first.pop(),
+        }
+    }
+
+    /// Has the flood taken all its samples?
+    pub(super) fn done(&self) -> bool {
+        self.first.is_empty() && self.heap.is_empty()
+    }
+
+    /// The samples the flood has left to take: the starts, its edge, and the ground it has not reached.
+    pub(super) fn left(&self) -> usize {
+        self.first.len() + self.heap.len() + self.unseen
+    }
+
+    /// The flood found, once it has taken all its samples.
+    pub(super) fn end(self) -> Flood {
+        assert!(self.done(), "a flood ends once it has taken all its samples");
+        Flood { surface: self.surface, level: self.level, to: self.to, apart: self.apart, rank: self.rank, order: self.order }
+    }
 }
 
 /// The way down a sample's liquid takes among `down` (each a neighbour, its fall over its distance and its distance,
@@ -170,4 +236,33 @@ fn pick(down: &[(u32, f64, f64)], u: f64) -> (u32, f64) {
         }
     }
     down.last().map_or((NONE, 0.0), |&(j, _, d)| (j, d))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{draws, flood, open_low, starts, Flooding};
+    use crate::rng::{Purpose, Rng};
+    use crate::space::grid::Grid;
+
+    /// A flood taken a few samples at a time (`Flooding::take`) is the flood run whole, to the last bit.
+    #[test]
+    fn a_flood_in_slices_is_the_flood_whole() {
+        let (side, dy) = (48, 100.0);
+        let g = Grid::new(side, side, false, dy, vec![dy; side]);
+        let z: Vec<f64> = (0..g.n()).map(|k| 50.0 * Rng::new(1, 0, k as u64, Purpose::Terrain).f64() - 10.0).collect();
+        let open = open_low(&g, &z, 0.0);
+        let (start, draw) = (starts(&g, &open, false), draws(1, 1, g.n()));
+        let whole = flood(&g, &z, &open, (&start, &draw));
+        let mut sliced = Flooding::new(&z, &open, &start);
+        while !sliced.done() {
+            sliced.take(&g, (&z, &draw), 37);
+        }
+        let sliced = sliced.end();
+        let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
+        assert_eq!((&sliced.order, &sliced.to, &sliced.rank), (&whole.order, &whole.to, &whole.rank));
+        assert_eq!(
+            (bits(&sliced.surface), bits(&sliced.level), bits(&sliced.apart)),
+            (bits(&whole.surface), bits(&whole.level), bits(&whole.apart))
+        );
+    }
 }

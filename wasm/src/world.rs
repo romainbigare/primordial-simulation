@@ -1,16 +1,19 @@
 //! The world's life in the shell: made, opened, saved and stepped, and the numbers about it the page asks for.
 
-use crate::{give, island, shape_of, with, Live, Saved, IN, LIFE_YEAR, LIVE, SPRAY_ROUNDS, TAKERS_YEAR};
+use crate::work::{self, Monthly, NewWorld};
+use crate::{give, held, island, shape_of, with, Live, Saved, IN, LIFE_YEAR, SPRAY_ROUNDS, TAKERS_YEAR};
 use pcore::Config;
+use worldgen::island::NewIsland;
 use worldgen::life::{Seeding, FIXERS};
 use worldgen::schedule::Schedule;
 
-/// Make an island of `size` x `size` cells and the large shape of `drawn` (`shape_of`) from `seed` between the latitudes
-/// `south` and `north` (`island`), its cells holding at most `variety` kinds of cover (`Config::variety`), standing in
-/// the planet's air where they are given (`worldgen::planet::stand`, the table the build holds), its weather soft where `soft`
-/// is not 0 (`worldgen::terrain::soft_weather`, `ew run --weather soft`), with the schedule of `ew run --roster`: the
-/// starting kinds of cover. Its cells stay those as built: the map draws every zoom from the ground's
-/// tiles and the cells' table. Returns 0, or 1 if the world is refused.
+/// Begin a new world as a job (`work::NewWorld`): an island of `size` x `size` cells and the large shape of `drawn`
+/// (`shape_of`) from `seed` between the latitudes `south` and `north` (`island`), its cells holding at most `variety`
+/// kinds of cover (`Config::variety`), standing in the planet's air where they are given (`worldgen::planet::stand`, the
+/// table the build holds), its weather soft where `soft` is not 0 (`worldgen::terrain::soft_weather`, `ew run --weather
+/// soft`), with the schedule of `ew run --roster`: the starting kinds of cover. Its cells stay those as built: the map
+/// draws every zoom from the ground's tiles and the cells' table. The world exists when the job ends. Returns 0, or 1 if
+/// the world is refused (nothing begun).
 #[no_mangle]
 pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, drawn: u32, variety: u32, soft: u32) -> u32 {
     let band = island((south, north));
@@ -19,19 +22,13 @@ pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, drawn:
     if cfg.validate().is_err() {
         return 1;
     }
-    let mut world = worldgen::terrain::new_island(seed as u64, (size as usize, size as usize), shape_of(drawn), cfg);
-    if south < north {
-        worldgen::planet::stand(&mut world);
-    }
-    // Its ground gets Flow's state from its heat first, as `ew run` gives a new world's, so the same seed makes the
-    // same world in the page as on the command line.
-    pcore::flow::state(&mut world, true);
+    let island = NewIsland::new(seed as u64, (size as usize, size as usize), shape_of(drawn), cfg, south < north);
     let plan = Schedule {
         takers: Some(TAKERS_YEAR),
         ..Schedule::new(Some(LIFE_YEAR), &worldgen::life::ROSTER, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS })
     };
-    let kept = tape::Kept::new(&world);
-    LIVE.with(|c| *c.borrow_mut() = Some(Live::new(world, (plan, kept))));
+    let shore = view::TableWork::stages(&worldgen::terrain::island(size as usize, size as usize));
+    work::begin(held(|live| NewWorld::begin(island, plan, shore, live)));
     0
 }
 
@@ -74,7 +71,8 @@ pub extern "C" fn open_world() -> *const u8 {
             // place of each cell (its liquid, by which the samples' discharge is drawn) are found again as a month's
             // start finds them, so the page draws the world at its date as one it played into, its rivers too.
             pcore::contract::surroundings(&mut world);
-            LIVE.with(|c| *c.borrow_mut() = Some(Live::new(world, shell)));
+            let cells = view::Table::new(&world);
+            held(|live| *live = Some(Live::new(world, shell, cells)));
             Vec::new()
         }
         Err(e) => e.into_bytes(),
@@ -96,24 +94,13 @@ pub extern "C" fn save_world() -> *const u8 {
     give(bytes)
 }
 
-/// Step one month: first a stroke of the brush still under way ends (`Live::settle`); the last stroke can no longer be
-/// undone (the one timeline goes on from it); at a year's start, the schedule places what is due.
+/// Begin a month of the live world as a job (`work::Monthly`): a stroke of the brush still under way ends first; the
+/// last stroke can no longer be undone (the one timeline goes on from it); at a year's start, the schedule places what is
+/// due; then the month's passes. Returns 0 (the job has begun).
 #[no_mangle]
-pub extern "C" fn step_month() {
-    with(|l| {
-        if l.stroke.is_some() {
-            l.settle();
-        }
-        l.before = None;
-        l.changing();
-        if l.world.month() % l.world.cfg.months_per_year as u64 == 0 {
-            l.plan.place(&mut l.world);
-        }
-        pcore::step(&mut l.world);
-        l.world.drain_events();
-        l.ways.month(&l.world);
-        l.follow();
-    })
+pub extern "C" fn month() -> u32 {
+    work::begin(with(Monthly::begin));
+    0
 }
 
 /// The version of the world's samples (`Relief::version`: one more at each build and each reshape after edits, and at

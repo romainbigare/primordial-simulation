@@ -14,4 +14,8 @@ pub(super) struct Spare {
     pub(super) picked: Vec<f64>,
     /// The pools of the load's key samples, all none between passes (`runoff::load::Pools`)
     pub(super) pools: super::runoff::Pools,
+    /// The runoff's moves as the store books them, in columns (`runoff::moves::book_all`)
+    pub(super) columns: Vec<f64>,
+    /// The ground nodes a booking of liquid moves changes and what they held before it (`liquid::Booked`)
+    pub(super) booked: super::liquid::Booked,
 }

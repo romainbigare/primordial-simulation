@@ -1,14 +1,16 @@
 //! A flood's course on the live world, step by step (`pcore::edit::Course`, laws.md: the course of a flood): the page
-//! begins a surge's or a deluge's course (`course_begin`), joins more of them to it as they come (`course_join`: a train
-//! of waves, strike after strike), advances it to a time and draws each frame (`course_advance`), and ends it
-//! (`course_end`), which lays the flood. The pieces give the course of one go
-//! bit for bit. And the forecast of a surge (`forecast`): its course run to its end on a copy of the world, which wasm
-//! `run_up` answers from.
+//! begins a surge's or a deluge's course (`course_begin`), joins more of them to it as they come (`course_join`: a
+//! train of waves, strike after strike), advances it to a time and draws each frame (`course_advance`), and ends it
+//! (`course_end`), which lays the flood. Where a call's long part (the ground read anew, the end) runs as a job of the
+//! worker, it answers `{"work": true}` (`work::answer`). The pieces give the course of one go bit for bit. And the
+//! forecast of a surge (`forecast`): its course run to its end on a copy of the world, which wasm `run_up` answers
+//! from.
 
 use crate::shown::Area;
 use crate::tool::Tool;
-use crate::{give, with, Live};
-use pcore::edit::{Act, Ashore, Course, Edit, Frame};
+use crate::{give, with, work, Live};
+use pcore::edit::{Act, Ashore, Course, CourseEnd, Edit, Frame};
+use pcore::job::Entry;
 use serde_json::json;
 
 /// What a forecast was made on: the live world's time, its samples' version and the count of edits the shell made on
@@ -76,75 +78,109 @@ fn flood_edit(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> Option<Edi
     Tool::of(tool)?.flood_edit([x, y], radius, amount)
 }
 
+/// Whether a course began or joined (`began`), as JSON: what `course_begin`, `course_join` and `course_rain` answer.
+fn began(yes: bool) -> serde_json::Value {
+    json!({"began": yes})
+}
+
+/// The call whose flood (`flood`) reads the samples (`World::begin_course`, `World::join_course`), as a job of the
+/// shell (`work::answer`): the ground read anew first where they are stale (`work::anew`), then the flood ("course"),
+/// whose answer is the call's (`began`). It runs at once where the ground is not stale; else the call answers
+/// `{"work": true}`, and its answer comes from `work_answer` when the job ends.
+fn flooding(l: &mut Live, flood: impl FnOnce(&mut Live) -> bool + 'static) -> serde_json::Value {
+    let mut entries = work::anew(l);
+    entries.push(Entry::stage("course", |answer: &mut serde_json::Value, l: &mut Live| *answer = began(flood(l))));
+    work::answer(l, entries)
+}
+
 /// Begin the course of the flood of the brush tool `tool` (`SURGE`, `RING_SURGE`: a wave `amount` m high; `RAIN`: a
 /// deluge of `amount` m at its centre over a storm) at (x, y), squares, of radius `radius` m, on the live world, in a
-/// stroke of the brush (begun here where none is under way, for its undo; `World::begin_course`). A course already under
-/// way is dropped unlaid; the forecast of the same wave stands (`Live::forecast`). Returns 1 where it began, 0 where there is no such flood (no liquid to come from, no land to
-/// fall on, another tool).
+/// stroke of the brush (begun here where none is under way, for its undo; `World::begin_course`), on the ground read anew
+/// where it is stale (`flooding`). A course already under way is dropped unlaid; the forecast of the same wave stands
+/// (`Live::forecast`). Answers, as JSON, whether it began (`began`: not where there is no such flood: no liquid to come
+/// from, no land to fall on, another tool).
 #[no_mangle]
-pub extern "C" fn course_begin(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> u32 {
-    let Some(e) = flood_edit(x, y, radius, amount, tool) else { return 0 };
-    with(|l| {
+pub extern "C" fn course_begin(x: f64, y: f64, radius: f64, amount: f64, tool: u32) -> *const u8 {
+    let Some(e) = flood_edit(x, y, radius, amount, tool) else { return give(began(false).to_string().into_bytes()) };
+    let out = with(|l| {
         crate::edit::stroke(l);
-        // (A course under way is dropped unlaid. The world stays as it was but for the passes of a month's start, so the forecast of
-        // the same wave, the next of a train, stands.)
-        l.course = l.world.begin_course(&e);
-        l.course.is_some() as u32
-    })
+        flooding(l, move |l| {
+            // (A course under way is dropped unlaid. The world stays as it was but for the passes of a month's start
+            // and the ground read anew, so the forecast of the same wave, the next of a train, stands.)
+            l.course = l.world.begin_course(&e);
+            l.course.is_some()
+        })
+    });
+    give(out.to_string().into_bytes())
 }
 
 /// The flood of the brush tool `tool` (as `course_begin`) at (x, y), squares, of radius `radius` m and amount `amount`,
 /// joined to the course under way at its time `time`, s (`World::join_course`; the course run there first, where it has
 /// not passed it: the page fixes the time by the stroke, so the same stroke floods the same): a wave that comes while
-/// the waves before it still run rises over the liquid they move. Its edit is told with the course's when it ends (`course_end`), in the
-/// same stroke. Returns 1 where it joined, 0 where no course is under way or has ended, there is no such flood (no
-/// liquid to come from, no land to fall on, another tool), or a surge rises from a pond the course already runs over:
-/// the page then begins a course of its own (`course_begin`).
+/// the waves before it still run rises over the liquid they move, on the ground read anew where it is stale
+/// (`flooding`). Its edit is told with the course's when it ends (`course_end`), in the same stroke. Answers, as JSON,
+/// whether it joined (`began`: not where no course is under way or has ended, there is no such flood, no liquid to
+/// come from, no land to fall on, another tool, or a surge rises from a pond the course already runs over: the page
+/// then begins a course of its own, `course_begin`).
 #[no_mangle]
-pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u32, time: f64) -> u32 {
-    let Some(e) = flood_edit(x, y, radius, amount, tool) else { return 0 };
-    with(|l| {
-        let Some(mut c) = l.course.take() else { return 0 };
+pub extern "C" fn course_join(x: f64, y: f64, radius: f64, amount: f64, tool: u32, time: f64) -> *const u8 {
+    let Some(e) = flood_edit(x, y, radius, amount, tool) else { return give(began(false).to_string().into_bytes()) };
+    let out = with(|l| {
+        let Some(c) = l.course.as_mut() else { return began(false) };
         c.advance(&l.world, time);
-        let joined = l.world.join_course(&mut c, &e);
-        l.course = Some(c);
-        joined as u32
-    })
+        flooding(l, move |l| {
+            let Some(mut c) = l.course.take() else { return false };
+            let joined = l.world.join_course(&mut c, &e);
+            l.course = Some(c);
+            joined
+        })
+    });
+    give(out.to_string().into_bytes())
 }
 
 /// The rain the stroke under way kept (`edit::keep_raining`, gathered by place: `World::rain_places`) run as the courses of its
 /// deluges: the first that falls on land begun (`World::begin_course`; a course under way is dropped unlaid), the others
 /// joined to it (`World::join_course`), so the page draws its flood as it runs and `course_end` lays it. The rain a course
 /// took is no longer the stroke's; the rest (where no course begins, or the course cannot join it) stays the stroke's and
-/// falls when it settles. Returns 1 where a course runs, 0 where none of the rain falls on land (its settling says so) or
-/// no stroke under way kept any.
+/// falls when it settles. The ground is read anew first where it is stale (`flooding`). Answers, as JSON, whether a
+/// course runs (`began`: not where none of the rain falls on land, its settling says so, or no stroke under way kept
+/// any).
 #[no_mangle]
-pub extern "C" fn course_rain() -> u32 {
-    with(|l| {
-        let Some(raining) = l.stroke.as_ref().map(|st| l.world.rain_places(&st.raining)) else { return 0 };
+pub extern "C" fn course_rain() -> *const u8 {
+    let out = with(|l| {
+        if l.stroke.is_none() {
+            return began(false);
+        }
         l.changing();
-        let mut course: Option<Course> = None;
-        let mut kept = Vec::new();
-        for (b, depth_m) in raining {
-            let e = Edit { place: b.centre, act: Act::Rain { radius_m: b.radius_m, depth_m } };
-            let taken = match course.as_mut() {
-                Some(c) => l.world.join_course(c, &e),
-                None => {
-                    course = l.world.begin_course(&e);
-                    course.is_some()
-                }
-            };
-            if !taken {
-                kept.push((b, depth_m));
+        flooding(l, rain)
+    });
+    give(out.to_string().into_bytes())
+}
+
+/// The rain the stroke under way kept run as the courses of its deluges (`course_rain`): whether a course runs.
+fn rain(l: &mut Live) -> bool {
+    let raining = l.world.rain_places(&l.stroke.as_ref().expect("a stroke under way").raining);
+    let mut course: Option<Course> = None;
+    let mut kept = Vec::new();
+    for (b, depth_m) in raining {
+        let e = Edit { place: b.centre, act: Act::Rain { radius_m: b.radius_m, depth_m } };
+        let taken = match course.as_mut() {
+            Some(c) => l.world.join_course(c, &e),
+            None => {
+                course = l.world.begin_course(&e);
+                course.is_some()
             }
+        };
+        if !taken {
+            kept.push((b, depth_m));
         }
-        let began = course.is_some();
-        if began {
-            l.stroke.as_mut().expect("a stroke under way").raining = kept;
-        }
-        l.course = course;
-        began as u32
-    })
+    }
+    let began = course.is_some();
+    if began {
+        l.stroke.as_mut().expect("a stroke under way").raining = kept;
+    }
+    l.course = course;
+    began
 }
 
 /// The course under way (`course_begin`) advanced on the live world to `until` s from its start, whole steps only (its
@@ -218,10 +254,12 @@ fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
 }
 
 /// The course under way run to its end and its flood laid on the live world (`World::end_course`: it drowns, scours and
-/// lays, and stands as a sheet), in the stroke under way. Returns, as JSON, what the brush's `surge` answers: whether it
-/// changed the world (`changed`), no cells, the whole preview (the ground it moved lies in the box its course spanned,
-/// and `REACH_SAMPLES` past it), and a frame (the takers it drowned are answered by `settle`, `slain`); or
-/// `{"changed": false}` where no course is under way.
+/// lays, and stands as a sheet), in the stroke under way, as a job (`work::answer`; it answers `{"work": true}`): its end
+/// (`CourseEnd`, a job of the core, its edits told as `World::end_course` tells them), the cells' table following the
+/// samples built again (`work::follow`), then the answer ("course moved"). The job's answer, as JSON, is what the
+/// brush's `surge` answers: whether it changed the world (`changed`), no cells, the whole preview (the ground it moved
+/// lies in the box its course spanned, and `REACH_SAMPLES` past it), and a frame (the takers it drowned are answered by
+/// `settle`, `slain`); or `{"changed": false}` at once where no course is under way.
 #[no_mangle]
 pub extern "C" fn course_end() -> *const u8 {
     let out = with(|l| {
@@ -230,13 +268,18 @@ pub extern "C" fn course_end() -> *const u8 {
             let s = l.world.terrain_samples();
             (s.across, s.down)
         };
-        let area = spanned(&c.frame(&l.world), across);
+        let area = spanned(&c.frame(&l.world), across).grown(pcore::edit::REACH_SAMPLES.ceil() as usize, (across, down));
         l.changing();
-        let done = l.world.end_course(c);
-        crate::edit::made(l, done);
-        l.follow();
-        crate::edit::moved_ground(l, area.grown(pcore::edit::REACH_SAMPLES.ceil() as usize, (across, down)));
-        json!({"cells": [], "changed": done, "preview": "whole", "frame": done})
+        let entries = vec![
+            Entry::job(CourseEnd::new(&mut l.world, c), work::world, |answer: &mut serde_json::Value, end: CourseEnd, l: &mut Live| {
+                let done = end.tell(&mut l.world);
+                crate::edit::made(l, done);
+                *answer = json!({"cells": [], "changed": done, "preview": "whole", "frame": done});
+            }),
+            work::follow(l),
+            Entry::stage("course moved", move |_, l: &mut Live| crate::edit::moved_ground(l, area)),
+        ];
+        work::answer(l, entries)
     });
     give(out.to_string().into_bytes())
 }

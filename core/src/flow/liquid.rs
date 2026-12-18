@@ -74,6 +74,38 @@ pub(super) fn mobile(w: &World, s: &Scratch, liq: &[usize], tmin: f64) -> Mobile
     m
 }
 
+/// Room for a booking of liquid moves (`book`), kept from booking to booking (`spare::Spare::booked`): a mark per ground
+/// node, all clear between bookings; the ground nodes at the ends of the links, in order; and what each held of each
+/// substance moved (`[q * cells + c]`), mol, and its heat, J, before the booking.
+#[derive(Debug, Default)]
+pub(super) struct Booked {
+    marked: Vec<bool>,
+    cells: Vec<u32>,
+    before: Vec<f64>,
+    heat: Vec<f64>,
+}
+
+impl Booked {
+    /// The ground nodes at the ends of the links of `fluxes`, of `n`, each once and in order, into `cells`: no other one
+    /// changes.
+    fn ends(&mut self, n: usize, fluxes: &[LinkFlux]) {
+        let Booked { marked, cells, .. } = self;
+        marked.resize(n, false);
+        cells.clear();
+        for x in fluxes {
+            for (_, ends) in [(x.class[0], x.a), (x.class[1], x.b)].into_iter().filter(|e| e.0 == Class::Ground) {
+                for &i in ends {
+                    if !std::mem::replace(&mut marked[i as usize], true) {
+                        cells.push(i);
+                    }
+                }
+            }
+        }
+        cells.sort_unstable();
+        cells.iter().for_each(|&i| marked[i as usize] = false);
+    }
+}
+
 /// Book `fluxes` through the store, and bring the ground nodes' state up to date for what changed (`Scratch::note`;
 /// a node of parts books it on them, what leaves it leaving the part `leaves` names, `parts::to_liquid`).
 /// Their potential energy goes by the heights their matter leaves from (`potential::apply`).
@@ -82,19 +114,16 @@ pub(super) fn book(w: &mut World, s: &mut Scratch, fluxes: &[LinkFlux], leaves: 
     let mut ks: Vec<usize> = fluxes.iter().flat_map(|x| x.ks.iter()).map(|&k| k as usize).collect();
     ks.sort_unstable();
     ks.dedup();
-    // The ground nodes at the ends of the links, in order: no other one changes.
-    let mut cells: Vec<u32> = Vec::new();
-    for x in fluxes {
-        let ends = [(x.class[0], x.a), (x.class[1], x.b)];
-        ends.iter().filter(|e| e.0 == Class::Ground).for_each(|e| cells.extend_from_slice(e.1));
-    }
-    cells.sort_unstable();
-    cells.dedup();
+    let mut room = std::mem::take(&mut s.spare.booked);
+    room.ends(n, fluxes);
+    let Booked { cells, before, heat, .. } = &mut room;
     let amount = |w: &World, k: usize, i: u32| w.store.amounts(Class::Ground)[k * n + i as usize];
-    let before: Vec<f64> = ks.iter().flat_map(|&k| cells.iter().map(move |&i| (k, i))).map(|(k, i)| amount(w, k, i)).collect();
-    let heat: Vec<f64> = cells.iter().map(|&i| w.store.heat(Class::Ground)[i as usize]).collect();
+    before.clear();
+    before.extend(ks.iter().flat_map(|&k| cells.iter().map(move |&i| (k, i))).map(|(k, i)| amount(w, k, i)));
+    heat.clear();
+    heat.extend(cells.iter().map(|&i| w.store.heat(Class::Ground)[i as usize]));
     apply(w, s, fluxes, &[]);
-    super::parts::to_liquid(w, s, &cells, (&ks, &before), &heat, leaves);
+    super::parts::to_liquid(w, s, cells, (&ks, before), heat, leaves);
     for (q, &k) in ks.iter().enumerate() {
         for (&i, &was) in cells.iter().zip(&before[q * cells.len()..(q + 1) * cells.len()]) {
             let now = amount(w, k, i);
@@ -106,8 +135,9 @@ pub(super) fn book(w: &mut World, s: &mut Scratch, fluxes: &[LinkFlux], leaves: 
     // A node on a melting plateau finds its molten share again from its heat (`cells_state`): what moved of the
     // plateau's substance was liquid, so the share of what stays is not the share it had; and a mixed node, from its
     // parts.
-    let on: Vec<u32> = cells.into_iter().filter(|&i| s.state.pk[i as usize] != NONE || super::parts::has(s, i as usize)).collect();
-    cells_state(w, s, &on, false);
+    cells.retain(|&i| s.state.pk[i as usize] != NONE || super::parts::has(s, i as usize));
+    cells_state(w, s, cells, false);
+    s.spare.booked = room;
 }
 
 /// One liquid step of `dt` seconds (the module's doc): after the runoff's pass the liquid's top and deep swap liquid

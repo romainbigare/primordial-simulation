@@ -1,6 +1,9 @@
 //! The settling and the undo of a stroke.
 
-use crate::{give, with};
+use super::{Answer, Settling};
+use crate::work::{self, WORKING};
+use crate::{give, with, Live};
+use pcore::job::Entry;
 use serde_json::json;
 
 /// The relief the world's samples will be built from when its stroke settles (`view::Ground::settled_relief_bytes`),
@@ -16,8 +19,9 @@ pub extern "C" fn settled_relief() -> *const u8 {
 }
 
 /// End the brush's stroke and run at once, with no time on the world's clock, what its edits start that takes no time
-/// (`World::settle`): the samples built again over the ground it shaped and the liquid settled over them (`ground`
-/// true: the page asks for the new version's relief), and the strikes burnt. Returns, as JSON, whether the ground was
+/// (`World::settle`), as a job (`Settling`; it answers `{"work": true}`, and its answer comes from `work_answer` when
+/// the job ends): the samples built again over the ground it shaped and the liquid settled over them (`ground`
+/// true: the page asks for the new version's relief), and the strikes burnt. The answer, as JSON: whether the ground was
 /// built again, each cell the flames reached and when, s after its strike (`burnt`: [cell, s] pairs), each cell a flood stands over and its depth, m (`flooded`: [cell, m] pairs), the takers the edits
 /// and their flames killed since the last settling (`slain`: of each cell and group of takers one record, `{cell, group, root, members, cause, lies}`:
 /// the group's number among a cell's `GROUPS` (its slot's adults from 0, its young from 8: slot = group mod 8), the starting kind
@@ -32,22 +36,15 @@ pub extern "C" fn settled_relief() -> *const u8 {
 /// or as it settled).
 #[no_mangle]
 pub extern "C" fn settle() -> *const u8 {
-    let out = with(|l| {
-        let e = l.settle();
-        let reached: std::collections::BTreeSet<usize> = e.done.burnt.iter().map(|b| b.0 as usize).collect();
-        let frame = l.unframed || e.done.ground || !e.done.burnt.is_empty() || !e.done.flooded.is_empty();
-        let mut out = json!(e.done);
-        (out["squares"], out["unplanted"], out["unrained"], out["planted"], out["roots"]) =
-            (json!(l.cells.squares_in(|i| reached.contains(&i))), json!(e.unplanted), json!(e.unrained), json!(e.planted), json!(e.roots));
-        (out["undo"], out["filled"], out["frame"]) = (json!(e.undo), json!(e.filled), json!(frame));
-        out
-    });
-    give(out.to_string().into_bytes())
+    work::begin(with(|l| Settling::begin(l, Answer::Stroke)));
+    give(WORKING.to_string().into_bytes())
 }
 
 /// Put the world back as it was before the last stroke of the brush that changed it began, once (one level). Its
 /// samples take a new version (`Relief::version`, above every one before, so no version names two grounds), and the
-/// page asks for its relief as after a build. Returns, as JSON, whether there was a stroke to undo.
+/// page asks for its relief as after a build. The cells' table follows them as a job (`work::follow`; the call answers
+/// `{"work": true}`, and its answer comes from `work_answer` when the job ends), then what the stroke moved is moved
+/// back ("undone"). Answers, as JSON, whether there was a stroke to undo (`done`).
 #[no_mangle]
 pub extern "C" fn undo() -> *const u8 {
     let out = with(|l| {
@@ -61,11 +58,13 @@ pub extern "C" fn undo() -> *const u8 {
         // (A copy holds what Flow built, and not the tables of the map: they are built again.)
         pcore::flow::ensure(&mut l.world);
         l.stroke = None;
-        l.follow();
-        // (It moves back what the stroke moved.)
-        let last = l.since.last_mut().expect("a version");
-        last.moved = last.moved.or(moved);
-        json!({"done": true})
+        let undone = Entry::stage("undone", move |answer: &mut serde_json::Value, l: &mut Live| {
+            // (It moves back what the stroke moved.)
+            let last = l.since.last_mut().expect("a version");
+            last.moved = last.moved.or(moved);
+            *answer = json!({"done": true});
+        });
+        work::answer(l, vec![work::follow(l), undone])
     });
     give(out.to_string().into_bytes())
 }

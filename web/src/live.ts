@@ -9,10 +9,11 @@ import type { Pacing } from './gear-law';
 import { readWays, type Way } from './ways';
 import { courseFrameOf, type CourseFrame, type CourseLink, type CourseSpec } from './flood-course';
 
-/** What the core reports with each frame: its cells, the months stepped per second of real time, the months a second it
- * makes while it steps, the time a month took to step, ms, the share of the time the worker stepped, the time a frame took to
- * make, ms, the share of the time the worker made frames, and the bytes of its memory. */
-export interface Stats { cells: number; pace: number; monthMs: number; busy: number; frameMs: number; framing: number; memory: number }
+/** What the core reports with each frame: its cells, the months stepped per second of real time, the time a month took to
+ * step, ms, the share of the time the worker ran the core's jobs, the longest stage of a job of the last second, ms, and its
+ * name (`job stage`, worker.ts), the time a frame took to make, ms, the share of the time the worker made frames, and the
+ * bytes of its memory. */
+export interface Stats { cells: number; pace: number; monthMs: number; busy: number; stageMs: number; stageName: string; frameMs: number; framing: number; memory: number }
 
 /** The longest time a frame waits for its answer when no animation frame comes, ms: the worker posts its next frame
  * only once the last is answered, so where the page's animation frames stop the date shown still moves each second. */
@@ -48,7 +49,7 @@ function runUpOf(b: Uint8Array): RunUp | null {
 const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.amountM, tool: s.tool });
 
 /** What the worker posts (worker.ts, worker-edits.ts). */
-interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array }
+interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array; stage?: string; at?: number; of?: number }
 
 export class Live {
   world: World | null = null;
@@ -74,7 +75,7 @@ export class Live {
   /** The relief the world last built its samples from and its version, come since it was last taken (wasm/src/world.rs
    * `relief`, `ground_version`). */
   private relief: Built | null = null;
-  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, frameMs: 0, framing: 0, memory: 0 };
+  stats: Stats = { cells: 0, pace: 0, monthMs: 0, busy: 0, stageMs: 0, stageName: '', frameMs: 0, framing: 0, memory: 0 };
   /** The version of the world's samples, as the last frame said (wasm/src/world.rs `ground_version`). */
   version = 0;
   /** The starting kinds the world's plan places (wasm/src/edit/reads.rs `kinds`). */
@@ -104,7 +105,7 @@ export class Live {
   probeMs = 0;
   private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
-  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
+  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
@@ -165,6 +166,8 @@ export class Live {
     this.take = take;
     this.worker.onmessage = e => {
       const m = e.data as Message;
+      // How far the new world's job is (worker.ts `stage`).
+      if (m.kind === 'stage') return on.stage(m.stage!, m.at!, m.of!);
       // A month's frame waits while the player's hand is on the map, and takes its turn after the frames before it; any other
       // message finds the frames before it taken.
       if (m.kind === 'frame' && !m.edited && !this.policy.held() && (this.later.length > 0 || this.policy.busy())) { this.later.push(m); this.poll(); return; }

@@ -33,64 +33,31 @@ const TOP_UPS: usize = 3;
 const TOP_UP_SHARE: f64 = 0.01;
 
 impl World {
-    /// A basin of liquid `depth` m deep under the brush `b` (the module's doc). Its rim is the samples beside those it
-    /// covers (within `RIM_SAMPLES` round it, as built over the cells' grounds now). Its level is the lowest level of
-    /// the liquid of the closed ponds that stands on its samples or its rim (`pond_levels`, where it lies over their
-    /// ground: the one level the liquid of all of them can stand at once joined, as a higher one runs down into the
-    /// lower over the cut, whose floor about the brush is cut under it with the basin's), else the way out of its
+    /// A basin `depth` m deep dug under the brush `b` (the module's doc) over the samples as they stand (read anew,
+    /// `Fill`). Its rim is the samples beside those it covers (within `RIM_SAMPLES` round it). Its level is the lowest
+    /// level of the liquid of the closed ponds that stands on its samples or its rim (`pond_levels`, where it lies over
+    /// their ground: the one level the liquid of all of them can stand at once joined, as a higher one runs down into
+    /// the lower over the cut, whose floor about the brush is cut under it with the basin's), else the way out of its
     /// outlet: of the samples of its rim on which no liquid stands, the one the higher of whose height and the lowest
-    /// sample beside it outside the rim is lowest, that height. Every sample it
-    /// covers is cut to a bowl `depth` under that level at its middle sample that meets the level at the brush's edge
-    /// (`bowl`); every dry sample of the rim whose way out lies under the level (the liquid would leave by it) is raised
-    /// to `edit_bank_m` over it, but the outlet, moved to the level (so a pond it grows leaves by a pass at its own
-    /// level, wherever its own pass lay); every other sample within `BANKS_REACH` past the brush's edge is cut toward
-    /// the level, or the level of a pond it lies in or beside where higher, by a share that falls from all of it at the
-    /// shore to none at the banks' end (`banked`); none filled. The ground cut or raised with each cell's own rock
-    /// (`move_ground`; neither worn, `World::wear_edits`, nor slid, `World::rest`: it stands as it is made), and the
-    /// samples built again over it (`flow::build::reshape`). The key liquid fills the pond
-    /// under the brush's centre to its level, its pass, from the outside node at each cell's ground temperature, poured
-    /// into each cell's part of it (`pour_pond`, one pour for all its cells); the liquid settled with no time
-    /// (`flow::settle`) levels it (the pores of the ground it covers were given what they take first), and the passes
-    /// of a month's start find the world's state from it once it is full. Whether a
-    /// basin was made: none whose centre lies in the open low ground (its liquid stands there already). Where none is
-    /// made but the samples were built again to read the ground, the liquid settles over them as `World::settle` would
-    /// have (which finds nothing due then).
-    pub(crate) fn basin(&mut self, b: Brush, depth: f64) -> bool {
-        let Some(liquid) = crate::cover::Parts::of(&self.chem).map(|p| p.liquid) else { return false };
-        if depth <= 0.0 {
-            return false;
-        }
-        // (The ground is read on the samples as they stand over the cells' grounds: built again first where edits
-        // shaped them, worn as settling wears them (a basin's own ground is not worn), or where they were never built
-        // from the running world, the seed's.)
-        let reshaped = self.relief.due || self.relief.version == 0;
-        if reshaped {
-            self.wear_edits();
-            crate::flow::build::reshape(self);
-        }
-        let made = self.dig(b, depth, liquid);
-        if reshaped && !made {
-            crate::month_start(self);
-            crate::flow::settle(self);
-        }
-        made
-    }
-
-    /// The basin dug under the brush `b`, `depth` m deep, and filled with the liquid `liquid`, over the samples as they
-    /// stand (`basin`); whether it was made.
-    fn dig(&mut self, b: Brush, depth: f64, liquid: usize) -> bool {
+    /// sample beside it outside the rim is lowest, that height. Every sample it covers is cut to a bowl `depth` under that
+    /// level at its middle sample that meets the level at the brush's edge (`bowl`); every dry sample of the rim whose way
+    /// out lies under the level (the liquid would leave by it) is raised to `edit_bank_m` over it, but the outlet, moved
+    /// to the level (so a pond it grows leaves by a pass at its own level, wherever its own pass lay); every other sample
+    /// within `BANKS_REACH` past the brush's edge is cut toward the level, or the level of a pond it lies in or beside
+    /// where higher, by a share that falls from all of it at the shore to none at the banks' end (`banked`); none filled.
+    /// The ground cut or raised with each cell's own rock (`move_ground`; neither worn, `World::wear_edits`, nor slid,
+    /// `World::rest`: it stands as it is made); the samples are then built again over it (`Fill`). Its centre sample, where
+    /// it was dug: none whose centre lies in the open low ground (its liquid stands there already).
+    pub(super) fn dig(&mut self, b: Brush, depth: f64) -> Option<usize> {
         let s = self.terrain_samples();
         let reach = BANKS_REACH * b.radius_m;
         let wide = Brush { centre: b.centre, radius_m: b.radius_m + reach.max(RIM_SAMPLES * self.map.length(SAMPLE_DEPTH)) };
         let all = self.covered(wide, s.across);
         let inside = |c: &Covered| c.d * wide.radius_m <= b.radius_m;
-        let Some((centre, mid)) =
-            all.iter().filter(|c| inside(c)).min_by(|a, z| a.d.total_cmp(&z.d)).map(|c| (c.k, c.d * wide.radius_m / b.radius_m))
-        else {
-            return false;
-        };
+        let (centre, mid) =
+            all.iter().filter(|c| inside(c)).min_by(|a, z| a.d.total_cmp(&z.d)).map(|c| (c.k, c.d * wide.radius_m / b.radius_m))?;
         if open(&s, centre) {
-            return false;
+            return None;
         }
         let levels = self.pond_levels();
         // The level of the liquid standing on a sample: its pond's, where that lies over its ground (the open low
@@ -144,7 +111,7 @@ impl World {
         } else if let Some((_, l)) = outlet {
             l
         } else {
-            return false;
+            return None;
         };
         let outlet = outlet.map(|o| o.0);
         let bank = level + self.cfg.edit_bank_m;
@@ -167,11 +134,9 @@ impl World {
         // those of the ponds it joins (those whose liquid stands on its samples or its rim) alike, and brushes laid
         // over each other leave one floor with no ridge between.
         let step = self.map.length(SAMPLE_DEPTH);
-        let shore: Vec<usize> = all.iter().filter(|c| !inside(c) && wet(c.k).is_nan()).map(|c| c.k).collect();
-        let apart = |k: usize, j: usize| {
-            ((k % s.across) as f64 - (j % s.across) as f64).hypot((k / s.across) as f64 - (j / s.across) as f64) * step
-        };
-        let from_shore = |k: usize, at: f64| shore.iter().map(|&j| apart(k, j)).fold(wide.radius_m - at, f64::min) / b.radius_m;
+        let mut shore = vec![false; s.h.len()];
+        all.iter().filter(|c| !inside(c) && wet(c.k).is_nan()).for_each(|c| shore[c.k] = true);
+        let from_shore = |k: usize, at: f64| nearest(k, &shore, (s.across, s.down, step), wide.radius_m - at) / b.radius_m;
         let joined: BTreeSet<u32> =
             all.iter().filter(|c| (cut.contains(&c.k) || on_rim(c.k)) && wet(c.k).is_finite()).map(|c| s.pond[c.k]).collect();
         let mut cells: BTreeMap<usize, Vec<(usize, f64)>> = BTreeMap::new();
@@ -193,14 +158,15 @@ impl World {
         }
         drop(s);
         self.move_ground(&cells, 0.0, &[]);
-        crate::flow::build::reshape(self);
-        self.fill_basin(centre, liquid);
-        true
+        Some(centre)
     }
 
-    /// The dug basin filled with the liquid `liquid`: the pond under its centre sample `centre` poured to its level, then
-    /// the month's passes run over the settled basin.
-    fn fill_basin(&mut self, centre: usize, liquid: usize) {
+    /// The dug basin filled with the key liquid `liquid`: the pond under its centre sample `centre` poured to its level,
+    /// its pass, from the outside node at each cell's ground temperature, into each cell's part of it (`pour_pond`, one
+    /// pour for all its cells); the liquid settled with no time (`flow::settle`) levels it (the pores of the ground it
+    /// covers were given what they take first), and the passes of a month's start find the world's state from it once it
+    /// is full.
+    pub(super) fn fill_basin(&mut self, centre: usize, liquid: usize) {
         // What fills it: the pond under its centre, to its level (its pass, the lowest the liquid leaves by); none
         // where its floor opened to the open low ground, whose liquid stands there already.
         let s = self.terrain_samples();
@@ -267,6 +233,30 @@ fn banked(h: f64, least: f64, t: f64) -> f64 {
         return h;
     }
     least + (h - least) * (1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(2))
+}
+
+/// The least of `cap` and the distance from sample `k` to the nearest sample marked in `shore`, on a grid of `across` by
+/// `down` samples `step` m apart, m: looked for ring by ring out from `k`, until a ring lies no nearer than the nearest
+/// found (every sample of ring r lies r steps or more away).
+fn nearest(k: usize, shore: &[bool], (across, down, step): (usize, usize, f64), cap: f64) -> f64 {
+    let (x, y, across, down) = ((k % across) as i64, (k / across) as i64, across as i64, down as i64);
+    let at = |(i, j): (i64, i64)| {
+        let on = i >= 0 && j >= 0 && i < across && j < down && shore[(j * across + i) as usize];
+        if on {
+            ((x - i) as f64).hypot((y - j) as f64) * step
+        } else {
+            f64::INFINITY
+        }
+    };
+    let mut best = cap.min(at((x, y)));
+    let mut r = 1;
+    while (r as f64) * step < best && r <= across.max(down) {
+        let rows = (x - r..=x + r).flat_map(|i| [(i, y - r), (i, y + r)]);
+        let sides = (y - r + 1..y + r).flat_map(|j| [(x - r, j), (x + r, j)]);
+        best = rows.chain(sides).map(at).fold(best, f64::min);
+        r += 1;
+    }
+    best
 }
 
 /// Whether sample `k` of `s` lies in the open low ground (a pond of no pass).

@@ -107,13 +107,13 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
         match tool {
             Tool::Shape => return shape(l, &stamps, radius),
             Tool::Impact => return impact(l, &stamps, radius, row == 1),
+            Tool::Lake => return lake(l, &stamps, radius),
             _ => {}
         }
         let mut out = serde_json::Value::Null;
         for &(centre, amount) in &stamps {
             let b = Brush { centre, radius_m: radius };
             out = match tool {
-                Tool::Lake => lake(l, b, amount),
                 Tool::Burn => burn(l, b, amount),
                 Tool::Rain => keep_raining(l, b, amount),
                 // (The rest of the tools that paint: `Tool::Plant`.)

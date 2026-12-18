@@ -136,19 +136,53 @@ pub(super) fn wanders(w: &World, i: usize, genes: &[f32; NG]) -> bool {
     cells.around(i).0.iter().any(|&l| spread.tried(cells.dist()[l as usize]))
 }
 
-/// What a member of cell `a` may do, in a hop: stay (a step of no length), or step to a neighbour that is tried and
-/// has a weight: the cell, the step, m, and the log of its weight (its worth less the cost of the step).
-fn options(taste: &mut Taste, a: u32, spread: &Spread) -> Vec<(u32, f64, f64)> {
+/// What a member of cell `a` may do, in a hop, into `may`: stay (a step of no length), or step to a neighbour that is
+/// tried and has a weight: the cell, the step, m, and the log of its weight (its worth less the cost of the step).
+fn options(taste: &mut Taste, a: u32, spread: &Spread, may: &mut Vec<(u32, f64, f64)>) {
     let cells = taste.w.mesh.cells();
     let (links, around) = cells.around(a as usize);
-    let mut may: Vec<(u32, f64, f64)> = taste.worth(a).map(|s| (a, 0.0, s)).into_iter().collect();
+    may.clear();
+    may.extend(taste.worth(a).map(|s| (a, 0.0, s)));
     for (&l, &c) in links.iter().zip(around) {
         let d = cells.dist()[l as usize];
         if let Some(s) = spread.tried(d).then(|| taste.worth(c)).flatten() {
             may.push((c, d, s - spread.cost(d)));
         }
     }
-    may
+}
+
+/// The steps of a member from each cell it stands in during one walk, weighed once per cell: they depend only on the
+/// cell and the walker (`Taste`), not on the hop.
+#[derive(Default)]
+struct Steps {
+    /// By cell, sorted: the cell, where its steps lie in `steps`, and the sum of their weights
+    from: Vec<(u32, usize, usize, f64)>,
+    /// The cell a step ends in, the step, m, and its weight e^(s − most), s the log of its weight (`options`) and most
+    /// the greatest of the cell's
+    steps: Vec<(u32, f64, f64)>,
+}
+
+impl Steps {
+    /// Where the steps from cell `a` lie in `steps` and the sum of their weights, weighed from its options (`options`,
+    /// into the scratch `may`) the first time the walk stands in it.
+    fn of(&mut self, (taste, spread): (&mut Taste, &Spread), a: u32, may: &mut Vec<(u32, f64, f64)>) -> (usize, usize, f64) {
+        match self.from.binary_search_by_key(&a, |x| x.0) {
+            Ok(k) => (self.from[k].1, self.from[k].2, self.from[k].3),
+            Err(k) => {
+                options(taste, a, spread, may);
+                self.weigh(k, a, may)
+            }
+        }
+    }
+    /// Weighs the options `may` of cell `a`, to be held at `k` in `from`.
+    fn weigh(&mut self, k: usize, a: u32, may: &[(u32, f64, f64)]) -> (usize, usize, f64) {
+        let most = may.iter().map(|m| m.2).fold(f64::NEG_INFINITY, f64::max);
+        let start = self.steps.len();
+        self.steps.extend(may.iter().map(|&(c, d, s)| (c, d, (s - most).exp())));
+        let total: f64 = self.steps[start..].iter().map(|m| m.2).sum();
+        self.from.insert(k, (a, start, self.steps.len(), total));
+        (start, self.steps.len(), total)
+    }
 }
 
 /// Where the members of a slot of cell `i`, of genes `genes` and starting kind `root`, of body `body` and store fullness `full` (0 to 1), walk in a month:
@@ -161,36 +195,37 @@ fn options(taste: &mut Taste, a: u32, spread: &Spread) -> Vec<(u32, f64, f64)> {
 /// that saves the chain: with `FAITH` most slots do not walk). None of the first steps tried (`STEP_CUT`) means all
 /// stay, and so does a life with no table of the cells' view. A floater (`floater`: a hunter with no range,
 /// `range`) has no `FAITH` and no worth in a cell where its kind's ranges are all held, its own cell among them, so it
-/// leaves for a cell with room; with none it stays.
+/// leaves for a cell with room; with none it stays. The steps from a cell are weighed once in a walk (`Steps`).
 pub(super) fn walks(w: &World, i: usize, (genes, root): (&[f32; NG], u32), (body, own, full): (&Body, f64, f64), floater: bool) -> Hops {
     if !w.life.sense.sees(i) || !wanders(w, i, genes) {
         return Hops::default();
     }
     let spread = Spread::of(genes);
     let mut taste = Taste { w, genes, root, body, own, start: i as u32, full, floater, seen: Vec::new() };
+    let (mut steps, mut may) = (Steps::default(), Vec::new());
+    options(&mut taste, i as u32, &spread, &mut may);
     if let Some(here) = taste.worth(i as u32) {
-        let leaving: f64 = options(&mut taste, i as u32, &spread).iter().filter(|m| m.1 > 0.0).map(|m| (m.2 - here).exp()).sum();
+        let leaving: f64 = may.iter().filter(|m| m.1 > 0.0).map(|m| (m.2 - here).exp()).sum();
         if HOPS as f64 * leaving < SHARE_LEAST {
             return Hops::default();
         }
     }
-    let (mut at, mut walked) = (vec![(i as u32, 1.0)], 0.0);
+    steps.weigh(0, i as u32, &may);
+    let (mut at, mut next, mut walked) = (vec![(i as u32, 1.0)], Vec::new(), 0.0);
     for _ in 0..HOPS {
-        let mut next: Vec<(u32, f64)> = Vec::new();
+        next.clear();
         for &(a, share) in &at {
-            let may = options(&mut taste, a, &spread);
-            let most = may.iter().map(|m| m.2).fold(f64::NEG_INFINITY, f64::max);
-            let total: f64 = may.iter().map(|m| (m.2 - most).exp()).sum();
-            if may.is_empty() {
+            let (start, end, total) = steps.of((&mut taste, &spread), a, &mut may);
+            if start == end {
                 share_in(&mut next, a, share);
             }
-            for &(c, d, s) in &may {
-                let moved = share * (s - most).exp() / total;
+            for &(c, d, e) in &steps.steps[start..end] {
+                let moved = share * e / total;
                 share_in(&mut next, c, moved);
                 walked += moved * d;
             }
         }
-        at = next;
+        std::mem::swap(&mut at, &mut next);
     }
     let to = at.into_iter().filter(|&(c, share)| c != i as u32 && share >= SHARE_LEAST).collect();
     Hops { to, walked }

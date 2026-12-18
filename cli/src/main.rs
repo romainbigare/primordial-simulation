@@ -9,6 +9,7 @@ mod stands;
 mod writer;
 
 use args::{Args, FRAMES_EVERY, PICTURES_EVERY, SNAPSHOTS_EVERY, USAGE};
+use pcore::job::Job;
 use pcore::World;
 use report::Clock;
 use std::time::Instant;
@@ -44,14 +45,18 @@ fn main() {
                 eprintln!("ew: {e}");
                 std::process::exit(2);
             });
+            // (An island stands in the planet's air where it has a band: the last stage of its job.)
             let mut w = if args.has("--globe") {
-                worldgen::terrain::new_globe(seed, size, args.fine())
+                let mut w = worldgen::terrain::new_globe(seed, size, args.fine());
+                if args.has("--band") {
+                    worldgen::planet::stand(&mut w);
+                }
+                w
             } else {
-                worldgen::terrain::new_island(seed, (size, size), shape, island)
+                let mut job = worldgen::island::NewIsland::new(seed, (size, size), shape, island, args.has("--band"));
+                job.run(&mut ());
+                job.world()
             };
-            if args.has("--band") {
-                worldgen::planet::stand(&mut w);
-            }
             args.apply(&mut w);
             let plan = args.schedule().unwrap_or_else(|e| {
                 eprintln!("ew: {e}");
@@ -205,7 +210,7 @@ fn write_year(
     }
 }
 
-/// Simulate `--years` years: at each month's start place what `plan` says when it is due; print drift and speed, and write the tape, and pictures and snapshots if
+/// Simulate `--years` years: at each month's start place what `plan` says is due (`Schedule::founding`), then the month; print drift and speed, and write the tape, and pictures and snapshots if
 /// asked for, to `--out`. A resumed run brings what its recorder kept (`kept`).
 fn drive(mut w: World, a: &Args, plan: Schedule, kept: Option<Kept>) {
     // (A setting of the run, not of its world: a snapshot does not keep it.)
@@ -244,10 +249,8 @@ fn drive(mut w: World, a: &Args, plan: Schedule, kept: Option<Kept>) {
         report::balances(&w).iter().for_each(|l| println!("{l}"));
     }
     for y in y0 + 1..=y0 + years {
-        for month in 0..w.cfg.months_per_year {
-            if month == 0 {
-                plan.place(&mut w).iter().for_each(|l| println!("{l}"));
-            }
+        for _ in 0..w.cfg.months_per_year {
+            plan.place(&mut w).iter().for_each(|l| println!("{l}"));
             let mut t = Instant::now();
             pcore::step_marked(&mut w, &mut |_, pass| {
                 clock.spent[pass as usize] += t.elapsed();

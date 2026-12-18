@@ -1,0 +1,157 @@
+//! The terrain's samples found as jobs (`job::Job`, handover.md 7.3): the seed's (`SeedSamples`) and those of a
+//! version of the relief (`samples::built`), their long loops in slices. Each job's end keeps what it found with the
+//! terrain it runs on (`Terrain::samples`, `Terrain::built` then find it), so nothing reads samples half found; those
+//! calls run the same jobs straight through on a copy of the terrain where nothing is kept, and keep what it found.
+
+use super::build::{grid_of, leaf_at};
+use super::found::{Found, Ground};
+use super::Samples;
+use crate::job::{nothing, slices, Entry, Seq};
+use crate::space::grid::Grid;
+use crate::space::rises::Lift;
+use crate::space::square::Square;
+use crate::space::strata::Strata;
+use crate::space::terrain::{Place, Terrain, SAMPLE_DEPTH};
+use crate::space::tree::BLOCK;
+use crate::space::wear::{noise_grid, Worn};
+use crate::space::wearing::Wear;
+use crate::space::Leaf;
+use std::sync::Arc;
+
+/// The points of the noise's grid a slice of the noise's read takes (`Terrain::sample`, `Strata::at`): about 25 ms in
+/// the page's worker.
+const NOISE_SLICE: usize = 1 << 14;
+/// The samples a slice of the read of the bodies' rims takes (`Strata::rim`): about 15 ms in the page's worker.
+const RIM_SLICE: usize = 1 << 16;
+
+/// The samples of `map` for `seed` (its rows between latitudes `lat`, `Samples`) as the seed gives them, as a job
+/// (`job::Seq`): the island's rises ("rises", `Terrain::lift`); the noise's heights (`Terrain::sample`) at the centres of
+/// the samples of the grid the wear reads it on (`wear::noise_grid`), with the folds of the bed's layers and its bodies
+/// (`Strata::at`, "noise"), and the bodies' rims at each sample (`Strata::rim`, "rims"), each read in slices; the wear
+/// (`wearing::Wear`, a job of its own) with the open low ground held; then the flood over the worn ground from all the
+/// open low ground, the closed basins too shallow to hold a pond graded (`ponds::grade`), the area that drains through
+/// each sample, and the ponds (`found::Found`, a job of its own). Its end keeps them with the terrain it runs on
+/// (`Terrain::samples`), which is the one it was made for.
+pub struct SeedSamples(Seq<SeedRead, Terrain>);
+
+crate::sequence_job!(SeedSamples, Terrain);
+
+/// What the seed's samples' job reads and finds as it goes: the seed, the map, its latitudes, its samples' grid and the
+/// area of a sample of each row, m², the noise's grid (`by` samples a side to one); the rises, the noise and the rims
+/// read so far; the ground worn; and the samples found and kept.
+struct SeedRead {
+    seed: u64,
+    map: Square,
+    lat: (f64, f64),
+    grid: Grid,
+    rows: Vec<f64>,
+    by: usize,
+    lift: Option<Lift>,
+    noise: [Vec<f64>; 3],
+    rim: Vec<f64>,
+    worn: Option<Worn>,
+    samples: Option<Arc<Samples>>,
+}
+
+impl SeedSamples {
+    /// The seed's samples of `map` for `seed` (the type's doc), begun on the terrain `t`.
+    pub fn new(seed: u64, map: &Square, lat: (f64, f64), t: &mut Terrain) -> SeedSamples {
+        let (grid, rows, _) = grid_of(map, lat);
+        let by = noise_grid(&grid);
+        let read = SeedRead {
+            seed,
+            map: map.clone(),
+            lat,
+            grid,
+            rows,
+            by,
+            lift: None,
+            noise: Default::default(),
+            rim: Vec::new(),
+            worn: None,
+            samples: None,
+        };
+        let entries = vec![
+            Entry::stage("rises", |r: &mut SeedRead, t: &mut Terrain| r.lift = Some(t.lift(r.seed, &r.map))),
+            Entry::repeat("noise", SeedRead::noise, |r| slices(r.points() - r.noise[0].len(), NOISE_SLICE)),
+            Entry::repeat("rims", SeedRead::rims, |r| slices(r.grid.n() - r.rim.len(), RIM_SLICE)),
+            Entry::later(
+                |r: &mut SeedRead, t: &mut Terrain| {
+                    let [rise, fold, body] = std::mem::take(&mut r.noise);
+                    let (strata, rim) = (Strata::of(r.seed, &t.makes), std::mem::take(&mut r.rim));
+                    Some(Wear::new(r.seed, &r.grid, (r.by, rise), (fold, [body, rim], strata), t.channel))
+                },
+                |r| Wear::stages(&r.grid, r.by),
+                nothing,
+                |r, wear, _| r.worn = Some(wear.worn()),
+            ),
+            Entry::later(
+                |r: &mut SeedRead, t: &mut Terrain| {
+                    let worn = r.worn.take().expect("the ground worn");
+                    let ground = Ground { make: worn.make, loose: worn.loose, settled: worn.settled, age: worn.age, books: worn.books };
+                    let (of, ways) = ((r.grid.clone(), r.rows.clone()), (t.draws(r.seed, r.grid.n()), t.channel));
+                    Some(Found::new(r.seed, of, (worn.h, worn.open, true), (ground, None), ways))
+                },
+                |r| Found::stages(r.grid.n()),
+                nothing,
+                |r, found, t| r.samples = Some(t.keep_seed(found.samples())),
+            ),
+        ];
+        SeedSamples(Seq::new(read, entries, t))
+    }
+
+    /// The stages of the job of the seed's samples of `map` (its rows between latitudes `lat`) before it begins.
+    pub fn stages(map: &Square, lat: (f64, f64)) -> usize {
+        let (grid, _, _) = grid_of(map, lat);
+        let by = noise_grid(&grid);
+        let points = (grid.across / by) * (grid.down / by);
+        1 + slices(points, NOISE_SLICE) + slices(grid.n(), RIM_SLICE) + Wear::stages(&grid, by) + Found::stages(grid.n())
+    }
+
+    /// The samples found and kept; panics before the job is done.
+    pub fn samples(self) -> Arc<Samples> {
+        self.0.into_state().samples.expect("the samples are found only when their job is done")
+    }
+}
+
+impl SeedRead {
+    /// The points of the noise's grid.
+    fn points(&self) -> usize {
+        (self.grid.across / self.by) * (self.grid.down / self.by)
+    }
+
+    /// The place of point `k` of the noise's grid: the centre of its leaf, `by` samples a side.
+    fn place(&self, k: usize) -> Place {
+        let (side, wide) = (BLOCK >> SAMPLE_DEPTH, self.grid.across / self.by);
+        let depth = SAMPLE_DEPTH - self.by.trailing_zeros() as u8;
+        let leaf = Leaf { x: (k % wide) as u64 * side * self.by as u64, y: (k / wide) as u64 * side * self.by as u64, depth };
+        self.map.place_of(&leaf, self.lat.0, self.lat.1).1
+    }
+
+    /// The next slice of the noise's read on the terrain `t`, under the rises: whether it is all read.
+    fn noise(&mut self, t: &mut Terrain) -> bool {
+        let (from, points) = (self.noise[0].len(), self.points());
+        let lift = self.lift.as_ref().expect("the rises");
+        let read = crate::par::map_n((points - from).min(NOISE_SLICE), crate::par::UNCOUNTED, |i| {
+            let place = self.place(from + i);
+            (t.sample(self.seed, &self.map, lift, place), Strata::at(self.seed, &self.map, place))
+        });
+        let [rise, fold, body] = &mut self.noise;
+        for (r, (f, b)) in read {
+            rise.push(r);
+            fold.push(f);
+            body.push(b);
+        }
+        rise.len() == points
+    }
+
+    /// The next slice of the read of the bodies' rims: whether they are all read.
+    fn rims(&mut self, _: &mut Terrain) -> bool {
+        let (from, (south, north), (seed, map)) = (self.rim.len(), self.lat, (self.seed, &self.map));
+        let place = |k: usize| map.place_of(&leaf_at(self.grid.across, k), south, north).1;
+        let read =
+            crate::par::map_n((self.grid.n() - from).min(RIM_SLICE), crate::par::UNCOUNTED, |i| Strata::rim(seed, map, place(from + i)));
+        self.rim.extend(read);
+        self.rim.len() == self.grid.n()
+    }
+}

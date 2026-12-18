@@ -2,17 +2,16 @@
 
 use crate::chemistry::{chemistry0, Init};
 
-use pcore::change::Reactor;
 use pcore::chem::{Chemistry, Heat, Phase};
 use pcore::flow::scale_height;
-use pcore::life::Life;
+use pcore::job::Job;
 use pcore::space::samples::Samples;
 use pcore::space::square::Square;
 use pcore::space::terrain::{self, Lies, Lift, Make, Place, Shape, Terrain};
 use pcore::space::{Level, Mesh};
-use pcore::store::{Boundary, Class, Node, Store};
+use pcore::store::{Boundary, Node};
 use pcore::units::{P_REF, T_SURF};
-use pcore::{Config, Counters, World, AIR};
+use pcore::{Config, World, AIR};
 use std::f64::consts::PI;
 
 /// Cell size of an island, m, and ground cells per air node along a side.
@@ -23,14 +22,11 @@ const LAND_RING: i32 = 1;
 /// A globe's share of its area above the level 0 m: that of the one planet known (Earth: land 29% of the surface).
 const LAND_SHARE: f64 = 0.29;
 /// Height of the bottom of the bed, m.
-const BASE_Z: f64 = -3000.0;
+pub(crate) const BASE_Z: f64 = -3000.0;
 /// Starting temperatures, K: at the equator at 0 m, less `POLE_DROP` x sin² latitude, less `LAPSE` K per m of height.
 const T_EQUATOR: f64 = 302.0;
 const POLE_DROP: f64 = 45.0;
 const LAPSE: f64 = 0.0065;
-/// Ground that holds the starting liquid (of the low basin and the bodies) starts this many K above its melting point,
-/// so it is molten.
-const MOLTEN_MARGIN: f64 = 2.0;
 
 /// The terrain of `seed` on `map` whose samples are `cells` (`space::terrain`): an island's level 0 m lies at the rise
 /// `ISLAND_LEVEL` (`Terrain::island`); a globe's leaves the share `LAND_SHARE` of the area of the samples above it.
@@ -100,7 +96,7 @@ fn weathers(chem: &Chemistry, init: &Init, k: usize) -> bool {
 /// Height of each cell of `map` by `terrain` (its rows between the latitudes `lat`), m: the terrain's mean over it
 /// (`Terrain::inside`, on its worn samples), the one height of the ground of a cell, which its relief stands about
 /// and its splits continue (laws.md 0).
-fn heights(seed: u64, map: &Square, terrain: &Terrain, lat: (f64, f64)) -> Vec<f64> {
+pub(crate) fn heights(seed: u64, map: &Square, terrain: &Terrain, lat: (f64, f64)) -> Vec<f64> {
     map.leaves().iter().map(|&l| terrain.inside(seed, map, l, lat)).collect()
 }
 
@@ -112,7 +108,7 @@ pub fn air_column(chem: &Chemistry, init: &Init, gravity: f64) -> f64 {
 }
 
 /// Starting temperature at latitude `lat`, degrees, and height `z`, K: warm low latitudes, cooler poles and heights.
-fn t_start(lat: f64, z: f64) -> f64 {
+pub(crate) fn t_start(lat: f64, z: f64) -> f64 {
     let lat = lat.to_radians();
     T_EQUATOR - POLE_DROP * lat.sin().powi(2) - LAPSE * z.max(0.0)
 }
@@ -158,14 +154,12 @@ pub fn new_map(seed: u64, map: Square) -> World {
     build(seed, map, chem, &init, Config::default())
 }
 
-/// A new island of `w × h` squares from a seed with the large shape `shape` (`space::rises`; `ew run` and the page draw
-/// it from the seed unless one rise is asked for) and the settings `cfg`, its rows between the latitudes
-/// `Config::lat_south` and `lat_north`, its low ground away from land in coarse cells (`coarse_low`): terrain, chemistry
-/// 0, ground, liquid and air. One terrain, so its worn samples are found once.
-pub fn new_island(seed: u64, (w, h): (usize, usize), shape: Shape, cfg: Config) -> World {
-    let ((squares, terrain), (chem, init)) = (island_ground(seed, (w, h), shape, &cfg.phys), chemistry0());
-    let map = coarse_low(seed, squares, &terrain, &cfg);
-    build_on(seed, map, terrain, (chem, &init), cfg)
+/// A new island of `w × h` squares from a seed with the large shape `shape` and the settings `cfg`, not standing in the
+/// planet's air: the job `island::NewIsland` straight through.
+pub fn new_island(seed: u64, size: (usize, usize), shape: Shape, cfg: Config) -> World {
+    let mut job = crate::island::NewIsland::new(seed, size, shape, cfg, false);
+    job.run(&mut ());
+    job.world()
 }
 
 /// The ground of the island of `w × h` squares and the large shape `shape` that `new_island` makes from `seed`: the
@@ -178,7 +172,7 @@ pub fn island_ground(seed: u64, (w, h): (usize, usize), shape: Shape, ph: &pcore
 /// `map` (of squares) with its low ground away from land in coarse cells (`coarsen`): an air block whose squares all
 /// lie below 0 m on `terrain` of `seed` (its rows between the latitudes of `cfg`), none within `LAND_RING` squares of
 /// one that does not, is coarse.
-fn coarse_low(seed: u64, map: Square, terrain: &Terrain, cfg: &Config) -> Square {
+pub(crate) fn coarse_low(seed: u64, map: Square, terrain: &Terrain, cfg: &Config) -> Square {
     let z = heights(seed, &map, terrain, (cfg.lat_south, cfg.lat_north));
     let ring = -LAND_RING..=LAND_RING;
     let open: Vec<bool> =
@@ -219,12 +213,12 @@ pub fn build(seed: u64, map: Square, chem: Chemistry, init: &Init, mut cfg: Conf
         (cfg.lat_south, cfg.lat_north) = (-90.0, 90.0);
     }
     let terrain = terrain_of(seed, &map, World::mesh_of(&map.samples(), &cfg).cells(), makes_of(&chem, init), &cfg.phys);
-    build_on(seed, map, terrain, (chem, init), cfg)
+    crate::start::build_on(seed, map, terrain, (chem, init), cfg)
 }
 
 /// Each cell's loose ground and its bed, mol of each make: the ground node holds the top `skin_m` of the loose ground, the bed
 /// holds what lies under it (the loose ground's depth `loose`, m, returned too).
-fn ground_and_bed(
+pub(crate) fn ground_and_bed(
     (seed, map, terrain): (u64, &Square, &Terrain),
     (chem, init, cfg): (&Chemistry, &Init, &Config),
     mesh: &Mesh,
@@ -262,7 +256,7 @@ fn ground_and_bed(
 }
 
 /// The air of each node: a column per node, and its starting temperature, K.
-fn air_of(map: &Square, (chem, init, cfg): (&Chemistry, &Init, &Config), mesh: &Mesh, hz: &[f64]) -> (Vec<f64>, Vec<f64>) {
+pub(crate) fn air_of(map: &Square, (chem, init, cfg): (&Chemistry, &Init, &Config), mesh: &Mesh, hz: &[f64]) -> (Vec<f64>, Vec<f64>) {
     let (n, na, ns) = (mesh.cells().n(), mesh.level(AIR).n(), chem.ns());
     // Air: a column per air node, thinner over high ground (its cells' mean height, by area).
     let (mut air, mut zmean, air_area) = (vec![0.0; ns * na], vec![0.0; na], mesh.level(AIR).area());
@@ -292,114 +286,4 @@ fn air_of(map: &Square, (chem, init, cfg): (&Chemistry, &Init, &Config), mesh: &
         }
     }
     (air, t_air)
-}
-
-/// The ground and the air at their starting temperatures, the low basin's liquid and each standing body of it in the
-/// ground of the cells it fills (`hz` the cells' heights, `loose` their loose ground depths, `t_air` the air nodes' K).
-fn start_liquid(world: &mut World, init: &Init, (hz, loose): (&[f64], &[f64]), t_air: &[f64]) {
-    let (n, na) = (world.mesh.cells().n(), world.mesh.level(AIR).n());
-    let amounts = |w: &World, c: Class| w.store.amounts(c).to_vec();
-    // The low basin's liquid at its level (`STAND_M`, 0 m) and each body of standing liquid full to its pass: each cell whose own ground dips
-    // under them holds the liquid that fills its pores and stands over its ground up to them (`World::full_bodies`), as
-    // Flow's pass stands it.
-    let v_low = world.chem.molar_volume(init.low, Phase::Liquid);
-    let low = world.full_bodies(pcore::space::wear::STAND_M);
-    let mut ground = amounts(world, Class::Ground);
-    for (i, &under) in low.iter().enumerate().filter(|p| *p.1 > 0.0) {
-        ground[init.low * n + i] += (world.pores(i).porosity * loose[i] * world.mesh.cells().area()[i] + under) / v_low;
-    }
-    world.store = Store::new(n, (ground, amounts(world, Class::Bed), vec![0.0; n]), (amounts(world, Class::Air), vec![0.0; na]));
-    // The ground and the air at their starting temperatures. (The world is made: its store is built whole at each stage,
-    // never written outside `store::apply` once it runs.)
-    let mut e_ground = vec![0.0; n];
-    for (i, &z) in hz.iter().enumerate().take(n) {
-        // Ground that holds the starting liquid starts with it molten.
-        let t =
-            t_start(world.mesh.cells().lat()[i], z).max(if low[i] > 0.0 { world.chem.subs[init.low].melt + MOLTEN_MARGIN } else { 0.0 });
-        e_ground[i] = world.energy_ground(i, t);
-    }
-    let e_air = t_air.iter().enumerate().map(|(j, &t)| world.heat_cap_air(j) * t).collect();
-    world.store = Store::new(n, (amounts(world, Class::Ground), amounts(world, Class::Bed), e_ground), (amounts(world, Class::Air), e_air));
-}
-
-/// The liquid starts at balance with the air (`Reactor::balance`, laws.md 2.5).
-fn balance_liquid(world: &mut World) {
-    let (n, ns) = (world.mesh.cells().n(), world.chem.ns());
-    let (amounts, heat) = (|w: &World, c: Class| w.store.amounts(c).to_vec(), |w: &World, c: Class| w.store.heat(c).to_vec());
-    // The liquid starts at balance with the air (`Reactor::balance`, laws.md 2.5); a cell with no liquid holds none. The
-    // node takes the heat of its new amounts at its temperature, once they are in the store.
-    let mut rc = Reactor::new(&world.chem, &world.cfg);
-    let (mut ground, mut balanced) = (amounts(world, Class::Ground), Vec::new());
-    for i in 0..n {
-        let (t, j, share) = (world.t_ground(i), world.mesh.up(i, 0, AIR), world.mesh.share(i, AIR));
-        let mut amt: Vec<f64> = (0..ns).map(|k| world.g(k, i)).collect();
-        let gas: Vec<f64> = (0..ns).map(|k| world.a(k, j) * share).collect();
-        if !rc.balance(&world.chem, &mut amt, &gas, t).unwrap_or_else(|e| panic!("the starting liquid of cell {i}: {e}")).is_empty() {
-            for (k, &a) in amt.iter().enumerate() {
-                ground[k * n + i] = a;
-            }
-            balanced.push((i, t));
-        }
-    }
-    let rebuild = |w: &World, ground: Vec<f64>, e_ground: Vec<f64>| {
-        Store::new(n, (ground, amounts(w, Class::Bed), e_ground), (amounts(w, Class::Air), heat(w, Class::Air)))
-    };
-    world.store = rebuild(world, ground, heat(world, Class::Ground));
-    let mut e_ground = heat(world, Class::Ground);
-    balanced.iter().for_each(|&(i, t)| e_ground[i] = world.energy_ground(i, t));
-    world.store = rebuild(world, amounts(world, Class::Ground), e_ground);
-}
-
-/// `build` on `terrain` (its level found on the map's squares, `terrain_of`), each cell at its height (`heights`).
-pub(crate) fn build_on(seed: u64, map: Square, terrain: Terrain, (chem, init): (Chemistry, &Init), cfg: Config) -> World {
-    let mesh = World::mesh_of(&map, &cfg);
-    let (n, na) = (mesh.cells().n(), mesh.level(AIR).n());
-    let lat = (cfg.lat_south, cfg.lat_north);
-    let hz = heights(seed, &map, &terrain, lat);
-    let (ground, bed, loose) = ground_and_bed((seed, &map, &terrain), (&chem, init, &cfg), &mesh, &hz);
-    let (air, t_air) = air_of(&map, (&chem, init, &cfg), &mesh, &hz);
-
-    let life = Life::new(&mesh);
-    let mut world = World {
-        cfg,
-        chem,
-        map,
-        mesh: std::sync::Arc::new(mesh),
-        seed,
-        time: 0,
-        sleep: Default::default(),
-        store: Store::new(n, (ground, bed, vec![0.0; n]), (air, vec![0.0; na])),
-        base_z: BASE_Z,
-        counts: Counters::default(),
-        aftermath: Default::default(),
-        marks: Vec::new(),
-        low_wind: Vec::new(),
-        rain: vec![0.0; n],
-        discharge: Vec::new(),
-        liquid_flux: vec![0.0; n],
-        liquid_month: vec![0.0; n],
-        evap: vec![0.0; n],
-        off_land: vec![0.0; n],
-        life,
-        terrain,
-        rise_south: Vec::new(),
-        loose_bins: Vec::new(),
-        soil: Vec::new(),
-        relief: Default::default(),
-        planet: None,
-        light: vec![0.0; n],
-        events: Vec::new(),
-        strikes: Vec::new(),
-        heated: Vec::new(),
-        laid: Default::default(),
-        scratch: Default::default(),
-    };
-    world.soil = pcore::soil::of_world(&world);
-    start_liquid(&mut world, init, (&hz, &loose), &t_air);
-    balance_liquid(&mut world);
-    // The way the ground of each cell faces (laws.md 0), and no liquid running yet down the terrain's samples.
-    world.rise_south = world.rise_at_build();
-    world.loose_bins = pcore::cover::loose_bins(&world);
-    world.discharge = vec![0.0; world.terrain_samples().h.len()];
-    world
 }

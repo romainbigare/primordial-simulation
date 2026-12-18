@@ -309,6 +309,45 @@ its own pace:
 
 There is one world clock (whole seconds). Seasons exist because the air steps twice a month and the sun moves.
 
+Long work on a world is a **job** (`core/src/job.rs`): a fixed list of named stages run in order, each whole, with a
+cursor and what passes from one stage to the next. A job made of other jobs is a sequence (`job::Seq`): a list of
+entries run in order, each a stage of its own or a child job made when the sequence reaches it; its stages done and
+left are counted once there, for every job. The month is one (`schedule::Month`: each pass a stage, each air
+step its own), so is the build of the samples and their reshape after edits (`flow::build::Rebuild`: the mouths, the
+lobes, the cells' offsets, the samples, the cells' curves, the bodies, the ground's state, the booking; a loop over
+the cells in slices; Flow's working memory stays in the job from its first stage to its last, so its lifts and falls
+are booked once), whose stages are the month's and the settling's, so is the settling of edits (`edit::Settle`: wear,
+the reshape, the month's start, the liquid, the flames), so is the ground read anew where edits shaped it
+(`edit::Anew`: the wear, the reshape, the month's start), which an edit that reads the samples runs first, and so are
+the edits that build the samples again (`edit::Fill`, a basin of liquid: the dig, the reshape, the fill;
+`edit::CourseEnd`, a flood's course: its run to the end in pieces, the laying, the scour, the reshape, the sheet),
+what a plan places at a year's start (`worldgen::schedule::Founding`: the soil, the kinds of cover due together, the takers,
+the edits), a new island (`worldgen::island::NewIsland`: the island, its terrain's samples, the cells, the ground,
+the soil, the liquid, its balance with the air, the planet's air) and the terrain's samples
+(`space::samples::SeedSamples`, the seed's: the noise, the wear and the ways; `BuiltSamples`, those of a version of
+the relief: the lift, a blur a stage, the laid ground and the ways). The lobes of a stand's mouths are a job too
+(`space::lobing::Lobing`: how open the liquid is to the waves, the way out from the coast, the lobes, the hollows),
+run at the world's start and at each build.
+A long loop over the terrain's samples runs in slices, each its own stage, that take its samples in the same order as
+the loop run whole: the flood (`drain::Flooding`), the passes along its order (the area that drains, the cut, the load
+settling), the reads of the noise, the mouths' lobes; and the wear's steps, the shelf's tries and the spreads of its
+edge are stages.
+`ew`, the tests and the tape run a job straight through (`step`, `World::settle`, `Schedule::place`,
+`terrain::new_island`); the live page's worker runs the shell's jobs (`wasm/src/work/`: a new world, a month, a
+settling, the edits that build the samples again or read them anew (a lake, a flood's course begun or ended, a rain
+stroke ended, an undo), each a sequence of the core's jobs and the shell's own stages) one stage a call, at
+most one at a time, and listens to the page between stages; no other call reads or changes the world while one is
+under way. The cells' table a new world's job makes, and finds again after a build or a reshape, is a job of its own
+too (`view::TableWork`: the shore's numbers and the dry samples in slices of the samples). The same stages run in the
+same order either way, so the world is the same bit for bit. Its limits: a stage runs whole, so the page waits on the
+longest: on a map 64 squares wide about half a second for a month's liquid, a quarter to a third for a new world's state
+the planet reaches, its soil at the start, its shelf's edge and its mantle, a fifth for its liquid at the start, its
+wear's grid, its ground and the wear of what edits shaped (`World::wear_edits`); on a map 32 wide a tenth for a month's life
+and for its liquid. Opening a saved world builds its cells' table whole (`wasm/src/world.rs`). A forecast of
+a surge's run-up runs its course to its end whole, on a copy of the world, and reads the ground anew there whole where
+it is stale. The shelf's tries end when they meet, so a new world's count of stages grows by one at each try past the
+estimate. A job in progress is never cut short, and an edit waits for the month in progress to end.
+
 ### 7.4 Threads and chunks
 
 The history is the same with and without threads, on any number of threads (the feature `threads` of `pcore`; none
@@ -402,8 +441,12 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 - **Headless:** `ew run` steps a world and writes its tape and snapshots; `ew view` and `ew cells` read a snapshot.
 - **Live:** the core runs as WebAssembly in a Web Worker, so the screen never freezes. It posts, a few times a
   second, a tape frame, the cells' table (`view::Table`), the samples' discharge when it changed, and the cover's
-  stands and things where the view is close. One or two more workers, each with its own core, make the ground's
-  tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
+  stands and things where the view is close. Long work on the world (a month, a new world, a stroke settled) is a job of
+  the core in stages: the worker runs one job at a time, a stage after another in ticks of 50 ms, and reads the page's
+  messages between ticks; what says how the world runs (the gear, a hold) acts at once, every command that reads or
+  changes the world waits in one queue till the job ends and then runs in the order asked, and frames are posted only
+  between jobs (`web/src/worker.ts`). With nothing to do it sleeps till the next month comes due. One or two more
+  workers, each with its own core, make the ground's tiles (`view::Ground`), each asked for one tile at a time, the first in the map's order of need, so an ask the view has left is never made;
   a tile goes to the card as one job. A touch screen has one worker and a plate reads the ground two depths coarser (`GROUND_STEP`: one tile
   serves 16 plates), so a zoom asks for the few tiles a worker makes in a level's time. A snapshot opens and steps on; "Save the world" writes one back.
 - **A tape:** the page also plays a run's `world.ewf.gz`; its map is drawn from its squares, with no ground tiles.
@@ -677,7 +720,7 @@ view, so a place keeps its colour after any pan or zoom.
 
 A live world always runs: there is no pause. One button in the middle of the bar sets the gear (`web/src/gear.ts`,
 `gear-law.ts`): two gears. **Real time** (a year in 120 s; the map shows the seasons) and **fast** (as fast as the device
-can: the worker steps and never rests, `worker-pace.ts`; the map shows one season of the year, below). No gear is slower than
+can: a month begins as soon as the last ended and the worker never rests, `worker-pace.ts`; the map shows one season of the year, below). No gear is slower than
 real time.
 At the fast gear the map holds the season of the year it showed when the player switched (`Between.keepSeason`, `shownSeason`):
 the switch makes no jump, the version of the map turns once a year, at that season, by the fade of a season, and the colours stay

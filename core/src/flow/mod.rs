@@ -199,6 +199,15 @@ pub fn ensure(w: &mut World) {
 /// caches of a world with a state are built (its phases may change), its lifts and falls are booked (`potential::Lifts`):
 /// at its end, or at the end of the parts that follow each other (`chain`).
 fn with(w: &mut World, moving: bool, f: impl FnOnce(&mut World, &mut Scratch)) {
+    let mut s = open(w, moving);
+    f(w, &mut s);
+    close(w, s);
+}
+
+/// The law's working memory taken out of the world for work on it (`with`), built first where it is missing, its lifts
+/// and falls started where the work may move matter (`moving`). A job of stages holds it from its first stage to its last
+/// (`build::Rebuild`).
+fn open(w: &mut World, moving: bool) -> Scratch {
     let n = w.mesh.cells().n();
     let mut s = std::mem::take(&mut w.scratch);
     if s.near.len() != n {
@@ -228,7 +237,13 @@ fn with(w: &mut World, moving: bool, f: impl FnOnce(&mut World, &mut Scratch)) {
         ground_state(w, &mut s, (true, false));
         air::state(w, &mut s);
     }
-    f(w, &mut s);
+    s
+}
+
+/// The work on the law's working memory `s` (`open`) ends: its lifts and falls are booked, unless the parts that follow
+/// each other book them (`chain`), and it goes back into the world.
+fn close(w: &mut World, mut s: Scratch) {
+    let n = w.mesh.cells().n();
     if !s.chained {
         book(w, &mut s);
     }

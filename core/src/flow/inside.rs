@@ -28,11 +28,11 @@ pub struct Aftermath {
     /// walls standing fall, `Physics::snag_life`, kept till they are gone): what a shell draws a flood's standing liquid,
     /// the ground it left wet, and its debris line by
     pub flood: Vec<(u32, [f32; 3])>,
-    /// The samples of the open liquid the floods ran into (`World::lay_course`), by the samples' order, each with the
+    /// The samples of the open liquid the floods ran into (`World::take_course`), by the samples' order, each with the
     /// liquid its backwash brought there, m³ (`Course::offshore`): what a shell draws the silt the flood carried out by;
     /// forgotten at the next month's pass, the silt settled (`flow::runoff`)
     pub silt: Vec<(u32, f32)>,
-    /// The streams the floods' courses left running (`World::lay_course`), by the samples' order, each with what ran out
+    /// The streams the floods' courses left running (`World::take_course`), by the samples' order, each with what ran out
     /// of the sample as its course ended, m³/s (`Field::through`), at the time `streams_at` (s): what a shell draws the
     /// flash flood's channels by, receding from then (`flow::streams_now`); forgotten once it fell under
     /// `flow::FLOOD_LEAST_M3S` (`flow::runoff`)

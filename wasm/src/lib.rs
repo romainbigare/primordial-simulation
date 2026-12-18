@@ -1,6 +1,7 @@
 //! The live viewer's shell: a world that the page makes and steps, and the ground it draws, as plain `extern "C"`
 //! exports (no wasm-bindgen). The page calls these from two Web Workers, each with its own instance, and reads the
-//! results from the instance's memory. One steps the world: `meta` is JSON in the form of a tape's header, `frame` is
+//! results from the instance's memory. One steps the world, its long work (a new world, a month, a settling) as jobs it
+//! runs one stage a call (`work`): `meta` is JSON in the form of a tape's header, `frame` is
 //! the bytes of one tape frame and `table` the cells' table made with it (`view::Table`), `discharge` what runs through
 //! each of the terrain's samples when it changed enough to show, `things` the list of what lies in the cells of a
 //! window (`view::things`), `takers` the takers of every cell (`view::herds`). The other makes
@@ -19,6 +20,7 @@ mod frames;
 mod ground;
 mod shown;
 mod tool;
+mod work;
 mod world;
 use edit::Stroke;
 
@@ -51,8 +53,9 @@ const LOAD_SHOWS: f64 = 0.25;
 /// (`ground_shown`) and of each built since, oldest first (`since`, `Built`), what edits had shaped, from which
 /// `preview` tells the page what edits moved since: the last is the version the cells' table is of; the samples the
 /// last paint moved and those beside them (`shown::preview` of a part); the count of the changes the shell made to the
-/// world (`Live::changing`), the forecast of a surge (`course::Forecast`), a flood's course under way (`course`) and the
-/// ways of the takers of the last years (`view::Ways`; empty at a new or an opened world).
+/// world (`Live::changing`), the forecast of a surge (`course::Forecast`), a flood's course under way (`course`), the
+/// ways of the takers of the last years (`view::Ways`; empty at a new or an opened world) and the takers' list last made
+/// (`view::herds`) with its version, one more each time its bytes changed (`frames::takers_version`).
 struct Live {
     world: World,
     built: u32,
@@ -72,6 +75,7 @@ struct Live {
     forecast: Option<course::Forecast>,
     course: Option<pcore::edit::Course>,
     ways: view::Ways,
+    herds: (Vec<u8>, u32),
 }
 
 /// A version of the world's samples (`Relief::version`): what edits had shaped of each of the terrain's samples when
@@ -86,7 +90,7 @@ struct Built {
 impl Built {
     /// The version of the world `w`'s samples now.
     fn of(w: &World) -> Built {
-        let shaped = w.relief.shaped.iter().enumerate().filter(|p| *p.1 != 0.0).map(|(k, &m)| (k, m)).collect();
+        let shaped = w.relief.shaped.some().filter(|p| p.1 != 0.0).collect();
         Built { version: w.relief.version, shaped, moved: shown::Area::NONE }
     }
     /// What edits had shaped of sample `k` at this version, m.
@@ -96,10 +100,9 @@ impl Built {
 }
 
 impl Live {
-    /// The live world `world`, its plan and what a recorder keeps of it, the cells' table made for it; the page shows
-    /// its ground as it is.
-    fn new(world: World, (plan, kept): (Schedule, tape::Kept)) -> Live {
-        let cells = view::Table::new(&world);
+    /// The live world `world`, its plan and what a recorder keeps of it, and the cells' table made for it `cells`; the
+    /// page shows its ground as it is.
+    fn new(world: World, (plan, kept): (Schedule, tape::Kept), cells: view::Table) -> Live {
         let since = vec![Built::of(&world)];
         Live {
             built: world.relief.version,
@@ -120,16 +123,19 @@ impl Live {
             forecast: None,
             course: None,
             ways: view::Ways::new(),
+            herds: (Vec::new(), 0),
         }
     }
-    /// Where the world built its samples anew (a build, a reshape, an undo): the cells' table found again, as the cells'
-    /// ground and the shore moved (`view::Table::update`), and what edits had shaped kept as the new version's.
-    fn follow(&mut self) {
-        if self.world.relief.version != self.built {
-            self.cells.update(&self.world);
-            self.built = self.world.relief.version;
-            self.since.push(Built::of(&self.world));
-        }
+    /// Where the world built its samples anew since the cells' table was found: the table found again for them
+    /// (`view::Table::again`), and the work that finds its shore again, which a job runs in stages (`work::follow`) before
+    /// `followed`.
+    fn following(&mut self) -> Option<view::TableWork> {
+        (self.world.relief.version != self.built).then(|| self.cells.again(&self.world))
+    }
+    /// The cells' table is of the version of the world's samples now, and what edits had shaped is kept as its.
+    fn followed(&mut self) {
+        self.built = self.world.relief.version;
+        self.since.push(Built::of(&self.world));
     }
 }
 
@@ -146,9 +152,16 @@ thread_local! {
 /// page's save).
 type Saved = (World, (Schedule, tape::Kept));
 
-/// Run `f` on the live world; panics if `new_world` has not been called.
+/// Run `f` on the live world; panics if `new_world` has not made one, or while a job is under way (`held`).
 fn with<T>(f: impl FnOnce(&mut Live) -> T) -> T {
-    LIVE.with(|c| f(c.borrow_mut().as_mut().expect("no world: call new_world first")))
+    held(|live| f(live.as_mut().expect("no world: call new_world first")))
+}
+
+/// Run `f` on what holds the live world (none before one is made); panics while a job is under way (`work`: the worker
+/// runs no other call on the world till it ends). The one way to the world but the job's own (`work::work_step`).
+fn held<T>(f: impl FnOnce(&mut Option<Live>) -> T) -> T {
+    assert!(!work::busy(), "a job is in progress");
+    LIVE.with(|c| f(&mut c.borrow_mut()))
 }
 
 /// What the shell hands the page: bytes, or numbers of 16 or 32 bits (floats or words), handed as they lie in memory: little-endian, as

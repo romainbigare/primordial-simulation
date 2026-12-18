@@ -14,20 +14,15 @@ use std::collections::BTreeMap;
 impl World {
     /// The deluge primitive (`Act::Rain`, handover.md 11.3), the edit `e`: `depth` m of the key liquid falls at the
     /// centre of the brush `b`, less toward its edge (`falloff`), on each terrain sample under it, over the storm
-    /// (`Config::edit_storm_days`), as a course (`course::Forcing::Rain`), the samples built again first where edits
-    /// shaped the ground. Of the rain on a land sample, the pores of its cell take what they lack (`flow::pores_lack`) up
-    /// to their conductivity when full (`Pores::seep`) over the storm, laid straight in its cell's ground; the rest falls
-    /// at its rate over the storm and runs. On a pond it falls the same way; on the open low ground it joins its liquid.
-    /// None where none falls on land.
+    /// (`Config::edit_storm_days`), as a course (`course::Forcing::Rain`), on the ground read anew (`World::start_of`).
+    /// Of the rain on a land sample, the pores of its cell take what they lack (`flow::pores_lack`) up to their
+    /// conductivity when full (`Pores::seep`) over the storm, laid straight in its cell's ground; the rest falls at its
+    /// rate over the storm and runs. On a pond it falls the same way; on the open low ground it joins its liquid. None
+    /// where none falls on land.
     pub(super) fn begin_rain(&mut self, e: Edit, b: Brush, depth: f64) -> Option<Start> {
         crate::cover::Parts::of(&self.chem)?;
         if depth <= 0.0 {
             return None;
-        }
-        if self.relief.due || self.relief.version == 0 {
-            self.wear_edits();
-            crate::flow::build::reshape(self);
-            crate::month_start(self);
         }
         let (s, ponds) = (self.terrain_samples(), self.pond_levels());
         let storm = self.cfg.edit_storm_days * crate::units::DAY;
