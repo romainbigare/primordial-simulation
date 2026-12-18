@@ -1234,9 +1234,11 @@ ground under standing liquid, by height from the terrain's samples and the level
 real count (`Cover::plants`) and a share of built cover (`Cover::share`), smallest first. Walls go to groups by built
 cover times the share of stems a plant of that mass builds, m / (m + `wall_kg`) (`stand::walled`; Poorter and others
 2012), each at most all of its plant; the rest is each group's living cover and capture area (`Cover::sizes`).
-- Founding seeds are one group, a plant per `seed_kg`, at most the self-thinning count (`stand::founded`). Joining seeds
-  are a new group, or join the smallest where all are held (`Cover::recruit`). When slots join, groups of one mass are
-  one and, while too many, the two smaller nearest in mass fuse (`groups::fit`; Moorcroft, Hurtt and Pacala 2001).
+- One seedling sprouts per `seed_kg` of built cover. Seedlings form a new group or join the smallest where all
+  are held (`Cover::recruit`). The groups thin together before they catch light. A stand placed by mass
+  (`seed::place`) starts with at most the count that fits at that mass (`stand::founded`). When slots join,
+  groups of one mass become one. If too many groups remain, the two smaller nearest in mass fuse until the
+  groups fit (`groups::fit`, Moorcroft, Hurtt and Pacala 2001).
 - Growth goes to groups by capture area times the light under all taller leaves of the patch (`Cover::growth`): size
   asymmetry for light (Weiner 1990). Deaths by upkeep, wear, frost or drowning are whole plants of every group alike;
   bites and shedding take mass of every group alike.
@@ -1247,12 +1249,24 @@ crown (`Cover::crown`) runs down from the top the depth its capture area fills a
 plants hold, no lower than the ground. Conducting walls (`stand::sapwood`): the pipe model, `huber` × capture area of
 cross-section as tall as each group (`Cover::lift`; Shinozaki and others 1964), at most its walls.
 
-**Self-thinning** (`stand::thin`, after the seeds wake and after building). At most (`thin_kg` / kg per m²)² plants a
-m² (Yoda and others 1963): a plant of mean mass m holds (m / `thin_kg`)^(2/3) m² (`stand::plant_ground`). Plants crowd
-those of their patch whose crowns share their layer, whatever slot holds them. Where the crowd passes a slot's ground
-it loses plants, not mass, by the excess cubed, **the small first** (`stand::lose`: the smallest group dies until its
-survivors match the next, then they fuse). The large plants lose no more than the crowd of the large plants sharing
-their layer asks (Weiner 1990; Purves and others 2008).
+**Self-thinning** (`stand::thin`, after the seeds wake and after building). A plant of mass m holds
+(m / `thin_kg`)^(2/3) m² in a closed stand (Yoda and others 1963). Each size group's count times this area at
+its mean mass gives the ground it needs (`stand::plant_ground`). Stands in the same patch compete in proportion
+to the overlap of their ground and crowns. All see the crowd before any deaths. The largest group in each stand
+competes with the other large groups first. The smaller groups share what ground remains, the smallest dying
+first within each stand (Weiner 1990, Purves and others 2008).
+
+Within a group only the count and total mass are known. Approximate the masses by an exponential distribution,
+the maximum entropy distribution for nonnegative mass with a given mean (Jaynes 1957). The smallest plants die
+first here too. Above z times the mean, the survivors hold exp(−z) of the count and (1 + z) exp(−z) of the mass.
+At their new mean mass they need (1 + z)^(2/3) exp(−z) of the group's ground. `stand::survivors` finds z to fit
+the available ground. The dead leave their share of the group's tissue, walls and fuel for the remains
+(`Cover::shares_of`, `Books::dead`, `DIED`). The monthly books move their heat as well.
+
+**Limits.** Groups in one slot share a crown for competition with other slots. Its seedlings compete for
+their own stand's ground even where they grow below its canopy. Each thinning estimates the spread of masses
+anew within each group and keeps the differences between groups. Splitting a month's growth across more
+thinning steps can reduce the mass lost to competition.
 
 **The month of a cell's cover** (`grow::live`): its plants follow the wet strips (`Cover::follow_wet`); each slot finds
 its footing; its seeds lying wear, freeze and wake (`lying::month`); its stand thins; each slot's state is set

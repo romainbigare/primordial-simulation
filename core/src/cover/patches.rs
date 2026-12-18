@@ -147,7 +147,7 @@ impl Cover {
     pub(super) fn part(&mut self, (ph, mm): (&Physics, &[f64; NP]), x: usize, q: usize, s: &[f64; GROUPS]) {
         let (g, held) = self.groups(mm, x);
         let even = s[..held].iter().all(|&f| f == s[0]);
-        let by = if even { [s[0]; NP] } else { self.shares_of(ph, mm, x, s) };
+        let by = self.shares_of(ph, mm, x, s);
         for (k, f) in by.iter().enumerate() {
             let m = self.mol[x][k] * f;
             (self.mol[q][k], self.mol[x][k]) = (m, self.mol[x][k] - m);
@@ -173,22 +173,6 @@ impl Cover {
         if even && s[0] >= 1.0 {
             self.clear(x);
         }
-    }
-    /// The share of each of the amounts of slot `x` that the share `s[g]` of the plants of each of its groups `g` hold
-    /// (`Cover::part`): of its soft tissue (`life::SOFT`) and walls each group's (`Cover::sizes`), of its
-    /// fuel its built cover's.
-    fn shares_of(&self, ph: &Physics, mm: &[f64; NP], x: usize, s: &[f64; GROUPS]) -> [f64; NP] {
-        let z = self.sizes(ph, mm, x);
-        let of = |part: &dyn Fn(usize) -> f64| {
-            let all: f64 = (0..z.held).map(|g| z.count[g] * z.mass[g] * part(g)).sum();
-            (0..z.held).map(|g| s[g] * z.count[g] * z.mass[g] * part(g)).sum::<f64>() / all.max(1e-300)
-        };
-        let (fuel, soft, walls) = (of(&|_| 1.0), of(&|g| 1.0 - z.walls[g]), of(&|g| z.walls[g]));
-        std::array::from_fn(|q| match q {
-            FUEL => fuel,
-            WALL => walls,
-            _ => soft,
-        })
     }
 }
 

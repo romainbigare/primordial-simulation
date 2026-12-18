@@ -4,8 +4,9 @@
 //! (Schenk and Jackson 2002), and the share of its cell whose loose ground holds them. One place for these laws: the light's layers
 //! (`grow`), the seeds (`seed`) and the page's drawing (`view::stands`) read them.
 
-use super::groups::Group;
-use super::{Cover, NO_ROOT, NP, SLOTS};
+use super::budget::{self, DIED};
+use super::grow::Books;
+use super::{Cover, Parts, GROUPS, NO_ROOT, NP, SLOTS};
 use crate::life::kin;
 use crate::space::terrain::SAMPLE_DEPTH;
 use crate::Physics;
@@ -83,90 +84,137 @@ pub fn plant_ground(ph: &Physics, mass: f64) -> f64 {
     (mass / ph.thin_kg).powf(2.0 / 3.0)
 }
 
-/// The plants of the `n` slots in use of cover `c` on its cell's ground of `area` m² (`cover::ground`), each slot on
-/// its share of its patch's ground (`Cover::stands`; the grounds nested, so of another slot's plants the share on a
-/// slot's own ground is the lesser ground over that slot's, and none of another patch's), its walls of density `rho`
-/// kg/m³, thin out together: plants crowd the plants of their patch whose crowns share their layer of the air (`Cover::crown`),
-/// whatever slot holds them, as the self-thinning law is the crowns of a stand filling its space (Yoda and others 1963)
-/// and the layers of a stand thin apart (an understory under a closed canopy). Of each slot the ground its layer's
-/// plants hold (its plants at their mean mass, the law's own measure of a stand, `plant_ground`), each other slot's
-/// counted by the share of its crown's depth that slot's crown shares, is set against its ground; where it is more,
-/// the slot loses plants, not mass, as its whole layer would: by that excess cubed (a plant's ground goes as its
-/// mass^(2/3), and its mass as 1 / the count), the small first (`lose`); its large plants lose no more than the crowd
-/// of the large plants of the slots that share their layer asks, each at their own mass (smaller plants take no room
-/// from them: the size-asymmetric competition of Weiner 1990; Purves and others 2008).
-pub(super) fn thin(c: &mut Cover, mm: &[f64; NP], (ph, rho, n): (&Physics, f64, usize), area: f64) {
-    let (mut held, mut ground, mut span) = ([0; SLOTS], [0.0; SLOTS], [(0.0, 0.0); SLOTS]);
-    let mut k = 0;
-    for x in (0..n).filter(|&x| c.root[x] != NO_ROOT && c.count(x) > 0.0 && c.built(mm, x) > 0.0) {
-        (held[k], ground[k]) = (x, c.count(x) * plant_ground(ph, c.built(mm, x) / c.count(x)));
-        k += 1;
-    }
-    let (held, ground) = (&held[..k], &ground[..k]);
-    // The ground each slot stands on, m², and the share of each other slot's plants that stand on it: none of a slot
-    // of another patch.
-    let own: [f64; SLOTS] = std::array::from_fn(|q| if q < k { area * c.patch_share(held[q]) * c.stands[held[q]] as f64 } else { 0.0 });
-    let patch = c.patch;
-    let apart = |q: usize, r: usize| patch[held[q]] != patch[held[r]];
-    let on_own = |q: usize, r: usize| {
-        if r == q {
-            1.0
-        } else if apart(q, r) {
-            0.0
-        } else {
-            own[q].min(own[r]) / own[r].max(1e-300)
-        }
-    };
-    // A crown shares all of itself: a lone slot's crowd is its own ground, and its crown is not needed.
-    if k > 1 {
-        held.iter().zip(span.iter_mut()).for_each(|(&x, s)| *s = c.crown(ph, mm, area, x, c.height(ph, mm, rho, x)));
-    }
-    let by = |q: usize, r: usize| if r == q { 1.0 } else { shared(span[q], span[r]) * on_own(q, r) };
-    let crowd: [f64; SLOTS] = std::array::from_fn(|q| if q < k { (0..k).map(|r| by(q, r) * ground[r]).sum() } else { 0.0 });
-    if (0..k).all(|q| crowd[q] <= own[q]) {
-        return;
-    }
-    // Each slot's large plants, their count and the ground they hold at their own mass.
-    let mut large = [(0.0, 0.0); SLOTS];
-    for (q, &x) in held.iter().enumerate() {
-        let s = c.sizes(ph, mm, x);
-        large[q] = (s.count[s.large()], s.count[s.large()] * plant_ground(ph, s.mass[s.large()]));
-    }
-    for (q, &x) in held.iter().enumerate() {
-        let (crowd, room) = (crowd[q], own[q]);
-        if crowd > room {
-            // The large plants lose no more than the crowd of the large plants of the slots that share their layer
-            // asks, each at their own mass: smaller plants take no room from them.
-            let alone: f64 = (0..k).map(|r| by(q, r) * large[r].1).sum();
-            let most = if alone > room { large[q].0 * (1.0 - (room / alone).powi(3)) } else { 0.0 };
-            lose(c, mm, x, (c.count(x) * (1.0 - (room / crowd).powi(3)), most));
-        }
+/// Ground and crowns before thinning: the slot, its available ground, its crown, and the occupied ground of each
+/// group, m². The largest group is last.
+#[derive(Clone, Copy, Default)]
+struct Crowding {
+    slot: usize,
+    room: f64,
+    crown: (f64, f64),
+    group: [f64; GROUPS],
+    held: usize,
+}
+
+impl Crowding {
+    /// Occupied ground, m², of the smaller plants and of the largest plants.
+    fn occupied(&self) -> (f64, f64) {
+        let (large, small) = self.group[..self.held].split_last().expect("held groups");
+        (small.iter().sum(), *large)
     }
 }
 
-/// Slot `x` of cover `c` loses `dead` of its plants, the small first: the suppressed plants of a crowded stand die
-/// first (Yoda and others 1963; Weiner 1990), and the survivors take what the dead freed. Its smallest group loses
-/// plants until its survivors are as large as the next group's plants, the two then fuse (their plants alike), and so
-/// on; what is left falls on its large plants, at most `most` of them.
-fn lose(c: &mut Cover, mm: &[f64; NP], x: usize, (mut dead, most): (f64, f64)) {
-    let (mut g, held) = c.groups(mm, x);
-    let mut k = 0;
-    while k + 1 < held && dead > 0.0 {
-        // The share of its plants that, taking all its mass, are as large as the next group's (all where they are).
-        let keep = (g[k].plant() / g[k + 1].plant()).min(1.0);
-        if dead <= g[k].n * (1.0 - keep) {
+/// The rooted slots of cover `c` on the cell's ground of `area` m² thin with the crowns that share their layer and
+/// ground. Each group occupies the ground its plants hold at their own mass (`plant_ground`). Large plants compete
+/// with other large plants first. The smaller plants share the ground left in the layer and die smallest first
+/// (Yoda and others 1963; Weiner 1990; Purves and others 2008). Within each group the smallest plants die first
+/// (`survivors`). The remains take their matter and heat through the monthly books.
+pub(super) fn thin(
+    c: &mut Cover,
+    (p, mm, e): (&Parts, &[f64; NP], &[f64; NP]),
+    (ph, rho, n): (&Physics, f64, usize),
+    area: f64,
+    b: &mut Books,
+) {
+    let (mut stands, mut k) = ([Crowding::default(); SLOTS], 0);
+    for x in (0..n).filter(|&x| c.root[x] != NO_ROOT && c.built(mm, x) > 0.0) {
+        let (groups, held) = c.groups(mm, x);
+        if held == 0 {
+            continue;
+        }
+        let mut stand = Crowding { slot: x, room: area * c.patch_share(x) * c.stands[x] as f64, held, ..Default::default() };
+        for (room, g) in stand.group.iter_mut().zip(&groups[..held]) {
+            *room = g.n * plant_ground(ph, g.plant());
+        }
+        (stands[k], k) = (stand, k + 1);
+    }
+    let stands = &mut stands[..k];
+    if k > 1 {
+        for s in stands.iter_mut() {
+            s.crown = c.crown(ph, mm, area, s.slot, c.height(ph, mm, rho, s.slot));
+        }
+    }
+    let patch = c.patch;
+    for s in stands.iter() {
+        let (mut small, mut large) = (0.0, 0.0);
+        for r in stands.iter().filter(|r| patch[r.slot] == patch[s.slot]) {
+            // The grounds are nested, so only the part of the other stand over this stand counts.
+            let overlap = if r.slot == s.slot { 1.0 } else { shared(s.crown, r.crown) * s.room.min(r.room) / r.room.max(1e-300) };
+            let (small_area, large_area) = r.occupied();
+            (small, large) = (small + overlap * small_area, large + overlap * large_area);
+        }
+        if small + large <= s.room {
+            continue;
+        }
+        let small_room = ((s.room - large).max(0.0) / small.max(1e-300)).min(1.0);
+        let large_room = (s.room / large.max(1e-300)).min(1.0);
+        let dead = lose(c, ph, mm, s, (small_room, large_room));
+        for (q, d) in dead.into_iter().enumerate() {
+            b.dead[p.sub[q]] += d;
+        }
+        b.budget[DIED] -= budget::held(e, &dead);
+    }
+}
+
+/// The shares of a group's plants and mass that fit on fraction `room` of its occupied ground. Within a
+/// group only the mean mass is known. Approximate the unresolved masses by the exponential distribution
+/// (maximum entropy at fixed positive mean, Jaynes 1957). In units of that mean, plants above mass z
+/// number exp(−z) of the group and hold (1 + z) exp(−z) of its mass. Their occupied area at the new mean
+/// (`plant_ground`) is exp(−z) (1 + z)^(2/3) of the group's. Solve in logs, which stay finite at small areas.
+fn survivors(room: f64) -> (f64, f64) {
+    if room <= 0.0 || room >= 1.0 {
+        return (room, room);
+    }
+    // z − (2/3) ln(1 + z) rises with slope at least 1/3. Newton steps from the upper bound 3 log(1/room)
+    // approach the unique root from above.
+    let target = -room.ln();
+    let mut z = 3.0 * target;
+    for _ in 0..ROOT_STEPS {
+        let change = (z - (2.0 / 3.0) * z.ln_1p() - target) / (1.0 - (2.0 / 3.0) / (1.0 + z));
+        z -= change;
+        if change.abs() <= f64::EPSILON * z {
             break;
         }
-        dead -= g[k].n * (1.0 - keep);
-        g[k + 1] = Group { n: g[k + 1].n + g[k].n * keep, kg: g[k + 1].kg + g[k].kg };
-        g[k] = Group::default();
-        k += 1;
     }
-    if k + 1 == held {
-        dead = dead.min(most);
+    ((-z).exp(), (z.ln_1p() - z).exp())
+}
+
+/// Upper bound for the quadratic solve in `survivors`, enough for 64-bit precision.
+const ROOT_STEPS: usize = 8;
+
+/// The largest plants have their own share of the ground. Fill the smaller plants' share from the
+/// largest remaining group down, so only the smallest that still fits needs to thin.
+fn lose(c: &mut Cover, ph: &Physics, mm: &[f64; NP], s: &Crowding, (small, large): (f64, f64)) -> [f64; NP] {
+    let (x, last) = (s.slot, s.held - 1);
+    if large == 1.0 && (last == 0 || small == 1.0) {
+        return [0.0; NP];
     }
-    g[k].n = (g[k].n - dead.max(0.0)).max(f64::MIN_POSITIVE);
-    c.set_groups(x, &mut g[..held]);
+    let mut room = small * s.occupied().0;
+    // Subtracting the ground of the other slots and larger groups can leave a rounding remnant.
+    // A spurious fraction of a plant would hold a group and change where the next seedlings go.
+    let roundoff = (SLOTS + GROUPS) as f64 * f64::EPSILON * s.room;
+    let mut mass = [0.0; GROUPS];
+    let (mut groups, held) = c.groups(mm, x);
+    for k in (0..held).rev() {
+        let part = if k == last {
+            large
+        } else {
+            let left = if room <= roundoff && room < s.group[k] { 0.0 } else { room };
+            let fits = (left / s.group[k].max(1e-300)).min(1.0);
+            room = (room - s.group[k]).max(0.0);
+            fits
+        };
+        let (plants, share) = survivors(part);
+        groups[k].n *= plants;
+        groups[k].kg *= share;
+        mass[k] = share;
+    }
+    let by = c.shares_of(ph, mm, x, &mass);
+    c.set_groups(x, &mut groups[..held]);
+    std::array::from_fn(|q| {
+        let before = c.mol[x][q];
+        c.mol[x][q] *= by[q];
+        before - c.mol[x][q]
+    })
 }
 
 impl Cover {
@@ -241,7 +289,7 @@ pub fn loose_bins(w: &crate::World) -> Vec<[f32; BINS]> {
         by.map(|a| (a / all) as f32)
     })
 }
-/// The plants that `kg` of seeds found on ground of `area` m²: one for each `seed_kg`, as many as the self-thinning
+/// The plants in a stand placed by mass on `area` m²: one for each `seed_kg` of built cover up to the self-thinning
 /// law lets stand (`most_plants`).
 pub(super) fn founded(ph: &Physics, kg: f64, area: f64) -> f64 {
     (kg / ph.seed_kg).min(area * most_plants(ph, kg / area))

@@ -82,7 +82,7 @@ pub enum Landed {
 /// Seeds `s` lodge in patch `k` of cover `c` on the share `share` of the patch's ground (of its cell's ground of `area`
 /// m², `cover::ground`) their kind stands on (`cover::footing` of the ground it may hold), the share `strip` of them in
 /// its land's saturated strips (`Footing::strip`), of a world of settings `cfg`, with their heat and their store, as
-/// seedlings (`stand::founded`) or, given `stand`, as the plants of a grown stand (`place_grown`): into
+/// seedlings (one per `seed_kg`) or, given `stand`, as the plants placed by an edit (`place`, `place_grown`): into
 /// the most alike slot of their starting kind in the patch within `APART` × `alike` steps (`distance`), the genes and
 /// the share in the strips the mean by built cover, the plants each slot took in added to `recruits` (where they take
 /// ground below its line, `soak::lowered`); else they found a slot of their own (its line `UNSET`) among the slots the
@@ -98,13 +98,14 @@ pub fn lodge(
     mm: &[f64; NP],
     (s, stand): (&Seed, Option<&[Group]>),
     cfg: &crate::Config,
-    (area, share, strip, rooted): (f64, f64, f64, f64),
+    (_area, share, strip, rooted): (f64, f64, f64, f64),
     recruits: &mut [f64; super::SLOTS],
     k: usize,
 ) -> Landed {
     let (ph, n) = (&cfg.phys, c.slots(cfg.variety));
     let kg = built_kg(mm, &s.mol);
-    let plants = stand.map_or_else(|| super::stand::founded(ph, kg, area * c.patches[k].share * share), |g| g.iter().map(|g| g.n).sum());
+    // All that wake enter as seedlings. Crowding, with its loss of matter, follows in `stand::thin`.
+    let plants = stand.map_or_else(|| kg / ph.seed_kg, |g| g.iter().map(|g| g.n).sum());
     let (mut kin, mut n_kin) = ([0; super::SLOTS], 0);
     for x in kin::kins(&c.genes[..n], &c.root[..n], (&s.genes, s.root), APART * ph.alike, distance).filter(|&x| c.patch[x] as usize == k) {
         (kin[n_kin], n_kin) = (x, n_kin + 1);
@@ -205,7 +206,12 @@ pub(super) fn room(c: &mut Cover, mm: &[f64; NP], n: usize, k: usize) -> Option<
 /// the chemistry has no cover, the cell no such patch, or its kind no ground or no room there (nothing is placed then).
 pub fn place(w: &mut World, i: usize, k: usize, genes: [f32; NG], root: u32, kg: f64) -> bool {
     let Some(p) = Parts::of(&w.chem).filter(|_| kg > 0.0 && kg.is_finite()) else { return false };
-    put(w, (i, k), genes, |w, area| (sown(&w.chem, &w.cfg.phys, &p, (i, area, w.t_ground_last(i)), genes, root, kg), None))
+    put(w, (i, k), genes, |w, area| {
+        let s = sown(&w.chem, &w.cfg.phys, &p, (i, area, w.t_ground_last(i)), genes, root, kg);
+        let kg = built_kg(&p.mm(&w.chem), &s.mol);
+        let n = super::stand::founded(&w.cfg.phys, kg, area);
+        (s, vec![Group { n, kg }])
+    })
 }
 
 /// An edit: the grown stand `g` placed in patch `k` of cell `i` on the ground its kind stands on there (as `place`):
@@ -217,14 +223,14 @@ pub fn place_grown(w: &mut World, i: usize, k: usize, g: &super::Grown) -> bool 
         let mol: [f64; NP] = std::array::from_fn(|q| g.mol[q] * area);
         let heat = w.chem.heat_cap(&p.sub, &mol) * w.t_ground_last(i);
         let stand = g.groups.iter().map(|x| Group { n: x.n * area, kg: x.kg * area }).collect();
-        (Seed { to: i as u32, mol, genes: g.genes, root: g.root, heat }, Some(stand))
+        (Seed { to: i as u32, mol, genes: g.genes, root: g.root, heat }, stand)
     })
 }
 
 /// Cover placed in patch `k` of cell `i`, its kind of genes `genes`: `made` gives it for the ground its kind stands on
-/// there, m² (the seeds, and the plants of a grown stand or none for seedlings); it lodges as seeds do (`lodge`),
+/// there, m² (its parts and groups of plants); it lodges as seeds do (`lodge`),
 /// booked from the outside node (`World::cross`), a slot in deficit it takes dying to the ground. False as `place`.
-fn put(w: &mut World, (i, k): (usize, usize), genes: [f32; NG], made: impl FnOnce(&World, f64) -> (Seed, Option<Vec<Group>>)) -> bool {
+fn put(w: &mut World, (i, k): (usize, usize), genes: [f32; NG], made: impl FnOnce(&World, f64) -> (Seed, Vec<Group>)) -> bool {
     let Some(p) = Parts::of(&w.chem) else { return false };
     if k >= w.life.cells[i].cover.patch_count() {
         return false;
@@ -243,7 +249,7 @@ fn put(w: &mut World, (i, k): (usize, usize), genes: [f32; NG], made: impl FnOnc
     let rooted = super::stand::rooted_in(w, i, w.cfg.phys.root_least);
     let c = &mut w.life.cells[i].cover;
     let was = c.temp(&w.chem, &p);
-    let landed = lodge(c, &mm, (&s, stand.as_deref()), &w.cfg, (cell, foot.share, foot.strip, rooted), &mut recruits, k);
+    let landed = lodge(c, &mm, (&s, Some(&stand)), &w.cfg, (cell, foot.share, foot.strip, rooted), &mut recruits, k);
     let to = lines(w, &w.life.cells[i].cover, i, &soak, (&recruits, built_kg(&mm, &mol)), cell * foot.share);
     let c = &mut w.life.cells[i].cover;
     c.line = to;

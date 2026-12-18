@@ -6,7 +6,7 @@
 //! more than `GROUPS`, the two groups of smaller plants nearest in mass fuse, as cohorts fuse in the ecosystem
 //! demography model (Moorcroft, Hurtt and Pacala 2001). The shares hold nothing: the books are the slot's.
 
-use super::{stand, Cover, GROUPS, MATTER, NO_ROOT, NP, SLOTS, WALL};
+use super::{stand, Cover, FUEL, GROUPS, MATTER, NO_ROOT, NP, SLOTS, WALL};
 use crate::Physics;
 
 /// A group as the bookkeeping moves it: its plants, a real count, and its built cover, kg.
@@ -59,6 +59,29 @@ impl Cover {
     /// The plants of slot `x`: all its groups' (a real count).
     pub fn count(&self, x: usize) -> f64 {
         self.plants[x].iter().sum()
+    }
+    /// The share of each part of slot `x` held by the share `s[g]` of the mass of each group. Fuel follows built
+    /// cover, stems and soft tissue follow the groups' composition (`Cover::sizes`), and leaf walls follow soft tissue.
+    pub(super) fn shares_of(&self, ph: &Physics, mm: &[f64; NP], x: usize, s: &[f64; GROUPS]) -> [f64; NP] {
+        let held = self.held_groups(x);
+        if s[..held].iter().all(|&f| f == s[0]) {
+            return [s[0]; NP];
+        }
+        let z = self.sizes(ph, mm, x);
+        let share = |part: &dyn Fn(usize) -> f64| {
+            let all: f64 = (0..held).map(|g| z.count[g] * z.mass[g] * part(g)).sum();
+            let selected: f64 = (0..held).map(|g| s[g] * z.count[g] * z.mass[g] * part(g)).sum();
+            (selected / all.max(1e-300)).min(1.0)
+        };
+        let (fuel, soft, stems) = (share(&|_| 1.0), share(&|g| 1.0 - z.walls[g]), share(&|g| z.walls[g]));
+        let all = self.mol[x][WALL];
+        let leaf = self.leaf_walls(ph, mm, x);
+        let walls = (stems * (all - leaf) + soft * leaf) / all.max(1e-300);
+        std::array::from_fn(|q| match q {
+            FUEL => fuel,
+            WALL => walls.clamp(0.0, 1.0),
+            _ => soft,
+        })
     }
     /// The plants of slot `x` by group (`Sizes`). Its walls are shared out over its groups by their built cover times the
     /// share of the walls a plant of their mass builds (`stand::walled`: a seedling is mostly leaf), each at most all of

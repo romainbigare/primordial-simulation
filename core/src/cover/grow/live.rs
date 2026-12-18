@@ -35,12 +35,12 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     if area <= 0.0 {
         return (bare_month(w, c, (p, a), (&mm, &e, n), (Books::new(a.air.clone(), flows), &lying), counts), 0.0);
     }
-    crate::cover::stand::thin(c, &mm, (ph, rho, n), area);
+    let mut b = Books::new(a.air.clone(), flows);
+    crate::cover::stand::thin(c, (p, &mm, &e), (ph, rho, n), area, &mut b);
     let (mut s, layers) = read_slots(w, c, (p, a), (i, area, dt), (&mm, rho, n), &feet);
     crate::cover::canopy::shade(c, &layers, |q, f, bottom, layer| (s[q].shade, s[q].bottom, s[q].layer) = (f, bottom, layer));
     let (a_abs, lit): (f64, f64) = (s[..n].iter().map(|x| x.abs).sum(), s[..n].iter().map(|x| x.abs * x.shade).sum());
     let caught = dl * a_abs;
-    let mut b = Books::new(a.air.clone(), flows);
     (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
     let before = c.content(&e);
     // The light per unit of absorbing area at the top of its layers: with no leaves, all that reaches the ground.
@@ -164,7 +164,7 @@ fn close_month(
             c.strip[q] = ((on * (now - grew) + crate::cover::strips_share(on, feet[q].gain) * grew) / now) as f32;
         }
     }
-    crate::cover::stand::thin(c, mm, (ph, rho, n), area);
+    crate::cover::stand::thin(c, (p, mm, e), (ph, rho, n), area, b);
     crate::cover::stand::merge_alike(c, mm, (ph, n));
     remember(c, a.soak.moist, w.cfg.months_per_year as f32);
     empty(c, (p, mm, e, n), b);
