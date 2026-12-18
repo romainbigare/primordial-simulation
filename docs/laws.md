@@ -788,14 +788,18 @@ the ground (`cover::release`). Then:
 - **The cover's share** (`contract::Stand::caught`, at the month's start): the intercepted light over each rooted
   ring, its area times one minus the transmission through its crowns (`cover::canopy::shade`, 3),
   on the cover's own ground (`cover::ground`: all of a cell of parts, else its land), over its land first, then under its
-  liquid (`cover::over`), dimmed there by e^(−depth / `light_depth`) (`cover::dimmed`); the light the liquid stops warms
-  the liquid. Each crown reflects a share of the light it intercepts and absorbs the rest. Adding the absorbed shares
-  of the crowns gives the canopy’s absorption for Flow. The intercepted light per m² of leaf area (`World::light`)
-  gives Cover the light available above its crowns (3).
-- **The aside node** (`Class::Aside`, one per cell): Flow records the joules absorbed by the cover, including the
-  part it reserves for the reaction (`Cover::keep`). The rest warms the ground. Before each air step `cover::release`
-  returns aside heat beyond the reserve to the ground. Cover takes the reserve in proportion to the absorbed light
-  its current crowns use. Light it stores beyond its reserve comes from the ground. Unused reserve returns there.
+  liquid. The liquid dims the light that can reach the crowns and their ground by e^(−depth / `light_depth`)
+  (`cover::dimmed`). Each crown reflects a share of the light it intercepts and absorbs the rest. Adding the absorbed shares
+  of the crowns gives the canopy’s absorption for Flow. Flow records the incident light above the crowns, averaged
+  over the ground available to plants (`World::light`).
+- **Shortwave energy for Cover**: Flow records the joules absorbed by the standing cover and the shortwave heat
+  absorbed by plant ground through gaps in those crowns. Only the light that reaches this ground, including through
+  any standing liquid, enters the budget. The ground stores its share as heat. A seedling can use that light when
+  its leaves catch it (3).
+- **The aside node** (`Class::Aside`, one per cell): Flow sets aside a share of the standing cover’s absorbed light
+  (`Cover::keep`). Before each air step `cover::release` returns aside heat beyond this reserve to the ground. Cover
+  draws the reserve in proportion to the original canopy’s absorbed light it uses. Light it stores beyond its reserve
+  comes from the ground. Unused reserve returns there.
 - **A body as one surface** (`air::surf`, `basin::one_surface`): under each air node the cells of a body that mix as
   one (1.2) face the air as one surface (`surf::Patch`): one balance with their summed area, heat, heat capacity and
   gases, at their mean temperature, reflectance, height and air, and the sun of their mean latitude. Each cell takes its
@@ -1303,8 +1307,8 @@ After growth (`grow::grow`), shares of the plants on strips change with their ga
 alike slots merge, empty slots go to the remains, and cured leaves and dead walls fall (`grow::fall`).
 The monthly books then close (`life::book`).
 
-**Light** (`canopy::shade`). Flow records the light caught since the last month per m² of capture area (`World::light`,
-1.4). Cover reads the incident light from that budget and the initial canopy's interception. Each group's leaves hang
+**Light** (`canopy::shade`). Flow records the light incident on the plant ground since the last month (`World::light`,
+1.4). Each group's leaves hang
 at its own height. Its crown occupies at least the footprint set by the self-thinning law. A short crown spreads over
 more rooted ground if its leaves need the space to fit within its height at `crown_density`. The ground the group's
 roots hold limits its spread. Crowns of equivalent shape on the same ground fill their footprint together.
@@ -1315,8 +1319,8 @@ of this transmission is its equivalent optical depth across the ring. The light 
 crowns. At each height the crowns share the light intercepted there in proportion to their depths. Light at the base
 of the crown includes the shade under its own leaves. Flow and the seedling forecast use the same optical depths to
 find the light transmitted through adult crowns. A change in the crowns after Flow can change who absorbs the light.
-If the current crowns would absorb more than Flow booked, their incident light falls by the same share across the
-cell. Light left unused by the reaction warms the ground.
+If the current crowns would absorb more than Flow booked to the original crowns and reachable ground together,
+Cover reduces their incident light by the same share across the cell. Light left unused by the reaction warms the ground.
 
 **Roots** (`stand::need`, `stand::rooted`): a plant roots in `root_per_height` × its height of loose ground, at least
 `root_least` (Schenk and Jackson 2002). A point holds it from `rooted_from` of that need (none) to the need (all),

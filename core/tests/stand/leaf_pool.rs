@@ -53,7 +53,7 @@ fn a_canopy_with_more_light_demand_than_flow_booked_is_limited_to_the_budget() {
     assert!(demand > 0.0);
     let stored = cover::BUDGET.iter().position(|&name| name == "stored").expect("light stored in fuel");
     for booked in [demand / 4.0, 0.0] {
-        a.absorbed_light = booked;
+        a.light_budget = booked;
         let (b, absorbed) = cover::live(&w, &mut c.clone(), &p, &a, (i, dt), &mut w.counts.clone());
         assert!(absorbed <= booked && absorbed >= booked * (1.0 - 1e-12));
         assert!(b.budget[stored] <= booked * w.cfg.phys.light_yield + 1e-12 * demand);

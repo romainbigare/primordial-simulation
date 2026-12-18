@@ -18,13 +18,50 @@ use super::solve::{exchange, Work};
 use super::sun::on_slope;
 use crate::{bits::Bits, mols::Mols, store::Class, World, AIR};
 
+/// Which part of a surface the cover can stand on, the crowns' interception before liquid
+/// attenuates it, and the share of incident sunlight that reaches that ground through liquid.
+#[derive(Clone, Copy)]
+pub(super) struct Canopy {
+    pub(super) ground: f64,
+    pub(super) leaf: f64,
+    caught: f64,
+    pub(super) reach: f64,
+}
+
+impl Canopy {
+    fn of(w: &World, i: usize, (before, area): (f64, f64), depth: f64) -> Self {
+        let own = crate::cover::ground(w, i);
+        let ground = if area > 0.0 { (own - before).clamp(0.0, area) / area } else { 0.0 };
+        let stand = crate::contract::stand(w, i);
+        let leaf = if ground > 0.0 { ground * (stand.leaf / own) } else { 0.0 };
+        Self { ground, leaf, caught: ground * stand.caught, reach: crate::cover::dimmed(&w.cfg.phys, depth) }
+    }
+
+    pub(super) fn intercepted(&self) -> f64 {
+        self.caught * self.reach
+    }
+
+    /// Share of the surface's sunlight that reaches uncovered ground available to plants.
+    pub(super) fn open_ground(&self) -> f64 {
+        (self.ground - self.caught).max(0.0) * self.reach
+    }
+}
+
+pub(super) fn cell_canopy(cx: &Ctx, i: usize) -> Canopy {
+    let area = cx.w.mesh.cells().area()[i];
+    cx.s.top_alone(i).map_or_else(|| node_canopy(cx, i, area), |p| part_canopy(cx, i, (TOP, p.share), area))
+}
+
+fn node_canopy(cx: &Ctx, i: usize, area: f64) -> Canopy {
+    Canopy::of(cx.w, i, (0.0, area), cx.s.view().standing(i).0)
+}
+
 /// The ground an exchange solves (`solve::exchange`): its area, m², its air node, the area of the air it sees (`lerp`),
 /// m², and its mean sunlight at the top of the air, W/m² of its plan (`sun::on_slope`); that air's drop with height, K/m, and mean height, m, and
 /// its head, m (`touching`); its temperature, K, plateau's substance and molten share; heat capacity, J/K; fusion
 /// enthalpy held and the energies it holds it between (`Latent`); soft cover (`Scratch::cover`); reflectance; pore
 /// space as a depth, m; heat, J; what it holds of each active gas, mol (`amt[k]`); the fusion enthalpy of its
-/// plateau's substance, J; its cover's capture area per m² (`Stand::canopy`), the share of the light its leaves catch
-/// (`cover::over`, under the liquid standing on it `cover::dimmed`) and the share of that it absorbs and keeps; and a
+/// plateau's substance, J; its canopy and the shares of intercepted light it absorbs and keeps; and a
 /// cell of it, whose other numbers (its layers, for a soft cover's end reflectance) it is, with the part of that cell it
 /// is (`parts`; none: the whole cell) and that part's share of the cell's area.
 pub(super) struct Surf {
@@ -50,8 +87,7 @@ pub(super) struct Surf {
     pub(super) heat: f64,
     pub(super) amt: Mols,
     pub(super) fusion: f64,
-    pub(super) canopy: f64,
-    pub(super) catch: f64,
+    pub(super) canopy: Canopy,
     pub(super) absorb: f64,
     pub(super) keep: f64,
     /// A second film over it beside the air's (`World::second_film`): its substance, mol K/(Pa s), and the share of
@@ -79,9 +115,6 @@ impl Surf {
         let mut amt = Mols::zero(cx.w.chem.ns());
         cx.act.iter().for_each(|ac| amt[ac.k] = ground[ac.k * n + i]);
         let pk = s.state.pk[i];
-        // Its cover: the cover's ground over it, under the liquid standing over it.
-        let (cover, reach) =
-            (crate::cover::over(w, i, (0.0, w.mesh.cells().area()[i])), crate::cover::dimmed(&w.cfg.phys, s.view().standing(i).0));
         Surf {
             area: w.mesh.cells().area()[i],
             j: w.mesh.cells().parent()[i] as usize,
@@ -103,8 +136,7 @@ impl Surf {
             heat: w.store.heat(Class::Ground)[i],
             amt,
             fusion: if pk != NONE { ground[pk * n + i] * s.sp[pk].lf } else { 0.0 },
-            canopy: cover[0],
-            catch: cover[1] * reach,
+            canopy: node_canopy(cx, i, w.mesh.cells().area()[i]),
             absorb: crate::contract::stand(w, i).absorb(),
             keep: crate::contract::stand(w, i).keep as f64,
             second: w.second_film(i).map(|(k, film, reach)| (k, film * w.mesh.cells().area()[i], reach)),
@@ -121,7 +153,6 @@ impl Surf {
         cx.act.iter().for_each(|ac| amt[ac.k] = p.amt[ac.k]);
         let g = Surf::node(cx, i, sun);
         // Its cover: the cover's ground over its land part, then over its liquid's top, under the liquid standing there.
-        let (cover, reach) = part_cover(cx, i, (q, p.share), g.area);
         Surf {
             area: g.area * p.share,
             tg: p.tg,
@@ -138,8 +169,7 @@ impl Surf {
             fusion: if p.pk != NONE { p.amt[p.pk] * cx.s.sp[p.pk].lf } else { 0.0 },
             // The second film stands over its land: all of the cell's over its land part, none over its liquid's top.
             second: g.second.filter(|_| q == LAND),
-            canopy: cover[0],
-            catch: cover[1] * reach,
+            canopy: part_canopy(cx, i, (q, p.share), g.area),
             part: Some(q),
             share: p.share,
             ..g
@@ -194,8 +224,7 @@ impl Surf {
             heat: sum_faces(&|g| g.heat),
             amt,
             fusion: 0.0,
-            canopy: 0.0,
-            catch: 0.0,
+            canopy: Canopy { ground: 0.0, leaf: 0.0, caught: 0.0, reach: 1.0 },
             absorb: 0.0,
             keep: 0.0,
             second: None,
@@ -284,14 +313,10 @@ pub(super) fn parts_respond(cx: &Ctx, i: usize, air: &[f64]) -> [Vec<f64>; 2] {
     })
 }
 
-/// The cover over part `q` of ground cell `i` of `area` m², the share `share` of it (`cover::over`: its land first, then
-/// its liquid's top), and the share of the light that reaches it there: all on the land, under the liquid's top that
-/// through the mean depth standing over the top (`cover::dimmed`).
-pub(super) fn part_cover(cx: &Ctx, i: usize, (q, share): (usize, f64), area: f64) -> ([f64; 2], f64) {
-    let land = if q == LAND { 0.0 } else { area * (1.0 - share) };
-    let cover = crate::cover::over(cx.w, i, (land, area * share));
-    let reach = if q == LAND { 1.0 } else { crate::cover::dimmed(&cx.w.cfg.phys, cx.s.view().standing(i).0 / share.max(1e-9)) };
-    (cover, reach)
+/// Land comes first. Where the surface is liquid, use the mean liquid depth over that part.
+pub(super) fn part_canopy(cx: &Ctx, i: usize, (q, share): (usize, f64), area: f64) -> Canopy {
+    let (before, depth) = if q == LAND { (0.0, 0.0) } else { (area * (1.0 - share), cx.s.view().standing(i).0 / share.max(1e-9)) };
+    Canopy::of(cx.w, i, (before, area * share), depth)
 }
 
 /// The reflectance of the surface of the ground `g` (a soft cover's: never a patch's, `surf::patches`; a cell's or a
@@ -318,5 +343,23 @@ pub(super) fn end_reflectance(cx: &Ctx, g: &Surf, (sun, out): (f64, &[f64])) -> 
         None => {
             reflectance(w, s, i, &layers(w, s, (i, 1.0, 1.0), (th.t, s.state.dissolved[i]), |k| amt[k], |k| th.molten(k), |k| melt[k]).0)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Canopy;
+
+    #[test]
+    fn reachable_ground_sunlight_excludes_cover_and_what_liquid_stops() {
+        let bare = Canopy { ground: 1.0, leaf: 0.0, caught: 0.0, reach: 1.0 };
+        assert_eq!(bare.open_ground(), 1.0);
+        let opaque = Canopy { reach: 0.0, ..bare };
+        assert_eq!(opaque.open_ground(), 0.0);
+        let sparse = Canopy { ground: 0.75, leaf: 1.0, caught: 0.5, reach: 0.25 };
+        assert_eq!(sparse.intercepted(), 0.125);
+        assert_eq!(sparse.open_ground(), 0.0625);
+        let closed = Canopy { caught: 1.0, ..bare };
+        assert_eq!(closed.open_ground(), 0.0);
     }
 }

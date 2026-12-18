@@ -30,7 +30,7 @@ mod stand;
 mod sums;
 mod upkeep;
 
-pub use around::{dimmed, over, pores, thirst, Around};
+pub use around::{dimmed, pores, thirst, Around};
 pub use budget::{content, BUDGET, TAKERS};
 pub(crate) use budget::{BURNT, ROUNDED};
 pub(crate) use build::per_input;

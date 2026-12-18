@@ -20,9 +20,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     let (area, mm, t, rho) = (crate::cover::ground(w, i), p.mm(chem), a.t, chem.subs[p.sub[WALL]].density[0]);
     // The slots it uses (`Cover::slots`).
     let n = c.slots(w.cfg.variety);
-    // The light since the last step: its capture areas share it down through their crowns, each on the share of its
-    // ground its roots hold.
-    let sun = crate::cover::canopy::incident(w, i, (area, (a.light - c.mark).max(0.0)));
+    let sun = (a.light - c.mark).max(0.0);
     c.mark = a.light;
     // The seeds lying on its ground first: what wakes takes part in the month as seedlings.
     let mut flows = [0.0; BUDGET.len()];
@@ -49,7 +47,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
     let before = c.content(&e);
     let absorbing_area = s[..n].iter().map(|x| x.cohort_capture.iter().sum::<f64>() * (1.0 - x.refl)).sum::<f64>();
-    let (sun, caught) = available_light(sun, absorbing_area, a.absorbed_light);
+    let (sun, caught) = available_light(sun, absorbing_area, a.light_budget);
     let stored = light(chem, ph, c, p, &mut s[..n], (sun, w.mesh.cells().area()[i], a, dt), &mut b);
     b.budget[STORED] += c.content(&e) - before;
     let all: f64 = stored.iter().sum();
@@ -69,7 +67,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     (b, caught)
 }
 
-/// Share the light booked for the original canopy over the current crowns. A larger
+/// Share the shortwave energy booked for the crowns and reachable ground. A larger
 /// inferred demand reduces the incident light equally for their reactions.
 fn available_light(incident: f64, absorbing_area: f64, booked: f64) -> (f64, f64) {
     let incident = if absorbing_area > 0.0 { incident.min(booked / absorbing_area) } else { incident };

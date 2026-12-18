@@ -20,8 +20,8 @@ pub struct Around {
     pub liquid: f64,
     pub soak: super::Soak,
     pub light: f64,
-    /// Light Flow booked as absorbed by the cover this month, J.
-    pub absorbed_light: f64,
+    /// Light Flow booked as absorbed by the crowns and ground the cover can reach this month, J.
+    pub light_budget: f64,
     pub gas: f64,
     pub thirst: f64,
     pub pores: f64,
@@ -34,20 +34,6 @@ pub struct Around {
 /// rest.
 pub fn dimmed(ph: &crate::Physics, depth: f64) -> f64 {
     (-depth / ph.light_depth).exp()
-}
-
-/// How the cover of cell `i` stands over `area` m² of the cell that lie after `before` m² of it, its land first and
-/// then the ground under its liquid: its slots stand on its own ground (`ground`, over which its rings spread,
-/// `contract::Stand`), from the land on, so it covers what of the part that ground reaches. Its capture area per m² of
-/// the part and the share of the light reaching the part that its leaves catch (`Stand::caught`), before any liquid
-/// over them dims it (`dimmed`).
-pub fn over(w: &World, i: usize, (before, area): (f64, f64)) -> [f64; 2] {
-    let (stand, own) = (crate::contract::stand(w, i), super::ground(w, i));
-    let covered = if area > 0.0 { (own - before).clamp(0.0, area) / area } else { 0.0 };
-    if covered <= 0.0 {
-        return [0.0; 2];
-    }
-    [covered * stand.canopy(own), covered * stand.caught]
 }
 
 /// What the cover of cell `i` reads of the world now, through the moves `moves` opened on it.
@@ -78,7 +64,7 @@ pub(crate) fn around(w: &World, moves: &Moves, p: &Parts, i: usize) -> Around {
         liquid,
         soak,
         light: w.light[i],
-        absorbed_light: w.life.cover_light(i).absorbed,
+        light_budget: w.life.cover_light(i).available(),
         gas,
         thirst: lost,
         pores: film,

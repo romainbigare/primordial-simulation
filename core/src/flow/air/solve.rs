@@ -46,14 +46,11 @@ fn seen(cx: &Ctx, g: &Surf, f: &dyn Fn(usize) -> f64) -> f64 {
 }
 
 /// Under the reflectance `alb` of its ground, with the share its cover and ground reflect and its air's shares of the
-/// light at the top, clear and under its cloud (`Light::shares`, found once for each node it sees): [the sunlight that
-/// reaches it, in all its passes (per unit of capture area the cover intercepts cover / a of it, all of it where it is
-/// thin), what the ground absorbs, what is set aside for its cover, the share absorbed above the ground, and what
-/// the cover absorbs before the heat is set aside.
-/// What its cover's law finds its leaves catch over it (`cover::over`, under the liquid standing on it `cover::dimmed`)
-/// is `Surf::catch`.
+/// light at the top, clear and under its cloud (`Light::shares`): the sunlight reaching the surface, net surface
+/// heating, light set aside, the atmospheric share, total crown absorption, and the part of surface heating
+/// that reaches the ground available to plants through gaps in the standing crowns.
 fn lit(cx: &Ctx, g: &Surf, alb: f64) -> [f64; FIXED] {
-    let (s, top, cover) = (cx.s, g.sun, g.catch);
+    let (s, top, cover) = (cx.s, g.sun, g.canopy.intercepted());
     let caught = cover * g.absorb;
     let mut shares = [[0.0; 3]; SEES];
     for ((&q, _), o) in s.near[g.cell].iter().zip(&s.wt[g.cell]).zip(&mut shares).filter(|e| *e.0 .1 > 0.0) {
@@ -64,7 +61,9 @@ fn lit(cx: &Ctx, g: &Surf, alb: f64) -> [f64; FIXED] {
     let sun = top * ground;
     let absorbed = sun * caught;
     let kept = absorbed * g.keep;
-    [sun, sun * ((1.0 - cover) * (1.0 - alb) + caught) - kept, kept, in_air, absorbed]
+    let ground_flux = sun * (1.0 - alb);
+    let reachable = ground_flux * g.canopy.open_ground();
+    [sun, sun * ((1.0 - cover) * (1.0 - alb) + caught) - kept, kept, in_air, absorbed, reachable]
 }
 
 /// The heat radiation its air absorbs of what it sends, at the shares of its temperature at the step's start; what each
@@ -237,14 +236,11 @@ pub(super) fn exchange(cx: &Ctx, g: &Surf, air: &[f64], work: &mut Work) -> [f64
     vapours(cx, g, (air, tl), gas);
     carry.clear();
     carry.extend(act.iter().map(|ac| carried(cx, g, ac.k)));
-    let (a, cover, top) = (g.canopy, g.catch, g.sun);
+    let top = g.sun;
     let adt = g.area * dt;
     let solve = Solve { cx, g, gas, rad: &rad, adt };
-    let ([sun, sw, kept, in_air, absorbed], bal) = solve.reflect(carry, (p, ev, out));
+    let ([sun, sw, kept, in_air, absorbed, reachable], bal) = solve.reflect(carry, (p, ev, out));
     hold(cx, g, (air, adt * sw), carry, (p, loss));
     solve.rain(&bal, (ev, carry), soak);
-    // A leaf catches no more than the light at the ground, and none of a cover with no capture area: the light a unit
-    // of capture area meets is at most the sun's.
-    let per_area = if a > 0.0 { (cover / a).min(1.0) } else { 1.0 };
-    [adt * sw, sun * per_area * dt, kept * adt, adt * top * in_air, adt * absorbed]
+    [adt * sw, sun * g.canopy.reach * dt, kept * adt, adt * top * in_air, adt * absorbed, adt * reachable]
 }

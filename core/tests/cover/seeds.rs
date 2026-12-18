@@ -249,6 +249,16 @@ fn seedlings_establish_on_the_light_below_the_crowns() {
     let seed_kg = cover::all_kg(&mm, &s.mol);
     let mut bare = w.life.cover(i).clone();
     bare.lying.lodge(&mm, &s, w.cfg.phys.alike);
+    // A cell with no standing canopy has no canopy reserve, but the sun still warms its plant ground.
+    let mut a = testkit::garden(&w, &bare, (290.0, 1.0, 200.0, 0));
+    let booked_to_ground = 100.0 * area * dt;
+    a.light_budget = booked_to_ground;
+    let (_, absorbed) = cover::live(&w, &mut bare.clone(), &p, &a, (i, dt), &mut pcore::Counters::default());
+    assert!(absorbed > 0.0 && absorbed <= booked_to_ground);
+    a.light_budget = 0.0;
+    let (_, absorbed) = cover::live(&w, &mut bare.clone(), &p, &a, (i, dt), &mut pcore::Counters::default());
+    assert_eq!(absorbed, 0.0);
+
     let month = |c: &mut cover::Cover, (sun, moisture)| {
         let a = testkit::garden(&w, c, (290.0, moisture, sun, 0));
         let mut counts = pcore::Counters::default();

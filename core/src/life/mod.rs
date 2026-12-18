@@ -29,11 +29,18 @@ pub struct Cell {
     pub fauna: Fauna,
 }
 
-/// Solar energy the air's steps book for a cell's cover during the month, J.
+/// Solar energy the air’s steps book into the crowns, reachable ground, and aside reserve, J.
 #[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct CoverLight {
     pub absorbed: f64,
+    pub ground: f64,
     pub aside: f64,
+}
+
+impl CoverLight {
+    pub(crate) fn available(self) -> f64 {
+        self.absorbed + self.ground
+    }
 }
 
 #[derive(Debug, Default)]

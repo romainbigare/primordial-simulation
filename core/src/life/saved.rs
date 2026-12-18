@@ -35,11 +35,23 @@ mod tests {
     use super::{Cell, CoverLight, Life};
 
     #[test]
+    fn bare_ground_sunlight_funds_establishment_without_an_adult_reserve() {
+        let light = CoverLight { absorbed: 0.0, ground: 7.0, aside: 0.0 };
+        assert_eq!(light.available(), 7.0);
+        assert_eq!(light.aside, 0.0);
+    }
+
+    #[test]
     fn a_snapshot_preserves_absorbed_and_reserved_light_before_cover_uses_it() {
-        let life = Life { cells: vec![Cell::default()], cover_light: vec![CoverLight { absorbed: 12.0, aside: 3.0 }], ..Life::default() };
+        let life = Life {
+            cells: vec![Cell::default()],
+            cover_light: vec![CoverLight { absorbed: 12.0, ground: 7.0, aside: 3.0 }],
+            ..Life::default()
+        };
         let bytes = serde_json::to_vec(&life).expect("save pending sunlight");
         let loaded: Life = serde_json::from_slice(&bytes).expect("load pending sunlight");
         assert_eq!(loaded.cover_light(0).absorbed, 12.0);
+        assert_eq!(loaded.cover_light(0).ground, 7.0);
         assert_eq!(loaded.cover_light(0).aside, 3.0);
     }
 }

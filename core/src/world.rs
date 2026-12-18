@@ -247,7 +247,7 @@ pub struct World {
     pub low_wind: Vec<[f32; 2]>,
     /// The life of each cell: its cover (`life`)
     pub life: crate::life::Life,
-    /// Light intercepted in each cell per m² of light-capture area since the start (its cover's mean), J/m²
+    /// Incident light on each cell’s plant ground since the start, J/m², after attenuation by standing liquid.
     pub light: Vec<f64>,
     /// The terrain the world was built on (`space::terrain`)
     pub terrain: crate::space::terrain::Terrain,

@@ -6,7 +6,7 @@ use super::super::layers;
 use super::super::parts::{after_air, LAND, TOP};
 use super::super::potential::apply;
 use super::super::{follow, year_weight, Scratch};
-use super::cells::{Response, ABSORBED, AIR_SUN, KEPT, LIGHT, LINK, SPACE, SUN, UP};
+use super::cells::{Response, ABSORBED, AIR_SUN, GROUND_LIGHT, KEPT, LIGHT, LINK, SPACE, SUN, UP};
 use super::daily::Mean;
 use super::exchange::cloud;
 use super::rain::Landed;
@@ -114,6 +114,7 @@ pub(super) fn book(
     for (i, (light, budget)) in w.light.iter_mut().zip(&mut w.life.cover_light).enumerate() {
         *light += response.fixed(i, LIGHT);
         budget.absorbed += response.fixed(i, ABSORBED);
+        budget.ground += response.fixed(i, GROUND_LIGHT);
         budget.aside += response.fixed(i, KEPT);
     }
     s.state.cloud = (0..na)

@@ -149,7 +149,7 @@ pub fn broken(w: &World) -> Option<String> {
     let found = found.or_else(|| f32s.into_iter().find_map(|(name, v)| first_bad(name, v, at_least_0)));
     let found = found.or_else(|| {
         w.life.cover_light.iter().enumerate().find_map(|(i, light)| {
-            (!at_least_0(light.absorbed) || !at_least_0(light.aside) || light.aside > light.absorbed)
+            (!at_least_0(light.absorbed) || !at_least_0(light.ground) || !at_least_0(light.aside) || light.aside > light.absorbed)
                 .then(|| format!("cover light[{i}] = {light:?}"))
         })
     });

@@ -18,12 +18,6 @@ pub struct Stand {
 }
 
 impl Stand {
-    /// Its capture area per m² of a cell of `area` m², by which the light its leaves catch (`Stand::caught`) is shared out per
-    /// m² of capture area: in the precision of the intercepted share, which is no more than it, so the light per m² of capture area is
-    /// no more than the light reaching the ground.
-    pub fn canopy(&self, area: f64) -> f64 {
-        self.leaf / area
-    }
     /// Add a crown's intercepted and absorbed shares of incident light.
     pub(crate) fn intercept(&mut self, intercepted: f64, absorptance: f64) {
         self.caught += intercepted;

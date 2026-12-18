@@ -27,9 +27,10 @@ Two extra tables are available from `ew cells`.
   total stem and branch mass in kg and capture area in m². Use the land area once per cell. Stands may also
   extend into shallow liquid.
 
-**Snapshots.** A snapshot is taken at a month's start and holds no cache: what the laws build again before they read it
-(Flow's caches, `flow::Scratch`; each cell's place, `Life::env`; what stands on each cell, `contract::Stand`, worked out
-again at load) is not saved. A snapshot of another format version is refused with both versions named.
+**Snapshots.** Run snapshots are taken between monthly passes. They carry what the laws have already booked,
+including pending absorbed and reserved cover light if the caller saves before Cover has used it. Flow’s working
+memory, each cell’s place, and its stand geometry are rebuilt before the laws use them. A snapshot of another
+format version is refused with both versions named.
 
 **How the files are written.** Every 10 years (`TAPE_EVERY`), at every snapshot and at the run's end, the main thread
 copies the tape and makes the snapshot's bytes; a writer thread (`cli/src/writer.rs`) compresses and writes them while
