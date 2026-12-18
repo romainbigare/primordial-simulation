@@ -17,7 +17,8 @@ pub(in crate::cover) fn drink(chem: &Chemistry, p: &Parts, a: &Around) -> (f64, 
 }
 
 /// The light reaction of each slot in use (`s`, the first of the cover's) over `dt` at the ground's temperature of `a`: what its share of the light caught
-/// (`per` of it per unit of absorbing area times shade) stores at `light_yield`, at most its capacity times its
+/// (`per` per unit of absorbing area times shade, at most the incident light `sun` on its exposed crowns)
+/// stores at `light_yield`, at most its capacity times its
 /// activity and the reaction's pace, both times what the air's share of the reaction's gas allows (`Around::gas`); all
 /// slots cut together to the key liquid in the ground that is liquid (`Around::liquid`, mol) and the gas the cell's
 /// share of its air node holds.
@@ -31,7 +32,7 @@ pub(super) fn light(
     c: &mut Cover,
     p: &Parts,
     s: &mut [Slot],
-    (per, cell, a, dt): (f64, f64, &Around, f64),
+    (per, sun, cell, a, dt): (f64, f64, f64, &Around, f64),
     b: &mut Books,
 ) -> [f64; SLOTS] {
     (c.film, c.reach) = (0.0, 0.0);
@@ -44,9 +45,10 @@ pub(super) fn light(
     for q in 0..s.len() {
         let need = s[q].dna.moist;
         let cap = s[q].dna.light * need * pace * s[q].act * dt;
-        let lit = |f: f64| per * s[q].abs * f * ph.light_yield / dh;
+        let light = (per * s[q].shade).min(sun * s[q].exposed);
+        let lit = light * s[q].abs * ph.light_yield / dh;
         // Only its roots that get the oxidising gas draw the liquid its pores lose (`Slot::work`): the rest close.
-        x[q] = if s[q].roots < 1.0 { lit(s[q].shade).min(cap * s[q].lit).max(0.0) * gas * s[q].work } else { 0.0 };
+        x[q] = if s[q].roots < 1.0 { lit.min(cap * s[q].lit).max(0.0) * gas * s[q].work } else { 0.0 };
         // One more kg of living cover: its capture area's absorbing share (`cover::leaf_area`, its parts' colours) at the bottom of
         // its layer, so a slot that shed all its leaves still knows what a leaf would gain.
         let abs_kg = s[q].dna.leaf * (1.0 - s[q].refl);

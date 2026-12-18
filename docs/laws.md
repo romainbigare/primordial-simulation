@@ -1303,6 +1303,9 @@ what its parts reflect (`Cover::reflectance`). It passes down the crowns by Beer
 evenly through its crown, the light at each height absorbed by all crowns of the patch there. A slot on rooted share s
 has capture area x / s on that ground; nested shares make rings, each held by slots of a share at least its own. So
 tall kinds compete on deep ground only and bare bed holds only the smallest. Other patches do not shade.
+The light a slot can use is also limited by the incident light its groups can intercept over their own footprints
+(`Sizes::interception` with the leaves now present). The two calculations describe the same leaves at different
+scales, so the smaller of the two light budgets sets the limit. Light left unused by the reaction warms the ground.
 
 **Roots** (`stand::need`, `stand::rooted`): a plant roots in `root_per_height` × its height of loose ground, at least
 `root_least` (Schenk and Jackson 2002). A point holds it from `rooted_from` of that need (none) to the need (all),

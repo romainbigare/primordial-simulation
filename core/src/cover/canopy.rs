@@ -5,6 +5,18 @@
 use super::{Cover, NP, SLOTS};
 use crate::math::mean_decay;
 
+/// The light above the standing leaves, from the light per m² of capture area set down by Flow. Both interception
+/// and capture area are read from the canopy snapshot that Flow uses (`contract::stand`).
+pub(super) fn incident(w: &crate::World, i: usize, (area, dl): (f64, f64)) -> f64 {
+    let stand = crate::contract::stand(w, i);
+    let catch = stand.catch(area);
+    if catch > 0.0 {
+        dl * (stand.canopy(area) / catch).max(1.0)
+    } else {
+        dl
+    }
+}
+
 /// The rings of ground that slots standing on nested shares `shares` of it make (a slot of a smaller share stands within
 /// the ground of each larger one): each ring the share s its slots stand on at least, and its own share of the ground,
 /// from the largest down; and how many rings.

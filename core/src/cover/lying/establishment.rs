@@ -147,15 +147,3 @@ impl<'a> Forecast<'a> {
         survives
     }
 }
-
-/// The light above the standing leaves, from the light per m² of capture area set down by Flow. Both interception
-/// and capture area are read from the canopy snapshot that Flow uses (`contract::stand`).
-pub(super) fn incident(w: &World, i: usize, (area, dl): (f64, f64)) -> f64 {
-    let stand = crate::contract::stand(w, i);
-    let catch = stand.catch(area);
-    if catch > 0.0 {
-        dl * (stand.canopy(area) / catch).max(1.0)
-    } else {
-        dl
-    }
-}

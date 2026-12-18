@@ -26,6 +26,20 @@ fn close(actual: f64, expected: f64) {
 }
 
 #[test]
+fn a_lone_group_intercepts_light_over_its_own_footprint() {
+    let ph = Physics::default();
+    let mut sizes = super::Sizes { held: 1, ..Default::default() };
+    // At this mass each plant occupies one square metre. Halving the stand halves its catch.
+    sizes.mass[0] = ph.thin_kg;
+    sizes.leaf[0] = 1.0;
+    for count in [1.0, 0.5, 0.125] {
+        sizes.count[0] = count;
+        let leaf = 4.0 * count;
+        close(leaf * sizes.interception(&ph, leaf)[0], count * (1.0 - (-4.0_f64).exp()));
+    }
+}
+
+#[test]
 fn a_dense_crown_gets_less_growth_per_leaf() {
     let ph = Physics::default();
     let mut c = with_stems(&ph, 40.0);

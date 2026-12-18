@@ -167,7 +167,7 @@ fn establish(
     counts: &mut Counters,
 ) -> u16 {
     let (w, mm) = (forecast.w, forecast.mm);
-    let sun = establishment::incident(w, i, (area, dl));
+    let sun = super::canopy::incident(w, i, (area, dl));
     let mut survival = [[0.0; GROUND_LOTS]; PATCHES];
     let last = c.patch_count() - 1;
     for (k, patch) in survival.iter_mut().enumerate().take(last + 1) {
