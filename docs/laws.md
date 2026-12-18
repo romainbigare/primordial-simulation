@@ -1263,8 +1263,8 @@ with the same plants.
   This approximates differences within a group by the gain gradient of its crown. It changes neither the mass
   built nor its cost. Dividing a patch preserves each group's distribution.
 - Each group owns a share of the slot's stem tissue and a share of its other built cover. Fresh fuel follows the
-  group that made it, and reserves and upkeep follow built mass. Groups share mixed growth by their positive fuel
-  balances and give each group the stem fraction set by its size before growth. The non-stem shares guide leaf
+  group that made it, and reserves and upkeep follow built mass. Deduct the full reserve before sharing growth.
+  Groups share mixed growth by their positive fuel balances and give each group the stem fraction set by its size before growth. The non-stem shares guide leaf
   loss and replacement. Growth from fuel spent on stems alone fills each group's deficit first,
   then follows the contributing groups' marginal stem allocation. Reserve-only growth preserves relative spread.
   Whole-plant deaths remove both tissues together with the same fraction of reserves and fresh fuel. Dividing or joining patches preserves their ownership.
@@ -1439,7 +1439,7 @@ point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to 
   living cover alike and `s` stays (the stand prunes itself).
 - `Cover::net`: stored less upkeep per kg, a running mean over a year.
 
-**Growth** (`grow::grow`, `build::Pricing`, `build::build`, `build::frame`), in season only:
+**Growth** (`grow::grow`, `build::Costs`, `build::build`, `build::frame`), in season only:
 - The full reserve is 10^`STORE` times the current built cover. After losses it follows the surviving tissue and rises
   again as the stand rebuilds. Leaves and new mixed tissue are built from fuel over the `in_leaf` share of that reserve
   and the stand's share of the minerals, paying `c_copy` a kg by burning fuel.

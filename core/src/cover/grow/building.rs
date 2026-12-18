@@ -39,7 +39,8 @@ pub(super) fn grow(
         .iter()
         .map(|&x| {
             let costs = costs.filter(|_| season[x])?;
-            let fuel = growth_shares(c.mol[x][FUEL], s[x].fuel_made, s[x].cohort_gain, c.group_mass_shares(ph, &mm, x));
+            let reserved = crate::cover::build::reserve(c, &mm, x, s[x].dna.store);
+            let fuel = growth_shares((c.mol[x][FUEL], reserved), s[x].fuel_made, s[x].cohort_gain, c.group_mass_shares(ph, &mm, x));
             let (body, stems) = if pays[x] && s[x].living > 0.0 {
                 let sizes = c.sizes(ph, &mm, x);
                 let ratios = sizes.mass.map(|kg| s[x].dna.walls * crate::cover::stand::walled(ph, kg));
@@ -89,10 +90,11 @@ pub(super) fn grow(
     }
 }
 
-/// Growth follows the remaining fuel. Reserves and upkeep follow built mass, and fresh fuel follows
-/// the cohort that made it. When upkeep exceeds a cohort's own fuel, its balance contributes no growth.
-fn growth_shares(held: f64, fresh: f64, gained: [f64; GROUPS], built: [f64; GROUPS]) -> [f64; GROUPS] {
-    let rest = held - fresh;
+/// Attribute only the fuel available for growth. Reserves and upkeep follow built mass, and
+/// fresh fuel follows the cohort that made it. Counting the reserved fuel here would allow a
+/// shaded stem to claim part of its neighbors' surplus every month without drawing down its store.
+fn growth_shares((held, reserved): (f64, f64), fresh: f64, gained: [f64; GROUPS], built: [f64; GROUPS]) -> [f64; GROUPS] {
+    let rest = (held - reserved).max(0.0) - fresh;
     let by_fuel: [f64; GROUPS] = std::array::from_fn(|g| (rest * built[g] + fresh * gained[g]).max(0.0));
     let all: f64 = by_fuel.iter().sum();
     if all > 0.0 {
@@ -279,15 +281,25 @@ mod tests {
     #[test]
     fn reserve_growth_follows_the_built_tissue_that_holds_the_stores() {
         let built = [0.75, 0.25, 0.0, 0.0];
-        assert_eq!(growth_shares(8.0, 0.0, [0.0; 4], built), built);
+        assert_eq!(growth_shares((8.0, 0.0), 0.0, [0.0; 4], built), built);
     }
 
     #[test]
     fn captured_light_funds_growth_after_each_cohort_pays_its_upkeep() {
         let built = [0.75, 0.25, 0.0, 0.0];
         let source = [0.0, 1.0, 0.0, 0.0];
-        assert_eq!(growth_shares(8.0, 4.0, source, built), [0.375, 0.625, 0.0, 0.0]);
-        assert_eq!(growth_shares(1.0, 4.0, source, built), source);
+        assert_eq!(growth_shares((8.0, 0.0), 4.0, source, built), [0.375, 0.625, 0.0, 0.0]);
+        assert_eq!(growth_shares((1.0, 0.0), 4.0, source, built), source);
+    }
+
+    #[test]
+    fn held_reserves_cannot_earn_a_share_of_another_groups_growth() {
+        let built = [0.75, 0.25, 0.0, 0.0];
+        let source = [0.0, 1.0, 0.0, 0.0];
+        // All four mol above the reserve came from the smaller group.
+        assert_eq!(growth_shares((104.0, 100.0), 4.0, source, built), source);
+        // A carried surplus, unlike the protected reserve, can fund both groups.
+        assert_eq!(growth_shares((108.0, 100.0), 4.0, source, built), [0.375, 0.625, 0.0, 0.0]);
     }
 
     #[test]
