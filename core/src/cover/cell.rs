@@ -28,11 +28,12 @@ pub struct Cover {
     /// living cover stands at its gene's value only in full leaf (`Cover::lit`); its leaves fall and grow back whole
     /// (`season`, `build::leaves`) while its rest stays
     pub in_leaf: [f32; SLOTS],
-    /// Per slot: its plants in the cell by size group (`groups`), a real count each, the smallest plants first and the
-    /// empty groups last; and each group's share of its built cover (over its held groups they sum to 1): a group's
-    /// share of its built cover over its count is its plant's mass
+    /// Per slot: its plants in the cell by size group (`groups`), a real count each, with empty groups last.
     pub plants: [[f64; GROUPS]; SLOTS],
-    pub share: [[f64; GROUPS]; SLOTS],
+    /// Per group: the share of the slot's built cover other than stems that it owns.
+    pub other_share: [[f64; GROUPS]; SLOTS],
+    /// Per group: the share of the slot's stem tissue that it owns.
+    pub stem_share: [[f64; GROUPS]; SLOTS],
     /// Per group: standard deviation of plant mass as a fraction of mean plant mass (`groups::Group`).
     pub spread: [[f64; GROUPS]; SLOTS],
     /// Per slot: the share of its ground (`ground`) whose loose ground holds its plants (`stand::rooted_share`), and the loose ground
@@ -95,7 +96,8 @@ impl Default for Cover {
             net: [0.0; SLOTS],
             in_leaf: [1.0; SLOTS],
             plants: [[0.0; GROUPS]; SLOTS],
-            share: [[0.0; GROUPS]; SLOTS],
+            other_share: [[0.0; GROUPS]; SLOTS],
+            stem_share: [[0.0; GROUPS]; SLOTS],
             spread: [[0.0; GROUPS]; SLOTS],
             rooted: [0.0; SLOTS],
             need: [0.0; SLOTS],
@@ -180,13 +182,13 @@ impl Cover {
     /// Its stems and branches: its walls but those in its leaves (`leaf_walls`), kg. The height, the stem and the conducting
     /// walls of its plants are these.
     pub fn walls(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
-        (self.mol[x][WALL] - self.leaf_walls(ph, mm, x)).max(0.0) * mm[WALL]
+        stem_kg(ph, mm, &self.mol[x])
     }
     /// The walls in the leaves of slot `x`, mol: its leaves hold `Physics::leaf_walls` of their dry mass as walls, so a kg
     /// of its body matter holds `leaf_per_matter` kg of walls, no more than all its walls (a slot of few walls has them
     /// all in its leaves).
     pub fn leaf_walls(&self, ph: &crate::Physics, mm: &[f64; NP], x: usize) -> f64 {
-        (leaf_per_matter(ph) * self.mol[x][MATTER].max(0.0) * mm[MATTER] / mm[WALL]).min(self.mol[x][WALL].max(0.0))
+        leaf_walls(ph, mm, &self.mol[x])
     }
     /// The leaves of slot `x`, mol of each part: its soft tissue (`life::SOFT`) and the walls of its leaves
     /// (`leaf_walls`), what a flame reaches of a crown.
@@ -306,6 +308,20 @@ pub fn leaf_per_matter(ph: &crate::Physics) -> f64 {
 /// reaction and need no upkeep, so they are no part of it.
 pub fn built_kg(mm: &[f64; NP], m: &[f64; NP]) -> f64 {
     m[MATTER] * mm[MATTER] + m[WALL] * mm[WALL]
+}
+
+/// Stem tissue, kg, after the body matter's share of leaf walls.
+pub(super) fn stem_kg(ph: &crate::Physics, mm: &[f64; NP], mol: &[f64; NP]) -> f64 {
+    (mol[WALL] - leaf_walls(ph, mm, mol)).max(0.0) * mm[WALL]
+}
+
+fn leaf_walls(ph: &crate::Physics, mm: &[f64; NP], mol: &[f64; NP]) -> f64 {
+    leaf_wall_mol(ph, mm, mol[MATTER]).min(mol[WALL].max(0.0))
+}
+
+/// Leaf walls, mol, supported by the body matter in `matter` mol.
+pub(super) fn leaf_wall_mol(ph: &crate::Physics, mm: &[f64; NP], matter: f64) -> f64 {
+    leaf_per_matter(ph) * matter.max(0.0) * mm[MATTER] / mm[WALL]
 }
 
 /// All of amounts `m` (mol of each part), kg: its built cover (`built_kg`), its fuel and the solids it holds.

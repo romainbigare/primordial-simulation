@@ -3,7 +3,7 @@
 //! surplus fuel can still build stems (`frame`).
 
 use super::grow::{Books, Slot};
-use super::{Cover, Parts, BURN_CURB, FIX, FUEL, GROUPS, MATTER, NP, SEED, SPLIT_CURB, WALL};
+use super::{Cover, Group, Parts, BURN_CURB, FIX, FUEL, GROUPS, MATTER, NP, SEED, SPLIT_CURB, WALL};
 use crate::chem::Reaction;
 use crate::mols::Mols;
 use crate::rng::{Purpose, Rng};
@@ -19,8 +19,7 @@ pub(crate) fn per_input(rx: &Reaction, k: usize) -> Option<f64> {
 const KEY_STEPS: f32 = 1024.0;
 
 /// What slot `x` of cover `c` (its slot `s` in the month) builds a kg of at its share of walls (`WALLS`; a small plant
-/// builds few walls, `stand::walled`, each group of its plants by its share `growth` of what it builds,
-/// `Cover::walled_new`; leaf renewal and seed-only production build no stems), and the
+/// builds few walls, `Cover::stem_growth_weights`; leaf renewal and seed-only production build no stems), and the
 /// walls of its leaves (`leaf_per_matter`) with each kg of body matter, by the
 /// conversions of growth (`Chemistry::build`, `builds`): the units of each conversion, what they take of each
 /// substance, mol, and the fuel a kg costs with the work of building (`c_copy`), mol. None where the chemistry builds no
@@ -31,15 +30,8 @@ pub(super) struct PerKg<'a> {
     fpk: f64,
 }
 
-pub(super) fn per_kg<'a>(
-    w: &'a World,
-    c: &Cover,
-    p: &Parts,
-    x: usize,
-    (s, growth, foliage_only): (&Slot, &[f64; GROUPS], bool),
-) -> Option<PerKg<'a>> {
+pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, stems: f64) -> Option<PerKg<'a>> {
     let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
-    let stems = if s.living > 0.0 && !foliage_only { s.dna.walls * c.walled_new(ph, &mm, x, growth) } else { 0.0 };
     let walls = stems + super::leaf_per_matter(ph);
     let shares = super::built_shares(&c.genes[x], walls);
     let made = |q: usize| {
@@ -149,11 +141,7 @@ pub(super) fn build(
         None => (if pays { g[SEED].clamp(0.0, 1.0) as f64 } else { 1.0 }).min(c.mol[x][FUEL].max(0.0) / (store * new).max(1e-300)),
     };
     if seed > 0.0 {
-        // Seeds are soft tissue first (an embryo and its store, with what that tissue holds as it grew, and the walls of
-        // its leaves), then other walls.
-        let mut mol = super::soft_in(&mm, &grew, seed * new / (1.0 + super::leaf_per_matter(ph)));
-        let left = seed * new - super::built_kg(&mm, &mol);
-        mol[WALL] = (left / mm[WALL]).min(grew[WALL]).max(0.0);
+        let mut mol = seed_tissue(ph, &mm, &grew, seed * new);
         (0..NP).filter(|&q| q != FUEL).for_each(|q| c.mol[x][q] -= mol[q]);
         mol[FUEL] = (store * super::built_kg(&mm, &mol)).min(c.mol[x][FUEL].max(0.0));
         c.mol[x][FUEL] -= mol[FUEL];
@@ -179,39 +167,73 @@ pub(super) fn build(
     }
 }
 
-/// The stems and branches slot `x` lacks of those its plants hold (`WALLS` × `stand::walled` of each group's plant by its
-/// share, `Cover::walled_held`, per kg of matter; `Cover::walls`), kg.
-fn frame_short(w: &World, c: &Cover, p: &Parts, x: usize, s: &Slot) -> f64 {
-    let mm = p.mm(&w.chem);
-    let walls = s.dna.walls * c.walled_held(&w.cfg.phys, &mm, x);
-    (walls * c.mol[x][MATTER] * mm[MATTER] - c.walls(&w.cfg.phys, &mm, x)).max(0.0)
+/// Take body matter and its leaf walls from the new tissue to form seeds.
+fn seed_tissue(ph: &crate::Physics, mm: &[f64; NP], made: &[f64; NP], want: f64) -> [f64; NP] {
+    let leaf_ratio = super::leaf_per_matter(ph);
+    let mut mol = super::soft_in(mm, made, want / (1.0 + leaf_ratio));
+    mol[WALL] = super::cell::leaf_wall_mol(ph, mm, mol[MATTER]).min(made[WALL]);
+    mol
 }
 
-/// Slot `x` can fill its frame shortfall from fuel above reserve even without minerals. When foliage is limited by light or minerals,
-/// its existing foliage also supports stem growth. Its ordinary stem allocation sets that fraction
-/// of surplus fuel after its seed share. Building burns fuel with the gas the cell still offers.
-pub(super) fn frame(w: &World, c: &mut Cover, p: &Parts, x: usize, s: &Slot, growth: &[f64; GROUPS], b: &mut Books) {
+/// Where the group's body matter sets a higher stem target, supply the missing stem mass first.
+fn frame_deficit(ph: &crate::Physics, groups: &[Group], (wall, matter): (f64, f64)) -> [f64; GROUPS] {
+    let mut short = [0.0; GROUPS];
+    let other: f64 = groups.iter().map(|g| (g.kg - g.stem).max(0.0)).sum();
+    let per_other = if other > 0.0 { wall * (matter / other).clamp(0.0, 1.0) } else { 0.0 };
+    for (need, g) in short.iter_mut().zip(groups) {
+        *need = (per_other * (g.kg - g.stem) * super::stand::walled(ph, g.plant()) - g.stem).max(0.0);
+    }
+    short
+}
+
+/// Fill stem deficits in proportion to what each group lacks, then share the remaining stem growth
+/// by the groups contributing fuel and their marginal stem ratios.
+fn frame_allocation(kg: f64, short: &[f64; GROUPS], marginal: &[f64; GROUPS]) -> [f64; GROUPS] {
+    let deficit: f64 = short.iter().sum();
+    let weight: f64 = marginal.iter().sum();
+    let repaired = kg.min(deficit);
+    let by_deficit = if deficit > 0.0 { repaired / deficit } else { 0.0 };
+    let by_growth = if weight > 0.0 { (kg - repaired) / weight } else { 0.0 };
+    std::array::from_fn(|k| by_deficit * short[k] + by_growth * marginal[k])
+}
+
+/// Fill the cohorts' stem deficits and build the additional frame their remaining fuel supports.
+/// The existing leaves support the marginal stem allocation after the slot's seed share.
+pub(super) fn frame(
+    w: &World,
+    c: &mut Cover,
+    p: &Parts,
+    x: usize,
+    (s, groups, growth): (&Slot, &[Group], &[f64; GROUPS]),
+    b: &mut Books,
+) -> [f64; GROUPS] {
     let (chem, ph) = (&w.chem, &w.cfg.phys);
-    let Some(wall) = chem.builds.iter().find(|r| r.outputs[0].0 as usize == p.sub[WALL]) else { return };
-    let (mm, short) = (p.mm(chem), frame_short(w, c, p, x, s));
+    let Some(wall) = chem.builds.iter().find(|r| r.outputs[0].0 as usize == p.sub[WALL]) else { return [0.0; GROUPS] };
+    let mm = p.mm(chem);
+    let short = frame_deficit(ph, groups, (s.dna.walls, c.mol[x][MATTER] * mm[MATTER]));
+    let deficit: f64 = short.iter().sum();
     let burn = &chem.reactions[p.burn];
     let (fuel_burn, burn_e) = (per_input(burn, p.sub[FUEL]).unwrap_or(1.0), -chem.dh(p.burn));
     let units = 1.0 / mm[WALL] / wall.outputs[0].1 as f64;
     let fpk = per_input(wall, p.sub[FUEL]).unwrap_or(0.0) * units + ph.c_copy / burn_e * fuel_burn;
-    let surplus = (c.mol[x][FUEL] - reserve(c, &mm, x, s.dna.store)).max(0.0);
-    let stem_room = surplus / fpk;
-    let new_frame = if c.leaf(&mm, x) > 0.0 {
-        let stems = s.dna.walls * c.walled_new(ph, &mm, x, growth);
-        let seed = c.genes[x][SEED].clamp(0.0, 1.0) as f64;
-        stem_room * (1.0 - seed) * stems / (1.0 + super::leaf_per_matter(ph) + stems)
-    } else {
-        0.0
-    };
-    let kg = short.max(new_frame).min(stem_room).min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300));
-    if kg > 0.0 {
-        b.run(chem, &p.sub, &mut c.mol[x], burn, kg * ph.c_copy / burn_e);
-        b.run(chem, &p.sub, &mut c.mol[x], wall, kg * units);
+    let stem_room = (c.mol[x][FUEL] - reserve(c, &mm, x, s.dna.store)).max(0.0) / fpk.max(1e-300);
+    let mut marginal = [0.0; GROUPS];
+    if c.leaf(&mm, x) > 0.0 {
+        let leaf_ratio = super::leaf_per_matter(ph);
+        for (k, g) in groups.iter().enumerate() {
+            let stems = s.dna.walls * super::stand::walled(ph, g.plant());
+            marginal[k] = growth[k] * stems / (1.0 + leaf_ratio + stems);
+        }
     }
+    let seed = c.genes[x][SEED].clamp(0.0, 1.0) as f64;
+    let extra = (stem_room - deficit).max(0.0) * (1.0 - seed) * marginal.iter().sum::<f64>();
+    let kg = (deficit + extra).min(stem_room).min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300));
+    if kg <= 0.0 {
+        return [0.0; GROUPS];
+    }
+    b.run(chem, &p.sub, &mut c.mol[x], burn, kg * ph.c_copy / burn_e);
+    b.run(chem, &p.sub, &mut c.mol[x], wall, kg * units);
+    frame_allocation(kg, &short, &marginal)
 }
 
 #[cfg(test)]
@@ -240,5 +262,26 @@ mod tests {
         cover.mol[0][FUEL] -= 2.0;
         cover.in_leaf[0] = 1.0;
         assert_eq!(surplus(&cover, &mm, 0, store), 0.0);
+    }
+
+    #[test]
+    fn seeds_carry_leaf_walls_without_taking_stems() {
+        let ph = crate::Physics::default();
+        let mm = [1.0; NP];
+        let mut made = [0.0; NP];
+        made[MATTER] = 2.0;
+        made[WALL] = 20.0;
+        let seed = seed_tissue(&ph, &mm, &made, 22.0);
+        assert_eq!(seed[MATTER], 2.0);
+        assert_eq!(super::super::cell::stem_kg(&ph, &mm, &seed), 0.0);
+    }
+
+    #[test]
+    fn frame_growth_repairs_deficits_before_sharing_the_surplus() {
+        let short = [2.0, 0.0, 2.0, 0.0];
+        let marginal = [0.0, 0.25, 0.0, 0.75];
+        assert_eq!(frame_allocation(2.0, &short, &marginal), [1.0, 0.0, 1.0, 0.0]);
+        assert_eq!(frame_allocation(8.0, &short, &marginal), [2.0, 1.0, 2.0, 3.0]);
+        assert_eq!(frame_allocation(0.0, &[0.0; GROUPS], &[0.0; GROUPS]), [0.0; GROUPS]);
     }
 }

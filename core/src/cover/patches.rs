@@ -145,7 +145,7 @@ impl Cover {
     /// crowns the share of its built cover they hold; and the rest of its numbers as they are. With one share for every
     /// group, that share of each amount (all of it with 1, and slot `x` is emptied then).
     pub(super) fn part(&mut self, (ph, mm): (&Physics, &[f64; NP]), x: usize, q: usize, s: &[f64; GROUPS]) {
-        let (g, held) = self.groups(mm, x);
+        let (g, held) = self.groups(ph, mm, x);
         let even = s[..held].iter().all(|&f| f == s[0]);
         let by = self.shares_of(ph, mm, x, s);
         for (k, f) in by.iter().enumerate() {
@@ -159,11 +159,17 @@ impl Cover {
                 let n = self.plants[x][k] * s[0];
                 (self.plants[q][k], self.plants[x][k]) = (n, self.plants[x][k] - n);
             }
-            self.share[q] = self.share[x];
+            self.other_share[q] = self.other_share[x];
+            self.stem_share[q] = self.stem_share[x];
             self.spread[q] = self.spread[x];
         } else {
             let mut taken: [Group; GROUPS] = std::array::from_fn(|k| g[k].scaled(s[k]));
-            let mut left: [Group; GROUPS] = std::array::from_fn(|k| Group { n: g[k].n - taken[k].n, kg: g[k].kg - taken[k].kg, ..g[k] });
+            let mut left: [Group; GROUPS] = std::array::from_fn(|k| Group {
+                n: g[k].n - taken[k].n,
+                kg: g[k].kg - taken[k].kg,
+                stem: g[k].stem - taken[k].stem,
+                ..g[k]
+            });
             self.set_groups(q, &mut taken[..held]);
             self.set_groups(x, &mut left[..held]);
         }
@@ -331,7 +337,7 @@ pub(crate) fn open_event(
     by: impl Fn(&Cover) -> [[f64; GROUPS]; SLOTS],
 ) -> Option<(usize, Vec<usize>)> {
     let empty = |c: &Cover| c.root.iter().filter(|&&r| r == NO_ROOT).count();
-    while empty(c) < c.held_in(k).count() && super::seed::room(c, at.1, SLOTS, k).is_some() {}
+    while empty(c) < c.held_in(k).count() && super::seed::room(c, at.0, at.1, SLOTS, k).is_some() {}
     let free: Vec<usize> = (0..SLOTS).filter(|&x| c.root[x] == NO_ROOT).collect();
     let into = carve(c, at, (k, s, point), &by(c))?;
     Some((into, free.into_iter().filter(|&x| c.root[x] != NO_ROOT).collect()))
@@ -348,7 +354,7 @@ pub(crate) fn settle(c: &mut Cover, (ph, mm): (&Physics, &[f64; NP]), variety: u
 /// (`seed::room`); a cover left with one patch keeps its slots in its first `variety` (`Cover::slots`).
 pub(super) fn fold(c: &mut Cover, (ph, mm): (&Physics, &[f64; NP]), variety: usize) {
     for k in 0..c.patch_count() {
-        while c.held_in(k).count() > variety && super::seed::room(c, mm, SLOTS, k).is_some() {}
+        while c.held_in(k).count() > variety && super::seed::room(c, ph, mm, SLOTS, k).is_some() {}
     }
     if c.patch_count() == 1 {
         let past: Vec<usize> = (variety..SLOTS).filter(|&x| c.root[x] != NO_ROOT).collect();

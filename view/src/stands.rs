@@ -180,7 +180,9 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         true => edit::bound(ph, g.rupture, g.liquid, s.stem(ph, g.rho, k), s.mass[k] * s.walls[k]),
         false => f64::INFINITY,
     };
-    for (k, at) in (0..s.held).rev().zip((KIND_HEAD..KIND_ROW).step_by(GROUP_ROW)) {
+    let mut order: [usize; cover::GROUPS] = std::array::from_fn(|k| k);
+    order[..s.held].sort_by(|&a, &b| s.stem_mass(b).total_cmp(&s.stem_mass(a)).then(b.cmp(&a)));
+    for (&k, at) in order[..s.held].iter().zip((KIND_HEAD..KIND_ROW).step_by(GROUP_ROW)) {
         let q = group(k);
         let group: [(GroupWord, f64); GROUP_ROW] = [
             (GroupWord::perM2, q.per_m2),

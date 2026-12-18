@@ -66,9 +66,7 @@ fn open_gap(c: &mut Cover, at: (&Physics, &[f64; NP], f64), (variety, ground): (
         let top = canopy(c, at, ground, k);
         let mut by = [[s / c.patches[k].share; GROUPS]; SLOTS];
         for x in (0..SLOTS).filter(|&x| top[x]) {
-            if let Some(large) = c.held_groups(x).checked_sub(1) {
-                by[x][large] = 0.0;
-            }
+            by[x][c.sizes(at.0, at.1, x).large()] = 0.0;
         }
         by
     };

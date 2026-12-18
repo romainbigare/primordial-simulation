@@ -1232,13 +1232,13 @@ ground under standing liquid, by height from the terrain's samples and the level
 - **Ground below its line is taken by seedlings only**: those that join their stand below its line where their roots
   get the gas take ground at self-thinning density and the line falls to hold it (`soak::lowered`, `seed::lines`).
 
-**Plants by size** (`cover/groups.rs`). One pool of matter per slot; its plants in up to `GROUPS` size groups, each a
-real count (`Cover::plants`), share of built cover (`Cover::share`) and standard deviation of individual mass
-relative to the mean (`Cover::spread`). A group's target stem mass per kg of body matter is 10^`WALLS` ×
-m / (m + `wall_kg`) (`stand::walled`, Poorter and others 2012). Its target share of built cover is this ratio
-divided by one plus the ratio plus `leaf_per_matter`. If the slot holds fewer stems than this calls for, it scales
-each group's stem share by the same factor. If it holds more, it scales each group's share of other built cover by
-the same factor. Each group's share of that other cover sets its share of the slot's capture area.
+**Plants by size** (`cover/groups.rs`). A slot keeps one pool of matter and up to `GROUPS` size groups.
+Each group has a count (`Cover::plants`), a fraction of the stems (`Cover::stem_share`), a fraction of all other
+built tissue (`Cover::other_share`) and a standard deviation of individual mass relative to its mean
+(`Cover::spread`). The second fraction sets the group's share of capture area. The group's target stem mass
+per kg of body matter is 10^`WALLS` × m / (m + `wall_kg`) for a plant of mass m
+(`stand::walled`, Poorter and others 2012). This target guides new growth. Losing foliage leaves existing stems
+with the same plants.
 - Each `seed_kg` of established built cover starts one plant. A new cohort of equal seedlings starts with zero
   spread. A stand placed by mass (`seed::place`) starts with at most the count that fits at that mass
   (`stand::founded`). Kinds placed together (`seed::place_mixed`) each keep their dose and footing. Their mean plant
@@ -1256,13 +1256,15 @@ the same factor. Each group's share of that other cover sets its share of the sl
   f of the final mass, the lower cutoff relative to the mean changes from 1 − s to (1 − s)(1 − f + f b).
   This approximates differences within a group by the gain gradient of its crown. It changes neither the mass
   built nor its cost. Dividing a patch preserves each group's distribution.
-- Fuel made by the light reaction follows the group that made it. Reserves and the upkeep cost follow built mass.
-  The groups share what their slot builds in proportion to their positive fuel balances. Where leaves have been
-  shed, groups draw on their reserves to build them anew. Deaths by upkeep, wear, frost or drowning remove whole
-  plants of every group alike, with their share of fresh fuel and reserves. Bites and shedding take mass of every group alike.
+- Each group owns a share of the slot's stem tissue and a share of its other built cover. Fresh fuel follows the
+  group that made it, and reserves and upkeep follow built mass. Groups share mixed growth by their positive fuel
+  balances and give each group the stem fraction set by its size before growth. The non-stem shares guide leaf
+  loss and replacement. Growth from fuel spent on stems alone fills each group's deficit first,
+  then follows the contributing groups' marginal stem allocation. Reserve-only growth preserves relative spread.
+  Whole-plant deaths remove both tissues together with the same fraction of reserves and fresh fuel. Dividing or joining patches preserves their ownership.
 
 **Height and crown** (`stand::height`, `stand::stem`): stems make a stem of `stem_form` and `stem_solid`, as tall as
-`tall` × width^(2/3), the buckling limit (McMahon 1973). The last group sets the slot's height (`Cover::height`). The
+`tall` × width^(2/3), the buckling limit (McMahon 1973). The group with the most stem mass per plant sets the slot's height (`Cover::height`). The
 crown (`Cover::crown`) runs down from the top the depth its capture area fills at `crown_density` over the ground its
 plants hold, no lower than the ground. Conducting walls (`stand::sapwood`): the pipe model, `huber` × capture area of
 cross-section as tall as each group (`Cover::lift`; Shinozaki and others 1964), at most its walls.
@@ -1433,20 +1435,20 @@ point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to 
 - **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Where it holds
   enough, by what each would take; where short, by fine roots (Casper and Jackson 1997), none past its want.
 - **A kg** (`cover::built_shares`): matter, and walls at `leaf_per_matter` for its leaves plus 10^`WALLS` ×
-  `stand::walled` per kg of matter for its stems (by group, `Cover::walled_new`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
+  `stand::walled` per kg of matter for its stems (by group, `Cover::stem_growth_weights`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
 - **A fixer** (`FIX` on) makes the mineral its growth lacks by reaction 10, at most 10^`FIX` mol per kg living per s at
   the reaction's pace and its activity, paid in fuel.
-- **Stems alone** (`build::frame`, `frame_short`) grow from fuel above the full reserve. A plant with leaves
-  invests the non-seed fraction times its usual stem fraction in new walls, or fills its frame shortfall
-  (`Cover::walled_held`) if larger, within the available fuel and gas. This uses the usual reaction and building
-  cost. When additional foliage would pay, this uses what remains after mineral-limited growth. When the canopy
-  is full, it precedes seed production.
+- **Stems alone** (`build::frame`, `frame_deficit`) grow from fuel above the full reserve. The stand first
+  repairs deficits in proportion to the missing stem mass of each group. With leaves present, the non-seed
+  fraction of the remaining fuel supports additional stems according to each group's fuel contribution and
+  ordinary stem fraction. Above-reserve fuel and available gas limit both stages. When additional foliage
+  would pay, this uses what remains after mineral-limited growth. In a full canopy it precedes seed production.
 - **Exudation**: in season the fuel over its full reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
   2004), where the open world rots it.
 
 **Seeds.**
 - **Made** (`build::build`): the share `SEED` of normal growth. In a full canopy the fuel left after stem growth
-  goes to seed tissue. Soft tissue goes first with its leaf walls. Each seed carries fuel at its `STORE` gene,
+  goes to seed tissue. Seeds carry soft tissue with its leaf walls, up to the amount just built. Each seed carries fuel at its `STORE` gene,
   so a fuel shortage makes fewer seeds, and one generation's mutation applies
   (`life::kin::mutate`: noise × step × `mut_size`).
 - **Dispersal** (`life::lot`, `seed::send`): `seed::LOTS` lots, each from a point drawn evenly over its cell, moved by an

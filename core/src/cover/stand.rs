@@ -88,15 +88,16 @@ pub fn plant_ground(ph: &Physics, mass: f64) -> f64 {
 }
 
 impl Cover {
-    /// The share `dead` of the large plants of slot `x` (its last group) died of an event (upkeep unpaid, frost,
+    /// The share `dead` of the large plants of slot `x` (its tallest group) died of an event (upkeep unpaid, frost,
     /// drowning, flame): the ground their crowns held where their stand is closed (`plant_ground`) adds to its fallen
     /// crowns (`Cover::fell`), the opening a gap is made of (`gaps`). Plants worn out (`upkeep`) or crowded out
     /// (`thin`) open no ground: they are the stand's own turnover, and the crowns of the living fill the room they free
     /// (Yoda and others 1963).
     pub(super) fn fell(&mut self, ph: &Physics, mm: &[f64; NP], x: usize, dead: f64) {
-        let (g, held) = self.groups(mm, x);
-        if let Some(l) = held.checked_sub(1).map(|l| g[l]) {
-            self.fell[x] += l.n * dead * plant_ground(ph, l.plant());
+        let sizes = self.sizes(ph, mm, x);
+        if sizes.held > 0 {
+            let k = sizes.large();
+            self.fell[x] += sizes.count[k] * dead * plant_ground(ph, sizes.mass[k]);
         }
     }
 }
@@ -167,7 +168,7 @@ pub(super) fn merge_alike(c: &mut Cover, mm: &[f64; NP], (ph, n): (&Physics, usi
                 continue;
             }
             let (big, small) = if c.built(mm, z) > c.built(mm, a) { (z, a) } else { (a, z) };
-            join(c, mm, big, small);
+            join(c, ph, mm, big, small);
         }
     }
 }
@@ -178,7 +179,7 @@ pub(super) fn merge_alike(c: &mut Cover, mm: &[f64; NP], (ph, n): (&Physics, usi
 /// liquid burnt and its share in the strips the mean by built cover, its line the lower of the two (the ground of both; the one set where the other
 /// is not, `UNSET`), its starting kind the
 /// heavier's; `small` is empty after.
-pub(super) fn join(c: &mut Cover, mm: &[f64; NP], big: usize, small: usize) {
+pub(super) fn join(c: &mut Cover, ph: &Physics, mm: &[f64; NP], big: usize, small: usize) {
     let (wb, ws) = (c.built(mm, big), c.built(mm, small));
     let leaves = ((c.in_leaf[big], c.full_leaf_mass(mm, big)), (c.in_leaf[small], c.full_leaf_mass(mm, small)));
     let f = (ws / (wb + ws).max(1e-300)) as f32;
@@ -191,7 +192,7 @@ pub(super) fn join(c: &mut Cover, mm: &[f64; NP], big: usize, small: usize) {
     c.strip[big] += f * (c.strip[small] - c.strip[big]);
     let lines = (c.line[big], c.line[small]);
     c.line[big] = if lines.0 < 0.0 || lines.1 < 0.0 { lines.0.max(lines.1) } else { lines.0.min(lines.1) };
-    c.join_groups(mm, big, small);
+    c.join_groups(ph, mm, big, small);
     c.fell[big] += c.fell[small];
     (0..NP).for_each(|q| c.mol[big][q] += ms[q]);
     c.clear(small);

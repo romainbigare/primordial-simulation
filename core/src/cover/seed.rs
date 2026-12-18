@@ -136,7 +136,8 @@ fn place_at_density(w: &mut World, (i, k): (usize, usize), genes: [f32; NG], roo
         let built = built_kg(parts.1, &s.mol);
         let n = density.map_or_else(|| super::stand::founded(ph, built, area), |_| built / mass);
         let valid = n > 0.0 && n.is_finite() && s.heat.is_finite() && s.mol.iter().all(|m| *m >= 0.0 && m.is_finite());
-        valid.then(|| (s, vec![Group::founding(n, built, ph.seed_kg)]))
+        let group = Group { stem: super::cell::stem_kg(ph, parts.1, &s.mol), ..Group::founding(n, built, ph.seed_kg) };
+        valid.then(|| (s, vec![group]))
     })
 }
 
@@ -203,10 +204,11 @@ fn put(
 /// built cover, kg, as the laws order and fuse them (`Cover::set_groups`): a stand of several sizes set by hand, as the
 /// test card sets one. Its amounts stay. False where the cell holds no slot of that kind.
 pub fn set_plants(w: &mut World, i: usize, root: u32, groups: &[(f64, f64)]) -> bool {
+    let Some(parts) = Parts::of(&w.chem) else { return false };
     let c = &mut w.life.cells[i].cover;
     let Some(x) = c.held().find(|&x| c.root[x] == root) else { return false };
     let mut g: Vec<Group> = groups.iter().map(|&(n, kg)| Group::new(n, kg)).collect();
-    c.set_groups(x, &mut g);
+    c.set_group_masses(&w.cfg.phys, &parts.mm(&w.chem), x, &mut g);
     true
 }
 

@@ -66,22 +66,26 @@ fn crown_burns(
     let [lit, under] = [r.flame, r.scorch].map(|h| f * crate::contract::reached((0.0, h), 0.0, (base, top)));
     let (built, soft, leaf_walls) = (c.built(&mm, x), c.mol[x], c.leaf_walls(ph, &mm, x));
     let ([tops, whole], died, tall) = c.die_under(ph, (&mm, rho), x, (f, r.scorch));
-    // What stood above their base burns: its soft tissue as the slot holds it (`cover::soft_in`), and its walls.
-    let mut above = soft_in(&mm, &c.mol[x], tops[0]);
-    above[WALL] = (tops[1] / mm[WALL]).min(c.mol[x][WALL]);
-    for q in (0..NP).filter(|&q| q != FUEL) {
-        let mol = above[q].min(c.mol[x][q]);
-        flows[LIVING] += burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[q], mol) * mm[q];
+    // Tissue killed above the surviving base burns as far as the air allows. The rest falls.
+    let mut above = soft_in(&mm, &soft, tops[0]);
+    above[WALL] = (tops[1] / mm[WALL]).min(soft[WALL]);
+    for (q, left) in above.iter_mut().enumerate().filter(|(q, _)| *q != FUEL) {
+        let burnt = burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[q], *left);
+        *left -= burnt;
+        flows[LIVING] += burnt * mm[q];
     }
-    let mut dead = soft_in(&mm, &c.mol[x], whole[0]);
-    dead[FUEL] = c.mol[x][FUEL].max(0.0) * (whole[0] + whole[1]) / built.max(f64::MIN_POSITIVE);
+    let mut dead = soft_in(&mm, &soft, whole[0]);
+    let dead_leaf_walls = leaf_walls * dead[MATTER] / soft[MATTER].max(f64::MIN_POSITIVE);
+    let dead_built = whole[0] + whole[1] + dead_leaf_walls * mm[WALL];
+    dead[FUEL] = soft[FUEL].max(0.0) * dead_built / built.max(f64::MIN_POSITIVE);
     // Of the soft tissue of the plants that die whole, what stands in the flame burns.
     let in_flame = if f > 0.0 { lit / f } else { 0.0 };
     for q in SOFT {
         let burnt = burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[q], dead[q] * in_flame);
-        dead[q] -= burnt;
+        dead[q] += above[q] - burnt;
         flows[LIVING] += burnt * mm[q];
     }
+    dead[WALL] += above[WALL];
     let standing = (whole[1] / mm[WALL]).min(c.mol[x][WALL]);
     c.mol[x][WALL] -= standing;
     let mut walls = [0.0; NP];
@@ -106,9 +110,10 @@ fn crown_burns(
     // the matter that died go to the remains.
     if soft[MATTER] > 0.0 {
         let burnt = ((soft[MATTER] - c.mol[x][MATTER]) / soft[MATTER]).clamp(0.0, 1.0);
-        let mol = (leaf_walls * burnt).min(c.mol[x][WALL].max(0.0));
-        flows[LIVING] += burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[WALL], mol) * mm[WALL];
-        dead[WALL] += leaf_walls * (dead[MATTER] / soft[MATTER]).clamp(0.0, 1.0);
+        let mol = (leaf_walls * burnt).min((c.mol[x][WALL] - dead[WALL]).max(0.0));
+        let walls_burnt = burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[WALL], mol);
+        flows[LIVING] += walls_burnt * mm[WALL];
+        dead[WALL] += leaf_walls * (burnt + dead[MATTER] / soft[MATTER]).clamp(0.0, 1.0) - walls_burnt;
     }
     // (Shares of the slot taken one after another may pass what it holds by rounding: no more than it holds dies.)
     for (q, &d) in dead.iter().enumerate() {

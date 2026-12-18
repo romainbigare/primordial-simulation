@@ -4,6 +4,8 @@ use crate::cover::{dec, leaf_per_matter, BURN_CURB, LEAF, LMA, SPLIT_CURB, WALLS
 const GROUP_KG: [f64; 2] = [90.0, 10.0];
 const BUILT: f64 = GROUP_KG[0] + GROUP_KG[1];
 const MM: [f64; NP] = [1.0, 2.0, 3.0, 4.0, 5.0];
+/// Density of stem material, kg/m³.
+const STEM_DENSITY: f64 = 500.0;
 
 fn with_stems(ph: &Physics, stems: f64) -> Cover {
     let mut c = Cover::default();
@@ -11,13 +13,13 @@ fn with_stems(ph: &Physics, stems: f64) -> Cover {
     c.genes[0][LEAF] = 0.5;
     c.genes[0][LMA] = -0.5;
     c.genes[0][WALLS] = 1.0;
-    c.set_groups(0, &mut [Group::new(90_000.0, GROUP_KG[0]), Group::new(1.0, GROUP_KG[1])]);
     let tissue = BUILT - stems;
     c.mol[0][MATTER] = tissue * (1.0 - ph.leaf_walls) / MM[MATTER];
     c.mol[0][WALL] = (stems + tissue * ph.leaf_walls) / MM[WALL];
     c.mol[0][FUEL] = 10.0;
     c.mol[0][SPLIT_CURB] = 0.001 * tissue;
     c.mol[0][BURN_CURB] = 0.002 * tissue;
+    c.set_group_masses(ph, &MM, 0, &mut [Group::new(90_000.0, GROUP_KG[0]), Group::new(1.0, GROUP_KG[1])]);
     c
 }
 
@@ -84,4 +86,40 @@ fn dividing_a_slot_with_stems_keeps_each_parts_mass() {
     for (q, &removed) in removed.iter().enumerate() {
         close(cover.mol[0][q] + removed, original.mol[0][q]);
     }
+}
+
+#[test]
+fn loss_and_return_of_leaves_preserves_group_stems() {
+    let ph = Physics::default();
+    let mut cover = with_stems(&ph, 40.0);
+    let stock = cover.mol[0];
+    let (groups, held) = cover.groups(&ph, &MM, 0);
+    let lost = 0.5;
+    cover.mol[0][WALL] -= cover.leaf_walls(&ph, &MM, 0) * lost;
+    cover.mol[0][MATTER] *= 1.0 - lost;
+    cover.in_leaf[0] = 0.0;
+    let (bare, _) = cover.groups(&ph, &MM, 0);
+    for (full, bare) in groups[..held].iter().zip(&bare) {
+        close(bare.stem, full.stem);
+        close(bare.kg - bare.stem, (full.kg - full.stem) * (1.0 - lost));
+        close(bare.n, full.n);
+    }
+    cover.mol[0] = stock;
+    cover.in_leaf[0] = 1.0;
+    let (restored, _) = cover.groups(&ph, &MM, 0);
+    for (full, restored) in groups[..held].iter().zip(&restored) {
+        close(restored.stem, full.stem);
+        close(restored.kg, full.kg);
+    }
+}
+
+#[test]
+fn the_tallest_group_has_the_most_stem_mass_per_plant() {
+    let ph = Physics::default();
+    let mut cover = with_stems(&ph, 40.0);
+    cover.set_groups(0, &mut [Group { stem: 3.0, ..Group::new(1.0, 4.0) }, Group::new(1.0, 6.0)]);
+    let sizes = cover.sizes(&ph, &MM, 0);
+    assert!(sizes.mass[0] < sizes.mass[1]);
+    assert_eq!(sizes.large(), 0);
+    assert_eq!(cover.height(&ph, &MM, STEM_DENSITY, 0), sizes.height(&ph, STEM_DENSITY, 0));
 }

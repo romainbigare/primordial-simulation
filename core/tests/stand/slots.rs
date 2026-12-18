@@ -34,10 +34,11 @@ fn cut(w: &World, c: &mut Cover, k: usize) {
     (c.mol[x], c.plants[x]) = (c.mol[x].map(|m| m / k as f64), c.plants[x].map(|n| n / k as f64));
     for _ in 1..k {
         let e = (0..cover::SLOTS).find(|&y| c.root[y] == NO_ROOT).expect("room");
-        (c.mol[e], c.plants[e], c.share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e], c.in_leaf[e]) =
-            (c.mol[x], c.plants[x], c.share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x], c.in_leaf[x]);
+        (c.mol[e], c.plants[e], c.other_share[e], c.genes[e], c.root[e], c.full[e], c.net[e], c.rooted[e], c.need[e], c.in_leaf[e]) =
+            (c.mol[x], c.plants[x], c.other_share[x], c.genes[x], c.root[x], c.full[x], c.net[x], c.rooted[x], c.need[x], c.in_leaf[x]);
         (c.line[e], c.stands[e], c.airless[e], c.drained[e], c.strip[e]) = (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]);
         c.spread[e] = c.spread[x];
+        c.stem_share[e] = c.stem_share[x];
     }
 }
 
@@ -216,12 +217,16 @@ fn a_slot_keeps_its_groups_whole() {
         for c in (0..w.mesh.cells().n()).map(|j| w.life.cover(j)) {
             for x in c.held() {
                 let s = c.sizes(&w.cfg.phys, &mm, x);
-                let share: f64 = c.share[x].iter().sum();
+                let other: f64 = c.other_share[x].iter().sum();
+                let stems: f64 = c.stem_share[x].iter().sum();
                 most = most.max(s.held);
                 assert!(s.held > 0 && c.plants[x][s.held..].iter().all(|&n| n == 0.0), "{:?}", c.plants[x]);
                 assert!(s.mass[..s.held].windows(2).all(|m| m[0] <= m[1]), "the groups are out of order: {s:?}");
-                assert!((share - 1.0).abs() < 1e-12, "the shares sum to {share}: {:?}", c.share[x]);
+                assert!((other - 1.0).abs() < 1e-12, "non-stem shares sum to {other}");
+                assert!((stems - 1.0).abs() < 1e-12, "stem shares sum to {stems}");
                 let mut shed = c.clone();
+                let leaf_walls = shed.leaf_walls(&w.cfg.phys, &mm, x);
+                shed.mol[x][cover::WALL] -= leaf_walls * (1.0 - SHED);
                 shed.mol[x][cover::MATTER] *= SHED;
                 for (c, what) in [(c, "as it is"), (&shed, "shed")] {
                     let ((held, most), walls) = (group_walls(c, &mm, &w.cfg.phys, x), c.walls(&w.cfg.phys, &mm, x));

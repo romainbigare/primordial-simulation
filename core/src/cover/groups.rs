@@ -1,5 +1,5 @@
 //! The plants of a slot by size (laws.md 3): a slot keeps one pool of matter, its genes and its starting kind, and its
-//! plants in up to `GROUPS` size groups, each a real count, a share of built cover, and a spread of plant masses.
+//! plants in up to `GROUPS` size groups, each a real count, ownership of built tissue, and a spread of plant masses.
 //! Seeds that take hold form their own group. When there are more than `GROUPS` groups, the two smaller groups
 //! closest in size fuse (Moorcroft, Hurtt and Pacala 2001). The shares hold nothing: the books are the slot's.
 
@@ -12,7 +12,7 @@ mod tests;
 
 pub use cohort::Group;
 
-/// The plants of a slot by group as the laws read them (`Cover::sizes`): its held groups, the smallest plants first;
+/// The plants of a slot by group as the laws read them (`Cover::sizes`): its held groups;
 /// of each its plants (a real count), its plant's mass, kg, the share of that mass its walls make, and the group's share
 /// of the slot's capture area.
 #[derive(Clone, Copy, Debug, Default)]
@@ -25,9 +25,13 @@ pub struct Sizes {
 }
 
 impl Sizes {
-    /// The group of its large plants: its last held one (0 when none is held).
+    /// The group that reaches highest, by its stem mass per plant (0 when empty).
     pub fn large(&self) -> usize {
-        self.held.saturating_sub(1)
+        (0..self.held).max_by(|&a, &b| self.stem_mass(a).total_cmp(&self.stem_mass(b))).unwrap_or(0)
+    }
+    /// The stem mass of one plant of group `g`, kg.
+    pub fn stem_mass(&self, g: usize) -> f64 {
+        self.mass[g] * self.walls[g]
     }
     /// The height of a plant of group `g`, m (`stand::height`), its walls of density `rho` kg/m³.
     pub fn height(&self, ph: &Physics, rho: f64, g: usize) -> f64 {
@@ -56,56 +60,32 @@ impl Cover {
         if s[..held].iter().all(|&f| f == s[0]) {
             return [s[0]; NP];
         }
-        let z = self.sizes(ph, mm, x);
-        let share = |part: &dyn Fn(usize) -> f64| {
-            let all: f64 = (0..held).map(|g| z.count[g] * z.mass[g] * part(g)).sum();
-            let selected: f64 = (0..held).map(|g| s[g] * z.count[g] * z.mass[g] * part(g)).sum();
-            (selected / all.max(1e-300)).min(1.0)
-        };
-        let (fuel, soft, stems) = (share(&|_| 1.0), share(&|g| 1.0 - z.walls[g]), share(&|g| z.walls[g]));
+        let (built, stem) = (self.built(mm, x), self.walls(ph, mm, x));
+        let paired = |pool: &[f64; GROUPS]| s[..held].iter().zip(pool).map(|(selected, owned)| selected * owned).sum::<f64>();
+        let (soft, stems) = (paired(&self.other_share[x]), paired(&self.stem_share[x]));
+        let fuel = (stems * stem + soft * (built - stem)) / built.max(1e-300);
         let all = self.mol[x][WALL];
         let leaf = self.leaf_walls(ph, mm, x);
         let walls = (stems * (all - leaf) + soft * leaf) / all.max(1e-300);
         std::array::from_fn(|q| match q {
-            FUEL => fuel,
+            FUEL => fuel.clamp(0.0, 1.0),
             WALL => walls.clamp(0.0, 1.0),
-            _ => soft,
+            _ => soft.clamp(0.0, 1.0),
         })
     }
-    /// The plants of slot `x` by group (`Sizes`). The `WALLS` gene and each group's mass set its target stem share.
-    /// Groups share a shortfall in proportion to their target stems, or a surplus in proportion to their other built
-    /// cover. The share of this other cover each group holds is its share of the slot's capture area.
+
+    /// The plants of slot `x` by group, with height and leaves from their own tissue.
     pub fn sizes(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> Sizes {
-        let (built, walls) = (self.built(mm, x), self.walls(ph, mm, x));
-        let mut s = Sizes { held: self.held_groups(x), ..Sizes::default() };
-        if s.held == 0 {
-            return s;
+        let (groups, held) = self.groups(ph, mm, x);
+        let has_other = self.mol[x][MATTER] > 0.0;
+        let mut sizes = Sizes { held, ..Sizes::default() };
+        for (k, group) in groups[..held].iter().enumerate() {
+            sizes.count[k] = group.n;
+            sizes.mass[k] = group.plant();
+            sizes.walls[k] = group.stem / group.kg.max(1e-300);
+            sizes.leaf[k] = if has_other { self.other_share[x][k] } else { 0.0 };
         }
-        let kg = self.share[x].map(|f| f * built);
-        (0..s.held).for_each(|g| (s.count[g], s.mass[g]) = (self.plants[x][g], kg[g] / self.plants[x][g]));
-        // (One group holds all: its walls are the slot's.)
-        if s.held == 1 {
-            (s.walls[0], s.leaf[0]) = (walls / built.max(1e-300), 1.0);
-            return s;
-        }
-        let stem_per_other = super::dec(self.genes[x][super::WALLS]) / (1.0 + super::leaf_per_matter(ph));
-        let mut target = 0.0;
-        for (g, &kg) in kg[..s.held].iter().enumerate() {
-            let ratio = stem_per_other * stand::walled(ph, s.mass[g]);
-            s.walls[g] = ratio / (1.0 + ratio);
-            target += kg * s.walls[g];
-        }
-        let short = walls <= target;
-        let scale = if short { walls / target.max(1e-300) } else { (built - walls) / (built - target).max(1e-300) };
-        let mut living = 0.0;
-        for (g, &kg) in kg[..s.held].iter().enumerate() {
-            let stem = s.walls[g];
-            s.walls[g] = if short { stem * scale } else { 1.0 - (1.0 - stem) * scale };
-            s.leaf[g] = kg * (1.0 - s.walls[g]);
-            living += s.leaf[g];
-        }
-        s.leaf[..s.held].iter_mut().for_each(|part| *part /= living.max(1e-300));
-        s
+        sizes
     }
     /// The height of the large plants of slot `x` (`Sizes::large`), m: the top of its crown, its walls of density
     /// `rho` kg/m³.
@@ -122,72 +102,113 @@ impl Cover {
     pub fn lift(&self, ph: &Physics, mm: &[f64; NP], rho: f64, x: usize) -> f64 {
         self.sizes(ph, mm, x).lift(ph, rho)
     }
-    /// The share of the walls its `WALLS` gene sets that the plants of slot `x` hold: each group's (`stand::walled` of
-    /// its plant) by its share of the built cover.
-    pub(super) fn walled_held(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> f64 {
-        let s = self.sizes(ph, mm, x);
-        (0..s.held).map(|g| self.share[x][g] * stand::walled(ph, s.mass[g])).sum()
-    }
-    /// The share of the walls its `WALLS` gene sets that what slot `x` builds holds: each group's (`stand::walled` of its
-    /// plant) by its share `growth` of what the slot builds (`grow::grow`).
-    pub(super) fn walled_new(&self, ph: &Physics, mm: &[f64; NP], x: usize, growth: &[f64; GROUPS]) -> f64 {
-        let s = self.sizes(ph, mm, x);
-        (0..s.held).map(|g| growth[g] * stand::walled(ph, s.mass[g])).sum()
+    /// Each group's contribution to the stem target per kg of new body matter, using its size before growth.
+    pub(super) fn stem_growth_weights(&self, ph: &Physics, mm: &[f64; NP], x: usize, growth: &[f64; GROUPS], wall: f64) -> [f64; GROUPS] {
+        let sizes = self.sizes(ph, mm, x);
+        std::array::from_fn(|g| wall * growth[g] * stand::walled(ph, sizes.mass[g]))
     }
     /// Its held groups of slot `x`: those that hold plants, the first ones.
     pub(super) fn held_groups(&self, x: usize) -> usize {
         self.plants[x].iter().take_while(|&&n| n > 0.0).count()
     }
     /// The groups of slot `x` as the bookkeeping moves them (`Group`), and how many are held.
-    pub(super) fn groups(&self, mm: &[f64; NP], x: usize) -> ([Group; GROUPS], usize) {
-        let (built, mut g) = (self.built(mm, x), [Group::default(); GROUPS]);
+    pub(super) fn groups(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> ([Group; GROUPS], usize) {
+        let (stem, mut groups) = (self.walls(ph, mm, x), [Group::default(); GROUPS]);
+        let other = (self.built(mm, x) - stem).max(0.0);
         let held = self.held_groups(x);
-        (0..held).for_each(|k| g[k] = Group { n: self.plants[x][k], kg: self.share[x][k] * built, spread: self.spread[x][k] });
-        (g, held)
+        for (k, group) in groups[..held].iter_mut().enumerate() {
+            let owned_stem = self.stem_share[x][k] * stem;
+            *group = Group {
+                n: self.plants[x][k],
+                kg: self.other_share[x][k] * other + owned_stem,
+                stem: owned_stem,
+                spread: self.spread[x][k],
+            };
+        }
+        (groups, held)
     }
-    /// The plants of slot `x` become `groups` (`fit`): their counts, and their shares by their built cover (by their
-    /// counts where they hold none: plants of no mass are alike).
-    pub(super) fn set_groups(&mut self, x: usize, groups: &mut [Group]) {
-        let held = fit(groups);
-        let all: f64 = groups[..held].iter().map(|g| g.kg).sum();
-        let by = |g: &Group| if all > 0.0 { g.kg / all } else { g.n / groups[..held].iter().map(|g| g.n).sum::<f64>() };
-        (self.plants[x], self.share[x], self.spread[x]) = ([0.0; GROUPS], [0.0; GROUPS], [0.0; GROUPS]);
-        for (k, g) in groups[..held].iter().enumerate() {
-            (self.plants[x][k], self.share[x][k], self.spread[x][k]) = (g.n, by(g), g.spread);
+
+    /// The cohorts' fractions of the slot's built mass before it grows.
+    pub(super) fn group_mass_shares(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> [f64; GROUPS] {
+        let (groups, held) = self.groups(ph, mm, x);
+        let sum: f64 = groups[..held].iter().map(|g| g.kg).sum();
+        if sum > 0.0 {
+            groups.map(|g| g.kg / sum)
+        } else {
+            self.other_share[x]
         }
     }
-    /// Slot `x` is founded by `n` plants: one group, all its built cover.
-    pub(super) fn found(&mut self, x: usize, n: f64) {
-        (self.plants[x], self.share[x], self.spread[x]) = ([0.0; GROUPS], [0.0; GROUPS], [0.0; GROUPS]);
-        (self.plants[x][0], self.share[x][0]) = (n, 1.0);
+
+    /// Keep each group's share of each tissue pool across sorting and mergers.
+    pub(super) fn set_groups(&mut self, x: usize, groups: &mut [Group]) {
+        let held = fit(groups);
+        let groups = &groups[..held];
+        let stem: f64 = groups.iter().map(|g| g.stem).sum();
+        let other: f64 = groups.iter().map(|g| g.kg - g.stem).sum();
+        let count: f64 = groups.iter().map(|g| g.n).sum();
+        self.plants[x] = [0.0; GROUPS];
+        self.other_share[x] = [0.0; GROUPS];
+        self.stem_share[x] = [0.0; GROUPS];
+        self.spread[x] = [0.0; GROUPS];
+        for (k, g) in groups.iter().enumerate() {
+            self.plants[x][k] = g.n;
+            self.spread[x][k] = g.spread;
+            self.other_share[x][k] = if other > 0.0 { (g.kg - g.stem) / other } else { g.n / count };
+            self.stem_share[x][k] = if stem > 0.0 { g.stem / stem } else { g.n / count };
+        }
     }
+    /// Initialize ownership for an edited stand whose groups specify built mass only.
+    pub(super) fn set_group_masses(&mut self, ph: &Physics, mm: &[f64; NP], x: usize, groups: &mut [Group]) {
+        let stem = self.walls(ph, mm, x);
+        let built = self.built(mm, x);
+        let entered: f64 = groups.iter().filter(|g| g.n > 0.0).map(|g| g.kg).sum();
+        if entered > 0.0 {
+            let per_other = super::dec(self.genes[x][super::WALLS]) / (1.0 + super::leaf_per_matter(ph));
+            let target = |g: &Group| {
+                let r = per_other * stand::walled(ph, g.plant());
+                g.kg * r / (1.0 + r)
+            };
+            groups.iter_mut().for_each(|g| g.kg *= built / entered);
+            let want: f64 = groups.iter().filter(|g| g.n > 0.0).map(target).sum();
+            for g in groups.iter_mut().filter(|g| g.n > 0.0) {
+                let need = target(g);
+                g.stem = if stem <= want {
+                    need * (stem / want.max(1e-300))
+                } else {
+                    g.kg - (g.kg - need) * ((built - stem) / (built - want).max(1e-300))
+                };
+            }
+        }
+        self.set_groups(x, groups);
+    }
+
     /// Slot `x` empties: no amounts, genes of no kind, no plants, in the first patch.
     pub(super) fn clear(&mut self, x: usize) {
         (self.mol[x], self.root[x], self.full[x], self.net[x], self.rooted[x], self.need[x]) = ([0.0; NP], NO_ROOT, false, 0.0, 0.0, 0.0);
         self.in_leaf[x] = 1.0;
         (self.line[x], self.stands[x], self.airless[x], self.drained[x], self.strip[x]) = (0.0, 0.0, 0.0, 0.0, 0.0);
-        (self.plants[x], self.share[x], self.spread[x]) = ([0.0; GROUPS], [0.0; GROUPS], [0.0; GROUPS]);
+        self.set_groups(x, &mut []);
         (self.patch[x], self.fell[x]) = (0, 0.0);
     }
     /// `n` plants of `kg` of built cover take hold in slot `x` (seeds of its kind, before their amounts join it): a
     /// group of their own, fused with similar plants when it needs room (`fit`).
-    pub(super) fn recruit(&mut self, mm: &[f64; NP], x: usize, (n, kg): (f64, f64)) {
-        let (g, held) = self.groups(mm, x);
+    pub(super) fn recruit(&mut self, ph: &Physics, mm: &[f64; NP], x: usize, group: Group) {
+        let (g, held) = self.groups(ph, mm, x);
         let mut all = [Group::default(); GROUPS + 1];
         all[..held].copy_from_slice(&g[..held]);
-        all[held] = Group::new(n, kg);
+        all[held] = group;
         self.set_groups(x, &mut all[..held + 1]);
     }
     /// The plants of a grown stand, `groups` times `f`, take hold in slot `x` (before their amounts join it): its groups
     /// and theirs together, as the laws order and fuse them (`set_groups`).
-    pub(super) fn take_in(&mut self, mm: &[f64; NP], x: usize, groups: &[Group], f: f64) {
-        let (g, held) = self.groups(mm, x);
+    pub(super) fn take_in(&mut self, ph: &Physics, mm: &[f64; NP], x: usize, groups: &[Group], f: f64) {
+        let (g, held) = self.groups(ph, mm, x);
         let mut all: Vec<Group> = g[..held].iter().copied().chain(groups.iter().map(|g| g.scaled(f))).collect();
         self.set_groups(x, &mut all);
     }
     /// Slot `small` joins slot `big` (`stand::join`, before their amounts join): their groups together.
-    pub(super) fn join_groups(&mut self, mm: &[f64; NP], big: usize, small: usize) {
-        let ((a, na), (b, nb)) = (self.groups(mm, big), self.groups(mm, small));
+    pub(super) fn join_groups(&mut self, ph: &Physics, mm: &[f64; NP], big: usize, small: usize) {
+        let ((a, na), (b, nb)) = (self.groups(ph, mm, big), self.groups(ph, mm, small));
         let mut all = [Group::default(); 2 * GROUPS];
         all[..na].copy_from_slice(&a[..na]);
         all[na..na + nb].copy_from_slice(&b[..nb]);
@@ -216,15 +237,16 @@ impl Cover {
     /// mean by their walls; 0: none). The caller takes those amounts from the slot.
     pub fn die_by(&mut self, ph: &Physics, (mm, rho): (&[f64; NP], f64), x: usize, shares: &[f64; GROUPS]) -> ([[f64; 2]; 2], f64, f64) {
         let s = self.sizes(ph, mm, x);
-        let (mut g, held) = self.groups(mm, x);
+        let (mut g, held) = self.groups(ph, mm, x);
         let (mut kg, mut died, mut tall) = ([[0.0; 2]; 2], 0.0, 0.0);
+        let large = s.large();
         // (What is not stem is body matter and the walls of its leaves, a kg of matter holding `per_matter` kg of them.)
         let per_matter =
             if self.mol[x][MATTER] > 0.0 { self.leaf_walls(ph, mm, x) * mm[WALL] / (self.mol[x][MATTER] * mm[MATTER]) } else { 0.0 };
         for k in (0..held).filter(|&k| shares[k] > 0.0) {
             let f = shares[k];
             let sprouts = s.height(ph, rho, k) <= ph.surface_m;
-            if !sprouts && k + 1 == held {
+            if !sprouts && k == large {
                 self.fell(ph, mm, x, f);
             }
             let dead = g[k].kg * f * if sprouts { 1.0 - ph.base_share } else { 1.0 };
@@ -233,6 +255,7 @@ impl Cover {
             if !sprouts {
                 tall += dead * s.walls[k] * s.height(ph, rho, k);
             }
+            g[k].stem -= dead * s.walls[k];
             let gone = if sprouts { 0.0 } else { g[k].n * f };
             (g[k].n, g[k].kg, died) = (g[k].n - gone, g[k].kg - dead, died + gone);
         }
@@ -240,27 +263,6 @@ impl Cover {
             self.set_groups(x, &mut g[..held]);
         }
         (kg, died, if kg[1][1] > 0.0 { tall / kg[1][1] } else { 0.0 })
-    }
-    /// Slot `x`, whose built cover went from `made` to `now` kg in its growth, shares what it built over its groups by
-    /// `growth` (`grow::grow`). Within each group take the lowest plant's gain per kg to be the mean
-    /// gain per kg times the ratio of light at the crown base to mean light. For a relative spread s, the lower cutoff
-    /// is 1 − s times the mean. A share f of new tissue therefore raises s by (1 − s) f (1 − base). Equal light
-    /// gives proportional growth. Without growth the cutoff cannot fall through this process.
-    pub(super) fn grew(&mut self, x: usize, (made, now): (f64, f64), (growth, base): (&[f64; GROUPS], &[f64; GROUPS])) {
-        let held = self.held_groups(x);
-        let gain = (now - made).max(0.0);
-        if gain == 0.0 {
-            return;
-        }
-        let mut g = [Group::default(); GROUPS];
-        for k in 0..held {
-            let added = growth[k] * gain;
-            let kg = self.share[x][k] * made + added;
-            let s = self.spread[x][k];
-            let spread = s + (1.0 - s) * (added / kg.max(f64::MIN_POSITIVE)) * (1.0 - base[k]);
-            g[k] = Group { n: self.plants[x][k], kg, spread };
-        }
-        self.set_groups(x, &mut g[..held]);
     }
 }
 

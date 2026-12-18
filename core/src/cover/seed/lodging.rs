@@ -81,8 +81,13 @@ fn lodge_at(
             (0..NP).for_each(|q| left[q] -= part[q]);
             let own = c.full_leaf_mass(mm, x);
             match stand {
-                Some(g) => c.take_in(mm, x, g, f),
-                None => c.recruit(mm, x, (plants * f, built_kg(mm, &part))),
+                Some(g) => c.take_in(ph, mm, x, g, f),
+                None => c.recruit(
+                    ph,
+                    mm,
+                    x,
+                    Group { stem: crate::cover::cell::stem_kg(ph, mm, &part), ..Group::new(plants * f, built_kg(mm, &part)) },
+                ),
             }
             recruits[x] += plants * f;
             let new = (kg * f / (kg * f + c.built(mm, x)).max(1e-300)) as f32;
@@ -103,7 +108,7 @@ fn lodge_at(
     let empty = kin::empty(&c.root[..n]).filter(|_| !full);
     let (x, out, joined) = match (empty, arrival) {
         (Some(x), _) => (x, None, 0),
-        (None, Arrival::Established) => match admit_room(c, mm, n, (k, full), (&s.genes, kg)) {
+        (None, Arrival::Established) => match admit_room(c, ph, mm, n, (k, full), (&s.genes, kg)) {
             Some((big, small)) => (small, None, 1 << big),
             None => return (Landed::Refused, 0),
         },
@@ -113,7 +118,7 @@ fn lodge_at(
                 .min_by(|&a, &b| c.net[a].total_cmp(&c.net[b]).then(c.built(mm, a).total_cmp(&c.built(mm, b))));
             if let Some(x) = poorest {
                 (x, Some(c.mol[x]), 0)
-            } else if let Some(x) = room(c, mm, n, k) {
+            } else if let Some(x) = room(c, ph, mm, n, k) {
                 (x, None, 0)
             } else {
                 return (Landed::Refused, 0);
@@ -127,7 +132,7 @@ fn lodge_at(
     (c.line[x], c.stands[x], c.airless[x], c.drained[x], c.strip[x]) = (crate::cover::UNSET, share as f32, 0.0, 0.0, strip as f32);
     match stand {
         Some(g) => c.set_groups(x, &mut g.to_vec()),
-        None => c.found(x, plants),
+        None => c.set_groups(x, &mut [Group { stem: crate::cover::cell::stem_kg(ph, mm, &s.mol), ..Group::new(plants, kg) }]),
     }
     c.e += s.heat;
     (out.map_or(Landed::In, Landed::Out), joined | (1 << x))
@@ -136,7 +141,14 @@ fn lodge_at(
 /// When the patch or cell is full, compare the arrival with its patch's residents and compare resident pairs that
 /// can free a slot. Only two residents of the same patch can join, so at most `SLOTS * (SLOTS - 1) / 2` pairs are
 /// compared. Keep the residents on an exact tie with the arrival. Equal resident costs keep slot order.
-fn admit_room(c: &mut Cover, mm: &[f64; NP], n: usize, (patch, full): (usize, bool), arrival: (&[f32; NG], f64)) -> Option<(usize, usize)> {
+fn admit_room(
+    c: &mut Cover,
+    ph: &crate::Physics,
+    mm: &[f64; NP],
+    n: usize,
+    (patch, full): (usize, bool),
+    arrival: (&[f32; NG], f64),
+) -> Option<(usize, usize)> {
     let built: [f64; SLOTS] = std::array::from_fn(|x| c.built(mm, x));
     let resident = |x: usize| (&c.genes[x], built[x]);
     let possible = |x: usize| c.root[x] != NO_ROOT && (!full || c.patch[x] as usize == patch);
@@ -155,7 +167,7 @@ fn admit_room(c: &mut Cover, mm: &[f64; NP], n: usize, (patch, full): (usize, bo
             }
         }
     }
-    pair.map(|pair| join_residents(c, mm, pair))
+    pair.map(|pair| join_residents(c, ph, mm, pair))
 }
 
 /// Room in patch `k` of cover `c` whose `n` slots in use hold cover that pays its way: the two of the patch nearest each
@@ -163,19 +175,19 @@ fn admit_room(c: &mut Cover, mm: &[f64; NP], n: usize, (patch, full): (usize, bo
 /// slots are a limit of the bookkeeping, and the two hold the same niche to within what it resolves; where the patch
 /// holds fewer than two, the two nearest of another patch. Returns the slot it leaves empty (none where no patch holds
 /// two).
-pub(in crate::cover) fn room(c: &mut Cover, mm: &[f64; NP], n: usize, k: usize) -> Option<usize> {
+pub(in crate::cover) fn room(c: &mut Cover, ph: &crate::Physics, mm: &[f64; NP], n: usize, k: usize) -> Option<usize> {
     let held = |x: usize| c.root[x] != NO_ROOT;
     let pair = kin::nearest(&c.genes[..n], crate::cover::niche_distance, |a, z| {
         held(a) && held(z) && c.patch[a] == c.patch[z] && c.patch[a] as usize == k
     });
     let (a, z) =
         pair.or_else(|| kin::nearest(&c.genes[..n], crate::cover::niche_distance, |a, z| held(a) && held(z) && c.patch[a] == c.patch[z]))?;
-    Some(join_residents(c, mm, (a, z)).1)
+    Some(join_residents(c, ph, mm, (a, z)).1)
 }
 
-fn join_residents(c: &mut Cover, mm: &[f64; NP], (a, z): (usize, usize)) -> (usize, usize) {
+fn join_residents(c: &mut Cover, ph: &crate::Physics, mm: &[f64; NP], (a, z): (usize, usize)) -> (usize, usize) {
     let (big, small) = if c.built(mm, z) > c.built(mm, a) { (z, a) } else { (a, z) };
-    crate::cover::stand::join(c, mm, big, small);
+    crate::cover::stand::join(c, ph, mm, big, small);
     (big, small)
 }
 
@@ -202,7 +214,7 @@ mod tests {
             cover.genes[x] = seed.genes;
             cover.mol[x] = seed.mol;
             cover.net[x] = -3.0;
-            cover.found(x, 10.0);
+            cover.set_groups(x, &mut [Group::new(10.0, seed.mol[MATTER])]);
         }
         (cfg, cover)
     }

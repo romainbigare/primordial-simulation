@@ -84,7 +84,7 @@ fn crowded_crowns<'a>(
     let (mut least, mut demand, mut entries) = ([f64::INFINITY; PATCHES], [0.0; PATCHES], [0; PATCHES]);
     let mut held = 0;
     for x in c.held().take_while(|&x| x < n) {
-        let (groups, count) = c.groups(mm, x);
+        let (groups, count) = c.groups(ph, mm, x);
         let patch = c.patch[x] as usize;
         let ground = area * c.patch_share(x) * c.stands[x] as f64;
         for (group, g) in groups[..count].iter().enumerate() {
@@ -151,7 +151,7 @@ fn fit_crowns(all: &mut [Crown]) {
 
 /// The material in the dead goes by each component's share of the removed plants (`Cover::shares_of`).
 fn lose(c: &mut Cover, ph: &Physics, mm: &[f64; NP], x: usize, room: &[f64; GROUPS]) -> ([f64; NP], f64) {
-    let (mut groups, held) = c.groups(mm, x);
+    let (mut groups, held) = c.groups(ph, mm, x);
     let (mut mass, mut plants) = ([1.0; GROUPS], 0.0);
     for k in (0..held).filter(|&k| room[k] < 1.0) {
         let before = groups[k];

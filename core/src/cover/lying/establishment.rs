@@ -91,7 +91,7 @@ impl<'a> Forecast<'a> {
         let mut occupied = [(0.0, 0.0); crate::cover::SLOTS];
         let mut used = 0;
         for x in c.held().filter(|&x| c.patch[x] as usize == patch) {
-            let (g, n) = c.groups(self.mm, x);
+            let (g, n) = c.groups(&self.w.cfg.phys, self.mm, x);
             let footprint: f64 = g[..n].iter().map(|g| g.n * stand::plant_ground(&self.w.cfg.phys, g.plant())).sum();
             let on = c.on(x);
             if on > 0.0 {
