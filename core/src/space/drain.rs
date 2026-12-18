@@ -112,9 +112,9 @@ pub(super) fn starts(g: &Grid, open: &[bool], shore: bool) -> Vec<usize> {
     (0..g.n()).filter(|&i| open[i] && (!shore || g.around(i).any(|(j, _)| !open[j]))).collect()
 }
 
-/// The samples a slice of a flood takes (`Flooding::take`): about 15 ms in the page's worker, a sixteenth of the flood
-/// of the finest grid of a map 64 squares wide.
-pub(super) const FLOOD_SLICE: usize = 1 << 16;
+/// The samples a slice of a flood takes (`Flooding::take`): about 15 ms in the page's worker, a 32nd of the flood of
+/// the finest grid of a map 64 squares wide.
+pub(super) const FLOOD_SLICE: usize = 1 << 15;
 
 /// The flood of heights `z` on grid `g` from the samples `start` of the open low ground `open` (`Flood`, `starts`), run
 /// to its end (`Flooding`).

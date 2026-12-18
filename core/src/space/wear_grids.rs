@@ -15,8 +15,8 @@ use crate::job::{slices, Job};
 use crate::rng::{Purpose, Rng};
 
 /// The samples a slice of a pass along a flood's order takes (the area that drains, the cut, the load settling): about
-/// 15 ms in the page's worker, a quarter of the finest grid of a map 64 squares wide.
-const SWEEP_SLICE: usize = 1 << 18;
+/// 15 ms in the page's worker, an eighth of the finest grid of a map 64 squares wide.
+const SWEEP_SLICE: usize = 1 << 17;
 
 /// The wear's steps on its grids (the module's doc; the ground: `wearing::Wear`) for `seed` on the samples' grid `g`,
 /// the noise's heights `rise` on the grid `by` times coarser, the bed's folds `fold`, the bodies' shares `body` (on
@@ -58,8 +58,8 @@ struct GridEnd {
 }
 
 /// A stage `s` on its grid `to` samples a side to one: its heights, rate of rise, open low ground, draws and the starts
-/// of its floods and the samples they reach, its bed, the load passed to the open low ground before it, its marks, its steps of `dt` years and the
-/// steps done.
+/// of its floods and the samples they reach, its bed, the load passed to the open low ground before it, its marks, its
+/// steps of `dt` years and the steps done.
 struct OnGrid {
     s: usize,
     to: usize,
