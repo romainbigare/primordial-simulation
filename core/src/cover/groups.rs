@@ -107,11 +107,6 @@ impl Cover {
     pub(super) fn root_need(&self, ph: &Physics, mm: &[f64; NP], rho: f64, x: usize) -> f64 {
         stand::need(ph, self.lift(ph, mm, rho, x))
     }
-    /// Each group's contribution to the stem target per kg of new body matter, using its size before growth.
-    pub(super) fn stem_growth_weights(&self, ph: &Physics, mm: &[f64; NP], x: usize, growth: &[f64; GROUPS], wall: f64) -> [f64; GROUPS] {
-        let sizes = self.sizes(ph, mm, x);
-        std::array::from_fn(|g| wall * growth[g] * stand::walled(ph, sizes.mass[g]))
-    }
     /// Its held groups of slot `x`: those that hold plants, the first ones.
     pub(super) fn held_groups(&self, x: usize) -> usize {
         self.plants[x].iter().take_while(|&&n| n > 0.0).count()

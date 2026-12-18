@@ -3,11 +3,14 @@
 //! surplus fuel can still build stems (`frame`).
 
 use super::grow::{Books, Slot};
-use super::{Cover, Group, Parts, BURN_CURB, FIX, FUEL, GROUPS, MATTER, NP, SEED, SPLIT_CURB, WALL};
+use super::{Cover, Group, Parts, FIX, FUEL, GROUPS, MATTER, NP, SEED, WALL};
 use crate::chem::Reaction;
 use crate::mols::Mols;
 use crate::rng::{Purpose, Rng};
 use crate::World;
+
+mod costs;
+pub(super) use costs::{Costs, PerKg};
 
 /// The units of `rx` per unit of substance `k` among its inputs (none if it takes none).
 pub(crate) fn per_input(rx: &Reaction, k: usize) -> Option<f64> {
@@ -17,37 +20,6 @@ pub(crate) fn per_input(rx: &Reaction, k: usize) -> Option<f64> {
 /// A slot's seeds draw where they land and how they vary by its genes rounded to this many parts of each gene's step
 /// (`RANGE`): far finer than a generation's mutation, far coarser than the rounding of sums.
 const KEY_STEPS: f32 = 1024.0;
-
-/// What slot `x` of cover `c` (its slot `s` in the month) builds a kg of at its share of walls (`WALLS`; a small plant
-/// builds few walls, `Cover::stem_growth_weights`; leaf renewal and seed-only production build no stems), and the
-/// walls of its leaves (`leaf_per_matter`) with each kg of body matter, by the
-/// conversions of growth (`Chemistry::build`, `builds`): the units of each conversion, what they take of each
-/// substance, mol, and the fuel a kg costs with the work of building (`c_copy`), mol. None where the chemistry builds no
-/// cover.
-pub(super) struct PerKg<'a> {
-    units: [(&'a Reaction, f64); NP - 1],
-    need: Mols,
-    fpk: f64,
-}
-
-pub(super) fn per_kg<'a>(w: &'a World, c: &Cover, p: &Parts, x: usize, stems: f64) -> Option<PerKg<'a>> {
-    let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
-    let walls = stems + super::leaf_per_matter(ph);
-    let shares = super::built_shares(&c.genes[x], walls);
-    let made = |q: usize| {
-        chem.build
-            .iter()
-            .chain(&chem.builds)
-            .find(|r| r.outputs[0].0 as usize == p.sub[q])
-            .map(|rx| (rx, shares[q] / mm[q] / rx.outputs[0].1 as f64))
-    };
-    let units = [made(MATTER)?, made(WALL)?, made(SPLIT_CURB)?, made(BURN_CURB)?];
-    let mut need = Mols::zero(chem.ns());
-    units.iter().for_each(|(rx, u)| rx.inputs.iter().for_each(|&(k, n)| need[k as usize] += n as f64 * u));
-    let burn = &chem.reactions[p.burn];
-    let fpk = need[p.sub[FUEL]] + ph.c_copy / -chem.dh(p.burn) * per_input(burn, p.sub[FUEL]).unwrap_or(1.0);
-    Some(PerKg { units, need, fpk })
-}
 
 /// A slot's full fuel reserve, mol, from its current built cover and its `STORE` gene.
 pub(super) fn reserve(c: &Cover, mm: &[f64; NP], x: usize, store: f64) -> f64 {
@@ -65,7 +37,7 @@ fn surplus(c: &Cover, mm: &[f64; NP], x: usize, store: f64) -> f64 {
 /// mineral of its ground were the ground to hold all it asks: what its fuel over its reserve builds (`build`), mol of
 /// each substance.
 pub(super) fn wants(w: &World, (c, k): (&Cover, &PerKg), p: &Parts, x: usize, s: &Slot) -> Mols {
-    let kg = surplus(c, &p.mm(&w.chem), x, s.dna.store) / k.fpk;
+    let kg = surplus(c, &p.mm(&w.chem), x, s.dna.store) / k.fuel;
     let mut want = Mols::zero(w.chem.ns());
     (0..w.chem.ns()).filter(|&q| q != p.sub[FUEL] && k.need[q] > 0.0).for_each(|q| want[q] = kg * k.need[q]);
     want
@@ -93,9 +65,7 @@ pub(super) fn build(
 ) {
     let (chem, ph, g) = (&w.chem, &w.cfg.phys, c.genes[x]);
     let mm = p.mm(chem);
-    let (units, need, fpk) = (&k.units, &k.need, k.fpk);
-    let burn = &chem.reactions[p.burn];
-    let burn_e = -chem.dh(p.burn);
+    let (units, need, fuel_per_kg) = (&k.units, &k.need, k.fuel);
     let surplus = surplus(c, &mm, x, s.dna.store);
     // The most each limit allows, kg: the fuel, and each mineral from the ground; a fixer then makes what the mineral it
     // fixes lacks, its fuel counted.
@@ -108,19 +78,19 @@ pub(super) fn build(
         let most = (s.dna.fix * s.living * rx.arrhenius(t.max(1.0)) / rx.arrhenius(ph.t_cat) * s.act * dt).min(b.room(&p.sub, rx));
         Some((rx, m as usize, out as f64, per_input(rx, p.sub[FUEL])?, most))
     });
-    let others = minerals().filter(|&k| fixed.is_none_or(|f| f.1 != k)).map(by).fold(surplus / fpk, f64::min);
+    let others = minerals().filter(|&k| fixed.is_none_or(|f| f.1 != k)).map(by).fold(surplus / fuel_per_kg, f64::min);
     let mut kg = minerals().map(by).fold(others, f64::min);
     let mut y = 0.0;
     if let Some((rx, m, out, fuel, most)) = fixed {
         let r = fuel / out;
-        let with = others.min((surplus + r * ground[m]) / (fpk + r * need[m])).min((ground[m] + out * most) / need[m]);
+        let with = others.min((surplus + r * ground[m]) / (fuel_per_kg + r * need[m])).min((ground[m] + out * most) / need[m]);
         if with > kg {
             (kg, y) = (with, (with * need[m] - ground[m]).max(0.0) / out);
         }
         b.run(chem, &p.sub, &mut c.mol[x], rx, y);
     }
     // Building's work burns fuel with the gas the cell's share of its air node still offers.
-    kg = kg.min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300)).min(leaves.unwrap_or(f64::INFINITY));
+    kg = k.work.limit(p, b, kg).min(leaves.unwrap_or(f64::INFINITY));
     if kg <= 0.0 {
         return;
     }
@@ -128,7 +98,7 @@ pub(super) fn build(
     if let Some((_, m, out, ..)) = fixed {
         ground[m] += y * out - (y * out).min(kg * need[m]);
     }
-    b.run(chem, &p.sub, &mut c.mol[x], burn, kg * ph.c_copy / burn_e);
+    k.work.pay(w, p, b, &mut c.mol[x], kg);
     // What it builds goes into the slot; the share `SEED` of it leaves as seeds.
     let before = c.mol[x];
     units.iter().for_each(|(rx, u)| b.run(chem, &p.sub, &mut c.mol[x], rx, kg * u));
@@ -175,65 +145,68 @@ fn seed_tissue(ph: &crate::Physics, mm: &[f64; NP], made: &[f64; NP], want: f64)
     mol
 }
 
-/// Where the group's body matter sets a higher stem target, supply the missing stem mass first.
-fn frame_deficit(ph: &crate::Physics, groups: &[Group], (wall, matter): (f64, f64)) -> [f64; GROUPS] {
+/// Each group's stem target per kg of body matter, at the size of its plants.
+pub(super) fn stem_ratios(ph: &crate::Physics, walls: f64, groups: &[Group]) -> [f64; GROUPS] {
+    let mut ratios = [0.0; GROUPS];
+    for (ratio, group) in ratios.iter_mut().zip(groups) {
+        *ratio = walls * super::stand::walled(ph, group.plant());
+    }
+    ratios
+}
+
+/// Where a group's body matter sets a higher stem target, find the missing stem mass.
+fn frame_deficit(groups: &[Group], matter: f64, ratios: &[f64; GROUPS]) -> [f64; GROUPS] {
     let mut short = [0.0; GROUPS];
     let other: f64 = groups.iter().map(|g| (g.kg - g.stem).max(0.0)).sum();
-    let per_other = if other > 0.0 { wall * (matter / other).clamp(0.0, 1.0) } else { 0.0 };
-    for (need, g) in short.iter_mut().zip(groups) {
-        *need = (per_other * (g.kg - g.stem) * super::stand::walled(ph, g.plant()) - g.stem).max(0.0);
+    let per_other = if other > 0.0 { (matter / other).clamp(0.0, 1.0) } else { 0.0 };
+    for ((need, g), ratio) in short.iter_mut().zip(groups).zip(ratios) {
+        *need = (per_other * (g.kg - g.stem) * ratio - g.stem).max(0.0);
     }
     short
 }
 
-/// Fill stem deficits in proportion to what each group lacks, then share the remaining stem growth
-/// by the groups contributing fuel and their marginal stem ratios.
-fn frame_allocation(kg: f64, short: &[f64; GROUPS], marginal: &[f64; GROUPS]) -> [f64; GROUPS] {
-    let deficit: f64 = short.iter().sum();
-    let weight: f64 = marginal.iter().sum();
-    let repaired = kg.min(deficit);
-    let by_deficit = if deficit > 0.0 { repaired / deficit } else { 0.0 };
-    let by_growth = if weight > 0.0 { (kg - repaired) / weight } else { 0.0 };
-    std::array::from_fn(|k| by_deficit * short[k] + by_growth * marginal[k])
+/// Each group repairs its frame with its own share of the surplus. Remaining fuel pays for extra stems according
+/// to the group's ordinary stem fraction and the share available after seed production.
+fn frame_requests(room: f64, fuel: &[f64; GROUPS], short: &[f64; GROUPS], extra: &[f64; GROUPS]) -> [f64; GROUPS] {
+    std::array::from_fn(|g| {
+        let share = room * fuel[g];
+        let repair = share.min(short[g]);
+        repair + (share - repair) * extra[g]
+    })
 }
 
-/// Fill the cohorts' stem deficits and build the additional frame their remaining fuel supports.
-/// The existing leaves support the marginal stem allocation after the slot's seed share.
+/// Build frame from the fuel above the full reserve. The shared gas limit scales each group's request by the same
+/// amount. The returned requests are weights for sharing the stem mass the reactions actually build.
 pub(super) fn frame(
     w: &World,
     c: &mut Cover,
     p: &Parts,
     x: usize,
-    (s, groups, growth): (&Slot, &[Group], &[f64; GROUPS]),
+    (s, groups, fuel): (&Slot, &[Group], &[f64; GROUPS]),
+    costs: Costs<'_>,
     b: &mut Books,
 ) -> [f64; GROUPS] {
-    let (chem, ph) = (&w.chem, &w.cfg.phys);
-    let Some(wall) = chem.builds.iter().find(|r| r.outputs[0].0 as usize == p.sub[WALL]) else { return [0.0; GROUPS] };
-    let mm = p.mm(chem);
-    let short = frame_deficit(ph, groups, (s.dna.walls, c.mol[x][MATTER] * mm[MATTER]));
-    let deficit: f64 = short.iter().sum();
-    let burn = &chem.reactions[p.burn];
-    let (fuel_burn, burn_e) = (per_input(burn, p.sub[FUEL]).unwrap_or(1.0), -chem.dh(p.burn));
-    let units = 1.0 / mm[WALL] / wall.outputs[0].1 as f64;
-    let fpk = per_input(wall, p.sub[FUEL]).unwrap_or(0.0) * units + ph.c_copy / burn_e * fuel_burn;
-    let stem_room = (c.mol[x][FUEL] - reserve(c, &mm, x, s.dna.store)).max(0.0) / fpk.max(1e-300);
-    let mut marginal = [0.0; GROUPS];
-    if c.leaf(&mm, x) > 0.0 {
-        let leaf_ratio = super::leaf_per_matter(ph);
-        for (k, g) in groups.iter().enumerate() {
-            let stems = s.dna.walls * super::stand::walled(ph, g.plant());
-            marginal[k] = growth[k] * stems / (1.0 + leaf_ratio + stems);
-        }
-    }
-    let seed = c.genes[x][SEED].clamp(0.0, 1.0) as f64;
-    let extra = (stem_room - deficit).max(0.0) * (1.0 - seed) * marginal.iter().sum::<f64>();
-    let kg = (deficit + extra).min(stem_room).min(b.room(&p.sub, burn) * burn_e / ph.c_copy.max(1e-300));
-    if kg <= 0.0 {
+    let mm = p.mm(&w.chem);
+    let available_fuel = (c.mol[x][FUEL] - reserve(c, &mm, x, s.dna.store)).max(0.0);
+    let room = available_fuel / costs.stem_fuel().max(1e-300);
+    if room <= 0.0 {
         return [0.0; GROUPS];
     }
-    b.run(chem, &p.sub, &mut c.mol[x], burn, kg * ph.c_copy / burn_e);
-    b.run(chem, &p.sub, &mut c.mol[x], wall, kg * units);
-    frame_allocation(kg, &short, &marginal)
+    let ratios = stem_ratios(&w.cfg.phys, s.dna.walls, groups);
+    let short = frame_deficit(groups, c.mol[x][MATTER] * mm[MATTER], &ratios);
+    let extra = if c.leaf(&mm, x) > 0.0 {
+        let for_frame = 1.0 - c.genes[x][SEED].clamp(0.0, 1.0) as f64;
+        ratios.map(|ratio| for_frame * costs.stem_fraction(ratio))
+    } else {
+        [0.0; GROUPS]
+    };
+    let requests = frame_requests(room, fuel, &short, &extra);
+    let requested = requests.iter().sum::<f64>().min(room);
+    if costs.build_stems(w, p, b, &mut c.mol[x], requested) {
+        requests
+    } else {
+        [0.0; GROUPS]
+    }
 }
 
 #[cfg(test)]
@@ -277,11 +250,18 @@ mod tests {
     }
 
     #[test]
-    fn frame_growth_repairs_deficits_before_sharing_the_surplus() {
-        let short = [2.0, 0.0, 2.0, 0.0];
-        let marginal = [0.0, 0.25, 0.0, 0.75];
-        assert_eq!(frame_allocation(2.0, &short, &marginal), [1.0, 0.0, 1.0, 0.0]);
-        assert_eq!(frame_allocation(8.0, &short, &marginal), [2.0, 1.0, 2.0, 3.0]);
-        assert_eq!(frame_allocation(0.0, &[0.0; GROUPS], &[0.0; GROUPS]), [0.0; GROUPS]);
+    fn frame_repair_uses_only_the_groups_own_fuel() {
+        let fuel = [0.125, 0.875, 0.0, 0.0];
+        let short = [10.0, 1.0, 0.0, 0.0];
+        assert_eq!(frame_requests(8.0, &fuel, &short, &[0.0; GROUPS]), [1.0, 1.0, 0.0, 0.0]);
+        assert_eq!(frame_requests(8.0, &fuel, &short, &[0.5; GROUPS]), [1.0, 4.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn dividing_a_group_divides_its_frame_request() {
+        let whole = frame_requests(8.0, &[0.25, 0.75, 0.0, 0.0], &[4.0, 2.0, 0.0, 0.0], &[0.5; GROUPS]);
+        let split = frame_requests(8.0, &[0.125, 0.125, 0.75, 0.0], &[2.0, 2.0, 2.0, 0.0], &[0.5; GROUPS]);
+        assert_eq!(whole[0], split[0] + split[1]);
+        assert_eq!(whole[1], split[2]);
     }
 }

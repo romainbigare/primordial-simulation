@@ -1439,21 +1439,25 @@ point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to 
   living cover alike and `s` stays (the stand prunes itself).
 - `Cover::net`: stored less upkeep per kg, a running mean over a year.
 
-**Growth** (`grow::grow`, `build::per_kg`, `build::build`, `build::frame`), in season only:
+**Growth** (`grow::grow`, `build::Pricing`, `build::build`, `build::frame`), in season only:
 - The full reserve is 10^`STORE` times the current built cover. After losses it follows the surviving tissue and rises
   again as the stand rebuilds. Leaves and new mixed tissue are built from fuel over the `in_leaf` share of that reserve
   and the stand's share of the minerals, paying `c_copy` a kg by burning fuel.
 - **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Where it holds
   enough, by what each would take; where short, by fine roots (Casper and Jackson 1997), none past its want.
 - **A kg** (`cover::built_shares`): matter, and walls at `leaf_per_matter` for its leaves plus 10^`WALLS` ×
-  `stand::walled` per kg of matter for its stems (by group, `Cover::stem_growth_weights`), and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS` as 23 and 24 (none where off).
+  `stand::walled` per kg of matter for its stems, and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS`
+  as 23 and 24 (none where off). For each group, divide its fuel by the cost of a kg of body matter with its leaf
+  walls and soft parts plus the cost of the stems it builds with that kg. Both costs include their conversions
+  and building work. The slot runs one set of reactions using the stem ratio weighted by the body each group can
+  build. Each group receives its share of the body and the stems its own body calls for.
 - **A fixer** (`FIX` on) makes the mineral its growth lacks by reaction 10, at most 10^`FIX` mol per kg living per s at
   the reaction's pace and its activity, paid in fuel.
-- **Stems alone** (`build::frame`, `frame_deficit`) grow from fuel above the full reserve. The stand first
-  repairs deficits in proportion to the missing stem mass of each group. With leaves present, the non-seed
-  fraction of the remaining fuel supports additional stems according to each group's fuel contribution and
-  ordinary stem fraction. Above-reserve fuel and available gas limit both stages. When additional foliage
-  would pay, this uses what remains after mineral-limited growth. In a full canopy it precedes seed production.
+- **Stems alone** (`build::frame`, `frame_deficit`) grow from fuel above the full reserve. Each group pays its own
+  deficit from its share of that fuel. With leaves present, its remaining fuel supports additional stems according
+  to its non-seed share and ordinary stem fraction. The gas available for building work can reduce each group's
+  request by the same fraction. When additional foliage would pay, the frame uses what remains after mineral-limited
+  growth. In a full canopy it precedes seed production.
 - **Exudation**: in season the fuel over its full reserve it could not use goes to its ground (Jones, Hodge and Kuzyakov
   2004), where the open world rots it.
 
