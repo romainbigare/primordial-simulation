@@ -95,9 +95,9 @@ fn open_gap(c: &mut Cover, at: (&Physics, &[f64; NP], f64), variety: usize, Gap 
         let mut by = [[s / c.patches[k].share; GROUPS]; SLOTS];
         for x in c.held_in(k) {
             let sizes = c.sizes(ph, mm, x);
-            for g in 0..sizes.held {
+            for (g, share) in by[x][..sizes.held].iter_mut().enumerate() {
                 if in_canopy(ph, sizes.height(ph, rho, g), base) {
-                    by[x][g] = 0.0;
+                    *share = 0.0;
                 }
             }
         }
