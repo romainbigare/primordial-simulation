@@ -13,7 +13,7 @@ use crate::World;
 /// J, and what lighting a kg of them takes, J; the least load whose flame holds its heat (`least`), kg a m²; and the
 /// shares of the remains' load dry enough to flame and to smoulder (`layer`); the density of its particles, kg/m³ (the
 /// frame's); the share of the low wind that reaches the height of its flame (`sheltered`); the bulk density of the
-/// soft tissue in the crowns standing over it, kg/m³ (`canopy`); the share of the patch's ground it lies over (all of
+/// soft tissue in the crowns standing over it, kg/m³ (`crowns`); the share of the patch's ground it lies over (all of
 /// it, but where heat added lit a part, `heated`); and whether heat added from outside lit it and the crowns over it
 /// (`heated`: it burns where it does not carry a flame of its own, and the crowns burn whole).
 #[derive(Clone, Copy, Debug)]
@@ -183,6 +183,7 @@ pub(super) fn patch_bed(
     let light = dry + moist * per_liquid;
     let smoulder = l.share(ph.smoulder_moist, ph.duff_hold).max(flaming);
     let particle_rho = chem.subs[p.sub[WALL]].density[0];
+    let crowns = crowns(w, p, (i, k));
     let mut bed = Bed {
         share,
         part,
@@ -198,10 +199,10 @@ pub(super) fn patch_bed(
         smoulder,
         particle_rho,
         waf: 0.0,
-        canopy: canopy(w, p, (i, k)),
+        canopy: crowns.density,
         over: 1.0,
         kept: false,
     };
-    bed.waf = sheltered(w, p, (i, k), bed.depth(ph));
+    bed.waf = sheltered(&crowns, bed.depth(ph));
     Ok(bed)
 }

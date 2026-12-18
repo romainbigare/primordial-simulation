@@ -187,6 +187,25 @@ pub(super) fn fit_layers(l: &mut [Layer], ph: &crate::Physics) {
     }
 }
 
+/// Read one patch's crowns over its own ground and fit groups that share its footprints.
+pub(super) fn fitted<'a>(
+    c: &Cover,
+    ph: &crate::Physics,
+    (mm, rho): (&[f64; NP], f64),
+    area: f64,
+    patch: usize,
+    out: &'a mut [Layer; LAYERS],
+) -> &'a mut [Layer] {
+    let mut count = 0;
+    for x in c.held_in(patch) {
+        let sizes = c.sizes(ph, mm, x);
+        count += Layer::read(ph, &sizes, (x, rho, c.leaf(mm, x)), (area, c.on(x)), &mut out[count..]);
+    }
+    let layers = &mut out[..count];
+    fit_layers(layers, ph);
+    layers
+}
+
 pub(super) const LAYERS: usize = SLOTS * super::GROUPS;
 
 fn layer_rings(l: &[Layer]) -> ([(f64, f64); SLOTS], usize) {
@@ -219,7 +238,7 @@ pub(super) fn shade(c: &Cover, ph: &crate::Physics, l: &[Layer], mut set: impl F
 /// Pass light through a patch. A cohort with within-crown depth d over fraction f
 /// of its rooting ring transmits (1 - f) + f exp(-d). Use its equivalent optical
 /// depth across the ring to share attenuation with other cohorts at each height.
-fn passing(l: &[Layer]) -> [[f64; 3]; LAYERS] {
+pub(super) fn passing(l: &[Layer]) -> [[f64; 3]; LAYERS] {
     let mut got = [[0.0; 3]; LAYERS];
     if let [m] = l {
         got[0] = [share(m.on) * crate::math::one_minus_exp(m.depth), 1.0, (-m.own).exp()];

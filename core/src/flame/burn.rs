@@ -3,18 +3,18 @@
 //! under the height its plume kills at, and catches the takers that cannot outrun its front (`catch`); the ground it burnt on a patch is a patch (`burnings`); booked through the cell's
 //! view as the cover's books are (`life::book`), the heat freed to its air.
 
-use super::{
-    Bed, CURED, FLAME_EXP, FLAME_K, KILLED, KILLED_WALLS, LIVING, PLANTS, REMAINS, SCORCHED, SCORCH_EXP, SCORCH_K, SMOULDERED, W_PER_KW,
-};
+use super::{Bed, CURED, FLAME_EXP, FLAME_K, KILLED, LIVING, REMAINS, SCORCHED, SCORCH_EXP, SCORCH_K, SMOULDERED, W_PER_KW};
 use crate::chem::{Chemistry, Phase};
 use crate::cover::{
-    hit, open_event, per_input, point, settle, soft_in, Books, Cover, Hit, Parts, BUDGET, BURNT, FUEL, GROUPS, MATTER, NP, ROUNDED, SLOTS,
-    SOFT, WALL,
+    hit, open_event, per_input, point, settle, Books, Cover, Hit, Parts, BUDGET, BURNT, GROUPS, MATTER, ROUNDED, SLOTS, WALL,
 };
 use crate::life::{Chunk, FLAME};
 use crate::rng::Purpose;
 use crate::store::{Class, Node};
 use crate::{World, AIR};
+
+mod crown;
+use crown::crown_burns;
 
 /// How fast a flame runs through a bed, m/s, how high it reaches, m, and how high its plume kills the leaves it meets, m.
 #[derive(Clone, Copy, Debug)]
@@ -44,86 +44,6 @@ fn burn_up(chem: &Chemistry, b: &mut Books, (sub, m): (&[usize], &mut [f64]), k:
     let x = (mol.max(0.0) / n).min(b.room(sub, rx));
     b.run(chem, sub, m, rx, x);
     x * n
-}
-
-/// Slot `x` of cover `c`, its crown from `base` to `top` m (`contract::crown`), on the share `f` of its cell that a
-/// flame of reach `r` burns. Its plants no taller than the scorch height die above the ground (`Cover::die_under`):
-/// what of them stood above their base burns in the flame, those that die whole leave their soft tissue and the fuel
-/// in them by their share of the built cover to the ground, but the soft tissue that stood in the flame, which burns,
-/// and their stems standing dead on its patch (`Patch::snag`, as tall as they stood); the walls of the leaves go with
-/// the body matter, burning with what burns and lying with what dies. Of a slot
-/// taller than `surface_m` the soft tissue of its crown that lives and stands in the flame burns, and what stands
-/// between the flame and the scorch height dies to the ground. What burns and dies is counted in `flows`.
-fn crown_burns(
-    w: &World,
-    p: &Parts,
-    (c, x, (base, top)): (&mut Cover, usize, (f64, f64)),
-    (f, r): (f64, &Reach),
-    (b, flows): (&mut Books, &mut [f64; super::FLOWS.len()]),
-) {
-    let (chem, ph, mm) = (&w.chem, &w.cfg.phys, p.mm(&w.chem));
-    let rho = chem.subs[p.sub[WALL]].density[0];
-    let [lit, under] = [r.flame, r.scorch].map(|h| f * crate::contract::reached((0.0, h), 0.0, (base, top)));
-    let (built, soft, leaf_walls) = (c.built(&mm, x), c.mol[x], c.leaf_walls(ph, &mm, x));
-    let ([tops, whole], died, tall) = c.die_under(ph, (&mm, rho), x, (f, r.scorch));
-    // Tissue killed above the surviving base burns as far as the air allows. The rest falls.
-    let mut above = soft_in(&mm, &soft, tops[0]);
-    above[WALL] = (tops[1] / mm[WALL]).min(soft[WALL]);
-    for (q, left) in above.iter_mut().enumerate().filter(|(q, _)| *q != FUEL) {
-        let burnt = burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[q], *left);
-        *left -= burnt;
-        flows[LIVING] += burnt * mm[q];
-    }
-    let mut dead = soft_in(&mm, &soft, whole[0]);
-    let dead_leaf_walls = leaf_walls * dead[MATTER] / soft[MATTER].max(f64::MIN_POSITIVE);
-    let dead_built = whole[0] + whole[1] + dead_leaf_walls * mm[WALL];
-    dead[FUEL] = soft[FUEL].max(0.0) * dead_built / built.max(f64::MIN_POSITIVE);
-    // Of the soft tissue of the plants that die whole, what stands in the flame burns.
-    let in_flame = if f > 0.0 { lit / f } else { 0.0 };
-    for q in SOFT {
-        let burnt = burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[q], dead[q] * in_flame);
-        dead[q] += above[q] - burnt;
-        flows[LIVING] += burnt * mm[q];
-    }
-    dead[WALL] += above[WALL];
-    let standing = (whole[1] / mm[WALL]).min(c.mol[x][WALL]);
-    c.mol[x][WALL] -= standing;
-    let mut walls = [0.0; NP];
-    walls[WALL] = standing;
-    c.patches[c.patch[x] as usize].stand_dead(&walls, tall, 0.0, [0.0; 2]);
-    flows[KILLED] += standing * mm[WALL];
-    flows[KILLED_WALLS] += standing * mm[WALL];
-    flows[PLANTS] += died;
-    let mut scorched = [0.0; NP];
-    if top > ph.surface_m {
-        // Of the leaves of the plants that live, with what their tissue holds, those in the flame burn and those under
-        // the scorch height die.
-        let matter = soft[MATTER];
-        let alive = if matter > 0.0 { ((c.mol[x][MATTER] - dead[MATTER]) / matter).max(0.0) } else { 0.0 };
-        for q in SOFT {
-            flows[LIVING] += burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[q], soft[q] * lit * alive) * mm[q];
-            scorched[q] = (soft[q] * (under - lit) * alive).clamp(0.0, (c.mol[x][q] - dead[q]).max(0.0));
-            dead[q] += scorched[q];
-        }
-    }
-    // The walls of its leaves go with the body matter: those of the matter that burnt burn as its walls do, those of
-    // the matter that died go to the remains.
-    if soft[MATTER] > 0.0 {
-        let burnt = ((soft[MATTER] - c.mol[x][MATTER]) / soft[MATTER]).clamp(0.0, 1.0);
-        let mol = (leaf_walls * burnt).min((c.mol[x][WALL] - dead[WALL]).max(0.0));
-        let walls_burnt = burn_up(chem, b, (&p.sub, &mut c.mol[x]), p.sub[WALL], mol);
-        flows[LIVING] += walls_burnt * mm[WALL];
-        dead[WALL] += leaf_walls * (burnt + dead[MATTER] / soft[MATTER]).clamp(0.0, 1.0) - walls_burnt;
-        scorched[WALL] = leaf_walls * (scorched[MATTER] / soft[MATTER]).clamp(0.0, 1.0);
-    }
-    // (Shares of the slot taken one after another may pass what it holds by rounding: no more than it holds dies.)
-    for (q, &d) in dead.iter().enumerate() {
-        let d = d.min(c.mol[x][q].max(0.0));
-        let scorched = scorched[q].min(d);
-        flows[SCORCHED] += scorched * mm[q];
-        flows[KILLED] += (d - scorched) * mm[q];
-        (c.mol[x][q], b.dead[p.sub[q]]) = (c.mol[x][q] - d, b.dead[p.sub[q]] + d);
-    }
 }
 
 /// What the burning gave of each mineral (`Chemistry::minerals`) breaks down in the flame as the chemistry breaks it
@@ -243,20 +163,17 @@ fn burnt_slots(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burnin
 /// Cell `i` of chunk `d` burns on each patch of its cover that its flames `burnings` reach (`Burning`), on the share of the
 /// patch's ground its remains cover: there the part of the patch's remains (`Bed::part`) dry enough to flame burns, and
 /// the part under it dry enough to smoulder after the flame (`Bed::flaming`, `smoulder`), with its share of the cured
-/// leaves where they flame; of each slot it burns (`burnt_slots`) the body matter of its crown (`contract::crown`,
-/// spread evenly over it) that stands in the flame burns, what stands between the flame and the scorch height dies to
-/// its remains, and a slot whose whole crown stands under the scorch height loses its plants there (a young plant must
+/// leaves where they flame; each cohort loses the tissue of its own crown in the flame or plume. A cohort below the
+/// scorch height loses its above-ground plants (a young plant must
 /// outgrow the flame between flames; Bond and Midgley 2001; a slot left with no built cover is emptied in the cover's
 /// next month); its seeds lying survive (they lie in the top of the ground, which a passing flame barely warms). Gases
 /// go to its air, what is not a gas to its ground (`life::book`), and the heat the burning frees to its air node.
 pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning]) {
     let (chem, mm, e) = (&w.chem, p.mm(&w.chem), p.content(&w.chem));
     let (slots, events, joined) = burnt_slots(w, d, p, i, burnings);
-    let crowns: Vec<(usize, f64, Reach, (f64, f64))> = slots
-        .into_iter()
-        .filter(|s| d.at(i).cover.root[s.0] != crate::cover::NO_ROOT)
-        .map(|(x, f, r)| (x, f, r, crate::contract::crown(w, i, d.at(i), p, x)))
-        .collect();
+    let ph = &w.cfg.phys;
+    let ground = crate::cover::ground(w, i);
+    let crowns = d.at(i).cover.forage_crowns(chem, ph, p, ground);
     let air = crate::contract::air(w, d, i);
     let t = w.thaw_last(i).0;
     let caught = super::catch::caught(w, d, p, i, (burnings, t));
@@ -284,9 +201,23 @@ pub fn burn(w: &World, d: &mut Chunk, p: &Parts, i: usize, burnings: &[Burning])
     // The soft tissue of the slots on the ground burnt, kg, and what of it the flames burnt or killed (`Flamed::crown`).
     let soft_kg = |c: &Cover, x: usize| c.foliage(&w.cfg.phys, &mm, x).iter().zip(&mm).map(|(m, kg)| m * kg).sum::<f64>();
     let [mut held, mut lost] = [0.0; 2];
-    for (x, f, r, crown) in crowns {
+    let mut burnt = [false; SLOTS];
+    for (x, f, r) in slots {
+        if c.root[x] == crate::cover::NO_ROOT {
+            continue;
+        }
         let before = soft_kg(c, x);
-        crown_burns(w, p, (c, x, crown), (f, &r), (&mut b, &mut flows));
+        // Heat can burn first and a surface flame then reach the same slot. Its first
+        // loss may reorder the groups, so read the remaining crowns before applying the next.
+        let refreshed;
+        let layers = if burnt[x] {
+            refreshed = c.forage_crowns(chem, ph, p, ground);
+            &refreshed
+        } else {
+            &crowns
+        };
+        crown_burns(w, p, (c, x, layers), (f, &r), (&mut b, &mut flows));
+        burnt[x] = true;
         (held, lost) = (held + f * before, lost + before - soft_kg(c, x));
     }
     events.into_iter().for_each(|x| c.fell[x] = 0.0);

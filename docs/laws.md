@@ -1897,7 +1897,8 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Wind** (`flame::downwind`): along a way the speed is R (1 + φ_w), φ_w Rothermel's (1972) wind factor of the low
   wind (`World::low_wind`) along that way (none against it) at mid-flame: Albini and Baughman's (1979) share
   (`bed::sheltered`; Andrews 2012), over open ground by the flaming depth, under a canopy by its height and crown fill,
-  weighted by the cover of slots taller than `surface_m`; particles' surface to volume 4 / `fine_d`.
+  weighted by the interception of the fitted crowns taller than `surface_m` (3), which also weights their height and
+  crown depth; particles' surface to volume 4 / `fine_d`.
 - A burnt patch carries no flame until its leaves rebuild its remains: a firebreak, from which the mosaic of burn ages
   comes.
 - **Edit strikes** (`edit::Act::Strike`, `World::strikes`, `flame::lights`) light their cell in the coming month, or at
@@ -1914,8 +1915,9 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
 - **Crown flame** (`join::crown_run`, `flame::crown_speed`): crowns lit by heat added light a crown flame. It runs through
   cells whose remains carry a flame, for `front_life`, at Cruz, Alexander and Wakimoto's (2005) speed before the low
   wind (none against it or across it), R = `CROWN_A` U^`CROWN_U` CBD^`CROWN_CBD` e^(`CROWN_M` M) m/min (U the wind along
-  the way in km/h, M the lead bed's moisture in %), CBD the bulk density of the leaves (`Cover::foliage`) of the slots taller than
-  `surface_m` over the depth from their lowest crown base to their highest top (`bed::canopy`). Where R × CBD reaches
+  the way in km/h, M the lead bed's moisture in %), CBD the mass of foliage (`Cover::foliage`) belonging to cohorts taller
+  than `surface_m`, divided by the patch area and the fuel-weighted mean depth of their fitted crowns (`bed::crowns`).
+  Where R × CBD reaches
   Van Wagner's (1977) `CROWN_FLOW` the flame is active; short of it, passive, at R e^(−R CBD / `CROWN_FLOW`). The crowns
   torch as the flame on the ground reaches them, so it is never slower than that flame (`join::run`'s surface speed),
   in calm air too. Every cell it reaches, its own first, burns all its covered ground with the crowns over it
@@ -1935,8 +1937,9 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   above burns. A taller one loses f of its plants and built cover: soft tissue, the walls of its leaves and fuel to the
   ground, stems standing dead on the patch (`Patch::snag`, `snag_h`, `snag_age`), falling with mean life `snag_life`; of their soft tissue what stood
   in the flame burns. The walls of a slot's leaves go with its body matter: those of the matter that burns burn as walls
-  do, those of the matter that dies lie with the remains. Of slots taller than `surface_m` the living crown burns in the flame and dies up to the scorch
-  height (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
+  do, those of the matter that dies lie with the remains. The flame and plume reach each cohort through its own fitted
+  crown (3). Surviving cohorts taller than `surface_m` lose their exposed tissue, leaving each cohort with its own
+  remaining tissue (Bond and Midgley 2001). Where heat lit the crowns or a crown flame burns them (`burn::Burning::whole`), flame
   and scorch reach every crown: every slot dies above the ground on f, its crowns burnt. Seeds lying survive.
 - **Takers** (`flame/catch.rs`, `fauna::flight`, `fauna::slay`, cause `FLAME`): on the share of the cell's land a patch's
   flame burns (`Burning::share`) the members die that cannot outrun its front: a member gallops at √(`run_froude` g h)

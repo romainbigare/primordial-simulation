@@ -3,11 +3,20 @@
 //! (`Cover::take`, `Cover::take_lying`, `lose`). All of it is read from
 //! the cover's own numbers when asked; it keeps no copy.
 
-use super::canopy::{fit_layers, shade, Layer, LAYERS};
+use super::canopy::{fitted, passing, shade, Layer, LAYERS};
 use super::{Cover, Parts, FUEL, GROUPS, MATTER, NP, SLOTS, WALL};
 use crate::chem::Chemistry;
 use crate::contract::{Crown, Shown, Stand};
 use crate::mols::Mols;
+
+/// The crown fuel density and optical shelter of a patch above the surface bed.
+#[derive(Default)]
+pub(crate) struct CrownProfile {
+    pub(crate) density: f64,
+    pub(crate) projected: f64,
+    pub(crate) height: f64,
+    pub(crate) depth: f64,
+}
 
 impl Cover {
     /// The mass, capture area and light received by the cover over its patches.
@@ -43,18 +52,15 @@ impl Cover {
         let mut crowns = Vec::new();
         for patch in 0..self.patch_count() {
             let mut layers = [Layer::default(); LAYERS];
-            let mut count = 0;
+            let layers = fitted(self, ph, (&mm, rho), area * self.patches[patch].share, patch, &mut layers);
             let mut widths = [[0.0; GROUPS]; SLOTS];
             for x in self.held_in(patch) {
                 let sizes = self.sizes(ph, &mm, x);
-                count +=
-                    Layer::read(ph, &sizes, (x, rho, self.leaf(&mm, x)), (area * self.patch_share(x), self.on(x)), &mut layers[count..]);
                 for (g, width) in widths[x][..sizes.held].iter_mut().enumerate() {
                     *width = sizes.stem(ph, rho, g);
                 }
             }
-            fit_layers(&mut layers[..count], ph);
-            crowns.extend(layers[..count].iter().map(|layer| Crown {
+            crowns.extend(layers.iter().map(|layer| Crown {
                 slot: layer.slot,
                 group: layer.group,
                 span: (layer.base, layer.top),
@@ -63,6 +69,37 @@ impl Cover {
             }));
         }
         crowns
+    }
+
+    /// The fuel of crowns above the bed divided by the patch ground and the mean depth of
+    /// those crowns weighted by fuel. Their fitted interception weights the shelter geometry.
+    pub(crate) fn crown_profile(&self, ph: &crate::Physics, (mm, rho): (&[f64; NP], f64), ground: f64, patch: usize) -> CrownProfile {
+        let area = ground * self.patches[patch].share;
+        if area <= 0.0 {
+            return CrownProfile::default();
+        }
+        let mut layers = [Layer::default(); LAYERS];
+        let fitted = fitted(self, ph, (mm, rho), area, patch, &mut layers);
+        let tall: Vec<_> = fitted.iter().copied().filter(|m| m.top > ph.surface_m && m.top > m.base && m.leaf > 0.0).collect();
+        let mut foliage_kg = [None; SLOTS];
+        let (mut fuel, mut fuel_depth, mut projected, mut height, mut depth) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        for (layer, [caught, _, _]) in tall.iter().zip(passing(&tall)) {
+            let width = layer.top - layer.base;
+            let kg = *foliage_kg[layer.slot]
+                .get_or_insert_with(|| self.foliage(ph, mm, layer.slot).iter().zip(mm).map(|(m, kg)| m * kg).sum::<f64>())
+                * self.other_share[layer.slot][layer.group];
+            fuel += kg;
+            fuel_depth += kg * width;
+            projected += caught;
+            height += caught * layer.top;
+            depth += caught * width;
+        }
+        CrownProfile {
+            density: if fuel_depth > 0.0 { fuel / area * (fuel / fuel_depth) } else { 0.0 },
+            projected: projected.clamp(0.0, 1.0),
+            height: height / projected.max(f64::MIN_POSITIVE),
+            depth: depth / projected.max(f64::MIN_POSITIVE),
+        }
     }
 
     /// The fractions of each slot part a particular crown holds as its soft tissue or frame.

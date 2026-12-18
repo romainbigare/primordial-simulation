@@ -112,7 +112,7 @@ impl Cover {
         self.plants[x].iter().take_while(|&&n| n > 0.0).count()
     }
     /// The groups of slot `x` as the bookkeeping moves them (`Group`), and how many are held.
-    pub(super) fn groups(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> ([Group; GROUPS], usize) {
+    pub(crate) fn groups(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> ([Group; GROUPS], usize) {
         let (stem, mut groups) = (self.walls(ph, mm, x), [Group::default(); GROUPS]);
         let other = (self.built(mm, x) - stem).max(0.0);
         let held = self.held_groups(x);
@@ -140,7 +140,7 @@ impl Cover {
     }
 
     /// Keep each group's share of each tissue pool across sorting and mergers.
-    pub(super) fn set_groups(&mut self, x: usize, groups: &mut [Group]) {
+    pub(crate) fn set_groups(&mut self, x: usize, groups: &mut [Group]) {
         let held = fit(groups);
         let groups = &groups[..held];
         let stem: f64 = groups.iter().map(|g| g.stem).sum();
@@ -236,14 +236,29 @@ impl Cover {
     /// leaves go with the body matter, `Cover::leaf_walls`); how many died; and the height of those that died, m (the
     /// mean by their walls; 0: none). The caller takes those amounts from the slot.
     pub fn die_by(&mut self, ph: &Physics, (mm, rho): (&[f64; NP], f64), x: usize, shares: &[f64; GROUPS]) -> ([[f64; 2]; 2], f64, f64) {
+        let (mut groups, held) = self.groups(ph, mm, x);
+        let loss = self.die_groups(ph, (mm, rho), (x, &mut groups[..held]), shares);
+        if loss.0.iter().flatten().any(|&m| m > 0.0) {
+            self.set_groups(x, &mut groups[..held]);
+        }
+        loss
+    }
+
+    /// Apply above-ground losses without reordering the cohorts while a flame still has bites to book.
+    pub(crate) fn die_groups(
+        &mut self,
+        ph: &Physics,
+        (mm, rho): (&[f64; NP], f64),
+        (x, g): (usize, &mut [Group]),
+        shares: &[f64; GROUPS],
+    ) -> ([[f64; 2]; 2], f64, f64) {
         let s = self.sizes(ph, mm, x);
-        let (mut g, held) = self.groups(ph, mm, x);
         let (mut kg, mut died, mut tall) = ([[0.0; 2]; 2], 0.0, 0.0);
         let large = s.large();
         // (What is not stem is body matter and the walls of its leaves, a kg of matter holding `per_matter` kg of them.)
         let per_matter =
             if self.mol[x][MATTER] > 0.0 { self.leaf_walls(ph, mm, x) * mm[WALL] / (self.mol[x][MATTER] * mm[MATTER]) } else { 0.0 };
-        for k in (0..held).filter(|&k| shares[k] > 0.0) {
+        for k in (0..g.len()).filter(|&k| shares[k] > 0.0) {
             let f = shares[k];
             let sprouts = s.height(ph, rho, k) <= ph.surface_m;
             if !sprouts && k == large {
@@ -258,9 +273,6 @@ impl Cover {
             g[k].stem -= dead * s.walls[k];
             let gone = if sprouts { 0.0 } else { g[k].n * f };
             (g[k].n, g[k].kg, died) = (g[k].n - gone, g[k].kg - dead, died + gone);
-        }
-        if kg.iter().flatten().any(|&m| m > 0.0) {
-            self.set_groups(x, &mut g[..held]);
         }
         (kg, died, if kg[1][1] > 0.0 { tall / kg[1][1] } else { 0.0 })
     }

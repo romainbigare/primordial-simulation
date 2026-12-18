@@ -68,3 +68,4 @@ pub const EMPTY_KG: f64 = 1e-9;
 pub use crate::life::kin::APART;
 pub use crate::life::{Parts, BURN_CURB, CURBS, FUEL, MATTER, NO_ROOT, NP, SOFT, SPLIT_CURB, WALL};
 pub use crate::math::dec;
+pub(crate) use show::CrownProfile;
