@@ -1202,7 +1202,7 @@ leaves (`cured`), patches (`Patch`), `idle`, heat `e`.
   leaf (0.05 to 0.9), and `LMA`, their dry mass per m² of leaf (log10 kg/m²; Wright and others 2004). In full leaf its
   capture area is φ L (1 − `WET_TISSUE`) / LMA for its living cover L (`cover::leaf_area` per kg: derived, no gene). The
   slot holds the share s of its full leaves, `in_leaf`, 1 in full leaf and 0 bare: its capture area is
-  `leaf_area` × s L / (1 − φ (1 − s)) (`Cover::leaf`, the one place a capture area is worked out), which is `leaf_area`
+  `leaf_area` × s L / (1 − φ (1 − s)) (`Cover::leaf`), which is `leaf_area`
   L in full leaf. Its leaves weigh φ s L / (1 − φ (1 − s)) kg (`Cover::leaf_mass`). Slots that join hold the mean of their s by the mass their leaves would have in full leaf
   (`joined_in_leaf`); seeds and new slots start in full leaf.
 - **Genes.** The fixing and curb genes are off at or below a level (`cover::OFF`, `cover::on`), and off genes are alike.
@@ -1253,9 +1253,12 @@ the same factor. Each group's share of that other cover sets its share of the sl
   f of the final mass, the lower cutoff relative to the mean changes from 1 − s to (1 − s)(1 − f + f b).
   This approximates differences within a group by the light gradient of its slot. It changes neither the mass
   built nor its cost. Dividing a patch preserves each group's distribution.
-- Growth goes to groups by capture area times the light under all taller leaves of the patch (`Cover::growth`): size
-  asymmetry for light (Weiner 1990). Deaths by upkeep, wear, frost or drowning are whole plants of every group alike;
-  bites and shedding take mass of every group alike.
+- `canopy::shade` sets the light available to each slot. The slot shares what it builds by how much light each group
+  can intercept in full leaf (`Cover::growth`). A group's weight is its share of the full capture area times the mean
+  light within its own crown. By Beer's law this mean is (1 − exp(−d)) / d, where d is the group's full capture area
+  divided by its footprint at the limiting density. Full crowns give the groups shares of what the slot builds even
+  when it is growing back its leaves. Deaths by upkeep, wear, frost or drowning are whole plants of every group
+  alike. Bites and shedding take mass of every group alike.
 
 **Height and crown** (`stand::height`, `stand::stem`): stems make a stem of `stem_form` and `stem_solid`, as tall as
 `tall` × width^(2/3), the buckling limit (McMahon 1973). The last group sets the slot's height (`Cover::height`). The

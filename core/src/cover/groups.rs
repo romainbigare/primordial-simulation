@@ -3,7 +3,7 @@
 //! Seeds that take hold form their own group. When there are more than `GROUPS` groups, the two smaller groups
 //! closest in size fuse (Moorcroft, Hurtt and Pacala 2001). The shares hold nothing: the books are the slot's.
 
-use super::{stand, Cover, FUEL, GROUPS, MATTER, NO_ROOT, NP, SLOTS, WALL};
+use super::{stand, Cover, FUEL, GROUPS, MATTER, NO_ROOT, NP, WALL};
 use crate::Physics;
 
 mod cohort;
@@ -41,6 +41,17 @@ impl Sizes {
     /// conducting walls of each plant are as tall as it, `stand::sapwood`), its walls of density `rho` kg/m³.
     pub fn lift(&self, ph: &Physics, rho: f64) -> f64 {
         (0..self.held).map(|g| self.leaf[g] * self.height(ph, rho, g)).sum()
+    }
+    /// Each group's share of the slot's capture area `leaf` weighted by its mean light. Leaves shade each other over
+    /// the ground their own plants hold at the limiting density (`stand::plant_ground`, Beer's law).
+    pub(super) fn interception(&self, ph: &Physics, leaf: f64) -> [f64; GROUPS] {
+        let mut weights = [0.0; GROUPS];
+        for (g, weight) in weights[..self.held].iter_mut().enumerate() {
+            let footprint = stand::plant_ground(ph, self.mass[g]) * self.count[g];
+            let optical_depth = leaf * self.leaf[g] / footprint.max(1e-300);
+            *weight = self.leaf[g] * crate::math::mean_decay(optical_depth);
+        }
+        weights
     }
 }
 
@@ -134,49 +145,21 @@ impl Cover {
         let s = self.sizes(ph, mm, x);
         (0..s.held).map(|g| growth[g] * stand::walled(ph, s.mass[g])).sum()
     }
-    /// The share of what each slot of cover `c` in `order` (on its ground of `area` m², its walls of density `rho`)
-    /// builds in a month that goes to each of its groups: each group's capture area times the light its leaves get under
-    /// the leaves of all the plants of its patch taller than they are, whatever slot holds them: the light falls by e^-(the
-    /// capture area per unit of ground it passed, each slot's over the ground its plants hold, `Cover::holds`) (Beer's law, as
-    /// `canopy::shade`), and the leaves of plants as tall (to `SAME`) get the mean over theirs together
-    /// (`math::mean_decay`). So the large plants take the most light a leaf, the asymmetry of the competition for light
-    /// by size (Weiner 1990), and seedlings, all leaf, grow fast where light reaches them. A slot with no leaves gets
-    /// none (`Cover::grew`).
-    pub(super) fn growth(&self, ph: &Physics, (mm, rho): (&[f64; NP], f64), area: f64, order: &[usize]) -> [[f64; GROUPS]; SLOTS] {
-        let (mut all, mut out) = ([(0, 0, 0.0, 0.0); SLOTS * GROUPS], [[0.0; GROUPS]; SLOTS]);
-        // (Slots of one group each take all they build.)
-        if order.iter().all(|&x| self.held_groups(x) <= 1) {
-            order.iter().for_each(|&x| out[x][0] = 1.0);
-            return out;
+    /// The share of what slot `x` builds that goes to each of its groups, by the light their own full crowns can
+    /// intercept. Full crowns give each group a share of the leaves the slot builds anew after leaf fall.
+    pub(super) fn growth(&self, ph: &Physics, mm: &[f64; NP], x: usize) -> [f64; GROUPS] {
+        if self.held_groups(x) == 1 {
+            let mut shares = [0.0; GROUPS];
+            shares[0] = 1.0;
+            return shares;
         }
-        // The light passes down through the plants of each patch alone.
-        for patch in 0..self.patch_count() {
-            let mut k = 0;
-            for &x in order.iter().filter(|&&x| self.patch[x] as usize == patch) {
-                let s = self.sizes(ph, mm, x);
-                let per = self.leaf(mm, x) / self.holds(area, x).max(1e-300);
-                for g in 0..s.held {
-                    (all[k], k) = ((x, g, s.height(ph, rho, g), per * s.leaf[g]), k + 1);
-                }
-            }
-            let all = &mut all[..k];
-            all.sort_by(|a, b| b.2.total_cmp(&a.2));
-            let (mut above, mut i) = (0.0f64, 0);
-            while i < k {
-                let j = i + all[i..].iter().take_while(|e| e.2 >= all[i].2 * (1.0 - SAME)).count();
-                let y: f64 = all[i..j].iter().map(|e| e.3).sum();
-                let lit = (-above).exp() * crate::math::mean_decay(y);
-                all[i..j].iter().for_each(|&(x, g, _, leaf)| out[x][g] = leaf * lit);
-                (above, i) = (above + y, j);
-            }
+        let sizes = self.sizes(ph, mm, x);
+        let mut shares = sizes.interception(ph, self.full_leaf(mm, x));
+        let sum: f64 = shares.iter().sum();
+        if sum > 0.0 {
+            shares.iter_mut().for_each(|f| *f /= sum);
         }
-        for &x in order {
-            let sum: f64 = out[x].iter().sum();
-            if sum > 0.0 {
-                out[x].iter_mut().for_each(|f| *f /= sum);
-            }
-        }
-        out
+        shares
     }
     /// Its held groups of slot `x`: those that hold plants, the first ones.
     pub(super) fn held_groups(&self, x: usize) -> usize {
