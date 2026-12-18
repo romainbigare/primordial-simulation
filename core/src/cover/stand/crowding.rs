@@ -1,9 +1,11 @@
-//! Crowns share the standing ground where their heights overlap. Taller plants take space first.
+//! At each height crowns fit on their standing ground. Taller plants take space first.
 
 use super::plant_ground;
 use crate::cover::groups::SAME;
 use crate::cover::{budget, Cover, Parts, GROUPS, NP, PATCHES, SLOTS};
 use crate::Physics;
+
+const CROWNS: usize = SLOTS * GROUPS;
 
 /// A size group's footprint and crown in its patch. The footprint is the ground its plants hold at
 /// the limiting density (`plant_ground`). Its full capture area on that footprint sets the depth
@@ -18,6 +20,7 @@ struct Crown {
     top: f64,
     demand: f64,
     fits: f64,
+    support: usize,
 }
 
 impl Crown {
@@ -26,15 +29,13 @@ impl Crown {
         (self.base, self.top) = ((top - depth).max(0.0), top);
     }
 
-    /// How much of the other group's occupied ground lies within this crown's height and standing ground.
-    fn overlap(&self, other: &Self) -> f64 {
-        let depth = self.top - self.base;
-        let vertical = if depth > 0.0 {
-            (self.top.min(other.top) - self.base.max(other.base)).max(0.0) / depth
+    /// A crown with no resolved depth still occupies its cross-section immediately below its top.
+    fn bottom(&self) -> f64 {
+        if self.top > 0.0 {
+            self.base.min(self.top.next_down())
         } else {
-            u8::from(other.base <= self.top && self.top <= other.top) as f64
-        };
-        vertical * self.ground.min(other.ground) / other.ground.max(1e-300)
+            0.0
+        }
     }
 }
 
@@ -47,7 +48,7 @@ pub(in crate::cover) fn thin(
     area: f64,
     b: &mut super::Books,
 ) -> (f64, f64) {
-    let mut scratch = [Crown::default(); SLOTS * GROUPS];
+    let mut scratch = [Crown::default(); CROWNS];
     let all = crowded_crowns(c, ph, (mm, rho), (area, n), &mut scratch);
     if all.is_empty() {
         return (0.0, 0.0);
@@ -79,7 +80,7 @@ fn crowded_crowns<'a>(
     ph: &Physics,
     (mm, rho): (&[f64; NP], f64),
     (area, n): (f64, usize),
-    scratch: &'a mut [Crown; SLOTS * GROUPS],
+    scratch: &'a mut [Crown; CROWNS],
 ) -> &'a mut [Crown] {
     let (mut least, mut demand, mut entries) = ([f64::INFINITY; PATCHES], [0.0; PATCHES], [0; PATCHES]);
     let mut held = 0;
@@ -117,35 +118,111 @@ fn crowded_crowns<'a>(
     &mut scratch[..used]
 }
 
-/// Fit groups from the tallest crown down. The existing footprint of a taller group takes space only
-/// where it overlaps. Crowns at the same top height share the available room in proportion to demand.
-fn fit_crowns(all: &mut [Crown]) {
+/// Patches occupy different ground. Within each patch only taller crowns have priority.
+fn fit_crowns(mut all: &mut [Crown]) {
     all.sort_unstable_by(|a, b| a.patch.cmp(&b.patch).then(b.top.total_cmp(&a.top)));
-    let (mut patch, mut start) = (0, 0);
-    while start < all.len() {
-        if all[start].patch != all[patch].patch {
-            patch = start;
+    while let Some(first) = all.first() {
+        let count = all.partition_point(|g| g.patch == first.patch);
+        let (patch, rest) = all.split_at_mut(count);
+        fit_patch(patch);
+        all = rest;
+    }
+}
+
+fn fit_patch(crowns: &mut [Crown]) {
+    if let [g] = crowns {
+        g.fits = fit_share(g.ground, g.demand, g.ground) * g.demand;
+        return;
+    }
+    let mut grounds = [0.0; SLOTS];
+    let (mut seen, mut count) = ([false; SLOTS], 0);
+    for g in &*crowns {
+        if !seen[g.slot] {
+            (grounds[count], seen[g.slot], count) = (g.ground, true, count + 1);
         }
-        let floor = all[start].top * (1.0 - SAME);
-        let len = all[start..].iter().take_while(|g| g.patch == all[patch].patch && g.top >= floor).count();
-        let end = start + len;
-        for i in start..end {
-            let g = all[i];
-            let above: f64 = all[patch..start].iter().map(|h| h.fits * g.overlap(h)).sum();
-            let peers = all[start..i].iter().chain(&all[i + 1..end]);
-            let peer = g.demand + peers.map(|h| h.demand * g.overlap(h)).sum::<f64>();
-            let room = g.ground - above;
-            // Leave no phantom fractional stems when the larger crowns take all the space to rounding.
-            let rounding = (SLOTS * GROUPS) as f64 * f64::EPSILON * g.ground;
-            all[i].fits = if room <= rounding {
-                0.0
-            } else if room + rounding >= peer {
-                g.demand
-            } else {
-                g.demand * room / peer
-            };
-        }
+    }
+    let grounds = distinct(&mut grounds[..count]);
+    for g in &mut *crowns {
+        g.support = grounds.partition_point(|&x| x < g.ground);
+    }
+    let mut start = 0;
+    while start < crowns.len() {
+        let top = crowns[start].top;
+        let tied = top * (1.0 - SAME);
+        let end = start + crowns[start..].partition_point(|g| g.top >= tied);
+        let (higher, rest) = crowns.split_at_mut(start);
+        fit_at_top(higher, &mut rest[..end - start], grounds, top.max(0.0f64.next_up()));
         start = end;
+    }
+}
+
+fn distinct(values: &mut [f64]) -> &[f64] {
+    values.sort_unstable_by(f64::total_cmp);
+    let mut count = 0;
+    for i in 0..values.len() {
+        if count == 0 || values[i] != values[count - 1] {
+            (values[count], count) = (values[i], count + 1);
+        }
+    }
+    &values[..count]
+}
+
+/// A taller crown that intersects any part of this tier also intersects its upper cross-section.
+/// Farther down the accepted footprint only decreases, until the next tier enters. Tips equal to
+/// rounding share a plane at the highest tip so the test also covers the bands between them.
+fn fit_at_top(higher: &[Crown], peers: &mut [Crown], grounds: &[f64], top: f64) {
+    let mut filled = [0.0; SLOTS];
+    for g in higher.iter().filter(|g| g.bottom() < top) {
+        filled[g.support] += g.fits;
+    }
+    let mut room = [0.0; SLOTS];
+    let mut held = 0.0;
+    for (i, &ground) in grounds.iter().enumerate() {
+        held += filled[i];
+        room[i] = (ground - held).max(0.0);
+    }
+    let mut demand = [0.0; SLOTS];
+    for g in &*peers {
+        demand[g.support] += g.demand;
+    }
+    let shares = share_ground(grounds, &room, &demand);
+    for g in peers {
+        g.fits = g.demand * shares[g.support];
+    }
+}
+
+/// At each nested boundary, all crowns restricted to that area must fit there together. Peers
+/// receive a common fraction until a boundary fills. Those eligible for ground outside it can
+/// then keep taking space. Ground is interchangeable within each of the nested areas.
+fn share_ground(grounds: &[f64], room: &[f64; SLOTS], demand: &[f64; SLOTS]) -> [f64; SLOTS] {
+    let (mut shares, mut occupied, mut start) = ([0.0; SLOTS], 0.0, 0);
+    while let Some(first) = (start..grounds.len()).find(|&i| demand[i] > 0.0) {
+        let (mut fraction, mut stop, mut requested) = (1.0, grounds.len(), 0.0);
+        for i in first..grounds.len() {
+            requested += demand[i];
+            let share = fit_share(room[i] - occupied, requested, grounds[i]);
+            if share <= fraction {
+                (fraction, stop) = (share, i + 1);
+            }
+        }
+        for i in first..stop {
+            shares[i] = fraction;
+            occupied += fraction * demand[i];
+        }
+        start = stop;
+    }
+    shares
+}
+
+fn fit_share(room: f64, demand: f64, ground: f64) -> f64 {
+    // A trace of rounding at a full boundary cannot support another fraction of a plant.
+    let rounding = CROWNS as f64 * f64::EPSILON * ground;
+    if room <= rounding {
+        0.0
+    } else if room + rounding >= demand {
+        1.0
+    } else {
+        room / demand
     }
 }
 
@@ -215,22 +292,56 @@ mod tests {
     }
 
     #[test]
-    fn a_lower_crown_loses_ground_only_where_the_crowns_overlap() {
-        let tall = Crown { ground: 1.0, base: 2.0, top: 4.0, demand: 1.0, ..Crown::default() };
+    fn a_lower_crown_fits_at_its_most_crowded_cross_section() {
+        let tall = Crown { ground: 1.0, base: 2.0, top: 4.0, demand: 0.75, ..Crown::default() };
         let short = Crown { group: 1, ground: 1.0, base: 0.0, top: 1.0, demand: 1.0, ..Crown::default() };
         let mut crowns = [short, tall];
         fit_crowns(&mut crowns);
-        assert_eq!(crowns.map(|g| g.fits), [1.0, 1.0]);
+        assert_eq!(crowns.map(|g| g.fits), [0.75, 1.0]);
+
+        crowns[0].base = 1.0;
+        fit_crowns(&mut crowns);
+        assert_eq!(crowns.map(|g| g.fits), [0.75, 1.0]);
 
         crowns[0].base = 0.5;
         fit_crowns(&mut crowns);
-        assert_eq!(crowns.map(|g| g.fits), [1.0, 0.5]);
+        assert_eq!(crowns.map(|g| g.fits), [0.75, 0.25]);
+    }
+
+    #[test]
+    fn crowns_of_the_same_height_and_different_depth_fit_together_at_the_top() {
+        let deep = Crown { ground: 1.0, base: 0.0, top: 2.0, demand: 1.0, ..Crown::default() };
+        let shallow = Crown { slot: 1, base: 1.9, ..deep };
+        let mut crowns = [deep, shallow];
+        fit_crowns(&mut crowns);
+        assert_eq!(crowns.map(|g| g.fits), [0.5, 0.5]);
+    }
+
+    #[test]
+    fn a_peer_can_use_ground_outside_a_full_subset() {
+        let narrow = Crown { ground: 0.25, base: 1.0, top: 2.0, demand: 0.25, ..Crown::default() };
+        let upper = Crown { slot: 1, top: 3.0, ..narrow };
+        let wide = Crown { slot: 2, ground: 1.0, demand: 1.0, ..narrow };
+        let mut crowns = [narrow, upper, wide];
+        fit_crowns(&mut crowns);
+        for g in crowns {
+            assert_eq!(g.fits, [0.0, 0.25, 0.75][g.slot]);
+        }
+    }
+
+    #[test]
+    fn crowns_at_ground_level_share_a_cross_section() {
+        let a = Crown { ground: 1.0, demand: 1.0, ..Crown::default() };
+        let b = Crown { slot: 1, ..a };
+        let mut crowns = [a, b];
+        fit_crowns(&mut crowns);
+        assert_eq!(crowns.map(|g| g.fits), [0.5, 0.5]);
     }
 
     #[test]
     fn equivalent_crowns_share_room_across_slots() {
         let a = Crown { ground: 1.0, base: 0.5, top: 1.0, demand: 1.0, ..Crown::default() };
-        let b = Crown { slot: 1, ..a };
+        let b = Crown { slot: 1, top: a.top.next_up(), ..a };
         let mut split = [a, b];
         let mut whole = [Crown { demand: 2.0, ..a }];
         fit_crowns(&mut split);

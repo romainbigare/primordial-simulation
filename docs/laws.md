@@ -1275,12 +1275,14 @@ its mean mass gives its demand for growing space. Crown depth for packing is its
 unit of that footprint over `crown_density`. The frame holds its space through leaf fall. The leaves actually
 present determine light interception.
 
-Groups in the same patch compete where both their crowns and their standing ground overlap. Taller groups
-take room first. Groups at the same height share the remaining room in proportion to demand. A shorter group
-can live in a separate layer even when it belongs to the same slot as the taller group (Weiner 1990, Purves
-and others 2008). The standing area limits packing. The loose ground that holds roots limits establishment,
-light capture and access to liquid. A patch whose total demand fits even its smallest standing area needs
-no crown comparison.
+Groups in the same patch take growing space in order of crown height. A group's footprint must fit in every
+horizontal band through its crown. The upper band is the most crowded by the taller crowns already fitted.
+At each nested standing area the total footprint of plants confined to it must fit there. Plants that can use
+more ground can grow outside that area. Groups at the same height take room in proportion to demand until a
+shared area fills. A group can keep taking room in areas that still have space. Tops equal to rounding share
+the highest plane in their tier. A lower group can live in a separate layer even within the same slot
+(Weiner 1990, Purves and others 2008). Loose ground that holds roots limits establishment, light capture and
+access to liquid. A patch whose total demand fits even its smallest standing area needs no crown comparison.
 
 A group of mean mass m and relative spread s has a lower cutoff m (1 − s) and an exponential tail of scale
 s m (`Group::survivors`). Cutting off another z standard deviations leaves exp(−z) of the plants, with mean
@@ -1288,8 +1290,9 @@ m (1 + s z) and relative spread s / (1 + s z). The survivors occupy exp(−z) (1
 footprint. The group retains its raised cutoff, so subdividing a given footprint reduction without growth
 removes the same plants and mass. When s is zero the same fraction of plants and mass dies. The dead leave
 their shares of soft tissue, walls, reserves, minerals and heat to the ground through the monthly books.
-Four groups still approximate a continuous size distribution. The sum of several layers' footprints can
-exceed the area of their patch.
+Four groups still approximate a continuous size distribution. Packing uses each group's crown at the start
+of a thinning pass. The survivors' mean size sets their crown for the next pass. The sum of separate layers'
+footprints can exceed the area of their patch.
 
 **The month of a cell's cover** (`grow::live`): its plants follow the wet strips (`Cover::follow_wet`); each slot finds
 its footing. Seeds wear, freeze, wake and establish (`lying::month`). A newly occupied or replaced slot gets
