@@ -63,9 +63,9 @@ fn a_dense_crown_gets_less_growth_per_leaf() {
     let ph = Physics::default();
     let mut c = with_stems(&ph, 40.0);
     let foliage = c.sizes(&ph, &MM, 0).leaf;
-    let tall = c.growth(&ph, &MM, STEM_DENSITY, 0)[1];
+    let tall = c.growth(&ph, &MM, 0)[1];
     c.genes[0][LMA] = -1.0;
-    let dense = c.growth(&ph, &MM, STEM_DENSITY, 0);
+    let dense = c.growth(&ph, &MM, 0);
 
     close(dense.iter().sum(), 1.0);
     assert!(0.0 < dense[1] && dense[1] < tall && tall < foliage[1]);
@@ -79,7 +79,7 @@ fn leafless_groups_can_share_regrowth() {
     c.in_leaf[0] = 0.0;
     close(c.leaf(&MM, 0), 0.0);
 
-    let growth = c.growth(&ph, &MM, STEM_DENSITY, 0);
+    let growth = c.growth(&ph, &MM, 0);
     let held = c.held_groups(0);
     close(growth.iter().sum(), 1.0);
     assert!(growth[..held].iter().all(|&f| f > 0.0));
@@ -90,10 +90,10 @@ fn leafless_groups_can_share_regrowth() {
 fn taking_the_same_fraction_of_each_group_keeps_growth_shares() {
     let ph = Physics::default();
     let mut c = with_stems(&ph, 40.0);
-    let whole = c.growth(&ph, &MM, STEM_DENSITY, 0);
+    let whole = c.growth(&ph, &MM, 0);
     c.part((&ph, &MM), 0, 1, &[0.25; 4]);
     for x in [0, 1] {
-        for (part, expected) in c.growth(&ph, &MM, STEM_DENSITY, x).into_iter().zip(whole) {
+        for (part, expected) in c.growth(&ph, &MM, x).into_iter().zip(whole) {
             close(part, expected);
         }
     }
