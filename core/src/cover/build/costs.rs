@@ -84,10 +84,11 @@ impl<'a> Costs<'a> {
         genes: &[f32; NG],
         fuel: &[f64; GROUPS],
         ratios: &[f64; GROUPS],
+        store: f64,
     ) -> ([f64; GROUPS], [f64; GROUPS]) {
         let base = built_shares(genes, self.leaf_walls);
-        let fuel_per_kg = self.work.fuel + self.products.iter().zip(&base[MATTER..]).map(|(p, kg)| p.fuel * kg).sum::<f64>();
-        let body = body_weights((fuel_per_kg * (1.0 + self.leaf_walls), self.stem_fuel()), fuel, ratios);
+        let fuel_per_kg = store + self.work.fuel + self.products.iter().zip(&base[MATTER..]).map(|(p, kg)| p.fuel * kg).sum::<f64>();
+        let body = body_weights((fuel_per_kg * (1.0 + self.leaf_walls), self.stem_fuel() + store), fuel, ratios);
         let stems = std::array::from_fn(|g| body[g] * ratios[g]);
         (body, stems)
     }

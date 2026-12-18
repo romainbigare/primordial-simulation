@@ -17,9 +17,10 @@ fn a_costly_stem_group_builds_with_its_own_fuel_share() {
     let mut genes = [0.0; NG];
     genes[crate::cover::SPLIT_CURBS] = -1.0;
     genes[crate::cover::BURN_CURBS] = -1.0;
-    let (body, stems) = costs.weights(&genes, &fuel, &ratios);
+    let store = 0.5;
+    let (body, stems) = costs.weights(&genes, &fuel, &ratios, store);
     let mixed_ratio: f64 = stems.iter().sum();
-    let cost = |ratio| costs.per_kg(&genes, ratio).fuel * (1.0 + costs.leaf_walls + ratio);
+    let cost = |ratio| (costs.per_kg(&genes, ratio).fuel + store) * (1.0 + costs.leaf_walls + ratio);
     assert!(body[0] > body[1] && stems[0] < stems[1]);
     for (k, available) in fuel.into_iter().take(2).enumerate() {
         let spent = cost(ratios[k]) * body[k] / cost(mixed_ratio);

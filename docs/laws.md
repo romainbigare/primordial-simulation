@@ -1420,8 +1420,10 @@ point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to 
   A slot whose nights kill its leaves is out of season and builds none until a leaf pays.
 - **Full** (`Cover::full`): one more kg at its layer's bottom would not pay. It sheds the layers that do not pay (Monsi
   and Saeki 1953; Hirose 2005) and builds no more living cover.
-- **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year (`idle`: share of the
-  last year's months its ground held nothing for roots, frozen or dry; the cell's, so it outlives its plants). Before
+- **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year. The cell remembers
+  water limitation with a one-year time scale. A month contributes the built-mass-weighted loss of root activity,
+  counting fully dry months as one and partially active months proportionally. Bare ground counts months with no
+  available moisture. Before
   the month's upkeep it keeps the share of its leaves whose loss over those months is less than building them anew
   (`Parts::living_cost` of the leaves' mass; Kikuzawa 1991), no more than its fuel keeps through them after its rest's
   upkeep; the rest of its leaves it drops (`s` falls by that share). The leaves' keep is what a kg of living cover
@@ -1429,8 +1431,8 @@ point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to 
 - Shed soft tissue goes to the remains, or stands cured on plants no taller than `surface_m` (`season::shed_to`), with
   the walls of the leaves shed (`Cover::leaf_walls`). Stems, fuel and plants stay. A bare slot's rest stays and pays
   its basal upkeep from its store, builds nothing and exudes nothing; once a leaf would pay again (known from its
-  leaf genes) it builds its leaves first, from its fuel at `Parts::living_cost` a kg of leaf, up to full leaf
-  (`grow::building::leaves`), and then grows as in season does.
+  leaf genes) it can spend the fuel left after the month's upkeep to replace leaves up to full leaf
+  (`build::LeafPlan`), then replenishes its reserve before it can grow stems, build seeds or expand.
 - **Order in a month**: season test, then the out-of-season drop, then the leaves the night freezes (of what is left,
   so a leaf is lost once), then the upkeep, in which the plants that freeze die whole. The share of its leaves a slot
   lost to the cold and the season (capture area; `Ran::fell`) is the table word `fell` of the page's kinds.
@@ -1440,15 +1442,18 @@ point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to 
 - `Cover::net`: stored less upkeep per kg, a running mean over a year.
 
 **Growth** (`grow::grow`, `build::Costs`, `build::build`, `build::frame`), in season only:
-- The full reserve is 10^`STORE` times the current built cover. After losses it follows the surviving tissue and rises
-  again as the stand rebuilds. Leaves and new mixed tissue are built from fuel over the `in_leaf` share of that reserve
-  and the stand's share of the minerals, paying `c_copy` a kg by burning fuel.
-- **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Where it holds
-  enough, by what each would take; where short, by fine roots (Casper and Jackson 1997), none past its want.
+- The full reserve is 10^`STORE` kg of fuel per kg of current built cover, converted to moles for the fuel account.
+  It follows surviving tissue after loss and rises again as the stand rebuilds. Replacement leaves can draw on
+  this reserve. Ordinary growth pays `c_copy` a kg by burning fuel and funds the reserve for any new tissue, whether
+  it stays in the stand or leaves as seed.
+- **Minerals** (`grow::shares`, `build::wants`): each patch's slots share its share of the ground's. Requests include
+  leaf replacement and the ordinary growth the fuel left over could support while holding the new reserve. Where
+  the ground holds enough, share by what each slot would take. Where short, share by fine roots (Casper and Jackson
+  1997), up to each slot's request.
 - **A kg** (`cover::built_shares`): matter, and walls at `leaf_per_matter` for its leaves plus 10^`WALLS` ×
   `stand::walled` per kg of matter for its stems, and of soft tissue the shares 10^`SPLIT_CURBS`, 10^`BURN_CURBS`
   as 23 and 24 (none where off). For each group, divide its fuel by the cost of a kg of body matter with its leaf
-  walls and soft parts plus the cost of the stems it builds with that kg. Both costs include their conversions
+  walls and soft parts plus the cost of the stems it builds with that kg. Both costs include the new reserve, their conversions
   and building work. The slot runs one set of reactions using the stem ratio weighted by the body each group can
   build. Each group receives its share of the body and the stems its own body calls for.
 - **A fixer** (`FIX` on) makes the mineral its growth lacks by reaction 10, at most 10^`FIX` mol per kg living per s at

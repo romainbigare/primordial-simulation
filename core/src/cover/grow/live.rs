@@ -60,9 +60,14 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     order.sort_by(|&a, &b| s[b].shade.total_cmp(&s[a].shade));
     let order = &*order;
     let (pays, season) = crate::cover::season::pay(w, c, (p, &e), (&mut s, &stored), order, (t, dt), (&mut b, counts));
+    // One dry month and two half-active months both add one month of moisture limitation.
+    // Weight by built mass so splitting the same stand across slots preserves its memory.
+    let (built, active) = order.iter().fold((0.0, 0.0), |(kg, active), &x| (kg + s[x].built, active + s[x].built * s[x].act));
+    let activity = if built > 0.0 { active / built } else { u8::from(a.soak.moist > 0.0) as f64 };
+    remember(c, activity, w.cfg.months_per_year as f32);
     grow(w, c, (p, &e), (&s, pays, season), order, (i, a, dt), (&mut b, counts));
     ran(&s, order, (i, crate::cover::moist(&a.soak, false)), counts);
-    let after_growth = close_month(w, c, (p, a), (&mm, &e, rho, n), (area, dt), (&stored, &feet, order), (&mut b, counts));
+    let after_growth = close_month(w, c, p, (&mm, &e, rho, n), (area, dt), (&stored, &feet, order), (&mut b, counts));
     counts.turnover.add(crate::cover::Turnover { before_light, after_growth, litter: litter(p, &mm, &b) });
     (b, caught)
 }
@@ -93,7 +98,7 @@ fn bare_month(
     empty(c, (p, mm, e, n), &mut b);
     counts.turnover.litter += litter(p, mm, &b);
     (c.keep, c.film, c.reach) = (0.0, 0.0, 0.0);
-    remember(c, a.soak.moist, w.cfg.months_per_year as f32);
+    remember(c, u8::from(a.soak.moist > 0.0) as f64, w.cfg.months_per_year as f32);
     counts.cover_budget.iter_mut().zip(b.budget).for_each(|(a, f)| *a += f);
     b
 }
@@ -172,7 +177,7 @@ fn read_slots(
 fn close_month(
     w: &World,
     c: &mut Cover,
-    (p, a): (&Parts, &Around),
+    p: &Parts,
     (mm, e, rho, n): (&[f64; NP], &[f64; NP], f64, usize),
     (area, dt): (f64, f64),
     (stored, feet, order): (&[f64; SLOTS], &[Footing; SLOTS], &[usize]),
@@ -188,7 +193,6 @@ fn close_month(
     }
     let after_growth = crate::cover::stand::thin(c, (p, mm, e), (ph, rho, n), area, b);
     crate::cover::stand::merge_alike(c, mm, (ph, n));
-    remember(c, a.soak.moist, w.cfg.months_per_year as f32);
     empty(c, (p, mm, e, n), b);
     fall(&mut c.cured, (p, e), (ph.cured_life, dt), (b, SHED));
     c.patches.iter_mut().for_each(|k| fall(&mut k.snag, (p, e), (ph.snag_life, dt), (b, DIED)));

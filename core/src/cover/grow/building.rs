@@ -3,7 +3,7 @@
 use super::*;
 use crate::cover::around::Around;
 use crate::cover::budget::{self, BUILDING, EXUDED, ROUNDED, SEEDS};
-use crate::cover::build::{Costs, PerKg};
+use crate::cover::build::{Costs, LeafPlan, PerKg};
 use crate::cover::{Cover, Group, Parts, FUEL, GROUPS, NP, SLOTS};
 use crate::mols::Mols;
 use crate::{Counters, World};
@@ -14,6 +14,11 @@ struct Allocation {
     fuel: [f64; GROUPS],
     body: [f64; GROUPS],
     stems: [f64; GROUPS],
+}
+
+struct Plan<'a> {
+    mixed: PerKg<'a>,
+    leaves: Option<LeafPlan<'a>>,
 }
 
 /// The slots of cover `c` in `order` (cell `i`, that reads `a`) grow over `dt` (`grow_slot`), each as its slot `s` in
@@ -44,12 +49,13 @@ pub(super) fn grow(
             let (body, stems) = if pays[x] && s[x].living > 0.0 {
                 let sizes = c.sizes(ph, &mm, x);
                 let ratios = sizes.mass.map(|kg| s[x].dna.walls * crate::cover::stand::walled(ph, kg));
-                costs.weights(&c.genes[x], &fuel, &ratios)
+                costs.weights(&c.genes[x], &fuel, &ratios, crate::cover::build::reserve_per_kg(&mm, s[x].dna.store))
             } else {
                 (fuel, [0.0; GROUPS])
             };
             allocation[x] = Allocation { fuel, body, stems };
-            Some(costs.per_kg(&c.genes[x], stems.iter().sum()))
+            let leaves = if pays[x] { LeafPlan::new(w, c, p, x, costs) } else { None };
+            Some(Plan { mixed: costs.per_kg(&c.genes[x], stems.iter().sum()), leaves })
         })
         .collect();
     // (A lone slot of a lone patch's share is all of it.)
@@ -58,7 +64,10 @@ pub(super) fn grow(
         .iter()
         .zip(&plans)
         .filter(|_| shared)
-        .map(|(&x, k)| k.as_ref().map_or(Mols::zero(w.chem.ns()), |k| crate::cover::build::wants(w, (c, k), p, x, &s[x])))
+        .map(|(&x, plan)| {
+            plan.as_ref()
+                .map_or(Mols::zero(w.chem.ns()), |q| crate::cover::build::wants(w, (c, &q.mixed), p, x, (&s[x], q.leaves.as_ref())))
+        })
         .collect();
     let ns = w.chem.ns();
     let roots: Vec<f64> = order.iter().map(|&x| s[x].drunk / crate::cover::upkeep::uptake(&w.cfg.phys, &c.genes[x])).collect();
@@ -102,35 +111,6 @@ fn growth_shares((held, reserved): (f64, f64), fresh: f64, gained: [f64; GROUPS]
     } else {
         built
     }
-}
-
-/// Slot `x` of cover `c` (cell `i`), in season, builds the leaves it lacks of its full leaves (`Cover::in_leaf`) from its
-/// fuel over its reserve and its share `ground` of its ground's minerals: leaves alone (`Costs::per_kg`: their body
-/// matter and their walls, no stems), no more of them than it lacks, at `Parts::living_cost` a kg, none of them as seeds
-/// (`build::build`). It holds then the share of full leaves its living cover gained makes.
-#[allow(clippy::too_many_arguments)]
-fn leaves(
-    w: &World,
-    c: &mut Cover,
-    p: &Parts,
-    x: usize,
-    (s, costs): (&Slot, Costs<'_>),
-    (i, tick, t, dt): (usize, u64, f64, f64),
-    ground: &mut [f64],
-    b: &mut Books,
-) {
-    let (ph, mm) = (&w.cfg.phys, p.mm(&w.chem));
-    let (share, full) = (c.in_leaf[x] as f64, c.full_leaf_mass(&mm, x));
-    let missing = full * (1.0 - share);
-    if missing <= 0.0 {
-        return;
-    }
-    let k = costs.per_kg(&c.genes[x], 0.0);
-    // What it lacks, kg of living cover, as kg of built cover: its body matter dry, with the walls of its leaves.
-    let cap = missing * (1.0 - crate::life::WET_TISSUE) * (1.0 + crate::cover::leaf_per_matter(ph));
-    let living = c.living(&mm, x);
-    crate::cover::build::build(w, (c, &k), p, x, (s, true, Some(cap)), (i, tick, t, dt), ground, b);
-    c.leafed(x, (c.living(&mm, x) - living, full));
 }
 
 /// The shares of `held` mol of a mineral of the slots that would take `want` of it, their fine roots `roots`: where
@@ -178,7 +158,7 @@ fn grow_slot(
     c: &mut Cover,
     (p, e): (&Parts, &[f64; NP]),
     x: usize,
-    (s, pays, season, plan): (&Slot, bool, bool, Option<&PerKg<'_>>),
+    (s, pays, season, plan): (&Slot, bool, bool, Option<&Plan<'_>>),
     (allocation, costs): (&Allocation, Option<Costs<'_>>),
     (i, tick, t, dt): (usize, u64, f64, f64),
     ground: &mut [f64],
@@ -189,18 +169,18 @@ fn grow_slot(
     let (mut groups, count) = c.groups(ph, &mm, x);
     let groups = &mut groups[..count];
     let tissue = |c: &Cover| (c.built(&mm, x), c.walls(ph, &mm, x));
-    if let (Some(k), Some(costs)) = (plan, costs) {
-        if pays {
+    if let (Some(plan), Some(costs)) = (plan, costs) {
+        if let Some(replacement) = &plan.leaves {
             // Restore leaves to the groups that shed them.
             let before = tissue(c);
             let leaf = c.other_share[x];
-            leaves(w, c, p, x, (s, costs), (i, tick, t, dt), ground, b);
+            replacement.replace(w, c, p, x, s, (i, tick, t, dt), ground, b);
             add_tissue(groups, (&leaf, &leaf), before, tissue(c), &[1.0; GROUPS]);
-        } else {
+        } else if !pays {
             add_frame(w, c, p, x, (s, groups, &allocation.fuel), costs, b);
         }
         let before = tissue(c);
-        crate::cover::build::build(w, (c, k), p, x, (s, pays, None), (i, tick, t, dt), ground, b);
+        crate::cover::build::build(w, (c, &plan.mixed), p, x, (s, pays, None), (i, tick, t, dt), ground, b);
         add_tissue(groups, (&allocation.body, &allocation.stems), before, tissue(c), &growth_gradient(s));
         if pays {
             add_frame(w, c, p, x, (s, groups, &allocation.fuel), costs, b);

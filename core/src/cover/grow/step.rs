@@ -27,15 +27,14 @@ pub fn step(w: &World, d: &mut Chunk) {
             }
             let c = d.cover(i);
             (c.mark, c.keep, c.film, c.reach) = (w.light[i], 0.0, 0.0, 0.0);
-            remember(c, moist, w.cfg.months_per_year as f32);
+            remember(c, u8::from(moist > 0.0) as f64, w.cfg.months_per_year as f32);
         }
     }
 }
 
-/// The ground of cover `c` held `moist` of what it holds for roots this month (`cover::soak`): its share of months that
-/// held none, a running mean over a year of `year` months (`Cover::idle`).
-pub(super) fn remember(c: &mut Cover, moist: f64, year: f32) {
-    c.idle += ((moist <= 0.0) as u8 as f32 - c.idle) / year;
+/// Remember the share of a month without liquid for growth, with a one-year time scale (`Cover::idle`).
+pub(super) fn remember(c: &mut Cover, activity: f64, year: f32) {
+    c.idle += ((1.0 - activity.clamp(0.0, 1.0)) as f32 - c.idle) / year;
 }
 
 /// A slot's monthly state. Built and living cover are in kg, leaf capture is in m², and `lit` is the living cover
