@@ -68,7 +68,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     order.sort_by(|&a, &b| s[b].shade.total_cmp(&s[a].shade));
     let order = &*order;
     let (pays, season) = crate::cover::season::pay(w, c, (p, &e), (&mut s, &stored), order, (t, dt), (&mut b, counts));
-    grow(w, c, (p, &e), (&s, pays, season), order, (i, a, dt), (&mut b, counts));
+    grow(w, c, (p, &e, rho), (&s, pays, season), order, (i, a, dt), (&mut b, counts));
     ran(&s, order, (i, crate::cover::moist(&a.soak, false)), counts);
     let after_growth = close_month(w, c, (p, a), (&mm, &e, rho, n), (area, dt), (&stored, &feet, order), (&mut b, counts));
     counts.turnover.add(crate::cover::Turnover { before_light, after_growth, litter: litter(p, &mm, &b) });
@@ -138,7 +138,7 @@ fn read_slots(
             leaf,
             lit,
             abs: leaf * (1.0 - refl),
-            exposed: if leaf > 0.0 { sizes.interception(ph, leaf).iter().sum() } else { 0.0 },
+            exposed: if leaf > 0.0 { sizes.interception(ph, rho, leaf).iter().sum() } else { 0.0 },
             act,
             work,
             wet: foot.wet,
