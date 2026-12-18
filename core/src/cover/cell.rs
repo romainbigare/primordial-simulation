@@ -214,8 +214,7 @@ impl Cover {
         let (s, part) = (self.in_leaf[x] as f64, leaf_part(&self.genes[x]));
         s * self.living(mm, x) / (1.0 - part * (1.0 - s))
     }
-    /// Its capture area, m²: its kind's per kg of the living cover it stands for (`lit`, `leaf_area`). The one place a capture
-    /// area is worked out.
+    /// Its present capture area, m²: its kind's per kg of the living cover it stands for (`lit`, `leaf_area`).
     pub fn leaf(&self, mm: &[f64; NP], x: usize) -> f64 {
         leaf_area(&self.genes[x]) * self.lit(mm, x)
     }
@@ -234,6 +233,11 @@ impl Cover {
     pub fn full_leaf_mass(&self, mm: &[f64; NP], x: usize) -> f64 {
         let (s, part) = (self.in_leaf[x] as f64, leaf_part(&self.genes[x]));
         part * self.living(mm, x) / (1.0 - part * (1.0 - s))
+    }
+    /// Its capture area in full leaf, m²: the mass of its full leaves times their capture area per kg.
+    pub(super) fn full_leaf(&self, mm: &[f64; NP], x: usize) -> f64 {
+        let genes = &self.genes[x];
+        self.full_leaf_mass(mm, x) * (leaf_area(genes) / leaf_part(genes).max(1e-300))
     }
     /// The mol of substance `k` it holds with its seeds lying (0 for a substance it is not made of).
     pub fn amount(&self, p: &Parts, k: usize) -> f64 {

@@ -3,7 +3,7 @@
 use super::*;
 use crate::cover::around::Around;
 use crate::cover::budget::{self, BUILDING, EXUDED, ROUNDED, SEEDS};
-use crate::cover::{Cover, Parts, FUEL, GROUPS, NP, SLOTS, WALL};
+use crate::cover::{Cover, Parts, FUEL, GROUPS, NP, SLOTS};
 use crate::mols::Mols;
 use crate::{Counters, World};
 
@@ -25,7 +25,10 @@ pub(super) fn grow(
     (b, counts): (&mut Books, &mut Counters),
 ) {
     let mm = p.mm(&w.chem);
-    let growth = c.growth(&w.cfg.phys, (&mm, w.chem.subs[p.sub[WALL]].density[0]), crate::cover::ground(w, i), order);
+    let mut growth = [[0.0; GROUPS]; SLOTS];
+    for &x in order {
+        growth[x] = c.growth(&w.cfg.phys, &mm, x);
+    }
     let plans: Vec<_> = order
         .iter()
         .map(|&x| {

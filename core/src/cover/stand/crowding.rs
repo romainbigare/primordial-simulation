@@ -2,7 +2,7 @@
 
 use super::plant_ground;
 use crate::cover::groups::SAME;
-use crate::cover::{budget, leaf_area, leaf_part, Cover, Parts, GROUPS, NP, PATCHES, SLOTS};
+use crate::cover::{budget, Cover, Parts, GROUPS, NP, PATCHES, SLOTS};
 use crate::Physics;
 
 /// A size group's footprint and crown in its patch. The footprint is the ground its plants hold at
@@ -108,8 +108,7 @@ fn crowded_crowns<'a>(
             if slot != g.slot {
                 slot = g.slot;
                 sizes = c.sizes(ph, mm, slot);
-                let genes = &c.genes[slot];
-                leaf = c.full_leaf_mass(mm, slot) * (leaf_area(genes) / leaf_part(genes).max(1e-300));
+                leaf = c.full_leaf(mm, slot);
             }
             g.with_depth(ph, sizes.height(ph, rho, g.group), leaf * sizes.leaf[g.group]);
         }
