@@ -1232,9 +1232,11 @@ ground under standing liquid, by height from the terrain's samples and the level
 
 **Plants by size** (`cover/groups.rs`). One pool of matter per slot; its plants in up to `GROUPS` size groups, each a
 real count (`Cover::plants`), share of built cover (`Cover::share`) and standard deviation of individual mass
-relative to the mean (`Cover::spread`). Walls go to groups by built cover times the share of stems a plant of that
-mass builds, m / (m + `wall_kg`) (`stand::walled`, Poorter and others 2012), each at most all of its plant.
-The rest of each group's built cover is its living cover and capture area.
+relative to the mean (`Cover::spread`). A group's target stem mass per kg of body matter is 10^`WALLS` ×
+m / (m + `wall_kg`) (`stand::walled`, Poorter and others 2012). Its target share of built cover is this ratio
+divided by one plus the ratio plus `leaf_per_matter`. If the slot holds fewer stems than this calls for, it scales
+each group's stem share by the same factor. If it holds more, it scales each group's share of other built cover by
+the same factor. Each group's share of that other cover sets its share of the slot's capture area.
 - Each `seed_kg` of established built cover starts one plant. A new cohort of equal seedlings starts with zero
   spread. A stand placed by mass (`seed::place`) starts with at most the count that fits at that mass
   (`stand::founded`). Kinds placed together (`seed::place_mixed`) each keep their dose and footing. Their mean plant
