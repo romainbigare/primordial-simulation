@@ -49,7 +49,7 @@ function runUpOf(b: Uint8Array): RunUp | null {
 const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.amountM, tool: s.tool });
 
 /** What the worker posts (worker.ts, worker-edits.ts). */
-interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array }
+interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array; stage?: string; at?: number; of?: number }
 
 export class Live {
   world: World | null = null;
@@ -105,7 +105,7 @@ export class Live {
   probeMs = 0;
   private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
-  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
+  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
@@ -166,8 +166,8 @@ export class Live {
     this.take = take;
     this.worker.onmessage = e => {
       const m = e.data as Message;
-      // How far the worker's job is (worker.ts `stage`): the page shows nothing of it.
-      if (m.kind === 'stage') return;
+      // How far the new world's job is (worker.ts `stage`).
+      if (m.kind === 'stage') return on.stage(m.stage!, m.at!, m.of!);
       // A month's frame waits while the player's hand is on the map, and takes its turn after the frames before it; any other
       // message finds the frames before it taken.
       if (m.kind === 'frame' && !m.edited && !this.policy.held() && (this.later.length > 0 || this.policy.busy())) { this.later.push(m); this.poll(); return; }
