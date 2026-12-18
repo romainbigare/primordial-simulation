@@ -1,6 +1,6 @@
 //! The order of the laws: one world step is one month, a fixed list of passes, written once here (laws.md 0).
 
-use crate::job::Job;
+use crate::job::{counted, step_part, Job};
 use crate::{change, check, contract, flow, life, soil, world::World};
 
 /// The air runs in steps of this many days, a whole number of them in a month: each cell's exchange over a step is
@@ -203,8 +203,8 @@ impl Month {
         // (`flow::build`), once the month's start has built Flow's state (a loaded world's too), so the lobes' moves
         // book their lifts and falls from it.
         let build = flow::build::due(w).then(|| flow::build::Rebuild::build(w));
-        if let Some(b) = &build {
-            stages.extend(std::iter::repeat_n((Pass::Build, t0, whole), b.of()));
+        if build.is_some() {
+            stages.push((Pass::Build, t0, whole));
         }
         // The air in steps of `air_days`, each at its own time in the month (the sun's season), its state brought up to
         // date first and the sink of the liquid over field capacity into the bed's store after (`flow::air`).
@@ -221,6 +221,12 @@ impl Month {
         // Change.
         stages.extend([(Pass::Life, t0, whole), (Pass::Change, t0, whole)]);
         Month { stages, build, at: 0, t0, end: end.min(t0 + len) }
+    }
+
+    /// The stages done and of the whole month, the build's counted by its own (`job::counted`).
+    fn counted(&self) -> [usize; 2] {
+        let build = self.build.as_ref().map(|b| (b, self.stages[..self.at].iter().any(|s| s.0 == Pass::Build)));
+        counted(self.stages.len(), self.at, build)
     }
 
     /// The pass of the next stage; none once the month is done.
@@ -249,24 +255,29 @@ impl Job for Month {
             Pass::Life => flow::chain(w, false),
             _ => {}
         }
-        match (pass, self.build.as_mut()) {
-            (Pass::Build, Some(build)) => build.step(w),
-            _ => run(w, pass, span),
-        }
+        let more = match (pass, self.build.as_mut()) {
+            (Pass::Build, Some(build)) => step_part(build, w),
+            _ => {
+                run(w, pass, span);
+                false
+            }
+        };
         if let Some(e) = cfg!(debug_assertions).then(|| check::broken(w)).flatten() {
             panic!("broken after {} (day {}): {e}", pass.name(), w.day());
         }
-        self.at += 1;
+        if !more {
+            self.at += 1;
+        }
         if self.at == self.stages.len() {
             w.time = self.end;
         }
     }
 
     fn at(&self) -> usize {
-        self.at
+        self.counted()[0]
     }
 
     fn of(&self) -> usize {
-        self.stages.len()
+        self.counted()[1]
     }
 }

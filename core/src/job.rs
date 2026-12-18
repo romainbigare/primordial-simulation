@@ -26,3 +26,21 @@ pub trait Job {
         }
     }
 }
+
+/// Run the next stage of `part`, a job that stands as one entry in a longer list of stages (the build in a month, the
+/// reshape in a settling, the samples in a rebuild): whether it has stages left, so its entry stays the next one.
+pub fn step_part<J: Job>(part: &mut J, on: &mut J::On) -> bool {
+    if part.stage().is_some() {
+        part.step(on);
+    }
+    part.stage().is_some()
+}
+
+/// The stages done and of the whole (`[at, of]`) of a list of `entries` entries, `passed` of them done, where one entry
+/// may be a job of its own (`part`, and whether its entry is done), counted by its stages (`step_part`).
+pub fn counted<J: Job>(entries: usize, passed: usize, part: Option<(&J, bool)>) -> [usize; 2] {
+    match part {
+        Some((job, done)) => [passed - done as usize + job.at(), entries - 1 + job.of()],
+        None => [passed, entries],
+    }
+}

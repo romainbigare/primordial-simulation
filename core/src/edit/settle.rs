@@ -3,7 +3,7 @@
 
 use super::Settled;
 use crate::flow::build::Rebuild;
-use crate::job::Job;
+use crate::job::{counted, step_part, Job};
 use crate::schedule::{Pass, START};
 use crate::World;
 
@@ -55,14 +55,20 @@ impl Settle {
     /// The settling of world `w`'s edits as they stand.
     pub fn new(w: &World) -> Settle {
         let (mut stages, reshape) = (Vec::new(), w.relief.due.then(|| Rebuild::reshape(w)));
-        if let Some(r) = &reshape {
+        if reshape.is_some() {
             stages.push(Settles::Wear);
-            stages.extend(std::iter::repeat_n(Settles::Reshape, r.of()));
+            stages.push(Settles::Reshape);
             stages.extend(START.map(Settles::Start));
             stages.extend([Settles::Wet, Settles::Liquid]);
         }
         stages.push(Settles::Flames);
         Settle { stages, at: 0, reshape, answer: None }
+    }
+
+    /// The stages done and of the whole settling, the reshape's counted by its own (`job::counted`).
+    fn counted(&self) -> [usize; 2] {
+        let reshape = self.reshape.as_ref().map(|r| (r, self.stages[..self.at].contains(&Settles::Reshape)));
+        counted(self.stages.len(), self.at, reshape)
     }
 
     /// What settling did (`Settled`), once it is done; none before.
@@ -82,7 +88,11 @@ impl Job for Settle {
         let Some(&stage) = self.stages.get(self.at) else { return };
         match stage {
             Settles::Wear => w.wear_edits(),
-            Settles::Reshape => self.reshape.as_mut().expect("a reshape where the ground was shaped").step(w),
+            Settles::Reshape => {
+                if step_part(self.reshape.as_mut().expect("a reshape where the ground was shaped"), w) {
+                    return;
+                }
+            }
             Settles::Start(pass) => crate::schedule::run(w, pass, w.cfg.calendar().month as f64),
             Settles::Wet => crate::contract::wet_grounds(w),
             Settles::Liquid => crate::flow::settle(w),
@@ -98,11 +108,11 @@ impl Job for Settle {
     }
 
     fn at(&self) -> usize {
-        self.at
+        self.counted()[0]
     }
 
     fn of(&self) -> usize {
-        self.stages.len()
+        self.counted()[1]
     }
 }
 
