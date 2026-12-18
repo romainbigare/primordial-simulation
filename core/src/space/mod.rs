@@ -15,6 +15,7 @@ mod mantle;
 pub mod network;
 mod ponds;
 pub mod relief;
+mod rise;
 mod rises;
 pub mod samples;
 pub(crate) mod shaped;
@@ -27,6 +28,7 @@ mod strata;
 pub mod terrain;
 pub mod tree;
 pub mod wear;
+mod wearing;
 
 pub use mantle::REST;
 pub use tree::{Leaf, Tree};

@@ -1,19 +1,18 @@
 //! The samples found for a map: the worn ground, kept with the terrain and built again from the relief.
 
-use super::{index::index_from, sample_index, Pond, Samples};
+use super::found::Ground;
+use super::jobs::{BuiltSamples, SeedSamples};
+use super::{sample_index, Samples};
 use crate::space::delta::{exposures, lobes, Liquid, Mouth};
-use crate::space::drain::{draws, flood, open_from, starts};
+use crate::space::drain::draws;
 use crate::space::fill::heading;
 use crate::space::grid::Grid;
 use crate::space::mantle::edited;
-use crate::space::network::{accumulate, NONE};
-use crate::space::ponds::{basins, grade, open_parts, renumber, shallow};
+use crate::space::network::NONE;
 use crate::space::relief::{Lift, Relief};
 use crate::space::square::Square;
-use crate::space::strata::Strata;
 use crate::space::terrain::{Terrain, SAMPLE_DEPTH};
 use crate::space::tree::BLOCK;
-use crate::space::wear::{noise_grid, wear, Books, STAND_M};
 use crate::space::Leaf;
 use std::sync::{Arc, Mutex};
 
@@ -82,67 +81,63 @@ impl Terrain {
         *self.kept.0.lock().expect("the kept samples") = Some(Arc::new(s));
     }
 
-    /// The worn samples of `map` for `seed` (its rows between latitudes `south` and `north`), found once and kept.
-    /// They are found with no lock held (finding them works in parallel, and a worker that waited on the lock inside
-    /// another parallel section would hold up the workers it needs); where two find them at once, the first kept is
-    /// the one (they are the same).
+    /// The worn samples of `map` for `seed` (its rows between latitudes `lat`, `SeedSamples`), found once and kept.
     pub fn samples(&self, seed: u64, map: &Square, lat: (f64, f64)) -> Arc<Samples> {
-        let known = |kept: &Option<Arc<Samples>>| kept.as_ref().filter(|s| s.seed == seed).cloned();
-        if let Some(s) = known(&self.kept.0.lock().expect("the kept samples")) {
-            return s;
-        }
-        let found = Arc::new(self.worn(seed, map, lat));
-        let mut kept = self.kept.0.lock().expect("the kept samples");
-        known(&kept).unwrap_or_else(|| {
-            *kept = Some(found.clone());
-            found
-        })
+        self.kept_seed(seed).unwrap_or_else(|| SeedSamples::new(seed, map, lat).finish(self))
     }
 
-    /// The samples of `map` for `seed` (its rows between latitudes `lat`) as built from the relief `r` (`Relief`): the
-    /// seed's (`samples`) with the heights `relief::heights` gives, and the flood over them found again (`found`; no
-    /// grading: it would move ground the books do not know); a sample of the seed's open low ground is land where it
-    /// stands over the liquid's level (`wear::STAND_M`), and the open low ground is what lies under that level joined
-    /// to the lowest sample of the seed's (`drain::open_from`), so a pit dug inland, however deep, is a closed basin. What the relief laid on
-    /// a sample is loose ground that settled there (`laid_ground`), laid over `years` since the start; where edits
-    /// shaped a sample its loose ground follows on its new slope (`mantle::edited`). The ponds are numbered after those
-    /// the relief keeps (`Relief::ponds`, `ponds::renumber`). The seed's samples where there was no build (no version, or a relief of no
-    /// cells' offsets: a world put back to before its first build, `rename_built`); found once for each version of the
-    /// relief (`Relief::version`) and kept.
+    /// The samples of `map` for `seed` (its rows between latitudes `lat`) as built from the relief `r` laid over
+    /// `years` since the start (`BuiltSamples`): found once for each version of the relief (`Relief::version`) and kept;
+    /// the seed's where there was no build.
     pub fn built(&self, seed: u64, map: &Square, lat: (f64, f64), r: &Relief, years: f64) -> Arc<Samples> {
-        let s0 = self.samples(seed, map, lat);
-        if r.version == 0 || r.offset.is_empty() {
-            return s0;
+        let ready = if r.version == 0 || r.offset.is_empty() { self.kept_seed(seed) } else { self.kept_built(seed, r.version) };
+        ready.unwrap_or_else(|| BuiltSamples::new(self, seed, map, lat, r, years).finish(self))
+    }
+
+    /// The seed's samples for `seed`, where kept.
+    pub(super) fn kept_seed(&self, seed: u64) -> Option<Arc<Samples>> {
+        self.kept.0.lock().expect("the kept samples").as_ref().filter(|s| s.seed == seed).cloned()
+    }
+
+    /// The samples built for `seed` and the relief's version `version`, where kept.
+    pub(super) fn kept_built(&self, seed: u64, version: u32) -> Option<Arc<Samples>> {
+        self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.0 == version && b.1.seed == seed).map(|b| b.1.clone())
+    }
+
+    /// The samples last built for `seed`, of whatever version, where kept.
+    pub(super) fn kept_any_built(&self, seed: u64) -> Option<Arc<Samples>> {
+        self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.1.seed == seed).map(|b| b.1.clone())
+    }
+
+    /// Keep the seed's samples `found`. They are found with no lock held (finding them works in parallel, and a worker
+    /// that waited on the lock inside another parallel section would hold up the workers it needs); where two found
+    /// them at once, the first kept is the one (they are the same).
+    pub(super) fn keep_seed(&self, found: Samples) -> Arc<Samples> {
+        let mut kept = self.kept.0.lock().expect("the kept samples");
+        match kept.as_ref().filter(|s| s.seed == found.seed) {
+            Some(s) => s.clone(),
+            None => kept.insert(Arc::new(found)).clone(),
         }
-        let known =
-            |kept: &Option<(u32, Arc<Samples>)>| kept.as_ref().filter(|b| b.0 == r.version && b.1.seed == seed).map(|b| b.1.clone());
-        if let Some(s) = known(&self.kept.1.lock().expect("the built samples")) {
-            return s;
+    }
+
+    /// Keep the samples `found` built for the relief's version `version` (as `keep_seed`: the first kept is the one).
+    pub(super) fn keep_built(&self, version: u32, found: Samples) -> Arc<Samples> {
+        let mut kept = self.kept.1.lock().expect("the built samples");
+        match kept.as_ref().filter(|b| b.0 == version && b.1.seed == found.seed) {
+            Some(b) => b.1.clone(),
+            None => kept.insert((version, Arc::new(found))).1.clone(),
         }
-        let (grid, rows, _) = grid_of(map, lat);
-        let known_lift = self.kept.2.lock().expect("the lift").as_ref().filter(|l| l.offset == r.offset).cloned();
-        let lift = known_lift.unwrap_or_else(|| {
-            let l = Arc::new(crate::space::relief::lift(&s0, map, r));
+    }
+
+    /// How the cells' offsets of the relief `r` raise the seed's samples `s0` of `map` (`relief::lift`), kept for the
+    /// offsets: every version of the same offsets reads it (edits that shape the ground move no offset,
+    /// `flow::build::reshape`).
+    pub(super) fn lift_of(&self, s0: &Samples, map: &Square, r: &Relief) -> Arc<Lift> {
+        let known = self.kept.2.lock().expect("the lift").as_ref().filter(|l| l.offset == r.offset).cloned();
+        known.unwrap_or_else(|| {
+            let l = Arc::new(crate::space::relief::lift(s0, map, r));
             *self.kept.2.lock().expect("the lift") = Some(l.clone());
             l
-        });
-        let h = crate::space::relief::heights(&s0, r, &lift);
-        let open = open_from(&grid, &h, STAND_M, &s0.open_samples());
-        let ground = laid_ground(&s0, r, years);
-        // (The wetness index is found again where it can differ from that of the samples last built, or the seed's.)
-        let last = self.kept.1.lock().expect("the built samples").as_ref().filter(|b| b.1.seed == seed).map(|b| b.1.clone());
-        let mut found = self.found(seed, (&grid, rows), (h, &open, false), (ground, Some(last.as_deref().unwrap_or(&s0))));
-        for (k, _) in r.shaped.some() {
-            [found.loose[k], found.settled[k]] =
-                edited(&grid, k, (&|j| found.h[j], found.up[k]), (found.loose[k], found.settled[k]), &|j| r.shaped[j]);
-        }
-        renumber(&mut found.pond, &mut found.ponds, &r.ponds);
-        found.shaped = r.shaped.iter().copied().collect();
-        let found = Arc::new(found);
-        let mut kept = self.kept.1.lock().expect("the built samples");
-        known(&kept).unwrap_or_else(|| {
-            *kept = Some((r.version, found.clone()));
-            found
         })
     }
 
@@ -184,30 +179,6 @@ impl Terrain {
         (laid.parts.into_iter().map(|(k, v, m)| (k, v, order[m as usize] as u32)).collect(), laid.unlaid)
     }
 
-    /// The samples of `map` for `seed` (`Samples`): the noise's heights (`Terrain::sample`) at the centres of the
-    /// samples of the grid the wear reads it on (`wear::noise_grid`), worn (`space::wear`) with the open low ground
-    /// held; then the flood over them from all the open low ground, the closed basins too shallow to hold a pond graded
-    /// (`ponds::grade`), the area that drains through each sample, and the ponds; the folds of the bed's layers and its
-    /// bodies are read on the noise's grid too, their rims at each sample (`Strata::at`).
-    fn worn(&self, seed: u64, map: &Square, (south, north): (f64, f64)) -> Samples {
-        let (grid, rows, leaf) = grid_of(map, (south, north));
-        let (across, down) = (grid.across, grid.down);
-        let side = BLOCK >> SAMPLE_DEPTH;
-        // The noise at the centres of the samples of the grid the wear reads it on: leaves `by` samples a side.
-        let by = noise_grid(&grid);
-        let (wide, depth) = (across / by, SAMPLE_DEPTH - by.trailing_zeros() as u8);
-        let block = |k: usize| Leaf { x: (k % wide) as u64 * side * by as u64, y: (k / wide) as u64 * side * by as u64, depth };
-        let (place, lift) = (|k: usize| map.place_of(&block(k), south, north).1, self.lift(seed, map));
-        let at: Vec<(f64, (f64, f64))> = crate::par::map_n(wide * (down / by), crate::par::UNCOUNTED, |k| {
-            (self.sample(seed, map, &lift, place(k)), Strata::at(seed, map, place(k)))
-        });
-        let (rise, (fold, body)): (Vec<f64>, (Vec<f64>, Vec<f64>)) = at.into_iter().unzip();
-        let rim = crate::par::map_n(grid.n(), crate::par::UNCOUNTED, |k| Strata::rim(seed, map, map.place_of(&leaf(k), south, north).1));
-        let worn = wear(seed, &grid, (by, &rise), (&fold, [&body, &rim], &Strata::of(seed, &self.makes)), self.channel);
-        let ground = Ground { make: worn.make, loose: worn.loose, settled: worn.settled, age: worn.age, books: worn.books };
-        self.found(seed, (&grid, rows), (worn.h, &worn.open, true), (ground, None))
-    }
-
     /// The draws of the ways down of `n` samples for `seed` (`drain::draws`), found once and kept.
     pub(in crate::space) fn draws(&self, seed: u64, n: usize) -> Arc<Vec<f64>> {
         let mut kept = self.kept.3.lock().expect("the draws");
@@ -220,72 +191,6 @@ impl Terrain {
             }
         }
     }
-
-    /// The samples of heights `h` on grid `g` for `seed`, the open low ground `open` (`drain::open_low`), and their
-    /// ground `ground`: the flood over them from all the open low ground, the closed basins too shallow to hold a pond
-    /// (`ponds::shallow`) with `graded` filled (`ponds::grade`), else left as they lie but no ponds (the floods flow
-    /// through them), the area that drains through each sample, the ponds, and the wetness index (`sample_index`; found
-    /// again only where it can differ from that of the samples `was` where given, `index_from`).
-    fn found(
-        &self,
-        seed: u64,
-        (grid, rows): (&Grid, Vec<f64>),
-        (mut h, open, graded): (Vec<f64>, &[bool], bool),
-        (ground, was): (Ground, Option<&Samples>),
-    ) -> Samples {
-        let f = flood(grid, &h, open, (&starts(grid, open, false), &self.draws(seed, grid.n())));
-        let (up, main) = accumulate(&f.to, &f.order, |k| grid.area(k));
-        if graded {
-            let shallow = basins(grid, &h, &f).1;
-            grade(&mut h, &f, &shallow);
-        }
-        let (mut pond, mut members) = basins(grid, &h, &f);
-        if !graded {
-            let (deep, flat): (Vec<Vec<u32>>, Vec<Vec<u32>>) = members.into_iter().partition(|m| !shallow(&h, &f, m));
-            flat.iter().flatten().for_each(|&k| pond[k as usize] = NONE);
-            deep.iter().enumerate().for_each(|(p, m)| m.iter().for_each(|&k| pond[k as usize] = p as u32));
-            members = deep;
-        }
-        let mut ponds: Vec<Pond> = members.iter().map(|m| Pond { pass: f.to[m[0] as usize], level: f.level[m[0] as usize] }).collect();
-        open_parts(grid, open, (&mut pond, &mut ponds));
-        let twi = match was.filter(|p| p.h.len() == h.len()) {
-            Some(p) => index_from(p, (grid.across, grid.down, grid.dy), (&up, &h)),
-            None => sample_index(grid.across, grid.down, grid.dy, &up, &h),
-        };
-        let Ground { make, loose, settled, age, books } = ground;
-        Samples {
-            seed,
-            across: grid.across,
-            down: grid.down,
-            h,
-            to: f.to,
-            order: f.order,
-            up,
-            main,
-            run: f.apart,
-            pond,
-            ponds,
-            make,
-            loose,
-            settled,
-            age,
-            books,
-            twi,
-            channel: self.channel,
-            rows,
-            shaped: Vec::new(),
-        }
-    }
-}
-
-/// The ground of the samples that the flood over them does not find: of each its bed's make, its loose ground, what of
-/// it settled and how long it has lain (`Samples`), and the volumes the wear moved.
-pub(super) struct Ground {
-    make: Vec<u8>,
-    loose: Vec<f64>,
-    settled: Vec<f64>,
-    age: Vec<f64>,
-    books: Books,
 }
 
 /// The grid of the samples of `map` (its rows between latitudes `south` and `north`): each row's samples as wide as

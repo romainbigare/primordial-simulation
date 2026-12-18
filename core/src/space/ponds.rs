@@ -148,25 +148,48 @@ pub(super) fn shallow(h: &[f64], f: &Flood, members: &[u32]) -> bool {
 /// the liquid does (`math::ways_down`, on the flood's surface), so it reaches every hollow below what was cut; a closed
 /// basin keeps all that comes into it, and once all is in, at its first sample, fills its floor from the lowest up
 /// toward the height its pass has now (`fill`), and what it cannot hold runs on over the pass. What reaches the open
-/// low ground is added to `offshore` there, m³ (`space::shelf`).
-pub(super) fn settle(g: &Grid, h: &mut [f64], f: &Flood, was: &[f64], (up, open): (&[f64], &[bool]), (dt, offshore): (f64, &mut [f64])) {
-    let (of, basins) = basins(g, was, f);
-    let mut load: Vec<f64> = (0..g.n()).map(|k| if open[k] { 0.0 } else { (was[k] + up[k] * dt - h[k]).max(0.0) * g.area(k) }).collect();
-    let mut into = vec![0.0; basins.len()];
-    for &k in f.order.iter().rev() {
-        let k = k as usize;
-        if of[k] != NONE {
-            let b = of[k] as usize;
-            into[b] += load[k];
-            if basins[b][0] as usize != k {
-                continue;
+/// low ground is added to `offshore` there, m³ (`space::shelf`). It runs a slice of the flood's order at a time
+/// (`take`): the basins of `was`, the load of each sample and that of each basin, and how many samples it has passed.
+pub(super) struct Settling {
+    of: Vec<u32>,
+    basins: Vec<Vec<u32>>,
+    load: Vec<f64>,
+    into: Vec<f64>,
+    at: usize,
+}
+
+impl Settling {
+    /// The load of the step on grid `g` from the heights `was` to the heights `h` cut along the flood `f` (the type's
+    /// doc), none passed yet.
+    pub(super) fn new(g: &Grid, h: &[f64], f: &Flood, was: &[f64], (up, open): (&[f64], &[bool]), dt: f64) -> Settling {
+        let (of, basins) = basins(g, was, f);
+        let load = (0..g.n()).map(|k| if open[k] { 0.0 } else { (was[k] + up[k] * dt - h[k]).max(0.0) * g.area(k) }).collect();
+        let into = vec![0.0; basins.len()];
+        Settling { of, basins, load, into, at: 0 }
+    }
+
+    /// Pass the next `most` samples of the flood `f`'s order, from the last reached, settling their load on the heights
+    /// `h` of grid `g` and adding what reaches the open low ground `open` to `offshore`; returns whether all are passed.
+    pub(super) fn take(&mut self, g: &Grid, h: &mut [f64], (f, open): (&Flood, &[bool]), offshore: &mut [f64], most: usize) -> bool {
+        let end = f.order.len() - self.at;
+        let from = end.saturating_sub(most);
+        for &k in f.order[from..end].iter().rev() {
+            let k = k as usize;
+            if self.of[k] != NONE {
+                let b = self.of[k] as usize;
+                self.into[b] += self.load[k];
+                if self.basins[b][0] as usize != k {
+                    continue;
+                }
+                self.load[k] = fill(g, h, &self.basins[b], self.into[b], f.to[k]);
             }
-            load[k] = fill(g, h, &basins[b], into[b], f.to[k]);
+            let (ways, sum) = ways_down(&f.surface, k, |k| f.earlier(g, k));
+            for &(q, w) in &ways {
+                *if open[q] { &mut offshore[q] } else { &mut self.load[q] } += self.load[k] * w / sum;
+            }
         }
-        let (ways, sum) = ways_down(&f.surface, k, |k| f.earlier(g, k));
-        for &(q, w) in &ways {
-            *if open[q] { &mut offshore[q] } else { &mut load[q] } += load[k] * w / sum;
-        }
+        self.at += end - from;
+        from == 0
     }
 }
 

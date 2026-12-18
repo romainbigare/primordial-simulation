@@ -7,7 +7,7 @@
 //! (`space::delta`).
 
 use super::delta::{exposures, lobes, top, Liquid, Mouth};
-use super::drain::{draws, flood, open_low, starts, Flood};
+use super::drain::Flood;
 use super::fill::heading;
 use super::grid::Grid;
 use super::network::NONE;
@@ -70,28 +70,33 @@ fn catchments(g: &Grid, h: &[f64], f: &Flood, open: &[bool]) -> Catchments {
     Catchments { free, area, high, up }
 }
 
-/// The high stand on grid `g` of heights `h` (the module's doc) under the channel law `channel`, the wear's last stage
-/// having lowered each sample at `lowers`, m a year: lowers each catchment by its load where it lowered fastest, builds
-/// the lobes at the mouths (adding them to the loose ground `loose`, m), and books both in `books`. Returns what it
-/// laid on each sample, m, and how long ago its top was laid, years.
-pub(super) fn high_stand(
-    seed: u64,
+/// What the high stand's catchments gave their mouths (`high_take`): the mouths, the samples of the catchments that lie
+/// lower than the highest mouth's top, and the load they took, m³.
+pub(super) struct Taken {
+    mouths: Vec<Mouth>,
+    behind: Vec<bool>,
+    taken: f64,
+}
+
+/// The high stand's take on grid `g` of heights `h` (the module's doc) under the channel law `channel`, the wear's last
+/// stage having lowered each sample at `lowers`, m a year, over the flood `f` of `h` from all its open low ground `open`
+/// (under `STAND_M`, `drain::open_low`): lowers each catchment by its load where it lowered fastest, and books what the
+/// yield law asked and what the mouths got in `books`. Returns the mouths' loads (`Taken`); none on ground with no
+/// land, which has no catchment and no mouth: it lays nothing and takes nothing.
+pub(super) fn high_take(
     g: &Grid,
-    (h, loose): (&mut [f64], &mut [f64]),
+    h: &mut [f64],
     (lowers, channel): (&[f64], [f64; 2]),
+    (open, f): (&[bool], &Flood),
     books: &mut Books,
-) -> (Vec<f64>, Vec<f64>) {
+) -> Option<Taken> {
     let n = g.n();
-    let open = open_low(g, h, STAND_M);
-    // Ground with no land has no catchment and no mouth: it lays nothing and takes nothing.
     if !open.contains(&false) {
         books.yields = 0.0;
         (books.high, books.unlaid) = (0.0, 0.0);
-        return (vec![0.0; n], vec![0.0; n]);
+        return None;
     }
-    let f = flood(g, h, &open, (&starts(g, &open, false), &draws(seed, 1, n)));
-    let c = catchments(g, h, &f, &open);
-    let exposed = exposures(g, &open);
+    let c = catchments(g, h, f, open);
     // The mouths: their entries, loads over the stand and heads; the channels that share an entry share their flood.
     let mut drains = vec![0.0; n];
     let ends: Vec<usize> = (0..n).filter(|&k| c.free[k] && open[f.to[k] as usize]).collect();
@@ -99,8 +104,8 @@ pub(super) fn high_stand(
     let mouth_top = |k: usize| top(STAND_M, (drains[f.to[k] as usize], channel));
     let mut load = vec![0.0; n];
     ends.iter().for_each(|&k| load[k] = yields(c.area[k], (c.high[k] - STAND_M).max(0.0)) * HIGH_STAND_YEARS);
-    let mouth = mouths_of(&f, &c, &open);
-    let given = take(g, h, (&f, &c, &mouth), (lowers, &load, &mouth_top));
+    let mouth = mouths_of(f, &c, open);
+    let given = take(g, h, (f, &c, &mouth), (lowers, &load, &mouth_top));
     books.held += load.iter().sum::<f64>() - given.iter().sum::<f64>();
     books.yields = given.iter().sum::<f64>() / HIGH_STAND_YEARS;
     let highest = ends.iter().map(|&k| mouth_top(k)).fold(STAND_M, f64::max);
@@ -114,13 +119,37 @@ pub(super) fn high_stand(
         })
         .collect();
     mouths.sort_by(|a, b| b.load.total_cmp(&a.load).then(a.entry.cmp(&b.entry)));
-    let taken: f64 = given.iter().sum();
-    let level = vec![STAND_M; n];
-    let body = super::hollows::parts(g, &open).0;
-    let liquid = Liquid::new(g, (&open, &exposed), (&level, &body));
-    let laid = lobes(g, (h, loose), (&liquid, &behind), &mouths, HIGH_STAND_YEARS);
-    (books.taken, books.high, books.unlaid) = (books.taken + taken, laid.volume, laid.unlaid);
-    books.beyond += taken - laid.volume - laid.unlaid;
+    Some(Taken { mouths, behind, taken: given.iter().sum() })
+}
+
+/// The shore of the open low ground `open` of grid `g` the high stand's lobes build out from: how open each sample is to
+/// the waves (`delta::exposures`) and the body of liquid each lies in (`hollows::parts`).
+pub(super) struct Shore {
+    exposed: Vec<f64>,
+    body: Vec<u32>,
+}
+
+/// The shore of the open low ground `open` of grid `g` (`Shore`).
+pub(super) fn high_shore(g: &Grid, open: &[bool]) -> Shore {
+    Shore { exposed: exposures(g, open), body: super::hollows::parts(g, open).0 }
+}
+
+/// The high stand's lobes on grid `g`: the load the catchments gave their mouths (`high_take`) builds the lobes at the
+/// mouths into the open low ground `open` from its shore `s` (`delta::lobes`), raising the heights `h` and the loose
+/// ground `loose`, m, and both are booked in `books`. Returns what it laid on each sample, m, and how long ago its top
+/// was laid, years.
+pub(super) fn high_lay(
+    g: &Grid,
+    (h, loose): (&mut [f64], &mut [f64]),
+    open: &[bool],
+    (t, s): (Taken, Shore),
+    books: &mut Books,
+) -> (Vec<f64>, Vec<f64>) {
+    let level = vec![STAND_M; g.n()];
+    let liquid = Liquid::new(g, (open, &s.exposed), (&level, &s.body));
+    let laid = lobes(g, (h, loose), (&liquid, &t.behind), &t.mouths, HIGH_STAND_YEARS);
+    (books.taken, books.high, books.unlaid) = (books.taken + t.taken, laid.volume, laid.unlaid);
+    books.beyond += t.taken - laid.volume - laid.unlaid;
     (laid.on, laid.age)
 }
 
