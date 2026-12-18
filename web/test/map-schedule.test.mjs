@@ -21,7 +21,7 @@ function fixture() {
     constructor(slot, at, version) { Object.assign(this, { slot, at, version }); }
   }
   const deps = {
-    cameraSubmitted: noop, TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: noop, releaseGenerations: noop,
+    SLOW_FENCE_MS: 100, cameraSubmitted: noop, TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: noop, releaseGenerations: noop,
     screenOf: st => ({ camera: st.camera }), planOld: () => false, planFor: st => st.plan,
     plateInView: (_g, _sc, at) => at.visible, squaresInView: () => true, tileSquares: () => [],
     versionWantsFrame: () => false, seasonDue: () => false, behind: () => false,
@@ -40,7 +40,7 @@ function fixture() {
     upload: (_gpu, layer) => { commands.push(['ground', layer]); uploads++; return 70_000; },
   };
   const st = {
-    gpu, beat: { pending: false }, cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
+    gpu, gesture: { size: 0 }, beat: { pending: false }, cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
     support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
@@ -177,4 +177,21 @@ test('offscreen uploads only replan, but temporary camera movement and its retur
   m.st.cam.ox = 0;
   m.land(); m.frame();
   assert.equal(screens(), 3);
+});
+
+test('a long fence wakes a blocked map once and leaves gestures and month work immediate', async () => {
+  const m = fixture();
+  let resolve, wakes = 0;
+  const done = new Promise(accept => { resolve = accept; });
+  m.st.scheduleFrame = () => wakes++;
+  m.st.screenFence = { ms: () => 500, done: () => done };
+  assert.equal(m.wants(), true);
+  m.st.month.running = () => false;
+  assert.equal(m.wants(), false);
+  assert.equal(m.wants(), false);
+  m.st.gesture.size = 1;
+  assert.equal(m.wants(), true);
+  resolve();
+  await done;
+  assert.equal(wakes, 1);
 });

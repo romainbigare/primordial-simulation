@@ -7,6 +7,8 @@ import { openWebGl2 } from './gpu-webgl2';
 import { BOOK, spend } from './cost';
 import { BIND } from './layout';
 
+/** Beyond this observed latency (ms), a blocked map waits for completion instead of replanning every frame. */
+export const SLOW_FENCE_MS = 100;
 /** Frames between GPU samples of one kind. */
 const SAMPLE_EVERY = 8;
 /** A different period keeps paired screen and support passes from always competing for one query. */

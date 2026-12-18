@@ -1,7 +1,7 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
-import { Back, Box, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
+import { SLOW_FENCE_MS, Back, Box, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
 import { USES, checkDraw, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
@@ -296,8 +296,10 @@ class WebGl2 implements Back {
       this.ticked = false;
       if (this.fences.length + this.timings.length > 0) this.watch();
     };
-    frame = requestAnimationFrame(next);
-    timer = window.setTimeout(next, HIDDEN_LOOK_MS);
+    // During a prolonged stall a new input still polls immediately via tick(). Only the fallback slows down.
+    const slow = this.behind() >= SLOW_FENCE_MS;
+    if (!slow) frame = requestAnimationFrame(next);
+    timer = window.setTimeout(next, slow && !document.hidden ? SLOW_LOOK_MS : HIDDEN_LOOK_MS);
   }
 
   /** Only one outstanding sample per context, so a disjoint event invalidates the entire sample. */
@@ -415,6 +417,8 @@ class WebGl2 implements Back {
   }
 }
 
+/** Fallback poll interval during long GPU stalls, ms. */
+const SLOW_LOOK_MS = 50;
 /** How long a page that draws no frames (a hidden one) waits to look at its fences, ms. */
 const HIDDEN_LOOK_MS = 250;
 /** Nanoseconds in a millisecond (the card's timer counts nanoseconds). */

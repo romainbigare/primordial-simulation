@@ -1,7 +1,7 @@
 // Poll the two GPU slots, advance the world and plan, then submit at most one supporting job and one screen.
 // A queued screen keeps its textures until its fence lands; when it is free, new work reads the latest view.
 import { cameraSubmitted } from './map-pointer';
-import { HeldGpu } from './gpu';
+import { HeldGpu, SLOW_FENCE_MS, type Fence } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import type { Screen } from './plate-choice';
 import type { Grid } from './plate-grid';
@@ -99,10 +99,25 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   st.dirty = false;
 }
 
+/** One wake-up for a stalled submission even if new input draws several frames while it waits. */
+const waking = new WeakSet<Fence>();
+function stalledOn(st: MapState): boolean {
+  const fence = st.screenFence ?? st.job?.fence;
+  if (!fence || fence.ms() < SLOW_FENCE_MS || st.month.running() || st.gesture.size) return false;
+  if (!waking.has(fence)) {
+    waking.add(fence);
+    void fence.done().then(() => {
+      if (st.screenFence === fence || st.job?.fence === fence) st.scheduleFrame();
+    });
+  }
+  return true;
+}
+
 /** Whether a frame is wanted after this one: a job is in flight (its fence is looked at next frame), the screen is not composed
  * yet, something waits to be sent, or a version is not yet shown or a fade runs. */
 function wantsFrame(st: MapState): boolean {
   if (st.gpu?.lost()) return st.month.running();
+  if (stalledOn(st)) return false;
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
   return st.screenFence !== null || st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || versionWantsFrame({ pending: st.versions.pending !== null, fading: st.versions.fading(), due: seasonDue(st) }) || st.sharp.moving() || detailWaiting() || st.live.toSend()
