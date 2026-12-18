@@ -86,7 +86,7 @@ mod tests {
 
         let mut cover = Cover::default();
         cover.set_groups(0, &mut [group]);
-        cover.grew(0, (16.0, 32.0), &[1.0, 0.0, 0.0, 0.0], 1.0);
+        cover.grew(0, (16.0, 32.0), (&[1.0, 0.0, 0.0, 0.0], &[1.0; 4]));
         assert_eq!(cover.spread[0][0], group.spread);
     }
 
@@ -96,10 +96,10 @@ mod tests {
         cover.set_groups(0, &mut [Group::new(8.0, 8.0)]);
         // The mean doubles. At a quarter of the mean light the smallest grows from 1 to 1.25.
         let shares = [1.0, 0.0, 0.0, 0.0];
-        cover.grew(0, (8.0, 16.0), &shares, 0.25);
+        cover.grew(0, (8.0, 16.0), (&shares, &[0.25; 4]));
         let spread = cover.spread[0][0];
         assert_eq!(2.0 * (1.0 - spread), 1.25);
-        cover.grew(0, (16.0, 16.0), &shares, 0.0);
+        cover.grew(0, (16.0, 16.0), (&shares, &[0.0; 4]));
         assert_eq!(cover.spread[0][0], spread);
     }
 }

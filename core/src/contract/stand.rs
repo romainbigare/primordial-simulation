@@ -1,7 +1,6 @@
 //! What stands on a cell (`Stand`, `stand`): what life there weighs and catches of the light; Flow reads it.
 
-use crate::cover::{Parts, SLOTS};
-use crate::math::one_minus_exp;
+use crate::cover::{self, Parts};
 use crate::World;
 
 /// What stands on a cell: the cover's part, written at the month's start (`stands`); Flow reads it (`stand`).
@@ -15,21 +14,13 @@ pub struct Stand {
     /// reaction, m²
     pub absorbed: f64,
     pub kept: f64,
-    /// The rings of the ground its slots stand on in each patch (`cover::canopy::catch_rings`): each its share of the
-    /// cell's ground and the capture area of the slots that stand on it over their shares of it, m²; and how many
-    pub rings: [[f64; 2]; SLOTS],
-    pub n_rings: usize,
+    /// The share of incident light intercepted by the cover's crowns.
+    pub caught: f64,
 }
 
 impl Stand {
-    /// The share of the light reaching the ground of `area` m² it stands on that its leaves catch: of each ring its share times 1 - e^-(that capture area per m² of it), the
-    /// light passing down through all the crowns that stand on it (Beer's law, as the cover's own law shares it among
-    /// them, `cover::canopy::shade`). None where it holds no capture area.
-    pub fn catch(&self, area: f64) -> f64 {
-        self.rings[..self.n_rings].iter().map(|&[ring, leaf]| ring * one_minus_exp(leaf / area)).sum()
-    }
-    /// Its capture area per m² of a cell of `area` m², by which the light its leaves catch (`catch`) is shared out per
-    /// m² of capture area: in the precision of `catch`, which is no more than it, so the light per m² of capture area is
+    /// Its capture area per m² of a cell of `area` m², by which the light its leaves catch (`Stand::caught`) is shared out per
+    /// m² of capture area: in the precision of the intercepted share, which is no more than it, so the light per m² of capture area is
     /// no more than the light reaching the ground.
     pub fn canopy(&self, area: f64) -> f64 {
         self.leaf / area
@@ -61,7 +52,9 @@ pub fn stand(w: &World, i: usize) -> Stand {
 pub fn stands(w: &mut World) {
     let n = w.mesh.cells().n();
     w.life.stands = match Parts::of(&w.chem) {
-        Some(p) => crate::par::map_n(n, crate::par::UNCOUNTED, |i| w.life.cells[i].cover.stand(&w.chem, &p)),
+        Some(p) => {
+            crate::par::map_n(n, crate::par::UNCOUNTED, |i| w.life.cells[i].cover.stand(&w.chem, &w.cfg.phys, &p, cover::ground(w, i)))
+        }
         None => vec![Stand::default(); n],
     };
 }

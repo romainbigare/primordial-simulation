@@ -9,8 +9,8 @@ use crate::math::mean_decay;
 /// and capture area are read from the canopy snapshot that Flow uses (`contract::stand`).
 pub(super) fn incident(w: &crate::World, i: usize, (area, dl): (f64, f64)) -> f64 {
     let stand = crate::contract::stand(w, i);
-    let catch = stand.catch(area);
-    if catch > 0.0 {
+    let catch = stand.caught;
+    if area > 0.0 && catch > 0.0 {
         dl * (stand.canopy(area) / catch).max(1.0)
     } else {
         dl
@@ -40,52 +40,49 @@ pub(super) fn rings(shares: &[f64]) -> ([(f64, f64); SLOTS], usize) {
     (out, r)
 }
 
-/// The rings of ground that slots of capture area `leaf` m² on shares `on` of it make (`rings`, over the slots with
-/// capture area, of one patch): of each its share of the ground and the capture area over the shares of all the slots
-/// that stand on it, m², and how many rings: what the light passing down through it meets (`shade`,
-/// `contract::Stand::catch`).
-pub(super) fn catch_rings(slots: &[(f64, f64)]) -> ([[f64; 2]; SLOTS], usize) {
-    let mut shares = [0.0; SLOTS];
-    slots.iter().zip(shares.iter_mut()).for_each(|(m, s)| *s = share(m.1));
-    let (rings, count) = rings(&shares[..slots.len()]);
-    let mut out = [[0.0; 2]; SLOTS];
-    for (o, &(at_least, ring)) in out.iter_mut().zip(&rings[..count]) {
-        let leaf: f64 = slots.iter().filter(|m| share(m.1) >= at_least).map(|m| m.0 / share(m.1)).sum();
-        *o = [ring, leaf];
-    }
-    (out, count)
-}
-
-/// Light transmitted to the bottom of a patch's adult crowns over nested shares of its ground.
+/// Light transmitted to the ground of a patch, by the rooted rings of its adult crowns.
 pub(super) struct GroundLight {
     rings: [[f64; 2]; SLOTS],
     count: usize,
 }
 
 impl GroundLight {
-    pub(super) fn of(c: &Cover, mm: &[f64; NP], area: f64, patch: usize) -> Self {
-        let (mut crowns, mut count) = ([(0.0, 0.0); SLOTS], 0);
-        for x in c.held().filter(|&x| c.patch[x] as usize == patch) {
+    pub(super) fn of(c: &Cover, ph: &crate::Physics, (mm, rho): (&[f64; NP], f64), area: f64, patch: usize) -> Self {
+        let (mut layers, mut count) = ([Layer::default(); LAYERS], 0);
+        for x in c.held_in(patch) {
             let leaf = c.leaf(mm, x);
             if leaf > 0.0 {
-                (crowns[count], count) = ((leaf / area, c.on(x)), count + 1);
+                let sizes = c.sizes(ph, mm, x);
+                count += Layer::read(ph, &sizes, (x, rho, leaf), (area, c.on(x)), &mut layers[count..]);
             }
         }
-        let (mut rings, count) = catch_rings(&crowns[..count]);
-        for [_, depth] in &mut rings[..count] {
-            *depth = (-*depth).exp();
-        }
-        Self { rings, count }
+        let layers = &mut layers[..count];
+        fit_layers(layers, ph);
+        Self::from_layers(layers)
     }
 
-    /// Mean transmission in the part of the patch between the two nested shares `outer` and `inner`.
+    fn from_layers(layers: &[Layer]) -> Self {
+        let (rings, count) = layer_rings(layers);
+        let mut out = [[0.0; 2]; SLOTS];
+        for (o, &(at_least, ring)) in out.iter_mut().zip(&rings[..count]) {
+            let depth: f64 = layers.iter().filter(|m| share(m.on) >= at_least).map(|m| m.depth).sum();
+            *o = [ring, depth];
+        }
+        Self { rings: out, count }
+    }
+
+    pub(super) fn catch(&self) -> f64 {
+        self.rings[..self.count].iter().map(|&[ring, depth]| ring * crate::math::one_minus_exp(depth)).sum()
+    }
+
+    /// Mean transmission across the specified interval of rooted ground.
     pub(super) fn mean(&self, (outer, inner): (f64, f64)) -> f64 {
         let mut sum = 0.0;
         let mut boundary: f64 = self.rings[..self.count].iter().map(|r| r[0]).sum();
         sum += (outer - boundary.max(inner)).max(0.0);
-        for &[ring, through] in &self.rings[..self.count] {
+        for &[ring, depth] in &self.rings[..self.count] {
             let next = (boundary - ring).max(0.0);
-            sum += (outer.min(boundary) - inner.max(next)).max(0.0) * through;
+            sum += (outer.min(boundary) - inner.max(next)).max(0.0) * (-depth).exp();
             boundary = next;
         }
         sum / (outer - inner)
@@ -97,92 +94,195 @@ fn share(s: f64) -> f64 {
     s.max(1e-300)
 }
 
-/// Light passing down through the crowns of the slots of cover `c` over the ground they share (Beer's law): `l` holds
-/// per slot its crown's base and top, m, its capture area per unit of its patch's ground x, the share s of that ground
-/// it stands on, and the slot. The light passes through the slots of each patch over the patch's own ground alone
-/// (`passing`): slots of another patch do not shade it. `set(slot, f, bottom, depth)` gets each slot's light per unit of
-/// capture area over the mean of all (weighted by capture area, the factors have mean 1), the light at its crown's base
-/// per unit of capture area over the same mean, and the capture area per unit of ground the light passes through its
-/// crown (ln of the light at its top over that at its base).
-pub(super) fn shade(c: &Cover, l: &[(f64, f64, f64, f64, usize)], mut set: impl FnMut(usize, f64, f64, f64)) {
-    let mut got = [[0.0; 3]; SLOTS];
-    for k in 0..c.patch_count() {
-        let (mut mine, mut at, mut n) = ([(0.0, 0.0, 0.0, 0.0, 0); SLOTS], [0; SLOTS], 0);
-        for (q, m) in l.iter().enumerate().filter(|(_, m)| c.patch[m.4] as usize == k) {
-            (mine[n], at[n], n) = (*m, q, n + 1);
-        }
-        at[..n].iter().zip(passing(&mine[..n])).for_each(|(&q, g)| got[q] = g);
-    }
-    // Capture area by its ground: of each slot over its patch's ground times the patch's share of the cell.
-    let x = |m: &(f64, f64, f64, f64, usize)| m.2 * c.patch_share(m.4);
-    let (sum_x, sum_a) = got.iter().zip(l.iter()).fold((0.0, 0.0), |(sx, sa), (g, m)| (sx + x(m), sa + x(m) * g[0]));
-    let all = if sum_x > 0.0 { sum_a / sum_x } else { 1.0 };
-    got.iter().zip(l.iter()).for_each(|(g, m)| set(m.4, g[0] / all.max(1e-300), g[1] / all.max(1e-300), g[2]));
+/// A cohort's leaves hang over its footprint, nested within its slot's rooted ground.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Layer {
+    pub(super) slot: usize,
+    pub(super) group: usize,
+    pub(super) base: f64,
+    pub(super) top: f64,
+    pub(super) on: f64,
+    own: f64,
+    depth: f64,
+    self_shade: f64,
+    leaf: f64,
+    footprint: f64,
+    grounded: f64,
 }
 
-/// Light passing down through the crowns of the slots of one patch over its ground (`shade`): `l` as there. A slot
-/// stands on its share s of the ground, the shares nested (a kind stands where the loose ground holds its roots, and
-/// ground that holds deep roots holds shallow ones), with capture area x / s per unit of it spread evenly through its
-/// crown (a crown of no depth a sheet at its top); so the ground falls into rings (`rings`), each held by the slots of a
-/// share at least its own, and in each the light passes down through the capture area of all the crowns at each
-/// height, whatever slot holds it, absorbing 1 - exp(-y) of what reaches it over capture area y per unit of ground (with
-/// every s 1, Beer's law through the canopy). Returns, in the order of `l`, each slot's light per unit of capture area
-/// and at its crown's base, of the light at the top, and the capture area per unit of ground the light passes through
-/// its crown: each the mean over its rings by its capture area in each.
-fn passing(l: &[(f64, f64, f64, f64, usize)]) -> [[f64; 3]; SLOTS] {
-    let mut got = [[0.0; 3]; SLOTS];
-    // The slots on a ring, the heights of their crowns, and the light each slot's capture area gets and what the light
-    // has passed at each one's top and base there.
-    let (mut on, mut heights) = ([0; SLOTS], [0.0; 2 * SLOTS]);
-    let (mut lit, mut top, mut base) = ([0.0; SLOTS], [0.0; SLOTS], [0.0; SLOTS]);
+impl Layer {
+    pub(super) fn new(
+        ph: &crate::Physics,
+        (slot, group): (usize, usize),
+        (top, leaf, footprint): (f64, f64, f64),
+        (area, on): (f64, f64),
+    ) -> Self {
+        let grounded = area * share(on);
+        let (own, depth) = optics(ph, top, leaf, footprint, grounded);
+        Self {
+            slot,
+            group,
+            base: (top - own / ph.crown_density).max(0.0),
+            top,
+            on,
+            own,
+            depth,
+            self_shade: (own - depth).max(0.0),
+            leaf,
+            footprint,
+            grounded,
+        }
+    }
+
+    pub(super) fn read(
+        ph: &crate::Physics,
+        sizes: &super::Sizes,
+        (slot, rho, leaf): (usize, f64, f64),
+        ground: (f64, f64),
+        out: &mut [Self],
+    ) -> usize {
+        for (g, m) in out[..sizes.held].iter_mut().enumerate() {
+            let top = sizes.height(ph, rho, g);
+            let footprint = super::stand::plant_ground(ph, sizes.mass[g]) * sizes.count[g];
+            *m = Self::new(ph, (slot, g), (top, leaf * sizes.leaf[g], footprint), ground);
+        }
+        sizes.held
+    }
+
+    fn foliage_density(&self) -> f64 {
+        self.leaf / self.footprint.max(1e-300)
+    }
+}
+
+fn optics(ph: &crate::Physics, top: f64, leaf: f64, footprint: f64, grounded: f64) -> (f64, f64) {
+    let crown = footprint.max(leaf / (top * ph.crown_density).max(1e-300)).min(grounded);
+    let own = leaf / crown.max(1e-300);
+    let depth = if crown >= grounded {
+        own
+    } else {
+        let incidence = (crown / grounded) * crate::math::one_minus_exp(own);
+        if incidence < 1.0 {
+            -(-incidence).ln_1p()
+        } else {
+            -((grounded - crown) / grounded + (-own).exp()).ln()
+        }
+    };
+    (own, depth)
+}
+
+/// Plant groups with the same crown shape fill their part of a ring together. In
+/// particular, cutting one group into identical pieces must leave its shade unchanged.
+fn fit_layers(l: &mut [Layer], ph: &crate::Physics) {
+    if l.len() < 2 {
+        return;
+    }
+    l.sort_unstable_by(|a, b| {
+        a.on.total_cmp(&b.on).then(a.top.total_cmp(&b.top)).then(a.foliage_density().total_cmp(&b.foliage_density()))
+    });
+    let close = |a: f64, b: f64| (a - b).abs() <= a.max(b) * super::groups::SAME;
+    let mut start = 0;
+    while start < l.len() {
+        let first = l[start];
+        let count = 1 + l[start + 1..]
+            .iter()
+            .take_while(|m| m.on == first.on && close(m.top, first.top) && close(m.foliage_density(), first.foliage_density()))
+            .count();
+        let end = start + count;
+        if count > 1 {
+            let (leaf, footprint) = l[start..end].iter().fold((0.0, 0.0), |(leaf, footprint), m| (leaf + m.leaf, footprint + m.footprint));
+            let (own, depth) = optics(ph, first.top, leaf, footprint, first.grounded);
+            for m in &mut l[start..end] {
+                m.top = first.top;
+                m.base = (first.top - own / ph.crown_density).max(0.0);
+                m.own = own;
+                m.depth = depth * (m.leaf / leaf.max(1e-300));
+                m.self_shade = (own - depth).max(0.0);
+            }
+        }
+        start = end;
+    }
+}
+
+const LAYERS: usize = SLOTS * super::GROUPS;
+
+fn layer_rings(l: &[Layer]) -> ([(f64, f64); SLOTS], usize) {
     let mut shares = [0.0; SLOTS];
-    l.iter().zip(shares.iter_mut()).for_each(|(m, s)| *s = share(m.3));
-    let (rings, count) = rings(&shares[..l.len()]);
+    let mut n = 0;
+    for m in l {
+        let s = share(m.on);
+        if !shares[..n].contains(&s) {
+            (shares[n], n) = (s, n + 1);
+        }
+    }
+    rings(&shares[..n])
+}
+
+/// Expected light intercepted and light at the crown's top and base, as fractions of
+/// incident light. Different cohorts cover independent fractions of their rooting rings.
+pub(super) fn shade(c: &Cover, ph: &crate::Physics, l: &[Layer], mut set: impl FnMut(&Layer, f64, f64, f64)) {
+    for k in 0..c.patch_count() {
+        let (mut mine, mut n) = ([Layer::default(); LAYERS], 0);
+        for m in l.iter().filter(|m| c.patch[m.slot] as usize == k) {
+            (mine[n], n) = (*m, n + 1);
+        }
+        fit_layers(&mut mine[..n], ph);
+        for (m, [light, top, base]) in mine[..n].iter().zip(passing(&mine[..n])) {
+            set(m, light, top, base);
+        }
+    }
+}
+
+/// Pass light through a patch. A cohort with within-crown depth d over fraction f
+/// of its rooting ring transmits (1 - f) + f exp(-d). Use its equivalent optical
+/// depth across the ring to share attenuation with other cohorts at each height.
+fn passing(l: &[Layer]) -> [[f64; 3]; LAYERS] {
+    let mut got = [[0.0; 3]; LAYERS];
+    if let [m] = l {
+        got[0] = [share(m.on) * crate::math::one_minus_exp(m.depth), 1.0, (-m.own).exp()];
+        return got;
+    }
+    let (rings, count) = layer_rings(l);
+    let (mut on, mut heights) = ([0; LAYERS], [0.0; 2 * LAYERS]);
     for &(at_least, ring) in &rings[..count] {
         let mut n_on = 0;
-        for q in (0..l.len()).filter(|&q| share(l[q].3) >= at_least) {
-            (on[n_on], n_on) = (q, n_on + 1);
-        }
-        let on = &on[..n_on];
         let mut n_h = 0;
-        for &q in on {
-            (heights[n_h], heights[n_h + 1], n_h) = (l[q].0, l[q].1, n_h + 2);
+        for q in (0..l.len()).filter(|&q| share(l[q].on) >= at_least) {
+            let m = l[q];
+            (on[n_on], n_on) = (q, n_on + 1);
+            (heights[n_h], heights[n_h + 1], n_h) = (m.base, m.top, n_h + 2);
         }
-        heights[..n_h].sort_by(|a, b| b.total_cmp(a));
+        heights[..n_h].sort_unstable_by(|a, b| b.total_cmp(a));
         let mut n_dist = 0;
         for k in 0..n_h {
             if n_dist == 0 || heights[k] != heights[n_dist - 1] {
                 (heights[n_dist], n_dist) = (heights[k], n_dist + 1);
             }
         }
-        let heights = &heights[..n_dist];
-        [&mut lit, &mut top, &mut base].into_iter().for_each(|v| v.fill(0.0));
-        // The capture area per unit of ground the light has passed.
         let mut tau = 0.0f64;
-        for (k, &h) in heights.iter().enumerate() {
-            on.iter().filter(|&&q| l[q].1 == h).for_each(|&q| top[q] = tau);
-            // The crowns of no depth at this height: one sheet.
-            let sheet = |q: usize| l[q].0 == h && l[q].1 == h;
-            if on.iter().any(|&q| sheet(q)) {
-                let y: f64 = on.iter().filter(|&&q| sheet(q)).map(|&q| l[q].2 / share(l[q].3)).sum();
-                let in_sheet = (-tau).exp() * mean_decay(y);
-                on.iter().filter(|&&q| sheet(q)).for_each(|&q| lit[q] += in_sheet);
-                tau += y;
-                on.iter().filter(|&&q| sheet(q)).for_each(|&q| base[q] = tau);
+        let on = &on[..n_on];
+        for (k, &h) in heights[..n_dist].iter().enumerate() {
+            for &q in on.iter().filter(|&&q| l[q].top == h) {
+                got[q][1] += ring / share(l[q].on) * (-tau).exp();
             }
-            let Some(&below) = heights.get(k + 1) else { break };
-            // The crowns through the span down to the next height, each its capture area spread over its depth.
-            let through = |q: usize| l[q].0 <= below && l[q].1 >= h && l[q].1 > l[q].0;
-            let part = |q: usize| (h - below) / (l[q].1 - l[q].0);
-            let y: f64 = on.iter().filter(|&&q| through(q)).map(|&q| l[q].2 / share(l[q].3) * part(q)).sum();
-            let (reach, mean) = ((-tau).exp(), mean_decay(y));
-            on.iter().filter(|&&q| through(q)).for_each(|&q| lit[q] += part(q) * reach * mean);
+            let sheet = |q: usize| l[q].top == h && l[q].base == h;
+            let y: f64 = on.iter().filter(|&&q| sheet(q)).map(|&q| l[q].depth).sum();
+            let mean = (-tau).exp() * mean_decay(y);
+            for &q in on.iter().filter(|&&q| sheet(q)) {
+                got[q][0] += ring * l[q].depth * mean;
+            }
             tau += y;
-            on.iter().filter(|&&q| l[q].0 == below && l[q].1 > below).for_each(|&q| base[q] = tau);
-        }
-        for &q in on {
-            let part = ring / share(l[q].3);
-            got[q] = [got[q][0] + part * lit[q], got[q][1] + part * (-base[q]).exp(), got[q][2] + part * (base[q] - top[q])];
+            for &q in on.iter().filter(|&&q| l[q].base == h) {
+                got[q][2] += ring / share(l[q].on) * (-tau - l[q].self_shade).exp();
+            }
+            let Some(&below) = heights[..n_dist].get(k + 1) else { break };
+            let through = |q: usize| l[q].base <= below && l[q].top >= h && l[q].top > l[q].base;
+            let part = |q: usize| l[q].depth * (h - below) / (l[q].top - l[q].base);
+            let y: f64 = on.iter().filter(|&&q| through(q)).map(|&q| part(q)).sum();
+            let mean = (-tau).exp() * mean_decay(y);
+            for &q in on.iter().filter(|&&q| through(q)) {
+                got[q][0] += ring * part(q) * mean;
+            }
+            tau += y;
         }
     }
     got
@@ -211,3 +311,6 @@ pub(super) fn drawn(c: &Cover, x: &mut [f64], units: f64) {
     }
     x.copy_from_slice(&got[..x.len()]);
 }
+
+#[cfg(test)]
+mod tests;

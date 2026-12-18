@@ -13,7 +13,7 @@ use crate::{Counters, World};
 /// (`build::wants`) each gets its share of all of it by that; where it is short, by their fine roots, as roots compete
 /// below ground in proportion to their size (Casper and Jackson 1997), none more than it would take. When more
 /// foliage would not pay, surplus fuel supports stems and seeds. Out of season it keeps its fuel for the leaves it
-/// builds anew. What a slot builds goes to its groups of plants by `Cover::growth`.
+/// builds anew. What a slot builds goes to its groups according to the fuel available to them.
 pub(super) fn grow(
     w: &World,
     c: &mut Cover,
@@ -23,10 +23,9 @@ pub(super) fn grow(
     (i, a, dt): (usize, &Around, f64),
     (b, counts): (&mut Books, &mut Counters),
 ) {
-    let mm = p.mm(&w.chem);
     let mut growth = [[0.0; GROUPS]; SLOTS];
     for &x in order {
-        growth[x] = c.growth(&w.cfg.phys, &mm, x);
+        growth[x] = growth_shares(c.mol[x][FUEL], s[x].fuel_made, s[x].cohort_gain, c.share[x]);
     }
     let plans: Vec<_> = order
         .iter()
@@ -57,6 +56,19 @@ pub(super) fn grow(
     for (q, (&x, plan)) in order.iter().zip(&plans).enumerate() {
         let mut ground = if shared { std::mem::replace(&mut got[q], Mols::zero(0)) } else { a.ground.clone() };
         grow_slot(w, c, (p, e), x, (&s[x], pays[x], season[x], plan.as_ref(), &growth[x]), (i, a.tick, a.t, dt), &mut ground, (b, counts));
+    }
+}
+
+/// Growth follows the remaining fuel. Reserves and upkeep follow built mass, and fresh fuel follows
+/// the cohort that made it. When upkeep exceeds a cohort's own fuel, its balance contributes no growth.
+fn growth_shares(held: f64, fresh: f64, gained: [f64; GROUPS], built: [f64; GROUPS]) -> [f64; GROUPS] {
+    let rest = held - fresh;
+    let by_fuel: [f64; GROUPS] = std::array::from_fn(|g| (rest * built[g] + fresh * gained[g]).max(0.0));
+    let all: f64 = by_fuel.iter().sum();
+    if all > 0.0 {
+        by_fuel.map(|f| f / all)
+    } else {
+        built
     }
 }
 
@@ -151,9 +163,7 @@ pub(super) fn grow_slot(
     if season && pays {
         crate::cover::build::frame(w, c, p, x, s, growth, b);
     }
-    // Use the light gradient already measured by the canopy. In darkness the reserves alone feed growth.
-    let base = if s.shade > 0.0 { (s.bottom / s.shade).clamp(0.0, 1.0) } else { 1.0 };
-    c.grew(x, (made, c.built(&mm, x)), growth, base);
+    c.grew(x, (made, c.built(&mm, x)), (growth, &s.growth_base));
     b.budget[BUILDING] += budget::held(e, &c.mol[x]) - held - (b.budget[SEEDS] - sent);
     // What it built, kg of dry matter: what it holds more of, and what it sent as seeds.
     let seeds: f64 = c.seeds[out..].iter().map(|s| crate::cover::built_kg(&mm, &s.mol)).sum();
@@ -169,5 +179,24 @@ pub(super) fn grow_slot(
         debug_assert!(-*m <= crate::store::ROUNDING * size, "the cover overdrew a part by {m}: {all:?}");
         b.budget[ROUNDED] -= *m * e[q];
         counts.rounded[0] -= std::mem::take(m);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::growth_shares;
+
+    #[test]
+    fn reserve_growth_follows_the_built_tissue_that_holds_the_stores() {
+        let built = [0.75, 0.25, 0.0, 0.0];
+        assert_eq!(growth_shares(8.0, 0.0, [0.0; 4], built), built);
+    }
+
+    #[test]
+    fn captured_light_funds_growth_after_each_cohort_pays_its_upkeep() {
+        let built = [0.75, 0.25, 0.0, 0.0];
+        let source = [0.0, 1.0, 0.0, 0.0];
+        assert_eq!(growth_shares(8.0, 4.0, source, built), [0.375, 0.625, 0.0, 0.0]);
+        assert_eq!(growth_shares(1.0, 4.0, source, built), source);
     }
 }

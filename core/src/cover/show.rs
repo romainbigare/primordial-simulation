@@ -3,18 +3,14 @@
 //! (`Cover::take`, `Cover::take_lying`, `lose`). All of it is read from
 //! the cover's own numbers when asked; it keeps no copy.
 
-use super::{Cover, Parts, NP, SLOTS, WALL};
+use super::{Cover, Parts, NP, WALL};
 use crate::chem::Chemistry;
 use crate::contract::{Shown, Stand};
 use crate::mols::Mols;
 
 impl Cover {
-    /// What it stands on its cell as (`contract::Stand`): over its slots that hold cover its mass, capture area, that
-    /// times the share of light it absorbs (`reflectance`) and that times the share set aside for its light reaction
-    /// (`Cover::keep`); and the rings of the ground its slots with capture area stand on in each patch
-    /// (`canopy::catch_rings`), each ring's share of the patch's ground times the patch's share of the cell and its
-    /// capture area over that share: the light passes through each patch's crowns over its own ground.
-    pub fn stand(&self, chem: &Chemistry, p: &Parts) -> Stand {
+    /// The mass, capture area and light received by the cover over its patches.
+    pub fn stand(&self, chem: &Chemistry, ph: &crate::Physics, p: &Parts, area: f64) -> Stand {
         let (mut s, mm) = (Stand::default(), p.mm(chem));
         for x in self.held() {
             let leaf = self.leaf(&mm, x);
@@ -22,14 +18,11 @@ impl Cover {
             (s.mass, s.leaf, s.absorbed, s.kept) =
                 (s.mass + self.kg(&mm, x), s.leaf + leaf, s.absorbed + abs, s.kept + abs * self.keep as f64);
         }
-        for k in 0..self.patch_count() {
-            let (mut slots, mut n, f) = ([(0.0, 0.0); SLOTS], 0, self.patches[k].share);
-            for (x, leaf) in self.held_in(k).map(|x| (x, self.leaf(&mm, x))).filter(|e| e.1 > 0.0) {
-                (slots[n], n) = ((leaf, self.on(x)), n + 1);
-            }
-            let (rings, count) = super::canopy::catch_rings(&slots[..n]);
-            for &[ring, leaf] in &rings[..count] {
-                (s.rings[s.n_rings], s.n_rings) = ([ring * f, leaf / f], s.n_rings + 1);
+        if s.leaf > 0.0 && area > 0.0 {
+            let rho = chem.subs[p.sub[WALL]].density[0];
+            for k in 0..self.patch_count() {
+                let f = self.patches[k].share;
+                s.caught += f * super::canopy::GroundLight::of(self, ph, (&mm, rho), area * f, k).catch();
             }
         }
         s

@@ -4,7 +4,7 @@ use super::*;
 use crate::cover::around::around;
 use crate::cover::budget::BUDGET;
 use crate::cover::dna::Dna;
-use crate::cover::{Cover, Parts};
+use crate::cover::{Cover, Parts, GROUPS};
 use crate::store::{Class, Node};
 use crate::{life::Chunk, World};
 
@@ -38,29 +38,26 @@ pub(super) fn remember(c: &mut Cover, moist: f64, year: f32) {
     c.idle += ((moist <= 0.0) as u8 as f32 - c.idle) / year;
 }
 
-/// What a slot is in a month: its built cover and its living cover (`Cover::living`), kg; its capture area and what of
-/// it absorbs, m², the fraction exposed in its own crowns (`Sizes::interception`), and the living cover that area stands
-/// for, kg (`Cover::lit`); its light per unit of absorbing area over the cover's mean, and at the bottom of its layer (its
-/// crown's base), and the capture area per unit of ground the light passes through its crown (`canopy::shade`); its
-/// activity (`cover::activity`) and the share of it frozen (`cover::frozen`, set by `pay`), the share of its leaves it lost to the cold and the season (`fell`, set by `pay`), the share of its roots
-/// that work (`cover::working`), the share of its ground under the
-/// liquid, and the share of its plants on ground under the liquid past its roots' reach with the line over which none
-/// lies (`Footing`); what one more kg of it would
-/// store in the month at the bottom of its layer, J (`light`); its conducting walls, kg (`stand::sapwood`), and the key
-/// liquid it drew, mol; and the share of what a leaf of it gains that the fine
-/// roots drawing that leaf's liquid cost (`upkeep::root_share`); the share of its parts' light its capture area reflects
-/// (`Cover::reflectance`), the pace of the burning of its fuel at its cell's temperature over its pace at `t_cat`
-/// (`Reaction::relative_rate`) and its genes decoded (`Dna`).
+/// A slot's monthly state. Built and living cover are in kg, leaf capture is in m², and `lit` is the living cover
+/// that capture area stands for (`Cover::lit`). The canopy reads each cohort's foliage, intercepted light, and base
+/// light relative to its mean. The light reaction sets each cohort's share of new fuel and the slot's potential gain
+/// at the top and base of its crowns. Footing sets activity, the share whose roots work and the share under liquid.
+/// Upkeep reads the conducting walls in kg, the cost of the fine roots drawing liquid, the pace at the cell's
+/// temperature, and the genes. `frozen` and `fell` record the losses during the season pass.
 #[derive(Clone, Copy, Default)]
 pub(in crate::cover) struct Slot {
     pub(in crate::cover) built: f64,
     pub(in crate::cover) living: f64,
     pub(in crate::cover) leaf: f64,
     pub(in crate::cover) lit: f64,
-    pub(in crate::cover) abs: f64,
-    pub(in crate::cover) exposed: f64,
+    pub(in crate::cover) cohort_leaf: [f64; GROUPS],
+    pub(in crate::cover) cohort_capture: [f64; GROUPS],
+    pub(in crate::cover) cohort_gain: [f64; GROUPS],
+    pub(in crate::cover) fuel_made: f64,
+    pub(in crate::cover) growth_base: [f64; GROUPS],
     pub(in crate::cover) shade: f64,
     pub(in crate::cover) bottom: f64,
+    pub(in crate::cover) top: f64,
     pub(in crate::cover) layer: f64,
     pub(in crate::cover) act: f64,
     pub(in crate::cover) frozen: f64,
@@ -70,6 +67,8 @@ pub(in crate::cover) struct Slot {
     pub(in crate::cover) airless: f64,
     pub(in crate::cover) rise: f64,
     pub(in crate::cover) gain: f64,
+    pub(in crate::cover) top_gain: f64,
+    pub(in crate::cover) top_potential: f64,
     pub(in crate::cover) sapwood: f64,
     pub(in crate::cover) drunk: f64,
     pub(in crate::cover) roots: f64,

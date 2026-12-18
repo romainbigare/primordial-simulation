@@ -85,7 +85,8 @@ impl<'a> Forecast<'a> {
             *share = self.rooted * lot.foot.share;
         }
         let patch_area = area * c.patches[patch].share;
-        let shade = GroundLight::of(c, self.mm, patch_area, patch);
+        let rho = self.w.chem.subs[self.p.sub[WALL]].density[0];
+        let shade = GroundLight::of(c, &self.w.cfg.phys, (self.mm, rho), patch_area, patch);
         // Existing plants keep their rooting sites even with no leaves.
         let mut occupied = [(0.0, 0.0); crate::cover::SLOTS];
         let mut used = 0;

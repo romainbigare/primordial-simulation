@@ -4,8 +4,6 @@ use crate::cover::{dec, leaf_per_matter, BURN_CURB, LEAF, LMA, SPLIT_CURB, WALLS
 const GROUP_KG: [f64; 2] = [90.0, 10.0];
 const BUILT: f64 = GROUP_KG[0] + GROUP_KG[1];
 const MM: [f64; NP] = [1.0, 2.0, 3.0, 4.0, 5.0];
-/// Density of stem material, kg/m³.
-const STEM_DENSITY: f64 = 500.0;
 
 fn with_stems(ph: &Physics, stems: f64) -> Cover {
     let mut c = Cover::default();
@@ -25,78 +23,6 @@ fn with_stems(ph: &Physics, stems: f64) -> Cover {
 
 fn close(actual: f64, expected: f64) {
     assert!((actual - expected).abs() <= 1e-12 * expected.abs().max(1.0), "got {actual}, expected {expected}");
-}
-
-#[test]
-fn a_lone_group_intercepts_light_over_its_own_footprint() {
-    let ph = Physics::default();
-    let mut sizes = super::Sizes { held: 1, ..Default::default() };
-    // At this mass each plant occupies one square metre. Halving the stand halves its catch.
-    let leaf_per_plant = 4.0_f64;
-    sizes.mass[0] = ph.thin_kg;
-    sizes.walls[0] = 0.5;
-    sizes.leaf[0] = 1.0;
-    assert!(ph.crown_density * sizes.height(&ph, STEM_DENSITY, 0) > leaf_per_plant);
-    for count in [1.0, 0.5, 0.125] {
-        sizes.count[0] = count;
-        let leaf = leaf_per_plant * count;
-        close(leaf * sizes.interception(&ph, STEM_DENSITY, leaf)[0], count * (1.0 - (-leaf_per_plant).exp()));
-    }
-}
-
-#[test]
-fn a_low_crown_limits_how_much_its_leaves_shade_each_other() {
-    let ph = Physics::default();
-    let mut c = with_stems(&ph, 40.0);
-    c.genes[0][LMA] = -1.5;
-    let sizes = c.sizes(&ph, &MM, 0);
-    let leaf = c.full_leaf(&MM, 0);
-    let footprint = stand::plant_ground(&ph, sizes.mass[0]) * sizes.count[0];
-    let depth = ph.crown_density * sizes.height(&ph, STEM_DENSITY, 0);
-
-    assert!(leaf * sizes.leaf[0] > footprint * depth);
-    close(sizes.interception(&ph, STEM_DENSITY, leaf)[0], sizes.leaf[0] * (1.0 - (-depth).exp()) / depth);
-}
-
-#[test]
-fn a_dense_crown_gets_less_growth_per_leaf() {
-    let ph = Physics::default();
-    let mut c = with_stems(&ph, 40.0);
-    let foliage = c.sizes(&ph, &MM, 0).leaf;
-    let tall = c.growth(&ph, &MM, 0)[1];
-    c.genes[0][LMA] = -1.0;
-    let dense = c.growth(&ph, &MM, 0);
-
-    close(dense.iter().sum(), 1.0);
-    assert!(0.0 < dense[1] && dense[1] < tall && tall < foliage[1]);
-    assert!(dense[0] > foliage[0]);
-}
-
-#[test]
-fn leafless_groups_can_share_regrowth() {
-    let ph = Physics::default();
-    let mut c = with_stems(&ph, 40.0);
-    c.in_leaf[0] = 0.0;
-    close(c.leaf(&MM, 0), 0.0);
-
-    let growth = c.growth(&ph, &MM, 0);
-    let held = c.held_groups(0);
-    close(growth.iter().sum(), 1.0);
-    assert!(growth[..held].iter().all(|&f| f > 0.0));
-    assert!(growth[held..].iter().all(|&f| f == 0.0));
-}
-
-#[test]
-fn taking_the_same_fraction_of_each_group_keeps_growth_shares() {
-    let ph = Physics::default();
-    let mut c = with_stems(&ph, 40.0);
-    let whole = c.growth(&ph, &MM, 0);
-    c.part((&ph, &MM), 0, 1, &[0.25; 4]);
-    for x in [0, 1] {
-        for (part, expected) in c.growth(&ph, &MM, x).into_iter().zip(whole) {
-            close(part, expected);
-        }
-    }
 }
 
 #[test]

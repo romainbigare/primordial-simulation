@@ -91,7 +91,7 @@ pub(super) fn month(
     c: &mut Cover,
     p: &Parts,
     a: &Around,
-    (i, area, dt, dl): (usize, f64, f64, f64),
+    (i, area, dt, sun): (usize, f64, f64, f64),
     budget: &mut [f64],
     counts: &mut Counters,
 ) -> ([f64; NP], u16) {
@@ -145,7 +145,7 @@ pub(super) fn month(
                 .then_with(|| genes(x).iter().zip(genes(y)).map(|(a, b)| a.total_cmp(&b)).find(|o| !o.is_eq()).unwrap_or(Equal))
                 .then_with(|| a.mol.iter().zip(&b.mol).map(|(a, b)| a.total_cmp(b)).find(|o| !o.is_eq()).unwrap_or(Equal))
         });
-        new = establish(c, &forecast, lots, (i, area, dl), (&e, budget, &mut dead), counts);
+        new = establish(c, &forecast, lots, (i, area, sun), (&e, budget, &mut dead), counts);
     }
     for x in 0..GROUND_LOTS {
         if c.lying.root[x] != NO_ROOT && built_kg(&mm, &c.lying.mol[x]) <= EMPTY_KG {
@@ -162,12 +162,11 @@ fn establish(
     c: &mut Cover,
     forecast: &Forecast<'_>,
     lots: &[Sprout],
-    (i, area, dl): (usize, f64, f64),
+    (i, area, sun): (usize, f64, f64),
     (e, budget, dead): (&[f64; NP], &mut [f64], &mut [f64; NP]),
     counts: &mut Counters,
 ) -> u16 {
     let (w, mm) = (forecast.w, forecast.mm);
-    let sun = super::canopy::incident(w, i, (area, dl));
     let mut survival = [[0.0; GROUND_LOTS]; PATCHES];
     let last = c.patch_count() - 1;
     for (k, patch) in survival.iter_mut().enumerate().take(last + 1) {

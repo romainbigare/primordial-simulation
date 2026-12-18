@@ -46,7 +46,7 @@ pub(super) fn pay(
         s[x].frozen = super::frozen(ph, melt, s[x].dna.frost, t);
         let (leaf, night) = (s[x].leaf, super::frozen(ph, melt, super::leaf_limit(ph, melt, &c.genes[x]), t));
         let part = super::leaf_part(&c.genes[x]);
-        season[x] = s[x].gain * net * s[x].layer.exp() > keep + night * part * rebuild;
+        season[x] = s[x].top_gain * net > keep + night * part * rebuild;
         if !season[x] {
             // Of a kg of living cover in full leaf, the leaves are the share `part`; dropping them saves what they cost to
             // keep, all but the basal upkeep of the rest, and costs a rebuild of their mass alone.
@@ -116,7 +116,6 @@ fn after_shed(ph: &crate::Physics, c: &Cover, (mm, rho): (&[f64; NP], f64), x: u
         living: c.living(mm, x),
         leaf,
         lit: s.lit * to,
-        abs: s.abs * to,
         sapwood: super::stand::sapwood(ph, (leaf, height), c.walls(ph, mm, x), rho),
         ..s
     }
@@ -142,9 +141,9 @@ fn floor(per_kg: f64, (keep, rebuild): (f64, f64), months: Option<f64>) -> f64 {
 /// 1991): its light falls as e^-z with the capture area z above a leaf in its layer (`Slot::layer`, whatever slots hold
 /// it, each leaf as deep in it as any), so what one more kg would gain at depth z is its gain at its bottom (`Slot::gain`)
 /// times e^(y - z), y the layer's whole depth, and the share of its leaves deeper than where that falls to `floor` goes;
-/// of the rest it keeps no more than the share `most` (out of season, those its fuel can keep through the months it
-/// expects: what it cannot pay for it drops as leaves rather than die of it as whole plants). A slot that gains nothing
-/// keeps all its leaves or none by `floor`, as its layers are alike.
+/// of the rest it keeps no more than `most`, the share its fuel can keep out of season. The light reaction measures
+/// the gain at the top and base of the crown after the capacity limit. A compensation point between those levels
+/// follows the incident light's decline through the layer (`Slot::layer`).
 fn kept(s: &Slot, floor: f64, most: f64) -> f64 {
     let y = s.layer;
     if y <= 0.0 || (floor <= 0.0 && most >= 1.0) {
@@ -152,8 +151,9 @@ fn kept(s: &Slot, floor: f64, most: f64) -> f64 {
     }
     let paid = match floor {
         f if f <= 0.0 => 1.0,
-        _ if s.gain <= 0.0 => 0.0,
-        f => ((y + (s.gain / f).ln()) / y).clamp(0.0, 1.0),
+        f if s.gain >= f => 1.0,
+        f if s.top_gain < f => 0.0,
+        f => ((s.top_potential / f).ln() / y).clamp(0.0, 1.0),
     };
     paid.min(most)
 }

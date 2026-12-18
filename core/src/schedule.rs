@@ -26,10 +26,10 @@ pub enum Stage {
 /// A pass of a month, as `step_marked` reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
-    /// what stands on each cell (`contract::stands`)
-    Stands,
     /// Flow's state built in full and each cell's place from it (`contract::surroundings`)
     Surroundings,
+    /// what stands on each cell (`contract::stands`)
+    Stands,
     /// each cell's soil (`soil::month`)
     Soil,
     /// the terrain's samples, at a year's start (`flow::build`)
@@ -51,8 +51,8 @@ pub enum Pass {
 impl Pass {
     /// Every pass, in the order of a month.
     pub const ALL: [Pass; 10] = [
-        Pass::Stands,
         Pass::Surroundings,
+        Pass::Stands,
         Pass::Soil,
         Pass::Build,
         Pass::Air,
@@ -92,10 +92,10 @@ impl Pass {
 /// A pass and what it runs.
 type Run = (Pass, fn(&mut World));
 
-/// The passes of a month's start, in order: what stands on each cell (`contract::stands`), then the surroundings,
-/// Flow's state built in full and each cell's place from it (`contract::surroundings`), then each cell's soil from what
+/// The passes of a month's start build Flow's state and each cell's place (`contract::surroundings`),
+/// what stands on each cell (`contract::stands`), then each cell's soil from what
 /// its ground holds (`soil::month`), Flow's state built anew where its pores changed.
-const START: [Run; 3] = [(Pass::Stands, contract::stands), (Pass::Surroundings, contract::surroundings), (Pass::Soil, soil::month)];
+const START: [Run; 3] = [(Pass::Surroundings, contract::surroundings), (Pass::Stands, contract::stands), (Pass::Soil, soil::month)];
 
 /// The passes of a month's start alone (`START`), then the wet ground life's month finds (`contract::wet_grounds`):
 /// for a world placed or edited between months, which the laws read as they would at a month's start.

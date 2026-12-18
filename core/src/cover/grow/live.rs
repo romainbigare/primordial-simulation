@@ -3,14 +3,11 @@
 use super::*;
 use crate::cover::around::Around;
 use crate::cover::budget::{self, BUDGET, DIED, SHED, STORED};
+use crate::cover::canopy::Layer;
 use crate::cover::dna::Dna;
 use crate::cover::Footing;
-use crate::cover::{Cover, Parts, EMPTY_KG, NO_ROOT, NP, SLOTS, WALL};
+use crate::cover::{Cover, Parts, EMPTY_KG, GROUPS, NO_ROOT, NP, SLOTS, WALL};
 use crate::{Counters, World};
-
-/// A slot's layer in the canopy: where its crown starts and ends, m, its leaf per m² of the ground its plants hold,
-/// its mass, and its slot (`canopy::shade`).
-type Layer = (f64, f64, f64, f64, usize);
 
 /// The month over `dt` s of the cover `c` of cell `i` (its place on the map, where its seeds go from) that reads `a`:
 /// each slot stands on the ground above its line, its roots working where they get the oxidising gas (`foot`); it
@@ -25,7 +22,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     let n = c.slots(w.cfg.variety);
     // The light since the last step: its capture areas share it down through their crowns, each on the share of its
     // ground its roots hold.
-    let dl = (a.light - c.mark).max(0.0);
+    let sun = crate::cover::canopy::incident(w, i, (area, (a.light - c.mark).max(0.0)));
     c.mark = a.light;
     // The seeds lying on its ground first: what wakes takes part in the month as seedlings.
     let mut flows = [0.0; BUDGET.len()];
@@ -36,7 +33,7 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
             *f = foot(w, c, (&mm, rho), i, &a.soak, x);
         }
     }
-    let (lying, mut new) = crate::cover::lying::month(w, c, p, a, (i, area, dt, dl), &mut flows, counts);
+    let (lying, mut new) = crate::cover::lying::month(w, c, p, a, (i, area, dt, sun), &mut flows, counts);
     if area <= 0.0 {
         return (bare_month(w, c, (p, a), (&mm, &e, n), (Books::new(a.air.clone(), flows), &lying), counts), 0.0);
     }
@@ -49,14 +46,10 @@ pub fn live(w: &World, c: &mut Cover, p: &Parts, a: &Around, (i, dt): (usize, f6
     }
     let before_light = crate::cover::stand::thin(c, (p, &mm, &e), (ph, rho, n), area, &mut b);
     let mut s = read_slots(w, c, (p, a), (i, area, dt), (&mm, rho, n), &feet);
-    let (a_abs, lit): (f64, f64) = (s[..n].iter().map(|x| x.abs).sum(), s[..n].iter().map(|x| x.abs * x.shade).sum());
-    let caught = dl * a_abs;
     (0..NP).for_each(|q| b.dead[p.sub[q]] += lying[q]);
     let before = c.content(&e);
-    // The light per unit of absorbing area at the top of its layers: with no leaves, all that reaches the ground.
-    let per = if lit > 0.0 { caught / lit } else { dl };
-    let sun = crate::cover::canopy::incident(w, i, (area, dl));
-    let stored = light(chem, ph, c, p, &mut s[..n], (per, sun, w.mesh.cells().area()[i], a, dt), &mut b);
+    let caught = sun * s[..n].iter().map(|x| x.cohort_capture.iter().sum::<f64>() * (1.0 - x.refl)).sum::<f64>();
+    let stored = light(chem, ph, c, p, &mut s[..n], (sun, w.mesh.cells().area()[i], a, dt), &mut b);
     b.budget[STORED] += c.content(&e) - before;
     let all: f64 = stored.iter().sum();
     c.keep = if caught > 0.0 { (all / caught) as f32 } else { 0.0 };
@@ -115,7 +108,7 @@ fn read_slots(
     // Per unit of the light reaction, the key liquid a leaf draws in this air (`drink`).
     let per_unit = drink(chem, p, a).0;
     let pace = chem.reactions[p.burn].relative_rate(a.t, ph.t_cat);
-    let mut layers: [Layer; SLOTS] = [Layer::default(); SLOTS];
+    let mut layers = [Layer::default(); SLOTS * GROUPS];
     let mut used = 0;
     for (q, sq) in s.iter_mut().enumerate().take(n) {
         let built = c.built(mm, q);
@@ -137,8 +130,6 @@ fn read_slots(
             living,
             leaf,
             lit,
-            abs: leaf * (1.0 - refl),
-            exposed: if leaf > 0.0 { sizes.interception(ph, rho, leaf).iter().sum() } else { 0.0 },
             act,
             work,
             wet: foot.wet,
@@ -157,11 +148,22 @@ fn read_slots(
             c.rooted[q] = crate::cover::stand::rooted_in(w, i, need) as f32;
             c.need[q] = need as f32;
         }
-        let (base, top) = c.crown(ph, mm, area, q, h);
-        layers[used] = (base, top, leaf / (area * c.patch_share(q)), c.on(q), q);
-        used += 1;
+        sq.cohort_leaf = sizes.leaf;
+        used += Layer::read(ph, &sizes, (q, rho, leaf), (area * c.patch_share(q), c.on(q)), &mut layers[used..]);
     }
-    crate::cover::canopy::shade(c, &layers[..used], |q, f, bottom, layer| (s[q].shade, s[q].bottom, s[q].layer) = (f, bottom, layer));
+    crate::cover::canopy::shade(c, ph, &layers[..used], |m, capture, crown_top, crown_base| {
+        let q = m.slot;
+        let capture = capture * area * c.patch_share(q);
+        let weight = s[q].cohort_leaf[m.group];
+        s[q].shade += capture / s[q].leaf.max(1e-300);
+        s[q].cohort_capture[m.group] = capture;
+        s[q].growth_base[m.group] = if capture > 0.0 { (crown_base * s[q].leaf * weight / capture).clamp(0.0, 1.0) } else { 1.0 };
+        s[q].top += weight * crown_top;
+        s[q].bottom += weight * crown_base;
+    });
+    for sq in &mut s[..n] {
+        sq.layer = (sq.top.max(1e-300).ln() - sq.bottom.max(1e-300).ln()).max(0.0);
+    }
     s
 }
 

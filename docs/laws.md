@@ -111,8 +111,8 @@ lean of `space::below`. At the end the sea rises to 0 m and drowns the valleys c
 **One step** (`schedule::step`, a month; time in whole seconds) is a fixed list of passes (`schedule.rs` `fn month`),
 each for the whole month:
 
-1. The month's start (`schedule::START`; alone, `month_start`): what stands on each cell (`contract::stands`); the
-   surroundings (`contract::surroundings`: Flow's state built in full and each cell's place from it); each cell's soil
+1. The month's start (`schedule::START`; alone, `month_start`): the surroundings (`contract::surroundings`: Flow's
+   state built in full and each cell's place from it); what stands on each cell (`contract::stands`); each cell's soil
    from its ground (`soil::month`).
 2. At a year's start every `build_years`: the build of the samples (`flow::build`, 1.3).
 3. Flow (`flow::chain` books its parts as one): the air in steps of `AIR_STEP_DAYS` (two a month), each at
@@ -785,8 +785,8 @@ the ground (`cover::release`). Then:
   (`heat::drops_heat`). Clear and clouded skies are each their own column (`sun::Light`, `heat::Skies`),
   taken by the cloud's share. **Known limit:** droplets are spread like the air's mass, so a deep cloud sends its heat to
   space from the top of the air.
-- **The cover's share** (`contract::Stand::catch`, at the month's start): over each ring of ground its slots stand on
-  in each patch (`cover::canopy::catch_rings`), the ring's share × (1 − e^(−capture area per m²)) (Beer's law per patch),
+- **The cover's share** (`contract::Stand::caught`, at the month's start): the intercepted light over each rooted
+  ring, its area times one minus the transmission through its crowns (`cover::canopy::GroundLight`, 3),
   on the cover's own ground (`cover::ground`: all of a cell of parts, else its land), over its land first, then under its
   liquid (`cover::over`), dimmed there by e^(−depth / `light_depth`) (`cover::dimmed`); the light the liquid stops warms
   the liquid. The cover reflects part of what it catches and absorbs the rest; per m² of capture area that is the cell's
@@ -1253,11 +1253,10 @@ the same factor. Each group's share of that other cover sets its share of the sl
   f of the final mass, the lower cutoff relative to the mean changes from 1 − s to (1 − s)(1 − f + f b).
   This approximates differences within a group by the light gradient of its slot. It changes neither the mass
   built nor its cost. Dividing a patch preserves each group's distribution.
-- A slot shares what it builds by each group's full crown over the space its plants occupy at the limiting density
-  (`Cover::growth`). A group's weight is its share of the full capture area times (1 − exp(−d)) / d, the mean
-  light by Beer's law for full capture area d per m² of that footprint. This ties the allocation to each group's
-  demand for growing space and gives it a share even while the slot grows back its leaves. Deaths by upkeep, wear,
-  frost or drowning are whole plants of every group alike. Bites and shedding take mass of every group alike.
+- Fuel made by the light reaction follows the group that made it. Reserves and the upkeep cost follow built mass.
+  The groups share what their slot builds in proportion to their positive fuel balances. Where leaves have been
+  shed, groups draw on their reserves to build them anew. Deaths by upkeep, wear, frost or drowning remove whole
+  plants of every group alike. Bites and shedding take mass of every group alike.
 
 **Height and crown** (`stand::height`, `stand::stem`): stems make a stem of `stem_form` and `stem_solid`, as tall as
 `tall` × width^(2/3), the buckling limit (McMahon 1973). The last group sets the slot's height (`Cover::height`). The
@@ -1296,17 +1295,18 @@ After growth (`grow::grow`), shares of the plants on strips change with their ga
 alike slots merge, empty slots go to the remains, and cured leaves and dead walls fall (`grow::fall`).
 The monthly books then close (`life::book`).
 
-**Light** (`canopy::shade`). The light caught since its last month per m² of capture area (`World::light`, already
-through the rings and the liquid over them, 1.4) falls on its capture area (`cover::leaf_area` m² per kg of the living cover its leaves stand for, `Cover::lit`) less
-what its parts reflect (`Cover::reflectance`). It passes down the crowns by Beer's law, each slot's capture area spread
-evenly through its crown, the light at each height absorbed by all crowns of the patch there. A slot on rooted share s
-has capture area x / s on that ground; nested shares make rings, each held by slots of a share at least its own. So
-tall kinds compete on deep ground only and bare bed holds only the smallest. Other patches do not shade.
-The light a slot can use is also limited by the incident light its groups' crowns can intercept with their present
-leaves (`Sizes::interception`). For this exposure, a short crown spreads over at least the area it needs to fit its
-leaves within its height at `crown_density`. The optical depth over its footprint is therefore limited to this
-density times the group's height. The smaller of the light budgets from the canopy and the groups sets the limit.
-Light left unused by the reaction warms the ground.
+**Light** (`canopy::shade`). Flow records the light caught since the last month per m² of capture area (`World::light`,
+1.4). Cover reads the incident light from that budget and the initial canopy's interception. Each group's leaves hang
+at its own height. Its crown occupies at least the footprint set by the self-thinning law. A short crown spreads over
+more rooted ground if its leaves need the space to fit within its height at `crown_density`. The ground the group's
+roots hold limits its spread. Crowns of equivalent shape on the same ground fill their footprint together.
+
+The ground of a patch forms nested rings of the area its groups' roots hold. A crown with optical depth d covering
+fraction f of its rooted ground transmits (1 − f) + f exp(−d) of the light entering its ring. The negative logarithm
+of this transmission is its equivalent optical depth across the ring. The light passes through these depths down the
+crowns. At each height the crowns share the light intercepted there in proportion to their depths. Light at the base
+of the crown includes the shade under its own leaves. Flow and the seedling forecast use the same optical depths to
+find the light transmitted through adult crowns. Light left unused by the reaction warms the ground.
 
 **Roots** (`stand::need`, `stand::rooted`): a plant roots in `root_per_height` × its height of loose ground, at least
 `root_least` (Schenk and Jackson 2002). A point holds it from `rooted_from` of that need (none) to the need (all),
@@ -1393,13 +1393,13 @@ them (above), so of the leaves of the plants that stay the share (leaf share −
 and drops as in "Season and shedding", counted as frozen (`PHASE`); stems, fuel and plants stay. Dead plants no taller than
 `surface_m` stand as cured leaves (3c), their fuel to the ground. Large plants dead of all but wear add to `Cover::fell`.
 
-**Season and shedding** (`season::pay`, `kept`, `floor`). Through a crown the light falls as e^(−z), z the capture area
-above a leaf whatever slot holds it (`Slot::layer`); one more kg at depth z gains its crown base's gain × e^(y − z).
+**Season and shedding** (`season::pay`, `kept`, `floor`). Each slot reads the leaf-weighted light at the tops and
+bases of its groups’ crowns. It evaluates photosynthetic capacity at both levels. Between them the compensation
+point follows e^(−z), with `Slot::layer` the logarithm of the ratio of top to base light.
 - **In season**: its top leaves' gain, less their fine roots' share, beats a kg of leaf's month of keep with the walls
   that feed it (`upkeep::keep_per_kg`) and the share of the leaves' building that the month's coldest night freezes
   (the leaves' frozen share × their share of a kg × `Parts::living_cost`: a kg built into a frost loses its building).
-  Top leaves are the crown's top whatever slots share it. A slot whose nights kill its leaves is out of season, and
-  builds none until a leaf pays.
+  A slot whose nights kill its leaves is out of season and builds none until a leaf pays.
 - **Full** (`Cover::full`): one more kg at its layer's bottom would not pay. It sheds the layers that do not pay (Monsi
   and Saeki 1953; Hirose 2005) and builds no more living cover.
 - **Out of season**: no leaf pays until the season comes back, after `Cover::idle` × months a year (`idle`: share of the
