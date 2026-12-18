@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const U = new Function(`${['ground-types', 'cost', 'ground-upload'].map(plain).join('\n')}\nreturn { TileUpload, PLANE_A, PLANE_B, PLANE_C };`)();
+const U = new Function(`${['ground-types', 'cost', 'ground-upload'].map(plain).join('\n')}\nreturn { TileUpload, MOST_TILES, PLANE_A, PLANE_B, PLANE_C };`)();
 const META = { size: 14, gutter: 1, list_rows: 2, depths: [3, 5] }, SIDE = 16, PLANES = U.PLANE_A + U.PLANE_B + U.PLANE_C, PIECE_ROWS = 6;
 const fakeGpu = () => ({ boxes: [], texture: () => ({}), write() {}, writeBox(t, data, box, level, layer) { this.boxes.push({ box, layer, n: data.length }); } });
 // A tile: its planes, then the rows of its pieces of line (the places of its texels, four to a texel, and the pieces it holds).
@@ -14,7 +14,7 @@ test('a tile goes up whole in one job, each plane once, and is on the card when 
   const up = new U.TileUpload(META), gpu = fakeGpu();
   up.send(3, tileData(), undefined, 0);
   assert.equal(up.waits(3), true);
-  assert.equal(up.sendTile(gpu), (SIDE * SIDE * PLANES + 4 * SIDE * PIECE_ROWS) * 2);
+  assert.equal(up.sendTile(gpu), tileData().byteLength + 2 * 4 * U.MOST_TILES * Float32Array.BYTES_PER_ELEMENT);
   assert.equal(up.waits(3), false);
   assert.equal(gpu.boxes.length, 4, 'one write for each plane, and one for the pieces of line under the second');
   assert.ok(gpu.boxes.every(b => b.layer === 3 && b.box[2] === SIDE));
@@ -31,4 +31,21 @@ test('the tiles go up one a job, the first that came first', () => {
   for (const layer of [5, 7]) { assert.ok(up.sendTile(gpu) > 0); assert.equal(up.waits(layer), false); }
   assert.deepEqual(gpu.boxes.map(b => b.layer), [5, 5, 5, 5, 7, 7, 7, 7]);
   assert.equal(up.any(), false);
+});
+
+
+test('visible arrivals can pass the oldest tile, which stays pending until its whole upload', () => {
+  const up = new U.TileUpload(META), gpu = fakeGpu();
+  const writeBox = gpu.writeBox;
+  gpu.writeBox = function (...args) {
+    assert.equal(up.waits(args[4]), true, 'the layer stays pending while any plane is being written');
+    writeBox.apply(this, args);
+  };
+  up.send(1, tileData(), undefined, 0);
+  for (let layer = 2; layer <= 10; layer++) {
+    up.send(layer, tileData(), undefined, 0);
+    up.sendTile(gpu, layer);
+  }
+  assert.deepEqual(gpu.boxes.filter((_, i) => i % 4 === 0).map(b => b.layer), [2, 3, 4, 5, 6, 7, 8, 9, 1]);
+  assert.equal(up.waits(10), true);
 });

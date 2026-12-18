@@ -1,8 +1,5 @@
-// One frame of the map, the same moving or at rest: look at the fence of the job in flight and land it; send the uploads that came
-// (ground tiles, detail layers: map-jobs.ts `sendUpload`); choose and compose the screen from the plates resident (plate-compose.ts),
-// flush; send the draws wanted (`sendDraw`), at most one job in all; then what the 2D canvas draws over it. The composed frame waits
-// behind at most one job; no timer polls the card, no job is held back and the moving view has no path of its own: only the budget's
-// target differs, with the camera's speed (`pace`, job-budget.ts `JobBudget`).
+// Poll the two GPU slots, advance the world and plan, then submit at most one supporting job and one screen.
+// A queued screen keeps its textures until its fence lands; when it is free, new work reads the latest view.
 import { HeldGpu } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import type { Screen } from './plate-choice';
@@ -12,7 +9,7 @@ import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations, seasonDue } from './map-clock';
 import { clearScreen, composeScreen, focusStep } from './map-compose';
-import { landJob, monthStep, sendDraw, sendUpload } from './map-jobs';
+import { landJob, monthStep, sendJob } from './map-jobs';
 import { freshSlot, planFor, screenOf } from './map-plan';
 import { behind, behindSquares } from './map-version';
 import { tileSquares } from './tree-tiles';
@@ -43,12 +40,14 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   timed(BOOK.frame.look, () => gpu.tick());
   spend(BOOK.frame.behind, gpu.behind());
   st.budget.frame(now);
-  landJob(st);
   monthStep(st);
-  if (st.job === null) st.job = sendUpload(st, gpu);
+  if (gpu.lost()) return;
+  if (st.screenFence?.landed()) st.screenFence = null;
+  landJob(st);
   refresh(st);
   const sc = screenOf(st, g);
-  if (versions.shown) focusStep(st, g, sc, now);
+  const hadShown = !!versions.shown;
+  if (hadShown) focusStep(st, g, sc, now);
   timed(BOOK.frame.plan, () => replan(st, g, sc));
   const shown = timed(BOOK.frame.commit, () => {
     let swapped = false, changed = false;
@@ -65,20 +64,31 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     if (changed || swapped) { releaseGenerations(st); st.planDue = true; }
     return changed || swapped;
   });
-  if (shown) timed(BOOK.frame.plan, () => replan(st, g, sc));
+  if (shown) {
+    if (!hadShown && versions.shown) focusStep(st, g, sc, now);
+    timed(BOOK.frame.plan, () => replan(st, g, sc));
+    st.dirty = true;
+  }
   const turned = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
   if (versions.fading() || turned || st.season.moving()) st.dirty = true;
-  if (st.dirty && versions.shown) { timed(BOOK.compose, () => composeScreen(st, gpu, g, sc)); gpu.submit(); st.dirty = false; }
-  else if (!versions.shown) clearScreen(gpu);
-  if (st.job === null) st.job = sendDraw(st, gpu, st.plan);
+  if (st.screenFence) return;
+  // Put texture writes before the next screen so they never write behind a screen reading those textures.
+  if (!st.job) st.job = sendJob(st, gpu);
+  if (!st.dirty) return;
+  gpu.begin();
+  if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, sc));
+  else clearScreen(gpu);
+  st.screenFence = gpu.submit();
+  st.dirty = false;
 }
 
 /** Whether a frame is wanted after this one: a job is in flight (its fence is looked at next frame), the screen is not composed
  * yet, something waits to be sent, or a version is not yet shown or a fade runs. */
 function wantsFrame(st: MapState): boolean {
+  if (st.gpu?.lost()) return st.month.running();
   const tiles = st.land?.tiles, plan = st.plan;
   const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || versionWantsFrame({ pending: st.versions.pending !== null, fading: st.versions.fading(), due: seasonDue(st) }) || st.sharp.moving() || detailWaiting() || st.live.toSend()
+  return st.screenFence !== null || st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || versionWantsFrame({ pending: st.versions.pending !== null, fading: st.versions.fading(), due: seasonDue(st) }) || st.sharp.moving() || detailWaiting() || st.live.toSend()
     || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 
