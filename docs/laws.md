@@ -1476,7 +1476,9 @@ deepest; else those
 nearest its sample (`Patch::at`). Where a patch joins another, the larger keeps its ground. **Known limit:** a cell
 under two brushes of one stroke takes the part nearest one of their centres.
 - **Once a year** (`patches::year`): patches age; alike ones fuse, the younger into the older (same starting kinds hold
-  them, `HOLDS`; tallest plants within `ALIKE_HEIGHT`; built cover per m² within `ALIKE_COVER`); slots meet their kind,
+  them, `HOLDS`; mean height by stem cross-section within `ALIKE_HEIGHT`; built cover per m² within
+  `ALIKE_COVER`). Lorey's mean height weights each group by count times stem diameter squared. The
+  equivalent weight count times height cubed avoids finding the diameter again. Slots meet their kind,
   a patch over `variety` slots folds (`patches::fold`); then gaps open.
 - **Events** (`patches::hit`, `open_event`, `carve`, `settle`) are for a share of a stand hit at once, never one plant.
   An event that hits and leaves at least `EVENT_LEAST` of a patch makes what it hit a new patch of age 0 about a drawn

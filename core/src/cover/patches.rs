@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 /// The most patches a cell's cover holds.
 pub const PATCHES: usize = 3;
-/// Two patches are alike when the same kinds hold them (`HOLDS`), their tallest plants stand within this share of
+/// Two patches are alike when the same kinds hold them (`HOLDS`), their basal-area weighted heights are within this share of
 /// the taller's height and their built cover per m² of their own ground within `ALIKE_COVER` of the larger's: rules
 /// of the model, as `kin::APART` is for slots.
 pub const ALIKE_HEIGHT: f64 = 0.2;
@@ -177,20 +177,33 @@ impl Cover {
     }
 }
 
-/// What patch `k` of cover `c` is to another (`alike`): the height its tallest plants stand at, m, its built cover over
+/// What patch `k` of cover `c` is to another (`alike`): its mean height by stem cross-section, m, its built cover over
 /// its share of the cell (kg; as its cover per m² of its own ground, the cell's ground the same for every patch), and
 /// the starting kinds that hold it (`HOLDS`), in order.
 fn sketch(c: &Cover, (ph, mm, rho): (&Physics, &[f64; NP], f64), k: usize) -> (f64, f64, Vec<u32>) {
-    let all: f64 = c.held_in(k).map(|x| c.built(mm, x)).sum();
-    let tallest = c.held_in(k).map(|x| c.height(ph, mm, rho, x)).fold(0.0, f64::max);
-    let mut kinds: Vec<u32> = c.held_in(k).map(|x| c.root[x]).collect();
+    // Lorey's mean height weights each group by the cross-section of its stems. Height goes as diameter
+    // to the two thirds, so height cubed is proportional to cross-section, with one factor for all groups.
+    let (mut all, mut section, mut moment) = (0.0, 0.0, 0.0);
+    let mut kinds = Vec::new();
+    for x in c.held_in(k) {
+        all += c.built(mm, x);
+        kinds.push(c.root[x]);
+        let sizes = c.sizes(ph, mm, x);
+        for g in 0..sizes.held {
+            let h = sizes.height(ph, rho, g);
+            let weight = sizes.count[g] * h.powi(3);
+            section += weight;
+            moment += h * weight;
+        }
+    }
+    let height = if section > 0.0 { moment / section } else { 0.0 };
     kinds.sort_unstable();
     kinds.dedup();
     kinds.retain(|&r| c.held_in(k).filter(|&x| c.root[x] == r).map(|x| c.built(mm, x)).sum::<f64>() >= HOLDS * all);
-    (tallest, all / c.patches[k].share, kinds)
+    (height, all / c.patches[k].share, kinds)
 }
 
-/// Whether two patches of sketches `a` and `b` (`sketch`) are alike: the same kinds hold them, their tallest plants
+/// Whether two patches of sketches `a` and `b` (`sketch`) are alike: the same kinds hold them, their mean heights
 /// stand within `ALIKE_HEIGHT` of the taller's height and their built cover per m² of their own ground within
 /// `ALIKE_COVER` of the larger's.
 fn alike(a: &(f64, f64, Vec<u32>), b: &(f64, f64, Vec<u32>)) -> bool {
@@ -226,7 +239,11 @@ fn join(c: &mut Cover, into: usize, from: usize) {
 /// (nothing changes then).
 pub(super) fn open(c: &mut Cover, s: f64, point: u32, from: Option<usize>, at: (&Physics, &[f64; NP], f64)) -> Option<usize> {
     let n = c.patch_count();
-    let low = (n == PATCHES).then(|| (0..n).min_by(|&a, &b| sketch(c, at, a).0.total_cmp(&sketch(c, at, b).0)).unwrap_or(0));
+    let low = (n == PATCHES).then(|| {
+        let (ph, mm, rho) = at;
+        let tallest = |k| c.held_in(k).map(|x| c.height(ph, mm, rho, x)).fold(0.0, f64::max);
+        (0..n).map(|k| (k, tallest(k))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(0, |(k, _)| k)
+    });
     if low.is_some() && low == from {
         return None;
     }
