@@ -159,6 +159,52 @@ fn a_job_run_in_stages_is_the_job_run_whole() {
     assert_eq!(fingerprint(&staged), fingerprint(&w), "a settling in stages");
 }
 
+/// A new island made one stage at a time (`worldgen::island::NewIsland`), its terrain's samples found in their stages,
+/// is the island made whole, to the last bit; and the samples of a version of the relief found by their job
+/// (`BuiltSamples`, on a terrain that keeps none, so the seed's are found in it first) are those `Terrain::built` finds.
+#[test]
+fn the_terrains_jobs_in_stages_are_the_jobs_run_whole() {
+    use pcore::job::Job;
+    use pcore::space::samples::BuiltSamples;
+    use pcore::space::terrain::{Shape, Terrain};
+    let w = world();
+    let mut job = worldgen::island::NewIsland::new(1, (SIDE, SIDE), Shape::One, pcore::Config::default(), false);
+    while let Some(stage) = job.stage() {
+        let at = job.at();
+        job.step(&mut ());
+        assert!(job.at() == at + 1 && job.at() <= job.of(), "stage {stage} ran as {} of {}", job.at(), job.of());
+    }
+    let mut staged = job.world();
+    assert_eq!(fingerprint(&staged), fingerprint(&w), "a new island in stages");
+    let lat = (w.cfg.lat_south, w.cfg.lat_north);
+    let seed_samples = |w: &World| format!("{:?}", w.terrain.samples(w.terrain.seed, &w.map, lat));
+    assert_eq!(seed_samples(&staged), seed_samples(&w), "the seed's samples in stages");
+    // A version of the relief: ground raised and settled.
+    run(&mut staged, 1);
+    let i = worldgen::testkit::dry_land(&staged);
+    let [x0, y0, x1, y1] = staged.map.bounds(i);
+    let act = pcore::edit::Act::Ground { radius_m: 0.4 * staged.map.side, height_m: 20.0, stroke_m: 0.0, make: 0 };
+    staged.edit(&[pcore::edit::Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act }]);
+    staged.settle();
+    assert!(staged.relief.version > 0 && !staged.relief.offset.is_empty(), "the edit makes a version of the relief");
+    let fresh = |t: &Terrain| {
+        let mut new = Terrain::new(t.seed, t.level, t.makes.clone(), &staged.cfg.phys);
+        (new.shape, new.channel) = (t.shape, t.channel);
+        new
+    };
+    let (whole, mut built) = (fresh(&staged.terrain), fresh(&staged.terrain));
+    let (r, years) = (&staged.relief, staged.built_years());
+    let found = whole.built(whole.seed, &staged.map, lat, r, years);
+    let mut job = BuiltSamples::new(&built, built.seed, &staged.map, lat, r, years);
+    while let Some(stage) = job.stage() {
+        let at = job.at();
+        job.step(&mut built);
+        assert!(job.at() == at + 1 && job.at() <= job.of(), "stage {stage} ran as {} of {}", job.at(), job.of());
+    }
+    let kept = built.built(built.seed, &staged.map, lat, r, years);
+    assert_eq!(format!("{kept:?}"), format!("{found:?}"), "a version's samples in stages");
+}
+
 /// The copy a shell keeps for an undo (`World::clone`, lean) put back after edits and found again (`flow::ensure`) is
 /// the world it was: its snapshot is the copy's to the last bit before, and after, the books are kept and the ground
 /// holds what it did to within the rounding of the new state of its ground nodes; and the month after steps as the
