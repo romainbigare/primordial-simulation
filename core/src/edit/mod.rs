@@ -20,6 +20,7 @@ mod impact;
 mod marks;
 mod rain;
 mod scour;
+mod settle;
 mod shape;
 mod slay;
 mod stamp;
@@ -33,6 +34,7 @@ pub use flood::FLOODED_LEAST_M;
 pub use force::{bound, reach, Flow};
 pub use impact::BLANKET_RADII;
 pub use marks::{Mark, HEAP, MARKS_KEPT, PRINT, SCRAPE};
+pub use settle::Settle;
 pub use surge::{Ashore, Source, ASHORE_RADII, FULL_SHARE};
 
 /// The most samples past its brush's radius an edit moves the ground or the loose ground the samples are built with:
@@ -332,25 +334,6 @@ impl World {
         } else {
             0
         }
-    }
-
-    /// Run at once what the edits since the month began start that takes no time, with no time on the world's clock
-    /// (laws.md 0): where edits shaped the ground (`Relief::due`), it is worn (`wear_edits`, where not yet), the samples
-    /// are built again over it (`flow::build::reshape`), the passes of a month's start find the state of the ground from
-    /// them, and the liquid settles over it (`flow::settle`); then the strikes of edits and the heat they added burn
-    /// (`flame::now`). Returns what it did (`Settled`), and the record of the takers killed (`Counters::taker_slain`) starts again.
-    pub fn settle(&mut self) -> Settled {
-        let ground = self.relief.due;
-        if ground {
-            self.wear_edits();
-            crate::flow::build::reshape(self);
-            crate::month_start(self);
-            crate::flow::settle(self);
-        }
-        let burnt = if self.strikes.is_empty() && self.heated.is_empty() { Vec::new() } else { crate::flame::now(self) };
-        // (The stroke ends: its train of waves is over.)
-        self.laid.clear();
-        Settled { ground, burnt, flooded: crate::flow::sheet_depths(self), slain: std::mem::take(&mut self.counts.taker_slain) }
     }
 
     /// The newest patch of cell `i`'s cover, the one of the least age (the last of those).
