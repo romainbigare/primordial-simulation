@@ -43,8 +43,11 @@ pub(super) fn light(
         let cap = s[q].dna.light * need * pace * s[q].act * dt;
         let per_capture = per * (1.0 - s[q].refl) * ph.light_yield / dh;
         let capacity = cap * s[q].lit;
-        let cohort: [f64; GROUPS] =
-            std::array::from_fn(|g| (per_capture * s[q].cohort_capture[g]).min(capacity * s[q].cohort_leaf[g]).max(0.0));
+        let cohort: [f64; GROUPS] = std::array::from_fn(|g| {
+            let (made, base) = production(per_capture * s[q].cohort_capture[g], capacity * s[q].cohort_leaf[g], s[q].growth_base[g]);
+            s[q].growth_base[g] = base;
+            made
+        });
         let lit: f64 = cohort.iter().sum();
         if lit > 0.0 {
             s[q].cohort_gain = cohort.map(|g| g / lit);
@@ -98,4 +101,24 @@ pub(super) fn light(
     c.film = (a.pores * taken / cell) as f32;
     c.reach = ((0..s.len()).map(|q| x[q] * c.holds(1.0, q)).sum::<f64>() / all) as f32;
     x.map(|xq| xq * f * dh)
+}
+
+/// The light reaction of a group and the gain at its crown base relative to the mean.
+/// Where both reach capacity the difference in light gives no difference in growth.
+fn production(light: f64, capacity: f64, base: f64) -> (f64, f64) {
+    let made = light.min(capacity).max(0.0);
+    (made, if made > 0.0 { (light * base / made).min(1.0) } else { 1.0 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::production;
+
+    #[test]
+    fn a_light_gradient_affects_growth_only_where_light_limits_production() {
+        assert_eq!(production(10.0, 1.0, 0.2), (1.0, 1.0));
+        assert_eq!(production(10.0, 4.0, 0.2), (4.0, 0.5));
+        assert_eq!(production(10.0, 12.0, 0.2), (10.0, 0.2));
+        assert_eq!(production(0.0, 12.0, 0.2), (0.0, 1.0));
+    }
 }

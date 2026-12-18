@@ -1249,9 +1249,10 @@ the same factor. Each group's share of that other cover sets its share of the sl
   groups by count. Relative spread is limited to one, so the inferred smallest mass cannot be negative.
 - Proportional losses and growth in uniform light preserve relative spread. Where light falls through a crown,
   take the gain per kg of the smallest plant within each group to be the group's mean gain per kg times the
-  light at the crown base relative to the mean light in the crown (b). If new growth accounts for a fraction
+  gain at the crown base relative to the mean gain (b), both limited by leaf capacity. Growth from reserves
+  alone has b = 1. If new growth accounts for a fraction
   f of the final mass, the lower cutoff relative to the mean changes from 1 − s to (1 − s)(1 − f + f b).
-  This approximates differences within a group by the light gradient of its slot. It changes neither the mass
+  This approximates differences within a group by the gain gradient of its crown. It changes neither the mass
   built nor its cost. Dividing a patch preserves each group's distribution.
 - Fuel made by the light reaction follows the group that made it. Reserves and the upkeep cost follow built mass.
   The groups share what their slot builds in proportion to their positive fuel balances. Where leaves have been
