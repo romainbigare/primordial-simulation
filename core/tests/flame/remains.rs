@@ -142,7 +142,7 @@ fn with_tree() -> (World, usize, usize, usize) {
 fn a_tiny_high_crown_has_only_its_own_fuel_and_shelter() {
     let (mut w, i, _, tall) = with_tree();
     let before = bed_of(&w, i);
-    let mut alone = w.clone();
+    let mut alone = testkit::copy(&w);
     let p = Parts::of(&w.chem).unwrap();
     let mm = p.mm(&w.chem);
     let rho = w.chem.subs[p.sub[WALL]].density[0];
