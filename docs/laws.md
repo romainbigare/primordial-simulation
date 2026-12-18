@@ -1256,7 +1256,7 @@ the same factor. Each group's share of that other cover sets its share of the sl
 - Fuel made by the light reaction follows the group that made it. Reserves and the upkeep cost follow built mass.
   The groups share what their slot builds in proportion to their positive fuel balances. Where leaves have been
   shed, groups draw on their reserves to build them anew. Deaths by upkeep, wear, frost or drowning remove whole
-  plants of every group alike. Bites and shedding take mass of every group alike.
+  plants of every group alike, with their share of fresh fuel and reserves. Bites and shedding take mass of every group alike.
 
 **Height and crown** (`stand::height`, `stand::stem`): stems make a stem of `stem_form` and `stem_solid`, as tall as
 `tall` × width^(2/3), the buckling limit (McMahon 1973). The last group sets the slot's height (`Cover::height`). The

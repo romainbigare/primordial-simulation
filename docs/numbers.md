@@ -152,7 +152,7 @@ law of its main burning from there.
 | `root_uptake` | 1.6e-3 mol/(kg s) | key liquid a kg of living fine roots takes up | peak transpiration over live fine roots, tropical deciduous forest (Jackson, Mooney and Schulze 1997) | anchored |
 | `root_turnover` | 0.6 /yr | fine roots built anew a year | 0.56 over the world's biomes (Gill and Jackson 2000, from memory) | anchored, from memory |
 | `wall_kg` | 0.05 kg | built cover of a plant that builds half the walls its `WALLS` gene sets | stems pass half of a plant's mass near 0.1 to 1 kg (Poorter et al. 2012, from memory) | anchored, first guess |
-| `thin_kg` | 5 kg (per m² to the 1/2) | self-thinning: mean plant mass = this × (plants per m²)^−3/2 | the law (Yoda et al. 1963; White 1981); forests give 3 to 8 | anchored |
+| `thin_kg` | 5 kg m⁻³ | self-thinning: mean plant mass = this × (plants per m²)^−3/2 | the law (Yoda et al. 1963; White 1981); forests give 3 to 8 | anchored |
 | `tall` | 35 m^(1/3) | height over stem width to the 2/3 (buckling limit) | about 35 for McMahon's trees (McMahon 1973, from memory) | anchored |
 | `stem_form` | 0.5 | a stem's volume over its cylinder's | form factors 0.4 to 0.5 (from memory) | anchored |
 | `stem_solid` | 0.4 | share of a stem that is wall solid | wood of 300 to 900 kg/m³ of walls of 1500 (Gibson and Ashby 1997, from memory) | anchored |

@@ -85,6 +85,8 @@ pub(super) fn upkeep(
         lost.iter_mut().for_each(|l| *l *= all);
         // What dies are whole plants: each one left keeps its mass.
         c.plants[x].iter_mut().for_each(|n| *n *= left);
+        // The fresh part of the fuel follows the same survivors as the whole store.
+        s.fuel_made *= left;
         for (q, &per) in e.iter().enumerate() {
             let m = c.mol[x][q].max(0.0) * dies;
             c.mol[x][q] -= m;
