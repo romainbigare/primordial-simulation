@@ -24,7 +24,7 @@ fn put(c: &mut Cover, ph: &Physics, x: usize, groups: &[Group]) {
 }
 
 #[test]
-fn trace_height_cannot_route_surface_tissue_or_veto_a_gap() {
+fn trace_height_cannot_move_surface_tissue_or_veto_a_gap() {
     let ph = Physics { crown_density: 1000.0, ..Physics::default() };
     let at = (&ph, &MM, RHO);
     let herb = cohort(&ph, 1e6, 1.0);
