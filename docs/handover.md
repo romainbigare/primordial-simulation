@@ -311,7 +311,11 @@ There is one world clock (whole seconds). Seasons exist because the air steps tw
 
 Long work on a world is a **job** (`core/src/job.rs`): a fixed list of named stages run in order, each whole, with a
 cursor and what passes from one stage to the next. The month is one (`schedule::Month`: each pass a stage, each air
-step its own), so is the settling of edits (`edit::Settle`: wear, reshape, the month's start, the liquid, the flames),
+step its own), so is the build of the samples and their reshape after edits (`flow::build::Rebuild`: the mouths, the
+lobes, the cells' offsets, the samples, the cells' curves, the bodies, the ground's state, the booking; a loop over
+the cells in slices; Flow's working memory stays in the job from its first stage to its last, so its lifts and falls
+are booked once), whose stages are the month's and the settling's, so is the settling of edits (`edit::Settle`: wear,
+the reshape, the month's start, the liquid, the flames),
 what a plan places at a year's start (`worldgen::schedule::Founding`: the soil, each kind of cover, the takers, the
 edits), a new island (`worldgen::island::NewIsland`: the island, its terrain's samples, the cells, the ground, the
 soil, the liquid, the planet's air) and the terrain's samples (`space::samples::SeedSamples`, the seed's: the noise,
@@ -323,10 +327,11 @@ settling), the reads of the noise; and the wear's steps and the shelf's tries ar
 `terrain::new_island`); the live page's worker runs the shell's jobs (`wasm/src/work/`: a new world, a month, a
 settling, each a list of parts in order, `work::seq`: the core's jobs and the shell's own stages) one stage a call, at
 most one at a time, and listens to the page between stages; no other call reads or changes the world while one is
-under way. The same stages run in the same order either way, so the world is the same bit for bit. Its limits: a stage
-runs whole, so the page waits on the longest (a new world's lobes, the shelf's edge, the soil and the liquid; the
-build, the reshape after edits); a job in progress is never cut short; and an edit waits for the month in progress to
-end.
+under way. The cells' table a new world's job makes, and finds again after a build or a reshape, is a job of its own
+too (`view::TableWork`: the shore's numbers and the dry samples in slices of the samples). The same stages run in the
+same order either way, so the world is the same bit for bit. Its limits: a stage runs whole, so the page waits on the
+longest (the lobes, the shelf's edge, a new world's soil and liquid); a job in progress is never cut short; and an edit
+waits for the month in progress to end.
 
 ### 7.4 Threads and chunks
 

@@ -2,8 +2,9 @@
 //! a cursor (the next stage) and what passes from one stage to the next. Native runs (`ew`, the tests, the tape) run a
 //! job straight through (`run`); the live page's worker runs it one stage at a time and listens to the page between
 //! two, nothing else reading or changing the world while it is under way. Either way the same stages run in the same
-//! order, so the world is the same bit for bit. The month (`schedule::Month`), the settling of edits (`edit::Settle`),
-//! a new island (`worldgen`) and the shell's work on its live world are jobs.
+//! order, so the world is the same bit for bit. The month (`schedule::Month`), the build of the samples
+//! (`flow::build::Rebuild`), the settling of edits (`edit::Settle`), a new island (`worldgen`) and the shell's work on
+//! its live world are jobs.
 
 /// A job (the module's doc) on what its stages change (`On`: a world, or nothing for a job that makes one).
 pub trait Job {

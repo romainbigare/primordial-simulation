@@ -3,6 +3,7 @@
 //! that began it.
 
 use super::stroke::{Ended, Ending};
+use crate::work::follow::{self, Follows};
 use crate::work::seq::{left, Part, Seq, Sequence};
 use crate::Live;
 use pcore::edit::{Settle, Settled};
@@ -23,11 +24,12 @@ pub(crate) enum Answer {
 
 /// The settling of the live world's edits (the module's doc): the stroke's end where `Answer::Stroke` or `Answer::Month`
 /// (`Ending`); once it is made, the world before the stroke kept for an undo and the core's settling begun (it reads what
-/// the stroke's end did); then the answer ("answer", `text`): the live world follows the samples built again
-/// (`Live::follow`).
+/// the stroke's end did); the cells' table following the samples built again ("table" and its shore's stages,
+/// `follow`); then the answer ("answer", `text`).
 pub(crate) struct Settling {
     ending: Option<Ending>,
     core: Option<Settle>,
+    follows: Option<view::TableWork>,
     answer: Answer,
     /// the answer of the call, as JSON text (empty for a month, and before it is done)
     pub(crate) text: String,
@@ -37,15 +39,12 @@ impl Settling {
     /// The settling of `l`'s edits for the call `answer`.
     pub(crate) fn begin(l: &mut Live, answer: Answer) -> Seq<Settling> {
         let ending = matches!(answer, Answer::Stroke | Answer::Month).then(|| Ending::begin(l));
-        Seq::new(Settling { ending, core: None, answer, text: String::new() }, l)
+        Seq::new(Settling { ending, core: None, follows: None, answer, text: String::new() }, l)
     }
 
     /// The answer of the call that began it, from what the settling did (`done`).
     fn answer(&mut self, l: &mut Live, done: Settled) -> Option<String> {
         let ended = self.ending.take().map(|e| e.ended(l, done.clone()));
-        if ended.is_none() {
-            l.follow();
-        }
         let squares = |l: &Live, burnt: &[(u32, f64)]| {
             let reached: std::collections::BTreeSet<usize> = burnt.iter().map(|b| b.0 as usize).collect();
             l.cells.squares_in(|i| reached.contains(&i))
@@ -70,6 +69,15 @@ fn stroke_answer(l: &Live, e: Ended, squares: Value) -> Value {
         (squares, json!(e.unplanted), json!(e.unrained), json!(e.planted), json!(e.roots));
     (out["undo"], out["filled"], out["frame"]) = (json!(e.undo), json!(e.filled), json!(frame));
     out
+}
+
+impl Follows for Settling {
+    fn work(&mut self) -> &mut Option<view::TableWork> {
+        &mut self.follows
+    }
+    fn work_held(&self) -> Option<&view::TableWork> {
+        self.follows.as_ref()
+    }
 }
 
 impl Sequence for Settling {
@@ -97,6 +105,9 @@ impl Sequence for Settling {
                 }
             },
         ),
+        Part::Stage("table", follow::begin),
+        Part::Job(follow::left, follow::step),
+        Part::Set(follow::end),
         Part::Stage("answer", |s, l| {
             let done = s.core.take().and_then(Settle::answer).expect("a settling done answers");
             s.text = s.answer(l, done).unwrap_or_default();

@@ -70,7 +70,8 @@ pub extern "C" fn open_world() -> *const u8 {
             // place of each cell (its liquid, by which the samples' discharge is drawn) are found again as a month's
             // start finds them, so the page draws the world at its date as one it played into, its rivers too.
             pcore::contract::surroundings(&mut world);
-            held(|live| *live = Some(Live::new(world, shell)));
+            let cells = view::Table::new(&world);
+            held(|live| *live = Some(Live::new(world, shell, cells)));
             Vec::new()
         }
         Err(e) => e.into_bytes(),

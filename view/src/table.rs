@@ -3,9 +3,10 @@
 //! centres and applies the laws at each pixel of the ground's tiles (`ground`). It is made with each frame, from the
 //! frame's own context (`Ctx`), and holds nothing a picture needs to make.
 
-use crate::ground::Dry;
+use crate::ground::{Dry, Drying};
 use crate::layout::words;
 use pcore::inside::Means;
+use pcore::job::Job;
 use pcore::space::network::NONE;
 use pcore::space::terrain::SAMPLE_DEPTH;
 use pcore::World;
@@ -83,6 +84,31 @@ pub struct Table {
     dry: Dry,
 }
 
+/// The work that finds the shore of a cells' table (`Table::begin`, `Table::again`) in steps, as a job on the table
+/// (`pcore::job::Job`): the shore's numbers, then which samples it leaves dry (`ground::Drying`), in slices of the
+/// samples.
+pub struct TableWork(Drying);
+
+impl Job for TableWork {
+    type On = Table;
+
+    fn stage(&self) -> Option<&'static str> {
+        (!self.0.done()).then(|| self.0.stage())
+    }
+
+    fn step(&mut self, table: &mut Table) {
+        self.0.step(&mut table.dry);
+    }
+
+    fn at(&self) -> usize {
+        self.0.at()
+    }
+
+    fn of(&self) -> usize {
+        self.0.of()
+    }
+}
+
 /// Of each of world `w`'s `n` cells, the terrain's mean height over the squares `square` it holds (the cell of each), m.
 fn means(w: &World, square: &[usize], n: usize) -> Vec<f64> {
     let (map, lat) = (&w.map, (w.cfg.lat_south, w.cfg.lat_north));
@@ -96,7 +122,16 @@ fn means(w: &World, square: &[usize], n: usize) -> Vec<f64> {
 }
 
 impl Table {
+    /// The cells' table of world `w` (`begin` run whole).
     pub fn new(w: &World) -> Table {
+        let (mut table, mut work) = Table::begin(w);
+        work.run(&mut table);
+        table
+    }
+
+    /// The cells' table of world `w` before its shore is found, and the work that finds it (`TableWork`): the cell of
+    /// each square and of each of the terrain's samples, and the cells' mean heights.
+    pub fn begin(w: &World) -> (Table, TableWork) {
         let (map, n) = (&w.map, w.mesh.cells().n());
         let square = pixels(w);
         let s = w.terrain_samples();
@@ -105,14 +140,20 @@ impl Table {
         let tree = w.mesh.tree();
         let cell = |k: usize| tree.cell_at(map.point_at(((k % s.across) as f64 + 0.5) / per, ((k / s.across) as f64 + 0.5) / per));
         let cell: Vec<u32> = (0..s.h.len()).map(|k| cell(k) as u32).collect();
-        Table { square, z, cell, dry: Dry::new(s) }
+        let (dry, work) = Drying::new(s);
+        (Table { square, z, cell, dry }, TableWork(work))
     }
 
-    /// The same for world `w`'s samples built anew (its cells are those it was made for): the cells' mean heights again,
-    /// and the shore where it moved (`Dry::update`).
+    /// The same for world `w`'s samples built anew (`again` run whole).
     pub fn update(&mut self, w: &World) {
+        self.again(w).run(self);
+    }
+
+    /// The table found again for world `w`'s samples built anew (its cells are those it was made for): the cells' mean
+    /// heights again, and the work that finds the shore again where it moved (`TableWork`).
+    pub fn again(&mut self, w: &World) -> TableWork {
         self.z = means(w, &self.square, w.mesh.cells().n());
-        self.dry.update(w.terrain_samples());
+        TableWork(Drying::again(&mut self.dry, w.terrain_samples()))
     }
 
     /// The squares, row by row, whose centre lies in one of the cells `cells` (`in_cell`: whether a cell is one of them).
