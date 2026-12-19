@@ -17,12 +17,12 @@ export interface Stolen { trees: number; water: number; inUse: { trees: number; 
 
 export class PlateArrays {
   readonly colour: Texture;
-  readonly litColour: Texture;
+  private litTexture: Texture | null = null;
   readonly trees: Texture;
   /** The ground's snow of each slot's plate: where its snow comes and how it is lit (lib/season.wgsl `snow_texel`), two bytes a texel. */
   readonly snow: Texture;
-  readonly motionA: Texture;
-  readonly motionB: Texture;
+  private waterA: Texture | null = null;
+  private waterB: Texture | null = null;
   private readonly treesOf: SideMap;
   private readonly waterOf: SideMap;
   private readonly litOf: SideMap;
@@ -31,18 +31,20 @@ export class PlateArrays {
   readonly slots: number;
 
   /** Arrays as large as the device's memory for the plates and the card allow (`slotsFor`). */
-  constructor(gpu: Gpu) {
+  constructor(private readonly gpu: Gpu) {
     this.slots = Math.min(slotsFor(TOUCH_SCREEN ? LAYERS_TOUCH : LAYERS_POINTER), gpu.maxLayers() - 1);
     this.colour = gpu.texture('plates', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots, 1, true);
-    this.litColour = gpu.texture('plate light', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
     this.snow = gpu.texture('plate snow', PLATE_SIDE, PLATE_SIDE, 'rg8unorm', this.slots, 1, true);
     this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + 1, 1, true);
-    this.motionA = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
-    this.motionB = gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true);
     this.treesOf = new SideMap(this.trees.layers, NO_TREES + 1);
-    this.waterOf = new SideMap(this.motionA.layers);
-    this.litOf = new SideMap(this.motionA.layers);
+    this.waterOf = new SideMap(WATER_LAYERS);
+    this.litOf = new SideMap(WATER_LAYERS);
   }
+
+  /** Water textures are made only when a plate needs moving water. */
+  get motionA(): Texture { return this.waterA ??= this.gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true); }
+  get motionB(): Texture { return this.waterB ??= this.gpu.texture('plate water', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true); }
+  get litColour(): Texture { return this.litTexture ??= this.gpu.texture('plate light', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', WATER_LAYERS, 1, true); }
 
   /** The layer of the trees' array that slot `slot` of the colour array reads: its own, or the blank one where its plate has no trees. */
   side(slot: number): number { return this.treesOf.of(slot) ?? NO_TREES; }
@@ -93,5 +95,5 @@ export class PlateArrays {
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); this.litOf.clear(); }
 
   /** The arrays are let go. */
-  drop(gpu: Gpu): void { [this.colour, this.litColour, this.snow, this.trees, this.motionA, this.motionB].forEach(t => gpu.drop(t)); }
+  drop(gpu: Gpu): void { [this.colour, this.snow, this.trees, this.litTexture, this.waterA, this.waterB].forEach(t => { if (t) gpu.drop(t); }); }
 }

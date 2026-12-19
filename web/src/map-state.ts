@@ -19,6 +19,7 @@ import { ScreenDensity } from './screen-density';
 import { JobBudget } from './job-budget';
 import { CameraMotion } from './camera-motion';
 import { Stage } from './month-stage';
+import { Landscape } from './landscape';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
 import type { PlateDrawing } from './plate-draw';
@@ -30,9 +31,8 @@ import { SupportOrder } from './map-order';
 import type { Plan } from './map-plan';
 import type { GpuLayer, GroundWindow, View } from './map-types';
 
-/** The most pixels of the map's canvas a css pixel takes: a screen with more (a phone's, 3) is drawn at this many and
- * stretched onto it, 2.25 times fewer pixels for a picture a little softer (what is drawn over it, the lines and the
- * text, keeps the screen's own). */
+/** The maximum plate planning density, pixels per CSS pixel. The live Earth
+ * canvas takes the display's full density independently of its tree plate budget. */
 export const MOST_DRAWN_PX = 2;
 /** How many depths coarser than a plate the ground it reads is: where a touch screen's one worker makes the ground's tiles, a
  * tile serves 16 plates (a ground texel of four plate texels) so that a zoom asks for a few tiles a level; one to one elsewhere. */
@@ -127,6 +127,7 @@ export class MapState {
   readonly sharp = new Focus();
   readonly spared = new Set<number>();
   /** The screen composed from them (made with the grid), and what a job costs the card. */
+  readonly landscape = new Landscape();
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
   readonly density = new ScreenDensity();
@@ -229,7 +230,7 @@ export class MapState {
   }
 
   dpr(): number { return window.devicePixelRatio || 1; }
-  /** The pixels of the map's canvas a css pixel (`MOST_DRAWN_PX`). */
+  /** The pixels of the plate plan a css pixel (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
   /** The room the device gives the plates: the slots of its arrays (unbounded before they are made) and its screen, in drawn pixels. */

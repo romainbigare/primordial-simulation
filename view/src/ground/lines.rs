@@ -149,7 +149,39 @@ fn kept(stride: f64, texel: f64) -> u32 {
     (1..=STEPS).find(|n| STEPS.is_multiple_of(*n) && stride * *n as f64 >= STEP_TEXELS * texel).unwrap_or(STEPS)
 }
 
+/// Maximum resident points per channel piece, including its ends.
+pub(super) const RESIDENT_KNOTS: usize = 8;
+/// Greatest deviation retained when the resident line has room for more points, metres.
+const RESIDENT_TOLERANCE_M: f64 = 1.0;
+
 impl Channels<'_> {
+    /// The most significant points of the detailed line, bounded for the resident texture.
+    pub(super) fn resident_line(&self, k: usize) -> Vec<[f64; 2]> {
+        let Some((drawn, _)) = self.joined(k) else { return Vec::new() };
+        let points: Vec<[f64; 2]> = drawn.line.iter().map(|v| v.p).collect();
+        if points.len() <= 2 {
+            return points;
+        }
+        let mut indices = vec![0, points.len() - 1];
+        while indices.len() < RESIDENT_KNOTS {
+            let mut best = None;
+            for pair in indices.windows(2) {
+                for i in pair[0] + 1..pair[1] {
+                    let distance = to_segment(points[i], points[pair[0]], points[pair[1]]).1.sqrt();
+                    if best.is_none_or(|(_, d)| distance > d) {
+                        best = Some((i, distance));
+                    }
+                }
+            }
+            let Some((index, distance)) = best else { break };
+            if distance * self.r.metres <= RESIDENT_TOLERANCE_M {
+                break;
+            }
+            indices.push(index);
+            indices.sort_unstable();
+        }
+        indices.into_iter().map(|i| points[i]).collect()
+    }
     /// Sample `k`'s own piece as drawn, from its start to its end (none for a sink none runs
     /// into): its curve moved by its wander (`bends::Bends::leans`), and that with its walked bends
     /// (`bends::Reaches::walk`), each as far across as the tile holds it (`HELD_TEXELS`: at each end as the

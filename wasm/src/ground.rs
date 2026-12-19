@@ -104,9 +104,9 @@ pub extern "C" fn rock() -> *const u8 {
     give(texels)
 }
 
-/// The rock the last `ground_built` may have changed (`view::Ground::rock_rows`), 16-bit floats little-endian: first
+/// The rock changed by `ground_built` or `ground_stood` since the last read (`view::Ground::rock_rows`), 16-bit floats little-endian: first
 /// the band of rows of samples it holds, its first row and the row past its last, as two u32 (each two 16-bit words,
-/// the low first); then of each of the rock's four planes those rows (`rock`).
+/// the low first); then of each of the rock's nine planes those rows (`rock`).
 #[no_mangle]
 pub extern "C" fn rock_rows() -> *const u8 {
     let out = with_ground(|d| {

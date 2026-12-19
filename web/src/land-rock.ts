@@ -13,8 +13,8 @@ const GRAIN_ROWS_A_STEP = 16;
 
 /** Before the rock of the samples came, the ground is drawn as if its loose ground were this deep, m: no bed shows. */
 const NO_ROCK_YET_M = 1;
-/** The planes of the rock of the samples, one under the other (rock.wgsl `LOOSE_PLANE`...). */
-const ROCK_PLANES = 4;
+/** The sample planes, one array layer each, in the order written by ground/rock.rs. */
+export const ROCK_PLANES = 9;
 
 export class LandRock {
   /** The rock of each sample on the GPU (ground.ts `rock`), and the version of the ground's rock it holds (ground.ts
@@ -25,7 +25,7 @@ export class LandRock {
    * of the samples edits moved since it came is set as the core will build them (`preview`). Of each sample, whether
    * the preview sets it (`laid`), the loose ground it sets, m, and the ground's own loose ground there that it took the
    * place of (to put back; known once the rock came); the box of the samples it sets (null: none); the box of the
-   * rock's first plane still to send, and the rows of all four planes a build laid anew still to send (`rockLaid`;
+   * rock's first plane still to send, and the rows of all nine planes a build laid anew still to send (`rockLaid`;
    * none: null). */
   private shown: Uint16Array | null = null;
   private laid: Uint8Array;
@@ -49,7 +49,7 @@ export class LandRock {
   }
 
   /** A build laid the rows of samples `rows` [from, to) anew in the rock (ground.ts `rebuilt`, in place: the rock the
-   * GPU holds is the same array): the preview's loose ground is set again over those rows, all four planes of them are
+   * GPU holds is the same array): the preview's loose ground is set again over those rows, all nine planes of them are
    * sent, and the grain of their squares is summed again. */
   private rockLaid(rows: [number, number]): void {
     this.grainRows = rowsOf(rows, this.grainRows);
@@ -125,7 +125,7 @@ export class LandRock {
   /** The rock's texture on `gpu`, sent where it is new or a build or the preview changed it. */
   texture(gpu: Gpu): Texture {
     const s = this.samples;
-    this.tex ??= gpu.texture('land', s.across, ROCK_PLANES * s.down, 'rgba16float');
+    this.tex ??= gpu.texture('land', s.across, s.down, 'rgba16float', ROCK_PLANES);
     if (this.at !== this.tiles.rockVersion) {
       // (A new rock holds the ground's own everywhere: the preview is set in it anew.)
       const r = this.tiles.rock;
@@ -138,12 +138,20 @@ export class LandRock {
     }
     if (this.laidRows && this.shown) {
       const [from, to] = this.laidRows;
-      for (let p = 0; p < ROCK_PLANES; p++) gpu.writeBox(this.tex, this.shown, [0, p * s.down + from, s.across, to - from]);
+      for (let p = 0; p < ROCK_PLANES; p++) {
+        const start = 4 * s.across * (p * s.down + from), end = start + 4 * s.across * (to - from);
+        gpu.writeBox(this.tex, this.shown.subarray(start, end), [0, from, s.across, to - from], 0, p);
+      }
       this.laidRows = null;
       this.written++;
     }
     if (this.box && this.shown) {
-      gpu.writeBox(this.tex, this.shown, this.box);
+      const [x, y, w, h] = this.box, packed = new Uint16Array(4 * w * h);
+      for (let row = 0; row < h; row++) {
+        const start = 4 * ((y + row) * s.across + x);
+        packed.set(this.shown.subarray(start, start + 4 * w), 4 * row * w);
+      }
+      gpu.writeBox(this.tex, packed, this.box, 0, 0);
       this.box = null;
       this.written++;
     }

@@ -24,6 +24,12 @@ impl<'a> Channels<'a> {
         Channels { r, bends, strips, lines, cap: r.widest(1.0), most, depth, finest }
     }
 
+    /// The least drainage whose channel may be visible at the given texel size.
+    pub(in crate::ground) fn least_visible(&self, texel: f64) -> f64 {
+        let line_from = SHOW_M * texel / (TEXEL_PX_MOST * WET_TIMES);
+        (LEAST_TEXELS * texel / self.cap).powf(1.0 / self.r.law.width_exp).min(line_from)
+    }
+
     /// The lines that reach the window `win` of texels of `texel` m, or whose wetness index does
     /// (`wetness::BANK`), and how far a valley reaches, samples (none on texels no finer than the samples).
     fn near(&self, win: &Window, texel: f64) -> (Vec<Near>, f64) {
@@ -46,7 +52,7 @@ impl<'a> Channels<'a> {
             (own, (reach / metres + HALF_DIAGONAL * k).min(most_reach))
         };
         // A channel that is held by no line and whose widest is under `LEAST_TEXELS` of a texel is not held.
-        let least = (LEAST_TEXELS * texel / self.cap).powf(1.0 / self.r.law.width_exp).min(line_from);
+        let least = self.least_visible(texel);
         let window = SPAN + reach_of(self.most).1.max(reach_valley).ceil() as i64 + 1;
         let lo = |t0: i64| (t0 as f64 * k).floor() as i64 - window;
         let hi = |t0: i64, n: usize| ((t0 + n as i64) as f64 * k).floor() as i64 + window;

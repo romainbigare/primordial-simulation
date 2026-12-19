@@ -34,7 +34,8 @@ struct Land {
   // The clock between two frames of the world (web/src/between.ts, between.wgsl): the share in the frames of a generation, the share in the frames the flows hold, the world's time shown, days (the flows' share is `y`),
   // the real time, s, and the rows one frame of the table takes.
   between: vec4f,
-  // How far a thing's shadow runs south and as far east a metre of its height in the frame's month (web/src/sun.ts `shadowRun`); y, z and w are not read.
+  // How far a thing's shadow runs south and as far east a metre of its height in the frame's month (web/src/sun.ts shadowRun).
+  // y wraps the globe, z applies preview displacement to the resident sample generation.
   sun: vec4f,
 }
 @group(0) @binding(8) var<uniform> land: Land;

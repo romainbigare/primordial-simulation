@@ -19,9 +19,12 @@ import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
-/** Whether the pending version is whole: it holds its mirror, the plates the screen composes from now and the roots (map-season.ts `mirrorHeld`). */
+/** A live Earth screen can start with the resident fields alone. Later canopy
+ * transitions and opaque views require their plate mirror. */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   if (!st.versions.pending) return false;
+  const first = st.versions.pending;
+  if (st.land && !st.versions.shown && first.look.startsWith('earth,')) return st.landscape.ready(st, st.gpu!, first);
   const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, st.sharp.field) : [];
   return mirrorHeld(g, sc, shown, mirror, p => freshSlot(st, g, p) !== null, p => st.store.best(p));
 }
@@ -42,7 +45,9 @@ function presentation(st: MapState, sc: Screen, moved: boolean): Screen {
   const cv = st.gpuCv;
   if (!cv) return sc;
   if (!st.job && !st.gesture.size && !st.versions.pending && !st.sharp.moving() && !st.live.need.moves && !moved && !st.dirty) st.density.reset();
-  const dpr = st.density.dpr(sc.dpr), width = Math.round(sc.w * dpr), height = Math.round(sc.h * dpr);
+  // Earth detail is evaluated at the display grid even during a pinch.
+  const direct = st.land && st.versions.shown?.look.startsWith('earth,');
+  const dpr = direct ? st.dpr() : st.density.dpr(sc.dpr), width = Math.round(sc.w * dpr), height = Math.round(sc.h * dpr);
   if (cv.width !== width || cv.height !== height) {
     timed(BOOK.frame.resize, () => {
       if (cv.width !== width) cv.width = width;
@@ -63,7 +68,10 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (gpu.lost()) return;
   if (st.screenFence?.landed()) {
     const elapsed = st.screenFence.ms();
-    if (st.submittedView) st.density.landed(elapsed);
+    if (st.landscape?.active) {
+      st.landscape.presented = true;
+      if (st.landscape.beatDrawn) st.beat.pace.time(elapsed, now);
+    } else if (st.submittedView) st.density.landed(elapsed);
     spend('fence map screen ms', elapsed);
     spend('fence map screen n', 1);
     st.screenFence = null;
@@ -108,6 +116,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
   const output = versions.shown ? presentation(st, sc, moved) : sc;
   if (!st.dirty && !(versions.shown && moved)) return;
+  st.dirty = false;
   gpu.begin();
   st.screenFence = gpu.sample('map screen', () => {
     if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, output, sc));
@@ -121,7 +130,6 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     }
     cameraSubmitted();
   }
-  st.dirty = false;
 }
 
 /** One wake-up for a stalled submission even if new input draws several frames while it waits. */

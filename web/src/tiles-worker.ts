@@ -73,7 +73,7 @@ async function handle(m: Command): Promise<void> {
       // The ground made again on the samples the world built (`ground_built`), where a relief came, then its shore
       // drawn at its ponds' levels (`ground_stood`), where they came: a byte a square, 1 where its tiles changed, or why
       // the relief was refused; then the rows of the rock the build may have changed, `rows` the band of rows of
-      // samples [from, to) and `rock` those rows of each of its four planes in turn (of the worker that answers; the
+      // samples [from, to) and `rock` those rows of each of its nine planes in turn (of the worker that answers; the
       // others say they are done).
       const c = core;
       const call = (bytes: ArrayBuffer, f: () => number) => {
@@ -89,7 +89,7 @@ async function handle(m: Command): Promise<void> {
       if (built && stood) out.forEach((v, i) => { out[i] = v | stood[i]; });
       if (!m.answer) { host.postMessage({ kind: 'rebuilt', gen: m.gen }, []); return; }
       let rows: [number, number] = [0, 0], rock = new Uint16Array(0);
-      if (built) {
+      if (built || stood) {
         const r = c.rock_rows(), band = new Uint32Array(c.memory.buffer, r, ROWS_HEAD);
         rows = [band[0], band[1]];
         rock = new Uint16Array(c.memory.buffer.slice(r + 4 * ROWS_HEAD, r + c.out_len()));

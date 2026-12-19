@@ -251,3 +251,15 @@ test('continuous terrain frames cannot keep cancelling a due animation beat', ()
   for (; now < 2000; now += 16) betweenSoon(st);
   assert.equal(beats, 9);
 });
+
+test('live Earth keeps a native display grid during gestures independently of plate planning density', () => {
+  const m = fixture(), st = m.st;
+  st.gpuCv = { width: 780, height: 1350 };
+  st.dpr = () => 3;
+  st.gesture.size = 2;
+  st.versions.shown.look = 'earth,,0';
+  st.density.dpr = () => 1.25;
+  m.frame(1);
+  assert.deepEqual(st.dprs, [3, 2]);
+  assert.deepEqual([st.gpuCv.width, st.gpuCv.height], [1170, 2025]);
+});

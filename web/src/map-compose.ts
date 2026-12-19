@@ -7,8 +7,7 @@ import { openSea } from './field-window';
 import { areaOf, cellRect, choose, cover } from './plate-choice';
 import type { Screen } from './plate-choice';
 import { type Field, contributingSlots, drawCells, fieldReads, levelAt } from './plate-focus';
-import type { Composition, Surface } from './plate-compose';
-import { detailReady, groundDetail } from './detail';
+import type { Composition } from './plate-compose';
 import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
 import { freshSlot, screenPage } from './map-plan';
@@ -50,33 +49,44 @@ export function screenCover(st: MapState, g: Grid, sc: Screen): { uncoveredPx: n
   return cover(g, sc, st.versions.shown ? choose(g, sc, p => st.store.best(p)) : []);
 }
 
-/** Terrain detail follows the version being drawn, including during a change to a thematic layer. */
-export function surfaceOf(st: MapState, gpu: HeldGpu, version: { land: number; look: string }): Surface | null {
-  return st.land && version.look.startsWith('earth,') && detailReady()
-    ? { ...st.land.surface(gpu, version.land), detail: groundDetail(gpu) } : null;
-}
-
-/** Compose the screen `sc` from the plates of the version shown, over the open sea; while the version pending fades in, then the plates it names (those drawn aside and the kept it does not draw again) over them by the share the fade has
- * come to, at the same levels (one field: the pending version holds the places the field reads), so each pixel is the blend of exactly the two versions. The live layer draws over this picture as the camera stands now. When it needs tree depth,
- * it reads the version with the larger share. Nothing is composed before the first version is whole. */
+/** Earth draws from published fields even while no tree plates exist. The
+ * canopy can fade between two plate versions. Live effects use the depth of
+ * whichever version is more visible. Other views use opaque plates. */
 export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, planned = sc): void {
   const { versions, compose, arrays, store } = st, now = performance.now();
   const shown = versions.shown, pending = versions.pending;
   if (!shown || !arrays || !compose) return;
   const best = shownSlots(st, g), incoming = versions.fading() ? shownSlots(st, g, true) : null;
   const kept = shownOf(st, g, best);
-  if (!kept) return;
+  const direct = !!st.land && shown.look.startsWith('earth,');
+  if (!kept && !direct) return;
   gpu.warmCanvas();
-  const needsTrees = prepareLive(st, gpu, g, sc, planned);
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
   const next = incoming ? shownOf(st, g, incoming) : null;
+  if (!direct || !kept || !next) compose.endFade(gpu);
+  // The world fields are published independently of the tree mirror. Edits,
+  // water and the new month can all appear while trees are still being made.
+  if (direct) {
+    const version = pending?.look === shown.look ? pending : shown;
+    st.land!.drawn = sc.dpr;
+    if (!st.landscape.draw(gpu, st, sc, version, null)) { st.dirty = true; return; }
+  } else if (st.landscape?.active) st.landscape.drop(gpu);
+  const needsTrees = prepareLive(st, gpu, g, sc, planned);
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null);
-  compose.screen(gpu, arrays.colour, arrays.litColour, arrays.snow, { ...kept, cells: arrays.litCells(kept.cells) }, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown));
-  if (next) compose.screen(gpu, arrays.colour, arrays.litColour, arrays.snow, { ...next, cells: arrays.litCells(next.cells) }, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!));
+  const draw = (view: Composition, cover: number, alpha: number) => {
+    compose.screen(gpu, arrays.colour, direct ? arrays.colour : arrays.litColour, arrays.snow,
+      direct ? view : { ...view, cells: arrays.litCells(view.cells) }, sc, alpha, null, season(cover), direct);
+  };
+  if (direct && kept && next) {
+    compose.fade(gpu, arrays.colour, arrays.snow, kept, next, sc, share, season(shown.cover), season(pending!.cover));
+  } else {
+    if (kept) draw(kept, shown.cover, 1);
+    if (next) draw(next, pending!.cover, share);
+  }
   const seen = next && share >= versions.half() ? next : kept;
-  const trees = needsTrees ? compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc) : null;
+  const trees = needsTrees && seen ? compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc) : null;
   spend(BOOK.drawCalls, gpu.draws - draws);
-  st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, incoming!, slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
+  st.onScreen = { strays: kept ? strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) : 0, fading, share, level: kept ? least(kept.field) : 0, frame: st.composed };
   const beforeLive = gpu.draws;
   st.live.drawPrepared(gpu, trees);
   spend('live draws', gpu.draws - beforeLive);
@@ -91,7 +101,7 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, p
       if (area <= 0) continue;
       for (const slot of contributingSlots(c)) {
         if (delivery?.reporting) delivery.displayed(store.slot(slot)!);
-        if (arrays.water(slot) !== null) visible.set(slot, (visible.get(slot) ?? 0) + area);
+        if (!direct && arrays.water(slot) !== null) visible.set(slot, (visible.get(slot) ?? 0) + area);
       }
     }
   }

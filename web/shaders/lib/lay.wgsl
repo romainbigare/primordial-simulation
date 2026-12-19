@@ -21,3 +21,5 @@ fn shadow(dst: ptr<function, vec4f>, shade: ptr<function, f32>, a: f32) {
   over(dst, vec3f(0.0), (a - *shade) / (1.0 - *shade));
   *shade = a;
 }
+
+fn cover_aux(alpha: f32, depth: f32) -> vec4f { return vec4f(0.0, 0.0, 0.0, alpha); }

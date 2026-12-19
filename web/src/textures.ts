@@ -14,6 +14,7 @@ import { between } from './between';
 import { Laid } from './kinds_before';
 import { SquareSet } from './square-set';
 import { BIND, CROWN_FIRST_PX, PLANES_DOWN, STAND, STANDS } from './layout';
+import { FieldUploads } from './texture-changes';
 import { Generations } from './generations';
 import { type KindsShot, kindsShot } from './season';
 
@@ -41,6 +42,8 @@ export class CoverMarks {
   private before: Kinds | null = null;
   /** The generations on the card. */
   private readonly gens = new Generations<CoverGen>();
+  private readonly sheets = new FieldUploads('cover', 'rgba32float');
+  private readonly fields = new FieldUploads('cover', 'rgba16float');
   /** The field as the GPU takes it, 16-bit floats: the latest frame's layers, then the frame before's (kept from frame to
    * frame: the next frame's field is laid over it, and each generation is written from it). */
   private halves: Uint16Array | null = null;
@@ -104,25 +107,32 @@ export class CoverMarks {
     return whole;
   }
 
-  /** The latest generation of the cover on `gpu`, made where a publish came since the last was (a version begins on it, map-clock.ts): its table's sheet and its field sent whole.
+  /** The latest generation of the cover on `gpu`, made where a publish came since the last was (a version begins on it, map-clock.ts): only changed texels of retired textures need to be sent.
    * Its number. */
   adopt(gpu: Gpu): number {
     return this.gens.adopt(id => {
       const k = this.kinds, w = k?.w ?? 1, h = k?.h ?? 1, tw = 2 * (k?.cols ?? 1) * w, th = Math.min(k?.planes.count ?? 1, PLANES_DOWN) * h, layers = k?.field.layers ?? patchLayer(1);
+      const { table, field } = timed(BOOK.month.coverWrite, () => ({
+        table: this.sheets.write(gpu, tw, th, k ? this.laid.sheet : null),
+        field: this.fields.write(gpu, w, h, k ? this.halves : null, 2 * layers),
+      }));
       const gen: CoverGen = {
-        id, table: gpu.texture('cover', tw, th, 'rgba32float'), field: gpu.texture('cover', w, h, 'rgba16float', 2 * layers),
+        id, table, field,
         facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds }, shot: k && kindsShot(k),
       };
       spend(BOOK.generations.cover, 1);
       spend(BOOK.generations.coverBytes, 16 * tw * th + 8 * 2 * layers * w * h);
       spend(BOOK.generations.coverKinds, k?.planes.kinds ?? 0);
-      if (k) timed(BOOK.month.coverWrite, () => { gpu.write(gen.table, this.laid.sheet); gpu.write(gen.field, this.halves!); });
       return gen;
     });
   }
 
   /** Give up the generations but those numbered in `keep` (those of the versions that can still draw plates). */
-  release(gpu: Gpu, keep: number[]): void { this.gens.release(keep, g => { gpu.drop(g.table); gpu.drop(g.field); }); }
+  release(gpu: Gpu, keep: number[]): void {
+    this.gens.release(keep, g => { this.sheets.retire(gpu, g.table); this.fields.retire(gpu, g.field); });
+    this.sheets.trim(gpu, keep.length);
+    this.fields.trim(gpu, keep.length);
+  }
 
   /** What a plate of generation `id` reads of the cover where a pixel of the screen takes `mpp` m: of each lattice 1 where its widest marks take enough pixels to show as
    * things (each shows by its own width, lib/mark.wgsl `decide`), else 0 (none of its marks is drawn); null where the generation is not alive. */
@@ -179,5 +189,5 @@ export class CoverMarks {
   }
 
   /** Draw marks `m` in pass `p`, which has the cover's targets (live-pass.ts), as `binds` (`drawBinds`, with the atlas's textures) say. */
-  draw(p: Pass, m: Marks, binds: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds }, true); }
+  draw(p: Pass, m: Marks, binds: Draw['binds'], canopy = false): void { p.draw(canopy ? 'cover_canopy' : 'cover', { rect: m.rect, binds }, true); }
 }

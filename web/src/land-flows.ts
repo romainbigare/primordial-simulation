@@ -12,6 +12,7 @@ import type { CourseFrame } from './flood-course';
 import type { Laws, SamplesOf } from './land-laws';
 import { boxOf, forBox } from './land-grid';
 import { layPlumes } from './land-plumes';
+import { changedBoxes } from './texture-changes';
 import type { PlumeWindow } from './land-plumes';
 
 export class LandFlows {
@@ -197,13 +198,13 @@ export class LandFlows {
    * sample's ground (`preview`), and the plumes' load (`layPlumes`), of the latest frame, then under it the frame before
    * (the latest as it was where `turnDue`, else as it stood). */
   private flowsOf(): Uint16Array {
-    const s = this.samples, n = s.across * s.down, first = !this.flowsData, out = this.flowsData ?? new Uint16Array(8 * n);
-    if (this.turnDue) out.copyWithin(4 * n, 0, 4 * n);
+    const s = this.samples, n = s.across * s.down, was = this.flowsData, out = new Uint16Array(8 * n);
+    if (was) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
     for (let k = 0; k < n; k++) { out[4 * k] = this.discharge[2 * k]; out[4 * k + 1] = this.discharge[2 * k + 1]; out[4 * k + 2] = half(this.moved[k]); out[4 * k + 3] = 0; }
     this.plumed = [];
     layPlumes(out, this.plumes, this.discharge, s, this.sampleM, this.plumed);
     this.layChannels(out);
-    if (first) out.copyWithin(4 * n, 0, 4 * n);
+    if (!was) out.copyWithin(4 * n, 0, 4 * n);
     this.nearOf(out);
     return out;
   }
@@ -244,7 +245,14 @@ export class LandFlows {
   textures(gpu: Gpu): { flows: Texture; floods: Texture } {
     const s = this.samples;
     this.flows ??= gpu.texture('land', s.across, 2 * s.down, 'rgba16float');
-    if (this.flowsDue || !this.flowsData) { this.flowsData = timed(BOOK.month.flowsBuild, () => this.flowsOf()); gpu.write(this.flows, this.flowsData); this.flowsDue = this.plumesDue = false; this.movedBox = null; this.written++; }
+    if (this.flowsDue || !this.flowsData) {
+      // A preview may have changed the CPU copy since its last upload.
+      if (this.movedBox && this.flowsData) gpu.writeBox(this.flows, this.flowsData, this.movedBox);
+      const was = this.flowsData;
+      this.flowsData = timed(BOOK.month.flowsBuild, () => this.flowsOf());
+      this.upload(gpu, this.flows, was, this.flowsData);
+      this.flowsDue = this.plumesDue = false; this.movedBox = null;
+    }
     if (this.plumesDue) {
       const rows = this.plumesAgain(this.flowsData);
       if (rows) this.movedBox = boxOf(this.movedBox, [0, rows[0], s.across, rows[1] - rows[0]]);
@@ -252,9 +260,23 @@ export class LandFlows {
     }
     if (this.movedBox && this.flowsData) { gpu.writeBox(this.flows, this.flowsData, this.movedBox); this.movedBox = null; this.written++; }
     this.floods ??= gpu.texture('land', s.across, 2 * s.down, 'rgba16float');
-    if (this.floodDue) { this.floodData = timed(BOOK.month.floodBuild, () => this.floodOf()); gpu.write(this.floods, this.floodData); this.floodDue = false; this.written++; }
+    if (this.floodDue) {
+      const was = this.floodData;
+      this.floodData = timed(BOOK.month.floodBuild, () => this.floodOf());
+      this.upload(gpu, this.floods, was, this.floodData);
+      this.floodDue = false;
+    }
     this.turnDue = false;
     return { flows: this.flows, floods: this.floods };
+  }
+
+  /** Send only changed regions of each frame, keeping the whole new data for a GPU reset. */
+  private upload(gpu: Gpu, texture: Texture, was: Uint16Array | null, data: Uint16Array): void {
+    if (!was) { gpu.write(texture, data); this.written++; return; }
+    for (const box of changedBoxes(was, data, this.samples.across, this.samples.down)) {
+      gpu.writeBox(texture, data, box);
+      this.written++;
+    }
   }
 
   stop(gpu: Gpu): void {

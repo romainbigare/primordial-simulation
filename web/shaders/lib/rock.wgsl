@@ -11,7 +11,7 @@
 // slope up from it to the highest ground toward the light (`Laid.horizon`), the sample height in metres, how deep the load the liquid laid
 // lies on it, m, and the
 // decimal logarithm of the years its loose ground has lain (view/src/ground/rock.rs).
-@group(0) @binding(18) var rock_field: texture_2d<f32>;
+@group(0) @binding(18) var rock_field: texture_2d_array<f32>;
 
 // Loose ground hides the bed from this depth on, m, and shows all of it at none: soils thinner than a few decimetres
 // show their rock in outcrops (lithic soils are under 0.1 m deep; from memory).
@@ -38,11 +38,10 @@ struct Blend { mean: vec4f, spread: vec4f }
 fn samples_blend(at: vec2f, plane: i32) -> Blend {
   let c = b_spline(at / (land.map.x * land.map.yz) * land.samples.xy - 0.5);
   let last = vec2i(land.samples.xy) - 1;
-  let rows = vec2i(0, plane * i32(land.samples.y));
   var sum = vec4f(0.0);
   var squares = vec4f(0.0);
   for (var n = 0; n < B_TAPS; n++) {
-    let v = textureLoad(rock_field, clamp(b_texel(c, n), vec2i(0), last) + rows, 0);
+    let v = textureLoad(rock_field, clamp(b_texel(c, n), vec2i(0), last), plane, 0);
     sum += b_weight(c, n) * v;
     squares += b_weight(c, n) * v * v;
   }
@@ -149,11 +148,10 @@ fn bed_make_at(at: vec2f, place: vec2f, e: f32, crisp: bool) -> Make {
   let p = place / spacing - 0.5;
   let bs = b_spline(p);
   let last = vec2i(land.samples.xy) - 1;
-  let rows = vec2i(0, MAKE_PLANE * i32(land.samples.y));
   var c: array<vec3f, B_TAPS>;
   var blend = vec3f(0.0);
   for (var n = 0; n < B_TAPS; n++) {
-    c[n] = textureLoad(rock_field, clamp(b_texel(bs, n), vec2i(0), last) + rows, 0).xyz;
+    c[n] = textureLoad(rock_field, clamp(b_texel(bs, n), vec2i(0), last), MAKE_PLANE, 0).xyz;
     blend += b_weight(bs, n) * c[n];
   }
   let sharp = shows_at(spacing, e);
@@ -194,14 +192,14 @@ fn bed_make_at(at: vec2f, place: vec2f, e: f32, crisp: bool) -> Make {
 // none, `s.x < 0`).
 fn stone_and_fall(s: vec2i) -> vec2f {
   if (s.x < 0) { return vec2f(0.0); }
-  return textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), 0).yz;
+  return textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), LOOSE_PLANE, 0).yz;
 }
 
 // The wavelength of the bends of the channel of sample `s`, m (view/src/ground/rock.rs: its make's plane; 0 for none,
 // `s.x < 0`).
 fn bend_length_of(s: vec2i) -> f32 {
   if (s.x < 0) { return 0.0; }
-  return textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1) + vec2i(0, MAKE_PLANE * i32(land.samples.y)), 0).w;
+  return textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), MAKE_PLANE, 0).w;
 }
 
 // A sample's channel's links are one number (view/src/ground/rock.rs `links`): the step to the sample it runs to (1 to
@@ -210,7 +208,7 @@ fn bend_length_of(s: vec2i) -> f32 {
 const LINK_UP = 17;
 // The links of the channel of sample `s`.
 fn links_of(s: vec2i) -> i32 {
-  return i32(textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), 0).w + 0.5);
+  return i32(textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), LOOSE_PLANE, 0).w + 0.5);
 }
 
 // The depth of the loose ground at `at`, m, seen at `e` m a pixel, with its patches (`PATCHY`, ragged.wgsl `ragged`)

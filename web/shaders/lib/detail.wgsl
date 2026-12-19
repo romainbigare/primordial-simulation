@@ -119,3 +119,8 @@ fn hex_mix(h: Hexes, a: vec3f, b: vec3f, c: vec3f) -> vec3f {
 const SOIL_IMAGE_M = 2.5; const SOIL_EDGE = 0.06; const SOIL_NOISE = 180;
 // An image that takes this much of what is left is the last (the rest is rounding).
 const TAKES_ALL = 0.999;
+
+// Direction stream shared by the rippled materials.
+const RIPPLE_WAYS = 184;
+// The lightness of a change, as a height (ragged.wgsl `claim`).
+fn height_of(c: vec3f) -> f32 { return dot(c, LUMA); }

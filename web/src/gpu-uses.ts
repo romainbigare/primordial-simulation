@@ -14,13 +14,15 @@ const canvas = (blend: boolean): Use => ({ to: 'canvas', n: 1, blend });
 /** The ways each program (web/shaders/<name>.wgsl) is drawn, where the page draws it. */
 export const USES: Record<string, Use[]> = {
   // The plate's ground: its colour layer, and beside it the water's two numbers where it has moving water, and the ground's snow (map-drawing.ts, plate-draw.ts).
+  landscape_geometry: [into(2)], landscape_ground: [into(1)], landscape_grass: [into(1)], landscape_shadow: [{ to: 'rg8unorm', n: 1, blend: false }], landscape_water: [into(1)], landscape_burn: [into(1)], landscape_marks: [into(1, true)],
+  landscape: [canvas(false), into(1)],
   backdrop: [into(1)], earth: [into(1)], land: [into(4)],
   // The plants: the marks' four words at once, the cells they reach, and the cover over the ground with the trees' depth, and the water's numbers where it has any (textures.ts, live-pass.ts).
   marks: [into(4)], reach: [into(1)], cover: [into(2, true), into(3, true)],
   // The plants of the trees' lattice a tool takes up, read back (trees-query.ts).
   trees_query: [into(1)],
   // The plates on the screen, over the open sea or, in a world change's fade, over what is drawn, or into the picture read back (plate-compose.ts, map-readback.ts); their trees' depth.
-  plates: [canvas(false), canvas(true), into(1)], snow_ramp: [into(1)], fall_noise: [into(1)], plate_trees: [into(1)],
+  plates: [canvas(false), canvas(true), into(1), into(1, true)], snow_ramp: [into(1)], fall_noise: [into(1)], plate_trees: [into(1)],
   // The live layers over the screen (live-pass.ts) and the tools' effects over it (brush-overlay.ts).
   members: [canvas(true)], lines: [canvas(true)], signs: [canvas(true)], flames: [canvas(true)], moving_flood: [canvas(true)],
   brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], blow: [canvas(true)],

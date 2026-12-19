@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -15,6 +15,8 @@
 // is worked out once: the edge the snow is eased over (for the cell's corners, `level_edge`), and the colours of snow by their light (the snow ramp, `snow_ramp.wgsl`, one read). A part the square does
 // not change is not worked out (no snow, no crowns, no fall).
 
+@group(0) @binding(14) var<uniform> compose_info: vec4f;
+@group(0) @binding(15) var canopy_previous: texture_2d<f32>;
 @group(0) @binding(2) var plate_colour: texture_2d_array<f32>;
 @group(0) @binding(12) var plate_lit: texture_2d_array<f32>;
 @group(0) @binding(3) var plate_colour_sampler: sampler;
@@ -142,7 +144,7 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
       }
     }
     if (j == 0) { first_c = sample_c; }
-    if (laid) {
+    if (laid || compose_info.x > 0.0) {
       var sample_z = first_z;
       if (!same_point || chain_snow(v, i) != chain_snow(v, near)) {
         sample_z = textureSampleLevel(plate_snow, plate_colour_sampler, at, i32(chain_snow(v, i) + 0.5), 0.0);
@@ -154,18 +156,21 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
     edge += w * chain_edge(v, i);
     k += w * chain_k(v, i);
   }
+  if (compose_info.x > 0.0) {
+    var colour = c.rgb;
+    if (laid && c.a > 0.0) {
+      let q = (v.place.xy + v.local) * v.squares;
+      let texel_m = season.info.w * v.squares / (exp2(-k) * f32(PLATE_PX));
+      colour = season_laid(vec4f(c.rgb / c.a, 1.0), vec4f(0.0), edge, q, texel_m) * c.a;
+    }
+    var layer = vec4f(colour, c.a + (1.0 - c.a) * z.r);
+    if (compose_info.y >= 0.0) { layer = mix(textureLoad(canopy_previous, vec2i(v.pixel), 0), layer, compose_info.y); }
+    return layer * draw.alpha;
+  }
   var colour = c.rgb;
   if (laid) {
     let q = (v.place.xy + v.local) * v.squares;
-    // k is the blended source's distance below the finest grid. The focus lattice can
-    // itself be coarse, so compare with the camera's requested level, not the lattice.
-    let gap = v.levels.y + k;
     let texel_m = season.info.w * v.squares / (exp2(-k) * f32(PLATE_PX));
-    // Ignore rounding in the interpolation of a fully resolved level.
-    const LEVEL_EPSILON = 0.001;
-    if (surface_info.x > 0.0 && gap > LEVEL_EPSILON && max(z.x, z.y) > 0.0 && c.a < 1.0) {
-      c = vec4f(surface_ground(v, c, z, gap, texel_m), c.a);
-    }
     colour = season_laid(c, z, edge, q, texel_m);
   }
   return vec4f(colour * draw.alpha, draw.alpha);

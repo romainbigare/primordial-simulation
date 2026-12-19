@@ -6,7 +6,6 @@
 // This file is the map's public face; its parts are `map-*.ts` (map-state.ts says what each holds, map-frame.ts how a frame goes).
 import { Gpu, HeldGpu, openGpu } from './gpu';
 import { schedule } from './schedule';
-import { groundVariants } from './ground-parts';
 import { between } from './between';
 import { SEASON_FPS } from './season';
 import type { FieldsOf } from './map-version';
@@ -23,6 +22,7 @@ import { cellsInView } from './plate-choice';
 import { type Squares, levelsAt, texelM } from './plate-grid';
 import { MapState } from './map-state';
 import { draw } from './map-frame';
+import { LANDSCAPE_PROGRAMS } from './landscape';
 import { betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { fit, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
@@ -40,15 +40,10 @@ import { drain, type Steps } from './month-stage';
 
 export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
 
-/** The programs a view of a live world draws (the backdrop, the plates and their trees' depth, the live map, the plants' marks
- * over it, the animals, the signs over them, the moving water's light, the live layer's flood, smoke and flames), all asked when the card
- * opens, in this order, one at a time in the background (`Gpu.warm`), while the world is being made, so no zoom and no first fire waits for one
- * (a card may take seconds for each, and on WebKit draws no frame meanwhile). The two that read a texture once (`HeldGpu.touch`) come first: a
- * texture made after they are ready is read when it is empty, before any real draw reads it. Then the programs the first plates need, then the
- * rest. The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'snow_ramp', 'fall_noise', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs', 'moving_flood', 'smoke', 'flames'];
-/** The live map's programs are asked in order, then the variants of the ground program (ground-parts.ts): a plate takes the one that leaves out the most parts it holds none of, of those made, so none is waited for. */
-const warmLive = (gpu: Gpu): void => [...LIVE_PROGRAMS, ...groundVariants()].forEach(name => gpu.warm(name));
+/** Warm the screen passes first. Canopy and live effects can arrive later.
+ * Tape and thematic plate programs are requested by their own draw paths. */
+const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', ...LANDSCAPE_PROGRAMS, 'snow_ramp', 'fall_noise', 'plates', 'plate_trees', 'marks', 'reach', 'cover_canopy', 'members', 'lines', 'signs', 'moving_flood', 'smoke', 'flames'];
+const warmLive = (gpu: Gpu): void => LIVE_PROGRAMS.forEach(name => gpu.warm(name));
 
 export class MapView {
   private readonly st: MapState;
@@ -59,7 +54,7 @@ export class MapView {
     st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.invalidate(); }, s => limit(st, s));
     st.ticks = new Ticks([
       { fps: () => st.live.pace.fps(), wants: () => !document.hidden && st.live.need.moves, run: () => st.invalidate() },
-      { fps: () => st.beat.pace.fpsAt(st.cellM / st.cam.s), wants: () => waterLive(st), run: () => { st.beat.pending = true; st.scheduleFrame(); } },
+      { fps: () => st.beat.pace.fpsAt(st.cellM / st.cam.s), wants: () => waterLive(st), run: () => { if (st.landscape.active) { st.landscape.tick(); st.dirty = true; } else st.beat.pending = true; st.scheduleFrame(); } },
       { fps: () => SEASON_FPS, wants: () => !document.hidden && st.season.moving(), run: () => st.scheduleFrame() },
     ]);
     // The GPU's canvas, under the map's canvas.
@@ -73,6 +68,7 @@ export class MapView {
     const restored = () => {
       st.store.clear(); st.versions.lost(); releaseGenerations(st);
       st.resetWork(true);
+      st.landscape.invalidate();
       st.beat.clear(); st.arrays?.clear(); st.land?.tiles.lost(); st.fire?.stop(null); st.live.lost(); detailLost();
       if (st.gpu) warmLive(st.gpu);
       st.invalidate();
@@ -259,8 +255,8 @@ export class MapView {
   wake(): void { this.st.invalidate(); }
 
   /** Whether the picture is whole and current: every plate in view at the depth shown is there, of the version shown and not stale,
-   * no version is pending, no fade runs, no plate or ground job is in flight or to come (the loading screen
-   * lifts, and the picture tool takes its picture, only then). What lives in real time, the light of moving water, the animals and
+   * no version is pending, no fade runs, no plate or ground job is in flight or to come. The picture tool
+   * waits for this state. Boot can lift on the first presented landscape. What lives in real time, the light of moving water, the animals and
    * the flames, keeps the map composing and its beat jobs running, and is no part of it. The one definition: the gauges, the gesture tool
    * and the device report read it by `unsettled`. */
   settled(): boolean { return this.unsettled().length === 0; }
@@ -279,9 +275,15 @@ export class MapView {
     return waits.filter(([, on]) => on).map(([name]) => name);
   }
 
-  /** Light the moving water of the plates in view at the real time now, whether the clock is held or not (the picture tool's: a held clock never beats); whether any was lit. */
+  /** Light the moving water of the view at the real time now, whether the clock is held or not (the picture tool's: a held clock never beats); whether any was lit. */
   light(): boolean {
     const st = this.st;
+    if (st.landscape.active) {
+      st.landscape.tick();
+      st.dirty = true;
+      st.redraw();
+      return true;
+    }
     if (!st.gpu || !st.plan || lightWater(st, st.gpu, () => true, Infinity) === 0) return false;
     st.gpu.submit();
     st.dirty = true;
@@ -291,6 +293,9 @@ export class MapView {
 
   /** The plates now, for the debug log (null before the map has any). */
   gauges(): PlateGauges | null { return gaugesOf(this.st, this.unsettled()); }
+
+  /** A complete terrain frame has reached the screen. Tree work can continue after boot. */
+  landscapeShown(): boolean { return this.st.landscape.presented; }
 
   /** Whether the programs of the live map are made and a version is shown. */
   programsMade(): boolean { return this.st.versions.shown !== null && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }

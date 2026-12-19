@@ -209,22 +209,3 @@ fn spline_of(layer: i32, i: vec2i, f: vec2f, inner: array<vec4f, 4>, read: bool)
   }
   return h;
 }
-
-// The level of pond `p` (-1: none), m, and its fetch, m: from the rows of the table under its planes, two ponds a
-// texel (its level, its fetch); the level far below any ground for none (no body holds it, or the texel lies in no
-// pond).
-// Between the frames a pond's level and fetch blend; one that no body held (or holds) in the frame before (or latest)
-// switches at the pond's own time (`between_label`).
-fn pond_texel(p: i32) -> vec2f {
-  let w = i32(land.map.y);
-  let q = p / 2;
-  let at = vec2i(q % w, PLANES * i32(land.map.z) + q / w);
-  let cur = textureLoad(table, at, 0);
-  let latest = select(cur.xy, cur.zw, p % 2 == 1);
-  if (between_share() >= 1.0) { return latest; }
-  let old = textureLoad(table, at + vec2i(0, between_table_rows()), 0);
-  let prev = select(old.xy, old.zw, p % 2 == 1);
-  if (prev.x <= -NO_LIQUID_M || latest.x <= -NO_LIQUID_M) { return select(prev, latest, between_share() >= between_switch_at(vec2i(p, 0))); }
-  return mix(prev, latest, between_share());
-}
-fn pond_of(p: i32) -> vec2f { return select(pond_texel(p), vec2f(-NO_LIQUID_M, 0.0), p < 0); }

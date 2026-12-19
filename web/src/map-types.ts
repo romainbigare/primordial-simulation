@@ -23,7 +23,7 @@ export interface GpuLayer {
   prepare(gpu: HeldGpu, v: CoverView, waiting: string[]): CoverDraw | null;
   decidingOf(gpu: HeldGpu, todo: Decide[]): Deciding;
   decideSome(gpu: HeldGpu, d: Deciding, limit: number): number;
-  drawDecided(p: Pass, d: CoverDraw): void;
+  drawDecided(p: Pass, d: CoverDraw, canopy?: boolean): void;
   /** The tiles of the trees a plate over the squares `rect`, its texel `mpp` m, of `rec`, reads. */
   treesRead(g: Grid, rect: Squares, mpp: number, rec: CoverRecord): TileAt[];
   /** The trees' tiles. */

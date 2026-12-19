@@ -1,6 +1,3 @@
-// The lightness of a change, as a height (ragged.wgsl `claim`).
-fn height_of(c: vec3f) -> f32 { return dot(c, LUMA); }
-
 // The change soil's image i gives (`soil_detail`) to spot p: the tiles of cover of leaf litter, of a shaded floor of
 // ferns, of dry stony soil and of cracked dry mud, the photograph of wet mud; a shore's: its bare sand
 // (`beach_sand`), the tile of sand with its dry tufts and drift, the photographs of rounded pebbles and of dark wet mud
@@ -36,7 +33,7 @@ fn soil_image_m(i: i32) -> f32 {
 // turned within `RIPPLE_TILT` radians either way of a way that swings slowly over the ground, along noise
 // `RIPPLE_SWING_M` across of stream `RIPPLE_WAYS` (the page knows no flow over a flat), so the crests keep their line.
 // At e m a pixel.
-const RIPPLE_SWING_M = 40.0; const RIPPLE_WAYS = 184; const RIPPLE_TILT = 0.3;
+const RIPPLE_SWING_M = 40.0; const RIPPLE_TILT = 0.3;
 fn ripples_laid(t: i32, e: f32) -> vec3f { return detail_turned(t, e, RIPPLE_SWING_M, 2.0 * RIPPLE_TILT); }
 
 // A beach's bare sand, soaked to `wet` (0..1): dry sand, and damp sand streaked by the swash where it is soaked past

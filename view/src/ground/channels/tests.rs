@@ -242,14 +242,49 @@ fn a_ground_made_again_is_the_ground_made_anew() {
         table.frame(&w).1 == crate::Table::new(&w).frame(&w).1 && table.discharge(&w) == crate::Table::new(&w).discharge(&w),
         "the cells' table found again"
     );
+    let colours = vec![[0.5; 3]; w.terrain.makes.len()];
+    let mut resident = again.rock(&colours);
     again.rebuild_from(&super::super::Ground::relief_bytes(&w)).expect("the relief");
     // (A shell hands the levels of the world's ponds after each build, as the table holds them.)
     again.stand(&crate::table::drawn_levels(&w).expect("the world's liquid"));
     let anew = super::super::Ground::of(&w);
-    let colours = vec![[0.5; 3]; w.terrain.makes.len()];
+    let ((from, to), band) = again.rock_rows(&colours);
+    let plane = resident.len() / 9;
+    let band_plane = band.len() / 9;
+    let stride = 4 * again.samples.across;
+    for p in 0..9 {
+        resident[p * plane + from * stride..p * plane + to * stride].copy_from_slice(&band[p * band_plane..(p + 1) * band_plane]);
+    }
+    assert_eq!(resident, again.rock(&colours), "regional rock updates reproduce all nine planes");
+    assert_eq!(again.rock_rows(&colours).0, (0, 0), "rock rows are consumed");
     let dry = |g: &super::super::Ground| (0..g.samples.h.len()).map(|k| g.shore.dry_at(k)).collect::<Vec<bool>>();
     assert!(again.at == anew.at && again.raw == anew.raw && dry(&again) == dry(&anew), "the points and the shore");
     assert!(again.rock(&colours) == anew.rock(&colours), "the rock and the texture");
+    let rock = anew.rock(&colours);
+    let n = anew.samples.h.len();
+    for k in 0..n {
+        let origin = [(k % anew.samples.across) as f64, (k / anew.samples.across) as f64];
+        let channels = anew.resident_channels();
+        let knots = if anew.samples.up[k] < channels.least_visible(super::super::lines::LINE_TEXEL_M) {
+            Vec::new()
+        } else {
+            channels.resident_line(k)
+        };
+        assert!(knots.len() <= super::super::lines::RESIDENT_KNOTS);
+        assert_eq!(rock[20 * n + 4 * k + 3], super::super::half(knots.len() as f32));
+        for (i, point) in knots.iter().enumerate() {
+            let (plane, component) = if i < 2 {
+                (4, 2 * i)
+            } else if i == 2 {
+                (5, 0)
+            } else {
+                (6 + (i - 3) / 2, 2 * ((i - 3) % 2))
+            };
+            for axis in 0..2 {
+                assert_eq!(rock[plane * 4 * n + 4 * k + component + axis], super::super::half((point[axis] - origin[axis]) as f32));
+            }
+        }
+    }
     let depths = super::super::depths(&w.map);
     for depth in [*depths.start(), depths.start() + 2] {
         let tiles = 1i64 << (depth - depths.start());
@@ -282,6 +317,10 @@ fn a_dry_pond_draws_no_shore() {
     let mut dry = passes.clone();
     dry[q] = f64::NAN;
     assert!(g.stand(&dry).contains(&true), "a pond that dried changes its tiles");
+    let colours = vec![[0.5; 3]; w.terrain.makes.len()];
+    let _ = g.rock_rows(&colours);
+    assert!(!g.stand(&dry).contains(&true), "unchanged levels leave the shore alone");
+    assert_eq!(g.rock_rows(&colours).0, (0, 0), "unchanged levels leave no pending rock rows");
     let depth = super::super::depths(&w.map).start() + 2;
     let side = super::super::TILE + 2 * super::super::GUTTER;
     let tiles: Vec<(i64, i64)> = (0..4).flat_map(|y| (0..4).map(move |x| (x, y))).collect();
