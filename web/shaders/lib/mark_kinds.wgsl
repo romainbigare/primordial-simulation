@@ -10,7 +10,9 @@ const TREE = 0.0; const BUSH = 1.0;
 @group(0) @binding(4) var kinds: texture_2d<f32>;
 // A plant's size differs from its group's by up to this share (lattices.ts `SIZE_SPREAD`); a tree leans by up to `LEAN`
 // of its height.
-const SIZES = 0.3; const LEAN = 0.08;
+const SIZES = 0.3; const LEAN = 0.15;
+// The crown area of a tree of a given height varies this far either side of the mean.
+const CROWN_SPREAD = 0.35;
 
 // Three random numbers 0..1 of the cell c and the stream k (`lowbias3`: the stream is the lattice's third axis).
 fn rand3(c: vec2i, k: i32) -> vec3f {

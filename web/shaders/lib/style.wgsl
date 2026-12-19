@@ -425,7 +425,7 @@ fn foam(depth: f32, slope: f32, e: f32, at: vec2f) -> f32 {
 
 // The marks (cover.wgsl): each mark differs a little from its kind in hue and tone. A mark's hue turns from its kind's
 // by up to this many radians either way, and its tone by up to this share.
-const HUE_JITTER = 0.25; const TONE_JITTER = 0.2;
+const HUE_JITTER = 0.31; const TONE_JITTER = 0.36;
 
 // Colour `c` (linear) of a mark turned in hue and tone by its own random numbers `r` (0..1 each): a turn about the grey
 // axis keeps its lightness.

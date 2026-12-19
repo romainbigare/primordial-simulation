@@ -9,7 +9,7 @@ import { DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './sty
 import { formOf } from './form';
 import { kindHeld, kindSlot } from './kinds_before';
 import { K, boundOf, groupsOf, lookOfRow } from './kind_row';
-import { detailWidth, LATTICES, marksOf } from './lattices';
+import { detailWidth, LATTICES, marksOf, SIZE_SPREAD } from './lattices';
 import { Paint, leavesFalling, putField, swardOf } from './paint';
 import { DEAD_LAYER, FIELD, LEFT_STEPS, NOT_LOW_M, PATCHES, PATCH_FIELDS, FIELD_LAYERS, PLACES_LAYER, PLANES_DOWN, SHED_STEPS, STANDS, SURE_PACK, TENDER_PACK, TABLE_DEAD, TABLE_DEAD_WORDS, TABLE_PLACE, TABLE_PLACE_WORDS, TABLE_ROW } from './layout';
 
@@ -252,7 +252,8 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
     on.forEach((o, q) => {
       if (chances[q] <= 0) return;
       const pl = groups[q];
-      s.tall[l * s.n + i] = Math.max(s.tall[l * s.n + i], pl[K.height]);
+      // Reserve rows for the tallest individuals of the group (mark.wgsl `plant_of`).
+      s.tall[l * s.n + i] = Math.max(s.tall[l * s.n + i], pl[K.height] * (1 + SIZE_SPREAD));
       const detail = detailWidth(l, o.width);
       s.wide[l * s.n + i] = Math.max(s.wide[l * s.n + i], detail);
       // The share of the ground its crowns cover as their wood holds them (where its marks stand, all year), and of it

@@ -1,10 +1,10 @@
 // Plants drawn from rendered models (web/textures/trees.png, models.png; CC0 and CC BY 4.0, web/textures/SOURCES.md):
 // broad-leaved trees, conifers and bushes as the map sees them, lit from the north-west, four to a layer of the detail
 // texture (tex.wgsl `MODELS_FROM`), each standing on the bottom middle of its quarter. A mark of a kind draws one of
-// its form's sprites (its own draw picks which), covering as much as its crown and no taller than it stands; its leaves
+// its form's sprites (its own draw picks which), fitted to its height and canopy; its leaves
 // take its kind's colour in the season (the sprite's lightness about its own leaves' mean, sprites.wgsl `model_leaf`:
 // so its leaves are its kind's colour on the mean, as the field far away counts them), its wood keeps the
-// model's bark; a thin crown is a smaller sprite (covering as much as its leaves close), and only the season takes
+// model's bark; a thin crown has fewer leaves (covering as much as its leaves close), and only the season takes
 // leaves off it: its sprays fall and show its bare twin (sprites.wgsl `bare_of`: the same tree rendered without its
 // leaves) under them.
 
@@ -54,6 +54,8 @@ const CROWN_DOME_PX = vec2f(4.0, 8.0);
 // is: palms of dry country grow at springs, oases and dry river beds where water reaches the roots (the date palm, the
 // desert fan palm: from memory). Frost-sensitive trees on low, gentle sea coasts can also be palms.
 const SOFT_WOOD = 0.6; const SOFT_MIX = 0.1;
+// A tree reaches its mature shape within this share either side of its family's usual height.
+const MATURITY_SPREAD = 0.3;
 const CONE_YOUNG_M = 9.0; const PINE_YOUNG_M = 12.0;
 // A poplar is drawn as a young one under this height, m: a sapling's leaves are as large as a grown tree's, a tenth of
 // its height across, not a hair's breadth of it, so they show at the size it is drawn, not as a smooth green bar.
@@ -115,21 +117,22 @@ fn model_set(q: Plant) -> vec2i {
   if (q.wades > 0.0 && q.wet > 1.0 - u) {
     return select(vec2i(CYPRESS_FROM, CYPRESS_N), vec2i(MANGROVE_FROM, MANGROVE_N), frost_tender && q.salt > 0.5);
   }
-  if (q.wades > 0.0 && q.dry > 1.0 - u && frost_tender) { return palm_set(q.h); }
-  if (frost_tender && q.wades <= 0.0 && q.salt > 1.0 - family) { return palm_set(q.h); }
+  let stage = q.h / (1.0 + MATURITY_SPREAD * (2.0 * family - 1.0));
+  if (q.wades > 0.0 && q.dry > 1.0 - u && frost_tender) { return palm_set(stage); }
+  if (frost_tender && q.wades <= 0.0 && q.salt > 1.0 - family) { return palm_set(stage); }
   // Of its trees the share `sure` stand in its form, each by its own draw, the rest round.
   let f = select(ROUND, i32(q.form + 0.5), q.sure > 1.0 - u);
-  if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), q.h < CONE_YOUNG_M); }
+  if (f == CONE) { return select(vec2i(CONIFER_FROM, CONIFER_N), vec2i(SPRUCE_YOUNG_FROM, SPRUCE_YOUNG_N), stage < CONE_YOUNG_M); }
   if (f == COLUMN) {
     if (q.sheds > 1.0 - shed_draw(q.r)) { return vec2i(BIRCH_FROM, BIRCH_N); }
-    return select(vec2i(COLUMN_FROM, COLUMN_N), vec2i(COLUMN_YOUNG_FROM, COLUMN_YOUNG_N), q.h < COLUMN_YOUNG_M);
+    return select(vec2i(COLUMN_FROM, COLUMN_N), vec2i(COLUMN_YOUNG_FROM, COLUMN_YOUNG_N), stage < COLUMN_YOUNG_M);
   }
-  if (f == TIERED) { return select(vec2i(PINE_FROM, PINE_N), vec2i(PINE_YOUNG_FROM, PINE_YOUNG_N), q.h < PINE_YOUNG_M); }
+  if (f == TIERED) { return select(vec2i(PINE_FROM, PINE_N), vec2i(PINE_YOUNG_FROM, PINE_YOUNG_N), stage < PINE_YOUNG_M); }
   if (f == UMBRELLA) {
     if (QUIVER_MOST * smoothstep(0.5, 1.0, q.dry) * succulent_share(q) > 1.0 - u) { return select(vec2i(QUIVER_FROM, QUIVER_N), vec2i(SUCCULENT_FROM, SUCCULENT_N), family < SUCCULENTS); }
     return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(ACACIA_FROM, ACACIA_N), family < ACACIAS);
   }
-  if (f == PALM) { return palm_set(q.h); }
+  if (f == PALM) { return palm_set(stage); }
   if (frost_tender && q.h > RAINFOREST_M.x && q.dry < RAINFOREST_DRY) {
     let wet = smoothstep(WET_FOREST_M.x, WET_FOREST_M.y, annual_rain(cover.corner.xy + q.at));
     let canopy = smoothstep(RAINFOREST_M.x, RAINFOREST_M.y, q.h);
@@ -146,26 +149,31 @@ struct ModelFit { s: i32, w: f32, h: f32, dense: f32, k: f32, spread: f32 }
 
 // A mark holds `area` m² of leaf silhouettes before overlap, as the field counts them (lattices.ts
 // `marksOf`). Divide by the sprite's measured fill to find the area of the boxes its plants need.
-// Fit as many as it takes at their natural aspect, up to the number a mark can draw. At that limit
-// the crowns can grow wider at their own height.
+// A tree stands at its projected height. Round the number of stems to the nearest fit at the
+// sprite's natural aspect and let the crowns share the width. For a sparse single tree, keep the
+// narrower of its crown and its natural silhouette, thinning the leaves instead of pinching the trunk.
+// A bush is spread over the ground, so its width sets both dimensions.
 fn fit_sprite(q: Plant, s: i32) -> ModelFit {
   let aspect = model_h(s) / model_w(s);
   let area = 0.25 * PI * q.d * q.d * q.closed;
   let height = min(select(BUSH_DEEP * q.d, STAND * q.h, q.design == TREE), q.up);
   let boxes = area / max(model_fill(s), 1e-6);
-  let k = clamp(ceil(boxes * aspect / max(height * height, 1e-6)), 1.0, CLUMP_MOST);
+  let stems = boxes * aspect / max(height * height, 1e-6);
+  let tree = q.design == TREE;
+  let k = clamp(select(ceil(stems), floor(stems + 0.5), tree), 1.0, CLUMP_MOST);
   let each = boxes / k;
-  let h = min(height, sqrt(each * aspect));
+  let h = select(min(height, sqrt(each * aspect)), height, tree);
+  let least = select(0.0, min(q.d, h / aspect), tree && k == 1.0);
   let tilt = abs(q.lean.x) * h;
-  let w = min(each / max(h, 1e-6), 2.0 * (q.reach - tilt));
+  let w = min(max(least, each / max(h, 1e-6)), 2.0 * (q.reach - tilt));
   // Space the stems by the area of the boxes. Crowns may overhang the disc of stems,
   // but even the outermost crown and its foot must stay inside the lattice.
-  let room = q.reach - max(0.5 * w + tilt, foot_rise(s) * h);
+  let room = q.reach - max(0.5 * w + tilt, foot_rise(s) * (h + clump_rise(h, k, q.up)));
   let spread = select(0.0, clamp(room, 0.0, sqrt(boxes / PI)), k > 1.0);
-  // Only a crown cut short by the lattice's reach needs denser leaves.
+  // Layers account for both the width needed by a sparse tree and crowns at the reach limit.
   let layers = boxes / max(w * h, 1e-6);
   let most = select(1e3, THIN_DENSE_MOST, s < TREES && aspect > THIN_ASPECT);
-  return ModelFit(s, w, h, clamp(layers, k, k * most), k, spread);
+  return ModelFit(s, w, h, min(layers, k * most), k, spread);
 }
 
 fn model_fit(q: Plant) -> ModelFit {
@@ -174,8 +182,16 @@ fn model_fit(q: Plant) -> ModelFit {
   return fit_sprite(q, s);
 }
 
-// Golden-ratio spacing alternates across the clump. Each clump mirrors the pattern by its own draw.
-// Its separate crowns vary in light as their leaves face the sky at different angles.
+// The taller and shorter stems in a clump balance about its height. Limit both by the same
+// headroom under the last row the pixel can read, so the clump keeps its projected leaf area.
+const CLUMP_HEIGHT = 0.20;
+fn clump_rise(h: f32, k: f32, up: f32) -> f32 {
+  return select(0.0, min(CLUMP_HEIGHT * h, max(up - h, 0.0)), k > 1.0);
+}
+
+// Stagger the stems across the clump by the golden ratio. Each has its own light and
+// faces a different way. The draw's three shares use ten bits each.
+const CLUMP_DRAW_MASK = 1023u;
 const CLUMP_PLANT_STEP = 0.61803398875; const CLUMP_LIGHT = 0.22;
 
 // Plant q drawn from `fit` (`model_fit`) and its sprite's fit: the i-th plant of its clump, from the north, each on
@@ -186,16 +202,22 @@ struct ClumpOne { q: Plant, fit: ModelFit }
 fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
   if (fit.k <= 1.0) { return ClumpOne(q, fit); }
   let x = lowbias(vec2i(i, i32(q.r.y * 65536.0)), i32(q.r.x * 65536.0));
-  let u = vec2f(f32(x & 1023u), f32((x >> 10u) & 1023u)) / 1023.0;
+  let u = vec3f(vec3u(x, x >> 10u, x >> 20u) & vec3u(CLUMP_DRAW_MASK)) / f32(CLUMP_DRAW_MASK);
+  let rise = clump_rise(fit.h, fit.k, q.up);
+  let rank = (i + min(i32(q.r.x * fit.k), i32(fit.k) - 1)) % i32(fit.k);
+  let h = fit.h + rise * (2.0 * f32(rank) / (fit.k - 1.0) - 1.0);
   // A tall plant can already reach the last row the pixel reads. Fit the clump's
   // feet in the remaining space so its northern crowns keep their tops.
-  let north = min(fit.spread, max(q.up - fit.h, 0.0));
+  let north = min(fit.spread, max(q.up - fit.h - rise, 0.0));
   let y = mix(-north, fit.spread, (f32(i) + u.x) / fit.k);
   var one = q;
-  let across = 2.0 * fract(f32(i) * CLUMP_PLANT_STEP + q.r.x) - 1.0;
+  let across = 2.0 * fract(f32(i) * CLUMP_PLANT_STEP + q.r.x + (u.z - 0.5) / fit.k) - 1.0;
   one.at += vec2f(sqrt(max(fit.spread * fit.spread - y * y, 0.0)) * select(across, -across, q.r.z < 0.5), y);
   one.rgb *= 1.0 + CLUMP_LIGHT * (2.0 * u.y - 1.0);
-  return ClumpOne(one, ModelFit(fit.s, fit.w, fit.h, fit.dense / fit.k, 1.0, 0.0));
+  one.r = u;
+  // The top leans at most as far as the clump's box allows.
+  one.lean.x *= (2.0 * u.x - 1.0) * fit.h / max(h, 1e-6);
+  return ClumpOne(one, ModelFit(fit.s, fit.w, h, fit.dense / fit.k, 1.0, 0.0));
 }
 
 // A texel's cover `a` of sprite s drawn `dense` times as dense: the share of `dense` layers of it that a ray meets, so a
@@ -255,6 +277,12 @@ fn thin_twigs(s: i32, g: f32) -> f32 {
   return mix(1.0, thin, ease(TWIG_TEXELS.x, TWIG_TEXELS.y, g * TWIN_SIDE * model_w(twin)));
 }
 
+// Facing the other way swaps the asymmetric branches, including their shadows. The light
+// on the crown stays in world space.
+fn facing(uv: vec2f, q: Plant) -> vec2f {
+  return vec2f(select(uv.x, 1.0 - uv.x, q.r.z < 0.5), uv.y);
+}
+
 // Plant q drawn from its model sprite `fit` (`model_fit`) at p, e m a pixel: its colour
 // (linear) and cover; none where it does not reach. Its leafy sprite keeps the share of its leaves left this season in
 // sprays (`SPRAYS` across the sprite) that fall whole, over its bare twin. Its stem's foot (tex.wgsl `foot_rise`)
@@ -264,7 +292,8 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
   let s = fit.s; let w = fit.w; let h = fit.h;
   let lean = q.lean.x * h;
   let up = q.at.y - p.y;
-  let uv = vec2f((p.x - q.at.x) / w + 0.5 - lean * up / (h * w), 1.0 - up / h - foot_rise(s));
+  let pose = vec2f((p.x - q.at.x - lean * up / h) / w + 0.5, 1.0 - up / h - foot_rise(s));
+  let uv = facing(pose, q);
   if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
   let kept = smoothstep(-0.12, 0.12, q.left - (0.5 + 0.5 * noise(uv * SPRAYS + 17.0 * q.r.xz, 150).x));
   var bare = vec4f(0.0);
@@ -282,7 +311,7 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
   let leaf_lum = mix(model_leaf(s), lum, ease(LEAF_GRAIN_PX.x * e, LEAF_GRAIN_PX.y * e, w));
   // Its dome's light shows from `CROWN_DOME_PX`.x pixels across, fully from `.y`: smaller, a crown is lit by its group
   // of crowns alone (crowns.wgsl `canopy_grain`), as one sprite lit and shaded in a few pixels reads as speckle.
-  let dome = 1.0 + ease(CROWN_DOME_PX.x * e, CROWN_DOME_PX.y * e, w) * (dome_tone(vec2f(2.0 * uv.x - 1.0, (uv.y - CROWN_MID) / CROWN_HALF)) - 1.0);
+  let dome = 1.0 + ease(CROWN_DOME_PX.x * e, CROWN_DOME_PX.y * e, w) * (dome_tone(vec2f(2.0 * pose.x - 1.0, (uv.y - CROWN_MID) / CROWN_HALF)) - 1.0);
   // Sunlit sprays take warm direct light and the shaded side takes the blue of the open sky.
   let leaf = q.rgb * leaf_lum / max(model_leaf(s), 1e-4) * relief_tint(vec3f(1.0), dome);
   // The leafy sprite's sprays over the bare twin, its part under the liquid at its foot seen through it.
@@ -333,7 +362,7 @@ fn model_shadow(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> f32 {
   let c = model_cast(q, fit);
   let foot = foot_rise(fit.s);
   var dark = 0.0;
-  let uv = cast_uv(c, v, foot);
+  let uv = facing(cast_uv(c, v, foot), q);
   if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
     // Its step over a pixel along the longer of its two axes (it is squeezed along the sun), so it shows no stripes.
     let big = crown_big(fit.w);

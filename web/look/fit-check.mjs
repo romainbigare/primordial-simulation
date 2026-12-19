@@ -6,9 +6,9 @@ import { programs } from './variant.mjs';
 import { launch } from './page.mjs';
 
 // A group of short column trees, a single crown, a clump at the limit of its lattice,
-// and a group that fits without widening.
+// the separate stems it draws, and all mature conifers of the same height.
 const WIDTH = 3.561, HEIGHT = 3.971, CLOSED = 0.6384, REACH = 5;
-const VARIANTS = 5, ROWS = 6, EPS = 1e-5;
+const VARIANTS = 5, STEMS = 6, CONIFERS = 10, ROWS = 6 + STEMS + CONIFERS / VARIANTS, EPS = 1e-5;
 const shaders = JSON.parse(programs('fit-check', dir => {
   const path = join(dir, 'cover.wgsl');
   const src = readFileSync(path, 'utf8');
@@ -18,7 +18,7 @@ const shaders = JSON.parse(programs('fit-check', dir => {
 @fragment fn fs(@builtin(position) p: vec4f) -> @location(0) vec4f {
   let s = COLUMN_YOUNG_FROM + i32(p.x);
   if (p.y < 1.0) { return vec4f(model_fill(s), model_h(s) / model_w(s), f32(COLUMN_YOUNG_N), CLUMP_MOST); }
-  if (p.y >= 5.0) { return vec4f(LEAN, STAND, 0.0, 0.0); }
+
   var q: Plant;
   q.design = TREE;
   q.d = ${WIDTH};
@@ -27,7 +27,19 @@ const shaders = JSON.parse(programs('fit-check', dir => {
   q.up = 12.5;
   q.lean.x = LEAN;
   q.reach = ${REACH}.0;
+  if (p.y >= 6.0 + ${STEMS}.0) {
+    let tree = CONIFER_FROM + (i32(p.y) - 6 - ${STEMS}) * ${VARIANTS} + i32(p.x);
+    q.d = 2.0; q.h = 10.0; q.closed = 0.91;
+    let fir = fit_sprite(q, tree);
+    return vec4f(fir.h / STAND, fir.w * fir.h * fir.dense * model_fill(tree), f32(CONIFER_N), q.closed);
+  }
+  if (p.y >= 6.0) {
+    q.r = vec3f(0.23, 0.65, 0.19);
+    let child = clump_one(q, fit_sprite(q, s), i32(p.y) - 6);
+    return vec4f(child.q.at, child.fit.h, child.q.lean.x);
+  }
   if (p.y >= 2.0) { q.d = 1.0; q.h = 12.0; }
+  if (p.y >= 5.0) { return vec4f(LEAN, STAND, fit_sprite(q, s).dense, q.up); }
   if (p.y >= 3.0) { q.d = 10.0; q.h = 2.0; }
   if (p.y >= 4.0) { q.d = ${WIDTH}; q.h = 11.0; }
   let f = fit_sprite(q, s);
@@ -63,24 +75,38 @@ try {
     const row = y => pixels.slice(4 * (y * VARIANTS + i), 4 * (y * VARIANTS + i + 1));
     const [fill, aspect, variants, maximum] = row(0);
     assert.equal(variants, VARIANTS);
-    const [lean, stand] = row(5);
+    const [lean, stand, thin, up] = row(5);
     const [w, h, count, spread] = row(1);
     assert.equal(count, maximum);
-    assert.ok(w > 0 && h > 0 && h <= stand * HEIGHT + EPS && spread + lean * h + w / 2 <= REACH + EPS);
+    assert.ok(w > 0 && Math.abs(h - stand * HEIGHT) < EPS && spread + lean * h + w / 2 <= REACH + EPS);
     assert.ok(Math.abs(count * fill * w * h - area(WIDTH)) < EPS, `sprite ${i}: projected area`);
     assert.ok(Math.abs(Math.PI * spread ** 2 * fill - area(WIDTH)) < EPS, `sprite ${i}: stem spacing`);
+    const children = Array.from({ length: STEMS }, (_, k) => row(6 + k));
+    assert.equal(count, children.length);
+    assert.ok(Math.abs(children.reduce((sum, child) => sum + child[2], 0) - h * count) < EPS);
+    assert.ok(new Set(children.map(child => child[2])).size > 1);
+    children.forEach(([x, y, height, tilt], k) => {
+      if (k > 0) assert.ok(y >= children[k - 1][1], 'front stems stand south of back stems');
+      assert.ok(Math.hypot(x, y) <= spread + EPS && height - y <= up + EPS);
+      assert.ok(Math.abs(x) + Math.abs(tilt) * height + w / 2 <= REACH + EPS);
+    });
     const [tw, th, tc, ts] = row(2);
     assert.equal(ts, 0);
     assert.equal(tc, 1);
-    assert.ok(Math.abs(th / tw - aspect) < EPS);
-    assert.ok(Math.abs(fill * tw * th - area(1)) < EPS);
+    assert.ok(Math.abs(th - stand * 12) < EPS && tw >= Math.min(1, th / aspect) - EPS);
+    assert.ok(Math.abs(fill * tw * th * thin - area(1)) < EPS);
     const [cw, ch, cc, co] = row(3);
     assert.equal(cc, maximum);
     assert.ok(ch > 0 && cw > 0 && co + lean * ch + cw / 2 <= REACH + EPS);
     const [mw, mh, mc] = row(4);
     assert.ok(mc > 1 && mc < maximum);
-    assert.ok(Math.abs(mh / mw - aspect) < EPS);
+    assert.ok(Math.abs(mh - stand * 11) < EPS);
     assert.ok(Math.abs(mc * fill * mw * mh - area(WIDTH)) < EPS);
+    for (let y = 6 + STEMS; y < ROWS; y++) {
+      const [height, coverage, n, closed] = row(y);
+      assert.equal(n, CONIFERS);
+      assert.ok(Math.abs(height - 10) < EPS && Math.abs(coverage - Math.PI * closed) < EPS);
+    }
   }
   console.log('Tree sprite fitting passed');
 } finally { await browser.close(); }

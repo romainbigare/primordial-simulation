@@ -31,7 +31,7 @@ const SPRITE_WIDER = 1.6;
 /** A bush's mark is a clump of its plants this many times as wide as one, so its lobes read at a 10 m scale bar. */
 const BUSH_GROW = 2.5;
 /** A plant's size differs from its place on its kind's sizes by up to this share either way (lib/mark_kinds.wgsl `SIZES`). */
-const SIZE_SPREAD = 0.3;
+export const SIZE_SPREAD = 0.3;
 
 /** How many plants across a mark of a group of plants `height` m tall is, of a kind whose plants are trees from `from`
  * m (style.ts `treeFrom`): `BUSH_GROW` as far as its marks are bushes, each mark by its own size (`SIZE_SPREAD`), so the

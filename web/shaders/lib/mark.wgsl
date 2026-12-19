@@ -139,7 +139,9 @@ fn plant_of(l: i32, sq: vec2i, t: i32, z: f32, c: vec2f, size: f32, r: vec3f, ti
   let sheds = floor(form.w) / SHED_STEPS;
   let side = cover.grid[l].z;
   let reach = cover.reach[l].x * side;
-  let width = along(kind(width_plane(l, t), sq), z, held) * grow;
+  // Even trees of one height carry different crowns. Vary the area evenly so a whole stand keeps its cover.
+  let breadth = select(1.0, sqrt(1.0 + CROWN_SPREAD * (2.0 * own.x - 1.0)), design == TREE);
+  let width = along(kind(width_plane(l, t), sq), z, held) * grow * breadth;
   let tall = min(height, up / STAND);
   let lean = LEAN * r.z * vec2f(cos(2.0 * PI * r.y), sin(2.0 * PI * r.y));
   let rgb = vary(mix(first.rgb, to.rgb, tint), fract(r.yz * 13.0));

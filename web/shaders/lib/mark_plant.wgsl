@@ -22,7 +22,8 @@ fn mark_box(l: i32, q: Plant, fit: ModelFit, lie: f32) -> f32 {
   let body = fit.spread + 0.5 * fit.w + abs(q.lean.x) * fit.h;
   let c = model_cast(q, fit);
   let reach = cast_reach(c);
-  let m = max(vec4f(body, max(body, min(reach.x + fit.spread, q.reach)), fit.h + fit.spread, max(reach.y, foot_rise(fit.s) * fit.h) + fit.spread), vec4f(lie));
+  let peak = fit.h + clump_rise(fit.h, fit.k, q.up);
+  let m = max(vec4f(body, max(body, min(reach.x + fit.spread, q.reach)), peak + fit.spread, max(reach.y, foot_rise(fit.s) * peak) + fit.spread), vec4f(lie));
   let steps = min(ceil(m / g.z * box_steps(l)), vec4f(r, r, r + g.w, r) * box_steps(l));
   return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
 }
@@ -71,5 +72,5 @@ fn desert_share(at: vec2f, exposed: f32) -> f32 {
 // `own`, `TINT_MIX` of it, mixed with a draw over patches `TINT_M` m across (`even_mix`): the crowns of a stand turn
 // together in patches and groups, as the ground and the shelter they share time their season, not one by one as
 // confetti; at the foot `at`, m from the map's corner. Even over 0..1, as the field's mean counts it (style.ts `seenFar`).
-const TINT_M = 40.0; const TINT_MIX = 0.15; const TINT_STREAM = 260;
+const TINT_M = 40.0; const TINT_MIX = 0.38; const TINT_STREAM = 260;
 fn tint_draw(at: vec2f, own: f32) -> f32 { return even_mix(smoothstep(-EVEN_ONE, EVEN_ONE, noise_turned(at / TINT_M, TINT_STREAM)), own, TINT_MIX); }
