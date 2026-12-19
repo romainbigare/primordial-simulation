@@ -153,8 +153,29 @@ test('ground keeps live needs first and ranks shared version blockers ahead of o
   const plates = [0, 1, 2].map(x => ({ at: { depth: lv.fine, x, y: 0 } }));
   const deps = [[tiles[0], tiles[1]], [tiles[1]], [tiles[2]]];
   const result = P.groundWanted(g, sc, plates, w => deps[plates.indexOf(w)], () => 1, p => p.x === 1);
-  const ordered = result.map(key), first = [...new Set(view.map(key))];
+  const ordered = result.keys.map(key), first = [...new Set(view.map(key))];
   assert.deepEqual(ordered.slice(0, first.length), first);
   assert.ok(ordered.indexOf(key(tiles[1])) < ordered.indexOf(key(tiles[0])));
   assert.ok(ordered.indexOf(key(tiles[1])) < ordered.indexOf(key(tiles[2])));
+});
+
+test('worker order finishes a visible plate with one missing tile before starting an equally visible group', () => {
+  const cells = P.cellsInView(g, sc, lv.fine);
+  const full = cells.filter(at => P.areaOf(P.cellRect(g, sc, { at, copy: 0 })) === Math.max(...cells.map(at => P.areaOf(P.cellRect(g, sc, { at, copy: 0 })))));
+  assert.ok(full.length >= 2);
+  const [a, b, c, d] = [0, 1, 2, 3].map(x => ({ depth: lv.fine, x, y: 0 }));
+  const demand = P.groundWanted(g, sc, full.slice(0, 2).map(at => ({ at })), w => w.at === full[0] ? [a, b] : [c, d]);
+  const pinOrder = demand.keys.map(key);
+  const work = demand.dispatch(demand.keys, t => key(t) === key(c));
+  assert.ok(work.map(key).indexOf(key(d)) < work.map(key).indexOf(key(a)));
+  assert.deepEqual(demand.keys.map(key), pinOrder);
+  assert.deepEqual(new Set(work.map(key)), new Set(pinOrder.filter(k => k !== key(c))));
+});
+
+test('a pending version takes priority only for groups that can fit, with shared tiles made once', () => {
+  const cells = P.cellsInView(g, sc, lv.fine);
+  const [a, b, c, d] = [0, 1, 2, 3].map(x => ({ depth: lv.fine, x, y: 0 }));
+  const demand = P.groundWanted(g, sc, cells.slice(0, 2).map(at => ({ at })), w => w.at === cells[0] ? [a, b] : [c, b], () => 1, p => p === cells[1]);
+  assert.deepEqual(demand.dispatch([d, a, b, c], () => false), [b, c, a, d]);
+  assert.deepEqual(demand.dispatch([d, a, b], () => false), [a, b, d]);
 });

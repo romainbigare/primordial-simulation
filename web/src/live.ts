@@ -37,11 +37,11 @@ export interface Policy {
  * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has taken it (`shown`): while the
  * world plays, the worker posts the next only then. */
 /** The core's answer to `runUp` (wasm/src/edit/reads.rs `run_up`): where the wave comes ashore, the way to the open liquid and the
- * height it holds, from the head of its bytes alone. */
+ * height it holds, as five floats after the presence flag. */
 function runUpOf(b: Uint8Array): RunUp | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint32(0, true) === 0) return null;
-  const f = (i: number) => v.getFloat32(16 + 4 * i, true);
+  const f = (i: number) => v.getFloat32(4 + 4 * i, true);
   return { heightM: f(0), at: [f(1), f(2)], seaward: [f(3), f(4)] };
 }
 
@@ -83,7 +83,7 @@ export class Live {
   private worker: Worker;
   /** The answers awaited about places, in the order asked (the worker answers in turn). */
   private answers: ((p: Probe) => void)[] = [];
-  /** The answers awaited about how far waves run up, in the order asked. */
+  /** The answers awaited about where waves come ashore, in the order asked. */
   private runUps: ((r: RunUp | null) => void)[] = [];
   /** The answers awaited about how high the wave of a crater is, in the order asked. */
   private splashes: ((heightM: number) => void)[] = [];
@@ -245,7 +245,7 @@ export class Live {
     this.worker.postMessage({ cmd: 'probe', at: [x, y] });
   }
   /** Ask where a wave `heightM` m high, `radiusM` m wide, of brush tool `tool` (god-tools.ts `GodTool.code`) comes ashore
-   * for a brush at (x, y) in squares, and how far it runs up the land, by the core's rule (`RunUp`; null: the sea is out
+   * for a brush at (x, y) in squares, by the core's rule (`RunUp`; null: the sea is out
    * of its reach), the answer to `answer`. */
   runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void {
     this.runUps.push(answer);

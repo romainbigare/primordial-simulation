@@ -2,20 +2,19 @@
 //! begins a surge's or a deluge's course (`course_begin`), joins more of them to it as they come (`course_join`: a
 //! train of waves, strike after strike), advances it to a time and draws each frame (`course_advance`), and ends it
 //! (`course_end`), which lays the flood. Where a call's long part (the ground read anew, the end) runs as a job of the
-//! worker, it answers `{"work": true}` (`work::answer`). The pieces give the course of one go bit for bit. And the
-//! forecast of a surge (`forecast`): its course run to its end on a copy of the world, which wasm `run_up` answers
-//! from.
+//! worker, it answers `{"work": true}` (`work::answer`). The pieces give the course of one go bit for bit. The wave
+//! preview reads the same initial conditions without running the flood ahead of its launch.
 
 use crate::shown::Area;
 use crate::tool::Tool;
 use crate::{give, with, work, Live};
-use pcore::edit::{Act, Ashore, Course, CourseEnd, Edit, Frame};
+use pcore::edit::{Act, Course, CourseEnd, Edit, Frame, Landing};
 use pcore::job::Entry;
 use serde_json::json;
 
 /// What a forecast was made on: the live world's time, its samples' version and the count of edits the shell made on
 /// it. While these stand, the world stands as it was (every change the shell makes moves one of them), so the forecast's
-/// course is the one the live world would run.
+/// landing is the one the live world would see.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Stamp {
     time: u64,
@@ -23,11 +22,11 @@ pub(crate) struct Stamp {
     edits: u64,
 }
 
-/// A surge's course run to its end on a copy of the live world (`forecast`), and what it was made on.
+/// A surge’s landing on the ground at the start of the course, and what it was made on.
 pub(crate) struct Forecast {
     edit: Edit,
     stamp: Stamp,
-    course: Course,
+    landing: Option<Landing>,
 }
 
 impl Live {
@@ -43,18 +42,17 @@ impl Live {
         (self.forecast, self.course) = (None, None);
     }
 
-    /// The forecast of the surge `e` (`Forecast`): kept where it was made for `e` on the world as it stands, else made
-    /// again; none where it comes ashore nowhere.
-    pub(crate) fn forecast(&mut self, e: Edit) -> Option<&Course> {
+    /// Identical waves on unchanged ground share their landing, including an unreachable shore.
+    pub(crate) fn forecast(&mut self, e: Edit) -> Option<Landing> {
         let stamp = self.stamp();
-        if !self.forecast.as_ref().is_some_and(|f| f.edit == e && f.stamp == stamp) {
-            let mut copy = self.world.clone();
-            self.forecast = copy.begin_course(&e).map(|mut course| {
-                course.advance(&copy, f64::INFINITY);
-                Forecast { edit: e, stamp, course }
-            });
+        if let Some(f) = &self.forecast {
+            if f.edit == e && f.stamp == stamp {
+                return f.landing;
+            }
         }
-        self.forecast.as_ref().map(|f| &f.course)
+        let landing = self.world.surge_landing(&e);
+        self.forecast = Some(Forecast { edit: e, stamp, landing });
+        landing
     }
 }
 
@@ -65,11 +63,6 @@ fn spanned(f: &Frame, across: usize) -> Area {
     }
     let corner = |x: usize, y: usize| Area::sample(y * across + x, across);
     corner(f.first[0], f.first[1]).or(corner(f.first[0] + f.across - 1, f.first[1] + f.down - 1))
-}
-
-/// Where the surge `e` comes ashore and how far it runs (`Course::ashore` of its forecast, `Live::forecast`).
-pub(crate) fn ashore_of(l: &mut Live, e: Edit) -> Option<Ashore> {
-    l.forecast(e)?.ashore()
 }
 
 /// The flood edit of the tool of code `tool` (`Tool::flood_edit`) at (x, y), squares, of radius `radius` m and amount

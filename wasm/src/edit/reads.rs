@@ -24,33 +24,18 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
     give(out.to_string().into_bytes())
 }
 
-/// Where a wave `height` m high as wide as a brush of `radius` m comes ashore for the tool `tool` (`Tool::Surge`: from the
-/// sea at the coast nearest the place (x, y) in squares; `Tool::RingSurge`: from the body of liquid at it, along its shore within `radius`) and how far it runs
-/// up the land (`Course::ashore` of its course run to its end on a copy of the world, `Live::forecast`, `Act::Surge`): the one rule the page's
-/// drawn wave follows (handover.md 11.3). Little-endian: whether it comes ashore at all (u32; 0: the sea lies beyond the
-/// reach of the wave, and nothing follows), the terrain's samples a row and a square's side (u32), the count of samples
-/// (u32), the height of the wave (f32, m: the one asked, or the highest the liquid it rises from holds), the place it comes
-/// ashore at and the unit vector from it toward the open liquid, east and south (four f32, in squares), then each sample by the samples' order (u32), the level the surge's surface stands at there over 0 m (f32,
-/// m), and how far that stands over the sample's surface (f32, m: over none, it does not flood it). Past the edge of the
-/// flood a sample beside it holds the highest level that came to it, under its ground, so the edge lies between them,
-/// where the level meets the ground.
+/// The landing of a front or ring, before the flood runs. Little-endian u32 presence flag,
+/// then the five f32 values read by `runUpOf`: height in metres, position in squares, direction.
 #[no_mangle]
 pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> *const u8 {
     let bytes = with(|l| {
         let Some(e) = Tool::of(tool).filter(|t| t.source().is_some()).and_then(|t| t.flood_edit([x, y], radius, height)) else {
             return 0u32.to_le_bytes().to_vec();
         };
-        let Some(ashore) = crate::course::ashore_of(l, e) else { return 0u32.to_le_bytes().to_vec() };
-        let w = &l.world;
-        let across = w.terrain_samples().across as u32;
-        let per = across / w.map.w as u32;
-        let mut b = Vec::with_capacity(36 + 12 * ashore.levels.len());
-        [1, across, per, ashore.levels.len() as u32].iter().for_each(|v| b.extend(v.to_le_bytes()));
-        [ashore.height, ashore.at[0], ashore.at[1], ashore.seaward[0], ashore.seaward[1]]
-            .iter()
-            .for_each(|&v| b.extend((v as f32).to_le_bytes()));
-        for &(k, level, over) in &ashore.levels {
-            b.extend((k as u32).to_le_bytes().into_iter().chain((level as f32).to_le_bytes()).chain((over as f32).to_le_bytes()));
+        let Some(landing) = l.forecast(e) else { return 0u32.to_le_bytes().to_vec() };
+        let mut b = 1u32.to_le_bytes().to_vec();
+        for value in [landing.height, landing.at[0], landing.at[1], landing.seaward[0], landing.seaward[1]] {
+            b.extend((value as f32).to_le_bytes());
         }
         b
     });

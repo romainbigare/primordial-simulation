@@ -45,6 +45,7 @@ export class BrushBlow implements BrushEffect<BlowSpec> {
 
   /** The GPU was opened: make the atlases' textures and begin to read their files. */
   open(gpu: HeldGpu): void {
+    if (this.atlas) return;
     if (CLODS.variants !== CLOD_VARIANTS || CLODS.tumbles !== CLOD_TUMBLES || CLODS.puffs !== DUST_PUFFS) throw new Error('textures/clods.json does not hold the shapes layout.ts says');
     this.atlas = gpu.texture('boot', BOOT.size[0], BOOT.size[1], 'rgba8unorm');
     this.clods = gpu.texture('clods', CLODS.size[0], CLODS.size[1], 'rgba8unorm', 1, CLOD_MIPS);

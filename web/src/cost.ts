@@ -33,7 +33,7 @@ export const BOOK = {
   /** ms of the page's thread in the parts of lighting a plate's water (beat.ts `light`): the bindings' making (the wind's texture), the still draws into the lit array. */
   beatParts: { binds: 'beat binds ms', still: 'beat still ms' },
   /** ms of the page's thread in the map's draw of a frame whole, and in the sends of the frame to the card (`HeldGpu.submit`: where a card that is busy makes the thread wait), and the sends the card had not finished when a frame was sent (a count a frame), then the ms of the parts of a frame that are not drawing: the look at the fences (`HeldGpu.tick`), the plan, and the commit of a version. */
-  frame: { draw: 'map draw ms', submit: 'gpu submit ms', flight: 'frames in flight', behind: 'card behind ms', fence: 'fence age ms', look: 'frame look ms', plan: 'frame plan ms', commit: 'frame commit ms' },
+  frame: { support: 'frame support ms', monthStep: 'frame month step ms', resize: 'frame resize ms', overlay: 'frame overlay ms', draw: 'map draw ms', submit: 'gpu submit ms', flight: 'frames in flight', behind: 'card behind ms', fence: 'fence age ms', look: 'frame look ms', plan: 'frame plan ms', commit: 'frame commit ms' },
   /** The generations of what a month publishes that were made (counts; bytes of their textures; the cover's kinds, K, summed over the generations: divide by the count): `Generations`. */
   generations: { cover: 'cover generations', coverBytes: 'cover generation bytes', coverKinds: 'cover generation kinds', land: 'land generations', landBytes: 'land generation bytes' },
   /** The instances the live layer's programs and the plates drew (counts; HeldGpu.pass). */
@@ -87,12 +87,17 @@ export function longest(key: string): number {
   return lastTops.get(key) ?? 0;
 }
 
+/** Add one measured duration and retain its peak in the current window. */
+export function measured(key: string, ms: number): void {
+  spend(key, ms); spend(`${key} n`, 1);
+  tops.set(key, Math.max(tops.get(key) ?? 0, ms));
+}
+
 /** Run `f`, its time on the page's thread added to `key` (ms) and one to `key` + ' n'. */
 export function timed<T>(key: string, f: () => T): T {
   const t0 = performance.now();
   try { return f(); } finally {
     const ms = performance.now() - t0;
-    spend(key, ms); spend(`${key} n`, 1);
-    tops.set(key, Math.max(tops.get(key) ?? 0, ms));
+    measured(key, ms);
   }
 }

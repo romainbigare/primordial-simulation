@@ -1,5 +1,5 @@
 // The waves of god mode over the sea and the floods they start (god.ts): the waves of a tool that comes in waves (Tsunami),
-// the rings of waves a meteor raises where it strikes liquid, the core's answers about how far they run, and the flood
+// the rings of waves a meteor raises where it strikes liquid, the core's answers about where they come ashore, and the flood
 // course that begins where each comes ashore (flood-course.ts).
 import type { Meteor } from './meteor';
 import type { Editor, GodPage } from './god-types';
@@ -17,13 +17,11 @@ import { strokeSeed, type ToolEvents } from './tool-events';
  * none over the liquid. A body some hundred m across raises waves tens of m high near it (Ward and Asphaug 2000). */
 const SPLASH_RINGS = 3, SPLASH_RING_MS = 450, SPLASH_RADII = 6;
 
-/** What the floods ask of god mode: the live world's editor, whether a stroke is the one under way (`held`) or that or the
- * one resting (`live`), the brush's radius (m), and the reason the tool says it could not (`GodTool.reason`). */
+/** What the floods ask of god mode: the live world's editor, whether a stroke is held or waiting to settle (`live`), the brush's radius (m), and the reason the tool says it could not (`GodTool.reason`). */
 export interface FloodHost {
   page: GodPage;
   events: ToolEvents;
   editor(): Editor | null;
-  held(st: Stroke): boolean;
   live(st: Stroke): boolean;
   radiusM(): number;
   said(why: string): void;
@@ -36,25 +34,32 @@ export class Floods {
   private splashes: WaveRun | null = null;
   /** The questions about the height of a shower's waves the core has not answered yet. */
   private asking = 0;
+  /** Run-up requests still belonging to a live stroke. */
+  private runUps = new Set<{ stroke: Stroke }>();
 
   constructor(private host: FloodHost) {}
 
-  /** A wave of stroke `st` launched from the sea toward the coast nearest where its brush is now, as the core's run-up
-   * names it (`Editor.runUp`), at `now` (ms of the page's real clock, the stroke's; the wave runs on the scene clock from there); where the sea lies beyond the wave's reach, none, and the tool says so. */
+  /** Request a wave at the stroke's position at `now` (page ms). It starts no earlier than the reply on
+   * the scene clock, so the player sees the whole approach. The tool says when no shore is in reach. */
   launch(st: Stroke, now: number): void {
-    const t = st.tool, h = this.host, launched = scene.of(now);
-    if (t.run.kind !== 'waves') return;
-    const every = t.run.every, height = t.run.amount();
-    h.editor()?.runUp(st.now[0], st.now[1], h.radiusM(), height, t.code, run => {
-      if (!h.held(st)) return;
+    const t = st.tool, h = this.host, launched = scene.of(now), editor = h.editor();
+    if (t.run.kind !== 'waves' || !editor) return;
+    // A resumed stroke has the same id but a new object; outstanding questions belong to it.
+    for (const pending of this.runUps) if (pending.stroke.id === st.id) pending.stroke = st;
+    const every = t.run.every, height = t.run.amount(), radiusM = h.radiusM();
+    const at: [number, number] = [...st.now];
+    const tag = { stroke: st.id, seed: seedOf(strokeSeed(st.id), Math.round((now - st.began) / every)) };
+    const pending = { stroke: st }, asked = performance.now();
+    this.runUps.add(pending);
+    editor.runUp(at[0], at[1], radiusM, height, t.code, run => {
+      this.runUps.delete(pending);
+      const live = pending.stroke, active = h.live(live);
+      h.page.waveReply(st.id, performance.now() - asked, !active ? 'cancelled' : run ? 'launched' : 'unreachable');
+      if (!active) return;
       h.said(run ? '' : t.reason(TOO_FAR));
       if (run) {
         this.waves ??= new WaveRun(every / 1000, h.events);
-        // (The surge is painted where the wave comes ashore; the wave runs up as far as the core says it will.)
-        // (The flood begins where the wave comes ashore: the course of the surge the run-up was asked of.)
-        const at: [number, number] = [...st.now], radiusM = h.radiusM();
-        const tag = { stroke: st.id, seed: seedOf(strokeSeed(st.id), Math.round((now - st.began) / every)) };
-        this.waves.launch(tag, launched, { kind: 'front', radiusM, run }, height, h.page.squareM(), s => this.flood(st, { at, radiusM, amountM: height, tool: t.code }, s.ms));
+        this.waves.launch(tag, Math.max(launched, scene.ms()), { kind: 'front', radiusM, run }, height, h.page.squareM(), s => this.flood(live, { at, radiusM, amountM: height, tool: t.code }, s.ms));
       }
       h.page.redraw();
     });
@@ -100,7 +105,10 @@ export class Floods {
   }
 
   /** Whether a wave has yet to come ashore (or yet to be launched). */
-  comingAshore(): boolean { return this.asking > 0 || (this.waves?.comingAshore() ?? false) || (this.splashes?.comingAshore() ?? false); }
+  comingAshore(): boolean {
+    for (const pending of this.runUps) if (this.host.live(pending.stroke)) return true;
+    return this.asking > 0 || (this.waves?.comingAshore() ?? false) || (this.splashes?.comingAshore() ?? false);
+  }
 
   /** When the next wave to come ashore does, ms (Infinity: none is to come). */
   nextAshore(): number { return Math.min(this.waves?.nextAshore() ?? Infinity, this.splashes?.nextAshore() ?? Infinity); }

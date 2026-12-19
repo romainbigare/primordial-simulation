@@ -121,9 +121,9 @@ export interface OnceRun { kind: 'once'; amount(): number }
 /** A tool that paints where the brush moves, once the core answered the last paint, and makes its edit when the stroke
  * ends: Plants. */
 export interface DragRun { kind: 'drag' }
-/** A tool that comes in waves (god-wave.ts): each is painted `every` ms while it is held, `amount()` m high. Its first
- * lands this long after the stroke begins, as the first wave rolled in from the open low ground; when it is let go, the
- * wave on its way lands at once (a tap makes one). Its brush is drawn as its rim alone, so the waves show: Tsunami. */
+/** A tap requests one wave. Holding requests another every `every` ms, each `amount()` m high. Each wave rolls in
+ * for that interval on the scene clock once its shore is known, even if the player has released the brush.
+ * Its brush is drawn as its rim alone, so the waves show. */
 export interface WavesRun { kind: 'waves'; amount(): number; every: number }
 /** A tool that rains bodies from the sky under the brush while held (meteor.ts `Shower`), each landing a crater; its brush
  * is drawn as its rim alone. `surge`: the core's brush tool that floods the shores where a body strikes liquid
@@ -168,6 +168,9 @@ export interface GodPage {
   holdBox: HTMLElement; panel: HTMLElement;
   redraw(): void; toolOn(on: boolean): void; held(on: boolean): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
   aim(): [number, number] | null;
+  /** Prepare the selected tool and record how long the world takes to locate a wave. */
+  waveReply(stroke: number, ms: number, status: 'launched' | 'unreachable' | 'cancelled'): void;
+  warmEffect(kind: 'shower' | 'waves'): void;
   /** The core's course of the flood the waves and the storm bring (flood-course.ts). */
   course: FloodCourse;
   /** The version of the live world's samples, and the version the ground in view is made of (`Land::told`). */

@@ -1,6 +1,6 @@
 // The pointers on the map's canvas: what a press, a move, a wheel and a lift do. A tool that paints (god mode) takes a
 // press where it asks; else the gesture moves the camera (gesture.ts); a tap picks a square.
-import { spend } from './cost';
+import { measured } from './cost';
 import { schedule } from './schedule';
 import { cellAt, fit, placeUnder, zoomAt } from './map-camera';
 import type { MapState } from './map-state';
@@ -11,8 +11,7 @@ function cameraInput(): void { cameraInputAt ??= performance.now(); }
 /** Record the delay from camera input to the next map submission. */
 export function cameraSubmitted(): void {
   if (cameraInputAt === null) return;
-  spend('input camera ms', performance.now() - cameraInputAt);
-  spend('input camera n', 1);
+  measured('input camera ms', performance.now() - cameraInputAt);
   cameraInputAt = null;
 }
 

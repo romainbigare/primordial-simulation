@@ -2,7 +2,7 @@
 //! (`World::join_course`) and ended (`World::end_course`); the end as a job (`CourseEnd`): the course run to its end,
 //! its flood laid, the samples built again over the ground it scoured and laid, and what the flood does after.
 
-use super::course::{Course, Start};
+use super::course::{Course, Landing, Start};
 use super::flood::Left;
 use super::{Act, Brush, Edit};
 use crate::event::{Event, EventKind};
@@ -94,13 +94,27 @@ impl World {
     /// course of `World::edit` bit for bit), may join more floods to it (`join_course`) and ends it (`end_course`). None
     /// where its numbers cannot be made (`Edit::valid`), it is no flood, or it brings no liquid.
     pub fn begin_course(&mut self, e: &Edit) -> Option<Course> {
+        self.prepare_course(e).map(|start| Course::begin(self, start))
+    }
+
+    /// The shore, direction and height needed to launch a wave, before its flood advances. Run
+    /// the same initial passes as the real course on a copy, leaving the live ground untouched.
+    pub fn surge_landing(&self, e: &Edit) -> Option<Landing> {
+        if !matches!(e.act, Act::Surge { .. }) {
+            return None;
+        }
+        self.clone().prepare_course(e)?.landing
+    }
+
+    /// The initial conditions shared by the landing forecast and the flood that follows it.
+    fn prepare_course(&mut self, e: &Edit) -> Option<Start> {
         if !e.valid() || !matches!(e.act, Act::Surge { .. } | Act::Rain { .. }) {
             return None;
         }
         crate::flow::ensure(self);
         self.read_anew();
         crate::month_start(self);
-        self.course_of(e)
+        self.start_of(e)
     }
 
     /// The flood the edit `e` makes joined to the course `c` under way (`begin_course`) at its time now
@@ -121,11 +135,6 @@ impl World {
         let mut end = CourseEnd::new(self, c);
         end.run(self);
         end.tell(self)
-    }
-
-    /// The course of the flood edit `e` begun (`start_of`); none for other edits.
-    fn course_of(&mut self, e: &Edit) -> Option<Course> {
-        self.start_of(e).map(|start| Course::begin(self, start))
     }
 
     /// What the flood edit `e` brings to a course (`World::begin_surge`, `World::begin_rain`), on the ground read anew

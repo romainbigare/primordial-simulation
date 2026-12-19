@@ -90,6 +90,7 @@ export class BrushWave implements BrushEffect<WaveSpec> {
 
   /** The GPU was opened: begin to read the water's file and the tsunami's. */
   open(gpu: HeldGpu): void {
+    if (this.gpu) return;
     this.gpu = gpu;
     this.water = this.read(WATER_STRIP);
     this.surge = this.read(SURGE_STRIP);

@@ -1,7 +1,7 @@
 // The effects of god mode drawn by the GPU over the map (the brush's fire, the meteor shower, the storm, the waves): one
 // canvas and one GPU context for all of them, in a canvas of its own before the map's, hidden and not drawn while no
 // effect shows. A phone allows few contexts, so the effects share this one; each is a `BrushEffect` that draws its
-// program into the frame this makes. The canvas and the GPU are made when the first effect shows.
+// program into the frame this makes. The canvas and GPU are made when an effect is prepared or first shows.
 import { Gpu, HeldGpu, Pass, Texture, notMade, openGpu, type Fence } from './gpu';
 import type { GroundWindow } from './map';
 import { BrushFire, type BrushFireSpec } from './brush-fire';
@@ -112,6 +112,8 @@ export class BrushOverlay {
   private pace = new EffectsPace();
   private ground = new GroundCopy();
   private opened = false;
+  /** Programs requested by tool selection, including after context restoration. */
+  private requested: string[] = [];
   private fire = new BrushFire();
   private storm = new BrushStorm();
   private meteor = new BrushMeteor();
@@ -121,6 +123,15 @@ export class BrushOverlay {
   /** `over`: the canvas the map is drawn under; the effects' canvas stands before it. `mask`: the sea's squares of the
    * world (the waves' shore). */
   constructor(private over: HTMLCanvasElement, mask: () => SeaMask | null, private redraw: () => void) { this.wave = new BrushWave(mask); }
+
+  /** Compile the selected effect before the stroke. Load only its own textures. */
+  warm(kind: 'shower' | 'waves'): void {
+    this.requested = (kind === 'waves' ? this.wave : this.meteor).programs;
+    if (!this.opened) this.open();
+    if (!this.gpu || this.gpu.lost()) return;
+    notMade(this.gpu, this.requested);
+    if (kind === 'waves') this.wave.open(this.gpu);
+  }
 
   /** Draw the effects `specs` on the map as `view` has it. Returns whether all are drawn (false while programs or a previous draw are pending). */
   show(view: BrushView, specs: BrushSpecs | null): boolean {
@@ -132,6 +143,8 @@ export class BrushOverlay {
     if (!gpu || !cv) return true;
     gpu.tick();
     if (gpu.lost()) { this.fence = null; this.hide(); return true; }
+    if (specs?.wave) this.wave.open(gpu);
+    if (specs?.blow && this.blow.shows(specs.blow)) this.blow.open(gpu);
     const dpr = Math.min(window.devicePixelRatio || 1, MOST_DPR), W = Math.round(this.over.clientWidth * dpr), H = Math.round(this.over.clientHeight * dpr);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; this.hide(); }
     if (this.fence && !this.fence.landed()) {
@@ -171,7 +184,7 @@ export class BrushOverlay {
   /** No effect: the canvas hides. */
   hide(): void { if (this.canvas) this.canvas.style.display = 'none'; }
 
-  /** Make the canvas and open the GPU on it, once; the effects make their textures. */
+  /** Make the canvas and open the GPU on it, once. */
   private open(): void {
     this.opened = true;
     const c = document.createElement('canvas');
@@ -186,10 +199,9 @@ export class BrushOverlay {
       if (!this.gpu) return;
       this.wave.restored(this.gpu);
       this.blow.restored(this.gpu);
+      notMade(this.gpu, this.requested);
       this.redraw();
     }, true);
     if (!this.gpu) { c.remove(); this.canvas = null; return; }
-    this.wave.open(this.gpu);
-    this.blow.open(this.gpu);
   }
 }

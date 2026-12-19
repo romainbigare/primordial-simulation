@@ -25,7 +25,7 @@ const RIDGE_DUST = 0.8; const RIDGE_LEE = 0.5; const WET_KEEP = 0.2;
 
 // What the shock gives at `rel` (m from the strike) of a crater `rc` m wide, `age` s after it, at `e` m a pixel: the band as
 // a cover (premultiplied) and the mist as light.
-fn shock(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32, land: Terrain) -> Seen {
+fn shock(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32) -> Seen {
   var out = Seen(vec3f(0.0), vec4f(0.0));
   let seen = 1.0 - ease(0.0, SHOCK_SEEN_S, age);
   if (seen <= 0.0) { return out; }
@@ -34,19 +34,25 @@ fn shock(rel: vec2f, rc: f32, age: f32, seed: i32, e: f32, land: Terrain) -> See
   // The edge wanders: a few big lobes and finer ones, seamless round the circle.
   let lobe = noise(turn * LOBES + vec2f(f32(seed % 16) * 3.7, 1.3), NOISE_K + 60).x + 0.5 * noise(turn * 3.0 * LOBES + vec2f(8.1, f32(seed % 16)), NOISE_K + 61).x;
   let front = (1.0 + SHOCK_REACH * (1.0 - exp(-age / SHOCK_SLOW_S))) * (1.0 + LOBE_SHARE * lobe);
-  // The ground's lumpiness: clumps of dust on the scale of a part of the crater, and streaks along the rays.
-  let lump = fbm(rel / (0.5 * rc), NOISE_K + 62 + seed % 16, octaves_of(0.5 * rc, e));
-  let ray = noise(vec2f(atan2(turn.y, turn.x) * 7.0, d * 0.9), NOISE_K + 63 + seed % 8).x;
-  let clump = clamp(0.6 + 0.8 * lump.x + 0.35 * ray, 0.0, 1.4);
   let behind = front - d;
   let thick = BAND_THICK * (1.0 + BAND_WIDEN * front);
-  let band = ease(0.0, 0.25 * thick, behind) * exp(-max(behind, 0.0) / thick) * (1.0 - ease(0.8 * SHOCK_REACH, 1.15 * SHOCK_REACH, d)) * ease(0.9, 1.5, d) * clump * mix(1.0 - RIDGE_LEE * -land.ridge, 1.0 + RIDGE_DUST * land.ridge, step(0.0, land.ridge)) * mix(1.0, WET_KEEP, land.wet);
-  if (band > 0.002) {
-    let a = (1.0 - exp(-2.0 * band)) * BAND_OPAQUE * seen * exp(-age / SETTLE_S);
-    let n = normalize(vec3f(-0.25 * lump.yz, 1.0));
-    out.cover = vec4f(lit(BAND_RGB, n) * a, a);
-  }
+  let shape = ease(0.0, 0.25 * thick, behind) * exp(-max(behind, 0.0) / thick) * (1.0 - ease(0.8 * SHOCK_REACH, 1.15 * SHOCK_REACH, d)) * ease(0.9, 1.5, d);
   let x = (d - front) / MIST_THIN;
+  let mist = exp(-x * x) * exp(-age / MIST_S);
+  if (shape <= 0.0 && mist <= 0.0) { return out; }
+  // The ground's lumpiness: clumps of dust on the scale of a part of the crater, and streaks along the rays.
+  let lump = fbm(rel / (0.5 * rc), NOISE_K + 62 + seed % 16, octaves_of(0.5 * rc, e));
+  if (shape > 0.0) {
+    let ray = noise(vec2f(atan2(turn.y, turn.x) * 7.0, d * 0.9), NOISE_K + 63 + seed % 8).x;
+    let clump = clamp(0.6 + 0.8 * lump.x + 0.35 * ray, 0.0, 1.4);
+    let land = terrain_of(rel, rc, e);
+    let band = shape * clump * mix(1.0 - RIDGE_LEE * -land.ridge, 1.0 + RIDGE_DUST * land.ridge, step(0.0, land.ridge)) * mix(1.0, WET_KEEP, land.wet);
+    if (band > 0.002) {
+      let a = (1.0 - exp(-2.0 * band)) * BAND_OPAQUE * seen * exp(-age / SETTLE_S);
+      let n = normalize(vec3f(-0.25 * lump.yz, 1.0));
+      out.cover = vec4f(lit(BAND_RGB, n) * a, a);
+    }
+  }
   out.light = vec3f(0.85, 0.88, 0.9) * MIST_FAINT * exp(-x * x) * exp(-age / MIST_S) * clamp(0.5 + 0.9 * lump.x, 0.0, 1.0);
   return out;
 }

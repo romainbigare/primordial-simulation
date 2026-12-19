@@ -43,8 +43,10 @@ function presentation(st: MapState, sc: Screen, moved: boolean): Screen {
   if (!st.job && !st.gesture.size && !st.versions.pending && !st.sharp.moving() && !st.live.need.moves && !moved && !st.dirty) st.density.reset();
   const dpr = st.density.dpr(sc.dpr), width = Math.round(sc.w * dpr), height = Math.round(sc.h * dpr);
   if (cv.width !== width || cv.height !== height) {
-    if (cv.width !== width) cv.width = width;
-    if (cv.height !== height) cv.height = height;
+    timed(BOOK.frame.resize, () => {
+      if (cv.width !== width) cv.width = width;
+      if (cv.height !== height) cv.height = height;
+    });
     st.dirty = true;
   }
   return dpr === sc.dpr ? sc : { ...sc, dpr };
@@ -56,7 +58,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   timed(BOOK.frame.look, () => gpu.tick());
   spend(BOOK.frame.behind, gpu.behind());
   if (st.budget.frame(now, !!(st.screenFence || st.job))) spend('frame deadline misses', 1);
-  monthStep(st);
+  timed(BOOK.frame.monthStep, () => monthStep(st));
   if (gpu.lost()) return;
   if (st.screenFence?.landed()) {
     const elapsed = st.screenFence.ms();
@@ -99,7 +101,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (versions.fading() || seasonChanged) st.dirty = true;
   if (st.screenFence) return;
   // Put texture writes before the next screen so they never write behind a screen reading those textures.
-  if (!st.job) st.job = sendJob(st, gpu);
+  if (!st.job) st.job = timed(BOOK.frame.support, () => sendJob(st, gpu));
   const last = st.submittedView, { ox, oy, s } = st.cam;
   // Includes the temporary camera offset of a shaking ground, and its return to rest.
   const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
@@ -163,7 +165,7 @@ export function draw(st: MapState): void {
   const { ox, oy, s } = st.submittedView ?? cam, xs: number[] = [ox];
   const shownSpan = w * s;
   if (wrap) for (let x = ox + shownSpan; x < W; x += shownSpan) xs.push(x);
-  if (st.overlayDirty) {
+  if (st.overlayDirty) timed(BOOK.frame.overlay, () => {
     st.overlayDirty = false;
     ctx.setTransform(d, 0, 0, d, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -175,7 +177,7 @@ export function draw(st: MapState): void {
       for (const x of xs) ctx.strokeRect(x + (i % w) * s - 0.5, oy + Math.floor(i / w) * s - 0.5, s + 1, s + 1);
     }
     scaleBar(st, s);
-  }
+  });
   cam.ox -= dx; cam.oy -= dy;
   const v = viewOf(st), key = [v.x, v.y, v.w, v.h, v.s].join();
   if (key !== st.seen) { st.seen = key; st.onView(v); }

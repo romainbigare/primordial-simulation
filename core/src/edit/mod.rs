@@ -33,7 +33,7 @@ mod wrack;
 pub use anew::Anew;
 pub use brush::{falloff, Brush, Under};
 pub use compound::Meteors;
-pub use course::{Course, Frame};
+pub use course::{Course, Frame, Landing};
 pub use courses::CourseEnd;
 pub use fill::Fill;
 pub use flood::FLOODED_LEAST_M;

@@ -7,6 +7,7 @@
 // it, the page of the coarsest tiles. Each draw reads the page built for its own rectangle. The tiles that came go to the
 // GPU one at a time (`upload`), and a tile is had (`has`) once it is there. The page keeps no copy of a tile: after a lost
 // context the card's are empty, and it asks for them again (`lost`).
+import type { GroundDemand } from './plate-queue';
 import { GroundDelivery } from './ground-delivery';
 import { Gpu } from './gpu';
 import { spend, timed } from './cost';
@@ -133,16 +134,20 @@ export class GroundTiles {
     }
     this.nav.rebuilt(squares);
     this.changed(under);
-    this.want(this.demanded);
+    this.requeue();
   }
 
-  /** The tiles `keys` are wanted, in this order of need: those the card holds at once (`fitting`), and what stands in place of those not kept yet, are pinned (never
-   * let go); the workers make those not kept, or kept stale, in this order. */
-  want(keys: PlateAt[]): void {
-    this.demanded = fitting(this.meta, this.map, keys);
+  /** Pin the same working set for workers and the GPU. Scheduling never changes what fits. */
+  want(demand: GroundDemand): void {
+    this.demanded = fitting(this.meta, this.map, demand.keys);
+    this.requeue(demand.dispatch);
+  }
+
+  /** Rebuilds and context restoration reissue the last admitted set until planning runs again. */
+  private requeue(dispatch?: GroundDemand['dispatch']): void {
     this.delivery.want(this.demanded, p => this.made(p), key => this.making.has(key) || this.kept.has(key));
     this.pinned = pinKeys(this.meta, this.kept, this.demanded, ++this.views);
-    this.queue = this.demanded.filter(q => !this.made(q));
+    this.queue = dispatch ? dispatch(this.demanded, q => this.made(q)) : this.demanded.filter(q => !this.made(q));
     this.next();
   }
 
@@ -236,7 +241,7 @@ export class GroundTiles {
     this.stale.clear();
     this.uploads.reset();
     this.free = Array.from({ length: MOST_TILES }, (_, k) => MOST_TILES - 1 - k);
-    this.want(this.demanded);
+    this.requeue();
   }
 
   /** Keep the tile that came (made of the ground's version `gen`), on its own layer where it is kept stale, else on a
@@ -270,7 +275,7 @@ export class GroundTiles {
     }
     // A tile of an older build (made by another worker while the first told what the new build changed) is stale: the
     // map asks for it again, else nothing would till its next plan.
-    if (gen !== this.builds.gen) this.want(this.demanded);
+    if (gen !== this.builds.gen) this.requeue();
     else this.next();
   }
 

@@ -47,7 +47,7 @@ const AFTER_S: f64 = 3600.0;
 /// Where a surge comes ashore (`World::begin_surge`): the height of its wave, m (no higher than its liquid holds), the
 /// place, squares, and the way to the open liquid there (a unit vector east and south; none for a ring).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Landing {
+pub struct Landing {
     pub height: f64,
     pub at: [f64; 2],
     pub seaward: [f64; 2],

@@ -50,7 +50,7 @@ export class Effects {
     this.storm = new Storm({ where, radiusM: () => host.radiusM(), squareM: () => page.squareM(), view: () => host.view() }, this.events);
     this.blow = new Blow({ squareM: () => page.squareM(), ports: () => page.blow, strike: ask => this.blown(host, ask), landAt: at => page.landAt(at) }, this.events);
     this.floods = new Floods({
-      page, events: this.events, editor: host.editor, held: st => host.stroke() === st, live: st => host.current() === st,
+      page, events: this.events, editor: host.editor, live: st => host.current() === st,
       radiusM: () => host.radiusM(), said: why => host.said(why),
     });
   }

@@ -4,7 +4,7 @@
 // its uniforms, textures and samplers given by binding. The page holds its textures through `HeldGpu`, which fills
 // them again after a lost context.
 import { openWebGl2 } from './gpu-webgl2';
-import { BOOK, spend } from './cost';
+import { BOOK, measured, spend } from './cost';
 import { BIND } from './layout';
 
 /** Beyond this observed latency (ms), a blocked map waits for completion instead of replanning every frame. */
@@ -381,7 +381,7 @@ export class HeldGpu implements Gpu {
     spend(BOOK.frame.flight, flight);
     const fence = back.submit();
     const ms = performance.now() - began;
-    spend(BOOK.frame.submit, ms);
+    measured(BOOK.frame.submit, ms);
     if (ms >= SLOW_SUBMIT_MS) this.slow.push({ at: Math.round(began), ms: Math.round(ms), drew: [...this.drawn], made: [...this.made], first: [...this.first], calls: this.draws - this.callsAt, instances: Object.fromEntries(this.instances), flight });
     this.made.length = 0; this.first.length = 0; this.instances.clear(); this.callsAt = this.draws;
     this.sent++;

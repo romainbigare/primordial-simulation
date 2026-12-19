@@ -1,6 +1,6 @@
-// Tsunami's waves over the map while its stroke is held (god-tools.ts, drawn by brush-wave.ts and shaders/wave.wgsl):
-// each wave is launched out at sea as one paint lands the one before it, rolls in for the time between two paints
-// (`GodTool.every`), so it breaks on the coast the core says it comes ashore at and subsides into the sea. The water that
+// Tsunami's waves over the map (god-tools.ts, drawn by brush-wave.ts and shaders/wave.wgsl).
+// Each wave rolls in from the sea for the interval between requests (`WavesRun.every`), then breaks on the coast
+// the core found and subsides into the sea. The water that
 // runs up the land from there is the flood's, played from the core's course (flood-course.ts). A wave is one `front` event
 // (tool-events.ts), which shakes the map as it breaks (jolt.ts). Its time is the scene clock's (scene-clock.ts): a wave
 // runs faster at the faster gears.

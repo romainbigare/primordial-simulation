@@ -12,7 +12,7 @@ export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | '
   const core = run.core!;
   if (m.cmd === 'probe') host.postMessage({ kind: 'probe', text: text(core.probe(...m.at)) }, []);
   else if (m.cmd === 'runup') {
-    // How far a wave runs up the land, by the core's rule (wasm/src/edit/reads.rs `run_up`).
+    // Where a wave will come ashore, by the core's rule (wasm/src/edit/reads.rs `run_up`).
     const runup = bytes(core.run_up(m.at[0], m.at[1], m.radius, m.height, m.tool), core.out_len());
     host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
   }

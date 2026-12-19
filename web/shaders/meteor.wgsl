@@ -150,7 +150,7 @@ fn landing(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   }
   // On the ground, under the cloud: the shock's band of dust (while it is seen).
   if (l.clock < SHOCK_SEEN_S) {
-    let front = shock(rel, l.rc, l.clock, l.seed, e, terrain_of(rel, l.rc, e));
+    let front = shock(rel, l.rc, l.clock, l.seed, e);
     out.light += front.light * l.exposure;
     out.cover = front.cover * l.thin;
   }
