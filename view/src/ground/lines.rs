@@ -24,6 +24,9 @@ pub(super) const TOLERANCE_TEXELS: f64 = 0.125;
 /// them); the rest is the points left out (`Drawn::simplified`).
 const BEND_SHARE: f64 = 0.5;
 const CALM_STEPS: usize = 48;
+/// Over the last few receiving bed widths the tributary turns downstream by up to 45 degrees.
+/// The cubic offset vanishes at both ends, keeping the exact joining point.
+const JOIN_WIDTHS: f64 = 4.0;
 /// A line holds a channel's wander and bends whole where their wavelength is at least `HELD_TEXELS[1]` texels, and not
 /// at all under `HELD_TEXELS[0]` (a bend turns on about a fifth of its length, and a turn tighter than the line is wide
 /// reads as the teeth of a saw); between the two it grows, the same at both ends of a joint. Every view draws the
@@ -36,8 +39,7 @@ pub(super) fn held(length: f64, texel: f64) -> f64 {
     ease(HELD_TEXELS[0], HELD_TEXELS[1], length / texel)
 }
 
-/// A line laid: its points, and where it joins the next sample's (`Join`).
-pub(in crate::ground) type Laid = (Arc<Drawn>, Option<Join>);
+type Laid = Arc<Drawn>;
 
 /// The lines the book keeps at most: a window of the coarsest tiles near the island's channels holds about 4,000, and the
 /// book holds the lines of a view at every depth of tile (about 1 KB each).
@@ -54,12 +56,12 @@ pub(in crate::ground) struct LineBook {
 impl LineBook {
     /// The line of sample `k` for tiles of `depth`: as the book holds it, else as `lay` makes it, which the book then holds (it lets go of all
     /// it holds when it holds `LINES_KEPT`).
-    fn line(&self, k: usize, depth: u8, lay: impl FnOnce() -> Option<(Drawn, Option<Join>)>) -> Option<Laid> {
+    fn line(&self, k: usize, depth: u8, lay: impl FnOnce() -> Option<Drawn>) -> Option<Laid> {
         let mut held = self.held.lock().expect("the book of lines is held by one thread at a time");
         if let Some(line) = held.get(&(k, depth)) {
             return line.clone();
         }
-        let line = lay().map(|(drawn, join)| (Arc::new(drawn), join));
+        let line = lay().map(Arc::new);
         if held.len() >= LINES_KEPT {
             held.clear();
         }
@@ -118,27 +120,6 @@ pub(super) fn kept_points(points: &[[f64; 2]], tolerance: f64) -> Vec<bool> {
         }
     }
     keep
-}
-
-/// Where a tributary's line joins the next sample's (the middle of that one's line, samples), the direction of that
-/// line there, that channel's bank: half the width of its bed (`bends::Reaches::bed_of`), samples, and the length of
-/// the tributary's last piece, which runs into it, samples. The tributary takes no texel within that bank of the line
-/// it joins (taken straight through the join) and nearer the join than its last piece is long, so in the bed of the
-/// channel it joins every texel is that channel's.
-#[derive(Clone, Copy)]
-pub(super) struct Join {
-    at: [f64; 2],
-    along: [f64; 2],
-    bank: f64,
-    last: f64,
-}
-
-impl Join {
-    /// Does the point `p` (samples) lie in the bed of the channel joined, where the tributary takes no texel?
-    pub(super) fn holds(&self, p: [f64; 2]) -> bool {
-        let (dx, dy) = (p[0] - self.at[0], p[1] - self.at[1]);
-        (dx * self.along[1] - dy * self.along[0]).abs() < self.bank && dx.hypot(dy) < self.last
-    }
 }
 
 /// The steps of a half bend (`belt::STEPS`) a tile keeps one of, where each is `stride` m long on texels of `texel` m:
@@ -222,49 +203,43 @@ impl Channels<'_> {
     /// `BEND_SHARE` of the tolerance less (a stretch that runs straight, or bends by little, is one piece however finely it was found), so a
     /// texel is measured against the pieces that shape it.
     pub(super) fn line(&self, k: usize) -> Option<Laid> {
-        self.lines.line(k, self.depth, || {
-            let (found, join) = self.joined(k)?;
-            Some((found.simplified((1.0 - BEND_SHARE) * self.tolerance() / self.r.metres), join))
-        })
+        self.lines.line(k, self.depth, || Some(self.joined(k)?.simplified((1.0 - BEND_SHARE) * self.tolerance() / self.r.metres)))
     }
 
-    /// The line of sample `k` found: its own piece, and on to the middle of the next sample's line
-    /// where a tributary joins; and there, that point and the direction of the line it
-    /// joins (`Join`).
-    fn joined(&self, k: usize) -> Option<(Drawn, Option<Join>)> {
+    /// The line of sample `k`, extended to the actual bend of the receiving channel at a junction.
+    fn joined(&self, k: usize) -> Option<Drawn> {
         let (r, s) = (&self.r, self.r.s);
         let texel = LINE_TEXEL_M;
         let mut own = self.piece(k)?;
         let j = s.to[k];
         if j == NONE || s.main[j as usize] == k as u32 {
-            return Some((own, None));
+            return Some(own);
         }
-        let join = self.piece(j as usize).map(|next| {
+        if let Some(next) = self.piece(j as usize) {
             let i = (0..next.line.len())
                 .min_by(|&a, &b| (next.line[a].t - 0.5).abs().total_cmp(&(next.line[b].t - 0.5).abs()))
                 .expect("a piece has points");
-            let (a, c, at, from) = (
-                next.line[i.saturating_sub(1)].p,
-                next.line[(i + 1).min(next.line.len() - 1)].p,
-                next.line[i].p,
-                own.line[own.line.len() - 1],
-            );
-            let len = (c[0] - a[0]).hypot(c[1] - a[1]).max(f64::MIN_POSITIVE);
+            let (at, from) = (next.line[i].p, own.line[own.line.len() - 1]);
             let last = (at[0] - from.p[0]).hypot(at[1] - from.p[1]);
             // The way on to the join sways by the tributary's wander (`bends::Bends::joins`), as far as the tile draws
             // a wander: no channel runs straight into the one it joins.
             let run = last * r.metres;
             let wanders = held(r.wander_length(), texel);
             let across = [-(at[1] - from.p[1]) / last.max(f64::MIN_POSITIVE), (at[0] - from.p[0]) / last.max(f64::MIN_POSITIVE)];
+            let before = next.line[i.saturating_sub(1)].p;
+            let after = next.line[(i + 1).min(next.line.len() - 1)].p;
+            let (dx, dy) = (after[0] - before[0], after[1] - before[1]);
+            let approach = (JOIN_WIDTHS * r.bed_of(j as usize).0 / r.metres).min(last);
+            let turn = approach * (dx * across[0] + dy * across[1]) / dx.hypot(dy).max(f64::MIN_POSITIVE);
             let n = ((run / (STEP_TEXELS * texel)).ceil() as usize).clamp(1, CALM_STEPS);
             let curve = r.frame(k).map_or(0.0, |f| f.len());
             for x in (1..=n).map(|i| i as f64 / n as f64) {
-                let off = wanders * self.bends.joins(r, k, curve, x * run, run) / r.metres;
+                let u = (1.0 - (1.0 - x) * last / approach.max(f64::MIN_POSITIVE)).max(0.0);
+                let off = wanders * self.bends.joins(r, k, curve, x * run, run) / r.metres - turn * u * u * (1.0 - u);
                 let p = std::array::from_fn(|d| from.p[d] + (at[d] - from.p[d]) * x + across[d] * off);
                 own.line.push(Vertex { p, t: 1.0, s: from.s + x * run, swing: 0.0 });
             }
-            Join { at, along: [(c[0] - a[0]) / len, (c[1] - a[1]) / len], bank: r.bed_of(j as usize).0 / (2.0 * r.metres), last }
-        });
-        Some((own, join))
+        }
+        Some(own)
     }
 }

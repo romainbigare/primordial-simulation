@@ -57,7 +57,7 @@ fn a_texel_names_the_channel_it_measures() {
         for (i, &q) in f.sample.iter().enumerate().filter(|p| *p.1 != NONE && f.dist[p.0].abs() < NO_CHANNEL_M) {
             let texel = [x0 + (i % 128) as i64, y0 + (i / 128) as i64];
             let at = [(texel[0] as f64 + 0.5) * k, (texel[1] as f64 + 0.5) * k];
-            let pts = &ch.line(q as usize).expect("a channel").0.line;
+            let pts = &ch.line(q as usize).expect("a channel").line;
             let own = pts.windows(2).map(|w| to_segment(at, w[0].p, w[1].p).1.sqrt()).fold(f64::INFINITY, f64::min) * metres;
             assert!((f.dist[i].abs() - own).abs() < 1e-9, "texel {texel:?}: {} m against {own} m to its own sample's line", f.dist[i]);
             let c = code(&s, texel, k, q) as i64 - 1;
@@ -151,7 +151,7 @@ fn a_line_as_drawn_lies_within_the_tolerance_of_the_line_at_the_finest_texels() 
         let mut worst_here = 0f64;
         // (A channel that runs on into the next one's is drawn as its own piece alone.)
         for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32).step_by(7) {
-            let (was, now) = (reference.line(k).expect("a channel").0, ch.line(k).expect("a channel").0);
+            let (was, now) = (reference.line(k).expect("a channel"), ch.line(k).expect("a channel"));
             let (was, now) = (points(&was), points(&now));
             for p in &was {
                 worst_here = worst_here.max(off(p, &now));
@@ -322,4 +322,50 @@ fn a_tile_draws_a_sway_by_the_texels_it_takes() {
         assert!(0.0 < a && a < b && b < 1.0);
         assert_eq!(a, held(16.0 * texel, 2.0 * texel));
     }
+}
+
+/// Both channels must remain available at the join. The smaller may be dry this month, or much narrower than
+/// a texel, so its proximity to the centre of a texel cannot decide what runs through the rest of that texel.
+#[test]
+fn both_lines_reach_the_join() {
+    let (s, metres, law) = island();
+    let at = points(&s, &super::super::shore::Shore::new(&s)).0;
+    let r = reaches(&s, &at, metres, law);
+    let bends = Bends::new(&r);
+    let none = vec![false; s.up.len()];
+    let lines = LineBook::default();
+    let depth = finest(metres);
+    let ch = Channels::new(r, &bends, &none, &lines, most_drained(&s), depth, depth);
+    let k = 2.0_f64.powi(i32::from(SAMPLE_DEPTH) - i32::from(depth));
+    let mut checked = 0;
+    let mut paired = 0;
+    for (q, &to) in s.to.iter().enumerate() {
+        if to == NONE || s.main[to as usize] == q as u32 || s.up[to as usize] < 10.0 * s.up[q] {
+            continue;
+        }
+        let Some(line) = ch.line(q) else { continue };
+        let Some(main) = ch.line(to as usize) else { continue };
+        let p = line.line.last().unwrap().p;
+        if !main.line.iter().any(|v| (p[0] - v.p[0]).hypot(p[1] - v.p[1]) < 1e-8) {
+            continue;
+        }
+        let [x0, y0] = p.map(|v| (v / k).floor() as i64);
+        let f = ch.field(Window { x0, y0, wide: 1, high: 1, k });
+        // Even when several tributaries empty at the same point, retain the trunk and a distinct incoming line.
+        assert_ne!(f.sample[0], NONE);
+        assert_eq!(bends.head(f.sample[0] as usize), bends.head(to as usize), "lost trunk at {q} into {to}");
+        assert_ne!(f.other[0], NONE);
+        assert_ne!(bends.head(f.other[0] as usize), bends.head(to as usize));
+        if bends.head(f.other[0] as usize) == bends.head(q) {
+            paired += 1;
+            let [a, b] = f.pieces[f.other_seg[0]];
+            let gap = to_segment(p, a.p, b.p).1.sqrt();
+            assert!(gap <= std::f64::consts::SQRT_2 * k, "tributary {q} ends {gap} samples from its stored segment");
+        } else {
+            // A third line may win the second slot only if it also reaches this texel.
+            assert!(f.other_dist[0].abs() <= r.bed_of(f.other[0] as usize).0 * 0.5 + k * metres * super::HALF_DIAGONAL);
+        }
+        checked += 1;
+    }
+    assert!(checked > 1000 && paired > checked / 2, "{paired} direct pairs at {checked} joins");
 }

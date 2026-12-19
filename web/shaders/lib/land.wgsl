@@ -79,24 +79,18 @@ const NO_LIQUID_M = 1000.0;
 // diagonal; a little more for the 16-bit floats): a texel whose signed distance differs from the nearest texel's by more
 // holds another channel, and is left out of the blend (`same_line_of`).
 const SAME_LINE_TEXELS = 1.5;
-// Half a texel's diagonal, in texels.
-const HALF_DIAGONAL = 0.71;
 // A texel no channel reaches holds a distance to a line past this, m (view/src/ground/channels.rs `NO_CHANNEL_M`).
 const NO_LINE_M = 3.0e4;
-// Between texels of one stretch of a channel's line the place along it changes by a few texels at most (more on the
-// inside of a bend, where the line's points lie closer than the texels): texels farther apart along it than this many
-// hold another stretch, or another channel, and are not blended.
-const SAME_STRETCH_TEXELS = 6.0;
 // A channel's bed is a parabola across it, whose mean depth is two thirds of its depth at the middle.
 const BED_MIDDLE = 1.5;
 
 // What a point's ground holds: its height, m, its slope east and south, its wetness index, and the distance to its
 // channel's line, m, its slope east and south; the sample of the channel of the texel nearest it (-1: none) and the
-// least distance of that texel to its line, m (from its nearest point); and the highest level of the ponds of the four texels about it, m (`-NO_LIQUID_M`: none), the share of
+// second line (position in texels, segment index bits and tile layer); and the highest level of the ponds of the four texels about it, m (`-NO_LIQUID_M`: none), the share of
 // the point's weight on those of them in a pond, and the fetch of the highest, m (`pond_of`): its liquid stands at
 // that level over the ground drawn, so a shore runs smooth between the texels where the ground crosses the level; the distance to the channel's line signed by
 // the side the point lies on, m; of the line's nearest point, how far along the channel it lies, m (modulo
-// `land.reach.x`, blended across the texels of its stretch), the signed swing of its bend in m, the texel size in m,
+// `land.reach.x`, interpolated on the same segment), the signed swing of its bend in m, the texel size in m,
 // and the direction of flow along the nearest segment.
-struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: vec2i, ends: f32, water: vec3f, sd: f32, along: f32, lean: f32, texel: f32, down: vec2f }
+struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: vec2i, second: vec4f, water: vec3f, sd: f32, along: f32, lean: f32, texel: f32, down: vec2f }
 

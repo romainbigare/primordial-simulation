@@ -2,33 +2,40 @@
 // all lie farther leaves the channels' code out of its program (ground-parts.ts). A tile (its gutter too) is cut into blocks of `CHANNEL_BLOCK` texels a side; of each block the summary keeps the samples its texels name, each with the
 // least distance to its channel's line a point of the block may have, so the test costs a few numbers a block and a block's few samples, never a texel.
 import { unhalf } from './canopy';
-import { CHANNEL_BLOCK, CHANNEL_SLOTS, PLANE_A, PLANE_B, type Kept, type MapOf, type PlateAt, type TileMeta, keyOf } from './ground-types';
+import { CHANNEL_BLOCK, CHANNEL_SLOTS, PLANE_A, PLANE_B, PLANE_C, type Kept, type MapOf, type PlateAt, type TileMeta, keyOf } from './ground-types';
 import type { SamplesOf } from './land-laws';
 
 /** A slot with no sample, and a block that names more samples than it has slots (its test says the channels are needed). */
 const EMPTY = -1, MANY = -2;
 const blocksAcross = (meta: TileMeta): number => Math.ceil((meta.size + 2 * meta.gutter) / CHANNEL_BLOCK);
 
-/** The summary of a tile of `depth` at column `x` and row `y` of tiles, `data` as the core made it (the first plane's fourth number, a texel's signed distance to its channel's line, m, and the second plane's first, the code of the sample it names,
- * lib/land_tile.wgsl `sample_of`: the sample that holds the texel's centre, stepped by it, of `samples`, clamped to them as `flows_of` does): per block `CHANNEL_SLOTS` slots, each the index of a sample across and down and the least distance of a
- * texel naming it to its line, less two texels (a point reads the texel nearest it, up to a texel from its centre, and the reach adds a texel; a window's texels are taken a texel wider for that). */
+/** Summarize both channel samples per texel. A point may use either bed even if the other has
+ * no discharge. Subtract two texels to allow for the distance from the centre and the reach margin. */
 export function channelBlocks(meta: TileMeta, map: MapOf, samples: SamplesOf, depth: number, x: number, y: number, data: Uint16Array): { near: Float32Array; sample: Int32Array } {
   const { size, gutter, step_most } = meta, side = size + 2 * gutter, n = side * side, span = 2 * step_most + 1, across = blocksAcross(meta);
   const near = new Float32Array(across * across * CHANNEL_SLOTS).fill(Infinity), sample = new Int32Array(across * across * CHANNEL_SLOTS).fill(EMPTY);
   const texel = map.cell_m / 2 ** (depth - map.square_depth), scale = 2 ** (samples.depth - depth), at = [x * size - gutter, y * size - gutter];
   for (let j = 0; j < side; j++) {
     for (let i = 0; i < side; i++) {
-      const t = j * side + i, code = Math.floor(unhalf(data[PLANE_A * n + PLANE_B * t]) + 0.5);
-      if (code <= 0) continue;
-      const c = code - 1, sx = Math.floor((at[0] + i + 0.5) * scale) + (c % span) - step_most, sy = Math.floor((at[1] + j + 0.5) * scale) + Math.floor(c / span) - step_most;
-      const k = Math.min(Math.max(sy, 0), samples.down - 1) * samples.across + Math.min(Math.max(sx, 0), samples.across - 1), d = Math.abs(unhalf(data[PLANE_A * t + 3])) - 2 * texel;
+      const t = j * side + i, first = PLANE_A * n + PLANE_B * t;
+      if (!data[first]) continue;
       const b = (Math.floor(j / CHANNEL_BLOCK) * across + Math.floor(i / CHANNEL_BLOCK)) * CHANNEL_SLOTS;
       if (sample[b] === MANY) continue;
-      let s = 0;
-      while (s < CHANNEL_SLOTS && sample[b + s] !== EMPTY && sample[b + s] !== k) s++;
-      if (s === CHANNEL_SLOTS) { sample[b] = MANY; continue; }
-      sample[b + s] = k;
-      near[b + s] = Math.min(near[b + s], d);
+      const other = (PLANE_A + PLANE_B) * n + PLANE_C * t;
+      for (let slot = 0; slot < 2; slot++) {
+        const code = data[slot ? other : first];
+        if (!code) break;
+        const c = Math.round(unhalf(code)) - 1;
+        const sx = Math.floor((at[0] + i + 0.5) * scale) + (c % span) - step_most;
+        const sy = Math.floor((at[1] + j + 0.5) * scale) + Math.floor(c / span) - step_most;
+        const k = Math.min(Math.max(sy, 0), samples.down - 1) * samples.across + Math.min(Math.max(sx, 0), samples.across - 1);
+        let s = 0;
+        while (s < CHANNEL_SLOTS && sample[b + s] !== EMPTY && sample[b + s] !== k) s++;
+        if (s === CHANNEL_SLOTS) { sample[b] = MANY; break; }
+        const d = Math.abs(unhalf(data[slot ? other + 1 : PLANE_A * t + 3])) - 2 * texel;
+        sample[b + s] = k;
+        near[b + s] = Math.min(near[b + s], d);
+      }
     }
   }
   return { near, sample };

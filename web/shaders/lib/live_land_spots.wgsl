@@ -1,5 +1,6 @@
-// The channel through a point: its discharge and banks, and the neighbour sample it grows toward.
-struct LandChannel { q: f32, banks: f32, near: bool, next: Next }
+// The two beds at a point. The deeper course supplies the sediment, shade and current.
+struct Junction { profile: vec4f, down: vec2f, bank: f32, damp: f32 }
+struct LandChannel { g: Tiled, q: f32, near: bool, next: Next, ch: Channel, edges: vec2f, line: f32, other: Junction }
 
 // The liquid at a point: a flood's sheet over the ground, the channel it swells, the state of the ground under all of it,
 // what a flood left and the colour of the surface.
@@ -14,7 +15,7 @@ fn land_water(at: vec2f, e: f32, cs: Corners, lg: LandGround, lc: LandChannel) -
   let flooded = ease(FILM_M, 4.0 * FILM_M, sheet);
   let flood_rim = flood_rise(length(lg.tiled.slope), e);
   let mouth = through_band(lg.g, e);
-  let ch = land_bed(lg.g, lc, mouth, e);
+  let ch = lc.ch;
   let st = state_on(at, lg.g, cs, depth_in(lg.g, ch), vec3f(fine.drift.x, lg.tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold), sheet);
   let surface = blended(SURFACE, cs);
   let left = sheet_left(at);
@@ -192,9 +193,11 @@ fn place_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround) -> Spot {
 
 fn land_spots(at: vec2f, e: f32) -> Spots {
   let cs = corners(at / land.map.x);
-  let lg = land_ground(at, e);
-  let g = lg.g;
-  let lc = land_channel(at, e, lg);
+  var lg = land_ground(at, e);
+  let lc = land_channel(at, e, lg.g);
+  let g = lc.g;
+  lg.g = g;
+  lg.reach = g.channel;
   let w = land_water(at, e, cs, lg, lc);
   let ch = w.ch;
   var p = liquid_spot(at, w);

@@ -3,7 +3,6 @@
 use super::*;
 use crate::ground::bends::{Bends, Reaches};
 use crate::ground::lines::LineBook;
-use crate::ground::mend::STRIP;
 use crate::ground::shore::drowned;
 use crate::ground::valley::{carve, VALLEY_M};
 use pcore::space::network::NONE;
@@ -75,143 +74,90 @@ impl<'a> Channels<'a> {
                 if win.texels(edge(0, true), edge(0, false), 0).is_empty() || win.texels(edge(1, true), edge(1, false), 1).is_empty() {
                     continue;
                 }
-                if let Some((drawn, join)) = self.line(q) {
+                if let Some(drawn) = self.line(q) {
                     let claims = (self.r.bed_of(q).0 / 2.0 / metres + CLAIM_TEXELS * k).min(reach);
-                    near.push(Near { q, drawn, join, scale: own.max(texel) / metres, reach, claims, carves, shown });
+                    near.push(Near { q, drawn, scale: own.max(texel) / metres, reach, claims, carves, shown });
                 }
             }
         }
         (near, reach_valley)
     }
 
-    /// Lay the piece from `a` to `b` of the line `l` into the texels of `win` within its reach that it lies nearer
-    /// than `best` holds (over its scale), that lie out of the bed of the channel it joins: `put`
-    /// gets the texel, its distance signed by the side, m, and the share of the piece its nearest point lies along.
-    fn lay(&self, win: &Window, l: &Near, ab: [[f64; 2]; 2], best: &mut [f64], put: &mut dyn FnMut(usize, f64, f64)) {
-        about(win, l, ab, &mut |i, at, side, d2, t| {
-            let near = (d2.sqrt() - l.claims).max(0.0) / l.scale + NEAREST_TIE * d2.sqrt();
-            if near < best[i] && !l.join.is_some_and(|j| j.holds(at)) {
-                best[i] = near;
-                put(i, side * d2.sqrt() * self.r.metres, t);
-            }
-        });
-    }
-
-    /// The field over the window `win`: the lines laid into its texels (`laid`) and its strips mended (`mend`), over
-    /// a window `mend::STRIP` texels larger all round, so each texel has the neighbours its mending reads.
+    /// Keep two distinct drainage paths per texel. A nearer piece on the same path replaces its predecessor;
+    /// a nearer piece on a different path moves the old winner into the second slot. The monthly discharge is
+    /// unknown when laying tiles, so neither channel excludes the other from its bed.
     pub(in crate::ground) fn field(&self, win: Window) -> Field {
-        let (m, wide) = (STRIP, win.wide + 2 * STRIP);
-        let all = Window { x0: win.x0 - m as i64, y0: win.y0 - m as i64, wide, high: win.high + 2 * m, k: win.k };
-        let (near, reach_valley) = self.near(&all, all.k * self.r.metres);
-        let mut f = self.laid(&all, &near, reach_valley);
-        self.mend(&mut f, &all, &near);
-        let (other, other_seg) = self.others(&f, &all, &near);
+        let (near, reach_valley) = self.near(&win, win.k * self.r.metres);
+        let n = win.wide * win.high;
         let heads = |q: usize| self.r.s.main[q] == NONE || !self.strips[self.r.s.main[q] as usize];
         let bank = crate::ground::wetness::bank_lines(
-            &all,
+            &win,
             near.iter()
-                .filter(|l| banks_read(all.k) && self.strips[l.q])
+                .filter(|l| banks_read(win.k) && self.strips[l.q])
                 .map(|l| (l.q, heads(l.q), l.drawn.line.iter().map(|v| v.p).collect())),
         );
-        fn cut<T: Copy>(v: &[T], high: usize, m: usize, wide: usize) -> Vec<T> {
-            (0..high).flat_map(|y| v[(y + m) * wide + m..(y + m + 1) * wide - m].iter().copied()).collect()
-        }
-        let c = |v: &[f64]| cut(v, win.high, m, wide);
-        Field {
-            dist: c(&f.dist),
-            seg: cut(&f.seg, win.high, m, wide),
-            sample: cut(&f.sample, win.high, m, wide),
-            along: c(&f.along),
-            swing: c(&f.swing),
-            valley: c(&f.valley),
-            weight: c(&f.weight),
-            mouth: cut(&f.mouth, win.high, m, wide),
-            bank: cut(&bank, win.high, m, wide),
-            other: cut(&other, win.high, m, wide),
-            other_seg: cut(&other_seg, win.high, m, wide),
-        }
-    }
-
-    /// Of each texel of `win` that holds a channel in `f`, the nearest line of `near` of another channel within
-    /// `OTHER_CLAIMS` of its claim that the texel can name (`names`): its sample (`NONE`: none) and its nearest segment.
-    fn others(&self, f: &Field, win: &Window, near: &[Near]) -> (Vec<u32>, Vec<[[f64; 2]; 2]>) {
-        let n = win.wide * win.high;
-        let mut seg = vec![[[0.0; 2]; 2]; n];
-        let (mut other, mut dist) = (vec![NONE; n], vec![NO_CHANNEL_M; n]);
-        let head = |q: u32| self.bends.head(q as usize);
-        for l in near.iter().filter(|l| l.shown) {
-            let most = OTHER_CLAIMS * l.claims;
-            for w in l.drawn.line.windows(2) {
-                about(win, l, [w[0].p, w[1].p], &mut |i, _, _, d2, _| {
-                    let d = d2.sqrt() * self.r.metres;
-                    let held = f.sample[i];
-                    let texel = [win.x0 + (i % win.wide) as i64, win.y0 + (i / win.wide) as i64];
-                    if held != NONE
-                        && d2 <= most * most
-                        && d < dist[i]
-                        && head(held) != head(l.q as u32)
-                        && names(self.r.s, texel, win.k, l.q as u32)
-                    {
-                        (other[i], dist[i], seg[i]) = (l.q as u32, d, [w[0].p, w[1].p]);
-                    }
-                });
-            }
-        }
-        (other, seg)
-    }
-
-    /// The lines `near` laid into the texels of the window `win`: each line drawn into the texels within its reach,
-    /// and the valleys about the lines (as far as `reach_valley` samples).
-    fn laid(&self, win: &Window, near: &[Near], reach_valley: f64) -> Field {
-        let n = win.wide * win.high;
         let mut f = Field {
+            pieces: Vec::new(),
             dist: vec![NO_CHANNEL_M; n],
-            seg: vec![[[0.0; 2]; 2]; n],
+            seg: vec![usize::MAX; n],
             sample: vec![NONE; n],
-            along: vec![0.0; n],
-            swing: vec![0.0; n],
             valley: vec![0.0; n],
             weight: vec![0.0; n],
             mouth: vec![[0.0; 2]; n],
-            bank: Vec::new(),
-            other: Vec::new(),
-            other_seg: Vec::new(),
+            bank,
+            other: vec![NONE; n],
+            other_seg: vec![usize::MAX; n],
+            other_dist: vec![NO_CHANNEL_M; n],
         };
-        // Of each texel, how near the line it holds lies, over the line's scale.
         let mut best = vec![f64::INFINITY; n];
+        let mut second = vec![f64::INFINITY; n];
         for l in near.iter().filter(|l| l.shown) {
+            let head = self.bends.head(l.q);
+            let (width, depth) = self.r.bed_of(l.q);
             for w in l.drawn.line.windows(2) {
-                self.lay(win, l, [w[0].p, w[1].p], &mut best, &mut |i, d, t| {
-                    (f.dist[i], f.sample[i], f.along[i]) = (d, l.q as u32, w[0].s + (w[1].s - w[0].s) * t);
-                    f.swing[i] = w[0].swing + (w[1].swing - w[0].swing) * t;
-                    f.seg[i] = [w[0].p, w[1].p];
-                });
-                let (width, depth) = self.r.bed_of(l.q);
-                about(win, l, [w[0].p, w[1].p], &mut |i, _, _, d2, _| {
-                    let mouth = drowned(width, depth, d2.sqrt() * self.r.metres);
+                let piece = f.pieces.len();
+                about(&win, l, [w[0].p, w[1].p], &mut |i, side, d| {
+                    let metres = d * self.r.metres;
+                    let mouth = drowned(width, depth, metres);
                     if mouth[0] > f.mouth[i][0] {
                         f.mouth[i] = mouth;
+                    }
+                    // Inside overlapping beds keep the deepest core, including at multi-way joins.
+                    let core = ((d - HALF_DIAGONAL * win.k).max(0.0) - width / (2.0 * self.r.metres)).min(0.0);
+                    let score = core + (d - l.claims).max(0.0) / l.scale + NEAREST_TIE * d;
+                    if score >= second[i] {
+                        return;
+                    }
+                    if piece == f.pieces.len() {
+                        f.pieces.push([w[0], w[1]]);
+                    }
+                    let same = f.sample[i] != NONE && self.bends.head(f.sample[i] as usize) == head;
+                    if score < best[i] {
+                        if !same {
+                            (second[i], f.other[i], f.other_dist[i], f.other_seg[i]) = (best[i], f.sample[i], f.dist[i], f.seg[i]);
+                        }
+                        (best[i], f.sample[i], f.dist[i], f.seg[i]) = (score, l.q as u32, side * metres, piece);
+                    } else if !same {
+                        (second[i], f.other[i], f.other_dist[i], f.other_seg[i]) = (score, l.q as u32, side * metres, piece);
                     }
                 });
             }
             if l.carves {
-                carve(&mut f, win, self.r.s, l.q, &l.drawn.line, reach_valley);
+                carve(&mut f, &win, self.r.s, l.q, &l.drawn.line, reach_valley);
             }
         }
         f
     }
 }
 
-/// Visit the texels of `win` within the reach of line `l` from its piece from `a` to `b`: `visit` gets the texel's place
-/// in the window, its centre, samples, the side of the piece it lies on, its squared distance to it, samples², and the
-/// share of the piece its nearest point lies along.
-pub(super) fn about(win: &Window, l: &Near, [a, b]: [[f64; 2]; 2], visit: &mut dyn FnMut(usize, [f64; 2], f64, f64, f64)) {
+/// Visit the texels in reach of this segment with their index, side and distance in samples.
+fn about(win: &Window, l: &Near, [a, b]: [[f64; 2]; 2], visit: &mut impl FnMut(usize, f64, f64)) {
     for y in win.texels(a[1].min(b[1]) - l.reach, a[1].max(b[1]) + l.reach, 1) {
         for x in win.texels(a[0].min(b[0]) - l.reach, a[0].max(b[0]) + l.reach, 0) {
             let (at, i) = win.texel(x, y);
-            let (side, d2, t) = to_segment(at, a, b);
+            let (side, d2, _) = to_segment(at, a, b);
             if d2 <= l.reach * l.reach {
-                visit(i, at, side, d2, t);
+                visit(i, side, d2.sqrt());
             }
         }
     }

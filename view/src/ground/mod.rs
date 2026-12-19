@@ -16,7 +16,6 @@ mod frame;
 mod half;
 mod horizon;
 mod lines;
-mod mend;
 mod rebuild;
 mod rock;
 mod segment;
@@ -320,12 +319,9 @@ impl Ground {
     /// (`channels::Field`; 60,000 where none reaches it). The second, four a texel: that channel's sample, as its
     /// step from the sample that holds the texel's centre (`channels::code`; 0 for none), and one more than the pond
     /// whose liquid may stand on the texel (`shore::Shore::drawn`; 0 for none), whole numbers a 16-bit float holds
-    /// exactly up to `PONDS_EXACT`; and of
-    /// the nearest point of that channel's line, how far along the channel it lies, m, modulo `ALONG_WRAP_M`, and the
-    /// signed swing of its bend, m.
-    /// The third, two a texel: the sample of the nearest line of another channel (`channels::Field::other`), as the
-    /// second plane's, and the place of its segment in the list (0 for none). The fourth, the pieces of the lines the first plane's distances are to
-    /// (`segment::pack`): the texels' places in a list, then the list, whole rows under the second plane's. Texels off the map are those of its edge.
+    /// exactly up to `PONDS_EXACT`; and the places of the two channel segments in the list (0 for none).
+    /// The third, two a texel: the second channel's sample and signed distance. The fourth, the pieces of both
+    /// lines (`segment::pack`), whole rows under the second plane. Texels off the map are those of its edge.
     pub fn tile(&self, depth: u8, tx: i64, ty: i64) -> Vec<u16> {
         assert!(self.depths().contains(&depth), "a tile of a depth the ground is drawn at");
         let side = TILE + 2 * GUTTER;
@@ -373,7 +369,7 @@ impl Ground {
         let at = |p: usize| {
             (clamp(x0 + (p % side) as i64, across) - win[0]) as usize + (clamp(y0 + (p / side) as i64, down) - win[1]) as usize * wide
         };
-        let mut out = Vec::with_capacity(11 * side * side + 4 * side * segment::rows(side, 0));
+        let mut out = Vec::with_capacity(10 * side * side + 4 * side * LIST_ROWS);
         for i in (0..side * side).map(at) {
             let hi = half(heights[i] as f32);
             out.extend([hi, half((heights[i] - unhalf(hi) as f64) as f32), half(twi[i] as f32), half(near.dist[i] as f32)]);
@@ -381,27 +377,14 @@ impl Ground {
         for i in (0..side * side).map(at) {
             let pond = ponds[i];
             let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
-            let along = near.along[i].rem_euclid(ALONG_WRAP_M);
-            out.extend([
-                half(channels::code(&self.samples, texel, k, near.sample[i]) as f32),
-                half(pond),
-                half(along as f32),
-                half(near.swing[i] as f32),
-            ]);
+            out.extend([half(channels::code(&self.samples, texel, k, near.sample[i]) as f32), half(pond), 0, 0]);
         }
         for i in (0..side * side).map(at) {
             let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
-            out.extend([half(channels::code(&self.samples, texel, k, near.other[i]) as f32), 0]);
+            out.extend([half(channels::code(&self.samples, texel, k, near.other[i]) as f32), half(near.other_dist[i] as f32)]);
         }
-        let held = (0..side * side).map(at).map(|i| {
-            if near.sample[i] == NONE || near.dist[i].abs() >= channels::NO_CHANNEL_M {
-                None
-            } else {
-                Some(near.seg[i])
-            }
-        });
-        let secondary = (0..side * side).map(at).map(|i| (near.other[i] != NONE).then(|| near.other_seg[i]));
-        let pieces = segment::pack(side, held, k, [x0, y0], secondary, &mut out[8 * side * side..]);
+        let pieces =
+            segment::pack(side, k, [x0, y0], &near.pieces, [&near.seg, &near.other_seg], at, &mut out[4 * side * side..8 * side * side]);
         out.extend(pieces);
         out
     }

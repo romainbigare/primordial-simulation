@@ -3,7 +3,6 @@
 
 use super::bends::REACH_SAMPLES;
 use super::channels::STEP_MOST;
-use super::mend::STRIP;
 use super::GUTTER;
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
@@ -13,13 +12,13 @@ use pcore::space::terrain::SAMPLE_DEPTH;
 /// The tiles of `map` about a changed sample that change with it, in samples each way: a texel names the channel it
 /// keeps by its step from its own sample, up to `STEP_MOST` (`channels`), which also holds the spline of the shore drawn
 /// smooth and the margin the heights finer than the samples read (`space::below`); and a tile holds `GUTTER` texels
-/// past its squares, each mended from texels up to `mend::STRIP` farther (`channels::Channels::field`), as many texels
+/// past its squares, as many texels
 /// as the coarsest depth that cuts the map into more than one tile makes of samples (the coarsest tile holds the whole
 /// map, and its texels off it repeat its edge).
 fn tiles_margin(map: &Square) -> i64 {
     let cut = *super::depths(map).start() as i32 + 1;
     let texel = 2f64.powi(SAMPLE_DEPTH as i32 - cut);
-    STEP_MOST + ((GUTTER + STRIP) as f64 * texel).ceil() as i64
+    STEP_MOST + (GUTTER as f64 * texel).ceil() as i64
 }
 
 /// What a tile reads of a sample: its height, way, main way upstream, the area that drains through it, its pond and

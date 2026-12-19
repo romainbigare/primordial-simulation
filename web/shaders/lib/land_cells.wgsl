@@ -36,7 +36,7 @@ fn fall_turn(at: vec2f) -> f32 {
 
 // The ground at `at` where no tile came yet: the cells' mean heights, flat.
 fn flat_ground(at: vec2f) -> Tiled {
-  return Tiled(blended(GROUND, corners(at / land.map.x)).x, vec2f(0.0), 0.0, NO_LIQUID_M, vec2f(0.0), vec2i(-1), NO_LIQUID_M, vec3f(-NO_LIQUID_M, 0.0, 0.0), NO_LIQUID_M, 0.0, 0.0, land.map.x, vec2f(0.0));
+  return Tiled(blended(GROUND, corners(at / land.map.x)).x, vec2f(0.0), 0.0, NO_LIQUID_M, vec2f(0.0), vec2i(-1), vec4f(0.0), vec3f(-NO_LIQUID_M, 0.0, 0.0), NO_LIQUID_M, 0.0, 0.0, land.map.x, vec2f(0.0));
 }
 
 // The ground at `at`, m from the map's north-west corner (`read_tile`, with `spline`): from the tile the page names

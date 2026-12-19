@@ -1,7 +1,7 @@
 //! A window of texels and what is found of each: its channel, its distance and its place along it.
 
 use crate::ground::bends::{Bends, Reaches};
-use crate::ground::lines::{Drawn, Join, LineBook};
+use crate::ground::lines::{Drawn, LineBook, Vertex};
 use std::sync::Arc;
 
 /// A window of texels: from column `x0` and row `y0`, `wide` x `high` of them, each `k` samples a side.
@@ -29,27 +29,24 @@ impl Window {
 
 /// The field of the channels over a window of texels (`Channels::field`): of each texel its channel's sample (`NONE`
 /// for none), the distance to that channel's line, m, signed by the side (`NO_CHANNEL_M` for none), the piece of the line
-/// that distance is to (its two points, samples), of the line's
-/// nearest point how far along the channel it lies, m, and the signed swing at that point from the line's wander, m; the valleys about the lines (`valley`): the sum of their weights at the
+/// that distance is to (indexed into `pieces`); the valleys about the lines (`valley`): the sum of their weights at the
 /// texel and of their floors' heights so weighted, m; and the deepest mouth of the lines that reach it
 /// (`shore::drowned`): where lines of two channels lie near, the texel's ground goes under as the larger mouth's does,
 /// whichever line holds it, so no line of a small channel across a large one's mouth stands out of it; the nearest
 /// line of a sample that drains a channel's source, across its bank (`wetness::bank_lines`); and of the texels that
-/// hold a channel, the nearest line of another channel (from another head, `Bends::head`) within `OTHER_CLAIMS` of
-/// that line's claim (`others`): its sample (`NONE` for none) and its nearest segment, so where two channels meet
-/// each knows the other's water.
+/// hold a channel, the nearest line of another channel (from a different head, `Bends::head`).
 pub(in crate::ground) struct Field {
+    pub pieces: Vec<[Vertex; 2]>,
     pub dist: Vec<f64>,
-    pub seg: Vec<[[f64; 2]; 2]>,
+    pub seg: Vec<usize>,
     pub sample: Vec<u32>,
-    pub along: Vec<f64>,
-    pub swing: Vec<f64>,
     pub valley: Vec<f64>,
     pub weight: Vec<f64>,
     pub mouth: Vec<[f64; 2]>,
     pub bank: Vec<(f64, u32)>,
     pub other: Vec<u32>,
-    pub other_seg: Vec<[[f64; 2]; 2]>,
+    pub other_seg: Vec<usize>,
+    pub other_dist: Vec<f64>,
 }
 
 impl Field {
@@ -74,14 +71,13 @@ pub(in crate::ground) struct Channels<'a> {
     pub(in crate::ground) finest: u8,
 }
 
-/// A line near a window of texels: its sample, the line as drawn, where it joins the next sample's, what its
+/// A line near a window of texels: its sample, the line as drawn, what its
 /// distances are told apart by (half its channel's widest width, no less than a texel, samples), how far it reaches,
 /// samples, how far it claims its texels (`CLAIM_TEXELS`), samples, whether a valley is drawn about it, and whether it is
 /// drawn on these texels at all (a line near only for its wetness index is not).
 pub(in crate::ground) struct Near {
     pub q: usize,
     pub drawn: Arc<Drawn>,
-    pub(super) join: Option<Join>,
     pub(super) scale: f64,
     pub(super) reach: f64,
     pub(super) claims: f64,

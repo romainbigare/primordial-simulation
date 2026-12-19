@@ -77,11 +77,11 @@ struct Reach { share: f32, bars: f32, across: f32, steep: f32, edge: f32, up: f3
 // The reach at the pixel, seen at `e` m a pixel, on ground `g` of the channel `c` (rock_channel.wgsl `channel_at`), drawn no
 // thinner than `line` m half wide (`line_of`), `open` of its bed drawn apart from its water, whose flow moves stones
 // of `stone` m, of kind `kind` (`reach_kind`), beside the other channel `other` (`joined`).
-fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind: vec2f, other: vec4f) -> Reach {
+fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind: vec2f, junction: Junction, edges: vec2f) -> Reach {
   var r: Reach;
   r.steep = ease(STEEP_STONE.x, STEEP_STONE.y, stone);
   r.flank = 1.0;
-  let edges = channel_edges(c, e);
+  let other = junction.profile;
   let half = edges.x;
   let banks = edges.y;
   let thread = abs(g.sd - c.middle);
@@ -90,15 +90,12 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
   r.bank = g.d - banks;
   r.up = clamp(r.edge / max(r.edge - r.bank, 1e-3), 0.0, 1.0);
   let reach = max(banks, line);
-  // Past a line's end its texels' signed distances change sign across its extension and blend to a false 0 there: the
-  // nearest texel lies far from the line itself (`Tiled.ends`), and nothing is drawn (it drew small square brackets).
-  let real = 1.0 - ease(reach + e, reach + 2.0 * e, g.ends);
   // The bed's edge and the water's are spread over a pixel, and over `BED_SOFT_M` and `WATER_SOFT_M` where the bed
   // is drawn apart: the bed's inward from its edge, so it reaches no farther than a pixel past it.
   let bed_px = max(e, open * min(BED_SOFT_M, 0.25 * banks));
   let water_px = max(e, open * min(WATER_SOFT_M, 0.25 * half));
   let bed_edge = reach - (bed_px - e);
-  var in_bed = (tent((bed_edge - g.d) / bed_px) - tent((-bed_edge - g.d) / bed_px)) * real;
+  var in_bed = tent((bed_edge - g.d) / bed_px) - tent((-bed_edge - g.d) / bed_px);
   // The water lies in its bed: where the two edges' raggedness would put it past the bank, the bank holds it; and
   // round the bars of a braided reach (`braid_bar`), shallowing over their flanks.
   var water = min(tent((half - thread) / water_px) - tent((-half - thread) / water_px), in_bed);
@@ -129,10 +126,11 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
     let bank = other.y - other.x;
     let overlap = max(radius - abs(thread - half - bank), 0.0);
     let mouth = 0.25 * overlap * overlap / max(radius, 1e-6);
-    let theirs = tent((mouth - bank) / water_px) - tent((-other.x - other.y) / water_px);
+    let other_bed = tent(-junction.bank / bed_px) - tent((-2.0 * other.w - junction.bank) / bed_px);
+    let theirs = min(other_bed, tent((mouth - bank) / water_px) - tent((-other.x - other.y) / water_px));
     let joined_water = max(theirs, min(in_bed, tent((half - thread + mouth) / water_px)) * joined(other.x, other.y));
     water = max(water, joined_water);
-    in_bed = max(in_bed, max(theirs, tent((other.w - other.y) / bed_px) - tent((-other.w - other.y) / bed_px)));
+    in_bed = max(in_bed, other_bed);
   }
   r.share = mix(in_bed, water, open);
   r.bars = max(in_bed - r.share, 0.0);

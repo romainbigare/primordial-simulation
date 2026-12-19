@@ -15,7 +15,7 @@ const P = new Function('programs', `${plain('ground-parts')}\nreturn { groundPro
 const half = x => { const f = new Float32Array([x]), i = new Uint32Array(f.buffer)[0]; const s = (i >> 16) & 0x8000, e = ((i >> 23) & 0xff) - 112; return e <= 0 ? s : s | (e << 10) | ((i >> 13) & 0x3ff); };
 const unhalf = h => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15); return h & 0x8000 ? -v : v; };
 const keyOf = (d, x, y) => d * 1e6 + x * 1e3 + y;
-const N = new Function('unhalf', 'keyOf', 'CHANNEL_BLOCK', 'CHANNEL_SLOTS', 'PLANE_A', 'PLANE_B', `${plain('ground-near')}\nreturn { channelBlocks, channelNear };`)(unhalf, keyOf, 8, 4, 4, 4);
+const N = new Function('unhalf', 'keyOf', 'CHANNEL_BLOCK', 'CHANNEL_SLOTS', 'PLANE_A', 'PLANE_B', 'PLANE_C', `${plain('ground-near')}\nreturn { channelBlocks, channelNear };`)(unhalf, keyOf, 8, 4, 4, 4, 2);
 const R = new Function('unhalf', 'keyOf', 'PLANE_A', 'PLANE_B', 'squaresOf', 'channelBlocks', `${plain('ground-reads')}\nreturn { lieOf };`)(unhalf, keyOf, 4, 4, () => 1, N.channelBlocks);
 
 const ready = (...names) => ({ ready: n => names.includes(n) });
@@ -76,4 +76,16 @@ test('a window needs the channels where a block it touches names a sample within
   // A tile with no channel needs none; a tile not kept may hold anything.
   assert.equal(N.channelNear(kept(tile()), meta, map, tiles, [0, 0, 40, 40], 1e9, () => 1e9), false);
   assert.equal(N.channelNear(new Map(), meta, map, tiles, [30, 30, 40, 40], 30, reach), true);
+});
+
+test('the plate keeps the second channel when the first is dry', () => {
+  const data = tile();
+  name(data, 1, 1, 30);
+  const second = 8 * 16 + 2 * 5;
+  data[second] = half(6); // One sample east of (1, 1).
+  data[second + 1] = half(-24);
+  const tiles = [{ depth: 2, x: 0, y: 0 }];
+  const sees = reach => N.channelNear(kept(data), meta, map, tiles, [10, 10, 20, 20], 30, k => k === 6 ? reach : 0);
+  assert.equal(sees(4), true);
+  assert.equal(sees(3), false);
 });

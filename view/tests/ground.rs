@@ -100,15 +100,22 @@ fn a_place_holds_the_same_numbers_in_every_tile() {
                 let (a, b) = (west[(y * SIDE + TILE + i) * TEXEL + k], east[(y * SIDE + i) * TEXEL + k]);
                 assert_eq!(a, b, "row {y}, column {i} past the edge, number {k}");
             }
-            // The second plane: the channel's sample, the pond, the place along the channel and its curvature.
-            let area = SIDE * SIDE * TEXEL;
-            for b in 0..SECOND {
-                assert_eq!(
-                    west[area + SECOND * (y * SIDE + TILE + i) + b],
-                    east[area + SECOND * (y * SIDE + i) + b],
-                    "row {y}, column {i} past the edge, number {b} of the second plane"
-                );
-            }
+            // Segment indices are tile-local. Compare the two channels' actual downstream positions and bends.
+            let same = |data: &[u16], x: usize| {
+                let p = y * SIDE + x;
+                let a = SIDE * SIDE * TEXEL + SECOND * p;
+                let b = SIDE * SIDE * (TEXEL + SECOND) + THIRD * p;
+                let mut values = vec![data[a], data[a + 1], data[b], data[b + 1]];
+                for &bits in &data[a + 2..a + 4] {
+                    values.push(u16::from(bits != 0));
+                    if bits != 0 {
+                        let base = PIECES + 12 * (bits as usize - 0x400);
+                        values.extend(&data[base + 8..base + 12]);
+                    }
+                }
+                values
+            };
+            assert_eq!(same(&west, TILE + i), same(&east, i), "row {y}, column {i} past the edge");
         }
     }
 }
@@ -266,11 +273,12 @@ fn read_line(t: &[u16], texel_m: f64, p: [f64; 2], corner: [i64; 2], n: i64) -> 
         if !(-(GUTTER as i64)..(TILE + GUTTER) as i64).contains(&cx) || !(-(GUTTER as i64)..(TILE + GUTTER) as i64).contains(&cy) {
             continue;
         }
-        let bits = t[PIECES + ((cy + GUTTER as i64) as usize) * SIDE + (cx + GUTTER as i64) as usize] as usize;
+        let index = ((cy + GUTTER as i64) as usize) * SIDE + (cx + GUTTER as i64) as usize;
+        let bits = t[SIDE * SIDE * TEXEL + SECOND * index + 2] as usize;
         if bits == 0 {
             continue;
         }
-        let base = PIECES + SIDE * SIDE + 8 * (bits - 0x400);
+        let base = PIECES + 12 * (bits - 0x400);
         let s: Vec<f64> = (0..4).map(|j| unhalf(t[base + 2 * j]) as f64 + unhalf(t[base + 2 * j + 1]) as f64).collect();
         let (q, d) = ([at[0] - s[0], at[1] - s[1]], [s[2] - s[0], s[3] - s[1]]);
         let len = d[0] * d[0] + d[1] * d[1];

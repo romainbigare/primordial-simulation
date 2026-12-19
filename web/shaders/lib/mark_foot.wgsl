@@ -21,17 +21,18 @@ fn wading(f: Foot) -> f32 {
 const SHORE_RISE_M = vec2f(2.0, 12.0); const THIN_SOIL_M = vec2f(0.15, 0.6);
 // Roots stay outside both beds at a junction, even where a pool occupies only one side.
 // Read the ragged bank at full detail, independent of the zoom that requested this plant.
+fn bed_room(at: vec2f, g: Tiled) -> f32 {
+  let c = channel_at(g, discharge_at(g, at));
+  if (c.bed <= 0.0) { return NO_LIQUID_M; }
+  let room = g.d - c.bed;
+  if (room < RAG_MOST_M) { return min(room, g.d - channel_edges(c, 0.0).y); }
+  return room;
+}
+
 fn root_room(at: vec2f, g: Tiled) -> f32 {
   var room = NO_LIQUID_M;
-  if (g.channel.x >= 0) {
-    let c = channel_at(g, discharge_at(g, at));
-    if (c.bed > 0.0) {
-      room = g.d - c.bed;
-      if (room < RAG_MOST_M) { room = min(room, g.d - channel_edges(c, 0.0).y); }
-    }
-    let other = other_of(at).profile;
-    if (other.w > 0.0) { room = min(room, other.y - other.w); }
-  }
+  if (g.channel.x >= 0) { room = bed_room(at, g); }
+  if (g.second.z > 0.0) { room = min(room, bed_room(at, second_ground(g))); }
   // Along a shore the rise toward dry ground gives the span a clump can stand on.
   // Wetland kinds on the wet side are chosen by the depth their roots reach through.
   if (g.water.y > 0.0 && g.h > g.water.x) {

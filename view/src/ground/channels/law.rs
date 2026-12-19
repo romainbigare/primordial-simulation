@@ -52,14 +52,10 @@ pub(super) const HALF_DIAGONAL: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// A line reaches this many texels past its edge: a shell blends the distance between texels and spreads the edge
 /// over a pixel.
 pub(super) const LINE_MARGIN: f64 = 1.5;
-/// A line claims the texels whose centre lies within its bed's half width (`bends::Reaches::bed_of`) and this many
-/// texels more of it before any line farther away: the texels it runs through and their neighbours, so the four texels
-/// a shell blends about any point of its bed and of its banks hold it alone; among such lines, and lines as near over
-/// their scale, the nearest wins (by `NEAREST_TIE` of its distance, samples, too small to change any other choice).
+/// A bed containing the texel wins by the depth inside its banks, measured from the point of the texel nearest
+/// its centreline. Its neighbours out to this many texels beyond the bed take priority over more distant reaches.
+/// A small distance term resolves ties in favour of the nearest segment.
 pub(super) const CLAIM_TEXELS: f64 = 1.5;
-/// A texel knows the nearest line of another channel within this many times that line's claim (`others`): as far as
-/// its water may reach in a month of flood, and the pixel beyond it.
-pub(super) const OTHER_CLAIMS: f64 = 2.0;
 pub(super) const NEAREST_TIE: f64 = 1e-6;
 /// The farthest the middle of a sample's line lies from its centre, samples: its curve's middle lies within a quarter
 /// of a diagonal of it, and its bends move it by at most `bends::BEND_MOST`.

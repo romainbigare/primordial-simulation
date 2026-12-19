@@ -37,7 +37,7 @@ fn line_of(q: f32, e: f32) -> f32 {
 fn line_most(e: f32) -> f32 { return 0.5 * land.line.x * land.line.z * e * land.samples.w; }
 
 // The farthest from its line a channel of discharge `q` marks the ground, seen at `e` m a pixel over a tile of `texel` m texels, m: past it
-// the channel is none (`land_bed`: its bed, water, strip, stones and banks are those of a point with no channel), so the page draws a plate
+// the channel is none (`course_at`: its bed, water, strip, stones and banks are those of a point with no channel), so the page draws a plate
 // whose tiles all lie farther from every channel without the channels' code (web/src/land-laws.ts `riversReach` says the same). The bed
 // is at most 3.05 half widths of the law (`banks_of`) wide (flared by `MOUTH_FLARE` and `MOUTH_OPENS` at a mouth, varied by `BED_VARY`);
 // what reads it reaches at most: its edge `BED_OUT.x` beds, its stones `STONES_OUT` beds, its riparian strip `RIPARIAN_LAWS` laws
@@ -81,13 +81,19 @@ fn bar_ground(c: vec3f, edge: f32, ch: Channel) -> vec3f { return washed(c, BAR_
 // How far out of the water of channel `ch` its bed is damp, m (`DAMP_SWING`).
 fn damp_of(ch: Channel) -> f32 { return DAMP_M + DAMP_SWING * max(ch.bed - ch.water, 0.0); }
 
+// The share of a channel whose bars and running water can be distinguished.
+fn bed_open(ch: Channel, line: f32, e: f32) -> f32 {
+  if (bed_unseen() || ch.law <= 0.0) { return 0.0; }
+  return ease(BED_PX * e, 2.0 * BED_PX * e, ch.law) * (1.0 - ease(ch.law, 2.0 * ch.law, line));
+}
+
 // The spots `s` of a point with its channel `ch` of discharge `q`, which moves stones of `stone` m down a reach of
 // slope `fall` (rise over run), on ground `g`, drawn no thinner than `line` m half wide
 // (`line_of`): the bed (rock_channel.wgsl `banks_of`) and this month's water in it (lib/river.wgsl `reach_at`), apart where the bed
 // takes a few pixels and is wider than the line; the bars' look, the banks' light and the water's depth and signs of
 // flow; `mouth` of the way through the shallows of the liquid it runs into (`MOUTH_BARS`); the other channel near it
 // `other` (`joined`), whose water joins its own.
-fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, line: f32, mouth: f32, junction: Junction) -> Spots {
+fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, line: f32, mouth: f32, junction: Junction, edges: vec2f) -> Spots {
   let other = junction.profile;
   var out = s;
   let at = s.dry.at;
@@ -96,21 +102,11 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   let cuts = 1.0 - ease(MOUTH_MELTS, 1.0, mouth);
   out.dry.mouth = cuts * (1.0 - ease(wide, MOUTH_CALM * wide + 2.0 * e, g.d));
   // Outside its bed, its banks and its line from afar a channel draws nothing more.
-  if (other.y > other.w + e || other.w <= 0.0) {
+  if (junction.bank > e || other.w <= 0.0) {
     if (g.d > BED_OUT.x * ch.bed + BED_OUT.y + 2.0 * e && g.d > line + 2.0 * e) { return out; }
   }
-  var open = 0.0;
-  // (No bed takes `BED_PX` pixels in a draw from this far (draw.wgsl `least_e`): rock_channel.wgsl `BED_MOST_M`.)
-  if (!bed_unseen()) { open = ease(BED_PX * e, 2.0 * BED_PX * e, ch.law) * (1.0 - ease(ch.law, 2.0 * ch.law, line)); }
-  let r = reach_at(e, g, ch, line, open, stone, reach_kind(q, fall, stone, ch.law), other);
-  // The other channel's riparian strip lies along it as its own does, on both sides of the line the tiles' texels
-  // divide the ground between them by (the strip is no more than the nearer channel's).
-  if (other.x > 0.0) {
-    var theirs = g;
-    theirs.d = other.y;
-    theirs.sd = other.y;
-    out.damp = max(out.damp, riparian(theirs, Channel(other.w, other.x, 0.0, 0.0, 1.0, 0.0, 1.0, other.w), 0.0, e) * (1.0 - r.share));
-  }
+  let open = bed_open(ch, line, e);
+  let r = reach_at(e, g, ch, line, open, stone, reach_kind(q, fall, stone, ch.law), junction, edges);
   let runs = 1.0 - mouth;
   let apart = 1.0 - select(0.0, joined(other.x, other.y), other.x > 0.0);
   let seen = ease(FRINGE_PX.x * e, FRINGE_PX.y * e, 2.0 * max(wide, other.w * (1.0 - apart)));
@@ -151,19 +147,15 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   let resolved = ease(e, 2.0 * e, ch.water) * open;
   let x = r.across;
   out.wet.depth = mix(ch.mean, depth_across(ch, x) * r.flank, resolved);
-  // In the other channel's water the depth is the deeper of the two, each as far up its own channel's middle depth
-  // (`thick`: at most that of the channel law, so no joined water reads as deeper than the deepest thread).
-  // Mix the downstream tangents by local depth. Each tangent is from the actual segment, even where
-  // distance along a reach wraps or the nearest channel changes.
+  // Combine depths in metres before normalizing. A shallow trickle does not leave a deep stripe across
+  // the river. Its current turns into the stronger flow as the two profiles overlap.
   out.down = g.down;
-  var thick = out.wet.depth / (BED_MIDDLE * ch.mean);
-  if (other.x > 0.0) {
-    let theirs = 1.0 - min(other.y * other.y / (other.x * other.x), 1.0);
-    let current = out.down * out.wet.depth + junction.down * (other.z * theirs);
+  if (other.z > 0.0) {
+    let current = out.down * out.wet.depth + junction.down * other.z;
     out.down = current / max(length(current), 1e-6);
-    out.wet.depth = max(out.wet.depth, other.z * theirs);
-    thick = max(thick, theirs);
+    out.wet.depth = max(out.wet.depth, other.z);
   }
+  var thick = out.wet.depth / (BED_MIDDLE * ch.mean);
   if (resolved > 0.0) {
     // (Below a step's white water a steep reach's water lies in a pool: slower, and `STEP_POOL` deeper.)
     let signs = flow_signs(e, g.along, x, ch, r.steep, fall, stone, out.wet.depth);

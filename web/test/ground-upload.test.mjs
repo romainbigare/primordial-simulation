@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
 const U = new Function(`${['ground-types', 'cost', 'ground-upload'].map(plain).join('\n')}\nreturn { TileUpload, MOST_TILES, PLANE_A, PLANE_B, PLANE_C };`)();
-const META = { size: 14, gutter: 1, list_rows: 2, depths: [3, 5] }, SIDE = 16, PLANES = U.PLANE_A + U.PLANE_B + U.PLANE_C, PIECE_ROWS = 6;
+const META = { size: 14, gutter: 1, list_rows: 2, depths: [3, 5] }, SIDE = 16, PLANES = U.PLANE_A + U.PLANE_B + U.PLANE_C, PIECE_ROWS = META.list_rows;
 const fakeGpu = () => ({ boxes: [], texture: () => ({}), write() {}, writeBox(t, data, box, level, layer) { this.boxes.push({ box, layer, n: data.length }); } });
-// A tile: its planes, then the rows of its pieces of line (the places of its texels, four to a texel, and the pieces it holds).
+// A tile: its planes, then the rows of its pieces of line.
 const tileData = () => new Uint16Array(SIDE * SIDE * PLANES + 4 * SIDE * PIECE_ROWS);
 
 test('a tile goes up whole in one job, each plane once, and is on the card when the job is sent', () => {
@@ -83,4 +83,11 @@ test('deferred tree blocks keep their own ground windows through other draws of 
   assert.equal(b.data, second.data);
   assert.equal(up.textures(gpu, second, 0).pages, a, 'a new decision reuses its slot');
   assert.equal(a.data, second.data);
+});
+
+test('a tile without segments uploads just the three planes', () => {
+  const up = new U.TileUpload(META), gpu = fakeGpu();
+  up.send(3, new Uint16Array(SIDE * SIDE * PLANES), undefined, 0);
+  up.sendTile(gpu);
+  assert.deepEqual(gpu.boxes.map(b => b.box[3]), [SIDE, SIDE, SIDE]);
 });

@@ -162,34 +162,28 @@ fn depth_in(g: Tiled, c: Channel) -> f32 {
   return depth_across(c, clamp((g.sd - c.middle) * c.outer / max(c.water, 1e-6), -1.0, 1.0)) * (1.0 - g.water.y);
 }
 
-// Another channel at a confluence. Both lines use the tile's segment list, even for a stream narrower than a
-// texel. Its sample and list index occupy the third plane (view/src/ground/segment.rs).
+// Only a texel with a second piece needs the third plane. Use the same tile and projection
+// as the first piece. Its sample is relative to the centre of the texel (ties go to the lower one).
 @group(0) @binding(24) var others: texture_2d_array<f32>;
-
-// Water half width, distance to the segment, centre depth and bed half width in metres, and downstream direction.
-struct Junction { profile: vec4f, down: vec2f }
-fn other_of(at: vec2f) -> Junction {
-  var join: Junction;
-  let page = page_at(at);
-  if (page.x < 0.0) { return join; }
-  let layer = i32(page.x);
+fn second_ground(g: Tiled) -> Tiled {
+  let point = g.second.xy;
+  let index = piece_index(g.second.z);
+  let layer = i32(g.second.w);
+  let n = clamp(vec2i(ceil(point)) - 1, vec2i(0), vec2i(textureDimensions(others)) - 1);
   let t = textureLoad(tile_of, vec2i(layer, 0), 0);
-  let texel = land.map.x / exp2(t.x - land.map.w);
-  let point = at / texel - (t.yz * land.tiles.x - land.tiles.y);
-  let n = clamp(vec2i(floor(point)), vec2i(0), vec2i(textureDimensions(others)) - 1);
-  let o = textureLoad(others, n, layer, 0);
-  let index = piece_index(o.y);
-  if (index == 0u) { return join; }
-  let sample = sample_of(n, t.x, t.yz, i32(o.x + 0.5));
-  let next = next_along(sample, at);
-  let q = mix(discharge_through(sample), discharge_through(next.s), next.share);
-  if (q <= 0.0) { return join; }
+  let code = textureLoad(others, n, layer, 0).x;
   let piece = piece_of(index, layer);
-  let distance = abs(segment_sd(piece, point).x) * texel;
-  let bed = banks_of(q);
-  join.profile = vec4f(min(bed * land.reach.z * (1.0 + RIFFLE_WIDE), bed), distance, BED_MIDDLE * land.channel.z * pow(q, land.channel.w), bed);
-  join.down = (piece.zw - piece.xy) / max(length(piece.zw - piece.xy), 1e-6);
-  return join;
+  let hit = on_piece(layer, index, segment_sd(piece, point), piece.zw - piece.xy, g.texel);
+  var other = g;
+  other.channel = sample_of(n, t.x, t.yz, i32(code + 0.5));
+  other.sd = hit.distance.x;
+  other.d = abs(other.sd);
+  other.d_slope = hit.distance.yz;
+  other.down = hit.down;
+  other.along = hit.stretch.x;
+  other.lean = hit.stretch.y;
+  other.second = vec4f(0.0);
+  return other;
 }
 
 // Half widths of running water and its flood bed in metres. Roots and water follow the same

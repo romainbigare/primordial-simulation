@@ -16,19 +16,17 @@ export type GroundOf = { seed: number; size: number; band: [number, number]; dra
 export interface MapOf { w: number; h: number; cell_m: number; square_depth: number }
 
 /** Tiles kept on the GPU at most: a view touches at most `VIEW_TILES` at its depth and a quarter as many at the one
- * above, and the coarsest; the rest is room for a pan. Each takes about 1.5 MB on the card (`pieceRows`: 22 bytes a texel of
- * the ground's planes and about 6 under them for the pieces of its lines), so 56 take about 91 MB. */
+ * above, and the coarsest; the rest is room for a pan. Each uses 20 bytes per texel plus the shared
+ * list of channel segments (96 RGBA16 rows), about 87 MB at 56 layers. */
 export const MOST_TILES = 56;
 /** Of a tile, 16-bit floats a texel: the first plane four (the height as two, the wetness index, the signed distance to
  * its channel's line), the second four (that channel's sample, as its step from the texel's own, and one more than the
- * pond the texel lies in; 0: none; how far along its channel's line the texel lies, and its bend's signed swing),
- * the third two (the sample of the nearest line of another channel, as the second's, and its segment index); then the pieces of line the
+ * pond the texel lies in; 0: none; both segment indices),
+ * the third two (the sample of the nearest line of another channel, as the second's, and its signed distance); then the pieces of line the
  * first plane's distances are to (view/src/ground/segment.rs): whole rows of the areas' texture under the second plane. */
 export const PLANE_A = 4, PLANE_B = 4, PLANE_C = 2;
 
-/** The rows the pieces of line may take under a tile's second plane in the areas' texture, `side` texels a row: the places of the texels
- * (four to a texel) and the list's `listRows`; and the rows of them a tile of `halves` 16-bit floats holds (as many as it needs). */
-export const pieceRows = (side: number, listRows: number) => side / 4 + listRows;
+/** Whole RGBA rows of segment data in this tile, up to `list_rows`. */
 export const piecesHeld = (halves: number, side: number) => (halves - (PLANE_A + PLANE_B + PLANE_C) * side * side) / (4 * side);
 
 /** The walk's own tiles (`navTile`, walk-nav.ts) are of the depth this many above a square's: texels of a square's side over

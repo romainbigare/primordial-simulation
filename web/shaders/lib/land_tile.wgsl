@@ -24,20 +24,6 @@ fn ponds_of_texels(a4: array<vec4f, 4>, bilinear: vec4f) -> vec3f {
   return vec3f(high, dot(bilinear, wet), pond4[highest].y);
 }
 
-// Interpolate the distance downstream and the signed swing of that bend together, on one stretch of line.
-// The distance wraps around land.reach.x. Both values are taken from the same downstream vertices.
-fn stretch_at(a4: array<vec4f, 4>, corner: i32, weights: vec4f, texel: f32) -> vec2f {
-  let own = a4[corner].z;
-  if (bed_unseen()) { return vec2f(own, 0.0); }
-  var line = vec3f(0.0);
-  for (var n = 0; n < 4; n++) {
-    let delta = a4[n].z - own;
-    let step = delta - land.reach.x * round(delta / land.reach.x);
-    if (abs(step) <= SAME_STRETCH_TEXELS * texel) { line += weights[n] * vec3f(step, a4[n].w, 1.0); }
-  }
-  return vec2f(own, 0.0) + line.xy / line.z;
-}
-
 // Signed distances on one reach change by at most the distance between the texels. Keep pieces from that reach.
 fn same_line_of(raw: vec4f, corner: i32, texel: f32) -> vec4f {
   return select(vec4f(0.0), vec4f(1.0), abs(raw - vec4f(raw[corner])) <= vec4f(SAME_LINE_TEXELS * texel));
@@ -47,7 +33,8 @@ fn same_line_of(raw: vec4f, corner: i32, texel: f32) -> vec4f {
 // (its two points, in the same texels: view/src/ground/segment.rs): x the distance, texels, signed by the side of the piece the point
 // lies on as view/src/ground/channels/geometry.rs `to_segment` signs it (positive to the left of the piece from its first point to its
 // second), yz the direction from the line's nearest point to the point (the slope of the unsigned distance).
-fn segment_sd(s: vec4f, p: vec2f) -> vec3f {
+// w is the share of the way along the piece.
+fn segment_sd(s: vec4f, p: vec2f) -> vec4f {
   let d = s.zw - s.xy;
   let q = p - s.xy;
   let len = dot(d, d);
@@ -55,64 +42,66 @@ fn segment_sd(s: vec4f, p: vec2f) -> vec3f {
   let r = q - t * d;
   let dist = length(r);
   let side = select(-1.0, 1.0, d.x * q.y - d.y * q.x >= 0.0);
-  return vec3f(side * dist, r / max(dist, 1e-6));
+  return vec4f(side * dist, r / max(dist, 1e-6), t);
 }
 
-// The texel `n` of layer `layer`'s areas (the sample, the pond, the place along, the signed swing).
+// The texel `n` of layer `layer`'s areas (the sample, the pond, both segment indices).
 fn area_at(n: vec2i, layer: i32) -> vec4f { return textureLoad(areas, n, layer, 0); }
 
-// The place in the tile's list of the piece of line the texel `n` of layer `layer` holds its distance to, 1 and up (0: none). Under the
-// areas' texels lie the places of the texels, four to a texel in the texels' order, each the bits of a normal 16-bit float, 0x0400 for
-// the first piece (a float read from the texture is a plain number, whose 32-bit bits hold the 16 of the half: the exponent less the
-// difference of the two biases, and the fraction shifted).
-fn piece_place(n: vec2i, layer: i32) -> u32 {
-  let side = i32(textureDimensions(areas).x);
-  let at = n.y * side + n.x;
-  let v = textureLoad(areas, vec2i((at / 4) % side, side + (at / 4) / side), layer, 0)[at % 4];
-  return piece_index(v);
-}
-
+// Each piece index is stored as the bits of a normal half. Zero means no segment.
 fn piece_index(v: f32) -> u32 {
   return select(0u, (bitcast<u32>(v) >> 13u) - (112u << 10u) - 0x3ffu, v > 0.0);
 }
 
-// The piece of line at place `place` (`piece_place`) of layer `layer`'s list, which lies under the places: two texels, its points' x, y
-// each the sum of two numbers. xyzw: the first point, then the second, in texels from the tile's first texel.
-fn piece_of(place: u32, layer: i32) -> vec4f {
+// Three RGBA texels per piece in the list below the area plane. Pieces can cross a row.
+fn piece_word(place: u32, layer: i32, word: i32) -> vec4f {
   let side = i32(textureDimensions(areas).x);
-  let at = side * side / 4 + 2 * i32(place - 1u);
-  let first = vec2i(at % side, side + at / side);
-  let a = textureLoad(areas, first, layer, 0);
-  let b = textureLoad(areas, first + vec2i(1, 0), layer, 0);
+  let at = 3 * i32(place - 1u) + word;
+  return textureLoad(areas, vec2i(at % side, side + at / side), layer, 0);
+}
+
+fn piece_of(place: u32, layer: i32) -> vec4f {
+  let a = piece_word(place, layer, 0);
+  let b = piece_word(place, layer, 1);
   return vec4f(a.x + a.y, a.z + a.w, b.x + b.y, b.z + b.w);
 }
 
-// The signed distance at the point `pt` (texels from the tile's first texel; its texel `f` past the first of the four texels `at4`, `texel` m
-// wide) to the channel's line, the least of its distances to the pieces of line the `held` texels (`same_line_of`) hold, m, and the
-// direction from the nearest point (the unsigned distance's slope): the one line the tile holds, as near as the pieces it stores show it
-// at the point itself, whatever the texels' size. Each piece is part of the line, so the point is never read nearer to the line than it
-// is. xyz as `segment_sd` in m; x is `NO_LINE_M` and more where no held texel holds a line.
-struct SegmentHit { distance: vec3f, down: vec2f }
-fn line_at(layer: i32, at4: array<vec2i, 4>, held: vec4f, pt: vec2f, texel: f32) -> SegmentHit {
-  var best = vec3f(NO_LINE_M * 2.0, 0.0, 0.0);
+// Both slots read the same downstream distance, bend and direction for a point on a given segment.
+// Project once, then fetch the extra word for the closest piece only.
+struct SegmentHit { distance: vec3f, down: vec2f, stretch: vec2f }
+fn on_piece(layer: i32, place: u32, hit: vec4f, down: vec2f, texel: f32) -> SegmentHit {
+  let v = piece_word(place, layer, 2);
+  let stretch = vec2f(v.x + v.y * hit.w, mix(v.z, v.w, hit.w));
+  return SegmentHit(vec3f(hit.x * texel, hit.yz), down / max(length(down), 1e-6), stretch);
+}
+
+// Of the four surrounding texels, try each distinct piece once. At a junction, never borrow a piece
+// of the other line merely because its centre distance happens to be close.
+fn line_at(layer: i32, a4: array<vec4f, 4>, held: vec4f, pt: vec2f, texel: f32, t: vec4f, channel: vec2i, corner: i32) -> SegmentHit {
+  var best = vec4f(NO_LINE_M * 2.0, 0.0, 0.0, 0.0);
   var down = vec2f(0.0);
-  // (The texels about a point mostly hold one piece: it is read once.)
+  var winner = 0u;
   var seen = vec4u(0u);
   for (var n = 0; n < 4; n++) {
-    if (held[n] > 0.0) {
-      let place = piece_place(at4[n], layer);
-      if (place > 0u && !any(seen == vec4u(place))) {
-        seen[n] = place;
-        let piece = piece_of(place, layer);
-        let m = segment_sd(piece, pt);
-        if (abs(m.x) * texel < abs(best.x)) {
-          best = vec3f(m.x * texel, m.yz);
-          down = piece.zw - piece.xy;
-        }
-      }
+    if (held[n] == 0.0) { continue; }
+    let place = piece_index(a4[n].z);
+    if (place == 0u || any(seen == vec4u(place))) { continue; }
+    if (n != corner && (a4[corner].w > 0.0 || a4[n].w > 0.0)) {
+      // Codes are relative to each texel. Equal codes across a sample boundary can name different lines.
+      let cell = vec2i(floor(pt - 0.5)) + vec2i(n % 2, n / 2);
+      if (any(sample_of(cell, t.x, t.yz, i32(a4[n].x + 0.5)) != channel)) { continue; }
+    }
+    seen[n] = place;
+    let piece = piece_of(place, layer);
+    let m = segment_sd(piece, pt);
+    if (abs(m.x) < abs(best.x)) {
+      best = m;
+      down = piece.zw - piece.xy;
+      winner = place;
     }
   }
-  return SegmentHit(best, down / max(length(down), 1e-6));
+  if (winner == 0u) { return SegmentHit(vec3f(NO_LINE_M * 2.0, 0.0, 0.0), vec2f(0.0), vec2f(0.0)); }
+  return on_piece(layer, winner, best, down, texel);
 }
 
 // The ground of layer `layer` at `at`, m from the map's north-west corner, blended between the texels' centres (its
@@ -140,23 +129,22 @@ fn read_tile(layer: i32, t: vec4f, at: vec2f, spline: bool) -> Tiled {
   let held = same_line_of(raw, corner, texel);
   let at4 = array<vec2i, 4>(a, vec2i(b.x, a.y), vec2i(a.x, b.y), b);
   let a4 = array<vec4f, 4>(area_at(a, layer), area_at(at4[1], layer), area_at(at4[2], layer), area_at(b, layer));
-  let nearest = line_at(layer, at4, held, q + 0.5, texel);
+  let channel = sample_of(at4[corner], t.x, t.yz, i32(a4[corner].x + 0.5));
+  let nearest = line_at(layer, a4, held, q + 0.5, texel, t, channel, corner);
   let found = abs(nearest.distance.x) < NO_LINE_M;
   let signed = select(raw[corner], nearest.distance.x, found);
   let d_slope = nearest.distance.yz;
-  // The channel's sample of the texel nearest the point.
-  let channel = sample_of(at4[corner], t.x, t.yz, i32(a4[corner].x + 0.5));
-  let ends = max(abs(raw[corner]) - HALF_DIAGONAL * texel, 0.0);
+  let second = vec4f(q + 0.5, a4[corner].w, f32(layer));
   let bilinear = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
   let water = ponds_of_texels(a4, bilinear);
-  let stretch = stretch_at(a4, corner, bilinear * held, texel);
+  let stretch = nearest.stretch;
   // Without the spline, the slope of the heights blended between the four texels.
   let h4 = vec4f(c00.x + c00.y, c10.x + c10.y, c01.x + c01.y, c11.x + c11.y);
   let plain_slope = vec2f(mix(h4.y - h4.x, h4.w - h4.z, f.y), mix(h4.z - h4.x, h4.w - h4.y, f.x)) / texel;
-  if (!spline) { return Tiled(o.x + o.y, plain_slope, o.z, abs(signed), d_slope, channel, ends, water, signed, stretch.x, stretch.y, texel, nearest.down); }
+  if (!spline) { return Tiled(o.x + o.y, plain_slope, o.z, abs(signed), d_slope, channel, second, water, signed, stretch.x, stretch.y, texel, nearest.down); }
   // (The four texels about the point were read above.)
   let h = spline_of(layer, i, f, array<vec4f, 4>(c00, c10, c01, c11), true);
-  return Tiled(h.x, h.yz / texel, o.z, abs(signed), d_slope, channel, ends, water, signed, stretch.x, stretch.y, texel, nearest.down);
+  return Tiled(h.x, h.yz / texel, o.z, abs(signed), d_slope, channel, second, water, signed, stretch.x, stretch.y, texel, nearest.down);
 }
 
 // The height of layer `layer` of the tiles through its texels from `i` - 1 to `i` + 2 along each axis as a Catmull-Rom
