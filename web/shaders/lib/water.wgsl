@@ -203,7 +203,8 @@ const FLOOD_K = vec3f(1.5, 1.8, 2.5);
 const FLOOD_BODY = vec3f(0.29, 0.2, 0.11); const FLOOD_BODY_DEEP = vec3f(0.11, 0.07, 0.04); const FLOOD_DEEP_M = vec2f(0.5, 6.0);
 fn loaded_k(k: vec3f, load: f32) -> vec3f { return k + LOAD_ATTENUATION * load; }
 // The light `deep` that comes back from water too deep to show its bed, carrying `load` g/m³.
-fn loaded_deep(deep: vec3f, load: f32) -> vec3f { return mix(deep, LOADED_WATER, load / (load + LOAD_HALF)); }
+fn suspended_share(load: f32) -> f32 { return load / (load + LOAD_HALF); }
+fn loaded_deep(deep: vec3f, load: f32) -> vec3f { return mix(deep, LOADED_WATER, suspended_share(load)); }
 
 // Bed `bed` (linear, lit) seen through `depth` m of water of diffuse attenuation `k`, 1/m, whose surface has slope g,
 // over the light `deep` that comes back from it where it is too deep to show its bed.

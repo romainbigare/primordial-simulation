@@ -62,7 +62,7 @@ pub(super) fn pack(
         }
     };
     let mut out: Vec<u16> = held.map(&mut place).collect();
-    for (texel, seg) in third.chunks_exact_mut(2).zip(secondary) {
+    for (texel, seg) in third.as_chunks_mut::<2>().0.iter_mut().zip(secondary) {
         texel[1] = place(seg);
     }
     for p in points.iter().take(room) {
