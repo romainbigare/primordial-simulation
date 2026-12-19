@@ -55,8 +55,10 @@ fn level_edge(v: PlateCell, i: i32) -> f32 {
 // The upper sides of branches are bright in the sprite. At full load, snow reaches into the
 // lighter parts of the shade. At low load only the sunlit tips carry it. A soft edge in the
 // branch light keeps the snow moving gradually. Twigs and trunks shed snow.
-const BRANCH_LIGHT = vec2f(0.46, 1.15);
-const BRANCH_EDGE = 0.16;
+const BRANCH_LIGHT = vec2f(0.72, 1.38);
+// Uncovered needles and gaps remain in the silhouette, even after a heavy fall.
+const BRANCH_CAP = 0.84;
+const BRANCH_EDGE = 0.28;
 const BRANCH_LEAVES = vec2f(0.12, 0.65);
 // How much the local snow line counts alongside the depth over the square. Crowns catch
 // some snow before the floor is covered, and hold most where the ground still keeps it.
@@ -107,10 +109,12 @@ fn snow_on_branches(crown: vec3f, sn: SeasonNow, line: f32, lit: f32, leafy: f32
   let local = snow_over(line, sn.line, SNOW_PATCHY);
   let load = mix(sn.stock, local, BRANCH_LOCAL) * sqrt(sn.hold);
   let exposure = smoothstep(BRANCH_LIGHT.x, BRANCH_LIGHT.y, lit);
-  let caps = smoothstep(1.0 - BRANCH_EDGE, 1.0 + BRANCH_EDGE, exposure + load);
-  let covered = mix(load, caps * smoothstep(0.0, BRANCH_EDGE, load), resolved);
+  // Snow advances down the light gradient, leaving the undersides dark.
+  let edge = mix(1.0, 0.25, load);
+  let caps = smoothstep(edge - BRANCH_EDGE, edge + BRANCH_EDGE, exposure);
+  let covered = BRANCH_CAP * mix(0.5 * load, caps * smoothstep(0.0, BRANCH_EDGE, load), resolved);
   let leaf = smoothstep(BRANCH_LEAVES.x, BRANCH_LEAVES.y, leafy);
-  let light = clamp((lit - SNOW_LIGHT_RANGE.x) / (SNOW_LIGHT_RANGE.y - SNOW_LIGHT_RANGE.x), 0.0, 1.0);
+  let light = clamp((min(lit * 0.76, 1.0) - SNOW_LIGHT_RANGE.x) / (SNOW_LIGHT_RANGE.y - SNOW_LIGHT_RANGE.x), 0.0, 1.0);
   return mix(crown, ramp_snow(light), covered * leaf * sn.kept);
 }
 

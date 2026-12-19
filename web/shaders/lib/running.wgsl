@@ -1,8 +1,8 @@
 // The screen samples a pair of bands of the same wave field in world metres. Their
 // wavelengths are fourfold apart. At each handover the surviving band keeps its scale,
-// position, velocity and phase. Eight pixels per dominant wavelength leave room for
+// position, velocity and phase. About six pixels per dominant wavelength leave room for
 // its shorter ripples. Up close keep a share of the next swell under those ripples.
-const ROLL_PX = 8.0; const ROLL_FIRST = 0.27;
+const ROLL_PX = 6.5; const ROLL_FIRST = 0.27;
 // Open water loses its moving light by this many metres per pixel (land.ts WATER_SHOWS_E).
 const SEA_LAST_E = 75.0;
 // Velocities of short ripples and longer rolls relative to the river's current.
@@ -13,8 +13,11 @@ const WIND_REFERENCE_M = 0.8;
 // The shortest wave field renews this many times in one wrap of the page clock.
 // Whole texture shifts per wrap on each axis give successive fields different origins.
 const ROLL_CYCLES = 2048.0; const ROLL_SHIFT = vec2f(379.0, 631.0);
-// Distort the repeating texture by this fraction of a tile over a patch 16 tiles wide.
-const ROLL_BEND = 0.42; const ROLL_PATCH = 16;
+// Distort the repeating texture by this fraction of a tile over a patch eight tiles wide.
+const ROLL_BEND = 0.35; const ROLL_PATCH = 8;
+// Adjacent patches renew at different times so a whole reach never
+// shows the same repeating crest pattern at once. Units are cycles.
+const ROLL_STAGGER = 0.35;
 // Fade when this fraction of a peak wavelength passes the pixel in one frame.
 const ROLL_TRAVEL = vec2f(0.18, 0.5);
 
@@ -39,10 +42,12 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, t: f32, dt: f32) -> 
   let cell = lat(r * (1.0 / side), vec2f(0.0));
   let patch_at = (vec2f(cell.i & vec2i(ROLL_PATCH - 1)) + cell.f) / f32(ROLL_PATCH);
   let bend = abs(2.0 * fract(patch_at + vec2f(2.0, -2.0) * patch_at.yx) - 1.0);
-  let uv = cell.f + ROLL_BEND * smoothstep(vec2f(0.0), vec2f(1.0), bend);
+  let warp = smoothstep(vec2f(0.0), vec2f(1.0), bend);
+  let uv = cell.f + ROLL_BEND * warp;
 
   let cycles = ROLL_CYCLES / scale;
-  let cycle = vec2f(0.0, 0.5) + t * (cycles / REAL_WRAP_S);
+  let stagger = ROLL_STAGGER * (warp.x - warp.y);
+  let cycle = vec2f(0.0, 0.5) + (fract(t / REAL_WRAP_S) * cycles + stagger);
   let phase = fract(cycle);
   let weight = normalize(smoothstep(vec2f(0.0), vec2f(1.0), 1.0 - abs(2.0 * phase - 1.0)));
   let slide = (r * pace) * (REAL_WRAP_S / (side * cycles));
