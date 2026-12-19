@@ -4,15 +4,13 @@ import { World } from './data';
 import { schedule } from './schedule';
 import { between } from './between';
 import { GROW_YEARS } from './boot-watch';
-import { GEARS, GEAR_FAST, REAL_RATE, SCENE_SPEEDS, tapeStep } from './gear-law';
+import { GEARS, GEAR_FAST, MONTH_MS, SCENE_SPEEDS, tapeStep } from './gear-law';
 import { HOLD_BLEND_MS } from './gear-hold';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { animalView, course, debug, fire, floodLive, gear, god, holds, map, panels, treks } from './page-parts';
 import { setFrame, syncUi } from './page-view';
 
-/** The time a month takes at real time, ms: the blend of a frame at gear 0 lasts as long. */
-export const MONTH_MS = 1000 / REAL_RATE;
 /** Tell the animal view how play stands: fast above real time while the world runs, and the squares in view. The live layer is woken
  * where its looks begin to move (it draws them at a steady rate while they do, walk-source.ts, lines.ts). The treks stop where play is not fast. */
 function watchView(): void {

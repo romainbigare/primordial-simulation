@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { Between, shownSeason } = new Function('document', `${['data', 'layout', 'scene-clock', 'between'].map(plain).join('\n')}\nreturn { Between, shownSeason };`)({ hidden: false, addEventListener() {} });
+const { Between, shownSeason } = new Function('document', `${['data', 'gear-law', 'layout', 'scene-clock', 'between'].map(plain).join('\n')}\nreturn { Between, shownSeason };`)({ hidden: false, addEventListener() {} });
 const SEASONS = 4;
 
 /** A clock that has been told the seasons `from` to `to - 1`, one frame each (a month's frame of the world is of its season): the epochs it counted, one entry a frame. */
@@ -78,4 +78,10 @@ test('a frame that skips the held season (a fast tick of several months) begins 
   assert.equal(b.epoch, e0 + 1);
   b.arrive(0, 0, false, 8);
   assert.equal(b.epoch, e0 + 2, 'an edit is no month: its version begins');
+});
+
+test('a real-time blend runs for 95% of the twenty-second month', () => {
+  const b = new Between();
+  b.retime(20000);
+  assert.ok(Math.abs(b.length() - 19000) < 1e-6);
 });

@@ -8,9 +8,11 @@ import { YEAR_MONTHS } from './data';
 export interface Pacing { rate: number; fast: boolean }
 
 /** The time a year of the world takes at real time, s. */
-export const YEAR_REAL_S = 120;
+export const YEAR_REAL_S = 240;
 /** The months a second of real time. */
 export const REAL_RATE = YEAR_MONTHS / YEAR_REAL_S;
+/** Milliseconds per month at real time, shared by playback and the seasonal blend. */
+export const MONTH_MS = 1000 / REAL_RATE;
 /** The gears: their names on the button, and how the worker is paced at each. */
 export const GEARS: { name: string; pacing: Pacing }[] = [
   { name: 'real time', pacing: { rate: REAL_RATE, fast: false } },

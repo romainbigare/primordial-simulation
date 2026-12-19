@@ -19,8 +19,8 @@ import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { blowBook, boot, charts, course, debug, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
-import { MONTH_MS, applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
-import { FRAME_CARD_SHARE } from './gear-law';
+import { applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
+import { FRAME_CARD_SHARE, MONTH_MS } from './gear-law';
 
 /** Time the view rests before the worker is asked for the things of the window in view, ms. */
 const ASK_MS = 150;

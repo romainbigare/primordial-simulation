@@ -32,15 +32,16 @@
 // the picture never jumps. A hold of the world (a stroke of a tool) brings the blend to its end in a short time (`hurry`).
 
 import { YEAR_SEASONS } from './data';
+import { MONTH_MS } from './gear-law';
 import { REAL_WRAP_S } from './layout';
 import { scene } from './scene-clock';
 
 /** Seconds in a day: the world's time is in seconds. */
 export const DAY_S = 86400;
 /** A blend takes at least this long, ms (a world that steps faster than the page draws shows each frame this long),
- * this share of the time to the next frame at most (so it is done before that comes), and never more than `BLEND_MOST_MS`
+ * this share of the time to the next frame at most (so it is done before that comes), and never more than `MONTH_MS`
  * (a month of real time). */
-const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95, BLEND_MOST_MS = 10000;
+const BLEND_LEAST_MS = 220, BLEND_SHARE = 0.95;
 
 /** The season the map shows when the world's latest frame is in season `season` (the number of seasons since the start): that season itself, or, where the map holds
  * the season `kept` of the year (0..`YEAR_SEASONS`-1), the latest season of that name up to it, which changes once a year. */
@@ -161,7 +162,7 @@ export class Between {
   /** The time a whole blend takes, ms, where the next frame comes `gapMs` after: no more than that, and no less than
    * `BLEND_LEAST_MS`. */
   private duration(gapMs: number): number {
-    return Math.max(BLEND_LEAST_MS, BLEND_SHARE * Math.min(gapMs, BLEND_MOST_MS));
+    return Math.max(BLEND_LEAST_MS, BLEND_SHARE * Math.min(gapMs, MONTH_MS));
   }
 
   /** The gear changed to one whose next frame comes `gapMs` after the last (ms): the blend under way goes on from where it

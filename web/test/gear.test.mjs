@@ -17,7 +17,7 @@ test('the gears are real time and fast, and a year at real time takes YEAR_REAL_
 });
 
 test('the button says the gear and how long a year takes at the pace measured', () => {
-  assert.equal(law.yearWords(0.1), 'about 120 s a year');
+  assert.equal(law.yearWords(law.REAL_RATE), 'about 240 s a year');
   assert.equal(law.yearWords(2), 'about 6 s a year');
   assert.equal(law.yearWords(24), 'about 2 years a second');
   assert.equal(law.yearWords(0), '');
