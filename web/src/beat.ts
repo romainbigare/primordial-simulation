@@ -1,6 +1,6 @@
 // The light of the moving water, drawn again at every beat of the page's real time over the plates the map shows
 // (web/shaders/still.wgsl): the map writes, beside each plate, what its moving water needs (web/shaders/lib/motion.wgsl:
-// two more layers, the plate's own among the water arrays; the plant cover is drawn over the first, so they keep what shows of the water),
+// two layers per moving plate, under the separate canopy),
 // and a beat takes the surface's light the plate was drawn at away and puts the surface's light now in its place,
 // touching no other pixel. The map itself is not drawn again. Each plate lit is drawn into a layer of a separate array
 // (`PlateArrays.takeLit`), which the screen shows in place of the plate.

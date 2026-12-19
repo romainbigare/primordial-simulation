@@ -249,42 +249,17 @@ fn a_ground_made_again_is_the_ground_made_anew() {
     again.stand(&crate::table::drawn_levels(&w).expect("the world's liquid"));
     let anew = super::super::Ground::of(&w);
     let ((from, to), band) = again.rock_rows(&colours);
-    let plane = resident.len() / 9;
-    let band_plane = band.len() / 9;
+    let plane = resident.len() / 4;
+    let band_plane = band.len() / 4;
     let stride = 4 * again.samples.across;
-    for p in 0..9 {
+    for p in 0..4 {
         resident[p * plane + from * stride..p * plane + to * stride].copy_from_slice(&band[p * band_plane..(p + 1) * band_plane]);
     }
-    assert_eq!(resident, again.rock(&colours), "regional rock updates reproduce all nine planes");
+    assert_eq!(resident, again.rock(&colours), "regional rock updates reproduce all four planes");
     assert_eq!(again.rock_rows(&colours).0, (0, 0), "rock rows are consumed");
     let dry = |g: &super::super::Ground| (0..g.samples.h.len()).map(|k| g.shore.dry_at(k)).collect::<Vec<bool>>();
     assert!(again.at == anew.at && again.raw == anew.raw && dry(&again) == dry(&anew), "the points and the shore");
     assert!(again.rock(&colours) == anew.rock(&colours), "the rock and the texture");
-    let rock = anew.rock(&colours);
-    let n = anew.samples.h.len();
-    for k in 0..n {
-        let origin = [(k % anew.samples.across) as f64, (k / anew.samples.across) as f64];
-        let channels = anew.resident_channels();
-        let knots = if anew.samples.up[k] < channels.least_visible(super::super::lines::LINE_TEXEL_M) {
-            Vec::new()
-        } else {
-            channels.resident_line(k)
-        };
-        assert!(knots.len() <= super::super::lines::RESIDENT_KNOTS);
-        assert_eq!(rock[20 * n + 4 * k + 3], super::super::half(knots.len() as f32));
-        for (i, point) in knots.iter().enumerate() {
-            let (plane, component) = if i < 2 {
-                (4, 2 * i)
-            } else if i == 2 {
-                (5, 0)
-            } else {
-                (6 + (i - 3) / 2, 2 * ((i - 3) % 2))
-            };
-            for axis in 0..2 {
-                assert_eq!(rock[plane * 4 * n + 4 * k + component + axis], super::super::half((point[axis] - origin[axis]) as f32));
-            }
-        }
-    }
     let depths = super::super::depths(&w.map);
     for depth in [*depths.start(), depths.start() + 2] {
         let tiles = 1i64 << (depth - depths.start());

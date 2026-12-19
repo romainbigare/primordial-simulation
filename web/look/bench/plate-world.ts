@@ -90,7 +90,7 @@ function residents(): PlateAt[] {
 }
 
 /** The plates' arrays on `gpu` and the layer of each resident plate (`snow`: the ground's snow of the plates, blank: the season is not laid). */
-export interface Plates { colour: Texture; snow: Texture; depth: Texture; slots: Map<string, number> }
+export interface Plates { colour: Texture; canopy: Texture; snow: Texture; depth: Texture; slots: Map<string, number> }
 
 /** The bytes of plate `p` as stored (`SIDE` square, rows top first), `of` giving a texel's four bytes from its place in the world; a gutter that is
  * `edge` repeats the content's edge texels instead of holding the world's (a plate made with no gutter). */
@@ -103,16 +103,18 @@ function layerOf(p: PlateAt, of: (depth: number, gx: number, gy: number) => numb
   return out;
 }
 
-/** The made-up plates written into two arrays of `LAYERS` layers: the colours (`edge`: no gutter) and the trees' depth bytes. */
+/** Alternate the same pattern between the ground and opaque canopy slots. The unused layer is transparent black.
+ * This exercises both slot lookups and the blend along every boundary with a common reference colour. */
 export function makePlates(gpu: Gpu, edge: boolean): Plates {
   const colour = gpu.texture(edge ? 'plates, no gutter' : 'plates', SIDE, SIDE, 'rgba8unorm', LAYERS), depth = gpu.texture('plates depth', SIDE, SIDE, 'rgba8unorm', LAYERS), snow = gpu.texture('plates snow', SIDE, SIDE, 'rg8unorm', LAYERS);
+  const canopy = gpu.texture('plates canopy', SIDE, SIDE, 'rgba8unorm', LAYERS);
   const slots = new Map<string, number>();
   residents().forEach((p, slot) => {
     slots.set(keyOf(p), slot);
-    gpu.write(colour, layerOf(p, texelAt, edge), 0, slot);
+    gpu.write(slot % 2 ? canopy : colour, layerOf(p, texelAt, edge), 0, slot);
     gpu.write(depth, layerOf(p, depthAt, false), 0, slot);
   });
-  return { colour, snow, depth, slots };
+  return { colour, canopy, snow, depth, slots };
 }
 
 /** The cells of the screen `sc` over the resident plates (`slots`), with the focus field come to rest and the chain of each cell: the page's own composition. */

@@ -19,12 +19,9 @@ import { planOld } from './plate-queue';
 import { moving, viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
-/** A live Earth screen can start with the resident fields alone. Later canopy
- * transitions and opaque views require their plate mirror. */
+/** The first version must cover the view within one level of the requested detail. Later versions also need every plate in the visible mirror. */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
   if (!st.versions.pending) return false;
-  const first = st.versions.pending;
-  if (st.land && !st.versions.shown && first.look.startsWith('earth,')) return st.landscape.ready(st, st.gpu!, first);
   const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, st.sharp.field) : [];
   return mirrorHeld(g, sc, shown, mirror, p => freshSlot(st, g, p) !== null, p => st.store.best(p));
 }
@@ -68,10 +65,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (gpu.lost()) return;
   if (st.screenFence?.landed()) {
     const elapsed = st.screenFence.ms();
-    if (st.landscape?.active) {
-      st.landscape.presented = true;
-      if (st.landscape.beatDrawn) st.beat.pace.time(elapsed, now);
-    } else if (st.submittedView) st.density.landed(elapsed);
+    if (st.submittedView && !(st.land && versions.shown?.look.startsWith('earth,'))) st.density.landed(elapsed);
     spend('fence map screen ms', elapsed);
     spend('fence map screen n', 1);
     st.screenFence = null;

@@ -47,9 +47,9 @@ function fixture() {
     support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
-      current: { id: 1 }, shown: { id: 1 }, pending: null, fade: false,
+      current: { id: 1 }, shown: { id: 1, look: 'layer,' }, pending: null, fade: false,
       fading() { return this.fade; },
-      endFade() { if (!this.fade) return false; this.fade = false; this.shown = { id: 2 }; return true; },
+      endFade() { if (!this.fade) return false; this.fade = false; this.shown = { id: 2, look: 'layer,' }; return true; },
       alive: () => [1], of: v => ({ id: v }),
     },
     store: { slot: () => null, take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },

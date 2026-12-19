@@ -1,7 +1,7 @@
-import { ROCK_PLANES } from './land-rock';
 // The builds handed to the tiles' workers: the world's samples built anew (its relief) and the levels its ponds' liquid
 // stands at, one build at a time, and the ground's version each build makes.
 import type { Built } from './ground-types';
+import { ROCK_PLANES } from './land-rock';
 
 /** While the world plays, the ground's workers make the ground again at most this often, ms: a world at full speed
  * builds its samples every few seconds, each making of the ground takes a worker seconds and every kept tile is made
@@ -13,7 +13,7 @@ const REBUILD_EVERY_MS = 30000;
 const STAND_STEP_M = 0.25;
 
 /** Lay into the rock `rock`, in place, the band of rows `rows` [from, to) of samples from `band` (wasm/src/ground.rs
- * `rock_rows`: of each of the nine planes those rows in turn). */
+ * `rock_rows`: of each of the four planes those rows in turn). */
 export function layRows(rock: Uint16Array, band: Uint16Array, [from, to]: [number, number]): void {
   if (to <= from) return;
   const plane = rock.length / ROCK_PLANES, rows = band.length / ROCK_PLANES;

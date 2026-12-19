@@ -9,9 +9,9 @@ const key = a => P.keyOf(a.depth, a.x, a.y);
 const MPP = [0.02, 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 4, 5, 8, 12.2, 20, 60];
 const PLACES = [[16.1, 15.9], [12.83, 7.41], [25.66, 19.12], [5.2, 26.7], [21.77, 12.9]];
 
-test('the slots and the layers they bring (colour with the lit layers, trees with the blank, the snow array, two water arrays, the lit array) are within the layers given', () => {
+test('the slots and the layers they bring (colour and canopy with the lit layers, trees with the blank, the snow array, two water arrays, the lit array) are within the layers given', () => {
   for (const layers of [400, P.LAYERS_TOUCH, P.LAYERS_POINTER]) {
-    const slots = P.slotsFor(layers), used = n => (n + P.WATER_LAYERS) + (n + 1) + 0.5 * n + 2 * P.WATER_LAYERS;
+    const slots = P.slotsFor(layers), used = n => (2 * n + P.WATER_LAYERS) + (n + 1) + 0.5 * n + 2 * P.WATER_LAYERS;
     assert.ok(used(slots) <= layers && used(slots + 1) > layers, `${layers} layers`);
   }
 });
@@ -25,7 +25,7 @@ test('the field is cut to the depth the slots hold, never otherwise, and the cut
       assert.equal(lv.fine, asked.fine - lv.cut);
       assert.ok(lv.fine === g.meta.depths[0] || 2 * P.mirrorMost(g, lv.fine, px) + base <= slots, `${m} m/px: depth ${lv.fine} fits ${slots} slots`);
       if (lv.cut > 0) assert.ok(2 * P.mirrorMost(g, asked.fine, px) + base > slots, 'cut only where the deeper depth does not fit');
-      if (last && lv.cut === 0 && last.cut === 0) assert.ok(Math.abs(lv.zoom - last.zoom) < 0.2, 'the level moves smoothly where nothing is cut');
+      if (last) assert.ok(Math.abs(lv.zoom - last.zoom) < 0.2, 'zoom stays continuous even at a memory limit');
       last = lv;
     }
   }

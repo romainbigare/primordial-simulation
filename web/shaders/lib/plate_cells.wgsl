@@ -41,7 +41,6 @@ struct PlateCell {
   // The width the snow's edge is eased over on the plates of the chain's entries 0 to 3, and of 4 and 5 (plates.wgsl; zero where the cell has no season).
   @location(10) @interpolate(flat) edges: vec4f,
   @location(11) @interpolate(flat) edges_deep: vec2f,
-  @location(12) pixel: vec2f,
 }
 
 fn cell_texel(n: u32, k: i32) -> vec4f {
@@ -56,7 +55,6 @@ fn plate_corner(i: u32, n: u32) -> PlateCell {
   var v: PlateCell;
   v.pos = vec4f(2.0 * px.x / draw.size.x - 1.0, (1.0 - 2.0 * px.y / draw.size.y) * draw.flip, 0.0, 1.0);
   v.local = corner;
-  v.pixel = px;
   v.place = cell_texel(n, 1);
   let chain = cell_texel(n, 2);
   v.levels = chain.xy;

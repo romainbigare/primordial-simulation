@@ -83,7 +83,6 @@ export class PlateDrawing {
   /** What the plate reads of the cover, taken once when it begins (null: none is drawn), and the generation of the live map's month it reads. */
   cover: CoverRecord | null = null;
   land = 0;
-  canopy = false;
   /** What makes the fields of the map's squares it reads, taken from its version when it begins (null: none). */
   fields: FieldsOf | null = null;
   /** The marks of each copy of the map in the plate (null: none shows there), and the blocks of the trees' tiles still to decide for all of them (null: all are). */
@@ -109,7 +108,7 @@ function pageOf(st: PlateState, p: PlateAt) {
 /** The view of the cover's marks for copy `c` of the plate being drawn, of the version `version` of the world (the tiles it reads are of it; `rankOf`: the rank of a tile, for the slots to give up). */
 function coverView(st: PlateState, d: PlateDrawing, c: number, version: Version, rankOf: (t: TileAt) => number): CoverView {
   return {
-    ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d.at), moment: d.moment!, cover: d.cover!, land: d.land, canopy: d.canopy,
+    ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d.at), moment: d.moment!, cover: d.cover!, land: d.land,
     trees: { grid: st.grid, version: version.id, aside: st.store.slot(d.slot)?.aside ?? false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), rankOf },
   };
 }
@@ -119,7 +118,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   const { arrays, grid: g } = st, { cam, k } = plateCamera(g, d.at, st.drawnDpr());
   const cover = st.land && st.layer ? st.layer.record(version.cover, cam.s, k) : null;
   if (st.land && st.layer && !cover) return false;
-  Object.assign(d, { xs: copiesAt(st, cam, k), cam, k, moment, cover, land: version.land, fields: version.fields, canopy: !!st.land && version.look.startsWith('earth,'), trees: null, water: null });
+  Object.assign(d, { xs: copiesAt(st, cam, k), cam, k, moment, cover, land: version.land, fields: version.fields, trees: null, water: null });
   d.covers.length = 0; d.copies.length = 0;
   const stamp = st.frames, [x0, y0, x1, y1] = squaresOfPlate(g, d.at);
   arrays.release(d.slot);
@@ -129,7 +128,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   if (st.land && st.layer) d.xs.forEach((_, c) => d.covers.push(st.layer!.prepare(gpu, coverView(st, d, c, version, rankOf), waiting)));
   if (waiting.length) return false;
   if (d.covers.some(m => m)) d.trees = arrays.takeTrees(d.slot, stamp);
-  if (!d.canopy && st.land?.watered(x0, y0, x1 - x0, y1 - y0, texelM(g, d.at.depth))) d.water = arrays.takeWater(d.slot, stamp);
+  if (st.land?.watered(x0, y0, x1 - x0, y1 - y0, texelM(g, d.at.depth))) d.water = arrays.takeWater(d.slot, stamp);
   const todo = d.covers.flatMap(c => c?.todo ?? []);
   d.deciding = todo.length ? st.layer!.decidingOf(gpu, todo) : null;
   d.decided = d.deciding === null;
@@ -144,13 +143,13 @@ function mapTarget(st: PlateState, d: PlateDrawing, clip: number[]) {
   return { into: layer(arrays.colour, d.slot), clear: [...openSea(), 0], clip, data: [...water, layer(arrays.snow, d.slot)], copies: d.copies };
 }
 
-/** Draw the plant cover over the ground of the rows `clip` of the plate: the marks decided before its first slice, copy by copy. */
+/** Draw the plant cover of the rows `clip` of the plate into its transparent layer: the marks decided before its first slice, copy by copy. */
 function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]): void {
   const { arrays, layer } = st;
   if (!layer || !d.covers.some(m => m)) return;
   const at = (t: Texture, n: number | null): Target | null => (n === null ? null : { of: t, layer: n });
-  const to = { picture: at(arrays.colour, d.slot)!, trees: at(arrays.trees, d.trees), motion: d.canopy ? at(arrays.snow, d.slot) : d.water === null ? null : at(arrays.motionA, d.water) };
-  st.live.coverInto(gpu, to, p => d.covers.forEach(cover => { if (cover) layer.drawDecided(p, cover, d.canopy); }), clip);
+  const to = { picture: at(arrays.canopy, d.slot)!, trees: at(arrays.trees, d.trees) };
+  st.live.coverInto(gpu, to, p => d.covers.forEach(cover => { if (cover) layer.drawDecided(p, cover); }), clip);
 }
 
 /** A plate was not drawn for the reason `why` (`BOOK.refused`): false. */
@@ -158,7 +157,7 @@ function refused(why: string): false { spend(why, 1); return false; }
 
 /** Begin the plate `d` at `moment` (the first job a plate has): its camera, its marks prepared and its side layers taken. False where a program or data the plate needs is not ready. */
 export function startPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, version: Version, rankOf: (t: TileAt) => number): boolean {
-  if (notMade(gpu, st.land && version.look.startsWith('earth,') ? ['marks', 'reach', 'cover_canopy'] : st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
+  if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d.at, version.cover, version.fields)) return refused(BOOK.refused.data);
   return timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment, version, rankOf)) || refused(BOOK.refused.begin);
 }
@@ -175,13 +174,11 @@ export function decidePlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, limit
  * moving water into their layers, from what `startPlate` and `decidePlate` made, at the moment the plate began. The first slice notes the plate's moving water for the beat (beat.ts). False where a program or
  * data the plate needs is not ready (no row is drawn). A plate whose last row is drawn is whole. */
 export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: number): boolean {
-  if (notMade(gpu, d.canopy ? ['marks', 'reach', 'cover_canopy'] : st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
+  if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d.at, d.cover?.gen.id ?? 0, d.fields)) return refused(BOOK.refused.data);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d.at)) : null;
-  if (d.canopy) {
-    gpu.pass({ of: st.arrays.colour, layer: d.slot }, [0, 0, 0, 0], clip).end();
-    gpu.pass({ of: st.arrays.snow, layer: d.slot }, [0, 0, 0, 0], clip).end();
-  } else timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, reads: st.land ? groundReads(st.grid, d.at, st.land.tiles.map.cell_m) : null, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
+  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, reads: st.land ? groundReads(st.grid, d.at, st.land.tiles.map.cell_m) : null, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
+  gpu.pass({ of: st.arrays.canopy, layer: d.slot }, [0, 0, 0, 0], clip).end();
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
   if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windOf(d.land) ?? null });
   d.rows += count;

@@ -9,7 +9,7 @@
 //! (`pcore::soil::textures`), which a shell draws its soil by; and the load the liquid laid on it and how long its loose
 //! ground has lain, which a shell draws its deposits by.
 
-use super::channels::Channels;
+use super::bends::Reaches;
 use super::half;
 use pcore::soil::{Pores, Texture};
 use pcore::space::network::NONE;
@@ -65,14 +65,12 @@ fn laid_years(settled: f64, age: f64) -> f64 {
 /// for roots (`Pores::for_roots` over its loose ground's depth) as the layer `avail` shows it (`tape::shown`); then of
 /// each sample again the slope up to the highest ground toward the light (`horizon::horizon`), its height in metres, how deep the
 /// load the liquid laid lies on it, m (`Samples::settled`), and the decimal logarithm of the years its loose ground has lain
-/// (`laid_years`), by which a shell draws a deposit; then the first two detailed channel knots relative to the sample origin; then its third knot, pond ID plus one,
-/// and knot count; then three planes with the remaining knots, two per sample: nine planes. Only of the
+/// (`laid_years`), by which a shell draws a deposit: four planes of a texture, one under the other. Only of the
 /// samples of the rows `rows`: each plane holds those rows alone.
-pub(super) fn rock(channels: &Channels, colours: &[[f64; 3]], grain: &[Texture], hill: &[f64], rows: std::ops::Range<usize>) -> Vec<u16> {
-    let r = &channels.r;
+pub(super) fn rock(r: &Reaches, colours: &[[f64; 3]], grain: &[Texture], rows: std::ops::Range<usize>) -> Vec<u16> {
     let s = r.s;
     let ks = rows.start * s.across..rows.end * s.across;
-    let mut out = Vec::with_capacity(36 * ks.len());
+    let mut out = Vec::with_capacity(16 * ks.len());
     for k in ks.clone() {
         let slope = if s.to[k] == NONE || s.pond[k] != NONE { 0.0 } else { r.fall(k)[0] };
         let stone = (STONE_M * s.up[k].sqrt() * slope).min(STONE_MOST_M);
@@ -89,37 +87,9 @@ pub(super) fn rock(channels: &Channels, colours: &[[f64; 3]], grain: &[Texture],
         out.extend([half(t.coarse as f32), half(t.fine as f32), half(-p.seep.log10() as f32), half(roots)]);
     }
     let horizon = super::horizon::horizon(s, r.metres);
-    for k in ks.clone() {
+    for k in ks {
         let (settled, age) = (s.settled[k], s.age[k]);
         out.extend([half(horizon[k]), half(s.h[k] as f32), half(settled as f32), half(laid_years(settled, age).log10() as f32)]);
-    }
-    let least = channels.least_visible(super::lines::LINE_TEXEL_M);
-    let plane = 4 * ks.len();
-    let offset = out.len();
-    out.resize(offset + 5 * plane, 0);
-    for k in ks.clone() {
-        let origin = [(k % s.across) as f64, (k / s.across) as f64];
-        let points = if s.up[k] < least { Vec::new() } else { channels.resident_line(k) };
-        let i = 4 * (k - ks.start);
-        for (index, point) in points.iter().enumerate() {
-            let (p, component) = if index < 2 {
-                (0, 2 * index)
-            } else if index == 2 {
-                (1, 0)
-            } else {
-                (2 + (index - 3) / 2, 2 * ((index - 3) % 2))
-            };
-            out[offset + p * plane + i + component] = half((point[0] - origin[0]) as f32);
-            out[offset + p * plane + i + component + 1] = half((point[1] - origin[1]) as f32);
-        }
-        let pond = if s.pond[k] == NONE { 0.0 } else { (s.pond[k] + 1) as f32 };
-        out[offset + plane + i + 2] = half(pond);
-        out[offset + plane + i + 3] = half(points.len() as f32);
-        // The last knot occupies xy. Keep millimetre-scale shore elevations
-        // with the residual of the rounded height and retain the hillslope wetness.
-        let h = s.h[k] as f32;
-        out[offset + 4 * plane + i + 2] = half(h - super::unhalf(half(h)));
-        out[offset + 4 * plane + i + 3] = half(hill[k] as f32);
     }
     out
 }

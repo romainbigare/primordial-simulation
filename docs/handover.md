@@ -480,44 +480,31 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
   into colours. The page decides what counts as sea, river or forest; the core never does.
 - The page never waits for the card, and the world never waits for a picture.
 
-**The live Earth screen** (`web/src/landscape.ts`, `web/shaders/landscape*.wgsl`).
+**The map's streaming** (the slow layer: ground, plants, snow and soil; `web/src/map*.ts`, `plate-*.ts`). One system, in six ideas.
 
-- The first terrain worker publishes the whole sample grid. Nine half-float RGBA planes hold loose ground, stone, grain,
-  horizon, height and its rounding residual, hillslope wetness, pond identity and channel paths. Each path has up to
-  eight points from the joined line. The simplification can smooth tight bends. A rebuild or pond level change sends
-  the affected row band. An edit displacement applies only to samples of the version on which it was made.
-- The GPU keeps those samples alongside the cell table, cover field, wind, flows and floods. Retired field textures of
-  the same shape can be reused. The upload compares their restoration copies with the new data and bounds changes
-  per layer or frame. A dense change goes as a whole. The version that a draw still reads is immutable.
-- The first screen commits once the resident world, materials and screen programs are ready. The loading screen can
-  lift after that frame reaches the display. A camera change uses the same detail code as a stationary view, at the
-  device pixel ratio. The terrain and water draws have no tile or plate lookup.
-- The geometry pass draws bank, depth, slope and current. The ground pass chooses and lights materials in world
-  metres. Grass and distant plants, their shadow, water, and fire and tool marks have separate screen textures.
-  A change to the cover updates vegetation and shade. A water animation tick updates the water surface. Arriving
-  tree tiles leave the screen textures intact. Each pass clips to the map and draws each visible copy of a globe.
-- After composition, the transparent canopy plates supply individual plants and their projected shadows. Tree
-  depth is composed only when a live effect needs it. Animals, flames, moving flood fronts and atmospheric effects
-  keep their own draws. Ground workers still serve these spatial queries, tools and the detailed plants.
-  A context reset restores world inputs and invalidates the screen passes. A resize replaces their targets.
-
-**The map's streaming** (`web/src/map*.ts`, `plate-*.ts`). These rules govern detailed vegetation in live Earth,
-and the complete plate picture for tapes and thematic maps.
-
-1. **Plates.** A plate holds 256 texels a side, 258 with its gutter, in the ground quadtree
-   (`plate-grid.ts`). Live Earth uses transparent plant colour, projected shadow in the auxiliary array and tree
-   depth. A plate stays in its assigned array layers until eviction or replacement. Plate water arrays are allocated
-   on demand. The device budget bounds the number of slots (`plate-budget.ts`).
+1. **Plates.** The GPU keeps the world’s sample fields in four half-float texture layers, with separate tables for
+   land, flow, wind and vegetation. Changed regions are uploaded as the simulation publishes them. Workers supply
+   fine channel shapes, shorelines and relief. The same material and geometry programs draw the ground at every zoom.
+   Each plate covers the same square of the world as its ground tile. It holds 256 × 256 texels plus a one-texel gutter
+   drawn from the surrounding world. The ground pass draws terrain, grass and water, with separate outputs for snow
+   and water motion. A second pass draws vegetation and projected shadows into a transparent colour layer and stores
+   tree depth separately. Lighting can change under the canopy without redrawing the plants.
+   The arrays share a fixed budget (`plate-arrays.ts`, `plate-budget.ts`). A touch screen has up to 248 slots and a
+   pointer device up to 299, subject to the GPU’s layer limit. The grid reserves room for the base and both versions of
+   the visible map during a fade. The room calculation uses the full screen so changes in browser controls keep the same zoom thresholds.
+   If a finer level cannot fit yet, its blend starts at the first scale where it fits
+   (`plate-grid.ts`, `switchScale`). The store tracks each plate’s version and assets and reuses its slot on eviction.
    One order, the **rank** of a plate (`plate-rank.ts` `rankKeyOf`), says what is drawn next (least first) and what is given up (most first). The camera's motion is read once a frame (`camera-motion.ts`: its last 100 ms)
    and the screen carries the camera 0.4 s on (`Screen.then`). A plate is wanted where it lies under the places the camera sweeps from where it is to where it goes (none beyond: at rest, the screen), at the depth shown and its parent, each coarser
    depth under that grown by the zoom out that shows it one level soft, and the depth the scale settles at under the screen it goes to; a zoom out faster than an octave a second passes through its levels and asks only for the
    level it settles at, its parent and the coarser depths. A plate wanted ranks by the levels the screen lacks at its place (the depth shown less the depth of the source of its parent, `sourceOf`; the softest place first; every plate under the screen has it, so a place with a gap above it is filled from the gap down), then by its depth (the coarser first, so each level is
    drawn over the whole place before the next), then by its distance from where the camera is going. A plate not wanted has no rank, and the store gives it up first. The coarsest depths (the base) are never given up.
    Ground requests (`plate-queue.ts` `groundWanted`) start with the live view. Dependencies of the pending mirror come next. Each tile gains priority from the visible area of each plate it helps, divided by that plate’s total input count and the estimated worker time at that depth. Keep each plate’s inputs together when pinning so completing an input preserves the group’s rank. Workers skip ready tiles. After pinning, worker dispatch ranks the admitted tiles within the live, mirror and remaining groups by the visible detail they help finish per millisecond of work remaining. Each level coarser contributes a quarter of the samples per visible pixel. Groups that cannot fit give no priority. Only the adjacent depth in the direction of zoom can use spare capacity. `GroundDelivery` adjusts that speculative share according to how often a prefetched tile reaches a contributing plate before replacement. The debug sampler reports the oldest missing dependency, its stage and how many plates are ready to draw.
-2. **Plate composition** (`plate-compose.ts`). A cell uses its plate or a resident ancestor where one exists.
-   Missing canopy leaves the Earth landscape visible. A fade renders the outgoing transparent canopy into a temporary
-   target, mixes its premultiplied colour and opacity with the incoming version and lays the mixture over the terrain
-   once. The temporary target is released at the end of the fade. Opaque maps retain their two ordered draws.
+2. **Screen composition** (`plate-compose.ts`). The first picture waits for coverage within one level of the requested
+   detail. Each cell uses its plate or the nearest available ancestor. For each sampled level the screen combines
+   ground or relit water with the matching premultiplied canopy, then blends the levels and applies the season.
+   One instanced draw covers the view. A version change draws the incoming view over it. Only live objects that
+   need tree occlusion trigger a screen depth pass. Each version supplies its own fields throughout the fade.
    **Its sharpness is one continuous field, in space and in time** (`plate-focus.ts`). A *level* is a depth of the quadtree, a real number (13.4: 60 % of depth 13 under 40 % of
    depth 14). The field holds a shown level for each of `FIELD_SUB` x `FIELD_SUB` field cells across a plate's place. A cell moves toward the level of the plates it holds
    (`r`: the depth of its source, `sourceOf`: the deepest plate resident with the `PLATE_CHAIN` - 1 plates above it resident too (all of them where fewer lie above it); the same source depth the rank counts the levels the screen lacks against. A plate with a gap in that window shows nothing yet: two neighbours would meet on plates of two depths at one level, and an edge would show. The window is what a cell's chain reads, so a version that holds the chains and the roots has the same sources. Plates go leaves first (`PlateStore.take` never gives up a plate with a plate below it, nor the parent of the one it takes), so outside a version just swapped in a plate held has its parent held) by at most one level in `FOCUS_MS`, up or down, never above `r`: it falls at once only where its plate is lost, and eviction never
@@ -525,11 +512,12 @@ and the complete plate picture for tapes and thematic maps.
    A corner of the field takes the least of the field cells that share it, and the corners go to the card in one small float texture (`r16float`), read bilinearly: the level of a pixel is continuous over every border,
    never above the level the zoom asks (`levelsAt`: `zoom`, a real number that rises from the depth above to the depth shown over `ZOOM_BAND` octaves, so a crown comes in as the fingers move and stops when they stop).
    A pixel shows the plates at the floor and the ceiling of its level, each the plate of its cell's chain at that depth, whole from the first depth down to the source (`PLATE_CHAIN` plates, one for each depth the level spans), mixed by the fraction:
-   two reads a pixel. A plate that lands moves `r`, not the picture: the field moves one level in `FOCUS_MS` (80 ms), faster across gaps above 1.5 levels. During a season fade both views use the same set of available depths, including after the camera moves. What cannot blend (the trees' depth) reads the plate of the chain nearest the level.
+   one or two sets of ground, canopy and snow samples per pixel. A plate that lands moves `r`, not the picture: the field moves one level in `FOCUS_MS` (80 ms), faster across gaps above 1.5 levels. During a season fade both views use the same set of available depths, including after the camera moves. What cannot blend (the trees' depth) reads the plate of the chain nearest the level.
    The plates drawn are those the rank wants (`wants`, `plate-queue.ts`), in the order of their rank, then the stale: a cell whose source is too soft is filled level by level from its source down, and the
    screen comes into focus evenly, not from the middle out. The camera's motion is read: a pan is met by the plates ahead of it, a zoom out by the coarser depths held, a fast zoom out by the level it settles at; a zoom in by the predicted destination and its parent, up to three octaves ahead. The pinch midpoint anchors the projection. Immediate work includes the current view, its ancestors, the base and the incoming version's mirror. It takes priority over a prediction, even if a speculative plate is partly drawn.
    The sparse clipmap (`plate-clipmap.ts`) holds each depth's current windows in world coordinates. A pan retains overlapping keys and enumerates the entering strips. Wrapped copies share keys. The plate store owns the GPU layers and recycles them within its existing memory limit. At rest, the queue drops work outside immediate demand.
-3. **Plate versions.** The landscape can already use the next published fields while the canopy mirror is being prepared. A version is a season (the world's frames of the season's first month, or at the fast gear of the one season held of the year, or of an event: an edit, a new or opened world, a tape's frame, a flood's course laid in; `Between.epoch`), the look, the scene time its fire stands at, the generations of the cover and of the live map's month and the fields of the map's squares it is drawn from (a tape's frame: a version holds the frame's fields, so a plate of it never reads a later frame) and the squares it is of
+   On the live earth map, the composition shader fills missing terrain detail while the source is coarse (`lib/surface.wgsl`). It samples height, horizon, loose material and grain from the resident rock planes. Using the same physical scales as the land renderer, it adds contrast between two mip levels of the material atlas. Water and crown masks protect those surfaces, and snow is applied afterwards. The effect falls to zero as the field reaches the requested level. The full plate supplies the final ground, vegetation and shadows. Tapes and thematic views bypass this detail.
+3. **The screen shows one version.** A version is a season (the world's frames of the season's first month, or at the fast gear of the one season held of the year, or of an event: an edit, a new or opened world, a tape's frame, a flood's course laid in; `Between.epoch`), the look, the scene time its fire stands at, the generations of the cover and of the live map's month and the fields of the map's squares it is drawn from (a tape's frame: a version holds the frame's fields, so a plate of it never reads a later frame) and the squares it is of
    (`map-version.ts`). A tape's frame and a live world's month reach the map the same way: a new `between.epoch`, so a version is due; the map's look (`lookKey`: mode, layer, ground) never holds a frame, so a frame never replaces the version being drawn. One begins a season (`YEAR_SEASONS` a year, 4: every three months), not oftener: no keyframes; the months between seasons change the world, not the plates. At every moment every cell of the screen reads plates of the version shown, or the
    nearest ancestor of the version shown, never a plate of another version; while a season fades in, the screen is the blend of exactly two versions (`strays`, `map-season.ts`,
    is 0 at every composed frame). The version shown has its plates in place (`PlateStore`'s index): a plate the view lacks is drawn of it, and the screen comes to it in the field's own time (idea 2), whether the view moves or rests.
@@ -561,8 +549,8 @@ and the complete plate picture for tapes and thematic maps.
    After a fence has waited 100 ms, a map with no gesture or month step due wakes on completion. The GPU fallback checks every 50 ms during the stall. New input still requests a frame immediately. The limit applies to drawing only.
    The simulation still completes every step. A queue change alone leaves the picture intact. Overlay updates follow the last submitted camera, including its temporary shake. A poll alone leaves the 2D canvas intact.
 
-   Terrain selection, focus and ground reads use the full pixel ratio. A stable view reuses its focus field and the slots it protects until the camera, screen or visible plate index changes.
-   Tape and thematic canvases can use fewer pixels while busy (`screen-density.ts`). Four net screen waits over 33 ms lower the limit to 1.5 pixels per CSS pixel, then 1.25. Sixty timely screens raise it one step. A quiet view returns to full resolution. Changes wait for the previous screen to finish. The controls and pointer coordinates stay at their usual scale.
+   Terrain selection, focus and ground reads use up to two pixels per CSS pixel. Earth composition uses the display’s full pixel ratio, including during gestures. A stable view reuses its focus field and the slots it protects until the camera, screen or visible plate index changes.
+   Tapes and thematic views can use fewer pixels while busy (`screen-density.ts`). Four net screen waits over 33 ms lower the limit to 1.5 pixels per CSS pixel, then 1.25. Sixty timely screens raise it one step. A quiet view returns to full resolution. Changes wait for the previous screen to finish. The controls and pointer coordinates stay at their usual scale.
    A frame runs any animation tick already due before rearming the shared timer. Seasonal blending calls for a new picture only when its sampled value changes, including its final step.
 
    **One budget sizes supporting jobs** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate: the cells of the tree-tile blocks it still waits for decided first (each counts as the pixels it costs, `cellPx`; a plate's decision is as many jobs as its cells ask), then its rows, in one job,
@@ -584,7 +572,7 @@ and the complete plate picture for tapes and thematic maps.
    in as few ways as it can. Every draw is checked against that table (`checkDraw`: the targets, their format and the blending): a way it does not declare throws in a development build and in the tests, and is told once in a page for play.
    The programs of the live map, its live layer's (moving water, smoke, flames) among them, are all asked when the card opens, in one list, and sent to compile and link at once (the card links them in parallel); each is then set up and drawn once, one after another in the order asked
    (`Warming`), as soon as its link is done, with no job, frame or timer of the page between: the two that read a texture first (a texture made after they are ready
-   is read while it is empty), then the resident landscape programs, canopy and live effects. A program a draw needs sooner is asked first.
+   is read while it is empty), then the programs the first plates need, then the rest. A program a draw needs sooner is asked first.
 
 **One picture at every level.** A plate of a finer depth, made half as large, shows what its parent plate shows (the picture
 tool's level check, `web/look/frame-check.mjs`): the same water, the same rivers, the same shore. So a term that depends on the
@@ -794,12 +782,21 @@ settlements, fields):
   picture taken at a given share agree. What loops in real time (a gait, the water's surface, flames) runs on the real
   time, never on the world's.
 
-**Moving water.** The live Earth water pass reads the cached bed, bank and current, wind, sediment and frozen cover.
-It evaluates waves in world space and applies channel or standing-water optics to the submerged bed.
-It blends the result at the water boundary before canopy composition. The shared timer (`ticks.ts`) requests water frames
-only where water is visible, time is free and the page is visible. The time of a water update on unchanged terrain
-feeds `WaterPace`, so a slow device can lower animation frequency while keeping terrain resolution.
-The plate lighting pass (`still.wgsl`) applies only to views that store water in plates.
+**Moving water.** Channel water follows the flow, and wind drives waves on lakes and seas. Motion is visible
+down to one pixel of water and up to `WATER_SHOWS_E` metres per pixel (`web/src/land.ts`). The ground shader
+draws the surface at the time of the plate. Two motion textures hold the fraction of moving water and the
+parameters of its surface (`lib/motion.wgsl`, `lib/running.wgsl`). Dry plates leave those outputs unbound.
+On a tick, `still.wgsl` uses the original wind and the same wave functions to replace the original surface light
+with the current light. The change is weighted by the moving water in each pixel. The result goes into a separate
+72-layer array (`PlateArrays.takeLit`). The canopy and its shadows cover the result at composition.
+
+The focus lattice supplies both blend endpoints of each cell. Composition records their area, weighted by the
+version's share. Each tick permits one budgeted lighting job (`beatJob`, `web/src/map-jobs.ts`). The largest
+eligible areas go first until a plate is four steps old, when the oldest goes first. The ceiling is 24 Hz nearby
+and 12 Hz from 100 m per CSS pixel. Water keeps its own pace through a season fade. The beat stops when the
+page is hidden, no moving water is in view or the GPU cannot keep up (`WaterPace`, `pace.ts`).
+
+The live layer has one pace: while any layer of it moves (`LiveNeed.moves`: a body steps, a fire burns, a path pulses, a flood runs) the map is composed at every frame of it, 60 a second, stepped down to 30 and 20 where the frames come late (`LivePace`, `pace.ts`); where nothing moves it is composed when the soonest layer says it changes (`LiveNeed.nextMs`).
 
 The table, the samples' flows and the floods hold both frames in one texture (the frame before under the latest), so a
 program reads no more textures than before. So do the cover's field (its layers, the frame before's after the latest's),

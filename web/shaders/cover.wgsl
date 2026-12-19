@@ -1,6 +1,4 @@
 // uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl cover_roots.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl trail.wgsl blows.wgsl blow_reach.wgsl blow_mats.wgsl snag.wgsl lay.wgsl live_depth.wgsl detail_names.wgsl
-// part canopy: lay.wgsl = lay_canopy.wgsl
-// variant canopy: canopy
 // The plant cover's marks over the live map (web/src/textures.ts): the trees and bushes, at every frame, plant by plant
 // where a plant takes a few pixels; where it takes less, the ground draws it as a field of the same colours
 // (lib/cover_field.wgsl), and the herbs always so, as its sward. Each lattice of marks (web/src/canopy.ts `LATTICES`)
@@ -182,15 +180,10 @@ fn plant(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Plant, p: vec2
   note_front(m.a * fade);
 }
 
-// The marks' colour, and beside it the trees' depth (lib/live_depth.wgsl): how far south of the pixel the front-most tree's
-// foot lies, and the shadows and the trees' cover laid on it. A third target holds the picture's first motion texture
-// (lib/motion.wgsl): the cover's alpha `A` as its alpha, blended as the colour is, so what the light pass reads of the
-// water there (`motion_read`) is scaled by what shows of it, `1 - A`. The colour's own alpha is blended so too: the plate's
-// alpha, the far field's crowns' share the ground wrote there, ends as the share the crowns of both cover (lib/season.wgsl).
-// (A target the draw has none for takes nothing.)
-struct CoverOut { @location(0) colour: vec4f, @location(1) depth: vec4f, @location(2) motion: vec4f }
+// The marks' premultiplied colour and the trees' depth (lib/live_depth.wgsl).
+struct CoverOut { @location(0) colour: vec4f, @location(1) depth: vec4f }
 @fragment fn fs(v: Varying) -> CoverOut {
   let colour = marks_over(v);
   let at = (v.px - draw.rect.xy) * cover.corner.z;
-  return CoverOut(colour, depth_packed(front_foot - at.y, deepest, front_cover), cover_aux(colour.a, deepest * cover_look.look.x));
+  return CoverOut(colour, depth_packed(front_foot - at.y, deepest, front_cover));
 }

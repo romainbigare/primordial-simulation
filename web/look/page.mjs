@@ -90,8 +90,8 @@ export const EARLY_LIFT = 'boot.end(true);\n';
 export const SCRIPT_END = '})();\n</script>';
 
 /** Copy the built page into `out/look/<name>` with the hooks, its programs replaced by `shaders` (the JSON of
- * web/shade) where given. Returns the folder. */
-export function site(name, shaders = null) {
+ * web/shade) where given. Extra test hooks run before the page first draws. Returns the folder. */
+export function site(name, shaders = null, hooks = '') {
   const dist = process.env.LOOK_DIST ?? join(ROOT, 'web/dist'), dir = join(OUT, name);
   if (!existsSync(join(dist, 'index.html'))) throw new Error('No built page: in web/, run npm run wasm and npm run build.');
   mkdirSync(dir, { recursive: true });
@@ -99,7 +99,7 @@ export function site(name, shaders = null) {
   let html = readFileSync(join(dist, 'index.html'), 'utf8');
   const at = html.lastIndexOf(SCRIPT_END);
   if (at < 0) throw new Error('The page has no script end to put the hooks at.');
-  html = html.slice(0, at) + EARLY_LIFT + HOOKS + html.slice(at);
+  html = html.slice(0, at) + EARLY_LIFT + HOOKS + hooks + html.slice(at);
   if (shaders) {
     const i = html.indexOf('const SHADERS = ') + 16, j = html.indexOf(';\n', i);
     html = html.slice(0, i) + shaders + html.slice(j);

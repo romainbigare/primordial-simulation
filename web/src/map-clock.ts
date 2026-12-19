@@ -9,11 +9,13 @@ import { dueNext } from './map-season';
 import { BOX_FADE_MS, SEASON_FADE_MS } from './map-version';
 import type { Squares } from './plate-grid';
 
-/** The shared timer requests a new surface only where moving water is visible,
- * the clock is free, the page is visible and the GPU has room for the beat. */
+/** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
+ * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts `WaterPace`). Then
+ * the plates in view that hold moving water are lit at the real time now (`beat`), while the world plays as while it stands
+ * still: the water moves as the live layer does, never by plates that fade in over each other. */
 export function waterLive(st: MapState): boolean {
   const v = viewOf(st), land = st.land;
-  return !document.hidden && (st.beat.visible.size > 0 || st.landscape.active) && !!land && st.look.mode === 'earth' && !st.beat.pace.stopped(performance.now()) && !between.isHeld()
+  return !document.hidden && st.beat.visible.size > 0 && !!land && st.look.mode === 'earth' && !st.beat.pace.stopped(performance.now()) && !between.isHeld()
     && land.watered(v.x, v.y, v.w, v.h, st.cellM / (v.s * st.drawnDpr()));
 }
 

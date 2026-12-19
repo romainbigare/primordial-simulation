@@ -276,14 +276,7 @@ impl Ground {
         let metres = self.map.length(SAMPLE_DEPTH);
         let shaded: Vec<bool> =
             horizon::horizon(&old, metres).iter().zip(horizon::horizon(&new, metres)).map(|(a, b)| a.to_bits() != b.to_bits()).collect();
-        let geometry: Vec<bool> = (0..new.h.len())
-            .map(|k| channels::base(&old, &self.at, k) != channels::base(&new, &at, k) || old.pond[k] != new.pond[k])
-            .collect();
-        let mut rock_changed = rebuild::near(&new, &moved, rebuild::ROCK_READ);
-        for (changed, geometry_changed) in rock_changed.iter_mut().zip(geometry) {
-            *changed |= geometry_changed;
-        }
-        let (read, lit) = (rebuild::rows(&rock_changed, new.across), rebuild::rows(&shaded, new.across));
+        let (read, lit) = (rebuild::rows(&rebuild::near(&new, &moved, rebuild::ROCK_READ), new.across), rebuild::rows(&shaded, new.across));
         self.mark_rock_rows(read);
         self.mark_rock_rows(lit);
         let read = rebuild::near(&new, &moved, rebuild::GRAIN_READ);
@@ -291,14 +284,8 @@ impl Ground {
         let strips = wetness::strips(&new, &self.phys);
         let hill = wetness::hill(&new, &strips);
         let changed = rebuild::changed(&self.read(), &rebuild::Read { s: &new, hill: &hill, strips: &strips, at: &at });
-        // The resident rock stores hillslope wetness as well as the channel line.
-        let hill_rows = rebuild::rows(&(0..new.h.len()).map(|k| self.hill[k] != hill[k]).collect::<Vec<_>>(), new.across);
-        self.mark_rock_rows(hill_rows);
         let reaches = bends::Reaches { seed: self.seed, s: &new, at: &at, law: self.law, metres: self.map.length(SAMPLE_DEPTH) };
-        let bend_readers = rebuild::readers(&new, &rebuild::near(&new, &changed, rebuild::BENDS_READ));
-        self.bends.update(&reaches, &bend_readers);
-        let curve_rows = rebuild::rows(&rebuild::near(&new, &bend_readers, 2), new.across);
-        self.mark_rock_rows(curve_rows);
+        self.bends.update(&reaches, &rebuild::readers(&new, &rebuild::near(&new, &changed, rebuild::BENDS_READ)));
         let squares = rebuild::squares(&self.map, &new, &rebuild::readers(&new, &changed));
         self.most = channels::most_drained(&new);
         (self.samples, self.at, self.raw, self.shore, self.grain, self.strips, self.hill) = (new, at, raw, shore, grain, strips, hill);
@@ -319,15 +306,9 @@ impl Ground {
         }
         let was = self.at.clone();
         stems::update(&s, &self.shore, (&mut self.at, &mut self.raw), (&vec![false; s.h.len()], &shore_moved));
-        let geometry: Vec<bool> = (0..s.h.len()).map(|k| channels::base(&s, &was, k) != channels::base(&s, &self.at, k)).collect();
-        let rows = rebuild::rows(&geometry, s.across);
-        self.mark_rock_rows(rows);
         let changed: Vec<bool> = (0..s.h.len()).map(|k| shore_moved[k] || was[k] != self.at[k]).collect();
         let reaches = bends::Reaches { seed: self.seed, s: &s, at: &self.at, law: self.law, metres: self.map.length(SAMPLE_DEPTH) };
-        let bend_readers = rebuild::readers(&s, &rebuild::near(&s, &changed, rebuild::BENDS_READ));
-        self.bends.update(&reaches, &bend_readers);
-        let curve_rows = rebuild::rows(&rebuild::near(&s, &bend_readers, 2), s.across);
-        self.mark_rock_rows(curve_rows);
+        self.bends.update(&reaches, &rebuild::readers(&s, &rebuild::near(&s, &changed, rebuild::BENDS_READ)));
         self.lines.clear();
         rebuild::squares(&self.map, &s, &rebuild::readers(&s, &changed))
     }
@@ -423,28 +404,18 @@ impl Ground {
         out
     }
 
-    fn resident_channels(&self) -> channels::Channels<'_> {
-        let finest = *self.depths().end();
-        channels::Channels::new(self.reaches(), &self.bends, &self.strips, &self.lines, self.most, finest, finest)
-    }
-
-    /// The rock of each of the terrain's samples, row by row in nine planes of four 16-bit floats a sample: the depth
-    /// of its loose ground, m, the largest stone its channel moves, m, and its channel's links; the reflectance of its
-    /// bed's make, of `colours` one a make; the texture of its loose ground; and its pores, how high the ground stands
-    /// toward the light, its height and the deposit on it (`rock::rock`).
+    /// The rock of each terrain sample in four planes of four 16-bit floats (`rock::rock`).
     pub fn rock(&self, colours: &[[f64; 3]]) -> Vec<u16> {
-        rock::rock(&self.resident_channels(), colours, &self.grain, &self.hill, 0..self.samples.down)
+        rock::rock(&self.reaches(), colours, &self.grain, 0..self.samples.down)
     }
 
-    /// The band of rows of samples whose rock the last rebuild may have changed (`rebuild`; all of them before the
-    /// first; (0, 0): none), its first row and the row past its last, and their rock as `rock` gives it (each plane
-    /// those rows alone): laid over the rock before, the whole `rock` now.
+    /// The pending band of changed sample rows and its rock, with each plane holding those rows alone.
     pub fn rock_rows(&mut self, colours: &[[f64; 3]]) -> ((usize, usize), Vec<u16>) {
         let (from, to) = self.rock_rows;
         if from == to {
             return ((0, 0), Vec::new());
         }
-        let band = rock::rock(&self.resident_channels(), colours, &self.grain, &self.hill, from..to);
+        let band = rock::rock(&self.reaches(), colours, &self.grain, from..to);
         self.rock_rows = (0, 0);
         ((from, to), band)
     }

@@ -189,5 +189,5 @@ export class CoverMarks {
   }
 
   /** Draw marks `m` in pass `p`, which has the cover's targets (live-pass.ts), as `binds` (`drawBinds`, with the atlas's textures) say. */
-  draw(p: Pass, m: Marks, binds: Draw['binds'], canopy = false): void { p.draw(canopy ? 'cover_canopy' : 'cover', { rect: m.rect, binds }, true); }
+  draw(p: Pass, m: Marks, binds: Draw['binds']): void { p.draw('cover', { rect: m.rect, binds }, true); }
 }

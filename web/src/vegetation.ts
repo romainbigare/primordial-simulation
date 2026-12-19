@@ -38,7 +38,7 @@ export const COVER_ALPHA = 0.85;
  * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the moment of the world it is drawn at, what the plate reads of the cover (`record`), the generation of the live map's
  * month it reads, and the plates' grid with the version the plate is of: whether a tile made for a version is behind it (`behind`, map-plan.ts), and the rank of a tile (what is given up from the slots first). */
 export interface CoverView {
-  ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; moment: Moment; cover: CoverRecord; land: number; canopy?: boolean;
+  ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; moment: Moment; cover: CoverRecord; land: number;
   trees: { grid: Grid; version: number; aside: boolean; behind: (squares: Squares, madeFor: number) => boolean; rankOf: (t: TileAt) => number };
 }
 /** The marks `Vegetation.prepare` prepared: what the draw is of, the bindings it is drawn with, and the rectangles of the trees' tiles still to decide for it (`Decide`; none where they all are). */
@@ -115,7 +115,7 @@ export class Vegetation implements GpuLayer {
   prepare(gpu: Gpu, v: CoverView, waiting: string[]): CoverDraw | null {
     const { ox, oy, s, d, seen, W, H } = v, rec = v.cover, k = rec.gen.facts, g = v.trees.grid, land = this.land;
     if (!land || !k || rec.shown.every(x => x <= 0)) return null;
-    const missing = notMade(gpu, ['marks', 'reach', v.canopy ? 'cover_canopy' : 'cover']), detail = groundDetail(gpu);
+    const missing = notMade(gpu, ['marks', 'reach', 'cover']), detail = groundDetail(gpu);
     if (detail.w <= 1) missing.push('detail');
     waiting.push(...missing);
     const laws = land.lawBinds(gpu, v.page, v.moment, v.land);
@@ -181,5 +181,5 @@ export class Vegetation implements GpuLayer {
   decidingOf(gpu: Gpu, todo: Decide[]): Deciding { return decidingOf(todo, this.tiles.atlas(gpu)); }
 
   /** Draw the marks `draw` made in pass `p`, which has the targets of the cover (live-pass.ts `cover`). */
-  drawDecided(p: Pass, draw: CoverDraw, canopy = false): void { this.marks.draw(p, draw.marks, draw.binds, canopy); }
+  drawDecided(p: Pass, draw: CoverDraw): void { this.marks.draw(p, draw.marks, draw.binds); }
 }

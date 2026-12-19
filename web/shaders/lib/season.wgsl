@@ -1,7 +1,6 @@
-// The season on the plates (web/src/season.ts): a plate is drawn at its version's month without its snow. It holds, beside its colour, two things the
-// compose (plates.wgsl) lays the month shown by: in the colour's alpha, the share of the texel the woody plants' crowns cover (the far field's, then the marks laid over it
-// by blending, so the union a + d (1 - a)), and in a second texture of its own (the plates' snow array), where the snow comes on its ground and how it is lit there. Both are
-// read with filtering, once for each of the two levels a pixel mixes; the compose lays the season once, on the mix. The snow's two numbers:
+// Plates keep ground snow and its light in a separate texture. At each sampled level the compose
+// combines the far crowns in the ground alpha with the near canopy alpha, then mixes the two levels.
+// The current season acts once on that mix (web/src/season.ts and plates.wgsl). The snow channels are
 //  - the line: the ground's own place in the order in which the cells' snow covers it (`snow_line`), as 0..1: 1 where snow lies at the first flake, 0 where it never lies;
 //  - the light: the light snow takes there (`snow_seen`), over `SNOW_LIGHT_RANGE`, from a slope the sky alone lights to the top lit one.
 

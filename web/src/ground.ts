@@ -50,10 +50,9 @@ export class GroundTiles {
   /** The pages built (`pageFor`), and how often the tiles kept changed (`layout`). */
   private pages: Pages;
   private layout = 0;
-  /** The rock of each of the terrain's samples (wasm/src/ground.rs `rock`), four 16-bit floats a sample in nine planes:
+  /** The rock of each of the terrain's samples (wasm/src/ground.rs `rock`), four 16-bit floats a sample in four planes:
    * the depth of its loose ground and the largest stone its channel moves, m, the slope of its reach and its channel's
-   * links; the reflectance of its bed's make; its loose ground's grain; its pores, deposit, height and horizon,
-   * channel lines, pond identifiers and wetness (view/src/ground/rock.rs). None until a worker made the ground. */
+   * links; the reflectance of its bed's make; its loose ground's grain; its pores, deposit, height and horizon (view/src/ground/rock.rs). None until a worker made the ground. */
   rock: Uint16Array | null = null;
   /** How many times the rock came whole (the land sends it to the GPU when this moves); and what hears of the rows of
    * samples [from, to) a build laid anew in it since (land-rock.ts `rockLaid`). */
@@ -175,10 +174,6 @@ export class GroundTiles {
 
   /** How many times the tiles kept or sent to the GPU changed: a plan made from them is made anew when it moves. */
   get arrivals(): number { return this.layout + this.uploads.written; }
-
-  /** A displacement preview only applies to the version on which it was made.
-   * The resident field can advance before any replacement tiles arrive. */
-  get previewRock(): boolean { return this.previewed === this.builds.versionAt(this.builds.told); }
 
   /** The version of the world's samples every tile last wanted is made of, once all are there; null while some are
    * still to come, a build is still to be handed to the workers, or the tiles the last changed are not yet told. */

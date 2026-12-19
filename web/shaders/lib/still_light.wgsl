@@ -1,7 +1,5 @@
-// The light pass of the moving water (still.wgsl): what it does to one pixel of a picture, given the picture's colour there and the two numbers the map wrote
-// beside it of its moving water (motion.wgsl). The map drew each surface at the real time it was drawn at; this takes that surface's light away and puts the
-// surface's light now in its place, over the share of the pixel that is water that moves, and by the share of the water's light that shows (a plant's shadow
-// darkens it, a crown hides it). Everything else in the pixel (the bed, the plants, the foam, the shade) stays as it was drawn.
+// The moving water pass (still.wgsl) replaces the light from the time the plate was drawn with the
+// light now, weighted by the moving water in the ground pixel. Composition adds plants and shadows.
 
 struct Still {
   // The draw's origin, m (a whole multiple of 1024 m), the metres a pixel of the target takes, and the metres a pixel
@@ -38,10 +36,7 @@ fn still_pixel(px: vec2f, rgb: vec3f, a: vec4f, b: vec4f) -> vec4f {
   pix_origin = still.frame.xy;
   pix_local = still.corner.xy + px * still.frame.z;
   let lit = surface_lit(m, pix_origin + pix_local, still.frame.w);
-  // The water's own colour is what the picture shows over `m.t` of it (a plant's shadow darkens it, a crown hides it).
-  let water = min(rgb / m.t, vec3f(1.0));
-  let light = unsrgb(unpainted(water));
+  let light = unsrgb(unpainted(rgb));
   let moved = painted(srgb(max(light + m.w * (lit.now - lit.drawn), vec3f(0.0))));
-  // Only the part of the change that shows moves the picture.
-  return vec4f(clamp(rgb + m.t * (moved - painted(srgb(light))), vec3f(0.0), vec3f(1.0)), 1.0);
+  return vec4f(clamp(rgb + (moved - painted(srgb(light))), vec3f(0.0), vec3f(1.0)), 1.0);
 }

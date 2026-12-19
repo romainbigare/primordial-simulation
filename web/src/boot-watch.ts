@@ -19,6 +19,8 @@ const BOOT_STEPS: Record<string, BootStep> = {
  * length is not known, the core started, a saved world opened, the ground's workers ready, and the map's picture drawn
  * whole. (A new world's land says how far it is: the stages of its job, page-live.ts.) */
 export const BOOT_MS = { core: 3000, start: 1500, open: 3000, rock: 8000, picture: 2000 };
+/** Of the step that builds the ground, the share its workers take to be ready (the rest: the tiles in view). */
+const ROCK_SHARE = 0.3;
 /** The loading screen lifts once the picture stays whole this long, ms; or this long after the map began to draw it,
  * whatever is left (a card too slow to draw it whole at the screen's pixels never keeps the page hidden). */
 const SETTLED_MS = 400, PICTURE_MOST_MS = 20000;
@@ -50,22 +52,26 @@ export class BootWatch {
 
   constructor(private boot: Boot, private map: MapView) {}
 
-  /** The loading screen's steps once the world came, read at each of its frames: the resident ground uploaded; a new
+  /** The loading screen's steps once the world came, read at each of its frames: the ground's tiles in view made; a new
    * world's first `GROW_YEARS` grown (then it goes to gear 0, and its ground is made again of that date); then the picture drawn with
-   * the resident fields, whole for `SETTLED_MS`. */
+   * all its programs, of the ground of that date, whole for `SETTLED_MS`. */
   watch(v: BootView): void {
     const { boot, map } = this, { world, drawing, growing } = v;
     if (!world || !drawing) return;
     const now = performance.now(), tiles = v.land?.tiles;
     const year = world.meta.frames[0].year;
     if (now - this.grownAt > BOOT_PLANTS_MS) { this.grownAt = now; boot.plantsGrow(world); }
-    if (tiles && !tiles.rock) return boot.wait('ground', BOOT_MS.rock);
-    if (tiles) boot.at('ground', 1);
+    if (tiles && !tiles.rock) return boot.wait('ground', BOOT_MS.rock, '', ROCK_SHARE);
+    const { lacking, wanted } = tiles ? tiles.lacking() : { lacking: 0, wanted: 0 };
+    if (tiles && lacking > 0) {
+      const n = wanted, made = n - lacking;
+      return boot.at('ground', ROCK_SHARE + ((1 - ROCK_SHARE) * made) / n, `${made} of ${n} tiles`);
+    }
     if (boot.has('grow')) boot.at('grow', growing ? year / GROW_YEARS : 1, `year ${Math.floor(year)}`);
     if (growing) return;
     if (Number.isNaN(this.pictureFrom)) this.pictureFrom = now;
     if (now - this.pictureFrom > PICTURE_MOST_MS) return boot.end();
-    if (tiles ? !map.landscapeShown() : !map.programsMade() || !map.settled()) { this.settledFrom = NaN; return boot.wait('picture', BOOT_MS.picture); }
+    if (!map.programsMade() || tiles?.shownVersion() === null || !map.settled()) { this.settledFrom = NaN; return boot.wait('picture', BOOT_MS.picture); }
     if (Number.isNaN(this.settledFrom)) this.settledFrom = now;
     if (now - this.settledFrom >= SETTLED_MS) boot.end();
   }

@@ -43,7 +43,6 @@ export function gridFor(st: MapState): void {
   const map = tiles?.map ?? (st.mapOf && st.w ? { w: st.w, h: st.h, cell_m: st.cellM, square_depth: 0 } : null);
   const meta = tiles?.meta ?? (map ? tapeMeta(map.w, map.h) : null);
   st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0, st.room()) : null;
-  if (st.gpu) st.landscape.drop(st.gpu);
   st.store.clear(); st.layer?.tiles.clear(); st.versions.lost(); st.sharp.clear(); st.spared.clear();
   st.resetWork();
   st.beat.clear();

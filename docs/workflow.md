@@ -76,6 +76,9 @@ cd web && npm run build && npm run wasm
 cd web && npx tsc -p . && node --test test/*.mjs; rm -rf dist/.js   # the build deletes dist/.js: compile again
 ```
 
+**For a map renderer change, the visual comparison in section 6 must pass before release.** Use separate builds,
+inspect all five views against the approved reference and investigate any missing detail before publishing.
+
 For a change of the laws, also the slow tests (`-- --ignored`: 9 tests, in `core/tests/flow/`, `core/tests/cover/`,
 `tape/tests/ranges.rs` and `tape/tests/scale.rs`). The key numbers' references (`tape/tests/ranges.rs`)
 are measured again only for a change of the laws that moves the world on purpose, in a commit of its own, and the
@@ -106,6 +109,20 @@ stage, memory, bytes of a frame), it changes that row in the same commit; `docs/
   says where neighbouring levels differ in colour or tree cover (`web/look/README.md`, "The gestures", "The ladder").
 - **For any change of the ground's look or cost, use the card set first**: `npm run look -- ground OUT --scenes card_ground --phone yes --px 160` draws every kind of ground the ground's program draws (forest, sward, bare and dry ground, a river, a stream and a rill, crags, snow, ice, shore, burnt ground, a fire, liquid standing) at 2, 0.5, 0.1 and 0.02 m a pixel, and the card from far, on the test card (`worldgen/src/testkit/card.rs`, made in under a second), and `npm run look -- diff OUT_A OUT_B` says, picture by picture, the largest difference and the share of pixels that differ by more than 1/255 and 4/255 (`web/look/README.md`, "The card set"). Take the full world's pictures (`set`, `owner`) only after it.
 - **For any change of the season on the trees** (the compose in `web/shaders/plates.wgsl`, `web/src/season.ts`): `npm run look -- season OUT` plays the season card (`ew card --season`: stands of trees of thin leaves, of thick leaves and of both, beside each other, and snow on the high ground) in the page, month by month, with the clock held at the start of each blend, and draws it from far to 0.02 m a pixel in October, November, December and January, each at the shares 0, 0.4, 0.7 and 1 of the blend from the month before (small pictures, 8 to 10 min here; `--only`, `--views` and `--months` take part of it). The leaves' turn and fall and the snow are the core's. `npm run look -- diff OUT_A OUT_B` compares two runs picture by picture (`web/look/README.md`, "The season set").
+- For a release that changes map drawing, compare settled pictures of the same saved world and cameras in separate builds.
+  Build each checkout's own page and wasm (`cd web && npm run wasm && npm run build`), then run the three commands from the candidate root.
+
+      LOOK_DIST=/absolute/path/reference/web/dist node web/look/fidelity.mjs capture /absolute/path/world.bin.gz /absolute/path/reference-pictures
+      node web/look/fidelity.mjs capture /absolute/path/world.bin.gz /absolute/path/candidate
+      node web/look/fidelity.mjs compare /absolute/path/reference-pictures /absolute/path/candidate
+
+  Use the same tool, browser and renderer for both builds. The tool holds the saved world and water clock still and captures five 216-pixel views from the
+  whole island to the river and vegetation. It refuses different world hashes or camera settings and matching hashes of
+  the instrumented pages actually served, so a self-comparison cannot pass. Inspect all pictures:
+  confirm they show the intended ground, river and vegetation. The comparison reports changed RGB pixels, maximum channel
+  difference, mean of each pixel's largest channel difference, and the worst 16 by 16 pixel tile's mean. It fails if a
+  picture's mean exceeds 1/255 or a tile's mean exceeds 4/255. `compare REFERENCE CANDIDATE exact` requires every
+  RGB pixel to match. The numerical gate does not replace looking at the pictures.
 - The worlds the tool opens are made by `ew` (`fast` profile) and kept in `out/look/worlds/` until the code of `core`,
   `worldgen`, `tape`, `view` or `cli` changes.
 

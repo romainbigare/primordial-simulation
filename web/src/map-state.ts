@@ -19,7 +19,6 @@ import { ScreenDensity } from './screen-density';
 import { JobBudget } from './job-budget';
 import { CameraMotion } from './camera-motion';
 import { Stage } from './month-stage';
-import { Landscape } from './landscape';
 import { PlateCompose } from './plate-compose';
 import { PlateArrays } from './plate-arrays';
 import type { PlateDrawing } from './plate-draw';
@@ -32,7 +31,7 @@ import type { Plan } from './map-plan';
 import type { GpuLayer, GroundWindow, View } from './map-types';
 
 /** The maximum plate planning density, pixels per CSS pixel. The live Earth
- * canvas takes the display's full density independently of its tree plate budget. */
+ * canvas takes the display's full density independently of the plate budget. */
 export const MOST_DRAWN_PX = 2;
 /** How many depths coarser than a plate the ground it reads is: where a touch screen's one worker makes the ground's tiles, a
  * tile serves 16 plates (a ground texel of four plate texels) so that a zoom asks for a few tiles a level; one to one elsewhere. */
@@ -127,7 +126,6 @@ export class MapState {
   readonly sharp = new Focus();
   readonly spared = new Set<number>();
   /** The screen composed from them (made with the grid), and what a job costs the card. */
-  readonly landscape = new Landscape();
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
   readonly density = new ScreenDensity();

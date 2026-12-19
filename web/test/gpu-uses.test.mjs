@@ -39,13 +39,13 @@ test('the plates and their trees are drawn on the screen, in a fade, and into a 
   const link = { slot: 0, k: 0, at: { x: 0, y: 0, depth: 0 } }, cell = { at: link.at, copy: 0, lx: 1, ly: 1, top: 0, zoom: 0, high: 0, chain: Array(6).fill(link) };
   const view = { cells: [cell], field: { n: 0, cells: [cell], lattice: { cols: 6, rows: 6, n: 0, levels: new Float32Array(36), stamp: 1 } } };
   const sc = { cam: { s: 1, ox: 0, oy: 0 }, w: 8, h: 8, dpr: 1, copies: [0] };
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 1, null);
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 0.5, null);
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
+  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 1, null);
+  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 0.5, null);
+  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
   compose.trees(gpu, tex('rgba8unorm', 4), view, sc);
 });
 
-test('a stationary screen reuses its cell upload, switches canopy mode and updates on a pan', () => {
+test('a stationary screen reuses its cell upload and updates on a pan', () => {
   const gpu = card(), compose = new PlateCompose({ meta: {}, map: { cell_m: 2000, w: 32, h: 16 } });
   const link = { slot: 0, k: 0, at: { x: 0, y: 0, depth: 0 } };
   const cell = { at: link.at, copy: 0, lx: 1, ly: 1, top: 0, zoom: 0, chain: Array(6).fill(link) };
@@ -55,25 +55,31 @@ test('a stationary screen reuses its cell upload, switches canopy mode and updat
   let uploads = 0, bindings;
   gpu.write = t => { if (t.label === 'plate cells') uploads++; };
   gpu.pass = () => ({ draw(name, d) { if (name === 'plates') bindings = d.binds; }, end() {} });
-  const draw = canopy => compose.screen(gpu, colour, colour, tex('rg8unorm', 4), view, sc, 1, null, {}, canopy);
-  draw(true);
-  assert.equal(new Float32Array(bindings[BIND.composeInfo])[0], 1);
-  draw(false);
-  assert.equal(new Float32Array(bindings[BIND.composeInfo])[0], 0);
+  const canopy = tex('rgba8unorm', 4);
+  const surface = { rock: tex('rgba16float', 4), sea: 5, detail: tex('rgba8unorm', 20) };
+  const draw = (inputs = null) => compose.screen(gpu, colour, colour, tex('rg8unorm', 4), canopy, view, sc, 1, null, {}, inputs);
+  draw(surface);
+  assert.equal(bindings[BIND.plateCanopy], canopy);
+  assert.deepEqual([...new Float32Array(bindings[BIND.surfaceInfo])], [100, 5, 32, 16]);
+  assert.equal(bindings[BIND.rockField], surface.rock);
+  assert.equal(bindings[BIND.detailTex], surface.detail);
+  draw();
+  assert.equal(new Float32Array(bindings[BIND.surfaceInfo])[0], 0);
+  assert.equal(bindings[BIND.rockField], canopy);
+  assert.equal(bindings[BIND.detailTex], colour);
   assert.equal(uploads, 1);
   sc.copies[0]++;
-  draw(true);
+  draw();
   assert.equal(uploads, 2);
   link.slot++;
-  draw(true);
+  draw();
   assert.equal(uploads, 3);
 });
 
-test('the cover is drawn into the picture and the trees, and the water where there is any, as declared', () => {
+test('the cover draws into its own colour and depth targets', () => {
   const gpu = card(), live = new LivePass(), at = layer => ({ of: tex('rgba8unorm', 8), layer });
-  live.coverInto(gpu, { picture: at(0), trees: at(1), motion: null }, p => p.draw('cover', {}, true));
-  live.coverInto(gpu, { picture: at(0), trees: at(1), motion: at(2) }, p => p.draw('cover', {}, true));
-  assert.throws(() => live.coverInto(gpu, { picture: at(0), trees: at(1), motion: null }, p => p.draw('cover', {}, false)), /does not declare/);
+  live.coverInto(gpu, { picture: at(0), trees: at(1) }, p => p.draw('cover', {}, true));
+  assert.throws(() => live.coverInto(gpu, { picture: at(0), trees: at(1) }, p => p.draw('cover', {}, false)), /does not declare/);
 });
 
 test('water plate textures are allocated only when used', () => {
@@ -81,13 +87,14 @@ test('water plate textures are allocated only when used', () => {
   const made = [], dropped = [];
   const gpu = { maxLayers: () => 2048, texture: (label, w, h, format, layers) => { const t = { label, layers }; made.push(t); return t; }, drop: t => dropped.push(t) };
   const arrays = new PlateArrays(gpu);
-  assert.deepEqual(made.map(t => t.label), ['plates', 'plate snow', 'plate trees']);
+  assert.deepEqual(made.map(t => t.label), ['plates', 'plate canopy', 'plate snow', 'plate trees']);
   arrays.release(0);
-  assert.equal(made.length, 3);
+  assert.equal(arrays.lightSource(), arrays.colour);
+  assert.equal(made.length, 4);
   assert.equal(arrays.motionA, arrays.motionA);
   assert.equal(arrays.motionB, arrays.motionB);
-  assert.equal(arrays.litColour, arrays.litColour);
-  assert.deepEqual(made.map(t => t.label), ['plates', 'plate snow', 'plate trees', 'plate water', 'plate water', 'plate light']);
+  assert.equal(arrays.litColour, arrays.lightSource());
+  assert.deepEqual(made.map(t => t.label), ['plates', 'plate canopy', 'plate snow', 'plate trees', 'plate water', 'plate water', 'plate light']);
   arrays.drop(gpu);
   assert.equal(dropped.length, made.length);
 });

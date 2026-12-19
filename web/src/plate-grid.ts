@@ -90,21 +90,38 @@ export function baseCount(g: Grid): number {
   return n;
 }
 
-/** The depth shown at `pxPerSquare` drawn pixels a square, `fine`, whose texel takes in (`PLATE_SOFTEST_PX` / 2, `PLATE_SOFTEST_PX`] drawn
- * pixels, and the level the scale asks of a pixel, `zoom`, a real number in (`fine` - 1, `fine`]: `fine` - 1 where `fine` takes over, rising
- * linearly to `fine` over `ZOOM_BAND` octaves, and `fine` from there to the next switch. Where the grid ends, `zoom` is `fine`.
- * `fine` is never deeper than the slots hold: the deepest depth at which the mirror of the version shown and that of a version pending, and the base, fit the room's slots
- * (twice `mirrorMost`, and `baseCount`); then `zoom` is `fine`, and `cut` is how many depths that took off. So a version pending always lands, and the screen is the
- * same before and after a season begins. */
+/** At what scale each finer depth fits both versions and the base. The bound
+ * changes only when the screen spans one fewer plate across or down. Compute
+ * these thresholds once per grid so the blend into the next depth starts at the
+ * actual switch, even when the device cannot hold the requested depth yet. */
+const scalesByGrid = new WeakMap<Grid, number[]>();
+function switchScale(g: Grid, depth: number): number {
+  let scales = scalesByGrid.get(g);
+  if (!scales) { scales = []; scalesByGrid.set(g, scales); }
+  if (scales[depth] !== undefined) return scales[depth];
+  const { w, h, slots } = g.room, side = squaresOf(g.meta, g.map, depth), base = baseCount(g);
+  let span = PLATE_PX * PLATE_SOFTEST_PX / 2;
+  while (2 * mirrorMost(g, depth, span / side) + base > slots) {
+    const cols = Math.ceil(w / span), rows = Math.ceil(h / span);
+    const next = Math.min(cols > 1 ? w / (cols - 1) : Infinity, rows > 1 ? h / (rows - 1) : Infinity);
+    if (!Number.isFinite(next)) return scales[depth] = Infinity;
+    // A rounded-down quotient must cross the boundary on the next iteration.
+    span = Math.max(next, span) * (1 + Number.EPSILON);
+  }
+  return scales[depth] = span / side;
+}
+
+/** Ask for a new depth as a texel reaches PLATE_SOFTEST_PX. When the device
+ * limit defers it, begin its blend at the scale that can actually hold it.
+ * The same threshold applies on the way out, independent of the camera path. */
 export function levelsAt(g: Grid, pxPerSquare: number): { fine: number; zoom: number; cut: number } {
   const [d0] = g.meta.depths, sq = g.map.square_depth;
   const octaves = Math.log2(Math.max(pxPerSquare, 1e-9) * (g.meta.size / PLATE_PX) / PLATE_SOFTEST_PX);
-  const raw = sq + Math.ceil(octaves), asked = Math.min(Math.max(raw, d0), g.top), base = baseCount(g);
+  const asked = Math.min(Math.max(sq + Math.ceil(octaves), d0), g.top);
   let fine = asked;
-  while (fine > d0 && 2 * mirrorMost(g, fine, pxPerSquare) + base > g.room.slots) fine--;
-  if (fine !== raw || fine === d0) return { fine, zoom: fine, cut: asked - fine };
-  const since = octaves - Math.ceil(octaves) + 1;
-  return { fine, zoom: fine - 1 + Math.min(since / ZOOM_BAND, 1), cut: 0 };
+  while (fine > d0 && pxPerSquare < switchScale(g, fine)) fine--;
+  const since = fine === d0 ? ZOOM_BAND : Math.log2(pxPerSquare / switchScale(g, fine));
+  return { fine, zoom: fine - 1 + Math.min(since / ZOOM_BAND, 1), cut: asked - fine };
 }
 
 /** The smallest box that holds the boxes `a` and `b` (null: none). */

@@ -29,13 +29,15 @@ const FALL_NOISE_SIDE = NOISE_SIDE * FALL_NOISE_CELL;
 /** A data texture of cells, and the floats it is written from. */
 interface Cells { texture: Texture; floats: Float32Array; sent: Float32Array | null; rows: number }
 
+/** Ground samples and material photographs, resident independently of the trees and the plate queue. */
+export interface Surface { rock: Texture; sea: number; detail: Texture }
+
 export class PlateCompose {
-  private readonly composeInfo = new Float32Array(4);
+  private readonly surfaceInfo = new Float32Array(4);
   private colourCells: Cells | null = null;
   private depthCells: Cells | null = null;
   /** The trees' depth of the last `trees`: the screen's size in pixels. */
   private depth: Texture | null = null;
-  private fadeTexture: Texture | null = null;
   private readonly drawn: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };
   /** The lattice of the focus field as the card holds it (levels less the depth shown, 16-bit floats), its bits, and the stamp of the lattice they are of. */
   private lattice: { texture: Texture; bits: Uint16Array; stamp: number } | null = null;
@@ -48,35 +50,27 @@ export class PlateCompose {
   /** Draw the cells on `into` (null: the screen's canvas), filling it first with the open sea's colour: each cell as `colour`, the plates'
    * array, and `snow`, the plates' snow array, hold it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
    * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
-  screen(gpu: Gpu, colour: Texture, litColour: Texture, snow: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds'], canopy = false, previous: Texture | null = null, share = 0): void {
+  screen(gpu: Gpu, colour: Texture, litColour: Texture, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds'], surface: Surface | null = null): void {
     const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
-    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateLit] = litColour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1, {});
+    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateLit] = litColour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateCanopy] = canopy; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1, {});
     d.binds[BIND.fallNoise] = this.bake(gpu, 'fall_noise', FALL_NOISE_SIDE, FALL_NOISE_SIDE, {}); d.binds[BIND.fallSampler] = 'tile';
-    this.composeInfo[0] = canopy ? 1 : 0;
-    this.composeInfo[1] = previous ? share : -1;
-    d.binds[BIND.canopyPrevious] = previous ?? d.binds[BIND.snowRamp];
-    d.binds[BIND.composeInfo] = this.composeInfo.buffer;
+    // All programs require valid samplers, even for a tape with no procedural terrain.
+    // Reuse the already bound textures when the surface is disabled.
+    const map = this.placing.map, info = this.surfaceInfo;
+    info[0] = surface ? map.cell_m / (sc.cam.s * sc.dpr) : 0;
+    info[1] = surface?.sea ?? 0; info[2] = map.w; info[3] = map.h;
+    d.binds[BIND.surfaceInfo] = info.buffer;
+    d.binds[BIND.rockField] = surface?.rock ?? canopy;
+    d.binds[BIND.detailTex] = surface?.detail ?? colour;
+    d.binds[BIND.detailSampler] = 'tile';
     Object.assign(d.binds, season);
     this.bindField(gpu, view.field, d);
-    const p = gpu.pass(into, !canopy && alpha >= 1 ? [...openSea(), 1] : undefined);
-    if (cells.length) p.draw('plates', d, canopy || alpha < 1);
+    const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
+    if (cells.length) p.draw('plates', d, alpha < 1);
     p.end();
   }
-
-  /** Mix two transparent canopy versions before laying them over the landscape. */
-  fade(gpu: Gpu, colour: Texture, snow: Texture, kept: Composition, next: Composition, sc: Screen, share: number, oldSeason: Draw['binds'], newSeason: Draw['binds']): void {
-    const w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr);
-    if (this.fadeTexture && (this.fadeTexture.w !== w || this.fadeTexture.h !== h)) this.endFade(gpu);
-    const previous = this.fadeTexture ??= gpu.texture('plate fade', w, h, 'rgba8unorm', 1, 1, true);
-    gpu.pass(previous, [0, 0, 0, 0]).end();
-    this.screen(gpu, colour, colour, snow, kept, sc, 1, previous, oldSeason, true);
-    this.screen(gpu, colour, colour, snow, next, sc, 1, null, newSeason, true, previous, share);
-  }
-
-  /** Release the temporary version after its fade. */
-  endFade(gpu: Gpu): void { if (this.fadeTexture) gpu.drop(this.fadeTexture); this.fadeTexture = null; }
 
   /** The texture of `w` x `h` texels that program `name` draws once, once it is made (until then it is empty, and so is the programs' first frame). */
   private bake(gpu: Gpu, name: string, w: number, h: number, binds: Draw['binds']): Texture {
@@ -116,7 +110,6 @@ export class PlateCompose {
   drop(gpu: Gpu): void {
     for (const c of [this.colourCells, this.depthCells]) if (c) gpu.drop(c.texture);
     if (this.depth) gpu.drop(this.depth);
-    this.endFade(gpu);
     if (this.lattice) gpu.drop(this.lattice.texture);
     for (const b of this.baked.values()) gpu.drop(b.texture);
     this.baked.clear();
