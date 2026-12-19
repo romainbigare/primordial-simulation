@@ -7,7 +7,7 @@ import { openSea } from './field-window';
 import { areaOf, cellRect, choose, cover } from './plate-choice';
 import type { Screen } from './plate-choice';
 import { type Field, contributingSlots, drawCells, fieldReads, levelAt } from './plate-focus';
-import type { Composition, Surface } from './plate-compose';
+import type { Composition, Current, Surface } from './plate-compose';
 import { detailReady, groundDetail } from './detail';
 import type { Grid, PlateAt } from './plate-grid';
 import type { MapState } from './map-state';
@@ -56,6 +56,14 @@ export function surfaceOf(st: MapState, gpu: HeldGpu, version: { land: number; l
     ? { ...st.land.surface(gpu, version.land), detail: groundDetail(gpu) } : null;
 }
 
+/** Read the current field directly on the screen. The flow is stored on the same
+ * links as the colour, so neither scrolling nor a fade can leave a plate one tick behind. */
+export function currentOf(st: MapState): Current | null {
+  const arrays = st.arrays, data = arrays?.current;
+  if (!arrays || !data || st.look.mode !== 'earth') return null;
+  return { ...data, time: between.now().realS, step: 1 / st.beat.pace.fpsAt(st.cellM / st.cam.s), layer: slot => arrays.water(slot) };
+}
+
 /** Compose the screen `sc` from the plates of the version shown, over the open sea; while the version pending fades in, then the plates it names (those drawn aside and the kept it does not draw again) over them by the share the fade has
  * come to, at the same levels (one field: the pending version holds the places the field reads), so each pixel is the blend of exactly the two versions. The live layer draws over this picture as the camera stands now. When it needs tree depth,
  * it reads the version with the larger share. Nothing is composed before the first version is whole. */
@@ -71,8 +79,9 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, p
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
   const next = incoming ? shownOf(st, g, incoming) : null;
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null);
-  compose.screen(gpu, arrays.colour, arrays.lightSource(), arrays.snow, arrays.canopy, { ...kept, cells: arrays.litCells(kept.cells) }, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown));
-  if (next) compose.screen(gpu, arrays.colour, arrays.lightSource(), arrays.snow, arrays.canopy, { ...next, cells: arrays.litCells(next.cells) }, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!));
+  const current = currentOf(st);
+  compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown));
+  if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!));
   const seen = next && share >= versions.half() ? next : kept;
   const trees = needsTrees ? compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc) : null;
   spend(BOOK.drawCalls, gpu.draws - draws);
@@ -81,7 +90,7 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, p
   st.live.drawPrepared(gpu, trees);
   spend('live draws', gpu.draws - beforeLive);
   spend('map screen pixels', Math.round(sc.w * sc.dpr) * Math.round(sc.h * sc.dpr));
-  // Record contributing slots once. The next water deadline can run without rebuilding the view and its chains.
+  // Record contributing slots once. Dry views need no animation tick.
   const visible = st.beat.visible, delivery = st.land?.tiles.delivery;
   visible.clear();
   for (const view of [kept, next]) if (view) {
@@ -91,7 +100,7 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, p
       if (area <= 0) continue;
       for (const slot of contributingSlots(c)) {
         if (delivery?.reporting) delivery.displayed(store.slot(slot)!);
-        if (arrays.water(slot) !== null) visible.set(slot, (visible.get(slot) ?? 0) + area);
+        if (arrays.water(slot) !== null) visible.add(slot);
       }
     }
   }

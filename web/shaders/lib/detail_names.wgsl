@@ -26,3 +26,15 @@ fn carpet_m(c: i32) -> f32 { return CARPET_M[c]; }
 
 // A mip level past the last of any layer's side (512 texels at most): the sampler reads the last, of one texel.
 const DETAIL_TOP = 16.0;
+
+// The fire's strip (web/textures/fire.jpg, after the carpets): its first layer four sprites a quarter each, their
+// density alone (two flame tongues, two puffs of smoke), which the page no longer draws (the flames are made from noise,
+// flame.wgsl), its second a photograph of burnt ground (burn.wgsl).
+const FIRE_FROM = CARPETS_FROM + CARPETS;
+// The water's strip (web/textures/water.png, after the fire's): numbers, not colours. Its first layer a surface of
+// small waves, its slope east and south (0.5 flat, `WAVE_RANGE` either way) and the light it focuses on a bed
+// (`CAUSTIC_RANGE` times, 1 on the mean); its second sea foam's lace, two of them each even over 0..1, and the foam's
+// light over its mean, halved (river_water.wgsl).
+const WATER_FROM = FIRE_FROM + 2;
+const WAVE_RANGE = 3.0; const CAUSTIC_RANGE = 3.0;
+const WAVE_PEAK = 5.0;

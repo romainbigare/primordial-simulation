@@ -39,9 +39,9 @@ test('the plates and their trees are drawn on the screen, in a fade, and into a 
   const link = { slot: 0, k: 0, at: { x: 0, y: 0, depth: 0 } }, cell = { at: link.at, copy: 0, lx: 1, ly: 1, top: 0, zoom: 0, high: 0, chain: Array(6).fill(link) };
   const view = { cells: [cell], field: { n: 0, cells: [cell], lattice: { cols: 6, rows: 6, n: 0, levels: new Float32Array(36), stamp: 1 } } };
   const sc = { cam: { s: 1, ox: 0, oy: 0 }, w: 8, h: 8, dpr: 1, copies: [0] };
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 1, null);
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 0.5, null);
-  compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
+  compose.screen(gpu, tex('rgba8unorm', 4), null, tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 1, null);
+  compose.screen(gpu, tex('rgba8unorm', 4), null, tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 0.5, null);
+  compose.screen(gpu, tex('rgba8unorm', 4), null, tex('rg8unorm', 4), tex('rgba8unorm', 4), view, sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
   compose.trees(gpu, tex('rgba8unorm', 4), view, sc);
 });
 
@@ -52,12 +52,12 @@ test('a stationary screen reuses its cell upload and updates on a pan', () => {
   const view = { cells: [cell], field: { lattice: { cols: 6, rows: 6, n: 0, levels: new Float32Array(36), stamp: 1 } } };
   const sc = { cam: { s: 10, ox: 0, oy: 0 }, w: 8, h: 8, dpr: 2, copies: [0] };
   const colour = tex('rgba8unorm', 4);
-  let uploads = 0, bindings;
-  gpu.write = t => { if (t.label === 'plate cells') uploads++; };
+  let uploads = 0, bindings, cells;
+  gpu.write = (t, data) => { if (t.label === 'plate cells') { uploads++; cells = data.slice(); } };
   gpu.pass = () => ({ draw(name, d) { if (name === 'plates') bindings = d.binds; }, end() {} });
   const canopy = tex('rgba8unorm', 4);
   const surface = { rock: tex('rgba16float', 4), sea: 5, detail: tex('rgba8unorm', 20) };
-  const draw = (inputs = null) => compose.screen(gpu, colour, colour, tex('rg8unorm', 4), canopy, view, sc, 1, null, {}, inputs);
+  const draw = (inputs = null, current = null) => compose.screen(gpu, colour, current, tex('rg8unorm', 4), canopy, view, sc, 1, null, {}, inputs);
   draw(surface);
   assert.equal(bindings[BIND.plateCanopy], canopy);
   assert.deepEqual([...new Float32Array(bindings[BIND.surfaceInfo])], [100, 5, 32, 16]);
@@ -74,6 +74,24 @@ test('a stationary screen reuses its cell upload and updates on a pan', () => {
   link.slot++;
   draw();
   assert.equal(uploads, 3);
+  assert.deepEqual([...cells.slice(24, 30)], Array(6).fill(-1));
+
+  // Only a change of water residency needs new cell data. A new time on
+  // the same screen updates a uniform, even when all six levels show water.
+  const current = { a: tex('rgba8unorm', 4), b: tex('rg8unorm', 4), time: 2, step: 1 / 60, layer: slot => slot + 1 };
+  draw(surface, current);
+  assert.equal(bindings[BIND.motionA], current.a);
+  assert.equal(bindings[BIND.motionB], current.b);
+  assert.deepEqual([...cells.slice(24, 30)], Array(6).fill(2));
+  assert.equal(uploads, 4);
+  current.time += current.step;
+  draw(surface, current);
+  assert.deepEqual([...new Float32Array(bindings[BIND.currentTime])], [Math.fround(current.time), Math.fround(current.step), 2000, 0]);
+  assert.equal(uploads, 4);
+  draw(surface);
+  assert.equal(uploads, 5);
+  assert.equal(bindings[BIND.motionA], colour);
+  assert.deepEqual([...cells.slice(24, 30)], Array(6).fill(-1));
 });
 
 test('the cover draws into its own colour and depth targets', () => {
@@ -89,12 +107,12 @@ test('water plate textures are allocated only when used', () => {
   const arrays = new PlateArrays(gpu);
   assert.deepEqual(made.map(t => t.label), ['plates', 'plate canopy', 'plate snow', 'plate trees']);
   arrays.release(0);
-  assert.equal(arrays.lightSource(), arrays.colour);
+  assert.equal(arrays.current, null);
   assert.equal(made.length, 4);
   assert.equal(arrays.motionA, arrays.motionA);
   assert.equal(arrays.motionB, arrays.motionB);
-  assert.equal(arrays.litColour, arrays.lightSource());
-  assert.deepEqual(made.map(t => t.label), ['plates', 'plate canopy', 'plate snow', 'plate trees', 'plate water', 'plate water', 'plate light']);
+  assert.deepEqual(arrays.current, { a: arrays.motionA, b: arrays.motionB });
+  assert.deepEqual(made.map(t => t.label), ['plates', 'plate canopy', 'plate snow', 'plate trees', 'plate water', 'plate ripples']);
   arrays.drop(gpu);
   assert.equal(dropped.length, made.length);
 });

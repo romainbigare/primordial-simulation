@@ -4,7 +4,6 @@ import { BOOK, timed } from './cost';
 import type { Moment } from './between';
 import { frameOf, openSea } from './field-window';
 import type { Camera } from './gesture';
-import type { PlateMotion } from './beat';
 import type { MapState } from './map-state';
 import type { Page, Reads } from './ground-types';
 import { groundProgram } from './ground-parts';
@@ -14,9 +13,8 @@ import { BIND } from './layout';
 import type { CoverRecord } from './textures';
 
 /** Where a draw of the map goes (`drawMap`): the target (a texture, or a layer of an array), what it is first filled with, the part of it drawn (x, y, w, h px),
- * the two targets beside it that the live map writes its moving water to (lib/motion.wgsl; a picture with no moving water discards both outputs), and the places of the copies of
- * the map it draws (beat.ts `PlateMotion.copies`). */
-export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data: (Target | null)[]; copies?: PlateMotion['copies'] }
+ * the two targets beside it that the live map writes its moving water to (lib/motion.wgsl; a picture with no moving water discards both outputs). */
+export interface MapInto { into: Target; clear?: number[]; clip?: number[]; data: (Target | null)[] }
 
 /** How a draw reads the map: the camera (css px a square, the map's corner), the page of ground tiles the live map's ground is read from
  * (`GroundTiles.pageFor`; null where the map has no ground) and what the draw reads of the ground for the parts of its program (`Reads`), the moment of the
@@ -55,7 +53,6 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       q.draw(groundProgram(gpu, needs), { rect, least: seen, binds }, false);
       q.end();
       p = gpu.pass(into, undefined, part);
-      if (target.copies && !target.copies.some(o => o.rect.join() === rect.join())) target.copies.push({ rect, frame: frames[c] });
     });
   } else if (reading.fields) { const squares = st.squaresOf(reading.fields)!; xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: squares.binds(gpu, look) }, false)); }
   return p;

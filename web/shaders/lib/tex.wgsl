@@ -17,7 +17,7 @@ fn photo(t: i32, uv: vec2f, gx: vec2f, gy: vec2f) -> vec3f {
 // strong, each shown as far as its waves (a tile over `WAVE_PEAK`) take a few pixels (draw.wgsl `shows_at`): their
 // slope east and south in units of the waves' spread (each axis of spread 1 where both show), and the light they focus
 // on a bed (1 on the mean; the finer scale's). Where the detail is not loaded, a flat surface.
-const WAVE_M = vec2f(8.0, 2.5); const WAVE_TURN = 0.6; const WAVE_FINE = 0.7; const WAVE_PEAK = 5.0;
+const WAVE_M = vec2f(8.0, 2.5); const WAVE_TURN = 0.6; const WAVE_FINE = 0.7;
 // The two scales' share of the slope swaps by up to `WAVE_PATCH` either way over patches `WAVE_PATCH_M` across (`mottle`,
 // noise -1..1 of stream `WAVE_PATCH_K`, `wave_patch`), so no repeat of a tile shows over a wide water.
 const WAVE_PATCH = 0.6; const WAVE_PATCH_M = 23.0; const WAVE_PATCH_K = 218;
@@ -76,16 +76,6 @@ fn photo_light(t: i32, uv: vec2f, g: f32) -> f32 {
 // season.wgsl), tall wet grass and reeds; and the petals of a meadow's
 // flowers alone, grey on black (their lightness: the world gives their colour); short turf and tussocks with bare
 // ground between them, green and dry.
-// The fire's strip (web/textures/fire.jpg, after the carpets): its first layer four sprites a quarter each, their
-// density alone (two flame tongues, two puffs of smoke), which the page no longer draws (the flames are made from noise,
-// flame.wgsl), its second a photograph of burnt ground (burn.wgsl).
-const FIRE_FROM = CARPETS_FROM + CARPETS;
-// The water's strip (web/textures/water.png, after the fire's): numbers, not colours. Its first layer a surface of
-// small waves, its slope east and south (0.5 flat, `WAVE_RANGE` either way) and the light it focuses on a bed
-// (`CAUSTIC_RANGE` times, 1 on the mean); its second sea foam's lace, two of them each even over 0..1, and the foam's
-// light over its mean, halved (river_water.wgsl).
-const WATER_FROM = FIRE_FROM + 2;
-const WAVE_RANGE = 3.0; const CAUSTIC_RANGE = 3.0;
 // The snags' strip (web/textures/snags.png, after the water's): `SNAG_LAYERS` layers of sprites with their cover, a
 // charred trunk a whole layer, a charred stump a quarter of one (snag_sprites.wgsl, snag.wgsl).
 const SNAGS_FROM = WATER_FROM + 2;

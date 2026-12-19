@@ -17,9 +17,9 @@ export const BOOK = {
   /** GL draw calls sent by the composed frames. */
   drawCalls: 'draw calls',
   /** Jobs sent, by kind (one GL submission and its fence each). */
-  jobs: { plate: 'job plate', ground: 'job ground', detail: 'job detail', readback: 'job readback', beat: 'job beat', animals: 'job animals' },
+  jobs: { plate: 'job plate', ground: 'job ground', detail: 'job detail', readback: 'job readback', animals: 'job animals' },
   /** ms of the page's thread spent making and sending a job, by kind (a card that makes the thread wait for its work shows it here, not in the fence's time). */
-  sendMs: { plate: 'send ms plate', ground: 'send ms ground', detail: 'send ms detail', readback: 'send ms readback', beat: 'send ms beat', animals: 'send ms animals' },
+  sendMs: { plate: 'send ms plate', ground: 'send ms ground', detail: 'send ms detail', readback: 'send ms readback', animals: 'send ms animals' },
   /** ms of the page's thread in the parts of drawing a plate (plate-draw.ts): beginning it (once a plate), deciding its marks (once a job of cells), finding the ground page it reads, drawing the ground's rows and the cover's (once a slice). */
   plateParts: { begin: 'plate begin ms', decide: 'plate decide ms', page: 'plate page ms', ground: 'plate ground ms', cover: 'plate cover ms' },
   /** ms of the page's thread in the parts that make a draw of the live map's bindings (land.ts `lawBinds`, map-drawing.ts `drawMap`): each texture it makes or writes where one is new. */
@@ -30,8 +30,6 @@ export const BOOK = {
   month: { frame: 'world frames', steps: 'month steps ms', land: 'month land ms', tiles: 'month tiles ms', cover: 'month cover ms', creatures: 'month creatures ms', herds: 'month herds ms', treks: 'month treks ms', coverWrite: 'month cover write ms', flowsBuild: 'month flows build ms', floodBuild: 'month flood build ms' },
   /** ms of the page's thread in the parts of a month's steps: the land's table rows, its table laid over the frame before, the cover's kinds, the copy of the laid table, its laying, its 16-bit floats. */
   stepParts: { table: 'step table ms', both: 'step table both ms', make: 'step cover make ms', copy: 'step cover copy ms', lay: 'step cover lay ms', half: 'step cover half ms', takers: 'step takers ms' },
-  /** ms of the page's thread in the parts of lighting a plate's water (beat.ts `light`): the bindings' making (the wind's texture), the still draws into the lit array. */
-  beatParts: { binds: 'beat binds ms', still: 'beat still ms' },
   /** ms of the page's thread in the map's draw of a frame whole, and in the sends of the frame to the card (`HeldGpu.submit`: where a card that is busy makes the thread wait), and the sends the card had not finished when a frame was sent (a count a frame), then the ms of the parts of a frame that are not drawing: the look at the fences (`HeldGpu.tick`), the plan, and the commit of a version. */
   frame: { support: 'frame support ms', monthStep: 'frame month step ms', resize: 'frame resize ms', overlay: 'frame overlay ms', draw: 'map draw ms', submit: 'gpu submit ms', flight: 'frames in flight', behind: 'card behind ms', fence: 'fence age ms', look: 'frame look ms', plan: 'frame plan ms', commit: 'frame commit ms' },
   /** The generations of what a month publishes that were made (counts; bytes of their textures; the cover's kinds, K, summed over the generations: divide by the count): `Generations`. */
@@ -40,8 +38,8 @@ export const BOOK = {
   instances: { plates: 'plates instances', members: 'members instances', signs: 'signs instances' } as Record<string, string>,
   /** What a ground job writes for the first time (counts): a tile, a layer of the atlases not written since they were made, a depth of tile not written before. */
   groundFirst: { tile: 'ground first tile', layer: 'ground first layer', depth: 'ground first depth' },
-  /** The work the jobs held, by kind of job that has a size (pixels of plates, with the pixels their marks' decided cells cost, and of the beat, bytes of ground, detail and animals), and the cells of marks decided, a count inside the plate jobs. */
-  units: { plate: 'units plate', decide: 'units decide', ground: 'units ground', detail: 'units detail', beat: 'units beat', animals: 'units animals', month: 'month squares' },
+  /** The work the jobs held, by kind of job that has a size (pixels of plates, with the pixels their marks' decided cells cost, bytes of ground, detail and animals), and the cells of marks decided, a count inside the plate jobs. */
+  units: { plate: 'units plate', decide: 'units decide', ground: 'units ground', detail: 'units detail', animals: 'units animals', month: 'month squares' },
   /** Jobs that landed on the next frame, the one after, the third, later (the GPU time a card can give). */
   landed: ['landed 1', 'landed 2', 'landed 3', 'landed more'],
   /** Pixels of plates drawn (a count; the log says megapixels a second). */

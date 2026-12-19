@@ -1,5 +1,5 @@
 // Support work that can run is ordered by its effect on the view. Waiting work eventually takes a turn.
-export type JobKind = 'plate' | 'beat' | 'ground' | 'detail' | 'animals' | 'readback';
+export type JobKind = 'plate' | 'ground' | 'detail' | 'animals' | 'readback';
 export interface Candidate { kind: JobKind; priority: number }
 
 /** Support admissions a candidate can wait before it outranks fresh candidates. */

@@ -62,7 +62,7 @@ class BenchPlates implements BenchLive {
   private async read(gpu: Gpu, plates: Plates, sc: Screen, withTrees: boolean): Promise<[Uint8Array, Uint8Array]> {
     const w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr), cells = cellsFor(sc, plates.slots);
     if (this.shot?.w !== w || this.shot?.h !== h) this.shot = gpu.texture('plates shot', w, h, 'rgba8unorm', 1, 1, true);
-    this.compose.screen(gpu, plates.colour, plates.colour, plates.snow, plates.canopy, cells, sc, 1, this.shot, this.season.binds(gpu, null, 0, false));
+    this.compose.screen(gpu, plates.colour, null, plates.snow, plates.canopy, cells, sc, 1, this.shot, this.season.binds(gpu, null, 0, false));
     const trees = withTrees ? this.compose.trees(gpu, plates.depth, cells, sc) : null;
     gpu.submit();
     return [await gpu.read(this.shot), trees ? await gpu.read(trees) : new Uint8Array(0)];

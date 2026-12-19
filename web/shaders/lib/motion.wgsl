@@ -1,30 +1,13 @@
-// The motion of water seen from above. A body of standing liquid and a channel's running water each have a surface
-// that changes with the page's real time (between.wgsl): the map draws it at the time it is drawn at, and writes what
-// the surface needs to move (the share of the pixel that is moving water and a few numbers, as bytes, `Motion`) into
-// two targets. The light pass (still.wgsl) reads them and moves the surface under the separate canopy
-// at every beat, without drawing the map again. The original reflection is held in b.yzw for channels and reconstructed
-// from the wind and the wave parameters for standing liquid.
-
-const TAU = 6.2831853;
-
-// What a layer's water tells (`motion_out`): `a` holds the share of the pixel that is moving water, 0..`WEIGHT_MOST` as
-// 0..1, the kind of motion (running water includes white coverage) and two numbers; `b` four more. Nothing: zeros.
-const MOTION_STANDING = 0.5; const MOTION_RUNNING = 192.0 / 255.0; const WEIGHT_MOST = 2.0;
-struct Motion { a: vec4f, b: vec4f }
-var<private> motion_out: Motion = Motion(vec4f(0.0), vec4f(0.0));
-// What the pixel as a whole tells the light pass, in the form the two targets keep it (`motion_told`).
-var<private> motion_final: Motion = Motion(vec4f(0.0), vec4f(0.0));
-// A number 0..1 as the byte it is kept in.
-fn quant(x: f32) -> f32 { return round(clamp(x, 0.0, 1.0) * 255.0) / 255.0; }
-
-// Combine the layers' share with the chosen surface. The canopy casts its shadows during composition.
-fn motion_told(m: Motion, share: f32) -> Motion {
-  return Motion(vec4f(share, m.a.yzw), m.b);
-}
-
-struct Told { w: f32, kind: f32, code: vec3f, rest: vec3f }
-fn motion_read(a: vec4f, b: vec4f) -> Told {
-  return Told(a.x * WEIGHT_MOST, a.y, vec3f(a.zw, b.x), b.yzw);
+// Store the current premultiplied by visible water. Bilinear filtering, the shore and
+// level blends can all mix these six bytes linearly, including across north and at bends.
+// A: coverage, velocity east and south (signed m/s biased into 0..1), open water.
+// B: roughness, white water. The screen samples the waves once after blending.
+struct Motion { a: vec4f, b: vec2f }
+var<private> motion_out: Motion;
+var<private> motion_final: Motion;
+fn motion_of(share: f32, velocity: vec2f, rough: f32, white: f32, open: f32) -> Motion {
+  let w = saturate(share);
+  return Motion(w * vec4f(1.0, velocity * (0.5 / CURRENT_RANGE) + 0.5, open), w * saturate(vec2f(rough, white)));
 }
 
 // The wind over the water at the point `at` (m from the map's corner), m/s east and south: land.wgsl reads the world's
@@ -48,37 +31,3 @@ fn wind_way(wind: vec2f) -> vec2f {
   let speed = length(wind);
   return select(WIND_WAY, wind / max(speed, 1e-6), speed > WIND_CALM_M_S);
 }
-
-// ---- Standing liquid: the style's waves, travelling.
-// Its surface is the style's own (water.wgsl `ripples_drift`, `gusts`, `swell`): its ripples, the wind's gusts and the
-// sea's swell, as the style draws them still, each drifting along the wind of the place. What the light pass needs of it
-// is below, each number as its byte.
-// How much of the style's ripples it keeps (snow and mud calm it: 1 is not calmed), how much of the gusts' sheen (mud),
-// how much of the swell's (the sea, as far from the shore as its shelf), the mean square slope of the waves too small to
-// show, and its depth, m.
-struct Standing { ripples: f32, gust: f32, swell: f32, hidden: f32, depth: f32 }
-const DEPTH_MOST_M = 64.0;
-// What of it the bytes keep: the first three in `a`, the others in `b`.
-struct StandingCode { a: vec3f, b: vec2f }
-fn standing_coded(m: Standing) -> StandingCode {
-  return StandingCode(vec3f(quant(m.ripples), quant(m.gust), quant(m.swell)), vec2f(quant(sqrt(m.hidden / SEA_MSS)), quant(sqrt(m.depth / DEPTH_MOST_M))));
-}
-fn standing_of(a: vec3f, b: vec2f) -> Standing {
-  return Standing(a.x, a.y, a.z, b.x * b.x * SEA_MSS, b.y * b.y * DEPTH_MOST_M);
-}
-
-// What the surface adds to the light: its slope east and south, the mean square slope of the waves too small to show,
-// and the share of the sky's light it sends back more.
-struct Seas { g: vec2f, hidden: f32, sheen: f32 }
-
-// The surface of standing liquid `m` at the point `at` of the draw (`pix_origin`, `pix_local`), seen at `e` m a pixel, at
-// real time `t` s, over wind `wind` (m/s, east and south).
-fn standing_waves(m: Standing, wind: vec2f, at: vec2f, e: f32, t: f32) -> Seas {
-  let way = wind_way(wind);
-  let rough = gusts(e, t, way);
-  let steep = max(1.0 + GUST_RIPPLE * rough, 0.0);
-  return Seas(m.ripples * steep * ripples_drift(e, t, way, m.depth), m.hidden, GUST_SHEEN * rough * m.gust + SWELL_SHEEN * m.swell * swell(at, e, t));
-}
-// The light the surface `s` adds (linear, the map's view): what `surface_seen` mirrors of the sky and the sun, and the
-// sky's light more where it sends back more.
-fn standing_light(s: Seas) -> vec3f { return surface_seen(s.g, MAP_VIEW, s.hidden) + s.sheen * SKY; }

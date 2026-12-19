@@ -9,9 +9,9 @@ const key = a => P.keyOf(a.depth, a.x, a.y);
 const MPP = [0.02, 0.05, 0.1, 0.3, 0.5, 1, 2, 3, 4, 5, 8, 12.2, 20, 60];
 const PLACES = [[16.1, 15.9], [12.83, 7.41], [25.66, 19.12], [5.2, 26.7], [21.77, 12.9]];
 
-test('the slots and the layers they bring (colour and canopy with the lit layers, trees with the blank, the snow array, two water arrays, the lit array) are within the layers given', () => {
+test('the slots and the layers they bring (colour and canopy, trees with the blank, the snow array, two water arrays) are within the layers given', () => {
   for (const layers of [400, P.LAYERS_TOUCH, P.LAYERS_POINTER]) {
-    const slots = P.slotsFor(layers), used = n => (2 * n + P.WATER_LAYERS) + (n + 1) + 0.5 * n + 2 * P.WATER_LAYERS;
+    const slots = P.slotsFor(layers), used = n => 2 * n + (n + 1) + 0.5 * n + 1.5 * P.WATER_LAYERS;
     assert.ok(used(slots) <= layers && used(slots + 1) > layers, `${layers} layers`);
   }
 });

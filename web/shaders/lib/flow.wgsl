@@ -1,5 +1,5 @@
 // The signs of the flow on a channel's water (river_spots.wgsl `river_spots`): how broken its surface is, its white water, and
-// how fast it runs (its surface's waves and foam slide down it, running.wgsl `running_light`). Water breaks where
+// how fast it runs (its surface's waves and foam slide down it, running.wgsl `current_light`). Water breaks where
 // the bed's stones stand up into it: by the size of the stones against the water's depth there (`STEP_ROUGH`), so a deep
 // pool lies smooth and a shallow riffle breaks. A pool's water, below a step or against a bend's outer bank, lies smooth, `POOL_ROUGH` as
 // broken as a riffle's, and the water calms towards its banks, by `EDGE_CALM` at its edge.

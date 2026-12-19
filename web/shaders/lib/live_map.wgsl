@@ -15,10 +15,6 @@ fn live_map(v: Varying) -> Mapped {
   // Detail is chosen by the screen's pixel, so a picture drawn at fewer pixels is the same picture.
   let spots = land_spots(at, earth.frame.w);
   var c = Shaded(vec3f(0.0), 1.0, BARE);
-  // What moves in the pixel (motion.wgsl): its share and the numbers of the layer that is most of it.
-  var moving = Motion(vec4f(0.0), vec4f(0.0));
-  var most = 0.0;
-  var share_moving = 0.0;
   for (var k = LAYER_GROUND; k < rolled(LAYERS); k++) {
     var p = spots.dry;
     var share = 1.0;
@@ -32,13 +28,12 @@ fn live_map(v: Varying) -> Mapped {
     if (share <= 0.0 || (k != LAYER_RIVER && spots.share >= 1.0)) { continue; }
     let g = ground_for(p, k == LAYER_RIVER);
     var o: Shaded;
-    motion_out = Motion(vec4f(0.0), vec4f(0.0));
+    motion_out = Motion();
     if (k == LAYER_RIVER) { o = river_colour(p, g, spots.flow, spots.water, spots.down, spots.shaped); } else { o = colour_on(p, g); }
     c = Shaded(mix(c.rgb, o.rgb, share), mix(c.m, o.m, share), select(c.kind, o.kind, share > 0.5));
-    share_moving = mix(share_moving, motion_out.a.x, share);
-    if (motion_out.a.x * share >= most && motion_out.a.x > 0.0) { most = motion_out.a.x * share; moving = motion_out; }
+    motion_final.a = mix(motion_final.a, motion_out.a, share);
+    motion_final.b = mix(motion_final.b, motion_out.b, share);
   }
-  motion_final = motion_told(moving, share_moving);
   var shown = 0.0;
   if (earth.view.x == 1.0) { shown = layer_at(at, spots.dry); }
   var rgb = in_view_of(c, shown);

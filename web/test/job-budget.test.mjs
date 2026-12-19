@@ -23,9 +23,8 @@ test('a job holds what its target time allows at the estimated cost: 100 ms a me
 
 test('a job is never smaller than its work\'s floor', () => {
   const b = steady();
-  for (let k = 0; k < 20; k++) for (const work of ['plate', 'beat', 'animals']) run(b, work, 1, 400);
+  for (let k = 0; k < 20; k++) for (const work of ['plate', 'animals']) run(b, work, 1, 400);
   assert.equal(b.units('plate', 1), 8 * P.PLATE_SIDE);
-  assert.equal(b.units('beat', 1), P.PLATE_SIDE ** 2);
   assert.equal(b.units('animals', 1), 65536);
 });
 
@@ -79,13 +78,6 @@ test('the targets of the page thread are the budget\'s: ten ms at rest, four at 
   assert.equal(b.units('plate', 0.5), 7e4, 'a job holds what its target allows');
 });
 
-test('water jobs prefer visible area and give old plates a turn within budget', () => {
-  const lit = new Map([[1, 900], [2, 100], [3, 800], [4, 200]]), area = new Map([[1, 100], [2, 1], [3, 50], [4, 2]]);
-  const pick = limit => P.waterWithin([1, 2, 3, 4], s => lit.get(s), s => area.get(s), 1000, 500, 100, limit);
-  assert.deepEqual(pick(250), [2, 4]);
-  assert.deepEqual(pick(1e9), [2, 4, 1, 3]);
-  assert.deepEqual(pick(10), [2]);
-});
 
 test('a late first poll still reduces work, idle gaps do not count as missed deadlines', () => {
   const b = steady(), s = b.sent('plate', 100000, 0);

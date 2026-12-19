@@ -163,9 +163,9 @@ export function frameCheck(map, K) {
     gl.disable(gl.SCISSOR_TEST);
     halve(gl, r.frame, null, W, H, true);
     let side = 0, rects = [];
-    const viewOf = (slotOf, trust) => { const w = plateView(grid, sc, slotOf, last.w / sc.w); side = w.side; if (trust) rects = w.rects; return { cells: st.arrays.litCells(w.cells), field: w.field }; }, kept = p => st.store.best(p);
-    r.compose.screen(g, st.arrays.colour, st.arrays.lightSource(), st.arrays.snow, st.arrays.canopy, viewOf(kept, true), sc, 1, r.whole, seasonOf(shown));
-    if (v.fading()) r.compose.screen(g, st.arrays.colour, st.arrays.lightSource(), st.arrays.snow, st.arrays.canopy, viewOf(p => freshSlot(st, grid, p), false), sc, v.faded(performance.now()), r.whole, seasonOf(v.pending));
+    const viewOf = (slotOf, trust) => { const w = plateView(grid, sc, slotOf, last.w / sc.w); side = w.side; if (trust) rects = w.rects; return { cells: w.cells, field: w.field }; }, kept = p => st.store.best(p);
+    r.compose.screen(g, st.arrays.colour, null, st.arrays.snow, st.arrays.canopy, viewOf(kept, true), sc, 1, r.whole, seasonOf(shown));
+    if (v.fading()) r.compose.screen(g, st.arrays.colour, null, st.arrays.snow, st.arrays.canopy, viewOf(p => freshSlot(st, grid, p), false), sc, v.faded(performance.now()), r.whole, seasonOf(v.pending));
     halve(gl, r.view, r.whole.inner.fb, W, H, false);
     busy = true;
     const at = performance.now(), c = st.composed, plate = side * sc.cam.s, limit = K.PLATE_SHARE * Math.min(plate * plate / (sc.w * sc.h), 1);
@@ -195,13 +195,13 @@ export function frameCheck(map, K) {
     if (sc.wrap || !field) return;
     const gl = g.back.gl, W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, r = rigFor(g, W, H), last = r.plates[r.plates.length - 1], c = st.composed;
     gl.disable(gl.SCISSOR_TEST);
-    // (the plates as drawn, not as the beat lights their water: that moves on purpose, `litCells`)
+    // (the stored terrain without the moving surface)
     const c0 = popped.last, same = c0 && c0.cam === (sc.cam.s + ',' + sc.cam.ox + ',' + sc.cam.oy + ',' + sc.w + ',' + sc.h) && c > c0.composed;
     const at = performance.now(), frames = same ? c - c0.composed : 0, allowed = same ? (frames * Math.min((at - c0.at) / frames, STEP_CAP_MS)) / FOCUS_MS + K.HALF_STEP : 0;
     const shift = (own, k) => ({ ...own, field: { ...own.field, lattice: { ...own.field.lattice, levels: own.field.lattice.levels.map(x => x + k), stamp: -(2 * c + (k > 0 ? 1 : 2)) } } });
     const draw = (into, k) => {
-      r.compose.screen(g, st.arrays.colour, st.arrays.lightSource(), st.arrays.snow, st.arrays.canopy, k ? shift(shownOf(st, grid, p => st.store.best(p)), k) : shownOf(st, grid, p => st.store.best(p)), sc, 1, into, seasonOf(v.shown));
-      if (v.fading()) r.compose.screen(g, st.arrays.colour, st.arrays.lightSource(), st.arrays.snow, st.arrays.canopy, k ? shift(shownOf(st, grid, p => freshSlot(st, grid, p)), k) : shownOf(st, grid, p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), into, seasonOf(v.pending));
+      r.compose.screen(g, st.arrays.colour, null, st.arrays.snow, st.arrays.canopy, k ? shift(shownOf(st, grid, p => st.store.best(p)), k) : shownOf(st, grid, p => st.store.best(p)), sc, 1, into, seasonOf(v.shown));
+      if (v.fading()) r.compose.screen(g, st.arrays.colour, null, st.arrays.snow, st.arrays.canopy, k ? shift(shownOf(st, grid, p => freshSlot(st, grid, p)), k) : shownOf(st, grid, p => freshSlot(st, grid, p)), sc, v.faded(performance.now()), into, seasonOf(v.pending));
     };
     draw(r.platesWhole, 0);
     halve(gl, r.plates, r.platesWhole.inner.fb, W, H, false);
@@ -210,7 +210,7 @@ export function frameCheck(map, K) {
     const cam = [sc.cam.s, sc.cam.ox, sc.cam.oy, sc.w, sc.h].join(), moving = st.sharp.moving(), levels = field.lattice.levels.slice(), dims = field.lattice.cols + 'x' + field.lattice.rows;
     const reads = Promise.all([last, ...(same ? r.shifted.map(x => x.chain[x.chain.length - 1]) : [])].map(l => g.read(l.tex)));
     const cols = field.lattice.cols, span = x => { let lo = Infinity, hi = -Infinity; for (let j = 0; j <= 4; j++) for (let i = 0; i <= 4; i++) { const v = Math.min(levels[(x.ly + j) * cols + x.lx + i], x.zoom); lo = Math.min(lo, v); hi = Math.max(hi, v); } return `${lo.toFixed(2)}..${hi.toFixed(2)}`; };
-    const whole = Array.from({ length: st.store.size }, (_, i) => st.store.slot(i)).filter(x => x?.whole).map(x => `${x.at.depth},${x.at.x},${x.at.y}v${x.version}`), cells = shownOf(st, grid, p => st.store.best(p)).cells.map(x => [x.lx, x.ly, x.top, x.high, span(x), x.chain.map(l => (l.at ? `${l.at.depth},${l.at.x},${l.at.y}@${l.slot}` : '-')).join(' '), `${x.at.depth},${x.at.x},${x.at.y}`, x.chain.map(l => (l.slot >= 0 ? st.beat.litAtSlot(l.slot)?.toFixed(0) ?? '-' : '-')).join(' ')]), own = { cam, composed: c, at, levels, dims, whole, cells, data: reads.then(x => x[0]) };
+    const whole = Array.from({ length: st.store.size }, (_, i) => st.store.slot(i)).filter(x => x?.whole).map(x => `${x.at.depth},${x.at.x},${x.at.y}v${x.version}`), cells = shownOf(st, grid, p => st.store.best(p)).cells.map(x => [x.lx, x.ly, x.top, x.high, span(x), x.chain.map(l => (l.at ? `${l.at.depth},${l.at.x},${l.at.y}@${l.slot}` : '-')).join(' '), `${x.at.depth},${x.at.x},${x.at.y}`, x.chain.map(l => (l.slot >= 0 ? st.arrays.water(l.slot) ?? '-' : '-')).join(' ')]), own = { cam, composed: c, at, levels, dims, whole, cells, data: reads.then(x => x[0]) };
     popped.last = own;
     reads.then(([now, up, down]) => c0 && same ? c0.data.then(was => {
       let fell = c0.dims !== dims;
@@ -283,7 +283,7 @@ export function frameCheck(map, K) {
     const gl = g.back.gl, r = rigFor(g, gl.drawingBufferWidth, gl.drawingBufferHeight), depth = grid.meta.depths[0], link = { slot: 0, k: 0, at: { depth, x: 0, y: 0 } };
     const cell = { at: link.at, copy: 0, resident: { slot: 0, soft: 0, at: link.at }, lx: 0, ly: 0, top: depth, zoom: depth, high: depth, chain: Array(PLATE_CHAIN).fill(link) };
     const field = { n: depth, cells: [cell], lattice: { cols: 2 * FIELD_SUB, rows: 2 * FIELD_SUB, n: depth, levels: new Float32Array(4 * FIELD_SUB * FIELD_SUB).fill(depth), stamp: depth } };
-    for (const alpha of [1, 0.5]) r.compose.screen(g, st.arrays.colour, st.arrays.lightSource(), st.arrays.snow, st.arrays.canopy, { cells: st.arrays.litCells([cell]), field }, screenOf(st, grid), alpha, r.whole, seasonOf(null));
+    for (const alpha of [1, 0.5]) r.compose.screen(g, st.arrays.colour, null, st.arrays.snow, st.arrays.canopy, { cells: [cell], field }, screenOf(st, grid), alpha, r.whole, seasonOf(null));
     popped.last = null;
     g.submit();
     gl.finish();

@@ -1,5 +1,4 @@
-// The animations of the map that beat in real time while the world and the view stand still: the water's light (map-jobs.ts
-// `beatJob`) and the flames' frames. Each says how often it beats and when it is wanted; the map's one timer
+// The animations of the map that beat in real time while the world and the view stand still: the water's light (plates.wgsl) and the flames' frames. Each says how often it beats and when it is wanted; the map's one timer
 // (`betweenSoon`, with the layer's moves and the refresh that waits for the view to rest) asks when the soonest is due and runs
 // the ones whose step is over. Nothing beats where nothing is wanted.
 
@@ -37,4 +36,4 @@ export class Ticks {
 }
 
 /** An animation beats when at least this share of its step is over (the timer fires a little before the step is). */
-export const BEAT_EARLY = 0.9;
+const BEAT_EARLY = 0.9;

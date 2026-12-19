@@ -51,8 +51,8 @@ test('compose tree depth only for a prepared draw, from the version with the gre
     compose: new PlateCompose({ meta: {}, map: {} }),
     versions: { shown: { cover: 1 }, pending: { cover: 2 }, fading: () => share > 0, faded: () => share, half: () => 0.5 },
     store: { best: () => 1 },
-    beat: { visible: new Map() },
-    arrays: { water: slot => slot, lightSource: () => ({}), canopy: {}, colour: {}, snow: {}, trees: {}, litCells: x => x, treeCells: x => x, touch() {} },
+    beat: { visible: new Set() },
+    arrays: { water: slot => slot, canopy: {}, colour: {}, snow: {}, trees: {}, treeCells: x => x, touch() {} },
     season: { binds: () => ({}) },
   };
   const composed = (fade, expected, slots) => {
@@ -70,7 +70,7 @@ test('compose tree depth only for a prepared draw, from the version with the gre
   fireReady = true;
   composed(0, ['plates', 'plate_trees', 'flames'], [1]);
   composed(0.25, ['plates', 'plates', 'plate_trees', 'flames'], [1]);
-  assert.deepEqual([...st.beat.visible], [[1, 48], [2, 16]], 'each version contributes its share of the visible area');
+  assert.deepEqual([...st.beat.visible], [1, 2], 'both versions contribute water during a fade');
   composed(0.5, ['plates', 'plates', 'plate_trees', 'flames'], [2]);
   sc.cam.ox = -sc.w;
   composed(0.75, ['plates', 'plates'], []);

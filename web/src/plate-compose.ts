@@ -32,7 +32,13 @@ interface Cells { texture: Texture; floats: Float32Array; sent: Float32Array | n
 /** Ground samples and material photographs, resident independently of the trees and the plate queue. */
 export interface Surface { rock: Texture; sea: number; detail: Texture }
 
+/** One clock value for the whole screen, including both versions during a fade. */
+export interface Current {
+  a: Texture; b: Texture; time: number; step: number; layer(slot: number): number | null;
+}
+
 export class PlateCompose {
+  private readonly clock = new Float32Array(4);
   private readonly surfaceInfo = new Float32Array(4);
   private colourCells: Cells | null = null;
   private depthCells: Cells | null = null;
@@ -50,11 +56,11 @@ export class PlateCompose {
   /** Draw the cells on `into` (null: the screen's canvas), filling it first with the open sea's colour: each cell as `colour`, the plates'
    * array, and `snow`, the plates' snow array, hold it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
    * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
-  screen(gpu: Gpu, colour: Texture, litColour: Texture, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds'], surface: Surface | null = null): void {
-    const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc);
+  screen(gpu: Gpu, colour: Texture, current: Current | null, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds'], surface: Surface | null = null): void {
+    const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc, current);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
-    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateLit] = litColour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateCanopy] = canopy; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1, {});
+    d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateCanopy] = canopy; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1, {});
     d.binds[BIND.fallNoise] = this.bake(gpu, 'fall_noise', FALL_NOISE_SIDE, FALL_NOISE_SIDE, {}); d.binds[BIND.fallSampler] = 'tile';
     // All programs require valid samplers, even for a tape with no procedural terrain.
     // Reuse the already bound textures when the surface is disabled.
@@ -65,6 +71,12 @@ export class PlateCompose {
     d.binds[BIND.rockField] = surface?.rock ?? canopy;
     d.binds[BIND.detailTex] = surface?.detail ?? colour;
     d.binds[BIND.detailSampler] = 'tile';
+    this.clock[0] = current?.time ?? 0;
+    this.clock[1] = current?.step ?? 0;
+    this.clock[2] = map.cell_m;
+    d.binds[BIND.currentTime] = this.clock.buffer;
+    d.binds[BIND.motionA] = current?.a ?? colour;
+    d.binds[BIND.motionB] = current?.b ?? snow;
     Object.assign(d.binds, season);
     this.bindField(gpu, view.field, d);
     const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
@@ -144,7 +156,7 @@ export class PlateCompose {
 
   /** Lay the cells' numbers (lib/plate_cells.wgsl) in `into` and send them. A cell's rectangle is worked out from the squares of its plate
    * alone, so two cells that share an edge hold the same numbers for it and the draw lays no pixel between them. */
-  private fill(gpu: Gpu, into: Cells, cells: DrawCell[], sc: Screen): Cells {
+  private fill(gpu: Gpu, into: Cells, cells: DrawCell[], sc: Screen, current: Current | null = null): Cells {
     const { meta, map } = this.placing, k = sc.cam.s * sc.dpr, oy = sc.cam.oy * sc.dpr, f = into.floats;
     cells.forEach((c, n) => {
       const side = squaresOf(meta, map, c.at.depth), ox = sc.copies[c.copy] * sc.dpr, o = n * CELL_FLOATS, depth = c.at.depth;
@@ -154,7 +166,7 @@ export class PlateCompose {
       f[o + 8] = c.top - depth; f[o + 9] = c.zoom - depth; f[o + 10] = c.chain[4].slot; f[o + 11] = c.chain[5].slot;
       for (let i = 0; i < 4; i++) { f[o + 12 + i] = c.chain[i].slot; f[o + 16 + i] = c.chain[i].k; }
       f[o + 20] = c.chain[4].k; f[o + 21] = c.chain[5].k; f[o + 22] = side;
-      for (let i = 0; i < 6; i++) f[o + 24 + i] = c.chain[i].snow ?? c.chain[i].slot;
+      for (let i = 0; i < 6; i++) f[o + 24 + i] = current?.layer(c.chain[i].slot) ?? -1;
     });
     // Water and live overlays often redraw the same geometry. Keep the exact
     // last upload per texture, including across fades and picture readbacks.

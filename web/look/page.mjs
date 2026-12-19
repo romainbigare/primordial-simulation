@@ -68,7 +68,7 @@ window.__ew = { groundWhy, rankNow: () => { const st = map.st; return st.grid ? 
   levels: pxPerSquare => levelsAt(map.st.grid, pxPerSquare),
   reads: () => { const c = map.cover(); return { composed: map.st.composed, strays: map.st.onScreen.strays, fading: map.st.onScreen.fading, fadeShare: map.st.onScreen.share, level: map.st.onScreen.level, uncoveredPx: c.uncoveredPx, softPx: c.softPx, softMost: softMost(), behind: map.st.versions.shown ? between.epoch - map.st.versions.shown.epoch : 0, waitingForGround: map.gauges()?.waitingForGround ?? 0, settled: map.settled(), unsettled: map.unsettled(),
     sums: { jobs: Object.values(BOOK.jobs).map(total), landed: BOOK.landed.map(total), drawCalls: total(BOOK.drawCalls), composeMs: total(BOOK.compose), composes: total(BOOK.compose + ' n'), plateMp: total(BOOK.plateMp) / 1e6, evicted: total(BOOK.evicted), fences: total(BOOK.fences) } }; },
-  book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.beatParts).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
+  book: () => [...Object.values(BOOK.jobs).map(total), total(BOOK.compose), total('programs'), ...Object.values(BOOK.sendMs).map(total), ...Object.values(BOOK.units).map(total), ...Object.values(BOOK.plateParts).map(total), ...Object.values(BOOK.groundFirst).map(total), ...Object.values(BOOK.landParts).map(total), ...Object.values(BOOK.refused).map(total), ...Object.values(BOOK.month).map(total), ...Object.values(BOOK.frame).map(total), ...Object.values(BOOK.stepParts).map(total), total(BOOK.drawCalls), ...Object.values(BOOK.instances).map(total), ...Object.values(BOOK.generations).map(total)],
   dropRight: () => {
     const st = map.st, g = st.grid, sc = screenOf(st, g), mid = (sc.w / 2 - sc.cam.ox) / sc.cam.s, fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
     st.store.retire(slot => slot.at.depth >= fine - 3 && squaresOfPlate(g, slot.at)[0] >= mid);
@@ -221,8 +221,7 @@ export async function look(page, { x, y, mpp, share = 1, real = 0 }) {
   await sleep(400);
 }
 
-/** The picture of the page's view moved to `real` s of real time by the light pass of the moving water (map-jobs.ts
- * `lightWater`) over the picture drawn (at the time `look` set): the page's clock is held at `share` and `real`. Throws
+/** The picture of the page's view moved to `real` s of real time by composing the moving water over the picture drawn (at the time `look` set): the page's clock is held at `share` and `real`. Throws
  * where the picture holds no moving water or the beat could not draw. */
 export async function beatAt(page, real, share = 1) {
   for (let k = 0; k < 240; k++) {
@@ -230,7 +229,7 @@ export async function beatAt(page, real, share = 1) {
     if (done) { await sleep(300); return; }
     await sleep(250);
   }
-  throw new Error(`the light pass of the water drew no picture at ${real} s`);
+  throw new Error(`water animation drew no picture at ${real} s`);
 }
 
 /** Play the world in `page` exactly `months` months (the worker runs them one after another, ahead of anything asked

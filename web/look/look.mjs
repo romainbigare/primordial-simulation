@@ -269,7 +269,7 @@ async function between(out) {
 }
 
 /** The pictures of every scene and view of the set at each real time of `--times` (s; the first is the one the map is
- * drawn at, the rest are the light pass of the moving water's over it, or each drawn anew with `--redraw yes`), the
+ * drawn at, the rest sample the screen's current field, or each drawn anew with `--redraw yes`), the
  * view standing still. Writes `OUT/<scene>_<mpp>_t<time>.png` and each view's times side by side in
  * `OUT/<scene>_<mpp>.png`; where `keep` is given, the pictures are returned for `anim`. */
 async function times(out, keep = null) {

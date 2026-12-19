@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(all["marks"]["targets"], json!(4));
         // The live map writes its colour, the two words of water motion and the plate's snow at once.
         assert_eq!(all["land"]["targets"], json!(4));
-        assert_eq!(all["still"]["targets"], json!(1));
+        assert_eq!(all["plates"]["targets"], json!(1));
         // The ground program's variants draw the same targets and read bindings the whole program reads.
         assert_eq!(all["land_dry"]["targets"], all["land"]["targets"]);
         assert_eq!(all["land_dry"]["of"], json!("land"));

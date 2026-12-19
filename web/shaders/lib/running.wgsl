@@ -1,87 +1,89 @@
-// A river carries the wave texture downstream. Two copies travel forward half a cycle apart
-// (Vlachos 2010). Each fades smoothly to zero, with zero derivative, before its offset resets.
-// A whole number of cycles in REAL_WRAP_S keeps the page clock's wrap continuous. Centring
-// the travel on peak weight limits shear between fast and slow water round bends.
-const FLOW_CYCLES = 1024.0;
-// Successive patches start at distinct locations. The shift spans a whole
-// number of texture repeats at the clock wrap, on each axis of each band.
-const FLOW_SHIFT = vec2f(379.0, 631.0) / FLOW_CYCLES;
-// Pool speed and the extra speed of a riffle and a steep reach, m/s.
-const PACE_POOL = 0.48; const PACE_ROUGH = 0.35; const PACE_FAST = 0.8;
-// Mean square slopes of a pool and of a riffle. The three bands share the variance,
-// with most of the energy in the middle wavelengths, less in the broad swells.
-const POOL_MSS = 0.008; const RIFFLE_MSS = 0.032;
-const ROLL_POWER = vec3f(0.34, 0.55, 0.11);
-const ROLL_M = vec3f(ROLL_SHORTEST_M, sqrt(ROLL_SHORTEST_M * ROLL_LONGEST_M), ROLL_LONGEST_M);
-// A low pass along the flow keeps fine ripples from flickering between light passes.
-// The blur length is the distance travelled in this many seconds.
-const RIPPLE_EXPOSURE_S = 0.055;
+// The screen samples a pair of bands of the same wave field in world metres. Their
+// wavelengths are fourfold apart. At each handover the surviving band keeps its scale,
+// position, velocity and phase. Eight pixels per dominant wavelength leave room for
+// its shorter ripples. Up close keep a share of the next swell under those ripples.
+const ROLL_PX = 8.0; const ROLL_FIRST = 0.27;
+// Open water loses its moving light by this many metres per pixel (land.ts WATER_SHOWS_E).
+const SEA_LAST_E = 75.0;
+// Velocities of short ripples and longer rolls relative to the river's current.
+const STREAM_DRIFT = vec2f(0.8, 1.16);
+// Wind waves travel at a speed proportional to the square root of their wavelength.
+// The plate holds the speed at this wavelength, m. Beyond a swell the pattern is wind.
+const WIND_REFERENCE_M = 0.8;
+// The shortest wave field renews this many times in one wrap of the page clock.
+// Whole texture shifts per wrap on each axis give successive fields different origins.
+const ROLL_CYCLES = 2048.0; const ROLL_SHIFT = vec2f(379.0, 631.0);
+// Distort the repeating texture by this fraction of a tile over a patch 16 tiles wide.
+const ROLL_BEND = 0.42; const ROLL_PATCH = 16;
+// Fade when this fraction of a peak wavelength passes the pixel in one frame.
+const ROLL_TRAVEL = vec2f(0.18, 0.5);
 
-// The motion targets hold direction, roughness and speed as bytes, and the share of
-// white water in the running interval of the kind byte. The map reads those same bytes.
-fn running_coded(down: vec2f, flow: vec3f) -> vec3f {
-  return vec3f(quant(fract(atan2(down.y, down.x) / TAU)), quant(flow.x), quant(flow.z));
-}
-fn running_kind(white: f32) -> f32 { return quant(mix(MOTION_RUNNING, 1.0, clamp(white, 0.0, 1.0))); }
-fn running_white(kind: f32) -> f32 { return (kind - MOTION_RUNNING) / (1.0 - MOTION_RUNNING); }
+// Slopes in the world's axes and light convergence over its mean. Two fields travel
+// half a cycle apart (Vlachos 2010). Each fades with zero derivative before resetting.
+// A quarter turn between them prevents alignment at particular speeds. Unit length
+// weights keep the variance of independent waves steady through the crossing.
+fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, t: f32, dt: f32) -> vec3f {
+  let scale = exp2(k);
+  let wave = ROLL_SHORTEST_M * scale * scale;
+  let side = WAVE_PEAK * wave;
+  let drift = mix(STREAM_DRIFT.x, STREAM_DRIFT.y, saturate(0.5 * k));
+  let wind = sqrt(min(wave, SEA_WAVE.y) / WIND_REFERENCE_M);
+  let pace = velocity * mix(drift, wind, open);
+  let travel = length(pace) * dt;
+  let footprint = sqrt(e * e + travel * travel) / side;
+  let dx = vec2f(footprint, 0.0);
+  let dy = dx.yx;
 
-// A white patch breaks into bubbles as far as its lace resolves. At a wake's edge
-// the contrast fades with the foam, so no whole white dots appear at once.
-const FOAM_SOFT = 0.16;
-fn foam_lace(e: f32, drift: vec2f, white: f32) -> f32 {
-  let lace = foam_read(e, drift);
-  if (lace.x < 0.0) { return white; }
-  let cut = 1.0 - white;
-  let front = smoothstep(cut - FOAM_SOFT, cut + FOAM_SOFT, lace.x);
-  let strength = shows_at(FOAM_LACE_M, e) * smoothstep(0.0, FOAM_SOFT, white);
-  return mix(white, front * (0.5 + lace.y), strength);
-}
+  let axis = select(vec2f(1.0, 0.0), vec2f(0.8, 0.6), (i32(k) & 1) != 0);
+  let r = mat2x2f(axis, vec2f(-axis.y, axis.x));
+  let cell = lat(r * (1.0 / side), vec2f(0.0));
+  let patch_at = (vec2f(cell.i & vec2i(ROLL_PATCH - 1)) + cell.f) / f32(ROLL_PATCH);
+  let bend = abs(2.0 * fract(patch_at + vec2f(2.0, -2.0) * patch_at.yx) - 1.0);
+  let uv = cell.f + ROLL_BEND * smoothstep(vec2f(0.0), vec2f(1.0), bend);
 
-// Sky light reflected by the facets that face the sun, in units of a pool's rms slope.
-const GLINT_SLOPES = vec2f(0.45, 2.2); const GLINT_SKY = 0.105;
-// The three spare bytes of the motion targets carry the original moving light. Square-root
-// encoding gives the dark water more levels. Light values are relative to diffuse white.
-fn light_code(rgb: vec3f) -> vec3f { return round(255.0 * sqrt(clamp(rgb, vec3f(0.0), vec3f(1.0)))) / 255.0; }
-
-// The moving light reflected and scattered by running water. The fixed water colour
-// and bed show through the unbroken fraction. A beat only evaluates this at time t.
-fn running_light(e: f32, code: vec3f, kind: f32, t: f32) -> vec3f {
-  let down = vec2f(cos(TAU * code.x), sin(TAU * code.x));
-  let velocity = down * (PACE_POOL + PACE_ROUGH * code.y + PACE_FAST * code.z);
-  let cycle = vec2f(0.0, 0.5) + FLOW_CYCLES * t / REAL_WRAP_S;
+  let cycles = ROLL_CYCLES / scale;
+  let cycle = vec2f(0.0, 0.5) + t * (cycles / REAL_WRAP_S);
   let phase = fract(cycle);
-  let offset_a = fract(floor(cycle.x) * FLOW_SHIFT);
-  let offset_b = fract((floor(cycle.y) - 0.5) * FLOW_SHIFT);
-  let weight = smoothstep(vec2f(0.0), vec2f(1.0), 1.0 - abs(2.0 * phase - 1.0));
-  let slide = velocity * (REAL_WRAP_S / FLOW_CYCLES);
-  let a = (phase.x - 0.5) * slide;
-  let b = (phase.y - 0.5) * slide;
-  var g = vec2f(0.0);
-  var shown = 0.0;
-  if (models_ready()) {
-    for (var k = 0; k < rolled(3); k++) {
-      let visible = shows_at(ROLL_M[k], e);
-      if (visible <= 0.0) { continue; }
-      let side = WAVE_PEAK * ROLL_M[k];
-      let angle = f32(k) * WAVE_TURN;
-      let r = mat2x2f(cos(angle), sin(angle), -sin(angle), cos(angle));
-      let uv = lat(r * (1.0 / side), vec2f(0.0)).f;
-      let along = r * down * (max(e, length(velocity) * RIPPLE_EXPOSURE_S) / side);
-      let across = r * vec2f(-down.y, down.x) * (e / side);
-      let u = textureSampleGrad(detail_tex, detail_sampler, uv - r * a / side + offset_a, WATER_FROM, along, across).xy;
-      let v = textureSampleGrad(detail_tex, detail_sampler, uv - r * b / side + offset_b, WATER_FROM, along, across).xy;
-      let slopes = weight.x * (u - 0.5) + weight.y * (v - 0.5);
-      g += visible * sqrt(ROLL_POWER[k]) * (transpose(r) * slopes);
-      shown += visible * visible * ROLL_POWER[k];
-    }
-  }
-  let mss = mix(POOL_MSS, RIFFLE_MSS, code.y);
-  g *= (2.0 * WAVE_RANGE) * sqrt(0.5 * mss / dot(weight, weight));
-  let tilt = dot(g, normalize(LIGHT.xy)) / sqrt(0.5 * POOL_MSS);
-  let glint = GLINT_SKY * SKY * smoothstep(GLINT_SLOPES.x, GLINT_SLOPES.y, tilt);
-  let reflected = painted_reflection(g, mss * (1.0 - shown)) + glint;
-  let white = running_white(kind);
-  if (white <= 0.0) { return reflected; }
-  let foam = weight.x * foam_lace(e, a - offset_a * FOAM_TEX_M, white) + weight.y * foam_lace(e, b - offset_b * FOAM_TEX_M, white);
-  return reflected * (1.0 - white) + foam * FOAM_RGB;
+  let weight = normalize(smoothstep(vec2f(0.0), vec2f(1.0), 1.0 - abs(2.0 * phase - 1.0)));
+  let slide = (r * pace) * (REAL_WRAP_S / (side * cycles));
+  let a = uv - (phase.x - 0.5) * slide;
+  let b = uv - (phase.y - 0.5) * slide;
+  let shift = ROLL_SHIFT / cycles;
+  let u = textureSampleGrad(detail_tex, detail_sampler, a + fract(floor(cycle.x) * shift), WATER_FROM, dx, dy).rgb;
+  let v = textureSampleGrad(detail_tex, detail_sampler, vec2f(-b.y, b.x) + fract(floor(cycle.y) * shift), WATER_FROM, dx, dy).rgb;
+  let slopes = weight.x * (u.xy - 0.5) + weight.y * (v.yx - 0.5) * vec2f(1.0, -1.0);
+  let focus = dot(weight, vec2f(u.z, v.z) * CAUSTIC_RANGE - 1.0);
+  let shown = 1.0 - smoothstep(ROLL_TRAVEL.x, ROLL_TRAVEL.y, travel / wave);
+  return shown * vec3f((transpose(r) * slopes) * (2.0 * WAVE_RANGE), focus);
+}
+
+// Display contrast of the reflected sky, from a quiet pool to a riffle, and the
+// extra sun on steep facets. Subtract the mean highlight from unit rms slopes.
+const ROLL_SKY = vec2f(0.023, 0.048); const ROLL_SUN = 0.075;
+const ROLL_SKY_LIMIT = 2.0; const ROLL_GLINT = vec2f(1.0, 2.4); const ROLL_GLINT_MEAN = 0.056;
+// Contrast of foam in a breaking wave and inside a white patch. Converging
+// wavelets gather the bubbles. The plate supplies the mean coverage of each wake.
+const BREAK_CONTRAST = 0.54; const WHITE_CONTRAST = 0.045; const FOAM_TILT = 0.2;
+
+// Moving light in display space about the plate's mean. The two mip footprints
+// include both the pixel and the distance the waves travel between draws.
+fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, t: f32, dt: f32) -> vec3f {
+  let creek = 1.0 - smoothstep(0.25 * ROLL_LONGEST_M, 0.75 * ROLL_LONGEST_M, e);
+  let sea = 1.0 - smoothstep(0.25 * SEA_LAST_E, SEA_LAST_E, e);
+  let shown = mix(creek, sea, open);
+  if (shown <= 0.0 || textureDimensions(detail_tex).x <= 1u) { return vec3f(0.0); }
+  let level = max(ROLL_FIRST, 0.5 * log2(e * ROLL_PX / ROLL_SHORTEST_M));
+  let k = floor(level);
+  let share = fract(level);
+  let weight = normalize(vec2f(1.0 - share, share));
+  let fine = current_band(k, e, velocity, open, t, dt);
+  let broad = current_band(k + 1.0, e, velocity, open, t, dt);
+  let g = weight.x * fine + weight.y * broad;
+  let facing = dot(-g.xy, normalize(LIGHT.xy));
+  let sky = clamp(facing, -ROLL_SKY_LIMIT, ROLL_SKY_LIMIT) * mix(ROLL_SKY.x, ROLL_SKY.y, rough);
+  let sun = smoothstep(ROLL_GLINT.x, ROLL_GLINT.y, facing) - ROLL_GLINT_MEAN;
+  let reflection = SKY * sky + SUN * (ROLL_SUN * sun);
+  let lace = clamp(g.z + FOAM_TILT * facing, -1.0, 1.0);
+  let foam = white * (WHITE_CONTRAST + BREAK_CONTRAST * (1.0 - white)) * lace;
+  return shown * ((1.0 - white) * reflection + foam);
 }

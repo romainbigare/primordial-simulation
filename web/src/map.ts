@@ -27,7 +27,6 @@ import { betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from 
 import { screenCover } from './map-compose';
 import { fit, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
-import { lightWater } from './map-jobs';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow } from './map-readback';
@@ -46,7 +45,7 @@ export type { GpuLayer, GroundWindow, MapPicture, View } from './map-types';
  * (a card may take seconds for each, and on WebKit draws no frame meanwhile). The two that read a texture once (`HeldGpu.touch`) come first: a
  * texture made after they are ready is read when it is empty, before any real draw reads it. Then the programs the first plates need, then the
  * rest. The god tools' are made when first used. */
-const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'snow_ramp', 'fall_noise', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'still', 'lines', 'signs', 'moving_flood', 'smoke', 'flames'];
+const LIVE_PROGRAMS = ['plate_copy', 'touch_layers', 'backdrop', 'snow_ramp', 'fall_noise', 'plates', 'plate_trees', 'land', 'marks', 'reach', 'cover', 'members', 'lines', 'signs', 'moving_flood', 'smoke', 'flames'];
 /** The live map's programs are asked in order, then the variants of the ground program (ground-parts.ts): a plate takes the one that leaves out the most parts it holds none of, of those made, so none is waited for. */
 const warmLive = (gpu: Gpu): void => [...LIVE_PROGRAMS, ...groundVariants()].forEach(name => gpu.warm(name));
 
@@ -59,7 +58,7 @@ export class MapView {
     st.gesture = new Gesture(() => st.cam, c => { st.cam = c; st.fitted = false; viewMoved(st); st.invalidate(); }, s => limit(st, s));
     st.ticks = new Ticks([
       { fps: () => st.live.pace.fps(), wants: () => !document.hidden && st.live.need.moves, run: () => st.invalidate() },
-      { fps: () => st.beat.pace.fpsAt(st.cellM / st.cam.s), wants: () => waterLive(st), run: () => { st.beat.pending = true; st.scheduleFrame(); } },
+      { fps: () => st.beat.pace.fpsAt(st.cellM / st.cam.s), wants: () => waterLive(st), run: () => { st.dirty = true; st.scheduleFrame(); } },
       { fps: () => SEASON_FPS, wants: () => !document.hidden && st.season.moving(), run: () => st.scheduleFrame() },
     ]);
     // The GPU's canvas, under the map's canvas.
@@ -261,7 +260,7 @@ export class MapView {
   /** Whether the picture is whole and current: every plate in view at the depth shown is there, of the version shown and not stale,
    * no version is pending, no fade runs, no plate or ground job is in flight or to come (the loading screen
    * lifts, and the picture tool takes its picture, only then). What lives in real time, the light of moving water, the animals and
-   * the flames, keeps the map composing and its beat jobs running, and is no part of it. The one definition: the gauges, the gesture tool
+   * the flames, keeps the map composing, and is no part of it. The one definition: the gauges, the gesture tool
    * and the device report read it by `unsettled`. */
   settled(): boolean { return this.unsettled().length === 0; }
 
@@ -270,7 +269,7 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.job !== null],
       ['restoring resolution', !st.gesture.size && !st.live.need.moves && st.density.dpr(st.drawnDpr()) < st.drawnDpr()],
       ['screen waiting', st.dirty && st.screenFence !== null], ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
@@ -282,8 +281,7 @@ export class MapView {
   /** Light the moving water of the plates in view at the real time now, whether the clock is held or not (the picture tool's: a held clock never beats); whether any was lit. */
   light(): boolean {
     const st = this.st;
-    if (!st.gpu || !st.plan || lightWater(st, st.gpu, () => true, Infinity) === 0) return false;
-    st.gpu.submit();
+    if (!st.gpu || !st.plan || !st.beat.visible.size) return false;
     st.dirty = true;
     st.redraw();
     return true;

@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -16,7 +16,10 @@
 // not change is not worked out (no snow, no crowns, no fall).
 
 @group(0) @binding(2) var plate_colour: texture_2d_array<f32>;
-@group(0) @binding(12) var plate_lit: texture_2d_array<f32>;
+@group(0) @binding(12) var motion_a: texture_2d_array<f32>;
+@group(0) @binding(15) var motion_b: texture_2d_array<f32>;
+// Real seconds, frame interval in seconds and square size in metres.
+@group(0) @binding(16) var<uniform> current_time: vec4f;
 @group(0) @binding(3) var plate_colour_sampler: sampler;
 // The ground's snow of each plate (lib/season.wgsl `snow_texel`), a layer for each slot.
 @group(0) @binding(6) var plate_snow: texture_2d_array<f32>;
@@ -155,6 +158,8 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
   // The levels' mix: their colour, snow, snow edge and size of a texel. One call site for both plates: the shader holds the plate's code once, and the loop's count is not known when it is made.
   var c = vec4f(0.0);
   var canopy = vec4f(0.0);
+  var flow = vec4f(0.0);
+  var rough = vec2f(0.0);
   var ground = vec3f(0.0);
   var z = vec4f(0.0);
   var edge = 0.0;
@@ -170,15 +175,19 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
     var sample_c = first_c;
     if (!same_point || chain_slot(v, i) != chain_slot(v, near)) {
       let slot = chain_slot(v, i);
-      if (slot < 0.0) {
-        sample_c = textureSampleLevel(plate_lit, plate_colour_sampler, at, i32(-slot - 1.0), 0.0);
-      } else {
-        sample_c = textureSampleLevel(plate_colour, plate_colour_sampler, at, i32(slot + 0.5), 0.0);
+      sample_c = textureSampleLevel(plate_colour, plate_colour_sampler, at, i32(slot + 0.5), 0.0);
+    }
+    let layer = chain_water(v, i);
+    if (layer >= 0.0 && surface_info.x > 0.0 && w > 0.0) {
+      let a = textureSampleLevel(motion_a, plate_colour_sampler, at, i32(layer + 0.5), 0.0);
+      if (a.x > 0.0) {
+        flow += w * a;
+        rough += w * textureSampleLevel(motion_b, plate_colour_sampler, at, i32(layer + 0.5), 0.0).xy;
       }
     }
     var sample_canopy = first_canopy;
-    if (!same_point || chain_snow(v, i) != chain_snow(v, near)) {
-      sample_canopy = textureSampleLevel(plate_canopy, plate_colour_sampler, at, i32(chain_snow(v, i) + 0.5), 0.0);
+    if (!same_point || chain_slot(v, i) != chain_slot(v, near)) {
+      sample_canopy = textureSampleLevel(plate_canopy, plate_colour_sampler, at, i32(chain_slot(v, i) + 0.5), 0.0);
     }
     if (j == 0) { first_c = sample_c; first_canopy = sample_canopy; }
     canopy += w * sample_canopy;
@@ -187,8 +196,8 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
                      sample_canopy.a + sample_c.a * (1.0 - sample_canopy.a));
     if (laid) {
       var sample_z = first_z;
-      if (!same_point || chain_snow(v, i) != chain_snow(v, near)) {
-        sample_z = textureSampleLevel(plate_snow, plate_colour_sampler, at, i32(chain_snow(v, i) + 0.5), 0.0);
+      if (!same_point || chain_slot(v, i) != chain_slot(v, near)) {
+        sample_z = textureSampleLevel(plate_snow, plate_colour_sampler, at, i32(chain_slot(v, i) + 0.5), 0.0);
       }
       if (j == 0) { first_z = sample_z; }
       z += w * sample_z;
@@ -196,6 +205,19 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
     c += w * sample_c;
     edge += w * chain_edge(v, i);
     k += w * chain_k(v, i);
+  }
+  // The water runs at the display resolution and time, even across a pair of
+  // differently aged plates. Use a local origin to retain sub-metre precision.
+  if (flow.x > 1.0 / 255.0 && canopy.a < 1.0) {
+    let side = v.squares * current_time.z;
+    let corner = v.place.xy * side;
+    pix_origin = floor(corner / 1024.0) * 1024.0;
+    pix_local = (corner - pix_origin) + v.local * side;
+    let velocity = (flow.yz / flow.x - 0.5) * (2.0 * CURRENT_RANGE);
+    let r = saturate(rough / flow.x);
+    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, saturate(flow.w / flow.x), current_time.x, current_time.y);
+    ground += change;
+    c = vec4f(c.rgb + (1.0 - canopy.a) * change, c.a);
   }
   var colour = c.rgb;
   if (laid) {

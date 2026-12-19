@@ -1,6 +1,6 @@
 // Choose one supporting job from the current view's dependencies and the work waiting for a turn.
 import { notMade, type Fence, type HeldGpu } from './gpu';
-import { waterWithin, type Sent } from './job-budget';
+import { type Sent } from './job-budget';
 import { BOOK, spend } from './cost';
 import { detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
@@ -13,8 +13,6 @@ import { type Candidate, type JobKind } from './map-order';
 import { plateInView, immediatePlate, squaresInView } from './plate-choice';
 import { placeKey } from './plate-store';
 import { behind, momentOf } from './map-version';
-import { waterLive } from './map-clock';
-import { BEAT_EARLY } from './ticks';
 import { type Plan, plateRank, spares } from './map-plan';
 import { squaresRank } from './plate-rank';
 import { tileSquares } from './tree-tiles';
@@ -37,8 +35,7 @@ export function landJob(st: MapState): boolean {
   spend('fence map ' + job.kind + ' ms', ms);
   spend('fence map ' + job.kind + ' n', 1);
   if (job.cost) {
-    const pressure = st.budget.landed(job.cost, ms, !!job.sawBusy);
-    if (job.kind === 'beat') st.beat.pace.time(pressure, performance.now());
+    st.budget.landed(job.cost, ms, !!job.sawBusy);
   }
   const shown = st.versions.shown, g = st.grid;
   for (const { slot, at, version } of job.whole) {
@@ -73,7 +70,7 @@ export function monthStep(st: MapState): void {
 }
 
 /** Read the player's question first, then ready visible plates or their ground, then the work outside the view. */
-const PRIORITY = { read: 0, visiblePlate: 1, visibleGround: 2, plate: 3, ground: 4, detail: 5, animals: 6, beat: 7 };
+const PRIORITY = { read: 0, visiblePlate: 1, visibleGround: 2, plate: 3, ground: 4, detail: 5, animals: 6 };
 
 export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
   const { plan, grid, land } = st, candidates: Candidate[] = [];
@@ -91,7 +88,6 @@ export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
   if (ground) candidates.push({ kind: 'ground', priority: ground.visible ? PRIORITY.visibleGround : PRIORITY.ground });
   if (detailWaiting()) candidates.push({ kind: 'detail', priority: PRIORITY.detail });
   if (st.live.toSend()) candidates.push({ kind: 'animals', priority: PRIORITY.animals });
-  if (plan && st.beat.pending) candidates.push({ kind: 'beat', priority: PRIORITY.beat });
   if (!candidates.length) return null;
   gpu.begin();
   return st.support.send(candidates, kind => {
@@ -123,10 +119,6 @@ function runJob(st: MapState, gpu: HeldGpu, kind: JobKind, layer?: number): Job 
       const plate = plan && platesJob(st, gpu, plan);
       return plate ? sentJob(st, gpu.submit(), began, kind, plate.whole, plate.cost) : null;
     }
-    case 'beat': {
-      const beat = beatJob(st, gpu);
-      return beat ? sentJob(st, gpu.submit(), began, kind, [], beat) : null;
-    }
     default: {
       const units = kind === 'ground' ? st.land!.tiles.upload(gpu, layer)
         : kind === 'detail' ? detailUpload(st.budget.units(kind, speed))
@@ -134,40 +126,6 @@ function runJob(st: MapState, gpu: HeldGpu, kind: JobKind, layer?: number): Job 
       return units > 0 ? sentJob(st, gpu.submit(), began, kind, [], st.budget.sent(kind, units, speed)) : null;
     }
   }
-}
-
-/** After four steps, age outranks area so a small visible stream cannot starve. */
-const WATER_PRIORITY_STEPS = 4;
-
-/** Light the moving water of the plates in view whose light is older than a step of the beat (beat.ts), the most visible or overdue first, as many as
- * the budget's pixels allow: one job. The job sent, null where none was. The beat stops where the page is hidden, no moving water is
- * in view or the card cannot keep up (`waterLive`). */
-function beatJob(st: MapState, gpu: HeldGpu): Sent | null {
-  if (!st.beat.pending) return null;
-  st.beat.pending = false;
-  if (!waterLive(st)) return null;
-  const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fpsAt(st.cellM / st.cam.s), speed = pace(st), asked = st.budget.units('beat', speed);
-  const limit = st.gesture.size ? Math.min(asked, PLATE_SIDE ** 2) : asked;
-  const px = lightWater(st, gpu, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step, limit);
-  if (px > 0) st.dirty = true;
-  return px > 0 ? st.budget.sent('beat', px, speed) : null;
-}
-
-/** Light the plates in view that hold moving water and that `due` names, the most visible or overdue first, at the real time now, up to `limit`
- * pixels (one plate at least). The pixels lit. */
-export function lightWater(st: MapState, gpu: HeldGpu, due: (slot: number) => boolean, limit: number): number {
-  const { arrays, land, beat, versions } = st, shown = versions.shown, g = st.grid;
-  if (!arrays || !land || !g || !shown) return 0;
-  const age = (slot: number) => beat.litAtSlot(slot) ?? -Infinity;
-  const impact = beat.visible;
-  const water = [...impact.keys()].filter(slot => slot >= 0 && arrays.water(slot) !== null && due(slot));
-  const now = performance.now(), maxAge = WATER_PRIORITY_STEPS * 1000 / st.beat.pace.fpsAt(st.cellM / st.cam.s);
-  let used = 0;
-  for (const slot of waterWithin(water, age, slot => impact.get(slot)!, now, maxAge, PLATE_SIDE ** 2, limit)) {
-    if (beat.light(gpu, land, arrays, slot, arrays.takeLit(slot, st.frames), st.cellM)) used += PLATE_SIDE ** 2;
-    else { arrays.dropLit(slot); break; }
-  }
-  return used;
 }
 
 /** A read asked for: the map's classes or a ground window, drawn and handed to the card to read back. Whether one was sent. */

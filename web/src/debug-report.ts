@@ -55,7 +55,7 @@ Kinds:
   draw_calls (plate and tree draws per composition), live_draws_per_s (live layer draws); uncovered_px (the most screen pixels with no plate under them; must be
   0) and soft_share (the share of the screen shown from a plate 0, 1, 2 and 3 or more levels softer than asked) and
   displayed_soft_share (sampled displayed plate contributions in the same bins; soft_share counts resident plates), and settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name); jobs (sent a second by kind: plate, ground, detail, readback,
-  beat, animals), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
+  animals), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
   card gives), slice_px (plate pixels the next job is sized to), plate_mpx_s (megapixels of plates drawn a second),
   ms_per_mp (ms a megapixel of plates, as the budget thinks it); queue (plates wanted, by reason: rank, asset),
   waiting_for_ground (plates that wait for the ground's tiles); version_blockers (pending plates, ready plates and oldest missing tile); store (held, evicted a second, lit: plates of

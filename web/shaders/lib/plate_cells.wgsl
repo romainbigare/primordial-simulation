@@ -7,7 +7,7 @@
 //   texel 3: the layers of chain entries 0 to 3 (-1: none).
 //   texel 4: the `k` of chain entries 0 to 3: how many levels coarser than the depth shown the plate is.
 //   texel 5: the `k` of chain entries 4 and 5, and the squares across a cell at the depth shown.
-//   texel 6: the layers of the snow array of chain entries 0 to 3 (a plate lit is read from its own layer of it); texel 7: those of entries 4 and 5.
+//   texel 6: the layers of the water array of chain entries 0 to 3 (−1 for a dry plate); texel 7: those of entries 4 and 5.
 // Chain entry `i` is the nearest resident plate at the whole depth `top - i`. A pixel's level is the field's lattice read bilinearly at its
 // place (`FIELD_SUB` lattice steps across the cell), or the zoom's level if that is less: the plates at its floor and its ceiling are mixed.
 // A plate holds its content `PLATE_PX` texels across with `PLATE_GUTTER` texels of the world beyond each edge.
@@ -35,9 +35,9 @@ struct PlateCell {
   @location(6) @interpolate(flat) ks_deep: vec2f,
   // The squares across a cell at the depth shown.
   @location(7) @interpolate(flat) squares: f32,
-  // The layers of the snow array of the chain's entries 0 to 3, and of 4 and 5.
-  @location(8) @interpolate(flat) snows: vec4f,
-  @location(9) @interpolate(flat) snows_deep: vec2f,
+  // The layers of the water array of the chain's entries 0 to 3, and of 4 and 5.
+  @location(8) @interpolate(flat) waters: vec4f,
+  @location(9) @interpolate(flat) waters_deep: vec2f,
   // The width the snow's edge is eased over on the plates of the chain's entries 0 to 3, and of 4 and 5 (plates.wgsl; zero where the cell has no season).
   @location(10) @interpolate(flat) edges: vec4f,
   @location(11) @interpolate(flat) edges_deep: vec2f,
@@ -64,8 +64,8 @@ fn plate_corner(i: u32, n: u32) -> PlateCell {
   let deep = cell_texel(n, 5);
   v.ks_deep = deep.xy;
   v.squares = deep.z;
-  v.snows = cell_texel(n, 6);
-  v.snows_deep = cell_texel(n, 7).xy;
+  v.waters = cell_texel(n, 6);
+  v.waters_deep = cell_texel(n, 7).xy;
   v.edges = vec4f(0.0);
   v.edges_deep = vec2f(0.0);
   return v;
@@ -81,7 +81,7 @@ fn plate_level(v: PlateCell) -> f32 {
 fn plate_below(v: PlateCell, level: f32) -> f32 { return clamp(v.levels.x - level, 0.0, f32(PLATE_CHAIN - 1)); }
 
 fn chain_slot(v: PlateCell, i: i32) -> f32 { return select(v.slots[min(i, 3)], v.slots_deep[clamp(i - 4, 0, 1)], i > 3); }
-fn chain_snow(v: PlateCell, i: i32) -> f32 { return select(v.snows[min(i, 3)], v.snows_deep[clamp(i - 4, 0, 1)], i > 3); }
+fn chain_water(v: PlateCell, i: i32) -> f32 { return select(v.waters[min(i, 3)], v.waters_deep[clamp(i - 4, 0, 1)], i > 3); }
 fn chain_edge(v: PlateCell, i: i32) -> f32 { return select(v.edges[min(i, 3)], v.edges_deep[clamp(i - 4, 0, 1)], i > 3); }
 fn chain_k(v: PlateCell, i: i32) -> f32 { return select(v.ks[min(i, 3)], v.ks_deep[clamp(i - 4, 0, 1)], i > 3); }
 

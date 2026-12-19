@@ -88,7 +88,6 @@ export class PlateDrawing {
   /** The marks of each copy of the map in the plate (null: none shows there), and the blocks of the trees' tiles still to decide for all of them (null: all are). */
   readonly covers: (CoverDraw | null)[] = [];
   deciding: Deciding | null = null;
-  readonly copies: { rect: number[]; frame: number[] }[] = [];
   trees: number | null = null;
   water: number | null = null;
   constructor(readonly slot: number, readonly at: PlateAt, readonly version: number) {}
@@ -119,10 +118,9 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   const cover = st.land && st.layer ? st.layer.record(version.cover, cam.s, k) : null;
   if (st.land && st.layer && !cover) return false;
   Object.assign(d, { xs: copiesAt(st, cam, k), cam, k, moment, cover, land: version.land, fields: version.fields, trees: null, water: null });
-  d.covers.length = 0; d.copies.length = 0;
+  d.covers.length = 0;
   const stamp = st.frames, [x0, y0, x1, y1] = squaresOfPlate(g, d.at);
   arrays.release(d.slot);
-  st.beat.release(d.slot);
   gpu.begin();
   const waiting: string[] = [];
   if (st.land && st.layer) d.xs.forEach((_, c) => d.covers.push(st.layer!.prepare(gpu, coverView(st, d, c, version, rankOf), waiting)));
@@ -140,7 +138,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
 function mapTarget(st: PlateState, d: PlateDrawing, clip: number[]) {
   const { arrays } = st, layer = (t: typeof arrays.colour, at: number): Target => ({ of: t, layer: at });
   const water = d.water === null ? [null, null] : [layer(arrays.motionA, d.water), layer(arrays.motionB, d.water)];
-  return { into: layer(arrays.colour, d.slot), clear: [...openSea(), 0], clip, data: [...water, layer(arrays.snow, d.slot)], copies: d.copies };
+  return { into: layer(arrays.colour, d.slot), clear: [...openSea(), 0], clip, data: [...water, layer(arrays.snow, d.slot)] };
 }
 
 /** Draw the plant cover of the rows `clip` of the plate into its transparent layer: the marks decided before its first slice, copy by copy. */
@@ -171,7 +169,7 @@ export function decidePlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, limit
 }
 
 /** Draw the next `count` rows of the begun and decided plate `d` (of its `PLATE_SIDE`, gutter included) into layer `d.slot` of the plates' colour array and, in the same passes, its trees' depth and its
- * moving water into their layers, from what `startPlate` and `decidePlate` made, at the moment the plate began. The first slice notes the plate's moving water for the beat (beat.ts). False where a program or
+ * moving water into their layers, from what `startPlate` and `decidePlate` made, at the moment the plate began. False where a program or
  * data the plate needs is not ready (no row is drawn). A plate whose last row is drawn is whole. */
 export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: number): boolean {
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
@@ -180,7 +178,6 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, reads: st.land ? groundReads(st.grid, d.at, st.land.tiles.map.cell_m) : null, moment: at, cover: d.cover, land: d.land, fields: d.fields }).end());
   gpu.pass({ of: st.arrays.canopy, layer: d.slot }, [0, 0, 0, 0], clip).end();
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
-  if (d.rows === 0 && d.water !== null) st.beat.drawn(d.slot, { copies: d.copies, at: at.realS, share: at.share, wind: st.land?.windOf(d.land) ?? null });
   d.rows += count;
   return true;
 }

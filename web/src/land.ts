@@ -37,14 +37,13 @@ const BEACH_M = 5;
 /** Of the uniforms of land.wgsl (`Land`), four-wide members. */
 const LAND_VEC4S = 10;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
- * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
- * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) where the longest wave shows on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
+ * standing liquid fades to its still colour at `WATER_SHOWS_E` m a pixel (running.wgsl `SEA_LAST_E`); a channel's rolls (running.wgsl `ROLL_LONGEST_M`) where the longest wave shows on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
 const WATER_SHOWS_E = 75, WATER_PX = 1;
 /** The points a side of the grid the liquid of a square is looked for at, in the part of the square in view. */
 const LIQUID_GRID = 5;
 
 /** One generation of the live map's month on the card: its table's texture, the rows of it, the melting point, the shadows' run, the sea's level and the layer's fade as the table said them, and the wind with its texture, made with it and given up with it. A version names one (`Land.adopt`) and every plate of the version reads that one alone. */
-interface LandGen { id: number; tex: Texture; rows: number; melt: number; run: number; sea: number; fade: number; wind: Uint16Array | null; windTex: Texture }
+interface LandGen { id: number; tex: Texture; rows: number; melt: number; run: number; sea: number; fade: number; windTex: Texture }
 
 export class Land {
   /** The page of the ground the live layers over the map read through (map-compose.ts): about the screen, at the depth shown. */
@@ -221,19 +220,6 @@ export class Land {
     return [...(this.tiles.channelNear(reads.tiles, reads.window, reach(f.dischargeMost), k => reach(f.dischargeNear(k))) ? ['rivers' as const] : []), ...(f.flooded || this.tiles.ponded(reads.tiles) ? ['liquid' as const] : [])];
   }
 
-  /** The wind of generation `gen` (null: none alive, or the world holds none): a plate of a version keeps the wind of the version beside its moving water (beat.ts `Motion.wind`), whenever it is drawn. */
-  windOf(gen: number): Uint16Array | null { return this.gens.get(gen)?.wind ?? null; }
-
-  /** The bindings the light pass of the moving water reads (shaders/still.wgsl) besides its picture and its two data
-   * textures: the wind `wind` the picture was drawn with (`windOf`), and the ground's detail (the pass's own uniform is
-   * the beat's, beat.ts). The light the picture was drawn with is taken away, so it is worked out with the wind it was
-   * drawn with, never a later frame's (the generation that holds it, else the one shown). Null before a generation is shown. */
-  stillBinds(gpu: Gpu, wind: Uint16Array | null): Draw['binds'] | null {
-    const g = (wind && this.gens.find(x => x.wind === wind)) || this.gens.get(this.shown);
-    if (!g) return null;
-    return { [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile', [BIND.windTex]: g.windTex, [BIND.windSampler]: 'smooth' };
-  }
-
   /** Whether water that moves lies in the window of squares from (`x`, `y`), `w` x `h` of them, where a pixel takes `e` m, while a pixel takes no
    * more than `WATER_SHOWS_E` m: a square that holds liquid and shows it in the part of it in view (`liquidShows`), or a channel whose bed is as wide as
    * `WATER_PX` pixels and as the shortest roll (`ROLL_SHORTEST_M`; the bed's width by the channel law at the flood's discharge, the water fills most of it). */
@@ -299,7 +285,7 @@ export class Land {
       const m = this.tiles.map, wind = this.wind.now();
       const windTex = this.winds.write(gpu, wind ? m.w : 1, wind ? wind.length / (2 * m.w) : 2, wind, 1, 2);
       const tex = timed(BOOK.landParts.table, () => this.tables.write(gpu, m.w, 2 * this.rows, this.data, 1, 2));
-      const g: LandGen = { id, tex, rows: this.rows, melt: this.melt, run: this.run, sea: this.sea, fade: this.fade, wind, windTex };
+      const g: LandGen = { id, tex, rows: this.rows, melt: this.melt, run: this.run, sea: this.sea, fade: this.fade, windTex };
       spend(BOOK.generations.land, 1);
       spend(BOOK.generations.landBytes, 16 * m.w * 2 * this.rows + 2 * (wind?.length ?? 0));
       return g;

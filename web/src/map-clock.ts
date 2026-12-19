@@ -11,7 +11,7 @@ import type { Squares } from './plate-grid';
 
 /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
  * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts `WaterPace`). Then
- * the plates in view that hold moving water are lit at the real time now (`beat`), while the world plays as while it stands
+ * the screen samples one clock for every plate in view, while the world plays as while it stands
  * still: the water moves as the live layer does, never by plates that fade in over each other. */
 export function waterLive(st: MapState): boolean {
   const v = viewOf(st), land = st.land;

@@ -116,6 +116,8 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, output, sc));
     else clearScreen(gpu);
     return gpu.submit();
+  }, (_, ms) => {
+    if (st.beat.visible.size) st.beat.pace.time(ms, performance.now());
   });
   if (versions.shown) {
     if (moved) {
@@ -165,6 +167,8 @@ export function draw(st: MapState): void {
   // (The camera stands shaken for this frame alone: what reads it below draws the world moved, and the gesture's own camera is whole again after.)
   const [dx, dy] = st.shake();
   cam.ox += dx; cam.oy += dy;
+  // Consume a due refresh in this frame, including a frame already requested for a fence.
+  st.ticks.run(performance.now());
   if (st.gpu && st.grid) timed(BOOK.frame.draw, () => plates(st, st.gpu!, st.grid!));
   const { ox, oy, s } = st.submittedView ?? cam, xs: number[] = [ox];
   const shownSpan = w * s;
