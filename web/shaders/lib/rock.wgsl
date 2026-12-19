@@ -8,7 +8,7 @@
 // its channel's reach (rise over run), and its channel's links (`links_of`); in a second plane under the first, the
 // reflectance of its bed's make; and in a third, its loose ground's shares of coarse and fine grain, how slowly it
 // passes liquid (`grain_at`) and the liquid it holds for roots as the layer `avail` shows it; and in a fourth, the
-// slope up from it to the highest ground toward the light (`Laid.horizon`), a zero, how deep the load the liquid laid
+// slope up from it to the highest ground toward the light (`Laid.horizon`), the sample height in metres, how deep the load the liquid laid
 // lies on it, m, and the
 // decimal logarithm of the years its loose ground has lain (view/src/ground/rock.rs).
 @group(0) @binding(18) var rock_field: texture_2d<f32>;

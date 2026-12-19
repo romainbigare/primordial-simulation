@@ -7,7 +7,7 @@ const make = (source, events) => new Function('source', 'events', `
   const performance = { now: () => 0 };
   ${plain('cost')}\n${plain('debug-plates')}\nreturn { watch: new PlateWatch(source, (k, d) => events.push({ k, ...d })), BOOK, spend };`)(source, events);
 
-const GAUGES = { presentedDpr: 2, uncoveredPx: 0, softPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], slicePx: 1e5, queue: { cover: 0, reach: 4, asset: 0 }, waitingForGround: 1, held: 40, lit: 2, cut: 0, stolen: { trees: 0, water: 0, inUse: { trees: 0, water: 0 } }, msPerMp: 21.34, versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
+const GAUGES = { presentedDpr: 2, uncoveredPx: 0, softPx: [90, 10, 0, 0], displayedSoftPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], slicePx: 1e5, queue: { cover: 0, reach: 4, asset: 0 }, waitingForGround: 1, held: 40, lit: 2, cut: 0, stolen: { trees: 0, water: 0, inUse: { trees: 0, water: 0 } }, msPerMp: 21.34, versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
 
 /** A page at 60 frames a second whose map composes every `every` frames. */
 function play(frames, every, gauges) {
@@ -20,9 +20,9 @@ function play(frames, every, gauges) {
 test('a gesture ends once the finger is up, the view still and the plates settled, and says what the map showed', () => {
   const p = play(0, 2, {});
   p.watch.touched(true, 0); p.watch.moved(0);
-  p.run(1, 60, i => { p.watch.moved(i * 1000 / 60); if (i === 30) p.state.gauges = { ...GAUGES, softPx: [50, 30, 15, 5], uncoveredPx: 0 }; });
+  p.run(1, 60, i => { p.watch.moved(i * 1000 / 60); if (i === 30) p.state.gauges = { ...GAUGES, displayedSoftPx: [50, 30, 15, 5], uncoveredPx: 0 }; });
   p.watch.touched(false, 1000);
-  p.state.gauges = { ...GAUGES, softPx: [100, 0, 0, 0], settled: true };
+  p.state.gauges = { ...GAUGES, displayedSoftPx: [100, 0, 0, 0], settled: true };
   p.run(60, 140);
   const [g] = p.events.filter(e => e.k === 'gesture');
   assert.ok(g, 'a gesture event');

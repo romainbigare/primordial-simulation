@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -142,7 +142,6 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
       }
     }
     if (j == 0) { first_c = sample_c; }
-    c += w * sample_c;
     if (laid) {
       var sample_z = first_z;
       if (!same_point || chain_snow(v, i) != chain_snow(v, near)) {
@@ -151,13 +150,23 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
       if (j == 0) { first_z = sample_z; }
       z += w * sample_z;
     }
+    c += w * sample_c;
     edge += w * chain_edge(v, i);
     k += w * chain_k(v, i);
   }
   var colour = c.rgb;
   if (laid) {
     let q = (v.place.xy + v.local) * v.squares;
-    colour = season_laid(c, z, edge, q, season.info.w * v.squares / (exp2(-k) * f32(PLATE_PX)));
+    // k is the blended source's distance below the finest grid. The focus lattice can
+    // itself be coarse, so compare with the camera's requested level, not the lattice.
+    let gap = v.levels.y + k;
+    let texel_m = season.info.w * v.squares / (exp2(-k) * f32(PLATE_PX));
+    // Ignore rounding in the interpolation of a fully resolved level.
+    const LEVEL_EPSILON = 0.001;
+    if (surface_info.x > 0.0 && gap > LEVEL_EPSILON && max(z.x, z.y) > 0.0 && c.a < 1.0) {
+      c = vec4f(surface_ground(v, c, z, gap, texel_m), c.a);
+    }
+    colour = season_laid(c, z, edge, q, texel_m);
   }
   return vec4f(colour * draw.alpha, draw.alpha);
 }

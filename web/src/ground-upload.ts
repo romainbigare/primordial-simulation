@@ -20,7 +20,8 @@ export class TileUpload {
   /** Of each layer: its tile's depth, column and row; then whether it is made of the samples the preview
    * of edits is drawn over. */
   private numbers = new Float32Array(2 * 4 * MOST_TILES);
-  private numbersDue = true;
+  private firstDirty = 0;
+  private dirtyEnd = MOST_TILES;
   /** The texture of each shape of page (`across` x rows) with the page it holds: the land reads its window by it. */
   private pages = new Map<string, { t: Texture; page: Page | null }>();
   private atlas: Texture | null = null;
@@ -43,14 +44,14 @@ export class TileUpload {
       this.numbers.set([k.depth, k.x, k.y], 4 * layer);
       this.numbers[4 * (MOST_TILES + layer)] = +(k.version === previewed);
     }
-    this.numbersDue = true;
+    this.markLayer(layer);
   }
 
-  /** Whether the tile on `layer` is made of the samples the preview of edits is drawn over (`numbersChanged` follows). */
-  setPreview(layer: number, on: boolean): void { this.numbers[4 * (MOST_TILES + layer)] = +on; }
-
-  /** The numbers of the layers changed: they are sent at the next draw. */
-  numbersChanged(): void { this.numbersDue = true; }
+  /** Update the preview marker only when it changes. */
+  setPreview(layer: number, on: boolean): void {
+    const at = 4 * (MOST_TILES + layer), value = +on;
+    if (this.numbers[at] !== value) { this.numbers[at] = value; this.markLayer(layer); }
+  }
 
   /** Whether the tile for `layer` came and is not on the GPU yet. */
   waits(layer: number): boolean { return this.come.has(layer); }
@@ -65,7 +66,7 @@ export class TileUpload {
   reset(): void {
     this.come.clear();
     this.numbers.fill(0);
-    this.numbersDue = true;
+    this.firstDirty = 0; this.dirtyEnd = MOST_TILES;
   }
 
   /** Make the tiles' textures on `gpu` where there are none. */
@@ -77,13 +78,20 @@ export class TileUpload {
     this.tilesTex ??= gpu.texture('tiles', MOST_TILES, 2, 'rgba32float');
   }
 
-  /** Send the layers' numbers where they changed. */
+  private markLayer(layer: number): void {
+    this.firstDirty = Math.min(this.firstDirty, layer);
+    this.dirtyEnd = Math.max(this.dirtyEnd, layer + 1);
+  }
+
+  /** One upload covers both rows, even if many preview flags change together. */
   private sendNumbers(gpu: Gpu): number {
-    if (!this.numbersDue) return 0;
-    gpu.write(this.tilesTex!, this.numbers);
-    this.numbersDue = false;
+    const width = this.dirtyEnd - this.firstDirty;
+    if (width <= 0) return 0;
+    if (width === MOST_TILES) gpu.write(this.tilesTex!, this.numbers);
+    else gpu.writeBox(this.tilesTex!, this.numbers, [this.firstDirty, 0, width, 2]);
+    this.firstDirty = MOST_TILES; this.dirtyEnd = 0;
     this.written++;
-    return this.numbers.byteLength;
+    return width * (this.numbers.byteLength / MOST_TILES);
   }
 
   /** Send one tile whole, including its metadata. A tile that has waited takes its turn before later arrivals. */

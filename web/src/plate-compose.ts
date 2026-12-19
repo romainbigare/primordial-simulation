@@ -27,9 +27,13 @@ export interface Composition { cells: DrawCell[]; field: Field }
 const FALL_NOISE_SIDE = NOISE_SIDE * FALL_NOISE_CELL;
 
 /** A data texture of cells, and the floats it is written from. */
-interface Cells { texture: Texture; floats: Float32Array; rows: number }
+interface Cells { texture: Texture; floats: Float32Array; sent: Float32Array | null; rows: number }
+
+/** Ground samples and material photographs, resident independently of the trees and the plate queue. */
+export interface Surface { rock: Texture; sea: number; detail: Texture }
 
 export class PlateCompose {
+  private readonly surfaceInfo = new Float32Array(4);
   private colourCells: Cells | null = null;
   private depthCells: Cells | null = null;
   /** The trees' depth of the last `trees`: the screen's size in pixels. */
@@ -46,12 +50,21 @@ export class PlateCompose {
   /** Draw the cells on `into` (null: the screen's canvas), filling it first with the open sea's colour: each cell as `colour`, the plates'
    * array, and `snow`, the plates' snow array, hold it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
    * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
-  screen(gpu: Gpu, colour: Texture, litColour: Texture, snow: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds']): void {
+  screen(gpu: Gpu, colour: Texture, litColour: Texture, snow: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds'], surface: Surface | null = null): void {
     const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
     d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateLit] = litColour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1, {});
     d.binds[BIND.fallNoise] = this.bake(gpu, 'fall_noise', FALL_NOISE_SIDE, FALL_NOISE_SIDE, {}); d.binds[BIND.fallSampler] = 'tile';
+    // All programs require valid samplers, even for a tape with no procedural terrain.
+    // Reuse the already bound textures when the surface is disabled.
+    const map = this.placing.map, info = this.surfaceInfo;
+    info[0] = surface ? map.cell_m / (sc.cam.s * sc.dpr) : 0;
+    info[1] = surface?.sea ?? 0; info[2] = map.w; info[3] = map.h;
+    d.binds[BIND.surfaceInfo] = info.buffer;
+    d.binds[BIND.rockField] = surface?.rock ?? d.binds[BIND.fallNoise];
+    d.binds[BIND.detailTex] = surface?.detail ?? colour;
+    d.binds[BIND.detailSampler] = 'tile';
     Object.assign(d.binds, season);
     this.bindField(gpu, view.field, d);
     const p = gpu.pass(into, alpha >= 1 ? [...openSea(), 1] : undefined);
@@ -109,7 +122,7 @@ export class PlateCompose {
     if (held && held.rows >= rows) return held;
     if (held) gpu.drop(held.texture);
     const most = Math.max(rows, 2 * (held?.rows ?? 0));
-    return { texture: gpu.texture(label, PLATE_CELLS_ACROSS * PLATE_CELL_TEXELS, most, 'rgba32float'), floats: new Float32Array(most * PLATE_CELLS_ACROSS * CELL_FLOATS), rows: most };
+    return { texture: gpu.texture(label, PLATE_CELLS_ACROSS * PLATE_CELL_TEXELS, most, 'rgba32float'), floats: new Float32Array(most * PLATE_CELLS_ACROSS * CELL_FLOATS), sent: null, rows: most };
   }
 
   /** Bind the lattice of `field` to the draw `d`, sent to the card if it is not the one the card holds. */
@@ -143,6 +156,15 @@ export class PlateCompose {
       f[o + 20] = c.chain[4].k; f[o + 21] = c.chain[5].k; f[o + 22] = side;
       for (let i = 0; i < 6; i++) f[o + 24 + i] = c.chain[i].snow ?? c.chain[i].slot;
     });
+    // Water and live overlays often redraw the same geometry. Keep the exact
+    // last upload per texture, including across fades and picture readbacks.
+    if (into.sent) {
+      let i = 0;
+      const end = cells.length * CELL_FLOATS;
+      while (i < end && into.sent[i] === f[i]) i++;
+      if (i === end) return into;
+      into.sent.set(f);
+    } else into.sent = f.slice();
     gpu.write(into.texture, f);
     return into;
   }

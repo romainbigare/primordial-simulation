@@ -403,7 +403,7 @@ impl Ground {
     /// The rock of each of the terrain's samples, row by row in four planes of four 16-bit floats a sample: the depth
     /// of its loose ground, m, the largest stone its channel moves, m, and its channel's links; the reflectance of its
     /// bed's make, of `colours` one a make; the texture of its loose ground; and its pores, how high the ground stands
-    /// toward the light and the deposit on it (`rock::rock`).
+    /// toward the light, its height and the deposit on it (`rock::rock`).
     pub fn rock(&self, colours: &[[f64; 3]]) -> Vec<u16> {
         rock::rock(&self.reaches(), colours, &self.grain, 0..self.samples.down)
     }

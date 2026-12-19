@@ -10,7 +10,7 @@ import { readClasses, readWindow } from './map-readback';
 import { pace } from './map-camera';
 import { type MapState } from './map-state';
 import { type Candidate, type JobKind } from './map-order';
-import { plateInView, squaresInView } from './plate-choice';
+import { plateInView, immediatePlate, squaresInView } from './plate-choice';
 import { placeKey } from './plate-store';
 import { behind, momentOf } from './map-version';
 import { waterLive } from './map-clock';
@@ -47,6 +47,8 @@ export function landJob(st: MapState): boolean {
     if (!st.versions.of(version) || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
     else st.store.whole(slot, at, version);
   }
+  // An incoming plate may complete a shared source during a fade before the swap.
+  if (job.whole.length && st.versions.fading()) st.focusRevision = -1;
   if (job.whole.length || job.kind === 'ground' || job.kind === 'detail') st.planDue = true;
   if (job.kind === 'animals' || job.kind === 'detail' || (job.kind === 'ground' && job.visible) ||
     (g && st.plan && job.whole.some(p => plateInView(g, st.plan!.sc, p.at) && p.version === shown?.id))) st.dirty = true;
@@ -145,7 +147,8 @@ function beatJob(st: MapState, gpu: HeldGpu): Sent | null {
   st.beat.pending = false;
   if (!waterLive(st)) return null;
   const now = performance.now(), step = (BEAT_EARLY * 1000) / st.beat.pace.fpsAt(st.cellM / st.cam.s), speed = pace(st), asked = st.budget.units('beat', speed);
-  const px = lightWater(st, gpu, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step, asked);
+  const limit = st.gesture.size ? Math.min(asked, PLATE_SIDE ** 2) : asked;
+  const px = lightWater(st, gpu, slot => now - (st.beat.litAtSlot(slot) ?? -Infinity) >= step, limit);
   if (px > 0) st.dirty = true;
   return px > 0 ? st.budget.sent('beat', px, speed) : null;
 }
@@ -175,7 +178,7 @@ function readJob(st: MapState, gpu: HeldGpu): Promise<void> | null {
 }
 
 function neededNow(st: MapState, plan: Plan, at: PlateAt): boolean {
-  return !st.versions.shown || plan.mirror.has(placeKey(at)) || plateInView(st.grid!, plan.sc, at);
+  return immediatePlate(st.grid!, plan.sc, at, plan.mirror.has(placeKey(at)));
 }
 
 /** Resume a wanted slice unless ready visible work takes precedence over speculative work. */
@@ -192,8 +195,10 @@ function nextPlate(st: MapState, plan: Plan, whole?: Job['whole']): PlateDrawing
 }
 
 /** Get a slot for the next plate. Keep only one unfinished slice. */
-function inHandOf(st: MapState, plan: Plan, whole: Job['whole']): PlateDrawing | null {
+function inHandOf(st: MapState, plan: Plan, whole: Job['whole'], speed: number): PlateDrawing | null {
   const w = nextPlate(st, plan, whole);
+  // Admission precedes eviction. A prediction that cannot run must not displace a usable layer.
+  if (w && !neededNow(st, plan, w.at) && !st.budget.speculate(`plate:${st.frames}`, st.budget.targetMs(speed), performance.now())) return null;
   if (w instanceof PlateDrawing) return w;
   if (st.drawing) {
     st.store.release(st.drawing.slot);
@@ -218,7 +223,7 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   const speed = pace(st);
   let left = st.budget.units('plate', speed), used = 0, drawn = 0, cells = 0;
   while (left >= PLATE_SIDE) {
-    const d = inHandOf(st, plan, whole);
+    const d = inHandOf(st, plan, whole, speed);
     if (!d) break;
     if (!d.begun) {
       const version = st.versions.of(d.version)!;

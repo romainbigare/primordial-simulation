@@ -63,7 +63,7 @@ fn laid_years(settled: f64, age: f64) -> f64 {
 /// coarse and fine particles of its loose ground (`grain`, one a sample), how slowly its pores pass liquid, the decimal
 /// logarithm of 1 m/s over their conductivity (`Pores::of`; 4 for 0.1 mm/s, 7 for 0.1 µm/s), and the liquid it holds
 /// for roots (`Pores::for_roots` over its loose ground's depth) as the layer `avail` shows it (`tape::shown`); then of
-/// each sample again the slope up to the highest ground toward the light (`horizon::horizon`), a zero, how deep the
+/// each sample again the slope up to the highest ground toward the light (`horizon::horizon`), its height in metres, how deep the
 /// load the liquid laid lies on it, m (`Samples::settled`), and the decimal logarithm of the years its loose ground has lain
 /// (`laid_years`), by which a shell draws a deposit: four planes of a texture, one under the other. Only of the
 /// samples of the rows `rows`: each plane holds those rows alone.
@@ -89,7 +89,7 @@ pub(super) fn rock(r: &Reaches, colours: &[[f64; 3]], grain: &[Texture], rows: s
     let horizon = super::horizon::horizon(s, r.metres);
     for k in ks {
         let (settled, age) = (s.settled[k], s.age[k]);
-        out.extend([half(horizon[k]), 0, half(settled as f32), half(laid_years(settled, age).log10() as f32)]);
+        out.extend([half(horizon[k]), half(s.h[k] as f32), half(settled as f32), half(laid_years(settled, age).log10() as f32)]);
     }
     out
 }

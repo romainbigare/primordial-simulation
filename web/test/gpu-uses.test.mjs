@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { plain } from './kit.mjs';
 
 const U = new Function(`${plain('gpu-uses')}\nreturn { USES, checkDraw, usesOf };`)();
-const { PlateCompose } = new Function('openSea', 'squaresOf', 'half', 'notMade', `${['layout', 'gpu-noise', 'plate-compose'].map(plain).join('\n')}\nreturn { PlateCompose };`)(() => [0, 0, 0], () => 1, v => v, () => []);
+const { BIND, PlateCompose } = new Function('openSea', 'squaresOf', 'half', 'notMade', `${['layout', 'gpu-noise', 'plate-compose'].map(plain).join('\n')}\nreturn { BIND, PlateCompose };`)(() => [0, 0, 0], () => 1, v => v, () => []);
 const { LivePass } = new Function(`${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { LivePass };`)();
 
 /** A card that draws nothing and checks each draw as the renderer does. */
@@ -43,6 +43,34 @@ test('the plates and their trees are drawn on the screen, in a fade, and into a 
   compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 0.5, null);
   compose.screen(gpu, tex('rgba8unorm', 4), tex('rgba8unorm', 4), tex('rg8unorm', 4), view, sc, 1, gpu.texture('picture', 8, 8, 'rgba8unorm'));
   compose.trees(gpu, tex('rgba8unorm', 4), view, sc);
+});
+
+test('a stationary screen reuses its cell upload, clears resident surface inputs for a tape and updates on a pan', () => {
+  const gpu = card(), compose = new PlateCompose({ meta: {}, map: { cell_m: 2000, w: 32, h: 16 } });
+  const link = { slot: 0, k: 0, at: { x: 0, y: 0, depth: 0 } };
+  const cell = { at: link.at, copy: 0, lx: 1, ly: 1, top: 0, zoom: 0, chain: Array(6).fill(link) };
+  const view = { cells: [cell], field: { lattice: { cols: 6, rows: 6, n: 0, levels: new Float32Array(36), stamp: 1 } } };
+  const sc = { cam: { s: 10, ox: 0, oy: 0 }, w: 8, h: 8, dpr: 2, copies: [0] };
+  const colour = tex('rgba8unorm', 4), surface = { rock: tex('rgba16float'), sea: 5, detail: tex('rgba8unorm', 20) };
+  let uploads = 0, bindings;
+  gpu.write = t => { if (t.label === 'plate cells') uploads++; };
+  gpu.pass = () => ({ draw(name, d) { if (name === 'plates') bindings = d.binds; }, end() {} });
+  const draw = inputs => compose.screen(gpu, colour, colour, tex('rg8unorm', 4), view, sc, 1, null, {}, inputs);
+  draw(surface);
+  assert.deepEqual([...new Float32Array(bindings[BIND.surfaceInfo])], [100, 5, 32, 16]);
+  assert.equal(bindings[BIND.rockField], surface.rock);
+  assert.equal(bindings[BIND.detailTex], surface.detail);
+  draw(null);
+  assert.equal(new Float32Array(bindings[BIND.surfaceInfo])[0], 0);
+  assert.equal(bindings[BIND.rockField], bindings[BIND.fallNoise]);
+  assert.equal(bindings[BIND.detailTex], colour);
+  assert.equal(uploads, 1);
+  sc.copies[0]++;
+  draw(surface);
+  assert.equal(uploads, 2);
+  link.slot++;
+  draw(surface);
+  assert.equal(uploads, 3);
 });
 
 test('the cover is drawn into the picture and the trees, and the water where there is any, as declared', () => {

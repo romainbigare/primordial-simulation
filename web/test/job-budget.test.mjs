@@ -126,3 +126,33 @@ test('late screen callbacks cannot drive a first-poll plate down to the minimum 
   for (let i = 1; i <= 4; i++) b.frame(now + i * F);
   assert.equal(b.units('plate', 1), 40000);
 });
+
+test('speculative worker and drawing work share a rolling allowance', () => {
+  const b = new P.JobBudget();
+  assert.equal(b.speculate('ground:1', 20, 100), true);
+  assert.equal(b.speculate('ground:1', 20, 101), true, 'replanning does not charge again');
+  assert.equal(b.speculate('plate:1', 20, 102), true);
+  assert.equal(b.speculate('ground:2', 1, 103), false);
+  assert.equal(b.speculationWait(103), 997);
+  assert.equal(b.speculationWait(1100), 2);
+  b.speculationWake();
+  assert.equal(b.speculate('ground:2', 1, 1100), true);
+  assert.equal(b.speculationWait(1100), Infinity);
+});
+
+test('late frames reduce speculative admission and timely frames restore it', () => {
+  const b = new P.JobBudget();
+  b.frame(100);
+  b.frame(200);
+  assert.equal(b.speculate('ground:1', 20, 200), true);
+  assert.equal(b.speculate('plate:1', 1, 200), false);
+  for (let i = 1; i <= 4; i++) b.frame(200 + i * F);
+  assert.equal(b.speculate('plate:1', 20, 300), true);
+});
+
+test('an indivisible speculative job above the maximum charge is refused', () => {
+  const b = new P.JobBudget();
+  assert.equal(b.speculate('ground:slow', 21, 100), false);
+  assert.equal(b.speculationWait(100), Infinity);
+  assert.equal(b.speculate('plate:small', 10, 100), true);
+});

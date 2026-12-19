@@ -6,6 +6,8 @@ import type { Slot } from './plate-store';
 
 /** Weight of the latest completed prediction in the share worth prefetching. */
 const PREDICTION_WEIGHT = 0.125;
+/** Maximum adjacent-depth tiles requested ahead of visible demand. */
+const PREDICTION_LIMIT = 4;
 interface Delivery { start: number; predicted: boolean }
 
 export class GroundDelivery {
@@ -16,7 +18,7 @@ export class GroundDelivery {
 
   /** Budget only the extra adjacent-depth requests. Keep one probe even after a run of misses. */
   predict(extra: PlateAt[]): PlateAt[] {
-    const take = extra.slice(0, Math.max(1, Math.ceil(this.reuse * extra.length)));
+    const take = extra.slice(0, Math.max(1, Math.ceil(this.reuse * Math.min(PREDICTION_LIMIT, extra.length))));
     this.predictions = new Set(take.map(p => keyOf(p.depth, p.x, p.y)));
     return take;
   }

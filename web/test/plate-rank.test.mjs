@@ -72,7 +72,7 @@ test('the prediction ahead of a pan: a plate where the camera is going ranks bef
   assert.ok(nears.every(n => n >= 0 && n < 1));
 });
 
-test('a fast zoom out passes through its levels: it asks for the level it settles at and its parent, and none between; a zoom in is not looked ahead', () => {
+test('a fast zoom out passes through its levels: it asks for the level it settles at and its parent, and none between; zoom in predicts detail', () => {
   const k = 2 ** -5, sc = going(moved(0, 0, k)), settle = P.levelsAt(g, S * k * 2).fine;
   assert.equal(P.fastZoom(sc.cam, sc.then), true);
   const depths = new Set(P.wantedPlates(g, sc).map(p => p.depth));
@@ -81,7 +81,17 @@ test('a fast zoom out passes through its levels: it asks for the level it settle
   assert.ok(!P.fastZoom(rest.cam, going(moved(0, 0, 1 / 1.2)).then), 'a slow zoom out is not fast');
   const m = new P.CameraMotion(), at = t => ({ s: S * 2 ** (t / 100), ox: 195 - 10 * S * 2 ** (t / 100), oy: 422 - 10 * S * 2 ** (t / 100) });
   for (let t = 0; t <= 100; t += 20) m.note(t, at(t), 390, 844, 0);
-  assert.equal(m.ahead(at(100), 390, 844).s, at(100).s, 'a zoom in keeps its scale: no detail the screen has not reached');
+  assert.equal(m.ahead(at(100), 390, 844).s, at(100).s * 8, 'zoom prediction is bounded to three octaves');
+  const focal = { x: 100, y: 300 }, pinch = new P.CameraMotion();
+  const pinchAt = t => ({ s: S * 2 ** (t / 100), ox: focal.x - 10 * S * 2 ** (t / 100), oy: focal.y - 10 * S * 2 ** (t / 100) });
+  for (let t = 0; t <= 100; t += 20) pinch.note(t, pinchAt(t), 390, 844, 0);
+  const now = pinchAt(100), predicted = pinch.ahead(now, 390, 844, focal);
+  assert.ok(Math.abs((focal.x - predicted.ox) / predicted.s - (focal.x - now.ox) / now.s) < 1e-9, 'pinch focal point stays fixed');
+  assert.ok(Math.abs((focal.y - predicted.oy) / predicted.s - (focal.y - now.oy) / now.s) < 1e-9);
+  const into = going(moved(0, 0, 16)), target = P.levelsAt(g, into.then.s * into.dpr).fine;
+  const requested = new Set(P.wantedPlates(g, into).map(p => p.depth));
+  assert.ok(requested.has(target) && requested.has(target - 1));
+  for (let depth = fine + 1; depth < target - 1; depth++) assert.ok(!requested.has(depth), 'intermediate levels are skipped');
   assert.ok(!P.fastZoom(at(100), m.ahead(at(100), 390, 844)));
 });
 

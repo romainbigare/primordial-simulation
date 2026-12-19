@@ -30,6 +30,11 @@ const RATE_LIMIT = 4;
 /** Weight of the latest hardware sample in the cost fit. */
 const WEIGHT = 0.125;
 
+/** Estimated speculative work allowed in any rolling second, ms. */
+const SPECULATIVE_MS = 40;
+/** Rolling window for speculative work, ms. */
+const SPECULATIVE_WINDOW_MS = 1000;
+
 /** Estimate fixed overhead and cost per unit by exponentially weighted least squares. */
 class PassCost {
   private size = 0;
@@ -63,6 +68,44 @@ export class JobBudget {
   private costs = new Map<Work, PassCost>();
   private lastFrame = 0;
   private frameShare = 1;
+  private speculative = new Map<string, { at: number; cost: number }>();
+  private speculativeUsed = 0;
+  private speculativeBlocked = false;
+
+  private expireSpeculation(now: number): void {
+    // Admission times are monotonic. Stop at the first live entry.
+    for (const [key, entry] of this.speculative) {
+      if (now - entry.at < SPECULATIVE_WINDOW_MS) break;
+      this.speculativeUsed -= entry.cost;
+      this.speculative.delete(key);
+    }
+    if (!this.speculative.size) this.speculativeUsed = 0;
+  }
+
+  /** Admit estimated speculative GPU and worker milliseconds against the same rolling allowance.
+   * A key stays admitted until its charge expires, so replanning cannot charge it twice. */
+  speculate(key: string, ms: number, now: number): boolean {
+    this.expireSpeculation(now);
+    if (this.speculative.has(key)) return true;
+    const cost = Math.max(0, ms);
+    if (!Number.isFinite(cost) || cost > SPECULATIVE_MS * LATE_FRAME_SHARE) return false;
+    if (this.speculativeUsed + cost > SPECULATIVE_MS * this.frameShare) { this.speculativeBlocked = true; return false; }
+    this.speculativeUsed += cost;
+    this.speculative.set(key, { at: now, cost });
+    return true;
+  }
+
+  /** Delay until blocked speculative work can be reconsidered, or Infinity if none is blocked. */
+  speculationWait(now: number): number {
+    this.expireSpeculation(now);
+    if (!this.speculativeBlocked) return Infinity;
+    if (!this.speculative.size) { this.speculativeBlocked = false; return 0; }
+    return Math.max(0, this.speculative.values().next().value!.at + SPECULATIVE_WINDOW_MS - now);
+  }
+
+  /** The timer has woken the planner to reconsider blocked work. */
+  speculationWake(): void { this.speculativeBlocked = false; }
+
 
   /** A long gap only misses a deadline if work was outstanding. Idle time never stretches the budget. */
   frame(now: number, active = true): boolean {

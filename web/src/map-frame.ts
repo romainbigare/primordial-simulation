@@ -3,7 +3,8 @@
 import { cameraSubmitted } from './map-pointer';
 import { HeldGpu, SLOW_FENCE_MS, type Fence } from './gpu';
 import { BOOK, spend, timed } from './cost';
-import type { Screen } from './plate-choice';
+import { immediatePlate, type Screen } from './plate-choice';
+import { placeKey } from './plate-store';
 import type { Grid } from './plate-grid';
 import { mirrorOf, mirrorHeld, versionWantsFrame } from './map-season';
 import { detailWaiting } from './detail';
@@ -93,7 +94,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     return changed || swapped;
   });
   if (shown) {
-    if (!hadShown && versions.shown) focusStep(st, g, sc, now);
+    if (versions.shown) focusStep(st, g, sc, now);
     timed(BOOK.frame.plan, () => replan(st, g, sc));
     st.dirty = true;
   }
@@ -143,8 +144,9 @@ function wantsFrame(st: MapState): boolean {
   if (st.gpu?.lost()) return st.month.running();
   if (stalledOn(st)) return false;
   const tiles = st.land?.tiles, plan = st.plan;
-  const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
-  return st.screenFence !== null || st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || versionWantsFrame({ pending: st.versions.pending !== null, fading: st.versions.fading(), due: seasonDue(st) }) || st.sharp.moving() || detailWaiting() || st.live.toSend()
+  const blocked = st.budget.speculationWait(performance.now()) !== Infinity;
+  const toDraw = plan?.queue.some(w => !w.held && w.ready && (!blocked || immediatePlate(st.grid!, plan.sc, w.at, plan.mirror.has(placeKey(w.at))))) ?? false;
+  return st.screenFence !== null || st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || (st.drawing !== null && !blocked) || toDraw || st.month.running() || versionWantsFrame({ pending: st.versions.pending !== null, fading: st.versions.fading(), due: seasonDue(st) }) || st.sharp.moving() || detailWaiting() || st.live.toSend()
     || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 

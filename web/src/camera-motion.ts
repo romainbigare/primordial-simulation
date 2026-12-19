@@ -1,6 +1,6 @@
 // Where the camera is going: the one reading of its motion. The camera is sampled once a frame (`note`), whoever moved it (a pointer, a wheel, a flight), and its
 // motion is read from the samples of the last `MOTION_WINDOW_MS`; `ahead` is the camera `LOOKAHEAD_MS` on at that motion, `pace` how fast it moves. Pure: no DOM.
-import type { Camera } from './gesture';
+import type { Camera, Point } from './gesture';
 
 /** The motion is read from the camera's samples of this long, ms: a touch's last frames, not its whole stroke. */
 export const MOTION_WINDOW_MS = 100;
@@ -13,6 +13,8 @@ export const PACE_ZOOM_OCTAVES_S = 0.1;
 export const PACE_PAN_SCREENS_S = 0.1;
 /** The farthest the camera is predicted to move, in screens: a jump (a fit, a flight's first frame) is one sample of a huge speed, not a gesture. */
 const AHEAD_SCREENS_MOST = 1;
+/** A fast pinch may skip a level on the way to its destination and parent. */
+const AHEAD_ZOOM_OCTAVES_MOST = 3;
 
 /** The screen's middle (squares) and its scale (log2 css px a square) at time `t`, ms. */
 interface Sample { t: number; x: number; y: number; z: number }
@@ -36,13 +38,20 @@ export class CameraMotion {
     return { dx: last.x - first.x, dy: last.y - first.y, dz: last.z - first.z, ms: last.t - first.t };
   }
 
-  /** The camera `LOOKAHEAD_MS` on, if it goes on at the speed of the last `MOTION_WINDOW_MS` (`cam` of a screen `w` by `h`). A zoom in is not looked ahead: the prediction never asks for detail the screen has not reached. */
-  ahead(cam: Camera, w: number, h: number): Camera {
+  /** The camera `LOOKAHEAD_MS` on, if it goes on at the speed of the last `MOTION_WINDOW_MS` (`cam` of a screen `w` by `h`). Zoom prediction is bounded to avoid asking for unbounded detail. */
+  ahead(cam: Camera, w: number, h: number, focal: Point | null = null): Camera {
     const c = this.change();
-    if (!c) return cam;
+    if (!c || (c.dx === 0 && c.dy === 0 && c.dz === 0)) return cam;
     const k = LOOKAHEAD_MS / c.ms, most = AHEAD_SCREENS_MOST;
-    const dx = within(c.dx * k, (most * w) / cam.s), dy = within(c.dy * k, (most * h) / cam.s);
-    const s = cam.s * 2 ** (Math.min(c.dz, 0) * k), cx = (w / 2 - cam.ox) / cam.s + dx, cy = (h / 2 - cam.oy) / cam.s + dy;
+    const dz = Math.min(c.dz * k, AHEAD_ZOOM_OCTAVES_MOST);
+    // Scaling around a fixed focal point moves the centre geometrically.
+    const sampledZoom = 2 ** c.dz - 1;
+    const travel = c.dz > 1e-6 ? (1 - 2 ** (-dz)) / sampledZoom : k;
+    const focalX = focal ? (focal.x - w / 2) / cam.s : 0, focalY = focal ? (focal.y - h / 2) / cam.s : 0;
+    const zoomTravel = 1 - 2 ** (-dz);
+    const dx = within(focal && c.dz > 0 ? focalX * zoomTravel + (c.dx - focalX * sampledZoom) * k : c.dx * travel, (most * w) / cam.s);
+    const dy = within(focal && c.dz > 0 ? focalY * zoomTravel + (c.dy - focalY * sampledZoom) * k : c.dy * travel, (most * h) / cam.s);
+    const s = cam.s * 2 ** dz, cx = (w / 2 - cam.ox) / cam.s + dx, cy = (h / 2 - cam.oy) / cam.s + dy;
     return { s, ox: w / 2 - cx * s, oy: h / 2 - cy * s };
   }
 

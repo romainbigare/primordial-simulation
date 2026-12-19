@@ -1,8 +1,8 @@
 // Which plates to draw next, in what order, and how much of one to draw in a job. Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
-import { type Screen, cellsInView, plateInView, cellRect, areaOf } from './plate-choice';
+import { type Screen, cellsInView, plateInView, immediatePlate, cellRect, areaOf } from './plate-choice';
 import { type Grid, type PlateAt, groundUnder, levelsAt } from './plate-grid';
-import { compareKeys, grownScreen, rankKeyOf, wantedPlates } from './plate-rank';
+import { compareKeys, thenScreen, rankKeyOf, wantedPlates } from './plate-rank';
 
 /** Why a plate is wanted, in the order of the queue. */
 export type Why = 'rank' | 'asset';
@@ -67,7 +67,7 @@ export interface GroundDemand {
 
 /** Ground needed by the live layer first, then dependencies ranked by visible area per measured worker time.
  * Mirror plates block the atomic version switch, including roots outside the current viewport. */
-export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], under: (w: { at: PlateAt }) => PlateAt[], cost: (t: PlateAt) => number = () => 1, mirror: (p: PlateAt) => boolean = () => false, predict: (extra: PlateAt[]) => PlateAt[] = extra => extra): GroundDemand {
+export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], under: (w: { at: PlateAt }) => PlateAt[], cost: (t: PlateAt) => number = () => 1, mirror: (p: PlateAt) => boolean = () => false, predict: (extra: PlateAt[]) => PlateAt[] = extra => extra, admit: (t: PlateAt) => boolean = () => true): GroundDemand {
   const keys: PlateAt[] = [], seen = new Set<number>(), fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
   const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
   for (const at of cellsInView(g, sc, fine)) groundUnder(g, at, 0).forEach(add);
@@ -86,34 +86,37 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], unde
     }
     // A plate one level coarser has a quarter as many distinct samples per unit of visible area.
     const detail = pixels * 4 ** (w.at.depth - fine);
-    return { tiles, detail, blocker: mirror(w.at), score: 0 };
+    const blocker = mirror(w.at);
+    return { tiles, detail, blocker, visible: immediatePlate(g, sc, w.at, blocker), score: 0 };
   });
   for (const group of groups) {
     for (const t of group.tiles) group.score = Math.max(group.score, scores.get(keyOf(t.depth, t.x, t.y))!);
   }
-  groups.sort((a, b) => +b.blocker - +a.blocker || b.score - a.score);
-  for (const group of groups) group.tiles.forEach(add);
+  groups.sort((a, b) => +b.blocker - +a.blocker || +b.visible - +a.visible || b.score - a.score);
+  for (const group of groups) for (const tile of group.tiles) if (group.blocker || group.visible || seen.has(keyOf(tile.depth, tile.x, tile.y)) || admit(tile)) add(tile);
   // Predict only the direction of travel; stationary cameras spend no worker time on adjacent depths.
   const required = keys.length;
-  const direction = Math.sign(sc.then.s - sc.cam.s), depth = fine + direction;
+  const direction = Math.sign(sc.then.s - sc.cam.s);
+  const destination = levelsAt(g, sc.then.s * sc.dpr).fine;
+  const depth = direction > 0 ? Math.max(fine + 1, destination) : fine + direction;
   if (direction && depth >= g.meta.depths[0] && depth <= g.top) {
-    for (const at of cellsInView(g, grownScreen(g, sc, -direction), depth)) groundUnder(g, at, 0).forEach(add);
+    for (const at of cellsInView(g, thenScreen(g, sc), depth)) groundUnder(g, at, 0).forEach(add);
   }
   const extra = keys.splice(required);
-  return { keys: keys.concat(predict(extra)), dispatch };
+  return { keys: keys.concat(predict(extra).filter(admit)), dispatch };
 
   /** Within the live view, mirror and remaining tiers, rank each tile by the detail it helps
    * complete per worker millisecond. Shared inputs help several plates. A plate split by the
    * memory limit cannot complete and contributes no score. Ties keep the stable pin order. */
   function dispatch(admitted: PlateAt[], available: (t: PlateAt) => boolean): PlateAt[] {
-    const missing = new Map<number, { tile: PlateAt; live: boolean; blocker: boolean; gain: number }>();
+    const missing = new Map<number, { tile: PlateAt; live: boolean; blocker: boolean; visible: boolean; gain: number }>();
     const held = new Set<number>();
     for (let i = 0; i < admitted.length; i++) {
       const tile = admitted[i], key = keyOf(tile.depth, tile.x, tile.y);
       if (available(tile)) held.add(key);
-      else missing.set(key, { tile, live: i < live, blocker: false, gain: 0 });
+      else missing.set(key, { tile, live: i < live, blocker: false, visible: false, gain: 0 });
     }
-    if (missing.size > 1) for (const { tiles, detail, blocker } of groups) {
+    if (missing.size > 1) for (const { tiles, detail, blocker, visible } of groups) {
       if (!blocker && !detail) continue;
       let ms = 0;
       for (const t of tiles) {
@@ -127,10 +130,11 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], unde
         const job = missing.get(keyOf(t.depth, t.x, t.y));
         if (!job) continue;
         job.blocker ||= blocker;
+        job.visible ||= visible;
         job.gain += detail / ms;
       }
     }
-    return [...missing.values()].sort((a, b) => +b.live - +a.live || +b.blocker - +a.blocker || b.gain - a.gain).map(j => j.tile);
+    return [...missing.values()].sort((a, b) => +b.live - +a.live || +b.blocker - +a.blocker || +b.visible - +a.visible || b.gain - a.gain).map(j => j.tile);
   }
 }
 

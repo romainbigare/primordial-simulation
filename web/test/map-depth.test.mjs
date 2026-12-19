@@ -5,11 +5,11 @@ import { P } from './plate-kit.mjs';
 import { plain } from './kit.mjs';
 
 const { BIND, Flames, PlateCompose, LivePass, composeScreen } = new Function(
-  'contributingSlots', 'openSea', 'squaresOf', 'half', 'notMade', 'drawCells', 'freshSlot', 'levelAt', 'strays', 'spend', 'BOOK', 'between',
+  'sharedSlot', 'contributingSlots', 'openSea', 'squaresOf', 'half', 'notMade', 'drawCells', 'freshSlot', 'levelAt', 'strays', 'spend', 'BOOK', 'between',
   `${['layout', 'plate-choice', 'gpu-noise', 'plate-compose', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass', 'flames', 'map-compose'].map(plain).join('\n')}
    return { BIND, Flames, PlateCompose, LivePass, composeScreen };`
 )(
-  P.contributingSlots, () => [0, 0, 0], () => 1, v => v, (gpu, names) => names.filter(name => !gpu.ready(name)),
+  P.sharedSlot, P.contributingSlots, () => [0, 0, 0], () => 1, v => v, (gpu, names) => names.filter(name => !gpu.ready(name)),
   (_g, field, slotOf) => field.cells.map(c => ({ ...c, chain: c.chain.map(l => ({ ...l, slot: slotOf(l.at) })) })),
   () => 2, () => 0, () => 0, () => {}, {}, { now: () => ({ ms: 5 }), ground: () => null },
 );
@@ -20,7 +20,7 @@ test('compose tree depth only for a prepared draw, from the version with the gre
   const gpu = {
     draws: 0, warmCanvas() {}, ready: name => name !== 'flames' || fireReady,
     texture: (label, w, h) => ({ label, w, h }),
-    write: (texture, data) => { if (texture.label === 'plate tree cells') depthSlots.push(data[12]); },
+    write: (texture, data) => { if (texture.label === 'plate tree cells') texture.slot = data[12]; },
     pass(target) {
       assert.equal(open, false, 'the depth pass ends before the live pass opens');
       open = true;
@@ -29,6 +29,7 @@ test('compose tree depth only for a prepared draw, from the version with the gre
         draw(name, draw) {
           gpu.draws++;
           draws.push(name);
+          if (name === 'plate_trees') depthSlots.push(draw.binds[BIND.plateCells].slot);
           if (name === 'flames') assert.equal(draw.binds[BIND.treesTex].label, 'plate trees');
         },
         end() { open = false; },

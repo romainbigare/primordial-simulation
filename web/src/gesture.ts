@@ -28,6 +28,9 @@ export class Gesture {
   /** The pointers down. */
   get size(): number { return this.ptrs.size; }
 
+  /** The current pinch centre in CSS pixels, or null without a pinch. */
+  get focal(): Point | null { return this.ptrs.size >= 2 ? this.shape().mid : null; }
+
   /** Pointer `id` went down at (`x`, `y`). */
   down(id: number, x: number, y: number): void {
     this.apply();

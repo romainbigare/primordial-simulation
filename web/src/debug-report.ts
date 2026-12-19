@@ -54,7 +54,7 @@ Kinds:
   longest gap between two composed frames), compose_ms ([mean, most] ms of the page's thread in a composed frame),
   draw_calls (plate and tree draws per composition), live_draws_per_s (live layer draws); uncovered_px (the most screen pixels with no plate under them; must be
   0) and soft_share (the share of the screen shown from a plate 0, 1, 2 and 3 or more levels softer than asked) and
-  settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name); jobs (sent a second by kind: plate, ground, detail, readback,
+  displayed_soft_share (sampled displayed plate contributions in the same bins; soft_share counts resident plates), and settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name); jobs (sent a second by kind: plate, ground, detail, readback,
   beat, animals), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
   card gives), slice_px (plate pixels the next job is sized to), plate_mpx_s (megapixels of plates drawn a second),
   ms_per_mp (ms a megapixel of plates, as the budget thinks it); queue (plates wanted, by reason: rank, asset),
@@ -63,8 +63,8 @@ Kinds:
   world frame to its commit); fences_per_frame (fences looked at in an animation frame).
 - gesture: a finger (or a wheel) moved the map, and it came to rest. ms (from the first touch until the plates were
   settled), settled_after_ms (from the last move), frames (animation frames), composed, worst_gap_ms (the longest gap
-  between two composed frames), uncovered_px (the most; must be 0), worst_soft_levels (the most levels softer than asked
-  that any part of the screen showed), mean_share_2_or_more_soft (the mean share of the screen two or more levels
+  between two composed frames), input_to_compose_ms (mean and most time from the oldest pending view move to the next composed frame), uncovered_px (the most; must be 0), worst_soft_levels (the most levels softer than asked
+  that any sampled part of the screen showed), mean_share_2_or_more_soft (the mean share of the screen two or more levels
   soft), ms_until_under_2_soft (from the last move to the last moment a part was 2 or more levels soft), compose_ms,
   compose_most_ms, draw_calls_per_composed, jobs (sent in the gesture, by kind), job_frames_to_land, plate_mpx,
   evicted, fences_per_frame.

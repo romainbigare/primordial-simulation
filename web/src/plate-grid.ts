@@ -23,7 +23,7 @@ export const BASE_DEPTHS = 3;
 export interface Room { slots: number; w: number; h: number }
 
 /** The plates' grid: the ground's tiles, the map, the finest depth of a plate, how many depths coarser than a plate
- * the ground it reads is (0, or 1 where a ground texel is two plate texels), and the room the device gives the plates. */
+ * the ground it reads is (a ground texel spans 2^groundStep plate texels), and the room the device gives the plates. */
 export interface Grid { meta: TileMeta; map: MapOf; top: number; groundStep: number; room: Room }
 
 /** The grid of a map whose plates reach the depth at which a texel is no larger than a drawn pixel at `mostPxPerSquare`

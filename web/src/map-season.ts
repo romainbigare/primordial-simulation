@@ -41,6 +41,11 @@ export function mirrorOf(g: Grid, field: Field | null): readonly PlateAt[] {
   return out;
 }
 
+/** Restrict both versions to places they share while they blend. */
+export function sharedSlot(shown: (p: PlateAt) => number | null, pending: (p: PlateAt) => number | null): (p: PlateAt) => number | null {
+  return p => pending(p) === null ? null : shown(p);
+}
+
 /** Whether the pending version can show: with a version shown, it holds every place of its mirror (`has`); with none yet, the first picture covers the screen at most one level too soft. */
 export function mirrorHeld(g: Grid, sc: Screen, shown: boolean, mirror: readonly PlateAt[], has: (p: PlateAt) => boolean, slotOf: (p: PlateAt) => number | null): boolean {
   if (shown) return mirror.every(has);

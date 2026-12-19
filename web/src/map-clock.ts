@@ -85,10 +85,12 @@ export function betweenSoon(st: MapState): void {
   // cancelling and rearming the timer cannot starve water and live animation during terrain work.
   const beat = st.ticks.wait(now);
   if (beat === 0) { st.ticks.run(now); return; }
-  const wait = Math.min(drawn, beat, st.beat.pace.resumeIn(now));
+  const speculation = st.budget.speculationWait(now);
+  const wait = Math.min(drawn, beat, st.beat.pace.resumeIn(now), speculation);
   if (wait === Infinity) return;
   st.soonTimer = schedule.after(wait, () => {
     st.ticks.run(performance.now());
+    if (speculation <= wait + 1) { st.budget.speculationWake(); st.planDue = true; st.scheduleFrame(); }
     if (drawn <= wait + 1) st.invalidate(); else betweenSoon(st);
   });
 }

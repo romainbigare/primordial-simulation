@@ -3,7 +3,7 @@
 // soft. How sharp each part of it is shown is the focus field's (plate-focus.ts). Pure: no GPU, no DOM.
 import { across, squaresOf } from './ground-types';
 import type { Camera } from './gesture';
-import { type Grid, type PlateAt, type Squares, levelsAt, ancestorAt, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, levelsAt, ancestorAt, squaresOfPlate, isBase } from './plate-grid';
 import { PLATE_CHAIN } from './layout';
 
 /** The screen: its camera (css px a square, the map's top-left corner), size, css px, the drawn pixels a css pixel, the
@@ -35,21 +35,27 @@ export function copiesOf(g: Grid, cam: Camera, w: number, wrap: boolean): number
 export function screenAt(g: Grid, sc: Screen, cam: Camera, w: number, h: number): Screen { return { ...sc, cam, then: cam, w, h, copies: copiesOf(g, cam, w, sc.wrap) }; }
 
 /** The squares of the map that copy `copy` shows: west, north, east, south, clipped to the map; null where none. */
-function shownSquares(g: Grid, sc: Screen, copy: number): Squares | null {
+export function shownSquares(g: Grid, sc: Screen, copy: number): Squares | null {
   const s = sc.cam.s, x0 = Math.max(-sc.copies[copy] / s, 0), x1 = Math.min((sc.w - sc.copies[copy]) / s, g.map.w);
   const y0 = Math.max(-sc.cam.oy / s, 0), y1 = Math.min((sc.h - sc.cam.oy) / s, g.map.h);
   return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : null;
 }
 
+/** Half-open plate bounds for one visible copy, shared by the clipmap and composition. */
+export function plateBounds(g: Grid, sc: Screen, depth: number, copy: number): Squares | null {
+  const shown = shownSquares(g, sc, copy);
+  if (!shown) return null;
+  const side = squaresOf(g.meta, g.map, depth), [nx, ny] = across(g.meta, g.map, depth);
+  return [Math.floor(shown[0] / side), Math.floor(shown[1] / side), Math.min(Math.ceil(shown[2] / side), nx), Math.min(Math.ceil(shown[3] / side), ny)];
+}
+
 /** The plates of `depth` that lie under the screen, row by row, with the copy that shows each (a plate shows once in a copy). */
 function visible(g: Grid, sc: Screen, depth: number): { at: PlateAt; copy: number }[] {
-  const side = squaresOf(g.meta, g.map, depth), [nx, ny] = across(g.meta, g.map, depth), out: { at: PlateAt; copy: number }[] = [];
+  const out: { at: PlateAt; copy: number }[] = [];
   sc.copies.forEach((_, copy) => {
-    const shown = shownSquares(g, sc, copy);
-    if (!shown) return;
-    const x0 = Math.floor(shown[0] / side), x1 = Math.min(Math.ceil(shown[2] / side), nx) - 1;
-    const y0 = Math.floor(shown[1] / side), y1 = Math.min(Math.ceil(shown[3] / side), ny) - 1;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push({ at: { depth, x, y }, copy });
+    const r = plateBounds(g, sc, depth, copy);
+    if (!r) return;
+    for (let y = r[1]; y < r[3]; y++) for (let x = r[0]; x < r[2]; x++) out.push({ at: { depth, x, y }, copy });
   });
   return out;
 }
@@ -128,3 +134,8 @@ export function squaresInView(g: Grid, sc: Screen, at: Squares): boolean {
 
 /** Whether any of the plate `p` lies under the screen. */
 export function plateInView(g: Grid, sc: Screen, p: PlateAt): boolean { return squaresInView(g, sc, squaresOfPlate(g, p)); }
+
+/** A base, mirror, or plate visible at the current level is needed now. */
+export function immediatePlate(g: Grid, sc: Screen, at: PlateAt, mirror: boolean): boolean {
+  return mirror || isBase(g, at) || (at.depth <= levelsAt(g, sc.cam.s * sc.dpr).fine && plateInView(g, sc, at));
+}

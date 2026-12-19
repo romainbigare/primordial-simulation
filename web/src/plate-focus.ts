@@ -1,6 +1,6 @@
 // The screen's sharpness, one continuous field in space and in time (docs/handover.md 8.5, idea 2). A level is a depth of the plates' quadtree, a real
 // number: 13.4 is 60 % of depth 13 under 40 % of depth 14. The field is a shown level `s` for each field cell (`FIELD_SUB` x `FIELD_SUB` of them across a
-// plate's place), that moves toward the level of the plates the cell holds, never faster than one level in `FOCUS_MS`. The field's corners (the least of the
+// plate's place), that moves toward the level of the plates the cell holds, at one level in `FOCUS_MS` for small gaps (larger gaps close faster). The field's corners (the least of the
 // field cells that share one) are read bilinearly, so the level is continuous over every border; a pixel's level is that, or the level the zoom asks if less
 // (`levelsAt`). A pixel shows the plates at the level's floor and ceiling, each its nearest resident ancestor, mixed by its fraction. Pure: no GPU, no DOM.
 import { across, keyOf } from './ground-types';
@@ -8,10 +8,15 @@ import { FIELD_SUB, PLATE_CHAIN } from './layout';
 import { type Cell, type Screen, type Source, sourceOf } from './plate-choice';
 import { type Grid, type PlateAt, ancestorAt, levelsAt } from './plate-grid';
 
-/** Ms a cell takes to come one level toward the level of its plates (up or down): the rate of the field. */
-export const FOCUS_MS = 300;
+/** Ms a cell takes to move one level for small gaps (up or down). */
+export const FOCUS_MS = 80;
 /** The most time one step of the field counts, ms: a frame that stalls moves the field one frame's step, not the stall's. */
 export const STEP_CAP_MS = 50;
+/** Gap, levels, at which the rate begins increasing. */
+const ACCEL_GAP = 1.5;
+/** Limit acceleration to twice normal and always show a blend after a stalled frame. */
+const MAX_RATE = 2;
+const MAX_LEVEL_STEP = 0.5;
 /** Octaves a field cell is below a plate's place (`FIELD_SUB` is a power of two: a change of depth is a shift of a cell's place). */
 const SUB_OCTAVES = Math.log2(FIELD_SUB);
 /** The key of a field cell: its row times this, plus its column. */
@@ -168,7 +173,7 @@ export class Focus {
     };
     for (let iy = 0; iy < rows; iy++) for (let ix = 0; ix < cols; ix++) lower(ix, iy, FORWARD);
     for (let iy = rows - 1; iy >= 0; iy--) for (let ix = cols - 1; ix >= 0; ix--) lower(ix, iy, BACKWARD);
-    // The rate: a cell moves toward its target by the time counted over `FOCUS_MS` levels, never above the level of its plates.
+    // The rate: a cell moves toward its target by the time counted over `FOCUS_MS` levels, faster for larger gaps, never above the level of its plates.
     const rate = Math.min(Math.max(now - this.last, 0), STEP_CAP_MS) / FOCUS_MS, before = this.before(m), next = new Map<number, number>();
     let changed = false;
     this.moves = false;
@@ -177,7 +182,8 @@ export class Focus {
       if (rim(ix, iy)) continue;
       if (Number.isNaN(held[i])) { shown[i] = NaN; continue; }
       const x = wrapAt(x0 + ix, wide), y = y0 + iy, was = before(x, y), goal = target[i];
-      const v = Math.min(was === undefined ? goal : was + Math.min(Math.max(goal - was, -rate), rate), held[i]);
+      const delta = was === undefined ? 0 : goal - was, limit = Math.min(MAX_LEVEL_STEP, rate * Math.min(MAX_RATE, Math.max(1, Math.abs(delta) / ACCEL_GAP)));
+      const v = Math.min(was === undefined ? goal : was + Math.min(Math.max(delta, -limit), limit), held[i]);
       shown[i] = v;
       next.set(y * ROW + x, v);
       if (was === undefined || v !== was) changed = true;

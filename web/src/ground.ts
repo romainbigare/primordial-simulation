@@ -130,7 +130,6 @@ export class GroundTiles {
       k.gen = gen;
       k.version = version;
       this.uploads.setPreview(k.layer, version === this.previewed);
-      this.uploads.numbersChanged();
     }
     this.nav.rebuilt(squares);
     this.changed(under);
@@ -190,7 +189,6 @@ export class GroundTiles {
   previewOver(version: number): void {
     this.previewed = version;
     for (const k of this.kept.values()) this.uploads.setPreview(k.layer, k.version === version);
-    this.uploads.numbersChanged();
   }
 
   /** The tiles kept. */
@@ -266,7 +264,7 @@ export class GroundTiles {
     if (layer !== undefined) {
       const version = this.builds.versionAt(gen);
       this.kept.set(keyOf(depth, x, y), { depth, x, y, layer, asked: this.views, gen, version, lie: lieOf(this.meta, data, this.map, this.samples, depth, x, y) });
-      this.pinned.add(key);
+      if (this.demanded.some(p => keyOf(p.depth, p.x, p.y) === key)) this.pinned.add(key);
       this.layout++;
       this.reader.changed();
       this.send(layer, data);

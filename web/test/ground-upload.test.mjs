@@ -38,7 +38,7 @@ test('visible arrivals can pass the oldest tile, which stays pending until its w
   const up = new U.TileUpload(META), gpu = fakeGpu();
   const writeBox = gpu.writeBox;
   gpu.writeBox = function (...args) {
-    assert.equal(up.waits(args[4]), true, 'the layer stays pending while any plane is being written');
+    if (args[4] !== undefined) assert.equal(up.waits(args[4]), true, 'the layer stays pending while any plane is being written');
     writeBox.apply(this, args);
   };
   up.send(1, tileData(), undefined, 0);
@@ -46,6 +46,26 @@ test('visible arrivals can pass the oldest tile, which stays pending until its w
     up.send(layer, tileData(), undefined, 0);
     up.sendTile(gpu, layer);
   }
-  assert.deepEqual(gpu.boxes.filter((_, i) => i % 4 === 0).map(b => b.layer), [2, 3, 4, 5, 6, 7, 8, 9, 1]);
+  assert.deepEqual(gpu.boxes.filter(b => b.layer !== undefined).filter((_, i) => i % 4 === 0).map(b => b.layer), [2, 3, 4, 5, 6, 7, 8, 9, 1]);
   assert.equal(up.waits(10), true);
+});
+
+test('metadata updates write the changed range once and reset restores the full table', () => {
+  const up = new U.TileUpload(META), gpu = fakeGpu(), writes = [];
+  gpu.write = (texture, data) => writes.push(data.length);
+  const kept = { depth: 4, x: 2, y: 3, version: 7 };
+  up.send(3, tileData(), kept, 7);
+  up.sendTile(gpu);
+  assert.deepEqual(writes, [8 * U.MOST_TILES]);
+  gpu.boxes.length = 0;
+  up.setPreview(3, false);
+  up.send(4, tileData(), { ...kept, x: 5 }, 7);
+  up.sendTile(gpu);
+  const metadata = gpu.boxes.filter(b => b.layer === undefined);
+  assert.deepEqual(metadata.map(b => b.box), [[3, 0, 2, 2]]);
+  assert.ok(metadata.every(b => b.n === 8 * U.MOST_TILES), 'box writes read from the whole table');
+  up.reset();
+  up.send(1, tileData(), kept, 7);
+  up.sendTile(gpu);
+  assert.deepEqual(writes, [8 * U.MOST_TILES, 8 * U.MOST_TILES]);
 });

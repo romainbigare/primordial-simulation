@@ -23,7 +23,7 @@ function fixture() {
   const deps = {
     SLOW_FENCE_MS: 100, cameraSubmitted: noop, TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: st => { st.focusSteps = (st.focusSteps ?? 0) + 1; }, releaseGenerations: noop,
     screenOf: st => ({ camera: st.camera, dpr: 2, w: 390, h: 675 }), planOld: (p, sc) => !!p?.sc && sc.camera !== p.sc.camera, planFor: st => st.plan,
-    plateInView: (_g, _sc, at) => at.visible, squaresInView: () => true, tileSquares: () => [],
+    plateInView: (_g, _sc, at) => at.visible, immediatePlate: (_g, _sc, at, mirror) => mirror || at.visible, squaresInView: () => true, tileSquares: () => [],
     versionWantsFrame: () => false, seasonDue: () => false, behind: () => false,
     composeScreen: (st, _gpu, _g, sc, planned) => {
       st.dprs = [sc.dpr, planned.dpr];
@@ -53,7 +53,7 @@ function fixture() {
       alive: () => [1], of: v => ({ id: v }),
     },
     store: { slot: () => null, take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },
-    budget: { frame: noop, landed: noop, targetMs: () => 4, units: () => 16, cellPx: () => 1, sent: (work, units) => ({ work, units }) },
+    budget: { speculationWait: () => Infinity, speculationWake: noop, speculate: () => true, frame: noop, landed: noop, targetMs: () => 4, units: () => 16, cellPx: () => 1, sent: (work, units) => ({ work, units }) },
     month: { running: () => true, run: () => { months++; return 0; } },
     season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false },
     squaresOf: () => ({}), invalidate() { this.dirty = true; },
@@ -243,7 +243,7 @@ test('continuous terrain frames cannot keep cancelling a due animation beat', ()
   const doc = { hidden: false }, schedule = { cancel() {}, after() {} };
   const { Ticks, betweenSoon } = new Function('performance', 'document', 'schedule',
     plain('ticks') + '\n' + plain('map-clock') + '\nreturn { Ticks, betweenSoon };')({ now: () => now }, doc, schedule);
-  const st = { versions: { pending: true }, live: { dueIn: () => Infinity }, beat: { pace: { resumeIn: () => Infinity } },
+  const st = { budget: { speculationWait: () => Infinity }, versions: { pending: true }, live: { dueIn: () => Infinity }, beat: { pace: { resumeIn: () => Infinity } },
     ticks: new Ticks([{ fps: () => 10, wants: () => true, run: () => beats++ }]) };
   for (; now < 1000; now += 16) betweenSoon(st);
   assert.equal(beats, 9);

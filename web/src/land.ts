@@ -96,6 +96,11 @@ export class Land {
     this.screen = tiles.pageFor(tiles.meta.depths[0], [0, 0, tiles.map.w, tiles.map.h]);
   }
 
+  /** The terrain samples resident on the GPU, including height and surface material. */
+  surface(gpu: Gpu, gen: number): { rock: Texture; sea: number } {
+    return { rock: this.rock.texture(gpu), sea: this.gens.get(gen)?.sea ?? this.sea };
+  }
+
   /** The water the floods left standing and the silt they carried out, as the live layer draws them (flood-state.ts
    * `standingOf`; null: none). */
   get standing(): CourseFrame | null { return this.flows.standing; }

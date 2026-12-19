@@ -3,9 +3,9 @@
 // lacks at its place, the softest first, then by its depth, the coarser first, so each level is drawn over the whole of the place before the next; then by how
 // far it lies from where the camera is going. Pure: no GPU, no DOM.
 import { fastZoom } from './camera-motion';
-import { type Screen, cellsInView, plateInView, screenAt, sourceOf, squaresInView } from './plate-choice';
+import { type Screen, plateInView, screenAt, sourceOf, squaresInView } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
-import { keyOf } from './ground-types';
+import { PlateClipmap } from './plate-clipmap';
 
 /** `RankKey.near` stays under this, so that the nearest of one depth ranks before the farthest of the one above it in a rank's number. */
 const NEAR_MOST = 1 - 2 ** -30;
@@ -37,18 +37,24 @@ interface Region { depth: number; at: Screen }
  * level it settles at and its parent, over the screen it goes to. */
 function regionsOf(g: Grid, sc: Screen): Region[] {
   const fine = levelsAt(g, sc.cam.s * sc.dpr).fine, settle = levelsAt(g, sc.then.s * sc.dpr).fine, fast = fastZoom(sc.cam, sc.then), out: Region[] = [];
+  const zoomingIn = settle > fine;
   const swept = fast ? sc : sweptScreen(g, sc);
   for (let depth = g.meta.depths[0]; depth <= fine - (fast ? 2 : 0); depth++) out.push({ depth, at: grownScreen(g, swept, Math.max(fine - depth - 1, 0)) });
   if (fast) { for (const depth of [settle - 1, settle]) if (depth >= g.meta.depths[0]) out.push({ depth, at: thenScreen(g, sc) }); }
-  else if (settle !== fine) out.push({ depth: settle, at: thenScreen(g, sc) });
+  else if (settle !== fine) {
+    if (zoomingIn && settle - 1 > fine) out.push({ depth: settle - 1, at: thenScreen(g, sc) });
+    out.push({ depth: settle, at: thenScreen(g, sc) });
+  }
   return out;
 }
 
-/** The plates wanted, each once, in no order: those under the regions (`regionsOf`). */
+const clipmaps = new WeakMap<Grid, PlateClipmap>();
+
+/** The world-keyed windows wanted by the camera. */
 export function wantedPlates(g: Grid, sc: Screen): PlateAt[] {
-  const seen = new Set<number>(), out: PlateAt[] = [];
-  for (const r of regionsOf(g, sc)) for (const at of cellsInView(g, r.at, r.depth)) if (!seen.has(keyOf(at.depth, at.x, at.y))) { seen.add(keyOf(at.depth, at.x, at.y)); out.push(at); }
-  return out;
+  let clipmap = clipmaps.get(g);
+  if (!clipmap) { clipmap = new PlateClipmap(); clipmaps.set(g, clipmap); }
+  return clipmap.update(g, regionsOf(g, sc));
 }
 
 /** The depth the screen shows `p`'s place from where `p` is not drawn: the source (`sourceOf`) of its parent that `held` names (the depth before the first where none). */
@@ -66,7 +72,7 @@ export function compareKeys(a: RankKey, b: RankKey): number { return b.lack - a.
 /** The key of a plate (null: not wanted, the plate lies under no region of its depth, `wantedPlates`): the levels the screen lacks at its place (the depth asked less the depth of the source `held` gives there;
  * counted for the depth asked and its parent under the screen the camera shows, or goes to in a fast zoom; else none), its depth less the first, and `near`. */
 export function rankKeyOf(g: Grid, sc: Screen, held: (p: PlateAt) => boolean): (p: PlateAt) => RankKey | null {
-  const fast = fastZoom(sc.cam, sc.then), asked = levelsAt(g, (fast ? sc.then : sc.cam).s * sc.dpr).fine, seen = fast ? thenScreen(g, sc) : sc, regions = regionsOf(g, sc), close = nearness(g, sc);
+  const fast = fastZoom(sc.cam, sc.then), destination = fast || sc.then.s > sc.cam.s, asked = levelsAt(g, (destination ? sc.then : sc.cam).s * sc.dpr).fine, seen = destination ? thenScreen(g, sc) : sc, regions = regionsOf(g, sc), close = nearness(g, sc);
   return p => {
     if (!regions.some(r => r.depth === p.depth && plateInView(g, r.at, p))) return null;
     const lack = p.depth <= asked && plateInView(g, seen, p) ? Math.max(asked - sourceDepth(g, p, held), 0) : 0;

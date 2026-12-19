@@ -42,23 +42,34 @@ test('the level is continuous over every border of the cells and at every corner
   for (const c of f.cells) for (const [tx, ty] of [[0, 0], [1, 0], [0, 1], [1, 1]]) assert.ok(Number.isFinite(P.levelAt(f, c, tx, ty)));
 });
 
-test('the level never rises faster than one level in FOCUS_MS, whatever the frame (a stalled frame counts STEP_CAP_MS)', () => {
+test('the level never rises faster than two levels in FOCUS_MS, whatever the frame (a stalled frame counts STEP_CAP_MS)', () => {
   const focus = new P.Focus();
   let last = run(focus, soft, 1)[0], t = FRAME;
   for (const [slotOf, dt] of [[soft, FRAME], [sharp, FRAME], [sharp, FRAME], [half, 7], [sharp, 2000], [sharp, FRAME], [sharp, 40]]) {
     t += dt;
     focus.step(g, sc, P.choose(g, sc, slotOf), slotOf, t);
-    const f = focus.field, most = Math.min(dt, P.STEP_CAP_MS) / P.FOCUS_MS;
+    const f = focus.field, most = Math.min(0.5, Math.min(dt, P.STEP_CAP_MS) * 2 / P.FOCUS_MS);
     for (let i = 0; i < f.lattice.levels.length; i++) assert.ok(f.lattice.levels[i] - last.lattice.levels[i] <= most + 1e-6, `rose ${f.lattice.levels[i] - last.lattice.levels[i]} in ${dt} ms`);
     last = f;
   }
 });
 
-test('a plate that lands moves the level one level in FOCUS_MS, and the field comes to rest at the plates', () => {
+test('a single ready level rises linearly and finishes within one frame of FOCUS_MS', () => {
+  const focus = new P.Focus(), start = run(focus, held(n - 1), 1)[0];
+  const count = Math.ceil(P.FOCUS_MS / FRAME);
+  const frames = run(focus, sharp, count, FRAME);
+  for (const [i, frame] of frames.entries()) {
+    const expected = Math.min(1, (i + 1) * FRAME / P.FOCUS_MS);
+    assert.ok(frame.lattice.levels.every((v, k) => Math.abs(v - start.lattice.levels[k] - expected) < 1e-6));
+  }
+  assert.equal(focus.moving(), false);
+});
+
+test('a plate that lands appears gradually, and the field comes to rest at the plates', () => {
   const focus = new P.Focus();
   rest(focus, soft);
   const start = focus.field.lattice.levels.slice(), frames = run(focus, sharp, Math.ceil(3 * P.FOCUS_MS / FRAME) + 40, 400 * FRAME);
-  const mid = frames[Math.floor(P.FOCUS_MS / FRAME) - 1].lattice.levels;
+  const mid = frames[0].lattice.levels;
   assert.ok(mid.every((v, i) => v - start[i] <= 1 + 1e-6) && mid.some((v, i) => v > start[i]), 'a plate shows in steps, not at once');
   assert.equal(focus.moving(), false);
   assert.ok(frames.at(-1).lattice.levels.every(v => v <= n + 1e-9));
@@ -139,7 +150,7 @@ test('while plates land in any order, a pixel changes by at most the rate, and t
   let seed = 7;
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   later.sort(() => rnd() - 0.5);
-  const slotOf = p => (resident.has(P.keyOf(p.depth, p.x, p.y)) ? P.keyOf(p.depth, p.x, p.y) + 1 : null), focus = new P.Focus(), rate = FRAME / P.FOCUS_MS;
+  const slotOf = p => (resident.has(P.keyOf(p.depth, p.x, p.y)) ? P.keyOf(p.depth, p.x, p.y) + 1 : null), focus = new P.Focus(), rate = FRAME * 2 / P.FOCUS_MS;
   const byPlate = l => (l.at ? P.keyOf(l.at.depth, l.at.x, l.at.y) : -1), byDepth = l => (l.at ? l.at.depth : -1);
   let before = null, t = 0;
   assert.ok(cellsOf.length > 4);

@@ -179,3 +179,37 @@ test('a pending version takes priority only for groups that can fit, with shared
   assert.deepEqual(demand.dispatch([d, a, b, c], () => false), [b, c, a, d]);
   assert.deepEqual(demand.dispatch([d, a, b], () => false), [a, b, d]);
 });
+
+test('speculative admission never blocks visible or mirror ground', () => {
+  const visible = P.cellsInView(g, sc, lv.fine)[0];
+  const remote = { depth: lv.fine, x: 1000, y: 1000 };
+  const mirror = { depth: lv.fine, x: 1001, y: 1000 };
+  const tiles = [0, 1, 2].map(x => ({ depth: 99, x, y: 0 }));
+  const plates = [visible, remote, mirror].map(at => ({ at }));
+  const demand = P.groundWanted(g, sc, plates, w => [tiles[plates.indexOf(w)]], () => 1, p => p === mirror, extra => extra, () => false);
+  const keys = new Set(demand.keys.map(key));
+  assert.ok(keys.has(key(tiles[0])) && keys.has(key(tiles[2])));
+  assert.ok(!keys.has(key(tiles[1])));
+});
+
+
+test('predicted finer plates need budget even where they overlap the view', () => {
+  const at = P.cellsInView(g, sc, lv.fine + 1)[0];
+  assert.ok(at);
+  assert.equal(P.plateInView(g, sc, at), true);
+  assert.equal(P.immediatePlate(g, sc, at, false), false);
+  assert.equal(P.immediatePlate(g, sc, at, true), true);
+  const current = P.cellsInView(g, sc, lv.fine)[0];
+  assert.equal(P.immediatePlate(g, sc, current, false), true);
+});
+
+test('extra ground follows an off-centre pinch to the predicted depth', () => {
+  const goal = screenOf(10.8, 11.7, S * 8);
+  const pinch = { ...sc, then: goal.cam };
+  const predicted = P.levelsAt(g, goal.cam.s * sc.dpr).fine;
+  const expected = P.cellsInView(g, goal, predicted).flatMap(at => P.groundUnder(g, at, 0));
+  let asked = [];
+  P.groundWanted(g, pinch, [], () => [], () => 1, () => false, extra => (asked = extra));
+  assert.ok(asked.length > 0);
+  assert.deepEqual(new Set(asked.map(key)), new Set(expected.map(key)));
+});

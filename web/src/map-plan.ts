@@ -2,7 +2,7 @@
 // and the ground they need (`planFor`, from plate-queue.ts), and which plate to give up (`plateRank`). A plan
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
-import { cellsInView, copiesOf, plateInView, type Screen } from './plate-choice';
+import { cellsInView, copiesOf, immediatePlate, type Screen } from './plate-choice';
 import { rankOf } from './plate-rank';
 import { type Grid, type PlateAt, type Squares, gridOf, overlaps, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-season';
@@ -27,7 +27,7 @@ export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boo
 export function screenOf(st: MapState, g: Grid): Screen {
   const wrap = st.globe !== null && !st.fitted;
   const cam: Camera = { ...st.cam }, w = st.cv.clientWidth, h = st.cv.clientHeight;
-  return { cam, then: st.motion.ahead(cam, w, h), w, h, dpr: st.drawnDpr(), copies: copiesOf(g, cam, w, wrap), wrap };
+  return { cam, then: st.motion.ahead(cam, w, h, st.gesture.focal), w, h, dpr: st.drawnDpr(), copies: copiesOf(g, cam, w, wrap), wrap };
 }
 
 /** The metres a tape's map reads the plates' grid by: a map has no ground tiles, so its plates are of a grid whose coarsest depth
@@ -74,6 +74,10 @@ function staleOf(st: MapState): PlateAt[] {
 /** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order. The plates the screen lacks are drawn in place, of the version
  * shown (the cover first); the version pending is drawn aside, a mirror of the screen (map-season.ts), whether the view moves or rests (plate-queue.ts `queueFor`). */
 export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
+  // Keep the windows resident at rest, without queuing speculative draws or scheduling
+  // another wake for them. A motion sample reopens the prediction budget.
+  const moving = sc.cam.s !== sc.then.s || sc.cam.ox !== sc.then.ox || sc.cam.oy !== sc.then.oy;
+  st.budget.speculationWake();
   const { versions, store } = st, tiles = st.land?.tiles, { shown, pending } = versions;
   const room = store.size - basePlates(g).length;
   const queue: Plan['queue'] = [], into = shown ?? pending, held = new Set<number>();
@@ -94,15 +98,18 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
     const mirror = pending && shown ? mirrorOf(g, st.sharp.field) : null;
     mirror?.forEach(at => held.add(placeKey(at)));
     const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready, stale: staleOf(st), room, mirror });
-    for (const { want, aside } of list) if (!want.held) queue.push({ ...want, version: (aside ? pending! : into).id, aside });
+    for (const { want, aside } of list) {
+      if (want.held || (!moving && !immediatePlate(g, sc, want.at, held.has(placeKey(want.at))))) continue;
+      queue.push({ ...want, version: (aside ? pending! : into).id, aside });
+    }
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   const visibleGround = new Set<number>();
   tiles?.want(groundWanted(g, sc, queue, w => {
     const ground = dependencies.get(placeKey(w.at)) ?? [];
-    if (held.has(placeKey(w.at)) || plateInView(g, sc, w.at)) for (const t of ground) visibleGround.add(placeKey(t));
+    if (immediatePlate(g, sc, w.at, held.has(placeKey(w.at)))) for (const t of ground) visibleGround.add(placeKey(t));
     return ground;
-  }, t => tiles.tileCost(t), p => held.has(placeKey(p)), extra => tiles.delivery.predict(extra)));
+  }, t => tiles.tileCost(t), p => held.has(placeKey(p)), extra => tiles.delivery.predict(extra), t => tiles.has(t) || st.budget.speculate(`ground:${placeKey(t)}`, tiles.tileCost(t), performance.now())));
   return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, mirror: held, visibleGround, dependencies };
 }
 

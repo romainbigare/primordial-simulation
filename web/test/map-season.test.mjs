@@ -141,3 +141,13 @@ test('frames that come faster than a version draws never restart the pending one
   // Each version after a landing is of the newest frame at that moment: the frame it reads is the one that came with its begin.
   assert.ok(new Set(frames).size === frames.length, 'no frame shown twice');
 });
+
+test('a fade uses only places available in both versions, including sparse windows', () => {
+  const at = { depth: lv.fine, x: 0, y: 0 };
+  const window = P.windowOf(g, at, lv.fine), missing = key(window[window.length - 1]);
+  const shown = () => 1, pending = p => key(p) === missing ? null : 2;
+  const a = P.sharedSlot(shown, pending), b = P.sharedSlot(pending, shown);
+  assert.equal(P.sourceOf(g, at, a).at?.depth, P.sourceOf(g, at, b).at?.depth);
+  assert.equal(a(window[window.length - 1]), null);
+  assert.equal(b(window[window.length - 1]), null);
+});

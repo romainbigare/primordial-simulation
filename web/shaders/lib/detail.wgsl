@@ -1,5 +1,5 @@
 // The ground's detail up close (web/src/detail.ts): photographs of ground seen from above and tiles of ground cover
-// rendered from 3D models as the map sees it (tex.wgsl `CARPETS_FROM`), each a layer of `detail_tex` with its
+// rendered from 3D models as the map sees it (detail_names.wgsl `CARPETS_FROM`), each a layer of `detail_tex` with its
 // mips down to its mean, laid on the map at its real size and read as a change around the colour the world gives the
 // ground: the image over its mean. From afar the mips average the image to its mean, so the ground's colour there is
 // the world's alone; near, the same colour shows its leaves, stones, cracks, grass and sticks. No repeat shows: a
@@ -8,7 +8,6 @@
 
 // Of each photograph laid as detail (`detail`): its side in the world, m (web/textures/SOURCES.md), and its own stream
 // of noise.
-const DETAIL_M = array<f32, PHOTOS>(2.0, 50.0, 1.3, 3.0, 2.0, 15.0, 1.3, 2.2, 2.9, 1.3, 2.3, 2.07, 2.0, 2.35, 4.0, 3.0, 2.0, 2.17, 1.2);
 const DETAIL_NOISE = array<i32, PHOTOS>(100, 102, 103, 101, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 185, 186, 187, 188, 184);
 fn detail_m(t: i32) -> f32 { return DETAIL_M[t]; }
 fn detail_noise(t: i32) -> i32 { return DETAIL_NOISE[t]; }
