@@ -554,7 +554,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    A frame runs any animation tick already due before rearming the shared timer. Seasonal blending calls for a new picture only when its sampled value changes, including its final step.
 
    **One budget sizes supporting jobs** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate: the cells of the tree-tile blocks it still waits for decided first (each counts as the pixels it costs, `cellPx`; a plate's decision is as many jobs as its cells ask), then its rows, in one job,
-   the light of moving water, a ground tile (a job of its own size), a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
+   a ground tile (a job of its own size), a detail layer, the animals' sprites (the textures made, read while empty, then the cells of a pack written), or a read. The next is sent when the last has landed,
    with the fences looked at once a frame, and a submit makes the one fence a job is seen by. A job holds what its target time (10 ms at rest, falling toward 4 ms as the camera's speed grows: `CameraMotion.pace`, the same reading as the look ahead) allows. The initial costs are per pixel, cell or byte. Where timer queries work, samples refine the fixed and per-unit costs separately for each kind of job. The scheduler measures pressure as the larger of CPU submission time and observed fence latency less one 60 Hz interval. A late active frame temporarily caps supporting work at half. Pressure over twice the target halves the share for a particular kind of work only when the fence was seen busy or the CPU submission alone exceeded that threshold. Timely jobs bring it back gradually. A step
    of the page's thread is timed exactly: it runs until the time spent this frame reaches the same target.
    `docs/costs.md` has the rules and numbers.
@@ -570,17 +570,23 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
    `gpu.ts` `HeldGpu.touch`). Each way costs a pipeline at its full price (the card makes one for each set of targets and each blend), so a program draws
    in as few ways as it can. Every draw is checked against that table (`checkDraw`: the targets, their format and the blending): a way it does not declare throws in a development build and in the tests, and is told once in a page for play.
-   The programs of the live map, its live layer's (moving water, smoke, flames) among them, are all asked when the card opens, in one list, and sent to compile and link at once (the card links them in parallel); each is then set up and drawn once, one after another in the order asked
+   The programs of the live map, its live layer's (smoke, flames) among them, are all asked when the card opens, in one list, and sent to compile and link at once (the card links them in parallel); each is then set up and drawn once, one after another in the order asked
    (`Warming`), as soon as its link is done, with no job, frame or timer of the page between: the two that read a texture first (a texture made after they are ready
    is read while it is empty), then the programs the first plates need, then the rest. A program a draw needs sooner is asked first.
 
 **One picture at every level.** A plate of a finer depth, made half as large, shows what its parent plate shows (the picture
 tool's level check, `web/look/frame-check.mjs`): the same water, the same rivers, the same shore. So a term that depends on the
 pixel (a bend, an octave of detail) fades to its own mean, and no term of the draw has a rule of its own by the pixel beside the
-tile's rule by the texel. A channel's line is not such a term: it is one polyline, laid with texels of `LINE_TEXEL_M` (`view/src/ground/lines.rs`, the finest ground texel, 1 m: bends of 6 m wavelength and more, whole from 12 m) for every tile, whatever the tile's texels, within an eighth of the tile's texel (`TOLERANCE_TEXELS`: about 0.24 m on the 1.95 m texels of the tall trees, under a pixel on the coarsest tiles, where a tile is shown no closer than `PLATE_SOFTEST_PX` pixels a texel; none on the finest tiles, which the view stretches without end, so the tiles that meet at the closest zoom lay the line as it is): a piece of a channel whose bends swing no wider than half of that is laid without them (the bends of a walk that starts on its wander lie within the half width of its belt of it, `belt::Walk`; the line leads across from where it lies at its start to where the next piece starts), and the points of the line that lie within the other half of the line left are left out (Douglas and Peucker 1973), so the line a tile lays lies within its tolerance of the line at the finest texels, both ways (`view/src/ground/channels/tests.rs`), and is laid once for a worker and a depth (`LineBook`). A tile of any texel measures its texels against that same polyline: of each texel it holds the signed distance to the line from its centre and the place of the piece of the line that distance is to in the tile's list of pieces (`segment::pack`: a piece, its two points, is held once however many texels hold it; two bytes name a texel's, the list takes 16 bytes a piece, 64 rows of the areas' texture at most). The page reads a point of the ground from the four texels about it, the least of their distances to the pieces they hold (`land_tile.wgsl` `line_at`): the distance to the one line at the point itself, whatever the tile's texels, which no piece reads nearer than it is. A texel holds a line whose reach touches any point of it (the reach and half the texel's diagonal). So the water and the banks at every zoom and the trees of every lattice read the same line, and a coarse reading at 7.8 m texels is within the two tiles' tolerances (1 m and 0.12 m) of the finest tile's reading for ninety-nine points in a hundred, and exact for the median (`view/tests/ground.rs`; the rest lie where a texel holds the other strand of a tight bend, or a tributary's line in the bed of the channel it joins). Tiles hold only the channels their texels show (`near`: a rill narrower than a tenth of a texel is held where it passes a texel's reach).
+tile's rule by the texel. A channel's line is not such a term: it is one polyline, laid with texels of `LINE_TEXEL_M` (`view/src/ground/lines.rs`, the finest ground texel, 1 m: bends of 6 m wavelength and more, whole from 12 m) for every tile, whatever the tile's texels, within an eighth of the tile's texel (`TOLERANCE_TEXELS`: about 0.24 m on the 1.95 m texels of the tall trees, under a pixel on the coarsest tiles, where a tile is shown no closer than `PLATE_SOFTEST_PX` pixels a texel; none on the finest tiles, which the view stretches without end, so the tiles that meet at the closest zoom lay the line as it is): a piece of a channel whose bends swing no wider than half of that is laid without them (the bends of a walk that starts on its wander lie within the half width of its belt of it, `belt::Walk`; the line leads across from where it lies at its start to where the next piece starts), and the points of the line that lie within the other half of the line left are left out (Douglas and Peucker 1973), so the line a tile lays lies within its tolerance of the line at the finest texels, both ways (`view/src/ground/channels/tests.rs`), and is laid once for a worker and a depth (`LineBook`). A ground texel can name two distinct drainage paths. The shared list stores
+the endpoints, distance along the channel and bend of each piece in three RGBA texels (`segment.rs`).
+The two names leave room for the main bed when a small tributary crosses the same sample. At a junction
+the tributary turns toward the receiving flow over at most four receiving bed widths (`lines.rs`).
+At the point being drawn the shader resolves both monthly profiles, joins their wet footprints and
+blends the currents by depth. The tree-root test sees both beds as well. Where more than two paths
+meet, the tile gives priority to the deep core. The two-path limit bounds the work at each point.
 
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
-shown and with the assets it needs, no version is pending, no fade runs, the field has come to focus, no month is being made, no job of the card but the light of moving water
+shown and with the assets it needs, no version is pending, no fade runs, the field has come to focus, no month is being made, no supporting job of the card
 is in flight, and no read is asked. The loading screen, the picture tool, the gauges and the
 device report read it by its names. What lives in real time (the light of moving water, the animals, the fires) keeps the map
 composing and is no part of it.
@@ -718,6 +724,13 @@ the ground stay physical (their look comes from the ground, never from the anima
 
 **Every body is one more source.** A body of the live layer, an animal, a person or a hut, is given to the sprite layer by a source (`LiveSource`, `web/src/live-source.ts`): the source lists the ids in view and writes one key of 20 numbers for an id (`web/src/sprite-keys.ts`: five texels; the fifth is a flight, `z0`, `vz` and a roll rate, and a look, 0 an animal or else a tree with its leaf colour). A person is a walking body of the same key, a hut is a body with no speed; each is drawn as an animal's sprite by the one program (`members.wgsl`). No source draws. The bench (`web/look/bench/people.ts`) shows it with a made-up source of 200 walkers and 30 huts and no new program.
 
+**Tree size and form.** A standing tree's box is half its model height on this map, up to the
+rows the lattice can read. The crown area sets width, density and the number of stems that share
+a mark. The number of stems no longer sets the tree's height. Both rendering and tree queries
+use the same site draws. Individual crowns vary in breadth, maturity, facing, lean and colour.
+Siblings spread across the clump with heights balanced about its projected height. Shadows use
+the same pose. The canopy reserves rows for the taller individuals (`canopy.ts`, `lib/models.wgsl`).
+
 **Which trees stand in a shape** is a question put to the GPU's own decision, never a second copy of its hash (`web/src/trees-query.ts`, `web/shaders/trees_query.wgsl`). The page has no list of where plants stand: each mark is decided on the GPU for the cells in view. A tool that takes trees up asks at the moment it acts (`MapView.treesIn`): the cover decides the blocks of the trees' tiles of the lattice for the rectangle about the shape that are not decided yet (`GpuLayer.prepare`, `decideSome`: the same tiles the plates read, the ground read from the page of tiles the map shows), a pass of `trees_query.wgsl` reads each cell's mark back through the same functions the cover draws it with (`decided`, `marked_plant`, `model_fit`, `clump_one`, `stood_squash`) and writes, for each plant of its clump, its sprite, foot, height, crown and leaf colour as the bits of numbers into a tiny target, and the page reads it at once (`Gpu.readNow`: it waits for the card, one question a flick). Dead, felled, burnt and flattened trees are not there. The feet are returned in metres from the map's corner and kept where they lie in the shape; where the cover, the ground's tiles or the program are not ready there are none (the program is made on the first question or by `warmTrees`).
 
 ### 10.5 Zoom
@@ -791,22 +804,26 @@ settlements, fields):
   picture taken at a given share agree. What loops in real time (a gait, the water's surface, flames) runs on the real
   time, never on the world's.
 
-**Moving water.** Channel water follows the flow. The finest ripples are 20 cm across and the longest are
-12.8 m. At each of three scales two patches of the wave texture move downstream. Each fades away before
-a new patch takes its place. Channels move where the bed spans one pixel and the shortest ripple, and the
-longest ripple still shows. Wind drives the waves on lakes and seas up to `WATER_SHOWS_E` metres per pixel
-(`web/src/land.ts`). The ground shader draws the surface at the time of the plate. Two motion textures hold
-the moving fraction and surface parameters (`lib/motion.wgsl`, `lib/running.wgsl`). Dry plates leave those
-outputs unbound. On a tick, `still.wgsl` replaces the original surface light with the current light.
-For rivers the motion textures hold the original light in three bytes. For lakes and seas the light pass
-reconstructs it from the wind and waves. The change is weighted by the moving water in each pixel. The result goes into a separate
-72-layer array (`PlateArrays.takeLit`). The canopy and its shadows cover the result at composition.
+**Moving water.** A wet plate stores the bed, stones, mean reflection and mean foam in its colour.
+Two arrays hold a six-byte current field per texel (`lib/motion.wgsl`). The first holds the moving share,
+east and south velocity and the share of open water. The second holds roughness and white coverage.
+These quantities are premultiplied by the moving share so dry ground cannot steer the waves. The velocity
+comes from the channel profile or the world's wind. Dry plates leave both outputs unbound. The arrays
+hold 72 layers and together cost up to 27.4 MiB at 258 × 258. The colour, canopy, snow and tree depth keep
+their original slots.
 
-The focus lattice supplies both blend endpoints of each cell. Composition records their area, weighted by the
-version's share. Each tick permits one budgeted lighting job (`beatJob`, `web/src/map-jobs.ts`). The largest
-eligible areas go first until a plate is four steps old, when the oldest goes first. The ceiling is 30 Hz nearby
-and 12 Hz from 100 m per CSS pixel. Water keeps its own pace through a season fade. The beat stops when the
-page is hidden, no moving water is in view or the GPU cannot keep up (`WaterPace`, `pace.ts`).
+The screen (`plates.wgsl`) samples the field at the two contributing levels and blends them before
+computing the change in light under the canopy. Both sides of a season fade use the same real time.
+Two bands of waves fourfold apart move through the current (`lib/running.wgsl`). Each blends two
+travelling samples and resets each sample at zero weight. A band keeps its world position and speed
+through a zoom handover. The mip footprint includes travel during the target frame interval. The
+reflected sky and glints follow the slopes. Converging waves gather foam where the plate recorded
+white water. Ice, shallow pools and emergent rocks reduce the moving share.
+
+The shared map scheduler requests a screen while moving water shows. There is no water job in the
+terrain queue. The close target is 60 Hz, limited to 30 from one metre per CSS pixel and 12 from ten.
+Screen timings, when available, lower the target on busy cards (`WaterPace`). The single screen fence
+limits work in flight on every card. A hidden page, a held clock or a dry view needs no water tick.
 
 The live layer has one pace: while any layer of it moves (`LiveNeed.moves`: a body steps, a fire burns, a path pulses, a flood runs) the map is composed at every frame of it, 60 a second, stepped down to 30 and 20 where the frames come late (`LivePace`, `pace.ts`); where nothing moves it is composed when the soonest layer says it changes (`LiveNeed.nextMs`).
 
@@ -860,7 +877,8 @@ On the ground (the share of a pixel not under crowns) the snow lies where the sq
 thins out as a share, not as specks, in the light the plate's snow byte holds. The colours that light gives snow are
 looked up in the snow ramp, a small texture drawn once by `snow_ramp.wgsl` from the function the ground is drawn with. The leaves of a crown (`m` of a texel) move by the
 change of their kinds' colour, as much as they are lit (a leaf of the kind's colour becomes the new
-colour, lit as it was); sunlit leaves catch snow by the square root of their crown closure. The compose reads the light on the nearby canopy separately from its ground. Leaf loss applies once to this snowy canopy. Snow deeper than the kinds' height buries the whole crown. Leaves
+colour, lit as it was); exposed needles and leaves catch snow first. The load follows blended depth with a 3 cm scale
+and the local snow line. Shaded branches darken the crown under the snow, and bark retains its colour. The compose reads the light on the nearby canopy separately from its ground. Leaf loss applies once to this snowy canopy. Snow deeper than the kinds' height buries the whole crown. Leaves
 that fell since the version was drawn leave at the compose: each texel falls at a share of the loss of its own, a smooth
 noise of the place at the scale of a plant's own sprays (`SPRAYS` across a crown `CROWN_M` wide; one period of the noise drawn once by `fall_noise.wgsl` and read between its texels), so as many fall as were lost, in
 clumps. Where the sprays are finer than a texel the loss is a share. A gap between the twigs (`TWIN_COVER`) shows the ground
