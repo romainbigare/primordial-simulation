@@ -8,10 +8,6 @@
 // leaves off it: its sprays fall and show its bare twin (sprites.wgsl `bare_of`: the same tree rendered without its
 // leaves) under them.
 
-// A sprite is drawn so its cover (sprites.wgsl `model_fill` of its box) is its crown's ground, pi/4 of its width squared, as
-// the field far away counts it (lattices.ts `marksOf`): its leaves have gaps, so it is wider than the crown, at most
-// `MODEL_WIDER` times (lattices.ts `SPRITE_WIDER`).
-const MODEL_WIDER = 1.6;
 // A tree's shadow darkens the ground by `CROWN_SHADOW` (draw.wgsl); a bush's by this share of that.
 const BUSH_SHADOW = 0.3;
 // A crown's leaves are lit as a dome (crowns.wgsl `dome_tone`, as its speck far away is) whose middle lies `CROWN_MID`
@@ -147,30 +143,37 @@ fn model_set(q: Plant) -> vec2i {
 // cover is drawn (more than once where it is narrower than covers its crown's ground: `dense_cover`), and how many
 // plants its mark draws (`k`, `clump_one`) with their feet how far about its own, m (`spread`).
 struct ModelFit { s: i32, w: f32, h: f32, dense: f32, k: f32, spread: f32 }
+
+// A mark holds `area` m² of leaf silhouettes before overlap, as the field counts them (lattices.ts
+// `marksOf`). Divide by the sprite's measured fill to find the area of the boxes its plants need.
+// Fit as many as it takes at their natural aspect, up to the number a mark can draw. At that limit
+// the crowns can grow wider at their own height.
+fn fit_sprite(q: Plant, s: i32) -> ModelFit {
+  let aspect = model_h(s) / model_w(s);
+  let area = 0.25 * PI * q.d * q.d * q.closed;
+  let height = min(select(BUSH_DEEP * q.d, STAND * q.h, q.design == TREE), q.up);
+  let boxes = area / max(model_fill(s), 1e-6);
+  let k = clamp(ceil(boxes * aspect / max(height * height, 1e-6)), 1.0, CLUMP_MOST);
+  let each = boxes / k;
+  let h = min(height, sqrt(each * aspect));
+  let tilt = abs(q.lean.x) * h;
+  let w = min(each / max(h, 1e-6), 2.0 * (q.reach - tilt));
+  // Space the stems by the area of the boxes. Crowns may overhang the disc of stems,
+  // but even the outermost crown and its foot must stay inside the lattice.
+  let room = q.reach - max(0.5 * w + tilt, foot_rise(s) * h);
+  let spread = select(0.0, clamp(room, 0.0, sqrt(boxes / PI)), k > 1.0);
+  // Only a crown cut short by the lattice's reach needs denser leaves.
+  let layers = boxes / max(w * h, 1e-6);
+  let most = select(1e3, THIN_DENSE_MOST, s < TREES && aspect > THIN_ASPECT);
+  return ModelFit(s, w, h, clamp(layers, k, k * most), k, spread);
+}
+
 fn model_fit(q: Plant) -> ModelFit {
   let pick = model_set(q);
   let s = pick.x + min(i32(fract(q.r.y * 7.13) * f32(pick.y)), pick.y - 1);
-  let aspect = model_h(s) / model_w(s);
-  // Covering its crown's ground (`MODEL_WIDER`), no taller than it stands (`STAND` of its height), within its
-  // lattice's reach with its lean (the pixel looks no farther for it: cover.wgsl `lattice`).
-  let stands = select(BUSH_DEEP * q.d, STAND * q.h, q.design == TREE);
-  // A thin crown (how closed in leaf) is a smaller one, never a half-bare one.
-  let covers = q.d * min(sqrt(0.25 * PI * q.closed / (model_fill(s) * aspect)), MODEL_WIDER);
-  let held = min(covers, q.reach / (0.5 + abs(q.lean.x) * aspect));
-  let w = min(held, stands / aspect);
-  // A mark whose crown's ground is wider than one plant of its height covers (a clump of its plants, lattices.ts
-  // `marksOf`) draws as many plants as one sprite's ground goes into it, at most `CLUMP_MOST`, so it covers the ground
-  // the field far away counts for it (canopy.ts `Paint`); their sprites stand within its held silhouette.
-  let sprites = (held / w) * (held / w);
-  let k = select(1.0, min(round(sprites), CLUMP_MOST), sprites >= CLUMP_FROM);
-  // Each plant of a tall thin tree's sprite is drawn at most `THIN_DENSE_MOST` times as dense: more closes its leaves into a smooth bar.
-  let dense = min((covers * covers) / (w * w), k * select(1e3, THIN_DENSE_MOST, s < TREES && aspect > THIN_ASPECT));
-  return ModelFit(s, w, w * aspect, dense, k, select(0.0, 0.5 * max(held - w, 0.0), k > 1.0));
+  return fit_sprite(q, s);
 }
 
-// A mark draws its clump (`model_fit`) where its crown's ground is at least this many sprites' ground; held by less, it
-// is one sprite drawn dense. At most `CLUMP_MOST` (layout.wgsl) plants: each costs a pixel in its box a look.
-const CLUMP_FROM = 2.0;
 // Golden-ratio spacing alternates across the clump. Each clump mirrors the pattern by its own draw.
 // Its separate crowns vary in light as their leaves face the sky at different angles.
 const CLUMP_PLANT_STEP = 0.61803398875; const CLUMP_LIGHT = 0.22;

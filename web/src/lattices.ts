@@ -24,9 +24,9 @@ export const BOX_STEPS = 12, BOX_STEPS_FELLED = 4;
 export const ROWS_MOST = 3;
 /** The cells a pixel looks at about its own along each axis on lattice `l` (lib/cells.wgsl `margin`): the farthest a mark reaches, `REACH`, and on the trees' lattice where trunks lie felled `FELL_REACH`. */
 export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);
-/** A mark's sprite is drawn up to this much wider than its crown, so its leaves, which have gaps, cover its
- * crown's ground (models.wgsl `MODEL_WIDER`): a clump reserves this margin for its sprites.
- * A single large tree can use the whole reach, with the model fitted to that space. */
+/** The margin a group reserves for gaps in the sprites' foliage, as a multiple of its crown width.
+ * A single large tree can use the whole reach. The shader fits each group by the measured fill of
+ * its chosen sprite (models.wgsl `fit_sprite`). */
 const SPRITE_WIDER = 1.6;
 /** A bush's mark is a clump of its plants this many times as wide as one, so its lobes read at a 10 m scale bar. */
 const BUSH_GROW = 2.5;

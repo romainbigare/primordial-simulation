@@ -716,6 +716,13 @@ the ground stay physical (their look comes from the ground, never from the anima
 From the whole world to 80 pixels a metre. Detail fades in as it grows past a few pixels; nothing depends on the
 view, so a place keeps its colour after any pan or zoom.
 
+The far field and the close trees use one measure of cover. A mark contributes the area of its crown disc
+times the fraction closed by leaves, before overlap (`web/src/lattices.ts`, `marksOf`). At close range
+`models.wgsl` divides this area by the measured fill of the chosen sprite. It fits that much area into
+one or more plants at their standing height. Where even `CLUMP_MOST` narrow trees cannot carry it, their
+crowns widen within the mark's reach. The feet spread over the group according to the same area. The tree
+query and the map use this same fit.
+
 ### 10.6 Time
 
 A live world always runs: there is no pause. One button in the middle of the bar sets the gear (`web/src/gear.ts`,

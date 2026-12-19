@@ -11,6 +11,10 @@ with Mesa's llvmpipe on every core (`page.mjs` `launch`), and prints `renderer: 
 back to SwiftShader, twice as slow. What it makes goes to `out/look/` (not in git): the page with its hooks
 (`site/`), the crowns' mask build (`site-mask/`), the counted builds (`site-cost-*`), and the saved worlds (`worlds/`).
 
+Run `node look/fit-check.mjs` from `web/` to check the projected area and bounds of tree clusters and
+single trees. It runs the page's fit on WebGL with the sprite atlas measurements and needs no saved world.
+Use `ladder` below to check the visible cover after overlap and filtering.
+
 ## Commands
 
 | Command | What it does | Time here (4 cores, llvmpipe) |
