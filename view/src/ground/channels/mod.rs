@@ -11,8 +11,7 @@
 //! through and those about them however wide the river whose reach they lie in (a shell blends four texels, all of the
 //! one line); a tributary takes no texel in the bed of the channel it joins; it keeps that
 //! channel's sample, its distance to its line, signed by the side the texel lies on, of the line's nearest point how
-//! far along the channel it lies, and its distance to the line without its bends (its curve and its wander alone:
-//! from afar a shell draws a channel as a line wider than its bends, about that one). A channel a shell may draw as
+//! far along the channel it lies, and how far its bend swings from the wander there. A channel a shell may draw as
 //! a line wider than itself (its drained area at least `SHOW_M` × the texel's size over `TEXEL_PX_MOST` ×
 //! `WET_TIMES`) reaches as far as the widest line the shell draws it as on these texels too (`line_reach`). Each
 //! number is a function of the seed, the map and the place alone.

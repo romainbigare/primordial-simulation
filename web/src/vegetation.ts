@@ -68,7 +68,7 @@ export class Vegetation implements GpuLayer {
     const t = w?.meta.tiles;
     if (!w || !table || !t) return { map: null, read: yield* this.marks.steps(null) };
     const m = w.meta, run = shadowRun(table.sun);
-    return { map: { w: m.w, h: m.h, cellM: m.cell_m }, read: yield* this.marks.steps(yield* part(BOOK.stepParts.make, this.maker.steps(m.w, m.h, table, t.kind_row, t.walls, run))) };
+    return { map: { w: m.w, h: m.h, cellM: m.cell_m }, read: yield* this.marks.steps(yield* part(BOOK.stepParts.make, this.maker.steps(m, table, t.kind_row, t.walls, run))) };
   }
 
   /** Read the cover from what `steps` made. */
@@ -168,7 +168,7 @@ export class Vegetation implements GpuLayer {
   private tileBinds(gpu: Gpu, v: CoverView, t: TileAt, slot: number, detail: Texture, live: (frame: number[], px: [number, number]) => Draw['binds']): Draw['binds'] | null {
     const land = this.land!, g = v.trees.grid, ground = tileGround(g, t);
     if (!ground.tiles.every(x => land.tiles.has(x))) return null;
-    const page = land.tiles.pageFor(ground.tiles[0].depth, ground.rect), laws = land.lawBinds(gpu, page, v.moment, v.land);
+    const page = land.tiles.pageFor(ground.tiles[0].depth, ground.rect), laws = land.lawBinds(gpu, page, v.moment, v.land, slot);
     if (!laws) return null;
     const a = LATTICES[t.depth], cell: [number, number] = [t.x * TILE_CELLS, t.y * TILE_CELLS];
     return this.marks.tileBinds(v.cover, t.depth, cell, this.tiles.origin(slot), this.tiles.felled(slot), land.slopeRead(page.depth), { ...laws, ...live(frameOf(-(cell[0] - BLOCK_CELLS), -(cell[1] - BLOCK_CELLS), a, a), [TILE_TEXELS, TILE_TEXELS]) }, detail);

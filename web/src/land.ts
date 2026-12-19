@@ -18,7 +18,7 @@ import { groundDetail } from './detail';
 import { type Moment, between } from './between';
 import { Felling } from './flood-felling';
 import type { CourseFrame } from './flood-course';
-import { BIND, ROLL_LONGEST_M, ROLL_OCTAVES, TABLE_PLANE } from './layout';
+import { BIND, ROLL_LONGEST_M, ROLL_SHORTEST_M, TABLE_PLANE } from './layout';
 import { Generations } from './generations';
 import { riversReach, type Laws, type SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
@@ -38,10 +38,8 @@ const BEACH_M = 5;
 const LAND_VEC4S = 10;
 /** The surface of water moves with the real time (lib/motion.wgsl, lib/running.wgsl) as far as a pixel can take: a body of
  * standing liquid's gust lanes (water.wgsl `GUST_LANE_M`, 450 m wide) show from 6 pixels wide (`SWAY_PX`), so to `WATER_SHOWS_E`
- * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) to the same on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
+ * m a pixel; a channel's rolls (running.wgsl `ROLL_LONGEST_M`) where the longest wave shows on water at least `WATER_PX` pixels wide and as wide as the shortest roll. */
 const WATER_SHOWS_E = 75, WATER_PX = 1;
-/** The shortest roll of a channel's water, m (running.wgsl: `ROLL_LONGEST_M` halved `ROLL_OCTAVES` - 1 times): a bed narrower than a roll shows no motion. */
-const ROLL_SHORTEST_M = ROLL_LONGEST_M / 2 ** (ROLL_OCTAVES - 1);
 /** The points a side of the grid the liquid of a square is looked for at, in the part of the square in view. */
 const LIQUID_GRID = 5;
 
@@ -244,6 +242,8 @@ export class Land {
     const s = this.samples, per = s.across / this.tiles.map.w, l = this.laws, W = this.tiles.map.w;
     const sx0 = Math.max(0, Math.floor(x)), sx1 = Math.min(W - 1, Math.ceil(x + w)), sy0 = Math.max(0, Math.floor(y)), sy1 = Math.min(this.tiles.map.h - 1, Math.ceil(y + h));
     for (let r = sy0; r <= sy1; r++) for (let c = sx0; c <= sx1; c++) if (this.liquid[r * W + c] && this.liquidShows(c, r, x, y, w, h)) return true;
+    // shows_at (draw.wgsl) resolves no wave below this size.
+    if (e >= 0.75 * ROLL_LONGEST_M) return false;
     // The discharge whose bed is wide enough to roll.
     const least = (Math.max(WATER_PX * e, ROLL_SHORTEST_M) / l.channel_width) ** (1 / l.channel_width_exp) / l.flood;
     const x0 = Math.max(0, Math.floor(x * per)), x1 = Math.min(s.across - 1, Math.ceil((x + w) * per));
@@ -271,14 +271,14 @@ export class Land {
 
   /** The bindings of lib/land.wgsl on `gpu` (its uniforms, the tiles read through `page`, and the table), or null before
    * the first table. */
-  lawBinds(gpu: Gpu, page: Page, moment: Moment, gen: number = this.shown): Draw['binds'] | null {
+  lawBinds(gpu: Gpu, page: Page, moment: Moment, gen: number = this.shown, treeSlot?: number): Draw['binds'] | null {
     const g = this.gens.get(gen);
     if (!g) return null;
     const m = this.tiles.map;
     const s = this.samples, { flows, floods } = timed(BOOK.landParts.flows, () => this.flows.textures(gpu)), rock = timed(BOOK.landParts.rock, () => this.rock.texture(gpu));
     const felled = timed(BOOK.landParts.felling, () => this.felling.binds(gpu));
     if (felled.sent) this.written++;
-    const t = this.tiles.textures(gpu, page), l = this.laws, tm = this.tiles.meta;
+    const t = this.tiles.textures(gpu, page, treeSlot), l = this.laws, tm = this.tiles.meta;
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(g.melt, l.line, g.sea).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)

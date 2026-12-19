@@ -238,16 +238,9 @@ Each law's known limits are in `docs/laws.md`. These touch the plan.
   three runs; main gives about 40. Not the plate arrays' size (clearing every layer at creation changed nothing). Next
   step: a budget that counts what a job costs the card, not the page's wait (`job-budget.ts`: ms = a + b x units, a and
   b measured on the phone), and the ground jobs' share during a gesture.
-- **Snow on crowns in a mixed square:** the compose lays the season on the leaf part of a crown texel (its distance off the
-  bark line) by the square's mean change, fall and snow, so a conifer beside broad-leaved kinds takes some of their
-  colour and fall, and in the season card the crowns hold less snow than the compose that shifted whole texels showed.
-  The cause of the weaker crown snow is not found.
-- **Leaves that come back jump at the month's turn:** a version draws a kind whose leaves come back in full leaf
-  (`canopy.ts` `drawnLeft`), and the compose takes leaves away by the square's mean share kept, so a kind far from that
-  mean shows its new month's crown at the blend's first frame. Next step, if the owner wants it: a plate that tells the
-  compose which kind each crown texel is, so each kind turns and falls by its own numbers.
-- **A short autumn:** in the owner's world the broad-leaved kinds lose their leaves in one month (the cold kills them),
-  so their autumn colours show for about one month's blend.
+- **Mixed crowns:** leaf colour and area follow the square's mean change within a blend. A conifer beside deciduous
+  trees can take on part of their tint or loss, especially if most leaves change in a single month. Per-kind changes
+  would require knowing the plant at each crown texel.
 - **The long air step.** On the three climate islands the 15-day step gives 2.61% more runoff to the sea than
   the daily step. The daily runs’ mean year-to-year range is 2.34%. Summer land temperature differs by 0.286 K
   (limit 0.30 K). The runoff comparison uses the year-end values of a moving average.

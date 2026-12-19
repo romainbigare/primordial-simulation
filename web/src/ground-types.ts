@@ -21,8 +21,8 @@ export interface MapOf { w: number; h: number; cell_m: number; square_depth: num
 export const MOST_TILES = 56;
 /** Of a tile, 16-bit floats a texel: the first plane four (the height as two, the wetness index, the signed distance to
  * its channel's line), the second four (that channel's sample, as its step from the texel's own, and one more than the
- * pond the texel lies in; 0: none; how far along its channel's line the texel lies, and its distance to that channel's line without its bends),
- * the third two (the sample of the nearest line of another channel, as the second's, and the distance to it); then the pieces of line the
+ * pond the texel lies in; 0: none; how far along its channel's line the texel lies, and its bend's signed swing),
+ * the third two (the sample of the nearest line of another channel, as the second's, and its segment index); then the pieces of line the
  * first plane's distances are to (view/src/ground/segment.rs): whole rows of the areas' texture under the second plane. */
 export const PLANE_A = 4, PLANE_B = 4, PLANE_C = 2;
 

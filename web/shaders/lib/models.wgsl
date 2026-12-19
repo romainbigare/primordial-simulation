@@ -281,7 +281,7 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
   // speckle.
   let leaf_lum = mix(model_leaf(s), lum, ease(LEAF_GRAIN_PX.x * e, LEAF_GRAIN_PX.y * e, w));
   // Its dome's light shows from `CROWN_DOME_PX`.x pixels across, fully from `.y`: smaller, a crown is lit by its group
-  // of crowns alone (cover.wgsl `GRAIN_MARKS`), as one sprite lit and shaded in a few pixels reads as speckle.
+  // of crowns alone (crowns.wgsl `canopy_grain`), as one sprite lit and shaded in a few pixels reads as speckle.
   let dome = 1.0 + ease(CROWN_DOME_PX.x * e, CROWN_DOME_PX.y * e, w) * (dome_tone(vec2f(2.0 * uv.x - 1.0, (uv.y - CROWN_MID) / CROWN_HALF)) - 1.0);
   // Sunlit sprays take warm direct light and the shaded side takes the blue of the open sky.
   let leaf = q.rgb * leaf_lum / max(model_leaf(s), 1e-4) * relief_tint(vec3f(1.0), dome);

@@ -577,7 +577,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 **One picture at every level.** A plate of a finer depth, made half as large, shows what its parent plate shows (the picture
 tool's level check, `web/look/frame-check.mjs`): the same water, the same rivers, the same shore. So a term that depends on the
 pixel (a bend, an octave of detail) fades to its own mean, and no term of the draw has a rule of its own by the pixel beside the
-tile's rule by the texel. A channel's line is not such a term: it is one polyline, laid with texels of `LINE_TEXEL_M` (`view/src/ground/lines.rs`, the finest ground texel, 1 m: bends of 6 m wavelength and more, whole from 12 m) for every tile, whatever the tile's texels, within an eighth of the tile's texel (`TOLERANCE_TEXELS`: 1 m on the 7.8 m texels a plant decides on, under a pixel on the coarsest tiles, where a tile is shown no closer than `PLATE_SOFTEST_PX` pixels a texel; none on the finest tiles, which the view stretches without end, so the tiles that meet at the closest zoom lay the line as it is): a piece of a channel whose bends swing no wider than half of that is laid without them (the bends of a walk that starts on its wander lie within the half width of its belt of it, `belt::Walk`; the line leads across from where it lies at its start to where the next piece starts), and the points of the line that lie within the other half of the line left are left out (Douglas and Peucker 1973), so the line a tile lays lies within its tolerance of the line at the finest texels, both ways (`view/src/ground/channels/tests.rs`), and is laid once for a worker and a depth (`LineBook`). A tile of any texel measures its texels against that same polyline: of each texel it holds the signed distance to the line from its centre and the place of the piece of the line that distance is to in the tile's list of pieces (`segment::pack`: a piece, its two points, is held once however many texels hold it; two bytes name a texel's, the list takes 16 bytes a piece, 64 rows of the areas' texture at most). The page reads a point of the ground from the four texels about it, the least of their distances to the pieces they hold (`land_tile.wgsl` `line_at`): the distance to the one line at the point itself, whatever the tile's texels, which no piece reads nearer than it is. A texel holds a line whose reach touches any point of it (the reach and half the texel's diagonal). So the water and the banks at every zoom and the trees of every lattice read the same line, and a tree's decision at the tall lattice's 7.8 m texels is within the two tiles' tolerances (1 m and 0.12 m) of the finest tile's reading for ninety-nine points in a hundred, and exact for the median (`view/tests/ground.rs`; the rest lie where a texel holds the other strand of a tight bend, or a tributary's line in the bed of the channel it joins). Tiles hold only the channels their texels show (`near`: a rill narrower than a tenth of a texel is held where it passes a texel's reach).
+tile's rule by the texel. A channel's line is not such a term: it is one polyline, laid with texels of `LINE_TEXEL_M` (`view/src/ground/lines.rs`, the finest ground texel, 1 m: bends of 6 m wavelength and more, whole from 12 m) for every tile, whatever the tile's texels, within an eighth of the tile's texel (`TOLERANCE_TEXELS`: about 0.24 m on the 1.95 m texels of the tall trees, under a pixel on the coarsest tiles, where a tile is shown no closer than `PLATE_SOFTEST_PX` pixels a texel; none on the finest tiles, which the view stretches without end, so the tiles that meet at the closest zoom lay the line as it is): a piece of a channel whose bends swing no wider than half of that is laid without them (the bends of a walk that starts on its wander lie within the half width of its belt of it, `belt::Walk`; the line leads across from where it lies at its start to where the next piece starts), and the points of the line that lie within the other half of the line left are left out (Douglas and Peucker 1973), so the line a tile lays lies within its tolerance of the line at the finest texels, both ways (`view/src/ground/channels/tests.rs`), and is laid once for a worker and a depth (`LineBook`). A tile of any texel measures its texels against that same polyline: of each texel it holds the signed distance to the line from its centre and the place of the piece of the line that distance is to in the tile's list of pieces (`segment::pack`: a piece, its two points, is held once however many texels hold it; two bytes name a texel's, the list takes 16 bytes a piece, 64 rows of the areas' texture at most). The page reads a point of the ground from the four texels about it, the least of their distances to the pieces they hold (`land_tile.wgsl` `line_at`): the distance to the one line at the point itself, whatever the tile's texels, which no piece reads nearer than it is. A texel holds a line whose reach touches any point of it (the reach and half the texel's diagonal). So the water and the banks at every zoom and the trees of every lattice read the same line, and a coarse reading at 7.8 m texels is within the two tiles' tolerances (1 m and 0.12 m) of the finest tile's reading for ninety-nine points in a hundred, and exact for the median (`view/tests/ground.rs`; the rest lie where a texel holds the other strand of a tight bend, or a tributary's line in the bed of the channel it joins). Tiles hold only the channels their texels show (`near`: a rill narrower than a tenth of a texel is held where it passes a texel's reach).
 
 **`settled` is one definition** (`MapView.unsettled`, `settled`): every plate in view at the depth shown is there of the version
 shown and with the assets it needs, no version is pending, no fade runs, the field has come to focus, no month is being made, no job of the card but the light of moving water
@@ -640,10 +640,11 @@ The **Earth view** is the map in one hand-painted style over the physical colour
 `web/src/style.ts`); every look still means what the model holds. **Layers** show one number of the model at a time
 as a colour ramp (`tape/src/layers.rs`).
 
-In the Earth view, streams show turquoise shallows and a deeper blue along the deepest part of each bend.
-Cold ground gives the water an icy blue. Temperature stands in for rock flour in meltwater. Organic material
-and sediment mute the colour. Depth and the grains in the water set how much of the bed shows through.
-Rough water looks lighter than calm pools. Bright reflections follow the moving ripples.
+In the Earth view, streams are grey-green. Only ground near the melting point gives them an icy blue.
+Temperature stands in for rock flour in meltwater. Organic matter and sediment mute the colour.
+The gravel of a bar continues under the water. Depth and suspended grains hide it toward the deepest
+part of the bend. Stone models keep their own outlines and surface grain. Rough water looks lighter
+than calm pools. Bright reflections and patches of foam travel with the current.
 The slope light brings out gentle hills and leaves detail in
 steep faces. Only exposed bed shows rock bands. These follow height and fade as each band gets too small to see.
 They are texture within a rock type. The ground tiles supply the rock type and the shape of the land.
@@ -731,6 +732,14 @@ one or more plants at their standing height. Where even `CLUMP_MOST` narrow tree
 crowns widen within the mark's reach. The feet spread over the group according to the same area. The tree
 query and the map use this same fit.
 
+A tree tile holds its own ground page while its blocks are decided. Its texel size follows the plant lattice
+on every device. The terrain and the plants use the same spline and fine relief for lake and sea shores
+(`ground_surface.wgsl`). A group needs room for its stems outside both beds at a river junction
+(`mark_foot.wgsl`). Wetland plants can stand in the shallows down to the line their roots reach.
+
+The field lights crowns on rotated lattices fixed in metres (`crowns.wgsl`). Below 1.6 pixels per crown,
+small groups share light with less contrast. From three to six pixels per crown the sprites take over.
+
 ### 10.6 Time
 
 A live world always runs: there is no pause. One button in the middle of the bar sets the gear (`web/src/gear.ts`,
@@ -782,17 +791,20 @@ settlements, fields):
   picture taken at a given share agree. What loops in real time (a gait, the water's surface, flames) runs on the real
   time, never on the world's.
 
-**Moving water.** Channel water follows the flow, and wind drives waves on lakes and seas. Motion is visible
-down to one pixel of water and up to `WATER_SHOWS_E` metres per pixel (`web/src/land.ts`). The ground shader
-draws the surface at the time of the plate. Two motion textures hold the fraction of moving water and the
-parameters of its surface (`lib/motion.wgsl`, `lib/running.wgsl`). Dry plates leave those outputs unbound.
-On a tick, `still.wgsl` uses the original wind and the same wave functions to replace the original surface light
-with the current light. The change is weighted by the moving water in each pixel. The result goes into a separate
+**Moving water.** Channel water follows the flow. The finest ripples are 20 cm across and the longest are
+12.8 m. At each of three scales two patches of the wave texture move downstream. Each fades away before
+a new patch takes its place. Channels move where the bed spans one pixel and the shortest ripple, and the
+longest ripple still shows. Wind drives the waves on lakes and seas up to `WATER_SHOWS_E` metres per pixel
+(`web/src/land.ts`). The ground shader draws the surface at the time of the plate. Two motion textures hold
+the moving fraction and surface parameters (`lib/motion.wgsl`, `lib/running.wgsl`). Dry plates leave those
+outputs unbound. On a tick, `still.wgsl` replaces the original surface light with the current light.
+For rivers the motion textures hold the original light in three bytes. For lakes and seas the light pass
+reconstructs it from the wind and waves. The change is weighted by the moving water in each pixel. The result goes into a separate
 72-layer array (`PlateArrays.takeLit`). The canopy and its shadows cover the result at composition.
 
 The focus lattice supplies both blend endpoints of each cell. Composition records their area, weighted by the
 version's share. Each tick permits one budgeted lighting job (`beatJob`, `web/src/map-jobs.ts`). The largest
-eligible areas go first until a plate is four steps old, when the oldest goes first. The ceiling is 24 Hz nearby
+eligible areas go first until a plate is four steps old, when the oldest goes first. The ceiling is 30 Hz nearby
 and 12 Hz from 100 m per CSS pixel. Water keeps its own pace through a season fade. The beat stops when the
 page is hidden, no moving water is in view or the GPU cannot keep up (`WaterPace`, `pace.ts`).
 
@@ -818,8 +830,7 @@ the flows, the moving water): the clock's own share (`Between.now`).
 **The month shown.** A version's plates hold its plants' colours and no snow on dry ground; the compose lays the month
 shown over them at every frame (`web/src/season.ts`, `web/src/season-mix.ts`, `web/shaders/lib/season.wgsl`, `plates.wgsl`), so the leaves and
 the snow move on gradually and no plate is drawn again for them. A plate holds two things for it, written when it is drawn:
-the **crowns' share** of each texel, the alpha of the plate's colour (the far trees' field writes its crowns' share, bare ground 0,
-and the cover's marks blend over it like the colour, so it ends as the union of what the plants cover), and the ground's
+the **crowns' share** of each texel (far crowns in the ground alpha and nearby plants in a separate premultiplied layer), and the ground's
 **snow**, one array of its own (`rg8unorm`, one layer for each slot, written by the ground pass alone): the line the snow
 comes at (a byte: where in its cell the snow comes, `land_state.wgsl` `snow_line_at`) and the light it takes there. The compose reads a version's colour and snow
 with filtering for each of the two levels a pixel blends, mixes the two levels (colour, crowns' share, snow, and the width the snow's edge is eased over), and lays the season **once**, on the mix.
@@ -829,7 +840,7 @@ The page writes **the season now** as a texture of a texel a square of the map (
 of four numbers, for each version on the card, at each turn of the month and while the month moves `SEASON_FPS` times a
 second; the compose reads it with filtering, three times for a pixel. A square holds the share of its
 ground the cells' snow covers (the dry ground's frozen cover and temperature of three months, ½ mix(a, b, u) + ½ mix(b, c, u):
-a month's snow comes in over two blends of the clock, about 20 s at real time), and, of its kinds weighed by the share of
+a month's snow comes in over two blends of the clock, about 40 s at real time), and, of its kinds weighed by the share of
 the ground their crowns cover: how much snow they hold, how much of their leaves their version drew they keep, how much
 of them the snow's depth buries against their height, and what the compose needs of their colours. A crown texel is **leaf and bark mixed**: bark's colour lies on one line through black in that colour space (`season-mix.ts` `BARK_DIR`, the tree sprites' bark, `BARK_RGB`), a leaf's colour of any hue
 lies off it. A texel's **leaf part** `m` is how far its colour lies off the bark line, over how far the colour of the leaves the version drew (the mean of the square's kinds' colours, `Ld`) lies off it, at most
@@ -840,25 +851,23 @@ of their fall). A texel of bark keeps its colour while the month blends, and at 
 **The leaves are the core's.** The page holds no model of leaf fall. Each kind's row carries the share of its full leaves it holds
 (`inLeaf`, bare at 0) and the share of its leaves it lost to the cold and the season this month (`fell`; laws.md 3, "Season and
 shedding"). The leaves a kind keeps in the compose are its `inLeaf` (`canopy.ts` `kindOf`; `season.ts` `keep`), the leaves
-falling on the ground are its `fell` (`paint.ts` `leavesFalling`), and the kind's colour turns as it sheds: yellow, orange, red
-as far as its leaves' pigment reaches, more the more of its leaves it loses in the month (`style.ts` `kindLook`, `FELL_TURNED`). A
-month's colour blends from the month before's to this one's over the whole blend and its leaves over the last of it (`season.ts`
-`LEAVES_FROM`), so the leaves that are about to fall turn first and fall once turned; a kind that loses none stays green.
+falling on the ground are its `fell` (`paint.ts` `leavesFalling`). Short-lived leaves turn as autumn cools and as they shed,
+from yellow to orange and red according to pigment (`style.ts` `kindLook`). The colour season follows each row's latitude,
+six months apart in the two hemispheres, fading to zero at the equator. A woody plant keeps its remaining leaves green
+through winter, spring and summer. Its colour and leaf cover blend for the full month, the leaf area easing at both ends.
 On the ground (the share of a pixel not under crowns) the snow lies where the square's share passes the texel's own line
 (`season.wgsl` `snow_over`), eased over the patches a texel spans (ragged.wgsl `meet_spread`, worked out for each cell's corners, not for each pixel), so far away a cell's snow
 thins out as a share, not as specks, in the light the plate's snow byte holds. The colours that light gives snow are
 looked up in the snow ramp, a small texture drawn once by `snow_ramp.wgsl` from the function the ground is drawn with. The leaves of a crown (`m` of a texel) move by the
 change of their kinds' colour, as much as they are lit (a leaf of the kind's colour becomes the new
-colour, lit as it was); they take the snow their kinds' crowns hold, in the colour of snow on flat ground, as much as they are lit; snow deeper than the kinds' height buries the whole crown. Leaves
+colour, lit as it was); sunlit leaves catch snow by the square root of their crown closure. The compose reads the light on the nearby canopy separately from its ground. Leaf loss applies once to this snowy canopy. Snow deeper than the kinds' height buries the whole crown. Leaves
 that fell since the version was drawn leave at the compose: each texel falls at a share of the loss of its own, a smooth
 noise of the place at the scale of a plant's own sprays (`SPRAYS` across a crown `CROWN_M` wide; one period of the noise drawn once by `fall_noise.wgsl` and read between its texels), so as many fall as were lost, in
-clumps, not texel by texel, and where the sprays are finer than a texel the loss is a share; the plate holds no ground under a
-crown, so where the leaves fell the compose shows, in place of the leaves, the snow where it lies (the cells' share on ground of their mean line), else the
-dormant brown (`style.ts` `BARE_RGB`, in the plates' colour space), lit as the leaf was, and over it the crown's bare twigs (`TWIN_COVER` of it, as the bare
-twin draws them). **A version is shown while the compose can carry it to the month shown.** The compose can take leaves
-away and move colour and snow, but it cannot add leaves. So a version draws each kind at its leaves now, or at full leaf where that kind's
-leaves are rising (this month's leaves left above last month's, `canopy.ts` `drawnLeft`: both months are known when the
-version is drawn), and the compose takes away down to the month shown. A version turns at each season turn, and also when a kind now has more leaves than
+clumps. Where the sprays are finer than a texel the loss is a share. A gap between the twigs (`TWIN_COVER`) shows the ground
+under the nearby plant with its own snow. The far field has only a combined colour, so a gap there shows dormant brown
+(`style.ts` `BARE_RGB`) or snow. **A version is shown while the compose can carry it to the month shown.** A plate holds
+the larger leaf area of each kind across the two months of the blend (`canopy.ts` `drawnLeft`). The compose thins it to the
+current share. A version turns at each season turn, and also when a kind now has more leaves than
 the version drew (`season.ts` `carries`, at each turn of the month shown; `Between.outgrown` is the one rule's other cause): in spring,
 where a kind's leaves begin to come back after the version was drawn. Such a turn fades as a season's does. **Open:** a version that draws every leafy
 kind at full leaf all year, the compose taking the leaves away to the month shown, would turn for no leaves; the crown's bare

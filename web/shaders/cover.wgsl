@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl cover_roots.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl trail.wgsl blows.wgsl blow_reach.wgsl blow_mats.wgsl snag.wgsl lay.wgsl live_depth.wgsl detail_names.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl cover_roots.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl trail.wgsl blows.wgsl ground_surface.wgsl blow_reach.wgsl blow_mats.wgsl snag.wgsl lay.wgsl live_depth.wgsl detail_names.wgsl
 // The plant cover's marks over the live map (web/src/textures.ts): the trees and bushes, at every frame, plant by plant
 // where a plant takes a few pixels; where it takes less, the ground draws it as a field of the same colours
 // (lib/cover_field.wgsl), and the herbs always so, as its sward. Each lattice of marks (web/src/canopy.ts `LATTICES`)
@@ -72,11 +72,7 @@ fn burnt_tree(l: i32, k: vec2f, h: f32, months: f32) -> Snag {
 // The marks of lattice l over dst at p, m from the draw's corner, e m a pixel, the deepest shadow laid on the pixel
 // `shade`: of the cells about the pixel's whose marks reach its cell (`reach_at`), the marks that stand and cover it
 // (`decided`): living plants, and dead trees where fire left dead walls standing (mark_dead.wgsl `dead_decided`), in one
-// order, row by row from the north. The trees' crowns in the groups their field far away has (crowns.wgsl
-// `canopy_grain`), whose colour multiplies theirs by `canopy`: the groups' change `GRAIN_MARKS` times as strong as
-// the field's (a sprite's own light and its shadow on the next take up part of the field's), so a blob of crowns reads
-// as one lit, bumpy crown with a dark gap beside it.
-const GRAIN_MARKS = 2.5;
+// order, row by row from the north. The same light reaches each crown as in the far field (`canopy_grain`).
 // How strongly the mark of cell k of lattice l shows as a thing at pixel size `e`: by the width of its lattice's marks at its foot (draw.wgsl `as_crown`, the field far away draws them where they do not).
 fn crown_of(l: i32, foot: vec2f, e: f32) -> f32 { return as_crown(field_at(cover.corner.xy + foot, WIDE_LAYER)[l], e); }
 
@@ -153,7 +149,7 @@ fn marks_over(v: Varying) -> vec4f {
   var dst = vec4f(0.0);
   var shade = 0.0;
   var canopy = vec3f(1.0);
-  if (cover_look.shown[STANDS] > 0.0) { canopy = max(1.0 + GRAIN_MARKS * (canopy_grain(cover.corner.xy + p, field_at(cover.corner.xy + p, WIDE_LAYER)[STANDS], e) - 1.0), vec3f(0.0)); }
+  if (cover_look.shown[STANDS] > 0.0) { canopy = canopy_grain(cover.corner.xy + p, field_at(cover.corner.xy + p, WIDE_LAYER)[STANDS], e); }
   // (The mats of the trees a tool's print laid flat first: they lie on the ground, under every plant that stands.)
   if (blow_count() > 0) { lattice(&dst, &shade, p, STANDS, e, canopy, true); }
   for (var l = 0; l < rolled(COVER_LATTICES); l++) { lattice(&dst, &shade, p, l, e, canopy, false); }

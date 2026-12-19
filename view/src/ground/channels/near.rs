@@ -85,20 +85,12 @@ impl<'a> Channels<'a> {
     }
 
     /// Lay the piece from `a` to `b` of the line `l` into the texels of `win` within its reach that it lies nearer
-    /// than `best` holds (over its scale), that `takes` it and that lie out of the bed of the channel it joins: `put`
+    /// than `best` holds (over its scale), that lie out of the bed of the channel it joins: `put`
     /// gets the texel, its distance signed by the side, m, and the share of the piece its nearest point lies along.
-    fn lay(
-        &self,
-        win: &Window,
-        l: &Near,
-        ab: [[f64; 2]; 2],
-        best: &mut [f64],
-        takes: &dyn Fn(usize) -> bool,
-        put: &mut dyn FnMut(usize, f64, f64),
-    ) {
+    fn lay(&self, win: &Window, l: &Near, ab: [[f64; 2]; 2], best: &mut [f64], put: &mut dyn FnMut(usize, f64, f64)) {
         about(win, l, ab, &mut |i, at, side, d2, t| {
             let near = (d2.sqrt() - l.claims).max(0.0) / l.scale + NEAREST_TIE * d2.sqrt();
-            if near < best[i] && takes(i) && !l.join.is_some_and(|j| j.holds(at)) {
+            if near < best[i] && !l.join.is_some_and(|j| j.holds(at)) {
                 best[i] = near;
                 put(i, side * d2.sqrt() * self.r.metres, t);
             }
@@ -113,7 +105,7 @@ impl<'a> Channels<'a> {
         let (near, reach_valley) = self.near(&all, all.k * self.r.metres);
         let mut f = self.laid(&all, &near, reach_valley);
         self.mend(&mut f, &all, &near);
-        let (other, other_dist) = self.others(&f, &all, &near);
+        let (other, other_seg) = self.others(&f, &all, &near);
         let heads = |q: usize| self.r.s.main[q] == NONE || !self.strips[self.r.s.main[q] as usize];
         let bank = crate::ground::wetness::bank_lines(
             &all,
@@ -130,21 +122,21 @@ impl<'a> Channels<'a> {
             seg: cut(&f.seg, win.high, m, wide),
             sample: cut(&f.sample, win.high, m, wide),
             along: c(&f.along),
-            calm: c(&f.calm),
+            swing: c(&f.swing),
             valley: c(&f.valley),
             weight: c(&f.weight),
             mouth: cut(&f.mouth, win.high, m, wide),
             bank: cut(&bank, win.high, m, wide),
             other: cut(&other, win.high, m, wide),
-            other_dist: c(&other_dist),
+            other_seg: cut(&other_seg, win.high, m, wide),
         }
     }
 
     /// Of each texel of `win` that holds a channel in `f`, the nearest line of `near` of another channel within
-    /// `OTHER_CLAIMS` of its claim that the texel can name (`names`): its sample (`NONE`: none) and the distance to it,
-    /// m (`NO_CHANNEL_M`: none).
-    fn others(&self, f: &Field, win: &Window, near: &[Near]) -> (Vec<u32>, Vec<f64>) {
+    /// `OTHER_CLAIMS` of its claim that the texel can name (`names`): its sample (`NONE`: none) and its nearest segment.
+    fn others(&self, f: &Field, win: &Window, near: &[Near]) -> (Vec<u32>, Vec<[[f64; 2]; 2]>) {
         let n = win.wide * win.high;
+        let mut seg = vec![[[0.0; 2]; 2]; n];
         let (mut other, mut dist) = (vec![NONE; n], vec![NO_CHANNEL_M; n]);
         let head = |q: u32| self.bends.head(q as usize);
         for l in near.iter().filter(|l| l.shown) {
@@ -160,17 +152,16 @@ impl<'a> Channels<'a> {
                         && head(held) != head(l.q as u32)
                         && names(self.r.s, texel, win.k, l.q as u32)
                     {
-                        (other[i], dist[i]) = (l.q as u32, d);
+                        (other[i], dist[i], seg[i]) = (l.q as u32, d, [w[0].p, w[1].p]);
                     }
                 });
             }
         }
-        (other, dist)
+        (other, seg)
     }
 
     /// The lines `near` laid into the texels of the window `win`: each line drawn into the texels within its reach,
-    /// and the valleys about the lines (as far as `reach_valley` samples); then the lines without their bends, each
-    /// into the texels that hold its own channel's line (the line from the same head, `Bends::head`) or none.
+    /// and the valleys about the lines (as far as `reach_valley` samples).
     fn laid(&self, win: &Window, near: &[Near], reach_valley: f64) -> Field {
         let n = win.wide * win.high;
         let mut f = Field {
@@ -178,20 +169,21 @@ impl<'a> Channels<'a> {
             seg: vec![[[0.0; 2]; 2]; n],
             sample: vec![NONE; n],
             along: vec![0.0; n],
-            calm: vec![NO_CHANNEL_M; n],
+            swing: vec![0.0; n],
             valley: vec![0.0; n],
             weight: vec![0.0; n],
             mouth: vec![[0.0; 2]; n],
             bank: Vec::new(),
             other: Vec::new(),
-            other_dist: Vec::new(),
+            other_seg: Vec::new(),
         };
         // Of each texel, how near the line it holds lies, over the line's scale.
         let mut best = vec![f64::INFINITY; n];
         for l in near.iter().filter(|l| l.shown) {
             for w in l.drawn.line.windows(2) {
-                self.lay(win, l, [w[0].p, w[1].p], &mut best, &|_| true, &mut |i, d, t| {
+                self.lay(win, l, [w[0].p, w[1].p], &mut best, &mut |i, d, t| {
                     (f.dist[i], f.sample[i], f.along[i]) = (d, l.q as u32, w[0].s + (w[1].s - w[0].s) * t);
+                    f.swing[i] = w[0].swing + (w[1].swing - w[0].swing) * t;
                     f.seg[i] = [w[0].p, w[1].p];
                 });
                 let (width, depth) = self.r.bed_of(l.q);
@@ -204,18 +196,6 @@ impl<'a> Channels<'a> {
             }
             if l.carves {
                 carve(&mut f, win, self.r.s, l.q, &l.drawn.line, reach_valley);
-            }
-        }
-        let (held, head) = (f.sample.clone(), |q: u32| self.bends.head(q as usize));
-        best.fill(f64::INFINITY);
-        for l in near.iter().filter(|l| l.shown) {
-            for w in l.drawn.calm.windows(2) {
-                self.lay(win, l, [w[0], w[1]], &mut best, &|i| held[i] == NONE || head(held[i]) == head(l.q as u32), &mut |i, d, _| {
-                    f.calm[i] = d;
-                    if held[i] == NONE {
-                        f.sample[i] = l.q as u32;
-                    }
-                });
             }
         }
         f

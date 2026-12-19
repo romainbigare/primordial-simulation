@@ -15,10 +15,9 @@ fn site_byte(salt: f32, exposed: f32) -> f32 {
 // may reach (its lattice's reach each way, `cover.reach`, north also the rows its tallest plants stand in). Its extents
 // west, east, north and south, each in steps of its cell's side over `BOX_STEPS`, rounded up, in six bits each (a reach
 // of 2 cells and 3 rows is 60 steps), packed as one whole number under 2^24 (a 32-bit float holds it exactly).
-fn mark_box(l: i32, q: Plant, lie: f32) -> f32 {
+fn mark_box(l: i32, q: Plant, fit: ModelFit, lie: f32) -> f32 {
   let g = cover.grid[l];
   let r = cover.reach[l].x;
-  let fit = model_fit(q);
   // Its clump's plants stand up to `spread` from its foot (models.wgsl `clump_one`).
   let body = fit.spread + 0.5 * fit.w + abs(q.lean.x) * fit.h;
   let c = model_cast(q, fit);

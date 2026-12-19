@@ -45,7 +45,7 @@ fn discharge_through(s: vec2i) -> f32 {
 fn discharge_at(g: Tiled, at: vec2f) -> f32 {
   let s = g.channel;
   let n = next_along(s, at);
-  return mix(discharge_of(s), discharge_of(n.s), n.share);
+  return mix(discharge_through(s), discharge_through(n.s), n.share);
 }
 
 // A channel's bed is as wide as the flow that shapes it, its floods: the bankfull discharge, the flood of every year or
@@ -73,8 +73,9 @@ fn bed_unseen() -> bool { return BED_PX * least_e() >= BED_MOST_M; }
 // `POOL_NARROW` narrower, over a bar on the inside (Leopold and Wolman 1960); where the line crosses over between two
 // bends it is a riffle, `RIFFLE_WIDE` wider and shallower, across the whole bed.
 const BEND_OFF = vec2f(0.5, 3.0); const POOL_NARROW = 0.2; const RIFFLE_WIDE = 0.3;
-// The water lies against the outer bank from this much of a full bend on.
-const POOL_AT_BANK = 0.6;
+// A pool moves toward the outer bank with its bend. Its middle shifts at most this fraction of the
+// water's half width so the thalweg stays wet as the bend turns and the shore breaks into gravel.
+const POOL_SHIFT = 0.45;
 // In a full bend the pool's deepest lies toward the outer bank: across the water the bed's parabola leans by this much
 // (its depth times 1 + `POOL_SKEW` × the share of the way to the outer edge).
 const POOL_SKEW = 0.8;
@@ -142,7 +143,7 @@ fn channel_of(g: Tiled, q: f32, banks: f32, mouth: f32) -> Channel {
   let bed = law * vary;
   let wide = mix(1.0 + RIFFLE_WIDE, 1.0 - POOL_NARROW, bend);
   let water = min(law * vary * land.reach.z * wide, law * vary);
-  let middle = outer * ease(0.0, POOL_AT_BANK, bend) * (law * vary - water);
+  let middle = outer * bend * min(bed - water, POOL_SHIFT * water);
   return Channel(bed, water, middle, land.channel.z * pow(q, land.channel.w) / flare, 1.0 / wide, bend, outer, banks);
 }
 
@@ -159,4 +160,61 @@ fn depth_across(c: Channel, x: f32) -> f32 {
 // into it).
 fn depth_in(g: Tiled, c: Channel) -> f32 {
   return depth_across(c, clamp((g.sd - c.middle) * c.outer / max(c.water, 1e-6), -1.0, 1.0)) * (1.0 - g.water.y);
+}
+
+// Another channel at a confluence. Both lines use the tile's segment list, even for a stream narrower than a
+// texel. Its sample and list index occupy the third plane (view/src/ground/segment.rs).
+@group(0) @binding(24) var others: texture_2d_array<f32>;
+
+// Water half width, distance to the segment, centre depth and bed half width in metres, and downstream direction.
+struct Junction { profile: vec4f, down: vec2f }
+fn other_of(at: vec2f) -> Junction {
+  var join: Junction;
+  let page = page_at(at);
+  if (page.x < 0.0) { return join; }
+  let layer = i32(page.x);
+  let t = textureLoad(tile_of, vec2i(layer, 0), 0);
+  let texel = land.map.x / exp2(t.x - land.map.w);
+  let point = at / texel - (t.yz * land.tiles.x - land.tiles.y);
+  let n = clamp(vec2i(floor(point)), vec2i(0), vec2i(textureDimensions(others)) - 1);
+  let o = textureLoad(others, n, layer, 0);
+  let index = piece_index(o.y);
+  if (index == 0u) { return join; }
+  let sample = sample_of(n, t.x, t.yz, i32(o.x + 0.5));
+  let next = next_along(sample, at);
+  let q = mix(discharge_through(sample), discharge_through(next.s), next.share);
+  if (q <= 0.0) { return join; }
+  let piece = piece_of(index, layer);
+  let distance = abs(segment_sd(piece, point).x) * texel;
+  let bed = banks_of(q);
+  join.profile = vec4f(min(bed * land.reach.z * (1.0 + RIFFLE_WIDE), bed), distance, BED_MIDDLE * land.channel.z * pow(q, land.channel.w), bed);
+  join.down = (piece.zw - piece.xy) / max(length(piece.zw - piece.xy), 1e-6);
+  return join;
+}
+
+// Half widths of running water and its flood bed in metres. Roots and water follow the same
+// bank, down to the finest gravel that the current pixel resolves.
+const RAG_M = vec3f(9.0, 2.6, 0.8); const RAG_SHARE = 0.3; const RAG_MOST_M = 3.0;
+fn channel_edges(c: Channel, e: f32) -> vec2f {
+  var half = c.water;
+  var banks = c.bed;
+  // The edges' raggedness shows where the water takes a few pixels.
+  if (c.water > e) {
+    var edge = 0.0;
+    var bank_edge = 0.0;
+    // Octaves each weaker than the last, each read only where it shows.
+    let coarse = shows_at(RAG_M.x, e);
+    if (coarse > 0.0) { edge += coarse * noise_l(lat_turned(RAG_M.x, vec2f(0.0)), 66).x; bank_edge += coarse * noise_l(lat_turned(RAG_M.x, vec2f(11.0)), 70).x; }
+    let fine = 0.5 * shows_at(RAG_M.y, e);
+    if (fine > 0.0) { edge += fine * noise_l(lat_turned(RAG_M.y, vec2f(0.0)), 67).x; bank_edge += fine * noise_l(lat_turned(RAG_M.y, vec2f(11.0)), 71).x; }
+    let finest = 0.3 * shows_at(RAG_M.z, e);
+    if (finest > 0.0) {
+      let grit = finest * noise_l(lat_turned(RAG_M.z, vec2f(0.0)), 72).x;
+      edge += grit;
+      bank_edge += grit;
+    }
+    half += min(RAG_SHARE * half, RAG_MOST_M) * edge;
+    banks += min(RAG_SHARE * banks, RAG_MOST_M) * bank_edge;
+  }
+  return vec2f(half, banks);
 }

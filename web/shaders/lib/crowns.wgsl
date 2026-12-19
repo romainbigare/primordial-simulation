@@ -69,61 +69,33 @@ fn speck_lattice(at_m: vec2f, side: f32, turn: f32, share: f32, e: f32, k: i32) 
   return Specks(on + (1.0 - on) * even, mix(1.0, dome_tone(d_on * turned), on), own);
 }
 
-// Crowns stand in groups: a closed stand seen from above is a top of round, bumpy blobs of foliage, each a dome lit on
-// its side toward the sun and dark on the other, with thin dark gaps between them, of clearly unequal sizes (a few big
-// emergent crowns, many middle ones, small ones in the gaps), each its own lightness and hue (from memory: an aerial
-// photograph of a wood shows its crowns 10 to 15 % apart in tone and hue). Such blobs about `GRAIN_CROWNS` times the
-// stand's mean crown across, and some `GRAIN_EMERGENT` of them twice as wide over them (`grain_domes`), and their own
-// groups `GRAIN_STEP` times wider, light the canopy's colour by `GRAIN` of a dome's change (`dome_tone`; the second
-// size by `GRAIN_FALL` of that), the shade between them `GRAIN_GAP` darker; each dome lighter or darker by up to
-// `GRAIN_TREE_TONE` and yellower or bluer by up to `GRAIN_TREE_HUE` (`GRAIN_HUE` a unit) by its own draw. They show as
-// far as a dome takes from `GRAIN_PX`.x pixels across, fully from `.y` (a smaller dome reads as noise), and melt into
-// their mean as it grows from `GRAIN_NEAR_PX`.x to `.y` pixels (from there the trees' marks are the crowns, their own
-// leaves showing, models.wgsl `LEAF_GRAIN_PX`: a dome laid over them and over the floor between them reads as a disc). A size lies on
-// the specks' lattices of `SPECK_BASE_M` times a power of two (`speck_lattice`, every cell holding one), the two about
-// it blended over the middle `GRAIN_BLEND` of the octave between them (a lattice whose cells followed the width would
-// shift by whole cells over a small change of it and show noise; a wider blend lays two sizes of domes over each other
-// and blurs both). About none on the mean (the domes cover about `GRAIN_ON` of their ground, measured). Of a canopy of
-// crowns `w` m across at `at`, m, seen at `e` m a pixel: what its colour is multiplied by. The field far away (cover_field.wgsl `lattice_field`) and the
-// marks near (cover.wgsl `marks_over`) lay it alike, so a stand keeps its blobs from the field to the single trees.
-const GRAIN_CROWNS = 1.0; const GRAIN_STEP = 4.0; const GRAIN = 0.8; const GRAIN_FALL = 0.7; const GRAIN_GAP = 0.3;
-const GRAIN_ON = 0.67; const GRAIN_PX = vec2f(2.0, 4.0); const GRAIN_NEAR_PX = vec2f(5.0, 10.0); const GRAIN_STREAM = 250;
-const GRAIN_BLEND = 0.3;
-const GRAIN_EMERGENT = 0.25;
-const GRAIN_TREE_TONE = 0.12; const GRAIN_TREE_HUE = 0.12; const GRAIN_HUE = vec3f(0.6, 0.15, -0.9);
+// Light individual crowns wherever they resolve. As they shrink below GRAIN_PX, light the smallest
+// groups a pixel can distinguish, with less contrast as more crowns share the footprint. The two
+// neighbouring world lattices are fixed in metres. Each keeps its own seed across levels, so only its
+// weight changes as the ground's mean crown width or the zoom changes. The sprites take over the
+// lighting at GRAIN_NEAR_PX. Use the same grain on both sides of the transition to individual trees.
+const GRAIN_PX = 1.6; const GRAIN_NEAR_PX = vec2f(3.0, 6.0); const GRAIN_STREAM = 250;
+const GRAIN = 0.9; const GRAIN_BLEND = 0.45;
+// Linear light. Darken the gaps, keeping the mean over the lattice's covered fraction GRAIN_ON.
+const GRAIN_GAP = 0.45; const GRAIN_ON = 0.65;
+const GRAIN_TREE_TONE = 0.22; const GRAIN_TREE_HUE = 0.12; const GRAIN_HUE = vec3f(0.6, 0.15, -0.9);
+
 fn canopy_grain(at: vec2f, w: f32, e: f32) -> vec3f {
+  if (w <= 0.0 || w >= GRAIN_NEAR_PX.y * e) { return vec3f(1.0); }
+  let size = max(w, GRAIN_PX * e);
+  let contrast = sqrt(w / size) * (1.0 - ease(GRAIN_NEAR_PX.x * e, GRAIN_NEAR_PX.y * e, w));
+  let octave = log2(size / SPECK_BASE_M);
+  let low = floor(octave);
+  let f = smoothstep(0.5 - 0.5 * GRAIN_BLEND, 0.5 + 0.5 * GRAIN_BLEND, octave - low);
   var tone = vec3f(1.0);
-  var size = GRAIN_CROWNS * w;
-  var weight = GRAIN;
-  for (var o = 0; o < 2; o++) {
-    let shows = ease(GRAIN_PX.x * e, GRAIN_PX.y * e, size) * (1.0 - ease(GRAIN_NEAR_PX.x * e, GRAIN_NEAR_PX.y * e, size));
-    if (shows > 0.0) {
-      let octave = log2(size / SPECK_BASE_M);
-      let low = floor(octave);
-      let f = smoothstep(0.5 - 0.5 * GRAIN_BLEND, 0.5 + 0.5 * GRAIN_BLEND, octave - low);
-      var g = vec4f(0.0);
-      for (var n = 0; n < 2; n++) {
-        let wn = select(1.0 - f, f, n == 1);
-        if (wn > 0.0) { g += wn * grain_domes(at, low + f32(n), e, GRAIN_STREAM + 6 * n + 12 * o); }
-      }
-      tone += weight * shows * g.rgb;
-    }
-    size *= GRAIN_STEP;
-    weight *= GRAIN_FALL;
+  for (var n = 0; n < 2; n++) {
+    let weight = select(1.0 - f, f, n == 1);
+    if (weight <= 0.0) { continue; }
+    let level = low + f32(n);
+    let crown = speck_lattice(at, SPECK_BASE_M * exp2(level), SPECK_TURN * level, 0.25 * PI, e, GRAIN_STREAM);
+    let own = vec2f(crown.own, fract(crown.own * 61.7)) * 2.0 - 1.0;
+    let tree = GRAIN_TREE_TONE * own.x + GRAIN_TREE_HUE * own.y * GRAIN_HUE;
+    tone += GRAIN * contrast * weight * (crown.tone - 1.0 + GRAIN_GAP * (crown.on - GRAIN_ON) + crown.on * tree);
   }
   return max(tone, vec3f(0.0));
-}
-// The domes of `canopy_grain` on the lattice of octave `at_n` (`SPECK_BASE_M` times 2 to its power), with
-// `GRAIN_EMERGENT` of the cells of the next lattice holding a dome twice as wide over them, seen at `e` m a pixel,
-// streams from `k`: the change they make to a canopy's colour, and their cover.
-fn grain_domes(at: vec2f, at_n: f32, e: f32, k: i32) -> vec4f {
-  let one = speck_lattice(at, SPECK_BASE_M * exp2(at_n), SPECK_TURN * at_n, 0.25 * PI, e, k);
-  let big = speck_lattice(at, SPECK_BASE_M * exp2(at_n + 1.0), SPECK_TURN * (at_n + 1.0), 0.25 * PI * GRAIN_EMERGENT, e, k + 3);
-  // (The big dome's draw is under `GRAIN_EMERGENT`: made even over 0..1 again.)
-  let is_big = big.on > 0.5;
-  let draw = select(one.own, big.own / GRAIN_EMERGENT, is_big);
-  let own = vec2f(draw, fract(draw * 61.7)) * 2.0 - 1.0;
-  let tree = GRAIN_TREE_TONE * own.x + GRAIN_TREE_HUE * own.y * GRAIN_HUE;
-  let on = max(one.on, big.on);
-  return vec4f(select(one.tone, big.tone, is_big) - 1.0 + GRAIN_GAP * (on - GRAIN_ON) + on * tree, on);
 }

@@ -81,16 +81,16 @@ export const CLOUD_NEAR_RATE = 2.5;
 export const CLOUD_S = 40.0;
 /** View height in crater radii at which the meteor cloud is seen from afar (lib/shower.wgsl). */
 export const NEAR_RADII = 10.0;
-/** The longest ripple of a channel's rolling water, m; each of the `ROLL_OCTAVES` octaves is half as long (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`). */
-export const ROLL_LONGEST_M = 64.0;
+/** Longest resolved wavelength of a channel's running water, m (lib/running.wgsl, land.ts). */
+export const ROLL_LONGEST_M = 12.8;
 /** How many half widths of a channel's widest bed (its law's, flared at its mouth and varied along it) its marks on the ground reach at most from its line: its riparian strip and damp margin, its stones and banks (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`). */
 export const RIVERS_REACH_BANKS = 11.0;
 /** The metres the channel's marks reach beyond what its half widths and the pixels give, the banks' fade over the ground (lib/river_spots.wgsl `rivers_reach`, land-laws.ts `riversReach`). */
 export const RIVERS_REACH_M = 3.0;
 /** The samples down its way a channel's discharge looks along for the most that flows through a lake it crosses (lib/rock_channel.wgsl `discharge_through`; land-flows.ts `dischargeNear`). */
 export const POND_STEPS = 4;
-/** The octaves of a channel's rolling water (lib/running.wgsl, land.ts `ROLL_SHORTEST_M`). */
-export const ROLL_OCTAVES = 4;
+/** Shortest resolved wavelength of a channel's running water, m (lib/running.wgsl, land.ts). */
+export const ROLL_SHORTEST_M = 0.2;
 /** The texels a key takes in the live row table (members.wgsl, sprite-keys.ts). */
 export const KEY_TEXELS = 5;
 /** The rounds a grazing body's head makes in `REAL_WRAP_S`, a whole number (lib/herd_poses.wgsl `graze_level`). */

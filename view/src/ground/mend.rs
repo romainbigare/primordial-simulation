@@ -5,7 +5,7 @@
 //! between), is given to that channel, where a tile can name that channel's sample there (`channels::names`: on coarse
 //! texels a neighbour's sample may lie farther than that).
 
-use super::channels::{names, to_segment, Channels, Field, Near, Window, NO_CHANNEL_M};
+use super::channels::{names, to_segment, Channels, Field, Near, Window};
 use pcore::space::network::NONE;
 
 /// The widest strip mended, texels.
@@ -24,8 +24,7 @@ fn nearest(at: [f64; 2], pts: impl Iterator<Item = [f64; 2]>) -> Option<(f64, f6
 
 impl Channels<'_> {
     /// Mend the strips of the field `f` over the window `win`, whose lines are `near`: a texel given to the channel of
-    /// its two neighbours holds the sample of the nearer of their two lines, its distance to that line and to the same
-    /// sample's line without bends. (Each texel reads its neighbours as they were before any was mended; `near` is in
+    /// its two neighbours holds the sample of the nearer of their two lines, its distance to that line and the swing at its nearest point. (Each texel reads its neighbours as they were before any was mended; `near` is in
     /// the order of its samples.)
     pub(super) fn mend(&self, f: &mut Field, win: &Window, near: &[Near]) {
         let (s, wide, sample) = (self.r.s, win.wide, f.sample.clone());
@@ -62,9 +61,9 @@ impl Channels<'_> {
                     continue;
                 };
                 let line = &line_of(q).drawn;
-                let calm = nearest(at, line.calm.iter().copied()).map_or(NO_CHANNEL_M, |(d2, side, ..)| side * d2.sqrt() * self.r.metres);
-                (f.sample[i], f.dist[i], f.along[i], f.calm[i]) =
-                    (q, side * d2.sqrt() * self.r.metres, line.line[n].s + (line.line[n + 1].s - line.line[n].s) * t, calm);
+                let swing = line.line[n].swing + (line.line[n + 1].swing - line.line[n].swing) * t;
+                (f.sample[i], f.dist[i], f.along[i], f.swing[i]) =
+                    (q, side * d2.sqrt() * self.r.metres, line.line[n].s + (line.line[n + 1].s - line.line[n].s) * t, swing);
                 f.seg[i] = [line.line[n].p, line.line[n + 1].p];
                 break;
             }

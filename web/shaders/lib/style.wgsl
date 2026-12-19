@@ -77,10 +77,12 @@ const WHITING = 0.36; const WHITING_TINT = vec3f(0.25, 1.0, 0.84); const WHITING
 const FLOUR_BLUE = vec3f(0.045, 0.76, 1.0);
 // What inland water takes from light, 1/m, and sends back where it is too deep to show its bed (linear).
 struct Optics { k: vec3f, deep: vec3f }
+// The meltwater band, with little flour below freezing or after the thaw.
+fn meltwater(t: f32) -> f32 { return ease(MELT_K.x, MELT_K.y, t) * (1.0 - ease(MELT_K.z, MELT_K.w, t)); }
 // The optics of inland water on ground at `t` K whose soil's organic share is `organic`, carrying `load` g/m³.
 fn inland_optics(t: f32, organic: f32, load: f32) -> Optics {
   let dom = DOM_MOST * pow(humus(organic), DOM_POW) * ease(DOM_THAW.x, DOM_THAW.y, t);
-  let flour = FLOUR * ease(MELT_K.x, MELT_K.y, t) * (1.0 - ease(MELT_K.z, MELT_K.w, t));
+  let flour = FLOUR * meltwater(t);
   let whiting = WHITING * ease(WHITING_K.x, WHITING_K.y, t);
   let grains = BB_FINES + whiting * WHITING_TINT + load * BB_LOAD;
   let ice_fines = flour * FLOUR_TINT;
@@ -88,25 +90,23 @@ fn inland_optics(t: f32, organic: f32, load: f32) -> Optics {
   let k = a + grains + ice_fines;
   return Optics(k, (BACKSCATTER * grains + FLOUR_BLUE * ice_fines) / k);
 }
-// The map draws a river's suspended fines in colour. Pale turquoise in the shallows grades to
-// sapphire over the deepest thread. The bed still shows through the measured column. Colder water
-// carries the brighter wash of rock flour. Organic absorption and heavy loads mute these colours.
-const THREAD_SHALLOW = vec3f(0.015, 0.54, 0.51); const THREAD_DEEP = vec3f(0.003, 0.105, 0.32);
-const MELT_SHALLOW = vec3f(0.014, 0.95, 0.90); const MELT_DEEP = vec3f(0.002, 0.195, 0.98);
-// The greatest share of the channel colours lost to organic staining.
-const STAIN_MUTE = 0.6;
-// Bubbles in broken water scatter light back near the surface. At most this share of
-// the deep colour gives way to the lighter shallows. The full blue stays in a calm pool.
-const RIFFLE_LIFT = 0.55;
+// A river's wash load gives it a grey-green cast. Broken water scatters more light
+// than a calm pool. Only the fine rock of meltwater has an icy blue return.
+const THREAD_SHALLOW = vec3f(0.16, 0.205, 0.196); const THREAD_DEEP = vec3f(0.064, 0.097, 0.105);
+const MELT_SHALLOW = vec3f(0.115, 0.38, 0.41); const MELT_DEEP = vec3f(0.043, 0.16, 0.235);
+// A riffle lifts up to this share of the thread toward its shallows.
+const RIFFLE_LIFT = 0.35;
+// Neutral scattering from suspended fines, per metre, keeps the bed visible near
+// the edge while the deep water hides even light gravel.
+const THREAD_FINES = 0.23;
 fn channel_optics(t: f32, organic: f32, load: f32, rel: f32, rough: f32) -> Optics {
   let o = inland_optics(t, organic, load);
-  let cold = 1.0 - ease(MELT_K.z, WHITING_K.x, t);
-  let thread = ease(0.0, 1.0, rel * rel) * (1.0 - RIFFLE_LIFT * rough);
+  let thread = ease(0.0, 1.0, rel) * (1.0 - RIFFLE_LIFT * rough);
   let clear = mix(THREAD_SHALLOW, THREAD_DEEP, thread);
   let ice = mix(MELT_SHALLOW, MELT_DEEP, thread);
   let stain = humus(organic) * ease(DOM_THAW.x, DOM_THAW.y, t);
-  let share = (1.0 - STAIN_MUTE * stain) * LOAD_HALF / (LOAD_HALF + load);
-  return Optics(o.k, mix(o.deep, mix(clear, ice, cold), share));
+  let colour = mix(clear, ice, meltwater(t)) / (1.0 + stain * DOM_SPECTRUM);
+  return Optics(o.k + THREAD_FINES, loaded_deep(colour, load));
 }
 // Clear inland water at no particular place: no organic matter, no load, cool (the water about a plant's stem,
 // `seen_in_liquid`).
@@ -132,7 +132,7 @@ const FOAM_BREAK_M = 6.0; const FOAM_LINE_PX = vec2f(1.5, 4.0); const FOAM_RIM =
 const FOAM_WANDER = 0.3; const FOAM_WANDER_M = 4.0;
 // The pixels across the foam's band over which it fades in.
 const FOAM_PX = vec2f(0.5, 1.5);
-// The bed under any water is drawn this far towards pale sand (`BEACH_SAND` times `BED_TONE`), so shallows read a
+// The bed under standing water is drawn this far towards pale sand (`BEACH_SAND` times `BED_TONE`), so shallows read a
 // little light over a dark soaked bed too, and the bed's own stones and sand still show.
 const BED_LIGHTEN = 0.35; const BED_TONE = 0.85;
 // A stream's bed under clear shallow water is wet gravel: darker, `GRAVEL_DARK` of its dry colour, and richer in colour,
@@ -293,7 +293,7 @@ fn rim_depth(slope: f32, e: f32, rim_m: f32) -> f32 { return max(rim_m, slope * 
 // water reads as water over a shallow shelf too, and its shallows grade to it.
 // Near, where a pixel takes under `RIVER_TRUE_E.y` m (all of it under `.x`), a channel's water is seen as it is: the
 // `RIVER_SEEN_M` more takes the share of it its middle's depth is of `RIVER_SEEN_FULL_M`, so a stream a hand deep shows
-// its bed's stones and the light its ripples focus on them through clear water, and a river a metre deep or more is
+// its bed's stones through clear water, and a river a metre deep or more is
 // drawn as from afar (a stream 5 cm deep coloured by the far rule would read as flat, bright, opaque cyan close up).
 const RIVER_SEEN_M = 5.0; const RIVER_SEEN_POW = 1.6; const STANDING_SEEN_M = 8.0;
 const RIVER_SEEN_FULL_M = 1.0; const RIVER_TRUE_E = vec2f(0.05, 0.3);
@@ -317,8 +317,11 @@ fn standing_seen(depth: f32, rel: f32) -> f32 { return LAKE_SCALE * depth + STAN
 const SHEEN = 0.24;
 fn painted_through(bed: vec3f, depth: f32, g: vec2f, hidden: f32, o: Optics) -> vec3f {
   let t = exp(-2.0 * o.k * depth);
+  return mix(bed, BEACH_SAND * BED_TONE, BED_LIGHTEN) * t + o.deep * (1.0 - t) + painted_reflection(g, hidden);
+}
+fn painted_reflection(g: vec2f, hidden: f32) -> vec3f {
   let flat = surface_seen(vec2f(0.0), MAP_VIEW, 0.0);
-  return mix(bed, BEACH_SAND * BED_TONE, BED_LIGHTEN) * t + o.deep * (1.0 - t) + max(surface_seen(g, MAP_VIEW, hidden) - (1.0 - SHEEN) * flat, vec3f(0.0));
+  return max(surface_seen(g, MAP_VIEW, hidden) - (1.0 - SHEEN) * flat, vec3f(0.0));
 }
 // Standing liquid, `sea` of it the sea's (the rest a lake's, its inland optics `o`), carrying `load` g/m³: the sea's
 // clear water over the open sea's colour, which darkens with depth; a lake's (`LAKE_CLEAR`) over its own colour

@@ -31,32 +31,40 @@ pub(super) fn rows(side: usize, pieces: usize) -> usize {
 
 /// The places of the texels `held` of a tile `side` texels across (a texel's piece, its two points in samples, or none) and the list of
 /// the pieces they hold, as the tile stores them below its second plane (`rows`): the points are taken to texels (`k` samples each) from the
-/// tile's first texel, at `corner` texels of its depth's grid. A piece past `LIST_ROWS` is held by none.
-pub(super) fn pack(side: usize, held: impl Iterator<Item = Option<[[f64; 2]; 2]>>, k: f64, corner: [i64; 2]) -> Vec<u16> {
+/// tile's first texel, at `corner` texels of its depth's grid. Secondary pieces share the list. Their places go beside
+/// the sample in the third plane. Primary pieces have first claim on the space up to `LIST_ROWS`.
+pub(super) fn pack(
+    side: usize,
+    held: impl Iterator<Item = Option<[[f64; 2]; 2]>>,
+    k: f64,
+    corner: [i64; 2],
+    secondary: impl Iterator<Item = Option<[[f64; 2]; 2]>>,
+    third: &mut [u16],
+) -> Vec<u16> {
     assert!(side.is_multiple_of(4), "a tile's side is a whole number of texels of four places");
     let room = LIST_ROWS * side / 2;
     let mut at = std::collections::HashMap::new();
-    let mut list: Vec<[u64; 4]> = Vec::new();
     let mut points: Vec<[f64; 4]> = Vec::new();
-    let mut out: Vec<u16> = held
-        .map(|seg| {
-            let Some(seg) = seg else { return 0 };
-            let to = |p: [f64; 2]| [p[0] / k - corner[0] as f64, p[1] / k - corner[1] as f64];
-            let (a, b) = (to(seg[0]), to(seg[1]));
-            let key = [a[0].to_bits(), a[1].to_bits(), b[0].to_bits(), b[1].to_bits()];
-            let next = list.len();
-            let i = *at.entry(key).or_insert_with(|| {
-                list.push(key);
-                points.push([a[0], a[1], b[0], b[1]]);
-                next
-            });
-            if i < room {
-                index_bits(i)
-            } else {
-                0
-            }
-        })
-        .collect();
+    let mut place = |seg: Option<[[f64; 2]; 2]>| {
+        let Some(seg) = seg else { return 0 };
+        let to = |p: [f64; 2]| [p[0] / k - corner[0] as f64, p[1] / k - corner[1] as f64];
+        let (a, b) = (to(seg[0]), to(seg[1]));
+        let key = [a[0].to_bits(), a[1].to_bits(), b[0].to_bits(), b[1].to_bits()];
+        let next = points.len();
+        let i = *at.entry(key).or_insert_with(|| {
+            points.push([a[0], a[1], b[0], b[1]]);
+            next
+        });
+        if i < room {
+            index_bits(i)
+        } else {
+            0
+        }
+    };
+    let mut out: Vec<u16> = held.map(&mut place).collect();
+    for (texel, seg) in third.chunks_exact_mut(2).zip(secondary) {
+        texel[1] = place(seg);
+    }
     for p in points.iter().take(room) {
         for v in p {
             let hi = half(*v as f32);
@@ -96,7 +104,7 @@ mod tests {
             ]
         };
         let held: Vec<Option<[[f64; 2]; 2]>> = (0..side * side).map(|t| if t % 3 == 0 { None } else { Some(seg(t % 4)) }).collect();
-        let out = pack(side, held.iter().copied(), k, corner);
+        let out = pack(side, held.iter().copied(), k, corner, std::iter::empty(), &mut []);
         assert_eq!(out.len(), 4 * side * rows(side, 4));
         let mut worst = 0f64;
         for (t, h) in held.iter().enumerate() {
@@ -121,10 +129,22 @@ mod tests {
         // Past its room: none is named, whatever the count.
         let wide = 64;
         let many = (0..wide * wide).map(|t| Some([[t as f64, 0.0], [t as f64, 1.0]]));
-        let full = pack(wide, many, 1.0, [0, 0]);
+        let full = pack(wide, many, 1.0, [0, 0], std::iter::empty(), &mut []);
         let named = full[..wide * wide].iter().filter(|b| **b != 0).count();
         assert_eq!(named, LIST_ROWS * wide / 2);
         assert_eq!(full.len(), 4 * wide * rows(wide, LIST_ROWS * wide / 2));
+    }
+
+    /// At a junction both channels name the same pieces on either side of the boundary over who holds the texel.
+    #[test]
+    fn primary_and_secondary_share_their_pieces() {
+        let (a, b) = (Some([[0.0, 1.0], [2.0, 1.0]]), Some([[1.0, 0.0], [1.0, 1.0]]));
+        let mut third = [1, 0, 2, 0];
+        let held = [a, b].into_iter().chain(std::iter::repeat_n(None, 14));
+        let packed = pack(4, held, 1.0, [0, 0], [b, a].into_iter(), &mut third);
+        assert_eq!(third, [1, packed[1], 2, packed[0]]);
+        assert_ne!(packed[0], packed[1]);
+        assert_eq!(packed.len(), 4 * 4 * rows(4, 2));
     }
 
     /// Every name of a piece is a normal 16-bit float, so a card reads its bits back as they were written.

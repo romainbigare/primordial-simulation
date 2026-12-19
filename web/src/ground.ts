@@ -339,7 +339,7 @@ export class GroundTiles {
   }
 
   /** The textures the land program reads (land.wgsl) for `page`, made on `gpu` and the page and numbers sent as they change. */
-  textures(gpu: Gpu, page: Page): TileTextures { return this.uploads.textures(gpu, page); }
+  textures(gpu: Gpu, page: Page, treeSlot?: number): TileTextures { return this.uploads.textures(gpu, page, treeSlot); }
 
   stop(gpu: Gpu | null): void {
     this.builds.stop();

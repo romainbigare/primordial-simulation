@@ -1,5 +1,5 @@
 //! The pieces of the channels' lines as a tile draws them (`channels`): each sample's own piece, its curve moved by
-//! its wander and swung in its bends as far as the tile's texels show them, and the same piece without its bends; and
+//! its wander and swung in its bends with its signed swing at every point; and
 //! where a tributary joins, the piece on to the line it joins.
 
 use super::belt::STEPS;
@@ -80,22 +80,20 @@ pub(super) struct Vertex {
     pub p: [f64; 2],
     pub t: f64,
     pub s: f64,
+    pub swing: f64,
 }
 
-/// A piece of a channel's line as a tile draws it: its points, and the points of the same piece without its bends.
+/// A piece of a channel's line as a tile draws it: its points in downstream order.
 pub(super) struct Drawn {
     pub line: Vec<Vertex>,
-    pub calm: Vec<[f64; 2]>,
 }
 
 impl Drawn {
     /// This line with the points left out that it departs from by at most `tolerance` (samples): the first and last stay, and each point left out lies within `tolerance` of the line left.
     fn simplified(self, tolerance: f64) -> Drawn {
         let keep = kept_points(&self.line.iter().map(|v| v.p).collect::<Vec<_>>(), tolerance);
-        let calm_keep = kept_points(&self.calm, tolerance);
         let line = self.line.iter().zip(&keep).filter(|c| *c.1).map(|c| *c.0).collect();
-        let calm = self.calm.iter().zip(&calm_keep).filter(|c| *c.1).map(|c| *c.0).collect();
-        Drawn { line, calm }
+        Drawn { line }
     }
 }
 
@@ -170,7 +168,6 @@ impl Channels<'_> {
         let between = |ends: [f64; 2], u: f64| ends[0] + (ends[1] - ends[0]) * (u / len).clamp(0.0, 1.0);
         let lean = |u: f64| wanders * self.bends.leans(r, k, &frame, u.clamp(0.0, len));
         let n = ((len / (STEP_TEXELS * texel)).ceil() as usize).clamp(1, CALM_STEPS);
-        let calm: Vec<[f64; 2]> = (0..=n).map(|i| i as f64 * len / n as f64).map(|u| frame.at(u, lean(u))).collect();
         // The bends of a walk that starts on its wander lie within the belt's half width of it (`belt::Walk`); one that enters a piece in a swing
         // runs on to its wander by a path no bound here holds.
         let calm_enough = matches!(start, Start::Straight(_)) && r.room(k, &frame).belt <= BEND_SHARE * self.tolerance();
@@ -182,17 +179,15 @@ impl Channels<'_> {
             let to = if runs_on { ends.along() } else { r.walk(k, &frame, start, &mut |_| {}).along() };
             let from = start.along();
             let across = [start.across() * bends[0], ends.across() * bends[1]];
-            let line = calm
-                .iter()
-                .enumerate()
-                .map(|(i, &p)| {
+            let line = (0..=n)
+                .map(|i| {
                     let (u, share) = (i as f64 * len / n as f64, i as f64 / n as f64);
                     let off = across[0] + (across[1] - across[0]) * share;
-                    let p = if off == 0.0 { p } else { frame.at(u, lean(u) + off) };
-                    Vertex { p, t: frame.share(u), s: from + (to - from) * share }
+                    let p = frame.at(u, lean(u) + off);
+                    Vertex { p, t: frame.share(u), s: from + (to - from) * share, swing: off }
                 })
                 .collect();
-            return Some(Drawn { line, calm });
+            return Some(Drawn { line });
         }
         let mut marks = Vec::new();
         r.walk(k, &frame, start, &mut |m: Mark| {
@@ -208,9 +203,9 @@ impl Channels<'_> {
             let even = len * (m.s - from) / run;
             let drawn = between(bends, even);
             let u = even + (m.u - even) * drawn;
-            Vertex { p: frame.at(u, lean(u) + m.v * drawn), t: frame.share(u), s: m.s }
+            Vertex { p: frame.at(u, lean(u) + m.v * drawn), t: frame.share(u), s: m.s, swing: m.v * drawn }
         };
-        Some(Drawn { line: marks.iter().map(point).collect(), calm })
+        Some(Drawn { line: marks.iter().map(point).collect() })
     }
 
     /// How far the line a tile draws may lie from the line laid at the finest texels, m: `TOLERANCE_TEXELS` of the tile's texel, and none on the
@@ -234,7 +229,7 @@ impl Channels<'_> {
     }
 
     /// The line of sample `k` found: its own piece, and on to the middle of the next sample's line
-    /// where a tributary joins (with its bends and without); and there, that point and the direction of the line it
+    /// where a tributary joins; and there, that point and the direction of the line it
     /// joins (`Join`).
     fn joined(&self, k: usize) -> Option<(Drawn, Option<Join>)> {
         let (r, s) = (&self.r, self.r.s);
@@ -258,18 +253,15 @@ impl Channels<'_> {
             let last = (at[0] - from.p[0]).hypot(at[1] - from.p[1]);
             // The way on to the join sways by the tributary's wander (`bends::Bends::joins`), as far as the tile draws
             // a wander: no channel runs straight into the one it joins.
-            let (calm_from, calm_at, run) = (own.calm[own.calm.len() - 1], next.calm[next.calm.len() / 2], last * r.metres);
+            let run = last * r.metres;
             let wanders = held(r.wander_length(), texel);
             let across = [-(at[1] - from.p[1]) / last.max(f64::MIN_POSITIVE), (at[0] - from.p[0]) / last.max(f64::MIN_POSITIVE)];
             let n = ((run / (STEP_TEXELS * texel)).ceil() as usize).clamp(1, CALM_STEPS);
             let curve = r.frame(k).map_or(0.0, |f| f.len());
             for x in (1..=n).map(|i| i as f64 / n as f64) {
                 let off = wanders * self.bends.joins(r, k, curve, x * run, run) / r.metres;
-                let on = |from: [f64; 2], to: [f64; 2]| {
-                    [from[0] + (to[0] - from[0]) * x + across[0] * off, from[1] + (to[1] - from[1]) * x + across[1] * off]
-                };
-                own.line.push(Vertex { p: on(from.p, at), t: 1.0, s: from.s + x * run });
-                own.calm.push(on(calm_from, calm_at));
+                let p = std::array::from_fn(|d| from.p[d] + (at[d] - from.p[d]) * x + across[d] * off);
+                own.line.push(Vertex { p, t: 1.0, s: from.s + x * run, swing: 0.0 });
             }
             Join { at, along: [(c[0] - a[0]) / len, (c[1] - a[1]) / len], bank: r.bed_of(j as usize).0 / (2.0 * r.metres), last }
         });

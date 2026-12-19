@@ -12,7 +12,7 @@ function median(a: number[], by: number[]): number {
 }
 
 /** How often the water's light beats (map.ts `beat`), beats a second, the most first. */
-const WATER_FPS = [24, 12, 6];
+const WATER_FPS = [30, 12, 6];
 /** How often the live layer is composed while anything in it moves (live-pass.ts), frames a second, the most first. */
 const LIVE_FPS = [60, 30, 20];
 /** A beat may take the GPU this share of its step; a faster one is tried once the beats timed take no more than
@@ -68,7 +68,7 @@ export class BeatPace {
 const WATER_DISTANT_M_PER_PX = 100;
 export class WaterPace extends BeatPace {
   constructor() { super(WATER_FPS); }
-  fpsAt(metresPerPx: number): number { return Math.min(this.fps(), metresPerPx >= WATER_DISTANT_M_PER_PX ? 12 : 24); }
+  fpsAt(metresPerPx: number): number { return metresPerPx >= WATER_DISTANT_M_PER_PX ? Math.min(this.fps(), WATER_FPS[1]) : this.fps(); }
 }
 
 /** The pace of the live layer's frames, one for all its layers. */

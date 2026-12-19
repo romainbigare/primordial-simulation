@@ -1,4 +1,4 @@
-fn ground_of(p: Spot) -> Ground {
+fn ground_of(p: Spot, running: bool) -> Ground {
   var g: Ground;
   g.rgb = p.ground;
   g.kind = BARE;
@@ -51,6 +51,9 @@ fn ground_of(p: Spot) -> Ground {
   g.bare = 1.0 - plants;
   g.seen = seen_of(p, plants);
   g.peat = wet_through(p);
+  // A channel places its stones with their wet line and wakes in river_on. The
+  // submerged bed keeps its gravel photograph, clear of dry objects and plants.
+  if (running) { return g; }
   // Stones over it (stone.wgsl): scree, on bare bed, and in a channel; none on a beach.
   if (styled()) {
     let thin = 1.0 - ease(0.0, SCREE_LOOSE_M, p.loose);
@@ -145,7 +148,7 @@ fn reads_ground(p: Spot) -> bool {
 // Each pixel's colours read it at one place in the code (land.wgsl `fs`), so its rock and stones are compiled once.
 fn ground_for(p: Spot, running: bool) -> Ground {
   if (!running && !reads_ground(p)) { return Ground(vec3f(0.0), 1.0, BARE, 1.0, p.grain, 1.0, 0.0); }
-  return ground_of(p);
+  return ground_of(p, running);
 }
 
 // Bare steep ground shows its relief `BARE_RELIEF` more (its slopes' light and shade drawn that much stronger), fully

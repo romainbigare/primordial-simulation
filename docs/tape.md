@@ -178,8 +178,8 @@ where one tile holds the map to the first whose texels are no longer than 1 m (`
 | Plane | Numbers a texel |
 |---|---|
 | 1 | height as two halves (their sum holds it to a millimetre); the wetness index ln(a / tan β); distance to the nearest channel's line, m, signed by side (60,000: none) |
-| 2 | that channel's sample, as a step from the texel's sample (0: none); one more than the pond whose liquid may stand there (0: none; at most `PONDS_EXACT`, 2,048); how far along the channel its nearest point lies, m, modulo `ALONG_WRAP_M` (128 m); distance to the channel's line without its bends, m |
-| 3 | of a texel that holds a channel: the sample of the nearest line of another channel, from another head, within twice that line's claim, as a step from the texel's sample (0: none); distance to that line, m. Where two channels meet, each knows the other's water, which the page joins to its own |
+| 2 | that channel's sample, as a step from the texel's sample (0: none); one more than the pond whose liquid may stand there (0: none; at most `PONDS_EXACT`, 2,048); how far along the channel its nearest point lies, m, modulo `ALONG_WRAP_M` (128 m); signed swing of its bend from the wander, m |
+| 3 | of a texel that holds a channel: the sample of the nearest line of another channel, from another head, within twice that line's claim, as a step from the texel's sample (0: none); index of its segment in the shared list (0 for none). Where two channels meet, each knows the other's water, which the page joins to its own |
 
 **Samples' rock** (`Ground::rock`, `view/src/ground/rock.rs`). Four planes of four 16-bit floats a terrain sample, row
 by row; `Ground::rock_rows` sends the rows a build changed.

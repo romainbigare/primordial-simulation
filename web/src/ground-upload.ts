@@ -1,5 +1,5 @@
 // What the tiles send to the GPU: the three planes of each tile that came (an atlas of layers, one tile a job), the
-// pages that name the layers (one texture for each shape of page) and each layer's tile (its depth, column and row),
+// pages that name the layers (one per deferred reader or immediate page size) and each layer's tile (its depth, column and row),
 // written as they change. The page keeps no copy of a tile.
 import { Gpu, Texture } from './gpu';
 import { BOOK, spend } from './cost';
@@ -13,6 +13,8 @@ const TILE_WAIT = 8;
 /** What the land program reads (land.wgsl): the tiles' three planes, the page and each layer's tile. */
 export interface TileTextures { atlas: Texture; areas: Texture; others: Texture; pages: Texture; page: Page; tiles: Texture }
 
+interface PageTexture { t: Texture; page: Page }
+
 export class TileUpload {
   /** Tiles waiting for an upload, in arrival order. */
   private come = new Map<number, { data: Uint16Array; queued: number }>();
@@ -23,7 +25,10 @@ export class TileUpload {
   private firstDirty = 0;
   private dirtyEnd = MOST_TILES;
   /** The texture of each shape of page (`across` x rows) with the page it holds: the land reads its window by it. */
-  private pages = new Map<string, { t: Texture; page: Page | null }>();
+  private pages = new Map<string, PageTexture>();
+  /** Tree decisions can span several frames. Each atlas slot owns its page until the slot is reused, so another
+   * window of the same size cannot change which ground the remaining rows of a block read. */
+  private treePages = new Map<number, PageTexture>();
   private atlas: Texture | null = null;
   private areas: Texture | null = null;
   private others: Texture | null = null;
@@ -125,24 +130,27 @@ export class TileUpload {
 
   /** The textures the land program reads for `page`, sent to `gpu` as they change (the tiles that came are sent by
    * `sendTile`). */
-  textures(gpu: Gpu, page: Page): TileTextures {
+  textures(gpu: Gpu, page: Page, treeSlot?: number): TileTextures {
     this.make(gpu);
-    const shape = `${page.across}x${1 + page.window[3] + page.coarse[1]}`;
-    let held = this.pages.get(shape);
-    if (held) this.pages.delete(shape);
+    const w = page.across, h = 1 + page.window[3] + page.coarse[1], shape = `${w}x${h}`;
+    const held = treeSlot === undefined ? this.pages.get(shape) : this.treePages.get(treeSlot);
+    let t = held?.t;
+    if (t && (t.w !== w || t.h !== h)) { gpu.drop(t); t = undefined; }
+    t ??= gpu.texture('tiles', w, h, 'rgba32float');
+    if (held?.page !== page) { gpu.write(t, page.data); this.written++; }
+    if (treeSlot !== undefined) this.treePages.set(treeSlot, { t, page });
     else {
+      this.pages.delete(shape);
       const first = this.pages.keys().next();
       if (this.pages.size >= PAGE_SHAPES && !first.done) { gpu.drop(this.pages.get(first.value)!.t); this.pages.delete(first.value); }
-      held = { t: gpu.texture('tiles', page.across, 1 + page.window[3] + page.coarse[1], 'rgba32float'), page: null };
+      this.pages.set(shape, { t, page });
     }
-    this.pages.set(shape, held);
-    if (held.page !== page) { gpu.write(held.t, page.data); held.page = page; this.written++; }
     this.sendNumbers(gpu);
-    return { atlas: this.atlas!, areas: this.areas!, others: this.others!, pages: held.t, page, tiles: this.tilesTex! };
+    return { atlas: this.atlas!, areas: this.areas!, others: this.others!, pages: t, page, tiles: this.tilesTex! };
   }
 
   /** Let go of the textures on `gpu`. */
   stop(gpu: Gpu | null): void {
-    if (gpu) for (const t of [this.atlas, this.areas, this.others, this.tilesTex, ...[...this.pages.values()].map(p => p.t)]) if (t) gpu.drop(t);
+    if (gpu) for (const t of [this.atlas, this.areas, this.others, this.tilesTex, ...[...this.pages.values(), ...this.treePages.values()].map(p => p.t)]) if (t) gpu.drop(t);
   }
 }

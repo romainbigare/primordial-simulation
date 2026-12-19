@@ -43,8 +43,7 @@ fn shadow_run() -> f32 { return land.sun.x; }
 // The tiles kept, a layer each: of each texel the ground's height, m, as the sum of two 16-bit floats (to a millimetre),
 // the wetness index, and the distance to its channel's line, m, signed by the side; and that channel's sample, as its
 // step from the sample that holds the texel's centre (0: none), one more than the pond it lies in (0: none), of the
-// line's nearest point how far along the channel it lies, m (modulo `land.reach.x`), and the signed distance to the
-// nearest channel's line without its bends, m.
+// line's nearest point how far along the channel it lies, m (modulo `land.reach.x`), and the signed swing of its bend, m.
 @group(0) @binding(9) var atlas: texture_2d_array<f32>;
 @group(0) @binding(13) var areas: texture_2d_array<f32>;
 // The page of the tiles (web/src/ground.ts `makePage`): in its first row its window at the view's depth (first column
@@ -78,8 +77,7 @@ fn shadow_run() -> f32 { return land.sun.x; }
 const NO_LIQUID_M = 1000.0;
 // Between texels of one channel its signed distance changes by at most the distance between them (√2 texels across a
 // diagonal; a little more for the 16-bit floats): a texel whose signed distance differs from the nearest texel's by more
-// holds another channel, and is left out of the blend (`same_line_of`); four texels that differ by more and change sign
-// about a line's end are blended by their distances alone.
+// holds another channel, and is left out of the blend (`same_line_of`).
 const SAME_LINE_TEXELS = 1.5;
 // Half a texel's diagonal, in texels.
 const HALF_DIAGONAL = 0.71;
@@ -98,9 +96,7 @@ const BED_MIDDLE = 1.5;
 // the point's weight on those of them in a pond, and the fetch of the highest, m (`pond_of`): its liquid stands at
 // that level over the ground drawn, so a shore runs smooth between the texels where the ground crosses the level; the distance to the channel's line signed by
 // the side the point lies on, m; of the line's nearest point, how far along the channel it lies, m (modulo
-// `land.reach.x`, blended across the texels of its stretch); of the channel's line without its bends (its valley's
-// line with its wander, view/src/ground/bends.rs) and how
-// far the line has swung from the line without bends in its bend there, m, signed as the side its outer bank lies on
-// (`lean`; none where the texels do not hold both lines); and the side of the texels it is read from, m.
-struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: vec2i, ends: f32, water: vec3f, sd: f32, along: f32, lean: f32, texel: f32 }
+// `land.reach.x`, blended across the texels of its stretch), the signed swing of its bend in m, the texel size in m,
+// and the direction of flow along the nearest segment.
+struct Tiled { h: f32, slope: vec2f, twi: f32, d: f32, d_slope: vec2f, channel: vec2i, ends: f32, water: vec3f, sd: f32, along: f32, lean: f32, texel: f32, down: vec2f }
 

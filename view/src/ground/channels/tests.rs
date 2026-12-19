@@ -88,6 +88,7 @@ fn a_channels_line_runs_on_from_sample_to_sample() {
         let (a, b) = (own[own.len() - 1], next[0]);
         let gap = (a.p[0] - b.p[0]).hypot(a.p[1] - b.p[1]) * metres;
         assert!(gap < 1e-6, "sample {k}: a gap of {gap} m to the next");
+        assert!((a.swing - b.swing).abs() < 1e-6, "sample {k}: bend jumps from {} to {} m", a.swing, b.swing);
         assert!((a.s - b.s).abs() < 1e-3, "sample {k}: its line ends {} m along, the next starts {} m along", a.s, b.s);
         let frame = r.frame(k).expect("a channel");
         let off = own
@@ -140,7 +141,7 @@ fn a_line_as_drawn_lies_within_the_tolerance_of_the_line_at_the_finest_texels() 
     let book = LineBook::default();
     let reference = Channels::new(r, &bends, &none, &book, most_drained(&s), fine, fine);
     let off = |p: &[f64; 2], line: &[[f64; 2]]| line.windows(2).map(|w| to_segment(*p, w[0], w[1]).1.sqrt()).fold(f64::INFINITY, f64::min);
-    let points = |d: &super::super::lines::Drawn| [d.line.iter().map(|v| v.p).collect::<Vec<_>>(), d.calm.clone()];
+    let points = |d: &super::super::lines::Drawn| d.line.iter().map(|v| v.p).collect::<Vec<_>>();
     let (mut found, mut drawn, mut worst) = (0, 0, 0f64);
     for depth in (fine - 6..=fine).step_by(2) {
         let lines = LineBook::default();
@@ -151,16 +152,15 @@ fn a_line_as_drawn_lies_within_the_tolerance_of_the_line_at_the_finest_texels() 
         // (A channel that runs on into the next one's is drawn as its own piece alone.)
         for k in (0..s.up.len()).filter(|&k| s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32).step_by(7) {
             let (was, now) = (reference.line(k).expect("a channel").0, ch.line(k).expect("a channel").0);
-            for (was, now) in points(&was).into_iter().zip(points(&now)) {
-                for p in &was {
-                    worst_here = worst_here.max(off(p, &now));
-                }
-                for p in &now {
-                    worst_here = worst_here.max(off(p, &was));
-                }
-                if depth == fine - 6 {
-                    (found, drawn) = (found + was.len(), drawn + now.len());
-                }
+            let (was, now) = (points(&was), points(&now));
+            for p in &was {
+                worst_here = worst_here.max(off(p, &now));
+            }
+            for p in &now {
+                worst_here = worst_here.max(off(p, &was));
+            }
+            if depth == fine - 6 {
+                (found, drawn) = (found + was.len(), drawn + now.len());
             }
         }
         assert!(worst_here <= tolerance, "tiles of depth {depth}: a point lies {worst_here} samples from the other line, over {tolerance}");

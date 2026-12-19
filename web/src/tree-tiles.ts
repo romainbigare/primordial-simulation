@@ -48,12 +48,13 @@ export function tileSquares(g: Grid, t: TileAt): Squares {
   return [t.x * side, t.y * side, (t.x + 1) * side, (t.y + 1) * side];
 }
 
-/** The depth of the plates whose texel is nearest lattice `l`'s cell, on a log scale: the plates whose ground a tile of the lattice is decided over. */
+/** Marks keep one ground resolution on every screen. Choose the ground texel nearest a lattice cell, then
+ * compensate for the step down that groundTiles applies to a plate on small screens. */
 function treeDepth(g: Grid, l: number): number {
   const far = (d: number) => Math.abs(Math.log(texelM(g, d) / LATTICES[l]));
   let best = g.meta.depths[0];
-  for (let d = best; d <= g.top; d++) if (far(d) < far(best)) best = d;
-  return best;
+  for (let d = best; d <= g.meta.depths[1]; d++) if (far(d) < far(best)) best = d;
+  return best + g.groundStep;
 }
 
 /** The ground tile `t` is decided over: the squares of its cells and the block of cells about them (`rect`), and the ground tiles at the ground depth of the plates of `treeDepth` under it (`tiles`). */

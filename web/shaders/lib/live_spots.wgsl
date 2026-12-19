@@ -13,23 +13,11 @@ const IN_CHANNEL = 0.6; const STONES_OUT = 1.8; const WORN_Q = vec2f(0.005, 0.3)
 const STONE_SMALL = vec2f(0.3, 1.25);
 // A channel's bed holds its stones from where it is `STONED_PX.x` pixels wide, all of them from `.y`.
 const STONED_PX = vec2f(2.0, 4.0);
-// The edge of standing liquid is found from how fast its depth changes across the ground, the ground's slope: no slower
-// than this (rise over run), so on flat ground the edge still lies within a pixel's footprint where the depth crosses.
-const SHORE_RISE_LEAST = 1e-3;
 // The ground beside a sheet is wet and dark over `FLOOD_HALO_PX` pixels of the ground's rise at least.
 const FLOOD_HALO_PX = 6.0;
 // How much a sheet's surface rises over the ground across a pixel at its edge, m: the slope (at least `SHORE_RISE_LEAST`)
 // times the pixel's side `e`, m.
 fn flood_rise(slope: f32, e: f32) -> f32 { return max(slope, SHORE_RISE_LEAST) * e; }
-// The relief moves the ground's height fully on ground drawn this steep (rise over run), less on gentler, and none
-// under standing liquid deeper than `RELIEF_UNDER_M` (each of its knobs drew a round shoal in clear water, in rows along
-// the coast; the colour sways the bed's depth instead, water.wgsl `bed_sway`).
-const RELIEF_EDGE_SLOPE = 0.1; const RELIEF_UNDER_M = 2.0;
-// Beside standing liquid, on ground the tiles draw over its level, the relief lowers the ground by no more than
-// `RELIEF_DIP_M`: its knobs a few metres high would sink the slope of a pond's bank under the level in lens-shaped pools
-// cut off where the pond's texels end; so the water's edge moves by the relief only where the bank lies that near the
-// level.
-const RELIEF_DIP_M = 0.3;
 // A soil takes `SOIL_OF_BED` of its bed's colour where the bed is bare, less as its loose ground deepens, none from
 // `SOIL_OF_BED_M` m on (Earth view only): the bed's make as bare bed shows it on the thinnest, as a mantle smears it
 // from `SOIL_SMEAR_M` m deep on (rock.wgsl `Make`), and then `SOIL_SMEARED` as much of it (its own weathering and

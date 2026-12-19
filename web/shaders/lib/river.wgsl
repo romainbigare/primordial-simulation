@@ -2,9 +2,8 @@
 // shape at the point gives them (rock_channel.wgsl `channel_at`: the bed's width along the reach, the pool against the outer
 // bank of a bend and the bar on its inside, the riffle between bends), broken at their edges by numbers fixed in the
 // world, so no bank is a smooth line: ragged by `RAG_SHARE` of the water's half width, at most `RAG_MOST_M`, over noise
-// `RAG_M` long (each octave fading in as it grows past a few pixels; the bed's edge, where the plants end, by the
+// `RAG_M` long (each octave fading in as it grows past a few pixels; both edges, where the water and the plants end, by the
 // finest too). A steep reach is one whose flow moves stones from `STEEP_STONE` m (rock.wgsl `stone_and_fall`).
-const RAG_M = vec3f(9.0, 2.6, 0.8); const RAG_SHARE = 0.3; const RAG_MOST_M = 3.0;
 const STEEP_STONE = vec2f(0.12, 0.5);
 // A bar is washed gravel and sand: its tone varies by up to `BAR_MOTTLE` over patches `BAR_PATCH_M` across and finer;
 // the falling water leaves drift lines along the flow every `STRAND_M` up it, `STRAND_W` of that wide and `STRAND`
@@ -38,12 +37,11 @@ const BRAID_UP = 0.4;
 // A braid bar's edge is spread over `BRAID_SOFT` of the noise either way (its flank's last centimetres of water thin
 // over the bar's foot), and never less than a pixel.
 const BRAID_SOFT = 0.06;
-// Across the edges the eye crosses no line: where its bed is drawn apart from its water, the water thins over
-// `WATER_SOFT` of its half width at its edge (the last centimetres over the bar), and the bed meets the ground beside
-// it over `BED_SOFT` of its half width, the plants thinning into it.
-const WATER_SOFT = 0.12; const BED_SOFT = 0.15;
+// Across the last centimetres the bed and the water each meet the shore over at least
+// one pixel. The damp transition is a distance on the ground, independent of river width.
+const WATER_SOFT_M = 0.065; const BED_SOFT_M = 0.18;
 
-// Where two channels meet, the water is the union of their waters: of the other channel near the point (live_map.wgsl
+// Where two channels meet, the water is the union of their waters: of the other channel near the point (rock_channel.wgsl
 // `other_of`), its water's half width, m, the point's distance to its line, m, the depth of its middle, m and its bed's
 // half width, m (0: none).
 // Within its water, and within `JOIN_SOFT` of its half width past its edge, no bank, bar or cut of this one is drawn.
@@ -83,22 +81,9 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
   var r: Reach;
   r.steep = ease(STEEP_STONE.x, STEEP_STONE.y, stone);
   r.flank = 1.0;
-  var half = c.water;
-  var banks = c.bed;
-  // The edges' raggedness shows where the water takes a few pixels.
-  if (c.water > e) {
-    var edge = 0.0;
-    var bank_edge = 0.0;
-    // Octaves each weaker than the last, each read only where it shows.
-    let coarse = shows_at(RAG_M.x, e);
-    if (coarse > 0.0) { edge += coarse * noise_l(lat_turned(RAG_M.x, vec2f(0.0)), 66).x; bank_edge += coarse * noise_l(lat_turned(RAG_M.x, vec2f(11.0)), 70).x; }
-    let fine = 0.5 * shows_at(RAG_M.y, e);
-    if (fine > 0.0) { edge += fine * noise_l(lat_turned(RAG_M.y, vec2f(0.0)), 67).x; bank_edge += fine * noise_l(lat_turned(RAG_M.y, vec2f(11.0)), 71).x; }
-    let finest = 0.3 * shows_at(RAG_M.z, e);
-    if (finest > 0.0) { bank_edge += finest * noise_l(lat_turned(RAG_M.z, vec2f(0.0)), 72).x; }
-    half += min(RAG_SHARE * half, RAG_MOST_M) * edge;
-    banks += min(RAG_SHARE * banks, RAG_MOST_M) * bank_edge;
-  }
+  let edges = channel_edges(c, e);
+  let half = edges.x;
+  let banks = edges.y;
   let thread = abs(g.sd - c.middle);
   r.across = clamp((g.sd - c.middle) * c.outer / max(half, 1e-6), -1.0, 1.0);
   r.edge = max(thread - half, 0.0);
@@ -108,10 +93,10 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
   // Past a line's end its texels' signed distances change sign across its extension and blend to a false 0 there: the
   // nearest texel lies far from the line itself (`Tiled.ends`), and nothing is drawn (it drew small square brackets).
   let real = 1.0 - ease(reach + e, reach + 2.0 * e, g.ends);
-  // The bed's edge and the water's are spread over a pixel, and over `BED_SOFT` and `WATER_SOFT` of them where the bed
+  // The bed's edge and the water's are spread over a pixel, and over `BED_SOFT_M` and `WATER_SOFT_M` where the bed
   // is drawn apart: the bed's inward from its edge, so it reaches no farther than a pixel past it.
-  let bed_px = max(e, open * BED_SOFT * banks);
-  let water_px = max(e, open * WATER_SOFT * half);
+  let bed_px = max(e, open * min(BED_SOFT_M, 0.25 * banks));
+  let water_px = max(e, open * min(WATER_SOFT_M, 0.25 * half));
   let bed_edge = reach - (bed_px - e);
   var in_bed = (tent((bed_edge - g.d) / bed_px) - tent((-bed_edge - g.d) / bed_px)) * real;
   // The water lies in its bed: where the two edges' raggedness would put it past the bank, the bank holds it; and
@@ -137,12 +122,17 @@ fn reach_at(e: f32, g: Tiled, c: Channel, line: f32, open: f32, stone: f32, kind
     let grown = noise_l(lat_turned(BAR_TUFT_M, vec2f(0.0)), 79).x + 1.2 * ease(grown_from, 1.0, r.up) - 0.6 + BANK_GROWN * (1.0 - point);
     in_bed = max(in_bed * (1.0 - open * tufts * tent(grown * BAR_TUFT_M / e)), water);
   }
-  // The other channel's water joins this one's, water and bed both, and in the mouth where they meet (`joined`) the
-  // whole bed is water: no bar lies across a junction.
+  // A tributary flares where its banks meet the main flow. Round the union over the smaller channel
+  // radius. The same rounding on both sides keeps the lip of a gravel bar out of the incoming stream.
   if (other.x > 0.0) {
-    let theirs = max(tent((other.x - other.y) / water_px), in_bed * joined(other.x, other.y));
-    water = max(water, theirs);
-    in_bed = max(in_bed, max(theirs, tent((other.w - other.y) / bed_px)));
+    let radius = min(half, other.x);
+    let bank = other.y - other.x;
+    let overlap = max(radius - abs(thread - half - bank), 0.0);
+    let mouth = 0.25 * overlap * overlap / max(radius, 1e-6);
+    let theirs = tent((mouth - bank) / water_px) - tent((-other.x - other.y) / water_px);
+    let joined_water = max(theirs, min(in_bed, tent((half - thread + mouth) / water_px)) * joined(other.x, other.y));
+    water = max(water, joined_water);
+    in_bed = max(in_bed, max(theirs, tent((other.w - other.y) / bed_px) - tent((-other.w - other.y) / bed_px)));
   }
   r.share = mix(in_bed, water, open);
   r.bars = max(in_bed - r.share, 0.0);

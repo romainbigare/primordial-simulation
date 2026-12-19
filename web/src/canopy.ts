@@ -60,16 +60,15 @@ export interface Kinds { w: number; h: number; planes: Planes; cols: number; tab
 /** What the season (season.ts) reads of each kind that stands as plants, `STOOD.n` numbers a kind of a square (kind `k` of square `i` from
  * `STOOD.n` (i `kinds` + k)): its plants' height, m, their mean by count (the snow buries them by it); the share of the ground its crowns cover as
  * closed and in leaf as its marks draw them (the far field's crowns are its kinds' by it); how much snow its crowns hold, as closed and in leaf
- * as they are (0..1); and the share of its leaves left this month (the marks draw it in full where it is more than the month before's, `drawnLeft`). 0 for a kind that stands as no plants. */
+ * as they are (0..1); and the share of its leaves left this month. 0 for a kind that stands as no plants. */
 export const STOOD = { height: 0, crowns: 1, hold: 2, left: 3, n: 4 } as const;
 
-/** The share of the leaves a kind of cover draws, given the share it has left this month `left` and the share the kind of the same slot (`slot`) of square `i` of the
- * cover of the month before `before` had left (none: it had no such kind, or there is no month before): all of them where it has more leaves than the month before
- * (they are coming back, and the season's compose (plates.wgsl) can take leaves away from a plate but cannot add them), else those it has. */
+/** A plate holds the larger leaf cover of the two ends of the blend. The compose can reveal
+ * those leaves gradually both ways, without drawing a full crown for the first buds. */
 function drawnLeft(left: number, before: Kinds | null, i: number, slot: number): number {
   if (!before) return left;
   for (let t = 0; t < before.planes.kinds; t++) {
-    if (kindHeld(before, i, t) && kindSlot(before, i, t) === slot) return left > before.stood[STOOD.n * (i * before.planes.kinds + t) + STOOD.left] ? 1 : left;
+    if (kindHeld(before, i, t) && kindSlot(before, i, t) === slot) return Math.max(left, before.stood[STOOD.n * (i * before.planes.kinds + t) + STOOD.left]);
   }
   return left;
 }
@@ -95,7 +94,7 @@ function shadowWidths(width: number, run: number): number {
  * and square the tallest plant and the widest mark drawn on it, and of each square whether trunks lie felled on it
  * and its trees. */
 export interface Sheet {
-  t: CellTable; kindRow: number; walls: Rgb; run: number; before: Kinds | null;
+  t: CellTable; kindRow: number; walls: Rgb; run: number; autumn: Float32Array; before: Kinds | null;
   P: Planes; n: number; w: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tall: Float64Array; wide: Float64Array; felled: Uint8Array; trees: Trees[]; stood: Float32Array;
 }
 
@@ -207,8 +206,8 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   // The share of the square that holds its plants and the loose ground their roots need, as the core found them (none
   // where they are held everywhere, `ROOTED_ALL`).
   const mean = Math.max(r[K.rooted], 1e-3), stand = [r[K.height], mean, mean >= ROOTED_ALL ? 0 : r[K.need]];
-  // The square's ground temperature (the table's second number of a row) and the frozen cover's melting point.
-  const lookAs = (design: number) => lookOfRow(r, design, s.walls, numberAt(s, i, 1), s.t.melt);
+  // The row's local autumn and the temperature of the ground under the plant.
+  const lookAs = (design: number) => lookOfRow(r, design, s.walls, numberAt(s, i, TABLE_ROW.t), s.t.melt, s.autumn[Math.floor(i / s.w)]);
   // What of it does not stand as plants is the sward (`standsOf`).
   const stands = standsOf(r[K.height], r[K.walls]);
   // Its place in the order the first kind is chosen by: its starting kind (a label fixed in the world, so neighbouring

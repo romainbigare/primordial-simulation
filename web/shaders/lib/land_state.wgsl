@@ -115,6 +115,14 @@ const FLOOD_WET_M = 0.6; const FLOOD_WET = 0.9;
 // A sheet this shallow, m, is wet ground, not water: it shows as water from `FLOOD_FILM_M` of depth on.
 const FLOOD_FILM_M = 0.15;
 
+// Flood detail at a foot, in metres. Mud ripples below a metre do not move a stem or a body.
+const FLOOD_PLANT_E = 1.0;
+
+// The flood's depth above a film, on ground above the sea.
+fn flood_depth(sheet: f32, h: f32) -> f32 {
+  return select(0.0, max(sheet - FLOOD_FILM_M, 0.0), h > 0.0);
+}
+
 // The state at `at`, m from the map's north-west corner, on ground `g` whose bed a channel cuts
 // `cut` m deep there (`depth_in`), whose forms the snow lies by stand `form.x` m over their mean and slope `form.yz`
 // (the tiles' slope and relief.wgsl `Relief.drift`) and
@@ -158,7 +166,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   // The sheet of a surge (`flood_over`, `sheet`), and the ground it wets beyond its edge. Its water is the live layer's
   // (web/src/flood-live.ts, the one path of a flood's water over the land): here it soaks the ground under it.
   let over_flood = sheet;
-  p.flood = select(0.0, max(over_flood - FLOOD_FILM_M, 0.0), g.h - cut > 0.0);
+  p.flood = flood_depth(over_flood, g.h - cut);
   if (g.water.x > -NO_LIQUID_M && g.water.y > 0.0) {
     // Over the ponds' level, the height counts the more the less of the point is theirs, so a shore's fringe fades out
     // within a texel of the pond's last texel; under it, the depth shallows to none across that texel, so where the
@@ -181,19 +189,5 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   p.snow = covered * unmelted(p.t, land.shows.x);
   p.cells_snow = snow_of(ground.w, ground.y, land.shows.x);
   p.bares = snow_bares(form.yz, g.h - ground.x + drift, form.x);
-  return p;
-}
-
-// A plant's foot reads the sheet at a pixel no finer than this, m: it is the same sheet but for the mud's centimetres.
-const FLOOD_PLANT_E = 1.0;
-// The state at `at` on ground `g` as a plant's foot reads it (cover.wgsl), on the tiles' ground (no
-// relief finer than them): the water of the point's channel stands over its bed too, and in the whole of the bed its
-// floods cut (`channel_at`, widened at its mouth) the liquid is taken as deeper than any plant's roots reach: the core
-// stands plants on its cells' land and on their ponds' ground, never in a channel's running water.
-fn state_at(at: vec2f, g: Tiled, cs: Corners) -> State {
-  let c = channel_at(g, discharge_at(g, at));
-  let cut = depth_in(g, c);
-  var p = state_on(at, g, cs, cut, vec3f(0.0, g.slope), 0.0, flood_over(at, g.h, length(g.slope), FLOOD_PLANT_E));
-  p.depth = max(max(p.depth, cut), select(0.0, NO_LIQUID_M, g.d < c.bed));
   return p;
 }

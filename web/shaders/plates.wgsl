@@ -51,10 +51,10 @@ fn level_edge(v: PlateCell, i: i32) -> f32 {
 
 // Snow lies on a crown's lit leaves up to this share of their colour, as much as the crown holds it (closed and in leaf: a bare one holds little), in the colour of snow on flat
 // ground: on none lit under `SNOW_LIT`.x of the leaves drawn (the luminance of a texel over that of the kind's colour), on all from .y.
-const CROWN_SNOW = 0.8; const SNOW_LIT = vec2f(0.7, 1.1);
+const CROWN_SNOW = 0.88; const SNOW_LIT = vec2f(0.4, 1.0);
 // The width of a crown's sprays of falling leaves as a plate shows them, m: `SPRAYS` across a crown of this width (models.wgsl `model_plant`).
 const CROWN_M = 6.0;
-const LEAF_FALL_SPREAD = 0.1;
+const LEAF_FALL_SPREAD = 0.25;
 
 // The season at the point `q` (squares from the map's corner): what the page's texture holds, blended between the squares' centres, as the map's other fields are,
 // and the snow's line the share draws (`snow_line`) and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it.
@@ -87,31 +87,35 @@ fn fallen(keep: f32, at: vec2f, e: f32) -> f32 {
 fn ramp_snow(u: f32) -> vec3f { return textureSampleLevel(snow_ramp, plate_colour_sampler, vec2f((u * f32(SNOW_RAMP - 1) + 0.5) / f32(SNOW_RAMP + 1), 0.5), 0.0).rgb * RAMP_SPAN + RAMP_LOW; }
 fn ramp_flat() -> vec3f { return textureLoad(snow_ramp, vec2i(SNOW_RAMP, 0), 0).rgb * RAMP_SPAN + RAMP_LOW; }
 
-// The colour `c` (red, green, blue; alpha the crowns' share) the two levels mix to, with their snow texel `z` and the width `edge` their snow's edge is eased over, at the point `q` (squares
-// from the map's corner), where a texel is `texel_m` m across, under the season now: the ground's part (1 - alpha) by the snow over it as far as the cells' line passes its own (`snow_over`),
-// eased by `edge` and by the light the snow takes there; the crowns' part (alpha) by what happens to the texel's leaves, `m` of it (the light on them, read from its distance off the bark line; none on bark): their
-// colour changes since the version's month, the snow their crown holds, the leaves fallen since (the ground under a crown: the snow where it lies, else the dormant brown, and over it the
-// crown's bare twigs where a plant's own sprays show), each of them as the leaf colour the page worked out for the square, lit as the leaf was; and the snow that buries the crowns as deep as it lies
-// against their kinds' height. What a square does not change is not worked out (a square that kept all its leaves, or lost all of them, draws no sprays).
-fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
+// The ground and the nearby crowns are separate samples. Read the leaves' hue and light before
+// the ground shows through the crown; a sparse tree's lit tips catch snow too. For the distant
+// field the ground sample itself carries the leaves. Snow follows the light and the linear reach
+// of the leafy part of a crown (the square root of its area). Leaf loss acts once, after snow.
+fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
   let sn = season_now(q, c.a > 0.0);
-  var out = c.rgb;
-  let over = (1.0 - c.a) * snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
-  if (over > 0.0) { out += over * (ramp_snow(z.y) - c.rgb); }
+  let cover = snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
+  var floor_ = ground;
+  if (cover > 0.0) { floor_ = mix(ground, ramp_snow(z.y), cover); }
+  var out = c.rgb + (1.0 - c.a) * (floor_ - ground);
   if (c.a == 0.0) { return out; }
-  let lit = dot(c.rgb, LUMA) * sn.lit;
-  let m = clamp(length(c.rgb - season.bark.xyz * dot(c.rgb, season.bark.xyz)) * sn.off, 0.0, lit);
-  if (c.a * m > 0.0) {
-    let snowed = CROWN_SNOW * sn.share * sn.hold * sn.keep * smoothstep(SNOW_LIT.x, SNOW_LIT.y, lit) * sn.kept;
-    var leaf = mix(sn.now, ramp_flat(), snowed);
+  let crown = (canopy.rgb + ground * (c.a - canopy.a)) / c.a;
+  let lit = dot(crown, LUMA) * sn.lit;
+  let m = clamp(length(crown - season.bark.xyz * dot(crown, season.bark.xyz)) * sn.off, 0.0, lit);
+  if (m > 0.0) {
+    let snowed = CROWN_SNOW * sn.share * sqrt(sn.hold) * smoothstep(SNOW_LIT.x, SNOW_LIT.y, lit) * sn.kept;
+    var change = m * sn.change;
+    if (snowed > 0.0) { change += min(m, 1.0) * snowed * (ramp_flat() - sn.now); }
     if (sn.keep < 1.0) {
-      let floor_ = mix(season.bare.rgb, ramp_flat(), snow_over(0.0, sn.line, edge) * sn.kept);
+      // A gap opens to the actual surface under a sprite. Only the distant field has no separate floor.
+      let distant = mix(season.bare.rgb, ramp_flat(), snow_over(0.0, sn.line, edge) * sn.kept);
+      let below = mix(distant, floor_, canopy.a / c.a);
       let sprays = 1.0 - smoothstep(0.5 * CROWN_M / SPRAYS, 2.0 * CROWN_M / SPRAYS, texel_m);
       var fall = 1.0;
       if (sn.keep > 0.0) { fall = fallen(sn.keep, q * season.info.w, texel_m); }
-      leaf = mix(leaf, mix(floor_, season.bare.rgb, TWIN_COVER * sprays), fall);
+      let opened = mix(below, season.bare.rgb, TWIN_COVER * sprays);
+      change = mix(change, opened - crown, fall * m / max(lit, 1e-4));
     }
-    out += c.a * m * (leaf - sn.now + sn.change);
+    out += c.a * change;
   }
   if (sn.buried > 0.0) { out = mix(out, ramp_flat(), c.a * sn.buried * sn.kept); }
   return out;
@@ -124,6 +128,8 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
   let laid = season.info.x > 0.0;
   // The levels' mix: their colour, snow, snow edge and size of a texel. One call site for both plates: the shader holds the plate's code once, and the loop's count is not known when it is made.
   var c = vec4f(0.0);
+  var canopy = vec4f(0.0);
+  var ground = vec3f(0.0);
   var z = vec4f(0.0);
   var edge = 0.0;
   var k = 0.0;
@@ -149,6 +155,8 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
       sample_canopy = textureSampleLevel(plate_canopy, plate_colour_sampler, at, i32(chain_snow(v, i) + 0.5), 0.0);
     }
     if (j == 0) { first_c = sample_c; first_canopy = sample_canopy; }
+    canopy += w * sample_canopy;
+    ground += w * sample_c.rgb;
     sample_c = vec4f(sample_canopy.rgb + sample_c.rgb * (1.0 - sample_canopy.a),
                      sample_canopy.a + sample_c.a * (1.0 - sample_canopy.a));
     if (laid) {
@@ -175,7 +183,7 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
     if (surface_info.x > 0.0 && gap > LEVEL_EPSILON && max(z.x, z.y) > 0.0 && c.a < 1.0) {
       c = vec4f(surface_ground(v, c, z, gap, texel_m), c.a);
     }
-    colour = season_laid(c, z, edge, q, texel_m);
+    colour = season_laid(c, canopy, ground, z, edge, q, texel_m);
   }
   return vec4f(colour * draw.alpha, draw.alpha);
 }

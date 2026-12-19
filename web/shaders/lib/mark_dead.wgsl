@@ -62,7 +62,7 @@ fn dead_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, fp: vec3i) -> Mark {
   let f = foot(at);
   // (A tree stands in a flood's sheet as deep as its trunk is tall, or lies where the surge scoured the ground bare: `surge_lie`.)
   let wades = wading(f);
-  if (wades > SURGE_STANDS * dead.q.h || !ground_open(at) || (dead.q.kind != KIND_FELLED && bed_shows(loose_at(sample_place(at, 0.0))) > 0.5)) { return none; }
+  if (wades > SURGE_STANDS * dead.q.h || f.room < 0.0 || (dead.q.kind != KIND_FELLED && bed_shows(loose_at(sample_place(at, 0.0))) > 0.5)) { return none; }
   // (The draw shows them as things by the ground they cover, as their specks far away give way to them, burn.wgsl `dead_far`, cover.wgsl `lattice`.)
   // (A scrape or a heap tears a snag out as it does a tall plant; a print breaks it: its box holds the splinters, blow_reach.wgsl.)
   var broken = 0.0;

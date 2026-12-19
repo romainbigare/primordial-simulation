@@ -24,7 +24,7 @@ fn ground() -> (Ground, std::ops::RangeInclusive<u8>) {
 /// and the spline through the samples reaches 2 more).
 const SHORE_SAMPLES: i64 = 4;
 
-/// The numbers of a texel of a tile's first plane, and of its second (code, pond, place along, calm distance).
+/// The numbers of a texel of a tile's first plane, and of its second (code, pond, place along, signed swing).
 const TEXEL: usize = 4;
 const SECOND: usize = 4;
 /// The numbers of a texel in a tile's third plane, and where the pieces of line begin (the places of the texels, then the list).
@@ -286,7 +286,7 @@ fn read_line(t: &[u16], texel_m: f64, p: [f64; 2], corner: [i64; 2], n: i64) -> 
 }
 
 /// How far a point read from a tile of coarse texels is from the line, against the same point read from the finest tile
-/// (whose texels hold the distance to the one line at their own centres): at the ground a plant's decision reads (7.8 m
+/// (whose texels hold the distance to the one line at their own centres): on a coarse tile (7.8 m
 /// texels) ninety-nine points in a hundred within the two tiles' tolerances (an eighth of a texel each, `lines::TOLERANCE_TEXELS`), the
 /// median exact, over the points within 6 m of the line. (The rest lie where a texel holds another channel's line: a tributary in
 /// the bed of the channel it joins, or the other strand of a tight bend.)

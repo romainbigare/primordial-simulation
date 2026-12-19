@@ -8,12 +8,12 @@
 //  - The season now is one texture of a texel a square of the map (`Season.binds`), written here as the month moves (at most `SEASON_FPS` times a second, and where it turns): the
 //    compose reads it with filtering at the pixel's place. For a version's plates (the kinds it drew, `KindsShot`) each square holds:
 //  - The snow: the cells' dry ground's frozen cover and temperature of three months `a`, `b`, `c`, its share and depth ½ mix(a, b, u) + ½ mix(b, c, u): a month's snow comes in over
-//    two blends of the clock (about 20 s at real time), and at the turn (a, b, c) become (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
+//    two blends of the clock (about 40 s at real time), and at the turn (a, b, c) become (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
 //  - The kinds' leaves since the version, each kind of the square by its label (its slot in its cell's cover, kinds_before.ts), weighted by the share of the ground its crowns
 //    cover: the mean of their colours drawn by the version and now (their colour from its start to its end by `u`), as the compose reads them in the plates' colour space (season-mix.ts `leavesOf`: the
-//    how a crown texel's leaf part is read from its colour, the colour change and the colour now), the share of the leaves its version drew that its kinds keep (from start to end over the last of the
-//    blend, after the colours, `leavesAt`; the compose takes the rest away, and cannot add leaves: where a kind has more leaves now than its version drew, the
-//    version turns, `carries`, between.ts `outgrown`; a version draws a kind in full leaf where its leaves are coming back, canopy.ts `drawnLeft`), how much snow its crowns hold,
+//    how a crown texel's leaf part is read from its colour, the colour change and the colour now), the share of the leaves its version drew that its kinds keep (eased from start to end over the
+//    blend, `leavesAt`; the compose takes the rest away, and cannot add leaves: where a kind has more leaves now than its version drew, the
+//    version turns, `carries`, between.ts `outgrown`), how much snow its crowns hold,
 //    and how much of it the snow's depth buries against its height.
 // At the fast gear the map holds the season it shows (between.ts `keepSeason`): the month shown holds where it stands (no turn, `u` held), and turns once the gear
 // is left, as every turn does, from where it stood.
@@ -28,13 +28,13 @@ import type { GpuLayer } from './map-types';
 import { BARK_DIR, leavesOf, storedColour } from './season-mix';
 import { BARE_RGB, type Rgb } from './style';
 
-/** The compose is drawn again this many times a second while the month shown moves: a month's change takes a blend of about ten seconds, so a frame moves it
- * by a hundredth of a step. */
+/** The compose is drawn again this many times a second while the month shown moves: a month's change takes a blend of about twenty seconds, so a frame moves it
+ * by a two-hundredth of a step. */
 export const SEASON_FPS = 10;
 
 /** The kinds of a cover as the season reads them, kind `t` of square `i` at `i K + t`: its label (-1: no kind stands there), its colour (linear, the mean of the
- * colours its plants span), the share of its leaves left (in steps of 1 / `LEFT_STEPS`, canopy.ts), the share of its leaves its marks draw (`drew`: all where its
- * leaves are coming back, canopy.ts `drawnLeft`), and what `STOOD` says of its plants. */
+ * colours its plants span), the share of its leaves left (in steps of 1 / `LEFT_STEPS`, canopy.ts), the share of its leaves its marks draw (`drew`: the larger of the
+ * two ends of a blend, canopy.ts `drawnLeft`), and what `STOOD` says of its plants. */
 export interface KindsShot { w: number; h: number; K: number; label: Float32Array; rgb: Float32Array; left: Float32Array; drew: Float32Array; stood: Float32Array }
 
 /** What the season reads of the kinds `k`: taken whole, as the buffers of a frame are laid over again (cover-made.ts). */
@@ -62,10 +62,8 @@ function columnOf(s: KindsShot, i: number, label: number): number {
  * page's copy of web/shaders/lib/draw.wgsl `snow_of`, `unmelted` and `snow_depth`. */
 const COVER_ICE_M = 0.008, SNOW_PER_ICE = 3, BURIED_FROM = 0.6;
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(Math.max((x - a) / (b === a ? 1 : b - a), 0), 1); return t * t * (3 - 2 * t); };
-/** A month's leaves come or go over the last share of its blend (the blend's `u` from `LEAVES_FROM` to 1), after its colours have turned: a kind that loses leaves in the month
- * (the core's `fell`) turns first, as they are the leaves about to fall, and they fall once turned. `leavesAt` is the share of the change of the leaves left made at `u`. */
-const LEAVES_FROM = 0.4;
-const leavesAt = (u: number): number => ease(LEAVES_FROM, 1, u);
+/** Leaf area eases through the whole month. A little colour shows before much leaf area changes. */
+const leavesAt = (u: number): number => ease(0, 1, u);
 const unmelted = (t: number, melt: number): number => (melt > 0 ? 1 - ease(melt - 1, melt + 1, t) : 1);
 /** The share of ground of `ice` m of frozen cover at `t` K that snow and ice cover, and the depth of the snow there, m. */
 const snowOf = (ice: number, t: number, melt: number): number => Math.tanh(Math.min(Math.max(ice / COVER_ICE_M, 0), 10)) * unmelted(t, melt);
@@ -79,8 +77,8 @@ const NOW_LAYERS = 3;
 interface Table { texture: Texture; turn: number; u: number; globe: boolean; shot: KindsShot | null }
 
 /** Whether the plates of a version whose kinds are `drawn` can be carried to the month whose kinds are `now`: the compose takes a kind's leaves away and moves its colour,
- * but cannot add leaves the version did not draw, so no kind may have more leaves left now than it drew. A version draws a kind in full leaf where its leaves are
- * coming back, so this holds as they do, and fails where a kind's leaves come back after its version was drawn. */
+ * but cannot add leaves the version did not draw, so no kind may have more leaves left now than it drew. A version draws the larger of its two months' leaf shares.
+ * It needs a new drawing once growth takes it beyond that. */
 function carries(drawn: KindsShot, now: KindsShot): boolean {
   if (drawn.w !== now.w || drawn.h !== now.h) return true;
   for (let i = 0; i < now.w * now.h; i++) for (let t = 0; t < now.K; t++) {

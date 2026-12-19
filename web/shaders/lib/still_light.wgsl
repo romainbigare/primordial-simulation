@@ -19,11 +19,10 @@ struct Still {
 struct Lit { now: vec3f, drawn: vec3f }
 fn surface_lit(m: Told, at: vec2f, e: f32) -> Lit {
   if (m.kind > 0.5 * (MOTION_STANDING + MOTION_RUNNING)) {
-    let down = running_down(m.code);
-    let flow = running_flow(m.code);
-    return Lit(running_light(running_surface(e, down, flow, 0.0, still.time.x)), running_light(running_surface(e, down, flow, 0.0, still.time.y)));
+    let now = light_code(running_light(e, m.code, m.kind, still.time.x));
+    return Lit(now * now, m.rest * m.rest);
   }
-  let s = standing_of(m.code, m.rest);
+  let s = standing_of(m.code, m.rest.xy);
   let wind = wind_in(at / still.corner.z, still.corner.w);
   return Lit(standing_light(standing_waves(s, wind, at, e, still.time.x)), standing_light(standing_waves(s, wind, at, e, still.time.y)));
 }

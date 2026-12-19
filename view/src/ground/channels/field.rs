@@ -30,27 +30,26 @@ impl Window {
 /// The field of the channels over a window of texels (`Channels::field`): of each texel its channel's sample (`NONE`
 /// for none), the distance to that channel's line, m, signed by the side (`NO_CHANNEL_M` for none), the piece of the line
 /// that distance is to (its two points, samples), of the line's
-/// nearest point how far along the channel it lies, m, and the signed distance to the nearest channel's line without
-/// its bends, m (`NO_CHANNEL_M` for none); the valleys about the lines (`valley`): the sum of their weights at the
+/// nearest point how far along the channel it lies, m, and the signed swing at that point from the line's wander, m; the valleys about the lines (`valley`): the sum of their weights at the
 /// texel and of their floors' heights so weighted, m; and the deepest mouth of the lines that reach it
 /// (`shore::drowned`): where lines of two channels lie near, the texel's ground goes under as the larger mouth's does,
 /// whichever line holds it, so no line of a small channel across a large one's mouth stands out of it; the nearest
 /// line of a sample that drains a channel's source, across its bank (`wetness::bank_lines`); and of the texels that
 /// hold a channel, the nearest line of another channel (from another head, `Bends::head`) within `OTHER_CLAIMS` of
-/// that line's claim (`others`): its sample (`NONE` for none) and the distance to it, m, so where two channels meet
+/// that line's claim (`others`): its sample (`NONE` for none) and its nearest segment, so where two channels meet
 /// each knows the other's water.
 pub(in crate::ground) struct Field {
     pub dist: Vec<f64>,
     pub seg: Vec<[[f64; 2]; 2]>,
     pub sample: Vec<u32>,
     pub along: Vec<f64>,
-    pub calm: Vec<f64>,
+    pub swing: Vec<f64>,
     pub valley: Vec<f64>,
     pub weight: Vec<f64>,
     pub mouth: Vec<[f64; 2]>,
     pub bank: Vec<(f64, u32)>,
     pub other: Vec<u32>,
-    pub other_dist: Vec<f64>,
+    pub other_seg: Vec<[[f64; 2]; 2]>,
 }
 
 impl Field {

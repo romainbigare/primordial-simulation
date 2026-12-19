@@ -53,7 +53,7 @@ fn stone_speck(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed
 // `WET_GLOSS` of the sky's white, on faces lit from `GLOSS_LIT.x` to `.y` times their dome's mean light. A stone dry in the sun
 // is pale (`DRY_PALE` of the way to its own grey made light, the worn ones most): the film of fine silt the water left
 // on it dries light.
-const WET_STONE_DARK = 0.55; const WET_GLOSS = 0.35; const GLOSS_LIT = vec2f(1.05, 1.35); const DRY_PALE = 0.45;
+const WET_STONE_DARK = 0.55; const WET_GLOSS = 0.09; const GLOSS_LIT = vec2f(1.25, 2.1); const DRY_PALE = 0.32;
 
 // The colour of a stone's face of colour `rgb` (linear, lit), `lit` times its dome's mean light (draw.wgsl `dome_relative`),
 // `wet` wet (0..1) and `worn` worn (0..1): the one wet look of every stone and rock drawn.

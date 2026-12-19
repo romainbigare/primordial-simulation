@@ -1,5 +1,5 @@
-// What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land_state.wgsl `state_at`: the ponds'
-// and channels', where only the kinds that root through it stand), the depth of a flood's sheet over it, m (the plants
+// What the ground at `at` leaves a plant: the depth of the liquid over its roots, m (land_state.wgsl `standing`: only the
+// kinds that root through it stand), the depth of a flood's sheet over it, m (the plants
 // stood there before it came: the core drowns them, and they wade in it till then), how
 // saturated it is (land_soil.wgsl `saturated_at`: the law's strips), and how lush it is (lush.wgsl `lush_of`, on the tiles' ground and in its gullies
 // as the ground under it draws them at the marks' size of a pixel, relief.wgsl; no relief finer than them); and the
@@ -8,7 +8,8 @@
 // what its colour on the screen is multiplied by (style.wgsl `dry_shade`). The plant standing there takes both, so the
 // crowns drawn one by one are shaded as the field under them (cover.wgsl `plant`); a channel's riparian dark is not
 // read here. The site byte records the influence of the sea and the exposure of thin soil.
-struct Foot { depth: f32, flood: f32, saturated: f32, lush: f32, lit: f32, shade: f32, site: f32 }
+// Room is the space for the feet of a clump beside the nearest bank, in metres.
+struct Foot { room: f32, depth: f32, flood: f32, saturated: f32, lush: f32, lit: f32, shade: f32, site: f32 }
 // The depth a plant at foot `f` stands in, m: its liquid's or its flood's, whichever is deeper; none under a film.
 fn wading(f: Foot) -> f32 {
   let d = max(f.depth, f.flood);
@@ -18,34 +19,52 @@ fn wading(f: Foot) -> f32 {
 // Shallow soils store little water between rains. The saturated strips remove that signal.
 // A passing shower can wet a rock garden without turning it into a marsh.
 const SHORE_RISE_M = vec2f(2.0, 12.0); const THIN_SOIL_M = vec2f(0.15, 0.6);
+// Roots stay outside both beds at a junction, even where a pool occupies only one side.
+// Read the ragged bank at full detail, independent of the zoom that requested this plant.
+fn root_room(at: vec2f, g: Tiled) -> f32 {
+  var room = NO_LIQUID_M;
+  if (g.channel.x >= 0) {
+    let c = channel_at(g, discharge_at(g, at));
+    if (c.bed > 0.0) {
+      room = g.d - c.bed;
+      if (room < RAG_MOST_M) { room = min(room, g.d - channel_edges(c, 0.0).y); }
+    }
+    let other = other_of(at).profile;
+    if (other.w > 0.0) { room = min(room, other.y - other.w); }
+  }
+  // Along a shore the rise toward dry ground gives the span a clump can stand on.
+  // Wetland kinds on the wet side are chosen by the depth their roots reach through.
+  if (g.water.y > 0.0 && g.h > g.water.x) {
+    room = min(room, (g.h - g.water.x) / max(length(g.slope), SHORE_RISE_LEAST));
+  }
+  return room;
+}
+
 fn foot(at: vec2f) -> Foot {
-  let g = ground_at(at, false);
-  let cs = corners(at / land.map.x);
-  let st = state_at(at, g, cs);
-  let place = sample_place(at, 0.0);
-  let loose = loose_at(place);
-  // Read the gullies at the foot, then restore the pixel's place.
   let pixel = vec4f(pix_origin, pix_local);
   pix_origin = 1024.0 * floor(at / 1024.0);
   pix_local = at - pix_origin;
   let e = cover.seen.x;
-  let laid = laid_at(place);
-  let fine = relief(e, GullyGround(g.slope, bed_shows(loose), loose, laid.deposit.x, g.twi, over_ponds(g, 0.0)));
+  let lg = land_ground(at, e);
+  let g = lg.g;
+  let room = root_room(at, g);
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
-  let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(fine.spur, fine.fold));
-  // (The tiles' slope as the map reads it, `Cover.seen`.y, with the relief finer than them.)
-  let slope = g.slope + fine.slope;
+  let depth = standing(g);
+  let sheet = flood_over(at, lg.tiled.h + lg.fine.h, length(lg.tiled.slope), FLOOD_PLANT_E);
+  let fine = lg.fine;
+  let lush = lush_of(g.twi, lg.tiled.slope, lg.place.n, -fine.knob.x, vec2f(fine.spur, fine.fold));
+  let slope = g.slope;
   let k = EXAGGERATE * cover.seen.y;
   let knob = vec2f(fine.knob.x, fine.knob.y * e);
-  let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(laid.horizon, knob)), 0.0)), fill_shade(slope, k));
-  let shade = dry_shade(length(slope) * cover.seen.y, laid.horizon, knob, tone_of(sample_place(at, e).n), fine.fold, fine.rill);
-  let sea = blended(SURFACE, cs).w;
+  let lit = filled(relief_light(snow_lit(sun_on(slope, k, cast_unlit(lg.laid.horizon, knob)), 0.0)), fill_shade(slope, k));
+  let shade = dry_shade(length(slope) * cover.seen.y, lg.laid.horizon, knob, tone_of(lg.place.n), fine.fold, fine.rill);
+  let sea = blended(SURFACE, corners(at / land.map.x)).w;
   let shore = (1.0 - ease(SHORE_RISE_M.x, SHORE_RISE_M.y, g.h - land.shows.z)) * (1.0 - ease(BEACH_SLOPE, ROCK_SLOPE, length(g.slope)));
-  let salt = select(sea * shore, sea, st.depth > FILM_M);
+  let salt = select(sea * shore, sea, depth > FILM_M);
   let saturated = saturated_of(g, at);
-  let exposed = (1.0 - ease(THIN_SOIL_M.x, THIN_SOIL_M.y, loose_seen(at, loose, e))) * (1.0 - saturated);
-  return Foot(st.depth, st.flood, saturated, lush, lit, shade, site_byte(salt, exposed));
+  let exposed = (1.0 - ease(THIN_SOIL_M.x, THIN_SOIL_M.y, lg.loose)) * (1.0 - saturated);
+  return Foot(room, depth, flood_depth(sheet, g.h), saturated, lush, lit, shade, site_byte(salt, exposed));
 }
 
 // Of each of four kinds that stand in liquid as deep as `reach` m (canopy.ts: down to the core's `Cover::line`), 1 where

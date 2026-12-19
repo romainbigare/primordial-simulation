@@ -1,7 +1,7 @@
 // The marks the small god tools leave on the ground (web/src/blow-book.ts holds them, the core's `Mark` record): a boot's PRINT (Stomp), the
 // gouge of a SCRAPE (Flick) and the HEAP of torn soil where the thrown trunks lie. The slow layer draws them from the numbers of the mark
 // alone, in the ground's own material, at the ground's own scale and lit by the map's own sun: each is a height, m, over the ground (a pressed
-// hollow with its squeezed-up rim, a torn furrow with its banks, a mound of clods) that the ground's relief takes in (live_land_spots.wgsl
+// hollow with its squeezed-up rim, a torn furrow with its banks, a mound of clods) that the ground's relief takes in (ground_surface.wgsl
 // `land_ground`: its slope is shaded by the one sun, its self-shadow is a horizon as the tiles' is), and the share of the cover it tears bare or
 // lays flat (live_spots.wgsl `blown`). A mark wears off with its `age`, 0 fresh .. 1 worn away (the core ages it by the rain): its hollow fills,
 // its edges slump, its tread softens, and the cover comes back. Points are in metres; a mark's own axes are its `turn` (radians from east towards

@@ -9,9 +9,9 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, square: i
   var total = 0.0;
   for (var t = 0; t < kinds_n(); t++) { total += dot(abs(kind(chance_plane(l, t), cs.at[square])), vec4f(1.0)); }
   if (total <= 0.0) { return unclaimed; }
-  // First whether any kind may claim the cell, before its ground is read; then, on open ground (`ground_open`), the
+  // First whether any kind may claim the cell, before its ground is read; then, outside the river beds, the
   // kind its ground lets claim it. (Both by one call, so the program holds `pick_kind` once.)
-  var f = Foot(0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0);
+  var f: Foot;
   let clumps = clumps_at(at, 0.0);
   var thick = marks_thick(l, at, clumps, 1.0, 1.0);
   var loose = 0.0;
@@ -19,8 +19,8 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, square: i
   for (var look = 0; look < rolled(2); look++) {
     let exact = look == 1;
     if (exact) {
-      if (!ground_open(at)) { return unclaimed; }
       f = foot(at);
+      if (f.room < 0.0) { return none; }
       loose = foot_loose(at, cs);
       thick = marks_thick(l, at, clumps, f.lush, marks_hold(l, at, loose, f.lush));
     }
@@ -31,6 +31,8 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, square: i
   let sq = clamp(cs.at[pick.x], vec2i(0), n - 1);
   let wades = wading(f);
   let q = mark_plant(l, k, sq, pick.y, place_of(pick.z), 0.0, wades, f.site);
+  let fit = model_fit(q);
+  if (fit.spread > f.room) { return none; }
   // A plant under `TRAIL_TREE_M` tall on a trail is trodden away by its own draw with the chance the trail's wear there takes (trail.wgsl).
   if (q.h < TRAIL_TREE_M && max(f.depth, f.flood) <= 0.0 && unit(id, TRAIL_TRODDEN_DRAW) < trail_at(at, cover.seen.x).x) { return none; }
   // A herb on ground a tool's mark tears bare (blows.wgsl `blows_on`) is torn out by its own draw with the chance the mark's work there takes. A woody plant (the
@@ -79,7 +81,7 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, square: i
   // A tree a print lays flat lies wider than it stood: its box holds its mat (blow_reach.wgsl).
   let lie = select(0.0, crushed_reach(q), l == STANDS && blow_count() > 0 && blows_foot(vec2f(0.0), at).squash > 0.0);
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
-  return Living(Mark(code, 1.0, wades, f.lit, f.shade, vec4f(fire_shares(burnt).xyz, f.site), mark_box(l, q, lie), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
+  return Living(Mark(code, 1.0, wades, f.lit, f.shade, vec4f(fire_shares(burnt).xyz, f.site), mark_box(l, q, fit, lie), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
 
 // The way (east, south) a plant of kind `t` of the square at `sq` at place z among its groups (`along`), its foot at
@@ -113,14 +115,6 @@ fn course_felled(l: i32, k: vec2f, h: f32, way: vec2f, now: vec2f) -> Snag {
 fn carried_most(l: i32, q: Snag) -> f32 { return max(f32(margin(l)) * cover.grid[l].z - (1.0 + FELL_CROWN) * q.h - q.w, 0.0); }
 // The least share of its length a falling trunk is drawn at (`course_felled`): a stump of it, not nothing.
 const FELL_TIPPED = 0.05;
-
-// Whether a plant may stand on the ground at `at`: not in a channel's water (rock_channel.wgsl `channel_at`, its water's
-// half width about its middle), whose bed floods take; and where the ground there holds no plant at all, none.
-fn ground_open(at: vec2f) -> bool {
-  let g = ground_at(at, false);
-  let ch = channel_at(g, discharge_of(g.channel));
-  return ch.water <= 0.0 || abs(g.sd - ch.middle) >= ch.water;
-}
 
 // The noise stream of a living mark's own draw of whether a burn killed it (`living_decided`), and the share of its
 // burning's glow below which a killed one stands dead.

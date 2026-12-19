@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const T = new Function(`${['layout', 'earth', 'kind_row', 'lattices', 'ground-types', 'plate-grid', 'plate-store', 'tree-tiles'].map(plain).join('\n')}\nreturn { detailWidth, PLATE_SIDE, CROWN_FIRST_PX, TILE_CELLS, BLOCK_CELLS, TILE_BLOCKS, TREE_SLOTS, TreeTiles, blocksRead, cellsOver, tilesOf, LATTICES, REACH, FELL_REACH, ROWS_MOST };`)();
+const T = new Function(`${['layout', 'earth', 'kind_row', 'lattices', 'ground-types', 'plate-grid', 'plate-store', 'tree-tiles'].map(plain).join('\n')}\nreturn { tileGround, texelM, detailWidth, PLATE_SIDE, CROWN_FIRST_PX, TILE_CELLS, BLOCK_CELLS, TILE_BLOCKS, TREE_SLOTS, TreeTiles, blocksRead, cellsOver, tilesOf, LATTICES, REACH, FELL_REACH, ROWS_MOST };`)();
 const L = 2, side = T.BLOCK_CELLS * T.TILE_BLOCKS;
 
 test('a cell is in the tile its whole number says, and a draw reads the tiles of its cells and no others', () => {
@@ -52,5 +52,18 @@ test('a plate resolving the widest crowns fits the four tree tile slots at every
       const span = T.cellsOver(l, from, from + T.PLATE_SIDE * mpp, Math.ceil(mpp / a));
       assert.ok(T.tilesOf(l, span, span, [side * 5, side * 5]).length <= 4);
     }
+  }
+});
+
+test('tree roots sample the same banks on phones and desktops at the scale of their lattice', () => {
+  const grid = { meta: { size: 256, depths: [3, 16] }, map: { square_depth: 5, cell_m: 2000, w: 32, h: 32 } };
+  for (const [depth, width] of T.LATTICES.entries()) {
+    const tile = { depth, x: 10, y: 10 };
+    const desktop = T.tileGround({ ...grid, groundStep: 0 }, tile);
+    const phone = T.tileGround({ ...grid, groundStep: 2 }, tile);
+    assert.deepEqual(phone, desktop);
+    assert.ok(phone.tiles.length > 0 && phone.tiles.length <= 9);
+    const finest = T.texelM(grid, grid.meta.depths[1]);
+    assert.ok(T.texelM(grid, phone.tiles[0].depth) <= Math.max(width, finest));
   }
 });

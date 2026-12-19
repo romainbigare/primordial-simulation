@@ -8,8 +8,7 @@
 //! are left (pool-riffle reaches meander, step-pool and cascade reaches do not: Schumm 1985, Montgomery and Buffington
 //! 1997; between the two the change is gradual, and the slope is the reach's, not one sample's). The bends swing no
 //! wider than the valley's floor (where the ground across the valley rises from the channel by more than `WALL_DEPTHS`
-//! bed depths, the valley's side holds them) and than the channel's reach less its bed (a tile holds a line within
-//! its reach, `channels`, and a shell that draws the line without its bends reads both lines between them); the whole
+//! bed depths, the valley's side holds them) and than the channel's reach less its bed; the whole
 //! sway no wider than `TURN_SHARE` of the radius the valley's own line turns on and than `BEND_MOST`. The walk of the
 //! bends runs on from piece to piece down each main way (`Bends`), so the line has no break from sample to sample, and
 //! along it runs the line's own length from its head, which a shell lays its signs of flow along. Each number is a

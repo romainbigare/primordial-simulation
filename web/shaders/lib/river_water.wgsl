@@ -13,22 +13,10 @@ const FORWARD_SCATTER = 3.0;
 // part of it under the surface and its wet foot.
 const STONE_WATERED = 0.35;
 
-// A stream's bed is a mosaic of pebbles too small to be drawn one by one: its tone varies by up to `GRAVEL_PATCH_TONE` over
-// patches `GRAVEL_PATCH_M.x` across, and finer by `GRAVEL_PATCH_FINE` of that over `GRAVEL_PATCH_M.y` (each only where a pixel shows it).
-const GRAVEL_PATCH_M = vec2f(0.3, 0.1); const GRAVEL_PATCH_TONE = 0.4; const GRAVEL_PATCH_FINE = 0.7; const GRAVEL_PATCH_STREAM = 360;
-fn gravel_patches(e: f32) -> f32 {
-  var tone = 1.0;
-  let coarse = shows_at(GRAVEL_PATCH_M.x, e);
-  if (coarse > 0.0) { tone += GRAVEL_PATCH_TONE * coarse * noise_l(lat_turned(GRAVEL_PATCH_M.x, vec2f(0.0)), GRAVEL_PATCH_STREAM).x; }
-  let fine = shows_at(GRAVEL_PATCH_M.y, e);
-  if (fine > 0.0) { tone += GRAVEL_PATCH_FINE * GRAVEL_PATCH_TONE * fine * noise_l(lat_turned(GRAVEL_PATCH_M.y, vec2f(0.0)), GRAVEL_PATCH_STREAM + 1).x; }
-  return tone;
-}
-
 // The surface of running water (Spots.flow: how broken it is, its white water, how fast it runs): a riffle breaks white
 // only where it is both broken past `RIFFLE_WHITE` and shallow, under `RIFFLE_SHALLOW` of its middle's depth, there over up
 // to `RIFFLE_FOAM` of it (the bed's stones break the surface: white streaks over a riffle, the rest of the water keeps its
-// colour). Its waves and foam move down the flow (running.wgsl `running_surface`). A channel too narrow for its pools and
+// colour). Its waves and foam move down the flow (running.wgsl `running_light`). A channel too narrow for its pools and
 // riffles to show is `ROUGH_FAR` broken, the mean of a reach.
 const RIFFLE_FOAM = 0.3; const RIFFLE_WHITE = 0.6; const RIFFLE_SHALLOW = 0.35;
 const ROUGH_FAR = 0.45;
@@ -42,7 +30,7 @@ const MEAN_REL = 0.69;
 // (river_spots.wgsl `river_spots`), as far as its bed's shape shows (`shaped`), running `down`: its bed, soaked bare ground (washed sand and gravel: the flow takes the
 // plants) under its film (`BED_FILM`), seen through running water as deep as it is there (water.wgsl), in the style
 // coloured by what it holds and how it runs (style.wgsl `channel_optics`) and by its bed's shape (`river_seen`); its surface's waves
-// and foam (`running_surface`); its frozen cover lies on it as on standing liquid (colour.wgsl `colour_on`), and a layer's view
+// and foam (`running_light`); its frozen cover lies on it as on standing liquid (colour.wgsl `colour_on`), and a layer's view
 // shades its bed as far as it shows (`Shaded.m`).
 fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32) -> Shaded {
   let lit = light(1.0 + (p.shade - 1.0) * (0.8 + 0.3 * p.ice), p.slope);
@@ -60,23 +48,24 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   }
   // (The way it runs and how broken and fast it is as the light pass reads them: bytes, motion.wgsl.)
   let code = running_coded(down, flow);
-  let surf = running_surface(p.e, running_down(code), running_flow(code), white * (1.0 - p.ice), motion_clock());
+  let kind = running_kind(white);
   let calm = 1.0 - p.ice;
   let k = loaded_k(RUNNING_CLEAR, p.load);
   let rel = mix(MEAN_REL, clamp(w.x, 0.0, 1.0), shaped);
   let o = channel_optics(p.t, p.grain.z, p.load, rel, flow.x);
   let beam = FORWARD_SCATTER * dot(o.k, LUMA);
-  var water = seen_through(BED_FILM * soaked_bed, p.depth, surf.g * calm, k, loaded_deep(DEEP_WATER, p.load));
+  var water = seen_through(BED_FILM * soaked_bed, p.depth, vec2f(0.0), k, loaded_deep(DEEP_WATER, p.load));
+  var moves = 0.0;
+  var reflection = vec3f(0.0);
   if (styled()) {
-    // In the style the bed takes the light the waves focus on it in the shallows, and the water is coloured by what it
-    // holds and by its bed's shape: light shallows over the bed's stones, a dark deep thread, a light wash at its edge.
-    let bed = BED_SHOWN * wet_gravel(soaked_bed) * gravel_patches(p.e) * mix(1.0, surf.caustic, CAUSTICS * calm * (1.0 - ease(0.0, CAUSTIC_DEEP_M, p.depth)));
-    water = painted_through(bed, river_seen(p.depth, rel, p.e), surf.g * calm, surf.hidden * calm, o) * (1.0 + EDGE_LIGHT * w.y);
+    // Gravel continues under water. The same column hides the bed and the tops of
+    // submerged stones. Reflection and foam ride above the bed, fading under ice.
+    let bed = wet_gravel(soaked_bed) * (1.0 + EDGE_LIGHT * w.y);
+    let transmission = exp(-2.0 * o.k * river_seen(p.depth, rel, p.e));
+    reflection = light_code(running_light(p.e, code, kind, motion_clock()));
+    water = mix(o.deep, bed, transmission) * (1.0 - calm * running_white(kind)) + calm * reflection * reflection;
+    moves = calm;
   }
-  water += running_glint(surf.g * calm) * (1.0 - surf.foam);
-  water = mix(water, FOAM_RGB * lit * surf.tone, surf.foam);
-  // What of the pixel is water that moves: its surface's light is all of the water's colour that the light pass changes.
-  var moves = select(0.0, (1.0 + EDGE_LIGHT * w.y) * (1.0 - surf.foam), styled());
   // The stones that stand out of it.
   if (stones_seen) {
     let st = stones(p.e, s, Awash(p.depth, beam, water), p.bed, 61 + 8);
@@ -90,6 +79,6 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
     }
   }
   let rgb = mix(water, SNOW, p.ice * 0.85);
-  motion_out = Motion(vec4f(moves * (1.0 - 0.85 * p.ice) / WEIGHT_MOST, MOTION_RUNNING, code.x, code.y), vec4f(code.z, 0.0, 0.0, 0.0));
+  motion_out = Motion(vec4f(moves * (1.0 - 0.85 * p.ice) / WEIGHT_MOST, kind, code.x, code.y), vec4f(code.z, reflection));
   return Shaded(rgb, 1.0 + (lit - 1.0) * exp(-2.0 * k.g * p.depth), RIVER);
 }

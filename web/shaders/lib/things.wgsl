@@ -55,16 +55,15 @@ fn thing_aspect(s: i32) -> f32 { return model_h(s) / model_w(s); }
 
 // The stones of the ground are drawn here (stone.wgsl `stones`).
 fn stone_sprites() -> bool { return true; }
-// A stone (stone.wgsl `placed`) of the stones `s`, seen at `e` m a pixel, over `out` (its colour times its coverage,
-// and that coverage), as strongly as `shows`, of the bed's tone `tone`: a cobble where its draw falls under how worn
-// they are, else an angular rock (sprites.wgsl), `2 r` wide, sunk `sunk` of its height (cut off at the ground), what
-// shows of it about its centre (so it stays inside the cell that holds it), over its shadow; it keeps its sprite's light about the sprite's mean (its
-// coarsest level over its cover there): its tone times its sprite's own grain and pattern, colour and light, within `STONE_GRAIN` of the sprite's mean, and a fine speckle of `STONE_SPECKLE` over `STONE_GRAIN_M` (where a pixel shows it); wet as the stones are (`wet_stone`); in the water `water` (stone.wgsl `stone_face`). From above in
-// diffuse daylight a stone's faces differ little: its relief, a dome lit from the sun's side (draw.wgsl `dome_lambert`), stays within
-// `STONE_SHADING` of its tone (all of it where the dome is `STONE_SHADED_FULL` darker or lighter than its mean); its shadow is short and soft (`STONE_SPRITE_SHADE` of the ground's); and its outline, where the sprite's box cuts it
-// round, swells and shrinks by up to `STONE_LUMPS` in two and three lobes of its own, so no outline is a circle.
-const STONE_ROUND = vec2f(1.0, 1.2);
-const STONE_SHADING = 0.25; const STONE_SHADED_FULL = 0.5; const STONE_GRAIN = 0.35; const STONE_SPECKLE = 0.12; const STONE_GRAIN_M = 0.05; const STONE_GRAIN_STREAM = 370; const STONE_SPRITE_SHADE = 0.5; const STONE_LUMPS = 0.12;
+// The scan supplies the silhouette, facets and mineral pattern. Atlas mips are
+// averaged with coverage as weights (detail-worker.ts). Colour is unpremultiplied,
+// so the coarsest mip already holds the lit mean, including at the stone's edge.
+// Keep the stone within STONE_GRAIN of that mean. A little dome light ties its
+// faces to the map's sun. Fade a sunk foot over a pixel where it meets the ground.
+const STONE_GRAIN = vec2f(0.32, 2.2); const STONE_SHADING = 0.18; const STONE_SPRITE_SHADE = 0.55;
+// Fine fractures from the rock photograph, tiled at STONE_GRAIN_M on the stone
+// with a different offset per stone. Read them only where the grain resolves.
+const STONE_GRAIN_M = 1.6; const STONE_SPECKLE = 0.32;
 fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_bed: vec3f, water: Awash) -> vec4f {
   let r = s.small * p.r;
   let wide = 2.0 * r;
@@ -73,8 +72,6 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_be
   let v = p.v / r;
   let shade = STONE_SPRITE_SHADE * STONE_SHADOW * (1.0 - smoothstep(0.3, 1.0, length(v + STONE_SHADOW_REACH * LIGHT.xy / length(LIGHT.xy))));
   let w = lowbias_mix(p.x);
-  let own = lowbias_mix(w);
-  let lobes = TAU * vec2f(f32(own & 1023u), f32((own >> 10u) & 1023u)) / 1024.0;
   let k = select(ROCK_FROM + i32((w >> 10u) % u32(ROCK_N)), COBBLE_FROM + i32((w >> 10u) % u32(COBBLE_N)), f32(w & 1023u) / 1024.0 < s.worn);
   let h = wide * model_h(k) / model_w(k);
   let uv = vec2f(p.v.x / wide + 0.5, 0.5 * (1.0 - s.sunk) + p.v.y / h);
@@ -83,28 +80,26 @@ fn stone_sprite(out: vec4f, p: Placed, s: Stony, e: f32, shows_all: f32, tone_be
   var t = vec4f(0.0);
   if (all(uv >= vec2f(0.0)) && uv.x <= 1.0 && uv.y <= 1.0 - s.sunk) {
     t = model_texel(k, uv, (e + stone_blur(wide, water)) / wide);
-    // What shows of it rounded at the corners of its box (`STONE_ROUND`): the rendered stones fill their boxes, cut
-    // flat where they meet the ground.
-    let q = (uv - vec2f(0.5, 0.5 * (1.0 - s.sunk))) / vec2f(0.5, 0.5 * (1.0 - s.sunk));
-    let angle = atan2(q.y, q.x);
-    rho = length(q) * (1.0 + STONE_LUMPS * (0.6 * sin(2.0 * angle + lobes.x) + 0.4 * sin(3.0 * angle + lobes.y)));
-    a = t.a * (1.0 - smoothstep(STONE_ROUND.x, STONE_ROUND.y, rho));
+    let q = vec2f(v.x, 2.0 * p.v.y / (h * (1.0 - s.sunk)));
+    rho = length(q);
+    a = t.a * smoothstep(0.0, e / h, 1.0 - s.sunk - uv.y);
   }
-  var dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * stone_shadow(wide, water) * shows * (1.0 - a));
+  let dst = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shade * stone_shadow(wide, water) * shows * (1.0 - a));
   if (a <= 0.0) { return dst; }
-  let whole = model_texel(k, uv, 1.0);
-  let mean = dot(whole.rgb, LUMA) / max(whole.a, 1e-3);
-  let shaded = dot(t.rgb, LUMA) / max(mean, 1e-4);
-  let lit = 1.0 + STONE_SHADING * clamp((dome_relative(v) - 1.0) / STONE_SHADED_FULL, -1.0, 1.0);
-  let grain = clamp(t.rgb / max(whole.rgb / max(whole.a, 1e-3), vec3f(1e-4)), vec3f(1.0 - STONE_GRAIN), vec3f(1.0 + STONE_GRAIN));
+  let whole = model_texel(k, vec2f(0.5), 1.0);
+  let grain = clamp(t.rgb / max(whole.rgb, vec3f(1e-4)), vec3f(STONE_GRAIN.x), vec3f(STONE_GRAIN.y));
+  let light = mix(1.0, dome_relative(v), STONE_SHADING);
+  let lit = dot(grain, LUMA) * light;
   var speckle = 1.0;
-  let fine = shows_at(STONE_GRAIN_M, e);
-  if (fine > 0.0) { speckle += STONE_SPECKLE * fine * noise_l(lat_turned(STONE_GRAIN_M, vec2f(0.0)), STONE_GRAIN_STREAM).x; }
-  var rgb = tone * grain * lit * speckle;
-  rgb = stone_face(rgb, lit, s, rho, wide, water, e);
+  let fine = shows_at(STONE_GRAIN_M / 16.0, e);
+  if (fine > 0.0) {
+    let offset = vec2f(f32(w & 255u), f32((w >> 8u) & 255u)) / 256.0;
+    let veins = photo_light(ROCK_TEX, offset + p.v / STONE_GRAIN_M, e / STONE_GRAIN_M);
+    speckle = mix(1.0, clamp(veins, STONE_GRAIN.x, STONE_GRAIN.y), STONE_SPECKLE * fine);
+  }
+  let rgb = stone_face(tone * grain * light * speckle, lit, s, rho, wide, water, e);
   return mix(dst, vec4f(rgb, 1.0), a * shows);
 }
-
 
 // One sort of things on a lattice: its sort, its width in m (the smallest and the largest), and how many a cell holds
 // where it is drawn (the sort's density times the cell's area times how much the place suits it).
@@ -222,7 +217,7 @@ fn objects(g: vec3f, p: Spot, bare: f32) -> vec3f {
 }
 
 // The bed's loose stones as photographs, laid where its stones lie (soil's images, detail_soil.wgsl `soil_detail`), in
-// patches of their own as many as it holds: by the largest stone its channel moves there (`Spot.moved`), gravel under
+// patches covering the square root of the density (fine gravel spreads beyond the blocks): by the largest stone its channel moves there (`Spot.moved`), gravel under
 // `BED_COARSE.x` m and cobbles from `BED_COARSE.y` m, the two meeting in patches between; the gravel angular
 // where the channel has worn its stones less than `BED_ROUND` and round past it (a stream rounds its stones within a
 // few kilometres of travel: Krumbein 1941, from memory).
@@ -234,16 +229,20 @@ const BED_PATCHES = 99; const BED_SIZES = 197;
 fn bed_photos(under: vec3f, p: Spot) -> vec3f {
   if (p.stony <= 0.02) { return under; }
   let m = smoothstep(-EVEN_ONE, EVEN_ONE, noise_l(lat_turned(SOIL_IMAGE_M, vec2f(0.7)), BED_PATCHES).x);
-  let near = (min(p.stony, 1.0) - m) / SOIL_EDGE;
+  let near = (sqrt(min(p.stony, 1.0)) - m) / SOIL_EDGE;
   if (near <= -CLAIMS_WITHIN) { return under; }
   let coarse = ease(BED_COARSE.x, BED_COARSE.y, p.moved);
-  var c = detail(select(GRAVEL_TEX, ROUND_PEBBLE_TEX, p.worn > BED_ROUND), p.e);
+  let fine = select(GRAVEL_TEX, ROUND_PEBBLE_TEX, p.worn > BED_ROUND);
+  var c: vec3f;
   if (coarse > 0.0) {
     let u = smoothstep(-EVEN_ONE, EVEN_ONE, noise_l(lat_turned(SOIL_IMAGE_M, vec2f(0.13)), BED_SIZES).x);
     let d = (coarse - u) / SOIL_EDGE;
     if (d >= CLAIMS_WITHIN) { c = detail(PEBBLE_TEX, p.e); }
-    else if (d > -CLAIMS_WITHIN) { let b = detail(PEBBLE_TEX, p.e); c = mix(c, b, height_mix(d, height_of(c), height_of(b))); }
-  }
+    else {
+      c = detail(fine, p.e);
+      if (d > -CLAIMS_WITHIN) { let b = detail(PEBBLE_TEX, p.e); c = mix(c, b, height_mix(d, height_of(c), height_of(b))); }
+    }
+  } else { c = detail(fine, p.e); }
   return mix(under, c, height_mix(near, height_of(under), height_of(c)));
 }
 

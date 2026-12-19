@@ -2,14 +2,14 @@
 // that changes with the page's real time (between.wgsl): the map draws it at the time it is drawn at, and writes what
 // the surface needs to move (the share of the pixel that is moving water and a few numbers, as bytes, `Motion`) into
 // two targets. The light pass (still.wgsl) reads them and moves the surface under the separate canopy
-// at every beat, without drawing the map again. Both call the functions here with the same numbers (each quantised to
-// its byte first), so the picture drawn and the picture moved agree at the time it was drawn at.
+// at every beat, without drawing the map again. The original reflection is held in b.yzw for channels and reconstructed
+// from the wind and the wave parameters for standing liquid.
 
 const TAU = 6.2831853;
 
 // What a layer's water tells (`motion_out`): `a` holds the share of the pixel that is moving water, 0..`WEIGHT_MOST` as
-// 0..1, the kind of motion (`MOTION_*`) and two numbers; `b` three more. Nothing: zeros.
-const MOTION_STANDING = 0.5; const MOTION_RUNNING = 1.0; const WEIGHT_MOST = 2.0;
+// 0..1, the kind of motion (running water includes white coverage) and two numbers; `b` four more. Nothing: zeros.
+const MOTION_STANDING = 0.5; const MOTION_RUNNING = 192.0 / 255.0; const WEIGHT_MOST = 2.0;
 struct Motion { a: vec4f, b: vec4f }
 var<private> motion_out: Motion = Motion(vec4f(0.0), vec4f(0.0));
 // What the pixel as a whole tells the light pass, in the form the two targets keep it (`motion_told`).
@@ -22,9 +22,9 @@ fn motion_told(m: Motion, share: f32) -> Motion {
   return Motion(vec4f(share, m.a.yzw), m.b);
 }
 
-struct Told { w: f32, kind: f32, code: vec3f, rest: vec2f }
+struct Told { w: f32, kind: f32, code: vec3f, rest: vec3f }
 fn motion_read(a: vec4f, b: vec4f) -> Told {
-  return Told(a.x * WEIGHT_MOST, a.y, vec3f(a.zw, b.x), b.yz);
+  return Told(a.x * WEIGHT_MOST, a.y, vec3f(a.zw, b.x), b.yzw);
 }
 
 // The wind over the water at the point `at` (m from the map's corner), m/s east and south: land.wgsl reads the world's

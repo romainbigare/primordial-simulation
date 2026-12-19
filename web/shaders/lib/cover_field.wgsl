@@ -115,6 +115,7 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
     return vec4f(col * share, share) + darkened(dst, min(dark, 1.0) * unshown) * (1.0 - share);
   }
   let kinds = stands_of(at, e, f, STANDS, STANDS_FIRST, STANDS_REST, STAND_M);
+  if (unshown <= 0.0) { return dst; }
   var tone = canopy_grain(at, w, e);
   if (c.shows > 0.0) {
     let edge = clump_edge(c, near);
@@ -124,7 +125,6 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
     let shaded = smoothstep(-soft, soft, edge.x - shadow_run() * field_at(at, TALL_LAYER)[l] * edge.y);
     dark = max(dark, CROWN_SHADOW * c.shows * shaded * min(max(c.fill, near) / CANOPY_FILL, 1.0) * leafy);
   }
-  if (unshown <= 0.0) { return dst; }
   let col = stands_colour(kinds, kinds.share) * clump_light(c, near) * tone;
   let share = min(crowns, 1.0) * unshown * leafy;
   far_crowns = share + far_crowns * (1.0 - share);

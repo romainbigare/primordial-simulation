@@ -3,7 +3,7 @@
 //! shader reads a texel's neighbours inside the tile. Per texel: the terrain's mean height over it
 //! (`Terrain::heights_on`, so a texel is the mean of its four children), the wetness index of the place (`wetness`), and
 //! the channel it is nearest by the channel law (`channels`), with how far along that channel's line it lies and how
-//! far from that line without its bends; and the pond whose liquid may stand on it (`shore`).
+//! far the bend swings there; and the pond whose liquid may stand on it (`shore`).
 //! Each is a function of the seed, the map and the place alone: the same texel holds the same numbers in every tile
 //! that holds it. A tile is 16-bit floats (`half`), so a graphics card keeps many: the height as the sum of two of
 //! them, to a millimetre (a shore is the difference of two heights).
@@ -322,9 +322,9 @@ impl Ground {
     /// whose liquid may stand on the texel (`shore::Shore::drawn`; 0 for none), whole numbers a 16-bit float holds
     /// exactly up to `PONDS_EXACT`; and of
     /// the nearest point of that channel's line, how far along the channel it lies, m, modulo `ALONG_WRAP_M`, and the
-    /// distance to the nearest channel's line without its bends, m, signed by the side (60,000 where none reaches it).
+    /// signed swing of its bend, m.
     /// The third, two a texel: the sample of the nearest line of another channel (`channels::Field::other`), as the
-    /// second plane's, and the distance to it, m (60,000 for none). The fourth, the pieces of the lines the first plane's distances are to
+    /// second plane's, and the place of its segment in the list (0 for none). The fourth, the pieces of the lines the first plane's distances are to
     /// (`segment::pack`): the texels' places in a list, then the list, whole rows under the second plane's. Texels off the map are those of its edge.
     pub fn tile(&self, depth: u8, tx: i64, ty: i64) -> Vec<u16> {
         assert!(self.depths().contains(&depth), "a tile of a depth the ground is drawn at");
@@ -386,12 +386,12 @@ impl Ground {
                 half(channels::code(&self.samples, texel, k, near.sample[i]) as f32),
                 half(pond),
                 half(along as f32),
-                half(near.calm[i] as f32),
+                half(near.swing[i] as f32),
             ]);
         }
         for i in (0..side * side).map(at) {
             let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
-            out.extend([half(channels::code(&self.samples, texel, k, near.other[i]) as f32), half(near.other_dist[i] as f32)]);
+            out.extend([half(channels::code(&self.samples, texel, k, near.other[i]) as f32), 0]);
         }
         let held = (0..side * side).map(at).map(|i| {
             if near.sample[i] == NONE || near.dist[i].abs() >= channels::NO_CHANNEL_M {
@@ -400,7 +400,9 @@ impl Ground {
                 Some(near.seg[i])
             }
         });
-        out.extend(segment::pack(side, held, k, [x0, y0]));
+        let secondary = (0..side * side).map(at).map(|i| (near.other[i] != NONE).then(|| near.other_seg[i]));
+        let pieces = segment::pack(side, held, k, [x0, y0], secondary, &mut out[8 * side * side..]);
+        out.extend(pieces);
         out
     }
 

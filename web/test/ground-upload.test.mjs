@@ -69,3 +69,18 @@ test('metadata updates write the changed range once and reset restores the full 
   up.sendTile(gpu);
   assert.deepEqual(writes, [8 * U.MOST_TILES, 8 * U.MOST_TILES]);
 });
+
+test('deferred tree blocks keep their own ground windows through other draws of the same size', () => {
+  const up = new U.TileUpload(META), gpu = fakeGpu();
+  gpu.texture = (_, w, h) => ({ w, h });
+  gpu.write = (t, data) => { t.data = data; };
+  const page = x => ({ across: 2, window: [x, 0, 2, 1], coarse: [1, 1], data: new Float32Array([x, 0, 2, 1]) });
+  const first = page(2), second = page(4);
+  const a = up.textures(gpu, first, 0).pages;
+  const b = up.textures(gpu, second, 1).pages;
+  up.textures(gpu, page(6));
+  assert.equal(a.data, first.data);
+  assert.equal(b.data, second.data);
+  assert.equal(up.textures(gpu, second, 0).pages, a, 'a new decision reuses its slot');
+  assert.equal(a.data, second.data);
+});
