@@ -44,11 +44,11 @@ export function offBark(c: Rgb): number {
 
 /** What the compose reads of a square's crowns (plates.wgsl `SeasonNow`), in the plates' colour space: `off`, what a texel's distance off the bark line is multiplied by to read its leaf part (1 over the
  * leaves drawn's, none where they lie too near the line); `lit`, what a texel's luminance is multiplied by to read its light (1 over the luminance of the leaves drawn); `change`, the leaves' colour now less the
- * colour drawn; and `now`, the colour now. */
-export interface Leaves { off: number; lit: number; change: Rgb; now: Rgb }
+ * colour drawn. */
+export interface Leaves { off: number; lit: number; change: Rgb }
 
 /** The leaves of a square drawn in the linear colour `drawn` and now of `now`: how a crown texel's leaf part is read, and how the leaves have changed. */
 export function leavesOf(drawn: Rgb, now: Rgb): Leaves {
   const ld = storedColour(drawn), ln = storedColour(now), off = offBark(ld);
-  return { off: off > 0 ? smoothBetween(OFF_LINE[0], OFF_LINE[1], off) / off : 0, lit: 1 / Math.max(luma(ld), 1e-4), change: ln.map((v, i) => v - ld[i]) as Rgb, now: ln };
+  return { off: off > 0 ? smoothBetween(OFF_LINE[0], OFF_LINE[1], off) / off : 0, lit: 1 / Math.max(luma(ld), 1e-4), change: ln.map((v, i) => v - ld[i]) as Rgb };
 }

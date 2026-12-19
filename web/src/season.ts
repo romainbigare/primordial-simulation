@@ -11,7 +11,7 @@
 //    two blends of the clock (about 40 s at real time), and at the turn (a, b, c) become (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
 //  - The kinds' leaves since the version, each kind of the square by its label (its slot in its cell's cover, kinds_before.ts), weighted by the share of the ground its crowns
 //    cover: the mean of their colours drawn by the version and now (their colour from its start to its end by `u`), as the compose reads them in the plates' colour space (season-mix.ts `leavesOf`: the
-//    how a crown texel's leaf part is read from its colour, the colour change and the colour now), the share of the leaves its version drew that its kinds keep (eased from start to end over the
+//    how a crown texel's leaf part is read from its colour, the colour change and the light), the share of the leaves its version drew that its kinds keep (eased from start to end over the
 //    blend, `leavesAt`; the compose takes the rest away, and cannot add leaves: where a kind has more leaves now than its version drew, the
 //    version turns, `carries`, between.ts `outgrown`), how much snow its crowns hold,
 //    and how much of it the snow's depth buries against its height.
@@ -68,6 +68,10 @@ const unmelted = (t: number, melt: number): number => (melt > 0 ? 1 - ease(melt 
 /** The share of ground of `ice` m of frozen cover at `t` K that snow and ice cover, and the depth of the snow there, m. */
 const snowOf = (ice: number, t: number, melt: number): number => Math.tanh(Math.min(Math.max(ice / COVER_ICE_M, 0), 10)) * unmelted(t, melt);
 const snowDepth = (ice: number, t: number, melt: number): number => SNOW_PER_ICE * ice * unmelted(t, melt);
+/** Depth of snow, m, over which the branches fill. The stock follows the same two-month melt as the floor.
+ * A snowy square supplies snow to neighbouring crowns even where it has no trees of its own. */
+const CROWN_DEPTH_M = 0.03;
+const branchStock = (depth: number): number => Math.tanh(depth / CROWN_DEPTH_M);
 /** The share of a plant `height` m tall that shows over snow `depth` m deep (draw.wgsl `above_snow`). */
 const aboveSnow = (depth: number, height: number): number => 1 - ease(BURIED_FROM * height, height, depth);
 /** The texels of the season now (plates.wgsl `season_tex`): a square and one all round it, in three layers of four numbers. */
@@ -217,7 +221,9 @@ export class Season {
     const mix = (a: number, b: number) => a + u * (b - a), months = (f: (k: number) => number) => 0.5 * mix(f(0), f(1)) + 0.5 * mix(f(1), f(2));
     const share = months((k) => snowOf(this.ice[3 * i + k], this.temp[3 * i + k], this.melt)), depth = months((k) => snowDepth(this.ice[3 * i + k], this.temp[3 * i + k], this.melt));
     out.fill(0);
-    out.set([share, 0, 1, 0]);
+    out[0] = share;
+    out[2] = 1;
+    out[9] = branchStock(depth);
     if (!shot) return;
     let weight = 0, buried = 0, keep = 0, hold = 0;
     const drawn: Rgb = [0, 0, 0], now: Rgb = [0, 0, 0];
@@ -237,7 +243,8 @@ export class Season {
     }
     if (weight <= 0) return;
     const leaves = leavesOf(drawn.map(v => v / weight) as Rgb, now.map(v => v / weight) as Rgb);
-    out.set([share, buried / weight, keep / weight, hold / weight, leaves.off, ...leaves.change, leaves.lit, ...leaves.now]);
+    out.set([buried / weight, keep / weight, hold / weight, leaves.off, ...leaves.change, leaves.lit], 1);
+    out[10] = 1;
   }
 
   /** Give up the season now of the generations but those numbered in `keep`. */

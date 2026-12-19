@@ -10,7 +10,7 @@
 // no light or style to undo per pixel. The season now of the pixel's place (`season_now`: three filtered reads of a texture of a texel a square, which the page writes as the month moves)
 // holds, for the square's crowns, what the page worked out in that colour space (web/src/season-mix.ts): how to read a texel's leaf part, and the colour its leaves have
 // now. On the ground, the snow lies where the cells' line passes the texel's own. On the crowns, a texel is leaf and bark mixed: its leaf part `m` is how far its colour lies off the bark line
-// (`season.bark`), over how far the square's leaves drawn lie off it (0 for bark, so twigs and trunks keep their colour). The leaves' change since the version was drawn, the snow the crown holds,
+// (`season.bark`), over how far the square's leaves drawn lie off it (0 for bark, so twigs and trunks keep their colour). The leaves' change since the version was drawn, the snow exposed branches hold,
 // and the leaves fallen since (the floor, lit as the leaf was, and over it bare twigs where a plant's own sprays show) act on `m` alone, all as the square's kinds together have them. No loop, and no look-up of a texel's kind. What the pixel would work out the same way for every pixel of a cell or for every light
 // is worked out once: the edge the snow is eased over (for the cell's corners, `level_edge`), and the colours of snow by their light (the snow ramp, `snow_ramp.wgsl`, one read). A part the square does
 // not change is not worked out (no snow, no crowns, no fall).
@@ -49,17 +49,23 @@ fn level_edge(v: PlateCell, i: i32) -> f32 {
   return v;
 }
 
-// Snow lies on a crown's lit leaves up to this share of their colour, as much as the crown holds it (closed and in leaf: a bare one holds little), in the colour of snow on flat
-// ground: on none lit under `SNOW_LIT`.x of the leaves drawn (the luminance of a texel over that of the kind's colour), on all from .y.
-const CROWN_SNOW = 0.88; const SNOW_LIT = vec2f(0.4, 1.0);
+// The upper sides of branches are bright in the sprite. At full load, snow reaches into the
+// lighter parts of the shade. At low load only the sunlit tips carry it. A soft edge in the
+// branch light keeps the snow moving gradually. Twigs and trunks shed snow.
+const BRANCH_LIGHT = vec2f(0.46, 1.15);
+const BRANCH_EDGE = 0.16;
+const BRANCH_LEAVES = vec2f(0.12, 0.65);
+// How much the local snow line counts alongside the depth over the square. Crowns catch
+// some snow before the floor is covered, and hold most where the ground still keeps it.
+const BRANCH_LOCAL = 0.6;
 // The width of a crown's sprays of falling leaves as a plate shows them, m: `SPRAYS` across a crown of this width (models.wgsl `model_plant`).
 const CROWN_M = 6.0;
 const LEAF_FALL_SPREAD = 0.25;
 
 // The season at the point `q` (squares from the map's corner): what the page's texture holds, blended between the squares' centres, as the map's other fields are,
 // and the snow's line the share draws (`snow_line`) and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it.
-// `off` and `lit` read a crown texel's leaf part and light from its colour, `change` and `now` are the leaves' colour since the version and now (web/src/season-mix.ts `Leaves`).
-struct SeasonNow { share: f32, line: f32, buried: f32, keep: f32, hold: f32, off: f32, change: vec3f, lit: f32, now: vec3f, kept: f32 }
+// `off` and `lit` read a crown texel's leaf part and light from its colour, `change` is the leaves' colour change since the version (web/src/season-mix.ts `Leaves`).
+struct SeasonNow { stock: f32, line: f32, buried: f32, keep: f32, hold: f32, off: f32, change: vec3f, lit: f32, kept: f32 }
 fn season_now(q: vec2f, crowns: bool) -> SeasonNow {
   let squares = season.info.yz;
   var at = q;
@@ -67,25 +73,43 @@ fn season_now(q: vec2f, crowns: bool) -> SeasonNow {
   let uv = (at + 1.0) / (squares + 2.0);
   let a = textureSampleLevel(season_tex, plate_colour_sampler, uv, 0, 0.0);
   if (!crowns) {
-    return SeasonNow(a.x, snow_line(a.x), 0.0, 1.0, 0.0, 0.0, vec3f(0.0), 0.0, vec3f(0.0), edge_kept(q, squares));
+    return SeasonNow(0.0, snow_line(a.x), 0.0, 1.0, 0.0, 0.0, vec3f(0.0), 0.0, edge_kept(q, squares));
   }
   let b = textureSampleLevel(season_tex, plate_colour_sampler, uv, 1, 0.0);
   let c = textureSampleLevel(season_tex, plate_colour_sampler, uv, 2, 0.0);
-  return SeasonNow(a.x, snow_line(a.x), a.y, a.z, a.w, b.x, b.yzw, c.x, c.yzw, edge_kept(q, squares));
+  // Weather comes from every square. Only squares with leaves contribute to leaf colour,
+  // brightness and snow retention. A clearing beside a tree cannot darken its branches.
+  let weight = 1.0 / max(c.z, 1e-4);
+  return SeasonNow(c.y, snow_line(a.x), a.y * weight, clamp(1.0 - (1.0 - a.z) * weight, 0.0, 1.0),
+                   a.w * weight, b.x * weight, b.yzw * weight, c.x * weight, edge_kept(q, squares));
 }
 
 // How much of a texel at `at` (m from the map's corner) has lost its leaves where its kinds keep `keep` of those their version drew: the leaves fall in sprays, as a plant's
 // own (stream `LEAF_FALL_STREAM`), each place from its own share of the loss, over `LEAF_FALL_SPREAD` more of it, so about as many fall as the kinds lost, in clumps, none
-// at once in a frame, none with no loss and all with all lost. Where the sprays are finer than the texel (`e` m) they average out: the share lost is the loss.
-fn fallen(keep: f32, at: vec2f, e: f32) -> f32 {
+// at once in a frame, none with no loss and all with all lost. Where the sprays are unresolved they average out: the share lost is the loss.
+fn fallen(keep: f32, at: vec2f, resolved: f32) -> f32 {
   let share = textureSampleLevel(fall_noise, fall_sampler, at * (SPRAYS / CROWN_M) / f32(NOISE_SIDE), 0.0).r;
   let clumped = clamp(((1.0 - keep) * (1.0 + LEAF_FALL_SPREAD) - share) / LEAF_FALL_SPREAD, 0.0, 1.0);
-  return mix(clumped, 1.0 - keep, smoothstep(0.5 * CROWN_M / SPRAYS, 2.0 * CROWN_M / SPRAYS, e));
+  return mix(1.0 - keep, clumped, resolved);
 }
 
 // The colour of snow lit by the snow texel's light `u` (0..1 over `SNOW_LIGHT_RANGE`), and of snow on flat ground: looked up in the snow ramp.
 fn ramp_snow(u: f32) -> vec3f { return textureSampleLevel(snow_ramp, plate_colour_sampler, vec2f((u * f32(SNOW_RAMP - 1) + 0.5) / f32(SNOW_RAMP + 1), 0.5), 0.0).rgb * RAMP_SPAN + RAMP_LOW; }
 fn ramp_flat() -> vec3f { return textureLoad(snow_ramp, vec2i(SNOW_RAMP, 0), 0).rgb * RAMP_SPAN + RAMP_LOW; }
+
+// A drift catches on the most exposed sprays first. The load uses the same line as the
+// ground but over the spread of a drift, so its margin passes through a tree gradually.
+// Below the scale of a spray, take its mean. The light of the branch shades the snow itself.
+fn snow_on_branches(crown: vec3f, sn: SeasonNow, line: f32, lit: f32, leafy: f32, resolved: f32) -> vec3f {
+  let local = snow_over(line, sn.line, SNOW_PATCHY);
+  let load = mix(sn.stock, local, BRANCH_LOCAL) * sqrt(sn.hold);
+  let exposure = smoothstep(BRANCH_LIGHT.x, BRANCH_LIGHT.y, lit);
+  let caps = smoothstep(1.0 - BRANCH_EDGE, 1.0 + BRANCH_EDGE, exposure + load);
+  let covered = mix(load, caps * smoothstep(0.0, BRANCH_EDGE, load), resolved);
+  let leaf = smoothstep(BRANCH_LEAVES.x, BRANCH_LEAVES.y, leafy);
+  let light = clamp((lit - SNOW_LIGHT_RANGE.x) / (SNOW_LIGHT_RANGE.y - SNOW_LIGHT_RANGE.x), 0.0, 1.0);
+  return mix(crown, ramp_snow(light), covered * leaf * sn.kept);
+}
 
 // The ground and the nearby crowns are separate samples. Read the leaves' hue and light before
 // the ground shows through the crown; a sparse tree's lit tips catch snow too. For the distant
@@ -102,18 +126,20 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
   let lit = dot(crown, LUMA) * sn.lit;
   let m = clamp(length(crown - season.bark.xyz * dot(crown, season.bark.xyz)) * sn.off, 0.0, lit);
   if (m > 0.0) {
-    let snowed = CROWN_SNOW * sn.share * sqrt(sn.hold) * smoothstep(SNOW_LIT.x, SNOW_LIT.y, lit) * sn.kept;
+    let leafy = m / max(lit, 1e-4);
+    let sprays = 1.0 - smoothstep(0.5 * CROWN_M / SPRAYS, 2.0 * CROWN_M / SPRAYS, texel_m);
     var change = m * sn.change;
-    if (snowed > 0.0) { change += min(m, 1.0) * snowed * (ramp_flat() - sn.now); }
+    if (sn.stock > 0.0) {
+      change = snow_on_branches(crown + change, sn, snow_line_of(z), lit, leafy, sprays) - crown;
+    }
     if (sn.keep < 1.0) {
       // A gap opens to the actual surface under a sprite. Only the distant field has no separate floor.
       let distant = mix(season.bare.rgb, ramp_flat(), snow_over(0.0, sn.line, edge) * sn.kept);
       let below = mix(distant, floor_, canopy.a / c.a);
-      let sprays = 1.0 - smoothstep(0.5 * CROWN_M / SPRAYS, 2.0 * CROWN_M / SPRAYS, texel_m);
       var fall = 1.0;
-      if (sn.keep > 0.0) { fall = fallen(sn.keep, q * season.info.w, texel_m); }
+      if (sn.keep > 0.0) { fall = fallen(sn.keep, q * season.info.w, sprays); }
       let opened = mix(below, season.bare.rgb, TWIN_COVER * sprays);
-      change = mix(change, opened - crown, fall * m / max(lit, 1e-4));
+      change = mix(change, opened - crown, fall * leafy);
     }
     out += c.a * change;
   }

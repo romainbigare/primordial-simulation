@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { Season, between, carries } = new Function('document', `${['data', 'gear-law', 'layout', 'scene-clock', 'between', 'season'].map(plain).join('\n')}\nreturn { Season, between, carries };`)({ hidden: false, addEventListener() {} });
+const { Season, between, carries, STOOD } = new Function('document', `${['data', 'gear-law', 'layout', 'scene-clock', 'between', 'canopy', 'season-mix', 'season'].map(plain).join('\n')}\nreturn { Season, between, carries, STOOD };`)({ hidden: false, addEventListener() {} });
 
 /** A world of one square whose dry ground holds `ice` m of frozen cover, its land published for the clock's frame `frame`. */
 const landOf = (ice, frame) => ({ frame, meltingPoint: 273, tiles: { map: { w: 1, h: 1 } }, dryCover: (i, t) => { i[0] = ice; t[0] = 260; } });
@@ -85,5 +85,30 @@ test('a season changes the screen only when a different blend is stamped, includ
   assert.equal(s.moving(), true);
   assert.equal(s.update(land, null), true);
   assert.equal(s.moving(), false);
+  between.hold(null);
+});
+
+test('the branch snow follows the blended depth, even where the next square has no trees', () => {
+  const s = new Season(), pine = shotOf([[0, 1]]);
+  pine.stood[STOOD.height] = 10;
+  pine.stood[STOOD.crowns] = 0.6;
+  pine.stood[STOOD.hold] = 0.9;
+  pine.rgb.set([0.05, 0.12, 0.04]);
+  const weather = (u, shot = pine) => {
+    const texels = new Float32Array(12);
+    s.squareNow(texels, 0, u, shot, null);
+    return { ground: texels[0], stock: texels[9], crowns: texels[10] };
+  };
+  month(s, 0, 0);
+  month(s, 0.02, 0);
+  assert.equal(weather(0).stock, 0);
+  const half = weather(0.5), full = weather(1), clearing = weather(1, null);
+  assert.ok(half.stock > 0 && half.stock < full.stock && full.stock < 1);
+  assert.ok(full.stock > full.ground, 'the branches can be loaded while snow lies in patches on the ground');
+  assert.equal(full.crowns, 1);
+  assert.equal(clearing.crowns, 0);
+  assert.equal(clearing.stock, full.stock);
+  s.temp.fill(276);
+  assert.equal(weather(1).stock, 0, 'melted snow leaves no cap on the branches');
   between.hold(null);
 });
