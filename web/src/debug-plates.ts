@@ -10,6 +10,8 @@ export interface PlateGauges {
    * 0, 1, 2, 3 or more (pixels of the screen, css px squared times the pixel ratio squared). */
   uncoveredPx: number;
   softPx: number[];
+  /** Actual GPU canvas pixels per CSS pixel. Terrain coverage above uses the full planning resolution. */
+  presentedDpr: number;
   /** Whether every plate in view is whole at the world's version, no job is in flight and no fade runs. */
   settled: boolean;
   /** What the picture still waits for, by name (empty where it is settled). */
@@ -75,7 +77,7 @@ export class PlateWatch {
   private composedWas = 0; private lastComposeAt = 0; private lastReadAt = -Infinity;
   /** Since the last sample: composed frames, the longest gap between two, the most uncovered pixels read, the animation frames. */
   private composed = 0; private gap = 0; private uncovered = 0; private frames = 0;
-  private fingers = 0; private movedAt = -Infinity;
+  private fingers = 0; private movedAt = -Infinity; private lastRestAt = -Infinity;
   private gesture: Gesture | null = null;
   private lastSums = sumsOf();
 
@@ -84,7 +86,7 @@ export class PlateWatch {
   /** Start counting from now. */
   start(now: number): void {
     this.composedWas = this.source.composed(); this.lastComposeAt = now; this.lastSums = sumsOf();
-    this.composed = this.gap = this.uncovered = this.frames = 0; this.gesture = null; this.fingers = 0;
+    this.composed = this.gap = this.uncovered = this.frames = 0; this.gesture = null; this.fingers = 0; this.movedAt = this.lastRestAt = -Infinity;
   }
 
   /** A finger went down on the map (`down`) or up. */
@@ -108,11 +110,13 @@ export class PlateWatch {
     if (n !== this.composedWas) {
       const gap = now - this.lastComposeAt;
       this.composed += n - this.composedWas; this.gap = Math.max(this.gap, gap);
-      if (g) { g.composed += n - this.composedWas; g.worstGap = Math.max(g.worstGap, gap); }
+      if (g) { g.composed += n - this.composedWas; g.worstGap = Math.max(g.worstGap, now - Math.max(this.lastComposeAt, g.at)); }
       this.composedWas = n; this.lastComposeAt = now;
       if (now - this.lastReadAt >= READ_EVERY_MS) this.read(now);
     }
-    if (g && this.fingers === 0 && now - this.movedAt > GESTURE_REST_MS) this.rest(now, g);
+    if (g && this.fingers === 0 && now - Math.max(this.movedAt, g.at) > GESTURE_REST_MS && now - this.lastRestAt >= READ_EVERY_MS) {
+      this.lastRestAt = now; this.rest(now, g);
+    }
   }
 
   /** Read the plates' levels: the most uncovered, how soft, and whether a gesture has come to rest. */
@@ -155,7 +159,7 @@ export class PlateWatch {
     const composes = spent(`${BOOK.compose} n`), out = p && {
       composed: this.composed, composed_gap_ms: Math.round(this.gap), compose_ms: composes > 0 ? [digits(spent(BOOK.compose) / composes), digits(longest(BOOK.compose))] : null,
       draw_calls: composes > 0 ? digits(spent(BOOK.drawCalls) / composes) : null,
-      uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled, unsettled: p.unsettled,
+      presented_dpr: digits(p.presentedDpr), uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), settled: p.settled, unsettled: p.unsettled,
       jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: digits(p.msPerMp),
       queue: p.queue, waiting_for_ground: p.waitingForGround, version_blockers: p.blocked,
       store: { held: p.held, evicted: d.evicted, lit: p.lit, cut_depths: p.cut, stolen: p.stolen }, memory_mb: Object.fromEntries(p.memoryMb.map(([label, mb]) => [label, digits(mb)])),

@@ -21,6 +21,7 @@ export function gaugesOf(st: MapState, unsettled: string[]): PlateGauges | null 
   const missing = blockers.flatMap(w => plan!.dependencies.get(placeKey(w.at)) ?? []);
   const blocked = { plates: blockers.length, ready: blockers.filter(w => w.ready).length, oldest: st.land?.tiles.blocker(missing, performance.now()) ?? null };
   return {
+    presentedDpr: (st.gpuCv?.width ?? 0) / Math.max(1, st.cv.clientWidth),
     blocked, uncoveredPx, softPx, settled: unsettled.length === 0, unsettled, slicePx: st.budget.units('plate', pace(st)), queue, waitingForGround, held, lit: st.arrays?.litCount() ?? 0, cut: levelsAt(g, st.cam.s * st.drawnDpr()).cut, stolen: st.arrays?.stolen() ?? { trees: 0, water: 0, inUse: { trees: 0, water: 0 } },
     msPerMp: st.budget.msPerMp(), versions: st.versions.alive().length, fades: st.versions.fading() ? 1 : 0, memoryMb: st.gpu.memory().map(([label, bytes]) => [label, bytes / MB]),
   };

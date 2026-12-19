@@ -11,7 +11,7 @@ export type Why = 'rank' | 'asset';
 export interface Want { at: PlateAt; why: Why; held: boolean; ready: boolean }
 
 /** The plates `plates` in the order of their rank (plate-rank.ts), a plate with none (not wanted) last, `held` naming the plates resident. */
-function inRankOrder(g: Grid, sc: Screen, held: (p: PlateAt) => boolean, plates: PlateAt[]): PlateAt[] {
+function inRankOrder(g: Grid, sc: Screen, held: (p: PlateAt) => boolean, plates: readonly PlateAt[]): PlateAt[] {
   const key = rankKeyOf(g, sc, held);
   return plates.map(at => ({ at, key: key(at) })).sort((a, b) => (a.key && b.key ? compareKeys(a.key, b.key) : +!a.key - +!b.key)).map(w => w.at);
 }
@@ -35,12 +35,12 @@ export function wants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, ready: 
 export function planOld(was: { sc: Screen } | null, sc: Screen): boolean {
   if (!was) return true;
   const a = was.sc;
-  return a.cam.s !== sc.cam.s || a.cam.ox !== sc.cam.ox || a.cam.oy !== sc.cam.oy || a.then.s !== sc.then.s || a.then.ox !== sc.then.ox || a.then.oy !== sc.then.oy || a.w !== sc.w || a.h !== sc.h || a.dpr !== sc.dpr;
+  return a.wrap !== sc.wrap || a.cam.s !== sc.cam.s || a.cam.ox !== sc.cam.ox || a.cam.oy !== sc.cam.oy || a.then.s !== sc.then.s || a.then.ox !== sc.then.ox || a.then.oy !== sc.then.oy || a.w !== sc.w || a.h !== sc.h || a.dpr !== sc.dpr;
 }
 
 /** What `queueFor` reads of the store: `kept`: whether a plate is resident of the version shown; `fresh`: of the version pending (aside, or kept and not behind it); `ready`; `stale`: the plates of the
  * version shown a change of the ground made stale (not read where a version is pending: its plates are drawn again as it is); `room`; `mirror`: the places the version pending is to hold (null: none is pending). */
-export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; mirror: PlateAt[] | null }
+export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; mirror: readonly PlateAt[] | null }
 /** A plate of the queue: wanted, and whether it is drawn aside (of the version pending) or in place (of the version shown). */
 export interface Queued { want: Want; aside: boolean }
 
@@ -60,26 +60,26 @@ export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
 
 /** Ground needed by the live layer first, then dependencies ranked by visible area per measured worker time.
  * Mirror plates block the atomic version switch, including roots outside the current viewport. */
-export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], under: (w: { at: PlateAt }) => PlateAt[], has: (t: PlateAt) => boolean = () => false, cost: (t: PlateAt) => number = () => 1, mirror: (p: PlateAt) => boolean = () => false, predict: (extra: PlateAt[]) => PlateAt[] = extra => extra): PlateAt[] {
+export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt }[], under: (w: { at: PlateAt }) => PlateAt[], cost: (t: PlateAt) => number = () => 1, mirror: (p: PlateAt) => boolean = () => false, predict: (extra: PlateAt[]) => PlateAt[] = extra => extra): PlateAt[] {
   const keys: PlateAt[] = [], seen = new Set<number>(), fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
   const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
   for (const at of cellsInView(g, sc, fine)) groundUnder(g, at, 0).forEach(add);
   // Keep each plate's ready inputs pinned with its missing inputs. A phone can hold only a prefix of this list.
   const scores = new Map<number, number>();
   const groups = queue.map(w => {
-    const tiles = under(w), missing = tiles.filter(t => !has(t));
+    const tiles = under(w);
     let pixels = 0;
     for (let copy = 0; copy < sc.copies.length; copy++) {
       pixels += areaOf(cellRect(g, sc, { at: w.at, copy }));
     }
-    for (const t of missing) {
+    for (const t of tiles) {
       const key = keyOf(t.depth, t.x, t.y);
-      scores.set(key, (scores.get(key) ?? 0) + pixels / missing.length / cost(t));
+      scores.set(key, (scores.get(key) ?? 0) + pixels / tiles.length / cost(t));
     }
-    return { tiles, missing, blocker: mirror(w.at), score: 0 };
+    return { tiles, blocker: mirror(w.at), score: 0 };
   });
   for (const group of groups) {
-    for (const t of group.missing) group.score = Math.max(group.score, scores.get(keyOf(t.depth, t.x, t.y))!);
+    for (const t of group.tiles) group.score = Math.max(group.score, scores.get(keyOf(t.depth, t.x, t.y))!);
   }
   groups.sort((a, b) => +b.blocker - +a.blocker || b.score - a.score);
   for (const group of groups) group.tiles.forEach(add);

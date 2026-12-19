@@ -102,7 +102,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
     const ground = dependencies.get(placeKey(w.at)) ?? [];
     if (held.has(placeKey(w.at)) || plateInView(g, sc, w.at)) for (const t of ground) visibleGround.add(placeKey(t));
     return ground;
-  }, t => tiles.has(t), t => tiles.tileCost(t), p => held.has(placeKey(p)), extra => tiles.delivery.predict(extra)));
+  }, t => tiles.tileCost(t), p => held.has(placeKey(p)), extra => tiles.delivery.predict(extra)));
   return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, mirror: held, visibleGround, dependencies };
 }
 

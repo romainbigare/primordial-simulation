@@ -120,14 +120,16 @@ export class Season {
   }
 
   /** Whether the month shown moves (the compose is drawn again at `SEASON_FPS`). */
-  moving(): boolean { return this.turnedFor >= 0 && this.held === null && this.u() < 1; }
+  moving(): boolean { return this.turnedFor >= 0 && this.held === null && this.stamped < 1; }
 
   /** Turn the month shown where the latest month of `land` and of `layer`'s cover is published for the clock's latest frame, or the fast gear was left; hold it at the fast gear. Where the
-   * version the plates are of (its cover generation `drawn`) cannot be carried to the new month, its version is due again (`carries`). Whether it turned. */
+   * version the plates are of (its cover generation `drawn`) cannot be carried to the new month, its version is due again (`carries`). Whether the texture inputs changed. */
   update(land: Land | null, layer: GpuLayer | null, drawn: number | null): boolean {
-    const turned = this.advance(land, layer, drawn), now = performance.now();
-    if (turned || this.u() >= 1 || now - this.stampedAt >= 1000 / SEASON_FPS) { this.stamped = this.u(); this.stampedAt = now; }
-    return turned;
+    const turned = this.advance(land, layer, drawn), now = performance.now(), u = this.u();
+    if (!turned && (this.turnedFor < 0 || u === this.stamped || (u < 1 && now - this.stampedAt < 1000 / SEASON_FPS))) return false;
+    this.stamped = u;
+    this.stampedAt = now;
+    return true;
   }
 
   /** `update`'s turn of the month. */

@@ -15,18 +15,34 @@ export function rootPlates(g: Grid): PlateAt[] {
   return out;
 }
 
+/** Focus publishes a new field on each step. Planning and commit checks share its immutable
+ * list of places, while readiness is checked against the current slots every time. */
+const mirrors = new WeakMap<Field, { grid: Grid; places: readonly PlateAt[] }>();
+
 /** The places the pending version is to hold, its mirror: for each field cell, the window (`windowOf`) of the depth its pixels read now (`top`, the chain's first plate) and of the depth of its source in the version shown, and the roots. Each window is whole plates of the place, so in the version
  * swapped in alone every cell has a source as deep as it had, and a chain with no stand-in for a plate it lacked. The version shown spares a larger set from eviction (`fieldReads`: every plate its field can read, now or once in focus); those the mirror
  * does not hold are drawn of the new version afterwards, in rank order, like any plate. So the mirror is what a fade needs, and two versions of it fit in the slots (a version pending beside the version shown). */
-export function mirrorOf(g: Grid, field: Field | null): PlateAt[] {
+export function mirrorOf(g: Grid, field: Field | null): readonly PlateAt[] {
+  if (!field) return rootPlates(g);
+  const cached = mirrors.get(field);
+  if (cached?.grid === g) return cached.places;
   const seen = new Set<number>(), out: PlateAt[] = [];
-  const windows = field ? field.cells.flatMap(c => [c.top, c.resident.at!.depth].flatMap(depth => windowOf(g, c.at, depth))) : [];
-  for (const at of [...windows, ...rootPlates(g)]) if (!seen.has(placeKey(at))) { seen.add(placeKey(at)); out.push(at); }
+  const add = (at: PlateAt) => {
+    const key = placeKey(at);
+    if (!seen.has(key)) { seen.add(key); out.push(at); }
+  };
+  for (const c of field.cells) {
+    windowOf(g, c.at, c.top).forEach(add);
+    const source = c.resident.at!.depth;
+    if (source !== c.top) windowOf(g, c.at, source).forEach(add);
+  }
+  rootPlates(g).forEach(add);
+  mirrors.set(field, { grid: g, places: out });
   return out;
 }
 
 /** Whether the pending version can show: with a version shown, it holds every place of its mirror (`has`); with none yet, the first picture covers the screen at most one level too soft. */
-export function mirrorHeld(g: Grid, sc: Screen, shown: boolean, mirror: PlateAt[], has: (p: PlateAt) => boolean, slotOf: (p: PlateAt) => number | null): boolean {
+export function mirrorHeld(g: Grid, sc: Screen, shown: boolean, mirror: readonly PlateAt[], has: (p: PlateAt) => boolean, slotOf: (p: PlateAt) => number | null): boolean {
   if (shown) return mirror.every(has);
   const c = cover(g, sc, choose(g, sc, slotOf));
   return c.uncoveredPx === 0 && c.softPx[2] + c.softPx[3] === 0;

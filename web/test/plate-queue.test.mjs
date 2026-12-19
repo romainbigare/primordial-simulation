@@ -152,7 +152,7 @@ test('ground keeps live needs first and ranks shared version blockers ahead of o
   assert.equal(tiles.length, 3);
   const plates = [0, 1, 2].map(x => ({ at: { depth: lv.fine, x, y: 0 } }));
   const deps = [[tiles[0], tiles[1]], [tiles[1]], [tiles[2]]];
-  const result = P.groundWanted(g, sc, plates, w => deps[plates.indexOf(w)], () => false, () => 1, p => p.x === 1);
+  const result = P.groundWanted(g, sc, plates, w => deps[plates.indexOf(w)], () => 1, p => p.x === 1);
   const ordered = result.map(key), first = [...new Set(view.map(key))];
   assert.deepEqual(ordered.slice(0, first.length), first);
   assert.ok(ordered.indexOf(key(tiles[1])) < ordered.indexOf(key(tiles[0])));

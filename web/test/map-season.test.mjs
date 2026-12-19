@@ -58,6 +58,8 @@ test('catch-ups at four a second never hold a season back: the screen is at most
 
 test('what the pending version must hold (its mirror): the plates the screen composes from now and the roots,', () => {
   const slotOf = pathsOf(g, sc, lv.fine, () => 1), field = fieldOf(g, sc, slotOf), mirror = P.mirrorOf(g, field);
+  assert.equal(P.mirrorOf(g, field), mirror, 'the same field shares its places during planning and polling');
+  assert.deepEqual(P.mirrorOf(g, { ...field, cells: [] }), P.rootPlates(g), 'a new field gets its own places');
   const chains = P.drawCells(g, field, slotOf).flatMap(c => c.chain.filter(l => l.at).map(l => l.at));
   assert.ok(chains.length > 0 && chains.every(at => mirror.some(m => key(m) === key(at))), 'every plate of every cell\'s chain is a place of the mirror');
   assert.ok(P.cellsInView(g, sc, lv.fine).every(at => mirror.some(m => key(m) === key(at))), 'so is every cell of the screen');

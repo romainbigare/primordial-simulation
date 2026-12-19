@@ -1,7 +1,7 @@
 // What the debug log (debug.ts) watches on its own while it records: the page's pace each second (its frames, the time
 // its thread and the GPU spend, the world's worker, the memory, the ground's tiles and its detail), and the moments it flags by
 // itself: the screen that stops drawing, the world that stops stepping while it plays, an error, a lost GPU.
-import { BOOK, spent } from './cost';
+import { BOOK, longest, spent } from './cost';
 import { detailSent } from './detail';
 import type { DebugPage } from './debug';
 import { PlateWatch } from './debug-plates';
@@ -99,13 +99,14 @@ export class DebugWatch {
     const gap = now - this.lastRaf;
     this.lastRaf = now; this.frames++;
     this.plates.frame(now);
-    this.worst = Math.max(this.worst, gap);
-    if (this.stuck) { this.stuck = false; this.log('screen-resumed', { stuck_ms: Math.round(gap) }); return; }
+    const resumed = this.stuck;
+    if (resumed) { this.stuck = false; this.log('screen-resumed', { stuck_ms: Math.round(gap) }); }
     // (A page just shown again had no frames while hidden: no freeze.)
     if (document.hidden || now - this.shownAt < gap) return;
     this.gaps.push(gap);
-    if (gap > FREEZE_MS) this.flag('screen-freeze', { gap_ms: Math.round(gap), playing: this.page.playing() });
-    else if (gap > SLOW_FRAME_MS) this.slow++;
+    this.worst = Math.max(this.worst, gap);
+    if (gap > SLOW_FRAME_MS) this.slow++;
+    if (gap > FREEZE_MS && !resumed) this.flag('screen-freeze', { gap_ms: Math.round(gap), playing: this.page.playing() });
   }
 
   /** A sample of the page's pace; and a screen or a world stuck. */
@@ -125,6 +126,8 @@ export class DebugWatch {
       return [kind, { samples_per_s: round(n), mean_ms: n ? round(spent(`${key} ms`) / n) : null }];
     }));
     this.log('perf', {
+      main_peak_ms: { map: round(longest(BOOK.frame.draw)), plan: round(longest(BOOK.frame.plan)), commit: round(longest(BOOK.frame.commit)),
+        poll: round(longest(BOOK.frame.look)), compose: round(longest(BOOK.compose)), world: round(longest(BOOK.month.frame)) },
       fps: this.frames, frame_gap_ms: { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), over_33: gaps.filter(g => g > 33).length, over_50: gaps.filter(g => g > 50).length, over_100: gaps.filter(g => g > 100).length }, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
       long_tasks_ms: Math.round(this.longTasks),
       gpu_ms: { map: timing('gpu map', ['plate', 'ground', 'beat', 'detail', 'animals', 'screen']), brush: timing('gpu brush', ['effects']) },

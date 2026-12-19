@@ -60,7 +60,7 @@ export class MapView {
     st.ticks = new Ticks([
       { fps: () => st.live.pace.fps(), wants: () => !document.hidden && st.live.need.moves, run: () => st.invalidate() },
       { fps: () => st.beat.pace.fpsAt(st.cellM / st.cam.s), wants: () => waterLive(st), run: () => { st.beat.pending = true; st.scheduleFrame(); } },
-      { fps: () => SEASON_FPS, wants: () => !document.hidden && st.season.moving(), run: () => st.invalidate() },
+      { fps: () => SEASON_FPS, wants: () => !document.hidden && st.season.moving(), run: () => st.scheduleFrame() },
     ]);
     // The GPU's canvas, under the map's canvas.
     const c = document.createElement('canvas');
@@ -271,6 +271,7 @@ export class MapView {
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
       ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.job !== null && st.job.kind !== 'beat'],
+      ['restoring resolution', !st.gesture.size && !st.live.need.moves && st.density.dpr(st.drawnDpr()) < st.drawnDpr()],
       ['screen waiting', st.dirty && st.screenFence !== null], ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],

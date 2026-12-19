@@ -2,6 +2,7 @@
 // the effects' canvas (brush-overlay.ts) while bodies fall or their blasts show (what burns after is the Fire look's,
 // fire.ts; its waves in liquid the Tsunami's, brush-wave.ts; its crater the ground's).
 import { spend } from './cost';
+import { cloudLoadShare } from './effects-pace';
 import { Pass, Texture, Uniforms } from './gpu';
 import { TIME_WRAP_S, type BrushEffect, type BrushFrame } from './brush-overlay';
 import { BIND, CLOUD_S, CLOUD_NEAR_RATE, NEAR_RADII } from './layout';
@@ -28,13 +29,32 @@ export class BrushMeteor implements BrushEffect<MeteorSpec> {
   programs = ['meteor', 'cloud'];
   /** The clouds' texture, at a share of the canvas's pixels set by frame quality. */
   private clouds: Texture | null = null;
+  /** A single transparent texel for wet showers and the time before the first landing. */
+  private blank: Texture | null = null;
+  private cloudLayer: Texture | null = null;
 
   shows(spec: MeteorSpec): boolean { return spec.falling.length > 0 || spec.landed.length > 0; }
 
   /** Each landing's cloud over those before it, at the share of the canvas's pixels (a pixel of it takes `mpp / share` m). */
   prepare(f: BrushFrame, spec: MeteorSpec): void {
     const { gpu, W, H, mpp } = f;
-    const share = CLOUD_SHARE * (1 + f.quality) / 2;
+    const hits = spec.landed.slice(-SHOWER_MOST);
+    const active: number[] = [];
+    hits.forEach((hit, k) => {
+      spend(hit.wet ? 'impacts wet' : 'impacts dry', 1);
+      spend('impact age ms', hit.age * 1000);
+      const near = Math.min(1, Math.max(0, H * mpp / (NEAR_RADII * hit.craterM)));
+      if (!hit.wet && hit.strong > 0 && hit.age * (CLOUD_NEAR_RATE + (1 - CLOUD_NEAR_RATE) * near) < CLOUD_S) active.push(k);
+    });
+    if (!active.length) {
+      if (!this.blank) {
+        this.blank = gpu.texture('meteor', 1, 1, CLOUD_FORMAT, 1, 1, true);
+        gpu.pass(this.blank, [0, 0, 0, 0]).end();
+      }
+      this.cloudLayer = this.blank;
+      return;
+    }
+    const share = CLOUD_SHARE * (1 + f.quality) / 2 * cloudLoadShare(f.quality, active.length);
     const cw = Math.max(1, Math.round(W * share)), ch = Math.max(1, Math.round(H * share));
     if (this.clouds?.w !== cw || this.clouds.h !== ch) {
       if (this.clouds) gpu.drop(this.clouds);
@@ -43,19 +63,16 @@ export class BrushMeteor implements BrushEffect<MeteorSpec> {
     spend('cloud target pixels', cw * ch);
     const low = gpu.pass(this.clouds, [0, 0, 0, 0]);
     const cloudShower = this.shower(f, spec, (mpp * W) / cw);
-    spec.landed.slice(-SHOWER_MOST).forEach((hit, k) => {
-      spend(hit.wet ? 'impacts wet' : 'impacts dry', 1);
-      spend('impact age ms', hit.age * 1000);
-      const near = Math.min(1, Math.max(0, H * mpp / (NEAR_RADII * hit.craterM)));
-      if (hit.wet || hit.strong <= 0 || hit.age * (CLOUD_NEAR_RATE + (1 - CLOUD_NEAR_RATE) * near) >= CLOUD_S) return;
+    this.cloudLayer = this.clouds;
+    for (const k of active) {
       spend('cloud draws', 1);
       low.draw('cloud', { rect: [0, 0, cw, ch], binds: { [BIND.shower]: cloudShower, [BIND.pick]: new Uniforms(1).vec4(k).buffer } }, true);
-    });
+    }
     low.end();
   }
 
   draw(pass: Pass, f: BrushFrame, spec: MeteorSpec): void {
-    pass.draw('meteor', { rect: [0, 0, f.W, f.H], binds: { [BIND.shower]: this.shower(f, spec, f.mpp), [BIND.fineTex]: f.groundWindow().texture, [BIND.cloudTex]: this.clouds!, [BIND.cloudSampler]: 'smooth' } }, true);
+    pass.draw('meteor', { rect: [0, 0, f.W, f.H], binds: { [BIND.shower]: this.shower(f, spec, f.mpp), [BIND.fineTex]: f.groundWindow().texture, [BIND.cloudTex]: this.cloudLayer!, [BIND.cloudSampler]: 'smooth' } }, true);
   }
 
   /** The shower as the program reads it, its pixels `m` metres across. */

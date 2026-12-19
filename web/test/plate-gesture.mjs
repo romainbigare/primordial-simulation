@@ -55,7 +55,7 @@ class Run {
   step(sc, motion, record) {
     this.frame++;
     this.budget.frame(this.frame * FRAME_MS);
-    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, (this.frame - this.job.sentAt) * FRAME_MS); for (const [version, slot, at] of this.job.done) { if (version < this.shown) this.store.release(slot); else this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
+    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, (this.frame - this.job.sentAt) * FRAME_MS, this.frame - this.job.sentAt > 1); for (const [version, slot, at] of this.job.done) { if (version < this.shown) this.store.release(slot); else this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;

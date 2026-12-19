@@ -81,7 +81,11 @@ export function betweenSoon(st: MapState): void {
   const step = st.layer?.moving?.() ?? null;
   const caught = st.versions.pending ? Infinity : st.catchup.wait(now, screenMs(st));
   const drawn = Math.min(caught === Infinity ? Infinity : caught + 1, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
-  const wait = Math.min(drawn, st.ticks.wait(now), st.beat.pace.resumeIn(now));
+  // A continuous draw runs before timers on the shared schedule. Consume a due beat here so
+  // cancelling and rearming the timer cannot starve water and live animation during terrain work.
+  const beat = st.ticks.wait(now);
+  if (beat === 0) { st.ticks.run(now); return; }
+  const wait = Math.min(drawn, beat, st.beat.pace.resumeIn(now));
   if (wait === Infinity) return;
   st.soonTimer = schedule.after(wait, () => {
     st.ticks.run(performance.now());

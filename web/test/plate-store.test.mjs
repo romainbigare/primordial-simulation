@@ -148,3 +148,23 @@ test('random pans and zooms, drawn coarse first, on a store too small for them n
     }
   }
 });
+
+test('focus revision follows visible residency across completion, replacement, swap and eviction', () => {
+  const store = storeOf(2);
+  const initial = store.revision;
+  draw(store, 3, 1);
+  const shown = store.revision;
+  assert.ok(shown > initial);
+  draw(store, 3, 2, true);
+  assert.equal(store.revision, shown);
+  store.swap();
+  const swapped = store.revision;
+  assert.ok(swapped > shown);
+  draw(store, 3, 3);
+  assert.ok(store.revision > swapped);
+  draw(store, 2, 3);
+  const full = store.revision;
+  store.take(at(1), 3, byColumn);
+  assert.ok(store.revision > full);
+  assert.equal(store.best(at(3)), null);
+});

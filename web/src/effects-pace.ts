@@ -18,3 +18,12 @@ export class EffectsPace {
     }
   }
 }
+
+/** Four active clouds can fill the entire low-resolution target several times. */
+const CROWDED_CLOUDS = 4;
+
+/** Cloud resolution share for overlapping landings. Timely frames retain full quality. */
+export function cloudLoadShare(quality: number, clouds: number): number {
+  if (clouds < CROWDED_CLOUDS || quality >= 1) return 1;
+  return quality > 0 ? Math.SQRT1_2 : 0.5;
+}

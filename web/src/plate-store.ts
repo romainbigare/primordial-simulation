@@ -16,6 +16,8 @@ export class PlateStore {
   private readonly index = new Map<number, number>();
   private readonly asideIndex = new Map<number, number>();
   private evictions = 0;
+  /** Changes whenever best() can name a different slot. Incomplete and aside plates do not affect focus. */
+  revision = 0;
   constructor(count: number) { this.slots = new Array<Slot | null>(count).fill(null); }
 
   /** How many slots the store has. */
@@ -59,6 +61,7 @@ export class PlateStore {
     const s = this.slots[slot];
     if (!s || s.whole || s.version !== version || placeKey(s.at) !== placeKey(at)) return;
     const index = s.aside ? this.asideIndex : this.index, key = placeKey(s.at), before = index.get(key);
+    if (!s.aside) this.revision++;
     s.whole = true;
     index.set(key, slot);
     if (before !== undefined && before !== slot) this.slots[before] = null;
@@ -66,6 +69,7 @@ export class PlateStore {
 
   /** Every plate drawn aside takes the place of the one kept there, in one call: the screen shows them from the next frame. A plate aside not whole yet is drawn on in place. */
   swap(): void {
+    if (this.asideIndex.size) this.revision++;
     for (const [key, slot] of this.asideIndex) {
       const before = this.index.get(key);
       this.index.set(key, slot);
@@ -121,6 +125,7 @@ export class PlateStore {
 
   private free(slot: number): void {
     const s = this.slots[slot];
+    if (s?.whole && !s.aside) this.revision++;
     if (s) { const index = s.aside ? this.asideIndex : this.index, key = placeKey(s.at); if (index.get(key) === slot) index.delete(key); }
     this.slots[slot] = null;
   }

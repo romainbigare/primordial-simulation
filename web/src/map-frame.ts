@@ -35,6 +35,21 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
   st.plan = planFor(st, g, sc);
 }
 
+/** Only the final canvas changes resolution. Resize it after the previous screen lands and draw
+ * its replacement in the same frame. A settled view gets one final full-resolution picture. */
+function presentation(st: MapState, sc: Screen, moved: boolean): Screen {
+  const cv = st.gpuCv;
+  if (!cv) return sc;
+  if (!st.job && !st.gesture.size && !st.versions.pending && !st.sharp.moving() && !st.live.need.moves && !moved && !st.dirty) st.density.reset();
+  const dpr = st.density.dpr(sc.dpr), width = Math.round(sc.w * dpr), height = Math.round(sc.h * dpr);
+  if (cv.width !== width || cv.height !== height) {
+    if (cv.width !== width) cv.width = width;
+    if (cv.height !== height) cv.height = height;
+    st.dirty = true;
+  }
+  return dpr === sc.dpr ? sc : { ...sc, dpr };
+}
+
 /** The plates part of a frame: land the job, begin and show versions, plan, compose, send the next job. */
 function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const { versions, store } = st, now = performance.now();
@@ -44,7 +59,9 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   monthStep(st);
   if (gpu.lost()) return;
   if (st.screenFence?.landed()) {
-    spend('fence map screen ms', st.screenFence.ms());
+    const elapsed = st.screenFence.ms();
+    if (st.submittedView) st.density.landed(elapsed);
+    spend('fence map screen ms', elapsed);
     spend('fence map screen n', 1);
     st.screenFence = null;
   }
@@ -52,7 +69,11 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   refresh(st);
   const sc = screenOf(st, g);
   const hadShown = !!versions.shown;
-  if (hadShown) focusStep(st, g, sc, now);
+  // Reuse both the focus field and its protected slots on polling and animation-only frames.
+  if (hadShown && (!st.sharp.field || st.sharp.moving() || st.focusRevision !== store.revision || planOld(st.plan, sc))) {
+    focusStep(st, g, sc, now);
+    st.focusRevision = store.revision;
+  }
   timed(BOOK.frame.plan, () => replan(st, g, sc));
   const shown = timed(BOOK.frame.commit, () => {
     let swapped = false, changed = false;
@@ -74,18 +95,19 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     timed(BOOK.frame.plan, () => replan(st, g, sc));
     st.dirty = true;
   }
-  const turned = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
-  if (versions.fading() || turned || st.season.moving()) st.dirty = true;
+  const seasonChanged = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
+  if (versions.fading() || seasonChanged) st.dirty = true;
   if (st.screenFence) return;
   // Put texture writes before the next screen so they never write behind a screen reading those textures.
   if (!st.job) st.job = sendJob(st, gpu);
   const last = st.submittedView, { ox, oy, s } = st.cam;
   // Includes the temporary camera offset of a shaking ground, and its return to rest.
   const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
+  const output = versions.shown ? presentation(st, sc, moved) : sc;
   if (!st.dirty && !(versions.shown && moved)) return;
   gpu.begin();
   st.screenFence = gpu.sample('map screen', () => {
-    if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, sc));
+    if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, output, sc));
     else clearScreen(gpu);
     return gpu.submit();
   });

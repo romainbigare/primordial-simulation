@@ -21,11 +21,14 @@ function fixture() {
     constructor(slot, at, version) { Object.assign(this, { slot, at, version }); }
   }
   const deps = {
-    SLOW_FENCE_MS: 100, cameraSubmitted: noop, TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: noop, releaseGenerations: noop,
-    screenOf: st => ({ camera: st.camera }), planOld: () => false, planFor: st => st.plan,
+    SLOW_FENCE_MS: 100, cameraSubmitted: noop, TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: st => { st.focusSteps = (st.focusSteps ?? 0) + 1; }, releaseGenerations: noop,
+    screenOf: st => ({ camera: st.camera, dpr: 2, w: 390, h: 675 }), planOld: (p, sc) => !!p?.sc && sc.camera !== p.sc.camera, planFor: st => st.plan,
     plateInView: (_g, _sc, at) => at.visible, squaresInView: () => true, tileSquares: () => [],
     versionWantsFrame: () => false, seasonDue: () => false, behind: () => false,
-    composeScreen: (st, _gpu, _g, sc) => commands.push(['screen', sc.camera, st.versions.shown.id]),
+    composeScreen: (st, _gpu, _g, sc, planned) => {
+      st.dprs = [sc.dpr, planned.dpr];
+      commands.push(['screen', sc.camera, st.versions.shown.id]);
+    },
     clearScreen: () => commands.push('clear'), detailWaiting: () => false,
     pace: () => 1, notMade: () => [], readWindow: () => null, waterLive: () => false,
     readClasses: st => { commands.push('readback'); gpu.submit(); st.asked.length = 0; return Promise.resolve(); },
@@ -40,7 +43,7 @@ function fixture() {
     upload: (_gpu, layer) => { commands.push(['ground', layer]); uploads++; return 70_000; },
   };
   const st = {
-    gpu, gesture: { size: 0 }, beat: { pending: false }, cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
+    gpu, density: { landed: noop, reset: noop }, gesture: { size: 0 }, beat: { pending: false }, cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
     support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
@@ -52,7 +55,7 @@ function fixture() {
     store: { slot: () => null, take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },
     budget: { frame: noop, landed: noop, targetMs: () => 4, units: () => 16, cellPx: () => 1, sent: (work, units) => ({ work, units }) },
     month: { running: () => true, run: () => { months++; return 0; } },
-    season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { toSend: () => false },
+    season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false },
     squaresOf: () => ({}), invalidate() { this.dirty = true; },
   };
   return {
@@ -194,4 +197,57 @@ test('a long fence wakes a blocked map once and leaves gestures and month work i
   resolve();
   await done;
   assert.equal(wakes, 1);
+});
+
+test('a slow screen keeps its canvas until landing, then presents at reduced density with full detail and restores at rest', () => {
+  const m = fixture(), st = m.st;
+  const Density = new Function('RENDER_FRAME_MS', plain('screen-density') + '\nreturn ScreenDensity;')(1000 / 60);
+  st.gpuCv = { width: 780, height: 1350 };
+  st.density = new Density();
+  st.land = null;
+  st.gesture.size = 1;
+  m.frame(1);
+  for (let i = 0; i < 4; i++) st.density.landed(45);
+  m.frame(2);
+  assert.equal(st.gpuCv.width, 780);
+  m.land(); m.frame();
+  assert.equal(st.gpuCv.width, 585);
+  assert.deepEqual(st.dprs, [1.5, 2]);
+  st.gesture.size = 0;
+  m.land(); m.frame();
+  assert.deepEqual(st.dprs, [2, 2]);
+  assert.equal(st.gpuCv.width, 780);
+  m.land(); m.frame();
+  assert.equal(m.queue.length, 3, 'no further idle draws');
+});
+
+test('unchanged polling frames reuse focus until residency, motion or the camera changes', () => {
+  const m = fixture(), st = m.st;
+  st.sharp.field = {};
+  st.store.revision = 0;
+  st.plan.sc = { camera: 1 };
+  m.frame(1);
+  for (let i = 0; i < 100; i++) m.frame();
+  assert.equal(st.focusSteps, 1);
+  st.store.revision++;
+  m.frame();
+  m.frame(2);
+  st.plan.sc.camera = 2;
+  st.sharp.moving = () => true;
+  m.frame();
+  assert.equal(st.focusSteps, 4);
+});
+
+test('continuous terrain frames cannot keep cancelling a due animation beat', () => {
+  let now = 0, beats = 0;
+  const doc = { hidden: false }, schedule = { cancel() {}, after() {} };
+  const { Ticks, betweenSoon } = new Function('performance', 'document', 'schedule',
+    plain('ticks') + '\n' + plain('map-clock') + '\nreturn { Ticks, betweenSoon };')({ now: () => now }, doc, schedule);
+  const st = { versions: { pending: true }, live: { dueIn: () => Infinity }, beat: { pace: { resumeIn: () => Infinity } },
+    ticks: new Ticks([{ fps: () => 10, wants: () => true, run: () => beats++ }]) };
+  for (; now < 1000; now += 16) betweenSoon(st);
+  assert.equal(beats, 9);
+  doc.hidden = true;
+  for (; now < 2000; now += 16) betweenSoon(st);
+  assert.equal(beats, 9);
 });

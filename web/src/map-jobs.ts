@@ -21,7 +21,7 @@ import { tileSquares } from './tree-tiles';
 
 /** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
  * its fence is seen at). */
-export interface Job { kind: JobKind; fence: Fence; frame: number; whole: { slot: number; at: PlateAt; version: number }[]; cost: Sent | null; visible?: boolean }
+export interface Job { kind: JobKind; fence: Fence; frame: number; whole: { slot: number; at: PlateAt; version: number }[]; cost: Sent | null; visible?: boolean; sawBusy?: boolean }
 
 /** Look at the fence of the job in flight (`HeldGpu.tick` looked at it): where it landed, its plates are whole, and the card's
  * time for it moves the budget's share (job-budget.ts `JobBudget`). Whether one landed. */
@@ -29,7 +29,7 @@ export function landJob(st: MapState): boolean {
   const job = st.job;
   if (!job) return false;
   spend(BOOK.fences, 1);
-  if (!job.fence.landed()) return false;
+  if (!job.fence.landed()) { job.sawBusy = true; return false; }
   st.job = null;
   spend(BOOK.landed[Math.min(Math.max(st.frames - job.frame, 1), BOOK.landed.length) - 1], 1);
   const ms = job.fence.ms();
@@ -37,7 +37,7 @@ export function landJob(st: MapState): boolean {
   spend('fence map ' + job.kind + ' ms', ms);
   spend('fence map ' + job.kind + ' n', 1);
   if (job.cost) {
-    const pressure = st.budget.landed(job.cost, ms);
+    const pressure = st.budget.landed(job.cost, ms, !!job.sawBusy);
     if (job.kind === 'beat') st.beat.pace.time(pressure, performance.now());
   }
   const shown = st.versions.shown, g = st.grid;

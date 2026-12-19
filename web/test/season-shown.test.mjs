@@ -70,3 +70,20 @@ test('a version is carried to the month shown while no kind has more leaves than
   between.outgrown();
   assert.equal(between.epoch, epoch + 1, 'the version is due again, as at a season turn');
 });
+
+test('a season changes the screen only when a different blend is stamped, including the last step', () => {
+  const s = new Season();
+  month(s, 1, 0);
+  const land = landOf(1, between.frames);
+  between.hold(0.5);
+  s.stampedAt = performance.now();
+  assert.equal(s.update(land, null), false);
+  s.stampedAt -= 110;
+  assert.equal(s.update(land, null), true);
+  assert.equal(s.update(land, null), false);
+  between.hold(1);
+  assert.equal(s.moving(), true);
+  assert.equal(s.update(land, null), true);
+  assert.equal(s.moving(), false);
+  between.hold(null);
+});

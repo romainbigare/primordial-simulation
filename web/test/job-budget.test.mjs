@@ -9,7 +9,7 @@ function steady() { const b = new P.JobBudget(); for (let i = 1; i <= 30; i++) b
 /** Send a job of the size the budget gives and see its fence signalled `ms` ms after (a frame later than the card finished it). */
 function run(b, work, pace, ms) {
   const units = b.units(work, pace);
-  b.landed(b.sent(work, units, pace), ms + F);
+  b.landed(b.sent(work, units, pace), ms + F, true);
   return units;
 }
 
@@ -51,14 +51,14 @@ test('a job that took its target, or a little over, is not an overrun', () => {
 
 test('the time of a frame is not the time of a job: a job seen at the next frame costs nothing over the frame', () => {
   const b = steady();
-  b.landed(b.sent('plate', 1e6, 0), F);
+  b.landed(b.sent('plate', 1e6, 0), F, false);
   assert.equal(b.units('plate', 0), 1e5);
 });
 
 test('a job the page thread took long to make halves the next though the card was quick', () => {
   const b = steady(), s = b.sent('plate', b.units('plate', 1), 1);
   s.thread = 40;
-  b.landed(s, F);
+  b.landed(s, F, false);
   assert.equal(b.units('plate', 1), 2e4);
 });
 
@@ -90,7 +90,7 @@ test('water jobs prefer visible area and give old plates a turn within budget', 
 test('a late first poll still reduces work, idle gaps do not count as missed deadlines', () => {
   const b = steady(), s = b.sent('plate', 100000, 0);
   assert.equal(b.frame(700), true);
-  b.landed(s, 200);
+  b.landed(s, 200, false);
   assert.equal(b.units('plate', 0), 50000);
   assert.equal(b.frame(5000, false), false);
 });
@@ -109,4 +109,20 @@ test('a late screen alone limits work temporarily without charging it to GPU thr
   assert.equal(b.msPerMp(), 100);
   for (let i = 1; i <= 4; i++) b.frame(600 + i * F);
   assert.equal(b.units('detail', 0), before);
+});
+
+test('late screen callbacks cannot drive a first-poll plate down to the minimum slice', () => {
+  const b = steady();
+  let now = 500;
+  for (let i = 0; i < 120; i++) {
+    const units = b.units('plate', 1), job = b.sent('plate', units, 1);
+    job.thread = 1;
+    now += 60;
+    b.frame(now);
+    assert.ok(b.landed(job, 60, false) > 40, 'the animation still sees the late frame');
+  }
+  assert.equal(b.units('plate', 1), 20000);
+  assert.equal(b.msPerMp(), 100);
+  for (let i = 1; i <= 4; i++) b.frame(now + i * F);
+  assert.equal(b.units('plate', 1), 40000);
 });

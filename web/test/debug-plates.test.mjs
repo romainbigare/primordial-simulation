@@ -7,7 +7,7 @@ const make = (source, events) => new Function('source', 'events', `
   const performance = { now: () => 0 };
   ${plain('cost')}\n${plain('debug-plates')}\nreturn { watch: new PlateWatch(source, (k, d) => events.push({ k, ...d })), BOOK, spend };`)(source, events);
 
-const GAUGES = { uncoveredPx: 0, softPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], slicePx: 1e5, queue: { cover: 0, reach: 4, asset: 0 }, waitingForGround: 1, held: 40, lit: 2, cut: 0, stolen: { trees: 0, water: 0, inUse: { trees: 0, water: 0 } }, msPerMp: 21.34, versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
+const GAUGES = { presentedDpr: 2, uncoveredPx: 0, softPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], slicePx: 1e5, queue: { cover: 0, reach: 4, asset: 0 }, waitingForGround: 1, held: 40, lit: 2, cut: 0, stolen: { trees: 0, water: 0, inUse: { trees: 0, water: 0 } }, msPerMp: 21.34, versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
 
 /** A page at 60 frames a second whose map composes every `every` frames. */
 function play(frames, every, gauges) {
@@ -70,4 +70,21 @@ test('a long gesture times out only after movement stops and says why', () => {
   p.watch.frame(39001);
   assert.equal(p.events[0].end_reason, 'timeout');
   assert.equal(p.events[0].settled_after_ms, 20001);
+});
+
+test('the visible gap on resuming a stuck screen counts once without a second freeze flag', () => {
+  const doc = { hidden: false };
+  const DebugWatch = new Function('document', plain('debug-watch') + '\nreturn DebugWatch;')(doc);
+  const events = [];
+  const watch = Object.assign(Object.create(DebugWatch.prototype), {
+    gaps: [], lastRaf: 1000, shownAt: 0, stuck: true, frames: 0, slow: 0, worst: 0,
+    plates: { frame() {} }, log: (kind, data) => events.push({ kind, ...data }), flag: () => assert.fail('duplicate flag'),
+  });
+  watch.frame(3781);
+  assert.deepEqual(events, [{ kind: 'screen-resumed', stuck_ms: 2781 }]);
+  watch.shownAt = 5500;
+  watch.frame(5600);
+  assert.deepEqual(watch.gaps, [2781]);
+  assert.equal(watch.slow, 1);
+  assert.equal(watch.worst, 2781);
 });

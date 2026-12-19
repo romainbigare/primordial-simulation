@@ -70,9 +70,12 @@ fn blast_shape(P: vec3f, b: Blast) -> f32 {
 fn blast_density(P: vec3f, b: Blast, oct: i32) -> f32 { return blast_density_soft(P, b, oct, 0.3); }
 // The same with its edge eased over `soft` of the shape's depth (a shadow's, softer the higher what casts it).
 fn blast_density_soft(P: vec3f, b: Blast, oct: i32, soft: f32) -> f32 {
+  return blast_density_shaped(P, b, oct, soft, blast_shape(P, b));
+}
+fn blast_density_shaped(P: vec3f, b: Blast, oct: i32, soft: f32, shape: f32) -> f32 {
   let c = vec3f(drift_at(b, P.z), b.zc);
   let q = (P - c) * (BILLOW_CELLS / b.rb) + vec3f(0.0, 0.0, -BILLOW_RISE * b.clock);
-  return ease(0.0, soft, blast_shape(P, b) + ERODE * fbm3(q, NOISE_K + 200 + b.seed % 16, oct));
+  return ease(0.0, soft, shape + ERODE * fbm3(q, NOISE_K + 200 + b.seed % 16, oct));
 }
 
 // The eye's march through the cloud at ground point `rel` (m from the strike) as the map draws it, at `e` m a pixel: what
@@ -92,7 +95,8 @@ fn blast_march(rel: vec2f, b: Blast, heat: f32, soot: f32, under: f32, exposure:
   for (var s = 0; s < rolled(steps); s++) {
     let z = b.zt - (f32(s) + jitter) * dz;
     let P = vec3f(rel.x, rel.y + MAP_VIEW.y * z, z);
-    let dens = blast_density(P, b, b.oct);
+    let shape = blast_shape(P, b);
+    let dens = blast_density_shaped(P, b, b.oct, 0.3, shape);
     if (dens > 0.004) {
       var sun = 1.0;
       for (var j = 0; j < rolled(sun_steps); j++) {
@@ -104,7 +108,7 @@ fn blast_march(rel: vec2f, b: Blast, heat: f32, soot: f32, under: f32, exposure:
       let sky = SKY_RGB * SKY_SHARE * (0.55 + 0.45 * zr);
       var scatter = albedo * (SUN_RGB * SUN_GAIN * sun * (1.0 - SKY_SHARE) + sky);
       // (Lit from within where it burns, and from below by the fire on the ground.)
-      let core = clamp(blast_shape(P, b) * 1.3, 0.0, 1.0);
+      let core = clamp(shape * 1.3, 0.0, 1.0);
       let fire = heat * (0.3 + 1.1 * core) * (1.0 - 0.9 * soot);
       let from_below = under * (1.0 - ease(0.0, b.zc + 0.5 * b.rb, z)) * (0.5 + 0.5 * (1.0 - sun));
       scatter += flame_rgb(clamp(fire, 0.0, 1.3)) * fire * 3.0 * exposure + flame_rgb(0.55) * from_below * 0.3 * exposure;

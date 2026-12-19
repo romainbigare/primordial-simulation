@@ -166,7 +166,6 @@ fn place(p: vec2f, at: vec4f, run: vec4f, e: f32) -> Place {
   let front = select(0.0, start * (1.0 - age / travel), broke < 0.0);
   let power = ease(0.0, RISE_S, age) * select(exp(-broke / (RUN_S + DRAIN_S)), 1.0, broke < 0.0);
   let drained = select(1.0 - ease(0.3 * DRAIN_S, DRAIN_S + RUN_S, broke), 1.0, broke < 0.0);
-  let sea = sea_at(p, e);
   if (power * drained <= 0.002) { return out; }
   // Its front: bowed and ragged, moving with the wave (the noise slides along it as the wave comes in).
   let width = radius * (ASHORE_RADII + WIDTH_FAR * max(front, 0.0) / radius);
@@ -178,6 +177,7 @@ fn place(p: vec2f, at: vec4f, run: vec4f, e: f32) -> Place {
   let ends = (1.0 - ease(FULL_SHARE, 1.0, abs(across) + 0.2 * n1 + 0.1 * noise(vec2f(a / (0.3 * radius), b / (0.3 * radius)), NOISE_K + 6).x));
   let x = (a - swept) / radius - RAGGED_RADII * (0.4 * n2 + 0.12 * n3);
   if (ends <= 0.0 || x < -SHADOW_RADII - 0.1 || x > FADE_RADII.y) { return out; }
+  let sea = sea_at(p, e);
   out.a = a; out.b = b; out.x = x; out.x_body = (a - swept) / radius;
   out.came = start - front; out.front = front; out.broke = broke;
   out.strength = power * ends; out.drained = drained; out.ends = ends;
@@ -292,12 +292,6 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   let pl = place(p, at, run, e);
   if (!pl.ok) { return vec4f(0.0); }
   let radius = pl.radius;
-  // The liquid's places as it moves with the front (carried back at `FLOW` of the wave's way), stirred; and the way it
-  // runs (its foam is streaked along it, more the farther behind the front).
-  let flat = vec2f(pl.a + FLOW * pl.came, pl.b);
-  let q = flat + STIR_RADII * radius * vec2f(noise(flat / (STIR_SIZE * radius), NOISE_K + 12).x, noise(flat / (STIR_SIZE * radius) + vec2f(5.2, 1.3), NOISE_K + 12).x);
-  let streak = STREAK + STREAK_BACK * ease(STREAK_FROM, STREAK_TO, pl.x);
-  let way = mat2x2f(1.0 / streak, 0.0, 0.0, 1.0);
   var out = vec4f(0.0);
   // Its shadow on the land ahead.
   if (pl.x < 0.0) {
@@ -313,6 +307,11 @@ fn one_wave(p: vec2f, at: vec4f, run: vec4f, e: f32) -> vec4f {
   }
   if (pl.x > 0.0) {
     // Over the sea alone: the water that runs up the land is the flood's.
+    // The liquid moves with the front, stirred, its foam streaked farther behind it.
+    let flat = vec2f(pl.a + FLOW * pl.came, pl.b);
+    let q = flat + STIR_RADII * radius * vec2f(noise(flat / (STIR_SIZE * radius), NOISE_K + 12).x, noise(flat / (STIR_SIZE * radius) + vec2f(5.2, 1.3), NOISE_K + 12).x);
+    let streak = STREAK + STREAK_BACK * ease(STREAK_FROM, STREAK_TO, pl.x);
+    let way = mat2x2f(1.0 / streak, 0.0, 0.0, 1.0);
     let sea = liquid(pl, q, way, e);
     let l = vec4f(sea.rgb * sea.a, sea.a) * ease(0.0, 0.5, pl.sea);
     out = l + (1.0 - l.a) * out;

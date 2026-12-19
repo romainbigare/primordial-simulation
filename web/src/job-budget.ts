@@ -93,11 +93,13 @@ export class JobBudget {
   /** A job of `units` was sent. */
   sent(work: Work, units: number, pace: number): Sent { return { work, units, target: this.targetMs(pace), thread: 0 }; }
 
-  /** Budget pressure in ms. Allow one normal polling interval, even when the first poll itself was late. */
-  landed(s: Sent, fenceMs: number): number {
-    const took = Math.max(fenceMs - RENDER_FRAME_MS, s.thread), share = this.shareOf(s.work);
-    this.share.set(s.work, took > OVERRUN * s.target ? Math.max(share / 2, SHARE_LEAST) : Math.min(share * RECOVER, 1));
-    return took;
+  /** Frame pressure still slows animations. Only a fence actually seen busy or a long CPU submission
+   * can lower the throughput estimate of this work. A delayed first poll includes the screen and other contexts. */
+  landed(s: Sent, fenceMs: number, sawBusy: boolean): number {
+    const pressure = Math.max(fenceMs - RENDER_FRAME_MS, s.thread), share = this.shareOf(s.work);
+    const charged = sawBusy ? pressure : s.thread;
+    this.share.set(s.work, charged > OVERRUN * s.target ? Math.max(share / 2, SHARE_LEAST) : Math.min(share * RECOVER, 1));
+    return pressure;
   }
 
   /** The pixels of a plate's job that a cell of its marks decided costs: the one cost table's ratio, so a job holds the decision of a plate and its rows within one target. */
