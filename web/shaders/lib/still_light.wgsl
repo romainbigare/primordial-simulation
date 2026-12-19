@@ -15,18 +15,27 @@ struct Still {
 }
 @group(0) @binding(4) var<uniform> still: Still;
 
-// The light of the surface the map wrote as its numbers.
-struct Lit { now: vec3f, drawn: vec3f }
-fn surface_lit(m: Told, at: vec2f, e: f32) -> Lit {
+// Change in reflected light. The plate already includes terrain shade and display clipping.
+// Estimate how much of the original reflection survived both by comparing the stored light
+// to the unshaded surface over a grey channel. A bright foam patch drifting out of shadow
+// then takes only its own share of the light away, leaving the bed visible.
+fn light_change(m: Told, at: vec2f, e: f32, light: vec3f) -> vec3f {
   if (m.kind > 0.5 * (MOTION_STANDING + MOTION_RUNNING)) {
     let now = light_code(running_light(e, m.code, m.kind, still.time.x));
-    return Lit(now * now, m.rest * m.rest);
+    let drawn = m.rest * m.rest;
+    let diffuse = THREAD_DEEP * (1.0 - running_white(m.kind));
+    let unshaded = max(m.w * (diffuse + drawn), vec3f(1e-5));
+    let share = light / unshaded;
+    // Shade is neutral. The darkest channel sets the available light for all three.
+    let kept = clamp(min(share.r, min(share.g, share.b)), 0.0, 1.0);
+    return m.w * kept * (now * now - drawn);
   }
   let s = standing_of(m.code, m.rest.xy);
   let wind = wind_in(at / still.corner.z, still.corner.w);
-  return Lit(standing_light(standing_waves(s, wind, at, e, still.time.x)), standing_light(standing_waves(s, wind, at, e, still.time.y)));
+  let now = standing_light(standing_waves(s, wind, at, e, still.time.x));
+  let drawn = standing_light(standing_waves(s, wind, at, e, still.time.y));
+  return m.w * (now - drawn);
 }
-
 
 // The pixel `px` (of the target, px) of a picture of colour `rgb`, whose water's numbers are `a` and `b`, drawn again at the real time now.
 fn still_pixel(px: vec2f, rgb: vec3f, a: vec4f, b: vec4f) -> vec4f {
@@ -34,8 +43,8 @@ fn still_pixel(px: vec2f, rgb: vec3f, a: vec4f, b: vec4f) -> vec4f {
   if (m.w <= 0.0) { return vec4f(rgb, 1.0); }
   pix_origin = still.frame.xy;
   pix_local = still.corner.xy + px * still.frame.z;
-  let lit = surface_lit(m, pix_origin + pix_local, still.frame.w);
   let light = unsrgb(unpainted(rgb));
-  let moved = painted(srgb(max(light + m.w * (lit.now - lit.drawn), vec3f(0.0))));
+  let change = light_change(m, pix_origin + pix_local, still.frame.w, light);
+  let moved = painted(srgb(max(light + change, vec3f(0.0))));
   return vec4f(clamp(rgb + (moved - painted(srgb(light))), vec3f(0.0), vec3f(1.0)), 1.0);
 }
