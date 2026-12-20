@@ -84,7 +84,7 @@ full-page pictures at 512 pixels, use `npm run look -- set ../out/lake --scenes 
 For a high plateau and the valleys below the crest, use
 `npm run look -- tour ../out/look/tours/highlands --scenes highlands`.
 This set uses the Highlands shape with seed 3 in July of year 6. The cameras cover the whole island,
-the ridge, the northern plateau and two valleys on the south face.
+the ridge, the high bench south of the crest and a valley on its southern flank.
 
 For the dunes, use `npm run look -- tour ../out/look/tours/dunes --scenes dunes`.
 The seed 5 world uses Dunes, Subtropical climate and Continental weather, saved in June of year 6 and shown in July.

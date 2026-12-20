@@ -1,6 +1,8 @@
 //! Reproducible terrain and snapshot landscape survey.
 mod components;
 mod ecology;
+mod geography;
+mod relief;
 mod terrain;
 
 use pcore::space::terrain::Shape;
@@ -9,7 +11,7 @@ use worldgen::schedule::Schedule;
 
 fn run(args: &[String]) -> Result<Value, String> {
     match args {
-        [mode, seed, size, shape, south, north] if mode == "terrain" => {
+        [mode, seed, size, shape, south, north] if mode == "terrain" || mode == "relief" => {
             let seed: u64 = seed.parse().map_err(|_| "invalid seed")?;
             let size: usize = size.parse().map_err(|_| "invalid size")?;
             let south: f64 = south.parse().map_err(|_| "invalid south latitude")?;
@@ -27,6 +29,11 @@ fn run(args: &[String]) -> Result<Value, String> {
             let cfg = worldgen::terrain::banded((south, north));
             let (map, ground) = worldgen::terrain::island_ground(seed, (size, size), form, &cfg.phys);
             let samples = ground.samples(seed, &map, (south, north));
+            if mode == "relief" {
+                return Ok(
+                    json!({"source":{"kind":"terrain", "seed":seed, "size":size, "shape":shape, "south":south, "north":north}, "relief":relief::export(&samples)}),
+                );
+            }
             Ok(json!({"source": {"kind":"terrain", "seed":seed, "size":size, "shape":shape, "south":south, "north":north},
                 "dimensions": {"across":samples.across, "down":samples.down}, "terrain":terrain::survey(&samples), "ecology":null}))
         }
@@ -40,7 +47,7 @@ fn run(args: &[String]) -> Result<Value, String> {
                 "terrain":terrain::survey(&samples), "ecology":ecology::survey(&world)}),
             )
         }
-        _ => Err("usage: landscape terrain SEED SIZE SHAPE SOUTH NORTH | snapshot PATH".into()),
+        _ => Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot PATH".into()),
     }
 }
 

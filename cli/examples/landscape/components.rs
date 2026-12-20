@@ -14,31 +14,34 @@ pub fn neighbours(k: usize, width: usize, height: usize) -> impl Iterator<Item =
     .flatten()
 }
 
-pub fn describe(mask: &[bool], width: usize, height: usize, rows: &[f64], elevations: &[f64]) -> Value {
-    let mut seen = vec![false; mask.len()];
+/// Label four-connected selected samples; `usize::MAX` marks unselected samples.
+pub fn regions(mask: &[bool], width: usize, height: usize) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let mut labels = vec![usize::MAX; mask.len()];
     let mut regions = Vec::new();
     for start in 0..mask.len() {
-        if !mask[start] || seen[start] {
+        if !mask[start] || labels[start] != usize::MAX {
             continue;
         }
         let mut queue = VecDeque::from([start]);
         let mut cells = Vec::new();
-        seen[start] = true;
+        labels[start] = regions.len();
         while let Some(k) = queue.pop_front() {
             cells.push(k);
             for j in neighbours(k, width, height) {
-                if mask[j] && !seen[j] {
-                    seen[j] = true;
+                if mask[j] && labels[j] == usize::MAX {
+                    labels[j] = regions.len();
                     queue.push_back(j);
                 }
             }
         }
-        let area: f64 = cells.iter().map(|&k| rows[k / width]).sum();
-        regions.push((area, cells));
+        regions.push(cells);
     }
-    regions.sort_by(|a, b| b.0.total_cmp(&a.0));
+    (labels, regions)
+}
+
+/// Largest wholly selected square ending at each sample, in sample widths.
+pub fn square_sides(mask: &[bool], width: usize) -> Vec<usize> {
     let mut all_square = vec![0usize; mask.len()];
-    let mut any_width_m: f64 = 0.0;
     for k in 0..mask.len() {
         if !mask[k] {
             continue;
@@ -48,8 +51,22 @@ pub fn describe(mask: &[bool], width: usize, height: usize, rows: &[f64], elevat
         if x > 0 && y > 0 {
             all_square[k] += all_square[k - 1].min(all_square[k - width]).min(all_square[k - width - 1]);
         }
-        any_width_m = any_width_m.max(all_square[k] as f64 * rows[y].sqrt());
     }
+    all_square
+}
+
+pub fn describe(mask: &[bool], width: usize, height: usize, rows: &[f64], elevations: &[f64]) -> Value {
+    let (_, groups) = regions(mask, width, height);
+    let mut regions: Vec<_> = groups
+        .into_iter()
+        .map(|cells| {
+            let area: f64 = cells.iter().map(|&k| rows[k / width]).sum();
+            (area, cells)
+        })
+        .collect();
+    regions.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let all_square = square_sides(mask, width);
+    let any_width_m = all_square.iter().enumerate().map(|(i, &v)| v as f64 * rows[i / width].sqrt()).fold(0.0, f64::max);
     let Some((area, cells)) = regions.first() else {
         return json!({"count":0,"largest":null});
     };

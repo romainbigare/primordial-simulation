@@ -1,0 +1,13 @@
+# Paired latitude study
+
+Build `target/fast/ew` and `target/fast/examples/landscape` from the same source tree. From the repository root run:
+
+    node web/look/survey/latitude.mjs out/look/latitude
+
+The run pins both executables by SHA-256, records the exact commands and uses one Rayon thread. It makes Highlands size-32 worlds for training seeds 1, 2 and 3, paired across Wide 20–65°, Warm 5–50°, Mild 30–55°, Tropical 0–22° and the experimental broader 5–65° band. All use strong weather, the same roster, fauna start at year 10 and the same age. It saves true January and July year-10 simulator snapshots using `--snapshots-at`, surveys them with the CLI landscape example, and writes raw cell data, `results.json` and `report.md`. The binary and argument hashes control reuse; changing either executable invalidates the relevant cache. Runs and data go under `out/look/`, not in git. Only these training seeds are used.
+
+When reporting an experiment, identify the exact candidate and any later changes to its geography.
+
+The survey's `ground_k` is `World::t_ground_last`: Flow's last-solved land-part ground temperature, as life reads it, in kelvin. The snapshot survey refreshes flow state before reading. It is not air temperature. The 10°C and 20°C thresholds describe cold, intermediate and warm sample areas; they do not declare biomes or plant survival. `closed_canopy` is the landscape survey's summed tall-crown projection proxy, whose crowns can overlap. Same-cell seasonal overlap means a cell is below 10°C in one snapshot and at least 20°C in the other, weighted by the smaller of its land areas; it is not simultaneous habitat availability. Neighbour jumps compare positive-width shared edges between land-bearing cells. Their distribution is unweighted by edge length, and crossing a screen is not necessarily a discontinuity or defect. Cell-scale values and the chosen screens hide variation inside cells.
+
+The altitude slope is a land-weighted temperature-versus-surface-height regression after removing each 5° latitude bin's mean from both variables. It helps separate height from latitude but does not control weather, terrain position, coastal effects, or vegetation; it is observational, not a causal lapse rate. Each row is a single season in one world, and the same seed's bands are matched experimental cases, not independent samples. Three seeds and two months cannot establish year-round climate or out-of-sample generality. Inspect per-seed results and terrain matching before recommending a default; use the measurements and their trade-offs rather than ranking by one threshold. The written recommendation belongs in the delivered study report after the measurements are examined.

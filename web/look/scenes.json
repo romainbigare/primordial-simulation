@@ -166,15 +166,15 @@
       ]
     },
     "highlands": {
-      "about": "A high plateau north of the crest and the valleys cut into its southern flank.",
+      "about": "A long crest, the high bench to its south and the valleys below it.",
       "world": "high_plateau",
       "views": [136, 63, 25, 8],
       "cost_views": [63, 8],
       "scenes": [
-        { "name": "island", "about": "The main island and the strait to the northeast", "at": [16, 16], "views": [136] },
+        { "name": "island", "about": "The main highlands and the strait to the northeast", "at": [16, 16], "views": [136] },
         { "name": "range", "about": "The long crest and its saddles", "at": [15, 16.375], "views": [63] },
-        { "name": "plateau", "about": "The high bench and its northern rim", "at": [13.375, 13.125], "views": [25] },
-        { "name": "gorge", "about": "A valley below the crest", "at": [13.875, 19.4375], "views": [8] }
+        { "name": "plateau", "about": "The high bench south of the crest", "at": [16.5, 18.25], "views": [25] },
+        { "name": "gorge", "about": "The flank of a valley below the southern bench", "at": [14, 20], "views": [8] }
       ]
     },
     "tropical_cove": {

@@ -96,7 +96,7 @@ pub fn survey(s: &Samples) -> Value {
     let max = s.h.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let upland_cliff_edges = (0..n).filter(|&k| upland[k]).map(|k| neighbours(k, w, h).filter(|&j| cliff[j]).count()).sum::<usize>();
     let beach_adjacent = (0..n).filter(|&k| coast[k] && beach[k]).count();
-    json!({"elevation_m":{"min":min,"max":max,"range":max-min}, "land_area_km2":area(&land),
+    json!({"geography":super::geography::survey(s, &slopes), "elevation_m":{"min":min,"max":max,"range":max-min}, "land_area_km2":area(&land),
         "gentle_upland":{"area_km2":area(&upland),"regions":component(&upland), "adjacent_cliff_edges":upland_cliff_edges},
         "basins":{"finite_count":basins.iter().filter(|&&a| a > 0.0).count(),"largest_potential_area_km2":largest_basin,"largest_high_potential_area_km2":largest_high_basin},
         "cliffs":{"area_km2":area(&cliff),"regions":component(&cliff),"coastal_length_proxy_m":cliff_length},
