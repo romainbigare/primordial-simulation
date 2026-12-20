@@ -28,7 +28,7 @@ import type { Page } from './ground-types';
 import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
 import type { BlowBook } from './blow-book';
-import { frameOf } from './field-window';
+import { frameOf, sceneSeed } from './field-window';
 
 /** How strongly the marks cover the map, so its hill shading still shows through them (the field in the ground is lit
  * by it). */
@@ -68,7 +68,7 @@ export class Vegetation implements GpuLayer {
     const t = w?.meta.tiles;
     if (!w || !table || !t) return { map: null, read: yield* this.marks.steps(null) };
     const m = w.meta, run = shadowRun(table.sun);
-    return { map: { w: m.w, h: m.h, cellM: m.cell_m }, read: yield* this.marks.steps(yield* part(BOOK.stepParts.make, this.maker.steps(m, table, t.kind_row, t.walls, run))) };
+    return { map: { w: m.w, h: m.h, cellM: m.cell_m }, read: yield* this.marks.steps(yield* part(BOOK.stepParts.make, this.maker.steps(m, table, t.kind_row, t.walls, run)), sceneSeed(m.seed)) };
   }
 
   /** Read the cover from what `steps` made. */

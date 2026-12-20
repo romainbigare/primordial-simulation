@@ -184,7 +184,7 @@ const PRESENCE_REL = 0.5;
 fn presence(h: f32, total: f32) -> f32 { return clamp(0.5 + (total - h) / (2.0 * PRESENCE_REL * total), 0.0, 1.0); }
 
 // Ground of colour g at spot p with the things `t` over it.
-fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
+fn scatter(g: vec3f, p: Spot, t: Strewn, anchor: LandscapeAnchor) -> vec3f {
   let total = t.a.n + t.b.n + t.c.n;
   let most = max(max(widest(t.a), widest(t.b)), widest(t.c));
   if (total <= NEARLY_NONE || thing_unseen(most) || as_thing(most, p.e) <= 0.0) { return g; }
@@ -213,7 +213,7 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
       if (kind.sort == WOOD_SORT) {
         grove_stream = scene_stream(t.k + 9);
         if (scene_candidate(c, grove_stream)) {
-          opening = smoothstep(GROVE_CANOPY_IN.x, GROVE_CANOPY_IN.y, p.canopy)
+          opening = landscape_family(anchor, LANDSCAPE_FOREST) * smoothstep(GROVE_CANOPY_IN.x, GROVE_CANOPY_IN.y, p.canopy)
             * (1.0 - smoothstep(GROVE_CANOPY_OUT.x, GROVE_CANOPY_OUT.y, p.canopy))
             * (1.0 - smoothstep(GROVE_TRAIL.x, GROVE_TRAIL.y, p.trail))
             * (1.0 - smoothstep(GROVE_ROCK.x, GROVE_ROCK.y, p.rock))
@@ -248,13 +248,13 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
 // The widest thing any lattice lays, m: no draw shows one from `THING_PX.x` pixels of this size a pixel on.
 const THINGS_MOST_M = max(max(WOOD_M.y, DRIFTWOOD_M.y), max(ROCK_M.y, BED_ROCK_CELL_M));
 // The things lying on ground of colour g at spot p, where the plants leave `bare` of it bare.
-fn objects(g: vec3f, p: Spot, bare: f32, wrack: f32) -> vec3f {
+fn objects(g: vec3f, p: Spot, bare: f32, wrack: f32, anchor: LandscapeAnchor) -> vec3f {
   if (!models_ready() || thing_unseen(THINGS_MOST_M)) { return g; }
   let canopy = min(p.canopy, 1.0);
   let open = bare * (1.0 - SAND_BARE * p.sand) * (1.0 - canopy) * (1.0 - PACKED_OPEN * p.trail);
   let stony = open * max(max(p.rock, ease(0.15, 0.6, p.slope)), 0.35 + 0.65 * ease(1.0, 0.1, p.loose));
   let dry = ease(0.4, 0.1, p.wet) * open;
-  let wood = max(canopy, WOOD_DRY * dry) * (1.0 - p.sand) * (1.0 - p.trail);
+  let wood = p.dead_wood * max(canopy, WOOD_DRY * dry) * (1.0 - p.sand) * (1.0 - p.trail);
   let big = per_cell(1.0, BIG_CELL_M);
   let small = per_cell(1.0, SMALL_CELL_M);
   let rocks = ROCK_M * mix(1.0, ROCK_DEEP, ease(ROCK_LOOSE_M.x, ROCK_LOOSE_M.y, p.loose));
@@ -268,8 +268,15 @@ fn objects(g: vec3f, p: Spot, bare: f32, wrack: f32) -> vec3f {
     bed_rocks(p, bare, soaked(p)),
     single(COBBLE_SORT, COBBLE_CELL_M, COBBLE_FILL, COBBLE_SIZE_M, max(p.sand, 0.0) * grain.x * bare, grain.z, 162));
   var out = g;
-  for (var i = 0; i < rolled(5); i++) { out = scatter(out, p, lattices[i]); }
+  for (var i = 0; i < rolled(5); i++) { out = scatter(out, p, lattices[i], anchor); }
   return out;
+}
+
+// Group silhouettes also draw beyond the ordinary things' near cutoff.
+fn arranged_objects(g: vec3f, p: Spot, bare: f32, wrack: f32) -> vec4f {
+  let anchor = landscape_anchor(p.at, p.e);
+  let ordinary = objects(g, p, bare, wrack, anchor);
+  return landscape_group(ordinary, p, anchor, bare, wrack);
 }
 
 // The bed's loose stones as photographs, laid where its stones lie (soil's images, detail_soil.wgsl `soil_detail`), in

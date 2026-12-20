@@ -31,7 +31,7 @@ export interface Marks { rect: number[]; mpp: number; seenMpp: number; at: [numb
 type Facts = Pick<Kinds, 'tallest' | 'widest' | 'walls' | 'felled'> & { kinds: number };
 /** One generation of the cover on the card: its kinds' table and its field (the two frames', `halves`), and the numbers of its kinds the marks are decided from (null: no cover). A version
  * names one (`CoverMarks.adopt`) and every plate of the version reads that one alone. */
-interface CoverGen { id: number; table: Texture; field: Texture; facts: Facts | null; shot: KindsShot | null }
+interface CoverGen { id: number; seed: number; table: Texture; field: Texture; facts: Facts | null; shot: KindsShot | null }
 /** What a plate reads of the cover, taken once when the plate begins (`CoverMarks.record`): its generation and, of each lattice, whether its marks show (1) or the field draws it (0). */
 export interface CoverRecord { gen: CoverGen; shown: number[] }
 
@@ -56,6 +56,8 @@ export class CoverMarks {
   /** The frame the cover was last set for (`between.frames`). */
   private frameSeen = -1;
   /** `alpha`: how strongly the cover covers the map. */
+  private seed = 0;
+
   constructor(private alpha: number) {}
 
   /** The cover of the latest frame (none: no cover is drawn), and the clock's frame it was published for (`between.frames`). */
@@ -68,7 +70,7 @@ export class CoverMarks {
   /** The steps that lay the cover `k` (none: no cover is drawn) for the GPU, in the spare buffers beside those the GPU is sent from: the table laid against the frame before, the field as
    * 16-bit floats (a step is a square). What they return reads the cover from `k`, the spare buffers becoming those sent: it is called where no other cover was read since the steps began, and
    * in the frame `between.frames` they began in (a frame that arrives lets the steps go). */
-  *steps(k: Kinds | null): Steps {
+  *steps(k: Kinds | null, seed = 0): Steps {
     const turned = this.frameSeen !== between.frames, before = turned ? this.kinds : this.before;
     const same = k !== null && this.kinds !== null && k.w === this.kinds.w && k.h === this.kinds.h;
     // The squares to lay: where the frame turns, those the latest differed from the frame before in, and those k differs from the latest in.
@@ -87,6 +89,7 @@ export class CoverMarks {
       if (turned) { this.before = this.kinds; this.period.clear(); }
       this.period.add(same ? k.fresh : null);
       this.kinds = k;
+      this.seed = seed;
       if (halves) { [this.laid, this.spare] = [spare, this.laid]; [this.halves, this.sparse] = [halves, this.halves]; }
       this.gens.published();
       this.frameSeen = between.frames;
@@ -117,7 +120,7 @@ export class CoverMarks {
         field: this.fields.write(gpu, w, h, k ? this.halves : null, 2 * layers),
       }));
       const gen: CoverGen = {
-        id, table, field,
+        id, table, field, seed: this.seed,
         facts: k && { tallest: [...k.tallest], widest: [...k.widest], walls: k.walls, felled: k.felled, kinds: k.planes.kinds }, shot: k && kindsShot(k),
       };
       spend(BOOK.generations.cover, 1);
@@ -144,7 +147,7 @@ export class CoverMarks {
   /** The bindings of cover_field.wgsl on `gpu` for a plate's `record`: the generation's field and how it shows. */
   fieldBinds(rec: CoverRecord): Draw['binds'] {
     // A lattice no square holds is sent with side 0: the field does not read it.
-    const u = new Uniforms(LOOK_VEC4S).vec4(...LATTICES.map((a, l) => ((rec.gen.facts?.widest[l] ?? 0) > 0 ? a : 0)), 0).vec4(...rec.shown).vec4(this.alpha);
+    const u = new Uniforms(LOOK_VEC4S).vec4(...LATTICES.map((a, l) => ((rec.gen.facts?.widest[l] ?? 0) > 0 ? a : 0)), 0).vec4(...rec.shown).vec4(this.alpha, rec.gen.seed);
     return { [BIND.coverLook]: u.buffer, [BIND.coverFieldTex]: rec.gen.field, [BIND.coverFieldSampler]: 'mip' };
   }
 

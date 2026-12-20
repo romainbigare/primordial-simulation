@@ -62,6 +62,7 @@ fn dead_far(p: Spot, f: FireAt, fired: bool) -> Spot {
   let side = cover_look.sides[STANDS];
   if (p.depth > 0.0 || !styled() || side <= 0.0) { return q; }
   let dead = dead_here();
+  q.dead_wood = ease(COMPOSE_FOREST_DEAD.x, COMPOSE_FOREST_DEAD.y, dead.x);
   if (dead.x <= 0.0 || dead.y <= 0.0) { return q; }
   // (Drawn one by one as they take pixels enough, by the test the marks take them by: mark_dead.wgsl `dead_decided`.)
   let w = dead_seen_w(dead.y);

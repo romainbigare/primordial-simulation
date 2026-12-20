@@ -80,3 +80,5 @@ low wind. Neither estimate replaces measurements of the transport booked in a
 periodic build. Compare active and sheltered sites over at least one build
 interval. For a ten-year interval, 120 months beginning in July of year nine
 include the build at the start of year ten.
+
+`history SNAPSHOT` reports per-patch recorded dead-wall mass, mean height and age, and mean lying vector; its length estimates the lying share only under the renderer’s aligned-direction interpretation. Opposed directions can cancel. Cell coordinates identify bounds, not individual trunks. It also reports capped burn age and last/yearly burn shares, plus flood sample locations, retained sheet, peak depth and wrack. Dead walls are a persistent stock, not a count or a complete record of all natural mortality; wrack is not necessarily a tree. Compare matched snapshots and inspect rendered marks before selecting a scene.

@@ -181,13 +181,13 @@ export class LandFlows {
 
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
    * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
-   * there, kg/m², the third left 0, and 1 where it stood (its mark, `FloodSample.deepest`, and where the course under way
+   * there, kg/m², its deepest depth in metres, and 1 where it stood (its mark, `FloodSample.deepest`, and where the course under way
    * has flooded so far, `courseOn`; lib/rock_flows.wgsl `flood_at`). The silt it carried out is the live layer's to draw
    * (`standing`). */
   private floodOf(): Uint16Array {
     const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);
     if (was?.length === out.length) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
-    for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
+    for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 2] = half(f.deepest); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
     for (const k of this.courseMarked.filter(k => k < n)) out[4 * k + 3] = half(1);
     if (was?.length !== out.length) out.copyWithin(4 * n, 0, 4 * n);
     this.flooded = out.some(v => v !== 0);

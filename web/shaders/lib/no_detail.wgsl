@@ -4,7 +4,7 @@ fn soil_detail(p: Spot, drift: f32) -> vec3f { return vec3f(1.0); }
 fn rock_detail(e: f32) -> vec3f { return vec3f(1.0); }
 fn rock_shows(e: f32) -> f32 { return 0.0; }
 fn dry_filler(g: vec3f, p: Spot, bare: f32) -> vec3f { return g; }
-fn objects(g: vec3f, p: Spot, bare: f32, wrack: f32) -> vec3f { return g; }
+fn arranged_objects(g: vec3f, p: Spot, bare: f32, wrack: f32) -> vec4f { return vec4f(g, 0.0); }
 fn afloat(water: vec3f, p: Spot) -> vec3f { return water; }
 // No stone is drawn as a thing: the stones are the tone they give the ground (stone.wgsl `stones`).
 fn stone_sprites() -> bool { return false; }

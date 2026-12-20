@@ -4,7 +4,7 @@
 // that depth's change across a pixel, m; how lush it is (`lush_of`); and its height above sea, m.
 // The snow margin is the point's line less the cells' current line, positive on the bare side, and the cells'
 // snow share. Styled ground uses these to arrange flowers; other views and plant marks leave them at zero.
-struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, loose_mean: f32, loose_px: f32, lush: f32, altitude: f32, snow_margin: vec2f, terrain: vec2f, stream: i32, styled: bool }
+struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, loose_mean: f32, loose_px: f32, lush: f32, altitude: f32, snow_margin: vec2f, terrain: vec2f, wind: vec2f, stream: i32, styled: bool }
 
 // The cover's field at a point, premultiplied; the share the trees' crowns close over the ground there; the share of
 // the ground there and about it (blended over the squares with land) under crowns whose leaves fall this month; and

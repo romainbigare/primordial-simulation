@@ -189,16 +189,9 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
   return out;
 }
 
-// A group occupies one 24 m lattice cell. Its centre stays 6 m inside the cell so all
-// pieces and shadows remain in it, including at a tile boundary. One draw selects the group.
-const GROUP_SIZE_M = 8.0; const GROUP_MARGIN = 0.25; const GROUP_CHANCE = 0.18;
-// Separate seed-keyed streams keep the two kinds of group independent.
+// The outlet's physical anchor is keyed at this scale; the two families use independent streams.
+const GROUP_SIZE_M = 8.0;
 const GROUP_CLIFF_STREAM = 410; const GROUP_OUTLET_STREAM = 411;
-const GROUP_MAIN_M = 1.15; const GROUP_SMALL_M = 0.36; const GROUP_FAR_M = 0.8;
-// Member offsets in the down/across frame, radii in m, and draw ranges as start and span.
-const GROUP_HEAD_M = 1.3; const GROUP_CLIFF_HEAD_M = 0.65;
-const GROUP_MID_A_M = vec2f(0.3, 0.9); const GROUP_MID_B_M = vec2f(1.4, 0.8);
-const GROUP_TAIL_M = vec2f(3.0, 0.4); const GROUP_SPREAD = vec2f(0.8, 0.4); const GROUP_SCALE = vec2f(0.85, 0.3);
 
 // Draw one angular member of a group with the same sprites and specks as ordinary stones.
 fn group_member(out: vec4f, base: Placed, offset: vec2f, radius: f32, salt: u32, e: f32, strength: f32, tone: vec3f) -> vec4f {
@@ -217,96 +210,11 @@ fn group_member(out: vec4f, base: Placed, offset: vec2f, radius: f32, salt: u32,
   return result;
 }
 
-// A single candidate and its offset from the pixel. All of its members and their shadows
-// fit within the inset, so pixels beyond that radius need no terrain read or draw.
-fn group_candidate(stream: i32) -> Placed {
-  var p = placed(GROUP_SIZE_M, GROUP_CHANCE, 0, 0, scene_stream(stream), vec2f(0.0));
-  let side = STONE_GAP * GROUP_SIZE_M;
-  let q = lat_axes(side, vec2f(0.0));
-  let centre = clamp(q.f - p.v / side, vec2f(GROUP_MARGIN), vec2f(1.0 - GROUP_MARGIN));
-  p.v = (q.f - centre) / bits12(1.0 / side);
-  let reach = GROUP_MARGIN * side;
-  p.held = p.held && dot(p.v, p.v) <= reach * reach;
-  return p;
-}
-
-// The outlet's fallen slab: a broken, low plate of the local bed. Its long axis lies across the
-// flow; an irregular open fracture separates its two pieces. Antialias its silhouette and fracture
-// over one pixel so the same physical outline remains as the view changes.
-const SLAB_HALF_M = vec2f(1.35, 0.65); const SLAB_CRACK_M = 0.055;
-const SLAB_SHADOW_M = 0.18; const SLAB_FACET = 0.23;
-// A snapped slab exposes the pale inside of its bed, with a narrow lit
-// bevel on the fracture and a weathered lip. Both fade within a pixel.
-const SLAB_LIP_M = 0.11; const SLAB_SPLIT_LIFT = 0.16;
-// Chipped edges and fine striations on the two plates of stone.
-const SLAB_CHIP_M = 0.32; const SLAB_TOOTH_M = 0.08; const SLAB_VEIN_M = 0.14;
+// A low angular plate of local bed, used by the outlet group.
 fn slab_shape(v: vec2f, half: vec2f) -> f32 {
   let f = v / half;
   let q = abs(f + vec2f(0.12 * f.y, 0.16 * f.x + 0.07 * abs(f.x)));
   return max(max(q.x - 1.0, q.y - 1.0), 0.55 * q.x + 0.65 * q.y - 1.0) * min(half.x, half.y);
-}
-fn outlet_slab(out: vec4f, p: Placed, down: vec2f, across: vec2f, centre: vec2f, size: f32, e: f32, strength: f32, tone: vec3f) -> vec4f {
-  let delta = p.v - centre;
-  let local = vec2f(dot(delta, across), dot(delta, down));
-  let half = SLAB_HALF_M * size;
-  let edge = max(0.5 * e, 1e-4);
-  if (any(abs(local) > half * 1.5 + SLAB_SHADOW_M + SLAB_TOOTH_M + edge)) { return out; }
-  let chip = noise_l(lat_turned(SLAB_CHIP_M, vec2f(0.41)), GROUP_OUTLET_STREAM + 1).x * shows_at(SLAB_CHIP_M, e);
-  let corner = slab_shape(local, half) + SLAB_TOOTH_M * chip;
-  let body = 1.0 - smoothstep(-edge, edge, corner);
-  let split = local.x - 0.22 * half.x - 0.18 * local.y - 0.27 * abs(local.y + 0.1 * half.y);
-  let fracture = abs(split + SLAB_TOOTH_M * chip);
-  let gap = smoothstep(SLAB_CRACK_M * size - edge, SLAB_CRACK_M * size + edge, fracture);
-  let shifted = local + SLAB_SHADOW_M * size * vec2f(dot(LIGHT.xy, across), dot(LIGHT.xy, down));
-  let shadow = (1.0 - smoothstep(-edge, edge, slab_shape(shifted, half) + SLAB_TOOTH_M * chip)) * STONE_SHADOW * strength;
-  let a = body * gap * strength;
-  let rim = clamp((corner + SLAB_SHADOW_M) / SLAB_SHADOW_M, 0.0, 1.0);
-  let facing = dot(local / half, vec2f(dot(LIGHT.xy, across), dot(LIGHT.xy, down)));
-  let light = 1.0 + SLAB_FACET * (select(-0.6, 0.6, split < 0.0) + 2.0 * facing * rim);
-  let lip = 1.0 - smoothstep(edge, edge + SLAB_LIP_M * size, fracture - SLAB_CRACK_M * size);
-  let cleft = select(-0.45, 0.85, split * dot(LIGHT.xy, across) < 0.0);
-  let exposed = stone_own(tone, p) + SLAB_SPLIT_LIFT * vec3f(0.92, 0.95, 1.0);
-  let vein = noise(vec2f(local.x * 0.43, local.y + 0.27 * local.x) / SLAB_VEIN_M, GROUP_OUTLET_STREAM + 2).x;
-  let grain = 1.0 + 0.24 * chip + 0.36 * vein * shows_at(SLAB_VEIN_M, e);
-  let rock = wet_stone(exposed * grain * max(0.0, light + lip * cleft), light, 0.0, 0.0);
-  let under = mix(out, vec4f(0.0, 0.0, 0.0, 1.0), shadow * (1.0 - body));
-  return mix(under, vec4f(rock, 1.0), a);
-}
-
-// A slab and smaller fragments trail along an outlet, or fragments spread down a cliff.
-// Direction comes from the fixed candidate; eligibility also follows the local terrain.
-fn stone_group(e: f32, group: vec4f, outlet_offset: vec2f, tone: vec3f, strength: f32) -> vec4f {
-  var out = vec4f(0.0);
-  if (strength <= 0.0 || speck_unseen(STONE_MOST_M)) { return out; }
-  let stream = select(GROUP_CLIFF_STREAM, GROUP_OUTLET_STREAM, group.w > 0.0);
-  var p = group_candidate(stream);
-  if (group.w > 0.0) {
-    let anchor = pix_origin + pix_local - outlet_offset;
-    p = Placed(true, lowbias(vec2i(floor(anchor / GROUP_SIZE_M)), scene_stream(stream)), 0.0, outlet_offset, 1.0);
-  }
-  if (!p.held) { return out; }
-  let down = group.xy / max(length(group.xy), 1e-6);
-  let across = vec2f(-down.y, down.x);
-  let cliff = group.z > group.w;
-  // The same anchor draw varies the whole group without moving it between tiles.
-  let variant = lowbias_mix(p.x);
-  let spread = GROUP_SPREAD.x + GROUP_SPREAD.y * f32(variant & 255u) / 255.0;
-  let size = GROUP_SCALE.x + GROUP_SCALE.y * f32((variant >> 8u) & 255u) / 255.0;
-  let side_sign = select(-1.0, 1.0, (variant & 65536u) != 0u);
-  // The cliff's larger outlier reaches farther down; the outlet's dominant piece is at its head.
-  for (var i = 0; i < rolled(4); i++) {
-    var offset = -GROUP_HEAD_M * down;
-    var radius = select(GROUP_MAIN_M, GROUP_CLIFF_HEAD_M, cliff);
-    if (i == 1) { offset = GROUP_MID_A_M.x * down + side_sign * GROUP_MID_A_M.y * across; radius = GROUP_SMALL_M; }
-    if (i == 2) { offset = GROUP_MID_B_M.x * down - side_sign * GROUP_MID_B_M.y * across; radius = GROUP_SMALL_M; }
-    if (i == 3) { offset = GROUP_TAIL_M.x * down + side_sign * GROUP_TAIL_M.y * across; radius = select(GROUP_SMALL_M, GROUP_FAR_M, cliff); }
-    if (i == 0 && !cliff) {
-      out = outlet_slab(out, p, down, across, offset * spread, size, e, strength, tone);
-    } else {
-      out = group_member(out, p, offset * spread, radius * size, u32(i + 1), e, strength, tone);
-    }
-  }
-  return out;
 }
 
 // A stone that stands in a flow breaks it: a thin cushion of white water piles against its face up the flow

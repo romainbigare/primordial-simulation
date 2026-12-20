@@ -10,8 +10,8 @@
 // forms, models.png), then broken off to a trunk (snags.png: `TRUNK_SHARE` of its height), then to a stump
 // (`STUMP_SHARE`, no taller than `STUMP_MOST_M`). Each does so at its own time: its stage is the years since it died over
 // `BREAK_YEARS` (dead trees lose their crowns within years and break within one or two decades: from memory), moved by
-// up to `BREAK_DRAW` by its own draw; whole below `BROKEN_FROM`, a stump from `STUMP_FROM_STAGE`. So a dead tree only
-// ever breaks further, never stands again. A dead stem under `SHRUB_M` (a shrub's) stays whole till it falls.
+// up to `BREAK_DRAW` by its own draw; whole below `BROKEN_FROM`, a stump from `STUMP_FROM_STAGE`; some retain their bare framework until their walls decay.
+// A dead tree only ever breaks further, never stands again. A dead stem under `SHRUB_M` (a shrub's) stays whole till it falls.
 const BREAK_YEARS = 8.0; const BREAK_DRAW = 0.6; const BROKEN_FROM = 0.6; const STUMP_FROM_STAGE = 1.3;
 const TRUNK_SHARE = 0.5; const STUMP_SHARE = 0.15; const STUMP_MOST_M = 1.4; const SHRUB_M = 4.0;
 // The kinds: bare whole trees and shrubs, charred trunks and charred stumps (snags.png, snag_sprites.wgsl: each stands
@@ -51,7 +51,7 @@ const BARE_TREES: array<i32, 21> = array<i32, 21>(0, 1, 2, 4, 6, 7, 8, 10, 11, 1
 // A felled tree (`KIND_FELLED`) lies along `fell`, the unit vector (east, south) from its foot to its top: its length is `h`,
 // its girth `w`, `leaves` is the share of its dead leaves remaining, and it lies `off` m (east, south) from where it
 // stood (a flood's current carries it, felled.wgsl `carried`).
-struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32, fell: vec2f, id: vec2i, off: vec2f, leaves: f32 }
+struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32, fell: vec2f, id: vec2i, off: vec2f, leaves: f32, age: f32 }
 
 // The dead tree of the cell `id` (fixed in the world), dead for `years`, of plants `tall` m tall, on a
 // lattice whose marks reach `side` m east, west and south of their foot and `north` m north: its kind by how far it
@@ -60,6 +60,7 @@ struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: v
 fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, far: f32, burnt: f32, fell: vec2f) -> Snag {
   var q: Snag;
   q.fell = vec2f(0.0);
+  q.age = max(years, 0.0);
   // (A blast's felled trunks lie along the way it threw them, as many of the dead as the share its mean says lies.)
   let lying = length(fell);
   if (lying > FELL_LEAST && unit(id, 51) < lying) { return felled_of(id, years, tall, far, burnt, fell / lying); }
@@ -67,7 +68,9 @@ fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, far: f32, bu
   let old = min(stage / STUMP_FROM_STAGE, 1.0);
   let r = unit(id, 43);
   var share = 1.0;
-  if (stage < BROKEN_FROM) {
+  // Some recorded standing stems retain a sparse crown of branches until their walls decay.
+  let skeleton = unit(id, 46) < 0.28;
+  if (stage < BROKEN_FROM || skeleton) {
     q.kind = KIND_BARE;
     q.s = BARE_TREES[min(i32(r * f32(BARE_TREES_N)), BARE_TREES_N - 1)];
   } else {
@@ -103,11 +106,13 @@ fn snag_of(id: vec2i, years: f32, tall: f32, side: f32, north: f32, far: f32, bu
 // dead lying, none lie. It tapers to `FELL_TAPER` of its girth at its top and flares to `FELL_FLARE` times it over
 // `FELL_ROOT` of its length at its foot. A trunk is drawn no longer than its lattice's felled reach holds, with its crown
 // about its top (`FELL_CROWN` of its length to each side).
-const FELL_LEAST = 0.05; const FELL_SHARE = 0.4; const FELL_GIRTH = 0.04; const FELL_GIRTH_VARY = vec2f(0.7, 1.5);
+const FELL_LEAST = 0.05; const FELL_SHARE = 0.45; const FELL_GIRTH = 0.04; const FELL_GIRTH_VARY = vec2f(0.7, 1.5);
 const FELL_THIN_M = 0.04; const FELL_SPREAD = 0.45;
 const FELL_TAPER = 0.55; const FELL_FLARE = 0.5; const FELL_ROOT = 0.03; const FELL_CROWN = 0.3; const NOISE_TRUNK = 330;
 // A share `SNAP_SHARE` of the felled trunks snapped part-way (from `SNAP_AT.x` to `.y` of their length): the top piece lies a
 // little apart, `SNAP_GAP` of the length further on, `SNAP_SIDE` of it to a side and turned by up to `SNAP_TURN` radians.
+// Split stems can turn farther during the fall. They leave less upheaval at the root.
+const SPLIT_TURN = 1.5; const SPLIT_PIT = 0.25;
 const SNAP_SHARE = 0.3; const SNAP_AT = vec2f(0.35, 0.7); const SNAP_GAP = 0.03; const SNAP_SIDE = 0.06; const SNAP_TURN = 0.25;
 // The bark is Poly Haven's bark_brown_02 (tex.wgsl `BARK_TEX`), `BARK_M` m across; where it is stripped (a share of the trunk
 // up to `STRIP_MOST`, in patches `STRIP_M` m long along it, by the tree's own draw) the pale wood shows, `PALE_WOOD` linear.
@@ -121,6 +126,12 @@ const BOUGH_KEPT = 0.8;
 // Dead leaves remain on a newly killed crown and shed over this many years.
 const FELLED_LEAF_YEARS = 0.5; const FELLED_LEAF_REACH = 0.45; const FELLED_LEAF_STREAM = 340;
 const FELLED_LEAF_OCHRE = vec3f(0.19, 0.12, 0.035);
+// Recently fallen foliage dries from green toward brown before it sheds.
+const FELLED_LEAF_GREEN = vec3f(0.075, 0.14, 0.035);
+const LEAF_DRY_YEARS = 0.12;
+// The pit and torn soil weather as the remaining recorded stem ages.
+const ROOT_WEATHER_YEARS = 5.0;
+const ROOT_STRANDS = 7;
 // Where the tree stood its root plate lies torn up, a dark mound of soil and roots `ROOT_PLATE` of the trunk's girth across,
 // and behind it the pit it left, `PIT_SHARE` of the mound's width, `ROOT_SOIL` and `PIT_SOIL` linear.
 const ROOT_PLATE = 2.4; const ROOT_SOIL = vec3f(0.075, 0.052, 0.035); const PIT_SHARE = 0.8; const PIT_SOIL = vec3f(0.018, 0.013, 0.01);
@@ -135,11 +146,12 @@ fn felled_of(id: vec2i, years: f32, tall: f32, far: f32, burnt: f32, way: vec2f)
   var q: Snag;
   q.kind = KIND_FELLED;
   q.id = id;
+  q.age = max(years, 0.0);
   q.leaves = exp(-years / FELLED_LEAF_YEARS) * (1.0 - burnt);
-  let turn = FELL_SPREAD * (2.0 * unit(id, 52) - 1.0);
+  let turn = FELL_SPREAD * (2.0 * unit(id, 52) - 1.0) * select(1.0, SPLIT_TURN, unit(id, 82) < SNAP_SHARE);
   q.fell = vec2f(cos(turn) * way.x - sin(turn) * way.y, sin(turn) * way.x + cos(turn) * way.y);
-  var len = tall * mix(FELL_SHARE, 1.0, unit(id, 53));
-  len = min(len, far / (1.0 + FELL_CROWN + FELL_GIRTH * FELL_GIRTH_VARY.y));
+  let reach = min(tall, far / (1.0 + FELL_CROWN + FELL_GIRTH * FELL_GIRTH_VARY.y));
+  let len = reach * mix(FELL_SHARE, 1.0, unit(id, 53));
   q.h = len;
   q.w = max(FELL_GIRTH * mix(FELL_GIRTH_VARY.x, FELL_GIRTH_VARY.y, unit(id, 57)) * len, FELL_THIN_M);
   q.mirror = 1.0;
@@ -184,7 +196,8 @@ fn trunk_piece(q: Snag, d: vec2f, o: vec2f, u: vec2f, len: f32, r0: f32, r1: f32
   let bare = unit(q.id, 80) * STRIP_MOST;
   let patches = smoothstep(-0.2, 0.3, noise(vec2f(along / STRIP_M, across / (STRIP_M * 4.0)) + vec2f(unit(q.id, 81) * 50.0, 0.0), NOISE_TRUNK + 4).x - 1.0 + 2.0 * bare);
   let bark = mix(BARK_LIGHT * pow(grain, vec3f(BARK_CONTRAST)) * q.tint, PALE_WOOD * q.tint * (0.6 + 0.4 * dot(grain, LUMA)), patches * (1.0 - q.char));
-  return vec4f(mix(bark, bark * CHAR_OF_WOOD, q.char) * (0.35 + 0.65 * sun), on);
+  let weathered = mix(bark, vec3f(dot(bark, LUMA)) * GREY_LIGHT, GREYED * (1.0 - exp(-q.age / GREY_YEARS)));
+  return vec4f(mix(weathered, weathered * CHAR_OF_WOOD, q.char) * (0.35 + 0.65 * sun), on);
 }
 
 // Where the parts of a felled tree lie, m from its foot (east, south): its trunk's way and side, whether it snapped, the
@@ -263,15 +276,29 @@ fn felled_root(q: Snag, d: vec2f, e: f32, m: FellShape, base: vec4f) -> vec4f {
   var rgb = base.rgb;
   var cover = base.a;
   let way = m.way;
-  let plate_r = max(0.5 * ROOT_PLATE * q.w, 0.3);
+  let plate_r = max(0.5 * ROOT_PLATE * q.w, min(0.3, 0.12 * q.h));
   let pit_at = -way * (0.9 * plate_r);
-  let pit = 1.0 - smoothstep(0.55 * PIT_SHARE * plate_r, PIT_SHARE * plate_r + e, length(d - pit_at) + 0.3 * plate_r * noise(d / max(0.3 * plate_r, 2.0 * e), NOISE_TRUNK + 5).x);
+  let weather = exp(-q.age / ROOT_WEATHER_YEARS) * select(1.0, SPLIT_PIT, unit(q.id, 82) < SNAP_SHARE);
+  let pit = weather * (1.0 - smoothstep(0.55 * PIT_SHARE * plate_r, PIT_SHARE * plate_r + e, length(d - pit_at) + 0.3 * plate_r * noise(d / max(0.3 * plate_r, 2.0 * e), NOISE_TRUNK + 5).x));
   rgb = PIT_SOIL * pit + rgb * (1.0 - pit);
   cover = pit + cover * (1.0 - pit);
-  let plate = 1.0 - smoothstep(0.6 * plate_r, plate_r + e, length(d + way * 0.1 * plate_r) + 0.4 * plate_r * noise(d / max(0.35 * plate_r, 2.0 * e), NOISE_TRUNK + 2).x);
+  let plate = weather * (1.0 - smoothstep(0.6 * plate_r, plate_r + e, length(d + way * 0.1 * plate_r) + 0.4 * plate_r * noise(d / max(0.35 * plate_r, 2.0 * e), NOISE_TRUNK + 2).x));
   let soil = ROOT_SOIL * (0.5 + 1.0 * noise(d / max(0.12 * plate_r, e), NOISE_TRUNK + 3).x);
   rgb = soil * plate + rgb * (1.0 - plate);
   cover = plate + cover * (1.0 - plate);
+  // Exposed roots fan from the lifted plate, kept within the fallen tree's box.
+  if (weather > 0.01 && length(d) < 1.5 * plate_r && shows_at(0.08 * plate_r, e) > 0.0) {
+    for (var i = 0; i < ROOT_STRANDS; i++) {
+      let k = 270 + 3 * i;
+      let u = turned(-way, (2.0 * unit(q.id, k) - 1.0) * 1.45);
+      let long = plate_r * mix(0.5, 1.4, unit(q.id, k + 1));
+      let g = segment_dist(d, -0.1 * plate_r * way, u, long);
+      let thick = plate_r * mix(0.035, 0.07, unit(q.id, k + 2)) * (1.0 - 0.75 * g.y);
+      let root = weather * shows_at(2.0 * thick, e) * smoothstep(-e, e, thick - g.x);
+      rgb = vec3f(0.16, 0.12, 0.08) * q.tint * root + rgb * (1.0 - root);
+      cover = root + cover * (1.0 - root);
+    }
+  }
   return vec4f(rgb, cover);
 }
 
@@ -309,7 +336,8 @@ fn felled_crown(q: Snag, d: vec2f, e: f32, m: FellShape, base: vec4f) -> vec4f {
         let clump = noise(d / max(0.18 * reach, 2.0 * e), FELLED_LEAF_STREAM + i).x;
         let leaf = detail * smoothstep(-0.2, 0.3, 0.9 * clump + 0.35 - near / max(reach, 1e-3) - 0.5 * g.y) * (1.0 - smoothstep(0.7 * reach, reach + e, near));
         let shade = 0.55 + 0.45 * noise(d / max(0.05 * reach, e), FELLED_LEAF_STREAM + 20 + i).x;
-        rgb = FELLED_LEAF_OCHRE * q.tint * shade * leaf + rgb * (1.0 - leaf);
+        let leaf_colour = mix(FELLED_LEAF_OCHRE, FELLED_LEAF_GREEN, exp(-q.age / LEAF_DRY_YEARS));
+        rgb = leaf_colour * q.tint * shade * leaf + rgb * (1.0 - leaf);
         cover = leaf + cover * (1.0 - leaf);
       }
       let wood = mix(vec3f(0.17, 0.14, 0.11), vec3f(0.30, 0.28, 0.25), GREYED) * q.tint * 0.8 * mix(1.0, CHAR_OF_WOOD, q.char);

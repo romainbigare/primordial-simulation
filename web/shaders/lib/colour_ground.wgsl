@@ -114,6 +114,7 @@ fn dune_ripple(p: Spot, dune: f32) -> f32 {
   return 1.0 + DUNE_RIPPLE_GAIN * shown * sin(2.0 * PI * phase);
 }
 
+const COMPOSE_WIND_SOIL = 0.07;
 fn ground_of(p: Spot, running: bool) -> Ground {
   var g: Ground;
   g.rgb = p.ground;
@@ -147,6 +148,8 @@ fn ground_of(p: Spot, running: bool) -> Ground {
   var dune = 0.0;
   if (styled()) {
     g.rgb = mix(g.rgb, dry_ground_colour(p), DRY_GROUND_MIX * dry_ground(p));
+    // Fine aligned variation belongs to exposed loose soil, below the real plants.
+    g.rgb *= 1.0 + COMPOSE_WIND_SOIL * p.wind_gap * (1.0 - min(p.canopy, 1.0));
     dune = select(dune_share(p), 0.0, running);
     g.rgb = mix(g.rgb, dune_colour(p), dune);
     g.warm *= 1.0 - dune;
@@ -213,15 +216,9 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     }
     // Loose matter lies below the large fragments. Plants cover their feet
     // once, in the cover pass common to all ground.
-    g.rgb = objects(dry_filler(g.rgb, p, 1.0 - plants), p, 1.0 - plants, drift.y);
-    // A beach buries the fan below a cliff. The slab at a flowing spill
-    // stands out of the beach material deposited around it.
-    let group_strength = max(p.stone_group.z * (1.0 - p.sand), p.stone_group.w)
-      * select(1.0, 0.0, p.depth > 0.0 || p.trail > 0.0);
-    let group_bed = select(p.ground, p.bed, dot(p.bed, p.bed) > 1e-6);
-    let group = stone_group(p.e, p.stone_group, p.outlet_offset, sooted(min(group_bed * SCREE_LIFT, vec3f(1.0)), p), group_strength);
-    g.rgb = mix(g.rgb, group.rgb / max(group.a, 1e-4), group.a);
-    if (group.a > 0.5) { g.kind = ROCK; }
+    let groups = arranged_objects(dry_filler(g.rgb, p, 1.0 - plants), p, 1.0 - plants, drift.y);
+    g.rgb = groups.rgb;
+    if (groups.a > 0.5) { g.kind = ROCK; }
   }
   if (plants > 0.0) { g.rgb = mix(g.rgb, p.cover.rgb / p.cover.a, plants); }
   if (plants >= 0.5) { g.kind = PLANTS; }
@@ -300,7 +297,10 @@ fn reads_ground(p: Spot) -> bool {
 // Each pixel's colours read it at one place in the code (land.wgsl `fs`), so its rock and stones are compiled once.
 fn ground_for(p: Spot, running: bool) -> Ground {
   if (!running && !reads_ground(p)) { return Ground(vec3f(0.0), 1.0, BARE, 1.0, p.grain, 1.0, 0.0, 0.0, 0.0); }
-  return ground_of(p, running);
+  // Water and its bed do not inherit a scar calculated for the adjacent dry part of the pixel.
+  var surface = p;
+  if (running || p.depth > 0.0) { surface.scar = vec4f(0.0); }
+  return ground_of(surface, running);
 }
 
 // Bare steep ground shows its relief `BARE_RELIEF` more (its slopes' light and shade drawn that much stronger), fully

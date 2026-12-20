@@ -17,7 +17,7 @@ import { saveFile } from './save-file';
 import { between } from './between';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
-import { blowBook, boot, charts, course, debug, exploreRoute, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, vegetation } from './page-parts';
+import { blowBook, boot, charts, course, debug, exploreRoute, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, trailBook, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
 import { applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
 import { FRAME_CARD_SHARE, MONTH_MS } from './gear-law';
@@ -61,6 +61,7 @@ function setMode(isLive: boolean): void {
 }
 
 function setup(w: World): void {
+  trailBook.clearHistory();
   const m = w.meta;
   say('');
   // A live world runs at once at its gear. A new one grows behind the loading screen at full speed for its first `GROW_YEARS`
@@ -134,8 +135,15 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     },
     brushed: r => { if (page.live === l) god.brushed(r); },
     settled: r => { if (page.live === l) god.settled(r); },
-    undone: () => { if (page.live === l) fire.undone(); },
-    preview: p => { if (page.live === l && page.land) { page.land.preview(p); map.stale(null, true); } },
+    undone: () => { if (page.live === l) { fire.undone(); trailBook.clearHistory(); } },
+    preview: p => { if (page.live === l && page.land && page.world) {
+      const [x, y, width, height] = p.window, m = page.world.meta, samples = page.land.samples;
+      if (width && height) {
+        const dx = m.w * m.cell_m / samples.across, dy = m.h * m.cell_m / samples.down;
+        trailBook.clearHistory([x * dx, y * dy, (x + width) * dx, (y + height) * dy]);
+      } else trailBook.clearHistory();
+      page.land.preview(p); map.stale(null, true);
+    } },
     relief: () => { if (page.live === l) page.land?.tiles.rebuild(l.takeRelief(), true); },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },
     error: text => { page.playing = false; page.growing = false; page.referenceYear = null; $('reference-grow').hidden = true; syncUi(); fail(text); },

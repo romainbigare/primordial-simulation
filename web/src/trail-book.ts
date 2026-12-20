@@ -1,12 +1,10 @@
-// The trails and the paths of the squares in view, built from the groups of the timetable now (walk-trails.ts), the only maker of ways on the ground. The
-// ways of a square are planned here, a task of the schedule (`step`) in slices of `TRAIL_WORK_MS` ms, the squares nearest the middle of the view first, none while the player's hand is on the map; the worker settles them (path-worker.ts).
-// A square's trails are handed to the GPU as the segments of those that lie in the rectangle a draw covers (`binds`, the uniforms `BIND.trails`) and drawn into the ground; its paths are put
-// in the lines' layer (path-lines.ts, lines.ts). A square is built again only when what its lines are made of (walk-trails.ts `trailInputs`) has stood changed
-// for `REBUILD_REST_S`; the lines before stay till the new are whole, and the trails fade from the old to the new over the way the frames fade (between.ts `share`),
-// the paths by the lines' own fade. The slow layer: the trails are as old as the month the takers are, not the real clock's.
+// The ground reads only observed, elapsed body movement. The separate timetable solver keeps
+// its estimated path lines for the Animals panel; those estimates do not mark the ground.
+// Observed marks stay in page memory across camera and month changes, and are cleared on edits,
+// undo, rewind and world replacement. Plate invalidations are batched by affected square.
 import { PATH_SQUARES_MOST } from './live-lod';
 import { trailInputs, type TrailPlan } from './walk/walk-trails';
-import { TRAIL_SHOWS, type SquareTrails, type Trail } from './walk/walk-trail-solve';
+import { TRAIL_SHOWS, type SquareTrails } from './walk/walk-trail-solve';
 import { PathClient } from './path-client';
 import { BIND, TRAIL_SEGS } from './layout';
 import { type Draw, Uniforms } from './gpu';
@@ -16,11 +14,17 @@ import { Priority, schedule } from './schedule';
 import { beatenShare, bodyWidthM } from './walk/walk-nav-law';
 import type { Timetable } from './walk/walk-timetable';
 import { timed } from './cost';
+import { TrailHistory, type Footfall } from './trail-history';
+import type { MotionKey } from './walk/walk-types';
 
 /** The vec4s a segment takes in the uniforms (its ends; its half width, cover trodden, stream and metres along). */
 const TRAIL_SEG_VEC4S = 2;
 /** The ms of a draw the book may spend on building trails. */
 const TRAIL_WORK_MS = 3;
+/** Batch footfall plate refreshes over this many milliseconds. */
+const FOOTFALL_REFRESH_MS = 1000;
+/** Maximum independently invalidated squares in one scheduled batch and held in the queue. */
+const DIRTY_BATCH_MOST = 64, DIRTY_QUEUE_MOST = 4096;
 /** A trail's width over its bodies' as it carries more passes than it shows at: `TRAIL_WIDTH_PER_DOUBLING` of it more for each doubling, at most `TRAIL_WIDTH_MOST` times (a main trail is wider than the branches that join it). */
 const TRAIL_WIDTH_PER_DOUBLING = 0.25, TRAIL_WIDTH_MOST = 3;
 /** The most of the cover a trail takes (the rest is seed and roots that stay), 0..1. */
@@ -50,7 +54,7 @@ interface Planned { k: number; plan: TrailPlan; table: Timetable; inputs: string
 
 /** One square's lines as the page holds them: the trails drawn now, and those they took the place of; its paths as lines; what they were built from
  * (`trailInputs`) and the tick of the book they were last in view (`TrailBook.tick`). */
-interface Held { trails: Trail[]; old: Trail[]; paths: Line[]; inputs: string; used: number }
+interface Held { paths: Line[]; inputs: string; used: number }
 
 export class TrailBook {
   private table: Timetable | null = null;
@@ -69,6 +73,56 @@ export class TrailBook {
   private pending = new Map<number, { inputs: string; since: number }>();
   private task = 0;
   private version = 0;
+  private readonly history = new TrailHistory();
+  private dirty = new Map<string, [number, number]>();
+  private dirtyTask = 0;
+  private cellM = 1;
+  private latestObserved = -Infinity;
+  /** Add only the portion of a displayed body's motion that has actually elapsed. */
+  observe(id: number, key: MotionKey, now: number, cellM: number): void {
+    this.cellM = cellM;
+    if (now < this.latestObserved) {
+      for (const leg of this.history.values()) this.dirtyLeg(leg);
+      this.history.clear();
+    }
+    this.latestObserved = now;
+    for (const leg of this.history.observe(id, key, now)) this.dirtyLeg(leg);
+    this.scheduleDirty();
+  }
+  /** Forget marks within an edited rectangle in metres, or the whole world. */
+  clearHistory(box?: Box): void {
+    if (!box) for (const leg of this.history.values()) this.dirtyLeg(leg);
+    this.history.clear(box); this.latestObserved = -Infinity; this.version++;
+    // A local preview already invalidates every affected plate in page-live.
+    this.scheduleDirty();
+  }
+  private dirtyLeg(leg: Footfall): void {
+    const r = leg.width * 4;
+    this.dirtyBox([Math.min(leg.a[0], leg.b[0]) - r, Math.min(leg.a[1], leg.b[1]) - r, Math.max(leg.a[0], leg.b[0]) + r, Math.max(leg.a[1], leg.b[1]) + r]);
+  }
+  private dirtyBox(box: Box): void {
+    const x0 = Math.max(0, Math.floor(box[0] / this.cellM)), y0 = Math.max(0, Math.floor(box[1] / this.cellM));
+    const x1 = Math.max(x0 + 1, Math.ceil(box[2] / this.cellM)), y1 = Math.max(y0 + 1, Math.ceil(box[3] / this.cellM));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (this.dirty.size >= DIRTY_QUEUE_MOST) this.drainDirty();
+      this.dirty.set(`${x}:${y}`, [x, y]);
+    }
+  }
+  private scheduleDirty(): void {
+    if (this.dirty.size && !this.dirtyTask) this.dirtyTask = schedule.after(FOOTFALL_REFRESH_MS, () => this.flush(), Priority.timer);
+  }
+  private drainDirty(): void {
+    let count = 0;
+    for (const [key, [x, y]] of this.dirty) {
+      this.dirty.delete(key);
+      this.changed([x, y, x + 1, y + 1]);
+      if (++count >= DIRTY_BATCH_MOST) break;
+    }
+    if (count) this.version++;
+  }
+  private flush(): void {
+    this.dirtyTask = 0; this.drainDirty(); this.scheduleDirty();
+  }
   /** The view and the size of a pixel now (none: not drawn yet), and whether the player's hand is off the map. */
   sight: () => Sight | null = () => null;
   resting: () => boolean = () => true;
@@ -91,7 +145,7 @@ export class TrailBook {
   }
 
   /** What the segments' draw read changed since this was last asked (for the marks' decisions to be made again). */
-  contents(share: number): string { return `${this.version}:${share.toFixed(2)}`; }
+  contents(_share: number): string { return `${this.version}`; }
 
   /** The bindings of the trails (lib/trail.wgsl): the uniforms' vec4s of the trails in the rectangle a draw covers, the count, then each segment's two (see `TRAIL_SEG_VEC4S`); the
    * rectangle is of `px` pixels (device) of the draw of `frame` (field-window.ts `frameOf`: its origin, the metres a pixel of the target and of the screen take, and where its first
@@ -107,32 +161,18 @@ export class TrailBook {
   }
 
   /** The segments (flat) in `view` seen at `seen` m a pixel, the nearest to its middle first, at most `TRAIL_SEGS`. (`view` is a plate's own rectangle, so no two views of a plate differ.) */
-  private segmentsIn(view: Box, seen: number, blend: number): number[] {
+  private segmentsIn(view: Box, seen: number, _blend: number): number[] {
     const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2, found: { d: number; v: number[] }[] = [];
-    for (const h of this.held.values()) {
-      for (const [trails, share] of [[h.trails, h.old.length ? blend : 1], [h.old, 1 - blend]] as [Trail[], number][]) {
-        if (share <= 0) continue;
-        for (const t of trails) this.cut(t, view, seen, share, cx, cy, found);
-      }
+    for (const leg of this.history.near(view)) {
+      const half = leg.width / 2;
+      if (half < TRAIL_SHOWS_PX * seen) continue;
+      const [a, b] = [leg.a, leg.b], reach = half * 3;
+      if (Math.max(a[0], b[0]) + reach < view[0] || Math.min(a[0], b[0]) - reach > view[2] || Math.max(a[1], b[1]) + reach < view[1] || Math.min(a[1], b[1]) - reach > view[3]) continue;
+      const trodden = Math.min(beatenShare(leg.visits), TRAIL_TRODDEN_MOST), stream = Math.abs(Math.round(a[0] * 7 + a[1] * 13)) % 997;
+      found.push({ d: Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy), v: [a[0], a[1], b[0], b[1], half, trodden, stream, 0] });
     }
     found.sort((a, b) => a.d - b.d);
     return found.slice(0, TRAIL_SEGS).flatMap(f => f.v);
-  }
-
-  /** The segments of trail `t` that lie in `view` and are wide enough to show at `seen` m a pixel, into `found`: a trail's line is
-   * the points, its segments each with the share `share` of the cover trodden that its wear takes. */
-  private cut(t: Trail, view: Box, seen: number, share: number, cx: number, cy: number, found: { d: number; v: number[] }[]): void {
-    const half = halfWidthM(t.widthM, t.passes);
-    if (half < TRAIL_SHOWS_PX * seen) return;
-    const trodden = Math.min(beatenShare(t.passes), TRAIL_TRODDEN_MOST) * share, stream = Math.abs(Math.round(t.points[0][0] * 7 + t.points[0][1] * 13)) % 997;
-    let along = 0;
-    for (let i = 1; i < t.points.length; i++) {
-      const a = t.points[i - 1], b = t.points[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), reach = half * 3;
-      if (Math.max(a[0], b[0]) + reach >= view[0] && Math.min(a[0], b[0]) - reach <= view[2] && Math.max(a[1], b[1]) + reach >= view[1] && Math.min(a[1], b[1]) - reach <= view[3]) {
-        found.push({ d: Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy), v: [a[0], a[1], b[0], b[1], half, trodden, stream, along] });
-      }
-      along += len;
-    }
   }
 
   /** One slice of the build, then the next as a task of the schedule: a slice builds for `TRAIL_WORK_MS` ms, none while the player's hand is on the map. */
@@ -174,27 +214,17 @@ export class TrailBook {
     return true;
   }
 
-  /** The worker settled square `k`: its trails and paths are held (the ones before stay as the old, till the new fade in) unless the square's slots changed meanwhile. */
+  /** The worker settled square `k`: its estimated path lines are held unless its slots changed meanwhile. */
   private arrived(k: number, w: number, made: SquareTrails | null): void {
     const solved = this.solving.get(k);
     this.solving.delete(k);
     if (!solved || solved.stale) return;
-    const kept = this.held.get(k), trails = made?.trails ?? [];
-    this.held.set(k, { trails, old: kept ? kept.trails : [], paths: pathLines(k % w, Math.floor(k / w), made?.paths ?? []), inputs: solved.inputs, used: this.tick });
+    this.held.set(k, { paths: pathLines(k % w, Math.floor(k / w), made?.paths ?? []), inputs: solved.inputs, used: this.tick });
     this.pending.delete(k);
     this.forget();
     // (In the order of the squares, not of the workers' ending: the lines are laid the same whichever ends first.)
     const squares = [...this.held.entries()].sort((a, b) => a[0] - b[0]);
     this.put(squares.flatMap(([, h]) => h.paths));
-    const sight = this.sight();
-    if (sight && this.showsIn([trails, kept?.trails ?? []], sight)) { this.version++; this.changed([k % w, Math.floor(k / w), (k % w) + 1, Math.floor(k / w) + 1]); }
-  }
-
-  /** Whether some segment of `sets` of trails lies in the view and is wide enough to show at its pixel. */
-  private showsIn(sets: Trail[][], sight: Sight): boolean {
-    const found: { d: number; v: number[] }[] = [];
-    for (const trails of sets) for (const t of trails) this.cut(t, sight.view, sight.mpp, 1, 0, 0, found);
-    return found.length > 0;
   }
 
   /** The squares (west, north, east, south, from 0) the view grown by `margin` m covers. */

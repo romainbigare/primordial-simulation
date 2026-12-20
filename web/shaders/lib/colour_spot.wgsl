@@ -204,6 +204,8 @@ struct Spot {
   stone_group: vec4f,
   // Pixel offset from the fixed pass-anchored outlet group, m.
   outlet_offset: vec2f,
+  // Share clear of both live channel threads for landscape groups and their shadows.
+  landscape_clear: f32,
   // Height of the exposed rock's fine drawn surface over the terrain, m; it does not move the water or data layers.
   rock_h: f32,
   // The share of the ground the tallest plants' crowns close over it (their litter lies under them), the share of it
@@ -236,6 +238,10 @@ struct Spot {
   grain: vec4f, filled: f32, deposit: vec2f, load: f32,
   // Retained wind deposit depth, m, its transport direction and terrain slope east and south.
   dune: f32, dune_way: vec2f, dune_slope: vec2f, dune_fossil: f32,
+  // The shared exposed-ground wind group, signed for aligned soil streaks.
+  wind_gap: f32,
+  // Recorded dead woody stock at this patch, as a share of the full debris density.
+  dead_wood: f32,
   // The share of its liquid that is a flood's silt-laden water, 0..1 (flood_ways.wgsl `sheet_mud`): the rest is the clear
   // water the flood runs into.
   mud: f32,

@@ -34,6 +34,9 @@ import { Holes } from './walk/walk-holes';
 import { Shape, Victim, standing, victimsIn } from './walk/walk-reach';
 import type { V2 } from './walk/walk-types';
 
+/** Moving bodies refresh their key at least this often so observed footfall follows long walks, s. */
+const FOOTFALL_OBSERVE_S = 10;
+
 /** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
 const READ_RETRY_MS = 250;
 /** A frame makes groups (walk-timetable.ts `startFrame`) for no more than this long, ms; the draw is tried again this soon, ms, while some are left to make. */
@@ -306,7 +309,10 @@ export class WalkSource implements LiveSource, SpriteHost {
   keyOf(id: number, nowS: number, out: Float32Array): number {
     const first = Math.floor(id / GROUP_IDS), g = this.byId.get(first), meta = this.meta();
     if (!g || !meta) { out.fill(0); return Infinity; }
-    const rank = g.ranks[0] + (id - first * GROUP_IDS), due = packMotion(out, g.keyOf(rank, nowS), meta.cell_m, nowS);
-    return g.changing(rank, nowS) ? Math.min(due, nowS + 1 / CHANGE_HZ) : due;
+    const rank = g.ranks[0] + (id - first * GROUP_IDS), key = g.keyOf(rank, nowS);
+    this.trails.observe(id, key, nowS, meta.cell_m);
+    const due = packMotion(out, key, meta.cell_m, nowS);
+    const observed = Math.hypot(...key.v) > 0 && key.alpha > 0 ? Math.min(due, nowS + FOOTFALL_OBSERVE_S) : due;
+    return g.changing(rank, nowS) ? Math.min(observed, nowS + 1 / CHANGE_HZ) : observed;
   }
 }

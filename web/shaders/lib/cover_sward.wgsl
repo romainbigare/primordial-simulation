@@ -154,7 +154,7 @@ const ALPINE_DRIFT_M = 110.0; const ALPINE_DRIFT_FILL = 0.55; const ALPINE_DRIFT
 // The gaps between crowns break a broad patch into low growth at several scales.
 const ALPINE_GAP_SHARE = 0.32;
 const ALPINE_REED_M = vec2f(0.2, 0.8);
-fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f, height: f32) -> Sward {
+fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f, height: f32, group: LandscapeAnchor) -> Sward {
   // Near, its images give its detail (detail_grass.wgsl `grass_detail`): the drawn tufts' and swathes' tone fades out as they
   // show, and its kinds' stands keep `SWARD_STANDS_NEAR` of their difference from the mean, so the layers do not pile
   // into smudges.
@@ -214,7 +214,11 @@ fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, l
   }
   // Its grass, straw where its colour is straw's.
   let straw = smoothstep(STRAW_HUE.x, STRAW_HUE.y, c.r / max(c.g, 1e-4));
-  let plain = c * max(tone, 0.0) * (1.0 - SWARD_SHADE * min(canopy, 1.0));
+  var opening = composition_forest(group, canopy, closed);
+  if (opening > 0.0) {
+    opening *= ease(COMPOSE_FOREST_DEAD.x, COMPOSE_FOREST_DEAD.y, dead_here().x);
+  }
+  let plain = c * max(tone, 0.0) * (1.0 - SWARD_SHADE * min(canopy, 1.0)) * (1.0 + COMPOSE_FOREST_LIGHT * opening);
   c = plain * grass_detail(e, straw, reeds, s);
   // Very near, its blades drawn one by one (detail_grass.wgsl `blades`) over its tiles in their shade (`BLADE_GROUND`), coming
   // in smoothly as a pixel passes from `BLADE_SEEN_E.y` to `.x` m.
@@ -226,7 +230,7 @@ fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, l
   return Sward(c, s, s, plain, reeds);
 }
 
-// High, dry shoulders and gentler ground between them break the sward into streaks along the map wind reference. The pattern is fixed in world space,
+// High, dry shoulders and gentler ground break the sward into streaks along the local wind. The pattern is fixed in world space,
 // and fades to the unmodified cover where a streak no longer resolves.
 const ALPINE_STREAK_M = vec2f(32.0, 7.0);
 const ALPINE_STREAK_SWING = 0.45;
@@ -234,7 +238,7 @@ const ALPINE_STREAK_SLOPE = vec2f(0.15, 0.55);
 const ALPINE_STREAK_SHOULDER = vec2f(0.5, 0.8);
 const ALPINE_STREAK_FOLD = vec2f(0.45, 0.7);
 const ALPINE_STREAK_SOIL = vec2f(0.08, 0.6);
-fn alpine_streak(at: vec2f, e: f32, b: Beneath) -> f32 {
+fn alpine_streak(at: vec2f, e: f32, b: Beneath, group: LandscapeAnchor) -> f32 {
   let visible = shows_at(ALPINE_STREAK_M.y, e);
   if (!b.styled || visible <= 0.0) { return 1.0; }
   let slope = length(b.slope);
@@ -245,18 +249,22 @@ fn alpine_streak(at: vec2f, e: f32, b: Beneath) -> f32 {
     * (1.0 - ease(ALPINE_STREAK_SOIL.x, ALPINE_STREAK_SOIL.y, b.loose_mean))
     * (1.0 - b.soaked) * select(1.0, 0.0, b.depth > 0.0);
   if (place <= 0.0) { return 1.0; }
-  let across = vec2f(-WIND_WAY.y, WIND_WAY.x);
-  let point = vec2f(dot(at, WIND_WAY), dot(at, across)) / ALPINE_STREAK_M;
+  let wind_speed = length(b.wind);
+  if (wind_speed < 0.1) { return 1.0; }
+  let way = b.wind / wind_speed;
+  let across = vec2f(-way.y, way.x);
+  let point = vec2f(dot(at, way), dot(at, across)) / ALPINE_STREAK_M;
   let streak = noise_turned(point, b.stream);
-  return max(0.0, 1.0 + ALPINE_STREAK_SWING * place * visible * streak);
+  let gap = composition_wind(group, at, b.wind, b.stream + 7);
+  return max(0.0, 1.0 + place * visible * (ALPINE_STREAK_SWING * streak + COMPOSE_WIND_COVER * gap));
 }
 
 // The share of the sward that is drawn: its tufts standing on bare ground where they show as things, or its drifts with
 // the bare ground between them (`sward`).
-fn sward_seen(at: vec2f, e: f32, b: Beneath, k: Sward) -> Sward {
+fn sward_seen(at: vec2f, e: f32, b: Beneath, k: Sward, group: LandscapeAnchor) -> Sward {
   var c = k.c;
   var s = k.s;
-  if (s > 0.0) { s = clamp(s * alpine_streak(at, e, b), 0.0, 1.0); }
+  if (s > 0.0) { s = clamp(s * alpine_streak(at, e, b, group), 0.0, 1.0); }
   let plain = k.plain;
   // Where its tufts show as things, a thin sward is its tufts standing on bare ground (detail_grass.wgsl `sward_tufts`), not a
   // veil: fully where it covers up to `TUFTS_THICK.x` of the ground, its tile of grass from `.y` on. In liquid it is
@@ -332,7 +340,7 @@ const ALPINE_EXPOSED_LOSS = 0.65;
 
 // The sward's ferns and flowers over it, premultiplied (`sward`). Alpine heads and their leaves stand above the sward,
 // with their chance weighted by its cover, including where individual grass tufts stand apart.
-fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: Sward) -> vec4f {
+fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: Sward, group: LandscapeAnchor) -> vec4f {
   var c = k.c;
   let plain = k.plain;
   let reeds = k.reeds;
@@ -360,7 +368,10 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
         // The living sward's broad green patches follow its own cover and bloom, with open ground between them.
         let damp = mix(ALPINE_DRY_KEEP, 1.0, ease(ALPINE_DAMP.x, ALPINE_DAMP.y, b.soaked));
         let exposure = 1.0 - ALPINE_EXPOSED_LOSS * ease(ALPINE_EXPOSED_SLOPE.x, ALPINE_EXPOSED_SLOPE.y, length(b.slope));
-        let thaw = thaw_flowers(b, e) * damp * exposure;
+        let snow_near = ease(0.0, THAW_SNOW_FULL, b.snow_margin.y)
+          * (1.0 - ease(THAW_REACH.y, THAW_FADE, b.snow_margin.x));
+        let colony = mix(1.0, composition_thaw(group, at, b.stream + 8), snow_near);
+        let thaw = thaw_flowers(b, e) * damp * exposure * colony;
         let turf_noise = shows_at(ALPINE_TURF_M, e) * noise_l(lat_turned(ALPINE_TURF_M, vec2f(0.19)), b.stream + 3).x;
         let turf = alpine_shows * alpine * ALPINE_TURF_COVER * s * clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, 1.0) * thaw * (0.65 + 0.35 * turf_noise);
         out = vec4f(ALPINE_TURF * turf + out.rgb * (1.0 - turf), turf + out.a * (1.0 - turf));
@@ -384,8 +395,10 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
 // wet shaded ground, and flowers over it.
 fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f, height: f32) -> vec4f {
   if (f.a <= 0.0 || hold <= 0.0) { return vec4f(0.0); }
-  var k = sward_body(at, e, b, f, canopy, hold, lc, closed, drift, height);
-  k = sward_seen(at, e, b, k);
+  var group = LandscapeAnchor(vec2f(0.0), 1.0, LANDSCAPE_NEUTRAL, 0.0, vec2i(0));
+  if (b.styled && b.depth <= 0.0 && e < LANDSCAPE_CELL_M) { group = landscape_anchor(at, e); }
+  var k = sward_body(at, e, b, f, canopy, hold, lc, closed, drift, height, group);
+  k = sward_seen(at, e, b, k, group);
   k.c = sward_wet_edge(e, b, k);
-  return sward_ferns_flowers(at, e, b, f, canopy, k);
+  return sward_ferns_flowers(at, e, b, f, canopy, k, group);
 }

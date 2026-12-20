@@ -2,6 +2,7 @@
 mod components;
 mod ecology;
 mod geography;
+mod history;
 mod jungle;
 mod persistence;
 mod recruits;
@@ -80,6 +81,7 @@ fn run(args: &[String]) -> Result<Value, String> {
         }
         [mode, path] if mode == "sand" => Ok(sand::survey(&inspect(path)?)),
         [mode, path] if mode == "shore" => Ok(shore::survey(&inspect(path)?)),
+        [mode, path] if mode == "history" => Ok(history::survey(&inspect(path)?)),
         [mode, path] if mode == "jungle" => Ok(jungle::survey(&inspect(path)?)),
         [mode, path] if mode == "persistence" => Ok(persistence::survey(&inspect(path)?)),
         [mode, path] if mode == "network" => Ok(route::network(&inspect(path)?)),
@@ -96,7 +98,7 @@ fn run(args: &[String]) -> Result<Value, String> {
             )
         }
         _ => {
-            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle|persistence|network PATH | route PATH POND | transect PATH YEARS | recruits PATH MONTHS | sand PATH | sand-wind PATH CELL MONTHS"
+            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle|persistence|history|network PATH | route PATH POND | transect PATH YEARS | recruits PATH MONTHS | sand PATH | sand-wind PATH CELL MONTHS"
                 .into())
         }
     }

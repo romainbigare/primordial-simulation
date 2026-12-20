@@ -111,7 +111,7 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   // Cliff fragments do not cover the flowing thread or a joining channel.
   let other_clear = select(1.0, ease(other.x + OUTLET_GAP_M, other.x + OUTLET_GAP_M + OUTLET_EDGE_M, other.y), other.w > 0.0);
   let thread_clear = ease(max(edges.x, line) + OUTLET_GAP_M, max(edges.x, line) + OUTLET_GAP_M + OUTLET_EDGE_M, abs(g.sd - ch.middle));
-  out.dry.stone_group.z *= thread_clear * other_clear;
+  out.dry.landscape_clear *= thread_clear * other_clear;
   let open = bed_open(ch, line, e);
   let r = reach_at(e, g, ch, line, open, stone, reach_kind(q, fall, stone, ch.law), junction, edges);
   let runs = 1.0 - mouth;

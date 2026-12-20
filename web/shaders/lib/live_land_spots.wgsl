@@ -26,7 +26,7 @@ fn land_water(at: vec2f, e: f32, cs: Corners, lg: LandGround, lc: LandChannel) -
 fn liquid_spot(at: vec2f, w: LandWater) -> Spot {
   let st = w.st;
   var p: Spot;
-  p.coast_exposure = 1.0; p.shell_reach = 0.0;
+  p.coast_exposure = 1.0; p.shell_reach = 0.0; p.wind_gap = 0.0; p.dead_wood = 0.0;
   // A film of liquid over the drawn ground is soaked ground, not water (`FILM_M`).
   p.depth = select(st.depth, 0.0, st.depth < FILM_M);
   // What standing liquid carries: its plumes' load (web/src/land.ts), in the Earth view in streaks (`PLUME_STREAK`).
@@ -59,10 +59,20 @@ fn wet_ground_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater) ->
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
   let wrack = w.left.y;
   // (The ground beside a sheet, and all the ground a flood covered and left, its mark, is soaked dark.)
-  if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * w.flood_rim), 0.0, w.sheet), mark); }
-  if (st.depth <= 0.0 && mark > LAID_SHEEN.x) {
+  let retained = clamp(w.left.x / max(w.left.z, FILM_M), 0.0, 1.0);
+  let damp_mark = mark * clamp(max(retained, st.filled), 0.0, 1.0);
+  if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * w.flood_rim), 0.0, w.sheet), damp_mark); }
+  if (st.depth <= 0.0 && damp_mark > LAID_SHEEN.x) {
     let glossy = ease(-0.1, 0.5, noise(at / SHEEN_PATCH_M, NOISE_K + 164).x + 0.5 * noise(at / (0.23 * SHEEN_PATCH_M), NOISE_K + 165).x * shows_at(0.23 * SHEEN_PATCH_M, e));
-    p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, mark);
+    p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, damp_mark);
+  }
+  // A flood's recorded footprint exposes the real sediment already laid at that sample.
+  // Its own deposit age and the measured wrack control how long the muted film is visible.
+  if (styled() && st.depth <= 0.0 && mark > 0.0 && lg.laid.deposit.x > 0.0) {
+    let deposited = ease(0.0, 0.08, lg.laid.deposit.x) * ease(2.0, 0.0, lg.laid.deposit.y);
+    let remaining = max(clamp(w.left.x / max(w.left.z, FILM_M), 0.0, 1.0), 1.0 - exp(-wrack));
+    let silt = 0.22 * mark * deposited * remaining;
+    p.ground = mix(p.ground, vec3f(0.37, 0.31, 0.24), silt);
   }
   if (styled() && wrack > 0.0 && max(st.depth, st.flood) < FILM_M) {
     let debris = wrack_cover(wrack, at, e);
@@ -147,7 +157,21 @@ fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_o
     margin = vec2f(p.snow_line - snow_line(w.st.cells_snow), w.st.cells_snow);
     stream = scene_stream(215) & 255;
   }
-  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush, p.z - earth.view.z, margin, vec2f(lg.fine.spur, lg.fine.fold), stream, styled()));
+  var cover_wind = vec2f(0.0);
+  if (styled() && p.depth <= 0.0 && p.z - earth.view.z > ALPINE_FLOWER_HEIGHT.x && lg.loose_mean < ALPINE_STREAK_SOIL.y) {
+    cover_wind = wind_at(at);
+    let dry = ease(0.0, ALPINE_STREAK_SOIL.x, lg.loose_mean)
+      * (1.0 - ease(ALPINE_STREAK_SOIL.x, ALPINE_STREAK_SOIL.y, lg.loose_mean))
+      * (1.0 - max(soaked(p), marsh_of(p)))
+      * (1.0 - ease(ALPINE_STREAK_SLOPE.x, ALPINE_STREAK_SLOPE.y, length(lg.g.slope)))
+      * ease(ALPINE_STREAK_SHOULDER.x, ALPINE_STREAK_SHOULDER.y, lg.fine.spur)
+      * ease(ALPINE_STREAK_FOLD.x, ALPINE_STREAK_FOLD.y, lg.fine.fold);
+    if (dry > 0.0 && length(cover_wind) >= COMPOSE_WIND_MIN_M_S && e < LANDSCAPE_CELL_M) {
+      let group = landscape_anchor(at, e);
+      p.wind_gap = dry * composition_wind(group, at, cover_wind, stream + 7);
+    }
+  }
+  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush, p.z - earth.view.z, margin, vec2f(lg.fine.spur, lg.fine.fold), cover_wind, stream, styled()));
   p.cover = cf.cover;
   p.alpine_living = cf.alpine_living;
   p.canopy = cf.canopy;
@@ -176,9 +200,6 @@ fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_o
 // A spot with the stones its channel moves, and what grows along the channel.
 struct Stones { p: Spot, moved: f32, fall: f32 }
 
-// Loose-ground alignment at which the cliff fragment group appears, from first to full.
-const CLIFF_GROUP_BELOW = vec2f(0.55, 0.9);
-
 // A pass's own rock texel holds its nominal half-bed width and drainage step.
 // Both the anchor and its trailing fragments stay inside that sample. No read of
 // a neighbouring plate or of a zoom-dependent nearest channel sets the anchor.
@@ -186,12 +207,12 @@ const CLIFF_GROUP_BELOW = vec2f(0.55, 0.9);
 // nominal bed width to one side. Reserve room for the whole group and
 // a clear margin on the bank. The channel shading radius is narrower than
 // the dry bank, so test the pass’s own flow at the anchor.
-const OUTLET_INSET_M = 4.0; const OUTLET_GROUP_REACH_M = 6.0;
+const OUTLET_INSET_M = 4.0; const OUTLET_GROUP_REACH_M = 6.0; const OUTLET_VISIBLE_M = 5.0;
 const OUTLET_DOWN_SAMPLE = 0.2; const OUTLET_FLARE = 2.0;
 fn outlet_group(p0: Spot, g: Tiled, lc: LandChannel) -> Spot {
   var p = p0;
   p.outlet_offset = vec2f(0.0);
-  if (thing_unseen(STONE_MOST_M) || p.depth > 0.0 || g.channel.x < 0) { return p; }
+  if (speck_unseen(OUTLET_VISIBLE_M) || p.depth > 0.0 || g.channel.x < 0) { return p; }
   let at = pix_origin + pix_local;
   let sample_m = land.map.x * land.map.yz / land.samples.xy;
   let pass_at = vec2i(floor(at / sample_m));
@@ -238,19 +259,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
   if (!thing_unseen(STONE_MOST_M)) {
     p = stony(p, g, w.ch, lc.q, moved, cobble, mouth_cuts(w.mouth));
     p.below = mix(BELOW_LEAST, 1.0, 0.5 - 0.5 * dot(deepens, g.slope) / max(length(deepens) * length(g.slope), 1e-9));
-    let cliff = ease(SCREE_FROM, SCREE_FULL, length(lg.tiled.slope)) * (1.0 - ease(0.0, SCREE_LOOSE_M, lg.loose)) * ease(CLIFF_GROUP_BELOW.x, CLIFF_GROUP_BELOW.y, p.below);
-    if (cliff > 0.0 && !speck_unseen(STONE_MOST_M)) {
-      let candidate = group_candidate(GROUP_CLIFF_STREAM);
-      if (candidate.held) {
-        let anchor = pix_origin + (pix_local - candidate.v);
-        if (all(anchor >= vec2f(0.0)) && all(anchor < land.map.x * land.map.yz)) {
-          let source = ground_at(anchor, false);
-          let down_slope = source.slope;
-          let source_cliff = ease(SCREE_FROM, SCREE_FULL, length(down_slope)) * select(1.0, 0.0, standing(source) > 0.0);
-          p.stone_group = vec4f(-down_slope / max(length(down_slope), 1e-6), cliff * source_cliff, 0.0);
-        }
-      }
-    }
+
   }
   p = outlet_group(p, g, lc);
   return Stones(p, moved, fall);
@@ -334,6 +343,7 @@ fn place_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround) -> Spot {
   var p = p0;
   let fine = lg.fine;
   p.river = 0.0;
+  p.landscape_clear = 1.0;
   p.river_depth = 0.0;
   p.mouth = 0.0;
   p.at = at;

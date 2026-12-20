@@ -256,9 +256,10 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   var light = vec4f(0.0);
   var plume = vec4f(0.0);
   let specks = embers_at(at, e, time);
-  // (No flame stands on liquid: the ground is read only where a flame may stand.)
+  // Ground-bound fire marks and flames cannot stand on liquid. Smoke aloft remains visible over it.
+  let ground_hot = hot_at(at, e);
   var on_liquid = 1.0;
-  if (b.live > 0.0 || f.flame > 0.0) { on_liquid = select(1.0, 0.0, standing(ground_at(at, false)) > FILM_M); }
+  if (abs(b.inside) < 1e8 || f.flame > 0.0 || ground_hot.x > 0.0) { on_liquid = select(1.0, 0.0, standing(ground_at(at, false)) > FILM_M); }
   if (abs(b.inside) < 1e8 && (b.live > 0.0 || b.age < SMOULDER_MONTHS)) {
     // A burn of god mode: flames over the band behind its front, flaring as it takes, its embers behind the band, which
     // glow all the month it burnt in, fading as its plants stop burning (fire_burn.wgsl `flame_depth`).
@@ -289,15 +290,14 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
     plume += line_plume(at, rank_column, f.length, depth, f.wind, e, time) * front * share;
   }
   // Hot ground (fire_burn.wgsl `hot_at`): a dark cooling crust (`hot_crust`) over it, broken by glowing cracks (`hot_cracks`).
-  let ground_hot = hot_at(at, e);
-  let hot = ground_hot.x;
+  let hot = ground_hot.x * on_liquid;
   if (hot > 0.0) {
     light += vec4f(HOT_GAIN * hot_cracks(at, e, time, hot) * mix(HOT_BARE_GLOW, 1.0, ground_hot.y), 0.0);
     let crust = HOT_CRUST * mix(HOT_BARE_CRUST, 1.0, ground_hot.y) * min(2.0 * hot, 1.0);
     plume += (1.0 - plume.a) * vec4f(CHAR * crust, crust);
   }
   if (abs(b.inside) < 1e8) {
-    let veil = VEIL * max(burnt_by(b) - burnt_by(burn_at_ground(at, max(e, FRONT_SMOOTH * longest))), 0.0);
+    let veil = on_liquid * VEIL * max(burnt_by(b) - burnt_by(burn_at_ground(at, max(e, FRONT_SMOOTH * longest))), 0.0);
     plume += (1.0 - plume.a) * vec4f(CHAR * veil, veil);
   }
   // Thin wisps of smoke rise from the embers up close: `WISPS` of a veil as far as the embers glow, in billows
