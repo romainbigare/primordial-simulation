@@ -189,6 +189,63 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
   return out;
 }
 
+// A group occupies one 24 m lattice cell. Its centre stays 6 m inside the cell so all
+// pieces and shadows remain in it, including at a tile boundary. One draw selects the group.
+const GROUP_SIZE_M = 8.0; const GROUP_MARGIN = 0.25; const GROUP_CHANCE = 0.18;
+const GROUP_MAIN_M = 1.15; const GROUP_SMALL_M = 0.36; const GROUP_FAR_M = 0.8;
+// Member offsets in the down/across frame, radii in m, and draw ranges as start and span.
+const GROUP_HEAD_M = 1.3; const GROUP_CLIFF_HEAD_M = 0.65;
+const GROUP_MID_A_M = vec2f(0.3, 0.9); const GROUP_MID_B_M = vec2f(1.4, 0.8);
+const GROUP_TAIL_M = vec2f(3.0, 0.4); const GROUP_SPREAD = vec2f(0.8, 0.4); const GROUP_SCALE = vec2f(0.85, 0.3);
+
+// Draw one angular member of a group with the same sprites and specks as ordinary stones.
+fn group_member(out: vec4f, base: Placed, offset: vec2f, radius: f32, salt: u32, e: f32, strength: f32, tone: vec3f) -> vec4f {
+  var p = base;
+  p.v -= offset;
+  p.r = radius;
+  p.x = lowbias_mix(p.x + salt);
+  if (dot(p.v, p.v) > STONE_REACH * STONE_REACH * radius * radius) { return out; }
+  let s = Stony(1.0, 2.0 * radius, 1.0, 0.0, 0.0, 1.0, 0.0);
+  let one = ease(SPECK_PX.x * e, SPECK_PX.y * e, 2.0 * radius);
+  var near = 0.0;
+  if (stone_sprites()) { near = as_thing(2.0 * radius, e); }
+  var result = out;
+  if (near > 0.0) { result = stone_sprite(result, p, s, e, near * strength, tone, DRY); }
+  if (one > near) { result = stone_speck(result, p, s, e, (one - near) * strength, tone, DRY); }
+  return result;
+}
+
+// A slab and smaller fragments trail along an outlet, or fragments spread down a cliff.
+// Direction and eligibility are local terrain signals; the candidate and all pieces are world fixed.
+fn stone_group(e: f32, group: vec4f, tone: vec3f, strength: f32) -> vec4f {
+  var out = vec4f(0.0);
+  if (strength <= 0.0 || speck_unseen(STONE_MOST_M)) { return out; }
+  var p = placed(GROUP_SIZE_M, GROUP_CHANCE, 0, 0, 410, vec2f(0.0));
+  if (!p.held) { return out; }
+  let side = STONE_GAP * GROUP_SIZE_M;
+  let q = lat_axes(side, vec2f(0.0));
+  let centre = clamp(q.f - p.v / side, vec2f(GROUP_MARGIN), vec2f(1.0 - GROUP_MARGIN));
+  p.v = (q.f - centre) * side;
+  let down = group.xy / max(length(group.xy), 1e-6);
+  let across = vec2f(-down.y, down.x);
+  let cliff = group.z > group.w;
+  // The same anchor draw varies the whole group without moving it between tiles.
+  let variant = lowbias_mix(p.x);
+  let spread = GROUP_SPREAD.x + GROUP_SPREAD.y * f32(variant & 255u) / 255.0;
+  let size = GROUP_SCALE.x + GROUP_SCALE.y * f32((variant >> 8u) & 255u) / 255.0;
+  let side_sign = select(-1.0, 1.0, (variant & 65536u) != 0u);
+  // The cliff's larger outlier reaches farther down; the outlet's dominant piece is at its head.
+  for (var i = 0; i < rolled(4); i++) {
+    var offset = -GROUP_HEAD_M * down;
+    var radius = select(GROUP_MAIN_M, GROUP_CLIFF_HEAD_M, cliff);
+    if (i == 1) { offset = GROUP_MID_A_M.x * down + side_sign * GROUP_MID_A_M.y * across; radius = GROUP_SMALL_M; }
+    if (i == 2) { offset = GROUP_MID_B_M.x * down - side_sign * GROUP_MID_B_M.y * across; radius = GROUP_SMALL_M; }
+    if (i == 3) { offset = GROUP_TAIL_M.x * down + side_sign * GROUP_TAIL_M.y * across; radius = select(GROUP_SMALL_M, GROUP_FAR_M, cliff); }
+    out = group_member(out, p, offset * spread, radius * size, u32(i + 1), e, strength, tone);
+  }
+  return out;
+}
+
 // A stone that stands in a flow breaks it: a thin cushion of white water piles against its face up the flow
 // (`CUSHION` of its radius out), and a short V of ripples trails down the flow behind it, `WAKE_LONG` of its size
 // long, spreading by `WAKE_SPREAD` of the way, its white in ripples `WAKE_RIPPLE` of its radius apart, with calm water

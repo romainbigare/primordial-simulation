@@ -49,8 +49,9 @@ const BARE_TREES: array<i32, 21> = array<i32, 21>(0, 1, 2, 4, 6, 7, 8, 10, 11, 1
 // A dead tree: its kind (-1: none) and sprite (of snags.png, or the tree whose bare twin it is), its height and width,
 // m, its lean, radians, whether it is mirrored (-1) or not (1), its tint, and how charred it is (0..1, a whole tree's).
 // A felled tree (`KIND_FELLED`) lies along `fell`, the unit vector (east, south) from its foot to its top: its length is `h`,
-// its girth `w`, and it lies `off` m (east, south) from where it stood (a flood's current carries it, felled.wgsl `carried`).
-struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32, fell: vec2f, id: vec2i, off: vec2f }
+// its girth `w`, `leaves` is the share of its dead leaves remaining, and it lies `off` m (east, south) from where it
+// stood (a flood's current carries it, felled.wgsl `carried`).
+struct Snag { kind: i32, s: i32, h: f32, w: f32, lean: f32, mirror: f32, tint: vec3f, char: f32, fell: vec2f, id: vec2i, off: vec2f, leaves: f32 }
 
 // The dead tree of the cell `id` (fixed in the world), dead for `years`, of plants `tall` m tall, on a
 // lattice whose marks reach `side` m east, west and south of their foot and `north` m north: its kind by how far it
@@ -113,27 +114,28 @@ const SNAP_SHARE = 0.3; const SNAP_AT = vec2f(0.35, 0.7); const SNAP_GAP = 0.03;
 // Its light (the photograph's mean lightness of a weathered trunk, linear) is `BARK_LIGHT`, its grain's contrast the power `BARK_CONTRAST`.
 const BARK_LIGHT = 0.2; const BARK_CONTRAST = 1.5;
 const BARK_M = 1.2; const STRIP_MOST = 0.7; const STRIP_M = 3.0; const PALE_WOOD = vec3f(0.34, 0.28, 0.2);
-// A felled tree's crown lies about its top, torn: `CROWN_BRANCHES` boughs from its last fifth, each `BOUGH_LONG` (least, most)
-// of the trunk's length, thick `BOUGH_GIRTH` of the trunk's girth, turned from its line by up to `BOUGH_TURN` radians either
-// way (a crown lies tangled sideways), each forking twice (`FORK_LONG` of its length), and carrying leaves, dead and brown, in
-// ragged clumps about them as far as `FELLED_LEAF_REACH` of their length: a tree's leaves are thick by its own draw from
-// `LEAF_THICK`.x to `.y` (a level of its leaf noise; below 0 it is stripped bare). `BOUGH_KEPT` of the boughs held (the rest
-// broke off). The wood and the leaves are linear colours.
+// A fallen tree's crown is a sparse framework of broken boughs and forks. Leaves shed with time since death;
+// `BOUGH_KEPT` is the share of boughs remaining.
 const CROWN_BRANCHES = 8; const BOUGH_LONG = vec2f(0.06, 0.3); const BOUGH_GIRTH = 0.5; const BOUGH_TURN = 1.4; const FORK_LONG = 0.5;
-const BOUGH_KEPT = 0.8; const LEAF_THICK = vec2f(-0.9, 1.1);
-const FELLED_LEAF_REACH = 0.45; const FELLED_LEAF_BROWN = vec3f(0.11, 0.075, 0.035); const FELLED_LEAF_GREEN = vec3f(0.07, 0.09, 0.03); const FELLED_LEAF_STREAM = 340;
+const BOUGH_KEPT = 0.8;
+// Dead leaves remain on a newly killed crown and shed over this many years.
+const FELLED_LEAF_YEARS = 0.5; const FELLED_LEAF_REACH = 0.45; const FELLED_LEAF_STREAM = 340;
+const FELLED_LEAF_OCHRE = vec3f(0.19, 0.12, 0.035);
 // Where the tree stood its root plate lies torn up, a dark mound of soil and roots `ROOT_PLATE` of the trunk's girth across,
 // and behind it the pit it left, `PIT_SHARE` of the mound's width, `ROOT_SOIL` and `PIT_SOIL` linear.
 const ROOT_PLATE = 2.4; const ROOT_SOIL = vec3f(0.075, 0.052, 0.035); const PIT_SHARE = 0.8; const PIT_SOIL = vec3f(0.018, 0.013, 0.01);
 // Broken twigs and branches lie scattered about the trunk, as far as `LITTER_SPREAD` of its length either side of it:
 // `LITTER_N` of them, `LITTER_LONG_M` (least, most) long, thin `LITTER_THIN_M` m.
 const LITTER_N = 8; const LITTER_SPREAD = 0.12; const LITTER_LONG_M = vec2f(0.4, 2.5); const LITTER_THIN_M = 0.03;
+// Three broken limbs cluster near the real tree's root, within its existing crown box.
+const ROOT_FRAGMENTS = 3; const ROOT_FRAGMENT_REACH = 0.16; const ROOT_FRAGMENT_GIRTH = 0.15;
 // The tree `tall` m tall of cell `id`, dead `years`, lying along the unit vector `way` (east, south): a trunk drawn as a
 // bar of bark from its foot to where its top broke off, its crown at the top, within `far` m of its foot.
 fn felled_of(id: vec2i, years: f32, tall: f32, far: f32, burnt: f32, way: vec2f) -> Snag {
   var q: Snag;
   q.kind = KIND_FELLED;
   q.id = id;
+  q.leaves = exp(-years / FELLED_LEAF_YEARS) * (1.0 - burnt);
   let turn = FELL_SPREAD * (2.0 * unit(id, 52) - 1.0);
   q.fell = vec2f(cos(turn) * way.x - sin(turn) * way.y, sin(turn) * way.x + cos(turn) * way.y);
   var len = tall * mix(FELL_SHARE, 1.0, unit(id, 53));
@@ -225,16 +227,32 @@ fn felled_shadow(d: vec2f, e: f32, m: FellShape) -> f32 {
 fn felled_litter(q: Snag, d: vec2f, e: f32, m: FellShape, base: vec4f) -> vec4f {
   var rgb = base.rgb;
   var cover = base.a;
-  // The litter, about the trunk's line: short broken branches, any way.
-  if (abs(dot(d, m.side)) < LITTER_SPREAD * q.h + 2.0 && dot(d, m.way) > -2.0 && dot(d, m.way) < q.h + 2.0) {
+  // The litter fades with its width rather than widening into a distant pattern.
+  let detail = shows_at(LITTER_THIN_M * 2.0, e);
+  if (detail > 0.0 && abs(dot(d, m.side)) < LITTER_SPREAD * q.h + 2.0 && dot(d, m.way) > -2.0 && dot(d, m.way) < q.h + 2.0) {
     for (var i = 0; i < LITTER_N; i++) {
       let k = 200 + 4 * i;
       let at = m.way * (q.h * (1.1 * unit(q.id, k) - 0.05)) + m.side * (LITTER_SPREAD * q.h * (2.0 * unit(q.id, k + 1) - 1.0));
       let long = mix(LITTER_LONG_M.x, LITTER_LONG_M.y, unit(q.id, k + 2)) * min(1.0, 0.1 * q.h);
       let g = segment_dist(d, at, turned(m.way, 6.283 * unit(q.id, k + 3)), long);
-      let stick = smoothstep(-e, e, max(LITTER_THIN_M, 0.7 * e) - g.x);
+      let stick = detail * smoothstep(-e, e, LITTER_THIN_M - g.x);
       rgb = vec3f(0.1, 0.075, 0.05) * q.tint * stick + rgb * (1.0 - stick);
       cover = stick + cover * (1.0 - stick);
+    }
+  }
+  // A few thicker broken limbs remain near the root, with different lengths and angles.
+  let fragment_detail = shows_at(2.0 * ROOT_FRAGMENT_GIRTH * q.w, e);
+  if (fragment_detail > 0.0 && length(d) < 1.92 * ROOT_FRAGMENT_REACH * q.h + q.w) {
+    for (var i = 0; i < ROOT_FRAGMENTS; i++) {
+      let k = 240 + 4 * i;
+      let at = m.way * (ROOT_FRAGMENT_REACH * q.h * unit(q.id, k)) + m.side * (ROOT_FRAGMENT_REACH * q.h * (unit(q.id, k + 1) - 0.5));
+      let long = ROOT_FRAGMENT_REACH * q.h * mix(0.35, 0.8, unit(q.id, k + 2));
+      let g = segment_dist(d, at, turned(m.way, 2.0 * PI * unit(q.id, k + 3)), long);
+      let radius = ROOT_FRAGMENT_GIRTH * q.w * (1.0 - 0.5 * g.y);
+      let limb = shows_at(2.0 * radius, e) * smoothstep(-e, e, radius - g.x);
+      let wood = mix(vec3f(0.17, 0.14, 0.11), vec3f(0.30, 0.28, 0.25), GREYED) * q.tint * mix(1.0, CHAR_OF_WOOD, q.char);
+      rgb = wood * limb + rgb * (1.0 - limb);
+      cover = limb + cover * (1.0 - limb);
     }
   }
   return vec4f(rgb, cover);
@@ -257,8 +275,8 @@ fn felled_root(q: Snag, d: vec2f, e: f32, m: FellShape, base: vec4f) -> vec4f {
   return vec4f(rgb, cover);
 }
 
-// The crown of a felled tree, about the end of its trunk: boughs and forks, then leaves, laid over `base` (linear colour,
-// cover).
+// The crown of a felled tree, about the end of its trunk: boughs and forks laid over `base` (linear colour,
+// cover), with dead ochre leaves while the tree is recently dead.
 fn felled_crown(q: Snag, d: vec2f, e: f32, m: FellShape, base: vec4f) -> vec4f {
   var rgb = base.rgb;
   var cover = base.a;
@@ -267,7 +285,6 @@ fn felled_crown(q: Snag, d: vec2f, e: f32, m: FellShape, base: vec4f) -> vec4f {
   let top_len = m.top_len;
   let crown_r = (FELL_CROWN + 0.05) * q.h;
   if (length(d - top) < crown_r) {
-    let leafy = mix(LEAF_THICK.x, LEAF_THICK.y, unit(q.id, 56));
     for (var i = 0; i < CROWN_BRANCHES; i++) {
       let k = 60 + 4 * i;
       if (unit(q.id, k + 3) > BOUGH_KEPT) { continue; }
@@ -287,14 +304,15 @@ fn felled_crown(q: Snag, d: vec2f, e: f32, m: FellShape, base: vec4f) -> vec4f {
         near = min(near, h.x);
       }
       let reach = FELLED_LEAF_REACH * long;
-      let clump = noise(d / max(0.18 * reach, 2.0 * e), FELLED_LEAF_STREAM + i).x;
-      let leaf = smoothstep(-0.2, 0.3, 0.9 * clump + leafy - near / max(reach, 1e-3) - 0.5 * g.y) * (1.0 - smoothstep(0.7 * reach, reach + e, near));
-      let shade = 0.55 + 0.45 * noise(d / max(0.05 * reach, e), FELLED_LEAF_STREAM + 20 + i).x;
-      let leaves = mix(FELLED_LEAF_BROWN, FELLED_LEAF_GREEN, unit(q.id, k + 2)) * q.tint * shade * mix(1.0, CHAR_OF_WOOD * 2.0, q.char);
+      let detail = q.leaves * shows_at(reach, e);
+      if (detail > 0.0) {
+        let clump = noise(d / max(0.18 * reach, 2.0 * e), FELLED_LEAF_STREAM + i).x;
+        let leaf = detail * smoothstep(-0.2, 0.3, 0.9 * clump + 0.35 - near / max(reach, 1e-3) - 0.5 * g.y) * (1.0 - smoothstep(0.7 * reach, reach + e, near));
+        let shade = 0.55 + 0.45 * noise(d / max(0.05 * reach, e), FELLED_LEAF_STREAM + 20 + i).x;
+        rgb = FELLED_LEAF_OCHRE * q.tint * shade * leaf + rgb * (1.0 - leaf);
+        cover = leaf + cover * (1.0 - leaf);
+      }
       let wood = mix(vec3f(0.17, 0.14, 0.11), vec3f(0.30, 0.28, 0.25), GREYED) * q.tint * 0.8 * mix(1.0, CHAR_OF_WOOD, q.char);
-      let c1 = leaf * 0.9;
-      rgb = leaves * c1 + rgb * (1.0 - c1);
-      cover = c1 + cover * (1.0 - c1);
       rgb = wood * bough + rgb * (1.0 - bough);
       cover = bough + cover * (1.0 - bough);
     }
@@ -304,7 +322,7 @@ fn felled_crown(q: Snag, d: vec2f, e: f32, m: FellShape, base: vec4f) -> vec4f {
 
 // A felled tree q seen at `d` m (east, south) from its foot, `e` m a pixel: its trunk (one piece, or two where it snapped, the
 // top lying a little apart: `SNAP_SHARE`), tapering to its top and flaring at its foot; the crown torn about its top
-// (`CROWN_BRANCHES`, forks and clumps of leaves, or stripped bare); the root plate and the pit at its foot; the litter of
+// (`CROWN_BRANCHES`, forks and shedding leaves); the root plate and the pit at its foot; the litter of
 // broken twigs about it; and the shadow of the trunk on the ground beside it, thrown away from the sun, soft (rgba: linear,
 // cover; shadow: 0..1).
 fn felled_seen(q: Snag, d: vec2f, e: f32) -> SnagSeen {

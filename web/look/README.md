@@ -128,8 +128,8 @@ and no crisp outline may show in it at any view.
 
 The scene set `streams` stands on the world `young` at a small steep stream off the high ground over bare ground (`cold_m`) and a gentler brown one (`forest`), at 0.3, 0.05 and 0.02 m a pixel: the white water, the stones and the bed of a small stream; `cold_m` and `cold_n` are the same stream.
 
-The scene set `fire` stands on the world `fire` (the run of seed 1 stopped at year 54.67, two months stepped): a fire front
-with trees standing before it, viewed at 2 and 0.3 m a pixel. It shows the flames drawn live behind the trees' depth.
+The scene set `fire` shows a naturally lit fire in seed 1 after two months of play. Use
+`npm run look -- tour ../out/look/tours/fire --scenes fire` to view its landscape at 6 m a pixel and close up at 0.45 m a pixel, then play forward.
 
 The scene set `flood` stands on `seed1`'s world for the `flood` command: the god tools of water at three places chosen by looking at the
 page. Its views are 40, 4 and 0.5 m a pixel, and 0.1 and 0.02 m a pixel (`still`) for the water left standing. A scene names its tool

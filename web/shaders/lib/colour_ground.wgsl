@@ -14,19 +14,33 @@ fn beach_colour(p: Spot, grain: vec3f, coast: f32) -> vec3f {
   return mix(sand, p.bed, grain.x) + coast * (shell - sand);
 }
 
-// Sand with tufts and drift, and the part where the sea leaves wood. On shell beaches
-// the tufts begin one run-up below the storm limit. Debris catches in low basins in a band centred
-// SHELL_WRACK_UP.x run-ups above still water, with half-width .y.
-const SHELL_WRACK_UP = vec2f(1.2, 0.32);
-const SHELL_WRACK_LOW = vec2f(0.65, 0.30); // Basin ranks where the wash leaves little to most.
+// On a sheltered shell shore the high wash leaves a broken, narrow line in
+// hollows. Its height follows the shore, and its gaps leave the sand open.
+// The same line places the bleached wood on the driftwood lattice.
+const SHELL_WRACK_UP = vec2f(1.25, 0.22); // Centre and half-width in run-ups.
+const SHELL_WRACK_LOW = vec2f(0.30, 0.65); // Basin ranks, most to little shelter.
+const SHELL_WRACK_PATCH_M = 18.0; const SHELL_WRACK_BREAK_M = 4.0;
+const SHELL_WRACK_RGB = vec3f(0.34, 0.29, 0.21); const SHELL_WRACK_OPACITY = 0.32;
 fn beach_drift(p: Spot, shell: f32) -> vec2f {
   if (p.sand <= 0.0) { return vec2f(0.0); }
-  let reach = run_up(waves_of(p.sea, p.fetch), p.shore_slope);
+  let waves = waves_of(p.sea, p.fetch);
+  let reach = run_up(waves, p.shore_slope);
   let tufts = ease(shell * (STORM_RUN_UP - 1.0) * reach, STORM_RUN_UP * reach, p.over);
+  let shown = shows_at(SHELL_WRACK_PATCH_M, p.e);
+  if (p.depth > 0.0 || shell <= 0.0 || shown <= 0.0) { return vec2f(tufts, 0.0); }
   let up = p.over / max(reach, 1e-6);
-  let line = ease(SHELL_WRACK_UP.y, 0.0, abs(up - SHELL_WRACK_UP.x)) * ease(SWASH_DRY, 0.0, p.swash.x);
-  let wrack = shell * line * ease(SHELL_WRACK_LOW.x, SHELL_WRACK_LOW.y, p.basin);
+  let bend = 0.08 * noise_l(lat_turned(SHELL_WRACK_PATCH_M, vec2f(0.0)), 421).x;
+  let line = ease(SHELL_WRACK_UP.y, 0.0, abs(up - SHELL_WRACK_UP.x - bend));
+  let breaks = ease(-0.05, 0.35, noise_l(lat_turned(SHELL_WRACK_PATCH_M, vec2f(0.4)), 422).x);
+  let wrack = shell * line * breaks * (1.0 - ease(SHELL_WRACK_LOW.x, SHELL_WRACK_LOW.y, p.basin))
+    * shown * ease(SWASH_DRY, 0.0, p.swash.x) * (1.0 - p.rock);
   return vec2f(mix(tufts, 1.0, wrack), wrack);
+}
+// Fine pieces on the same high-wash line, with gaps on a smaller scale.
+fn beach_wrack(g: vec3f, p: Spot, wrack: f32) -> vec3f {
+  if (wrack <= 0.0 || unseen(SHELL_WRACK_BREAK_M)) { return g; }
+  let bits = ease(-0.25, 0.3, noise_l(lat_turned(SHELL_WRACK_BREAK_M, vec2f(0.2)), 423).x);
+  return mix(g, SHELL_WRACK_RGB, SHELL_WRACK_OPACITY * wrack * bits * shows_at(SHELL_WRACK_BREAK_M, p.e));
 }
 
 // Warm, dry loose ground ranges from gravelly ochre to pale sandy soil. Moist,
@@ -150,7 +164,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     let burnt = burnt_floor(floor, p);
     // The ash and char lie thin: the ground's own grain shows through them by `SCAR_GRAIN` of its lightness.
     let grain_seen = dot(floor, LUMA) / max(dot(g.rgb, LUMA), 1e-6);
-    g.rgb = burnt.rgb * mix(1.0, grain_seen, SCAR_GRAIN * burnt.a);
+    g.rgb = beach_wrack(burnt.rgb * mix(1.0, grain_seen, SCAR_GRAIN * burnt.a), p, drift.y * (1.0 - plants));
     g.warm *= 1.0 - burnt.a;
     // Bed the waves' swash wets takes the one wet look of rock (stone.wgsl `wet_stone`) as far as it is soaked.
     if (p.rock > 0.0) {
@@ -182,6 +196,11 @@ fn ground_of(p: Spot, running: bool) -> Ground {
       let st = stones(p.e, s, DRY, sooted(select(min(p.bed * SCREE_LIFT, vec3f(1.0)), p.bed, k == 1), p), 61 + 8 * k);
       g.rgb = mix(g.rgb, st.rgb / max(st.a, 1e-4), st.a);
     }
+    let group_strength = max(p.stone_group.z, p.stone_group.w) * (1.0 - plants) * (1.0 - p.sand)
+      * select(1.0, 0.0, p.depth > 0.0 || p.trail > 0.0);
+    let group_bed = select(p.ground, p.bed, dot(p.bed, p.bed) > 1e-6);
+    let group = stone_group(p.e, p.stone_group, min(group_bed * SCREE_LIFT, vec3f(1.0)), group_strength);
+    g.rgb = mix(g.rgb, group.rgb / max(group.a, 1e-4), group.a);
   }
   // Mats of lichen and moss, and things lying on the ground (things.wgsl `objects`), under the low plants.
   if (styled()) { g.rgb = objects(dry_filler(g.rgb, p, 1.0 - plants), p, 1.0 - plants, drift.y); }

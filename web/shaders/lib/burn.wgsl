@@ -143,6 +143,8 @@ const ASH_LOW = 1.5; const ASH_HIGH = 0.4; const SCORCH_SOIL = 0.85; const SCORC
 // A fire scorches the soil unevenly, as its fuel lay: the scorch is `SCORCH_PATCHY` of itself either way over the
 // islands' noise, deepest in the islands' hearts.
 const SCORCH_PATCHY = 0.6;
+// Exposed rises and wet ground weather a scar faster; hollows shelter it. Low cover hides old scorch.
+const SCAR_WEATHER_NOISE = 0.2; const SCAR_WEATHER_RELIEF = 0.4; const SCAR_WEATHER_WET = 0.2; const SCAR_REGROW_HIDE = 0.5;
 // The litter, moss and herbs a fire passed over but did not burn are blackened and browned by its heat: under a fresh
 // scar the floor goes to `LITTER_SCORCHED` of its own lightness in the scorched soil's hue, as far as the scorch is fresh
 // (from memory: scorched leaves lose their green within hours and darken), so its unburnt spots are no pasted shapes of
@@ -166,6 +168,12 @@ fn burnt_floor(c: vec3f, p: Spot) -> vec4f {
   let edge = max(SCAR_ISLAND_EDGE, ISLAND_EDGE_PX * p.e / (0.5 * SCAR_ISLAND_M));
   s.x = mix(s.x, smoothstep(n - edge, n + edge, level), shows_at(SCAR_ISLAND_M, p.e));
   s.x *= mix(SCAR_TONE_LEAST, 1.0, smoothstep(-EVEN_ONE, EVEN_ONE, ragged(p.at, p.e, SCAR_TONE_M, 4, SCAR_TONE_NOISE)));
+  // The recorded age sets the fade; wetness and exposed rises speed weathering, while hollow ground protects it.
+  let weather = 1.0 + SCAR_WEATHER_NOISE * (2.0 * n - 1.0) + SCAR_WEATHER_RELIEF * (p.hollow - 0.5) + SCAR_WEATHER_WET * p.filled;
+  s.y = pow(s.y, weather);
+  s.w = pow(s.w, weather);
+  // Existing low cover hides the old soil in patches without creating new vegetation.
+  s.x *= 1.0 - SCAR_REGROW_HIDE * clamp(p.low, 0.0, 1.0) * (1.0 - p.scar.w) * (1.0 - n);
   let far = ease(ASH_FAR_E.x, ASH_FAR_E.y, p.e);
   let mottle = 0.5 + 0.5 * ragged(p.at * vec2f(1.0 / ASH_STREAK, 1.0), p.e, ASH_MOTTLE_M / ASH_STREAK, 3, ASH_MOTTLE_NOISE);
   s.z = clamp(ASH_COVER * s.z * mix(ASH_LOW, ASH_HIGH, p.hollow) * mix(1.0, ASH_FAR * (0.3 + 1.4 * mottle), far), 0.0, 1.0);

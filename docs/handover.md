@@ -687,7 +687,19 @@ Where shells collect above the swash, the surface drains to ivory white. Storm w
 the lower strip clear of low cover. The same sand brightens the shallows. The colour fades over pebbles, in silt and under ice. The terrain slope sets the
 shore material and the wave reach. Smaller bumps catch light. At a river mouth the stones
 and the interruption in the sand fade with the channel. The wet strip takes a golden tone beneath the film of water. Wave run-up sets the height of a broken line of twigs
-and driftwood. Both follow the ground's hollows. This changes no water depth or sediment in the world.
+and driftwood. Both follow the ground's hollows. Fine debris makes a narrow broken line on dry shell sand.
+This changes no water depth or sediment in the world.
+
+On high slopes with thin soil the sward forms streaks along the map wind reference. Alpine flowers favour damp
+ground on the bare side of the snow edge. Both follow existing cover and fade when their details are too small to
+see. Dry banks near an outlet and ground below cliffs can show fixed groups of angular stones. The groups follow
+the local terrain and stay clear of water, sand, trails and plants. Sparse fallen wood and lighter litter mark
+openings under a partly closed canopy. These are visual arrangements of the ground and cover already present.
+
+A burn scar weathers by its recorded age, with wet ground and exposed rises fading faster and hollows sheltered.
+Existing low cover hides old scorch in patches. Fallen trees keep a sparse framework of broken boughs and limbs
+near the root. Their dead leaves shed with time and burnt trees carry none. Flood debris follows the recorded
+deposit and its decay, drawn as broken winding strands on exposed ground. Fine pieces fade with the view scale.
 
 The page chooses a plant's shape from its genes, size and the ground at its foot. The low, gentle sea
 coast in the tropics favours palms and spreading island trees among trees sensitive to frost.

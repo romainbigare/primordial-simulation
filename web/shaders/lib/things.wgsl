@@ -12,6 +12,8 @@
 // (`bed_rocks`); cobbles on a shore of pebbles (`COBBLE_CELL_M`). Each sort's number is a density, things in 100 m²
 // where the ground suits it most; `per_cell` turns it into the expected things in a cell.
 const BIG_CELL_M = 6.0; const SMALL_CELL_M = 2.4;
+// The foot lies within this inset and span of its lattice cell.
+const FOOT_INSET = 0.1; const FOOT_SPAN = 0.8;
 const ROCK_PER_100M2 = 0.71; const ROCK_M = vec2f(0.5, 2.4);
 const PEBBLE_PER_100M2 = 11.7; const PEBBLE_M = vec2f(0.12, 0.45);
 const WOOD_PER_100M2 = 0.56; const WOOD_M = vec2f(1.5, 5.0); const WOOD_DRY = 0.35;
@@ -142,13 +144,31 @@ fn lay(out0: vec3f, p: Spot, sort: i32, s: i32, v: vec2f, w: f32, cell_m: f32, w
   return mix(out, rgb, t.a * seen);
 }
 
-// The smaller rock `m` (0 or 1) of the group of the rock `w` cells across standing at `foot` in cell `c`, over `out`;
+// The smaller piece `m` (0 or 1) of a group around a thing `w` cells across at `foot` in cell `c`, over `out`;
 // the pixel is `at` cells from the cell's corner.
-fn group_rock(out: vec3f, p: Spot, at: vec2f, c: vec2i, k: i32, foot: vec2f, w: f32, cell_m: f32, wet: f32, share: f32, m: i32) -> vec3f {
+fn group_piece(out: vec3f, p: Spot, at: vec2f, c: vec2i, k: i32, foot: vec2f, w: f32, cell_m: f32, wet: f32, share: f32, m: i32, sort: i32) -> vec3f {
   let z = lowbias(c, k + 2 + m);
   let near = vec2f(f32(z & 255u) / 255.0 * 2.0 - 1.0, f32((z >> 8u) & 255u) / 255.0);
   let size = w * mix(GROUP_SIZE.x, GROUP_SIZE.y, f32((z >> 16u) & 255u) / 255.0);
-  return lay(out, p, ROCK_SORT, sort_sprite(ROCK_SORT, z >> 26u), at - (foot + near * GROUP_REACH * w), size, cell_m, wet, share);
+  let reach = select(GROUP_REACH, GROVE_REACH, sort == WOOD_SORT);
+  return lay(out, p, sort, sort_sprite(sort, z >> 26u), at - (foot + near * reach * w), size, cell_m, wet, share);
+}
+
+// Rare high ranks keep openings apart across lattice boundaries.
+const GROVE_RANK = 0.9; const GROVE_LITTER = 0.18;
+const GROVE_REACH = 0.4; const GROVE_WIDTH = vec2f(0.7, 1.0);
+const GROVE_LIT_OFFSET = 0.3; const GROVE_LIT_RADIUS = vec2f(0.25, 0.65);
+fn grove_rank(c: vec2i, k: i32) -> bool {
+  let rank = lowbias(c, k + 9);
+  if (f32(rank) / 4294967295.0 < GROVE_RANK) { return false; }
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      if (i == 0 && j == 0) { continue; }
+      let other = lowbias(c + vec2i(i, j), k + 9);
+      if (other > rank || (other == rank && (j < 0 || (j == 0 && i < 0)))) { return false; }
+    }
+  }
+  return true;
 }
 
 // A lattice holding fewer things than `NEARLY_NONE` a cell is not drawn.
@@ -181,12 +201,27 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
       var kind = t.c;
       if (pick < t.a.n) { kind = t.a; } else if (pick < t.a.n + t.b.n) { kind = t.b; }
       let at = l.f - vec2f(f32(i), f32(j));
-      let foot = vec2f(f32((x >> 10u) & 255u), f32((x >> 18u) & 255u)) / 256.0 * 0.8 + 0.1;
-      let w = mix(kind.size.x, kind.size.y, pow(f32(y & 255u) / 255.0, 2.0)) / cell_m;
+      let foot = vec2f(f32((x >> 10u) & 255u), f32((x >> 18u) & 255u)) / 256.0 * FOOT_SPAN + FOOT_INSET;
+      var w = mix(kind.size.x, kind.size.y, pow(f32(y & 255u) / 255.0, 2.0)) / cell_m;
+      // The trunk's size depends only on its cell; local conditions fade the supporting pieces.
+      let grove = kind.sort == WOOD_SORT && grove_rank(c, t.k);
+      var opening = 0.0;
+      if (grove) {
+        w = mix(GROVE_WIDTH.x, GROVE_WIDTH.y, f32(y & 255u) / 255.0) * kind.size.y / cell_m;
+        opening = smoothstep(0.15, 0.3, p.canopy) * (1.0 - smoothstep(0.7, 0.85, p.canopy))
+          * (1.0 - smoothstep(0.0, 0.1, p.trail)) * (1.0 - smoothstep(0.1, 0.3, p.rock))
+          * (1.0 - smoothstep(0.0, 0.2, p.sand)) * (1.0 - smoothstep(0.0, 0.2, p.river))
+          * (1.0 - smoothstep(0.0, 0.2, p.swash.x)) * select(1.0, 0.0, p.depth > 0.0);
+        let lit_side = at - foot - normalize(LIGHT.xy) * w * GROVE_LIT_OFFSET;
+        let litter = 1.0 - smoothstep(GROVE_LIT_RADIUS.x, GROVE_LIT_RADIUS.y, length(lit_side / w));
+        out = mix(out, min(out * (1.0 + GROVE_LITTER), vec3f(1.0)), litter * share * opening * as_thing(w * cell_m, p.e));
+      }
       out = lay(out, p, kind.sort, sort_sprite(kind.sort, x >> 26u), at - foot, w, cell_m, t.wet, share);
-      if (kind.sort == ROCK_SORT && w * cell_m > GROUP_FROM_M && f32((y >> 19u) & 255u) / 256.0 < GROUP_SHARE) {
-        out = group_rock(out, p, at, c, t.k, foot, w, cell_m, t.wet, share, 0);
-        if ((y >> 27u) % 2u == 1u) { out = group_rock(out, p, at, c, t.k, foot, w, cell_m, t.wet, share, 1); }
+      let rock_group = kind.sort == ROCK_SORT && w * cell_m > GROUP_FROM_M && f32((y >> 19u) & 255u) / 256.0 < GROUP_SHARE;
+      if (opening > 0.0 || rock_group) {
+        let group_share = share * select(opening, 1.0, rock_group);
+        out = group_piece(out, p, at, c, t.k, foot, w, cell_m, t.wet, group_share, 0, kind.sort);
+        if ((y >> 27u) % 2u == 1u) { out = group_piece(out, p, at, c, t.k, foot, w, cell_m, t.wet, group_share, 1, kind.sort); }
       }
     }
   }

@@ -98,13 +98,26 @@ const FLOAT_TALL = 1.5;
 // wet by the capillary fringe over its water, which rises from the water's edge as the valley's side does, at least as
 // steeply as the channel's own banks. Its water (`river_on`) is as deep as its bed lies there; a pixel wider than the
 // channel sees its mean depth.
-// Debris (kg/m²) lies from `WRACK_KG.x` and in a solid heap from `WRACK_KG.y`; in heaps `WRACK_HEAP_M` across, thinning out
-// into flecks `WRACK_FLECK_M` across near. Its colour is grey wood over dark mud (linear).
-const WRACK_KG = vec2f(0.5, 18.0); const WRACK_HEAP_M = 7.0; const WRACK_FLECK_M = 1.6;
+// Flood debris is concentrated in broken, winding strands inside the real
+// deposited wrack footprint. Its mass falls as the recorded debris decays.
+const WRACK_COVER_KG = 1.0; // kg/m² of dry wood and litter for one optical depth.
+const WRACK_LINE_M = 13.0; const WRACK_GAP_M = 4.0;
+const WRACK_LINE_WIDTH = 0.16; const WRACK_COVER = 0.7;
+const WRACK_BASE = 0.28; const WRACK_MEAN = 0.42;
 const WRACK_WOOD_RGB = vec3f(0.16, 0.14, 0.12); const WRACK_MUD_RGB = vec3f(0.045, 0.035, 0.028);
 fn wrack_cover(wrack: f32, at: vec2f, e: f32) -> f32 {
-  let heap = noise(at / WRACK_HEAP_M, NOISE_K + 80).x + 0.5 * shows_at(WRACK_FLECK_M, e) * noise(at / WRACK_FLECK_M, NOISE_K + 81).x;
-  return 0.9 * ease(WRACK_KG.x, WRACK_KG.y, wrack) * ease(-0.4, 0.3, heap + 0.02 * wrack);
+  if (wrack <= 0.0) { return 0.0; }
+  let mass = -expm1(-wrack / WRACK_COVER_KG);
+  let shown = shows_at(WRACK_LINE_M, e);
+  if (shown <= 0.0) { return WRACK_COVER * mass * WRACK_MEAN; }
+  let contour = abs(noise(at / WRACK_LINE_M, NOISE_K + 80).x);
+  let line = 1.0 - ease(0.0, WRACK_LINE_WIDTH, contour);
+  let gap_shown = shows_at(WRACK_GAP_M, e);
+  var gaps = 0.55;
+  if (gap_shown > 0.0) {
+    gaps = mix(gaps, ease(-0.3, 0.25, noise(at / WRACK_GAP_M, NOISE_K + 81).x), gap_shown);
+  }
+  return WRACK_COVER * mass * mix(WRACK_MEAN, mix(WRACK_BASE, 1.0, line * gaps), shown);
 }
 // The debris is pieces of wood lying every way: branches (`WRACK_STICK`: cells of this side in m, the pieces' length as
 // a share of it, their radius in m, the share of cells that hold one) and logs, which a heap piles on each other. A piece is
@@ -134,8 +147,13 @@ fn wrack_pieces(at: vec2f, e: f32, layer: vec4f, salt: i32) -> f32 {
 }
 // The debris' colour at `at`: grey wood over dark mud, with branches and logs lying on it near.
 fn wrack_colour(at: vec2f, e: f32) -> vec3f {
-  var rgb = mix(WRACK_MUD_RGB, WRACK_WOOD_RGB, ease(-0.3, 0.5, noise(at / 0.9, NOISE_K + 82).x) * shows_at(0.9, e) + 0.35);
+  let fine = shows_at(0.9, e);
+  var tone = 0.35;
+  if (fine > 0.0) { tone += fine * ease(-0.3, 0.5, noise(at / 0.9, NOISE_K + 82).x); }
+  let rgb = mix(WRACK_MUD_RGB, WRACK_WOOD_RGB, tone);
+  if (shows_at(WRACK_LOG.x, e) <= 0.0) { return rgb; }
   let wood = max(wrack_pieces(at, e, WRACK_STICK, 200), wrack_pieces(at, e, WRACK_LOG, 210));
+  if (wood <= 0.0) { return rgb; }
   return mix(rgb, WRACK_BARK_RGB * (0.7 + 0.6 * noise(at / 0.3, NOISE_K + 88).x), 0.85 * wood);
 }
 

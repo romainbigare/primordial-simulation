@@ -197,11 +197,33 @@ fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, l
   return Sward(c, s, s, plain, reeds);
 }
 
+// High, thin-soil slopes break the sward into streaks along the map wind reference. The pattern is fixed in world space,
+// and fades to the unmodified cover where a streak no longer resolves.
+const ALPINE_STREAK_M = vec2f(32.0, 7.0);
+const ALPINE_STREAK_SWING = 0.45;
+const ALPINE_STREAK_SLOPE = vec2f(0.15, 0.5);
+const ALPINE_STREAK_SOIL = vec2f(0.08, 0.6);
+fn alpine_streak(at: vec2f, e: f32, b: Beneath) -> f32 {
+  let visible = shows_at(ALPINE_STREAK_M.y, e);
+  if (!b.styled || visible <= 0.0) { return 1.0; }
+  let slope = length(b.slope);
+  let place = ease(ALPINE_FLOWER_HEIGHT.x, ALPINE_FLOWER_HEIGHT.y, b.altitude)
+    * ease(ALPINE_STREAK_SLOPE.x, ALPINE_STREAK_SLOPE.y, slope)
+    * (1.0 - ease(ALPINE_STREAK_SOIL.x, ALPINE_STREAK_SOIL.y, b.loose_mean))
+    * (1.0 - b.soaked) * select(1.0, 0.0, b.depth > 0.0);
+  if (place <= 0.0) { return 1.0; }
+  let across = vec2f(-WIND_WAY.y, WIND_WAY.x);
+  let point = vec2f(dot(at, WIND_WAY), dot(at, across)) / ALPINE_STREAK_M;
+  let streak = noise_turned(point, 215);
+  return max(0.0, 1.0 + ALPINE_STREAK_SWING * place * visible * streak);
+}
+
 // The share of the sward that is drawn: its tufts standing on bare ground where they show as things, or its drifts with
 // the bare ground between them (`sward`).
 fn sward_seen(at: vec2f, e: f32, b: Beneath, k: Sward) -> Sward {
   var c = k.c;
-  let s = k.s;
+  var s = k.s;
+  if (s > 0.0) { s = clamp(s * alpine_streak(at, e, b), 0.0, 1.0); }
   let plain = k.plain;
   // Where its tufts show as things, a thin sward is its tufts standing on bare ground (detail_grass.wgsl `sward_tufts`), not a
   // veil: fully where it covers up to `TUFTS_THICK.x` of the ground, its tile of grass from `.y` on. In liquid it is
@@ -249,6 +271,26 @@ fn sward_wet_edge(e: f32, b: Beneath, k: Sward) -> vec3f {
   return c;
 }
 
+// The bare side of a snow edge favours flowers in damp soil. The distance is in snow-line units, not metres;
+// the snow's own ragged contours form the band, while the flower colonies leave breaks in it.
+const THAW_SNOW_FULL = 0.05;
+const THAW_EDGE_WIDTH = 0.75;
+const THAW_REACH = vec2f(1.5, 4.0);
+const THAW_FADE = 8.0;
+const THAW_DAMP = vec2f(0.15, 0.65);
+const THAW_OUTSIDE = 0.4;
+fn thaw_flowers(b: Beneath, e: f32) -> f32 {
+  if (!b.styled || b.snow_margin.y <= 0.0) { return 1.0; }
+  let distance = b.snow_margin.x;
+  let snow_edge = SNOW_PATCHY * max(meet_spread(e, SNOW_PATCH_M), SNOW_THIN);
+  let bare = ease(snow_edge, snow_edge + THAW_EDGE_WIDTH, distance);
+  let near = 1.0 - ease(THAW_REACH.x, THAW_REACH.y, distance);
+  let damp = ease(THAW_DAMP.x, THAW_DAMP.y, b.soaked);
+  let nearby = 1.0 - ease(THAW_REACH.y, THAW_FADE, distance);
+  let weight = ease(0.0, THAW_SNOW_FULL, b.snow_margin.y) * nearby;
+  return mix(1.0, bare * mix(THAW_OUTSIDE, 1.0, near * damp), weight);
+}
+
 // The sward's ferns and flowers over it, premultiplied (`sward`). Alpine heads and their leaves stand above the sward,
 // with their chance weighted by its cover, including where individual grass tufts stand apart.
 fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: Sward) -> vec4f {
@@ -276,11 +318,12 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
       var out = vec4f(c * k.seen, k.seen);
       if (alpine > 0.0) {
         // The living sward's broad green patches follow its own cover and bloom, with open ground between them.
+        let alpine_bloom = bloom * thaw_flowers(b, e);
         let turf_noise = shows_at(ALPINE_TURF_M, e) * noise_l(lat_turned(ALPINE_TURF_M, vec2f(0.19)), 214).x;
-        let turf = flowers * alpine * ALPINE_TURF_COVER * s * clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, 1.0) * (0.65 + 0.35 * turf_noise);
+        let turf = flowers * alpine * ALPINE_TURF_COVER * s * clamp(ALPINE_BLOOM_GAIN * alpine_bloom, 0.0, 1.0) * (0.65 + 0.35 * turf_noise);
         out = vec4f(ALPINE_TURF * turf + out.rgb * (1.0 - turf), turf + out.a * (1.0 - turf));
         alpine_living = vec4f(ALPINE_TURF * turf, turf);
-        let high = alpine_flowers(e, bloom, s, petal);
+        let high = alpine_flowers(e, alpine_bloom, s, petal);
         let a = high.a * flowers * alpine;
         out = vec4f(high.rgb * a + out.rgb * (1.0 - a), a + out.a * (1.0 - a));
         alpine_living = vec4f(high.rgb * a + alpine_living.rgb * (1.0 - a), a + alpine_living.a * (1.0 - a));

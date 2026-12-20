@@ -28,7 +28,7 @@ fn surge_lie(at: vec2f) -> vec2f {
 fn lie_marked(lie: vec2f) -> vec2f { return vec2f(fract(atan2(lie.y, lie.x) / (2.0 * PI) + 1.0), min(length(lie), 1.0)); }
 fn lie_read(m: Seen) -> vec2f { return m.under * vec2f(cos(2.0 * PI * m.tint), sin(2.0 * PI * m.tint)); }
 fn dead_at(l: i32, k: vec2f, fp: vec3i, lie: vec2f) -> Dead {
-  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0), vec2i(0), vec2f(0.0)), 0.0, 0.0);
+  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0), vec2i(0), vec2f(0.0), 0.0), 0.0, 0.0);
   if (l != STANDS) { return out; }
   let at = cover.corner.xy + mark_foot(l, k);
   let dead = patch_dead(fp);

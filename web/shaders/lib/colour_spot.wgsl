@@ -187,6 +187,8 @@ struct Spot {
   // comes at on dry ground (land_state.wgsl `snow_line_at`); and how far the point lies below the bed that sheds its
   // scree, `BELOW_LEAST`..1 (crag.wgsl).
   bed: vec3f, rock: f32, loose: f32, stone: f32, small: f32, stony: f32, worn: f32, blocks: f32, snow_line: f32, below: f32,
+  // Direction and eligibility of a local stone group (xy down, z cliff, w outlet).
+  stone_group: vec4f,
   // Height of the exposed rock's fine drawn surface over the terrain, m; it does not move the water or data layers.
   rock_h: f32,
   // The share of the ground the tallest plants' crowns close over it (their litter lies under them), the share of it

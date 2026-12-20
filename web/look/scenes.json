@@ -127,7 +127,7 @@
       "step": 1
     },
     "fire": {
-      "about": "the page's own world at 54.667, stepped two months in the page: the fire the core itself lit burns in both frames, its front a square south in the second (no god brush)",
+      "about": "the page's own world at 54.667, stepped two months: a naturally lit core fire burns the land in square [27,25] in the second frame (no god brush)",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 54.666666666666664,
       "step": 2
@@ -339,10 +339,10 @@
     },
     "fire": {
       "world": "fire",
-      "views": [2, 0.3],
-      "cost_views": [2, 0.3],
+      "views": [6, 0.45],
+      "cost_views": [6, 0.45],
       "scenes": [
-        { "name": "front", "about": "a fire's front along the edge of a forest, crowns beside its flames, half way between the two frames", "at": [24.065, 17.783], "clock": { "share": 0.5, "real": 0 } }
+        { "name": "front", "about": "the natural fire in square [27,25] in the second frame, seen in its landscape and at ground scale", "at": [27.21875, 25.40625], "clock": { "share": 1, "real": 0 } }
       ]
     },
     "poses": {
