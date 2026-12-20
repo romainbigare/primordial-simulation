@@ -111,6 +111,7 @@ function skinned(o, geo) {
 // cut-out leaves, matte; with `s.clump`, stood as a clump (`clumped`); with `s.pose` (an animal: `posed`), in that pose,
 // its skinned meshes baked as the bones put them.
 async function meshesOf(s) {
+  if (s.grown) return (await import(`./${s.grown}.mjs`)).grow(s.model);
   if (s.coconut !== undefined) {
     const { positions, colors, indices } = coconut(s.coconut);
     const geo = new THREE.BufferGeometry();

@@ -151,6 +151,7 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .pick .art .i { width: 26px; height: 26px; color: var(--accent); }
 .pick .art svg.shape, .pick .art .band { display: block; width: 100%; height: 100%; }
 .files3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: var(--gap); }
+.nature-credits { display: inline-block; padding: 14px 4px 4px; color: var(--muted); font-size: 13px; text-underline-offset: 3px; }
 .filebtn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border: 0; border-radius: 16px; background: var(--chip); text-align: center; font-size: 12px; line-height: 1.2; cursor: pointer; }
 .filebtn:hover { background: var(--hover); }
 .filebtn .i { width: 26px; height: 26px; color: var(--accent); }

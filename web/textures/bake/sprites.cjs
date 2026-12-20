@@ -9,7 +9,7 @@
 // that file already names), and outdir/heights.wgsl (web/shaders/lib/heights.wgsl).
 //
 // sprites.json: for each strip (`trees`, `models`) the side of its layers, its cells a layer (`per`: 1 or 4) and its
-// sprites, each entry a model (Poly Haven's, or with `file`, a glTF or FBX file under the assets folder) with: `parts`,
+// sprites, each entry a model (Poly Haven's, or with `file`, a glTF or FBX file under the assets folder, with `grown`, a local module exporting grow(model)) with: `parts`,
 // lists of its nodes, each part a sprite (default: the whole model); `turns`, degrees about the vertical, each a sprite
 // of each part; `cut`, the share of its height cut off at its foot; `clump`, { n, r }: each part stood n times about
 // one foot, turned, shrunk and set off by up to r of its height (sprite.html `clumped`: reeds from one stem); `rest`,
@@ -37,14 +37,14 @@ const wgslTable = (name, table, type, values) => `const ${table}: array<${type},
 const wgslArray = (name, rows, doc, digits = 3) => `${doc ? doc + '\n' : ''}${wgslTable(name, `${name.toUpperCase()}_TABLE`, 'f32', rows.map(v => v.toFixed(digits)))}`;
 
 (async () => {
-  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 1100, height: 1100 } });
   p.on('console', m => { if (m.type() === 'error') console.log('ERR', m.text()); });
   p.on('pageerror', e => console.log('PAGEERR', e.message));
   await p.goto('http://localhost:8835/render/sprite.html');
   await p.waitForFunction(() => window.ready === true);
   const save = (name, url) => fs.writeFileSync(`${OUT}/${name}`, Buffer.from(url.split(',')[1], 'base64'));
-  const strips = {}, heights = [];
+  const strips = {}, heights = [], counts = new Map();
   // Each sprite's number in the page's table (the trees' first), counted whether it is rendered or not.
   let number = 0;
   for (const [strip, spec] of Object.entries(specs)) {
@@ -53,7 +53,7 @@ const wgslArray = (name, rows, doc, digits = 3) => `${doc ? doc + '\n' : ''}${wg
     for (const e of spec.sprites) {
       if (e.set) set = { name: e.set, from: done.length, n: 0 };
       const skip = (only.length && !only.includes(e.model)) || (heightsOnly && !e.height);
-      for (const [k, s] of expand(e).entries()) {
+      for (const s of expand(e)) {
         const own = number++;
         if (skip) continue;
         const t = Date.now(), i = await p.evaluate(([s, c, h]) => window.sprite(s, c, h), [s, cell, e.height ? HEIGHT_SIDE / 2 : 0]);
@@ -62,6 +62,9 @@ const wgslArray = (name, rows, doc, digits = 3) => `${doc ? doc + '\n' : ''}${wg
         if (set) set.n++;
         console.log('rendered', s.model, s.nodes || '', s.turn, 'leaves', (await p.evaluate(i => window.rowOf(i, 'leafy'), i)).leaf.toFixed(4), (Date.now() - t) / 1000, 's');
         if (only.length) {
+          // The same source can supply separate entries with different vegetation or parts between them.
+          const k = counts.get(s.model) ?? 0;
+          counts.set(s.model, k + 1);
           save(`${s.model}_${k}.png`, await p.evaluate(i => window.cellOf(i, 'leafy'), i));
           if (s.bare) save(`${s.model}_${k}_bare.png`, await p.evaluate(i => window.cellOf(i, 'bare'), i));
           if (e.height) save(`${s.model}_${k}_height.png`, await p.evaluate(i => window.cellOf(i, 'height'), i));

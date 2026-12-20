@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { build } from 'esbuild';
+import { landscapeCredits } from './landscape-credits.mjs';
 
 // The page's modules as one script: esbuild follows the imports from `main` and puts the modules in the order they need,
 // all in one scope (the picture tool's hooks read the modules' names, so the names are kept: whitespace and syntax are
@@ -24,6 +25,8 @@ const clods = JSON.parse(readFileSync('textures/clods.json', 'utf8'));
 // The page's version: the number of the page's build from main (`PAGE_VERSION`, the run's number, set by
 // .github/workflows/pages.yml), shown on the loading screen; `dev` for a build made anywhere else.
 const version = process.env.PAGE_VERSION ? `v${process.env.PAGE_VERSION}` : 'dev';
+copyFileSync('textures/SOURCES.md', 'dist/SOURCES.txt');
+writeFileSync('dist/credits.html', landscapeCredits());
 // The page's build as `PAGE_BUILD` (debug.ts): the version and the git commit, marked `+changes` where the work tree
 // differs from it.
 const commit = (() => {

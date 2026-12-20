@@ -794,6 +794,13 @@ one or more plants at their standing height. Where even `CLUMP_MOST` narrow tree
 crowns widen within the mark's reach. The feet spread over the group according to the same area. The tree
 query and the map use this same fit.
 
+The model inventory and the methods for preparing trees, stones and fallen wood live in
+`web/textures/bake/` (see `growing.md`). Each standing stem shares its frame with its bare twin where
+one is needed. A new shape uses its own measured cover, even within a family. The wood and leaf meshes
+stay in the baker. The map reads the packed strips and table. On the forest floor the local needle
+cover gives a share of the litter to fallen needles and moss. Wet ground keeps more ferns.
+**World → Landscape credits** opens the source records used by the page build.
+
 A tree tile holds its own ground page while its blocks are decided. Its texel size follows the plant lattice
 on every device. The terrain and the plants use the same spline and fine relief for lake and sea shores
 (`ground_surface.wgsl`). A group needs room for its stems outside both beds at a river junction

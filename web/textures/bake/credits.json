@@ -1,0 +1,3519 @@
+{
+  "schema": 1,
+  "scope": "Natural ground, plants, models, snags, carpets, wood and their dependent water and clod textures.",
+  "sources": {
+    "ambientcg:Foam001": {
+      "title": "Foam001",
+      "creators": null,
+      "publisher": "ambientCG",
+      "creator_evidence": "https://ambientcg.com/a/Foam001",
+      "creator_note": "The asset page does not identify an individual creator.",
+      "source": "https://ambientcg.com/a/Foam001",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://docs.ambientcg.com/license/",
+      "credit": "ambientCG",
+      "uses": [
+        {
+          "kind": "water",
+          "item": "water:1",
+          "modifications": "Opacity, color and normal channels packed and resized."
+        }
+      ]
+    },
+    "ambientcg:Foam002": {
+      "title": "Foam002",
+      "creators": null,
+      "publisher": "ambientCG",
+      "creator_evidence": "https://ambientcg.com/a/Foam002",
+      "creator_note": "The asset page does not identify an individual creator.",
+      "source": "https://ambientcg.com/a/Foam002",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://docs.ambientcg.com/license/",
+      "credit": "ambientCG",
+      "uses": [
+        {
+          "kind": "water",
+          "item": "water:1",
+          "modifications": "Opacity packed and resized."
+        }
+      ]
+    },
+    "ambientcg:Foam003": {
+      "title": "Foam003",
+      "creators": null,
+      "publisher": "ambientCG",
+      "creator_evidence": "https://ambientcg.com/a/Foam003",
+      "creator_note": "The asset page does not identify an individual creator.",
+      "source": "https://ambientcg.com/a/Foam003",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://docs.ambientcg.com/license/",
+      "credit": "ambientCG",
+      "uses": [
+        {
+          "kind": "water",
+          "item": "surge:0,1",
+          "modifications": "Opacity, color and normal channels packed and resized."
+        }
+      ]
+    },
+    "ambientcg:Ground083": {
+      "title": "Ground083",
+      "creators": null,
+      "publisher": "ambientCG",
+      "creator_evidence": "https://ambientcg.com/a/Ground083",
+      "creator_note": "The asset page does not identify an individual creator.",
+      "source": "https://ambientcg.com/a/Ground083",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://docs.ambientcg.com/license/",
+      "credit": "ambientCG",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "16",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "ambientcg:Ground094B": {
+      "title": "Ground094B",
+      "creators": null,
+      "publisher": "ambientCG",
+      "creator_evidence": "https://ambientcg.com/a/Ground094B",
+      "creator_note": "The asset page does not identify an individual creator.",
+      "source": "https://ambientcg.com/a/Ground094B",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://docs.ambientcg.com/license/",
+      "credit": "ambientCG",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "14",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "ambientcg:Ground100": {
+      "title": "Ground100",
+      "creators": null,
+      "publisher": "ambientCG",
+      "creator_evidence": "https://ambientcg.com/a/Ground100",
+      "creator_note": "The asset page does not identify an individual creator.",
+      "source": "https://ambientcg.com/a/Ground100",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://docs.ambientcg.com/license/",
+      "credit": "ambientCG",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "15",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:aerial_rocks_02": {
+      "title": "Aerial Rocks 02",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/aerial_rocks_02",
+      "creator_evidence": "https://api.polyhaven.com/info/aerial_rocks_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "1",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:bark_brown_02": {
+      "title": "Bark Brown 02",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/bark_brown_02",
+      "creator_evidence": "https://api.polyhaven.com/info/bark_brown_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "18",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out; bark colour is adjusted where configured."
+        }
+      ]
+    },
+    "polyhaven:bark_debris_01": {
+      "title": "Bark Debris 01",
+      "creators": [
+        "Greg Zaal",
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/bark_debris_01",
+      "creator_evidence": "https://api.polyhaven.com/info/bark_debris_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Greg Zaal, Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "litter",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "mossy",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "sand",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:boulder_01": {
+      "title": "Boulder 01",
+      "creators": [
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/boulder_01",
+      "creator_evidence": "https://api.polyhaven.com/info/boulder_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "boulder_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:brown_mud": {
+      "title": "Brown Mud",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/brown_mud",
+      "creator_evidence": "https://api.polyhaven.com/info/brown_mud",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "reeds",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        },
+        {
+          "kind": "ground",
+          "item": "2",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:brown_mud_02": {
+      "title": "Brown Mud 02",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/brown_mud_02",
+      "creator_evidence": "https://api.polyhaven.com/info/brown_mud_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "6",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:brown_mud_leaves_01": {
+      "title": "Brown Mud Leaves 01",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/brown_mud_leaves_01",
+      "creator_evidence": "https://api.polyhaven.com/info/brown_mud_leaves_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "9",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:burned_ground_01": {
+      "title": "Burned Ground 01",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/burned_ground_01",
+      "creator_evidence": "https://api.polyhaven.com/info/burned_ground_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "fire-ground",
+          "item": "1",
+          "modifications": "Resized and large-scale light divided out."
+        }
+      ]
+    },
+    "polyhaven:celandine_01": {
+      "title": "Celandine 01",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/celandine_01",
+      "creator_evidence": "https://api.polyhaven.com/info/celandine_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "grass",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "litter",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "mossy",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "turf",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:coast_sand_01": {
+      "title": "Coast Sand 01",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/coast_sand_01",
+      "creator_evidence": "https://api.polyhaven.com/info/coast_sand_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "sand",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:coast_sand_02": {
+      "title": "Coast Sand 02",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/coast_sand_02",
+      "creator_evidence": "https://api.polyhaven.com/info/coast_sand_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "5",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:damp_beach_sand": {
+      "title": "Damp Beach Sand",
+      "creators": [
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/damp_beach_sand",
+      "creator_evidence": "https://api.polyhaven.com/info/damp_beach_sand",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Dimitrios Savva / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "4",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:dandelion_01": {
+      "title": "Dandelion 01",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/dandelion_01",
+      "creator_evidence": "https://api.polyhaven.com/info/dandelion_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "grass",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "flowers",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:dead_quiver_branch_01": {
+      "title": "Dead Quiver Branch 01",
+      "creators": [
+        "Greg Zaal",
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/dead_quiver_branch_01",
+      "creator_evidence": "https://api.polyhaven.com/info/dead_quiver_branch_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Greg Zaal, Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "dead_quiver_branch_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "scrub",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "cracked",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "sand",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:dead_quiver_branch_02": {
+      "title": "Dead Quiver Branch 02",
+      "creators": [
+        "Greg Zaal",
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/dead_quiver_branch_02",
+      "creator_evidence": "https://api.polyhaven.com/info/dead_quiver_branch_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Greg Zaal, Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "dead_quiver_branch_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:dead_tree_trunk": {
+      "title": "Dead Tree Trunk",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/dead_tree_trunk",
+      "creator_evidence": "https://api.polyhaven.com/info/dead_tree_trunk",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "dead_tree_trunk",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:dead_tree_trunk_02": {
+      "title": "Dead Tree Trunk 02",
+      "creators": [
+        "Jenelle van Heerden",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/dead_tree_trunk_02",
+      "creator_evidence": "https://api.polyhaven.com/info/dead_tree_trunk_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Jenelle van Heerden, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "dead_tree_trunk_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:didelta_spinosa": {
+      "title": "Didelta Spinosa",
+      "creators": [
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/didelta_spinosa",
+      "creator_evidence": "https://api.polyhaven.com/info/didelta_spinosa",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "didelta_spinosa",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:dirt_aerial_02": {
+      "title": "Dirt Aerial 02",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/dirt_aerial_02",
+      "creator_evidence": "https://api.polyhaven.com/info/dirt_aerial_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "clods",
+          "item": "soil",
+          "modifications": "Applied to procedural clod geometry."
+        }
+      ]
+    },
+    "polyhaven:dirt_floor": {
+      "title": "Dirt Floor",
+      "creators": [
+        "eye-candy.xyz"
+      ],
+      "source": "https://polyhaven.com/a/dirt_floor",
+      "creator_evidence": "https://api.polyhaven.com/info/dirt_floor",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "eye-candy.xyz / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "11",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:dry_branches_medium_01": {
+      "title": "Dry Branches Medium 01",
+      "creators": [
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/dry_branches_medium_01",
+      "creator_evidence": "https://api.polyhaven.com/info/dry_branches_medium_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "dry_branches_medium_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "litter",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "mossy",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:dry_ground_01": {
+      "title": "Dry Ground 01",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/dry_ground_01",
+      "creator_evidence": "https://api.polyhaven.com/info/dry_ground_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "straw",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        },
+        {
+          "kind": "carpet-ground",
+          "item": "dry_turf",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:dry_ground_rocks": {
+      "title": "Dry Ground Rocks",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/dry_ground_rocks",
+      "creator_evidence": "https://api.polyhaven.com/info/dry_ground_rocks",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "scrub",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        },
+        {
+          "kind": "carpet-ground",
+          "item": "dry_tussock",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:dry_river_pebbles": {
+      "title": "Dry River Pebbles",
+      "creators": [
+        "Amal Kumar"
+      ],
+      "source": "https://polyhaven.com/a/dry_river_pebbles",
+      "creator_evidence": "https://api.polyhaven.com/info/dry_river_pebbles",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Amal Kumar / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "0",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:fern_02": {
+      "title": "Fern 02",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/fern_02",
+      "creator_evidence": "https://api.polyhaven.com/info/fern_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "litter",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "mossy",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:fir_sapling_medium": {
+      "title": "Fir Sapling Medium",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/fir_sapling_medium",
+      "creator_evidence": "https://api.polyhaven.com/info/fir_sapling_medium",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "fir_sapling_medium",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:fir_tree_01": {
+      "title": "Fir Tree 01",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/fir_tree_01",
+      "creator_evidence": "https://api.polyhaven.com/info/fir_tree_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "fir_tree_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:flower_ursinia": {
+      "title": "Flower Ursinia",
+      "creators": [
+        "Jenelle van Heerden",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/flower_ursinia",
+      "creator_evidence": "https://api.polyhaven.com/info/flower_ursinia",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Jenelle van Heerden, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "flowers",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:forest_ground_04": {
+      "title": "Forest Ground 04",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/forest_ground_04",
+      "creator_evidence": "https://api.polyhaven.com/info/forest_ground_04",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "tussock",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:forest_leaves_02": {
+      "title": "Forest Leaves 02",
+      "creators": [
+        "Rob Tuytel"
+      ],
+      "source": "https://polyhaven.com/a/forest_leaves_02",
+      "creator_evidence": "https://api.polyhaven.com/info/forest_leaves_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "litter",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        },
+        {
+          "kind": "ground",
+          "item": "3",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:forest_leaves_03": {
+      "title": "Forest Leaves 03",
+      "creators": [
+        "Rob Tuytel",
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/forest_leaves_03",
+      "creator_evidence": "https://api.polyhaven.com/info/forest_leaves_03",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Dimitrios Savva / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "10",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:ganges_river_pebbles": {
+      "title": "Ganges River Pebbles",
+      "creators": [
+        "Amal Kumar"
+      ],
+      "source": "https://polyhaven.com/a/ganges_river_pebbles",
+      "creator_evidence": "https://api.polyhaven.com/info/ganges_river_pebbles",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Amal Kumar / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "7",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:grass_medium_01": {
+      "title": "Grass Medium 01",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/grass_medium_01",
+      "creator_evidence": "https://api.polyhaven.com/info/grass_medium_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "grass_medium_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "grass",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "straw",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "scrub",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "cracked",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "sand",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "reeds",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "turf",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "tussock",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "dry_turf",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "dry_tussock",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:grass_medium_02": {
+      "title": "Grass Medium 02",
+      "creators": [
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/grass_medium_02",
+      "creator_evidence": "https://api.polyhaven.com/info/grass_medium_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "grass_medium_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "grass",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "straw",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "mossy",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "sand",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "reeds",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "turf",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "tussock",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "dry_turf",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "dry_tussock",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:island_tree_01": {
+      "title": "Island Tree 01",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/island_tree_01",
+      "creator_evidence": "https://api.polyhaven.com/info/island_tree_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "island_tree_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:island_tree_02": {
+      "title": "Island Tree 02",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/island_tree_02",
+      "creator_evidence": "https://api.polyhaven.com/info/island_tree_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "island_tree_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:jacaranda_tree": {
+      "title": "Jacaranda Tree",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/jacaranda_tree",
+      "creator_evidence": "https://api.polyhaven.com/info/jacaranda_tree",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "jacaranda_tree",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:leafy_grass": {
+      "title": "Leafy Grass",
+      "creators": [
+        "Charlotte Baglioni"
+      ],
+      "source": "https://polyhaven.com/a/leafy_grass",
+      "creator_evidence": "https://api.polyhaven.com/info/leafy_grass",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Charlotte Baglioni / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "grass",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        },
+        {
+          "kind": "carpet-ground",
+          "item": "turf",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:leaves_forest_ground": {
+      "title": "Leaves Forest Ground",
+      "creators": [
+        "Dario Barresi",
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/leaves_forest_ground",
+      "creator_evidence": "https://api.polyhaven.com/info/leaves_forest_ground",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Dario Barresi, Dimitrios Savva / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "mossy",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:low_tide_rocks": {
+      "title": "Low Tide Rocks",
+      "creators": [
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/low_tide_rocks",
+      "creator_evidence": "https://api.polyhaven.com/info/low_tide_rocks",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Dimitrios Savva / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "17",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out; bark colour is adjusted where configured."
+        }
+      ]
+    },
+    "polyhaven:mud_cracked_dry_03": {
+      "title": "Mud Cracked Dry 03",
+      "creators": [
+        "Dario Barresi",
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/mud_cracked_dry_03",
+      "creator_evidence": "https://api.polyhaven.com/info/mud_cracked_dry_03",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Dario Barresi, Dimitrios Savva / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-ground",
+          "item": "cracked",
+          "modifications": "Resized or tinted and rendered as the ground of a repeating cover tile; settings are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:mud_cracked_dry_riverbed_002": {
+      "title": "Mud Cracked Dry Riverbed 002",
+      "creators": [
+        "Dario Barresi",
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/mud_cracked_dry_riverbed_002",
+      "creator_evidence": "https://api.polyhaven.com/info/mud_cracked_dry_riverbed_002",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Dario Barresi, Dimitrios Savva / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "12",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:mud_forest": {
+      "title": "Mud Forest",
+      "creators": [
+        "eye-candy.xyz"
+      ],
+      "source": "https://polyhaven.com/a/mud_forest",
+      "creator_evidence": "https://api.polyhaven.com/info/mud_forest",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "eye-candy.xyz / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "13",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:namaqualand_boulder_02": {
+      "title": "Namaqualand Boulder 02",
+      "creators": [
+        "Greg Zaal",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/namaqualand_boulder_02",
+      "creator_evidence": "https://api.polyhaven.com/info/namaqualand_boulder_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Greg Zaal, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "namaqualand_boulder_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:namaqualand_boulder_03": {
+      "title": "Namaqualand Boulder 03",
+      "creators": [
+        "Jenelle van Heerden",
+        "Dario Barresi"
+      ],
+      "source": "https://polyhaven.com/a/namaqualand_boulder_03",
+      "creator_evidence": "https://api.polyhaven.com/info/namaqualand_boulder_03",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Jenelle van Heerden, Dario Barresi / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "namaqualand_boulder_03",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:namaqualand_boulder_04": {
+      "title": "Namaqualand Boulder 04",
+      "creators": [
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/namaqualand_boulder_04",
+      "creator_evidence": "https://api.polyhaven.com/info/namaqualand_boulder_04",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "namaqualand_boulder_04",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:namaqualand_boulder_05": {
+      "title": "Namaqualand Boulder 05",
+      "creators": [
+        "Jenelle van Heerden",
+        "Dario Barresi"
+      ],
+      "source": "https://polyhaven.com/a/namaqualand_boulder_05",
+      "creator_evidence": "https://api.polyhaven.com/info/namaqualand_boulder_05",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Jenelle van Heerden, Dario Barresi / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "namaqualand_boulder_05",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:namaqualand_boulder_06": {
+      "title": "Namaqualand Boulder 06",
+      "creators": [
+        "Greg Zaal",
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/namaqualand_boulder_06",
+      "creator_evidence": "https://api.polyhaven.com/info/namaqualand_boulder_06",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Greg Zaal, Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "namaqualand_boulder_06",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:namaqualand_stones_01": {
+      "title": "Namaqualand Stones 01",
+      "creators": [
+        "Greg Zaal",
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/namaqualand_stones_01",
+      "creator_evidence": "https://api.polyhaven.com/info/namaqualand_stones_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Greg Zaal, Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "straw",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "scrub",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "cracked",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "sand",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "tussock",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "dry_tussock",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:othonna_cerarioides": {
+      "title": "Othonna Cerarioides",
+      "creators": [
+        "James Ray Cock",
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/othonna_cerarioides",
+      "creator_evidence": "https://api.polyhaven.com/info/othonna_cerarioides",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "James Ray Cock, Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "othonna_cerarioides",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:periwinkle_plant": {
+      "title": "Periwinkle Plant",
+      "creators": [
+        "Amal Kumar"
+      ],
+      "source": "https://polyhaven.com/a/periwinkle_plant",
+      "creator_evidence": "https://api.polyhaven.com/info/periwinkle_plant",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Amal Kumar / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "litter",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "mossy",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:pine_sapling_medium": {
+      "title": "Pine Sapling Medium",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/pine_sapling_medium",
+      "creator_evidence": "https://api.polyhaven.com/info/pine_sapling_medium",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "pine_sapling_medium",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:pine_sapling_small": {
+      "title": "Pine Sapling Small",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/pine_sapling_small",
+      "creator_evidence": "https://api.polyhaven.com/info/pine_sapling_small",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "pine_sapling_small",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:pine_tree_01": {
+      "title": "Pine Tree 01",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/pine_tree_01",
+      "creator_evidence": "https://api.polyhaven.com/info/pine_tree_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "pine_tree_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:quiver_tree_01": {
+      "title": "Quiver Tree 01",
+      "creators": [
+        "James Ray Cock",
+        "Dario Barresi",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/quiver_tree_01",
+      "creator_evidence": "https://api.polyhaven.com/info/quiver_tree_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "James Ray Cock, Dario Barresi, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "quiver_tree_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:river_small_rocks": {
+      "title": "River Small Rocks",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/river_small_rocks",
+      "creator_evidence": "https://api.polyhaven.com/info/river_small_rocks",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "ground",
+          "item": "8",
+          "modifications": "Reduced to 512 pixels and large-scale light divided out for a repeating ground layer."
+        }
+      ]
+    },
+    "polyhaven:rock_09": {
+      "title": "Rock 09",
+      "creators": [
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/rock_09",
+      "creator_evidence": "https://api.polyhaven.com/info/rock_09",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "rock_09",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:rock_moss_set_01": {
+      "title": "Rock Moss Set 01",
+      "creators": [
+        "Kless Gyzen"
+      ],
+      "source": "https://polyhaven.com/a/rock_moss_set_01",
+      "creator_evidence": "https://api.polyhaven.com/info/rock_moss_set_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Kless Gyzen / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "rock_moss_set_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:rock_moss_set_02": {
+      "title": "Rock Moss Set 02",
+      "creators": [
+        "Kless Gyzen"
+      ],
+      "source": "https://polyhaven.com/a/rock_moss_set_02",
+      "creator_evidence": "https://api.polyhaven.com/info/rock_moss_set_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Kless Gyzen / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "rock_moss_set_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:searsia_lucida": {
+      "title": "Searsia Lucida",
+      "creators": [
+        "James Ray Cock",
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/searsia_lucida",
+      "creator_evidence": "https://api.polyhaven.com/info/searsia_lucida",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "James Ray Cock, Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "searsia_lucida",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:shrub_02": {
+      "title": "Shrub 02",
+      "creators": [
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/shrub_02",
+      "creator_evidence": "https://api.polyhaven.com/info/shrub_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "shrub_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:sparse_grass": {
+      "title": "Sparse Grass",
+      "creators": [
+        "Amal Kumar"
+      ],
+      "source": "https://polyhaven.com/a/sparse_grass",
+      "creator_evidence": "https://api.polyhaven.com/info/sparse_grass",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Amal Kumar / Poly Haven",
+      "uses": [
+        {
+          "kind": "clods",
+          "item": "turf",
+          "modifications": "Applied to procedural clod geometry."
+        }
+      ]
+    },
+    "polyhaven:stone_01": {
+      "title": "Stone 01",
+      "creators": [
+        "Dario Barresi",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/stone_01",
+      "creator_evidence": "https://api.polyhaven.com/info/stone_01",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Dario Barresi, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "litter",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "scrub",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "sand",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:weed_plant_02": {
+      "title": "Weed Plant 02",
+      "creators": [
+        "Rob Tuytel",
+        "Rico Cilliers"
+      ],
+      "source": "https://polyhaven.com/a/weed_plant_02",
+      "creator_evidence": "https://api.polyhaven.com/info/weed_plant_02",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Rob Tuytel, Rico Cilliers / Poly Haven",
+      "uses": [
+        {
+          "kind": "carpet-model",
+          "item": "grass",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "scrub",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "sand",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "turf",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        },
+        {
+          "kind": "carpet-model",
+          "item": "tussock",
+          "modifications": "Scattered, rendered and shaded into a repeating ground-cover tile; configured size, parts and tint are in carpets.json."
+        }
+      ]
+    },
+    "polyhaven:wild_rooibos_bush": {
+      "title": "Wild Rooibos Bush",
+      "creators": [
+        "James Ray Cock",
+        "Jenelle van Heerden"
+      ],
+      "source": "https://polyhaven.com/a/wild_rooibos_bush",
+      "creator_evidence": "https://api.polyhaven.com/info/wild_rooibos_bush",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "James Ray Cock, Jenelle van Heerden / Poly Haven",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "wild_rooibos_bush",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "polyhaven:wood_chip_path": {
+      "title": "Wood Chip Path",
+      "creators": [
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/wood_chip_path",
+      "creator_evidence": "https://api.polyhaven.com/info/wood_chip_path",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://polyhaven.com/license",
+      "credit": "Dimitrios Savva / Poly Haven",
+      "uses": [
+        {
+          "kind": "surge-ground",
+          "item": "2",
+          "modifications": "Resized, large-scale light divided out and mean light adjusted."
+        }
+      ]
+    },
+    "project:brush.mjs": {
+      "title": "Project-authored brush.mjs",
+      "creators": null,
+      "source": "web/textures/bake/brush.mjs",
+      "creator_evidence": "web/textures/bake/brush.mjs",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "split_rosette",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "shade_fronds",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "broom_scrub",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "thorn_scrub",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "dry_tussock",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "seed_grass",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "low_mat",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "silver_heath",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:canopy.mjs": {
+      "title": "Project-authored canopy.mjs",
+      "creators": null,
+      "source": "web/textures/bake/canopy.mjs",
+      "creator_evidence": "web/textures/bake/canopy.mjs",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "ragged_fir",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "flag_pine",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "elder_pine",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "basin_giant",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "vine_crown",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:clods_render.js": {
+      "title": "Project-authored clods_render.js",
+      "creators": null,
+      "source": "web/textures/bake/clods_render.js",
+      "creator_evidence": "web/textures/bake/clods_render.js",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "clods",
+          "item": "shape",
+          "modifications": "Procedural clod geometry and blades rendered with separately credited textures."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:coconut.mjs": {
+      "title": "Project-authored coconut.mjs",
+      "creators": null,
+      "source": "web/textures/bake/coconut.mjs",
+      "creator_evidence": "web/textures/bake/coconut.mjs",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "coconut_03",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "coconut_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "coconut_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:needles.py": {
+      "title": "Needle and moss ground cover",
+      "creators": null,
+      "source": "web/textures/bake/needles.py",
+      "creator_evidence": "web/textures/bake/needles.py",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "carpet-procedural",
+          "item": "needles",
+          "modifications": "Procedural repeating ground-cover tile without source photographs."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:outcrop.mjs": {
+      "title": "Project-authored outcrop.mjs",
+      "creators": null,
+      "source": "web/textures/bake/outcrop.mjs",
+      "creator_evidence": "web/textures/bake/outcrop.mjs",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "jointed_slab",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "angular_talus",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "split_block",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "tidal_ledge",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "scoured_stack",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "river_shingle",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "round_cobbles",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:poplar.mjs": {
+      "title": "Project-authored poplar.mjs",
+      "creators": null,
+      "source": "web/textures/bake/poplar.mjs",
+      "creator_evidence": "web/textures/bake/poplar.mjs",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "spire_poplar",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:timber.mjs": {
+      "title": "Project-authored timber.mjs",
+      "creators": null,
+      "source": "web/textures/bake/timber.mjs",
+      "creator_evidence": "web/textures/bake/timber.mjs",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "new_spruce",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "torn_sapling",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "uprooted_stem",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "tide_branch",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "sprite",
+          "item": "salt_roots",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        },
+        {
+          "kind": "snag",
+          "item": "split_spire",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see snags.json."
+        },
+        {
+          "kind": "snag",
+          "item": "fork_snag",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see snags.json."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "project:twigs.mjs": {
+      "title": "Procedural wood geometry",
+      "creators": null,
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata.",
+      "source": "web/textures/bake/twigs.mjs",
+      "creator_evidence": "web/textures/bake/twigs.mjs",
+      "license": null,
+      "license_url": null,
+      "license_evidence": null,
+      "credit": "Project-authored; existing rights retained.",
+      "uses": [
+        {
+          "kind": "procedural-input",
+          "item": "brush.mjs",
+          "modifications": "Shared procedural wood geometry used by this module."
+        },
+        {
+          "kind": "procedural-input",
+          "item": "canopy.mjs",
+          "modifications": "Shared procedural wood geometry used by this module."
+        },
+        {
+          "kind": "procedural-input",
+          "item": "poplar.mjs",
+          "modifications": "Shared procedural wood geometry used by this module."
+        },
+        {
+          "kind": "procedural-input",
+          "item": "timber.mjs",
+          "modifications": "Shared procedural wood geometry used by this module."
+        }
+      ]
+    },
+    "project:water.py": {
+      "title": "Procedural wave spectrum",
+      "creators": null,
+      "source": "web/textures/bake/water.py",
+      "creator_evidence": "web/textures/bake/water.py",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "web/textures/SOURCES.md",
+      "credit": "Project-authored; CC0-1.0.",
+      "uses": [
+        {
+          "kind": "water",
+          "item": "water:0",
+          "modifications": "Generated wave slopes and caustic intensity from a wave spectrum."
+        }
+      ],
+      "publisher": "Emergent World project",
+      "creator_note": "Project-authored work. Individual contributors are not identified in the source metadata."
+    },
+    "sketchfab:004401bcd30e42d2a6c65788d4818ada": {
+      "title": "Gt 016 Birch 06",
+      "creators": [
+        "𝖟𝖙𝖗𝖟𝖙𝖗"
+      ],
+      "creator_url": "https://sketchfab.com/ztrztr3",
+      "source": "https://sketchfab.com/3d-models/gt-016-birch-06-004401bcd30e42d2a6c65788d4818ada",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/004401bcd30e42d2a6c65788d4818ada",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/004401bcd30e42d2a6c65788d4818ada",
+      "credit": "𝖟𝖙𝖗𝖟𝖙𝖗 / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "birch_grove_6",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:00cf5598ba274050b784b8a4beb00f03": {
+      "title": "Рогоз (Cattail)",
+      "creators": [
+        "Hakujin"
+      ],
+      "creator_url": "https://sketchfab.com/hakujin",
+      "source": "https://sketchfab.com/3d-models/cattail-00cf5598ba274050b784b8a4beb00f03",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/00cf5598ba274050b784b8a4beb00f03",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/00cf5598ba274050b784b8a4beb00f03",
+      "credit": "Hakujin / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "cattail",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:027019be54544182a7d4b15fb04e9819": {
+      "title": "Realistic HD Golden barrel cactus (16/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-golden-barrel-cactus-1630-027019be54544182a7d4b15fb04e9819",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/027019be54544182a7d4b15fb04e9819",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/027019be54544182a7d4b15fb04e9819",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "golden_barrel_cactus_16",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:04165be20ed94ae1b28c5793fe5180de": {
+      "title": "Realistic HD Rosemary willow (81/99)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-rosemary-willow-8199-04165be20ed94ae1b28c5793fe5180de",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/04165be20ed94ae1b28c5793fe5180de",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/04165be20ed94ae1b28c5793fe5180de",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "rosemary_willow_81",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:06474083fabe4e0f88e40848ea7aa8f9": {
+      "title": "Realistic HD Northern red oak (5/138)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-northern-red-oak-5138-06474083fabe4e0f88e40848ea7aa8f9",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/06474083fabe4e0f88e40848ea7aa8f9",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/06474083fabe4e0f88e40848ea7aa8f9",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "northern_red_oak_5",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:06576dfa424443108ab4c8b1cf48f8e2": {
+      "title": "Realistic HD Beaked yucca (12/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-beaked-yucca-1230-06576dfa424443108ab4c8b1cf48f8e2",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/06576dfa424443108ab4c8b1cf48f8e2",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/06576dfa424443108ab4c8b1cf48f8e2",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "beaked_yucca_12",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:093ea16cae024efa828b00b472061864": {
+      "title": "Realistic HD Mediterranean fan palm (1/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-mediterranean-fan-palm-130-093ea16cae024efa828b00b472061864",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/093ea16cae024efa828b00b472061864",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/093ea16cae024efa828b00b472061864",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "mediterranean_fan_palm_1",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:0a6ec5aac8164dc1969a8253df782fe3": {
+      "title": "birch tree",
+      "creators": [
+        "Oguzok"
+      ],
+      "creator_url": "https://sketchfab.com/Oguzokk",
+      "source": "https://sketchfab.com/3d-models/birch-tree-0a6ec5aac8164dc1969a8253df782fe3",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/0a6ec5aac8164dc1969a8253df782fe3",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/0a6ec5aac8164dc1969a8253df782fe3",
+      "credit": "Oguzok / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "birch_oguzokk",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:0f38b4d5eb934fa49829a841c68ee7a5": {
+      "title": "Realistic HD Dwarf red horse chestnut (17/20)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-dwarf-red-horse-chestnut-1720-0f38b4d5eb934fa49829a841c68ee7a5",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/0f38b4d5eb934fa49829a841c68ee7a5",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/0f38b4d5eb934fa49829a841c68ee7a5",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "dwarf_red_horse_chestnut_17",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:124202937a8c45e091f3af365446a087": {
+      "title": "Realistic HD Saguaro cactus (27/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-saguaro-cactus-2730-124202937a8c45e091f3af365446a087",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/124202937a8c45e091f3af365446a087",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/124202937a8c45e091f3af365446a087",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "saguaro_cactus_27",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:1290bc3b4b104996874a1667765778a1": {
+      "title": "Acacia",
+      "creators": [
+        "Aziz.Sisi.Akafomo"
+      ],
+      "creator_url": "https://sketchfab.com/Aziz.Sisi.Akafomo",
+      "source": "https://sketchfab.com/3d-models/acacia-1290bc3b4b104996874a1667765778a1",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/1290bc3b4b104996874a1667765778a1",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/1290bc3b4b104996874a1667765778a1",
+      "credit": "Aziz.Sisi.Akafomo / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "flat_top_acacia",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:1884f92a179a408ca472e6a2f6469497": {
+      "title": "Realistic HD Lombardy poplar (55/75)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-5575-1884f92a179a408ca472e6a2f6469497",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/1884f92a179a408ca472e6a2f6469497",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/1884f92a179a408ca472e6a2f6469497",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "lombardy_poplar_55",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:1a0da8faf2c54e65a1d8eb39151b914e": {
+      "title": "Realistic HD Beaked yucca (22/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-beaked-yucca-2230-1a0da8faf2c54e65a1d8eb39151b914e",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/1a0da8faf2c54e65a1d8eb39151b914e",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/1a0da8faf2c54e65a1d8eb39151b914e",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "beaked_yucca_22",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:1dc8bcac00e2433eb645e6c837a8d5b7": {
+      "title": "Burned Tree Photogrammetry",
+      "creators": [
+        "gino.demurtas"
+      ],
+      "creator_url": "https://sketchfab.com/gino.demurtas",
+      "source": "https://sketchfab.com/3d-models/burned-tree-photogrammetry-1dc8bcac00e2433eb645e6c837a8d5b7",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/1dc8bcac00e2433eb645e6c837a8d5b7",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/1dc8bcac00e2433eb645e6c837a8d5b7",
+      "credit": "gino.demurtas / Sketchfab",
+      "uses": [
+        {
+          "kind": "snag",
+          "item": "burned_tree_photogrammetry",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see snags.json."
+        }
+      ]
+    },
+    "sketchfab:1ff5da588f5e4f1c8ba545d3d50ba034": {
+      "title": "Realistic HD Candelabra tree (2/40)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-candelabra-tree-240-1ff5da588f5e4f1c8ba545d3d50ba034",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/1ff5da588f5e4f1c8ba545d3d50ba034",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/1ff5da588f5e4f1c8ba545d3d50ba034",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "candelabra_tree_2",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:225cd2dfbf7d4163bc3a062a0c0623aa": {
+      "title": "Realistic HD Mountain hemlock (21/43)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-mountain-hemlock-2143-225cd2dfbf7d4163bc3a062a0c0623aa",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/225cd2dfbf7d4163bc3a062a0c0623aa",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/225cd2dfbf7d4163bc3a062a0c0623aa",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "mountain_hemlock_21",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:2a0dbcdf8f5d48f5ad79987c7a8170ce": {
+      "title": "Chinese Banyan (Ficus Microcarpa)",
+      "creators": [
+        "Valery.Li"
+      ],
+      "creator_url": "https://sketchfab.com/Valery.Li",
+      "source": "https://sketchfab.com/3d-models/chinese-banyan-ficus-microcarpa-2a0dbcdf8f5d48f5ad79987c7a8170ce",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/2a0dbcdf8f5d48f5ad79987c7a8170ce",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/2a0dbcdf8f5d48f5ad79987c7a8170ce",
+      "credit": "Valery.Li / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "chinese_banyan",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json. Materials are converted from specular-glossiness to metal-roughness with sg2mr.py."
+        }
+      ]
+    },
+    "sketchfab:2e641d5c51d84a558a6b3a995786fdc2": {
+      "title": "Realistic HD Cabbage tree (47/50)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-cabbage-tree-4750-2e641d5c51d84a558a6b3a995786fdc2",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/2e641d5c51d84a558a6b3a995786fdc2",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/2e641d5c51d84a558a6b3a995786fdc2",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "cabbage_tree_47",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:2e6b64be3c6a466eb6b86591d9ef2ebc": {
+      "title": "Realistic HD Common fig tree (30/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-common-fig-tree-3030-2e6b64be3c6a466eb6b86591d9ef2ebc",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/2e6b64be3c6a466eb6b86591d9ef2ebc",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/2e6b64be3c6a466eb6b86591d9ef2ebc",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "common_fig_tree_30",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:2f34e3f54bef40eb8d94ca6507c2f822": {
+      "title": "Realistic HD Date palm (16/78)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-date-palm-1678-2f34e3f54bef40eb8d94ca6507c2f822",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/2f34e3f54bef40eb8d94ca6507c2f822",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/2f34e3f54bef40eb8d94ca6507c2f822",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "date_palm_16",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:32e73f7c100e44768370b12bff737d34": {
+      "title": "Realistic HD Black spruce (10/38)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-black-spruce-1038-32e73f7c100e44768370b12bff737d34",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/32e73f7c100e44768370b12bff737d34",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/32e73f7c100e44768370b12bff737d34",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "black_spruce_10",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:3b55666b3b8e41a3a72d94a1d5a76072": {
+      "title": "Rocks - Pack 5",
+      "creators": [
+        "Loïc Norgeot"
+      ],
+      "creator_url": "https://sketchfab.com/norgeotloic",
+      "source": "https://sketchfab.com/3d-models/rocks-pack-5-3b55666b3b8e41a3a72d94a1d5a76072",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/3b55666b3b8e41a3a72d94a1d5a76072",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/3b55666b3b8e41a3a72d94a1d5a76072",
+      "credit": "Loïc Norgeot / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "rocks_pack_5",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:3d22d3ed01ad4f589b3bfcbcae294407": {
+      "title": "Realistic HD Cabbage tree (18/50)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-cabbage-tree-1850-3d22d3ed01ad4f589b3bfcbcae294407",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/3d22d3ed01ad4f589b3bfcbcae294407",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/3d22d3ed01ad4f589b3bfcbcae294407",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "cabbage_tree_18",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:45ade9904ac746669a2ad5edad6b3bc9": {
+      "title": "Realistic HD Lombardy poplar (46/75)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-4675-45ade9904ac746669a2ad5edad6b3bc9",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/45ade9904ac746669a2ad5edad6b3bc9",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/45ade9904ac746669a2ad5edad6b3bc9",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "lombardy_poplar_46",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:475bdeaeff984bc8a161ea81a1a33fe8": {
+      "title": "Realistic HD California fan palm (11/25)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-california-fan-palm-1125-475bdeaeff984bc8a161ea81a1a33fe8",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/475bdeaeff984bc8a161ea81a1a33fe8",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/475bdeaeff984bc8a161ea81a1a33fe8",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "california_fan_palm_11",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:4c979638fb514601ba1207814d1e54c8": {
+      "title": "Realistic HD Spineless yucca (28/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-spineless-yucca-2830-4c979638fb514601ba1207814d1e54c8",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/4c979638fb514601ba1207814d1e54c8",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/4c979638fb514601ba1207814d1e54c8",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "spineless_yucca_28",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:4e7b4ac7b9e04b5fb2370abe683e8223": {
+      "title": "Realistic HD Canary Island date palm (26/40)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-canary-island-date-palm-2640-4e7b4ac7b9e04b5fb2370abe683e8223",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/4e7b4ac7b9e04b5fb2370abe683e8223",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/4e7b4ac7b9e04b5fb2370abe683e8223",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "canary_island_date_palm_26",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:52c8a8dc801c4c3492992e0a3f32efc1": {
+      "title": "Realistic HD Date palm (28/78)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-date-palm-2878-52c8a8dc801c4c3492992e0a3f32efc1",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/52c8a8dc801c4c3492992e0a3f32efc1",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/52c8a8dc801c4c3492992e0a3f32efc1",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "date_palm_28",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:5492bd27db734608bb41409efeba238c": {
+      "title": "Realistic HD California fan palm (22/25)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-california-fan-palm-2225-5492bd27db734608bb41409efeba238c",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/5492bd27db734608bb41409efeba238c",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/5492bd27db734608bb41409efeba238c",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "california_fan_palm_22",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:5591dc5028ef466db828a962d4780a87": {
+      "title": "Realistic HD Mexican fan palm (3/10)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-mexican-fan-palm-310-5591dc5028ef466db828a962d4780a87",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/5591dc5028ef466db828a962d4780a87",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/5591dc5028ef466db828a962d4780a87",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "mexican_fan_palm_3",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:562a96bc020e49c68f1f001dbe585cab": {
+      "title": "Realistic HD Black poplar (50/105)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-black-poplar-50105-562a96bc020e49c68f1f001dbe585cab",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/562a96bc020e49c68f1f001dbe585cab",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/562a96bc020e49c68f1f001dbe585cab",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "black_poplar_50",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:57070f9908c3436fa7af78ee041bd9eb": {
+      "title": "Gt 016 Birch 01",
+      "creators": [
+        "𝖟𝖙𝖗𝖟𝖙𝖗"
+      ],
+      "creator_url": "https://sketchfab.com/ztrztr3",
+      "source": "https://sketchfab.com/3d-models/gt-016-birch-01-57070f9908c3436fa7af78ee041bd9eb",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/57070f9908c3436fa7af78ee041bd9eb",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/57070f9908c3436fa7af78ee041bd9eb",
+      "credit": "𝖟𝖙𝖗𝖟𝖙𝖗 / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "birch_grove_1",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:5737d74736ab440cb5b87f1c23ff96ff": {
+      "title": "CC0 ゴウソ Maximowicz's Sedge, Carex maximowiczii",
+      "creators": [
+        "ffish.asia / floraZia.com"
+      ],
+      "creator_url": "https://sketchfab.com/ffishAsia-and-floraZia",
+      "source": "https://sketchfab.com/3d-models/cc0-maximowiczs-sedge-carex-maximowiczii-5737d74736ab440cb5b87f1c23ff96ff",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/5737d74736ab440cb5b87f1c23ff96ff",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/5737d74736ab440cb5b87f1c23ff96ff",
+      "credit": "ffish.asia / floraZia.com / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "carex_maximowiczii",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:578463dffe1e45cbb99c529886ca17c7": {
+      "title": "Realistic HD Red horse chestnut (24/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-red-horse-chestnut-2430-578463dffe1e45cbb99c529886ca17c7",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/578463dffe1e45cbb99c529886ca17c7",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/578463dffe1e45cbb99c529886ca17c7",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "red_horse_chestnut_24",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:5ced84f2ddce4902b75e379febddba05": {
+      "title": "Realistic HD California fan palm (21/25)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-california-fan-palm-2125-5ced84f2ddce4902b75e379febddba05",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/5ced84f2ddce4902b75e379febddba05",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/5ced84f2ddce4902b75e379febddba05",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "california_fan_palm_21",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:6195afc03d5f4c539273aa24873ef808": {
+      "title": "Rock Scan - 11",
+      "creators": [
+        "Loïc Norgeot"
+      ],
+      "creator_url": "https://sketchfab.com/norgeotloic",
+      "source": "https://sketchfab.com/3d-models/rock-scan-11-6195afc03d5f4c539273aa24873ef808",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/6195afc03d5f4c539273aa24873ef808",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/6195afc03d5f4c539273aa24873ef808",
+      "credit": "Loïc Norgeot / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "rock_scan_11",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:622ffb9dc2904166a1b6f58de6cee854": {
+      "title": "Realistic HD Canary Island date palm (31/40)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-canary-island-date-palm-3140-622ffb9dc2904166a1b6f58de6cee854",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/622ffb9dc2904166a1b6f58de6cee854",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/622ffb9dc2904166a1b6f58de6cee854",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "canary_island_date_palm_31",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:652321a0e80c4bb3a36dbe6c9542e3cb": {
+      "title": "Realistic HD Norway spruce (17/43)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-1743-652321a0e80c4bb3a36dbe6c9542e3cb",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/652321a0e80c4bb3a36dbe6c9542e3cb",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/652321a0e80c4bb3a36dbe6c9542e3cb",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "norway_spruce_17",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:70e6fc24f73146a0866a87fccd168076": {
+      "title": "Realistic HD Engelmann spruce (3/43)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-engelmann-spruce-343-70e6fc24f73146a0866a87fccd168076",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/70e6fc24f73146a0866a87fccd168076",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/70e6fc24f73146a0866a87fccd168076",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "engelmann_spruce_3",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:7198687a6a9645e38e33108cbb4c71dc": {
+      "title": "Realistic HD Joshua tree (19/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-joshua-tree-1930-7198687a6a9645e38e33108cbb4c71dc",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/7198687a6a9645e38e33108cbb4c71dc",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/7198687a6a9645e38e33108cbb4c71dc",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "joshua_tree_19",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:79f4b32c824c45be8e3f668d18062cdf": {
+      "title": "CC0 カサスゲ Kasa-sge Sedge, Carex dispalata",
+      "creators": [
+        "ffish.asia / floraZia.com"
+      ],
+      "creator_url": "https://sketchfab.com/ffishAsia-and-floraZia",
+      "source": "https://sketchfab.com/3d-models/cc0-kasa-sge-sedge-carex-dispalata-79f4b32c824c45be8e3f668d18062cdf",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/79f4b32c824c45be8e3f668d18062cdf",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/79f4b32c824c45be8e3f668d18062cdf",
+      "credit": "ffish.asia / floraZia.com / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "carex_dispalata",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:7a37d2dafc88414a8cb22eca27b1414c": {
+      "title": "Cattail Clusters",
+      "creators": [
+        "kirbinator505_"
+      ],
+      "creator_url": "https://sketchfab.com/kirbinator505_",
+      "source": "https://sketchfab.com/3d-models/cattail-clusters-7a37d2dafc88414a8cb22eca27b1414c",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/7a37d2dafc88414a8cb22eca27b1414c",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/7a37d2dafc88414a8cb22eca27b1414c",
+      "credit": "kirbinator505_ / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "cattail_clusters",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:7eac1bcdfe984bf8ba3fcd2430854a67": {
+      "title": "Realistic HD Canary Island date palm (21/40)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-canary-island-date-palm-2140-7eac1bcdfe984bf8ba3fcd2430854a67",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/7eac1bcdfe984bf8ba3fcd2430854a67",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/7eac1bcdfe984bf8ba3fcd2430854a67",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "canary_island_date_palm_21",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:82f510d9e012414d9aa980bf944efc93": {
+      "title": "Burned tree trunk - Lassen Volcano Park",
+      "creators": [
+        "David Antalek"
+      ],
+      "creator_url": "https://sketchfab.com/David.Antalek",
+      "source": "https://sketchfab.com/3d-models/burned-tree-trunk-lassen-volcano-park-82f510d9e012414d9aa980bf944efc93",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/82f510d9e012414d9aa980bf944efc93",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/82f510d9e012414d9aa980bf944efc93",
+      "credit": "David Antalek / Sketchfab",
+      "uses": [
+        {
+          "kind": "snag",
+          "item": "burned_trunk_lassen",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see snags.json."
+        }
+      ]
+    },
+    "sketchfab:8d88fe258469404d993f836b4220a3e8": {
+      "title": "Realistic HD Japanese sago palm (25/40)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-japanese-sago-palm-2540-8d88fe258469404d993f836b4220a3e8",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/8d88fe258469404d993f836b4220a3e8",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/8d88fe258469404d993f836b4220a3e8",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "japanese_sago_palm_25",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:9142b8f06e384f1c9554c9b10da79d2a": {
+      "title": "Ceiba Pentandra Tree",
+      "creators": [
+        "Valery.Li"
+      ],
+      "creator_url": "https://sketchfab.com/Valery.Li",
+      "source": "https://sketchfab.com/3d-models/ceiba-pentandra-tree-9142b8f06e384f1c9554c9b10da79d2a",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/9142b8f06e384f1c9554c9b10da79d2a",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/9142b8f06e384f1c9554c9b10da79d2a",
+      "credit": "Valery.Li / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "kapok_tree",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json. Materials are converted from specular-glossiness to metal-roughness with sg2mr.py."
+        }
+      ]
+    },
+    "sketchfab:9391e9fda97f4efa98e075442291a17b": {
+      "title": "Realistic HD Norway spruce (18/43)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-1843-9391e9fda97f4efa98e075442291a17b",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/9391e9fda97f4efa98e075442291a17b",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/9391e9fda97f4efa98e075442291a17b",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "norway_spruce_18",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:9a7f3416eacd47c3b731bf171c4ae5db": {
+      "title": "Realistic HD Lombardy poplar (1/75)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-175-9a7f3416eacd47c3b731bf171c4ae5db",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/9a7f3416eacd47c3b731bf171c4ae5db",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/9a7f3416eacd47c3b731bf171c4ae5db",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "lombardy_poplar_1",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:9b77f3c62f764602a76efae67704eb71": {
+      "title": "Realistic HD Mountain hemlock (23/43)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-mountain-hemlock-2343-9b77f3c62f764602a76efae67704eb71",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/9b77f3c62f764602a76efae67704eb71",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/9b77f3c62f764602a76efae67704eb71",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "mountain_hemlock_23",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:9b84401d0bc741a79f509ef6dfb0a143": {
+      "title": "Realistic HD Lombardy poplar (51/75)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-5175-9b84401d0bc741a79f509ef6dfb0a143",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/9b84401d0bc741a79f509ef6dfb0a143",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/9b84401d0bc741a79f509ef6dfb0a143",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "lombardy_poplar_51",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:9da5a089892d480fa3d2add186ce4f03": {
+      "title": "Realistic HD Male fern (20/50)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-male-fern-2050-9da5a089892d480fa3d2add186ce4f03",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/9da5a089892d480fa3d2add186ce4f03",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/9da5a089892d480fa3d2add186ce4f03",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "male_fern_20",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:a732c7e7de0d43b8bf498b53fc163831": {
+      "title": "Lily Pads",
+      "creators": [
+        "kirbinator505_"
+      ],
+      "creator_url": "https://sketchfab.com/kirbinator505_",
+      "source": "https://sketchfab.com/3d-models/lily-pads-a732c7e7de0d43b8bf498b53fc163831",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/a732c7e7de0d43b8bf498b53fc163831",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/a732c7e7de0d43b8bf498b53fc163831",
+      "credit": "kirbinator505_ / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "lily_pads",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:a927d7f2dd6a41fa855e93dcfd6fdb96": {
+      "title": "Realistic HD Black poplar (25/105)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-black-poplar-25105-a927d7f2dd6a41fa855e93dcfd6fdb96",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/a927d7f2dd6a41fa855e93dcfd6fdb96",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/a927d7f2dd6a41fa855e93dcfd6fdb96",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "black_poplar_25",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:a9d79680963d44c3acf025e172c5bbec": {
+      "title": "Realistic HD Black spruce (16/38)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-black-spruce-1638-a9d79680963d44c3acf025e172c5bbec",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/a9d79680963d44c3acf025e172c5bbec",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/a9d79680963d44c3acf025e172c5bbec",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "black_spruce_16",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:b2e6f889630e4ab593376a151836a3e1": {
+      "title": "Bamboo",
+      "creators": [
+        "arthur"
+      ],
+      "creator_url": "https://sketchfab.com/Arthur_mf",
+      "source": "https://sketchfab.com/3d-models/bamboo-b2e6f889630e4ab593376a151836a3e1",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/b2e6f889630e4ab593376a151836a3e1",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/b2e6f889630e4ab593376a151836a3e1",
+      "credit": "arthur / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "bamboo_clump",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:bc56ed3eb15948c6b61c75eff557eac7": {
+      "title": "Realistic HD Red horse chestnut (16/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-red-horse-chestnut-1630-bc56ed3eb15948c6b61c75eff557eac7",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/bc56ed3eb15948c6b61c75eff557eac7",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/bc56ed3eb15948c6b61c75eff557eac7",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "red_horse_chestnut_16",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:bc77ea5218e44f2dbc23b2a4aef0c898": {
+      "title": "Reed Plants Pack",
+      "creators": [
+        "Nicholas-3D"
+      ],
+      "creator_url": "https://sketchfab.com/Nicholas01",
+      "source": "https://sketchfab.com/3d-models/reed-plants-pack-bc77ea5218e44f2dbc23b2a4aef0c898",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/bc77ea5218e44f2dbc23b2a4aef0c898",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/bc77ea5218e44f2dbc23b2a4aef0c898",
+      "credit": "Nicholas-3D / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "reed_plants",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:bcbde4dd01264c6e82954f9acc9fe40e": {
+      "title": "Realistic HD Common fig tree (11/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-common-fig-tree-1130-bcbde4dd01264c6e82954f9acc9fe40e",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/bcbde4dd01264c6e82954f9acc9fe40e",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/bcbde4dd01264c6e82954f9acc9fe40e",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "common_fig_tree_11",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:c65a00ca4a174653beb4c59cb42b9143": {
+      "title": "Mossy old tree log",
+      "creators": [
+        "Julian Malik"
+      ],
+      "creator_url": "https://sketchfab.com/julianmalik",
+      "source": "https://sketchfab.com/3d-models/mossy-old-tree-log-c65a00ca4a174653beb4c59cb42b9143",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/c65a00ca4a174653beb4c59cb42b9143",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/c65a00ca4a174653beb4c59cb42b9143",
+      "credit": "Julian Malik / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "mossy_old_log",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:c80ae9f38332487fb6f96eb87e5d75f8": {
+      "title": "Gt 016 Birch 05",
+      "creators": [
+        "𝖟𝖙𝖗𝖟𝖙𝖗"
+      ],
+      "creator_url": "https://sketchfab.com/ztrztr3",
+      "source": "https://sketchfab.com/3d-models/gt-016-birch-05-c80ae9f38332487fb6f96eb87e5d75f8",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/c80ae9f38332487fb6f96eb87e5d75f8",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/c80ae9f38332487fb6f96eb87e5d75f8",
+      "credit": "𝖟𝖙𝖗𝖟𝖙𝖗 / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "birch_grove_5",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:cd2160f544654d5fa73c8b176c3f2d6b": {
+      "title": "Realistic HD Japanese sago palm (21/40)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-japanese-sago-palm-2140-cd2160f544654d5fa73c8b176c3f2d6b",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/cd2160f544654d5fa73c8b176c3f2d6b",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/cd2160f544654d5fa73c8b176c3f2d6b",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "japanese_sago_palm_21",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:d0161434cf6844a8bc6eaeb0c0692ed0": {
+      "title": "bamboo tree",
+      "creators": [
+        "tojamerlin"
+      ],
+      "creator_url": "https://sketchfab.com/tojamerlin",
+      "source": "https://sketchfab.com/3d-models/bamboo-tree-d0161434cf6844a8bc6eaeb0c0692ed0",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/d0161434cf6844a8bc6eaeb0c0692ed0",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/d0161434cf6844a8bc6eaeb0c0692ed0",
+      "credit": "tojamerlin / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "bamboo_tree",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:d3c3363a23704d92a4368974cad63c5a": {
+      "title": "Realistic HD African continental baobab (5/20)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-african-continental-baobab-520-d3c3363a23704d92a4368974cad63c5a",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/d3c3363a23704d92a4368974cad63c5a",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/d3c3363a23704d92a4368974cad63c5a",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "african_continental_baobab_5",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:d42e970e89ce43f9b06cfef4d466eb7f": {
+      "title": "Realistic HD African continental baobab (1/20)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-african-continental-baobab-120-d42e970e89ce43f9b06cfef4d466eb7f",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/d42e970e89ce43f9b06cfef4d466eb7f",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/d42e970e89ce43f9b06cfef4d466eb7f",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "african_continental_baobab_1",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:db1b8aa7f06b499f9de68460de1eea6b": {
+      "title": "Realistic HD Mediterranean fan palm (19/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-mediterranean-fan-palm-1930-db1b8aa7f06b499f9de68460de1eea6b",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/db1b8aa7f06b499f9de68460de1eea6b",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/db1b8aa7f06b499f9de68460de1eea6b",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "mediterranean_fan_palm_19",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:dca97787b1b24fd8a0fb6bb536e383e3": {
+      "title": "Great Bald Cypress",
+      "creators": [
+        "BaptisteBerard"
+      ],
+      "creator_url": "https://sketchfab.com/BaptisteBerard",
+      "source": "https://sketchfab.com/3d-models/great-bald-cypress-dca97787b1b24fd8a0fb6bb536e383e3",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/dca97787b1b24fd8a0fb6bb536e383e3",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/dca97787b1b24fd8a0fb6bb536e383e3",
+      "credit": "BaptisteBerard / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "great_bald_cypress",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:df487c1ace6f4b8e9808499cca68ac60": {
+      "title": "Realistic HD Lombardy poplar (16/75)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-lombardy-poplar-1675-df487c1ace6f4b8e9808499cca68ac60",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/df487c1ace6f4b8e9808499cca68ac60",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/df487c1ace6f4b8e9808499cca68ac60",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "lombardy_poplar_16",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:e7830f486a0248b6b894f3e7a63b8c16": {
+      "title": "CC0 スイレン Water Lily, Nymphaea cv.",
+      "creators": [
+        "ffish.asia / floraZia.com"
+      ],
+      "creator_url": "https://sketchfab.com/ffishAsia-and-floraZia",
+      "source": "https://sketchfab.com/3d-models/cc0-water-lily-nymphaea-cv-e7830f486a0248b6b894f3e7a63b8c16",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/e7830f486a0248b6b894f3e7a63b8c16",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/e7830f486a0248b6b894f3e7a63b8c16",
+      "credit": "ffish.asia / floraZia.com / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "water_lily",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:e806105d83bc440499495e62bb010f7a": {
+      "title": "red-mangrove-tree",
+      "creators": null,
+      "creator_url": "https://sketchfab.com/Minambiente_Col",
+      "source": "https://sketchfab.com/3d-models/red-mangrove-tree-e806105d83bc440499495e62bb010f7a",
+      "creator_evidence": "web/textures/SOURCES.md (individual attribution); https://api.sketchfab.com/v3/models/e806105d83bc440499495e62bb010f7a (publisher)",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/e806105d83bc440499495e62bb010f7a",
+      "credit": "ingdearco, published by SAVIA_Colombia",
+      "publisher": "SAVIA_Colombia",
+      "creator_note": "Existing project attribution names ingdearco; the public model record identifies the publisher but does not independently identify the individual creator.",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "red_mangrove",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:e9b6fb45fb1b4227982231f62d00684e": {
+      "title": "Realistic HD Engelmann spruce (17/43)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-engelmann-spruce-1743-e9b6fb45fb1b4227982231f62d00684e",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/e9b6fb45fb1b4227982231f62d00684e",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/e9b6fb45fb1b4227982231f62d00684e",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "engelmann_spruce_17",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:eca72dd7e85941eb8ecb9907df8aa560": {
+      "title": "Pine Tree Fallen Trunk Scan 01",
+      "creators": [
+        "Pers Scans"
+      ],
+      "creator_url": "https://sketchfab.com/perz_scans",
+      "source": "https://sketchfab.com/3d-models/pine-tree-fallen-trunk-scan-01-eca72dd7e85941eb8ecb9907df8aa560",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/eca72dd7e85941eb8ecb9907df8aa560",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/eca72dd7e85941eb8ecb9907df8aa560",
+      "credit": "Pers Scans / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "pine_fallen_trunk_01",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:f15f10996647483185a04926a33758e6": {
+      "title": "Old burned tree",
+      "creators": [
+        "Igor Denisov"
+      ],
+      "creator_url": "https://sketchfab.com/Digor",
+      "source": "https://sketchfab.com/3d-models/old-burned-tree-f15f10996647483185a04926a33758e6",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/f15f10996647483185a04926a33758e6",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/f15f10996647483185a04926a33758e6",
+      "credit": "Igor Denisov / Sketchfab",
+      "uses": [
+        {
+          "kind": "snag",
+          "item": "old_burned_tree",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see snags.json."
+        }
+      ]
+    },
+    "sketchfab:f49744bc463a4d14a52a24ae40a5d051": {
+      "title": "Realistic HD Spineless yucca (18/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-spineless-yucca-1830-f49744bc463a4d14a52a24ae40a5d051",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/f49744bc463a4d14a52a24ae40a5d051",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/f49744bc463a4d14a52a24ae40a5d051",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "spineless_yucca_18",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:f5ad948275cd4d13ba3ce2040b72ed47": {
+      "title": "Pine Tree Fallen Trunk Scan 02",
+      "creators": [
+        "Pers Scans"
+      ],
+      "creator_url": "https://sketchfab.com/perz_scans",
+      "source": "https://sketchfab.com/3d-models/pine-tree-fallen-trunk-scan-02-f5ad948275cd4d13ba3ce2040b72ed47",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/f5ad948275cd4d13ba3ce2040b72ed47",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/f5ad948275cd4d13ba3ce2040b72ed47",
+      "credit": "Pers Scans / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "pine_fallen_trunk_02",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:f76b402dbdfb4d4b873fba9ea38f507d": {
+      "title": "Realistic HD African continental baobab (15/20)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-african-continental-baobab-1520-f76b402dbdfb4d4b873fba9ea38f507d",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/f76b402dbdfb4d4b873fba9ea38f507d",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/f76b402dbdfb4d4b873fba9ea38f507d",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "african_continental_baobab_15",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:facebfa5baf84c4aafc1141745570714": {
+      "title": "Realistic HD Norway spruce (23/43)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-norway-spruce-2343-facebfa5baf84c4aafc1141745570714",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/facebfa5baf84c4aafc1141745570714",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/facebfa5baf84c4aafc1141745570714",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "norway_spruce_23",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    },
+    "sketchfab:fb499e4ae4c749f58a9f10f60e38cf1a": {
+      "title": "Realistic HD Saguaro cactus (15/30)",
+      "creators": [
+        "PlantCatalog"
+      ],
+      "creator_url": "https://sketchfab.com/PlantCatalog",
+      "source": "https://sketchfab.com/3d-models/realistic-hd-saguaro-cactus-1530-fb499e4ae4c749f58a9f10f60e38cf1a",
+      "creator_evidence": "https://api.sketchfab.com/v3/models/fb499e4ae4c749f58a9f10f60e38cf1a",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_evidence": "https://api.sketchfab.com/v3/models/fb499e4ae4c749f58a9f10f60e38cf1a",
+      "credit": "PlantCatalog / Sketchfab",
+      "uses": [
+        {
+          "kind": "sprite",
+          "item": "saguaro_cactus_15",
+          "modifications": "Rendered to a sprite with the configured camera, turns, parts, cropping and material adjustments; see sprites.json."
+        }
+      ]
+    }
+  }
+}

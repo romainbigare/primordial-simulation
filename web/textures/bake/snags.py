@@ -30,7 +30,7 @@ COVERED = 8
 SHARPEN = (1.0, 60)
 # Each kind: its name in the table, its sprites a layer (1 or 4) and its rendered sprites (model, turns).
 KINDS = [
-    ("TRUNK", 1, [("burned_tree_photogrammetry", 6)]),
+    ("TRUNK", 1, [("burned_tree_photogrammetry", 4), ("split_spire", 1), ("fork_snag", 1)]),
     ("STUMP", 4, [("burned_trunk_lassen", 6), ("old_burned_tree", 4)]),
 ]
 

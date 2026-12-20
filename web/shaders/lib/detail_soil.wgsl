@@ -9,11 +9,13 @@ fn height_of(c: vec3f) -> f32 { return dot(c, LUMA); }
 const SOIL_CROWNED = 2; const SOIL_MUD = 4; const SOIL_BEACH = 5; const SOIL_DRIFT = 6; const SOIL_PEBBLES = 7;
 const SOIL_DARK_MUD = 8; const SOIL_CLAY = 10;
 const SOIL_WET_SAND = 12; const SOIL_FLAT = 13; const SOIL_SILT = 14; const SOIL_ALGAE = 15; const SOIL_WET_GRAVEL = 16;
-const SOIL_IMAGES = 17;
+// A cold-site needle floor uses the otherwise unoccupied carpet layer.
+const SOIL_NEEDLES = 17; const SOIL_IMAGES = 18;
 // The photograph of each image from `SOIL_PEBBLES` on, and the tile of cover of each before it (-1: drawn otherwise).
 const SOIL_PHOTOS = array<i32, 10>(ROUND_PEBBLE_TEX, DARK_MUD_TEX, LOAM_TEX, CLAY_TEX, HUMUS_TEX, WET_SAND_TEX, -1, -1, ALGAL_MUD_TEX, WET_GRAVEL_TEX);
 const SOIL_CARPETS = array<i32, 7>(LITTER_CARPET, FERN_CARPET, SCRUB_CARPET, CRACKED_CARPET, -1, -1, SAND_CARPET);
 fn soil_image(i: i32, p: Spot, wet: f32) -> vec3f {
+  if (i == SOIL_NEEDLES) { return carpet(NEEDLE_CARPET, p.e); }
   if (i == SOIL_MUD) { return detail(MUD_TEX, p.e); }
   if (i == SOIL_FLAT || i == SOIL_SILT) { return ripples_laid(select(RIPPLE_SILT_TEX, RIPPLE_FLAT_TEX, i == SOIL_FLAT), p.e); }
   if (i == SOIL_BEACH) { return beach_sand(p, wet); }
@@ -25,6 +27,7 @@ fn soil_image(i: i32, p: Spot, wet: f32) -> vec3f {
 
 // The side of the photograph or the tile of cover that `soil_image` lays for image i, m.
 fn soil_image_m(i: i32) -> f32 {
+  if (i == SOIL_NEEDLES) { return carpet_m(NEEDLE_CARPET); }
   if (i == SOIL_MUD) { return detail_m(MUD_TEX); }
   if (i == SOIL_FLAT || i == SOIL_SILT) { return detail_m(select(RIPPLE_SILT_TEX, RIPPLE_FLAT_TEX, i == SOIL_FLAT)); }
   if (i == SOIL_BEACH) { return detail_m(DRY_SAND_TEX); }
@@ -71,6 +74,7 @@ fn soil_detail(p: Spot, drift: f32) -> vec3f {
   // (Where the largest of its images, the dry sand, is finer than any pixel of the program's draws, none shows.)
   if (unseen(detail_m(DRY_SAND_TEX))) { return vec3f(1.0); }
   let canopy = min(p.canopy, 1.0);
+  let needle = min(max(p.needle, 0.0), canopy) * (1.0 - 0.7 * clamp(p.wet, 0.0, 1.0));
   let dry = ease(0.45, 0.1, p.wet);
   let sandy = sandy_of(p.grain);
   let cracked = ease(0.25, 0.05, p.wet) * shrinks(p.grain) * (1.0 - sandy);
@@ -80,9 +84,9 @@ fn soil_detail(p: Spot, drift: f32) -> vec3f {
   let soil = open * (1.0 - peat) - mud;
   let loam = soil * (1.0 - sandy) * (1.0 - humus(p.grain.z));
   let clay = ease(CLAY_PLATES, CLAY_PLATES_FULL, p.grain.y);
-  var w = array<f32, SOIL_IMAGES>(canopy * (1.0 - p.wet), canopy * p.wet, loam * (1.0 - cracked) * p.grain.x,
+  var w = array<f32, SOIL_IMAGES>((canopy - needle) * (1.0 - p.wet), (canopy - needle) * p.wet, loam * (1.0 - cracked) * p.grain.x,
     loam * cracked * (1.0 - clay), mud, 0.0, soil * sandy * dry, 0.0, open * peat, loam * (1.0 - cracked) * (1.0 - p.grain.x),
-    loam * cracked * clay, soil * (1.0 - sandy) * humus(p.grain.z), soil * sandy * (1.0 - dry), 0.0, 0.0, 0.0, 0.0);
+    loam * cracked * clay, soil * (1.0 - sandy) * humus(p.grain.z), soil * sandy * (1.0 - dry), 0.0, 0.0, 0.0, 0.0, needle);
   laid_images(&w, p, open * (1.0 - peat), sandy);
   let sand = max(p.sand, 0.0);
   var wet = 0.0;
@@ -152,7 +156,7 @@ fn soil_grain(e: f32, open: f32) -> f32 {
 
 // The images of a deposit (colour_spot.wgsl `laid_share`) on the share `open` of spot p's ground in the open and not peat,
 // of coarse grain as far as `sandy`, added to the soil's weights `w`: the weights of that ground give way to them, the
-// litter under crowns (the first `SOIL_CROWNED`) and the peat's mud keep theirs. Fresh (`laid_fresh`)
+// litter under crowns (the first `SOIL_CROWNED` and the needle carpet) and the peat's mud keep theirs. Fresh (`laid_fresh`)
 // and soaked (`LAID_SOAKED`): a flat of rippled sand, or rippled silt, or wet gravelly sand where its channel moves
 // stones (`Spot.moved`, from `BAR_SAND_STONE`); fresh and dry: bare sand (`beach_sand`), its fine grain cracked into
 // plates, its gravel bare pebbles; old and soaked: its sand damp, its fine grain mud under a film of algae (algae coat
@@ -178,7 +182,7 @@ fn laid_images(w: ptr<function, array<f32, SOIL_IMAGES>>, p: Spot, open: f32, sa
   for (var i = 0; i < SOIL_IMAGES; i++) { taken += add[i]; }
   let left = 1.0 - taken / max(open, 1e-6);
   for (var i = SOIL_CROWNED; i < SOIL_IMAGES; i++) {
-    if (i != SOIL_DARK_MUD) { (*w)[i] *= left; }
+    if (i != SOIL_DARK_MUD && i != SOIL_NEEDLES) { (*w)[i] *= left; }
     (*w)[i] += add[i];
   }
 }

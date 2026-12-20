@@ -8,6 +8,7 @@ const radial = angle => new Vector3(cos(angle), 0, sin(angle));
 const palms = [
   { seed: 28, height: 13.2, lean: 1.65, bend: 1.08, facing: 0.25, length: 5.35, leaves: 19 },
   { seed: 71, height: 15.0, lean: -2.3, bend: -0.61, facing: 1.78, length: 5.9, leaves: 17 },
+  { seed: 44, height: 11.1, lean: 3.2, bend: -0.8, facing: 2.4, length: 4.9, leaves: 15 },
 ];
 // A leaf's position about the stem advances by the golden angle.
 const PHYLLOTAXIS = PI * (3 - Math.sqrt(5));

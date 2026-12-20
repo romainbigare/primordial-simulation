@@ -131,12 +131,21 @@
     "model": "lombardy_poplar_55",
     "file": "sketchfab/1884f92a179a408ca472e6a2f6469497/scene.gltf",
     "turns": [
-     0,
-     180
+     0
     ],
     "set": "COLUMN",
     "leaf": 0.045,
     "bare": "leaf|lf_stk"
+   },
+   {
+    "model": "spire_poplar",
+    "grown": "poplar",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
+    "leaf": 0.045,
+    "bare": "leaf"
    },
    {
     "model": "black_poplar_25",
@@ -190,15 +199,21 @@
     "parts": [
      [
       0
-     ],
-     [
-      1
      ]
     ],
     "turns": [
      0
     ],
     "cut": 0.05,
+    "leaf": 0.038
+   },
+   {
+    "model": "ragged_fir",
+    "grown": "canopy",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.038
    },
    {
@@ -222,9 +237,17 @@
     "model": "black_spruce_16",
     "file": "sketchfab/a9d79680963d44c3acf025e172c5bbec/scene.gltf",
     "turns": [
-     0,
-     180
+     0
     ],
+    "leaf": 0.038
+   },
+   {
+    "model": "new_spruce",
+    "grown": "timber",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.038
    },
    {
@@ -232,12 +255,6 @@
     "parts": [
      [
       0
-     ],
-     [
-      1
-     ],
-     [
-      2
      ]
     ],
     "cut": 0.02,
@@ -245,17 +262,41 @@
     "leaf": 0.038
    },
    {
+    "model": "flag_pine",
+    "grown": "canopy",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
+    "leaf": 0.038
+   },
+   {
+    "model": "elder_pine",
+    "grown": "canopy",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
+    "leaf": 0.038
+   },
+   {
     "model": "pine_sapling_medium",
     "parts": [
      [
       0
-     ],
-     [
-      1
      ]
     ],
     "cut": 0.02,
     "set": "PINE_YOUNG",
+    "leaf": 0.038
+   },
+   {
+    "model": "torn_sapling",
+    "grown": "timber",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.038
    },
    {
@@ -441,19 +482,35 @@
     "model": "kapok_tree",
     "file": "sketchfab/9142b8f06e384f1c9554c9b10da79d2a/scene_mr.glb",
     "turns": [
-     0,
-     180
+     0
     ],
     "set": "RAINFOREST",
+    "leaf": 0.045
+   },
+   {
+    "model": "basin_giant",
+    "grown": "canopy",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.045
    },
    {
     "model": "chinese_banyan",
     "file": "sketchfab/2a0dbcdf8f5d48f5ad79987c7a8170ce/scene_mr.glb",
     "turns": [
-     0,
-     180
+     0
     ],
+    "leaf": 0.045
+   },
+   {
+    "model": "vine_crown",
+    "grown": "canopy",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.045
    },
    {
@@ -470,8 +527,7 @@
     "model": "cabbage_tree_47",
     "file": "sketchfab/2e641d5c51d84a558a6b3a995786fdc2/scene.glb",
     "turns": [
-     0,
-     180
+     0
     ],
     "leaf": 0.045
    },
@@ -489,19 +545,35 @@
     "model": "japanese_sago_palm_25",
     "file": "sketchfab/8d88fe258469404d993f836b4220a3e8/scene.glb",
     "turns": [
-     0,
-     180
+     0
     ],
     "set": "CYCAD",
+    "leaf": 0.045
+   },
+   {
+    "model": "split_rosette",
+    "grown": "brush",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.045
    },
    {
     "model": "japanese_sago_palm_21",
     "file": "sketchfab/cd2160f544654d5fa73c8b176c3f2d6b/scene.glb",
     "turns": [
-     0,
-     180
+     0
     ],
+    "leaf": 0.045
+   },
+   {
+    "model": "shade_fronds",
+    "grown": "brush",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.045
    },
    {
@@ -534,16 +606,31 @@
     "bare": "leaf|lf_stk"
    },
    {
+    "model": "coconut_03",
+    "coconut": 2,
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
+    "set": "COCO",
+    "leaf": 0.045
+   },
+   {
     "model": "coconut_01",
     "coconut": 0,
-    "middle": { "x": 0, "z": 0 },
-    "set": "COCO",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.045
    },
    {
     "model": "coconut_02",
     "coconut": 1,
-    "middle": { "x": 0, "z": 0 },
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.045
    }
   ]
@@ -557,47 +644,63 @@
     "parts": [
      [
       0
-     ],
-     [
-      1
-     ],
-     [
-      2
-     ],
-     [
-      3
      ]
     ],
     "set": "SHRUB"
    },
    {
+    "model": "broom_scrub",
+    "grown": "brush"
+   },
+   {
+    "model": "shrub_02",
+    "parts": [
+     [
+      2
+     ]
+    ]
+   },
+   {
+    "model": "thorn_scrub",
+    "grown": "brush"
+   },
+   {
     "model": "boulder_01",
     "turns": [
      0,
-     120,
-     240
+     120
     ],
     "set": "ROCK",
     "rest": true,
     "sink": 0.2
    },
    {
+    "model": "jointed_slab",
+    "grown": "outcrop"
+   },
+   {
     "model": "namaqualand_boulder_02",
     "turns": [
-     0,
-     180
+     0
     ],
     "rest": true,
     "sink": 0.2
    },
    {
+    "model": "angular_talus",
+    "grown": "outcrop"
+   },
+   {
     "model": "namaqualand_boulder_03",
     "turns": [
-     0,
-     180
+     0
     ],
     "rest": true,
     "sink": 0.2
+   },
+   {
+    "model": "split_block",
+    "grown": "outcrop"
    },
    {
     "model": "namaqualand_boulder_05",
@@ -615,9 +718,12 @@
    {
     "model": "dead_tree_trunk_02",
     "turns": [
-     0,
-     180
+     0
     ]
+   },
+   {
+    "model": "uprooted_stem",
+    "grown": "timber"
    },
    {
     "model": "wild_rooibos_bush",
@@ -651,15 +757,17 @@
      ],
      [
       6
-     ],
-     [
-      7
-     ],
-     [
-      9
      ]
     ],
     "set": "TUFT"
+   },
+   {
+    "model": "dry_tussock",
+    "grown": "brush"
+   },
+   {
+    "model": "seed_grass",
+    "grown": "brush"
    },
    {
     "model": "grass_medium_02",
@@ -736,20 +844,29 @@
      ],
      [
       2
-     ],
-     [
-      3
-     ],
-     [
-      4
-     ],
-     [
-      6
      ]
     ],
     "set": "SHORE_ROCK",
     "rest": true,
     "sink": 0.2
+   },
+   {
+    "model": "tidal_ledge",
+    "grown": "outcrop"
+   },
+   {
+    "model": "rock_moss_set_02",
+    "parts": [
+     [
+      4
+     ]
+    ],
+    "rest": true,
+    "sink": 0.2
+   },
+   {
+    "model": "scoured_stack",
+    "grown": "outcrop"
    },
    {
     "model": "rock_moss_set_01",
@@ -794,11 +911,12 @@
      ],
      [
       1
-     ],
-     [
-      2
      ]
     ]
+   },
+   {
+    "model": "tide_branch",
+    "grown": "timber"
    },
    {
     "model": "pine_fallen_trunk_02",
@@ -813,10 +931,13 @@
     "model": "pine_fallen_trunk_01",
     "file": "sketchfab/eca72dd7e85941eb8ecb9907df8aa560/scene.gltf",
     "turns": [
-     0,
-     60
+     0
     ],
     "rest": true
+   },
+   {
+    "model": "salt_roots",
+    "grown": "timber"
    },
    {
     "model": "mossy_old_log",
@@ -1086,10 +1207,20 @@
      ],
      [
       18
-     ],
-     [
-      22
-     ],
+     ]
+    ],
+    "rest": true,
+    "sink": 0.2,
+    "set": "COBBLE"
+   },
+   {
+    "model": "river_shingle",
+    "grown": "outcrop"
+   },
+   {
+    "model": "rocks_pack_5",
+    "file": "sketchfab/3b55666b3b8e41a3a72d94a1d5a76072/scene.gltf",
+    "parts": [
      [
       32
      ],
@@ -1098,14 +1229,14 @@
      ],
      [
       40
-     ],
-     [
-      42
      ]
     ],
     "rest": true,
-    "sink": 0.2,
-    "set": "COBBLE"
+    "sink": 0.2
+   },
+   {
+    "model": "round_cobbles",
+    "grown": "outcrop"
    },
    {
     "model": "rock_scan_11",
@@ -1114,19 +1245,30 @@
     "sink": 0.2
    },
    {
-    "model": "rock_scan_12",
-    "file": "sketchfab/462ba9c87ce1445191899a6b74f4203c/scene.gltf",
-    "rest": true,
-    "sink": 0.2
+    "model": "low_mat",
+    "grown": "brush",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
+    "leaf": 0.05,
+    "set": "HEATH"
    },
    {
     "model": "rosemary_willow_81",
     "file": "sketchfab/04165be20ed94ae1b28c5793fe5180de/scene.glb",
     "turns": [
-     0,
-     180
+     0
     ],
-    "set": "HEATH",
+    "leaf": 0.05
+   },
+   {
+    "model": "silver_heath",
+    "grown": "brush",
+    "middle": {
+     "x": 0,
+     "z": 0
+    },
     "leaf": 0.05
    },
    {

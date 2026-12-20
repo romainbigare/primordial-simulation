@@ -10,11 +10,25 @@
      0,
      60,
      120,
-     180,
-     240,
-     300
+     180
     ],
     "set": "SNAG"
+   },
+   {
+    "model": "split_spire",
+    "grown": "timber",
+    "middle": {
+     "x": 0,
+     "z": 0
+    }
+   },
+   {
+    "model": "fork_snag",
+    "grown": "timber",
+    "middle": {
+     "x": 0,
+     "z": 0
+    }
    }
   ]
  },
