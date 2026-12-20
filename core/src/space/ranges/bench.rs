@@ -164,12 +164,15 @@ mod tests {
     #[test]
     fn hollow_has_a_lower_outward_saddle_than_its_side_rim() {
         let [a, b] = HOLLOW_RADII;
-        let surface = |x, u| {
-            let (cut, uv, notch) = hollow(x, u, 0.12);
-            cut + RIM_HEIGHT * low_rim(uv, notch)
-        };
+        // The hollow is cut into a tilted shoulder. Measure the finished surface,
+        // including the shoulder grade that carries the passage downhill.
+        let mut bench = Bench::new(&mut |[lo, hi]| (lo + hi) * 0.5, 1.0, None);
+        bench.hollow = Some((0.0, 0.12));
+        let surface = |x, u| bench.height([x, bench.offset + u], 0.5, |_, _| unreachable!()).0;
         assert!(surface(0.0, b) < surface(a, 0.0));
+        assert!(surface(0.0, b) < surface(-a, 0.0));
         assert!(surface(0.0, 0.0) < surface(0.0, b));
+        assert!(surface(0.0, b * 1.2) < surface(0.0, b));
     }
     #[test]
     fn a_hollow_stays_on_supported_ground_and_keeps_its_draw_in_a_tie() {
