@@ -15,6 +15,22 @@ Run `node look/fit-check.mjs` from `web/` to check the projected area and bounds
 single trees, shadow projection, neighbouring palm silhouettes and seasonal wood retention. It runs the page's fit on WebGL with the sprite atlas measurements and needs no saved world.
 Use `ladder` below to check the visible cover after overlap and filtering.
 
+## Diagnosing a landscape
+
+Start with the [seed panel](survey/README.md) and [native survey](../../cli/examples/landscape/README.md).
+Compare matched seeds before changing a formation. Look for connected areas a camera can fill, then check
+the same sites in grown snapshots. A large basin can stay dry, and a wet cell can carry little tree cover.
+Keep the reserved seeds out of changes to the generator and the selection of showcase locations.
+
+Use the [landscape sheets](landscape-sheets.README.md) to compare the geography, shapes and transitions
+in colour and greyscale. Follow up with the [plant asset audit](asset-audit-README.md) if a view looks
+repetitive. It reads the page's selected plants. Different turns of one mesh still share the same model.
+
+Use the [performance recorder](landscape-perf/README.md) on each build with the same route and world,
+separate from the survey and other rendering work. Record snapshot incompatibility and hardware differences.
+If startup or the 95th percentile of frame time increases by more than 5% on repeatable runs, investigate
+the affected phase before accepting a change. Keep study results and captures outside the source tree.
+
 ## Commands
 
 | Command | What it does | Time here (4 cores, llvmpipe) |
