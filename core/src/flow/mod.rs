@@ -281,6 +281,9 @@ pub fn chain(w: &mut World, on: bool) {
     if !on {
         book(w, &mut s);
     }
+    if on {
+        s.transport_wind.clear();
+    }
     s.chained = on;
     s.known = s.known.take().filter(|k| on && k.0 == w.time);
     w.scratch = s;

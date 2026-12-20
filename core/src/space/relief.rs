@@ -5,6 +5,7 @@
 //! runoff picks up comes first from its samples' relief; the edits write what they shaped (`World::shape`). The relief
 //! says where in a cell its matter lies; the matter is booked in the cell's ground and bed nodes.
 
+use super::transport::Drift;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeMap;
 use std::ops::Index;
@@ -72,6 +73,14 @@ pub struct Relief {
     pub laid: Layer,
     pub built: Layer,
     pub shaped: Layer,
+    /// Signed movement within each cell by the wind, m. The area integral over a cell is zero.
+    pub wind: Layer,
+    /// Newly wind-sorted deposit still present at each sample, m.
+    pub sorted: Layer,
+    /// Dry spells and transport capacity accrued since the last use, by cell.
+    pub drift: Vec<Drift>,
+    /// Latest surface wind that drove the transport, by air node, m/s east and south.
+    pub gust: Vec<[f32; 2]>,
     pub offset: Vec<f64>,
     pub builds: u32,
     pub version: u32,
@@ -130,7 +139,7 @@ impl Relief {
     /// What the samples were last built with on sample `k` over the seed's height: what was laid by then and what edits
     /// shaped, m.
     pub fn ground(&self, k: usize) -> f64 {
-        self.built.get(k).copied().unwrap_or(0.0) + self.shaped_at(k)
+        self.built.get(k).copied().unwrap_or(0.0) + self.wind.get(k).copied().unwrap_or(0.0) + self.shaped_at(k)
     }
 }
 
@@ -141,6 +150,10 @@ struct Sparse {
     laid: (u32, Vec<(u32, f64)>),
     built: (u32, Vec<(u32, f64)>),
     shaped: (u32, Vec<(u32, f64)>),
+    wind: (u32, Vec<(u32, f64)>),
+    sorted: (u32, Vec<(u32, f64)>),
+    drift: Vec<Drift>,
+    gust: Vec<[f32; 2]>,
     offset: Vec<f64>,
     builds: u32,
     version: u32,
@@ -166,6 +179,10 @@ impl Serialize for Relief {
             laid: sparse(&self.laid),
             built: sparse(&self.built),
             shaped: sparse(&self.shaped),
+            wind: sparse(&self.wind),
+            sorted: sparse(&self.sorted),
+            drift: self.drift.clone(),
+            gust: self.gust.clone(),
             offset: self.offset.clone(),
             builds: self.builds,
             version: self.version,
@@ -182,6 +199,10 @@ impl<'de> Deserialize<'de> for Relief {
             laid: dense(s.laid),
             built: dense(s.built),
             shaped: dense(s.shaped),
+            wind: dense(s.wind),
+            sorted: dense(s.sorted),
+            drift: s.drift,
+            gust: s.gust,
             offset: s.offset,
             builds: s.builds,
             version: s.version,
@@ -209,6 +230,10 @@ mod tests {
             laid: layer(&[0.0; 4]),
             built: layer(&[0.0, 1.5, 0.0]),
             shaped: layer(&[-2.0, 0.0]),
+            wind: layer(&[-0.25, 0.25]),
+            sorted: layer(&[0.0, 0.25]),
+            drift: vec![super::Drift { vector_m2: [3.0, -4.0], gross_m2: 7.0, axis_m2: [1.0, 2.0], dry_months: 11 }],
+            gust: vec![[1.25, -2.0]],
             offset: vec![0.25],
             builds: 2,
             version: 3,

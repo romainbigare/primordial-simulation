@@ -109,6 +109,7 @@ impl Rebuild {
                 nothing,
                 |b, lobing, _| b.piles.laid_by(lobing),
             ),
+            stage("wind transport", |_, w, _, _| crate::space::bedforms::shift(w)),
             stage("lobes laid", |b, w, s, old| {
                 b.piles.lay(w, s, old);
                 w.relief.built = w.relief.laid.clone();

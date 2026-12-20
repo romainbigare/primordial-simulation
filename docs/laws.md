@@ -117,9 +117,36 @@ lean of `space::below`. At the end the sea rises to 0 m and drowns the valleys c
   strengths make long, joining ridges and shorter broken crests, with a long gentle stoss, short steep lee and low
   rolling aprons (Lancaster 1995). The added thickness raises height, loose ground and settled ground alike, and its
   initial age is zero. It is an initial source, not a transfer from the wear's sediment books. The final flood and
-  the cells' heights read the resulting ground. Today's wind does not move or turn the deposit. **Known limits:** the
-  placement assumes a past mobile-grain supply and dry conditions; it does not simulate those conditions or transport,
-  and the initial deposit's later erosion and burial are not tracked as separate layers.
+  the cells' heights read the resulting ground. The large ridges assume an earlier episode with a mobile
+  supply and dry conditions. Their original direction is geological. Continued movement on any island follows the
+  measured wind and the ground that remains available.
+- **Transport by the wind** (`space::transport`). Each day of the air step supplies its low wind plus the weather's
+  synoptic wind (1.6). The north component reads the field over the air node. The independently drawn east
+  component is shared across the island. The latest daily vector is retained for display. The wind components
+  on the scientific layers and the drift carrying falling drops continue to read the step's low wind.
+  For ground with little available liquid for three consecutive months, integrate the daily potential to move
+  coarse particles (Bagnold 1941). A neutral logarithmic profile estimates shear speed u = 0.4 |wind| / ln(10000).
+  For air and particle densities a and b, gravity g and representative diameter d, nothing moves below the threshold
+  t = 0.1 sqrt((b − a) g d / a). Above it the potential solid volume per width and time is
+  q = 1.8 a u (u² − t²) / (b g). Partial pressures and temperature give a, and the mass and solid volume
+  supporting the loose ground give b. Exposed land area, its unsaturated fraction, light passing the plants
+  and the coarse fraction scale q. The month uses one ground state over the daily winds. Each cell keeps the
+  integrated magnitude, the signed vector and the double-angle moment of the potential. These record capacity.
+  No material has moved yet.
+- **Crest formation** (`space::bedforms`). With each periodic terrain build, find adjacent cells still dry with
+  broad ground clear of ponds, steep slopes and large channels. Each field shares a direction. A strong
+  double-angle moment supplies the axis for reversing winds, with the sign of the resultant. Otherwise the
+  resultant itself supplies the direction. Opposing winds cancel in the available transport. Each cell can
+  move at most the positive projection of its own integrated vector times its width. The length scale and
+  asymmetric profile follow the ridges above, with a lower branching set. Sample areas set the mean of this
+  template inside the cell. The lower parts supply the higher parts up to the available volume and coarse
+  depth at each donor. The signed height changes integrate to zero in each cell. The loose and settled layers
+  and the retained wind-sorted tracer change with them, and the new heights feed the next drainage, pond and
+  routing calculation. The build accounts for the change in gravitational energy. A build spends the interval's
+  capacity once. An edit or reload cannot spend it again.
+  **Limits.** Transport is internal to each ground cell. It does not import sand or advect a dune between
+  cells. The roughness and representative diameter are idealisations. The field direction can change at a later
+  build. The crest template guides new deposits, leaving existing deposits in place until material moves.
 - **The flood** (`space::drain`) from all the open low ground does not raise the ground (Barnes, Lehman and Mulla
   2014): it reaches samples by the level their liquid stands to, lowest first. Each sample runs to a neighbour reached
   before it that the surface falls to, drawn in proportion to the fall (Fairfield and Leymarie 1991), so ways follow the
@@ -1065,8 +1092,8 @@ air north or south (`Weather`).
   part of the eddies' net flux.
 - None on a globe (its edges read the strip's last year as the climate) and none on a world alone in one block.
   **Known limits:** inside a block the flow does nothing. Each half carries its sender's air, so the flow also mixes heat
-  down the gradient whatever its sign. Rain inside a day is as smooth as the lift. The east-west field is a wind at the map's
-  middle only: its displacement is not drawn and it lifts no node's air. The slow part acts on every world, over land too.
+  down the gradient whatever its sign. Rain inside a day is as smooth as the lift. The east-west field supplies one surface
+  wind for the island. It has no displacement at the boundaries and lifts no node’s air. The slow part acts on every world, over land too.
 
 ### 1.7 Each law takes one step
 An explicit step is safe while `dt Σ g / cap` of each node stays within 1/2 (no pattern changes sign in a step;
@@ -2029,11 +2056,11 @@ organic share. No table places a kind of soil.
   a channel carries it (`delta::flood_depth`); under standing liquid it is still. It settles the load between the least
   size that sinks there and the least the flow upstream carried on, a span at least `SORTING` wide (else the nearest
   class). Channels and fans are coarse, pond and sea floors fine (Hjulström 1935).
-- **Wind sorting**: the wind-laid amount is the least of the seed's deposit (`Samples::dune`), the current loose
+- **Wind sorting**: the wind-laid amount is the least of the retained wind deposit (`Samples::dune`), the current loose
   ground and the current settled ground. It mixes by volume with the weathered bed and the liquid-laid remainder, at
   97% coarse, 3% middle and no fine grain (`WIND_TEXTURE`; Pye and Tsoar 2009). Later deposits dilute its share; the
-  bounds prevent it exceeding the material remaining. **Known limit:** the initial deposit amount is not a tracked
-  layer, so erosion followed by new deposition can make the estimated wind-laid share too large.
+  bounds prevent it exceeding the material remaining. **Known limit:** burial and excavation by other processes can
+  obscure the original depositional order. The tracer tracks the wind transfers, not every buried horizon.
 
 **A cell's texture** (`World::soil`, `soil::of_world`): its samples' mean by the loose ground each gives its ground node
 (at most `skin_m`). Load that settles later (1.3) mixes in by volume to `skin_m` (`runoff::load::mix`); pores are found

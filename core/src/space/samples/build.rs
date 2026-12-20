@@ -65,29 +65,40 @@ impl Clone for Kept {
 /// loose ground the mean by volume of the seed's and the relief's, the relief laid evenly over the years since the
 /// start, so half as old as they are on its mean.
 pub(super) fn laid_ground(s0: &Samples, r: &Relief, years: f64) -> Ground {
-    let laid = |k: usize| laid_on(r, k);
     let n = s0.h.len();
-    let age = (0..n).map(|k| {
-        let (old, new) = (s0.loose[k], laid(k));
-        if old + new > 0.0 {
-            (old * s0.age[k] + new * 0.5 * years) / (old + new)
-        } else {
-            s0.age[k]
-        }
-    });
-    Ground {
-        make: s0.make.clone(),
-        loose: (0..n).map(|k| s0.loose[k] + laid(k)).collect(),
-        settled: (0..n).map(|k| s0.settled[k] + laid(k)).collect(),
-        age: age.collect(),
-        dune: s0.dune.clone(),
-        books: s0.books,
+    let mut loose = Vec::with_capacity(n);
+    let mut settled = Vec::with_capacity(n);
+    let mut age = Vec::with_capacity(n);
+    let mut dune = s0.dune.clone();
+    if r.sorted.some().next().is_some() {
+        dune.resize(n, 0.0);
     }
+    for k in 0..n {
+        let (depth, laid) = loose_at(s0, r, k);
+        let wind = r.wind.get(k).copied().unwrap_or(0.0);
+        let sorted = r.sorted.get(k).copied().unwrap_or(0.0);
+        let young = r.built.get(k).copied().unwrap_or(0.0) + sorted;
+        let old = (s0.loose[k] + wind - sorted).max(0.0);
+        let mean = if depth > 0.0 { (old * s0.age[k] + young * 0.5 * years) / depth } else { s0.age[k] };
+        loose.push(depth);
+        settled.push(laid);
+        age.push(mean);
+        if let Some(initial) = dune.get_mut(k) {
+            *initial = (*initial + (wind - sorted).min(0.0)).max(0.0) + sorted;
+        }
+    }
+    Ground { make: s0.make.clone(), loose, settled, age, dune, books: s0.books }
 }
 
-/// What the relief `r` laid on sample `k`, m (`Relief::built`).
-pub(super) fn laid_on(r: &Relief, k: usize) -> f64 {
-    r.built.get(k).copied().unwrap_or(0.0)
+/// The load already built, plus the wind's area-balanced changes within this cell. Erosion can
+/// exhaust an inherited settled layer. Any loose material it takes below that is weathered bed.
+fn loose_at(s0: &Samples, r: &Relief, k: usize) -> (f64, f64) {
+    let added = r.built.get(k).copied().unwrap_or(0.0);
+    let wind = r.wind.get(k).copied().unwrap_or(0.0);
+    let sorted = r.sorted.get(k).copied().unwrap_or(0.0);
+    let loose = (s0.loose[k] + wind).max(0.0) + added;
+    let settled = (s0.settled[k] + (wind - sorted).min(0.0)).max(0.0) + sorted + added;
+    (loose, settled.min(loose))
 }
 
 impl Terrain {
@@ -256,10 +267,6 @@ impl crate::World {
         let (grid, _, _) = grid_of(&self.map, lat);
         let (s0, built) = (self.terrain.samples(self.terrain.seed, &self.map, lat), self.terrain_samples());
         let r = &self.relief;
-        ks.iter()
-            .map(|&k| {
-                edited(&grid, k, (h, built.up[k]), (s0.loose[k] + laid_on(r, k), s0.settled[k] + laid_on(r, k)), &|j| r.shaped_at(j))[0]
-            })
-            .collect()
+        ks.iter().map(|&k| edited(&grid, k, (h, built.up[k]), loose_at(&s0, r, k), &|j| r.shaped_at(j))[0]).collect()
     }
 }

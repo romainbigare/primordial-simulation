@@ -60,7 +60,7 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
     let light = lights(w, s, &decl);
     let cx = Ctx { w, s, act: &act, t0: &t0, x0: &x0, dt, decl: &decl, light: &light };
     let response = respond(&cx, &patches, room);
-    // The low wind over each node, which lifts the air over the ground and carries the drifting rain (`rise::low_wind`).
+    // The low wind over each node, which carries the drifting rain (`rise::low_wind`).
     let (ends, cell) = (ends(w, s), Cell::of(w));
     let wind = low_wind(w, s, (&ends, &cell));
     let ground = response.ground(&cx, wet(w, s, (&act, &wind), &t0, &patches));
@@ -70,6 +70,13 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
     let rain = landed(&act, ground.wet(), &mean);
     book(w, s, (&act, &response, &rain, &ground.soaks), &mean, dt, &wind);
     s.spare.response = response.rows();
+    for mut day in mean.gusts {
+        for (v, u) in day.iter_mut().zip(&wind) {
+            v[0] += u[0];
+            v[1] += u[1];
+        }
+        s.transport_wind.push(day);
+    }
     w.low_wind = wind.iter().map(|v| v.map(|x| x as f32)).collect();
 }
 

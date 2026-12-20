@@ -71,7 +71,7 @@ impl Weather {
         let work = points.saturating_sub(1) * parts.longest() * days * SUM_WORK;
         let values = crate::par::map_n(points, work, |i| parts.series(&kept.at[i], days)).concat();
         let field = Field { origin, size, days, values, per_m };
-        let wind = if s.air_observation.is_some() {
+        let wind = if s.chained || s.air_observation.is_some() {
             let mid = [wide / 2.0, high / 2.0];
             let east = Field::around(mid, per_m, days, |p| parts.east(w.seed, p, (w.time / DAY_S) as i64, days));
             (0..days).map(|d| [phys.eddy_speed * east.at(mid, d), -phys.eddy_speed * field.at(mid, d)]).collect()
@@ -86,6 +86,12 @@ impl Weather {
     /// the north (`lift`), so the south component is its negative; the east component is the eddies' east-west speed.
     pub(super) fn wind(&self, d: usize) -> [f64; 2] {
         self.wind[d]
+    }
+
+    /// Wind at the surface for the mobile ground. East is drawn over the whole island.
+    /// South uses the local value of the same displacement that drives the air's lift.
+    pub(super) fn surface(&self, xy: [f64; 2], d: usize) -> [f64; 2] {
+        [self.wind[d][0], -self.speed * self.field.at(xy, d)]
     }
 
     /// What the weather lifts each air node's air by on day `d` of the step, mol/s (sinking below 0): what it lifts it by

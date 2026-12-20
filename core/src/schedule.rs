@@ -110,7 +110,10 @@ pub(crate) fn entry<S: 'static>(w: &mut World, pass: Pass, span: f64) -> Entry<S
         Pass::Liquid => stage(flow::liquid),
         Pass::Creep => stage(flow::creep),
         Pass::Refresh => stage(|w, _| flow::refresh(w)),
-        Pass::Life => stage(|w, _| life::month(w)),
+        Pass::Life => stage(|w, _| {
+            life::month(w);
+            crate::space::transport::observe(w);
+        }),
         Pass::Change => stage(change::step),
     }
 }

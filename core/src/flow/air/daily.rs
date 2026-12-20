@@ -44,6 +44,7 @@ pub(super) struct Mean {
     pub(super) edges: Edges,
     /// Daily weather at the map centre and wind over each slope, recorded only on request.
     pub(super) observed_weather: Vec<[f64; 2]>,
+    pub(super) gusts: Vec<Vec<[f64; 2]>>,
     pub(super) observed_lift_wind: Vec<Vec<[f64; 2]>>,
 }
 
@@ -91,6 +92,7 @@ pub(super) fn run(
         cloud: v(na),
         moved,
         edges,
+        gusts: Vec::new(),
         observed_weather: Vec::new(),
         observed_lift_wind: Vec::new(),
     };
@@ -117,6 +119,12 @@ pub(super) fn run(
             out.observed_weather.push(match &winds {
                 Winds::Drawn(drawn, _) => drawn.1.wind(d),
                 Winds::Plain(_) => [0.0; 2],
+            });
+        }
+        if s.chained && !w.map.wrap {
+            out.gusts.push(match &winds {
+                Winds::Drawn(drawn, _) => air.centre().iter().map(|&at| drawn.1.surface(at, d)).collect(),
+                Winds::Plain(_) => vec![[0.0; 2]; na],
             });
         }
         let drawn_push = match &winds {

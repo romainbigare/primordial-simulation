@@ -6,9 +6,11 @@
 //! at any point of the map is one function of the world's seed (`terrain`).
 
 pub mod below;
+pub(crate) mod bedforms;
 pub(crate) mod delta;
 mod drain;
-mod dunes;
+pub mod dunes;
+pub mod transport;
 mod fill;
 mod grid;
 mod hollows;

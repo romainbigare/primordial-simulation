@@ -367,6 +367,12 @@ slow work are left out.
 | `OFFSET`, `RADII`, `INNER` (`ranges.rs`) | 0.36, 0.73 / 0.40 reaches, 0.50 | plateau offset, radii, squared relative radius of the inner part | broad high ground with a sloping rim | tuned |
 | `GRADE`, `ROUGHNESS`, `CREST_RELIEF` (`ranges.rs`) | 0.06 noise units per reach, 0.12, 0.28 | plateau fall, share of relief kept on the plateau and crest | retain local drainage and saddles | tuned |
 | `HOLLOW_SHARE`, `HOLLOW_RADIUS`, `HOLLOW_DEPTH` (`ranges.rs`) | 0.35, 0.16 reaches, 0.095 noise units | share of benches with a hollow, its radius and depth | local catchments | tuned |
+| `PARTICLE_M`, `THRESHOLD`, `TRANSPORT` (`space/transport.rs`) | 0.25 mm, 0.1, 1.8 | particle diameter, entrainment and transport coefficients | Bagnold (1941), ideal loose dry particles | estimated |
+| `DRAG` (`transport.rs`) | 0.4 / ln(10000) | shear speed per low wind speed | neutral logarithmic profile, assumed ratio of reference height to roughness length | estimated |
+| `DRY_ROOTS`, `DRY_MONTHS` (`transport.rs`) | 0.2, 3 months | available liquid below which transport can persist and duration required | distinguish a seasonal dry spell from an isolated dry day | tuned |
+| `FIELD_AREA_M2`, `FIELD_CELL_SHARE`, `FIELD_WIND_COS` (`space/bedforms.rs`) | 9 km², 0.2, 0.5 | connected interior area, fraction per cell, least cosine between neighbouring resultants | several crests and at most 60° of turning between neighbours | tuned |
+| `AXIS_COHERENCE`, `ANCHOR_M`, `SECONDARY` (`bedforms.rs`) | 0.25, 16 km, 0.32 | minimum axial concentration for reversing flow, spacing of local reference points, secondary crest amplitude | coherent lines across cell boundaries | tuned |
+| `CHANNEL_AREA_M2`, `MAX_SLOPE`, `EDGE_M`, `RELIEF_M` (`bedforms.rs`) | 4 km², 0.25, 500 m, 125 m | protected drainage area, slope limit, apron and maximum relief per build | same scales as the inherited deposits | tuned |
 | `SPACING_M`, `HEIGHT_M` (`core/src/space/dunes.rs`) | 1650 m, 125 m | mean crest spacing and cap on deposit thickness | large wind-built ridges resolved over 125 m samples (Lancaster 1995); the choices and cap are tuned | tuned |
 | `EDGE_M`, `BROAD_M` (`dunes.rs`) | 500 m, 1000 m | width of the eligibility margin and radius of the broad-ground mean | none: gradual margins and fields wider than a single sample | tuned |
 | `LOW_M`, `HIGH_M` (`dunes.rs`) | 35 m, 800 m | lowest eligible sample and highest eligible broad mean above open low ground | none: favour inland low ground | tuned |

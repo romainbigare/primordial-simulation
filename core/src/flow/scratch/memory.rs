@@ -16,6 +16,9 @@ pub struct Scratch {
     pub(in crate::flow) state: State,
     /// Rate landed on each cell in the latest air step, mol/(m² s). For the live view only, absent on load.
     pub last_fall: Vec<f32>,
+    /// Low wind and the weather's gusts, m/s [east, south] for each day and air node of this month.
+    /// Consumed before the next month starts. Never part of a saved world.
+    pub transport_wind: Vec<Vec<[f64; 2]>>,
     /// Optional unsaved air transfer observations.
     pub air_observation: Option<super::AirObservation>,
     /// The parts of Flow under way, whose lifts and falls are booked at their end (`potential::Lifts`); whether the

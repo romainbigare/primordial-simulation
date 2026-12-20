@@ -100,7 +100,7 @@ fn profile(along: f64) -> f64 {
 /// Height of the wind deposit at transport coordinates `u, v`, m. Each crest follows its own slow bends and varies
 /// in height and length, while two shared, bounded warps turn the field over several kilometres. Where neighbouring
 /// crests meet they merge; a low rolling apron occupies the gaps (Lancaster 1995).
-fn relief(seed: u64, u: f64, v: f64) -> f64 {
+pub(super) fn relief(seed: u64, u: f64, v: f64) -> f64 {
     let warp = 1200.0 * (line(seed, 9, 0, v, 8000.0) - 0.5)
         + 750.0 * (field(seed, 1, u, v, 9000.0) - 0.5)
         + 350.0 * (field(seed, 2, u, v, 4500.0) - 0.5);
@@ -119,11 +119,16 @@ fn relief(seed: u64, u: f64, v: f64) -> f64 {
     (ridge + apron).min(HEIGHT_M)
 }
 
+/// The seeded formation direction of the initial dune field, radians east toward south.
+pub fn formation_angle(seed: u64) -> f64 {
+    TAU * Rng::new(seed, DUNE_KEY, u64::MAX, Purpose::Terrain).f64()
+}
+
 /// Add a seeded loose deposit to the worn samples, returning its depth at each sample in metres. The source is initial
 /// material, not erosion, so it does not enter the wear books. The final flood sees the resulting heights.
 pub(super) fn deposit(seed: u64, g: &Grid, worn: &mut Worn, draw: &[f64]) -> Vec<f64> {
     let envelope = envelope(g, worn, draw);
-    let angle = TAU * Rng::new(seed, DUNE_KEY, u64::MAX, Purpose::Terrain).f64();
+    let angle = formation_angle(seed);
     let (sin, cos) = angle.sin_cos();
     let mut deposit = vec![0.0; g.n()];
     for k in 0..g.n() {
