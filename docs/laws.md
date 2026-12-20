@@ -40,14 +40,14 @@ map holds more hills, not larger ones. The world keeps its seed, its map and `Wo
 `ISLAND_LEVEL` on an island, and the island's shape).
 
 - **Rises** (`space::rises`, `Lift`): an island's noise falls with the distance from the nearest rise, so land stands
-  round each rise. `Shape::Drawn` (the CLI default) draws one to several rises: their count by the number-area rule of
+  round each rise. `Shape::Drawn` (the default) draws one to several rises: their count by the number-area rule of
   islands, N(>A) ~ A^-B (Korčák 1938; Mandelbrot 1975; `NUMBER_AREA`), each a dome or rarely a ring round a sunken block
   (`RING_SHARE`, most breached, `BREACHED`), long, tilted and lifted by drawn amounts, the land's share drawn in
   `SHARE`. Between two rises that raise the land alike the crust sags (`DIVIDE`): a strait. `Shape::One` (`--shape
   one`, the tests' worlds) has one rise in the middle.
 - **Ranges** (`Range`): along a drawn axis of each rise the land rises fastest (`RISES`): a rough range, foothills, a
   low plain; the octaves from `FINE_FROM` on keep their size on a plain. A globe's land rises alike everywhere.
-- **Highlands** (`Shape::Highlands`, the browser default) uses the drawn blocks. Their radii vary around the coast,
+- **Highlands** (`Shape::Highlands`) uses the drawn blocks. Their radii vary around the coast,
   with the effect fading toward the middle. The land falls away at the outer margin. A range (`space::ranges`)
   runs along each block or around a ring’s high rim. Spurs share a crest height above a gently sloping bench.
   The ground keeps more of its own relief on the crest. Some benches have a hollow. The uplift fades into low
@@ -86,8 +86,9 @@ lean of `space::below`. At the end the sea rises to 0 m and drowns the valleys c
   (`Terrain::channel` carrying `FLOOD_RUNOFF`; Leopold and Maddock 1953). A step costs more in deeper liquid
   (`DEPTH_COST_M`), more away from a coast open to the waves (`ALONG_COAST`; openness is the fetch over `FETCH_REF_M`,
   Håkanson 1981), less on along a sheltered channel (`DOWN_CHANNEL`) (Wright and Coleman 1973; Galloway 1975). A front
-  falls at `FORESET`. Load that does not fit on the front refills the vacated samples in order, each up to the
-  flood surface. Hollows a lobe cuts off are filled to their spill level (Barnes, Lehman and Mulla 2014). What found
+  falls at `FORESET`. The load is shared between the top and the sloping front. Halvings find how much of the
+  top can stand with its front, which thins to take the remaining load. Neither rises past the flood surface.
+  Hollows a lobe cuts off are filled to their spill level (Barnes, Lehman and Mulla 2014). What found
   no room is `Books::unlaid`, what catchments held back `Books::held`. Loose ground is as old as the mean of its layers
   (`Samples::age`). **Known limit:** the volumes ignore the load's pores.
 - **The loose ground** (`space::mantle`, `Samples::loose`): on land, the depth where the bed's breaking into loose
@@ -2055,7 +2056,8 @@ never read a kind.
 - **Open land** (`flow::land_shares`): soil and takers start per m² of land, each cover kind per m² of the ground it
   stands on (`cover::place`, `cover::footing`).
 - **Life** at `--life-year`: first the soil (nitrogen mineral), then the cover (`worldgen::life::KINDS`: kg per m² and
-  genes, on each open land cell by its chance, each kind keyed by its own key). Without `--roster` the herb only
+  genes, on each open land cell by its chance, with placement, mutation and the fixing gene keyed by the kind and the
+  cell’s north-west map square. A new stretch of shore leaves the draws on unchanged land alone). Without `--roster` the herb only
   (`ONE`); with it the eight rows (`ROSTER`): small fast herb, herb, big slow cover with walls (`TREE`), the same of wet
   ground (`WET_TREE`), woody cover of dry ground holding 23 (`DRY_WOODY`), tall fast cover with a large seed share holding
   24 (`TALL_FAST`), the cover of wet ground with the tree's frost gene (`HARDY_WET_TREE`), and the tree with thicker evergreen leaves and

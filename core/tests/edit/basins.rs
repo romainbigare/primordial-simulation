@@ -125,30 +125,50 @@ const HILL_M: f64 = 60.0;
 /// yearly flows (32-bit).
 const TO_LOW_SHARE: f64 = 1e-4;
 
+/// Apply the first month's slow offsets before measuring the hill. Otherwise
+/// the first stroke can also change the passes of faraway, nearly flat deltas.
+fn settled_channels() -> World {
+    let mut w = small_world();
+    pcore::flow::build::reshape(&mut w);
+    w
+}
+
 /// A hill raised across a channel dams it: the yearly flows run down the samples' new ways, and the new pond the hill
 /// dams, empty, takes all that comes into it till it fills, passing nothing on from its pass (`flow::build::reroute`),
-/// so what runs into the open low ground is what ran into it before less what comes into the new ponds, to the
-/// rounding of the flows. Of the test's channels, the first a hill dams into a new pond.
+/// so the inflow lost by the old outlets equals what the new ponds hold back. A stream can end in the open low ground or
+/// in an existing pond whose recorded outflow stays put. Exclude strokes that also move or remove an old pass.
 #[test]
 fn a_hill_that_dams_a_channel_holds_back_what_runs_into_its_pond() {
     use pcore::space::network::NONE;
-    let w = small_world();
+    let w = settled_channels();
     let s = w.terrain_samples();
-    let before = to_low(&w, &s);
     let mut channels: Vec<usize> =
         (0..s.h.len()).filter(|&k| s.pond[k] == NONE && s.to[k] != NONE && s.h[k] > 0.0 && s.up[k] > 1e7).collect();
     channels.sort_by(|&a, &b| s.up[b].total_cmp(&s.up[a]));
     let passes: Vec<u32> = s.ponds.iter().map(|p| p.pass).collect();
-    let dammed = channels.iter().take(DAM_TRIES).find_map(|&k| {
+    let old_inflow = |world: &World, ground: &pcore::space::samples::Samples| {
+        (0..ground.ponds.len())
+            .filter(|&p| ground.ponds[p].pass != NONE && passes.contains(&ground.ponds[p].pass))
+            .map(|p| into_pond(world, ground, p as u32))
+            .sum::<f64>()
+    };
+    let original = old_inflow(&w, &s);
+    let before = to_low(&w, &s);
+    let dammed = channels.iter().find_map(|&k| {
         let v = hill_at(&w, k, 0.3 * w.map.side);
         let t = v.terrain_samples();
         let new: Vec<usize> = (0..t.ponds.len()).filter(|&p| t.ponds[p].pass != NONE && !passes.contains(&t.ponds[p].pass)).collect();
-        (!new.is_empty()).then(|| (to_low(&v, &t), new.iter().map(|&p| into_pond(&v, &t, p as u32)).sum::<f64>()))
+        if new.is_empty() || passes.iter().any(|&pass| !t.ponds.iter().any(|pond| pond.pass == pass)) {
+            return None;
+        }
+        let diverted = old_inflow(&v, &t) - original;
+        let held = new.iter().map(|&p| into_pond(&v, &t, p as u32)).sum::<f64>();
+        Some((to_low(&v, &t), diverted, held))
     });
-    let (after, held) = dammed.expect("a hill that dams a channel");
+    let (after, diverted, held) = dammed.expect("a hill that dams a channel");
     assert!(
-        before > 0.0 && held > 0.0 && ((after + held - before) / before).abs() < TO_LOW_SHARE,
-        "ran to the low ground {before} mol/s, now {after}, the new pond holds back {held}"
+        before > 0.0 && held > 0.0 && ((after + diverted + held - before) / before).abs() < TO_LOW_SHARE,
+        "ran to the low ground {before} mol/s, now {after}, diverted {diverted} to old ponds, the new pond holds back {held}"
     );
 }
 
@@ -160,7 +180,7 @@ fn a_hill_that_dams_a_channel_holds_back_what_runs_into_its_pond() {
 #[test]
 fn a_hill_on_a_pass_holds_back_what_runs_into_its_pond() {
     use pcore::space::network::NONE;
-    let w = small_world();
+    let w = settled_channels();
     let s = w.terrain_samples();
     let before = to_low(&w, &s);
     // The closed ponds, by their keys and passes, those that most comes into first.
@@ -190,9 +210,6 @@ fn a_hill_on_a_pass_holds_back_what_runs_into_its_pond() {
 
 /// The radius of the hill raised on a pass, a share of a square's side.
 const PASS_HILL_SHARE: f64 = 0.05;
-
-/// The channels a hill is raised across in the test of a dam, at most, the largest first.
-const DAM_TRIES: usize = 20;
 
 /// The ponds keep their numbers when the samples are built again after an edit (`Relief::ponds`): a basin adds its
 /// own pond and renumbers none it did not reach, and a number never comes to name another pond: after a second basin

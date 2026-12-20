@@ -13,12 +13,12 @@ pub const FIXERS: f64 = 0.1;
 /// fixed element per m² a year for a kg of the starting cover per m² (2 kg living), what real fixing stands fix
 /// (Cleveland et al. 1999).
 pub const FIX_GENE: f32 = -8.3;
-/// A founder's id (the key of its random streams): 1 + its kind's key above `KIND_BIT`, its cell above `CELL_BIT`.
+/// A founder's id (the key of its random streams): 1 + its kind's key above `KIND_BIT`, its map square above `SQUARE_BIT`.
 const KIND_BIT: u32 = 48;
-const CELL_BIT: u32 = 8;
+const SQUARE_BIT: u32 = 8;
 
 fn founder_id(key: u32, i: usize) -> u64 {
-    (1 + key as u64) << KIND_BIT | (i as u64) << CELL_BIT
+    (1 + key as u64) << KIND_BIT | (i as u64) << SQUARE_BIT
 }
 
 /// How the first cover is placed: an initial condition, reported with every result (`seed_with` returns the line).
@@ -55,7 +55,7 @@ pub fn seed_with(w: &mut World, which: usize, how: &Seeding) -> String {
 pub fn seed_kind(w: &mut World, (kind, which): (&Kind, usize), how: &Seeding) -> String {
     pcore::month_start(w);
     let land = open_land(w);
-    let founders = spray(w, kind, how, &land);
+    let founders: Vec<_> = spray(w, kind, how, &land).collect();
     place_founders(w, (kind, which), how, &land, founders, None)
 }
 
@@ -89,14 +89,16 @@ struct Founder {
     fixes: bool,
 }
 
-fn spray<'a>(w: &World, kind: &'a Kind, how: &'a Seeding, land: &'a [(usize, f64)]) -> impl Iterator<Item = Founder> + 'a {
+fn spray<'a>(w: &'a World, kind: &'a Kind, how: &'a Seeding, land: &'a [(usize, f64)]) -> impl Iterator<Item = Founder> + 'a {
     let (seed, day, mut_size) = (w.seed, w.day(), w.cfg.phys.mut_size);
-    let mut r = Rng::new(seed, day, kind.key as u64, Purpose::Place);
     land.iter().enumerate().filter_map(move |(site, &(i, _))| {
-        if r.f64() >= kind.chance {
+        // Anchor the founding population to the north-west square. Moving a distant
+        // shore or coarsening the open low ground must not reroll the rest of the island.
+        let [x, y, _, _] = w.map.bounds(i);
+        let id = founder_id(kind.key, w.map.idx(x as usize, y as usize));
+        if Rng::new(seed, day, id, Purpose::Place).f64() >= kind.chance {
             return None;
         }
-        let id = founder_id(kind.key, i);
         let mut genes = kind.genes;
         let mut rg = Rng::new(seed, day, id, Purpose::Make);
         for _ in 0..how.rounds {
@@ -134,4 +136,21 @@ fn place_founders(
         "year {:.1}: placed the cover of {} on {cells} cells ({kg:.3e} kg, {:.2} kg per m2; light capacity 10^{} mol per kg living per s, leaves {:.2} of its living cover at 10^{} kg dry per m2, walls 10^{} of its matter, fuel kept 10^{}, frost at {} K, active at moisture 10^{}, {:.0}% to seeds, repair {}), {} rounds of mutation each; {fixers} cells ({:.1}%) carry the fixing gene 10^{FIX_GENE} (share {} chosen before any run)",
         w.year(), kind.name, kind.kg, g[cover::LIGHT], g[cover::LEAF], g[cover::LMA], g[cover::WALLS], g[cover::STORE], g[cover::FROST], g[cover::MOIST], 100.0 * g[cover::SEED], g[cover::REPAIR], how.rounds, 100.0 * fixers as f64 / cells.max(1) as f64, how.fixers
     )
+}
+
+#[cfg(all(test, feature = "testkit"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moving_a_shore_does_not_reroll_founders_upstream() {
+        let w = crate::testkit::small_world();
+        let land = open_land(&w);
+        let how = Seeding::default();
+        let founders =
+            |sites: &[(usize, f64)]| spray(&w, &KINDS[0], &how, sites).map(|f| (sites[f.site].0, f.genes, f.fixes)).collect::<Vec<_>>();
+        let inland = founders(&land[1..]);
+        assert!(!inland.is_empty());
+        assert_eq!(inland, founders(&land).into_iter().filter(|p| p.0 != land[0].0).collect::<Vec<_>>());
+    }
 }

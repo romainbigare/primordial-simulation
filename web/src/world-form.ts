@@ -25,8 +25,8 @@ const BANDS: string[][] = [['Wide: 20° to 65°', '20,65'], ['Mixed: 15° to 65�
 /** The large shapes a live island may have: the URL's word for it, a name, and a picture of its land on the sea. The first
  * is the page's. */
 const SHAPES: Choice[] = [
-  { value: 'highlands', name: 'Highlands', note: '', art: highlandsArt() },
   { value: 'drawn', name: 'Drawn', note: '', art: shapeArt('M5 12c2-4 7-5 10-2s1 7-3 8-8-2-7-6zM22 20c3-3 8-3 11 0s2 7-3 8-10-2-8-8zM30 5c3-2 8-1 9 3s-3 6-7 5-4-6-2-8z') },
+  { value: 'highlands', name: 'Highlands', note: '', art: highlandsArt() },
   { value: 'one', name: 'One island', note: '', art: shapeArt('M8 18c0-7 8-12 17-11 9 1 15 6 14 13s-9 9-18 8S8 24 8 18z') },
 ];
 /** The weathers a live island may have: the URL's word for it (`ew run --weather`), a name, and a picture. The first is the

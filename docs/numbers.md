@@ -383,6 +383,7 @@ slow work are left out.
 | `FETCH_REF_M` (`core/src/space/delta.rs`) | 50 km | run of open liquid that counts as an open coast | none | tuned |
 | `TOPSET_M`, `FORESET`, `ALONG_M` (`core/src/space/shelf.rs`) | 10 m, 0.3, 5 km | the shelf: platform depth, front slope, half the shore a mouth spreads along | fair-weather wave base 5 to 15 m; Gilbert deltas (Gilbert 1885, from memory) | anchored |
 | `ROUNDED_M` (`core/src/space/shelf.rs`) | 250 m | half the width the shelf's edge is rounded over | clinoforms of hundreds of m (Pirmez, Pratson and Steckler 1998, from memory) | tuned, first guess |
+| `FRONT_ROUNDS` (`core/src/space/fill.rs`) | 9 | trials of the volume left on a lobe’s top | full load then eight halvings resolve 1/256 of the load | speed |
 | `DEPTH_COST_M`, `ALONG_COAST`, `DOWN_CHANNEL` (`core/src/space/fill.rs`) | 10 m, 3, 0.5 | costs of a lobe's steps: depth, along the coast, down its channel | waves spread a delta along the coast (Wright and Coleman 1973) | tuned |
 | `HIGH_STAND_YEARS` (`core/src/space/stand.rs`) | 6000 yr | time the liquid stands at 0 m at the start | the sea reached its level 7000 to 6000 years ago (Fairbanks 1989) | anchored |
 | `YIELD_OMEGA`, `YIELD_Q_EXP`, `YIELD_A_EXP`, `YIELD_T0_K` (`core/src/space/stand.rs`) | 6e-4, 0.31, 0.5, 273.15 K | a catchment's load at the high stand, Qs = ω Q^0.31 A^0.5 R T | BQART (Syvitski and Milliman 2007, from memory), read below its range | extrapolated, from memory |

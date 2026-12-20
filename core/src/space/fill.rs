@@ -17,8 +17,8 @@ const DEPTH_COST_M: f64 = 10.0;
 const ALONG_COAST: f64 = 3.0;
 /// How much less a step on along the channel costs where no waves come (γ, under 1).
 const DOWN_CHANNEL: f64 = 0.5;
-/// Rounds that move the lobe's last-filled samples into its front until the two hold its load.
-const FRONT_ROUNDS: usize = 3;
+/// The full top and eight halvings put the front within 1/256 of the load.
+const FRONT_ROUNDS: usize = 9;
 
 /// A sample waiting in a search: its key (a cost, a distance or a height) and the sample; the least first, then the
 /// least index.
@@ -153,12 +153,10 @@ fn step(g: &Grid, (k, j): (usize, usize), (liquid, mouth): (&Liquid, &Mouth), de
     (1.0 + depth / DEPTH_COST_M) * (1.0 + ALONG_COAST * e * out * out) * (1.0 - DOWN_CHANNEL * (1.0 - e) * on.max(0.0))
 }
 
-/// The front of the lobe `m` whose samples got `filled` (each with the m³ it got, in the order filled) on the heights
-/// `built`, its top at `top`, m: round its edge the open liquid of its body `own` falls from the heights the lobe's
-/// samples reach at `FORESET` (`slope`); what it takes is moved from the samples filled last, the entry's too (a lobe
-/// of one sample has a front), a few rounds; it is then thinned or thickened to hold exactly what they gave,
-/// never over the top. Any excess refills the vacated samples in order. Lays it on `built` and returns its
-/// samples, each with the m³ it got.
+/// The front falls at FORESET from the samples of the top, in fill order.
+/// Find how much of the top can stand with that slope on the available load.
+/// Keep the upper bracket (too much front) and thin its front to fit. Neither
+/// the top nor the front can rise past the height of the flood.
 fn front(
     g: &Grid,
     built: &mut [f64],
@@ -166,46 +164,59 @@ fn front(
     filled: &mut Vec<(usize, f64)>,
     near: &mut Seen,
 ) -> Vec<(usize, f64)> {
-    let lobe: f64 = filled.iter().map(|f| f.1).sum();
-    let mut active = filled.len();
-    let mut ring = Vec::new();
-    for round in 0..FRONT_ROUNDS as u32 {
-        ring = slope(g, built, (liquid, m * FRONT_ROUNDS as u32 + round, own), &filled[..active], near);
-        let mut want: f64 =
-            ring.iter().map(|r: &(usize, f64)| r.1 * g.area(r.0)).sum::<f64>() - (lobe - filled[..active].iter().map(|f| f.1).sum::<f64>());
-        while want > 0.0 && active > 0 {
-            let (k, put) = &mut filled[active - 1];
-            let back = put.min(want);
-            (*put, want) = (*put - back, want - back);
-            built[*k] -= back / g.area(*k);
-            // Keep the entry as the starting point for the next search, even if emptied.
-            if active == 1 {
+    let load: f64 = filled.iter().map(|f| f.1).sum();
+    if load == 0.0 {
+        return Vec::new();
+    }
+    // The footprints are nested. Raising a sample adds a source to the slope,
+    // so the volume of the top and the front together increases with the top.
+    let bed: Vec<_> = filled.iter().map(|&(k, v)| (k, built[k] - v / g.area(k), v)).collect();
+    let set = |volume: f64, h: &mut [f64], top: &mut Vec<(usize, f64)>| {
+        top.clear();
+        let mut left = volume;
+        for &(k, z, room) in &bed {
+            let put = room.min(left);
+            h[k] = z + put / g.area(k);
+            if put > 0.0 {
+                top.push((k, put));
+                left -= put;
+            }
+        }
+    };
+    let (mut lo, mut hi) = (0.0, load);
+    let (mut ring, mut scale) = (Vec::new(), 0.0);
+    let mut volume = hi;
+    for round in 0..FRONT_ROUNDS {
+        let id = (m as usize * FRONT_ROUNDS + round) as u32;
+        if round > 0 {
+            set(volume, built, filled);
+        }
+        let mut face = slope(g, built, (liquid, id, own), filled, near);
+        let mut wanted = 0.0;
+        for (k, rise) in &mut face {
+            *rise = rise.min((top - built[*k]).max(0.0)) * g.area(*k);
+            wanted += *rise;
+        }
+        let left = load - volume;
+        if wanted >= left {
+            hi = volume;
+            ring = face;
+            scale = if wanted > 0.0 { left / wanted } else { 0.0 };
+            if wanted == left {
                 break;
             }
-            if *put <= 0.0 {
-                active -= 1;
-            }
+        } else {
+            lo = volume;
         }
+        volume = (lo + hi) * 0.5;
     }
-    let wanted: f64 = ring.iter().map(|r| r.1 * g.area(r.0)).sum();
-    let scale = if wanted > 0.0 { (lobe - filled[..active].iter().map(|f| f.1).sum::<f64>()) / wanted } else { 0.0 };
-    let laid: Vec<(usize, f64)> =
-        ring.into_iter().map(|(k, t)| (k, (t * scale).min((top - built[k]).max(0.0)) * g.area(k))).filter(|r| r.1 > 0.0).collect();
-    laid.iter().for_each(|&(k, put)| built[k] += put / g.area(k));
-    // A steep front may take the whole top on one round and have no room
-    // on the next. The original fill order still names all that capacity.
-    let mut left = lobe - filled[..active].iter().map(|f| f.1).sum::<f64>() - laid.iter().map(|r| r.1).sum::<f64>();
-    for (k, put) in &mut filled[active.saturating_sub(1)..] {
-        if left <= 0.0 {
-            break;
-        }
-        let back = left.min((top - built[*k]).max(0.0) * g.area(*k));
-        built[*k] += back / g.area(*k);
-        *put += back;
-        left -= back;
+    set(hi, built, filled);
+    for (k, put) in &mut ring {
+        *put *= scale;
+        built[*k] += *put / g.area(*k);
     }
-    filled.retain(|&(_, put)| put > 0.0);
-    laid
+    ring.retain(|&(_, put)| put > 0.0);
+    ring
 }
 
 /// The samples of the liquid of the body `own` round a lobe whose samples are `filled` on the heights `built` that its
