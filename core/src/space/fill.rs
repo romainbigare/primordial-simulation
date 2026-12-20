@@ -157,7 +157,7 @@ fn step(g: &Grid, (k, j): (usize, usize), (liquid, mouth): (&Liquid, &Mouth), de
 /// `built`, its top at `top`, m: round its edge the open liquid of its body `own` falls from the heights the lobe's
 /// samples reach at `FORESET` (`slope`); what it takes is moved from the samples filled last, the entry's too (a lobe
 /// of one sample has a front), a few rounds; it is then thinned or thickened to hold exactly what they gave,
-/// never over the top (what it cannot hold goes back to the sample filled last). Lays it on `built` and returns its
+/// never over the top. Any excess refills the vacated samples in order. Lays it on `built` and returns its
 /// samples, each with the m³ it got.
 fn front(
     g: &Grid,
@@ -167,36 +167,44 @@ fn front(
     near: &mut Seen,
 ) -> Vec<(usize, f64)> {
     let lobe: f64 = filled.iter().map(|f| f.1).sum();
+    let mut active = filled.len();
     let mut ring = Vec::new();
     for round in 0..FRONT_ROUNDS as u32 {
-        ring = slope(g, built, (liquid, m * FRONT_ROUNDS as u32 + round, own), filled, near);
+        ring = slope(g, built, (liquid, m * FRONT_ROUNDS as u32 + round, own), &filled[..active], near);
         let mut want: f64 =
-            ring.iter().map(|r: &(usize, f64)| r.1 * g.area(r.0)).sum::<f64>() - (lobe - filled.iter().map(|f| f.1).sum::<f64>());
-        while want > 0.0 && !filled.is_empty() {
-            let last = filled.len() == 1;
-            let (k, put) = filled.last_mut().expect("a filled sample");
+            ring.iter().map(|r: &(usize, f64)| r.1 * g.area(r.0)).sum::<f64>() - (lobe - filled[..active].iter().map(|f| f.1).sum::<f64>());
+        while want > 0.0 && active > 0 {
+            let (k, put) = &mut filled[active - 1];
             let back = put.min(want);
             (*put, want) = (*put - back, want - back);
             built[*k] -= back / g.area(*k);
-            // (The entry stays the lobe's last sample, even emptied: what the front cannot hold goes back to it.)
-            if last {
+            // Keep the entry as the starting point for the next search, even if emptied.
+            if active == 1 {
                 break;
             }
             if *put <= 0.0 {
-                filled.pop();
+                active -= 1;
             }
         }
     }
     let wanted: f64 = ring.iter().map(|r| r.1 * g.area(r.0)).sum();
-    let scale = if wanted > 0.0 { (lobe - filled.iter().map(|f| f.1).sum::<f64>()) / wanted } else { 0.0 };
+    let scale = if wanted > 0.0 { (lobe - filled[..active].iter().map(|f| f.1).sum::<f64>()) / wanted } else { 0.0 };
     let laid: Vec<(usize, f64)> =
         ring.into_iter().map(|(k, t)| (k, (t * scale).min((top - built[k]).max(0.0)) * g.area(k))).filter(|r| r.1 > 0.0).collect();
     laid.iter().for_each(|&(k, put)| built[k] += put / g.area(k));
-    let left = lobe - filled.iter().map(|f| f.1).sum::<f64>() - laid.iter().map(|r| r.1).sum::<f64>();
-    if let Some((k, put)) = filled.last_mut() {
-        built[*k] += left / g.area(*k);
-        *put += left;
+    // A steep front may take the whole top on one round and have no room
+    // on the next. The original fill order still names all that capacity.
+    let mut left = lobe - filled[..active].iter().map(|f| f.1).sum::<f64>() - laid.iter().map(|r| r.1).sum::<f64>();
+    for (k, put) in &mut filled[active.saturating_sub(1)..] {
+        if left <= 0.0 {
+            break;
+        }
+        let back = left.min((top - built[*k]).max(0.0) * g.area(*k));
+        built[*k] += back / g.area(*k);
+        *put += back;
+        left -= back;
     }
+    filled.retain(|&(_, put)| put > 0.0);
     laid
 }
 
@@ -229,4 +237,24 @@ fn slope(g: &Grid, built: &[f64], (liquid, id, own): (&Liquid, u32, u32), filled
     ring.sort_by_key(|r| r.0);
     ring.dedup_by_key(|r| r.0);
     ring
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A front above a deep bed can draw down the whole lobe. Its load still
+    /// fits in the original footprint and no column may stand above its top.
+    #[test]
+    fn a_front_keeps_its_load_below_its_top() {
+        let g = Grid::new(5, 5, false, 1.0, vec![1.0; 5]);
+        let liquid = Liquid::new(&g, (vec![true; g.n()], vec![0.0; g.n()]), (vec![0.0; g.n()], vec![0; g.n()]));
+        let mut built = vec![-10.0; g.n()];
+        let mouth = Mouth { entry: 12, load: 50.0, top: 0.0, heading: [1.0, 0.0] };
+        let mut seen = (Seen::new(g.n()), Seen::new(g.n()));
+        let lobe = fill(&g, &mut built, (&liquid, &mouth, 0), (&mut seen.0, &mut seen.1));
+        let laid = lobe.top.iter().chain(&lobe.front).map(|p| p.1).sum::<f64>();
+        assert!((laid - mouth.load).abs() < 1e-9);
+        assert!(built.iter().all(|&h| h <= mouth.top + 1e-9));
+    }
 }
