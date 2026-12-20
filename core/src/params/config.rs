@@ -158,7 +158,7 @@ impl Default for Config {
             edit_wear_years: 1e6,
             edit_runup: 2.0,
             edit_breaking: 0.78,
-            edit_blast_radii: 2.0,
+            edit_blast_radii: 3.0,
             edit_impact_heat_j_m2: 1e9,
             edit_splash_height: 0.12,
             edit_afloat_m: 2.0,

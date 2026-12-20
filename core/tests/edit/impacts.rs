@@ -54,3 +54,32 @@ fn a_meteor_heats_land_and_paints_of_rain_gather_by_place() {
     assert_eq!(places.len(), 2);
     assert!((places[0].1 - 4.0).abs() < 1e-12 && places[1].1 == 2.0, "{places:?}");
 }
+
+/// The modeled blast extends past the blanket, fells tall cover away from the impact, and keeps the books.
+#[test]
+fn meteor_blast_fells_cover_beyond_its_blanket() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    for i in worldgen::testkit::dry_lands(&w) {
+        worldgen::testkit::cover(&mut w, i, 30.0);
+    }
+    let i = inland(&w);
+    let [x0, y0, x1, y1] = w.map.bounds(i);
+    let place = [(x0 + x1) * 0.5, (y0 + y1) * 0.5];
+    let meteor = w.meteors(&[(place, 20.0)], 0.12 * w.map.side);
+    let edits = w.wreck_edits(&meteor.buried, &meteor.blasted);
+    assert!(edits.iter().any(|e| matches!(e.act, Act::Flatten { .. })), "blast has a region outside its blanket");
+    let books = Books::now(&w);
+    w.edit(&edits);
+    books.assert_kept(&w, 1e-9);
+    assert!(edits.iter().any(|e| {
+        let Act::Flatten { from, .. } = e.act else { return false };
+        let i = w.cell_under(e.place);
+        let away = [e.place[0] - from[0], e.place[1] - from[1]];
+        w.life.cover(i).patches.iter().any(|p| {
+            let lie = p.lie;
+            p.snag.iter().sum::<f64>() > 0.0 && (lie[0] as f64).hypot(lie[1] as f64) > 0.0
+                && away[0] * lie[0] as f64 + away[1] * lie[1] as f64 > 0.0
+        })
+    }), "a tall stand leaves recorded walls pointing away from the impact");
+}

@@ -1620,7 +1620,7 @@ cell under its place (`World::cell_under`).
   deaths); seeds lying, cured leaves and dead walls stay.
 - `Flatten` (`World::flatten`): a clearing as a blast from a place makes it (the page's Meteor shower, wasm `wreck`: under
   each impact's blanket, `edit::BLANKET_RADII`, the plants are buried and cleared, `Clear`; past it, out to its blast's
-  reach, `edit_blast_radii` (2) radii of its crater, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
+  reach, `edit_blast_radii` (3) radii of its crater, felled; its heat reaches as far): of the walls of the plants taller than `surface_m` the share `edit_stand` lies dead on the new
   patch (`Patch::snag`, booked as a flood's standing dead are), the rest as remains; seeds lying stay. The patch keeps
   how its dead walls lie (`Patch::lie`): the mean by amount of a unit vector foot to top along each trunk, felled
   pointing away from the blast (as at Tunguska: Florenskiy 1963), none for one standing; dead walls that move between
