@@ -27,6 +27,8 @@ export interface Fields {
   look: [number, number, number, number];
   /** Where the window lies in the world: its top-left corner and its size, m (the water's ripples are fixed there). */
   place: [number, number, number, number];
+  /** North and south edges of the map, degrees north. */
+  band: [number, number];
 }
 
 /** The textures of the fields, by their binding in earth.wgsl. */

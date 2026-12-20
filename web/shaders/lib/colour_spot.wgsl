@@ -19,7 +19,7 @@ struct Earth {
   place: vec4f,
   // Where a pixel of the target lies in the world (land.wgsl): the origin of the draw, m (a whole multiple of 1024 m,
   // field-window.ts `frameOf`), the metres a pixel of the target takes and the metres a pixel of the screen takes,
-  // which the detail drawn is chosen by; and the world's point under the target's first pixel, m from the origin.
+  // which the detail drawn is chosen by; and the world's point under the target's first pixel, m from the origin, then the north and south edges in degrees north.
   frame: vec4f, corner: vec4f,
   // The open sea's colour, which the page shows beyond the world's edge (web/src/field-window.ts `openSea`), display
   // colour 0..1.
@@ -80,6 +80,19 @@ fn shore_grain(p: Spot) -> vec3f {
   let mud = (1.0 - pebbles) * max((1.0 - p.sea) * ease(MUD_SLOPE.x, MUD_SLOPE.y, slope), fine_laid);
   return vec3f(pebbles, mud, select(max(soaked(p), p.swash.x), 1.0, p.depth > 0.0));
 }
+
+// Pale shell sand and its clear shallows share the same warm sea coast. Temperature is local, in K.
+// A river's silt clouds the water by TROPICAL_SILT g/m³. Its deposits persist after the plume clears.
+// This is the share of the shore material, so the caller scales it by the extent of the beach (p.sand).
+const TROPICAL_K = vec2f(290.0, 299.0);
+const TROPICAL_SILT = 5.0;
+fn tropical_coast(p: Spot, grain: vec3f) -> f32 {
+  let warm = ease(TROPICAL_K.x, TROPICAL_K.y, p.t) * p.sea;
+  let river = max(max(p.river, p.mouth), ease(0.0, TROPICAL_SILT, p.load));
+  let covered = max(max(p.ice, p.mud), max(laid_share(p), river));
+  return tropics(earth.corner.zw, p.at.y / earth.place.w) * warm * (1.0 - covered) * max(1.0 - grain.x - grain.y, 0.0);
+}
+
 // Loose ground of coarse grain is sand: the grain's share from `DRIFT_COARSE`, all of it from `DRIFT_COARSE_FULL`. How
 // far loose ground of grain `grain` (`Spot.grain`) is sand, 0..1.
 const DRIFT_COARSE = 0.45; const DRIFT_COARSE_FULL = 0.8;
@@ -220,8 +233,9 @@ struct Shaded { rgb: vec3f, m: f32, kind: u32 }
 // (season.wgsl). The share of it that is bare, its map class, the share of its bare part that takes the soil's tint
 // (`soil`: a beach's sand keeps its own colour), its loose ground's grain (`Spot.grain`), and the share of it whose
 // soil is seen from above: its bare part, and `SWARD_GAP` of its low plants, the gaps between their leaves; and how far
-// its liquid stands at its surface among its plants (`wet_through`: peat, a marsh).
-struct Ground { rgb: vec3f, bare: f32, kind: u32, warm: f32, grain: vec4f, seen: f32, peat: f32 }
+// its liquid stands at its surface among its plants (`wet_through`: peat, a marsh). The share of shell sand
+// underfoot also gives the shallows their colour (`sand_shoal`).
+struct Ground { rgb: vec3f, bare: f32, kind: u32, warm: f32, grain: vec4f, seen: f32, peat: f32, shell: f32, white: f32 }
 // The share of the ground under low plants seen from above through the gaps between their leaves: exp(-0.5 LAI) for a
 // sward of leaf area index 2 (Monsi and Saeki 1953). Crowns of trees hide their floor (`Spot.canopy`).
 const SWARD_GAP = 0.35;

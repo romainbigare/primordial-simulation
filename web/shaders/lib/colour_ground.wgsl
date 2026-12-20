@@ -1,3 +1,34 @@
+// Shell-rich sand drains above the swash. The surface dries white while the
+// wave-washed edge keeps the gold of wet sand and reflects the sky.
+const WHITE_SAND = vec3f(0.93, 0.905, 0.84);
+const WHITE_SHARE = vec2f(0.06, 0.35);
+const SHELL_SAND = vec3f(0.83, 0.76, 0.61);
+const SWASH_SAND = vec3f(0.73, 0.56, 0.34);
+const SHELL_SORT = 0.18; // Share of the local mineral sand left among the shells.
+fn beach_colour(p: Spot, grain: vec3f, coast: f32) -> vec3f {
+  if (!styled()) { return mix(SAND, p.bed, grain.x); }
+  let sand = mix(BEACH_SAND, min(p.ground * BEACH_LIFT, vec3f(1.0)), BEACH_OWN);
+  let sorted = saturate(p.grain.x + p.basin - 0.5);
+  let dry = mix(SHELL_SAND, sand, SHELL_SORT * (1.0 - sorted));
+  let shell = mix(dry, SWASH_SAND, ease(SWASH_DRY, FILM_FROM, grain.z));
+  return mix(sand, p.bed, grain.x) + coast * (shell - sand);
+}
+
+// Sand with tufts and drift, and the part where the sea leaves wood. On shell beaches
+// the tufts begin one run-up below the storm limit. Debris catches in low basins in a band centred
+// SHELL_WRACK_UP.x run-ups above still water, with half-width .y.
+const SHELL_WRACK_UP = vec2f(1.2, 0.32);
+const SHELL_WRACK_LOW = vec2f(0.65, 0.30); // Basin ranks where the wash leaves little to most.
+fn beach_drift(p: Spot, shell: f32) -> vec2f {
+  if (p.sand <= 0.0) { return vec2f(0.0); }
+  let reach = run_up(waves_of(p.sea, p.fetch), p.slope / earth.look.x);
+  let tufts = ease(shell * (STORM_RUN_UP - 1.0) * reach, STORM_RUN_UP * reach, p.over);
+  let up = p.over / max(reach, 1e-6);
+  let line = ease(SHELL_WRACK_UP.y, 0.0, abs(up - SHELL_WRACK_UP.x)) * ease(SWASH_DRY, 0.0, p.swash.x);
+  let wrack = shell * line * ease(SHELL_WRACK_LOW.x, SHELL_WRACK_LOW.y, p.basin);
+  return vec2f(mix(tufts, 1.0, wrack), wrack);
+}
+
 fn ground_of(p: Spot, running: bool) -> Ground {
   var g: Ground;
   g.rgb = p.ground;
@@ -7,25 +38,42 @@ fn ground_of(p: Spot, running: bool) -> Ground {
   // Ground the plants cover whole shows none of its soil, bed, stones or things: none of them is drawn. The
   // waves' swash (`swash_of`) strips the plants where it runs as far as its waves are high against the sea's: the sea's
   // swash bares its beach, a lake's small waves leave its plants standing to the water.
-  let stripped = waves_strip(p, p.swash.x);
+  var stripped = waves_strip(p, p.swash.x);
+  var grain = vec3f(0.0);
+  var coast = 0.0;
+  if (p.sand > 0.0) {
+    grain = shore_grain(p);
+    if (styled()) {
+      coast = tropical_coast(p, grain);
+      g.shell = p.sand * coast;
+      if (p.depth <= 0.0) {
+        let strand = ease(WHITE_SHARE.x, WHITE_SHARE.y, g.shell) * (1.0 - p.rock);
+        g.white = strand * (1.0 - ease(SWASH_DRY, 1.0, p.swash.x));
+        // The storm strip is kept open below the first tufts on a shell beach.
+        let reach = run_up(waves_of(p.sea, p.fetch), p.slope / earth.look.x);
+        stripped = max(stripped, strand * (1.0 - ease(reach, STORM_RUN_UP * reach, over_level(p))));
+      }
+    }
+  }
   let plants = p.cover.a * stands_in(p.depth, 0.0) * (1.0 - stripped);
-  if (plants >= 1.0) { return Ground(p.cover.rgb / p.cover.a, 0.0, PLANTS, 1.0, g.grain, seen_of(p, 1.0), wet_through(p)); }
+  if (plants >= 1.0) { return Ground(p.cover.rgb / p.cover.a, 0.0, PLANTS, 1.0, g.grain, seen_of(p, 1.0), wet_through(p), 0.0, 0.0); }
   g.rgb = mix(g.rgb, TUNDRA, ease(278.0, 266.0, p.t) * 0.7);
   g.rgb = mix(g.rgb, UPLAND, ease(1200.0, 2600.0, p.z) * 0.5);
   // In the style a beach of sand is the loose ground's own colour lightened toward washed sand (`BEACH_OWN`); of pebbles,
   // the colour of the bed they are worn from; of mud, the loose ground's own (`shore_grain`).
   if (p.sand > 0.0) {
-    let grain = shore_grain(p);
-    let sand = select(SAND, mix(BEACH_SAND, min(p.ground * BEACH_LIFT, vec3f(1.0)), BEACH_OWN), styled());
-    g.rgb = mix(g.rgb, mix(sand, p.bed, grain.x), p.sand * (1.0 - grain.y));
-    g.warm = 1.0 - p.sand * (1.0 - grain.y);
+    g.rgb = mix(g.rgb, beach_colour(p, grain, coast), p.sand * (1.0 - grain.y));
+    g.rgb = mix(g.rgb, WHITE_SAND, g.white);
+    g.warm = (1.0 - p.sand * (1.0 - grain.y)) * (1.0 - g.white);
   }
   // In the style the soil has its grain (crag.wgsl `floor_of`). Where the loose ground thins its bed shows, in the
   // style as slabs or, where steep, a cliff's face (`rock_face`); it holds plants only in its cracks. Slope alone
   // never bares the ground.
   let steep = p.slope / earth.look.x;
   var bed = p.bed;
+  var drift = vec2f(0.0);
   if (styled()) {
+    drift = beach_drift(p, g.shell);
     // Thin loose ground shows its lag of stones from above (`lag_of`): the lightness of the rock's photograph, which
     // bare bed shows too, as far as the photograph shows at the pixel (from afar it is its mean: nothing is read).
     let lag = lag_of(p) * (1.0 - min(p.canopy, 1.0)) * rock_shows(p.e);
@@ -33,7 +81,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     if (p.rock > 0.0 || lag > 0.0) { stones_seen = rock_detail(p.e); }
     let lagged = 1.0 + LAG_SEEN * lag * (dot(stones_seen, LUMA) - 1.0);
     // A burn scar takes the floor (burn.wgsl `burnt_floor`) and as much of the soil's own tint.
-    let floor = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p) * lagged * (1.0 - TRAIL_PACKED * p.trail);
+    let floor = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p, drift.x) * lagged * (1.0 - TRAIL_PACKED * p.trail);
     let burnt = burnt_floor(floor, p);
     // The ash and char lie thin: the ground's own grain shows through them by `SCAR_GRAIN` of its lightness.
     let grain_seen = dot(floor, LUMA) / max(dot(g.rgb, LUMA), 1e-6);
@@ -71,7 +119,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     }
   }
   // Mats of lichen and moss, and things lying on the ground (things.wgsl `objects`), under the low plants.
-  if (styled()) { g.rgb = objects(dry_filler(g.rgb, p, 1.0 - plants), p, 1.0 - plants); }
+  if (styled()) { g.rgb = objects(dry_filler(g.rgb, p, 1.0 - plants), p, 1.0 - plants, drift.y); }
   if (plants > 0.0) { g.rgb = mix(g.rgb, p.cover.rgb / p.cover.a, plants); }
   if (plants >= 0.5) { g.kind = PLANTS; }
   return g;
@@ -148,7 +196,7 @@ fn reads_ground(p: Spot) -> bool {
 // it is not read.
 // Each pixel's colours read it at one place in the code (land.wgsl `fs`), so its rock and stones are compiled once.
 fn ground_for(p: Spot, running: bool) -> Ground {
-  if (!running && !reads_ground(p)) { return Ground(vec3f(0.0), 1.0, BARE, 1.0, p.grain, 1.0, 0.0); }
+  if (!running && !reads_ground(p)) { return Ground(vec3f(0.0), 1.0, BARE, 1.0, p.grain, 1.0, 0.0, 0.0, 0.0); }
   return ground_of(p, running);
 }
 

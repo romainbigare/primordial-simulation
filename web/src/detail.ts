@@ -36,7 +36,7 @@ const DETAIL = newSet('detail', STRIP_GROUPS);
  * (web/textures/bake/sizes.py: the mip levels the page makes from them). */
 const PHOTO_SIDE = 512;
 /** The side loaded: on a screen touched with a finger (a phone's or a tablet's, whose browser gives a page
- * little memory) half the files' (63 MB with the levels of some 260 layers, not 90). The shaders read the side from the texture. */
+ * little memory) half the files' (see docs/costs.md for the size with mip levels). The shaders read the side from the texture. */
 const SIDE_MOST = TOUCH_SCREEN ? PHOTO_SIDE / 2 : PHOTO_SIDE;
 /** The blank texture's layers: an array of white texels (one layer would make a plain texture, not an array). */
 const BLANK_LAYERS = 2;

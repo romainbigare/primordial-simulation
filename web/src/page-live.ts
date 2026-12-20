@@ -155,7 +155,7 @@ function landOf(w: World): Land | null {
     groundBusy();
     if (page.live) showStats(page.live.stats);
   }, fail);
-  return new Land(tiles, m.laws, m.samples, live?.version ?? 0);
+  return new Land(tiles, m.laws, m.samples, [m.lat_north, m.lat_south], live?.version ?? 0);
 }
 
 /** The time a frame blends over, ms, at the gear: a month at real time; a held world's frame at once; else as long as since

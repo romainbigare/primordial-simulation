@@ -29,6 +29,8 @@ const PACKED_OPEN = 0.8;
 // Driftwood stranded on a channel's bars (river_spots.wgsl `DRIFTWOOD_UP`): logs and branches in cells of `DRIFTWOOD_CELL_M` m, one in
 // `DRIFTWOOD_FILL` of them, `DRIFTWOOD_M` m long.
 const DRIFTWOOD_CELL_M = 6.0; const DRIFTWOOD_FILL = 0.5; const DRIFTWOOD_M = vec2f(1.2, 4.5);
+// Sun-bleached wood occupies a sparse share of the same cells along the high wash.
+const SHELL_WOOD_FILL = 0.20; const SHELL_WOOD_BLEACH = 0.32; // Share of cells and of pale sand light.
 // Cobbles worn round lie over a shore of pebbles (colour_spot.wgsl `shore_grain`), larger than its pebbles: in cells of
 // `COBBLE_CELL_M` m, one in `COBBLE_FILL` of them, `COBBLE_SIZE_M` m across, as wet as the shore is soaked (the waves and the
 // swash leave the coarsest stones on top of a beach of pebbles: from memory).
@@ -41,12 +43,12 @@ const OBJECT_SHADOW = 0.4; const CAST = vec2f(0.6, 0.22); const CAST_AT = vec2f(
 // Each sort's sprites (sprites.wgsl): rocks, wood (a fallen trunk and branches), dead bushes, worn rocks
 // under moss, driftwood, stones worn round.
 const ROCK_SORT = 0; const WOOD_SORT = 1; const DEAD_BUSH_SORT = 2; const MOSSY_ROCK_SORT = 3; const DRIFTWOOD_SORT = 4;
-const COBBLE_SORT = 5;
+const COBBLE_SORT = 5; const SHELL_WOOD_SORT = 6;
 fn sort_sprite(sort: i32, k: u32) -> i32 {
   if (sort == ROCK_SORT) { return ROCK_FROM + i32(k % u32(ROCK_N)); }
   if (sort == COBBLE_SORT) { return COBBLE_FROM + i32(k % u32(COBBLE_N)); }
   if (sort == MOSSY_ROCK_SORT) { return SHORE_ROCK_FROM + i32(k % u32(SHORE_ROCK_N)); }
-  if (sort == DRIFTWOOD_SORT) { return DRIFTWOOD_FROM + i32(k % u32(DRIFTWOOD_N)); }
+  if (sort == DRIFTWOOD_SORT || sort == SHELL_WOOD_SORT) { return DRIFTWOOD_FROM + i32(k % u32(DRIFTWOOD_N)); }
   if (sort == WOOD_SORT) { return WOOD_FROM + i32(k % u32(WOOD_N)); }
   return DEAD_BUSH_FROM + i32(k % u32(DEAD_BUSH_N));
 }
@@ -135,7 +137,8 @@ fn lay(out0: vec3f, p: Spot, sort: i32, s: i32, v: vec2f, w: f32, cell_m: f32, w
   let t = model_texel(s, uv, p.e / (w * cell_m));
   let lit = dot(t.rgb, LUMA) / max(dot(model_texel(s, uv, 1.0).rgb, LUMA), 1e-4);
   // (On a burn's fresh char a thing is charred as the stones are, burn.wgsl `sooted`.)
-  let rgb = sooted(wet_stone(t.rgb, lit, wet, 0.0), p);
+  let wood = mix(t.rgb, SHELL_SAND * lit, SHELL_WOOD_BLEACH);
+  let rgb = sooted(wet_stone(select(t.rgb, wood, sort == SHELL_WOOD_SORT), lit, wet, 0.0), p);
   return mix(out, rgb, t.a * seen);
 }
 
@@ -193,7 +196,7 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
 // The widest thing any lattice lays, m: no draw shows one from `THING_PX.x` pixels of this size a pixel on.
 const THINGS_MOST_M = max(max(WOOD_M.y, DRIFTWOOD_M.y), max(ROCK_M.y, BED_ROCK_CELL_M));
 // The things lying on ground of colour g at spot p, where the plants leave `bare` of it bare.
-fn objects(g: vec3f, p: Spot, bare: f32) -> vec3f {
+fn objects(g: vec3f, p: Spot, bare: f32, wrack: f32) -> vec3f {
   if (!models_ready() || thing_unseen(THINGS_MOST_M)) { return g; }
   let canopy = min(p.canopy, 1.0);
   let open = bare * (1.0 - SAND_BARE * p.sand) * (1.0 - canopy) * (1.0 - PACKED_OPEN * p.trail);
@@ -208,7 +211,8 @@ fn objects(g: vec3f, p: Spot, bare: f32) -> vec3f {
   var lattices = array<Strewn, 5>(
     Strewn(BIG_CELL_M, 0.0, 120, Kind(WOOD_SORT, WOOD_M, WOOD_PER_100M2 * big * wood), Kind(ROCK_SORT, rocks, ROCK_PER_100M2 * big * stony), NO_KIND),
     Strewn(SMALL_CELL_M, 0.0, 124, Kind(DEAD_BUSH_SORT, DEAD_BUSH_M, DEAD_BUSH_PER_100M2 * small * dry), Kind(ROCK_SORT, PEBBLE_M, PEBBLE_PER_100M2 * small * stony), NO_KIND),
-    single(DRIFTWOOD_SORT, DRIFTWOOD_CELL_M, DRIFTWOOD_FILL, DRIFTWOOD_M, p.driftwood * bare, 0.0, 160),
+    Strewn(DRIFTWOOD_CELL_M, 0.0, 160, Kind(DRIFTWOOD_SORT, DRIFTWOOD_M, DRIFTWOOD_FILL * p.driftwood * bare),
+      Kind(SHELL_WOOD_SORT, DRIFTWOOD_M, SHELL_WOOD_FILL * wrack * bare), NO_KIND),
     bed_rocks(p, bare, soaked(p)),
     single(COBBLE_SORT, COBBLE_CELL_M, COBBLE_FILL, COBBLE_SIZE_M, max(p.sand, 0.0) * grain.x * bare, grain.z, 162));
   var out = g;

@@ -11,6 +11,11 @@
       "at": 42.75,
       "years": 10
     },
+    "south_shore": {
+      "about": "Seed 3, a 24-square island between the equator and 25 degrees north, saved in June of year 15 and shown in July.",
+      "run": ["--seed", "3", "--size", "24", "--band", "0,25", "--shape", "drawn", "--roster", "--fauna-year", "10"],
+      "at": 15.416666666666668
+    },
     "high_basin": {
       "about": "seed 3, size 32, warm band 5,50, the six starting kinds and the takers from year 10, saved in June of year 20",
       "run": ["--seed", "3", "--size", "32", "--band", "5,50", "--roster", "--fauna-year", "10"],
@@ -136,6 +141,18 @@
         { "name": "ridge", "about": "conifers on the wooded ridge", "at": [13.12, 16.12], "views": [0.3] },
         { "name": "meadow", "about": "a patch of grassland between trees and a narrow channel on the shelf southeast of the lake", "at": [16.53, 19.09], "views": [0.32] },
         { "name": "wildflowers", "about": "close views of the meadow", "at": [16.536, 19.096], "views": [0.075, 0.02, 0.0125] }
+      ]
+    },
+    "tropical_cove": {
+      "about": "The south shore of a warm island, from the headlands down to the sand and foam.",
+      "world": "south_shore",
+      "views": [1.6, 0.4, 0.13],
+      "cost_views": [1.6, 0.28],
+      "scenes": [
+        { "name": "cove", "about": "A shallow bay on the south coast", "at": [5.1555, 18.0225], "views": [1.6, 0.4, 9] },
+        { "name": "strand", "about": "The tree line and open sand west of the bay", "at": [5.037, 18.002], "views": [0.28, 0.13] },
+        { "name": "swash", "about": "Foam on the wet sand", "at": [5.1555, 18.0364], "views": [0.05] },
+        { "name": "canopy", "about": "The grove behind the shore", "at": [5.1555, 17.985], "views": [0.13] }
       ]
     },
     "alpine_lake": {

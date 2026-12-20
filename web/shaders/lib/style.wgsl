@@ -166,6 +166,13 @@ const LAKE_RIM_M = 0.3; const LAKE_RIM_PX = 2.5;
 const SHELF_M = 30.0; const LAKE_SHELF_M = 90.0;
 const BED_SHOWN = 0.8;
 
+// A hot summer day alone gives no tropical coast. Fade through the subtropics between
+// these latitudes in degrees, equally on either side of the equator. The band runs north to south.
+const TROPICAL_DEG = vec2f(23.5, 35.0);
+fn tropics(band: vec2f, south: f32) -> f32 {
+  return 1.0 - ease(TROPICAL_DEG.x, TROPICAL_DEG.y, abs(mix(band.x, band.y, south)));
+}
+
 // Beach sand (colour_spot.wgsl `beach`), bright and dry; a beach takes this share of its colour from its loose ground's
 // own, lifted this many times (washed and dry, a ground is lighter).
 // From a sandy shore to a cliff by its slope (rise over run), for the beach and the trees behind it.
@@ -336,15 +343,22 @@ fn painted_reflection(g: vec2f, hidden: f32) -> vec3f {
   let flat = surface_seen(vec2f(0.0), MAP_VIEW, 0.0);
   return max(surface_seen(g, MAP_VIEW, hidden) - (1.0 - SHEEN) * flat, vec3f(0.0));
 }
+// Painted light returned over pale tropical sand (linear) and its attenuation per metre.
+// Red fades first. The cyan return builds as the wet bed fades from view.
+const SHOAL_WATER = vec3f(0.023, 0.51, 0.52);
+const SHOAL_ATTENUATION = vec3f(0.62, 0.26, 0.23);
 // Standing liquid, `sea` of it the sea's (the rest a lake's, its inland optics `o`), carrying `load` g/m³: the sea's
 // clear water over the open sea's colour, which darkens with depth; a lake's (`LAKE_CLEAR`) over its own colour
 // (`LAKE_WATER`); each turbid with its load (water.wgsl `loaded_k`).
-fn standing_painted(bed: vec3f, depth: f32, g: vec2f, hidden: f32, sea: f32, o: Optics, load: f32, alpine: f32) -> vec3f {
+// The shoal's share and light come from colour.wgsl `sand_shoal`.
+fn standing_painted(bed: vec3f, depth: f32, shoal: vec2f, hidden: f32, sea: f32, o: Optics, load: f32, alpine: f32) -> vec3f {
   let open = mix(OPEN_WATER, DEEP_WATER_PAINT, ease(log(OPEN_M), log(DEEP_M), log(max(depth, 1.0))));
   let deep = ease(log(LAKE_OPEN_M), log(LAKE_DEEP_M), log(max(depth, 1.0)));
   let lake = mix(mix(LAKE_WATER, LAKE_DEEP, deep), mix(ALPINE_LAKE, ALPINE_LAKE_DEEP, deep), alpine);
-  let k = mix(o.k, loaded_k(CLEAR_ATTENUATION, load), mix(LAKE_CLEAR, 1.0, sea));
-  return painted_through(bed, depth, g, hidden, Optics(k, loaded_deep(mix(lake, open, sea), load)));
+  let clear = mix(CLEAR_ATTENUATION, SHOAL_ATTENUATION, shoal.x);
+  let k = mix(o.k, loaded_k(clear, load), mix(LAKE_CLEAR, 1.0, sea));
+  let colour = mix(mix(lake, open, sea), SHOAL_WATER * shoal.y, shoal.x);
+  return painted_through(bed, depth, vec2f(0.0), hidden, Optics(k, loaded_deep(colour, load)));
 }
 
 // A point of a plant of colour `c` (linear) `height` m over the ground at its foot, where liquid stands `depth` m deep

@@ -186,7 +186,12 @@ library, by their kind's genes):
 
 ## trees.png, models.png and the sprites' table
 
-Sprites rendered from Poly Haven's CC0 3D models (glTF, 1k textures) and from Sketchfab's CC0 and CC BY 4.0 models
+The two coconut palms in `trees26.png` are original meshes made by `bake/coconut.mjs`. The `coconut` field in
+`bake/sprites.json` selects a trunk and frond pattern. The two forms face opposite ways and use the same
+camera, lighting, cutout and leaf calibration as the other trees. To render them alone with the bake server
+running, use `node sprites.cjs sprites.json out coconut_01 coconut_02` in `bake/`.
+
+Other sprites rendered from Poly Haven's CC0 3D models (glTF, 1k textures) and from Sketchfab's CC0 and CC BY 4.0 models
 (PlantCatalog's and the water's edge models below: glTF, or FBX at its finest level of detail) with three.js by `bake/sprite.html`: an
 orthographic camera looking north and 35 degrees down, lit by the sky and by the sun from the north-west, matte, no
 shadows, on a clear background; each sprite fills its cell but for a 64th of its side, its foot two texels above the

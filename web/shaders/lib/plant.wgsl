@@ -18,12 +18,13 @@ fn set_draw(r: vec3f) -> f32 { return fract(r.x * 31.7); }
 // A second draw of its own, apart from that one, for whether its kind's tenderness to frost lets it be drawn soft
 // (models.wgsl `model_set`).
 fn tender_draw(r: vec3f) -> f32 { return fract(r.z * 41.3); }
-// A fourth draw of its own, for which of the families of one form a plant is drawn from (models.wgsl `model_set`): acacia
-// or baobab, a cabbage tree or a cycad, a quiver tree or a succulent.
-// A fifth, for whether a kind that sheds as much as its numbers say is drawn as one that sheds (models.wgsl `model_set`).
-fn shed_draw(r: vec3f) -> f32 { return fract(r.y * 53.1 + r.z * 5.7); }
+// A wading tree's own draw for salt tolerance at the boundary between river and sea.
+fn shore_draw(r: vec3f) -> f32 { return fract(r.y * 23.0 + r.x * 11.0); }
+// The family within a form (acacia or baobab, cabbage tree or cycad), or a tree's height at maturity.
 fn family_draw(r: vec3f) -> f32 { return fract(r.z * 29.9 + r.x * 3.3); }
-// A sixth, for whether a plant of a kind tender to frost is drawn as a succulent (models.wgsl `succulent_share`).
+// Whether a plant of a kind that sheds is drawn shedding.
+fn shed_draw(r: vec3f) -> f32 { return fract(r.y * 53.1 + r.z * 5.7); }
+// Whether a plant of a kind tender to frost is drawn as a succulent (`succulent_share`).
 fn succulent_draw(r: vec3f) -> f32 { return fract(r.x * 17.3 + r.y * 7.1); }
 // Whether a kind's number `v` lies under `edge` for its plant of set draw `u`: the edge moved by its draw up to half of
 // `spread` either way, so as `v` moves through that band the kind's plants cross it one by one, never all at once.

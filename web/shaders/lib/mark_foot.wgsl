@@ -62,7 +62,8 @@ fn foot(at: vec2f) -> Foot {
   let shade = dry_shade(length(slope) * cover.seen.y, lg.laid.horizon, knob, tone_of(lg.place.n), fine.fold, fine.rill);
   let sea = blended(SURFACE, corners(at / land.map.x)).w;
   let shore = (1.0 - ease(SHORE_RISE_M.x, SHORE_RISE_M.y, g.h - land.shows.z)) * (1.0 - ease(BEACH_SLOPE, ROCK_SLOPE, length(g.slope)));
-  let salt = select(sea * shore, sea, depth > FILM_M);
+  // Use the same latitude as the beach. A seasonal change in temperature never rerolls the trees.
+  let salt = select(sea * shore, sea, depth > FILM_M) * tropics(land.sun.yz, at.y / (land.map.x * land.map.z));
   let saturated = saturated_of(g, at);
   let exposed = (1.0 - ease(THIN_SOIL_M.x, THIN_SOIL_M.y, lg.loose)) * (1.0 - saturated);
   return Foot(room, depth, flood_depth(sheet, g.h), saturated, lush, lit, shade, site_byte(salt, exposed));

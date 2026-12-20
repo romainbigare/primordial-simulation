@@ -7,10 +7,23 @@ fn colour_on(p: Spot, g: Ground) -> Shaded {
   return over_ground(p, g, lit);
 }
 
+// Clear tropical water returns the most light over high shell sand. The bed's filtered basins and
+// hollows vary that light by these shares, both neutral at half height where the relief is unseen.
+// The shallows fade to open sea at OPEN_M of painted depth.
+const SHOAL_RELIEF = vec2f(0.16, 0.05);
+fn sand_shoal(p: Spot, seen: f32, shell: f32) -> vec2f {
+  let light = 1.0 + dot(SHOAL_RELIEF, 2.0 * vec2f(p.basin, p.hollow) - 1.0);
+  return vec2f(shell * (1.0 - ease(STANDING_SEEN_M, OPEN_M, seen)), light);
+}
+
+// High sand breaks the swash into short white crests. Vary their cover about the mean by this
+// share, so both the painted foam and the moving wave light (running.wgsl) follow the same bars.
+const SHOAL_BREAK = 0.75;
+
 // The colour of standing liquid over its bed in the style: clear water deepening to the open water, its foam, its waves
 // and the share of the pixel whose surface moves (motion.wgsl), with the code of the surface it is drawn from.
 struct StyledWater { water: vec3f, moves: f32, surface: vec2f }
-fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32) -> StyledWater {
+fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32, shell: f32) -> StyledWater {
   // The style: clear water over its bed, deepening to the open water (a lake's turquoise to its deep blue green,
   // style.wgsl `LAKE_WATER`), foam at its edge where the waves break (style.wgsl `foam`): a lake's, of smaller
   // waves, breaking shallower, as much less as its waves are lower.
@@ -21,6 +34,7 @@ fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32) -> StyledWater {
   let shelf = mix(SHELF_M, LAKE_SHELF_M, high);
   let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, shelf * bed_slope));
   let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel);
+  let shoal = sand_shoal(p, seen, shell);
   let waves = max(waves_of(p.sea, p.fetch).x / SEA_WAVE.x, 1e-3);
   let hidden = standing_mss(p.sea, p.fetch) * calm;
   let o = inland_optics(p.t, p.grain.z, p.load);
@@ -29,8 +43,9 @@ fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32) -> StyledWater {
   // water is laid over it by the share that is the flood's.)
   var broken = 0.0;
   if (p.mud < 1.0) { broken = (1.0 - p.mud) * foam(p.depth / waves, bed_slope, p.e, p.at); }
-  let foam_share = waves * (1.0 - p.mouth) * broken;
-  var water = mix(standing_painted(BED_SHOWN * bed, seen, vec2f(0.0), hidden, p.sea, o, p.load, high), FOAM_RGB, foam_share);
+  let crest = 1.0 + shoal.x * SHOAL_BREAK * (2.0 * p.hollow - 1.0);
+  let foam_share = saturate(waves * (1.0 - p.mouth) * broken * crest);
+  var water = mix(standing_painted(BED_SHOWN * bed, seen, shoal, hidden, p.sea, o, p.load, high), FOAM_RGB, foam_share);
   if (p.mud > 0.0) { water = mix(water, flood_over_water(water, bed, p), p.mud); }
   // (A pool of a few centimetres on the land, of no lake's fetch, is turbid with the mud it stands on, as a puddle is.)
   let pool = (1.0 - ease(POOL_DEEP_M.x, POOL_DEEP_M.y, p.depth)) * (1.0 - ease(POOL_FETCH_M.x, POOL_FETCH_M.y, p.fetch)) * (1.0 - p.sea);
@@ -54,7 +69,7 @@ fn under_liquid(p: Spot, g: Ground, lit: f32) -> Shaded {
   var moves = 0.0;
   var surface = vec2f(0.0);
   if (styled()) {
-    let s = styled_water(p, bed, lit, calm);
+    let s = styled_water(p, bed, lit, calm, g.shell);
     water = s.water;
     moves = s.moves;
     surface = s.surface;
@@ -87,7 +102,7 @@ fn under_liquid(p: Spot, g: Ground, lit: f32) -> Shaded {
 // as it is peat, `peat_of`), a film of liquid on its bare part once it is near soaked (mud, the swash by the water; on
 // peat among its plants too), puddles in its hollows (`puddles`), and the foam of the swash's last bore.
 fn over_ground(p: Spot, g: Ground, lit: f32) -> Shaded {
-  let s = mix(max(soaked(p), p.swash.x), 1.0, g.peat);
+  let s = mix(max(soaked(p), p.swash.x), 1.0, g.peat) * (1.0 - g.white);
   let film = ease(FILM_FROM, 1.0, s) * mix(g.bare, 1.0, g.peat);
   var rgb = mix(soil(g, s, lit), FOAM_RGB * lit, BORE_FOAM * p.swash.y * g.bare);
   let river = p.river;

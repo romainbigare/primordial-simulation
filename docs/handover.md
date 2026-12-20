@@ -676,8 +676,16 @@ spreads across the area it holds. A large crown can span the full reach of the d
 The distant field gives way to individual crowns only where a pixel fits within one cell of their lattice.
 This keeps each plate within two tree tiles on each side.
 
+On gentle sandy sea shores, the Earth view uses local heat and latitude to blend in pale shell sand.
+Where shells collect above the swash, the surface drains to ivory white. Storm waves keep
+the lower strip clear of low cover. The same sand brightens the shallows. The colour fades over pebbles, in silt and under ice. The wet strip
+takes a golden tone beneath the film of water. Wave run-up sets the height of a broken line of twigs
+and driftwood. Both follow the ground's hollows. This changes no water depth or sediment in the world.
+
 The page chooses a plant's shape from its genes, size and the ground at its foot. The low, gentle sea
-coast favours palms among trees sensitive to frost. The spreading crowns of warm, wet forests appear
+coast in the tropics favours palms and spreading island trees among trees sensitive to frost.
+Coconut palms have two arching forms. Their place depends on latitude and the ground at their roots,
+so a hot day cannot move a grove. Wetland trees in sea water can have prop roots. The spreading crowns of warm, wet forests appear
 gradually as trees grow from 6 to 12 m tall. Those trees can have buttresses. Dry kinds in open sun can
 take succulent forms in deserts and on thin, dry soil. These are visual forms of plants already present.
 They add no plants or mass to the world.

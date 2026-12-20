@@ -92,7 +92,7 @@ export class Land {
   private written = 0;
 
   /** `version`: the version of the world's samples `tiles` are made of. */
-  constructor(readonly tiles: GroundTiles, readonly laws: Laws, readonly samples: SamplesOf, version: number) {
+  constructor(readonly tiles: GroundTiles, readonly laws: Laws, readonly samples: SamplesOf, private readonly band: [number, number], version: number) {
     this.flows = new LandFlows(samples, laws, (tiles.map.cell_m * tiles.map.w) / samples.across);
     this.rock = new LandRock(tiles, samples);
     this.wind = new LandWind();
@@ -215,7 +215,7 @@ export class Land {
     if (!laws || !g) return null;
     const m = this.tiles.map;
     const read = [this.slopeRead(page.depth), g.melt, BEACH_M, g.fade];
-    return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], g.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
+    return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.band, g.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
   }
 
   /** The parts of the ground program (ground-parts.ts) a draw that reads `reads` (null: nothing is known, so all) at `e` m a pixel needs: the channels where a point it draws may lie within the reach of a channel
@@ -274,7 +274,7 @@ export class Land {
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(g.melt, l.line, g.sea).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
-      .vec4(moment.share, moment.flowShare, moment.realS, g.rows).vec4(g.run);
+      .vec4(moment.share, moment.flowShare, moment.realS, g.rows).vec4(g.run, ...this.band);
     return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => g.windTex), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 

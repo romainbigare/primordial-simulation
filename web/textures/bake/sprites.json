@@ -532,6 +532,19 @@
     "file": "sketchfab/9a7f3416eacd47c3b731bf171c4ae5db/scene.glb",
     "leaf": 0.045,
     "bare": "leaf|lf_stk"
+   },
+   {
+    "model": "coconut_01",
+    "coconut": 0,
+    "middle": { "x": 0, "z": 0 },
+    "set": "COCO",
+    "leaf": 0.045
+   },
+   {
+    "model": "coconut_02",
+    "coconut": 1,
+    "middle": { "x": 0, "z": 0 },
+    "leaf": 0.045
    }
   ]
  },

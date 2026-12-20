@@ -142,7 +142,11 @@ than the 1.5 s a held meteor shower waits between settles; at 32 it is not.
 
 The page numbers are made with software GL (llvmpipe), which gives no GPU time a frame (`gpu` reads `-`), and with the
 programs still being made, so the time of a month in the page itself is 1.2 to 1.8 s. The GPU memory of the detail
-(photographs and plants) adds up to 63 MB on a phone (`web/src/detail.ts`; 87 MB with the animals) and 255 MB on a desktop, loaded once when the card opens at the one side the card holds (no plate is drawn before it is whole). The 102 layers of the trees are 34 MB of the phone's, and would be 136 MB at 512 texels (1.4 MB a layer with its levels, 0.35 MB at 256), so a phone keeps 256 for them. The animals' sprites
+(photographs and plants) is 63.3 MiB on a phone (`web/src/detail.ts`, 87.1 MiB with the animals) and 253.3 MiB on a desktop.
+The page loads 190 layers once when the card opens. The 104 tree layers use 34.7 MiB at 256 texels on a phone and
+138.7 MiB at 512 on a desktop, including mip levels. The two coconut palms share the last strip with two poplars and use
+0.67 MiB on phones and 2.67 MiB on desktops. The beach and shallow water share one sand weight in the ground pass.
+The animals' sprites
 are one array of their own (`web/src/animal-packs.ts`): 19 layers of 512 texels with 2 levels on a phone (23.75 MiB) and 18 of 1024 with 3 levels on a desktop (94.5 MiB), on the card only while an animal stands within one view of the view and for a minute after; the packs of the animals in view load at the size their length on the screen needs, the largest on the screen first. Their files (`animals/<name>-<pack>-<size>.png`, premultiplied light shelved in packs) are 91.6 MB in all (142 files); the page fetches the packs it needs.
 
 The ways of the takers (`ways`, `view/src/ways.rs`), on the live page's world (seed 1, size 32, band 20 to 65, the takers placed at year 10, as `new_world` makes it; stepped by `month()`, each run to its end through `work_step()`). A way is 16 bytes. The list is made again once a year, so its bytes change at most once a year; made again after each month they changed every month (about 10 ways a month moved by half or by double).

@@ -66,8 +66,8 @@ const LAID_SOAKED = vec2f(0.6, 0.85);
 // organic matter darkens it (style.wgsl `humus`), cracked where driest as far as its grain shrinks (crag.wgsl
 // `shrinks`), the rest stony soil and loam by their coarse grain; a deposit in the open (`laid_images`); on a shore
 // its sand, pebbles or mud (colour_spot.wgsl `shore_grain`), the mud of a fresh deposit rippled silt, the sand bare up to
-// the storms' swash and with its tufts and drift above; and channels' pebbles where they lie.
-fn soil_detail(p: Spot) -> vec3f {
+// the storms' swash except for its tufts and drift (colour_ground.wgsl `beach_drift`); and channels' pebbles where they lie.
+fn soil_detail(p: Spot, drift: f32) -> vec3f {
   // (Where the largest of its images, the dry sand, is finer than any pixel of the program's draws, none shows.)
   if (unseen(detail_m(DRY_SAND_TEX))) { return vec3f(1.0); }
   let canopy = min(p.canopy, 1.0);
@@ -90,10 +90,9 @@ fn soil_detail(p: Spot) -> vec3f {
     for (var i = 0; i < SOIL_IMAGES; i++) { w[i] *= 1.0 - sand; }
     let grain = shore_grain(p);
     let fine = sand * (1.0 - grain.x - grain.y);
-    let bare = 1.0 - ease(0.0, STORM_RUN_UP * run_up(waves_of(p.sea, p.fetch), p.slope / earth.look.x), p.over);
     let fresh_mud = laid_fresh_share(p);
-    w[SOIL_BEACH] += fine * bare;
-    w[SOIL_DRIFT] += fine * (1.0 - bare);
+    w[SOIL_BEACH] += fine * (1.0 - drift);
+    w[SOIL_DRIFT] += fine * drift;
     w[SOIL_PEBBLES] += sand * grain.x;
     w[SOIL_DARK_MUD] += sand * grain.y * (1.0 - fresh_mud);
     w[SOIL_SILT] += sand * grain.y * fresh_mud;

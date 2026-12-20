@@ -38,11 +38,11 @@ export function frameOf(left: number, top: number, mpp: number, seen: number): n
 export interface MapLook { mode: 'earth' | 'layer'; layer: string; ramp: RGB[]; ground: number }
 
 /** The uniforms of colour_spot.wgsl (`Earth`) for view `look`: how the fields are read (`Fields.look`), where they lie in
- * the world (`Fields.place`), the sea's level, m, where a pixel of the target lies in the world (`frameOf`), and the
+ * the world (`Fields.place`), the latitude band, the sea's level, m, where a pixel of the target lies in the world (`frameOf`), and the
  * open sea's colour (`openSea`). */
-export function earthUniforms(look: MapLook, read: number[], place: number[], sea = 0, frame: number[] = []): ArrayBuffer {
+export function earthUniforms(look: MapLook, read: number[], place: number[], band: Fields['band'], sea = 0, frame: number[] = []): ArrayBuffer {
   const mode = look.mode === 'earth' ? 0 : 1, u = new Uniforms(EARTH_VEC4S);
-  u.vec4(...read).vec4(mode, look.ramp.length, sea, look.ground).vec4(...place).vec4(...frame.slice(0, 4)).vec4(...frame.slice(4)).vec4(...openSea(), 1);
+  u.vec4(...read).vec4(mode, look.ramp.length, sea, look.ground).vec4(...place).vec4(...frame.slice(0, 4)).vec4(frame[4] ?? 0, frame[5] ?? 0, ...band).vec4(...openSea(), 1);
   for (let k = 0; k < RAMP_STOPS; k++) u.vec4(...(look.ramp[k] ?? [0, 0, 0]));
   return u.buffer;
 }
@@ -74,7 +74,7 @@ export class FieldWindow {
       gpu.write(this.view, data);
       this.viewKey = key;
     }
-    return { ...this.textures, [BIND.earth]: earthUniforms(look, f.look, f.place), [BIND.viewField]: this.view!, [BIND.smoothSampler]: 'smooth' };
+    return { ...this.textures, [BIND.earth]: earthUniforms(look, f.look, f.place, f.band), [BIND.viewField]: this.view!, [BIND.smoothSampler]: 'smooth' };
   }
 
   drop(gpu: Gpu | null): void {

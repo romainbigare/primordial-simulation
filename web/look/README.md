@@ -65,6 +65,10 @@ The `alpine_lake` set uses the owner's seed 1 world: a lower foothill lake at ab
 line, grassland and forest. Both worlds are saved in June of year 20; the tour and picture tool step them to July. For
 full-page pictures at 512 pixels, use `npm run look -- set ../out/lake --scenes high_basin --px 512 --phone yes --crowns no`.
 
+For the tropical coast, use `npm run look -- tour ../out/look/tours/coast --scenes tropical_cove`.
+The tour follows the south shore of seed 3 in July of year 15. The cove shows the shelf and its headlands.
+The strand follows the trees down to the sand. Swash puts the camera over the waterline.
+
 ## Scenes and worlds (`scenes.json`)
 
 A world is the flags of an `ew run` and a date (`at`, years with whole months: 42.75 is late summer of year 42), and for

@@ -5,6 +5,7 @@
 // detail.wgsl): an orthographic camera looking north and down `DOWN` degrees, lit from the north-west, on a clear
 // background, cut at the ground, its foot on the bottom middle of its cell; and packs sprites into strips.
 import * as THREE from 'three';
+import { coconut } from './coconut.mjs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
@@ -110,6 +111,15 @@ function skinned(o, geo) {
 // cut-out leaves, matte; with `s.clump`, stood as a clump (`clumped`); with `s.pose` (an animal: `posed`), in that pose,
 // its skinned meshes baked as the bones put them.
 async function meshesOf(s) {
+  if (s.coconut !== undefined) {
+    const { positions, colors, indices } = coconut(s.coconut);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return [new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 }))];
+  }
   const g = await load(s);
   if (s.animal) posed(g, s.pose, s.forward);
   g.scene.updateMatrixWorld(true);
