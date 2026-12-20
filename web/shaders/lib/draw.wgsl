@@ -159,15 +159,11 @@ fn gradient_pair(c: vec2i, k: i32) -> vec4f {
   return textureLoad(noise_gradients, (c + k * NOISE_STREAM) & vec2i(NOISE_SIDE - 1), 0);
 }
 
-// Gradient noise at the lattice point `l` of stream k (Perlin 2002; quintic easing; the slope as Quilez 2017): about
-// -0.7..0.7, and its slope along the lattice's x and y. It is smooth with its slope, and its contours follow no lattice
-// (value noise's do: thresholded, it draws blocks and mazes).
-fn gradient_noise(l: Lat, k: i32) -> vec3f {
-  let f = l.f;
+// Gradient noise and its slope (Perlin 2002; slope as Quilez 2017).
+// The caller supplies the four corner gradients, including any periodic wrapping.
+fn gradient_at(f: vec2f, south: vec4f, north: vec4f) -> vec3f {
   let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   let du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-  let south = gradient_pair(l.i, k);
-  let north = gradient_pair(l.i + vec2i(0, 1), k);
   let ga = south.xy;
   let gb = south.zw;
   let gc = north.xy;
@@ -178,6 +174,11 @@ fn gradient_noise(l: Lat, k: i32) -> vec3f {
   let vd = dot(gd, f - vec2f(1.0, 1.0));
   let m = va - vb - vc + vd;
   return vec3f(va + u.x * (vb - va) + u.y * (vc - va) + u.x * u.y * m, ga + u.x * (gb - ga) + u.y * (gc - ga) + u.x * u.y * (ga - gb - gc + gd) + du * (u.yx * m + vec2f(vb, vc) - va));
+}
+
+// The full gradient table repeats every NOISE_SIDE lattice cells.
+fn gradient_noise(l: Lat, k: i32) -> vec3f {
+  return gradient_at(l.f, gradient_pair(l.i, k), gradient_pair(l.i + vec2i(0, 1), k));
 }
 
 // Noise of stream k at the lattice point `l`: gradient noise made wide (a spread of about 0.45, so

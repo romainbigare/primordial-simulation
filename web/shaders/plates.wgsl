@@ -34,7 +34,7 @@
 @group(0) @binding(8) var<uniform> season: SeasonShown;
 // The snow ramp (snow_ramp.wgsl, lib/season.wgsl): the colour of snow by its light, looked up where it was worked out for each pixel.
 @group(0) @binding(9) var snow_ramp: texture_2d<f32>;
-// The noise the leaves fall by (fall_noise.wgsl): the noise of stream `LEAF_FALL_STREAM`, 0..1, over its period `NOISE_SIDE` cells, read between its texels and repeated.
+// Repeating noise tile for leaf loss, relief, clouds and mist (fall_noise.wgsl).
 @group(0) @binding(10) var fall_noise: texture_2d<f32>;
 @group(0) @binding(11) var fall_sampler: sampler;
 
@@ -168,7 +168,7 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
   if (air_on && screen_m < 3.0) { sn = season_now(q, false); }
   let seconds = season.air.y;
   var climate = vec4f(0.0);
-  var air = AirLook(0.0, 0.0);
+  var air = AirLook(0.0, 0.0, 0.0);
   var gust = 0.0;
   var wind = vec2f(0.0);
   var wind_direction = vec2f(0.0);
@@ -282,6 +282,9 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
     let grass = max(green, 0.5 * dry_grass) * (1.0 - c.a) * (1.0 - snowed) * (1.0 - ease(1.0, 3.0, screen_m));
     colour *= 1.0 + 0.035 * grass * gust;
   }
-  if (air_on) { colour = mix(colour * (1.0 - air.cloud), AIR_MIST_COLOUR, air.mist); }
+  if (air_on) {
+    let mist = air.mist * (1.0 - AIR_CROWN_CLEAR * canopy.a);
+    colour = mix(colour * (1.0 - air.cloud), AIR_MIST_COLOUR + AIR_MIST_LIGHT * air.light, mist);
+  }
   return vec4f(colour * draw.alpha, draw.alpha);
 }

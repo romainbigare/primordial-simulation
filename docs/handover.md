@@ -915,6 +915,14 @@ moves) is in `docs/costs.md`. The signs and the lines fade in and out where the 
 every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").
 
+**Mist on the Earth view.** Inland water, damp hollows and shelter determine where mist gathers
+(`web/src/atmosphere.ts`). The renderer blends these strengths and the local wind with the month.
+The prevailing breeze carries each bank across the map. Local wind shifts it by a bounded amount,
+and the pattern changes between episodes while the air is clear. The tile drawn by `fall_noise.wgsl`
+keeps leaf and ground noise in red. Green, blue and alpha hold the broad banks, billows and fine wisps.
+The compose reads them together, fades out the smaller shapes as the view widens and lets nearby crowns
+show through the veil. This changes only the picture. Reduced motion and data layers skip moving air.
+
 ### 10.7 Planned layers
 
 Cultures as colours (alike cultures, alike colours), flows as moving lines, borders, routes, buildings.
