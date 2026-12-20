@@ -7,6 +7,7 @@ mod persistence;
 mod recruits;
 mod relief;
 mod route;
+mod sand;
 mod shore;
 mod terrain;
 mod transect;
@@ -71,6 +72,13 @@ fn run(args: &[String]) -> Result<Value, String> {
             let (mut world, schedule) = load(path)?;
             transect::run(&mut world, &schedule, years)
         }
+        [mode, path, site, span] if mode == "sand-wind" => {
+            let (mut world, schedule) = load(path)?;
+            let site = site.parse::<usize>().map_err(|_| "invalid cell")?;
+            let span = span.parse::<usize>().map_err(|_| "invalid month count")?;
+            sand::wind_run(&mut world, &schedule, site, span)
+        }
+        [mode, path] if mode == "sand" => Ok(sand::survey(&inspect(path)?)),
         [mode, path] if mode == "shore" => Ok(shore::survey(&inspect(path)?)),
         [mode, path] if mode == "jungle" => Ok(jungle::survey(&inspect(path)?)),
         [mode, path] if mode == "persistence" => Ok(persistence::survey(&inspect(path)?)),
@@ -88,7 +96,7 @@ fn run(args: &[String]) -> Result<Value, String> {
             )
         }
         _ => {
-            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle|persistence|network PATH | route PATH POND | transect PATH YEARS | recruits PATH MONTHS"
+            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle|persistence|network PATH | route PATH POND | transect PATH YEARS | recruits PATH MONTHS | sand PATH | sand-wind PATH CELL MONTHS"
                 .into())
         }
     }

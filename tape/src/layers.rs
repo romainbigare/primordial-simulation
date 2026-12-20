@@ -320,6 +320,8 @@ pub const LAYERS: &[Layer] = &[
     l("sheds", "mol/m2/s", "lin", -4e-3, 4e-3, |c, i| sheds(c.w, i)),
     l("wind_u", "m/s", "lin", -20.0, 20.0, |c, i| low_wind(c, i)[0]),
     l("wind_v", "m/s", "lin", -20.0, 20.0, |c, i| -low_wind(c, i)[1]),
+    l("gust_east", "m/s", "lin", -40.0, 40.0, |c, i| surface_wind(c, i)[0]),
+    l("gust_south", "m/s", "lin", -40.0, 40.0, |c, i| surface_wind(c, i)[1]),
     l("vapor", "mol/m2", "log", 1.0, 1e5, |c, i| c.vapor[c.air(i)]),
     l("absorber", "1", "lin", 0.0, 5.0, |c, i| c.absorber[c.air(i)]),
     l("plants", "kg/m2", "log", 0.03, 300.0, |c, i| per_land(c.plants[i], c.land[i])),
@@ -342,6 +344,11 @@ pub const LAYERS: &[Layer] = &[
     l("ground_g", "", "raw", 0.0, 1.0, |c, i| c.f.ground[i][1]),
     l("ground_b", "", "raw", 0.0, 1.0, |c, i| c.f.ground[i][2]),
 ];
+
+/// The latest daily wind used to move loose ground, including the weather's synoptic component.
+fn surface_wind(c: &Ctx, i: usize) -> [f64; 2] {
+    c.w.relief.gust.get(c.air(i)).map_or_else(|| low_wind(c, i), |v| v.map(f64::from))
+}
 
 /// The low wind over cell `i` at the air's last step, m/s [east, south] (`World::low_wind`; none before the first).
 fn low_wind(c: &Ctx, i: usize) -> [f64; 2] {

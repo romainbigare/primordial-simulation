@@ -11,8 +11,8 @@ export class LandWind {
    * frame arrived since, `turn`), calm where the world holds no wind. */
   set(w: World, turn: boolean): void {
     const n = w.meta.w * w.meta.h, out = new Uint16Array(4 * n), was = this.data;
-    if (w.index.has('wind_u') && w.index.has('wind_v')) {
-      const u = decode(w, 0, 'wind_u'), v = decode(w, 0, 'wind_v');
+    if (w.index.has('gust_east') && w.index.has('gust_south')) {
+      const u = decode(w, 0, 'gust_east'), v = decode(w, 0, 'gust_south');
       for (let i = 0; i < n; i++) { out[2 * i] = half(u[i]); out[2 * i + 1] = half(v[i]); }
     }
     out.set(was?.length === out.length ? was.subarray(turn ? 0 : 2 * n, turn ? 2 * n : 4 * n) : out.subarray(0, 2 * n), 2 * n);

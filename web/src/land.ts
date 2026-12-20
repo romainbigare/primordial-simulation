@@ -258,6 +258,12 @@ export class Land {
     return false;
   }
 
+  /** Whether any retained wind deposit is present. */
+  hasAnyDunes(): boolean { return this.samples.dunes && this.rock.hasAnyDunes(); }
+
+  /** Whether the view includes retained wind deposit able to lift. */
+  hasDunesIn(x: number, y: number, w: number, h: number, globe: boolean): boolean { return this.samples.dunes && this.rock.hasDunes(x, y, w, h, globe); }
+
   /** A terrain sample's side, m. */
   get sampleM(): number { return (this.tiles.map.cell_m * this.tiles.map.w) / this.samples.across; }
 
@@ -272,7 +278,7 @@ export class Land {
     if (felled.sent) this.written++;
     const t = this.tiles.textures(gpu, page, treeSlot), l = this.laws, tm = this.tiles.meta;
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
-      .vec4(g.melt, l.line, g.sea, Number(s.dunes)).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
+      .vec4(g.melt, l.line, g.sea, s.duneAngle == null ? Number(this.hasAnyDunes()) : 2 + s.duneAngle).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
       .vec4(moment.share, moment.flowShare, moment.realS, g.rows).vec4(g.run, ...this.band);
     return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => g.windTex), [BIND.windSampler]: 'smooth', ...felled.binds };

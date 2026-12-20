@@ -63,6 +63,10 @@ fn dry_ground_colour(p: Spot) -> vec3f {
 
 // Deposited sand keeps a pale crest and deeper, muted hollows. Its thickness
 // is the same deposit that raises the terrain; the sun still lights its slopes.
+// A few grain diameters tint the soil. At four centimetres an apron can mask part
+// of the substrate, but only metre-scale deposits acquire the full ridge material.
+const DUNE_SKIN_M = vec2f(0.001, 0.04);
+const DUNE_SKIN_SHARE = 0.58;
 const DUNE_COVER_M = vec2f(0.2, 4.0);
 const DUNE_CREST_M = vec2f(5.0, 85.0);
 const DUNE_HOLLOW_RGB = vec3f(0.42, 0.29, 0.20);
@@ -73,28 +77,40 @@ const DUNE_WETNESS = vec2f(0.1, 0.7);
 const DUNE_WET_MIX = 0.5;
 const DUNE_HOLLOW_SHARE = 0.4;
 const DUNE_SMOOTH = 0.65;
-// Ripples run across a steady broad transport direction and fade before a
-// pixel can resolve their 1.4 m spacing. The slow bend keeps them flowing.
+// Ripples cross the deposit direction and fade before a pixel resolves their spacing.
 const DUNE_RIPPLE_M = 1.4;
 const DUNE_RIPPLE_BEND_M = 30.0;
 const DUNE_RIPPLE_GAIN = 0.045;
-const DUNE_RIPPLE_WAY = vec2f(0.8, 0.6);
+// The relief's real slope distinguishes a gently rising stoss from a lee face.
+const DUNE_FACE_SLOPE = vec2f(0.015, 0.16);
+const DUNE_LEE_SHADE = 0.12;
+const DUNE_STOSS_LIGHT = 0.035;
+const DUNE_GRAIN_VARIATION = 0.07;
+const DUNE_RIPPLE_DRY = vec2f(0.2, 0.7);
 fn dune_share(p: Spot) -> f32 {
-  return ease(DUNE_COVER_M.x, DUNE_COVER_M.y, p.dune)
+  let skin = DUNE_SKIN_SHARE * ease(DUNE_SKIN_M.x, DUNE_SKIN_M.y, p.dune);
+  return mix(skin, 1.0, ease(DUNE_COVER_M.x, DUNE_COVER_M.y, p.dune))
     * (1.0 - p.sand) * (1.0 - p.rock) * select(1.0, 0.0, p.depth > 0.0);
 }
 fn dune_colour(p: Spot) -> vec3f {
   let crest = ease(DUNE_CREST_M.x, DUNE_CREST_M.y, p.dune);
   let hollow = (1.0 - crest) * DUNE_HOLLOW_SHARE;
-  let dry = mix(mix(DUNE_BODY_RGB, DUNE_HOLLOW_RGB, hollow), DUNE_CREST_RGB, crest);
+  // A fossil has a known formation wind; a modern fall line alone has no upwind sign.
+  let face = dot(p.dune_slope, p.dune_way) * p.dune_fossil;
+  let lee = ease(DUNE_FACE_SLOPE.x, DUNE_FACE_SLOPE.y, -face);
+  let stoss = ease(DUNE_FACE_SLOPE.x, DUNE_FACE_SLOPE.y, face);
+  let grain = 1.0 + DUNE_GRAIN_VARIATION * clamp(p.place_n, -1.0, 1.0);
+  let dry = mix(mix(DUNE_BODY_RGB, DUNE_HOLLOW_RGB, hollow), DUNE_CREST_RGB, crest)
+    * grain * (1.0 - DUNE_LEE_SHADE * lee + DUNE_STOSS_LIGHT * stoss);
   let wet = ease(DUNE_WETNESS.x, DUNE_WETNESS.y, max(p.wet, p.filled));
   return mix(dry, DUNE_WET_RGB, DUNE_WET_MIX * wet);
 }
 fn dune_ripple(p: Spot, dune: f32) -> f32 {
-  let shown = shows_at(DUNE_RIPPLE_M, p.e) * dune;
-  if (shown <= 0.0) { return 1.0; }
+  let dry = 1.0 - ease(DUNE_RIPPLE_DRY.x, DUNE_RIPPLE_DRY.y, max(p.wet, p.filled));
+  let shown = shows_at(DUNE_RIPPLE_M, p.e) * dune * dry * (1.0 - clamp(p.canopy, 0.0, 1.0));
+  if (shown <= 0.0 || dot(p.dune_way, p.dune_way) < 0.5) { return 1.0; }
   let bend = noise(p.at / DUNE_RIPPLE_BEND_M, 211).x;
-  let phase = dot(p.at, DUNE_RIPPLE_WAY) / DUNE_RIPPLE_M + bend;
+  let phase = dot(p.at, p.dune_way) / DUNE_RIPPLE_M + bend;
   return 1.0 + DUNE_RIPPLE_GAIN * shown * sin(2.0 * PI * phase);
 }
 

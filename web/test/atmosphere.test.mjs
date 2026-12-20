@@ -29,6 +29,23 @@ test('missing height is neutral and wind uses the same two-component data as wat
   assert.equal(airField(world({ z: field(0), plants }), new Uint8Array(9), 0, null).plantCover[4], 1, 'calm plants can show the prevailing breeze');
 });
 
+test('sand motion requires a dry, windy square', () => {
+  const z = field(10), depth = field(0), filled = field(0.2), wind = new Uint16Array(36).fill(0);
+  wind[8] = 4;
+  const square = world({ z, depth, filled });
+  const first = airField(square, new Uint8Array(9), 0, wind);
+  assert.ok(Math.abs(first.dry[4] - 0.8) < 1e-6);
+  // The gate includes one square of padding. Isolate sand from cloud on all nine squares.
+  for (let i = 0; i < 9; i++) first.climate[4 * i + 2] = first.climate[4 * i + 3] = 0;
+  const a = new Atmosphere(); a.turn(first, 1);
+  assert.equal(a.visible(1, 1, 0.1, 0.1, 3, 3, false, 1, false, true), true);
+  filled[4] = 1;
+  const wet = airField(square, new Uint8Array(9), 0, wind);
+  for (let i = 0; i < 9; i++) wet.climate[4 * i + 2] = wet.climate[4 * i + 3] = 0;
+  a.turn(wet, 1);
+  assert.equal(a.visible(1, 1, 0.1, 0.1, 3, 3, false, 1, false, true), false);
+});
+
 test('turning a month keeps the shown climate continuous, and visibility wraps across a globe', () => {
   const a = new Atmosphere(), from = new Float32Array(36), to = new Float32Array(36), next = new Float32Array(36);
   from[2] = 0.2; to[2] = 1; next[2] = 0.5;
@@ -46,7 +63,7 @@ const documentStub = { hidden: false };
 const clock = { held: false, isHeld() { return this.held; } };
 const { airLive, airFps, airDefer } = new Function('document', 'between', 'viewOf', 'airPhase', 'airUntilWeather', `${plain('map-clock')}\nreturn { airLive, airFps, airDefer };`)(documentStub, clock, s => s.view, airPhase, airUntilWeather);
 function map() {
-  return { reducedMotion: false, land: {}, look: { mode: 'earth' }, beat: { pace: { stopped: () => false, fps: () => 24 } },
+  return { reducedMotion: false, land: { hasDunesIn: () => false }, look: { mode: 'earth' }, beat: { pace: { stopped: () => false, fps: () => 24 } },
     view: { x: 0, y: 0, w: 1, h: 1, s: 2000 }, cam: { ox: 0, s: 2000 }, cv: { clientWidth: 100 },
     cellM: 2000, drawnDpr: () => 1, season: { airVisible: () => true }, globe: null };
 }
@@ -69,7 +86,7 @@ test('held time rewinds change only the uniform and never rewrite the cached cli
   const src = ['data', 'layout', 'scene-clock', 'between', 'atmosphere', 'season'].map(plain).join('\n');
   const { Season, between, BIND } = new Function('document', 'Uniforms', 'storedColour', 'BARE_RGB', 'BARK_DIR', 'half', `${src}\nreturn { Season, between, BIND };`)(
     { hidden: false, addEventListener() {} }, TestUniforms, () => [0, 0, 0], [0, 0, 0], [0, 0, 0], x => x);
-  const season = new Season(), land = { frame: between.frames, meltingPoint: 273, atmosphereSeed: 123, atmosphere: { climate: new Float32Array([1, 0, 0.5, 0.5]), plantCover: new Uint8Array([1]) },
+  const season = new Season(), land = { hasAnyDunes: () => false, frame: between.frames, meltingPoint: 273, atmosphereSeed: 123, atmosphere: { climate: new Float32Array([1, 0, 0.5, 0.5]), plantCover: new Uint8Array([1]) },
     tiles: { map: { w: 1, h: 1, cell_m: 2000 } }, dryCover: (ice, temp) => { ice[0] = 0; temp[0] = 280; } };
   between.hold(1, 0); season.update(land, null, null);
   const gpu = { writes: 0, texture(_n, w, h) { return { w, h }; }, write() { this.writes++; }, drop() {} };

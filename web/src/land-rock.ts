@@ -21,6 +21,8 @@ export class LandRock {
    * `rockVersion`; before it came: loose ground of `NO_ROCK_YET_M` everywhere). */
   private tex: Texture | null = null;
   private at = -1;
+  private duneVersion = -1;
+  private duneAny: boolean | null = null;
   /** The rock as the GPU holds it: the ground's own (ground.ts `rock`, one copy on the page), in which the loose ground
    * of the samples edits moved since it came is set as the core will build them (`preview`). Of each sample, whether
    * the preview sets it (`laid`), the loose ground it sets, m, and the ground's own loose ground there that it took the
@@ -53,6 +55,7 @@ export class LandRock {
    * sent, and the grain of their squares is summed again. */
   private rockLaid(rows: [number, number]): void {
     this.grainRows = rowsOf(rows, this.grainRows);
+    this.duneAny = null;
     if (!this.shown) return;
     if (this.looseIn) this.overlay(this.looseIn, rows);
     this.laidRows = rowsOf(rows, this.laidRows);
@@ -61,6 +64,7 @@ export class LandRock {
   /** The loose ground of the samples edits moved, `p.loose` over the window of `box` (null: none), set in the rock the
    * GPU holds, the ground's own kept first. */
   preview(p: Preview, box: Box | null): void {
+    this.duneAny = null;
     const across = this.samples.across, [x0, y0, w, h] = p.window;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) this.layLoose((y0 + y) * across + x0 + x, p.loose[y * w + x]);
     this.looseIn = boxOf(this.looseIn, box);
@@ -69,6 +73,7 @@ export class LandRock {
 
   /** The preview held taken away: the ground's own loose ground put back in the rock the GPU holds. */
   clearPreview(): void {
+    this.duneAny = null;
     const rock = this.shown;
     forBox(this.looseIn, this.samples.across, k => {
       if (rock && this.laid[k]) rock[4 * k] = this.own[k];
@@ -120,6 +125,33 @@ export class LandRock {
       if (x === s.across - 1 && y % GRAIN_ROWS_A_STEP === GRAIN_ROWS_A_STEP - 1) yield 1;
     }
     return out;
+  }
+
+  /** Whether any current sample contains retained wind deposit. */
+  hasAnyDunes(): boolean {
+    if (this.duneVersion !== this.tiles.rockVersion) { this.duneAny = null; this.duneVersion = this.tiles.rockVersion; }
+    if (this.duneAny !== null) return this.duneAny;
+    const rock = (this.at === this.tiles.rockVersion ? this.shown : this.tiles.rock) ?? this.tiles.rock, n = this.samples.across * this.samples.down;
+    if (!rock) return false;
+    this.duneAny = false;
+    for (let i = 0; i < n; i++) if (unhalf(rock[4 * i]) > 0 && unhalf(rock[4 * n + 4 * i + 3]) > 0) { this.duneAny = true; break; }
+    return this.duneAny;
+  }
+
+  /** Whether a visible square window contains retained wind deposit deep enough to show a crest. */
+  hasDunes(x: number, y: number, w: number, h: number, globe: boolean): boolean {
+    const rock = (this.at === this.tiles.rockVersion ? this.shown : this.tiles.rock) ?? this.tiles.rock;
+    if (!rock || w <= 0 || h <= 0) return false;
+    const { across, down } = this.samples, map = this.tiles.map, plane = 4 * across * down;
+    const sx = across / map.w, sy = down / map.h;
+    const left = Math.floor(x * sx) - 1, right = Math.ceil((x + w) * sx) + 1;
+    const top = Math.max(0, Math.floor(y * sy) - 1), bottom = Math.min(down - 1, Math.ceil((y + h) * sy) + 1);
+    for (let row = top; row <= bottom; row++) for (let col = left; col <= Math.min(right, left + across); col++) {
+      if (!globe && (col < 0 || col >= across)) continue;
+      const i = row * across + ((col % across) + across) % across;
+      if (Math.min(unhalf(rock[4 * i]), unhalf(rock[plane + 4 * i + 3])) > 0.04) return true;
+    }
+    return false;
   }
 
   /** The rock's texture on `gpu`, sent where it is new or a build or the preview changed it. */

@@ -97,6 +97,7 @@ export class Season {
   /** The climate currently shown, interpolated along with the season. */
   private air = new Atmosphere();
   private airSeed = 0;
+  private hasDunes = false;
   /** The month shown's kinds: the end's (the latest month's) and, column for column with them, the start's colours and leaves left, four numbers a kind (null: no cover). */
   private end: KindsShot | null = null;
   private start = new Float32Array(0);
@@ -131,6 +132,7 @@ export class Season {
   /** Turn the month shown where the latest month of `land` and of `layer`'s cover is published for the clock's latest frame, or the fast gear was left; hold it at the fast gear. Where the
    * version the plates are of (its cover generation `drawn`) cannot be carried to the new month, its version is due again (`carries`). Whether the texture inputs changed. */
   update(land: Land | null, layer: GpuLayer | null, drawn: number | null): boolean {
+    if (land) this.hasDunes = land.hasAnyDunes();
     const turned = this.advance(land, layer, drawn), now = performance.now(), u = this.u();
     if (!turned && (this.turnedFor < 0 || u === this.stamped || (u < 1 && now - this.stampedAt < 1000 / SEASON_FPS))) return false;
     this.stamped = u;
@@ -167,6 +169,7 @@ export class Season {
     this.squares = { w: land.tiles.map.w, h: land.tiles.map.h, m: land.tiles.map.cell_m };
     this.air.turn(land.atmosphere ?? { climate: new Float32Array(4 * n), plantCover: new Uint8Array(n) }, u);
     this.airSeed = land.atmosphereSeed ?? 0;
+
     const end = kinds ? kindsShot(kinds) : null, start = new Float32Array(end ? 4 * end.left.length : 0), was = this.end;
     if (end) for (let i = 0; i < end.w * end.h; i++) for (let t = 0; t < end.K; t++) {
       const at = i * end.K + t, old = was && was.w === end.w && was.h === end.h ? columnOf(was, i, end.label[at]) : -1;
@@ -185,7 +188,7 @@ export class Season {
     const on = this.turnedFor >= 0, shot = on && layer ? layer.shot(gen) : null;
     const ms = between.now().ms;
     const u = new Uniforms(5).vec4(on ? 1 : 0, this.squares.w, this.squares.h, this.squares.m).vec4(...storedColour(BARE_RGB), 0).vec4(globe ? 1 : 0, 0, 0, 0).vec4(...BARK_DIR, 0)
-      .vec4(((this.airSeed % 65536) + 65536) % 65536, ms / 1000, airPhase(ms), on && earth && !reduced ? 1 : 0);
+      .vec4(((this.airSeed % 65536) + 65536) % 65536, ms / 1000, airPhase(ms), on && earth && !reduced ? (this.hasDunes ? 2 : 1) : 0);
     return { [BIND.season]: u.buffer, [BIND.seasonTex]: on ? this.nowTexture(gpu, gen, shot, globe) : (this.blank ??= blankOf(gpu)) };
   }
 
@@ -232,6 +235,7 @@ export class Season {
     out[0] = share;
     out[2] = 1;
     out[9] = branchStock(depth);
+    if (this.air.dryEnd.length > i) out[11] = mix(this.air.dryStart[i], this.air.dryEnd[i]);
     if (this.air.end.length >= 4 * (i + 1)) for (let c = 0; c < 4; c++) out[12 + c] = mix(this.air.start[4 * i + c], this.air.end[4 * i + c]);
     if (!shot) return;
     let weight = 0, buried = 0, keep = 0, hold = 0;
@@ -265,12 +269,12 @@ export class Season {
   reset(gpu: Gpu | null): void {
     if (gpu) for (const t of [...[...this.tables.values()].map(x => x.texture), this.blank]) if (t) gpu.drop(t);
     this.tables.clear(); this.blank = null;
-    this.turnedFor = -1; this.held = null; this.end = null; this.air = new Atmosphere(); this.airSeed = 0;
+    this.turnedFor = -1; this.held = null; this.end = null; this.air = new Atmosphere(); this.airSeed = 0; this.hasDunes = false;
   }
 
   /** Whether a visible square can show the Earth atmosphere. */
-  airVisible(x: number, y: number, w: number, h: number, globe: boolean, plants: boolean): boolean {
-    return this.air.visible(x, y, w, h, this.squares.w, this.squares.h, globe, this.stamped, plants);
+  airVisible(x: number, y: number, w: number, h: number, globe: boolean, plants: boolean, sand = false): boolean {
+    return this.air.visible(x, y, w, h, this.squares.w, this.squares.h, globe, this.stamped, plants, sand);
   }
 }
 

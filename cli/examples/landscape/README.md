@@ -58,3 +58,25 @@ Only complete calendar years appear in `annual`. A dry month is a selection thre
 ```sh
 target/fast/examples/landscape recruits "$snapshot" 12 | jq '.cells[] | select(.months_established > 0)'
 ```
+
+### Wind deposits
+
+`sand SNAPSHOT` separates connected opportunities (`fields`), inherited deposits
+(`inherited`) and actual new deposits (`wind_sorted`). The last two count any
+positive depth on exposed ground. A thin film can cover a large area. Inspect
+`thickest_retained_m` and `deposit_at_sq` for the exposed maximum of either origin,
+and `thickest_sorted_m` and `sorted_at_sq` for new material. Coordinates are
+sample centres in map squares. The per-cell signed volume ledger includes
+subsequently submerged ground so the two sides can be compared. The sum of
+positive net changes measures displacement still visible in the height field.
+It does not measure total lifetime transport.
+
+`sand-wind SNAPSHOT CELL MONTHS` steps an isolated copy of the world with its
+scheduled events. It records each day's actual east/south surface wind driving
+the transport law, estimates monthly capacity using the resulting state, and
+compares the signed layer before and after each step. A snapshot alone lacks
+daily history. The instantaneous estimate in `sand` therefore uses only the last
+low wind. Neither estimate replaces measurements of the transport booked in a
+periodic build. Compare active and sheltered sites over at least one build
+interval. For a ten-year interval, 120 months beginning in July of year nine
+include the build at the start of year ten.

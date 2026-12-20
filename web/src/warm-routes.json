@@ -240,5 +240,148 @@
       }
     ],
     "key": "south_coast"
+  },
+  {
+    "name": "Dune lakes",
+    "key": "dune_lakes",
+    "about": "Old wind-built ridges, wet hollows and a dry crest.",
+    "world": {
+      "seed": 5,
+      "size": 24,
+      "shape": "dunes",
+      "band": [
+        18,
+        35
+      ],
+      "weather": "continental",
+      "variety": 8,
+      "coldRoster": false,
+      "at": 6.5,
+      "step": 0,
+      "faunaYear": 10
+    },
+    "scenes": [
+      {
+        "name": "west",
+        "about": "Look for long lines of sand west of the island centre.",
+        "at": [
+          9.65,
+          10.3
+        ],
+        "views": [
+          28
+        ]
+      },
+      {
+        "name": "hollows",
+        "about": "Pools collect between the inherited ridges.",
+        "at": [
+          9.2,
+          7.25
+        ],
+        "views": [
+          9
+        ]
+      },
+      {
+        "name": "windward",
+        "about": "A broad shoulder rises to the western crest.",
+        "at": [
+          7.59375,
+          8.53125
+        ],
+        "views": [
+          3
+        ]
+      },
+      {
+        "name": "crest",
+        "about": "Look for fine ripples crossing the ridge.",
+        "at": [
+          7.59375,
+          8.53125
+        ],
+        "views": [
+          0.24
+        ]
+      },
+      {
+        "name": "grains",
+        "about": "The exposed surface changes with the wind and wetness.",
+        "at": [
+          7.59375,
+          8.53125
+        ],
+        "views": [
+          0.055
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Wind plain",
+    "key": "wind_plain",
+    "about": "A thin sheet of sand on a dry plain, with wet woodland nearby.",
+    "world": {
+      "seed": 5,
+      "size": 32,
+      "shape": "highlands",
+      "band": [
+        18,
+        35
+      ],
+      "weather": "continental",
+      "variety": 8,
+      "coldRoster": false,
+      "at": 19.5,
+      "step": 0,
+      "faunaYear": 10
+    },
+    "scenes": [
+      {
+        "name": "shelter",
+        "about": "Dense cover holds the soil where the ground stays damp.",
+        "at": [
+          18.5,
+          13.5
+        ],
+        "views": [
+          0.65
+        ]
+      },
+      {
+        "name": "plain",
+        "about": "The open interior of the range.",
+        "at": [
+          13.09375,
+          13.65625
+        ],
+        "views": [
+          6
+        ]
+      },
+      {
+        "name": "apron",
+        "about": "A thin deposit left by the wind on the lower ground.",
+        "at": [
+          10.03125,
+          18.03125
+        ],
+        "views": [
+          0.82
+        ]
+      },
+      {
+        "name": "sand",
+        "about": "Fine ripples on the newly sorted surface.",
+        "at": [
+          10.03125,
+          18.03125
+        ],
+        "views": [
+          0.092
+        ]
+      }
+    ]
   }
 ]

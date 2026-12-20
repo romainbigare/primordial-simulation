@@ -87,6 +87,21 @@ fn soil_of_bed(ground: vec3f, at: vec2f, e: f32, lg: LandGround) -> BedSeen {
   return seen;
 }
 
+// The retained wind deposit and its local gradient from the same nine sample texels.
+fn dune_sample(at: vec2f) -> vec3f {
+  let scale = land.samples.xy / (land.map.x * land.map.yz);
+  let spline = b_spline(at * scale - 0.5);
+  let last = vec2i(land.samples.xy) - 1;
+  var depth = 0.0;
+  var gradient = vec2f(0.0);
+  for (var n = 0; n < B_TAPS; n++) {
+    let value = textureLoad(rock_field, clamp(b_texel(spline, n), vec2i(0), last), MAKE_PLANE, 0).w;
+    depth += b_weight(spline, n) * value;
+    gradient += b_weight_slope(spline, n) * value * scale;
+  }
+  return vec3f(depth, gradient);
+}
+
 // The ground's height, slope, shade, loose depth, grain and deposit at a point.
 fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: f32) -> Spot {
   var p = p0;
@@ -101,7 +116,25 @@ fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: 
   p.loose = lg.loose;
   p.grain = grain_at(at, lg.place, e, blended(VIEW, cs).y, blended(GRAIN_SHIFT, cs).xy, lush);
   p.deposit = lg.laid.deposit;
-  if (land.shows.w > 0.0) { p.dune = min(samples_at(lg.place.at, MAKE_PLANE).w, lg.loose); }
+  if (land.shows.w > 0.0) {
+    if (land.shows.w > 1.0) {
+      p.dune = min(samples_at(lg.place.at, MAKE_PLANE).w, lg.loose);
+      p.dune_fossil = 1.0;
+      let angle = land.shows.w - 2.0;
+      p.dune_way = vec2f(cos(angle), sin(angle));
+    } else if (shows_at(DUNE_RIPPLE_M, e) > 0.0) {
+      let sample = dune_sample(lg.place.at);
+      p.dune = min(sample.x, lg.loose);
+      if (p.dune > DUNE_SKIN_M.x) {
+        let fallback = -lg.tiled.slope;
+        let direction = select(fallback, sample.yz, dot(sample.yz, sample.yz) > 1e-10);
+        p.dune_way = direction / max(length(direction), 1e-6);
+      }
+    } else {
+      p.dune = min(samples_at(lg.place.at, MAKE_PLANE).w, lg.loose);
+    }
+    p.dune_slope = lg.tiled.slope;
+  }
   return p;
 }
 

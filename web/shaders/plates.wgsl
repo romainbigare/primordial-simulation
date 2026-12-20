@@ -282,6 +282,31 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
     let grass = max(green, 0.5 * dry_grass) * (1.0 - c.a) * (1.0 - snowed) * (1.0 - ease(1.0, 3.0, screen_m));
     colour *= 1.0 + 0.035 * grass * gust;
   }
+  // The sample's retained wind deposit is thickest on its crest. Wind lifts only exposed,
+  // dry ground: a faint, short-lived streamer stays anchored to that real source.
+  if (air_on && season.air.w > 1.0 && screen_m < 3.0 && surface_info.x > 0.0 && length(climate.xy) > 3.0 && c.a < 0.5) {
+    var sand_q = q;
+    if (season.globe.x > 0.0) { sand_q.x -= floor(sand_q.x / season.info.y) * season.info.y; }
+    let uv = (sand_q + 1.0) / (season.info.yz + 2.0);
+    let dry = textureSampleLevel(season_tex, plate_colour_sampler, uv, 2, 0.0).w;
+    if (dry > 0.5) {
+      let deposit = surface_sample(sand_q, 1).w;
+      let crest = mix(0.2 * ease(0.04, 0.4, deposit), 1.0, ease(5.0, 85.0, deposit));
+      if (crest > 0.0) {
+        let ground_height = surface_sample(sand_q, 3).y;
+        let exposed = ease(surface_info.y, surface_info.y + 1.0, ground_height) * ease(0.0, 0.1, max(z.x, z.y));
+        let snowed = snow_over(snow_line_of(z), sn.line, edge);
+        let green = ease(0.01, 0.08, ground.g - max(ground.r, ground.b));
+        let way = climate.xy / length(climate.xy);
+        let cycle = seconds - floor(seconds / 24.0) * 24.0;
+        let pulse = ease(0.0, 3.0, cycle) * (1.0 - ease(18.0, 24.0, cycle));
+        let flow = world_at - way * min(length(climate.xy), 12.0) * cycle;
+        let plume = smoothstep(0.60, 0.82, air_pattern(flow, vec2f(45.0, 4.0), way).r);
+        let shown = 0.07 * crest * dry * exposed * (1.0 - snowed) * (1.0 - green) * (1.0 - c.a) * pulse * plume * (1.0 - ease(1.0, 3.0, screen_m));
+        colour = mix(colour, vec3f(0.82, 0.72, 0.57), shown);
+      }
+    }
+  }
   if (air_on) {
     let mist = air.mist * (1.0 - AIR_CROWN_CLEAR * canopy.a);
     colour = mix(colour * (1.0 - air.cloud), AIR_MIST_COLOUR + AIR_MIST_LIGHT * air.light, mist);

@@ -995,6 +995,16 @@ than 35% leaf cover and the map's vegetation field. High ground looks for the hi
 Coast looks across the edge of the warmest dry square next to the sea. These searches use square means.
 Local relief can move a beach or a summit away from the centre of the picture.
 
+Daily surface wind drives the movement of loose ground on islands. A frame carries the most recent
+vector in `gust_east` and `gust_south`. The two scientific low-wind layers retain their east and north
+convention. The terrain worker receives the signed movement and the remaining wind deposit, without
+the monthly history. The existing make plane carries retained thickness capped by loose and settled
+depth. At a tagged inherited field ripples follow its formation direction. In other worlds the local
+deposit gradient supplies a cross-ripple axis. Thin aprons tint the soil before they can mask it. Sand
+streamers read the existing rock and season textures only at close scales, under dry windy conditions.
+The animation gate tests the visible samples. A change to a crest or the month's weather does not
+require a separate render target.
+
 The landscape selector in the World form fills in the settings for each camera route. Warm forest
 and South shore use the ordinary founders on two different Drawn islands. Alpine Lake visits a Highlands
 island with a cold-hardy starting mix that changes two founders for the whole island. The optional growth control advances the new world month by month to the surveyed summer, then

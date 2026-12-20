@@ -76,7 +76,7 @@ fn laid_years(settled: f64, age: f64) -> f64 {
 /// Of each sample of the reaches `r`, row by row, four 16-bit floats: the depth of its loose ground, m, the largest stone
 /// its channel moves, m (`STONE_M`; 0 where it runs nowhere: a sink, or under a pond), the slope of its reach (rise
 /// over run; 0 there too) and its channel's links (`links`) with the high-basin pass marker and nominal half-bed width; then of each sample again the reflectance of the make of
-/// its bed (red, green, blue: `colours`, one a make, `Samples::make`) and initial wind deposit depth, m; then of each sample again the shares of
+/// its bed (red, green, blue: `colours`, one a make, `Samples::make`) and retained wind deposit depth, m; then of each sample again the shares of
 /// coarse and fine particles of its loose ground (`grain`, one a sample), how slowly its pores pass liquid, the decimal
 /// logarithm of 1 m/s over their conductivity (`Pores::of`; 4 for 0.1 mm/s, 7 for 0.1 µm/s), and the liquid it holds
 /// for roots (`Pores::for_roots` over its loose ground's depth) as the layer `avail` shows it (`tape::shown`); then of
@@ -97,7 +97,7 @@ pub(super) fn rock(r: &Reaches, colours: &[[f64; 3]], grain: &[Texture], rows: s
     }
     for k in ks.clone() {
         let c = colours.get(s.make[k] as usize).copied().unwrap_or([0.0; 3]);
-        let dune = s.dune.get(k).copied().unwrap_or(0.0).min(s.loose[k]);
+        let dune = s.dune.get(k).copied().unwrap_or(0.0).min(s.loose[k]).min(s.settled[k]).max(0.0);
         out.extend([half(c[0] as f32), half(c[1] as f32), half(c[2] as f32), half(dune as f32)]);
     }
     let avail = shown("avail");
