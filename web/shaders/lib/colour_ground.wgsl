@@ -157,7 +157,7 @@ fn ground_for(p: Spot, running: bool) -> Ground {
 const BARE_RELIEF = 0.8; const BARE_STEEP = vec2f(0.2, 0.6);
 // High ground shows its relief more strongly. Height is above the sea, not an absolute world coordinate.
 const ALPINE_RELIEF = 0.65;
-fn alpine_of(p: Spot) -> f32 { return alpine_height(p.z, earth.view.z); }
+fn alpine_of(p: Spot) -> f32 { return alpine_detail(p.z, earth.view.z, p.e); }
 // The light on spot p over the light on flat ground, in the view drawn (`light`, in the style `relief_light`): on its
 // ground (`lit_at`), and on snow lying over it (`snow_light_at`: snow shows the relief as `snow_lit` says, and hides
 // the plants, so its steep ground is bare).

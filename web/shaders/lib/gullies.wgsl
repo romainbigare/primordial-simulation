@@ -236,7 +236,7 @@ fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
   depth *= 1.0 + VARY_DEPTH * vary;
   let sharp = clamp(rough_of(gg.bare, gg.loose) + VARY_SHARP * vary, 0.0, 1.0);
   let soil = max(ease(SOIL_LOOSE_M.x, SOIL_LOOSE_M.y, gg.loose) * (1.0 - ease(SOIL_STEEP.x, SOIL_STEEP.y, s0)), ease(FAN_M.x, FAN_M.y, gg.laid));
-  let rock = alpine_height(gg.height, land.shows.z) * (1.0 - ease(ROCK_RIB_LOOSE_M.x, ROCK_RIB_LOOSE_M.y, gg.loose)) * ease(ROCK_RIB_SLOPE.x, ROCK_RIB_SLOPE.y, s0) * (1.0 - soil) * gully_calm(gg);
+  let rock = alpine_detail(gg.height, land.shows.z, e) * (1.0 - ease(ROCK_RIB_LOOSE_M.x, ROCK_RIB_LOOSE_M.y, gg.loose)) * ease(ROCK_RIB_SLOPE.x, ROCK_RIB_SLOPE.y, s0) * (1.0 - soil) * gully_calm(gg);
   let rill_ground = RILL_K * ease(RILL_SLOPE.x, RILL_SLOPE.y, s0) * (1.0 - ease(RILL_LOOSE_M.x, RILL_LOOSE_M.y, gg.loose));
   let far = fall_of(fall_read);
   let fall = normalize(far + vec2f(1e-12, 0.0)) * s0;

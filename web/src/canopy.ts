@@ -5,7 +5,7 @@
 // draw make. No kind is a class: a plant's size, shape and colour are functions of its numbers.
 import type { Rgb } from './style';
 import type { CellTable } from './cell-table';
-import { DESIGN, designOf, grownWalls, seenFar, standsOf, treeFrom } from './style';
+import { DESIGN, designOf, grownWalls, needleSite, seenFar, standsOf, treeFrom } from './style';
 import { formOf } from './form';
 import { kindHeld, kindSlot } from './kinds_before';
 import { K, boundOf, groupsOf, lookOfRow } from './kind_row';
@@ -94,7 +94,7 @@ function shadowWidths(width: number, run: number): number {
  * and square the tallest plant and the widest mark drawn on it, and of each square whether trunks lie felled on it
  * and its trees. */
 export interface Sheet {
-  t: CellTable; kindRow: number; walls: Rgb; run: number; autumn: Float32Array; before: Kinds | null;
+  t: CellTable; kindRow: number; walls: Rgb; run: number; autumn: Float32Array; latitude: Float32Array; sea: number; before: Kinds | null;
   P: Planes; n: number; w: number; table: Float32Array; texel: (plane: number, i: number) => number; field: Float32Array; tall: Float64Array; wide: Float64Array; felled: Uint8Array; trees: Trees[]; stood: Float32Array;
 }
 
@@ -207,7 +207,9 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
   // where they are held everywhere, `ROOTED_ALL`).
   const mean = Math.max(r[K.rooted], 1e-3), stand = [r[K.height], mean, mean >= ROOTED_ALL ? 0 : r[K.need]];
   // The row's local autumn and the temperature of the ground under the plant.
-  const lookAs = (design: number) => lookOfRow(r, design, s.walls, numberAt(s, i, TABLE_ROW.t), s.t.melt, s.autumn[Math.floor(i / s.w)]);
+  const row = Math.floor(i / s.w), height = Number.isFinite(s.sea) ? numberAt(s, i, TABLE_ROW.z) - s.sea : 0;
+  const site = needleSite(s.latitude[row], height);
+  const lookAs = (design: number) => lookOfRow(r, design, s.walls, numberAt(s, i, TABLE_ROW.t), s.t.melt, s.autumn[row], site);
   // What of it does not stand as plants is the sward (`standsOf`).
   const stands = standsOf(r[K.height], r[K.walls]);
   // Its place in the order the first kind is chosen by: its starting kind (a label fixed in the world, so neighbouring

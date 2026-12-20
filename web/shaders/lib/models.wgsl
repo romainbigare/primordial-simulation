@@ -159,7 +159,8 @@ fn fit_sprite(q: Plant, s: i32) -> ModelFit {
   let conifer = (s >= CONIFER_FROM && s < CONIFER_FROM + CONIFER_N) ||
     (s >= SPRUCE_YOUNG_FROM && s < SPRUCE_YOUNG_FROM + SPRUCE_YOUNG_N) ||
     (s >= PINE_FROM && s < PINE_FROM + PINE_N) || (s >= PINE_YOUNG_FROM && s < PINE_YOUNG_FROM + PINE_YOUNG_N);
-  let aspect = model_h(s) / (model_w(s) * select(1.0, CONIFER_SLENDER, conifer));
+  let slender = select(1.0, mix(1.0, CONIFER_SLENDER, q.exposed), conifer);
+  let aspect = model_h(s) / (model_w(s) * slender);
   let area = 0.25 * PI * q.d * q.d * q.closed;
   let height = min(select(BUSH_DEEP * q.d, STAND * q.h, q.design == TREE), q.up);
   let boxes = area / max(model_fill(s), 1e-6);

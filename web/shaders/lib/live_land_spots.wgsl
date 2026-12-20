@@ -116,7 +116,7 @@ fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_o
   // The sample's loose depth is a mean: steep alpine spurs expose bed through a thin mantle while their clefts
   // retain it. Use the same filtered gully crests as the rock relief, without changing the depth roots read.
   let shore_height = min(p.over, max(lg.tiled.h - land.shows.z, 0.0));
-  let outcrop = alpine_height(lg.tiled.h, land.shows.z) * ease(0.2, 0.7, length(lg.tiled.slope))
+  let outcrop = alpine_detail(lg.tiled.h, land.shows.z, e) * ease(0.2, 0.7, length(lg.tiled.slope))
     * (1.0 - ease(0.2, 2.0, lg.loose)) * ease(0.48, 0.72, lg.fine.spur)
     * ease(CALM_SHORE_M.x, CALM_SHORE_M.y, shore_height) * select(1.0, 0.0, p.depth > 0.0);
   p.rock = max(lg.bare, select(0.0, outcrop, styled()));
@@ -162,7 +162,7 @@ fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen
   let loose = lg.loose;
   // The bed's colour where it shows or stones of it lie: a channel's, and the scree's and the lag's on thin loose
   // ground.
-  let alpine_scree = alpine_of(p) > 0.0 && length(lg.g.slope) > SCREE_FROM && loose < ALPINE_SCREE_LOOSE_M;
+  let alpine_scree = alpine_detail(p.z, earth.view.z, e) > 0.0 && length(lg.g.slope) > SCREE_FROM && loose < ALPINE_SCREE_LOOSE_M;
   let stones_of_bed = loose < max(SCREE_LOOSE_M, PAVEMENT_LOOSE_M) || alpine_scree;
   if (p.rock > 0.0 || p.stony > 0.0 || stones_of_bed) {
     if (!made) { make = bed_make_at(at, lg.place.at, e, loose < SOIL_SMEAR_M); made = true; }

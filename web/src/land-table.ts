@@ -3,7 +3,7 @@
 import { World, plane, decodeInto } from './data';
 import { MapLook } from './field-window';
 import { Wet, seaSquares } from './earth';
-import type { CellTable } from './cell-table';
+import { seaLevel, type CellTable } from './cell-table';
 import { DAY_S } from './between';
 import { TABLE_PLANE, TABLE_PLANES, TABLE_ROW, TABLE_SATURATED_AT } from './layout';
 import { blurSea, fromLand } from './land-grid';
@@ -52,7 +52,7 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
   const rows = TABLE_PLANES * H + Math.ceil(count / 2 / W);
   const data = new Float32Array(4 * W * rows);
   for (let p = 0, at = 4 * TABLE_PLANES * n; p < count; p++, at += 2) { data[at] = Number.isNaN(levels[p]) ? -NO_POND_M : levels[p]; data[at + 1] = fetches[p]; }
-  let sea = levels.reduce((low, l) => (l < low ? l : low), Infinity);
+  let sea = seaLevel(levels);
   if (!Number.isFinite(sea)) sea = -NO_POND_M;
   const seaShare = seaSquares(wet, w.meta), ground = yield* fromLand(['ground_r', 'ground_g', 'ground_b'].map(name => plane(w, 0, name)), wet.sea, W, H);
   // The land's mean height, ground temperature and ice of each square (the sea's squares' from the land nearest): the land a

@@ -9,7 +9,7 @@ const { autumnAt, kindLook, DESIGN, drawnLeft, leavesAt, STOOD } = new Function(
 
 test('only local autumn colours a shedding tree, even during frost or drought', () => {
   const tree = { leaf: 0.25, wood: 0.8, walls: 0.8, moist: -0.3, frost: 250, pigment: -5.2,
-    act: 0, frozen: 0, fell: 0.75, inLeaf: 0.25, seed: 0.05, design: DESIGN.tree, melt: 273 };
+    act: 0, frozen: 0, fell: 0.75, inLeaf: 0.25, seed: 0.05, design: DESIGN.tree, melt: 273, needleSite: 0 };
   for (const latitude of [-45, 45]) for (const frozen of [0, 1]) for (let month = 0; month < 12; month++) {
     const autumn = autumnAt(month, latitude);
     const l = kindLook({ ...tree, frozen, t: frozen ? 270 : 290, autumn }, [0.05, 0.12, 0.04]);

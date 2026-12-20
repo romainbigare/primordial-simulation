@@ -83,7 +83,7 @@ function foliage(r: Float32Array, walls: Rgb): Rgb {
 
 /** The look of the kind of row `r` (style.ts `kindLook`), drawn with design `design`, on ground at `t` K where the
  * frozen cover melts at `melt` K, its walls reflecting `walls`. */
-export function lookOfRow(r: Float32Array, design: number, walls: Rgb, t: number, melt: number, autumn: number): KindLook {
-  const k = { leaf: r[K.leaf], wood: r[K.wood], walls: grownWalls(r[K.walls]), moist: r[K.moist], frost: r[K.frost], pigment: r[K.pigment], act: r[K.act], frozen: r[K.frozen], fell: r[K.fell], inLeaf: r[K.inLeaf], seed: r[K.seed], design, t, melt, autumn };
+export function lookOfRow(r: Float32Array, design: number, walls: Rgb, t: number, melt: number, autumn: number, needleSite: number): KindLook {
+  const k = { leaf: r[K.leaf], wood: r[K.wood], walls: grownWalls(r[K.walls]), moist: r[K.moist], frost: r[K.frost], pigment: r[K.pigment], act: r[K.act], frozen: r[K.frozen], fell: r[K.fell], inLeaf: r[K.inLeaf], seed: r[K.seed], design, t, melt, autumn, needleSite };
   return kindLook(k, foliage(r, walls));
 }

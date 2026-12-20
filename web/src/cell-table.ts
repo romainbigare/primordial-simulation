@@ -10,6 +10,11 @@ export interface RowShape { row: number; kind_row: number; place_row: number; de
 /** Words before the ponds in a table the worker sends: the melting point, the kinds a cell holds, the cells, the ponds, the sun's height. */
 const HEAD_WORDS = 5;
 
+/** The sea is the lowest water body's level, or infinity when no body exists. */
+export function seaLevel(levels: Float32Array): number {
+  return levels.reduce((low, level) => (level < low ? level : low), Infinity);
+}
+
 export class CellTable {
   /** The melting point of the frozen cover, K (0: none). */
   melt = 0;

@@ -16,7 +16,7 @@ export type Rgb = [number, number, number];
  * area, log10 mol/m²/s; its activity; the share of it frozen this month; the share of its leaves it lost to the cold and
  * the season this month (`fell`); the share of its full leaves it holds now (`inLeaf`); the share of what it builds that
  * goes to seeds, its design (`DESIGN`), its ground's temperature and melting point in K, and the local autumn weight. */
-export interface Leafy { leaf: number; wood: number; walls: number; moist: number; frost: number; pigment: number; act: number; frozen: number; fell: number; inLeaf: number; seed: number; design: number; t: number; melt: number; autumn: number }
+export interface Leafy { leaf: number; wood: number; walls: number; moist: number; frost: number; pigment: number; act: number; frozen: number; fell: number; inLeaf: number; seed: number; design: number; t: number; melt: number; autumn: number; needleSite: number }
 
 /** A kind's look this month: the colours its plants span (each plant takes a point between them by its own random
  * number), a reflectance each; the share of its full leaves it holds (the core's `inLeaf`: its plants stand bare at 0); and
@@ -183,6 +183,10 @@ export function grownWalls(walls: number): number {
 
 /** Needle crowns are darker, less bright and cooler than broad crowns of the same leaf. */
 const NEEDLE_L = 0.84, NEEDLE_CHROMA = 0.8, NEEDLE_HUE = 12;
+/** Needle colour strengthens toward high latitudes and high ground, above the sea. */
+export function needleSite(latitude: number, aboveSea: number): number {
+  return Math.max(smooth(50, 65, Math.abs(latitude)), smooth(900, 1800, aboveSea));
+}
 /** The green of kind `k` (OKLab), its lightness drawn in part from its physical leaf `phys` (linear); a herb's as the
  * sward's (`SWARD_L`). */
 function green(k: Leafy, phys: Rgb, needle: number): Rgb {
@@ -210,7 +214,7 @@ function turned(g: Rgb, s: number, reach: number): Rgb {
 /** A herb cures as it dries. A woody plant keeps its leaves green outside local autumn,
  * darker in frost and duller in drought. The core supplies its actual leaf cover all year. */
 export function kindLook(k: Leafy, phys: Rgb): KindLook {
-  const shares = crownShares(k), g = green(k, phys, shares.needle), frozenGround = smooth(k.melt + FROZEN_GROUND_K, k.melt, k.t);
+  const shares = crownShares(k), g = green(k, phys, shares.needle * k.needleSite), frozenGround = smooth(k.melt + FROZEN_GROUND_K, k.melt, k.t);
   const herb = k.design === DESIGN.herb, seasons = 1 - shares.evergreen;
   const cold = seasons * Math.max((1 - k.act) * frozenGround, k.frozen);
   const drought = seasons * (1 - k.act) * (1 - frozenGround);

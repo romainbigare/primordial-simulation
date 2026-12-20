@@ -40,7 +40,7 @@ const MOSS = 0.45; const MOSS_M = 1.5; const MOSS_TINT = vec3f(0.6, 0.95, 0.45);
 // The bed keeps its make's colour, lightly greyed and mottled. Long facets carry the colour across a whole face.
 const ROCK_GREY = 0.28; const ROCK_TONE = 0.95; const MOTTLE = 0.18; const MOTTLE_M = 60.0;
 // Broad alpine beds and their cooler exposed rock remain visible across a high face.
-const MASS_BAND_M = 140.0; const MASS_BANDS = 0.25; const MASS_WOBBLE_M = 24.0; const MASS_WAVE_M = 600.0;
+const MASS_BANDS = 0.25; const MASS_WOBBLE_M = 24.0; const MASS_WAVE_M = 600.0;
 const ALPINE_ROCK = vec3f(0.73, 0.81, 0.86);
 const VARNISH = vec3f(0.8, 0.74, 0.66); const LICHEN_HUE = vec3f(0.06, 0.03, -0.08);
 // The texture within a single make follows the face's height at three scales. The broad bands show across an exposed

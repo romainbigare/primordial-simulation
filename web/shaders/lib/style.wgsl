@@ -126,6 +126,9 @@ const LAKE_OPEN_M: f32 = 6.0; const LAKE_DEEP_M: f32 = 60.0;
 // High terrain's share from its height above the sea, m, shared by the ground and plant programs.
 const ALPINE_HEIGHT_M = vec2f(500.0, 1800.0);
 fn alpine_height(z: f32, sea: f32) -> f32 { return ease(ALPINE_HEIGHT_M.x, ALPINE_HEIGHT_M.y, z - sea); }
+// Alpine rock forms fade with their broad beds when they become smaller than the pixel.
+const MASS_BAND_M = 140.0;
+fn alpine_detail(z: f32, sea: f32, e: f32) -> f32 { return alpine_height(z, sea) * shows_at(MASS_BAND_M, e); }
 // Clear high lakes have a blue-green shelf and a deep blue centre. Suspended load still clouds either colour.
 const ALPINE_LAKE = vec3f(0.012, 0.24, 0.30); const ALPINE_LAKE_DEEP = vec3f(0.004, 0.025, 0.105);
 // Foam at the sea's edge: white, at most this share, over the water shallower than `FOAM_M`. Close up it is the swash's
