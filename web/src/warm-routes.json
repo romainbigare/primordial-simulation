@@ -1,7 +1,7 @@
 [
   {
     "name": "Warm forest",
-    "about": "From the palm shore past a fork in a western stream to the tall stands and open ground inland.",
+    "about": "From the dense southern canopy through taller mixed stands to an opening and a palm grove in the east.",
     "world": {
       "seed": 1,
       "size": 32,
@@ -19,52 +19,8 @@
     },
     "scenes": [
       {
-        "name": "palms",
-        "about": "A palm grove on the open western shore.",
-        "at": [
-          5.03125,
-          21.15625
-        ],
-        "views": [
-          0.62
-        ]
-      },
-      {
-        "name": "fronds",
-        "about": "Curved trunks and overlapping fans above the sand.",
-        "at": [
-          5.0305,
-          21.143
-        ],
-        "views": [
-          0.071
-        ]
-      },
-      {
-        "name": "confluence",
-        "about": "Two streams meet between patches of low growth.",
-        "at": [
-          8.03125,
-          21.71875
-        ],
-        "views": [
-          0.68
-        ]
-      },
-      {
-        "name": "western-grove",
-        "about": "Tall, widely spaced crowns and small trees in the gaps.",
-        "at": [
-          10.5,
-          22.5
-        ],
-        "views": [
-          0.21
-        ]
-      },
-      {
         "name": "valley",
-        "about": "The dark centre of the forest and the lighter valley edges.",
+        "about": "The southern stand and the lighter ground at its edges.",
         "at": [
           15.5,
           23.5
@@ -75,7 +31,7 @@
       },
       {
         "name": "canopy",
-        "about": "Overlapping crowns in the heart of the stand.",
+        "about": "A close canopy of overlapping, flat-topped crowns.",
         "at": [
           15.5,
           23.5
@@ -85,47 +41,91 @@
         ]
       },
       {
-        "name": "understory",
-        "about": "Pale branching trunks among darker leaves.",
+        "name": "branches",
+        "about": "Look for pale branches beneath the upper leaves.",
         "at": [
-          15.5,
-          23.5
+          15.49706,
+          23.50411
         ],
         "views": [
           0.068
         ]
       },
       {
-        "name": "giants",
-        "about": "A spreading crown above its neighbours.",
+        "name": "crowns",
+        "about": "Spreading trees in the centre of the stand.",
         "at": [
-          15.4998,
-          23.5078
+          15.49706,
+          23.50411
         ],
         "views": [
           0.042
         ]
       },
       {
-        "name": "opening",
-        "about": "Thin groups of trees on open ground east of the forest.",
+        "name": "western-grove",
+        "about": "Taller trees to the northwest.",
         "at": [
-          18.5,
-          22.5
+          10.5,
+          19.5
         ],
         "views": [
-          0.36
+          0.19
         ]
       },
       {
-        "name": "vine",
-        "about": "Two tall trees at the edge of the opening.",
+        "name": "layers",
+        "about": "High crowns above a lower layer of leaves.",
         "at": [
-          18.4878,
-          22.5002
+          14.5,
+          19.5
         ],
         "views": [
-          0.045
+          0.25
+        ]
+      },
+      {
+        "name": "understory",
+        "about": "Where light reaches beneath the tall trees.",
+        "at": [
+          14.49717,
+          19.49765
+        ],
+        "views": [
+          0.068
+        ]
+      },
+      {
+        "name": "opening",
+        "about": "More open woodland west of the palms.",
+        "at": [
+          20.5,
+          18.5
+        ],
+        "views": [
+          0.42
+        ]
+      },
+      {
+        "name": "palms",
+        "about": "A darker stand of palms in the east.",
+        "at": [
+          21.5,
+          18.5
+        ],
+        "views": [
+          0.18
+        ]
+      },
+      {
+        "name": "fronds",
+        "about": "Look between the overlapping fronds for the tall trunks.",
+        "at": [
+          21.50266,
+          18.49581
+        ],
+        "views": [
+          0.047
         ]
       }
     ],
@@ -152,7 +152,7 @@
     "scenes": [
       {
         "name": "strand",
-        "about": "Low shrubs and small trees on the upper strand.",
+        "about": "Low ground cover along the upper strand.",
         "at": [
           5.037,
           18.002
