@@ -47,12 +47,22 @@ map holds more hills, not larger ones. The world keeps its seed, its map and `Wo
   one`, the tests' worlds) has one rise in the middle.
 - **Ranges** (`Range`): along a drawn axis of each rise the land rises fastest (`RISES`): a rough range, foothills, a
   low plain; the octaves from `FINE_FROM` on keep their size on a plain. A globe's land rises alike everywhere.
-- **Highlands** (`Shape::Highlands`, the default for new islands) uses the drawn blocks. Their radii vary around the coast,
-  with the effect fading toward the middle. The land falls away at the outer margin. A range (`space::ranges`)
-  runs along each block or around a ring’s high rim. Spurs share a crest height above a gently sloping bench.
-  The ground keeps more of its own relief on the crest. Some benches have a hollow. The uplift fades into low
-  ground and blends across blocks. All of this precedes wear. The drainage and climate determine which hollows
-  hold liquid.
+- **Highlands** (`Shape::Highlands`, the default) gives each drawn block a coast and a range in its own
+  coordinates (`space::ranges`). Lobes of the coast fade toward the middle. Ground falls away at the outer
+  margin. A branching spine stands to one side with staggered spurs and a lower flank. A tilted spine falls
+  along its length through saddles. An inland rim encloses a broad hollow with a break on the lower side.
+  A subdued rise carries a single summit. The block itself may still be a coastal ring. Small islands
+  have room for fewer blocks.
+- **Shoulders** (`space::ranges::bench`) share the crest's warp. A gently inclined surface falls to a lower
+  tread and then blends into the surrounding ground. Some shoulders enclose a hollow with a lower saddle
+  and a descending passage. To place a hollow, the block compares a bounded set of positions on the
+  same coarse noise samples used to choose the land area. It favours interior support across the
+  hollow and sill. This changes neither the coastline solver nor how often a block draws a hollow.
+  The same blend flattens the fold of the bed toward the upper quarter of its
+  most resistant available layer. This cap has finite thickness. Seams and bodies still cross the stack,
+  and a channel can cut through to other layers. The uplift and cap fade toward the low ground and blend
+  across blocks before wear. The worn ground sets the actual basin, spill and path. Only the running
+  liquid supply determines how much a basin holds and whether it spills.
 - **The samples** are the leaves of `SAMPLE_DEPTH` (125 m on the island), worn (below), found from the seed when first
   read (`space::samples`), not saved.
 

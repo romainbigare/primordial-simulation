@@ -42,6 +42,10 @@ each time. `series.csv` only gets the rows added since its last write; it is wri
 viewer's file are written to a `.part` file that takes the name when whole. A run that stops keeps the tape up to its
 last write and resumes only from a snapshot.
 
+The seed reconstructs the base terrain on load. A change to that reconstruction needs a new
+`SNAPSHOT_VERSION`, just as a change to the saved layout does. Otherwise the saved cell stores,
+channel state and edits could be applied to different ground.
+
 ## The viewer's file, `world.ewf.gz`
 
 Gzip of `EWF2`, the header's length (`u32`, little-endian), the header (JSON), then the frames.

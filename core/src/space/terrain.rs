@@ -180,12 +180,12 @@ fn spot(map: &Square, place: Place, per_square: f64) -> Spot {
 }
 
 /// The shape-independent noise at a point of an island, shared by every trial of the rise scale.
-struct Site {
-    position: [f64; 2],
-    raw: [f64; 2],
-    warp: [f64; 2],
-    rise: f64,
-    fine: f64,
+pub(super) struct Site {
+    pub(super) position: [f64; 2],
+    pub(super) raw: [f64; 2],
+    pub(super) warp: [f64; 2],
+    pub(super) rise: f64,
+    pub(super) fine: f64,
 }
 
 impl Site {
@@ -205,14 +205,21 @@ impl Site {
 /// the scale of its continents, its cells wider than a range). The second is the first less `level` where the land
 /// rises at the mean.
 pub fn rise(seed: u64, map: &Square, lift: &Lift, place: Place, level: f64) -> (f64, f64) {
+    let (raw, above, _) = formation(seed, map, lift, place, level);
+    (raw, above)
+}
+
+/// Raw rise, height above the level in noise units, and share of the shoulder's capping layer.
+fn formation(seed: u64, map: &Square, lift: &Lift, place: Place, level: f64) -> (f64, f64, f64) {
     match spot(map, place, per_square(map)) {
         Spot::Flat(p) => {
             let site = Site::new(seed, map, place.centre, p);
-            (site.rise, lift.above(site.position, site.raw, site.warp, site.rise - site.fine - level, site.fine, per_square(map)))
+            let (above, cap) = lift.above(site.position, site.raw, site.warp, site.rise - site.fine - level, site.fine, per_square(map));
+            (site.rise, above, cap)
         }
         Spot::Round(p) => {
             let r = rise_at(seed, warped(seed, p)).0;
-            (r, r - level)
+            (r, r - level, 0.0)
         }
     }
 }
@@ -287,8 +294,15 @@ impl Terrain {
                 break;
             }
         }
+        let finish = |scale| {
+            let mut lift = draw(scale);
+            if self.shape == Shape::Highlands {
+                lift.seat(&sites, self.level, per_square(map));
+            }
+            lift
+        };
         if best.1 < share {
-            return draw(at(best.0));
+            return finish(at(best.0));
         }
         let mut range = [at(best.0 - 1), at(best.0)];
         for _ in 0..SCALE_HALVINGS {
@@ -299,12 +313,13 @@ impl Terrain {
                 range[1] = mid;
             }
         }
-        draw(range[1])
+        finish(range[1])
     }
     /// The height of the noise at `place` of `map` for `seed`, its island raised by `lift`, m: how high the ground
-    /// would stand there unworn.
-    pub(super) fn sample(&self, seed: u64, map: &Square, lift: &Lift, place: Place) -> f64 {
-        height_of(rise(seed, map, lift, place, self.level).1)
+    /// would stand there unworn, and the share of the shoulder's capping layer.
+    pub(super) fn sample(&self, seed: u64, map: &Square, lift: &Lift, place: Place) -> (f64, f64) {
+        let (_, above, cap) = formation(seed, map, lift, place, self.level);
+        (height_of(above), cap)
     }
     /// The terrain's mean height by area over leaf `l` of `map` (its rows between latitudes `south` and `north`), m.
     /// The ground is sampled at the centres of the leaves of `SAMPLE_DEPTH`, worn (`Terrain::samples`). A cell is of

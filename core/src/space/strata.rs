@@ -79,6 +79,7 @@ pub(super) struct Strata {
     body: u8,
     rim: Option<u8>,
     cut: Vec<f64>,
+    cap: f64,
 }
 
 impl Strata {
@@ -100,7 +101,7 @@ impl Strata {
             };
             drawn.push(make);
         }
-        let of = drawn.iter().map(|&i| stack.get(i).copied().unwrap_or(0) as u8).collect();
+        let of: Vec<u8> = drawn.iter().map(|&i| stack.get(i).copied().unwrap_or(0) as u8).collect();
         let body = stack.iter().copied().min_by(|&a, &b| cut[a].total_cmp(&cut[b])).unwrap_or(0) as u8;
         let rim = makes.iter().position(|m| matches!(m.lies, Lies::Rim)).map(|m| m as u8);
         let laid: Vec<(f64, u8)> = (makes.iter().enumerate())
@@ -116,13 +117,26 @@ impl Strata {
                 (top, top + m, make)
             })
             .collect();
-        Strata { foot, of, seams, body, rim, cut }
+        // On the broadest shoulders expose the upper quarter of the most resistant
+        // layer present. A finite thickness remains for channels to cut through.
+        let layer = (0..LAYERS)
+            .min_by(|&a, &b| {
+                let rate = |i: usize| cut.get(of[i] as usize).copied().unwrap_or(1.0);
+                rate(a).total_cmp(&rate(b))
+            })
+            .expect("a stack of layers");
+        let top = if layer == 0 { 0.0 } else { foot[layer - 1] };
+        let cap = top + (foot[layer] - top) * 0.25;
+        Strata { foot, of, seams, body, rim, cut, cap }
     }
 
     /// The fold of the layers at `place` of `map` for `seed`, m (up is positive), and the share of a body there (0 or
     /// 1).
-    pub(super) fn at(seed: u64, map: &Square, place: Place) -> (f64, f64) {
+    pub(super) fn at(&self, seed: u64, map: &Square, place: Place, shoulder: f64) -> (f64, f64) {
         let fold = (2.0 * noise(seed ^ FOLD_KEY, map, place, FOLD_PER_SQUARE, FOLD_OCTAVES) - 1.0) * FOLD_M;
+        // Flatten the fold towards the cap where the shoulder is intact. Intrusions,
+        // seams and subsequent wear still select the actual exposed material.
+        let fold = if shoulder > 0.0 { fold + shoulder * (self.cap - fold) } else { fold };
         (fold, if noise(seed ^ BODY_KEY, map, place, BODY_PER_SQUARE, BODY_OCTAVES) > BODY_ABOVE { 1.0 } else { 0.0 })
     }
 

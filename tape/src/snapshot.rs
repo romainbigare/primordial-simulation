@@ -9,8 +9,9 @@ use std::path::Path;
 
 /// Start of every snapshot file, before the bincode body: a tag, then the format version (little-endian `u32`).
 const SNAPSHOT_TAG: [u8; 4] = *b"EWSN";
-/// Raise it whenever the serialized layout of `World` (or of the shell's state) changes.
-const SNAPSHOT_VERSION: u32 = 230;
+/// Raise this when the serialized layout changes or the seed reconstructs different
+/// ground under saved per-sample state. The terrain samples themselves are omitted.
+const SNAPSHOT_VERSION: u32 = 231;
 /// Buffer between bincode and the decompressor, bytes: bincode reads 8 bytes at a time, and each call into the
 /// decompressor is slow.
 const BUFFER: usize = 1 << 20;

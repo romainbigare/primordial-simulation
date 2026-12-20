@@ -48,6 +48,7 @@ struct SeedRead {
     rows: Vec<f64>,
     by: usize,
     lift: Option<Lift>,
+    strata: Option<Strata>,
     noise: [Vec<f64>; 3],
     rim: Vec<f64>,
     worn: Option<Worn>,
@@ -67,6 +68,7 @@ impl SeedSamples {
             rows,
             by,
             lift: None,
+            strata: Some(Strata::of(seed, &t.makes)),
             noise: Default::default(),
             rim: Vec::new(),
             worn: None,
@@ -79,7 +81,7 @@ impl SeedSamples {
             Entry::later(
                 |r: &mut SeedRead, t: &mut Terrain| {
                     let [rise, fold, body] = std::mem::take(&mut r.noise);
-                    let (strata, rim) = (Strata::of(r.seed, &t.makes), std::mem::take(&mut r.rim));
+                    let (strata, rim) = (r.strata.take().expect("the bed"), std::mem::take(&mut r.rim));
                     Some(Wear::new(r.seed, &r.grid, (r.by, rise), (fold, [body, rim], strata), t.channel))
                 },
                 |r| Wear::stages(&r.grid, r.by),
@@ -136,9 +138,11 @@ impl SeedRead {
     fn noise(&mut self, t: &mut Terrain) -> bool {
         let (from, points) = (self.noise[0].len(), self.points());
         let lift = self.lift.as_ref().expect("the rises");
+        let strata = self.strata.as_ref().expect("the bed");
         let read = crate::par::map_n((points - from).min(NOISE_SLICE), crate::par::UNCOUNTED, |i| {
             let place = self.place(from + i);
-            (t.sample(self.seed, &self.map, lift, place), Strata::at(self.seed, &self.map, place))
+            let (height, cap) = t.sample(self.seed, &self.map, lift, place);
+            (height, strata.at(self.seed, &self.map, place, cap))
         });
         let [rise, fold, body] = &mut self.noise;
         for (r, (f, b)) in read {

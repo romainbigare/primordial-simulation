@@ -233,6 +233,7 @@ impl Lift {
             let along = [heading.cos(), heading.sin()];
             let (side, lift, power) = (draw() * TAU, LIFT_MOST * (2.0 * draw() - 1.0), between(POWER, draw()));
             let ring = if draw() < RING_SHARE { between(RING, draw()) } else { 0.0 };
+            let highlands = (shape == Shape::Highlands).then(|| RangeForm::new(seed, index));
             // A ring's rim is breached where its low side lies lower than the large shape rises over the level there:
             // most rings are tilted past its mean rise (`BREACHED`).
             let tilt = match ring > 0.0 {
@@ -254,7 +255,7 @@ impl Lift {
                 lift,
                 power,
                 range: none,
-                highlands: (shape == Shape::Highlands).then(|| RangeForm::new(seed, index)),
+                highlands,
             };
             place(&mut rise, map, &rises, &mut draw);
             // The range along the rise's length, as far off its axis and as wide as the one rise's for its reach.
@@ -298,25 +299,67 @@ impl Lift {
         self.ground(p, warp, base, fine).0 > 0.0
     }
 
+    /// Seat the hollow of each block on its own interior. Reuse the land solver's
+    /// sample positions and noise once, before the detailed relief is built.
+    pub(super) fn seat(&mut self, sites: &[super::terrain::Site], level: f64, unit: f64) {
+        // All possible shoulder footprints lie within this distance from the axis.
+        const SUPPORT_REACH: f64 = 1.2;
+        let mut support = vec![Vec::new(); self.rises.len()];
+        for s in sites {
+            let (p, raw, warp, base, fine) = (s.position, s.raw, s.warp, s.rise - s.fine - level, s.fine);
+            let (ordinary, first, large) = self.ground(p, warp, base, fine);
+            let inland = RangeForm::inland(ordinary.min(large));
+            let delta = self.displaced(raw, warp, unit);
+            for (rise, points) in self.rises.iter().zip(&mut support) {
+                if rise.ring > 0.0 {
+                    continue;
+                }
+                let local = rise.project([p[0] - rise.at[0], p[1] - rise.at[1]]);
+                let here = RangeForm::warped(local, rise.project(delta));
+                if here[0].abs() <= SUPPORT_REACH && here[1].abs() <= SUPPORT_REACH {
+                    points.push((here, inland * self.weight(rise, local, first)));
+                }
+            }
+        }
+        for (rise, points) in self.rises.iter_mut().zip(support) {
+            rise.highlands.as_mut().expect("highland rise").seat(&points);
+        }
+    }
+
+    fn displaced(&self, raw: [f64; 2], warp: [f64; 2], unit: f64) -> [f64; 2] {
+        std::array::from_fn(|i| (warp[i] - raw[i]) / (unit * self.size[i]))
+    }
+
+    fn weight(&self, rise: &Rise, local: [f64; 2], first: f64) -> f64 {
+        if self.rises.len() == 1 {
+            1.0
+        } else {
+            (-(rise.fall(local) - first) / RANGE_BLEND).exp()
+        }
+    }
+
     /// Where several blocks overlap, blend their uplifts by their relative fall.
-    pub(super) fn above(&self, p: [f64; 2], raw: [f64; 2], warp: [f64; 2], base: f64, fine: f64, unit: f64) -> f64 {
+    pub(super) fn above(&self, p: [f64; 2], raw: [f64; 2], warp: [f64; 2], base: f64, fine: f64, unit: f64) -> (f64, f64) {
         let (ordinary, first, large) = self.ground(p, warp, base, fine);
         let inland = RangeForm::inland(ordinary.min(large));
         if self.rises[0].highlands.is_none() || inland == 0.0 {
-            return ordinary;
+            return (ordinary, 0.0);
         }
-        let displaced = std::array::from_fn(|i| (warp[i] - raw[i]) / (unit * self.size[i]));
+        let displaced = self.displaced(raw, warp, unit);
         let mut sum = 0.0;
+        let mut cap_sum = 0.0;
         let mut weights = 0.0;
         for rise in &self.rises {
             let form = rise.highlands.as_ref().expect("highland rise");
             let local = rise.project([p[0] - rise.at[0], p[1] - rise.at[1]]);
-            let weight = if self.rises.len() == 1 { 1.0 } else { (-(rise.fall(local) - first) / RANGE_BLEND).exp() };
+            let weight = self.weight(rise, local, first);
             let place = if rise.ring > 0.0 { form.rim(local, rise.low_side, rise.ring) } else { local };
-            sum += weight * form.uplift(place, rise.project(displaced), ordinary, inland);
+            let (uplift, cap) = form.uplift(place, rise.project(displaced), ordinary, inland);
+            sum += weight * uplift;
+            cap_sum += weight * cap;
             weights += weight;
         }
-        ordinary + sum / weights
+        (ordinary + sum / weights, cap_sum / weights)
     }
 
     /// How fast the land rises at the warped point `warp` of the noise, against the mean (`RISES`): fastest on a
