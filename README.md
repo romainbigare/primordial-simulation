@@ -36,6 +36,10 @@ python3 -m http.server --directory dist
 Open `http://localhost:8000` for a live world (seed, size and shape in the World panel), `?f=world.ewf.gz` to play a
 tape copied into `dist/`, or `?world=FILE` to open a snapshot. A file can also be dropped on the page.
 
+The browser starts new islands in **Highlands**. Try `?seed=3&size=32&shape=highlands&band=20,65` for the
+high plateau north of the main ridge. The CLI uses Drawn unless you pass `--shape highlands`. Include the shape
+when sharing a seed. One island (`--shape one`) has a single central rise.
+
 ## The docs
 
 | File | What it holds |

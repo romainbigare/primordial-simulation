@@ -14,7 +14,8 @@ pub const USAGE: &str = "usage:
     --band S,N            an island's rows from latitude S to latitude N, degrees (40,42.3): its air the air over
                           that band, its edges open on the planet's air (laws.md 1.6)
     --shape NAME          an island's large shape: drawn (one to several rises drawn from the seed: several lands, a
-                          ring, a long land) or one (one rise in the middle of the map) (drawn)
+                          ring, a long land), highlands (a high land with mountain ranges),
+                          or one (one rise in the middle of the map) (drawn)
     --weather NAME        an island's weather: strong (the eddies' measured speed, 6 m/s) or soft (the speed their
                           diffusion alone gives, 2 m/s: worldgen::terrain::soft_weather) (strong)
     --fine X,Y,W,H        on a globe, the W x H air blocks from column X and row Y in squares, the rest one cell an
@@ -154,7 +155,8 @@ impl Args {
         match self.value::<String>("--shape").as_deref() {
             None | Some("drawn") => Ok(Shape::Drawn),
             Some("one") => Ok(Shape::One),
-            Some(other) => Err(format!("--shape {other}: want one or drawn")),
+            Some("highlands") => Ok(Shape::Highlands),
+            Some(other) => Err(format!("--shape {other}: want one, drawn or highlands")),
         }
     }
 
@@ -264,5 +266,19 @@ impl Args {
             }
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shape_names_and_default() {
+        assert_eq!(Args(vec![]).shape(), Ok(Shape::Drawn));
+        for (name, shape) in [("one", Shape::One), ("drawn", Shape::Drawn), ("highlands", Shape::Highlands)] {
+            assert_eq!(Args(vec!["--shape".into(), name.into()]).shape(), Ok(shape));
+        }
+        assert!(Args(vec!["--shape".into(), "unknown".into()]).shape().is_err());
     }
 }

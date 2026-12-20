@@ -51,6 +51,12 @@ export const TABLE_DEAD_WORDS = 5;
 export const BRUSH = { shape: 0, lake: 1, plant: 2, burn: 3, surge: 4, impact: 5, rain: 6, ring_surge: 7 } as const;
 /** The words of the record `BRUSH`. */
 export const BRUSH_WORDS = 8;
+/** The core's `SHAPE_ONE`. */
+export const SHAPE_ONE = 0;
+/** The core's `SHAPE_DRAWN`. */
+export const SHAPE_DRAWN = 1;
+/** The core's `SHAPE_HIGHLANDS`. */
+export const SHAPE_HIGHLANDS = 2;
 /** The core's `HERD_SLOTS`. */
 export const HERD_SLOTS = 8;
 /** The core's `GROUPS`. */

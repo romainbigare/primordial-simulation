@@ -6,10 +6,15 @@
       "at": 5.75
     },
     "seed1": {
-      "about": "the page's own world: seed 1, size 32, band 20,65, the six starting kinds, the takers in year 52",
+      "about": "the Drawn reference world: seed 1, size 32, band 20,65, the six starting kinds, the takers in year 52",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
       "at": 42.75,
       "years": 10
+    },
+    "high_plateau": {
+      "about": "Highlands seed 3, size 32, 20 to 65 degrees north. Saved in June of year 6 and shown in July.",
+      "run": ["--seed", "3", "--size", "32", "--band", "20,65", "--shape", "highlands", "--roster", "--fauna-year", "10"],
+      "at": 6.416666666666667
     },
     "south_shore": {
       "about": "Seed 3, a 24-square island between the equator and 25 degrees north, saved in June of year 15 and shown in July.",
@@ -141,6 +146,18 @@
         { "name": "ridge", "about": "conifers on the wooded ridge", "at": [13.12, 16.12], "views": [0.3] },
         { "name": "meadow", "about": "a patch of grassland between trees and a narrow channel on the shelf southeast of the lake", "at": [16.53, 19.09], "views": [0.32] },
         { "name": "wildflowers", "about": "close views of the meadow", "at": [16.536, 19.096], "views": [0.075, 0.02, 0.0125] }
+      ]
+    },
+    "highlands": {
+      "about": "A high plateau north of the crest and the valleys cut into its southern flank.",
+      "world": "high_plateau",
+      "views": [136, 63, 25, 8],
+      "cost_views": [63, 8],
+      "scenes": [
+        { "name": "island", "about": "The main island and the strait to the northeast", "at": [16, 16], "views": [136] },
+        { "name": "range", "about": "The long crest and its saddles", "at": [15, 16.375], "views": [63] },
+        { "name": "plateau", "about": "The high bench and its northern rim", "at": [13.375, 13.125], "views": [25] },
+        { "name": "gorge", "about": "A valley below the crest", "at": [13.875, 19.4375], "views": [8] }
       ]
     },
     "tropical_cove": {

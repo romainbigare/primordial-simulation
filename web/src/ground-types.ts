@@ -1,6 +1,8 @@
 // The ground's tiles as shapes: what a tile is, what the page reads of one, the page that names them for the GPU, the
 // numbers they share, and where a tile lies (its squares, its key).
 
+import type { IslandShape } from './shape';
+
 /** The texels a side of a block of a tile's summary of the channels its texels name (ground-near.ts), and the samples of a block it keeps (a block that names more is held to need the channels always). */
 export const CHANNEL_BLOCK = 8, CHANNEL_SLOTS = 4;
 /** The tiles of the ground as the core makes them (wasm/src/frames.rs `meta`): texels a side inside the gutter, texels of
@@ -9,9 +11,9 @@ export const CHANNEL_BLOCK = 8, CHANNEL_SLOTS = 4;
  * cells' table (of a cell, of a kind, of its patches' places and of their dead walls), and the reflectance of the walls the cover builds. */
 export interface TileMeta { size: number; gutter: number; list_rows: number; depths: [number, number]; step_most: number; along_wrap: number; row: number; kind_row: number; place_row: number; dead_row: number; walls: [number, number, number] }
 /** Whose ground the tiles are of: a new island's, made from its seed, size, band of latitudes (south, north) and
- * whether its large shape is drawn from the seed (wasm/src/ground.rs `ground`); or a saved world's, the parts its ground
+ * its large shape (wasm/src/ground.rs `ground`); or a saved world's, the parts its ground
  * is made of (`ground_of_parts`, from the world's worker, `ground_parts`: the relief, terrain, map and laws, not the world). */
-export type GroundOf = { seed: number; size: number; band: [number, number]; drawn: boolean } | { parts: ArrayBuffer };
+export type GroundOf = { seed: number; size: number; band: [number, number]; shape: IslandShape } | { parts: ArrayBuffer };
 /** The map the tiles are of: squares across and down, metres a square and the depth of a square. */
 export interface MapOf { w: number; h: number; cell_m: number; square_depth: number }
 

@@ -6,11 +6,12 @@
 // once ready, and after each build the band of rows of it the build may have changed (`rock_rows`). It runs as a separate
 // script, built into the page as text (build.mjs), started from a Blob by ground.ts, and makes one tile at a time, as
 // the page asks, in the order it asks.
+import { SHAPE_CODE } from './shape';
 import type { GroundOf } from './ground';
 
 interface Core {
   memory: WebAssembly.Memory;
-  ground(seed: number, size: number, south: number, north: number, drawn: number): number;
+  ground(seed: number, size: number, south: number, north: number, shape: number): number;
   input(len: number): number;
   ground_of_parts(): number;
   tile(depth: number, x: number, y: number): number;
@@ -54,7 +55,7 @@ async function handle(m: Command): Promise<void> {
         const into = core.input(n); // (it may grow the memory: its buffer is read after)
         new Uint8Array(core.memory.buffer, into, n).set(new Uint8Array(g.parts));
         at = core.ground_of_parts();
-      } else at = core.ground(g.seed, g.size, g.band[0], g.band[1], g.drawn ? 1 : 0);
+      } else at = core.ground(g.seed, g.size, g.band[0], g.band[1], SHAPE_CODE[g.shape]);
       const refused = new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, core.out_len()));
       if (refused) throw new Error(refused);
       // The rock of each of the terrain's samples, with the word that the worker is ready (of the worker that answers;

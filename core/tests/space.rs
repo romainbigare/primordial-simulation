@@ -334,10 +334,20 @@ fn the_wear_keeps_what_it_moves() {
 /// the high stand laying load at its mouths.
 #[test]
 fn a_drawn_islands_low_ground_is_one_and_rings_the_map() {
-    use pcore::space::network::NONE;
+    use pcore::space::terrain::Shape;
     let cfg = pcore::Config::default();
-    let (map, terrain) = worldgen::terrain::island_ground(2, (32, 32), pcore::space::terrain::Shape::Drawn, &cfg.phys);
-    let s = terrain.samples(2, &map, (cfg.lat_south, cfg.lat_north));
+    for (shape, size) in [(Shape::Drawn, (32, 32)), (Shape::Highlands, (20, 16))] {
+        let (map, terrain) = worldgen::terrain::island_ground(2, size, shape, &cfg.phys);
+        let s = terrain.samples(2, &map, (cfg.lat_south, cfg.lat_north));
+        check_island(&s);
+        if shape == Shape::Highlands {
+            check_channels(&s);
+        }
+    }
+}
+
+fn check_island(s: &pcore::space::samples::Samples) {
+    use pcore::space::network::NONE;
     let open: Vec<usize> = (0..s.ponds.len()).filter(|&p| s.ponds[p].pass == NONE).collect();
     assert_eq!(open.len(), 1, "one open low ground");
     let edge = |k: usize| k.is_multiple_of(s.across) || k % s.across == s.across - 1 || k / s.across == 0 || k / s.across == s.down - 1;
@@ -356,9 +366,11 @@ fn a_drawn_islands_low_ground_is_one_and_rings_the_map() {
 /// that runs to it, so the sinks gather the whole map's.
 #[test]
 fn the_terrains_channels_run_down() {
+    check_channels(&worldgen::testkit::small_world().terrain_samples());
+}
+
+fn check_channels(s: &pcore::space::samples::Samples) {
     use pcore::space::network::NONE;
-    let w = worldgen::testkit::small_world();
-    let s = w.terrain_samples();
     let mut own = s.up.clone();
     for (k, &j) in s.to.iter().enumerate().filter(|p| *p.1 != NONE) {
         assert!(s.h[j as usize] <= s.h[k] || s.pond[k] != NONE, "sample {k} runs down");

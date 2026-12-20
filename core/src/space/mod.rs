@@ -16,6 +16,7 @@ pub mod lobing;
 mod mantle;
 pub mod network;
 mod ponds;
+mod ranges;
 pub mod relief;
 mod rise;
 mod rises;

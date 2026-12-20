@@ -1,4 +1,10 @@
 // Written by `cargo run -p ew-shade -- layout` (web/shade/src/layout.rs): do not edit; `npm run build` writes it again.
+// The core's `SHAPE_ONE`.
+const SHAPE_ONE = 0;
+// The core's `SHAPE_DRAWN`.
+const SHAPE_DRAWN = 1;
+// The core's `SHAPE_HIGHLANDS`.
+const SHAPE_HIGHLANDS = 2;
 // The core's `HERD_SLOTS`.
 const HERD_SLOTS = 8;
 // The core's `GROUPS`.

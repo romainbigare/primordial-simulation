@@ -226,12 +226,11 @@ fn island((south, north): (f64, f64)) -> Config {
     }
 }
 
-/// The large shape of an island (`pcore::space::terrain::Shape`): drawn from the seed where `drawn` is not 0, else one
-/// rise in the middle.
-fn shape_of(drawn: u32) -> Shape {
-    if drawn != 0 {
-        Shape::Drawn
-    } else {
-        Shape::One
+/// The large shape of an island, by its `Shape` discriminant at the WebAssembly boundary.
+fn shape_of(shape: u32) -> Shape {
+    match shape {
+        n if n == Shape::Drawn as u32 => Shape::Drawn,
+        n if n == Shape::Highlands as u32 => Shape::Highlands,
+        _ => Shape::One,
     }
 }

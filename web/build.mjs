@@ -2,7 +2,7 @@
 // style.css into one self-contained dist/index.html.
 import { readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
-import { build, transformSync } from 'esbuild';
+import { build } from 'esbuild';
 
 // The page's modules as one script: esbuild follows the imports from `main` and puts the modules in the order they need,
 // all in one scope (the picture tool's hooks read the modules' names, so the names are kept: whitespace and syntax are
@@ -10,14 +10,9 @@ import { build, transformSync } from 'esbuild';
 const MINIFY = { minifyWhitespace: true, minifySyntax: true, treeShaking: false, legalComments: 'none', target: 'es2022' };
 const bundled = await build({ entryPoints: ['dist/.js/main.js'], bundle: true, format: 'esm', write: false, metafile: true, ...MINIFY });
 const modules = Object.keys(bundled.metafile.inputs).map(f => f.replace(/^dist\/\.js\//, '').replace(/\.js$/, ''));
-// The live world's two workers (the world's and the ground's tiles') and the detail's (its strips' levels) run on
-// their own: the page holds their scripts as text and starts them from Blobs.
-const script = n => transformSync(readFileSync(`dist/.js/${n}.js`, 'utf8').replace(/^export \{\};$/gm, ''), MINIFY).code;
-// (The world's worker is split in files: esbuild joins them into one script of its own scope.)
-const worker = (await build({ entryPoints: ['dist/.js/worker.js'], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
-const tiles = script('tiles-worker'), detail = script('detail-worker');
-// The trails' worker (path-worker.ts) takes the walk's modules with it, as one script of its own scope.
-const paths = (await build({ entryPoints: ['dist/.js/path-worker.js'], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
+// Workers run from Blobs, each with its own imports and scope.
+const script = async name => (await build({ entryPoints: [`dist/.js/${name}.js`], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
+const [worker, tiles, detail, paths] = await Promise.all(['worker', 'tiles-worker', 'detail-worker', 'path-worker'].map(script));
 // The strips' files of the ground's detail, by group (textures/strips.json, written by the bake tools).
 const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
 // The animals baked (textures/animals.json, written by the bake tool: animal-form.ts).

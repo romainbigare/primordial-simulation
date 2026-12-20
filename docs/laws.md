@@ -40,13 +40,19 @@ map holds more hills, not larger ones. The world keeps its seed, its map and `Wo
 `ISLAND_LEVEL` on an island, and the island's shape).
 
 - **Rises** (`space::rises`, `Lift`): an island's noise falls with the distance from the nearest rise, so land stands
-  round each rise. `Shape::Drawn` (the default) draws one to several rises: their count by the number-area rule of
+  round each rise. `Shape::Drawn` (the CLI default) draws one to several rises: their count by the number-area rule of
   islands, N(>A) ~ A^-B (Korčák 1938; Mandelbrot 1975; `NUMBER_AREA`), each a dome or rarely a ring round a sunken block
   (`RING_SHARE`, most breached, `BREACHED`), long, tilted and lifted by drawn amounts, the land's share drawn in
   `SHARE`. Between two rises that raise the land alike the crust sags (`DIVIDE`): a strait. `Shape::One` (`--shape
   one`, the tests' worlds) has one rise in the middle.
 - **Ranges** (`Range`): along a drawn axis of each rise the land rises fastest (`RISES`): a rough range, foothills, a
   low plain; the octaves from `FINE_FROM` on keep their size on a plain. A globe's land rises alike everywhere.
+- **Highlands** (`Shape::Highlands`, the browser default) uses the drawn blocks. Their radii vary around the coast,
+  with the effect fading toward the middle. The land falls away at the outer margin. A range (`space::ranges`)
+  runs along each block or around a ring’s high rim. Spurs share a crest height above a gently sloping bench.
+  The ground keeps more of its own relief on the crest. Some benches have a hollow. The uplift fades into low
+  ground and blends across blocks. All of this precedes wear. The drainage and climate determine which hollows
+  hold liquid.
 - **The samples** are the leaves of `SAMPLE_DEPTH` (125 m on the island), worn (below), found from the seed when first
   read (`space::samples`), not saved.
 

@@ -1,10 +1,12 @@
 //! The large shape of an island's land (laws.md 0 and 5): where its crust is raised and how strongly (`Lift`). The
-//! terrain's noise is lowered by how far a place lies from the rises (`Lift::fall`), and each rise has its range, where
+//! terrain's noise is lowered by how far a place lies from the rises (`Rise::fall`), and each rise has its range, where
 //! the land rises fastest (`Range`). An island of one rise (`Shape::One`) has one rise in the middle of its map; an
 //! island of drawn rises (`Shape::Drawn`) has one to several, their count, places, sizes, shapes and strengths drawn
 //! from its seed, with low ground between them that the liquid fills: one land, two or three, a main land with
 //! outliers, a long land, now and then a breached ring round an inner basin.
+//! Highlands draws those same blocks with lobed shores and ranges (`space::ranges`).
 
+use super::ranges::RangeForm;
 use super::square::Square;
 use super::terrain::{across, per_square, ACROSS};
 use crate::rng::{Purpose, Rng};
@@ -65,8 +67,15 @@ const TRIES: u64 = 24;
 /// How far the land of a drawn rise stays from the map's edge, in squares: so the open low ground runs along every edge
 /// and joins the straits between the lands.
 const EDGE_SQUARES: f64 = 2.0;
+
+/// At least half the width of a miniature map remains available for the rises.
+fn margin(n: f64) -> f64 {
+    EDGE_SQUARES.min(n / 4.0)
+}
 /// The step a drawn rise that does not fit inside its map is made shorter, then smaller, by (`place`).
 const SHRINK: f64 = 0.95;
+/// Fall difference over which neighboring rises share their range forms.
+const RANGE_BLEND: f64 = 0.15;
 
 /// The large shape of an island: one rise in the middle of its map, or rises drawn from its seed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +83,7 @@ pub enum Shape {
     #[default]
     One,
     Drawn,
+    Highlands,
 }
 
 /// A band along an axis where the land of a rise rises fast, falling off to the low ground where it rises slowly, as
@@ -111,21 +121,26 @@ struct Rise {
     lift: f64,
     power: f64,
     range: Range,
+    highlands: Option<RangeForm>,
 }
 
 impl Rise {
-    /// How far its land falls at the point `p` of the map, in shares of its width and height: by (the distance from
-    /// its middle, or from its ring, in reaches) to its power, plus its tilt toward its lowered side, less its lift.
-    fn fall(&self, p: [f64; 2]) -> f64 {
-        let off = [p[0] - self.at[0], p[1] - self.at[1]];
-        let q = [
+    /// Along and across the rise in its two reaches.
+    fn project(&self, off: [f64; 2]) -> [f64; 2] {
+        [
             (off[0] * self.along[0] + off[1] * self.along[1]) / self.reach[0],
             (off[0] * -self.along[1] + off[1] * self.along[0]) / self.reach[1],
-        ];
+        ]
+    }
+
+    /// How far its land falls at the point `p` of the map, in shares of its width and height: by (the distance from
+    /// its middle, or from its ring, in reaches) to its power, plus its tilt toward its lowered side, less its lift.
+    fn fall(&self, q: [f64; 2]) -> f64 {
         let r = (q[0] * q[0] + q[1] * q[1]).sqrt();
-        let mut fall = (r - self.ring).abs().powf(self.power);
-        if self.tilt > 0.0 && r > 0.0 {
-            fall += self.tilt * (1.0 + (q[0] * self.low_side[0] + q[1] * self.low_side[1]) / r) / 2.0;
+        let (radius, divisor) = self.highlands.as_ref().map_or((r, r), |form| form.coast(q, r));
+        let mut fall = (radius - self.ring).abs().powf(self.power);
+        if self.tilt > 0.0 && divisor > 0.0 {
+            fall += self.tilt * (1.0 + (q[0] * self.low_side[0] + q[1] * self.low_side[1]) / divisor) / 2.0;
         }
         fall - self.lift
     }
@@ -146,6 +161,7 @@ fn reach_of(top: f64, lift: f64, power: f64) -> f64 {
 /// Where an island's crust is raised: its rises (`Rise`).
 pub struct Lift {
     rises: Vec<Rise>,
+    size: [f64; 2],
 }
 
 /// A point of a flat map, in shares of its width and height, in units of the noise, `per_square` units a square.
@@ -185,8 +201,9 @@ impl Lift {
             lift: 0.0,
             power: FALL_POWER,
             range,
+            highlands: None,
         };
-        Lift { rises: vec![rise] }
+        Lift { rises: vec![rise], size: [map.w as f64, map.h as f64] }
     }
 
     /// Rises drawn from the seed `seed` on the flat map `map`: their count the most the map holds (`most_rises`) or one
@@ -195,7 +212,7 @@ impl Lift {
     /// breached: `BREACHED`), up to `LONG_MOST` times as long as wide at any heading, falling by a power in `POWER`,
     /// tilted up to `TILT_MOST`, lifted up to `LIFT_MOST`, its range along its length. The largest are placed first,
     /// each where its land stays `EDGE_SQUARES` from the map's edge (`place`). The draws do not depend on `scale`.
-    pub(super) fn drawn(seed: u64, map: &Square, scale: f64) -> Lift {
+    pub(super) fn drawn(seed: u64, map: &Square, scale: f64, shape: Shape) -> Lift {
         let (per_square, across) = (per_square(map), across(map));
         let mut key = 0;
         let mut draw = || {
@@ -209,7 +226,7 @@ impl Lift {
         let areas: Vec<f64> = (1..=count).map(|k| (k as f64).powf(-1.0 / b)).collect();
         let total: f64 = areas.iter().sum();
         let mut rises: Vec<Rise> = Vec::with_capacity(count);
-        for area in areas {
+        for (index, area) in areas.into_iter().enumerate() {
             let reach = ONE_REACH * scale * (area / total).sqrt();
             let (long, heading) = (between([1.0, LONG_MOST], draw()).sqrt(), draw() * PI);
             let along = [heading.cos(), heading.sin()];
@@ -236,6 +253,7 @@ impl Lift {
                 lift,
                 power,
                 range: none,
+                highlands: (shape == Shape::Highlands).then(|| RangeForm::new(seed, index)),
             };
             place(&mut rise, map, &rises, &mut draw);
             // The range along the rise's length, as far off its axis and as wide as the one rise's for its reach.
@@ -247,28 +265,62 @@ impl Lift {
                 Range { at: [at[0] + off * by * side_way[0], at[1] + off * by * side_way[1]], across: side_way, wide: wide * by, long };
             rises.push(rise);
         }
-        Lift { rises }
+        Lift { rises, size: [map.w as f64, map.h as f64] }
     }
 
-    /// How far an island's land falls at the point `p` of the map, in shares of its width and height: that of the
-    /// rise that raises it most, and where a second raises it nearly as much (between two rises) lower by `DIVIDE`
-    /// falling off by e every `DIVIDE_WIDE` that the second falls more: the crust sags between two raised blocks.
-    pub(super) fn fall(&self, p: [f64; 2]) -> f64 {
-        let (first, second) =
-            self.rises
-                .iter()
-                .map(|r| r.fall(p))
-                .fold((f64::INFINITY, f64::INFINITY), |(a, b), f| if f < a { (f, a) } else { (a, b.min(f)) });
-        if second.is_finite() {
-            first + DIVIDE * (-(second - first) / DIVIDE_WIDE).exp()
-        } else {
-            first
+    /// The strongest rise sets the ground. Where a second raises it nearly as much,
+    /// the crust sags by DIVIDE, falling off by e every DIVIDE_WIDE of extra fall.
+    fn ground(&self, p: [f64; 2], warp: [f64; 2], base: f64, fine: f64) -> (f64, f64, f64) {
+        let point = |r: &Rise| r.project([p[0] - r.at[0], p[1] - r.at[1]]);
+        let (mut first, mut second) = (f64::INFINITY, f64::INFINITY);
+        for r in &self.rises {
+            let f = r.fall(point(r));
+            (first, second) = if f < first { (f, first) } else { (first, second.min(f)) };
         }
+        let fall = first + DIVIDE * (-(second - first) / DIVIDE_WIDE).exp();
+        // Beyond the placement margin the block descends into the open low ground,
+        // including where a lobe projects past the reach used to place the rise.
+        let edge = if self.rises[0].highlands.is_some() {
+            let distance = (0..2).map(|i| p[i].min(1.0 - p[i]) * self.size[i] / margin(self.size[i])).fold(f64::INFINITY, f64::min);
+            (1.0 - distance).max(0.0).powi(2)
+        } else {
+            0.0
+        };
+        let large = base - fall - edge;
+        let fast = self.fast(warp);
+        let ordinary = if large > 0.0 { large * fast } else { large } + fine * fast.max(1.0);
+        (ordinary, first, large)
+    }
+
+    /// The range preserves the sign of the rise, so the land-share solver can omit it.
+    pub(super) fn land(&self, p: [f64; 2], warp: [f64; 2], base: f64, fine: f64) -> bool {
+        self.ground(p, warp, base, fine).0 > 0.0
+    }
+
+    /// Where several blocks overlap, blend their uplifts by their relative fall.
+    pub(super) fn above(&self, p: [f64; 2], raw: [f64; 2], warp: [f64; 2], base: f64, fine: f64, unit: f64) -> f64 {
+        let (ordinary, first, large) = self.ground(p, warp, base, fine);
+        let inland = RangeForm::inland(ordinary.min(large));
+        if self.rises[0].highlands.is_none() || inland == 0.0 {
+            return ordinary;
+        }
+        let displaced = std::array::from_fn(|i| (warp[i] - raw[i]) / (unit * self.size[i]));
+        let mut sum = 0.0;
+        let mut weights = 0.0;
+        for rise in &self.rises {
+            let form = rise.highlands.as_ref().expect("highland rise");
+            let local = rise.project([p[0] - rise.at[0], p[1] - rise.at[1]]);
+            let weight = if self.rises.len() == 1 { 1.0 } else { (-(rise.fall(local) - first) / RANGE_BLEND).exp() };
+            let place = if rise.ring > 0.0 { form.rim(local, rise.low_side, rise.ring) } else { local };
+            sum += weight * form.uplift(place, rise.project(displaced), ordinary, inland);
+            weights += weight;
+        }
+        ordinary + sum / weights
     }
 
     /// How fast the land rises at the warped point `warp` of the noise, against the mean (`RISES`): fastest on a
     /// range's axis, by its bell, down to the low ground's far from every range.
-    pub(super) fn fast(&self, warp: [f64; 2]) -> f64 {
+    fn fast(&self, warp: [f64; 2]) -> f64 {
         let bell = self.rises.iter().map(|r| r.range.bell(warp)).fold(0.0, f64::max);
         RISES[0] + (RISES[1] - RISES[0]) * bell
     }
@@ -286,7 +338,7 @@ fn most_rises(map: &Square, share: f64) -> usize {
 /// `TRIES` draws the first whose middle lies `APART` of their extents summed from every placed rise's, or the one that
 /// lies farthest by that measure.
 fn place(rise: &mut Rise, map: &Square, placed: &[Rise], draw: &mut impl FnMut() -> f64) {
-    let edge = [EDGE_SQUARES / map.w as f64, EDGE_SQUARES / map.h as f64];
+    let edge = [margin(map.w as f64) / map.w as f64, margin(map.h as f64) / map.h as f64];
     let half = |r: &Rise| {
         let (a, b) = (r.reach[0] * r.extent(TOP), r.reach[1] * r.extent(TOP));
         [(a * r.along[0]).hypot(b * r.along[1]), (a * r.along[1]).hypot(b * r.along[0])]

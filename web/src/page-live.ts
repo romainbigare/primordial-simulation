@@ -147,7 +147,7 @@ export function viewSoon(v: View): void {
 function landOf(w: World): Land | null {
   const m = w.meta, live = page.live;
   if (!page.coreWasm || !m.tiles || !m.laws || !m.samples || m.square_depth === undefined) return null;
-  const parts = live?.takeGround() ?? null, ground: GroundOf = parts ? { parts } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], drawn: m.shape === 'Drawn' };
+  const parts = live?.takeGround() ?? null, ground: GroundOf = parts ? { parts } : { seed: m.seed, size: m.w, band: [m.lat_south, m.lat_north], shape: m.shape ?? 'One' };
   const tiles = new GroundTiles($('tiles-src').textContent ?? '', page.coreWasm.slice(0), ground, { w: m.w, h: m.h, cell_m: m.cell_m, square_depth: m.square_depth }, m.samples, m.tiles, live?.version ?? 0, under => {
     if (under) map.stale(under, false);
     map.invalidate();
@@ -186,13 +186,13 @@ export function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
 
 /** Make a new live world of the form's settings. */
 export function newWorld(): void {
-  const { seed, size, band, drawn, variety, soft } = page.worldAsked = readForm();
+  const { seed, size, band, shape, variety, soft } = page.worldAsked = readForm();
   page.playing = false; page.saved = false;
   const air = band[0] < band[1] && !banded;
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');
   boot.at('land', 0);
   banded ||= band[0] < band[1];
-  page.live?.newWorld(seed, size, band, drawn, variety, soft, holds.has());
+  page.live?.newWorld(seed, size, band, shape, variety, soft, holds.has());
 }
 
 /** Stand the live world on the saved world `gz` (the gzip of a snapshot of `ew run`). */

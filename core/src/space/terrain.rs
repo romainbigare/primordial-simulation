@@ -167,12 +167,34 @@ enum Spot {
     Round([f64; 3]),
 }
 
+fn flat(map: &Square, centre: [f64; 2], per_square: f64) -> [f64; 2] {
+    centre.map(|c| (c / map.side - 0.5) * per_square)
+}
+
 fn spot(map: &Square, place: Place, per_square: f64) -> Spot {
     if !map.wrap {
-        return Spot::Flat(place.centre.map(|c| (c / map.side - 0.5) * per_square));
+        return Spot::Flat(flat(map, place.centre, per_square));
     }
     let (r, lat, lon) = (per_square * map.w as f64 / TAU, place.lat.to_radians(), place.lon.to_radians());
     Spot::Round([r * lat.cos() * lon.cos(), r * lat.cos() * lon.sin(), r * lat.sin()])
+}
+
+/// The shape-independent noise at a point of an island, shared by every trial of the rise scale.
+struct Site {
+    position: [f64; 2],
+    raw: [f64; 2],
+    warp: [f64; 2],
+    rise: f64,
+    fine: f64,
+}
+
+impl Site {
+    fn new(seed: u64, map: &Square, centre: [f64; 2], raw: [f64; 2]) -> Self {
+        let warp = warped(seed, raw);
+        let (rise, fine) = rise_at(seed, warp);
+        let position = [centre[0] / map.side / map.w as f64, centre[1] / map.side / map.h as f64];
+        Self { position, raw, warp, rise, fine }
+    }
 }
 
 /// The rise of the ground at `place` of `map` (`rise_at`), `per_square` units of the noise a square;
@@ -185,12 +207,8 @@ fn spot(map: &Square, place: Place, per_square: f64) -> Spot {
 pub fn rise(seed: u64, map: &Square, lift: &Lift, place: Place, level: f64) -> (f64, f64) {
     match spot(map, place, per_square(map)) {
         Spot::Flat(p) => {
-            let warp = warped(seed, p);
-            let (r, fine) = rise_at(seed, warp);
-            let share = |c: f64, len: usize| c / map.side / len as f64;
-            let fast = lift.fast(warp);
-            let large = r - fine - level - lift.fall([share(place.centre[0], map.w), share(place.centre[1], map.h)]);
-            (r, if large > 0.0 { large * fast } else { large } + fine * fast.max(1.0))
+            let site = Site::new(seed, map, place.centre, p);
+            (site.rise, lift.above(site.position, site.raw, site.warp, site.rise - site.fine - level, site.fine, per_square(map)))
         }
         Spot::Round(p) => {
             let r = rise_at(seed, warped(seed, p)).0;
@@ -238,7 +256,7 @@ impl Terrain {
         Terrain { seed, level: ISLAND_LEVEL, makes, shape, channel: [ph.channel_depth, ph.channel_depth_exp], kept: Default::default() }
     }
     /// The rises of this terrain's island on the flat map `map` for `seed` (`Lift`): one in the middle, or those drawn
-    /// from the seed, scaled so the share of the centres of its squares above the level (`land`) is their drawn share
+    /// from the seed, scaled so the share of the centres of its squares above the level is their drawn share
     /// (`rises::drawn_share`): the least of `SCALE_STEPS` scales evenly between `SCALES` that holds it (the one that
     /// holds the most land where none does; more land is not always the larger scale's, as rises that grow into each
     /// other sag between them), then halved `SCALE_HALVINGS` times between it and the step below.
@@ -248,31 +266,40 @@ impl Terrain {
         }
         let share = super::rises::drawn_share(seed);
         let at = |k: usize| SCALES[0] + (SCALES[1] - SCALES[0]) * k as f64 / SCALE_STEPS as f64;
-        let land: Vec<f64> = (1..=SCALE_STEPS).map(|k| self.land(seed, map, &Lift::drawn(seed, map, at(k)))).collect();
-        let Some(k) = land.iter().position(|&l| l >= share) else {
-            let most = (0..SCALE_STEPS).max_by(|&a, &b| land[a].total_cmp(&land[b])).expect("a step");
-            return Lift::drawn(seed, map, at(most + 1));
+        let sites = crate::par::map_n(map.n(), crate::par::UNCOUNTED, |i| {
+            let (x, y) = map.xy(i);
+            let centre = [x, y].map(|n| (n as f64 + 0.5) * map.side);
+            Site::new(seed, map, centre, flat(map, centre, per_square(map)))
+        });
+        let draw = |scale| Lift::drawn(seed, map, scale, self.shape);
+        let land = |scale| {
+            let lift = draw(scale);
+            sites.iter().filter(|site| lift.land(site.position, site.warp, site.rise - site.fine - self.level, site.fine)).count() as f64
+                / sites.len() as f64
         };
-        let mut range = [at(k), at(k + 1)];
+        let mut best = (0, 0.0);
+        for k in 1..=SCALE_STEPS {
+            let area = land(at(k));
+            if area >= best.1 {
+                best = (k, area);
+            }
+            if area >= share {
+                break;
+            }
+        }
+        if best.1 < share {
+            return draw(at(best.0));
+        }
+        let mut range = [at(best.0 - 1), at(best.0)];
         for _ in 0..SCALE_HALVINGS {
             let mid = (range[0] + range[1]) / 2.0;
-            if self.land(seed, map, &Lift::drawn(seed, map, mid)) < share {
+            if land(mid) < share {
                 range[0] = mid;
             } else {
                 range[1] = mid;
             }
         }
-        Lift::drawn(seed, map, range[1])
-    }
-    /// The share of the centres of the squares of the flat map `map` whose noise stands above the level for `seed`, its
-    /// island raised by `lift` (`rise`).
-    fn land(&self, seed: u64, map: &Square, lift: &Lift) -> f64 {
-        let above = |s: usize| {
-            let (x, y) = map.xy(s);
-            let place = Place { centre: [(x as f64 + 0.5) * map.side, (y as f64 + 0.5) * map.side], lat: 0.0, lon: 0.0 };
-            rise(seed, map, lift, place, self.level).1 > 0.0
-        };
-        crate::par::map_n(map.n(), crate::par::UNCOUNTED, above).iter().filter(|&&a| a).count() as f64 / map.n() as f64
+        draw(range[1])
     }
     /// The height of the noise at `place` of `map` for `seed`, its island raised by `lift`, m: how high the ground
     /// would stand there unworn.
