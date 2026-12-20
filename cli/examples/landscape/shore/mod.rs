@@ -53,8 +53,8 @@ fn open_water(w: &World, s: &Samples, heights: &[f64]) -> (Vec<bool>, Vec<f64>) 
 fn edges(s: &Samples, water: &[bool], dry: &[bool]) -> Vec<Edge> {
     let (w, h) = (s.across, s.down);
     let mut out = Vec::new();
-    for k in 0..water.len() {
-        if !dry[k] {
+    for (k, &is_dry) in dry.iter().enumerate() {
+        if !is_dry {
             continue;
         }
         let (x, y) = (k % w, k / w);
@@ -171,7 +171,7 @@ pub fn survey(w: &World) -> Value {
     let (water, levels) = open_water(w, &s, &heights);
     let all_levels = w.pond_levels();
     let dry: Vec<bool> = (0..heights.len())
-        .map(|k| !water[k] && all_levels.get(s.pond[k] as usize).map_or(true, |&z| !z.is_finite() || heights[k] >= z))
+        .map(|k| !water[k] && all_levels.get(s.pond[k] as usize).is_none_or(|&z| !z.is_finite() || heights[k] >= z))
         .collect();
     let coast = edges(&s, &water, &dry);
     let sea = w.pools().iter().filter(|p| p.low && p.area > 0.0).map(|p| p.level).next().unwrap_or(0.0);

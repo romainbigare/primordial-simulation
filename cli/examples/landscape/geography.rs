@@ -147,7 +147,7 @@ fn quadrants(s: &Samples, slopes: &[f64]) -> Vec<Value> {
     let mut area = [0.0; 4];
     let mut height = [0.0; 4];
     let mut slope = [0.0; 4];
-    for k in 0..s.h.len() {
+    for (k, &grade) in slopes.iter().enumerate() {
         if s.h[k] <= 0.0 {
             continue;
         }
@@ -155,7 +155,7 @@ fn quadrants(s: &Samples, slopes: &[f64]) -> Vec<Value> {
         let a = s.area(k);
         area[q] += a;
         height[q] += a * s.h[k];
-        slope[q] += a * slopes[k];
+        slope[q] += a * grade;
     }
     (0..4)
         .map(|q| {
@@ -175,7 +175,7 @@ fn relief_contrast(s: &Samples, slopes: &[f64]) -> Value {
     let crest = heights[(heights.len() * 9 / 10).min(heights.len() - 1)];
     let mut groups = [[0.0; 3]; 4];
     let crest_mask: Vec<bool> = s.h.iter().map(|&h| h > 0.0 && h >= crest).collect();
-    for k in 0..s.h.len() {
+    for (k, &grade) in slopes.iter().enumerate() {
         if s.h[k] <= 0.0 {
             continue;
         }
@@ -185,7 +185,7 @@ fn relief_contrast(s: &Samples, slopes: &[f64]) -> Value {
                 let a = s.area(k);
                 groups[i][0] += a;
                 groups[i][1] += a * s.h[k];
-                groups[i][2] += a * slopes[k];
+                groups[i][2] += a * grade;
             }
         }
     }

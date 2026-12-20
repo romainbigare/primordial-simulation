@@ -30,11 +30,21 @@ pub const TAKEN_LYING: usize = 4;
 pub const ESTABLISHED: usize = 5;
 pub const FAILED: usize = 6;
 
+/// Mass that left this bank as seedlings in the last life step, kg. This is an
+/// observation for the shell. A lot refused for lack of a slot remains in the bank.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Seedlings {
+    pub established: f64,
+    pub failed: f64,
+}
+
 /// The seeds lying on a cell's ground, in up to `GROUND_LOTS` lots, whatever the kinds its cover may hold: each its mol of each
 /// part (`Parts`), its genes and its starting kind (`NO_ROOT`: empty). Their heat is the cover's (`Cover::e`): they lie
 /// at its temperature.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Lying {
+    #[serde(skip)]
+    pub seedlings: Seedlings,
     pub mol: [[f64; NP]; GROUND_LOTS],
     pub genes: [[f32; NG]; GROUND_LOTS],
     pub root: [u32; GROUND_LOTS],
@@ -43,7 +53,12 @@ pub struct Lying {
 impl Default for Lying {
     /// No seeds.
     fn default() -> Lying {
-        Lying { mol: [[0.0; NP]; GROUND_LOTS], genes: [[0.0; NG]; GROUND_LOTS], root: [NO_ROOT; GROUND_LOTS] }
+        Lying {
+            seedlings: Seedlings::default(),
+            mol: [[0.0; NP]; GROUND_LOTS],
+            genes: [[0.0; NG]; GROUND_LOTS],
+            root: [NO_ROOT; GROUND_LOTS],
+        }
     }
 }
 
@@ -183,6 +198,7 @@ fn establish(
             let viable = built_kg(mm, &survives) > EMPTY_KG;
             let failed = if viable { std::array::from_fn(|q| part[q] - survives[q]) } else { part };
             let kg = super::all_kg(mm, &failed);
+            c.lying.seedlings.failed += kg;
             counts.seeds[FAILED] += kg;
             counts.seeds[SPROUTED] += kg;
             decay(e, &failed, (budget, dead));
@@ -208,6 +224,7 @@ fn establish(
                 c.line = super::seed::lines(w, c, i, &forecast.a.soak, (&recruits, built_kg(mm, &survives)), area * foot.share);
             }
             let kg = super::all_kg(mm, &survives);
+            c.lying.seedlings.established += kg;
             counts.seeds[ESTABLISHED] += kg;
             counts.seeds[SPROUTED] += kg;
             (0..NP).for_each(|q| removed[q] += survives[q]);

@@ -40,6 +40,9 @@ pub(super) struct Mean {
     pub(super) cloud: Vec<f64>,
     pub(super) moved: Moved,
     pub(super) edges: Edges,
+    /// Daily weather wind used in slope lift, recorded only when observations are enabled.
+    pub(super) observed_weather: Vec<[f64; 2]>,
+    pub(super) observed_lift_wind: Vec<Vec<[f64; 2]>>,
 }
 
 /// What moves between pairs of air nodes over a step (the links between blocks, then each block's other nodes from its
@@ -87,6 +90,8 @@ pub(super) fn run(
         cloud: v(na),
         moved,
         edges,
+        observed_weather: Vec::new(),
+        observed_lift_wind: Vec::new(),
     };
     let mut x: Vec<f64> = s.state.gas.iter().flat_map(|&k| w.store.amounts(Class::Air)[k * na..(k + 1) * na].iter().copied()).collect();
     let mut e = w.store.heat(Class::Air).to_vec();
@@ -103,8 +108,16 @@ pub(super) fn run(
     };
     for d in 0..days as usize {
         // The ground lifts the air in the wind of the day: the low wind of the step and the eddies' wind of that day.
-        if let Winds::Drawn(drawn, _) = &winds {
-            lifts = lift.at(low, drawn.1.wind(d));
+        let weather_wind = match &winds {
+            Winds::Drawn(drawn, _) => drawn.1.wind(d),
+            Winds::Plain(_) => [0.0; 2],
+        };
+        if let Winds::Drawn(_, _) = &winds {
+            lifts = lift.at(low, weather_wind);
+        }
+        if s.air_observation.is_some() {
+            out.observed_weather.push(weather_wind);
+            out.observed_lift_wind.push(low.iter().map(|v| [v[0] + weather_wind[0], v[1] + weather_wind[1]]).collect());
         }
         exchange(w, s, (act, ground), (blocks, &one, &lifts), (&mut x, &mut e), (dd, dt), (&mut out, &mut working, &mut soaks));
         even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);

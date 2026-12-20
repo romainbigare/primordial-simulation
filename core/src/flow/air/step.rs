@@ -68,7 +68,7 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
     let mean = run(w, s, (&act, &ground, &wind), (&ends, &cell), dt, &mut draws);
     s.draws = draws;
     let rain = landed(&act, ground.wet(), &mean);
-    book(w, s, (&act, &response, &rain, &ground.soaks), &mean, dt);
+    book(w, s, (&act, &response, &rain, &ground.soaks), &mean, dt, &wind);
     s.spare.response = response.rows();
     w.low_wind = wind.iter().map(|v| v.map(|x| x as f32)).collect();
 }

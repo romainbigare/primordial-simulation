@@ -23,9 +23,9 @@ pub fn trace(w: &World, pond_id: usize) -> Result<Value, String> {
     let mut boundary_distance = vec![usize::MAX; samples.h.len()];
     let mut queue = std::collections::VecDeque::new();
     let mut wet = Vec::new();
-    for k in 0..samples.h.len() {
+    for (k, distance) in boundary_distance.iter_mut().enumerate() {
         if samples.pond[k] as usize == pond_id && samples.h[k] < pool.level {
-            boundary_distance[k] = 0;
+            *distance = 0;
             queue.push_back(k);
             wet.push(k);
         }

@@ -16,6 +16,7 @@ pub fn step(w: &World, d: &mut Chunk) {
     for i in d.cells() {
         // Its plants keep their ground as the liquid table moves under them, before anything reads where they stand.
         d.cover(i).follow_wet(crate::inside::saturated_share(w, i));
+        d.cover(i).lying.seedlings = Default::default();
         if d.cover(i).any() {
             cell(w, d, &p, i, dt);
         } else {

@@ -41,7 +41,7 @@ pub use shore::{shore, Feet, Shore};
 
 pub(crate) use potential::air_head;
 pub(crate) use scratch::FlowView;
-pub use scratch::Scratch;
+pub use scratch::{AirObservation, AirStep, Scratch};
 pub(crate) use stack::gain;
 
 use crate::{store::Class, World, AIR};

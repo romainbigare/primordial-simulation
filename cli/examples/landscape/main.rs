@@ -3,14 +3,29 @@ mod components;
 mod ecology;
 mod geography;
 mod jungle;
+mod persistence;
+mod recruits;
 mod relief;
 mod route;
 mod shore;
 mod terrain;
+mod transect;
 
 use pcore::space::terrain::Shape;
 use serde_json::{json, Value};
 use worldgen::schedule::Schedule;
+
+/// Load the simulation and its scheduled events. No survey advances it except an explicit transect.
+fn load(path: &str) -> Result<(pcore::World, Schedule), String> {
+    let (world, (schedule, _)): (_, (_, tape::Kept)) = tape::load_snapshot(path).map_err(|e| format!("load {path}: {e}"))?;
+    Ok((world, schedule))
+}
+
+fn inspect(path: &str) -> Result<pcore::World, String> {
+    let (mut world, _) = load(path)?;
+    pcore::flow::state(&mut world, true);
+    Ok(world)
+}
 
 fn run(args: &[String]) -> Result<Value, String> {
     match args {
@@ -40,33 +55,32 @@ fn run(args: &[String]) -> Result<Value, String> {
             Ok(json!({"source": {"kind":"terrain", "seed":seed, "size":size, "shape":shape, "south":south, "north":north},
                 "dimensions": {"across":samples.across, "down":samples.down}, "terrain":terrain::survey(&samples), "ecology":null}))
         }
-        [mode, path] if mode == "shore" || mode == "jungle" => {
-            let (mut world, _): (pcore::World, (Schedule, tape::Kept)) =
-                tape::load_snapshot(path).map_err(|e| format!("load {path}: {e}"))?;
-            pcore::flow::state(&mut world, true);
-            if mode == "shore" {
-                Ok(shore::survey(&world))
-            } else {
-                Ok(jungle::survey(&world))
+        [mode, path, months] if mode == "recruits" => {
+            let months = months.parse::<usize>().map_err(|_| "invalid months")?;
+            if months == 0 {
+                return Err("the establishment survey needs at least one month".into());
             }
+            let (mut world, schedule) = load(path)?;
+            Ok(recruits::run(&mut world, &schedule, months))
         }
-        [mode, path] if mode == "network" => {
-            let (mut world, _): (pcore::World, (Schedule, tape::Kept)) =
-                tape::load_snapshot(path).map_err(|e| format!("load {path}: {e}"))?;
-            pcore::flow::state(&mut world, true);
-            Ok(route::network(&world))
+        [mode, path, years] if mode == "transect" => {
+            let years = years.parse::<usize>().map_err(|_| "invalid years")?;
+            if years == 0 {
+                return Err("a transect needs at least one year".into());
+            }
+            let (mut world, schedule) = load(path)?;
+            transect::run(&mut world, &schedule, years)
         }
+        [mode, path] if mode == "shore" => Ok(shore::survey(&inspect(path)?)),
+        [mode, path] if mode == "jungle" => Ok(jungle::survey(&inspect(path)?)),
+        [mode, path] if mode == "persistence" => Ok(persistence::survey(&inspect(path)?)),
+        [mode, path] if mode == "network" => Ok(route::network(&inspect(path)?)),
         [mode, path, pond] if mode == "route" => {
             let pond = pond.parse().map_err(|_| "invalid pond id")?;
-            let (mut world, _): (pcore::World, (Schedule, tape::Kept)) =
-                tape::load_snapshot(path).map_err(|e| format!("load {path}: {e}"))?;
-            pcore::flow::state(&mut world, true);
-            route::trace(&world, pond)
+            route::trace(&inspect(path)?, pond)
         }
         [mode, path] if mode == "snapshot" => {
-            let (mut world, _): (pcore::World, (Schedule, tape::Kept)) =
-                tape::load_snapshot(path).map_err(|e| format!("load {path}: {e}"))?;
-            pcore::flow::state(&mut world, true);
+            let world = inspect(path)?;
             let samples = world.terrain_samples();
             Ok(
                 json!({"source":{"kind":"snapshot", "path":path, "seed":world.seed, "shape":format!("{:?}", world.terrain.shape).to_lowercase(), "south":world.cfg.lat_south, "north":world.cfg.lat_north, "age_years":world.year()}, "dimensions":{"across":samples.across,"down":samples.down},
@@ -74,7 +88,7 @@ fn run(args: &[String]) -> Result<Value, String> {
             )
         }
         _ => {
-            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle PATH | network PATH | route PATH POND"
+            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle|persistence|network PATH | route PATH POND | transect PATH YEARS | recruits PATH MONTHS"
                 .into())
         }
     }

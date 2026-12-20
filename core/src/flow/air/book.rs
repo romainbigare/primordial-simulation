@@ -21,6 +21,14 @@ use crate::{World, AIR};
 pub(super) fn up_from_bodies(w: &mut World, s: &mut Scratch) {
     let n = w.mesh.cells().n();
     let held = w.store.amounts(Class::Aside);
+    if let Some(observation) = &mut s.air_observation {
+        observation.aside_up = vec![0.0; w.mesh.level(AIR).n()];
+        if s.state.gas.contains(&observation.substance) {
+            for (i, &j) in w.mesh.cells().parent().iter().enumerate() {
+                observation.aside_up[j as usize] += held[observation.substance * n + i];
+            }
+        }
+    }
     let ks: Vec<u16> =
         s.state.gas.iter().copied().filter(|&k| held[k * n..(k + 1) * n].iter().any(|&m| m != 0.0)).map(|k| k as u16).collect();
     if ks.is_empty() {
@@ -47,6 +55,7 @@ pub(super) fn book(
     (act, response, rain, soaks): (&[Active], &Response, &[Landed], &[Soak]),
     mean: &Mean,
     dt: f64,
+    low_wind: &[[f64; 2]],
 ) {
     let (n, na, nx, area) = (w.mesh.cells().n(), w.mesh.level(AIR).n(), act.len(), w.mesh.cells().area().to_vec());
     // Each cell's outputs at the mean air it saw.
@@ -102,6 +111,37 @@ pub(super) fn book(
     if let Some((outside, heat)) = &edges {
         let e = &mean.edges;
         fluxes.push(LinkFlux { class: [Class::Boundary, Class::Air], a: outside, b: &e.node, ks: &gases, mol: &e.mol, heat });
+    }
+    if let Some(observation) = &mut s.air_observation {
+        let gas = gases.iter().position(|&k| k as usize == observation.substance);
+        let active = ks.iter().position(|&k| k as usize == observation.substance);
+        let selected = |values: &[f64], index: Option<usize>, count: usize| {
+            index.map_or_else(|| vec![0.0; count], |i| values[i * count..(i + 1) * count].to_vec())
+        };
+        let mut rain_air = vec![0.0; na];
+        if let Some(y) = active {
+            for &(_, j, amount) in &rain[y] {
+                rain_air[j as usize] += amount;
+            }
+        }
+        observation.steps.push(super::super::AirStep {
+            dt,
+            a: m.a.clone(),
+            b: m.b.clone(),
+            mol: selected(&m.mol, gas, m.a.len()),
+            heat: m.heat.clone(),
+            outside_node: mean.edges.node.clone(),
+            outside_side: mean.edges.side.clone(),
+            outside_mol: selected(&mean.edges.mol, gas, mean.edges.node.len()),
+            outside_heat: edges.as_ref().map_or_else(Vec::new, |(_, heat)| heat.clone()),
+            rain: selected(&fell, active, n),
+            rain_air,
+            evap: selected(&mol, active, n),
+            low_wind: low_wind.to_vec(),
+            daily_weather: mean.observed_weather.clone(),
+            lift_wind: mean.observed_lift_wind.clone(),
+            aside_up: std::mem::take(&mut observation.aside_up),
+        });
     }
     apply(w, s, &fluxes, &[]);
     parts_moved(s, (act, response), (&out, &wet), (&fell, &warmed), dt);
