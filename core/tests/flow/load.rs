@@ -175,3 +175,79 @@ fn a_mouth_builds_land_at_the_shore() {
         land.len()
     );
 }
+
+/// A real runoff pass with active branches keeps the books, rejoins within a cell, and clears records at rebuild.
+#[test]
+fn forked_runoff_rejoins_and_rebuilds_without_losing_matter() {
+    let mut w = worldgen::terrain::new_island(3, (24, 24), pcore::space::terrain::Shape::Dunes, pcore::Config::default());
+    pcore::step(&mut w);
+    for i in (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect::<Vec<_>>() {
+        put(&mut w, LIQUID, i, 1.0e12);
+    }
+    let books = Books::now(&w);
+    flow_step(&mut w, LIQUID_STEP);
+    books.assert_within(&w, 1e-9, 1e-9);
+    assert!(!w.forks.is_empty(), "the runoff must exercise real branches");
+    assert_fork_paths(&w);
+    let source = w.forks[0].from as usize;
+    let samples = w.terrain_samples();
+    let at = [
+        (source % samples.across) as f64 * w.map.w as f64 / samples.across as f64,
+        (source / samples.across) as f64 * w.map.h as f64 / samples.down as f64,
+    ];
+    let books = Books::now(&w);
+    let edit = pcore::edit::Edit {
+        place: at,
+        act: pcore::edit::Act::Ground { radius_m: 0.2 * w.map.side, height_m: 2.0, stroke_m: 0.0, make: 0 },
+    };
+    assert_eq!(w.edit(&[edit]), [true]);
+    pcore::flow::build::reshape(&mut w);
+    books.assert_within(&w, 1e-9, 1e-9);
+    assert!(w.forks.is_empty(), "a reshape clears links to the former terrain");
+    for i in (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect::<Vec<_>>() {
+        put(&mut w, LIQUID, i, 1.0e12);
+    }
+    flow_step(&mut w, LIQUID_STEP);
+    assert!(!w.forks.is_empty(), "the next pass again exercises real forks");
+    let books = Books::now(&w);
+    pcore::flow::build::build(&mut w);
+    books.assert_within(&w, 1e-9, 1e-9);
+    assert_fork_paths(&w);
+}
+
+/// Every retained connector and ordinary continuation stays downhill on its own cell's ground.
+fn assert_fork_paths(w: &World) {
+    let s = w.terrain_samples();
+    for f in &w.forks {
+        let from = f.from as usize;
+        let via = f.via as usize;
+        let join = f.join as usize;
+        assert!(f.share > 0.0 && f.share <= 0.35 && f.mol_s > 0.0);
+        let square = |k: usize| {
+            [
+                (k % s.across) as f64 * w.map.w as f64 / s.across as f64 + 0.5 * w.map.w as f64 / s.across as f64,
+                (k / s.across) as f64 * w.map.h as f64 / s.down as f64 + 0.5 * w.map.h as f64 / s.down as f64,
+            ]
+        };
+        let cell = w.cell_under(square(from));
+        for first in [s.to[from] as usize, via] {
+            assert!(
+                first < s.h.len()
+                    && s.height_now(&w.relief, from) + w.relief.since(from) > s.height_now(&w.relief, first) + w.relief.since(first)
+            );
+            let mut k = first;
+            for _ in 0..6 {
+                assert_eq!(s.pond[k], u32::MAX);
+                let at = square(k);
+                assert_eq!(w.cell_under(at), cell);
+                if k == join {
+                    break;
+                }
+                let j = s.to[k] as usize;
+                assert!(j < s.h.len() && s.height_now(&w.relief, k) + w.relief.since(k) > s.height_now(&w.relief, j) + w.relief.since(j));
+                k = j;
+            }
+            assert_eq!(k, join);
+        }
+    }
+}

@@ -111,9 +111,13 @@ impl Links {
 /// solid substances `sol`, in a month of `dt` s: each cell's pick-up, its share to each of its pairs by their work,
 /// the serial pass over the key samples, the ends. Notes the crossings in `x`. Returns `Carried`.
 pub(super) fn carry(w: &World, s: &mut Scratch, b: &Bodies, (flux, sol): (&[[f64; 2]], &[usize]), x: &mut Crossings, dt: f64) -> Carried {
-    let (c, n, width, samples) = (b.carriage(w), w.mesh.cells().n(), sol.len() + 1, w.terrain_samples());
+    let c = b.carriage(w);
+    let (n, width, samples) = (w.mesh.cells().n(), sol.len() + 1, w.terrain_samples());
+    let mut fork_at: Vec<_> =
+        w.forks.iter().map(|f| (c.place[f.from as usize] as usize, c.place[f.via as usize] as usize, f.share as f64)).collect();
+    fork_at.sort_unstable_by_key(|f| f.0);
     let mut picked = std::mem::take(&mut s.spare.picked);
-    let (work, broke, taken) = pick_up(w, s, b, (flux, sol), &mut picked);
+    let (work, broke, taken) = pick_up(w, s, b, (flux, sol), &mut picked, c);
     let mut relief: Vec<(u32, f64)> = taken.into_iter().map(|(k, m)| (k, -m)).collect();
     let sol_v: Vec<f64> = sol.iter().map(|&k| s.sp[k].v[0]).collect();
     let mut volumes = Volumes { worn: broke.iter().map(|m| m.mol * s.sp[m.k as usize].v[0]).sum(), ..Volumes::default() };
@@ -162,12 +166,31 @@ pub(super) fn carry(w: &World, s: &mut Scratch, b: &Bodies, (flux, sol): (&[[f64
             // All that leaves goes to the next key sample's cell; what the samples between take settles there.
             let next = c.next[q] as usize;
             row.iter_mut().for_each(|m| *m *= (on / all).min(1.0));
-            pools.add(next, &row);
-            for (l, &o) in out.iter().enumerate() {
-                let arrives = o * f64::from(c.skip[q][l]);
-                (pools.came[next][l], pools.dropped[next][l]) = (pools.came[next][l] + arrives, pools.dropped[next][l] + o - arrives);
+            if let Ok(f) = fork_at.binary_search_by_key(&q, |f| f.0) {
+                let (_, via, share) = fork_at[f];
+                debug_assert!(via > q && next > q && c.cell[via] == c.cell[q] && c.cell[next] == c.cell[q]);
+                let alternate: Vec<f64> = row.iter().map(|&m| m * share).collect();
+                for (m, &part) in row.iter_mut().zip(&alternate) {
+                    *m -= part;
+                }
+                pools.add(via, &alternate);
+                pools.add(next, &row);
+                for (l, &o) in out.iter().enumerate() {
+                    let other = o * share;
+                    pools.came[via][l] += other;
+                    let primary = o - other;
+                    let arrives = primary * f64::from(c.skip[q][l]);
+                    pools.came[next][l] += arrives;
+                    pools.dropped[next][l] += primary - arrives;
+                }
+            } else {
+                pools.add(next, &row);
+                for (l, &o) in out.iter().enumerate() {
+                    let arrives = o * f64::from(c.skip[q][l]);
+                    (pools.came[next][l], pools.dropped[next][l]) = (pools.came[next][l] + arrives, pools.dropped[next][l] + o - arrives);
+                }
+                links.add(c.link[q], &row);
             }
-            links.add(c.link[q], &row);
         }
     }
     for (l, &(from, to)) in c.links.iter().enumerate() {

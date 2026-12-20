@@ -58,6 +58,7 @@ pub(super) struct Bodies {
     pub(super) ways: Vec<Vec<(Reach, f64)>>,
     pub(super) land: Vec<u32>,
     pub(super) down: Vec<u32>,
+    pub(super) rank: Vec<u32>,
     carriage: std::sync::OnceLock<Carriage>,
 }
 
@@ -101,7 +102,21 @@ impl Bodies {
         }
         let land = (0..s.h.len() as u32).filter(|&k| s.pond[k as usize] == NONE).collect();
         let down = s.order.iter().rev().copied().filter(|&k| s.pond[k as usize] == NONE && s.to[k as usize] != NONE).collect();
-        let mut b = Bodies { of, list, cell_of, share, at: s.pond.clone(), ways: Vec::new(), land, down, carriage: Default::default() };
+        let mut b = Bodies {
+            of,
+            list,
+            cell_of,
+            share,
+            at: s.pond.clone(),
+            ways: Vec::new(),
+            land,
+            down,
+            rank: vec![u32::MAX; s.h.len()],
+            carriage: Default::default(),
+        };
+        for (q, &k) in b.down.iter().enumerate() {
+            b.rank[k as usize] = q as u32;
+        }
         let reach = b.reaches(&s, curves);
         b.ways = vec![Vec::new(); n];
         for (k, r) in reach.iter().enumerate() {

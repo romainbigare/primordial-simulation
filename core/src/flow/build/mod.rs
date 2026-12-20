@@ -124,7 +124,12 @@ impl Rebuild {
                 w.relief.offset[cells].copy_from_slice(&offsets);
             })
         }));
-        Rebuild::of(w, None, first, [])
+        let links = stage("branches", |_, w, _, old| {
+            if !w.fork_means.is_empty() {
+                ponds::branches(w, old, &w.terrain_samples());
+            }
+        });
+        Rebuild::of(w, None, first, [links])
     }
 
     /// The samples built anew after edits shaped the relief: as a build, but no lobes are laid, no build of the years is

@@ -49,6 +49,7 @@ pub(in crate::flow) struct Carriage {
     pub(super) links: Vec<(u32, u32)>,
     pub(super) main: Vec<u32>,
     pub(super) room: Vec<f64>,
+    pub(super) sources: Vec<u32>,
 }
 
 /// Where a key sample's way ends: on it, in the open low ground (`Open`), in another body (`Body`) or on land (`Land`);
@@ -89,10 +90,13 @@ impl Carriage {
                 grade.push(slope);
             }
         };
+        let (sources, forced) = super::forks::prospective(w, &s, b);
+        let branched = !sources.is_empty();
+        c.sources = sources;
         let of_down = crate::par::map_n(b.down.len(), crate::par::UNCOUNTED, |q| shares(w, &s, b.down[q] as usize));
         for (&k, &(sh, slope)) in b.down.iter().zip(&of_down) {
             let settles = sh[0].iter().any(|&p| f64::from(p) < 1.0 - PASS_TOLERANCE);
-            if settles || main[b.cell_of[k as usize] as usize] == k {
+            if settles || forced[k as usize] || main[b.cell_of[k as usize] as usize] == k {
                 key(&mut c, k, (sh, slope));
             }
         }
@@ -107,7 +111,21 @@ impl Carriage {
         let of_down: Vec<Shares> = of_down.into_iter().map(|x| x.0).collect();
         let (mut first, skip) = c.below(b, &s, &of_down);
         // The key samples in an order that keeps each way's key samples together, each before the next.
-        let order = upstream_first(&c.next_of(b, &s, &first));
+        let order = if !branched {
+            upstream_first(&c.next_of(b, &s, &first))
+        } else {
+            // Each flowing sample precedes its successors; body and terminal keys follow.
+            let mut order: Vec<u32> = b
+                .down
+                .iter()
+                .filter_map(|&k| {
+                    let q = c.place[k as usize];
+                    (q != NONE).then_some(q)
+                })
+                .collect();
+            order.extend(c.keys.iter().enumerate().filter_map(|(q, &k)| (b.rank[k as usize] == u32::MAX).then_some(q as u32)));
+            order
+        };
         let mut new = vec![0u32; order.len()];
         order.iter().enumerate().for_each(|(q, &old)| new[old as usize] = q as u32);
         c.keys = order.iter().map(|&q| c.keys[q as usize]).collect();

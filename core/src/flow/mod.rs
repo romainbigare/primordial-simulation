@@ -28,7 +28,7 @@ pub(crate) use air::air_temp;
 pub use air::{band_depths, column, declination, insolation, on_slope, scale_height, sun_by_latitude, Heat, Planet, DOWN, UP};
 pub(crate) use basin::surface_at;
 pub use basin::{dry_at, spills, Pool};
-pub use channel::Channel;
+pub use channel::{Channel, Fork};
 pub(crate) use inside::sheet_m3;
 pub use inside::{
     flood_channels, land_shares, levels, lowest, means, sheet_depths, sheet_levels, sheet_runs, shores, streams_now, swollen, Aftermath,

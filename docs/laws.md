@@ -692,7 +692,7 @@ store ends each air step (`drain::sink`).
     its own pores' liquid.
   - What runs through each sample is summed down the ways, each sample before the one it runs to: the **discharge**
     (`World::discharge`, mol/s, a moving average over about a year). A cell's own is the most through one of its
-    samples, its main channel (`World::liquid_flux`; the month's own, `World::liquid_month`, is what a taker drinks).
+    samples, its main channel (`World::liquid_flux`; the month's own, `World::liquid_month`, is what a taker drinks). On gentle deposited loose ground an active sample may send part of its liquid to a neighboring downhill sample whose ordinary path rejoins its primary path within the same land cell (`runoff::forks`). Each path is unponded, strictly descending on the current relief and follows the pass's topological order; overlapping branches are excluded. A slope-weighted share is bounded and liquid mol and mass use an exact residual for the primary. Selection reads the month's discharge and current relief. The prospective sources use the built samples' sediment and geometry, so a newly deposited source waits for a sample rebuild. `World::forks` records the month's selected links and liquid rate; the ordinary network is unchanged. On a scheduled rebuild the recorded paths are retained only where both still descend and rejoin along their former links; a retired branch's moving mean returns to the primary path. An edit reshape reroutes the means and clears the old links.
   - A body that gets less than it loses (evaporation, 1.5) falls under its pass and keeps what was dissolved in it.
   - **Where the edges are open** (`World::edges_open`, 1.6), the part of the open low ground at the map's edge
     (`Body::edge`) stands at 0 m as at a pass: what stands over it leaves for the outside node, and what it lacks comes in
@@ -732,7 +732,7 @@ store ends each air step (`drain::sink`).
 
 ### 1.3 Erosion and creep
 **Work** (`flow::runoff::pick`, `pick_up`): the head lost by moving liquid does work in each land cell: g × what runs
-through each of its samples in no pond in the month, kg, × the fall to the sample it runs to (the samples as last built).
+through each of its samples in no pond in the month, kg, × the fall to the sample it runs to (the samples as last built). At a selected fork it uses the two current-relief falls weighted by the split.
 In a body and below 0 m it wears nothing.
 
 - It **carries** up to `carry` m³ of loose solids per J × the loose ground's erodibility against a loam's
@@ -744,7 +744,7 @@ In a body and below 0 m it wears nothing.
 
 **The load settles on its way** (`flow/runoff/load.rs`, `carriage.rs`), in the three particle classes of the texture
 (4), each as the cell it came from holds them. It goes down the samples' ways each month and is followed only at **key
-samples** (`Carriage`): where some class settles, each land cell's main channel, and where the ways end. Each sample's
+samples** (`Carriage`): where some class settles, each land cell's main channel, and where the ways end. Where the built geometry admits prospective branching, sources and their neighboring successors are also keys even in months without a fork, so those extra sites can settle load in those months; at a fork each outgoing particle class, substance and heat goes to both downstream pools, with the primary taking the residual. Both branches settle by the same law. Each sample's
 reach is the run L to the sample it runs to. The flood (`FLOOD_RUNOFF` from the area above it) runs in its channel at
 shear velocity u* = √(g H S) (`soil::flood_shear`). The share φ of a class's log-sizes that sink faster than u*
 (`texture::settles`, Bagnold 1966) settles at the sinking speed V of their mean log-size over the length ξ = q / V (the
@@ -769,7 +769,7 @@ settles there.
   the slopes as last built). The load is booked after the liquid's pass, so the liquid in the pores of the ground it
   picks up stays in its cell until the next pass. Snow and ice do not shield the ground. What the skip product takes
   settles in the next key sample's cell. A fixed share per class ignores that a class loses its coarse end as it goes.
-  The heat of the liquid's fall lands with the liquid, not along its way.
+  A fork stays in one cell and rejoins the original network; its eligibility is a screen, not a proof of a braided channel. The heat of the liquid's fall lands with the liquid, not along its way.
 
 **The build** (`flow::build`, at a year's start every `build_years`, after the month's start built Flow's state):
 

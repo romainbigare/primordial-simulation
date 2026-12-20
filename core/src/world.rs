@@ -227,6 +227,10 @@ pub struct World {
     /// ground cell the most through one of its samples, its main channel: moving averages over about a year
     pub discharge: Vec<f32>,
     pub liquid_flux: Vec<f32>,
+    /// The secondary links that carried liquid in the last runoff pass, by sample.
+    pub forks: Vec<crate::flow::Fork>,
+    /// Moving mean discharge over each secondary link (from, via), mol/s, used to reroute after a reshape.
+    pub fork_means: std::collections::BTreeMap<(u32, u32), f32>,
     /// What ran through each ground cell's main channel in the month's runoff pass, its own shed among it, mol/s (the
     /// month's `liquid_flux`, `flow::runoff`): what a taker can drink of the liquid running over the cell
     /// (`contract::liquid`). Not saved: the runoff's pass writes it each month before life reads it

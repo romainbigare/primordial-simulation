@@ -82,6 +82,8 @@ pub(crate) fn ground_on(seed: u64, map: Square, terrain: Terrain, (chem, init): 
         low_wind: Vec::new(),
         rain: vec![0.0; n],
         discharge: Vec::new(),
+        forks: Vec::new(),
+        fork_means: Default::default(),
         liquid_flux: vec![0.0; n],
         liquid_month: vec![0.0; n],
         evap: vec![0.0; n],

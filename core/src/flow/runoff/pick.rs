@@ -37,14 +37,25 @@ pub(super) fn pick_up(
     b: &Bodies,
     (flux, sol): (&[[f64; 2]], &[usize]),
     picked: &mut Vec<f64>,
+    c: &super::Carriage,
 ) -> (Work, Vec<Move>, Vec<(u32, f64)>) {
-    let (samples, n, width, c) = (w.terrain_samples(), w.mesh.cells().n(), sol.len() + 1, b.carriage(w));
+    let (samples, n, width) = (w.terrain_samples(), w.mesh.cells().n(), sol.len() + 1);
+    let mut branches: Vec<_> = w.forks.iter().map(|f| (f.from as usize, f.via as usize, f.share as f64)).collect();
+    branches.sort_unstable_by_key(|f| f.0);
     let mut work = Work { pairs: vec![[0.0; 2]; c.pairs.len()], cells: vec![0.0; n], on_relief: Vec::new() };
     for &k in b.land.iter().filter(|&&k| flux[k as usize][1] > 0.0) {
         let (k, f) = (k as usize, flux[k as usize]);
         let (i, j) = (b.cell_of[k] as usize, samples.to[k]);
         if j != NONE && on_land(s, i) {
-            let done = w.cfg.gravity * f[1] * (samples.h[k] - samples.h[j as usize]).max(0.0);
+            let branch = branches.binary_search_by_key(&k, |f| f.0).ok().map(|q| (branches[q].1, branches[q].2));
+            let drop = branch.map_or_else(
+                || (samples.h[k] - samples.h[j as usize]).max(0.0),
+                |(via, share)| {
+                    let at = |q: usize| samples.height_now(&w.relief, q) + w.relief.since(q);
+                    (1.0 - share) * (at(k) - at(j as usize)).max(0.0) + share * (at(k) - at(via)).max(0.0)
+                },
+            );
+            let done = w.cfg.gravity * f[1] * drop;
             work.cells[i] += done;
             debug_assert!(c.pair_of[k] != NONE, "a land sample whose way reaches no key sample");
             work.pairs[c.pair_of[k] as usize][usize::from(c.place[k] != NONE)] += done;

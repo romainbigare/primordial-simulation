@@ -19,6 +19,8 @@ use crate::World;
 /// reached its samples), at most what its pass adds of its own, is taken off that pass. So what a pond passes on is
 /// counted once. `from`: the pond of `old` each pond of `new` came from (`came_from`).
 pub(super) fn reroute(w: &mut World, (old, new): (&Samples, &Samples), (from, full): (&[u32], &[bool])) {
+    w.forks.clear();
+    let secondary = std::mem::take(&mut w.fork_means);
     let n = old.h.len();
     if w.discharge.len() != n || new.h.len() != n {
         return;
@@ -27,6 +29,15 @@ pub(super) fn reroute(w: &mut World, (old, new): (&Samples, &Samples), (from, fu
     let mut q: Vec<f64> = w.discharge.iter().map(|&d| d as f64).collect();
     for k in (0..n).filter(|&k| passes(old, k)) {
         q[old.to[k] as usize] -= w.discharge[k] as f64;
+    }
+    // The primary subtraction charged the whole discharge to one neighbour. Correct it for
+    // liquid that reached the other neighbour, before limiting the local supply to zero.
+    for ((from, via), through) in secondary {
+        let (from, via) = (from as usize, via as usize);
+        if from < n && via < n && passes(old, from) {
+            q[old.to[from] as usize] += through as f64;
+            q[via] -= through as f64;
+        }
     }
     q.iter_mut().for_each(|v| *v = v.max(0.0));
     // The ponds that keep their pass, of `new` and of `old` (the open low ground has none).
@@ -129,4 +140,40 @@ pub(super) fn came_from(old: &Samples, new: &Samples) -> Vec<u32> {
     let mut taken = vec![0u32; old.ponds.len()];
     best.iter().filter(|&&p| p != NONE).for_each(|&p| taken[p as usize] += 1);
     best.iter().map(|&p| if p != NONE && taken[p as usize] == 1 { p } else { NONE }).collect()
+}
+
+/// Keep a secondary link through a scheduled build only while both arms still descend to
+/// the same junction along the same samples. Return a retired arm's mean to the former
+/// primary path up to (excluding) that junction. Nothing changes farther downstream.
+pub(super) fn branches(w: &mut World, old: &Samples, new: &Samples) {
+    let path = |first: u32| {
+        std::iter::successors(Some(first), |&k| (k != NONE).then(|| old.to[k as usize]))
+            .take(super::super::runoff::forks::REACH)
+            .take_while(|&k| k != NONE)
+            .map(|k| k as usize)
+            .collect::<Vec<_>>()
+    };
+    w.fork_means.retain(|&(from, via), mean| {
+        let k = from as usize;
+        let main = path(old.to[k]);
+        let side = path(via);
+        let Some(&join) = side.iter().find(|a| main.contains(a)) else { return false };
+        let same = |arm: &[usize]| {
+            new.h[k] > new.h[arm[0]]
+                && arm
+                    .iter()
+                    .take_while(|&&a| a != join)
+                    .all(|&a| new.pond[a] == NONE && new.to[a] == old.to[a] && new.h[a] > new.h[old.to[a] as usize])
+        };
+        if new.to[k] == old.to[k] && new.pond[k] == NONE && new.pond[join] == NONE && same(&main) && same(&side) {
+            return true;
+        }
+        for (arm, delta) in [(main, *mean), (side, -*mean)] {
+            for a in arm.into_iter().take_while(|&a| a != join) {
+                w.discharge[a] = (w.discharge[a] + delta).max(0.0);
+            }
+        }
+        false
+    });
+    w.forks.retain(|f| w.fork_means.contains_key(&(f.from, f.via)));
 }

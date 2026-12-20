@@ -44,3 +44,43 @@ impl World {
             .map_or_else(Channel::default, |(_, per_m3)| self.cfg.phys.channel(flux / per_m3))
     }
 }
+
+/// A secondary link of the last runoff pass. Its liquid takes the way from `via` back to the main way at `join`.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct Fork {
+    /// Sample where the channel divides.
+    pub from: u32,
+    /// Neighbour taking the second part.
+    pub via: u32,
+    /// First sample shared again by both ways.
+    pub join: u32,
+    /// Part of what came to `from` that went to `via`.
+    pub share: f32,
+    /// What went to `via`, mol/s over the pass.
+    pub mol_s: f32,
+}
+
+impl World {
+    /// Keep each secondary link's contribution to the moving means until it fades. A rebuild has to
+    /// subtract it at the right neighbour even after the link has stopped carrying liquid.
+    pub(crate) fn follow_forks(&mut self, ema: f32) {
+        if self.forks.is_empty() && self.fork_means.is_empty() {
+            return;
+        }
+        let mut means = std::mem::take(&mut self.fork_means);
+        let mut active = std::collections::BTreeMap::new();
+        for f in &self.forks {
+            let key = (f.from, f.via);
+            let mut value = means.remove(&key).unwrap_or_default();
+            super::follow(&mut value, f.mol_s, ema);
+            active.insert(key, value);
+        }
+        for (key, mut value) in means {
+            super::follow(&mut value, 0.0, ema);
+            if value.is_normal() {
+                active.insert(key, value);
+            }
+        }
+        self.fork_means = active;
+    }
+}

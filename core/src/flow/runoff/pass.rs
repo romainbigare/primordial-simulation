@@ -33,7 +33,7 @@ pub(in crate::flow) fn surface(
     s.state.held =
         std::mem::take(&mut h.part).into_iter().zip(&s.state.held).map(|(m3, was)| Holding { ponds: was.ponds.clone(), m3 }).collect();
     if dt > 0.0 {
-        discharge(w, &b, &mut h.into);
+        discharge(w, &b, &mut h.into, dt);
     }
     let flux = h.into;
     // The cells a sheet stood over as the pass began: their channels carry its mud (`SHEET_LOAD_G`).

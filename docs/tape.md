@@ -44,7 +44,11 @@ last write and resumes only from a snapshot.
 
 The seed reconstructs the base terrain on load. A change to that reconstruction needs a new
 `SNAPSHOT_VERSION`, just as a change to the saved layout does. Otherwise the saved cell stores,
-channel state and edits could be applied to different ground.
+channel state and edits could be applied to different ground. Snapshots store the last month's secondary
+channel links and their moving mean rates. To recover the local supplies on a reshape, each secondary
+contribution is subtracted from the sample it reached. A reshape clears the split and sends the reconstructed flow down the new primary path. A scheduled build
+keeps both arms only while their original paths still descend to the same junction outside ponds.
+The ordering and sediment transport tables are caches rebuilt from the terrain.
 
 ## The viewer's file, `world.ewf.gz`
 
