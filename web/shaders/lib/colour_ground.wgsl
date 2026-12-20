@@ -29,9 +29,9 @@ fn beach_drift(p: Spot, shell: f32) -> vec2f {
   let shown = shows_at(SHELL_WRACK_PATCH_M, p.e);
   if (p.depth > 0.0 || shell <= 0.0 || shown <= 0.0) { return vec2f(tufts, 0.0); }
   let up = p.over / max(reach, 1e-6);
-  let bend = 0.08 * noise_l(lat_turned(SHELL_WRACK_PATCH_M, vec2f(0.0)), 421).x;
+  let bend = 0.08 * noise_l(lat_turned(SHELL_WRACK_PATCH_M, vec2f(0.0)), scene_stream(421)).x;
   let line = ease(SHELL_WRACK_UP.y, 0.0, abs(up - SHELL_WRACK_UP.x - bend));
-  let breaks = ease(-0.05, 0.35, noise_l(lat_turned(SHELL_WRACK_PATCH_M, vec2f(0.4)), 422).x);
+  let breaks = ease(-0.05, 0.35, noise_l(lat_turned(SHELL_WRACK_PATCH_M, vec2f(0.4)), scene_stream(422)).x);
   let wrack = shell * line * breaks * (1.0 - ease(SHELL_WRACK_LOW.x, SHELL_WRACK_LOW.y, p.basin))
     * shown * ease(SWASH_DRY, 0.0, p.swash.x) * (1.0 - p.rock);
   return vec2f(mix(tufts, 1.0, wrack), wrack);
@@ -39,7 +39,7 @@ fn beach_drift(p: Spot, shell: f32) -> vec2f {
 // Fine pieces on the same high-wash line, with gaps on a smaller scale.
 fn beach_wrack(g: vec3f, p: Spot, wrack: f32) -> vec3f {
   if (wrack <= 0.0 || unseen(SHELL_WRACK_BREAK_M)) { return g; }
-  let bits = ease(-0.25, 0.3, noise_l(lat_turned(SHELL_WRACK_BREAK_M, vec2f(0.2)), 423).x);
+  let bits = ease(-0.25, 0.3, noise_l(lat_turned(SHELL_WRACK_BREAK_M, vec2f(0.2)), scene_stream(423)).x);
   return mix(g, SHELL_WRACK_RGB, SHELL_WRACK_OPACITY * wrack * bits * shows_at(SHELL_WRACK_BREAK_M, p.e));
 }
 
@@ -199,7 +199,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     let group_strength = max(p.stone_group.z, p.stone_group.w) * (1.0 - plants) * (1.0 - p.sand)
       * select(1.0, 0.0, p.depth > 0.0 || p.trail > 0.0);
     let group_bed = select(p.ground, p.bed, dot(p.bed, p.bed) > 1e-6);
-    let group = stone_group(p.e, p.stone_group, min(group_bed * SCREE_LIFT, vec3f(1.0)), group_strength);
+    let group = stone_group(p.e, p.stone_group, sooted(min(group_bed * SCREE_LIFT, vec3f(1.0)), p), group_strength);
     g.rgb = mix(g.rgb, group.rgb / max(group.a, 1e-4), group.a);
   }
   // Mats of lichen and moss, and things lying on the ground (things.wgsl `objects`), under the low plants.

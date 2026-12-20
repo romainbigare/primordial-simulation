@@ -15,7 +15,7 @@ import type { MapState } from './map-state';
 import type { CoverRecord } from './textures';
 import type { Reads } from './ground-types';
 import { PLATE_GUTTER, PLATE_PX } from './layout';
-import { type Grid, type PlateAt, type Squares, PLATE_SIDE, groundUnder, squaresOfPlate, texelM } from './plate-grid';
+import { type Grid, type PlateAt, PLATE_SIDE, groundRect, groundTiles, plateRect, squaresOfPlate, texelM } from './plate-grid';
 import type { PlateArrays } from './plate-arrays';
 import type { PlateStore } from './plate-store';
 import { drawMap } from './map-drawing';
@@ -42,17 +42,11 @@ export function plateCamera(g: Grid, p: PlateAt, dpr: number): { cam: Camera; k:
   return { cam: { s: PLATE_PX / ((x1 - x0) * dpr), ox: (PLATE_GUTTER - p.x * PLATE_PX) / dpr, oy: (PLATE_GUTTER - p.y * PLATE_PX) / dpr }, k: dpr };
 }
 
-/** The squares a plate draws the world over: its own and the gutter's. */
-export function plateRect(g: Grid, p: PlateAt): Squares {
-  const [x0, y0, x1, y1] = squaresOfPlate(g, p), grow = (PLATE_GUTTER * (x1 - x0)) / PLATE_PX;
-  return [x0 - grow, y0 - grow, x1 + grow, y1 + grow];
-}
-
 /** What plate `p`'s ground draw reads of the ground: its tiles (`plateGround`) and its rectangle (`plateRect`) in m from the map's north-west corner, where `cellM` is a square's side (ground-types.ts `Reads`). */
 export function groundReads(g: Grid, p: PlateAt, cellM: number): Reads { return { tiles: plateGround(g, p), window: plateRect(g, p).map(v => v * cellM) }; }
 
-/** The ground tiles plate `p` reads: those at its ground depth under its rectangle (`plateRect`). */
-export function plateGround(g: Grid, p: PlateAt): PlateAt[] { return groundUnder(g, p, PLATE_GUTTER * texelM(g, p.depth)); }
+/** The ground tiles plate `p` reads, including its anchored feature probes. */
+export function plateGround(g: Grid, p: PlateAt): PlateAt[] { return groundTiles(g, p.depth, groundRect(g, p), 0); }
 
 /** The tiles of the trees plate `p` reads of the cover generation `coverGen` (none where the generation is not alive or no lattice shows at its texel), and the ground tiles those and the plate itself read. */
 export function plateReads(st: MapState, g: Grid, p: PlateAt, coverGen: number): { trees: TileAt[]; ground: PlateAt[] } {
@@ -101,7 +95,7 @@ function dataReady(st: PlateState, p: PlateAt, coverGen: number, fields: FieldsO
 
 /** The page of the ground tiles plate `p` is drawn from: the tiles at its ground depth under its rectangle. */
 function pageOf(st: PlateState, p: PlateAt) {
-  return st.land!.tiles.pageFor(plateGround(st.grid, p)[0].depth, plateRect(st.grid, p));
+  return st.land!.tiles.pageFor(plateGround(st.grid, p)[0].depth, groundRect(st.grid, p));
 }
 
 /** The view of the cover's marks for copy `c` of the plate being drawn, of the version `version` of the world (the tiles it reads are of it; `rankOf`: the rank of a tile, for the slots to give up). */

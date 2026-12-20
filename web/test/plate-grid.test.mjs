@@ -1,6 +1,7 @@
 // The plates' grid: addresses, the ground a plate reads, and the depths a scale shows (web/src/plate-grid.ts). Run after
 // `npx tsc -p .`: `node --test test/plate-grid.test.mjs`.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { P, worldOf } from './plate-kit.mjs';
 
@@ -27,6 +28,27 @@ test('the ground a plate reads is under its squares, grown by the reach, inside 
   assert.equal(P.groundUnder(worldOf(32, 1), plate, 0)[0].depth, d0 + 3);
   assert.equal(P.groundUnder(worldOf(32, 1), { depth: d0, x: 0, y: 0 }, 0)[0].depth, d0);
   assert.equal(P.groundUnder(g, { depth: g.meta.depths[1] + 3, x: 0, y: 0 }, 0)[0].depth, g.meta.depths[1]);
+});
+
+test('anchored groups extend close plate ground reads and edit dependencies only', () => {
+  const shader = name => readFileSync(new URL(`../shaders/lib/${name}.wgsl`, import.meta.url), 'utf8');
+  const number = (text, name) => Number(text.match(new RegExp(`const ${name} = ([0-9.]+)`))[1]);
+  const stone = shader('stone'), river = shader('river_spots'), draw = shader('draw');
+  assert.ok(P.GROUP_ANCHOR_REACH_M >= number(stone, 'GROUP_SIZE_M') * number(stone, 'STONE_GAP') * number(stone, 'GROUP_MARGIN'));
+  assert.equal(P.GROUP_CHANNEL_REACH_M, number(river, 'OUTLET_CHANNEL_MAX_M'));
+  assert.equal(P.GROUP_UPSTREAM_REACH_M, number(river, 'OUTLET_PROBE_M'));
+  assert.equal(P.GROUP_GROUND_UNTIL_M, number(stone, 'STONE_MOST_M') / Number(draw.match(/const THING_PX = vec2f\(([0-9.]+)/)[1]));
+  assert.equal(P.GROUP_GROUND_REACH_M, P.GROUP_ANCHOR_REACH_M + P.GROUP_CHANNEL_REACH_M + P.GROUP_UPSTREAM_REACH_M);
+  const closeDepth = Array.from({ length: 30 }, (_, i) => d0 + i).find(d => P.texelM(g, d) < P.GROUP_GROUND_UNTIL_M);
+  const close = { depth: closeDepth, x: 10, y: 10 }, far = { depth: closeDepth - 1, x: 10, y: 10 };
+  const rect = P.plateRect(g, close), reads = P.groundRect(g, close), probeX = rect[2] + 0.5 * P.GROUP_GROUND_REACH_M / g.map.cell_m;
+  const y = (rect[1] + rect[3]) / 2, edit = [probeX, y, probeX + 1e-6, y + 1e-6];
+  assert.ok(P.overlaps(reads, edit) && !P.overlaps(rect, edit)); // the edit reaches the close plate
+  const tiles = P.groundTiles(g, close.depth, reads, 0), tileSide = P.squaresOf(g.meta, g.map, tiles[0].depth);
+  assert.ok(tiles.some(t => t.x === Math.floor(probeX / tileSide) && t.y === Math.floor((rect[1] + rect[3]) / (2 * tileSide))));
+  assert.deepEqual(P.groundRect(g, far), P.plateRect(g, far));
+  const farRect = P.plateRect(g, far), farEdit = [farRect[2] + 1e-6, farRect[1], farRect[2] + 2e-6, farRect[3]];
+  assert.ok(!P.overlaps(P.groundRect(g, far), farEdit));
 });
 
 const SCALES = Array.from({ length: 4000 }, (_, i) => 1e-2 * 2 ** (i / 100));

@@ -33,7 +33,7 @@ test('each stone group and its shadow fit inside its cell inset', () => {
   }
 });
 
-test('wood groups, cast shadows and litter fit the 3×3 lattice read', () => {
+test('inset wood groups, cast shadows and litter fit their blocks and lattice read', () => {
   const get = constants('things');
   const footInset = get('FOOT_INSET');
   const footFarthest = Math.max(footInset + get('FOOT_SPAN'), 1 - footInset);
@@ -43,5 +43,11 @@ test('wood groups, cast shadows and litter fit the 3×3 lattice read', () => {
   const litter = get('GROVE_LIT_OFFSET') + get('GROVE_LIT_RADIUS', true)[1];
   assert.ok(footFarthest + width * Math.max(0.5, shadow, piece, litter) <= 2,
     'a group must not extend beyond the neighbouring cells');
-  assert.ok(get('DRIFTWOOD_M', true)[1] <= get('DRIFTWOOD_CELL_M'));
+  const branchWidth = get('DRIFTWOOD_M', true)[1] / get('DRIFTWOOD_CELL_M');
+  assert.ok(footFarthest + branchWidth * Math.max(0.5, shadow) <= 2,
+    'a bleached branch and its shadow must not extend beyond the neighbouring cells');
+  const source = readFileSync(new URL('../shaders/lib/things.wgsl', import.meta.url), 'utf8');
+  const shift = source.match(/\bconst\s+SCENE_BLOCK_SHIFT\s*=\s*(\d+)u\s*;/);
+  assert.ok(shift, 'missing block shift');
+  assert.equal(2 ** Number(shift[1]), 4, 'the two middle cells must have one border cell per side');
 });

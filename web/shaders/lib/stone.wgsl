@@ -192,6 +192,8 @@ fn stones(e: f32, s: Stony, w: Awash, bed: vec3f, k: i32) -> vec4f {
 // A group occupies one 24 m lattice cell. Its centre stays 6 m inside the cell so all
 // pieces and shadows remain in it, including at a tile boundary. One draw selects the group.
 const GROUP_SIZE_M = 8.0; const GROUP_MARGIN = 0.25; const GROUP_CHANCE = 0.18;
+// Separate seed-keyed streams keep the two kinds of group independent.
+const GROUP_CLIFF_STREAM = 410; const GROUP_OUTLET_STREAM = 411;
 const GROUP_MAIN_M = 1.15; const GROUP_SMALL_M = 0.36; const GROUP_FAR_M = 0.8;
 // Member offsets in the down/across frame, radii in m, and draw ranges as start and span.
 const GROUP_HEAD_M = 1.3; const GROUP_CLIFF_HEAD_M = 0.65;
@@ -215,17 +217,27 @@ fn group_member(out: vec4f, base: Placed, offset: vec2f, radius: f32, salt: u32,
   return result;
 }
 
-// A slab and smaller fragments trail along an outlet, or fragments spread down a cliff.
-// Direction and eligibility are local terrain signals; the candidate and all pieces are world fixed.
-fn stone_group(e: f32, group: vec4f, tone: vec3f, strength: f32) -> vec4f {
-  var out = vec4f(0.0);
-  if (strength <= 0.0 || speck_unseen(STONE_MOST_M)) { return out; }
-  var p = placed(GROUP_SIZE_M, GROUP_CHANCE, 0, 0, 410, vec2f(0.0));
-  if (!p.held) { return out; }
+// A single candidate and its offset from the pixel. All of its members and their shadows
+// fit within the inset, so pixels beyond that radius need no terrain read or draw.
+fn group_candidate(stream: i32) -> Placed {
+  var p = placed(GROUP_SIZE_M, GROUP_CHANCE, 0, 0, scene_stream(stream), vec2f(0.0));
   let side = STONE_GAP * GROUP_SIZE_M;
   let q = lat_axes(side, vec2f(0.0));
   let centre = clamp(q.f - p.v / side, vec2f(GROUP_MARGIN), vec2f(1.0 - GROUP_MARGIN));
-  p.v = (q.f - centre) * side;
+  p.v = (q.f - centre) / bits12(1.0 / side);
+  let reach = GROUP_MARGIN * side;
+  p.held = p.held && dot(p.v, p.v) <= reach * reach;
+  return p;
+}
+
+// A slab and smaller fragments trail along an outlet, or fragments spread down a cliff.
+// Direction comes from the fixed candidate; eligibility also follows the local terrain.
+fn stone_group(e: f32, group: vec4f, tone: vec3f, strength: f32) -> vec4f {
+  var out = vec4f(0.0);
+  if (strength <= 0.0 || speck_unseen(STONE_MOST_M)) { return out; }
+  let stream = select(GROUP_CLIFF_STREAM, GROUP_OUTLET_STREAM, group.w > 0.0);
+  let p = group_candidate(stream);
+  if (!p.held) { return out; }
   let down = group.xy / max(length(group.xy), 1e-6);
   let across = vec2f(-down.y, down.x);
   let cliff = group.z > group.w;

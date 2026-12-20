@@ -6,6 +6,8 @@ import { BIND } from './layout';
 /** The fields of a window, `w` x `h` texels row by row from its top-left corner, and how they are read. */
 export interface Fields {
   w: number; h: number;
+  /** Seed of the world whose fields are drawn. */
+  seed: number;
   /** Four floats a texel: the ground's height, m; the liquid's surface over the ground, m (negative where the ground
    * stands above it); the ground's slope east and south (rise over run). */
   height: Float32Array;

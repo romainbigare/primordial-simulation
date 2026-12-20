@@ -22,12 +22,15 @@ struct Earth {
   // which the detail drawn is chosen by; and the world's point under the target's first pixel, m from the origin, then the north and south edges in degrees north.
   frame: vec4f, corner: vec4f,
   // The open sea's colour, which the page shows beyond the world's edge (web/src/field-window.ts `openSea`), display
-  // colour 0..1.
+  // colour 0..1 in rgb, and the world scene seed as an exact 24-bit integer in w.
   sea: vec4f,
   // The layer's ramp, display colours 0..255.
   ramp: array<vec4f, 10>,
 }
 @group(0) @binding(1) var<uniform> earth: Earth;
+
+// A world-specific stream for a scene arrangement. The low 30 bits leave room for local positive offsets.
+fn scene_stream(k: i32) -> i32 { return i32(lowbias_mix(u32(earth.sea.w) ^ lowbias_mix(u32(k))) & 0x3fffffffu); }
 
 // The map classes (web/src/earth.ts CLASSES).
 const DEEP = 0u; const SHALLOW = 1u; const LAKE = 2u; const RIVER = 3u; const ICE = 4u;

@@ -690,16 +690,27 @@ and the interruption in the sand fade with the channel. The wet strip takes a go
 and driftwood. Both follow the ground's hollows. Fine debris makes a narrow broken line on dry shell sand.
 This changes no water depth or sediment in the world.
 
-On high slopes with thin soil the sward forms streaks along the map wind reference. Alpine flowers favour damp
-ground on the bare side of the snow edge. Both follow existing cover and fade when their details are too small to
-see. Dry banks near an outlet and ground below cliffs can show fixed groups of angular stones. The groups follow
-the local terrain and stay clear of water, sand, trails and plants. Sparse fallen wood and lighter litter mark
-openings under a partly closed canopy. These are visual arrangements of the ground and cover already present.
+On high dry shoulders and gentler ground between them the sward forms streaks along the fixed map wind reference.
+This direction is a visual proxy and does not follow the current weather. Alpine flowers favour damp ground on the
+bare side of the drawn snow edge. The margin uses the local snow line and the cell's snow share as a proxy for thaw.
+Both follow existing cover and fade where their details no longer resolve.
+
+Dry banks near standing water and ground below cliffs can show fixed groups of angular stones. An outlet candidate
+uses a point 24 m upstream of its projected channel line to check for standing water. This local probe is a visual
+proxy for an outlet and can miss one. The candidate lies within 6 m of a pixel and its channel projection is limited
+to 18 m. The plate reads ground tiles up to 48 m away for the candidate, projection and probe while groups resolve.
+The groups follow local terrain and stay clear of water, sand, trails and plants. Sparse fallen wood and lighter
+litter mark openings under a partly closed canopy. Wood groups and bleached beach branches each choose one candidate
+in the middle two cells on each axis of a four-cell block. Their 6 m cells give a 24 m block with a 6 m inset.
+These are visual arrangements of the ground and cover already present. Their world-fixed patterns use the world seed
+through mixed streams. The seed travels in the spare component of the sea colour uniform as an exact 24-bit integer
+made from both seed words. Different seeds can share this reduced value.
 
 A burn scar weathers by its recorded age, with wet ground and exposed rises fading faster and hollows sheltered.
 Existing low cover hides old scorch in patches. Fallen trees keep a sparse framework of broken boughs and limbs
 near the root. Their dead leaves shed with time and burnt trees carry none. Flood debris follows the recorded
-deposit and its decay, drawn as broken winding strands on exposed ground. Fine pieces fade with the view scale.
+deposit and its decay, drawn as broken winding strands on exposed ground. The pattern tends to a mean as its strands
+become too small to resolve. Sticks, logs and bark grain fade separately with the view scale.
 
 The page chooses a plant's shape from its genes, size and the ground at its foot. The low, gentle sea
 coast in the tropics favours palms and spreading island trees among trees sensitive to frost.

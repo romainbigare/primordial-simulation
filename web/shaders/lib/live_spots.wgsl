@@ -124,6 +124,7 @@ fn wrack_cover(wrack: f32, at: vec2f, e: f32) -> f32 {
 // no thinner than a pixel, and as faint as it is thinner than its radius.
 const WRACK_STICK = vec4f(0.7, 1.4, 0.018, 0.8); const WRACK_LOG = vec4f(3.2, 1.0, 0.1, 0.4);
 const WRACK_BARK_RGB = vec3f(0.25, 0.21, 0.17);
+const WRACK_TONE_M = 0.9; const WRACK_BARK_GRAIN_M = 0.3;
 // The share of the point `at` that a layer of pieces `layer` (a `WRACK_STICK`) covers: the nearest of the pieces of the
 // cells about it, each a segment through a place of its cell at its own turn.
 fn wrack_pieces(at: vec2f, e: f32, layer: vec4f, salt: i32) -> f32 {
@@ -147,14 +148,20 @@ fn wrack_pieces(at: vec2f, e: f32, layer: vec4f, salt: i32) -> f32 {
 }
 // The debris' colour at `at`: grey wood over dark mud, with branches and logs lying on it near.
 fn wrack_colour(at: vec2f, e: f32) -> vec3f {
-  let fine = shows_at(0.9, e);
+  let fine = shows_at(WRACK_TONE_M, e);
   var tone = 0.35;
-  if (fine > 0.0) { tone += fine * ease(-0.3, 0.5, noise(at / 0.9, NOISE_K + 82).x); }
+  if (fine > 0.0) { tone += fine * ease(-0.3, 0.5, noise(at / WRACK_TONE_M, NOISE_K + 82).x); }
   let rgb = mix(WRACK_MUD_RGB, WRACK_WOOD_RGB, tone);
-  if (shows_at(WRACK_LOG.x, e) <= 0.0) { return rgb; }
-  let wood = max(wrack_pieces(at, e, WRACK_STICK, 200), wrack_pieces(at, e, WRACK_LOG, 210));
+  let stick_seen = shows_at(WRACK_STICK.x, e);
+  let log_seen = shows_at(WRACK_LOG.x, e);
+  var wood = 0.0;
+  if (stick_seen > 0.0) { wood = stick_seen * wrack_pieces(at, e, WRACK_STICK, 200); }
+  if (log_seen > 0.0) { wood = max(wood, log_seen * wrack_pieces(at, e, WRACK_LOG, 210)); }
   if (wood <= 0.0) { return rgb; }
-  return mix(rgb, WRACK_BARK_RGB * (0.7 + 0.6 * noise(at / 0.3, NOISE_K + 88).x), 0.85 * wood);
+  let grain_seen = shows_at(WRACK_BARK_GRAIN_M, e);
+  var bark = 0.7;
+  if (grain_seen > 0.0) { bark += grain_seen * 0.6 * noise(at / WRACK_BARK_GRAIN_M, NOISE_K + 88).x; }
+  return mix(rgb, WRACK_BARK_RGB * bark, 0.85 * wood);
 }
 
 // The ground just over a sheet's surface, and the ground a flood left, is soaked dark (`SHEET_WET_M` of height,

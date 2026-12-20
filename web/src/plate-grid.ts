@@ -42,6 +42,27 @@ export function squaresOfPlate(g: Grid, p: PlateAt): Squares {
 /** Metres a texel of a plate of `depth` spans. */
 export function texelM(g: Grid, depth: number): number { return (squaresOf(g.meta, g.map, depth) * g.map.cell_m) / PLATE_PX; }
 
+/** Outlet group read reach: the candidate, channel projection and upstream probe, m (stone.wgsl, river_spots.wgsl). */
+export const GROUP_ANCHOR_REACH_M = 6;
+export const GROUP_CHANNEL_REACH_M = 18;
+export const GROUP_UPSTREAM_REACH_M = 24;
+export const GROUP_GROUND_REACH_M = GROUP_ANCHOR_REACH_M + GROUP_CHANNEL_REACH_M + GROUP_UPSTREAM_REACH_M;
+/** The largest plate texel that can resolve a group, m (STONE_MOST_M / THING_PX.x). */
+export const GROUP_GROUND_UNTIL_M = 4.5 / 4;
+
+/** The plate's drawn rectangle, including its gutter. */
+export function plateRect(g: Grid, p: PlateAt): Squares {
+  const [x0, y0, x1, y1] = squaresOfPlate(g, p), grow = PLATE_GUTTER * texelM(g, p.depth) / g.map.cell_m;
+  return [x0 - grow, y0 - grow, x1 + grow, y1 + grow];
+}
+
+/** The drawn rectangle and, when groups resolve, the furthest ground their anchors can read. */
+export function groundRect(g: Grid, p: PlateAt): Squares {
+  const [x0, y0, x1, y1] = plateRect(g, p);
+  const grow = (texelM(g, p.depth) < GROUP_GROUND_UNTIL_M ? GROUP_GROUND_REACH_M : 0) / g.map.cell_m;
+  return [x0 - grow, y0 - grow, x1 + grow, y1 + grow];
+}
+
 /** The plate one depth coarser that holds `p`. */
 export function parentOf(p: PlateAt): PlateAt { return { depth: p.depth - 1, x: p.x >> 1, y: p.y >> 1 }; }
 

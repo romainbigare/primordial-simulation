@@ -32,7 +32,7 @@ const PACKED_OPEN = 0.8;
 // `DRIFTWOOD_FILL` of them, `DRIFTWOOD_M` m long.
 const DRIFTWOOD_CELL_M = 6.0; const DRIFTWOOD_FILL = 0.5; const DRIFTWOOD_M = vec2f(1.2, 4.5);
 // Sun-bleached wood occupies a sparse share of the same cells along the high wash.
-const SHELL_WOOD_FILL = 0.20; const SHELL_WOOD_BLEACH = 0.32; // Share of cells and of pale sand light.
+const SHELL_WOOD_FILL = 0.8; const SHELL_WOOD_BLEACH = 0.32; // Share of cells and of pale sand light.
 // Cobbles worn round lie over a shore of pebbles (colour_spot.wgsl `shore_grain`), larger than its pebbles: in cells of
 // `COBBLE_CELL_M` m, one in `COBBLE_FILL` of them, `COBBLE_SIZE_M` m across, as wet as the shore is soaked (the waves and the
 // swash leave the coarsest stones on top of a beach of pebbles: from memory).
@@ -154,21 +154,21 @@ fn group_piece(out: vec3f, p: Spot, at: vec2f, c: vec2i, k: i32, foot: vec2f, w:
   return lay(out, p, sort, sort_sprite(sort, z >> 26u), at - (foot + near * reach * w), size, cell_m, wet, share);
 }
 
-// Rare high ranks keep openings apart across lattice boundaries.
-const GROVE_RANK = 0.9; const GROVE_LITTER = 0.18;
-const GROVE_REACH = 0.4; const GROVE_WIDTH = vec2f(0.7, 1.0);
+// One candidate occupies the middle two cells on each axis of a four-cell block.
+const SCENE_BLOCK_SHIFT = 2u;
+const GROVE_LITTER = 0.18;
+const GROVE_REACH = 0.4; const GROVE_WIDTH = vec2f(0.8, 1.0);
 const GROVE_LIT_OFFSET = 0.3; const GROVE_LIT_RADIUS = vec2f(0.25, 0.65);
-fn grove_rank(c: vec2i, k: i32) -> bool {
-  let rank = lowbias(c, k + 9);
-  if (f32(rank) / 4294967295.0 < GROVE_RANK) { return false; }
-  for (var j = -1; j <= 1; j++) {
-    for (var i = -1; i <= 1; i++) {
-      if (i == 0 && j == 0) { continue; }
-      let other = lowbias(c + vec2i(i, j), k + 9);
-      if (other > rank || (other == rank && (j < 0 || (j == 0 && i < 0)))) { return false; }
-    }
-  }
-  return true;
+// Partial crowns and open ground allow a fallen-wood group.
+const GROVE_CANOPY_IN = vec2f(0.15, 0.3); const GROVE_CANOPY_OUT = vec2f(0.7, 0.85);
+const GROVE_TRAIL = vec2f(0.0, 0.1); const GROVE_ROCK = vec2f(0.1, 0.3);
+const GROVE_SAND = vec2f(0.0, 0.2); const GROVE_RIVER = vec2f(0.0, 0.2);
+const GROVE_SWASH = vec2f(0.0, 0.2);
+fn scene_candidate(c: vec2i, k: i32) -> bool {
+  let block = c >> vec2u(SCENE_BLOCK_SHIFT);
+  let local = c & vec2i((1i << SCENE_BLOCK_SHIFT) - 1i);
+  let choice = lowbias(block, k);
+  return all(local == vec2i(1 + i32(choice & 1u), 1 + i32((choice >> 1u) & 1u)));
 }
 
 // A lattice holding fewer things than `NEARLY_NONE` a cell is not drawn.
@@ -200,28 +200,42 @@ fn scatter(g: vec3f, p: Spot, t: Strewn) -> vec3f {
       let pick = f32((y >> 8u) & 1023u) / 1024.0 * total;
       var kind = t.c;
       if (pick < t.a.n) { kind = t.a; } else if (pick < t.a.n + t.b.n) { kind = t.b; }
+      if (kind.sort == SHELL_WOOD_SORT && !scene_candidate(c, scene_stream(440))) { continue; }
       let at = l.f - vec2f(f32(i), f32(j));
       let foot = vec2f(f32((x >> 10u) & 255u), f32((x >> 18u) & 255u)) / 256.0 * FOOT_SPAN + FOOT_INSET;
-      var w = mix(kind.size.x, kind.size.y, pow(f32(y & 255u) / 255.0, 2.0)) / cell_m;
-      // The trunk's size depends only on its cell; local conditions fade the supporting pieces.
-      let grove = kind.sort == WOOD_SORT && grove_rank(c, t.k);
+      let w = mix(kind.size.x, kind.size.y, pow(f32(y & 255u) / 255.0, 2.0)) / cell_m;
+      let sprite = sort_sprite(kind.sort, x >> 26u);
+      var grove_stream = 0;
       var opening = 0.0;
-      if (grove) {
-        w = mix(GROVE_WIDTH.x, GROVE_WIDTH.y, f32(y & 255u) / 255.0) * kind.size.y / cell_m;
-        opening = smoothstep(0.15, 0.3, p.canopy) * (1.0 - smoothstep(0.7, 0.85, p.canopy))
-          * (1.0 - smoothstep(0.0, 0.1, p.trail)) * (1.0 - smoothstep(0.1, 0.3, p.rock))
-          * (1.0 - smoothstep(0.0, 0.2, p.sand)) * (1.0 - smoothstep(0.0, 0.2, p.river))
-          * (1.0 - smoothstep(0.0, 0.2, p.swash.x)) * select(1.0, 0.0, p.depth > 0.0);
-        let lit_side = at - foot - normalize(LIGHT.xy) * w * GROVE_LIT_OFFSET;
-        let litter = 1.0 - smoothstep(GROVE_LIT_RADIUS.x, GROVE_LIT_RADIUS.y, length(lit_side / w));
-        out = mix(out, min(out * (1.0 + GROVE_LITTER), vec3f(1.0)), litter * share * opening * as_thing(w * cell_m, p.e));
+      if (kind.sort == WOOD_SORT) {
+        grove_stream = scene_stream(t.k + 9);
+        if (scene_candidate(c, grove_stream)) {
+          opening = smoothstep(GROVE_CANOPY_IN.x, GROVE_CANOPY_IN.y, p.canopy)
+            * (1.0 - smoothstep(GROVE_CANOPY_OUT.x, GROVE_CANOPY_OUT.y, p.canopy))
+            * (1.0 - smoothstep(GROVE_TRAIL.x, GROVE_TRAIL.y, p.trail))
+            * (1.0 - smoothstep(GROVE_ROCK.x, GROVE_ROCK.y, p.rock))
+            * (1.0 - smoothstep(GROVE_SAND.x, GROVE_SAND.y, p.sand))
+            * (1.0 - smoothstep(GROVE_RIVER.x, GROVE_RIVER.y, p.river))
+            * (1.0 - smoothstep(GROVE_SWASH.x, GROVE_SWASH.y, p.swash.x))
+            * select(1.0, 0.0, p.depth > 0.0);
+        }
       }
-      out = lay(out, p, kind.sort, sort_sprite(kind.sort, x >> 26u), at - foot, w, cell_m, t.wet, share);
-      let rock_group = kind.sort == ROCK_SORT && w * cell_m > GROUP_FROM_M && f32((y >> 19u) & 255u) / 256.0 < GROUP_SHARE;
-      if (opening > 0.0 || rock_group) {
-        let group_share = share * select(opening, 1.0, rock_group);
-        out = group_piece(out, p, at, c, t.k, foot, w, cell_m, t.wet, group_share, 0, kind.sort);
-        if ((y >> 27u) % 2u == 1u) { out = group_piece(out, p, at, c, t.k, foot, w, cell_m, t.wet, group_share, 1, kind.sort); }
+      var ordinary = out;
+      if (opening < 1.0) { ordinary = lay(out, p, kind.sort, sprite, at - foot, w, cell_m, t.wet, share); }
+      if (opening > 0.0) {
+        let z = lowbias(c, grove_stream + 1);
+        let trunk = mix(GROVE_WIDTH.x, GROVE_WIDTH.y, f32(z & 255u) / 255.0) * kind.size.y / cell_m;
+        let lit_side = at - foot - normalize(LIGHT.xy) * trunk * GROVE_LIT_OFFSET;
+        let litter = 1.0 - smoothstep(GROVE_LIT_RADIUS.x, GROVE_LIT_RADIUS.y, length(lit_side / trunk));
+        var grouped = mix(out, min(out * (1.0 + GROVE_LITTER), vec3f(1.0)), litter * share * as_thing(trunk * cell_m, p.e));
+        grouped = lay(grouped, p, kind.sort, sprite, at - foot, trunk, cell_m, t.wet, share);
+        grouped = group_piece(grouped, p, at, c, grove_stream, foot, trunk, cell_m, t.wet, share, 0, kind.sort);
+        if ((z >> 27u) % 2u == 1u) { grouped = group_piece(grouped, p, at, c, grove_stream, foot, trunk, cell_m, t.wet, share, 1, kind.sort); }
+        out = mix(ordinary, grouped, opening);
+      } else { out = ordinary; }
+      if (kind.sort == ROCK_SORT && w * cell_m > GROUP_FROM_M && f32((y >> 19u) & 255u) / 256.0 < GROUP_SHARE) {
+        out = group_piece(out, p, at, c, t.k, foot, w, cell_m, t.wet, share, 0, kind.sort);
+        if ((y >> 27u) % 2u == 1u) { out = group_piece(out, p, at, c, t.k, foot, w, cell_m, t.wet, share, 1, kind.sort); }
       }
     }
   }

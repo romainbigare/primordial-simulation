@@ -108,8 +108,12 @@ fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: 
 fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_over: f32, lush: f32) -> Spot {
   var p = p0;
   var margin = vec2f(0.0);
-  if (styled()) { margin = vec2f(p.snow_line - snow_line(w.st.cells_snow), w.st.cells_snow); }
-  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush, p.z - earth.view.z, margin, styled()));
+  var stream = 211;
+  if (styled()) {
+    margin = vec2f(p.snow_line - snow_line(w.st.cells_snow), w.st.cells_snow);
+    stream = scene_stream(215) & 255;
+  }
+  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush, p.z - earth.view.z, margin, vec2f(lg.fine.spur, lg.fine.fold), stream, styled()));
   p.cover = cf.cover;
   p.alpine_living = cf.alpine_living;
   p.canopy = cf.canopy;
@@ -160,8 +164,19 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
   if (!thing_unseen(STONE_MOST_M)) {
     p = stony(p, g, w.ch, lc.q, moved, cobble, mouth_cuts(w.mouth));
     p.below = mix(BELOW_LEAST, 1.0, 0.5 - 0.5 * dot(deepens, g.slope) / max(length(deepens) * length(g.slope), 1e-9));
-    let cliff = ease(SCREE_FROM, SCREE_FULL, length(g.slope)) * (1.0 - ease(0.0, SCREE_LOOSE_M, lg.loose)) * ease(CLIFF_GROUP_BELOW.x, CLIFF_GROUP_BELOW.y, p.below);
-    p.stone_group = vec4f(-g.slope / max(length(g.slope), 1e-6), cliff, 0.0);
+    let cliff = ease(SCREE_FROM, SCREE_FULL, length(lg.tiled.slope)) * (1.0 - ease(0.0, SCREE_LOOSE_M, lg.loose)) * ease(CLIFF_GROUP_BELOW.x, CLIFF_GROUP_BELOW.y, p.below);
+    if (cliff > 0.0 && !speck_unseen(STONE_MOST_M)) {
+      let candidate = group_candidate(GROUP_CLIFF_STREAM);
+      if (candidate.held) {
+        let anchor = pix_origin + (pix_local - candidate.v);
+        if (all(anchor >= vec2f(0.0)) && all(anchor < land.map.x * land.map.yz)) {
+          let source = ground_at(anchor, false);
+          let down_slope = source.slope;
+          let source_cliff = ease(SCREE_FROM, SCREE_FULL, length(down_slope)) * select(1.0, 0.0, standing(source) > 0.0);
+          p.stone_group = vec4f(-down_slope / max(length(down_slope), 1e-6), cliff * source_cliff, 0.0);
+        }
+      }
+    }
   }
   return Stones(p, moved, fall);
 }

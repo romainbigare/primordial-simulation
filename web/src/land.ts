@@ -215,7 +215,7 @@ export class Land {
     if (!laws || !g) return null;
     const m = this.tiles.map;
     const read = [this.slopeRead(page.depth), g.melt, BEACH_M, g.fade];
-    return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.band, g.sea, frame), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
+    return { ...laws, [BIND.earth]: earthUniforms(look, read, [0, 0, m.w * m.cell_m, m.h * m.cell_m], this.band, g.sea, frame, this.atmosphereSeed), [BIND.detailTex]: groundDetail(gpu), [BIND.detailSampler]: 'tile' };
   }
 
   /** The parts of the ground program (ground-parts.ts) a draw that reads `reads` (null: nothing is known, so all) at `e` m a pixel needs: the channels where a point it draws may lie within the reach of a channel

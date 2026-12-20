@@ -2,7 +2,7 @@
 // which to give up when a new plate needs room (the one of most rank). A place has one plate kept (the one the screen shows from) and, while a refresh is drawn,
 // one drawn aside, which takes the place of the kept in one call (`swap`). Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
-import { type Grid, type PlateAt, type Squares, overlaps, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, groundRect, overlaps } from './plate-grid';
 
 /** What a slot holds: the plate, the version of the world it is drawn of, whether it is whole,
  * whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
@@ -91,12 +91,12 @@ export class PlateStore {
     this.asideIndex.clear();
   }
 
-  /** Mark the whole plates, kept and aside, under `under` (squares; null: all) as stale: they show until drawn again (an aside one, once it is kept). */
+  /** Mark the whole plates, kept and aside, whose ground reads overlap `under` (squares; null: all) as stale: they show until drawn again (an aside one, once it is kept). */
   stale(g: Grid, under: Squares | null): PlateAt[] {
     const out: PlateAt[] = [];
     for (const s of this.slots) {
       if (!s || !s.whole) continue;
-      if (under && !overlaps(squaresOfPlate(g, s.at), under)) continue;
+      if (under && !overlaps(groundRect(g, s.at), under)) continue;
       s.stale = true;
       out.push(s.at);
     }

@@ -107,6 +107,18 @@ test('stale marks the whole plates under a rectangle, and only those', () => {
   assert.equal(store.stale(g, null).length, 3);
 });
 
+test('a terrain edit outside a close plate stales its sampled ground', () => {
+  const g = worldOf(32), store = storeOf(1);
+  const depth = Array.from({ length: 30 }, (_, i) => g.meta.depths[0] + i).find(d => P.texelM(g, d) < P.GROUP_GROUND_UNTIL_M);
+  const plate = { depth, x: 10, y: 10 }, slot = store.take(plate, 1, () => 0);
+  store.whole(slot, plate, 1);
+  const [x0, y0, x1, y1] = P.plateRect(g, plate), reach = P.GROUP_GROUND_REACH_M / g.map.cell_m;
+  const edit = [x1 + reach * 0.5, (y0 + y1) * 0.5, x1 + reach * 0.75, (y0 + y1) * 0.5 + 1e-6];
+  assert.ok(x1 > x0);
+  assert.deepEqual(store.stale(g, edit), [plate]);
+  assert.equal(store.fresh(plate), false);
+});
+
 test('take never gives up a plate the caller spares, aside or kept', () => {
   const tight = storeOf(2), kept = draw(tight, 1, 1), beside = draw(tight, 2, 2, true, () => 1);
   assert.equal(tight.take(at(9), 2, () => 1, true, p => p.x === 1 || p.x === 2), null, 'both are spared');

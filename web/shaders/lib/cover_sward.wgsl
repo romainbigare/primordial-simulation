@@ -91,13 +91,13 @@ fn alpine_petal(draw: f32, petal: vec3f) -> vec3f {
 // The alpine sward's clustered flower heads. Four neighbouring cells of a turned lattice let each head move across a
 // cell's edge without a clipped petal. Five lobes, cups and their centres are filtered over a pixel; where the heads
 // no longer resolve, their mean colours the same colony.
-fn alpine_flowers(e: f32, bloom: f32, sward: f32, petal: vec3f) -> vec4f {
+fn alpine_flowers(e: f32, bloom: f32, sward: f32, petal: vec3f, thaw: f32, stream: i32) -> vec4f {
   let colony_lat = lat_turned(ALPINE_COLONY_M, vec2f(0.37));
   let colony_shows = shows_at(ALPINE_COLONY_M, e);
-  let colony = mix(0.5, smoothstep(-0.3, 0.25, noise_l(colony_lat, 211).x), colony_shows);
-  let presence = clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, ALPINE_HEAD_CHANCE) * sward * colony;
+  let colony = mix(0.5, smoothstep(-0.3, 0.25, noise_l(colony_lat, stream).x), colony_shows);
+  let presence = clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, ALPINE_HEAD_CHANCE) * sward * colony * thaw;
   if (presence <= 0.0) { return vec4f(0.0); }
-  let colour_noise = noise_l(lat_turned(2.0 * ALPINE_COLONY_M, vec2f(0.13)), 212).x;
+  let colour_noise = noise_l(lat_turned(2.0 * ALPINE_COLONY_M, vec2f(0.13)), stream + 1).x;
   let colour_draw = smoothstep(-EVEN_ONE, EVEN_ONE, colour_noise);
   let colour_shows = shows_at(2.0 * ALPINE_COLONY_M, e);
   let palette_mean = 0.4 * ALPINE_VIOLET + 0.34 * ALPINE_GOLD + 0.26 * ALPINE_WHITE;
@@ -111,7 +111,7 @@ fn alpine_flowers(e: f32, bloom: f32, sward: f32, petal: vec3f) -> vec4f {
   for (var j = 0; j < 2; j++) {
     for (var i = 0; i < 2; i++) {
       let offset = base + vec2f(f32(i), f32(j));
-      let bits = lowbias(cell.i + vec2i(offset), 213);
+      let bits = lowbias(cell.i + vec2i(offset), stream + 2);
       let own = vec3f(f32(bits & 1023u), f32((bits >> 10u) & 1023u), f32((bits >> 20u) & 1023u)) / 1023.0;
       let present = smoothstep(max(0.0, own.z - ALPINE_CHANCE_EDGE), own.z + ALPINE_CHANCE_EDGE, presence);
       if (present <= 0.0) { continue; }
@@ -197,24 +197,28 @@ fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, l
   return Sward(c, s, s, plain, reeds);
 }
 
-// High, thin-soil slopes break the sward into streaks along the map wind reference. The pattern is fixed in world space,
+// High, dry shoulders and gentler ground between them break the sward into streaks along the map wind reference. The pattern is fixed in world space,
 // and fades to the unmodified cover where a streak no longer resolves.
 const ALPINE_STREAK_M = vec2f(32.0, 7.0);
 const ALPINE_STREAK_SWING = 0.45;
-const ALPINE_STREAK_SLOPE = vec2f(0.15, 0.5);
+const ALPINE_STREAK_SLOPE = vec2f(0.15, 0.55);
+const ALPINE_STREAK_SHOULDER = vec2f(0.5, 0.8);
+const ALPINE_STREAK_FOLD = vec2f(0.45, 0.7);
 const ALPINE_STREAK_SOIL = vec2f(0.08, 0.6);
 fn alpine_streak(at: vec2f, e: f32, b: Beneath) -> f32 {
   let visible = shows_at(ALPINE_STREAK_M.y, e);
   if (!b.styled || visible <= 0.0) { return 1.0; }
   let slope = length(b.slope);
   let place = ease(ALPINE_FLOWER_HEIGHT.x, ALPINE_FLOWER_HEIGHT.y, b.altitude)
-    * ease(ALPINE_STREAK_SLOPE.x, ALPINE_STREAK_SLOPE.y, slope)
+    * (1.0 - ease(ALPINE_STREAK_SLOPE.x, ALPINE_STREAK_SLOPE.y, slope))
+    * ease(ALPINE_STREAK_SHOULDER.x, ALPINE_STREAK_SHOULDER.y, b.terrain.x)
+    * ease(ALPINE_STREAK_FOLD.x, ALPINE_STREAK_FOLD.y, b.terrain.y)
     * (1.0 - ease(ALPINE_STREAK_SOIL.x, ALPINE_STREAK_SOIL.y, b.loose_mean))
     * (1.0 - b.soaked) * select(1.0, 0.0, b.depth > 0.0);
   if (place <= 0.0) { return 1.0; }
   let across = vec2f(-WIND_WAY.y, WIND_WAY.x);
   let point = vec2f(dot(at, WIND_WAY), dot(at, across)) / ALPINE_STREAK_M;
-  let streak = noise_turned(point, 215);
+  let streak = noise_turned(point, b.stream);
   return max(0.0, 1.0 + ALPINE_STREAK_SWING * place * visible * streak);
 }
 
@@ -318,12 +322,12 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
       var out = vec4f(c * k.seen, k.seen);
       if (alpine > 0.0) {
         // The living sward's broad green patches follow its own cover and bloom, with open ground between them.
-        let alpine_bloom = bloom * thaw_flowers(b, e);
-        let turf_noise = shows_at(ALPINE_TURF_M, e) * noise_l(lat_turned(ALPINE_TURF_M, vec2f(0.19)), 214).x;
-        let turf = flowers * alpine * ALPINE_TURF_COVER * s * clamp(ALPINE_BLOOM_GAIN * alpine_bloom, 0.0, 1.0) * (0.65 + 0.35 * turf_noise);
+        let thaw = thaw_flowers(b, e);
+        let turf_noise = shows_at(ALPINE_TURF_M, e) * noise_l(lat_turned(ALPINE_TURF_M, vec2f(0.19)), b.stream + 3).x;
+        let turf = flowers * alpine * ALPINE_TURF_COVER * s * clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, 1.0) * thaw * (0.65 + 0.35 * turf_noise);
         out = vec4f(ALPINE_TURF * turf + out.rgb * (1.0 - turf), turf + out.a * (1.0 - turf));
         alpine_living = vec4f(ALPINE_TURF * turf, turf);
-        let high = alpine_flowers(e, alpine_bloom, s, petal);
+        let high = alpine_flowers(e, bloom, s, petal, thaw, b.stream);
         let a = high.a * flowers * alpine;
         out = vec4f(high.rgb * a + out.rgb * (1.0 - a), a + out.a * (1.0 - a));
         alpine_living = vec4f(high.rgb * a + alpine_living.rgb * (1.0 - a), a + alpine_living.a * (1.0 - a));

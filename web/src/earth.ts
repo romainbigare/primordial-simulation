@@ -165,6 +165,6 @@ export function mapFields(w: World, f: number, wet = wetOf(w, f)): Fields {
     put4(inside, i, soaked[i], channelD[i], Math.exp(-leaf[i]), loose[i]);
   }
   const o = w.base + f * w.frameBytes;
-  const fields: Fields = { w: W, h: H, height, matter, ground, inside, layers: w.data.subarray(o, o + w.frameBytes), names: w.meta.layers.map(l => l.name), look: [1, 0, SQUARE_BEACH_M, 1], place: [0, 0, W * cell_m, H * cell_m], band: [m.lat_north, m.lat_south] };
+  const fields: Fields = { w: W, h: H, seed: m.seed, height, matter, ground, inside, layers: w.data.subarray(o, o + w.frameBytes), names: w.meta.layers.map(l => l.name), look: [1, 0, SQUARE_BEACH_M, 1], place: [0, 0, W * cell_m, H * cell_m], band: [m.lat_north, m.lat_south] };
   return fields;
 }

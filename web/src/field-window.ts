@@ -4,6 +4,7 @@ import { Gpu, Texture, Sampler, Uniforms } from './gpu';
 import { Fields, FIELD_TEXTURES } from './fields';
 import { RGB } from './earth';
 import { BIND } from './layout';
+import { lowbias } from './seed';
 
 /** The stops a layer's ramp holds at most (colour_spot.wgsl `Earth.ramp`). */
 const RAMP_STOPS = 10;
@@ -37,12 +38,18 @@ export function frameOf(left: number, top: number, mpp: number, seen: number): n
  * soil how it is drawn, `GROUND_LAYERS`; 0 not of the soil). */
 export interface MapLook { mode: 'earth' | 'layer'; layer: string; ramp: RGB[]; ground: number }
 
+/** Reduce both 32-bit words of the world seed to an exactly representable 24-bit float integer. */
+export function sceneSeed(seed: number): number {
+  const n = Number.isFinite(seed) ? Math.trunc(seed) : 0;
+  return lowbias(n, Math.floor(n / 0x100000000), 0) & 0xffffff;
+}
+
 /** The uniforms of colour_spot.wgsl (`Earth`) for view `look`: how the fields are read (`Fields.look`), where they lie in
  * the world (`Fields.place`), the latitude band, the sea's level, m, where a pixel of the target lies in the world (`frameOf`), and the
- * open sea's colour (`openSea`). */
-export function earthUniforms(look: MapLook, read: number[], place: number[], band: Fields['band'], sea = 0, frame: number[] = []): ArrayBuffer {
+ * open sea's colour (`openSea`) and the world scene seed (`sceneSeed`). */
+export function earthUniforms(look: MapLook, read: number[], place: number[], band: Fields['band'], sea = 0, frame: number[] = [], seed = 0): ArrayBuffer {
   const mode = look.mode === 'earth' ? 0 : 1, u = new Uniforms(EARTH_VEC4S);
-  u.vec4(...read).vec4(mode, look.ramp.length, sea, look.ground).vec4(...place).vec4(...frame.slice(0, 4)).vec4(frame[4] ?? 0, frame[5] ?? 0, ...band).vec4(...openSea(), 1);
+  u.vec4(...read).vec4(mode, look.ramp.length, sea, look.ground).vec4(...place).vec4(...frame.slice(0, 4)).vec4(frame[4] ?? 0, frame[5] ?? 0, ...band).vec4(...openSea(), sceneSeed(seed));
   for (let k = 0; k < RAMP_STOPS; k++) u.vec4(...(look.ramp[k] ?? [0, 0, 0]));
   return u.buffer;
 }
@@ -74,7 +81,7 @@ export class FieldWindow {
       gpu.write(this.view, data);
       this.viewKey = key;
     }
-    return { ...this.textures, [BIND.earth]: earthUniforms(look, f.look, f.place, f.band), [BIND.viewField]: this.view!, [BIND.smoothSampler]: 'smooth' };
+    return { ...this.textures, [BIND.earth]: earthUniforms(look, f.look, f.place, f.band, 0, [], f.seed), [BIND.viewField]: this.view!, [BIND.smoothSampler]: 'smooth' };
   }
 
   drop(gpu: Gpu | null): void {
