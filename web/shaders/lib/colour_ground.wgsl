@@ -41,7 +41,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     g.warm *= 1.0 - burnt.a;
     // Bed the waves' swash wets takes the one wet look of rock (stone.wgsl `wet_stone`) as far as it is soaked.
     if (p.rock > 0.0) {
-      bed = rock_face(p.bed, p.z, p.at, steep, p.e) * stones_seen;
+      bed = rock_face(p.bed, p.z + p.rock_h, p.at, steep, p.e, alpine_of(p) * ease(0.1, 0.6, steep)) * stones_seen;
       if (p.swash.x > 0.0) { bed = mix(bed, wet_stone(bed, p.shade, 1.0, 0.0), p.swash.x); }
     }
   }
@@ -57,7 +57,8 @@ fn ground_of(p: Spot, running: bool) -> Ground {
   // Stones over it (stone.wgsl): scree, on bare bed, and in a channel; none on a beach.
   if (styled()) {
     let thin = 1.0 - ease(0.0, SCREE_LOOSE_M, p.loose);
-    let scree = max(max(SCREE * ease(SCREE_FROM, SCREE_FULL, steep) * thin * thin * p.below, PAVEMENT * lag_of(p)), max(STONES_ON_BED * p.rock, p.blocks)) * (1.0 - p.sand);
+    let alpine_thin = 1.0 - ease(0.0, ALPINE_SCREE_LOOSE_M, p.loose);
+    let scree = max(max(SCREE * ease(SCREE_FROM, SCREE_FULL, steep) * mix(thin * thin, alpine_thin, alpine_of(p)) * p.below, PAVEMENT * lag_of(p)), max(STONES_ON_BED * p.rock, p.blocks)) * (1.0 - p.sand);
     let sunk = SUNK_MOST * ease(0.0, SUNK_LOOSE_M, p.loose);
     // The scree's angular blocks, then the channel's worn stones, from one place in the code, as wet as the swash leaves them
     // (and a channel's, as its ground is soaked). (Dry open ground's
@@ -154,6 +155,9 @@ fn ground_for(p: Spot, running: bool) -> Ground {
 // Bare steep ground shows its relief `BARE_RELIEF` more (its slopes' light and shade drawn that much stronger), fully
 // from the slope `BARE_STEEP.y`, none under `.x`: no plants soften it, and a fresh scarp or a crater's wall stands out.
 const BARE_RELIEF = 0.8; const BARE_STEEP = vec2f(0.2, 0.6);
+// High ground shows its relief more strongly. Height is above the sea, not an absolute world coordinate.
+const ALPINE_RELIEF = 0.65;
+fn alpine_of(p: Spot) -> f32 { return alpine_height(p.z, earth.view.z); }
 // The light on spot p over the light on flat ground, in the view drawn (`light`, in the style `relief_light`): on its
 // ground (`lit_at`), and on snow lying over it (`snow_light_at`: snow shows the relief as `snow_lit` says, and hides
 // the plants, so its steep ground is bare).
@@ -161,10 +165,18 @@ fn lit_at(p: Spot) -> f32 { return lit_on(p, 0.0, (1.0 - p.cover.a) * ease(BARE_
 fn snow_light_at(p: Spot) -> f32 { return lit_on(p, 1.0, ease(BARE_STEEP.x, BARE_STEEP.y, p.slope)); }
 // The Earth light trades some of the steep-side gain for more separation on hills and room for the walls' fill light.
 const EARTH_HILL_RELIEF = 1.25; const EARTH_WALL_RELIEF = 0.2;
+// High steep snow rolls smoothly toward white before the display clips it.
+const ALPINE_SNOW_KNEE = 0.65; const ALPINE_SNOW_RANGE = 0.25;
+fn alpine_snow_light(p: Spot, lit: f32) -> f32 {
+  let high = alpine_of(p) * ease(0.1, 0.5, p.slope) * select(0.0, 1.0, styled());
+  if (high <= 0.0 || lit <= ALPINE_SNOW_KNEE) { return lit; }
+  let soft = ALPINE_SNOW_KNEE + ALPINE_SNOW_RANGE * (1.0 - exp(-(lit - ALPINE_SNOW_KNEE) / ALPINE_SNOW_RANGE));
+  return mix(lit, soft, high);
+}
 fn lit_on(p: Spot, snow: f32, bare: f32) -> f32 {
   let departure = snow_lit(p.shade, snow) - 1.0;
   if (styled()) {
-    return filled(relief_light(1.0 + departure * (EARTH_HILL_RELIEF + EARTH_WALL_RELIEF * bare)), p.fill);
+    return filled(relief_light(1.0 + departure * (EARTH_HILL_RELIEF + (EARTH_WALL_RELIEF + ALPINE_RELIEF * alpine_of(p)) * bare)), p.fill);
   }
   return light(1.0 + departure * (1.0 + BARE_RELIEF * bare), p.slope);
 }

@@ -27,7 +27,7 @@ fn land_ground(at: vec2f, e: f32) -> LandGround {
   let bare = bed_shows(loose);
   var laid = laid_at(place);
   let reach = g.channel;
-  var fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - land.shows.z, over_ponds(g, 0.0))));
+  var fine = relief(e, GullyGround(g.slope, bare, loose, laid.deposit.x, g.twi, min(g.h - land.shows.z, over_ponds(g, 0.0)), g.h));
   // The marks of the small god tools (blows.wgsl) are relief too: their height and slope are added to the ground's fine relief, their self-shade to its horizon.
   if (blow_count() > 0) {
     let blow = blows_relief(pix_origin, pix_local, e);

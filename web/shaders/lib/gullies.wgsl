@@ -65,6 +65,10 @@ const GULLY_SHOW = 0.444;
 // its crisp crests.
 const SOIL_LOOSE_M = vec2f(0.4, 3.0); const SOIL_STEEP = vec2f(0.35, 0.75); const FAN_M = vec2f(1.0, 6.0);
 const SOIL_SHORT_M = vec2f(500.0, 100.0); const SOIL_SHORT_CUT = 0.75; const SOIL_ROUND = 0.6;
+// Steep high rock retains sharp ribs between its cuts. Their drawn height and normals follow the same waves, fall
+// lines and filtering as the smoothed terrain, which still places water, overlays and the large landforms.
+const ROCK_RIB_SLOPE = vec2f(0.15, 0.55); const ROCK_RIB_LOOSE_M = vec2f(0.3, 2.5); const ROCK_RIB_M = vec2f(2000.0, 250.0);
+const ROCK_RIB_STRENGTH = 1.5; const ROCK_RIB_ROUND = 0.06;
 // Over `VARY_M` the gullies' depth varies by up to `VARY_DEPTH` either way and their crests' sharpness by `VARY_SHARP`:
 // arêtes in one range, soft shoulders in the next.
 const VARY_M = 3500.0; const VARY_DEPTH = 0.7; const VARY_SHARP = 0.9;
@@ -87,13 +91,13 @@ const GULLY_STREAM = 300; const VARY_STREAM = 340; const RILL_DRAWS = 20;
 
 // The ground the gullies cut: its slope (east, south; rise over run), the share of its bed that shows (rock.wgsl
 // `bed_shows`), its loose ground and the load laid on it, m, its wetness index, its height over the level of the
-// standing liquid about it (the sea's or its ponds'), m.
-struct GullyGround { slope: vec2f, bare: f32, loose: f32, laid: f32, twi: f32, over_level: f32 }
+// standing liquid about it (the sea's or its ponds'), and its height, m.
+struct GullyGround { slope: vec2f, bare: f32, loose: f32, laid: f32, twi: f32, over_level: f32, height: f32 }
 // The gullies: their height, m, and slope east and south; how high the point stands in them, 0 a floor to 1 a spur
 // (`spur`, of all octaves; `fold`, of the octaves weighted by their length, each as a round wave: the broad hollows),
 // 0.5 where none is cut; how high it stands in its rills (`rill`, as `spur`); and the share of the point a wash's pale
-// floor takes (`WASH_SHARE`), 0..1.
-struct Gullies { h: f32, slope: vec2f, spur: f32, fold: f32, rill: f32, wash: f32 }
+// floor takes (`WASH_SHARE`), 0..1; and the extra drawn rock height, m.
+struct Gullies { h: f32, slope: vec2f, spur: f32, fold: f32, rill: f32, wash: f32, rock_h: f32 }
 
 // The slope `d` added to ground of slope `g0`, held so the whole still falls along g0 by `keep` of its slope.
 fn keep_falling(g0: vec2f, d: vec2f, keep: f32) -> vec2f {
@@ -223,7 +227,7 @@ fn gully_calm(gg: GullyGround) -> f32 {
 
 // The gullies of ground `gg` seen at `e` m a pixel, the squares' fall read through `fall_read` (`fall_of`).
 fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
-  var out = Gullies(0.0, vec2f(0.0), 0.5, 0.5, 0.5, 0.0);
+  var out = Gullies(0.0, vec2f(0.0), 0.5, 0.5, 0.5, 0.0, 0.0);
   let s0 = length(gg.slope);
   var depth = min(s0, GULLY_STEEP_MOST) * gully_calm(gg);
   // (Calm ground, and a view too far for the longest octave, read nothing.)
@@ -232,6 +236,7 @@ fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
   depth *= 1.0 + VARY_DEPTH * vary;
   let sharp = clamp(rough_of(gg.bare, gg.loose) + VARY_SHARP * vary, 0.0, 1.0);
   let soil = max(ease(SOIL_LOOSE_M.x, SOIL_LOOSE_M.y, gg.loose) * (1.0 - ease(SOIL_STEEP.x, SOIL_STEEP.y, s0)), ease(FAN_M.x, FAN_M.y, gg.laid));
+  let rock = alpine_height(gg.height, land.shows.z) * (1.0 - ease(ROCK_RIB_LOOSE_M.x, ROCK_RIB_LOOSE_M.y, gg.loose)) * ease(ROCK_RIB_SLOPE.x, ROCK_RIB_SLOPE.y, s0) * (1.0 - soil) * gully_calm(gg);
   let rill_ground = RILL_K * ease(RILL_SLOPE.x, RILL_SLOPE.y, s0) * (1.0 - ease(RILL_LOOSE_M.x, RILL_LOOSE_M.y, gg.loose));
   let far = fall_of(fall_read);
   let fall = normalize(far + vec2f(1e-12, 0.0)) * s0;
@@ -244,6 +249,7 @@ fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
   // weighted by that times its length; and `rill`'s, as `spur`'s.
   var sums = vec4f(0.0);
   var rills = vec2f(0.0);
+  var rock_slope = vec2f(0.0);
   var wave = GULLY_LONGEST_M;
   var k = GULLY_K;
   var rot = mat2x2f(cos(TURN_A), sin(TURN_A), -sin(TURN_A), cos(TURN_A));
@@ -278,6 +284,16 @@ fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
     let a = shown * steady * wall * wave / (2.0 * PI);
     out.h += a * fork * (p.x - 0.5);
     out.slope += a * (fork * p.y * dc + (p.x - 0.5) * dfork);
+    // A more angular profile of the very same gully is the exposed face. Its height and matching slope shape rock
+    // and snow; the terrain height above remains the one used to locate the water and to read data layers.
+    let rib = rock * ease(ROCK_RIB_M.x, ROCK_RIB_M.y, wave);
+    if (!rill && rib > 0.0) {
+      let face = gully_profile(c, 1.0, 1.0, max(ROCK_RIB_ROUND, PI * CREASE_PX * e / wave));
+      let raised = (1.0 + ROCK_RIB_STRENGTH) * (face.x - 0.5) - (p.x - 0.5);
+      let gradient = (1.0 + ROCK_RIB_STRENGTH) * face.y - p.y;
+      out.rock_h += rib * a * fork * raised;
+      rock_slope += rib * a * (fork * gradient * dc + raised * dfork);
+    }
     // (A faded octave counts in the means as standing halfway, neither floor nor crest: the octaves left keep their weight.)
     if (!rill) { sums += shown * wall * fork * vec4f(mix(0.5, p.x, steady), 1.0, wave * mix(0.5, 0.5 * (1.0 + c), steady), wave); }
     else { rills += shown * wall * fork * vec2f(mix(0.5, p.x, steady), 1.0); }
@@ -291,7 +307,7 @@ fn gullies(e: f32, gg: GullyGround, fall_read: ptr<function, Fall>) -> Gullies {
     k *= GULLY_DECAY;
     rot = OCTAVE_TURN * rot;
   }
-  out.slope = keep_falling(gg.slope, out.slope, KEEP_FALL);
+  out.slope = keep_falling(gg.slope, out.slope, KEEP_FALL) + rock_slope;
   let cut = ease(0.0, GULLY_SEEN, sums.y);
   out.spur = 0.5 + (sums.x / max(sums.y, 1e-9) - 0.5) * cut;
   out.fold = 0.5 + (sums.z / max(sums.w, 1e-9) - 0.5) * cut;

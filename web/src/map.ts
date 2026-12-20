@@ -23,7 +23,7 @@ import { cellsInView } from './plate-choice';
 import { type Squares, levelsAt, texelM } from './plate-grid';
 import { MapState } from './map-state';
 import { draw } from './map-frame';
-import { betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
+import { airDefer, airFps, airLive, betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
 import { fit, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
@@ -60,7 +60,11 @@ export class MapView {
       { fps: () => st.live.pace.fps(), wants: () => !document.hidden && st.live.need.moves, run: () => st.invalidate() },
       { fps: () => st.beat.pace.fpsAt(st.cellM / st.cam.s), wants: () => waterLive(st), run: () => { st.dirty = true; st.scheduleFrame(); } },
       { fps: () => SEASON_FPS, wants: () => !document.hidden && st.season.moving(), run: () => st.scheduleFrame() },
+      { fps: () => airFps(st), wants: () => airLive(st), defer: (now, last) => airDefer(st, now, last), run: () => { st.dirty = true; st.scheduleFrame(); } },
     ]);
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    st.reducedMotion = motion.matches;
+    motion.addEventListener('change', e => { st.reducedMotion = e.matches; st.invalidate(); betweenSoon(st); });
     // The GPU's canvas, under the map's canvas.
     const c = document.createElement('canvas');
     c.className = 'gpu';

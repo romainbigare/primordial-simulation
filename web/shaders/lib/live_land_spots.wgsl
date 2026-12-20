@@ -16,7 +16,7 @@ fn land_water(at: vec2f, e: f32, cs: Corners, lg: LandGround, lc: LandChannel) -
   let flood_rim = flood_rise(length(lg.tiled.slope), e);
   let mouth = through_band(lg.g, e);
   let ch = lc.ch;
-  let st = state_on(at, lg.g, cs, depth_in(lg.g, ch), vec3f(fine.drift.x, lg.tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold), sheet);
+  let st = state_on(at, lg.g, cs, depth_in(lg.g, ch), vec3f(fine.drift.x, lg.tiled.slope + fine.drift.yz), gully_drift(fine.spur, fine.fold) + fine.rock_h, sheet);
   let surface = blended(SURFACE, cs);
   let left = sheet_left(at);
   return LandWater(sheet, flooded, flood_rim, mouth, ch, st, left, surface);
@@ -88,6 +88,7 @@ fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: 
   var p = p0;
   let look = earth.look;
   p.z = lg.g.h;
+  p.rock_h = lg.fine.rock_h;
   p.slope = length(lg.g.slope) * look.x;
   p.shade = sun_on(lg.g.slope, EXAGGERATE * look.x, cast_unlit(lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e)));
   p.fill = fill_shade(lg.g.slope, EXAGGERATE * look.x);
@@ -101,8 +102,9 @@ fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: 
 // The cover over a point: its plants, their canopy, what sheds, how they stand in liquid, and the bed bared.
 fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_over: f32, lush: f32) -> Spot {
   var p = p0;
-  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush));
+  let cf = cover_field(at, e, Beneath(max(soaked(p), marsh_of(p)), shore_over, lg.g.slope, p.depth, lg.loose, lg.loose_mean, fwidth(lg.loose), lush, p.z - earth.view.z));
   p.cover = cf.cover;
+  p.alpine_living = cf.alpine_living;
   p.canopy = cf.canopy;
   p.far = cf.far;
   p.shed = cf.shed;
@@ -111,7 +113,13 @@ fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_o
   // Herbs that stand in liquid deeper than they are tall float their leaves on it (afloat.wgsl), where their roots
   // reach (draw.wgsl `stands_in`): over the share of the ground they cover.
   p.pads = cf.herbs * ease(cf.wet.w, FLOAT_TALL * cf.wet.w, p.depth) * stands_in(p.depth, cf.wet.z);
-  p.rock = lg.bare;
+  // The sample's loose depth is a mean: steep alpine spurs expose bed through a thin mantle while their clefts
+  // retain it. Use the same filtered gully crests as the rock relief, without changing the depth roots read.
+  let shore_height = min(p.over, max(lg.tiled.h - land.shows.z, 0.0));
+  let outcrop = alpine_height(lg.tiled.h, land.shows.z) * ease(0.2, 0.7, length(lg.tiled.slope))
+    * (1.0 - ease(0.2, 2.0, lg.loose)) * ease(0.48, 0.72, lg.fine.spur)
+    * ease(CALM_SHORE_M.x, CALM_SHORE_M.y, shore_height) * select(1.0, 0.0, p.depth > 0.0);
+  p.rock = max(lg.bare, select(0.0, outcrop, styled()));
   p.bed = vec3f(0.0);
   p.low = cf.low;
   return p;
@@ -154,7 +162,8 @@ fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen
   let loose = lg.loose;
   // The bed's colour where it shows or stones of it lie: a channel's, and the scree's and the lag's on thin loose
   // ground.
-  let stones_of_bed = loose < max(SCREE_LOOSE_M, PAVEMENT_LOOSE_M);
+  let alpine_scree = alpine_of(p) > 0.0 && length(lg.g.slope) > SCREE_FROM && loose < ALPINE_SCREE_LOOSE_M;
+  let stones_of_bed = loose < max(SCREE_LOOSE_M, PAVEMENT_LOOSE_M) || alpine_scree;
   if (p.rock > 0.0 || p.stony > 0.0 || stones_of_bed) {
     if (!made) { make = bed_make_at(at, lg.place.at, e, loose < SOIL_SMEAR_M); made = true; }
     p.bed = make.sharp;

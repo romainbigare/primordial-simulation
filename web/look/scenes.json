@@ -11,6 +11,11 @@
       "at": 42.75,
       "years": 10
     },
+    "high_basin": {
+      "about": "seed 3, size 32, warm band 5,50, the six starting kinds and the takers from year 10, saved in June of year 20",
+      "run": ["--seed", "3", "--size", "32", "--band", "5,50", "--roster", "--fauna-year", "10"],
+      "at": 20.416666666666668
+    },
     "owner": {
       "about": "the owner's world: seed 1, size 32, band 20,65, the six starting kinds, the takers from year 10. A year starts in January (the north's winter solstice). The saved world is June of year 20 and the page plays it one month: July of year 20",
       "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
@@ -119,6 +124,35 @@
     }
   },
   "sets": {
+    "high_basin": {
+      "about": "the warm seed 3 world in July of year 20: the high basin",
+      "world": "high_basin",
+      "views": [16, 6],
+      "cost_views": [6, 0.35],
+      "scenes": [
+        { "name": "basin", "about": "the high basin from above", "at": [14.1137, 17.1887], "views": [16, 6] },
+        { "name": "outlet", "about": "the lake's outlet", "at": [14.4688, 17.5938], "views": [2, 0.35] },
+        { "name": "headwall", "about": "the headwall above the lake", "at": [13.5, 15.5], "views": [6] },
+        { "name": "ridge", "about": "conifers on the wooded ridge", "at": [13.12, 16.12], "views": [0.3] },
+        { "name": "meadow", "about": "a patch of grassland between trees and a narrow channel on the shelf southeast of the lake", "at": [16.53, 19.09], "views": [0.32] },
+        { "name": "wildflowers", "about": "close views of the meadow", "at": [16.536, 19.096], "views": [0.075, 0.02, 0.0125] }
+      ]
+    },
+    "alpine_lake": {
+      "about": "the owner's world in July of year 20: the big lake, its west inlet, high ground, grassland and forest, from the region to the ground",
+      "world": "owner",
+      "views": [40, 3, 0.3],
+      "cost_views": [3, 0.3],
+      "scenes": [
+        { "name": "lake", "about": "the big lake and high ground from far", "at": [15.4, 15.79], "views": [40, 12] },
+        { "name": "inlet", "about": "the west shore and its stream", "at": [14.8, 17.0], "views": [3, 0.3] },
+        { "name": "massif", "about": "the mountain massif", "at": [19.1, 14.1], "views": [20] },
+        { "name": "crags", "about": "crags on the high ground", "at": [19.03, 16.34], "views": [4, 0.3] },
+        { "name": "peaks", "about": "the snow line", "at": [20.1, 11.62], "views": [3] },
+        { "name": "grassland", "about": "open grassland between forests", "at": [23.5, 19.4], "views": [0.3] },
+        { "name": "forest", "about": "forest of the wet south", "at": [20.3, 19.756], "views": [3, 0.3] }
+      ]
+    },
     "stomp": {
       "about": "the owner's world in July of year 20 with made-up marks of the small god tools (Stomp's boot print, Flick's scrape and heap) laid on it, for the ground bench (`ground`): a print on grass, on bare soil and at a forest's edge, a half worn print, a scrape and a heap, from 0.5 to 0.02 m a pixel; each scene's `blows` are metres from its place (`dx`, `dy`), kind 0 print, 1 scrape, 2 heap",
       "world": "owner",

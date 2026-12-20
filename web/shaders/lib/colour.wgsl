@@ -17,7 +17,9 @@ fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32) -> StyledWater {
   // Standing liquid is coloured as a channel is (style.wgsl `standing_seen`), its shore the channel's shallows and
   // its open water past the band deeper; the sea by its own depth, a lake as `LAKE_SCALE` times as deep.
   let bed_slope = p.slope / earth.look.x;
-  let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, SHELF_M * bed_slope));
+  let high = alpine_height(p.z + p.depth, earth.view.z) * (1.0 - p.sea);
+  let shelf = mix(SHELF_M, LAKE_SHELF_M, high);
+  let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, shelf * bed_slope));
   let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel);
   let waves = max(waves_of(p.sea, p.fetch).x / SEA_WAVE.x, 1e-3);
   let hidden = standing_mss(p.sea, p.fetch) * calm;
@@ -28,7 +30,7 @@ fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32) -> StyledWater {
   var broken = 0.0;
   if (p.mud < 1.0) { broken = (1.0 - p.mud) * foam(p.depth / waves, bed_slope, p.e, p.at); }
   let foam_share = waves * (1.0 - p.mouth) * broken;
-  var water = mix(standing_painted(BED_SHOWN * bed, seen, vec2f(0.0), hidden, p.sea, o, p.load), FOAM_RGB, foam_share);
+  var water = mix(standing_painted(BED_SHOWN * bed, seen, vec2f(0.0), hidden, p.sea, o, p.load, high), FOAM_RGB, foam_share);
   if (p.mud > 0.0) { water = mix(water, flood_over_water(water, bed, p), p.mud); }
   // (A pool of a few centimetres on the land, of no lake's fetch, is turbid with the mud it stands on, as a puddle is.)
   let pool = (1.0 - ease(POOL_DEEP_M.x, POOL_DEEP_M.y, p.depth)) * (1.0 - ease(POOL_FETCH_M.x, POOL_FETCH_M.y, p.fetch)) * (1.0 - p.sea);

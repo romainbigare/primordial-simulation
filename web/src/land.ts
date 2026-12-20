@@ -27,6 +27,7 @@ import { LandRock } from './land-rock';
 import { LandWind } from './land-wind';
 import { FieldUploads } from './texture-changes';
 import { shadowRun } from './sun';
+import { airField, type AirField } from './atmosphere';
 
 /** The ground's slope at the view's depth is read as a square's slope (for its shading and its rock) times its texel's
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
@@ -74,6 +75,9 @@ export class Land {
   private readonly flows: LandFlows;
   private readonly rock: LandRock;
   private readonly wind: LandWind;
+  /** The latest square-sized Earth atmosphere field and stable world seed. */
+  atmosphere: AirField = { climate: new Float32Array(0), plantCover: new Uint8Array(0) };
+  atmosphereSeed = 0;
   /** The trees a flood's course breaks as its front passes (flood-felling.ts), set by the flood's layer. */
   readonly felling = new Felling();
   /** The frame the table was last set for (`between.frames`). */
@@ -173,6 +177,8 @@ export class Land {
       this.gens.published();
       this.liquid = wet.wet;
       this.wind.set(w, turn);
+      this.atmosphere = airField(w, wet.sea, frame.sea, this.wind.now());
+      this.atmosphereSeed = w.meta.seed;
     };
   }
 

@@ -123,6 +123,11 @@ fn clear_inland() -> Optics { return inland_optics(WHITING_K.x, 0.0, 0.0); }
 const LAKE_CLEAR = 0.85;
 const LAKE_WATER = vec3f(0.008, 0.17, 0.24); const LAKE_DEEP = vec3f(0.006, 0.045, 0.08);
 const LAKE_OPEN_M: f32 = 6.0; const LAKE_DEEP_M: f32 = 60.0;
+// High terrain's share from its height above the sea, m, shared by the ground and plant programs.
+const ALPINE_HEIGHT_M = vec2f(500.0, 1800.0);
+fn alpine_height(z: f32, sea: f32) -> f32 { return ease(ALPINE_HEIGHT_M.x, ALPINE_HEIGHT_M.y, z - sea); }
+// Clear high lakes have a blue-green shelf and a deep blue centre. Suspended load still clouds either colour.
+const ALPINE_LAKE = vec3f(0.012, 0.24, 0.30); const ALPINE_LAKE_DEEP = vec3f(0.004, 0.025, 0.105);
 // Foam at the sea's edge: white, at most this share, over the water shallower than `FOAM_M`. Close up it is the swash's
 // lines, which follow the shore (lines of the bed's depth): one at the water's edge and `FOAM_LINES` more, each
 // `FOAM_LINE_M` of depth farther out and `FOAM_LINE_FALL` as strong as the last, `FOAM_LINE_W` of that spacing wide to
@@ -153,9 +158,9 @@ fn wet_gravel(c: vec3f) -> vec3f { return GRAVEL_DARK * GRAVEL_FILM * max(mix(ve
 // light: it reads through the shallows, and the water's own colour stays.
 const LAKE_SCALE = 1.5;
 const LAKE_RIM_M = 0.3; const LAKE_RIM_PX = 2.5;
-// Standing liquid is coloured as shallows out to `SHELF_M` from its waterline (as its bed's slope says how deep that
-// lies), or to its rim if that is wider: a shore's light shelf, which the bed seen through it grades into the open water.
-const SHELF_M = 30.0;
+// Standing liquid is coloured as shallows out to `SHELF_M` from its waterline, or `LAKE_SHELF_M` on an inland
+// shore (as its bed's slope says how deep that lies), or to its rim if that is wider. The bed grades into open water.
+const SHELF_M = 30.0; const LAKE_SHELF_M = 90.0;
 const BED_SHOWN = 0.8;
 
 // Beach sand (colour_spot.wgsl `beach`), bright and dry; a beach takes this share of its colour from its loose ground's
@@ -331,9 +336,10 @@ fn painted_reflection(g: vec2f, hidden: f32) -> vec3f {
 // Standing liquid, `sea` of it the sea's (the rest a lake's, its inland optics `o`), carrying `load` g/m³: the sea's
 // clear water over the open sea's colour, which darkens with depth; a lake's (`LAKE_CLEAR`) over its own colour
 // (`LAKE_WATER`); each turbid with its load (water.wgsl `loaded_k`).
-fn standing_painted(bed: vec3f, depth: f32, g: vec2f, hidden: f32, sea: f32, o: Optics, load: f32) -> vec3f {
+fn standing_painted(bed: vec3f, depth: f32, g: vec2f, hidden: f32, sea: f32, o: Optics, load: f32, alpine: f32) -> vec3f {
   let open = mix(OPEN_WATER, DEEP_WATER_PAINT, ease(log(OPEN_M), log(DEEP_M), log(max(depth, 1.0))));
-  let lake = mix(LAKE_WATER, LAKE_DEEP, ease(log(LAKE_OPEN_M), log(LAKE_DEEP_M), log(max(depth, 1.0))));
+  let deep = ease(log(LAKE_OPEN_M), log(LAKE_DEEP_M), log(max(depth, 1.0)));
+  let lake = mix(mix(LAKE_WATER, LAKE_DEEP, deep), mix(ALPINE_LAKE, ALPINE_LAKE_DEEP, deep), alpine);
   let k = mix(o.k, loaded_k(CLEAR_ATTENUATION, load), mix(LAKE_CLEAR, 1.0, sea));
   return painted_through(bed, depth, g, hidden, Optics(k, loaded_deep(mix(lake, open, sea), load)));
 }
@@ -352,7 +358,7 @@ fn seen_in_liquid(c: vec3f, depth: f32, height: f32, e: f32) -> vec3f {
   var seen = c;
   if (below > 0.0) {
     let column = standing_seen(depth, shore_rim(depth, 0.0, e, LAKE_RIM_M));
-    seen = standing_painted(BED_SHOWN * c, column * min(below / depth, 1.0), vec2f(0.0), 0.0, 0.0, clear_inland(), 0.0);
+    seen = standing_painted(BED_SHOWN * c, column * min(below / depth, 1.0), vec2f(0.0), 0.0, 0.0, clear_inland(), 0.0, 0.0);
   }
   return seen + waterline_ring(depth, below, e) * SKY;
 }

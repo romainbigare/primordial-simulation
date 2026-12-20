@@ -21,6 +21,7 @@ import { trees } from './trees.mjs';
 import { month } from './month.mjs';
 import { diff } from './diff.mjs';
 import { season } from './season.mjs';
+import { tour } from './tour.mjs';
 
 const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
@@ -399,8 +400,10 @@ async function treesCmd(out) {
 /** `season OUT`: the card's trees through the seasons and the blend from month to month (season.mjs); the pictures are small (`--px` 160 by default). */
 const seasonCmd = out => season(out, { ...setOf(flags.scenes ?? SEASON_SET), flags, px: +(flags.px ?? SEASON_PX), scale, say });
 
-const COMMANDS = { trees: treesCmd, season: seasonCmd, gesture: gestureCmd, half: halfCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, diff: (a, b) => diff(a, b, say), flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- trees|season|gesture|half|month|ladder|bench|play|ground|diff|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+const tourCmd = out => tour(out, setOf());
+
+const COMMANDS = { tour: tourCmd, trees: treesCmd, season: seasonCmd, gesture: gestureCmd, half: halfCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, diff: (a, b) => diff(a, b, say), flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- tour|trees|season|gesture|half|month|ladder|bench|play|ground|diff|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));

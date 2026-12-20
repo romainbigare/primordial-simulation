@@ -110,7 +110,7 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
 fn tape_colour(p: Spot) -> Shaded {
   var c = colour(p);
   let snow = select(p.ice, 0.0, p.depth > 0.0 || p.river >= 0.5);
-  c.rgb = mix(c.rgb, relief_tint(SNOW, snow_light_at(p)), snow);
+  c.rgb = mix(c.rgb, relief_tint(SNOW, alpine_snow_light(p, snow_light_at(p))), snow);
   if (snow > 0.5) { c.kind = ICE; }
   return c;
 }

@@ -78,7 +78,7 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, p
   const needsTrees = prepareLive(st, gpu, g, sc, planned);
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
   const next = incoming ? shownOf(st, g, incoming) : null;
-  const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null);
+  const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion);
   const current = currentOf(st);
   compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown));
   if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!));

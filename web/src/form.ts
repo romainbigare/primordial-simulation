@@ -23,6 +23,8 @@ export interface Form { form: number; sure: number; dry: number; wet: number; te
 
 /** The index of the palm form (`Form.form`). */
 export const PALM = 6;
+/** The needle-leaved crown forms (`Form.form`). */
+export const CONE = 1, TIERED = 4;
 
 /** A woody kind sheds as its capture area per kg rises from the first to the second, log10 m²/kg (thin leaves are
  * short-lived, and a short-lived leaf is shed in the season that cannot pay for it: Kikuzawa 1991; Wright and others

@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl atmosphere.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -159,6 +159,32 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
   let near = min(i32(floor(below)), PLATE_CHAIN - 2);
   let share = below - f32(near);
   let laid = season.info.x > 0.0;
+  let q = (v.place.xy + v.local) * v.squares;
+  let world_at = q * season.info.w;
+  let screen_m = season.info.w * max(length(dpdx(q)), length(dpdy(q)));
+  // The climate and the atmosphere are never read for a data layer or a view with no live season.
+  let air_on = laid && season.air.w > 0.0 && screen_m < 120.0 && (season.air.z >= 0.0 || screen_m < 3.0);
+  var sn: SeasonNow;
+  if (air_on && screen_m < 3.0) { sn = season_now(q, false); }
+  let seconds = season.air.y;
+  var climate = vec4f(0.0);
+  var air = AirLook(0.0, 0.0);
+  var gust = 0.0;
+  var wind = vec2f(0.0);
+  var wind_direction = vec2f(0.0);
+  if (air_on) {
+    climate = air_climate(q);
+    air = air_look(world_at, climate, seconds, screen_m);
+    if (screen_m < 3.0) {
+      wind = air_breeze(climate.xy);
+      wind_direction = wind / max(length(wind), 1e-4);
+      let along = dot(world_at, air_direction());
+      let first = sin(0.16 * along - seconds * 1.25 + season.air.x * 0.017);
+      let second = sin(0.055 * along - seconds * 0.73 + season.air.x * 0.031);
+      // A breeze rises naturally from still air, keeping the initial held picture unchanged.
+      gust = (first + 0.35 * second) / 1.35 * ease(0.0, 8.0, max(seconds, 0.0));
+    }
+  }
   // The levels' mix: their colour, snow, snow edge and size of a texel. One call site for both plates: the shader holds the plate's code once, and the loop's count is not known when it is made.
   var c = vec4f(0.0);
   var canopy = vec4f(0.0);
@@ -194,18 +220,30 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
       sample_canopy = textureSampleLevel(plate_canopy, plate_colour_sampler, at, i32(chain_slot(v, i) + 0.5), 0.0);
     }
     if (j == 0) { first_c = sample_c; first_canopy = sample_canopy; }
-    canopy += w * sample_canopy;
-    ground += w * sample_c.rgb;
-    sample_c = vec4f(sample_canopy.rgb + sample_c.rgb * (1.0 - sample_canopy.a),
-                     sample_canopy.a + sample_c.a * (1.0 - sample_canopy.a));
+    var sample_z = first_z;
     if (laid) {
-      var sample_z = first_z;
       if (!same_point || chain_slot(v, i) != chain_slot(v, near)) {
         sample_z = textureSampleLevel(plate_snow, plate_colour_sampler, at, i32(chain_slot(v, i) + 0.5), 0.0);
       }
       if (j == 0) { first_z = sample_z; }
       z += w * sample_z;
     }
+    // Shift only an already covered crown. Ground, alpha, depth and water remain at their own positions.
+    let texel_m = season.info.w * v.squares / (exp2(-chain_k(v, i)) * f32(PLATE_PX));
+    let strength = 1.0 - ease(1.0, 3.0, max(screen_m, texel_m));
+    if (air_on && screen_m < 3.0 && strength > 0.0 && sample_canopy.a > 0.0 && abs(gust) > 0.0) {
+      let shift = AIR_CROWN_SHIFT_PX * min(1.0, AIR_CROWN_SHIFT_M / max(texel_m, 1e-4)) * strength * gust;
+      let moved = textureSampleLevel(plate_canopy, plate_colour_sampler, at + wind_direction * shift / f32(PLATE_SIDE), i32(chain_slot(v, i) + 0.5), 0.0);
+      let snowed = snow_over(snow_line_of(sample_z), sn.line, chain_edge(v, i));
+      let leaves = ease(0.05, 0.25, dot(sample_canopy.rgb, LUMA));
+      let colour = moved.rgb * sample_canopy.a / max(moved.a, 1e-4);
+      let glint = 1.0 + 0.045 * sample_canopy.a * leaves * (1.0 - snowed) * strength * gust;
+      sample_canopy = vec4f(glint * mix(sample_canopy.rgb, colour, 0.85 * min(sample_canopy.a, moved.a) * leaves * (1.0 - snowed)), sample_canopy.a);
+    }
+    canopy += w * sample_canopy;
+    ground += w * sample_c.rgb;
+    sample_c = vec4f(sample_canopy.rgb + sample_c.rgb * (1.0 - sample_canopy.a),
+                     sample_canopy.a + sample_c.a * (1.0 - sample_canopy.a));
     c += w * sample_c;
     edge += w * chain_edge(v, i);
     k += w * chain_k(v, i);
@@ -225,7 +263,6 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
   }
   var colour = c.rgb;
   if (laid) {
-    let q = (v.place.xy + v.local) * v.squares;
     // k is the blended source's distance below the finest grid. The focus lattice can
     // itself be coarse, so compare with the camera's requested level, not the lattice.
     let gap = v.levels.y + k;
@@ -237,5 +274,14 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
     }
     colour = season_laid(c, canopy, ground, z, edge, q, texel_m);
   }
+  if (air_on && screen_m < 3.0) {
+    // A subtle highlight passes over green low cover, with no geometric shift of the ground or water.
+    let green = ease(0.01, 0.10, colour.g - max(colour.r, colour.b));
+    let dry_grass = ease(0.02, 0.12, colour.g - colour.b) * ease(-0.12, -0.02, colour.g - colour.r);
+    let snowed = snow_over(snow_line_of(z), sn.line, edge);
+    let grass = max(green, 0.5 * dry_grass) * (1.0 - c.a) * (1.0 - snowed) * (1.0 - ease(1.0, 3.0, screen_m));
+    colour *= 1.0 + 0.035 * grass * gust;
+  }
+  if (air_on) { colour = mix(colour * (1.0 - air.cloud), AIR_MIST_COLOUR, air.mist); }
   return vec4f(colour * draw.alpha, draw.alpha);
 }

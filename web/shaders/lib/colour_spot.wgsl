@@ -158,6 +158,8 @@ struct Spot {
   // it as far as they are not drawn one by one: their reflectance times the share of the ground they cover, and
   // that share; the ground's height, m; its slope (rise over run); the light on it over the light on flat ground.
   ice: f32, t: f32, ground: vec3f, cover: vec4f, z: f32, slope: f32, shade: f32,
+  // The visible living alpine part of cover, premultiplied, kept apart from cured grass.
+  alpine_living: vec4f,
   // The fill light on it (`fill_shade`).
   fill: f32,
   // Beach sand on it and a river through it, 0..1, and the river's depth, m; how much of a river's mouth it is, 0..1
@@ -170,6 +172,8 @@ struct Spot {
   // comes at on dry ground (land_state.wgsl `snow_line_at`); and how far the point lies below the bed that sheds its
   // scree, `BELOW_LEAST`..1 (crag.wgsl).
   bed: vec3f, rock: f32, loose: f32, stone: f32, small: f32, stony: f32, worn: f32, blocks: f32, snow_line: f32, below: f32,
+  // Height of the exposed rock's fine drawn surface over the terrain, m; it does not move the water or data layers.
+  rock_h: f32,
   // The share of the ground the tallest plants' crowns close over it (their litter lies under them), the share of it
   // and the ground about it under woody crowns whose leaves fall this month (cover_field.wgsl `CoverAt.shed`), and the
   // share of its plants' cover of kinds that stand in liquid there and the depth they stand in, m (`CoverAt.wet`), and

@@ -19,6 +19,7 @@ Use `ladder` below to check the visible cover after overlap and filtering.
 
 | Command | What it does | Time here (4 cores, llvmpipe) |
 |---|---|---|
+| `tour OUT [--scenes NAME]` | a playable local copy of the page on the set’s saved world, with a selector for its places and views; OUT must be a new folder under `out/look/tours/` | the saved world if not already made |
 | `gesture OUT [--scripts fling,pinch,rotation,world] [--at X,Y] [--wait MS] [--phone yes] [--dump FRAME]` | the owner's world (`owner`, the place of its scene `edge` unless `--at`) with the scripted gestures of `web/test/plate-scripts.mjs` played by the real page: a fling at 0.02 m/px, a pinch out to the island and back, a rotation in a pan, a world change in a pan (below, "The gestures"): `OUT/gesture.json` (each frame), `OUT/sheet_<script>.png`, a table of the softness and of the no-pop measure (the most a small pixel of the plates changes between two composed frames at a still camera, of 255: at most 4; `OUT/gesture.json` keeps where the most was), and PASS or FAIL (zero uncovered pixels, zero magenta, settled at the end, no pop; the exit code says it); `--dump FRAME` writes the focus field of that frame of the first script to `OUT/dump.json` | 1.5 min for the page, then 1 to 3 min a script |
 | `half OUT [--views 0.98,0.24,0.02] [--at X,Y] [--wait MS] [--phone yes]` | the screen half sharp and half soft, to look for square edges: the owner's world is settled sharp at each view, the plates of the right half finer than three levels above the depth shown are let go, and pictures are taken 1, 6, 15, 30 and 60 frames after (`__ew.dropRight`): `OUT/half_<mpp>_f<frame>.png`, `OUT/sheet.png` (a row for each view), `OUT/half.json`. Judged by eye: no square edge at the middle of the screen, a smooth ramp | 1.5 min for the page, then 1 to 4 min a view |
 | `month OUT [--scenes owner] [--only A,B] [--views M,M] [--share 0.5]` | the set's world with a season played and the new season's fade held at `--share`: the screen at that moment must be the blend of the two pictures, every pixel (web/src/map-season.ts; month.mjs): `OUT/<scene>_<mpp>_{month,fade,next}.png`, a sheet of the three, `OUT/month.json` (how far the held picture is from the mean of the other two); the exit code says whether it is within 2/255 | the page first (1.5 min), then a few minutes a view |
@@ -50,6 +51,19 @@ picture after it in the same page takes 1 to 10 s. So take many pictures in one 
 (the page, the mask, the counted builds) runs in a browser of its own, so their programs are made side by side. A
 picture that is not whole within 5 min is never taken: the command stops with an error. Two `set`s of one build give
 the same numbers (the page's clock is held at real time 0, so the moving water stands still, `page.mjs` `look`).
+
+## A playable tour
+
+`npm run look -- tour ../out/look/tours/basin --scenes high_basin` makes a new folder with the built page,
+the saved world, and a place selector. It refuses to overwrite an existing folder. Serve it from the repository with
+`python3 -m http.server 8765 --directory out/look/tours/basin`, then open
+`http://localhost:8765/`. The world starts paused; Play and Pause control the hold. The selector goes away when another world is opened. The page opens the
+snapshot and steps it by the same number of months as the picture tool before showing the places. A world with `step: 0` stays at its saved date.
+
+The main showcase set, `high_basin`, uses the seed 3 warm world: a high lake, its outlet, headwall, wooded ridge, meadow and close wildflowers.
+The `alpine_lake` set uses the owner's seed 1 world: a lower foothill lake at about 460 m, its west inlet, massif, crags, snow
+line, grassland and forest. Both worlds are saved in June of year 20; the tour and picture tool step them to July. For
+full-page pictures at 512 pixels, use `npm run look -- set ../out/lake --scenes high_basin --px 512 --phone yes --crowns no`.
 
 ## Scenes and worlds (`scenes.json`)
 

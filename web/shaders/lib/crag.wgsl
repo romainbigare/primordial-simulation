@@ -39,6 +39,9 @@ const MOSS = 0.45; const MOSS_M = 1.5; const MOSS_TINT = vec3f(0.6, 0.95, 0.45);
 
 // The bed keeps its make's colour, lightly greyed and mottled. Long facets carry the colour across a whole face.
 const ROCK_GREY = 0.28; const ROCK_TONE = 0.95; const MOTTLE = 0.18; const MOTTLE_M = 60.0;
+// Broad alpine beds and their cooler exposed rock remain visible across a high face.
+const MASS_BAND_M = 140.0; const MASS_BANDS = 0.25; const MASS_WOBBLE_M = 24.0; const MASS_WAVE_M = 600.0;
+const ALPINE_ROCK = vec3f(0.73, 0.81, 0.86);
 const VARNISH = vec3f(0.8, 0.74, 0.66); const LICHEN_HUE = vec3f(0.06, 0.03, -0.08);
 // The texture within a single make follows the face's height at three scales. The broad bands show across an exposed
 // slope, with finer layers and sharper changes across steep walls. Each scale fades as a pixel spans its height.
@@ -60,6 +63,8 @@ const FACE_CRACK_M = 6.0;
 // the spot holds its stones, `Spot.stony`), the largest are `STONE_SEEN` times the largest it moves (a map draws its
 // gravel a size up), no smaller than `COBBLE_M`, sunk `BED_SUNK` in the bed's gravel.
 const SCREE_FROM = 0.25; const SCREE_FULL = 0.7; const SCREE_LOOSE_M = 1.0; const SCREE_STONE_M = 3.0; const SCREE = 0.8;
+// High steep slopes retain angular talus through a deeper loose mantle.
+const ALPINE_SCREE_LOOSE_M = 2.5;
 const BELOW_LEAST = 0.2;
 // Thin loose ground keeps a lag of the stones the wash and the wind leave as they take its fines (a desert
 // pavement), the more the thinner, none from `PAVEMENT_LOOSE_M` deep, none on a deposit (from memory): blocks of the
@@ -128,13 +133,21 @@ fn crack(n: f32, width: f32) -> f32 { return 1.0 - smoothstep(0.0, width, abs(n)
 
 // Bare bed's material colour at height `z` and slope `steep`, seen at `e` m a pixel. The ground light shades it
 // with the rest of the ground (colour_ground.wgsl `lit_at`).
-fn rock_face(bed: vec3f, z: f32, at: vec2f, steep: f32, e: f32) -> vec3f {
+fn rock_face(bed: vec3f, z: f32, at: vec2f, steep: f32, e: f32, alpine: f32) -> vec3f {
   let mottle = noise_turned(at / MOTTLE_M, 57);
   let cliff = cliff_of(steep);
   let weathered = mix(VARNISH, vec3f(1.0), cliff) * (1.0 + LICHEN_HUE * mottle);
-  let colour = mix(bed, vec3f(dot(bed, LUMA)), ROCK_GREY) * ROCK_TONE * weathered;
+  let colour = mix(bed, vec3f(dot(bed, LUMA)), ROCK_GREY) * ROCK_TONE * weathered * mix(vec3f(1.0), ALPINE_ROCK, alpine);
   var tone = 1.0 + MOTTLE * mottle;
   let span = steep * e;
+  let mass_shown = 1.0 - ease(MASS_BAND_M / BED_BAND_PX.y, MASS_BAND_M / BED_BAND_PX.x, span);
+  if (mass_shown * alpine > 0.0) {
+    let layer = (z + MASS_WOBBLE_M * noise_turned(at / MASS_WAVE_M, 55)) / MASS_BAND_M;
+    let index = i32(floor(layer));
+    let a = f32(lowbias(vec2i(index, 9), 55) & 255u);
+    let b = f32(lowbias(vec2i(index + 1, 9), 55) & 255u);
+    tone += MASS_BANDS * mass_shown * alpine * (mix(a, b, smoothstep(0.0, 1.0, fract(layer))) / 127.5 - 1.0);
+  }
   let band_height = z + BED_BAND_WOBBLE_M * mottle;
   for (var k = 0; k < 3; k++) {
     let spacing = BED_BAND_M[k];

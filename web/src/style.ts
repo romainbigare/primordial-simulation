@@ -7,7 +7,7 @@
 // reflectances in linear light.
 import { clamp, smooth } from './earth';
 import { YEAR_MONTHS } from './data';
-import { formOf, PALM, SHED_LEAF } from './form';
+import { CONE, formOf, PALM, SHED_LEAF, TIERED } from './form';
 import { TREE_M } from './layout';
 
 export type Rgb = [number, number, number];
@@ -161,15 +161,18 @@ export function standsOf(height: number, walls: number): number {
   return 1 - softShare(grownWalls(walls)) * (1 - smooth(SOFT_STANDS_M[0], SOFT_STANDS_M[1], height));
 }
 
-/** The share of kind `k` that stands as an evergreen plant: of the tree design, the soft plants (a palm, a tree fern, a
+/** The shares of kind `k` drawn as needle crowns and as evergreen plants: of the tree design, the soft plants (a palm, a tree fern, a
  * giant herb: `softShare` of its grown plants' walls, as its sprites are picked) and, of the rest, the woody trees of a
  * palm crown (form.ts `formOf`, as surely as it leads: models.wgsl `model_set`). Such plants keep their leaves and their
  * colour all year (the owner's rule). A dry kind's tree at water drawn as a palm (an oasis) takes its kind's look: the look
  * is of a kind, not of a plant. */
-function softOf(k: Leafy): number {
-  if (k.design !== DESIGN.tree) return 0;
+function crownShares(k: Leafy): { needle: number; evergreen: number } {
+  if (k.design !== DESIGN.tree) return { needle: 0, evergreen: 0 };
   const soft = softShare(k.walls), form = formOf(k);
-  return soft + (1 - soft) * (form.form === PALM ? form.sure : 0);
+  return {
+    needle: (form.form === CONE || form.form === TIERED) ? form.sure * (1 - soft) : 0,
+    evergreen: soft + (1 - soft) * (form.form === PALM ? form.sure : 0),
+  };
 }
 
 /** The share of a grown plant's dry mass that is walls, of a kind whose walls gene is `walls` (log10 kg of walls per kg
@@ -178,14 +181,16 @@ export function grownWalls(walls: number): number {
   return 10 ** walls / (1 + 10 ** walls);
 }
 
+/** Needle crowns are darker, less bright and cooler than broad crowns of the same leaf. */
+const NEEDLE_L = 0.84, NEEDLE_CHROMA = 0.8, NEEDLE_HUE = 12;
 /** The green of kind `k` (OKLab), its lightness drawn in part from its physical leaf `phys` (linear); a herb's as the
  * sward's (`SWARD_L`). */
-function green(k: Leafy, phys: Rgb): Rgb {
-  const hue = Math.min(Math.max(HUE_MID + HUE_PER_LEAF * (k.leaf - LEAF_0) + HUE_PER_FROST * (k.frost - FROST_0) + HUE_PER_MOIST * (k.moist - MOIST_0), HUE_GREENS[0]), HUE_GREENS[1]);
+function green(k: Leafy, phys: Rgb, needle: number): Rgb {
+  const hue = Math.min(Math.max(HUE_MID + HUE_PER_LEAF * (k.leaf - LEAF_0) + HUE_PER_FROST * (k.frost - FROST_0) + HUE_PER_MOIST * (k.moist - MOIST_0), HUE_GREENS[0]), HUE_GREENS[1]) + NEEDLE_HUE * needle;
   const lightness = L_MID + L_PER_LEAF * (k.leaf - LEAF_0) + L_PER_WOOD * (k.wood - WOOD_0) + PHYSICAL_L * (oklab(phys)[0] - LEAF_PHYS_L);
   const chroma = C_MID * clamp(1 - C_DRY * Math.max(MOIST_0 - k.moist, 0));
   const sward = k.design === DESIGN.herb;
-  return fromLch([sward ? SWARD_L + SWARD_L_KEEP * (lightness - SWARD_L) : lightness, sward ? SWARD_CHROMA * chroma : chroma, hue]);
+  return fromLch([sward ? SWARD_L + SWARD_L_KEEP * (lightness - SWARD_L) : lightness * (1 - (1 - NEEDLE_L) * needle), sward ? SWARD_CHROMA * chroma : chroma * (1 - (1 - NEEDLE_CHROMA) * needle), hue]);
 }
 
 /** The deepest colour of the turn (OKLCH) of a kind reaching `reach` of the way from yellow through orange to red. */
@@ -205,8 +210,8 @@ function turned(g: Rgb, s: number, reach: number): Rgb {
 /** A herb cures as it dries. A woody plant keeps its leaves green outside local autumn,
  * darker in frost and duller in drought. The core supplies its actual leaf cover all year. */
 export function kindLook(k: Leafy, phys: Rgb): KindLook {
-  const g = green(k, phys), frozenGround = smooth(k.melt + FROZEN_GROUND_K, k.melt, k.t);
-  const herb = k.design === DESIGN.herb, seasons = 1 - softOf(k);
+  const shares = crownShares(k), g = green(k, phys, shares.needle), frozenGround = smooth(k.melt + FROZEN_GROUND_K, k.melt, k.t);
+  const herb = k.design === DESIGN.herb, seasons = 1 - shares.evergreen;
   const cold = seasons * Math.max((1 - k.act) * frozenGround, k.frozen);
   const drought = seasons * (1 - k.act) * (1 - frozenGround);
   const shortLived = smooth(SHED_LEAF[0], SHED_LEAF[1], k.leaf);

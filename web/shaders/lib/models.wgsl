@@ -8,6 +8,8 @@
 // leaves off it: its sprays fall and show its bare twin (sprites.wgsl `bare_of`: the same tree rendered without its
 // leaves) under them.
 
+// Conifer silhouettes are narrower at their projected height; the fit keeps their leaf area and reach.
+const CONIFER_SLENDER = 0.8;
 // A tree's shadow darkens the ground by `CROWN_SHADOW` (draw.wgsl); a bush's by this share of that.
 const BUSH_SHADOW = 0.3;
 // A crown's leaves are lit as a dome (crowns.wgsl `dome_tone`, as its speck far away is) whose middle lies `CROWN_MID`
@@ -154,7 +156,10 @@ struct ModelFit { s: i32, w: f32, h: f32, dense: f32, k: f32, spread: f32 }
 // narrower of its crown and its natural silhouette, thinning the leaves instead of pinching the trunk.
 // A bush is spread over the ground, so its width sets both dimensions.
 fn fit_sprite(q: Plant, s: i32) -> ModelFit {
-  let aspect = model_h(s) / model_w(s);
+  let conifer = (s >= CONIFER_FROM && s < CONIFER_FROM + CONIFER_N) ||
+    (s >= SPRUCE_YOUNG_FROM && s < SPRUCE_YOUNG_FROM + SPRUCE_YOUNG_N) ||
+    (s >= PINE_FROM && s < PINE_FROM + PINE_N) || (s >= PINE_YOUNG_FROM && s < PINE_YOUNG_FROM + PINE_YOUNG_N);
+  let aspect = model_h(s) / (model_w(s) * select(1.0, CONIFER_SLENDER, conifer));
   let area = 0.25 * PI * q.d * q.d * q.closed;
   let height = min(select(BUSH_DEEP * q.d, STAND * q.h, q.design == TREE), q.up);
   let boxes = area / max(model_fill(s), 1e-6);
