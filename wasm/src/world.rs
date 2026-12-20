@@ -10,11 +10,11 @@ use worldgen::schedule::Schedule;
 /// Begin a new world as a job (`work::NewWorld`): an island of `size` x `size` cells and the large shape of `shape`
 /// (`shape_of`) from `seed` between the latitudes `south` and `north` (`island`), its cells holding at most `variety`
 /// kinds of cover (`Config::variety`), standing in the planet's air where they are given (`worldgen::planet::stand`, the
-/// table the build holds), with the selected `weather` (0 strong, 1 soft, 2 continental), and the schedule of `ew run --roster`: the starting kinds of cover. Its cells stay those as built: the map
+/// table the build holds), with the selected `weather` (0 strong, 1 soft, 2 continental), and the starting kinds of cover (`cold_roster` selects `COLD_ROSTER` instead of `ROSTER`). Its cells stay those as built: the map
 /// draws every zoom from the ground's tiles and the cells' table. The world exists when the job ends. Returns 0, or 1 if
 /// the world is refused (nothing begun).
 #[no_mangle]
-pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, shape: u32, variety: u32, weather: u32) -> u32 {
+pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, shape: u32, variety: u32, weather: u32, cold_roster: u32) -> u32 {
     let band = island((south, north));
     let cfg = Config { variety: variety as usize, ..if weather == 1 { worldgen::terrain::soft_weather(band) } else { band } };
     // (Refused before anything is built: the island keeps these settings as they are.)
@@ -25,13 +25,19 @@ pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, shape:
     if weather == 2 {
         island = island.continental();
     }
-    let plan = Schedule {
-        takers: Some(TAKERS_YEAR),
-        ..Schedule::new(Some(LIFE_YEAR), &worldgen::life::ROSTER, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS })
-    };
+    let plan = starting_plan(cold_roster);
     let shore = view::TableWork::stages(&worldgen::terrain::island(size as usize, size as usize));
     work::begin(held(|live| NewWorld::begin(island, plan, shore, live)));
     0
+}
+
+/// The plan saved with a new world, including the selected founding rows.
+fn starting_plan(cold_roster: u32) -> Schedule {
+    let rows = if cold_roster == 0 { &worldgen::life::ROSTER } else { &worldgen::life::COLD_ROSTER };
+    Schedule {
+        takers: Some(TAKERS_YEAR),
+        ..Schedule::new(Some(LIFE_YEAR), rows, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS })
+    }
 }
 
 /// Room for `len` bytes the page hands in (the gzip of a snapshot, for `open_world`; the parts of a ground, for
@@ -136,4 +142,16 @@ pub extern "C" fn year() -> f64 {
 #[no_mangle]
 pub extern "C" fn day() -> f64 {
     with(|l| l.world.day() as f64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starting_plan_keeps_the_selected_roster() {
+        let rows = |choice| starting_plan(choice).kinds.into_iter().map(|(row, _)| row).collect::<Vec<_>>();
+        assert_eq!(rows(0), worldgen::life::ROSTER);
+        assert_eq!(rows(1), worldgen::life::COLD_ROSTER);
+    }
 }

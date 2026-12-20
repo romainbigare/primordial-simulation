@@ -2095,7 +2095,10 @@ never read a kind.
   (`ONE`); with it the eight rows (`ROSTER`): small fast herb, herb, big slow cover with walls (`TREE`), the same of wet
   ground (`WET_TREE`), woody cover of dry ground holding 23 (`DRY_WOODY`), tall fast cover with a large seed share holding
   24 (`TALL_FAST`), the cover of wet ground with the tree's frost gene (`HARDY_WET_TREE`), and the tree with thicker evergreen leaves and
-  a mild frost gene (`MILD_TREE`). `--spray` rounds of mutation (`Seeding`); `FIXERS` of the cells carry the fixing gene at `FIX_GENE`
+  a mild frost gene (`MILD_TREE`). `--cold-roster` (also selectable when the page makes a world) replaces the small fast
+  herb and hardy wet tree with a cold, soft herb and a thick-leaved hardy wet tree, respectively; the other six rows stay
+  the same. These are initial genes, not placement by habitat. Both mixes use the same founding and mutation laws; a
+  snapshot's schedule holds its chosen rows. `--spray` rounds of mutation (`Seeding`); `FIXERS` of the cells carry the fixing gene at `FIX_GENE`
   (`--fixers`).
 - **Takers**, only with `--fauna-year` (none by default, none on the page): the seven `worldgen::life::TAKER_KINDS`.
   The five that take no prey (30 g, 3 kg, 60 kg and 400 kg kinds that keep a mammal's heat, and a 2 kg kind that keeps

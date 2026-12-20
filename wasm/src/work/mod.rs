@@ -194,7 +194,7 @@ mod tests {
     /// one stage a call; the world is there, a month on, and the settling's answer (`settle`'s) waits in `work_answer`.
     #[test]
     fn the_shells_work_runs_in_stages() {
-        assert_eq!(crate::world::new_world(1, 8, 20.0, 65.0, 0, 4, 0), 0);
+        assert_eq!(crate::world::new_world(1, 8, 20.0, 65.0, 0, 4, 0, 0), 0);
         assert_eq!(finish("world"), "live");
         assert!(crate::world::cells() > 0);
         crate::world::month();

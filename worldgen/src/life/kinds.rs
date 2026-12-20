@@ -132,7 +132,7 @@ const TALL_FAST: [f32; cover::NG] = with(
 
 /// Starting kinds of cover, in the order the roster places them. A row sets only what the laws read (genes, and where,
 /// when and how much): kinds are initial conditions, never rules.
-pub const KINDS: [Kind; 8] = [
+pub const KINDS: [Kind; 10] = [
     // Small and fast, seeds spread wide, frost-tender as annual weeds (−5 °C); the light-eaters (`COVER_GENES`); big and
     // slow (`TREE`), seeds stay.
     Kind {
@@ -164,10 +164,32 @@ pub const KINDS: [Kind; 8] = [
     Kind { name: "hardy big light-eaters of wet ground", year: 0, key: 13, genes: HARDY_WET_TREE, kg: 0.3, chance: 0.4 },
     // The evergreen tree of mild frost (`MILD_TREE`), placed as the tree.
     Kind { name: "evergreen big light-eaters of mild frost", year: 0, key: 14, genes: MILD_TREE, kg: 0.3, chance: 0.4 },
+    // Hardy soft cover: thicker leaves and root gas space favour cold, wet ground;
+    // it keeps the small kind's low walls and seed allocation (Wright et al. 2004;
+    // Justin and Armstrong 1987; Sakai and Larcher 1987).
+    Kind {
+        name: "hardy small light-eaters", year: 0, key: 2,
+        genes: with(COVER_GENES, &[
+            (cover::FROST, 253.0), (cover::LMA, -0.824), (cover::LEAF, 0.6),
+            (cover::WALLS, -1.3), (cover::SEED, 0.3), (cover::REPAIR, -1.2),
+            (cover::MOIST, -0.15), (cover::GAS, 0.25),
+        ]),
+        kg: 0.05, chance: 0.6,
+    },
+    // Hardy thick-leaved wet-ground woody cover, retaining the hardy wet tree's root and light traits with thicker leaves
+    // (same references as above).
+    Kind {
+        name: "hardy evergreen light-eaters of wet ground", year: 0, key: 13,
+        genes: with(HARDY_WET_TREE, &[(cover::LEAF, 0.57), (cover::LMA, -0.699)]),
+        kg: 0.3, chance: 0.4,
+    },
 ];
 
-/// The roster of `ew run --roster`: the eight rows of `KINDS`, each placed at its `year`.
+/// The standard roster of `ew run --roster`: eight rows of `KINDS`, each placed at its `year`.
 pub const ROSTER: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+/// A founding mix with cold, wet variants of its small and hardy wet kinds.
+pub const COLD_ROSTER: [usize; 8] = [8, 1, 2, 3, 4, 5, 9, 7];
 
 /// The row of the light-eaters in `KINDS`.
 pub const LIGHT_ROW: usize = 1;

@@ -7,7 +7,7 @@ mod seeding;
 mod soil;
 mod takers;
 
-pub use kinds::{Kind, KINDS, LIGHT_ROW, ONE, ROSTER};
+pub use kinds::{Kind, COLD_ROSTER, KINDS, LIGHT_ROW, ONE, ROSTER};
 pub(crate) use seeding::seed_together;
 pub use seeding::{seed, seed_kind, seed_with, Seeding, FIXERS, FIX_GENE};
 pub use soil::soil;

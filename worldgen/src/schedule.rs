@@ -44,7 +44,7 @@ pub fn grown(row: usize) -> Act {
 }
 
 impl Schedule {
-    /// Life from year `life` on: the soil, then the starting kinds `rows` (rows of `KINDS`: `life::ONE` or `life::ROSTER`),
+    /// Life from year `life` on: the soil, then the starting kinds `rows` (rows of `KINDS`, from the chosen founding mix),
     /// each at its `Kind::year` after the first life; no takers (a run that wants them sets `takers`).
     pub fn new(life: Option<u64>, rows: &[usize], seeding: Seeding) -> Self {
         let kinds = life.map_or(vec![], |y| rows.iter().map(|&k| (k, y + KINDS[k].year)).collect());
@@ -135,5 +135,21 @@ impl Job for Founding {
 
     fn of(&self) -> usize {
         self.stages.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn founding_mix_survives_schedule_round_trip() {
+        for rows in [&life::ROSTER, &life::COLD_ROSTER] {
+            let plan = Schedule::new(Some(2), rows, Seeding::default());
+            let bytes = bincode::serialize(&plan).unwrap();
+            let read: Schedule = bincode::deserialize(&bytes).unwrap();
+            assert_eq!(read.kinds, plan.kinds);
+            assert_eq!(read.life, plan.life);
+        }
     }
 }

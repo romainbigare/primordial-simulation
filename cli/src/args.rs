@@ -36,6 +36,7 @@ pub const USAGE: &str = "usage:
     --fauna-year N        the year the starting kinds of takers are placed (-1: none, the default)
     --roster              the eight kinds of cover of worldgen::life::ROSTER, each at its year after the first life, not
                           the one
+    --cold-roster         the cold-adapted eight-kind founding mix instead of --roster
     --spray N             rounds of mutation of the cover of every cell placed (20)
     --fixers X            share of the starting light-eaters that carry the fixing gene (0.1)
     --sun X               the sun's strength, times the default (1)
@@ -250,11 +251,17 @@ impl Args {
         Seeding { rounds: self.get("--spray", 20), fixers: self.get("--fixers", FIXERS) }
     }
 
-    /// The run's plan: what is placed when (`--life-year`, `--roster`, and the seeding flags), and its edits
+    /// The run's plan: what is placed when (`--life-year`, the roster and seeding flags), and its edits
     /// (`--clear`, `--split`, `--plant`); an error if an edit does not parse.
     pub fn schedule(&self) -> Result<Schedule, String> {
         let year = |name: &str, default: i64| u64::try_from(self.get(name, default)).ok();
-        let rows: &[usize] = if self.has("--roster") { &worldgen::life::ROSTER } else { &worldgen::life::ONE };
+        let rows: &[usize] = if self.has("--cold-roster") {
+            &worldgen::life::COLD_ROSTER
+        } else if self.has("--roster") {
+            &worldgen::life::ROSTER
+        } else {
+            &worldgen::life::ONE
+        };
         let life = year("--life-year", 2);
         Ok(Schedule { takers: year("--fauna-year", -1), edits: self.edits()?, ..Schedule::new(life, rows, self.seeding()) })
     }
@@ -305,6 +312,14 @@ mod tests {
         let globe = Args(vec!["--globe".into(), "--weather".into(), "continental".into()]);
         assert!(globe.island().unwrap_err().contains("only available for islands"));
         assert!(Args(vec!["--weather".into(), "continental".into()]).island().is_ok());
+    }
+
+    #[test]
+    fn cold_roster_is_optional_and_overrides_roster() {
+        let rows = |flags: Vec<String>| Args(flags).schedule().unwrap().kinds.into_iter().map(|(row, _)| row).collect::<Vec<_>>();
+        assert_eq!(rows(vec![]), worldgen::life::ONE);
+        assert_eq!(rows(vec!["--roster".into()]), worldgen::life::ROSTER);
+        assert_eq!(rows(vec!["--roster".into(), "--cold-roster".into()]), worldgen::life::COLD_ROSTER);
     }
 
     #[test]

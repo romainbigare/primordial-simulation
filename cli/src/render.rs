@@ -44,7 +44,10 @@ const SAMPLED: usize = PANELS.len() - 1;
 /// The first of the loose ground's panels in `PANELS`.
 const GROUND: usize = 7;
 /// The colour of each starting kind of cover (`Cover::root`, the rows of `worldgen::life::KINDS`).
-const KIND_RGB: [Rgb; 6] = [[225, 215, 80], [120, 190, 70], [25, 95, 40], [40, 150, 160], [160, 110, 50], [190, 80, 170]];
+const KIND_RGB: [Rgb; 10] = [
+    [225, 215, 80], [120, 190, 70], [25, 95, 40], [40, 150, 160], [160, 110, 50],
+    [190, 80, 170], [225, 215, 80], [120, 190, 70], [225, 215, 80], [40, 150, 160],
+];
 /// The colour of a cell whose cover holds none.
 const NO_KIND: Rgb = [90, 85, 80];
 const GAP: usize = 4;
