@@ -20,6 +20,7 @@
 // course, the picture tool), and the page is out of sight (`sight`); a month under way runs to its end, a held world posts
 // the frame it stands at, and runs on when freed.
 import { SHAPE_CODE } from './shape';
+import { WEATHERS } from './weather';
 import { edit } from './worker-edits';
 import { Pacer } from './worker-pace';
 import { begin, bytes, failed, handIn, host, run, text, type Job } from './worker-core';
@@ -139,7 +140,7 @@ function open(m: Extract<Command, { cmd: 'new' | 'open' }>): void {
     if (refused) throw new Error(refused);
     return opened(m);
   }
-  if (c.new_world(m.seed, m.size, m.band[0], m.band[1], SHAPE_CODE[m.shape], m.variety, m.soft ? 1 : 0) !== 0) throw new Error('The world was refused.');
+  if (c.new_world(m.seed, m.size, m.band[0], m.band[1], SHAPE_CODE[m.shape], m.variety, WEATHERS.find(w => w.value === m.weather)!.code) !== 0) throw new Error('The world was refused.');
   begin(() => opened(m));
 }
 

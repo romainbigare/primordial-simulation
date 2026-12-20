@@ -12,13 +12,45 @@ const fields = Object.fromEntries(['seed', 'size', 'variety', 'band', 'shape', '
   },
 }]));
 const document = { getElementById: id => fields[id] };
-const code = ['layout', 'shape', 'earth', 'icons', 'choices', 'world-form'].map(plain).join('\n');
-const { fillForm, readForm, SHAPE_CODE } = new Function('document', 'matchMedia', `${code}\nreturn { fillForm, readForm, SHAPE_CODE };`)(document, () => ({ matches: false }));
+const code = ['layout', 'shape', 'earth', 'icons', 'weather', 'choices', 'world-form'].map(plain).join('\n');
+const { fillForm, readForm, SHAPE_CODE, WEATHERS } = new Function('document', 'matchMedia', `${code}\nreturn { fillForm, readForm, SHAPE_CODE, WEATHERS };`)(document, () => ({ matches: false }));
 
 test('the default and each URL shape reach the world with the matching Wasm code', () => {
-  for (const [query, shape, code] of [['', 'Highlands', 2], ['highlands', 'Highlands', 2], ['drawn', 'Drawn', 1], ['one', 'One', 0], ['unknown', 'Highlands', 2]]) {
+  for (const [query, shape, code] of [['', 'Highlands', 2], ['highlands', 'Highlands', 2], ['dunes', 'Dunes', 3], ['drawn', 'Drawn', 1], ['one', 'One', 0], ['unknown', 'Highlands', 2]]) {
     fillForm(new URLSearchParams(query ? `shape=${query}` : ''));
     assert.equal(readForm().shape, shape);
     assert.equal(SHAPE_CODE[shape], code);
   }
+});
+
+test('climate presets and shape are independent', () => {
+  for (const [band, name] of [['0,22', 'Tropical'], ['18,35', 'Subtropical']]) {
+    for (const shape of ['dunes', 'highlands']) {
+      fillForm(new URLSearchParams(`band=${band}&shape=${shape}`));
+      assert.deepEqual(readForm().band, band.split(',').map(Number));
+      assert.equal(readForm().shape, shape === 'dunes' ? 'Dunes' : 'Highlands');
+      assert.match(fields.band.innerHTML, new RegExp(`data-value="${band}"[^>]*>(?:(?!</button>).)*<b>${name}</b>`));
+    }
+  }
+});
+
+test('weather choices preserve the URL and Wasm code', () => {
+  fillForm(new URLSearchParams());
+  assert.deepEqual(readForm().band, [20, 65]);
+  for (const [query, weather, code] of [['', 'strong', 0], ['strong', 'strong', 0], ['soft', 'soft', 1], ['continental', 'continental', 2], ['unknown', 'strong', 0]]) {
+    fillForm(new URLSearchParams(query ? `weather=${query}` : ''));
+    assert.equal(readForm().weather, weather);
+    assert.equal(WEATHERS.find(w => w.value === weather).code, code);
+  }
+});
+
+test('climate, shape and weather remain independent', () => {
+  fillForm(new URLSearchParams('band=18,35&shape=one&weather=continental'));
+  assert.deepEqual(readForm().band, [18, 35]);
+  assert.equal(readForm().shape, 'One');
+  assert.equal(readForm().weather, 'continental');
+  fillForm(new URLSearchParams('band=0,22&shape=dunes&weather=soft'));
+  assert.deepEqual(readForm().band, [0, 22]);
+  assert.equal(readForm().shape, 'Dunes');
+  assert.equal(readForm().weather, 'soft');
 });

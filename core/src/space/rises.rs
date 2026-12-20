@@ -84,6 +84,7 @@ pub enum Shape {
     One,
     Drawn,
     Highlands,
+    Dunes,
 }
 
 /// A band along an axis where the land of a rise rises fast, falling off to the low ground where it rises slowly, as

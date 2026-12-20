@@ -11,6 +11,11 @@
       "at": 42.75,
       "years": 10
     },
+    "sandy_ridges": {
+      "about": "Dunes seed 5, size 24, Subtropical climate and Continental weather. Saved in June of year 6 and shown in July.",
+      "run": ["--seed", "5", "--size", "24", "--shape", "dunes", "--weather", "continental", "--band", "18,35", "--roster", "--fauna-year", "10"],
+      "at": 6.416666666666667
+    },
     "high_plateau": {
       "about": "Highlands seed 3, size 32, 20 to 65 degrees north. Saved in June of year 6 and shown in July.",
       "run": ["--seed", "3", "--size", "32", "--band", "20,65", "--shape", "highlands", "--roster", "--fauna-year", "10"],
@@ -146,6 +151,18 @@
         { "name": "ridge", "about": "conifers on the wooded ridge", "at": [13.12, 16.12], "views": [0.3] },
         { "name": "meadow", "about": "a patch of grassland between trees and a narrow channel on the shelf southeast of the lake", "at": [16.53, 19.09], "views": [0.32] },
         { "name": "wildflowers", "about": "close views of the meadow", "at": [16.536, 19.096], "views": [0.075, 0.02, 0.0125] }
+      ]
+    },
+    "dunes": {
+      "about": "Fossil dune ridges under Subtropical climate and Continental weather, from the whole island to a crest.",
+      "world": "sandy_ridges",
+      "views": [105, 28, 9, 0.24],
+      "cost_views": [28, 0.24],
+      "scenes": [
+        { "name": "island", "about": "The whole island", "at": [12, 12], "views": [105] },
+        { "name": "west", "about": "The western dune field", "at": [9.65, 10.3], "views": [28] },
+        { "name": "ridges", "about": "The dune ridges", "at": [9.2, 7.25], "views": [9] },
+        { "name": "crest", "about": "A dune crest", "at": [9.40625, 7.40625], "views": [0.24] }
       ]
     },
     "highlands": {

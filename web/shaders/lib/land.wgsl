@@ -12,7 +12,7 @@ struct Land {
   // steps along each axis by which a texel names its channel's sample (view/src/ground/channels.rs `code`).
   tiles: vec4f,
   // The melting point of the frozen cover, K (0: none), and the discharge per metre a css pixel takes past which a
-  // channel shows as a line, m³/s per m, then sea level, m (the lowest body's).
+  // channel shows as a line, m³/s per m, then sea level, m (the lowest body's), and whether the samples hold wind deposits.
   shows: vec4f,
   // The soil's liquid departs by this per unit of the wetness index, m; ground with this depth of liquid is half wet, m;
   // a point whose loose ground is under this share of the depth a kind's roots need holds none of it

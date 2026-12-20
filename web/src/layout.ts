@@ -57,6 +57,8 @@ export const SHAPE_ONE = 0;
 export const SHAPE_DRAWN = 1;
 /** The core's `SHAPE_HIGHLANDS`. */
 export const SHAPE_HIGHLANDS = 2;
+/** The core's `SHAPE_DUNES`. */
+export const SHAPE_DUNES = 3;
 /** The core's `HERD_SLOTS`. */
 export const HERD_SLOTS = 8;
 /** The core's `GROUPS`. */

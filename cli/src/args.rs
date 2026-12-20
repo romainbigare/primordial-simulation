@@ -12,12 +12,14 @@ pub const USAGE: &str = "usage:
     --size N              cells along a side (128); of a globe, its rows from pole to pole (even)
     --globe               a globe whose rows wrap east to west, twice as many columns as rows (not an island)
     --band S,N            an island's rows from latitude S to latitude N, degrees (40,42.3): its air the air over
-                          that band, its edges open on the planet's air (laws.md 1.6)
+                          that band, its edges open on the planet's air (laws.md 1.6); without it the edges
+                          are closed, except with continental weather
     --shape NAME          an island's large shape: drawn (one to several rises drawn from the seed: several lands, a
                           ring, a long land), highlands (a high land with mountain ranges),
-                          or one (one rise in the middle of the map) (highlands)
-    --weather NAME        an island's weather: strong (the eddies' measured speed, 6 m/s) or soft (the speed their
-                          diffusion alone gives, 2 m/s: worldgen::terrain::soft_weather) (strong)
+                          dunes (a land with dunes), or one (one rise in the middle of the map) (highlands)
+    --weather NAME        an island's weather: strong (6 m/s eddies), soft (2 m/s eddies),
+                          or continental (dry air from inland, islands only) (strong). For dry sand, try
+                          --band 18,35 --weather continental with --shape dunes
     --fine X,Y,W,H        on a globe, the W x H air blocks from column X and row Y in squares, the rest one cell an
                           air block (none)
     --years N             years to run (10)
@@ -106,6 +108,13 @@ const WHOLE_MONTH: f64 = 1e-6;
 /// The command line's words.
 pub struct Args(pub Vec<String>);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weather {
+    Strong,
+    Soft,
+    Continental,
+}
+
 impl Args {
     pub fn has(&self, name: &str) -> bool {
         self.0.iter().any(|a| a == name)
@@ -135,19 +144,31 @@ impl Args {
     /// The settings of a new island: those of the band of `--band S,N` (`worldgen::terrain::banded`; the default's if
     /// it is not there) with the weather of `--weather NAME`; an error if one does not parse or the band is not one
     /// (`Config::validate`).
-    pub fn island(&self) -> Result<Config, String> {
+    pub fn island(&self) -> Result<(Config, Weather), String> {
+        let weather = self.weather()?;
+        if self.has("--globe") && weather == Weather::Continental {
+            return Err("--weather continental is only available for islands, not --globe".into());
+        }
         let mut cfg = Config::default();
         if let Some(text) = self.value::<String>("--band") {
             let v: Result<Vec<f64>, _> = text.split(',').map(str::parse).collect();
             let [south, north] = v.ok().and_then(|v| v.try_into().ok()).ok_or(format!("--band {text}: want S,N in degrees"))?;
             cfg = worldgen::terrain::banded((south, north));
         }
-        match self.value::<String>("--weather").as_deref() {
-            None | Some("strong") => {}
-            Some("soft") => cfg = worldgen::terrain::soft_weather(cfg),
-            Some(other) => return Err(format!("--weather {other}: want strong or soft")),
+        if weather == Weather::Soft {
+            cfg = worldgen::terrain::soft_weather(cfg);
         }
-        cfg.validate().map(|_| cfg)
+        cfg.validate().map(|_| (cfg, weather))
+    }
+
+    /// The weather selected for a new island.
+    pub fn weather(&self) -> Result<Weather, String> {
+        match self.value::<String>("--weather").as_deref() {
+            None | Some("strong") => Ok(Weather::Strong),
+            Some("soft") => Ok(Weather::Soft),
+            Some("continental") => Ok(Weather::Continental),
+            Some(other) => Err(format!("--weather {other}: want strong, soft or continental")),
+        }
     }
 
     /// The large shape of a new island of `--shape NAME` (`Shape::Highlands` if it is not there); an error if it is not one.
@@ -155,8 +176,9 @@ impl Args {
         match self.value::<String>("--shape").as_deref() {
             Some("drawn") => Ok(Shape::Drawn),
             Some("one") => Ok(Shape::One),
+            Some("dunes") => Ok(Shape::Dunes),
             None | Some("highlands") => Ok(Shape::Highlands),
-            Some(other) => Err(format!("--shape {other}: want one, drawn or highlands")),
+            Some(other) => Err(format!("--shape {other}: want one, drawn, highlands or dunes")),
         }
     }
 
@@ -274,9 +296,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn weather_names_and_default() {
+        assert_eq!(Args(vec![]).weather(), Ok(Weather::Strong));
+        for (name, weather) in [("strong", Weather::Strong), ("soft", Weather::Soft), ("continental", Weather::Continental)] {
+            assert_eq!(Args(vec!["--weather".into(), name.into()]).weather(), Ok(weather));
+        }
+        assert!(Args(vec!["--weather".into(), "unknown".into()]).weather().is_err());
+        let globe = Args(vec!["--globe".into(), "--weather".into(), "continental".into()]);
+        assert!(globe.island().unwrap_err().contains("only available for islands"));
+        assert!(Args(vec!["--weather".into(), "continental".into()]).island().is_ok());
+    }
+
+    #[test]
     fn shape_names_and_default() {
         assert_eq!(Args(vec![]).shape(), Ok(Shape::Highlands));
-        for (name, shape) in [("one", Shape::One), ("drawn", Shape::Drawn), ("highlands", Shape::Highlands)] {
+        for (name, shape) in [("one", Shape::One), ("drawn", Shape::Drawn), ("highlands", Shape::Highlands), ("dunes", Shape::Dunes)] {
             assert_eq!(Args(vec!["--shape".into(), name.into()]).shape(), Ok(shape));
         }
         assert!(Args(vec!["--shape".into(), "unknown".into()]).shape().is_err());

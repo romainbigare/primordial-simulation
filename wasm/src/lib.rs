@@ -231,6 +231,19 @@ fn shape_of(shape: u32) -> Shape {
     match shape {
         n if n == Shape::Drawn as u32 => Shape::Drawn,
         n if n == Shape::Highlands as u32 => Shape::Highlands,
+        n if n == Shape::Dunes as u32 => Shape::Dunes,
         _ => Shape::One,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shape_codes_reach_the_requested_shape() {
+        for shape in [Shape::One, Shape::Drawn, Shape::Highlands, Shape::Dunes] {
+            assert_eq!(shape_of(shape as u32), shape);
+        }
     }
 }

@@ -97,6 +97,7 @@ fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: 
   p.loose = lg.loose;
   p.grain = grain_at(at, lg.place, e, blended(VIEW, cs).y, blended(GRAIN_SHIFT, cs).xy, lush);
   p.deposit = lg.laid.deposit;
+  if (land.shows.w > 0.0) { p.dune = min(samples_at(lg.place.at, MAKE_PLANE).w, lg.loose); }
   return p;
 }
 

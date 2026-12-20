@@ -8,6 +8,7 @@
 pub mod below;
 pub(crate) mod delta;
 mod drain;
+mod dunes;
 mod fill;
 mod grid;
 mod hollows;

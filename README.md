@@ -37,8 +37,11 @@ Open `http://localhost:8000` for a live world (seed, size and shape in the World
 tape copied into `dist/`, or `?world=FILE` to open a snapshot. A file can also be dropped on the page.
 
 Select **Highlands** in the World panel or try `?seed=3&size=32&shape=highlands&band=20,65` for the
-high plateau north of the main ridge. Highlands is the default. Choose Drawn or One island under World → Shape, or use `--shape drawn` or `--shape one` in the CLI. Include the shape
-when sharing a seed. One island (`--shape one`) has a single central rise.
+high plateau north of the main ridge. Highlands is the default. Choose Drawn, One island or Dunes under World → Shape, or use `--shape drawn`, `--shape one` or `--shape dunes` in the CLI. One island (`--shape one`) has a single central rise.
+
+Try Dunes with Subtropical climate and Continental weather at
+`?seed=5&size=24&shape=dunes&band=18,35&weather=continental`. Dunes are fossil deposits and can green up in other climates;
+their appearance varies with the seed. Include the seed, size, shape, band and weather when sharing a world.
 
 ## The docs
 

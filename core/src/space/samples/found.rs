@@ -19,6 +19,7 @@ pub(super) struct Ground {
     pub(super) loose: Vec<f64>,
     pub(super) settled: Vec<f64>,
     pub(super) age: Vec<f64>,
+    pub(super) dune: Vec<f64>,
     pub(super) books: Books,
 }
 
@@ -88,7 +89,7 @@ impl Found {
     pub(super) fn samples(self) -> Samples {
         let Some(FoundPart::Done(ways, twi)) = self.part else { panic!("the samples are found only when their job is done") };
         let Ways { f, up, main, pond, ponds } = *ways;
-        let Ground { make, loose, settled, age, books } = self.ground;
+        let Ground { make, loose, settled, age, dune, books } = self.ground;
         let (across, down) = (self.grid.across, self.grid.down);
         Samples {
             seed: self.seed,
@@ -106,6 +107,7 @@ impl Found {
             loose,
             settled,
             age,
+            dune,
             books,
             twi,
             channel: self.channel,

@@ -277,6 +277,12 @@ slow work are left out.
 
 | name (where) | value | meaning | anchor | mark |
 |---|---|---|---|---|
+| `SOURCE_HEIGHT_M` (`worldgen/src/planet.rs`) | 3000 m | height of the distant ground crossed by the source air | an idealised high barrier | tuned |
+| `SOURCE_LAPSE`, `SOURCE_DRY_LAPSE` (`worldgen/src/planet.rs`) | 0.0065, 0.0098 K/m | cooling on ascent and warming on descent over the distant ground | representative moist and dry lapse rates | tuned |
+| `SOURCE_BELT` (`worldgen/src/planet.rs`) | 10°, 20°, 30°, 45° | latitude shoulders of the continental source's blend | an idealised subtropical belt | tuned |
+| `CONTINENTAL_EDDY_SPEED` (`worldgen/src/planet.rs`) | 2 m/s | eddy speed in the continental regime | weaker weather | tuned |
+| `CONTINENTAL_MOIST_MIN` (`worldgen/src/planet.rs`) | 0.9 | least saturation ratio of the regime's moistest air | narrower moisture spread | tuned |
+| `CONTINENTAL_RAIN_TIME` (`worldgen/src/planet.rs`) | 10800 s | rain conversion time in the continental regime | faster conversion | tuned |
 | `WET_TISSUE` (`core/src/life/shared.rs`) | 0.75 | liquid share of living tissue | lean tissue 0.7 to 0.75, herbs 0.8 to 0.9 (from memory) | anchored |
 | `GAS_DIFFUSIVITY`, `GAS_DIFFUSIVITY_MM` (`units.rs`) | 2.0e-5 m²/s, 0.032 kg/mol | a gas's diffusivity in air at 293 K, for that molar mass (Graham's law for others) | 2.0e-5 to 2.1e-5 for 32 g/mol (Marrero and Mason 1972, from memory) | physical |
 | `FERMENT_YIELD` (`units.rs`) | 2/32 | energy fuel frees without the oxidising gas, over with it | 2 ATP against about 32 (Berg, Tymoczko and Stryer) | physical |
@@ -360,6 +366,16 @@ slow work are left out.
 | `OFFSET`, `RADII`, `INNER` (`ranges.rs`) | 0.36, 0.73 / 0.40 reaches, 0.50 | plateau offset, radii, squared relative radius of the inner part | broad high ground with a sloping rim | tuned |
 | `GRADE`, `ROUGHNESS`, `CREST_RELIEF` (`ranges.rs`) | 0.06 noise units per reach, 0.12, 0.28 | plateau fall, share of relief kept on the plateau and crest | retain local drainage and saddles | tuned |
 | `HOLLOW_SHARE`, `HOLLOW_RADIUS`, `HOLLOW_DEPTH` (`ranges.rs`) | 0.35, 0.16 reaches, 0.095 noise units | share of benches with a hollow, its radius and depth | local catchments | tuned |
+| `SPACING_M`, `HEIGHT_M` (`core/src/space/dunes.rs`) | 1650 m, 125 m | mean crest spacing and cap on deposit thickness | large wind-built ridges resolved over 125 m samples (Lancaster 1995); the choices and cap are tuned | tuned |
+| `EDGE_M`, `BROAD_M` (`dunes.rs`) | 500 m, 1000 m | width of the eligibility margin and radius of the broad-ground mean | none: gradual margins and fields wider than a single sample | tuned |
+| `LOW_M`, `HIGH_M` (`dunes.rs`) | 35 m, 800 m | lowest eligible sample and highest eligible broad mean above open low ground | none: favour inland low ground | tuned |
+| `STEEP`, `BROAD_SLOPE` (`dunes.rs`) | 0.25, 0.075 | greatest local and broad-mean slopes for the deposit | none: select broad gentle ground | tuned |
+| `CHANNEL_M2`, `POND_M` (`dunes.rs`) | 4 km², 0.5 m | contributing area and basin depth excluded before the deposit | none: leave the main channels and basin floors open | tuned |
+| `profile` (`dunes.rs`) | 1050 m, 250 m | lengths of the stoss and lee from a crest | long stoss and shorter lee of a wind-built ridge (Lancaster 1995); lengths are tuned | tuned |
+| `relief` warp (`dunes.rs`) | 1200 m / 8 km; 750 m / 9 km; 350 m / 4.5 km | amplitudes and scales of the shared transport-coordinate warps | none: gradual variation of crest direction | tuned, by eye |
+| `relief` crest path (`dunes.rs`) | 1400 m / 4.4 km; 650 m / 2.6 km; 500 m | amplitudes and scales of independent crest bends and fixed offsets | none: varied, joining crest lines | tuned, by eye |
+| `relief` strength and apron (`dunes.rs`) | 0.7 / 6.2 km, 0.3 / 2.7 km; 0.36, 0.40; 110 m; 6 m / 3.5 km, 0.2, 0.55 | crest strength fields and their fade; maximum ridge height; apron depth, scale and fade | none: broken crests and shallow rolling deposits between them | tuned, by eye |
+| `envelope` breadth (`dunes.rs`) | 0.3, 0.4 | eligible share at which the broad-field fade begins and the width of its transition | none: taper sparse ground rather than draw isolated samples | tuned |
 | `LAYERS`, `THICK_M`, `FOLD_M`, `FOLD_PER_SQUARE`, `FOLD_OCTAVES`, `BODY_PER_SQUARE`, `BODY_OCTAVES`, `BODY_ABOVE` (`core/src/space/strata.rs`) | 12, 60 to 400 m, 2000 m, 0.25, 3, 0.5, 4, 0.66 | the bed's layers, folds and bodies | beds metres to hundreds of metres thick, folded over km (from memory) | tuned, first guess |
 | `RIM_ABOVE`, `RIM_PER_SQUARE`, `RIM_OCTAVES`, `RIM_GATE` (`core/src/space/strata.rs`) | 0.63, 0.5, 2, 0.7 | rims round some bodies | ore gathers round some intrusions (from memory) | tuned, first guess |
 | `seams`, `rim` (`worldgen/src/chem0.toml`) | [[5, 100, 1], [6, 30, 3], [7, 40, 2], [8, 30, 1]], 9 | makes laid as seams (make, m, count a repeat), and the rims' make | real seams 1 to 100s of m, thickened to show at the samples (from memory) | tuned, first guess |
@@ -370,6 +386,7 @@ slow work are left out.
 | `SLID_UNDER_DEG` (`core/src/space/slide.rs`) | 2° | an edited slope comes to rest this much under `REST` | angle of repose about 2° under the most stable (Jaeger, Liu and Nagel 1989, from memory) | anchored |
 | `SPREAD`, `SPREAD_RADII` (`core/src/edit/shape.rs`) | 0.2, 2 | how far edited ground spreads about a brush | none: a hill's crest rounds by creep (Gilbert 1909) | tuned, by eye |
 | `CLASSES` (`core/src/soil/texture.rs`) | 0.2 to 2 µm, 2 to 50 µm, 50 µm to 2 mm | grain classes of the texture | clay, silt, sand (Soil Survey Staff 1993) | physical |
+| `WIND_TEXTURE` (`core/src/soil/texture.rs`) | 0 fine, 0.03 middle, 0.97 coarse | class shares by volume of the wind-laid deposit | wind-sorted deposits are predominantly 50 µm to 2 mm grain (Pye and Tsoar 2009); the precise shares are a first guess | tuned, first guess |
 | `WEATHER_YEARS` (`core/src/soil/texture.rs`) | 1e5 yr | e-time of weathering toward fine grain | feldspar grains last 1e5 to 1e6 years (White and Brantley 2003) | anchored |
 | `SORTING` (`core/src/soil/texture.rs`) | 2 | least spread of sizes that settle together | about one φ unit (Folk and Ward 1957, from memory) | tuned, first guess |
 | `DRAG_STOKES`, `DRAG_FORM` (`core/src/soil/texture.rs`) | 18, 1 | drag of a sinking natural grain | Ferguson and Church 2004 | physical |
@@ -472,6 +489,8 @@ Drawing only: no law reads them. Each name is a `const` in the files named; the 
 | `HUE_PER_MOIST` (50° per decade) | `style.ts` | hue shift with the moisture gene | warmer golds on dry ground, cooler greens on moist ground | tuned by eye |
 | `TROPICAL_DEG` (23.5 to 35° from the equator), `TROPICAL_K` (290 to 299 K), `TROPICAL_SILT` (5 g/m³) | `lib/style.wgsl`, `lib/colour_spot.wgsl` | warm coast and clear water | tropical to subtropical latitude, local temperature, suspended load | tuned by eye |
 | `WHITE_SAND`, `WHITE_SHARE` (0.06 to 0.35), `SHELL_SAND`, `SWASH_SAND`, `SHELL_SORT` (0.18), `SHOAL_WATER`, `SHOAL_ATTENUATION` (per m), `SHOAL_RELIEF` (0.16, 0.05), `SHOAL_BREAK` (0.75) | `lib/colour_ground.wgsl`, `lib/style.wgsl`, `lib/colour.wgsl` | shell sand and shallow water in linear light | wet sand darkens, red light fades first under water, foam breaks over relief | tuned by eye |
+| `DRY_GROUND_K`, `DRY_GROUND_WET`, `DRY_GROUND_FILLED`, `DRY_GRAVEL`, `DRY_SOIL`, `DRY_SAND`, `DRY_GROUND_MIX` | `lib/colour_ground.wgsl` | colour and strength of warm, dry loose ground by temperature, moisture and grain | none: a picture | tuned, by eye |
+| `DUNE_COVER_M`, `DUNE_CREST_M`, `DUNE_HOLLOW_RGB`, `DUNE_BODY_RGB`, `DUNE_CREST_RGB`, `DUNE_WET_RGB`, `DUNE_WETNESS`, `DUNE_WET_MIX`, `DUNE_HOLLOW_SHARE`, `DUNE_SMOOTH`, `DUNE_RIPPLE_M`, `DUNE_RIPPLE_BEND_M`, `DUNE_RIPPLE_GAIN`, `DUNE_RIPPLE_WAY` | `lib/colour_ground.wgsl` | wind deposit coverage, colours, wet darkening and fine ripples | none: a picture | tuned, by eye |
 | `SHELL_WRACK_UP` (1.2 ± 0.32 run-ups), `SHELL_WRACK_LOW` (0.65 to 0.30), `SHELL_WOOD_FILL` (0.20), `SHELL_WOOD_BLEACH` (0.32) | `lib/colour_ground.wgsl`, `lib/things.wgsl` | wood on the upper beach | small basins catch debris near the reach of high waves | tuned by eye |
 | `STRAND_PALMS` (0.85 to 0.95), `STRAND_COCO` (0.75), `COCO_YOUNG_M` (3.8 m) | `lib/models.wgsl` | palms among tender trees and coconuts among palms | exposure and the height of the trunk above a young palm's crown stage | tuned by eye |
 | `RAINFOREST_M` (6 to 12 m), `WET_FOREST_M` (1.4 to 2 m annual rain), `SHORE_RISE_M` (2 to 12 m) | `lib/models.wgsl` and `lib/mark_foot.wgsl` | moist forest crowns and coastal palms | height, frost sensitivity, rain, slope and ground height above the sea | tuned by eye |
@@ -657,19 +676,22 @@ Not rows of the model: real sizes a run's results can be held against.
 
 ## Counts
 
-The 174 rows of Config, Speed settings and Physics are the 174 saved fields of `Config` and `Physics`.
+The 185 rows of Config, Speed settings and Physics are the saved fields of `Config` and `Physics`. Grouped constants
+count as one row. Where a row mixes marks, it counts as tuned, or as first guess where that is named. Other rows are
+derived values or choices without one of these marks.
 
 | mark | fields | rows outside the structs: laws and start | drawing (tiles, shaders) | the page |
 |---|---|---|---|---|
-| physical | 7 | 10 | 1 | 0 |
-| anchored | 134 | 48 | 14 | 10 |
+| physical | 7 | 10 | 0 | 1 |
+| anchored | 144 | 50 | 14 | 11 |
 | extrapolated | 0 | 1 | 0 | 0 |
-| tuned (and tuned, by eye) | 8 | 13 | 55 | 39 |
-| tuned, first guess | 21 | 25 | 3 | 14 |
-| speed | 2 | 3 | 1 | 0 |
+| tuned (and tuned, by eye) | 8 | 37 | 77 | 62 |
+| tuned, first guess | 22 | 26 | 6 | 16 |
+| speed | 2 | 4 | 1 | 0 |
 | setting | 1 | 0 | 0 | 0 |
 | container | 1 | 0 | 0 | 0 |
+| other | 0 | 0 | 2 | 4 |
 
-Rows marked tuned (with first guess): 29 fields and 38 rows of the laws and the start. This is the count that may not
-grow (handover 14.3). The drawing's 58 and the page's 53 tuned rows are looks chosen by eye: no law reads them, so they
+Rows marked tuned (with first guess): 30 fields and 63 rows of the laws and the start. This is the count that may not
+grow (handover 14.3). The drawing's 83 and the page's 78 tuned rows are looks chosen by eye: no law reads them, so they
 are counted apart. A row of the drawing or the page groups the constants of one look. Rules chosen for a run: 1.

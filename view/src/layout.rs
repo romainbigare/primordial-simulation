@@ -79,6 +79,7 @@ pub fn numbers() -> Vec<(&'static str, Number)> {
         ("SHAPE_ONE", Number::Whole(Shape::One as usize)),
         ("SHAPE_DRAWN", Number::Whole(Shape::Drawn as usize)),
         ("SHAPE_HIGHLANDS", Number::Whole(Shape::Highlands as usize)),
+        ("SHAPE_DUNES", Number::Whole(Shape::Dunes as usize)),
         ("HERD_SLOTS", Number::Whole(pcore::fauna::FS)),
         ("GROUPS", Number::Whole(GROUPS)),
         ("MARK_PRINT", Number::Whole(pcore::edit::PRINT as usize)),

@@ -22,5 +22,5 @@ export function riversReach(l: Laws, drawn: number, q: number, e: number): numbe
   const banks = 0.5 * l.channel_width * (l.flood * q) ** l.channel_width_exp, lineMost = 0.5 * l.line_law[0] * l.line_law[2] * e * drawn;
   return RIVERS_REACH_BANKS * banks + 2 * lineMost + 3 * e + RIVERS_REACH_M;
 }
-/** The terrain's samples: across, down, and their depth. */
-export interface SamplesOf { across: number; down: number; depth: number }
+/** The terrain's samples: across, down, their depth, and whether they hold wind deposits. */
+export interface SamplesOf { across: number; down: number; depth: number; dunes: boolean }

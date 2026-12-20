@@ -21,7 +21,7 @@ use pcore::{Config, World};
 /// ("start soil", `Start::soil`), its starting liquid ("start liquid", `Start::liquid`), at balance with the air with
 /// the way its cells face ("balance", `start::balance`); and where `planet`, the world standing in the planet's air
 /// ("air", `planet::stand`).
-pub struct NewIsland(Seq<Making, ()>);
+pub struct NewIsland(Seq<Making, ()>, bool);
 
 pcore::sequence_job!(NewIsland, ());
 
@@ -93,14 +93,29 @@ impl NewIsland {
         if planet {
             entries.push(Entry::stage("air", |m: &mut Making, _: &mut ()| crate::planet::stand(world(m))));
         }
-        NewIsland(Seq::new(Making::default(), entries, &mut ()))
+        NewIsland(Seq::new(Making::default(), entries, &mut ()), false)
+    }
+
+    /// Use air that has crossed high inland ground as the subtropical boundary source.
+    pub fn continental(mut self) -> Self {
+        self.1 = true;
+        self
     }
 
     /// The island made; panics before the job is done.
     pub fn world(self) -> World {
         let done = self.0.stage().is_none();
         match (done, self.0.into_state().world) {
-            (true, Some(w)) => *w,
+            (true, Some(w)) => {
+                let mut w = *w;
+                if self.1 {
+                    if w.planet.is_none() {
+                        crate::planet::stand(&mut w);
+                    }
+                    crate::planet::continental(&mut w);
+                }
+                w
+            }
             _ => panic!("the island is made only when its job is done"),
         }
     }

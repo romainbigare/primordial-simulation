@@ -260,6 +260,49 @@ fn a_ground_made_from_parts_draws_as_the_world() {
     }
 }
 
+/// A wind deposit is carried through an edit and a ground rebuilt from the world's parts, in the make plane's alpha.
+#[test]
+fn wind_deposit_follows_ground_rebuilds() {
+    use pcore::edit::{Act, Edit};
+    use pcore::space::terrain::Shape;
+
+    let mut w = worldgen::terrain::new_island(1, (16, 16), Shape::Dunes, Config::default());
+    let seed = w.terrain_samples();
+    let n = seed.h.len();
+    let k = (0..n).max_by(|&a, &b| seed.dune[a].total_cmp(&seed.dune[b])).expect("samples");
+    assert!(seed.dune[k] > 0.0, "the island has a wind deposit");
+    let colours = [[0.5; 3]];
+    let mut drawn = Ground::of(&w);
+    let check_alpha = |rock: &[u16], s: &pcore::space::samples::Samples| {
+        for k in 0..s.h.len() {
+            let depth = s.dune.get(k).copied().unwrap_or(0.0).min(s.loose[k]);
+            assert_eq!(rock[4 * n + 4 * k + 3], view::half(depth as f32), "deposit at sample {k}");
+        }
+    };
+    check_alpha(&drawn.rock(&colours), &seed);
+    let place = [
+        ((k % seed.across) as f64 + 0.5) * w.map.w as f64 / seed.across as f64,
+        ((k / seed.across) as f64 + 0.5) * w.map.h as f64 / seed.down as f64,
+    ];
+    let act = Act::Ground { radius_m: 0.4 * w.map.side, height_m: 20.0, stroke_m: 0.0, make: 0 };
+    assert!(w.edit(&[Edit { place, act }])[0]);
+    assert!(w.settle().ground);
+    let built = w.terrain_samples();
+    assert_eq!(built.dune, seed.dune, "the seed deposit is retained through the edit");
+    drawn.rebuild(built.clone());
+    let fresh = Ground::of(&w);
+    let parts = Ground::from_parts(&Ground::parts_bytes(&w)).expect("the parts are read");
+    let rock = drawn.rock(&colours);
+    check_alpha(&rock, &built);
+    assert_eq!(rock, fresh.rock(&colours));
+    assert_eq!(rock, parts.rock(&colours));
+
+    let (legacy, _) = ground();
+    let legacy_rock = legacy.rock(&colours);
+    let legacy_n = legacy_rock.len() / 16;
+    assert!((0..legacy_n).all(|k| legacy_rock[4 * legacy_n + 4 * k + 3] == 0), "a one-rise ground has no wind deposit");
+}
+
 /// The channel's line at a point of a texel as the shell reads it (`land_tile.wgsl` `segment_sd`): of the four texels
 /// whose centres a point lies among, the least distance to the piece of line each stores, signed by the side.
 fn read_line(t: &[u16], texel_m: f64, p: [f64; 2], corner: [i64; 2], n: i64) -> Option<f64> {

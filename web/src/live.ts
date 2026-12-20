@@ -1,4 +1,5 @@
 import type { IslandShape } from './shape';
+import type { Weather } from './weather';
 import { World, makeWorld, Meta } from './data';
 import { BOOK, timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
@@ -222,8 +223,8 @@ export class Live {
   takeRelief(): Built | null { const r = this.relief; this.relief = null; return r; }
   /** A new island of `seed` and `size` between the latitudes `band` (south, north; NaN: the core's default band), its
    * large shape `shape`, its cells holding at most `variety` kinds
-   * of cover, its weather soft if `soft` (the core's `soft_weather`), else strong. */
-  newWorld(seed: number, size: number, band: [number, number], shape: IslandShape, variety: number, soft: boolean, held: boolean): void { this.worker.postMessage({ cmd: 'new', seed, size, band, shape, variety, soft, held }); }
+   * of cover and the selected weather. */
+  newWorld(seed: number, size: number, band: [number, number], shape: IslandShape, variety: number, weather: Weather, held: boolean): void { this.worker.postMessage({ cmd: 'new', seed, size, band, shape, variety, weather, held }); }
   /** The saved world `saved` (the gzip of a snapshot of `ew run`, handed over), which then steps on as a new world does; held
    * from its first frame if `held`. */
   open(saved: ArrayBuffer, held: boolean): void { this.worker.postMessage({ cmd: 'open', saved, held }, [saved]); }

@@ -29,6 +29,63 @@ fn beach_drift(p: Spot, shell: f32) -> vec2f {
   return vec2f(mix(tufts, 1.0, wrack), wrack);
 }
 
+// Warm, dry loose ground ranges from gravelly ochre to pale sandy soil. Moist,
+// cool ground keeps its own colour; plant cover and exposed bed are drawn later.
+const DRY_GROUND_K = vec2f(285.0, 299.0);
+const DRY_GROUND_WET = vec2f(0.08, 0.4);
+const DRY_GROUND_FILLED = vec2f(0.2, 0.65);
+const DRY_GRAVEL = vec3f(0.37, 0.27, 0.18);
+const DRY_SOIL = vec3f(0.48, 0.36, 0.23);
+const DRY_SAND = vec3f(0.65, 0.46, 0.29);
+const DRY_GROUND_MIX = 0.55;
+fn dry_ground(p: Spot) -> f32 {
+  return ease(DRY_GROUND_K.x, DRY_GROUND_K.y, p.t)
+    * ease(DRY_GROUND_WET.y, DRY_GROUND_WET.x, p.wet)
+    * ease(DRY_GROUND_FILLED.y, DRY_GROUND_FILLED.x, p.filled)
+    * (1.0 - p.sand) * (1.0 - p.rock) * select(1.0, 0.0, p.depth > 0.0);
+}
+fn dry_ground_colour(p: Spot) -> vec3f {
+  let gravel = mix(DRY_SOIL, DRY_GRAVEL, lag_of(p));
+  return mix(gravel, DRY_SAND, sandy_of(p.grain));
+}
+
+// Deposited sand keeps a pale crest and deeper, muted hollows. Its thickness
+// is the same deposit that raises the terrain; the sun still lights its slopes.
+const DUNE_COVER_M = vec2f(0.2, 4.0);
+const DUNE_CREST_M = vec2f(5.0, 85.0);
+const DUNE_HOLLOW_RGB = vec3f(0.42, 0.29, 0.20);
+const DUNE_BODY_RGB = vec3f(0.63, 0.46, 0.31);
+const DUNE_CREST_RGB = vec3f(0.75, 0.60, 0.43);
+const DUNE_WET_RGB = vec3f(0.31, 0.23, 0.16);
+const DUNE_WETNESS = vec2f(0.1, 0.7);
+const DUNE_WET_MIX = 0.5;
+const DUNE_HOLLOW_SHARE = 0.4;
+const DUNE_SMOOTH = 0.65;
+// Ripples run across a steady broad transport direction and fade before a
+// pixel can resolve their 1.4 m spacing. The slow bend keeps them flowing.
+const DUNE_RIPPLE_M = 1.4;
+const DUNE_RIPPLE_BEND_M = 30.0;
+const DUNE_RIPPLE_GAIN = 0.045;
+const DUNE_RIPPLE_WAY = vec2f(0.8, 0.6);
+fn dune_share(p: Spot) -> f32 {
+  return ease(DUNE_COVER_M.x, DUNE_COVER_M.y, p.dune)
+    * (1.0 - p.sand) * (1.0 - p.rock) * select(1.0, 0.0, p.depth > 0.0);
+}
+fn dune_colour(p: Spot) -> vec3f {
+  let crest = ease(DUNE_CREST_M.x, DUNE_CREST_M.y, p.dune);
+  let hollow = (1.0 - crest) * DUNE_HOLLOW_SHARE;
+  let dry = mix(mix(DUNE_BODY_RGB, DUNE_HOLLOW_RGB, hollow), DUNE_CREST_RGB, crest);
+  let wet = ease(DUNE_WETNESS.x, DUNE_WETNESS.y, max(p.wet, p.filled));
+  return mix(dry, DUNE_WET_RGB, DUNE_WET_MIX * wet);
+}
+fn dune_ripple(p: Spot, dune: f32) -> f32 {
+  let shown = shows_at(DUNE_RIPPLE_M, p.e) * dune;
+  if (shown <= 0.0) { return 1.0; }
+  let bend = noise(p.at / DUNE_RIPPLE_BEND_M, 211).x;
+  let phase = dot(p.at, DUNE_RIPPLE_WAY) / DUNE_RIPPLE_M + bend;
+  return 1.0 + DUNE_RIPPLE_GAIN * shown * sin(2.0 * PI * phase);
+}
+
 fn ground_of(p: Spot, running: bool) -> Ground {
   var g: Ground;
   g.rgb = p.ground;
@@ -59,6 +116,13 @@ fn ground_of(p: Spot, running: bool) -> Ground {
   if (plants >= 1.0) { return Ground(p.cover.rgb / p.cover.a, 0.0, PLANTS, 1.0, g.grain, seen_of(p, 1.0), wet_through(p), 0.0, 0.0); }
   g.rgb = mix(g.rgb, TUNDRA, ease(278.0, 266.0, p.t) * 0.7);
   g.rgb = mix(g.rgb, UPLAND, ease(1200.0, 2600.0, p.z) * 0.5);
+  var dune = 0.0;
+  if (styled()) {
+    g.rgb = mix(g.rgb, dry_ground_colour(p), DRY_GROUND_MIX * dry_ground(p));
+    dune = select(dune_share(p), 0.0, running);
+    g.rgb = mix(g.rgb, dune_colour(p), dune);
+    g.warm *= 1.0 - dune;
+  }
   // In the style a beach of sand is the loose ground's own colour lightened toward washed sand (`BEACH_OWN`); of pebbles,
   // the colour of the bed they are worn from; of mud, the loose ground's own (`shore_grain`).
   if (p.sand > 0.0) {
@@ -81,7 +145,8 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     if (p.rock > 0.0 || lag > 0.0) { stones_seen = rock_detail(p.e); }
     let lagged = 1.0 + LAG_SEEN * lag * (dot(stones_seen, LUMA) - 1.0);
     // A burn scar takes the floor (burn.wgsl `burnt_floor`) and as much of the soil's own tint.
-    let floor = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p, drift.x) * lagged * (1.0 - TRAIL_PACKED * p.trail);
+    let textured = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p, drift.x) * lagged;
+    let floor = mix(textured, g.rgb, DUNE_SMOOTH * dune) * dune_ripple(p, dune) * (1.0 - TRAIL_PACKED * p.trail);
     let burnt = burnt_floor(floor, p);
     // The ash and char lie thin: the ground's own grain shows through them by `SCAR_GRAIN` of its lightness.
     let grain_seen = dot(floor, LUMA) / max(dot(g.rgb, LUMA), 1e-6);

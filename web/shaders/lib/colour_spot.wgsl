@@ -212,6 +212,8 @@ struct Spot {
   // decimal logarithm of the years its loose ground has lain (rock.wgsl `laid_at`); and the load its liquid carries,
   // g/m³ (rock_flows.wgsl `load_of`, `plume_at`).
   grain: vec4f, filled: f32, deposit: vec2f, load: f32,
+  // Initial wind deposit depth, m, limited by the loose ground remaining.
+  dune: f32,
   // The share of its liquid that is a flood's silt-laden water, 0..1 (flood_ways.wgsl `sheet_mud`): the rest is the clear
   // water the flood runs into.
   mud: f32,

@@ -186,13 +186,13 @@ export function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
 
 /** Make a new live world of the form's settings. */
 export function newWorld(): void {
-  const { seed, size, band, shape, variety, soft } = page.worldAsked = readForm();
+  const { seed, size, band, shape, variety, weather } = page.worldAsked = readForm();
   page.playing = false; page.saved = false;
   const air = band[0] < band[1] && !banded;
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');
   boot.at('land', 0);
   banded ||= band[0] < band[1];
-  page.live?.newWorld(seed, size, band, shape, variety, soft, holds.has());
+  page.live?.newWorld(seed, size, band, shape, variety, weather, holds.has());
 }
 
 /** Stand the live world on the saved world `gz` (the gzip of a snapshot of `ew run`). */

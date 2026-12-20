@@ -5,6 +5,8 @@ const SHAPE_ONE = 0;
 const SHAPE_DRAWN = 1;
 // The core's `SHAPE_HIGHLANDS`.
 const SHAPE_HIGHLANDS = 2;
+// The core's `SHAPE_DUNES`.
+const SHAPE_DUNES = 3;
 // The core's `HERD_SLOTS`.
 const HERD_SLOTS = 8;
 // The core's `GROUPS`.

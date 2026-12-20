@@ -100,6 +100,16 @@ lean of `space::below`. At the end the sea rises to 0 m and drowns the valleys c
   a `BREAKS` exp(−H / `BREAKS_UNDER_M`) + what settled, a the area draining per m of width (Roering, Kirchner and
   Dietrich 1999); none at `REST` or steeper. So steep slopes are bare and their feet
   hold what they shed. On the open low ground: the shelf over `OOZE_M` of fine load.
+- **Wind-built ground** (`Shape::Dunes`, `space::dunes`): this optional island shape uses the drawn rises and, after
+  wear and before the final flood, adds a seeded deposit to the samples. A preliminary flood excludes open low ground,
+  channels and basins; height and local and broad slopes select low, gentle ground. Distance and the share of suitable
+  ground nearby taper the deposit at its margins. A seed fixes one transport axis; smoothly varying bends and crest
+  strengths make long, joining ridges and shorter broken crests, with a long gentle stoss, short steep lee and low
+  rolling aprons (Lancaster 1995). The added thickness raises height, loose ground and settled ground alike, and its
+  initial age is zero. It is an initial source, not a transfer from the wear's sediment books. The final flood and
+  the cells' heights read the resulting ground. Today's wind does not move or turn the deposit. **Known limits:** the
+  placement assumes a past mobile-grain supply and dry conditions; it does not simulate those conditions or transport,
+  and the initial deposit's later erosion and burial are not tracked as separate layers.
 - **The flood** (`space::drain`) from all the open low ground does not raise the ground (Barnes, Lehman and Mulla
   2014): it reaches samples by the level their liquid stands to, lowest first. Each sample runs to a neighbour reached
   before it that the surface falls to, drawn in proportion to the fall (Fairfield and Leymarie 1991), so ways follow the
@@ -983,8 +993,8 @@ rates fall as 1 / `stretch`², pressure's evening as 1 / `stretch`, and the bloc
 read it. `stretch` is the band's length on the planet (`Config::radius_m` × the band in radians) over the map's south
 to north for a world in the planet's air; alone, and on a globe, 1.
 
-**Alone or in the planet's air** (`World::planet`, `air::planet`, `air::edge`). A world made without a band (`ew run`
-with no `--band`) is alone: its air is closed at the map's edges, and it makes its own climate. A world made with a band
+**Alone or in the planet's air** (`World::planet`, `air::planet`, `air::edge`). A world made without a band or continental
+weather (`ew run` with no `--band`) is alone: its air is closed at the map's edges, and it makes its own climate. A world made with a band
 (`ew run --band S,N`, the page's band choices) holds the planet's table (`flow::Planet`); where its band is longer than
 its own span (`stretch` over 1) its edges are open (`World::edges_open`). The table's presence is the state.
 
@@ -993,6 +1003,14 @@ its own span (`stretch` over 1) its edges are open (`World::edges_open`). The ta
   default laws and its own seed, so one table serves every island. The build holds it (`worldgen/src/planet.bin`,
   written by `ew planet`); a test runs the strip again and holds the table to it bit for bit, so a change of the laws
   that moves it fails until the table is written again. It is saved with the world.
+- **Continental weather** (`worldgen::planet::continental`) is an idealised opt-in regime. It gives the island the
+  planet's table even without an explicit band. At each latitude and season it blends the ocean source with air that
+  crossed distant high ground: the share of each gas is limited by its saturation pressure at the colder high ground
+  and the pressure there, then the shares are normalised. The air descends and warms by the difference between the dry
+  and moist lapse rates over that height. The blend is full in the subtropics and tapers smoothly to none toward the
+  equator and middle latitudes. The regime also uses weaker eddies, a narrower spread of moisture and a shorter rain
+  conversion time throughout the map; these settings are tuned. Air, latent heat and sensible heat cross through the
+  normal boundary links. This is a prescribed source, not a simulation of rain loss across the island's own ridge.
 - **Beyond each edge node** lies a column of that air at its latitude and time of year (`Planet::at`), over sea at 0 m,
   linked as two nodes are (`wind::push`, with the stretch); across the east and west edges the turned overturning is its
   mean wind along the row; its pressure is the planet's, so no evening crosses. Each day each link is one implicit step
@@ -1995,12 +2013,17 @@ organic share. No table places a kind of soil.
   2003), t the time the loose ground has lain (`Samples::age`: depth over renewal rate, at least `mantle::SLOWEST`). A
   substance that weathers only into liquid or gas leaves no fine grain. Steep thin ground stays coarse; old flat ground
   on a weathering bed is fine.
-- **Sorting**: what settled on a sample (`Samples::settled`) holds grain that sinks faster than the flood's shear
+- **Liquid sorting**: the liquid-laid share of what settled on a sample (`Samples::settled`) holds grain that sinks faster than the flood's shear
   velocity u* = √(g H S) (Bagnold 1966), sinking at R g D² / (18 ν + (0.75 R g D³)^½) (Ferguson and Church 2004;
   `Make::buoyant`, `units::LIQUID_VISCOSITY`). The flood is `FLOOD_RUNOFF` from the area draining through it, as deep as
   a channel carries it (`delta::flood_depth`); under standing liquid it is still. It settles the load between the least
   size that sinks there and the least the flow upstream carried on, a span at least `SORTING` wide (else the nearest
   class). Channels and fans are coarse, pond and sea floors fine (Hjulström 1935).
+- **Wind sorting**: the wind-laid amount is the least of the seed's deposit (`Samples::dune`), the current loose
+  ground and the current settled ground. It mixes by volume with the weathered bed and the liquid-laid remainder, at
+  97% coarse, 3% middle and no fine grain (`WIND_TEXTURE`; Pye and Tsoar 2009). Later deposits dilute its share; the
+  bounds prevent it exceeding the material remaining. **Known limit:** the initial deposit amount is not a tracked
+  layer, so erosion followed by new deposition can make the estimated wind-laid share too large.
 
 **A cell's texture** (`World::soil`, `soil::of_world`): its samples' mean by the loose ground each gives its ground node
 (at most `skin_m`). Load that settles later (1.3) mixes in by volume to `skin_m` (`runoff::load::mix`); pores are found

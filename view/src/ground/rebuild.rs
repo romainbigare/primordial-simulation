@@ -87,6 +87,7 @@ pub(super) fn moved(old: &Samples, new: &Samples) -> Vec<bool> {
                 || old.loose[k].to_bits() != new.loose[k].to_bits()
                 || old.settled[k].to_bits() != new.settled[k].to_bits()
                 || old.age[k].to_bits() != new.age[k].to_bits()
+                || old.dune.get(k).copied().unwrap_or(0.0).to_bits() != new.dune.get(k).copied().unwrap_or(0.0).to_bits()
         })
         .collect()
 }

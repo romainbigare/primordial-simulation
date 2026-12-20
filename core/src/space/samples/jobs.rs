@@ -7,11 +7,12 @@ use super::build::{grid_of, leaf_at};
 use super::found::{Found, Ground};
 use super::Samples;
 use crate::job::{nothing, slices, Entry, Seq};
+use crate::space::dunes;
 use crate::space::grid::Grid;
 use crate::space::rises::Lift;
 use crate::space::square::Square;
 use crate::space::strata::Strata;
-use crate::space::terrain::{Place, Terrain, SAMPLE_DEPTH};
+use crate::space::terrain::{Place, Shape, Terrain, SAMPLE_DEPTH};
 use crate::space::tree::BLOCK;
 use crate::space::wear::{noise_grid, Worn};
 use crate::space::wearing::Wear;
@@ -87,9 +88,12 @@ impl SeedSamples {
             ),
             Entry::later(
                 |r: &mut SeedRead, t: &mut Terrain| {
-                    let worn = r.worn.take().expect("the ground worn");
-                    let ground = Ground { make: worn.make, loose: worn.loose, settled: worn.settled, age: worn.age, books: worn.books };
-                    let (of, ways) = ((r.grid.clone(), r.rows.clone()), (t.draws(r.seed, r.grid.n()), t.channel));
+                    let mut worn = r.worn.take().expect("the ground worn");
+                    let draws = t.draws(r.seed, r.grid.n());
+                    let dune = if t.shape == Shape::Dunes { dunes::deposit(r.seed, &r.grid, &mut worn, &draws) } else { Vec::new() };
+                    let ground =
+                        Ground { make: worn.make, loose: worn.loose, settled: worn.settled, age: worn.age, dune, books: worn.books };
+                    let (of, ways) = ((r.grid.clone(), r.rows.clone()), (draws, t.channel));
                     Some(Found::new(r.seed, of, (worn.h, worn.open, true), (ground, None), ways))
                 },
                 |r| Found::stages(r.grid.n()),

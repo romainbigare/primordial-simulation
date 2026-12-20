@@ -80,6 +80,7 @@ pub(super) fn laid_ground(s0: &Samples, r: &Relief, years: f64) -> Ground {
         loose: (0..n).map(|k| s0.loose[k] + laid(k)).collect(),
         settled: (0..n).map(|k| s0.settled[k] + laid(k)).collect(),
         age: age.collect(),
+        dune: s0.dune.clone(),
         books: s0.books,
     }
 }

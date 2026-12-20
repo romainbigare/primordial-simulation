@@ -41,11 +41,11 @@ fn main() {
     match args.command() {
         "run" => {
             let (size, seed) = (args.get("--size", 128usize), args.get("--seed", 1u64));
-            let (island, shape) = args.island().and_then(|cfg| Ok((cfg, args.shape()?))).unwrap_or_else(|e| {
+            let ((island, weather), shape) = args.island().and_then(|island| Ok((island, args.shape()?))).unwrap_or_else(|e| {
                 eprintln!("ew: {e}");
                 std::process::exit(2);
             });
-            // (An island stands in the planet's air where it has a band: the last stage of its job.)
+            // (A band or continental weather places an island in the planet's air.)
             let mut w = if args.has("--globe") {
                 let mut w = worldgen::terrain::new_globe(seed, size, args.fine());
                 if args.has("--band") {
@@ -54,6 +54,9 @@ fn main() {
                 w
             } else {
                 let mut job = worldgen::island::NewIsland::new(seed, (size, size), shape, island, args.has("--band"));
+                if weather == args::Weather::Continental {
+                    job = job.continental();
+                }
                 job.run(&mut ());
                 job.world()
             };

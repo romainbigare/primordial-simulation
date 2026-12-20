@@ -3,7 +3,7 @@
 // and the files the page opens: a saved world, or a tape picked or dropped on it.
 import type { IslandShape } from './shape';
 import { rampAt, rgb } from './earth';
-import { iconSvg } from './icons';
+import { WEATHERS, type Weather } from './weather';
 import { Choice, chosen, listenPickers, setChoices, setStepper, stepperValue } from './choices';
 
 /** The live world's first size and its least and most, squares a side: the first shows a land with its valleys, a
@@ -21,19 +21,14 @@ const SIZE_STEP = 8, VARIETY_STEP = 1;
 const SEED_RANDOM_MOST = 100000;
 /** The climates a live island may have: a name, and the band of latitudes it stands for (south, north), its air the
  * planet's air over that band. The first is the page's. */
-const BANDS: string[][] = [['Wide: 20° to 65°', '20,65'], ['Mixed: 15° to 65°', '15,65'], ['Mild: 30° to 55°', '30,55'], ['Warm: 5° to 50°', '5,50']];
+const BANDS: string[][] = [['Wide: 20° to 65°', '20,65'], ['Mixed: 15° to 65°', '15,65'], ['Mild: 30° to 55°', '30,55'], ['Warm: 5° to 50°', '5,50'], ['Tropical: 0° to 22°', '0,22'], ['Subtropical: 18° to 35°', '18,35']];
 /** The large shapes a live island may have: the URL's word for it, a name, and a picture of its land on the sea. The first
  * is the page's. */
 const SHAPES: Choice[] = [
   { value: 'highlands', name: 'Highlands', note: '', art: highlandsArt() },
+  { value: 'dunes', name: 'Dunes', note: '', art: dunesArt() },
   { value: 'drawn', name: 'Drawn', note: '', art: shapeArt('M5 12c2-4 7-5 10-2s1 7-3 8-8-2-7-6zM22 20c3-3 8-3 11 0s2 7-3 8-10-2-8-8zM30 5c3-2 8-1 9 3s-3 6-7 5-4-6-2-8z') },
   { value: 'one', name: 'One island', note: '', art: shapeArt('M8 18c0-7 8-12 17-11 9 1 15 6 14 13s-9 9-18 8S8 24 8 18z') },
-];
-/** The weathers a live island may have: the URL's word for it (`ew run --weather`), a name, and a picture. The first is the
- * page's: strong, the eddies' measured speed; soft, the speed their diffusion alone gives (the core's `soft_weather`). */
-const WEATHERS: Choice[] = [
-  { value: 'strong', name: 'Strong', note: '', art: iconSvg('wind') },
-  { value: 'soft', name: 'Soft', note: '', art: iconSvg('breeze') },
 ];
 /** The colours of a climate's picture, from the equator to a pole, evenly: dry land, grass, forest, cold scrub, ice. */
 const ZONES = '#dcbb66 #7fae5e #4f8f4c #9fb08c #e8f2f8'.split(' ').map(rgb);
@@ -43,7 +38,7 @@ const POLE_DEG = 90, BAND_STOPS = 6;
 const field = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** What the form asks of a new world (live.ts `Live.newWorld`). */
-export interface WorldAsked { seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; soft: boolean }
+export interface WorldAsked { seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; weather: Weather }
 
 /** A shape's picture: its land `path` (in a box 48 wide and 32 high) in green. */
 function shapeArt(path: string): string {
@@ -53,6 +48,11 @@ function shapeArt(path: string): string {
 /** A high island with a chain of ridges in the other shapes' sea and land colours. */
 function highlandsArt(): string {
   return `<svg class="shape" viewBox="0 0 48 32" aria-hidden="true"><path fill="#5a9a52" d="M4 20C3 14 9 10 15 9c5-5 11-5 15-1 7 0 13 5 13 11s-6 9-13 9H15C9 28 5 25 4 20z"/><path fill="#a0b67c" d="M8 22l7-10 4 5 5-9 7 11 3-4 6 8H8z"/><path fill="#e4ead8" d="M12 16l3-4 2 3-2-1-1 2zm8-3l4-5 4 6-4-2-2 2z"/></svg>`;
+}
+
+/** A sandy island with curving dune ridges. */
+function dunesArt(): string {
+  return `<svg class="shape" viewBox="0 0 48 32" aria-hidden="true"><path fill="#d7b96e" d="M5 20c-1-6 5-11 12-12 6-3 12-2 16 1 6 1 10 5 10 10s-5 8-12 9H16C10 28 6 25 5 20z"/><g fill="none" stroke="#ad8749" stroke-width="1.3" stroke-linecap="round"><path d="M10 19c4-4 8-4 12-1s8 3 12-1"/><path d="M11 23c4-3 7-3 11 0s8 2 13-1"/><path d="M15 14c4-2 7-2 10 0s6 2 9 0"/></g></svg>`;
 }
 
 /** A climate's picture: a strip of the band of latitudes `S,N` it stands for, its south below. */
@@ -77,13 +77,13 @@ export function fillForm(q: URLSearchParams): void {
     const [title, note = ''] = name.split(': ');
     return { value, name: title, note, art: bandArt(value) };
   }), asked ?? BANDS[0][1]);
-  // The large shape: from the URL's `shape=one|drawn|highlands` or the first (`SHAPES`).
+  // The large shape: from the URL's `shape=one|drawn|highlands|dunes` or the first (`SHAPES`).
   setChoices(field('shape'), SHAPES, SHAPES.some(s => s.value === q.get('shape')) ? (q.get('shape') as string) : SHAPES[0].value);
-  // The weather: from the URL's `weather=strong|soft` or the first (`WEATHERS`).
+  // The weather: from the URL's `weather=strong|soft|continental` or the first (`WEATHERS`).
   setChoices(field('weather'), WEATHERS, WEATHERS.some(s => s.value === q.get('weather')) ? (q.get('weather') as string) : WEATHERS[0].value);
 }
 
-/** The band of latitudes `S,N`, degrees, south first; [NaN, NaN] (the core's default band, its edges closed) for none,
+/** The band of latitudes `S,N`, degrees, south first; [NaN, NaN] (the core's default band) for none,
  * or where S is not below N. */
 function bandOf(text: string | null): [number, number] {
   const v = (text ?? '').split(',').map(Number);
@@ -97,8 +97,8 @@ export function readForm(): WorldAsked {
     size: Math.min(SIZE_MOST, Math.max(SIZE_LEAST, stepperValue(field('size')) || LIVE_SIZE)),
     variety: Math.min(VARIETY_MOST, Math.max(1, stepperValue(field('variety')) || LIVE_VARIETY)),
     band: bandOf(chosen(field('band'))),
-    shape: ({ one: 'One', drawn: 'Drawn', highlands: 'Highlands' } as const)[chosen(field('shape')) as 'one' | 'drawn' | 'highlands'],
-    soft: chosen(field('weather')) === 'soft',
+    shape: ({ one: 'One', drawn: 'Drawn', highlands: 'Highlands', dunes: 'Dunes' } as const)[chosen(field('shape')) as 'one' | 'drawn' | 'highlands' | 'dunes'],
+    weather: chosen(field('weather')) as Weather,
   };
 }
 

@@ -33,7 +33,7 @@ pub extern "C" fn meta() -> *const u8 {
             "w": g.w, "h": g.h, "cell_m": g.side, "square_depth": g.square_depth(), "globe": g.wrap, "lat_north": w.cfg.lat_north, "lat_south": w.cfg.lat_south,
             "seed": w.seed, "shape": w.terrain.shape, "days_per_year": w.days_per_year(), "layers": layers,
             "tiles": {"size": view::TILE, "gutter": view::GUTTER, "list_rows": view::LIST_ROWS, "depths": [depths.start(), depths.end()], "step_most": view::STEP_MOST, "along_wrap": view::ALONG_WRAP_M, "row": view::ROW, "kind_row": view::KIND_ROW, "place_row": view::PLACE_ROW, "dead_row": view::DEAD_ROW, "walls": walls},
-            "samples": {"across": s.across, "down": s.down, "depth": pcore::space::terrain::SAMPLE_DEPTH},
+            "samples": {"across": s.across, "down": s.down, "depth": pcore::space::terrain::SAMPLE_DEPTH, "dunes": !s.dune.is_empty()},
             "laws": {"soil_m": ph.soil_m, "wet_depth": ph.wet_depth, "rooted_from": ph.rooted_from, "channel_width": ph.channel_width, "channel_width_exp": ph.channel_width_exp, "channel_depth": ph.channel_depth, "channel_depth_exp": ph.channel_depth_exp, "line": view::TYPICAL_RUNOFF * view::SHOW_M, "line_law": [view::LINE_PX, view::LINE_GROW, view::LINE_MOST], "flood": view::FLOOD, "station": view::STATION_EXP, "film": pcore::edit::FLOODED_LEAST_M, "flood_load": pcore::flow::SHEET_LOAD_G, "liquid_m3": liquid_m3},
             "frames": [], "series": {}, "series_units": {}, "events": [], "months": [],
         })

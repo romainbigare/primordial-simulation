@@ -15,7 +15,7 @@ export function setStepper(el: HTMLElement, value: number, min: number, max: num
 export const stepperValue = (el: HTMLElement): number => Number(el.querySelector('output')!.textContent);
 
 /** Fill group `el` with the choices `items`, `value` on. */
-export function setChoices(el: HTMLElement, items: Choice[], value: string): void {
+export function setChoices(el: HTMLElement, items: readonly Choice[], value: string): void {
   el.innerHTML = items.map(c => `<button type="button" class="pick" role="radio" aria-checked="${c.value === value}" data-value="${c.value}"><span class="art">${c.art}</span><b>${c.name}</b>${c.note ? `<small>${c.note}</small>` : ''}</button>`).join('');
 }
 

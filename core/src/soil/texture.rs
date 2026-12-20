@@ -7,7 +7,8 @@
 //! - what settled on a sample (`Samples::settled`) is sorted by how fast the liquid that laid it ran: a particle
 //!   settles where it sinks faster than the flow's shear velocity stirs it (Bagnold 1966), as Stokes's law and its
 //!   drag at larger sizes set its sinking (Ferguson et al. 2004), so coarse particles drop where the flow is fast
-//!   and the fine only where it is still (Hjulström 1935).
+//!   and the fine only where it is still (Hjulström 1935). Wind-laid deposits instead contain mostly coarse particles
+//!   (Pye and Tsoar 2009); their share is mixed separately from liquid-laid material.
 
 use super::Texture;
 use crate::space::delta::flood_depth;
@@ -24,6 +25,8 @@ pub(crate) const CLASSES: [[f64; 2]; 3] = [[2e-7, 2e-6], [2e-6, 5e-5], [5e-5, 2e
 const FINE: usize = 0;
 const MIDDLE: usize = 1;
 const COARSE: usize = 2;
+/// Shares of fine, middle and coarse particles in wind-sorted deposits (Pye and Tsoar 2009).
+const WIND_TEXTURE: [f64; 3] = [0.0, 0.03, 0.97];
 /// The years over which the weathering share of the loose ground turns e times nearer to fine particles.
 const WEATHER_YEARS: f64 = 1e5;
 /// A deposit spans at least this factor of particle sizes: no flow sorts its particles to one size.
@@ -57,13 +60,41 @@ pub fn texture_at(s: &Samples, makes: &[Make], g: f64, k: usize) -> Texture {
     let m = makes.get(s.make[k] as usize).unwrap_or(&none);
     let laid = if s.loose[k] > 0.0 { s.settled[k] / s.loose[k] } else { 0.0 };
     let mut x = weathered([0.0, 1.0 - m.coarse, m.coarse], m.weathers, s.age[k]);
-    if laid > 0.0 {
+    // The seed's deposit is an amount, not a fraction of the current surface. Limit it to what remains loose and
+    // settled; later liquid deposits dilute it, while edits that remove material cannot leave more than remains.
+    let wind = wind_share(s.dune.get(k).copied().unwrap_or(0.0), s.settled[k], s.loose[k]);
+    if wind > 0.0 {
+        let liquid_share = (laid - wind).max(0.0);
+        let liquid = if liquid_share > 0.0 {
+            let upstream = if s.main[k] == NONE { f64::INFINITY } else { shear(s.main[k] as usize) };
+            let sinks = |u: f64| settles(u, m.buoyant, g);
+            sorted(x, sinks(shear(k)), sinks(upstream))
+        } else {
+            [0.0; 3]
+        };
+        x = wind_mix(x, liquid, liquid_share, wind);
+    } else if laid > 0.0 {
         let upstream = if s.main[k] == NONE { f64::INFINITY } else { shear(s.main[k] as usize) };
         let sinks = |u: f64| settles(u, m.buoyant, g);
         let d = sorted(x, sinks(shear(k)), sinks(upstream));
         x = [0, 1, 2].map(|c| (1.0 - laid) * x[c] + laid * d[c]);
     }
+
     Texture { coarse: x[COARSE], fine: x[FINE], organic: 0.0 }
+}
+
+/// Share of current loose ground represented by the seed's wind deposit, bounded by what remains.
+fn wind_share(dune: f64, settled: f64, loose: f64) -> f64 {
+    if dune > 0.0 && loose > 0.0 {
+        dune.min(settled).min(loose).max(0.0) / loose
+    } else {
+        0.0
+    }
+}
+
+/// Mix the weathered bed, liquid-laid and wind-laid shares of the current loose ground.
+fn wind_mix(bed: [f64; 3], liquid: [f64; 3], liquid_share: f64, wind: f64) -> [f64; 3] {
+    [0, 1, 2].map(|c| (1.0 - liquid_share - wind) * bed[c] + liquid_share * liquid[c] + wind * WIND_TEXTURE[c])
 }
 
 /// The shear velocity of the flood at sample `k` of samples `s` at gravity `g`, m/s, where it runs `depth` m deep down
@@ -167,4 +198,30 @@ fn sorted(load: [f64; 3], least: f64, most: f64) -> [f64; 3] {
 /// The samples of world `w` (`Terrain::samples`).
 fn of(w: &World) -> std::sync::Arc<Samples> {
     w.terrain.samples(w.terrain.seed, &w.map, (w.cfg.lat_south, w.cfg.lat_north))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wind_share_is_bounded_and_diluted() {
+        assert_eq!(wind_share(0.0, 5.0, 10.0), 0.0);
+        assert_eq!(wind_share(5.0, 0.0, 0.0), 0.0);
+        assert_eq!(wind_share(5.0, 2.0, 3.0), 2.0 / 3.0);
+        assert_eq!(wind_share(5.0, 8.0, 4.0), 1.0);
+        assert_eq!(wind_share(5.0, 10.0, 20.0), 0.25);
+    }
+
+    #[test]
+    fn wind_and_liquid_deposits_mix_by_volume() {
+        let bed = [0.2, 0.5, 0.3];
+        let liquid = [0.6, 0.3, 0.1];
+        let x = wind_mix(bed, liquid, 0.25, 0.5);
+        for (c, &share) in x.iter().enumerate() {
+            assert!((share - (0.25 * bed[c] + 0.25 * liquid[c] + 0.5 * WIND_TEXTURE[c])).abs() < 1e-12);
+        }
+        assert!((x.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        assert_eq!(wind_mix(bed, liquid, 0.0, 1.0), WIND_TEXTURE);
+    }
 }

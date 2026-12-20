@@ -38,6 +38,8 @@ pub struct Samples {
     pub loose: Vec<f64>,
     pub settled: Vec<f64>,
     pub age: Vec<f64>,
+    /// Initial wind deposit at each sample, m; empty where the seed has none.
+    pub dune: Vec<f64>,
     pub books: Books,
     pub twi: Vec<f64>,
     pub channel: [f64; 2],

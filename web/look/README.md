@@ -70,6 +70,11 @@ For a high plateau and the valleys below the crest, use
 This set uses the Highlands shape with seed 3 in July of year 6. The cameras cover the whole island,
 the ridge, the northern plateau and two valleys on the south face.
 
+For the dunes, use `npm run look -- tour ../out/look/tours/dunes --scenes dunes`.
+The seed 5 world uses Dunes, Subtropical climate and Continental weather, saved in June of year 6 and shown in July.
+Its four cameras go from the island to a dune crest. The dunes are fossil deposits and can green up in other climates;
+their appearance varies with the seed.
+
 For the tropical coast, use `npm run look -- tour ../out/look/tours/coast --scenes tropical_cove`.
 The tour follows the south shore of seed 3 in July of year 15. The cove shows the shelf and its headlands.
 The strand follows the trees down to the sand. Swash puts the camera over the waterline.

@@ -6,7 +6,7 @@
 
 // Of each sample (a texel each): the depth of its loose ground, m, the largest stone its channel moves, m, the slope of
 // its channel's reach (rise over run), and its channel's links (`links_of`); in a second plane under the first, the
-// reflectance of its bed's make; and in a third, its loose ground's shares of coarse and fine grain, how slowly it
+// reflectance of its bed's make and its initial wind deposit depth, m; and in a third, its loose ground's shares of coarse and fine grain, how slowly it
 // passes liquid (`grain_at`) and the liquid it holds for roots as the layer `avail` shows it; and in a fourth, the
 // slope up from it to the highest ground toward the light (`Laid.horizon`), the sample height in metres, how deep the load the liquid laid
 // lies on it, m, and the
@@ -193,13 +193,6 @@ fn bed_make_at(at: vec2f, place: vec2f, e: f32, crisp: bool) -> Make {
 fn stone_and_fall(s: vec2i) -> vec2f {
   if (s.x < 0) { return vec2f(0.0); }
   return textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), LOOSE_PLANE, 0).yz;
-}
-
-// The wavelength of the bends of the channel of sample `s`, m (view/src/ground/rock.rs: its make's plane; 0 for none,
-// `s.x < 0`).
-fn bend_length_of(s: vec2i) -> f32 {
-  if (s.x < 0) { return 0.0; }
-  return textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), MAKE_PLANE, 0).w;
 }
 
 // A sample's channel's links are one number (view/src/ground/rock.rs `links`): the step to the sample it runs to (1 to
