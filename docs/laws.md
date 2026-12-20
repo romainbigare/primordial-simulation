@@ -87,7 +87,8 @@ lean of `space::below`. At the end the sea rises to 0 m and drowns the valleys c
   (`DEPTH_COST_M`), more away from a coast open to the waves (`ALONG_COAST`; openness is the fetch over `FETCH_REF_M`,
   Håkanson 1981), less on along a sheltered channel (`DOWN_CHANNEL`) (Wright and Coleman 1973; Galloway 1975). A front
   falls at `FORESET`. The load is shared between the top and the sloping front. Halvings find how much of the
-  top can stand with its front, which thins to take the remaining load. Neither rises past the flood surface.
+  top can stand with its front, which thins to take the remaining load. Where the last sample of the top is
+  partly filled, the front from a higher neighbour can still reach it. Neither rises past the flood surface.
   Hollows a lobe cuts off are filled to their spill level (Barnes, Lehman and Mulla 2014). What found
   no room is `Books::unlaid`, what catchments held back `Books::held`. Loose ground is as old as the mean of its layers
   (`Samples::age`). **Known limit:** the volumes ignore the load's pores.

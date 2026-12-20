@@ -226,8 +226,6 @@ fn front(
 fn slope(g: &Grid, built: &[f64], (liquid, id, own): (&Liquid, u32, u32), filled: &[(usize, f64)], near: &mut Seen) -> Vec<(usize, f64)> {
     filled.iter().for_each(|&(k, _)| near.set(id, k, -built[k]));
     let mut heap: BinaryHeap<Step> = filled.iter().map(|&(k, _)| Step(-built[k], k)).collect();
-    let mut lobe: Vec<usize> = filled.iter().map(|f| f.0).collect();
-    lobe.sort_unstable();
     let mut ring = Vec::new();
     while let Some(Step(c, k)) = heap.pop() {
         if c > near.get(id, k) {
@@ -241,8 +239,8 @@ fn slope(g: &Grid, built: &[f64], (liquid, id, own): (&Liquid, u32, u32), filled
                 heap.push(Step(-hj, j));
             }
         }
-        if lobe.binary_search(&k).is_err() {
-            ring.push((k, (at - built[k]).max(0.0)));
+        if at > built[k] {
+            ring.push((k, at - built[k]));
         }
     }
     ring.sort_by_key(|r| r.0);
@@ -267,5 +265,24 @@ mod tests {
         let laid = lobe.top.iter().chain(&lobe.front).map(|p| p.1).sum::<f64>();
         assert!((laid - mouth.load).abs() < 1e-9);
         assert!(built.iter().all(|&h| h <= mouth.top + 1e-9));
+    }
+
+    /// A partially filled top sample can also receive the front from its higher neighbour.
+    #[test]
+    fn front_reaches_a_partly_filled_top() {
+        let g = Grid::new(2, 1, false, 1.0, vec![1.0]);
+        let liquid = Liquid::new(&g, (vec![true; g.n()], vec![0.0; g.n()]), (vec![0.0; g.n()], vec![0; g.n()]));
+        let mut built = vec![-10.0; g.n()];
+        let mouth = Mouth { entry: 0, load: 11.0, top: 0.0, heading: [1.0, 0.0] };
+        let mut seen = (Seen::new(g.n()), Seen::new(g.n()));
+        let lobe = fill(&g, &mut built, (&liquid, &mouth, 0), (&mut seen.0, &mut seen.1));
+        let laid = lobe.top.iter().chain(&lobe.front).map(|p| p.1).sum::<f64>();
+        assert!((laid - mouth.load).abs() < 1e-9);
+        assert!((built.iter().map(|h| h + 10.0).sum::<f64>() - mouth.load).abs() < 1e-9);
+        assert!(built.iter().all(|&h| h <= mouth.top + 1e-9));
+        let step = mouth.load / (1 << (FRONT_ROUNDS - 1)) as f64;
+        let upper = (((mouth.load + FORESET) / 2.0) / step).ceil() * step;
+        assert!((built[0] - (-10.0 + upper)).abs() < 1e-9);
+        assert!((built[1] - (-10.0 + mouth.load - upper)).abs() < 1e-9);
     }
 }
