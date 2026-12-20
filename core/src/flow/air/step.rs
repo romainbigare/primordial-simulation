@@ -65,7 +65,7 @@ pub(crate) fn step(w: &mut World, s: &mut Scratch, dt: f64) {
     let wind = low_wind(w, s, (&ends, &cell));
     let ground = response.ground(&cx, wet(w, s, (&act, &wind), &t0, &patches));
     let mut draws = std::mem::take(&mut s.draws);
-    let mean = run(w, s, (&act, &ground, &wind), (&ends, &cell), dt, &mut draws);
+    let mean = run(w, s, (&act, &ground), (&ends, &cell), dt, &mut draws);
     s.draws = draws;
     let rain = landed(&act, ground.wet(), &mean);
     book(w, s, (&act, &response, &rain, &ground.soaks), &mean, dt, &wind);

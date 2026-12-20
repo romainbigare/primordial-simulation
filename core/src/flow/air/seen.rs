@@ -32,6 +32,7 @@ pub(super) fn parts(r0: f64) -> [f64; MOIST_PARTS] {
 /// active gas the parts of those places in rising order of the ratio past which each rains, each `[ratio, Σ share so
 /// far, Σ share × ratio so far]` (`Seen::new`); per place that sees it the share of what condenses over it that lands
 /// there (`kept`); and per entry the share of what drifts that lands there (`drift`, summing to one).
+#[derive(Clone)]
 pub(super) struct Seen {
     pub(super) cell: Vec<u32>,
     share: Vec<f64>,
@@ -71,6 +72,34 @@ impl Seen {
         }
         Seen { cell, share, ratio, parts: parts.to_vec(), steps, kept, drift }
     }
+    /// Reuse the day's thresholds and sorting buffer, leaving the places and their geometry unchanged.
+    pub(super) fn adjust(&mut self, base: &Seen, rains: &[bool], order: &mut Vec<(f64, f64)>, factor: impl Fn(usize, usize) -> f64) {
+        let len = self.share.len();
+        for (i, (out, &r)) in self.ratio.iter_mut().zip(&base.ratio).enumerate() {
+            *out = r * factor(i / len, i % len);
+        }
+        self.steps.clear();
+        for (by, &rain) in self.ratio.chunks(len.max(1)).zip(rains) {
+            if !rain {
+                self.steps.resize(self.steps.len() + by.len() * self.parts.len(), [0.0; 3]);
+                continue;
+            }
+            order.clear();
+            let parts = &self.parts;
+            order.extend(by.iter().zip(&self.share).flat_map(|(&r, &a)| parts.iter().map(move |&u| (r * u, a / parts.len() as f64))));
+            order.sort_unstable_by(|p, q| p.0.total_cmp(&q.0));
+            let mut sum = [0.0; 2];
+            for &(r, a) in order.iter() {
+                sum = [sum[0] + a, sum[1] + a * r];
+                self.steps.push([r, sum[0], sum[1]]);
+            }
+        }
+    }
+    /// The places that contribute to the saturation thresholds, in their order.
+    pub(super) fn places(&self) -> &[u32] {
+        &self.cell[..self.share.len()]
+    }
+
     /// The entries of active gas `y` in rising order (`Seen::new`).
     pub(super) fn steps(&self, y: usize) -> &[[f64; 3]] {
         let len = self.share.len() * self.parts.len();
@@ -107,6 +136,43 @@ impl Seen {
 #[cfg(test)]
 mod tests {
     use super::{parts, saturated, Seen, MOIST_PARTS};
+
+    /// Reused daily buffers give the same ratios, sorted thresholds and landing as a fresh table.
+    #[test]
+    fn reused_daily_thresholds_match_fresh_tables() {
+        let shares = vec![0.2, 0.3, 0.5];
+        let ratios = vec![0.8, 1.0, 1.2, 0.7, 1.1, 1.3];
+        let rains = [true, false];
+        let parts = [0.75, 0.9, 1.0];
+        let kept = vec![0.7, 0.5, 0.9];
+        let drift = vec![0.2, 0.3, 0.5];
+        let base = Seen::new(vec![0, 1, 2], shares.clone(), ratios.clone(), (&rains, &parts), (kept.clone(), drift.clone()));
+        let (mut reused, mut order) = (base.clone(), Vec::new());
+        for factors in [[0.8, 1.0, 1.2], [1.3, 0.9, 0.7], [1.0; 3]] {
+            reused.adjust(&base, &rains, &mut order, |_, e| factors[e]);
+            let updated = ratios.iter().enumerate().map(|(i, &r)| r * factors[i % 3]).collect();
+            let fresh = Seen::new(vec![0, 1, 2], shares.clone(), updated, (&rains, &parts), (kept.clone(), drift.clone()));
+            assert_eq!(reused.ratio, fresh.ratio);
+            assert_eq!(reused.steps, fresh.steps);
+            let (mut a, mut b) = (Vec::new(), Vec::new());
+            assert_eq!(reused.landing(0, 1.0, |e, v| a.push((e, v))), fresh.landing(0, 1.0, |e, v| b.push((e, v))));
+            assert_eq!(a, b);
+        }
+    }
+
+    /// Opposite local slopes retain their separate saturation and landing shares in one vapour pool.
+    #[test]
+    fn local_thresholds_keep_rain_on_the_rising_side() {
+        let seen = Seen::new(vec![0, 1], vec![0.5, 0.5], vec![1.0, 1.0], (&[true], &[1.0]), (vec![1.0; 2], vec![0.5; 2]));
+        let mut local = seen.clone();
+        local.adjust(&seen, &[true], &mut Vec::new(), |_, e| if e == 0 { 0.8 } else { 1.25 });
+        let mut landed = Vec::new();
+        assert!(local.landing(0, 1.0, |e, share| landed.push((e, share))));
+        assert_eq!(landed, vec![(0, 1.0)]);
+        assert_eq!(local.steps(0).len(), 2);
+        assert!((local.steps(0)[0][0] - 0.8).abs() < 1e-12);
+        assert!((local.steps(0)[1][0] - 1.25).abs() < 1e-12);
+    }
 
     /// A node's rain lands whole: kept, it falls where it condenses; drifted, by the node's air over each place, so a
     /// place where nothing condenses gets its share too.

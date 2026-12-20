@@ -5,7 +5,7 @@
 //! acts: across the map's open edges the planet's air is read where the eddies' displacement
 //! brings it from (`Edges::weather`), and the air an eddy moves at its speed slides along the surfaces of equal warmth,
 //! so it rises or sinks (`Weather::lift`), drawing the low air of the nodes about it in, or spreading its own out
-//! (`draw`); the ground's lift reads their wind of the day (`Weather::wind`).
+//! (`draw`). The wind at the map's middle is available for observation (`Weather::wind`).
 
 use super::super::Scratch;
 use super::cell::top_layer;
@@ -71,14 +71,18 @@ impl Weather {
         let work = points.saturating_sub(1) * parts.longest() * days * SUM_WORK;
         let values = crate::par::map_n(points, work, |i| parts.series(&kept.at[i], days)).concat();
         let field = Field { origin, size, days, values, per_m };
-        let mid = [wide / 2.0, high / 2.0];
-        let east = Field::around(mid, per_m, days, |p| parts.east(w.seed, p, (w.time / DAY_S) as i64, days));
-        let wind = (0..days).map(|d| [phys.eddy_speed * east.at(mid, d), -phys.eddy_speed * field.at(mid, d)]).collect();
+        let wind = if s.air_observation.is_some() {
+            let mid = [wide / 2.0, high / 2.0];
+            let east = Field::around(mid, per_m, days, |p| parts.east(w.seed, p, (w.time / DAY_S) as i64, days));
+            (0..days).map(|d| [phys.eddy_speed * east.at(mid, d), -phys.eddy_speed * field.at(mid, d)]).collect()
+        } else {
+            Vec::new()
+        };
         Some(Weather { field, reach: (w.cfg.mix * phys.eddy_time).sqrt(), speed: phys.eddy_speed, lift, wind })
     }
 
-    /// The eddies' wind at the map's middle on day `d` of the step, m/s [east, south], as the ground's lift reads it
-    /// (`rise::Lift::at`): one for the whole map, an island lying within one weather system. The field is the speed toward
+    /// The eddies' wind at the map's middle on day `d` of the step, m/s [east, south]: one for the whole map, an
+    /// island lying within one weather system. The field is the speed toward
     /// the north (`lift`), so the south component is its negative; the east component is the eddies' east-west speed.
     pub(super) fn wind(&self, d: usize) -> [f64; 2] {
         self.wind[d]
@@ -126,7 +130,7 @@ impl Field {
 /// of the warmth's gradient the node feels (`rise::felt`, its part toward the south) over the warmth's rise with height
 /// (`End::rise` over a mol's heat capacity: the dry air's fall with height less the node's), so air brought from the
 /// warm side rises (the baroclinic eddy, Holton 2004, 8.4), at the ground's density (the column's mol over its scale
-/// height), as the ground's rise lifts it (`rise::Lift`). None where the warmth does not rise with height.
+/// height). None where the warmth does not rise with height.
 fn lift(w: &World, s: &Scratch, ends: &[End]) -> Vec<f64> {
     let felt = felt(w, s, ends);
     (0..ends.len())

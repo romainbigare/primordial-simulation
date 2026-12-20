@@ -1,13 +1,12 @@
-//! The air's rise over the ground (laws.md 1.5): the low wind over each air node (`low_wind`), how much air it lifts or
-//! lets sink where it climbs or descends the ground (`Lift`), and what that does to the vapour the rain law finds
-//! saturating a node (`saturates`). Air that rises carries its lower half's vapour up, where the cold air holds less of
-//! it, and what it cannot hold condenses; air that sinks brings the upper half's dry air down, and the lower air holds
-//! less than it would (the linear theory of rain over the ground, Smith and Barstad 2004). The rain law reads the rise
-//! only here; the weather's lift moves air between the nodes instead (`draw`).
+//! Rain over slopes (laws.md 1.5, Smith and Barstad 2004). Signed lower-air transport across the block's
+//! faces gives the day's wind over its ground (`through`). Rising air carries vapour to colder heights where
+//! less can be held. Descending air brings drier air down. Only the saturation threshold changes here.
+//! Rain drift uses the step's low wind (`low_wind`).
 
 use super::super::Scratch;
 use super::cell::Cell;
-use super::wind::{gradient, End};
+use super::stretch::Stretch;
+use super::wind::{column, End, Links, Pushes};
 use crate::{World, AIR};
 
 /// Each air node's low wind, m/s [east, south]: the overturning's lower half as the warmth's gradient drives it
@@ -41,34 +40,57 @@ pub(super) fn felt(w: &World, s: &Scratch, ends: &[End]) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// What the ground makes each air node lift its air by, per m/s of wind of the day (`Lift::at`): its rise gain, mol/m
-/// [east, south].
-pub(super) struct Lift {
-    gain: Vec<[f64; 2]>,
+/// The physical lower-half velocity represented by the signed inter-block flows, m/s.
+/// Opposite faces each constrain the same component; nodes without a represented face have no throughflow.
+pub(super) fn through(w: &World, ends: &[End], links: &Links, border: &[usize], blocks: &[Vec<u32>], push: &Pushes) -> Vec<[f64; 2]> {
+    let air = w.mesh.level(AIR);
+    let stretch = Stretch::of(w);
+    let mut sum = vec![[0.0; 2]; air.n()];
+    let mut weight = vec![[0.0; 2]; air.n()];
+    for &l in border {
+        let (a, b) = (links.a[l] as usize, links.b[l] as usize);
+        let d = air.offset(a, b);
+        let len = d[0].hypot(d[1]);
+        if len == 0.0 {
+            continue;
+        }
+        let normal = [d[0] / len, d[1] / len];
+        let (rho, depth) = column(&w.cfg, &ends[a], &ends[b]);
+        let face = air.width()[links.id[l]];
+        let speed = stretch.physical_speed(push.over[l] / (rho * depth * 0.5 * face).max(f64::MIN_POSITIVE));
+        for j in [a, b] {
+            for k in 0..2 {
+                sum[j][k] += speed * normal[k];
+                weight[j][k] += normal[k] * normal[k];
+            }
+        }
+    }
+    // Every node of a block shares one mixed air pool; its border fluxes describe that pool's flow.
+    for nodes in blocks {
+        let mut total = [0.0; 2];
+        let mut count = [0.0; 2];
+        for &j in nodes {
+            for k in 0..2 {
+                total[k] += sum[j as usize][k];
+                count[k] += weight[j as usize][k];
+            }
+        }
+        for &j in nodes {
+            for k in 0..2 {
+                sum[j as usize][k] = if count[k] > 0.0 { total[k] / count[k] } else { 0.0 };
+            }
+        }
+    }
+    sum
 }
 
-impl Lift {
-    /// The gain of each air node: over each of its cells the climb of the ground along each way, the surface the air
-    /// touches (`Scratch::head`, the liquid's on the liquid) fitted to the bordering cells (`wind::gradient`: m/m [east,
-    /// south]), times the cell's area and the air's density at the ground (the column's mol over its area and its scale
-    /// height).
-    pub(super) fn of(w: &World, s: &Scratch) -> Lift {
-        let (cells, air) = (w.mesh.cells(), w.mesh.level(AIR));
-        let slope = gradient(cells, &s.head, &[]);
-        let dense: Vec<f64> = (0..air.n()).map(|j| s.nt[j] / (air.area()[j] * super::node_scale_height(s, j, w.cfg.gravity))).collect();
-        let mut gain = vec![[0.0; 2]; air.n()];
-        for (i, d) in slope.iter().enumerate() {
-            let j = w.mesh.up(i, 0, AIR);
-            let by = dense[j] * cells.area()[i];
-            gain[j] = [gain[j][0] + by * d[0], gain[j][1] + by * d[1]];
-        }
-        Lift { gain }
-    }
-
-    /// Each node's rising mass flux, mol/s (sinking below 0), for the low wind per node plus the eddies' wind of the day,
-    /// which is the same at every node (m/s [east, south]): linear in the wind.
-    pub(super) fn at(&self, low: &[[f64; 2]], eddies: [f64; 2]) -> Vec<f64> {
-        self.gain.iter().zip(low).map(|(g, l)| g[0] * (l[0] + eddies[0]) + g[1] * (l[1] + eddies[1])).collect()
+/// Time a physical flow needs to cross a place, capped by the rain conversion time.
+pub(super) fn crossing(area: f64, wind: [f64; 2], rain_time: f64) -> f64 {
+    let speed = wind[0].hypot(wind[1]);
+    if speed > 0.0 {
+        rain_time.min(area.sqrt() / speed)
+    } else {
+        rain_time
     }
 }
 
@@ -92,17 +114,15 @@ pub(super) fn saturates(full: f64, rise: f64, lower: f64, split: f64, tau: f64) 
 
 #[cfg(test)]
 mod tests {
-    use super::{saturates, Lift};
+    use super::{crossing, saturates};
 
-    /// A level node lifts nothing in any wind, still air lifts nothing, and the lift is linear in the wind.
+    /// Crossing limits the exposure time, without changing it in still air.
     #[test]
-    fn the_lift_is_linear_in_the_wind_and_nil_on_level_ground() {
-        let lift = Lift { gain: vec![[0.0; 2], [3.0, -1.0]] };
-        let at = |w: [f64; 2], e: [f64; 2]| lift.at(&[w, w], e);
-        assert!(at([5.0, -2.0], [1.0, 1.0])[0] == 0.0 && at([0.0; 2], [0.0; 2])[1] == 0.0);
-        let (a, b, ab) = (at([1.0, 2.0], [0.0; 2])[1], at([-3.0, 0.5], [0.0; 2])[1], at([-2.0, 2.5], [0.0; 2])[1]);
-        assert!((a + b - ab).abs() < 1e-12);
-        assert!((at([1.0, 2.0], [-1.0, 0.5])[1] - at([0.0, 2.5], [0.0; 2])[1]).abs() < 1e-12);
+    fn exposure_cannot_exceed_crossing_or_rain_time() {
+        assert_eq!(crossing(1_000_000.0, [0.0, 0.0], 500.0), 500.0);
+        assert_eq!(crossing(1_000_000.0, [4.0, 0.0], 500.0), 250.0);
+        assert_eq!(crossing(1_000_000.0, [-4.0, 0.0], 500.0), 250.0);
+        assert_eq!(crossing(1_000_000.0, [1.0, 0.0], 500.0), 500.0);
     }
 
     /// Air that neither rises nor sinks saturates at what saturates it at its mean ground; rising air saturates sooner

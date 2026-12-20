@@ -41,6 +41,11 @@ impl Stretch {
     pub(super) fn per_map_m(self, per_m: f64) -> f64 {
         per_m * self.0
     }
+    /// Recover physical m/s from a per-map-column flow divided by the map face and column density.
+    #[inline]
+    pub(super) fn physical_speed(self, map_speed: f64) -> f64 {
+        map_speed * self.0
+    }
     /// A rate between two stretched columns, mol/s, as a rate between the columns of the map, mol/s: over the stretch
     /// squared, the share of the stretched column's air the map's holds.
     #[inline]
@@ -53,5 +58,22 @@ impl World {
     /// The stretch of its map: how many times longer its air takes the map's horizontal lengths (`Stretch::of`).
     pub fn stretch(&self) -> f64 {
         Stretch::of(self).0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Stretch;
+
+    #[test]
+    fn physical_speed_inverts_a_stretched_face_flow() {
+        let (velocity, face, lower_column) = (7.0, 8000.0, 1234.0);
+        for scale in [1.0, 2.0, 100.0] {
+            let stretch = Stretch(scale);
+            let physical_flow = velocity * stretch.length(face) * lower_column;
+            let map_flow = stretch.per_column(physical_flow);
+            let recovered = stretch.physical_speed(map_flow / (face * lower_column));
+            assert!((recovered - velocity).abs() < 1e-12);
+        }
     }
 }

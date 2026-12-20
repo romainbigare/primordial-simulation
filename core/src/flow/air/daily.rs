@@ -10,11 +10,13 @@ use super::edge::Edges;
 use super::geometry::Built;
 use super::ground::{given, Ground};
 use super::implicit::{wind, Implicit};
-use super::rise::Lift;
+use super::rain::Wet;
+use super::rise::through;
 use super::soak::{land, Soaks};
 use super::stretch::Stretch;
 use super::together::Together;
 use super::weather::{Draws, Weather};
+use super::wind::gradient;
 use super::wind::{even, pushes, End};
 use super::{air_temp, at_height, heat::UP, step::Active};
 use crate::{math::mean_passed, store::Class, units::DAY, World, AIR};
@@ -40,7 +42,7 @@ pub(super) struct Mean {
     pub(super) cloud: Vec<f64>,
     pub(super) moved: Moved,
     pub(super) edges: Edges,
-    /// Daily weather wind used in slope lift, recorded only when observations are enabled.
+    /// Daily weather at the map centre and wind over each slope, recorded only on request.
     pub(super) observed_weather: Vec<[f64; 2]>,
     pub(super) observed_lift_wind: Vec<Vec<[f64; 2]>>,
 }
@@ -60,7 +62,7 @@ pub(super) struct Moved {
 pub(super) fn run(
     w: &World,
     s: &Scratch,
-    (act, ground, low): (&[Active], &Ground, &[[f64; 2]]),
+    (act, ground): (&[Active], &Ground),
     (ends, cell): (&[End], &Cell),
     dt: f64,
     draws: &mut Draws,
@@ -76,8 +78,7 @@ pub(super) fn run(
     let moved = Moved { a: a.clone(), b: b.clone(), mol: vec![0.0; ng * pairs], heat: vec![0.0; pairs] };
     let v = |len: usize| vec![0.0; len];
     let edges = Edges::of(w, s, ends, cell);
-    let lift = Lift::of(w, s);
-    let mut lifts = lift.at(low, [0.0; 2]);
+    let slope = gradient(w.mesh.cells(), &s.head, &[]);
     let mut out = Mean {
         t: v(na),
         space: v(na),
@@ -99,38 +100,52 @@ pub(super) fn run(
     // The buckets the step's rain wets as it falls (`Soak`).
     let mut soaks = Soaks::new(ground.soaks.clone(), ground.wet(), nx);
     // The wind of the step's days: with no weather, one implicit part for all of them, found from the air of the step's
-    // start; with weather, each day lifts the nodes' air, drawing their lower halves' air toward where it lifts and
-    // their upper halves' away (`Draw`), moves where the edges' air comes from, and adds its wind to the low wind the
-    // ground lifts the air in (`Weather`), each day's implicit part found from the air of the step's start.
+    // start; with weather, each day lifts the nodes' air, drawing their lower halves toward the lift and
+    // their upper halves away (`Draw`), and moves where the edges' air comes from. The ground reads the
+    // resulting signed lower flow; each implicit part is found from the air of the step's start.
     let winds = match Weather::of(w, s, ends, days as usize, draws) {
         None => Winds::Plain(Implicit::of(s, (&push, border, lines), (&out.moved.a, &out.moved.b), &x, dd)),
         Some(wx) => Winds::Drawn(Box::new((Draw::of(&w.cfg, air, (links, border, block), ends), wx)), x.clone()),
     };
+    let mut ground_slopes = None;
+    let rains: Vec<bool> = act.iter().map(|ac| ac.cond).collect();
+    let mut adjusted = None;
+    let mut order = Vec::new();
+    let plain_wind = matches!(winds, Winds::Plain(_)).then(|| through(w, ends, links, border, blocks, &push));
     for d in 0..days as usize {
-        // The ground lifts the air in the wind of the day: the low wind of the step and the eddies' wind of that day.
-        let weather_wind = match &winds {
-            Winds::Drawn(drawn, _) => drawn.1.wind(d),
-            Winds::Plain(_) => [0.0; 2],
-        };
-        if let Winds::Drawn(_, _) = &winds {
-            lifts = lift.at(low, weather_wind);
-        }
         if s.air_observation.is_some() {
-            out.observed_weather.push(weather_wind);
-            out.observed_lift_wind.push(low.iter().map(|v| [v[0] + weather_wind[0], v[1] + weather_wind[1]]).collect());
+            out.observed_weather.push(match &winds {
+                Winds::Drawn(drawn, _) => drawn.1.wind(d),
+                Winds::Plain(_) => [0.0; 2],
+            });
         }
-        exchange(w, s, (act, ground), (blocks, &one, &lifts), (&mut x, &mut e), (dd, dt), (&mut out, &mut working, &mut soaks));
+        let drawn_push = match &winds {
+            Winds::Plain(_) => None,
+            Winds::Drawn(drawn, _) => Some(push.drawn(ends, links, border, &drawn.0.flows(&drawn.1.lift(w, d)), &w.cfg)),
+        };
+        let today = drawn_push.as_ref().unwrap_or(&push);
+        let drawn_wind = drawn_push.as_ref().map(|today| through(w, ends, links, border, blocks, today));
+        let moving = drawn_wind.as_ref().or(plain_wind.as_ref()).expect("a day's wind");
+        if s.air_observation.is_some() {
+            out.observed_lift_wind.push(moving.clone());
+        }
+        let changed = moving.iter().any(|v| v[0] != 0.0 || v[1] != 0.0);
+        let wet = if changed {
+            let wet = adjusted.get_or_insert_with(|| ground.wet().clone());
+            let ground_slopes = ground_slopes.get_or_insert_with(|| ground.wet().slopes(w, &slope));
+            wet.along((w, s), (ground.wet(), ground_slopes), (act, &rains), moving, &x, &mut order);
+            &*wet
+        } else {
+            ground.wet()
+        };
+        exchange(w, s, (act, ground), (blocks, &one, wet), (&mut x, &mut e), (dd, dt), (&mut out, &mut working, &mut soaks));
         even(w, s, blocks, (&mut x, &mut e), border.len(), &mut out.moved);
         match &winds {
-            Winds::Plain(imp) => wind(w, s, (&push, border, lines, imp), (&mut x, &mut e), dd, &mut out.moved),
+            Winds::Plain(imp) => wind(w, s, (today, border, lines, imp), (&mut x, &mut e), dd, &mut out.moved),
             Winds::Drawn(drawn, start) => {
-                let (draw, wx) = &**drawn;
-                // The overturning's halves with the day's drawn flow, at the rates per mol of the step's start, as all
-                // of it.
-                let today = push.drawn(ends, links, border, &draw.flows(&wx.lift(w, d)), &w.cfg);
-                let imp = Implicit::of(s, (&today, border, lines), (&out.moved.a, &out.moved.b), start, dd);
-                wind(w, s, (&today, border, lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
-                out.edges.weather(w, s, (ends, cell), |xy| wx.shift(xy, d));
+                let imp = Implicit::of(s, (today, border, lines), (&out.moved.a, &out.moved.b), start, dd);
+                wind(w, s, (today, border, lines, &imp), (&mut x, &mut e), dd, &mut out.moved);
+                out.edges.weather(w, s, (ends, cell), |xy| drawn.1.shift(xy, d));
             }
         }
         out.edges.day(s, (&mut x, &mut e), (dd, w.cfg.gravity));
@@ -166,7 +181,7 @@ fn exchange(
     w: &World,
     s: &Scratch,
     (act, ground): (&[Active], &Ground),
-    (blocks, one, lifts): (&[Vec<u32>], &Together, &[f64]),
+    (blocks, one, wet): (&[Vec<u32>], &Together, &Wet),
     (x, e): (&mut [f64], &mut [f64]),
     (dd, dt): (f64, f64),
     (out, days, soaks): (&mut Mean, &mut Days, &mut Soaks),
@@ -180,7 +195,7 @@ fn exchange(
     warmth(w, s, blocks, one, (x, start, got), (dd, dt), (t, warms));
     one.warmed(got, warms);
     ts.iter_mut().enumerate().for_each(|(j, ts)| *ts = at_height(t[j], s.gam[j], s.za[j], s.zair[j]));
-    vapour(w, s, (act, ground), (blocks, one, lifts), (x, got, ts), (dd, dt), (stocks, [&mut mean[..], rain, ratio, dx]));
+    vapour(w, s, act, (blocks, one, wet), (x, got, ts), (dd, dt), (stocks, [&mut mean[..], rain, ratio, dx]));
     one.shared(got, dx);
     (0..s.state.gas.len() * na).for_each(|at| out.x[at] += mean[at] * share);
     // The share of each node's sky its clouds cover at the day's mean vapour (`Seen::clouded`), the most of its gases'.
@@ -188,7 +203,7 @@ fn exchange(
         let of = |(y, ac): (usize, &Active)| {
             let full = saturating(w, s, ac, j, ts[j]);
             if full > 0.0 {
-                ground.wet().nodes[j].clouded(y, mean[ac.gi * na + j] / full, w.cfg.moist_min)
+                wet.nodes[j].clouded(y, mean[ac.gi * na + j] / full, w.cfg.moist_min)
             } else {
                 0.0
             }
@@ -197,8 +212,8 @@ fn exchange(
     }
     // Where each node's rain lands and the air it meets there, per active gas and node (`[y * na + j]`), and what it
     // adds to what its cells evaporate (`soak::land`).
-    let touched = ground.wet().touched(s, t, rain);
-    let met = land(ground.wet(), act, (rain, ratio, &touched), (soaks, dd), (x, e, out));
+    let touched = wet.touched(s, t, rain);
+    let met = land(wet, act, (rain, ratio, &touched), (soaks, dd), (x, e, out));
     // What each node's layers send to space over the day, J, on the pool.
     let sky = crate::par::map_n(na, na.saturating_sub(1) * GLOW_WORK, |j| s.heat[j].sends(&w.chem, ts[j], UP) * air.area()[j] * dd);
     for j in 0..na {

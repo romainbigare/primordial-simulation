@@ -19,6 +19,7 @@ const TOUCH_WORK: usize = 90;
 
 /// Where each air node's rain falls, as of the step's start (`wet`): per node its entries (`Seen`), each a place: a
 /// cell alone (its index) or a patch of a body (`n` + its index in `patches`, `Place`); and per cell its place.
+#[derive(Clone)]
 pub(super) struct Wet {
     pub(super) nodes: Vec<Seen>,
     pub(super) patches: Vec<Place>,
@@ -28,6 +29,7 @@ pub(super) struct Wet {
 /// A patch of a body of standing liquid as its rain finds it, one surface (`surf::patches`): its cells with the share of its area
 /// each holds, the air nodes its cells see with their weights by area (`Corners::by_area`), and how much colder than that
 /// air the air touching it is, a mean by area, K (`Scratch::cool`).
+#[derive(Clone)]
 pub(super) struct Place {
     cells: Vec<u32>,
     area: Vec<f64>,
@@ -50,6 +52,46 @@ impl Place {
 }
 
 impl Wet {
+    /// Place slopes and areas, fixed for the whole air step.
+    pub(super) fn slopes(&self, w: &World, slope: &[[f64; 2]]) -> Vec<([f64; 2], f64)> {
+        let area = w.mesh.cells().area();
+        let mut ground: Vec<([f64; 2], f64)> = slope.iter().zip(area).map(|(&v, &a)| (v, a)).collect();
+        ground.extend(self.patches.iter().map(|p| {
+            let mut gradient = [0.0; 2];
+            let mut size = 0.0;
+            for (&i, &share) in p.cells.iter().zip(&p.area) {
+                gradient[0] += slope[i as usize][0] * share;
+                gradient[1] += slope[i as usize][1] * share;
+                size += area[i as usize];
+            }
+            (gradient, size)
+        }));
+        ground
+    }
+    /// Update only daily saturation thresholds, against each node's common vapour pool.
+    pub(super) fn along(
+        &mut self,
+        (w, s): (&World, &Scratch),
+        (base, ground): (&Wet, &[([f64; 2], f64)]),
+        (act, rains): (&[Active], &[bool]),
+        wind: &[[f64; 2]],
+        x: &[f64],
+        order: &mut Vec<(f64, f64)>,
+    ) {
+        let na = self.nodes.len();
+        for (j, (seen, source)) in self.nodes.iter_mut().zip(&base.nodes).enumerate() {
+            let air_area = w.mesh.level(AIR).area()[j];
+            let lower: f64 = (0..s.state.gas.len()).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum();
+            let density = s.nt[j] / (air_area * super::node_scale_height(s, j, w.cfg.gravity));
+            seen.adjust(source, rains, order, |y, e| {
+                let (grade, size) = ground[source.places()[e] as usize];
+                let velocity = wind[j];
+                let rise = density * (grade[0] * velocity[0] + grade[1] * velocity[1]);
+                let time = super::rise::crossing(size, velocity, w.cfg.rain_time);
+                super::rise::saturates(1.0, rise, lower / air_area, s.split[act[y].gi * na + j], time)
+            });
+        }
+    }
     /// Node `j`'s entries for active gas `x` in rising order of their ratio (`Seen`): past ratio `r` it holds
     /// `r Σ share - Σ share × ratio` of the gas over what saturates the parts of the air over the cells that see it, as
     /// a share of what saturates it at its mean ground (the per-cell rain of laws.md 1.5, summed).

@@ -2,9 +2,7 @@
 //! vapour through a day with its rain (`vapour`, laws.md 1.5).
 
 use super::super::Scratch;
-use super::ground::Ground;
-use super::rain::{Pool, Room};
-use super::rise::saturates;
+use super::rain::{Pool, Room, Wet};
 use super::step::Active;
 use super::together::Together;
 use crate::{units::R_GAS, World, AIR};
@@ -91,8 +89,8 @@ pub(super) fn saturating(w: &World, s: &Scratch, ac: &Active, j: usize, ts: f64)
 pub(super) fn vapour(
     w: &World,
     s: &Scratch,
-    (act, ground): (&[Active], &Ground),
-    (blocks, one, lifts): (&[Vec<u32>], &Together, &[f64]),
+    act: &[Active],
+    (blocks, one, wet): (&[Vec<u32>], &Together, &Wet),
     (x, got, ts): (&[f64], &[f64], &[f64]),
     (dd, dt): (f64, f64),
     (stocks, [mean, rain, ratio, dx]): (&mut [Stock], [&mut [f64]; 4]),
@@ -109,16 +107,7 @@ pub(super) fn vapour(
     let day = |Stock { at, pool, room, sums }: &mut Stock| {
         let (y, b) = (*at / nb, *at % nb);
         let (ac, nodes) = (&act[y], &blocks[b]);
-        // What saturates each node as the ground lifts its air or lets it sink (`rise::saturates`), its lower half from
-        // its air now.
-        let lower = |j: usize| (0..s.state.gas.len()).map(|q| (1.0 - s.split[q * na + j]) * x[q * na + j]).sum::<f64>();
-        let full = |j: usize| {
-            if ac.cond {
-                saturates(saturating(w, s, ac, j, ts[j]), lifts[j], lower(j), s.split[ac.gi * na + j], w.cfg.rain_time)
-            } else {
-                0.0
-            }
-        };
+        let full = |j: usize| if ac.cond { saturating(w, s, ac, j, ts[j]) } else { 0.0 };
         let held = |j: u32| x[ac.gi * na + j as usize];
         let all: f64 = nodes.iter().map(|&j| held(j)).sum();
         let gives: f64 = nodes.iter().map(|&j| got[j as usize * (1 + nx) + 1 + y]).sum();
@@ -128,7 +117,7 @@ pub(super) fn vapour(
         pool.off.extend(nodes.iter().zip(&pool.v).map(|(&j, v)| held(j) - v * all));
         pool.full.clear();
         pool.full.extend(nodes.iter().map(|&j| full(j as usize)));
-        *sums = [all, pool.day((&ground.wet, y, nodes), all, (dd, dt, w.cfg.rain_time), room)];
+        *sums = [all, pool.day((wet, y, nodes), all, (dd, dt, w.cfg.rain_time), room)];
     };
     if crate::par::pays(shareable) {
         crate::par::each_init(stocks, nx * na, || (), |_, stock| day(stock));
