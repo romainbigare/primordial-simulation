@@ -37,7 +37,7 @@ Open `http://localhost:8000` for a live world (seed, size and shape in the World
 tape copied into `dist/`, or `?world=FILE` to open a snapshot. A file can also be dropped on the page.
 
 Select **Highlands** in the World panel or try `?seed=3&size=32&shape=highlands&band=20,65` for the
-high plateau north of the main ridge. The browser and CLI default to Drawn. Use `--shape highlands` in the CLI. Include the shape
+high plateau north of the main ridge. Highlands is the default. Choose Drawn or One island under World → Shape, or use `--shape drawn` or `--shape one` in the CLI. Include the shape
 when sharing a seed. One island (`--shape one`) has a single central rise.
 
 ## The docs

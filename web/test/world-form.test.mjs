@@ -16,7 +16,7 @@ const code = ['layout', 'shape', 'earth', 'icons', 'choices', 'world-form'].map(
 const { fillForm, readForm, SHAPE_CODE } = new Function('document', 'matchMedia', `${code}\nreturn { fillForm, readForm, SHAPE_CODE };`)(document, () => ({ matches: false }));
 
 test('the default and each URL shape reach the world with the matching Wasm code', () => {
-  for (const [query, shape, code] of [['', 'Drawn', 1], ['highlands', 'Highlands', 2], ['drawn', 'Drawn', 1], ['one', 'One', 0], ['unknown', 'Drawn', 1]]) {
+  for (const [query, shape, code] of [['', 'Highlands', 2], ['highlands', 'Highlands', 2], ['drawn', 'Drawn', 1], ['one', 'One', 0], ['unknown', 'Highlands', 2]]) {
     fillForm(new URLSearchParams(query ? `shape=${query}` : ''));
     assert.equal(readForm().shape, shape);
     assert.equal(SHAPE_CODE[shape], code);

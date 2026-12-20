@@ -15,7 +15,7 @@ pub const USAGE: &str = "usage:
                           that band, its edges open on the planet's air (laws.md 1.6)
     --shape NAME          an island's large shape: drawn (one to several rises drawn from the seed: several lands, a
                           ring, a long land), highlands (a high land with mountain ranges),
-                          or one (one rise in the middle of the map) (drawn)
+                          or one (one rise in the middle of the map) (highlands)
     --weather NAME        an island's weather: strong (the eddies' measured speed, 6 m/s) or soft (the speed their
                           diffusion alone gives, 2 m/s: worldgen::terrain::soft_weather) (strong)
     --fine X,Y,W,H        on a globe, the W x H air blocks from column X and row Y in squares, the rest one cell an
@@ -150,12 +150,12 @@ impl Args {
         cfg.validate().map(|_| cfg)
     }
 
-    /// The large shape of a new island of `--shape NAME` (`Shape::Drawn` if it is not there); an error if it is not one.
+    /// The large shape of a new island of `--shape NAME` (`Shape::Highlands` if it is not there); an error if it is not one.
     pub fn shape(&self) -> Result<Shape, String> {
         match self.value::<String>("--shape").as_deref() {
-            None | Some("drawn") => Ok(Shape::Drawn),
+            Some("drawn") => Ok(Shape::Drawn),
             Some("one") => Ok(Shape::One),
-            Some("highlands") => Ok(Shape::Highlands),
+            None | Some("highlands") => Ok(Shape::Highlands),
             Some(other) => Err(format!("--shape {other}: want one, drawn or highlands")),
         }
     }
@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn shape_names_and_default() {
-        assert_eq!(Args(vec![]).shape(), Ok(Shape::Drawn));
+        assert_eq!(Args(vec![]).shape(), Ok(Shape::Highlands));
         for (name, shape) in [("one", Shape::One), ("drawn", Shape::Drawn), ("highlands", Shape::Highlands)] {
             assert_eq!(Args(vec!["--shape".into(), name.into()]).shape(), Ok(shape));
         }

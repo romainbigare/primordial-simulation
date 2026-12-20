@@ -166,8 +166,8 @@ Layer 1  THE BOOKS    slow physics and life as fields on fixed cells. Every elem
 A world is one square map of 128 x 128 squares of 2 km (256 km a side). 64 x 64 is the size to judge by in tests and
 pictures. A world of 512 costs about 64 times a world of 64 per year, so sizes above 128 wait until speed is looked
 at. There is no globe as a world to play (a globe stays only as the planet's strip that gives an island its air).
-A seed places one to several raised blocks in Drawn (`--shape drawn`, the default). Highlands
-(`--shape highlands`) gives them headlands, mountain ranges and tilted plateaus.
+A seed places one to several raised blocks in Drawn (`--shape drawn`). Highlands
+(`--shape highlands`, the default) gives them headlands, mountain ranges and tilted plateaus.
 One island (`--shape one`) has one rise in the middle. The shape travels with the seed in the world's
 settings and its debug link. The simulation and the ground workers use the same shape codes.
 

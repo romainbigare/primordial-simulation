@@ -7,7 +7,7 @@
     },
     "seed1": {
       "about": "the Drawn reference world: seed 1, size 32, band 20,65, the six starting kinds, the takers in year 52",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 42.75,
       "years": 10
     },
@@ -23,52 +23,52 @@
     },
     "high_basin": {
       "about": "seed 3, size 32, warm band 5,50, the six starting kinds and the takers from year 10, saved in June of year 20",
-      "run": ["--seed", "3", "--size", "32", "--band", "5,50", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "3", "--size", "32", "--band", "5,50", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 20.416666666666668
     },
     "owner": {
       "about": "the owner's world: seed 1, size 32, band 20,65, the six starting kinds, the takers from year 10. A year starts in January (the north's winter solstice). The saved world is June of year 20 and the page plays it one month: July of year 20",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 20.416666666666668
     },
     "warm150": {
       "about": "A mature warm island with low coastal woods and tall, broad crowns. July of year 150, played a month.",
-      "run": ["--seed", "1", "--size", "32", "--band", "5,50", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "5,50", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 150.5
     },
     "owner_oct": {
       "about": "the owner's world as `owner`, saved in September of year 19 and played one month by the page: October of year 19",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 19.666666666666668
     },
     "owner_nov": {
       "about": "the owner's world as `owner`, saved in October of year 19 and played one month by the page: November of year 19",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 19.75
     },
     "owner_dec": {
       "about": "the owner's world as `owner`, saved in November of year 19 and played one month by the page: December of year 19, the month its broad-leaved trees drop their leaves",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 19.833333333333332
     },
     "owner_jan": {
       "about": "the owner's world as `owner`, saved in December of year 19 and played one month by the page: January of year 20",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 19.916666666666668
     },
     "owner_y40": {
       "about": "the owner's world as `owner`, saved in June of year 40 and played one month by the page: July of year 40",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 40.416666666666668
     },
     "owner_y40_jan": {
       "about": "the owner's world as `owner`, saved in December of year 39 and played one month by the page: January of year 40",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 39.916666666666668
     },
     "hunters": {
       "about": "the page's own world with hunters: seed 1, size 32, band 20,65, the six starting kinds in year 10 and the two that take prey in year 20, late summer of year 31",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "10"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "10"],
       "at": 31.75
     },
     "card": {
@@ -85,45 +85,45 @@
     },
     "seed1_wet": {
       "about": "the page's own world in its wettest months (42.5), stepped a month in the page: a month's load and plumes are counted as it steps, not saved",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 42.5,
       "step": 1
     },
     "seed1_dry": {
       "about": "the same world in its driest months (42.0), stepped a month in the page",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 42.0,
       "step": 1
     },
     "swamp": {
       "about": "a world with plants standing in liquid: seed 1, size 48, band 20,65, the six starting kinds, the takers in year 52 (about 20 km² of shallow pond ground)",
-      "run": ["--seed", "1", "--size", "48", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "48", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 42.75
     },
     "snow_in": {
       "about": "the page's own world in the month the snow comes in on the mountains (month 10 of year 42), played a month by `between`",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 42.833333333333336
     },
     "young": {
       "about": "the page's own world when young, much of its ground still bare (9.75, late in year 9)",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 9.75
     },
     "animals": {
       "about": "the page's own world at 55.75, three and three quarter years after the takers are placed",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 55.75
     },
     "animals_gap": {
       "about": "the same world stepped a month in the page, so the animals have a frame before and a frame now",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 55.75,
       "step": 1
     },
     "fire": {
       "about": "the page's own world at 54.667, stepped two months in the page: the fire the core itself lit burns in both frames, its front a square south in the second (no god brush)",
-      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--roster", "--fauna-year", "52"],
+      "run": ["--seed", "1", "--size", "32", "--band", "20,65", "--shape", "drawn", "--roster", "--fauna-year", "52"],
       "at": 54.666666666666664,
       "step": 2
     },
