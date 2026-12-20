@@ -242,9 +242,9 @@ impl Shore {
     /// samples meet another's at another level. Only `by`'s where no other pond is about it.
     pub(super) fn ponds_about(&self, by: &Beside) -> Vec<(Beside, f64)> {
         let mut out = vec![(Beside { ..*by }, by.share(|k| self.pond[k] == by.pond))];
-        for &(k, _) in &by.about {
+        for &(k, weight) in &by.about {
             let q = self.pond[k];
-            if q != NONE && out.iter().all(|o| o.0.pond != q) {
+            if weight > 0.0 && q != NONE && out.iter().all(|o| o.0.pond != q) {
                 out.push((Beside { pond: q, level: self.levels[q as usize], ..*by }, by.share(|j| self.pond[j] == q)));
             }
         }
@@ -349,4 +349,17 @@ impl Shore {
 fn bspline(t: f64) -> [f64; 4] {
     let s = 1.0 - t;
     [s * s * s / 6.0, (4.0 - 6.0 * t * t + 3.0 * t * t * t) / 6.0, (1.0 + 3.0 * t + 3.0 * t * t - 3.0 * t * t * t) / 6.0, t * t * t / 6.0]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Shore, NONE};
+
+    #[test]
+    fn zero_weight_neighbours_do_not_make_a_pond_blend() {
+        let shore = Shore { across: 2, down: 2, pond: vec![NONE, 0, 1, 1], levels: vec![10.0, 20.0], ..Default::default() };
+        let beside = shore.beside([0.5, 0.5]);
+        let ponds = shore.ponds_about(&beside);
+        assert_eq!(ponds.len(), 1, "only the chosen shore is drawn at the sample centre");
+    }
 }
