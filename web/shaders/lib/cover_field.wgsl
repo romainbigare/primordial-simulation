@@ -63,7 +63,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   // Under liquid where no square about the point holds cover, none stands: every layer reads none (`on_land`; the
   // squares of the cells about it hold none in any layer, its patch's too, as the patch's cell is one of the four
   // about it), and under liquid no burn reads its patch (burn.wgsl). Neither the patch nor a layer is read.
-  if (b.depth > 0.0 && land_plain <= LAND_LEAST && land_smooth <= LAND_LEAST) { return CoverAt(vec4f(0.0), 0.0, 0.0, 0.0, vec4f(0.0), 0.0, 0.0, 0.0, vec4f(0.0)); }
+  if (b.depth > 0.0 && land_plain <= LAND_LEAST && land_smooth <= LAND_LEAST) { return CoverAt(vec4f(0.0), 0.0, 0.0, vec2f(0.0), vec4f(0.0), 0.0, 0.0, 0.0, vec4f(0.0)); }
   cell_patch_at(at, e);
   let h = cover_holds(at, e, b);
   // Under the trees: the sward and the low lattices (`low_cover`), then the trees over them.
@@ -72,7 +72,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   let low = dst.a;
   dst = lattice_field(at, e, STANDS, h.trees, h.wide, b, h.hold[STANDS], h.leafy[STANDS], dst, h.tc, 0.0, 0.0);
   // The crowns that stand over the point in leaf shade its floor (crag.wgsl `floor_of`).
-  return CoverAt(dst, h.shading, field_at(at, SHADE_LAYER).w, field_at(at, LAND_LAYER).y, h.wet, min(field_at(at, SWARD_LAYER).a, 1.0), low, far_crowns, alpine_living);
+  return CoverAt(dst, h.shading, field_at(at, SHADE_LAYER).w, field_at(at, LAND_LAYER).yz, h.wet, min(field_at(at, SWARD_LAYER).a, 1.0), low, far_crowns, alpine_living);
 }
 
 // Lattice l's field `f` at `at`, seen at `e` m a pixel over `b`, its marks' mean widths there `wide` (`WIDE_LAYER`),

@@ -462,9 +462,10 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 .route-zooms button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .route-controls button:disabled { opacity: .4; cursor: default; }
 .route-water { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.route-water[hidden] { display: none; }
 .route-water output { color: var(--muted); font-variant-numeric: tabular-nums; }
 .route-water input { grid-column: 1 / -1; width: 100%; margin: 0; }
-.route-preset { width: 100%; text-align: left; color: var(--accent); }
+.route-preset { width: 100%; min-height: 44px; color: var(--accent); }
 @media (max-width: 650px) { .route-bar { top: calc(var(--edge) + 60px); width: min(280px, calc(100vw - 2 * var(--edge))); } }
 
 /* Optional growth to the route's date, and the choice to let the world run afterwards. */

@@ -2,20 +2,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { plain } from './kit.mjs';
+const plain = n => readFileSync(new URL(`../dist/.js/${n}.js`, import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
 
 const fields = Object.fromEntries(['seed', 'size', 'variety', 'band', 'shape', 'weather', 'cold-roster', 'reference-year'].map(id => [id, {
   dataset: {}, value: '', innerHTML: '', output: { textContent: '' },
   querySelector(selector) {
     if (selector === 'output') return this.output;
     const value = this.innerHTML.match(/aria-checked="true" data-value="([^"]+)"/)?.[1];
-    return { dataset: { value } };
+    return value === undefined ? null : { dataset: { value } };
   },
 }]));
 const document = { getElementById: id => fields[id] };
 const route = JSON.parse(readFileSync(new URL('../src/alpine-route.json', import.meta.url)));
+const warmRoutes = JSON.parse(readFileSync(new URL('../src/warm-routes.json', import.meta.url)));
+const routes = [{ ...route, name: 'Alpine Lake' }, ...warmRoutes];
 const code = ['layout', 'shape', 'earth', 'icons', 'weather', 'choices', 'world-form'].map(plain).join('\n');
-const { fillForm, readForm, referenceYearAsked, SHAPE_CODE, WEATHERS } = new Function('alpineRoute', 'document', 'matchMedia', `${code}\nreturn { fillForm, readForm, referenceYearAsked, SHAPE_CODE, WEATHERS };`)(route, document, () => ({ matches: false }));
+const { fillForm, readForm, referenceYearAsked, SHAPE_CODE, WEATHERS } = new Function('routes', 'document', 'matchMedia', `${code}\nreturn { fillForm, readForm, referenceYearAsked, SHAPE_CODE, WEATHERS };`)(routes, document, () => ({ matches: false }));
+
+test('the reference is unavailable before the controls have been populated', () => {
+  assert.equal(referenceYearAsked(), null);
+});
 
 test('the default and each URL shape reach the world with the matching Wasm code', () => {
   for (const [query, shape, code] of [['', 'Highlands', 2], ['highlands', 'Highlands', 2], ['dunes', 'Dunes', 3], ['drawn', 'Drawn', 1], ['one', 'One', 0], ['unknown', 'Highlands', 2]]) {
@@ -73,4 +79,18 @@ test('the surveyed month is optional and follows only its own starting mix and s
   assert.equal(referenceYearAsked(), null);
   fillForm(new URLSearchParams());
   assert.equal(fields['reference-year'].checked, false);
+});
+
+
+test('each reference year requires its own full settings and clears on a change', () => {
+  for (const r of routes) {
+    const w = r.world;
+    fillForm(new URLSearchParams({ seed: w.seed, size: w.size, band: w.band.join(','), shape: w.shape, weather: w.weather, variety: w.variety, coldRoster: w.coldRoster ? '1' : '0' }));
+    assert.equal(fields['reference-year'].disabled, false);
+    assert.equal(referenceYearAsked(), null);
+    fields['reference-year'].checked = true;
+    assert.equal(referenceYearAsked(), w.at);
+    fields.seed.value = String(w.seed + 1);
+    assert.equal(referenceYearAsked(), null);
+  }
 });

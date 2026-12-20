@@ -5,7 +5,7 @@
 // draw make. No kind is a class: a plant's size, shape and colour are functions of its numbers.
 import type { Rgb } from './style';
 import type { CellTable } from './cell-table';
-import { DESIGN, designOf, grownWalls, needleSite, seenFar, softShare, standsOf, treeFrom } from './style';
+import { DESIGN, designOf, grownWalls, needleSite, seenFar, softShare, standsOf, treeFrom, wetForestOpportunity } from './style';
 import { CONE, TIERED, formOf } from './form';
 import { kindHeld, kindSlot } from './kinds_before';
 import { K, boundOf, groupsOf, lookOfRow } from './kind_row';
@@ -188,6 +188,10 @@ function patchOf(s: Sheet, i: number, p: number, base: number): void {
   for (let q = 0; first >= 0 && q < 4; q++) s.table[s.texel(s.P.chance + STANDS * s.t.kinds + first, i) + q] *= -1;
   putField(s.field, i, layer, g.paint, g.sward, g.flowers, g.shed);
   s.field[layer(FIELD.land, i) + 1] = Math.min(g.needle, 1);
+  // Existing land texel: the current canopy's warm wet opportunity, per patch.
+  const trees = g.paint[STANDS], pores = numberAt(s, i, TABLE_ROW.pores);
+  const soil = pores > 0 ? numberAt(s, i, TABLE_ROW.pore) / pores : 0;
+  s.field[layer(FIELD.land, i) + 2] = wetForestOpportunity(numberAt(s, i, TABLE_ROW.t), soil, trees.tall / Math.max(trees.covered, 1e-9), trees.leaves());
   [g.covered > 0 ? g.wading / g.covered : 0, g.wading > 0 ? g.reach / g.wading : 0, g.herbs > 0 ? g.herbReach / g.herbs : 0, g.herbs > 0 ? g.herbTall / g.herbs : 0].forEach((v, q) => { s.field[layer(FIELD.wet, i) + q] = v; });
 }
 

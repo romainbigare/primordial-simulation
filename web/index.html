@@ -13,8 +13,8 @@
   <div class="msg" id="msg">Loading world…</div>
 </div>
 <div id="ui">
-  <div class="reference-grow" id="reference-grow" role="dialog" aria-modal="true" aria-label="Growing the Alpine Lake world" hidden>
-    <div class="reference-grow-card glass"><b>Growing the Alpine Lake world</b><span id="reference-progress" role="status"></span>
+  <div class="reference-grow" id="reference-grow" role="dialog" aria-modal="true" aria-label="Growing the reference world" hidden>
+    <div class="reference-grow-card glass"><b id="reference-grow-title">Growing the reference world</b><span id="reference-progress" role="status"></span>
       <progress id="reference-progress-bar" value="0" max="1" aria-label="World growth"></progress>
       <button type="button" id="reference-cancel">Stop growing</button>
     </div>
@@ -56,7 +56,7 @@
     <div id="route-content"><p id="route-about" aria-live="polite"></p>
     <div class="route-controls"><button type="button" id="route-prev">Previous</button><button type="button" id="route-next">Next</button></div>
     <div class="route-zooms" id="route-zooms" aria-label="View scale"></div>
-    <div class="route-water"><label for="route-water">Follow water</label><output id="route-distance" for="route-water"></output>
+    <div class="route-water" id="route-water-box"><label for="route-water">Follow water</label><output id="route-distance" for="route-water"></output>
       <input id="route-water" type="range" min="0" step="any" value="0" aria-label="Distance downstream from the outlet"></div>
     <small id="route-note">Land, water and plants can change as the world runs.</small></div>
   </div>
@@ -89,9 +89,10 @@
   <section class="panel glass" id="panel-new" aria-label="New world">
     <div class="head"><button class="ib sm back" data-panel="world" data-icon="left" aria-label="Back to World" title="Back"></button><h2>New world</h2><button class="ib sm" data-close data-icon="close" aria-label="Close" title="Close (Esc)"></button></div>
     <form class="wform" id="live">
-      <button class="route-preset" id="route-preset" type="button">Use Alpine Lake settings</button>
+      <label for="route-preset">Use landscape settings</label>
+      <select class="route-preset" id="route-preset"><option value="">Choose a landscape…</option></select>
       <label class="reference-choice" id="reference-choice"><input id="reference-year" type="checkbox">
-        <span>Grow to the route’s year <b id="reference-year-label"></b><small>Only with Alpine Lake settings. Starts ready to explore and can take several minutes or longer, depending on your device.</small></span>
+        <span>Grow to <b id="reference-year-label"></b><small>Only with matching landscape settings. Starts ready to explore and can take several minutes or longer, depending on your device.</small></span>
       </label>
       <div><label class="flab" for="seed" data-icon="seed">Seed</label>
         <div class="seedbox"><input id="seed" type="number" min="0" step="1" value="1" inputmode="numeric"><button class="dice" id="dice" type="button" data-icon="dice" aria-label="Random seed" title="Random seed"></button></div></div>

@@ -2,8 +2,10 @@
 mod components;
 mod ecology;
 mod geography;
+mod jungle;
 mod relief;
 mod route;
+mod shore;
 mod terrain;
 
 use pcore::space::terrain::Shape;
@@ -38,6 +40,16 @@ fn run(args: &[String]) -> Result<Value, String> {
             Ok(json!({"source": {"kind":"terrain", "seed":seed, "size":size, "shape":shape, "south":south, "north":north},
                 "dimensions": {"across":samples.across, "down":samples.down}, "terrain":terrain::survey(&samples), "ecology":null}))
         }
+        [mode, path] if mode == "shore" || mode == "jungle" => {
+            let (mut world, _): (pcore::World, (Schedule, tape::Kept)) =
+                tape::load_snapshot(path).map_err(|e| format!("load {path}: {e}"))?;
+            pcore::flow::state(&mut world, true);
+            if mode == "shore" {
+                Ok(shore::survey(&world))
+            } else {
+                Ok(jungle::survey(&world))
+            }
+        }
         [mode, path] if mode == "network" => {
             let (mut world, _): (pcore::World, (Schedule, tape::Kept)) =
                 tape::load_snapshot(path).map_err(|e| format!("load {path}: {e}"))?;
@@ -61,7 +73,10 @@ fn run(args: &[String]) -> Result<Value, String> {
                 "terrain":terrain::survey(&samples), "ecology":ecology::survey(&world)}),
             )
         }
-        _ => Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot PATH | network PATH | route PATH POND".into()),
+        _ => {
+            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle PATH | network PATH | route PATH POND"
+                .into())
+        }
     }
 }
 

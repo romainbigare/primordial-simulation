@@ -90,7 +90,7 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.below = 1.0;
   s.stone_group = vec4f(0.0);
   s.outlet_offset = vec2f(0.0);
-  s.canopy = 0.0;
+  s.canopy = 0.0; s.wet_forest = 0.0; s.coast_exposure = 1.0; s.shell_reach = 0.0;
   s.needle = 0.0;
   s.far = 0.0;
   // A tape knows no lake's fetch (`Spot.fetch` 0): a lake's shore has no waves there.

@@ -335,9 +335,9 @@ fn standing_seen(depth: f32, rel: f32) -> f32 { return LAKE_SCALE * depth + STAN
 // surface's mirrored sky is not taken from the water's own colour (a mirror adds light, it takes none: the sheen is no
 // less than none).
 const SHEEN = 0.24;
-fn painted_through(bed: vec3f, depth: f32, g: vec2f, hidden: f32, o: Optics) -> vec3f {
+fn painted_through(bed: vec3f, depth: f32, g: vec2f, hidden: f32, o: Optics, lift: f32) -> vec3f {
   let t = exp(-2.0 * o.k * depth);
-  return mix(bed, BEACH_SAND * BED_TONE, BED_LIGHTEN) * t + o.deep * (1.0 - t) + painted_reflection(g, hidden);
+  return mix(bed, BEACH_SAND * BED_TONE, BED_LIGHTEN * lift) * t + o.deep * (1.0 - t) + painted_reflection(g, hidden);
 }
 fn painted_reflection(g: vec2f, hidden: f32) -> vec3f {
   let flat = surface_seen(vec2f(0.0), MAP_VIEW, 0.0);
@@ -347,6 +347,9 @@ fn painted_reflection(g: vec2f, hidden: f32) -> vec3f {
 // Red fades first. The cyan return builds as the wet bed fades from view.
 const SHOAL_WATER = vec3f(0.023, 0.51, 0.52);
 const SHOAL_ATTENUATION = vec3f(0.62, 0.26, 0.23);
+// A mineral or muddy sea bed keeps most of its own colour. Shell-rich shoals
+// receive the full painted lightening; lakes keep their existing bed treatment.
+const MIN_COAST_BED_LIFT = 0.25;
 // Standing liquid, `sea` of it the sea's (the rest a lake's, its inland optics `o`), carrying `load` g/m³: the sea's
 // clear water over the open sea's colour, which darkens with depth; a lake's (`LAKE_CLEAR`) over its own colour
 // (`LAKE_WATER`); each turbid with its load (water.wgsl `loaded_k`).
@@ -358,7 +361,8 @@ fn standing_painted(bed: vec3f, depth: f32, shoal: vec2f, hidden: f32, sea: f32,
   let clear = mix(CLEAR_ATTENUATION, SHOAL_ATTENUATION, shoal.x);
   let k = mix(o.k, loaded_k(clear, load), mix(LAKE_CLEAR, 1.0, sea));
   let colour = mix(mix(lake, open, sea), SHOAL_WATER * shoal.y, shoal.x);
-  return painted_through(bed, depth, vec2f(0.0), hidden, Optics(k, loaded_deep(colour, load)));
+  let lift = mix(1.0, mix(MIN_COAST_BED_LIFT, 1.0, shoal.x), sea);
+  return painted_through(bed, depth, vec2f(0.0), hidden, Optics(k, loaded_deep(colour, load)), lift);
 }
 
 // A point of a plant of colour `c` (linear) `height` m over the ground at its foot, where liquid stands `depth` m deep

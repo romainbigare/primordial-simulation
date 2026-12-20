@@ -26,6 +26,7 @@ fn land_water(at: vec2f, e: f32, cs: Corners, lg: LandGround, lc: LandChannel) -
 fn liquid_spot(at: vec2f, w: LandWater) -> Spot {
   let st = w.st;
   var p: Spot;
+  p.coast_exposure = 1.0; p.shell_reach = 0.0;
   // A film of liquid over the drawn ground is soaked ground, not water (`FILM_M`).
   p.depth = select(st.depth, 0.0, st.depth < FILM_M);
   // What standing liquid carries: its plumes' load (web/src/land.ts), in the Earth view in streaks (`PLUME_STREAK`).
@@ -117,9 +118,11 @@ fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_o
   p.cover = cf.cover;
   p.alpine_living = cf.alpine_living;
   p.canopy = cf.canopy;
+  // The stand's shading in cf.canopy already accounts for stems laid down by a flood.
+  p.wet_forest = clamp(cf.forest.y, 0.0, 1.0);
   p.far = cf.far;
   p.shed = cf.shed;
-  p.needle = cf.needle;
+  p.needle = cf.forest.x;
   p.wading = cf.wet.x;
   p.reach = cf.wet.y;
   // Herbs that stand in liquid deeper than they are tall float their leaves on it (afloat.wgsl), where their roots
@@ -220,6 +223,43 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
   return Stones(p, moved, fall);
 }
 
+// Bounded local coastal openness: two heights along each of eight directions.
+// Land at either sample limits its direction. The terrain's 125 m heights are read
+// linearly so moving over sample boundaries does not make the shore flicker.
+// This is a short-range obstruction proxy, not a full wind or wave forecast.
+const COAST_NEAR_M = 250.0; const COAST_FAR_M = 2000.0;
+const COAST_HEIGHT_M = 3.0; const COAST_ZONE_M = vec2f(3.0, 6.0);
+const COAST_DIAGONAL = 0.70710678; const COAST_NEAR_WEIGHT = 0.6;
+const COAST_OPEN_NORMAL = 0.25;
+fn coast_open_at(at: vec2f) -> f32 {
+  let extent = land.map.x * land.map.yz;
+  let outside = max(max(-at.x, at.x - extent.x), max(-at.y, at.y - extent.y));
+  let edge_width = max(extent.x / land.samples.x, extent.y / land.samples.y);
+  if (outside >= edge_width) { return 1.0; }
+  let half_texel = 0.5 / land.samples.xy;
+  let uv = clamp(at / extent, half_texel, vec2f(1.0) - half_texel);
+  let h = textureSampleLevel(rock_field, detail_sampler, uv, LAID_PLANE, 0.0).y;
+  let open = 1.0 - ease(-COAST_HEIGHT_M, 0.0, h - earth.view.z);
+  return mix(open, 1.0, ease(0.0, edge_width, outside));
+}
+// Require a nearby low sample for shell sand. A level dry plain can sit just above
+// sea level for kilometres without the wash ever reaching its interior.
+const SHELL_NEAR_RAYS = 1.5;
+fn coast_openness(at: vec2f) -> vec2f {
+  let ways = array<vec2f, 8>(vec2f(1.0, 0.0), vec2f(COAST_DIAGONAL, COAST_DIAGONAL), vec2f(0.0, 1.0),
+    vec2f(-COAST_DIAGONAL, COAST_DIAGONAL), vec2f(-1.0, 0.0), vec2f(-COAST_DIAGONAL, -COAST_DIAGONAL),
+    vec2f(0.0, -1.0), vec2f(COAST_DIAGONAL, -COAST_DIAGONAL));
+  var open = 0.0; var shore = 0.0;
+  for (var i = 0; i < 8; i++) {
+    let near = coast_open_at(at + COAST_NEAR_M * ways[i]);
+    let far = coast_open_at(at + COAST_FAR_M * ways[i]);
+    shore += near;
+    open += near * (COAST_NEAR_WEIGHT + (1.0 - COAST_NEAR_WEIGHT) * far);
+  }
+  // An open straight shore has land behind it and open water in front.
+  return vec2f(clamp(open * COAST_OPEN_NORMAL, 0.0, 1.0), ease(0.0, SHELL_NEAR_RAYS, shore));
+}
+
 // The bed's colour where it shows or stones of it lie, and the shore's waves, sand and swash.
 fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen: BedSeen) -> Spot {
   var p = p0;
@@ -241,6 +281,13 @@ fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen
   // floods laid, a delta's top or a flood plain, not a beach.
   p.sand = beach(p.sea, lg.g.h - earth.view.z, p.over, p.shore_slope, p.loose, look.z * (1.0 - laid_share(p)), waves);
   p.swash = swash_of(over_ponds(lg.tiled, 0.0), waves, length(lg.tiled.slope), at, e);
+  // Only the immediate sea edge pays for the local obstruction probe.
+  let coast_near = 1.0 - ease(COAST_ZONE_M.x, COAST_ZONE_M.y, abs(lg.tiled.h - earth.view.z));
+  if (styled() && p.sand > 0.0 && p.sea > 0.0 && coast_near > 0.0) {
+    let access = coast_openness(at);
+    p.coast_exposure = mix(1.0, access.x, coast_near * p.sea);
+    p.shell_reach = access.y * coast_near;
+  }
   // A beach of pebbles takes their colour from the bed they are worn from (colour_spot.wgsl `shore_grain`).
   if (p.sand > 0.0 && p.rock <= 0.0 && p.stony <= 0.0 && !stones_of_bed) {
     if (!made) { make = bed_make_at(at, lg.place.at, e, loose < SOIL_SMEAR_M); }

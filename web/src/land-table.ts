@@ -19,6 +19,10 @@ const NO_POND_M = 1000;
  * squares hold land, whose ice is its snow. */
 const OPEN_SEA_M = 20;
 
+/** Latest air-step precipitation rate at which the sheen on unfrozen foliage is full, m/day.
+ * A response to the recent mean, with no claim to know which instant it rained. */
+const WET_LEAVES_M_DAY = 0.008;
+
 /** The squares of a layer decoded in a step (a lookup each: a step holds many). */
 const DECODE_SQUARES_A_STEP = 4096;
 
@@ -90,6 +94,8 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
     data[a] = ground[0][i] / 255; data[a + 1] = ground[1][i] / 255; data[a + 2] = ground[2][i] / 255; data[a + 3] = seaShare[i];
     data[at(TABLE_PLANE.landIce, i)] = landIce[i];
     data[at(TABLE_PLANE.landIce, i) + 2] = rain[i] * rainYearM;
+    const fall = rowAt(i, TABLE_ROW.shower) * liquidM3 * DAY_S;
+    data[at(TABLE_PLANE.landIce, i) + 3] = look.mode === 'earth' && landT[i] > table.melt ? Math.min(1, fall / WET_LEAVES_M_DAY) : 0;
     a = at(TABLE_PLANE.view, i);
     data[a] = shown ? shown[i] / 255 : 0; data[a + 1] = organic[i]; data[a + 2] = landT[i]; data[a + 3] = landZ[i];
     a = at(TABLE_PLANE.grainShift, i);

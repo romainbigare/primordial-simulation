@@ -24,9 +24,9 @@ export const MARK = { x: 0, y: 1, turn: 2, lengthM: 3, widthM: 4, depthM: 5, age
 /** The words of the record `MARK`. */
 export const MARK_WORDS = 9;
 /** The place of each word of the record `TABLE_ROW` (view/src/layout.rs), by name. */
-export const TABLE_ROW = { z: 0, t: 1, cools: 2, ice: 3, top: 4, low: 5, stands: 6, pore: 7, pores: 8, soil: 9, land: 10 } as const;
+export const TABLE_ROW = { z: 0, t: 1, cools: 2, ice: 3, top: 4, low: 5, stands: 6, pore: 7, pores: 8, soil: 9, land: 10, shower: 11 } as const;
 /** The words of the record `TABLE_ROW`. */
-export const TABLE_ROW_WORDS = 11;
+export const TABLE_ROW_WORDS = 12;
 /** The place of each word of the record `TABLE_KIND` (view/src/layout.rs), by name. */
 export const TABLE_KIND = { root: 0, kg: 1, stem: 2, perM2: 3, height: 4, width: 5, cover: 6, crown: 7, wood: 8, leaf: 9, pigment: 10, moist: 11, frost: 12, fuel: 13, act: 14, frozen: 15, fell: 16, inLeaf: 17, seed: 18, rooted: 19, need: 20, walls: 21, slot: 22, patch: 23 } as const;
 /** The words of the record `TABLE_KIND`. */
@@ -273,7 +273,7 @@ export const PATCH_FIELDS = 25;
 export const TABLE_PLANE = { ground: 0, liquid: 1, soil: 2, surface: 3, landIce: 4, view: 5, grainShift: 6 } as const;
 /** The planes of the cells' table. */
 export const TABLE_PLANES = 7;
-/** The number of a square's table where its saturation index goes: the first past the core's row. */
+/** The number of a square's table where its saturation index goes: in place of the fall rate moved to the land ice plane. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
 export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

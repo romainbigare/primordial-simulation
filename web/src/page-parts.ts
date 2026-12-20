@@ -50,7 +50,7 @@ import { fail, inspect, repaint, setFrame, setLayer, showStats } from './page-vi
 import { viewSoon } from './page-live';
 import { iconSvg } from './icons';
 import { explorePlaces } from './explore';
-import { ExploreRoute, hasAlpineRoute } from './explore-route';
+import { ExploreRoute, matchingRoute } from './explore-route';
 
 /** The share of the free map's narrower side a herd Find flies to takes. */
 const FIND_SHARE = 0.4;
@@ -181,11 +181,12 @@ function drawExplore(): void {
   const places = explorePlaces(world.meta, table, wetOf(world, page.frame), vegetation.cover()?.field ?? null);
   const names = page.live?.kinds.map(k => k.name) ?? [];
   const savedMix = names.includes('hardy small light-eaters') && names.includes('hardy evergreen light-eaters of wet ground');
-  if (hasAlpineRoute(world.meta, page.saved ? { coldRoster: savedMix } : page.worldAsked)) {
+  const route = matchingRoute(world.meta, page.saved ? { coldRoster: savedMix } : page.worldAsked);
+  if (route) {
     const button = document.createElement('button');
-    button.type = 'button'; button.innerHTML = iconSvg('mountains'); button.append('Alpine Lake route');
+    button.type = 'button'; button.innerHTML = iconSvg('mountains'); button.append(`${route.name} route`);
     button.addEventListener('click', () => {
-      panels.close(); if (page.layer) setLayer(null); exploreRoute.open(world);
+      panels.close(); if (page.layer) setLayer(null); exploreRoute.open(world, route);
     });
     list.append(button);
   }

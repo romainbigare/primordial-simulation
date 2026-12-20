@@ -38,6 +38,8 @@ const FLOOR_GREY = 0.8;
 const MOSS = 0.45; const MOSS_M = 1.5; const MOSS_TINT = vec3f(0.6, 0.95, 0.45);
 // Fallen needle litter warms the existing forest floor; moss hummocks catch light when damp.
 const NEEDLE_LITTER = vec3f(1.18, 0.67, 0.42); const NEEDLE_MOSS = 0.35; const MOSS_HUMMOCK = 0.12;
+// Warm, damp broadleaf litter decomposes to a dark brown floor.
+const WET_LITTER_TINT = vec3f(0.72, 0.66, 0.56);
 
 // The bed keeps its make's colour, lightly greyed and mottled. Long facets carry the colour across a whole face.
 const ROCK_GREY = 0.28; const ROCK_TONE = 0.95; const MOTTLE = 0.18; const MOTTLE_M = 60.0;
@@ -95,11 +97,13 @@ fn shrinks(grain: vec4f) -> f32 { return ease(0.0, SHRINK_FULL, grain.y + SILT_S
 // The bare ground's colour `c` (linear, unlit) at the pixel, seen at `e` m a pixel, under `canopy` of closed crowns, `wet`,
 // of grain `grain` (`Spot.grain`), as low as `low` lies among its basins and its hollows (`Spot.basin`, `Spot.hollow`,
 // 0..1, 0.5 where none shows): its clods, and under the crowns their shade, litter and moss.
-fn floor_of(c: vec3f, e: f32, canopy: f32, needle: f32, wet: f32, grain: vec4f, low: vec2f) -> vec3f {
+fn floor_of(c: vec3f, e: f32, canopy: f32, needle: f32, wet: f32, wet_forest: f32, grain: vec4f, low: vec2f) -> vec3f {
   let litter = LITTER * STYLE * canopy;
   let soft = mix(c, vec3f(dot(c, vec3f(1.0 / 3.0))), FLOOR_GREY * STYLE * canopy);
   var out = soft * mix(vec3f(1.0), LITTER_TINT, litter) * (1.0 - UNDER_DARK * STYLE * canopy);
   out *= mix(vec3f(1.0), NEEDLE_LITTER, STYLE * min(needle, canopy));
+  let wet_litter = STYLE * wet_forest * max(canopy - needle, 0.0);
+  out *= mix(vec3f(1.0), WET_LITTER_TINT, wet_litter);
   // Open soil: its patches and clods, its grit and, where dry, its cracked crust.
   let open = 1.0 - min(canopy, 1.0);
   let m = SOIL_LOW * (2.0 * low.x - 1.0) + SOIL_HOLLOW * (2.0 * low.y - 1.0) + soil_tone(e);

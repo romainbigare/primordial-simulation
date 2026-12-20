@@ -101,13 +101,25 @@ fn under_liquid(p: Spot, g: Ground, lit: f32) -> Shaded {
   return Shaded(rgb, 1.0 + (lit - 1.0) * through(p.depth).g, kind);
 }
 
+// Shell fragments are small and sparse on the exposed sand. Fade them before
+// they become smaller than a pixel; soil, loose stones and the wash stay visible.
+const SHELL_GRIT_M = 0.18; const SHELL_GRIT_GAIN = 0.16;
+const SHELL_GRIT_THRESHOLD = vec2f(0.32, 0.65); const SHELL_GRIT_WET = 0.5; const SHELL_GRIT_TINT = 0.35;
+fn shell_grit(rgb: vec3f, p: Spot, g: Ground, lit: f32) -> vec3f {
+  let shown = g.shell * g.bare * shows_at(SHELL_GRIT_M, p.e);
+  if (shown <= 0.0) { return rgb; }
+  let n = noise_l(lat_turned(SHELL_GRIT_M, vec2f(0.0)), scene_stream(425)).x;
+  let bits = ease(SHELL_GRIT_THRESHOLD.x, SHELL_GRIT_THRESHOLD.y, n) * shown * (1.0 - SHELL_GRIT_WET * p.swash.x);
+  return mix(rgb, mix(WHITE_SAND, SHELL_SAND, SHELL_GRIT_TINT) * lit, SHELL_GRIT_GAIN * bits);
+}
+
 // The colour of spot p over its liquid, the ground: wet by how soaked it is and by the swash (peat soaked through as far
 // as it is peat, `peat_of`), a film of liquid on its bare part once it is near soaked (mud, the swash by the water; on
 // peat among its plants too), puddles in its hollows (`puddles`), and the foam of the swash's last bore.
 fn over_ground(p: Spot, g: Ground, lit: f32) -> Shaded {
   let s = mix(max(soaked(p), p.swash.x), 1.0, g.peat) * (1.0 - g.white);
   let film = ease(FILM_FROM, 1.0, s) * mix(g.bare, 1.0, g.peat);
-  var rgb = mix(soil(g, s, lit), FOAM_RGB * lit, BORE_FOAM * p.swash.y * g.bare);
+  var rgb = mix(shell_grit(soil(g, s, lit), p, g, lit), FOAM_RGB * lit, BORE_FOAM * p.swash.y * g.bare);
   let river = p.river;
   if (film <= 0.0 && river <= 0.0) { return Shaded(rgb, lit, g.kind); }
   // A film on soaked ground lies still and mirrors the sky; the swash's sheet runs, rippled `SWASH_CALM` less than

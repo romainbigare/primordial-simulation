@@ -125,9 +125,12 @@ pub(super) fn book(
         })
         .collect();
     let ema = year_weight(w, dt);
+    s.last_fall.resize(n, 0.0);
     for (i, (r, e)) in w.rain.iter_mut().zip(&mut w.evap).enumerate() {
         let (got, up) = ((0..nx).map(|y| fell[y * n + i]).sum::<f64>(), (0..nx).map(|y| mol[y * n + i]).sum::<f64>());
-        follow(r, (got / (area[i] * dt)) as f32, ema);
+        let fall = (got / (area[i] * dt)) as f32;
+        s.last_fall[i] = fall;
+        follow(r, fall, ema);
         follow(e, (up / (area[i] * dt)) as f32, ema);
     }
     if let Some(y) = act.iter().position(|ac| Some(ac.k) == layers::key(w)) {

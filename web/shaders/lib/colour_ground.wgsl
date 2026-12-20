@@ -8,17 +8,15 @@ const SHELL_SORT = 0.18; // Share of the local mineral sand left among the shell
 fn beach_colour(p: Spot, grain: vec3f, coast: f32) -> vec3f {
   if (!styled()) { return mix(SAND, p.bed, grain.x); }
   let sand = mix(BEACH_SAND, min(p.ground * BEACH_LIFT, vec3f(1.0)), BEACH_OWN);
-  let sorted = saturate(p.grain.x + p.basin - 0.5);
+  let sorted = clamp(p.grain.x, 0.0, 1.0);
   let dry = mix(SHELL_SAND, sand, SHELL_SORT * (1.0 - sorted));
   let shell = mix(dry, SWASH_SAND, ease(SWASH_DRY, FILM_FROM, grain.z));
   return mix(sand, p.bed, grain.x) + coast * (shell - sand);
 }
 
-// On a sheltered shell shore the high wash leaves a broken, narrow line in
-// hollows. Its height follows the shore, and its gaps leave the sand open.
-// The same line places the bleached wood on the driftwood lattice.
+// The high wash leaves a broken, narrow line on sea shores. Its height follows
+// the waves, and its gaps leave the sand open. The same line places driftwood.
 const SHELL_WRACK_UP = vec2f(1.25, 0.22); // Centre and half-width in run-ups.
-const SHELL_WRACK_LOW = vec2f(0.30, 0.65); // Basin ranks, most to little shelter.
 const SHELL_WRACK_PATCH_M = 18.0; const SHELL_WRACK_BREAK_M = 4.0;
 const SHELL_WRACK_RGB = vec3f(0.34, 0.29, 0.21); const SHELL_WRACK_OPACITY = 0.32;
 fn beach_drift(p: Spot, shell: f32) -> vec2f {
@@ -27,13 +25,13 @@ fn beach_drift(p: Spot, shell: f32) -> vec2f {
   let reach = run_up(waves, p.shore_slope);
   let tufts = ease(shell * (STORM_RUN_UP - 1.0) * reach, STORM_RUN_UP * reach, p.over);
   let shown = shows_at(SHELL_WRACK_PATCH_M, p.e);
-  if (p.depth > 0.0 || shell <= 0.0 || shown <= 0.0) { return vec2f(tufts, 0.0); }
+  let coast = p.sand * p.sea;
+  if (p.depth > 0.0 || coast <= 0.0 || shown <= 0.0) { return vec2f(tufts, 0.0); }
   let up = p.over / max(reach, 1e-6);
   let bend = 0.08 * noise_l(lat_turned(SHELL_WRACK_PATCH_M, vec2f(0.0)), scene_stream(421)).x;
   let line = ease(SHELL_WRACK_UP.y, 0.0, abs(up - SHELL_WRACK_UP.x - bend));
   let breaks = ease(-0.05, 0.35, noise_l(lat_turned(SHELL_WRACK_PATCH_M, vec2f(0.4)), scene_stream(422)).x);
-  let wrack = shell * line * breaks * (1.0 - ease(SHELL_WRACK_LOW.x, SHELL_WRACK_LOW.y, p.basin))
-    * shown * ease(SWASH_DRY, 0.0, p.swash.x) * (1.0 - p.rock);
+  let wrack = coast * line * breaks * shown * ease(SWASH_DRY, 0.0, p.swash.x) * (1.0 - p.rock);
   return vec2f(mix(tufts, 1.0, wrack), wrack);
 }
 // Fine pieces on the same high-wash line, with gaps on a smaller scale.
@@ -115,8 +113,8 @@ fn ground_of(p: Spot, running: bool) -> Ground {
   if (p.sand > 0.0) {
     grain = shore_grain(p);
     if (styled()) {
-      coast = tropical_coast(p, grain);
-      g.shell = p.sand * coast;
+      g.shell = tropical_sand(p, grain);
+      coast = g.shell / max(p.sand, 1e-6);
       if (p.depth <= 0.0) {
         let strand = ease(WHITE_SHARE.x, WHITE_SHARE.y, g.shell) * (1.0 - p.rock);
         g.white = strand * (1.0 - ease(SWASH_DRY, 1.0, p.swash.x));
@@ -159,7 +157,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     if (p.rock > 0.0 || lag > 0.0) { stones_seen = rock_detail(p.e); }
     let lagged = 1.0 + LAG_SEEN * lag * (dot(stones_seen, LUMA) - 1.0);
     // A burn scar takes the floor (burn.wgsl `burnt_floor`) and as much of the soil's own tint.
-    let textured = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.needle * (1.0 - p.trail), p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p, drift.x) * lagged;
+    let textured = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.needle * (1.0 - p.trail), p.wet, p.wet_forest, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p, drift.x) * lagged;
     let floor = mix(textured, g.rgb, DUNE_SMOOTH * dune) * dune_ripple(p, dune) * (1.0 - TRAIL_PACKED * p.trail);
     let burnt = burnt_floor(floor, p);
     // The ash and char lie thin: the ground's own grain shows through them by `SCAR_GRAIN` of its lightness.

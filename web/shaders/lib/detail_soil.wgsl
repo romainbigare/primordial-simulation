@@ -84,7 +84,9 @@ fn soil_detail(p: Spot, drift: f32) -> vec3f {
   let soil = open * (1.0 - peat) - mud;
   let loam = soil * (1.0 - sandy) * (1.0 - humus(p.grain.z));
   let clay = ease(CLAY_PLATES, CLAY_PLATES_FULL, p.grain.y);
-  var w = array<f32, SOIL_IMAGES>((canopy - needle) * (1.0 - p.wet), (canopy - needle) * p.wet, loam * (1.0 - cracked) * p.grain.x,
+  // Ferns use the existing low-plant cover; wet shade alone does not create plants.
+  let fern = (canopy - needle) * clamp(p.wet, 0.0, 1.0) * clamp(p.low, 0.0, 1.0);
+  var w = array<f32, SOIL_IMAGES>(canopy - needle - fern, fern, loam * (1.0 - cracked) * p.grain.x,
     loam * cracked * (1.0 - clay), mud, 0.0, soil * sandy * dry, 0.0, open * peat, loam * (1.0 - cracked) * (1.0 - p.grain.x),
     loam * cracked * clay, soil * (1.0 - sandy) * humus(p.grain.z), soil * sandy * (1.0 - dry), 0.0, 0.0, 0.0, 0.0, needle);
   laid_images(&w, p, open * (1.0 - peat), sandy);

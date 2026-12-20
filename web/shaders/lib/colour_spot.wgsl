@@ -76,10 +76,14 @@ fn beach(sea: f32, sea_over: f32, over: f32, slope: f32, loose: f32, high: f32, 
 // A shore of a fine deposit (`laid_share`) is mud too, as far as its waves are lower than `WINNOW_M`: a wave stirs the
 // fines off its bed and the backwash carries them out, so mud flats lie where the waves are small (from memory).
 const GRAVEL_SLOPE = vec2f(0.07, 0.14); const STONY_PEBBLES = 0.3; const MUD_SLOPE = vec2f(0.03, 0.01); const WINNOW_M = 0.5;
+// Local shelter reduces the wave height that sorts a sea shore; swell still reaches sheltered water.
+const SHELTERED_WAVE_SHARE = 0.25;
 fn shore_grain(p: Spot) -> vec3f {
   let slope = p.shore_slope;
   let pebbles = max(ease(GRAVEL_SLOPE.x, GRAVEL_SLOPE.y, slope), ease(0.0, STONY_PEBBLES, p.stony));
-  let fine_laid = laid_share(p) * (1.0 - sandy_of(p.grain)) * (1.0 - ease(0.0, WINNOW_M, waves_of(p.sea, p.fetch).x));
+  let exposure = mix(1.0, mix(SHELTERED_WAVE_SHARE, 1.0, p.coast_exposure), p.sea);
+  let sorting_wave = waves_of(p.sea, p.fetch).x * exposure;
+  let fine_laid = laid_share(p) * (1.0 - sandy_of(p.grain)) * (1.0 - ease(0.0, WINNOW_M, sorting_wave));
   let mud = (1.0 - pebbles) * max((1.0 - p.sea) * ease(MUD_SLOPE.x, MUD_SLOPE.y, slope), fine_laid);
   return vec3f(pebbles, mud, select(max(soaked(p), p.swash.x), 1.0, p.depth > 0.0));
 }
@@ -94,6 +98,12 @@ fn tropical_coast(p: Spot, grain: vec3f) -> f32 {
   let river = max(max(p.river, p.mouth), ease(0.0, TROPICAL_SILT, p.load));
   let covered = max(max(p.ice, p.mud), max(laid_share(p), river));
   return tropics(earth.corner.zw, p.at.y / earth.place.w) * warm * (1.0 - covered) * max(1.0 - grain.x - grain.y, 0.0);
+}
+
+// Shell-rich sand remains on an open tropical shore, with more where local terrain shelters it.
+const EXPOSED_SHELL_SHARE = 0.65;
+fn tropical_sand(p: Spot, grain: vec3f) -> f32 {
+  return p.sand * p.shell_reach * tropical_coast(p, grain) * mix(1.0, EXPOSED_SHELL_SHARE, ease(0.0, 1.0, p.coast_exposure));
 }
 
 // Loose ground of coarse grain is sand: the grain's share from `DRIFT_COARSE`, all of it from `DRIFT_COARSE_FULL`. How
@@ -202,6 +212,11 @@ struct Spot {
   // the share of the liquid's surface the herbs that stand in it deeper than they are tall cover with their floating
   // leaves (land.wgsl); the share of it the woody plants' crowns cover as the field draws them (`CoverAt.far`).
   canopy: f32, shed: f32, needle: f32, wading: f32, reach: f32, pads: f32, far: f32,
+  // Warm wet mature-canopy opportunity and recent rain, each 0..1.
+  wet_forest: f32,
+  // Local shore exposure: 0 sheltered, 1 open.
+  coast_exposure: f32,
+  shell_reach: f32,
   // The fetch of the lake beside it, m (water.wgsl `waves_of`; 0 where none is known: no waves).
   fetch: f32,
   // How soaked the waves' swash leaves it, and the share of it the foam of the last bore covers, 0..1 (`swash_of`).

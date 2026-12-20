@@ -725,11 +725,19 @@ become too small to resolve. Sticks, logs and bark grain fade separately with th
 
 The page chooses a plant's shape from its genes, size and the ground at its foot. The low, gentle sea
 coast in the tropics favours palms and spreading island trees among trees sensitive to frost.
-Coconut palms have two arching forms. Their place depends on latitude and the ground at their roots,
+Coconut palms have three arching forms. Their place depends on latitude and the ground at their roots,
 so a hot day cannot move a grove. Wetland trees in sea water can have prop roots. The spreading crowns of warm, wet forests appear
 gradually as trees grow from 6 to 12 m tall. Those trees can have buttresses. Dry kinds in open sun can
 take succulent forms in deserts and on thin, dry soil. These are visual forms of plants already present.
-They add no plants or mass to the world.
+They add no plants or mass to the world. Height, tolerance of wet and dry ground and sensitivity to cold
+choose a spreading crown. A change in the rain alone cannot change the tree. The warm forest floor
+follows the living woody cover, its height, warmth and moisture. Recent liquid rain can catch the light
+on the leaves. The rate comes from the last air step, so a newly loaded world has no glints until it steps.
+
+At the sea edge the renderer looks for low ground in eight directions at 250 m and 2 km.
+This local estimate of shelter changes how strongly waves sort the shore. It leaves the simulated
+water line alone. Warm clear sheltered sand can show shell colour where nearby samples reach below sea level. The broken line of debris follows
+wave run-up on the shore.
 
 ### 10.4 Drawn from numbers
 
@@ -987,14 +995,14 @@ than 35% leaf cover and the map's vegetation field. High ground looks for the hi
 Coast looks across the edge of the warmest dry square next to the sea. These searches use square means.
 Local relief can move a beach or a summit away from the centre of the picture.
 
-Alpine Lake is a saved camera route through one particular Highlands island. The World form can fill
-in its settings. Its cold-hardy starting mix changes two founders for the whole island. The default mix is
-unchanged. The optional growth control advances the new world month by month to the surveyed summer, then
+The landscape selector in the World form fills in the settings for each camera route. Warm forest
+and South shore use the ordinary founders on two different Drawn islands. Alpine Lake visits a Highlands
+island with a cold-hardy starting mix that changes two founders for the whole island. The optional growth control advances the new world month by month to the surveyed summer, then
 holds the live simulation until Resume. Stopping early holds the month reached. Opening an existing save
 does not advance it to the survey date.
 On the matching island, Explore follows the route in either direction. Island fits the map. The closer
 views hold the selected place at different scales. The stops and picture tools read the same
-`web/src/alpine-route.json`. The reference year describes the intended view. Seasons, growth, fire
+`web/src/alpine-route.json` and `web/src/warm-routes.json`. The reference year describes the intended view. Seasons, growth, fire
 and terrain edits can change what the camera finds. A stop never places an object or changes the world.
 
 Follow water uses the outlet's connected sample path to choose the stream. It follows the camera

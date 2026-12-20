@@ -31,8 +31,10 @@ const PACKED_OPEN = 0.8;
 // Driftwood stranded on a channel's bars (river_spots.wgsl `DRIFTWOOD_UP`): logs and branches in cells of `DRIFTWOOD_CELL_M` m, one in
 // `DRIFTWOOD_FILL` of them, `DRIFTWOOD_M` m long.
 const DRIFTWOOD_CELL_M = 6.0; const DRIFTWOOD_FILL = 0.5; const DRIFTWOOD_M = vec2f(1.2, 4.5);
-// Sun-bleached wood occupies a sparse share of the same cells along the high wash.
-const SHELL_WOOD_FILL = 0.8; const SHELL_WOOD_BLEACH = 0.32; // Share of cells and of pale sand light.
+// Drift left above the swash fades toward grey wood, warmer where the coast is warm.
+// Its sparse cells leave long reaches of sand open.
+const SHELL_WOOD_FILL = 0.8; const SHELL_WOOD_BLEACH = 0.32;
+const COOL_DRIFTWOOD = vec3f(0.53, 0.51, 0.46);
 // Cobbles worn round lie over a shore of pebbles (colour_spot.wgsl `shore_grain`), larger than its pebbles: in cells of
 // `COBBLE_CELL_M` m, one in `COBBLE_FILL` of them, `COBBLE_SIZE_M` m across, as wet as the shore is soaked (the waves and the
 // swash leave the coarsest stones on top of a beach of pebbles: from memory).
@@ -139,7 +141,8 @@ fn lay(out0: vec3f, p: Spot, sort: i32, s: i32, v: vec2f, w: f32, cell_m: f32, w
   let t = model_texel(s, uv, p.e / (w * cell_m));
   let lit = dot(t.rgb, LUMA) / max(dot(model_texel(s, uv, 1.0).rgb, LUMA), 1e-4);
   // (On a burn's fresh char a thing is charred as the stones are, burn.wgsl `sooted`.)
-  let wood = mix(t.rgb, SHELL_SAND * lit, SHELL_WOOD_BLEACH);
+  let faded = mix(COOL_DRIFTWOOD, SHELL_SAND, ease(TROPICAL_K.x, TROPICAL_K.y, p.t));
+  let wood = mix(t.rgb, faded * lit, SHELL_WOOD_BLEACH);
   let rgb = sooted(wet_stone(select(t.rgb, wood, sort == SHELL_WOOD_SORT), lit, wet, 0.0), p);
   return mix(out, rgb, t.a * seen);
 }

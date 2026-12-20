@@ -191,11 +191,12 @@ struct Planes {
 }
 
 /// The planes of the table (land.wgsl): the plane that holds a record's word is its place over four; the page's planes
-/// start after the plane that holds the saturation index, the word after the core's.
+/// start after the plane that holds the saturation index. The page moves the latest fall
+/// to the land ice plane, leaving its word beside the soil values for the saturation index.
 fn planes() -> Planes {
     let row = records().into_iter().find(|r| r.name == "TABLE_ROW").expect("the table's row");
     let plane_of = |name: &str| row.words.iter().position(|w| *w == name).expect("a word of the row") / 4;
-    let surface = (row.words.len() + 1).div_ceil(4);
+    let surface = row.words.len().div_ceil(4);
     Planes {
         ground: plane_of("z"),
         liquid: plane_of("top"),
@@ -205,7 +206,7 @@ fn planes() -> Planes {
         view: surface + 2,
         grain_shift: surface + 3,
         all: surface + 4,
-        saturated_at: row.words.len(),
+        saturated_at: row.words.iter().position(|w| *w == "shower").expect("the fall rate"),
     }
 }
 
@@ -313,7 +314,7 @@ pub fn typescript(bindings: &BTreeMap<String, u32>) -> String {
     .collect();
     out += &format!("/** The planes of the cells' table, of four numbers a square (land.wgsl), by name. */\nexport const TABLE_PLANE = {{ {} }} as const;\n", planes.join(", "));
     out += &format!("/** The planes of the cells' table. */\nexport const TABLE_PLANES = {};\n", p.all);
-    out += &format!("/** The number of a square's table where its saturation index goes: the first past the core's row. */\nexport const TABLE_SATURATED_AT = {};\n", p.saturated_at);
+    out += &format!("/** The number of a square's table where its saturation index goes: in place of the fall rate moved to the land ice plane. */\nexport const TABLE_SATURATED_AT = {};\n", p.saturated_at);
     let binds: Vec<String> = bindings.iter().map(|(name, at)| format!("{}: {at}", camel(name))).collect();
     out += &format!("/** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */\nexport const BIND = {{ {} }} as const;\n", binds.join(", "));
     out

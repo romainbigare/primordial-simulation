@@ -16,7 +16,7 @@ use tape::{cover_melt, frame, pixels, Ctx};
 
 words! {
     /// The numbers of a cell's row before its kinds of cover, by the names the page reads them under (`TABLE_ROW`, `Table::row`).
-    RowWord { z, t, cools, ice, top, low, stands, pore, pores, soil, land }
+    RowWord { z, t, cools, ice, top, low, stands, pore, pores, soil, land, shower }
 }
 
 /// Numbers a cell's row holds before its kinds of cover (`Table::frame`).
@@ -294,6 +294,7 @@ impl Table {
             (RowWord::pores, m.pores),
             (RowWord::soil, soil),
             (RowWord::land, c.land[i]),
+            (RowWord::shower, w.scratch.last_fall.get(i).copied().unwrap_or(0.0) as f64),
         ];
         numbers.into_iter().for_each(|(word, v)| row[usize::from(word)] = v);
         row

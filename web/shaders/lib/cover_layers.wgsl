@@ -36,7 +36,7 @@ fn field_texel(q: vec2i, l: i32) -> vec4f {
 // (`FIELD.shade`), which they darken by `CROWN_SHADOW` (draw.wgsl); in its fourth number the share of
 // the ground under crowns whose leaves fall this month (canopy.ts `leavesFalling`).
 // Of each square, 1 where its cell holds land or a kind stands in it (canopy.ts `FIELD.land`); a square with neither
-// holds 0 in every layer. Its second number holds the cold-site needle crowns' share of the ground (canopy.ts). A blend between the squares' centres is over the squares with cover alone, their weights
+// holds 0 in every layer. Its second number holds the cold-site needle crowns' share of the ground and its third the warm wet forest opportunity (canopy.ts). A blend between the squares' centres is over the squares with cover alone, their weights
 // made whole (`on_land`): a square with none is no bare ground beside them. A blend whose cover's squares weigh less
 // than `LAND_LEAST` is none (it lies out in the liquid, where no cover is drawn).
 const LAND_LEAST = 1e-3;

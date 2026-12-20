@@ -80,8 +80,27 @@ const GRAIN = 0.9; const GRAIN_BLEND = 0.45;
 const GRAIN_GAP = 0.45; const GRAIN_ON = 0.65;
 const GRAIN_TREE_TONE = 0.22; const GRAIN_TREE_HUE = 0.12; const GRAIN_HUE = vec3f(0.6, 0.15, -0.9);
 
+// In warm closed stands the light returning through overlapping crowns is cooler and darker
+// than over a single open crown. The same light falls on the standing models and the far canopy.
+const FOREST_LIGHT = vec3f(0.54, 0.83, 0.95);
+// Rain catches on real wet-forest crowns. Fine glints fade to their mean as they fall below a pixel.
+const CROWN_RAIN_GLINT = 0.12; const CROWN_GLINT_M = 3.0; const CROWN_GLINT_STREAM = 253;
+fn forest_light(at: vec2f, e: f32) -> vec3f {
+  let forest = wet_forest_at(at);
+  if (forest <= 0.0) { return vec3f(1.0); }
+  let light = mix(vec3f(1.0), FOREST_LIGHT, forest);
+  let wet = forest * blended(LAND_ICE, corners(at / land.map.x)).w;
+  if (wet <= 0.0) { return light; }
+  let detail = shows_at(CROWN_GLINT_M, e);
+  if (detail <= 0.0) { return light * (1.0 + 0.5 * CROWN_RAIN_GLINT * wet); }
+  let fleck = 0.5 + 0.5 * noise_turned(at / CROWN_GLINT_M, CROWN_GLINT_STREAM);
+  return light * (1.0 + CROWN_RAIN_GLINT * wet * mix(0.5, fleck, detail));
+}
+
 fn canopy_grain(at: vec2f, w: f32, e: f32) -> vec3f {
-  if (w <= 0.0 || w >= GRAIN_NEAR_PX.y * e) { return vec3f(1.0); }
+  if (w <= 0.0) { return vec3f(1.0); }
+  let light = forest_light(at, e);
+  if (w >= GRAIN_NEAR_PX.y * e) { return light; }
   let size = max(w, GRAIN_PX * e);
   let contrast = sqrt(w / size) * (1.0 - ease(GRAIN_NEAR_PX.x * e, GRAIN_NEAR_PX.y * e, w));
   let octave = log2(size / SPECK_BASE_M);
@@ -97,5 +116,5 @@ fn canopy_grain(at: vec2f, w: f32, e: f32) -> vec3f {
     let tree = GRAIN_TREE_TONE * own.x + GRAIN_TREE_HUE * own.y * GRAIN_HUE;
     tone += GRAIN * contrast * weight * (crown.tone - 1.0 + GRAIN_GAP * (crown.on - GRAIN_ON) + crown.on * tree);
   }
-  return max(tone, vec3f(0.0));
+  return max(tone, vec3f(0.0)) * light;
 }

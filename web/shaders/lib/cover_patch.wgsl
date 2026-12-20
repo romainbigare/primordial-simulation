@@ -286,6 +286,9 @@ fn field_at(at: vec2f, l: i32) -> vec4f {
   return with_patch(on_land(field_tap(uv, l), land_plain), l);
 }
 
+// Warm wet forest opportunity in the current field and patch, 0..1; no new cover is implied.
+fn wet_forest_at(at: vec2f) -> f32 { return clamp(field_at(at, LAND_LAYER).z, 0.0, 1.0); }
+
 // The share of the cover of each lattice and of the sward (`leafy_at(at)[l]`, the sward's fourth) that its leaves close at
 // `at`: the ground their leaves close (`LEAVES_LAYER`) over the ground they cover, each blended as `field_at` blends it,
 // so the share of a blend of squares is its leaves' over its cover, not a blend of their shares. 1 where none covers.

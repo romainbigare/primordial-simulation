@@ -1,0 +1,244 @@
+[
+  {
+    "name": "Warm forest",
+    "about": "From the palm shore past a fork in a western stream to the tall stands and open ground inland.",
+    "world": {
+      "seed": 1,
+      "size": 32,
+      "shape": "drawn",
+      "band": [
+        5,
+        50
+      ],
+      "weather": "strong",
+      "variety": 8,
+      "coldRoster": false,
+      "at": 79.5,
+      "step": 0,
+      "faunaYear": 10
+    },
+    "scenes": [
+      {
+        "name": "palms",
+        "about": "A palm grove on the open western shore.",
+        "at": [
+          5.03125,
+          21.15625
+        ],
+        "views": [
+          0.62
+        ]
+      },
+      {
+        "name": "fronds",
+        "about": "Curved trunks and overlapping fans above the sand.",
+        "at": [
+          5.0305,
+          21.143
+        ],
+        "views": [
+          0.071
+        ]
+      },
+      {
+        "name": "confluence",
+        "about": "Two streams meet between patches of low growth.",
+        "at": [
+          8.03125,
+          21.71875
+        ],
+        "views": [
+          0.68
+        ]
+      },
+      {
+        "name": "western-grove",
+        "about": "Tall, widely spaced crowns and small trees in the gaps.",
+        "at": [
+          10.5,
+          22.5
+        ],
+        "views": [
+          0.21
+        ]
+      },
+      {
+        "name": "valley",
+        "about": "The dark centre of the forest and the lighter valley edges.",
+        "at": [
+          15.5,
+          23.5
+        ],
+        "views": [
+          12
+        ]
+      },
+      {
+        "name": "canopy",
+        "about": "Overlapping crowns in the heart of the stand.",
+        "at": [
+          15.5,
+          23.5
+        ],
+        "views": [
+          0.36
+        ]
+      },
+      {
+        "name": "understory",
+        "about": "Pale branching trunks among darker leaves.",
+        "at": [
+          15.5,
+          23.5
+        ],
+        "views": [
+          0.068
+        ]
+      },
+      {
+        "name": "giants",
+        "about": "A spreading crown above its neighbours.",
+        "at": [
+          15.4998,
+          23.5078
+        ],
+        "views": [
+          0.042
+        ]
+      },
+      {
+        "name": "opening",
+        "about": "Thin groups of trees on open ground east of the forest.",
+        "at": [
+          18.5,
+          22.5
+        ],
+        "views": [
+          0.36
+        ]
+      },
+      {
+        "name": "vine",
+        "about": "Two tall trees at the edge of the opening.",
+        "at": [
+          18.4878,
+          22.5002
+        ],
+        "views": [
+          0.045
+        ]
+      }
+    ],
+    "key": "warm_forest"
+  },
+  {
+    "name": "South shore",
+    "about": "Two bays, pale sand and a rocky point on a tropical island.",
+    "world": {
+      "seed": 3,
+      "size": 24,
+      "shape": "drawn",
+      "band": [
+        0,
+        25
+      ],
+      "weather": "strong",
+      "variety": 8,
+      "coldRoster": false,
+      "at": 15.5,
+      "step": 0,
+      "faunaYear": 10
+    },
+    "scenes": [
+      {
+        "name": "strand",
+        "about": "Low shrubs and small trees on the upper strand.",
+        "at": [
+          5.037,
+          18.002
+        ],
+        "views": [
+          0.1
+        ]
+      },
+      {
+        "name": "cove",
+        "about": "A curved band of pale sand and bright shallows.",
+        "at": [
+          5.1555,
+          18.0225
+        ],
+        "views": [
+          1.6
+        ]
+      },
+      {
+        "name": "swash",
+        "about": "Where wet sand meets the foam.",
+        "at": [
+          5.1555,
+          18.0364
+        ],
+        "views": [
+          0.05
+        ]
+      },
+      {
+        "name": "bay",
+        "about": "The hook of land between two sheltered bays.",
+        "at": [
+          14.1875,
+          18.96875
+        ],
+        "views": [
+          9
+        ]
+      },
+      {
+        "name": "inlet",
+        "about": "A stream follows the curve of the beach.",
+        "at": [
+          14.1875,
+          18.96875
+        ],
+        "views": [
+          1.25
+        ]
+      },
+      {
+        "name": "headland",
+        "about": "A rocky point interrupts the narrow eastern shore.",
+        "at": [
+          20.78125,
+          13.96875
+        ],
+        "views": [
+          2.5
+        ]
+      },
+      {
+        "name": "outcrop",
+        "about": "Foam breaks on a strip of dark ground and stones.",
+        "at": [
+          20.79625,
+          13.98
+        ],
+        "views": [
+          0.24
+        ]
+      },
+      {
+        "name": "stones",
+        "about": "A small channel among warm-toned rocks on the west coast.",
+        "at": [
+          3.15625,
+          10.53125
+        ],
+        "views": [
+          0.049
+        ]
+      }
+    ],
+    "key": "south_coast"
+  }
+]

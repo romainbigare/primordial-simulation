@@ -2,7 +2,7 @@
 // page's URL (`?seed=1&size=32&variety=8&band=20,65&shape=highlands&weather=strong`), each kept within what the core runs;
 // `coldRoster=1` chooses the cold-hardy starting mix; and the files the page opens are a saved world, or a tape picked or dropped on it.
 import type { IslandShape } from './shape';
-import alpineRoute from './alpine-route.json';
+import { routes, type Route } from './explore-route';
 import { rampAt, rgb } from './earth';
 import { WEATHERS, type Weather } from './weather';
 import { Choice, chosen, listenPickers, setChoices, setStepper, stepperValue } from './choices';
@@ -106,23 +106,35 @@ export function readForm(): WorldAsked {
   };
 }
 
-/** Whether the form still names the route's world, including its weather and variety. */
-function routeSettingsMatch(): boolean {
-  const w = alpineRoute.world, a = readForm();
-  return a.seed === w.seed && a.size === w.size && a.shape.toLowerCase() === w.shape.toLowerCase() &&
-    a.band[0] === w.band[0] && a.band[1] === w.band[1] && a.weather === w.weather && a.variety === w.variety && a.coldRoster === w.coldRoster;
+/** Find the route whose complete starting settings match the form. */
+function formRoute(): Route | undefined {
+  // The form listeners are installed before the choices have been drawn.
+  if (!field('shape').querySelector('[aria-checked="true"]')) return undefined;
+  const a = readForm();
+  return routes.find(({ world: w }) => a.seed === w.seed && a.size === w.size && a.shape.toLowerCase() === w.shape.toLowerCase() &&
+    a.band[0] === w.band[0] && a.band[1] === w.band[1] && a.weather === w.weather && a.variety === w.variety && a.coldRoster === w.coldRoster);
 }
 
-/** Disable and clear the choice when the current form cannot make the route's world. */
+/** Clear a selected year whenever its settings no longer match. */
 function refreshReferenceChoice(): void {
-  const reference = field<HTMLInputElement>('reference-year');
-  reference.disabled = !field('shape').querySelector('[aria-checked="true"]') || !routeSettingsMatch();
-  if (reference.disabled) reference.checked = false;
+  const reference = field<HTMLInputElement>('reference-year'), route = formRoute();
+  const previous = reference.dataset.route;
+  reference.disabled = !route;
+  if (reference.disabled || previous !== route?.name) reference.checked = false;
+  reference.dataset.route = route?.name ?? '';
+  const label = field('reference-year-label');
+  if (label) label.textContent = route ? `${route.name}, year ${route.world.at}` : '';
+  const title = field('reference-grow-title'), dialog = field('reference-grow');
+  const growing = route ? `Growing the ${route.name} world` : 'Growing the reference world';
+  if (title) title.textContent = growing;
+  if (dialog) dialog.setAttribute('aria-label', growing);
 }
 
 /** The optional starting date, only while the form still names the route's world. */
 export function referenceYearAsked(): number | null {
-  return field<HTMLInputElement>('reference-year').checked && routeSettingsMatch() ? alpineRoute.world.at : null;
+  const route = formRoute();
+  const reference = field<HTMLInputElement>('reference-year');
+  return reference.checked && route && reference.dataset.route === route.name ? route.world.at : null;
 }
 
 /** A new world (`fresh`) as the form is sent; a saved world (`open`, its gzip) as one is picked; a tape (`tape`, its gzip)
@@ -133,13 +145,16 @@ export function listenForm(fresh: () => void, open: (gz: ArrayBuffer) => void, t
   field<HTMLInputElement>('file').onchange = picked(tape);
   const form = field<HTMLFormElement>('live');
   listenPickers(form);
-  field('reference-year-label').textContent = String(alpineRoute.world.at);
   form.addEventListener('input', refreshReferenceChoice);
   form.addEventListener('click', refreshReferenceChoice);
-  field('route-preset').onclick = () => {
-    const w = alpineRoute.world;
+  const preset = field<HTMLSelectElement>('route-preset');
+  for (const route of routes) preset.add(new Option(route.name));
+  preset.onchange = () => {
+    const route = routes.find(r => r.name === preset.value);
+    if (!route) return;
+    const w = route.world;
     fillForm(new URLSearchParams({ seed: String(w.seed), size: String(w.size), band: w.band.join(','), shape: w.shape, weather: w.weather, variety: String(w.variety), coldRoster: w.coldRoster ? '1' : '0' }));
-    refreshReferenceChoice();
+    preset.value = '';
   };
   field('dice').onclick = () => { field<HTMLInputElement>('seed').value = String(Math.floor(Math.random() * SEED_RANDOM_MOST)); refreshReferenceChoice(); };
   refreshReferenceChoice();

@@ -47,9 +47,27 @@ const FERNS = vec4f(0.1, 0.3, 0.5, 0.8);
 fn fern_share(q: Plant) -> f32 { return (1.0 - q.dry) * smoothstep(FERNS.x, FERNS.y, q.tender) * (1.0 - smoothstep(FERNS.z, FERNS.w, q.tender)); }
 // Height range, m, over which tender broadleaf trees in humid forest take the spreading crowns
 // of the canopy. Each tree makes the transition at its own height as it outgrows the understory.
-const RAINFOREST_M = vec2f(6.0, 12.0); const RAINFOREST_DRY = 0.5;
-// Annual rain, m, over which the broad crowns of moist tropical forests take over from seasonal woodland.
-const WET_FOREST_M = vec2f(1.4, 2.0);
+const RAINFOREST_M = vec2f(5.0, 12.0); const RAINFOREST_DRY = vec2f(0.35, 0.65);
+// The emergent silhouette belongs only to trees already this tall, m; it changes no plant size.
+const EMERGENT_M = vec2f(20.0, 30.0); const EMERGENT_SHARE = 0.55;
+// A soft-stemmed, moisture-adapted understory plant may be a tree fern.
+const UNDERSTORY_M = vec2f(4.0, 9.0); const TROPICAL_FERN_SHARE = 0.55;
+// The woody kind's wet and dry genes describe its adapted habitat. The site keeps the
+// strand distinct; monthly rain and cover do not reroll the plant's model.
+const WET_FORM = vec2f(0.05, 0.5); const MOIST_FORM_BASE = 0.4;
+fn humid_forest(q: Plant) -> f32 {
+  let moisture = mix(MOIST_FORM_BASE, 1.0, smoothstep(WET_FORM.x, WET_FORM.y, q.wet));
+  return moisture * (1.0 - smoothstep(RAINFOREST_DRY.x, RAINFOREST_DRY.y, q.dry)) * (1.0 - q.salt);
+}
+// The rainforest set holds a kapok, a basin giant, a banyan and a vine crown, in that order.
+const RAINFOREST_GIANT = 1; const RAINFOREST_OTHER = 2;
+const KAPOK_SHARE = 0.33;
+// Two mature canopy families share the stand. The giant model is reserved for tall individuals.
+fn rainforest_set(q: Plant) -> vec2i {
+  let emergent = EMERGENT_SHARE * smoothstep(EMERGENT_M.x, EMERGENT_M.y, q.h);
+  if (shore_draw(q.r) < emergent) { return vec2i(RAINFOREST_FROM + RAINFOREST_GIANT, 1); }
+  return select(vec2i(RAINFOREST_FROM + RAINFOREST_OTHER, RAINFOREST_N - RAINFOREST_OTHER), vec2i(RAINFOREST_FROM, 1), succulent_draw(q.r) < KAPOK_SHARE);
+}
 // On a low sea shore the first six round sprites are the two spreading island trees, each
 // seen from three sides (sprites.json). They fill gaps below the humid forest canopy.
 const ISLAND_VIEWS = 6;
@@ -93,7 +111,14 @@ fn model_set(q: Plant) -> vec2i {
     if (!frost_tender) { return vec2i(BAMBOO_FROM, BAMBOO_N); }
     // Tender, soft-stemmed plants of dry, open ground can carry water in a fleshy column.
     if (q.dry > 1.0 - u && succulent_share(q) > 1.0 - succulent_draw(q.r)) { return vec2i(SUCCULENT_FROM, SUCCULENT_N); }
-    if (fern_share(q) > 1.0 - u) { return vec2i(FERN_FROM, FERN_N); }
+    var fern = fern_share(q);
+    if (q.h < UNDERSTORY_M.y && q.tender > FERNS.x && q.dry < RAINFOREST_DRY.y) {
+      let understory = 1.0 - smoothstep(UNDERSTORY_M.x, UNDERSTORY_M.y, q.h);
+      let moisture = smoothstep(WET_FORM.x, WET_FORM.y, q.wet);
+      let tender = smoothstep(FERNS.x, FERNS.y, q.tender);
+      fern = max(fern, TROPICAL_FERN_SHARE * humid_forest(q) * moisture * tender * understory);
+    }
+    if (fern > 1.0 - u) { return vec2i(FERN_FROM, FERN_N); }
     return select(vec2i(CORDYLINE_FROM, CORDYLINE_N), vec2i(CYCAD_FROM, CYCAD_N), family < q.tender);
   }
   // Swamp trees keep their own root heights. Salt water favours mangrove prop roots
@@ -120,10 +145,9 @@ fn model_set(q: Plant) -> vec2i {
     return select(vec2i(UMBRELLA_FROM, UMBRELLA_N), vec2i(ACACIA_FROM, ACACIA_N), family < ACACIAS);
   }
   if (f == PALM) { return palm_set(stage, false); }
-  if (frost_tender && q.h > RAINFOREST_M.x && q.dry < RAINFOREST_DRY) {
-    let wet = smoothstep(WET_FOREST_M.x, WET_FOREST_M.y, annual_rain(cover.corner.xy + q.at));
+  if (frost_tender && q.h > RAINFOREST_M.x && q.dry < RAINFOREST_DRY.y) {
     let canopy = smoothstep(RAINFOREST_M.x, RAINFOREST_M.y, q.h);
-    if (family < wet * canopy) { return vec2i(RAINFOREST_FROM, RAINFOREST_N); }
+    if (family < humid_forest(q) * canopy) { return rainforest_set(q); }
   }
   if (f == LOBED) { return vec2i(LOBED_FROM, LOBED_N); }
   return vec2i(ROUND_FROM, select(ROUND_N, ISLAND_VIEWS, strand));

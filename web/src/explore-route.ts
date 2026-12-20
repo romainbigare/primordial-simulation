@@ -1,15 +1,22 @@
 // A route is a series of places on the existing live map, visited with its camera.
 import alpineRoute from './alpine-route.json';
+import warmRoutes from './warm-routes.json';
 import type { Meta, World } from './data';
 
-/** A route belongs only to its specified island; a different climate, size or seed is another ground. */
-export function hasAlpineRoute(m: Meta, settings?: { weather?: string; variety?: number; coldRoster?: boolean } | null): boolean {
-  const w = alpineRoute.world;
-  return !m.globe && m.seed === w.seed && m.w === w.size && m.h === w.size &&
+export interface Route {
+  name: string;
+  world: { seed: number; size: number; shape: string; band: number[]; weather: string; variety: number; coldRoster: boolean; at: number };
+  scenes: { name: string; about: string; at: number[]; views: number[] }[];
+}
+export const routes: Route[] = [{ ...alpineRoute, name: 'Alpine Lake' }, ...warmRoutes];
+
+/** A route belongs only to its specified island and starting settings. */
+export function matchingRoute(m: Meta, settings?: { weather?: string; variety?: number; coldRoster?: boolean } | null): Route | undefined {
+  return routes.find(({ world: w }) => !m.globe && m.seed === w.seed && m.w === w.size && m.h === w.size &&
     m.shape?.toLowerCase() === w.shape.toLowerCase() && m.lat_south === w.band[0] && m.lat_north === w.band[1] &&
     (!settings || ((settings.weather === undefined || settings.weather === w.weather) &&
       (settings.variety === undefined || settings.variety === w.variety) &&
-      (settings.coldRoster === undefined || settings.coldRoster === w.coldRoster)));
+      (settings.coldRoster === undefined || settings.coldRoster === w.coldRoster))));
 }
 
 /** The distance along the stream nearest a place, in metres. */
@@ -28,6 +35,7 @@ function alpineStreamDistance(stream: number[][], x: number, y: number): number 
 /** Step through a route and change its view scale without leaving the map. */
 export class ExploreRoute {
   private world: World | null = null;
+  private route: Route | null = null;
   private at = 0;
   // Arrive at the stop’s own framing. Explicit scale buttons stay centred on it.
   private scale: number | null = null;
@@ -46,6 +54,7 @@ export class ExploreRoute {
   private readonly previous = document.getElementById('route-prev') as HTMLButtonElement;
   private readonly next = document.getElementById('route-next') as HTMLButtonElement;
   private readonly zooms = document.getElementById('route-zooms')!;
+  private readonly waterBox = document.getElementById('route-water-box')!;
   private readonly water = document.getElementById('route-water') as HTMLInputElement;
   private readonly distance = document.getElementById('route-distance') as HTMLOutputElement;
 
@@ -74,18 +83,19 @@ export class ExploreRoute {
     });
   }
 
-  open(world: World): void {
-    if (!hasAlpineRoute(world.meta)) return;
-    this.world = world; this.version = this.groundVersion();
+  open(world: World, route: Route): void {
+    if (matchingRoute(world.meta) !== route) return;
+    this.route = route; this.world = world; this.version = this.groundVersion();
     this.stream = []; this.water.disabled = true; this.setDistance(0);
-    this.box.hidden = false; this.collapse(false); this.go(0); this.groundChanged();
+    this.waterBox.hidden = !route.scenes.some(scene => scene.name === 'outlet');
+    this.box.hidden = false; this.collapse(false); this.go(0); if (!this.waterBox.hidden) this.groundChanged();
   }
 
-  close(): void { this.box.hidden = true; this.world = null; this.courseDirty = false; }
+  close(): void { this.box.hidden = true; this.world = null; this.route = null; this.courseDirty = false; }
 
   /** Read the channel again only when this open route's drawn ground or shore changes. */
   groundChanged(): void {
-    if (!this.world) return;
+    if (!this.world || this.waterBox.hidden) return;
     this.courseDirty = true; this.water.disabled = true;
     this.distance.textContent = 'Finding water…';
     if (!this.coursePending) void this.readCourse();
@@ -96,15 +106,15 @@ export class ExploreRoute {
     try {
       while (this.world && this.courseDirty) {
         this.courseDirty = false;
-        const world = this.world, outlet = alpineRoute.scenes.find(scene => scene.name === 'outlet');
+        const world = this.world, route = this.route, outlet = route?.scenes.find(scene => scene.name === 'outlet');
         const points = outlet ? await this.course([outlet.at[0], outlet.at[1]]) : null;
-        if (this.world !== world) continue;
+        if (this.world !== world || this.route !== route) continue;
         if (this.courseDirty) continue;
         this.stream = points ?? [];
         this.water.disabled = this.stream.length < 2;
         if (this.water.disabled) { this.distance.textContent = 'Watercourse unavailable'; continue; }
         this.water.max = String(this.stream[this.stream.length - 1][2]);
-        const scene = alpineRoute.scenes[this.at];
+        const scene = route!.scenes[this.at];
         this.setDistance(this.following ? Math.min(Number(this.water.value), Number(this.water.max)) : alpineStreamDistance(this.stream, scene.at[0], scene.at[1]));
       }
     } finally { this.coursePending = false; }
@@ -128,7 +138,8 @@ export class ExploreRoute {
   }
 
   private followWater(changeZoom = false): void {
-    if (!this.world || this.current() !== this.world || !hasAlpineRoute(this.world.meta)) { this.close(); return; }
+    if (!this.world || this.current() !== this.world || matchingRoute(this.world.meta) !== this.route) { this.close(); return; }
+    const route = this.route!;
     const distance = Number(this.water.value), stream = this.stream;
     if (stream.length < 2) return;
     let next = 1;
@@ -137,12 +148,12 @@ export class ExploreRoute {
     const share = span > 0 ? Math.max(0, Math.min(1, (distance - a[2]) / span)) : 0;
     const x = a[0] + (b[0] - a[0]) * share, y = a[1] + (b[1] - a[1]) * share;
     this.setDistance(distance);
-    this.at = alpineRoute.scenes.reduce((best, scene, i, scenes) =>
+    this.at = route.scenes.reduce((best, scene, i, scenes) =>
       Math.hypot(scene.at[0] - x, scene.at[1] - y) < Math.hypot(scenes[best].at[0] - x, scenes[best].at[1] - y) ? i : best, 0);
-    this.previous.disabled = this.at === 0; this.next.disabled = this.at === alpineRoute.scenes.length - 1;
+    this.previous.disabled = this.at === 0; this.next.disabled = this.at === route.scenes.length - 1;
     this.following = true; this.setName('Following water'); this.count.textContent = '';
     this.about.textContent = 'Move along the outlet towards lower ground.';
-    this.note.textContent = this.groundVersion() === this.version ? `Surveyed in year ${alpineRoute.world.at}. Water can change.` :
+    this.note.textContent = this.groundVersion() === this.version ? `Surveyed in year ${route.world.at}. Water can change.` :
       'The ground has changed since this route opened. The water may take another course.';
     if (this.scale === -1) { this.scale = 0; this.look(x, y, this.scales[0].mpp); }
     else if (changeZoom && this.scale !== null) this.look(x, y, this.scales[this.scale].mpp);
@@ -156,19 +167,20 @@ export class ExploreRoute {
   }
 
   private go(at: number, scale: number | null = null): void {
-    if (!this.world || this.current() !== this.world || !hasAlpineRoute(this.world.meta)) { this.close(); return; }
-    this.following = false; this.at = Math.max(0, Math.min(alpineRoute.scenes.length - 1, at));
-    const scene = alpineRoute.scenes[this.at];
+    if (!this.world || this.current() !== this.world || matchingRoute(this.world.meta) !== this.route) { this.close(); return; }
+    const route = this.route!;
+    this.following = false; this.at = Math.max(0, Math.min(route.scenes.length - 1, at));
+    const scene = route.scenes[this.at];
     const mpp = scene.views[0];
     const preset = this.scales.findIndex(zoom => zoom.mpp === mpp);
     this.scale = scale ?? (preset >= 0 ? preset : null);
     this.setName(scene.name);
-    this.count.textContent = `${this.at + 1} / ${alpineRoute.scenes.length}`;
+    this.count.textContent = `${this.at + 1} / ${route.scenes.length}`;
     this.about.textContent = scene.about;
     if (this.stream.length >= 2) this.setDistance(alpineStreamDistance(this.stream, scene.at[0], scene.at[1]));
-    this.note.textContent = this.groundVersion() === this.version ? `Surveyed in year ${alpineRoute.world.at}. Land, water and plants can change.` :
+    this.note.textContent = this.groundVersion() === this.version ? `Surveyed in year ${route.world.at}. Land, water and plants can change.` :
       'The ground has changed since this route opened. These places may look different.';
-    this.previous.disabled = this.at === 0; this.next.disabled = this.at === alpineRoute.scenes.length - 1;
+    this.previous.disabled = this.at === 0; this.next.disabled = this.at === route.scenes.length - 1;
     this.markScale();
     if (this.scale === -1) this.fit();
     else this.look(scene.at[0], scene.at[1], this.scale === null ? mpp : this.scales[this.scale].mpp);
