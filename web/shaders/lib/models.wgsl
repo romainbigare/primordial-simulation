@@ -132,7 +132,7 @@ fn model_set(q: Plant) -> vec2i {
 // The sprite plant q is drawn from, its width and height on the map, m, how many times as dense as the sprite its
 // cover is drawn (more than once where it is narrower than covers its crown's ground: `dense_cover`), and how many
 // plants its mark draws (`k`, `clump_one`) with their feet how far about its own, m (`spread`).
-struct ModelFit { s: i32, w: f32, h: f32, dense: f32, k: f32, spread: f32 }
+struct ModelFit { s: i32, choices: vec2i, w: f32, h: f32, dense: f32, k: f32, spread: f32 }
 
 // A mark holds `area` m² of leaf silhouettes before overlap, as the field counts them (lattices.ts
 // `marksOf`). Divide by the sprite's measured fill to find the area of the boxes its plants need.
@@ -140,7 +140,7 @@ struct ModelFit { s: i32, w: f32, h: f32, dense: f32, k: f32, spread: f32 }
 // sprite's natural aspect and let the crowns share the width. For a sparse single tree, keep the
 // narrower of its crown and its natural silhouette, thinning the leaves instead of pinching the trunk.
 // A bush is spread over the ground, so its width sets both dimensions.
-fn fit_sprite(q: Plant, s: i32) -> ModelFit {
+fn fit_sprite(q: Plant, s: i32, choices: vec2i) -> ModelFit {
   let conifer = (s >= CONIFER_FROM && s < CONIFER_FROM + CONIFER_N) ||
     (s >= SPRUCE_YOUNG_FROM && s < SPRUCE_YOUNG_FROM + SPRUCE_YOUNG_N) ||
     (s >= PINE_FROM && s < PINE_FROM + PINE_N) || (s >= PINE_YOUNG_FROM && s < PINE_YOUNG_FROM + PINE_YOUNG_N);
@@ -164,26 +164,27 @@ fn fit_sprite(q: Plant, s: i32) -> ModelFit {
   // Layers account for both the width needed by a sparse tree and crowns at the reach limit.
   let layers = boxes / max(w * h, 1e-6);
   let most = select(1e3, THIN_DENSE_MOST, s < TREES && aspect > THIN_ASPECT);
-  return ModelFit(s, w, h, min(layers, k * most), k, spread);
+  return ModelFit(s, choices, w, h, min(layers, k * most), k, spread);
 }
 
 fn model_fit(q: Plant) -> ModelFit {
   let pick = model_set(q);
   let s = pick.x + min(i32(fract(q.r.y * 7.13) * f32(pick.y)), pick.y - 1);
-  return fit_sprite(q, s);
+  return fit_sprite(q, s, pick);
 }
 
-// The taller and shorter stems in a clump balance about its height. Limit both by the same
-// headroom under the last row the pixel can read, so the clump keeps its projected leaf area.
+// The tallest stem has at most this extra headroom under the last row the pixel can read.
 const CLUMP_HEIGHT = 0.20;
 fn clump_rise(h: f32, k: f32, up: f32) -> f32 {
   return select(0.0, min(CLUMP_HEIGHT * h, max(up - h, 0.0)), k > 1.0);
 }
 
-// Stagger the stems across the clump by the golden ratio. Each has its own light and
-// faces a different way. The draw's three shares use ten bits each.
+// Stagger the stems across the clump by the golden ratio. Each has its own light,
+// facing, size and sprite. Each draw's three shares use ten bits each.
 const CLUMP_DRAW_MASK = 1023u;
 const CLUMP_PLANT_STEP = 0.61803398875; const CLUMP_LIGHT = 0.22;
+// The narrowest crown as a share of its fitted width.
+const CLUMP_NARROW = 0.72;
 
 // Plant q drawn from `fit` (`model_fit`) and its sprite's fit: the i-th plant of its clump, from the north, each on
 // its own foot at a place of its own draw inside the clump's crown (its draws north to south in as many bands as it
@@ -196,7 +197,13 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
   let u = vec3f(vec3u(x, x >> 10u, x >> 20u) & vec3u(CLUMP_DRAW_MASK)) / f32(CLUMP_DRAW_MASK);
   let rise = clump_rise(fit.h, fit.k, q.up);
   let rank = (i + min(i32(q.r.x * fit.k), i32(fit.k) - 1)) % i32(fit.k);
+  // Balance height around the mark's mean. Cycle the family's views from the
+  // parent's pick so adjacent stems do not draw the same silhouette.
   let h = fit.h + rise * (2.0 * f32(rank) / (fit.k - 1.0) - 1.0);
+  let w = fit.w * mix(CLUMP_NARROW, 1.0, u.z);
+  let candidate = fit.choices.x + (fit.s - fit.choices.x + i) % fit.choices.y;
+  // A different view must not extend below the original sprite's foot box.
+  let s = select(fit.s, candidate, foot_rise(candidate) <= foot_rise(fit.s));
   // A tall plant can already reach the last row the pixel reads. Fit the clump's
   // feet in the remaining space so its northern crowns keep their tops.
   let north = min(fit.spread, max(q.up - fit.h - rise, 0.0));
@@ -208,7 +215,9 @@ fn clump_one(q: Plant, fit: ModelFit, i: i32) -> ClumpOne {
   one.r = u;
   // The top leans at most as far as the clump's box allows.
   one.lean.x *= (2.0 * u.x - 1.0) * fit.h / max(h, 1e-6);
-  return ClumpOne(one, ModelFit(fit.s, fit.w, h, fit.dense / fit.k, 1.0, 0.0));
+  // Preserve each stem's fitted leaf area as its box and sprite fill change.
+  let dense = fit.dense / fit.k * fit.w * fit.h * model_fill(fit.s) / max(w * h * model_fill(s), 1e-6);
+  return ClumpOne(one, ModelFit(s, fit.choices, w, h, dense, 1.0, 0.0));
 }
 
 // A texel's cover `a` of sprite s drawn `dense` times as dense: the share of `dense` layers of it that a ray meets, so a
@@ -229,23 +238,6 @@ fn dense_cover(s: i32, a: f32, dense: f32, px: f32) -> f32 {
   if (s >= TREES) { return d; }
   let edge = min(TREE_EDGE, TREE_EDGE_PX / max(model_magnified(s, 1.0 / px), 1.0));
   return mix(d, smoothstep(0.5 - edge, 0.5 + edge, d), ease(SHARP_PX.x, SHARP_PX.y, px));
-}
-
-// A clump's sprites at a pixel gathered front to back are taken as covering it from this much cover on (the ones behind
-// are not read).
-const CLUMP_COVERED = 0.95;
-
-// Plant q drawn from `fit` (`model_fit`) at p, as `model_plant`: one sprite, or its clump's (`clump_one`), the nearest
-// first, each under those before it, as the marks lie over each other (cover.wgsl `lattice`), to `CLUMP_COVERED`.
-fn clump_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
-  if (fit.k <= 1.0) { return model_plant(q, fit, p, e); }
-  var got = vec4f(0.0);
-  for (var i = i32(fit.k) - 1; i >= 0 && got.a <= CLUMP_COVERED; i--) {
-    let one = clump_one(q, fit, i);
-    let m = model_plant(one.q, one.fit, p, e);
-    got += vec4f(m.rgb * m.a, m.a) * (1.0 - got.a);
-  }
-  return vec4f(got.rgb / max(got.a, 1e-6), got.a);
 }
 
 // The bare twin of sprite s (sprites.wgsl `bare_of`) at `uv` of its content, at `g` of it a pixel; none where it has
@@ -274,6 +266,16 @@ fn facing(uv: vec2f, q: Plant) -> vec2f {
   return vec2f(select(uv.x, 1.0 - uv.x, q.r.z < 0.5), uv.y);
 }
 
+// Without a separate winter sprite, only the leafy part of each texel can
+// fall. Use the same material boundary for its colour and its cast.
+fn leaf_fraction(rgb: vec3f) -> f32 {
+  return smoothstep(LEAF_GREEN.x, LEAF_GREEN.y, rgb.g / max(rgb.r + rgb.g + rgb.b, 1e-4));
+}
+fn retained(s: i32, green: f32, left: f32) -> f32 {
+  if (s < TREES && bare_of(s) < 0) { return mix(1.0, left, green); }
+  return left;
+}
+
 // Plant q drawn from its model sprite `fit` (`model_fit`) at p, e m a pixel: its colour
 // (linear) and cover; none where it does not reach. Its leafy sprite keeps the share of its leaves left this season in
 // sprays (`SPRAYS` across the sprite) that fall whole, over its bare twin. Its stem's foot (tex.wgsl `foot_rise`)
@@ -292,10 +294,10 @@ fn model_plant(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> vec4f {
   var t = model_texel(s, uv, e / w);
   let feet = wide_feet(q, s);
   if (feet > 0.0) { t = flared_foot(t, s, uv, e / w, feet); }
-  let a = dense_cover(s, t.a, fit.dense, w / e) * kept;
+  let leafy = leaf_fraction(t.rgb);
+  let a = dense_cover(s, t.a, fit.dense, w / e) * retained(s, leafy, kept);
   if (a + bare.a <= 0.0) { return vec4f(0.0); }
   let lum = dot(t.rgb, LUMA);
-  let leafy = smoothstep(LEAF_GREEN.x, LEAF_GREEN.y, t.g / max(t.r + t.g + t.b, 1e-4));
   // Its leaves' own light and dark show from `LEAF_GRAIN_PX`.x pixels across, fully from `.y`: a smaller crown is its
   // leaves' mean lit as a dome, so a wood seen from afar reads as its crowns and their groups, not as the sprites'
   // speckle.
@@ -346,25 +348,31 @@ fn crown_big(w: f32) -> f32 { return smoothstep(SMALL_CROWN_M, BIG_CROWN_M, w); 
 fn by_crown(pair: vec2f, big: f32) -> f32 { return mix(pair.x, pair.y, big); }
 // The cast of plant q drawn from sprite `fit`.
 fn model_cast(q: Plant, fit: ModelFit) -> Cast {
-  return cast_of(fit.h, by_crown(SHADOW_WIDE, crown_big(fit.w)) * fit.w, 0.0, q.reach);
+  return cast_of(fit.h, by_crown(SHADOW_WIDE, crown_big(fit.w)) * fit.w, 0.0, q.reach / (1.0 + SHADOW_SOFT.y));
 }
 fn model_shadow(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> f32 {
   let v = p - q.at + vec2f(0.0, MAP_VIEW.y * q.wades);
   let c = model_cast(q, fit);
   let foot = foot_rise(fit.s);
   var dark = 0.0;
-  let uv = facing(cast_uv(c, v, foot), q);
+  let uv = facing(plant_cast_uv(c, v), q);
   let big = crown_big(fit.w);
-  let height = clamp(1.0 - uv.y / (1.0 - foot), 0.0, 1.0);
-  let g = max(max(e / c.w, e / c.long), mix(SHADOW_BLUR, by_crown(SHADOW_SOFT, big), height));
-  // Give the filtered silhouette room to fade outside the sprite's rectangle.
-  let pad = 0.5 * g;
-  let sample_uv = (uv + vec2f(pad)) / (1.0 + 2.0 * pad);
-  if (all(sample_uv >= vec2f(0.0)) && all(sample_uv <= vec2f(1.0))) {
-    let leafy = layered_cover(model_texel(fit.s, sample_uv, g).a, by_crown(SHADOW_LAYERS, big) * fit.dense) * q.left;
-    var kept = leafy;
-    if (q.left < 1.0) { kept += bare_texel(fit.s, sample_uv, g).a * (1.0 - leafy); }
-    dark = CROWN_SHADOW * kept;
+  let height = saturate(1.0 - uv.y);
+  let g = max(max(e / max(c.w, 1e-6), e / max(c.long, 1e-6)), mix(SHADOW_BLUR, by_crown(SHADOW_SOFT, big), height));
+  // Across a filtered texel the part outside the image sees open sky.
+  // Apply this fraction after layering so even a dense crown ends softly.
+  let pad = 0.5 * min(g, SHADOW_SOFT.y);
+  let edge = min(uv, vec2f(1.0) - uv);
+  if (all(edge > vec2f(-pad))) {
+    let weight = smoothstep(vec2f(-pad), vec2f(pad), edge);
+    let at = vec2f(saturate(uv.x), clamp(uv.y * (1.0 - foot), 0.0, 1.0 - foot - BASE_ROW));
+    let t = model_texel(fit.s, at, g);
+    var kept = layered_cover(t.a, by_crown(SHADOW_LAYERS, big) * fit.dense);
+    if (q.left < 1.0) {
+      kept *= retained(fit.s, leaf_fraction(t.rgb), q.left);
+      kept += bare_texel(fit.s, at, g).a * (1.0 - kept);
+    }
+    dark = CROWN_SHADOW * kept * weight.x * weight.y;
   }
   let most = STEM_REACH * fit.h;
   if (q.wades <= 0.0) {

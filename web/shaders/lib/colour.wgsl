@@ -29,7 +29,7 @@ fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32, shell: f32) -> StyledW
   // waves, breaking shallower, as much less as its waves are lower.
   // Standing liquid is coloured as a channel is (style.wgsl `standing_seen`), its shore the channel's shallows and
   // its open water past the band deeper; the sea by its own depth, a lake as `LAKE_SCALE` times as deep.
-  let bed_slope = p.slope / earth.look.x;
+  let bed_slope = p.shore_slope;
   let high = alpine_height(p.z + p.depth, earth.view.z) * (1.0 - p.sea);
   let shelf = mix(SHELF_M, LAKE_SHELF_M, high);
   let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, shelf * bed_slope));

@@ -21,7 +21,7 @@ const SHELL_WRACK_UP = vec2f(1.2, 0.32);
 const SHELL_WRACK_LOW = vec2f(0.65, 0.30); // Basin ranks where the wash leaves little to most.
 fn beach_drift(p: Spot, shell: f32) -> vec2f {
   if (p.sand <= 0.0) { return vec2f(0.0); }
-  let reach = run_up(waves_of(p.sea, p.fetch), p.slope / earth.look.x);
+  let reach = run_up(waves_of(p.sea, p.fetch), p.shore_slope);
   let tufts = ease(shell * (STORM_RUN_UP - 1.0) * reach, STORM_RUN_UP * reach, p.over);
   let up = p.over / max(reach, 1e-6);
   let line = ease(SHELL_WRACK_UP.y, 0.0, abs(up - SHELL_WRACK_UP.x)) * ease(SWASH_DRY, 0.0, p.swash.x);
@@ -50,7 +50,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
         let strand = ease(WHITE_SHARE.x, WHITE_SHARE.y, g.shell) * (1.0 - p.rock);
         g.white = strand * (1.0 - ease(SWASH_DRY, 1.0, p.swash.x));
         // The storm strip is kept open below the first tufts on a shell beach.
-        let reach = run_up(waves_of(p.sea, p.fetch), p.slope / earth.look.x);
+        let reach = run_up(waves_of(p.sea, p.fetch), p.shore_slope);
         stripped = max(stripped, strand * (1.0 - ease(reach, STORM_RUN_UP * reach, over_level(p))));
       }
     }

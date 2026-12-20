@@ -74,6 +74,7 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.cover = vec4f(TAPE_FOLIAGE, 1.0) * (1.0 - inside.z) * (1.0 - s.ice);
   s.z = h.x;
   s.slope = length(h.zw) * look.x;
+  s.shore_slope = length(h.zw);
   s.shade = hill_shade(h.zw, EXAGGERATE * look.x);
   s.fill = fill_shade(h.zw, EXAGGERATE * look.x);
   // A tape's ground is its squares': their own colour is their bed's where no loose ground lies on it.

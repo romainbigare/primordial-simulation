@@ -75,6 +75,7 @@ const EDGE_M = 0.35; const EDGE_LIGHT = 0.25;
 // its line than its bed is half wide, all of it from `MOUTH_CALM` times that; the shore's beach and swash are not drawn
 // in its bed.
 const MOUTH_BARS = 0.5; const MOUTH_MELTS = 0.3; const MOUTH_CALM = 2.0;
+fn mouth_cuts(mouth: f32) -> f32 { return 1.0 - ease(MOUTH_MELTS, 1.0, mouth); }
 
 // The ground of a bar of colour `c` at `edge` m out of the water of channel `ch` (`BAR_WASHED`, `BAR_DAMP`).
 fn bar_ground(c: vec3f, edge: f32, ch: Channel) -> vec3f { return washed(c, BAR_WASHED) * mix(BAR_DAMP, 1.0, ease(0.0, damp_of(ch), edge)); }
@@ -99,7 +100,7 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   let at = s.dry.at;
   let e = s.dry.e;
   let wide = max(ch.bed, line);
-  let cuts = 1.0 - ease(MOUTH_MELTS, 1.0, mouth);
+  let cuts = mouth_cuts(mouth);
   out.dry.mouth = cuts * (1.0 - ease(wide, MOUTH_CALM * wide + 2.0 * e, g.d));
   // Outside its bed, its banks and its line from afar a channel draws nothing more.
   if (junction.bank > e || other.w <= 0.0) {
@@ -119,7 +120,7 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   // The floods strand dead wood high on the bars, as much as woody crowns stand about the channel (the trees' share of
   // the ground of its cells, lib/cover_field.wgsl `STANDS`).
   if (bars > 0.0) { out.dry.driftwood = min(field_at(at, STANDS).a, 1.0) * bars * ease(DRIFTWOOD_UP.x, DRIFTWOOD_UP.y, r.up); }
-  let bed = (r.share + r.bars) * seen;
+  let bed = out.share + bars;
   out.dry.sand *= 1.0 - bed;
   out.dry.swash *= 1.0 - bed;
   out.dry.rock *= 1.0 - bars;

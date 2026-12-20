@@ -20,10 +20,14 @@ fn mark_box(l: i32, q: Plant, fit: ModelFit, lie: f32) -> f32 {
   let r = cover.reach[l].x;
   // Its clump's plants stand up to `spread` from its foot (models.wgsl `clump_one`).
   let body = fit.spread + 0.5 * fit.w + abs(q.lean.x) * fit.h;
-  let c = model_cast(q, fit);
-  let reach = cast_reach(c);
   let peak = fit.h + clump_rise(fit.h, fit.k, q.up);
-  let m = max(vec4f(body, max(body, min(reach.x + fit.spread, q.reach)), peak + fit.spread, max(reach.y, foot_rise(fit.s) * peak) + fit.spread), vec4f(lie));
+  var shadow_q = q;
+  shadow_q.reach = max(q.reach - fit.spread, 0.0);
+  var shadow_fit = fit;
+  shadow_fit.h = peak;
+  let c = model_cast(shadow_q, shadow_fit);
+  let reach = cast_reach(c) * (1.0 + SHADOW_SOFT.y) + vec2f(fit.spread);
+  let m = max(vec4f(max(body, reach.x), max(body, reach.x), max(peak + fit.spread, reach.y + MAP_VIEW.y * q.wades), max(reach.y, foot_rise(fit.s) * peak + fit.spread)), vec4f(lie));
   let steps = min(ceil(m / g.z * box_steps(l)), vec4f(r, r, r + g.w, r) * box_steps(l));
   return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));
 }

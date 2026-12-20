@@ -43,14 +43,14 @@ struct Spots { dry: Spot, wet: Spot, share: f32, pool: f32, flow: vec3f, water: 
 // where the reach is steep, with the walls and the fallen blocks of a steep reach. The largest drawn takes its size
 // from the point's own sample (`cobble` m, in a step where two samples meet: the size sets where the stones lie); what
 // each is of it follows the size the channel moves there (`moved` m), which grows evenly along it.
-fn stony(s: Spot, g: Tiled, ch: Channel, q: f32, moved: f32, cobble: f32) -> Spot {
+fn stony(s: Spot, g: Tiled, ch: Channel, q: f32, moved: f32, cobble: f32, strength: f32) -> Spot {
   var p = s;
   p.stone = STONE_STEP * cobble;
   p.small = clamp(max(STONE_SEEN * moved, COBBLE_M) / cobble, STONE_SMALL.x, STONE_SMALL.y);
   let steep_reach = ease(STEEP_STONE.x, STEEP_STONE.y, moved);
-  let beside = steep_reach * (1.0 - ease(ch.bed, STONES_OUT * ch.bed, g.d));
+  let beside = strength * steep_reach * (1.0 - ease(ch.bed, STONES_OUT * ch.bed, g.d));
   // (A bed narrower than `STONED_PX` pixels is drawn as its water's thin line, not as a row of stones.)
-  let in_bed = select(beside, ease(STONED_PX.x * s.e, STONED_PX.y * s.e, 2.0 * ch.bed), g.d < ch.bed);
+  let in_bed = select(beside, strength * ease(STONED_PX.x * s.e, STONED_PX.y * s.e, 2.0 * ch.bed), g.d < ch.bed);
   p.stony = IN_CHANNEL * ease(0.0, BAR_SAND_STONE, moved) * in_bed;
   p.blocks = BLOCKS * steep_reach * in_bed;
   p.rock = max(p.rock, WALL * beside);

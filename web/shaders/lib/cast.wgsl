@@ -16,7 +16,8 @@ const SHADOW_LAYERS = vec2f(2.0, 3.0);
 struct Cast { long: f32, w: f32, top: f32 }
 fn cast_of(h: f32, w: f32, top: f32, side: f32) -> Cast {
   let long = shadow_run() * h;
-  let k = min(1.0, side / max(cast_reach(Cast(long, w, top)).x, 1e-6));
+  let reach = cast_reach(Cast(long, w, top));
+  let k = min(1.0, side / max(max(reach.x, reach.y), 1e-6));
   return Cast(k * long, k * w, k * top);
 }
 
@@ -39,6 +40,11 @@ const BASE_ROW = 0.03;
 fn cast_uv(c: Cast, v: vec2f, foot: f32) -> vec2f {
   let up = v.y / max(c.long, 1e-6);
   if (up < 0.0 || up > 1.0) { return vec2f(-1.0); }
-  return vec2f(ACROSS_LIGHT * (v.x - v.y - c.top * up) / c.w + 0.5, min((1.0 - foot) * (1.0 - up), 1.0 - foot - BASE_ROW));
+  return vec2f(ACROSS_LIGHT * (v.x - v.y - c.top * up) / max(c.w, 1e-6) + 0.5, min((1.0 - foot) * (1.0 - up), 1.0 - foot - BASE_ROW));
 }
 
+// The plant cast uses perpendicular ground axes, so width lies across the light and height along it.
+fn plant_cast_uv(c: Cast, v: vec2f) -> vec2f {
+  let up = (v.x + v.y) / max(2.0 * c.long, 1e-6);
+  return vec2f(ACROSS_LIGHT * (v.x - v.y) / max(c.w, 1e-6) + 0.5, 1.0 - up);
+}

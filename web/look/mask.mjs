@@ -10,11 +10,10 @@ const PATCHES = [
     'var<private> mask_stands: bool = false;\nfn lattice(dst: ptr<function, vec4f>'],
   ['cover.wgsl', '      plant(dst, shade, q, p, e,',
     '      mask_stands = l == STANDS;\n      plant(dst, shade, q, p, e,'],
-  ['cover.wgsl', 'over(dst, burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), m.a * fade);',
-    `over(dst, select(burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), ${MAGENTA}, mask_stands), m.a * fade);`],
-  ['lib/cover_field.wgsl', '  let col = stands_colour(kinds, kinds.share)', '  var col = stands_colour(kinds, kinds.share)'],
-  ['lib/cover_field.wgsl', '  let share = min(crowns, 1.0) * unshown * leafy;\n  far_crowns = share + far_crowns * (1.0 - share);\n  return vec4f(col * share',
-    `  if (l == STANDS) { col = ${MAGENTA}; }\n  let share = min(crowns, 1.0) * unshown * leafy;\n  far_crowns = share + far_crowns * (1.0 - share);\n  return vec4f(col * share`],
+  ['cover.wgsl', 'over(dst, burnt_plant(got.rgb / got.a, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), got.a * fade);',
+    `over(dst, select(burnt_plant(got.rgb / got.a, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), ${MAGENTA}, mask_stands), got.a * fade);`],
+  ['lib/cover_field.wgsl', '  let col = stands_colour(kinds, kinds.share) * clump_light(c, near) * tone;',
+    `  let col = ${MAGENTA};`],
 ];
 
 /** The programs of the mask build, as the JSON web/shade writes (for `page.site`). */

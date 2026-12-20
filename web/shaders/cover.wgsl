@@ -167,13 +167,25 @@ fn marks_over(v: Varying) -> vec4f {
 // drawn before it (north and west of it) lay there: a shadow falls on the crowns south-east of its plant as on the
 // ground, shorter as they stand nearly as high (models.wgsl `cast_of`).
 const CROWN_CAST = 0.35;
+// The cover at which nearer clump sprites hide those behind.
+const CLUMP_COVERED = 0.95;
 fn plant(dst: ptr<function, vec4f>, shade: ptr<function, f32>, q: Plant, p: vec2f, e: f32, fade: f32, burnt: vec2f, lit: vec3f) {
   let fit = model_fit(q);
   let laid = *shade;
-  shadow(dst, shade, fade * model_shadow(q, fit, p, e));
-  let m = clump_plant(q, fit, p, e);
-  if (m.a > 0.0) { over(dst, burnt_plant(m.rgb, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), m.a * fade); }
-  note_front(m.a * fade);
+  var got = vec4f(0.0);
+  var cast_shade = 0.0;
+  for (var i = i32(fit.k) - 1; i >= 0; i--) {
+    var one = clump_one(q, fit, i);
+    one.q.reach = max(q.reach - fit.spread, 0.0);
+    cast_shade = max(cast_shade, model_shadow(one.q, one.fit, p, e));
+    if (got.a < CLUMP_COVERED) {
+      let m = model_plant(one.q, one.fit, p, e);
+      got += vec4f(m.rgb * m.a, m.a) * (1.0 - got.a);
+    }
+  }
+  shadow(dst, shade, fade * cast_shade);
+  if (got.a > 0.0) { over(dst, burnt_plant(got.rgb / got.a, 1.0, burnt.x, burnt.y) * lit * (1.0 - CROWN_CAST * laid), got.a * fade); }
+  note_front(got.a * fade);
 }
 
 // The marks' premultiplied colour and the trees' depth (lib/live_depth.wgsl).

@@ -90,6 +90,7 @@ fn shading_spot(p0: Spot, at: vec2f, e: f32, cs: Corners, lg: LandGround, lush: 
   p.z = lg.g.h;
   p.rock_h = lg.fine.rock_h;
   p.slope = length(lg.g.slope) * look.x;
+  p.shore_slope = length(lg.tiled.slope);
   p.shade = sun_on(lg.g.slope, EXAGGERATE * look.x, cast_unlit(lg.laid.horizon, vec2f(lg.fine.knob.x, lg.fine.knob.y * e)));
   p.fill = fill_shade(lg.g.slope, EXAGGERATE * look.x);
 
@@ -147,7 +148,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
   }
   let deepens = vec2f(dpdx(lg.loose), rows_down() * dpdy(lg.loose));
   if (!thing_unseen(STONE_MOST_M)) {
-    p = stony(p, g, w.ch, lc.q, moved, cobble);
+    p = stony(p, g, w.ch, lc.q, moved, cobble, mouth_cuts(w.mouth));
     p.below = mix(BELOW_LEAST, 1.0, 0.5 - 0.5 * dot(deepens, g.slope) / max(length(deepens) * length(g.slope), 1e-9));
   }
   return Stones(p, moved, fall);
@@ -172,7 +173,7 @@ fn bed_and_shore(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, seen
   let waves = waves_of(p.sea, p.fetch);
   // On a deposit (colour_spot.wgsl `laid_share`) the waves sort sand up their storms' swash alone: past it lies what the
   // floods laid, a delta's top or a flood plain, not a beach.
-  p.sand = beach(p.sea, lg.g.h - earth.view.z, p.over, length(lg.g.slope), p.loose, look.z * (1.0 - laid_share(p)), waves);
+  p.sand = beach(p.sea, lg.g.h - earth.view.z, p.over, p.shore_slope, p.loose, look.z * (1.0 - laid_share(p)), waves);
   p.swash = swash_of(over_ponds(lg.tiled, 0.0), waves, length(lg.tiled.slope), at, e);
   // A beach of pebbles takes their colour from the bed they are worn from (colour_spot.wgsl `shore_grain`).
   if (p.sand > 0.0 && p.rock <= 0.0 && p.stony <= 0.0 && !stones_of_bed) {

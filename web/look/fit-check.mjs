@@ -8,7 +8,9 @@ import { launch } from './page.mjs';
 // A group of short column trees, a single crown, a clump at the limit of its lattice,
 // the separate stems it draws, and all mature conifers of the same height.
 const WIDTH = 3.561, HEIGHT = 3.971, CLOSED = 0.6384, REACH = 5;
-const VARIANTS = 5, STEMS = 6, CONIFERS = 10, ROWS = 6 + STEMS + CONIFERS / VARIANTS, EPS = 1e-5;
+const VARIANTS = 5, STEMS = 6, CONIFERS = 10, EPS = 1e-5;
+// Rows for the sprite and area of each fitted palm, the light projection and leaf retention.
+const PALMS = 6 + STEMS + CONIFERS / VARIANTS, ROWS = PALMS + STEMS + 2;
 const shaders = JSON.parse(programs('fit-check', dir => {
   const path = join(dir, 'cover.wgsl');
   const src = readFileSync(path, 'utf8');
@@ -19,6 +21,7 @@ const shaders = JSON.parse(programs('fit-check', dir => {
   let s = COLUMN_YOUNG_FROM + i32(p.x);
   if (p.y < 1.0) { return vec4f(model_fill(s), model_h(s) / model_w(s), f32(COLUMN_YOUNG_N), CLUMP_MOST); }
 
+  let family = vec2i(COLUMN_YOUNG_FROM, COLUMN_YOUNG_N);
   var q: Plant;
   q.design = TREE;
   q.d = ${WIDTH};
@@ -27,22 +30,43 @@ const shaders = JSON.parse(programs('fit-check', dir => {
   q.up = 12.5;
   q.lean.x = LEAN;
   q.reach = ${REACH}.0;
+  if (p.y >= ${ROWS - 1}.0) {
+    let left = f32(i32(p.x)) / ${VARIANTS - 1}.0;
+    let wood = leaf_fraction(vec3f(0.2, 0.1, 0.05));
+    let leaf = leaf_fraction(vec3f(0.1, 0.3, 0.1));
+    return vec4f(retained(COCO_FROM, wood, left), retained(COCO_FROM, leaf, left),
+                 retained(COCO_FROM + 1, wood, left), retained(COCO_FROM + 1, leaf, left));
+  }
+  if (p.y >= ${ROWS - 2}.0) {
+    let c = Cast(3.0, 2.0, 0.0);
+    let along = f32(i32(p.x)) / ${VARIANTS - 1}.0;
+    let mid = vec2f(c.long * along);
+    let side = vec2f(1.0, -1.0) * 0.5 * ACROSS_LIGHT * c.w;
+    return vec4f(plant_cast_uv(c, mid - side), plant_cast_uv(c, mid + side));
+  }
+  if (p.y >= ${PALMS}.0) {
+    q.d = 8.0;
+    q.r = vec3f(0.23, 0.65, 0.19);
+    let group = fit_sprite(q, COCO_FROM + i32(p.x) % COCO_N, vec2i(COCO_FROM, COCO_N));
+    let stem = clump_one(q, group, i32(p.y) - ${PALMS}).fit;
+    return vec4f(f32(stem.s), stem.w, stem.dense * model_fill(stem.s) * stem.w * stem.h, group.k);
+  }
   if (p.y >= 6.0 + ${STEMS}.0) {
     let tree = CONIFER_FROM + (i32(p.y) - 6 - ${STEMS}) * ${VARIANTS} + i32(p.x);
     q.d = 2.0; q.h = 10.0; q.closed = 0.91;
-    let fir = fit_sprite(q, tree);
+    let fir = fit_sprite(q, tree, vec2i(CONIFER_FROM, CONIFER_N));
     return vec4f(fir.h / STAND, fir.w * fir.h * fir.dense * model_fill(tree), f32(CONIFER_N), q.closed);
   }
   if (p.y >= 6.0) {
     q.r = vec3f(0.23, 0.65, 0.19);
-    let child = clump_one(q, fit_sprite(q, s), i32(p.y) - 6);
+    let child = clump_one(q, fit_sprite(q, s, family), i32(p.y) - 6);
     return vec4f(child.q.at, child.fit.h, child.q.lean.x);
   }
   if (p.y >= 2.0) { q.d = 1.0; q.h = 12.0; }
-  if (p.y >= 5.0) { return vec4f(LEAN, STAND, fit_sprite(q, s).dense, q.up); }
+  if (p.y >= 5.0) { return vec4f(LEAN, STAND, fit_sprite(q, s, family).dense, q.up); }
   if (p.y >= 3.0) { q.d = 10.0; q.h = 2.0; }
   if (p.y >= 4.0) { q.d = ${WIDTH}; q.h = 11.0; }
-  let f = fit_sprite(q, s);
+  let f = fit_sprite(q, s, family);
   return vec4f(f.w, f.h, f.k, f.spread);
 }`);
 }));
@@ -102,7 +126,19 @@ try {
     assert.ok(mc > 1 && mc < maximum);
     assert.ok(Math.abs(mh - stand * 11) < EPS);
     assert.ok(Math.abs(mc * fill * mw * mh - area(WIDTH)) < EPS);
-    for (let y = 6 + STEMS; y < ROWS; y++) {
+    const palms = Array.from({ length: STEMS }, (_, k) => row(PALMS + k));
+    for (const [k, [sprite, width, leaves, n]] of palms.entries()) {
+      assert.equal(n, STEMS);
+      if (k) assert.notEqual(sprite, palms[k - 1][0], 'adjacent palm silhouettes');
+      assert.ok(width > 0 && Math.abs(leaves * n - area(8)) < EPS, 'palm leaf area');
+    }
+    assert.ok(new Set(palms.map(stem => stem[1])).size > 1, 'crown widths vary');
+    const t = i / (VARIANTS - 1);
+    const [west, y0, east, y1] = row(ROWS - 2);
+    assert.ok(Math.abs(west) < EPS && Math.abs(east - 1) < EPS, 'shadow width across light');
+    assert.ok(Math.abs(y0 - (1 - t)) < EPS && Math.abs(y1 - y0) < EPS, 'no shear along light');
+    assert.deepEqual(row(ROWS - 1), [1, t, 1, t], 'only leaves fall from palms');
+    for (let y = 6 + STEMS; y < PALMS; y++) {
       const [height, coverage, n, closed] = row(y);
       assert.equal(n, CONIFERS);
       assert.ok(Math.abs(height - 10) < EPS && Math.abs(coverage - Math.PI * closed) < EPS);

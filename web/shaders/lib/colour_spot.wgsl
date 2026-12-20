@@ -74,7 +74,7 @@ fn beach(sea: f32, sea_over: f32, over: f32, slope: f32, loose: f32, high: f32, 
 // fines off its bed and the backwash carries them out, so mud flats lie where the waves are small (from memory).
 const GRAVEL_SLOPE = vec2f(0.07, 0.14); const STONY_PEBBLES = 0.3; const MUD_SLOPE = vec2f(0.03, 0.01); const WINNOW_M = 0.5;
 fn shore_grain(p: Spot) -> vec3f {
-  let slope = p.slope / earth.look.x;
+  let slope = p.shore_slope;
   let pebbles = max(ease(GRAVEL_SLOPE.x, GRAVEL_SLOPE.y, slope), ease(0.0, STONY_PEBBLES, p.stony));
   let fine_laid = laid_share(p) * (1.0 - sandy_of(p.grain)) * (1.0 - ease(0.0, WINNOW_M, waves_of(p.sea, p.fetch).x));
   let mud = (1.0 - pebbles) * max((1.0 - p.sea) * ease(MUD_SLOPE.x, MUD_SLOPE.y, slope), fine_laid);
@@ -171,6 +171,8 @@ struct Spot {
   // it as far as they are not drawn one by one: their reflectance times the share of the ground they cover, and
   // that share; the ground's height, m; its slope (rise over run); the light on it over the light on flat ground.
   ice: f32, t: f32, ground: vec3f, cover: vec4f, z: f32, slope: f32, shade: f32,
+  // The tiles' slope without fine relief, for shore materials and waves.
+  shore_slope: f32,
   // The visible living alpine part of cover, premultiplied, kept apart from cured grass.
   alpine_living: vec4f,
   // The fill light on it (`fill_shade`).

@@ -667,19 +667,24 @@ Each size group has its own crown width and share of light stopped in full leaf.
 footprint, depth of leaves and rooting limit as the cover's light law (`cover::crown_projection`). The page uses
 that shape for the individual plants and the distant field. It allows for overlap among randomly placed crowns
 and splits their area across drawing scales. The season sets how much of the foliage remains.
-A bare tree keeps its wood.
+A bare tree keeps its wood. Where a tree has no separate winter image, the same colour
+that identifies leaves for tinting also decides what falls and how its shadow thins.
 
 Each place for a plant draws one of its four neighbouring squares in proportion to their weights.
 The kinds in that square compete for the place. Each has its own chance to stand there. Where several
 claim a place, height and the local patch of each kind decide which shows. A group of small crowns
-spreads across the area it holds. A large crown can span the full reach of the drawing, up to 10 m.
+spreads across the area it holds. Its stems cycle through views of the same family, vary in
+width and balance around the group's height. Density accounts for each sprite's area. Each stem
+casts its own shadow along the light, with its width measured perpendicular to the light. The
+drawing reserves space for the soft edge and keeps the darkest overlapping shade. A large crown can span the full reach of the drawing, up to 10 m.
 The distant field gives way to individual crowns only where a pixel fits within one cell of their lattice.
 This keeps each plate within two tree tiles on each side.
 
 On gentle sandy sea shores, the Earth view uses local heat and latitude to blend in pale shell sand.
 Where shells collect above the swash, the surface drains to ivory white. Storm waves keep
-the lower strip clear of low cover. The same sand brightens the shallows. The colour fades over pebbles, in silt and under ice. The wet strip
-takes a golden tone beneath the film of water. Wave run-up sets the height of a broken line of twigs
+the lower strip clear of low cover. The same sand brightens the shallows. The colour fades over pebbles, in silt and under ice. The terrain slope sets the
+shore material and the wave reach. Smaller bumps catch light. At a river mouth the stones
+and the interruption in the sand fade with the channel. The wet strip takes a golden tone beneath the film of water. Wave run-up sets the height of a broken line of twigs
 and driftwood. Both follow the ground's hollows. This changes no water depth or sediment in the world.
 
 The page chooses a plant's shape from its genes, size and the ground at its foot. The low, gentle sea
