@@ -90,7 +90,7 @@ export function syncGear(): void {
   const l = page.live, limited = l !== null && !page.growing && god.toolOn() && gear.value > 0;
   gear.show(l && effectiveGear() > 0 ? l.stats.pace : 0, limited ? 'A tool in the hand: the world runs at real time' : '');
   const mark = $('pace-mark');
-  mark.textContent = !l ? '' : holds.hasReason('course') ? 'flood running' : holds.hasReason('stroke') ? 'tool at work' : limited ? 'real time' : '';
+  mark.textContent = !l ? '' : holds.hasReason('arrival') ? 'ready to explore' : holds.hasReason('course') ? 'flood running' : holds.hasReason('stroke') ? 'tool at work' : limited ? 'real time' : '';
   mark.hidden = mark.textContent === '';
 }
 
@@ -106,7 +106,11 @@ export function holdChanged(on: boolean): void {
 /** A frame of the new world growing behind the loading screen: its first `GROW_YEARS` run at full speed, then the world goes to
  * the gear (its ground may still be being made). */
 export function growFrame(w: World): void {
-  if (w.meta.frames[0].year >= GROW_YEARS) { page.growing = false; applyGear(); }
+  if (page.referenceYear !== null) {
+    const year = w.meta.frames[0].year;
+    $('reference-progress').textContent = `Year ${year.toFixed(1)} of ${page.referenceYear}`;
+    const bar = $<HTMLProgressElement>('reference-progress-bar'); bar.max = page.referenceYear; bar.value = year;
+  } else if (w.meta.frames[0].year >= GROW_YEARS) { page.growing = false; applyGear(); }
 }
 
 /** A tape plays or pauses (a live world always runs: its gear is `applyGear`). */

@@ -65,6 +65,8 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, t: f32, dt: f32) -> 
 // Display contrast of the reflected sky, from a quiet pool to a riffle, and the
 // extra sun on steep facets. Subtract the mean highlight from unit rms slopes.
 const ROLL_SKY = vec2f(0.023, 0.048); const ROLL_SUN = 0.075;
+// The wind aligns the slopes of open-water wavelets with its own direction.
+const WIND_SLOPE_ALIGN = 0.55;
 const ROLL_SKY_LIMIT = 2.0; const ROLL_GLINT = vec2f(1.0, 2.4); const ROLL_GLINT_MEAN = 0.056;
 // Contrast of foam in a breaking wave and inside a white patch. Converging
 // wavelets gather the bubbles. The plate supplies the mean coverage of each wake.
@@ -84,7 +86,12 @@ fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, t: 
   let fine = current_band(k, e, velocity, open, t, dt);
   let broad = current_band(k + 1.0, e, velocity, open, t, dt);
   let g = weight.x * fine + weight.y * broad;
-  let facing = dot(-g.xy, normalize(LIGHT.xy));
+  var slope = g.xy;
+  if (open > 0.0) {
+    let wind = velocity / max(length(velocity), 1e-6);
+    slope = mix(slope, wind * dot(slope, wind), open * WIND_SLOPE_ALIGN);
+  }
+  let facing = dot(-slope, normalize(LIGHT.xy));
   let sky = clamp(facing, -ROLL_SKY_LIMIT, ROLL_SKY_LIMIT) * mix(ROLL_SKY.x, ROLL_SKY.y, rough);
   let sun = smoothstep(ROLL_GLINT.x, ROLL_GLINT.y, facing) - ROLL_GLINT_MEAN;
   let reflection = SKY * sky + SUN * (ROLL_SUN * sun);

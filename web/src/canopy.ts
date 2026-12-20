@@ -5,8 +5,8 @@
 // draw make. No kind is a class: a plant's size, shape and colour are functions of its numbers.
 import type { Rgb } from './style';
 import type { CellTable } from './cell-table';
-import { DESIGN, designOf, grownWalls, needleSite, seenFar, standsOf, treeFrom } from './style';
-import { formOf } from './form';
+import { DESIGN, designOf, grownWalls, needleSite, seenFar, softShare, standsOf, treeFrom } from './style';
+import { CONE, TIERED, formOf } from './form';
 import { kindHeld, kindSlot } from './kinds_before';
 import { K, boundOf, groupsOf, lookOfRow } from './kind_row';
 import { detailWidth, LATTICES, marksOf, SIZE_SPREAD } from './lattices';
@@ -171,7 +171,7 @@ function placesOf(s: Sheet, i: number): void {
 /** What a patch's kinds gather in a square (`patchOf`): each lattice's marks, the sward and its flowers (`Paint`), the
  * share of the ground whose leaves fall, and of the plants in liquid their cover and its depth by cover, and the herbs'
  * cover, depth and height by cover. */
-interface Gather { paint: Paint[]; sward: Paint; flowers: Paint; shed: number; covered: number; wading: number; reach: number; herbReach: number; herbTall: number; herbs: number }
+interface Gather { paint: Paint[]; sward: Paint; flowers: Paint; shed: number; needle: number; covered: number; wading: number; reach: number; herbReach: number; herbTall: number; herbs: number }
 
 /** Into `s`, square `i`'s kinds that stand in patch `p` of its cell's cover: their planes of the kinds' table, and the
  * field they make from layer `base` on; on the lattice of stands its first kind's chances negated (mark.wgsl
@@ -179,7 +179,7 @@ interface Gather { paint: Paint[]; sward: Paint; flowers: Paint; shed: number; c
 function patchOf(s: Sheet, i: number, p: number, base: number): void {
   const layer = (l: number, at: number) => 4 * ((base + l) * s.n + at);
   s.field[layer(FIELD.land, i)] = 1;
-  const g: Gather = { paint: LATTICES.map(() => new Paint()), sward: new Paint(), flowers: new Paint(), shed: 0, covered: 0, wading: 0, reach: 0, herbReach: 0, herbTall: 0, herbs: 0 };
+  const g: Gather = { paint: LATTICES.map(() => new Paint()), sward: new Paint(), flowers: new Paint(), shed: 0, needle: 0, covered: 0, wading: 0, reach: 0, herbReach: 0, herbTall: 0, herbs: 0 };
   for (let k = 0; k < s.t.kinds; k++) {
     const o = rowOf(s.t, i) + s.t.kindsAt + k * s.kindRow;
     if (holdsKind(s, i, k) && s.t.rows[o + K.patch] === p) kindOf(s, i, k, s.t.rows.subarray(o, o + s.kindRow), g);
@@ -187,6 +187,7 @@ function patchOf(s: Sheet, i: number, p: number, base: number): void {
   const first = g.paint[STANDS].first.k;
   for (let q = 0; first >= 0 && q < 4; q++) s.table[s.texel(s.P.chance + STANDS * s.t.kinds + first, i) + q] *= -1;
   putField(s.field, i, layer, g.paint, g.sward, g.flowers, g.shed);
+  s.field[layer(FIELD.land, i) + 1] = Math.min(g.needle, 1);
   [g.covered > 0 ? g.wading / g.covered : 0, g.wading > 0 ? g.reach / g.wading : 0, g.herbs > 0 ? g.herbReach / g.herbs : 0, g.herbs > 0 ? g.herbTall / g.herbs : 0].forEach((v, q) => { s.field[layer(FIELD.wet, i) + q] = v; });
 }
 
@@ -265,6 +266,9 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       s.stood[stood + STOOD.crowns] += closes * drawn;
       g.paint[l].add(k, order, c, covers, closes * drawn, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * pl[K.crown] * drawn, [pl[K.height], mean, stand[2]], detail);
       g.shed += leavesFalling(closes, r[K.fell]);
+      if (l === STANDS && pl[K.height] >= treeFrom(r[K.walls]) && (shape.form === CONE || shape.form === TIERED)) {
+        g.needle += closes * shape.sure * (1 - softShare(grownWalls(r[K.walls]))) * site;
+      }
       if (l === STANDS) { const t = s.trees[i]; t.covers.push(covers); t.height.push(pl[K.height]); t.bound.push(boundOf(r, q)); }
     });
   });

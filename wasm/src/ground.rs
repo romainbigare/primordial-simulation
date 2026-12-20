@@ -119,3 +119,13 @@ pub extern "C" fn rock_rows() -> *const u8 {
     });
     give(out)
 }
+
+/// The drawn downstream channel nearest the requested outlet, as map squares and metres in JSON.
+#[no_mangle]
+pub extern "C" fn ground_course(x: f64, y: f64) -> *const u8 {
+    let result = with_ground(|d| match d.ground.channel_course([x, y]) {
+        Ok(points) => serde_json::json!({"points": points}),
+        Err(reason) => serde_json::json!({"error": reason}),
+    });
+    give(result.to_string().into_bytes())
+}

@@ -32,6 +32,10 @@ const TILE_SAMPLE = 0.2;
 function unite(a: Squares | null, b: Squares): Squares { return a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b; }
 export class GroundTiles {
   private workers: TileWorker[];
+  private courseId = 0;
+  private courses = new Map<number, (points: number[][] | null) => void>();
+  /** Called when the drawn ground or shore is rebuilt. */
+  courseChanged: () => void = () => {};
   private url: string;
   private kept = new Map<number, Kept>();
   /** The walk's tiles (`navTile`) and what the GPU is sent. */
@@ -80,7 +84,11 @@ export class GroundTiles {
     this.pages = new Pages(meta, map, this.kept, k => !this.uploads.waits(k.layer));
     this.url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     this.workers = startWorkers(this.url, wasm, ground, {
-      error,
+      error: text => { this.courses.forEach(resolve => resolve(null)); this.courses.clear(); error(text); },
+      course: (id, text) => {
+        const resolve = this.courses.get(id); this.courses.delete(id);
+        if (resolve) { try { resolve((JSON.parse(text) as { points?: number[][] }).points ?? null); } catch { resolve(null); } }
+      },
       ready: rock => { if (rock) { this.rock = rock; this.rockVersion++; } this.changed(null); this.next(); },
       tile: m => {
         if (m.nav) { this.nav.took(m.x, m.y, m.data); this.next(); return; }
@@ -91,6 +99,12 @@ export class GroundTiles {
       rebuilt: (first, gen) => this.madeAgain(first, gen),
     });
     this.builds = new TileBuilds(this.workers, version, () => this.previewed);
+  }
+
+  /** Ask the drawing's first worker for the current channel course near an outlet. */
+  channelCourse(at: [number, number]): Promise<number[][] | null> {
+    const id = ++this.courseId;
+    return new Promise(resolve => { this.courses.set(id, resolve); this.workers[0].worker.postMessage({ cmd: 'course', id, at }); });
   }
 
   /** The world built its samples anew from `relief` (`TileBuilds.rebuild`). */
@@ -108,7 +122,7 @@ export class GroundTiles {
    * handed once all did. */
   private madeAgain(first: { squares: Uint8Array; rock?: Uint16Array; rows: [number, number] } | null, gen: number): void {
     this.builds.made();
-    if (first) this.rebuilt(first.squares, first.rock!, first.rows, gen);
+    if (first) { this.rebuilt(first.squares, first.rock!, first.rows, gen); this.courseChanged(); }
     this.builds.more();
   }
 
@@ -343,6 +357,7 @@ export class GroundTiles {
 
   stop(gpu: Gpu | null): void {
     this.builds.stop();
+    this.courses.forEach(resolve => resolve(null)); this.courses.clear();
     this.workers.forEach(w => w.worker.terminate());
     URL.revokeObjectURL(this.url);
     this.uploads.stop(gpu);

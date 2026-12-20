@@ -114,6 +114,20 @@ fn clumped(c: Clumps, far: f32, near: f32) -> f32 {
   if (c.shows <= 0.0) { return far; }
   return mix(far, max(c.fill, near) * clump_ramp(c.rank, clump_line(c, near)), c.shows);
 }
+// In a stand of needle trees the young wood gathers at the grove's edge.
+// Reserve the heart of its gaps for low herbs. A rank folded about the edge
+// is itself uniform: a fraction t lies within t times each side's span.
+// Mixing the two shares therefore preserves their mean, even as the stand thins.
+const GROVE_NURSERY = vec2f(0.01, 0.12); const NURSERY_EDGE = 0.36;
+fn young_share(c: Clumps, near: f32, needle: f32) -> f32 {
+  let line = clump_line(c, near);
+  let open = clump_ramp(c.rank, line);
+  let span = select(NURSERY_EDGE, 1.0 - NURSERY_EDGE, c.rank > NURSERY_EDGE);
+  let edge = abs(c.rank - NURSERY_EDGE) / span;
+  let grouped = clump_ramp(edge, line);
+  return max(c.fill, near) * mix(open, grouped, ease(GROVE_NURSERY.x, GROVE_NURSERY.y, needle));
+}
+
 // The share of the ground clumps `c` take where their plants cover `near` of it.
 fn clump_ground(c: Clumps, near: f32) -> f32 { return near / max(c.fill, near); }
 

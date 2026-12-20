@@ -76,6 +76,10 @@ const PLAIN_KINDS: Record<string, [string, string]> = {
   'big light-eaters of wet ground': ['Swamp trees', 'Trees that stand in wet ground.'],
   'woody light-eaters of dry ground': ['Dry shrubs', 'Woody bushes of dry ground.'],
   'tall fast light-eaters': ['Tall grass', 'Tall soft plants that grow fast.'],
+  'hardy big light-eaters of wet ground': ['Hardy swamp trees', 'Trees of wet ground that tolerate cold.'],
+  'evergreen big light-eaters of mild frost': ['Evergreen trees', 'Evergreen trees that tolerate mild frost.'],
+  'hardy small light-eaters': ['Cold-hardy grass', 'Small plants that grow in colder places.'],
+  'hardy evergreen light-eaters of wet ground': ['Cold-hardy wet trees', 'Evergreen trees of wet ground that tolerate cold.'],
 };
 /** The kind Plants starts with, by its plain name. */
 const FIRST_KIND = 'Trees';
@@ -97,7 +101,10 @@ const UNPLANTED: Record<string, string> = { NoLand: OPEN_WATER, NoRoom: 'The pla
 
 const plainKind = (k: StartKind): [string, string] => PLAIN_KINDS[k.name] ?? [k.name, ''];
 /** The picture of a starting kind, by its plain name ("Swamp trees": `kind-swamp-trees`). */
-const kindPic = (plain: string) => `kind-${plain.toLowerCase().replace(/ /g, '-')}`;
+const kindPic = (plain: string) => ({
+  'Hardy swamp trees': 'kind-swamp-trees', 'Evergreen trees': 'kind-trees',
+  'Cold-hardy grass': 'kind-short-grass', 'Cold-hardy wet trees': 'kind-swamp-trees',
+} as Record<string, string>)[plain] ?? `kind-${plain.toLowerCase().replace(/ /g, '-')}`;
 /** A tool to come: its name, its picture and what it will do. */
 const soon = (label: string, pic: string, about: string): SoonTool => ({ soon: true, label, pic, about });
 

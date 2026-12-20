@@ -27,6 +27,9 @@
   let one = clump_one(q, fit, slot);
   var x = vec4f(f32(one.fit.s + 1), one.q.at.x, one.q.at.y, one.fit.h / STAND);
   var y = vec4f(one.fit.w, one.q.rgb);
-  let bits = select(vec4u(bitcast<u32>(y.x), bitcast<u32>(y.y), bitcast<u32>(y.z), bitcast<u32>(y.w)), vec4u(u32(x.x), bitcast<u32>(x.y), bitcast<u32>(x.z), bitcast<u32>(x.w)), word < 4);
+  let z = vec4f(one.q.lean, f32(one.q.design), one.q.wood);
+  var bits = bitcast<vec4u>(z);
+  if (word < 8) { bits = bitcast<vec4u>(y); }
+  if (word < 4) { bits = vec4u(u32(x.x), bitcast<u32>(x.y), bitcast<u32>(x.z), bitcast<u32>(x.w)); }
   return word_bytes(bits[word % 4]);
 }

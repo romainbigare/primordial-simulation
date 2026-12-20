@@ -32,6 +32,8 @@ export class PageState {
   saved = false;
   /** Whether the new world runs behind the loading screen for its first years. */
   growing = false;
+  /** A selected reference date for the world being grown, or null. */
+  referenceYear: number | null = null;
   /** The GPU that draws the map (null: none yet, or the page cannot draw it). */
   drawing: HeldGpu | null = null;
 }

@@ -348,7 +348,7 @@ fn crown_big(w: f32) -> f32 { return smoothstep(SMALL_CROWN_M, BIG_CROWN_M, w); 
 fn by_crown(pair: vec2f, big: f32) -> f32 { return mix(pair.x, pair.y, big); }
 // The cast of plant q drawn from sprite `fit`.
 fn model_cast(q: Plant, fit: ModelFit) -> Cast {
-  return cast_of(fit.h, by_crown(SHADOW_WIDE, crown_big(fit.w)) * fit.w, 0.0, q.reach / (1.0 + SHADOW_SOFT.y));
+  return cast_of(fit.h, by_crown(SHADOW_WIDE, crown_big(fit.w)) * fit.w, q.lean.x * fit.h, q.reach / (1.0 + SHADOW_SOFT.y));
 }
 fn model_shadow(q: Plant, fit: ModelFit, p: vec2f, e: f32) -> f32 {
   let v = p - q.at + vec2f(0.0, MAP_VIEW.y * q.wades);

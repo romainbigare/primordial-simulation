@@ -198,10 +198,16 @@ fn stone_and_fall(s: vec2i) -> vec2f {
 // A sample's channel's links are one number (view/src/ground/rock.rs `links`): the step to the sample it runs to (1 to
 // 8, its neighbours row by row without itself; 8 more where it joins that one as a tributary; 0: none), and `LINK_UP`
 // times the step to its main neighbour upstream.
-const LINK_UP = 17;
+const LINK_UP = 17; const OUTLET_LINK_BASE = 256;
+// The pass marker holds a fixed half-bed width in this many metres per step.
+const OUTLET_WIDTH_STEP_M = 16.0;
+// The exact packed word, shared by the channel links and the high-basin pass marker.
+fn rock_link_word(s: vec2i) -> i32 {
+  return i32(textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), LOOSE_PLANE, 0).w + 0.5);
+}
 // The links of the channel of sample `s`.
 fn links_of(s: vec2i) -> i32 {
-  return i32(textureLoad(rock_field, clamp(s, vec2i(0), vec2i(land.samples.xy) - 1), LOOSE_PLANE, 0).w + 0.5);
+  return rock_link_word(s) % OUTLET_LINK_BASE;
 }
 
 // The depth of the loose ground at `at`, m, seen at `e` m a pixel, with its patches (`PATCHY`, ragged.wgsl `ragged`)

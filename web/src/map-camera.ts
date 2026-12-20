@@ -29,6 +29,7 @@ export function viewOf(st: MapState): View {
 }
 
 export function fit(st: MapState): void {
+  schedule.cancel(st.flight);
   const [top, right, bottom, left] = st.covered, freeW = st.cv.clientWidth - left - right, freeH = st.cv.clientHeight - top - bottom;
   const [x0, y0, x1, y1] = st.fillScreen && st.focus ? st.focus : [0, 0, st.w, st.h];
   const k = st.fillScreen ? Math.min(freeW / (x1 - x0), freeH / (y1 - y0)) || 1 : st.fitScale();

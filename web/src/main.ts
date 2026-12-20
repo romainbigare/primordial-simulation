@@ -12,15 +12,17 @@ import { showErrors } from './errors';
 import { bootBytes, bootPlan } from './boot-watch';
 import { listenKeys } from './page-keys';
 import { $, pageState as page } from './page-state';
-import { boot, charts, gear, god, map, panels } from './page-parts';
+import { boot, charts, gear, god, holds, map, panels } from './page-parts';
 import { fail, inspect, setFrame, setLayer } from './page-view';
 import { godOn, loop, setGod, togglePlay } from './page-play';
-import { download, load, newWorld, openSaved, startLive } from './page-live';
+import { download, load, newWorld, openSaved, startLive, stopReference } from './page-live';
 
 showErrors($('errors'));
 $('play').innerHTML = iconSvg('play', 'go') + iconSvg('pause', 'pause');
 fillIcons(document);
 $('play').onclick = togglePlay;
+$('reference-cancel').onclick = stopReference;
+$('reference-play').onclick = () => { $('reference-arrival').hidden = true; holds.drop('arrival'); };
 watchCovered([$('bar'), $('year'), $('god-hold'), $('god-panel'), $('inspect-card'), $('timebar')], edges => map.setCovered(edges));
 PHONE.addEventListener('change', () => map.setFill(PHONE.matches, page.world && landBox(page.world)));
 $('clearlayer').onclick = () => setLayer(null);
@@ -40,7 +42,7 @@ $('fit').onclick = () => map.fit();
 $<HTMLInputElement>('chartfind').oninput = e => charts.filter((e.target as HTMLInputElement).value);
 $<HTMLInputElement>('tl').oninput = e => setFrame(+(e.target as HTMLInputElement).value);
 listenKeys({
-  booting: () => boot.up, undo: () => god.undo(), step: n => setFrame(page.frame + n), fit: () => map.fit(),
+  booting: () => boot.up || page.referenceYear !== null, undo: () => god.undo(), step: n => setFrame(page.frame + n), fit: () => map.fit(),
   space: shift => { if (page.live) { if (shift) gear.set(0); else gear.next(); } else togglePlay(); },
   gear: n => gear.set(n),
   escape: () => { if (!panels.close() && !god.putAway()) { setLayer(null); map.pick = -1; inspect(); map.invalidate(); } },

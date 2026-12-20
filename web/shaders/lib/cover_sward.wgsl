@@ -82,9 +82,10 @@ fn flowers_at(e: f32, bloom: f32, petal: vec3f) -> vec4f {
 
 // Flower colours vary between and within colonies. The existing kind's petal colour contributes to every head.
 fn alpine_petal(draw: f32, petal: vec3f) -> vec3f {
-  let gold = smoothstep(0.30, 0.46, draw);
-  let white = smoothstep(0.65, 0.79, draw);
-  let art = mix(mix(ALPINE_VIOLET, ALPINE_GOLD, gold), ALPINE_WHITE, white);
+  let blue = smoothstep(0.20, 0.28, draw);
+  let gold = smoothstep(0.45, 0.53, draw);
+  let white = smoothstep(0.72, 0.80, draw);
+  let art = mix(mix(mix(ALPINE_VIOLET, ALPINE_BLUE, blue), ALPINE_GOLD, gold), ALPINE_WHITE, white);
   return mix(art, petal, 0.15);
 }
 
@@ -94,13 +95,13 @@ fn alpine_petal(draw: f32, petal: vec3f) -> vec3f {
 fn alpine_flowers(e: f32, bloom: f32, sward: f32, petal: vec3f, thaw: f32, stream: i32) -> vec4f {
   let colony_lat = lat_turned(ALPINE_COLONY_M, vec2f(0.37));
   let colony_shows = shows_at(ALPINE_COLONY_M, e);
-  let colony = mix(0.5, smoothstep(-0.3, 0.25, noise_l(colony_lat, stream).x), colony_shows);
+  let colony = mix(0.65, 0.3 + 0.7 * smoothstep(-0.3, 0.25, noise_l(colony_lat, stream).x), colony_shows);
   let presence = clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, ALPINE_HEAD_CHANCE) * sward * colony * thaw;
   if (presence <= 0.0) { return vec4f(0.0); }
   let colour_noise = noise_l(lat_turned(2.0 * ALPINE_COLONY_M, vec2f(0.13)), stream + 1).x;
   let colour_draw = smoothstep(-EVEN_ONE, EVEN_ONE, colour_noise);
   let colour_shows = shows_at(2.0 * ALPINE_COLONY_M, e);
-  let palette_mean = 0.4 * ALPINE_VIOLET + 0.34 * ALPINE_GOLD + 0.26 * ALPINE_WHITE;
+  let palette_mean = 0.24 * ALPINE_VIOLET + 0.24 * ALPINE_BLUE + 0.28 * ALPINE_GOLD + 0.24 * ALPINE_WHITE;
   let mean_petal = mix(mix(palette_mean, petal, 0.15), alpine_petal(colour_draw, petal), colour_shows);
   let mean_colour = mix(ALPINE_LEAF, mean_petal, ALPINE_HEAD_COLOUR);
   let heads = shows_at(ALPINE_HEAD_CELL_M, e);
@@ -119,8 +120,8 @@ fn alpine_flowers(e: f32, bloom: f32, sward: f32, petal: vec3f, thaw: f32, strea
       let r = mix(ALPINE_HEAD_R.x, ALPINE_HEAD_R.y, fract(own.y * 13.7));
       let angle = atan2(d.y, d.x + 1e-7) + 6.2831853 * own.x;
       let choice = mix(colour_draw, fract(own.z * 17.3), 0.65);
-      let gold = smoothstep(0.30, 0.46, choice) * (1.0 - smoothstep(0.65, 0.79, choice));
-      let white = smoothstep(0.65, 0.79, choice);
+      let gold = smoothstep(0.45, 0.53, choice) * (1.0 - smoothstep(0.72, 0.80, choice));
+      let white = smoothstep(0.72, 0.80, choice);
       let lobes = mix(mix(0.36, 0.18, gold), 0.46, white);
       let edge = r * (1.0 - lobes + lobes * cos(5.0 * angle)) - length(d);
       let antialias = max(0.5 * e, 0.001);
@@ -149,7 +150,11 @@ var<private> alpine_living: vec4f = vec4f(0.0);
 
 // The sward's colour and share in its stands, tussocks, tufts and swathes, with reeds on its soaked ground, its grass's
 // detail and, very near, its blades (`sward`).
-fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f) -> Sward {
+const ALPINE_DRIFT_M = 110.0; const ALPINE_DRIFT_FILL = 0.55; const ALPINE_DRIFT_BLUR = 0.06;
+// The gaps between crowns break a broad patch into low growth at several scales.
+const ALPINE_GAP_SHARE = 0.32;
+const ALPINE_REED_M = vec2f(0.2, 0.8);
+fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f, height: f32) -> Sward {
   // Near, its images give its detail (detail_grass.wgsl `grass_detail`): the drawn tufts' and swathes' tone fades out as they
   // show, and its kinds' stands keep `SWARD_STANDS_NEAR` of their difference from the mean, so the layers do not pile
   // into smudges.
@@ -158,8 +163,32 @@ fn sward_body(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, l
   var c = in_stands(at, e, f, SWARD_LAYER, SWARD_FIRST, SWARD_REST, SWARD_STAND_M);
   let even = lushed(min(f.a * hold, 1.0), b.lush);
   c = mix(c, mean + SWARD_STANDS_NEAR * (c - mean), near_images) * lush_hue(b.lush) * drift * clump_light(lc, even * (1.0 - closed));
-  var s = clumped(lc, even, even * (1.0 - closed));
-  let reeds = reeds_of(reed_place(b), s);
+  let near = even * (1.0 - closed);
+  var s = clumped(lc, even, near);
+  var edge = reed_place(b);
+  let high = select(0.0, ease(ALPINE_FLOWER_HEIGHT.x, ALPINE_FLOWER_HEIGHT.y, b.altitude), b.styled && b.depth <= 0.0);
+  if (high > 0.0) {
+    // A short flowering mat on saturated ground cannot make a head-high stand
+    // of reeds. Keep the actual fringe at the water's edge.
+    let wet = wet_edge(b);
+    edge = mix(edge, max(wet.x, wet.y * ease(ALPINE_REED_M.x, ALPINE_REED_M.y, height)), high);
+    let visible = shows_at(ALPINE_DRIFT_M, e);
+    if (visible > 0.0) {
+      // Concentrate the same projected cover into sweeping drifts within the
+      // rooted fraction. The clump integral keeps their area as they dissolve.
+      let wave = noise_l(lat_turned(ALPINE_DRIFT_M, vec2f(0.1)), b.stream + 4);
+      var bands = lc;
+      let broad = smoothstep(-EVEN_ONE, EVEN_ONE, wave.x);
+      bands.rank = even_mix(broad, lc.rank, ALPINE_GAP_SHARE);
+      let footprint = CLUMP_PX * e * length(wave.yz) / ALPINE_DRIFT_M;
+      bands.edge = max(ALPINE_DRIFT_BLUR, mix(footprint, lc.edge, ALPINE_GAP_SHARE));
+      bands.fill = ALPINE_DRIFT_FILL;
+      bands.soft = ALPINE_DRIFT_BLUR;
+      bands.shows = visible;
+      s = mix(s, clumped(bands, even, near), high * visible);
+    }
+  }
+  let reeds = reeds_of(edge, s);
   let tufts = shows_at(SWARD_M, e);
   var tone = 1.0;
   // Its tussocks: lit domes about `TUSSOCK_M` across with bare specks between as far as it is thin (crowns.wgsl
@@ -295,6 +324,12 @@ fn thaw_flowers(b: Beneath, e: f32) -> f32 {
   return mix(1.0, bare * mix(THAW_OUTSIDE, 1.0, near * damp), weight);
 }
 
+// Damp hollows favour flowering; steep exposed ground leaves more bare rock.
+const ALPINE_DAMP = vec2f(0.08, 0.65);
+const ALPINE_DRY_KEEP = 0.45;
+const ALPINE_EXPOSED_SLOPE = vec2f(0.2, 0.8);
+const ALPINE_EXPOSED_LOSS = 0.65;
+
 // The sward's ferns and flowers over it, premultiplied (`sward`). Alpine heads and their leaves stand above the sward,
 // with their chance weighted by its cover, including where individual grass tufts stand apart.
 fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: Sward) -> vec4f {
@@ -309,7 +344,8 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
     c = mix(c, fern.rgb, fern.a);
   }
   let flowers = shows_at(FLOWER_COLONY_M, e);
-  if (flowers > 0.0 && b.depth <= 0.0) {
+  let alpine_shows = shows_at(2.0 * ALPINE_COLONY_M, e);
+  if (max(flowers, alpine_shows) > 0.0 && b.depth <= 0.0) {
     let fl = field_at(at, FLOWER_LAYER);
     let bloom = clamp(fl.a / f.a, 0.0, 1.0) * max(1.0 - reeds - ferns, 0.0) * (1.0 - min(canopy, 1.0));
     if (bloom > 0.0) {
@@ -322,13 +358,15 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
       var out = vec4f(c * k.seen, k.seen);
       if (alpine > 0.0) {
         // The living sward's broad green patches follow its own cover and bloom, with open ground between them.
-        let thaw = thaw_flowers(b, e);
+        let damp = mix(ALPINE_DRY_KEEP, 1.0, ease(ALPINE_DAMP.x, ALPINE_DAMP.y, b.soaked));
+        let exposure = 1.0 - ALPINE_EXPOSED_LOSS * ease(ALPINE_EXPOSED_SLOPE.x, ALPINE_EXPOSED_SLOPE.y, length(b.slope));
+        let thaw = thaw_flowers(b, e) * damp * exposure;
         let turf_noise = shows_at(ALPINE_TURF_M, e) * noise_l(lat_turned(ALPINE_TURF_M, vec2f(0.19)), b.stream + 3).x;
-        let turf = flowers * alpine * ALPINE_TURF_COVER * s * clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, 1.0) * thaw * (0.65 + 0.35 * turf_noise);
+        let turf = alpine_shows * alpine * ALPINE_TURF_COVER * s * clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, 1.0) * thaw * (0.65 + 0.35 * turf_noise);
         out = vec4f(ALPINE_TURF * turf + out.rgb * (1.0 - turf), turf + out.a * (1.0 - turf));
         alpine_living = vec4f(ALPINE_TURF * turf, turf);
         let high = alpine_flowers(e, bloom, s, petal, thaw, b.stream);
-        let a = high.a * flowers * alpine;
+        let a = high.a * alpine_shows * alpine;
         out = vec4f(high.rgb * a + out.rgb * (1.0 - a), a + out.a * (1.0 - a));
         alpine_living = vec4f(high.rgb * a + alpine_living.rgb * (1.0 - a), a + alpine_living.a * (1.0 - a));
       }
@@ -344,9 +382,9 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
 // clumps.wgsl `clumped`) in their drifts (`drift`, lush.wgsl `herb_drift`) with its tufts, swathes and blades where
 // each shows, in the shade of `canopy` of the trees' crowns, reeds on soaked ground and at the water's edge, ferns on
 // wet shaded ground, and flowers over it.
-fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f) -> vec4f {
+fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Clumps, closed: f32, drift: vec3f, height: f32) -> vec4f {
   if (f.a <= 0.0 || hold <= 0.0) { return vec4f(0.0); }
-  var k = sward_body(at, e, b, f, canopy, hold, lc, closed, drift);
+  var k = sward_body(at, e, b, f, canopy, hold, lc, closed, drift, height);
   k = sward_seen(at, e, b, k);
   k.c = sward_wet_edge(e, b, k);
   return sward_ferns_flowers(at, e, b, f, canopy, k);

@@ -71,7 +71,7 @@ export function treesIn(st: MapState, shape: Shape): TreeStand[] {
       const at = (w: number) => word(slot * TREE_WORDS + w, y), sprite = words.getUint32(at(0), true);
       if (sprite === 0) continue;
       const f = (w: number) => words.getFloat32(at(w), true), x = decision.marks.at[0] + f(1), yM = decision.marks.at[1] + f(2);
-      if (inShape(shape, x, yM)) out.push({ x, y: yM, heightM: f(3), crownM: f(4), sprite: sprite - 1, leaf: [f(5), f(6), f(7)], seed: treeDraw(x, yM) });
+      if (inShape(shape, x, yM)) out.push({ x, y: yM, heightM: f(3), crownM: f(4), sprite: sprite - 1, leaf: [f(5), f(6), f(7)], lean: [f(8), f(9)], design: f(10), wood: f(11), seed: treeDraw(x, yM) });
     }
   }
   return out;

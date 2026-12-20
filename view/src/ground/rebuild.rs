@@ -75,9 +75,12 @@ pub(super) fn rows(marked: &[bool], across: usize) -> (usize, usize) {
 /// Of each sample, whether one of the numbers its texture reads differs in `new` from `old` (its height, its ways,
 /// what drains through it, its run, its pond, its make and its loose ground), to the last bit.
 pub(super) fn moved(old: &Samples, new: &Samples) -> Vec<bool> {
+    let old_outlets = super::rock::outlet_passes(old);
+    let new_outlets = super::rock::outlet_passes(new);
     (0..new.h.len())
         .map(|k| {
-            old.h[k].to_bits() != new.h[k].to_bits()
+            old_outlets[k] != new_outlets[k]
+                || old.h[k].to_bits() != new.h[k].to_bits()
                 || old.to[k] != new.to[k]
                 || old.main[k] != new.main[k]
                 || old.up[k].to_bits() != new.up[k].to_bits()

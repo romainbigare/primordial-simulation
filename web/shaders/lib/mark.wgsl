@@ -186,7 +186,8 @@ fn marks_thick(l: i32, at: vec2f, c: Clumps, lush: f32, hold: f32) -> f32 {
   var cl = c;
   if (l == STANDS) { cl = crowned(c, field_at(at, WIDE_LAYER)[STANDS], trees); } else { cl = low_rank(c); }
   let near = lushed(own, lush) * left;
-  return more_marks(max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)) / max(left, 1e-6), own);
+  if (l != STANDS) { return more_marks(young_share(cl, near, field_at(at, LAND_LAYER).y) / max(left, 1e-6), own); }
+  return more_marks(max(cl.fill, near) * clump_ramp(cl.rank, clump_line(cl, near)), own);
 }
 
 // The share of the ground at `at` that lattice l's plants cover where their roots hold, over the share the field

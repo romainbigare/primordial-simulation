@@ -64,14 +64,19 @@ fn river_on(p: Spot, g: Ground, flow: vec3f, w: vec2f, down: vec2f, shaped: f32)
   }
   // The stones that stand out of it.
   if (stones_seen) {
-    let st = stones(p.e, s, Awash(p.depth, beam, water), p.bed, 61 + 8);
+    let column = Awash(p.depth, beam, water);
+    let st = stones(p.e, s, column, p.bed, 61 + 8);
     water = mix(water, st.rgb / max(st.a, 1e-4), st.a);
-    moves *= 1.0 - st.a * (1.0 - STONE_WATERED);
+    // Submerged stones lie under the moving surface; only stones that can reach it reduce its light.
+    let tallest = s.size * s.small * STONE_SIZES.y;
+    if (tallest > 0.0) { moves *= 1.0 - st.a * stone_shadow(tallest, column) * (1.0 - STONE_WATERED); }
     // The blocks of a steep reach: the scree's own (colour_ground.wgsl `ground_of`), where they stand out of the water.
     if (p.blocks > 0.0) {
-      let block = stones(p.e, fallen, Awash(p.depth, beam, water), p.bed, 61);
+      let block_column = Awash(p.depth, beam, water);
+      let block = stones(p.e, fallen, block_column, p.bed, 61);
       water = mix(water, block.rgb / max(block.a, 1e-4), block.a);
-      moves *= 1.0 - block.a * (1.0 - STONE_WATERED);
+      let tallest_block = fallen.size * fallen.small * STONE_SIZES.y;
+      if (tallest_block > 0.0) { moves *= 1.0 - block.a * stone_shadow(tallest_block, block_column) * (1.0 - STONE_WATERED); }
     }
   }
   let rgb = mix(water, SNOW, p.ice * 0.85);

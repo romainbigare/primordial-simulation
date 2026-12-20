@@ -42,7 +42,7 @@ fn cover_holds(at: vec2f, e: f32, b: Beneath) -> CoverHolds {
 // their means (their specks, tufts and swathes fade out by `shows_at`), so one rule draws them at every zoom.
 fn low_cover(at: vec2f, e: f32, b: Beneath, h: CoverHolds, drift: vec3f) -> vec4f {
   let swarded = field_smooth(at, SWARD_LAYER);
-  var dst = sward(at, e, b, swarded, h.shading, h.hold.w, h.lc, h.closed, drift);
+  var dst = sward(at, e, b, swarded, h.shading, h.hold.w, h.lc, h.closed, drift, h.wet.w);
   // A lattice no square holds adds nothing: its field is not read.
   for (var l = 0; l < rolled(STANDS); l++) {
     if (cover_look.sides[l] > 0.0) { dst = lattice_field(at, e, l, field_smooth(at, l), h.wide, b, h.hold[l], h.leafy[l], dst, h.lc, h.closed, h.shading); }
@@ -63,7 +63,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   // Under liquid where no square about the point holds cover, none stands: every layer reads none (`on_land`; the
   // squares of the cells about it hold none in any layer, its patch's too, as the patch's cell is one of the four
   // about it), and under liquid no burn reads its patch (burn.wgsl). Neither the patch nor a layer is read.
-  if (b.depth > 0.0 && land_plain <= LAND_LEAST && land_smooth <= LAND_LEAST) { return CoverAt(vec4f(0.0), 0.0, 0.0, vec4f(0.0), 0.0, 0.0, 0.0, vec4f(0.0)); }
+  if (b.depth > 0.0 && land_plain <= LAND_LEAST && land_smooth <= LAND_LEAST) { return CoverAt(vec4f(0.0), 0.0, 0.0, 0.0, vec4f(0.0), 0.0, 0.0, 0.0, vec4f(0.0)); }
   cell_patch_at(at, e);
   let h = cover_holds(at, e, b);
   // Under the trees: the sward and the low lattices (`low_cover`), then the trees over them.
@@ -72,7 +72,7 @@ fn cover_field(at: vec2f, e: f32, b: Beneath) -> CoverAt {
   let low = dst.a;
   dst = lattice_field(at, e, STANDS, h.trees, h.wide, b, h.hold[STANDS], h.leafy[STANDS], dst, h.tc, 0.0, 0.0);
   // The crowns that stand over the point in leaf shade its floor (crag.wgsl `floor_of`).
-  return CoverAt(dst, h.shading, field_at(at, SHADE_LAYER).w, h.wet, min(field_at(at, SWARD_LAYER).a, 1.0), low, far_crowns, alpine_living);
+  return CoverAt(dst, h.shading, field_at(at, SHADE_LAYER).w, field_at(at, LAND_LAYER).y, h.wet, min(field_at(at, SWARD_LAYER).a, 1.0), low, far_crowns, alpine_living);
 }
 
 // Lattice l's field `f` at `at`, seen at `e` m a pixel over `b`, its marks' mean widths there `wide` (`WIDE_LAYER`),
@@ -107,7 +107,9 @@ fn lattice_field(at: vec2f, e: f32, l: i32, f: vec4f, wide: vec4f, b: Beneath, h
   let near = mean * (1.0 - closed);
   var c = clumps;
   if (l == STANDS) { c = crowned(clumps, w, f.a); }
-  let crowns = clumped(c, mean, near);
+  var crowns = mean;
+  if (l == STANDS) { crowns = clumped(c, mean, near); }
+  else if (c.shows > 0.0) { crowns = mix(mean, young_share(c, near, field_at(at, LAND_LAYER).y), c.shows); }
   var dark = CROWN_SHADOW * min(field_at(at, SHADE_LAYER)[l] * hold * lush_thick(plain, b.lush), 1.0) * mix(1.0, min(crowns / mean, 1.0), c.shows);
   if (l != STANDS) {
     let col = f.rgb / f.a * clump_light(c, near) * (1.0 - SWARD_SHADE * min(canopy, 1.0));

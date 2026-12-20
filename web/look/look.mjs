@@ -1,5 +1,6 @@
 // The picture tool: `npm run look -- <command>` (README.md).
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { sceneData } from './scene-data.mjs';
 import { join, resolve, basename } from 'node:path';
 import * as P from './page.mjs';
 import { lab, numbers, same, sheet, MIDDLE } from './lab.mjs';
@@ -23,7 +24,7 @@ import { diff } from './diff.mjs';
 import { season } from './season.mjs';
 import { tour } from './tour.mjs';
 
-const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
+const SCENES = sceneData();
 /** The map's side by default, css pixels: small, as a picture is drawn in software here. */
 const PX = 400;
 /** The map's side of the season set's pictures, css pixels. */

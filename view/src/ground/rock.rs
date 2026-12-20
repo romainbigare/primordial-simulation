@@ -46,6 +46,23 @@ fn links(s: &Samples, k: usize) -> u32 {
     down + 17 * up
 }
 
+/// A high basin's pass is marked in the exact integer range of the links half-float.
+/// The upper digit holds its fixed half-bed width in 16 m steps, capped at 96 m.
+const OUTLET_BASE: u32 = 256;
+const OUTLET_WIDTH_M: f64 = 16.0;
+const HIGH_BASIN_M: f64 = 300.0;
+
+/// Which samples are passes of high basins, independent of their current liquid level.
+pub(super) fn outlet_passes(s: &Samples) -> Vec<bool> {
+    let mut passes = vec![false; s.h.len()];
+    for pond in &s.ponds {
+        if pond.level.is_finite() && pond.level >= HIGH_BASIN_M && pond.pass != NONE {
+            if let Some(pass) = passes.get_mut(pond.pass as usize) { *pass = true; }
+        }
+    }
+    passes
+}
+
 /// How long the loose ground of a sample on which `settled` m of load was laid has lain, `age` years: at least a year,
 /// and `UNLAID_YEARS` where none was laid.
 fn laid_years(settled: f64, age: f64) -> f64 {
@@ -58,7 +75,7 @@ fn laid_years(settled: f64, age: f64) -> f64 {
 
 /// Of each sample of the reaches `r`, row by row, four 16-bit floats: the depth of its loose ground, m, the largest stone
 /// its channel moves, m (`STONE_M`; 0 where it runs nowhere: a sink, or under a pond), the slope of its reach (rise
-/// over run; 0 there too) and its channel's links (`links`); then of each sample again the reflectance of the make of
+/// over run; 0 there too) and its channel's links (`links`) with the high-basin pass marker and nominal half-bed width; then of each sample again the reflectance of the make of
 /// its bed (red, green, blue: `colours`, one a make, `Samples::make`) and initial wind deposit depth, m; then of each sample again the shares of
 /// coarse and fine particles of its loose ground (`grain`, one a sample), how slowly its pores pass liquid, the decimal
 /// logarithm of 1 m/s over their conductivity (`Pores::of`; 4 for 0.1 mm/s, 7 for 0.1 µm/s), and the liquid it holds
@@ -71,10 +88,12 @@ pub(super) fn rock(r: &Reaches, colours: &[[f64; 3]], grain: &[Texture], rows: s
     let s = r.s;
     let ks = rows.start * s.across..rows.end * s.across;
     let mut out = Vec::with_capacity(16 * ks.len());
+    let outlets = outlet_passes(s);
     for k in ks.clone() {
         let slope = if s.to[k] == NONE || s.pond[k] != NONE { 0.0 } else { r.fall(k)[0] };
         let stone = (STONE_M * s.up[k].sqrt() * slope).min(STONE_MOST_M);
-        out.extend([half(s.loose[k] as f32), half(stone as f32), half(slope as f32), half(links(s, k) as f32)]);
+        let width = if outlets[k] { (0.5 * r.bed_of(k).0 / OUTLET_WIDTH_M).ceil().clamp(0.0, 6.0) as u32 + 1 } else { 0 };
+        out.extend([half(s.loose[k] as f32), half(stone as f32), half(slope as f32), half((links(s, k) + OUTLET_BASE * width) as f32)]);
     }
     for k in ks.clone() {
         let c = colours.get(s.make[k] as usize).copied().unwrap_or([0.0; 3]);

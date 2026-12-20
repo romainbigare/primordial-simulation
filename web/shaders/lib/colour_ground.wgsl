@@ -159,7 +159,7 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     if (p.rock > 0.0 || lag > 0.0) { stones_seen = rock_detail(p.e); }
     let lagged = 1.0 + LAG_SEEN * lag * (dot(stones_seen, LUMA) - 1.0);
     // A burn scar takes the floor (burn.wgsl `burnt_floor`) and as much of the soil's own tint.
-    let textured = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p, drift.x) * lagged;
+    let textured = floor_of(g.rgb, p.e, p.canopy * (1.0 - p.trail), p.needle * (1.0 - p.trail), p.wet, g.grain, vec2f(p.basin, p.hollow)) * soil_detail(p, drift.x) * lagged;
     let floor = mix(textured, g.rgb, DUNE_SMOOTH * dune) * dune_ripple(p, dune) * (1.0 - TRAIL_PACKED * p.trail);
     let burnt = burnt_floor(floor, p);
     // The ash and char lie thin: the ground's own grain shows through them by `SCAR_GRAIN` of its lightness.
@@ -196,14 +196,18 @@ fn ground_of(p: Spot, running: bool) -> Ground {
       let st = stones(p.e, s, DRY, sooted(select(min(p.bed * SCREE_LIFT, vec3f(1.0)), p.bed, k == 1), p), 61 + 8 * k);
       g.rgb = mix(g.rgb, st.rgb / max(st.a, 1e-4), st.a);
     }
-    let group_strength = max(p.stone_group.z, p.stone_group.w) * (1.0 - plants) * (1.0 - p.sand)
+    // Loose matter lies below the large fragments. Plants cover their feet
+    // once, in the cover pass common to all ground.
+    g.rgb = objects(dry_filler(g.rgb, p, 1.0 - plants), p, 1.0 - plants, drift.y);
+    // A beach buries the fan below a cliff. The slab at a flowing spill
+    // stands out of the beach material deposited around it.
+    let group_strength = max(p.stone_group.z * (1.0 - p.sand), p.stone_group.w)
       * select(1.0, 0.0, p.depth > 0.0 || p.trail > 0.0);
     let group_bed = select(p.ground, p.bed, dot(p.bed, p.bed) > 1e-6);
-    let group = stone_group(p.e, p.stone_group, sooted(min(group_bed * SCREE_LIFT, vec3f(1.0)), p), group_strength);
+    let group = stone_group(p.e, p.stone_group, p.outlet_offset, sooted(min(group_bed * SCREE_LIFT, vec3f(1.0)), p), group_strength);
     g.rgb = mix(g.rgb, group.rgb / max(group.a, 1e-4), group.a);
+    if (group.a > 0.5) { g.kind = ROCK; }
   }
-  // Mats of lichen and moss, and things lying on the ground (things.wgsl `objects`), under the low plants.
-  if (styled()) { g.rgb = objects(dry_filler(g.rgb, p, 1.0 - plants), p, 1.0 - plants, drift.y); }
   if (plants > 0.0) { g.rgb = mix(g.rgb, p.cover.rgb / p.cover.a, plants); }
   if (plants >= 0.5) { g.kind = PLANTS; }
   return g;

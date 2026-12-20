@@ -21,31 +21,43 @@ fn next_along(s: vec2i, at: vec2f) -> Next {
   return next;
 }
 
-// What runs through the line of sample `s` drawn on the land, m³/s: its own discharge, or where its reach has no
-// slope (a pond's sample: the body passes the liquid, laws.md 1.2, and its samples' channels carry little) the largest
-// of that and the discharges of the samples down its way, up to `POND_STEPS` of them, so the line from where a lake's
-// drawn water ends to its outlet carries what leaves the lake: the shore drawn lies up to a few samples from the
-// samples' own (view/src/ground/shore.rs `MOUTH_MOST`).
-fn discharge_through(s: vec2i) -> f32 {
+// What runs through sample `s` and the reach it draws: discharge, largest moved stone and fall. A pond's samples
+// have zero fall. Where a line crosses the drawn shore, follow the same bounded downstream links as its discharge
+// to the first real reach; fade that reach back to zero with distance into the pond. This prevents a sample boundary
+// from making a hard jump in the moving water while the mouth blend still calms the flow in standing liquid.
+struct ChannelData { q: f32, rock: vec2f, raw: vec2f }
+fn channel_data(s: vec2i, at: vec2f) -> ChannelData {
+  if (s.x < 0) { return ChannelData(0.0, vec2f(0.0), vec2f(0.0)); }
   var q = discharge_of(s);
   var k = s;
+  let own = stone_and_fall(k);
+  var rock = own;
   for (var n = 0; n < POND_STEPS; n++) {
-    if (k.x < 0 || stone_and_fall(k).y > 0.0) { break; }
+    if (rock.y > 0.0) { break; }
     let code = links_of(k) % LINK_UP;
     if (code <= 0) { break; }
     let c = (code - 1) % 8 + 1;
     let step = select(c, c - 1, c <= 4);
     k += vec2i(step % 3, step / 3) - 1;
     q = max(q, discharge_of(k));
+    rock = stone_and_fall(k);
   }
-  return q;
+  if (own.y <= 0.0 && rock.y > 0.0) {
+    let sample_m = land.map.x * exp2(land.map.w - land.samples.z);
+    let from_reach = length(at / sample_m - (vec2f(k) + 0.5));
+    rock *= 1.0 - smoothstep(0.0, f32(POND_STEPS), from_reach);
+  }
+  return ChannelData(q, rock, own);
 }
 
-// What runs through the channel at a point `at` of ground `g`, m³/s (`Tiled.channel`, `next_along`).
+// Discharge on a line, including the flow carried through a pond.
+fn discharge_through(s: vec2i, at: vec2f) -> f32 { return channel_data(s, at).q; }
+
+// What runs through the channel at a point `at` of ground `g`, m³/s.
 fn discharge_at(g: Tiled, at: vec2f) -> f32 {
   let s = g.channel;
   let n = next_along(s, at);
-  return mix(discharge_through(s), discharge_through(n.s), n.share);
+  return mix(discharge_through(s, at), discharge_through(n.s, at), n.share);
 }
 
 // A channel's bed is as wide as the flow that shapes it, its floods: the bankfull discharge, the flood of every year or

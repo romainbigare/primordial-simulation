@@ -96,10 +96,11 @@ const FLOWER_M = 1.2; const DOT_R = 0.045; const DOT_GAP = 0.171; const DOT_PRES
 // Alpine flowering herbs form coloured colonies, with small heads in cells fixed to the ground. Their mean is used
 // where the heads are too small to resolve. The altitude is above the sea, not above the world origin.
 const ALPINE_FLOWER_HEIGHT = vec2f(500.0, 1000.0);
-const ALPINE_COLONY_M = 5.0; const ALPINE_HEAD_CELL_M = 0.3; const ALPINE_HEAD_R = vec2f(0.085, 0.11);
+const ALPINE_COLONY_M = 48.0; const ALPINE_HEAD_CELL_M = 0.3; const ALPINE_HEAD_R = vec2f(0.085, 0.11);
 const ALPINE_BLOOM_GAIN = 5.0; const ALPINE_HEAD_CHANCE = 0.72; const ALPINE_HEAD_MEAN = 0.4; const ALPINE_HEAD_COLOUR = 0.4;
 // Ease a head's presence at a sparse patch's edge so a change in cover cannot cut a hard line through its petals.
 const ALPINE_CHANCE_EDGE = 0.08;
 const ALPINE_VIOLET = vec3f(0.20, 0.07, 0.70); const ALPINE_GOLD = vec3f(0.95, 0.55, 0.025); const ALPINE_WHITE = vec3f(0.95, 0.92, 0.8);
+const ALPINE_BLUE = vec3f(0.30, 0.56, 0.90);
 const ALPINE_LEAF = vec3f(0.055, 0.24, 0.035); const ALPINE_TURF = vec3f(0.10, 0.30, 0.05);
 const ALPINE_TURF_COVER = 0.55; const ALPINE_TURF_M = 3.0;

@@ -68,7 +68,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 86] = [
     ("TILE_TEXELS", "The texels a slot of the atlas of the tree tiles has a side: the tile's blocks and a block more on each side, `(TILE_BLOCKS + 2) x BLOCK_CELLS` (checked where the atlas is made).", Number::Whole(300)),
     ("TREE_COLS", "The slots of the atlas of the tree tiles across it (lib/cells.wgsl `tile_holding`, tree-tiles.ts).", Number::Whole(6)),
     ("CLUMP_MOST", "The most plants a mark draws as its clump (lib/models.wgsl `model_fit`, `clump_one`; the trees' query reads that many places a mark).", Number::Real(6.0)),
-    ("TREE_WORDS", "The numbers the trees' query writes of a plant: its sprite, foot, height, crown and leaf colour (lib/trees_query.wgsl, trees-query.ts).", Number::Whole(8)),
+    ("TREE_WORDS", "The numbers the trees' query writes of a plant: its sprite, foot, height, crown, leaf colour, lean, design and wood (trees_query.wgsl, trees-query.ts).", Number::Whole(12)),
     ("STAND", "A plant stands up this share of its height on the map (lib/plant.wgsl).", Number::Real(0.5)),
     ("CLOSED_MOST", "The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`).", Number::Real(0.95)),
     ("TREE_M", "The height of a tree's wood, m, where its walls do not make it softer (lib/plant.wgsl, style.ts).", Number::Real(3.0)),

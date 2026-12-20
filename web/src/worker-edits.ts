@@ -8,7 +8,7 @@ import { postFrame, reliefSent, sentRelief } from './worker-frame';
 import type { WorldCommand } from './worker-types';
 
 /** Answer `m`, one of the edits' (the core stands). */
-export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | 'things' }>): void {
+export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | 'things' | 'stopReference' }>): void {
   const core = run.core!;
   if (m.cmd === 'probe') host.postMessage({ kind: 'probe', text: text(core.probe(...m.at)) }, []);
   else if (m.cmd === 'runup') {

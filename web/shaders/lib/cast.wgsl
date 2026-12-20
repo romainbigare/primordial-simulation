@@ -27,7 +27,7 @@ const ACROSS_LIGHT = 0.70711;
 // How far cast `c` reaches east and south of its foot, m.
 fn cast_reach(c: Cast) -> vec2f {
   let side = c.long + 0.5 * ACROSS_LIGHT * c.w;
-  return vec2f(side + max(c.top, 0.0), side);
+  return vec2f(side + abs(c.top), side);
 }
 
 // A stem stands round on the ground: its shadow starts across its whole base, and the base is read `BASE_ROW` of the
@@ -44,7 +44,8 @@ fn cast_uv(c: Cast, v: vec2f, foot: f32) -> vec2f {
 }
 
 // The plant cast uses perpendicular ground axes, so width lies across the light and height along it.
+// Its top follows the sprite's eastward lean as well as the sunward projection.
 fn plant_cast_uv(c: Cast, v: vec2f) -> vec2f {
-  let up = (v.x + v.y) / max(2.0 * c.long, 1e-6);
-  return vec2f(ACROSS_LIGHT * (v.x - v.y) / max(c.w, 1e-6) + 0.5, 1.0 - up);
+  let up = (v.x + v.y) / max(2.0 * c.long + c.top, 1e-6);
+  return vec2f(ACROSS_LIGHT * (v.x - v.y - c.top * up) / max(c.w, 1e-6) + 0.5, 1.0 - up);
 }

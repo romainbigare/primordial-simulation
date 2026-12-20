@@ -692,16 +692,25 @@ and the interruption in the sand fade with the channel. The wet strip takes a go
 and driftwood. Both follow the ground's hollows. Fine debris makes a narrow broken line on dry shell sand.
 This changes no water depth or sediment in the world.
 
+Under cold-site needle crowns the existing litter floor takes a rust tone from the cover field's continuous needle-crown
+share. As those crowns gather, the lower woody plants favour the edges of their groups, leaving the
+widest openings to the herbs. The field and individual plants read the same distribution. Folding the rank
+about the edge keeps its mean cover. Damp ground carries patchy moss with light on its hummocks.
+The share follows the crown form and its certainty, the grown wood share, latitude and height, not a new biome class.
+
 On high dry shoulders and gentler ground between them the sward forms streaks along the fixed map wind reference.
 This direction is a visual proxy and does not follow the current weather. Alpine flowers favour damp ground on the
 bare side of the drawn snow edge. The margin uses the local snow line and the cell's snow share as a proxy for thaw.
 Both follow existing cover and fade where their details no longer resolve.
 
-Dry banks near standing water and ground below cliffs can show fixed groups of angular stones. An outlet candidate
-uses a point 24 m upstream of its projected channel line to check for standing water. This local probe is a visual
-proxy for an outlet and can miss one. The candidate lies within 6 m of a pixel and its channel projection is limited
-to 18 m. The plate reads ground tiles up to 48 m away for the candidate, projection and probe while groups resolve.
-The groups follow local terrain and stay clear of water, sand, trails and plants. Sparse fallen wood and lighter
+High basin passes and ground below cliffs can show fixed groups of angular stones. The ground's rock field marks each
+high basin's actual pass and the fixed nominal half-bed width from its drained area; existing channel links occupy the
+low byte, and the marker and width occupy the high part of the exact half-float integer. A pass group lies beside the
+nominal channel on one bank, its broken slab and fragments following the pass's actual downstream step. The whole
+group must fit inside the pass sample and the pass must carry flow. Water, trails and plants remain clear.
+The slab stands above shoreline deposits. Sand buries the cliff fragments. Only cliff groups need a second
+ground read, up to 6 m away.
+Sparse fallen wood and lighter
 litter mark openings under a partly closed canopy. Wood groups and bleached beach branches each choose one candidate
 in the middle two cells on each axis of a four-cell block. Their 6 m cells give a 24 m block with a 6 m inset.
 These are visual arrangements of the ground and cover already present. Their world-fixed patterns use the world seed
@@ -970,6 +979,27 @@ leaf canopy above tree height, and Tall trees the tallest mean stand if it is di
 than 35% leaf cover and the map's vegetation field. High ground looks for the highest square over 300 m.
 Coast looks across the edge of the warmest dry square next to the sea. These searches use square means.
 Local relief can move a beach or a summit away from the centre of the picture.
+
+Alpine Lake is a saved camera route through one particular Highlands island. The World form can fill
+in its settings. Its cold-hardy starting mix changes two founders for the whole island. The default mix is
+unchanged. The optional growth control advances the new world month by month to the surveyed summer, then
+holds the live simulation until Resume. Stopping early holds the month reached. Opening an existing save
+does not advance it to the survey date.
+On the matching island, Explore follows the route in either direction. Island fits the map. The closer
+views hold the selected place at different scales. The stops and picture tools read the same
+`web/src/alpine-route.json`. The reference year describes the intended view. Seasons, growth, fire
+and terrain edits can change what the camera finds. A stop never places an object or changes the world.
+
+Follow water uses the outlet's connected sample path to choose the stream. It follows the camera
+track down its drawn bends, from the spill to open low water. The distance shown measures that
+smoothed path. The terrain grid measures the longer path along its sample links. While the route is
+open, the tile worker supplies the line again after a shore or ground rebuild. A lake below its spill or
+a discontinuous channel leaves the control unavailable.
+The lake colour follows the actual depth
+along its shallow shelf. Across the upper slopes, short cracks spread along the contacts of exposed
+beds. Flower heads and the colour of distant colonies share a palette and a moisture, slope and
+thaw response, weighted by the living ground cover. A standing tree's foot, crown and leaning
+shadow come from the same plant decision that the tool reads back from the graphics card.
 
 **Inspect panel**
 

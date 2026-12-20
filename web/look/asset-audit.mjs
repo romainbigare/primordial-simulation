@@ -2,9 +2,10 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as P from './page.mjs';
+import { sceneData } from './scene-data.mjs';
 import { worlds, dates } from './worlds.mjs';
 
-const scenesFile = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url)));
+const scenesFile = sceneData();
 const specs = JSON.parse(readFileSync(new URL('../textures/bake/sprites.json', import.meta.url)));
 const catalog = [];
 for (const spec of Object.values(specs)) {

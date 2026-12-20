@@ -1,7 +1,8 @@
 // The form of a new live world (the World panel): its seed, size, variety, climate, shape and weather, first from the
 // page's URL (`?seed=1&size=32&variety=8&band=20,65&shape=highlands&weather=strong`), each kept within what the core runs;
-// and the files the page opens: a saved world, or a tape picked or dropped on it.
+// `coldRoster=1` chooses the cold-hardy starting mix; and the files the page opens are a saved world, or a tape picked or dropped on it.
 import type { IslandShape } from './shape';
+import alpineRoute from './alpine-route.json';
 import { rampAt, rgb } from './earth';
 import { WEATHERS, type Weather } from './weather';
 import { Choice, chosen, listenPickers, setChoices, setStepper, stepperValue } from './choices';
@@ -38,7 +39,7 @@ const POLE_DEG = 90, BAND_STOPS = 6;
 const field = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** What the form asks of a new world (live.ts `Live.newWorld`). */
-export interface WorldAsked { seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; weather: Weather }
+export interface WorldAsked { seed: number; size: number; band: [number, number]; shape: IslandShape; variety: number; weather: Weather; coldRoster: boolean }
 
 /** A shape's picture: its land `path` (in a box 48 wide and 32 high) in green. */
 function shapeArt(path: string): string {
@@ -68,6 +69,7 @@ function bandArt(band: string): string {
 /** Fill the form from the URL's query `q`, else the page's first choices. */
 export function fillForm(q: URLSearchParams): void {
   field<HTMLInputElement>('seed').value = q.get('seed') ?? '1';
+  field<HTMLInputElement>('cold-roster').checked = q.get('coldRoster') === '1';
   setStepper(field('size'), Math.floor(+(q.get('size') ?? LIVE_SIZE)), SIZE_LEAST, SIZE_MOST, SIZE_STEP);
   setStepper(field('variety'), Math.floor(+(q.get('variety') ?? LIVE_VARIETY)), 1, VARIETY_MOST, VARIETY_STEP);
   // The climate: a band of latitudes the island stands for, from the URL's `band=S,N` or the first preset (`BANDS`).
@@ -81,6 +83,7 @@ export function fillForm(q: URLSearchParams): void {
   setChoices(field('shape'), SHAPES, SHAPES.some(s => s.value === q.get('shape')) ? (q.get('shape') as string) : SHAPES[0].value);
   // The weather: from the URL's `weather=strong|soft|continental` or the first (`WEATHERS`).
   setChoices(field('weather'), WEATHERS, WEATHERS.some(s => s.value === q.get('weather')) ? (q.get('weather') as string) : WEATHERS[0].value);
+  refreshReferenceChoice();
 }
 
 /** The band of latitudes `S,N`, degrees, south first; [NaN, NaN] (the core's default band) for none,
@@ -99,7 +102,27 @@ export function readForm(): WorldAsked {
     band: bandOf(chosen(field('band'))),
     shape: ({ one: 'One', drawn: 'Drawn', highlands: 'Highlands', dunes: 'Dunes' } as const)[chosen(field('shape')) as 'one' | 'drawn' | 'highlands' | 'dunes'],
     weather: chosen(field('weather')) as Weather,
+    coldRoster: field<HTMLInputElement>('cold-roster').checked,
   };
+}
+
+/** Whether the form still names the route's world, including its weather and variety. */
+function routeSettingsMatch(): boolean {
+  const w = alpineRoute.world, a = readForm();
+  return a.seed === w.seed && a.size === w.size && a.shape.toLowerCase() === w.shape.toLowerCase() &&
+    a.band[0] === w.band[0] && a.band[1] === w.band[1] && a.weather === w.weather && a.variety === w.variety && a.coldRoster === w.coldRoster;
+}
+
+/** Disable and clear the choice when the current form cannot make the route's world. */
+function refreshReferenceChoice(): void {
+  const reference = field<HTMLInputElement>('reference-year');
+  reference.disabled = !field('shape').querySelector('[aria-checked="true"]') || !routeSettingsMatch();
+  if (reference.disabled) reference.checked = false;
+}
+
+/** The optional starting date, only while the form still names the route's world. */
+export function referenceYearAsked(): number | null {
+  return field<HTMLInputElement>('reference-year').checked && routeSettingsMatch() ? alpineRoute.world.at : null;
 }
 
 /** A new world (`fresh`) as the form is sent; a saved world (`open`, its gzip) as one is picked; a tape (`tape`, its gzip)
@@ -110,7 +133,16 @@ export function listenForm(fresh: () => void, open: (gz: ArrayBuffer) => void, t
   field<HTMLInputElement>('file').onchange = picked(tape);
   const form = field<HTMLFormElement>('live');
   listenPickers(form);
-  field('dice').onclick = () => { field<HTMLInputElement>('seed').value = String(Math.floor(Math.random() * SEED_RANDOM_MOST)); };
+  field('reference-year-label').textContent = String(alpineRoute.world.at);
+  form.addEventListener('input', refreshReferenceChoice);
+  form.addEventListener('click', refreshReferenceChoice);
+  field('route-preset').onclick = () => {
+    const w = alpineRoute.world;
+    fillForm(new URLSearchParams({ seed: String(w.seed), size: String(w.size), band: w.band.join(','), shape: w.shape, weather: w.weather, variety: String(w.variety), coldRoster: w.coldRoster ? '1' : '0' }));
+    refreshReferenceChoice();
+  };
+  field('dice').onclick = () => { field<HTMLInputElement>('seed').value = String(Math.floor(Math.random() * SEED_RANDOM_MOST)); refreshReferenceChoice(); };
+  refreshReferenceChoice();
   form.onsubmit = e => { e.preventDefault(); fresh(); };
   // (Entering and leaving the page's elements while dragging: the drop zone shows while the drag is over the page.)
   let depth = 0;

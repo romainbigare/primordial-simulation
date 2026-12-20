@@ -7,15 +7,26 @@
 fn course_at(at: vec2f, e: f32, g: Tiled, mouth: f32) -> LandChannel {
   var lc: LandChannel;
   lc.g = g;
-  lc.q = discharge_through(g.channel);
+  let own = channel_data(g.channel, at);
+  lc.q = own.q;
+  var raw = own.raw;
+  var rock = own.rock;
+  lc.cobble = own.raw.x;
   lc.next = Next(g.channel, 0.0);
   var banks = banks_of(lc.q);
   lc.near = g.d < max(CHANNEL_NEAR * banks, line_most(e)) + 2.0 * e;
   if (lc.near) {
     lc.next = next_along(g.channel, at);
-    lc.q = mix(lc.q, discharge_through(lc.next.s), lc.next.share);
+    if (lc.next.share > 0.0) {
+      let next = channel_data(lc.next.s, at);
+      lc.q = mix(lc.q, next.q, lc.next.share);
+      rock = mix(rock, next.rock, lc.next.share);
+      raw = mix(raw, next.raw, lc.next.share);
+    }
     banks = banks_of(lc.q);
   }
+  // Pond samples retain zero fall in standing water. Layer views keep the unmodified physical reach.
+  lc.rock = mix(raw, rock, select(0.0, 1.0 - mouth, styled()));
   if (g.d > rivers_reach(lc.q, e, g.texel)) { return lc; }
   lc.ch = channel_of(g, lc.q, banks, mouth);
   lc.line = line_of(lc.q, e);

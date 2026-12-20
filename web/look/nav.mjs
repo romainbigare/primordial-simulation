@@ -1,3 +1,4 @@
+import { sceneData } from './scene-data.mjs';
 // The ground the animals walk on (web/src/walk/walk-nav.ts), looked at on the page's own world: what the 8 m tiles keep of the
 // rivers, the walls of a body of three sizes drawn over the map, and the ms of a way. A debug build of the page only: the
 // hooks are put into a copy of the built page (`site`), never into the page itself. `node look/nav.mjs OUT` in web/.
@@ -6,7 +7,7 @@ import { join } from 'node:path';
 import * as P from './page.mjs';
 import { worlds, dates } from './worlds.mjs';
 
-const SCENES = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
+const SCENES = sceneData();
 /** The hooks added to the page's copy: the walk's reader of the ground, made once a world is open. */
 const HOOKS = `
 window.__navLib = { channelAt, WalkNav };

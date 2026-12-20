@@ -175,8 +175,8 @@ export const TILE_TEXELS = 300;
 export const TREE_COLS = 6;
 /** The most plants a mark draws as its clump (lib/models.wgsl `model_fit`, `clump_one`; the trees' query reads that many places a mark). */
 export const CLUMP_MOST = 6.0;
-/** The numbers the trees' query writes of a plant: its sprite, foot, height, crown and leaf colour (lib/trees_query.wgsl, trees-query.ts). */
-export const TREE_WORDS = 8;
+/** The numbers the trees' query writes of a plant: its sprite, foot, height, crown, leaf colour, lean, design and wood (trees_query.wgsl, trees-query.ts). */
+export const TREE_WORDS = 12;
 /** A plant stands up this share of its height on the map (lib/plant.wgsl). */
 export const STAND = 0.5;
 /** The most of the ground the crowns of a lattice of marks cover together, overlaps counted once (lattices.ts `marksOf`, lib/mark.wgsl `marks_thick`). */

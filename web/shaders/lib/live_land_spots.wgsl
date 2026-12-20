@@ -1,6 +1,6 @@
 // The two beds at a point. The deeper course supplies the sediment, shade and current.
 struct Junction { profile: vec4f, down: vec2f, bank: f32, damp: f32 }
-struct LandChannel { g: Tiled, q: f32, near: bool, next: Next, ch: Channel, edges: vec2f, line: f32, other: Junction }
+struct LandChannel { g: Tiled, q: f32, near: bool, next: Next, rock: vec2f, cobble: f32, ch: Channel, edges: vec2f, line: f32, other: Junction }
 
 // The liquid at a point: a flood's sheet over the ground, the channel it swells, the state of the ground under all of it,
 // what a flood left and the colour of the surface.
@@ -119,6 +119,7 @@ fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_o
   p.canopy = cf.canopy;
   p.far = cf.far;
   p.shed = cf.shed;
+  p.needle = cf.needle;
   p.wading = cf.wet.x;
   p.reach = cf.wet.y;
   // Herbs that stand in liquid deeper than they are tall float their leaves on it (afloat.wgsl), where their roots
@@ -142,6 +143,45 @@ struct Stones { p: Spot, moved: f32, fall: f32 }
 // Loose-ground alignment at which the cliff fragment group appears, from first to full.
 const CLIFF_GROUP_BELOW = vec2f(0.55, 0.9);
 
+// A pass's own rock texel holds its nominal half-bed width and drainage step.
+// Both the anchor and its trailing fragments stay inside that sample. No read of
+// a neighbouring plate or of a zoom-dependent nearest channel sets the anchor.
+// A pass opens into a flared bed. Put the head below its lip, one full
+// nominal bed width to one side. Reserve room for the whole group and
+// a clear margin on the bank. The channel shading radius is narrower than
+// the dry bank, so test the pass’s own flow at the anchor.
+const OUTLET_INSET_M = 4.0; const OUTLET_GROUP_REACH_M = 6.0;
+const OUTLET_DOWN_SAMPLE = 0.2; const OUTLET_FLARE = 2.0;
+fn outlet_group(p0: Spot, g: Tiled, lc: LandChannel) -> Spot {
+  var p = p0;
+  p.outlet_offset = vec2f(0.0);
+  if (thing_unseen(STONE_MOST_M) || p.depth > 0.0 || g.channel.x < 0) { return p; }
+  let at = pix_origin + pix_local;
+  let sample_m = land.map.x * land.map.yz / land.samples.xy;
+  let pass_at = vec2i(floor(at / sample_m));
+  let word = rock_link_word(pass_at);
+  let digit = word / OUTLET_LINK_BASE;
+  let code = (word % OUTLET_LINK_BASE) % LINK_UP;
+  if (digit <= 0 || code <= 0) { return p; }
+  let width = f32(digit - 1) * OUTLET_WIDTH_STEP_M;
+  let step = (code - 1) % 8 + 1;
+  let n = select(step, step - 1, step <= 4);
+  let down = normalize(vec2f(vec2i(n % 3, n / 3) - 1));
+  let across = vec2f(-down.y, down.x);
+  let bank = across * (OUTLET_FLARE * width + OUTLET_INSET_M + OUTLET_GROUP_REACH_M) + down * OUTLET_DOWN_SAMPLE * sample_m;
+  if (any(abs(bank) + OUTLET_GROUP_REACH_M > 0.5 * sample_m)) { return p; }
+  let anchor = (vec2f(pass_at) + 0.5) * sample_m + bank;
+  let offset = at - anchor;
+  if (dot(offset, offset) > OUTLET_GROUP_REACH_M * OUTLET_GROUP_REACH_M) { return p; }
+  if (discharge_through(pass_at, anchor) <= 0.0) { return p; }
+  // Leave the current water and a second channel's thread clear.
+  let clear = abs(g.sd - lc.ch.middle) > max(lc.edges.x, lc.line) + 1.0;
+  let other = lc.other.profile;
+  let other_clear = other.w <= 0.0 || other.y > other.x + 1.0;
+  if (clear && other_clear) { p.stone_group = vec4f(down, 0.0, 1.0); p.outlet_offset = offset; }
+  return p;
+}
+
 // Its channel's stones (`stony`), and the scree's place below the bed that sheds it: where the loose ground deepens
 // down the slope. The largest stone the channel moves and its reach's slope grow evenly along it.
 fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> Stones {
@@ -152,12 +192,10 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
   var fall = 0.0;
   var cobble = COBBLE_M;
   if (lc.near && w.ch.bed > 0.0 && !bed_unseen()) {
-    let own = stone_and_fall(lg.reach);
-    let grown = mix(own, stone_and_fall(lc.next.s), lc.next.share);
-    moved = grown.x;
-    fall = grown.y;
+    moved = lc.rock.x;
+    fall = lc.rock.y;
     p.moved = moved;
-    cobble = max(STONE_SEEN * own.x, COBBLE_M);
+    cobble = max(STONE_SEEN * lc.cobble, COBBLE_M);
   }
   let deepens = vec2f(dpdx(lg.loose), rows_down() * dpdy(lg.loose));
   p.stone_group = vec4f(0.0);
@@ -178,6 +216,7 @@ fn channel_stones(p0: Spot, lg: LandGround, lc: LandChannel, w: LandWater) -> St
       }
     }
   }
+  p = outlet_group(p, g, lc);
   return Stones(p, moved, fall);
 }
 

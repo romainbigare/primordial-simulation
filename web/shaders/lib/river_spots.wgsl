@@ -94,14 +94,8 @@ fn bed_open(ch: Channel, line: f32, e: f32) -> f32 {
 // takes a few pixels and is wider than the line; the bars' look, the banks' light and the water's depth and signs of
 // flow; `mouth` of the way through the shallows of the liquid it runs into (`MOUTH_BARS`); the other channel near it
 // `other` (`joined`), whose water joins its own.
-// Outlet height in channel depths; distances in m, clear of the flowing water.
-const OUTLET_HEIGHT = 4.0; const OUTLET_GAP_M = 1.5; const OUTLET_EDGE_M = 1.0; const OUTLET_BANK_M = 5.0;
-// Probe this far upstream, m; standing water must have this depth, m.
-const OUTLET_PROBE_M = 24.0; const OUTLET_WATER_M = 0.1;
-// Limit the candidate-to-channel projection, m, to bound terrain dependencies.
-const OUTLET_CHANNEL_MAX_M = 18.0;
-// The cliff group fades out before the outlet group fades in.
-const OUTLET_TRANSITION = 0.25;
+// Clearance for cliff fragments beside either flowing thread.
+const OUTLET_GAP_M = 1.5; const OUTLET_EDGE_M = 1.0;
 fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, line: f32, mouth: f32, junction: Junction, edges: vec2f) -> Spots {
   let other = junction.profile;
   var out = s;
@@ -114,38 +108,10 @@ fn river_spots(s: Spots, g: Tiled, ch: Channel, q: f32, stone: f32, fall: f32, l
   if (junction.bank > e || other.w <= 0.0) {
     if (g.d > BED_OUT.x * ch.bed + BED_OUT.y + 2.0 * e && g.d > line + 2.0 * e) { return out; }
   }
-  // A group can sit on one dry bank near a standing body, clear of the flowing thread.
-  let outlet_near = select(0.0, 1.0 - ease(0.0, OUTLET_HEIGHT * max(ch.mean, 1e-6), over_ponds(g, 0.0)), g.water.y > 0.0);
-  let bank_clear = ease(max(edges.x, line) + OUTLET_GAP_M, max(edges.x, line) + OUTLET_GAP_M + OUTLET_EDGE_M, g.sd - ch.middle);
-  // Finish before either the bed's draw limit or course_at's near limit.
-  let bank_limit = min(ch.bed + OUTLET_BANK_M, min(BED_OUT.x * ch.bed + BED_OUT.y, CHANNEL_NEAR * ch.law));
-  let bank_outer = select(0.0, 1.0 - ease(ch.bed, max(bank_limit, ch.bed + 1e-6), g.d), bank_limit > ch.bed);
+  // Cliff fragments do not cover the flowing thread or a joining channel.
   let other_clear = select(1.0, ease(other.x + OUTLET_GAP_M, other.x + OUTLET_GAP_M + OUTLET_EDGE_M, other.y), other.w > 0.0);
   let thread_clear = ease(max(edges.x, line) + OUTLET_GAP_M, max(edges.x, line) + OUTLET_GAP_M + OUTLET_EDGE_M, abs(g.sd - ch.middle));
   out.dry.stone_group.z *= thread_clear * other_clear;
-  var outlet = outlet_near * bank_clear * bank_outer * other_clear * select(1.0, 0.0, s.dry.depth > 0.0);
-  // Only visible candidates on an eligible bank need terrain reads. Their direction and
-  // upstream test both use the fixed anchor, across tile boundaries through ground_at.
-  var outlet_down = vec2f(0.0);
-  if (outlet > 0.0 && !thing_unseen(STONE_MOST_M)) {
-    let candidate = group_candidate(GROUP_OUTLET_STREAM);
-    if (candidate.held) {
-      let anchor = pix_origin + (pix_local - candidate.v);
-      if (all(anchor >= vec2f(0.0)) && all(anchor < land.map.x * land.map.yz)) {
-        let source = ground_at(anchor, false);
-        let upstream_at = anchor - source.d * source.d_slope - OUTLET_PROBE_M * source.down;
-        if (source.channel.x >= 0 && source.d < OUTLET_CHANNEL_MAX_M && length(source.down) > 0.0 && all(upstream_at >= vec2f(0.0)) && all(upstream_at < land.map.x * land.map.yz)) {
-          let upstream = ground_at(upstream_at, false);
-          outlet *= upstream.water.y * ease(0.0, OUTLET_WATER_M, standing(upstream));
-          outlet_down = source.down;
-        } else { outlet = 0.0; }
-      } else { outlet = 0.0; }
-    } else { outlet = 0.0; }
-  } else { outlet = 0.0; }
-  out.dry.stone_group.z *= 1.0 - ease(0.0, OUTLET_TRANSITION, outlet);
-  if (outlet > OUTLET_TRANSITION) {
-    out.dry.stone_group = vec4f(outlet_down, 0.0, outlet * ease(OUTLET_TRANSITION, 2.0 * OUTLET_TRANSITION, outlet));
-  }
   let open = bed_open(ch, line, e);
   let r = reach_at(e, g, ch, line, open, stone, reach_kind(q, fall, stone, ch.law), junction, edges);
   let runs = 1.0 - mouth;

@@ -32,7 +32,7 @@ export function showStats(s: Stats | null): void {
 function runWords(): { running: boolean; state: string; gear: string } {
   if (!page.live) return { running: page.playing, state: page.playing ? 'Playing' : 'Paused', gear: '' };
   const g = GEARS[effectiveGear()].name;
-  return holds.has() ? { running: false, state: 'Held while a tool works', gear: g } : { running: true, state: `Running at ${g}`, gear: g };
+  return holds.has() ? { running: false, state: holds.hasReason('arrival') ? 'Ready to explore' : 'Held while a tool works', gear: g } : { running: true, state: `Running at ${g}`, gear: g };
 }
 
 /** The ground in view is made again at once from the samples built anew, where the world holds or runs at real time (at the

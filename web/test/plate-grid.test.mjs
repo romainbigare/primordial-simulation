@@ -33,12 +33,9 @@ test('the ground a plate reads is under its squares, grown by the reach, inside 
 test('anchored groups extend close plate ground reads and edit dependencies only', () => {
   const shader = name => readFileSync(new URL(`../shaders/lib/${name}.wgsl`, import.meta.url), 'utf8');
   const number = (text, name) => Number(text.match(new RegExp(`const ${name} = ([0-9.]+)`))[1]);
-  const stone = shader('stone'), river = shader('river_spots'), draw = shader('draw');
-  assert.ok(P.GROUP_ANCHOR_REACH_M >= number(stone, 'GROUP_SIZE_M') * number(stone, 'STONE_GAP') * number(stone, 'GROUP_MARGIN'));
-  assert.equal(P.GROUP_CHANNEL_REACH_M, number(river, 'OUTLET_CHANNEL_MAX_M'));
-  assert.equal(P.GROUP_UPSTREAM_REACH_M, number(river, 'OUTLET_PROBE_M'));
+  const stone = shader('stone'), draw = shader('draw');
+  assert.equal(P.GROUP_GROUND_REACH_M, number(stone, 'GROUP_SIZE_M') * number(stone, 'STONE_GAP') * number(stone, 'GROUP_MARGIN'));
   assert.equal(P.GROUP_GROUND_UNTIL_M, number(stone, 'STONE_MOST_M') / Number(draw.match(/const THING_PX = vec2f\(([0-9.]+)/)[1]));
-  assert.equal(P.GROUP_GROUND_REACH_M, P.GROUP_ANCHOR_REACH_M + P.GROUP_CHANNEL_REACH_M + P.GROUP_UPSTREAM_REACH_M);
   const closeDepth = Array.from({ length: 30 }, (_, i) => d0 + i).find(d => P.texelM(g, d) < P.GROUP_GROUND_UNTIL_M);
   const close = { depth: closeDepth, x: 10, y: 10 }, far = { depth: closeDepth - 1, x: 10, y: 10 };
   const rect = P.plateRect(g, close), reads = P.groundRect(g, close), probeX = rect[2] + 0.5 * P.GROUP_GROUND_REACH_M / g.map.cell_m;

@@ -19,10 +19,12 @@ interface Core {
   rock_rows(): number;
   ground_built(): number;
   ground_stood(): number;
+  ground_course(x: number, y: number): number;
   out_len(): number;
 }
 type Command =
   | { cmd: 'init'; wasm: ArrayBuffer; ground: GroundOf; answer: boolean }
+  | { cmd: 'course'; id: number; at: [number, number] }
   | { cmd: 'tile'; nav?: boolean; depth: number; x: number; y: number; gen: number }
   | { cmd: 'built'; relief: ArrayBuffer | null; levels: ArrayBuffer | null; gen: number; answer: boolean };
 
@@ -64,6 +66,10 @@ async function handle(m: Command): Promise<void> {
       const r = core.rock();
       const rock = new Uint16Array(core.memory.buffer.slice(r, r + core.out_len()));
       host.postMessage({ kind: 'ready', rock }, [rock.buffer]);
+    } else if (m.cmd === 'course' && core) {
+      const at = core.ground_course(...m.at);
+      const text = new TextDecoder().decode(new Uint8Array(core.memory.buffer, at, core.out_len()));
+      host.postMessage({ kind: 'course', id: m.id, text }, []);
     } else if (m.cmd === 'tile' && core) {
       const t0 = performance.now(), at = core.tile(m.depth, m.x, m.y);
       if (core.out_len() === 0) throw new Error(`The ground has no tiles of depth ${m.depth}.`);

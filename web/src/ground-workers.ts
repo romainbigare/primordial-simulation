@@ -15,7 +15,7 @@ const TWO_WORKERS_GB = 4;
 const WORKERS = (navigator.hardwareConcurrency ?? 1) > SPARE_CORES && ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? Infinity) >= TWO_WORKERS_GB && !matchMedia('(pointer: coarse)').matches ? 2 : 1;
 
 /** What a worker answers (tiles-worker.ts): a tile made (`nav`: one of the walk's), or the ground made again. */
-export interface Answer { kind: string; nav?: boolean; depth: number; x: number; y: number; data: Uint16Array; rock?: Uint16Array; rows: [number, number]; text: string; gen: number; squares: Uint8Array; ms: number; memory: number }
+export interface Answer { id: number; kind: string; nav?: boolean; depth: number; x: number; y: number; data: Uint16Array; rock?: Uint16Array; rows: [number, number]; text: string; gen: number; squares: Uint8Array; ms: number; memory: number }
 
 /** What the tiles do with the answers. `rebuilt` is told the answer of the first worker alone (`first`), the one that sends back
  * the rock and the squares changed. */
@@ -24,6 +24,7 @@ export interface Answers {
   ready(rock: Uint16Array | undefined): void;
   tile(m: Answer): void;
   rebuilt(first: Answer | null, gen: number): void;
+  course(id: number, text: string): void;
 }
 
 /** Start the workers from the script `url` on the core `wasm` and the ground `ground`. */
@@ -40,6 +41,7 @@ export function startWorkers(url: string, wasm: ArrayBuffer, ground: GroundOf, o
         w.busy = false; w.memory = m.memory; spend('tile ms', m.ms);
         on.tile(m);
       }
+      if (m.kind === 'course') return on.course(m.id, m.text);
       if (m.kind === 'rebuilt') on.rebuilt(k === 0 ? m : null, m.gen);
     };
     const copy = k === WORKERS - 1 ? wasm : wasm.slice(0);

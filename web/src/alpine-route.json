@@ -1,0 +1,204 @@
+{
+  "about": "A high lake, its outlet and the ground downstream in a Highlands world.",
+  "world": {
+    "seed": 30,
+    "size": 32,
+    "shape": "highlands",
+    "band": [
+      20,
+      65
+    ],
+    "weather": "strong",
+    "variety": 8,
+    "faunaYear": 10,
+    "at": 39.5,
+    "step": 0,
+    "coldRoster": true
+  },
+  "zoom": [
+    {
+      "label": "Island",
+      "mpp": 256
+    },
+    {
+      "label": "Region",
+      "mpp": 12
+    },
+    {
+      "label": "Land",
+      "mpp": 3
+    },
+    {
+      "label": "Grove",
+      "mpp": 0.3
+    },
+    {
+      "label": "Animal",
+      "mpp": 0.07
+    }
+  ],
+  "scenes": [
+    {
+      "name": "ridge",
+      "about": "Broken high ground above the lake",
+      "at": [
+        14.34375,
+        20.09375
+      ],
+      "views": [
+        13
+      ]
+    },
+    {
+      "name": "lake",
+      "about": "The high lake and its catchment",
+      "at": [
+        15.80414,
+        21.51865
+      ],
+      "views": [
+        20
+      ]
+    },
+    {
+      "name": "breach",
+      "about": "Where the stream cuts through the high rim",
+      "at": [
+        15.28125,
+        24.28125
+      ],
+      "views": [
+        13
+      ]
+    },
+    {
+      "name": "outlet",
+      "about": "The spillway below the south shore",
+      "at": [
+        14.84375,
+        23.34375
+      ],
+      "views": [
+        3
+      ]
+    },
+    {
+      "name": "shore",
+      "about": "A leaning tree beside the broken bank",
+      "at": [
+        14.82575,
+        23.3535
+      ],
+      "views": [
+        0.3
+      ]
+    },
+    {
+      "name": "bank",
+      "about": "The outlet shoulder and flowing channel",
+      "at": [
+        14.82425,
+        23.3555
+      ],
+      "views": [
+        0.06
+      ]
+    },
+    {
+      "name": "descent",
+      "about": "From the lake into the ravine",
+      "at": [
+        14.78,
+        24.3
+      ],
+      "views": [
+        6
+      ]
+    },
+    {
+      "name": "shelf",
+      "about": "A high shelf above the gorge",
+      "at": [
+        14.375,
+        24.375
+      ],
+      "views": [
+        1.25
+      ]
+    },
+    {
+      "name": "meadow",
+      "about": "A flowered opening at the edge of the young conifers",
+      "at": [
+        14.439,
+        24.365
+      ],
+      "views": [
+        0.104
+      ]
+    },
+    {
+      "name": "flowers",
+      "about": "Flower heads beside the pale stone in the opening",
+      "at": [
+        14.439,
+        24.365
+      ],
+      "views": [
+        0.036
+      ]
+    },
+    {
+      "name": "colony",
+      "at": [
+        14.24,
+        24.223
+      ],
+      "about": "Flowers among the young trees on the shelf",
+      "views": [
+        0.04
+      ]
+    },
+    {
+      "name": "streamside",
+      "about": "The bend below the shelf",
+      "at": [
+        14.873745,
+        24.975337
+      ],
+      "views": [
+        0.4
+      ]
+    },
+    {
+      "name": "woodland",
+      "about": "Dark conifers beside the lower channel",
+      "at": [
+        14.867,
+        25.032
+      ],
+      "views": [
+        0.19
+      ]
+    },
+    {
+      "name": "clearing",
+      "about": "A break in the trees beside a tributary",
+      "at": [
+        14.579,
+        25.499
+      ],
+      "views": [
+        0.24
+      ]
+    }
+  ],
+  "proof": {
+    "zoomScene": "shore",
+    "weatherScene": "outlet",
+    "disturbanceScene": "shore",
+    "fireRadiusM": 600,
+    "fireHoldS": 8,
+    "fireFallbackScene": "woodland"
+  }
+}

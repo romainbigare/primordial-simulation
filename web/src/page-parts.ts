@@ -50,6 +50,7 @@ import { fail, inspect, repaint, setFrame, setLayer, showStats } from './page-vi
 import { viewSoon } from './page-live';
 import { iconSvg } from './icons';
 import { explorePlaces } from './explore';
+import { ExploreRoute, hasAlpineRoute } from './explore-route';
 
 /** The share of the free map's narrower side a herd Find flies to takes. */
 const FIND_SHARE = 0.4;
@@ -157,12 +158,19 @@ export const numbers = new Numbers($('meta'), $('state'), $('cost'), $('costs'),
 export const layerTiles = new LayerTiles($('layers'), n => setLayer(page.layer === n ? null : n));
 export const charts = new Charts($('charts'), year => page.world && setFrame(nearestFrame(page.world.meta, year)));
 /** The loading screen, over the page till the map first stands whole. */
-export const boot = new Boot($('boot'), () => bootWatch.watch({ world: page.world, drawing: page.drawing, land: page.land, growing: page.growing }));
+export const boot = new Boot($('boot'), () => bootWatch.watch({ world: page.world, drawing: page.drawing, land: page.land, growing: page.growing, referenceYear: page.referenceYear }));
 export const bootWatch = new BootWatch(boot, map);
 export const panels = new Panels($('cv'), p => {
   if (p === $('panel-map') && page.world) layerTiles.draw(page.world, page.frame, wetOf(page.world, page.frame).sea);
   if (p === $('panel-world')) drawExplore();
 });
+
+/** The route uses the same map and camera as the other Explore places. */
+export const exploreRoute = new ExploreRoute(() => page.world, () => page.live?.version ?? 0, (x, y, mpp) => {
+  const m = page.world?.meta;
+  if (m) map.lookAt(x, y, m.cell_m / mpp, mapBox.clientWidth / 2, mapBox.clientHeight / 2);
+}, () => map.fit(), (x, y) => map.lookAt(x, y, map.view().s, mapBox.clientWidth / 2, mapBox.clientHeight / 2),
+  at => page.land?.tiles.channelCourse(at) ?? Promise.resolve(null));
 
 /** Find places only when the World panel opens, from the latest live table. */
 function drawExplore(): void {
@@ -171,17 +179,27 @@ function drawExplore(): void {
   if (!world?.meta.tiles || !table?.len) return;
   const { cell_m } = world.meta;
   const places = explorePlaces(world.meta, table, wetOf(world, page.frame), vegetation.cover()?.field ?? null);
+  const names = page.live?.kinds.map(k => k.name) ?? [];
+  const savedMix = names.includes('hardy small light-eaters') && names.includes('hardy evergreen light-eaters of wet ground');
+  if (hasAlpineRoute(world.meta, page.saved ? { coldRoster: savedMix } : page.worldAsked)) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.innerHTML = iconSvg('mountains'); button.append('Alpine Lake route');
+    button.addEventListener('click', () => {
+      panels.close(); if (page.layer) setLayer(null); exploreRoute.open(world);
+    });
+    list.append(button);
+  }
   for (const place of places) {
     const button = document.createElement('button');
     button.type = 'button'; button.innerHTML = iconSvg(place.icon); button.append(place.label);
     button.addEventListener('click', () => {
-      panels.close(); if (page.layer) setLayer(null);
+      exploreRoute.close(); panels.close(); if (page.layer) setLayer(null);
       const side = Math.min(mapBox.clientWidth, mapBox.clientHeight);
       map.lookAt(place.x, place.y, cell_m * side / place.width, mapBox.clientWidth / 2, mapBox.clientHeight / 2);
     });
     list.append(button);
   }
-  box.hidden = places.length === 0;
+  box.hidden = list.childElementCount === 0;
 }
 /** The Animals panel: Find flies the map to a herd, in the middle of the map's part above the panel on a phone. */
 export const animalsPanel = new AnimalsPanel($('panel-animals'), herdSet, (x, y, wide) => {

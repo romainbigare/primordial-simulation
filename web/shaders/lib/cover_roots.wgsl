@@ -13,7 +13,7 @@ struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, l
 // share the low plants (the sward and the low lattices, `low_cover`) cover at the point on their mean, as thick as they
 // stand there; and the share of the point the woody plants' crowns cover as the field draws them (where their marks do
 // not: the compose tints and snows them as their kinds', season.wgsl).
-struct CoverAt { cover: vec4f, canopy: f32, shed: f32, wet: vec4f, herbs: f32, low: f32, far: f32, alpine_living: vec4f }
+struct CoverAt { cover: vec4f, canopy: f32, shed: f32, needle: f32, wet: vec4f, herbs: f32, low: f32, far: f32, alpine_living: vec4f }
 
 // Of each lattice and the sward (red, green, blue, alpha), the share of its plants that stand at a point over `b`:
 // where their roots hold (land_soil.wgsl `rooted`, over the share of their square that holds them, so the square keeps its

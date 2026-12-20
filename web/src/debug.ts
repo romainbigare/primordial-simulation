@@ -144,7 +144,7 @@ export class DebugLog {
     const m = w.meta, meta = { seed: m.seed, w: m.w, h: m.h, cell_m: m.cell_m, globe: m.globe, lat_south: m.lat_south, lat_north: m.lat_north, shape: m.shape ?? null, square_depth: m.square_depth ?? null, days_per_year: m.days_per_year };
     const a = w.asked;
     // (The page made again: the form's settings in its address, as world-form.ts `fillForm` reads them.)
-    const url = a ? `?seed=${a.seed}&size=${a.size}&variety=${a.variety}&band=${a.band.join(',')}&shape=${a.shape.toLowerCase()}&weather=${a.weather}` : null;
+    const url = a ? `?seed=${a.seed}&size=${a.size}&variety=${a.variety}&band=${a.band.join(',')}&shape=${a.shape.toLowerCase()}&weather=${a.weather}&coldRoster=${a.coldRoster ? 1 : 0}` : null;
     return { from: w.from, meta, asked: a, page_query: url, year: this.page.year() };
   }
 

@@ -11,6 +11,7 @@
 mod belt;
 mod bends;
 mod channels;
+mod course;
 mod dry;
 mod frame;
 mod half;
@@ -312,6 +313,23 @@ impl Ground {
         rebuild::squares(&self.map, &s, &rebuild::readers(&s, &changed))
     }
 
+    fn channels(&self, depth: u8) -> channels::Channels<'_> {
+        channels::Channels::new(self.reaches(), &self.bends, &self.strips, &self.lines, self.most, depth, *self.depths().end())
+    }
+
+    /// The sample's channel as drawn, in map squares from the north-west corner, in downstream
+    /// order. Leave out bends smaller than the survey camera tolerance in metres.
+    pub fn channel_points(&self, sample: usize, tolerance_m: f64) -> Vec<[f64; 2]> {
+        if sample >= self.samples.h.len() {
+            return Vec::new();
+        }
+        let Some(piece) = self.channels(*self.depths().end()).line(sample) else { return Vec::new() };
+        let scale = [self.map.w as f64 / self.samples.across as f64, self.map.h as f64 / self.samples.down as f64];
+        let path = piece.line.iter().map(|v| v.p).collect::<Vec<_>>();
+        let keep = lines::kept_points(&path, tolerance_m.max(0.0) / self.map.length(SAMPLE_DEPTH));
+        path.into_iter().zip(keep).filter(|(_, show)| *show).map(|(p, _)| [p[0] * scale[0], p[1] * scale[1]]).collect()
+    }
+
     /// The tile of `depth` at column `tx` and row `ty` of tiles, `TILE` + 2 `GUTTER` texels a side row by row from its
     /// north-west corner, as 16-bit floats in four planes. The first, four a texel: the terrain's mean height over the
     /// texel, m, as the sum of two (the nearest 16-bit float to it, and what it lacks); the wetness index of the place
@@ -334,8 +352,7 @@ impl Ground {
         let (wide, high) = ((win[2] - win[0] + 1) as usize, (win[3] - win[1] + 1) as usize);
         let heights = self.terrain.heights_on(&self.samples, &self.map, self.lat, win, depth);
         let k = 2f64.powi(SAMPLE_DEPTH as i32 - depth as i32);
-        let near = channels::Channels::new(self.reaches(), &self.bends, &self.strips, &self.lines, self.most, depth, *self.depths().end())
-            .field(channels::Window { x0: win[0], y0: win[1], wide, high, k });
+        let near = self.channels(depth).field(channels::Window { x0: win[0], y0: win[1], wide, high, k });
         let twi = wetness::field(&self.samples, &self.hill, depth, [win[0], win[1]], [wide, high], &near.bank);
         // The valleys about the channels drawn into the ground out of the ponds (`channels::Field::drawn`); near a pond
         // (`shore::Shore::beside`) a valley only lowers the ground, and never under the pond's level where the ground is

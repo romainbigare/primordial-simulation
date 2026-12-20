@@ -41,7 +41,7 @@ export const bootBytes = (boot: Boot, key: string) => (bytes: number, all: numbe
 };
 
 /** What the page holds of the world coming: the world, the GPU, the live map, and whether the new world is growing. */
-export interface BootView { world: World | null; drawing: HeldGpu | null; land: Land | null; growing: boolean }
+export interface BootView { world: World | null; drawing: HeldGpu | null; land: Land | null; growing: boolean; referenceYear: number | null }
 
 export class BootWatch {
   /** When the map began to draw the picture and since when it is whole, ms (NaN: not yet), and when the slab last drew its
@@ -67,7 +67,7 @@ export class BootWatch {
       const n = wanted, made = n - lacking;
       return boot.at('ground', ROCK_SHARE + ((1 - ROCK_SHARE) * made) / n, `${made} of ${n} tiles`);
     }
-    if (boot.has('grow')) boot.at('grow', growing ? year / GROW_YEARS : 1, `year ${Math.floor(year)}`);
+    if (boot.has('grow')) boot.at('grow', growing ? year / (v.referenceYear ?? GROW_YEARS) : 1, `year ${Math.floor(year)}`);
     if (growing) return;
     if (Number.isNaN(this.pictureFrom)) this.pictureFrom = now;
     if (now - this.pictureFrom > PICTURE_MOST_MS) return boot.end();

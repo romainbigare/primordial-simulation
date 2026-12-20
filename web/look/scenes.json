@@ -189,7 +189,7 @@
         { "name": "canopy", "about": "The grove behind the shore", "at": [5.1555, 17.985], "views": [0.13] }
       ]
     },
-    "alpine_lake": {
+    "drawn_lake": {
       "about": "the owner's world in July of year 20: the big lake, its west inlet, high ground, grassland and forest, from the region to the ground",
       "world": "owner",
       "views": [40, 3, 0.3],

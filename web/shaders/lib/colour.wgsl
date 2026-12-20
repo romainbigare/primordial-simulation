@@ -20,6 +20,9 @@ fn sand_shoal(p: Spot, seen: f32, shell: f32) -> vec2f {
 // share, so both the painted foam and the moving wave light (running.wgsl) follow the same bars.
 const SHOAL_BREAK = 0.75;
 
+// High lakes keep more of their real shallow depth in the painted shore transition.
+const ALPINE_RIM_SHARE = 0.6;
+
 // The colour of standing liquid over its bed in the style: clear water deepening to the open water, its foam, its waves
 // and the share of the pixel whose surface moves (motion.wgsl), with the code of the surface it is drawn from.
 struct StyledWater { water: vec3f, moves: f32, surface: vec2f }
@@ -33,7 +36,7 @@ fn styled_water(p: Spot, bed: vec3f, lit: f32, calm: f32, shell: f32) -> StyledW
   let high = alpine_height(p.z + p.depth, earth.view.z) * (1.0 - p.sea);
   let shelf = mix(SHELF_M, LAKE_SHELF_M, high);
   let rel = shore_rim(p.depth, bed_slope, p.e, max(LAKE_RIM_M, shelf * bed_slope));
-  let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel);
+  let seen = standing_seen(p.depth * mix(1.0, 1.0 / LAKE_SCALE, p.sea) * bed_sway(p.place_n), rel * mix(1.0, ALPINE_RIM_SHARE, high));
   let shoal = sand_shoal(p, seen, shell);
   let waves = max(waves_of(p.sea, p.fetch).x / SEA_WAVE.x, 1e-3);
   let hidden = standing_mss(p.sea, p.fetch) * calm;

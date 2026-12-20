@@ -40,6 +40,8 @@ const queue: WorldCommand[] = [];
 /** Whether the page holds the world (`hold`), and whether the page is out of sight (`sight`). */
 let held = false, unseen = false;
 let timer = 0;
+/** An optional new world's stopping date, checked after every complete month. */
+let referenceStop: { year: number; id: number } | null = null;
 
 /** Whether the world begins months now. */
 const running = (): boolean => run.world && !held && !unseen;
@@ -107,6 +109,10 @@ function month(ended: (ms: number) => void): void {
 /** The month the clock owes ended (taking `ms`): the world owes a frame. */
 function clocked(ms: number): void {
   pacer.ended(); meter.stepped++; meter.steppingMs += ms; feed.owed = true;
+  if (referenceStop && run.core!.year() >= referenceStop.year - 1e-9) {
+    const id = referenceStop.id; referenceStop = null; held = true;
+    host.postMessage({ kind: 'referenceArrived', id, year: run.core!.year() }, []);
+  }
 }
 
 /** The picture tool's exact play: `months` whole months, a frame after each, whatever the clock says; the rest waits at the
@@ -121,6 +127,13 @@ function command(m: WorldCommand): void {
   if (run.stopped) return host.postMessage({ kind: 'error', text: run.stopped }, []);
   if (!run.core || !run.world) return;
   if (m.cmd === 'step') return step(m.months);
+  if (m.cmd === 'stopReference') {
+    if (referenceStop?.id === m.id) {
+      referenceStop = null; held = true; feed.owed = true;
+      host.postMessage({ kind: 'referenceArrived', id: m.id, cancelled: true }, []);
+    }
+    return;
+  }
   if (m.cmd === 'things') {
     // The window's things are answered at once, and each frame brings them anew.
     feed.thingsAt = m.at;
@@ -140,7 +153,7 @@ function open(m: Extract<Command, { cmd: 'new' | 'open' }>): void {
     if (refused) throw new Error(refused);
     return opened(m);
   }
-  if (c.new_world(m.seed, m.size, m.band[0], m.band[1], SHAPE_CODE[m.shape], m.variety, WEATHERS.find(w => w.value === m.weather)!.code) !== 0) throw new Error('The world was refused.');
+  if (c.new_world(m.seed, m.size, m.band[0], m.band[1], SHAPE_CODE[m.shape], m.variety, WEATHERS.find(w => w.value === m.weather)!.code, Number(m.coldRoster)) !== 0) throw new Error('The world was refused.');
   begin(() => opened(m));
 }
 
@@ -148,6 +161,7 @@ function open(m: Extract<Command, { cmd: 'new' | 'open' }>): void {
  * runs till the page has taken it), its first frame is posted, and it steps on from now. */
 function opened(m: Extract<Command, { cmd: 'new' | 'open' }>): void {
   run.world = true; run.fromSaved = m.cmd === 'open'; held = m.held;
+  referenceStop = m.cmd === 'new' && m.referenceYear !== null ? { year: m.referenceYear, id: m.referenceId } : null;
   const now = performance.now();
   resetMeter(now);
   postFrame('world');
@@ -174,7 +188,7 @@ host.onmessage = async e => {
     else if (m.cmd === 'hold') { if (m.on !== held) { held = m.on; resume(); } }
     else if (m.cmd === 'sight') { unseen = m.on; resume(); }
     else if (m.cmd === 'shown') feed.unshown = Math.max(0, feed.unshown - m.frames);
-    else queue.push(m);
+    else { if (m.cmd === 'new' || m.cmd === 'open') referenceStop = null; queue.push(m); }
   } catch (err) {
     failed(err);
   }

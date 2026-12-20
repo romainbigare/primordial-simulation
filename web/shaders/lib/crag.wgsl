@@ -36,6 +36,8 @@ const LITTER = 0.8; const LITTER_TINT = vec3f(0.7, 0.78, 0.5); const UNDER_DARK 
 // In the crowns' shade the floor's own colour is this far towards its grey: no bright soil under a canopy.
 const FLOOR_GREY = 0.8;
 const MOSS = 0.45; const MOSS_M = 1.5; const MOSS_TINT = vec3f(0.6, 0.95, 0.45);
+// Fallen needle litter warms the existing forest floor; moss hummocks catch light when damp.
+const NEEDLE_LITTER = vec3f(1.18, 0.67, 0.42); const NEEDLE_MOSS = 0.35; const MOSS_HUMMOCK = 0.12;
 
 // The bed keeps its make's colour, lightly greyed and mottled. Long facets carry the colour across a whole face.
 const ROCK_GREY = 0.28; const ROCK_TONE = 0.95; const MOTTLE = 0.18; const MOTTLE_M = 60.0;
@@ -53,6 +55,9 @@ const BED_BAND_WOBBLE_M = 4.0;
 const CLIFF_FROM = 0.35; const CLIFF_FULL = 0.95;
 const SLAB_M = 4.0; const CRACK_W = 0.06; const CRACK_DARK = 0.5; const SLAB_TONES = 0.15;
 const FACE_CRACK_M = 6.0;
+// Frost splits weak contacts between beds. A dark undercut and the narrower exposed lip
+// follow the contour. Widen the filter over a pixel and lose the pair before it aliases.
+const JOINT_M = 0.16; const JOINT_DARK = 0.46; const JOINT_LIP = 0.21;
 // Stones (stone.wgsl): bare bed sheds blocks, which lie thick at its foot and thin out down the slope. So they lie
 // where the loose ground is thinner than `SCREE_LOOSE_M` (the thinner the more of them: the square of how thin), on
 // a slope from `SCREE_FROM` (all of them from `SCREE_FULL`), and below the bed that sheds them (where the loose
@@ -90,10 +95,11 @@ fn shrinks(grain: vec4f) -> f32 { return ease(0.0, SHRINK_FULL, grain.y + SILT_S
 // The bare ground's colour `c` (linear, unlit) at the pixel, seen at `e` m a pixel, under `canopy` of closed crowns, `wet`,
 // of grain `grain` (`Spot.grain`), as low as `low` lies among its basins and its hollows (`Spot.basin`, `Spot.hollow`,
 // 0..1, 0.5 where none shows): its clods, and under the crowns their shade, litter and moss.
-fn floor_of(c: vec3f, e: f32, canopy: f32, wet: f32, grain: vec4f, low: vec2f) -> vec3f {
+fn floor_of(c: vec3f, e: f32, canopy: f32, needle: f32, wet: f32, grain: vec4f, low: vec2f) -> vec3f {
   let litter = LITTER * STYLE * canopy;
   let soft = mix(c, vec3f(dot(c, vec3f(1.0 / 3.0))), FLOOR_GREY * STYLE * canopy);
   var out = soft * mix(vec3f(1.0), LITTER_TINT, litter) * (1.0 - UNDER_DARK * STYLE * canopy);
+  out *= mix(vec3f(1.0), NEEDLE_LITTER, STYLE * min(needle, canopy));
   // Open soil: its patches and clods, its grit and, where dry, its cracked crust.
   let open = 1.0 - min(canopy, 1.0);
   let m = SOIL_LOW * (2.0 * low.x - 1.0) + SOIL_HOLLOW * (2.0 * low.y - 1.0) + soil_tone(e);
@@ -107,8 +113,13 @@ fn floor_of(c: vec3f, e: f32, canopy: f32, wet: f32, grain: vec4f, low: vec2f) -
     let line = max(1.0 - smoothstep(0.0, CRUST_W * 2.0, abs(a)), 0.7 * (1.0 - smoothstep(0.0, CRUST_W * 3.0, abs(b))));
     out *= 1.0 - CRUST_DARK * dry * line;
   }
-  let moss = MOSS * litter * wet * shows_at(MOSS_M, e);
-  if (moss > 0.0) { out *= mix(vec3f(1.0), MOSS_TINT, moss * ease(0.0, 0.4, noise_l(lat_axes(MOSS_M, vec2f(0.0)), 52).x)); }
+  let moss = (MOSS * litter + NEEDLE_MOSS * min(needle, canopy)) * wet * shows_at(MOSS_M, e);
+  if (moss > 0.0) {
+    let tuft = noise_l(lat_axes(MOSS_M, vec2f(0.0)), 52);
+    let cover = moss * ease(0.0, 0.4, tuft.x);
+    let hummock = 1.0 + MOSS_HUMMOCK * min(needle, canopy) * clamp(dot(tuft.yz, normalize(LIGHT.xy)), -1.0, 1.0);
+    out *= mix(vec3f(1.0), MOSS_TINT * hummock, cover);
+  }
   return out;
 }
 
@@ -171,7 +182,18 @@ fn rock_face(bed: vec3f, z: f32, at: vec2f, steep: f32, e: f32, alpine: f32) -> 
   }
   let face_shows = cliff * shows_at(FACE_CRACK_M * CRACK_W * 4.0, e);
   if (face_shows > 0.0) {
-    tone *= 1.0 - face_shows * CRACK_DARK * crack(noise_turned(at / FACE_CRACK_M, 61), CRACK_W);
+    let joint = noise_turned(at / FACE_CRACK_M, 61);
+    tone *= 1.0 - face_shows * CRACK_DARK * crack(joint, CRACK_W);
+    // Cross fractures meet only intermittently along a contact. Local elevation
+    // follows the real slope, so this joint turns around each spur with its bed.
+    let resolved = alpine * face_shows * (1.0 - ease(JOINT_M, 3.0 * JOINT_M, span));
+    if (resolved > 0.0) {
+      let interval = BED_BAND_M.z;
+      let seam = interval * (fract((band_height + JOINT_M * joint) / interval + 0.5) - 0.5);
+      let width = JOINT_M + 0.5 * span;
+      let split = JOINT_LIP * crack(seam - JOINT_M, width) - JOINT_DARK * crack(seam, width);
+      tone += resolved * (1.0 - ease(0.1, 0.65, abs(joint))) * split * JOINT_M / width;
+    }
   }
   return colour * max(tone, 0.0);
 }

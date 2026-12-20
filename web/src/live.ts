@@ -51,7 +51,7 @@ function runUpOf(b: Uint8Array): RunUp | null {
 const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.amountM, tool: s.tool });
 
 /** What the worker posts (worker.ts, worker-edits.ts). */
-interface Message { kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array; stage?: string; at?: number; of?: number }
+interface Message { id?: number; cancelled?: boolean; kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array; stage?: string; at?: number; of?: number }
 
 export class Live {
   world: World | null = null;
@@ -107,13 +107,14 @@ export class Live {
   probeMs = 0;
   private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
-  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
+  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; referenceArrived: (id: number, cancelled: boolean) => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
     const take = (m: Message): void => {
       if (m.kind === 'ready') return on.ready();
       if (m.kind === 'error') return on.error(m.text);
+      if (m.kind === 'referenceArrived') return on.referenceArrived(m.id!, Boolean(m.cancelled));
       if (m.kind === 'probe') return this.answers.shift()?.(JSON.parse(m.text) as Probe);
       if (m.kind === 'runup') return this.runUps.shift()?.(runUpOf(m.runup!));
       if (m.kind === 'splash') return this.splashes.shift()?.(m.height!);
@@ -224,7 +225,9 @@ export class Live {
   /** A new island of `seed` and `size` between the latitudes `band` (south, north; NaN: the core's default band), its
    * large shape `shape`, its cells holding at most `variety` kinds
    * of cover and the selected weather. */
-  newWorld(seed: number, size: number, band: [number, number], shape: IslandShape, variety: number, weather: Weather, held: boolean): void { this.worker.postMessage({ cmd: 'new', seed, size, band, shape, variety, weather, held }); }
+  newWorld(seed: number, size: number, band: [number, number], shape: IslandShape, variety: number, weather: Weather, coldRoster: boolean, held: boolean, referenceYear: number | null = null, referenceId = 0): void { this.worker.postMessage({ cmd: 'new', seed, size, band, shape, variety, weather, coldRoster, held, referenceYear, referenceId }); }
+  /** Stop an optional reference grow at the end of the current month. */
+  stopReference(id: number): void { this.worker.postMessage({ cmd: 'stopReference', id }); }
   /** The saved world `saved` (the gzip of a snapshot of `ew run`, handed over), which then steps on as a new world does; held
    * from its first frame if `held`. */
   open(saved: ArrayBuffer, held: boolean): void { this.worker.postMessage({ cmd: 'open', saved, held }, [saved]); }

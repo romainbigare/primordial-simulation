@@ -89,7 +89,9 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.snow_line = 0.0;
   s.below = 1.0;
   s.stone_group = vec4f(0.0);
+  s.outlet_offset = vec2f(0.0);
   s.canopy = 0.0;
+  s.needle = 0.0;
   s.far = 0.0;
   // A tape knows no lake's fetch (`Spot.fetch` 0): a lake's shore has no waves there.
   s.sand = beach(s.sea, s.over, s.over, length(h.zw), s.loose, look.z, waves_of(s.sea, 0.0));

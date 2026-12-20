@@ -439,3 +439,42 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 #boot .dots { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
 #boot .dots b { width: 30px; height: 4px; border-radius: 2px; background: #30363b; overflow: hidden; }
 #boot .dots i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+/* A route follows the same camera as Explore, with a small control kept over the map. */
+.route-bar { position: fixed; z-index: 3; top: calc(var(--edge) + var(--bar) + var(--gap)); right: var(--edge); width: min(300px, calc(100vw - 2 * var(--edge))); max-height: max(44px, calc(100dvh - var(--bar) - 3 * var(--edge))); overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px; }
+.route-title { position: sticky; top: -8px; z-index: 1; display: flex; align-items: center; gap: 8px; background: var(--solid); }
+.route-title #route-name { flex: 1; min-width: 0; min-height: 44px; font-size: 14px; font-weight: 600; text-align: left; text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route-bar.collapsed { width: min(184px, calc(100vw - 2 * var(--edge))); }
+.route-title #route-name::after { content: "  ▴"; }
+.route-bar.collapsed #route-name::after { content: "  ▾"; }
+.route-title span, .route-bar small { color: var(--muted); }
+.route-title button { border: 0; border-radius: var(--r-sm); background: none; }
+.route-title button:hover { background: var(--hover); }
+.route-title #route-close { width: 44px; height: 44px; font-size: 22px; line-height: 1; }
+.route-bar p { margin: 6px 0 10px; }
+.route-controls { display: flex; gap: 6px; margin: 6px 0; }
+.route-zooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.route-controls button, .route-zooms button, .route-preset { border: 0; border-radius: var(--r-sm); background: var(--chip); padding: 8px 10px; }
+.route-controls button { flex: 1; }
+.route-zooms button { flex: 1; padding: 8px 4px; }
+.route-controls button:hover, .route-zooms button:hover, .route-preset:hover { background: var(--hover); }
+.route-zooms button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.route-controls button:disabled { opacity: .4; cursor: default; }
+.route-water { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.route-water output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.route-water input { grid-column: 1 / -1; width: 100%; margin: 0; }
+.route-preset { width: 100%; text-align: left; color: var(--accent); }
+@media (max-width: 650px) { .route-bar { top: calc(var(--edge) + 60px); width: min(280px, calc(100vw - 2 * var(--edge))); } }
+
+/* Optional growth to the route's date, and the choice to let the world run afterwards. */
+.reference-choice { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: var(--r-sm); background: var(--chip); }
+.reference-choice input { margin: 4px 0 0; flex: none; }
+.reference-choice small { display: block; margin-top: 3px; color: var(--muted); }
+.reference-choice:has(input:disabled) { opacity: .5; }
+.reference-grow { position: fixed; z-index: 6; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .45); }
+.reference-grow-card { width: min(320px, 100%); padding: 16px; display: grid; gap: 8px; text-align: center; }
+.reference-grow-card button { min-height: 44px; border: 0; border-radius: var(--r-sm); background: var(--chip); }
+.reference-grow progress { width: 100%; }
+.reference-arrival { position: fixed; z-index: 3; left: var(--edge); bottom: var(--edge); display: flex; align-items: center; gap: 10px; padding: 8px; }
+.reference-arrival button { border: 0; border-radius: var(--r-sm); padding: 10px 14px; background: var(--accent); color: var(--on-accent); }
+@media (max-width: 650px) { .reference-arrival { bottom: calc(var(--bar) + 2 * var(--edge)); } }

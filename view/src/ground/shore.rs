@@ -134,6 +134,11 @@ fn share_of(about: &[(usize, f64); 4], on: impl Fn(usize) -> bool) -> f64 {
 }
 
 impl Shore {
+    /// Whether this inland pond's drawn liquid reaches its outlet.
+    pub(super) fn at_pass(&self, s: &Samples, pond: usize) -> bool {
+        s.ponds.get(pond).zip(self.levels.get(pond)).is_some_and(|(p, level)| level.is_finite() && *level >= p.level)
+    }
+
     /// The shore of the samples `s`: each number found (`Redraw` of every sample).
     pub(super) fn new(s: &Samples) -> Shore {
         let mut shore = Shore::blank(s);

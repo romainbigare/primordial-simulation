@@ -42,11 +42,8 @@ export function squaresOfPlate(g: Grid, p: PlateAt): Squares {
 /** Metres a texel of a plate of `depth` spans. */
 export function texelM(g: Grid, depth: number): number { return (squaresOf(g.meta, g.map, depth) * g.map.cell_m) / PLATE_PX; }
 
-/** Outlet group read reach: the candidate, channel projection and upstream probe, m (stone.wgsl, river_spots.wgsl). */
-export const GROUP_ANCHOR_REACH_M = 6;
-export const GROUP_CHANNEL_REACH_M = 18;
-export const GROUP_UPSTREAM_REACH_M = 24;
-export const GROUP_GROUND_REACH_M = GROUP_ANCHOR_REACH_M + GROUP_CHANNEL_REACH_M + GROUP_UPSTREAM_REACH_M;
+/** Only a cliff fan reads a remote anchor on the ground. A pass uses its own rock sample. */
+export const GROUP_GROUND_REACH_M = 6;
 /** The largest plate texel that can resolve a group, m (STONE_MOST_M / THING_PX.x). */
 export const GROUP_GROUND_UNTIL_M = 4.5 / 4;
 

@@ -10,14 +10,14 @@ import { THINGS_PX } from './slots';
 import { PHONE } from './panels';
 import { setTimeline } from './timeline';
 import { worldPicture } from './pictures';
-import { fillForm, readForm } from './world-form';
+import { fillForm, readForm, referenceYearAsked } from './world-form';
 import { BOOT_MS, bootBytes } from './boot-watch';
 import { landBox, seasonOf, worldSeconds } from './world-view';
 import { saveFile } from './save-file';
 import { between } from './between';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
-import { blowBook, boot, charts, course, debug, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, vegetation } from './page-parts';
+import { blowBook, boot, charts, course, debug, exploreRoute, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
 import { applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
 import { FRAME_CARD_SHARE, MONTH_MS } from './gear-law';
@@ -31,6 +31,8 @@ const LAID_FADE_MS = 3000;
 let thingsKey = '', viewTimer = 0;
 /** Whether a banded world was made in this session: the first one makes the planet's air too, which takes a while. */
 let banded = false;
+/** Identifies the current request so a replaced world cannot deliver a late arrival. */
+let referenceSerial = 0;
 
 /** Open the tape `buf` (a gzip of an `.ewf` file). */
 export async function load(buf: ArrayBuffer): Promise<void> {
@@ -39,7 +41,10 @@ export async function load(buf: ArrayBuffer): Promise<void> {
     next = parse(await gunzip(buf));
   } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
   boot.at('read', 1);
-  page.live?.stop(); page.live = null;
+  referenceSerial++; page.referenceYear = null; page.growing = false;
+  $<HTMLInputElement>('reference-year').checked = false;
+  $('reference-grow').hidden = $('reference-arrival').hidden = true;
+  exploreRoute.close(); page.live?.stop(); page.live = null;
   page.land = vegetation.land = flames.land = floodLive.land = null; map.setLand(null);
   page.world = next;
   setMode(false);
@@ -61,10 +66,10 @@ function setup(w: World): void {
   // A live world runs at once at its gear. A new one grows behind the loading screen at full speed for its first `GROW_YEARS`
   // (`growFrame`; the loading screen's lifting ends it too, and at once on a failure, `fail`), then goes to the gear, real time.
   page.playing = false; page.layer = null;
-  if (page.live && !page.saved && boot.up) {
+  if (page.live && !page.saved && (boot.up || page.referenceYear !== null)) {
     const l = page.live;
     page.growing = true;
-    boot.lifted.then(() => { if (page.live !== l || !page.growing) return; page.growing = false; applyGear(); });
+    if (boot.up) boot.lifted.then(() => { if (page.live !== l || !page.growing || page.referenceYear !== null) return; page.growing = false; applyGear(); });
   }
   forgetGear(); applyGear();
   if (boot.up) boot.world(w);
@@ -93,9 +98,15 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
   page.world = null; page.savesAsked = [];
   const l = page.live = new Live($('worker-src').textContent ?? '', wasm, {
     ready: () => (from ? openSaved(from) : newWorld()),
+    referenceArrived: (id, cancelled) => {
+      if (page.live !== l || id !== referenceSerial || page.referenceYear === null) return;
+      page.referenceYear = null; page.growing = false; holds.add('arrival', performance.now());
+      $('reference-grow').hidden = true; $('reference-arrival-label').textContent = cancelled ? 'Stopped early' : 'Ready to explore';
+      $('reference-arrival').hidden = false; $('reference-play').focus(); applyGear();
+    },
     // The new world's job moves the loading screen's step of the land: the stages done of all (the planet's air its own).
     stage: (name, at, of) => { if (page.live === l) boot.at('land', at / of, name === 'air' ? 'and the air of the planet' : ''); },
-    world: w => { holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
+    world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (page.live !== l) return;
@@ -127,7 +138,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     preview: p => { if (page.live === l && page.land) { page.land.preview(p); map.stale(null, true); } },
     relief: () => { if (page.live === l) page.land?.tiles.rebuild(l.takeRelief(), true); },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },
-    error: text => { page.playing = false; syncUi(); fail(text); },
+    error: text => { page.playing = false; page.growing = false; page.referenceYear = null; $('reference-grow').hidden = true; syncUi(); fail(text); },
   });
   boot.wait('start', BOOT_MS.start);
   l.policy = { held: () => holds.has() || page.growing, busy: () => map.handBusy(), every: () => (effectiveGear() > 0 ? map.screenMs / FRAME_CARD_SHARE : 0) };
@@ -186,19 +197,37 @@ export function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
 
 /** Make a new live world of the form's settings. */
 export function newWorld(): void {
-  const { seed, size, band, shape, variety, weather } = page.worldAsked = readForm();
+  referenceSerial++; page.referenceYear = referenceYearAsked(); page.growing = false;
+  $<HTMLInputElement>('reference-year').checked = false;
+  $('reference-grow').hidden = page.referenceYear === null; $('reference-arrival').hidden = true;
+  if (page.referenceYear !== null) {
+    $('reference-progress').textContent = `Year 0 of ${page.referenceYear}`;
+    const bar = $<HTMLProgressElement>('reference-progress-bar'); bar.value = 0; bar.max = page.referenceYear;
+    $('reference-cancel').focus();
+  }
+  holds.drop('arrival'); exploreRoute.close();
+  const { seed, size, band, shape, variety, weather, coldRoster } = page.worldAsked = readForm();
   page.playing = false; page.saved = false;
   const air = band[0] < band[1] && !banded;
   say(air ? 'Making the world, and once the air of the planet around it (a few seconds)…' : 'Making the world…');
   boot.at('land', 0);
   banded ||= band[0] < band[1];
-  page.live?.newWorld(seed, size, band, shape, variety, weather, holds.has());
+  page.live?.newWorld(seed, size, band, shape, variety, weather, coldRoster, holds.has(), page.referenceYear, referenceSerial);
 }
 
 /** Stand the live world on the saved world `gz` (the gzip of a snapshot of `ew run`). */
 export function openSaved(gz: ArrayBuffer): void {
+  referenceSerial++; page.referenceYear = null; page.growing = false;
+  $<HTMLInputElement>('reference-year').checked = false;
+  $('reference-grow').hidden = $('reference-arrival').hidden = true;
+  holds.drop('arrival'); exploreRoute.close();
   page.playing = false; page.saved = true;
   say('Opening the saved world…');
   boot.wait('open', BOOT_MS.open);
   page.live?.open(gz, holds.has());
+}
+
+/** Stop an optional reference grow at the end of its current month. */
+export function stopReference(): void {
+  if (page.referenceYear !== null) page.live?.stopReference(referenceSerial);
 }

@@ -1,3 +1,4 @@
+import { sceneData } from './scene-data.mjs';
 // Capture named landscapes with the picture tool and lay out colour and greyscale sheets.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -6,9 +7,9 @@ import * as P from './page.mjs';
 import { lab, sheet } from './lab.mjs';
 import { worlds, dates } from './worlds.mjs';
 
-const specs = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url)));
+const specs = sceneData();
 const selections = {
-  alpine_lake: ['lake', 'inlet', 'massif', 'crags'],
+  drawn_lake: ['lake', 'inlet', 'massif', 'crags'],
   tropical_cove: ['cove', 'strand', 'swash', 'canopy'],
   highlands: ['island', 'range', 'plateau', 'gorge'],
   dunes: ['island', 'west', 'ridges', 'crest'],
@@ -87,7 +88,7 @@ async function main() {
         if (!scene) throw new Error(`Missing scene ${name}/${sceneName}`);
         await capture(scene, (scene.views ?? set.views)[0], landscape);
       }
-      if (name === 'alpine_lake') {
+      if (name === 'drawn_lake') {
         const scene = set.scenes.find(s => s.name === 'lake');
         for (const mpp of zoom) await capture(scene, mpp, zoomItems);
       }

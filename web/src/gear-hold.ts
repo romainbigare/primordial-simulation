@@ -2,8 +2,8 @@
 // the world they see and a flood runs its course before the months go on. The world holds while any reason stands.
 
 /** Why the world holds: a stroke of a tool runs (from its first message to its settling), a flood's course runs (till the
- * world shows it laid), or the picture tool holds it. */
-export type HoldReason = 'stroke' | 'course' | 'look';
+ * world shows it laid), the picture tool holds it, or a reference world awaits the player. */
+export type HoldReason = 'stroke' | 'course' | 'look' | 'arrival';
 
 /** A hold older than this with no finger down is let go by the guard, s. */
 export const HOLD_MOST_S = 60;
@@ -42,12 +42,12 @@ export class WorldHold {
   clear(): void { for (const why of [...this.reasons.keys()]) if (why !== 'look') this.reasons.delete(why); }
 
   /** Whether the guard lets go at `now` (ms): a reason of a stroke or a course older than `HOLD_MOST_S` with no finger down
-   * (the picture tool's hold is its own). The page lays the course and settles the stroke first, then drops them. */
+   * (the picture tool's and arrival holds stand until released). The page lays the course and settles the stroke first, then drops them. */
   stale(now: number, fingerDown: boolean): boolean {
     if (fingerDown) return false;
-    return [...this.reasons].some(([why, since]) => why !== 'look' && now - since > HOLD_MOST_S * 1000);
+    return [...this.reasons].some(([why, since]) => why !== 'look' && why !== 'arrival' && now - since > HOLD_MOST_S * 1000);
   }
 
   /** The guard lets go: the stale reasons begin anew at `now` (ms) while the page settles, so it does not fire again. */
-  restamp(now: number): void { for (const why of this.reasons.keys()) if (why !== 'look') this.reasons.set(why, now); }
+  restamp(now: number): void { for (const why of this.reasons.keys()) if (why !== 'look' && why !== 'arrival') this.reasons.set(why, now); }
 }

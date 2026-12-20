@@ -9,7 +9,7 @@ import { build } from 'esbuild';
 // minified, identifiers are not, and nothing is dropped as unused: the tool's hooks read some of it).
 const MINIFY = { minifyWhitespace: true, minifySyntax: true, treeShaking: false, legalComments: 'none', target: 'es2022' };
 const bundled = await build({ entryPoints: ['dist/.js/main.js'], bundle: true, format: 'esm', write: false, metafile: true, ...MINIFY });
-const modules = Object.keys(bundled.metafile.inputs).map(f => f.replace(/^dist\/\.js\//, '').replace(/\.js$/, ''));
+const modules = Object.keys(bundled.metafile.inputs).filter(f => f.endsWith('.js')).map(f => f.replace(/^dist\/\.js\//, '').replace(/\.js$/, ''));
 // Workers run from Blobs, each with its own imports and scope.
 const script = async name => (await build({ entryPoints: [`dist/.js/${name}.js`], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
 const [worker, tiles, detail, paths] = await Promise.all(['worker', 'tiles-worker', 'detail-worker', 'path-worker'].map(script));
