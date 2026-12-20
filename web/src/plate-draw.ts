@@ -120,7 +120,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   if (st.land && st.layer) d.xs.forEach((_, c) => d.covers.push(st.layer!.prepare(gpu, coverView(st, d, c, version, rankOf), waiting)));
   if (waiting.length) return false;
   if (d.covers.some(m => m)) d.trees = arrays.takeTrees(d.slot, stamp);
-  if (st.land?.watered(x0, y0, x1 - x0, y1 - y0, texelM(g, d.at.depth))) d.water = arrays.takeWater(d.slot, stamp);
+  if (st.land?.watered(x0, y0, x1 - x0, y1 - y0, texelM(g, d.at.depth), plateGround(g, d.at))) d.water = arrays.takeWater(d.slot, stamp);
   const todo = d.covers.flatMap(c => c?.todo ?? []);
   d.deciding = todo.length ? st.layer!.decidingOf(gpu, todo) : null;
   d.decided = d.deciding === null;

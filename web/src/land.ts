@@ -9,7 +9,7 @@ import { BOOK, spend, timed } from './cost';
 import { GroundTiles, Preview } from './ground';
 import type { Page, Reads } from './ground-types';
 import { PARTS, type Part } from './ground-parts';
-import { World } from './data';
+import { World, decode } from './data';
 import { MapLook, earthUniforms } from './field-window';
 import { Wet } from './earth';
 import type { CellTable } from './cell-table';
@@ -82,7 +82,7 @@ export class Land {
   readonly felling = new Felling();
   /** The frame the table was last set for (`between.frames`). */
   private frameSeen = -1;
-  /** The squares that hold liquid (`Wet.wet`), over which standing liquid's waves move. */
+  /** Squares with any measured depth. A shortcut only for a view containing the entire square. */
   private liquid: Uint8Array = new Uint8Array(0);
   /** The version of the world's samples the core was last told the page's ground shows (`Live.groundShown`): the
    * preview of edits is of what moved since; and the version the tiles draw the preview over (NaN: none). */
@@ -175,7 +175,7 @@ export class Land {
       if (turn) this.flows.turn();
       this.data = both;
       this.gens.published();
-      this.liquid = wet.wet;
+      this.liquid = Uint8Array.from(decode(w, 0, 'depth'), depth => depth > 0 ? 1 : 0);
       this.wind.set(w, turn);
       this.atmosphere = airField(w, wet.sea, frame.sea, this.wind.now());
       this.atmosphereSeed = w.meta.seed;
@@ -229,11 +229,21 @@ export class Land {
   /** Whether water that moves lies in the window of squares from (`x`, `y`), `w` x `h` of them, where a pixel takes `e` m, while a pixel takes no
    * more than `WATER_SHOWS_E` m: a square that holds liquid and shows it in the part of it in view (`liquidShows`), or a channel whose bed is as wide as
    * `WATER_PX` pixels and as the shortest roll (`ROLL_SHORTEST_M`; the bed's width by the channel law at the flood's discharge, the water fills most of it). */
-  watered(x: number, y: number, w: number, h: number, e: number): boolean {
+  watered(x: number, y: number, w: number, h: number, e: number, tiles?: Reads['tiles']): boolean {
     if (e > WATER_SHOWS_E) return false;
     const s = this.samples, per = s.across / this.tiles.map.w, l = this.laws, W = this.tiles.map.w;
-    const sx0 = Math.max(0, Math.floor(x)), sx1 = Math.min(W - 1, Math.ceil(x + w)), sy0 = Math.max(0, Math.floor(y)), sy1 = Math.min(this.tiles.map.h - 1, Math.ceil(y + h));
-    for (let r = sy0; r <= sy1; r++) for (let c = sx0; c <= sx1; c++) if (this.liquid[r * W + c] && this.liquidShows(c, r, x, y, w, h)) return true;
+    // A plate must keep motion everywhere its ground program can draw standing liquid, including
+    // a shallow corner in a square classified as dry. The same tiles include the interpolation gutter.
+    // At display time test the visible rectangle, so a pond outside the camera need not keep it awake.
+    if (tiles) {
+      if (this.tiles.ponded(tiles)) return true;
+    } else {
+      const x0 = Math.max(0, Math.floor(x)), x1 = Math.min(W, Math.ceil(x + w));
+      const y0 = Math.max(0, Math.floor(y)), y1 = Math.min(this.tiles.map.h, Math.ceil(y + h));
+      for (let r = y0; r < y1; r++) for (let c = x0; c < x1; c++) {
+        if (this.liquidShows(c, r, x, y, w, h)) return true;
+      }
+    }
     // shows_at (draw.wgsl) resolves no wave below this size.
     if (e >= 0.75 * ROLL_LONGEST_M) return false;
     // The discharge whose bed is wide enough to roll.
@@ -249,7 +259,7 @@ export class Land {
   private liquidShows(c: number, r: number, x: number, y: number, w: number, h: number): boolean {
     const x0 = Math.max(c, x), x1 = Math.min(c + 1, x + w), y0 = Math.max(r, y), y1 = Math.min(r + 1, y + h);
     if (x1 < x0 || y1 < y0) return false;
-    if (x0 === c && x1 === c + 1 && y0 === r && y1 === r + 1) return true;
+    if (x0 === c && x1 === c + 1 && y0 === r && y1 === r + 1) return !!this.liquid[r * this.tiles.map.w + c];
     const m = this.tiles.map.cell_m, n = LIQUID_GRID;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const liquid = this.tiles.liquidAt(m * (x0 + ((x1 - x0) * (i + 0.5)) / n), m * (y0 + ((y1 - y0) * (j + 0.5)) / n));
