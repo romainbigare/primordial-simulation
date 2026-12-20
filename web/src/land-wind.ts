@@ -23,3 +23,12 @@ export class LandWind {
    * (beat.ts `Motion.wind`). */
   now(): Uint16Array | null { return this.data; }
 }
+
+/** The wind at the start of a stroke, east and south in m/s. Record it with the event so the cloud and its
+ * lightning keep moving together even if the world advances while the storm is still on screen. */
+export function windAt(w: World | null, frame: number, [x, y]: [number, number]): [number, number] {
+  if (!w || !w.index.has('gust_east') || !w.index.has('gust_south')) return [0, 0];
+  const { w: width, h: height } = w.meta;
+  const i = Math.min(height - 1, Math.max(0, Math.floor(y))) * width + Math.min(width - 1, Math.max(0, Math.floor(x)));
+  return [decode(w, frame, 'gust_east')[i] || 0, decode(w, frame, 'gust_south')[i] || 0];
+}

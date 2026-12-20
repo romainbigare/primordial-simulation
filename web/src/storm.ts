@@ -11,6 +11,7 @@ import { stopS, type ToolEvent, type ToolEvents } from './tool-events';
 /** What the storm asks of god mode: where the brush is (squares; null: nowhere), its radius and a square's side (m); and
  * the part of the map in view (squares: west, north, east, south; null: not drawn yet). */
 export interface StormHooks {
+  wind(at: Point): Point;
   where(): Point | null; radiusM(): number; squareM(): number;
   view(): [number, number, number, number] | null;
 }
@@ -29,8 +30,6 @@ export const STORM_OVER_S = 9.8;
 const FOLLOW_PER_S = 1.6;
 /** The cell drifts downwind after it was let go by this share of its radius for each m/s of the wind each second. */
 const DRIFT_RADII_PER_M_S = 0.03;
-/** The wind over the cell, m/s east and south. */
-export const STORM_WIND_M_S: [number, number] = [5, 1.5];
 /** The gust: its strength is a noise of the time with this period, s. */
 export const GUST_S = 3.2;
 /** A bolt begins every this many s on average once the cloud has grown past `BOLTS_FROM_GROW` (drawn from an exponential,
@@ -63,7 +62,7 @@ export function cellOf(e: ToolEvent, nowS: number): { grow: number; rain: number
   const drift = gone * DRIFT_RADII_PER_M_S * e.size;
   return {
     grow: stormEase(0, GROW_S, hold), rain, decay: stormEase(DECAY_FROM_S, DECAY_S, gone), thin: stormEase(THIN_FROM_S, THIN_FROM_S + THIN_S, gone) * 0.9,
-    gust: 0.5 + 0.5 * wobble, drift: [STORM_WIND_M_S[0] * drift, STORM_WIND_M_S[1] * drift],
+    gust: 0.5 + 0.5 * wobble, drift: [e.a * drift, e.b * drift],
   };
 }
 
@@ -101,7 +100,8 @@ export class Storm {
     const brush = this.hooks.where();
     if (this.held && brush) {
       if (!this.cell) {
-        const e: ToolEvent = { kind: 'cell', stroke: this.stroke, at: [brush[0], brush[1]], t0S: this.began, lifeS: STORM_OVER_S, size: this.hooks.radiusM(), seed: seedOf(this.seed, CELL_STREAM), a: 0, b: 0, endS: Infinity };
+        const [a, b] = this.hooks.wind(brush);
+        const e: ToolEvent = { kind: 'cell', stroke: this.stroke, at: [brush[0], brush[1]], t0S: this.began, lifeS: STORM_OVER_S, size: this.hooks.radiusM(), seed: seedOf(this.seed, CELL_STREAM), a, b, endS: Infinity };
         this.cell = { id: this.events.add(e), e };
       } else {
         const k = 1 - Math.exp(-FOLLOW_PER_S * (nowS - this.last));

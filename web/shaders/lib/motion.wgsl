@@ -24,10 +24,3 @@ fn wind_in(square: vec2f, share: f32) -> vec2f {
   let before = textureSampleLevel(wind_tex, wind_sampler, (p + vec2f(0.0, rows)) / size, 0.0).xy;
   return mix(before, latest, share);
 }
-// The way the wind blows over the water (a unit vector, east and south); under `WIND_CALM_M_S` it has no way of its own
-// and the waves keep `WIND_WAY` (water.wgsl).
-const WIND_CALM_M_S = 0.3;
-fn wind_way(wind: vec2f) -> vec2f {
-  let speed = length(wind);
-  return select(WIND_WAY, wind / max(speed, 1e-6), speed > WIND_CALM_M_S);
-}

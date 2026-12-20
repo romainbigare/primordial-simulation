@@ -21,7 +21,7 @@ fn snow_line(share: f32) -> f32 {
 // index and its patches: past `SNOW_LINE_MOST` and a patch's swing it is never or always under snow).
 const SNOW_LINE_HELD = SNOW_LINE_MOST + SNOW_PATCHY;
 // The snow's light (`snow_seen`) over this range: from a slope the sky alone lights to the top lit one (colour_ground.wgsl `snow_light_at`).
-const SNOW_LIGHT_RANGE = vec2f(0.3, 1.5);
+const SNOW_LIGHT_RANGE = vec2f(0.3, 2.2);
 
 // The plate's snow texel (red: the line, green: the light) for a ground point whose snow comes where the cells' line passes `line` (`snow_line` units), lit `light`.
 fn snow_texel(line: f32, light: f32) -> vec4f {
@@ -36,9 +36,19 @@ fn snow_over(line: f32, now: f32, edge: f32) -> f32 { return smoothstep(-edge, e
 
 // Fresh snow's reflectance (red, green, blue; about 0.9: Warren 1982, from memory).
 const SNOW = vec3f(0.90, 0.92, 0.95);
+// Snow reaches display white sooner than soil. Compress the top of its lighting range
+// before applying the map contrast, preserving the hue of the original illumination.
+// This leaves space for crust highlights across both bright shelves and steep faces.
+const SNOW_KNEE = 0.52;
+const SNOW_HEADROOM = 0.40;
+fn snow_tint(light: f32) -> vec3f {
+  let above = max(0.0, light - SNOW_KNEE);
+  let soft = light - above + above / (1.0 + above / SNOW_HEADROOM);
+  return relief_tint(SNOW, light) * (soft / max(1e-5, light));
+}
 // The colour of snow lit `light` (the light on flat ground 1) as the map shows it (0..1): fresh snow
 // (`SNOW`) cool in the shade and warm in the light (style.wgsl `relief_tint`), in the style (`painted`).
-fn snow_seen(light: f32) -> vec3f { return painted(srgb(relief_tint(SNOW, light))); }
+fn snow_seen(light: f32) -> vec3f { return painted(srgb(snow_tint(light))); }
 
 // The stream of the noise the leaves fall by (plates.wgsl `fallen`, fall_noise.wgsl).
 const LEAF_FALL_STREAM = 490;

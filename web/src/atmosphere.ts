@@ -8,8 +8,12 @@ const HOLLOW_M = 250, AIR_HIGH_M = 1000, LAKE_M = 2;
 const LAKE_FOG = 0.85, NEAR_WATER_FOG = 0.15, DAMP_FOG = 0.04, HOLLOW_FOG = 0.65, HIGH_CLOUD = 0.45, WET_CLOUD = 0.35;
 /** A lake influences land no more than this far above its surface, m. */
 const WATER_REACH_M = 300;
+/** Visual scales: vapor column mol/m², rain mol/(m² s), river mol/s, wind m/s and temperature K. */
+const VAPOR_COLUMN = 500, RAIN_RATE = 0.001, RIVER_FLOW = 9000, WIND_CLEAR = 12, COOL_K = 285;
+/** Relative height of one neighbouring square that gives strong shelter, m. */
+const SHELTER_M = 120;
 /** The weather cycle and its fully clear interval, seconds of presentation time. */
-const AIR_CYCLE_SECONDS = 180, AIR_CLEAR_FROM = 155, AIR_CLEAR_TO = 20;
+const AIR_CYCLE_SECONDS = 180, AIR_CLEAR_FROM = 170, AIR_CLEAR_TO = 5;
 const airCycle = (ms: number): number => ((ms / 1000) % AIR_CYCLE_SECONDS + AIR_CYCLE_SECONDS) % AIR_CYCLE_SECONDS;
 /** Phase sent to the shader; -1 says every local bank has cleared. */
 export function airPhase(ms: number): number {
@@ -23,24 +27,28 @@ export function airUntilWeather(ms: number): number {
 }
 const airClamp = (v: number): number => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 /** Climate and whether a square has plants that can show a light response. */
-export interface AirField { climate: Float32Array; plantCover: Uint8Array; dry?: Float32Array }
+export interface AirField { climate: Float32Array; plantCover: Uint8Array; dry?: Float32Array; litter?: Float32Array; snow?: Uint8Array }
 
 /** Build one field from the real square heights, inland water, wetness and wind. Missing heights give no atmosphere. */
 export function airField(w: World, sea: Uint8Array, seaLevel: number, wind: Uint16Array | null): AirField {
-  const { w: width, h: height, globe } = w.meta, n = width * height, out = new Float32Array(4 * n), plantCover = new Uint8Array(n), dry = new Float32Array(n);
-  if (!w.index.has('z')) return { climate: out, plantCover, dry };
+  const { w: width, h: height, globe } = w.meta, n = width * height, out = new Float32Array(4 * n), plantCover = new Uint8Array(n), dry = new Float32Array(n), litter = new Float32Array(n), snow = new Uint8Array(n);
+  if (!w.index.has('z')) return { climate: out, plantCover, dry, litter, snow };
   const get = (name: string): Float32Array => w.index.has(name) ? decode(w, 0, name) : new Float32Array(n);
   const z = get('z'), depth = get('depth'), wet = w.index.has('filled') ? get('filled') : get('wet_share');
-  const plants = get('plants');
+  const plants = get('plants'), frozen = get('ice'), groundT = get('t_ground'), burned = get('flame'), remains = get('litter'), temperature = get('t_air'), rain = get('rain'), vapor = get('vapor'), river = get('flux');
+  const hasGust = w.index.has('gust_east') && w.index.has('gust_south');
+  const gustEast = get('gust_east'), gustSouth = get('gust_south');
   const at = (x: number, y: number): number => Math.max(0, Math.min(height - 1, y)) * width + (globe ? ((x % width) + width) % width : Math.max(0, Math.min(width - 1, x)));
   let level = seaLevel;
   if (!Number.isFinite(level) || level <= -999) { level = Infinity; for (const height of z) if (Number.isFinite(height)) level = Math.min(level, height); }
-  if (!Number.isFinite(level)) return { climate: out, plantCover, dry };
+  if (!Number.isFinite(level)) return { climate: out, plantCover, dry, litter, snow };
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = y * width + x, elevation = Number.isFinite(z[i]) ? z[i] : level;
-    let sum = 0, nearWater = 0;
+    let sum = 0, nearWater = 0, highest = elevation, nearRiver = 0;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const j = at(x + dx, y + dy); sum += Number.isFinite(z[j]) ? z[j] : elevation;
+      highest = Math.max(highest, Number.isFinite(z[j]) ? z[j] : elevation);
+      nearRiver = Math.max(nearRiver, airClamp(river[j] / RIVER_FLOW));
       if (!sea[j]) {
         const rise = Math.max(elevation - (z[j] + depth[j]), 0);
         nearWater = Math.max(nearWater, airClamp(depth[j] / LAKE_M) * (1 - airClamp(rise / WATER_REACH_M)));
@@ -49,15 +57,28 @@ export function airField(w: World, sea: Uint8Array, seaLevel: number, wind: Uint
     const lake = sea[i] ? 0 : airClamp(depth[i] / LAKE_M);
     const hollow = airClamp((sum / 9 - elevation) / HOLLOW_M), damp = airClamp(wet[i]);
     const high = airClamp((elevation - level) / AIR_HIGH_M);
-    const u = wind ? unhalf(wind[2 * i]) : 0, v = wind ? unhalf(wind[2 * i + 1]) : 0;
+    const u = hasGust ? gustEast[i] : wind ? unhalf(wind[2 * i]) : 0, v = hasGust ? gustSouth[i] : wind ? unhalf(wind[2 * i + 1]) : 0;
+    const speed = Math.hypot(Number.isFinite(u) ? u : 0, Number.isFinite(v) ? v : 0);
+    const shelter = airClamp((highest - elevation) / SHELTER_M);
+    const moisture = w.index.has('vapor') ? airClamp(vapor[i] / VAPOR_COLUMN) : damp;
+    const cold = w.index.has('t_air') && Number.isFinite(temperature[i]) ? airClamp((COOL_K - temperature[i]) / 25) : 0.5;
+    const raininess = w.index.has('rain') ? airClamp(rain[i] / RAIN_RATE) : 0;
+    const calm = 1 - 0.65 * airClamp(speed / WIND_CLEAR);
     out[4 * i] = Number.isFinite(u) ? u : 0;
     out[4 * i + 1] = Number.isFinite(v) ? v : 0;
     plantCover[i] = !sea[i] && plants[i] > 0 ? 1 : 0;
+    // Obscuring ground fog thins over active fire. Litter coverage follows tape::layers.
+    const clear = airClamp(burned[i] / 0.12);
+    litter[i] = sea[i] || !Number.isFinite(remains[i]) ? 0 : -Math.expm1(-Math.max(0, remains[i]) / 0.3);
+    snow[i] = !sea[i] && frozen[i] > 0.001 && (!w.index.has('t_ground') || groundT[i] < 274) ? 1 : 0;
     dry[i] = !sea[i] && depth[i] <= 0 && (w.index.has('filled') || w.index.has('wet_share')) ? 1 - airClamp(wet[i]) : 0;
-    out[4 * i + 2] = sea[i] ? 0 : airClamp(Math.max(LAKE_FOG * lake, NEAR_WATER_FOG * nearWater) + DAMP_FOG * damp * hollow + HOLLOW_FOG * hollow * (0.15 + 0.85 * damp));
-    out[4 * i + 3] = sea[i] ? 0 : airClamp(HIGH_CLOUD * high + WET_CLOUD * Math.max(damp, nearWater));
+    const waterside = Math.max(LAKE_FOG * lake, NEAR_WATER_FOG * nearWater, 0.20 * nearRiver);
+    const valley = DAMP_FOG * damp * hollow + HOLLOW_FOG * hollow * (0.15 + 0.85 * damp);
+    // These are presentation suitability proxies, not relative humidity, observed cloud or a storm diagnosis.
+    out[4 * i + 2] = sea[i] ? 0 : (1 - clear) * airClamp((waterside + valley) * (0.75 + 0.25 * moisture) * (0.85 + 0.15 * cold) * (0.65 + 0.35 * shelter) * calm);
+    out[4 * i + 3] = sea[i] ? 0 : airClamp((HIGH_CLOUD * high + WET_CLOUD * Math.max(damp, nearWater, moisture, raininess)) * (0.55 + 0.45 * moisture));
   }
-  return { climate: out, plantCover, dry };
+  return { climate: out, plantCover, dry, litter, snow };
 }
 
 /** The two fields shown over a month. */
@@ -66,6 +87,10 @@ export class Atmosphere {
   end = new Float32Array(0);
   dryStart = new Float32Array(0);
   dryEnd = new Float32Array(0);
+  litterStart = new Float32Array(0);
+  litterEnd = new Float32Array(0);
+  private snow = new Uint8Array(0);
+  private wasSnow = new Uint8Array(0);
   private plants = new Uint8Array(0);
   private wasPlants = new Uint8Array(0);
 
@@ -78,19 +103,30 @@ export class Atmosphere {
     if (this.dryEnd.length !== dry.length) this.dryStart = dry.slice();
     else for (let i = 0; i < dry.length; i++) this.dryStart[i] += u * (this.dryEnd[i] - this.dryStart[i]);
     this.dryEnd = dry.slice();
+    const litter = next.litter ?? new Float32Array(next.plantCover.length);
+    if (this.litterEnd.length !== litter.length) this.litterStart = litter.slice();
+    else for (let i = 0; i < litter.length; i++) this.litterStart[i] += u * (this.litterEnd[i] - this.litterStart[i]);
+    this.litterEnd = litter.slice();
+    const snow = next.snow ?? new Uint8Array(next.plantCover.length);
+    this.wasSnow = this.snow.length === snow.length ? this.snow : snow.slice();
+    this.snow = snow.slice();
     this.wasPlants = this.plants.length === next.plantCover.length ? this.plants : next.plantCover.slice();
     this.plants = next.plantCover.slice();
   }
 
   /** Whether the view in square coordinates includes a square that can show mist or cloud. */
-  visible(x: number, y: number, w: number, h: number, cols: number, rows: number, globe: boolean, u: number, plants: boolean, sand = false): boolean {
+  visible(x: number, y: number, w: number, h: number, cols: number, rows: number, globe: boolean, u: number, plants: boolean, sand = false, spindrift = false): boolean {
     if (!this.end.length || cols <= 0 || rows <= 0 || w <= 0 || h <= 0) return false;
     const north = Math.max(0, Math.floor(y) - 1), south = Math.min(rows - 1, Math.ceil(y + h));
     const west = Math.floor(x) - 1, east = Math.ceil(x + w);
     for (let yy = north; yy <= south; yy++) for (let xx = west; xx <= Math.min(east, west + cols + 1); xx++) {
       if (!globe && (xx < 0 || xx >= cols)) continue;
       const i = 4 * (yy * cols + ((xx % cols) + cols) % cols);
-      if ((sand && ((Math.hypot(this.end[i], this.end[i + 1]) > 3 && this.dryEnd[i / 4] > 0.5) || (u < 1 && Math.hypot(this.start[i], this.start[i + 1]) > 3 && this.dryStart[i / 4] > 0.5))) || (plants && this.plants[i / 4]) || Math.max(this.end[i + 2], this.end[i + 3]) > 0 || (u < 1 && ((plants && this.wasPlants[i / 4]) || Math.max(this.start[i + 2], this.start[i + 3]) > 0))) return true;
+      const square = i / 4, endWind = Math.hypot(this.end[i], this.end[i + 1]), startWind = Math.hypot(this.start[i], this.start[i + 1]);
+      const visibleAt = (speed: number, dry: number, leaf: number, snow: number): boolean =>
+        (plants && leaf > 0 && speed > 0.2) || (sand && dry > 0.5 && speed > 3) || (spindrift && snow > 0 && speed > 4);
+      if (visibleAt(endWind, this.dryEnd[square], this.plants[square], this.snow[square]) || Math.max(this.end[i + 2], this.end[i + 3]) > 0 ||
+          (u < 1 && (visibleAt(startWind, this.dryStart[square], this.wasPlants[square], this.wasSnow[square]) || Math.max(this.start[i + 2], this.start[i + 3]) > 0))) return true;
     }
     return false;
   }

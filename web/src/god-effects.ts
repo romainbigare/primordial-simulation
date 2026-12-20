@@ -47,7 +47,7 @@ export class Effects {
       probe: (at, answer) => host.editor()?.probe(at[0], at[1], answer), view: () => host.view(),
       impact: (m, settle) => this.struck(host, m, settle), waves: (m, travelS) => this.floods.splash(host.current(), m, travelS),
     }, this.events);
-    this.storm = new Storm({ where, radiusM: () => host.radiusM(), squareM: () => page.squareM(), view: () => host.view() }, this.events);
+    this.storm = new Storm({ where, wind: page.wind, radiusM: () => host.radiusM(), squareM: () => page.squareM(), view: () => host.view() }, this.events);
     this.blow = new Blow({ squareM: () => page.squareM(), ports: () => page.blow, strike: ask => this.blown(host, ask), landAt: at => page.landAt(at) }, this.events);
     this.floods = new Floods({
       page, events: this.events, editor: host.editor, live: st => host.current() === st,

@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl atmosphere.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl season_change.wgsl plate_cells.wgsl surface.wgsl detail_names.wgsl running.wgsl atmosphere.wgsl visibility.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -26,9 +26,10 @@
 // Premultiplied plants and their shadows, in the unlit colour slots.
 @group(0) @binding(13) var plate_canopy: texture_2d_array<f32>;
 // The season now (web/src/season.ts `Season.binds`): a texel a square of the map and one more all round (the squares past its edge as the map holds them: east and
-// west round a globe), in three layers. The first: the share of the ground the cells' snow covers, how much of the crowns it buries, the share of the version's leaves its
+// west round a globe), in five layers. The first: the share of the ground the cells' snow covers, how much of the crowns it buries, the share of the version's leaves its
 // kinds keep, how much snow its crowns hold. The second: what a texel's distance off the bark line is multiplied by to read its leaf part, and the colour its leaves have taken on since the version.
-// The third: what a texel's luminance is multiplied by to read its light, and the colour its leaves have now. The colours are those of the plates (web/src/season-mix.ts).
+// The third holds the light multiplier, branch snow, crown weight and dryness. The fourth carries wind,
+// fog and cloud. The fifth carries measured leaf fall, snow retreat, signed drying and litter coverage.
 @group(0) @binding(7) var season_tex: texture_2d_array<f32>;
 // The season's bindings (lib/season.wgsl `SeasonShown`).
 @group(0) @binding(8) var<uniform> season: SeasonShown;
@@ -118,6 +119,67 @@ fn snow_on_branches(crown: vec3f, sn: SeasonNow, line: f32, lit: f32, leafy: f32
   return mix(crown, ramp_snow(light), covered * leaf * sn.kept);
 }
 
+// A resolved deciduous crown sheds small flecks only while its modeled leaf share is falling.
+// They travel with the local simulated wind; a cycle fades before its positions wrap.
+const FALL_LEAF_CELL_M = 1.2;
+const FALL_LEAF_SIZE_M = 0.12;
+const FALL_LEAF_CYCLE_S = 6.0;
+const FALL_LEAF_COLOUR = vec3f(0.68, 0.42, 0.16);
+const FALL_LEAF_ALPHA = 0.8;
+const FALL_LEAF_LOSS_FULL = 0.08;
+fn falling_foliage(colour: vec3f, canopy: vec4f, at: vec2f, e: f32, wind: vec2f, seconds: f32, loss: f32) -> vec3f {
+  if (loss <= 0.0 || canopy.a <= 0.0 || length(wind) <= 0.2 || e >= 1.0) { return colour; }
+  let phase = seconds - floor(seconds / FALL_LEAF_CYCLE_S) * FALL_LEAF_CYCLE_S;
+  let fade = ease(0.0, 0.7, phase) * (1.0 - ease(4.8, FALL_LEAF_CYCLE_S, phase));
+  let position = (at - wind * phase) / FALL_LEAF_CELL_M;
+  let cell = vec2i(floor(position));
+  let offset = vec2f(unit(cell, 511), unit(cell, 512));
+  let v = (fract(position) - offset) * FALL_LEAF_CELL_M;
+  let radius = max(FALL_LEAF_SIZE_M, e);
+  let shape = 1.0 - smoothstep(0.5 * radius, radius, length(v * vec2f(1.0, 1.6)));
+  let resolved = min(1.0, FALL_LEAF_SIZE_M * FALL_LEAF_SIZE_M / max(e * e, 1e-6));
+  let show = shape * resolved * fade * FALL_LEAF_ALPHA * ease(0.0, FALL_LEAF_LOSS_FULL, loss) * canopy.a;
+  let leaf = mix(FALL_LEAF_COLOUR, canopy.rgb / max(canopy.a, 1e-4), 0.25);
+  return mix(colour, leaf, clamp(show, 0.0, 1.0));
+}
+
+// Recently exposed ground darkens only where the current soil is moist. The same
+// seasonal record lets a real green ground cover dry toward straw when its cell dries.
+const THAW_DARK = 0.18;
+const THAW_GLOSS = 0.035;
+const THAW_EDGE = 1.2;
+const DRY_GRASS_COLOUR = vec3f(0.48, 0.39, 0.22);
+const DRY_GRASS_GAIN = 0.38;
+fn seasonal_floor(ground: vec3f, z: vec4f, sn: SeasonNow, q: vec2f, cover: f32) -> vec3f {
+  if (season.info.x <= 0.0 || max(z.x, z.y) <= 0.0 || cover >= 1.0) { return ground; }
+  let change = season_change(q);
+  // Fresh litter picks out the existing carpet only during observed loss. The standing
+  // stock of remains in the cell limits the coverage as it does for the soil colour.
+  let deposit = ease(0.0, FALL_LEAF_LOSS_FULL, change.x) * change.w;
+  var base = ground;
+  if (deposit > 0.0 && surface_info.x > 0.0 && surface_info.x < 0.6 && textureDimensions(detail_tex).x > 1u) {
+    let metres = carpet_m(LITTER_CARPET);
+    let lod = log2(max(1.0, surface_info.x * f32(textureDimensions(detail_tex).x) / metres));
+    let litter_texel = textureSampleLevel(detail_tex, detail_sampler, q * (season.info.w / metres), CARPETS_FROM + LITTER_CARPET, lod).rgb;
+    let leaf = FALL_LEAF_COLOUR * dot(ground, LUMA) / dot(FALL_LEAF_COLOUR, LUMA);
+    base = mix(base, leaf * clamp(2.0 * dot(litter_texel, LUMA), 0.55, 1.4), 0.30 * deposit * (1.0 - ease(0.12, 0.60, surface_info.x)));
+  }
+  if (change.y <= 0.0 && change.z <= 0.0) { return base; }
+  let size = season.info.yz;
+  var at = q;
+  if (season.globe.x > 0.0) { at.x -= floor(at.x / size.x) * size.x; }
+  let dry = textureSampleLevel(season_tex, plate_colour_sampler, (at + 1.0) / (size + 2.0), 2, 0.0).w;
+  let bare = 1.0 - cover;
+  let near_snow = 1.0 - ease(0.0, THAW_EDGE, abs(snow_line_of(z) - sn.line));
+  let damp = clamp(1.0 - dry, 0.0, 1.0);
+  let thaw = clamp(change.y, 0.0, 1.0) * damp * bare * near_snow;
+  var out = base * (1.0 - THAW_DARK * thaw);
+  out += THAW_GLOSS * thaw * ease(0.45, 0.95, z.y) * vec3f(0.85, 0.91, 1.0);
+  let green = ease(0.01, 0.10, ground.g - max(ground.r, ground.b));
+  let drying = clamp(change.z, 0.0, 1.0) * clamp(dry, 0.0, 1.0) * bare * green;
+  return mix(out, DRY_GRASS_COLOUR * max(dot(out, LUMA), 0.1) / dot(DRY_GRASS_COLOUR, LUMA), DRY_GRASS_GAIN * drying);
+}
+
 // The ground and the nearby crowns are separate samples. Read the leaves' hue and light before
 // the ground shows through the crown; a sparse tree's lit tips catch snow too. For the distant
 // field the ground sample itself carries the leaves. Snow follows the light and the linear reach
@@ -125,8 +187,23 @@ fn snow_on_branches(crown: vec3f, sn: SeasonNow, line: f32, lit: f32, leafy: f32
 fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
   let sn = season_now(q, c.a > 0.0);
   let cover = snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
-  var floor_ = ground;
-  if (cover > 0.0) { floor_ = mix(ground, ramp_snow(z.y), cover); }
+  var floor_ = seasonal_floor(ground, z, sn, q, cover);
+  if (cover > 0.0) {
+    // A crust on exposed surfaces, finer granulation over deep drifts. Let a thin
+    // mantle follow the texture beneath it, fading both frequencies before aliasing.
+    var snow = ramp_snow(z.y);
+    let e = max(surface_info.x, texel_m);
+    if (e < 1.0) {
+      let metres = q * season.info.w;
+      let broad = textureSampleLevel(fall_noise, fall_sampler, metres / (1.8 * f32(NOISE_SIDE)), 0.0).r - 0.5;
+      let fine = textureSampleLevel(fall_noise, fall_sampler, metres.yx / (0.23 * f32(NOISE_SIDE)), 0.0).r - 0.5;
+      let crust = 0.10 * broad + 0.07 * fine * (1.0 - ease(0.035, 0.12, e));
+      let thin = 1.0 - ease(0.0, SNOW_PATCHY, sn.line - snow_line_of(z));
+      let grain = dot(ground, LUMA) - 0.48;
+      snow *= 1.0 + (crust + 0.24 * thin * grain) * (1.0 - ease(0.2, 1.0, e));
+    }
+    floor_ = mix(floor_, snow, cover);
+  }
   var out = c.rgb + (1.0 - c.a) * (floor_ - ground);
   if (c.a == 0.0) { return out; }
   let crown = (canopy.rgb + ground * (c.a - canopy.a)) / c.a;
@@ -154,6 +231,20 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
   return out;
 }
 
+// A gust crosses nearby ground in the local wind direction; the response vanishes in still air.
+const GUST_SPEED_M_S = vec2f(0.2, 8.0); const GUST_RAMP_S = 8.0;
+const GUST_WAVE_M = vec2f(39.27, 114.24);
+const GUST_SECOND = 0.35; const GUST_TURN = 0.017;
+const GUST_WINDOW_S = 16.0;
+// Two oblique wave fronts advected together. Short overlapping intervals keep a changing
+// breeze from twisting gusts around the map origin or shearing them over a long watch.
+fn breeze_front(at: vec2f) -> f32 {
+  let first = sin(6.2831853 * dot(at, vec2f(0.8, 0.6)) / GUST_WAVE_M.x + season.air.x * GUST_TURN);
+  let second = sin(6.2831853 * dot(at, vec2f(-0.6, 0.8)) / GUST_WAVE_M.y + season.air.x * 2.0 * GUST_TURN);
+  return (first + GUST_SECOND * second) / (1.0 + GUST_SECOND);
+}
+const COVER_GLINT = 0.035; const CROWN_GLINT = 0.045;
+const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
 @fragment fn fs(v: PlateCell) -> @location(0) vec4f {
   let below = plate_below(v, plate_level(v));
   let near = min(i32(floor(below)), PLATE_CHAIN - 2);
@@ -172,17 +263,19 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
   var gust = 0.0;
   var wind = vec2f(0.0);
   var wind_direction = vec2f(0.0);
+  var wind_strength = 0.0;
   if (air_on) {
     climate = air_climate(q);
     air = air_look(world_at, climate, seconds, screen_m);
     if (screen_m < 3.0) {
-      wind = air_breeze(climate.xy);
-      wind_direction = wind / max(length(wind), 1e-4);
-      let along = dot(world_at, air_direction());
-      let first = sin(0.16 * along - seconds * 1.25 + season.air.x * 0.017);
-      let second = sin(0.055 * along - seconds * 0.73 + season.air.x * 0.031);
-      // A breeze rises naturally from still air, keeping the initial held picture unchanged.
-      gust = (first + 0.35 * second) / 1.35 * ease(0.0, 8.0, max(seconds, 0.0));
+      wind = climate.xy;
+      let speed = length(wind);
+      wind_direction = wind / max(speed, 1e-4);
+      wind_strength = ease(GUST_SPEED_M_S.x, GUST_SPEED_M_S.y, speed);
+      let cycles = fract(vec2f(seconds / GUST_WINDOW_S) + vec2f(0.0, 0.5)) - 0.5;
+      let drifts = cycles * GUST_WINDOW_S;
+      let front = mix(breeze_front(world_at - drifts.x * wind), breeze_front(world_at - drifts.y * wind), ease(0.0, 0.5, abs(cycles.x)));
+      gust = wind_strength * front * ease(0.0, GUST_RAMP_S, max(seconds, 0.0));
     }
   }
   // The levels' mix: their colour, snow, snow edge and size of a texel. One call site for both plates: the shader holds the plate's code once, and the loop's count is not known when it is made.
@@ -237,7 +330,7 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
       let snowed = snow_over(snow_line_of(sample_z), sn.line, chain_edge(v, i));
       let leaves = ease(0.05, 0.25, dot(sample_canopy.rgb, LUMA));
       let colour = moved.rgb * sample_canopy.a / max(moved.a, 1e-4);
-      let glint = 1.0 + 0.045 * sample_canopy.a * leaves * (1.0 - snowed) * strength * gust;
+      let glint = 1.0 + CROWN_GLINT * sample_canopy.a * leaves * (1.0 - snowed) * strength * gust;
       sample_canopy = vec4f(glint * mix(sample_canopy.rgb, colour, 0.85 * min(sample_canopy.a, moved.a) * leaves * (1.0 - snowed)), sample_canopy.a);
     }
     canopy += w * sample_canopy;
@@ -255,9 +348,17 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
     let corner = v.place.xy * side;
     pix_origin = floor(corner / 1024.0) * 1024.0;
     pix_local = (corner - pix_origin) + v.local * side;
-    let velocity = (flow.yz / flow.x - 0.5) * (2.0 * CURRENT_RANGE);
+    let open = saturate(flow.w / flow.x);
+    let recorded = (flow.yz / flow.x - 0.5) * (2.0 * CURRENT_RANGE);
+    // Rivers keep their current; open-water ripples follow the same local wind as the vegetation.
+    var velocity = recorded;
+    if (open > 0.0 && laid && season.air.w > 0.0) {
+      if (!air_on) { climate = air_climate(q); }
+      velocity = mix(recorded, wind_drift(climate.xy), open);
+      velocity *= 1.0 + 0.10 * gust * open;
+    }
     let r = saturate(rough / flow.x);
-    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, saturate(flow.w / flow.x), current_time.x, current_time.y);
+    let change = flow.x * current_light(surface_info.x, velocity, r.x, r.y, open, current_time.x, current_time.y);
     ground += change;
     c = vec4f(c.rgb + (1.0 - canopy.a) * change, c.a);
   }
@@ -273,14 +374,19 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
       c = vec4f(surface_ground(v, c, z, gap, texel_m), c.a);
     }
     colour = season_laid(c, canopy, ground, z, edge, q, texel_m);
+    if (air_on && screen_m < 1.0 && canopy.a > 0.0 && length(climate.xy) > 0.2) {
+      colour = falling_foliage(colour, canopy, world_at, screen_m, climate.xy, seconds, season_change(q).x);
+    }
   }
   if (air_on && screen_m < 3.0) {
     // A subtle highlight passes over green low cover, with no geometric shift of the ground or water.
     let green = ease(0.01, 0.10, colour.g - max(colour.r, colour.b));
     let dry_grass = ease(0.02, 0.12, colour.g - colour.b) * ease(-0.12, -0.02, colour.g - colour.r);
     let snowed = snow_over(snow_line_of(z), sn.line, edge);
-    let grass = max(green, 0.5 * dry_grass) * (1.0 - c.a) * (1.0 - snowed) * (1.0 - ease(1.0, 3.0, screen_m));
-    colour *= 1.0 + 0.035 * grass * gust;
+    // Bright, saturated flower colours catch the same passing light as the grass.
+    let flower = ease(0.04, 0.16, colour.b - min(colour.r, colour.g)) * ease(0.03, 0.14, abs(colour.r - colour.g));
+    let grass = max(max(green, 0.5 * dry_grass), 0.5 * flower) * (1.0 - c.a) * (1.0 - snowed) * (1.0 - ease(1.0, 3.0, screen_m));
+    colour *= 1.0 + COVER_GLINT * grass * gust;
   }
   // The sample's retained wind deposit is thickest on its crest. Wind lifts only exposed,
   // dry ground: a faint, short-lived streamer stays anchored to that real source.
@@ -297,7 +403,7 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
         let exposed = ease(surface_info.y, surface_info.y + 1.0, ground_height) * ease(0.0, 0.1, max(z.x, z.y));
         let snowed = snow_over(snow_line_of(z), sn.line, edge);
         let green = ease(0.01, 0.08, ground.g - max(ground.r, ground.b));
-        let way = climate.xy / length(climate.xy);
+        let way = wind_direction;
         let cycle = seconds - floor(seconds / 24.0) * 24.0;
         let pulse = ease(0.0, 3.0, cycle) * (1.0 - ease(18.0, 24.0, cycle));
         let flow = world_at - way * min(length(climate.xy), 12.0) * cycle;
@@ -307,9 +413,21 @@ fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: v
       }
     }
   }
+  // Snow blows only over exposed snow on land, with the same travelling wind as the cover.
+  if (air_on && screen_m < 3.0 && length(wind) > SNOW_DRIFT_MIN_M_S && surface_info.x > 0.0 && canopy.a < 0.5) {
+    let snowed = snow_over(snow_line_of(z), sn.line, edge);
+    let land = 1.0 - ease(0.02, 0.2, flow.x);
+    let pulse = ease(0.35, 0.85, gust);
+    let age = fract(seconds / GUST_WINDOW_S);
+    let stream = world_at - wind_direction * min(length(wind), 12.0) * (age - 0.5) * GUST_WINDOW_S;
+    let streak = ease(0.0, 0.1, min(age, 1.0 - age)) * smoothstep(0.70, 0.88, air_pattern(stream, vec2f(45.0, 4.0), wind_direction).r);
+    let exposed = snowed * land * (1.0 - canopy.a) * (1.0 - ease(1.0, 3.0, screen_m));
+    colour = mix(colour, ramp_flat(), SNOW_DRIFT_GAIN * exposed * pulse * streak);
+  }
   if (air_on) {
-    let mist = air.mist * (1.0 - AIR_CROWN_CLEAR * canopy.a);
-    colour = mix(colour * (1.0 - air.cloud), AIR_MIST_COLOUR + AIR_MIST_LIGHT * air.light, mist);
+    let mist = clamp(air.mist * (1.0 - AIR_CROWN_CLEAR * canopy.a), 0.0, AIR_MIST_MAX);
+    let cloud = clamp(air.cloud, 0.0, AIR_CLOUD_MAX);
+    colour = mix(colour * (1.0 - cloud), AIR_MIST_COLOUR + AIR_MIST_LIGHT * air.light, mist);
   }
   return vec4f(colour * draw.alpha, draw.alpha);
 }

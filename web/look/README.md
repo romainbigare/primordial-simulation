@@ -480,3 +480,25 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
 - Out: `summary.json`, `report.txt`, `log_<script>.json` (the frames), `shots/`, `sheet.jpg` (the contact sheet, each
   cell labelled with script, second and phase). `--local yes` runs the same code on this machine's headless
   browser, to try a change to the tool.
+
+### Local weather episodes
+
+`node look/weather-proof.mjs NEW_OUT --world SNAPSHOT --manifest SITES.json [--px 340]` captures the built page at fixed presentation times and advancing simulation months. Run it from `web/`. Instead of `--manifest`, use `--set alpine_lake` or another scene set from `scenes.json` and the shared routes. The snapshot is supplied explicitly; it is not grown by this command. The destination must not exist.
+
+A manifest selects local views and clock anchors:
+
+```json
+{
+  "sites": [{ "name": "lake", "at": [14.5, 19.5], "mpp": 0.3 }],
+  "months": [0, 3, 6],
+  "times": [0, 40, 80, 120, 160],
+  "initialStep": 0,
+  "badges": false,
+  "compareBadges": true,
+  "scaleBar": false
+}
+```
+
+`months` are increasing whole-month offsets from the opened world after `initialStep`; `times` are seconds of held presentation time, not simulation time. Each site uses one camera throughout. The tool records a repeat at the first time, time and season pixel differences, local climate fields, world hold reasons, rock generation and arrival counts, and map counters in `weather-proof.json`. It writes pictures and contact sheets to `NEW_OUT`. The optional badge comparison toggles the herd overlay at the same anchor. Pixel differences include every moving layer in the middle 80% of the image; they cannot alone identify cloud, gust or water movement. Inspect images and local fields together. The saved world stays paused except for the explicit month steps.
+
+Each capture records the local target for seasonal leaf loss, snow retreat, drying and litter, before spatial interpolation. The series summary covers the interval from the first settled frame through the repeated time anchor, before any badge toggle. Check `maxUncoveredPx`, the terrain version and the additional plate area. The PNG hash comparison includes overlays and the frame edges. Use the paired pixel report to inspect a non-identical return.

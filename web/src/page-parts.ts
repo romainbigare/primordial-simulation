@@ -1,6 +1,7 @@
 // The parts of the page, made once and joined: the map, the layers drawn over it (plants, animals, fire, floods, bodies),
 // god mode and its effects, the debug log, and the panels. What they ask of the page's actions (page-view.ts,
 // page-play.ts, page-live.ts) they ask by name when it happens, so the parts and the actions refer to each other.
+import { windAt } from './land-wind';
 import { Gear } from './gear';
 import { WorldHold } from './gear-hold';
 import { REAL_RATE } from './gear-law';
@@ -134,6 +135,7 @@ export const god = new God({
   slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => { slainSource.undo(stroke); blowBook.undo(stroke); },
   waveReply: (stroke, ms, status) => debug.event('wave-reply', { stroke, ms: Math.round(ms), status }),
   warmEffect: kind => brushes.warm(kind),
+  wind: at => windAt(page.world, page.frame, at),
   aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource, shape => map.treesIn(shape), () => map.warmTrees(), (stroke, ask) => blowBook.name(stroke, ask, page.world?.meta.cell_m ?? 1)),
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),

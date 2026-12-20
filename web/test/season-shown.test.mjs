@@ -4,10 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { Season, between, carries, STOOD } = new Function('document', `${['data', 'gear-law', 'layout', 'scene-clock', 'between', 'canopy', 'season-mix', 'atmosphere', 'season'].map(plain).join('\n')}\nreturn { Season, between, carries, STOOD };`)({ hidden: false, addEventListener() {} });
+const { Season, between, carries, crownLoss, STOOD } = new Function('document', `${['data', 'gear-law', 'layout', 'scene-clock', 'between', 'canopy', 'season-mix', 'atmosphere', 'season'].map(plain).join('\n')}\nreturn { Season, between, carries, crownLoss, STOOD };`)({ hidden: false, addEventListener() {} });
 
 /** A world of one square whose dry ground holds `ice` m of frozen cover, its land published for the clock's frame `frame`. */
-const landOf = (ice, frame) => ({ frame, meltingPoint: 273, tiles: { map: { w: 1, h: 1 } }, dryCover: (i, t) => { i[0] = ice; t[0] = 260; } });
+const landOf = (ice, frame) => ({ frame, hasAnyDunes: () => false, meltingPoint: 273, tiles: { map: { w: 1, h: 1 } }, dryCover: (i, t) => { i[0] = ice; t[0] = 260; } });
 
 /** The frozen cover shown (season.ts `squareNow`): ½ mix(a, b, u) + ½ mix(b, c, u). */
 const shown = s => {
@@ -59,7 +59,7 @@ test('at the fast gear the month shown holds where it stood, and goes on from th
 });
 
 /** The kinds of one square: of each its label and the share of its leaves left (and drawn). */
-const shotOf = kinds => ({ w: 1, h: 1, K: kinds.length, label: Float32Array.from(kinds.map(k => k[0])), rgb: new Float32Array(3 * kinds.length), left: Float32Array.from(kinds.map(k => k[1])), drew: Float32Array.from(kinds.map(k => k[1])), stood: new Float32Array(4 * kinds.length) });
+const shotOf = kinds => ({ w: 1, h: 1, K: kinds.length, label: Float32Array.from(kinds.map(k => k[0])), rgb: new Float32Array(3 * kinds.length), left: Float32Array.from(kinds.map(k => k[1])), drew: Float32Array.from(kinds.map(k => k[1])), stood: new Float32Array(STOOD.n * kinds.length) });
 
 test('a version is carried to the month shown while no kind has more leaves than it drew, and turns where one has', () => {
   const drawn = shotOf([[3, 1], [7, 0.35]]);
@@ -111,4 +111,27 @@ test('the branch snow follows the blended depth, even where the next square has 
   s.temp.fill(276);
   assert.equal(weather(1).stock, 0, 'melted snow leaves no cap on the branches');
   between.hold(null);
+});
+
+test('local change channels follow the displayed blend and keep their signs', () => {
+  const s = new Season();
+  s.ice = new Float32Array(3); s.temp = new Float32Array([273, 273, 273]);
+  s.lossStart = new Float32Array([0]); s.lossEnd = new Float32Array([0.4]);
+  s.thawStart = new Float32Array([0.2]); s.thawEnd = new Float32Array([0.6]);
+  s.dryChangeStart = new Float32Array([-0.4]); s.dryChangeEnd = new Float32Array([0.4]);
+  s.air.litterStart = new Float32Array([0]); s.air.litterEnd = new Float32Array([0.8]);
+  const out = new Float32Array(20);
+  s.squareNow(out, 0, 0.5, null, null);
+  for (const [actual, expected] of Array.from(out.slice(16), (v, i) => [v, [0.2, 0.4, 0, 0.4][i]])) {
+    assert.ok(Math.abs(actual - expected) < 1e-6);
+  }
+});
+
+test('observed shedding survives replacement growth but absent or leafless stands add no litter', () => {
+  const grove = shotOf([[5, 1], [2, 1]]);
+  assert.equal(crownLoss(grove, 1)[0], 0);
+  grove.stood[STOOD.fell] = 0.25;
+  grove.stood[STOOD.n + STOOD.fell] = 0.125;
+  assert.equal(crownLoss(grove, 1)[0], 0.375);
+  assert.equal(crownLoss(null, 1)[0], 0);
 });

@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl smoke.wgsl flame.wgsl live_depth.wgsl live_view.wgsl live_ground.wgsl trees_read.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl smoke.wgsl flame.wgsl live_depth.wgsl live_view.wgsl live_ground.wgsl trees_read.wgsl visibility.wgsl
 // The fires burning this month over the live map, over its plants (web/src/fire.ts; drawn only over the squares they
 // burn and the smoke's reach): the glow of the burning ground, the flames along the front of each burning patch (the
 // outer edge of the square's burnt share, fire_burn.wgsl `under_share`) and of a burn of god mode as it grows (fire.wgsl
@@ -174,7 +174,7 @@ const SMOKE_LIT = 0.5; const SMOKE_LIT_M = 400.0;
 const SMOKE_TEXTURE_M = 900.0; const SMOKE_BILLOWS = 3.0; const SMOKE_GAPS = vec2f(0.5, 1.6);
 // Its texture is drawn out along the wind into streaks `SMOKE_STREAK` times as long as wide, and has a mottle `SMOKE_MOTTLE`
 // times finer than its billows, `SMOKE_MOTTLE_SHARE` as strong: smoke seen from above lies in soft streaks, not blobs.
-const SMOKE_COLUMN_MOST = 0.25; const SMOKE_WIND = vec2f(4.0, 1.0);
+const SMOKE_COLUMN_MOST = 0.25; const SMOKE_DRIFT_S = 18.0;
 const SMOKE_STREAK = 4.0; const SMOKE_MOTTLE = 4.0; const SMOKE_MOTTLE_SHARE = 0.25;
 
 // What a fire line gives at `at`, its flames `len` m long over a zone `depth` m deep, seen at `e` m a pixel at time
@@ -313,11 +313,18 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   light += vec4f(glow * GLOW_RGB, 0.0);
   // The smoke over it all, far: its column's depth, drawn thicker (`SMOKE_EARTH`); its texture moves with the wind.
   let col = smoke_at(at);
-  // (Its texture drifts with one wind for all the map: the squares' own winds, times a long time, would shear it at their edges.)
-  let drift = at - SMOKE_WIND * time;
-  let wind_dir = normalize(SMOKE_WIND);
-  let streaked = vec2f(dot(drift, wind_dir) / SMOKE_STREAK, dot(drift, vec2f(-wind_dir.y, wind_dir.x))) / SMOKE_TEXTURE_M;
-  let rough = 1.6 * ease(SMOKE_GAPS.x, SMOKE_GAPS.y, 0.55 + 0.6 * noise(streaked, 21).x + 0.35 * noise(SMOKE_BILLOWS * streaked, 22).x + SMOKE_MOTTLE_SHARE * noise(SMOKE_BILLOWS * SMOKE_MOTTLE * streaked, 23).x);
+  // Crossfade two short displacements. Long-lived smoke keeps moving downwind without
+  // accumulating shear between neighbouring squares or rotating the world around its origin.
+  let cycle = fract(time / SMOKE_DRIFT_S);
+  let times = vec2f(cycle, fract(cycle + 0.5)) - 0.5;
+  let offset = f.wind * SMOKE_DRIFT_S;
+  let scale = vec2f(SMOKE_STREAK, 1.0) * SMOKE_TEXTURE_M;
+  let first = (at - offset * times.x) / scale;
+  let second = (at - offset * times.y) / scale;
+  let blend = ease(0.0, 0.5, abs(times.x));
+  let billow = mix(noise(first, 21).x, noise(second, 21).x, blend);
+  let streaked = at / scale;
+  let rough = 1.6 * ease(SMOKE_GAPS.x, SMOKE_GAPS.y, 0.55 + 0.6 * billow + 0.35 * noise(SMOKE_BILLOWS * streaked, 22).x + SMOKE_MOTTLE_SHARE * noise(SMOKE_BILLOWS * SMOKE_MOTTLE * streaked, 23).x);
   // (A thick column does not make the smoke a step at its texture's edge: its depth is held soft under `SMOKE_COLUMN_MOST`, g/m², so the texture's billows set how much shows.)
   let depth = SMOKE_COLUMN_MOST * (1.0 - exp(-col.x / SMOKE_COLUMN_MOST));
   let smoke = 1.0 - exp(-EXTINCTION * depth * SMOKE_EARTH * max(rough, 0.0));
@@ -326,7 +333,8 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   // out as a pixel takes from `SMOKE_NEAR_E.y` down to `SMOKE_NEAR_E.x` m. The plume of the flames is drawn over it, and under them.
   let a = clamp(smoke, 0.0, SMOKE_EARTH_MOST) * ease(SMOKE_NEAR_E.x, SMOKE_NEAR_E.y, e);
   let under = vec4f(tone * a, a);
-  let smoke_over = plume + (1.0 - plume.a) * under;
+  let combined = plume + (1.0 - plume.a) * under;
+  let smoke_over = combined * (SMOKE_MAX / max(SMOKE_MAX, combined.a));
   // Light the flames give, dimmed by the smoke far over them, over the map and the smoke as far as it outshines them
   // (`FLAME_COVER` of its brightest channel: a flame hides what is behind it): the flames stand in front of the smoke
   // that rises from them.

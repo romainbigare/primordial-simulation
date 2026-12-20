@@ -9,7 +9,7 @@ import type { StormSpec } from './brush-storm';
 import { FRONT_AFTER_S, FRONT_START_RADII, RING_SHARE, type WaveSpec } from './god-wave';
 import { BOLT_STROKES } from './jolt';
 import { SHOWER_FADE_S } from './meteor';
-import { BOLT_ANGLE_STREAM, BOLT_S, LEAVES_RADII, LEAVES_Z, STORM_WIND_M_S, cellOf, stormEase } from './storm';
+import { BOLT_ANGLE_STREAM, BOLT_S, LEAVES_RADII, LEAVES_Z, cellOf, stormEase } from './storm';
 import { unit } from './seed';
 import { GUST_LEAD_S, type ToolEvent, type ToolEvents } from './tool-events';
 
@@ -54,7 +54,7 @@ function stormOf(cell: ToolEvent | null, bolts: ToolEvent[], nowS: number, sq: n
   if (!cell) return null;
   const s = cellOf(cell, nowS), [cx, cy] = [cell.at[0] * sq + s.drift[0], cell.at[1] * sq + s.drift[1]];
   return {
-    at: [cx, cy], radiusM: cell.size, grow: s.grow, rain: s.rain, decay: s.decay, gust: s.gust, wind: STORM_WIND_M_S, thin: s.thin, seed: cell.seed & 1023,
+    at: [cx, cy], radiusM: cell.size, grow: s.grow, rain: s.rain, decay: s.decay, gust: s.gust, wind: [cell.a, cell.b], thin: s.thin, seed: cell.seed & 1023,
     bolts: bolts.slice(-BOLTS_SHOWN).map(b => {
       const age = nowS - b.t0S, to: [number, number] = [b.at[0] * sq, b.at[1] * sq], angle = 2 * Math.PI * unit(b.seed, BOLT_ANGLE_STREAM), leave = LEAVES_RADII * b.size;
       const power = (KEEP * (1 - stormEase(0.15, BOLT_S, age)) + BOLT_STROKES.reduce((sum, [at, p]) => (age >= at ? sum + p * Math.exp(-(age - at) / STROKE_S) : sum), 0)) * Math.min(s.grow * 2, 1);

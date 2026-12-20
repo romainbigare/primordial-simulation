@@ -18,14 +18,16 @@ import type { Squares } from './plate-grid';
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
   last: Float32Array; crown: Float32Array; age: Float32Array; flame: Float32Array; length: Float32Array; ash: Float32Array;
+  gustEast: Float32Array; gustSouth: Float32Array;
   air: Float32Array; east: Float32Array; north: Float32Array; cured: Float32Array; wet: Float32Array;
 }
 /** The core's layers of fire, by the planes' names: of the square's last burn the share of its land burnt and the share
  * of the soft tissue standing there killed, the months since it last burnt (at most the layer's top: never), the share
  * burning this month, its flames' mean length (m), the ash on the ground and the gas the flames sent to the air this
- * month (kg/m²), the low wind east and north (m/s), the cured leaves standing (kg/m²), the share of the land saturated. */
+ * month (kg/m²), the low wind east and north and the surface wind east and south (m/s), the cured leaves standing (kg/m²), the share of the land saturated. */
 const LAYERS: Record<keyof FirePlanes, string> = {
   last: 'burnt_last', crown: 'crown_kill', age: 'burnt_age', flame: 'flame', length: 'flame_len', ash: 'ash',
+  gustEast: 'gust_east', gustSouth: 'gust_south',
   air: 'flame_air', east: 'wind_u', north: 'wind_v', cured: 'cured', wet: 'wet_share',
 };
 
@@ -138,7 +140,7 @@ export class Fire {
       // (A burn of god mode draws its own flames: the core's of its square, the same burn, are not drawn again.)
       const f = last ? Math.max(p.flame[i] - p.last[i], 0) : p.flame[i];
       put(4 * i, s, s * Math.min(p.age[i], never), f, f * p.length[i]);
-      put(4 * (n + i), p.ash[i], p.air[i], p.east[i], -p.north[i]);
+      put(4 * (n + i), p.ash[i], p.air[i], p.gustEast[i], p.gustSouth[i]);
       put(4 * (2 * n + i), p.cured[i], p.wet[i], s * p.crown[i], last ? 0 : s);
       for (let b = 0; b < BURNS; b++) data[4 * (3 * n + i) + b] = half(limits[b]);
     }
@@ -290,8 +292,8 @@ function smokeBox(p: FirePlanes, w: number, h: number, cellM: number): Box | nul
   for (let i = 0; i < w * h; i++) {
     if (!(p.flame[i] > 0 || p.air[i] > 0)) continue;
     // (A calm air lays the smoke east, as smoke.wgsl `smoke_column` does: the box follows it, so it cuts no edge.)
-    const x = i % w, y = (i / w) | 0, speed = Math.hypot(p.east[i], p.north[i]), calm = speed <= CALM_WIND;
-    const ex = calm ? reach : (p.east[i] / speed) * reach, ey = calm ? 0 : (-p.north[i] / speed) * reach;
+    const x = i % w, y = (i / w) | 0, speed = Math.hypot(p.gustEast[i], p.gustSouth[i]), calm = speed <= CALM_WIND;
+    const ex = calm ? reach : (p.gustEast[i] / speed) * reach, ey = calm ? 0 : (p.gustSouth[i] / speed) * reach;
     const sx = Math.abs(ey / reach) * SPREAD_BOX * side + BLEND_SQUARES, sy = Math.abs(ex / reach) * SPREAD_BOX * side + BLEND_SQUARES;
     const own: Box = [x + Math.min(ex, 0) - sx, y + Math.min(ey, 0) - sy, x + 1 + Math.max(ex, 0) + sx, y + 1 + Math.max(ey, 0) + sy];
     b = b ? [Math.min(b[0], own[0]), Math.min(b[1], own[1]), Math.max(b[2], own[2]), Math.max(b[3], own[3])] : own;

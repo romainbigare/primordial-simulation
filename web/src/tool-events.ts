@@ -6,7 +6,7 @@ import { seedOf } from './seed';
 import type { Point } from './stroke';
 
 /** What an event is: a body falling (`rock`), a landing's blast (`impact`), a lightning bolt (`bolt`), a storm's cell
- * (`cell`), a wave front or ring (`front`), the heat a brush holds (`heat`), a boot coming down, pressing and lifting
+ * (`cell`, with the wind east and south in m/s in a and b), a wave front or ring (`front`), the heat a brush holds (`heat`), a boot coming down, pressing and lifting
  * (`boot`), the wind of a flick along its strip (`gust`), the soil a blow throws up and rains down (`clods`). */
 export type ToolEventKind = 'impact' | 'bolt' | 'front' | 'cell' | 'heat' | 'rock' | 'boot' | 'gust' | 'clods';
 

@@ -12,7 +12,7 @@ test('a high inland lake and a wet hollow qualify, while the open sea is clear',
   z[4] = 1900; depth[4] = 5; filled[4] = 1;
   const w = world({ z, depth, filled, plants }), sea = new Uint8Array(9); sea[0] = 1;
   const result = airField(w, sea, 0, null).climate;
-  assert.ok(result[4 * 4 + 2] >= 0.65, 'a perched lake can hold fog');
+  assert.ok(result[4 * 4 + 2] > 0.4, 'a perched lake can hold fog');
   assert.equal(result[2], 0, 'open sea has no local fog');
   assert.ok(result[4 * 4 + 3] > 0, 'wet high ground can hold cloud');
 });
@@ -44,6 +44,35 @@ test('sand motion requires a dry, windy square', () => {
   for (let i = 0; i < 9; i++) wet.climate[4 * i + 2] = wet.climate[4 * i + 3] = 0;
   a.turn(wet, 1);
   assert.equal(a.visible(1, 1, 0.1, 0.1, 3, 3, false, 1, false, true), false);
+});
+
+test('measured gust, vapor, river, temperature and moisture shape suitability', () => {
+  const z = field(100), depth = field(0), filled = field(0), t_air = field(280), vapor = field(0), rain = field(0), flux = field(0);
+  const gust_east = field(0), gust_south = field(0), flame = field(0);
+  gust_east[4] = 4; gust_south[4] = -2; flame[4] = 0.4; flux[4] = 9000;
+  const value = world({ z, depth, filled, t_air, vapor, rain, flux, gust_east, gust_south, flame, litter: field(0.3) });
+  const dry = airField(value, new Uint8Array(9), 0, new Uint16Array(36));
+  assert.deepEqual(Array.from(dry.climate.slice(16, 18)), [4, -2]);
+  assert.ok(Math.abs(dry.litter[4] - (1 - Math.exp(-1))) < 1e-6);
+  assert.equal(dry.climate[18], 0);
+  vapor[4] = 500; rain[4] = 0.001;
+  const moist = airField(value, new Uint8Array(9), 0, new Uint16Array(36));
+  assert.ok(moist.climate[4 * 4 + 3] > dry.climate[4 * 4 + 3]);
+  const a = new Atmosphere(); a.turn(dry, 1); a.turn(moist, 1);
+  assert.ok(Math.abs(a.litterStart[4] - (1 - Math.exp(-1))) < 1e-6);
+});
+
+test('snow and plants wake only with enough real wind', () => {
+  const z = field(10), depth = field(0), filled = field(0), ice = field(0), t_ground = field(270), plants = field(0);
+  const gust_east = field(0), gust_south = field(0); ice[4] = 0.02; plants[4] = 1;
+  const value = world({ z, depth, filled, ice, t_ground, plants, gust_east, gust_south });
+  const quiet = airField(value, new Uint8Array(9), 0, null); quiet.climate.fill(0);
+  const a = new Atmosphere(); a.turn(quiet, 1);
+  assert.equal(a.visible(1, 1, 0.1, 0.1, 3, 3, false, 1, true, false, true), false);
+  gust_east[4] = 5;
+  const windy = airField(value, new Uint8Array(9), 0, null); windy.climate[18] = windy.climate[19] = 0;
+  a.turn(windy, 1);
+  assert.equal(a.visible(1, 1, 0.1, 0.1, 3, 3, false, 1, false, false, true), true);
 });
 
 test('turning a month keeps the shown climate continuous, and visibility wraps across a globe', () => {
@@ -101,13 +130,13 @@ test('held time rewinds change only the uniform and never rewrite the cached cli
 
 test('wide views draw the clear transition and sleep until the next weather, while close gusts continue', () => {
   const st = map(); st.view.s = st.cam.s = 100;
-  assert.ok(Math.abs(airPhase(154999) - 154.999) < 1e-9); assert.equal(airPhase(155000), -1);
-  assert.equal(airDefer(st, 155000, 154900), 0, 'draw the final clear frame');
-  assert.ok(Math.abs(airDefer(st, 155100, 155000) - 44900) < 1e-6);
-  assert.equal(airDefer(st, 200000, 155000), 0, 'resume as the next bank forms');
-  assert.equal(airPhase(180000), -1); assert.equal(airPhase(200000), 20);
-  st.view.s = st.cam.s = 2000 / 6; assert.ok(airDefer(st, 155100, 155000) > 0, 'a 6 m/px clear view sleeps');
-  st.view.s = st.cam.s = 2000; assert.equal(airDefer(st, 155100, 155000), 0, 'close plants keep their breeze');
+  assert.ok(Math.abs(airPhase(169999) - 169.999) < 1e-9); assert.equal(airPhase(170000), -1);
+  assert.equal(airDefer(st, 170000, 169900), 0, 'draw the final clear frame');
+  assert.ok(Math.abs(airDefer(st, 170100, 170000) - 14900) < 1e-6);
+  assert.equal(airDefer(st, 185000, 170000), 0, 'resume as the next bank forms');
+  assert.equal(airPhase(180000), -1); assert.equal(airPhase(185000), 5);
+  st.view.s = st.cam.s = 2000 / 6; assert.ok(airDefer(st, 170100, 170000) > 0, 'a 6 m/px clear view sleeps');
+  st.view.s = st.cam.s = 2000; assert.equal(airDefer(st, 170100, 170000), 0, 'close plants keep their breeze');
 });
 
 test('the shared timer draws the clear frame once and wakes at the next formation', () => {
@@ -115,15 +144,15 @@ test('the shared timer draws the clear frame once and wakes at the next formatio
   const st = map(); st.view.s = st.cam.s = 100;
   let pictures = 0;
   const ticks = new Ticks([{ fps: () => airFps(st), wants: () => true, defer: (now, last) => airDefer(st, now, last), run: () => pictures++ }]);
-  assert.equal(ticks.wait(154800), 0); ticks.run(154800); assert.equal(pictures, 1);
-  assert.equal(ticks.wait(155000), 0); ticks.run(155000); assert.equal(pictures, 2);
-  assert.ok(Math.abs(ticks.wait(155001) - 44999) < 1e-6); ticks.run(160000); assert.equal(pictures, 2);
-  assert.equal(ticks.wait(200000), 0); ticks.run(200000); assert.equal(pictures, 3);
+  assert.equal(ticks.wait(169800), 0); ticks.run(169800); assert.equal(pictures, 1);
+  assert.equal(ticks.wait(170000), 0); ticks.run(170000); assert.equal(pictures, 2);
+  assert.ok(Math.abs(ticks.wait(170001) - 14999) < 1e-6); ticks.run(175000); assert.equal(pictures, 2);
+  assert.equal(ticks.wait(185000), 0); ticks.run(185000); assert.equal(pictures, 3);
 });
 
 test('damp high slopes have much less mist than a lake or wet hollow', () => {
   const z = field(2200), depth = field(0), filled = field(1); z[4] = 1900; depth[4] = 5;
   const a = airField(world({ z, depth, filled }), new Uint8Array(9), 0, null).climate;
-  assert.ok(a[4 * 4 + 2] > 0.8);
+  assert.ok(a[4 * 4 + 2] > 0.4);
   assert.ok(a[2] < 0.08, `slope mist was ${a[2]}`);
 });

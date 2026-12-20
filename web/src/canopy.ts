@@ -60,8 +60,8 @@ export interface Kinds { w: number; h: number; planes: Planes; cols: number; tab
 /** What the season (season.ts) reads of each kind that stands as plants, `STOOD.n` numbers a kind of a square (kind `k` of square `i` from
  * `STOOD.n` (i `kinds` + k)): its plants' height, m, their mean by count (the snow buries them by it); the share of the ground its crowns cover as
  * closed and in leaf as its marks draw them (the far field's crowns are its kinds' by it); how much snow its crowns hold, as closed and in leaf
- * as they are (0..1); and the share of its leaves left this month. 0 for a kind that stands as no plants. */
-export const STOOD = { height: 0, crowns: 1, hold: 2, left: 3, n: 4 } as const;
+ * as they are (0..1); the share of its leaves left this month and the closed share losing leaves to cold or season. 0 for a kind that stands as no plants. */
+export const STOOD = { height: 0, crowns: 1, hold: 2, left: 3, fell: 4, n: 5 } as const;
 
 /** A plate holds the larger leaf cover of the two ends of the blend. The compose can reveal
  * those leaves gradually both ways, without drawing a full crown for the first buds. */
@@ -269,7 +269,9 @@ function kindOf(s: Sheet, i: number, k: number, r: Float32Array, g: Gather): voi
       held += covers;
       s.stood[stood + STOOD.crowns] += closes * drawn;
       g.paint[l].add(k, order, c, covers, closes * drawn, (chances[q] / (a * a)) * o.width * o.width * shadowWidths(o.width, s.run) * pl[K.crown] * drawn, [pl[K.height], mean, stand[2]], detail);
-      g.shed += leavesFalling(closes, r[K.fell]);
+      const fallen = leavesFalling(closes, r[K.fell]);
+      g.shed += fallen;
+      if (l === STANDS) s.stood[stood + STOOD.fell] += fallen;
       if (l === STANDS && pl[K.height] >= treeFrom(r[K.walls]) && (shape.form === CONE || shape.form === TIERED)) {
         g.needle += closes * shape.sure * (1 - softShare(grownWalls(r[K.walls]))) * site;
       }

@@ -65,5 +65,5 @@ fn season_at(rgb: vec3f, spots: Spots) -> Mapped {
   let p = spots.dry;
   if (!styled() || p.depth > 0.0 || spots.pool >= 0.5 || spots.share >= 0.5) { return Mapped(vec4f(rgb, 0.0), vec4f(0.0)); }
   let light = snow_light_at(p) * dry_shade(p.slope, spots.horizon, spots.knob, spots.tone, spots.fold, spots.rill) * alpine_ridge_shade(spots);
-  return Mapped(vec4f(rgb, p.far), snow_texel(p.snow_line, alpine_snow_light(p, light)));
+  return Mapped(vec4f(rgb, p.far), snow_texel(p.snow_line, light));
 }

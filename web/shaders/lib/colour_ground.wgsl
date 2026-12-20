@@ -180,10 +180,11 @@ fn ground_of(p: Spot, running: bool) -> Ground {
     let grain_seen = dot(floor, LUMA) / max(dot(g.rgb, LUMA), 1e-6);
     g.rgb = beach_wrack(burnt.rgb * mix(1.0, grain_seen, SCAR_GRAIN * burnt.a), p, drift.y * (1.0 - plants));
     g.warm *= 1.0 - burnt.a;
-    // Bed the waves' swash wets takes the one wet look of rock (stone.wgsl `wet_stone`) as far as it is soaked.
+    // Exposed bed takes the same moisture and swash response as its loose stones.
     if (p.rock > 0.0) {
       bed = rock_face(p.bed, p.z + p.rock_h, p.at, steep, p.e, alpine_of(p) * ease(0.1, 0.6, steep)) * stones_seen;
-      if (p.swash.x > 0.0) { bed = mix(bed, wet_stone(bed, p.shade, 1.0, 0.0), p.swash.x); }
+      let rock_wet = max(p.swash.x, p.wet);
+      if (rock_wet > 0.0) { bed = wet_stone(bed, p.shade, rock_wet, 0.0); }
     }
   }
   g.rgb = mix(g.rgb, bed, p.rock);
@@ -315,14 +316,6 @@ fn lit_at(p: Spot) -> f32 { return lit_on(p, 0.0, (1.0 - p.cover.a) * ease(BARE_
 fn snow_light_at(p: Spot) -> f32 { return lit_on(p, 1.0, ease(BARE_STEEP.x, BARE_STEEP.y, p.slope)); }
 // The Earth light trades some of the steep-side gain for more separation on hills and room for the walls' fill light.
 const EARTH_HILL_RELIEF = 1.25; const EARTH_WALL_RELIEF = 0.2;
-// High steep snow rolls smoothly toward white before the display clips it.
-const ALPINE_SNOW_KNEE = 0.65; const ALPINE_SNOW_RANGE = 0.25;
-fn alpine_snow_light(p: Spot, lit: f32) -> f32 {
-  let high = alpine_of(p) * ease(0.1, 0.5, p.slope) * select(0.0, 1.0, styled());
-  if (high <= 0.0 || lit <= ALPINE_SNOW_KNEE) { return lit; }
-  let soft = ALPINE_SNOW_KNEE + ALPINE_SNOW_RANGE * (1.0 - exp(-(lit - ALPINE_SNOW_KNEE) / ALPINE_SNOW_RANGE));
-  return mix(lit, soft, high);
-}
 fn lit_on(p: Spot, snow: f32, bare: f32) -> f32 {
   let departure = snow_lit(p.shade, snow) - 1.0;
   if (styled()) {

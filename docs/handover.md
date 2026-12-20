@@ -962,22 +962,40 @@ leaves there. What only a drawing shows (a crown's bare branches, leaves that co
 changes with the version. **Open:** far away the snow can end along a straight line: a bilinear blend of the squares' shares reaches zero along the
 next row of the squares' centres (`state_on` in `land_state.wgsl` does the same on the live map). The snow line
 should follow the fine heights inside a square (the square's temperature plus the lapse with the fine height, from the
-one ground temperature). **Open:** the compose's snow shows no rocks
-through it, no caps on things and no trail as a groove, and has no texture of its own (`carpets.jpg` layer 7 is drawn by
-nothing); the light of its snow is the ground's alone, so the cover's shadows do not darken it. **Open:** the crowns' share is the union of every
+one ground temperature). **Open:** the compose still lacks individual caps on rocks and grooves in snow along trails.
+Its snow light follows the ground, so the shadows of the plants do not darken it. **Open:** the crowns' share is the union of every
 plant's cover (a plant's wood and a crown's shadow count in it), and a square's kinds act on all of it alike, so a mixed square shows the mean change of
 its kinds, not each plant's own. What the compose costs on a phone (6 filtered reads a pixel, drawn `SEASON_FPS` times a second while the month
 moves) is in `docs/costs.md`. The signs and the lines fade in and out where the herds change, which is a change of the world. `Between` is the one timer for
 every timed layer: none asks for a redraw of its own. **Planned:** event markers in plain words ("Year 3,410: first metal tools
 (≈ bronze)").
 
-**Mist on the Earth view.** Inland water, damp hollows and shelter determine where mist gathers
-(`web/src/atmosphere.ts`). The renderer blends these strengths and the local wind with the month.
-The prevailing breeze carries each bank across the map. Local wind shifts it by a bounded amount,
-and the pattern changes between episodes while the air is clear. The tile drawn by `fall_noise.wgsl`
-keeps leaf and ground noise in red. Green, blue and alpha hold the broad banks, billows and fine wisps.
-The compose reads them together, fades out the smaller shapes as the view widens and lets nearby crowns
-show through the veil. This changes only the picture. Reduced motion and data layers skip moving air.
+**Moving air on the Earth view.** The ground wind runs east and south in m/s. It drives the cloud
+shadows, fog, crown highlights, low cover, loose snow, sand, smoke and the drift of waves on open water.
+River waves follow the current. A storm records the surface wind at the brush when it starts, so its
+lightning, cloud and mist continue on the same course after the next month arrives. The low wind that
+shapes a burn stays with the fire record.
+
+Inland water, river flow, soil moisture, local shelter, air temperature, vapour column, smoothed rainfall
+and wind determine where mist and cloud can show (`web/src/atmosphere.ts`). These give a visual estimate
+of suitable conditions. The renderer blends the fields with the month. Fog thins over active fire and
+exposed ground. A bank forms over 24 seconds and breaks into strands over 67. The cloud and bank
+have independent local offsets. The 180 second cycle is clear for at least 15 seconds while the pattern
+changes. The renderer can sleep for this interval when there is no other motion in view. A fine height
+comparison shapes the bank in valleys. The noise tile holds leaf and ground noise in red, the broad bank,
+billows and wisps in green, blue and alpha. A bank moves on fixed world axes, so changing wind cannot
+rotate the pattern around the map origin. Reduced motion and data views omit this animation.
+`visibility.wgsl` reserves at least a fifth of the ground contrast through cloud shadow, fog, smoke and
+the tool storm together, apart from the emitted light of a fire or lightning.
+
+**Seasonal ground.** The fifth layer of the season texture has one RGBA16F texel per map square plus
+the gutter. It carries the surface share of stands shedding leaves to cold and season, retreat of frozen cover, signed
+change in dryness and the surface share of litter. All four blend with the month. Where crowns lose
+leaves, close views show leaves in the breeze and the existing litter carpet on the exposed ground,
+limited by the measured stock of remains. Wet soil beside retreating snow darkens. Green cover shifts
+towards straw where drying is measured. Snow has a granular crust at close range and the texture
+beneath influences the light on thin cover. Rock wetness and the abundance of blooms change when the
+ground plate refreshes. All of this reads the world without altering it.
 
 ### 10.7 Planned layers
 

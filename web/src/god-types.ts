@@ -167,6 +167,7 @@ export interface GodClass { label: string; icon: IconName; categories: GodCatego
 export interface GodPage {
   holdBox: HTMLElement; panel: HTMLElement;
   redraw(): void; toolOn(on: boolean): void; held(on: boolean): void; close(): void; squareM(): number; burnt(squares: number[], strike: [number, number], lit: [number, number][], hot?: number): void;
+  wind(at: [number, number]): [number, number];
   aim(): [number, number] | null;
   /** Prepare the selected tool and record how long the world takes to locate a wave. */
   waveReply(stroke: number, ms: number, status: 'launched' | 'unreachable' | 'cancelled'): void;

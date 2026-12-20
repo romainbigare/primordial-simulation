@@ -75,8 +75,8 @@ const CROWN_DEPTH_M = 0.03;
 const branchStock = (depth: number): number => Math.tanh(depth / CROWN_DEPTH_M);
 /** The share of a plant `height` m tall that shows over snow `depth` m deep (draw.wgsl `above_snow`). */
 const aboveSnow = (depth: number, height: number): number => 1 - ease(BURIED_FROM * height, height, depth);
-/** The texels of the season now (plates.wgsl `season_tex`): a square and one all round it, in four layers of four numbers. */
-const NOW_LAYERS = 4;
+/** The texels of the season now (plates.wgsl `season_tex`): a square and one all round it, in five layers of four numbers. */
+const NOW_LAYERS = 5;
 
 /** The season now of a version's plates on the card, and what it was written for: the turn of the month, the month's blend `u`, whether the map is a globe and the kinds it was laid from. */
 interface Table { texture: Texture; turn: number; u: number; globe: boolean; shot: KindsShot | null }
@@ -93,6 +93,16 @@ function carries(drawn: KindsShot, now: KindsShot): boolean {
   return true;
 }
 
+/** The share of ground under stands losing leaves during the reported month. */
+function crownLoss(end: KindsShot | null, n: number) {
+  const loss = new Float32Array(n);
+  if (end) for (let i = 0; i < n; i++) {
+    for (let t = 0; t < end.K; t++) loss[i] += end.stood[STOOD.n * (i * end.K + t) + STOOD.fell];
+    loss[i] = Math.min(loss[i], 1);
+  }
+  return loss;
+}
+
 export class Season {
   /** The climate currently shown, interpolated along with the season. */
   private air = new Atmosphere();
@@ -101,6 +111,13 @@ export class Season {
   /** The month shown's kinds: the end's (the latest month's) and, column for column with them, the start's colours and leaves left, four numbers a kind (null: no cover). */
   private end: KindsShot | null = null;
   private start = new Float32Array(0);
+  /** Standing crown share losing leaves to cold or season, from the cover record. */
+  private lossStart = new Float32Array(0);
+  private lossEnd = new Float32Array(0);
+  private thawStart = new Float32Array(0);
+  private thawEnd = new Float32Array(0);
+  private dryChangeStart = new Float32Array(0);
+  private dryChangeEnd = new Float32Array(0);
   /** The cells' dry ground's frozen cover, m of ice, and temperature, K, of the three months the snow blends, three numbers a square; and the melting point, K. */
   private ice = new Float32Array(0);
   private temp = new Float32Array(0);
@@ -177,6 +194,23 @@ export class Season {
       const to = ends(end, at), from = old < 0 ? to : ends(was!, i * was!.K + old);
       for (let c = 0; c < 4; c++) start[4 * at + c] = old < 0 ? to[c] : this.start[4 * (i * was!.K + old) + c] + (c === 3 ? leavesAt(u) : u) * (from[c] - this.start[4 * (i * was!.K + old) + c]);
     }
+    // Read the month's measured shedding even if new foliage replaces it or a
+    // snapshot was just opened. A change of slot, fire or pruning is not leaf fall.
+    const loss = crownLoss(end, n);
+    if (this.lossEnd.length !== n) this.lossStart = loss.slice();
+    else for (let i = 0; i < n; i++) this.lossStart[i] += u * (this.lossEnd[i] - this.lossStart[i]);
+    this.lossEnd = loss;
+    const thaw = new Float32Array(n), dryChange = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      thaw[i] = first ? 0 : Math.max(0, 0.5 * (snowOf(this.ice[3 * i], this.temp[3 * i], this.melt) - snowOf(this.ice[3 * i + 2], this.temp[3 * i + 2], this.melt)));
+      dryChange[i] = first ? 0 : this.air.dryEnd[i] - this.air.dryStart[i];
+    }
+    if (this.thawEnd.length !== n) { this.thawStart = thaw.slice(); this.dryChangeStart = dryChange.slice(); }
+    else for (let i = 0; i < n; i++) {
+      this.thawStart[i] += u * (this.thawEnd[i] - this.thawStart[i]);
+      this.dryChangeStart[i] += u * (this.dryChangeEnd[i] - this.dryChangeStart[i]);
+    }
+    this.thawEnd = thaw; this.dryChangeEnd = dryChange;
     this.end = end;
     this.start = start;
     this.turns++;
@@ -195,7 +229,7 @@ export class Season {
   /** The season now of the version of generation `gen` (its kinds `shot`: null where it holds none), on the card: written where the month turned since it was, and while the month moves for the blend
    * the frame took (`update`: at most `SEASON_FPS` times a second, the last write of a blend never skipped). Layer 0 of each square: the share of the ground the snow covers, how much of the crowns it buries,
    * the share of the leaves the version drew that its kinds keep, how much snow they hold; layer 1: what a texel's distance off the bark line is multiplied by to read its leaf part, then the colour the leaves have taken on since the version;
-   * layer 2: what a texel's luminance is multiplied by to read its light, then the colour they have now (all in the plates' colour space, season-mix.ts); layer 3: wind east and south, m/s, and fog and cloud suitability. A square's
+   * layer 2: what a texel's luminance is multiplied by to read its light, branch snow, crown weight, and dryness; layer 3: wind east and south, m/s, and fog and cloud suitability; layer 4: measured crown leaf loss, snow retreat, signed drying and the cover of surface litter. A square's
    * kinds weigh by the share of the ground their crowns cover. */
   private nowTexture(gpu: Gpu, gen: number, shot: KindsShot | null, globe: boolean): Texture {
     const { w, h } = this.squares, held = this.tables.get(gen);
@@ -209,7 +243,7 @@ export class Season {
     return table.texture;
   }
 
-  /** The numbers of the season now (`nowTexture`) at month blend `u` for the kinds `shot`, a texel a square with one all round it, as 16-bit floats of the four layers. */
+  /** The numbers of the season now (`nowTexture`) at month blend `u` for the kinds `shot`, a texel a square with one all round it, as 16-bit floats of the five layers. */
   private squaresNow(shot: KindsShot | null, u: number, globe: boolean): Uint16Array[] {
     const { w, h } = this.squares, side = w + 2, layers = Array.from({ length: NOW_LAYERS }, () => new Uint16Array(4 * side * (h + 2)));
     const end = this.end, same = shot !== null && end !== null && end.w === shot.w && end.h === shot.h, sq = new Float32Array(4 * NOW_LAYERS);
@@ -237,6 +271,10 @@ export class Season {
     out[9] = branchStock(depth);
     if (this.air.dryEnd.length > i) out[11] = mix(this.air.dryStart[i], this.air.dryEnd[i]);
     if (this.air.end.length >= 4 * (i + 1)) for (let c = 0; c < 4; c++) out[12 + c] = mix(this.air.start[4 * i + c], this.air.end[4 * i + c]);
+    if (this.lossEnd.length > i) out[16] = mix(this.lossStart[i], this.lossEnd[i]);
+    if (this.thawEnd.length > i) out[17] = mix(this.thawStart[i], this.thawEnd[i]);
+    if (this.dryChangeEnd.length > i) out[18] = mix(this.dryChangeStart[i], this.dryChangeEnd[i]);
+    if (this.air.litterEnd.length > i) out[19] = mix(this.air.litterStart[i], this.air.litterEnd[i]);
     if (!shot) return;
     let weight = 0, buried = 0, keep = 0, hold = 0;
     const drawn: Rgb = [0, 0, 0], now: Rgb = [0, 0, 0];
@@ -269,12 +307,12 @@ export class Season {
   reset(gpu: Gpu | null): void {
     if (gpu) for (const t of [...[...this.tables.values()].map(x => x.texture), this.blank]) if (t) gpu.drop(t);
     this.tables.clear(); this.blank = null;
-    this.turnedFor = -1; this.held = null; this.end = null; this.air = new Atmosphere(); this.airSeed = 0; this.hasDunes = false;
+    this.turnedFor = -1; this.held = null; this.end = null; this.lossStart = new Float32Array(0); this.lossEnd = new Float32Array(0); this.thawStart = new Float32Array(0); this.thawEnd = new Float32Array(0); this.dryChangeStart = new Float32Array(0); this.dryChangeEnd = new Float32Array(0); this.air = new Atmosphere(); this.airSeed = 0; this.hasDunes = false;
   }
 
   /** Whether a visible square can show the Earth atmosphere. */
-  airVisible(x: number, y: number, w: number, h: number, globe: boolean, plants: boolean, sand = false): boolean {
-    return this.air.visible(x, y, w, h, this.squares.w, this.squares.h, globe, this.stamped, plants, sand);
+  airVisible(x: number, y: number, w: number, h: number, globe: boolean, plants: boolean, sand = false, spindrift = false): boolean {
+    return this.air.visible(x, y, w, h, this.squares.w, this.squares.h, globe, this.stamped, plants, sand, spindrift);
   }
 }
 

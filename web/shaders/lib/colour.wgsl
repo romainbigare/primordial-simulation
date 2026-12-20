@@ -92,7 +92,7 @@ fn under_liquid(p: Spot, g: Ground, lit: f32) -> Shaded {
   let rgb = ice_on(water, ice, p.depth, p.at, p.e);
   if (moves > 0.0) {
     let wind = wind_at(p.at);
-    let drift = wind_way(wind) * mix(0.4, 1.7, saturate(length(wind) / WIND_M_S));
+    let drift = wind_drift(wind);
     motion_out = motion_of(moves * (1.0 - ice) * (1.0 - standing), drift, surface.x, surface.y, 1.0);
   }
   var kind = select(LAKE, select(SHALLOW, DEEP, p.depth > DEEP_SEA_M), p.sea >= 0.5);

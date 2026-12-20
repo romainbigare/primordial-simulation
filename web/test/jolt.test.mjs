@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const mods = new Function('navigator', `${['seed', 'tool-events', 'god-wave', 'jolt', 'airborne', 'meteor', 'storm'].map(plain).join('\n')}\nreturn { toolEvents, joltOf, Shower, Storm, strokeSeed, blastOf };`)({});
-const { toolEvents, joltOf, Shower, Storm, strokeSeed, blastOf } = mods;
+const mods = new Function('navigator', `${['seed', 'tool-events', 'god-wave', 'jolt', 'airborne', 'meteor', 'storm'].map(plain).join('\n')}\nreturn { toolEvents, joltOf, Shower, Storm, cellOf, strokeSeed, blastOf };`)({});
+const { toolEvents, joltOf, Shower, Storm, cellOf, strokeSeed, blastOf } = mods;
 
 /** A landing of a crater of `craterM` m with the number `seed`, as the shower writes it. */
 const impact = (t0S, craterM, seed, wet = false) => ({ kind: 'impact', stroke: 1, at: [1, 1], t0S, lifeS: 14, size: craterM, seed, a: wet ? 1 : 0, b: blastOf(craterM) * (wet ? 0.5 : 1), endS: Infinity });
@@ -45,7 +45,7 @@ test('a front shakes once it came ashore; a bolt to the ground flashes in stroke
 
 /** The events a shower and a storm of stroke 1 write over 12 s held at (5, 5), seen each tenth of a second. */
 function played() {
-  const events = toolEvents(s => s), seed = strokeSeed(1), hooks = { where: () => [5, 5], radiusM: () => 1000, squareM: () => 2000, view: () => null, probe: () => {}, impact: () => {}, waves: () => {} };
+  const events = toolEvents(s => s), seed = strokeSeed(1), hooks = { wind: () => [-2, 4], where: () => [5, 5], radiusM: () => 1000, squareM: () => 2000, view: () => null, probe: () => {}, impact: () => {}, waves: () => {} };
   const shower = new Shower(hooks, events), storm = new Storm(hooks, events);
   shower.begin(1, seed, 0); storm.begin(1, seed, 0);
   const seen = [];
@@ -56,4 +56,19 @@ function played() {
 test('the same stroke gives the same events twice, another stroke another', () => {
   assert.equal(played(), played());
   assert.ok(played().includes('"rock"') && played().includes('"bolt"') && played().includes('"cell"'));
+});
+
+test('a storm drifts with the surface wind recorded at its origin', () => {
+  const events = toolEvents(s => s);
+  let wind = [-3, 2];
+  const storm = new Storm({ wind: () => wind, where: () => [2, 4], radiusM: () => 500, squareM: () => 2000, view: () => null }, events);
+  storm.begin(1, strokeSeed(1), 0);
+  storm.tick(0);
+  wind = [4, 1];
+  storm.tick(1);
+  let cell;
+  events.each(1, e => { if (e.kind === 'cell') cell = { ...e, endS: 1 }; });
+  assert.deepEqual([cell.a, cell.b], [-3, 2]);
+  const [x, y] = cellOf(cell, 3).drift;
+  assert.ok(x < 0 && y > 0 && Math.abs(x / y + 1.5) < 1e-6);
 });

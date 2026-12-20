@@ -15,7 +15,7 @@ export function airLive(st: MapState): boolean {
   if (document.hidden || st.reducedMotion || between.isHeld() || !st.land || st.look.mode !== 'earth' || st.beat.pace.stopped(performance.now())) return false;
   const v = viewOf(st), mpp = airMpp(st);
   const x = st.globe ? -st.cam.ox / st.cam.s : v.x, w = st.globe ? st.cv.clientWidth / st.cam.s : v.w;
-  return mpp <= AIR_FAR_M_PX && st.season.airVisible(x, v.y, w, v.h, st.globe !== null, mpp < AIR_PLANTS_M_PX, mpp < AIR_PLANTS_M_PX && st.land.hasDunesIn(x, v.y, w, v.h, st.globe !== null));
+  return mpp <= AIR_FAR_M_PX && st.season.airVisible(x, v.y, w, v.h, st.globe !== null, mpp < AIR_PLANTS_M_PX, mpp < AIR_PLANTS_M_PX && st.land.hasDunesIn(x, v.y, w, v.h, st.globe !== null), mpp < AIR_PLANTS_M_PX);
 }
 /** Past this scale the moving banks are smaller than the view can usefully resolve. */
 const AIR_FAR_M_PX = 120;

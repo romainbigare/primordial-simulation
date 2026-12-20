@@ -159,3 +159,17 @@ fn run_up(w: vec2f, slope: f32) -> f32 {
   let hl = sqrt(w.x * w.y);
   return 1.1 * (0.35 * slope * hl + 0.5 * hl * sqrt(0.563 * slope * slope + 0.004));
 }
+
+// The way the wind blows over the water (a unit vector, east and south); under `WIND_CALM_M_S` it has no way of its own
+// and the waves keep `WIND_WAY` (water.wgsl).
+const WIND_CALM_M_S = 0.3;
+fn wind_way(wind: vec2f) -> vec2f {
+  let speed = length(wind);
+  return select(WIND_WAY, wind / max(speed, 1e-6), speed > WIND_CALM_M_S);
+}
+
+// The drift of surface ripples is slower than the air above them. Both the cache and
+// the live weather pass use this relation so a clearing bank cannot change wave speed.
+fn wind_drift(wind: vec2f) -> vec2f {
+  return wind_way(wind) * mix(0.4, 1.7, saturate(length(wind) / WIND_M_S));
+}

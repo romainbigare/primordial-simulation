@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl noise3.wgsl ground_window.wgsl storm_cloud.wgsl
+// uses: draw.wgsl water.wgsl noise3.wgsl ground_window.wgsl storm_cloud.wgsl visibility.wgsl
 // The Flood tool's storm over the map (web/src/brush-storm.ts, storm.ts), drawn on a canvas of its own while the brush is
 // held and while the storm drifts away, as a camera in the air sees it (the map's angled view: a point `z` m up is drawn
 // `MAP_VIEW.y` z up the screen). All of it is made here from noise, fixed to the world (places in m), so nothing slides as
@@ -43,7 +43,7 @@ struct Storm {
 const NOISE_K = 2111;
 // No pixel is covered more than this: the ground shows through; a view inside the rain (no taller than `NEAR_VIEW_RADII`
 // of the cell's radius) is covered no more than the second.
-const COVER_MOST = 0.9; const NEAR_MOST = 0.42; const NEAR_VIEW_RADII = 0.45;
+const COVER_MOST = STORM_MAX; const NEAR_MOST = 0.26; const NEAR_VIEW_RADII = 0.45;
 // The light of the sun and of the sky on a cloud lit flat, linear.
 const SUN_RGB = vec3f(1.0, 0.95, 0.88); const SKY_RGB = vec3f(0.5, 0.58, 0.72);
 // The light of a bolt: its channel's core and its glow, linear.
@@ -239,9 +239,12 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   let wet = 0.2 * smoothstep(0.0, 0.5, rain);
   cover = over(vec4f(0.0, 0.0, 0.0, min(shade + wet, 0.78)), cover);
 
-  // The mist low over the ground about the rain: grey, in billows.
-  let mist_n = 0.5 + 0.5 * noise(rel / (0.12 * c.rr) + vec2f(0.2 * time, 0.0), NOISE_K + 140).x;
-  let mist = clamp(rain * 1.3, 0.0, 1.0) * mist_n * 0.34 * mix(0.08, 1.0, near);
+  // Rain mist moves downwind and pools along the flooded margin inside the ground window.
+  let at = storm.frame.xy + pix_local;
+  let here = fine_at(at, storm.fine);
+  let wet_here = here.share * ease(0.01, 0.10, fine_ground(here).y);
+  let mist_n = 0.5 + 0.5 * noise((rel - storm.wind.xy * time) / (0.12 * c.rr), NOISE_K + 140).x;
+  let mist = clamp(rain * 1.3, 0.0, 1.0) * mist_n * (0.23 + 0.18 * wet_here) * mix(0.3, 1.0, near);
   let mist_rgb = vec3f(0.18, 0.2, 0.23) * (1.0 + 4.0 * flash);
   cover = over(vec4f(mist_rgb * mist, mist), cover);
 
@@ -283,10 +286,7 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   cover = over(vec4f(streak_rgb * streak_a, streak_a), cover);
 
   // Where the drops strike: rings on water, spray on land (the ground window says which is which).
-  let at = storm.frame.xy + pix_local;
-  let here = fine_at(at, storm.fine);
-  let wet_here = select(0.0, 1.0, here.share > 0.0 && fine_ground(here).y > 0.04);
-  let spray = drops(at, e, wet_here, time) * clamp(rain * 1.4, 0.0, 1.0) * wet_here * (1.0 - ease(0.08, 0.3, e));
+  let spray = drops(at, e, wet_here, time) * clamp(rain * 1.4, 0.0, 1.0) * here.share * (1.0 - ease(0.08, 0.3, e));
   light += vec3f(0.55, 0.6, 0.66) * spray * 0.55 * mix(0.4, 1.0, near);
 
   // The cloud: its march.
