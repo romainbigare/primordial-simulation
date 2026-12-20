@@ -74,12 +74,78 @@ fn flowers_at(e: f32, bloom: f32, petal: vec3f) -> vec4f {
     cover = mix(mean, h.x, dots);
     c = petal * h.y;
   }
-  return vec4f(c, cover * cluster);
+  // A broad colony gives neighbouring clusters a shared density. The noise has zero mean, so its mean remains the
+  // herb's bloom; it is filtered away with the colony's size as the view recedes.
+  let colony = 1.0 + FLOWER_COLONY_SWING * shows_at(FLOWER_COLONY_M, e) * noise_l(lat_turned(FLOWER_COLONY_M, vec2f(0.21)), 72).x;
+  return vec4f(c, clamp(cover * cluster * colony, 0.0, 1.0));
+}
+
+// Flower colours vary between and within colonies. The existing kind's petal colour contributes to every head.
+fn alpine_petal(draw: f32, petal: vec3f) -> vec3f {
+  let gold = smoothstep(0.30, 0.46, draw);
+  let white = smoothstep(0.65, 0.79, draw);
+  let art = mix(mix(ALPINE_VIOLET, ALPINE_GOLD, gold), ALPINE_WHITE, white);
+  return mix(art, petal, 0.15);
+}
+
+// The alpine sward's clustered flower heads. Four neighbouring cells of a turned lattice let each head move across a
+// cell's edge without a clipped petal. Five lobes, cups and their centres are filtered over a pixel; where the heads
+// no longer resolve, their mean colours the same colony.
+fn alpine_flowers(e: f32, bloom: f32, sward: f32, petal: vec3f) -> vec4f {
+  let colony_lat = lat_turned(ALPINE_COLONY_M, vec2f(0.37));
+  let colony_shows = shows_at(ALPINE_COLONY_M, e);
+  let colony = mix(0.5, smoothstep(-0.3, 0.25, noise_l(colony_lat, 211).x), colony_shows);
+  let presence = clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, ALPINE_HEAD_CHANCE) * sward * colony;
+  if (presence <= 0.0) { return vec4f(0.0); }
+  let colour_noise = noise_l(lat_turned(2.0 * ALPINE_COLONY_M, vec2f(0.13)), 212).x;
+  let colour_draw = smoothstep(-EVEN_ONE, EVEN_ONE, colour_noise);
+  let colour_shows = shows_at(2.0 * ALPINE_COLONY_M, e);
+  let palette_mean = 0.4 * ALPINE_VIOLET + 0.34 * ALPINE_GOLD + 0.26 * ALPINE_WHITE;
+  let mean_petal = mix(mix(palette_mean, petal, 0.15), alpine_petal(colour_draw, petal), colour_shows);
+  let mean_colour = mix(ALPINE_LEAF, mean_petal, ALPINE_HEAD_COLOUR);
+  let heads = shows_at(ALPINE_HEAD_CELL_M, e);
+  if (heads <= 0.0) { return vec4f(mean_colour, ALPINE_HEAD_MEAN * presence); }
+  let cell = lat_turned(ALPINE_HEAD_CELL_M, vec2f(0.0));
+  let base = floor(cell.f - vec2f(0.5));
+  var flowers = vec4f(0.0);
+  for (var j = 0; j < 2; j++) {
+    for (var i = 0; i < 2; i++) {
+      let offset = base + vec2f(f32(i), f32(j));
+      let bits = lowbias(cell.i + vec2i(offset), 213);
+      let own = vec3f(f32(bits & 1023u), f32((bits >> 10u) & 1023u), f32((bits >> 20u) & 1023u)) / 1023.0;
+      let present = smoothstep(max(0.0, own.z - ALPINE_CHANCE_EDGE), own.z + ALPINE_CHANCE_EDGE, presence);
+      if (present <= 0.0) { continue; }
+      let d = (cell.f - offset - vec2f(0.5) - 0.64 * (own.xy - vec2f(0.5))) * ALPINE_HEAD_CELL_M;
+      let r = mix(ALPINE_HEAD_R.x, ALPINE_HEAD_R.y, fract(own.y * 13.7));
+      let angle = atan2(d.y, d.x + 1e-7) + 6.2831853 * own.x;
+      let choice = mix(colour_draw, fract(own.z * 17.3), 0.65);
+      let gold = smoothstep(0.30, 0.46, choice) * (1.0 - smoothstep(0.65, 0.79, choice));
+      let white = smoothstep(0.65, 0.79, choice);
+      let lobes = mix(mix(0.36, 0.18, gold), 0.46, white);
+      let edge = r * (1.0 - lobes + lobes * cos(5.0 * angle)) - length(d);
+      let antialias = max(0.5 * e, 0.001);
+      let flower = smoothstep(-antialias, antialias, edge);
+      let centre = 1.0 - smoothstep(0.23 * r - antialias, 0.23 * r + antialias, length(d));
+      let light = 0.85 + 0.15 * clamp((d.x + d.y) / max(r, 1e-6), -1.0, 1.0);
+      let colour = mix(alpine_petal(choice, petal) * light, mix(ALPINE_GOLD, vec3f(0.10, 0.045, 0.015), gold), centre);
+      let leaf_edge = 1.6 * r * (0.62 + 0.38 * cos(3.0 * angle)) - length(d);
+      let leaf = smoothstep(-antialias, antialias, leaf_edge);
+      let one = vec4f(colour * flower + ALPINE_LEAF * leaf * (1.0 - flower), flower + leaf * (1.0 - flower));
+      flowers += one * present * (1.0 - flowers.a);
+    }
+  }
+  let mean = ALPINE_HEAD_MEAN * presence;
+  let cover = mix(mean, flowers.a, heads);
+  let premul = mix(mean_colour * mean, flowers.rgb, heads);
+  return vec4f(premul / max(cover, 1e-6), cover);
 }
 
 // What the sward is while it is drawn: its colour `c`, the share it covers `s` and the share `seen` it is drawn with, its
 // colour before the grass's detail and the share of its ground that is reeds.
 struct Sward { c: vec3f, s: f32, seen: f32, plain: vec3f, reeds: f32 }
+// The alpine living flowers, leaves and turf in the current cover, premultiplied. The cover's woody layers attenuate
+// it with the rest of the sward; cured grass does not recolour these living parts (burn.wgsl `scarred`).
+var<private> alpine_living: vec4f = vec4f(0.0);
 
 // The sward's colour and share in its stands, tussocks, tufts and swathes, with reeds on its soaked ground, its grass's
 // detail and, very near, its blades (`sward`).
@@ -183,8 +249,9 @@ fn sward_wet_edge(e: f32, b: Beneath, k: Sward) -> vec3f {
   return c;
 }
 
-// The sward's ferns and flowers over it (`sward`).
-fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: Sward) -> vec3f {
+// The sward's ferns and flowers over it, premultiplied (`sward`). Alpine heads and their leaves stand above the sward,
+// with their chance weighted by its cover, including where individual grass tufts stand apart.
+fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: Sward) -> vec4f {
   var c = k.c;
   let plain = k.plain;
   let reeds = k.reeds;
@@ -195,16 +262,33 @@ fn sward_ferns_flowers(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, k: 
     let fern = sward_tufts(plain, c, e, FERN_STANDS * ferns * s, fern_tufts(), b.depth);
     c = mix(c, fern.rgb, fern.a);
   }
-  let near = shows_at(FLOWERS_GONE_M, e);
-  if (near > 0.0) {
+  let flowers = shows_at(FLOWER_COLONY_M, e);
+  if (flowers > 0.0 && b.depth <= 0.0) {
     let fl = field_at(at, FLOWER_LAYER);
-    let bloom = clamp(fl.a / f.a, 0.0, 1.0) * (1.0 - reeds - ferns);
+    let bloom = clamp(fl.a / f.a, 0.0, 1.0) * max(1.0 - reeds - ferns, 0.0) * (1.0 - min(canopy, 1.0));
     if (bloom > 0.0) {
-      let dots = flowers_at(e, bloom, fl.rgb / fl.a);
-      c = mix(c, dots.rgb, dots.a * near);
+      let petal = fl.rgb / fl.a;
+      let alpine = ease(ALPINE_FLOWER_HEIGHT.x, ALPINE_FLOWER_HEIGHT.y, b.altitude);
+      if (alpine < 1.0) {
+        let dots = flowers_at(e, bloom, petal);
+        c = mix(c, dots.rgb, dots.a * flowers * (1.0 - alpine));
+      }
+      var out = vec4f(c * k.seen, k.seen);
+      if (alpine > 0.0) {
+        // The living sward's broad green patches follow its own cover and bloom, with open ground between them.
+        let turf_noise = shows_at(ALPINE_TURF_M, e) * noise_l(lat_turned(ALPINE_TURF_M, vec2f(0.19)), 214).x;
+        let turf = flowers * alpine * ALPINE_TURF_COVER * s * clamp(ALPINE_BLOOM_GAIN * bloom, 0.0, 1.0) * (0.65 + 0.35 * turf_noise);
+        out = vec4f(ALPINE_TURF * turf + out.rgb * (1.0 - turf), turf + out.a * (1.0 - turf));
+        alpine_living = vec4f(ALPINE_TURF * turf, turf);
+        let high = alpine_flowers(e, bloom, s, petal);
+        let a = high.a * flowers * alpine;
+        out = vec4f(high.rgb * a + out.rgb * (1.0 - a), a + out.a * (1.0 - a));
+        alpine_living = vec4f(high.rgb * a + alpine_living.rgb * (1.0 - a), a + alpine_living.a * (1.0 - a));
+      }
+      return out;
     }
   }
-  return c;
+  return vec4f(c * k.seen, k.seen);
 }
 
 // The herbs' sward at `at`, seen at `e` m a pixel, over `b`, its field there `f` (`field_smooth`), premultiplied: their
@@ -218,6 +302,5 @@ fn sward(at: vec2f, e: f32, b: Beneath, f: vec4f, canopy: f32, hold: f32, lc: Cl
   var k = sward_body(at, e, b, f, canopy, hold, lc, closed, drift);
   k = sward_seen(at, e, b, k);
   k.c = sward_wet_edge(e, b, k);
-  k.c = sward_ferns_flowers(at, e, b, f, canopy, k);
-  return vec4f(k.c * k.seen, k.seen);
+  return sward_ferns_flowers(at, e, b, f, canopy, k);
 }

@@ -30,7 +30,8 @@ const SWELL = 0.025; const SWELL_STEEP = 0.04; const CRAG = 0.09; const CRAG_STE
 // 0.5 where none shows); how high it stands in its gullies and rills (`Gullies.spur`, `fold`, `rill`), and the share of
 // it their washes take (`Gullies.wash`); and the forms the snow lies by (`drift`): the height of the noise's octaves from
 // `DRIFT_FORM_M` long up, m, and the slope of those and of the gullies, east and south. Snow drifts over smaller forms and does not trace them.
-struct Relief { h: f32, slope: vec2f, knob: vec2f, hollow: f32, basin: f32, spur: f32, fold: f32, rill: f32, wash: f32, drift: vec3f }
+// `rock_h` is the extra height of the high rock surface, m, used to shape rock and snow without moving water.
+struct Relief { h: f32, slope: vec2f, knob: vec2f, hollow: f32, basin: f32, spur: f32, fold: f32, rill: f32, wash: f32, drift: vec3f, rock_h: f32 }
 const DRIFT_FORM_M = 4.0;
 
 // How rough ground whose bed shows by `bare` under `loose` m of loose ground is, 0 (deep loose ground: smooth swells)
@@ -46,7 +47,7 @@ fn relief(e: f32, gg: GullyGround) -> Relief {
   var cut = gullies(e, gg, &fall);
   cut.wash = max(cut.wash, braids(e, gg, &fall));
   // No octave of the noise shows: none of it is read (the fitted view pays nothing).
-  if (shows_at(RELIEF_LONGEST_M, e) <= 0.0) { return Relief(cut.h, cut.slope, vec2f(0.0), 0.5, 0.5, cut.spur, cut.fold, cut.rill, cut.wash, vec3f(0.0, cut.slope)); }
+  if (shows_at(RELIEF_LONGEST_M, e) <= 0.0) { return Relief(cut.h, cut.slope, vec2f(0.0), 0.5, 0.5, cut.spur, cut.fold, cut.rill, cut.wash, vec3f(0.0, cut.slope), cut.rock_h); }
   // The noise's crags are as steep as the ground the gullies leave.
   let steep = length(gg.slope + cut.slope);
   let rough = rough_of(gg.bare, gg.loose);
@@ -73,5 +74,5 @@ fn relief(e: f32, gg: GullyGround) -> Relief {
     wave /= RELIEF_STEP;
     rot = OCTAVE_TURN * rot;
   }
-  return Relief(cut.h + out.x, cut.slope + out.yz, vec2f(out.x, length(out.yz)), rank_of(ranks.x, ranks.z), rank_of(ranks.y, ranks.w), cut.spur, cut.fold, cut.rill, cut.wash, vec3f(drift.x, cut.slope + drift.yz));
+  return Relief(cut.h + out.x, cut.slope + out.yz, vec2f(out.x, length(out.yz)), rank_of(ranks.x, ranks.z), rank_of(ranks.y, ranks.w), cut.spur, cut.fold, cut.rill, cut.wash, vec3f(drift.x, cut.slope + drift.yz), cut.rock_h);
 }

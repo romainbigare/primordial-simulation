@@ -27,6 +27,7 @@ import { BIND, LEFT_STEPS } from './layout';
 import type { GpuLayer } from './map-types';
 import { BARK_DIR, leavesOf, storedColour } from './season-mix';
 import { BARE_RGB, type Rgb } from './style';
+import { airPhase, Atmosphere } from './atmosphere';
 
 /** The compose is drawn again this many times a second while the month shown moves: a month's change takes a blend of about ten seconds, so a frame moves it
  * by a hundredth of a step. */
@@ -72,8 +73,8 @@ const snowOf = (ice: number, t: number, melt: number): number => Math.tanh(Math.
 const snowDepth = (ice: number, t: number, melt: number): number => SNOW_PER_ICE * ice * unmelted(t, melt);
 /** The share of a plant `height` m tall that shows over snow `depth` m deep (draw.wgsl `above_snow`). */
 const aboveSnow = (depth: number, height: number): number => 1 - ease(BURIED_FROM * height, height, depth);
-/** The texels of the season now (plates.wgsl `season_tex`): a square and one all round it, in three layers of four numbers. */
-const NOW_LAYERS = 3;
+/** The texels of the season now (plates.wgsl `season_tex`): a square and one all round it, in four layers of four numbers. */
+const NOW_LAYERS = 4;
 
 /** The season now of a version's plates on the card, and what it was written for: the turn of the month, the month's blend `u`, whether the map is a globe and the kinds it was laid from. */
 interface Table { texture: Texture; turn: number; u: number; globe: boolean; shot: KindsShot | null }
@@ -91,6 +92,9 @@ function carries(drawn: KindsShot, now: KindsShot): boolean {
 }
 
 export class Season {
+  /** The climate currently shown, interpolated along with the season. */
+  private air = new Atmosphere();
+  private airSeed = 0;
   /** The month shown's kinds: the end's (the latest month's) and, column for column with them, the start's colours and leaves left, four numbers a kind (null: no cover). */
   private end: KindsShot | null = null;
   private start = new Float32Array(0);
@@ -157,6 +161,8 @@ export class Season {
     }
     this.melt = land.meltingPoint;
     this.squares = { w: land.tiles.map.w, h: land.tiles.map.h, m: land.tiles.map.cell_m };
+    this.air.turn(land.atmosphere ?? { climate: new Float32Array(4 * n), plantCover: new Uint8Array(n) }, u);
+    this.airSeed = land.atmosphereSeed ?? 0;
     const end = kinds ? kindsShot(kinds) : null, start = new Float32Array(end ? 4 * end.left.length : 0), was = this.end;
     if (end) for (let i = 0; i < end.w * end.h; i++) for (let t = 0; t < end.K; t++) {
       const at = i * end.K + t, old = was && was.w === end.w && was.h === end.h ? columnOf(was, i, end.label[at]) : -1;
@@ -171,16 +177,18 @@ export class Season {
 
   /** The bindings of the compose (plates.wgsl) for the plates of the version whose cover is generation `gen` of `layer` (none: no cover): the season now (`nowTexture`) and whether
    * it is laid; with no season (a tape's map, which lays its own snow, or before a month is published) it is not laid. */
-  binds(gpu: Gpu, layer: GpuLayer | null, gen: number, globe: boolean): Draw['binds'] {
+  binds(gpu: Gpu, layer: GpuLayer | null, gen: number, globe: boolean, earth = true, reduced = false): Draw['binds'] {
     const on = this.turnedFor >= 0, shot = on && layer ? layer.shot(gen) : null;
-    const u = new Uniforms(4).vec4(on ? 1 : 0, this.squares.w, this.squares.h, this.squares.m).vec4(...storedColour(BARE_RGB), 0).vec4(globe ? 1 : 0, 0, 0, 0).vec4(...BARK_DIR, 0);
+    const ms = between.now().ms;
+    const u = new Uniforms(5).vec4(on ? 1 : 0, this.squares.w, this.squares.h, this.squares.m).vec4(...storedColour(BARE_RGB), 0).vec4(globe ? 1 : 0, 0, 0, 0).vec4(...BARK_DIR, 0)
+      .vec4(((this.airSeed % 65536) + 65536) % 65536, ms / 1000, airPhase(ms), on && earth && !reduced ? 1 : 0);
     return { [BIND.season]: u.buffer, [BIND.seasonTex]: on ? this.nowTexture(gpu, gen, shot, globe) : (this.blank ??= blankOf(gpu)) };
   }
 
   /** The season now of the version of generation `gen` (its kinds `shot`: null where it holds none), on the card: written where the month turned since it was, and while the month moves for the blend
    * the frame took (`update`: at most `SEASON_FPS` times a second, the last write of a blend never skipped). Layer 0 of each square: the share of the ground the snow covers, how much of the crowns it buries,
    * the share of the leaves the version drew that its kinds keep, how much snow they hold; layer 1: what a texel's distance off the bark line is multiplied by to read its leaf part, then the colour the leaves have taken on since the version;
-   * layer 2: what a texel's luminance is multiplied by to read its light, then the colour they have now (all in the plates' colour space, season-mix.ts). A square's
+   * layer 2: what a texel's luminance is multiplied by to read its light, then the colour they have now (all in the plates' colour space, season-mix.ts); layer 3: wind east and south, m/s, and fog and cloud suitability. A square's
    * kinds weigh by the share of the ground their crowns cover. */
   private nowTexture(gpu: Gpu, gen: number, shot: KindsShot | null, globe: boolean): Texture {
     const { w, h } = this.squares, held = this.tables.get(gen);
@@ -194,7 +202,7 @@ export class Season {
     return table.texture;
   }
 
-  /** The numbers of the season now (`nowTexture`) at month blend `u` for the kinds `shot`, a texel a square with one all round it, as 16-bit floats of the three layers. */
+  /** The numbers of the season now (`nowTexture`) at month blend `u` for the kinds `shot`, a texel a square with one all round it, as 16-bit floats of the four layers. */
   private squaresNow(shot: KindsShot | null, u: number, globe: boolean): Uint16Array[] {
     const { w, h } = this.squares, side = w + 2, layers = Array.from({ length: NOW_LAYERS }, () => new Uint16Array(4 * side * (h + 2)));
     const end = this.end, same = shot !== null && end !== null && end.w === shot.w && end.h === shot.h, sq = new Float32Array(4 * NOW_LAYERS);
@@ -218,6 +226,7 @@ export class Season {
     const share = months((k) => snowOf(this.ice[3 * i + k], this.temp[3 * i + k], this.melt)), depth = months((k) => snowDepth(this.ice[3 * i + k], this.temp[3 * i + k], this.melt));
     out.fill(0);
     out.set([share, 0, 1, 0]);
+    if (this.air.end.length >= 4 * (i + 1)) for (let c = 0; c < 4; c++) out[12 + c] = mix(this.air.start[4 * i + c], this.air.end[4 * i + c]);
     if (!shot) return;
     let weight = 0, buried = 0, keep = 0, hold = 0;
     const drawn: Rgb = [0, 0, 0], now: Rgb = [0, 0, 0];
@@ -249,7 +258,12 @@ export class Season {
   reset(gpu: Gpu | null): void {
     if (gpu) for (const t of [...[...this.tables.values()].map(x => x.texture), this.blank]) if (t) gpu.drop(t);
     this.tables.clear(); this.blank = null;
-    this.turnedFor = -1; this.held = null; this.end = null;
+    this.turnedFor = -1; this.held = null; this.end = null; this.air = new Atmosphere(); this.airSeed = 0;
+  }
+
+  /** Whether a visible square can show the Earth atmosphere. */
+  airVisible(x: number, y: number, w: number, h: number, globe: boolean, plants: boolean): boolean {
+    return this.air.visible(x, y, w, h, this.squares.w, this.squares.h, globe, this.stamped, plants);
   }
 }
 

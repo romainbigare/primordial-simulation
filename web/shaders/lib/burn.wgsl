@@ -85,7 +85,9 @@ fn scarred(p: Spot, f: FireAt, seen: vec2f, fired: bool) -> Spot {
   if (!fired) { return q; }
   if (styled() && f.cured > 0.0) {
     // (The cured leaves stand in the low plants: the share of the cover that is theirs takes the tint.)
-    q.cover = vec4f(mix(q.cover.rgb, STRAW * q.cover.a, low_seen(p) * -expm1(-f.cured / CURED_HIDES_KG)), q.cover.a);
+    let cured = low_seen(p) * -expm1(-f.cured / CURED_HIDES_KG);
+    let rest = q.cover - q.alpine_living;
+    q.cover = vec4f(mix(rest.rgb, STRAW * rest.a, cured) + q.alpine_living.rgb, q.cover.a);
   }
   let b = burn_at(seen, p.e);
   q.scar = scar_of(f, b, seen, p.e);

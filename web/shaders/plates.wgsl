@@ -1,4 +1,4 @@
-// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl
+// uses: draw.wgsl water.wgsl style.wgsl ragged.wgsl season.wgsl plate_cells.wgsl atmosphere.wgsl
 // The slow layer's plates (web/src/plate-compose.ts) on the screen, one instanced draw: each pixel is at a level (lib/plate_cells.wgsl `plate_level`: the
 // focus field's, read bilinearly, so it is continuous over every cell's border and in time) and shows the plates at the level's floor and ceiling, each the
 // nearest resident plate of its cell's chain, mixed by the level's fraction. Plates are read bilinearly inside their content and gutter, so cells meet on exact
@@ -87,8 +87,7 @@ fn ramp_flat() -> vec3f { return textureLoad(snow_ramp, vec2i(SNOW_RAMP, 0), 0).
 // colour changes since the version's month, the snow their crown holds, the leaves fallen since (the ground under a crown: the snow where it lies, else the dormant brown, and over it the
 // crown's bare twigs where a plant's own sprays show), each of them as the leaf colour the page worked out for the square, lit as the leaf was; and the snow that buries the crowns as deep as it lies
 // against their kinds' height. What a square does not change is not worked out (a square that kept all its leaves, or lost all of them, draws no sprays).
-fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
-  let sn = season_now(q);
+fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32, sn: SeasonNow) -> vec3f {
   var out = c.rgb;
   let over = (1.0 - c.a) * snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
   if (over > 0.0) { out += over * (ramp_snow(z.y) - c.rgb); }
@@ -114,6 +113,31 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
   let near = min(i32(floor(below)), PLATE_CHAIN - 2);
   let share = below - f32(near);
   let laid = season.info.x > 0.0;
+  let q = (v.place.xy + v.local) * v.squares;
+  let world_at = q * season.info.w;
+  let screen_m = season.info.w * max(length(dpdx(q)), length(dpdy(q)));
+  var sn: SeasonNow;
+  if (laid) { sn = season_now(q); }
+  // The climate and the atmosphere are never read for a data layer or a view with no live season.
+  let air_on = laid && season.air.w > 0.0 && screen_m < 120.0 && (season.air.z >= 0.0 || screen_m < 3.0);
+  let seconds = season.air.y;
+  var climate = vec4f(0.0);
+  var air = AirLook(0.0, 0.0);
+  var gust = 0.0;
+  var wind = vec2f(0.0);
+  var wind_direction = vec2f(0.0);
+  if (air_on) {
+    climate = air_climate(q);
+    air = air_look(world_at, climate, seconds, screen_m);
+    if (screen_m < 3.0) {
+      wind = air_breeze(climate.xy);
+      wind_direction = wind / max(length(wind), 1e-4);
+      let along = dot(world_at, air_direction());
+      let first = sin(0.16 * along - seconds * 1.25 + season.air.x * 0.017);
+      let second = sin(0.055 * along - seconds * 0.73 + season.air.x * 0.031);
+      gust = (first + 0.35 * second) / 1.35;
+    }
+  }
   // The levels' mix: their colour, snow, snow edge and size of a texel. One call site for both plates: the shader holds the plate's code once, and the loop's count is not known when it is made.
   var c = vec4f(0.0);
   var z = vec4f(0.0);
@@ -123,15 +147,36 @@ fn season_laid(c: vec4f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
     let i = near + j;
     let w = select(1.0 - share, share, j > 0);
     let at = stored(chain_point(v, i));
-    c += w * textureSampleLevel(plate_colour, plate_colour_sampler, at, i32(chain_slot(v, i) + 0.5), 0.0);
-    if (laid) { z += w * textureSampleLevel(plate_snow, plate_colour_sampler, at, i32(chain_snow(v, i) + 0.5), 0.0); }
+    var part = textureSampleLevel(plate_colour, plate_colour_sampler, at, i32(chain_slot(v, i) + 0.5), 0.0);
+    var snow = vec4f(0.0);
+    if (laid) { snow = textureSampleLevel(plate_snow, plate_colour_sampler, at, i32(chain_snow(v, i) + 0.5), 0.0); z += w * snow; }
+    // Both samples must be crown. The shift stays inside the gutter and the unshifted alpha and depth remain fixed.
+    let texel_m = season.info.w * v.squares / (exp2(-chain_k(v, i)) * f32(PLATE_PX));
+    let strength = 1.0 - ease(1.0, 3.0, max(screen_m, texel_m));
+    if (air_on && screen_m < 3.0 && strength > 0.0 && part.a > 0.0) {
+      let shift = AIR_CROWN_SHIFT_PX * min(1.0, AIR_CROWN_SHIFT_M / max(texel_m, 1e-4)) * strength * gust;
+      let shifted = textureSampleLevel(plate_colour, plate_colour_sampler, at + wind_direction * shift / f32(PLATE_SIDE), i32(chain_slot(v, i) + 0.5), 0.0);
+      let snowed = snow_over(snow_line_of(snow), sn.line, chain_edge(v, i));
+      let leaves = ease(0.05, 0.25, dot(part.rgb, LUMA));
+      let moved = mix(part.rgb, shifted.rgb, 0.85 * min(part.a, shifted.a) * leaves * (1.0 - snowed));
+      part = vec4f(moved * (1.0 + 0.045 * part.a * leaves * (1.0 - snowed) * strength * gust), part.a);
+    }
+    c += w * part;
     edge += w * chain_edge(v, i);
     k += w * chain_k(v, i);
   }
   var colour = c.rgb;
   if (laid) {
-    let q = (v.place.xy + v.local) * v.squares;
-    colour = season_laid(c, z, edge, q, season.info.w * v.squares / (exp2(-k) * f32(PLATE_PX)));
+    colour = season_laid(c, z, edge, q, season.info.w * v.squares / (exp2(-k) * f32(PLATE_PX)), sn);
   }
+  if (air_on && screen_m < 3.0) {
+    // A subtle highlight passes over green low cover, with no geometric shift of the ground or water.
+    let green = ease(0.01, 0.10, colour.g - max(colour.r, colour.b));
+    let dry_grass = ease(0.02, 0.12, colour.g - colour.b) * ease(-0.12, -0.02, colour.g - colour.r);
+    let snowed = snow_over(snow_line_of(z), sn.line, edge);
+    let grass = max(green, 0.5 * dry_grass) * (1.0 - c.a) * (1.0 - snowed) * (1.0 - ease(1.0, 3.0, screen_m));
+    colour *= 1.0 + 0.035 * grass * gust;
+  }
+  if (air_on) { colour = mix(colour * (1.0 - air.cloud), AIR_MIST_COLOUR, air.mist); }
   return vec4f(colour * draw.alpha, draw.alpha);
 }

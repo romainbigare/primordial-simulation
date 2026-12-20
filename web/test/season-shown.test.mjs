@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { Season, between, carries } = new Function('document', `${['data', 'layout', 'scene-clock', 'between', 'season'].map(plain).join('\n')}\nreturn { Season, between, carries };`)({ hidden: false, addEventListener() {} });
+const { Season, between, carries } = new Function('document', `${['data', 'layout', 'scene-clock', 'between', 'atmosphere', 'season'].map(plain).join('\n')}\nreturn { Season, between, carries };`)({ hidden: false, addEventListener() {} });
 
 /** A world of one square whose dry ground holds `ice` m of frozen cover, its land published for the clock's frame `frame`. */
 const landOf = (ice, frame) => ({ frame, meltingPoint: 273, tiles: { map: { w: 1, h: 1 } }, dryCover: (i, t) => { i[0] = ice; t[0] = 260; } });

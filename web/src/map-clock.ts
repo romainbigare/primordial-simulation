@@ -8,6 +8,31 @@ import { viewOf } from './map-camera';
 import { dueNext } from './map-season';
 import { BOX_FADE_MS, SEASON_FADE_MS } from './map-version';
 import type { Squares } from './plate-grid';
+import { airPhase, airUntilWeather } from './atmosphere';
+
+/** The atmosphere is animated only where its square field is visible on the Earth view. */
+export function airLive(st: MapState): boolean {
+  if (document.hidden || st.reducedMotion || between.isHeld() || !st.land || st.look.mode !== 'earth' || st.beat.pace.stopped(performance.now())) return false;
+  const v = viewOf(st), mpp = airMpp(st);
+  const x = st.globe ? -st.cam.ox / st.cam.s : v.x, w = st.globe ? st.cv.clientWidth / st.cam.s : v.w;
+  return mpp <= AIR_FAR_M_PX && st.season.airVisible(x, v.y, w, v.h, st.globe !== null, mpp < AIR_PLANTS_M_PX);
+}
+/** Past this scale the moving banks are smaller than the view can usefully resolve. */
+const AIR_FAR_M_PX = 120;
+/** Near views sample the slow atmospheric drift a little more often. */
+export function airFps(st: MapState): number {
+  return Math.min(airMpp(st) < AIR_CLOSE_M_PX ? 12 : 6, st.beat.pace.fps());
+}
+/** The screen pixel's span on the ground, m. */
+function airMpp(st: MapState): number { return st.cellM / (st.cam.s * st.drawnDpr()); }
+const AIR_CLOSE_M_PX = 1;
+/** Gusts show only closer than this, m/px; wider clear views can wait for the next weather bank. */
+const AIR_PLANTS_M_PX = 3;
+/** Wide clear views draw their last clear frame, then defer until a weather bank can return. */
+export function airDefer(st: MapState, now: number, last: number | undefined): number {
+  if (airMpp(st) < AIR_PLANTS_M_PX || airPhase(now) >= 0 || (last !== undefined && airPhase(last) >= 0)) return 0;
+  return 1000 * airUntilWeather(now);
+}
 
 /** Whether the water moves in real time: the page is seen, the map shows the earth, moving water shows in view (land.ts
  * `watered`), the clock is not held (a picture of the tool, `between.hold`) and the card keeps up (pace.ts `WaterPace`). Then

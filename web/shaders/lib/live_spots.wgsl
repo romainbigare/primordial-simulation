@@ -182,6 +182,7 @@ fn trodden(p: Spot) -> Spot {
   q.trail = bare;
   let living = mix(1.0 - t, (1.0 - w.y) * (1.0 - (1.0 - TRAIL_LODGED_KEEP) * lodged), sward);
   q.cover = vec4f(p.cover.rgb * living * (1.0 + TRAIL_LODGED_LIGHT * lodged), p.cover.a * living);
+  q.alpine_living = vec4f(p.alpine_living.rgb * living * (1.0 + TRAIL_LODGED_LIGHT * lodged), p.alpine_living.a * living);
   q.low = p.low * (1.0 - bare);
   q.ground = p.ground * (1.0 - TRAIL_SCUFF * t * min(p.sand, 1.0));
   return q;

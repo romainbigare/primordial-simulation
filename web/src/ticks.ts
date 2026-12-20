@@ -3,8 +3,8 @@
 // (`betweenSoon`, with the layer's moves and the refresh that waits for the view to rest) asks when the soonest is due and runs
 // the ones whose step is over. Nothing beats where nothing is wanted.
 
-/** One animation: how many times a second it beats, whether it is wanted now, and what it does at a beat. */
-export interface Tick { fps(): number; wants(): boolean; run(): void }
+/** One animation: how often it beats, whether it is wanted, and what it does. A deferral may postpone a beat. */
+export interface Tick { fps(): number; wants(): boolean; defer?(now: number, last: number | undefined): number; run(): void }
 
 export class Ticks {
   /** When each animation beat last (performance.now, ms). */
@@ -19,7 +19,8 @@ export class Ticks {
     for (const t of this.ticks) {
       if (!t.wants()) { this.last.delete(t); continue; }
       const step = 1000 / t.fps();
-      wait = Math.min(wait, Math.max((this.last.get(t) ?? now - step) + step - now, 0));
+      const last = this.last.get(t);
+      wait = Math.min(wait, Math.max((last ?? now - step) + step - now, t.defer?.(now, last) ?? 0, 0));
     }
     return wait;
   }
@@ -29,7 +30,8 @@ export class Ticks {
     for (const t of this.ticks) {
       if (!t.wants()) continue;
       const step = 1000 / t.fps();
-      if (now - (this.last.get(t) ?? -Infinity) < step * BEAT_EARLY) continue;
+      const last = this.last.get(t);
+      if ((t.defer?.(now, last) ?? 0) > 0 || now - (last ?? -Infinity) < step * BEAT_EARLY) continue;
       this.last.set(t, now);
       t.run();
     }

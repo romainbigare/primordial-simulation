@@ -26,7 +26,7 @@ fn foot(at: vec2f) -> Foot {
   pix_local = at - pix_origin;
   let e = cover.seen.x;
   let laid = laid_at(place);
-  let fine = relief(e, GullyGround(g.slope, bed_shows(loose), loose, laid.deposit.x, g.twi, over_ponds(g, 0.0)));
+  let fine = relief(e, GullyGround(g.slope, bed_shows(loose), loose, laid.deposit.x, g.twi, over_ponds(g, 0.0), g.h));
   pix_origin = pixel.xy;
   pix_local = pixel.zw;
   let lush = lush_of(g.twi, g.slope, place.n, 0.0, vec2f(fine.spur, fine.fold));

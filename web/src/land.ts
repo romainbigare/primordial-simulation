@@ -26,6 +26,7 @@ import { LandFlows } from './land-flows';
 import { LandRock } from './land-rock';
 import { LandWind } from './land-wind';
 import { shadowRun } from './sun';
+import { airField, type AirField } from './atmosphere';
 
 /** The ground's slope at the view's depth is read as a square's slope (for its shading and its rock) times its texel's
  * size over a square's to this power, and no less than `SLOPE_LEAST` times it: the slope over a short run is steeper
@@ -74,6 +75,9 @@ export class Land {
   private readonly flows: LandFlows;
   private readonly rock: LandRock;
   private readonly wind: LandWind;
+  /** The latest square-sized Earth atmosphere field and stable world seed. */
+  atmosphere: AirField = { climate: new Float32Array(0), plantCover: new Uint8Array(0) };
+  atmosphereSeed = 0;
   /** The trees a flood's course breaks as its front passes (flood-felling.ts), set by the flood's layer. */
   readonly felling = new Felling();
   /** The frame the table was last set for (`between.frames`). */
@@ -168,6 +172,8 @@ export class Land {
       this.gens.published();
       this.liquid = wet.wet;
       this.wind.set(w, turn);
+      this.atmosphere = airField(w, wet.sea, frame.sea, this.wind.now());
+      this.atmosphereSeed = w.meta.seed;
     };
   }
 
@@ -274,7 +280,8 @@ export class Land {
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(g.melt, l.line).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
-      .vec4(moment.share, moment.flowShare, moment.realS, g.rows).vec4(g.run);
+      // The last vector holds the shadow run and sea level in metres (land.wgsl `Land.sun`).
+      .vec4(moment.share, moment.flowShare, moment.realS, g.rows).vec4(g.run, g.sea);
     return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => g.windTex), [BIND.windSampler]: 'smooth', ...felled.binds };
   }
 

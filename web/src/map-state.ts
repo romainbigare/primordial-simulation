@@ -132,6 +132,8 @@ export class MapState {
   readonly versions = new Versions();
   /** The month shown over the plates (season.ts). */
   readonly season = new Season();
+  /** Whether the person requested reduced motion for the Earth atmosphere. */
+  reducedMotion = false;
   /** The squares the player changed, whose plates are drawn first (`MapView.stale`).*/
   hurry: Squares | null = null;
   /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */

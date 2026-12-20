@@ -48,6 +48,10 @@ const ROCK_GREY = 0.55; const ROCK_TONE = 0.95; const MOTTLE = 0.25; const MOTTL
 // it), a steep face is broken fresh; lichens tint it grey-green or ochre by up to `LICHEN_HUE` along the mottle's
 // noise (from memory).
 const BAND_M = 18.0; const BANDS = 0.22; const BAND_WOBBLE_M = 6.0; const BAND_PX = vec2f(1.5, 4.0);
+// Broad beds remain visible across a mountain face at regional scale. Their irregular boundaries follow height, and
+// fade when the pixel spans their thickness, just as the finer beds do.
+const MASS_BAND_M = 140.0; const MASS_BANDS = 0.25; const MASS_WOBBLE_M = 24.0; const MASS_WAVE_M = 600.0;
+const ALPINE_ROCK = vec3f(0.73, 0.81, 0.86);
 const VARNISH = vec3f(0.8, 0.74, 0.66); const LICHEN_HUE = vec3f(0.06, 0.03, -0.08);
 // Gentle bare bed is slabs: a network of cracks `CRACK_W` of their spacing wide, every `SLAB_M`, darker by
 // `CRACK_DARK`; each slab's tone differs by up to `SLAB_TONES`.
@@ -70,6 +74,8 @@ const STRATA_WOBBLE = 3.0; const STRATA_WAVE_M = 30.0; const BREAK_M = 20.0; con
 // the spot holds its stones, `Spot.stony`), the largest are `STONE_SEEN` times the largest it moves (a map draws its
 // gravel a size up), no smaller than `COBBLE_M`, sunk `BED_SUNK` in the bed's gravel.
 const SCREE_FROM = 0.25; const SCREE_FULL = 0.7; const SCREE_LOOSE_M = 1.0; const SCREE_STONE_M = 3.0; const SCREE = 0.8;
+// High steep slopes retain angular talus through a deeper loose mantle.
+const ALPINE_SCREE_LOOSE_M = 2.5;
 const BELOW_LEAST = 0.2;
 // Thin loose ground keeps a lag of the stones the wash and the wind leave as they take its fines (a desert
 // pavement), the more the thinner, none from `PAVEMENT_LOOSE_M` deep, none on a deposit (from memory): blocks of the
@@ -136,22 +142,32 @@ fn cliff_of(steep: f32) -> f32 { return ease(CLIFF_FROM, CLIFF_FULL, steep); }
 // A dark line where noise `n` (-1..1) crosses 0, `width` of its spacing wide: a network of cracks.
 fn crack(n: f32, width: f32) -> f32 { return 1.0 - smoothstep(0.0, width, abs(n)); }
 
+// Smoothly blend the stable tones of neighbouring beds, at a height in units of their thickness.
+fn bed_band(layer: f32, amount: f32, shown: f32, stream: i32, row: i32) -> f32 {
+  let k = i32(floor(layer));
+  let own = vec2f(f32(lowbias(vec2i(k, row), stream) & 255u), f32(lowbias(vec2i(k + 1, row), stream) & 255u)) / 255.0 - 0.5;
+  return 1.0 + 2.0 * amount * shown * mix(own.x, own.y, smoothstep(0.0, 1.0, fract(layer)));
+}
+
 // Bare bed `bed` (linear, unlit) at height `z`, m, and `at`, of slope `steep`, lit `shade` times flat ground, seen at
 // `e` m a pixel, in the style: slabs where gentle, a cliff's face where steep (the constants above). Each detail fades
 // where a pixel spans more than a quarter of it.
-fn rock_face(bed: vec3f, z: f32, at: vec2f, steep: f32, e: f32, shade: f32) -> vec3f {
+fn rock_face(bed: vec3f, z: f32, at: vec2f, steep: f32, e: f32, shade: f32, alpine: f32) -> vec3f {
   let mottle = noise_turned(at / MOTTLE_M, 57);
   let cliff = cliff_of(steep);
   let weathered = mix(VARNISH, vec3f(1.0), cliff) * (1.0 + LICHEN_HUE * mottle);
-  let grey = mix(bed, vec3f(dot(bed, LUMA)), ROCK_GREY) * ROCK_TONE * weathered;
+  let grey = mix(bed, vec3f(dot(bed, LUMA)), ROCK_GREY) * ROCK_TONE * weathered * mix(vec3f(1.0), ALPINE_ROCK, alpine);
   var tone = (1.0 + MOTTLE * mottle) * (1.0 + (ROCK_RELIEF - 1.0) * (shade - 1.0));
+  let mass_shows = 1.0 - ease(MASS_BAND_M / BAND_PX.y, MASS_BAND_M / BAND_PX.x, steep * e);
+  if (mass_shows > 0.0 && alpine > 0.0) {
+    let mass = (z + MASS_WOBBLE_M * noise_turned(at / MASS_WAVE_M, 55)) / MASS_BAND_M;
+    tone *= bed_band(mass, MASS_BANDS, alpine * mass_shows, 55, 9);
+  }
   // Its layers' bands, read only where they show (each layer's tone hashed, no texture read).
   let band_shows = 1.0 - ease(BAND_M / BAND_PX.y, BAND_M / BAND_PX.x, steep * e);
   if (band_shows > 0.0) {
     let layer = (z + BAND_WOBBLE_M * mottle) / BAND_M;
-    let k = floor(layer);
-    let own = vec2f(f32(lowbias(vec2i(i32(k), 7), 54) & 255u), f32(lowbias(vec2i(i32(k) + 1, 7), 54) & 255u)) / 255.0 - 0.5;
-    tone *= 1.0 + 2.0 * BANDS * band_shows * mix(own.x, own.y, smoothstep(0.0, 1.0, layer - k));
+    tone *= bed_band(layer, BANDS, band_shows, 54, 7);
   }
   // The slabs and their cracks, read only where they show.
   let slab_shows = shows_at(SLAB_M * CRACK_W * 4.0, e);

@@ -12,6 +12,8 @@
 // the field far away counts it (lattices.ts `marksOf`): its leaves have gaps, so it is wider than the crown, at most
 // `MODEL_WIDER` times (lattices.ts `SPRITE_WIDER`).
 const MODEL_WIDER = 1.6;
+// The conifer models stand in narrow spires; their height and the ground their crowns hold stay the plant's own.
+const CONIFER_SLENDER = 0.8;
 // A tree's shadow darkens the ground by `CROWN_SHADOW` (draw.wgsl); a bush's by this share of that.
 const BUSH_SHADOW = 0.3;
 // A crown's leaves are lit as a dome (crowns.wgsl `dome_tone`, as its speck far away is) whose middle lies `CROWN_MID`
@@ -148,15 +150,19 @@ fn model_fit(q: Plant) -> ModelFit {
   // A thin crown (how closed in leaf) is a smaller one, never a half-bare one.
   let covers = q.d * min(sqrt(0.25 * PI * q.closed / (model_fill(s) * aspect)), MODEL_WIDER);
   let held = min(covers, q.reach / (0.5 + abs(q.lean.x) * aspect));
-  let w = min(held, stands / aspect);
+  let width = min(held, stands / aspect);
+  let conifer = (s >= CONIFER_FROM && s < CONIFER_FROM + CONIFER_N) ||
+    (s >= SPRUCE_YOUNG_FROM && s < SPRUCE_YOUNG_FROM + SPRUCE_YOUNG_N) ||
+    (s >= PINE_FROM && s < PINE_FROM + PINE_N) || (s >= PINE_YOUNG_FROM && s < PINE_YOUNG_FROM + PINE_YOUNG_N);
+  let w = width * select(1.0, CONIFER_SLENDER, conifer);
   // A mark whose crown's ground is wider than one plant of its height covers (a clump of its plants, lattices.ts
   // `marksOf`) draws as many plants as one sprite's ground goes into it, at most `CLUMP_MOST`, so it covers the ground
   // the field far away counts for it (canopy.ts `Paint`); their sprites stand within its crown, `d` across.
-  let sprites = (held / w) * (held / w);
+  let sprites = held * held / (w * width);
   let k = select(1.0, min(round(sprites), CLUMP_MOST), sprites >= CLUMP_FROM);
   // Each plant of a tall thin tree's sprite is drawn at most `THIN_DENSE_MOST` times as dense: more closes its leaves into a smooth bar.
-  let dense = min((covers * covers) / (w * w), k * select(1e3, THIN_DENSE_MOST, s < TREES && aspect > THIN_ASPECT));
-  return ModelFit(s, w, w * aspect, dense, k, select(0.0, 0.5 * max(min(q.d, held) - w, 0.0), k > 1.0));
+  let dense = min((covers * covers) / (w * width), k * select(1e3, THIN_DENSE_MOST, s < TREES && aspect > THIN_ASPECT));
+  return ModelFit(s, w, width * aspect, dense, k, select(0.0, 0.5 * max(min(q.d, held) - w, 0.0), k > 1.0));
 }
 
 // A mark draws its clump (`model_fit`) where its crown's ground is at least this many sprites' ground; held by less, it

@@ -1,8 +1,8 @@
 // What lies under and over the cover at a point (land.wgsl `land_spots`): how soaked its ground is, 0..1; its height
 // over the nearest water's level, m, and its slope (rise over run, east and south); the depth of the liquid standing
 // over it, m; the depth of its loose ground with its patches (rock.wgsl `loose_seen`), without them (`loose_at`) and
-// that depth's change across a pixel, m; and how lush it is (`lush_of`).
-struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, loose_mean: f32, loose_px: f32, lush: f32 }
+// that depth's change across a pixel, m; how lush it is (`lush_of`); and its height above sea, m.
+struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, loose_mean: f32, loose_px: f32, lush: f32, altitude: f32 }
 
 // The cover's field at a point, premultiplied; the share the trees' crowns close over the ground there; the share of
 // the ground there and about it (blended over the squares with land) under crowns whose leaves fall this month; and
@@ -11,7 +11,7 @@ struct Beneath { soaked: f32, over: f32, slope: vec2f, depth: f32, loose: f32, l
 // share the low plants (the sward and the low lattices, `low_cover`) cover at the point on their mean, as thick as they
 // stand there; and the share of the point the woody plants' crowns cover as the field draws them (where their marks do
 // not: the compose tints and snows them as their kinds', season.wgsl).
-struct CoverAt { cover: vec4f, canopy: f32, shed: f32, wet: vec4f, herbs: f32, low: f32, far: f32 }
+struct CoverAt { cover: vec4f, canopy: f32, shed: f32, wet: vec4f, herbs: f32, low: f32, far: f32, alpine_living: vec4f }
 
 // Of each lattice and the sward (red, green, blue, alpha), the share of its plants that stand at a point over `b`:
 // where their roots hold (land_soil.wgsl `rooted`, over the share of their square that holds them, so the square keeps its

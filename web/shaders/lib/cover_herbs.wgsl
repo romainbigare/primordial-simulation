@@ -86,9 +86,20 @@ fn reed_place(b: Beneath) -> f32 { let w = wet_edge(b); return max(w.x, w.y); }
 // How much reeds stand at a place that holds them as `place`, where the herbs cover `herbs` of the ground (`REED_HERBS`):
 // one rule far and near.
 fn reeds_of(place: f32, herbs: f32) -> f32 { return place * ease(0.0, REED_HERBS, herbs); }
-// Flowers: in clusters as large as the noise's cells, `FLOWER_M`, over as much of the sward as is in flower; in a
+// Flowers: colonies over `FLOWER_COLONY_M` and clusters as large as the noise's cells, `FLOWER_M`, over as much of the sward as is in flower; in a
 // cluster their heads, of radius `DOT_R`, `DOT_PRESENT` of them to a cell `DOT_GAP` across, cover their mean share of
 // the ground where a head takes less than a pixel, and show in the tile of petals where it takes more (detail.wgsl
-// `flower_heads`); they show as detail `FLOWERS_GONE_M` across (`shows_at`): none where a pixel takes a metre or more
-// (their faint tint gone from afar).
-const FLOWERS_GONE_M = 1.33; const FLOWER_M = 1.2; const DOT_R = 0.045; const DOT_GAP = 0.171; const DOT_PRESENT = 0.8;
+// `flower_heads`); the colonies melt into their mean as they become smaller than a pixel, and their tint fades when
+// the colonies no longer show.
+const FLOWER_COLONY_M = 32.0; const FLOWER_COLONY_SWING = 0.8;
+const FLOWER_M = 1.2; const DOT_R = 0.045; const DOT_GAP = 0.171; const DOT_PRESENT = 0.8;
+// Alpine flowering herbs form coloured colonies, with small heads in cells fixed to the ground. Their mean is used
+// where the heads are too small to resolve. The altitude is above the sea, not above the world origin.
+const ALPINE_FLOWER_HEIGHT = vec2f(500.0, 1000.0);
+const ALPINE_COLONY_M = 5.0; const ALPINE_HEAD_CELL_M = 0.3; const ALPINE_HEAD_R = vec2f(0.085, 0.11);
+const ALPINE_BLOOM_GAIN = 5.0; const ALPINE_HEAD_CHANCE = 0.72; const ALPINE_HEAD_MEAN = 0.4; const ALPINE_HEAD_COLOUR = 0.4;
+// Ease a head's presence at a sparse patch's edge so a change in cover cannot cut a hard line through its petals.
+const ALPINE_CHANCE_EDGE = 0.08;
+const ALPINE_VIOLET = vec3f(0.20, 0.07, 0.70); const ALPINE_GOLD = vec3f(0.95, 0.55, 0.025); const ALPINE_WHITE = vec3f(0.95, 0.92, 0.8);
+const ALPINE_LEAF = vec3f(0.055, 0.24, 0.035); const ALPINE_TURF = vec3f(0.10, 0.30, 0.05);
+const ALPINE_TURF_COVER = 0.55; const ALPINE_TURF_M = 3.0;

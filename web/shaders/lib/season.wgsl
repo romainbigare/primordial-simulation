@@ -47,7 +47,7 @@ const LEAF_FALL_STREAM = 490;
 // The season's bindings of the compose (web/src/season.ts `Season.binds`): whether the season is laid (1) or not (0: a tape's map, which lays its own snow; no month is published yet), the map's
 // squares across and down, and a square's side, m; the dormant brown a crown shows where its leaves fell and no snow lies, in the plates' colour space (web/src/season-mix.ts `storedColour`); and whether
 // the map is a globe (1: it repeats east and west); and the direction of the bark's colour in that space (`bark`.xyz, a unit vector, web/src/season-mix.ts `BARK_DIR`).
-struct SeasonShown { info: vec4f, bare: vec4f, globe: vec4f, bark: vec4f }
+struct SeasonShown { info: vec4f, bare: vec4f, globe: vec4f, bark: vec4f, air: vec4f }
 
 // The snow ramp (snow_ramp.wgsl, read by plates.wgsl): a texture of `SNOW_RAMP` + 1 texels across and one row: the colour of snow (`snow_seen`) at the `SNOW_RAMP` lights from
 // `SNOW_LIGHT_RANGE`'s least to its most, then, in the last texel, the colour of snow on flat ground (light 1).
