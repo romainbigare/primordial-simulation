@@ -188,6 +188,9 @@ Use Debug Stop for the zip. Reloading never starts the path. The site names desc
 Changing the test reloads the page. Reopen a locally selected file after changing tests.
 **Normal** keeps both water effects. **No water ticks** suppresses only the extra automatic water redraws.
 **No highlights** keeps the clock, flow textures and wet mask but skips moving reflected light during composition.
+**Smaller cache** caps the plate arrays at 226 slots. The grid may change its level while zooming.
+**2× display cap** limits Earth composition to the plate planning density and leaves the UI at device resolution.
+The cap changes both pixel work and output memory. Compare the actual canvas and slot counts in `perf.render`.
 Use the same site for each run. The `coast-start` event and the interrupted report name the test and site.
 
 The page's Debug button (top right on a phone, beside World) records a log of a session (`web/src/debug.ts`). It

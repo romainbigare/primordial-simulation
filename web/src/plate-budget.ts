@@ -17,3 +17,11 @@ const SNOW_LAYER = 0.5;
  * four bytes of coverage and velocity, two of roughness and foam. One tree layer is blank. */
 const WATER_BYTES = 6;
 export function slotsFor(layers: number): number { return Math.max(Math.floor((layers - WATER_BYTES / 4 * WATER_LAYERS - 1) / (3 + SNOW_LAYER)), 0); }
+
+/** Smallest slot count keeping the three replay stops at full detail on a 387 × 670 phone at planning scale 2. */
+const CACHE_SLOTS = 226;
+
+/** Slots allowed by the memory budget and the device, including the blank tree layer. */
+export function plateSlots(layers: number, maxLayers: number, cache: boolean): number {
+  return Math.min(slotsFor(layers), maxLayers - 1, cache ? CACHE_SLOTS : Infinity);
+}

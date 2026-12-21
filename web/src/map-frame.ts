@@ -44,7 +44,7 @@ function presentation(st: MapState, sc: Screen, moved: boolean): Screen {
   if (!st.job && !st.gesture.size && !st.versions.pending && !st.sharp.moving() && !st.live.need.moves && !moved && !st.dirty) st.density.reset();
   // Earth detail is evaluated at the display grid even during a pinch.
   const direct = st.land && st.versions.shown?.look.startsWith('earth,');
-  const dpr = direct ? st.dpr() : st.density.dpr(sc.dpr), width = Math.round(sc.w * dpr), height = Math.round(sc.h * dpr);
+  const dpr = direct ? st.earthDpr() : st.density.dpr(sc.dpr), width = Math.round(sc.w * dpr), height = Math.round(sc.h * dpr);
   if (cv.width !== width || cv.height !== height) {
     timed(BOOK.frame.resize, () => {
       if (cv.width !== width) cv.width = width;

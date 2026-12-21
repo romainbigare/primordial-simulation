@@ -1,6 +1,7 @@
 // What the map holds between frames: the camera, the world it draws, the plates the slow layer is drawn into and the versions
 // they are of, the one job in flight, the timers of what is under way. Every part of the map (map-*.ts) reads and sets it;
 // each field has the one part that writes it named in its comment.
+import { coastMode } from './coast-mode';
 import { type Fence, HeldGpu, Texture, TOUCH_SCREEN } from './gpu';
 import { schedule } from './schedule';
 import { FieldWindow, MapLook } from './field-window';
@@ -230,6 +231,8 @@ export class MapState {
   }
 
   dpr(): number { return window.devicePixelRatio || 1; }
+  /** The Earth screen and its readback use the same display density. Keep the UI and planning grid independent. */
+  earthDpr(): number { return coastMode === 'scale' ? this.drawnDpr() : this.dpr(); }
   /** The pixels of the plate plan a css pixel (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
@@ -238,7 +241,7 @@ export class MapState {
 
   /** Make the plates' arrays on `gpu`, as large as the device's memory for them and the card allow, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {
-    this.arrays = new PlateArrays(gpu);
+    this.arrays = new PlateArrays(gpu, coastMode === 'cache');
     this.store = new PlateStore(this.arrays.slots);
   }
 

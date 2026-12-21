@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-function fixture() {
+function fixture(coastMode = 'baseline') {
   const queue = [], commands = [];
   let peak = 0, lost = false, months = 0, uploads = 0, polls = 0;
   const gpu = {
@@ -21,6 +21,7 @@ function fixture() {
     constructor(slot, at, version) { Object.assign(this, { slot, at, version }); }
   }
   const deps = {
+    coastMode,
     SLOW_FENCE_MS: 100, cameraSubmitted: noop, TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: st => { st.focusSteps = (st.focusSteps ?? 0) + 1; }, releaseGenerations: noop,
     screenOf: st => ({ camera: st.camera, dpr: 2, w: 390, h: 675 }), planOld: (p, sc) => !!p?.sc && sc.camera !== p.sc.camera, planFor: st => st.plan,
     plateInView: (_g, _sc, at) => at.visible, immediatePlate: (_g, _sc, at, mirror) => mirror || at.visible, squaresInView: () => true, tileSquares: () => [],
@@ -43,6 +44,7 @@ function fixture() {
     upload: (_gpu, layer) => { commands.push(['ground', layer]); uploads++; return 70_000; },
   };
   const st = {
+    earthDpr: MapState.prototype.earthDpr, drawnDpr: MapState.prototype.drawnDpr,
     gpu, density: { landed: noop, reset: noop }, gesture: { size: 0 }, beat: { pending: false }, cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
     support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
@@ -262,6 +264,18 @@ test('live Earth keeps a native display grid during gestures independently of pl
   m.frame(1);
   assert.deepEqual(st.dprs, [3, 2]);
   assert.deepEqual([st.gpuCv.width, st.gpuCv.height], [1170, 2025]);
+});
+
+test('the display control caps only Earth output and leaves the device and plate plan unchanged', () => {
+  for (const dpr of [1, 2, 3]) {
+    const m = fixture('scale'), st = m.st;
+    st.gpuCv = { width: 0, height: 0 };
+    st.dpr = () => dpr;
+    st.versions.shown.look = 'earth,,0';
+    m.frame(1);
+    assert.deepEqual(st.dprs, [Math.min(2, dpr), 2]);
+    assert.equal(st.dpr(), dpr);
+  }
 });
 
 test('a pending version gets its missing terrain before another visible refinement', () => {

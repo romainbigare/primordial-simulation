@@ -315,7 +315,7 @@ export class MapView {
   renderState(): object {
     const st = this.st, cv = st.gpuCv, gpu = st.gpu;
     return {
-      canvas_px: cv && [cv.width, cv.height], water_plates: st.beat.visible.size,
+      canvas_px: cv && [cv.width, cv.height], water_plates: st.beat.visible.size, plate_slots: st.arrays?.slots,
       water_hz: st.beat.pace.fpsAt(st.cellM / st.cam.s), texture_bytes: gpu?.memory().reduce((sum, [, bytes]) => sum + bytes, 0),
       oldest_fence_ms: gpu && Math.round(gpu.behind()), screen_fence_ms: st.screenFence && Math.round(st.screenFence.ms()),
       composed: st.composed,

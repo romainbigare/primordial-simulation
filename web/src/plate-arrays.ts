@@ -6,7 +6,7 @@ import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import type { DrawCell } from './plate-focus';
 import { PLATE_SIDE } from './plate-grid';
 import { SideMap } from './plate-side';
-import { LAYERS_POINTER, LAYERS_TOUCH, WATER_LAYERS, slotsFor } from './plate-budget';
+import { LAYERS_POINTER, LAYERS_TOUCH, WATER_LAYERS, plateSlots } from './plate-budget';
 
 /** The trees' layer a plate with no trees reads: blank (zeros). */
 export const NO_TREES = 0;
@@ -28,9 +28,9 @@ export class PlateArrays {
   /** The plates the colour array holds. */
   readonly slots: number;
 
-  /** Arrays as large as the device's memory for the plates and the card allow (`slotsFor`). */
-  constructor(private readonly gpu: Gpu) {
-    this.slots = Math.min(slotsFor(TOUCH_SCREEN ? LAYERS_TOUCH : LAYERS_POINTER), gpu.maxLayers() - 1);
+  /** Arrays as large as the device's memory for the plates and the card allow. */
+  constructor(private readonly gpu: Gpu, compact = false) {
+    this.slots = plateSlots(TOUCH_SCREEN ? LAYERS_TOUCH : LAYERS_POINTER, gpu.maxLayers(), compact);
     this.colour = gpu.texture('plates', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots, 1, true);
     this.canopy = gpu.texture('plate canopy', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots, 1, true);
     this.snow = gpu.texture('plate snow', PLATE_SIDE, PLATE_SIDE, 'rg8unorm', this.slots, 1, true);
