@@ -251,3 +251,17 @@ test('an indivisible speculative job above the maximum charge is refused', () =>
   assert.equal(b.speculationWait(100), Infinity);
   assert.equal(b.speculate('plate:small', 10, 100), true);
 });
+
+test('clean progress finishes a nearby boundary only within the next capacity step', () => {
+  const b = new P.JobBudget(), clock = { now: 100 };
+  b.frame(clock.now);
+  const rows = () => b.plateRows(0, 62000, b.units('plate', 0));
+  assert.equal(rows(), Math.floor(62000 / P.PLATE_SIDE));
+  for (let i = 0; i < 4; i++) completion(b, clock, 'plate');
+  assert.equal(rows(), P.PLATE_SIDE);
+  assert.equal(b.plateRows(0, 40000, b.units('plate', 0)), Math.floor(40000 / P.PLATE_SIDE));
+  completion(b, clock, 'plate', { busy: true, shared: true });
+  assert.equal(rows(), Math.floor(62000 / P.PLATE_SIDE));
+  for (let i = 0; i < 64; i++) completion(b, clock, 'plate');
+  assert.equal(rows(), Math.floor(62000 / P.PLATE_SIDE), 'the capacity ceiling holds');
+});

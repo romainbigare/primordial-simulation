@@ -158,6 +158,18 @@ export class JobBudget {
     return Math.max((this.targetMs(pace) - (fit?.fixed ?? 0)) * Math.min(this.frameShare, this.shareOf(work)) * capacity / (fit?.rate ?? COST_MS[work]), FLOOR[work]);
   }
 
+  /** Spend partial progress towards the next clean capacity step only if it completes a plate.
+   * The final draw closes the batch. A late frame, busy poll or hardware timing disables rounding. */
+  plateRows(drawn: number, left: number, budget: number): number {
+    const remaining = PLATE_SIDE - drawn, fit = Math.floor(left / PLATE_SIDE);
+    if (fit >= remaining) return remaining;
+    const state = this.clean.get('plate');
+    if (!state?.count || !this.cleanFrame || this.costs.has('plate') || this.frameShare < 1 || this.shareOf('plate') < 1) return fit;
+    const extra = Math.min(CLEAN_LIMIT - state.capacity, PLATE_CAPACITY_STEP * state.count / CLEAN_JOBS);
+    const allowance = budget * extra / state.capacity;
+    return remaining * PLATE_SIDE <= left + allowance ? remaining : fit;
+  }
+
   private shareOf(work: Work): number { return this.share.get(work) ?? 1; }
 
   /** A job of `units` was sent. */

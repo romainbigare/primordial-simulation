@@ -101,3 +101,14 @@ test('a tile outside the remaining batch stays intact for the next job', () => {
   assert.ok(up.waits(2));
   assert.equal(up.sendTile(gpu, 2, undefined, data.byteLength), data.byteLength);
 });
+
+test('page and preview writes change drawing contents without invalidating terrain residency', () => {
+  const up = new U.TileUpload(META), gpu = fakeGpu();
+  up.send(0, tileData(), undefined, 0);
+  up.sendTile(gpu);
+  const written = up.written;
+  up.setPreview(0, true);
+  up.textures(gpu, { across: 2, window: [0, 0, 1, 1], coarse: [1, 1], data: new Float32Array(24) });
+  assert.ok(up.written > written);
+  assert.equal(up.uploaded, 1);
+});

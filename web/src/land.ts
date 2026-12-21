@@ -297,7 +297,7 @@ export class Land {
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
    * water's motion): it changes with what was sent to the GPU, the depth drawn, the pixels the detail is
    * chosen by and the share between the frames (between.ts). */
-  contents(moment: Moment, gen: number = this.shown): string { return [gen, this.written + this.flows.written + this.rock.written, this.tiles.arrivals, this.drawn, moment.share].join(); }
+  contents(moment: Moment, gen: number = this.shown): string { return [gen, this.written + this.flows.written + this.rock.written, this.tiles.contents, this.drawn, moment.share].join(); }
 
   /** The latest generation of the month on `gpu`, made where a table was published since (a version begins on it, map-clock.ts): its table sent whole and its wind's texture made. Its number
    * (0: no table came yet). */

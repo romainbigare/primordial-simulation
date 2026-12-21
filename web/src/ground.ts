@@ -195,7 +195,9 @@ export class GroundTiles {
   lacking(): { lacking: number; wanted: number } { return { lacking: this.demanded.filter(p => !this.has(p)).length, wanted: this.demanded.length }; }
 
   /** How many times the tiles kept or sent to the GPU changed: a plan made from them is made anew when it moves. */
-  get arrivals(): number { return this.layout + this.uploads.written; }
+  get arrivals(): number { return this.layout + this.uploads.uploaded; }
+  /** The drawing also needs to see writes of page tables and preview metadata. */
+  get contents(): number { return this.layout + this.uploads.written; }
 
   /** The version of the world's samples every tile last wanted is made of, once all are there; null while some are
    * still to come, a build is still to be handed to the workers, or the tiles the last changed are not yet told. */

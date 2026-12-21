@@ -56,7 +56,7 @@ function fixture(coastMode = 'baseline', wet = false) {
       alive: () => [1], of: v => ({ id: v }),
     },
     store: { slot: () => null, take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },
-    budget: { speculationWait: () => Infinity, speculationWake: noop, speculate: () => true, frame: noop, landed: noop, targetMs: () => 4, units: () => 16, cellPx: () => 1, sent: (work, units) => ({ work, units }) },
+    budget: { speculationWait: () => Infinity, speculationWake: noop, speculate: () => true, frame: noop, landed: noop, targetMs: () => 4, units: () => 16, plateRows: (drawn, left) => Math.min(16 - drawn, Math.floor(left / 16)), cellPx: () => 1, sent: (work, units) => ({ work, units }) },
     month: { running: () => true, run: () => { months++; return 0; } },
     season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false },
     squaresOf: () => ({}), invalidate() { this.dirty = true; },

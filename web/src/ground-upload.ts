@@ -19,6 +19,8 @@ export class TileUpload {
   /** Tiles waiting for an upload, in arrival order. */
   private come = new Map<number, { data: Uint16Array; queued: number }>();
   private sent = 0;
+  /** Only a whole tile upload changes residency. Page and preview writes leave it alone. */
+  get uploaded(): number { return this.sent; }
   /** Of each layer: its tile's depth, column and row; then whether it is made of the samples the preview
    * of edits is drawn over. */
   private numbers = new Float32Array(2 * 4 * MOST_TILES);

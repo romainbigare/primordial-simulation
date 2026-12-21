@@ -204,7 +204,8 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   const whole: Job['whole'] = [], cellPx = st.budget.cellPx();
   const began = performance.now();
   const speed = pace(st);
-  let left = st.budget.units('plate', speed), used = 0, drawn = 0, cells = 0;
+  const budget = st.budget.units('plate', speed);
+  let left = budget, used = 0, drawn = 0, cells = 0;
   while (left >= PLATE_SIDE) {
     if (used && performance.now() - began >= st.budget.targetMs(speed)) break;
     // After finishing a plate avoid paying setup and a second draw for a
@@ -222,7 +223,7 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
       if (!d.decided) break;
       continue;
     }
-    const rows = Math.min(PLATE_SIDE - d.rows, Math.floor(left / PLATE_SIDE));
+    const rows = st.budget.plateRows(d.rows, left, budget);
     if (!drawPlate(ps, gpu, d, rows)) break;
     left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE; drawn += rows * PLATE_SIDE;
     if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
