@@ -1,5 +1,6 @@
 // Putting the plates on the screen: the cells of the plates kept (and, while a refresh fades in, of the plates it shows) composed from the plates' arrays in two instanced draws (plate-compose.ts), the live layer drawn over them with the
 // trees' depth the plates hold, so what stands in front of an animal hides it.
+import { coastMode } from './coast-mode';
 import type { HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
 import { between } from './between';
@@ -61,7 +62,7 @@ export function surfaceOf(st: MapState, gpu: HeldGpu, version: { land: number; l
 export function currentOf(st: MapState): Current | null {
   const arrays = st.arrays, data = arrays?.current;
   if (!arrays || !data || st.look.mode !== 'earth') return null;
-  return { ...data, time: between.now().realS, step: 1 / st.beat.pace.fpsAt(st.cellM / st.cam.s), layer: slot => arrays.water(slot) };
+  return { ...data, skipLight: coastMode === 'light', time: between.now().realS, step: 1 / st.beat.pace.fpsAt(st.cellM / st.cam.s), layer: slot => arrays.water(slot) };
 }
 
 /** Compose the screen `sc` from the plates of the version shown, over the open sea; while the version pending fades in, then the plates it names (those drawn aside and the kept it does not draw again) over them by the share the fade has

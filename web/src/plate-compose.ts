@@ -34,7 +34,7 @@ export interface Surface { rock: Texture; sea: number; detail: Texture }
 
 /** One clock value for the whole screen, including both versions during a fade. */
 export interface Current {
-  a: Texture; b: Texture; time: number; step: number; layer(slot: number): number | null;
+  a: Texture; b: Texture; time: number; step: number; skipLight: boolean; layer(slot: number): number | null;
 }
 
 export class PlateCompose {
@@ -79,6 +79,7 @@ export class PlateCompose {
     this.clock[0] = current?.time ?? 0;
     this.clock[1] = current?.step ?? 0;
     this.clock[2] = map.cell_m;
+    this.clock[3] = current?.skipLight ? 1 : 0;
     d.binds[BIND.currentTime] = this.clock.buffer;
     d.binds[BIND.motionA] = current?.a ?? colour;
     d.binds[BIND.motionB] = current?.b ?? snow;

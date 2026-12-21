@@ -1,5 +1,6 @@
 // What moves in real time while the view stands still: the one timer of the layer's steps and the animations that beat over the plates
 // (the water's light, the live layer); and the versions a month, a look or a catch-up of the ground begin.
+import { coastMode } from './coast-mode';
 import { schedule } from './schedule';
 import { between } from './between';
 import { scene } from './scene-clock';
@@ -39,6 +40,7 @@ export function airDefer(st: MapState, now: number, last: number | undefined): n
  * the screen samples one clock for every plate in view, while the world plays as while it stands
  * still: the water moves as the live layer does, never by plates that fade in over each other. */
 export function waterLive(st: MapState): boolean {
+  if (coastMode === 'quiet') return false;
   const v = viewOf(st), land = st.land;
   return !document.hidden && st.beat.visible.size > 0 && !!land && st.look.mode === 'earth' && !st.beat.pace.stopped(performance.now()) && !between.isHeld()
     && land.watered(v.x, v.y, v.w, v.h, st.cellM / (v.s * st.drawnDpr()));

@@ -185,6 +185,10 @@ For an exact saved state use World to open the original `worlds/start.bin.gz` or
 Select a site and tap Run to begin a Debug recording. A 17-second camera path stops at 1, 0.1 and 0.0125 metres
 per CSS pixel. It holds each scale for three seconds. Long frames can extend the run. Cancel returns to fit.
 Use Debug Stop for the zip. Reloading never starts the path. The site names describe candidate terrain.
+Changing the test reloads the page. Reopen a locally selected file after changing tests.
+**Normal** keeps both water effects. **No water ticks** suppresses only the extra automatic water redraws.
+**No highlights** keeps the clock, flow textures and wet mask but skips moving reflected light during composition.
+Use the same site for each run. The `coast-start` event and the interrupted report name the test and site.
 
 The page's Debug button (top right on a phone, beside World) records a log of a session (`web/src/debug.ts`). It
 becomes a red Stop button with the time recorded, and a Flag button comes beside it. Flag keeps the moment: a note

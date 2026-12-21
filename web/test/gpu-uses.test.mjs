@@ -88,7 +88,13 @@ test('a stationary screen reuses its cell upload and updates on a pan', () => {
   draw(surface, current);
   assert.deepEqual([...new Float32Array(bindings[BIND.currentTime])], [Math.fround(current.time), Math.fround(current.step), 2000, 0]);
   assert.equal(uploads, 4);
+  current.skipLight = true;
+  draw(surface, current);
+  assert.equal(new Float32Array(bindings[BIND.currentTime])[3], 1);
+  assert.equal(bindings[BIND.motionA], current.a);
+  assert.equal(uploads, 4);
   draw(surface);
+  assert.equal(new Float32Array(bindings[BIND.currentTime])[3], 0);
   assert.equal(uploads, 5);
   assert.equal(bindings[BIND.motionA], colour);
   assert.deepEqual([...cells.slice(24, 30)], Array(6).fill(-1));

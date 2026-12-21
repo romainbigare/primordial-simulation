@@ -18,7 +18,7 @@
 @group(0) @binding(2) var plate_colour: texture_2d_array<f32>;
 @group(0) @binding(12) var motion_a: texture_2d_array<f32>;
 @group(0) @binding(15) var motion_b: texture_2d_array<f32>;
-// Real seconds, frame interval in seconds and square size in metres.
+// Real seconds, frame interval in seconds, square size in metres and whether to omit moving light.
 @group(0) @binding(16) var<uniform> current_time: vec4f;
 @group(0) @binding(3) var plate_colour_sampler: sampler;
 // The ground's snow of each plate (lib/season.wgsl `snow_texel`), a layer for each slot.
@@ -343,7 +343,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   }
   // The water runs at the display resolution and time, even across a pair of
   // differently aged plates. Use a local origin to retain sub-metre precision.
-  if (flow.x > 1.0 / 255.0 && canopy.a < 1.0) {
+  if (current_time.w == 0.0 && flow.x > 1.0 / 255.0 && canopy.a < 1.0) {
     let side = v.squares * current_time.z;
     let corner = v.place.xy * side;
     pix_origin = floor(corner / 1024.0) * 1024.0;

@@ -9,7 +9,7 @@ import { landscapeCredits } from './landscape-credits.mjs';
 // all in one scope (the picture tool's hooks read the modules' names, so the names are kept: whitespace and syntax are
 // minified, identifiers are not, and nothing is dropped as unused: the tool's hooks read some of it).
 const MINIFY = { minifyWhitespace: true, minifySyntax: true, treeShaking: false, legalComments: 'none', target: 'es2022' };
-const bundlePage = name => build({ entryPoints: [`dist/.js/${name}.js`], bundle: true, format: 'esm', write: false, metafile: true, ...MINIFY });
+const bundlePage = name => build({ define: { COAST_BUILD: String(name === 'coast') }, entryPoints: [`dist/.js/${name}.js`], bundle: true, format: 'esm', write: false, metafile: true, ...MINIFY });
 const [bundled, coastal] = await Promise.all(['main', 'coast'].map(bundlePage));
 const modules = Object.keys(coastal.metafile.inputs).filter(f => f.endsWith('.js')).map(f => f.replace(/^dist\/\.js\//, '').replace(/\.js$/, ''));
 // Workers run from Blobs, each with its own imports and scope.
