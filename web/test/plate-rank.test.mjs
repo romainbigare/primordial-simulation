@@ -88,11 +88,17 @@ test('a fast zoom out passes through its levels: it asks for the level it settle
   const now = pinchAt(100), predicted = pinch.ahead(now, 390, 844, focal);
   assert.ok(Math.abs((focal.x - predicted.ox) / predicted.s - (focal.x - now.ox) / now.s) < 1e-9, 'pinch focal point stays fixed');
   assert.ok(Math.abs((focal.y - predicted.oy) / predicted.s - (focal.y - now.oy) / now.s) < 1e-9);
-  const into = going(moved(0, 0, 16)), target = P.levelsAt(g, into.then.s * into.dpr).fine;
-  const requested = new Set(P.wantedPlates(g, into).map(p => p.depth));
-  assert.ok(requested.has(target) && requested.has(target - 1));
-  for (let depth = fine + 1; depth < target - 1; depth++) assert.ok(!requested.has(depth), 'intermediate levels are skipped');
   assert.ok(!P.fastZoom(at(100), m.ahead(at(100), 390, 844)));
+});
+
+test('a three-octave pinch wants the whole source window at the destination', () => {
+  const sc = going(moved(0, 0, 8)), destination = P.thenScreen(g, sc), target = P.levelsAt(g, sc.then.s * sc.dpr).fine;
+  assert.equal(target - fine, 3);
+  const wanted = new Set(P.wantedPlates(g, sc).map(key)), rank = P.rankOf(g, sc, () => false);
+  for (const cell of P.cellsInView(g, destination, target)) for (const p of P.windowOf(g, cell, target)) {
+    assert.ok(wanted.has(key(p)), `depth ${p.depth} is wanted`);
+    assert.ok(Number.isFinite(rank(p)), `depth ${p.depth} has a rank`);
+  }
 });
 
 test('the rank of the tiles of the trees is the nearness to where the camera is going, none beyond the places swept', () => {
