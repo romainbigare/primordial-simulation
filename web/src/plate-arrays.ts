@@ -69,8 +69,16 @@ export class PlateArrays {
   /** Slot `slot` holds no plate any more: its side layers are free. */
   release(slot: number): void { this.treesOf.release(slot); this.waterOf.release(slot); }
 
-  /** The cells with each plate of a chain named by its layer of the trees' array, for `PlateCompose.trees` (which reads the layer `slot` of the array it is given). */
-  treeCells(cells: DrawCell[]): DrawCell[] { return cells.map(c => ({ ...c, chain: c.chain.map(l => ({ ...l, slot: l.slot < 0 ? l.slot : this.side(l.slot) })) })); }
+  /** The cells with each plate named by its tree layer, or null when every linked layer is blank. */
+  treeCells(cells: DrawCell[]): DrawCell[] | null {
+    let hasTrees = false;
+    const mapped = cells.map(c => ({ ...c, chain: c.chain.map(l => {
+      const slot = l.slot < 0 ? l.slot : this.side(l.slot);
+      if (slot > NO_TREES) hasTrees = true;
+      return { ...l, slot };
+    }) }));
+    return hasTrees ? mapped : null;
+  }
 
   /** Every side layer is free (a lost context, a new world). */
   clear(): void { this.treesOf.clear(); this.waterOf.clear(); }

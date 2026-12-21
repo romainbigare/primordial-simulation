@@ -5,12 +5,11 @@
 // burns in view, and the live pass composes the map at its pace.
 import { between } from './between';
 import { Draw, Pass, Texture, notMade } from './gpu';
-import { BIND } from './layout';
+import { BIND, SMOKE_NEAR_M } from './layout';
+import { spend } from './cost';
 import type { Box, Fire } from './fire';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
-
-/** The frame of a draw that reads no trails (fire.ts `binds`: the flames' pixels lie as the view block says). */
 
 /** A rectangle of the target, px: x0, y0, x1, y1. */
 type Rect = [number, number, number, number];
@@ -42,10 +41,19 @@ export class Flames implements LiveLayer {
 
   /** Decide the draw of the frame: the part of the target the fires reach, with the ground's, the fire's and the shared bindings. */
   private prepare(f: LiveFrame): void {
-    const { gpu, ox, oy, s, d, w: W, h: H, map } = f, box = this.fire.flames;
-    this.burning = box !== null && !f.layerView && box[2] > -ox / s && box[0] < (W - ox) / s && box[3] > -oy / s && box[1] < (H - oy) / s;
+    const { gpu, ox, oy, s, d, w: W, h: H, map } = f;
+    this.burning = false;
+    // Bake the world frame at its own moment even if this particular view cannot see the plume.
     this.fire.prepare(gpu, f.waiting);
-    if (!this.burning || !box || !this.land) return;
+    const smoke = this.fire.flames;
+    if (!smoke || f.layerView || !this.land) return;
+    const view: Box = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
+    if (smoke[2] <= view[0] || smoke[0] >= view[2] || smoke[3] <= view[1] || smoke[1] >= view[3]) return;
+    // Match the live view uniform. Keep the full draw at the transition for rounding on the card.
+    const near = Math.fround(1 / Math.fround(s * d / map.cellM)) < Math.fround(SMOKE_NEAR_M);
+    const box = near ? this.fire.localFlames(f.moment.share, view) : smoke;
+    if (!box) { spend('fire culled', 1); return; }
+    this.burning = true;
     const ground = this.land.lawBinds(gpu, this.land.screen, between.ground());
     if (!ground) return;
     // (The target is the screen: a pixel of it is the screen's.)
@@ -66,6 +74,8 @@ export class Flames implements LiveLayer {
   draw(p: Pass, _f: LiveFrame, trees: Texture): void {
     if (!this.drawn) return;
     this.drawn.binds[BIND.treesTex] = trees;
+    spend('fire draws', 1);
+    spend('fire pixels', this.drawn.rect[2] * this.drawn.rect[3]);
     p.draw('flames', this.drawn, true);
   }
 }

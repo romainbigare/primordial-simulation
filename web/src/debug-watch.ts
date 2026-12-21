@@ -136,6 +136,8 @@ export class DebugWatch {
         wet_per_s: round(spent('impacts wet')), dry_per_s: round(spent('impacts dry')),
         mean_age_ms: spent('impacts wet') + spent('impacts dry') ? round(spent('impact age ms') / (spent('impacts wet') + spent('impacts dry'))) : null,
         cloud_draws_per_s: round(spent('cloud draws')), target_pixels_per_s: round(spent('cloud target pixels')) },
+      fire_draws_per_s: round(spent('fire draws')), fire_culled_per_s: round(spent('fire culled')),
+      fire_pixels_per_s: round(spent('fire pixels')), tree_depth_draws_per_s: round(spent('tree depth draws')),
       screen_pixels_per_s: round(spent('map screen pixels')), live_draws_per_s: round(spent('live draws')),
       upload_bytes_per_s: { ground: round(spent(BOOK.units.ground)), animals: round(spent(BOOK.units.animals)), detail: round(spent(BOOK.units.detail)) },
       ground_delivery: Object.fromEntries(['ground request', 'ground worker', 'ground request worker ms', 'ground upload', 'ground request upload ms', 'ground prediction used', 'ground prediction missed', 'ground first visible', 'ground request visible ms', 'ground unused eviction'].map(key => [key, round(spent(key))])),

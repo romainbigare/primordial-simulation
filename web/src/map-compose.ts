@@ -83,7 +83,12 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, p
   compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown));
   if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!));
   const seen = next && share >= versions.half() ? next : kept;
-  const trees = needsTrees ? compose.trees(gpu, arrays.trees, { ...seen, cells: arrays.treeCells(seen.cells) }, sc) : null;
+  const treeCells = needsTrees ? arrays.treeCells(seen.cells) : null;
+  let trees = null;
+  if (treeCells) {
+    trees = compose.trees(gpu, arrays.trees, { ...seen, cells: treeCells }, sc);
+    spend('tree depth draws', 1);
+  }
   spend(BOOK.drawCalls, gpu.draws - draws);
   st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, incoming!, slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
   const beforeLive = gpu.draws;

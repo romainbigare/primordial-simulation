@@ -117,6 +117,35 @@ test('water plate textures are allocated only when used', () => {
   assert.equal(dropped.length, made.length);
 });
 
+test('tree composition follows every linked resident layer', () => {
+  const PlateArrays = new Function('TOUCH_SCREEN', 'PLATE_SIDE', `${['plate-side', 'plate-budget', 'plate-arrays'].map(plain).join('\n')}\nreturn PlateArrays;`)(false, 258);
+  const gpu = { maxLayers: () => 2048, texture: (_label, _w, _h, _format, layers) => ({ layers }) };
+  const arrays = new PlateArrays(gpu);
+  const cells = [{ chain: [-1, 2, 3, 2, 2, 2].map(slot => ({ slot, k: 1 })) }];
+  assert.equal(arrays.treeCells(cells), null);
+  const layer = arrays.takeTrees(3, 1);
+  assert.deepEqual(arrays.treeCells(cells)[0].chain.map(l => l.slot), [-1, 0, layer, 0, 0, 0]);
+  arrays.release(3);
+  assert.equal(arrays.treeCells(cells), null);
+});
+
+test('live layers receive a zero texture when depth is absent', () => {
+  const live = new LivePass(), gpu = card(), writes = [], received = [];
+  gpu.write = (texture, data) => writes.push([texture, [...data]]);
+  live.f = {};
+  live.layers = [{ draw: (_pass, _frame, trees) => received.push(trees) }];
+  live.drawPrepared(gpu, null);
+  live.drawPrepared(gpu, null);
+  const depth = tex();
+  live.drawPrepared(gpu, depth);
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0][1], [0, 0, 0, 0]);
+  assert.equal(received[0].w, 1);
+  assert.equal(received[0].h, 1);
+  assert.equal(received[1], received[0]);
+  assert.equal(received[2], depth);
+});
+
 test('a cover slice clears the colour and optional tree attachments together inside its clip', () => {
   const live = new LivePass(), picture = tex(), clip = [0, 11, 258, 18];
   for (const trees of [tex(), null]) {

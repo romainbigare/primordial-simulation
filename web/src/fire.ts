@@ -71,6 +71,10 @@ export class Fire {
   private never = 0;
   /** The box the flames and their smoke reach (null: none); and whether dead walls stand on any square. */
   flames: Box | null = null;
+  /** Local flame extents of the latest and previous texture planes, and the previous plane's shape. */
+  private local: Box | null = null;
+  private localBefore: Box | null = null;
+  private beforeShape: [number, number] = [0, 0];
   /** The texture of the plant cover's draws where nothing of fire is known: one texel of nothing. */
   private blank: Texture | null = null;
   /** The smoke worked out for the frame shown (smoke.wgsl), till then one texel of none, and whether it is still to
@@ -120,13 +124,17 @@ export class Fire {
   put(w: number, h: number, cellM: number, p: FirePlanes | null, never: number, month: number): void {
     this.last = [w, h, cellM, p, never, month];
     if (this.held) return;
-    if (this.frameSeen !== between.frames) { this.dataBefore = this.data; this.frameSeen = between.frames; }
+    if (this.frameSeen !== between.frames) {
+      this.dataBefore = this.data; this.localBefore = this.local; this.beforeShape = [this.w, this.h];
+      this.frameSeen = between.frames;
+    }
     this.written++;
     this.w = w; this.h = h; this.cellM = cellM; this.never = never;
     if (p) this.burns.keep(p.age, month, never);
     // (Saturated ground does not burn: a scar lies on the dry land alone.)
     const n = w * h, scar = (i: number) => (!p || p.age[i] >= never ? 0 : Math.min(p.last[i], 1 - p.wet[i]));
     this.flames = p ? withHot(smokeBox(p, w, h, cellM), this.burns.hotBoxes(cellM), w, h) : null;
+    this.local = p ? flameBox(p, w, h) : null;
     // (Fire that ended in the frame fades out of the frame before's: the planes of nothing are the latest's.)
     if (!p || !(this.flames || p.ash.some((a, i) => a > 0 || p.cured[i] > 0 || scar(i) > 0))) {
       this.data = this.dataBefore && p ? new Uint16Array(4 * FIRE_PLANES * n) : null;
@@ -147,6 +155,22 @@ export class Fire {
     this.data = data;
     this.due = true;
     this.smokeDue = this.flames !== null;
+  }
+
+  /** Local fire intersecting the view, within the existing flames draw; smoke is excluded. */
+  localFlames(share: number, view: Box): Box | null {
+    if (!this.flames || !this.data) return null;
+    if (this.burns.list.length) return this.flames;
+    const before = share < 1 && this.dataBefore?.length === this.data.length;
+    if (before && (this.beforeShape[0] !== this.w || this.beforeShape[1] !== this.h)) return this.flames;
+    let result: Box | null = null;
+    for (const box of [this.local, before ? this.localBefore : null]) {
+      if (!box) continue;
+      const clipped: Box = [Math.max(box[0], this.flames[0]), Math.max(box[1], this.flames[1]), Math.min(box[2], this.flames[2]), Math.min(box[3], this.flames[3])];
+      if (clipped[0] >= clipped[2] || clipped[1] >= clipped[3] || clipped[0] >= view[2] || clipped[2] <= view[0] || clipped[1] >= view[3] || clipped[3] <= view[1]) continue;
+      result = result ? [Math.min(result[0], clipped[0]), Math.min(result[1], clipped[1]), Math.max(result[2], clipped[2]), Math.max(result[3], clipped[3])] : clipped;
+    }
+    return result;
   }
 
   /** Play the burn that took at `seeds` (m; none: at its strike `strike`, squares) and burnt the squares `reached` (1):
@@ -275,6 +299,17 @@ export class Fire {
     this.due = this.data !== null;
     this.smokeDue = this.flames !== null && this.data !== null;
   }
+}
+
+/** Squares with flames, grown for bilinear blending and held within the map. */
+function flameBox(p: FirePlanes, w: number, h: number): Box | null {
+  let b: Box | null = null;
+  for (let i = 0; i < w * h; i++) {
+    if (!(p.flame[i] > 0)) continue;
+    const x = i % w, y = Math.floor(i / w);
+    b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x + 1), Math.max(b[3], y + 1)] : [x, y, x + 1, y + 1];
+  }
+  return b && [Math.max(b[0] - BLEND_SQUARES, 0), Math.max(b[1] - BLEND_SQUARES, 0), Math.min(b[2] + BLEND_SQUARES, w), Math.min(b[3] + BLEND_SQUARES, h)];
 }
 
 /** The box `b` grown over the boxes of hot ground `hot` (squares), within a map `w` x `h` squares; null: none. */

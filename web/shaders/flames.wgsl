@@ -162,7 +162,7 @@ const PLUME_PX = vec2f(4.0, 12.0); const COLUMN_SMOOTH = 0.4;
 // `SMOKE_NEAR_E` m a pixel on, fading in over a wide span of zoom, so the ground a fire left changes slowly as the map
 // nears it, not from a veil to bare char within one step.
 const EXTINCTION = 4.5; const SMOKE_EARTH = 2.0; const SMOKE_EARTH_MOST = 0.4;
-const SMOKE_NEAR_E = vec2f(0.3, 4.0);
+const SMOKE_NEAR_E = vec2f(SMOKE_NEAR_M, 4.0);
 // Smoke scatters light about evenly over colours: grey to white (`SMOKE_RGB`), dark brown-grey within `SMOKE_YOUNG_M` of
 // the flames (`SMOKE_YOUNG_RGB`), where unburnt tar and soot darken it, and lit orange from below by the fire within
 // `SMOKE_LIT_M` of it, by `SMOKE_LIT` of its light.
