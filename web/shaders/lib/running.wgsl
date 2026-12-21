@@ -25,7 +25,7 @@ const ROLL_TRAVEL = vec2f(0.18, 0.5);
 // half a cycle apart (Vlachos 2010). Each fades with zero derivative before resetting.
 // A quarter turn between them prevents alignment at particular speeds. Unit length
 // weights keep the variance of independent waves steady through the crossing.
-fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, t: f32, dt: f32) -> vec3f {
+fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, clock: f32, dt: f32) -> vec3f {
   let scale = exp2(k);
   let wave = ROLL_SHORTEST_M * scale * scale;
   let side = WAVE_PEAK * wave;
@@ -33,6 +33,8 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, t: f32, dt: f32) -> 
   let wind = sqrt(min(wave, SEA_WAVE.y) / WIND_REFERENCE_M);
   let pace = velocity * mix(drift, wind, open);
   let travel = length(pace) * dt;
+  let shown = 1.0 - smoothstep(ROLL_TRAVEL.x, ROLL_TRAVEL.y, travel / wave);
+  if (shown == 0.0) { return vec3f(0.0); }
   let footprint = sqrt(e * e + travel * travel) / side;
   let dx = vec2f(footprint, 0.0);
   let dy = dx.yx;
@@ -47,7 +49,7 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, t: f32, dt: f32) -> 
 
   let cycles = ROLL_CYCLES / scale;
   let stagger = ROLL_STAGGER * (warp.x - warp.y);
-  let cycle = vec2f(0.0, 0.5) + (fract(t / REAL_WRAP_S) * cycles + stagger);
+  let cycle = vec2f(0.0, 0.5) + (clock * cycles + stagger);
   let phase = fract(cycle);
   let weight = normalize(smoothstep(vec2f(0.0), vec2f(1.0), 1.0 - abs(2.0 * phase - 1.0)));
   let slide = (r * pace) * (REAL_WRAP_S / (side * cycles));
@@ -58,7 +60,6 @@ fn current_band(k: f32, e: f32, velocity: vec2f, open: f32, t: f32, dt: f32) -> 
   let v = textureSampleGrad(detail_tex, detail_sampler, vec2f(-b.y, b.x) + fract(floor(cycle.y) * shift), WATER_FROM, dx, dy).rgb;
   let slopes = weight.x * (u.xy - 0.5) + weight.y * (v.yx - 0.5) * vec2f(1.0, -1.0);
   let focus = dot(weight, vec2f(u.z, v.z) * CAUSTIC_RANGE - 1.0);
-  let shown = 1.0 - smoothstep(ROLL_TRAVEL.x, ROLL_TRAVEL.y, travel / wave);
   return shown * vec3f((transpose(r) * slopes) * (2.0 * WAVE_RANGE), focus);
 }
 
@@ -78,13 +79,14 @@ fn current_light(e: f32, velocity: vec2f, rough: f32, white: f32, open: f32, t: 
   let creek = 1.0 - smoothstep(0.25 * ROLL_LONGEST_M, 0.75 * ROLL_LONGEST_M, e);
   let sea = 1.0 - smoothstep(0.25 * SEA_LAST_E, SEA_LAST_E, e);
   let shown = mix(creek, sea, open);
-  if (shown <= 0.0 || textureDimensions(detail_tex).x <= 1u) { return vec3f(0.0); }
+  if (shown <= 0.0) { return vec3f(0.0); }
   let level = max(ROLL_FIRST, 0.5 * log2(e * ROLL_PX / ROLL_SHORTEST_M));
   let k = floor(level);
   let share = fract(level);
   let weight = normalize(vec2f(1.0 - share, share));
-  let fine = current_band(k, e, velocity, open, t, dt);
-  let broad = current_band(k + 1.0, e, velocity, open, t, dt);
+  let clock = fract(t / REAL_WRAP_S);
+  let fine = current_band(k, e, velocity, open, clock, dt);
+  let broad = current_band(k + 1.0, e, velocity, open, clock, dt);
   let g = weight.x * fine + weight.y * broad;
   var slope = g.xy;
   if (open > 0.0) {

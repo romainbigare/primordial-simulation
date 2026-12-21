@@ -72,12 +72,14 @@ const LEAF_FALL_SPREAD = 0.25;
 // and the snow's line the share draws (`snow_line`) and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it.
 // `off` and `lit` read a crown texel's leaf part and light from its colour, `change` is the leaves' colour change since the version (web/src/season-mix.ts `Leaves`).
 struct SeasonNow { stock: f32, line: f32, buried: f32, keep: f32, hold: f32, off: f32, change: vec3f, lit: f32, kept: f32 }
-fn season_now(q: vec2f, crowns: bool) -> SeasonNow {
+fn season_uv(q: vec2f) -> vec2f {
   let squares = season.info.yz;
   var at = q;
   if (season.globe.x > 0.0) { at.x = at.x - floor(at.x / squares.x) * squares.x; }
-  let uv = (at + 1.0) / (squares + 2.0);
-  let a = textureSampleLevel(season_tex, plate_colour_sampler, uv, 0, 0.0);
+  return (at + 1.0) / (squares + 2.0);
+}
+fn season_now(q: vec2f, uv: vec2f, a: vec4f, crowns: bool) -> SeasonNow {
+  let squares = season.info.yz;
   if (!crowns) {
     return SeasonNow(0.0, snow_line(a.x), 0.0, 1.0, 0.0, 0.0, vec3f(0.0), 0.0, edge_kept(q, squares));
   }
@@ -184,8 +186,7 @@ fn seasonal_floor(ground: vec3f, z: vec4f, sn: SeasonNow, q: vec2f, cover: f32) 
 // the ground shows through the crown; a sparse tree's lit tips catch snow too. For the distant
 // field the ground sample itself carries the leaves. Snow follows the light and the linear reach
 // of the leafy part of a crown (the square root of its area). Leaf loss acts once, after snow.
-fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: vec2f, texel_m: f32) -> vec3f {
-  let sn = season_now(q, c.a > 0.0);
+fn season_laid(c: vec4f, canopy: vec4f, ground: vec3f, z: vec4f, edge: f32, q: vec2f, texel_m: f32, sn: SeasonNow) -> vec3f {
   let cover = snow_over(snow_line_of(z), sn.line, edge) * sn.kept;
   var floor_ = seasonal_floor(ground, z, sn, q, cover);
   if (cover > 0.0) {
@@ -255,8 +256,13 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   let screen_m = season.info.w * max(length(dpdx(q)), length(dpdy(q)));
   // The climate and the atmosphere are never read for a data layer or a view with no live season.
   let air_on = laid && season.air.w > 0.0 && screen_m < 120.0 && (season.air.z >= 0.0 || screen_m < 3.0);
-  var sn: SeasonNow;
-  if (air_on && screen_m < 3.0) { sn = season_now(q, false); }
+  // Surface, crown motion and wind share the same snow line even at a shoreline.
+  var uv_season = vec2f(0.0);
+  var weather = vec4f(0.0);
+  if (laid) {
+    uv_season = season_uv(q);
+    weather = textureSampleLevel(season_tex, plate_colour_sampler, uv_season, 0, 0.0);
+  }
   let seconds = season.air.y;
   var climate = vec4f(0.0);
   var air = AirLook(0.0, 0.0, 0.0);
@@ -290,6 +296,9 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   var first_c = vec4f(0.0);
   var first_z = vec4f(0.0);
   var first_canopy = vec4f(0.0);
+  var first_flow = vec4f(0.0);
+  var first_rough = vec2f(0.0);
+  let moving_water = current_time.w == 0.0 && surface_info.x > 0.0 && textureDimensions(detail_tex).x > 1u;
   for (var j = 0; j <= i32(share > 0.0); j++) {
     let i = near + j;
     let w = select(1.0 - share, share, j > 0);
@@ -302,10 +311,19 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     }
     let layer = chain_water(v, i);
     if (layer >= 0.0 && surface_info.x > 0.0 && w > 0.0) {
-      let a = textureSampleLevel(motion_a, plate_colour_sampler, at, i32(layer + 0.5), 0.0);
+      let same_water = same_point && share < 1.0 && layer == chain_water(v, near);
+      var a = first_flow;
+      var b = first_rough;
+      if (!same_water) {
+        a = textureSampleLevel(motion_a, plate_colour_sampler, at, i32(layer + 0.5), 0.0);
+        if (moving_water && a.x > 0.0) {
+          b = textureSampleLevel(motion_b, plate_colour_sampler, at, i32(layer + 0.5), 0.0).xy;
+        }
+      }
+      if (j == 0) { first_flow = a; first_rough = b; }
       if (a.x > 0.0) {
         flow += w * a;
-        rough += w * textureSampleLevel(motion_b, plate_colour_sampler, at, i32(layer + 0.5), 0.0).xy;
+        rough += w * b;
       }
     }
     var sample_canopy = first_canopy;
@@ -327,7 +345,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     if (air_on && screen_m < 3.0 && strength > 0.0 && sample_canopy.a > 0.0 && abs(gust) > 0.0) {
       let shift = AIR_CROWN_SHIFT_PX * min(1.0, AIR_CROWN_SHIFT_M / max(texel_m, 1e-4)) * strength * gust;
       let moved = textureSampleLevel(plate_canopy, plate_colour_sampler, at + wind_direction * shift / f32(PLATE_SIDE), i32(chain_slot(v, i) + 0.5), 0.0);
-      let snowed = snow_over(snow_line_of(sample_z), sn.line, chain_edge(v, i));
+      let snowed = snow_over(snow_line_of(sample_z), snow_line(weather.x), chain_edge(v, i));
       let leaves = ease(0.05, 0.25, dot(sample_canopy.rgb, LUMA));
       let colour = moved.rgb * sample_canopy.a / max(moved.a, 1e-4);
       let glint = 1.0 + CROWN_GLINT * sample_canopy.a * leaves * (1.0 - snowed) * strength * gust;
@@ -343,7 +361,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   }
   // The water runs at the display resolution and time, even across a pair of
   // differently aged plates. Use a local origin to retain sub-metre precision.
-  if (current_time.w == 0.0 && flow.x > 1.0 / 255.0 && canopy.a < 1.0) {
+  if (moving_water && flow.x > 1.0 / 255.0 && canopy.a < 1.0) {
     let side = v.squares * current_time.z;
     let corner = v.place.xy * side;
     pix_origin = floor(corner / 1024.0) * 1024.0;
@@ -363,6 +381,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     c = vec4f(c.rgb + (1.0 - canopy.a) * change, c.a);
   }
   var colour = c.rgb;
+  var sn: SeasonNow;
   if (laid) {
     // k is the blended source's distance below the finest grid. The focus lattice can
     // itself be coarse, so compare with the camera's requested level, not the lattice.
@@ -373,7 +392,8 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     if (surface_info.x > 0.0 && gap > LEVEL_EPSILON && max(z.x, z.y) > 0.0 && c.a < 1.0) {
       c = vec4f(surface_ground(v, c, z, gap, texel_m), c.a);
     }
-    colour = season_laid(c, canopy, ground, z, edge, q, texel_m);
+    sn = season_now(q, uv_season, weather, c.a > 0.0);
+    colour = season_laid(c, canopy, ground, z, edge, q, texel_m, sn);
     if (air_on && screen_m < 1.0 && canopy.a > 0.0 && length(climate.xy) > 0.2) {
       colour = falling_foliage(colour, canopy, world_at, screen_m, climate.xy, seconds, season_change(q).x);
     }
@@ -393,8 +413,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
   if (air_on && season.air.w > 1.0 && screen_m < 3.0 && surface_info.x > 0.0 && length(climate.xy) > 3.0 && c.a < 0.5) {
     var sand_q = q;
     if (season.globe.x > 0.0) { sand_q.x -= floor(sand_q.x / season.info.y) * season.info.y; }
-    let uv = (sand_q + 1.0) / (season.info.yz + 2.0);
-    let dry = textureSampleLevel(season_tex, plate_colour_sampler, uv, 2, 0.0).w;
+    let dry = textureSampleLevel(season_tex, plate_colour_sampler, uv_season, 2, 0.0).w;
     if (dry > 0.5) {
       let deposit = surface_sample(sand_q, 1).w;
       let crest = mix(0.2 * ease(0.04, 0.4, deposit), 1.0, ease(5.0, 85.0, deposit));
@@ -418,11 +437,13 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     let snowed = snow_over(snow_line_of(z), sn.line, edge);
     let land = 1.0 - ease(0.02, 0.2, flow.x);
     let pulse = ease(0.35, 0.85, gust);
-    let age = fract(seconds / GUST_WINDOW_S);
-    let stream = world_at - wind_direction * min(length(wind), 12.0) * (age - 0.5) * GUST_WINDOW_S;
-    let streak = ease(0.0, 0.1, min(age, 1.0 - age)) * smoothstep(0.70, 0.88, air_pattern(stream, vec2f(45.0, 4.0), wind_direction).r);
     let exposed = snowed * land * (1.0 - canopy.a) * (1.0 - ease(1.0, 3.0, screen_m));
-    colour = mix(colour, ramp_flat(), SNOW_DRIFT_GAIN * exposed * pulse * streak);
+    if (exposed > 0.0 && pulse > 0.0) {
+      let age = fract(seconds / GUST_WINDOW_S);
+      let stream = world_at - wind_direction * min(length(wind), 12.0) * (age - 0.5) * GUST_WINDOW_S;
+      let streak = ease(0.0, 0.1, min(age, 1.0 - age)) * smoothstep(0.70, 0.88, air_pattern(stream, vec2f(45.0, 4.0), wind_direction).r);
+      colour = mix(colour, ramp_flat(), SNOW_DRIFT_GAIN * exposed * pulse * streak);
+    }
   }
   if (air_on) {
     let mist = clamp(air.mist * (1.0 - AIR_CROWN_CLEAR * canopy.a), 0.0, AIR_MIST_MAX);
