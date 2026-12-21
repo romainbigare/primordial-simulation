@@ -20,7 +20,7 @@ import { GroundReader, lieOf } from './ground-reads';
 import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
 import { TileTextures, TileUpload } from './ground-upload';
-import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf } from './ground-types';
+import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PLANE_A, PLANE_B, PLANE_C, PlateAt, Squares, TileMeta, keyOf } from './ground-types';
 
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
@@ -165,11 +165,17 @@ export class GroundTiles {
     this.next();
   }
 
+  /** Bytes in a tile's fixed planes, excluding the variable list of channel segments. */
+  planeBytes(): number {
+    const side = this.meta.size + 2 * this.meta.gutter;
+    return side * side * (PLANE_A + PLANE_B + PLANE_C) * Uint16Array.BYTES_PER_ELEMENT;
+  }
+
   /** Mean worker time for a tile at this depth, ms. */
   tileCost(p: PlateAt): number { return this.tileCosts.get(p.depth) ?? this.tileCosts.get(p.depth - 1) ?? this.tileCosts.get(p.depth + 1) ?? 1; }
 
   /** Whether the tile `p` is kept and not stale: made, whether or not it is on the GPU yet (the workers make a tile once). */
-  private made(p: PlateAt): boolean { return this.kept.has(keyOf(p.depth, p.x, p.y)) && !this.stale.has(keyOf(p.depth, p.x, p.y)); }
+  made(p: PlateAt): boolean { return this.kept.has(keyOf(p.depth, p.x, p.y)) && !this.stale.has(keyOf(p.depth, p.x, p.y)); }
 
   /** Whether the tile `p` is made and on the GPU. */
   has(p: PlateAt): boolean {

@@ -200,6 +200,11 @@ export class JobBudget {
   msPerMp(): number { return this.screenMs(1e6); }
 
   /** Milliseconds `px` pixels of plates are thought to take. */
-  screenMs(px: number): number { const fit = this.costs.get('plate');
-    return (fit?.fixed ?? 0) + (fit?.rate ?? COST_MS.plate) * px / this.shareOf('plate'); }
+  screenMs(px: number): number { return this.estimateMs('plate', px); }
+
+  /** Estimated cost of a draw or transfer using the same measurements as job sizing. */
+  estimateMs(work: Work, units: number): number {
+    const fit = this.costs.get(work);
+    return (fit?.fixed ?? 0) + (fit?.rate ?? COST_MS[work]) * units / this.shareOf(work);
+  }
 }

@@ -3,8 +3,9 @@
 // is made again only where the camera moved or something it reads changed.
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, immediatePlate, type Screen } from './plate-choice';
+import { orderSources } from './plate-sources';
 import { rankOf } from './plate-rank';
-import { type Grid, type PlateAt, type Squares, gridOf, overlaps, parentOf, isBase, levelsAt, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, PLATE_SIDE, gridOf, overlaps, parentOf, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-season';
 import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
@@ -20,7 +21,7 @@ import { MOST_PX_PER_M } from './map-camera';
 const BASE_RANK = -1;
 
 /** The plan: the screen, the plates to draw in order (each of a version alive, drawn aside where it is of the version pending), the places of the mirror, the plates the screen composes from now (the version pending holds them and never takes their slots), and what it was made for. */
-export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean; refinement?: PlateAt[] })[]; arrivals: number; version: number; mirror: Set<number>; visibleGround: Set<number>; dependencies: Map<number, PlateAt[]> }
+export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean; bundle?: number; refinement?: PlateAt[] })[]; arrivals: number; version: number; mirror: Set<number>; visibleGround: Set<number>; dependencies: Map<number, PlateAt[]> }
 
 /** The screen as the map's canvas shows it: its camera, size in css px, the drawn pixels a css pixel and the copies of a
  * globe's columns. */
@@ -121,6 +122,12 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
       if (want.held || (!moving && !immediatePlate(g, sc, want.at, held.has(placeKey(want.at))))) continue;
       queue.push({ ...want, version: (aside ? pending! : into).id, aside, refinement: refinements.get(placeKey(want.at)) });
     }
+  }
+  // A pending version already has a strict mirror and spare-slot order.
+  if (tiles && shown && !pending && queue.length > 1) {
+    const upload = st.budget.estimateMs('ground', tiles.planeBytes());
+    orderSources(g, sc, queue, st.gesture.focal, p => store.best(p) !== null, dependencies,
+      st.budget.screenMs(PLATE_SIDE ** 2), t => tiles.has(t) ? 0 : upload + (tiles.made(t) ? 0 : tiles.tileCost(t)));
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   const visibleGround = new Set<number>();

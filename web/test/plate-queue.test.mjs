@@ -281,6 +281,36 @@ test('a smaller mirror group fits before a group that would be split at capacity
   assert.deepEqual(demand.urgent, new Set([...large, small].map(key)));
 });
 
+test('bundle rank keeps a visible source chain together and dispatches it before other admitted work', t => {
+  const cells = P.cellsInView(g, sc, lv.fine);
+  const plates = [
+    { at: cells[0], bundle: 2 }, { at: cells[1], bundle: 1 },
+    { at: cells[2], bundle: 2 }, { at: cells[3], bundle: 1 },
+    { at: cells[4] },
+  ];
+  const tiles = Array.from({ length: 5 }, (_, x) => ({ depth: 99, x, y: 0 }));
+  const make = queue => P.groundWanted(g, sc, queue, w => [tiles[plates.findIndex(p => p.at === w.at)]]);
+  const ranked = make(plates), plain = make(plates.map(({ at }) => ({ at })));
+  const work = demand => demand.dispatch(demand.keys, () => false).map(key);
+  const order = work(ranked), baseline = work(plain), priority = [tiles[1], tiles[3]].map(key);
+  const finish = list => Math.max(...priority.map(k => list.indexOf(k))) + 1;
+  assert.ok(priority.every(k => order.includes(k)));
+  assert.ok(finish(order) < finish(baseline));
+  assert.ok(order.indexOf(key(tiles[3])) < order.indexOf(key(tiles[0])));
+  assert.deepEqual(new Set(order), new Set(ranked.keys.map(key)), 'other admitted work remains dispatchable');
+  const [nx, ny] = P.across(g.meta, g.map, d0), capacity = 56 - nx * ny;
+  const admitted = new Set(ranked.keys.slice(0, capacity).map(key));
+  assert.ok(priority.every(k => admitted.has(k)), 'the chain fits together in the pin budget');
+  const competing = Array.from({ length: capacity }, (_, x) => ({ depth: 98, x, y: 0 }));
+  const crowded = P.groundWanted(g, sc, [plates[0], plates[1], plates[3]], w => w === plates[0] ? competing : [tiles[plates.indexOf(w)]]);
+  const pin = new Set(crowded.keys.slice(0, capacity).map(key));
+  assert.ok(priority.every(k => pin.has(k)), 'the ranked chain fits ahead of an oversized competing group');
+  assert.ok(competing.some(tile => !pin.has(key(tile))), 'the competing group is deferred');
+  const split = ranked.dispatch([tiles[0], tiles[1]], () => false).map(key);
+  assert.equal(split[0], key(tiles[0]), 'an incomplete chain does not gain dispatch priority');
+  t.diagnostic(`priority chain completes after ${finish(order)} jobs, compared with ${finish(baseline)} without bundle ranks`);
+});
+
 test('speculative admission never blocks visible or mirror ground', () => {
   const visible = P.cellsInView(g, sc, lv.fine)[0];
   const remote = { depth: lv.fine, x: 1000, y: 1000 };
