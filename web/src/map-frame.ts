@@ -126,12 +126,13 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
 /** A support job and its following screen share a batch and keep independent timing. Report input delivery only after the frame's commands have flushed. */
 function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
   const { versions } = st;
-  // Put texture writes before the next screen so they never write behind a screen reading those textures.
-  if (!st.job) st.job = timed(BOOK.frame.support, () => sendJob(st, gpu));
   const last = st.submittedView, { ox, oy, s } = st.cam;
   // Includes the temporary camera offset of a shaking ground, and its return to rest.
   const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
+  // Plan the final canvas first, so a resize shares the same budget as a camera change.
   const output = versions.shown ? presentation(st, sc, moved) : sc;
+  const screenPending = st.dirty || !!(versions.shown && moved);
+  if (!st.job) st.job = timed(BOOK.frame.support, () => sendJob(st, gpu, screenPending));
   if (!st.dirty && !(versions.shown && moved)) return false;
   st.dirty = false;
   gpu.begin();

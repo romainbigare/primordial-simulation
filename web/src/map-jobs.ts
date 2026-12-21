@@ -75,7 +75,7 @@ export function monthStep(st: MapState): void {
 /** Read the player's question first, then version blockers, ready visible plates or their ground, then the work outside the view. */
 const PRIORITY = { read: 0, blocker: 1, visiblePlate: 2, visibleGround: 3, plate: 4, ground: 5, detail: 6, animals: 7 };
 
-export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
+export function sendJob(st: MapState, gpu: HeldGpu, screenPending = false): Job | null {
   const { plan, grid, land } = st, candidates: Candidate[] = [];
   const visibleTile = (t: PlateAt) => plan!.visibleGround.has(placeKey(t)) || squaresInView(grid!, plan!.sc, tileSquares(grid!, t));
   const ground = grid && plan ? land?.tiles.uploadChoice(visibleTile) : null;
@@ -95,9 +95,9 @@ export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
   gpu.begin();
   return st.support.send(candidates, kind => {
     const run = () => {
-      if (kind !== 'ground') return runJob(st, gpu, kind);
+      if (kind !== 'ground') return runJob(st, gpu, kind, screenPending);
       const tiles = land!.tiles, began = performance.now(), speed = pace(st);
-      const budget = st.budget.units(kind, speed);
+      const budget = st.budget.units(kind, speed, screenPending);
       let units = tiles.upload(gpu, ground!.layer);
       if (!units) return null;
       // Tile payloads are fixed-size. Admit another visible tile only if both
@@ -123,7 +123,7 @@ export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
   });
 }
 
-function runJob(st: MapState, gpu: HeldGpu, kind: Exclude<JobKind, 'ground'>): Job | null {
+function runJob(st: MapState, gpu: HeldGpu, kind: Exclude<JobKind, 'ground'>, screenPending: boolean): Job | null {
   const began = performance.now(), speed = pace(st), plan = st.plan;
   switch (kind) {
     case 'readback': {
@@ -137,7 +137,7 @@ function runJob(st: MapState, gpu: HeldGpu, kind: Exclude<JobKind, 'ground'>): J
       return sentJob(st, fence, began, kind);
     }
     case 'plate': {
-      const plate = plan && platesJob(st, gpu, plan);
+      const plate = plan && platesJob(st, gpu, plan, screenPending);
       return plate ? sentJob(st, timed('map support submit ms', () => gpu.submit()), began, kind, plate.whole, plate.cost) : null;
     }
     default: {
@@ -198,13 +198,13 @@ function inHandOf(st: MapState, plan: Plan, whole: Job['whole'], speed: number):
 /** Draw plates of the plan, in its order, as much as the budget allows for one job (the plate in hand first): a plate is begun, then its marks' cells are decided (each costs `JobBudget.cellPx` pixels
  * of the job's, at least one row of cells), then its rows drawn with what the job has left, so a plate's decision and its first rows are one job. The plates made whole by it; null where nothing was done
  * (nothing wanted is ready, every slot holds a plate of less reach, or a program is not made yet). */
-function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole']; cost: Sent } | null {
+function platesJob(st: MapState, gpu: HeldGpu, plan: Plan, screenPending: boolean): { whole: Job['whole']; cost: Sent } | null {
   const ps = plateState(st);
   if (!ps) return null;
   const whole: Job['whole'] = [], cellPx = st.budget.cellPx();
   const began = performance.now();
   const speed = pace(st);
-  const budget = st.budget.units('plate', speed);
+  const budget = st.budget.units('plate', speed, screenPending);
   let left = budget, used = 0, drawn = 0, cells = 0;
   while (left >= PLATE_SIDE) {
     if (used && performance.now() - began >= st.budget.targetMs(speed)) break;

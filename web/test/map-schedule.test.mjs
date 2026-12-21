@@ -363,3 +363,32 @@ test('a focus level change retargets pending terrain without camera motion or ar
   }
   assert.equal(plans, 1);
 });
+
+test('terrain budgets know whether a screen follows, including continuous camera changes', () => {
+  for (const kind of ['ground', 'plate']) {
+    const m = fixture(), pending = [];
+    m.st.budget.units = (work, _pace, screen) => { if (work === kind) pending.push(screen); return 256; };
+    if (kind === 'plate') {
+      m.st.land.tiles.uploadChoice = () => null;
+      m.st.plan.queue.push({ ready: true, at: { x: 1, visible: true }, version: 1 });
+    }
+    m.frame(1);
+    assert.equal(pending[0], true);
+    m.land(); m.frame(2);
+    assert.equal(pending[1], true);
+    if (m.st.job) { m.st.job.visible = false; for (const p of m.st.job.whole) p.at.visible = false; }
+    m.st.land.tiles.uploadChoice = () => kind === 'ground' ? { layer: 5, visible: false } : null;
+    m.land(); m.st.dirty = false; m.frame();
+    assert.equal(pending[2], false);
+  }
+});
+
+test('an indivisible ground tile above the shared budget still reaches the screen', () => {
+  const m = fixture(), tileBytes = 1362400;
+  m.st.budget.units = () => 500000;
+  m.st.land.tiles.upload = () => tileBytes;
+  m.frame(1);
+  assert.equal(m.st.job.cost.units, tileBytes);
+  assert.equal(m.queue.length, 2);
+  assert.equal(m.queue[1].commands[0][0], 'screen');
+});

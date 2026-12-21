@@ -265,3 +265,36 @@ test('clean progress finishes a nearby boundary only within the next capacity st
   for (let i = 0; i < 64; i++) completion(b, clock, 'plate');
   assert.equal(rows(), Math.floor(62000 / P.PLATE_SIDE), 'the capacity ceiling holds');
 });
+
+test('pending screens share pressured frame capacity without reducing healthy or support-only work', () => {
+  const b = steady();
+  for (const work of ['plate', 'ground']) assert.equal(b.units(work, 1, true), b.units(work, 1));
+  b.frame(600);
+  b.frame(600 + F);
+  b.frame(600 + 2 * F);
+  for (const work of ['plate', 'ground']) {
+    assert.ok(b.units(work, 1, true) < b.units(work, 1));
+    assert.ok(b.units(work, 1, true) > 0);
+  }
+  assert.equal(b.units('detail', 1, true), b.units('detail', 1));
+});
+
+test('controlled screen and plate workload reduces missed deadlines while retaining progress', () => {
+  function simulate(pendingScreen) {
+    const b = steady();
+    let now = 30 * F, late = 0, pixels = 0;
+    for (let i = 0; i < 240; i++) {
+      const units = b.units('plate', 1, pendingScreen);
+      pixels += units;
+      // A 14 ms screen follows a plate job at the budget's default cost.
+      const missed = 14 + units * 1e-4 > F;
+      late += Number(missed);
+      now += missed ? 2 * F : F;
+      b.frame(now);
+    }
+    return { late, pixels };
+  }
+  const before = simulate(false), after = simulate(true);
+  assert.ok(after.late <= before.late * 0.6, JSON.stringify({ before, after }));
+  assert.ok(after.pixels >= before.pixels, JSON.stringify({ before, after }));
+});

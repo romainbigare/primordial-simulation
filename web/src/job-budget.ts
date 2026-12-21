@@ -151,11 +151,13 @@ export class JobBudget {
   /** The time a job or a step of the page's thread may take, ms: the target at rest, less the way to the target while the view moves that the camera's speed has gone, `pace` (0 at rest to 1: camera-motion.ts `pace`; the one source of the targets). */
   targetMs(pace: number): number { return TARGET_REST_MS - (TARGET_REST_MS - TARGET_MOVING_MS) * pace; }
 
-  /** The units the next job of `work` holds at most at `pace`: its target time at the estimated cost and the share held, and at least the floor. */
-  units(work: Work, pace: number): number {
+  /** Size work within its target. When sharing a late frame, allow only the first recovery step until cadence recovers. */
+  units(work: Work, pace: number, screenPending = false): number {
     const fit = this.costs.get(work);
-    const capacity = fit ? 1 : this.clean.get(work)?.capacity ?? 1;
-    return Math.max((this.targetMs(pace) - (fit?.fixed ?? 0)) * Math.min(this.frameShare, this.shareOf(work)) * capacity / (fit?.rate ?? COST_MS[work]), FLOOR[work]);
+    const pressuredScreen = screenPending && this.frameShare < 1 && (work === 'plate' || work === 'ground');
+    const capacity = fit || pressuredScreen ? 1 : this.clean.get(work)?.capacity ?? 1;
+    const share = Math.min(this.frameShare, this.shareOf(work), pressuredScreen ? LATE_FRAME_SHARE * RECOVER : 1);
+    return Math.max((this.targetMs(pace) - (fit?.fixed ?? 0)) * share * capacity / (fit?.rate ?? COST_MS[work]), FLOOR[work]);
   }
 
   /** Spend partial progress towards the next clean capacity step only if it completes a plate.
