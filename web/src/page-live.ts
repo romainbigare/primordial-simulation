@@ -1,6 +1,7 @@
 // The world open: a tape or a saved world read in, or the live world made and run by the core in its worker, with the
 // ground's tiles and the slots of cover of the view asked for as it moves.
 import { World, parse, gunzip, YEAR_MONTHS, fetchBytes } from './data';
+import { coastYear } from './coast-date';
 import { schedule } from './schedule';
 import { View } from './map';
 import { Live } from './live';
@@ -101,9 +102,10 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     ready: () => (from ? openSaved(from) : newWorld()),
     referenceArrived: (id, cancelled) => {
       if (page.live !== l || id !== referenceSerial || page.referenceYear === null) return;
-      page.referenceYear = null; page.growing = false; holds.add('arrival', performance.now());
+      page.referenceYear = null; page.growing = false; holds.add(coastYear === null ? 'arrival' : 'look', performance.now());
       $('reference-grow').hidden = true; $('reference-arrival-label').textContent = cancelled ? 'Stopped early' : 'Ready to explore';
-      $('reference-arrival').hidden = false; $('reference-play').focus(); applyGear();
+      if (coastYear === null) { $('reference-arrival').hidden = false; $('reference-play').focus(); }
+      applyGear();
     },
     // The new world's job moves the loading screen's step of the land: the stages done of all (the planet's air its own).
     stage: (name, at, of) => { if (page.live === l) boot.at('land', at / of, name === 'air' ? 'and the air of the planet' : ''); },
@@ -205,7 +207,7 @@ export function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
 
 /** Make a new live world of the form's settings. */
 export function newWorld(): void {
-  referenceSerial++; page.referenceYear = referenceYearAsked(); page.growing = false;
+  referenceSerial++; page.referenceYear = coastYear ?? referenceYearAsked(); page.growing = false;
   $<HTMLInputElement>('reference-year').checked = false;
   $('reference-grow').hidden = page.referenceYear === null; $('reference-arrival').hidden = true;
   if (page.referenceYear !== null) {

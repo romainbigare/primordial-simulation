@@ -15,7 +15,7 @@ const centres = {
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-12, `${actual} != ${expected}`);
 
 test('each selected site stays at its own square coordinates for the entire route', () => {
-  assert.deepEqual(COAST_SITES, [...Object.keys(centres), 'east', 'southwest', 'near-shore']);
+  assert.deepEqual(COAST_SITES, [...Object.keys(centres), 'east', 'crossing', 'southwest', 'near-shore']);
   for (const site of Object.keys(centres)) for (const t of [0, 5, 8, 12, 17, 100]) {
     const { x, y } = coastRoute(site, t);
     assert.deepEqual([x, y], centres[site]);
@@ -91,4 +91,69 @@ test('completion follows the final hold and sampling is independent of call orde
   coastRoute('shoal', 16);
   assert.deepEqual(coastRoute('shoal', 5), before);
   for (const t of [NaN, Infinity, -Infinity]) assert.throws(() => coastRoute('land', t), RangeError);
+});
+
+
+test('crossing reproduces all recorded views and holds the last view', () => {
+  const samples = [
+    [0, 44932, 52114, 5786.7],
+    [0.572, 44936, 52112, 4531.65],
+    [1.008, 44951, 52100, 2452.38],
+    [1.334, 44933, 52046, 1167.59],
+    [1.396, 44897, 51994, 643.94],
+    [1.576, 44853, 51950, 485.66],
+    [1.692, 44872, 51892, 334.23],
+    [2.04, 44799, 51736, 155.41],
+    [2.36, 44791, 51575, 74.96],
+    [2.58, 43696, 50156, 44.72],
+    [3.585, 22407, 49828, 44.72],
+    [4.582, 13408, 54361, 86.8],
+    [4.588, 13454, 54391, 86.8],
+    [5.229, 14158, 55571, 164.07],
+    [5.594, 14250, 55815, 208.71],
+    [6, 14234, 56432, 378.98],
+    [6.405, 14309, 56741, 744.15],
+    [6.533, 14269, 56842, 1428.29],
+    [6.596, 14267, 56850, 1487.86],
+    [6.978, 14219, 56865, 2730.26],
+    [7.601, 14226, 56864, 4029.89],
+    [8.626, 14253, 56831, 4029.89],
+    [9.061, 14259, 56823, 6658.26],
+    [9.629, 14259, 56821, 8144.26],
+    [10.637, 14259, 56821, 8144.26],
+    [11.659, 14259, 56821, 8144.26],
+    [12.679, 14259, 56821, 8144.26],
+    [13.036, 14259, 56817, 6163.13],
+    [13.406, 14258, 56827, 2540.33],
+    [13.559, 14258, 56828, 2537.78],
+    [13.685, 14258, 56828, 2537.78],
+    [13.837, 14258, 56828, 2537.78],
+    [14.186, 14258, 56828, 2537.78],
+    [14.437, 14289, 56883, 2537.78],
+    [14.689, 14393, 57010, 2537.78],
+    [14.709, 14393, 57010, 2537.78],
+    [14.98, 14467, 57075, 2537.78],
+    [15.267, 14477, 57071, 2537.78],
+    [15.301, 14479, 57060, 2998.99],
+    [15.54, 14490, 57028, 4045.33],
+  ];
+  assert.equal(samples.length, 40);
+  for (const [t, x, y, pxPerSquare] of samples) {
+    const view = coastRoute('crossing', t);
+    near(view.x, x / 2000); near(view.y, y / 2000);
+    near(view.mpp, 2000 / pxPerSquare);
+    assert.equal(view.done, false);
+  }
+  const end = coastRoute('crossing', 15.54);
+  assert.deepEqual(coastRoute('crossing', 18.539), end);
+  assert.deepEqual(coastRoute('crossing', 18.54), { ...end, done: true });
+  assert.deepEqual(coastRoute('crossing', 100), { ...end, done: true });
+});
+
+test('crossing interpolates recorded centres and scale between samples', () => {
+  const view = coastRoute('crossing', 0.286);
+  near(view.x, (22.466 + 22.468) / 2);
+  near(view.y, (26.057 + 26.056) / 2);
+  near(view.mpp, 2000 / Math.sqrt(5786.7 * 4531.65));
+  assert.deepEqual(coastRoute('crossing', -1), coastRoute('crossing', 0));
 });

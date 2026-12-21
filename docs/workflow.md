@@ -192,6 +192,9 @@ cannot identify a process crash. The short report omits screenshots, snapshots, 
 The separate `coast.html` page uses the seed 1 Highlands terrain and holds the simulation after growth.
 For an exact saved state use World to open the original `worlds/start.bin.gz` or pass a same-origin `?world=URL`.
 Select a site and tap Run to begin a Debug recording.
+**Shore crossing** (`?site=crossing`) grows a new island to year 20 + 8/12 and holds it there.
+It interpolates 40 camera positions and scales over 15.540 seconds, then holds the last view for three seconds.
+The path includes a long pan, a hold at 0.246 m/px, a retreat and a second zoom. A saved world keeps its own date.
 **Southwest centred pinch** (`?site=southwest`) and **Southwest near-shore pinch** (`?site=near-shore`) start at
 14,406 / 56,902 metres. The second keeps 14,354 / 56,964 metres under the same screen point. Both zoom to
 0.0125 m/px in 0.6 seconds or four seconds (`&speed=slow`), with three-second holds before and after.

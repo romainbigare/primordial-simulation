@@ -1,5 +1,6 @@
 // A separate entry point for coast.html. It never starts a replay on navigation or reload.
 import './main';
+import { coastYear } from './coast-date';
 import { BOOK, total } from './cost';
 import { COAST_MODES, coastMode } from './coast-mode';
 import { COAST_SITES, coastRoute, type CoastSite, type CoastSpeed } from './coast-route';
@@ -15,13 +16,13 @@ function holdCoastWorld(): void {
   holds.add('look', performance.now());
 }
 if (new URLSearchParams(location.search).get('world')) holds.add('look', performance.now());
-else schedule.next(holdCoastWorld);
+else if (coastYear === null) schedule.next(holdCoastWorld);
 const coastBox = document.createElement('section');
 coastBox.className = 'glass coast';
 coastBox.setAttribute('aria-label', 'Coastal rendering test');
 const coastSite = document.createElement('select'), coastRun = document.createElement('button'), coastNote = document.createElement('span');
 coastSite.setAttribute('aria-label', 'Test location');
-const coastNames = { shallow: 'Shallows', shoal: 'Shoal', land: 'Dry land', deep: 'Deep water', east: 'East shore',
+const coastNames = { shallow: 'Shallows', shoal: 'Shoal', land: 'Dry land', deep: 'Deep water', east: 'East shore', crossing: 'Shore crossing',
   southwest: 'Southwest centred pinch', 'near-shore': 'Southwest near-shore pinch' };
 for (const key of COAST_SITES) coastSite.add(new Option(coastNames[key], key));
 const coastSpeed = document.createElement('select');
@@ -36,11 +37,17 @@ coastSelect.value = coastMode;
 const requestedSite = new URLSearchParams(location.search).get('site');
 if (COAST_SITES.some(s => s === requestedSite)) coastSite.value = requestedSite!;
 function showPinchSpeed(): void { coastSpeed.hidden = coastSite.value !== 'southwest' && coastSite.value !== 'near-shore'; }
-coastSite.onchange = showPinchSpeed;
+coastSite.onchange = () => {
+  if ((coastSite.value === 'crossing') !== (requestedSite === 'crossing')) reloadTest();
+  else showPinchSpeed();
+};
 showPinchSpeed();
-coastSelect.onchange = () => {
+coastSelect.onchange = reloadTest;
+function reloadTest() {
   if (debug.recording) {
     coastSelect.value = coastMode;
+    coastSite.value = COAST_SITES.find(s => s === requestedSite) ?? COAST_SITES[0];
+    showPinchSpeed();
     coastNote.textContent = 'Save with Debug Stop before changing tests.';
     return;
   }
@@ -49,7 +56,7 @@ coastSelect.onchange = () => {
   url.searchParams.set('site', coastSite.value);
   url.searchParams.set('speed', coastSpeed.value);
   location.replace(url);
-};
+}
 coastNote.textContent = 'Paused · Changing tests reloads the world. Run records a zoom.';
 coastNote.setAttribute('role', 'status');
 coastRun.textContent = 'Run';
@@ -82,9 +89,13 @@ function runCoast(site: CoastSite): void {
     coastNote.textContent = 'Use Earth view on the seed 1 Highlands world, 32 × 32.';
     return;
   }
+  const year = world.meta.frames[pageState.frame].year;
+  if (!pageState.saved && coastYear !== null && Math.abs(year - coastYear) > 1e-9) {
+    coastNote.textContent = 'Wait for the crossing month. Reload if growth was cancelled.'; return;
+  }
   panels.close();
   const speed = coastSpeed.value as CoastSpeed;
-  debug.beginRoute({ site, mode: coastMode, speed });
+  debug.beginRoute({ site, mode: coastMode, speed, year: year.toFixed(4) });
   coastSelect.disabled = coastSite.disabled = coastSpeed.disabled = true; coastRun.textContent = 'Cancel';
   coastStart = coastReading();
   let elapsed = 0, last = coastStart.at;
