@@ -255,7 +255,10 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   let dry = dry_at(at);
   var light = vec4f(0.0);
   var plume = vec4f(0.0);
-  let specks = embers_at(at, e, time);
+  var specks = vec3f(0.0);
+  if (f.flame > 0.0 || (abs(b.inside) < 1e8 && (b.live > 0.0 || b.age < SMOULDER_MONTHS))) {
+    specks = embers_at(at, e, time);
+  }
   // Ground-bound fire marks and flames cannot stand on liquid. Smoke aloft remains visible over it.
   let ground_hot = hot_at(at, e);
   var on_liquid = 1.0;
@@ -312,27 +315,34 @@ fn burn_line(at: vec2f, blur_m: f32, e: f32, fine: bool) -> BurnLine {
   let glow = GLOW * GLOW_EARTH * ease(0.0, GLOW_SHARE, f.flame) * min(f.length / GLOW_M, 1.0) * ease(GLOW_E.x, GLOW_E.y, e);
   light += vec4f(glow * GLOW_RGB, 0.0);
   // The smoke over it all, far: its column's depth, drawn thicker (`SMOKE_EARTH`); its texture moves with the wind.
-  let col = smoke_at(at);
-  // Crossfade two short displacements. Long-lived smoke keeps moving downwind without
-  // accumulating shear between neighbouring squares or rotating the world around its origin.
-  let cycle = fract(time / SMOKE_DRIFT_S);
-  let times = vec2f(cycle, fract(cycle + 0.5)) - 0.5;
-  let offset = f.wind * SMOKE_DRIFT_S;
-  let scale = vec2f(SMOKE_STREAK, 1.0) * SMOKE_TEXTURE_M;
-  let first = (at - offset * times.x) / scale;
-  let second = (at - offset * times.y) / scale;
-  let blend = ease(0.0, 0.5, abs(times.x));
-  let billow = mix(noise(first, 21).x, noise(second, 21).x, blend);
-  let streaked = at / scale;
-  let rough = 1.6 * ease(SMOKE_GAPS.x, SMOKE_GAPS.y, 0.55 + 0.6 * billow + 0.35 * noise(SMOKE_BILLOWS * streaked, 22).x + SMOKE_MOTTLE_SHARE * noise(SMOKE_BILLOWS * SMOKE_MOTTLE * streaked, 23).x);
-  // (A thick column does not make the smoke a step at its texture's edge: its depth is held soft under `SMOKE_COLUMN_MOST`, g/m², so the texture's billows set how much shows.)
-  let depth = SMOKE_COLUMN_MOST * (1.0 - exp(-col.x / SMOKE_COLUMN_MOST));
-  let smoke = 1.0 - exp(-EXTINCTION * depth * SMOKE_EARTH * max(rough, 0.0));
-  let tone = mix(mix(SMOKE_YOUNG_RGB, SMOKE_RGB, ease(0.0, SMOKE_YOUNG_M, col.y)), GLOW_RGB, SMOKE_LIT * exp(-col.y / SMOKE_LIT_M));
-  // The smoke stands some hundreds of metres up: close to the ground the map draws what is under it, the smoke fading
-  // out as a pixel takes from `SMOKE_NEAR_E.y` down to `SMOKE_NEAR_E.x` m. The plume of the flames is drawn over it, and under them.
-  let a = clamp(smoke, 0.0, SMOKE_EARTH_MOST) * ease(SMOKE_NEAR_E.x, SMOKE_NEAR_E.y, e);
-  let under = vec4f(tone * a, a);
+  let smoke_fade = ease(SMOKE_NEAR_E.x, SMOKE_NEAR_E.y, e);
+  var a = 0.0;
+  var under = vec4f(0.0);
+  if (smoke_fade > 0.0) {
+    let col = smoke_at(at);
+    if (col.x != 0.0) {
+      // Crossfade two short displacements. Long-lived smoke keeps moving downwind without
+      // accumulating shear between neighbouring squares or rotating the world around its origin.
+      let cycle = fract(time / SMOKE_DRIFT_S);
+      let times = vec2f(cycle, fract(cycle + 0.5)) - 0.5;
+      let offset = f.wind * SMOKE_DRIFT_S;
+      let scale = vec2f(SMOKE_STREAK, 1.0) * SMOKE_TEXTURE_M;
+      let first = (at - offset * times.x) / scale;
+      let second = (at - offset * times.y) / scale;
+      let blend = ease(0.0, 0.5, abs(times.x));
+      let billow = mix(noise(first, 21).x, noise(second, 21).x, blend);
+      let streaked = at / scale;
+      let rough = 1.6 * ease(SMOKE_GAPS.x, SMOKE_GAPS.y, 0.55 + 0.6 * billow + 0.35 * noise(SMOKE_BILLOWS * streaked, 22).x + SMOKE_MOTTLE_SHARE * noise(SMOKE_BILLOWS * SMOKE_MOTTLE * streaked, 23).x);
+      // (A thick column does not make the smoke a step at its texture's edge: its depth is held soft under `SMOKE_COLUMN_MOST`, g/m², so the texture's billows set how much shows.)
+      let depth = SMOKE_COLUMN_MOST * (1.0 - exp(-col.x / SMOKE_COLUMN_MOST));
+      let smoke = 1.0 - exp(-EXTINCTION * depth * SMOKE_EARTH * max(rough, 0.0));
+      let tone = mix(mix(SMOKE_YOUNG_RGB, SMOKE_RGB, ease(0.0, SMOKE_YOUNG_M, col.y)), GLOW_RGB, SMOKE_LIT * exp(-col.y / SMOKE_LIT_M));
+      // The smoke stands some hundreds of metres up: close to the ground the map draws what is under it, the smoke fading
+      // out as a pixel takes from `SMOKE_NEAR_E.y` down to `SMOKE_NEAR_E.x` m. The plume of the flames is drawn over it, and under them.
+      a = clamp(smoke, 0.0, SMOKE_EARTH_MOST) * smoke_fade;
+      under = vec4f(tone * a, a);
+    }
+  }
   let combined = plume + (1.0 - plume.a) * under;
   let smoke_over = combined * (SMOKE_MAX / max(SMOKE_MAX, combined.a));
   // Light the flames give, dimmed by the smoke far over them, over the map and the smoke as far as it outshines them
