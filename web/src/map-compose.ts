@@ -57,12 +57,16 @@ export function surfaceOf(st: MapState, gpu: HeldGpu, version: { land: number; l
     ? { ...st.land.surface(gpu, version.land), detail: groundDetail(gpu) } : null;
 }
 
+/** Fixed water phase and exposure for the coastal diagnostic. */
+const FROZEN_WATER_TIME_S = 0, FROZEN_WATER_STEP_S = 1 / 60;
+
 /** Read the current field directly on the screen. The flow is stored on the same
  * links as the colour, so neither scrolling nor a fade can leave a plate one tick behind. */
 export function currentOf(st: MapState): Current | null {
   const arrays = st.arrays, data = arrays?.current;
   if (!arrays || !data || st.look.mode !== 'earth') return null;
-  return { ...data, skipLight: coastMode === 'light', time: between.now().realS, step: 1 / st.beat.pace.fpsAt(st.cellM / st.cam.s), layer: slot => arrays.water(slot) };
+  return { ...data, skipLight: coastMode === 'light', time: coastMode === 'frozen' ? FROZEN_WATER_TIME_S : between.now().realS,
+    step: coastMode === 'frozen' ? FROZEN_WATER_STEP_S : 1 / st.beat.pace.fpsAt(st.cellM / st.cam.s), layer: slot => arrays.water(slot) };
 }
 
 /** Compose the screen `sc` from the plates of the version shown, over the open sea; while the version pending fades in, then the plates it names (those drawn aside and the kept it does not draw again) over them by the share the fade has

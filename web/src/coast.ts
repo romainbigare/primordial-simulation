@@ -1,5 +1,6 @@
 // A separate entry point for coast.html. It never starts a replay on navigation or reload.
 import './main';
+import { BOOK, total } from './cost';
 import { COAST_MODES, coastMode } from './coast-mode';
 import { COAST_SITES, coastRoute, type CoastSite } from './coast-route';
 import { debug, holds, map, panels } from './page-parts';
@@ -46,12 +47,21 @@ coastBox.append(coastSite, coastSelect, coastRun, coastNote);
 document.body.append(coastBox);
 
 let coastTask = 0;
+function coastReading() {
+  return { at: performance.now(), composed: map.composed, cpu: total(BOOK.compose) };
+}
+let coastStart: ReturnType<typeof coastReading>;
 function finishCoast(completed: boolean): void {
   if (!coastTask) return;
   schedule.cancel(coastTask); coastTask = 0;
-  debug.event('coast-end', { completed });
+  const end = coastReading(), duration = end.at - coastStart.at, count = end.composed - coastStart.composed;
+  const rate = duration > 0 ? 1000 * count / duration : 0;
+  debug.event('coast-end', {
+    completed, site: coastSite.value, mode: coastMode, elapsed_ms: duration, composed: count,
+    compositions_per_s: rate, mean_compose_cpu_ms: count > 0 ? (end.cpu - coastStart.cpu) / count : null,
+  });
   coastRun.textContent = 'Run'; coastSelect.disabled = coastSite.disabled = false;
-  coastNote.textContent = (completed ? 'Finished.' : 'Cancelled.') + ' Use Debug Stop to save.';
+  coastNote.textContent = (completed ? `Finished. ${rate.toFixed(1)} map draws/s.` : 'Cancelled.') + ' Use Debug Stop to save.';
   if (!completed) map.fit();
 }
 
@@ -65,7 +75,8 @@ function runCoast(site: CoastSite): void {
   panels.close();
   debug.beginRoute({ site, mode: coastMode });
   coastSelect.disabled = coastSite.disabled = true; coastRun.textContent = 'Cancel';
-  let elapsed = 0, last = performance.now();
+  coastStart = coastReading();
+  let elapsed = 0, last = coastStart.at;
   const place = (v: ReturnType<typeof coastRoute>) => {
     map.centreOn(v.x, v.y, v.mpp);
     coastNote.textContent = 'Recording · ' + v.mpp.toPrecision(3) + ' m/px';

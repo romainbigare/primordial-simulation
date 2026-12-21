@@ -189,12 +189,15 @@ metres per CSS pixel over 17 seconds, holding each scale for three seconds. Long
 Cancel returns to fit.
 Use Debug Stop for the zip. Reloading never starts the path. The site names describe candidate terrain.
 Changing the test reloads the page. Reopen a locally selected file after changing tests.
-**Normal** keeps both water effects. **No water ticks** suppresses only the extra automatic water redraws.
+**Normal** keeps both water effects. **Frozen water** keeps redraws and highlights but fixes the water time and exposure. **No water ticks** suppresses only the extra automatic water redraws.
 **No highlights** keeps the clock, flow textures and wet mask but skips moving reflected light during composition.
 **Smaller cache** caps the plate arrays at 226 slots. The grid may change its level while zooming.
 **2× display cap** limits Earth composition to the plate planning density and leaves the UI at device resolution.
 The cap changes both pixel work and output memory. Compare the actual canvas and slot counts in `perf.render`.
-Use the same site for each run. The `coast-start` event and the interrupted report name the test and site.
+Use the same saved world and site for each run. Compare Normal, Frozen water and No highlights separately.
+The `coast-start` event and the interrupted report name the test and site. The `coast-end` event gives the wall
+time, map compositions per second and mean CPU composition time over the route. Compare completed runs only.
+These rates measure the map, which can be redrawn by several layers. They do not measure display presentation.
 
 The normal game and coastal page record the scheduled water rate, whether water can tick, and the feedback source
 in `perf.render`. The GPU timer has priority. After two seconds without a timing sample, the page compares completed screens
