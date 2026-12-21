@@ -487,3 +487,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 .ambient-control input { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }
 .ambient-status { flex-basis: 100%; font-size: .8rem; }
 .ambient-status:empty { display: none; }
+
+/* Recovery is available even if world loading cannot finish. */
+.recovery { position: fixed; z-index: 101; left: 50%; transform: translateX(-50%); top: calc(var(--edge) + env(safe-area-inset-top)); width: min(390px, 92vw); padding: 14px; font-size: 14px; }
+.recovery button { display: inline-block; margin: 8px 10px 0 0; padding: 10px; border-radius: 8px; background: #ffffff20; color: inherit; }

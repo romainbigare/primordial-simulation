@@ -304,6 +304,17 @@ export class MapView {
     return true;
   }
 
+  /** Cheap readings for the recovery log. No readback or wait on the card. */
+  renderState(): object {
+    const st = this.st, cv = st.gpuCv, gpu = st.gpu;
+    return {
+      canvas_px: cv && [cv.width, cv.height], water_plates: st.beat.visible.size,
+      water_hz: st.beat.pace.fpsAt(st.cellM / st.cam.s), texture_bytes: gpu?.memory().reduce((sum, [, bytes]) => sum + bytes, 0),
+      oldest_fence_ms: gpu && Math.round(gpu.behind()), screen_fence_ms: st.screenFence && Math.round(st.screenFence.ms()),
+      composed: st.composed,
+    };
+  }
+
   /** The plates now, for the debug log (null before the map has any). */
   gauges(): PlateGauges | null { return gaugesOf(this.st, this.unsettled()); }
 

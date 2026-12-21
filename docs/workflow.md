@@ -175,6 +175,11 @@ The picture tool's `owner` set takes the second snapshot and plays one month int
 
 ## 9. Debug logs from the owner
 
+While Debug records, the browser keeps the last 32 rendering samples and lifecycle events locally if storage permits.
+After an interruption, reopen the same tab and choose **Save report** to download `ew-interrupted.json`, then
+**Dismiss** to clear it. Stop and ordinary page exits end the recording cleanly. An interrupted recording alone
+cannot identify a process crash. The short report omits screenshots, snapshots, addresses and player input.
+
 The page's Debug button (top right on a phone, beside World) records a log of a session (`web/src/debug.ts`). It
 becomes a red Stop button with the time recorded, and a Flag button comes beside it. Flag keeps the moment: a note
 from the owner, a picture of the map and a snapshot of the world. Stop

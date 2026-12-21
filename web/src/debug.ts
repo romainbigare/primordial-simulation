@@ -10,6 +10,8 @@ import type { Stats } from './live';
 import type { WorldAsked } from './world-form';
 import { iconSvg } from './icons';
 import { shotOf } from './debug-shot';
+import { DebugJournal } from './debug-journal';
+import { offerRecovery } from './debug-recovery';
 import { DebugWatch } from './debug-watch';
 import type { PlateSource } from './debug-plates';
 import { debugZip, type Recording } from './debug-report';
@@ -38,6 +40,7 @@ export interface DebugPage extends PlateSource {
   layer(): string | null;
   /** The god tool on, and its brush's radius (m); null: none. */
   tool(): { tool: string; radius_m: number } | null;
+  renderState(): object;
   view(): View;
   /** The place under css px (x, y) of the map, in squares. */
   placeAt(x: number, y: number): [number, number];
@@ -69,6 +72,7 @@ const STOP_WAIT_MS = 6000;
 const NAME_CHARS = 60;
 
 export class DebugLog {
+  private journal = new DebugJournal(PAGE_BUILD);
   private rec: Recording | null = null;
   private watch: DebugWatch;
   private lastView = 0; private viewTimer = 0; private viewPending: View | null = null;
@@ -82,8 +86,21 @@ export class DebugLog {
     this.watch = new DebugWatch(page, (k, d) => this.event(k, d), (k, d) => this.autoFlag(k, d));
     button.onclick = () => (this.rec ? this.stop() : this.start());
     flagButton.onclick = () => this.flag();
+    offerRecovery(this.journal);
+    for (const kind of ['pagehide', 'pageshow', 'visibilitychange', 'webglcontextlost', 'webglcontextrestored']) {
+      window.addEventListener(kind, () => this.checkpoint(kind), true);
+    }
     this.listen();
     this.showButtons();
+  }
+
+  /** Sample only while recording. Keep user input, file contents and addresses out of browser storage. */
+  private checkpoint(kind: string, render?: object): void {
+    if (!this.rec) return;
+    const w = this.page.world(), v = this.page.view();
+    this.journal.record(kind, {
+      hidden: document.hidden, year: this.page.year(), seed: w?.meta.seed, ...this.viewInfo(v), ...(render ?? this.page.renderState()),
+    });
   }
 
   /** Log an event of kind `kind` (nothing while the log is off). */
@@ -92,6 +109,7 @@ export class DebugLog {
     if (!r) return null;
     if (r.events.length >= MOST_EVENTS && (kind === 'pointer' || kind === 'view' || kind === 'perf')) { r.dropped++; return null; }
     const e = { t: Math.round(performance.now() - r.t0), k: kind, ...data };
+    if (kind === 'perf') { const render = this.page.renderState(); this.checkpoint(kind, render); Object.assign(e, { render }); }
     r.events.push(e);
     return e;
   }
@@ -158,6 +176,7 @@ export class DebugLog {
     };
     this.rec = { t0: performance.now(), wall0: now, events: [], files: [], pending: [], flags: 0, shots: 0, snapshots: 0, dropped: 0 };
     this.event('session', session);
+    this.checkpoint('start');
     this.newWorld();
     this.event('state', this.state());
     this.snapshot('start');
@@ -173,6 +192,7 @@ export class DebugLog {
     if (!r) return;
     this.event('state', this.state());
     this.event('end', { ended: new Date().toISOString() });
+    this.checkpoint('stop');
     this.rec = null;
     this.watch.stop(); traceTo(null); clearInterval(this.ticker); clearTimeout(this.viewTimer);
     this.noteBox.hidden = true;
