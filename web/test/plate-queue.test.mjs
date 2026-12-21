@@ -202,6 +202,34 @@ test('mirror dispatch finishes the last missing input before starting another gr
   assert.deepEqual(demand.urgent, new Set([a, b, c, d].map(key)));
 });
 
+test('visible near-complete mirrors finish before unrelated live work, without losing live work', () => {
+  const at = P.cellsInView(g, sc, lv.fine)[0];
+  const live = [...new Map(P.cellsInView(g, sc, lv.fine).flatMap(p => P.groundUnder(g, p, 0)).map(t => [key(t), t])).values()];
+  assert.ok(live.length > 2);
+  const [a, b, held] = [0, 1, 2].map(x => ({ depth: 99, x, y: 0 }));
+  const demand = P.groundWanted(g, sc, [{ at }], () => [a, b, held], () => 1, () => true);
+  const work = demand.dispatch(demand.keys, t => key(t) === key(held));
+  const order = work.map(key);
+  assert.deepEqual(order.slice(0, 2), [key(a), key(b)]);
+  assert.ok(live.every(t => order.includes(key(t))), 'live work remains queued');
+  assert.ok([a, b].every(t => demand.urgent.has(key(t))), 'completion tiles are urgent for uploads');
+  const split = demand.dispatch([...live, a], () => false).map(key);
+  assert.equal(split[0], key(live[0]), 'a group missing an unadmitted input cannot pass live work');
+});
+
+test('completion priority favors one missing input and does not pass live work for offscreen mirrors', () => {
+  const cells = P.cellsInView(g, sc, lv.fine), remote = { depth: lv.fine, x: 1000, y: 1000 };
+  const plates = [cells[0], cells[1], remote].map(at => ({ at }));
+  const [a, b, c, d, held] = [0, 1, 2, 3, 4].map(x => ({ depth: 99, x, y: 0 }));
+  const demand = P.groundWanted(g, sc, plates, w => w === plates[0] ? [a, b] : w === plates[1] ? [c, held] : [d], () => 1, () => true);
+  const work = demand.dispatch(demand.keys, t => key(t) === key(held)).map(key);
+  const live = P.cellsInView(g, sc, lv.fine).flatMap(at => P.groundUnder(g, at, 0));
+  assert.equal(work[0], key(c));
+  assert.ok(work.indexOf(key(a)) < work.indexOf(key(live[0])));
+  assert.ok(work.indexOf(key(live[0])) < work.indexOf(key(d)));
+  assert.ok(demand.urgent.has(key(d)), 'offscreen mirror inputs remain urgent for uploads');
+});
+
 test('a smaller mirror group fits before a group that would be split at capacity', () => {
   const plates = [1000, 1001].map(x => ({ at: { depth: lv.fine, x, y: 1000 } }));
   const large = Array.from({ length: 55 }, (_, x) => ({ depth: 99, x, y: 0 }));

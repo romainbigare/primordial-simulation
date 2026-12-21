@@ -53,15 +53,44 @@ test('a wanted tile, and the ancestor that stands in for it, are never let go; t
   assert.equal(kept.get(G.keyOf(4, 0, 0)).asked, 9);
   // Taking the oldest again and again lets go of everything but the pinned and the coarsest.
   const gone = [];
-  for (let k = G.oldestUnpinned(META, kept, pinned); k; k = G.oldestUnpinned(META, kept, pinned)) { gone.push(k.layer); kept.delete(G.keyOf(k.depth, k.x, k.y)); }
+  for (let k = G.oldestUnpinned(META, kept, pinned, new Set(), 9); k; k = G.oldestUnpinned(META, kept, pinned, new Set(), 9)) { gone.push(k.layer); kept.delete(G.keyOf(k.depth, k.x, k.y)); }
   assert.deepEqual(gone.sort(), [3, 4]);
   assert.ok(kept.has(G.keyOf(3, 0, 0)) && kept.has(G.keyOf(4, 0, 0)) && kept.has(G.keyOf(5, 0, 0)));
 });
 
 test('of the tiles not pinned, the one asked for least lately goes first', () => {
   const kept = keptOf([tile(4, 0, 0, 0, 5), tile(4, 1, 0, 1, 2), tile(4, 0, 1, 2, 7)]);
-  assert.equal(G.oldestUnpinned(META, kept, new Set()).layer, 1);
-  assert.equal(G.oldestUnpinned(META, kept, new Set([G.keyOf(4, 1, 0)])).layer, 0);
+  assert.equal(G.oldestUnpinned(META, kept, new Set(), new Set(), 7).layer, 1);
+  assert.equal(G.oldestUnpinned(META, kept, new Set([G.keyOf(4, 1, 0)]), new Set(), 7).layer, 0);
+});
+
+test('recent valid coarse inputs have a bounded preference under eviction pressure', () => {
+  const inputs = [tile(4, 0, 0, 0, 8), tile(5, 0, 0, 1, 9), tile(6, 0, 0, 2, 9), tile(6, 1, 0, 3, 10), tile(6, 2, 0, 4, 11)];
+  const evict = prefer => {
+    const kept = keptOf(inputs);
+    for (let i = 0; i < 3; i++) {
+      const victim = prefer ? G.oldestUnpinned(META, kept, new Set(), new Set(), 11) : [...kept.values()].reduce((a, b) => a.asked <= b.asked ? a : b);
+      kept.delete(G.keyOf(victim.depth, victim.x, victim.y));
+    }
+    return [...kept.values()].filter(t => t.depth <= 5).length;
+  };
+  assert.equal(evict(false), 0);
+  assert.equal(evict(true), 2);
+  const old = keptOf([tile(4, 0, 0, 0, 1), tile(6, 0, 0, 1, 2)]);
+  assert.equal(G.oldestUnpinned(META, old, new Set(), new Set(), 11).layer, 0);
+});
+
+test('stale tiles go first without evicting pins or reserving coarse tiles', () => {
+  const kept = keptOf([tile(3, 0, 0, 0, 0), tile(4, 0, 0, 1, 9), tile(5, 0, 0, 2, 10), tile(6, 0, 0, 3, 1)]);
+  const pinned = new Set([G.keyOf(4, 0, 0)]), stale = new Set([G.keyOf(4, 0, 0), G.keyOf(5, 0, 0)]);
+  assert.equal(G.oldestUnpinned(META, kept, pinned, stale, 10).layer, 2);
+  kept.delete(G.keyOf(5, 0, 0));
+  assert.equal(G.oldestUnpinned(META, kept, pinned, stale, 10).layer, 3);
+  kept.delete(G.keyOf(6, 0, 0));
+  assert.equal(G.oldestUnpinned(META, kept, pinned, stale, 10), null);
+  pinned.clear();
+  stale.clear();
+  assert.equal(G.oldestUnpinned(META, kept, pinned, stale, 10).layer, 1);
 });
 
 test('a page names only the tiles that may be read: a tile that may not is looked past to the one above it', () => {

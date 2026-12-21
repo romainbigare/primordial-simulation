@@ -4,11 +4,11 @@
 import type { Camera } from './gesture';
 import { cellsInView, copiesOf, immediatePlate, type Screen } from './plate-choice';
 import { rankOf } from './plate-rank';
-import { type Grid, type PlateAt, type Squares, gridOf, overlaps, isBase, levelsAt, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, gridOf, overlaps, parentOf, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-season';
 import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
-import { type Want, groundWanted, queueFor } from './plate-queue';
+import { type Want, groundWanted, queueFor, refinementOrder } from './plate-queue';
 import { behind } from './map-version';
 import { PlateCompose } from './plate-compose';
 import { type Page, across } from './ground-types';
@@ -20,7 +20,7 @@ import { MOST_PX_PER_M } from './map-camera';
 const BASE_RANK = -1;
 
 /** The plan: the screen, the plates to draw in order (each of a version alive, drawn aside where it is of the version pending), the places of the mirror, the plates the screen composes from now (the version pending holds them and never takes their slots), and what it was made for. */
-export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean })[]; arrivals: number; version: number; mirror: Set<number>; visibleGround: Set<number>; dependencies: Map<number, PlateAt[]> }
+export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boolean; refinement?: PlateAt[] })[]; arrivals: number; version: number; mirror: Set<number>; visibleGround: Set<number>; dependencies: Map<number, PlateAt[]> }
 
 /** The screen as the map's canvas shows it: its camera, size in css px, the drawn pixels a css pixel and the copies of a
  * globe's columns. */
@@ -85,29 +85,46 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   // The version fixes the cover generation. A new grid clears the plan, and a new
   // density can change cover thresholds. Reuse only the last plan's matching places.
   const previous = st.plan && st.plan.version === current?.id && st.plan.sc.dpr === sc.dpr ? st.plan.dependencies : null;
+  function footprint(p: PlateAt, cover: number): PlateAt[] {
+    const reads = plateReads(st, g, p, cover).ground;
+    return [...new Map(reads.map(t => [placeKey(t), t])).values()];
+  }
   function ready(p: PlateAt): boolean {
     if (!tiles || !current) return true;
     const key = placeKey(p);
-    let ground = dependencies.get(key) ?? previous?.get(key);
-    if (!ground) {
-      const reads = plateReads(st, g, p, current.cover).ground;
-      ground = [...new Map(reads.map(t => [placeKey(t), t])).values()];
-    }
+    const ground = dependencies.get(key) ?? previous?.get(key) ?? footprint(p, current.cover);
     dependencies.set(key, ground);
     return ground.every(t => tiles.has(t));
   }
   if (into) {
     const mirror = pending && shown ? mirrorOf(g, st.sharp.field) : null;
     mirror?.forEach(at => held.add(placeKey(at)));
-    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready, stale: staleOf(st), room, mirror });
+    let list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready, stale: staleOf(st), room, mirror });
+    // While a month waits for terrain, use spare slots to sharpen the month still
+    // on screen. Reserve the missing mirror first and never request extra ground.
+    const refinements = new Map<number, PlateAt[]>();
+    if (tiles && pending && shown && !pending.box && pending.fadeMs > 0 && pending.look === shown.look && !versions.fading()) {
+      const missing = list.filter(q => !q.want.held && held.has(placeKey(q.want.at)));
+      let spare = store.size - store.counts().held - missing.length;
+      if (spare > 0 && missing.some(q => !q.want.ready)) {
+        list = refinementOrder(g, sc, list, p => store.best(p) !== null, p => {
+          if (!spare || !immediatePlate(g, sc, p, false) || (p.depth > g.meta.depths[0] && store.best(parentOf(p)) === null)) return false;
+          const ground = footprint(p, shown.cover);
+          if (!ground.every(t => tiles.has(t))) return false;
+          refinements.set(placeKey(p), ground);
+          spare--;
+          return true;
+        }, held);
+      }
+    }
     for (const { want, aside } of list) {
       if (want.held || (!moving && !immediatePlate(g, sc, want.at, held.has(placeKey(want.at))))) continue;
-      queue.push({ ...want, version: (aside ? pending! : into).id, aside });
+      queue.push({ ...want, version: (aside ? pending! : into).id, aside, refinement: refinements.get(placeKey(want.at)) });
     }
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   const visibleGround = new Set<number>();
-  tiles?.want(groundWanted(g, sc, queue, w => {
+  tiles?.want(groundWanted(g, sc, queue.filter(w => !w.refinement), w => {
     const ground = dependencies.get(placeKey(w.at)) ?? [];
     if (immediatePlate(g, sc, w.at, held.has(placeKey(w.at)))) for (const t of ground) visibleGround.add(placeKey(t));
     return ground;

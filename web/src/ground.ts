@@ -1,8 +1,8 @@
 // The ground's tiles on the GPU (view/src/ground): made once in workers of their own (tiles-worker.ts) and kept, so the
 // world never waits for a picture. What draws asks for the tiles it needs in order (`want`); the workers make them in that
 // order, and a request that left the demand is dropped. The tiles a demand names, the nearest kept ancestor of each not
-// kept yet, and the coarsest are never let go (ground-keep.ts); of the rest the tiles asked for least lately go first once
-// `MOST_TILES` are kept. A page of one depth under a rectangle (`pageFor`, ground-page.ts) names, for each tile, the
+// kept yet, and the coarsest are never let go (ground-keep.ts); stale tiles go first, and recent coarse tiles get a bounded
+// preference within the remaining eviction order once `MOST_TILES` are kept. A page of one depth under a rectangle (`pageFor`, ground-page.ts) names, for each tile, the
 // finest kept tile that holds it, so a tile not made yet is drawn from its nearest kept ancestor (stretched, softer); past
 // it, the page of the coarsest tiles. Each draw reads the page built for its own rectangle. The tiles that came go to the
 // GPU one at a time (`upload`), and a tile is had (`has`) once it is there. The page keeps no copy of a tile: after a lost
@@ -239,8 +239,8 @@ export class GroundTiles {
     }
   }
 
-  /** The tile asked for least lately that the last demand did not pin (none of the coarsest). */
-  private oldest(): Kept | null { return oldestUnpinned(this.meta, this.kept, this.pinned); }
+  /** The eviction candidate that the last demand did not pin (none of the coarsest). */
+  private oldest(): Kept | null { return oldestUnpinned(this.meta, this.kept, this.pinned, this.stale, this.views); }
 
   /** After a lost context the card's tiles are empty: forget them and ask for those last wanted again. */
   lost(): void {

@@ -42,7 +42,10 @@ export function landJob(st: MapState): boolean {
     const s = st.store.slot(slot);
     if (!s || s.version !== version || placeKey(s.at) !== placeKey(at)) continue;
     if (s.stale || !st.versions.of(version) || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
-    else st.store.whole(slot, at, version);
+    else {
+      st.store.whole(slot, at, version);
+      if (st.versions.pending && version === shown?.id) spend('shown refinements', 1);
+    }
   }
   // An incoming plate may complete a shared source during a fade before the swap.
   if (job.whole.length && st.versions.fading()) st.focusRevision = -1;
@@ -173,10 +176,10 @@ function inHandOf(st: MapState, plan: Plan, whole: Job['whole'], speed: number):
     st.drawing = null;
   }
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, spares(st, plan));
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, w.refinement ? () => true : spares(st, plan));
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
-  const dependencies = plan.dependencies.get(placeKey(w.at));
+  const dependencies = w.refinement ?? plan.dependencies.get(placeKey(w.at));
   if (dependencies) {
     const taken = st.store.slot(slot)!;
     taken.ground = dependencies;

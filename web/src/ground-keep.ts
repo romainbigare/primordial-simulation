@@ -25,10 +25,21 @@ export function pinKeys(meta: TileMeta, kept: Map<number, Kept>, asked: PlateAt[
   return pinned;
 }
 
-/** The tile kept that was asked for least lately and is not pinned (none of the coarsest depth, never let go). */
-export function oldestUnpinned(meta: TileMeta, kept: Map<number, Kept>, pinned: Set<number>): Kept | null {
-  let best: Kept | null = null;
-  for (const [key, k] of kept) if (k.depth > meta.depths[0] && !pinned.has(key) && (!best || k.asked < best.asked)) best = k;
+/** Recent coarse inputs get at most this many demands of extra age in the eviction order. */
+const COARSE_DEMANDS = 4;
+
+/** Stale tiles go first; valid recent coarse inputs get a bounded preference over ordinary LRU. */
+export function oldestUnpinned(meta: TileMeta, kept: Map<number, Kept>, pinned: Set<number>, stale: Set<number>, views: number): Kept | null {
+  let best: Kept | null = null, bestStale = false, bestAge = Infinity;
+  for (const [key, k] of kept) {
+    if (k.depth <= meta.depths[0] || pinned.has(key)) continue;
+    const isStale = stale.has(key);
+    const coarse = k.depth <= meta.depths[0] + 2 && views - k.asked <= COARSE_DEMANDS;
+    const age = k.asked + (!isStale && coarse ? COARSE_DEMANDS : 0);
+    if (!best || (isStale && !bestStale) || (isStale === bestStale && age < bestAge)) {
+      best = k; bestStale = isStale; bestAge = age;
+    }
+  }
   return best;
 }
 
