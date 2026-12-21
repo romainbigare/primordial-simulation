@@ -31,6 +31,20 @@ const SECOND: usize = 4;
 const THIRD: usize = 2;
 const PIECES: usize = SIDE * SIDE * (TEXEL + SECOND + THIRD);
 
+#[test]
+fn reused_tile_allocation_replaces_every_value() {
+    let (g, depths) = ground();
+    let depth = depths.start() + 4;
+    let first = g.tile(depth, 0, 0);
+    let ptr = first.as_ptr();
+    let capacity = first.capacity();
+    let expected = g.tile(depth, 1, 1);
+    let reused = g.tile_into(depth, 1, 1, first);
+    assert_eq!(reused, expected);
+    assert_eq!(reused.as_ptr(), ptr);
+    assert_eq!(reused.capacity(), capacity);
+}
+
 /// The texel at column `x` and row `y` of tile `t`, counted from its own corner (inside the gutter): its height, m (the
 /// sum of its first two numbers), and its other numbers.
 fn at(t: &[u16], x: usize, y: usize, k: usize) -> f32 {

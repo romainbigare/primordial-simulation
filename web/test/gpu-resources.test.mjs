@@ -109,3 +109,25 @@ test('shared restoration storage counts once until the last deferred drop clears
   gpu.begin();
   assert.deepEqual(gpu.resources(), { restoreBytes: 0, pendingDropBytes: 0 });
 });
+
+test('each colour slot follows both moving water attachments without retaining their combinations', () => {
+  let bound;
+  const gl = {
+    FRAMEBUFFER: 0, COLOR_ATTACHMENT0: 0, createFramebuffer: () => [], bindFramebuffer: (_, fb) => { bound = fb; },
+    framebufferTextureLayer: (_, k, tex, level, layer) => { bound[k] = [tex, layer]; },
+    drawBuffers() {}, deleteTexture() {}, deleteFramebuffer() {},
+  };
+  const back = Object.assign(Object.create(WebGl2.prototype), { gl, resources: new ResourceTracker(), framebuffers: new Map() });
+  const [colour, flow, foam, snow] = [1, 2, 3, 4].map(id => ({ id, tex: id }));
+  for (let water = 0; water < 72; water++) for (let slot = 0; slot < 8; slot++) {
+    const targets = [colour, flow, foam, snow].map(t => ({ t, layer: t === flow || t === foam ? water : slot }));
+    const fb = back.framebuffer(targets);
+    assert.deepEqual(fb, [[1, slot], [2, water], [3, water], [4, slot]]);
+    assert.equal(back.framebuffer(targets), fb);
+  }
+  const dry = back.framebuffer([{ t: colour, layer: 0 }, null, null, { t: snow, layer: 0 }]);
+  assert.equal(dry[1], undefined);
+  assert.equal(back.resourceStats().framebuffers.live, 9);
+  back.drop(flow);
+  assert.equal(back.resourceStats().framebuffers.live, 1);
+});

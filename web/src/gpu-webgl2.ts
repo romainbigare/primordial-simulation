@@ -54,7 +54,7 @@ class WebGl2 implements Back {
   private buffers: WebGLBuffer[] = [];
   /** The framebuffers that draw into layers or into several outputs at once, kept by what they draw into, with the
    * textures' ids (so they go with their textures). */
-  private framebuffers = new Map<string, { fb: WebGLFramebuffer | null; ids: number[] }>();
+  private framebuffers = new Map<string, { fb: WebGLFramebuffer | null; ids: number[]; layers: (number | null)[] }>();
   /** The fences sent and not yet seen signalled, the first sent first (the GPU signals them in that order), and the
    * timings under way. */
   private fences: OpenFence[] = [];
@@ -130,27 +130,35 @@ class WebGl2 implements Back {
     }
   }
 
-  /** The framebuffer that draws into `all` at once, in their order (a null: that output goes nowhere); a texture's own,
-   * else one made once and kept. */
+  /** Keep one framebuffer per primary layer and set of output textures. Water and tree layers
+   * move independently of the primary slot. Reattach only those that changed on reuse. */
   private framebuffer(all: (Attach | null)[]): WebGLFramebuffer | null {
     const gl = this.gl, only = all.length === 1 ? all[0] : null;
     if (only && only.layer === null) return only.t.fb;
-    const key = all.map(a => (a ? `${a.t.id}:${a.layer ?? ''}` : '-')).join(',');
-    let kept = this.framebuffers.get(key);
-    if (!kept) {
-      const fb = gl.createFramebuffer();
-      this.resources.create('framebuffers', fb);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    const primary = all.find(a => a !== null);
+    const key = all.map(a => a?.t.id ?? '-').join(',') + ':' + (primary?.layer ?? '');
+    const kept = this.framebuffers.get(key);
+    if (kept) {
+      let bound = false;
       all.forEach((a, k) => {
-        if (!a) return;
-        if (a.layer === null) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, a.t.tex, 0);
-        else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, a.t.tex, 0, a.layer);
+        if (!a || a.layer === null || a.layer === kept.layers[k]) return;
+        if (!bound) { gl.bindFramebuffer(gl.FRAMEBUFFER, kept.fb); bound = true; }
+        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, a.t.tex, 0, a.layer);
+        kept.layers[k] = a.layer;
       });
-      gl.drawBuffers(all.map((a, k) => (a ? gl.COLOR_ATTACHMENT0 + k : gl.NONE)));
-      kept = { fb, ids: all.flatMap(a => (a ? [a.t.id] : [])) };
-      this.framebuffers.set(key, kept);
+      return kept.fb;
     }
-    return kept.fb;
+    const fb = gl.createFramebuffer();
+    this.resources.create('framebuffers', fb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    all.forEach((a, k) => {
+      if (!a) return;
+      if (a.layer === null) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, gl.TEXTURE_2D, a.t.tex, 0);
+      else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + k, a.t.tex, 0, a.layer);
+    });
+    gl.drawBuffers(all.map((a, k) => (a ? gl.COLOR_ATTACHMENT0 + k : gl.NONE)));
+    this.framebuffers.set(key, { fb, ids: all.flatMap(a => (a ? [a.t.id] : [])), layers: all.map(a => a?.layer ?? null) });
+    return fb;
   }
 
   write(t: Texture, data: TexelData, level = 0, layer?: number): void {

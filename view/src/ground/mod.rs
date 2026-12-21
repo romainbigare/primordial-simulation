@@ -430,8 +430,18 @@ impl Ground {
     /// The third, two a texel: the second channel's sample and signed distance. The fourth, the pieces of both
     /// lines (`segment::pack`), whole rows under the second plane. Texels off the map are those of its edge.
     pub fn tile(&self, depth: u8, tx: i64, ty: i64) -> Vec<u16> {
+        self.tile_into(depth, tx, ty, Vec::new())
+    }
+
+    /// Draw a tile into a reusable allocation, replacing all of its previous contents.
+    pub fn tile_into(&self, depth: u8, tx: i64, ty: i64, mut out: Vec<u16>) -> Vec<u16> {
         assert!(self.depths().contains(&depth), "a tile of a depth the ground is drawn at");
         let side = TILE + 2 * GUTTER;
+        // A rock image can also precede this call. Do not retain its larger allocation for tiles.
+        let capacity = 10 * side * side + 4 * side * LIST_ROWS;
+        if out.capacity() > capacity {
+            out = Vec::new();
+        }
         let (x0, y0) = (tx * TILE as i64 - GUTTER as i64, ty * TILE as i64 - GUTTER as i64);
         let per = 1i64 << (depth - self.map.square_depth());
         let (across, down) = (self.map.w as i64 * per, self.map.h as i64 * per);
@@ -483,7 +493,8 @@ impl Ground {
         let ys = offsets(y0, down, win[1]);
         let at = |p: usize| xs[p % side] + ys[p / side] * wide;
         let n = side * side;
-        let mut out = Vec::with_capacity(10 * n + 4 * side * LIST_ROWS);
+        out.clear();
+        out.reserve_exact(capacity);
         out.resize(10 * n, 0);
         let (land, rest) = out.split_at_mut(4 * n);
         let (areas, other) = rest.split_at_mut(4 * n);

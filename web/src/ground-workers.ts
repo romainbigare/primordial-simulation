@@ -45,8 +45,9 @@ export function startWorkers(url: string, wasm: ArrayBuffer, ground: GroundOf, o
       if (m.kind === 'rebuilt') on.rebuilt(k === 0 ? m : null, m.gen);
     };
     const copy = k === WORKERS - 1 ? wasm : wasm.slice(0);
-    // (Only the first sends the rock.)
-    w.worker.postMessage({ cmd: 'init', wasm: copy, ground, answer: k === 0 }, [copy]);
+    // The last worker takes ownership of the saved terrain. Earlier workers already have their copies.
+    const transfer = k === WORKERS - 1 && 'parts' in ground ? [copy, ground.parts] : [copy];
+    w.worker.postMessage({ cmd: 'init', wasm: copy, ground, answer: k === 0 }, transfer);
     workers.push(w);
   }
   return workers;

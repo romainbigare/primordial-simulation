@@ -2,7 +2,7 @@
 //! ground of a new island or of a saved world, made again on the relief the world built, its tiles and its rock.
 
 use crate::world::handed;
-use crate::{give, island, shape_of, GROUND};
+use crate::{give, island, shape_of, Out, GROUND, OUT};
 
 /// The ground a worker draws (`view::Ground`), and the reflectance of each make of its bed, which its rock is coloured
 /// by (`colours`).
@@ -89,9 +89,13 @@ pub extern "C" fn ground_of_parts() -> *const u8 {
 /// (`view::Ground::tile`); nothing (`out_len` 0) for a depth the ground is not drawn at.
 #[no_mangle]
 pub extern "C" fn tile(depth: u32, x: i32, y: i32) -> *const u8 {
+    let previous = OUT.with(|o| match std::mem::replace(&mut *o.borrow_mut(), Out::Bytes(Vec::new())) {
+        Out::Halves(v) => v,
+        _ => Vec::new(),
+    });
     let texels = with_ground(|d| {
         let depth = u8::try_from(depth).ok().filter(|t| d.ground.depths().contains(t));
-        depth.map_or_else(Vec::new, |t| d.ground.tile(t, x as i64, y as i64))
+        depth.map_or_else(Vec::new, |t| d.ground.tile_into(t, x as i64, y as i64, previous))
     });
     give(texels)
 }
