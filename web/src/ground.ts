@@ -11,7 +11,7 @@ import type { GroundDemand } from './plate-queue';
 import { GroundDelivery } from './ground-delivery';
 import { Gpu } from './gpu';
 import { spend, timed } from './cost';
-import { fitting, oldestUnpinned, pinKeys } from './ground-keep';
+import { changedGround, fitting, oldestUnpinned, pinKeys } from './ground-keep';
 import { NavTiles } from './ground-nav';
 import { Pages } from './ground-page';
 import { channelNear } from './ground-near';
@@ -20,7 +20,7 @@ import { GroundReader, lieOf } from './ground-reads';
 import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
 import { TileTextures, TileUpload } from './ground-upload';
-import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf, squaresOf } from './ground-types';
+import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf } from './ground-types';
 
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
@@ -28,8 +28,6 @@ export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
 /** Share given to a new tile in the worker cost for its depth. */
 const TILE_SAMPLE = 0.2;
 
-/** The rectangle that holds the squares `a` and `b` (`a` null: `b`). */
-function unite(a: Squares | null, b: Squares): Squares { return a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b; }
 export class GroundTiles {
   private workers: TileWorker[];
   private courseId = 0;
@@ -77,7 +75,7 @@ export class GroundTiles {
   get navEdits(): number { return this.nav.edits; }
 
   /** `version`: the version of the world's samples `ground` is made of. */
-  constructor(source: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly samples: SamplesOf, readonly meta: TileMeta, version: number, private changed: (under: Squares | null) => void, error: (text: string) => void) {
+  constructor(source: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly samples: SamplesOf, readonly meta: TileMeta, version: number, private changed: (affected: ((tile: PlateAt) => boolean) | null) => void, error: (text: string) => void) {
     this.nav = new NavTiles(meta, map, () => this.next());
     this.uploads = new TileUpload(meta);
     this.previewed = version;
@@ -134,14 +132,10 @@ export class GroundTiles {
     this.builds.told = gen;
     if (this.rock && rows[1] > rows[0]) { layRows(this.rock, band, rows); this.onRows(rows); }
     const version = this.builds.versionAt(gen);
-    let under: Squares | null = null;
+    const affected = changedGround(this.meta, this.map, squares);
     for (const [key, k] of this.kept) {
       if (k.gen >= gen || this.stale.has(key)) continue;
-      const s = squaresOf(this.meta, this.map, k.depth), x0 = Math.floor(k.x * s), y0 = Math.floor(k.y * s);
-      const x1 = Math.min(Math.ceil((k.x + 1) * s), this.map.w), y1 = Math.min(Math.ceil((k.y + 1) * s), this.map.h);
-      let changed = false;
-      for (let y = y0; y < y1 && !changed; y++) for (let x = x0; x < x1 && !changed; x++) changed = squares[y * this.map.w + x] === 1;
-      if (changed) { this.delivery.evicted(key); this.stale.add(key); under = unite(under, [x0, y0, x1, y1]); continue; }
+      if (affected(k)) { this.delivery.evicted(key); this.stale.add(key); continue; }
       // A tile over no square the build changed holds the ground of this build too: it is of its version, so the
       // preview of the next edits (of what moved since the version shown) is drawn over it.
       k.gen = gen;
@@ -149,7 +143,7 @@ export class GroundTiles {
       this.uploads.setPreview(k.layer, version === this.previewed);
     }
     this.nav.rebuilt(squares);
-    this.changed(under);
+    this.changed(affected);
     this.requeue();
   }
 
@@ -286,8 +280,9 @@ export class GroundTiles {
       this.layout++;
       this.reader.changed();
       this.send(layer, data);
-      const s = squaresOf(this.meta, this.map, depth);
-      this.changed(had ? [x * s, y * s, Math.min((x + 1) * s, this.map.w), Math.min((y + 1) * s, this.map.h)] : null);
+      // The rebuild already invalidated every dependent plate. A replacement root
+      // becoming available does not change unrelated fine plates a second time.
+      this.changed(null);
     }
     // A tile of an older build (made by another worker while the first told what the new build changed) is stale: the
     // map asks for it again, else nothing would till its next plan.

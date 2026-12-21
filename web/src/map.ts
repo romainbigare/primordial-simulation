@@ -20,7 +20,7 @@ import { detailLost, sendDetail } from './detail';
 import { Gesture } from './gesture';
 import { Ticks } from './ticks';
 import { cellsInView } from './plate-choice';
-import { type Squares, levelsAt, texelM } from './plate-grid';
+import { type PlateAt, type Squares, levelsAt, texelM } from './plate-grid';
 import { MapState } from './map-state';
 import { draw } from './map-frame';
 import { airDefer, airFps, airLive, betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
@@ -250,6 +250,19 @@ export class MapView {
     st.hurry = now ? under ?? [0, 0, st.w, st.h] : null;
     st.planDue = true;
     st.invalidate();
+  }
+
+  /** Invalidate by actual reads, including the tree blocks outside a plate's edges. */
+  groundChanged(affected: (tile: PlateAt) => boolean): void {
+    const st = this.st, g = st.grid;
+    if (!g) return;
+    st.store.staleGround(affected);
+    st.layer?.tiles.store.staleGround(affected);
+    if (st.drawing && st.store.slot(st.drawing.slot)?.stale) {
+      st.store.release(st.drawing.slot);
+      st.drawing = null;
+    }
+    st.planDue = true;
   }
 
   /** An event changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */

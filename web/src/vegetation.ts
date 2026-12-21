@@ -168,6 +168,7 @@ export class Vegetation implements GpuLayer {
   private tileBinds(gpu: Gpu, v: CoverView, t: TileAt, slot: number, detail: Texture, live: (frame: number[], px: [number, number]) => Draw['binds']): Draw['binds'] | null {
     const land = this.land!, g = v.trees.grid, ground = tileGround(g, t);
     if (!ground.tiles.every(x => land.tiles.has(x))) return null;
+    this.tiles.store.slot(slot)!.ground = ground.tiles;
     const page = land.tiles.pageFor(ground.tiles[0].depth, ground.rect), laws = land.lawBinds(gpu, page, v.moment, v.land, slot);
     if (!laws) return null;
     const a = LATTICES[t.depth], cell: [number, number] = [t.x * TILE_CELLS, t.y * TILE_CELLS];

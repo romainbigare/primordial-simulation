@@ -6,7 +6,7 @@ import { type Grid, type PlateAt, type Squares, groundRect, overlaps } from './p
 
 /** What a slot holds: the plate, the version of the world it is drawn of, whether it is whole,
  * whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
-export interface Slot { at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
+export interface Slot { ground?: readonly PlateAt[]; at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
 
 /** The one number that names the place of plate `p`. */
 export const placeKey = (p: PlateAt): number => keyOf(p.depth, p.x, p.y);
@@ -101,6 +101,12 @@ export class PlateStore {
       out.push(s.at);
     }
     return out;
+  }
+
+  /** A terrain rebuild can also cross a slice or an outstanding fence. Mark those
+   * slots before they are published, without invalidating unrelated zoom levels. */
+  staleGround(affected: (tile: PlateAt) => boolean): void {
+    for (const s of this.slots) if (s?.ground?.some(affected)) s.stale = true;
   }
 
   /** Give up every slot. */

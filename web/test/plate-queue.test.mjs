@@ -202,6 +202,17 @@ test('mirror dispatch finishes the last missing input before starting another gr
   assert.deepEqual(demand.urgent, new Set([a, b, c, d].map(key)));
 });
 
+test('a smaller mirror group fits before a group that would be split at capacity', () => {
+  const plates = [1000, 1001].map(x => ({ at: { depth: lv.fine, x, y: 1000 } }));
+  const large = Array.from({ length: 55 }, (_, x) => ({ depth: 99, x, y: 0 }));
+  const small = { depth: 99, x: 100, y: 0 };
+  const demand = P.groundWanted(g, sc, plates, w => w === plates[0] ? large : [small], () => 1, () => true);
+  const [nx, ny] = P.across(g.meta, g.map, d0), admitted = demand.keys.slice(0, 56 - nx * ny).map(key);
+  assert.ok(admitted.includes(key(small)));
+  assert.ok(large.some(t => !admitted.includes(key(t))));
+  assert.deepEqual(demand.urgent, new Set([...large, small].map(key)));
+});
+
 test('speculative admission never blocks visible or mirror ground', () => {
   const visible = P.cellsInView(g, sc, lv.fine)[0];
   const remote = { depth: lv.fine, x: 1000, y: 1000 };

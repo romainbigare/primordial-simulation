@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const G = new Function(`${['ground-types', 'ground-page', 'ground-keep'].map(plain).join('\n')}\nreturn { Pages, pinKeys, oldestUnpinned, fitting, keyOf, MOST_TILES };`)();
+const G = new Function(`${['ground-types', 'ground-page', 'ground-keep'].map(plain).join('\n')}\nreturn { changedGround, Pages, pinKeys, oldestUnpinned, fitting, keyOf, MOST_TILES };`)();
 // A map of 32 squares across at square depth 0: a tile of depth 3 spans 32 squares, of depth 5 spans 8.
 const META = { size: 256, gutter: 1, depths: [3, 5] }, MAP = { w: 32, h: 32, cell_m: 1, square_depth: 0 };
 const tile = (depth, x, y, layer, asked = 0) => ({ depth, x, y, layer, asked, gen: 0, version: 0, lie: null });
@@ -75,4 +75,13 @@ test('a demand is cut to the tiles the card holds beside the coarsest, in the or
   const fit = G.fitting(META, MAP, many);
   assert.deepEqual(fit, many.slice(0, G.MOST_TILES - 1), 'one tile of the coarsest depth is never let go');
   assert.deepEqual(G.fitting(META, MAP, many.slice(0, 5)), many.slice(0, 5));
+});
+
+test('a changed root only invalidates the finer terrain that reads the changed squares', () => {
+  const squares = new Uint8Array(MAP.w * MAP.h);
+  squares[9 * MAP.w + 6] = 1;
+  const affected = G.changedGround(META, MAP, squares);
+  assert.ok(affected(tile(3, 0, 0)));
+  assert.ok(affected(tile(5, 0, 1)));
+  assert.equal(affected(tile(5, 1, 1)), false);
 });

@@ -41,7 +41,7 @@ export function landJob(st: MapState): boolean {
   for (const { slot, at, version } of job.whole) {
     const s = st.store.slot(slot);
     if (!s || s.version !== version || placeKey(s.at) !== placeKey(at)) continue;
-    if (!st.versions.of(version) || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
+    if (s.stale || !st.versions.of(version) || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
     else st.store.whole(slot, at, version);
   }
   // An incoming plate may complete a shared source during a fade before the swap.
@@ -167,7 +167,11 @@ function inHandOf(st: MapState, plan: Plan, whole: Job['whole'], speed: number):
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
   const dependencies = plan.dependencies.get(placeKey(w.at));
-  if (dependencies) st.land!.tiles.delivery.builtPlate(st.store.slot(slot)!, dependencies);
+  if (dependencies) {
+    const taken = st.store.slot(slot)!;
+    taken.ground = dependencies;
+    st.land!.tiles.delivery.builtPlate(taken, dependencies);
+  }
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));
 }
 

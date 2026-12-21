@@ -7,6 +7,19 @@ import { P, worldOf } from './plate-kit.mjs';
 
 const g = worldOf(32), [d0] = g.meta.depths;
 
+test('tile keys stay distinct and safe across rows and depths at the closest zoom', () => {
+  const large = worldOf(128), [nx, ny] = P.across(large.meta, large.map, large.top);
+  assert.ok(nx > 4096 && ny > 4096);
+  const tiles = [
+    [large.top, 4096, 0], [large.top, 0, 1],
+    [large.top, nx - 1, ny - 1], [large.top, nx - 2, ny - 1],
+    [large.top, nx - 1, ny - 2], [large.top - 1, nx / 2 - 1, ny / 2 - 1],
+  ];
+  const keys = tiles.map(([depth, x, y]) => P.keyOf(depth, x, y));
+  assert.ok(keys.every(Number.isSafeInteger));
+  assert.equal(new Set(keys).size, tiles.length);
+});
+
 test('a plate covers the squares of the ground tile with its key, and its parent holds it', () => {
   assert.deepEqual(P.squaresOfPlate(g, { depth: d0, x: 0, y: 0 }), [0, 0, 32, 32]);
   assert.deepEqual(P.squaresOfPlate(g, { depth: d0 + 2, x: 3, y: 1 }), [24, 8, 32, 16]);
@@ -33,9 +46,9 @@ test('the ground a plate reads is under its squares, grown by the reach, inside 
 test('anchored groups extend close plate ground reads and edit dependencies only', () => {
   const shader = name => readFileSync(new URL(`../shaders/lib/${name}.wgsl`, import.meta.url), 'utf8');
   const number = (text, name) => Number(text.match(new RegExp(`const ${name} = ([0-9.]+)`))[1]);
-  const stone = shader('stone'), draw = shader('draw');
-  assert.equal(P.GROUP_GROUND_REACH_M, number(stone, 'GROUP_SIZE_M') * number(stone, 'STONE_GAP') * number(stone, 'GROUP_MARGIN'));
-  assert.equal(P.GROUP_GROUND_UNTIL_M, number(stone, 'STONE_MOST_M') / Number(draw.match(/const THING_PX = vec2f\(([0-9.]+)/)[1]));
+  const groups = shader('landscape_groups'), draw = shader('draw');
+  assert.equal(P.GROUP_GROUND_REACH_M, number(groups, 'FAN_REACH_M'));
+  assert.equal(P.GROUP_GROUND_UNTIL_M, number(groups, 'FAN_STONE_M') / Number(draw.match(/const SPECK_PX = vec2f\(([0-9.]+)/)[1]));
   const closeDepth = Array.from({ length: 30 }, (_, i) => d0 + i).find(d => P.texelM(g, d) < P.GROUP_GROUND_UNTIL_M);
   const close = { depth: closeDepth, x: 10, y: 10 }, far = { depth: closeDepth - 1, x: 10, y: 10 };
   const rect = P.plateRect(g, close), reads = P.groundRect(g, close), probeX = rect[2] + 0.5 * P.GROUP_GROUND_REACH_M / g.map.cell_m;

@@ -43,9 +43,9 @@ export function squaresOfPlate(g: Grid, p: PlateAt): Squares {
 export function texelM(g: Grid, depth: number): number { return (squaresOf(g.meta, g.map, depth) * g.map.cell_m) / PLATE_PX; }
 
 /** Only a cliff fan reads a remote anchor on the ground. A pass uses its own rock sample. */
-export const GROUP_GROUND_REACH_M = 6;
-/** The largest plate texel that can resolve a group, m (STONE_MOST_M / THING_PX.x). */
-export const GROUP_GROUND_UNTIL_M = 4.5 / 4;
+export const GROUP_GROUND_REACH_M = 42;
+/** The largest plate texel that can resolve a group, m (FAN_STONE_M / SPECK_PX.x). */
+export const GROUP_GROUND_UNTIL_M = 12;
 
 /** The plate's drawn rectangle, including its gutter. */
 export function plateRect(g: Grid, p: PlateAt): Squares {

@@ -180,3 +180,13 @@ test('focus revision follows visible residency across completion, replacement, s
   assert.ok(store.revision > full);
   assert.equal(store.best(at(3)), null);
 });
+
+test('a ground rebuild follows dependencies of completed, pending and sliced plates', () => {
+  const store = storeOf(4), first = draw(store, 0, 1), other = draw(store, 1, 1);
+  const incoming = draw(store, 0, 2, true), partial = store.take(at(2), 2, byColumn, true);
+  for (const i of [first, incoming, partial]) store.slot(i).ground = [at(5), at(7)];
+  store.slot(other).ground = [at(5)];
+  store.staleGround(p => p.x === 7);
+  assert.ok([first, incoming, partial].every(i => store.slot(i).stale));
+  assert.ok(store.fresh(at(1)));
+});

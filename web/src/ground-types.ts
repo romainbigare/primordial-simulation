@@ -38,8 +38,8 @@ export const NAV_DEPTH_STEPS = 8;
 /** The walk's tiles kept at most (a tile takes `NAV_TILE_BYTES` of the page's memory: 16 take 12 MB), and asked for at once. */
 export const NAV_TILES = 16;
 
-/** A tile's key: its depth, row and column, as one number. */
-export const KEY_ROW = 1 << 12;
+/** A tile's key: depth, row and column. A row holds 2^20 columns, enough for a 128-square map at the closest drawn zoom. */
+export const KEY_ROW = 2 ** 20;
 const KEY_DEPTH = KEY_ROW * KEY_ROW;
 export const keyOf = (depth: number, x: number, y: number) => depth * KEY_DEPTH + y * KEY_ROW + x;
 
