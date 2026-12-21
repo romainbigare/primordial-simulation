@@ -8,7 +8,7 @@
 // GPU one at a time (`upload`), and a tile is had (`has`) once it is there. The page keeps no copy of a tile: after a lost
 // context the card's are empty, and it asks for them again (`lost`).
 import type { GroundDemand } from './plate-queue';
-import { GroundDelivery } from './ground-delivery';
+import { GroundDelivery, GroundDispatch } from './ground-delivery';
 import { Gpu } from './gpu';
 import { spend, timed } from './cost';
 import { changedGround, fitting, oldestUnpinned, pinKeys } from './ground-keep';
@@ -45,6 +45,7 @@ export class GroundTiles {
   private making = new Set<number>();
   private tileCosts = new Map<number, number>();
   readonly delivery = new GroundDelivery();
+  private readonly fairDispatch = new GroundDispatch();
   /** The demands made so far, the keys of the tiles the last demand pinned and the tiles it named (`want`). */
   private views = 0;
   private pinned = new Set<number>();
@@ -159,6 +160,7 @@ export class GroundTiles {
 
   /** Rebuilds and context restoration reissue the last admitted set until planning runs again. */
   private requeue(): void {
+    this.fairDispatch.want(this.demanded, this.urgent, p => this.made(p) || this.making.has(keyOf(p.depth, p.x, p.y)));
     this.delivery.want(this.demanded, p => this.made(p), key => this.making.has(key) || this.kept.has(key));
     this.pinned = pinKeys(this.meta, this.kept, this.demanded, ++this.views);
     this.queueChanged = true;
@@ -235,7 +237,7 @@ export class GroundTiles {
       this.queue = this.queue.filter(q => !known(q));
       const newMaking = [...this.making].filter(key => !this.kept.has(key)).length;
       const room = this.free.length > newMaking || this.oldest() !== null;
-      const k = this.queue.findIndex(q => room || this.kept.has(keyOf(q.depth, q.x, q.y)));
+      const k = this.fairDispatch.choose(this.queue, q => room || this.kept.has(keyOf(q.depth, q.x, q.y)), this.meta.depths[0]);
       if (k < 0) {
         // (The walk's tiles are made while the view's queue is empty.)
         const n = this.nav.next();
@@ -252,6 +254,7 @@ export class GroundTiles {
       if (requested !== undefined) spend('ground request worker ms', performance.now() - requested);
       w.busy = true;
       w.worker.postMessage({ cmd: 'tile', depth: t.depth, x: t.x, y: t.y, gen: this.builds.gen });
+      this.fairDispatch.dispatched(t);
     }
   }
 

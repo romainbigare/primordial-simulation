@@ -230,10 +230,11 @@ test('a free worker refreshes mirror completion order after an input arrives', t
 
   const source = plain('ground').replace(/^\{ NAV_DEPTH_STEPS, NAV_TILES \} from .*;$/m, '');
   const GroundTiles = new Function('keyOf', 'spend', 'pinKeys', 'lieOf', `${source}\nreturn GroundTiles;`)(P.keyOf, () => {}, () => new Set(), () => null);
+  const GroundDispatch = new Function('keyOf', plain('ground-delivery') + '\nreturn GroundDispatch;')(P.keyOf);
   const ground = Object.create(GroundTiles.prototype), sent = [];
   const worker = { ready: true, busy: false, worker: { postMessage: m => sent.push(m) } };
   Object.assign(ground, {
-    workers: [worker], demanded: demand.keys, dispatch: demand.dispatch, kept: new Map(), stale: new Set(), making: new Set(),
+    urgent: demand.urgent, fairDispatch: new GroundDispatch(), workers: [worker], demanded: demand.keys, dispatch: demand.dispatch, kept: new Map(), stale: new Set(), making: new Set(),
     free: demand.keys.map((_, i) => i), pinned: new Set(), views: 0, meta: g.meta, builds: { gen: 1, versionAt: () => 1 },
     delivery: { want() {}, since() {} }, nav: { next: () => null }, reader: { changed() {} }, send() {}, changed() {},
   });

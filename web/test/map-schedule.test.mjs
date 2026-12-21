@@ -348,3 +348,18 @@ test('a viewport change keeps the pending screen intact and the overlay at devic
   st.arrays = { slots: 248 };
   assert.deepEqual(st.room(), { w: 780, h: 1350, slots: 248 });
 });
+
+test('a focus level change retargets pending terrain without camera motion or arrivals', () => {
+  let plans = 0;
+  const replan = new Function('planOld', 'mirrorOf', 'placeKey', 'planFor', plain('map-frame') + '\nreturn replan;')(
+    () => false, (_, field) => field, p => p.x,
+    st => { plans++; return { ...st.plan, mirror: new Set(st.sharp.field.map(p => p.x)) }; });
+  const st = { plan: { version: 2, arrivals: 0, mirror: new Set([0, 1]) },
+    versions: { shown: { id: 1 }, pending: { id: 2 }, current: { id: 2 } }, sharp: { field: [] } };
+  for (const x of [1, 1, 2, 2, 2]) {
+    st.sharp.field = [{ x: 0 }, { x }];
+    replan(st, {}, {});
+    assert.deepEqual(st.plan.mirror, new Set([0, x]));
+  }
+  assert.equal(plans, 1);
+});

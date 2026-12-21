@@ -1,6 +1,8 @@
 // Rank missing source windows as a unit so their plates and ground agree on which visible detail to finish.
 import { type Screen, areaOf, cellRect, cellsInView, windowOf } from './plate-choice';
 import { type Grid, type PlateAt, isBase, levelsAt } from './plate-grid';
+import { FIELD_SUB } from './layout';
+import { squaresOf } from './ground-types';
 import { placeKey } from './plate-store';
 import type { Point } from './gesture';
 
@@ -39,8 +41,9 @@ export function orderSources(g: Grid, sc: Screen, queue: Request[], focal: Point
     let area = 0, distance = Infinity;
     for (let copy = 0; copy < sc.copies.length; copy++) {
       const rect = cellRect(g, sc, { at, copy }), [left, top, right, bottom] = rect;
-      if (!areaOf(rect)) continue;
-      area += areaOf(rect);
+      const pixels = areaOf(rect);
+      if (!pixels) continue;
+      area += pixels;
       const dx = Math.max(left - x, 0, x - right), dy = Math.max(top - y, 0, y - bottom);
       distance = Math.min(distance, dx * dx + dy * dy);
     }
@@ -48,6 +51,20 @@ export function orderSources(g: Grid, sc: Screen, queue: Request[], focal: Point
   }
   groups.sort((a, b) => +b.focal - +a.focal || b.gain - a.gain);
   groups.forEach(({ jobs }, i) => { for (const job of jobs) job.bundle ??= i + 1; });
-  const rank = (job: Request) => isBase(g, job.at) ? 0 : job.bundle ?? Infinity;
-  queue.sort((a, b) => rank(a) - rank(b));
+  // The focus field can climb only one level per neighbouring subcell. Start the surrounding
+  // coarse draws before their absence can hold down the centre. Ground still travels in whole bundles.
+  const step = squaresOf(g.meta, g.map, fine) * sc.cam.s / FIELD_SUB;
+  const ranked = queue.map(job => {
+    const at = job.at;
+    let distance = Infinity;
+    if (at.depth <= fine) for (let copy = 0; copy < sc.copies.length; copy++) {
+      const rect = cellRect(g, sc, { at, copy });
+      if (areaOf(rect)) distance = Math.min(distance, Math.max(0, rect[0] - x, x - rect[2], rect[1] - y, y - rect[3]));
+    }
+    // Bound the lead to the steps across one plate so the rest of the screen keeps advancing.
+    const rank = isBase(g, at) ? -1 : distance === Infinity ? Infinity : at.depth + Math.min(FIELD_SUB - 1, distance / step);
+    return { job, rank };
+  });
+  ranked.sort((a, b) => a.rank - b.rank || (a.job.bundle ?? Infinity) - (b.job.bundle ?? Infinity));
+  ranked.forEach(({ job }, i) => { queue[i] = job; });
 }

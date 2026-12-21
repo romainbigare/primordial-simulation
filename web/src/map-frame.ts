@@ -30,7 +30,14 @@ function committable(st: MapState, g: Grid, sc: Screen): boolean {
  * detail came): the plates to keep, those to draw, the ground and the detail they need. */
 function replan(st: MapState, g: Grid, sc: Screen): void {
   const tiles = st.land?.tiles;
-  if (!planOld(st.plan, sc) && !st.planDue && st.plan?.arrivals === (tiles?.arrivals ?? 0) && st.plan?.version === (st.versions.current?.id ?? 0)) return;
+  const plan = st.plan;
+  if (plan && !planOld(plan, sc) && !st.planDue && plan.arrivals === (tiles?.arrivals ?? 0) && plan.version === (st.versions.current?.id ?? 0)) {
+    if (!st.versions.pending || !st.versions.shown) return;
+    // At a fixed camera the focus field can cross a level on its own. The worker and the
+    // atomic swap must wait on the same windows, including the final step of a focus change.
+    const mirror = mirrorOf(g, st.sharp.field);
+    if (mirror.length === plan.mirror.size && mirror.every(p => plan.mirror.has(placeKey(p)))) return;
+  }
   st.planDue = false;
   // Camera changes invalidate through the input path. Planning alone does not change any pixels.
   st.plan = planFor(st, g, sc);
