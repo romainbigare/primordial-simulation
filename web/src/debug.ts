@@ -12,6 +12,7 @@ import { iconSvg } from './icons';
 import { shotOf } from './debug-shot';
 import { DebugJournal } from './debug-journal';
 import { offerRecovery } from './debug-recovery';
+import type { DebugScreens } from './debug-screens';
 import { DebugWatch } from './debug-watch';
 import type { PlateSource } from './debug-plates';
 import { debugZip, type Recording } from './debug-report';
@@ -40,7 +41,8 @@ export interface DebugPage extends PlateSource {
   layer(): string | null;
   /** The god tool on, and its brush's radius (m); null: none. */
   tool(): { tool: string; radius_m: number } | null;
-  renderState(): object;
+  screens: DebugScreens;
+  renderState(compact?: boolean): object;
   view(): View;
   /** The place under css px (x, y) of the map, in squares. */
   placeAt(x: number, y: number): [number, number];
@@ -108,8 +110,13 @@ export class DebugLog {
   event(kind: string, data: Record<string, unknown> = {}): Record<string, unknown> | null {
     const r = this.rec;
     if (!r) return null;
-    if (r.events.length >= MOST_EVENTS && (kind === 'pointer' || kind === 'view' || kind === 'perf')) { r.dropped++; return null; }
+    if (r.events.length >= MOST_EVENTS && (kind === 'pointer' || kind === 'view' || kind === 'perf' || kind === 'render')) { r.dropped++; return null; }
     const e = { t: Math.round(performance.now() - r.t0), k: kind, ...data };
+    if (kind === 'render') {
+      const sample = { route: this.route, year: this.page.year(), ...this.viewInfo(this.page.view(), true), ...this.page.renderState(true), ...data };
+      this.journal.record(kind, sample);
+      Object.assign(e, sample);
+    }
     if (kind === 'perf') { const render = this.page.renderState(); this.checkpoint(kind, render); Object.assign(e, { render }); }
     r.events.push(e);
     return e;
@@ -141,12 +148,12 @@ export class DebugLog {
     };
   }
 
-  private viewInfo(v: View): Record<string, unknown> {
+  private viewInfo(v: View, compact = false): Record<string, unknown> {
     const m = this.page.world()?.meta, cellM = m?.cell_m ?? 1, cx = v.x + v.w / 2, cy = v.y + v.h / 2;
     const r = (a: number) => Math.round(a * 100) / 100;
-    return {
-      centre_sq: [r(cx), r(cy)], centre_m: [Math.round(cx * cellM), Math.round(cy * cellM)], window_sq: [r(v.x), r(v.y), r(v.w), r(v.h)],
-      px_per_sq: r(v.s), m_per_px: Number((cellM / v.s).toPrecision(3)), zoom: r(v.zoom), tile: this.page.tiles(),
+    const camera = { centre_m: [Math.round(cx * cellM), Math.round(cy * cellM)], px_per_sq: r(v.s), m_per_px: Number((cellM / v.s).toPrecision(3)) };
+    return compact ? camera : {
+      ...camera, centre_sq: [r(cx), r(cy)], window_sq: [r(v.x), r(v.y), r(v.w), r(v.h)], zoom: r(v.zoom), tile: this.page.tiles(),
     };
   }
 

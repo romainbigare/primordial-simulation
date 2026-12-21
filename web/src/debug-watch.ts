@@ -8,6 +8,8 @@ import { PlateWatch } from './debug-plates';
 
 /** A sample of the page's pace is taken this often, ms. */
 const SAMPLE_MS = 1000;
+/** Save the most recent completed screens at most every quarter second on visible frames. */
+const RENDER_SAMPLE_MS = 250;
 /** A gap between two animation frames of a visible page longer than this is slow, ms (a frame of 60 Hz is 17 ms). */
 const SLOW_FRAME_MS = 100;
 /** A gap between two animation frames of a visible page longer than this is a freeze of the screen, flagged, ms. */
@@ -26,6 +28,7 @@ export class DebugWatch {
   private sampler = 0;
   private raf = 0;
   private nextSampleAt = 0;
+  private lastRenderAt = 0;
   /** Since the last sample: animation frames, slow ones, the longest gap between two (ms), and the long tasks' time
    * (ms, where the browser says it). */
   private frames = 0; private slow = 0; private worst = 0; private longTasks = 0;
@@ -46,7 +49,10 @@ export class DebugWatch {
     // (A lost GPU is said on the canvas alone: a listener on the document's capture phase hears every canvas.)
     document.addEventListener('webglcontextlost', e => this.failed('gpu-lost', (e.target as HTMLElement).className || 'canvas'), true);
     document.addEventListener('webglcontextrestored', () => this.log('gpu-restored', {}), true);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.shownAt = performance.now(); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.shownAt = this.lastRenderAt = performance.now();
+      if (this.raf) this.page.screens.record(!document.hidden);
+    });
   }
 
   start(): void {
@@ -56,6 +62,8 @@ export class DebugWatch {
     this.lastRaf = this.shownAt = this.dateAt = now;
     this.stuck = this.simStuck = false; this.wasPlaying = this.page.playing();
     this.plates.start(now);
+    this.page.screens.record(true);
+    this.lastRenderAt = now;
     this.nextSampleAt = now + SAMPLE_MS;
     this.sampler = window.setInterval(() => this.sample(), SAMPLE_MS);
     const tick = (t: number) => { this.frame(t); this.raf = requestAnimationFrame(tick); };
@@ -72,7 +80,8 @@ export class DebugWatch {
   }
 
   stop(): void {
-    clearInterval(this.sampler); cancelAnimationFrame(this.raf);
+    this.page.screens.record(false);
+    clearInterval(this.sampler); cancelAnimationFrame(this.raf); this.raf = 0;
     this.observer?.disconnect(); this.observer = null;
     if (this.consoleWas) { console.error = this.consoleWas.error; console.warn = this.consoleWas.warn; this.consoleWas = null; }
   }
@@ -103,6 +112,11 @@ export class DebugWatch {
     if (resumed) { this.stuck = false; this.log('screen-resumed', { stuck_ms: Math.round(gap) }); }
     // (A page just shown again had no frames while hidden: no freeze.)
     if (document.hidden || now - this.shownAt < gap) return;
+    const elapsed = now - this.lastRenderAt;
+    if (elapsed >= RENDER_SAMPLE_MS) {
+      this.log('render', { elapsed_ms: Math.round(elapsed), ...this.page.screens.take() });
+      this.lastRenderAt = now;
+    }
     this.gaps.push(gap);
     this.worst = Math.max(this.worst, gap);
     if (gap > SLOW_FRAME_MS) this.slow++;

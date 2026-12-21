@@ -88,3 +88,57 @@ test('tolerates storage becoming unavailable after initialization', () => {
   session.setItem = () => { throw Error('quota'); };
   assert.doesNotThrow(() => { journal.record('state', {}); journal.clearPrevious(); });
 });
+
+test('retains independent ordinary and render tails in recording order', () => {
+  const { session } = stores();
+  const journal = new DebugJournal('a');
+  for (let i = 0; i < 40; i++) {
+    journal.record('state', { i, text: 'x'.repeat(1000) });
+    journal.record('render', { i, text: 'x'.repeat(1000) });
+  }
+  const raw = session.getItem(key);
+  const events = new DebugJournal('b').previous().events;
+  assert.equal(events.length, 40);
+  assert.deepEqual(events.filter(e => e.kind === 'state').map(e => e.sample.i), Array.from({ length: 32 }, (_, i) => i + 8));
+  assert.deepEqual(events.filter(e => e.kind === 'render').map(e => e.sample.i), Array.from({ length: 8 }, (_, i) => i + 32));
+  assert.deepEqual(events.slice(-16).map(e => e.kind), Array.from({ length: 16 }, (_, i) => i % 2 ? 'render' : 'state'));
+  console.log(`bounded mixed tail: ${raw.length} JSON characters, ${Buffer.byteLength(raw)} UTF-8 bytes, 40 events`);
+});
+
+test('rejects stored tails exceeding either event limit', () => {
+  const { session } = stores();
+  const event = kind => ({ time: 1, kind, sample: {} });
+  for (const events of [Array.from({ length: 9 }, () => event('render')), Array.from({ length: 33 }, () => event('state'))]) {
+    session.setItem(key, JSON.stringify({ version: 1, previous: null, active: { build: 'a', events } }));
+    assert.equal(new DebugJournal('b').previous(), null);
+  }
+});
+
+test('unsafe render samples stay bounded without displacing ordinary history', () => {
+  stores();
+  const journal = new DebugJournal('a');
+  for (let i = 0; i < 32; i++) journal.record('state', { i });
+  const circular = {}; circular.self = circular;
+  for (let i = 0; i < 20; i++) journal.record('render', i % 2 ? circular : { text: 'x'.repeat(2000) });
+  const events = new DebugJournal('b').previous().events;
+  assert.deepEqual(events.filter(e => e.kind === 'state').map(e => e.sample.i), Array.from({ length: 32 }, (_, i) => i));
+  assert.deepEqual(events.filter(e => e.kind === 'render').map(e => e.sample), Array.from({ length: 8 }, () => ({ omitted: true })));
+});
+
+test('invalid samples do not evict a full tail and invalid endings remain clean', () => {
+  for (const end of ['pagehide', 'stop']) {
+    stores();
+    const journal = new DebugJournal('a');
+    for (let i = 0; i < 32; i++) journal.record('state', { i });
+    for (let i = 0; i < 8; i++) journal.record('render', { i });
+    journal.record('render', { text: 'x'.repeat(2000) });
+    journal.record('state', { text: 'x'.repeat(2000) });
+    const events = JSON.parse(globalThis.sessionStorage.getItem(key)).active.events;
+    assert.deepEqual(events.filter(e => e.kind === 'state').map(e => e.sample.i), Array.from({ length: 32 }, (_, i) => i));
+    assert.deepEqual(events.filter(e => e.kind === 'render').map(e => e.sample.i), Array.from({ length: 8 }, (_, i) => i));
+    journal.record(end, { text: 'x'.repeat(2000) });
+    assert.equal(new DebugJournal('b').previous(), null);
+    journal.record('pageshow', {});
+    assert.equal(new DebugJournal('c').previous().events.at(-1).kind, 'pageshow');
+  }
+});

@@ -224,6 +224,9 @@ export class MapView {
     return g ? screenCover(st, g, screenOf(st, g)) : { uncoveredPx: 0, softPx: [0, 0, 0, 0] };
   }
 
+  /** Completion timings for the Debug recording. */
+  get screens() { return this.st.beat.screens; }
+
   /** How many frames were composed (the screen drawn anew from the plates). */
   get composed(): number { return this.st.composed; }
 
@@ -315,12 +318,12 @@ export class MapView {
   }
 
   /** Cheap readings for the recovery log. No readback or wait on the card. */
-  renderState(): object {
+  renderState(compact = false): object {
     const st = this.st, cv = st.gpuCv, gpu = st.gpu;
     return {
       canvas_px: cv && [cv.width, cv.height], water_plates: st.beat.visible.size, plate_slots: st.arrays?.slots,
       water_hz: st.beat.pace.fpsAt(st.cellM / st.cam.s), water_feedback: st.beat.pace.source(performance.now()),
-      water_live: waterLive(st), water_submit_ms: st.beat.submitMs, texture_bytes: gpu?.memory().reduce((sum, [, bytes]) => sum + bytes, 0),
+      water_live: waterLive(st), water_submit_ms: st.beat.submitMs, texture_bytes: compact ? undefined : gpu?.memory().reduce((sum, [, bytes]) => sum + bytes, 0),
       oldest_fence_ms: gpu && Math.round(gpu.behind()), screen_fence_ms: st.screenFence && Math.round(st.screenFence.ms()),
       composed: st.composed,
     };

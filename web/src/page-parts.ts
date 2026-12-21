@@ -69,7 +69,7 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
     const t = page.land?.tiles;
     return t ? { depth: map.depthShown(), kept: t.count(), toCome: t.lacking().lacking } : null;
   },
-  renderState: () => map.renderState(), composed: () => map.composed, plates: () => map.gauges(),
+  screens: map.screens, renderState: compact => map.renderState(compact), composed: () => map.composed, plates: () => map.gauges(),
   stats: () => page.live?.stats ?? null,
   gpu: () => page.drawing && { name: page.drawing.about() },
   snapshot: () => {

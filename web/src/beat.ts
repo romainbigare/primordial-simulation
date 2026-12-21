@@ -1,8 +1,10 @@
 // Water moves on the screen clock. A plate only owns a static flow field.
+import { DebugScreens } from './debug-screens';
 import type { Fence } from './gpu';
 import { WaterPace } from './pace';
 
 export class Beat {
+  readonly screens = new DebugScreens();
   readonly pace = new WaterPace();
   /** Visible water plates, accounting for both sides of a fade. */
   readonly visible = new Set<number>();

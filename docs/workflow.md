@@ -175,7 +175,13 @@ The picture tool's `owner` set takes the second snapshot and plays one month int
 
 ## 9. Debug logs from the owner
 
-While Debug records, the browser keeps the last 32 rendering samples and lifecycle events locally if storage permits.
+While Debug records, the browser keeps the last 32 regular samples and lifecycle events locally if storage permits.
+The same journal also keeps the eight newest `render` samples. Each spans about 250 ms of visible frames, longer
+if the page stalls. It gives the camera, water target, current fence ages, count of finished screens and peak
+CPU composition and fence times. The last eight completions per sample appear in `screens_ms`. Each row gives
+the gap since the previous completion, CPU composition time, water submission through flush, and observed
+fence age, all in milliseconds. A null gap begins a recording or visible period. Submission can be null without
+water. Fence times include polling delay. The complete Debug log includes these samples too.
 After an interruption, reopen the same tab and choose **Save report** to download `ew-interrupted.json`, then
 **Dismiss** to clear it. Stop and ordinary page exits end the recording cleanly. An interrupted recording alone
 cannot identify a process crash. The short report omits screenshots, snapshots, addresses and player input.
