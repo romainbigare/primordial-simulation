@@ -9,7 +9,7 @@ import type { Grid } from './plate-grid';
 import { mirrorOf, mirrorHeld, versionWantsFrame } from './map-season';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
-import { refresh, betweenSoon, releaseGenerations, seasonDue } from './map-clock';
+import { refresh, waterLive, betweenSoon, releaseGenerations, seasonDue } from './map-clock';
 import { clearScreen, composeScreen, focusStep } from './map-compose';
 import { landJob, monthStep, sendJob } from './map-jobs';
 import { freshSlot, planFor, screenOf } from './map-plan';
@@ -65,6 +65,8 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (gpu.lost()) return;
   if (st.screenFence?.landed()) {
     const elapsed = st.screenFence.ms();
+    // Count a submitted screen once, regardless of how many polls waited for it.
+    st.beat.pace.pressure(now, st.beat.visible.size > 0 && waterLive(st), st.beat.submitMs, elapsed);
     if (st.submittedView && !(st.land && versions.shown?.look.startsWith('earth,'))) st.density.landed(elapsed);
     spend('fence map screen ms', elapsed);
     spend('fence map screen n', 1);
@@ -103,7 +105,10 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const seasonChanged = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
   if (versions.fading() || seasonChanged) st.dirty = true;
   if (st.screenFence) return;
-  if (gpu.batch(() => submitFrame(st, gpu, g, sc))) cameraSubmitted();
+  if (gpu.batch(() => submitFrame(st, gpu, g, sc))) {
+    st.beat.submitted(st.screenFence);
+    cameraSubmitted();
+  }
 }
 
 /** A support job and its following screen share a batch and keep independent timing. Report input delivery only after the frame's commands have flushed. */

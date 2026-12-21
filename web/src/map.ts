@@ -72,7 +72,10 @@ export class MapView {
     st.gpuCv = c;
     resize(st);
     between.paced = () => betweenSoon(st);
-    document.addEventListener('visibilitychange', () => betweenSoon(st));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) st.beat.pace.pressure(performance.now(), false, null, null);
+      betweenSoon(st);
+    });
     const restored = () => {
       st.store.clear(); st.versions.lost(); releaseGenerations(st);
       st.resetWork(true);
@@ -316,7 +319,8 @@ export class MapView {
     const st = this.st, cv = st.gpuCv, gpu = st.gpu;
     return {
       canvas_px: cv && [cv.width, cv.height], water_plates: st.beat.visible.size, plate_slots: st.arrays?.slots,
-      water_hz: st.beat.pace.fpsAt(st.cellM / st.cam.s), texture_bytes: gpu?.memory().reduce((sum, [, bytes]) => sum + bytes, 0),
+      water_hz: st.beat.pace.fpsAt(st.cellM / st.cam.s), water_feedback: st.beat.pace.source(performance.now()),
+      water_live: waterLive(st), water_submit_ms: st.beat.submitMs, texture_bytes: gpu?.memory().reduce((sum, [, bytes]) => sum + bytes, 0),
       oldest_fence_ms: gpu && Math.round(gpu.behind()), screen_fence_ms: st.screenFence && Math.round(st.screenFence.ms()),
       composed: st.composed,
     };

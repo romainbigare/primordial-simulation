@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-function fixture(coastMode = 'baseline') {
+function fixture(coastMode = 'baseline', wet = false) {
   const queue = [], commands = [];
   let peak = 0, lost = false, months = 0, uploads = 0, polls = 0;
   const gpu = {
@@ -31,21 +31,21 @@ function fixture(coastMode = 'baseline') {
       commands.push(['screen', sc.camera, st.versions.shown.id]);
     },
     clearScreen: () => commands.push('clear'), detailWaiting: () => false,
-    pace: () => 1, notMade: () => [], readWindow: () => null, waterLive: () => false,
+    pace: () => 1, notMade: () => [], readWindow: () => null, waterLive: () => wet,
     readClasses: st => { commands.push('readback'); gpu.submit(); st.asked.length = 0; return Promise.resolve(); },
     inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
   };
-  const source = ['cost', 'map-order', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
-  const { plates, wantsFrame, SupportOrder, MapState } = new Function(...Object.keys(deps),
-    `${source}\nreturn { plates, wantsFrame, SupportOrder, MapState };`)(...Object.values(deps));
+  const source = ['pace', 'beat', 'cost', 'map-order', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
+  const { plates, wantsFrame, SupportOrder, MapState, Beat } = new Function(...Object.keys(deps),
+    `${source}\nreturn { plates, wantsFrame, SupportOrder, MapState, Beat };`)(...Object.values(deps));
   const tiles = {
     arrivals: 0, waiting: () => true, uploadChoice: () => ({ layer: 5, visible: true }),
     upload: (_gpu, layer) => { commands.push(['ground', layer]); uploads++; return 70_000; },
   };
   const st = {
     earthDpr: MapState.prototype.earthDpr, drawnDpr: MapState.prototype.drawnDpr,
-    gpu, density: { landed: noop, reset: noop }, gesture: { size: 0 }, beat: { pending: false }, cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
+    gpu, density: { landed: noop, reset: noop }, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
     support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
@@ -315,4 +315,17 @@ test('a full plate does not start another for a one-row remainder', () => {
   m.frame(1);
   assert.deepEqual(m.queue[0].commands, [['plate', 1]]);
   assert.equal(m.st.drawing, null);
+});
+
+test('water gets one pressure reading per completed screen, even with repeated polls', () => {
+  const m = fixture('baseline', true), samples = [];
+  m.st.beat.visible.add(1);
+  m.st.beat.pace.pressure = (_now, ...sample) => samples.push(sample);
+  m.frame(1);
+  m.frame(2);
+  m.frame(3);
+  assert.equal(samples.length, 0);
+  m.land();
+  m.frame(4);
+  assert.deepEqual(samples, [[true, 1, 1]]);
 });
