@@ -301,10 +301,15 @@ export function half(v: number): number {
   return sign | (e <= 0 ? rounded : (e << 10) + rounded);
 }
 
+/** The scales of the 30 normal binary16 exponents. */
+const HALF_NORMAL_SCALES = Array.from({ length: 30 }, (_, i) => 2 ** (i - 14));
+/** The scale of a binary16 subnormal's fraction. */
+const HALF_SUBNORMAL_SCALE = 2 ** -24;
+
 /** The number whose IEEE binary16 bits are `bits` (`half`'s inverse). */
 export function unhalf(bits: number): number {
   const e = (bits >> 10) & 0x1f, m = bits & 0x3ff, sign = bits & 0x8000 ? -1 : 1;
-  if (e === 0) return sign * m * 2 ** -24;
+  if (e === 0) return sign * m * HALF_SUBNORMAL_SCALE;
   if (e === 31) return m ? NaN : sign * Infinity;
-  return sign * (1 + m / 1024) * 2 ** (e - 15);
+  return sign * (1 + m / 1024) * HALF_NORMAL_SCALES[e - 1];
 }

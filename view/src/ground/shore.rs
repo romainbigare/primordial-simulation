@@ -244,8 +244,11 @@ impl Shore {
     /// The ponds of the samples about the point `by` is beside (`beside`) and the share of the point's weight on the
     /// samples of each (`Beside::about`), `by`'s own first, each as the point beside it: where two ponds' samples meet,
     /// the ground is drawn by each and blended by these shares (`Ground::tile`), so it has no step where one pond's
-    /// samples meet another's at another level. Only `by`'s where no other pond is about it.
-    pub(super) fn ponds_about(&self, by: &Beside) -> Vec<(Beside, f64)> {
+    /// samples meet another's at another level. None where no other pond has positive weight.
+    pub(super) fn ponds_about(&self, by: &Beside) -> Option<Vec<(Beside, f64)>> {
+        if !by.about.iter().any(|&(k, weight)| weight > 0.0 && self.pond[k] != NONE && self.pond[k] != by.pond) {
+            return None;
+        }
         let mut out = vec![(Beside { ..*by }, by.share(|k| self.pond[k] == by.pond))];
         for &(k, weight) in &by.about {
             let q = self.pond[k];
@@ -253,7 +256,7 @@ impl Shore {
                 out.push((Beside { pond: q, level: self.levels[q as usize], ..*by }, by.share(|j| self.pond[j] == q)));
             }
         }
-        out
+        Some(out)
     }
 
     /// The sixteen samples whose centres a cubic B-spline at `p` (samples from the map's corner) runs through, each with
@@ -358,13 +361,40 @@ fn bspline(t: f64) -> [f64; 4] {
 
 #[cfg(test)]
 mod tests {
-    use super::{Shore, NONE};
+    use super::{Beside, Shore, NONE};
 
     #[test]
     fn zero_weight_neighbours_do_not_make_a_pond_blend() {
         let shore = Shore { across: 2, down: 2, pond: vec![NONE, 0, 1, 1], levels: vec![10.0, 20.0], ..Default::default() };
         let beside = shore.beside([0.5, 0.5]);
-        let ponds = shore.ponds_about(&beside);
-        assert_eq!(ponds.len(), 1, "only the chosen shore is drawn at the sample centre");
+        assert!(shore.ponds_about(&beside).is_none(), "only the chosen shore is drawn at the sample centre");
+    }
+
+    #[test]
+    fn dry_and_same_pond_samples_need_no_blend() {
+        let shore = Shore { pond: vec![0, NONE, 0, 1], levels: vec![10.0, 20.0], ..Default::default() };
+        let by = Beside { pond: 0, level: 10.0, share: 0.75, about: [(0, 0.25), (1, 0.25), (2, 0.5), (3, 0.0)] };
+        assert!(shore.ponds_about(&by).is_none());
+    }
+
+    #[test]
+    fn multiple_ponds_keep_sample_order_and_shares() {
+        let shore = Shore { pond: vec![1, 0, 2, 1], levels: vec![10.0, 20.0, 30.0], ..Default::default() };
+        let by = Beside { pond: 0, level: 10.0, share: 1.0, about: [(0, 0.25), (1, 0.25), (2, 0.25), (3, 0.25)] };
+        let ponds = shore.ponds_about(&by).unwrap();
+        assert_eq!(
+            ponds.iter().map(|(p, w)| (p.pond, p.level, *w)).collect::<Vec<_>>(),
+            vec![(0, 10.0, 0.25), (1, 20.0, 0.5), (2, 30.0, 0.25)]
+        );
+    }
+
+    #[test]
+    fn dry_chosen_pond_keeps_its_share_in_a_blend() {
+        let shore = Shore { pond: vec![NONE, 0, NONE, 0], levels: vec![10.0], ..Default::default() };
+        let by = Beside { pond: NONE, level: f64::NAN, share: 0.5, about: [(0, 0.25), (1, 0.25), (2, 0.25), (3, 0.25)] };
+        let ponds = shore.ponds_about(&by).unwrap();
+        assert_eq!((ponds[0].0.pond, ponds[0].1), (NONE, 0.5));
+        assert!(ponds[0].0.level.is_nan());
+        assert_eq!((ponds[1].0.pond, ponds[1].0.level, ponds[1].1), (0, 10.0, 0.5));
     }
 }

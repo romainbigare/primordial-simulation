@@ -431,7 +431,7 @@ impl Ground {
         // The window of the map's texels the tile holds; the tile's texels off the map repeat its edge.
         let win = [clamp(x0, across), clamp(y0, down), clamp(x0 + side as i64 - 1, across), clamp(y0 + side as i64 - 1, down)];
         let (wide, high) = ((win[2] - win[0] + 1) as usize, (win[3] - win[1] + 1) as usize);
-        let heights = self.terrain.heights_on(&self.samples, &self.map, self.lat, win, depth);
+        let mut heights = self.terrain.heights_on(&self.samples, &self.map, self.lat, win, depth);
         let k = 2f64.powi(SAMPLE_DEPTH as i32 - depth as i32);
         let near = self.channels(depth).field(channels::Window { x0: win[0], y0: win[1], wide, high, k });
         let twi = wetness::field(&self.samples, &self.hill, depth, [win[0], win[1]], [wide, high], &near.bank);
@@ -441,48 +441,63 @@ impl Ground {
         // these a texel takes is blended between the samples' centres (the share of its weight on the samples in a
         // pond, and on those beside one), so the ground has no step along a sample's edge. The pond whose liquid may
         // stand on a texel is the shore's (`shore::Shore::drawn`): a function of the place, the same in every tile.
-        let (heights, ponds): (Vec<f64>, Vec<f32>) = heights
-            .iter()
-            .enumerate()
-            .map(|(i, &h)| {
-                let p = self.centre(depth, win[0] + (i % wide) as i64, win[1] + (i / wide) as i64);
+        let mut ponds = Vec::with_capacity(wide * high);
+        let sample_m = self.map.length(SAMPLE_DEPTH);
+        for (row, line) in heights.chunks_exact_mut(wide).enumerate() {
+            let y = (win[1] + row as i64) as f64 + 0.5;
+            for (col, height) in line.iter_mut().enumerate() {
+                let h = *height;
+                let i = row * wide + col;
+                let p = [((win[0] + col as i64) as f64 + 0.5) * k, y * k];
                 let by = self.shore.beside(p);
                 let in_pond = by.share(|k| self.samples.pond[k] != NONE);
                 let valley = near.drawn(i, h);
-                let mouth = [near.mouth[i][0], near.mouth[i][1] / self.map.length(SAMPLE_DEPTH)];
+                let mouth = [near.mouth[i][0], near.mouth[i][1] / sample_m];
                 let drawn_by = |b: &shore::Beside| {
                     let met = if b.level.is_nan() { valley } else { valley + (valley.min(h).max(h.min(b.level)) - valley) * b.share };
                     self.shore.drawn(p, met + (h - met) * in_pond, b, mouth)
                 };
                 let (mut drawn, wet) = drawn_by(&by);
                 // (Where other ponds' samples are about the point, each pond's ground blended by its share.)
-                let ponds = self.shore.ponds_about(&by);
-                if ponds.len() > 1 {
+                if let Some(ponds) = self.shore.ponds_about(&by) {
                     let all: f64 = ponds.iter().map(|q| q.1).sum();
                     drawn = ponds.iter().map(|(b, w)| w * if b.pond == by.pond { drawn } else { drawn_by(b).0 }).sum::<f64>() / all;
                 }
-                (drawn, if wet { (by.pond + 1) as f32 } else { 0.0 })
-            })
-            .unzip();
-        let at = |p: usize| {
-            (clamp(x0 + (p % side) as i64, across) - win[0]) as usize + (clamp(y0 + (p / side) as i64, down) - win[1]) as usize * wide
+                *height = drawn;
+                ponds.push(if wet { half((by.pond + 1) as f32) } else { 0 });
+            }
+        }
+        // Resolve the repeated edge texels once per axis for all three planes and both segment slots.
+        let offsets = |origin: i64, extent, start| {
+            std::array::from_fn::<_, { TILE + 2 * GUTTER }, _>(|i| (clamp(origin + i as i64, extent) - start) as usize)
         };
-        let mut out = Vec::with_capacity(10 * side * side + 4 * side * LIST_ROWS);
-        for i in (0..side * side).map(at) {
-            let hi = half(heights[i] as f32);
-            out.extend([hi, half((heights[i] - unhalf(hi) as f64) as f32), half(twi[i] as f32), half(near.dist[i] as f32)]);
+        let xs = offsets(x0, across, win[0]);
+        let ys = offsets(y0, down, win[1]);
+        let at = |p: usize| xs[p % side] + ys[p / side] * wide;
+        let n = side * side;
+        let mut out = Vec::with_capacity(10 * n + 4 * side * LIST_ROWS);
+        out.resize(10 * n, 0);
+        let (land, rest) = out.split_at_mut(4 * n);
+        let (areas, other) = rest.split_at_mut(4 * n);
+        for (row, &y) in ys.iter().enumerate() {
+            for (col, &x) in xs.iter().enumerate() {
+                let i = y * wide + x;
+                let j = row * side + col;
+                let texel = [win[0] + x as i64, win[1] + y as i64];
+                let hi = half(heights[i] as f32);
+                land[4 * j..4 * j + 4].copy_from_slice(&[
+                    hi,
+                    half((heights[i] - unhalf(hi) as f64) as f32),
+                    half(twi[i] as f32),
+                    half(near.dist[i] as f32),
+                ]);
+                areas[4 * j] = half(channels::code(&self.samples, texel, k, near.sample[i]) as f32);
+                areas[4 * j + 1] = ponds[i];
+                other[2 * j] = half(channels::code(&self.samples, texel, k, near.other[i]) as f32);
+                other[2 * j + 1] = half(near.other_dist[i] as f32);
+            }
         }
-        for i in (0..side * side).map(at) {
-            let pond = ponds[i];
-            let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
-            out.extend([half(channels::code(&self.samples, texel, k, near.sample[i]) as f32), half(pond), 0, 0]);
-        }
-        for i in (0..side * side).map(at) {
-            let texel = [win[0] + (i % wide) as i64, win[1] + (i / wide) as i64];
-            out.extend([half(channels::code(&self.samples, texel, k, near.other[i]) as f32), half(near.other_dist[i] as f32)]);
-        }
-        let pieces =
-            segment::pack(side, k, [x0, y0], &near.pieces, [&near.seg, &near.other_seg], at, &mut out[4 * side * side..8 * side * side]);
+        let pieces = segment::pack(side, k, [x0, y0], &near.pieces, [&near.seg, &near.other_seg], at, areas);
         out.extend(pieces);
         out
     }
@@ -521,11 +536,5 @@ impl Ground {
     /// The reaches of the ground's channels (`bends::Reaches`).
     fn reaches(&self) -> bends::Reaches<'_> {
         bends::Reaches { seed: self.seed, s: &self.samples, at: &self.at, law: self.law, metres: self.map.length(SAMPLE_DEPTH) }
-    }
-
-    /// The centre of the texel at column `x` and row `y` of leaves of `depth`, in samples from the map's north-west corner.
-    fn centre(&self, depth: u8, x: i64, y: i64) -> [f64; 2] {
-        let k = 2f64.powi(pcore::space::terrain::SAMPLE_DEPTH as i32 - depth as i32);
-        [(x as f64 + 0.5) * k, (y as f64 + 0.5) * k]
     }
 }
