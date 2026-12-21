@@ -1,7 +1,7 @@
 // Moments the page's own parts tell the debug log of (debug.ts), as they happen: a set of the ground's detail loaded
-// (detail.ts), a program of the GPU made (gpu-webgl2.ts). Nothing is kept while the log is off.
+// (detail.ts), a program of the GPU made (gpu-webgl2.ts). The recovery journal also hears program starts and finishes.
 
-/** What hears the moments: the debug log while it records, else none. */
+/** What hears the moments: the debug log, else none. */
 let hearer: ((kind: string, data: Record<string, unknown>) => void) | null = null;
 
 /** The debug log hears the moments from now on (`h`), or no one does (null). */

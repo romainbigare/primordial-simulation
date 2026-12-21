@@ -1,9 +1,11 @@
 // The map's renderer on WebGL2 (gpu.ts): the programs' GLSL ES 3.00 as naga wrote it from their WGSL (web/shade),
 // each uniform block bound to a slot of its own (`uniformSlots`), each GLSL sampler on a texture unit of its own. A texture the
 // renderer draws into is drawn upside down (the draw header's `flip`), so its first row is its top, as the canvas's.
-import { SLOW_FENCE_MS, Back, Box, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs } from './gpu';
+import { SLOW_FENCE_MS, Back, Box, Fence, Texture, Target, Format, TexelData, Sampler, Pass, Draw, drawHeader, programs, textureBytes } from './gpu';
 import { USES, checkDraw, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
+import { ResourceTracker } from './gpu-webgl2-stats';
+import type { ResourceStats } from './gpu-webgl2-stats';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
 import { BOOK, measured, spend } from './cost';
@@ -42,6 +44,8 @@ interface Timing { query: WebGLQuery; finish: (ms: number | null) => void }
 
 class WebGl2 implements Back {
   private programs!: ProgramLinker;
+  private resources = new ResourceTracker();
+  resourceStats(): ResourceStats { return this.resources.snapshot(); }
   /** The card's timer (none: the browser has none), and whether a timing is under way (one at a time). */
   private timerExt: Timer | null = null;
   private timing = false;
@@ -87,10 +91,11 @@ class WebGl2 implements Back {
   }
 
   private setUp(): void {
-    this.programs = new ProgramLinker(this.gl, name => this.firstDraw(name));
+    this.programs = new ProgramLinker(this.gl, name => this.firstDraw(name), this.resources);
     this.timerExt = this.gl.getExtension('EXT_disjoint_timer_query_webgl2') as Timer | null;
     const gl = this.gl, sampler = (min: number, mag: number, wrap: number = gl.CLAMP_TO_EDGE) => {
       const s = gl.createSampler();
+      this.resources.create('samplers', s);
       gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, min); gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, mag);
       gl.samplerParameteri(s, gl.TEXTURE_WRAP_S, wrap); gl.samplerParameteri(s, gl.TEXTURE_WRAP_T, wrap);
       return s;
@@ -111,11 +116,14 @@ class WebGl2 implements Back {
   private make(t: WebGl2Texture): void {
     const gl = this.gl, kind = t.array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, inner = this.formats[t.format][0];
     t.tex = gl.createTexture();
+    this.resources.create('textures', t.tex);
     gl.bindTexture(kind, t.tex);
     if (t.array) gl.texStorage3D(kind, t.mips, inner, t.w, t.h, t.layers);
     else gl.texStorage2D(kind, t.mips, inner, t.w, t.h);
+    this.resources.allocate('textures', t.tex, textureBytes(t.w, t.h, t.layers, t.mips, t.format));
     if (t.target && !t.array) {
       t.fb = gl.createFramebuffer();
+      this.resources.create('framebuffers', t.fb);
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -131,6 +139,7 @@ class WebGl2 implements Back {
     let kept = this.framebuffers.get(key);
     if (!kept) {
       const fb = gl.createFramebuffer();
+      this.resources.create('framebuffers', fb);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       all.forEach((a, k) => {
         if (!a) return;
@@ -179,9 +188,11 @@ class WebGl2 implements Back {
   drop(t: Texture): void {
     const g = t as WebGl2Texture;
     this.gl.deleteTexture(g.tex); this.gl.deleteFramebuffer(g.fb);
+    this.resources.delete('textures', g.tex); this.resources.delete('framebuffers', g.fb);
     for (const [key, kept] of this.framebuffers) {
       if (!kept.ids.includes(g.id)) continue;
       this.gl.deleteFramebuffer(kept.fb);
+      this.resources.delete('framebuffers', kept.fb);
       this.framebuffers.delete(key);
     }
   }
@@ -310,6 +321,7 @@ class WebGl2 implements Back {
       fence.waiting.splice(0).forEach(go => go());
       return;
     }
+    this.resources.create('syncs', fence.sync);
     this.fences.push(fence);
     this.watch();
   }
@@ -329,6 +341,7 @@ class WebGl2 implements Back {
       if (gl.getSyncParameter(f.sync!, gl.SYNC_STATUS) !== gl.SIGNALED) break;
       this.fences.shift();
       gl.deleteSync(f.sync);
+      this.resources.delete('syncs', f.sync);
       f.seen = performance.now();
       f.waiting.splice(0).forEach(go => go());
     }
@@ -338,6 +351,7 @@ class WebGl2 implements Back {
       this.timings.shift();
       const ns = gl.getQueryParameter(query, gl.QUERY_RESULT) as number, disturbed = gl.getParameter(this.timerExt!.GPU_DISJOINT_EXT) as boolean;
       gl.deleteQuery(query);
+      this.resources.delete('queries', query);
       finish(disturbed ? null : ns / NS_A_MS);
     }
   }
@@ -346,6 +360,7 @@ class WebGl2 implements Back {
    * die with the context, and are not the ones of the context given back), and what waited for them goes on. */
   private lose(): void {
     this.lossGeneration++;
+    this.resources.lose();
     this.flushPending = false;
     if (this.batchFence) { this.fences.push(this.batchFence); this.batchFence = null; }
     for (const f of this.fences.splice(0)) { f.seen = performance.now(); f.waiting.splice(0).forEach(go => go()); }
@@ -378,6 +393,7 @@ class WebGl2 implements Back {
     if (!ext || this.timing || this.timings.length || gl.isContextLost() || this.programs.making) return null;
     const query = gl.createQuery();
     if (!query) return null;
+    this.resources.create('queries', query);
     const clean = (ms: number | null) => builds === this.programs.count && !this.programs.making ? ms : null;
     gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
     this.timing = true;
@@ -396,9 +412,11 @@ class WebGl2 implements Back {
   /** Read into a buffer on the GPU, and copy it out once the GPU has drawn it, so the page never waits for the GPU. */
   async read(target: Target): Promise<Uint8Array> {
     const gl = this.gl, generation = this.lossGeneration, a = attach(target)!, out = new Uint8Array(4 * a.t.w * a.t.h), buf = gl.createBuffer();
+    this.resources.create('buffers', buf);
     try {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
       gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ);
+      this.resources.allocate('buffers', buf, out.byteLength);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer([a]));
       gl.readPixels(0, 0, a.t.w, a.t.h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -411,6 +429,7 @@ class WebGl2 implements Back {
       if (generation === this.lossGeneration && !gl.isContextLost()) {
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
         gl.deleteBuffer(buf);
+        this.resources.delete('buffers', buf);
       }
     }
     return out;
@@ -485,9 +504,13 @@ class WebGl2 implements Back {
   private uniform(n: number, data: ArrayBufferView | ArrayBuffer): void {
     const gl = this.gl, slot = this.programs.slot(n);
     if (slot === undefined) return;
-    this.buffers[slot] ??= gl.createBuffer();
+    if (!this.buffers[slot]) {
+      this.buffers[slot] = gl.createBuffer();
+      this.resources.create('buffers', this.buffers[slot]);
+    }
     gl.bindBufferBase(gl.UNIFORM_BUFFER, slot, this.buffers[slot]);
     gl.bufferData(gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW);
+    this.resources.allocate('buffers', this.buffers[slot], data.byteLength);
   }
 }
 

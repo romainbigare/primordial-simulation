@@ -43,6 +43,7 @@ export interface DebugPage extends PlateSource {
   tool(): { tool: string; radius_m: number } | null;
   screens: DebugScreens;
   renderState(compact?: boolean): object;
+  resources(): object | undefined;
   view(): View;
   /** The place under css px (x, y) of the map, in squares. */
   placeAt(x: number, y: number): [number, number];
@@ -92,6 +93,13 @@ export class DebugLog {
 
   constructor(private button: HTMLButtonElement, private flagButton: HTMLButtonElement, private noteBox: HTMLElement, private mapBox: HTMLElement, private page: DebugPage) {
     this.watch = new DebugWatch(page, (k, d) => this.event(k, d), (k, d) => this.autoFlag(k, d));
+    traceTo((kind, data) => {
+      if (!this.pageHidden && (kind === 'program-start' || kind === 'program')) {
+        this.breadcrumbActive = true;
+        this.journal.record(kind, data);
+      }
+      this.event(kind, data);
+    });
     page.screens.onBreadcrumb(sample => {
       if (!this.rec && !this.pageHidden) this.checkpoint('render', page.renderState(true), sample);
     });
@@ -132,7 +140,7 @@ export class DebugLog {
       this.journal.record(kind, sample);
       Object.assign(e, sample);
     }
-    if (kind === 'perf') { const render = this.page.renderState(); this.checkpoint(kind, render); Object.assign(e, { render }); }
+    if (kind === 'perf') { const render = this.page.renderState(); this.checkpoint(kind, render); Object.assign(e, { render, resources: this.page.resources() }); }
     r.events.push(e);
     return e;
   }
@@ -220,7 +228,6 @@ export class DebugLog {
     this.event('state', this.state());
     this.snapshot('start');
     this.watch.start();
-    traceTo((k, d) => this.event(k, d));
     this.ticker = window.setInterval(() => this.showButtons(), 1000);
     this.showButtons();
   }
@@ -236,7 +243,7 @@ export class DebugLog {
     this.breadcrumbActive = false;
     this.route = null;
     this.rec = null;
-    this.watch.stop(); traceTo(null); clearInterval(this.ticker); clearTimeout(this.viewTimer);
+    this.watch.stop(); clearInterval(this.ticker); clearTimeout(this.viewTimer);
     this.noteBox.hidden = true;
     this.showButtons();
     await Promise.race([Promise.allSettled(r.pending), new Promise(done => setTimeout(done, STOP_WAIT_MS))]);

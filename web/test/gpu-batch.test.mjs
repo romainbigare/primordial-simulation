@@ -21,7 +21,7 @@ function card() {
   };
   const WebGl2 = new Function('performance', 'BOOK', 'measured', 'reportError', `${plain('gpu-webgl2')}\nreturn WebGl2;`)(clock, book, measure, error => errors.push(error));
   const back = Object.assign(Object.create(WebGl2.prototype), {
-    gl, fences: [], timings: [], batchDepth: 0, flushPending: false, batchFence: null, lossGeneration: 0, watching: false,
+    gl, resources: { create() {}, allocate() {}, delete() {}, lose() {} }, fences: [], timings: [], batchDepth: 0, flushPending: false, batchFence: null, lossGeneration: 0, watching: false,
     watch() {}, framebuffer() { return null; },
   });
   const HeldGpu = new Function('performance', 'matchMedia', 'openWebGl2', 'BOOK', 'measured', 'spend',

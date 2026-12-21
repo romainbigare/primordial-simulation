@@ -3,6 +3,7 @@
 import { TOUCH_SCREEN, Warming, programs } from './gpu';
 import { spend } from './cost';
 import { trace } from './trace';
+import { ResourceTracker } from './gpu-webgl2-stats';
 
 /** A linked program: where each binding of its WGSL lies. */
 export interface Linked { prog: WebGLProgram; units: { unit: number; texture: number; sampler: number | null }[] }
@@ -44,7 +45,7 @@ export class ProgramLinker {
   private slots = uniformSlots();
 
   /** `firstDraw`: draws program `name` once where it was made ahead (`warm`). */
-  constructor(private gl: WebGL2RenderingContext, private firstDraw: (name: string) => void) {
+  constructor(private gl: WebGL2RenderingContext, private firstDraw: (name: string) => void, private resources = new ResourceTracker()) {
     this.parallel = gl.getExtension('KHR_parallel_shader_compile') as Parallel | null;
   }
 
@@ -73,15 +74,18 @@ export class ProgramLinker {
   /** Program `name`, compiled and linked once (waiting for it where it is being made), its uniform blocks bound to their
    * bindings and its samplers to units. */
   link(name: string): Linked {
-    return this.linked.get(name) ?? this.finish(name, this.built.get(name) ?? this.build(name), 'draw');
+    return this.linked.get(name) ?? this.finish(name, this.built.get(name) ?? this.build(name, 'draw'), 'draw');
   }
 
   /** Send program `name` to compile and link, without asking how it went (which would wait for it). */
-  private build(name: string): Built {
+  private build(name: string, how: 'draw' | 'ahead' = 'ahead'): Built {
+    trace('program-start', { name, how, parallel: !!this.parallel, in_flight: this.built.size + 1 });
     const gl = this.gl, p = programs()[name], prog = gl.createProgram(), at = performance.now();
+    this.resources.create('programs', prog);
     const shaders: WebGLShader[] = [];
     for (const [type, src] of [[gl.VERTEX_SHADER, p.vertex], [gl.FRAGMENT_SHADER, p.fragment]] as const) {
       const s = gl.createShader(type)!;
+      this.resources.create('shaders', s);
       gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s); gl.deleteShader(s); shaders.push(s);
     }
     gl.linkProgram(prog);
@@ -103,10 +107,12 @@ export class ProgramLinker {
       const logs = b.shaders.map(s => gl.getShaderInfoLog(s)).join('\n');
       const message = gl.getProgramInfoLog(prog);
       gl.deleteProgram(prog);
+      this.resources.delete('programs', prog);
+      for (const shader of b.shaders) this.resources.delete('shaders', shader);
       throw new Error(`gpu: ${name}: ${message}\n${logs}`);
     }
     // Once linked, the executable no longer needs either attached shader.
-    for (const shader of b.shaders) gl.detachShader(prog, shader);
+    for (const shader of b.shaders) { gl.detachShader(prog, shader); this.resources.delete('shaders', shader); }
     gl.useProgram(prog);
     const units: Linked['units'] = [];
     for (const [glName, b] of Object.entries(p.binds)) {

@@ -85,6 +85,11 @@ Kinds:
   opens and again after a lost context, of side texels a layer. detail-done: it is whole and drawn: layers, mb,
   total_ms (from detail-load), fetch_ms (the files' download), page_send_ms (the page's thread sending it to
   the GPU, over some frames). detail-failed: a load failed (text).
+- resources in perf reports requested WebGL object counts and texture and buffer bytes on the map context.
+  Peaks are simultaneous requests, excluding browser, compiler and driver overhead. restoreBytes counts distinct CPU
+  buffers referenced for context recovery. pendingDropBytes is texture storage queued for deletion, included in bytes.
+  gl_live in render state lists framebuffer, buffer, program, attached shader, sync and query counts in order.
+- program-start records the program before compile and link, the path, parallel extension availability and outstanding count.
 - program: a program of the GPU was made (the browser compiles it). how: draw (a draw needed it at once: the
   page waited page_ms) or ahead (made in the background); made_ms: from asked to ready; page_ms: the page's
   thread spent on it (a long one stops the screen).

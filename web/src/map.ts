@@ -320,6 +320,7 @@ export class MapView {
   /** Cheap readings for the recovery log. No readback or wait on the card. */
   renderState(compact = false): object {
     const st = this.st, cv = st.gpuCv, gpu = st.gpu;
+    const r = compact ? undefined : gpu?.resources();
     return {
       canvas_px: cv && [cv.width, cv.height], water_plates: st.beat.visible.size, plate_slots: st.arrays?.slots,
       water_hz: st.beat.pace.fpsAt(st.cellM / st.cam.s), water_feedback: st.beat.pace.source(performance.now()),
@@ -327,6 +328,8 @@ export class MapView {
       oldest_fence_ms: gpu && Math.round(gpu.behind()), screen_fence_ms: st.screenFence && Math.round(st.screenFence.ms()),
       composed: st.composed,
       ...(!compact && {
+        gpu_bytes: r?.bytes, gpu_peak_bytes: r?.peakBytes, restore_bytes: r?.restoreBytes, drop_bytes: r?.pendingDropBytes,
+        gl_live: r && [r.framebuffers.live, r.buffers.live, r.programs.live, r.shaders.live, r.syncs.live, r.queries.live],
         landed_composition: st.landedComposition, context_lost: gpu?.lost(), tile_worker_bytes: st.land?.tiles.memory(),
         job: st.job && { kind: st.job.kind, age_ms: Math.round(st.job.fence.ms()), units: st.job.cost?.units },
       }),

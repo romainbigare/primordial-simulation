@@ -72,6 +72,7 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
   },
   screens: map.screens, renderState: compact => map.renderState(compact), composed: () => map.composed, plates: () => map.gauges(),
   stats: () => page.live?.stats ?? null,
+  resources: () => page.drawing?.resources(),
   gpu: () => page.drawing && { name: page.drawing.about() },
   snapshot: () => {
     const l = page.live;

@@ -3,6 +3,7 @@
 // A pass draws rectangles of a target (the canvas, or a texture the renderer draws into to read back) with a program,
 // its uniforms, textures and samplers given by binding. The page holds its textures through `HeldGpu`, which fills
 // them again after a lost context.
+import type { ResourceStats } from './gpu-webgl2-stats';
 import { openWebGl2 } from './gpu-webgl2';
 import { BOOK, measured, spend } from './cost';
 import { BIND } from './layout';
@@ -82,6 +83,15 @@ const SLOW_SUBMIT_MS = 30;
 
 /** Bytes of a texel of each format. */
 export const TEXEL_BYTES: Record<Format, number> = { rgba8unorm: 4, rg8unorm: 2, 'rgba8unorm-srgb': 4, rgba32float: 16, rgba16float: 8, rg16float: 4, r16float: 2 };
+
+/** Bytes in immutable texture storage, including every mip and array layer. */
+export function textureBytes(w: number, h: number, layers: number, mips: number, format: Format): number {
+  let texels = 0;
+  for (let level = 0; level < mips; level++) {
+    texels += Math.max(1, Math.floor(w / 2 ** level)) * Math.max(1, Math.floor(h / 2 ** level)) * layers;
+  }
+  return texels * TEXEL_BYTES[format];
+}
 
 /** What a texel holds: four bytes (read as 0..1), or four 32-bit floats, or four or one 16-bit floats (the floats read
  * whole texels at a time). */
@@ -163,6 +173,7 @@ export interface Fence { landed(): boolean; ms(): number; done(): Promise<void>;
 /** The back end (gpu-webgl2.ts), which also says, for a card that does not finish its frames, the programs it is
  * making ahead (`Warming.pending`) and what card it is. */
 export interface Back extends Gpu {
+  resourceStats(): ResourceStats;
   /** Run synchronous submissions with one flush when the outer batch ends. */
   batch<T>(f: () => T): T;
   /** Hardware time only. Missing and disjoint queries never count as GPU execution. */
@@ -205,9 +216,7 @@ class HeldTexture implements Texture {
   constructor(readonly label: string, readonly w: number, readonly h: number, readonly layers: number, readonly mips: number, readonly format: Format, readonly target: boolean, public inner: Texture) {}
   /** Bytes it takes on the card: each of its levels, a texel `TEXEL_BYTES`. */
   get bytes(): number {
-    let n = 0;
-    for (let k = 0; k < this.mips; k++) n += Math.max(1, this.w >> k) * Math.max(1, this.h >> k);
-    return n * this.layers * TEXEL_BYTES[this.format];
+    return textureBytes(this.w, this.h, this.layers, this.mips, this.format);
   }
 }
 
@@ -288,6 +297,18 @@ export class HeldGpu implements Gpu {
       p.end();
     }
   }
+  /** Count shared backing stores only once, including views kept until the next picture. */
+  resources() {
+    const seen = new Set<ArrayBufferLike>();
+    let restoreBytes = 0, pendingDropBytes = 0;
+    const count = (data: TexelData) => {
+      if (!seen.has(data.buffer)) { seen.add(data.buffer); restoreBytes += data.buffer.byteLength; }
+    };
+    for (const t of this.held) t.levels.forEach(count);
+    for (const t of this.dropped) { pendingDropBytes += t.bytes; t.levels.forEach(count); }
+    return { ...this.back.resourceStats(), restoreBytes, pendingDropBytes };
+  }
+
   /** The bytes the textures held take on the card, by label, the most first. */
   memory(): [string, number][] {
     const by = new Map<string, number>();
