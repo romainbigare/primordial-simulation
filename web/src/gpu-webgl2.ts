@@ -282,7 +282,7 @@ class WebGl2 implements Back {
       return this.batchFence;
     }
     const fence: OpenFence = { sync: null, at, seen: lost ? at : null, waiting: [], count: 1 };
-    if (lost) return fence;
+    if (lost) { this.lose(); return fence; }
     if (this.batchDepth && share) this.batchFence = fence;
     else this.place(fence);
     if (this.batchDepth) this.flushPending = true; else gl.flush();
@@ -396,18 +396,22 @@ class WebGl2 implements Back {
   /** Read into a buffer on the GPU, and copy it out once the GPU has drawn it, so the page never waits for the GPU. */
   async read(target: Target): Promise<Uint8Array> {
     const gl = this.gl, generation = this.lossGeneration, a = attach(target)!, out = new Uint8Array(4 * a.t.w * a.t.h), buf = gl.createBuffer();
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer([a]));
-    gl.readPixels(0, 0, a.t.w, a.t.h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    await this.done();
-    if (generation === this.lossGeneration && !gl.isContextLost()) {
+    try {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer([a]));
+      gl.readPixels(0, 0, a.t.w, a.t.h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      await this.done();
+      if (generation !== this.lossGeneration || gl.isContextLost()) return out;
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      gl.deleteBuffer(buf);
+    } finally {
+      if (generation === this.lossGeneration && !gl.isContextLost()) {
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        gl.deleteBuffer(buf);
+      }
     }
     return out;
   }

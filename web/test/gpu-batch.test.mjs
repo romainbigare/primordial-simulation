@@ -21,7 +21,7 @@ function card() {
   };
   const WebGl2 = new Function('performance', 'BOOK', 'measured', 'reportError', `${plain('gpu-webgl2')}\nreturn WebGl2;`)(clock, book, measure, error => errors.push(error));
   const back = Object.assign(Object.create(WebGl2.prototype), {
-    gl, fences: [], timings: [], batchDepth: 0, flushPending: false, batchFence: null, watching: false,
+    gl, fences: [], timings: [], batchDepth: 0, flushPending: false, batchFence: null, lossGeneration: 0, watching: false,
     watch() {}, framebuffer() { return null; },
   });
   const HeldGpu = new Function('performance', 'matchMedia', 'openWebGl2', 'BOOK', 'measured', 'spend',
@@ -130,4 +130,13 @@ test('loss after submission settles all logical handles without deleting the syn
   await Promise.all(waiting);
   assert.ok(first.landed() && second.landed());
   assert.deepEqual(calls, ['fence', 'flush']);
+});
+
+test('a read from a lost context does not copy after restoration', async () => {
+  const { back, calls, lose, restore } = card();
+  const read = back.read({ w: 1, h: 1 });
+  lose();
+  restore();
+  assert.deepEqual([...await read], [0, 0, 0, 0]);
+  assert.ok(!calls.includes('copy'));
 });

@@ -37,7 +37,7 @@ const CLEAN_DECAY = 1;
 const CLEAN_WORK_SHARE = 0.5;
 /** Timer-less capacity grows slowly and is capped at twice the default. */
 // Two increases make room for two whole 258² plates at rest, six for three.
-const PLATE_STEP = 1 / 6, GROUND_STEP = 0.125, CLEAN_LIMIT = 2;
+const PLATE_CAPACITY_STEP = 1 / 6, GROUND_CAPACITY_STEP = 0.125, CLEAN_LIMIT = 2;
 /** A busy fence or expensive submission reduces timer-less capacity. */
 const CLEAN_SHRINK = 0.75;
 /** A clean frame and fence must be close to one 60 Hz deadline. */
@@ -187,7 +187,7 @@ export class JobBudget {
       state.capacity = Math.max(1, state.capacity * CLEAN_SHRINK);
     } else if (Number.isFinite(s.units) && s.units >= CLEAN_WORK_SHARE * s.target / COST_MS[s.work] && this.cleanFrame && this.sentFrame.get(s) === this.frameNumber - 1 && fenceMs >= 0 && fenceMs <= RENDER_FRAME_MS * CLEAN_DEADLINE && this.frameShare === 1 && this.shareOf(s.work) === 1) {
       if (++state.count >= CLEAN_JOBS) {
-        state.capacity = Math.min(CLEAN_LIMIT, state.capacity + (s.work === 'plate' ? PLATE_STEP : GROUND_STEP));
+        state.capacity = Math.min(CLEAN_LIMIT, state.capacity + (s.work === 'plate' ? PLATE_CAPACITY_STEP : GROUND_CAPACITY_STEP));
         state.count = 0;
       }
     } else state.count = Math.max(0, state.count - CLEAN_DECAY);
