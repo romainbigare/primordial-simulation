@@ -147,7 +147,8 @@ impl Channels<'_> {
         ];
         let wanders = held(r.wander_length(), texel);
         let between = |ends: [f64; 2], u: f64| ends[0] + (ends[1] - ends[0]) * (u / len).clamp(0.0, 1.0);
-        let lean = |u: f64| wanders * self.bends.leans(r, k, &frame, u.clamp(0.0, len));
+        let mut offset = self.bends.leans(r, k, &frame);
+        let mut lean = |u: f64| wanders * offset(u.clamp(0.0, len));
         let n = ((len / (STEP_TEXELS * texel)).ceil() as usize).clamp(1, CALM_STEPS);
         // The bends of a walk that starts on its wander lie within the belt's half width of it (`belt::Walk`); one that enters a piece in a swing
         // runs on to its wander by a path no bound here holds.
@@ -233,9 +234,10 @@ impl Channels<'_> {
             let turn = approach * (dx * across[0] + dy * across[1]) / dx.hypot(dy).max(f64::MIN_POSITIVE);
             let n = ((run / (STEP_TEXELS * texel)).ceil() as usize).clamp(1, CALM_STEPS);
             let curve = r.frame(k).map_or(0.0, |f| f.len());
+            let mut join = self.bends.joins(r, k, curve, run);
             for x in (1..=n).map(|i| i as f64 / n as f64) {
                 let u = (1.0 - (1.0 - x) * last / approach.max(f64::MIN_POSITIVE)).max(0.0);
-                let off = wanders * self.bends.joins(r, k, curve, x * run, run) / r.metres - turn * u * u * (1.0 - u);
+                let off = wanders * join(x * run) / r.metres - turn * u * u * (1.0 - u);
                 let p = std::array::from_fn(|d| from.p[d] + (at[d] - from.p[d]) * x + across[d] * off);
                 own.line.push(Vertex { p, t: 1.0, s: from.s + x * run, swing: 0.0 });
             }

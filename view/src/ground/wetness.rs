@@ -110,10 +110,22 @@ pub(super) fn field(s: &Samples, hill: &[f64], depth: u8, [x0, y0]: [i64; 2], [w
     };
     let (cols, rows) = (weights(x0, wide), weights(y0, high));
     let mut out = Vec::with_capacity(wide * high);
+    // Four consecutive sample rows cover every vertical spline; reuse each until it leaves the window.
+    let mut horizontal: [Vec<f64>; 4] = std::array::from_fn(|_| vec![0.0; wide]);
+    let mut held = [i64::MIN; 4];
     for &(r, wv) in &rows {
-        for &(c, wu) in &cols {
-            let row = |r: i64| (0..4).map(|i| wu[i] * at(hill, c + i as i64 - 1, r)).sum::<f64>();
-            let slope: f64 = (0..4).map(|j| wv[j] * row(r + j as i64 - 1)).sum();
+        for j in 0..4 {
+            let row = r + j as i64 - 1;
+            let slot = row.rem_euclid(4) as usize;
+            if held[slot] != row {
+                for (x, &(c, wu)) in cols.iter().enumerate() {
+                    horizontal[slot][x] = (0..4).map(|i| wu[i] * at(hill, c + i as i64 - 1, row)).sum::<f64>();
+                }
+                held[slot] = row;
+            }
+        }
+        for x in 0..wide {
+            let slope: f64 = (0..4).map(|j| wv[j] * horizontal[(r + j as i64 - 1).rem_euclid(4) as usize][x]).sum();
             let (t, q) = banks[out.len()];
             let line = if q == NONE {
                 f64::NEG_INFINITY
@@ -131,4 +143,48 @@ pub(super) fn field(s: &Samples, hill: &[f64], depth: u8, [x0, y0]: [i64; 2], [w
 fn catmull_rom(t: f64) -> [f64; 4] {
     let (t2, t3) = (t * t, t * t * t);
     [0.5 * (-t3 + 2.0 * t2 - t), 0.5 * (3.0 * t3 - 5.0 * t2 + 2.0), 0.5 * (-3.0 * t3 + 4.0 * t2 + t), 0.5 * (t3 - t2)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fine_field_matches_direct_spline_at_edges_and_banks() {
+        let cfg = pcore::Config::default();
+        let (map, terrain) = worldgen::terrain::island_ground(1, (16, 16), pcore::space::terrain::Shape::One, &cfg.phys);
+        let s = terrain.samples(1, &map, (cfg.lat_south, cfg.lat_north));
+        let hill: Vec<_> = s.twi.iter().enumerate().map(|(i, &v)| v + (i % 7) as f64 * 0.13).collect();
+        for depth in [SAMPLE_DEPTH + 1, SAMPLE_DEPTH + 3, SAMPLE_DEPTH + 6] {
+            let per = 1i64 << (depth - SAMPLE_DEPTH);
+            for (x0, y0) in [(0, 0), (per * s.across as i64 - 7, per * s.down as i64 - 9), (per * 3 - 2, per * 4 - 1)] {
+                let (wide, high) = (7, 9);
+                let banks: Vec<_> =
+                    (0..wide * high).map(|i| if i % 3 == 0 { (0.37, (i % s.twi.len()) as u32) } else { (1.0, NONE) }).collect();
+                let got = field(&s, &hill, depth, [x0, y0], [wide, high], &banks);
+                for y in 0..high {
+                    for x in 0..wide {
+                        let axis = |v: i64| {
+                            let u = (v as f64 + 0.5) / per as f64 - 0.5;
+                            (u.floor() as i64, catmull_rom(u - u.floor()))
+                        };
+                        let (c, wu) = axis(x0 + x as i64);
+                        let (r, wv) = axis(y0 + y as i64);
+                        let at = |c: i64, r: i64| {
+                            hill[r.clamp(0, s.down as i64 - 1) as usize * s.across + c.clamp(0, s.across as i64 - 1) as usize]
+                        };
+                        let row = |r| (0..4).map(|i| wu[i] * at(c + i as i64 - 1, r)).sum::<f64>();
+                        let slope: f64 = (0..4).map(|j| wv[j] * row(r + j as i64 - 1)).sum();
+                        let (t, q) = banks[y * wide + x];
+                        let line = if q == NONE {
+                            f64::NEG_INFINITY
+                        } else {
+                            s.twi[q as usize] - (s.twi[q as usize] - hill[q as usize]) * t * t * (3.0 - 2.0 * t)
+                        };
+                        assert_eq!(got[y * wide + x].to_bits(), slope.max(line).to_bits(), "depth {depth}, ({x0}, {y0}), ({x}, {y})");
+                    }
+                }
+            }
+        }
+    }
 }

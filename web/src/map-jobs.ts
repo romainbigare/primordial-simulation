@@ -1,7 +1,7 @@
 // Choose one supporting job from the current view's dependencies and the work waiting for a turn.
 import { notMade, type Fence, type HeldGpu } from './gpu';
 import { type Sent } from './job-budget';
-import { BOOK, spend } from './cost';
+import { BOOK, spend, timed } from './cost';
 import { detailUpload, detailWaiting } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
 import { inHand } from './plate-queue';
@@ -113,7 +113,7 @@ export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
         count++;
       }
       spend('ground batch tiles', count);
-      const job = sentJob(st, gpu.submit(), began, kind, [], st.budget.sent(kind, units, speed));
+      const job = sentJob(st, timed('map support submit ms', () => gpu.submit()), began, kind, [], st.budget.sent(kind, units, speed));
       job.visible = ground!.visible;
       return job;
     };
@@ -138,12 +138,12 @@ function runJob(st: MapState, gpu: HeldGpu, kind: Exclude<JobKind, 'ground'>): J
     }
     case 'plate': {
       const plate = plan && platesJob(st, gpu, plan);
-      return plate ? sentJob(st, gpu.submit(), began, kind, plate.whole, plate.cost) : null;
+      return plate ? sentJob(st, timed('map support submit ms', () => gpu.submit()), began, kind, plate.whole, plate.cost) : null;
     }
     default: {
       const units = kind === 'detail' ? detailUpload(st.budget.units(kind, speed))
         : st.live.upload(gpu, st.budget.units(kind, speed));
-      return units > 0 ? sentJob(st, gpu.submit(), began, kind, [], st.budget.sent(kind, units, speed)) : null;
+      return units > 0 ? sentJob(st, timed('map support submit ms', () => gpu.submit()), began, kind, [], st.budget.sent(kind, units, speed)) : null;
     }
   }
 }

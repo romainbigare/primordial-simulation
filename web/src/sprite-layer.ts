@@ -57,6 +57,7 @@ export interface SpriteHost {
 }
 
 export class SpriteLayer implements LiveLayer {
+  readonly depthSource = 'animals';
   private rows: RowStore | null = null;
   private readonly due: DueQueue;
   private readonly rowsMost: number;

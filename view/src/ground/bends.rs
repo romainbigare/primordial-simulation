@@ -17,7 +17,7 @@
 use super::belt::{Room, Walk, STEPS};
 use super::channels::{base, Law, MOST_RUNOFF, TYPICAL_RUNOFF};
 use super::frame::{Frame, CURVE_STEPS};
-use super::wander::{wander, WANDER_EVERY};
+use super::wander::{Wander, WANDER_EVERY};
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
 use std::collections::HashMap;
@@ -346,30 +346,42 @@ impl Bends {
     }
 
     /// How far the line of sample `k` of `r` leans from its curve `frame` by its wander, `u` m along the curve, m: the
-    /// wander there (`wander::wander`) times the most it leans, which runs smoothly from the mean of its own and its
+    /// wander there (`wander::Wander`) times the most it leans, which runs smoothly from the mean of its own and its
     /// main neighbour's upstream at the piece's start to the mean of its own and the next one's at its end, and is
     /// none where the line ends (a join, a sink); a head leans as its own sample does. The wander's finer turns are those of a bed as
-    /// wide as the channel's there (`wander::wander`), in samples, which runs between the same means.
-    pub(super) fn leans(&self, r: &Reaches, k: usize, frame: &Frame, u: f64) -> f64 {
+    /// wide as the channel's there (`wander::Wander`), in samples, which runs between the same means.
+    pub(super) fn leans(&self, r: &Reaches, k: usize, frame: &Frame) -> impl FnMut(f64) -> f64 {
         let s = r.s;
         let (up, on) = (s.main[k] != NONE, s.to[k] != NONE && s.main[s.to[k] as usize] == k as u32);
-        let t = ease(0.0, 1.0, u / frame.len());
+        let len = frame.len();
         let joint = |j: u32, runs: bool| if runs { 0.5 * (self.lean[k] + self.lean[j as usize]) } else { 0.0 };
         // (A head has no line to meet: it leans as its own sample does, so a rill of a sample or two wanders too.)
         let from = if up { joint(s.main[k], up) } else { self.lean[k] };
-        let most = from + (joint(s.to[k], on) - from) * t;
-        let wide = |j: u32, runs: bool| if runs { 0.5 * (r.bed_of(k).0 + r.bed_of(j as usize).0) } else { r.bed_of(k).0 };
-        let width = wide(s.main[k], up) + (wide(s.to[k], on) - wide(s.main[k], up)) * t;
-        most * wander(r.seed, self.head[k], self.down[k] + u / (WANDER_EVERY * r.metres), width / (WANDER_EVERY * r.metres))
+        let delta = joint(s.to[k], on) - from;
+        let own = r.bed_of(k).0;
+        let wide = |j: u32, runs: bool| if runs { 0.5 * (own + r.bed_of(j as usize).0) } else { own };
+        let start = wide(s.main[k], up);
+        let change = wide(s.to[k], on) - start;
+        let (down, step) = (self.down[k], WANDER_EVERY * r.metres);
+        let mut wander = Wander::new(r.seed, self.head[k]);
+        move |u| {
+            let t = ease(0.0, 1.0, u / len);
+            (from + delta * t) * wander.at(down + u / step, (start + change * t) / step)
+        }
     }
 
     /// How far the line of sample `k` of `r`, a tributary, leans from the straight way on from its piece's end to the
-    /// line it joins, `u` m along that way of `run` m, m: its wander there (`wander::wander`, running on from its
+    /// line it joins, `u` m along that way of `run` m, m: its wander there (`wander::Wander`, running on from its
     /// piece's, whose curve is `len` m long), as far as `JOIN_SWAY` of the way's length and no farther than its piece
     /// leans; none, and no turn, at either end.
-    pub(super) fn joins(&self, r: &Reaches, k: usize, len: f64, u: f64, run: f64) -> f64 {
-        let down = self.down[k] + (len + u) / (WANDER_EVERY * r.metres);
-        let held = (std::f64::consts::PI * (u / run.max(1e-9)).clamp(0.0, 1.0)).sin().powi(2);
-        (JOIN_SWAY * run).min(self.lean[k]) * held * wander(r.seed, self.head[k], down, r.bed_of(k).0 / (WANDER_EVERY * r.metres))
+    pub(super) fn joins(&self, r: &Reaches, k: usize, len: f64, run: f64) -> impl FnMut(f64) -> f64 {
+        let (down, step) = (self.down[k], WANDER_EVERY * r.metres);
+        let width = r.bed_of(k).0 / step;
+        let sway = (JOIN_SWAY * run).min(self.lean[k]);
+        let mut wander = Wander::new(r.seed, self.head[k]);
+        move |u| {
+            let held = (std::f64::consts::PI * (u / run.max(1e-9)).clamp(0.0, 1.0)).sin().powi(2);
+            sway * held * wander.at(down + (len + u) / step, width)
+        }
     }
 }

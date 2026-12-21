@@ -235,10 +235,23 @@ impl Shore {
             about.iter().filter(|(k, _)| self.pond[*k] != NONE).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, _)| self.pond[*k])
         };
         let about = self.about(p);
-        let pond =
-            if self.pond[own] != NONE { self.pond[own] } else { heaviest(&about).or_else(|| heaviest(&self.spline(p))).unwrap_or(NONE) };
+        let pond = if self.pond[own] != NONE {
+            self.pond[own]
+        } else {
+            heaviest(&about).or_else(|| self.pond_in_spline(p).then(|| heaviest(&self.spline(p))).flatten()).unwrap_or(NONE)
+        };
         let level = if pond == NONE { f64::NAN } else { self.levels[pond as usize] };
         Beside { pond, level, share: share_of(&about, |k| self.pond[k] != NONE), about }
+    }
+
+    /// Whether the spline's clamped four by four footprint contains a sample beside a pond.
+    fn pond_in_spline(&self, p: [f64; 2]) -> bool {
+        let (c, r) = ((p[0] - 0.5).floor() as i64, (p[1] - 0.5).floor() as i64);
+        let x0 = c.saturating_sub(1).clamp(0, self.across as i64 - 1) as usize;
+        let x1 = c.saturating_add(2).clamp(0, self.across as i64 - 1) as usize;
+        let y0 = r.saturating_sub(1).clamp(0, self.down as i64 - 1) as usize;
+        let y1 = r.saturating_add(2).clamp(0, self.down as i64 - 1) as usize;
+        (y0..=y1).any(|y| self.pond[y * self.across + x0..=y * self.across + x1].iter().any(|&pond| pond != NONE))
     }
 
     /// The ponds of the samples about the point `by` is beside (`beside`) and the share of the point's weight on the
@@ -361,7 +374,57 @@ fn bspline(t: f64) -> [f64; 4] {
 
 #[cfg(test)]
 mod tests {
-    use super::{Beside, Shore, NONE};
+    use super::{share_of, Beside, Shore, NONE};
+
+    /// Select a pond by the weighted samples, including the full spline fallback.
+    fn weighted_beside(shore: &Shore, p: [f64; 2]) -> Beside {
+        let own = (p[1] as usize).min(shore.down - 1) * shore.across + (p[0] as usize).min(shore.across - 1);
+        let heaviest = |about: &[(usize, f64)]| {
+            about.iter().filter(|(k, _)| shore.pond[*k] != NONE).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, _)| shore.pond[*k])
+        };
+        let about = shore.about(p);
+        let pond =
+            if shore.pond[own] != NONE { shore.pond[own] } else { heaviest(&about).or_else(|| heaviest(&shore.spline(p))).unwrap_or(NONE) };
+        Beside {
+            pond,
+            level: if pond == NONE { f64::NAN } else { shore.levels[pond as usize] },
+            share: share_of(&about, |k| shore.pond[k] != NONE),
+            about,
+        }
+    }
+
+    #[test]
+    fn dry_footprint_and_each_pond_position_match_weighted_selection() {
+        for (across, down) in [(1, 1), (2, 3), (5, 4)] {
+            let mut shore = Shore { across, down, pond: vec![NONE; across * down], levels: vec![10.0, 20.0], ..Default::default() };
+            for pond_at in 0..=shore.pond.len() + 1 {
+                shore.pond.fill(NONE);
+                if pond_at < shore.pond.len() {
+                    shore.pond[pond_at] = (pond_at % 2) as u32;
+                }
+                if pond_at == shore.pond.len() + 1 {
+                    for (i, pond) in shore.pond.iter_mut().enumerate() {
+                        if i % 3 != 0 {
+                            *pond = (i % 2) as u32;
+                        }
+                    }
+                }
+                for x in [-2.0, 0.0, 0.5, 1.0, 1.5, 2.25, 4.5, 6.0] {
+                    for y in [-2.0, 0.0, 0.5, 1.0, 1.5, 2.75, 3.5, 5.0] {
+                        let p = [x, y];
+                        let actual = shore.beside(p);
+                        let expected = weighted_beside(&shore, p);
+                        assert_eq!(actual.pond, expected.pond, "{across}x{down}, {pond_at}, {p:?}");
+                        assert_eq!(actual.level.to_bits(), expected.level.to_bits());
+                        assert_eq!(actual.share.to_bits(), expected.share.to_bits());
+                        for ((ak, aw), (ek, ew)) in actual.about.into_iter().zip(expected.about) {
+                            assert_eq!((ak, aw.to_bits()), (ek, ew.to_bits()));
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn zero_weight_neighbours_do_not_make_a_pond_blend() {

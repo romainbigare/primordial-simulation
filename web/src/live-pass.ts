@@ -51,6 +51,8 @@ export interface Tap { kind: 'sign' | 'sprite'; id: number; at: Point }
 
 /** A layer of the live layer. */
 export interface LiveLayer {
+  /** Attribution for the depth pass in the map's performance log. */
+  readonly depthSource?: 'animals' | 'interactions' | 'fire' | 'flood';
   /** Work out what it draws for the frame, in place and with no allocation, before the pass; say what it needs. */
   frame(f: LiveFrame): LiveNeed;
   /** Draw it in `pass`, the pass over the screen, as `frame` decided. */
@@ -100,14 +102,17 @@ export class LivePass {
   }
 
   /** Work out the layers' frame once and say whether any prepared draw needs the picture's tree depth. */
-  prepare(sight: LiveSight, rect: number[]): boolean {
+  prepare(sight: LiveSight, rect: number[], depthRequest?: (source: string) => void): boolean {
     const f = this.setFrame(sight, rect);
     let moves = false, next = Infinity, trees = false;
     for (const l of this.layers) {
       const need = l.frame(f);
       moves = moves || need.moves;
       next = Math.min(next, need.nextMs);
-      trees = trees || need.trees === true;
+      if (need.trees) {
+        trees = true;
+        depthRequest?.(l.depthSource ?? 'other');
+      }
     }
     this.waiting = f.waiting;
     if (this.waiting.length > 0) next = Math.min(next, MADE_POLL_MS);

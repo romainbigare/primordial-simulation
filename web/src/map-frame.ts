@@ -121,7 +121,7 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
   st.screenFence = gpu.sample('map screen', () => {
     if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, output, sc));
     else clearScreen(gpu);
-    return gpu.submit();
+    return timed('map screen submit ms', () => gpu.submit());
   }, (_, ms) => {
     if (st.beat.visible.size) st.beat.pace.time(ms, performance.now());
   });

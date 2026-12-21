@@ -127,6 +127,7 @@ export class DebugWatch {
     }));
     this.log('perf', {
       main_peak_ms: { map: round(longest(BOOK.frame.draw)), plan: round(longest(BOOK.frame.plan)), commit: round(longest(BOOK.frame.commit)),
+        screen_submit: round(longest('map screen submit ms')), support_submit: round(longest('map support submit ms')),
         poll: round(longest(BOOK.frame.look)), support: round(longest(BOOK.frame.support)), month_step: round(longest(BOOK.frame.monthStep)), resize: round(longest(BOOK.frame.resize)), overlay: round(longest(BOOK.frame.overlay)), submit: round(longest(BOOK.frame.submit)), fence_create: round(longest('map fence creation ms')), batch_flush: round(longest('map batch flush ms')), compose: round(longest(BOOK.compose)), world: round(longest(BOOK.month.frame)) },
       fps: this.frames, frame_gap_ms: { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), over_33: gaps.filter(g => g > 33).length, over_50: gaps.filter(g => g > 50).length, over_100: gaps.filter(g => g > 100).length }, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
       long_tasks_ms: Math.round(this.longTasks),
@@ -141,6 +142,7 @@ export class DebugWatch {
       shown_refinements_per_s: round(spent('shown refinements')),
       fire_draws_per_s: round(spent('fire draws')), fire_culled_per_s: round(spent('fire culled')),
       fire_pixels_per_s: round(spent('fire pixels')), tree_depth_draws_per_s: round(spent('tree depth draws')),
+      tree_requests_per_s: Object.fromEntries(['animals', 'interactions', 'fire', 'flood', 'other'].map(k => [k, round(spent('tree request ' + k))])),
       screen_pixels_per_s: round(spent('map screen pixels')), live_draws_per_s: round(spent('live draws')),
       upload_bytes_per_s: { ground: round(spent(BOOK.units.ground)), animals: round(spent(BOOK.units.animals)), detail: round(spent(BOOK.units.detail)) },
       ground_delivery: Object.fromEntries(['ground request', 'ground worker', 'ground request worker ms', 'ground upload', 'ground request upload ms', 'ground prediction used', 'ground prediction missed', 'ground first visible', 'ground request visible ms', 'ground unused eviction'].map(key => [key, round(spent(key))])),

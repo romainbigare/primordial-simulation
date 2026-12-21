@@ -57,7 +57,9 @@ pub(super) fn outlet_passes(s: &Samples) -> Vec<bool> {
     let mut passes = vec![false; s.h.len()];
     for pond in &s.ponds {
         if pond.level.is_finite() && pond.level >= HIGH_BASIN_M && pond.pass != NONE {
-            if let Some(pass) = passes.get_mut(pond.pass as usize) { *pass = true; }
+            if let Some(pass) = passes.get_mut(pond.pass as usize) {
+                *pass = true;
+            }
         }
     }
     passes
@@ -84,7 +86,7 @@ fn laid_years(settled: f64, age: f64) -> f64 {
 /// load the liquid laid lies on it, m (`Samples::settled`), and the decimal logarithm of the years its loose ground has lain
 /// (`laid_years`), by which a shell draws a deposit: four planes of a texture, one under the other. Only of the
 /// samples of the rows `rows`: each plane holds those rows alone.
-pub(super) fn rock(r: &Reaches, colours: &[[f64; 3]], grain: &[Texture], rows: std::ops::Range<usize>) -> Vec<u16> {
+pub(super) fn rock(r: &Reaches, colours: &[[f64; 3]], grain: &[Texture], horizon: &[f32], rows: std::ops::Range<usize>) -> Vec<u16> {
     let s = r.s;
     let ks = rows.start * s.across..rows.end * s.across;
     let mut out = Vec::with_capacity(16 * ks.len());
@@ -106,7 +108,6 @@ pub(super) fn rock(r: &Reaches, colours: &[[f64; 3]], grain: &[Texture], rows: s
         let roots = avail(p.for_roots(s.loose[k]));
         out.extend([half(t.coarse as f32), half(t.fine as f32), half(-p.seep.log10() as f32), half(roots)]);
     }
-    let horizon = super::horizon::horizon(s, r.metres);
     for k in ks {
         let (settled, age) = (s.settled[k], s.age[k]);
         out.extend([half(horizon[k]), half(s.h[k] as f32), half(settled as f32), half(laid_years(settled, age).log10() as f32)]);
