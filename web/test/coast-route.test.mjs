@@ -15,11 +15,45 @@ const centres = {
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-12, `${actual} != ${expected}`);
 
 test('each selected site stays at its own square coordinates for the entire route', () => {
-  assert.deepEqual(COAST_SITES, Object.keys(centres));
-  for (const site of COAST_SITES) for (const t of [0, 5, 8, 12, 17, 100]) {
+  assert.deepEqual(COAST_SITES, [...Object.keys(centres), 'east']);
+  for (const site of Object.keys(centres)) for (const t of [0, 5, 8, 12, 17, 100]) {
     const { x, y } = coastRoute(site, t);
     assert.deepEqual([x, y], centres[site]);
   }
+});
+
+test('east reproduces each sampled centre and scale', () => {
+  const samples = [
+    [0, 27.238, 18.089, 37.74], [1.004, 28.7045, 19.2735, 397.07],
+    [2.008, 28.774, 19.413, 2068.15], [3.013, 28.774, 19.413, 2068.15],
+    [4.016, 28.774, 19.413, 2068.15], [5.020, 28.734, 19.4255, 6161.05],
+    [6.033, 28.7305, 19.425, 7381.85], [7.047, 28.7305, 19.425, 7381.85],
+    [8.048, 28.7305, 19.425, 7381.85], [9.081, 28.7015, 19.4235, 7381.85],
+    [10.113, 28.7, 19.4155, 11339.52],
+  ];
+  for (const [t, x, y, pxPerSquare] of samples) {
+    assert.deepEqual(coastRoute('east', t), { x, y, mpp: 2000 / pxPerSquare, done: false });
+  }
+});
+
+test('east interpolates centres and logarithmic scales, including pans and holds', () => {
+  const zoom = coastRoute('east', 0.502);
+  near(zoom.x, 27.97125);
+  near(zoom.y, 18.68125);
+  near(zoom.mpp, 2000 / Math.sqrt(37.74 * 397.07));
+  const pan = coastRoute('east', (8.048 + 9.081) / 2);
+  near(pan.x, 28.716);
+  near(pan.y, 19.42425);
+  assert.equal(pan.mpp, 2000 / 7381.85);
+  for (const t of [2.008, 2.5, 3.013, 3.5, 4.016]) {
+    assert.deepEqual(coastRoute('east', t), { x: 28.774, y: 19.413, mpp: 2000 / 2068.15, done: false });
+  }
+  assert.deepEqual(coastRoute('east', -1), coastRoute('east', 0));
+  const end = coastRoute('east', 10.113);
+  assert.deepEqual(coastRoute('east', 13.112), end);
+  assert.deepEqual(coastRoute('east', 13.113), { ...end, done: true });
+  assert.deepEqual(coastRoute('east', 100), { ...end, done: true });
+  for (const t of [NaN, Infinity, -Infinity]) assert.throws(() => coastRoute('east', t), RangeError);
 });
 
 test('holds all three scales and moves between them uniformly in log space', () => {

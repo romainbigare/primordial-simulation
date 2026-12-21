@@ -20,7 +20,7 @@ coastBox.className = 'glass coast';
 coastBox.setAttribute('aria-label', 'Coastal rendering test');
 const coastSite = document.createElement('select'), coastRun = document.createElement('button'), coastNote = document.createElement('span');
 coastSite.setAttribute('aria-label', 'Test location');
-const coastNames = { shallow: 'Shallows', shoal: 'Shoal', land: 'Dry land', deep: 'Deep water' };
+const coastNames = { shallow: 'Shallows', shoal: 'Shoal', land: 'Dry land', deep: 'Deep water', east: 'East shore' };
 for (const key of COAST_SITES) coastSite.add(new Option(coastNames[key], key));
 const coastSelect = document.createElement('select');
 coastSelect.setAttribute('aria-label', 'Rendering test');
@@ -65,15 +65,18 @@ function runCoast(site: CoastSite): void {
   panels.close();
   debug.beginRoute({ site, mode: coastMode });
   coastSelect.disabled = coastSite.disabled = true; coastRun.textContent = 'Cancel';
-  let elapsed = 0, last = performance.now(), scale = 0;
+  let elapsed = 0, last = performance.now();
+  const place = (v: ReturnType<typeof coastRoute>) => {
+    map.centreOn(v.x, v.y, v.mpp);
+    coastNote.textContent = 'Recording · ' + v.mpp.toPrecision(3) + ' m/px';
+    return v;
+  };
+  let view = place(coastRoute(site, 0));
   const step = (now: number) => {
     if (pageState.land !== land || !debug.recording || document.hidden) { finishCoast(false); return; }
     elapsed += Math.max(0, Math.min(COAST_STEP_MS, now - last)); last = now;
     const v = coastRoute(site, elapsed / 1000);
-    if (v.mpp !== scale) {
-      map.centreOn(v.x, v.y, v.mpp); scale = v.mpp;
-      coastNote.textContent = 'Recording · ' + scale.toPrecision(3) + ' m/px';
-    }
+    if (v.mpp !== view.mpp || v.x !== view.x || v.y !== view.y) view = place(v);
     if (v.done) finishCoast(true);
     else coastTask = schedule.next(step);
   };

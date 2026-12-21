@@ -1,11 +1,11 @@
 // A diagnostic zoom at one selected place, sampled by the page's clock.
 
 /** The places offered by the diagnostic route. */
-export const COAST_SITES = ['shallow', 'shoal', 'land', 'deep'] as const;
+export const COAST_SITES = ['shallow', 'shoal', 'land', 'deep', 'east'] as const;
 export type CoastSite = typeof COAST_SITES[number];
 
 /** Centre in squares for each independently selected place. */
-const CENTRES: Record<CoastSite, readonly [number, number]> = {
+const CENTRES: Record<Exclude<CoastSite, 'east'>, readonly [number, number]> = {
   shallow: [8.59375, 29.40625],
   shoal: [7.40625, 28.40625],
   land: [8.59, 29.3],
@@ -19,6 +19,23 @@ export const COAST_ROUTE_DURATION_S = 3 * HOLD_S + 2 * ZOOM_S;
 /** Metres per CSS pixel at the three stops. */
 const SCALES = [1, 0.1, 0.0125] as const;
 
+/** East route samples: seconds, centre in squares, and CSS pixels per square. */
+const EAST = [
+  [0, 27.238, 18.089, 37.74],
+  [1.004, 28.7045, 19.2735, 397.07],
+  [2.008, 28.774, 19.413, 2068.15],
+  [3.013, 28.774, 19.413, 2068.15],
+  [4.016, 28.774, 19.413, 2068.15],
+  [5.020, 28.734, 19.4255, 6161.05],
+  [6.033, 28.7305, 19.425, 7381.85],
+  [7.047, 28.7305, 19.425, 7381.85],
+  [8.048, 28.7305, 19.425, 7381.85],
+  [9.081, 28.7015, 19.4235, 7381.85],
+  [10.113, 28.7, 19.4155, 11339.52],
+] as const;
+/** Width in metres of a square in the east route's world. */
+const EAST_SQUARE_M = 2000;
+
 export interface CoastView {
   x: number;
   y: number;
@@ -29,8 +46,9 @@ export interface CoastView {
 /** Sample a selected route at elapsed seconds. Negative time starts at zero; time past the end stays at the final view. */
 export function coastRoute(site: CoastSite, elapsedSeconds: number): CoastView {
   if (!Number.isFinite(elapsedSeconds)) throw new RangeError('Elapsed time must be finite');
-  const [x, y] = CENTRES[site];
   const t = Math.max(0, elapsedSeconds);
+  if (site === 'east') return eastRoute(t);
+  const [x, y] = CENTRES[site];
   let mpp: number;
   if (t < HOLD_S) mpp = SCALES[0];
   else if (t < HOLD_S + ZOOM_S) mpp = zoom(SCALES[0], SCALES[1], (t - HOLD_S) / ZOOM_S);
@@ -38,6 +56,21 @@ export function coastRoute(site: CoastSite, elapsedSeconds: number): CoastView {
   else if (t < 2 * HOLD_S + 2 * ZOOM_S) mpp = zoom(SCALES[1], SCALES[2], (t - 2 * HOLD_S - ZOOM_S) / ZOOM_S);
   else mpp = SCALES[2];
   return { x, y, mpp, done: t >= COAST_ROUTE_DURATION_S };
+}
+
+/** Interpolate the east route between its recorded views, then hold the last view. */
+function eastRoute(t: number): CoastView {
+  const last = EAST[EAST.length - 1];
+  const next = EAST.findIndex(sample => sample[0] > t);
+  if (next < 0) return { x: last[1], y: last[2], mpp: EAST_SQUARE_M / last[3], done: t >= last[0] + HOLD_S };
+  const from = EAST[Math.max(0, next - 1)], to = EAST[next];
+  const share = (t - from[0]) / (to[0] - from[0]);
+  return {
+    x: from[1] + (to[1] - from[1]) * share,
+    y: from[2] + (to[2] - from[2]) * share,
+    mpp: zoom(EAST_SQUARE_M / from[3], EAST_SQUARE_M / to[3], share),
+    done: false,
+  };
 }
 
 /** Interpolate scale uniformly in log space. */

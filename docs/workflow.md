@@ -182,8 +182,11 @@ cannot identify a process crash. The short report omits screenshots, snapshots, 
 
 The separate `coast.html` page uses the seed 1 Highlands terrain and holds the simulation after growth.
 For an exact saved state use World to open the original `worlds/start.bin.gz` or pass a same-origin `?world=URL`.
-Select a site and tap Run to begin a Debug recording. A 17-second camera path stops at 1, 0.1 and 0.0125 metres
-per CSS pixel. It holds each scale for three seconds. Long frames can extend the run. Cancel returns to fit.
+Select a site and tap Run to begin a Debug recording. **East shore** (`?site=east`) follows 11 camera samples
+over 10.113 seconds, including a pan at constant zoom. It holds the final view for three seconds. Only the camera
+is reconstructed. Load the same saved month for comparisons. The four fixed sites stop at 1, 0.1 and 0.0125
+metres per CSS pixel over 17 seconds, holding each scale for three seconds. Long frames can extend the run.
+Cancel returns to fit.
 Use Debug Stop for the zip. Reloading never starts the path. The site names describe candidate terrain.
 Changing the test reloads the page. Reopen a locally selected file after changing tests.
 **Normal** keeps both water effects. **No water ticks** suppresses only the extra automatic water redraws.
