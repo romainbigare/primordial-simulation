@@ -194,8 +194,8 @@ The cap changes both pixel work and output memory. Compare the actual canvas and
 Use the same site for each run. The `coast-start` event and the interrupted report name the test and site.
 
 The normal game and coastal page record the scheduled water rate, whether water can tick, and the feedback source
-in `perf.render`. The GPU timer has priority. After two seconds without a timing sample, the page checks how long
-screen submission and its fence take. It counts a finished screen once. Three consecutive half-second windows
+in `perf.render`. The GPU timer has priority. After two seconds without a timing sample, the page compares completed screens
+with the water rate at the submitted zoom and checks composition, submission and fence times. It counts a finished screen once. Three consecutive half-second windows
 under pressure reduce the water rate by one step. Healthy windows allow it to rise again after a ten-second hold.
 Fence pressure alone cannot stop the water clock. These are scheduling observations, not GPU execution times.
 

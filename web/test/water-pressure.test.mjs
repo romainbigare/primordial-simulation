@@ -78,3 +78,42 @@ test('fence pressure alone never stops the water clock and hardware feedback tak
   assert.equal(pace.source(12001), 'timer');
   assert.equal(pace.source(16000), 'idle');
 });
+
+test('busy slow cadence backs off to the achieved rate and recovers', () => {
+  const pace = new WaterPace();
+  frames(pace, 0, 12000, () => [true, 1, 29, 0.01, 1], 1000 / 19);
+  assert.equal(pace.fps(), 20);
+  frames(pace, 12000, 30000, () => [true, 1, 17, 0.01, 1]);
+  assert.equal(pace.fps(), 60);
+  console.log('synthetic: 19 completions/s settles at 20 fps and recovers to 60');
+});
+
+test('composition pressure counts independently of submit and fence', () => {
+  const pace = new WaterPace();
+  frames(pace, 0, 12000, () => [true, 1, 17, 0.01, 31], 1000 / 30);
+  assert.equal(pace.fps(), 30);
+  console.log('synthetic: 31 ms composition at 30 completions/s settles at 30 fps');
+});
+
+test('composition and fence together show busy cadence', () => {
+  const pace = new WaterPace();
+  frames(pace, 0, 12000, () => [true, 1, 15, 0.01, 15], 1000 / 19);
+  assert.equal(pace.fps(), 20);
+});
+
+test('zoom, ordinary frame quantization and idle cadence do not cause backoff', () => {
+  for (const [interval, zoom, fence] of [[1000 / 12, 10, 29], [1000 / 20, 1, 29], [1000 / 40, 0.01, 17], [1000 / 19, 0.01, 1]]) {
+    const pace = new WaterPace();
+    frames(pace, 0, 12000, () => [true, 1, fence, zoom, 1], interval);
+    assert.equal(pace.fps(), 60, `interval ${interval}, zoom ${zoom}, fence ${fence}`);
+  }
+});
+
+test('hardware timing overrides composition and cadence feedback', () => {
+  const pace = new WaterPace();
+  for (let now = 0; now < 5000; now += 1000 / 19) {
+    pace.time(1, now);
+    pace.pressure(now, true, 1, 29, 0.01, 35);
+  }
+  assert.equal(pace.fps(), 60);
+});

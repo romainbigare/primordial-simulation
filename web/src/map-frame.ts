@@ -2,7 +2,7 @@
 // A queued screen keeps its textures until its fence lands; when it is free, new work reads the latest view.
 import { cameraSubmitted } from './map-pointer';
 import { HeldGpu, SLOW_FENCE_MS, type Fence } from './gpu';
-import { BOOK, spend, timed } from './cost';
+import { BOOK, measured, spend, timed } from './cost';
 import { immediatePlate, type Screen } from './plate-choice';
 import { placeKey } from './plate-store';
 import type { Grid } from './plate-grid';
@@ -66,7 +66,8 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (st.screenFence?.landed()) {
     const elapsed = st.screenFence.ms();
     // Count a submitted screen once, regardless of how many polls waited for it.
-    st.beat.pace.pressure(now, st.beat.visible.size > 0 && waterLive(st), st.beat.submitMs, elapsed);
+    st.beat.pace.pressure(now, st.beat.visible.size > 0 && waterLive(st), st.beat.submitMs, elapsed,
+      st.cellM / (st.submittedView?.s ?? st.cam.s), st.beat.composeMs);
     if (st.submittedView && !(st.land && versions.shown?.look.startsWith('earth,'))) st.density.landed(elapsed);
     spend('fence map screen ms', elapsed);
     spend('fence map screen n', 1);
@@ -124,8 +125,12 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
   st.dirty = false;
   gpu.begin();
   st.screenFence = gpu.sample('map screen', () => {
-    if (versions.shown) timed(BOOK.compose, () => composeScreen(st, gpu, g, output, sc));
-    else clearScreen(gpu);
+    if (versions.shown) {
+      const start = performance.now();
+      composeScreen(st, gpu, g, output, sc);
+      st.beat.composeMs = performance.now() - start;
+      measured(BOOK.compose, st.beat.composeMs);
+    } else clearScreen(gpu);
     return timed('map screen submit ms', () => gpu.submit());
   }, (_, ms) => {
     if (st.beat.visible.size) st.beat.pace.time(ms, performance.now());

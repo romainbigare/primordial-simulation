@@ -41,6 +41,9 @@ export class BeatPace {
   /** Beats a second now. */
   fps(): number { return this.rates[this.step]; }
 
+  /** The next slower rate, or the current rate at the bottom. */
+  protected slowerFps(): number { return this.rates[Math.min(this.step + 1, this.rates.length - 1)]; }
+
   /** Whether the card is too slow for it to beat (the slowest rate takes too much of its step). */
   stopped(now: number): boolean { return now < this.stopUntil; }
 
@@ -88,8 +91,14 @@ const WATER_WINDOW_MS = 500, WATER_WINDOW_LEAST = 6;
 const WATER_GAP_MS = 250;
 /** A slow screen submit or a fence older than ordinary frame delivery indicates pressure, ms. */
 const WATER_SUBMIT_MS = 30, WATER_FENCE_MS = 50;
+/** Whole CPU composition above this time indicates pressure, ms. */
+const WATER_COMPOSE_MS = 30;
 /** At least this share of observed frames must show pressure. */
 const WATER_PRESSURE_SHARE = 0.25;
+/** Cadence below this share of the requested rate is too slow, allowing ordinary screen quantization. */
+const WATER_CADENCE_SHARE = 0.65;
+/** A cadence sample counts as busy when work occupies at least this share of its interval. */
+const WATER_BUSY_SHARE = 0.5;
 
 export class WaterPace extends BeatPace {
   private timerAt = -Infinity;
@@ -98,6 +107,9 @@ export class WaterPace extends BeatPace {
   private lastAt = -Infinity;
   private observations = 0;
   private pressured = 0;
+  private queuePressured = 0;
+  private busy = 0;
+  private windowFps = 0;
   /** Consecutive pressured (positive) or healthy (negative) windows. */
   private streak = 0;
   constructor() { super(WATER_FPS); }
@@ -118,33 +130,41 @@ export class WaterPace extends BeatPace {
   }
 
   /** One sample per completed screen. Idle gaps, invisible water and stale observations break a run. */
-  pressure(now: number, visible: boolean, submitMs: number | null, fenceMs: number | null): void {
+  pressure(now: number, visible: boolean, submitMs: number | null, fenceMs: number | null, metresPerPx?: number, composeMs: number | null = null): void {
     const valid = (ms: number | null) => ms === null || Number.isFinite(ms) && ms >= 0;
-    if (!Number.isFinite(now) || !visible || !valid(submitMs) || !valid(fenceMs) || (submitMs === null && fenceMs === null)) {
+    if (!Number.isFinite(now) || !visible || !valid(submitMs) || !valid(fenceMs) || !valid(composeMs) || (submitMs === null && fenceMs === null && composeMs === null)) {
       this.resetPressure();
       return;
     }
     if (now - this.timerAt < WATER_TIMER_FRESH_MS && now >= this.timerAt) { this.resetPressure(); return; }
     if (!this.fallback) { this.clearTiming(); this.fallback = true; }
-    if (now <= this.lastAt || now - this.lastAt > WATER_GAP_MS) {
+    const target = metresPerPx !== undefined && Number.isFinite(metresPerPx) && metresPerPx >= 0 ? this.fpsAt(metresPerPx) : 0;
+    if (now <= this.lastAt || now - this.lastAt > WATER_GAP_MS || (this.observations > 0 && target !== this.windowFps)) {
       this.resetPressure();
     }
-    if (this.observations === 0) this.windowAt = now;
+    if (this.observations === 0) { this.windowAt = now; this.windowFps = target; }
+    else if (Math.max(submitMs ?? 0, (fenceMs ?? 0) + (composeMs ?? 0)) >= WATER_BUSY_SHARE * (now - this.lastAt)) this.busy++;
     this.lastAt = now;
     this.observations++;
-    if ((submitMs !== null && submitMs >= WATER_SUBMIT_MS) || (fenceMs !== null && fenceMs >= WATER_FENCE_MS)) this.pressured++;
+    const queuePressure = (submitMs !== null && submitMs >= WATER_SUBMIT_MS) || (fenceMs !== null && fenceMs >= WATER_FENCE_MS);
+    if (queuePressure) this.queuePressured++;
+    if (queuePressure || (composeMs !== null && composeMs >= WATER_COMPOSE_MS)) this.pressured++;
     if (now - this.windowAt < WATER_WINDOW_MS) return;
+    const achieved = 1000 * (this.observations - 1) / (now - this.windowAt);
+    const cadencePressure = target > 0 && achieved < target * WATER_CADENCE_SHARE && this.busy / (this.observations - 1) >= WATER_PRESSURE_SHARE;
+    const workPressure = this.pressured / this.observations >= WATER_PRESSURE_SHARE;
+    const queueWindow = this.queuePressured / this.observations >= WATER_PRESSURE_SHARE;
     if (this.observations < WATER_WINDOW_LEAST) this.streak = 0;
-    else if (this.pressured / this.observations >= WATER_PRESSURE_SHARE) this.streak = Math.max(0, this.streak) + 1;
+    else if (workPressure || cadencePressure) this.streak = Math.max(0, this.streak) + 1;
     else if (this.pressured === 0) this.streak = Math.min(0, this.streak) - 1;
     else this.streak = 0;
-    if (this.streak >= BEAT_LEAST) { this.slower(now, false); this.streak = 0; }
+    if (this.streak >= BEAT_LEAST) { if (queueWindow || this.slowerFps() + 1e-9 >= achieved) this.slower(now, false); this.streak = 0; }
     if (this.streak <= -BEAT_LEAST) { this.faster(now); this.streak = 0; }
-    this.observations = 0; this.pressured = 0;
+    this.observations = 0; this.pressured = 0; this.queuePressured = 0; this.busy = 0;
   }
 
   private resetPressure(): void {
-    this.observations = 0; this.pressured = 0; this.streak = 0; this.lastAt = -Infinity;
+    this.observations = 0; this.pressured = 0; this.queuePressured = 0; this.busy = 0; this.streak = 0; this.lastAt = -Infinity;
   }
 
   fpsAt(metresPerPx: number): number {
