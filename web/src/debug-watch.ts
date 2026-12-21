@@ -127,7 +127,7 @@ export class DebugWatch {
     }));
     this.log('perf', {
       main_peak_ms: { map: round(longest(BOOK.frame.draw)), plan: round(longest(BOOK.frame.plan)), commit: round(longest(BOOK.frame.commit)),
-        poll: round(longest(BOOK.frame.look)), support: round(longest(BOOK.frame.support)), month_step: round(longest(BOOK.frame.monthStep)), resize: round(longest(BOOK.frame.resize)), overlay: round(longest(BOOK.frame.overlay)), submit: round(longest(BOOK.frame.submit)), compose: round(longest(BOOK.compose)), world: round(longest(BOOK.month.frame)) },
+        poll: round(longest(BOOK.frame.look)), support: round(longest(BOOK.frame.support)), month_step: round(longest(BOOK.frame.monthStep)), resize: round(longest(BOOK.frame.resize)), overlay: round(longest(BOOK.frame.overlay)), submit: round(longest(BOOK.frame.submit)), batch_flush: round(longest('map batch flush ms')), compose: round(longest(BOOK.compose)), world: round(longest(BOOK.month.frame)) },
       fps: this.frames, frame_gap_ms: { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), over_33: gaps.filter(g => g > 33).length, over_50: gaps.filter(g => g > 50).length, over_100: gaps.filter(g => g > 100).length }, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
       long_tasks_ms: Math.round(this.longTasks),
       gpu_ms: { map: timing('gpu map', ['plate', 'ground', 'detail', 'animals', 'screen']), brush: timing('gpu brush', ['effects']) },
@@ -139,6 +139,7 @@ export class DebugWatch {
       screen_pixels_per_s: round(spent('map screen pixels')), live_draws_per_s: round(spent('live draws')),
       upload_bytes_per_s: { ground: round(spent(BOOK.units.ground)), animals: round(spent(BOOK.units.animals)), detail: round(spent(BOOK.units.detail)) },
       ground_delivery: Object.fromEntries(['ground request', 'ground worker', 'ground request worker ms', 'ground upload', 'ground request upload ms', 'ground prediction used', 'ground prediction missed', 'ground first visible', 'ground request visible ms', 'ground unused eviction'].map(key => [key, round(spent(key))])),
+      batch_flushes_per_s: round(spent('map batch flush ms n')),
       frame_deadline_misses_per_s: round(spent('frame deadline misses')),
       input_camera_ms: spent('input camera ms n') ? round(spent('input camera ms') / spent('input camera ms n')) : null,
       input_camera_peak_ms: spent('input camera ms n') ? round(longest('input camera ms')) : null,

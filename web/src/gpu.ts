@@ -163,6 +163,8 @@ export interface Fence { landed(): boolean; ms(): number; done(): Promise<void> 
 /** The back end (gpu-webgl2.ts), which also says, for a card that does not finish its frames, the programs it is
  * making ahead (`Warming.pending`) and what card it is. */
 export interface Back extends Gpu {
+  /** Run synchronous submissions with one flush when the outer batch ends. */
+  batch<T>(f: () => T): T;
   /** Hardware time only. Missing and disjoint queries never count as GPU execution. */
   timer(): { end(): Promise<number | null> } | null;
   lost(): boolean;
@@ -370,6 +372,8 @@ export class HeldGpu implements Gpu {
   }
   read(t: Target): Promise<Uint8Array> { return this.back.read(this.inner(t)!); }
   readNow(t: Target): Uint8Array { return this.back.readNow(this.inner(t)!); }
+  /** Run synchronous submissions with one flush when the outer batch ends. */
+  batch<T>(f: () => T): T { return this.back.batch(f); }
   /** The programs being made (`Warming.pending`), as text. */
   making(): string { return this.back.making(); }
   /** The card's name, as the browser gives it. */

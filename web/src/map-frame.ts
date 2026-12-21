@@ -103,13 +103,20 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const seasonChanged = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
   if (versions.fading() || seasonChanged) st.dirty = true;
   if (st.screenFence) return;
+  if (gpu.batch(() => submitFrame(st, gpu, g, sc))) cameraSubmitted();
+}
+
+/** A support job and its following screen keep distinct fences but leave the page
+ * together. Report input delivery only after the frame's commands have flushed. */
+function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
+  const { versions } = st;
   // Put texture writes before the next screen so they never write behind a screen reading those textures.
   if (!st.job) st.job = timed(BOOK.frame.support, () => sendJob(st, gpu));
   const last = st.submittedView, { ox, oy, s } = st.cam;
   // Includes the temporary camera offset of a shaking ground, and its return to rest.
   const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
   const output = versions.shown ? presentation(st, sc, moved) : sc;
-  if (!st.dirty && !(versions.shown && moved)) return;
+  if (!st.dirty && !(versions.shown && moved)) return false;
   st.dirty = false;
   gpu.begin();
   st.screenFence = gpu.sample('map screen', () => {
@@ -124,8 +131,9 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
       st.submittedView = { ox, oy, s };
       st.overlayDirty = true;
     }
-    cameraSubmitted();
+    return true;
   }
+  return false;
 }
 
 /** One wake-up for a stalled submission even if new input draws several frames while it waits. */

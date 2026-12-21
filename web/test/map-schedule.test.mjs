@@ -7,7 +7,7 @@ function fixture() {
   const queue = [], commands = [];
   let peak = 0, lost = false, months = 0, uploads = 0, polls = 0;
   const gpu = {
-    sample: (_label, run) => run(), tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
+    batch: run => run(), sample: (_label, run) => run(), tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
     submit() {
       const job = { commands: commands.splice(0), done: false };
       queue.push(job);
@@ -270,4 +270,15 @@ test('a pending version gets its missing terrain before another visible refineme
   m.st.plan.queue.push({ ready: true, at: { x: 5, visible: true }, version: 1 });
   m.frame(1);
   assert.deepEqual(m.queue[0].commands, [['ground', 3]]);
+});
+
+test('two visible uploads can share one fence within a sufficient ground budget', () => {
+  const m = fixture();
+  m.st.budget.units = () => 140000;
+  m.st.budget.targetMs = () => Infinity;
+  m.st.land.tiles.uploadChoice = () => ({ layer: 5 + m.counts().uploads, visible: true });
+  m.frame(1);
+  assert.deepEqual(m.queue[0].commands, [['ground', 5], ['ground', 6]]);
+  assert.equal(m.st.job.cost.units, 140000);
+  assert.equal(m.queue.length, 2);
 });

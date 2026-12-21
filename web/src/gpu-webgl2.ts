@@ -6,7 +6,7 @@ import { USES, checkDraw, usesOf } from './gpu-uses';
 import { ProgramLinker } from './gpu-webgl2-programs';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
-import { spend } from './cost';
+import { BOOK, measured, spend } from './cost';
 
 /** The extension that times what the card does (EXT_disjoint_timer_query_webgl2): a query of the time elapsed, and
  * whether a timing was disturbed (the card's clock jumped: its results mean nothing). */
@@ -58,6 +58,8 @@ class WebGl2 implements Back {
   /** Whether `tick` was called since the last look of the page's own wait for the next frame (`watch`). */
   private ticked = false;
   private watching = false;
+  private batchDepth = 0;
+  private flushPending = false;
 
   /** The noise's gradients every program that draws noise reads (`BIND.noiseGradients`), made with the context. */
   private noise!: WebGl2Texture;
@@ -233,6 +235,24 @@ class WebGl2 implements Back {
     return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - fence.at, done: () => waitFor(fence) };
   }
 
+  batch<T>(f: () => T): T {
+    this.batchDepth++;
+    try { return f(); } finally {
+      if (--this.batchDepth === 0 && this.flushPending) {
+        this.flushPending = false;
+        if (this.gl.isContextLost()) this.lose();
+        else {
+          const began = performance.now();
+          try { this.gl.flush(); } finally {
+            const ms = performance.now() - began;
+            measured(BOOK.frame.submit, ms);
+            measured('map batch flush ms', ms);
+          }
+        }
+      }
+    }
+  }
+
   inFlight(): number { return this.fences.length; }
 
   lost(): boolean { return this.gl.isContextLost(); }
@@ -246,7 +266,7 @@ class WebGl2 implements Back {
   private send(): OpenFence {
     const gl = this.gl, lost = gl.isContextLost(), at = performance.now(), fence: OpenFence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), at, seen: lost ? at : null, waiting: [] };
     if (lost) return fence;
-    gl.flush();
+    if (this.batchDepth) this.flushPending = true; else gl.flush();
     this.fences.push(fence);
     this.watch();
     return fence;
@@ -283,6 +303,7 @@ class WebGl2 implements Back {
   /** The context is lost: every fence and timing open is over and let go without a call to the card (its syncs and queries
    * die with the context, and are not the ones of the context given back), and what waited for them goes on. */
   private lose(): void {
+    this.flushPending = false;
     for (const f of this.fences.splice(0)) { f.seen = performance.now(); f.waiting.splice(0).forEach(go => go()); }
     for (const t of this.timings.splice(0)) t.finish(null);
     this.timing = false;

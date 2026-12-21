@@ -29,6 +29,16 @@ export const RENDER_FRAME_MS = 1000 / 60;
 const RATE_LIMIT = 4;
 /** Weight of the latest hardware sample in the cost fit. */
 const WEIGHT = 0.125;
+/** Clean completions needed for each timer-less capacity increase. */
+const CLEAN_JOBS = 8;
+/** Timer-less capacity grows slowly and is capped at twice the default. */
+const CLEAN_STEP = 0.125, CLEAN_LIMIT = 2;
+/** A busy fence or expensive submission reduces timer-less capacity. */
+const CLEAN_SHRINK = 0.75;
+/** A clean frame and fence must be close to one 60 Hz deadline. */
+const CLEAN_DEADLINE = 1.2;
+/** A cheap submission uses at most this share of its job target. */
+const CLEAN_THREAD_SHARE = 0.25;
 
 /** Estimated speculative work allowed in any rolling second, ms. */
 const SPECULATIVE_MS = 40;
@@ -68,6 +78,10 @@ export class JobBudget {
   private costs = new Map<Work, PassCost>();
   private lastFrame = 0;
   private frameShare = 1;
+  private frameNumber = 0;
+  private cleanFrame = false;
+  private readonly sentFrame = new WeakMap<Sent, number>();
+  private readonly clean = new Map<Work, { count: number; capacity: number }>();
   private speculative = new Map<string, { at: number; cost: number }>();
   private speculativeUsed = 0;
   private speculativeBlocked = false;
@@ -109,7 +123,14 @@ export class JobBudget {
 
   /** A long gap only misses a deadline if work was outstanding. Idle time never stretches the budget. */
   frame(now: number, active = true): boolean {
-    const late = active && this.lastFrame > 0 && now - this.lastFrame > RENDER_FRAME_MS * 1.5;
+    const gap = now - this.lastFrame;
+    const late = active && this.lastFrame > 0 && gap > RENDER_FRAME_MS * 1.5;
+    this.frameNumber++;
+    this.cleanFrame = active && this.lastFrame > 0 && gap > 0 && gap <= RENDER_FRAME_MS * CLEAN_DEADLINE;
+    if (!this.cleanFrame) for (const state of this.clean.values()) {
+      state.count = 0;
+      if (late) state.capacity = Math.max(1, state.capacity * CLEAN_SHRINK);
+    }
     if (active) this.frameShare = late ? LATE_FRAME_SHARE : Math.min(1, this.frameShare * RECOVER);
     this.lastFrame = now;
     return late;
@@ -128,13 +149,18 @@ export class JobBudget {
   /** The units the next job of `work` holds at most at `pace`: its target time at the estimated cost and the share held, and at least the floor. */
   units(work: Work, pace: number): number {
     const fit = this.costs.get(work);
-    return Math.max((this.targetMs(pace) - (fit?.fixed ?? 0)) * Math.min(this.frameShare, this.shareOf(work)) / (fit?.rate ?? COST_MS[work]), FLOOR[work]);
+    const capacity = fit ? 1 : this.clean.get(work)?.capacity ?? 1;
+    return Math.max((this.targetMs(pace) - (fit?.fixed ?? 0)) * Math.min(this.frameShare, this.shareOf(work)) * capacity / (fit?.rate ?? COST_MS[work]), FLOOR[work]);
   }
 
   private shareOf(work: Work): number { return this.share.get(work) ?? 1; }
 
   /** A job of `units` was sent. */
-  sent(work: Work, units: number, pace: number): Sent { return { work, units, target: this.targetMs(pace), thread: 0 }; }
+  sent(work: Work, units: number, pace: number): Sent {
+    const job = { work, units, target: this.targetMs(pace), thread: 0 };
+    this.sentFrame.set(job, this.frameNumber);
+    return job;
+  }
 
   /** Frame pressure still slows animations. Only a fence actually seen busy or a long CPU submission
    * can lower the throughput estimate of this work. A delayed first poll includes the screen and other contexts. */
@@ -142,7 +168,25 @@ export class JobBudget {
     const pressure = Math.max(fenceMs - RENDER_FRAME_MS, s.thread), share = this.shareOf(s.work);
     const charged = sawBusy ? pressure : s.thread;
     this.share.set(s.work, charged > OVERRUN * s.target ? Math.max(share / 2, SHARE_LEAST) : Math.min(share * RECOVER, 1));
+    this.cleanCompletion(s, fenceMs, sawBusy);
+    this.sentFrame.delete(s);
     return pressure;
+  }
+
+  private cleanCompletion(s: Sent, fenceMs: number, sawBusy: boolean): void {
+    if ((s.work !== 'plate' && s.work !== 'ground') || this.costs.has(s.work)) return;
+    let state = this.clean.get(s.work);
+    if (!state) this.clean.set(s.work, state = { count: 0, capacity: 1 });
+    const expensive = !Number.isFinite(s.thread) || s.thread < 0 || s.thread > s.target * CLEAN_THREAD_SHARE;
+    if (sawBusy || expensive) {
+      state.count = 0;
+      state.capacity = Math.max(1, state.capacity * CLEAN_SHRINK);
+    } else if (s.units > 0 && Number.isFinite(s.units) && this.cleanFrame && this.sentFrame.get(s) === this.frameNumber - 1 && fenceMs >= 0 && fenceMs <= RENDER_FRAME_MS * CLEAN_DEADLINE && this.frameShare === 1 && this.shareOf(s.work) === 1) {
+      if (++state.count >= CLEAN_JOBS) {
+        state.capacity = Math.min(CLEAN_LIMIT, state.capacity + CLEAN_STEP);
+        state.count = 0;
+      }
+    } else state.count = 0;
   }
 
   /** The pixels of a plate's job that a cell of its marks decided costs: the one cost table's ratio, so a job holds the decision of a plate and its rows within one target. */

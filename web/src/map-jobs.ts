@@ -74,8 +74,8 @@ const PRIORITY = { read: 0, blocker: 1, visiblePlate: 2, visibleGround: 3, plate
 
 export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
   const { plan, grid, land } = st, candidates: Candidate[] = [];
-  const ground = grid && plan ? land?.tiles.uploadChoice(t =>
-    plan.visibleGround.has(placeKey(t)) || squaresInView(grid, plan.sc, tileSquares(grid, t))) : null;
+  const visibleTile = (t: PlateAt) => plan!.visibleGround.has(placeKey(t)) || squaresInView(grid!, plan!.sc, tileSquares(grid!, t));
+  const ground = grid && plan ? land?.tiles.uploadChoice(visibleTile) : null;
   const plate = plan && nextPlate(st, plan);
   if (st.asked.length || st.windowAsk) candidates.push({ kind: 'readback', priority: PRIORITY.read });
   if (plate && grid && plan) {
@@ -92,8 +92,19 @@ export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
   gpu.begin();
   return st.support.send(candidates, kind => {
     const run = () => {
-      const job = runJob(st, gpu, kind, ground?.layer);
-      if (job && kind === 'ground') job.visible = ground?.visible;
+      if (kind !== 'ground') return runJob(st, gpu, kind);
+      const tiles = land!.tiles, began = performance.now(), speed = pace(st);
+      const budget = st.budget.units(kind, speed);
+      let units = tiles.upload(gpu, ground!.layer);
+      if (!units) return null;
+      // A second visible tile can share this fence only when both the byte estimate
+      // and the CPU time already spent leave room for another full tile.
+      if (ground!.visible && units < budget && 2 * (performance.now() - began) < st.budget.targetMs(speed)) {
+        const next = tiles.uploadChoice(visibleTile);
+        if (next?.visible) units += tiles.upload(gpu, next.layer, budget - units);
+      }
+      const job = sentJob(st, gpu.submit(), began, kind, [], st.budget.sent(kind, units, speed));
+      job.visible = ground!.visible;
       return job;
     };
     return kind === 'readback' ? run() : gpu.sample('map ' + kind, run, (job, ms) => {
@@ -102,7 +113,7 @@ export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
   });
 }
 
-function runJob(st: MapState, gpu: HeldGpu, kind: JobKind, layer?: number): Job | null {
+function runJob(st: MapState, gpu: HeldGpu, kind: Exclude<JobKind, 'ground'>): Job | null {
   const began = performance.now(), speed = pace(st), plan = st.plan;
   switch (kind) {
     case 'readback': {
@@ -120,8 +131,7 @@ function runJob(st: MapState, gpu: HeldGpu, kind: JobKind, layer?: number): Job 
       return plate ? sentJob(st, gpu.submit(), began, kind, plate.whole, plate.cost) : null;
     }
     default: {
-      const units = kind === 'ground' ? st.land!.tiles.upload(gpu, layer)
-        : kind === 'detail' ? detailUpload(st.budget.units(kind, speed))
+      const units = kind === 'detail' ? detailUpload(st.budget.units(kind, speed))
         : st.live.upload(gpu, st.budget.units(kind, speed));
       return units > 0 ? sentJob(st, gpu.submit(), began, kind, [], st.budget.sent(kind, units, speed)) : null;
     }
@@ -182,9 +192,11 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   const ps = plateState(st);
   if (!ps) return null;
   const whole: Job['whole'] = [], cellPx = st.budget.cellPx();
+  const began = performance.now();
   const speed = pace(st);
   let left = st.budget.units('plate', speed), used = 0, drawn = 0, cells = 0;
   while (left >= PLATE_SIDE) {
+    if (used && performance.now() - began >= st.budget.targetMs(speed)) break;
     const d = inHandOf(st, plan, whole, speed);
     if (!d) break;
     if (!d.begun) {

@@ -335,8 +335,8 @@ export class GroundTiles {
   }
 
   /** Send a tile whole. The bytes sent (0: nothing to send). */
-  upload(gpu: Gpu, layer?: number): number {
-    return this.uploads.sendTile(gpu, layer, (depth, x, y) => this.delivery.uploaded(keyOf(depth, x, y)));
+  upload(gpu: Gpu, layer?: number, remaining = Infinity): number {
+    return this.uploads.sendTile(gpu, layer, (depth, x, y) => this.delivery.uploaded(keyOf(depth, x, y)), remaining);
   }
 
   /** The debug sampler asks for the oldest dependency holding up the pending view. */

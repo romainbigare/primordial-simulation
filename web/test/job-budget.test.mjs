@@ -119,6 +119,86 @@ test('late screen callbacks cannot drive a first-poll plate down to the minimum 
   assert.equal(b.units('plate', 1), 40000);
 });
 
+/** Send one job and inspect it at the next active frame. */
+function completion(b, clock, work, { gap = F, fence = F, thread = 1, busy = false } = {}) {
+  const job = b.sent(work, b.units(work, 0), 0);
+  job.thread = thread;
+  clock.now += gap;
+  b.frame(clock.now);
+  b.landed(job, fence, busy);
+}
+
+test('clean active completions grow plate and ground independently, at most twice their defaults', () => {
+  const b = new P.JobBudget(), clock = { now: 100 };
+  b.frame(clock.now);
+  for (let i = 0; i < 7; i++) completion(b, clock, 'plate');
+  assert.equal(b.units('plate', 0), 1e5);
+  completion(b, clock, 'plate');
+  assert.equal(b.units('plate', 0), 1.125e5);
+  assert.equal(b.units('ground', 0), 2.5e6);
+  for (let i = 0; i < 80; i++) { completion(b, clock, 'plate'); completion(b, clock, 'ground'); }
+  assert.equal(b.units('plate', 0), 2e5);
+  assert.equal(b.units('ground', 0), 5e6);
+  assert.equal(b.units('detail', 0), 2.5e6);
+});
+
+test('busy, late and expensive work shrink the fallback without counting idle gaps as misses', () => {
+  const b = new P.JobBudget(), clock = { now: 100 };
+  b.frame(clock.now);
+  for (let i = 0; i < 64; i++) completion(b, clock, 'plate');
+  completion(b, clock, 'plate', { busy: true });
+  assert.equal(b.units('plate', 0), 1.5e5);
+  completion(b, clock, 'plate', { thread: 3 });
+  assert.equal(b.units('plate', 0), 1.125e5);
+  clock.now += 1000;
+  assert.equal(b.frame(clock.now, false), false);
+  assert.equal(b.units('plate', 0), 1.125e5);
+  completion(b, clock, 'plate', { gap: 2 * F, fence: 2 * F });
+  assert.equal(b.units('plate', 0), 5e4);
+  for (let i = 0; i < 4; i++) { clock.now += F; b.frame(clock.now); }
+  assert.equal(b.units('plate', 0), 1e5);
+});
+
+test('idle and delayed first polls cannot provide clean completion evidence', () => {
+  const b = new P.JobBudget(), clock = { now: 100 };
+  b.frame(clock.now);
+  for (let i = 0; i < 40; i++) completion(b, clock, 'ground', { fence: 200 });
+  assert.equal(b.units('ground', 0), 2.5e6);
+  for (let i = 0; i < 7; i++) completion(b, clock, 'ground');
+  clock.now += 1000;
+  b.frame(clock.now, false);
+  completion(b, clock, 'ground');
+  assert.equal(b.units('ground', 0), 2.5e6);
+});
+
+test('ground backoff does not change plate capacity', () => {
+  const b = new P.JobBudget(), clock = { now: 100 };
+  b.frame(clock.now);
+  for (let i = 0; i < 64; i++) { completion(b, clock, 'plate'); completion(b, clock, 'ground'); }
+  completion(b, clock, 'ground', { thread: 3 });
+  assert.equal(b.units('ground', 0), 3.75e6);
+  assert.equal(b.units('plate', 0), 2e5);
+  completion(b, clock, 'ground', { busy: true });
+  assert.equal(b.units('ground', 0), 2.8125e6);
+  assert.equal(b.units('plate', 0), 2e5);
+});
+
+test('hardware samples replace timer-less capacity for each work independently', () => {
+  const b = new P.JobBudget(), reference = new P.JobBudget(), clock = { now: 100 };
+  b.frame(clock.now);
+  for (let i = 0; i < 40; i++) { completion(b, clock, 'plate'); completion(b, clock, 'ground'); }
+  for (const work of ['plate', 'ground']) for (const units of [20000, 80000, 20000, 80000]) {
+    const ms = 1 + units / 20000;
+    b.measured(b.sent(work, units, 0), ms);
+    reference.measured(reference.sent(work, units, 0), ms);
+  }
+  assert.equal(b.units('plate', 0), reference.units('plate', 0));
+  assert.equal(b.units('ground', 0), reference.units('ground', 0));
+  for (let i = 0; i < 16; i++) { completion(b, clock, 'plate'); completion(b, clock, 'ground'); }
+  assert.equal(b.units('plate', 0), reference.units('plate', 0));
+  assert.equal(b.units('ground', 0), reference.units('ground', 0));
+});
+
 test('speculative worker and drawing work share a rolling allowance', () => {
   const b = new P.JobBudget();
   assert.equal(b.speculate('ground:1', 20, 100), true);
