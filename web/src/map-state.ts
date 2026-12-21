@@ -238,8 +238,8 @@ export class MapState {
   /** The pixels of the plate plan a css pixel (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
-  /** The room the device gives the plates: the slots of its arrays (unbounded before they are made) and its screen, in drawn pixels. */
-  room(): Room { const d = this.drawnDpr(); return { slots: this.arrays?.slots ?? Infinity, w: window.screen.width * d, h: window.screen.height * d }; }
+  /** The room the device gives the plates: the slots of its arrays (unbounded before they are made) and the visible canvas in planning pixels. */
+  room(): Room { const d = this.drawnDpr(); return { slots: this.arrays?.slots ?? Infinity, w: this.cv.clientWidth * d, h: this.cv.clientHeight * d }; }
 
   /** Make the plates' arrays on `gpu`, as large as the device's memory for them and the card allow, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {

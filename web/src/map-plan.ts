@@ -5,7 +5,7 @@ import type { Camera } from './gesture';
 import { cellsInView, copiesOf, immediatePlate, type Screen } from './plate-choice';
 import { orderSources } from './plate-sources';
 import { rankOf } from './plate-rank';
-import { type Grid, type PlateAt, type Squares, PLATE_SIDE, gridOf, overlaps, parentOf, isBase, levelsAt, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, PLATE_SIDE, gridOf, resizeGrid, overlaps, parentOf, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-season';
 import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
@@ -27,8 +27,15 @@ export interface Plan { sc: Screen; queue: (Want & { version: number; aside: boo
  * globe's columns. */
 export function screenOf(st: MapState, g: Grid): Screen {
   const wrap = st.globe !== null && !st.fitted;
-  const cam: Camera = { ...st.cam }, w = st.cv.clientWidth, h = st.cv.clientHeight;
-  return { cam, then: st.motion.ahead(cam, w, h, st.gesture.focal), w, h, dpr: st.drawnDpr(), copies: copiesOf(g, cam, w, wrap), wrap };
+  const cam: Camera = { ...st.cam }, w = st.cv.clientWidth, h = st.cv.clientHeight, dpr = st.drawnDpr();
+  // The viewport can change independently of the device screen. Keep resident plates and live versions.
+  if (g.room.w !== w * dpr || g.room.h !== h * dpr || st.plan?.sc.dpr !== dpr) {
+    if (resizeGrid(g, st.room(), mostScale(st))) {
+      st.planDue = st.dirty = true;
+      st.focusRevision = -1;
+    }
+  }
+  return { cam, then: st.motion.ahead(cam, w, h, st.gesture.focal), w, h, dpr, copies: copiesOf(g, cam, w, wrap), wrap };
 }
 
 /** The metres a tape's map reads the plates' grid by: a map has no ground tiles, so its plates are of a grid whose coarsest depth
@@ -37,13 +44,17 @@ function tapeMeta(w: number, h: number): TileMeta {
   return { size: 2 ** Math.ceil(Math.log2(Math.max(w, h, 1))), gutter: 0, list_rows: 0, depths: [0, 0], step_most: 0, along_wrap: 0, row: 0, kind_row: 0, place_row: 0, dead_row: 0, walls: [0, 0, 0] };
 }
 
+function mostScale(st: MapState): number {
+  return MOST_PX_PER_M * (st.land?.tiles.map.cell_m ?? st.cellM) * st.drawnDpr();
+}
+
 /** The plates' grid of the map held (its live map's ground, else its squares' own), made anew with the world: the plates drawn,
  * the versions and the jobs are let go. Null where the map holds neither. */
 export function gridFor(st: MapState): void {
-  const tiles = st.land?.tiles, mostPx = MOST_PX_PER_M * (tiles?.map.cell_m ?? st.cellM) * st.drawnDpr();
+  const tiles = st.land?.tiles;
   const map = tiles?.map ?? (st.mapOf && st.w ? { w: st.w, h: st.h, cell_m: st.cellM, square_depth: 0 } : null);
   const meta = tiles?.meta ?? (map ? tapeMeta(map.w, map.h) : null);
-  st.grid = meta && map ? gridOf(meta, map, mostPx, tiles ? GROUND_STEP : 0, st.room()) : null;
+  st.grid = meta && map ? gridOf(meta, map, mostScale(st), tiles ? GROUND_STEP : 0, st.room()) : null;
   st.store.clear(); st.layer?.tiles.clear(); st.versions.lost(); st.sharp.clear(); st.spared.clear();
   st.resetWork();
   st.beat.clear();

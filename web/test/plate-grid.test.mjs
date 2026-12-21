@@ -63,6 +63,35 @@ test('anchored groups extend close plate ground reads and edit dependencies only
 
 const SCALES = Array.from({ length: 4000 }, (_, i) => 1e-2 * 2 ** (i / 100));
 
+test('resizing recomputes depth thresholds and preserves mirror capacity', () => {
+  const meta = { size: 256, gutter: 2, depths: [5, 13] }, map = { w: 32, h: 32, cell_m: 2000, square_depth: 2 };
+  const tall = { w: 390 * 2, h: 844 * 2, slots: 248 }, short = { ...tall, h: 675 * 2 };
+  const grid = P.gridOf(meta, map, 320000, 2, { ...tall }), room = grid.room, top = grid.top, scale = 25541.95 * 2;
+  const check = depth => {
+    assert.equal(P.levelsAt(grid, scale).fine, depth);
+    assert.ok(P.baseCount(grid) + 2 * P.mirrorMost(grid, depth, scale) <= grid.room.slots);
+  };
+  check(17);
+  assert.equal(P.resizeGrid(grid, short, 320000), true);
+  check(18);
+  assert.equal(P.resizeGrid(grid, { ...short }, 320000), false);
+  assert.equal(P.resizeGrid(grid, { ...tall, w: 0 }, 1), false);
+  assert.equal(P.resizeGrid(grid, { ...tall, h: 0 }, 1), false);
+  assert.deepEqual(grid.room, short);
+  assert.equal(P.resizeGrid(grid, tall, 320000), true);
+  check(17);
+  assert.equal(grid.room, room);
+  assert.equal(grid.meta, meta);
+  assert.equal(grid.map, map);
+  assert.equal(grid.groundStep, 2);
+  assert.equal(grid.top, top);
+  assert.equal(P.resizeGrid(grid, { ...tall, slots: 1000 }, 320000), true);
+  check(18);
+  assert.equal(P.resizeGrid(grid, tall, 160000), true);
+  assert.equal(grid.top, P.gridOf(meta, map, 160000, 2, tall).top);
+  assert.equal(grid.top, top - 1);
+});
+
 test('the depth shown never falls as the scale grows, and a texel is stretched by at most the softest', () => {
   let last = -1;
   for (const s of SCALES) {

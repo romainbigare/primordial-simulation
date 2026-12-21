@@ -495,7 +495,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    tree depth separately. Lighting can change under the canopy without redrawing the plants.
    The arrays share a fixed budget (`plate-arrays.ts`, `plate-budget.ts`). A touch screen has up to 248 slots and a
    pointer device up to 299, subject to the GPU’s layer limit. The grid reserves room for the base and both versions of
-   the visible map during a fade. The room calculation uses the full screen so changes in browser controls keep the same zoom thresholds.
+   the visible map during a fade. The visible canvas at planning density determines the room. A resize updates the zoom thresholds in place and keeps the resident plates. The displayed Earth retains its native pixel density.
    If a finer level cannot fit yet, its blend starts at the first scale where it fits
    (`plate-grid.ts`, `switchScale`). The store tracks each plate’s version and assets and reuses its slot on eviction.
    One order, the **rank** of a plate (`plate-rank.ts` `rankKeyOf`), says what is drawn next (least first) and what is given up (most first). The camera's motion is read once a frame (`camera-motion.ts`: its last 100 ms)

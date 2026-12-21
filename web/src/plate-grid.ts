@@ -33,6 +33,17 @@ export function gridOf(meta: TileMeta, map: MapOf, mostPxPerSquare: number, grou
   return { meta, map, top: Math.max(map.square_depth + finer, meta.depths[0]), groundStep, room };
 }
 
+/** Update the device room and finest depth, keeping the grid for its users. Ignore transient empty screens. */
+export function resizeGrid(g: Grid, room: Room, mostPxPerSquare: number): boolean {
+  if (room.w <= 0 || room.h <= 0) return false;
+  const top = gridOf(g.meta, g.map, mostPxPerSquare, g.groundStep, room).top;
+  if (g.room.w === room.w && g.room.h === room.h && g.room.slots === room.slots && g.top === top) return false;
+  Object.assign(g.room, room);
+  g.top = top;
+  scalesByGrid.delete(g);
+  return true;
+}
+
 /** The squares a plate covers (the map's edge may cut it). */
 export function squaresOfPlate(g: Grid, p: PlateAt): Squares {
   const side = squaresOf(g.meta, g.map, p.depth);

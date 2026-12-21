@@ -45,7 +45,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     upload: (_gpu, layer) => { commands.push(['ground', layer]); uploads++; return 70_000; },
   };
   const st = {
-    earthDpr: MapState.prototype.earthDpr, drawnDpr: MapState.prototype.drawnDpr,
+    room: MapState.prototype.room, earthDpr: MapState.prototype.earthDpr, drawnDpr: MapState.prototype.drawnDpr,
     composed: 0, landedComposition: 0, cellM: 2000, gpu, density: { landed: noop, reset: noop }, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
     support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
@@ -333,4 +333,18 @@ test('water gets one pressure reading per completed screen, even with repeated p
   assert.ok(Number.isFinite(samples[0][4]) && samples[0][4] >= 0);
   assert.equal(m.st.landedComposition, 1);
   assert.equal(m.st.composed, 2);
+});
+
+test('a viewport change keeps the pending screen intact and the overlay at device density', () => {
+  const { st } = fixture();
+  const resize = new Function(plain('map-camera') + '\nreturn resize;')();
+  st.cv = { clientWidth: 390, clientHeight: 675 };
+  st.dpr = () => 3;
+  st.gpuCv = { width: 1170, height: 2532 };
+  st.screenFence = {};
+  resize(st);
+  assert.deepEqual(st.gpuCv, { width: 1170, height: 2532 });
+  assert.deepEqual([st.cv.width, st.cv.height], [1170, 2025]);
+  st.arrays = { slots: 248 };
+  assert.deepEqual(st.room(), { w: 780, h: 1350, slots: 248 });
 });
