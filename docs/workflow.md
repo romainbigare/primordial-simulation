@@ -195,6 +195,11 @@ Select a site and tap Run to begin a Debug recording.
 **Shore crossing** (`?site=crossing`) grows a new island to year 20 + 8/12 and holds it there.
 It interpolates 40 camera positions and scales over 15.540 seconds, then holds the last view for three seconds.
 The path includes a long pan, a hold at 0.246 m/px, a retreat and a second zoom. A saved world keeps its own date.
+Use the month selector or add `&month=previous` or `&month=next` for the two adjacent months. Keep the same
+screen orientation and rendering mode. The middle date is `&month=recorded`. Each run holds a single month.
+Compare `coast-end` in the exported logs for the dates, map draws per second, composition CPU cost and
+WebGL resource counts before and after the route. Peaks span the context lifetime. The byte measurements
+cover requested storage and exclude driver allocations, display surfaces and compiled code.
 **Southwest centred pinch** (`?site=southwest`) and **Southwest near-shore pinch** (`?site=near-shore`) start at
 14,406 / 56,902 metres. The second keeps 14,354 / 56,964 metres under the same screen point. Both zoom to
 0.0125 m/px in 0.6 seconds or four seconds (`&speed=slow`), with three-second holds before and after.
@@ -207,7 +212,10 @@ Use Debug Stop for the zip. Reloading never starts the path. The site names desc
 Changing the test reloads the page. Reopen a locally selected file after changing tests.
 **Normal** keeps both water effects. **Frozen water** keeps redraws and highlights but fixes the water time and exposure. **No water ticks** suppresses only the extra automatic water redraws.
 **No highlights** keeps the clock, flow textures and wet mask but skips moving reflected light during composition.
-**Smaller cache** caps the plate arrays at 226 slots. The grid may change its level while zooming.
+Compare **Normal** with **No highlights** (`&mode=light`) to isolate moving reflected light.
+For a memory comparison use **Smaller cache** (`&mode=cache`) and **Same slots, full arrays** (`&mode=matched`).
+Both make up to 226 slots available to the planner. Only the second requests the normal array storage.
+Comparing either with Normal can change the selected level. None of these settings affect the game page.
 **2× display cap** limits Earth composition to the plate planning density and leaves the UI at device resolution.
 The cap changes both pixel work and output memory. Compare the actual canvas and slot counts in `perf.render`.
 Use the same saved world and site for each run. Compare Normal, Frozen water and No highlights separately.

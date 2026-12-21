@@ -29,13 +29,16 @@ export class PlateArrays {
   readonly slots: number;
 
   /** Arrays as large as the device's memory for the plates and the card allow. */
-  constructor(private readonly gpu: Gpu, compact = false) {
-    this.slots = plateSlots(TOUCH_SCREEN ? LAYERS_TOUCH : LAYERS_POINTER, gpu.maxLayers(), compact);
-    this.colour = gpu.texture('plates', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots, 1, true);
-    this.canopy = gpu.texture('plate canopy', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots, 1, true);
-    this.snow = gpu.texture('plate snow', PLATE_SIDE, PLATE_SIDE, 'rg8unorm', this.slots, 1, true);
-    this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', this.slots + 1, 1, true);
-    this.treesOf = new SideMap(this.trees.layers, NO_TREES + 1);
+  constructor(private readonly gpu: Gpu, budget: 'normal' | 'cache' | 'matched' = 'normal') {
+    const limit = TOUCH_SCREEN ? LAYERS_TOUCH : LAYERS_POINTER, maximum = gpu.maxLayers();
+    this.slots = plateSlots(limit, maximum, budget !== 'normal');
+    // The matched diagnostic changes requested storage alone. Both runs address the same layers.
+    const allocated = budget === 'matched' ? plateSlots(limit, maximum, false) : this.slots;
+    this.colour = gpu.texture('plates', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', allocated, 1, true);
+    this.canopy = gpu.texture('plate canopy', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', allocated, 1, true);
+    this.snow = gpu.texture('plate snow', PLATE_SIDE, PLATE_SIDE, 'rg8unorm', allocated, 1, true);
+    this.trees = gpu.texture('plate trees', PLATE_SIDE, PLATE_SIDE, 'rgba8unorm', allocated + 1, 1, true);
+    this.treesOf = new SideMap(this.slots + 1, NO_TREES + 1);
     this.waterOf = new SideMap(WATER_LAYERS);
   }
 

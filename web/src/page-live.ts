@@ -208,6 +208,8 @@ export function download(gz: Uint8Array<ArrayBuffer>, year: number): void {
 /** Make a new live world of the form's settings. */
 export function newWorld(): void {
   referenceSerial++; page.referenceYear = coastYear ?? referenceYearAsked(); page.growing = false;
+  // A fresh crossing grows from the seed even if the preceding comparison was held.
+  if (coastYear !== null) holds.drop('look');
   $<HTMLInputElement>('reference-year').checked = false;
   $('reference-grow').hidden = page.referenceYear === null; $('reference-arrival').hidden = true;
   if (page.referenceYear !== null) {

@@ -1,6 +1,6 @@
 // A separate entry point for coast.html. It never starts a replay on navigation or reload.
 import './main';
-import { coastYear } from './coast-date';
+import { coastYear, CROSSING_DATES, crossingDate } from './coast-date';
 import { BOOK, total } from './cost';
 import { COAST_MODES, coastMode } from './coast-mode';
 import { COAST_SITES, coastRoute, type CoastSite, type CoastSpeed } from './coast-route';
@@ -34,7 +34,13 @@ const coastSelect = document.createElement('select');
 coastSelect.setAttribute('aria-label', 'Rendering test');
 for (const [key, title] of Object.entries(COAST_MODES)) coastSelect.add(new Option(title, key));
 coastSelect.value = coastMode;
-const requestedSite = new URLSearchParams(location.search).get('site');
+const query = new URLSearchParams(location.search), requestedSite = query.get('site');
+const coastMonth = document.createElement('select');
+coastMonth.setAttribute('aria-label', 'Simulation month');
+for (const [key, label] of Object.entries(CROSSING_DATES)) coastMonth.add(new Option(label, key));
+coastMonth.value = crossingDate(query);
+coastMonth.hidden = coastYear === null;
+coastMonth.onchange = reloadTest;
 if (COAST_SITES.some(s => s === requestedSite)) coastSite.value = requestedSite!;
 function showPinchSpeed(): void { coastSpeed.hidden = coastSite.value !== 'southwest' && coastSite.value !== 'near-shore'; }
 coastSite.onchange = () => {
@@ -46,6 +52,7 @@ coastSelect.onchange = reloadTest;
 function reloadTest() {
   if (debug.recording) {
     coastSelect.value = coastMode;
+    coastMonth.value = crossingDate(query);
     coastSite.value = COAST_SITES.find(s => s === requestedSite) ?? COAST_SITES[0];
     showPinchSpeed();
     coastNote.textContent = 'Save with Debug Stop before changing tests.';
@@ -53,19 +60,23 @@ function reloadTest() {
   }
   const url = new URL(location.href);
   url.searchParams.set('mode', coastSelect.value);
+  if (coastSite.value === 'crossing') url.searchParams.set('month', coastMonth.value);
+  else url.searchParams.delete('month');
   url.searchParams.set('site', coastSite.value);
   url.searchParams.set('speed', coastSpeed.value);
   location.replace(url);
 }
-coastNote.textContent = 'Paused · Changing tests reloads the world. Run records a zoom.';
+coastNote.textContent = coastYear === null ? 'Paused · Changing tests reloads the world. Run records a zoom.'
+  : `Year ${coastYear.toFixed(4)} · Run records the crossing. Changing a test reloads the world.`;
 coastNote.setAttribute('role', 'status');
 coastRun.textContent = 'Run';
-coastBox.append(coastSite, coastSelect, coastSpeed, coastRun, coastNote);
+coastBox.append(coastSite, coastMonth, coastSelect, coastSpeed, coastRun, coastNote);
 document.body.append(coastBox);
 
 let coastTask = 0;
 function coastReading() {
-  return { at: performance.now(), composed: map.composed, cpu: total(BOOK.compose) };
+  return { at: performance.now(), composed: map.composed, cpu: total(BOOK.compose),
+    year: pageState.world?.meta.frames[pageState.frame].year, resources: pageState.drawing?.resources() };
 }
 let coastStart: ReturnType<typeof coastReading>;
 function finishCoast(completed: boolean): void {
@@ -75,10 +86,12 @@ function finishCoast(completed: boolean): void {
   const rate = duration > 0 ? 1000 * count / duration : 0;
   debug.event('coast-end', {
     completed, site: coastSite.value, mode: coastMode, speed: coastSpeed.value, elapsed_ms: duration, composed: count,
+    start_year: coastStart.year, end_year: end.year, start_resources: coastStart.resources, end_resources: end.resources,
     compositions_per_s: rate, mean_compose_cpu_ms: count > 0 ? (end.cpu - coastStart.cpu) / count : null,
   });
-  coastRun.textContent = 'Run'; coastSelect.disabled = coastSite.disabled = coastSpeed.disabled = false;
-  coastNote.textContent = (completed ? `Finished. ${rate.toFixed(1)} map draws/s.` : 'Cancelled.') + ' Use Debug Stop to save.';
+  coastRun.textContent = 'Run'; coastMonth.disabled = coastSelect.disabled = coastSite.disabled = coastSpeed.disabled = false;
+  const memory = end.resources ? ` · ${(end.resources.bytes / 2 ** 20).toFixed(1)} MiB in GL buffers and textures` : '';
+  coastNote.textContent = (completed ? `${rate.toFixed(1)} map draws/s${memory}.` : 'Cancelled.') + ' Use Debug Stop to save.';
   if (!completed) map.fit();
 }
 
@@ -95,8 +108,8 @@ function runCoast(site: CoastSite): void {
   }
   panels.close();
   const speed = coastSpeed.value as CoastSpeed;
-  debug.beginRoute({ site, mode: coastMode, speed, year: year.toFixed(4) });
-  coastSelect.disabled = coastSite.disabled = coastSpeed.disabled = true; coastRun.textContent = 'Cancel';
+  debug.beginRoute({ site, mode: coastMode, speed, year: year.toFixed(4), month: pageState.saved ? 'saved' : coastYear === null ? 'start' : coastMonth.value });
+  coastMonth.disabled = coastSelect.disabled = coastSite.disabled = coastSpeed.disabled = true; coastRun.textContent = 'Cancel';
   coastStart = coastReading();
   let elapsed = 0, last = coastStart.at;
   const place = (v: ReturnType<typeof coastRoute>) => {

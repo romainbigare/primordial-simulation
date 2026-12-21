@@ -243,7 +243,7 @@ export class MapState {
 
   /** Make the plates' arrays on `gpu`, as large as the device's memory for them and the card allow, and the store that names their layers. */
   openArrays(gpu: HeldGpu): void {
-    this.arrays = new PlateArrays(gpu, coastMode === 'cache');
+    this.arrays = new PlateArrays(gpu, coastMode === 'cache' || coastMode === 'matched' ? coastMode : 'normal');
     this.store = new PlateStore(this.arrays.slots);
   }
 

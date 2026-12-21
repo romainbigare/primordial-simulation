@@ -21,7 +21,7 @@ test('arrays use the selected count, with a tree layer for every slot and unchan
       assert.ok(layers <= max, `${label} exceeds hardware`);
       const texture = { label, format, layers }; made.push(texture); return texture;
     } };
-    const Arrays = arraysOf(touch), arrays = new Arrays(gpu, mode === 'cache');
+    const Arrays = arraysOf(touch), arrays = new Arrays(gpu, mode === 'cache' ? 'cache' : 'normal');
     const slots = plateSlots(touch ? P.LAYERS_TOUCH : P.LAYERS_POINTER, max, mode === 'cache');
     assert.equal(arrays.slots, slots);
     assert.deepEqual(made.map(t => t.layers), [slots, slots, slots, slots + 1]);
@@ -56,4 +56,18 @@ test('the three stops on the reference phone retain their target level and blend
   for (const scale of [4000, 40000, 320000]) {
     assert.deepEqual(P.levelsAt(grid(true), scale), P.levelsAt(grid(false), scale));
   }
+});
+
+test('the memory control keeps identical slot and tree assignments with full physical storage', () => {
+  const gpu = { maxLayers: () => 256, texture: (label, w, h, format, layers) => ({ label, w, h, format, layers }) };
+  const Arrays = arraysOf(true), compact = new Arrays(gpu, 'cache'), matched = new Arrays(gpu, 'matched');
+  assert.equal(matched.slots, compact.slots);
+  assert.equal(matched.colour.layers, new Arrays(gpu).colour.layers);
+  assert.ok(matched.colour.layers > compact.colour.layers);
+  for (let i = 0; i < compact.slots; i++) assert.equal(matched.takeTrees(i, 1), compact.takeTrees(i, 1));
+  for (const slot of [0, 4, 6]) {
+    compact.release(slot); matched.release(slot);
+    assert.equal(matched.takeTrees(slot, 2), compact.takeTrees(slot, 2));
+  }
+  assert.equal(matched.motionA.layers, compact.motionA.layers);
 });
