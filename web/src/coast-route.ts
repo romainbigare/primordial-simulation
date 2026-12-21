@@ -1,11 +1,12 @@
 // A diagnostic zoom at one selected place, sampled by the page's clock.
 
 /** The places offered by the diagnostic route. */
-export const COAST_SITES = ['shallow', 'shoal', 'land', 'deep', 'east'] as const;
+export const COAST_SITES = ['shallow', 'shoal', 'land', 'deep', 'east', 'southwest', 'near-shore'] as const;
 export type CoastSite = typeof COAST_SITES[number];
+export type CoastSpeed = 'quick' | 'slow';
 
 /** Centre in squares for each independently selected place. */
-const CENTRES: Record<Exclude<CoastSite, 'east'>, readonly [number, number]> = {
+const CENTRES: Record<Exclude<CoastSite, 'east' | 'southwest' | 'near-shore'>, readonly [number, number]> = {
   shallow: [8.59375, 29.40625],
   shoal: [7.40625, 28.40625],
   land: [8.59, 29.3],
@@ -35,6 +36,12 @@ const EAST = [
 ] as const;
 /** Width in metres of a square in the east route's world. */
 const EAST_SQUARE_M = 2000;
+/** Southwest start and near-shore focal point, in squares. */
+const SOUTHWEST_START = [7.203, 28.451] as const, SHORE_ANCHOR = [7.177, 28.482] as const;
+/** Starting and final metres per CSS pixel for the southwest pinch. */
+const PINCH_START_MPP = EAST_SQUARE_M / 4527.46, PINCH_END_MPP = 0.0125;
+/** Pinch travel time in seconds. */
+const PINCH_SECONDS: Record<CoastSpeed, number> = { quick: 0.6, slow: 4 };
 
 export interface CoastView {
   x: number;
@@ -44,10 +51,11 @@ export interface CoastView {
 }
 
 /** Sample a selected route at elapsed seconds. Negative time starts at zero; time past the end stays at the final view. */
-export function coastRoute(site: CoastSite, elapsedSeconds: number): CoastView {
+export function coastRoute(site: CoastSite, elapsedSeconds: number, speed: CoastSpeed = 'quick'): CoastView {
   if (!Number.isFinite(elapsedSeconds)) throw new RangeError('Elapsed time must be finite');
   const t = Math.max(0, elapsedSeconds);
   if (site === 'east') return eastRoute(t);
+  if (site === 'southwest' || site === 'near-shore') return southwestRoute(site, t, speed);
   const [x, y] = CENTRES[site];
   let mpp: number;
   if (t < HOLD_S) mpp = SCALES[0];
@@ -56,6 +64,18 @@ export function coastRoute(site: CoastSite, elapsedSeconds: number): CoastView {
   else if (t < 2 * HOLD_S + 2 * ZOOM_S) mpp = zoom(SCALES[1], SCALES[2], (t - 2 * HOLD_S - ZOOM_S) / ZOOM_S);
   else mpp = SCALES[2];
   return { x, y, mpp, done: t >= COAST_ROUTE_DURATION_S };
+}
+
+/** Zoom about the centre or the near-shore point, holding at both ends. */
+function southwestRoute(site: 'southwest' | 'near-shore', t: number, speed: CoastSpeed): CoastView {
+  const duration = PINCH_SECONDS[speed];
+  const share = Math.max(0, Math.min(1, (t - HOLD_S) / duration));
+  const mpp = zoom(PINCH_START_MPP, PINCH_END_MPP, share);
+  const anchor = site === 'southwest' ? SOUTHWEST_START : SHORE_ANCHOR;
+  const ratio = mpp / PINCH_START_MPP;
+  return { x: anchor[0] + (SOUTHWEST_START[0] - anchor[0]) * ratio,
+    y: anchor[1] + (SOUTHWEST_START[1] - anchor[1]) * ratio,
+    mpp, done: t >= 2 * HOLD_S + duration };
 }
 
 /** Interpolate the east route between its recorded views, then hold the last view. */

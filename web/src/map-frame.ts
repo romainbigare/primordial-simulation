@@ -65,7 +65,10 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (gpu.lost()) return;
   if (st.screenFence?.landed()) {
     const elapsed = st.screenFence.ms();
-    if (st.beat.composeMs !== null) st.beat.screens.landed(now, st.beat.composeMs, st.beat.submitMs, elapsed);
+    if (st.beat.composeMs !== null) {
+      st.landedComposition = st.composed;
+      st.beat.screens.landed(now, st.beat.composeMs, st.beat.submitMs, elapsed);
+    }
     // Count a submitted screen once, regardless of how many polls waited for it.
     st.beat.pace.pressure(now, st.beat.visible.size > 0 && waterLive(st), st.beat.submitMs, elapsed,
       st.cellM / (st.submittedView?.s ?? st.cam.s), st.beat.composeMs);

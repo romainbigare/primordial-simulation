@@ -35,6 +35,23 @@ test('preserves the first interrupted tail through quick reloads until cleared',
   assert.equal(new DebugJournal('d').previous(), null);
 });
 
+test('fresh tails separate recordings and retain earlier interrupted evidence', () => {
+  stores();
+  const first = new DebugJournal('a');
+  first.record('depth', { depth: 1 });
+  const journal = new DebugJournal('b');
+  journal.record('render', { frame: 1 });
+  journal.fresh();
+  journal.record('start', { frame: 2 });
+  journal.record('stop', {});
+  journal.fresh();
+  assert.equal(new DebugJournal('c').previous().build, 'a');
+  journal.record('render', { frame: 3 });
+  journal.clearPrevious();
+  const recovered = new DebugJournal('d').previous();
+  assert.deepEqual(recovered.events.map(e => e.sample), [{ frame: 3 }]);
+});
+
 test('pagehide and stop are clean; later events resume recording', () => {
   for (const end of ['pagehide', 'stop']) {
     stores();

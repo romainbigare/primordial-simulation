@@ -175,7 +175,10 @@ The picture tool's `owner` set takes the second snapshot and plays one month int
 
 ## 9. Debug logs from the owner
 
-While Debug records, the browser keeps the last 32 regular samples and lifecycle events locally if storage permits.
+With Debug off, the browser keeps local checkpoints on changes of zoom level and samples completed screens
+at most once a second. Compare the submitted composition count with `landed_composition`, the last one whose
+fence completed. The full checkpoints include support work in flight, tile worker memory and texture bytes.
+A new Debug recording starts its own tail. While Debug records, the browser keeps the last 32 regular samples and lifecycle events locally if storage permits.
 The same journal also keeps the eight newest `render` samples. Each spans about 250 ms of visible frames, longer
 if the page stalls. It gives the camera, water target, current fence ages, count of finished screens and peak
 CPU composition and fence times. The last eight completions per sample appear in `screens_ms`. Each row gives
@@ -188,7 +191,11 @@ cannot identify a process crash. The short report omits screenshots, snapshots, 
 
 The separate `coast.html` page uses the seed 1 Highlands terrain and holds the simulation after growth.
 For an exact saved state use World to open the original `worlds/start.bin.gz` or pass a same-origin `?world=URL`.
-Select a site and tap Run to begin a Debug recording. **East shore** (`?site=east`) follows 11 camera samples
+Select a site and tap Run to begin a Debug recording.
+**Southwest centred pinch** (`?site=southwest`) and **Southwest near-shore pinch** (`?site=near-shore`) start at
+14,406 / 56,902 metres. The second keeps 14,354 / 56,964 metres under the same screen point. Both zoom to
+0.0125 m/px in 0.6 seconds or four seconds (`&speed=slow`), with three-second holds before and after.
+The quick pinch reaches the predictor's three-level limit. **East shore** (`?site=east`) follows 11 camera samples
 over 10.113 seconds, including a pan at constant zoom. It holds the final view for three seconds. Only the camera
 is reconstructed. Load the same saved month for comparisons. The four fixed sites stop at 1, 0.1 and 0.0125
 metres per CSS pixel over 17 seconds, holding each scale for three seconds. Long frames can extend the run.

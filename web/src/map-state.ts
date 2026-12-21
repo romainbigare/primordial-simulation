@@ -158,6 +158,8 @@ export class MapState {
   /** The frames run, the frames composed (`MapView.composed`), and the animation frame of the next. */
   frames = 0;
   composed = 0;
+  /** Last composition whose screen fence landed, independent of Debug recording. */
+  landedComposition = 0;
   raf = 0;
   /** Whether the screen is composed anew at the next frame, and whether the plan is made anew. */
   dirty = true;

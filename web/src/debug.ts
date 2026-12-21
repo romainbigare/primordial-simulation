@@ -49,6 +49,8 @@ export interface DebugPage extends PlateSource {
   /** The ground's tiles: the one at the place (x, y) in squares at the depth the view is drawn at, those kept and those
    * in view still to come; null: no live map. */
   tiles(): { depth: number; kept: number; toCome: number } | null;
+  /** Current displayed depth, without scanning the tile queue. */
+  depth(): number | null;
   stats(): Stats | null;
   /** The GPU's name; null: none. */
   gpu(): { name: string } | null;
@@ -84,25 +86,38 @@ export class DebugLog {
   private downs = new Map<number, { x: number; y: number; t: number }>();
   private lastDown: [number, number] | null = null;
   private lastAutoShot = -Infinity;
+  private breadcrumbDepth: number | null = null;
+  private breadcrumbActive = false;
+  private pageHidden = false;
 
   constructor(private button: HTMLButtonElement, private flagButton: HTMLButtonElement, private noteBox: HTMLElement, private mapBox: HTMLElement, private page: DebugPage) {
     this.watch = new DebugWatch(page, (k, d) => this.event(k, d), (k, d) => this.autoFlag(k, d));
+    page.screens.onBreadcrumb(sample => {
+      if (!this.rec && !this.pageHidden) this.checkpoint('render', page.renderState(true), sample);
+    });
     button.onclick = () => (this.rec ? this.stop() : this.start());
     flagButton.onclick = () => this.flag();
     offerRecovery(this.journal);
     for (const kind of ['pagehide', 'pageshow', 'visibilitychange', 'webglcontextlost', 'webglcontextrestored']) {
-      window.addEventListener(kind, () => this.checkpoint(kind), true);
+      window.addEventListener(kind, () => {
+        if (kind === 'pageshow') {
+          if (!this.pageHidden) return;
+          this.pageHidden = false;
+        } else if (this.pageHidden) return;
+        if (this.breadcrumbActive) this.checkpoint(kind);
+        if (kind === 'pagehide') this.pageHidden = true;
+      }, true);
     }
     this.listen();
     this.showButtons();
   }
 
-  /** Sample only while recording. Keep user input, file contents and addresses out of browser storage. */
-  private checkpoint(kind: string, render?: object): void {
-    if (!this.rec) return;
+  /** Keep user input, file contents and addresses out of browser storage. */
+  private checkpoint(kind: string, render?: object, extra: object = {}): void {
+    this.breadcrumbActive = true;
     const w = this.page.world(), v = this.page.view();
     this.journal.record(kind, {
-      route: this.route, hidden: document.hidden, year: this.page.year(), seed: w?.meta.seed, ...this.viewInfo(v), ...(render ?? this.page.renderState()),
+      route: this.route, hidden: document.hidden, year: this.page.year(), seed: w?.meta.seed, ...this.viewInfo(v, kind === 'render'), ...(render ?? this.page.renderState()), ...extra,
     });
   }
 
@@ -124,6 +139,11 @@ export class DebugLog {
 
   /** The view moved: logged at most every `VIEW_EVERY_MS` while it moves, and once it rests. */
   viewed(v: View): void {
+    const depth = this.page.depth();
+    if (!this.pageHidden && depth !== this.breadcrumbDepth) {
+      this.breadcrumbDepth = depth;
+      this.checkpoint('depth');
+    }
     if (!this.rec) return;
     this.watch.moved();
     this.viewPending = v;
@@ -193,6 +213,7 @@ export class DebugLog {
       gpu: g?.name ?? null, build: PAGE_BUILD,
     };
     this.rec = { t0: performance.now(), wall0: now, events: [], files: [], pending: [], flags: 0, shots: 0, snapshots: 0, dropped: 0 };
+    this.journal.fresh();
     this.event('session', session);
     this.checkpoint('start');
     this.newWorld();
@@ -211,6 +232,8 @@ export class DebugLog {
     this.event('state', this.state());
     this.event('end', { ended: new Date().toISOString() });
     this.checkpoint('stop');
+    this.journal.fresh();
+    this.breadcrumbActive = false;
     this.route = null;
     this.rec = null;
     this.watch.stop(); traceTo(null); clearInterval(this.ticker); clearTimeout(this.viewTimer);

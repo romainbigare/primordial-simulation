@@ -1,8 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plain } from './kit.mjs';
+import { readFile } from 'node:fs/promises';
+import { transform } from 'esbuild';
 
-const DebugScreens = new Function(plain('debug-screens') + '\nreturn DebugScreens;')();
+const source = await readFile(new URL('../src/debug-screens.ts', import.meta.url), 'utf8');
+const compiled = await transform(source, { loader: 'ts', format: 'esm' });
+const { DebugScreens } = await import(`data:text/javascript;base64,${Buffer.from(compiled.code).toString('base64')}`);
 
 test('completion peaks cover the window even when the oldest rows roll off', () => {
   const s = new DebugScreens();
@@ -29,4 +32,12 @@ test('only visible recording periods contribute to completion gaps', () => {
     assert.deepEqual(s.take().screens_ms, [[null, 10, 1, 29]]);
     s.record(false);
   }
+});
+
+test('breadcrumbs use completed screen times even when Debug is off', () => {
+  const s = new DebugScreens(), samples = [];
+  s.onBreadcrumb(sample => samples.push(sample));
+  for (const now of [0, 250, 999, 1000, 2000]) s.landed(now, 2.14, null, 10.16);
+  assert.deepEqual(samples, Array.from({ length: 3 }, () => ({ compose_ms: 2.1, submit_ms: null, fence_ms: 10.2 })));
+  assert.equal(s.take().completed, 0);
 });

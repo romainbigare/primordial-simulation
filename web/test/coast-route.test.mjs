@@ -15,10 +15,29 @@ const centres = {
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-12, `${actual} != ${expected}`);
 
 test('each selected site stays at its own square coordinates for the entire route', () => {
-  assert.deepEqual(COAST_SITES, [...Object.keys(centres), 'east']);
+  assert.deepEqual(COAST_SITES, [...Object.keys(centres), 'east', 'southwest', 'near-shore']);
   for (const site of Object.keys(centres)) for (const t of [0, 5, 8, 12, 17, 100]) {
     const { x, y } = coastRoute(site, t);
     assert.deepEqual([x, y], centres[site]);
+  }
+});
+
+test('southwest pinches keep their focal point at both replay speeds', () => {
+  const start = [7.203, 28.451], anchor = [7.177, 28.482], initial = 2000 / 4527.46;
+  for (const [speed, duration] of [['quick', 0.6], ['slow', 4]]) {
+    for (const site of ['southwest', 'near-shore']) {
+      const first = coastRoute(site, 0, speed);
+      near(first.x, start[0]); near(first.y, start[1]); near(first.mpp, initial);
+      for (const share of [0, 0.5, 1]) {
+        const view = coastRoute(site, 3 + duration * share, speed);
+        const focal = site === 'southwest' ? start : anchor;
+        near((view.x - focal[0]) / view.mpp, (start[0] - focal[0]) / initial);
+        near((view.y - focal[1]) / view.mpp, (start[1] - focal[1]) / initial);
+      }
+      near(coastRoute(site, 3 + duration, speed).mpp, 0.0125);
+      assert.equal(coastRoute(site, 6 + duration - 0.001, speed).done, false);
+      assert.equal(coastRoute(site, 6 + duration, speed).done, true);
+    }
   }
 });
 

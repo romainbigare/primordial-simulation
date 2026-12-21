@@ -27,6 +27,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     plateInView: (_g, _sc, at) => at.visible, immediatePlate: (_g, _sc, at, mirror) => mirror || at.visible, squaresInView: () => true, tileSquares: () => [],
     versionWantsFrame: () => false, seasonDue: () => false, behind: () => false,
     composeScreen: (st, _gpu, _g, sc, planned) => {
+      st.composed++;
       st.dprs = [sc.dpr, planned.dpr];
       commands.push(['screen', sc.camera, st.versions.shown.id]);
     },
@@ -36,7 +37,7 @@ function fixture(coastMode = 'baseline', wet = false) {
     inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
   };
-  const source = ['pace', 'beat', 'cost', 'map-order', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
+  const source = ['pace', 'debug-screens', 'beat', 'cost', 'map-order', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
   const { plates, wantsFrame, SupportOrder, MapState, Beat } = new Function(...Object.keys(deps),
     `${source}\nreturn { plates, wantsFrame, SupportOrder, MapState, Beat };`)(...Object.values(deps));
   const tiles = {
@@ -45,7 +46,7 @@ function fixture(coastMode = 'baseline', wet = false) {
   };
   const st = {
     earthDpr: MapState.prototype.earthDpr, drawnDpr: MapState.prototype.drawnDpr,
-    gpu, density: { landed: noop, reset: noop }, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
+    composed: 0, landedComposition: 0, cellM: 2000, gpu, density: { landed: noop, reset: noop }, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
     support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
@@ -327,5 +328,9 @@ test('water gets one pressure reading per completed screen, even with repeated p
   assert.equal(samples.length, 0);
   m.land();
   m.frame(4);
-  assert.deepEqual(samples, [[true, 1, 1]]);
+  assert.equal(samples.length, 1);
+  assert.deepEqual(samples[0].slice(0, 4), [true, 1, 1, 2000]);
+  assert.ok(Number.isFinite(samples[0][4]) && samples[0][4] >= 0);
+  assert.equal(m.st.landedComposition, 1);
+  assert.equal(m.st.composed, 2);
 });

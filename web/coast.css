@@ -1,4 +1,4 @@
 .coast { position: fixed; z-index: 4; left: 50%; top: calc(var(--edge) + var(--bar) + 12px + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px; width: min(340px, 94vw); padding: 10px; font-size: 14px; }
 .coast select, .coast button { flex: 1 1 40%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: #183038; }
-.coast button { flex-basis: 100%; color: #152b27; background: #b7e5cb; font-weight: 650; }
+.coast button { color: #152b27; background: #b7e5cb; font-weight: 650; }
 .coast span { width: 100%; text-align: center; font-size: 12px; }

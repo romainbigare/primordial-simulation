@@ -326,6 +326,10 @@ export class MapView {
       water_live: waterLive(st), water_submit_ms: st.beat.submitMs, texture_bytes: compact ? undefined : gpu?.memory().reduce((sum, [, bytes]) => sum + bytes, 0),
       oldest_fence_ms: gpu && Math.round(gpu.behind()), screen_fence_ms: st.screenFence && Math.round(st.screenFence.ms()),
       composed: st.composed,
+      ...(!compact && {
+        landed_composition: st.landedComposition, context_lost: gpu?.lost(), tile_worker_bytes: st.land?.tiles.memory(),
+        job: st.job && { kind: st.job.kind, age_ms: Math.round(st.job.fence.ms()), units: st.job.cost?.units },
+      }),
     };
   }
 

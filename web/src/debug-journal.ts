@@ -71,6 +71,9 @@ export class DebugJournal {
     this.save();
   }
 
+  /** Begin a separate tail without disturbing an interrupted one awaiting recovery. */
+  fresh(): void { this.journal.active = null; }
+
   record(kind: string, sample: object): void {
     let safeSample: object = { omitted: true };
     let validSample = false;

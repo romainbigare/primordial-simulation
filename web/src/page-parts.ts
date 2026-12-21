@@ -65,6 +65,7 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
   playing: () => (page.live ? !holds.has() : page.playing), busy: () => boot.up || page.growing, least: () => REAL_RATE, gear: () => gear.value, held: () => holds.why(), probeMs: () => page.live?.probeMs ?? 0, layer: () => page.layer,
   tool: () => (page.live && godOn() ? god.brushNow() : null),
   view: () => map.view(), placeAt: (x, y) => map.placeAt(x, y),
+  depth: () => page.land ? map.depthShown() : null,
   tiles: () => {
     const t = page.land?.tiles;
     return t ? { depth: map.depthShown(), kept: t.count(), toCome: t.lacking().lacking } : null;

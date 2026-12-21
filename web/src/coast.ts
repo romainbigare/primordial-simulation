@@ -2,7 +2,7 @@
 import './main';
 import { BOOK, total } from './cost';
 import { COAST_MODES, coastMode } from './coast-mode';
-import { COAST_SITES, coastRoute, type CoastSite } from './coast-route';
+import { COAST_SITES, coastRoute, type CoastSite, type CoastSpeed } from './coast-route';
 import { debug, holds, map, panels } from './page-parts';
 import { pageState } from './page-state';
 import { schedule } from './schedule';
@@ -21,14 +21,23 @@ coastBox.className = 'glass coast';
 coastBox.setAttribute('aria-label', 'Coastal rendering test');
 const coastSite = document.createElement('select'), coastRun = document.createElement('button'), coastNote = document.createElement('span');
 coastSite.setAttribute('aria-label', 'Test location');
-const coastNames = { shallow: 'Shallows', shoal: 'Shoal', land: 'Dry land', deep: 'Deep water', east: 'East shore' };
+const coastNames = { shallow: 'Shallows', shoal: 'Shoal', land: 'Dry land', deep: 'Deep water', east: 'East shore',
+  southwest: 'Southwest centred pinch', 'near-shore': 'Southwest near-shore pinch' };
 for (const key of COAST_SITES) coastSite.add(new Option(coastNames[key], key));
+const coastSpeed = document.createElement('select');
+coastSpeed.setAttribute('aria-label', 'Pinch speed');
+coastSpeed.add(new Option('Quick pinch', 'quick'));
+coastSpeed.add(new Option('Slow pinch', 'slow'));
+if (new URLSearchParams(location.search).get('speed') === 'slow') coastSpeed.value = 'slow';
 const coastSelect = document.createElement('select');
 coastSelect.setAttribute('aria-label', 'Rendering test');
 for (const [key, title] of Object.entries(COAST_MODES)) coastSelect.add(new Option(title, key));
 coastSelect.value = coastMode;
 const requestedSite = new URLSearchParams(location.search).get('site');
 if (COAST_SITES.some(s => s === requestedSite)) coastSite.value = requestedSite!;
+function showPinchSpeed(): void { coastSpeed.hidden = coastSite.value !== 'southwest' && coastSite.value !== 'near-shore'; }
+coastSite.onchange = showPinchSpeed;
+showPinchSpeed();
 coastSelect.onchange = () => {
   if (debug.recording) {
     coastSelect.value = coastMode;
@@ -38,12 +47,13 @@ coastSelect.onchange = () => {
   const url = new URL(location.href);
   url.searchParams.set('mode', coastSelect.value);
   url.searchParams.set('site', coastSite.value);
+  url.searchParams.set('speed', coastSpeed.value);
   location.replace(url);
 };
 coastNote.textContent = 'Paused · Changing tests reloads the world. Run records a zoom.';
 coastNote.setAttribute('role', 'status');
 coastRun.textContent = 'Run';
-coastBox.append(coastSite, coastSelect, coastRun, coastNote);
+coastBox.append(coastSite, coastSelect, coastSpeed, coastRun, coastNote);
 document.body.append(coastBox);
 
 let coastTask = 0;
@@ -57,10 +67,10 @@ function finishCoast(completed: boolean): void {
   const end = coastReading(), duration = end.at - coastStart.at, count = end.composed - coastStart.composed;
   const rate = duration > 0 ? 1000 * count / duration : 0;
   debug.event('coast-end', {
-    completed, site: coastSite.value, mode: coastMode, elapsed_ms: duration, composed: count,
+    completed, site: coastSite.value, mode: coastMode, speed: coastSpeed.value, elapsed_ms: duration, composed: count,
     compositions_per_s: rate, mean_compose_cpu_ms: count > 0 ? (end.cpu - coastStart.cpu) / count : null,
   });
-  coastRun.textContent = 'Run'; coastSelect.disabled = coastSite.disabled = false;
+  coastRun.textContent = 'Run'; coastSelect.disabled = coastSite.disabled = coastSpeed.disabled = false;
   coastNote.textContent = (completed ? `Finished. ${rate.toFixed(1)} map draws/s.` : 'Cancelled.') + ' Use Debug Stop to save.';
   if (!completed) map.fit();
 }
@@ -73,8 +83,9 @@ function runCoast(site: CoastSite): void {
     return;
   }
   panels.close();
-  debug.beginRoute({ site, mode: coastMode });
-  coastSelect.disabled = coastSite.disabled = true; coastRun.textContent = 'Cancel';
+  const speed = coastSpeed.value as CoastSpeed;
+  debug.beginRoute({ site, mode: coastMode, speed });
+  coastSelect.disabled = coastSite.disabled = coastSpeed.disabled = true; coastRun.textContent = 'Cancel';
   coastStart = coastReading();
   let elapsed = 0, last = coastStart.at;
   const place = (v: ReturnType<typeof coastRoute>) => {
@@ -82,11 +93,11 @@ function runCoast(site: CoastSite): void {
     coastNote.textContent = 'Recording · ' + v.mpp.toPrecision(3) + ' m/px';
     return v;
   };
-  let view = place(coastRoute(site, 0));
+  let view = place(coastRoute(site, 0, speed));
   const step = (now: number) => {
     if (pageState.land !== land || !debug.recording || document.hidden) { finishCoast(false); return; }
     elapsed += Math.max(0, Math.min(COAST_STEP_MS, now - last)); last = now;
-    const v = coastRoute(site, elapsed / 1000);
+    const v = coastRoute(site, elapsed / 1000, speed);
     if (v.mpp !== view.mpp || v.x !== view.x || v.y !== view.y) view = place(v);
     if (v.done) finishCoast(true);
     else coastTask = schedule.next(step);
