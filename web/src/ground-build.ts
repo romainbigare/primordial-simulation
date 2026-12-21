@@ -41,7 +41,11 @@ export class TileBuilds {
   /** When the last build was handed, ms, and the timer of the next. */
   private rebuiltAt = -Infinity;
   private rebuildTimer = 0;
-  /** The levels of the ponds' liquid not yet handed to the workers (`stand`), and those handed last, m (NaN: none). */
+  /** The last complete frame's secondary links and whether the workers still need them. */
+  private links: Uint8Array = new Uint8Array();
+  private forksWaiting = false;
+  private forksHanded: Uint8Array = new Uint8Array();
+  /** The pond levels waiting and those handed last, m (NaN where dry). */
   private levelsWaiting: Float64Array | null = null;
   private levelsHanded: Float64Array | null = null;
 
@@ -61,10 +65,14 @@ export class TileBuilds {
     this.waiting = relief ?? this.waiting;
     this.urgent = now;
     clearTimeout(this.rebuildTimer);
-    if ((!this.waiting && !this.levelsWaiting) || this.building > 0) return;
+    if ((!this.waiting && !this.levelsWaiting && !this.forksWaiting) || this.building > 0) return;
     const wait = now ? 0 : this.rebuiltAt + REBUILD_EVERY_MS - performance.now();
     if (wait > 0) { this.rebuildTimer = window.setTimeout(() => this.rebuild(null, true), wait); return; }
     const built = this.waiting, levels = this.levelsWaiting;
+    // Rebuilding the samples clears every connector. Reinstall even unchanged links on the new graph.
+    const links = this.forksWaiting || (built && this.links.length) ? this.links : null;
+    if (links) this.forksHanded = links;
+    this.forksWaiting = false;
     const version = built ? built.version : this.versionAt(this.gen);
     this.waiting = this.levelsWaiting = null;
     if (levels) this.levelsHanded = levels.slice();
@@ -77,9 +85,10 @@ export class TileBuilds {
       const last = k === this.workers.length - 1;
       // (The last worker takes the relief and the levels themselves where they are buffers of their own: no copy.)
       const relief = built ? (own && last ? built.relief : built.relief.slice()).buffer : null;
+      const forks = links?.slice().buffer ?? null;
       const stood = levels ? (last ? levels : levels.slice()).buffer : null;
       // (Only the first sends back the rock and the squares changed.)
-      w.worker.postMessage({ cmd: 'built', relief, levels: stood, gen: this.gen, answer: k === 0 }, [relief, stood].filter((b): b is ArrayBuffer => b !== null));
+      w.worker.postMessage({ cmd: 'built', relief, forks, levels: stood, gen: this.gen, answer: k === 0 }, [relief, stood, forks].filter((b): b is ArrayBuffer => b !== null));
     });
   }
 
@@ -93,12 +102,20 @@ export class TileBuilds {
     this.levelsWaiting = Float64Array.from(levels);
   }
 
+  /** Compare with what the workers have, including a return to the old geometry while a build waits. */
+  forks(bytes: Uint8Array): void {
+    const was = this.forksHanded;
+    const changed = bytes.length !== was.length || bytes.some((b, i) => b !== was[i]);
+    this.forksWaiting = changed;
+    this.links = bytes;
+  }
+
   /** A worker made the ground again. */
   made(): void { this.building--; }
 
   /** Once all did, the build or the levels waiting are handed. */
   more(): void {
-    if (this.building === 0 && (this.waiting || this.levelsWaiting)) this.rebuild(null, this.urgent);
+    if (this.building === 0 && (this.waiting || this.levelsWaiting || this.forksWaiting)) this.rebuild(null, this.urgent);
   }
 
   /** Stop the timer of the next build. */

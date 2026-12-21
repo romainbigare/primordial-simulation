@@ -36,6 +36,7 @@ export interface CoverTargets { picture: Target; trees: Target | null }
 export interface LiveSight {
   gpu: Gpu; ox: number; oy: number; s: number; d: number; w: number; h: number;
   map: { w: number; h: number; cellM: number }; layerView: boolean; moment: Moment;
+  seasonBinds?: () => Draw['binds'] | null;
 }
 
 /** What a layer is given at each frame: the map's sight, what is shown at this zoom (live-lod.ts), the programs a layer goes without as they are not made yet (or
@@ -71,6 +72,8 @@ const PAUSE_MS = 500;
 export class LivePass {
   /** The layers, in the order they are drawn: the first lies under the next. */
   layers: LiveLayer[] = [];
+  /** Optional paint order when a layer consumes another layer's prepared frame. */
+  paintLayers: LiveLayer[] | null = null;
   /** Whether the page is a phone's (live-lod.ts). */
   phone: () => boolean = () => false;
   /** How often the pass is composed while anything moves: one pace for every layer, stepped down when the frames of the card come late. */
@@ -121,7 +124,7 @@ export class LivePass {
     if (!f || !this.layers.length) return;
     const depth = trees ?? this.blankTrees(gpu);
     const p = gpu.pass(null);
-    for (const l of this.layers) l.draw(p, f, depth);
+    for (const l of this.paintLayers ?? this.layers) l.draw(p, f, depth);
     p.end();
   }
 
@@ -135,7 +138,7 @@ export class LivePass {
   private setFrame(sight: LiveSight, rect: number[]): LiveFrame {
     const f = this.f ??= { ...sight, lod: lodOf(1, false), waiting: [], binds: {} };
     f.gpu = sight.gpu; f.ox = sight.ox; f.oy = sight.oy; f.s = sight.s; f.d = sight.d; f.w = sight.w; f.h = sight.h;
-    f.map = sight.map; f.layerView = sight.layerView; f.moment = sight.moment;
+    f.map = sight.map; f.layerView = sight.layerView; f.moment = sight.moment; f.seasonBinds = sight.seasonBinds;
     f.waiting.length = 0;
     const cellM = sight.map.cellM, v = this.view;
     f.lod = lodOf((sight.s * sight.d) / cellM, this.phone());

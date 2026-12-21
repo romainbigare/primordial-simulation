@@ -34,10 +34,7 @@ pub extern "C" fn new_world(seed: u32, size: u32, south: f64, north: f64, shape:
 /// The plan saved with a new world, including the selected founding rows.
 fn starting_plan(cold_roster: u32) -> Schedule {
     let rows = if cold_roster == 0 { &worldgen::life::ROSTER } else { &worldgen::life::COLD_ROSTER };
-    Schedule {
-        takers: Some(TAKERS_YEAR),
-        ..Schedule::new(Some(LIFE_YEAR), rows, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS })
-    }
+    Schedule { takers: Some(TAKERS_YEAR), ..Schedule::new(Some(LIFE_YEAR), rows, Seeding { rounds: SPRAY_ROUNDS, fixers: FIXERS }) }
 }
 
 /// Room for `len` bytes the page hands in (the gzip of a snapshot, for `open_world`; the parts of a ground, for
@@ -154,4 +151,43 @@ mod tests {
         assert_eq!(rows(0), worldgen::life::ROSTER);
         assert_eq!(rows(1), worldgen::life::COLD_ROSTER);
     }
+}
+
+/// The secondary links on the world's samples. Their discharge travels with the other samples.
+#[no_mangle]
+pub extern "C" fn ground_links() -> *const u8 {
+    give(with(|l| view::Ground::forks_bytes(&l.world)))
+}
+
+/// An active split to explore. Favour a long reach carrying a substantial flow in both branches.
+/// The centre and the width of the view are in squares and metres respectively.
+#[no_mangle]
+pub extern "C" fn river_fork() -> *const u8 {
+    let place = with(|l| {
+        let w = &l.world;
+        if w.forks.is_empty() || w.map.wrap {
+            return None;
+        }
+        let s = w.terrain_samples();
+        let centre = |k: u32| {
+            let k = k as usize;
+            [
+                ((k % s.across) as f64 + 0.5) * w.map.w as f64 / s.across as f64,
+                ((k / s.across) as f64 + 0.5) * w.map.h as f64 / s.down as f64,
+            ]
+        };
+        let size = w.map.w as f64 * w.map.side / s.across as f64;
+        w.forks
+            .iter()
+            .filter(|f| f.mol_s > 0.0)
+            .map(|f| {
+                let (a, b) = (centre(f.from), centre(f.join));
+                let reach = (a[0] - b[0]).hypot(a[1] - b[1]) * w.map.side;
+                let score = reach * f64::from(f.mol_s).sqrt();
+                (score, [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, reach + 3.0 * size])
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, point)| point)
+    });
+    give(serde_json::to_vec(&place).expect("finite river position"))
 }

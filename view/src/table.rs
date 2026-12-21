@@ -198,7 +198,15 @@ impl Table {
             }
         }
         let exp = w.cfg.phys.channel_width_exp;
-        out.iter_mut().enumerate().for_each(|(k, q)| *q = q.min(crate::held_flow(s.up[k], exp) as f32));
+        // Where the tiles reserve the source catchment for a fork, cap the measured flow against
+        // that larger reach too. Only look up the sparse additions where the ordinary cap binds.
+        let extra = crate::ground::forks::extra_area(w);
+        for (k, q) in out.iter_mut().enumerate() {
+            let cap = crate::held_flow(s.up[k], exp) as f32;
+            if *q > cap {
+                *q = q.min(extra.get(&k).map_or(cap, |a| crate::held_flow(s.up[k] + a, exp) as f32));
+            }
+        }
         out
     }
 

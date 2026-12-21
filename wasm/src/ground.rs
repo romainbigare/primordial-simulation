@@ -129,3 +129,13 @@ pub extern "C" fn ground_course(x: f64, y: f64) -> *const u8 {
     });
     give(result.to_string().into_bytes())
 }
+
+/// Install the current secondary links after any rebuild and return the squares touched by either geometry.
+#[no_mangle]
+pub extern "C" fn ground_linked() -> *const u8 {
+    let bytes = handed();
+    give(match with_ground(|d| d.ground.set_forks_bytes(&bytes)) {
+        Ok(squares) => squares.into_iter().map(u8::from).collect(),
+        Err(e) => e.into_bytes(),
+    })
+}

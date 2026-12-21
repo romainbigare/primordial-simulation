@@ -20,7 +20,7 @@ impl<'a> Channels<'a> {
         depth: u8,
         finest: u8,
     ) -> Channels<'a> {
-        Channels { r, bends, strips, lines, cap: r.widest(1.0), most, depth, finest }
+        Channels { r, bends, strips, lines, cap: r.widest(1.0), most, depth, finest, forks: None }
     }
 
     /// The lines that reach the window `win` of texels of `texel` m, or whose wetness index does
@@ -53,13 +53,14 @@ impl<'a> Channels<'a> {
         for r in lo(win.y0).max(0)..=hi(win.y0, win.high).min(s.down as i64 - 1) {
             for c in lo(win.x0).max(0)..=hi(win.x0, win.wide).min(s.across as i64 - 1) {
                 let q = r as usize * s.across + c as usize;
-                let shown = s.up[q] >= least;
+                let area = s.up[q] + self.forks.and_then(|f| f.area.get(&q)).copied().unwrap_or(0.0);
+                let shown = area >= least;
                 let strip = banks_read(k) && self.strips[q];
                 if !shown && !strip {
                     continue;
                 }
                 let Some(b) = base(s, self.r.at, q) else { continue };
-                let (own, reach) = reach_of(s.up[q]);
+                let (own, reach) = reach_of(area);
                 let carves = reach_valley > 0.0 && crate::ground::valley::carves(s, q);
                 let widest = if carves { reach.max(reach_valley) } else { reach };
                 let widest = if strip { widest.max(crate::ground::wetness::BANK) } else { widest };
@@ -75,12 +76,88 @@ impl<'a> Channels<'a> {
                     continue;
                 }
                 if let Some(drawn) = self.line(q) {
-                    let claims = (self.r.bed_of(q).0 / 2.0 / metres + CLAIM_TEXELS * k).min(reach);
+                    let native = self.r.bed_of(q).0 / 2.0;
+                    let claims = (native / metres + CLAIM_TEXELS * k).min(reach);
+                    if let Some(forks) = self.forks {
+                        if let Some(indices) = forks.via.get(&q) {
+                            for &i in indices {
+                                let source = forks.entries[i].from as usize;
+                                if let Some(branch) = self.connector(source, q, &drawn) {
+                                    near.push(Near {
+                                        q,
+                                        drawn: branch,
+                                        scale: own.max(texel) / metres,
+                                        reach,
+                                        claims,
+                                        carves: false,
+                                        shown,
+                                    });
+                                }
+                            }
+                        }
+                    }
                     near.push(Near { q, drawn, scale: own.max(texel) / metres, reach, claims, carves, shown });
                 }
             }
         }
         (near, reach_valley)
+    }
+
+    /// Connect the source and via to points on the exact channel polylines both tiles draw.
+    pub(in crate::ground) fn connector(
+        &self,
+        from: usize,
+        via: usize,
+        target: &crate::ground::lines::Drawn,
+    ) -> Option<std::sync::Arc<crate::ground::lines::Drawn>> {
+        use crate::ground::lines::{Drawn, Vertex};
+        let source = self.line(from)?;
+        let foot = |line: &Drawn, at: [f64; 2]| -> Option<(Vertex, [f64; 2])> {
+            line.line
+                .windows(2)
+                .map(|w| {
+                    let (_, d, t) = to_segment(at, w[0].p, w[1].p);
+                    let p = [w[0].p[0] + t * (w[1].p[0] - w[0].p[0]), w[0].p[1] + t * (w[1].p[1] - w[0].p[1])];
+                    (
+                        d,
+                        (
+                            Vertex { p, t: w[0].t + t * (w[1].t - w[0].t), s: w[0].s + t * (w[1].s - w[0].s), swing: 0.0 },
+                            [w[1].p[0] - w[0].p[0], w[1].p[1] - w[0].p[1]],
+                        ),
+                    )
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, v)| v)
+        };
+        let (a, source_tangent) = foot(&source, self.r.at[from])?;
+        let (mut b, target_tangent) = foot(target, self.r.at[via])?;
+        let delta = [b.p[0] - a.p[0], b.p[1] - a.p[1]];
+        let length = delta[0].hypot(delta[1]);
+        b.s = a.s + length * self.r.metres;
+        // Follow the two actual drawn approaches, with short handles to avoid overshoot.
+        // Both endpoints and tangents come from world-anchored polylines at this depth.
+        let handle = |v: [f64; 2]| {
+            let norm = v[0].hypot(v[1]).max(f64::MIN_POSITIVE);
+            let sign = if v[0] * delta[0] + v[1] * delta[1] < 0.0 { -1.0 } else { 1.0 };
+            [v[0] * sign * length / (4.0 * norm), v[1] * sign * length / (4.0 * norm)]
+        };
+        let (u, v) = (handle(source_tangent), handle(target_tangent));
+        let line = (0..=8)
+            .map(|i| {
+                let t = i as f64 / 8.0;
+                let v0 = (1.0 - t).powi(3);
+                let v1 = 3.0 * (1.0 - t).powi(2) * t;
+                let v2 = 3.0 * (1.0 - t) * t * t;
+                let v3 = t.powi(3);
+                Vertex {
+                    p: std::array::from_fn(|d| v0 * a.p[d] + v1 * (a.p[d] + u[d]) + v2 * (b.p[d] - v[d]) + v3 * b.p[d]),
+                    t: a.t + t * (b.t - a.t),
+                    s: a.s + t * (b.s - a.s),
+                    swing: 0.0,
+                }
+            })
+            .collect();
+        Some(std::sync::Arc::new(Drawn { line }))
     }
 
     /// Keep two distinct drainage paths per texel. A nearer piece on the same path replaces its predecessor;

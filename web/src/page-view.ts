@@ -81,7 +81,7 @@ function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16A
   // (The map's squares are made only once drawn: the live map draws them for its classes alone.)
   map.setMap(() => mapFields(w, f, wet));
   if (land && live && table) timed(BOOK.month.land, () => { table(live.takeDischarge()); land.plumesIn(live.plumes); land.floodIn(live.flood); });
-  if (land && live) timed(BOOK.month.tiles, () => land.tiles.rebuild(live.takeRelief(), groundNow()));
+  if (land && live) timed(BOOK.month.tiles, () => { land.tiles.forks(live.forks); land.tiles.rebuild(live.takeRelief(), groundNow()); });
   blowBook.set(!layer && live ? readMarks(live.marks) : [], w.meta.cell_m);
   if (cover) timed(BOOK.month.cover, () => vegetation.set(cover));
   timed(BOOK.month.creatures, () => walkSource.set(!layer && live ? w : null, live?.takers ?? null, live?.ways ?? NO_WAYS, slots));

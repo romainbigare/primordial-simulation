@@ -1,4 +1,5 @@
 //! Reproducible terrain and snapshot landscape survey.
+mod braid;
 mod components;
 mod ecology;
 mod geography;
@@ -31,6 +32,10 @@ fn inspect(path: &str) -> Result<pcore::World, String> {
 
 fn run(args: &[String]) -> Result<Value, String> {
     match args {
+        [mode, paths @ ..] if mode == "braid" && !paths.is_empty() => {
+            let worlds = paths.iter().map(|path| inspect(path)).collect::<Result<Vec<_>, _>>()?;
+            braid::survey(&worlds)
+        }
         [mode, seed, size, shape, south, north] if mode == "terrain" || mode == "relief" => {
             let seed: u64 = seed.parse().map_err(|_| "invalid seed")?;
             let size: usize = size.parse().map_err(|_| "invalid size")?;
@@ -98,7 +103,7 @@ fn run(args: &[String]) -> Result<Value, String> {
             )
         }
         _ => {
-            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle|persistence|history|network PATH | route PATH POND | transect PATH YEARS | recruits PATH MONTHS | sand PATH | sand-wind PATH CELL MONTHS"
+            Err("usage: landscape terrain|relief SEED SIZE SHAPE SOUTH NORTH | snapshot|shore|jungle|persistence|history|network PATH | braid PATH [PATH ...] | route PATH POND | transect PATH YEARS | recruits PATH MONTHS | sand PATH | sand-wind PATH CELL MONTHS"
                 .into())
         }
     }

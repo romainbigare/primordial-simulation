@@ -51,7 +51,7 @@ function runUpOf(b: Uint8Array): RunUp | null {
 const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.amountM, tool: s.tool });
 
 /** What the worker posts (worker.ts, worker-edits.ts). */
-interface Message { id?: number; cancelled?: boolean; kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array; stage?: string; at?: number; of?: number }
+interface Message { id?: number; cancelled?: boolean; kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; forks: Uint8Array | null; forkPlace?: [number,number,number] | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array; stage?: string; at?: number; of?: number }
 
 export class Live {
   world: World | null = null;
@@ -60,6 +60,8 @@ export class Live {
   /** The parts the ground of a saved world is made of (wasm/src/world.rs `ground_parts`), for the tiles' workers, taken once
    * (`takeGround`). */
   private ground: ArrayBuffer | null = null;
+  forkPlace: [number,number,number] | null = null;
+  forks: Uint8Array = new Uint8Array();
   private discharge: Uint16Array | null = null;
   /** Where load came into a body of liquid in the last month: a sample (u32) and kg/s (f32) each (wasm/src/frames.rs
    * `plumes`). */
@@ -129,10 +131,11 @@ export class Live {
       if (m.kind === 'preview') return;
       if (m.kind === 'courseEnded') return this.courses.ended.shift()?.(m.changed!);
       // A stroke's relief, before the world settles (worker.ts `settle`): the ground is made again meanwhile.
-      if (m.kind === 'relief') { this.relief = { relief: m.relief!, version: m.reliefVersion }; this.version = m.reliefVersion; return on.relief(); }
+      if (m.kind === 'relief') { this.forkPlace = null; this.forks = new Uint8Array(); this.relief = { relief: m.relief!, version: m.reliefVersion }; this.version = m.reliefVersion; return on.relief(); }
       if (m.kind === 'brushed') return on.brushed(JSON.parse(m.text) as Brushed);
       if (m.kind === 'settled') return on.settled(JSON.parse(m.text) as Settled);
       if (m.kind === 'undone') return on.undone((JSON.parse(m.text) as { done: boolean }).done);
+      if (m.forks) { this.forks = m.forks; this.forkPlace = m.forkPlace ?? null; }
       if (m.discharge) this.discharge = m.discharge;
       if (m.plumes) this.plumes = m.plumes;
       if (m.flood) this.flood = m.flood;

@@ -114,6 +114,7 @@ export function clearScreen(gpu: HeldGpu): void { gpu.pass(null, [...openSea(), 
 function prepareLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, planned: Screen): boolean {
   const { s, ox, oy } = sc.cam, d = sc.dpr;
   if (st.land) { st.land.drawn = d; st.land.screen = screenPage(st, g, planned); }
-  const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', moment: between.now() };
+  const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', moment: between.now(),
+    seasonBinds: () => st.versions.shown ? st.season.binds(gpu, st.layer, st.versions.shown.cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion) : null };
   return st.live.prepare(frame, [0, 0, Math.round(sc.w * d), Math.round(sc.h * d)]);
 }

@@ -19,6 +19,7 @@ interface Core {
   rock_rows(): number;
   ground_built(): number;
   ground_stood(): number;
+  ground_linked(): number;
   ground_course(x: number, y: number): number;
   out_len(): number;
 }
@@ -26,7 +27,7 @@ type Command =
   | { cmd: 'init'; wasm: ArrayBuffer; ground: GroundOf; answer: boolean }
   | { cmd: 'course'; id: number; at: [number, number] }
   | { cmd: 'tile'; nav?: boolean; depth: number; x: number; y: number; gen: number }
-  | { cmd: 'built'; relief: ArrayBuffer | null; levels: ArrayBuffer | null; gen: number; answer: boolean };
+  | { cmd: 'built'; forks: ArrayBuffer | null; relief: ArrayBuffer | null; levels: ArrayBuffer | null; gen: number; answer: boolean };
 
 /** The numbers before the rock's rows (wasm/src/ground.rs `rock_rows`): the band of rows, u32. */
 const ROWS_HEAD = 2;
@@ -92,8 +93,12 @@ async function handle(m: Command): Promise<void> {
       const built = m.relief ? call(m.relief, () => c.ground_built()) : null;
       if (built?.some(v => v > 1)) throw new Error(new TextDecoder().decode(built));
       const stood = m.levels ? call(m.levels, () => c.ground_stood()) : null;
-      const out = built ?? stood ?? new Uint8Array(0);
-      if (built && stood) out.forEach((v, i) => { out[i] = v | stood[i]; });
+      const linked = m.forks ? call(m.forks, () => c.ground_linked()) : null;
+      if (linked?.some(v => v > 1)) throw new Error(new TextDecoder().decode(linked));
+      const out = built ?? stood ?? linked ?? new Uint8Array(0);
+      for (const changes of [stood, linked]) {
+        if (changes && changes !== out) out.forEach((v, i) => { out[i] = v | changes[i]; });
+      }
       if (!m.answer) { host.postMessage({ kind: 'rebuilt', gen: m.gen }, []); return; }
       let rows: [number, number] = [0, 0], rock = new Uint16Array(0);
       if (built) {

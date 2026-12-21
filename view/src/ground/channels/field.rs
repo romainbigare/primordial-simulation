@@ -69,6 +69,7 @@ pub(in crate::ground) struct Channels<'a> {
     pub(super) most: f64,
     pub(in crate::ground) depth: u8,
     pub(in crate::ground) finest: u8,
+    pub(in crate::ground) forks: Option<&'a crate::ground::forks::Forks>,
 }
 
 /// A line near a window of texels: its sample, the line as drawn, what its

@@ -144,7 +144,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
       } else trailBook.clearHistory();
       page.land.preview(p); map.stale(null, true);
     } },
-    relief: () => { if (page.live === l) page.land?.tiles.rebuild(l.takeRelief(), true); },
+    relief: () => { if (page.live === l) { page.land?.tiles.forks(l.forks); page.land?.tiles.rebuild(l.takeRelief(), true); } },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },
     error: text => { page.playing = false; page.growing = false; page.referenceYear = null; $('reference-grow').hidden = true; syncUi(); fail(text); },
   });

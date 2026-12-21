@@ -26,6 +26,8 @@ export interface Core {
   squares(): number;
   table(whole: number): number;
   ground_parts(): number;
+  ground_links(): number;
+  river_fork(): number;
   discharge(): number;
   plumes(): number;
   flood(): number;

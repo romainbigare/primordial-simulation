@@ -13,6 +13,7 @@ mod bends;
 mod channels;
 mod course;
 mod dry;
+pub(crate) mod forks;
 mod frame;
 mod half;
 mod horizon;
@@ -113,6 +114,7 @@ pub struct Ground {
     phys: Physics,
     gravity: f64,
     lines: lines::LineBook,
+    forks: forks::Forks,
 }
 
 impl Ground {
@@ -160,6 +162,7 @@ impl Ground {
             phys: *phys,
             gravity,
             lines: lines::LineBook::default(),
+            forks: forks::Forks::default(),
         }
     }
 
@@ -174,6 +177,7 @@ impl Ground {
             (&w.cfg.phys, w.cfg.gravity),
             samples,
         );
+        g.set_forks_bytes(&Self::forks_bytes(w)).expect("world forks are valid");
         // (Its ponds' liquid where the world holds its state: a world just read holds none till its month's start.)
         if let Some(stood) = crate::table::drawn_levels(w) {
             g.stand(&stood);
@@ -195,20 +199,22 @@ impl Ground {
             &w.cfg.phys,
             w.cfg.gravity,
             crate::table::drawn_levels(w),
+            Self::forks_bytes(w),
         ))
         .expect("a ground's parts serialize")
     }
 
     /// The ground made of the parts `bytes` (`parts_bytes`): as `of` makes the world's, on the samples its relief built.
     pub fn from_parts(bytes: &[u8]) -> Result<Ground, String> {
-        type Parts = (Relief, f64, Square, Terrain, (f64, f64), Physics, f64, Option<Vec<f64>>);
-        let (relief, years, map, terrain, lat, phys, gravity, levels): Parts =
+        type Parts = (Relief, f64, Square, Terrain, (f64, f64), Physics, f64, Option<Vec<f64>>, Vec<u8>);
+        let (relief, years, map, terrain, lat, phys, gravity, levels, forks): Parts =
             bincode::deserialize(bytes).map_err(|e| format!("a ground's parts: {e}"))?;
         let samples = terrain.built(terrain.seed, &map, lat, &relief, years);
         let mut g = Ground::on(terrain.seed, (map, terrain, lat), (&phys, gravity), samples);
         if let Some(stood) = levels {
             g.stand(&stood);
         }
+        g.set_forks_bytes(&forks)?;
         Ok(g)
     }
 
@@ -290,9 +296,17 @@ impl Ground {
         let changed = rebuild::changed(&self.read(), &rebuild::Read { s: &new, hill: &hill, strips: &strips, at: &at });
         let reaches = bends::Reaches { seed: self.seed, s: &new, at: &at, law: self.law, metres: self.map.length(SAMPLE_DEPTH) };
         self.bends.update(&reaches, &rebuild::readers(&new, &rebuild::near(&new, &changed, rebuild::BENDS_READ)));
-        let squares = rebuild::squares(&self.map, &new, &rebuild::readers(&new, &changed));
+        let mut squares = rebuild::squares(&self.map, &new, &rebuild::readers(&new, &changed));
+        // Before replacing samples, invalidate every old branch in its old geometry.
+        let old_branches = forks::marked(&old, &self.forks.entries);
+        let old_squares = rebuild::squares(&self.map, &old, &old_branches);
+        for (a, b) in squares.iter_mut().zip(old_squares) {
+            *a |= b;
+        }
         self.most = channels::most_drained(&new);
         (self.samples, self.at, self.raw, self.shore, self.grain, self.strips, self.hill) = (new, at, raw, shore, grain, strips, hill);
+        // A reshape discards the old runoff topology; a later pass supplies fresh forks.
+        self.forks = forks::Forks::default();
         self.lines.clear();
         squares
     }
@@ -317,8 +331,71 @@ impl Ground {
         rebuild::squares(&self.map, &s, &rebuild::readers(&s, &changed))
     }
 
+    /// Current fork topology as 12-byte little-endian rows.
+    pub fn forks_bytes(w: &World) -> Vec<u8> {
+        forks::bytes(w)
+    }
+
+    /// Replace sparse forks and return squares whose channel tiles must be rebuilt.
+    pub fn set_forks_bytes(&mut self, bytes: &[u8]) -> Result<Vec<bool>, String> {
+        let next = forks::Forks::read(bytes, &self.samples)?;
+        let topology = |v: &[forks::Fork]| v.iter().map(|f| (f.from, f.via, f.join)).collect::<Vec<_>>();
+        if topology(&next.entries) == topology(&self.forks.entries) {
+            self.forks = next;
+            return Ok(vec![false; self.map.w * self.map.h]);
+        }
+        let key = |f: &forks::Fork| (f.from, f.via, f.join);
+        let old: std::collections::HashSet<_> = self.forks.entries.iter().map(key).collect();
+        let new: std::collections::HashSet<_> = next.entries.iter().map(key).collect();
+        let changed: Vec<_> = self
+            .forks
+            .entries
+            .iter()
+            .filter(|f| !new.contains(&key(f)))
+            .chain(next.entries.iter().filter(|f| !old.contains(&key(f))))
+            .copied()
+            .collect();
+        let moved = forks::marked(&self.samples, &changed);
+        self.forks = next;
+        Ok(rebuild::squares(&self.map, &self.samples, &moved))
+    }
+
     fn channels(&self, depth: u8) -> channels::Channels<'_> {
-        channels::Channels::new(self.reaches(), &self.bends, &self.strips, &self.lines, self.most, depth, *self.depths().end())
+        {
+            let mut channels =
+                channels::Channels::new(self.reaches(), &self.bends, &self.strips, &self.lines, self.most, depth, *self.depths().end());
+            channels.forks = Some(&self.forks);
+            channels
+        }
+    }
+
+    /// The drawn secondary path of `from`, in map squares, from its split to the joined channel.
+    pub fn channel_branch_points(&self, from: usize, tolerance_m: f64) -> Vec<[f64; 2]> {
+        let Some(f) = self.forks.entries.iter().find(|f| f.from as usize == from) else { return Vec::new() };
+        let channels = self.channels(*self.depths().end());
+        let Some(via) = channels.line(f.via as usize) else { return Vec::new() };
+        let Some(connector) = channels.connector(from, f.via as usize, &via) else { return Vec::new() };
+        let scale = [self.map.w as f64 / self.samples.across as f64, self.map.h as f64 / self.samples.down as f64];
+        let mut result: Vec<[f64; 2]> = connector.line.iter().map(|v| [v.p[0] * scale[0], v.p[1] * scale[1]]).collect();
+        let mut q = f.via;
+        while q != f.join {
+            // Each incoming line may meet the next one partway along it. Preserve the
+            // exact line at every join before trimming its already traversed part.
+            let points = self.channel_points(q as usize, 0.0);
+            if points.len() < 2 {
+                return Vec::new();
+            }
+            let points = course::trim(&points, *result.last().expect("connector has two ends"), true);
+            if let (Some(a), Some(b)) = (result.last(), points.first()) {
+                if (a[0] - b[0]).hypot(a[1] - b[1]) * self.map.side > 0.1 {
+                    return Vec::new();
+                }
+            }
+            result.extend(points.into_iter().skip(1));
+            q = self.samples.to[q as usize];
+        }
+        let keep = lines::kept_points(&result, tolerance_m.max(0.0) / self.map.side);
+        result.into_iter().zip(keep).filter(|(_, show)| *show).map(|(p, _)| p).collect()
     }
 
     /// The sample's channel as drawn, in map squares from the north-west corner, in downstream

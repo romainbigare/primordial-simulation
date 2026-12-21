@@ -7,6 +7,9 @@ import { between } from './between';
 import { World, YEAR_MONTHS } from './data';
 import { groundDetail } from './detail';
 import type { AnimalStore } from './animal-store';
+import { AnimalWakes, WAKE_FAR_M, WakeKind, type WakePlace } from './animal-wakes';
+import type { Draw } from './gpu';
+import { drinkingAt, mouthPoint, wadingAt } from './walk/walk-observe';
 import type { LiveFrame, LiveNeed } from './live-pass';
 import type { Land } from './land';
 import { SlotTable, TakerCell, Takers, readTakers, slotTable } from './herds';
@@ -36,6 +39,12 @@ import type { V2 } from './walk/walk-types';
 
 /** Moving bodies refresh their key at least this often so observed footfall follows long walks, s. */
 const FOOTFALL_OBSERVE_S = 10;
+/** Visible wakes read only elapsed motion at this cadence, s. */
+const WAKE_OBSERVE_S = 0.5;
+/** The mouth must be over this much known water, m. */
+const DRINK_DEPTH_M = 0.05;
+/** A little observed undergrowth is required for a grass disturbance. */
+const WAKE_GROUND_COVER = 0.08;
 
 /** The period, ms, at which the draw is tried again while the ground of a square in sight is not read. */
 const READ_RETRY_MS = 250;
@@ -62,6 +71,11 @@ export class WalkSource implements LiveSource, SpriteHost {
     readonly chases: Chases, private readonly trails: TrailBook, private readonly look: AnimalView, private readonly ways: WayIndex, private readonly animals: AnimalStore,
     readonly landOf: () => Land | null, private readonly fieldOf: () => CoverField | null,
   ) {}
+
+  /** Short-lived interactions of visible bodies; no world state is changed. */
+  readonly wakes = new AnimalWakes();
+  /** The last frame's resident land bindings, for clipping effects against real water. */
+  interactionLaws(): Draw['binds'] | null { return this.last?.laws ?? null; }
 
   private world: World | null = null;
   private readonly tables = new Timetables();
@@ -118,8 +132,8 @@ export class WalkSource implements LiveSource, SpriteHost {
    * (another view than the earth's, or a tape); `slots`: what `steps` made of them. */
   set(w: World | null, takers: Uint8Array | null, ways: Way[], slots: SlotTable | null): void {
     this.ways.use(ways);
-    if (!w || !takers) { this.world = null; this.taken = null; this.after = NO_TAKERS; this.holes.clear(); return; }
-    if (w !== this.world) { this.world = w; this.taken = null; this.after = NO_TAKERS; this.holes.clear(); }
+    if (!w || !takers) { this.wakes.reset(); this.world = null; this.taken = null; this.after = NO_TAKERS; this.holes.clear(); return; }
+    if (w !== this.world) { this.wakes.reset(); this.world = w; this.taken = null; this.after = NO_TAKERS; this.holes.clear(); }
     if (takers === this.taken) return;
     this.after = readTakers(takers);
     this.taken = takers;
@@ -233,21 +247,22 @@ export class WalkSource implements LiveSource, SpriteHost {
     this.planning = false;
     this.layerView = f.layerView;
     const w = this.world, land = this.landOf(), laws = land?.lawBinds(f.gpu, land.screen, between.ground());
-    if (!w || !land || !laws || !this.taken) return null;
+    if (!w || !land || !laws || !this.taken) { this.wakes.clear(); return null; }
     const sprites = this.animals.texture(f.gpu), cells = this.animals.lookup(f.gpu), v = sprites && cells && herdView(f, w.meta, groundDetail(f.gpu), sprites, cells);
-    if (!v) return null;
+    if (!v) { this.wakes.clear(); return null; }
     const m = w.meta;
     this.metres = f.lod.mpp;
-    if (!f.lod.bodies || baked() <= 0) return null;
+    if (!f.lod.bodies || baked() <= 0) { this.wakes.clear(); return null; }
     const t = f.moment.ms / 1000, alpha = this.look.at(t).bodies;
     this.fading = this.look.moving(t);
-    if (alpha <= 0) return null;
+    if (alpha <= 0) { this.wakes.clear(); return null; }
     const table = this.walk(t);
-    if (!table) return null;
+    if (!table) { this.wakes.clear(); return null; }
     table.startFrame(GROUP_BUILD_MS);
     // The part of the map in view, m from its corner: west, north, east, south.
     const { ox, oy, s, w: W, h: H } = f, box = this.sight.box;
     box[0] = (-ox / s) * m.cell_m; box[1] = (-oy / s) * m.cell_m; box[2] = ((W - ox) / s) * m.cell_m; box[3] = ((H - oy) / s) * m.cell_m;
+    this.wakes.begin(t, box, f.lod.mpp <= WAKE_FAR_M && !f.layerView && !this.look.fast && (typeof document === 'undefined' || !document.hidden));
     const groups = this.groupsIn(table, v.span, box, f.lod.bodyLeastM, t);
     this.listWorld(table.table);
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
@@ -311,8 +326,37 @@ export class WalkSource implements LiveSource, SpriteHost {
     if (!g || !meta) { out.fill(0); return Infinity; }
     const rank = g.ranks[0] + (id - first * GROUP_IDS), key = g.keyOf(rank, nowS);
     this.trails.observe(id, key, nowS, meta.cell_m);
+    const watch = this.wakes.accepts(key, nowS);
+    if (watch) {
+      const land = this.landOf();
+      if (land) {
+        const nav = this.nav(land);
+        this.wakes.observe(id, key, nowS, (_id, x, y, previous, moving, ax, ay, at): WakePlace | null => {
+          if (!moving) {
+            if (!drinkingAt(g, previous, at)) return null;
+            const [mx, my] = mouthPoint(previous, at), wet = nav.observeAt(mx, my);
+            return wet && wet.depth >= DRINK_DEPTH_M ? { kind: WakeKind.Drink, x: mx, y: my, strength: previous.alpha } : null;
+          }
+          const ground = nav.observeAt(x, y);
+          if (!ground) return null;
+          if (ground.depth > 0) {
+            if (!wadingAt(previous, { ...g.body, lengthM: previous.lengthM }, ground)) return null;
+            const from = nav.observeAt(ax, ay);
+            if (!from) return null;
+            return { kind: from.depth <= 0 ? WakeKind.Crossing : WakeKind.Wading, x, y, strength: previous.alpha };
+          }
+          return ground.undergrowth !== null && ground.undergrowth >= WAKE_GROUND_COVER
+            ? { kind: WakeKind.Grass, x, y, strength: Math.min(ground.undergrowth, 1) * previous.alpha }
+            : { kind: WakeKind.Ground, x, y, strength: previous.alpha };
+        });
+      }
+    }
     const due = packMotion(out, key, meta.cell_m, nowS);
     const observed = Math.hypot(...key.v) > 0 && key.alpha > 0 ? Math.min(due, nowS + FOOTFALL_OBSERVE_S) : due;
-    return g.changing(rank, nowS) ? Math.min(observed, nowS + 1 / CHANGE_HZ) : observed;
+    // Poll the visible body only while it walks or is in an actual drinking interval.
+    const wakeMoving = Math.hypot(...key.v) > 0;
+    const wakeDrinking = watch && !wakeMoving && !!drinkingAt(g, key, nowS);
+    const next = watch && (wakeMoving || wakeDrinking) ? Math.min(observed, nowS + WAKE_OBSERVE_S) : observed;
+    return g.changing(rank, nowS) ? Math.min(next, nowS + 1 / CHANGE_HZ) : next;
   }
 }

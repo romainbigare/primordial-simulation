@@ -38,6 +38,10 @@ const RISE_BOXES_MOST = 8;
  * `STAND_STEP_M`: the shore is drawn where it was). */
 const POND_STEP_M = 0.25;
 
+/** The navigation texel under an event: water depth and current come from the same pond, flood or river as the walk.
+ * Cover is null when its field is unavailable; a known zero is distinct from unread. */
+export interface WalkObservation { height: number; depth: number; speed: number; width: number; canopy: number | null; undergrowth: number | null }
+
 export class WalkNav implements Nav {
   private seen = -1;
   private bump = 0;
@@ -100,6 +104,23 @@ export class WalkNav implements Nav {
   known(x: number, y: number): boolean { return this.ground.texelOf(x, y) !== null; }
 
   onKept<T>(f: () => T): T { return this.ground.onKept(f); }
+
+  /** A kept navigation texel's actual liquid and cover, or null when ground is unread or outside the map.
+   * It never requests a tile. Call for a motion key or event, not for every visible frame. */
+  observeAt(x: number, y: number): WalkObservation | null {
+    void this.version;
+    return this.ground.onKept(() => {
+      const t = this.ground.texelOf(x, y);
+      if (!t) return null;
+      const liquid = this.ground.liquidOf(t.lie, t.i, t.j, x, y);
+      const field = this.world.field();
+      return {
+        height: t.lie.h[t.j * this.world.tileSide + t.i], ...liquid,
+        canopy: field ? this.world.canopy(x, y) : null,
+        undergrowth: field ? this.world.undergrowth(x, y) : null,
+      };
+    });
+  }
 
   depthAt(x: number, y: number): number { return this.ground.liquidAt(x, y).depth; }
 

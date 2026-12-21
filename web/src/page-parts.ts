@@ -1,3 +1,4 @@
+import { AnimalInteractions } from './animal-interactions';
 // The parts of the page, made once and joined: the map, the layers drawn over it (plants, animals, fire, floods, bodies),
 // god mode and its effects, the debug log, and the panels. What they ask of the page's actions (page-view.ts,
 // page-play.ts, page-live.ts) they ask by name when it happens, so the parts and the actions refer to each other.
@@ -122,7 +123,9 @@ export const slainSource = new SlainSource(walkSource, fire);
 map.layer = vegetation;
 /** The bodies over the map, living and dead, in one layer. */
 export const sprites = new SpriteLayer([walkSource, new ChaseSource(walkSource), slainSource], PHONE.matches, walkSource, animals);
-map.live.layers = [floodLive, sprites, flames, lines, signs];
+export const interactions = new AnimalInteractions(() => walkSource.wakes.events, () => walkSource.interactionLaws());
+map.live.layers = [floodLive, sprites, interactions, flames, lines, signs];
+map.live.paintLayers = [floodLive, interactions, sprites, flames, lines, signs];
 map.live.phone = () => PHONE.matches;
 /** God mode: the tools that edit the live world (live world only), shown while the god button is pressed. */
 export const front = new FireFront(fire);
@@ -181,6 +184,10 @@ function drawExplore(): void {
   if (!world?.meta.tiles || !table?.len) return;
   const { cell_m } = world.meta;
   const places = explorePlaces(world.meta, table, wetOf(world, page.frame), vegetation.cover()?.field ?? null);
+  if (page.live?.forkPlace) {
+    const [x, y, width] = page.live.forkPlace;
+    places.push({ label: 'Braided river', icon: 'rivers', x, y, width });
+  }
   const names = page.live?.kinds.map(k => k.name) ?? [];
   const savedMix = names.includes('hardy small light-eaters') && names.includes('hardy evergreen light-eaters of wet ground');
   const route = matchingRoute(world.meta, page.saved ? { coldRoster: savedMix } : page.worldAsked);

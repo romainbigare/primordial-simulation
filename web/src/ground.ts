@@ -110,6 +110,9 @@ export class GroundTiles {
   /** The world built its samples anew from `relief` (`TileBuilds.rebuild`). */
   rebuild(relief: Built | null, now: boolean): void { this.builds.rebuild(relief, now); }
 
+  /** The secondary channel links in this frame. */
+  forks(bytes: Uint8Array): void { this.builds.forks(bytes); }
+
   /** The levels of the world's ponds' liquid (`TileBuilds.stand`). */
   stand(levels: Float32Array): void {
     this.reader.stand(levels);
