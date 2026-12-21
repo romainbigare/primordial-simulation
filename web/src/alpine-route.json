@@ -84,7 +84,7 @@
     },
     {
       "name": "shore",
-      "about": "A leaning tree beside the broken bank",
+      "about": "Conifers frame the stony mouth of the outlet",
       "at": [
         14.82575,
         23.3535
@@ -127,8 +127,8 @@
       ]
     },
     {
-      "name": "meadow",
-      "about": "A flowered opening at the edge of the young conifers",
+      "name": "opening",
+      "about": "An opening among young conifers on the high shelf",
       "at": [
         14.439,
         24.365
@@ -138,8 +138,8 @@
       ]
     },
     {
-      "name": "flowers",
-      "about": "Flower heads beside the pale stone in the opening",
+      "name": "boulder",
+      "about": "A pale boulder and a lone conifer in the gap",
       "at": [
         14.439,
         24.365
@@ -149,12 +149,12 @@
       ]
     },
     {
-      "name": "colony",
+      "name": "grove",
       "at": [
         14.24,
         24.223
       ],
-      "about": "Flowers among the young trees on the shelf",
+      "about": "A dense stand of young trees farther west",
       "views": [
         0.04
       ]

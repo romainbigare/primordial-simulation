@@ -574,8 +574,10 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
    `gpu.ts` `HeldGpu.touch`). Each way costs a pipeline at its full price (the card makes one for each set of targets and each blend), so a program draws
    in as few ways as it can. Every draw is checked against that table (`checkDraw`: the targets, their format and the blending): a way it does not declare throws in a development build and in the tests, and is told once in a page for play.
-   The programs of the live map, its live layer's (smoke, flames) among them, are all asked when the card opens, in one list, and sent to compile and link at once (the card links them in parallel); each is then set up and drawn once, one after another in the order asked
-   (`Warming`), as soon as its link is done, with no job, frame or timer of the page between: the two that read a texture first (a texture made after they are ready
+   The live map asks for its programs in one list when the card opens. On a touch screen the background queue
+   submits one program for compilation and linking at a time, limiting simultaneous work while the page allocates
+   its textures. On a pointer screen the card can link the list in parallel. Each program is set up and drawn
+   once in queue order (`Warming`), starting with the two that read a texture first (a texture made after they are ready
    is read while it is empty), then the programs the first plates need, then the rest. A program a draw needs sooner is asked first.
 
 **One picture at every level.** A plate of a finer depth, made half as large, shows what its parent plate shows (the picture
@@ -1021,6 +1023,15 @@ limited by the measured stock of remains. Wet soil beside retreating snow darken
 towards straw where drying is measured. Snow has a granular crust at close range and the texture
 beneath influences the light on thin cover. Rock wetness and the abundance of blooms change when the
 ground plate refreshes. All of this reads the world without altering it.
+
+**Environmental sound.** The World panel offers sound and a volume control. Sound starts off. A gesture starts
+the audio context. Hiding the page suspends it and switching sound off releases it. The mixer samples fifteen
+places across the camera every 600 ms. Open sea beside land raises surf, measured discharge raises the river
+voice, and nearby heights shelter the wind. The wind also rustles cover and blows across dry loose deposits.
+Rain follows the most recent air step over unfrozen ground and the active Flood storm, whichever is stronger.
+A save does not retain the last air step. Its rain sound returns with the next measured precipitation.
+The sounds use filtered noise, short impacts and slow swells. Their levels and stereo positions crossfade over
+the camera movement. Reduced motion softens the swells. Narrow channels between the samples can go unheard.
 
 ### 10.7 Planned layers
 

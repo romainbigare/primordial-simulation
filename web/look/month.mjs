@@ -18,9 +18,9 @@ async function until(page, test, what, most = 600000) {
   throw new Error(`waited ${most / 1000} s for ${what}`);
 }
 
-export async function month(out, { at, scenes, views, flags, say, s }) {
+export async function month(out, { at, scenes, views, flags, say, s, reusePage = null }) {
   mkdirSync(out, { recursive: true });
-  const share = +(flags.share ?? 0.5), page = await P.open(s.browser, s.url, 'site', at, { px: flags.px ? +flags.px : 400, scale: +(flags.scale ?? 1), months: 0 });
+  const share = +(flags.share ?? 0.5), page = reusePage ?? await P.open(s.browser, s.url, 'site', at, { px: flags.px ? +flags.px : 400, scale: +(flags.scale ?? 1), months: 0 });
   const result = { world: at, share, scenes: {}, errors: [] };
   let pass = true;
   // The device tool's picture check (frame-check.mjs) looks at every composed frame, at rest and in the held fade: it must find none wrong, and some in the fade.
@@ -52,6 +52,7 @@ export async function month(out, { at, scenes, views, flags, say, s }) {
   result.errors = page.errors;
   result.pass = pass && page.errors.length === 0;
   writeFileSync(join(out, 'month.json'), JSON.stringify(result, null, 1));
+  await page.evaluate(() => window.__ew.check.on(0));
   say(`month: ${result.pass ? 'PASS' : 'FAIL'}, ${page.errors.length} page errors; ${join(out, 'month.json')}`);
   return result.pass;
 }

@@ -23,6 +23,13 @@ const OPEN_SEA_M = 20;
  * A response to the recent mean, with no claim to know which instant it rained. */
 const WET_LEAVES_M_DAY = 0.008;
 
+/** Latest precipitation over square i as a share of full rain. The caller supplies the local surface temperature. */
+export function rainShare(table: CellTable, i: number, liquidM3: number, temperature: number): number {
+  if (!(temperature > table.melt)) return 0;
+  const fall = table.rows[table.of[i] * table.len + TABLE_ROW.shower] * liquidM3 * DAY_S;
+  return Math.min(1, fall / WET_LEAVES_M_DAY);
+}
+
 /** The squares of a layer decoded in a step (a lookup each: a step holds many). */
 const DECODE_SQUARES_A_STEP = 4096;
 
@@ -94,8 +101,7 @@ export function* tableOf(w: World, table: CellTable, row: number, wet: Wet, look
     data[a] = ground[0][i] / 255; data[a + 1] = ground[1][i] / 255; data[a + 2] = ground[2][i] / 255; data[a + 3] = seaShare[i];
     data[at(TABLE_PLANE.landIce, i)] = landIce[i];
     data[at(TABLE_PLANE.landIce, i) + 2] = rain[i] * rainYearM;
-    const fall = rowAt(i, TABLE_ROW.shower) * liquidM3 * DAY_S;
-    data[at(TABLE_PLANE.landIce, i) + 3] = look.mode === 'earth' && landT[i] > table.melt ? Math.min(1, fall / WET_LEAVES_M_DAY) : 0;
+    data[at(TABLE_PLANE.landIce, i) + 3] = look.mode === 'earth' ? rainShare(table, i, liquidM3, landT[i]) : 0;
     a = at(TABLE_PLANE.view, i);
     data[a] = shown ? shown[i] / 255 : 0; data[a + 1] = organic[i]; data[a + 2] = landT[i]; data[a + 3] = landZ[i];
     a = at(TABLE_PLANE.grainShift, i);

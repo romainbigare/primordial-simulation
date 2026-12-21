@@ -65,10 +65,10 @@ async function climb(page, maskPage, labPage, [x, y], from) {
     const mpp = first / 2 ** k, px = BASE_PX * 2 ** k;
     const view = { x, y, mpp };
     await sizeTo(page, px); await P.look(page, view);
-    const { png } = await P.shot(page);
-    let mask = null;
-    if (maskPage) { await sizeTo(maskPage, px); await P.look(maskPage, view); mask = (await P.shot(maskPage)).png; }
-    levels.push({ mpp, px, png, numbers: await numbers(labPage, png, { mask }) });
+    const { png, waited } = await P.shot(page);
+    let mask = null, maskWaited = null;
+    if (maskPage) { await sizeTo(maskPage, px); await P.look(maskPage, view); const shot = await P.shot(maskPage); mask = shot.png; maskWaited = shot.waited; }
+    levels.push({ mpp, px, png, waited, maskWaited, numbers: await numbers(labPage, png, { mask }) });
   }
   return levels;
 }
@@ -76,12 +76,12 @@ async function climb(page, maskPage, labPage, [x, y], from) {
 /** `ladder OUT [--scenes zoom] [--only A,B] [--from 4,1,0.3] [--crowns no]` on the page of the current build, in the tool's server `s`
  * (look.mjs `start`; `s.browsers['site-mask']` is the mask build): `OUT/<scene>_<from>.png` (a row for each pair of levels: the coarse
  * picture, the mean of the finer one's 2 x 2 pixels, their difference times `DIFF_GAIN`), `OUT/ladder.json` and a table. */
-export async function ladder(out, { set, world, scenes, flags, s, at, say }) {
+export async function ladder(out, { set, world, scenes, flags, s, at, say, reusePage = null }) {
   mkdirSync(out, { recursive: true });
   const crowns = flags.crowns !== 'no', months = world.step ?? 1, froms = flags.from ? flags.from.split(',').map(Number) : FROM;
-  const page = await P.open(s.browser, s.url, 'site', at, { px: BASE_PX, scale: 1, months });
+  const page = reusePage ?? await P.open(s.browser, s.url, 'site', at, { px: BASE_PX, scale: 1, months });
   const maskPage = crowns ? await P.open(s.browsers['site-mask'], s.url, 'site-mask', at, { px: BASE_PX, scale: 1, months }) : null;
-  const result = { set: set.world, world: at, tolerance: { colour: COLOUR_TOLERANCE, crowns: CROWNS_TOLERANCE }, ladders: {}, steps: [] };
+  const result = { set: set.world, world: at, tolerance: { colour: COLOUR_TOLERANCE, crowns: CROWNS_TOLERANCE }, ladders: {}, steps: [], unsettled: [] };
   for (const scene of scenes) for (const from of froms) {
     const name = `${scene.name}_${from}`, levels = await climb(page, maskPage, s.lab, scene.at, from), items = [], pairs = [];
     for (let k = 0; k + 1 < levels.length; k++) {
@@ -93,12 +93,13 @@ export async function ladder(out, { set, world, scenes, flags, s, at, say }) {
       if (pair.steps.length) result.steps.push({ scene: scene.name, ...pair });
       items.push({ label: `${a.mpp.toFixed(3)} m/px`, png: a.png }, { label: `mean of the ${b.mpp.toFixed(3)} m/px picture`, png: down }, { label: `difference x${DIFF_GAIN}: colour ${colour.join(' ')}, crowns ${crown}`, png: diff });
     }
-    result.ladders[name] = { levels: levels.map(l => ({ mpp: l.mpp, px: l.px, ...l.numbers })), pairs };
+    for (const level of levels) if (level.waited < 0 || (level.maskWaited !== null && level.maskWaited < 0)) result.unsettled.push({ scene: scene.name, mpp: level.mpp });
+    result.ladders[name] = { levels: levels.map(l => ({ mpp: l.mpp, px: l.px, waited: l.waited, maskWaited: l.maskWaited, ...l.numbers })), pairs };
     writeFileSync(join(out, `${name}.png`), await sheet(s.lab, items, 3));
     say(`${name}: ${pairs.map(p => `${p.fine_mpp.toFixed(3)}: colour ${p.mean_colour_change.join(' ')}${p.crowns_change === null ? '' : `, crowns ${p.crowns_change}`}${p.steps.length ? ' STEP' : ''}`).join('; ')}`);
   }
   result.errors = page.errors;
   writeFileSync(join(out, 'ladder.json'), JSON.stringify(result, null, 1));
   say(`ladder: ${result.steps.length} steps over the tolerance (colour ${COLOUR_TOLERANCE} of 255, crowns ${CROWNS_TOLERANCE} points); ${join(out, 'ladder.json')}`);
-  return result.steps.length === 0;
+  return result.steps.length === 0 && result.unsettled.length === 0 && result.errors.length === 0;
 }

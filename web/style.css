@@ -109,10 +109,10 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .seedbig b { display: block; font-size: 34px; line-height: 1; color: var(--ink); letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .tiles3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-top: 10px; }
 .explore-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
-.explore-places button { display: flex; align-items: center; gap: var(--gap); min-height: 44px; border: 0; border-radius: var(--r); padding: 8px 10px; background: var(--chip); font-weight: 600; }
+.explore-places button, .ambient-control button { display: flex; align-items: center; gap: var(--gap); min-height: 44px; border: 0; border-radius: var(--r); padding: 8px 10px; background: var(--chip); font-weight: 600; }
 .explore-places button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .explore-places .i { color: var(--accent); }
-.explore-places button:hover { background: var(--hover); }
+.explore-places button:hover, .ambient-control button:hover { background: var(--hover); }
 .stat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 10px 6px 9px; border-radius: 16px; background: var(--chip); text-align: center; }
 .stat .si { color: var(--accent); margin-bottom: 2px; }
 .stat b { font-size: 15px; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -455,7 +455,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 .route-bar p { margin: 6px 0 10px; }
 .route-controls { display: flex; gap: 6px; margin: 6px 0; }
 .route-zooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
-.route-controls button, .route-zooms button, .route-preset { border: 0; border-radius: var(--r-sm); background: var(--chip); padding: 8px 10px; }
+.route-controls button, .route-zooms button, .route-preset { touch-action: manipulation; border: 0; border-radius: var(--r-sm); background: var(--chip); padding: 8px 10px; }
 .route-controls button { flex: 1; }
 .route-zooms button { flex: 1; padding: 8px 4px; }
 .route-controls button:hover, .route-zooms button:hover, .route-preset:hover { background: var(--hover); }
@@ -480,3 +480,10 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 .reference-arrival { position: fixed; z-index: 3; left: var(--edge); bottom: var(--edge); display: flex; align-items: center; gap: 10px; padding: 8px; }
 .reference-arrival button { border: 0; border-radius: var(--r-sm); padding: 10px 14px; background: var(--accent); color: var(--on-accent); }
 @media (max-width: 650px) { .reference-arrival { bottom: calc(var(--bar) + 2 * var(--edge)); } }
+
+/* Optional sound stays within the World panel and is usable with keyboard and touch. */
+.ambient-control { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.ambient-control button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
+.ambient-control input { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }
+.ambient-status { flex-basis: 100%; font-size: .8rem; }
+.ambient-status:empty { display: none; }

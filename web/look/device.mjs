@@ -6,7 +6,7 @@
 // model alone and ends the session at once if the hub gives another, so a run before a change and a run after it are of
 // one phone.
 //
-//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts load,a,b,c,e,o,r:island,r:mix,r:M] [--replay LOG.jsonl] [--hold yes] [--from M] [--no-shots yes] [--early yes|no]
+//   node web/look/device.mjs [--page FILE] [--out DIR] [--scripts load,a,b,c,e,rapid,o,r:island,r:mix,r:M] [--replay LOG.jsonl] [--hold yes] [--from M] [--no-shots yes] [--early yes|no]
 //        [--local yes [--owner yes]]
 //        [--device "iPhone 16" | --devices "iPhone 15,iPhone 14,iPhone 13"] [--world SNAPSHOT.bin.gz] [--at X,Y]
 //        [--settle SECONDS] [--os 18]
@@ -374,7 +374,26 @@ function scripts(info, play, restMpp, loadMs, replay) {
     return out;
   };
   const L = LEAD_MS, ISLAND_MPP = info.cellM / info.fitS;
+  // Four fast reversals. A single clock drives every stroke even when a previous view still lacks detail.
+  const rapid = () => {
+    const strokes = [], phases = [];
+    const zoomMs = 850, flingMs = 300, tailMs = 2500, cycles = 4;
+    let t = L;
+    const add = (kind, ms, steps) => {
+      strokes.push(...steps);
+      phases.push([kind + phases.length, t, t + ms, 1, kind]);
+      t += ms;
+    };
+    for (let i = 0; i < cycles; i++) {
+      add('in', zoomMs, pinches(t, zoomMs, true));
+      add('pan', flingMs, pans(t, flingMs, h, i % 2 ? -1 : 1));
+      add('out', zoomMs, pinches(t, zoomMs, false));
+    }
+    phases.push(['rest_end', t, t + tailMs, 0]);
+    return { about: 'four island to close pinches, flings and reverse pinches without a pause, then recovery', mpp: ISLAND_MPP, ms: t + tailMs, play, strokes, phases };
+  };
   return {
+    rapid: rapid(),
     load: { about: 'the view set at the close view and the page left to settle: the log starts with the set and runs to settled (no finger, no screenshot)', mpp: CLOSE_MPP, ms: loadMs, until: true, strokes: [], phases: [] },
     r: { about: `the view still at ${restMpp.toFixed(3)} m/px, settled, then 4 s of rest, composed anew at every frame so the picture check has frames to look at`, mpp: restMpp, ms: L + 4000, play: 0, redraw: true, still: true, strokes: [], phases: [['rest', L, L + 4000, 0]] },
     ...(replay ? { o: { about: `the owner's fingers replayed: the ${replay.keys.length} view events of ${replay.file} (${(replay.span / 1000).toFixed(0)} s), the camera's path as two fingers, the world at real time, then ${REPLAY_TAIL_MS / 1000} s of rest`, view: replay.keys[0], mpp: info.cellM / replay.keys[0].s, ms: L + replay.span + REPLAY_TAIL_MS, play: 'real',

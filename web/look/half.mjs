@@ -17,10 +17,10 @@ const SHOT_FRAMES = [0, 1, 6, 15, 30, 60];
 /** The real time between two frames the tool gives, ms. */
 const FRAME_MS = 1000 / 60;
 
-export async function half(out, { at, place, flags, say, s }) {
+export async function half(out, { at, place, flags, say, s, reusePage = null }) {
   mkdirSync(out, { recursive: true });
   const wait = +(flags.wait ?? 30), views = (flags.views ?? '0.98,0.24,0.02').split(',').map(Number), where = flags.at ? flags.at.split(',').map(Number) : place;
-  const page = await P.open(s.browser, s.url, 'site', at, { px: 400, scale: 1, months: 1, init: `${CLOCK}\n${STEPPER}` });
+  const page = reusePage ?? await P.open(s.browser, s.url, 'site', at, { px: 400, scale: 1, months: 1, init: `${CLOCK}\n${STEPPER}` });
   await page.evaluate(() => window.__gest.on());
   const cellM = await page.evaluate(() => window.__ew.world.meta.cell_m), shots = [], doc = { world: at, at: where, views: {} };
   await shape(page, PHONE.w, PHONE.h);
@@ -28,6 +28,12 @@ export async function half(out, { at, place, flags, say, s }) {
     const pose = { s: cellM / mpp, cx: where[0], cy: where[1], ...PHONE };
     const warm = await settleAt(page, pose, WARM_MOST_MS, wait);
     say(`${mpp} m/px: settled sharp after ${warm} frames`);
+    if (warm < 0) {
+      doc.views[mpp] = { warm, level: null, rows: [] };
+      writeFileSync(join(out, 'half.json'), JSON.stringify(doc));
+      await page.evaluate(() => window.__gest.off());
+      throw Error(`${mpp} m/px: initial view did not settle within ${WARM_MOST_MS} ms`);
+    }
     const rows = [];
     let level = 0;
     for (let f = 0; f <= SHOT_FRAMES.at(-1); f++) {
@@ -41,7 +47,7 @@ export async function half(out, { at, place, flags, say, s }) {
       rows.push({ f, uncoveredPx: r.uncoveredPx, softPx: r.softPx });
       await new Promise(r => setTimeout(r, wait));
     }
-    doc.views[mpp] = { level, rows };
+    doc.views[mpp] = { warm, level, rows };
     say(`${mpp} m/px: dropped the plates of the right half finer than depth ${level - 3}; ${SHOT_FRAMES.length} pictures`);
   }
   writeFileSync(join(out, 'half.json'), JSON.stringify(doc));

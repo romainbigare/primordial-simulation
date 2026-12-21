@@ -45,9 +45,9 @@ function ask(page, shape) {
 }
 
 /** `trees OUT`: for each scene and view, the map's picture plain and with each shape's outline and dots, one sheet, and `OUT/trees.json` (the trees found, ms a question). */
-export async function trees(out, { world, scenes, flags, px, s, at, say }) {
+export async function trees(out, { world, scenes, flags, px, s, at, say, reusePage = null }) {
   mkdirSync(out, { recursive: true });
-  const views = (flags.views ?? '0.3,0.1').split(',').map(Number), page = await P.open(s.browser, s.url, 'site', at, { px, months: world.step ?? 1 }), items = [], report = [];
+  const views = (flags.views ?? '0.3,0.1').split(',').map(Number), page = reusePage ?? await P.open(s.browser, s.url, 'site', at, { px, months: world.step ?? 1 }), items = [], report = [];
   for (const scene of scenes) {
     for (const mpp of views) {
       await P.look(page, { x: scene.at[0], y: scene.at[1], mpp });

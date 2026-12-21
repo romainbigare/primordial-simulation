@@ -1,13 +1,13 @@
 // The programs of the WebGL2 renderer: each compiled and linked once, sent to the browser at the page's start where it can be
 // (`warm`), set up when it says it is done; each uniform block bound to a slot of its own and each sampler to a unit.
-import { Warming, programs } from './gpu';
+import { TOUCH_SCREEN, Warming, programs } from './gpu';
 import { spend } from './cost';
 import { trace } from './trace';
 
 /** A linked program: where each binding of its WGSL lies. */
 export interface Linked { prog: WebGLProgram; units: { unit: number; texture: number; sampler: number | null }[] }
 /** A program sent to compile and link (`build`): when, and the ms of the page's thread sending it took. */
-interface Built { prog: WebGLProgram; at: number; pageMs: number }
+interface Built { prog: WebGLProgram; shaders: WebGLShader[]; at: number; pageMs: number }
 /** The extension that compiles and links programs without stopping the page, and asks whether they are done. */
 interface Parallel { COMPLETION_STATUS_KHR: number }
 
@@ -58,10 +58,10 @@ export class ProgramLinker {
   /** The context was lost: nothing made is kept. */
   clear(): void { this.linked.clear(); this.built.clear(); this.warming.clear(); }
 
-  /** Ask for program `name` to be made ahead: sent to compile and link at once, so all those asked are made together (the card links them in parallel), then set up and drawn once each
-   * in the order asked (`Warming`). */
+  /** Touch screens submit each background link only when its turn comes. This bounds the compiler queue
+   * while the map arrays and detail layers are allocated. A draw can still request its own program directly. */
   warm(name: string, first: boolean): void {
-    if (!this.linked.has(name) && !this.built.has(name)) this.build(name);
+    if (!TOUCH_SCREEN && !this.linked.has(name) && !this.built.has(name)) this.build(name);
     this.warming.ask(name, first);
   }
   /** (Only what is set up: whether one sent is done is asked by `makeAhead` alone, as each such question waits on WebKit
@@ -79,12 +79,13 @@ export class ProgramLinker {
   /** Send program `name` to compile and link, without asking how it went (which would wait for it). */
   private build(name: string): Built {
     const gl = this.gl, p = programs()[name], prog = gl.createProgram(), at = performance.now();
+    const shaders: WebGLShader[] = [];
     for (const [type, src] of [[gl.VERTEX_SHADER, p.vertex], [gl.FRAGMENT_SHADER, p.fragment]] as const) {
       const s = gl.createShader(type)!;
-      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s);
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s); gl.deleteShader(s); shaders.push(s);
     }
     gl.linkProgram(prog);
-    const b = { prog, at, pageMs: performance.now() - at };
+    const b = { prog, shaders, at, pageMs: performance.now() - at };
     this.builds++;
     spend('programs', b.pageMs);
     this.built.set(name, b);
@@ -99,9 +100,13 @@ export class ProgramLinker {
     const gl = this.gl, p = programs()[name], prog = b.prog, t0 = performance.now();
     this.built.delete(name);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      const logs = gl.getAttachedShaders(prog)?.map(s => gl.getShaderInfoLog(s)).join('\n');
-      throw new Error(`gpu: ${name}: ${gl.getProgramInfoLog(prog)}\n${logs}`);
+      const logs = b.shaders.map(s => gl.getShaderInfoLog(s)).join('\n');
+      const message = gl.getProgramInfoLog(prog);
+      gl.deleteProgram(prog);
+      throw new Error(`gpu: ${name}: ${message}\n${logs}`);
     }
+    // Once linked, the executable no longer needs either attached shader.
+    for (const shader of b.shaders) gl.detachShader(prog, shader);
     gl.useProgram(prog);
     const units: Linked['units'] = [];
     for (const [glName, b] of Object.entries(p.binds)) {
@@ -122,19 +127,21 @@ export class ProgramLinker {
     return l;
   }
 
-  /** Make program `name` ahead (`warm`), sent already: set up once the browser says it is done
+  /** Make program `name` ahead (`warm`), setting it up once the browser says it is done
    * (`KHR_parallel_shader_compile`); where it cannot say, set up when the page is idle (which waits for it then). */
-  private makeAhead(name: string): Promise<void> {
-    const b = this.built.get(name) ?? this.build(name), gl = this.gl, parallel = this.parallel;
-    return new Promise(done => {
-      const look = () => {
-        if (gl.isContextLost() || this.built.get(name) !== b) return done();
-        if (parallel && !gl.getProgramParameter(b.prog, parallel.COMPLETION_STATUS_KHR)) { setTimeout(look, WARM_POLL_MS); return; }
-        this.finish(name, b, 'ahead');
-        this.firstDraw(name);
-        done();
-      };
-      if (this.parallel) look(); else idle(look);
-    });
+  private async makeAhead(name: string): Promise<void> {
+    const gl = this.gl, parallel = this.parallel;
+    if (gl.isContextLost()) return;
+    const b = this.built.get(name) ?? this.build(name);
+    if (!parallel) await new Promise<void>(done => idle(done));
+    while (this.built.get(name) === b && !gl.isContextLost()) {
+      if (parallel && !gl.getProgramParameter(b.prog, parallel.COMPLETION_STATUS_KHR)) {
+        await new Promise<void>(done => setTimeout(done, WARM_POLL_MS));
+        continue;
+      }
+      this.finish(name, b, 'ahead');
+      this.firstDraw(name);
+      return;
+    }
   }
 }

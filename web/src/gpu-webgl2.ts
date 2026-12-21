@@ -41,9 +41,9 @@ const waitFor = (f: OpenFence): Promise<void> => new Promise(resolve => (f.seen 
 interface Timing { query: WebGLQuery; finish: (ms: number | null) => void }
 
 class WebGl2 implements Back {
-  private programs: ProgramLinker;
+  private programs!: ProgramLinker;
   /** The card's timer (none: the browser has none), and whether a timing is under way (one at a time). */
-  private timerExt: Timer | null;
+  private timerExt: Timer | null = null;
   private timing = false;
   private samplers!: Record<Sampler | 'texel', WebGLSampler>;
   /** A uniform buffer a slot (`uniformSlots`). */
@@ -65,21 +65,26 @@ class WebGl2 implements Back {
   private formats: Record<Format, [number, number, number]>;
 
   constructor(private gl: WebGL2RenderingContext, private canvas: HTMLCanvasElement, restored: () => void) {
-    this.programs = new ProgramLinker(gl, name => this.firstDraw(name));
-    this.timerExt = gl.getExtension('EXT_disjoint_timer_query_webgl2') as Timer | null;
     this.formats = { rgba8unorm: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], rg8unorm: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE], 'rgba8unorm-srgb': [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba32float: [gl.RGBA32F, gl.RGBA, gl.FLOAT], rgba16float: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], rg16float: [gl.RG16F, gl.RG, gl.HALF_FLOAT], r16float: [gl.R16F, gl.RED, gl.HALF_FLOAT] };
     this.setUp();
     // A lost context draws nothing and throws nothing: say so, so a page that stops drawing (a program too large for
     // the card, which the browser drops the context for) is seen.
-    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lose(); reportError(new Error('gpu: the WebGL2 context was lost; the map is drawn again once the browser gives it back')); });
+    canvas.addEventListener('webglcontextlost', e => {
+      e.preventDefault();
+      const status = (e as WebGLContextEvent).statusMessage, pending = this.programs.pending();
+      this.lose(); this.programs.clear();
+      reportError(new Error(`gpu: the WebGL2 context was lost. Waiting for the browser to restore the map. ${status || ''} Queue at loss: ${pending}`));
+    });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.programs.clear(); this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear(); this.canvasWarmed.clear();
+      this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear(); this.canvasWarmed.clear();
       this.setUp();
       restored();
     });
   }
 
   private setUp(): void {
+    this.programs = new ProgramLinker(this.gl, name => this.firstDraw(name));
+    this.timerExt = this.gl.getExtension('EXT_disjoint_timer_query_webgl2') as Timer | null;
     const gl = this.gl, sampler = (min: number, mag: number, wrap: number = gl.CLAMP_TO_EDGE) => {
       const s = gl.createSampler();
       gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, min); gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, mag);

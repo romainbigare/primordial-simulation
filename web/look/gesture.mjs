@@ -142,6 +142,7 @@ async function playOne(page, labPage, sc, { size, wait, say, dump }) {
   await shape(page, start.w, start.h);
   const warm = await settleAt(page, start, WARM_MOST_MS, wait);
   say(`${sc.name}: settled at the start after ${warm} frames`);
+  if (warm < 0) throw Error(`${sc.name}: initial view did not settle within ${WARM_MOST_MS} ms`);
   // the no-pop measure (frame-check.mjs `pop`) is on from the first settled picture: its own programs are made first, so no sample pays for them inside the gesture
   await page.evaluate(() => { const c = window.__ew.check; c.warm(); c.on(0); c.pop = true; c.takePops(); });
   const year0 = await P.year(page);
@@ -203,11 +204,21 @@ export async function gesture(out, { at, place, flags, say, s }) {
   mkdirSync(out, { recursive: true });
   const t0 = Date.now(), wait = +(flags.wait ?? REAL_MS);
   const page = await P.open(s.browser, s.url, 'site', at, { px: 400, scale: 1, months: 1, init: `${CLOCK}\n${STEPPER}` });
-  const size = await page.evaluate(() => window.__ew.world.meta.w), where = flags.at ? flags.at.split(',').map(Number) : place;
-  say(`page open; the scripts start at ${where} squares`);
+  const meta = await page.evaluate(() => ({ size: window.__ew.world.meta.w, cellM: window.__ew.world.meta.cell_m }));
+  const size = meta.size, where = flags.at ? flags.at.split(',').map(Number) : place;
+  const close = flags['close-mpp'] === undefined ? null : Number(flags['close-mpp']);
+  if (close !== null && (!Number.isFinite(close) || close <= 0)) throw Error('close-mpp must be positive');
+  say(`page open; the scripts start at ${where} squares${close === null ? '' : `; closest ${close} m/px`}`);
   await page.evaluate(() => { window.__gest.on(); window.__ew.seaTo([1, 0, 1]); });
-  const only = flags.scripts?.split(','), results = [], doc = { world: at, phone: process.argv.includes('--phone'), start: where, scripts: {} };
-  for (const sc of scenarios(size, where).filter(kept).filter(x => !only || only.some(w => x.name.includes(w)))) {
+  const only = flags.scripts?.split(','), results = [], doc = { world: at, phone: process.argv.includes('--phone'), start: where, closeMpp: close, scripts: {} };
+  const scripts = scenarios(size, where).filter(kept).filter(x => !only || only.some(w => x.name.includes(w)));
+  for (const original of scripts) {
+    // Preserve the phone, durations and fling in screen pixels; only the nearest scale changes.
+    const start = original.at(0), cap = close === null ? Infinity : meta.cellM / close;
+    const sc = close === null ? original : { ...original, name: `${original.name} (closest ${close} m/px)`, at: f => {
+      const p = original.at(f), scale = Math.min(p.s, cap), ratio = p.s / scale;
+      return { ...p, s: scale, cx: start.cx + (p.cx - start.cx) * ratio, cy: start.cy + (p.cy - start.cy) * ratio };
+    } };
     const t = Date.now(), { rows, shots } = await playOne(page, s.lab, sc, { size, wait, say, dump: flags.dump ? { f: +flags.dump, file: join(out, 'dump.json') } : null }), r = summary(sc, rows);
     results.push(r); doc.scripts[sc.name] = { summary: r, frames: rows };
     writeFileSync(join(out, 'gesture.json'), JSON.stringify(doc));

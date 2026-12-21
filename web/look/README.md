@@ -15,6 +15,12 @@ Run `node look/fit-check.mjs` from `web/` to check the projected area and bounds
 single trees, shadow projection, neighbouring palm silhouettes and seasonal wood retention. It runs the page's fit on WebGL with the sprite atlas measurements and needs no saved world.
 Use `ladder` below to check the visible cover after overlap and filtering.
 
+The combined snapshot integrity run accepts three saved worlds and uses one graphics page at a time:
+
+    node look/integrity.mjs OUT MOUNTAIN.bin.gz COVE.bin.gz FOREST.bin.gz
+
+It reuses one page to record color ladder, half-sharp, tree-query, month-fade and season-share checks, then runs a ground cost variant and fitted-tree check. It takes one case per mode; run the standalone gesture for motion checks. The color ladder omits the separate crown mask, which needs its own graphics page; the diagnostic cost uses instrumented variants built from the current shader sources. The standalone gesture defaults to a 0.02 m/px closest view. Its optional `--close-mpp M` changes the nearest camera scale while retaining the same frame counts and pass thresholds; a coarser run does not replace the default check.
+
 ## Diagnosing a landscape
 
 Start with the [seed panel](survey/README.md) and [native survey](../../cli/examples/landscape/README.md).
@@ -461,6 +467,10 @@ error, a signal, or after 15 minutes), and takes 5 to 10 minutes of device time.
   without `--page`, the live page's own text (fetched by the phone: main as deployed); with `--page FILE`, the built
   page you push (`web/dist/index.html`), run from the live site's address with a `<base>` so its textures and `ew.wasm`
   come from the live site. The page opens the world from the Blob URL.
+- For a stress run use `--scripts rapid`. After the initial view and instrumentation setup, four consecutive cycles
+  pinch from the whole island to 0.05 m/px in 850 ms, fling a screen height in 300 ms and pinch out in 850 ms.
+  There is no image or settling wait between strokes. The last 2.5 seconds measure recovery. Check timer lateness
+  alongside the picture measures. These pointer events are synthesized inside the page.
 - The scripts (at the square whose tall crowns cover about half the ground, found in the cells' table, or `--at X,Y`; 0.05 m a css pixel; the world plays a month every 2 s in all but `load`, `--hold yes` holds it; `o` replays an owner's debug log, `--replay LOG.jsonl --world its worlds/start.bin.gz` (the camera's path of its view events as two fingers, at real time); `--local yes` runs a small screen and world and stops each script at its first wrong frame or after 8 clean ones, `--owner yes`, `--early no`): `a` two fling pans of 1500 css px in
   0.5 s, 2 s apart; `b` a pinch out to the whole island in 1.5 s, 2 s rest, a pinch back in 1.5 s, 3 s rest; `c` a slow
   pan at 300 css px/s for 8 s; `r:island`, `r:mix` or `r:M` (metres a css pixel; as many as asked) no finger, that view settled and 4 s of rest; `e` the owner's hands: from the whole island a pinch in to 0.02 m a css pixel in 5 strokes over 10 s, 3 s rest, a pan, a pinch out to the island and back in (29 s). The fingers are PointerEvents on `#cv` (the path of `map-pointer.ts`), driven in the page
@@ -512,3 +522,7 @@ node look/history-save.mjs NEW_DIR SAVE fire 14.82575 23.3535 600 1100000000 1 1
 ```
 
 Use an existing snapshot at the start of the series. Arguments after the action are east and south from the map corner in squares, radius in metres, dose, then increasing whole months since the edit. The dose is heat in J/m² for `fire`, central rain depth in metres for `flood`, wave height in metres for `surge`, and crater depth in metres for `impact`. The impact is a single land strike. It does not launch the page's secondary ring waves. A surge runs the worker's whole flood course. The new directory holds the post-settle snapshot at month zero, the requested later snapshots and a manifest of hashes, worker answers and times. Compare them with the source and with an unedited run advanced to the same dates. Use the CLI example `landscape history SAVE` to locate recorded damage and deposits.
+
+### Growing the Explore stops in the browser core
+
+From `web/`, after building `dist/ew.wasm`, use `node look/route-worlds.mjs NEW_DIR` for all the Explore worlds or append one or more names in lower-case with hyphens, e.g. `alpine-lake`. This runs the page's WebAssembly in Node, using the form's shape and weather codes and the route's exact date. It writes playable saves and a manifest with the core hash, settings and file hashes. Use the saves for matched pictures and the `landscape` diagnostics. A world grown separately on another target can follow a different course. This command measures neither page startup nor rendering.
