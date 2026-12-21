@@ -180,6 +180,12 @@ After an interruption, reopen the same tab and choose **Save report** to downloa
 **Dismiss** to clear it. Stop and ordinary page exits end the recording cleanly. An interrupted recording alone
 cannot identify a process crash. The short report omits screenshots, snapshots, addresses and player input.
 
+The separate `coast.html` page uses the seed 1 Highlands terrain and holds the simulation after growth.
+For an exact saved state use World to open the original `worlds/start.bin.gz` or pass a same-origin `?world=URL`.
+Select a site and tap Run to begin a Debug recording. A 17-second camera path stops at 1, 0.1 and 0.0125 metres
+per CSS pixel. It holds each scale for three seconds. Long frames can extend the run. Cancel returns to fit.
+Use Debug Stop for the zip. Reloading never starts the path. The site names describe candidate terrain.
+
 The page's Debug button (top right on a phone, beside World) records a log of a session (`web/src/debug.ts`). It
 becomes a red Stop button with the time recorded, and a Flag button comes beside it. Flag keeps the moment: a note
 from the owner, a picture of the map and a snapshot of the world. Stop

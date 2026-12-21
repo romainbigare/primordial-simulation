@@ -9,8 +9,9 @@ import { landscapeCredits } from './landscape-credits.mjs';
 // all in one scope (the picture tool's hooks read the modules' names, so the names are kept: whitespace and syntax are
 // minified, identifiers are not, and nothing is dropped as unused: the tool's hooks read some of it).
 const MINIFY = { minifyWhitespace: true, minifySyntax: true, treeShaking: false, legalComments: 'none', target: 'es2022' };
-const bundled = await build({ entryPoints: ['dist/.js/main.js'], bundle: true, format: 'esm', write: false, metafile: true, ...MINIFY });
-const modules = Object.keys(bundled.metafile.inputs).filter(f => f.endsWith('.js')).map(f => f.replace(/^dist\/\.js\//, '').replace(/\.js$/, ''));
+const bundlePage = name => build({ entryPoints: [`dist/.js/${name}.js`], bundle: true, format: 'esm', write: false, metafile: true, ...MINIFY });
+const [bundled, coastal] = await Promise.all(['main', 'coast'].map(bundlePage));
+const modules = Object.keys(coastal.metafile.inputs).filter(f => f.endsWith('.js')).map(f => f.replace(/^dist\/\.js\//, '').replace(/\.js$/, ''));
 // Workers run from Blobs, each with its own imports and scope.
 const script = async name => (await build({ entryPoints: [`dist/.js/${name}.js`], bundle: true, format: 'iife', write: false, ...MINIFY })).outputFiles[0].text;
 const [worker, tiles, detail, paths] = await Promise.all(['worker', 'tiles-worker', 'detail-worker', 'path-worker'].map(script));
@@ -62,14 +63,17 @@ for (const n of modules) {
     declared.set(name, n);
   }
 }
-const js = [`const PAGE_BUILD = ${JSON.stringify(`${version} ${commit}`)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, `const BOOT = ${JSON.stringify(boot)};`, `const CLODS = ${JSON.stringify(clods)};`, bundled.outputFiles[0].text].join('\n');
+const js = bundle => [`const PAGE_BUILD = ${JSON.stringify(`${version} ${commit}`)};`, `const SHADERS = ${readFileSync('dist/.shaders.json', 'utf8')};`, `const STRIPS = ${JSON.stringify(strips)};`, `const ANIMALS = ${JSON.stringify(animals)};`, `const BOOT = ${JSON.stringify(boot)};`, `const CLODS = ${JSON.stringify(clods)};`, bundle.outputFiles[0].text].join('\n');
 // The page with `before` ahead of the modules' script (which reads what comes before it as it runs).
-const page = before => readFileSync('index.html', 'utf8')
+const page = (before, bundle = bundled) => readFileSync('index.html', 'utf8')
   .replace('<!--VERSION-->', version)
-  .replace('<!--CSS-->', () => `<style>\n${readFileSync('style.css', 'utf8')}</style>`)
-  .replace('<!--JS-->', () => `${before}<script type="text/plain" id="worker-src">\n${worker}<\/script>\n<script type="text/plain" id="tiles-src">\n${tiles}<\/script>\n<script type="text/plain" id="detail-src">\n${detail}<\/script>\n<script type="text/plain" id="path-src">\n${paths}<\/script>\n<script>\n(() => {\n${js}\n})();\n</script>`);
+  .replace('<!--CSS-->', () => `<style>\n${readFileSync('style.css', 'utf8') + (bundle === coastal ? readFileSync('coast.css', 'utf8') : '')}</style>`)
+  .replace('<!--JS-->', () => `${before}<script type="text/plain" id="worker-src">\n${worker}<\/script>\n<script type="text/plain" id="tiles-src">\n${tiles}<\/script>\n<script type="text/plain" id="detail-src">\n${detail}<\/script>\n<script type="text/plain" id="path-src">\n${paths}<\/script>\n<script>\n(() => {\n${js(bundle)}\n})();\n</script>`);
 const html = page('');
 writeFileSync('dist/index.html', html);
+// Recreate the reference terrain before the world form reads the address. Preserve a supplied saved world.
+const coastDefaults = 'seed=1&size=32&variety=8&band=20,65&shape=highlands&weather=strong&coldRoster=0';
+writeFileSync('dist/coast.html', page(`<script>{const u=new URL(location.href);for(const [k,v] of new URLSearchParams('${coastDefaults}'))if(!u.searchParams.has(k))u.searchParams.set(k,v);history.replaceState(null,'',u)}</script>`, coastal));
 // `node build.mjs world.ewf.gz` also writes dist/standalone.html with the world embedded.
 const embed = process.argv[2];
 if (embed) writeFileSync('dist/standalone.html',

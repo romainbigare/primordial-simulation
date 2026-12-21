@@ -72,6 +72,7 @@ const STOP_WAIT_MS = 6000;
 const NAME_CHARS = 60;
 
 export class DebugLog {
+  private route: object | null = null;
   private journal = new DebugJournal(PAGE_BUILD);
   private rec: Recording | null = null;
   private watch: DebugWatch;
@@ -99,7 +100,7 @@ export class DebugLog {
     if (!this.rec) return;
     const w = this.page.world(), v = this.page.view();
     this.journal.record(kind, {
-      hidden: document.hidden, year: this.page.year(), seed: w?.meta.seed, ...this.viewInfo(v), ...(render ?? this.page.renderState()),
+      route: this.route, hidden: document.hidden, year: this.page.year(), seed: w?.meta.seed, ...this.viewInfo(v), ...(render ?? this.page.renderState()),
     });
   }
 
@@ -166,6 +167,16 @@ export class DebugLog {
     return { from: w.from, meta, asked: a, page_query: url, year: this.page.year() };
   }
 
+  get recording(): boolean { return this.rec !== null; }
+
+  /** Record a reproduction path in the same stream as hand-driven views. */
+  beginRoute(route: Record<string, string>): void {
+    this.route = route;
+    if (!this.rec) this.start();
+    this.event('coast-start', route);
+    this.checkpoint('coast-start');
+  }
+
   private start(): void {
     // (The session's numbers first: asking the GPU's name may wait for the card.)
     const g = this.page.gpu(), nav = navigator as Navigator & { deviceMemory?: number }, now = new Date();
@@ -193,6 +204,7 @@ export class DebugLog {
     this.event('state', this.state());
     this.event('end', { ended: new Date().toISOString() });
     this.checkpoint('stop');
+    this.route = null;
     this.rec = null;
     this.watch.stop(); traceTo(null); clearInterval(this.ticker); clearTimeout(this.viewTimer);
     this.noteBox.hidden = true;

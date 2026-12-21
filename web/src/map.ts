@@ -25,7 +25,7 @@ import { MapState } from './map-state';
 import { draw } from './map-frame';
 import { airDefer, airFps, airLive, betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
-import { fit, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
+import { fit, framePlace, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
 import { bindPointer } from './map-pointer';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
@@ -178,6 +178,13 @@ export class MapView {
   /** The controls over the map now cover its edges `covered` (css px: top, right, bottom, left); a fitted map fits
    * anew. */
   setCovered(covered: [number, number, number, number]): void { setCovered(this.st, covered); }
+
+  /** Centre the camera immediately at a recorded scale, in metres per CSS pixel. */
+  centreOn(x: number, y: number, mpp: number): void {
+    const st = this.st;
+    schedule.cancel(st.flight);
+    framePlace(st, x, y, limit(st, st.cellM / mpp), st.cv.clientWidth / 2, st.cv.clientHeight / 2);
+  }
 
   /** Fly the camera to place (x, y), squares, at `s` css px a square (as `limit` allows), the place coming to rest at
    * css px (px, py) of the map's canvas; the flight eases over `LOOK_MS`, its scale on a log scale. */

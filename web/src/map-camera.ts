@@ -52,6 +52,12 @@ export function setCovered(st: MapState, covered: [number, number, number, numbe
   if (st.fitted && st.w) fit(st); else st.redraw();
 }
 
+/** Place one sample of a camera path on the canvas, in CSS pixels. */
+export function framePlace(st: MapState, x: number, y: number, s: number, px: number, py: number): void {
+  st.cam = { s, ox: px - x * s, oy: py - y * s };
+  st.fitted = false; viewMoved(st); st.invalidate();
+}
+
 /** Fly the camera to place (x, y), squares, at `s` css px a square (as `limit` allows), the place coming to rest at
  * css px (px, py) of the map's canvas; the flight eases over `LOOK_MS`, its scale on a log scale. */
 export function lookAt(st: MapState, x: number, y: number, s: number, px: number, py: number): void {
@@ -61,8 +67,7 @@ export function lookAt(st: MapState, x: number, y: number, s: number, px: number
   const step = () => {
     const t = Math.min(1, (performance.now() - t0) / LOOK_MS), e = t * t * (3 - 2 * t);
     const k = from.s * (to / from.s) ** e, cx = fx + (x - fx) * e, cy = fy + (y - fy) * e;
-    st.cam = { s: k, ox: px - cx * k, oy: py - cy * k };
-    st.fitted = false; viewMoved(st); st.invalidate();
+    framePlace(st, cx, cy, k, px, py);
     if (t < 1) st.flight = schedule.next(step);
   };
   st.flight = schedule.next(step);
