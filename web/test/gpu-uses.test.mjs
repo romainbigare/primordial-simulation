@@ -116,3 +116,16 @@ test('water plate textures are allocated only when used', () => {
   arrays.drop(gpu);
   assert.equal(dropped.length, made.length);
 });
+
+test('a cover slice clears the colour and optional tree attachments together inside its clip', () => {
+  const live = new LivePass(), picture = tex(), clip = [0, 11, 258, 18];
+  for (const trees of [tex(), null]) {
+    const calls = [];
+    const gpu = { pass: (...args) => {
+      calls.push(args);
+      return { draw: () => calls.push('draw'), end: () => calls.push('end') };
+    }};
+    live.coverInto(gpu, { picture, trees }, p => p.draw(), clip);
+    assert.deepEqual(calls, [[[picture, trees], [0, 0, 0, 0], clip], 'draw', 'end']);
+  }
+});

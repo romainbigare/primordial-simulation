@@ -1,5 +1,5 @@
 // Drawing the map into a layer of the plates' arrays: the background, and the live map or the map's squares (plate-draw.ts adds the plant cover).
-import { Gpu, Pass, Target, Uniforms, notMade } from './gpu';
+import { Draw, Gpu, Pass, Target, Uniforms, notMade } from './gpu';
 import { BOOK, timed } from './cost';
 import type { Moment } from './between';
 import { frameOf, openSea } from './field-window';
@@ -23,8 +23,8 @@ export interface Reading { cam: Camera; page: Page | null; reads: Reads | null; 
 
 /** Draw into `target` (of `size` px, `k` px a css px, on a screen of `d` px a css px) the background, and the live
  * map or the map's squares (a copy at each of `xs`, css px, as `reading` says the camera lies); the live map only once its program is made, its detail chosen by the metres a pixel of `d` takes (draw.wgsl `least_e`). The live map
- * writes its moving water to the data targets, in a pass of its own with the target. Returns the pass that goes on drawing into the target. */
-export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k: number, d: number, size: number[], reading: Reading): Pass {
+ * writes its moving water to the data targets, in a pass of its own with the target. */
+export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k: number, d: number, size: number[], reading: Reading): void {
   const { w, h, look } = st, { s, oy } = reading.cam, { moment } = reading;
   // Copies meet on whole pixels, so no thin line shows between them.
   const edge = (c: number) => Math.round((xs[0] + c * w * s) * k);
@@ -36,11 +36,16 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
   const frames = xs.map((_, c) => frameOf(edge(c), oy * k, mpp, seen));
   const lands = frames.map(f => (st.land && reading.page ? st.land.binds(gpu, look, f, reading.page, moment, reading.land) : undefined));
   const live = lands[0] && under;
+  const squares = !live && reading.fields ? st.squaresOf(reading.fields)! : null;
+  const earthBinds = squares ? xs.map(() => squares.binds(gpu, look)) : [];
   const { into, clear, clip: part, data } = target;
   gpu.pass(data, [0, 0, 0, 0], part).end();
-  let p = gpu.pass(into, clear, part);
+  const p = gpu.pass(into, clear, part);
   drawBackdrop(st, reading.cam, p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? made : reading.fields !== null);
+  if (squares) xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: earthBinds[c] }, false));
+  p.end();
   if (live) {
+    const draws: { name: string; draw: Draw }[] = [];
     if (made) xs.forEach((_, c) => {
       const x0 = Math.max(edge(c), 0), x1 = Math.min(edge(c + 1), size[0]), y0 = Math.max(oy * k, 0), y1 = Math.min((oy + h * s) * k, size[1]);
       if (x1 <= x0 || y1 <= y0) return;
@@ -48,14 +53,14 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
       const rect = [x0, y0, x1 - x0, y1 - y0], fire = timed(BOOK.landParts.fire, () => ({ ...st.fire?.groundBinds(gpu, look, moment), ...st.trails?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share), ...st.blows?.binds(look.mode !== 'layer' ? frames[c] : null, [x1 - x0, y1 - y0], moment.share) }));
       const binds = { ...lands[c]!, ...under, ...fire };
       const needs = st.land!.partsOf(reading.reads, mpp);
-      p.end();
-      const q = gpu.pass([into, ...data], undefined, part);
-      q.draw(groundProgram(gpu, needs), { rect, least: seen, binds }, false);
-      q.end();
-      p = gpu.pass(into, undefined, part);
+      draws.push({ name: groundProgram(gpu, needs), draw: { rect, least: seen, binds } });
     });
-  } else if (reading.fields) { const squares = st.squaresOf(reading.fields)!; xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: squares.binds(gpu, look) }, false)); }
-  return p;
+    if (draws.length) {
+      const q = gpu.pass([into, ...data], undefined, part);
+      for (const { name, draw } of draws) q.draw(name, draw, false);
+      q.end();
+    }
+  }
 }
 
 /** Draw into pass `p` (as `drawMap`) the background; where the map is drawn over it

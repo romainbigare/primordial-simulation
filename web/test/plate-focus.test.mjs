@@ -21,6 +21,58 @@ function run(focus, slotOf, frames, from = 0, screen = sc) {
 const rest = (focus, slotOf, from = 0, screen = sc) => run(focus, slotOf, 400, from, screen).pop();
 const cellsAt = f => new Map(f.cells.map(c => [`${c.at.x},${c.at.y}`, c]));
 
+/** Resolve a depth directly from the store, including the source fallback. */
+function directHeld(at, depth, cap, slotOf) {
+  if (!cap.at) return cap;
+  for (let d = Math.min(Math.max(depth, d0), cap.at.depth); d >= d0; d--) {
+    const p = P.ancestorAt(at, d), slot = slotOf(p);
+    if (slot !== null) return { slot, soft: at.depth - d, at: p };
+  }
+  return cap;
+}
+
+test('ancestor paths match direct searches across gaps, duplicate slots and source fallback', () => {
+  const at = { depth: d0 + 7, x: 93, y: 57 };
+  for (let mask = 0; mask < 256; mask++) for (const duplicate of [false, true]) {
+    const slotOf = p => mask & (1 << (p.depth - d0)) ? (duplicate ? p.depth % 3 : p.depth) : null;
+    const cap = P.sourceOf(g, at, slotOf);
+    for (let high = d0 - 1; high <= at.depth + 1; high++) {
+      const expected = [];
+      for (let depth = high; depth >= d0; depth--) {
+        const source = directHeld(at, depth, cap, slotOf);
+        if (source.at && !expected.some(s => s.slot === source.slot)) expected.push(source);
+      }
+      assert.deepEqual(P.readsOf(g, { at, high }, slotOf), expected, `reads mask ${mask}, high ${high}`);
+      const chain = Array.from({ length: P.PLATE_CHAIN }, (_, i) => {
+        const source = directHeld(at, high - i, cap, slotOf);
+        return source.at ? { slot: source.slot, k: at.depth - source.at.depth, at: source.at } : { slot: -1, k: 0, at: null };
+      });
+      assert.deepEqual(P.chainOf(g, { at, top: high }, slotOf), chain, `chain mask ${mask}, top ${high}`);
+    }
+  }
+});
+
+test('each ancestor is looked up only once per reads or chain traversal', () => {
+  const at = { depth: d0 + 9, x: 93, y: 57 }, expected = at.depth - d0 + 1;
+  for (const mask of [0, 0b1111110000, 0b1101111111, 0b1111111111]) {
+    const calls = new Map(), slotOf = p => {
+      calls.set(p.depth, (calls.get(p.depth) ?? 0) + 1);
+      return mask & (1 << (p.depth - d0)) ? p.depth : null;
+    };
+    P.readsOf(g, { at, high: at.depth }, slotOf);
+    assert.equal([...calls.values()].reduce((a, b) => a + b, 0), expected);
+    assert.ok([...calls.values()].every(count => count === 1));
+    calls.clear();
+    P.chainOf(g, { at, top: at.depth }, slotOf);
+    assert.equal([...calls.values()].reduce((a, b) => a + b, 0), expected);
+    assert.ok([...calls.values()].every(count => count === 1));
+  }
+  let previous = 0;
+  const allHeld = p => { previous++; return p.depth; }, cap = P.sourceOf(g, at, allHeld);
+  for (let depth = at.depth; depth >= d0; depth--) directHeld(at, depth, cap, allHeld);
+  assert.equal(previous, 2 * expected, 'direct reads search each held ancestor twice');
+});
+
 test('independent focus fields never share a GPU upload stamp', () => {
   const first = run(new P.Focus(), sharp, 1)[0], second = run(new P.Focus(), half, 1)[0];
   assert.notEqual(first.lattice.stamp, second.lattice.stamp);

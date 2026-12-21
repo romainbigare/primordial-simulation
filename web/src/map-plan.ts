@@ -82,16 +82,18 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   const room = store.size - basePlates(g).length;
   const queue: Plan['queue'] = [], into = shown ?? pending, held = new Set<number>();
   const current = pending ?? into, dependencies = new Map<number, PlateAt[]>();
-  // The same dependency list drives readiness, dispatch, pinning and the first-use measurement.
+  // The version fixes the cover generation. A new grid clears the plan, and a new
+  // density can change cover thresholds. Reuse only the last plan's matching places.
+  const previous = st.plan && st.plan.version === current?.id && st.plan.sc.dpr === sc.dpr ? st.plan.dependencies : null;
   function ready(p: PlateAt): boolean {
     if (!tiles || !current) return true;
     const key = placeKey(p);
-    let ground = dependencies.get(key);
+    let ground = dependencies.get(key) ?? previous?.get(key);
     if (!ground) {
       const reads = plateReads(st, g, p, current.cover).ground;
       ground = [...new Map(reads.map(t => [placeKey(t), t])).values()];
-      dependencies.set(key, ground);
     }
+    dependencies.set(key, ground);
     return ground.every(t => tiles.has(t));
   }
   if (into) {

@@ -46,24 +46,31 @@ export function levelAt(f: Field, c: FieldCell, tx: number, ty: number): number 
   return Math.min(level, c.zoom);
 }
 
-/** The nearest plate `slotOf` holds at depth `depth` or above it, over the cell at `at`, whose source is `cap`: never deeper than the source (the cell's plates below it are not read yet). */
-function heldAtOrAbove(g: Grid, at: PlateAt, depth: number, cap: Source, slotOf: (p: PlateAt) => number | null): Source {
+/** The source and the slots on its path, read once from the store. */
+function residentPath(g: Grid, at: PlateAt, slotOf: (p: PlateAt) => number | null): { cap: Source; slots: (number | null)[] } {
+  const slots: (number | null)[] = [];
+  const cap = sourceOf(g, at, p => (slots[p.depth] = slotOf(p)));
+  return { cap, slots };
+}
+
+/** The nearest plate held at depth `depth` or above it, never deeper than the source. */
+function heldAtOrAbove(g: Grid, at: PlateAt, depth: number, cap: Source, slots: (number | null)[]): Source {
   if (cap.at === null) return cap;
   for (let d = Math.min(Math.max(depth, g.meta.depths[0]), cap.at.depth); d >= g.meta.depths[0]; d--) {
-    const p = ancestorAt(at, d), slot = slotOf(p);
-    if (slot !== null) return { slot, soft: at.depth - d, at: p };
+    const slot = slots[d];
+    if (slot !== null) return { slot, soft: at.depth - d, at: ancestorAt(at, d) };
   }
   return cap;
 }
 
 /** The chain of a cell: its plates at depths `top` down by `PLATE_CHAIN`, each the nearest `slotOf` holds. */
 export function chainOf(g: Grid, c: FieldCell, slotOf: (p: PlateAt) => number | null): Link[] {
-  const out: Link[] = [], cap = sourceOf(g, c.at, slotOf);
+  const out: Link[] = [], { cap, slots } = residentPath(g, c.at, slotOf);
   let held: Link = NO_LINK;
   for (let i = 0; i < PLATE_CHAIN; i++) {
     const depth = c.top - i;
     if (held.at === null || held.at.depth > depth) {
-      const s = heldAtOrAbove(g, c.at, depth, cap, slotOf);
+      const s = heldAtOrAbove(g, c.at, depth, cap, slots);
       held = s.at ? { slot: s.slot, k: c.at.depth - s.at.depth, at: s.at } : NO_LINK;
     }
     out.push(held);
@@ -76,10 +83,12 @@ export function drawCells(g: Grid, f: Field, slotOf: (p: PlateAt) => number | nu
 
 /** The plates the cell's pixels can read, now or when it has come to focus: at each whole depth from `high` down to the first depth, the one `slotOf` holds (each once). */
 export function readsOf(g: Grid, c: { at: PlateAt; high: number }, slotOf: (p: PlateAt) => number | null): Source[] {
-  const out: Source[] = [], cap = sourceOf(g, c.at, slotOf);
+  const out: Source[] = [], seen = new Set<number>(), { cap, slots } = residentPath(g, c.at, slotOf);
+  let held: Source | null = null;
   for (let depth = c.high; depth >= g.meta.depths[0]; depth--) {
-    const s = heldAtOrAbove(g, c.at, depth, cap, slotOf);
-    if (s.at && !out.some(o => o.slot === s.slot)) out.push(s);
+    if (!held || (held.at && held.at.depth > depth)) held = heldAtOrAbove(g, c.at, depth, cap, slots);
+    if (held.at && !seen.has(held.slot)) { seen.add(held.slot); out.push(held); }
+    if (!held.at || held.at.depth > depth) break;
   }
   return out;
 }

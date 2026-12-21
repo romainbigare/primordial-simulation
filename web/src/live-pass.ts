@@ -92,10 +92,9 @@ export class LivePass {
   /** The ms until the layers' next change asks for a frame (0: past; none: Infinity). */
   dueIn(nowMs: number): number { return Math.max(this.nextAt - nowMs, 0); }
 
-  /** Draw the plant cover and its trees' depth inside `clip`, clearing the depth first. */
+  /** Draw the plant cover and its trees' depth inside `clip`, clearing both attachments at the start of the pass. */
   coverInto(gpu: Gpu, to: CoverTargets, draw: (p: Pass) => void, clip?: number[]): void {
-    if (to.trees) gpu.pass(to.trees, [0, 0, 0, 0], clip).end();
-    const p = gpu.pass([to.picture, to.trees], undefined, clip);
+    const p = gpu.pass([to.picture, to.trees], [0, 0, 0, 0], clip);
     draw(p);
     p.end();
   }

@@ -1,6 +1,6 @@
 // Putting the slow layer's plates on the screen (docs: strategy "2.5 Composing a frame"). The screen is a list of cells: each a place at the depth shown
 // with the chain of plates its pixels read (plate-focus.ts `drawCells`), and the focus field's lattice, which gives each pixel its level. One instanced
-// draw (shaders/plates.wgsl) draws all of them from the plates' array texture under the season shown (season.ts), the cells' numbers laid in one reused data texture (the pattern of lines.ts),
+// draw (shaders/plates.wgsl) draws all of them from the plates' array texture under the season shown (season.ts), the cells' numbers laid in reused data textures (the pattern of lines.ts),
 // the lattice in one small float texture: no texture is made, and no array, in a frame that has no more cells than the last. A second small draw
 // (shaders/plate_trees.wgsl) writes the trees' depth of the same cells, the bytes of the nearest texel and never a blend, into one screen-sized texture
 // the live layer reads as it reads a picture's.
@@ -41,6 +41,7 @@ export class PlateCompose {
   private readonly clock = new Float32Array(4);
   private readonly surfaceInfo = new Float32Array(4);
   private colourCells: Cells | null = null;
+  private incomingCells: Cells | null = null;
   private depthCells: Cells | null = null;
   /** The trees' depth of the last `trees`: the screen's size in pixels. */
   private depth: Texture | null = null;
@@ -57,7 +58,11 @@ export class PlateCompose {
    * array, and `snow`, the plates' snow array, hold it under the season shown (`season`: its bindings for the plates' version, season.ts `binds`), mixed with its coarse source.
    * With `alpha` under 1 the cells are drawn over what `into` holds, covering it by `alpha` (a world change's fade), and it is not cleared. */
   screen(gpu: Gpu, colour: Texture, current: Current | null, snow: Texture, canopy: Texture, view: Composition, sc: Screen, alpha: number, into: Texture | null, season: Draw['binds'], surface: Surface | null = null): void {
-    const { cells } = view, held = this.fill(gpu, (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length)), cells, sc, current);
+    const { cells } = view;
+    const room = alpha < 1
+      ? (this.incomingCells = this.room(gpu, this.incomingCells, 'incoming plate cells', cells.length))
+      : (this.colourCells = this.room(gpu, this.colourCells, 'plate cells', cells.length));
+    const held = this.fill(gpu, room, cells, sc, current);
     const d = this.drawn;
     d.instances = cells.length; d.alpha = alpha;
     d.binds[BIND.plateCells] = held.texture; d.binds[BIND.plateColour] = colour; d.binds[BIND.plateSnow] = snow; d.binds[BIND.plateCanopy] = canopy; d.binds[BIND.plateColourSampler] = 'smooth'; d.binds[BIND.snowRamp] = this.bake(gpu, 'snow_ramp', SNOW_RAMP + 1, 1, {});
@@ -120,12 +125,12 @@ export class PlateCompose {
 
   /** The textures it holds are let go. */
   drop(gpu: Gpu): void {
-    for (const c of [this.colourCells, this.depthCells]) if (c) gpu.drop(c.texture);
+    for (const c of [this.colourCells, this.incomingCells, this.depthCells]) if (c) gpu.drop(c.texture);
     if (this.depth) gpu.drop(this.depth);
     if (this.lattice) gpu.drop(this.lattice.texture);
     for (const b of this.baked.values()) gpu.drop(b.texture);
     this.baked.clear();
-    this.colourCells = this.depthCells = this.depth = this.lattice = null;
+    this.colourCells = this.incomingCells = this.depthCells = this.depth = this.lattice = null;
   }
 
   /** A data texture of `held`'s kind with room for `n` cells: the same one while it holds them, else one of twice the rows asked or held. */
