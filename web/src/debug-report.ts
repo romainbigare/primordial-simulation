@@ -57,6 +57,9 @@ Kinds:
   displayed_soft_share (sampled displayed plate contributions in the same bins; soft_share counts resident plates), and settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name); jobs (sent a second by kind: plate, ground, detail, readback,
   animals), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
   card gives), slice_px (plate pixels the next job is sized to), plate_mpx_s (megapixels of plates drawn a second),
+  job_send (jobs and page-thread ms per second and mean ms per job by kind), plate_parts (calls and page-thread ms per second,
+  mean and peak ms per call by part), work_units_per_s (plate pixels including mark work, decided cells, ground, detail and
+  animal bytes, and month squares). These use the last complete cost interval, which can differ from the perf sample interval;
   ms_per_mp (ms a megapixel of plates, as the budget thinks it); queue (plates wanted, by reason: rank, asset),
   waiting_for_ground (plates that wait for the ground's tiles); version_blockers (pending plates, ready plates and oldest missing tile); store (held, evicted a second, lit: plates of
   moving water lit); memory_mb (by array); versions (of the world being drawn), fades (running), commit_ms (from a
@@ -65,7 +68,7 @@ Kinds:
   settled), settled_after_ms (from the last move), frames (animation frames), composed, worst_gap_ms (the longest gap
   between two composed frames), input_to_compose_ms (mean and most time from the oldest pending view move to the next composed frame), uncovered_px (the most; must be 0), worst_soft_levels (the most levels softer than asked
   that any sampled part of the screen showed), mean_share_2_or_more_soft (the mean share of the screen two or more levels
-  soft), ms_until_under_2_soft (from the last move to the last moment a part was 2 or more levels soft), compose_ms,
+  soft), soft_readings and soft_readings_after_move (counts of sampled plate readings); ms_until_under_2_soft (from the last move to the last sampled moment a part was 2 or more levels soft, or 0 if none was sampled). This is not a sustained recovery time. Softness and uncovered values are null without readings, and ms_until_under_2_soft is null without a reading after the last move. compose_ms,
   compose_most_ms, draw_calls_per_composed, jobs (sent in the gesture, by kind), job_frames_to_land, plate_mpx,
   evicted, fences_per_frame.
 - flag: the player flagged this moment: n, at (clock time), note (their words; null: none given), the

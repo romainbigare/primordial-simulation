@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const make = (source, events) => new Function('source', 'events', `
-  const performance = { now: () => 0 };
-  ${plain('cost')}\n${plain('debug-plates')}\nreturn { watch: new PlateWatch(source, (k, d) => events.push({ k, ...d })), BOOK, spend };`)(source, events);
+const make = (source, events, clock = { now: 0 }) => new Function('source', 'events', 'clock', `
+  const performance = { now: () => clock.now };
+  ${plain('cost')}\n${plain('debug-plates')}\nreturn { watch: new PlateWatch(source, (k, d) => events.push({ k, ...d })), BOOK, spend, measured };`)(source, events, clock);
 
 const GAUGES = { presentedDpr: 2, uncoveredPx: 0, softPx: [90, 10, 0, 0], displayedSoftPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], slicePx: 1e5, queue: { cover: 0, reach: 4, asset: 0 }, waitingForGround: 1, held: 40, lit: 2, cut: 0, stolen: { trees: 0, water: 0, inUse: { trees: 0, water: 0 } }, msPerMp: 21.34, versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
 
@@ -59,6 +59,31 @@ test('an uncovered pixel read while the map composes is the most of the second',
   p.run(1, 30, i => { if (i === 8) p.state.gauges = { ...GAUGES, uncoveredPx: 7 }; if (i === 20) p.state.gauges = { ...GAUGES, uncoveredPx: 0 }; });
   assert.equal(p.watch.perf(1000).uncovered_px, 7);
   assert.equal(p.watch.perf(2000).uncovered_px, 0);
+});
+
+test('perf exposes the last cost window by job, plate part and work unit', () => {
+  const clock = { now: 0 }, events = [], p = make({ composed: () => 0, plates: () => GAUGES }, events, clock);
+  p.watch.start(0);
+  p.spend(p.BOOK.jobs.plate, 2); p.spend(p.BOOK.sendMs.plate, 12);
+  p.measured(p.BOOK.plateParts.ground, 2); p.measured(p.BOOK.plateParts.ground, 4);
+  p.spend(p.BOOK.units.decide, 25); clock.now = 1000;
+  const perf = p.watch.perf(1000);
+  assert.deepEqual(perf.job_send.plate, { jobs_per_s: 2, ms_per_s: 12, mean_ms: 6 });
+  assert.deepEqual(perf.job_send.ground, { jobs_per_s: 0, ms_per_s: 0, mean_ms: null });
+  assert.deepEqual(perf.plate_parts.ground, { calls_per_s: 2, ms_per_s: 6, mean_ms: 3, peak_ms: 4 });
+  assert.equal(perf.work_units_per_s.decide, 25);
+});
+
+test('a gesture reports missing plate readings after its last move', () => {
+  const p = play(0, 1, {});
+  p.watch.moved(0); p.run(1, 10);
+  p.watch.moved(200); p.state.gauges = null;
+  p.watch.frame(700);
+  const [g] = p.events;
+  assert.equal(g.end_reason, 'no-map');
+  assert.ok(g.soft_readings > 0);
+  assert.equal(g.soft_readings_after_move, 0);
+  assert.equal(g.ms_until_under_2_soft, null);
 });
 
 test('a long gesture times out only after movement stops and says why', () => {

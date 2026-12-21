@@ -180,6 +180,28 @@ test('a pending version takes priority only for groups that can fit, with shared
   assert.deepEqual(demand.dispatch([d, a, b], () => false), [a, b, d]);
 });
 
+test('pending root dependencies precede live tiles and all mirror dependencies are urgent', () => {
+  const live = P.cellsInView(g, sc, lv.fine).flatMap(at => P.groundUnder(g, at, 0));
+  const root = { depth: d0, x: 0, y: 0 }, other = { depth: lv.fine, x: 1000, y: 1000 };
+  const [a, b, c] = [0, 1, 2].map(x => ({ depth: 99, x, y: 0 }));
+  const demand = P.groundWanted(g, sc, [other, root].map(at => ({ at })), w => w.at === root ? [a, b] : [b, c], () => 1, () => true);
+  assert.deepEqual(demand.keys.slice(0, 2), [a, b]);
+  assert.deepEqual(demand.urgent, new Set([a, b, c].map(key)));
+  assert.deepEqual(demand.dispatch(demand.keys, () => false).slice(0, 2), [a, b]);
+  assert.ok(live.every(t => demand.keys.some(k => key(k) === key(t))), 'live coverage stays pinned');
+  assert.ok(demand.dispatch([live[0], a], () => false).some(t => key(t) === key(live[0])), 'a split root does not suppress live work');
+  assert.equal(key(demand.dispatch([live[0], a], () => false)[0]), key(live[0]));
+});
+
+test('mirror dispatch finishes the last missing input before starting another group', () => {
+  const plates = P.cellsInView(g, sc, lv.fine).slice(0, 2).map(at => ({ at }));
+  const [a, b, c, d] = [0, 1, 2, 3].map(x => ({ depth: 99, x, y: 0 }));
+  const demand = P.groundWanted(g, sc, plates, w => w === plates[0] ? [a, b] : [c, d], () => 1, () => true);
+  const work = demand.dispatch([a, b, c, d], t => key(t) === key(c));
+  assert.equal(key(work[0]), key(d));
+  assert.deepEqual(demand.urgent, new Set([a, b, c, d].map(key)));
+});
+
 test('speculative admission never blocks visible or mirror ground', () => {
   const visible = P.cellsInView(g, sc, lv.fine)[0];
   const remote = { depth: lv.fine, x: 1000, y: 1000 };

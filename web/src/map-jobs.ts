@@ -69,8 +69,8 @@ export function monthStep(st: MapState): void {
   st.invalidate();
 }
 
-/** Read the player's question first, then ready visible plates or their ground, then the work outside the view. */
-const PRIORITY = { read: 0, visiblePlate: 1, visibleGround: 2, plate: 3, ground: 4, detail: 5, animals: 6 };
+/** Read the player's question first, then version blockers, ready visible plates or their ground, then the work outside the view. */
+const PRIORITY = { read: 0, blocker: 1, visiblePlate: 2, visibleGround: 3, plate: 4, ground: 5, detail: 6, animals: 7 };
 
 export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
   const { plan, grid, land } = st, candidates: Candidate[] = [];
@@ -85,7 +85,7 @@ export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
     st.store.release(st.drawing.slot);
     st.drawing = null;
   }
-  if (ground) candidates.push({ kind: 'ground', priority: ground.visible ? PRIORITY.visibleGround : PRIORITY.ground });
+  if (ground) candidates.push({ kind: 'ground', priority: ground.urgent ? PRIORITY.blocker : ground.visible ? PRIORITY.visibleGround : PRIORITY.ground });
   if (detailWaiting()) candidates.push({ kind: 'detail', priority: PRIORITY.detail });
   if (st.live.toSend()) candidates.push({ kind: 'animals', priority: PRIORITY.animals });
   if (!candidates.length) return null;

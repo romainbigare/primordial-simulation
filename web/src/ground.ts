@@ -50,6 +50,7 @@ export class GroundTiles {
   private views = 0;
   private pinned = new Set<number>();
   private demanded: PlateAt[] = [];
+  private urgent = new Set<number>();
   private free: number[] = Array.from({ length: MOST_TILES }, (_, k) => MOST_TILES - 1 - k);
   /** The pages built (`pageFor`), and how often the tiles kept changed (`layout`). */
   private pages: Pages;
@@ -154,6 +155,7 @@ export class GroundTiles {
 
   /** Pin the same working set for workers and the GPU. Scheduling never changes what fits. */
   want(demand: GroundDemand): void {
+    this.urgent = demand.urgent;
     this.demanded = fitting(this.meta, this.map, demand.keys);
     this.requeue(demand.dispatch);
   }
@@ -323,17 +325,18 @@ export class GroundTiles {
    * the same page, not a new one, while the tiles it names did not change. */
   pageFor(depth: number, under: Squares): Page { return this.pages.for(depth, under, this.arrivals); }
 
-  /** Prefer ground under the screen or blocking a visible plate, then follow the current plan's order. */
-  uploadChoice(visible: (tile: PlateAt) => boolean): { layer?: number; visible: boolean } | null {
+  /** Use the same version blockers as the worker. Within a tier keep demand order. */
+  uploadChoice(visible: (tile: PlateAt) => boolean): { layer?: number; visible: boolean; urgent: boolean } | null {
     if (!this.uploads.any()) return null;
-    let first: number | undefined;
+    let first: number | undefined, onScreen: number | undefined;
     for (const p of this.demanded) {
-      const held = this.kept.get(keyOf(p.depth, p.x, p.y));
-      if (!held || !this.made(p) || !this.uploads.waits(held.layer)) continue;
-      if (visible(p)) return { layer: held.layer, visible: true };
+      const key = keyOf(p.depth, p.x, p.y), held = this.kept.get(key);
+      if (!held || this.stale.has(key) || !this.uploads.waits(held.layer)) continue;
+      if (this.urgent.has(key)) return { layer: held.layer, visible: true, urgent: true };
+      if (onScreen === undefined && visible(p)) onScreen = held.layer;
       first ??= held.layer;
     }
-    return { layer: first, visible: false };
+    return { layer: onScreen ?? first, visible: onScreen !== undefined, urgent: false };
   }
 
   /** Send a tile whole. The bytes sent (0: nothing to send). */

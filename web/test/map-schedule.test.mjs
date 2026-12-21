@@ -263,3 +263,11 @@ test('live Earth keeps a native display grid during gestures independently of pl
   assert.deepEqual(st.dprs, [3, 2]);
   assert.deepEqual([st.gpuCv.width, st.gpuCv.height], [1170, 2025]);
 });
+
+test('a pending version gets its missing terrain before another visible refinement', () => {
+  const m = fixture();
+  m.st.land.tiles.uploadChoice = () => ({ layer: 3, visible: true, urgent: true });
+  m.st.plan.queue.push({ ready: true, at: { x: 5, visible: true }, version: 1 });
+  m.frame(1);
+  assert.deepEqual(m.queue[0].commands, [['ground', 3]]);
+});
