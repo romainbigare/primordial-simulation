@@ -16,6 +16,7 @@ function fakeCore(stages, stageMs) {
     work_step: () => { const until = performance.now() + stageMs; while (performance.now() < until); if (job && ++job.at === stages) { job = null; months++; } return job ? 0 : 1; },
     work_stage: () => out(job ? JSON.stringify({ job: 'month', stage: `s${job.at}`, at: job.at, of: stages }) : '{}'),
     work_answer: () => out(''),
+    river_fork: () => out('null'),
     year: () => Math.floor(months / 12), day: () => months % 12,
     probe: () => out(`{"months":${months}}`),
     open_world: () => out('Not a saved world.'),

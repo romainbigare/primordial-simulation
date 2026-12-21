@@ -52,10 +52,8 @@ test('one clipped MRT pass draws all visible copies with their own bindings', ()
   const f = fixture();
   assert.equal(drawMap(f.st, f.gpu, f.target, [-2, 2, 6], 1, 2, [8, 3], f.reading), undefined);
   assert.equal(f.st.land.drawn, 2);
-  assert.equal(f.passes.length, 3);
+  assert.equal(f.passes.length, 1);
   assert.deepEqual(f.passes.map(p => [p.target, p.clear, p.clip]), [
-    [f.target.data, [0, 0, 0, 0], f.target.clip],
-    ['colour', f.target.clear, f.target.clip],
     [['colour', ...f.target.data], undefined, f.target.clip],
   ]);
   const lands = f.draws.filter(d => d.name === 'land-rivers');
@@ -65,8 +63,23 @@ test('one clipped MRT pass draws all visible copies with their own bindings', ()
   assert.deepEqual(lands.map(d => d.draw.binds.fire), [1, 2, 3]);
   assert.deepEqual(lands.map(d => d.draw.binds.trail.size), [[2, 2], [4, 2], [2, 2]]);
   assert.deepEqual(lands.map(d => d.draw.binds.trail.frame[0]), [-2, 2, 6]);
-  assert.ok(lands.every(d => d.pass === f.passes[2] && !d.blend && d.draw.binds.cover === 'cover'));
+  assert.ok(lands.every(d => d.pass === f.passes[0] && !d.blend && d.draw.binds.cover === 'cover'));
   assert.ok(f.passes.every(p => p.ended));
+});
+
+test('a slice that crosses a map edge still clears every attachment and draws the backdrop', () => {
+  for (const clip of [[0, 1, 8, 2], undefined]) {
+    const f = fixture();
+    f.target.clip = clip;
+    drawMap(f.st, f.gpu, f.target, [-2, 2, 6], 1, 2, [8, 3], f.reading);
+    assert.deepEqual(f.passes.map(p => [p.target, p.clear, p.clip]), [
+      [f.target.data, [0, 0, 0, 0], clip],
+      ['colour', f.target.clear, clip],
+      [['colour', ...f.target.data], undefined, clip],
+    ]);
+    assert.deepEqual(f.draws[0].draw.rect, [0, 2, 8, 1]);
+    assert.equal(f.draws[0].name, 'backdrop');
+  }
 });
 
 test('unready live ground draws the full backdrop without starting an MRT pass', () => {

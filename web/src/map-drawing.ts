@@ -39,11 +39,18 @@ export function drawMap(st: MapState, gpu: Gpu, target: MapInto, xs: number[], k
   const squares = !live && reading.fields ? st.squaresOf(reading.fields)! : null;
   const earthBinds = squares ? xs.map(() => squares.binds(gpu, look)) : [];
   const { into, clear, clip: part, data } = target;
-  gpu.pass(data, [0, 0, 0, 0], part).end();
-  const p = gpu.pass(into, clear, part);
-  drawBackdrop(st, reading.cam, p, xs, k, size, [edge(0), oy * k, edge(xs.length), (oy + h * s) * k], live ? made : reading.fields !== null);
-  if (squares) xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: earthBinds[c] }, false));
-  p.end();
+  const bounds: Rect = [edge(0), oy * k, edge(xs.length), (oy + h * s) * k];
+  // The unblended land shader writes colour, both motion outputs and snow at every pixel.
+  // Only initialise a slice separately if any of it can fall outside that draw.
+  const [x, y, width, height] = part ?? [0, 0, ...size];
+  const covered = live && made && bounds[0] <= x && bounds[1] <= y && bounds[2] >= x + width && bounds[3] >= y + height;
+  if (!covered) {
+    gpu.pass(data, [0, 0, 0, 0], part).end();
+    const p = gpu.pass(into, clear, part);
+    drawBackdrop(st, reading.cam, p, xs, k, size, bounds, live ? made : reading.fields !== null);
+    if (squares) xs.forEach((_, c) => p.draw('earth', { rect: [edge(c), oy * k, edge(c + 1) - edge(c), h * s * k], binds: earthBinds[c] }, false));
+    p.end();
+  }
   if (live) {
     const draws: { name: string; draw: Draw }[] = [];
     if (made) xs.forEach((_, c) => {

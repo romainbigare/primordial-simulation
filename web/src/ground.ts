@@ -41,6 +41,7 @@ export class GroundTiles {
   private uploads: TileUpload;
   /** The tiles asked for and not kept (or kept stale), in order; those being made. */
   private queue: PlateAt[] = [];
+  private queueChanged = false;
   private making = new Set<number>();
   private tileCosts = new Map<number, number>();
   readonly delivery = new GroundDelivery();
@@ -48,6 +49,7 @@ export class GroundTiles {
   private views = 0;
   private pinned = new Set<number>();
   private demanded: PlateAt[] = [];
+  private dispatch: GroundDemand['dispatch'] | null = null;
   private urgent = new Set<number>();
   private free: number[] = Array.from({ length: MOST_TILES }, (_, k) => MOST_TILES - 1 - k);
   /** The pages built (`pageFor`), and how often the tiles kept changed (`layout`). */
@@ -151,14 +153,15 @@ export class GroundTiles {
   want(demand: GroundDemand): void {
     this.urgent = demand.urgent;
     this.demanded = fitting(this.meta, this.map, demand.keys);
-    this.requeue(demand.dispatch);
+    this.dispatch = demand.dispatch;
+    this.requeue();
   }
 
   /** Rebuilds and context restoration reissue the last admitted set until planning runs again. */
-  private requeue(dispatch?: GroundDemand['dispatch']): void {
+  private requeue(): void {
     this.delivery.want(this.demanded, p => this.made(p), key => this.making.has(key) || this.kept.has(key));
     this.pinned = pinKeys(this.meta, this.kept, this.demanded, ++this.views);
-    this.queue = dispatch ? dispatch(this.demanded, q => this.made(q)) : this.demanded.filter(q => !this.made(q));
+    this.queueChanged = true;
     this.next();
   }
 
@@ -212,6 +215,11 @@ export class GroundTiles {
    * time, so an ask is made at the moment its worker is free, from the demand of that moment, and a tile the view left is never
    * made. A tile kept stale comes again on its own layer; another, while a layer is free or can be freed. */
   private next(): void {
+    if (!this.workers.some(w => w.ready && !w.busy)) return;
+    if (this.queueChanged) {
+      this.queue = this.dispatch ? this.dispatch(this.demanded, q => this.made(q)) : this.demanded.filter(q => !this.made(q));
+      this.queueChanged = false;
+    }
     const known = (q: PlateAt) => this.made(q) || this.making.has(keyOf(q.depth, q.x, q.y));
     for (;;) {
       const w = this.workers.find(v => v.ready && !v.busy);
@@ -257,6 +265,7 @@ export class GroundTiles {
   /** Keep the tile that came (made of the ground's version `gen`), on its own layer where it is kept stale, else on a
    * free layer or on the oldest's. A tile made again over ground that changed tells the map which squares to draw anew. */
   private took(depth: number, x: number, y: number, data: Uint16Array, gen: number): void {
+    this.queueChanged = true;
     const key = keyOf(depth, x, y), had = this.kept.get(key);
     this.making.delete(key);
     if (gen === this.builds.gen) this.stale.delete(key);

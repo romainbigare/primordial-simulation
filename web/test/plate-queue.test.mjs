@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { P, fieldOf, pathsOf, screenOf, worldOf } from './plate-kit.mjs';
+import { plain } from './kit.mjs';
 
 const g = worldOf(32), [d0] = g.meta.depths, S = 400;
 const sc = screenOf(10, 10, S), lv = P.levelsAt(g, S * 2);
@@ -215,6 +216,45 @@ test('visible near-complete mirrors finish before unrelated live work, without l
   assert.ok([a, b].every(t => demand.urgent.has(key(t))), 'completion tiles are urgent for uploads');
   const split = demand.dispatch([...live, a], () => false).map(key);
   assert.equal(split[0], key(live[0]), 'a group missing an unadmitted input cannot pass live work');
+});
+
+test('a free worker refreshes mirror completion order after an input arrives', t => {
+  const live = [...new Map(P.cellsInView(g, sc, lv.fine).flatMap(p => P.groundUnder(g, p, 0)).map(t => [key(t), t])).values()];
+  assert.ok(live.length > 2);
+  const [a, b] = [0, 1].map(x => ({ depth: 6, x, y: 0 }));
+  const at = P.cellsInView(g, sc, lv.fine)[0];
+  const demand = P.groundWanted(g, sc, [{ at }], () => [live[0], a, b], () => 1, () => true);
+  const initial = demand.dispatch(demand.keys, () => false);
+  assert.equal(key(initial[0]), key(live[0]));
+  const oldFinish = Math.max(initial.findIndex(t => key(t) === key(a)), initial.findIndex(t => key(t) === key(b))) + 1;
+
+  const source = plain('ground').replace(/^\{ NAV_DEPTH_STEPS, NAV_TILES \} from .*;$/m, '');
+  const GroundTiles = new Function('keyOf', 'spend', 'pinKeys', 'lieOf', `${source}\nreturn GroundTiles;`)(P.keyOf, () => {}, () => new Set(), () => null);
+  const ground = Object.create(GroundTiles.prototype), sent = [];
+  const worker = { ready: true, busy: false, worker: { postMessage: m => sent.push(m) } };
+  Object.assign(ground, {
+    workers: [worker], demanded: demand.keys, dispatch: demand.dispatch, kept: new Map(), stale: new Set(), making: new Set(),
+    free: demand.keys.map((_, i) => i), pinned: new Set(), views: 0, meta: g.meta, builds: { gen: 1, versionAt: () => 1 },
+    delivery: { want() {}, since() {} }, nav: { next: () => null }, reader: { changed() {} }, send() {}, changed() {},
+  });
+  ground.requeue();
+  for (let step = 0; step < oldFinish && sent.length > 0; step++) {
+    const last = sent.at(-1), before = sent.length;
+    worker.busy = false;
+    ground.took(last.depth, last.x, last.y, new Uint16Array(), last.gen);
+    assert.equal(sent.length, before + 1, 'the worker received its next job');
+    if (sent.some(t => key(t) === key(a)) && sent.some(t => key(t) === key(b))) break;
+  }
+  assert.deepEqual(sent.slice(1, 3).map(key), [key(a), key(b)]);
+  assert.ok(sent.length < oldFinish, `completion: ${sent.length} jobs instead of ${oldFinish}`);
+  t.diagnostic(`single worker mirror inputs: ${oldFinish} jobs before, ${sent.length} after`);
+  assert.deepEqual(new Set(demand.dispatch(demand.keys, t => ground.kept.has(key(t))).map(key)), new Set(demand.keys.filter(t => !ground.kept.has(key(t))).map(key)));
+
+  let rankings = 0;
+  Object.assign(ground, { demanded: [], dispatch: () => { rankings++; return []; }, queueChanged: true, oldest: () => null });
+  worker.busy = false;
+  ground.next(); ground.next(); ground.next();
+  assert.equal(rankings, 1, 'idle navigation does not rerank unchanged ground');
 });
 
 test('completion priority favors one missing input and does not pass live work for offscreen mirrors', () => {
