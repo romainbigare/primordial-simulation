@@ -120,13 +120,36 @@ test('late screen callbacks cannot drive a first-poll plate down to the minimum 
 });
 
 /** Send one job and inspect it at the next active frame. */
-function completion(b, clock, work, { gap = F, fence = F, thread = 1, busy = false } = {}) {
-  const job = b.sent(work, b.units(work, 0), 0);
+function completion(b, clock, work, { gap = F, fence = F, thread = 1, busy = false, shared = false, units = b.units(work, 0) } = {}) {
+  const job = b.sent(work, units, 0);
   job.thread = thread;
   clock.now += gap;
   b.frame(clock.now);
-  b.landed(job, fence, busy);
+  b.landed(job, fence, busy, shared);
 }
+
+test('sparse neutral polls decay evidence while meaningful timely work grows the budget', () => {
+  const b = new P.JobBudget(), clock = { now: 100 };
+  b.frame(clock.now);
+  for (let i = 0; i < 16; i++) completion(b, clock, 'plate', i % 4 === 3 ? { fence: 21 } : {});
+  assert.ok(Math.abs(b.units('plate', 0) - 1e5 * 7 / 6) < 1e-6);
+  const small = new P.JobBudget(), smallClock = { now: 100 };
+  small.frame(smallClock.now);
+  for (let i = 0; i < 64; i++) completion(small, smallClock, 'plate', { units: 1 });
+  assert.equal(small.units('plate', 0), 1e5);
+});
+
+test('a shared busy fence cuts clean capacity but charges only CPU time to the job share', () => {
+  const b = new P.JobBudget(), clock = { now: 100 };
+  b.frame(clock.now);
+  for (let i = 0; i < 64; i++) completion(b, clock, 'plate');
+  completion(b, clock, 'plate', { busy: true, shared: true, fence: 100 });
+  assert.equal(b.units('plate', 0), 1.5e5);
+  assert.equal(b.msPerMp(), 100);
+  completion(b, clock, 'plate', { busy: true, shared: true, fence: 100, thread: 21 });
+  assert.equal(b.units('plate', 0), 56250);
+  assert.equal(b.msPerMp(), 200);
+});
 
 test('clean active completions grow plate and ground independently, at most twice their defaults', () => {
   const b = new P.JobBudget(), clock = { now: 100 };
@@ -134,7 +157,7 @@ test('clean active completions grow plate and ground independently, at most twic
   for (let i = 0; i < 7; i++) completion(b, clock, 'plate');
   assert.equal(b.units('plate', 0), 1e5);
   completion(b, clock, 'plate');
-  assert.equal(b.units('plate', 0), 1.125e5);
+  assert.ok(Math.abs(b.units('plate', 0) - 1e5 * 7 / 6) < 1e-6);
   assert.equal(b.units('ground', 0), 2.5e6);
   for (let i = 0; i < 80; i++) { completion(b, clock, 'plate'); completion(b, clock, 'ground'); }
   assert.equal(b.units('plate', 0), 2e5);

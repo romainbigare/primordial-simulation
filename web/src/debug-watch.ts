@@ -127,10 +127,12 @@ export class DebugWatch {
     }));
     this.log('perf', {
       main_peak_ms: { map: round(longest(BOOK.frame.draw)), plan: round(longest(BOOK.frame.plan)), commit: round(longest(BOOK.frame.commit)),
-        poll: round(longest(BOOK.frame.look)), support: round(longest(BOOK.frame.support)), month_step: round(longest(BOOK.frame.monthStep)), resize: round(longest(BOOK.frame.resize)), overlay: round(longest(BOOK.frame.overlay)), submit: round(longest(BOOK.frame.submit)), batch_flush: round(longest('map batch flush ms')), compose: round(longest(BOOK.compose)), world: round(longest(BOOK.month.frame)) },
+        poll: round(longest(BOOK.frame.look)), support: round(longest(BOOK.frame.support)), month_step: round(longest(BOOK.frame.monthStep)), resize: round(longest(BOOK.frame.resize)), overlay: round(longest(BOOK.frame.overlay)), submit: round(longest(BOOK.frame.submit)), fence_create: round(longest('map fence creation ms')), batch_flush: round(longest('map batch flush ms')), compose: round(longest(BOOK.compose)), world: round(longest(BOOK.month.frame)) },
       fps: this.frames, frame_gap_ms: { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99), over_33: gaps.filter(g => g > 33).length, over_50: gaps.filter(g => g > 50).length, over_100: gaps.filter(g => g > 100).length }, slow_frames: this.slow, worst_frame_ms: Math.round(this.worst), timer_late_ms: Math.round(late),
       long_tasks_ms: Math.round(this.longTasks),
       gpu_ms: { map: timing('gpu map', ['plate', 'ground', 'detail', 'animals', 'screen']), brush: timing('gpu brush', ['effects']) },
+      syncs_per_s: round(spent('map fence creation ms n')), syncs_saved_per_s: round(spent('map fence shared')),
+      ground_tiles_sent_per_s: round(spent('ground batch tiles')),
       fence_observed_ms: { map: timing('fence map', ['plate', 'ground', 'detail', 'animals', 'screen']), brush: timing('fence brush', ['effects']) },
       effects: { submitted_per_s: round(spent('effects submitted')), skipped_per_s: round(spent('effects skipped')),
         wet_per_s: round(spent('impacts wet')), dry_per_s: round(spent('impacts dry')),

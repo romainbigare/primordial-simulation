@@ -35,7 +35,7 @@ export function landJob(st: MapState): boolean {
   spend('fence map ' + job.kind + ' ms', ms);
   spend('fence map ' + job.kind + ' n', 1);
   if (job.cost) {
-    st.budget.landed(job.cost, ms, !!job.sawBusy);
+    st.budget.landed(job.cost, ms, !!job.sawBusy, !!job.fence.shared);
   }
   const shown = st.versions.shown, g = st.grid;
   for (const { slot, at, version } of job.whole) {
@@ -100,12 +100,19 @@ export function sendJob(st: MapState, gpu: HeldGpu): Job | null {
       const budget = st.budget.units(kind, speed);
       let units = tiles.upload(gpu, ground!.layer);
       if (!units) return null;
-      // A second visible tile can share this fence only when both the byte estimate
-      // and the CPU time already spent leave room for another full tile.
-      if (ground!.visible && units < budget && 2 * (performance.now() - began) < st.budget.targetMs(speed)) {
+      // Tile payloads are fixed-size. Admit another visible tile only if both
+      // the byte allowance and the projected submission time still fit.
+      const bytes = units, target = st.budget.targetMs(speed);
+      let count = 1;
+      while (ground!.visible && units + bytes <= budget && (performance.now() - began) * (count + 1) < target * count) {
         const next = tiles.uploadChoice(visibleTile);
-        if (next?.visible) units += tiles.upload(gpu, next.layer, budget - units);
+        if (!next?.visible) break;
+        const sent = tiles.upload(gpu, next.layer, budget - units);
+        if (!sent) break;
+        units += sent;
+        count++;
       }
+      spend('ground batch tiles', count);
       const job = sentJob(st, gpu.submit(), began, kind, [], st.budget.sent(kind, units, speed));
       job.visible = ground!.visible;
       return job;
@@ -200,6 +207,9 @@ function platesJob(st: MapState, gpu: HeldGpu, plan: Plan): { whole: Job['whole'
   let left = st.budget.units('plate', speed), used = 0, drawn = 0, cells = 0;
   while (left >= PLATE_SIDE) {
     if (used && performance.now() - began >= st.budget.targetMs(speed)) break;
+    // After finishing a plate avoid paying setup and a second draw for a
+    // sliver smaller than the minimum eight-row job.
+    if (whole.length && !st.drawing && left < 8 * PLATE_SIDE) break;
     const d = inHandOf(st, plan, whole, speed);
     if (!d) break;
     if (!d.begun) {

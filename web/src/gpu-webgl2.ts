@@ -33,7 +33,7 @@ function attach(x: Target | null): Attach | null {
 }
 
 /** A fence the GPU signals once it has done all sent before it, and what waits for it. */
-interface OpenFence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[] }
+interface OpenFence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[]; count: number }
 /** A promise that is kept once the fence `f` is seen signalled. */
 const waitFor = (f: OpenFence): Promise<void> => new Promise(resolve => (f.seen !== null ? resolve() : f.waiting.push(resolve)));
 
@@ -60,6 +60,8 @@ class WebGl2 implements Back {
   private watching = false;
   private batchDepth = 0;
   private flushPending = false;
+  private batchFence: OpenFence | null = null;
+  private lossGeneration = 0;
 
   /** The noise's gradients every program that draws noise reads (`BIND.noiseGradients`), made with the context. */
   private noise!: WebGl2Texture;
@@ -231,8 +233,8 @@ class WebGl2 implements Back {
   }
 
   submit(): Fence {
-    const fence = this.send();
-    return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - fence.at, done: () => waitFor(fence) };
+    const at = performance.now(), fence = this.send(true, at);
+    return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - at, done: () => waitFor(fence), get shared() { return fence.count > 1; } };
   }
 
   batch<T>(f: () => T): T {
@@ -242,34 +244,74 @@ class WebGl2 implements Back {
         this.flushPending = false;
         if (this.gl.isContextLost()) this.lose();
         else {
-          const began = performance.now();
-          try { this.gl.flush(); } finally {
-            const ms = performance.now() - began;
-            measured(BOOK.frame.submit, ms);
-            measured('map batch flush ms', ms);
+          const fence = this.batchFence;
+          this.batchFence = null;
+          if (fence) this.place(fence);
+          if (this.gl.isContextLost()) this.lose();
+          else {
+            const began = performance.now();
+            try { this.gl.flush(); } finally {
+              const ms = performance.now() - began;
+              measured(BOOK.frame.submit, ms);
+              measured('map batch flush ms', ms);
+            }
           }
         }
       }
     }
   }
 
-  inFlight(): number { return this.fences.length; }
+  inFlight(): number { return this.fences.length + (this.batchFence ? 1 : 0); }
 
   lost(): boolean { return this.gl.isContextLost(); }
 
-  behind(): number { return this.fences.length ? performance.now() - this.fences[0].at : 0; }
+  behind(): number {
+    const at = Math.min(this.fences[0]?.at ?? Infinity, this.batchFence?.at ?? Infinity);
+    return Number.isFinite(at) ? performance.now() - at : 0;
+  }
 
   /** Once the GPU has finished all that was sent now. */
-  private done(): Promise<void> { return waitFor(this.send()); }
+  private done(): Promise<void> { return waitFor(this.send(false, performance.now())); }
 
   /** A fence behind all that was sent, and the work sent to the card. */
-  private send(): OpenFence {
-    const gl = this.gl, lost = gl.isContextLost(), at = performance.now(), fence: OpenFence = { sync: lost ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), at, seen: lost ? at : null, waiting: [] };
+  private send(share: boolean, at: number): OpenFence {
+    const gl = this.gl, lost = gl.isContextLost();
+    if (!lost && share && this.batchDepth && this.batchFence) {
+      this.batchFence.count++;
+      measured('map fence shared', 1);
+      return this.batchFence;
+    }
+    const fence: OpenFence = { sync: null, at, seen: lost ? at : null, waiting: [], count: 1 };
     if (lost) return fence;
+    if (this.batchDepth && share) this.batchFence = fence;
+    else this.place(fence);
     if (this.batchDepth) this.flushPending = true; else gl.flush();
+    return fence;
+  }
+
+  /** Insert one physical sync after the commands it covers. */
+  private place(fence: OpenFence): void {
+    const gl = this.gl, began = performance.now();
+    let failure: unknown = null;
+    try { fence.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); }
+    catch (error) { failure = error; }
+    finally { measured('map fence creation ms', performance.now() - began); }
+    if (!fence.sync) {
+      if (gl.isContextLost()) {
+        fence.seen = performance.now();
+        fence.waiting.splice(0).forEach(go => go());
+        this.lose();
+        return;
+      }
+      // A failed sync cannot prove completion. Finish only on this error path before releasing its waiters.
+      reportError(failure ?? new Error('gpu: could not create a WebGL2 fence'));
+      gl.finish();
+      fence.seen = performance.now();
+      fence.waiting.splice(0).forEach(go => go());
+      return;
+    }
     this.fences.push(fence);
     this.watch();
-    return fence;
   }
 
   tick(): void {
@@ -303,7 +345,9 @@ class WebGl2 implements Back {
   /** The context is lost: every fence and timing open is over and let go without a call to the card (its syncs and queries
    * die with the context, and are not the ones of the context given back), and what waited for them goes on. */
   private lose(): void {
+    this.lossGeneration++;
     this.flushPending = false;
+    if (this.batchFence) { this.fences.push(this.batchFence); this.batchFence = null; }
     for (const f of this.fences.splice(0)) { f.seen = performance.now(); f.waiting.splice(0).forEach(go => go()); }
     for (const t of this.timings.splice(0)) t.finish(null);
     this.timing = false;
@@ -351,7 +395,7 @@ class WebGl2 implements Back {
 
   /** Read into a buffer on the GPU, and copy it out once the GPU has drawn it, so the page never waits for the GPU. */
   async read(target: Target): Promise<Uint8Array> {
-    const gl = this.gl, a = attach(target)!, out = new Uint8Array(4 * a.t.w * a.t.h), buf = gl.createBuffer();
+    const gl = this.gl, generation = this.lossGeneration, a = attach(target)!, out = new Uint8Array(4 * a.t.w * a.t.h), buf = gl.createBuffer();
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
     gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer([a]));
@@ -359,12 +403,12 @@ class WebGl2 implements Back {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     await this.done();
-    if (!gl.isContextLost()) {
+    if (generation === this.lossGeneration && !gl.isContextLost()) {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.deleteBuffer(buf);
     }
-    gl.deleteBuffer(buf);
     return out;
   }
 

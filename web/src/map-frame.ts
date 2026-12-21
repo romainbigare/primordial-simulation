@@ -106,8 +106,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   if (gpu.batch(() => submitFrame(st, gpu, g, sc))) cameraSubmitted();
 }
 
-/** A support job and its following screen keep distinct fences but leave the page
- * together. Report input delivery only after the frame's commands have flushed. */
+/** A support job and its following screen share a batch and keep independent timing. Report input delivery only after the frame's commands have flushed. */
 function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
   const { versions } = st;
   // Put texture writes before the next screen so they never write behind a screen reading those textures.

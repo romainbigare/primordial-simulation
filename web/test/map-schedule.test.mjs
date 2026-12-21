@@ -282,3 +282,23 @@ test('two visible uploads can share one fence within a sufficient ground budget'
   assert.equal(m.st.job.cost.units, 140000);
   assert.equal(m.queue.length, 2);
 });
+
+test('a larger upload allowance admits a third visible tile and stops at background work', () => {
+  const m = fixture();
+  m.st.budget.units = () => 350000;
+  m.st.budget.targetMs = () => Infinity;
+  m.st.land.tiles.uploadChoice = () => ({ layer: m.counts().uploads, visible: m.counts().uploads < 3 });
+  m.frame(1);
+  assert.deepEqual(m.queue[0].commands, [['ground', 0], ['ground', 1], ['ground', 2]]);
+  assert.equal(m.st.job.cost.units, 210000);
+});
+
+test('a full plate does not start another for a one-row remainder', () => {
+  const m = fixture();
+  m.st.budget.units = () => 16 * 17;
+  m.st.budget.targetMs = () => Infinity;
+  for (const x of [1, 2]) m.st.plan.queue.push({ ready: true, at: { x, visible: true }, version: 1 });
+  m.frame(1);
+  assert.deepEqual(m.queue[0].commands, [['plate', 1]]);
+  assert.equal(m.st.drawing, null);
+});
