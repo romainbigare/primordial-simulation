@@ -1,7 +1,7 @@
 //! The logs a flood leaves (handover.md 11.3): trunks its course breaks and floats, labels whose walls are booked in the
 //! cells they rest in.
 
-use crate::support::planted;
+use crate::support::{centre_of, floor_of, planted};
 use pcore::edit::{Act, Edit, Source};
 use pcore::World;
 use worldgen::testkit::Books;
@@ -54,4 +54,28 @@ fn a_flood_over_bare_ground_or_low_plants_makes_no_logs() {
         worldgen::testkit::cover(&mut w, i, 0.001);
     }
     assert!(flooded(&w, f64::INFINITY).aftermath.logs.is_empty(), "logs of low plants");
+}
+
+/// `w` after a day of rain `depth` m deep on the valley floor of dry land, its flood laid.
+fn rained_on(w: &World, depth: f64) -> World {
+    let mut v = w.clone();
+    let k = floor_of(&v, worldgen::testkit::inland(&v));
+    assert!(v.edit(&[Edit { place: centre_of(&v, k), act: Act::Rain { radius_m: 1500.0, depth_m: depth } }])[0]);
+    v
+}
+
+#[test]
+fn a_rain_flood_takes_the_trees_on_the_banks_of_its_channels_and_none_elsewhere() {
+    let w = planted();
+    let books = Books::now(&w);
+    let flooded = rained_on(&w, 1.0);
+    books.assert_kept(&flooded, 1e-9);
+    assert!(!flooded.aftermath.logs.is_empty(), "no trees taken by the channels");
+    let s = w.terrain_samples();
+    let per = (s.across / w.map.w) as f64;
+    for l in &flooded.aftermath.logs {
+        let [x, y] = l.at.map(|v| (f64::from(v) * per) as i64);
+        let near = (-1..=1).any(|dx| (-1..=1).any(|dy| w.discharge[((y + dy) * s.across as i64 + x + dx) as usize] > 0.0));
+        assert!(near, "a tree fell on the slope beside every channel, at sample {x} {y}");
+    }
 }

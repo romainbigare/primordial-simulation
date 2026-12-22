@@ -115,6 +115,7 @@ fn flow_over(w: &World, i: usize, (h, u): (f64, f64)) -> pcore::edit::Flow {
         level: top + h,
         sheet: false,
         dug: 0.0,
+        bank: [0.0; 2],
     }
 }
 
@@ -335,4 +336,26 @@ fn a_flood_that_digs_under_the_roots_fells_a_tree_and_a_shallow_cut_does_not() {
     assert!(w.press(i, &[deep], rho).is_some(), "a cut under the roots fells none");
     books.assert_kept(&w, 1e-9);
     assert!(tall(&w, i).0 < 0.5 * before, "{} of {before} tall plants stand", tall(&w, i).0);
+}
+
+/// A swollen channel's strip of bank takes the trees on its share of the land where it is deeper than their roots reach,
+/// and no channel takes none (`Flow::bank`).
+#[test]
+fn a_swollen_channel_takes_the_trees_on_its_banks_alone() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 10.0);
+    let (rho, before, land) = (liquid_density(&w), tall(&w, i).0, pcore::contract::land(&w, i));
+    let bank = |w: &World, strip: f64| {
+        let mut flow = flow_over(w, i, (0.5, 0.5));
+        (flow.area, flow.push, flow.rush, flow.bank) = (0.0, 0.0, 0.0, [strip, 50.0]);
+        flow
+    };
+    let none = bank(&w, 0.0);
+    assert!(w.clone().press(i, &[none], rho).is_none(), "trees taken with no strip");
+    let tenth = bank(&w, 0.1 * land);
+    assert!(w.press(i, &[tenth], rho).is_some(), "a swollen channel takes none");
+    let left = tall(&w, i).0 / before;
+    assert!((0.85..0.95).contains(&left), "{left} of the tall plants stand beside a strip of a tenth of the land");
 }

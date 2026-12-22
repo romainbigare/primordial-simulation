@@ -12,6 +12,7 @@
 //! pieces to show it move (`World::begin_course`, `Course::advance`, `World::join_course`, `World::end_course`): the
 //! steps are set by the state alone, so pieces give the course of one go bit for bit.
 
+mod banks;
 mod drag;
 mod drift;
 mod field;
@@ -26,6 +27,7 @@ use super::logs::Felled;
 use super::Edit;
 use crate::space::samples::Samples;
 use crate::World;
+pub(super) use banks::Bank;
 use drift::{After, Drift};
 use field::{Field, Grid};
 pub(super) use forcing::Forcing;

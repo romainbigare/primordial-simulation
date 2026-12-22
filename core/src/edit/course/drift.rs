@@ -6,7 +6,8 @@
 //! the sample and the group, never by the pieces the course is run in. It runs on one task and reads only the course and
 //! what the course read of the world, so threads take no part.
 
-use super::field::Field;
+use super::banks::{strip, Strip};
+use super::field::{Field, NO_WAY};
 use super::read::Cache;
 use super::WET_LEAST_M;
 use crate::edit::force::falls;
@@ -14,11 +15,26 @@ use crate::edit::logs::{Felled, Log, LOGS_MOST};
 use crate::rng::{Purpose, Rng};
 use crate::space::samples::Samples;
 use crate::World;
+use std::collections::HashMap;
 
 /// The most logs the stems of one group on one sample make; each stands for its share of the stems.
 const LOGS_A_SAMPLE: f64 = 3.0;
 /// The time a broken tree takes to fall, s: a few seconds for trees to some tens of metres (a free fall about the foot).
 const FALL_S: f64 = 4.0;
+
+/// The logs a group makes on a sample at once: how many, the trees each stands for, the strip of bank they stood on
+/// (none: the whole sample), and the time they broke, s.
+struct Made {
+    n: u32,
+    stems: u32,
+    strip: Option<Strip>,
+    t: f64,
+}
+
+/// The key of the draws of group `g` on sample `k`.
+fn key(k: u32, g: usize) -> u64 {
+    (u64::from(k) << 6) | g as u64
+}
 
 /// A log of a course under way: what it leaves (`Felled`), its place now in squares, when it broke, s, and the draw that
 /// keeps it when there are more than `LOGS_MOST`.
@@ -31,11 +47,22 @@ struct Loose {
 }
 
 /// The logs of a course: of each sample of its set the groups of its cell that broke there (by their place in the
-/// cell's tall list), and the logs they made.
+/// cell's tall list), what its channel's banks took (by sample and group), and the logs they made.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Drift {
     broke: Vec<u64>,
+    banked: HashMap<(u32, u32), Banked>,
     loose: Vec<Loose>,
+}
+
+/// What a group of one sample lost to its channel's banks so far: the strip taken, m², the trees on it and those its
+/// logs stand for, and how many logs.
+#[derive(Clone, Copy, Debug, Default)]
+struct Banked {
+    m2: f64,
+    stems: f64,
+    logged: f64,
+    logs: u32,
 }
 
 /// What a step of the drift reads: the world, the samples it began on and the ponds' levels, the field after the step,
@@ -57,6 +84,7 @@ impl Drift {
     /// A step of `dt` s ending at the time `t`: the stems the flow now breaks make logs, and the logs afloat move.
     pub(super) fn step(&mut self, a: &After, (t, dt): (f64, f64)) {
         self.break_trees(a, t);
+        self.break_banks(a, t);
         self.float(a, (t, dt));
         self.bound();
     }
@@ -101,30 +129,78 @@ impl Drift {
                 continue;
             }
             self.broke[c] |= 1 << g;
-            let stems = tree.count * f.area(c) / cell.land * a.w.cfg.edit_stand;
-            self.make(a, (c, g), (stems, t));
+            // (What its banks took of the sample already is not taken twice.)
+            let banked = self.banked.get(&(c as u32, g as u32)).map_or(0.0, |b| b.m2);
+            let stems = tree.count * (f.area(c) - banked) / cell.land * a.w.cfg.edit_stand;
+            let mut rng = Rng::new(a.w.seed, a.w.time, key(f.k[c], g), Purpose::Drift);
+            let many = stems.min(LOGS_A_SAMPLE);
+            let n = many.floor() + f64::from(rng.f64() < many.fract());
+            if n >= 1.0 {
+                self.make(a, (c, g), Made { n: n as u32, stems: (stems / n).round().max(1.0) as u32, strip: None, t }, rng);
+            }
         }
     }
 
-    /// The logs the `stems` broken stems of group `g` on sample `c` of the set make at the time `t`.
-    fn make(&mut self, a: &After, (c, g): (usize, usize), (stems, t): (f64, f64)) {
+    /// The trees on the strips the channels take, as they widen, make their logs beside the channel.
+    fn break_banks(&mut self, a: &After, t: f64) {
+        let f = a.field;
+        for c in 0..f.len() {
+            if f.open[c] || f.way[c] == NO_WAY {
+                continue;
+            }
+            let cell = a.cache.tall(f.stems[c]);
+            if cell.tall.is_empty() || !crate::flow::dry_at(a.s, a.levels, f.k[c] as usize) {
+                continue;
+            }
+            let Some(strip) = strip(a.w, f, cell, c) else { continue };
+            for (g, &(tree, bound)) in cell.tall.iter().enumerate().take(u64::BITS as usize) {
+                let whole = self.broke.get(c).is_some_and(|b| b & (1 << g) != 0);
+                if whole || !falls(&a.w.cfg.phys, (0.0, 0.0, strip.depth), tree.height, bound) {
+                    continue;
+                }
+                let b = self.banked.entry((c as u32, g as u32)).or_default();
+                if strip.m2 <= b.m2 {
+                    continue;
+                }
+                b.stems += tree.count * (strip.m2 - b.m2) / cell.land * a.w.cfg.edit_stand;
+                b.m2 = strip.m2;
+                // (One draw a sample and group for all its widening, so its logs come one after another.)
+                let mut rng = Rng::new(a.w.seed, a.w.time, key(f.k[c], g) | 1 << 63, Purpose::Drift);
+                let n = ((b.stems.min(LOGS_A_SAMPLE) + rng.f64()).floor() as u32).saturating_sub(b.logs);
+                if n == 0 {
+                    continue;
+                }
+                let each = ((b.stems - b.logged) / f64::from(n)).round().max(1.0);
+                (b.logs, b.logged) = (b.logs + n, b.logged + each * f64::from(n));
+                let rng = Rng::new(a.w.seed, a.w.time, key(f.k[c], g) ^ (u64::from(b.logs) << 40), Purpose::Drift);
+                self.make(a, (c, g), Made { n, stems: each as u32, strip: Some(strip), t }, rng);
+            }
+        }
+    }
+
+    /// The logs `made` of group `g` on sample `c` of the set, their places drawn from `rng`: along the way the flow ran,
+    /// anywhere on the sample; of a strip of bank, along the channel, on its strip to either side.
+    fn make(&mut self, a: &After, (c, g): (usize, usize), made: Made, mut rng: Rng) {
         let (f, cell) = (a.field, a.cache.tall(a.field.stems[c]));
         let (tree, k) = (cell.tall[g].0, f.k[c] as usize);
-        let mut rng = Rng::new(a.w.seed, a.w.time, ((k as u64) << 6) | g as u64, Purpose::Drift);
-        let many = stems.min(LOGS_A_SAMPLE);
-        let n = many.floor() + f64::from(rng.f64() < many.fract());
-        if n < 1.0 {
-            return;
-        }
-        let each = (stems / n).round().max(1.0) as u32;
         let per = (a.s.across / a.w.map.w) as f64;
-        let lean = f.lean[c].map(f64::from);
-        let turn = lean[1].atan2(lean[0]) as f32;
-        for _ in 0..n as usize {
-            let at = [((k % a.s.across) as f64 + rng.f64()) / per, ((k / a.s.across) as f64 + rng.f64()) / per];
-            let log = Log { at: [0.0; 2], turn, length: tree.height as f32, width: tree.width as f32, age: 0.0, stems: each };
-            let out = Felled { log, cell: cell.cell, kg: each as f64 * tree.walls };
-            self.loose.push(Loose { out, at, broke: t, keep: rng.u64() });
+        let way = made.strip.map_or_else(|| f.lean[c].map(f64::from), |s| s.way);
+        let turn = way[1].atan2(way[0]) as f32;
+        let corner = [(k % a.s.across) as f64, (k / a.s.across) as f64];
+        for _ in 0..made.n {
+            let (u, v) = (rng.f64(), rng.f64());
+            let at = match made.strip {
+                None => [(corner[0] + u) / per, (corner[1] + v) / per],
+                Some(s) => {
+                    let along = (u - 0.5) * s.length;
+                    let side = if v < 0.5 { -1.0 } else { 1.0 } * (s.width[0] + (2.0 * v).fract() * (s.width[1] - s.width[0])) / 2.0;
+                    let m = [along * s.way[0] - side * s.way[1], along * s.way[1] + side * s.way[0]];
+                    [(corner[0] + 0.5 + m[0] / f.dx(c)) / per, (corner[1] + 0.5 + m[1] / f.grid.dy) / per]
+                }
+            };
+            let log = Log { at: [0.0; 2], turn, length: tree.height as f32, width: tree.width as f32, age: 0.0, stems: made.stems };
+            let out = Felled { log, cell: cell.cell, kg: f64::from(made.stems) * tree.walls };
+            self.loose.push(Loose { out, at, broke: made.t, keep: rng.u64() });
         }
     }
 

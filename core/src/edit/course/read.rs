@@ -29,6 +29,8 @@ pub(super) struct Trees {
     pub land: f64,
     pub tall: Vec<(Tall, f64)>,
     pub least: f64,
+    /// The mol a m³ of the liquid its ground holds (none where it holds none)
+    pub per_m3: Option<f64>,
 }
 
 impl Cache {
@@ -84,7 +86,7 @@ impl Reader<'_> {
             trees.into_iter().map(|t| (t, bound(&w.cfg.phys, sub.rupture, rho, t.width, t.walls))).collect()
         });
         let least = tall.iter().map(|t| t.1).fold(f64::INFINITY, f64::min);
-        self.cache.tall.push(Trees { cell: i, land, tall, least });
+        self.cache.tall.push(Trees { cell: i, land, tall, least, per_m3 });
         let c = Cell { per_m3, sheet, stems: (self.cache.stems.len() - 1) as u32 };
         self.cache.cells.insert(i, c);
         c

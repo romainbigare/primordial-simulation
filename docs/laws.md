@@ -374,6 +374,14 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      (`Cover::die_by`, `life::BROKEN`) on a new patch on the ground the flows that broke a stem stood over
      (`Footprint::Flood`, as the drowned in 3). Their soft tissue, their leaves and their stems lie as remains, of the
      stems the share `edit_stand` whole: the logs.
+     **Floods take the banks** (`edit/course/banks.rs`). Where a flood runs a stream q through a sample that holds a
+     channel, the channel that carries it with its own discharge (`Physics::channel`) is wider and deeper (rivers widen by
+     up to a factor of 2 or 3 in large floods: Krapesch, Hauer and Habersack 2011, from memory, not checked). The flood
+     takes the strip between the old banks and the new ones, no wider than the sample: the trees on it, its share of the
+     sample's land, fall where the swollen channel is deeper than their roots reach (`falls`, as ground dug that deep).
+     q is the most liquid that ran out of the sample in a step of the course, over its banks too. It happens while the
+     course runs, as the stream grows. Only the trees are taken: no ground moves, since a channel's width is no ground
+     of the books. Their logs lie on the strip, along the channel's way.
      **The logs** (`edit/course/drift.rs`, `edit/logs.rs`). A course makes a log at the foot of the trees it breaks, by
      the same rule sample by sample, as soon as the flow there first passes their bound: along the way the flow runs, as
      long as the tree is tall and as thick as its stem, standing for the trees it came from (at most three logs a size
