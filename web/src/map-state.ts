@@ -16,7 +16,6 @@ import { Ticks } from './ticks';
 import { type Grid, type Room, type Squares } from './plate-grid';
 import { PlateStore } from './plate-store';
 import { Focus } from './plate-focus';
-import { ScreenDensity } from './screen-density';
 import { JobBudget } from './job-budget';
 import { CameraMotion } from './camera-motion';
 import { Stage } from './month-stage';
@@ -31,8 +30,8 @@ import { SupportOrder } from './map-order';
 import type { Plan } from './map-plan';
 import type { GpuLayer, GroundWindow, View } from './map-types';
 
-/** The maximum plate planning density, pixels per CSS pixel. The live Earth
- * canvas takes the display's full density independently of the plate budget. */
+/** The most pixels a CSS pixel the map is planned, composed and read back at (`MapState.drawnDpr`): a denser display shows the
+ * map's canvas scaled up. What lies over the map (the 2D canvas) keeps the display's density. */
 export const MOST_DRAWN_PX = 2;
 /** How many depths coarser than a plate the ground it reads is: where a touch screen's one worker makes the ground's tiles, a
  * tile serves 16 plates (a ground texel of four plate texels) so that a zoom asks for a few tiles a level; one to one elsewhere. */
@@ -129,7 +128,6 @@ export class MapState {
   /** The screen composed from them (made with the grid), and what a job costs the card. */
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
-  readonly density = new ScreenDensity();
   /** PlateStore revision used to compute focus and the plates protected from eviction. */
   focusRevision = -1;
   /** Where the camera is going: it is seen once a frame (map-frame.ts `draw`), and the screens made of it carry the camera a moment on (`Screen.then`). */
@@ -193,7 +191,6 @@ export class MapState {
   /** Drop work for the old grid. Its fences still occupy their slots until the GPU reaches them. */
   resetWork(contextLost = false): void {
     this.submittedView = null;
-    this.density.reset();
     this.overlayDirty = true;
     if (contextLost) {
       this.job = null;
@@ -233,9 +230,7 @@ export class MapState {
   }
 
   dpr(): number { return window.devicePixelRatio || 1; }
-  /** The Earth screen and its readback use the same display density. Keep the UI and planning grid independent. */
-  earthDpr(): number { return coastMode === 'scale' ? this.drawnDpr() : this.dpr(); }
-  /** The pixels of the plate plan a css pixel (`MOST_DRAWN_PX`). */
+  /** The map's one density, pixels a css pixel: of the plate plan, the GPU's canvas and what is read back (`MOST_DRAWN_PX`). */
   drawnDpr(): number { return Math.min(this.dpr(), MOST_DRAWN_PX); }
 
   /** The room the device gives the plates: the slots of its arrays (unbounded before they are made) and the visible canvas in planning pixels. */

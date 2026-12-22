@@ -495,7 +495,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    tree depth separately. Lighting can change under the canopy without redrawing the plants.
    The arrays share a fixed budget (`plate-arrays.ts`, `plate-budget.ts`). A touch screen has up to 248 slots and a
    pointer device up to 299, subject to the GPU’s layer limit. The grid reserves room for the base and both versions of
-   the visible map during a fade. The visible canvas at planning density determines the room. A resize updates the zoom thresholds in place and keeps the resident plates. The displayed Earth retains its native pixel density.
+   the visible map during a fade. The visible canvas at the map's density determines the room. A resize updates the zoom thresholds in place and keeps the resident plates.
    If a finer level cannot fit yet, its blend starts at the first scale where it fits
    (`plate-grid.ts`, `switchScale`). The store tracks each plate’s version and assets and reuses its slot on eviction.
    One order, the **rank** of a plate (`plate-rank.ts` `rankKeyOf`), says what is drawn next (least first) and what is given up (most first). The camera's motion is read once a frame (`camera-motion.ts`: its last 100 ms)
@@ -557,8 +557,13 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    After a fence has waited 100 ms, a map with no gesture or month step due wakes on completion. The GPU fallback checks every 50 ms during the stall. New input still requests a frame immediately. The limit applies to drawing only.
    The simulation still completes every step. A queue change alone leaves the picture intact. Overlay updates follow the last submitted camera, including its temporary shake. A poll alone leaves the 2D canvas intact.
 
-   Terrain selection, focus and ground reads use up to two pixels per CSS pixel. Earth composition uses the display’s full pixel ratio, including during gestures. A stable view reuses its focus field and the slots it protects until the camera, screen or visible plate index changes.
-   Tapes and thematic views can use fewer pixels while busy (`screen-density.ts`). Four net screen waits over 33 ms lower the limit to 1.5 pixels per CSS pixel, then 1.25. Sixty timely screens raise it one step. A quiet view returns to full resolution. Changes wait for the previous screen to finish. The controls and pointer coordinates stay at their usual scale.
+   **The map has one density** (`MapState.drawnDpr`): the display's pixels a CSS pixel, at most `MOST_DRAWN_PX` (2). The plates
+   are planned at it, the map's canvas is drawn at it and the picture is read back at it; a denser display (a phone of three)
+   shows the canvas scaled up, smoothly, to the same size. The live layers and the effects count their pixels in it, so what is
+   left out under a number of pixels is left out under that many of these. The canvas is resized only in the frame that draws
+   its new picture, and the resize waits for the previous screen's fence. What lies over the map (outlines, the scale bar),
+   the controls and the pointer's coordinates keep the display's own density. A stable view reuses its focus field and the
+   slots it protects until the camera, screen or visible plate index changes.
    A frame runs any animation tick already due before rearming the shared timer. Seasonal blending calls for a new picture only when its sampled value changes, including its final step.
 
    **One budget sizes supporting jobs** (`job-budget.ts`, `map-jobs.ts`). A job is a slice of a plate: the cells of the tree-tile blocks it still waits for decided first (each counts as the pixels it costs, `cellPx`; a plate's decision is as many jobs as its cells ask), then its rows, in one job,

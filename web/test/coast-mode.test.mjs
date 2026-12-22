@@ -13,7 +13,7 @@ test('only the coastal entry can change water rendering and each mode changes on
   const st = { beat: { visible: new Set([1]), pace: { stopped: () => false, fpsAt: () => clock.fps } },
     look: { mode: 'earth' }, arrays: { current: { a: {}, b: {} }, water: () => 1 }, land: { watered: () => true },
     drawnDpr: () => 2, cellM: 2000, cam: { s: 160000 } };
-  for (const mode of ['quiet', 'light', 'frozen', 'cache', 'scale', 'unknown', 'constructor', 'baseline']) for (const build of [true, false]) {
+  for (const mode of ['quiet', 'light', 'frozen', 'cache', 'unknown', 'constructor', 'baseline']) for (const build of [true, false]) {
     clock.time = 5; clock.fps = 60;
     const m = coast(build, mode, clock), current = m.currentOf(st), frozen = build && mode === 'frozen';
     assert.equal(m.waterLive(st), !(build && mode === 'quiet'));
