@@ -11,6 +11,7 @@ import type { Slain } from './god-types';
 import { LiveBox, LiveItem, LiveSource, addItem } from './live-source';
 import { Lod, SINGLE_FROM_PX } from './live-lod';
 import { slainBodies } from './body-slain';
+import { inFrame } from './cost';
 import { Body, CAUSE, Flight, Laid, isLaid, letGo } from './body-types';
 import type { Impact } from './body-slain';
 import { scene } from './scene-clock';
@@ -185,7 +186,7 @@ export class SlainSource implements LiveSource {
     this.waiting = this.waiting.filter(w => !ready.includes(w));
     const m = MARGIN_SQUARES, cell = view.meta.cell_m;
     const sight = [view.box[0] / cell - m, view.box[1] / cell - m, view.box[2] / cell + m, view.box[3] / cell + m];
-    const made = slainBodies({ walk: this.walk, impacts: this.impacts, fire: this.fire, now: scene.ms(), worldS: view.worldS, sight }, ready.map(w => ({ rec: w.rec, stroke: w.stroke })));
+    const made = inFrame('slain bodies', () => slainBodies({ walk: this.walk, impacts: this.impacts, fire: this.fire, now: scene.ms(), worldS: view.worldS, sight }, ready.map(w => ({ rec: w.rec, stroke: w.stroke }))));
     for (const b of made) b.id = ++this.ids;
     this.kept.push(...made);
     this.kept.splice(0, this.kept.length - BODIES_KEPT);

@@ -104,7 +104,7 @@ Kinds:
 - slow-frame: a map frame whose draw (ms), a part of it or a call to the card took 50 ms or more. parts: ms of the
   page's thread since the last frame, by part, the most first (parts hold parts: map draw ms is the whole plate
   draw; compose cells/warm/plates/trees; live <layer> and draw <layer>: a live layer's frame and draw
-  (animals, interactions, fire, flood, lines, signs); walk table, walk kills; god; effects, and effect <program> in it;
+  (animals, interactions, fire, flood, lines, signs); walk table, walk kills, slain bodies; god; effects, and effect <program> in it;
   frame ... ms, land ... ms, month ... ms: the page's other timed work, map batch submit ms the send; core brushed, core settled: the
   core's answers taken, between frames). calls: calls to the card since the last frame (ago_ms before the frame's end):
   context (map, effects), op (draw, texture, upload, buffer, pass, mipmap, read now, copy out), name (a program's
