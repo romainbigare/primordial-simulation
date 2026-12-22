@@ -50,7 +50,7 @@ pub(super) struct Planted {
 }
 
 /// The end of the stroke under way, before its edits settle (`edit::Settling`), as a job (`pcore::job::Seq`): taken
-/// from the live world as it begins, its planting ("plant", `Live::plant`), its rain (`raining`: each deluge's course
+/// from the live world as it begins, the flood course under way laid ("flood", `CourseEnd`), its planting ("plant", `Live::plant`), its rain (`raining`: each deluge's course
 /// begun and ended in stages, on the ground read anew first where it is stale) and its wreck of the plants under its
 /// meteors' blankets and blasts ("wreck", `Live::wreck`), each where it has one; then (`Strokes::kept`) the world before
 /// it kept for an undo where it changed the world, else dropped; and once the world settled, what it did
@@ -75,9 +75,10 @@ pub(crate) struct Strokes {
 impl Ending {
     /// The end of the stroke under way of `l` (none: an end that makes nothing before the settling).
     pub(crate) fn begin(l: &mut Live) -> Ending {
-        l.changing();
+        l.edited();
         let stroke = l.stroke.take();
         let mut entries = Vec::new();
+        entries.extend(l.course.take().map(|c| laying(l, c)));
         if let Some(st) = stroke.as_ref() {
             if !st.planting.is_empty() {
                 entries.push(Entry::stage("plant", |e: &mut Strokes, l: &mut Live| {
@@ -114,6 +115,19 @@ impl Ending {
 
 /// What a stage of a stroke's end reads before the stroke is kept.
 const STROKE: &str = "the stroke under way";
+
+/// The course under way `c` run to its end and its flood laid as the stroke ends, as `course_end` lays it, its edits
+/// told and what it may have moved kept in the stroke (a course is under way only in a stroke).
+fn laying(l: &mut Live, c: Course) -> Entry<Strokes, Live> {
+    let area = crate::course::laid_area(l, &c);
+    Entry::job(CourseEnd::new(&mut l.world, c), world, move |s: &mut Strokes, end: CourseEnd, l: &mut Live| {
+        let laid = end.tell(&mut l.world);
+        l.unframed |= laid;
+        let st = s.stroke.as_mut().expect(STROKE);
+        st.changed |= laid;
+        st.moved = st.moved.or(area);
+    })
+}
 
 /// The rain of a stroke's paints `raining` (each its brush and the depth it adds at its centre, m) fallen at once on the
 /// live world `l` (`Act::Rain`, one deluge for the paints of one place, `World::rain_places`), so the flood is that of

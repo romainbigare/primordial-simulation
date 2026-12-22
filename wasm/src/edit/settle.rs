@@ -49,7 +49,7 @@ pub extern "C" fn settle() -> *const u8 {
 pub extern "C" fn undo() -> *const u8 {
     let out = with(|l| {
         let Some((mut before, moved)) = l.before.take() else { return json!({"done": false}) };
-        l.changing();
+        l.replaced();
         // (Its samples kept as those of its new version: none are built again.)
         let version = l.world.relief.version + 1;
         before.terrain.rename_built(before.relief.version, version);

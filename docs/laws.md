@@ -295,6 +295,13 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
     wave of a train, or another strike. It brings its own forcing (its shore samples and their shares, its rise and
     its passage; or its rain) from that time on, and the samples it forces join the set. The step and the end read all
     the forcings. A surge does not join where its body's samples are in the set as liquid it already runs over.
+  - **A course and the edits.** A course under way belongs to the world, like the stroke it is made in: an edit does
+    not end it. It holds the ponds' levels and samples it began on, and keeps each body a surge rose from by a sample
+    in it (a pond's number may change when the samples are built again). Where an edit moves the ground and the samples
+    are built again (`Relief::version`), each sample of its set that is not the open liquid takes its new height and
+    keeps the depth of its liquid, so no liquid is made or lost and the flood runs into a fresh crater
+    (`Course::follow_ground`). Only an undo, a month or a new world drops it; a second course is never begun over it
+    (a flood that cannot join waits till it is laid), and the end of its stroke lays it first.
   - **End.** A course ends once its forcing passed and its fastest liquid runs under `REST_M_S` (1 cm/s), or
     `AFTER_S` (1 hour) after its forcing passed: what stands then is laid (step 6 of the flood path).
   - **Records.** Of each sample: when the liquid first stood on it, the deepest it stood, the fastest it ran, how long

@@ -140,7 +140,7 @@ impl World {
         let forcing = Forcing::Surge { rise: self.cfg.edit_runup * height, period };
         drop(s);
         let landing = Some(Landing { height, at: ashore, seaward });
-        Some(Start { edit: e, forcing, body: Some(body), forced, landing, rain: Vec::new(), put: Vec::new() })
+        Some(Start { edit: e, forcing, body: Some(over.first()?.k as u32), forced, landing, rain: Vec::new(), put: Vec::new() })
     }
 
     /// The sample of the coast nearest the place `at` (squares) within `reach` m: one under the open low ground

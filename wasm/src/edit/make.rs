@@ -29,7 +29,7 @@ pub(crate) fn stroke(l: &mut Live) {
 
 /// The edits `edits` in the stroke under way, in one call (`World::edit`): whether one of them was made.
 pub(super) fn make(l: &mut Live, edits: &[Edit]) -> bool {
-    l.changing();
+    l.edited();
     let done = l.world.edit(edits).iter().any(|&d| d);
     made(l, done);
     done
@@ -143,7 +143,7 @@ pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now:
 /// it may have moved kept for the preview ("lake moved"). The job's answer, as JSON, of the last: a frame, and the whole
 /// preview until the page's ground shows it. It names no cells, as `shape`.
 pub(super) fn lake(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> serde_json::Value {
-    l.changing();
+    l.edited();
     let fresh = Fill::stages(&mut l.world);
     let mut entries = Vec::new();
     for &(centre, depth_m) in stamps {
