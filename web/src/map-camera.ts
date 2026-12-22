@@ -83,7 +83,7 @@ export function sightAt(st: MapState): [number, number] {
 export function placeUnder(st: MapState, x: number, y: number): [number, number] { return [(x - st.cam.ox) / st.cam.s, (y - st.cam.oy) / st.cam.s]; }
 
 export function resize(st: MapState): void {
-  // After the first picture, presentation sizes the GPU canvas once the previous screen fence lands.
+  // After the first picture the frame that draws sizes the GPU canvas (map-frame.ts `sizeCanvas`).
   const { clientWidth, clientHeight } = st.cv;
   if (!clientWidth || !clientHeight) return;
   for (const [c, d] of [[st.versions.shown || st.screenFence ? null : st.gpuCv, st.drawnDpr()], [st.cv, st.dpr()]] as const) if (c) {

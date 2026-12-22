@@ -53,14 +53,14 @@ export function mirrorHeld(g: Grid, sc: Screen, shown: boolean, mirror: readonly
   return c.uncoveredPx === 0 && c.softPx[2] + c.softPx[3] === 0;
 }
 
-/** Which version begins next: a look the player asked for, at once, in place of one being drawn; else, where none is pending, the month that came (the months between are skipped), and only then
- * the squares an event swept (a month is never held back by catch-ups: each begins only where none is pending, and the month goes first). */
+/** Which version begins next: the first, at once; a look the player asked for, at once, in place of one being drawn; else, where none is pending, the month that came, once the screen is sharp (`sharp`, map-clock.ts `refresh`: what the
+ * player looks at comes first; the months between are skipped), and the squares an event swept, sharp or not (a month goes first where both can begin). */
 export type Due = 'look' | 'season' | 'box' | null;
-export function dueNext(a: { current: boolean; lookChanged: boolean; pending: boolean; seasonDue: boolean; swept: boolean }): Due {
+export function dueNext(a: { current: boolean; lookChanged: boolean; pending: boolean; seasonDue: boolean; sharp: boolean; swept: boolean }): Due {
   if (!a.current) return 'season';
   if (a.lookChanged) return 'look';
   if (a.pending) return null;
-  return a.seasonDue ? 'season' : a.swept ? 'box' : null;
+  return a.seasonDue && a.sharp ? 'season' : a.swept ? 'box' : null;
 }
 
 /** Whether the versions need a frame: one pending or fading is drawn on, and one that is due (a season came, a look changed, squares were swept) is begun by `refresh`, which runs in a frame. */

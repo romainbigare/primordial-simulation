@@ -42,10 +42,7 @@ export function landJob(st: MapState): boolean {
     const s = st.store.slot(slot);
     if (!s || s.version !== version || placeKey(s.at) !== placeKey(at)) continue;
     if (s.stale || !st.versions.of(version) || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
-    else {
-      st.store.whole(slot, at, version);
-      if (st.versions.pending && version === shown?.id) spend('shown refinements', 1);
-    }
+    else st.store.whole(slot, at, version);
   }
   // An incoming plate may complete a shared source during a fade before the swap.
   if (job.whole.length && st.versions.fading()) st.focusRevision = -1;
@@ -72,8 +69,8 @@ export function monthStep(st: MapState): void {
   st.invalidate();
 }
 
-/** Read the player's question first, then version blockers, ready visible plates or their ground, then the work outside the view. */
-const PRIORITY = { read: 0, blocker: 1, visiblePlate: 2, visibleGround: 3, plate: 4, ground: 5, detail: 6, animals: 7 };
+/** Read the player's question first, then ready visible plates or their ground, then the work outside the view. */
+const PRIORITY = { read: 0, visiblePlate: 2, visibleGround: 3, plate: 4, ground: 5, detail: 6, animals: 7 };
 
 export function sendJob(st: MapState, gpu: HeldGpu, screenPending = false): Job | null {
   const { plan, grid, land } = st, candidates: Candidate[] = [];
@@ -88,7 +85,7 @@ export function sendJob(st: MapState, gpu: HeldGpu, screenPending = false): Job 
     st.store.release(st.drawing.slot);
     st.drawing = null;
   }
-  if (ground) candidates.push({ kind: 'ground', priority: ground.urgent ? PRIORITY.blocker : ground.visible ? PRIORITY.visibleGround : PRIORITY.ground });
+  if (ground) candidates.push({ kind: 'ground', priority: ground.visible ? PRIORITY.visibleGround : PRIORITY.ground });
   if (detailWaiting()) candidates.push({ kind: 'detail', priority: PRIORITY.detail });
   if (st.live.toSend()) candidates.push({ kind: 'animals', priority: PRIORITY.animals });
   if (!candidates.length) return null;
@@ -183,10 +180,10 @@ function inHandOf(st: MapState, plan: Plan, whole: Job['whole'], speed: number):
     st.drawing = null;
   }
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, w.refinement ? () => true : spares(st, plan));
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, spares(st, plan));
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
-  const dependencies = w.refinement ?? plan.dependencies.get(placeKey(w.at));
+  const dependencies = plan.dependencies.get(placeKey(w.at));
   if (dependencies) {
     const taken = st.store.slot(slot)!;
     taken.ground = dependencies;
