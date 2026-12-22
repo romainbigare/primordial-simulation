@@ -139,11 +139,12 @@ export interface WavesRun { kind: 'waves'; amount(): number; every: number }
  * (wasm/src/tool.rs `RingSurge`): Meteor shower. */
 export interface ShowerRun { kind: 'shower'; surge: number }
 
-/** A tool that strikes once, small: a tap (`gesture` 'tap': Stomp, a boot that comes down where the stroke begins) or a swipe
- * ('swipe': Flick, a fingertip that sweeps the way the stroke ends, as fast as the hand). `sizeM()`: the size of what strikes, m
- * (a boot's sole's length; a fingertip's width). What it does is a moment of its own (blow.ts) and no brush shows: only its shadow
+/** A tool that strikes once, small: a tap (`gesture` 'tap': Stomp, a boot that comes down where the press is let go) or a swipe
+ * ('swipe': Flick, a fingertip that sweeps the way the stroke ends, as fast as the hand). A tap acts when its press is let go,
+ * and held still it grows (god.ts). `sizeM(grown)`: the size of what strikes, `grown` sizes above the one set, no further than
+ * the largest, m (a boot's sole's length; a fingertip's width). What it does is a moment of its own (blow.ts) and no brush shows: only its shadow
  * lies where it will strike. */
-export interface BlowRun { kind: 'blow'; gesture: 'tap' | 'swipe'; sizeM(): number }
+export interface BlowRun { kind: 'blow'; gesture: 'tap' | 'swipe'; sizeM(grown?: number): number }
 
 /** The held kind of tool `t` (none: another kind). */
 export const heldOf = (t: GodTool): HeldRun | null => (t.run.kind === 'held' ? t.run : null);

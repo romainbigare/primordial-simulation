@@ -118,8 +118,8 @@ const showerRun: Driver = {
 };
 
 const blowRun: Driver = {
-  // (A tap strikes where the stroke begins, at once; a swipe, where the hand is let go.)
-  begin(h, st) { const run = blowOf(st.tool)!; if (run.gesture === 'tap') h.blow.stomp(st.id, strokeSeed(st.id), st.began / 1000, st.now, run.sizeM()); },
+  // (A tap strikes where its stroke begins, as the press is let go; a swipe, when the stroke ends.)
+  begin(h, st) { const run = blowOf(st.tool)!; if (run.gesture === 'tap') h.blow.stomp(st.id, strokeSeed(st.id), st.began / 1000, st.now, run.sizeM(st.grown)); },
   tick() {},
   move() {},
   end(h, st) {

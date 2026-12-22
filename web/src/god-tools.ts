@@ -223,10 +223,10 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   };
   let sole = 1;
   const stomp: GodTool = {
-    icon: 'stomp', label: 'Stomp', pic: 'stomp', ink: '#c98a4b', code: -1, row: () => -1, touch: 'finger', run: { kind: 'blow', gesture: 'tap', sizeM: () => SOLE_LENGTHS[sole][1] },
+    icon: 'stomp', label: 'Stomp', pic: 'stomp', ink: '#c98a4b', code: -1, row: () => -1, touch: 'finger', run: { kind: 'blow', gesture: 'tap', sizeM: (grown = 0) => SOLE_LENGTHS[Math.min(sole + grown, SOLE_LENGTHS.length - 1)][1] },
     about: 'A giant boot stamps down',
-    hint: 'Tap the map. A giant boot comes down where its shadow lies. What stands under it is crushed, and its print stays in the ground for some months. Right-drag moves the map.', verb: 'Tap to stomp',
-    touchHint: 'Tap the map to stomp: the boot comes down when you lift your finger. Two fingers move the map.',
+    hint: 'Click the map. A giant boot comes down where its shadow lies; hold the button still and it grows. What stands under it is crushed, and its print stays in the ground for some months. Right-drag moves the map.', verb: 'Tap to stomp',
+    touchHint: 'Tap the map to stomp: the boot comes down when you lift your finger. Hold still and it grows. Two fingers move the map.',
     why: () => '',
     reason: why => why,
     setting: () => ({

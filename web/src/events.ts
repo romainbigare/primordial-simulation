@@ -53,7 +53,7 @@ export class WorldEvents implements RunHost {
   /** What waits for the event to be over (`whenSettled`). */
   private quiet: (() => void)[] = [];
   /** The tool and the hand's points of the stroke beginning. */
-  private taking: { tool: GodTool; beats: Beat[] } | null = null;
+  private taking: { tool: GodTool; beats: Beat[]; grown: number } | null = null;
   private work: Brushwork;
   private fx: Effects;
   private marks = new EventMarks();
@@ -122,11 +122,11 @@ export class WorldEvents implements RunHost {
   }
 
   /** The brush of tool `t` comes down at `at` (squares) at `ms`, its hand having moved through `beats` (a finger that aimed
-   * before it acted): a stroke of the event that goes on, or of a new one. */
-  down(t: GodTool, at: Point, ms: number, beats: Beat[] = []): void {
+   * before it acted, and `grown` the sizes it grew by while held): a stroke of the event that goes on, or of a new one. */
+  down(t: GodTool, at: Point, ms: number, beats: Beat[] = [], grown = 0): void {
     // (The world holds from here, before the stroke's first message: the player paints on the world they see.)
     this.page.held(true);
-    this.taking = { tool: t, beats };
+    this.taking = { tool: t, beats, grown };
     this.input({ kind: 'down', at, ms });
   }
 
@@ -228,8 +228,8 @@ export class WorldEvents implements RunHost {
 
   /** Stroke `id` of event `event` began at `at` (squares) at `ms`. */
   private began(id: number, event: number, at: Point, ms: number): void {
-    const { tool: t, beats } = this.taking!, first = !this.ofEvent(event).length;
-    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: 0, letGo: 0, waiting: false, covered: 0, added: 0, progress: -1, lit: 0, id, event, stirred: false, toll: noToll(), from: [at[0], at[1]], beats };
+    const { tool: t, beats, grown } = this.taking!, first = !this.ofEvent(event).length;
+    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: 0, letGo: 0, waiting: false, covered: 0, added: 0, progress: -1, lit: 0, id, event, stirred: false, grown, toll: noToll(), from: [at[0], at[1]], beats };
     this.strokes.set(id, st);
     // (Taken back last first: the effects, the bodies, the flood's last frame, the world's edit.)
     if (first) {

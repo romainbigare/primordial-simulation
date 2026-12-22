@@ -9,6 +9,8 @@ import type { Toll } from './event-result';
  * sent, when its brush was let go (ms; 0: not yet), and whether a paint of it waits for the core's answer (a tool with a rate paints again only once answered, with the time since and
  * the path since: the core may take longer over a paint than a frame). */
 export interface Stroke {
+  /** Of a tap that grew while held: by how many sizes (god.ts). */
+  grown: number;
   /** What the core's answers to it have told (event-result.ts). */
   toll: Toll;
   tool: GodTool; last: [number, number, number]; began: number; now: [number, number]; path: [number, number][];

@@ -106,8 +106,9 @@ test('closing god mode or taking another tool at any moment changes nothing of w
     assert.equal(stays.events.busy(), false, name);
     assert.equal(stays.held.at(-1), false, `${name}: the world is let go`);
     for (const [how, leave] of Object.entries(LEAVES)) {
-      // (With the brush down it is lifting the finger; after the lift it is nothing.)
-      assert.deepEqual(stroke(t, 600, leave, 600).log, stays.log, `${name}, ${how} with the brush down`);
+      // (With the brush down it is lifting the finger; after the lift it is nothing. A tap not yet let go is called off.)
+      const down = stroke(t, 600, leave, 600).log;
+      assert.deepEqual(down, t.run.gesture === 'tap' ? [] : stays.log, `${name}, ${how} with the brush down`);
       for (const after of [650, 1000, 2500, 5000]) assert.deepEqual(stroke(t, 600, leave, after).log, stays.log, `${name}, ${how} at ${after} ms`);
     }
   }
@@ -232,3 +233,29 @@ test('an event over says once what the core counted in all its answers, and noth
   none.run(5000);
   assert.deepEqual(lines(none), [], 'under one member nothing is said');
 });
+
+test('a tap tool acts when it is let go, grown a size each while its press holds still, and keeps what it grew when moved', () => {
+  const sizes = [12, 30, 80];
+  const boot = tool('Stomp', { kind: 'blow', gesture: 'tap', sizeM: (grown = 0) => sizes[Math.min(grown, 2)] }, { code: -1 });
+  const stamped = (held, lift) => {
+    const w = world();
+    w.god.view.drawnAt = [0, 0, 100];
+    w.god.pick(boot);
+    const asked = [];
+    w.page.blow.name = (_stroke, ask) => asked.push(ask.lengthM);
+    w.god.start(10, 10, lift);
+    held(w);
+    assert.equal(w.log.filter(l => l[1] === 'blow').length, 0, 'nothing before the lift');
+    w.god.end();
+    w.run(3000);
+    return asked;
+  };
+  for (const lift of [true, false]) {
+    assert.deepEqual(stamped(w => w.run(500), lift), [12]);
+    assert.deepEqual(stamped(w => w.run(650), lift), [30]);
+    assert.deepEqual(stamped(w => w.run(5000), lift), [80], 'no larger than the largest');
+    assert.deepEqual(stamped(w => { w.run(700); w.god.move(11, 10); w.run(400); }, lift), [30], 'a move keeps the size');
+    assert.deepEqual(stamped(w => { w.run(400); w.god.move(11, 10); w.run(400); }, lift), [12], 'and starts the wait anew');
+  }
+});
+

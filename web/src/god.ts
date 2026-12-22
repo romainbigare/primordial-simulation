@@ -24,6 +24,14 @@ import type { WorldEvents } from './events';
 const BOOTS_IN_AIR_MOST = 3;
 /** A boot, or the longest throw, drawn shorter than this, css px, is too far to see. */
 const SEEN_LEAST_PX = 6;
+/** While the press of a tap tool holds still, its size grows one step each this long, ms; a pointer that moved no more
+ * than this, css px, holds still. */
+const GROW_MS = 600, STILL_PX = 8;
+
+/** A press that has not acted yet: where it came down and is (squares), its points, m, whether it is the finger itself on
+ * the map (`ring`) or the button at the sight (`sight`), and since when and where it has held still, with the sizes it had
+ * grown by then. */
+interface Aiming { from: Point; at: Point; beats: Beat[]; ring: boolean; sight: boolean; still: { at: Point; since: number; grown: number } }
 
 export class God {
   private tool: GodTool | null = null;
@@ -36,8 +44,10 @@ export class God {
   private holdButton: HTMLButtonElement;
   private menu: GodMenu;
   private view = new GodView();
-  /** A finger aiming a tool that acts at its lift (null: none): where it came down and is (squares), and its points, m. */
-  private finger: { from: Point; at: Point; beats: Beat[] } | null = null;
+  /** A press aiming a tool that acts when it is let go (null: none): a finger on the map with a `finger` tool, and every
+   * press of a tap tool; and the wake at which what it aims next grows. */
+  private finger: Aiming | null = null;
+  private growth = 0;
 
   /** `editor`: the live world's, where there is one; `classes`: the tools, in their classes; `events`: what goes on. */
   constructor(readonly page: GodPage, editor: () => Editor | null, classes: GodClass[], private events: WorldEvents) {
@@ -104,14 +114,29 @@ export class God {
   }
 
   /** A stroke of the tool on starting at (x, y) squares, true; false if no tool is on (the map moves). Of a finger that
-   * acts at its lift (`lift`), it is only aimed: nothing begins till `end`. */
+   * acts at its lift (`lift`), and of a tap tool however it is pressed, it is only aimed: nothing begins till `end`. */
   start(x: number, y: number, lift = false, ms = performance.now()): boolean {
     if (!this.tool) return false;
     this.cancel(); this.end();
     this.says.why = '';
-    if (lift) { this.finger = { from: [x, y], at: [x, y], beats: [] }; this.move(x, y, ms); }
-    else { this.pointer.at = [x, y]; this.blows(this.tool, [x, y], []); this.page.wake(); }
+    if (lift || blowOf(this.tool)?.gesture === 'tap') {
+      const aim = this.page.aim();
+      this.finger = { from: [x, y], at: [x, y], beats: [], ring: lift, sight: !lift && aim !== null, still: { at: [x, y], since: ms, grown: 0 } };
+      this.move(x, y, ms);
+      this.grow(ms);
+    } else { this.pointer.at = [x, y]; this.blows(this.tool, [x, y], []); this.page.wake(); }
     return true;
+  }
+
+  /** The sizes the press `f` has grown by at `ms`. */
+  private grown(f: Aiming, ms: number): number { return f.still.grown + Math.floor(Math.max(ms - f.still.since, 0) / GROW_MS); }
+
+  /** Draw the map anew when the shadow of the press next grows, while it has a larger size to grow to. */
+  private grow(now: number): void {
+    schedule.cancel(this.growth);
+    const f = this.finger, run = this.tool && blowOf(this.tool);
+    if (!f || run?.gesture !== 'tap' || run.sizeM(this.grown(f, now) + 1) <= run.sizeM(this.grown(f, now))) return;
+    this.growth = schedule.after(GROW_MS - ((now - f.still.since) % GROW_MS), t => { this.page.wake(); this.grow(t); });
   }
 
   /** The pointer of the stroke, or the finger aiming, moved to (x, y) squares. */
@@ -120,40 +145,48 @@ export class God {
     if (f) {
       const s = this.view.drawnAt?.[2] ?? 1;
       f.at = [x, y];
+      if (Math.hypot(x - f.still.at[0], y - f.still.at[1]) * s > STILL_PX) { f.still = { at: [x, y], since: ms, grown: this.grown(f, ms) }; this.grow(ms); }
       handBeat(f.beats, x * s, y * s, this.page.squareM() / s, ms);
     } else this.events.move([x, y]);
     this.page.wake();
   }
 
-  /** The brush is let go (nothing where it is not down); a finger that aimed acts: a tap where it was lifted, a swipe from
-   * where it came down, along its last points. */
+  /** The brush is let go (nothing where it is not down); a press that aimed acts: a tap where it was lifted (the button's,
+   * at the sight), with the size it grew to, a swipe from where it came down, along its last points. */
   end(ms = performance.now()): void {
     const f = this.finger, t = this.tool;
-    this.finger = null;
+    this.drop();
     if (!f || !t) { this.events.up(); return; }
-    if (this.blows(t, blowOf(t)?.gesture === 'swipe' ? f.from : f.at, f.beats, ms)) this.events.up(ms);
+    const at = blowOf(t)?.gesture === 'swipe' ? f.from : (f.sight && this.page.aim()) || f.at;
+    if (this.blows(t, at, f.beats, ms, this.grown(f, ms))) this.events.up(ms);
     this.page.wake();
   }
 
   /** The finger aiming is called off: nothing is done. */
   cancel(): void {
     if (!this.finger) return;
-    this.finger = null;
+    this.drop();
     this.page.wake();
+  }
+
+  /** The press that aimed is over. */
+  private drop(): void {
+    this.finger = null;
+    schedule.cancel(this.growth);
   }
 
   /** The one way an act of tool `t` begins, at `at` (squares), with the hand's points `beats`: false where it is not
    * taken. */
-  private blows(t: GodTool, at: Point, beats: Beat[], ms = performance.now()): boolean {
+  private blows(t: GodTool, at: Point, beats: Beat[], ms = performance.now(), grown = 0): boolean {
     const run = blowOf(t);
     if (run?.gesture === 'tap' && this.events.blow.falling() >= BOOTS_IN_AIR_MOST) { this.says.note = 'Three boots are in the air. Wait for one to land.'; this.show(); return false; }
     if (run) {
       // (Too far to see: the boot, or the longest throw, is a few pixels.)
-      const px = ((run.gesture === 'tap' ? run.sizeM() : THROW_MOST_M) / this.page.squareM()) * (this.view.drawnAt?.[2] ?? Infinity);
+      const px = ((run.gesture === 'tap' ? run.sizeM(grown) : THROW_MOST_M) / this.page.squareM()) * (this.view.drawnAt?.[2] ?? Infinity);
       this.says.note = px < SEEN_LEAST_PX ? `Zoom in to see the ${run.gesture === 'tap' ? 'boot' : 'throw'}.` : '';
       this.show();
     }
-    this.events.down(t, at, ms, beats);
+    this.events.down(t, at, ms, beats, grown);
     return true;
   }
 
@@ -164,7 +197,7 @@ export class God {
     if (this.tool && aim && !stroke && (!this.pointer.at || this.pointer.at[0] !== aim[0] || this.pointer.at[1] !== aim[1])) { this.pointer.at = aim; this.pointer.ask(); }
     if (aim && stroke) this.pointer.at = aim;
     this.view.drawnAt = [ox, oy, s];
-    if (this.finger && this.tool) this.view.ring(ctx, this.finger.at, this.tool, ox, oy, s);
+    if (this.finger?.ring && this.tool) this.view.ring(ctx, this.finger.at, this.tool, ox, oy, s);
     if (!this.tool || !this.pointer.at) return;
     this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.why(), radius: this.radius, stroke, burning: stroke ?? this.events.latest, now, ox, oy, s }, this.page);
   }
@@ -186,8 +219,8 @@ export class God {
     const t = this.tool, run = t && blowOf(t), held = this.events.stroke, finger = this.finger;
     if (!run) return null;
     if (run.gesture === 'tap') {
-      const at = finger?.at ?? (held ? null : this.pointer.at);
-      return at ? { finger: false, at, sizeM: run.sizeM(), turn: bootTurn(strokeSeed(this.events.nextStroke)), way: null, trackM: 0 } : null;
+      const at = (finger?.sight && this.page.aim()) || finger?.at || (held ? null : this.pointer.at);
+      return at ? { finger: false, at, sizeM: run.sizeM(finger ? this.grown(finger, now) : 0), turn: bootTurn(strokeSeed(this.events.nextStroke)), way: null, trackM: 0 } : null;
     }
     const at = finger?.from ?? held?.from ?? this.pointer.at, beats = finger?.beats ?? held?.beats;
     if (!at) return null;
