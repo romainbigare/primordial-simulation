@@ -221,7 +221,7 @@ export const nameOf = ({ fixed, perMp, screen }) => `${fixed}+${screen} ms, ${pe
 export function playAll(sizes, cards) { return sizes.flatMap(size => cards.flatMap(card => scenarios(size).map(sc => ({ ...play(size, sc, card), size, card })))); }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
-  const results = playAll([32, 128], [{ fixed: 7, perMp: 10, screen: 10 }, { fixed: 2, perMp: 100, screen: 10 }, { fixed: 15, perMp: 30, screen: 10 }]);
+  const results = playAll([32, 128], [{ fixed: 7, perMp: 10, screen: 10 }, { fixed: 2, perMp: 100, screen: 10 }, { fixed: 15, perMp: 30, screen: 10 }, { fixed: 23, perMp: 70, screen: 10 }]);
   console.log(table(results));
   for (const r of results) for (const v of r.violations) console.log(`${r.name} (${r.size}, ${nameOf(r.card)}): ${v}`);
 }

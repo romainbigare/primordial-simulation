@@ -9,7 +9,9 @@ import { playAll, table, nameOf } from './plate-gesture.mjs';
  * cards whose whole cost is their pixels, 0.03, 0.05, 0.15 and 0.4 megapixels a frame (a slow phone close in, a phone, a fast
  * phone); then cards with a fixed cost beside the screen's, two of them past a frame together. */
 const CARDS = [...[555, 333, 111, 42].map(perMp => ({ fixed: 0, perMp, screen: 0 })),
-  { fixed: 2, perMp: 100, screen: 10 }, { fixed: 15, perMp: 30, screen: 10 }, { fixed: 7, perMp: 10, screen: 10 }];
+  { fixed: 2, perMp: 100, screen: 10 }, { fixed: 15, perMp: 30, screen: 10 }, { fixed: 7, perMp: 10, screen: 10 },
+  // (An iPhone's measured card: 33 ms a batch with its screen, 70 ms a megapixel.)
+  { fixed: 23, perMp: 70, screen: 10 }];
 const SIZES = [32, 128];
 /** The most ms a megapixel at which the view must be sharp soon after rest (a phone's). */
 const PHONE_PER_MP = 111;

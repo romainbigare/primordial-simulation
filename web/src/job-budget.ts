@@ -11,8 +11,8 @@ const TARGET_MOVING_MS = 4, TARGET_REST_MS = 10;
 const LANDING_MOVING_MS = 1.5 * RENDER_FRAME_MS, LANDING_REST_MS = 2.5 * RENDER_FRAME_MS;
 /** What `room` is multiplied by when a batch at least half full landed in time, and when one landed late. */
 const ROOM_GROW = 1.25, ROOM_SHRINK = 0.7;
-/** The plate pixels a batch holds at the start and at least (one plate: a card that is slow for another reason still gets sharp), and at most. */
-const ROOM_START = PLATE_SIDE ** 2, ROOM_MOST = 8 * ROOM_START;
+/** The plate pixels a batch holds at the start and at least, and at most. The least is two plates: below that a batch's fixed cost outweighs its plates, so a smaller batch lands hardly sooner and draws far less. */
+const ROOM_LEAST = 2 * PLATE_SIDE ** 2, ROOM_MOST = 8 * PLATE_SIDE ** 2;
 /** The ms a pixel of plates is thought to take before a batch has landed. */
 const START_MS_PER_PX = 1e-4;
 /** Weight of the latest landed batch in the measured rate. */
@@ -22,10 +22,10 @@ const RATE_MOST_MS = 100;
 
 export class JobBudget {
   /** The plate pixels the next batch may hold. */
-  room = ROOM_START;
+  room = ROOM_LEAST;
   /** The smoothed time and pixels of the landed batches, whose ratio is the card's rate. */
-  private ms = ROOM_START * START_MS_PER_PX;
-  private px = ROOM_START;
+  private ms = ROOM_LEAST * START_MS_PER_PX;
+  private px = ROOM_LEAST;
 
   /** The ms a step of the page's thread may take, by the camera's speed `pace` (0 at rest to 1: map-camera.ts `pace`). */
   targetMs(pace: number): number { return TARGET_REST_MS - (TARGET_REST_MS - TARGET_MOVING_MS) * pace; }
@@ -37,7 +37,7 @@ export class JobBudget {
   landed(px: number, ms: number, allowed: number, thread: number): boolean {
     const late = ms > allowed;
     if (px <= 0 || (late && thread > ms / 2)) return late;
-    if (late) this.room = Math.max(ROOM_START, this.room * ROOM_SHRINK);
+    if (late) this.room = Math.max(ROOM_LEAST, this.room * ROOM_SHRINK);
     else if (px >= this.room / 2) this.room = Math.min(ROOM_MOST, this.room * ROOM_GROW);
     this.ms += RATE_WEIGHT * (Math.min(ms, RATE_MOST_MS) - this.ms);
     this.px += RATE_WEIGHT * (px - this.px);
