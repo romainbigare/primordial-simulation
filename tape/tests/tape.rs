@@ -618,7 +618,7 @@ fn a_flood_saved_mid_way_is_drawn_again() {
     assert_eq!(w.edit(&[surge]), [true]);
     // (The channels' sizes are read from Flow's caches, which a loaded world finds again: they match to a few parts in 10^6.)
     let drawn = |w: &World| (pcore::flow::flood_channels(w), format!("{:?}", w.aftermath));
-    type Drawn = (Vec<(u32, pcore::flow::Channel, pcore::flow::FloodWater)>, String);
+    type Drawn = (Vec<(u32, pcore::flow::Channel, pcore::flow::FloodFlow)>, String);
     let alike = |a: &Drawn, b: &Drawn| {
         a.1 == b.1
             && a.0.len() == b.0.len()

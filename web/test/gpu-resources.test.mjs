@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { transformSync, buildSync } from 'esbuild';
+import { UNRECORDED } from './kit.mjs';
 
 const source = name => transformSync(readFileSync(new URL(`../src/${name}.ts`, import.meta.url), 'utf8'), { loader: 'ts', format: 'esm' }).code
   .replace(/^import .*$/gm, '').replace(/^export \{[^}]*\};?$/gm, '');
 const ResourceTracker = new Function(`${source('gpu-webgl2-stats')}\nreturn ResourceTracker;`)();
 const { HeldGpu, textureBytes } = new Function('matchMedia', `${source('gpu')}\nreturn { HeldGpu, textureBytes };`)(() => ({ matches: true }));
-const WebGl2 = new Function('ResourceTracker', 'textureBytes', 'measured', `${source('gpu-webgl2')}\nreturn WebGl2;`)(ResourceTracker, textureBytes, () => {});
+const WebGl2 = new Function('ResourceTracker', 'textureBytes', 'measured', 'calling', 'called', `${source('gpu-webgl2')}\nreturn WebGl2;`)(ResourceTracker, textureBytes, () => {}, UNRECORDED.calling, UNRECORDED.called);
 
 test('texture mips, array layers, reallocation and loss preserve high water', () => {
   assert.equal(textureBytes(7, 3, 2, 3, 'rgba16float'), (21 + 3 + 1) * 2 * 8);

@@ -30,7 +30,8 @@ const churn = (() => { let was = {}; return () => { const h = herdSet, now = { t
 const unlaid = () => signs.unlaid();
 /** The programs of the card as they were made, with when (ms of the page's clock): the debug log's program moments, kept from the page's start. */
 const programMade = [];
-traceTo((kind, d) => { if (kind === 'program') programMade.push({ ...d, at: performance.now() }); });
+const slowFrames = [];
+traceTo((kind, d) => { if (kind === 'program') programMade.push({ ...d, at: performance.now() }); if (kind === 'slow-frame') slowFrames.push(d); });
 /** The most levels soft of any cell with a source on the screen, of the version shown: a cell shown from a plate 5 levels coarser is flat. */
 const softMost = () => {
   const st = map.st, g = st.grid, shown = st.versions.shown;
@@ -55,7 +56,7 @@ const groundWhy = () => {
   const demanded = new Set(tiles.demanded.map(key));
   return { lacking, indexes: at, depths, fine: levelsAt(g, sc.cam.s * sc.dpr).fine, groundStep: g.groundStep, ofView: view.size, making: [...tiles.making].length, makingNotDemanded: [...tiles.making].filter(k => !demanded.has(k)).length };
 };
-window.__ew = { groundWhy, rankNow: () => { const st = map.st; return st.grid ? plateRank(st.grid, screenOf(st, st.grid), p => st.store.best(p) !== null) : null; }, unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, blowBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
+window.__ew = { slowFrames: () => { if (!slowFrames.kept) { slowFrames.kept = true; accounting(true); } return slowFrames; }, groundWhy, rankNow: () => { const st = map.st; return st.grid ? plateRank(st.grid, screenOf(st, st.grid), p => st.store.best(p) !== null) : null; }, unlaid, programs: () => programMade.splice(0), churn, shaders: SHADERS, map, sprites, liveTime: { liveS, liveDiff }, beatNow: () => map.light(), vegetation, walkSource, trailBook, blowBook, chases, herdSet, signs, animalView, lines, gear, holds, fire, god, events, between, scene, slainSource, laid, course, setGod, brushes, godTool: label => godClasses(() => pageState.live?.kinds ?? []).flatMap(c => c.categories).flatMap(c => c.tools).find(t => t.label === label),
   get world() { return pageState.world; }, get live() { return pageState.live; }, get land() { return pageState.land; }, get playing() { return pageState.playing; },
   setLayer, togglePlay, setGear: n => gear.set(n), hold: on => (on ? holds.add('look', performance.now()) : holds.drop('look')),
   open: u => fetch(u).then(r => r.arrayBuffer()).then(openSaved),

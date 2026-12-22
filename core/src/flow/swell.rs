@@ -13,15 +13,15 @@ pub const FLOOD_LEAST_M3S: f64 = 1.0;
 /// than the channels carry of their own.
 pub const SHEET_LOAD_G: f32 = 8000.0;
 
-/// The water a flood adds through a terrain sample: how much, m³/s, and the mud it carries, g/s.
+/// The liquid a flood adds through a terrain sample: how much, m³/s, and the mud it carries, g/s.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct FloodWater {
+pub struct FloodFlow {
     pub m3s: f64,
     pub mud: f64,
 }
 
-impl FloodWater {
-    /// The load of the flood's water itself, g/m³ (`SHEET_LOAD_G` where none runs).
+impl FloodFlow {
+    /// The load of the flood's liquid itself, g/m³ (`SHEET_LOAD_G` where none runs).
     pub fn load(self) -> f64 {
         if self.m3s > 0.0 {
             self.mud / self.m3s
@@ -30,7 +30,7 @@ impl FloodWater {
         }
     }
 
-    /// The load of a channel that carries `base` m³/s of its own at `own` g/m³ and this flood's water besides, g/m³:
+    /// The load of a channel that carries `base` m³/s of its own at `own` g/m³ and this flood's liquid besides, g/m³:
     /// their mean by flow; its own where the flood adds nothing.
     pub fn mixed(self, own: f64, base: f64) -> f64 {
         if self.m3s <= 0.0 {
@@ -45,8 +45,8 @@ impl FloodWater {
 /// out at its volume over τ at first), summed down the samples' ways to the open low ground; it starts with the sheet's
 /// load (`SHEET_LOAD_G`), whose mud settles out along the way as exp(−x / `settle_m`). The one rule of a flood's
 /// swollen channels, while its course runs (`Frame::channel`) and once it is laid (`flood_channels`).
-pub fn flood_runs(s: &Samples, standing: impl Iterator<Item = (usize, f64)>, drain_s: f64, settle_m: f64) -> Vec<FloodWater> {
-    let mut v = vec![FloodWater::default(); s.h.len()];
+pub fn flood_runs(s: &Samples, standing: impl Iterator<Item = (usize, f64)>, drain_s: f64, settle_m: f64) -> Vec<FloodFlow> {
+    let mut v = vec![FloodFlow::default(); s.h.len()];
     standing.for_each(|(k, m3)| {
         let m3s = m3 / drain_s;
         v[k].m3s += m3s;
@@ -74,13 +74,13 @@ pub fn streams_now(w: &World, ended: f32) -> f64 {
     ended as f64 * (-t / (w.cfg.edit_storm_days * crate::units::DAY)).exp()
 }
 
-/// The water the floods left add through each terrain sample, by the samples' order (empty where no flood stands and no
+/// The liquid the floods left add through each terrain sample, by the samples' order (empty where no flood stands and no
 /// stream runs): the larger of the stream its course left running there (`streams_now`) and what the liquid the floods
 /// left standing on the land drains through it (`flood_runs` over `Config::edit_sheet_days` of `Aftermath::flood`: each
 /// sample's depth over its area, falling by the share of the sheet each month's pass runs off); it carries the load of
-/// the drain's water. Right after the laying that is what the course's last frame drew (`Frame::channel`); the streams
+/// the drain's liquid. Right after the laying that is what the course's last frame drew (`Frame::channel`); the streams
 /// fall back over the following days.
-pub fn flood_waters(w: &World) -> Vec<FloodWater> {
+pub fn flood_flows(w: &World) -> Vec<FloodFlow> {
     let Aftermath { flood, streams, .. } = &w.aftermath;
     if streams.is_empty() && flood.iter().all(|f| f.1[0] <= 0.0) {
         return Vec::new();
@@ -92,16 +92,16 @@ pub fn flood_waters(w: &World) -> Vec<FloodWater> {
     streams.iter().for_each(|&(k, q)| {
         let (at, q) = (&mut runs[k as usize], streams_now(w, q));
         if q > at.m3s {
-            *at = FloodWater { m3s: q, mud: q * at.load() };
+            *at = FloodFlow { m3s: q, mud: q * at.load() };
         }
     });
     runs
 }
 
 /// The channels a flood swells, by the samples' order: each the terrain's sample and its channel (`swollen`) of the
-/// water the floods add there (`flood_waters`), and that water. None where it carries under `FLOOD_LEAST_M3S`.
-pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel, FloodWater)> {
-    let runs = flood_waters(w);
+/// liquid the floods add there (`flood_flows`), and that liquid. None where it carries under `FLOOD_LEAST_M3S`.
+pub fn flood_channels(w: &World) -> Vec<(u32, super::Channel, FloodFlow)> {
+    let runs = flood_flows(w);
     (0..runs.len()).filter(|&k| runs[k].m3s >= FLOOD_LEAST_M3S).map(|k| (k as u32, swollen(w, k, runs[k].m3s), runs[k])).collect()
 }
 

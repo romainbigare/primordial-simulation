@@ -83,7 +83,7 @@ impl Monthly {
             Entry::later(
                 |_, l: &mut Live| {
                     l.before = None;
-                    l.changing();
+                    l.replaced();
                     Some(l.plan.founding(&l.world))
                 },
                 move |_| founds,

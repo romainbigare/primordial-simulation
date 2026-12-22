@@ -1,7 +1,7 @@
 // What the debug log (debug.ts) watches on its own while it records: the page's pace each second (its frames, the time
 // its thread and the GPU spend, the world's worker, the memory, the ground's tiles and its detail), and the moments it flags by
 // itself: the screen that stops drawing, the world that stops stepping while it plays, an error, a lost GPU.
-import { BOOK, longest, spent } from './cost';
+import { BOOK, accounting, longest, spent } from './cost';
 import { detailSent } from './detail';
 import type { DebugPage } from './debug';
 import { PlateWatch } from './debug-plates';
@@ -63,6 +63,7 @@ export class DebugWatch {
     this.stuck = this.simStuck = false; this.wasPlaying = this.page.playing();
     this.plates.start(now);
     this.page.screens.record(true);
+    accounting(true);
     this.lastRenderAt = now;
     this.nextSampleAt = now + SAMPLE_MS;
     this.sampler = window.setInterval(() => this.sample(), SAMPLE_MS);
@@ -81,6 +82,7 @@ export class DebugWatch {
 
   stop(): void {
     this.page.screens.record(false);
+    accounting(false);
     clearInterval(this.sampler); cancelAnimationFrame(this.raf); this.raf = 0;
     this.observer?.disconnect(); this.observer = null;
     if (this.consoleWas) { console.error = this.consoleWas.error; console.warn = this.consoleWas.warn; this.consoleWas = null; }
@@ -155,7 +157,7 @@ export class DebugWatch {
         cloud_draws_per_s: round(spent('cloud draws')), target_pixels_per_s: round(spent('cloud target pixels')) },
       fire_draws_per_s: round(spent('fire draws')), fire_culled_per_s: round(spent('fire culled')),
       fire_pixels_per_s: round(spent('fire pixels')), tree_depth_draws_per_s: round(spent('tree depth draws')),
-      tree_requests_per_s: Object.fromEntries(['animals', 'interactions', 'fire', 'flood', 'other'].map(k => [k, round(spent('tree request ' + k))])),
+      tree_requests_per_s: Object.fromEntries(['animals', 'interactions', 'fire', 'flood'].map(k => [k, round(spent('tree request ' + k))])),
       screen_pixels_per_s: round(spent('map screen pixels')), live_draws_per_s: round(spent('live draws')),
       upload_bytes_per_s: { ground: round(spent(BOOK.units.ground)), animals: round(spent(BOOK.units.animals)), detail: round(spent(BOOK.units.detail)) },
       ground_delivery: Object.fromEntries(['ground request', 'ground worker', 'ground request worker ms', 'ground upload', 'ground request upload ms', 'ground first visible', 'ground request visible ms', 'ground unused eviction'].map(key => [key, round(spent(key))])),

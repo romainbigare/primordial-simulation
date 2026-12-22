@@ -2,16 +2,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { P } from './plate-kit.mjs';
-import { plain } from './kit.mjs';
+import { plain, UNRECORDED } from './kit.mjs';
 
 const { BIND, Flames, PlateCompose, LivePass, composeScreen } = new Function(
-  'sharedSlot', 'contributingSlots', 'openSea', 'squaresOf', 'half', 'notMade', 'drawCells', 'freshSlot', 'levelAt', 'strays', 'spend', 'BOOK', 'between',
+  'sharedSlot', 'contributingSlots', 'openSea', 'squaresOf', 'half', 'notMade', 'drawCells', 'freshSlot', 'levelAt', 'strays', 'spend', 'BOOK', 'between', 'inFrame',
   `${['layout', 'plate-choice', 'gpu-noise', 'plate-compose', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass', 'soft-target', 'flames', 'map-compose'].map(plain).join('\n')}
    return { BIND, Flames, PlateCompose, LivePass, composeScreen };`
 )(
   P.sharedSlot, P.contributingSlots, () => [0, 0, 0], () => 1, v => v, (gpu, names) => names.filter(name => !gpu.ready(name)),
   (_g, field, slotOf) => field.cells.map(c => ({ ...c, chain: c.chain.map(l => ({ ...l, slot: slotOf(l.at) })) })),
-  () => 2, () => 0, () => 0, () => {}, {}, { now: () => ({ ms: 5 }), ground: () => null },
+  () => 2, () => 0, () => 0, () => {}, {}, { now: () => ({ ms: 5 }), ground: () => null }, UNRECORDED.inFrame,
 );
 
 test('compose tree depth only for a prepared draw, from the version with the greater share in a fade', () => {

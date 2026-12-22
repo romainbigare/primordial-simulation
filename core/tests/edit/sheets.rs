@@ -176,7 +176,7 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     assert!(pcore::flow::flood_channels(&w).len() < laid.len(), "the swollen channels do not fall back");
 }
 
-/// The mud a flood's water carries down the channels (`flow::flood_runs`): never above the sheet's load, falling where no
+/// The mud a flood's liquid carries down the channels (`flow::flood_runs`): never above the sheet's load, falling where no
 /// more sheet drains in, and mixed by flow with a channel's own load: a mean, never above its largest source.
 #[test]
 fn a_channel_mixes_a_floods_mud_by_flow_and_it_settles_downstream() {
@@ -193,17 +193,17 @@ fn a_channel_mixes_a_floods_mud_by_flow_and_it_settles_downstream() {
     assert!((was - sheet).abs() < 1e-9, "the sheet drains at {was} g/m3");
     while s.to[at] != pcore::space::network::NONE && s.h[at] > 0.0 {
         at = s.to[at] as usize;
-        let water = runs[at];
-        assert!(water.m3s > 0.0 && water.load() < was, "the mud does not settle downstream: {} after {was}", water.load());
-        was = water.load();
+        let liquid = runs[at];
+        assert!(liquid.m3s > 0.0 && liquid.load() < was, "the mud does not settle downstream: {} after {was}", liquid.load());
+        was = liquid.load();
         for (own, base) in [(3.0, 0.0), (3.0, 1.0), (3.0, 500.0), (400.0, 2.0)] {
-            let mixed = water.mixed(own, base);
-            let (low, high) = (own.min(water.load()), own.max(water.load()));
-            assert!(mixed >= low - 1e-9 && mixed <= high + 1e-9, "{mixed} is no mean of {own} and {}", water.load());
+            let mixed = liquid.mixed(own, base);
+            let (low, high) = (own.min(liquid.load()), own.max(liquid.load()));
+            assert!(mixed >= low - 1e-9 && mixed <= high + 1e-9, "{mixed} is no mean of {own} and {}", liquid.load());
         }
-        assert_eq!(pcore::flow::FloodWater::default().mixed(3.0, 5.0), 3.0, "a channel no flood reaches keeps its load");
+        assert_eq!(pcore::flow::FloodFlow::default().mixed(3.0, 5.0), 3.0, "a channel no flood reaches keeps its load");
     }
-    assert_ne!(at, head, "the water ran nowhere");
+    assert_ne!(at, head, "the liquid ran nowhere");
 }
 
 /// The mud a flood leaves on the land keeps its own fading time (`Config::edit_silt_days`): the first month's pass does

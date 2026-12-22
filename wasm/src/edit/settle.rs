@@ -40,6 +40,15 @@ pub extern "C" fn settle() -> *const u8 {
     give(WORKING.to_string().into_bytes())
 }
 
+/// Settle what the edits of the stroke under way start that takes no time (as `settle`), the stroke going on: a fire lit
+/// while its event still goes on burns at once. A course under way lives on. Answers `{"work": true}`; the job's answer,
+/// as JSON, is a shower's (`{cells: [], changed, preview, frame, afloat: [], burnt, slain, squares}`).
+#[no_mangle]
+pub extern "C" fn settle_within() -> *const u8 {
+    work::begin(with(|l| Settling::begin(l, Answer::Within { changed: false, afloat: Vec::new() })));
+    give(WORKING.to_string().into_bytes())
+}
+
 /// Put the world back as it was before the last stroke of the brush that changed it began, once (one level). Its
 /// samples take a new version (`Relief::version`, above every one before, so no version names two grounds), and the
 /// page asks for its relief as after a build. The cells' table follows them as a job (`work::follow`; the call answers
@@ -49,7 +58,7 @@ pub extern "C" fn settle() -> *const u8 {
 pub extern "C" fn undo() -> *const u8 {
     let out = with(|l| {
         let Some((mut before, moved)) = l.before.take() else { return json!({"done": false}) };
-        l.changing();
+        l.replaced();
         // (Its samples kept as those of its new version: none are built again.)
         let version = l.world.relief.version + 1;
         before.terrain.rename_built(before.relief.version, version);

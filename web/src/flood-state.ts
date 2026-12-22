@@ -65,7 +65,7 @@ export function floodSamples(b: Uint8Array): FloodSample[] {
 const SWOLLEN_BYTES = 12;
 
 /** A channel a flood swells: its terrain sample, its width, m (`flow::swollen`), and the load its water carries, g/m³
- * (`flow::FloodWater::mixed`). */
+ * (`flow::FloodFlow::mixed`). */
 export interface Swollen { k: number; width: number; load: number }
 
 /** Of a list of swollen channels at byte `at` of `v` (its count, u32, then `SWOLLEN_BYTES` a channel), each channel. */

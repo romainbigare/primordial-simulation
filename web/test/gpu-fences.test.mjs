@@ -1,7 +1,7 @@
 // The fences behind what was sent to the card (web/src/gpu-webgl2.ts). Run after `npx tsc -p .`: `node --test test/gpu-fences.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plain } from './kit.mjs';
+import { plain, UNRECORDED } from './kit.mjs';
 
 function card() {
   let now = 0, lost = false, signalled = false, fail = false;
@@ -20,7 +20,7 @@ function card() {
     deleteSync() { calls.push('delete sync'); }, createBuffer: () => ({}), bindBuffer() {}, bufferData() {}, bindFramebuffer() {},
     readPixels() { calls.push('read'); }, getBufferSubData() { calls.push('copy'); }, deleteBuffer() {},
   };
-  const WebGl2 = new Function('performance', 'BOOK', 'measured', 'reportError', `${plain('gpu-webgl2')}\nreturn WebGl2;`)(clock, book, measure, error => errors.push(error));
+  const WebGl2 = new Function('performance', 'BOOK', 'measured', 'reportError', 'calling', 'called', `${plain('gpu-webgl2')}\nreturn WebGl2;`)(clock, book, measure, error => errors.push(error), UNRECORDED.calling, UNRECORDED.called);
   const back = Object.assign(Object.create(WebGl2.prototype), {
     gl, resources: { create() {}, allocate() {}, delete() {}, lose() {} }, fences: [], timings: [], lossGeneration: 0, watching: false,
     watch() {}, framebuffer() { return null; },

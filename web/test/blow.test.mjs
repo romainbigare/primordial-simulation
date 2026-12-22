@@ -27,13 +27,12 @@ test('a thing lands inside the fan along the way, and flies its fall from the ap
   assert.ok(f.seconds > 0 && f.apexM >= 2);
 });
 
-test('what is in the air lands in the order it left, each with its own time, and a flush lands the rest', () => {
+test('what is in the air lands in the order it left, each with its own time', () => {
   const air = new Airborne(), seen = [];
   air.launch('a', 2); air.launch('b', 1); air.launch('c', 5);
   air.tick(3, (item, t) => seen.push([item, t]));
   assert.deepEqual(seen, [['a', 2], ['b', 1]]);
   assert.ok(air.inAir());
-  air.flush(4, (item, t) => seen.push([item, t]));
-  assert.deepEqual(seen[2], ['c', 4]);
+  air.clear();
   assert.ok(!air.inAir());
 });

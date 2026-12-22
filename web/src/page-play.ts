@@ -8,7 +8,7 @@ import { GEARS, GEAR_FAST, MONTH_MS, SCENE_SPEEDS, tapeStep } from './gear-law';
 import { HOLD_BLEND_MS } from './gear-hold';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
-import { animalView, course, debug, fire, floodLive, gear, god, holds, map, panels, treks } from './page-parts';
+import { animalView, course, debug, events, fire, floodLive, gear, god, holds, map, panels, treks } from './page-parts';
 import { setFrame, syncUi } from './page-view';
 
 /** Tell the animal view how play stands: fast above real time while the world runs, and the squares in view. The live layer is woken
@@ -19,8 +19,8 @@ function watchView(): void {
   if (!fast) treks.stop(ms);
 }
 let last = 0, playYear = 0, playFrame = -1;
-/** One turn of the page's clock: a tape steps its frames at the speed shown, the animal view, fire and floods are watched, and
- * the guard lets go of a world held too long. */
+/** One turn of the page's clock: a tape steps its frames at the speed shown, what goes on in the world after the player's
+ * hand moves on (events.ts), the animal view, fire and floods are watched, and the guard lets go of a world held too long. */
 export function loop(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.25); last = now;
   const w = page.world;
@@ -36,6 +36,7 @@ export function loop(now: number): void {
       if (to.frame >= years.length - 1) { page.playing = false; syncUi(); }
     }
   }
+  events.step(now);
   watchView();
   const burning = fire.step(), felled = floodLive.fell(), marked = floodLive.mark();
   const reached = felled || marked ? floodLive.box() : null;
@@ -45,14 +46,12 @@ export function loop(now: number): void {
   schedule.next(loop);
 }
 
-/** A world held too long with no finger down is let go: the flood's course is laid and the stroke settled first, then the hold
- * ends (an event of the debug log says so). */
+/** A world held too long with no event and no flood's course live is let go (an event of the debug log says so): a hold
+ * left standing by a fault, never one of an event that still moves. */
 function guard(now: number): void {
-  if (!holds.stale(now, god.stroking())) return;
+  if (!holds.stale(now, events.busy() || course.running())) return;
   debug.event('hold-stale', { why: holds.why() });
-  holds.restamp(now);
-  course.finish();
-  god.whenSettled(() => { holds.drop('stroke'); holds.drop('course'); });
+  holds.drop('stroke'); holds.drop('course');
 }
 
 /** The gear the world is paced by: the player's, but fast while a new world grows behind the loading screen, and real time at
@@ -90,7 +89,7 @@ export function syncGear(): void {
   const l = page.live, limited = l !== null && !page.growing && god.toolOn() && gear.value > 0;
   gear.show(l && effectiveGear() > 0 ? l.stats.pace : 0, limited ? 'A tool in the hand: the world runs at real time' : '');
   const mark = $('pace-mark');
-  mark.textContent = !l ? '' : holds.hasReason('arrival') ? 'ready to explore' : holds.hasReason('course') ? 'flood running' : holds.hasReason('stroke') ? 'tool at work' : limited ? 'real time' : '';
+  mark.textContent = !l ? '' : events.waiting() ? 'saving when the tool is done' : holds.hasReason('arrival') ? 'ready to explore' : holds.hasReason('course') ? 'flood running' : holds.hasReason('stroke') ? 'tool at work' : limited ? 'real time' : '';
   mark.hidden = mark.textContent === '';
 }
 
@@ -130,6 +129,6 @@ export function setGod(on: boolean): void {
   // (On a phone its panel and big button take the dock's place, style.css.)
   document.body.classList.toggle('god-on', on);
   $('god-btn').setAttribute('aria-pressed', String(on));
-  if (!on) god.reset();
+  if (!on) god.leave();
   debug.event('powers', { on });
 }

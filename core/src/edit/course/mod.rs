@@ -27,6 +27,7 @@ use field::{Field, Grid};
 pub(super) use forcing::Forcing;
 use forcing::{fill, Joined};
 pub use frame::Frame;
+pub(super) use read::rose_from;
 use read::{Cache, Reader};
 use rise::Rise;
 pub(super) use rise::{rung, RUNGS};
@@ -54,7 +55,9 @@ pub struct Landing {
 }
 
 /// A flood under way (the module's doc): the edits it makes, its forcings (`forcing::Joined`), the bodies its surges
-/// rose from, where its first surge came ashore; the samples and the ponds' levels it began on; its working memory
+/// rose from (a sample in each: a place holds over any build of the samples, a pond's number does not), where its first
+/// surge came ashore; the samples and the ponds' levels it began on, and the ground as it stands now
+/// (`Course::follow_ground`); its working memory
 /// (`field::Field`), how its liquid rose over each sample (`rise::Rise`) and what forces its next step
 /// (`step::Forced`); the liquid an edit lays straight into each cell's ground, m³ (a deluge's: what soaks in, what
 /// falls on the open liquid); its time, s, and its next step, s; whether it ended; and the liquid that came into it and
@@ -66,6 +69,8 @@ pub struct Course {
     pub(super) bodies: Vec<u32>,
     pub(super) landing: Option<Landing>,
     samples: Arc<Samples>,
+    now: Arc<Samples>,
+    version: u32,
     levels: Vec<f64>,
     field: Field,
     rise: Rise,
@@ -80,8 +85,8 @@ pub struct Course {
     pub(super) left: f64,
 }
 
-/// What a flood brings to a course (`Course::begin`, `Course::join`): the edit, its forcing, the body a surge rose
-/// from, the samples a surge comes ashore over with their share of its rise, where it came ashore, the rain on each
+/// What a flood brings to a course (`Course::begin`, `Course::join`): the edit, its forcing, a sample of the body a
+/// surge rose from, the samples a surge comes ashore over with their share of its rise, where it came ashore, the rain on each
 /// sample, m/s, and the liquid laid straight into each cell, m³.
 pub(super) struct Start {
     pub edit: Edit,
@@ -105,6 +110,8 @@ impl Course {
             bodies: Vec::new(),
             landing: None,
             levels: w.pond_levels(),
+            now: s.clone(),
+            version: w.relief.version,
             samples: s,
             field: Field::new(grid),
             rise: Rise::default(),
@@ -132,15 +139,18 @@ impl Course {
         if self.over {
             return false;
         }
-        if let Some(b) = body.filter(|b| !self.bodies.contains(b)) {
-            let f = &self.field;
-            if (0..f.len()).any(|c| !f.open[c] && self.samples.pond[f.k[c] as usize] == b) {
-                return false;
+        if let Some(k) = body {
+            let (s, f) = (&self.samples, &self.field);
+            let b = s.pond[k as usize];
+            if !rose_from(s, &self.bodies, b) {
+                if (0..f.len()).any(|c| !f.open[c] && s.pond[f.k[c] as usize] == b) {
+                    return false;
+                }
+                self.bodies.push(k);
             }
-            self.bodies.push(b);
-            self.bodies.sort_unstable();
         }
-        let mut reader = Reader { w, s: &self.samples, levels: &self.levels, bodies: &self.bodies, cache: &mut self.cache };
+        let h = &self.now.h;
+        let mut reader = Reader { w, s: &self.samples, h, levels: &self.levels, bodies: &self.bodies, cache: &mut self.cache };
         let mut at = Vec::with_capacity(forced.len() + rain.len());
         for (&k, &share) in &forced {
             let c = self.field.take(k as usize, &mut reader);
@@ -203,10 +213,11 @@ impl Course {
 
     /// The course advanced (`advance`) until its time is `until` s or more, `steps` steps at most, or it ends.
     fn run(&mut self, w: &World, until: f64, steps: usize) {
+        self.follow_ground(w);
         let law = Law { g: w.cfg.gravity, n: w.cfg.edit_roughness, roots: w.cfg.edit_drown_m };
         let (ends, longest) = (self.ends(), self.longest());
-        let Course { field, rise, forced, room, cache, samples, levels, bodies, joined, t, dt, over, came, left, .. } = self;
-        let mut reader = Reader { w, s: samples, levels, bodies, cache };
+        let Course { field, rise, forced, room, cache, samples, now, levels, bodies, joined, t, dt, over, came, left, .. } = self;
+        let mut reader = Reader { w, s: samples, h: &now.h, levels, bodies, cache };
         for _ in 0..steps {
             if *over || *t >= until {
                 break;
@@ -217,6 +228,22 @@ impl Course {
             (*t, *came, *left, *dt) = (*t + step, *came + done.came, *left + done.left, done.next);
             rise.note(field, *t);
             *over = *t >= ends && (done.fastest < REST_M_S || *t >= ends + AFTER_S);
+        }
+    }
+
+    /// The ground under the course taken as it stands on `w`, where an edit moved it and the samples were built again
+    /// (`Relief::version`): each sample of its set that is not the open liquid takes its new height and keeps the depth
+    /// of its liquid, so the volume is kept and the liquid runs into a fresh crater. Samples taken in later read it too.
+    fn follow_ground(&mut self, w: &World) {
+        if w.relief.version == self.version {
+            return;
+        }
+        (self.now, self.version) = (w.terrain_samples(), w.relief.version);
+        let f = &mut self.field;
+        for c in 0..f.len() {
+            if !f.open[c] {
+                f.z[c] = self.now.h[f.k[c] as usize];
+            }
         }
     }
 

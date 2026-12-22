@@ -13,9 +13,9 @@ import { showErrors } from './errors';
 import { bootBytes, bootPlan } from './boot-watch';
 import { listenKeys } from './page-keys';
 import { $, pageState as page } from './page-state';
-import { boot, charts, gear, god, holds, map, panels } from './page-parts';
+import { boot, charts, events, gear, god, holds, map, panels } from './page-parts';
 import { fail, inspect, setFrame, setLayer } from './page-view';
-import { godOn, loop, setGod, togglePlay } from './page-play';
+import { godOn, loop, setGod, syncGear, togglePlay } from './page-play';
 import { download, load, newWorld, openSaved, startLive, stopReference } from './page-live';
 
 showErrors($('errors'));
@@ -39,7 +39,8 @@ $('inspect-btn').onclick = () => {
 };
 $('god-btn').onclick = () => setGod(!godOn());
 // (Between strokes: a stroke that rests settles first.)
-$('save').onclick = () => god.whenSettled(() => { if (page.live) { page.savesAsked.push(download); page.live.save(); } });
+// (A save asked while an event goes on waits till it is over, and the pace mark says so: at most about 25 s of a flood.)
+$('save').onclick = () => { events.whenSettled(() => { if (page.live) { page.savesAsked.push(download); page.live.save(); } }); syncGear(); };
 $('fit').onclick = () => map.fit();
 $<HTMLInputElement>('chartfind').oninput = e => charts.filter((e.target as HTMLInputElement).value);
 $<HTMLInputElement>('tl').oninput = e => setFrame(+(e.target as HTMLInputElement).value);

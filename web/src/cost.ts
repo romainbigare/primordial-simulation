@@ -1,6 +1,8 @@
 // What the page spends, for the cost line (numbers.ts `showCost`) and the debug log (debug-watch.ts): amounts (ms of the
 // page's thread, frames, tiles, ...) summed by name over one whole second, and the last whole second's sums, per second;
-// and the most of each timed name in that second.
+// and the most of each timed name in that second. While a debug log records, also the account of each map frame (`accounting`):
+// the ms of each part of it and the calls to the card worth naming, told to the log where the frame was slow (`slow-frame`).
+import { trace } from './trace';
 
 /** The time the sums are taken over, ms. */
 const COST_WINDOW_MS = 1000;
@@ -93,11 +95,71 @@ export function measured(key: string, ms: number): void {
   tops.set(key, Math.max(tops.get(key) ?? 0, ms));
 }
 
+// ---------------------------------------------------------------- the account of a frame
+
+/** A frame is told to the log where its draw, a part of it or a call to the card took this long, ms. */
+const ACCOUNT_SLOW_MS = 50;
+/** A call to the card that is not a first draw, a new texture or a large upload is kept only past this, ms. */
+const CALL_SLOW_MS = 10;
+/** An upload to the card is kept from this many bytes. */
+const UPLOAD_LARGE_BYTES = 1 << 20;
+/** The newest calls kept between two frames. */
+const CALLS_KEPT = 48;
+/** The parts of less than this are left out of the log, ms. */
+const PART_LEAST_MS = 1;
+
+/** A call to the card: which context (`map`, `effects`), what it did (`draw`, `texture`, `upload`, `buffer`, ...), what on (a
+ * program's use, a texture's label), its bytes, and whether it was the context's first draw of that use. */
+export interface CardCall { context: string; op: string; name: string; bytes?: number; first?: boolean }
+
+/** What is kept since the last frame ended (null: no log records, and nothing is kept). */
+let account: { parts: Map<string, number>; calls: (CardCall & { ms: number; at: number })[] } | null = null;
+
+/** Keep the account of each frame from now on, or none. */
+export function accounting(on: boolean): void { account = on ? { parts: new Map(), calls: [] } : null; }
+
+function accountPart(name: string, ms: number): void { account!.parts.set(name, (account!.parts.get(name) ?? 0) + ms); }
+
+/** Run `f` as the part `name` of the frame's account: timed only while one is kept. Parts may hold parts. */
+export function inFrame<T>(name: string, f: () => T): T {
+  if (!account) return f();
+  const t0 = performance.now();
+  try { return f(); } finally { if (account) accountPart(name, performance.now() - t0); }
+}
+
+/** The time a call to the card begins (0: no account is kept, and `called` does nothing). */
+export function calling(): number { return account ? performance.now() : 0; }
+
+/** The call to the card begun at `t0` (`calling`) is done. */
+export function called(t0: number, call: CardCall): void {
+  if (!t0 || !account) return;
+  const at = performance.now(), ms = at - t0;
+  if (ms < CALL_SLOW_MS && !call.first && call.op !== 'texture' && (call.bytes ?? 0) < UPLOAD_LARGE_BYTES) return;
+  account.calls.push({ ...call, ms, at });
+  if (account.calls.length > CALLS_KEPT) account.calls.shift();
+}
+
+/** A map frame whose draw took `ms` is done: told to the log where it was slow, and the account begins again. */
+export function frameAccounted(ms: number): void {
+  if (!account) return;
+  const { parts, calls } = account;
+  if (ms >= ACCOUNT_SLOW_MS || [...parts.values()].some(v => v >= ACCOUNT_SLOW_MS) || calls.some(c => c.ms >= ACCOUNT_SLOW_MS)) {
+    const now = performance.now(), tenth = (v: number) => Math.round(10 * v) / 10;
+    trace('slow-frame', {
+      ms: tenth(ms),
+      parts: Object.fromEntries([...parts].filter(([, v]) => v >= PART_LEAST_MS).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, tenth(v)])),
+      calls: calls.map(({ at, ms: took, ...c }) => ({ ...c, ms: tenth(took), ago_ms: Math.round(now - at) })),
+    });
+  }
+  parts.clear(); calls.length = 0;
+}
+
 /** Run `f`, its time on the page's thread added to `key` (ms) and one to `key` + ' n'. */
 export function timed<T>(key: string, f: () => T): T {
   const t0 = performance.now();
   try { return f(); } finally {
     const ms = performance.now() - t0;
     measured(key, ms);
+    if (account) accountPart(key, ms);
   }
 }

@@ -410,7 +410,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .godpanel { --covers: bottom; position: fixed; z-index: 2; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) + env(safe-area-inset-bottom)); display: block; touch-action: pan-y; }
   .godpanel .glass { background: color-mix(in srgb, var(--solid) 94%, transparent); }
   .gbar { height: var(--gbar); padding: 2px calc(var(--hold) + 10px) 2px 8px; border-radius: 24px; }
-  .ghint, .listing .gwhy { display: none; }
+  .ghint:not(.touch), .listing .gwhy { display: none; }
   .gsheet, .gpop, .gwhy { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--rise) + var(--gap)); }
   .gwhy { right: calc(var(--hold) + var(--gap)); bottom: calc(100% + var(--gap)); }
   .gsheet { max-height: 50dvh; border-radius: 22px; }

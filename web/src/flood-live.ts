@@ -30,7 +30,7 @@ const SHADE_STRENGTH = 0.5;
 const COURSE_VEC4S = 4;
 
 export class FloodLive implements LiveLayer {
-  readonly depthSource = 'flood';
+  readonly name = 'flood';
   /** The live map, whose ground the flood stands on (none: nothing is drawn). */
   land: Land | null = null;
   private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;

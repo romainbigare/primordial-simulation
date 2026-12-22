@@ -1,5 +1,5 @@
 //! What a course reads of the world as its set grows (`Reader`, a `field::Ground`): each terrain sample's ground as the
-//! samples stand (`Samples::h`, as built over the ground the edits shaped), the liquid at rest over it (a pond's level,
+//! samples stand now (`Samples::h`, as built over the ground the edits shaped), the liquid at rest over it (a pond's level,
 //! the sheet an earlier flood left on its cell: `flow::sheet_levels`), or the open liquid's level where it lies under the
 //! open low ground or a body a surge rose from; the channel of what runs through it (`World::channel` of
 //! `World::discharge`, along its way, `Samples::to`), and the stems of its cell's plants (`Cover::stems`).
@@ -27,11 +27,18 @@ struct Cell {
     stems: u32,
 }
 
-/// The world a course reads (`Ground`): the samples and the ponds' levels it began on, the bodies its surges rose from
-/// (their liquid is the open liquid's, held at its level), and what it read before.
+/// Whether the pond `p` of the samples `s` is a body a surge rose from, `bodies` a sample in each.
+pub(in crate::edit) fn rose_from(s: &Samples, bodies: &[u32], p: u32) -> bool {
+    bodies.iter().any(|&k| s.pond[k as usize] == p)
+}
+
+/// The world a course reads (`Ground`): the samples and the ponds' levels it began on, the heights of the ground as it
+/// stands now (`h`), a sample in each body its surges rose from (their liquid is the open liquid's, held at its level),
+/// and what it read before.
 pub(super) struct Reader<'a> {
     pub w: &'a World,
     pub s: &'a Samples,
+    pub h: &'a [f64],
     pub levels: &'a [f64],
     pub bodies: &'a [u32],
     pub cache: &'a mut Cache,
@@ -63,7 +70,7 @@ impl Ground for Reader<'_> {
     /// deep, along its way.
     fn spot(&mut self, k: usize) -> Spot {
         let (s, p) = (self.s, self.s.pond[k]);
-        if p != NONE && (s.ponds[p as usize].pass == NONE || self.bodies.contains(&p)) {
+        if p != NONE && (s.ponds[p as usize].pass == NONE || rose_from(s, self.bodies, p)) {
             return Spot { open: true, z: s.h[k], start: crate::flow::surface_at(s, self.levels, k), channel: None, stems: 0 };
         }
         let cell = self.w.cell_under(self.w.sample_place(k, s.across));
@@ -78,7 +85,7 @@ impl Ground for Reader<'_> {
         } else {
             read.sheet.map_or(0.0, |l| (l - s.h[k]).max(0.0))
         };
-        Spot { open: false, z: s.h[k], start, channel: self.channel(k, read), stems: read.stems }
+        Spot { open: false, z: self.h[k], start, channel: self.channel(k, read), stems: read.stems }
     }
 
     fn stems(&self, p: u32) -> &Stems {

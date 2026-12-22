@@ -34,7 +34,7 @@ function partOf(b: Box | null, f: LiveFrame): number[] | null {
 }
 
 export class Flames implements LiveLayer {
-  readonly depthSource = 'fire';
+  readonly name = 'fire';
   /** The live map, whose ground the flames stand on (none: no flames drawn). */
   land: Land | null = null;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };

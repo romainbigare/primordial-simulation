@@ -1,7 +1,7 @@
 import type { IslandShape } from './shape';
 import type { Weather } from './weather';
 import { World, makeWorld, Meta } from './data';
-import { BOOK, timed } from './cost';
+import { BOOK, inFrame, timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
 import type { BlowAsk } from './blow-types';
 import type { Built, Preview } from './ground';
@@ -92,7 +92,7 @@ export class Live {
   /** The answers awaited about how high the wave of a crater is, in the order asked. */
   private splashes: ((heightM: number) => void)[] = [];
   /** The answers awaited of a flood's course (worker.ts `course`), by what was asked, in the order asked. */
-  private courses: { began: ((b: boolean) => void)[]; frames: ((f: CourseFrame) => void)[]; ended: ((changed: boolean) => void)[] } = { began: [], frames: [], ended: [] };
+  private courses: { began: ((b: boolean) => void)[]; frames: ((f: CourseFrame | null) => void)[]; ended: ((changed: boolean) => void)[] } = { began: [], frames: [], ended: [] };
   private url: string;
   /** The frames taken that wait for their answer (`shown`), and the listener that answers them when the page is hidden and
    * tells the worker to hold the world while it is (worker.ts `sight`: the world steps and posts frames only while the page
@@ -121,7 +121,7 @@ export class Live {
       if (m.kind === 'runup') return this.runUps.shift()?.(runUpOf(m.runup!));
       if (m.kind === 'splash') return this.splashes.shift()?.(m.height!);
       if (m.kind === 'course') return this.courses.began.shift()?.(m.began!);
-      if (m.kind === 'courseFrame') { const f = courseFrameOf(m.course!), answer = this.courses.frames.shift(); if (f) answer?.(f); return; }
+      if (m.kind === 'courseFrame') return this.courses.frames.shift()?.(courseFrameOf(m.course!));
       if (m.kind === 'saved') return on.saved(m.saved!, m.year);
       // The things of the window asked for, of a held world (worker.ts `things`).
       if (m.kind === 'things') return timed(BOOK.month.frame, () => on.things(m.things));
@@ -132,8 +132,8 @@ export class Live {
       if (m.kind === 'courseEnded') return this.courses.ended.shift()?.(m.changed!);
       // A stroke's relief, before the world settles (worker.ts `settle`): the ground is made again meanwhile.
       if (m.kind === 'relief') { this.forkPlace = null; this.forks = new Uint8Array(); this.relief = { relief: m.relief!, version: m.reliefVersion }; this.version = m.reliefVersion; return on.relief(); }
-      if (m.kind === 'brushed') return on.brushed(JSON.parse(m.text) as Brushed);
-      if (m.kind === 'settled') return on.settled(JSON.parse(m.text) as Settled);
+      if (m.kind === 'brushed') return inFrame('core brushed', () => on.brushed(JSON.parse(m.text) as Brushed));
+      if (m.kind === 'settled') return inFrame('core settled', () => on.settled(JSON.parse(m.text) as Settled));
       if (m.kind === 'undone') return on.undone((JSON.parse(m.text) as { done: boolean }).done);
       if (m.forks) { this.forks = m.forks; this.forkPlace = m.forkPlace ?? null; }
       if (m.discharge) this.discharge = m.discharge;
@@ -283,6 +283,8 @@ export class Live {
   }
   /** A blow of Stomp or Flick (blow.ts): one message, one answer (`on.brushed`, as a brush's: the takers it killed). */
   blow(ask: BlowAsk): void { this.worker.postMessage({ cmd: 'blow', ask }); }
+  /** Settle what the stroke's edits start, the stroke going on (answered by `on.brushed`). */
+  settleWithin(): void { this.worker.postMessage({ cmd: 'settleWithin' }); }
   /** End the stroke: what its edits start that takes no time runs at once (answered by `on.settled`). */
   settle(): void { this.worker.postMessage({ cmd: 'settle' }); }
   /** The world as a snapshot file of `ew run`, its gzip (answered by `on.saved`, with its year). */

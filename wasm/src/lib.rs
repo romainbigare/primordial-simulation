@@ -53,7 +53,7 @@ const LOAD_SHOWS: f64 = 0.25;
 /// (`ground_shown`) and of each built since, oldest first (`since`, `Built`), what edits had shaped, from which
 /// `preview` tells the page what edits moved since: the last is the version the cells' table is of; the samples the
 /// last paint moved and those beside them (`shown::preview` of a part); the count of the changes the shell made to the
-/// world (`Live::changing`), the forecast of a surge (`course::Forecast`), a flood's course under way (`course`), the
+/// world (`Live::edited`), the forecast of a surge (`course::Forecast`), a flood's course under way (`course`), the
 /// ways of the takers of the last years (`view::Ways`; empty at a new or an opened world) and the takers' list last made
 /// (`view::herds`) with its version, one more each time its bytes changed (`frames::takers_version`).
 struct Live {
