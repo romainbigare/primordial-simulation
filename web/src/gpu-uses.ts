@@ -22,7 +22,7 @@ export const USES: Record<string, Use[]> = {
   // The plates on the screen, over the open sea or, in a world change's fade, over what is drawn, or into the picture read back (plate-compose.ts, map-readback.ts); their trees' depth.
   plates: [canvas(false), canvas(true), into(1)], snow_ramp: [into(1)], fall_noise: [into(1)], plate_trees: [into(1)],
   // The live layers over the screen (live-pass.ts) and the tools' effects over it (brush-overlay.ts).
-  members: [canvas(true)], interactions: [canvas(true)], lines: [canvas(true)], signs: [canvas(true)], flames: [canvas(true)], moving_flood: [canvas(true)],
+  members: [canvas(true)], interactions: [canvas(true)], lines: [canvas(true)], signs: [canvas(true)], flames: [canvas(true)], moving_flood: [canvas(true)], logs: [canvas(true)],
   brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], blow: [canvas(true)],
   cloud: [{ to: 'rgba8unorm-srgb', n: 1, blend: true }],
   // A texel read once (`HeldGpu.touch`), the smoke, the readbacks (map-readback.ts).

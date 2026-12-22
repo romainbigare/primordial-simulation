@@ -46,6 +46,20 @@ fn a_flood_makes_logs_the_same_in_pieces_and_keeps_its_books() {
 }
 
 #[test]
+fn a_logs_last_frame_place_is_its_place_in_the_world() {
+    let mut w = planted();
+    let e = surge(&w);
+    let mut c = w.begin_course(&e).expect("a flood");
+    c.advance(&w, f64::INFINITY);
+    let shown = c.frame(&w).logs;
+    assert!(w.end_course(c));
+    assert_eq!(shown.len(), w.aftermath.logs.len());
+    for (s, l) in shown.iter().zip(&w.aftermath.logs) {
+        assert_eq!((s.log.at, s.log.turn, s.log.length, s.log.width, s.tip), (l.at, l.turn, l.length, l.width, 1.0));
+    }
+}
+
+#[test]
 fn a_flood_over_bare_ground_or_low_plants_makes_no_logs() {
     let mut w = worldgen::testkit::small_world();
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);

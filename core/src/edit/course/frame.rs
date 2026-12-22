@@ -1,15 +1,15 @@
 //! A frame of a course for a shell to draw (`Course::frame`), and what the liquid it would leave drains (`drains`).
 
+use super::drift::After;
 use super::Course;
+use crate::edit::logs::Shown;
 use crate::flow::{flood_runs, FloodFlow};
 use crate::World;
 
 /// A frame of a course for a shell to draw (`Course::frame`): the box of samples the course spans (its first column
 /// and row, its width and height), its time, s, and of each sample of the box row by row the depth of the liquid over
 /// its ground, m (of the open liquid none), its velocity east and south, m/s, and when the liquid first stood on it, s
-/// (NaN: not yet), and its records so far as the flood's force reads them at the end (`Kept`, `World::press`): the most
-/// of depth squared times speed squared over its banks, m⁴/s², the way it ran then (a unit vector east and south) and
-/// the most of its speed squared, m²/s²; what its channel carries now, m³/s: the larger of the stream through it
+/// (NaN: not yet), and the share of its tall plants that fell (`Drift::share`); the logs where they lie (`Shown`); what its channel carries now, m³/s: the larger of the stream through it
 /// (`Field::through`) and what the liquid the laying keeps standing on the land drains through it (`drains`), the flow
 /// a shell swells its channel by (`flow::swollen`; at the course's end the laid world's `flow::flood_channels`); the
 /// samples the laying would keep as flooded now (`keeps`: the flood's mark, `Aftermath::flood`); and the samples of the
@@ -23,9 +23,8 @@ pub struct Frame {
     pub depth: Vec<f32>,
     pub velocity: Vec<[f32; 2]>,
     pub arrive: Vec<f32>,
-    pub push: Vec<f32>,
-    pub lean: Vec<[f32; 2]>,
-    pub rush: Vec<f32>,
+    pub fallen: Vec<f32>,
+    pub logs: Vec<Shown>,
     pub channel: Vec<f32>,
     /// The load of the liquid the channel gains, g/m³ (`FloodFlow::load`)
     pub load: Vec<f32>,
@@ -41,17 +40,17 @@ impl Course {
         let n = across * down;
         let drains = self.drains(w);
         let (none, still) = (vec![0.0; n], vec![[0.0; 2]; n]);
+        let after = After { w, s: &self.samples, levels: &self.levels, field: f, cache: &self.cache };
         let mut out = Frame {
             first: [x0, y0],
             across,
             down,
             time: self.t,
             depth: none.clone(),
-            velocity: still.clone(),
+            velocity: still,
             arrive: vec![f32::NAN; n],
-            push: none.clone(),
-            lean: still,
-            rush: none.clone(),
+            fallen: none.clone(),
+            logs: self.drift.shown(&after, self.t),
             channel: none.clone(),
             load: none,
             marked: Vec::new(),
@@ -62,8 +61,7 @@ impl Course {
             let at = (k / f.grid.across - y0) * across + k % f.grid.across - x0;
             let v = f.velocity(c);
             (out.depth[at], out.velocity[at], out.arrive[at]) = (f.d[c] as f32, [v[0] as f32, v[1] as f32], f.arrive[c]);
-            (out.push[at], out.lean[at], out.rush[at], out.channel[at]) =
-                (f.push[c], f.lean[c], f.rush[c], f.through[c].max(drains[k].m3s as f32));
+            (out.fallen[at], out.channel[at]) = (self.drift.share(&after, c) as f32, f.through[c].max(drains[k].m3s as f32));
             out.load[at] = drains[k].load() as f32;
             if self.keeps(k, f.peak[c] as f64) {
                 out.marked.push(k as u32);

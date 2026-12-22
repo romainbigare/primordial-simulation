@@ -24,6 +24,17 @@ pub struct Log {
     pub stems: u32,
 }
 
+/// A log as a course shows it (`Course::frame`): the log where it lies now, how far its tree has tipped over (0
+/// standing, 1 lying), whether it floats and a number of its own in the course, by which a viewer follows it from frame
+/// to frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    pub log: Log,
+    pub tip: f32,
+    pub afloat: bool,
+    pub id: u32,
+}
+
 /// A log a course leaves: the cell it broke in and the walls it takes with it, kg.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Felled {

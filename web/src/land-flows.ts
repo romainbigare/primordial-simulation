@@ -6,7 +6,7 @@ import { Box, Gpu, Texture } from './gpu';
 import type { Preview } from './ground';
 import { half, unhalf } from './canopy';
 import { POND_STEPS } from './layout';
-import { floodSamples, floodSilt, floodSwollen, standingOf } from './flood-state';
+import { NO_LOGS, floodLogs, floodSamples, floodSilt, floodSwollen, standingOf, type Logs } from './flood-state';
 import type { FloodSample, Swollen } from './flood-state';
 import type { CourseFrame } from './flood-course';
 import type { Laws, SamplesOf } from './land-laws';
@@ -29,6 +29,8 @@ export class LandFlows {
   /** The water the floods left standing and the silt they carried out, as the live layer draws them (flood-state.ts
    * `standingOf`; null: none). */
   standing: CourseFrame | null = null;
+  /** The logs the world keeps (flood-state.ts `floodLogs`). */
+  logs: Logs = NO_LOGS;
   /** The water that stood in the frame before, which the drawn water drains from at the clock's share (`standing` itself
    * where the latest frame did not come in over the last), and whether it did. */
   before: CourseFrame | null = null;
@@ -116,6 +118,7 @@ export class LandFlows {
     this.floodList = floodSamples(bytes);
     this.floodChannels = floodSwollen(bytes);
     this.mud = new Map(this.floodList.map(f => [f.k, f.mud]));
+    this.logs = floodLogs(bytes);
     this.standing = standingOf(this.floodList, floodSilt(bytes), this.samples.across);
     if (!this.stepped) this.before = this.standing;
     this.flowsDue = this.floodDue = true;

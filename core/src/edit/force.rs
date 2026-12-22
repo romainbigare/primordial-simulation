@@ -35,21 +35,20 @@ pub struct Flow {
 /// The most of min(h, H)² u² a flow pressed a stem `height` m tall with, m⁴/s²: the depth and the speed of one moment
 /// (`push`: h² u² at its most), and of a stem it ran over no more than H² times the most of u² (`rush`). Its moment
 /// about the stem's foot is ¼ ρ C_d D times this.
-pub fn reach(push: f64, rush: f64, height: f64) -> f64 {
+fn reach(push: f64, rush: f64, height: f64) -> f64 {
     push.min(height * height * rush)
 }
 
 /// Whether a flow that pressed a stem `height` m tall with `push` and `rush` breaks it, where it bears `bound` m⁴/s²: its
-/// `reach` passes the bound. The page draws the stems that break by this rule too, in its two languages
-/// (web/src/flood-felling.ts `stemBreaks`, web/shaders/lib/felled.wgsl `stem_breaks`); a test says each holds it as written here.
-pub fn breaks(push: f64, rush: f64, height: f64, bound: f64) -> bool {
+/// `reach` passes the bound.
+fn breaks(push: f64, rush: f64, height: f64, bound: f64) -> bool {
     reach(push, rush, height) > bound
 }
 
 /// The most of min(h, H)² u² (`reach`) a stem `width` m wide with `walls` kg of walls of solid breaking at `rupture` Pa
 /// bears in a liquid of density `rho` kg/m³, m⁴/s²: what it bears (`cover::bears`) over ¼ ρ C_d D. A flow that presses
 /// it more breaks it (`World::press`).
-pub fn bound(ph: &Physics, rupture: f64, rho: f64, width: f64, walls: f64) -> f64 {
+pub(super) fn bound(ph: &Physics, rupture: f64, rho: f64, width: f64, walls: f64) -> f64 {
     crate::cover::bears(ph, rupture, width, walls) / (0.25 * rho * CYLINDER_DRAG * width).max(f64::MIN_POSITIVE)
 }
 
@@ -159,14 +158,5 @@ mod tests {
         assert!(!breaks(10.0, 4.0, 2.0, 11.0), "the push caps the reach at 10");
         assert!(!breaks(100.0, 1.0, 2.0, 5.0), "the stem's height caps the reach at 2 x 2 x 1 = 4");
         assert_eq!(reach(10.0, 4.0, 2.0), 10.0);
-    }
-
-    /// The page holds the rule the way `breaks` says it (a copy in each of its two languages, which no number pins).
-    #[test]
-    fn the_page_breaks_stems_by_the_cores_rule() {
-        let script = include_str!("../../../web/src/flood-felling.ts");
-        let shader = include_str!("../../../web/shaders/lib/felled.wgsl");
-        assert!(script.contains("Math.min(push, height * height * rush) > bound"));
-        assert!(shader.contains("min(f.push, height * height * f.rush) > bound"));
     }
 }

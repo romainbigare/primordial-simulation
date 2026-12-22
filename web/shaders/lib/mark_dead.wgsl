@@ -28,7 +28,7 @@ fn surge_lie(at: vec2f) -> vec2f {
 fn lie_marked(lie: vec2f) -> vec2f { return vec2f(fract(atan2(lie.y, lie.x) / (2.0 * PI) + 1.0), min(length(lie), 1.0)); }
 fn lie_read(m: Seen) -> vec2f { return m.under * vec2f(cos(2.0 * PI * m.tint), sin(2.0 * PI * m.tint)); }
 fn dead_at(l: i32, k: vec2f, fp: vec3i, lie: vec2f) -> Dead {
-  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0), vec2i(0), vec2f(0.0), 0.0, 0.0), 0.0, 0.0);
+  var out = Dead(Snag(-1, 0, 0.0, 0.0, 0.0, 1.0, vec3f(1.0), 0.0, vec2f(0.0), vec2i(0), 0.0, 0.0), 0.0, 0.0);
   if (l != STANDS) { return out; }
   let at = cover.corner.xy + mark_foot(l, k);
   let dead = patch_dead(fp);
@@ -83,7 +83,7 @@ fn dead_box(l: i32, q: Snag, lie: f32) -> f32 {
     // (Its crown spreads `FELL_CROWN` of its length to each side of its trunk's line; the box holds the trunk's way and the crown.)
     // (A trunk the current carried lies `off` from its foot: the box holds it there.)
     let pad = FELL_CROWN * q.h + w;
-    let m = pad + q.h * vec4f(max(-q.fell.x, 0.0), max(q.fell.x, 0.0), max(-q.fell.y, 0.0), max(q.fell.y, 0.0)) + vec4f(max(-q.off.x, 0.0), max(q.off.x, 0.0), max(-q.off.y, 0.0), max(q.off.y, 0.0));
+    let m = pad + q.h * vec4f(max(-q.fell.x, 0.0), max(q.fell.x, 0.0), max(-q.fell.y, 0.0), max(q.fell.y, 0.0));
     let far = f32(margin(l));
     let steps = min(ceil(max(m, vec4f(lie)) / g.z * box_steps(l)), vec4f(far) * box_steps(l));
     return steps.x + 64.0 * (steps.y + 64.0 * (steps.z + 64.0 * steps.w));

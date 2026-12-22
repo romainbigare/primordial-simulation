@@ -5,7 +5,7 @@
 
 use crate::layout::words;
 use pcore::cover::{self, dec, Cover, Parts, FROST, FUEL, GROUPS, MOIST, NP, SEED, STORE, WALLS};
-use pcore::{edit, Physics, World};
+use pcore::{Physics, World};
 use tape::per_land;
 
 words! {
@@ -14,7 +14,7 @@ words! {
 }
 words! {
     /// The numbers of a group of plants in a kind's row (`TABLE_GROUP`).
-    GroupWord { perM2, height, closed, width, bound }
+    GroupWord { perM2, height, closed, width }
 }
 words! {
     /// The numbers of a kind's row after its groups: where it stands under the liquid, and how dense on its land's
@@ -89,16 +89,13 @@ fn dense(strip: f64, saturated: f64) -> [f64; 2] {
 /// What a slot's row reads of its cell `i`: the height of its liquid's level over its lowest ground, m
 /// (`flow::levels`), what its cover's slots ran at in its last month (`Counters::ran_month`; none before its first),
 /// the share of its land saturated (`WetGround::share`; none where the month's start found no wet ground), the density
-/// of its walls, kg/m³, its area, m², the stress its walls' solid breaks at, Pa, and the density of the world's liquid,
-/// kg/m³, that a flood runs in.
+/// of its walls, kg/m³, and its area, m².
 struct Ground<'a> {
     level: f64,
     ran: Option<&'a [cover::Ran; cover::SLOTS]>,
     saturated: f64,
     rho: f64,
     area: f64,
-    rupture: f64,
-    liquid: f64,
 }
 
 /// The numbers a viewer draws slot `x` of cover `c` of world `w` from, `KIND_ROW` of them, on the ground of its cell `g`
@@ -119,10 +116,7 @@ struct Ground<'a> {
 /// one starting kind apart from month to month; and the patch of its cell's cover it stands in (`Cover::patch`), whose
 /// ground a viewer draws it on (`inside::patch_ground`). Then of each of its
 /// groups, the large plants first (empty groups last, all 0): how many a m², and a plant's height and
-/// full-leaf crown's width, m, and how closed it is (`cover::crown_projection`); and the most of min(h, H)² u²
-/// its stems bear in the world's liquid, m⁴/s²
-/// (`edit::bound`: a flood whose `edit::reach` passes it breaks them, `World::press`; infinite for plants no taller than
-/// `Physics::surface_m`, which bend under the flow). Then where it stands: how deep under its cell's level its line lies, m
+/// full-leaf crown's width, m, and how closed it is (`cover::crown_projection`). Then where it stands: how deep under its cell's level its line lies, m
 /// (`Cover::line`: it stands on the ground above it, on land and under the liquid as deep as that; plants do not move,
 /// so as the level rises by a metre this deepens by a metre, and a viewer draws them on the same ground; 0 before its
 /// line is found), and the share of its ground that lies under the liquid in its last month (`cover::Ran`). Then how
@@ -170,12 +164,6 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         (KindWord::patch, c.patch[x] as f64),
     ];
     head.into_iter().for_each(|(word, v)| out[usize::from(word)] = v);
-    // (A flood breaks a stem of a group taller than `surface_m` where its reach passes the group's bound; a lower one
-    // bends under the flow and stands again, `cover::broken`: no flow breaks it.)
-    let bound = |k: usize| match s.height(ph, g.rho, k) > ph.surface_m {
-        true => edit::bound(ph, g.rupture, g.liquid, s.stem(ph, g.rho, k), s.mass[k] * s.walls[k]),
-        false => f64::INFINITY,
-    };
     let mut order: [usize; cover::GROUPS] = std::array::from_fn(|k| k);
     order[..s.held].sort_by(|&a, &b| s.stem_mass(b).total_cmp(&s.stem_mass(a)).then(b.cmp(&a)));
     let full = c.full_leaf(mm, x);
@@ -186,13 +174,8 @@ fn row(w: &World, c: &Cover, mm: &[f64; NP], x: usize, g: &Ground) -> [f64; KIND
         let crown = cover::crown_projection(ph, height, capture, per_ground(s.footprint(ph, k)), rooted);
         let width = (crown / (std::f64::consts::FRAC_PI_4 * count).max(1e-300)).sqrt();
         let closed = -(-capture / crown.max(1e-300)).exp_m1();
-        let group: [(GroupWord, f64); GROUP_ROW] = [
-            (GroupWord::perM2, count),
-            (GroupWord::height, height),
-            (GroupWord::closed, closed),
-            (GroupWord::width, width),
-            (GroupWord::bound, bound(k)),
-        ];
+        let group: [(GroupWord, f64); GROUP_ROW] =
+            [(GroupWord::perM2, count), (GroupWord::height, height), (GroupWord::closed, closed), (GroupWord::width, width)];
         group.into_iter().for_each(|(word, v)| out[at + usize::from(word)] = v);
     }
     let deep = if c.line[x] >= 0.0 { g.level - c.line[x] as f64 } else { 0.0 };
@@ -298,8 +281,6 @@ pub fn rows(w: &World, i: usize, level: f64, kinds: usize) -> Vec<f64> {
         saturated,
         rho: w.chem.subs[p.sub[cover::WALL]].density[0],
         area: w.mesh.cells().area()[i],
-        rupture: w.chem.subs[p.sub[cover::WALL]].rupture,
-        liquid: w.chem.subs[p.liquid].density[1],
     };
     let mut slots: Vec<usize> = standing(c).collect();
     slots.sort_by(|&a, &b| c.built(&mm, b).total_cmp(&c.built(&mm, a)));
@@ -363,8 +344,6 @@ mod tests {
             saturated: 0.0,
             rho: w.chem.subs[p.sub[cover::WALL]].density[0],
             area: w.mesh.cells().area()[i],
-            rupture: 1.0,
-            liquid: 1.0,
         };
         for left in [1.0, 0.5, 0.0] {
             c.in_leaf[x] = left;
@@ -406,38 +385,5 @@ mod tests {
             .find(|k| k[KIND_HEAD - 1] == 1.0)
             .expect("a row in the clearing")[1];
         assert!((kg / built - 1.0).abs() < 1e-6, "{kg} kg/m2 drawn of {built} built");
-    }
-
-    /// The bound a group's row carries is the one the flood's force breaks its stems by (`World::press`): a flow over
-    /// all of a cell's land whose reach (`edit::reach`) stands just under the least bound of its rows breaks nothing,
-    /// and one just over it breaks stems.
-    #[test]
-    fn the_rows_bound_breaks_as_the_flood_does() {
-        const NEAR: f64 = 1e-9;
-        let mut w = worldgen::testkit::small_world();
-        let i = worldgen::testkit::mild_land(&w);
-        worldgen::testkit::cover(&mut w, i, 30.0);
-        let r = rows(&w, i, 0.0, w.cfg.variety);
-        let bounds =
-            r.chunks(KIND_ROW).flat_map(|k| k[KIND_HEAD..KIND_ROW - KIND_TAIL].chunks(GROUP_ROW).filter(|g| g[0] > 0.0).map(|g| g[4]));
-        let least = bounds.fold(f64::INFINITY, f64::min);
-        assert!(least.is_finite() && least > 0.0, "no stems a flow breaks: {least}");
-        let [w0, n0, e0, s0] = w.map.bounds(i);
-        let land = pcore::contract::land(&w, i);
-        let rho = w.chem.subs[Parts::of(&w.chem).expect("chemistry 0 has cover").liquid].density[1];
-        let press = |reach: f64| {
-            let flow = edit::Flow {
-                area: land,
-                place: [(w0 + e0) / 2.0, (n0 + s0) / 2.0],
-                push: reach,
-                lean: [1.0, 0.0],
-                rush: f64::MAX,
-                level: 0.0,
-                sheet: false,
-            };
-            w.clone().press(i, &[flow], rho).is_some_and(|dead| dead.iter().any(|&(_, mol)| mol > 0.0))
-        };
-        assert!(!press(least * (1.0 - NEAR)), "a flow just under the least bound broke stems");
-        assert!(press(least * (1.0 + NEAR)), "a flow just over the least bound broke none");
     }
 }

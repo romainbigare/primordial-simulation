@@ -11,7 +11,7 @@ use super::field::{Field, NO_WAY};
 use super::read::Cache;
 use super::WET_LEAST_M;
 use crate::edit::force::falls;
-use crate::edit::logs::{Felled, Log, LOGS_MOST};
+use crate::edit::logs::{Felled, Log, Shown, LOGS_MOST};
 use crate::rng::{Purpose, Rng};
 use crate::space::samples::Samples;
 use crate::World;
@@ -79,6 +79,41 @@ impl Drift {
     /// The logs at the end of the course, as the laying takes them.
     pub(super) fn felled(&self) -> Vec<Felled> {
         self.loose.iter().map(|l| Felled { log: Log { at: l.at.map(|v| v as f32), ..l.out.log }, ..l.out }).collect()
+    }
+
+    /// The logs as the page draws them at the time `t`, s.
+    pub(super) fn shown(&self, a: &After, t: f64) -> Vec<Shown> {
+        let per = (a.s.across / a.w.map.w) as f64;
+        self.loose
+            .iter()
+            .map(|l| {
+                let tip = ((t - l.broke) / FALL_S).clamp(0.0, 1.0) as f32;
+                let log = Log { at: l.at.map(|v| v as f32), ..l.out.log };
+                let [x, y] = l.at.map(|v| (v * per).floor().max(0.0) as usize);
+                let deep = a.field.index.get(&((y * a.s.across + x) as u32)).map_or(0.0, |&c| a.field.d[c as usize]);
+                Shown { log, tip, afloat: tip >= 1.0 && deep > (log.width as f64).max(WET_LEAST_M), id: (l.keep >> 32) as u32 }
+            })
+            .collect()
+    }
+
+    /// The share of the tall plants on sample `c` of the set that fell, by their count: the whole of a group broken, its
+    /// strip of one the banks took.
+    pub(super) fn share(&self, a: &After, c: usize) -> f64 {
+        let f = a.field;
+        if f.open[c] {
+            return 0.0;
+        }
+        let (mut all, mut fell) = (0.0, 0.0);
+        for (g, (tree, _)) in a.cache.tall(f.stems[c]).tall.iter().enumerate().take(u64::BITS as usize) {
+            let whole = self.broke.get(c).is_some_and(|b| b & (1 << g) != 0);
+            let banked = self.banked.get(&(c as u32, g as u32)).map_or(0.0, |b| b.m2 / f.area(c));
+            (all, fell) = (all + tree.count, fell + tree.count * if whole { 1.0 } else { banked });
+        }
+        if all > 0.0 {
+            fell / all
+        } else {
+            0.0
+        }
     }
 
     /// A step of `dt` s ending at the time `t`: the stems the flow now breaks make logs, and the logs afloat move.

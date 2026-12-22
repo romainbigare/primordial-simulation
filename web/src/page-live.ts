@@ -18,7 +18,7 @@ import { saveFile } from './save-file';
 import { between } from './between';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
-import { blowBook, boot, charts, course, debug, events, exploreRoute, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, trailBook, vegetation } from './page-parts';
+import { blowBook, boot, charts, course, debug, events, exploreRoute, fire, flames, floodLive, logLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, trailBook, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
 import { applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
 import { FRAME_CARD_SHARE, MONTH_MS } from './gear-law';
@@ -46,7 +46,7 @@ export async function load(buf: ArrayBuffer): Promise<void> {
   $<HTMLInputElement>('reference-year').checked = false;
   $('reference-grow').hidden = $('reference-arrival').hidden = true;
   exploreRoute.close(); page.live?.stop(); page.live = null;
-  page.land = vegetation.land = flames.land = floodLive.land = null; map.setLand(null);
+  page.land = vegetation.land = flames.land = floodLive.land = logLive.land = null; map.setLand(null);
   page.world = next;
   setMode(false);
   setup(next);
@@ -109,7 +109,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     },
     // The new world's job moves the loading screen's step of the land: the stages done of all (the planet's air its own).
     stage: (name, at, of) => { if (page.live === l) boot.at('land', at / of, name === 'air' ? 'and the air of the planet' : ''); },
-    world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.leave(); events.reset(); setup(w); showStats(l.stats); debug.newWorld(); },
+    world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = logLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.leave(); events.reset(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (page.live !== l) return;

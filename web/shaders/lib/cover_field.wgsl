@@ -16,9 +16,9 @@ fn cover_holds(at: vec2f, e: f32, b: Beneath) -> CoverHolds {
   var hold = held_at(at, bs);
   hold.w *= mix(THIN_COVER, 1.0, ease(THIN_FROM_M - 0.5 * bs.loose_px, THIN_TO_M + 0.5 * bs.loose_px, rooted_loose(b.loose, b.loose_mean)));
   // The trees' field, read once: their crowns' share on the mean, and at the point in their clumps; less those a flood's
-  // course broke as it ran (felled.wgsl), which lie under its water.
+  // course broke as it ran (fallen.wgsl), whose trunks are logs (logs.wgsl).
   var trees = vec4f(0.0);
-  if (cover_look.sides[STANDS] > 0.0) { trees = field_smooth(at, STANDS) * force_at(at).standing; }
+  if (cover_look.sides[STANDS] > 0.0) { trees = field_smooth(at, STANDS) * (1.0 - fallen_at(at)); }
   let crowns = lushed(min(trees.a * hold[STANDS], 1.0), b.lush);
   let crowns_here = clumped(crowned(tc, wide[STANDS], trees.a), crowns, crowns);
   // How closed each lattice's crowns are with the leaves they bear (`leafy_at`), and the trees' crowns that shade the

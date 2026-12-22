@@ -61,60 +61,15 @@ fn living_decided(l: i32, k: vec2f, id: vec2i, at: vec2f, cs: Corners, square: i
     let dead = unit(id, KILLED_DRAW) < g.y && g.w < DEAD_AFTER;
     burnt = vec3f(g.x, select(0.0, dead_word(g.z), dead), g.w);
   }
+  // A tree the course of a flood has broken or dug out here (`fallen_at`, the core's share of the tall plants) stands
+  // no more: its trunk is a log (logs.wgsl).
+  if (q.h > SURFACE_M && unit(id, FLOOD_FELL_DRAW) < fallen_at(at)) { return none; }
   let code = u32(((sq.y * n.x + sq.x) * kinds_n() + pick.y) * GROUPS * PLACE_STEPS + pick.z) + 1u;
-  // Where a flood's course breaks it (`breaks_here`): a tree falls along the way the water ran, its ground's dead
-  // byte `FELLED_BYTE`, the way it lies in the mark's tint and under (`lie_marked`, as a dead tree's), and how far it
-  // has tipped over and the current carried it in the bytes of its soot and its burning (`course_felled`), seen as
-  // much as the current has not yet carried it off (felled.wgsl `carried`); a lower plant goes under the water, broken.
-  let way = breaks_here(at, sq, pick.y, place_of(pick.z));
-  if (length(way) > 0.0) {
-    if (l != STANDS) { return none; }
-    let lie = lie_marked(way);
-    let whole = course_felled(l, k, q.h, way, vec2f(1.0, 0.0));
-    let most = carried_most(l, whole);
-    let c = carried(at, whole.w, most);
-    let seen = c.seen;
-    if (seen <= 0.0) { return none; }
-    let now = vec2f(c.fall, c.far / max(most, 1e-6));
-    return Living(Mark(code, seen, wades, f.lit, f.shade, fire_shares(vec3f(now.x, FELLED_BYTE / 255.0, now.y)), dead_box(l, course_felled(l, k, q.h, way, now), 0.0), lie.x, lie.y), true);
-  }
   // A tree a print lays flat lies wider than it stood: its box holds its mat (blow_reach.wgsl).
   let lie = select(0.0, crushed_reach(q), l == STANDS && blow_count() > 0 && blows_foot(vec2f(0.0), at).squash > 0.0);
   let under = select(crowns_over(at, clumps, f.lush), 0.0, l == STANDS);
   return Living(Mark(code, 1.0, wades, f.lit, f.shade, vec4f(fire_shares(burnt).xyz, f.site), mark_box(l, q, fit, lie), tint_draw(at, rand3(id, l + COVER_LATTICES).x), under), true);
 }
-
-// The way (east, south) a plant of kind `t` of the square at `sq` at place z among its groups (`along`), its foot at
-// `at`, falls where the force of a flood's course there breaks its stem (lib/felled.wgsl `stem_breaks`: its group's
-// height and bound, `bound_plane`, the core's own numbers); none where it stands.
-fn breaks_here(at: vec2f, sq: vec2i, t: i32, z: f32) -> vec2f {
-  if (felling.box.w <= 0.0) { return vec2f(0.0); }
-  let f = force_at(at);
-  if (f.push <= 0.0) { return vec2f(0.0); }
-  let heights = kind(height_plane(t), sq);
-  let held = held_of(heights);
-  if (!stem_breaks(f, along(heights, z, held), along(kind(bound_plane(t), sq), z, held))) { return vec2f(0.0); }
-  return f.way;
-}
-
-// The ground's dead byte of a tree a flood's course felled as it ran (`living_decided`): past every month a burn's dead
-// count (`dead_word`).
-const FELLED_BYTE = 255.0;
-fn course_felled_byte(b: f32) -> bool { return round(b * 255.0) >= FELLED_BYTE; }
-// The trunk of the tree `h` m tall of cell k of lattice l a flood's course felled along `way` (snag.wgsl `felled_of`),
-// `now.x` tipped over (0 standing, 1 lying) and carried `now.y` of the most it may be (`carried_most`) along the way it
-// fell, the way the water ran (felled.wgsl `carried`).
-fn course_felled(l: i32, k: vec2f, h: f32, way: vec2f, now: vec2f) -> Snag {
-  var q = felled_of(cover.base[l].xy + vec2i(k), 0.0, h, f32(margin(l)) * cover.grid[l].z, 0.0, way);
-  q.off = q.fell * (now.y * carried_most(l, q));
-  q.h *= max(now.x, FELL_TIPPED);
-  return q;
-}
-// How far the current may carry the felled trunk q of lattice l, m: its trunk and crown whole within the reach of the
-// lattice's marks.
-fn carried_most(l: i32, q: Snag) -> f32 { return max(f32(margin(l)) * cover.grid[l].z - (1.0 + FELL_CROWN) * q.h - q.w, 0.0); }
-// The least share of its length a falling trunk is drawn at (`course_felled`): a stump of it, not nothing.
-const FELL_TIPPED = 0.05;
 
 // The noise stream of a living mark's own draw of whether a burn killed it (`living_decided`), and the share of its
 // burning's glow below which a killed one stands dead.
@@ -124,5 +79,7 @@ const LOW_BURNT_DRAW = 46;
 // The noise stream of a plant's own draw of whether the animals' trail trod it away (`living_decided`), and the height, m, from
 // which a plant is a tree, which a trail does not take (a tree's trunk stands, and trails go round it).
 const TRAIL_TRODDEN_DRAW = 47; const TRAIL_TREE_M = 1.5;
+// The noise stream of a tall plant's own draw of whether a flood's course took it (`living_decided`).
+const FLOOD_FELL_DRAW = 49;
 // The noise stream of a plant's own draw of whether a tool's mark tore it out (`living_decided`).
 const BLOW_TORN_DRAW = 48;
