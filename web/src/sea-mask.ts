@@ -1,7 +1,7 @@
 // The sea's squares of a world, made when a wave first asks and kept for that world (the waves' shore).
 import type { World } from './data';
 import { wetOf } from './earth';
-import type { SeaMask } from './brush-wave';
+import type { SeaMask } from './air-wave';
 
 /** A square of the sea has at least this many squares of the sea or the map's edge in the nine about it. */
 const SEA_NEIGHBOURS = 6;

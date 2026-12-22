@@ -1,0 +1,34 @@
+// The effects over the map, layers of the live layer: one with nothing to show asks for no frame and draws nothing, one
+// with something draws over its box only and is drawn whether god mode is open or not (it reads the events alone).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { plain } from './kit.mjs';
+
+const { StormLayer, BrushFireLayer, SoftTarget, AirGround } = new Function('notMade', 'spend', 'performance', 'Uniforms',
+  `${['layout', 'soft-target', 'air-frame', 'air-storm', 'air-fire'].map(plain).join('\n')}\nreturn { StormLayer, BrushFireLayer, SoftTarget, AirGround };`)(() => [], () => {}, { now: () => 1000 }, class { vec4() { return this; } });
+
+const gpu = { texture: (_l, w, h) => ({ w, h }), write() {}, drop() {} };
+const frame = () => ({ gpu, ox: 0, oy: 0, s: 100, d: 1, w: 200, h: 200, map: { cellM: 1000, w: 8, h: 8 }, waiting: [], binds: {}, soft: new SoftTarget() });
+const drawn = (layer, f) => {
+  const calls = [], pass = { draw: (name, d) => calls.push([name, d.rect]) };
+  layer.draw?.(pass, f, {});
+  layer.above?.(pass, f, {});
+  return calls;
+};
+
+test('a layer with nothing to show costs no frame, no upload and no draw', () => {
+  const storm = new StormLayer(() => null, () => false, new AirGround(() => assert.fail('the ground is not read'))), fire = new BrushFireLayer(() => null);
+  for (const layer of [storm, fire]) {
+    const f = { ...frame(), gpu: {} };
+    assert.deepEqual(layer.frame(f), { moves: false, nextMs: Infinity, trees: false });
+    assert.deepEqual(drawn(layer, f), []);
+  }
+});
+
+test('a layer draws over the box of what it shows, and keeps the map drawing while more is to come', () => {
+  const fire = new BrushFireLayer(() => ({ at: [1000, 1000], radiusM: 100, progress: 0.5, burstMs: -1 })), f = frame();
+  assert.equal(fire.frame(f).moves, true);
+  assert.deepEqual(drawn(fire, f), [['brushfire', [74, 58, 52, 68]]]);
+  const waiting = new StormLayer(() => null, () => true, new AirGround(() => null));
+  assert.equal(waiting.frame(frame()).moves, true);
+});

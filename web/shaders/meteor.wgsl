@@ -1,6 +1,7 @@
-// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl noise3.wgsl shower.wgsl shock.wgsl ground_window.wgsl
-// The Meteor shower over the map (web/src/brush-meteor.ts, meteor.ts), drawn on a canvas of its own while bodies fall
-// or what they left still shows, as a camera in the air sees it. All of it is made here from noise, fixed to the world
+// uses: draw.wgsl water.wgsl flame.wgsl splash.wgsl noise3.wgsl shower.wgsl shock.wgsl ground_window.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl soft_cover.wgsl
+// The Meteor shower over the map (web/src/air-meteor.ts, meteor.ts), a layer of the live layer while bodies fall or what
+// they left still shows, as a camera in the air sees it: one draw for each landing (under the clouds, hidden behind the
+// trees that stand on it) and one for each body falling (over the clouds). All of it is made here from noise, fixed to the world
 // (its places in m), so nothing slides as the view moves. Light is worked in linear light and the sun is the map's own
 // (`LIGHT`, low in the north-west), so a cloud is lit on its north-west side and shaded on its far side.
 // - A body falling: a small white-hot head, blurred along its way by its motion, in a glow; behind it a thin, pale
@@ -18,10 +19,9 @@
 // The ground's fine height (red, green), and the depth of the liquid standing on it (blue), over the window `shower.fine`
 // (lib/ground_window.wgsl), where the shock's band reads the land it runs over (`terrain_of`).
 @group(0) @binding(7) var fine_tex: texture_2d<f32>;
-// The clouds and their shadows of all the landings, premultiplied, linear, drawn by cloud.wgsl over the canvas at a share of
-// its pixels, and how they are read between texels.
-@group(0) @binding(8) var cloud_tex: texture_2d<f32>;
-@group(0) @binding(9) var cloud_sampler: sampler;
+// Which thing this draw is of: its number, and whether a body falling (1) or a landing (0).
+struct Pick { k: vec4f }
+@group(0) @binding(3) var<uniform> pick: Pick;
 
 // Of all drawn here, no pixel is covered more than this, and than the second in a view inside a blast: the ground
 // shows through.
@@ -178,29 +178,25 @@ fn terrain_of(rel: vec2f, rc: f32, e: f32) -> Terrain {
   pix_local = shower.corner.xy + v.px * shower.frame.z;
   let e = shower.frame.z;
   let time = shower.frame.w;
-  var light = vec3f(0.0);
-  var cover = vec4f(0.0);
-  for (var k = 0; k < rolled(i32(shower.corner.w)); k++) {
-    let s = landing(pix_local, k, e, time);
-    light = light * (1.0 - s.cover.a) + s.light;
-    cover = over(s.cover, cover);
-  }
-  // The clouds of the landings and their shadows, drawn at fewer pixels (cloud.wgsl), over the ground's dust and under the bodies falling.
-  cover = over(textureSampleLevel(cloud_tex, cloud_sampler, v.uv, 0.0), cover);
-  for (var k = 0; k < rolled(i32(shower.corner.z)); k++) {
-    let s = falling(pix_local, k, e, time);
-    light = light * (1.0 - s.cover.a) + s.light;
-    cover = over(s.cover, cover);
-  }
+  let k = i32(pick.k.x);
   // In the screen's shares: what covers (its colour over its cover), then the light added on it; held under
   // `COVER_MOST`, light included, so the ground always shows through; under `NEAR_MOST` where the view stands inside
   // a blast (a view no taller than `NEAR_RADII` of a crater's radius).
   var inside = 1.0;
-  for (var k = 0; k < rolled(i32(shower.corner.w)); k++) { inside = min(inside, shower.wind.z / (NEAR_RADII * shower.hit[k].z)); }
-  let most = mix(NEAR_MOST, COVER_MOST, clamp(inside, 0.0, 1.0));
-  let a = min(cover.a, most);
-  let base = srgb(cover.rgb / max(cover.a, 1e-4)) * a;
-  let glow = min(srgb(light), vec3f(most));
+  for (var j = 0; j < rolled(i32(shower.corner.w)); j++) { inside = min(inside, shower.wind.z / (NEAR_RADII * shower.hit[j].z)); }
+  var most = mix(NEAR_MOST, COVER_MOST, clamp(inside, 0.0, 1.0));
+  var seen: Seen;
+  if (pick.k.y > 0.5) {
+    seen = falling(pix_local, k, e, time);
+  } else {
+    seen = landing(pix_local, k, e, time);
+    let open = 1.0 - trees_hide(trees_at(v.px), 0.0);
+    seen = Seen(seen.light * open, seen.cover * open);
+    most = room_under(v.px, most);
+  }
+  let a = min(seen.cover.a, most);
+  let base = srgb(seen.cover.rgb / max(seen.cover.a, 1e-4)) * a;
+  let glow = min(srgb(seen.light), vec3f(most));
   let shine = min(max(glow.r, max(glow.g, glow.b)), 1.0);
   let alpha = min(a + (1.0 - a) * shine * 0.9, most);
   let rgb = min(base * (1.0 - shine) + glow, vec3f(1.0));

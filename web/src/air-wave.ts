@@ -1,10 +1,11 @@
-// Tsunami's waves over the map while they are under way (shaders/wave.wgsl, god-wave.ts): drawn by the GPU over the map by
-// the effects' canvas (brush-overlay.ts), with the water's foam and small waves of web/textures/water.png (the file beside
-// the page the map's detail reads too, detail.ts) and the tsunami's foam and debris of web/textures/surge.png.
-import { HeldGpu, Pass, Texture, Uniforms } from './gpu';
-import type { WaveSpec } from './god-wave';
-import type { BrushEffect, BrushFrame } from './brush-overlay';
-import { BIND } from './layout';
+// Tsunami's waves, a layer of the live layer (live-pass.ts, shaders/wave.wgsl, god-wave.ts) while waves are under way,
+// with the water's foam and small waves of web/textures/water.png (the file beside the page the map's detail reads too,
+// detail.ts) and the tsunami's foam and debris of web/textures/surge.png. One draw over the box of the waves.
+import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
+import type { WaveSpec, Wave } from './god-wave';
+import { ASHORE_RADII, BIND } from './layout';
+import { AirFrame, AirGround, Box, boxAround, joinedBox } from './air-frame';
+import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 
 /** The most waves drawn at once (wave.wgsl `Waves`): the newest are kept. */
 const WAVES_MOST = 4;
@@ -44,34 +45,72 @@ function splineUp(f: Float32Array, w: number, h: number, k: number): Float32Arra
   return out;
 }
 
-export class BrushWave implements BrushEffect<WaveSpec> {
-  programs = ['wave'];
-  private gpu: HeldGpu | null = null;
+/** In a wave's brush radii: how far behind its front it shows, ahead of it, and its width's margin (wave.wgsl
+ * `FADE_RADII`, `SHADOW_RADII`, `BOW_RADII`, `WIDTH_FAR`). */
+const BEHIND_RADII = 6, AHEAD_RADII = 1.2, BOW_WIDTH = 1.25, WIDTH_FAR = 0.35;
+
+/** The box of wave `w`: of a ring the disc it has run out to, of a front its band across the way it comes from. */
+function waveBox(w: Wave): Box {
+  const r = w.radiusM, front = w.age < w.travel ? w.startM * (1 - w.age / w.travel) : 0;
+  const [fx, fy] = w.from;
+  if (fx * fx + fy * fy < 0.25) return boxAround(w.at, w.startM - front + AHEAD_RADII * r);
+  const half = BOW_WIDTH * (ASHORE_RADII * r + WIDTH_FAR * front);
+  const corner = (a: number, b: number): Box => boxAround([w.at[0] + fx * a - fy * b, w.at[1] + fy * a + fx * b], 0);
+  return joinedBox([front - AHEAD_RADII * r, front + BEHIND_RADII * r].flatMap(a => [corner(a, -half), corner(a, half)]))!;
+}
+
+export class WaveLayer implements LiveLayer {
+  readonly name = 'wave';
+  private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
+  private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
+  private gpu: Gpu | null = null;
   private water: Texture | null = null;
   private surge: Texture | null = null;
   private sea: Texture | null = null;
   private seaFrom: SeaMask | null = null;
 
-  /** `mask`: the sea's squares of the world open now (null: none). */
-  constructor(private mask: () => SeaMask | null) {}
+  /** `read`: the waves now (null: none); `coming`: whether one is still to show; `mask`: the sea's squares of the world
+   * open now (null: none); `ground`: the ground window the shore is read from. */
+  constructor(private read: (nowMs: number) => WaveSpec | null, private coming: (nowMs: number) => boolean, private mask: () => SeaMask | null, private ground: AirGround) {}
 
-  shows(): boolean { return true; }
+  /** Make the program and read the strips, before the first stroke. */
+  warm(gpu: Gpu): void {
+    notMade(gpu, ['wave', 'shore']);
+    this.open(gpu);
+  }
 
-  draw(pass: Pass, f: BrushFrame, spec: WaveSpec): void {
-    const gpu = this.gpu, water = this.water, surge = this.surge;
-    if (!gpu || !water || !surge) return;
-    const { origin, corner, mpp, squareM } = f, at = (p: [number, number]) => f.at(p);
-    const sea = this.seaTexture(gpu, this.mask()), waves = spec.waves.slice(-WAVES_MOST), u = new Uniforms(4 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(corner[0] - origin[0], corner[1] - origin[1], waves.length);
+  frame(f: LiveFrame): LiveNeed {
+    this.drawn = null;
+    const a = new AirFrame(f), spec = this.read(a.nowMs), waves = spec?.waves.slice(-WAVES_MOST) ?? [];
+    const rect = a.rect(joinedBox(waves.map(waveBox)));
+    if (rect) {
+      this.open(f.gpu);
+      const missing = notMade(f.gpu, ['wave']);
+      f.waiting.push(...missing);
+      if (!missing.length) this.drawn = { rect, binds: this.binds(f, a, waves) };
+    }
+    this.need.moves = rect !== null || this.coming(a.nowMs);
+    return this.need;
+  }
+
+  draw(p: Pass): void { if (this.drawn) p.draw('wave', this.drawn, true); }
+
+  private binds(f: LiveFrame, a: AirFrame, waves: Wave[]): Draw['binds'] {
+    const { origin, corner, mpp, squareM } = a, at = (p: [number, number]) => a.at(p);
+    const sea = this.seaTexture(f.gpu, this.mask()), u = new Uniforms(4 + 2 * WAVES_MOST).vec4(origin[0], origin[1], mpp).vec4(corner[0] - origin[0], corner[1] - origin[1], waves.length);
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [...at(w.at), ...w.from] : [])); }
     for (let k = 0; k < WAVES_MOST; k++) { const w = waves[k]; u.vec4(...(w ? [w.radiusM, w.startM, w.age, w.travel] : [])); }
-    const m = this.seaFrom, ground = f.groundWindow();
+    const m = this.seaFrom, ground = this.ground.read(f.gpu, a);
     u.vec4(m ? 1 / (m.w * squareM) : 0, m ? 1 / (m.h * squareM) : 0, m ? 1 : 0).vec4(...ground.rect);
-    pass.draw('wave', { rect: [0, 0, f.W, f.H], binds: { [BIND.waves]: u.buffer, [BIND.waterTex]: water, [BIND.waterSampler]: 'tile', [BIND.surgeTex]: surge, [BIND.seaTex]: sea, [BIND.fineTex]: ground.texture } }, true);
+    return { [BIND.waves]: u.buffer, [BIND.waterTex]: this.water!, [BIND.waterSampler]: 'tile', [BIND.surgeTex]: this.surge!, [BIND.seaTex]: sea, [BIND.fineTex]: ground.texture };
   }
+
+  /** After a lost context the strips' textures are filled again from their first levels: their levels are made again. */
+  lost(): void { if (this.gpu) for (const t of [this.water, this.surge]) if (t) this.gpu.mipmap(t); }
 
   /** The texture of the sea's squares `mask` (a 1 x 1 one of no sea where there is none), made again when the mask is
    * another. */
-  private seaTexture(gpu: HeldGpu, mask: SeaMask | null): Texture {
+  private seaTexture(gpu: Gpu, mask: SeaMask | null): Texture {
     if (this.sea && this.seaFrom === mask) return this.sea;
     const w = mask ? mask.w * SHORE_TEXELS : 1, h = mask ? mask.h * SHORE_TEXELS : 1;
     const data = new Uint8Array(4 * w * h);
@@ -88,19 +127,16 @@ export class BrushWave implements BrushEffect<WaveSpec> {
     return this.sea;
   }
 
-  /** The GPU was opened: begin to read the water's file and the tsunami's. */
-  open(gpu: HeldGpu): void {
+  /** Begin to read the water's file and the tsunami's. */
+  private open(gpu: Gpu): void {
     if (this.gpu) return;
     this.gpu = gpu;
-    this.water = this.read(WATER_STRIP);
-    this.surge = this.read(SURGE_STRIP);
+    this.water = this.load(WATER_STRIP);
+    this.surge = this.load(SURGE_STRIP);
   }
 
-  /** After a lost context the strips' textures are filled again from their first levels: their levels are made again. */
-  restored(gpu: HeldGpu): void { for (const t of [this.water, this.surge]) if (t) gpu.mipmap(t); }
-
   /** A strip's texture, its texels the file's numbers as they are read (`NO_STRIP` till then), with its levels. */
-  private read(strip: { stem: string; layers: number }): Texture | null {
+  private load(strip: { stem: string; layers: number }): Texture | null {
     const gpu = this.gpu;
     if (!gpu) return null;
     const side = STRIP_SIDE, file = side === 512 ? `${strip.stem}.png` : `${strip.stem}@${side}.png`;

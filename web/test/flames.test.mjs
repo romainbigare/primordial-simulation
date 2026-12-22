@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { Flames, SMOKE_NEAR_M } = new Function('between', 'notMade', 'spend',
-  `${plain('layout')}\n${plain('soft-target')}\n${plain('flames')}\nreturn { Flames, SMOKE_NEAR_M };`)({ ground: () => 0 }, () => [], () => {});
+const { Flames, SoftTarget, SMOKE_NEAR_M } = new Function('between', 'notMade', 'spend',
+  `${plain('layout')}\n${plain('soft-target')}\n${plain('flames')}\nreturn { Flames, SoftTarget, SMOKE_NEAR_M };`)({ ground: () => 0 }, () => [], () => {});
 
 test('fire requests tree depth only for visible light or smoke, using display pixels', () => {
   const box = b => ({ ground: b, flames: b, smoke: b });
@@ -14,12 +14,14 @@ test('fire requests tree depth only for visible light or smoke, using display pi
     waiting: [], map: { cellM: 2000, w: 32, h: 32 }, moment: { share: 0.5, fireMs: 0 } });
   const target = { pass: () => ({ draw() {}, end() {} }), texture: (_l, w, h) => ({ w, h }), drop() {} };
   const run = mpp => {
-    const f = { ...frame(mpp), gpu: target }, calls = [], { moves, trees } = layer.frame(f);
+    const calls = [], soft = new SoftTarget(), f = { ...frame(mpp), gpu: target, soft };
+    soft.add = name => calls.push(name);
+    const { moves, trees } = layer.frame(f);
     layer.draw({ draw(name) { calls.push(name); } }, f, {});
     return [moves, trees, ...calls];
   };
-  assert.deepEqual(run(SMOKE_NEAR_M * 2), [true, true, 'fire_ground', 'soft', 'fire_flames']);
+  assert.deepEqual(run(SMOKE_NEAR_M * 2), [true, true, 'fire_smoke', 'fire_ground', 'fire_flames']);
   assert.deepEqual(run(SMOKE_NEAR_M / 2), [false, false]);
   local.boxes = () => box([0, 0, 1, 1]);
-  assert.deepEqual(run(SMOKE_NEAR_M / 2), [true, true, 'fire_ground', 'soft', 'fire_flames']);
+  assert.deepEqual(run(SMOKE_NEAR_M / 2), [true, true, 'fire_smoke', 'fire_ground', 'fire_flames']);
 });

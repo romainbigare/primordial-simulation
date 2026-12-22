@@ -144,7 +144,7 @@ export class Lines implements LiveLayer {
     this.shows = true;
   }
 
-  draw(p: Pass): void { if (this.shows) p.draw('lines', this.drawn, true); }
+  above(p: Pass): void { if (this.shows) p.draw('lines', this.drawn, true); }
 
   /** The layer lets go of its texture (the scene is replaced). */
   drop(gpu: Gpu): void { if (this.store) gpu.drop(this.store.texture); this.store = null; this.sync = null; this.held = null; }

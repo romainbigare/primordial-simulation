@@ -71,8 +71,7 @@ class WebGl2 implements Back {
   /** Of each format: its internal format, the format of its data and the type of its data's numbers. */
   private formats: Record<Format, [number, number, number]>;
 
-  /** `context`: its name in the frame's account. */
-  constructor(private gl: WebGL2RenderingContext, private canvas: HTMLCanvasElement, restored: () => void, private context: string) {
+  constructor(private gl: WebGL2RenderingContext, private canvas: HTMLCanvasElement, restored: () => void) {
     this.formats = { rgba8unorm: [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE], rg8unorm: [gl.RG8, gl.RG, gl.UNSIGNED_BYTE], 'rgba8unorm-srgb': [gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE], rgba32float: [gl.RGBA32F, gl.RGBA, gl.FLOAT], rgba16float: [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT], rg16float: [gl.RG16F, gl.RG, gl.HALF_FLOAT], r16float: [gl.R16F, gl.RED, gl.HALF_FLOAT] };
     this.setUp();
     // A lost context draws nothing and throws nothing: say so, so a page that stops drawing (a program too large for
@@ -109,7 +108,7 @@ class WebGl2 implements Back {
   texture(label: string, w: number, h: number, format: Format, layers = 1, mips = 1, target = false): Texture {
     const t = new WebGl2Texture(label, w, h, layers, mips, format, target), began = calling();
     this.make(t);
-    called(began, { context: this.context, op: 'texture', name: label, bytes: textureBytes(w, h, layers, mips, format) });
+    called(began, { context: CONTEXT, op: 'texture', name: label, bytes: textureBytes(w, h, layers, mips, format) });
     return t;
   }
 
@@ -169,13 +168,13 @@ class WebGl2 implements Back {
     const began = calling();
     if (g.array) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tex); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, layer ?? 0, w, h, layer === undefined ? t.layers : 1, format, type, data); }
     else { gl.bindTexture(gl.TEXTURE_2D, g.tex); gl.texSubImage2D(gl.TEXTURE_2D, level, 0, 0, w, h, format, type, data); }
-    called(began, { context: this.context, op: 'upload', name: g.label, bytes: data.byteLength });
+    called(began, { context: CONTEXT, op: 'upload', name: g.label, bytes: data.byteLength });
   }
 
   writeBox(t: Texture, data: TexelData, [x, y, w, h]: Box, level = 0, layer?: number): void {
     const gl = this.gl, g = t as WebGl2Texture, [, format, type] = this.formats[t.format];
     if (gl.isContextLost() || w <= 0 || h <= 0) return;
-    const began = calling(), done = () => called(began, { context: this.context, op: 'upload', name: g.label, bytes: textureBytes(w, h, 1, 1, t.format) });
+    const began = calling(), done = () => called(began, { context: CONTEXT, op: 'upload', name: g.label, bytes: textureBytes(w, h, 1, 1, t.format) });
     if (layer !== undefined) {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tex);
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, x, y, layer, w, h, 1, format, type, data);
@@ -196,7 +195,7 @@ class WebGl2 implements Back {
     const kind = g.array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, began = calling();
     gl.bindTexture(kind, g.tex);
     gl.generateMipmap(kind);
-    called(began, { context: this.context, op: 'mipmap', name: g.label });
+    called(began, { context: CONTEXT, op: 'mipmap', name: g.label });
   }
 
   drop(t: Texture): void {
@@ -220,7 +219,7 @@ class WebGl2 implements Back {
     if (clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(clip[0], t ? clip[1] : size[1] - clip[1] - clip[3], clip[2], clip[3]); }
     else gl.disable(gl.SCISSOR_TEST);
     if (clear) { gl.clearColor(clear[0], clear[1], clear[2], clear[3]); gl.clear(gl.COLOR_BUFFER_BIT); }
-    called(began, { context: this.context, op: 'pass', name: t?.label ?? 'canvas' });
+    called(began, { context: CONTEXT, op: 'pass', name: t?.label ?? 'canvas' });
     return {
       draw: (name: string, d: Draw, blend: boolean) => {
         if (gl.isContextLost()) return;
@@ -239,7 +238,7 @@ class WebGl2 implements Back {
         }
         if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } else gl.disable(gl.BLEND);
         if (d.instances === undefined) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d.instances);
-        called(began, { context: this.context, op: 'draw', name: use, first });
+        called(began, { context: CONTEXT, op: 'draw', name: use, first });
       },
       end: () => {},
     };
@@ -401,7 +400,7 @@ class WebGl2 implements Back {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
       const began = calling();
       gl.bufferData(gl.PIXEL_PACK_BUFFER, out.byteLength, gl.STREAM_READ);
-      called(began, { context: this.context, op: 'buffer', name: 'read back', bytes: out.byteLength });
+      called(began, { context: CONTEXT, op: 'buffer', name: 'read back', bytes: out.byteLength });
       this.resources.allocate('buffers', buf, out.byteLength);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer([a]));
       gl.readPixels(0, 0, a.t.w, a.t.h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
@@ -412,7 +411,7 @@ class WebGl2 implements Back {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
       const copying = calling();
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out);
-      called(copying, { context: this.context, op: 'copy out', name: a.t.label, bytes: out.byteLength });
+      called(copying, { context: CONTEXT, op: 'copy out', name: a.t.label, bytes: out.byteLength });
     } finally {
       if (generation === this.lossGeneration && !gl.isContextLost()) {
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
@@ -429,7 +428,7 @@ class WebGl2 implements Back {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer([a]));
     gl.readPixels(0, 0, a.t.w, a.t.h, gl.RGBA, gl.UNSIGNED_BYTE, out);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    called(began, { context: this.context, op: 'read now', name: a.t.label, bytes: out.byteLength });
+    called(began, { context: CONTEXT, op: 'read now', name: a.t.label, bytes: out.byteLength });
     return out;
   }
 
@@ -507,12 +506,13 @@ class WebGl2 implements Back {
 const SLOW_LOOK_MS = 50;
 /** How long a page that draws no frames (a hidden one) waits to look at its fences, ms. */
 const HIDDEN_LOOK_MS = 250;
+/** The context's name in the frame's account. */
+const CONTEXT = 'map';
 /** Nanoseconds in a millisecond (the card's timer counts nanoseconds). */
 const NS_A_MS = 1e6;
 
-/** WebGL2 on `canvas`, or null where the browser has none; `restored` redraws after a lost context comes back; `alpha`:
- * the canvas has transparency (premultiplied), so what is drawn on it lies over the page under it. */
-export function openWebGl2(canvas: HTMLCanvasElement, restored: () => void, alpha = false): Back | null {
-  const gl = canvas.getContext('webgl2', { alpha, antialias: false, depth: false, premultipliedAlpha: true });
-  return gl ? new WebGl2(gl, canvas, restored, alpha ? 'effects' : 'map') : null;
+/** WebGL2 on `canvas`, or null where the browser has none; `restored` redraws after a lost context comes back. */
+export function openWebGl2(canvas: HTMLCanvasElement, restored: () => void): Back | null {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, premultipliedAlpha: true });
+  return gl ? new WebGl2(gl, canvas, restored) : null;
 }

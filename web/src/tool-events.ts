@@ -29,6 +29,8 @@ export interface ToolEvents {
   clear(stroke?: number): void;
   /** Call `f` with each event that shows at `nowS`, oldest first, and drop those that are spent. */
   each(nowS: number, f: (e: ToolEvent) => void): void;
+  /** Whether an event of one of `kinds` is in the list that has not begun to show at `nowS`. */
+  toCome(nowS: number, kinds: ToolEventKind[]): boolean;
   /** How long event `e` has shown at `nowS`, s, on its own clock. */
   ageS(e: ToolEvent, nowS: number): number;
 }
@@ -39,15 +41,17 @@ export const GUST_LEAD_S = 0.16;
 /** When event `e` is spent, s. */
 export const stopS = (e: ToolEvent): number => (e.endS ?? e.t0S) + e.lifeS;
 
-/** The list of events. `sceneOf`: the scene clock's time, s, at the real time `nowS`, s. */
-export function toolEvents(sceneOf: (nowS: number) => number): ToolEvents {
+/** The list of events. `sceneOf`: the scene clock's time, s, at the real time `nowS`, s; `changed`: told when the list
+ * gains or loses events (the map is composed again). */
+export function toolEvents(sceneOf: (nowS: number) => number, changed: () => void = () => {}): ToolEvents {
   let list: { id: number; e: ToolEvent }[] = [];
   let issued = 0;
   const clockOf = (e: ToolEvent, nowS: number) => (e.kind === 'front' ? sceneOf(nowS) : nowS);
   return {
-    add(e) { list.push({ id: ++issued, e }); return issued; },
+    add(e) { list.push({ id: ++issued, e }); changed(); return issued; },
     end(id, nowS) { const x = list.find(v => v.id === id); if (x) x.e.endS = nowS; },
-    clear(stroke) { list = stroke === undefined ? [] : list.filter(x => x.e.stroke !== stroke); },
+    clear(stroke) { list = stroke === undefined ? [] : list.filter(x => x.e.stroke !== stroke); changed(); },
+    toCome: (nowS, kinds) => list.some(x => kinds.includes(x.e.kind) && clockOf(x.e, nowS) < x.e.t0S),
     each(nowS, f) {
       list = list.filter(x => clockOf(x.e, nowS) < stopS(x.e));
       for (const x of list) if (clockOf(x.e, nowS) >= x.e.t0S) f(x.e);

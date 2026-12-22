@@ -34,9 +34,15 @@ import { Fire } from './fire';
 import { God } from './god';
 import { WorldEvents } from './events';
 import type { GodPage } from './god-types';
-import { BrushOverlay } from './brush-overlay';
-import type { SeaMask } from './brush-wave';
+import { AirGround } from './air-frame';
+import { MeteorLayer } from './air-meteor';
+import { StormLayer } from './air-storm';
+import { WaveLayer, type SeaMask } from './air-wave';
+import { BlowLayer } from './air-blow';
+import { BrushFireLayer } from './air-fire';
+import { blowSpec, meteorSpec, stormSpec, waveSpec } from './tool-specs';
 import { FireFront } from './front';
+import type { ToolEventKind } from './tool-events';
 import { nearestFrame } from './timeline';
 import { godClasses } from './god-tools';
 import { PHONE, Panels } from './panels';
@@ -128,8 +134,22 @@ map.layer = vegetation;
 /** The bodies over the map, living and dead, in one layer. */
 export const sprites = new SpriteLayer([walkSource, new ChaseSource(walkSource), slainSource], PHONE.matches, walkSource, animals);
 export const interactions = new AnimalInteractions(() => walkSource.wakes.events, () => walkSource.interactionLaws());
-map.live.layers = [floodLive, sprites, interactions, flames, lines, signs];
-map.live.paintLayers = [floodLive, interactions, sprites, flames, lines, signs];
+/** The effects of the god tools, layers of the live layer: what stands on the ground under the clouds and smoke, what is
+ * in the air over them. Each reads the events of the strokes (events.ts) for what to show, and is whole where god mode is
+ * closed. */
+const airGround = new AirGround((rect, n) => map.groundWindow(rect, n));
+const squareM = () => page.world?.meta.cell_m ?? 1;
+/** The events of the live world (none without one), at `nowMs` as seconds. */
+const shown = <T>(of: (nowS: number) => T | null) => (nowMs: number): T | null => (page.live !== null ? of(nowMs / 1000) : null);
+const coming = (...kinds: ToolEventKind[]) => (nowMs: number) => page.live !== null && events.seen.toCome(nowMs / 1000, kinds);
+const meteors = new MeteorLayer((nowMs, viewM) => shown(s => meteorSpec(events.seen, s, viewM, squareM()))(nowMs), coming('rock', 'impact'), airGround);
+const storms = new StormLayer(shown(s => stormSpec(events.seen, s, squareM())), coming('cell', 'bolt'), airGround);
+const waves = new WaveLayer(shown(s => waveSpec(events.seen, s, squareM())), coming('front'), () => seaMask(), airGround);
+/** The shadow of a blow not yet struck is god mode's aim, while its panel is open. */
+const blows = new BlowLayer(nowMs => shown(s => blowSpec(events.seen, s, squareM(), godOn() ? god.aim(nowMs) : null))(nowMs), coming('boot', 'gust', 'clods'));
+const brushFire = new BrushFireLayer(nowMs => (page.live !== null && godOn() ? god.fire(nowMs) : null));
+map.live.layers = [floodLive, sprites, interactions, flames, storms, meteors, waves, blows, brushFire, lines, signs];
+map.live.paintLayers = [floodLive, interactions, sprites, flames, storms, meteors, waves, blows, brushFire, lines, signs];
 map.live.phone = () => PHONE.matches;
 export const front = new FireFront(fire);
 /** The sea's squares of the world open now (the waves' shore). */
@@ -140,7 +160,8 @@ const godPage: GodPage = {
   toolOn: () => applyGear(), held: on => (on ? holds.add('stroke', performance.now()) : holds.drop('stroke')), close: () => setGod(false), burnt: (b, strike, lit, hot) => front.burnt(b, strike, lit, hot),
   slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => { slainSource.undo(stroke); blowBook.undo(stroke); },
   waveReply: (stroke, ms, status) => debug.event('wave-reply', { stroke, ms: Math.round(ms), status }),
-  warmEffect: kind => brushes.warm(kind),
+  warmEffect: kind => { if (page.drawing) for (const l of kind === 'shower' ? [meteors] : [waves]) l.warm(page.drawing); },
+  wake: () => map.wake(),
   wind: at => windAt(page.world, page.frame, at),
   aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource, shape => map.treesIn(shape), () => map.warmTrees(), (stroke, ask) => blowBook.name(stroke, ask, page.world?.meta.cell_m ?? 1)),
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
@@ -151,15 +172,12 @@ const godPage: GodPage = {
 export const events = new WorldEvents(godPage, () => page.live);
 export const god = new God(godPage, () => page.live, godClasses(() => page.live?.kinds ?? []), events);
 god.listen($<HTMLCanvasElement>('cv'));
-/** The effects of the god tools over the map, in one canvas and one GPU made when an effect is prepared or first shows: the brush's fire, the
- * waves (and the map shaken as they break and as meteors land, `WorldEvents.shake`), the meteor shower and the storm. */
-export const brushes = new BrushOverlay($('cv'), seaMask, () => map.redraw());
 const mapBox = $('map');
 /** The flash of a blast over the map (the Jolt's, jolt.ts). */
 const flash = mapBox.appendChild(Object.assign(document.createElement('div'), { className: 'flash' }));
 flash.style.display = 'none';
 map.shake = () => (page.live !== null ? events.shake() : [0, 0]);
-map.overlay = pageOverlay({ map, slots, god, events, brushes, flash, live: () => page.live !== null, godShown: () => page.live !== null && godOn(), squareM: () => page.world?.meta.cell_m ?? 1 });
+map.overlay = pageOverlay({ slots, god, events, flash, live: () => page.live !== null, godShown: () => page.live !== null && godOn() });
 map.paint = {
   on: () => godOn() && god.toolOn(), how: type => (!godOn() || !god.toolOn() ? 'pan' : type === 'touch' && god.liftsToAct() ? 'lift' : god.aiming() ? 'pan' : 'stroke'),
   start: (x, y, lift, ms) => page.live !== null && godOn() && god.start(x, y, lift, ms), move: (x, y, ms) => god.move(x, y, ms), end: ms => god.end(ms), cancel: () => god.cancel(),

@@ -1,3 +1,53 @@
+// The Flood tool's storm cell as its two programs share it (storm.wgsl draws the rain and the lightning at the screen's
+// pixels, stormcloud.wgsl the cloud and its shadow in the soft picture): the storm's uniforms, the cell's measures, and the
+// marches of the cloud and of its shadow.
+
+struct Storm {
+  // The origin of the draw, m from the map's corner (a whole multiple of 1024), the metres a pixel takes, the time, s.
+  frame: vec4f,
+  // The world's point under the first pixel, m from the origin; how many bolts show; the height of the view, m.
+  corner: vec4f,
+  // The cell's middle, m from the origin; its radius, m; its own number.
+  cell: vec4f,
+  // How far the cloud has grown (0..1), how heavy the rain falls (0..1), how far the cloud has come apart (0..1), the gust
+  // (0..1, a gust of the wind at this moment).
+  state: vec4f,
+  // The wind, m/s east and south; the device pixels a css pixel takes; the cloud's thinness (0..1).
+  wind: vec4f,
+  // Of each bolt: where it strikes, m from the origin, how brightly it shines (0..1), its own number; and where it leaves
+  // the cloud, m from the origin, the height of that, m, and whether it stays in the cloud (1) or reaches the ground (0).
+  strikes: array<vec4f, 4>,
+  leaves: array<vec4f, 4>,
+  // The ground window over the view (web/src/map.ts `groundWindow`): its west, north, width and height, m (width 0: none).
+  fine: vec4f,
+}
+@group(0) @binding(2) var<uniform> storm: Storm;
+
+const NOISE_K = 2111;
+// No pixel is covered more than this: the ground shows through; a view inside the rain (no taller than `NEAR_VIEW_RADII`
+// of the cell's radius) is covered no more than the second.
+const COVER_MOST = STORM_MAX; const NEAR_MOST = 0.26; const NEAR_VIEW_RADII = 0.45;
+// The light of the sun and of the sky on a cloud lit flat, linear.
+const SUN_RGB = vec3f(1.0, 0.95, 0.88); const SKY_RGB = vec3f(0.5, 0.58, 0.72);
+// The light of a bolt: its channel's core and its glow, linear.
+const BOLT_RGB = vec3f(1.0, 0.96, 0.9); const GLOW_RGB = vec3f(0.5, 0.6, 1.0);
+// What the rain's veil reflects in the cloud's dark and where the sun reaches it, linear.
+const VEIL_DARK = vec3f(0.09, 0.1, 0.13); const VEIL_LIT = vec3f(0.36, 0.38, 0.44);
+
+// The cell's shape, in m: its base's height and its top's, at the most and as grown; the radius of its wide base and of
+// its core; how far the core leans downwind at the top, the anvil's length and width, the thickness of the base.
+const BASE_Z = 0.55; const TOP_Z = vec2f(0.8, 1.3); const SLAB_R = 0.85; const CORE_R = 0.5; const LEAN = 0.32;
+const ANVIL = vec2f(1.5, 0.8); const CLOUD_SCALE = 1.7; const SLAB_THICK = 0.24;
+// The noise: its first octave's cells are this many radii across; it rises this many cells a second and turns this many
+// radians a second; it erodes the shape by this much.
+const CELL_R = 0.07; const RISE = 0.2; const TURN_RATE = 0.04; const ERODE = 0.3;
+// The march: this many steps through the cloud's height, this many taps toward the sun, how far each reaches (radii)
+// and how much the cloud there darkens what it lights; and the shadow's march.
+const MARCH = 30; const SUN_STEPS = 3; const SUN_REACH = vec3f(0.03, 0.2, 0.7); const SUN_SHADE = vec3f(5.5, 3.4, 2.6);
+const SHADOW_STEPS = 12; const SHADOW_SLANT = 0.45;
+// The cloud's opacity: a radius of dense cloud this thick (optical depth); the sun's light on it is this many times flat
+// ground's.
+const CLOUD_K = 20.0; const SUN_GAIN = 3.4;
 // The octaves that show of noise whose cells are `size` m, at `e` m a pixel (the finest no less than 3 pixels), at most `most`.
 fn octaves_of(size: f32, e: f32, most: i32) -> i32 { return clamp(i32(log2(max(size / (3.0 * e), 1.0))) + 1, 1, most); }
 

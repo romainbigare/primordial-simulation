@@ -1,9 +1,10 @@
-// Stomp and Flick over the map (shaders/blow.wgsl, blow.ts): a boot coming down, pressing and lifting; the wind of a fingertip along its
-// strip; soil thrown up that rains down; and, before a blow, only its shadow. Drawn by the GPU over the map by the effects' canvas
-// (brush-overlay.ts), with the boot's atlas (textures/boot.webp, baked from a 3D model by textures/bake/boot.py).
-import { HeldGpu, Pass, Texture, Uniforms } from './gpu';
-import type { BrushEffect, BrushFrame } from './brush-overlay';
+// Stomp and Flick, a layer of the live layer (live-pass.ts, shaders/blow.wgsl, blow.ts): a boot coming down, pressing and
+// lifting; the wind of a fingertip along its strip; soil thrown up that rains down; and, before a blow, only its shadow.
+// With the boot's atlas (textures/boot.webp, baked from a 3D model by textures/bake/boot.py). One draw over the box of all.
+import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import { BIND, CLOD_MIPS, CLOD_TUMBLES, CLOD_VARIANTS, DUST_PUFFS } from './layout';
+import { AirFrame, Box, boxAround, joinedBox } from './air-frame';
+import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 
 /** The boot's baked poses (textures/boot.json, injected by build.mjs): the metres a texel takes, the sole's length it is baked for,
  * the atlas's size and each pose's heading, box in the atlas and where the sole's middle lies in it. */
@@ -13,7 +14,7 @@ declare const BOOT: { mpp: number; solemetres: number; size: [number, number]; p
  * turns of the clods (`CLOD_VARIANTS`, `CLOD_TUMBLES`), how deep each one's lowest point lies under its middle (radii: a shape's turns in a row), and where the dust's billows lie. */
 declare const CLODS: { size: [number, number]; cell: number; rpx: number; variants: number; tumbles: number; puffs: number; foot: number[][]; dust: { y: number; size: number } };
 
-/** What the blows show (tool-specs.ts `blowsOf`), places in m from the map's corner: each boot (its sole's middle, the sole's length, m, its turn, its
+/** What the blows show (tool-specs.ts `blowSpec`), places in m from the map's corner: each boot (its sole's middle, the sole's length, m, its turn, its
  * age, how long it falls and shows, s, its number); each gust (where its strip begins, its angle, the length swept, the fingertip's width, how far it throws,
  * its age, its number); each rain of soil (where, its half width and half length, m, its angle, how far it throws, its age and how long it shows, its
  * number); and where a blow would strike (its place, size, turn; of a fingertip the track's length, m, and its angle, null while the hand has no way). */
@@ -31,38 +32,92 @@ const BOOTS_MOST = 4, GUSTS_MOST = 4, CLODS_MOST = 8, POSES_MOST = 4;
 const FEET = CLODS.foot.flat();
 const FEET_VEC4S = Math.ceil((CLOD_VARIANTS * CLOD_TUMBLES) / 4);
 
-export class BrushBlow implements BrushEffect<BlowSpec> {
-  programs = ['blow'];
+/** In its sole's lengths, how far about a boot its picture, shadow and dust reach (blow.wgsl). */
+const BOOT_REACH = 6;
+/** In a fingertip's widths over 7, how far a gust's things fly behind, ahead and to the sides of its strip, beside this
+ * share of its throw (blow.wgsl `spray_at`). */
+const GUST_BEHIND = 12, GUST_AHEAD = 30, GUST_SIDE = 26, GUST_THROW = 0.1;
+
+/** The box of a gust: its strip, turned as it lies, with what flies from it. */
+function gustBox(g: BlowSpec['gusts'][number]): Box {
+  const [dx, dy] = [Math.cos(g.angle), Math.sin(g.angle)], s = g.widthM / 7, side = GUST_SIDE * s;
+  const corner = (a: number, b: number): Box => boxAround([g.at[0] + dx * a - dy * b, g.at[1] + dy * a + dx * b], 0);
+  return joinedBox([-GUST_BEHIND * s, g.sweepM + GUST_AHEAD * s + GUST_THROW * g.throwM].flatMap(a => [corner(a, -side), corner(a, side)]))!;
+}
+
+/** How far from its place a rain of soil shows (blow.wgsl, which draws nothing farther). */
+function soilReach(c: BlowSpec['clods'][number]): number {
+  const scale = Math.min(Math.max(Math.sqrt((2 * Math.max(c.halfWidthM, c.halfM)) / 30), 0.3), 1.8);
+  return Math.max(c.halfM + c.halfWidthM + (c.throwM > 0 ? 90 * scale + 0.3 * c.throwM : 34 * scale), 3 * c.halfWidthM);
+}
+
+/** The box of all that the blows of `spec` show. */
+function blowBox(spec: BlowSpec): Box | null {
+  const aim = spec.aim;
+  return joinedBox([
+    ...spec.boots.map(b => boxAround(b.at, BOOT_REACH * b.sizeM)),
+    ...spec.gusts.map(gustBox),
+    ...spec.clods.map(c => boxAround(c.at, soilReach(c))),
+    ...(aim ? [boxAround(aim.at, aim.finger ? aim.sizeM + aim.trackM : BOOT_REACH * aim.sizeM)] : []),
+  ]);
+}
+
+export class BlowLayer implements LiveLayer {
+  readonly name = 'blow';
+  private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
+  private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
+  private gpu: Gpu | null = null;
   private atlas: Texture | null = null;
   private clods: Texture | null = null;
-  /** The atlases whose pictures are in their textures. */
-  private filled = new Set<Texture>();
+  private filled = 0;
 
-  /** Whether both atlases are read. */
-  loaded(): boolean { return this.filled.size === 2; }
+  /** `read`: the blows now, with where one would strike (null: none); `coming`: whether one is still to show. */
+  constructor(private read: (nowMs: number) => BlowSpec | null, private coming: (nowMs: number) => boolean) {}
 
-  shows(spec: BlowSpec): boolean { return spec.boots.length > 0 || spec.gusts.length > 0 || spec.clods.length > 0 || spec.aim !== null; }
+  warm(gpu: Gpu): void {
+    notMade(gpu, ['blow']);
+    this.open(gpu);
+  }
 
-  /** The GPU was opened: make the atlases' textures and begin to read their files. */
-  open(gpu: HeldGpu): void {
-    if (this.atlas) return;
+  frame(f: LiveFrame): LiveNeed {
+    this.drawn = null;
+    const a = new AirFrame(f), spec = this.read(a.nowMs), rect = spec && a.rect(blowBox(spec));
+    if (rect) {
+      this.open(f.gpu);
+      const missing = notMade(f.gpu, ['blow']);
+      f.waiting.push(...missing);
+      if (!missing.length) this.drawn = { rect, binds: { ...f.binds, [BIND.blow]: this.uniforms(a, spec), [BIND.bootTex]: this.atlas!, [BIND.bootSampler]: 'smooth', [BIND.clayTex]: this.clods! } };
+    }
+    // (The shadow of a blow not yet struck lies still; all else moves.)
+    this.need.moves = (spec !== null && spec.boots.length + spec.gusts.length + spec.clods.length > 0 && rect !== null) || this.coming(a.nowMs);
+    this.need.trees = this.drawn !== null;
+    return this.need;
+  }
+
+  above(p: Pass, _f: LiveFrame, trees: Texture): void {
+    if (this.drawn) p.draw('blow', { rect: this.drawn.rect, binds: { ...this.drawn.binds, [BIND.treesTex]: trees } }, true);
+  }
+
+  /** Whether both atlases are filled (the bench waits for it). */
+  loaded(): boolean { return this.filled === 2; }
+
+  /** Make the atlases' textures and begin to read their files. */
+  private open(gpu: Gpu): void {
+    if (this.gpu) return;
     if (CLODS.variants !== CLOD_VARIANTS || CLODS.tumbles !== CLOD_TUMBLES || CLODS.puffs !== DUST_PUFFS) throw new Error('textures/clods.json does not hold the shapes layout.ts says');
+    this.gpu = gpu;
     this.atlas = gpu.texture('boot', BOOT.size[0], BOOT.size[1], 'rgba8unorm');
     this.clods = gpu.texture('clods', CLODS.size[0], CLODS.size[1], 'rgba8unorm', 1, CLOD_MIPS);
-    this.read(gpu);
+    this.fetchInto(this.atlas, 'boot.webp', BOOT.size);
+    this.fetchInto(this.clods, 'clods.webp', CLODS.size);
   }
 
-  /** After a lost context the atlases are read again. */
-  restored(gpu: HeldGpu): void { if (this.atlas) { this.filled.clear(); this.read(gpu); } }
-
-  private read(gpu: HeldGpu): void {
-    const { atlas, clods } = this;
-    if (atlas) this.fetchInto(gpu, atlas, 'boot.webp', BOOT.size);
-    if (clods) this.fetchInto(gpu, clods, 'clods.webp', CLODS.size);
-  }
+  /** After a lost context the clods' levels are made again from the first. */
+  lost(): void { if (this.gpu && this.clods) this.gpu.mipmap(this.clods); }
 
   /** The picture `file` into texture `t` (`size` px), straight alpha as it is baked, and its mip levels. */
-  private fetchInto(gpu: HeldGpu, t: Texture, file: string, [w, h]: [number, number]): void {
+  private fetchInto(t: Texture, file: string, [w, h]: [number, number]): void {
+    const gpu = this.gpu!;
     fetch(file).then(r => (r.ok ? r.blob() : Promise.reject(new Error(`${file}: ${r.status}`))))
       .then(b => createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }))
       .then(img => {
@@ -71,16 +126,15 @@ export class BrushBlow implements BrushEffect<BlowSpec> {
         img.close();
         gpu.write(t, new Uint8Array(g.getImageData(0, 0, w, h).data.buffer));
         if (t.mips > 1) gpu.mipmap(t);
-        this.filled.add(t);
+        this.filled++;
       })
       .catch(e => reportError(new Error(`${file}: ${e instanceof Error ? e.message : e}`)));
   }
 
-  draw(pass: Pass, f: BrushFrame, spec: BlowSpec): void {
-    const { atlas, clods: clay } = this;
-    if (!atlas || !clay) return;
-    const { origin, corner, mpp } = f, boots = spec.boots.slice(-BOOTS_MOST), gusts = spec.gusts.slice(-GUSTS_MOST), clods = spec.clods.slice(-CLODS_MOST);
-    const at = (p: [number, number]) => f.at(p), aim = spec.aim;
+  /** The blows as the program reads them. */
+  private uniforms(a: AirFrame, spec: BlowSpec): ArrayBuffer {
+    const { origin, corner, mpp } = a, boots = spec.boots.slice(-BOOTS_MOST), gusts = spec.gusts.slice(-GUSTS_MOST), clods = spec.clods.slice(-CLODS_MOST);
+    const at = (p: [number, number]) => a.at(p), aim = spec.aim;
     const u = new Uniforms(5 + 2 * BOOTS_MOST + 2 * GUSTS_MOST + 3 * CLODS_MOST + 2 * POSES_MOST + 3 + FEET_VEC4S);
     u.vec4(origin[0], origin[1], mpp).vec4(corner[0] - origin[0], corner[1] - origin[1], boots.length, gusts.length)
       .vec4(clods.length, aim ? (aim.finger ? 2 : 1) : 0, BOOT.poses.length)
@@ -98,6 +152,6 @@ export class BrushBlow implements BrushEffect<BlowSpec> {
     u.vec4(BOOT.size[0], BOOT.size[1], BOOT.mpp, BOOT.solemetres);
     u.vec4(CLODS.size[0], CLODS.size[1], CLODS.cell, CLODS.rpx).vec4(CLODS.dust.y, CLODS.dust.size);
     for (let k = 0; k < FEET_VEC4S; k++) u.vec4(...FEET.slice(4 * k, 4 * k + 4));
-    pass.draw('blow', { rect: [0, 0, f.W, f.H], binds: { [BIND.blow]: u.buffer, [BIND.bootTex]: atlas, [BIND.bootSampler]: 'smooth', [BIND.clayTex]: clay } }, true);
+    return u.buffer;
   }
 }

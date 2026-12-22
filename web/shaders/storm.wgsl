@@ -1,70 +1,20 @@
-// uses: draw.wgsl water.wgsl noise3.wgsl ground_window.wgsl storm_cloud.wgsl visibility.wgsl
-// The Flood tool's storm over the map (web/src/brush-storm.ts, storm.ts), drawn on a canvas of its own while the brush is
+// uses: draw.wgsl water.wgsl noise3.wgsl ground_window.wgsl storm_cloud.wgsl visibility.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl soft_cover.wgsl
+// The Flood tool's storm over the map (web/src/air-storm.ts, storm.ts), a layer of the live layer while the brush is
 // held and while the storm drifts away, as a camera in the air sees it (the map's angled view: a point `z` m up is drawn
 // `MAP_VIEW.y` z up the screen). All of it is made here from noise, fixed to the world (places in m), so nothing slides as
 // the view moves. Light is worked in linear light; the sun is the map's own (`LIGHT`, low in the north-west).
-// - The cell: a cumulonimbus marched ray by ray from the eye through a density field of a towering core that leans down the
-//   wind, a wide dark base with a ragged underside, and an anvil spreading downwind from the top; eroded by 3D noise that
-//   rises and turns; lit by the sun through the cloud itself (a few taps), by the sky from above, and from within by
-//   each flash.
-// - Its shadow: the sun's ray from the ground through the same field (steeper than the sun is, so the shade lies under the
-//   storm), and the dark of wet ground under the rain.
+// - The cell and its shadow are drawn over this, in the soft picture (stormcloud.wgsl).
 // - The rain: a column of curtains under the base, marched through its heights (shafts, slanted by the wind and bent by
 //   gusts), with streaks fixed to the screen's pixels that fall faster the nearer they are, grey veils and mist over the
 //   ground, and rings and splashes where drops strike water and land.
-// - The lightning: a bolt of jagged channel and branches from the base to the ground, the flash it throws on the rain and
-//   the ground, and the light it gives the cloud from within.
+// - The lightning: a bolt of jagged channel and branches from the base to the ground, and the flash it throws on the rain
+//   and the ground.
 // Nothing here covers the whole view: the ground always shows through (`COVER_MOST`).
 
-struct Storm {
-  // The origin of the draw, m from the map's corner (a whole multiple of 1024), the metres a pixel takes, the time, s.
-  frame: vec4f,
-  // The world's point under the first pixel, m from the origin; how many bolts show; the height of the view, m.
-  corner: vec4f,
-  // The cell's middle, m from the origin; its radius, m; its own number.
-  cell: vec4f,
-  // How far the cloud has grown (0..1), how heavy the rain falls (0..1), how far the cloud has come apart (0..1), the gust
-  // (0..1, a gust of the wind at this moment).
-  state: vec4f,
-  // The wind, m/s east and south; the device pixels a css pixel takes; the cloud's thinness (0..1).
-  wind: vec4f,
-  // Of each bolt: where it strikes, m from the origin, how brightly it shines (0..1), its own number; and where it leaves
-  // the cloud, m from the origin, the height of that, m, and whether it stays in the cloud (1) or reaches the ground (0).
-  strikes: array<vec4f, 4>,
-  leaves: array<vec4f, 4>,
-  // The ground window over the view (web/src/map.ts `groundWindow`): its west, north, width and height, m (width 0: none).
-  fine: vec4f,
-}
-@group(0) @binding(2) var<uniform> storm: Storm;
 // The ground's fine height (red, green), and the depth of the liquid standing on it (blue), over the window `storm.fine`
 // (lib/ground_window.wgsl), where the drops of rain strike water.
 @group(0) @binding(7) var fine_tex: texture_2d<f32>;
 
-const NOISE_K = 2111;
-// No pixel is covered more than this: the ground shows through; a view inside the rain (no taller than `NEAR_VIEW_RADII`
-// of the cell's radius) is covered no more than the second.
-const COVER_MOST = STORM_MAX; const NEAR_MOST = 0.26; const NEAR_VIEW_RADII = 0.45;
-// The light of the sun and of the sky on a cloud lit flat, linear.
-const SUN_RGB = vec3f(1.0, 0.95, 0.88); const SKY_RGB = vec3f(0.5, 0.58, 0.72);
-// The light of a bolt: its channel's core and its glow, linear.
-const BOLT_RGB = vec3f(1.0, 0.96, 0.9); const GLOW_RGB = vec3f(0.5, 0.6, 1.0);
-// What the rain's veil reflects in the cloud's dark and where the sun reaches it, linear.
-const VEIL_DARK = vec3f(0.09, 0.1, 0.13); const VEIL_LIT = vec3f(0.36, 0.38, 0.44);
-
-// The cell's shape, in m: its base's height and its top's, at the most and as grown; the radius of its wide base and of
-// its core; how far the core leans downwind at the top, the anvil's length and width, the thickness of the base.
-const BASE_Z = 0.55; const TOP_Z = vec2f(0.8, 1.3); const SLAB_R = 0.85; const CORE_R = 0.5; const LEAN = 0.32;
-const ANVIL = vec2f(1.5, 0.8); const CLOUD_SCALE = 1.7; const SLAB_THICK = 0.24;
-// The noise: its first octave's cells are this many radii across; it rises this many cells a second and turns this many
-// radians a second; it erodes the shape by this much.
-const CELL_R = 0.07; const RISE = 0.2; const TURN_RATE = 0.04; const ERODE = 0.3;
-// The march: this many steps through the cloud's height, this many taps toward the sun, how far each reaches (radii)
-// and how much the cloud there darkens what it lights; and the shadow's march.
-const MARCH = 30; const SUN_STEPS = 3; const SUN_REACH = vec3f(0.03, 0.2, 0.7); const SUN_SHADE = vec3f(5.5, 3.4, 2.6);
-const SHADOW_STEPS = 12; const SHADOW_SLANT = 0.45;
-// The cloud's opacity: a radius of dense cloud this thick (optical depth); the sun's light on it is this many times flat
-// ground's.
-const CLOUD_K = 20.0; const SUN_GAIN = 3.4;
 // How far a drop's path leans over the ground for each m of height (m, east and south), and the way a streak of the fall
 // lies on the map: up the screen, a little to the east with the wind.
 fn rain_lean() -> vec2f { return storm.wind.xy * (0.5 / 9.0); }
@@ -231,13 +181,9 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
   // (A view inside the rain takes the flash on the ground and the rain less: the ground always shows.)
   flash *= mix(0.3, 1.0, near);
 
-  // The ground: its shade under the cloud, and its wet dark under the rain.
+  // The ground: its wet dark under the rain.
   let rain = rain_at(rel, c, time);
-  // (The shadow's steps move from pixel to pixel, so the lumps of the base cast no layered edges.)
-  let ign = fract(52.9829189 * fract(dot(v.px, vec2f(0.06711056, 0.00583715))));
-  let shade = cloud_shadow(rel, c, ign) * 0.85 * storm.state.x;
-  let wet = 0.2 * smoothstep(0.0, 0.5, rain);
-  cover = over(vec4f(0.0, 0.0, 0.0, min(shade + wet, 0.78)), cover);
+  cover = over(vec4f(0.0, 0.0, 0.0, 0.2 * smoothstep(0.0, 0.5, rain)), cover);
 
   // Rain mist moves downwind and pools along the flooded margin inside the ground window.
   let at = storm.frame.xy + pix_local;
@@ -287,21 +233,15 @@ fn drops(p: vec2f, e: f32, wet: f32, time: f32) -> f32 {
 
   // Where the drops strike: rings on water, spray on land (the ground window says which is which).
   let spray = drops(at, e, wet_here, time) * clamp(rain * 1.4, 0.0, 1.0) * here.share * (1.0 - ease(0.08, 0.3, e));
-  light += vec3f(0.55, 0.6, 0.66) * spray * 0.55 * mix(0.4, 1.0, near);
-
-  // The cloud: its march.
-  // (A view small against the cloud sees into its gloom: the cloud there fades to a dark thin veil, so the rain, the mist and the
-  // wet ground show. The steps move from pixel to pixel, the more the thinner the cloud, so no layers show.)
-  let gloom = 1.0 - ease(1.0, 3.0, storm.corner.w / c.r);
-  let jitter = 0.5 + mix(0.3, 1.0, gloom) * (ign - 0.5);
-  let cloud = cloud_march(rel, c, jitter) * storm.state.x * vec4f(vec3f(mix(1.0, 0.1, gloom)), mix(1.0, 0.25, gloom));
-  cover = over(cloud * mix(0.45, 1.0, near), cover);
+  // (The trees stand over what strikes the ground under them.)
+  light += vec3f(0.55, 0.6, 0.66) * spray * 0.55 * mix(0.4, 1.0, near) * (1.0 - trees_hide(trees_at(v.px), 0.0));
 
   // The lightning over all: the channels, their glow and the flash on the ground.
-  // (A channel shows below the cloud's edge only: the cloud hides the rest, lit from within instead.)
-  light += (BOLT_RGB * 3.2 * channels + GLOW_RGB * 0.9 * glow) * (1.0 - cloud.a) + vec3f(0.55, 0.62, 0.9) * 0.3 * flash;
+  // (The cloud's soft picture lies over it and hides what is inside it.)
+  light += BOLT_RGB * 3.2 * channels + GLOW_RGB * 0.9 * glow + vec3f(0.55, 0.62, 0.9) * 0.3 * flash;
 
-  let most = mix(NEAR_MOST, COVER_MOST, near) * mix(1.0, 0.8, gloom);
+  // (The cloud lies over this and takes its share of what may be covered.)
+  let most = room_under(v.px, mix(NEAR_MOST, COVER_MOST, near));
   let a = min(cover.a, most);
   let base = srgb(cover.rgb / max(cover.a, 1e-4)) * a;
   let shine_light = min(srgb(light), vec3f(most));

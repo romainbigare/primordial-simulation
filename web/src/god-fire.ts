@@ -1,5 +1,5 @@
 // Where the heat the Fire tool's brush holds has lit the ground (`litSites`): the places a burn grows from once the stroke
-// settles (burns.ts). Its fire over the map is brush-fire.ts's.
+// settles (burns.ts). Its fire over the map is air-fire.ts's.
 import { unit } from './seed';
 
 /** The brush holds about `PATCH_SITES` places, one in each square of a grid fixed to the map (moved within it by its own

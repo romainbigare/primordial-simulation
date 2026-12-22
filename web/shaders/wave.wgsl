@@ -1,5 +1,5 @@
 // uses: draw.wgsl water.wgsl flood.wgsl sea_foam.wgsl ground_window.wgsl
-// Tsunami's waves over the map (web/src/brush-wave.ts, god-wave.ts), drawn on a canvas of their own over it while waves
+// Tsunami's waves over the map (web/src/air-wave.ts, god-wave.ts), a layer of the live layer while waves
 // are under way. Each wave is a wall of liquid that rolls in from the open low ground toward the brush, seen from
 // above: a long front, bowed forward in its middle and ragged, that casts a shadow and throws spray ahead of it. Behind
 // the front the wall's face rises steeply to a crest and falls away in a long back, over which a train of lesser swells

@@ -15,6 +15,9 @@
 // A layer (`LiveLayer`) works out its frame (`frame`) and says what it needs (`LiveNeed`): that it moves, so the map is composed at every
 // frame of the one pace (`LivePass.pace`), or when it next changes. It draws in the pass over the screen (`draw`). The pass writes the view block
 // (live-view.ts) once a frame, and every layer's program reads where the screen lies from it; the map composes again when the pass says (`LivePass.need`).
+// The screen is drawn in one pass: each layer's `draw` (what stands on the ground and what lives on it), then the one soft
+// picture of the clouds and smoke (soft-target.ts), then each layer's `above` (what is in the air over the clouds, and
+// the marks of the hand).
 import type { Moment } from './between';
 import { Draw, Gpu, Pass, Target, Texture } from './gpu';
 import type { Point } from './gesture';
@@ -23,6 +26,7 @@ import { BIND } from './layout';
 import { Lod, lodOf } from './live-lod';
 import { liveS } from './live-time';
 import { ViewBlock, ViewIn } from './live-view';
+import { SoftTarget } from './soft-target';
 import { LivePace } from './pace';
 
 /** The slow picture the live layer is drawn over: where it lies on the target (px: x, y, width, height), and the trees' depth
@@ -42,7 +46,7 @@ export interface LiveSight {
 
 /** What a layer is given at each frame: the map's sight, what is shown at this zoom (live-lod.ts), the programs a layer goes without as they are not made yet (or
  * what else it waits for: a picture is not whole while one is told), and the bindings every live program reads: the view block. */
-export interface LiveFrame extends LiveSight { lod: Lod; waiting: string[]; binds: Draw['binds'] }
+export interface LiveFrame extends LiveSight { lod: Lod; waiting: string[]; binds: Draw['binds']; soft: SoftTarget }
 
 /** What a layer needs of the map: whether it moves, when it next changes (ms from now) and whether its prepared draw reads tree depth. */
 export interface LiveNeed { moves: boolean; nextMs: number; trees?: boolean }
@@ -53,11 +57,12 @@ export interface Tap { kind: 'sign' | 'sprite'; id: number; at: Point }
 /** A layer of the live layer. */
 export interface LiveLayer {
   /** Its name in the performance log: the frame's account, and the depth pass's requests. */
-  readonly name: 'animals' | 'interactions' | 'fire' | 'flood' | 'lines' | 'signs';
+  readonly name: 'animals' | 'interactions' | 'fire' | 'flood' | 'storm' | 'meteor' | 'wave' | 'blow' | 'brushfire' | 'lines' | 'signs';
   /** Work out what it draws for the frame, in place and with no allocation, before the pass; say what it needs. */
   frame(f: LiveFrame): LiveNeed;
-  /** Draw it in `pass`, the pass over the screen, as `frame` decided. */
-  draw(pass: Pass, f: LiveFrame, trees: Texture): void;
+  /** Draw it in `pass`, the pass over the screen, as `frame` decided: under the soft picture (`draw`), over it (`above`). */
+  draw?(pass: Pass, f: LiveFrame, trees: Texture): void;
+  above?(pass: Pass, f: LiveFrame, trees: Texture): void;
   /** What it has at the point (x, y) css px of the map's canvas, if it takes a tap there. */
   tapAt?(x: number, y: number): Tap | null;
   /** The textures it holds are gone (a lost context): it makes them anew. */
@@ -88,6 +93,7 @@ export class LivePass {
   private nextAt = Infinity;
   private lastAt = -Infinity;
   private blank: Texture | null = null;
+  private readonly soft = new SoftTarget();
   private readonly block = new ViewBlock();
   private readonly view: ViewIn = { ox: 0, oy: 0, s: 1, d: 1, cellM: 1, realS: 0, pic: [0, 0, 0, 0] };
   private f: LiveFrame | null = null;
@@ -105,6 +111,7 @@ export class LivePass {
   /** Work out the layers' frame once and say whether any prepared draw needs the picture's tree depth. */
   prepare(sight: LiveSight, rect: number[], depthRequest?: (source: string) => void): boolean {
     const f = this.setFrame(sight, rect);
+    this.soft.clear();
     let moves = false, next = Infinity, trees = false;
     for (const l of this.layers) {
       const need = inFrame(`live ${l.name}`, () => l.frame(f));
@@ -115,6 +122,7 @@ export class LivePass {
         depthRequest?.(l.name);
       }
     }
+    this.soft.render(f.gpu, Math.round(f.w * f.d), Math.round(f.h * f.d), f.waiting);
     this.waiting = f.waiting;
     if (this.waiting.length > 0) next = Math.min(next, MADE_POLL_MS);
     this.timeFrame();
@@ -129,7 +137,10 @@ export class LivePass {
     if (!f || !this.layers.length) return;
     const depth = trees ?? this.blankTrees(gpu);
     const p = gpu.pass(null);
-    for (const l of this.paintLayers ?? this.layers) inFrame(`draw ${l.name}`, () => l.draw(p, f, depth));
+    const layers = this.paintLayers ?? this.layers;
+    for (const l of layers) if (l.draw) inFrame(`draw ${l.name}`, () => l.draw!(p, f, depth));
+    this.soft.over(p);
+    for (const l of layers) if (l.above) inFrame(`draw ${l.name}`, () => l.above!(p, f, depth));
     p.end();
   }
 
@@ -141,7 +152,7 @@ export class LivePass {
 
   /** The layers' frame for `sight`, set in place: the zoom's detail and the shared view block. */
   private setFrame(sight: LiveSight, rect: number[]): LiveFrame {
-    const f = this.f ??= { ...sight, lod: lodOf(1, false), waiting: [], binds: {} };
+    const f = this.f ??= { ...sight, lod: lodOf(1, false), waiting: [], binds: {}, soft: this.soft };
     f.gpu = sight.gpu; f.ox = sight.ox; f.oy = sight.oy; f.s = sight.s; f.d = sight.d; f.w = sight.w; f.h = sight.h;
     f.map = sight.map; f.layerView = sight.layerView; f.moment = sight.moment; f.seasonBinds = sight.seasonBinds;
     f.waiting.length = 0;
@@ -175,7 +186,7 @@ export class LivePass {
   }
 
   /** The textures it holds are gone (a lost context): they are made anew. */
-  lost(): void { this.blank = null; this.layers.forEach(l => l.lost?.()); }
+  lost(): void { this.blank = null; this.soft.lost(); this.layers.forEach(l => l.lost?.()); }
 
   /** Whether a layer has something to send to the card (`LiveLayer.toSend`). */
   toSend(): boolean { return this.layers.some(l => l.toSend?.()); }

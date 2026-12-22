@@ -31,6 +31,12 @@ const FULL_SHARE = 0.45;
 const SURFACE_M = 1.8;
 // The core's `GRAVITY`.
 const GRAVITY = 9.81;
+// The crater radii a strike's shock runs out to (lib/shock.wgsl, air-meteor.ts).
+const SHOCK_REACH = 10.0;
+// The seconds of its cloud's clock a strike's shock is seen for (lib/shock.wgsl, air-meteor.ts).
+const SHOCK_SEEN_S = 3.8;
+// The screen's pixels a side of one pixel of the soft picture of the clouds and smoke (soft-target.ts, lib/soft_cover.wgsl).
+const SOFT_SIDE_PX = 4;
 // Cloud clock rate in a near view (lib/shower.wgsl).
 const CLOUD_NEAR_RATE = 2.5;
 // A meteor cloud lasts this many seconds (lib/shower.wgsl).
@@ -93,7 +99,7 @@ const LEAF_GAMMA = 2.2;
 const ANIMAL_LOOKUP_ACROSS = 256;
 // The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).
 const SHADOW_REACH = 2.4;
-// Metres per display pixel below which overhead smoke is invisible (flames.wgsl).
+// Metres per display pixel below which overhead smoke is invisible (fire_smoke.wgsl, flames.ts).
 const SMOKE_NEAR_M = 0.3;
 // A burn of god mode's edge is ragged by this share of how far it reached (lib/fire_burn.wgsl, burns.ts `Burns.swept`).
 const BURN_RAGGED = 0.45;
@@ -101,15 +107,15 @@ const BURN_RAGGED = 0.45;
 const TRAIL_SEGS = 64;
 // The most marks of the small god tools the ground reads at once (lib/blows.wgsl).
 const BLOW_SEGS = 16;
-// The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, brush-blow.ts).
+// The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, air-blow.ts).
 const CLOD_VARIANTS = 10;
-// The crumbs of soil among the clods' shapes (blow.wgsl, brush-blow.ts).
+// The crumbs of soil among the clods' shapes (blow.wgsl, air-blow.ts).
 const CLOD_CRUMBS = 2;
-// The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts).
+// The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, air-blow.ts).
 const CLOD_TUMBLES = 8;
-// The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts).
+// The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, air-blow.ts).
 const CLOD_MIPS = 5;
-// The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts).
+// The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, air-blow.ts).
 const DUST_PUFFS = 6;
 // The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).
 const COVER_LATTICES = 3;

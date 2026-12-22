@@ -109,10 +109,11 @@ export class MapState {
   asked: ((cls: Uint8Array | null) => void)[] = [];
   classes: Texture | null = null;
   /** The ground window asked for and not yet drawn, the one being read back, the texture it is drawn into and the last
-   * one read (`groundWindow`). */
+   * one read, with the texture that holds its heights smoothed (`groundWindow`). */
   windowAsk: { rect: [number, number, number, number]; n: number } | null = null;
   windowBusy = false;
   windowTex: Texture | null = null;
+  windowSeen: Texture | null = null;
   windowGot: GroundWindow | null = null;
   /** The view last told to `onView`, as text. */
   seen = '';

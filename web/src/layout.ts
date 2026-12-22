@@ -83,6 +83,12 @@ export const FULL_SHARE = 0.45;
 export const SURFACE_M = 1.8;
 /** The core's `GRAVITY`. */
 export const GRAVITY = 9.81;
+/** The crater radii a strike's shock runs out to (lib/shock.wgsl, air-meteor.ts). */
+export const SHOCK_REACH = 10.0;
+/** The seconds of its cloud's clock a strike's shock is seen for (lib/shock.wgsl, air-meteor.ts). */
+export const SHOCK_SEEN_S = 3.8;
+/** The screen's pixels a side of one pixel of the soft picture of the clouds and smoke (soft-target.ts, lib/soft_cover.wgsl). */
+export const SOFT_SIDE_PX = 4;
 /** Cloud clock rate in a near view (lib/shower.wgsl). */
 export const CLOUD_NEAR_RATE = 2.5;
 /** A meteor cloud lasts this many seconds (lib/shower.wgsl). */
@@ -145,7 +151,7 @@ export const LEAF_GAMMA = 2.2;
 export const ANIMAL_LOOKUP_ACROSS = 256;
 /** The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl). */
 export const SHADOW_REACH = 2.4;
-/** Metres per display pixel below which overhead smoke is invisible (flames.wgsl). */
+/** Metres per display pixel below which overhead smoke is invisible (fire_smoke.wgsl, flames.ts). */
 export const SMOKE_NEAR_M = 0.3;
 /** A burn of god mode's edge is ragged by this share of how far it reached (lib/fire_burn.wgsl, burns.ts `Burns.swept`). */
 export const BURN_RAGGED = 0.45;
@@ -153,15 +159,15 @@ export const BURN_RAGGED = 0.45;
 export const TRAIL_SEGS = 64;
 /** The most marks of the small god tools the ground reads at once (lib/blows.wgsl). */
 export const BLOW_SEGS = 16;
-/** The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, brush-blow.ts). */
+/** The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, air-blow.ts). */
 export const CLOD_VARIANTS = 10;
-/** The crumbs of soil among the clods' shapes (blow.wgsl, brush-blow.ts). */
+/** The crumbs of soil among the clods' shapes (blow.wgsl, air-blow.ts). */
 export const CLOD_CRUMBS = 2;
-/** The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts). */
+/** The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, air-blow.ts). */
 export const CLOD_TUMBLES = 8;
-/** The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts). */
+/** The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, air-blow.ts). */
 export const CLOD_MIPS = 5;
-/** The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts). */
+/** The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, air-blow.ts). */
 export const DUST_PUFFS = 6;
 /** The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made). */
 export const COVER_LATTICES = 3;
@@ -278,4 +284,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: in place of the fall rate moved to the land ice plane. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, interactionSeason: 14, interactions: 1, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, softSampler: 47, softTex: 46, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, interactionSeason: 14, interactions: 1, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, softSampler: 47, softTex: 46, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

@@ -13,7 +13,10 @@ use view::layout::{numbers, records, Number};
 const FIELD_SUB: usize = 4;
 
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 87] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 90] = [
+    ("SHOCK_REACH", "The crater radii a strike's shock runs out to (lib/shock.wgsl, air-meteor.ts).", Number::Real(10.0)),
+    ("SHOCK_SEEN_S", "The seconds of its cloud's clock a strike's shock is seen for (lib/shock.wgsl, air-meteor.ts).", Number::Real(3.8)),
+    ("SOFT_SIDE_PX", "The screen's pixels a side of one pixel of the soft picture of the clouds and smoke (soft-target.ts, lib/soft_cover.wgsl).", Number::Whole(4)),
     ("CLOUD_NEAR_RATE", "Cloud clock rate in a near view (lib/shower.wgsl).", Number::Real(2.5)),
     ("CLOUD_S", "A meteor cloud lasts this many seconds (lib/shower.wgsl).", Number::Real(40.0)),
     ("NEAR_RADII", "View height in crater radii at which the meteor cloud is seen from afar (lib/shower.wgsl).", Number::Real(10.0)),
@@ -53,11 +56,11 @@ const PAGE_NUMBERS: [(&str, &str, Number); 87] = [
     ("BURN_RAGGED", "A burn of god mode's edge is ragged by this share of how far it reached (lib/fire_burn.wgsl, burns.ts `Burns.swept`).", Number::Real(0.45)),
     ("TRAIL_SEGS", "The most segments of the trails the ground reads at once (lib/trail.wgsl).", Number::Whole(64)),
     ("BLOW_SEGS", "The most marks of the small god tools the ground reads at once (lib/blows.wgsl).", Number::Whole(16)),
-    ("CLOD_VARIANTS", "The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, brush-blow.ts).", Number::Whole(10)),
-    ("CLOD_CRUMBS", "The crumbs of soil among the clods' shapes (blow.wgsl, brush-blow.ts).", Number::Whole(2)),
-    ("CLOD_TUMBLES", "The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts).", Number::Whole(8)),
-    ("CLOD_MIPS", "The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts).", Number::Whole(5)),
-    ("DUST_PUFFS", "The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts).", Number::Whole(6)),
+    ("CLOD_VARIANTS", "The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, air-blow.ts).", Number::Whole(10)),
+    ("CLOD_CRUMBS", "The crumbs of soil among the clods' shapes (blow.wgsl, air-blow.ts).", Number::Whole(2)),
+    ("CLOD_TUMBLES", "The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, air-blow.ts).", Number::Whole(8)),
+    ("CLOD_MIPS", "The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, air-blow.ts).", Number::Whole(5)),
+    ("DUST_PUFFS", "The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, air-blow.ts).", Number::Whole(6)),
     ("COVER_LATTICES", "The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made).", Number::Whole(3)),
     ("STANDS", "The lattice of the trees' stands (lattices.ts).", Number::Whole(2)),
     (

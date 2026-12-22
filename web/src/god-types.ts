@@ -180,6 +180,8 @@ export interface GodPage {
   /** Prepare the selected tool and record how long the world takes to locate a wave. */
   waveReply(stroke: number, ms: number, status: 'launched' | 'unreachable' | 'cancelled'): void;
   warmEffect(kind: 'shower' | 'waves'): void;
+  /** What the map's layers over it show changed (the aim, the brush): the map is composed again. */
+  wake(): void;
   /** The core's course of the flood the waves and the storm bring (flood-course.ts). */
   course: FloodCourse;
   /** The version of the live world's samples, and the version the ground in view is made of (`Land::told`). */

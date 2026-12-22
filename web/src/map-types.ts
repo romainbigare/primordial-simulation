@@ -1,5 +1,5 @@
 // The map's shared shapes: the view, where a draw goes, what others draw over it.
-import type { Draw, Gpu, HeldGpu, Pass } from './gpu';
+import type { Draw, Gpu, HeldGpu, Pass, Texture } from './gpu';
 import type { CoverDraw, CoverView } from './vegetation';
 import type { CoverRecord } from './textures';
 import type { Decide, Deciding } from './deciding';
@@ -44,10 +44,10 @@ export interface GpuLayer {
   moving?(): number | null;
 }
 
-/** A window of the ground (`Map.groundWindow`): the rect it holds (m), its texels a side and their bytes, row by row from the
- * north-west: red and green the height as a 16-bit number (1/16 m over -256 m), blue the depth of the liquid standing over
+/** A window of the ground (`Map.groundWindow`): the rect it holds (m), its texels a side and the texture of them, row by row
+ * from the north-west: red and green the height as a 16-bit number (1/16 m over -256 m), blue the depth of the liquid standing over
  * the ground as a square root of its share of 64 m (shaders/shore.wgsl). */
-export interface GroundWindow { rect: [number, number, number, number]; n: number; data: Uint8Array; ground: string; at: number }
+export interface GroundWindow { rect: [number, number, number, number]; n: number; texture: Texture; ground: string; at: number }
 
 /** A rectangle of the target, px: x0, y0, x1, y1. */
 export type Rect = [number, number, number, number];

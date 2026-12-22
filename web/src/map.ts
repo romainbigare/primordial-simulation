@@ -341,11 +341,8 @@ export class MapView {
   /** Whether the programs of the live map are made and a version is shown. */
   programsMade(): boolean { return this.st.versions.shown !== null && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }
 
-  /** The ground look's accessor for what draws over the map on a GPU of its own (the waves): see `groundWindow`. */
+  /** The ground look's accessor for the effects over the map (air-frame.ts): see `groundWindow`. */
   groundWindow(rect: [number, number, number, number], n: number): GroundWindow | null { return groundWindow(this.st, rect, n); }
-
-  /** Have the ground window's program made, as soon as a tool that draws waves is on. */
-  warmGroundWindow(): void { this.st.gpu?.warm('shore'); }
 
   /** The plants of the trees' lattice whose foot lies in `shape` (m), as the map draws them (trees-query.ts); none where the map is not ready. */
   treesIn(shape: Shape): TreeStand[] { return treesIn(this.st, shape); }

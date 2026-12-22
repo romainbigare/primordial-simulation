@@ -1,6 +1,5 @@
-// uses: draw.wgsl water.wgsl flame.wgsl
-// The fire in the Fire tool's brush (web/src/brush-fire.ts) over the map while the brush holds heat, drawn on a canvas of
-// its own over the map, only while a brush is held: a bed of burning ground that lights from the brush's middle out
+// uses: draw.wgsl water.wgsl flame.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl
+// The fire in the Fire tool's brush (web/src/air-fire.ts), a layer of the live layer while the brush holds heat: a bed of burning ground that lights from the brush's middle out
 // as the heat fills its ring (charred ground, glowing cracks, embers, a warm light that flickers with the flames), the
 // flames of lib/flame.wgsl on it (the same as the map's fire), sparks and rolling smoke over them, and, as the ground
 // lights, a fireball that rolls up into smoke. Colours are the screen's shares, 0..1, premultiplied.
@@ -109,7 +108,7 @@ fn cracks(p: vec2f, radius: f32, e: f32) -> f32 {
     plume = SMOKE_SHARE * ease(SMOKE_FROM, 1.0, progress) * smoke_volume(pix_local, line, SMOKE_OF_RADIUS * radius, BED_DEPTH * radius, wind, time);
   }
   // (The bed shows through the flames the less, the thicker they are.)
-  light += bed * (1.0 - BED_HIDDEN * hidden);
+  light += bed * (1.0 - BED_HIDDEN * hidden) * (1.0 - trees_hide(trees_at(v.px), 0.0));
   // The burst: a fireball that rolls up and burns out, then smoke; a soft warm flash.
   var ball_smoke = vec4f(0.0);
   if (burst >= 0.0 && burst < BURST_MS) {
@@ -129,7 +128,8 @@ fn cracks(p: vec2f, radius: f32, e: f32) -> f32 {
     light += FLASH * LIGHT_RGB * exp(-3.0 * u) * exp(-1.2 * d * d);
   }
   let smoke = ball_smoke + (1.0 - ball_smoke.a) * plume;
-  let ground = vec4f(0.0, 0.0, 0.0, charred);
+  // (The trees stand over the charred ground; the flames over burning trees stay.)
+  let ground = vec4f(0.0, 0.0, 0.0, charred * (1.0 - trees_hide(trees_at(v.px), 0.0)));
   let under = smoke + (1.0 - smoke.a) * ground;
   let shine = min(COVER * max(light.r, max(light.g, light.b)), 1.0);
   return vec4f(glow + light + (1.0 - shine) * under.rgb, shine + (1.0 - shine) * under.a);
