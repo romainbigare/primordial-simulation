@@ -109,10 +109,10 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .seedbig b { display: block; font-size: 34px; line-height: 1; color: var(--ink); letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .tiles3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-top: 10px; }
 .explore-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
-.explore-places button, .ambient-control button { display: flex; align-items: center; gap: var(--gap); min-height: 44px; border: 0; border-radius: var(--r); padding: 8px 10px; background: var(--chip); font-weight: 600; }
+.explore-places button, .sound-control button { display: flex; align-items: center; gap: var(--gap); min-height: 44px; border: 0; border-radius: var(--r); padding: 8px 10px; background: var(--chip); font-weight: 600; }
 .explore-places button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .explore-places .i { color: var(--accent); }
-.explore-places button:hover, .ambient-control button:hover { background: var(--hover); }
+.explore-places button:hover, .sound-control button:hover { background: var(--hover); }
 .stat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 10px 6px 9px; border-radius: 16px; background: var(--chip); text-align: center; }
 .stat .si { color: var(--accent); margin-bottom: 2px; }
 .stat b { font-size: 15px; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -485,11 +485,13 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 @media (max-width: 650px) { .reference-arrival { bottom: calc(var(--bar) + 2 * var(--edge)); } }
 
 /* Optional sound stays within the World panel and is usable with keyboard and touch. */
-.ambient-control { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
-.ambient-control button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
-.ambient-control input { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }
-.ambient-status { flex-basis: 100%; font-size: .8rem; }
-.ambient-status:empty { display: none; }
+.sound-control { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.sound-control button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
+.sound-control input { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }
+.sound-status { flex-basis: 100%; font-size: .8rem; }
+.sound-status:empty { display: none; }
+.sound-land { display: flex; align-items: center; gap: var(--gap); flex-basis: 100%; min-height: 44px; }
+.sound-status:empty { display: none; }
 
 /* Recovery is available even if world loading cannot finish. */
 .recovery { position: fixed; z-index: 101; left: 50%; transform: translateX(-50%); top: calc(var(--edge) + env(safe-area-inset-top)); width: min(390px, 92vw); padding: 14px; font-size: 14px; }

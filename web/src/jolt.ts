@@ -37,6 +37,16 @@ function tremor(amp: number, ageMs: number, phase: number): [number, number] {
   return [amp * (0.65 * Math.sin(0.083 * ageMs + phase) + 0.35 * Math.sin(0.191 * ageMs + 2 * phase)), amp * (0.6 * Math.cos(0.071 * ageMs + 3 * phase) + 0.4 * Math.sin(0.173 * ageMs + phase))];
 }
 
+/** The age at which event `e` strikes, to be heard and felt (s; null: it never does): a landing and a boot as they meet the
+ * ground, a fingertip as it meets its strip, a bolt's thunder, a wave as it breaks. */
+export function strikeAgeS(e: ToolEvent): number | null {
+  if (e.kind === 'impact') return 0;
+  if (e.kind === 'boot') return e.c ?? 0;
+  if (e.kind === 'gust') return GUST_LEAD_S;
+  if (e.kind === 'bolt') return (THUNDER_AFTER_MS * (1 + e.a)) / 1000;
+  return e.kind === 'front' ? e.lifeS - FRONT_AFTER_S : null;
+}
+
 /** The strength of a landing's blast for a crater of `craterM` m: 0..1. */
 export const blastOf = (craterM: number): number => Math.min(0.7 * Math.sqrt(craterM / CRATER_REF_M), 1);
 
@@ -54,17 +64,17 @@ export function joltOf(events: ToolEvents, nowS: number, sinceS = nowS): { shake
       flashAt(age, e.b);
       buzzAt(e, 0, Math.round(LANDING_BUZZ_MS * Math.min(Math.sqrt(e.size / CRATER_REF_M), 2)));
     } else if (e.kind === 'boot' || e.kind === 'gust') {
-      const boot = e.kind === 'boot', ms = (age - (boot ? e.c ?? 0 : GUST_LEAD_S)) * 1000, decay = boot ? LANDING_SHAKE_MS : FINGER_SHAKE_MS;
+      const boot = e.kind === 'boot', at = strikeAgeS(e)!, ms = (age - at) * 1000, decay = boot ? LANDING_SHAKE_MS : FINGER_SHAKE_MS;
       const px = boot ? Math.min(BOOT_PX * Math.sqrt(e.size / SOLE_REF_M), LANDING_MOST_PX) : FINGER_PX * Math.sqrt((e.c ?? 0) / THROW_REF_M);
       if (ms >= 0 && ms <= SPENT * decay) { const [dx, dy] = tremor(px * Math.exp(-ms / decay), ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }
-      buzzAt(e, boot ? e.c ?? 0 : GUST_LEAD_S, boot ? BOOT_BUZZ_MS : FINGER_BUZZ_MS);
+      buzzAt(e, at, boot ? BOOT_BUZZ_MS : FINGER_BUZZ_MS);
     } else if (e.kind === 'bolt') {
-      const cloud = e.b > 0, ms = age * 1000 - THUNDER_AFTER_MS * (1 + e.a);
+      const cloud = e.b > 0, ms = (age - strikeAgeS(e)!) * 1000;
       if (ms >= 0 && ms <= SPENT * THUNDER_MS) { const [dx, dy] = tremor((cloud ? THUNDER_CLOUD_PX : THUNDER_PX) * Math.exp(-ms / THUNDER_MS), ms, (e.seed & 1023) * 1.7); x += dx; y += dy; }
       for (const [at, power] of BOLT_STROKES) flashAt(age - at, power * (cloud ? FLASH_CLOUD : FLASH_GROUND));
       if (!cloud) buzzAt(e, 0, BOLT_BUZZ_MS);
     } else if (e.kind === 'front') {
-      const travelS = e.lifeS - FRONT_AFTER_S, since = age - travelS;
+      const travelS = strikeAgeS(e)!, since = age - travelS;
       if (since >= 0) {
         const amp = WAVE_PX * Math.min(Math.max(e.size / WAVE_REF_M, 0.5), 2) * Math.exp(-since / WAVE_SHAKE_S), p = 2 * Math.PI * WAVE_HZ * since;
         x += amp * Math.sin(p); y += amp * 0.7 * Math.sin(1.37 * p + 1.1);

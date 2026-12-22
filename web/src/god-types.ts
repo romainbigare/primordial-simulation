@@ -5,6 +5,7 @@
 import type { FloodCourse } from './flood-course';
 import type { IconName } from './icons';
 import type { RunUp } from './god-wave';
+import type { Cue } from './sound-cues';
 import type { BlowAsk, BlowPorts } from './blow-types';
 
 /** What the core says of the cell under a place (wasm/src/edit/reads.rs `probe`): the cell, its edges in squares (west,
@@ -195,6 +196,9 @@ export interface GodPage {
   slain(records: Slain[], stroke: number): void;
   struck(at: [number, number], craterM: number): void;
   undid(stroke: number): void;
+  /** A strike of an event sounds (sound-cues.ts), and the strikes still sounding stop (an event cut short or undone). */
+  heard(cue: Cue): void;
+  hush(): void;
   /** Show the line of an event's result ('': take it away). */
   told(line: string): void;
   /** A stroke began (`began`) or ended at `at` (squares), with its tool and the brush's radius, m (the debug log). */

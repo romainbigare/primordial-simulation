@@ -1053,14 +1053,20 @@ towards straw where drying is measured. Snow has a granular crust at close range
 beneath influences the light on thin cover. Rock wetness and the abundance of blooms change when the
 ground plate refreshes. All of this reads the world without altering it.
 
-**Environmental sound.** The World panel offers sound and a volume control. Sound starts off. A gesture starts
-the audio context. Hiding the page suspends it and switching sound off releases it. The mixer samples fifteen
-places across the camera every 600 ms. Open sea beside land raises surf, measured discharge raises the river
-voice, and nearby heights shelter the wind. The wind also rustles cover and blows across dry loose deposits.
-Rain follows the most recent air step over unfrozen ground and the active Flood storm, whichever is stronger.
-A save does not retain the last air step. Its rain sound returns with the next measured precipitation.
-The sounds use filtered noise, short impacts and slow swells. Their levels and stereo positions crossfade over
-the camera movement. Reduced motion softens the swells. Narrow channels between the samples can go unheard.
+**Sound** (`web/src/sound.ts`, the one module that knows sounds; all of it made with WebAudio, no files). The World
+panel has its switch, its volume and "The sounds of the land too", all kept between visits. It is on from the first
+visit, but a browser starts sound only on a gesture, so no audio context exists before the player has touched the page.
+Hiding the page suspends it and switching it off releases it. Two kinds of sound go through it.
+
+- **Strikes** (`sound-cues.ts`): a boot, a flick, a wave breaking, a landing's boom and a bolt's thunder, each once, at
+  the moment it shakes the map (`jolt.ts`), read from the events of the strokes. A strike is louder by the size of what
+  struck; it is heard in full in the view and close by, more softly out of it and from far above, and from its side. At
+  most eight sources of them sound at once; a new world or an event cut short stops them.
+- **Voices that go on**, mixed from fifteen places across the camera every 600 ms: a storm's rain and the crackle of a
+  fire that plays, and, where the land is heard too, surf (open sea beside land), rivers (their discharge), the wind
+  (sheltered by nearby heights) in the cover and across dry loose deposits, and the rain of the last air step over
+  unfrozen ground (a save does not keep it). A voice exists only while it sounds. Levels and stereo positions crossfade
+  as the camera moves; reduced motion softens the swells; narrow channels between the places can go unheard.
 
 ### 10.7 Planned layers
 

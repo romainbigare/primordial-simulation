@@ -216,6 +216,9 @@ export class Fire {
   /** Whether a burn is about to play or plays now. */
   playing(): boolean { return this.held || this.burns.playing(); }
 
+  /** Whether a burn of god mode plays on square `i` now. */
+  alightAt(i: number): boolean { return this.burns.alightAt(i); }
+
   /** What the plants' marks read of fire (`planeBinds`) at moment `m`, as text, but for the time
    * itself (which only the flames read): the planes put and the burns of god mode as they stand at its `fireMs`. */
   contents(m: Moment): string { return [this.written, ...this.burns.uniforms(m.fireMs, this.last[5], m.fireMs, true)].join(); }

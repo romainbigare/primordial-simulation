@@ -77,11 +77,12 @@
       <input id="chartfind" class="find" type="search" placeholder="Search charts (name or section)" aria-label="Search charts" autocomplete="off">
       <div class="charts" id="charts"></div>
     </div>
-    <h3>Environmental sound</h3>
-    <div class="ambient-control">
-      <button id="ambient-toggle" type="button" aria-pressed="false">Sound off</button>
-      <label for="ambient-volume">Volume</label><input id="ambient-volume" type="range" min="0" max="100" value="35">
-      <span id="ambient-status" class="ambient-status" role="status" aria-live="polite"></span>
+    <h3>Sound</h3>
+    <div class="sound-control">
+      <button id="sound-toggle" type="button" aria-pressed="true">Sound on</button>
+      <label for="sound-volume">Volume</label><input id="sound-volume" type="range" min="0" max="100" value="35">
+      <label class="sound-land"><input id="sound-land" type="checkbox">The sounds of the land too</label>
+      <span id="sound-status" class="sound-status" role="status" aria-live="polite"></span>
     </div>
     <h3>Files</h3>
     <div class="files3">
