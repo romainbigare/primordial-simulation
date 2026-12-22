@@ -385,7 +385,9 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      the same rule sample by sample, as soon as the flow there first passes their bound: along the way the flow runs, as
      long as the tree is tall and as thick as its stem, standing for the trees it came from (at most three logs a size
      group and sample, 4,000 a course and in the world, the oldest first out). It falls for 4 s, then, where the liquid
-     is deeper than it is thick, floats with the current and turns towards it, and stops where the liquid is thinner.
+     is deeper than it is thick, floats with the current and turns towards it, and stops where the liquid is thinner. It does
+     not go into the open liquid, whose samples run no current of the course: it stays at the water's edge at its own
+     place, where the backwash may take it along again, so driftwood strands along the shore.
      The walls of the whole stems of a cell are carried (`World::carry`) to the cells where its logs came to rest, by the
      walls each took; a log holds no matter (`Aftermath::logs`). It rots as the dead walls standing fall (`snag_life`) and
      is forgotten when 5 per cent is left.

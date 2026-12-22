@@ -60,6 +60,27 @@ fn a_logs_last_frame_place_is_its_place_in_the_world() {
 }
 
 #[test]
+fn no_log_ends_in_the_open_liquid() {
+    let w = worldgen::testkit::card();
+    let (mut v, books) = (w.clone(), Books::now(&w));
+    let act = Act::Surge { radius_m: 1000.0, depth_m: 60.0, source: Source::Open };
+    assert!(v.edit(&[Edit { place: [2.0, 3.5], act }])[0]);
+    books.assert_kept(&v, 1e-9);
+    assert!(!v.aftermath.logs.is_empty(), "no logs");
+    let s = w.terrain_samples();
+    let per = (s.across / w.map.w) as f64;
+    for l in &v.aftermath.logs {
+        let [x, y] = l.at.map(|p| (f64::from(p) * per) as usize);
+        assert!(s.h[y * s.across + x] > 0.0, "a log stopped in the open liquid, {:?}", l.at);
+    }
+    // (Those that ran down to the edge strand each at its own place.)
+    let mut at: Vec<_> = v.aftermath.logs.iter().map(|l| l.at.map(f32::to_bits)).collect();
+    at.sort_unstable();
+    at.dedup();
+    assert_eq!(at.len(), v.aftermath.logs.len(), "logs piled on one point");
+}
+
+#[test]
 fn a_flood_over_bare_ground_or_low_plants_makes_no_logs() {
     let mut w = worldgen::testkit::small_world();
     worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);

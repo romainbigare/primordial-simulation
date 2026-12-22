@@ -230,7 +230,15 @@ impl Drift {
                     let along = (u - 0.5) * s.length;
                     let side = if v < 0.5 { -1.0 } else { 1.0 } * (s.width[0] + (2.0 * v).fract() * (s.width[1] - s.width[0])) / 2.0;
                     let m = [along * s.way[0] - side * s.way[1], along * s.way[1] + side * s.way[0]];
-                    [(corner[0] + 0.5 + m[0] / f.dx(c)) / per, (corner[1] + 0.5 + m[1] / f.grid.dy) / per]
+                    let beside = [(corner[0] + 0.5 + m[0] / f.dx(c)) / per, (corner[1] + 0.5 + m[1] / f.grid.dy) / per];
+                    // (A strip that reaches into the open liquid keeps its tree's log on its own sample.)
+                    let [x, y] = beside.map(|p| (p * per).floor().max(0.0) as usize);
+                    let open = f.index.get(&((y * a.s.across + x) as u32)).is_some_and(|&n| f.open[n as usize]);
+                    if open {
+                        [(corner[0] + u) / per, (corner[1] + v) / per]
+                    } else {
+                        beside
+                    }
                 }
             };
             let log = Log { at: [0.0; 2], turn, length: tree.height as f32, width: tree.width as f32, age: 0.0, stems: made.stems };
@@ -256,9 +264,13 @@ impl Drift {
             let at = [l.at[0] + u * dt / (f.dx(c) * per), l.at[1] + v * dt / (f.grid.dy * per)];
             let to = [(at[0] * per).floor(), (at[1] * per).floor()];
             let inside = to[0] >= 0.0 && to[1] >= 0.0 && to[0] < a.s.across as f64 && to[1] < a.s.down as f64;
-            if inside && f.index.contains_key(&((to[1] as usize * a.s.across + to[0] as usize) as u32)) {
-                l.at = at;
+            // (It does not go into the open liquid, whose samples run no current of the course: it stays at the liquid's
+            // edge, at its own place and turn, till the backwash takes it along or leaves it there.)
+            let next = inside.then(|| f.index.get(&((to[1] as usize * a.s.across + to[0] as usize) as u32))).flatten();
+            if next.is_none_or(|&n| f.open[n as usize]) {
+                continue;
             }
+            l.at = at;
             let speed = u.hypot(v);
             if speed > 0.0 {
                 let turn = l.out.log.turn as f64;
