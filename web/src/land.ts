@@ -109,6 +109,9 @@ export class Land {
    * `standingOf`; null: none). */
   get standing(): CourseFrame | null { return this.flows.standing; }
 
+  /** The water that stood in the frame before (land-flows.ts `before`). */
+  get standingBefore(): CourseFrame | null { return this.flows.before; }
+
   /** How many times what runs through the samples or what the floods hold changed (the walk's `version` follows it). */
   get flowVersion(): number { return this.flows.version; }
 
@@ -172,7 +175,7 @@ export class Land {
       this.tiles.stand(table.levels);
       this.rows = frame.rows; this.sea = frame.sea; this.fade = frame.fade; this.melt = table.melt; this.run = shadowRun(table.sun);
       this.frameSeen = between.frames;
-      if (turn) this.flows.turn();
+      if (turn) this.flows.turn(between.stepped);
       this.data = both;
       this.gens.published();
       this.liquid = Uint8Array.from(decode(w, 0, 'depth'), depth => depth > 0 ? 1 : 0);

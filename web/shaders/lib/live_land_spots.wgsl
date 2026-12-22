@@ -2,13 +2,16 @@
 struct Junction { profile: vec4f, down: vec2f, bank: f32, damp: f32 }
 struct LandChannel { g: Tiled, q: f32, near: bool, next: Next, rock: vec2f, cobble: f32, ch: Channel, edges: vec2f, line: f32, other: Junction }
 
+// The dried silt's colour (linear) and how much of the ground the freshest mud film hides.
+const DRY_MUD_RGB = vec3f(0.37, 0.31, 0.24); const MUD_FILM = 0.45;
+
 // The liquid at a point: a flood's sheet over the ground, the channel it swells, the state of the ground under all of it,
 // what a flood left and the colour of the surface.
 struct LandWater { sheet: f32, flooded: f32, flood_rim: f32, mouth: f32, ch: Channel, st: State, left: vec4f, surface: vec4f }
 
 fn land_water(at: vec2f, e: f32, cs: Corners, lg: LandGround, lc: LandChannel) -> LandWater {
   let fine = lg.fine;
-  // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land-flows.ts `layChannels`), and
+  // A flood's sheet lies over the banks; inside them the channel runs, swollen by the flood (land-flows.ts `layChannel`), and
   // its water is the channel's: the one drawer of the water in a channel, while a course runs and once it is laid.
   // (The sheet's level against the ground with all its relief, whatever the slope: its shore follows every bump.)
   let sheet = sheet_over(at, lg.tiled.h + fine.h, length(lg.tiled.slope), e);
@@ -58,21 +61,15 @@ fn wet_ground_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater) ->
   p.ground = w.surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
   let wrack = w.left.y;
-  // (The ground beside a sheet, and all the ground a flood covered and left, its mark, is soaked dark.)
-  let retained = clamp(w.left.x / max(w.left.z, FILM_M), 0.0, 1.0);
-  let damp_mark = mark * clamp(max(retained, st.filled), 0.0, 1.0);
-  if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * w.flood_rim), 0.0, w.sheet), damp_mark); }
-  if (st.depth <= 0.0 && damp_mark > LAID_SHEEN.x) {
+  // (The ground beside a sheet, and the ground a flood left its mud on, is soaked dark, drying as the mud does.)
+  if (st.depth <= 0.0) { p.ground *= vec3f(1.0) - SHEET_WET_DARK * max(ease(-max(SHEET_WET_M, FLOOD_HALO_PX * w.flood_rim), 0.0, w.sheet), mark); }
+  if (st.depth <= 0.0 && mark > LAID_SHEEN.x) {
     let glossy = ease(-0.1, 0.5, noise(at / SHEEN_PATCH_M, NOISE_K + 164).x + 0.5 * noise(at / (0.23 * SHEEN_PATCH_M), NOISE_K + 165).x * shows_at(0.23 * SHEEN_PATCH_M, e));
-    p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, damp_mark);
+    p.ground += SHEEN_RGB * glossy * ease(LAID_SHEEN.x, LAID_SHEEN.y, mark);
   }
-  // A flood's recorded footprint exposes the real sediment already laid at that sample.
-  // Its own deposit age and the measured wrack control how long the muted film is visible.
-  if (styled() && st.depth <= 0.0 && mark > 0.0 && lg.laid.deposit.x > 0.0) {
-    let deposited = ease(0.0, 0.08, lg.laid.deposit.x) * ease(2.0, 0.0, lg.laid.deposit.y);
-    let remaining = max(clamp(w.left.x / max(w.left.z, FILM_M), 0.0, 1.0), 1.0 - exp(-wrack));
-    let silt = 0.22 * mark * deposited * remaining;
-    p.ground = mix(p.ground, vec3f(0.37, 0.31, 0.24), silt);
+  // The mud film the flood left, dark while wet and a pale silt as it dries, gone as it is (`Aftermath`'s mud).
+  if (styled() && st.depth <= 0.0 && mark > 0.0) {
+    p.ground = mix(p.ground, mix(DRY_MUD_RGB, MUD_DEEP, ease(0.2, 0.8, mark)), MUD_FILM * ease(0.0, 0.2, mark));
   }
   if (styled() && wrack > 0.0 && max(st.depth, st.flood) < FILM_M) {
     let debris = wrack_cover(wrack, at, e);

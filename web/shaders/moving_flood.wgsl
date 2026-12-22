@@ -6,20 +6,21 @@
 // samples hold the point in part), so the waterline follows every bump, bank and hollow at every zoom; the water's depth
 // there, its current and the time since it came give its look (lib/flood_flow.wgsl `moving_water`). Over the map's own
 // liquid (a sea, a lake, a river) it is the silt the course's backwash has carried into it so far (lib/flood_ways.wgsl
-// `silt_share`), and once the course is laid the silt the floods carried out (`Counters::silt`, the same samples): the
-// one drawer of a flood's silt, which the map does not draw. Where the liquid over the banks is a thin running sheet (no
-// deeper than `land.soil.w`, the core's `FLOODED_LEAST_M`), it draws nothing inside a channel's water: the map draws that
-// water, its channel swollen by the sheet it gathers (web/src/land-flows.ts `layChannels`); deeper, the channel lies under the
-// flood and the flood covers it. So one of the two always draws a channel's water, while the course runs and once it is
-// laid. The trees of the slow picture hide it where they
+// `silt_share`), and once the course is laid the silt the floods carried out (`Aftermath::silt`, the same samples, fading):
+// the one drawer of a flood's silt, which the map does not draw. Inside a channel's water the map draws that water, its
+// channel swollen by the sheet it gathers and carrying its mud (web/src/land-flows.ts `layChannel`), and the flood covers it
+// softly as it deepens (`CHANNEL_SOFT`), so there is no edge between the two, while the course runs and once it is laid.
+// The trees of the slow picture hide it where they
 // stand in front (lib/trees_read.wgsl) and shade it; the crowns of the cover's field hide it too, as far as they stand out
 // of it. Colours are the screen's shares, 0..1, premultiplied.
 
 // The silt over the map's own liquid covers it this much where it is all the flood's.
 const SILT_COVER = 0.85;
-// The colour of the thin silt far from the mouth (a pale green-brown, linear light) and the share of silt from which it
-// is the flood's own dark brown.
-const SILT_FAR_RGB = vec3f(0.17, 0.15, 0.08); const SILT_DARK = vec2f(0.35, 1.0);
+// The colour of the thin silt far from the mouth (a pale green-brown, linear light).
+const SILT_FAR_RGB = vec3f(0.17, 0.15, 0.08);
+// Over a channel the flood covers it by this many times `land.soil.w` of depth: under that the channel's own water, which
+// carries the flood's mud by its load, shows through the thin sheet with no edge.
+const CHANNEL_SOFT = 4.0;
 
 @fragment fn fs(v: Varying) -> @location(0) vec4f {
   view_ground(v.px);
@@ -31,15 +32,17 @@ const SILT_FAR_RGB = vec3f(0.17, 0.15, 0.08); const SILT_DARK = vec2f(0.35, 1.0)
   // How much of the point is the map's channel's water (rock_channel.wgsl `channel_at`), its edge over a pixel, where the flood
   // runs thin enough over the banks to leave the channel seen.
   let ch = channel_at(g, discharge_at(g, at));
-  let in_channel = select(0.0, 1.0 - smoothstep(ch.water - e, ch.water + e, abs(g.sd - ch.middle)), ch.water > 0.0 && s.depth <= land.soil.w);
+  var in_channel = select(0.0, 1.0 - smoothstep(ch.water - e, ch.water + e, abs(g.sd - ch.middle)), ch.water > 0.0);
+  in_channel *= 1.0 - ease(0.0, CHANNEL_SOFT * land.soil.w, s.depth);
   if (in_channel >= 1.0) { return vec4f(0.0); }
   var rgb = vec3f(0.0);
   var a = 0.0;
   // The water's depth over the ground at the point, m (none over the map's own liquid, where no tree stands).
   var water_m = 0.0;
   if (standing(g) > FILM_M) {
-    let silt = SILT_COVER * silt_share(at, s.silt, 0.0, standing(g), e);
-    rgb = mix(SILT_FAR_RGB, mix(FLOOD_BODY, FLOOD_BODY_DEEP, 0.5), ease(SILT_DARK.x, SILT_DARK.y, silt / SILT_COVER)) * silt;
+    let share = silt_share(at, s.silt, 0.0, standing(g), e) * s.left;
+    let silt = SILT_COVER * share;
+    rgb = water_body(SILT_FAR_RGB, 0.5, land.reach.w * share) * silt;
     a = silt;
   } else {
     let over = flood_surface(vec3f(s.level, s.depth, s.reach), at, g.h, length(g.slope), e);

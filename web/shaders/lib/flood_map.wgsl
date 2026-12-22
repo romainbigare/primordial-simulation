@@ -136,7 +136,7 @@ fn flood_over_water(water: vec3f, bed: vec3f, p: Spot) -> vec3f {
   let sight = exp(-2.0 * FLOOD_K * turbid * p.depth);
   // (From far the silt scatters the sky's light up from the whole body: a deep sheet is a light tan, not dark brown.)
   let far = ease(FLOOD_FAR_E.x, FLOOD_FAR_E.y, p.e);
-  let body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, (1.0 - FLOOD_FAR_LIGHT * far) * ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, p.depth * turbid))
+  let body = water_body(THREAD_DEEP, (1.0 - FLOOD_FAR_LIGHT * far) * ease(FLOOD_DEEP_M.x, FLOOD_DEEP_M.y, p.depth * turbid), p.load)
     * mix(vec3f(0.96, 0.99, 1.03), vec3f(1.05, 1.0, 0.92), 0.5 + 0.5 * silt.murk) * (0.75 + 0.35 * sky) * (1.0 - 0.15 * slick)
     * (1.0 + 0.16 * silt.murk + 0.3 * silt.light) * (1.0 - FLOOD_FACES + FLOOD_FACES * facing);
   let pool = ease(POOL_M.x, POOL_M.y, p.depth) * (1.0 - ease(POOL_M.z, POOL_M.w, p.depth));

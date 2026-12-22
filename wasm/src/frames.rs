@@ -126,8 +126,9 @@ pub extern "C" fn plumes() -> *const u8 {
 ///    flood), by the samples' order: the sample (u32), then how deep its liquid stands over the sample's ground (f32,
 ///    m: as its course ended, the water its course left standing in the low ground and the hollows; falling as the sheet
 ///    drains month by month; the one source of where the flood's water stands, sample by sample, and the depth of the
-///    course's last frame there), the deepest it stood there (f32, m: its mark, the ground it covered and left wet), and
-///    the dead plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
+///    course's last frame there), the deepest it stood there (f32, m), the dead plants it carried there and laid, its
+///    debris line (f32, kg/m²: none but along the edge of the flood), and how much of its mud still lies wet there (f32,
+///    0..1: its mark, the ground it covered and left).
 /// 2. Each terrain sample whose channel a flood swells (`flow::flood_channels`): the sample (u32), then that channel's
 ///    width and depth (f32, m; `Physics::channel` of the year's discharge and what the liquid the floods left standing
 ///    drains through it, `flow::sheet_runs`: right after a flood what its course's last frame drew, `course_advance`),

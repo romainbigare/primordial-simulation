@@ -90,28 +90,24 @@ fn inland_optics(t: f32, organic: f32, load: f32) -> Optics {
   let k = a + grains + ice_fines;
   return Optics(k, (BACKSCATTER * grains + FLOUR_BLUE * ice_fines) / k);
 }
-// A river's wash load gives it a grey-green cast. Broken water scatters more light
-// than a calm pool. Only the fine rock of meltwater has an icy blue return.
-const THREAD_SHALLOW = vec3f(0.19, 0.247, 0.24); const THREAD_DEEP = vec3f(0.085, 0.139, 0.154);
-const MELT_SHALLOW = vec3f(0.115, 0.38, 0.41); const MELT_DEEP = vec3f(0.043, 0.16, 0.235);
+// A river's water: the grey-green of the fines it washes from its banks, turned to the mud's brown as its load grows
+// (water.wgsl `water_body`). Broken water scatters more light than a calm pool. Only the fine rock of meltwater has an icy
+// blue return.
+const THREAD_SHALLOW = vec3f(0.169, 0.218, 0.21); const THREAD_DEEP = vec3f(0.087, 0.132, 0.141);
+const MELT_SHALLOW = vec3f(0.106, 0.33, 0.354); const MELT_DEEP = vec3f(0.051, 0.149, 0.209);
 // A riffle lifts up to this share of the thread toward its shallows.
 const RIFFLE_LIFT = 0.35;
-// Neutral scattering from suspended fines, per metre, keeps the bed visible near
-// the edge while the deep water hides even light gravel.
-const THREAD_FINES = 0.23;
-// Suspended grains mainly hide the bed. Bound their optical load in the map palette
-// so the last few centimetres of water still show gravel even in a muddy channel.
-const THREAD_LOAD_MOST = 18.0; // g/m³
-const THREAD_SEDIMENT = 0.26; // maximum share of the deep colour from suspended grains
+// The attenuation of an ordinary river's suspended fines, 1/m, keeps the bed visible near the edge while the deep water
+// hides even light gravel; a muddy river's (water.wgsl `mud_share`) adds up to `MUD_K`.
+const THREAD_FINES = vec3f(1.58, 1.53, 1.39); const MUD_K = vec3f(2.5);
 fn channel_optics(t: f32, organic: f32, load: f32, rel: f32, rough: f32) -> Optics {
-  let silt = suspended_share(load);
-  let o = inland_optics(t, organic, THREAD_LOAD_MOST * silt);
   let thread = ease(0.0, 1.0, rel) * (1.0 - RIFFLE_LIFT * rough);
   let clear = mix(THREAD_SHALLOW, THREAD_DEEP, thread);
   let ice = mix(MELT_SHALLOW, MELT_DEEP, thread);
   let stain = humus(organic) * ease(DOM_THAW.x, DOM_THAW.y, t);
   let colour = mix(clear, ice, meltwater(t)) / (1.0 + stain * DOM_SPECTRUM);
-  return Optics(o.k + THREAD_FINES, mix(colour, LOADED_WATER, THREAD_SEDIMENT * silt));
+  let k = inland_optics(t, organic, 0.0).k + THREAD_FINES + mud_share(load) * MUD_K;
+  return Optics(k, water_body(colour, 0.5 * thread, load));
 }
 // Clear inland water at no particular place: no organic matter, no load, cool (the water about a plant's stem,
 // `seen_in_liquid`).

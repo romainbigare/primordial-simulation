@@ -1,10 +1,11 @@
 // The flood on the live layer (live-pass.ts): the moving water of a flood's course (flood-course.ts), drawn over the slow
-// picture at every beat from the course's clock by shaders/moving_flood.wgsl. The state between the two frames the clock
-// stands between is worked out here as numbers (flood-state.ts: the depth, the current, the time since the liquid came and
-// the water's level of each sample), and the program sets the level against the map's own ground at every pixel, so the
-// waterline comes from the blended numbers, never from blended pixels. Once the course is laid and the map shows it, the
-// water the floods left standing (`Land.standing`, the depth of the course's last frame, falling as the sheet drains) is
-// drawn by the same path, still. Over the map's own liquid it draws the silt the course's backwash has carried there so
+// picture at every beat from the course's clock by shaders/moving_flood.wgsl. The numbers of the two frames the clock
+// stands between are written here when the frames change (flood-state.ts: the depth, the current, the time since the liquid
+// came and the water's level of each sample); the program blends them at the clock's share and sets the level against the
+// map's own ground at every pixel, so the waterline comes from the blended numbers, never from blended pixels. Once the
+// course is laid and the map shows it, the water the floods left standing (`Land.standing`, the depth of the course's last
+// frame) is drawn by the same path, still, and as the sheet drains from month to month (`Land.standingBefore` to
+// `standing`, at the clock's share). Over the map's own liquid it draws the silt the course's backwash has carried there so
 // far (the frame's `silt`), and once it is laid the silt the floods carried out (`Land.standing`), by one rule
 // (lib/flood_ways.wgsl `silt_share`): the map draws none. The
 // trees of the slow picture hide the flood where they stand in front (lib/trees_read.wgsl); where they are drawn as the
@@ -19,7 +20,7 @@ import type { Land } from './land';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 import type { CourseFrame, CourseView, FloodCourse } from './flood-course';
 import type { CoverField, Kinds } from './canopy';
-import { BoxGround, CANOPY_NUMBERS, MORE_NUMBERS, SampleBox, STATE_NUMBERS, canopyOf, drawnBox, groundOf, stateOf } from './flood-state';
+import { BoxGround, CANOPY_NUMBERS, EMPTY_FRAME, MORE_NUMBERS, SampleBox, SILT_NUMBERS, STATE_NUMBERS, canopyOf, drawnBox, groundOf, pairOf } from './flood-state';
 import { FELLING_NUMBERS, Felled, fellingOf, fellingSize } from './flood-felling';
 import { BIND, REAL_WRAP_S } from './layout';
 
@@ -27,7 +28,6 @@ import { BIND, REAL_WRAP_S } from './layout';
 const SHADE_STRENGTH = 0.5;
 /** The uniforms of lib/course.wgsl (`Course`), four-wide members. */
 const COURSE_VEC4S = 4;
-/** The bindings of the flood's uniforms, its state, its ages and canopy, and its silt (lib/course.wgsl). */
 
 export class FloodLive implements LiveLayer {
   readonly depthSource = 'flood';
@@ -48,12 +48,10 @@ export class FloodLive implements LiveLayer {
   private state: Texture | null = null;
   private more: Texture | null = null;
   private silt: Texture | null = null;
-  private stateData = new Float32Array(0);
-  private moreData = new Uint16Array(0);
-  private siltData = new Uint16Array(0);
+  private data = { state: new Float32Array(0), more: new Uint16Array(0), silt: new Uint16Array(0) };
   private reached: Squares | null = null;
   /** What the state's textures hold now (null: to be written). */
-  private written: { view: CourseView; ground: BoxGround; canopy: Float32Array } | null = null;
+  private written: { from: CourseFrame; to: CourseFrame; ground: BoxGround; canopy: Float32Array } | null = null;
 
   /** `cover`: the cover of the frame shown (none: no cover is drawn). */
   constructor(private course: FloodCourse, private cover: () => Kinds | null) {}
@@ -96,11 +94,11 @@ export class FloodLive implements LiveLayer {
   }
 
   /** At each frame the course is asked for the frames the clock will want soon (`FloodCourse.tick`); the layer moves while a course runs and while the water a
-   * course left stands (its surface drifts by the clock it draws at, `standingView`). */
+   * course left stands or drains (its surface drifts by the clock it draws at, `standingView`). */
   frame(f: LiveFrame): LiveNeed {
     this.course.tick();
     this.prepare(f);
-    this.need.moves = this.course.active() || !!this.land?.standing;
+    this.need.moves = this.course.active() || !!this.land?.standing || !!this.land?.standingBefore && between.running();
     this.need.trees = this.drawn !== null;
     return this.need;
   }
@@ -114,21 +112,21 @@ export class FloodLive implements LiveLayer {
     const laws = land.lawBinds(gpu, land.screen, between.ground()), mpp = map.cellM / (s * d), missing = notMade(gpu, ['moving_flood']);
     f.waiting.push(...missing);
     if (!laws || missing.length) return;
-    const side = land.sampleM, box = drawnBox(view.to, land.samples.across, land.samples.down), g = this.groundFor(land, box, side);
+    const side = land.sampleM, box = drawnBox(view.from, view.to, land.samples.across, land.samples.down), g = this.groundFor(land, box, side);
     const left = Math.round(ox * d), top = oy * d, px = (m: number) => m / mpp;
     const x0 = Math.floor(Math.max(left + px(box[0] * side), 0)), y0 = Math.floor(Math.max(top + px(box[1] * side), 0));
     const x1 = Math.ceil(Math.min(left + px((box[0] + box[2]) * side), W * d)), y1 = Math.ceil(Math.min(top + px((box[1] + box[3]) * side), H * d));
     if (x1 <= x0 || y1 <= y0) return;
     const [state, more, silt] = this.textures(gpu, box), was = this.written, canopy = this.standingFor(this.canopyFor(map.cellM, box, side), box);
-    if (!was || was.ground !== g || was.canopy !== canopy || was.view.from !== view.from || was.view.to !== view.to || was.view.share !== view.share || was.view.time !== view.time) {
-      stateOf(view.from, view.to, view.share, view.time, g, canopy, land.samples.across, this.stateData, this.moreData, this.siltData);
-      gpu.write(state, this.stateData);
-      gpu.write(more, this.moreData);
-      gpu.write(silt, this.siltData);
-      this.written = { view, ground: g, canopy };
+    if (!was || was.ground !== g || was.canopy !== canopy || was.from !== view.from || was.to !== view.to) {
+      pairOf(view.from, view.to, g, canopy, land.samples.across, this.data);
+      gpu.write(state, this.data.state);
+      gpu.write(more, this.data.more);
+      gpu.write(silt, this.data.silt);
+      this.written = { from: view.from, to: view.to, ground: g, canopy };
     }
-    const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3], view.time)
-      .vec4(SHADE_STRENGTH).vec4(view.realS % REAL_WRAP_S, view.pace);
+    const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3])
+      .vec4(SHADE_STRENGTH, this.course.view() ? 0 : 1, view.share, view.to.time - view.time).vec4(view.realS % REAL_WRAP_S, view.pace);
     this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [BIND.course]: u.buffer, [BIND.courseState]: state, [BIND.courseMore]: more, [BIND.courseSilt]: silt, ...f.binds } };
   }
 
@@ -138,10 +136,12 @@ export class FloodLive implements LiveLayer {
     p.draw('moving_flood', this.drawn, true);
   }
 
-  /** The water the floods left standing as the layer draws it, still (null: none stands). */
+  /** The water the floods left standing as the layer draws it, still, draining from the month before to the latest (null:
+   * none stands and none stood). */
   private standingView(): CourseView | null {
-    const f = this.land?.standing;
-    return f ? { from: f, to: f, share: 1, time: f.time, realS: this.course.standingS(), pace: 1 } : null;
+    const to = this.land?.standing ?? null, from = this.land?.standingBefore ?? null;
+    if (!to && !from) return null;
+    return { from: from ?? EMPTY_FRAME, to: to ?? EMPTY_FRAME, share: between.now().share, time: 0, realS: this.course.standingS(), pace: 1 };
   }
 
   /** The ground under box `box` of samples `side` m apart: read again where the box or the tiles changed, or a tile it needs
@@ -183,15 +183,13 @@ export class FloodLive implements LiveLayer {
   /** The state's textures of box `box`'s size (made anew where it changed). */
   private textures(gpu: Gpu, box: SampleBox): [Texture, Texture, Texture] {
     const [, , w, h] = box;
-    if (!this.state || !this.more || !this.silt || this.state.w !== w || this.state.h !== h) {
+    if (!this.state || !this.more || !this.silt || this.state.w !== w || this.state.h !== 2 * h) {
       [this.state, this.more, this.silt].forEach(t => { if (t) gpu.drop(t); });
       this.written = null;
-      this.state = gpu.texture('flood', w, h, 'rgba32float');
+      this.state = gpu.texture('flood', w, 2 * h, 'rgba32float');
       this.more = gpu.texture('flood', w, h, 'rgba16float');
-      this.silt = gpu.texture('flood', w, h, 'r16float');
-      this.stateData = new Float32Array(STATE_NUMBERS * w * h);
-      this.moreData = new Uint16Array(MORE_NUMBERS * w * h);
-      this.siltData = new Uint16Array(w * h);
+      this.silt = gpu.texture('flood', w, h, 'rg16float');
+      this.data = { state: new Float32Array(2 * STATE_NUMBERS * w * h), more: new Uint16Array(MORE_NUMBERS * w * h), silt: new Uint16Array(SILT_NUMBERS * w * h) };
     }
     return [this.state, this.more, this.silt];
   }

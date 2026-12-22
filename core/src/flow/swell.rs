@@ -1,12 +1,17 @@
 //! The channels a flood swells and the mud they carry: what the liquid a flood leaves standing on the land, and the
 //! streams its course left running, drain down the samples' ways. A label a shell draws by: it moves no matter.
 
-use super::{Aftermath, SHEET_LOAD_G};
+use super::Aftermath;
 use crate::space::{network::NONE, samples::Samples};
 use crate::World;
 
 /// A channel a flood's sheet swells under this, m³/s, is left out (`flood_channels`): a rill, not a channel's swell.
 pub const FLOOD_LEAST_M3S: f64 = 1.0;
+
+/// What the liquid of a flood's sheet carries as it drains, g/m³: thick with the mud it scoured (muddy floods off bare
+/// and disturbed ground carry some kg to tens of kg of sediment a m³; Boardman and others 2006, from memory), far more
+/// than the channels carry of their own.
+pub const SHEET_LOAD_G: f32 = 8000.0;
 
 /// The water a flood adds through a terrain sample: how much, m³/s, and the mud it carries, g/s.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

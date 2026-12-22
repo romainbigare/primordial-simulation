@@ -47,7 +47,6 @@ pub(super) use moves::book_solids;
 use moves::{book_all, gains, Crossings, Held};
 use pass::sheet_kept;
 pub(super) use pass::surface;
-pub use pass::SHEET_LOAD_G;
 pub(super) use pick::{land_t, loose_share};
 use send::send;
 use stand::{soaks, stand, Ground};
