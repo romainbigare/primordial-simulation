@@ -172,3 +172,33 @@ test('a save asked while an event goes on runs once it is over', () => {
   w.run(5000);
   assert.equal(saved, 1);
 });
+
+test('a finger tells the core nothing before its lift, and flicks as the button or the mouse would by the same points', () => {
+  const flick = tool('Flick', { kind: 'blow', gesture: 'swipe', sizeM: () => 7 }, { code: -1 });
+  const swipes = [false, true].map(lift => {
+    const w = world();
+    w.god.view.drawnAt = [0, 0, 100];
+    w.god.pick(flick);
+    w.god.start(10, 10, lift);
+    for (let k = 1; k <= 3; k++) { w.run(50); w.god.move(10 + 0.05 * k, 10); }
+    if (lift) assert.equal(w.log.length, 0);
+    w.god.end();
+    w.run(3000);
+    return w.log.filter(l => l[1] === 'blow').map(l => l.slice(2));
+  });
+  assert.equal(swipes[0].length, 1);
+  assert.deepEqual(swipes[1], swipes[0]);
+});
+
+test('a finger called off does nothing, and no fourth boot is taken while three are in the air', () => {
+  const w = world();
+  w.god.pick(TOOLS.stomp);
+  w.god.start(10, 10, true);
+  w.god.cancel();
+  w.god.end();
+  w.run(1000);
+  assert.equal(w.log.length, 0);
+  for (let n = 0; n < 5; n++) { w.god.start(10 + n, 10, true); w.god.end(); }
+  w.run(3000);
+  assert.equal(w.log.filter(l => l[1] === 'blow').length, 3);
+});

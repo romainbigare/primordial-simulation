@@ -1192,6 +1192,17 @@ a world that goes away (a new world, a tape, a load) ends an event early. The wo
 (the date waits; `web/src/gear-hold.ts`, 10.6) and then goes on at the player's gear; a save asked meanwhile waits for
 its end, and the pace mark says so. An event can be undone until the next month lands.
 
+**Input** (`web/src/map-pointer.ts`, `god.ts`). With a mouse the brush is where the pointer is. A finger's way is the
+tool's (`GodTool.touch`). A `sight` tool (the brushes) is used by the big button: on a phone at a sight in the middle of
+the map, where a finger on the map moves it; on a wider touch screen a finger paints. A `finger` tool (Stomp, Flick) is
+used by the finger on the map: down shows the boot's shadow, or the fingertip and the strip it will sweep, with a ring
+about the finger at least 56 css px across; it acts when the finger is lifted, so the core hears nothing before; a second
+finger, or a cancelled touch, calls it off and the two fingers move the map; a finger left of two does nothing till
+lifted. Within 24 css px of the screen's sides a finger aims nothing (the browser's own gesture is there). The big button
+acts at the sight with these tools too. Every way ends in one act: a place and the hand's points. At most three boots are
+in the air; a tap meanwhile is not taken. Where the boot or the longest throw is under 6 css px, the tool says to zoom in
+and still acts.
+
 What the event set going plays on the scene clock (10.6): a fire burns to its end
 while the date runs on, a flood drains over the months after it. To see "200 years later" the player goes on and watches. **Planned:** a save before each action (a file, not a second
 timeline); a "then and now" view against the snapshot of the action's year; "what happened since" as a short story.

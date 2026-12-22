@@ -72,6 +72,11 @@ export interface GodTool {
   code: number; row(): number;
   /** How its stroke runs (`Run`; god-run.ts holds what each kind does). */
   run: Run;
+  /** How a touch acts on the map with it: `finger`, the finger itself acts, on its lift, and two fingers move the map;
+   * `sight`, as a brush (a phone's finger moves the map and the big button acts at the sight). */
+  touch: 'finger' | 'sight';
+  /** How to use it with a finger, where that differs from `hint`. */
+  touchHint?: string;
   /** Whether its stroke settles only once the brush rested `SHAPE_REST_MS` after it was let go (events.ts): a stroke of it
    * begun before then goes on as the same stroke of the core (they share one undo), so the world settles once, not at
    * each lift of the brush. */

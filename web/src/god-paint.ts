@@ -39,10 +39,9 @@ export function follow(st: Stroke, at: Point): void {
 
 /** The hand of stroke `st` is at (`x`, `y`) css px now, `mPerPx` m on the ground a px: the last of its points are kept, in
  * m, for a swipe (swipe.ts). */
-export function handBeat(st: Stroke, x: number, y: number, mPerPx: number): void {
-  const ms = performance.now();
-  st.beats.push([x * mPerPx, y * mPerPx, ms]);
-  while (st.beats.length > 0 && ms - st.beats[0][2] > BEATS_KEPT_MS) st.beats.shift();
+export function handBeat(beats: Beat[], x: number, y: number, mPerPx: number, ms = performance.now()): void {
+  beats.push([x * mPerPx, y * mPerPx, ms]);
+  while (beats.length > 0 && ms - beats[0][2] > BEATS_KEPT_MS) beats.shift();
 }
 
 /** What the paint at `now` (ms) of stroke `st`, in a brush of radius `radius` m, adds: the amount asked and the amount

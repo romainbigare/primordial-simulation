@@ -18,6 +18,9 @@ export class Airborne<T> {
     for (const a of due) land(a.item, a.dueS);
   }
 
+  /** How many of the things in the air `is` says yes of. */
+  count(is: (item: T) => boolean): number { return this.air.filter(a => is(a.item)).length; }
+
   /** Nothing is in the air any more (the world was replaced). */
   clear(): void { this.air = []; }
 }
