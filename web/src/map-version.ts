@@ -38,6 +38,8 @@ export class Versions {
   /** The share a test holds the fade at (null: it runs by its time). */
   private fixed: number | null = null;
   private issued = 0;
+  /** The epoch of the version shown where it was seen behind the world's, and when first (performance.now, ms; null: not behind). */
+  private lag: { of: number; at: number } | null = null;
 
   /** The version the plates are drawn of now: the pending one, else the shown. */
   get current(): Version | null { return this.pending ?? this.shown; }
@@ -50,6 +52,14 @@ export class Versions {
 
   /** The numbers of the versions alive: shown and pending. */
   alive(): number[] { return [this.shown, this.pending].filter((v): v is Version => v !== null).map(v => v.id); }
+
+  /** How long the version shown has been behind the world's epoch `epoch` at `now`, ms (0: none shown, or it is of that epoch): from when it was first asked and found so, through months let go and newer ones, till a version of another epoch is shown. */
+  waited(epoch: number, now: number): number {
+    const of = this.shown?.epoch;
+    if (of === undefined || of === epoch) { this.lag = null; return 0; }
+    if (this.lag?.of !== of) this.lag = { of, at: now };
+    return now - this.lag.at;
+  }
 
   /** Begin refreshing `box` (null: the whole map) of the world's epoch `epoch` in `look`, its fire standing at scene time `fireMs`, drawn from generation `cover` of the cover and `land` of the live map's month, and the fields `fields` of the map's squares.
    * One begun before and not yet shown is let go: its plates are never shown. */
@@ -103,7 +113,7 @@ export class Versions {
   }
 
   /** A lost context: nothing drawn is left, so the pending version is the first again and nothing fades. */
-  lost(): void { this.shown = this.pending = null; this.fade = null; }
+  lost(): void { this.shown = this.pending = null; this.fade = null; this.lag = null; }
 }
 
 /** The moment a plate of `v` is drawn at, whenever it is drawn: its generations at their end state, the flows of the latest frames, its fire at the scene time it began at. So two plates of

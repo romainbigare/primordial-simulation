@@ -527,15 +527,18 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    (`map-version.ts`). A tape's frame and a live world's month reach the map the same way: a new `between.epoch`, so a version is due; the map's look (`lookKey`: mode, layer, ground) never holds a frame, so a frame never replaces the version being drawn. One begins a season (`YEAR_SEASONS` a year, 4: every three months), not oftener: no keyframes; the months between seasons change the world, not the plates. At every moment every cell of the screen reads plates of the version shown, or the
    nearest ancestor of the version shown, never a plate of another version; while a season fades in, the screen is the blend of exactly two versions (`strays`, `map-season.ts`,
    is 0 at every composed frame). The version shown has its plates in place (`PlateStore`'s index): a plate the view lacks is drawn of it, and the screen comes to it in the field's own time (idea 2), whether the view moves or rests.
-   **What the player looks at comes first: a month is drawn only while the screen is sharp.** A month (a season of the whole map,
-   over a version shown) begins only while every cell in view has a plate at the asked depth (`viewSharp`) and the focus is at
-   rest. A stale plate is as sharp as a fresh one: the trails the animals wear stale the plates under them all the time they
-   walk, and the version that begins draws them again. When a cell in view has no plate at the asked depth before the fade
-   begins (the view moved or zoomed past the plates held), the month is let go, with its plates
-   aside and its generations, and it begins again, of the latest month, once the screen is sharp. So the version shown is
-   sharpened as at any other time, and a month never takes room from what is in view. The first version, a look the player
-   asked for and a catch-up of the ground do not wait, and a fade runs on. A view that never became sharp would hold the
-   months back, and it would also never be `settled`: that is a fault of its own, and no timer covers it.
+   **What the player looks at comes first, for so long; then the month does.** A month (a season of the whole map,
+   over a version shown) has its **turn** (`monthTurn`, `map-season.ts`) while the screen is sharp, or once the version shown
+   has been behind the world for longer than `MONTH_WAIT_MS` (`Versions.waited`: counted from the first frame of the world
+   it does not show, through months let go and newer ones, until a month is shown). A month begins on its turn, and one
+   drawn aside whose fade has not begun is let go when it is not: with its plates aside and its generations, and it begins
+   again, of the latest month. The screen is sharp where every cell in view has a plate at the asked depth (`viewSharp`); to
+   begin, the focus is at rest too. A stale plate is as sharp as a fresh one: the trails the animals wear stale the plates
+   under them all the time they walk, and the version that begins draws them again. So within the wait the version shown is
+   sharpened as at any other time and a month takes no room from what is in view. After it the month begins on a soft screen,
+   under a moving view, and stays: its mirror follows the view, and until it shows, the plates drawn are its own, so what
+   comes newly into view is soft. The first version, a look the player asked for and a catch-up of the ground do not wait,
+   and a fade runs on.
    A version that begins is **pending**, at most one (the seasons that come while it is drawn or fades are skipped: the next one begins from the newest). It is drawn **aside** (`aside`
    index), moving or at rest, and it **mirrors the screen**: it wants its **mirror** (`mirrorOf`): for each field cell the window (`windowOf`: the plate's place and the `PLATE_CHAIN` - 1 above it, the same set the source rule needs) of the depth its pixels read now (the chain's first plate) and of the depth of its source, and the root plates (so the version swapped in alone reads every cell as deep as the screen did, with no plate of a chain stood in for by a coarser one; the plates above the chains are drawn after it in rank order, a zoom out of two depths or more in those seconds is soft and comes into focus), nearest by rank
    first. The plan and commit check use the same windows even when focus moves without a camera change.
@@ -545,7 +548,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    What cannot blend (the trees' depth, the live layer's table) reads the version with the larger share, switching at half (`Versions.seen`). A plate that was in a batch when its version was left lands and is let go
    (`landBatch`). A plate taken never gives up a plate the field can read (`fieldReads`: for each cell the plates from the first depth down to the deepest depth its pixels can show, now or when it has come to focus; `MapState.spared`, the larger set), nor one of the pending version's mirror (`Plan.mirror`) (`take`'s `spare`); while a fade runs both versions are drawn at the one field (the version shown's), each through its own chain; where memory leaves the pending version no slot, it waits and the version shown stays: the rule holds, the season is late.
    A **catch-up of the ground** is a version over a box of the same season, which reads the generations of the version shown: outside the box its plates are the version shown's (`behind`). It begins only where no version is pending, and where
-   a month can begin it goes first (`dueNext`), so catch-ups at four a second never hold a month back on a sharp screen. A version due (a season, a look, swept squares) is a reason for a frame (`versionWantsFrame`): `refresh` runs only in a frame, so a quiet screen never stays a season behind. A look the player asks for is a version with no fade, drawn in place of the one pending. An edit and a trail built stale the plates under
+   a month can begin it goes first (`dueNext`), so catch-ups at four a second never hold back a month on its turn. A version due (a season, a look, swept squares) is a reason for a frame (`versionWantsFrame`): `refresh` runs only in a frame, so a quiet screen never stays a season behind. A look the player asks for is a version with no fade, drawn in place of the one pending. An edit and a trail built stale the plates under
    them at once (drawn again in the same set), and no other event stales a plate. **A plate reads what the world publishes only through its version.** The cover's
    table and field, and the live map's table with its rows, melting point, sea level, fade and wind, are each a **generation** on
    the card (`generations.ts`, `CoverMarks.adopt`, `Land.adopt`): a publish makes the next generation due, the version that begins
@@ -578,7 +581,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    - **The card says how many plate pixels** (`room`). A batch that is seen landed in time and was at least half full lets
      the room grow; a late one shrinks it. In time is one display frame while the camera moves fast and two at rest, by the
      camera's speed (`CameraMotion.pace`, the same reading as the look ahead): at rest nothing moves, and a wait of two
-     frames for a much sharper picture is right. The room starts at one plate, is never under one plate and at most eight.
+     frames for a much sharper picture is right. The room starts at two plates, is never under two and at most eight: below two a batch's fixed cost outweighs its plates, so a smaller batch lands hardly sooner and draws far less.
      A plate is its marks' cells decided first (each counts the pixels it draws), then its rows. A late batch whose time the
      page's thread mostly took says nothing of the card. The ratio of the landed batches' time to their plate pixels is the
      one reading of how long a screenful takes (`screenMs`: the catch-up, the order of source windows, the gauges).
