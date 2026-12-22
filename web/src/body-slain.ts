@@ -25,6 +25,8 @@ const PLACES_MOST = 64;
 /** A member that vanished from a slot at a frame: the square it stood in, its slot's row in the table, its rank in the square, and
  * whether it is young. */
 interface Vanished { sx: number; sy: number; row: number; rank: number; young: boolean }
+/** The vanished members of one square: `count` ranks from `first` on. */
+interface Span { sx: number; sy: number; first: number; count: number }
 /** Where it stood: m from the map's north-west corner, the animal it is (the library's index) and its length, m. */
 interface Place { x: number; y: number; ent: number; len: number }
 
@@ -50,12 +52,10 @@ export function slainBodies(ctx: Making, jobs: { rec: Slain; stroke: number }[])
     const cell = ctx.walk.cellOf(rec.cell), row = table.rows.get(rowKey(rec.cell, rec.group % HERD_SLOTS, rec.root));
     if (!cell || row === undefined || cell.east < ctx.sight[0] || cell.west > ctx.sight[2] || cell.south < ctx.sight[1] || cell.north > ctx.sight[3]) continue;
     const need = Math.min(wholeMembers(rec.members, rec.cell, rec.group, KILL_STREAM[rec.cause], month), BODIES_PER_RECORD);
-    const key = (v: Vanished) => `${v.row}:${v.sx}:${v.sy}:${v.rank}`;
-    const all = vanishedOf(table, meta.w, cell, row, rec.group >= HERD_SLOTS).filter(v => !reserved.has(key(v)));
-    all.sort((a, b) => unit(seedOf(rec.cell, rec.group, a.sx, a.sy), a.rank) - unit(seedOf(rec.cell, rec.group, b.sx, b.sy), b.rank));
-    // (A broken body is chosen by how near it lay to the blow, so all are asked; the others by their own draws, and a few more than needed, as a herd with no dry home has no place.)
-    const take = all.slice(0, rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST));
-    take.forEach(v => reserved.add(key(v)));
+    // (A broken body is chosen by how near it lay to the blow, so as many as one record may are asked; the others a few more than needed, as a herd with no dry home has no place.)
+    const most = rec.cause === 'broken' ? PLACES_MOST : Math.min(2 * need + 2, PLACES_MOST);
+    const spans = vanishedOf(table, meta.w, cell, row);
+    const take = drawn(spans, most, seedOf(rec.cell, rec.group, rec.root), row, rec.group >= HERD_SLOTS, reserved);
     if (need > 0 && take.length) plans.push({ rec, stroke, need, from: asked.length, to: asked.push(...take) });
   }
   if (!asked.length) return [];
@@ -108,17 +108,34 @@ function driftOf(b: Body, to: [number, number], draw: number): Drift {
   return { x: to[0], y: to[1], seconds: Math.min(Math.max(away / DRIFT_M_S, DRIFT_LEAST_S), DRIFT_MOST_S), turn: side * DRIFT_TURN, bend: side * DRIFT_BEND };
 }
 
-/** The members of slot row `row` of cell `cell` that vanished between the two frames of `table` (a map `w` squares across): the
- * ranks past those that stay or are killed by a hunter, in each square the cell holds, square after square (the members a tool named dead
- * are not among them: their bodies are the tool's, source-slain.ts `lay`). */
-function vanishedOf(table: SlotTable, w: number, cell: TakerCell, row: number, young: boolean): Vanished[] {
+/** The members of slot row `row` of cell `cell` that vanished between the two frames of `table` (a map `w` squares across), by
+ * the squares the cell holds: the ranks past those that stay or are killed by a hunter (the members a tool named dead are not
+ * among them: their bodies are the tool's, source-slain.ts `lay`). */
+function vanishedOf(table: SlotTable, w: number, cell: TakerCell, row: number): Span[] {
   const [west, north] = [Math.round(cell.west), Math.round(cell.north)], across = Math.round(cell.east) - west, squares = across * (Math.round(cell.south) - north);
-  const out: Vanished[] = [];
+  const out: Span[] = [];
   for (let j = 0; j < squares; j++) {
     const sx = west + (j % across), sy = north + Math.floor(j / across), slot = table.bySquare.get(sy * w + sx)?.find(s => s.row === row);
     if (!slot) continue;
-    const killed = table.kills.filter(k => k.sx === sx && k.sy === sy && k.preyRow === row).length;
-    for (let rank = slot.top.is + killed; rank < slot.top.was; rank++) out.push({ sx, sy, row, rank, young });
+    const first = slot.top.is + table.kills.filter(k => k.sx === sx && k.sy === sy && k.preyRow === row).length;
+    if (slot.top.was > first) out.push({ sx, sy, first, count: slot.top.was - first });
+  }
+  return out;
+}
+
+/** Up to `most` members of `spans` not yet `reserved` (and reserved now), each as likely as any other, in the order of the draws of
+ * `seed`: a shuffle of their numbers as far as it is read, so a herd of millions costs what a few do. */
+function drawn(spans: Span[], most: number, seed: number, row: number, young: boolean, reserved: Set<string>): Vanished[] {
+  const total = spans.reduce((n, s) => n + s.count, 0), moved = new Map<number, number>(), out: Vanished[] = [];
+  for (let i = 0; i < total && out.length < most; i++) {
+    const j = i + Math.floor(unit(seed, i) * (total - i));
+    let nth = moved.get(j) ?? j;
+    moved.set(j, moved.get(i) ?? i);
+    const span = spans.find(s => { if (nth < s.count) return true; nth -= s.count; return false; })!;
+    const rank = span.first + nth, key = `${row}:${span.sx}:${span.sy}:${rank}`;
+    if (reserved.has(key)) continue;
+    reserved.add(key);
+    out.push({ sx: span.sx, sy: span.sy, row, rank, young });
   }
   return out;
 }
