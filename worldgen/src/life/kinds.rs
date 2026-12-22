@@ -168,20 +168,34 @@ pub const KINDS: [Kind; 10] = [
     // it keeps the small kind's low walls and seed allocation (Wright et al. 2004;
     // Justin and Armstrong 1987; Sakai and Larcher 1987).
     Kind {
-        name: "hardy small light-eaters", year: 0, key: 2,
-        genes: with(COVER_GENES, &[
-            (cover::FROST, 253.0), (cover::LMA, -0.824), (cover::LEAF, 0.6),
-            (cover::WALLS, -1.3), (cover::SEED, 0.3), (cover::REPAIR, -1.2),
-            (cover::MOIST, -0.15), (cover::GAS, 0.25),
-        ]),
-        kg: 0.05, chance: 0.6,
+        name: "hardy small light-eaters",
+        year: 0,
+        key: 2,
+        genes: with(
+            COVER_GENES,
+            &[
+                (cover::FROST, 253.0),
+                (cover::LMA, -0.824),
+                (cover::LEAF, 0.6),
+                (cover::WALLS, -1.3),
+                (cover::SEED, 0.3),
+                (cover::REPAIR, -1.2),
+                (cover::MOIST, -0.15),
+                (cover::GAS, 0.25),
+            ],
+        ),
+        kg: 0.05,
+        chance: 0.6,
     },
     // Hardy thick-leaved wet-ground woody cover, retaining the hardy wet tree's root and light traits with thicker leaves
     // (same references as above).
     Kind {
-        name: "hardy evergreen light-eaters of wet ground", year: 0, key: 13,
+        name: "hardy evergreen light-eaters of wet ground",
+        year: 0,
+        key: 13,
         genes: with(HARDY_WET_TREE, &[(cover::LEAF, 0.57), (cover::LMA, -0.699)]),
-        kg: 0.3, chance: 0.4,
+        kg: 0.3,
+        chance: 0.4,
     },
 ];
 

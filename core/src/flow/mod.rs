@@ -24,20 +24,19 @@ mod scratch;
 mod shore;
 mod spare;
 mod stack;
+mod swell;
 pub(crate) use air::air_temp;
 pub use air::{band_depths, column, declination, insolation, on_slope, scale_height, sun_by_latitude, Heat, Planet, DOWN, UP};
 pub(crate) use basin::surface_at;
 pub use basin::{dry_at, spills, Pool};
 pub use channel::{Channel, Fork};
 pub(crate) use inside::sheet_m3;
-pub use inside::{
-    flood_channels, land_shares, levels, lowest, means, sheet_depths, sheet_levels, sheet_runs, shores, streams_now, swollen, Aftermath,
-    FLOOD_LEAST_M3S,
-};
+pub use inside::{land_shares, levels, lowest, means, sheet_depths, sheet_levels, shores, Aftermath};
 pub(crate) use level::level_of;
 pub use potential::total as potential;
 pub use runoff::SHEET_LOAD_G;
 pub use shore::{shore, Feet, Shore};
+pub use swell::{flood_channels, flood_runs, flood_waters, streams_now, swollen, FloodWater, FLOOD_LEAST_M3S};
 
 pub(crate) use potential::air_head;
 pub(crate) use scratch::FlowView;

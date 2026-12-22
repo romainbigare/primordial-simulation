@@ -219,15 +219,23 @@ impl Table {
 
     /// What the liquid running through each of the terrain's samples carries, g/m³, row by row: of a sample that carries
     /// liquid (`q`, its discharge, `discharge`), what the main channel of its cell carried in the last month
-    /// (`Counters::load_month`); none where it carries none, or before the first month, and none under a body's liquid
-    /// (`under_liquid`: a channel's load settles where it meets a body, which a shell draws as its plume,
-    /// `Counters::plumes`). A shell colours a channel's water by it.
+    /// (`Counters::load_month`), mixed by flow with the water a flood drains into it (`flow::flood_waters`: of a sample
+    /// with none of its own, the flood's load where it adds `FLOOD_LEAST_M3S`); none where it carries none, or before the
+    /// first month, and none under a body's liquid (`under_liquid`: a channel's load settles where it meets a body, which
+    /// a shell draws as its plume, `Counters::plumes`). A label a shell colours a channel's water by: it moves no matter.
     pub fn load(&self, w: &World, q: &[f32]) -> Vec<f32> {
-        let (month, under) = (&w.counts.load_month, self.under_liquid(w));
+        let (month, under, flood) = (&w.counts.load_month, self.under_liquid(w), pcore::flow::flood_waters(w));
         q.iter()
             .zip(&self.cell)
             .enumerate()
-            .map(|(k, (&q, &i))| if q > 0.0 && !under[k] { month.get(i as usize).map_or(0.0, |c| c[0]) } else { 0.0 })
+            .map(|(k, (&q, &i))| {
+                let water = flood.get(k).copied().unwrap_or_default();
+                if under[k] || (q <= 0.0 && water.m3s < pcore::flow::FLOOD_LEAST_M3S) {
+                    return 0.0;
+                }
+                let own = if q > 0.0 { month.get(i as usize).map_or(0.0, |c| c[0]) } else { 0.0 };
+                water.mixed(f64::from(own), f64::from(q)) as f32
+            })
             .collect()
     }
 

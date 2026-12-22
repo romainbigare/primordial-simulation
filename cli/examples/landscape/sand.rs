@@ -32,7 +32,7 @@ pub fn survey(w: &World) -> Value {
     let mut slope = vec![0.0; z.len()];
     let mut deposition = vec![false; z.len()];
     let mut inherited = vec![false; z.len()];
-    let mut crests = vec![(0.0,0_usize); sites.len()];
+    let mut crests = vec![(0.0, 0_usize); sites.len()];
     let mut highest = vec![0_usize; sites.len()];
     let mut deepest = vec![0.0; sites.len()];
     let mut totals = vec![[0.0; 8]; sites.len()];

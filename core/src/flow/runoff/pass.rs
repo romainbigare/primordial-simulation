@@ -36,8 +36,6 @@ pub(in crate::flow) fn surface(
         discharge(w, &b, &mut h.into, dt);
     }
     let flux = h.into;
-    // The cells a sheet stood over as the pass began: their channels carry its mud (`SHEET_LOAD_G`).
-    let sheeted: Vec<usize> = (0..s.state.sheet.len()).filter(|&i| s.state.sheet[i] > 0.0).collect();
     age_sheets(w, s, dt);
     book_all(w, s, liq, &[&x, &edge]);
     if !edge.a.is_empty() {
@@ -48,7 +46,7 @@ pub(in crate::flow) fn surface(
     // of parts (`parts::to_liquid`): the loose ground's solids (`Scratch::solids`). Over no time (a settle, `settle`)
     // the liquid carries none, and the yearly means of what runs do not move.
     if let Some(off) = off.filter(|_| dt > 0.0) {
-        follow_load(w, s, &b, (&x, &edge), (&flux, liq, tmin), (off, &sheeted), dt);
+        follow_load(w, s, &b, (&x, &edge), (&flux, liq, tmin), off, dt);
     }
     (s.bodies, s.spare.samples) = (b, flux);
 }
@@ -72,9 +70,10 @@ fn movable_now(w: &World, s: &Scratch, liq: &[usize], tmin: f64) -> (Vec<f64>, V
 
 /// The sheets of a flood and what they left, a pass of `dt` seconds on: what of a sheet stays standing is what its cell
 /// kept, and its next pass keeps the same share of that; a sheet thinner than `SHEET_LEAST_M` on its cell's mean is gone.
-/// Where the surges stood, their liquid falls as the sheet drains, the same share; their mark stays; the dead they laid
-/// stay, and rot as the dead walls standing fall (`Physics::snag_life`). Over a month the silt a flood carried out into
-/// the open liquid has settled (a settle takes no time), and a course's stream that fell under a channel's swell is over.
+/// Where the surges stood, their liquid falls as the sheet drains, the same share; the dead they laid stay, and rot as
+/// the dead walls standing fall (`Physics::snag_life`). The mud they left on the land and the silt they carried out into
+/// the open liquid keep their own fading time (`Config::edit_silt_days`; a settle takes none), and a course's stream that
+/// fell under a channel's swell is over.
 fn age_sheets(w: &mut World, s: &mut Scratch, dt: f64) {
     let kept = sheet_kept(w, dt);
     s.state
@@ -83,37 +82,31 @@ fn age_sheets(w: &mut World, s: &mut Scratch, dt: f64) {
         .zip(w.mesh.cells().area())
         .for_each(|(m3, a)| *m3 = if *m3 * kept < SHEET_LEAST_M * a { 0.0 } else { *m3 * kept });
     let rots = (-dt / w.cfg.phys.snag_life).exp() as f32;
-    w.aftermath.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1], f.1[2] * rots]);
+    let fades = (-dt / (w.cfg.edit_silt_days * crate::units::DAY)).exp() as f32;
+    let silt = |x: f32| if x * fades < SILT_LEAST { 0.0 } else { x * fades };
+    w.aftermath.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1], f.1[2] * rots, silt(f.1[3])]);
     if s.state.sheet.iter().all(|&m3| m3 <= 0.0) {
         s.state.sheet = Vec::new();
         w.aftermath.flood.iter_mut().for_each(|f| f.1[0] = 0.0);
     }
-    w.aftermath.flood.retain(|f| f.1[0] > 0.0 || f.1[2] >= WRACK_LEAST_KG);
-    if dt > 0.0 {
-        w.aftermath.silt = Vec::new();
-    }
+    w.aftermath.flood.retain(|f| f.1[0] > 0.0 || f.1[2] >= WRACK_LEAST_KG || f.1[3] > 0.0);
+    w.aftermath.silt.iter_mut().for_each(|c| c.1 = silt(c.1));
+    w.aftermath.silt.retain(|c| c.1 > 0.0);
     let streams: Vec<(u32, f32)> = std::mem::take(&mut w.aftermath.streams);
     w.aftermath.streams = streams.into_iter().filter(|&(_, q)| crate::flow::streams_now(w, q) >= crate::flow::FLOOD_LEAST_M3S).collect();
 }
 
-/// What the liquid that ran through the samples carries (`carry_load`), the mud of the sheets over `sheeted` cells, and
-/// the yearly means of what ran: what moved and left the land cells goes into `off` (`drain::OffLand`).
+/// What the liquid that ran through the samples carries (`carry_load`), and the yearly means of what ran: what moved and left the land cells goes into `off` (`drain::OffLand`).
 fn follow_load(
     w: &mut World,
     s: &mut Scratch,
     b: &Bodies,
     (x, edge): (&Crossings, &Crossings),
     (flux, liq, tmin): (&[[f64; 2]], &[usize], f64),
-    (mut off, sheeted): (OffLand, &[usize]),
+    mut off: OffLand,
     dt: f64,
 ) {
     carry_load(w, s, b, (flux, liq, tmin), dt);
-    let month = &mut w.counts.load_month;
-    for &i in sheeted {
-        if let Some(load) = month.get_mut(i) {
-            load[0] = load[0].max(SHEET_LOAD_G);
-        }
-    }
     for (l, row) in x.rows.chunks_exact(x.width).enumerate() {
         off.moved((x.a[l] as usize, x.b[l] as usize), row[..x.width - 1].iter().sum());
     }
@@ -156,6 +149,9 @@ pub(super) const SHEET_LEAST_M: f64 = 0.01;
 /// A surge's debris on a sample lighter than this, kg/m², once its sheet ran off, is gone from the flood's record
 /// (`Aftermath::flood`): a few twigs a m².
 pub(super) const WRACK_LEAST_KG: f32 = 0.05;
+
+/// A flood's mud or silt fainter than this share of what it was laid is gone.
+const SILT_LEAST: f32 = 0.05;
 
 /// The share of a sheet that stays standing over a pass of `dt` seconds (`Config::edit_sheet_days`): all over no time.
 pub(super) fn sheet_kept(w: &World, dt: f64) -> f64 {

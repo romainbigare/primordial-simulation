@@ -72,14 +72,18 @@ fn meteor_blast_fells_cover_beyond_its_blanket() {
     let books = Books::now(&w);
     w.edit(&edits);
     books.assert_kept(&w, 1e-9);
-    assert!(edits.iter().any(|e| {
-        let Act::Flatten { from, .. } = e.act else { return false };
-        let i = w.cell_under(e.place);
-        let away = [e.place[0] - from[0], e.place[1] - from[1]];
-        w.life.cover(i).patches.iter().any(|p| {
-            let lie = p.lie;
-            p.snag.iter().sum::<f64>() > 0.0 && (lie[0] as f64).hypot(lie[1] as f64) > 0.0
-                && away[0] * lie[0] as f64 + away[1] * lie[1] as f64 > 0.0
-        })
-    }), "a tall stand leaves recorded walls pointing away from the impact");
+    assert!(
+        edits.iter().any(|e| {
+            let Act::Flatten { from, .. } = e.act else { return false };
+            let i = w.cell_under(e.place);
+            let away = [e.place[0] - from[0], e.place[1] - from[1]];
+            w.life.cover(i).patches.iter().any(|p| {
+                let lie = p.lie;
+                p.snag.iter().sum::<f64>() > 0.0
+                    && (lie[0] as f64).hypot(lie[1] as f64) > 0.0
+                    && away[0] * lie[0] as f64 + away[1] * lie[1] as f64 > 0.0
+            })
+        }),
+        "a tall stand leaves recorded walls pointing away from the impact"
+    );
 }
