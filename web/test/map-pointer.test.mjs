@@ -34,7 +34,7 @@ function map(how = 'lift') {
     },
   };
   bindPointer(st);
-  const send = (type, id, x, y) => on[type].forEach(f => f({ type, pointerId: id, offsetX: x, offsetY: y, clientX: x, pointerType: 'touch', button: 0, preventDefault() {} }));
+  const send = (type, id, x, y) => on[type].forEach(f => f({ type, pointerId: id, offsetX: x, offsetY: y, clientX: x, pointerType: 'touch', button: 0, timeStamp: 0, preventDefault() {} }));
   return { st, cam, send, told, names: () => told.map(t => t[0]) };
 }
 
@@ -76,6 +76,18 @@ test('a second finger, early or late, calls the aim off; the two move the map wi
     m.send('pointerdown', 3, 100, 100);
     assert.equal(m.names().at(-1), 'start', 'once all are up, a finger acts again');
   }
+});
+
+test('a finger left on the map and a new one move it together', () => {
+  const m = map();
+  m.send('pointerdown', 1, 100, 100);
+  m.send('pointerdown', 2, 200, 100);
+  m.send('pointerup', 2, 200, 100);
+  m.send('pointerdown', 3, 200, 100);
+  for (const y of [110, 120]) { m.send('pointermove', 1, 100, y); m.send('pointermove', 3, 200, y); }
+  m.st.gesture.apply();
+  assert.ok(m.cam.oy > 0 && m.cam.s === 1);
+  assert.deepEqual(m.names(), ['start', 'cancel']);
 });
 
 test('a cancelled finger does nothing', () => {

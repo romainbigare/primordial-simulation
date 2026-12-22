@@ -138,7 +138,7 @@ export class WorldEvents implements RunHost {
   move(at: Point): void { this.input({ kind: 'move', at, ms: performance.now() }); }
 
   /** The brush is let go (nothing where it is not down). */
-  up(): void { if (this.stroke) this.input({ kind: 'up', at: this.stroke.now, ms: performance.now() }); }
+  up(ms = performance.now()): void { if (this.stroke) this.input({ kind: 'up', at: this.stroke.now, ms }); }
 
   /** The thumb is at (`x`, `y`) css px on the big button: the hand of the stroke held (a phone's brush stands at the sight). */
   thumb(x: number, y: number): void {

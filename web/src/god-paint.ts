@@ -39,8 +39,7 @@ export function follow(st: Stroke, at: Point): void {
 
 /** The hand of stroke `st` is at (`x`, `y`) css px now, `mPerPx` m on the ground a px: the last of its points are kept, in
  * m, for a swipe (swipe.ts). */
-export function handBeat(beats: Beat[], x: number, y: number, mPerPx: number): void {
-  const ms = performance.now();
+export function handBeat(beats: Beat[], x: number, y: number, mPerPx: number, ms = performance.now()): void {
   beats.push([x * mPerPx, y * mPerPx, ms]);
   while (beats.length > 0 && ms - beats[0][2] > BEATS_KEPT_MS) beats.shift();
 }

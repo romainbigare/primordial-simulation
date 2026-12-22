@@ -34,40 +34,40 @@ function setHover(st: MapState, i: number): void { if (i !== st.hover) { st.hove
 export function bindPointer(st: MapState): void {
   const cv = st.cv;
   /** The pointer that paints (-1: none), and where it is. */
-  let painter = -1, painterAt = { id: -1, x: 0, y: 0 };
+  let painter = -1, painterAt = { x: 0, y: 0 };
   let touch: Touch | null = null;
-  /** The pointer that acts at its lift (-1: none), and the pointers down on the map. */
+  /** The pointer that acts at its lift (-1: none), and where each pointer down on the map is. */
   let lifter = -1;
-  const down = new Set<number>();
+  const down = new Map<number, { x: number; y: number }>();
   const at = (e: { offsetX: number; offsetY: number }) => placeUnder(st, e.offsetX, e.offsetY);
-  st.painterMoved = () => { if (painter >= 0) st.paint?.move(...at({ offsetX: painterAt.x, offsetY: painterAt.y })); };
-  const stopPainting = () => { if (painter >= 0) { painter = -1; st.paint?.end(); } };
+  st.painterMoved = () => { if (painter >= 0) st.paint?.move(...at({ offsetX: painterAt.x, offsetY: painterAt.y }), performance.now()); };
+  const stopPainting = () => { if (painter >= 0) { painter = -1; st.paint?.end(performance.now()); } };
   /** Whether a finger is one of a tool that acts at its lift: then two fingers move the map, and nothing else does. */
   const lifts = (e: PointerEvent) => e.pointerType === 'touch' && st.paint?.how(e.pointerType) === 'lift';
-  /** A finger of such a tool down: alone it aims, unless at the screen's edge; a second one calls off what it aimed, and
-   * the two move the map from where they are. */
+  /** A finger of such a tool down: alone it aims, unless at the screen's edge; with another on the map it calls off what
+   * was aimed, and all of them move the map from where they are. */
   const liftDown = (e: PointerEvent) => {
-    if (lifter >= 0) {
-      st.paint!.cancel(); lifter = -1;
-      st.gesture.down(painterAt.id, painterAt.x, painterAt.y);
+    if (down.size > 1) {
+      if (lifter >= 0) { st.paint!.cancel(); lifter = -1; }
+      st.gesture.clear();
+      for (const [id, p] of down) st.gesture.down(id, p.x, p.y);
+      return;
     }
-    if (down.size > 1) { st.gesture.down(e.pointerId, e.offsetX, e.offsetY); return; }
-    painterAt = { id: e.pointerId, x: e.offsetX, y: e.offsetY };
     const edge = e.clientX < EDGE_GESTURE_PX || e.clientX > window.innerWidth - EDGE_GESTURE_PX;
-    if (!edge && st.paint!.start(...at(e), true)) lifter = e.pointerId;
+    if (!edge && st.paint!.start(...at(e), true, e.timeStamp)) lifter = e.pointerId;
   };
   /** The finger that waited paints from where it went down, or, where the tool takes no stroke, moves the map. */
   const touchPaints = () => {
     const t = touch;
     if (!t) return;
     schedule.cancel(t.timer); touch = null;
-    if (st.paint?.start(...at({ offsetX: t.x, offsetY: t.y }), false)) { painter = t.id; painterAt = { id: t.id, x: t.x, y: t.y }; }
+    if (st.paint?.start(...at({ offsetX: t.x, offsetY: t.y }), false, performance.now())) { painter = t.id; painterAt = { x: t.x, y: t.y }; }
     else st.gesture.down(t.id, t.x, t.y);
   };
   cv.addEventListener('pointerdown', e => {
     schedule.cancel(st.flight);
     cv.setPointerCapture(e.pointerId);
-    down.add(e.pointerId);
+    down.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     if (lifts(e) && !touch && painter < 0) return liftDown(e);
     if (touch) {
       // A second finger before the first painted: the two move the map.
@@ -79,11 +79,12 @@ export function bindPointer(st: MapState): void {
     } else if (!st.gesture.size && e.button === 0 && e.pointerType === 'touch' && st.paint?.how(e.pointerType) === 'stroke') {
       touch = { id: e.pointerId, x: e.offsetX, y: e.offsetY, moved: 0, timer: schedule.after(TOUCH_PAINT_MS, touchPaints) };
       return;
-    } else if (!st.gesture.size && e.button === 0 && st.paint?.how(e.pointerType) === 'stroke' && st.paint.start(...at(e), false)) { painter = e.pointerId; painterAt = { id: e.pointerId, x: e.offsetX, y: e.offsetY }; return; }
+    } else if (!st.gesture.size && e.button === 0 && st.paint?.how(e.pointerType) === 'stroke' && st.paint.start(...at(e), false, e.timeStamp)) { painter = e.pointerId; painterAt = { x: e.offsetX, y: e.offsetY }; return; }
     st.gesture.down(e.pointerId, e.offsetX, e.offsetY);
   });
   cv.addEventListener('contextmenu', e => { if (st.paint?.on()) e.preventDefault(); });
   cv.addEventListener('pointermove', e => {
+    if (down.has(e.pointerId)) down.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
     if (e.pointerId === touch?.id) {
       touch.moved = Math.abs(e.offsetX - touch.x) + Math.abs(e.offsetY - touch.y);
       if (touch.moved < TAP_PX) return;
@@ -92,19 +93,17 @@ export function bindPointer(st: MapState): void {
     if (e.pointerId === painter || e.pointerId === lifter) {
       // (Each place the browser saw the pointer at since the last event, so a stroke follows its path.)
       const seen = e.getCoalescedEvents?.() ?? [];
-      for (const c of seen.length ? seen : [e]) st.paint?.move(...at(c));
-      painterAt = { id: e.pointerId, x: e.offsetX, y: e.offsetY };
+      for (const c of seen.length ? seen : [e]) st.paint?.move(...at(c), c.timeStamp);
+      painterAt = { x: e.offsetX, y: e.offsetY };
       return;
     }
-    // (The finger that aims is followed for the second finger's sake, though no gesture holds it.)
-    if (e.pointerId === painterAt.id) painterAt = { id: e.pointerId, x: e.offsetX, y: e.offsetY };
     if (st.gesture.move(e.pointerId, e.offsetX, e.offsetY)) { cameraInput(); st.redraw(); }
     // (While a tool paints the map, the brush shows where it acts: no square is outlined.)
     else setHover(st, st.paint?.on() || !st.looking ? -1 : cellAt(st, e.offsetX, e.offsetY));
   });
   const up = (e: PointerEvent) => {
     down.delete(e.pointerId);
-    if (e.pointerId === lifter) { lifter = -1; if (e.type === 'pointerup') st.paint?.end(); else st.paint?.cancel(); return; }
+    if (e.pointerId === lifter) { lifter = -1; if (e.type === 'pointerup') st.paint?.end(e.timeStamp); else st.paint?.cancel(); return; }
     // (After two fingers moved the map, the one left does nothing till it is lifted.)
     if (lifts(e)) { st.gesture.up(e.pointerId); st.gesture.clear(); st.redraw(); return; }
     // (A finger that went up before it painted taps: a stroke at its place, unless it was cancelled.)

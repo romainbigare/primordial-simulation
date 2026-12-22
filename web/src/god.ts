@@ -105,33 +105,33 @@ export class God {
 
   /** A stroke of the tool on starting at (x, y) squares, true; false if no tool is on (the map moves). Of a finger that
    * acts at its lift (`lift`), it is only aimed: nothing begins till `end`. */
-  start(x: number, y: number, lift = false): boolean {
+  start(x: number, y: number, lift = false, ms = performance.now()): boolean {
     if (!this.tool) return false;
     this.cancel(); this.end();
     this.says.why = '';
-    if (lift) { this.finger = { from: [x, y], at: [x, y], beats: [] }; this.move(x, y); }
+    if (lift) { this.finger = { from: [x, y], at: [x, y], beats: [] }; this.move(x, y, ms); }
     else { this.pointer.at = [x, y]; this.blows(this.tool, [x, y], []); this.page.redraw(); }
     return true;
   }
 
   /** The pointer of the stroke, or the finger aiming, moved to (x, y) squares. */
-  move(x: number, y: number): void {
+  move(x: number, y: number, ms = performance.now()): void {
     const f = this.finger;
     if (f) {
       const s = this.view.drawnAt?.[2] ?? 1;
       f.at = [x, y];
-      handBeat(f.beats, x * s, y * s, this.page.squareM() / s);
+      handBeat(f.beats, x * s, y * s, this.page.squareM() / s, ms);
     } else this.events.move([x, y]);
     this.page.redraw();
   }
 
   /** The brush is let go (nothing where it is not down); a finger that aimed acts: a tap where it was lifted, a swipe from
    * where it came down, along its last points. */
-  end(): void {
+  end(ms = performance.now()): void {
     const f = this.finger, t = this.tool;
     this.finger = null;
     if (!f || !t) { this.events.up(); return; }
-    if (this.blows(t, blowOf(t)?.gesture === 'swipe' ? f.from : f.at, f.beats)) this.events.up();
+    if (this.blows(t, blowOf(t)?.gesture === 'swipe' ? f.from : f.at, f.beats, ms)) this.events.up(ms);
     this.page.redraw();
   }
 
@@ -144,7 +144,7 @@ export class God {
 
   /** The one way an act of tool `t` begins, at `at` (squares), with the hand's points `beats`: false where it is not
    * taken. */
-  private blows(t: GodTool, at: Point, beats: Beat[]): boolean {
+  private blows(t: GodTool, at: Point, beats: Beat[], ms = performance.now()): boolean {
     const run = blowOf(t);
     if (run?.gesture === 'tap' && this.events.blow.falling() >= BOOTS_IN_AIR_MOST) { this.says.note = 'Three boots are in the air. Wait for one to land.'; this.show(); return false; }
     if (run) {
@@ -153,7 +153,7 @@ export class God {
       this.says.note = px < SEEN_LEAST_PX ? `Zoom in to see the ${run.gesture === 'tap' ? 'boot' : 'throw'}.` : '';
       this.show();
     }
-    this.events.down(t, at, performance.now(), beats);
+    this.events.down(t, at, ms, beats);
     return true;
   }
 
