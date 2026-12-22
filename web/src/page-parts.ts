@@ -151,7 +151,7 @@ const brushFire = new BrushFireLayer(nowMs => (page.live !== null && godOn() ? g
 map.live.layers = [floodLive, sprites, interactions, flames, storms, meteors, waves, blows, brushFire, lines, signs];
 map.live.paintLayers = [floodLive, interactions, sprites, flames, storms, meteors, waves, blows, brushFire, lines, signs];
 map.live.phone = () => PHONE.matches;
-export const front = new FireFront(fire);
+export const front = new FireFront(fire, () => page.world);
 /** The sea's squares of the world open now (the waves' shore). */
 const seaMasks = new SeaMasks();
 const seaMask = (): SeaMask | null => (page.world ? seaMasks.of(page.world, page.frame) : null);
