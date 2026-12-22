@@ -424,7 +424,11 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      and a cell's sheet ends once it is thinner than `SHEET_LEAST_M` (1 cm) on its mean. `World::settle` answers each
      cell a sheet stands over and the depth of the sheet on its mean (`Settled::flooded`).
   7. **The channels swell**: the month's pass sends the sheet down the samples' ways, summed as every pass sums what
-     runs (`World::discharge`), so the channels carry it and its load as any run-off, thick with mud (`SHEET_LOAD_G`).
+     runs (`World::discharge`), so the channels carry it and its load as any run-off. For the page their water also shows the
+     flood's mud (`flow::flood_runs`, a label that moves no matter): the sheet still standing drains at its volume over
+     `edit_sheet_days`, thick with mud (`SHEET_LOAD_G`), which settles out along the channel as exp(−x / `edit_settle_m`);
+     a channel's load is the mean by flow of its own water's (`Counters::load_month`) and the flood's
+     (`FloodWater::mixed`), so it is never above the sheet's and fades as the sheet drains.
      For the page each channel swells (`flow::swollen`: `Physics::channel` of the year's discharge and the flood's
      flow) by one rule while the course runs and once it is laid: the larger of the stream through the sample
      (`Field::through`: overland flow gathers into a sample's low line only while it runs thin, so where the liquid over
@@ -437,14 +441,15 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      liquid as `Aftermath::flood` keeps it (below); `flow::flood_channels` gives the larger of the two. So the channels
      right after the laying are those of the course's last frame, and they fall back to the sheet's drain within
      days. The month's pass forgets a stream once it carries under `FLOOD_LEAST_M3S`.
-  For the page: the cells keep the ground laid and the sheet's mud (`Counters::load_month`), and the land samples
+  For the page: the cells keep the ground laid (`Counters::load_month`), and the land samples
   (not the open liquid nor a pond, nor a shore scoured under the planet's level) the depth the flood stands over
   their ground as its course ended, every sample of its set it left liquid on, the thin ones too, and over a closed
   hollow what the hollow could not hold, so the record holds the whole sheet the laying lays, sample by sample,
   falling by the share of the sheet each pass runs off (none once it ran off); of those it flooded the deepest it
-  stood there (its mark), and the dead laid on them (`Aftermath::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
-  they are gone; and the samples of the open liquid its backwash ran into, with the liquid it brought there
-  (`Aftermath::silt`: the silt it carried out, settled by the next pass). The wasm `flood` hands them, with the swollen
+  stood there, how much of its mud still lies wet on them (1 where it flooded, fading as exp(−t /
+  `edit_silt_days`), its mark), and the dead laid on them (`Aftermath::flood`), which rot as the dead walls standing fall (`Physics::snag_life`) and are kept till
+  they are gone; and the samples of the open liquid its backwash ran into, with how much of the silt it carried
+  there is still in suspension (`Aftermath::silt`: fading in the same time). The wasm `flood` hands them, with the swollen
   channels. The live page's Tsunami lays one surge a wave
   (wasm `course_end`). A body of the Meteor shower that strikes liquid lays one surge of `Source::Ring` for the whole shore
   of its body, and asks the core for its run-up once (wasm `run_up`), whatever the rings it draws. The page's wave

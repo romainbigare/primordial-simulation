@@ -118,7 +118,7 @@ impl World {
         // bodies, what one's liquid ran into the other's body is laid in neither: the liquid is the open liquid's.)
         let reached = c.offshore();
         let mut silt: BTreeMap<u32, f32> = std::mem::take(&mut self.aftermath.silt).into_iter().collect();
-        reached.iter().for_each(|&(k, m3)| *silt.entry(k as u32).or_default() += m3 as f32);
+        reached.iter().filter(|c| c.1 > 0.0).for_each(|&(k, _)| _ = silt.insert(k as u32, 1.0));
         self.aftermath.silt = silt.into_iter().collect();
         let offshore = reached.into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
         let ends = c.samples().map(|p| (p.k, p.end)).collect();
@@ -207,7 +207,7 @@ impl World {
         crate::flow::lay_sheet(self, &sheet);
         crate::month_start(self);
         let standing: Vec<(usize, f64)> = left.ends.iter().map(|&(k, end)| (k, poured.get(&k).copied().unwrap_or(end))).collect();
-        self.count_flood(flooded, &standing, &sheet, (&mud, &wrack.laid));
+        self.count_flood(flooded, &standing, (&mud, &wrack.laid));
     }
 
     /// The volume each sample gained `stands` (m³) laid: what the samples of a closed hollow (a pond with a pass,
@@ -250,20 +250,14 @@ impl World {
         (sheet, poured)
     }
 
-    /// The flood's numbers kept for the page: of each cell the ground laid on it, m (`Counters::load_month`, its second),
-    /// and of each cell its sheet stands on the mud its liquid carries (`flow::SHEET_LOAD_G`, its first); of each sample
+    /// The flood's numbers kept for the page: of each cell the ground laid on it, m (`Counters::load_month`, its second);
+    /// of each sample
     /// of the course's set the depth its liquid stands on it as the course ended (`standing`, m: over a hollow what it
     /// could not hold), of each sample it flooded (`flooded`) the deepest it stood there, m, and the dead plants it laid there,
     /// kg/m² (`wrack`; `Aftermath::flood`: the latest course's end where it ended, the deepest and the sum of all floods
     /// since its sheet last ran off), kept of the samples that are land still, out of the liquid that stands
     /// (`flow::dry_at`: a shore scoured under the planet's level is the open liquid's).
-    fn count_flood(
-        &mut self,
-        flooded: &[Flooded],
-        standing: &[(usize, f64)],
-        sheet: &[(usize, f64)],
-        (mud, wrack): (&[f32], &BTreeMap<usize, f64>),
-    ) {
+    fn count_flood(&mut self, flooded: &[Flooded], standing: &[(usize, f64)], (mud, wrack): (&[f32], &BTreeMap<usize, f64>)) {
         let n = self.mesh.cells().n();
         let (s, ponds) = (self.terrain_samples(), self.pond_levels());
         let (c, after) = (&mut self.counts, &mut self.aftermath);
@@ -271,14 +265,11 @@ impl World {
         for i in (0..n).filter(|&i| mud[i] > 0.0) {
             c.load_month[i][1] += mud[i];
         }
-        for &(i, _) in sheet.iter().filter(|c| c.1 > 0.0) {
-            c.load_month[i][0] = c.load_month[i][0].max(crate::flow::SHEET_LOAD_G);
-        }
-        let mut kept: BTreeMap<u32, [f32; 3]> = std::mem::take(&mut after.flood).into_iter().collect();
+        let mut kept: BTreeMap<u32, [f32; 4]> = std::mem::take(&mut after.flood).into_iter().collect();
         for &(k, end) in standing {
             match kept.get_mut(&(k as u32)) {
                 Some(at) => at[0] = end as f32,
-                None if end > 0.0 => _ = kept.insert(k as u32, [end as f32, 0.0, 0.0]),
+                None if end > 0.0 => _ = kept.insert(k as u32, [end as f32, 0.0, 0.0, 0.0]),
                 None => {}
             }
         }
@@ -286,6 +277,7 @@ impl World {
             let at = kept.entry(f.k as u32).or_default();
             at[1] = at[1].max(f.head as f32);
             at[2] += wrack.get(&f.k).copied().unwrap_or(0.0) as f32;
+            at[3] = 1.0;
         }
         after.flood = kept.into_iter().filter(|&(k, _)| crate::flow::dry_at(&s, &ponds, k as usize)).collect();
     }

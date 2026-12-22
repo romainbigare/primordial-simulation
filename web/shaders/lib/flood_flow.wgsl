@@ -161,13 +161,13 @@ fn moving_water(at: vec2f, e: f32, m: Moving) -> Water {
   let bits = mix(ease(0.45, 0.7, mid.n), ease(0.5, 0.75, fine.n), fine.w);
   let pieces = mix(0.35, bits, max(mid.w, fine.w));
   let debris = gathered * pieces * clamp(0.3 * fast + 0.7 * bore, 0.0, 0.8);
-  // The water's colour: the silt's brown (water.wgsl), darker with depth; broad soft clouds of silt (metres and more) make
+  // The water's colour: the flood's mud (water.wgsl `water_body`), darker with depth; broad soft clouds of silt (metres and more) make
   // it lighter and darker; lit by the sun on its slopes; and a cool sky sheen only in the glossy patches where it is slack.
   let sky = 0.8 + 0.2 * (0.5 + 0.5 * noise(at / 700.0, NOISE_K + 150).x);
   let silt = 0.6 * coarse.n + 0.4 * mid.n;
   let tone = silt + 0.15 * fine.n;
   let murk = clamp(deep - SILT_CLOUD * silt, 0.0, 1.0);
-  var body = mix(FLOOD_BODY, FLOOD_BODY_DEEP, murk) * sky * (0.7 + 0.3 * facing);
+  var body = water_body(THREAD_DEEP, murk, land.reach.w) * sky * (0.7 + 0.3 * facing);
   let glassy = (1.0 - fast) * (0.4 + 0.6 * deep) * (1.0 - white);
   let sheen_at = ease(0.0, 0.6, 0.3 + coarse.n);
   body += SKY_SHEEN * sheen_at * glassy * surface_seen(slope, MAP_VIEW, 0.04 * (1.0 - glassy)) * shallow;

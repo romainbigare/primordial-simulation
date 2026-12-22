@@ -57,30 +57,42 @@ fn groups(w: &World, parts: &Parts, i: usize, land: f64) -> Vec<Value> {
 /// The sample in each cell carrying its greatest year-mean discharge, and the outlet it follows.
 fn channels(w: &World) -> Vec<Option<Value>> {
     let samples = w.terrain_samples();
-    w.map.leaves().iter().map(|leaf| {
-        let best = leaf.split(SAMPLE_DEPTH).map(|l| samples.index(&l))
-            .filter(|&k| samples.to[k] != NONE && w.discharge.get(k).copied().unwrap_or(0.0) > 0.0)
-            .max_by(|&a, &b| w.discharge[a].total_cmp(&w.discharge[b]));
-        best.map(|k| {
-            let x = (k % samples.across) as f64 / samples.across as f64 * w.map.w as f64 + 0.5 * w.map.w as f64 / samples.across as f64;
-            let y = (k / samples.across) as f64 / samples.down as f64 * w.map.h as f64 + 0.5 * w.map.h as f64 / samples.down as f64;
-            json!({"sample":k,"x_sq":x,"y_sq":y,"height_m":samples.height_now(&w.relief,k),
+    w.map
+        .leaves()
+        .iter()
+        .map(|leaf| {
+            let best = leaf
+                .split(SAMPLE_DEPTH)
+                .map(|l| samples.index(&l))
+                .filter(|&k| samples.to[k] != NONE && w.discharge.get(k).copied().unwrap_or(0.0) > 0.0)
+                .max_by(|&a, &b| w.discharge[a].total_cmp(&w.discharge[b]));
+            best.map(|k| {
+                let x = (k % samples.across) as f64 / samples.across as f64 * w.map.w as f64 + 0.5 * w.map.w as f64 / samples.across as f64;
+                let y = (k / samples.across) as f64 / samples.down as f64 * w.map.h as f64 + 0.5 * w.map.h as f64 / samples.down as f64;
+                json!({"sample":k,"x_sq":x,"y_sq":y,"height_m":samples.height_now(&w.relief,k),
                 "downstream_sample":samples.to[k],"discharge_mol_s_year_mean":w.discharge[k],"upstream_area_m2":samples.up[k]})
+            })
         })
-    }).collect()
+        .collect()
 }
 
 /// Distance to the centre of the nearest cell participating in a nonempty open-low-ground pool.
 fn open_distances(w: &World) -> Vec<Option<f64>> {
     let mesh = w.mesh.cells();
-    let mut open: Vec<usize> = w.pools().into_iter().filter(|p| p.low && p.area > 0.0)
-        .flat_map(|p| p.cells.into_iter().map(|c| c as usize)).collect();
+    let mut open: Vec<usize> =
+        w.pools().into_iter().filter(|p| p.low && p.area > 0.0).flat_map(|p| p.cells.into_iter().map(|c| c as usize)).collect();
     open.sort_unstable();
     open.dedup();
-    (0..mesh.n()).map(|i| open.iter().map(|&j| {
-        let d = mesh.offset(i, j);
-        d[0].hypot(d[1])
-    }).min_by(f64::total_cmp)).collect()
+    (0..mesh.n())
+        .map(|i| {
+            open.iter()
+                .map(|&j| {
+                    let d = mesh.offset(i, j);
+                    d[0].hypot(d[1])
+                })
+                .min_by(f64::total_cmp)
+        })
+        .collect()
 }
 
 /// Cell-level physical conditions and group structure, with terrain sample channel locations.
@@ -90,10 +102,14 @@ pub fn survey(w: &World) -> Value {
     let channels = channels(w);
     let coast = open_distances(w);
     let parts = w.chem.parts();
-    let cells: Vec<Value> = (0..w.mesh.cells().n()).map(|i| json!({
-        "cell":i,"groups":parts.as_ref().map_or_else(Vec::new, |p| groups(w, p, i, land[i])),
-        "tall_woody_light_intercepted":parts.as_ref().map(|p| woody_interception(w, p, i, land[i])),
-        "main_channel":channels[i],"open_pool_cell_distance_m":coast[i]
-    })).collect();
+    let cells: Vec<Value> = (0..w.mesh.cells().n())
+        .map(|i| {
+            json!({
+                "cell":i,"groups":parts.as_ref().map_or_else(Vec::new, |p| groups(w, p, i, land[i])),
+                "tall_woody_light_intercepted":parts.as_ref().map(|p| woody_interception(w, p, i, land[i])),
+                "main_channel":channels[i],"open_pool_cell_distance_m":coast[i]
+            })
+        })
+        .collect();
     json!({"year":w.year(),"ecology":ecology,"cells":cells})
 }

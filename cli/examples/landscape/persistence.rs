@@ -33,14 +33,16 @@ fn woody_intercepted(w: &World, parts: &Parts, i: usize, land: f64) -> f64 {
 fn cover_slots(w: &World, parts: &Parts, i: usize) -> Vec<Value> {
     let c = w.life.cover(i);
     let mm = parts.mm(&w.chem);
-    c.held().map(|x| {
-        let ran = w.counts.ran_month.get(i).map(|r| r.slots[x]);
-        json!({"slot":x,"root":c.root[x],"patch":c.patch[x],"mass_kg":c.kg(&mm,x),
+    c.held()
+        .map(|x| {
+            let ran = w.counts.ran_month.get(i).map(|r| r.slots[x]);
+            json!({"slot":x,"root":c.root[x],"patch":c.patch[x],"mass_kg":c.kg(&mm,x),
             "built_kg":c.built(&mm,x),"walls_kg":c.walls(&w.cfg.phys,&mm,x),"leaf_area_m2":c.leaf(&mm,x),
             "count":c.plants[x].iter().sum::<f64>(),"in_leaf":c.in_leaf[x],"rooted":c.rooted[x],
             "root_need_m":c.need[x],"net_j_kg_month":c.net[x],"genes":c.genes[x],
             "activity":ran.map(|r|r.act),"frozen":ran.map(|r|r.frozen),"fell":ran.map(|r|r.fell),"underwater":ran.map(|r|r.wet)})
-    }).collect()
+        })
+        .collect()
 }
 
 /// Initial deposit and the current sample state, by area across a cell.

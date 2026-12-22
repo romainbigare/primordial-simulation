@@ -194,9 +194,9 @@ fn rain(l: &mut Live) -> bool {
 /// - u16 ×n, u16 ×n: the way the liquid ran east and south when it pressed each sample most, a unit vector, as half
 ///   floats (`Frame::lean`; 0 where it pressed none);
 /// - u32: the samples of the open liquid the course gave liquid to so far (`Frame::offshore`: where its silt is): how many,
-///   then of each the sample (u32) and the liquid, m³ (f32);
+///   then of each the sample (u32) and the share of its silt in suspension (f32: 1 where liquid came, else 0);
 /// - u32: the samples whose channel the course swells now (`Frame::channel` from `flow::FLOOD_LEAST_M3S` on): how many,
-///   then of each the sample (u32) and its channel's width and depth, m (f32: `flow::swollen`, its width no more than the
+///   then of each the sample (u32) and its channel's width, m, and load, g/m³ (f32: `flow::swollen`, its width no more than the
 ///   page's tiles hold, `swollen_bytes`: the rule of wasm `flood`'s swollen channels, so at the course's end, at rest,
 ///   the same as those once it is laid);
 /// - u32: the samples the laying would keep as flooded now (`Frame::marked`: the flood's mark): how many, then each (u32).
@@ -207,13 +207,13 @@ pub extern "C" fn course_advance(until: f64) -> *const u8 {
     let bytes = with(|l| {
         let Some(c) = l.course.as_mut() else { return Vec::new() };
         c.advance(&l.world, until);
-        frame_bytes(&l.world, &c.frame(&l.world), c.over())
+        frame_bytes(&l.world, &l.sent, &c.frame(&l.world), c.over())
     });
     give(bytes)
 }
 
 /// The bytes of the frame `f` of a course on world `w` that has ended or not (`over`): the layout of `course_advance`.
-fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
+fn frame_bytes(w: &pcore::World, sent: &[[f32; 2]], f: &Frame, over: bool) -> Vec<u8> {
     let n = f.across * f.down;
     let mut b = Vec::with_capacity(24 + 22 * n);
     [f.first[0], f.first[1], f.across, f.down].iter().for_each(|&v| b.extend((v as u32).to_le_bytes()));
@@ -230,14 +230,17 @@ fn frame_bytes(w: &pcore::World, f: &Frame, over: bool) -> Vec<u8> {
     b.extend((f.offshore.len() as u32).to_le_bytes());
     f.offshore.iter().for_each(|&(k, m3)| {
         b.extend((k as u32).to_le_bytes());
-        b.extend((m3 as f32).to_le_bytes());
+        b.extend(f32::from(u8::from(m3 > 0.0)).to_le_bytes());
     });
     let across = w.terrain_samples().across;
     let swollen: Vec<_> = (0..n)
         .filter(|&at| f.channel[at] as f64 >= pcore::flow::FLOOD_LEAST_M3S)
         .map(|at| {
             let k = (f.first[1] + at / f.across) * across + f.first[0] + at % f.across;
-            (k as u32, pcore::flow::swollen(w, k, f.channel[at] as f64))
+            let [base, own] = sent.get(k).copied().unwrap_or_default();
+            let (m3s, load) = (f64::from(f.channel[at]), f64::from(f.load[at]));
+            let load = pcore::flow::FloodWater { m3s, mud: m3s * load }.mixed(f64::from(own), f64::from(base));
+            (k as u32, pcore::flow::swollen(w, k, m3s), load as f32)
         })
         .collect();
     crate::frames::swollen_bytes(w, &swollen, &mut b);

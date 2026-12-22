@@ -59,7 +59,7 @@ fn a_surge_floods_the_land_to_its_level_and_a_second_one_stands_no_higher() {
             s.pond[k] != pcore::space::network::NONE && levels.get(s.pond[k] as usize).is_some_and(|&l| l.is_finite() && l >= s.h[k])
         };
         assert!(!w.aftermath.flood.is_empty(), "it flooded no land");
-        for &(k, [_, deep, _]) in &w.aftermath.flood {
+        for &(k, [_, deep, _, _]) in &w.aftermath.flood {
             let k = k as usize;
             assert!(s.h[k] > 0.0 && !wet(k), "sample {k} at {} m is flooded under standing liquid", s.h[k]);
             let bed = w.channel(w.cell_under(centre_of(w, k)), w.discharge.get(k).map_or(0.0, |&q| q as f64)).depth;
@@ -150,8 +150,8 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
         last.iter().map(|p| p.0).collect::<Vec<_>>(),
         "the laid world swells other channels than the course's last frame"
     );
-    for ((k, now), &(_, q)) in laid.iter().zip(&last) {
-        let ran = pcore::flow::swollen(&w, *k as usize, q);
+    for (&(k, now, _), &(_, q)) in laid.iter().zip(&last) {
+        let ran = pcore::flow::swollen(&w, k as usize, q);
         assert!(
             (now.width - ran.width).abs() <= 1e-6 * ran.width && (now.depth - ran.depth).abs() <= 1e-6 * ran.depth,
             "at the sample {k} the course's last flow swells a channel {} m wide, {} m deep, the laid world {} m, {} m",
@@ -174,4 +174,60 @@ fn a_deluge_inland_floods_swells_the_channels_drowns_by_depth_and_drains() {
     }
     assert!(depth(&w) < 0.1 * first, "the sheet is {} m deep after three months, {first} m at first", depth(&w));
     assert!(pcore::flow::flood_channels(&w).len() < laid.len(), "the swollen channels do not fall back");
+}
+
+/// The mud a flood's water carries down the channels (`flow::flood_runs`): never above the sheet's load, falling where no
+/// more sheet drains in, and mixed by flow with a channel's own load: a mean, never above its largest source.
+#[test]
+fn a_channel_mixes_a_floods_mud_by_flow_and_it_settles_downstream() {
+    let w = small_world();
+    let s = w.terrain_samples();
+    let head = (0..s.h.len())
+        .filter(|&k| s.h[k] > 0.0 && s.to[k] != pcore::space::network::NONE)
+        .max_by(|&a, &b| s.h[a].total_cmp(&s.h[b]))
+        .expect("land");
+    let runs = pcore::flow::flood_runs(&s, std::iter::once((head, 1e7)), 1e6, 2000.0);
+    let sheet = f64::from(pcore::flow::SHEET_LOAD_G);
+    let mut at = head;
+    let mut was = runs[at].load();
+    assert!((was - sheet).abs() < 1e-9, "the sheet drains at {was} g/m3");
+    while s.to[at] != pcore::space::network::NONE && s.h[at] > 0.0 {
+        at = s.to[at] as usize;
+        let water = runs[at];
+        assert!(water.m3s > 0.0 && water.load() < was, "the mud does not settle downstream: {} after {was}", water.load());
+        was = water.load();
+        for (own, base) in [(3.0, 0.0), (3.0, 1.0), (3.0, 500.0), (400.0, 2.0)] {
+            let mixed = water.mixed(own, base);
+            let (low, high) = (own.min(water.load()), own.max(water.load()));
+            assert!(mixed >= low - 1e-9 && mixed <= high + 1e-9, "{mixed} is no mean of {own} and {}", water.load());
+        }
+        assert_eq!(pcore::flow::FloodWater::default().mixed(3.0, 5.0), 3.0, "a channel no flood reaches keeps its load");
+    }
+    assert_ne!(at, head, "the water ran nowhere");
+}
+
+/// The mud a flood leaves on the land keeps its own fading time (`Config::edit_silt_days`): the first month's pass does
+/// not wipe it, it fades month by month and is gone at last; the books are kept as it drains.
+#[test]
+fn a_floods_mud_fades_over_months() {
+    let mut w = planted();
+    let at = floor_of(&w, inland(&w));
+    let books = Books::now(&w);
+    assert_eq!(w.edit(&[Edit { place: centre_of(&w, at), act: Act::Rain { radius_m: 1500.0, depth_m: 0.5 } }]), [true]);
+    books.assert_kept(&w, 1e-9);
+    let mud = |w: &World| w.aftermath.flood.iter().map(|f| f64::from(f.1[3])).fold(0.0, f64::max);
+    assert_eq!(mud(&w), 1.0, "a flood leaves its mud");
+    let kept = (-30.0 * pcore::units::DAY / (w.cfg.edit_silt_days * pcore::units::DAY)).exp();
+    let mut was = 1.0;
+    for month in 1..=2 {
+        pcore::step(&mut w);
+        let now = mud(&w);
+        assert!(now > 0.0 && now < was, "after month {month} the mud is {now}, it was {was}");
+        was = now;
+    }
+    assert!((was - kept * kept).abs() < 0.05, "two months leave {was} of the mud, not about {}", kept * kept);
+    for _ in 0..3 {
+        pcore::step(&mut w);
+    }
+    assert_eq!(mud(&w), 0.0, "the mud never ends");
 }

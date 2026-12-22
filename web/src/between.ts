@@ -57,6 +57,9 @@ export interface Moment { share: number; flowShare: number; worldS: number; real
 export class Between {
   /** How many frames arrived (`arrive`, `cut`): a timed layer turns its from and to states when it changes. */
   frames = 0;
+  /** Whether the latest frame is a month's that comes in over the last: the water on the ground drains from the frame before
+   * to it (land-flows.ts `turn`); an edit's frame, a laid course's and one shown at once are not. */
+  stepped = false;
   /** How many times the plates' version of the world is due again: the season shown turned, or a frame that is no month's (an edit's, a new or opened world's, a tape's, a flood's course laid in) arrived. */
   epoch = 0;
   /** The season of the latest frame, the season shown (`shownSeason`), and the season of the year the map holds at the fast gear (null: it shows the seasons). */
@@ -127,6 +130,7 @@ export class Between {
     const ms = performance.now(), lately = ms - this.arrived;
     this.arrived = ms;
     this.frames++;
+    this.stepped = blend;
     this.latest = season;
     this.showSeason(again);
     this.waiting = null;
@@ -177,9 +181,11 @@ export class Between {
   }
 
   /** A frame of the world at world time `worldS` (s) that comes in over the last in `ms`, whatever the speed: the frame
-   * a flood's course was laid in, whose dead plants come in as a month's do, not at once. */
+   * a flood's course was laid in, whose dead plants come in as a month's do, not at once (its water is shown at once: it is
+   * the course's last frame). */
   fadeIn(worldS: number, ms: number, season: number): void {
     this.arrive(worldS, 0, true, season);
+    this.stepped = false;
     this.epoch++;
     this.pace = 1 / ms;
   }

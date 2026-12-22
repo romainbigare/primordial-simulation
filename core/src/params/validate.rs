@@ -135,12 +135,14 @@ impl Config {
                 && self.edit_drown_m > 0.0
                 && (0.0..=1.0).contains(&self.edit_stand)
                 && self.edit_sheet_days > 0.0
+                && self.edit_silt_days > 0.0
+                && self.edit_settle_m > 0.0
                 && self.edit_roughness > 0.0
                 && self.edit_drown_days > 0.0
                 && self.edit_storm_days > 0.0
                 && self.edit_mark_rain_m > 0.0,
             || {
-                format!("edit_runup ({}), edit_breaking ({}) and edit_blast_radii ({}) edit_impact_heat_j_m2 ({}) and edit_splash_height ({}) must be above 0, edit_afloat_m ({}) and edit_rain_place_radii ({}) not below 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_roughness ({}), edit_drown_days ({}), edit_storm_days ({}) and edit_mark_rain_m ({}) above 0", self.edit_runup, self.edit_breaking, self.edit_blast_radii, self.edit_impact_heat_j_m2, self.edit_splash_height, self.edit_afloat_m, self.edit_rain_place_radii, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_roughness, self.edit_drown_days, self.edit_storm_days, self.edit_mark_rain_m)
+                format!("edit_runup ({}), edit_breaking ({}) and edit_blast_radii ({}) edit_impact_heat_j_m2 ({}) and edit_splash_height ({}) must be above 0, edit_afloat_m ({}) and edit_rain_place_radii ({}) not below 0, edit_scour ({}) and edit_deposit_m ({}) must not be below 0, edit_drown_m ({}) above 0, edit_stand ({}) in [0, 1], edit_sheet_days ({}), edit_silt_days ({}), edit_settle_m ({}), edit_roughness ({}), edit_drown_days ({}), edit_storm_days ({}) and edit_mark_rain_m ({}) above 0", self.edit_runup, self.edit_breaking, self.edit_blast_radii, self.edit_impact_heat_j_m2, self.edit_splash_height, self.edit_afloat_m, self.edit_rain_place_radii, self.edit_scour, self.edit_deposit_m, self.edit_drown_m, self.edit_stand, self.edit_sheet_days, self.edit_silt_days, self.edit_settle_m, self.edit_roughness, self.edit_drown_days, self.edit_storm_days, self.edit_mark_rain_m)
             },
         )?;
         require(self.skin_m > 0.0 && p.bed_depth > 0.0, || {

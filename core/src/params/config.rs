@@ -63,6 +63,10 @@ pub struct Config {
     pub edit_stand: f64,
     /// Days in which the share 1 − 1/e of a flood's sheet runs off the land over a pass's time (`flow::runoff`)
     pub edit_sheet_days: f64,
+    /// Days in which the share 1 − 1/e of a flood's mud on the land and silt in the open liquid fades (`flow::runoff`)
+    pub edit_silt_days: f64,
+    /// Length along a channel over which the mud of a flood's water falls to 1/e, m (`flow::flood_runs`; drawing only)
+    pub edit_settle_m: f64,
     /// Bed roughness of the bare ground a flood runs over, Manning's n, s/m^(1/3) (`edit::course`)
     pub edit_roughness: f64,
     /// Days of roots standing under a flood's liquid in which the share 1 − 1/e of the plants die (`edit::flood`)
@@ -168,6 +172,8 @@ impl Default for Config {
             edit_drown_m: 0.5,
             edit_stand: 0.6,
             edit_sheet_days: 12.0,
+            edit_silt_days: 30.0,
+            edit_settle_m: 20_000.0,
             edit_roughness: 0.025,
             edit_drown_days: 7.0,
             edit_storm_days: 1.0,

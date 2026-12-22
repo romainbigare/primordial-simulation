@@ -113,10 +113,17 @@ const LOADED_WATER = vec3f(0.13, 0.105, 0.07); const LOAD_HALF = 50.0;
 // map's water it carries the flood's load (`land.reach.w`, g/m³).
 const FLOOD_RGB = vec3f(0.15, 0.13, 0.085);
 // The silt's attenuation, 1/m, red green blue (the finest grains take the blue most: a bed shows through about a third
-// of a metre), and the water's own colour (linear) over a pale shallow bed and in deep water, which it reaches between
-// `FLOOD_DEEP_M` of depth.
+// of a metre).
 const FLOOD_K = vec3f(1.5, 1.8, 2.5);
-const FLOOD_BODY = vec3f(0.29, 0.2, 0.11); const FLOOD_BODY_DEEP = vec3f(0.11, 0.07, 0.04); const FLOOD_DEEP_M = vec2f(0.5, 6.0);
+// The one look of water's body: what comes back from water carrying `load` g/m³ is its clear colour `clear` moved to the
+// mud's, by the share 1 - exp(-load / `MUD_LOAD`), which has no cap (a river of a few hundred g/m³ is hardly changed, a
+// flood's thick mud is brown; from memory, the reflectance of turbid water saturates with its load: Nechad and others
+// 2010). The mud's colour (linear) over a pale shallow bed and in deep water, `murk` 0..1 between them; the depths, m,
+// between which a sheet goes from the one to the other.
+const MUD_SHALLOW = vec3f(0.29, 0.2, 0.11); const MUD_DEEP = vec3f(0.11, 0.07, 0.04); const FLOOD_DEEP_M = vec2f(0.5, 6.0);
+const MUD_LOAD = 3000.0;
+fn mud_share(load: f32) -> f32 { return 1.0 - exp(-load / MUD_LOAD); }
+fn water_body(clear: vec3f, murk: f32, load: f32) -> vec3f { return mix(clear, mix(MUD_SHALLOW, MUD_DEEP, murk), mud_share(load)); }
 fn loaded_k(k: vec3f, load: f32) -> vec3f { return k + LOAD_ATTENUATION * load; }
 // The light `deep` that comes back from water too deep to show its bed, carrying `load` g/m³.
 fn suspended_share(load: f32) -> f32 { return load / (load + LOAD_HALF); }

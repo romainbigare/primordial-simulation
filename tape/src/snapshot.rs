@@ -11,7 +11,7 @@ use std::path::Path;
 const SNAPSHOT_TAG: [u8; 4] = *b"EWSN";
 /// Raise this when the serialized layout changes or the seed reconstructs different
 /// ground under saved per-sample state. The terrain samples themselves are omitted.
-const SNAPSHOT_VERSION: u32 = 233;
+const SNAPSHOT_VERSION: u32 = 234;
 /// Buffer between bincode and the decompressor, bytes: bincode reads 8 bytes at a time, and each call into the
 /// decompressor is slow.
 const BUFFER: usize = 1 << 20;

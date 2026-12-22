@@ -1,6 +1,7 @@
 //! A frame of a course for a shell to draw (`Course::frame`), and what the liquid it would leave drains (`drains`).
 
 use super::Course;
+use crate::flow::{flood_runs, FloodWater};
 use crate::World;
 
 /// A frame of a course for a shell to draw (`Course::frame`): the box of samples the course spans (its first column
@@ -26,6 +27,8 @@ pub struct Frame {
     pub lean: Vec<[f32; 2]>,
     pub rush: Vec<f32>,
     pub channel: Vec<f32>,
+    /// The load of the water the channel gains, g/m³ (`FloodWater::load`)
+    pub load: Vec<f32>,
     pub marked: Vec<u32>,
     pub offshore: Vec<(usize, f64)>,
 }
@@ -49,7 +52,8 @@ impl Course {
             push: none.clone(),
             lean: still,
             rush: none.clone(),
-            channel: none,
+            channel: none.clone(),
+            load: none,
             marked: Vec::new(),
             offshore: self.offshore(),
         };
@@ -59,7 +63,8 @@ impl Course {
             let v = f.velocity(c);
             (out.depth[at], out.velocity[at], out.arrive[at]) = (f.d[c] as f32, [v[0] as f32, v[1] as f32], f.arrive[c]);
             (out.push[at], out.lean[at], out.rush[at], out.channel[at]) =
-                (f.push[c], f.lean[c], f.rush[c], f.through[c].max(drains[k] as f32));
+                (f.push[c], f.lean[c], f.rush[c], f.through[c].max(drains[k].m3s as f32));
+            out.load[at] = drains[k].load() as f32;
             if self.keeps(k, f.peak[c] as f64) {
                 out.marked.push(k as u32);
             }
@@ -67,14 +72,14 @@ impl Course {
         out
     }
 
-    /// What the liquid the course would leave standing on the land now drains through each terrain sample, m³/s
-    /// (`flow::sheet_runs`): of each sample the laying keeps (`keeps`), its depth over its area. Once laid, that depth is
+    /// What the liquid the course would leave standing on the land now drains through each terrain sample
+    /// (`flow::flood_runs`): of each sample the laying keeps (`keeps`), its depth over its area. Once laid, that depth is
     /// the one `Aftermath::flood` keeps, and `flow::flood_channels` drains it by the same rule.
-    fn drains(&self, w: &World) -> Vec<f64> {
+    fn drains(&self, w: &World) -> Vec<FloodWater> {
         let f = &self.field;
         let standing = (0..f.len())
             .filter(|&c| !f.open[c] && self.keeps(f.k[c] as usize, f.peak[c] as f64))
             .map(|c| (f.k[c] as usize, f.d[c] * f.area(c)));
-        crate::flow::sheet_runs(&self.samples, standing, w.cfg.edit_sheet_days * crate::units::DAY)
+        flood_runs(&self.samples, standing, w.cfg.edit_sheet_days * crate::units::DAY, w.cfg.edit_settle_m)
     }
 }

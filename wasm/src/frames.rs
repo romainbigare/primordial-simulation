@@ -126,27 +126,28 @@ pub extern "C" fn plumes() -> *const u8 {
 ///    flood), by the samples' order: the sample (u32), then how deep its liquid stands over the sample's ground (f32,
 ///    m: as its course ended, the water its course left standing in the low ground and the hollows; falling as the sheet
 ///    drains month by month; the one source of where the flood's water stands, sample by sample, and the depth of the
-///    course's last frame there), the deepest it stood there (f32, m: its mark, the ground it covered and left wet), and
-///    the dead plants it carried there and laid, its debris line (f32, kg/m²: none but along the edge of the flood).
+///    course's last frame there), the deepest it stood there (f32, m), the dead plants it carried there and laid, its
+///    debris line (f32, kg/m²: none but along the edge of the flood), and how much of its mud still lies wet there (f32,
+///    0..1: its mark, the ground it covered and left).
 /// 2. Each terrain sample whose channel a flood swells (`flow::flood_channels`): the sample (u32), then that channel's
 ///    width and depth (f32, m; `Physics::channel` of the year's discharge and what the liquid the floods left standing
 ///    drains through it, `flow::sheet_runs`: right after a flood what its course's last frame drew, `course_advance`),
 ///    wider and deeper than the channel the page draws from `discharge`; its width no more than the page's tiles hold
 ///    its line for (`swollen_bytes`, `view::held_flow`). The mud its liquid carries is `discharge`'s load (g/m³).
-/// 3. Each sample of the open liquid a flood's backwash ran into since the last month's pass (`Aftermath::silt`), by the
-///    samples' order: the sample (u32), then the liquid it brought there (f32, m³): where the silt it carried out is.
+/// 3. Each sample of the open liquid a flood's backwash ran into whose silt is still in suspension (`Aftermath::silt`),
+///    by the samples' order: the sample (u32), then the share of the silt left (f32, 0..1).
 ///
 /// All are empty where no sheet stands, no storm runs and no silt is out.
-/// Of each channel `swollen` of the terrain's samples of `w` (`flow::swollen`): its sample, then its width and depth as
-/// the page draws them, after their count.
-pub(crate) fn swollen_bytes(w: &World, swollen: &[(u32, pcore::flow::Channel)], b: &mut Vec<u8>) {
+/// Of each channel `swollen` of the terrain's samples of `w` (`flow::swollen`): its sample, then its width as the page
+/// draws it and the load its water carries, g/m³, after their count.
+pub(crate) fn swollen_bytes(w: &World, swollen: &[(u32, pcore::flow::Channel, f32)], b: &mut Vec<u8>) {
     let s = w.terrain_samples();
     let ph = &w.cfg.phys;
     b.extend((swollen.len() as u32).to_le_bytes());
-    for &(k, c) in swollen {
+    for &(k, c, load) in swollen {
         // (No wider than the channel the page's tiles hold its line for: `view::held_flow`.)
         let width = c.width.min(ph.channel(view::FLOOD * view::held_flow(s.up[k as usize], ph.channel_width_exp)).width);
-        b.extend(k.to_le_bytes().into_iter().chain((width as f32).to_le_bytes()).chain((c.depth as f32).to_le_bytes()));
+        b.extend(k.to_le_bytes().into_iter().chain((width as f32).to_le_bytes()).chain(load.to_le_bytes()));
     }
 }
 
@@ -155,17 +156,19 @@ pub extern "C" fn flood() -> *const u8 {
     let bytes = with(|l| {
         let w = &l.world;
         let reached = &w.aftermath.flood;
-        let swollen = pcore::flow::flood_channels(w);
+        // (A laid flood's mud is in the load last sent: `view::Table::load`.)
+        let load = |k: u32| l.sent.get(k as usize).map_or(0.0, |s| s[1]);
+        let swollen: Vec<_> = pcore::flow::flood_channels(w).into_iter().map(|(k, c, _)| (k, c, load(k))).collect();
         let silt = &w.aftermath.silt;
         let mut b = Vec::with_capacity(12 + 16 * reached.len() + 12 * swollen.len() + 8 * silt.len());
         b.extend((reached.len() as u32).to_le_bytes());
-        for &(k, [end, deepest, wrack]) in reached {
-            b.extend(k.to_le_bytes().into_iter().chain(end.to_le_bytes()).chain(deepest.to_le_bytes()).chain(wrack.to_le_bytes()));
+        for &(k, sample) in reached {
+            b.extend(k.to_le_bytes().into_iter().chain(sample.into_iter().flat_map(f32::to_le_bytes)));
         }
         swollen_bytes(w, &swollen, &mut b);
         b.extend((silt.len() as u32).to_le_bytes());
-        for &(k, m3) in silt {
-            b.extend(k.to_le_bytes().into_iter().chain(m3.to_le_bytes()));
+        for &(k, left) in silt {
+            b.extend(k.to_le_bytes().into_iter().chain(left.to_le_bytes()));
         }
         b
     });

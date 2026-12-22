@@ -199,7 +199,7 @@ pub(super) fn set(squares: &Squares, month: u64, cfg: Config) -> World {
 const ICE_KG: f64 = 3000.0;
 /// What a flood left on each sample of a flooded square (`Aftermath::flood`): the depth its liquid stands over the ground, the
 /// deepest it stood, m, and the dead plants it laid, kg per m².
-const FLOODED: [f32; 3] = [2.0, 2.5, 0.3];
+const FLOODED: [f32; 4] = [2.0, 2.5, 0.3, 1.0];
 
 /// The months since the burn of a scar the card holds.
 const SCAR_AGE: f32 = 3.0;

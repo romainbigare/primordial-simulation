@@ -7,7 +7,7 @@ import type { Preview } from './ground';
 import { half, unhalf } from './canopy';
 import { POND_STEPS } from './layout';
 import { floodSamples, floodSilt, floodSwollen, standingOf } from './flood-state';
-import type { Swollen } from './flood-state';
+import type { FloodSample, Swollen } from './flood-state';
 import type { CourseFrame } from './flood-course';
 import type { Laws, SamplesOf } from './land-laws';
 import { boxOf, forBox } from './land-grid';
@@ -29,10 +29,21 @@ export class LandFlows {
   /** The water the floods left standing and the silt they carried out, as the live layer draws them (flood-state.ts
    * `standingOf`; null: none). */
   standing: CourseFrame | null = null;
+  /** The water that stood in the frame before, which the drawn water drains from at the clock's share (`standing` itself
+   * where the latest frame did not come in over the last), and whether it did. */
+  before: CourseFrame | null = null;
+  private stepped = false;
   /** The channels the course under way swells and the samples it marks as flooded (`CourseFrame.swollen`, `marked`), set
    * by the flood's layer (`courseOn`). */
   private courseSwollen: Swollen[] = [];
   private courseMarked: number[] = [];
+  /** The flood's samples and swollen channels, and of each sample how much of its mud lies wet (`FloodSample.mud`). */
+  private floodList: FloodSample[] = [];
+  private floodChannels: Swollen[] = [];
+  private mud = new Map<number, number>();
+  /** The samples whose flows and flood texels the course under way changed since they were last made (`patch`). */
+  private flowsPatch = new Set<number>();
+  private floodPatch = new Set<number>();
   /** How far edits moved each sample's ground since the samples the core was told the page shows (`Land.preview`), m, and
    * the box of samples that holds what moved (null: none); the box of them to send where only what edits moved changed. */
   private moved: Float32Array;
@@ -80,8 +91,13 @@ export class LandFlows {
   /** The discharge of sample `k`, m³/s, as the world's worker sent it. */
   dischargeAt(k: number): number { return unhalf(this.discharge[2 * k]); }
 
-  /** A frame arrived: the flows and the flood turn their latest into the frame before when they are next made. */
-  turn(): void { this.turnDue = this.flowsDue = this.floodDue = true; }
+  /** A frame arrived: the flows and the flood turn their latest into the frame before when they are next made; the
+   * standing water drains from the last to the new where the frame is a month's (`stepped`). */
+  turn(stepped: boolean): void {
+    this.turnDue = this.flowsDue = this.floodDue = true;
+    this.before = this.standing;
+    this.stepped = stepped;
+  }
 
   /** Where load came into a body of liquid in the last month, `bytes` (a sample, u32, and kg/s, f32, each: wasm/src/frames.rs
    * `plumes`): spread into the flows the GPU reads when they are new (`plumesAgain`). */
@@ -97,7 +113,11 @@ export class LandFlows {
   floodIn(bytes: Uint8Array): void {
     if (bytes.length === this.flood.length && bytes.every((b, i) => b === this.flood[i])) return;
     this.flood = bytes;
-    this.standing = standingOf(floodSamples(bytes), floodSilt(bytes), this.samples.across);
+    this.floodList = floodSamples(bytes);
+    this.floodChannels = floodSwollen(bytes);
+    this.mud = new Map(this.floodList.map(f => [f.k, f.mud]));
+    this.standing = standingOf(this.floodList, floodSilt(bytes), this.samples.across);
+    if (!this.stepped) this.before = this.standing;
     this.flowsDue = this.floodDue = true;
     this.version++;
     this.reads = null;
@@ -105,14 +125,14 @@ export class LandFlows {
 
   /** What the course under way does to the map's ground now, `f` (null: no course, the map shows the laid world): the
    * channels it swells, laid into the flows, and the samples it marks as flooded, laid into the flood's texture as the
-   * laid flood's mark (`floodOf`), when they are next made. Whether they changed. */
+   * laid flood's mark (`floodOf`). Only the samples either frame names are made and sent again. Whether they changed. */
   courseOn(f: CourseFrame | null): boolean {
     const swollen = f?.swollen ?? [], marked = f?.marked ?? [];
     const swell = swollen !== this.courseSwollen && (swollen.length > 0 || this.courseSwollen.length > 0);
     const mark = marked !== this.courseMarked && (marked.length > 0 || this.courseMarked.length > 0);
+    if (swell) { for (const c of [...this.courseSwollen, ...swollen]) this.flowsPatch.add(c.k); this.version++; this.reads = null; }
+    if (mark) for (const k of [...this.courseMarked, ...marked]) this.floodPatch.add(k);
     [this.courseSwollen, this.courseMarked] = [swollen, marked];
-    if (swell) { this.flowsDue = true; this.version++; this.reads = null; }
-    if (mark) this.floodDue = true;
     return swell || mark;
   }
 
@@ -144,18 +164,22 @@ export class LandFlows {
     this.movedBox = boxOf(this.movedBox, box);
   }
 
-  /** Into the flows `out`: each swollen channel's discharge, of the floods laid and of the course under way, the one
-   * whose width the law gives it (so the page draws the channel the core says, by one rule while a course runs and once
-   * it is laid: `flow::swollen`), and its load, the flood's in the share of that discharge the flood adds. */
-  private layChannels(out: Uint16Array): void {
-    const n = this.samples.across * this.samples.down, l = this.laws;
-    for (const { k, width } of [...floodSwollen(this.flood), ...this.courseSwollen]) {
-      if (k >= n || !(width > 0)) continue;
-      const q = this.swollenFlow(width), was = unhalf(out[4 * k]);
-      if (q <= was) continue;
-      out[4 * k] = half(q);
-      out[4 * k + 1] = half(unhalf(out[4 * k + 1]) + (l.flood_load - unhalf(out[4 * k + 1])) * (q - was) / q);
+  /** The swollen channels, of the floods laid and of the course under way: of each sample the widest. */
+  private channels(): Map<number, Swollen> {
+    const n = this.samples.across * this.samples.down, out = new Map<number, Swollen>();
+    for (const c of [...this.floodChannels, ...this.courseSwollen]) {
+      if (c.k < n && c.width > 0 && c.width >= (out.get(c.k)?.width ?? 0)) out.set(c.k, c);
     }
+    return out;
+  }
+
+  /** Into the flows `out` at a swollen channel `c`: the discharge whose width the law gives it, where that is more (so the
+   * page draws the channel the core says, by one rule while a course runs and once it is laid: `flow::swollen`), and the
+   * load the core says its water carries. */
+  private layChannel(out: Uint16Array, c: Swollen): void {
+    const q = this.swollenFlow(c.width);
+    if (q > unhalf(out[4 * c.k])) out[4 * c.k] = half(q);
+    out[4 * c.k + 1] = half(c.load);
   }
 
   /** The discharge of a channel swollen to the width `width`, m³/s: the bed is the channel law at `flood` times the flow,
@@ -172,26 +196,58 @@ export class LandFlows {
   private flowReads(): { flow: Map<number, number>; stands: Map<number, number> } {
     if (this.reads) return this.reads;
     const n = this.samples.across * this.samples.down, flow = new Map<number, number>(), stands = new Map<number, number>();
-    for (const { k, width } of [...floodSwollen(this.flood), ...this.courseSwollen]) {
-      if (k < n && width > 0) flow.set(k, Math.max(flow.get(k) ?? 0, this.swollenFlow(width), unhalf(this.discharge[2 * k])));
-    }
-    for (const f of floodSamples(this.flood)) if (f.k < n && f.stands > 0) stands.set(f.k, f.stands);
+    for (const c of this.channels().values()) flow.set(c.k, Math.max(this.swollenFlow(c.width), unhalf(this.discharge[2 * c.k])));
+    for (const f of this.floodList) if (f.k < n && f.stands > 0) stands.set(f.k, f.stands);
     return (this.reads = { flow, stands });
   }
 
   /** The flood's texture, a texel a sample, of the latest frame, then under it the frame before (`turnDue`: the latest as
    * it was; else the frame before as it stood): the depth its liquid stands over the sample's ground, m, the debris it laid
-   * there, kg/m², its deepest depth in metres, and 1 where it stood (its mark, `FloodSample.deepest`, and where the course under way
-   * has flooded so far, `courseOn`; lib/rock_flows.wgsl `flood_at`). The silt it carried out is the live layer's to draw
-   * (`standing`). */
+   * there, kg/m², its deepest depth in metres, and how much of its mud lies wet there (its mark, `FloodSample.mud`, 1
+   * where the course under way has flooded so far, `courseOn`; lib/rock_flows.wgsl `flood_at`). The silt it carried out is
+   * the live layer's to draw (`standing`). */
   private floodOf(): Uint16Array {
-    const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData, flood = floodSamples(this.flood);
+    const s = this.samples, n = s.across * s.down, out = new Uint16Array(8 * n), was = this.floodData;
     if (was?.length === out.length) out.set(was.subarray(this.turnDue ? 0 : 4 * n, this.turnDue ? 4 * n : 8 * n), 4 * n);
-    for (const f of flood.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 2] = half(f.deepest); out[4 * f.k + 3] = half(f.deepest > 0 ? 1 : 0); }
+    for (const f of this.floodList.filter(f => f.k < n)) { out[4 * f.k] = half(f.stands); out[4 * f.k + 1] = half(f.wrack); out[4 * f.k + 2] = half(f.deepest); out[4 * f.k + 3] = half(f.mud); }
     for (const k of this.courseMarked.filter(k => k < n)) out[4 * k + 3] = half(1);
     if (was?.length !== out.length) out.copyWithin(4 * n, 0, 4 * n);
     this.flooded = out.some(v => v !== 0);
     return out;
+  }
+
+  /** Of the latest frame's flows and flood texels, the samples the course under way changed (`courseOn`) made anew, and
+   * the box of those that differ sent. */
+  private patch(gpu: Gpu): void {
+    const { across, down } = this.samples, n = across * down, data = this.flowsData, floods = this.floodData;
+    if (data && this.flowsPatch.size) {
+      const channels = this.channels();
+      this.sendChanged(gpu, this.flows!, data, this.flowsPatch, k => {
+        data[4 * k] = this.discharge[2 * k]; data[4 * k + 1] = this.discharge[2 * k + 1];
+        const c = channels.get(k);
+        if (c) { this.layChannel(data, c); this.nearRaise(k, unhalf(data[4 * k])); }
+      });
+    }
+    if (floods && this.floodPatch.size) {
+      const marked = new Set(this.courseMarked.filter(k => k < n));
+      this.sendChanged(gpu, this.floods!, floods, this.floodPatch, k => { floods[4 * k + 3] = half(marked.has(k) ? 1 : this.mud.get(k) ?? 0); });
+      if (marked.size) this.flooded = true;
+    }
+    this.flowsPatch.clear();
+    this.floodPatch.clear();
+  }
+
+  /** `set` each of the samples `keys` in `data`, then send the box of those whose texel changed. */
+  private sendChanged(gpu: Gpu, texture: Texture, data: Uint16Array, keys: Set<number>, set: (k: number) => void): void {
+    const { across, down } = this.samples;
+    let box: Box | null = null;
+    for (const k of keys) {
+      if (k >= across * down) continue;
+      const was = data.slice(4 * k, 4 * k + 4);
+      set(k);
+      if (was.some((v, i) => v !== data[4 * k + i])) box = boxOf(box, [k % across, Math.floor(k / across), 1, 1]);
+    }
+    if (box) { gpu.writeBox(texture, data, box); this.written++; }
   }
 
   /** The flows the GPU reads (`flowsData`), made whole: the samples' discharge and load, how far edits moved each
@@ -203,7 +259,7 @@ export class LandFlows {
     for (let k = 0; k < n; k++) { out[4 * k] = this.discharge[2 * k]; out[4 * k + 1] = this.discharge[2 * k + 1]; out[4 * k + 2] = half(this.moved[k]); out[4 * k + 3] = 0; }
     this.plumed = [];
     layPlumes(out, this.plumes, this.discharge, s, this.sampleM, this.plumed);
-    this.layChannels(out);
+    for (const c of this.channels().values()) this.layChannel(out, c);
     if (!was) out.copyWithin(4 * n, 0, 4 * n);
     this.nearOf(out);
     return out;
@@ -224,6 +280,16 @@ export class LandFlows {
       let m = 0;
       for (let y = Math.max(r - reach, 0); y <= Math.min(r + reach, down - 1); y++) m = Math.max(m, along[y * across + c]);
       this.near[r * across + c] = m;
+    }
+  }
+
+  /** A channel at sample `k` carries `q` m³/s now: the most about it and in all raised to it (never lowered till the
+   * flows are made whole again: each is a bound). */
+  private nearRaise(k: number, q: number): void {
+    const { across, down } = this.samples, reach = POND_STEPS + 1, c = k % across, r = Math.floor(k / across);
+    this.dischargeMost = Math.max(this.dischargeMost, q);
+    for (let y = Math.max(r - reach, 0); y <= Math.min(r + reach, down - 1); y++) {
+      for (let x = Math.max(c - reach, 0); x <= Math.min(c + reach, across - 1); x++) this.near[y * across + x] = Math.max(this.near[y * across + x], q);
     }
   }
 
@@ -252,6 +318,7 @@ export class LandFlows {
       this.flowsData = timed(BOOK.month.flowsBuild, () => this.flowsOf());
       this.upload(gpu, this.flows, was, this.flowsData);
       this.flowsDue = this.plumesDue = false; this.movedBox = null;
+      this.flowsPatch.clear();
     }
     if (this.plumesDue) {
       const rows = this.plumesAgain(this.flowsData);
@@ -265,7 +332,9 @@ export class LandFlows {
       this.floodData = timed(BOOK.month.floodBuild, () => this.floodOf());
       this.upload(gpu, this.floods, was, this.floodData);
       this.floodDue = false;
+      this.floodPatch.clear();
     }
+    this.patch(gpu);
     this.turnDue = false;
     return { flows: this.flows, floods: this.floods };
   }
