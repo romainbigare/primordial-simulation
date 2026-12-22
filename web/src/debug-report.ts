@@ -41,7 +41,7 @@ Kinds:
   water submission through flush (null without water), and observed fence age in milliseconds. The first gap can be null.
   peak_compose_ms and peak_fence_ms cover all completions in the interval. Fence age includes time before the next poll.
 - perf: once a second. main_peak_ms gives the longest timed main-thread call for each named operation in the previous cost interval. The map time includes planning and composition. plates.presented_dpr gives the GPU canvas pixels per CSS pixel. Terrain detail is measured at full planning resolution.
-  frame_gap_ms: visible requestAnimationFrame gap percentiles and counts over 33, 50 and 100 ms, assigned to the sample in which the gap ends; gpu_ms: timer-query durations by context and work; fence_observed_ms: observed fence latency by context and work; effects: overlay submissions, skips, cloud area and draws, wet and dry hits and mean age; upload_bytes_per_s: bytes by work type; input_camera_ms and input_camera_peak_ms: mean and peak delay from the oldest pending camera input handler to the next map submission, excluding fence completion; main_peak_ms includes page-thread peaks for support job submission, month step, changed canvas resize, 2D overlay and GPU submit; ground_delivery: request, worker, upload, first contributing plate composition and unused eviction counters per second. fps; slow_frames (gaps over 100 ms); worst_frame_ms; timer_late_ms (how late the
+  frame_gap_ms: visible requestAnimationFrame gap percentiles and counts over 33, 50 and 100 ms, assigned to the sample in which the gap ends; gpu_ms: timer-query durations by context and work; fence_observed_ms: observed fence latency by context and work; effects: overlay submissions, skips, cloud area and draws, wet and dry hits and mean age; upload_bytes_per_s: bytes by work type; input_camera_ms and input_camera_peak_ms: mean and peak delay from the oldest pending camera input handler to the next map submission, excluding fence completion; main_peak_ms includes page-thread peaks for the batch's submission, month step, changed canvas resize, 2D overlay and GPU submit; ground_delivery: request, worker, upload, first contributing plate composition and unused eviction counters per second. fps; slow_frames (gaps over 100 ms); worst_frame_ms; timer_late_ms (how late the
   page's timer ran: the page's thread was busy); long_tasks_ms; page_world_frames_ms,
   page_tiles_ms, page_detail_ms (sending the ground's detail to the GPU), page_programs_ms (making the GPU's
   programs) (ms a second of the page's thread); detail_sent (the detail's layers sent and all of the set being
@@ -58,13 +58,18 @@ Kinds:
   longest gap between two composed frames), compose_ms ([mean, most] ms of the page's thread in a composed frame),
   draw_calls (plate and tree draws per composition), live_draws_per_s (live layer draws); uncovered_px (the most screen pixels with no plate under them; must be
   0) and soft_share (the share of the screen shown from a plate 0, 1, 2 and 3 or more levels softer than asked) and
-  displayed_soft_share (sampled displayed plate contributions in the same bins; soft_share counts resident plates), and settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name); jobs (sent a second by kind: plate, ground, detail, readback,
-  animals), job_frames_to_land (how many landed on the next frame, the second, the third, later: the GPU time a
-  card gives), slice_px (plate pixels the next job is sized to), plate_mpx_s (megapixels of plates drawn a second),
-  job_send (jobs and page-thread ms per second and mean ms per job by kind), plate_parts (calls and page-thread ms per second,
+  displayed_soft_share (sampled displayed plate contributions in the same bins; soft_share counts resident plates), and settled (every plate in view whole, nothing in flight) and unsettled (what it still waits for, by name). The
+  page sends one batch at a time (the uploads that wait, plates, and the screen where one is due, behind one fence):
+  jobs (batches a second that held work of each kind: plate, ground, detail, readback, animals), job_frames_to_land
+  (how many batches with work landed on the next frame, the second, the third, later), batches (per_s: batches sent;
+  with_plates_per_s; plate_px_each: the plate pixels of a batch with plates; room_px: the most plate pixels the next
+  may hold; plate_landing_ms: ms from a plate batch's frame to the frame that saw it landed; plate_late_per_s: how many
+  took longer than allowed, about 25 ms while the camera moves fast and 42 ms at rest: each such shrinks the room),
+  plate_mpx_s (megapixels of plates drawn a second),
+  job_send (batches and page-thread ms per second and mean ms per batch by kind), plate_parts (calls and page-thread ms per second,
   mean and peak ms per call by part), work_units_per_s (plate pixels including mark work, decided cells, ground, detail and
   animal bytes, and month squares). These use the last complete cost interval, which can differ from the perf sample interval;
-  ms_per_mp (ms a megapixel of plates, as the budget thinks it); queue (plates wanted, by reason: rank, asset),
+  ms_per_mp (ms a megapixel of plates at the measured rate of landed batches); queue (plates wanted, by reason: rank, asset),
   waiting_for_ground (plates that wait for the ground's tiles); version_blockers (pending plates, ready plates and oldest missing tile); store (held, evicted a second, lit: plates of
   moving water lit); memory_mb (by array); versions (of the world being drawn), fades (running), commit_ms (from a
   world frame to its commit); fences_per_frame (fences looked at in an animation frame).
@@ -171,7 +176,7 @@ function platesLines(ev: Record<string, unknown>[]): string[] {
       `- composed frames a second: median ${mid(nums(p => p.composed))}, least ${nums(p => p.composed)[0] ?? null}; longest gap between two ${most(nums(p => p.composed_gap_ms))} ms`,
       `- compose ms of the page's thread: median of the means ${mid(nums(p => pair(p, 0)))}, most ${most(nums(p => pair(p, 1)))}; draw calls a composed frame, median ${mid(nums(p => p.draw_calls))}`,
       `- uncovered px, most: ${most(nums(p => p.uncovered_px))} (must be 0); share of the screen 2 or more levels soft, most ${most(nums(over2))}`,
-      `- jobs landing on the next frame: ${jobs ? Math.round((100 * landed(0)) / jobs) : '-'} % of ${jobs}; plate megapixels a second, median ${mid(nums(p => p.plate_mpx_s))}; fences a frame, most ${most(nums(p => p.fences_per_frame))}`);
+      `- batches landing on the next frame: ${jobs ? Math.round((100 * landed(0)) / jobs) : '-'} % of ${jobs}; plate megapixels a second, median ${mid(nums(p => p.plate_mpx_s))}; fences a frame, most ${most(nums(p => p.fences_per_frame))}`);
   }
   const gestures = ev.filter(e => e.k === 'gesture');
   out.push('', `Gestures (${gestures.length}):`);

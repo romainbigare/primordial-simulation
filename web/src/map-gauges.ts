@@ -1,6 +1,5 @@
 // What the debug log reads of the map's plates at one moment (debug-plates.ts `PlateGauges`).
 import type { PlateGauges } from './debug-plates';
-import { pace } from './map-camera';
 import { screenCover, shownSlots } from './map-compose';
 import { screenOf } from './map-plan';
 import type { MapState } from './map-state';
@@ -11,7 +10,7 @@ import { drawCells, levelAt } from './plate-focus';
 
 const MB = 2 ** 20;
 
-/** The plates now: what the screen is covered by, what is wanted and held, what the budget thinks a megapixel costs and the memory the arrays take. Null before the plates exist. */
+/** The plates now: what the screen is covered by, what is wanted and held, the batch's room, the card's measured rate and the memory the arrays take. Null before the plates exist. */
 export function gaugesOf(st: MapState, unsettled: string[]): PlateGauges | null {
   const g = st.grid;
   if (!g || !st.gpu) return null;
@@ -24,7 +23,7 @@ export function gaugesOf(st: MapState, unsettled: string[]): PlateGauges | null 
   const blocked = { plates: blockers.length, ready: blockers.filter(w => w.ready).length, oldest: st.land?.tiles.blocker(missing, performance.now()) ?? null };
   return {
     presentedDpr: (st.gpuCv?.width ?? 0) / Math.max(1, st.cv.clientWidth),
-    blocked, uncoveredPx, softPx, displayedSoftPx, settled: unsettled.length === 0, unsettled, slicePx: st.budget.units('plate', pace(st)), queue, waitingForGround, held, lit: st.beat.visible.size, cut: levelsAt(g, st.cam.s * st.drawnDpr()).cut, stolen: st.arrays?.stolen() ?? { trees: 0, water: 0, inUse: { trees: 0, water: 0 } },
+    blocked, uncoveredPx, softPx, displayedSoftPx, settled: unsettled.length === 0, unsettled, roomPx: Math.round(st.budget.room), queue, waitingForGround, held, lit: st.beat.visible.size, cut: levelsAt(g, st.cam.s * st.drawnDpr()).cut, stolen: st.arrays?.stolen() ?? { trees: 0, water: 0, inUse: { trees: 0, water: 0 } },
     msPerMp: st.budget.msPerMp(), versions: st.versions.alive().length, fades: st.versions.fading() ? 1 : 0, memoryMb: st.gpu.memory().map(([label, bytes]) => [label, bytes / MB]),
   };
 }

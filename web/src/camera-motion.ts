@@ -8,7 +8,7 @@ export const MOTION_WINDOW_MS = 100;
 export const LOOKAHEAD_MS = 400;
 /** A zoom out faster than this, octaves a second, passes through its levels: it asks for the parents of the level it is at and the level it settles at (`fastZoom`). */
 export const FAST_ZOOM_OCTAVES_S = 1;
-/** A zoom of this many octaves a second, and a pan of this many screens a second, each takes a job's target (`pace`) most of the way, 63%, from the target at rest to the target while the view moves. */
+/** A zoom of this many octaves a second, and a pan of this many screens a second, each takes the pace's targets (`pace`) most of the way, 63%, from the target at rest to the target while the view moves. */
 export const PACE_ZOOM_OCTAVES_S = 0.1;
 export const PACE_PAN_SCREENS_S = 0.1;
 /** The farthest the camera is predicted to move, in screens: a jump (a fit, a flight's first frame) is one sample of a huge speed, not a gesture. */
@@ -55,7 +55,7 @@ export class CameraMotion {
     return { s, ox: w / 2 - cx * s, oy: h / 2 - cy * s };
   }
 
-  /** How far the camera's speed takes a job's target from the target at rest (0) to the target while the view moves (1), at time `now`, ms, for a screen `w` by `h` css px: one minus e to the speed in units of `PACE_ZOOM_OCTAVES_S` and
+  /** How far the camera's speed takes the pace's targets from those at rest (0) to those while the view moves (1), at time `now`, ms, for a screen `w` by `h` css px: one minus e to the speed in units of `PACE_ZOOM_OCTAVES_S` and
    * `PACE_PAN_SCREENS_S` (the zoom's and the pan's added), from the same samples as `ahead`. A camera not sampled for `MOTION_WINDOW_MS` is at rest. */
   pace(now: number, w: number, h: number): number {
     const c = this.change(), last = this.samples[this.samples.length - 1];

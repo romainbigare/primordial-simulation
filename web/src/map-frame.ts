@@ -1,22 +1,23 @@
-// Poll the two GPU slots, advance the world and plan, then submit at most one supporting job and one screen.
-// A queued screen keeps its textures until its fence lands; when it is free, new work reads the latest view.
+// Look at the batch in flight, advance the world and plan, then, once it has landed, send the next: the work that waits
+// (map-jobs.ts) and the screen where one is due, behind one fence. A queued screen keeps its textures until its fence lands;
+// the next batch reads the latest view.
 import { cameraSubmitted } from './map-pointer';
 import { HeldGpu, SLOW_FENCE_MS, type Fence } from './gpu';
 import { BOOK, measured, spend, timed } from './cost';
-import { immediatePlate, type Screen } from './plate-choice';
+import { type Screen } from './plate-choice';
 import { placeKey } from './plate-store';
 import type { Grid } from './plate-grid';
 import { mirrorOf, mirrorHeld, versionWantsFrame } from './map-season';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
-import { refresh, waterLive, betweenSoon, releaseGenerations, seasonDue } from './map-clock';
+import { refresh, betweenSoon, releaseGenerations, seasonDue } from './map-clock';
 import { clearScreen, composeScreen, focusStep } from './map-compose';
-import { landJob, monthStep, sendJob } from './map-jobs';
+import { landBatch, monthStep, sendWork } from './map-jobs';
 import { freshSlot, planFor, screenOf } from './map-plan';
 import { behind, behindSquares } from './map-version';
 import { tileSquares } from './tree-tiles';
 import { planOld } from './plate-queue';
-import { moving, viewOf } from './map-camera';
+import { moving, pace, viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
 /** The first version must cover the view within one level of the requested detail. Later versions also need every plate in the visible mirror. */
@@ -48,7 +49,7 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
 function presentation(st: MapState, sc: Screen, moved: boolean): Screen {
   const cv = st.gpuCv;
   if (!cv) return sc;
-  if (!st.job && !st.gesture.size && !st.versions.pending && !st.sharp.moving() && !st.live.need.moves && !moved && !st.dirty) st.density.reset();
+  if (!st.gesture.size && !st.versions.pending && !st.sharp.moving() && !st.live.need.moves && !moved && !st.dirty) st.density.reset();
   // Earth detail is evaluated at the display grid even during a pinch.
   const direct = st.land && st.versions.shown?.look.startsWith('earth,');
   const dpr = direct ? st.earthDpr() : st.density.dpr(sc.dpr), width = Math.round(sc.w * dpr), height = Math.round(sc.h * dpr);
@@ -62,29 +63,14 @@ function presentation(st: MapState, sc: Screen, moved: boolean): Screen {
   return dpr === sc.dpr ? sc : { ...sc, dpr };
 }
 
-/** The plates part of a frame: land the job, begin and show versions, plan, compose, send the next job. */
+/** The plates part of a frame: land the batch, begin and show versions, plan, send the next batch. */
 function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const { versions, store } = st, now = performance.now();
   timed(BOOK.frame.look, () => gpu.tick());
   spend(BOOK.frame.behind, gpu.behind());
-  if (st.budget.frame(now, !!(st.screenFence || st.job))) spend('frame deadline misses', 1);
   timed(BOOK.frame.monthStep, () => monthStep(st));
   if (gpu.lost()) return;
-  if (st.screenFence?.landed()) {
-    const elapsed = st.screenFence.ms();
-    if (st.beat.composeMs !== null) {
-      st.landedComposition = st.composed;
-      st.beat.screens.landed(now, st.beat.composeMs, st.beat.submitMs, elapsed);
-    }
-    // Count a submitted screen once, regardless of how many polls waited for it.
-    st.beat.pace.pressure(now, st.beat.visible.size > 0 && waterLive(st), st.beat.submitMs, elapsed,
-      st.cellM / (st.submittedView?.s ?? st.cam.s), st.beat.composeMs);
-    if (st.submittedView && !(st.land && versions.shown?.look.startsWith('earth,'))) st.density.landed(elapsed);
-    spend('fence map screen ms', elapsed);
-    spend('fence map screen n', 1);
-    st.screenFence = null;
-  }
-  landJob(st);
+  landBatch(st, now);
   refresh(st);
   const sc = screenOf(st, g);
   const hadShown = !!versions.shown;
@@ -116,70 +102,70 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   }
   const seasonChanged = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
   if (versions.fading() || seasonChanged) st.dirty = true;
-  if (st.screenFence) return;
-  if (gpu.batch(() => submitFrame(st, gpu, g, sc))) {
-    st.beat.submitted(st.screenFence);
+  if (st.sent) return;
+  if (gpu.batch(() => submitFrame(st, gpu, g, sc, now))) {
+    st.beat.submitted(st.sent!.fence);
     cameraSubmitted();
   }
 }
 
-/** A support job and its following screen share a batch and keep independent timing. Report input delivery only after the frame's commands have flushed. */
-function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
-  const { versions } = st;
+/** Make the batch of the frame of `now`: the work that waits, then the screen where one is due, and one fence behind it. Whether a picture of the map was submitted; report input delivery only after the frame's commands have flushed. */
+function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: number): boolean {
+  const { versions } = st, began = performance.now(), speed = pace(st);
   const last = st.submittedView, { ox, oy, s } = st.cam;
   // Includes the temporary camera offset of a shaking ground, and its return to rest.
   const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
-  // Plan the final canvas first, so a resize shares the same budget as a camera change.
+  // Plan the final canvas first, so a resize and the screen drawn at it share the batch.
   const output = versions.shown ? presentation(st, sc, moved) : sc;
-  const screenPending = st.dirty || !!(versions.shown && moved);
-  if (!st.job) st.job = timed(BOOK.frame.support, () => sendJob(st, gpu, screenPending));
-  if (!st.dirty && !(versions.shown && moved)) return false;
-  st.dirty = false;
-  gpu.begin();
-  st.screenFence = gpu.sample('map screen', () => {
-    if (versions.shown) {
+  const work = timed(BOOK.frame.support, () => sendWork(st, gpu));
+  const screen = st.dirty || !!(versions.shown && moved);
+  if (screen) {
+    st.dirty = false;
+    gpu.begin();
+    gpu.sample('map screen', () => {
+      if (!versions.shown) { st.beat.clear(); clearScreen(gpu); return; }
       const start = performance.now();
       composeScreen(st, gpu, g, output, sc);
       st.beat.composeMs = performance.now() - start;
       measured(BOOK.compose, st.beat.composeMs);
-    } else { st.beat.clear(); clearScreen(gpu); }
-    return timed('map screen submit ms', () => gpu.submit());
-  }, (_, ms) => {
-    if (st.beat.visible.size) st.beat.pace.time(ms, performance.now());
-  });
-  if (versions.shown) {
-    if (moved) {
-      st.submittedView = { ox, oy, s };
-      st.overlayDirty = true;
-    }
-    return true;
+    }, (_, ms) => {
+      if (st.beat.visible.size) st.beat.pace.time(ms, performance.now());
+    });
   }
-  return false;
+  if (!screen && !work.kinds.length) return false;
+  const fence = timed('map batch submit ms', () => gpu.submit());
+  spend(BOOK.batch.sent, 1);
+  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed), thread: performance.now() - began, screen };
+  if (!screen || !versions.shown) return false;
+  if (moved) {
+    st.submittedView = { ox, oy, s };
+    st.overlayDirty = true;
+  }
+  return true;
 }
 
 /** One wake-up for a stalled submission even if new input draws several frames while it waits. */
 const waking = new WeakSet<Fence>();
 function stalledOn(st: MapState): boolean {
-  const fence = st.screenFence ?? st.job?.fence;
+  const fence = st.sent?.fence;
   if (!fence || fence.ms() < SLOW_FENCE_MS || st.month.running() || st.gesture.size) return false;
   if (!waking.has(fence)) {
     waking.add(fence);
     void fence.done().then(() => {
-      if (st.screenFence === fence || st.job?.fence === fence) st.scheduleFrame();
+      if (st.sent?.fence === fence) st.scheduleFrame();
     });
   }
   return true;
 }
 
-/** Whether a frame is wanted after this one: a job is in flight (its fence is looked at next frame), the screen is not composed
+/** Whether a frame is wanted after this one: a batch is in flight (its fence is looked at next frame), the screen is not composed
  * yet, something waits to be sent, or a version is not yet shown or a fade runs. */
 function wantsFrame(st: MapState): boolean {
   if (st.gpu?.lost()) return st.month.running();
   if (stalledOn(st)) return false;
   const tiles = st.land?.tiles, plan = st.plan;
-  const blocked = st.budget.speculationWait(performance.now()) !== Infinity;
-  const toDraw = plan?.queue.some(w => !w.held && w.ready && (!blocked || immediatePlate(st.grid!, plan.sc, w.at, plan.mirror.has(placeKey(w.at))))) ?? false;
-  return st.screenFence !== null || st.job !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || (st.drawing !== null && !blocked) || toDraw || st.month.running() || versionWantsFrame({ pending: st.versions.pending !== null, fading: st.versions.fading(), due: seasonDue(st) }) || st.sharp.moving() || detailWaiting() || st.live.toSend()
+  const toDraw = plan?.queue.some(w => !w.held && w.ready) ?? false;
+  return st.sent !== null || st.dirty || st.planDue || (plan !== null && planOld(plan, plan.sc)) || st.drawing !== null || toDraw || st.month.running() || versionWantsFrame({ pending: st.versions.pending !== null, fading: st.versions.fading(), due: seasonDue(st) }) || st.sharp.moving() || detailWaiting() || st.live.toSend()
     || st.asked.length > 0 || st.windowAsk !== null || (tiles?.waiting() ?? false);
 }
 

@@ -170,7 +170,7 @@ export function detailSent(): [number, number, number] {
 let detailFailed: string | null = null;
 export function detailFailure(): string | null { return detailFailed; }
 
-/** Send the detail to `gpu`: it is loaded once, its layers go in jobs of the map's frame (`detailUpload`), which `wake` asks for as they come;
+/** Send the detail to `gpu`: it is loaded once, its layers go in the map's batches (`detailUpload`), which `wake` asks for as they come;
  * `sent` hears once the set is whole. */
 export function sendDetail(gpu: Gpu, sent: () => void, wake: () => void): void {
   sending = { gpu, sent, wake };
@@ -191,7 +191,7 @@ export function detailLost(): void {
 /** Whether layers that came wait to be sent to the GPU (`detailUpload`). */
 export function detailWaiting(): boolean { return (DETAIL.loading?.made.length ?? 0) > 0; }
 
-/** Send the layers that came to the GPU, in one job of the map's frame, up to `limit` bytes (a level of a layer at least, the unit of a write: the budget sizes the job, as a ground tile's); once all are, draw from
+/** Send the layers that came to the GPU, as a piece of a batch, up to `limit` bytes (a level of a layer at least, the unit of a write: as a ground tile is); once all are, draw from
  * them. The bytes sent (0: none). */
 export function detailUpload(limit: number): number {
   const s = sending, l = DETAIL.loading;

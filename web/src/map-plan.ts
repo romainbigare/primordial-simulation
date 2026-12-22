@@ -86,10 +86,8 @@ function staleOf(st: MapState): PlateAt[] {
 /** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order. The plates the screen lacks are drawn in place, of the version
  * shown (the cover first); the version pending is drawn aside, a mirror of the screen (map-season.ts), whether the view moves or rests (plate-queue.ts `queueFor`). */
 export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
-  // Keep the windows resident at rest, without queuing speculative draws or scheduling
-  // another wake for them. A motion sample reopens the prediction budget.
+  // Keep the windows resident at rest, without queuing draws ahead of the view.
   const moving = sc.cam.s !== sc.then.s || sc.cam.ox !== sc.then.ox || sc.cam.oy !== sc.then.oy;
-  st.budget.speculationWake();
   const { versions, store } = st, tiles = st.land?.tiles, { shown, pending } = versions;
   const room = store.size - basePlates(g).length;
   const queue: Plan['queue'] = [], into = shown ?? pending, held = new Set<number>();
@@ -136,9 +134,8 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
   }
   // A pending version already has a strict mirror and spare-slot order.
   if (tiles && shown && !pending && queue.length > 1) {
-    const upload = st.budget.estimateMs('ground', tiles.planeBytes());
     orderSources(g, sc, queue, st.gesture.focal, p => store.best(p) !== null, dependencies,
-      st.budget.screenMs(PLATE_SIDE ** 2), t => tiles.has(t) ? 0 : upload + (tiles.made(t) ? 0 : tiles.tileCost(t)));
+      st.budget.screenMs(PLATE_SIDE ** 2), t => tiles.made(t) ? 0 : tiles.tileCost(t));
   }
   if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   const visibleGround = new Set<number>();
@@ -146,7 +143,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
     const ground = dependencies.get(placeKey(w.at)) ?? [];
     if (immediatePlate(g, sc, w.at, held.has(placeKey(w.at)))) for (const t of ground) visibleGround.add(placeKey(t));
     return ground;
-  }, t => tiles.tileCost(t), p => held.has(placeKey(p)), extra => tiles.delivery.predict(extra), t => tiles.has(t) || st.budget.speculate(`ground:${placeKey(t)}`, tiles.tileCost(t), performance.now())));
+  }, t => tiles.tileCost(t), p => held.has(placeKey(p))));
   return { sc, queue, arrivals: tiles?.arrivals ?? 0, version: versions.current?.id ?? 0, mirror: held, visibleGround, dependencies };
 }
 

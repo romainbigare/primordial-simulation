@@ -1,4 +1,4 @@
-// What the tiles send to the GPU: the three planes of each tile that came (an atlas of layers, whole tiles per job), the
+// What the tiles send to the GPU: the three planes of each tile that came (an atlas of layers, whole tiles), the
 // pages that name the layers (one per deferred reader or immediate page size) and each layer's tile (its depth, column and row),
 // written as they change. The page keeps no copy of a tile.
 import { Gpu, Texture } from './gpu';
@@ -102,13 +102,12 @@ export class TileUpload {
   }
 
   /** Send one tile whole, including its metadata. A tile that has waited takes its turn before later arrivals. */
-  sendTile(gpu: Gpu, preferred?: number, sent?: (depth: number, x: number, y: number) => void, remaining = Infinity): number {
+  sendTile(gpu: Gpu, preferred?: number, sent?: (depth: number, x: number, y: number) => void): number {
     const oldest = this.come.keys().next().value;
     if (oldest === undefined) return 0;
     const first = this.come.get(oldest)!;
     const layer = preferred !== undefined && this.sent - first.queued < TILE_WAIT && this.come.has(preferred) ? preferred : oldest;
     const tile = this.come.get(layer)!;
-    if (tile.data.byteLength > remaining) return 0;
     this.make(gpu);
     this.noteFirst(layer);
     const side = this.meta.size + 2 * this.meta.gutter, planes = [[this.atlas!, 0, PLANE_A], [this.areas!, PLANE_A, PLANE_B], [this.others!, PLANE_A + PLANE_B, PLANE_C]] as const;

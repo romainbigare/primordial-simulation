@@ -32,7 +32,7 @@ export class Lookup {
   /** Whether the texture on `gpu` is to be made, or its cells sent anew (a cell changed since they were last sent). */
   due(gpu: Gpu): boolean { return !this.tex.has(gpu) || this.unsent; }
 
-  /** Make the texture on `gpu` where there is none (its cells go in the next job, so it is read while empty). The bytes of the texture made (0: there was one). */
+  /** Make the texture on `gpu` where there is none (its cells go in a later piece, so it is read while empty). The bytes of the texture made (0: there was one). */
   make(gpu: Gpu): number {
     if (this.tex.has(gpu)) return 0;
     this.tex.set(gpu, gpu.texture('animals lookup', ANIMAL_LOOKUP_ACROSS, this.rows, 'rgba32float'));

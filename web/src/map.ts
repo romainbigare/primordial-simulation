@@ -245,7 +245,7 @@ export class MapView {
   /** Run a frame at the next animation frame (what lies over the map is drawn at each). */
   redraw(): void { this.st.redraw(); }
 
-  /** Run one frame now: the job that landed is seen, the screen composed, the next job sent (a tool that steps frames itself
+  /** Run one frame now: the batch that landed is seen, the next sent (a tool that steps frames itself
    * calls this in place of the animation frame). */
   frame(): void {
     schedule.cancel(this.st.raf);
@@ -288,7 +288,7 @@ export class MapView {
   wake(): void { this.st.invalidate(); }
 
   /** Whether the picture is whole and current: every plate in view at the depth shown is there, of the version shown and not stale,
-   * no version is pending, no fade runs, no plate or ground job is in flight or to come (the loading screen
+   * no version is pending, no fade runs, no work is in flight or to come (the loading screen
    * lifts, and the picture tool takes its picture, only then). What lives in real time, the light of moving water, the animals and
    * the flames, keeps the map composing, and is no part of it. The one definition: the gauges, the gesture tool
    * and the device report read it by `unsettled`. */
@@ -299,10 +299,10 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.job !== null],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.sent !== null && st.sent.kinds.length > 0],
       ['restoring resolution', !st.gesture.size && !st.live.need.moves && st.density.dpr(st.drawnDpr()) < st.drawnDpr()],
-      ['screen waiting', st.dirty && st.screenFence !== null], ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
-      ['read asked', st.asked.length > 0 || st.windowAsk !== null],
+      ['screen waiting', st.dirty && st.sent !== null], ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
+      ['read asked', st.asked.length > 0 || st.windowAsk !== null || st.windowBusy],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],
     ];
     return waits.filter(([, on]) => on).map(([name]) => name);
@@ -325,13 +325,13 @@ export class MapView {
       canvas_px: cv && [cv.width, cv.height], water_plates: st.beat.visible.size, plate_slots: st.arrays?.slots,
       water_hz: st.beat.pace.fpsAt(st.cellM / st.cam.s), water_feedback: st.beat.pace.source(performance.now()),
       water_live: waterLive(st), water_submit_ms: st.beat.submitMs, texture_bytes: compact ? undefined : gpu?.memory().reduce((sum, [, bytes]) => sum + bytes, 0),
-      oldest_fence_ms: gpu && Math.round(gpu.behind()), screen_fence_ms: st.screenFence && Math.round(st.screenFence.ms()),
+      oldest_fence_ms: gpu && Math.round(gpu.behind()), screen_fence_ms: st.sent?.screen ? Math.round(st.sent.fence.ms()) : null,
       composed: st.composed,
       ...(!compact && {
         gpu_bytes: r?.bytes, gpu_peak_bytes: r?.peakBytes, restore_bytes: r?.restoreBytes, drop_bytes: r?.pendingDropBytes,
         gl_live: r && [r.framebuffers.live, r.buffers.live, r.programs.live, r.shaders.live, r.syncs.live, r.queries.live],
         landed_composition: st.landedComposition, context_lost: gpu?.lost(), tile_worker_bytes: st.land?.tiles.memory(),
-        job: st.job && { kind: st.job.kind, age_ms: Math.round(st.job.fence.ms()), units: st.job.cost?.units },
+        batch: st.sent && { kinds: st.sent.kinds, age_ms: Math.round(st.sent.fence.ms()), px: st.sent.px },
       }),
     };
   }

@@ -167,7 +167,7 @@ export interface Gpu {
 
 /** A fence behind all that was sent so far (`Gpu.submit`): `landed` says once the GPU has finished it, as the fences are looked at
  * (`HeldGpu.tick`: once a frame, not by timers); `ms` is the time from its sending to the look that first saw it signalled (to now while open),
- * the one clock of a job's cost; `done` resolves once it has landed. */
+ * the one clock of a batch's time; `done` resolves once it has landed. */
 export interface Fence { landed(): boolean; ms(): number; done(): Promise<void>; readonly shared?: boolean }
 
 /** The back end (gpu-webgl2.ts), which also says, for a card that does not finish its frames, the programs it is

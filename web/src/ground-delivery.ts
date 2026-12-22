@@ -4,13 +4,9 @@ import { spend } from './cost';
 import { keyOf, type PlateAt } from './ground-types';
 import type { Slot } from './plate-store';
 
-/** Weight of the latest completed prediction in the share worth prefetching. */
-const PREDICTION_WEIGHT = 0.125;
-/** Maximum adjacent-depth tiles requested ahead of visible demand. */
-const PREDICTION_LIMIT = 4;
 /** One terrain dispatch in this many can serve an eligible waiting version blocker. */
 const URGENT_DISPATCH_INTERVAL = 6;
-interface Delivery { start: number; predicted: boolean }
+interface Delivery { start: number }
 
 /** Keep the arrival order of admitted, unfinished version blockers. */
 export class GroundDispatch {
@@ -49,15 +45,6 @@ export class GroundDispatch {
 export class GroundDelivery {
   private pending = new Map<number, Delivery>();
   private builtFrom = new WeakMap<Slot, [number, Delivery][]>();
-  private predictions = new Set<number>();
-  private reuse = 1;
-
-  /** Budget only the extra adjacent-depth requests. Keep one probe even after a run of misses. */
-  predict(extra: PlateAt[]): PlateAt[] {
-    const take = extra.slice(0, Math.max(1, Math.ceil(this.reuse * Math.min(PREDICTION_LIMIT, extra.length))));
-    this.predictions = new Set(take.map(p => keyOf(p.depth, p.x, p.y)));
-    return take;
-  }
 
   get reporting(): boolean { return this.pending.size > 0; }
   since(key: number): number | undefined { return this.pending.get(key)?.start; }
@@ -68,11 +55,10 @@ export class GroundDelivery {
       const key = keyOf(p.depth, p.x, p.y);
       wanted.add(key);
       if (!made(p) && !this.pending.has(key)) {
-        this.pending.set(key, { start: performance.now(), predicted: this.predictions.has(key) });
+        this.pending.set(key, { start: performance.now() });
         spend('ground request', 1);
       }
     }
-    // A cancelled request that never ran cost no worker time. It does not count as a miss.
     for (const key of this.pending.keys()) if (!wanted.has(key) && !keep(key)) this.pending.delete(key);
   }
 
@@ -82,21 +68,13 @@ export class GroundDelivery {
     spend('ground upload', 1);
   }
 
-  private finish(key: number, used: boolean): void {
-    if (this.pending.get(key)?.predicted) {
-      this.reuse += PREDICTION_WEIGHT * (Number(used) - this.reuse);
-      spend(used ? 'ground prediction used' : 'ground prediction missed', 1);
-    }
+  evicted(key: number): void {
+    if (this.pending.has(key)) spend('ground unused eviction', 1);
     this.pending.delete(key);
   }
 
-  evicted(key: number): void {
-    if (this.pending.has(key)) spend('ground unused eviction', 1);
-    this.finish(key, false);
-  }
-
   /** No charge on context loss. No old plate can report against a later request. */
-  clear(): void { this.pending.clear(); this.predictions.clear(); }
+  clear(): void { this.pending.clear(); }
 
   builtPlate(slot: Slot, tiles: PlateAt[]): void {
     const inputs: [number, Delivery][] = [];
@@ -115,7 +93,7 @@ export class GroundDelivery {
       if (this.pending.get(key) !== request) continue;
       spend('ground first visible', 1);
       spend('ground request visible ms', performance.now() - request.start);
-      this.finish(key, true);
+      this.pending.delete(key);
     }
   }
 }

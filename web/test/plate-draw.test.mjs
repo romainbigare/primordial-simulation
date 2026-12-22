@@ -38,7 +38,7 @@ test('replanning reuses only matching footprints and always checks residency', (
     () => { reads++; return { ground: [at] }; }, () => 1, () => true, () => ({}), () => false);
   const g = { meta: { depths: [5, 13], size: 256 }, map: { w: 32, h: 32, square_depth: 2 } };
   const shown = { id: 1, cover: 1 };
-  const st = { store: { size: 0 }, versions: { shown, current: shown }, budget: { speculationWake() {} },
+  const st = { store: { size: 0 }, versions: { shown, current: shown }, budget: { },
     land: { tiles: { want() {}, has: () => resident } } };
   const run = dpr => (st.plan = planFor(st, g, { cam: {}, then: {}, dpr })).queue[0].ready;
   assert.equal(run(2), false);
@@ -64,7 +64,7 @@ test('monthly zoom uses only spare slots and resident shown inputs while the mir
     (_g, _sc, queue) => { asked = queue.map(w => w.at); }, () => false, () => [root], refinementOrder, () => root);
   const g = { meta: { depths: [5, 13], size: 256 }, map: { w: 32, h: 32, square_depth: 2 } };
   const st = { store: { size: 3, slot: () => null, best: p => p === root ? 0 : null, counts: () => ({ held: 1 }) }, sharp: {},
-    versions: { shown, pending, current: pending, fading: () => fading }, budget: { speculationWake() {} },
+    versions: { shown, pending, current: pending, fading: () => fading }, budget: { },
     land: { tiles: { want() {}, has: t => resident && t.x === shown.cover } } };
   const run = () => st.plan = planFor(st, g, { cam: {}, then: {}, dpr: 2 });
   const plan = run();

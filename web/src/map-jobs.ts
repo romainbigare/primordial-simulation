@@ -1,67 +1,36 @@
-// Choose one supporting job from the current view's dependencies and the work waiting for a turn.
+// The frame's one batch: the uploads that wait, plates, and a read asked for. The screen joins it where one is due
+// (map-frame.ts), and one fence is behind it all. The next is made once that fence is seen (`landBatch`): the card sizes its
+// plates by when batches land (job-budget.ts `JobBudget.room`), the page's thread sizes its copies by the clock, and the order
+// of the plan and of the ground's demand alone says what goes first.
 import { notMade, type Fence, type HeldGpu } from './gpu';
-import { type Sent } from './job-budget';
-import { BOOK, spend, timed } from './cost';
-import { detailUpload, detailWaiting } from './detail';
+import { BOOK, spend } from './cost';
+import { detailUpload } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
 import { inHand } from './plate-queue';
 import { PlateDrawing, decidePlate, drawPlate, plateState, startPlate } from './plate-draw';
+import { DECIDED_CELL_PX } from './deciding';
 import { readClasses, readWindow } from './map-readback';
 import { pace } from './map-camera';
 import { type MapState } from './map-state';
-import { type Candidate, type JobKind } from './map-order';
 import { plateInView, immediatePlate, squaresInView } from './plate-choice';
 import { placeKey } from './plate-store';
 import { behind, momentOf } from './map-version';
 import { type Plan, plateRank, spares } from './map-plan';
 import { squaresRank } from './plate-rank';
 import { tileSquares } from './tree-tiles';
+import { waterLive } from './map-clock';
 
-/** A job sent: what it is, the fence behind it, the frame it was sent at, and the plates it made whole (they show from the frame
- * its fence is seen at). */
-export interface Job { kind: JobKind; fence: Fence; frame: number; whole: { slot: number; at: PlateAt; version: number }[]; cost: Sent | null; visible?: boolean; sawBusy?: boolean }
+/** The work a batch is counted by (`BOOK.jobs`). */
+export type JobKind = 'plate' | 'ground' | 'detail' | 'animals' | 'readback';
+/** A plate a batch drew to its last row: it shows once the batch's fence is seen. */
+export interface Made { slot: number; at: PlateAt; version: number }
+/** What a batch holds besides the screen: the plate pixels drawn (a decided cell counts the pixels it draws), the plates made whole, the kinds of work sent and whether ground in view went up. */
+export interface Work { px: number; whole: Made[]; kinds: JobKind[]; groundSeen: boolean }
+/** The batch in flight: its work, its fence, the frame and time it was sent at, the ms it may take to land, the ms the page's thread took to make it, and whether it holds a screen. */
+export interface Batch extends Work { fence: Fence; frame: number; at: number; allowed: number; thread: number; screen: boolean }
 
-/** Look at the fence of the job in flight (`HeldGpu.tick` looked at it): where it landed, its plates are whole, and the card's
- * time for it moves the budget's share (job-budget.ts `JobBudget`). Whether one landed. */
-export function landJob(st: MapState): boolean {
-  const job = st.job;
-  if (!job) return false;
-  spend(BOOK.fences, 1);
-  if (!job.fence.landed()) { job.sawBusy = true; return false; }
-  st.job = null;
-  spend(BOOK.landed[Math.min(Math.max(st.frames - job.frame, 1), BOOK.landed.length) - 1], 1);
-  const ms = job.fence.ms();
-  spend(BOOK.frame.fence, ms);
-  spend('fence map ' + job.kind + ' ms', ms);
-  spend('fence map ' + job.kind + ' n', 1);
-  if (job.cost) {
-    st.budget.landed(job.cost, ms, !!job.sawBusy, !!job.fence.shared);
-  }
-  const shown = st.versions.shown, g = st.grid;
-  for (const { slot, at, version } of job.whole) {
-    const s = st.store.slot(slot);
-    if (!s || s.version !== version || placeKey(s.at) !== placeKey(at)) continue;
-    if (s.stale || !st.versions.of(version) || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
-    else {
-      st.store.whole(slot, at, version);
-      if (st.versions.pending && version === shown?.id) spend('shown refinements', 1);
-    }
-  }
-  // An incoming plate may complete a shared source during a fade before the swap.
-  if (job.whole.length && st.versions.fading()) st.focusRevision = -1;
-  if (job.whole.length || job.kind === 'ground' || job.kind === 'detail') st.planDue = true;
-  if (job.kind === 'animals' || job.kind === 'detail' || (job.kind === 'ground' && job.visible) ||
-    (g && st.plan && job.whole.some(p => plateInView(g, st.plan!.sc, p.at) && p.version === shown?.id))) st.dirty = true;
-  return true;
-}
-
-/** The job `kind` sent (`fence`: the one `HeldGpu.submit` made behind all that was sent so far), and the ms of the page's thread since `began` spent making it. */
-function sentJob(st: MapState, fence: Fence, began: number, kind: JobKind, whole: Job['whole'] = [], cost: Sent | null = null): Job {
-  spend(BOOK.jobs[kind], 1);
-  spend(BOOK.sendMs[kind], performance.now() - began);
-  if (cost) { cost.thread = performance.now() - began; spend(BOOK.units[cost.work], cost.units); }
-  return { kind, fence, frame: st.frames, whole, cost };
-}
+/** A plate with this few rows left after a batch's share of it is finished in that batch, and none is begun with less room. */
+const SLIVER_ROWS = 8;
 
 /** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
 export function monthStep(st: MapState): void {
@@ -72,83 +41,114 @@ export function monthStep(st: MapState): void {
   st.invalidate();
 }
 
-/** Read the player's question first, then version blockers, ready visible plates or their ground, then the work outside the view. */
-const PRIORITY = { read: 0, blocker: 1, visiblePlate: 2, visibleGround: 3, plate: 4, ground: 5, detail: 6, animals: 7 };
-
-export function sendJob(st: MapState, gpu: HeldGpu, screenPending = false): Job | null {
-  const { plan, grid, land } = st, candidates: Candidate[] = [];
-  const visibleTile = (t: PlateAt) => plan!.visibleGround.has(placeKey(t)) || squaresInView(grid!, plan!.sc, tileSquares(grid!, t));
-  const ground = grid && plan ? land?.tiles.uploadChoice(visibleTile) : null;
-  const plate = plan && nextPlate(st, plan);
-  if (st.asked.length || st.windowAsk) candidates.push({ kind: 'readback', priority: PRIORITY.read });
-  if (plate && grid && plan) {
-    const visible = neededNow(st, plan, plate.at);
-    candidates.push({ kind: 'plate', priority: visible ? PRIORITY.visiblePlate : PRIORITY.plate });
-  } else if (st.drawing) {
-    st.store.release(st.drawing.slot);
-    st.drawing = null;
-  }
-  if (ground) candidates.push({ kind: 'ground', priority: ground.urgent ? PRIORITY.blocker : ground.visible ? PRIORITY.visibleGround : PRIORITY.ground });
-  if (detailWaiting()) candidates.push({ kind: 'detail', priority: PRIORITY.detail });
-  if (st.live.toSend()) candidates.push({ kind: 'animals', priority: PRIORITY.animals });
-  if (!candidates.length) return null;
+/** Send the work that waits, without its fence (the caller places the batch's one). A read asked for keeps a promise of its own and is no part of what the batch waits for. */
+export function sendWork(st: MapState, gpu: HeldGpu): Work {
+  const work: Work = { px: 0, whole: [], kinds: [], groundSeen: false };
   gpu.begin();
-  return st.support.send(candidates, kind => {
-    const run = () => {
-      if (kind !== 'ground') return runJob(st, gpu, kind, screenPending);
-      const tiles = land!.tiles, began = performance.now(), speed = pace(st);
-      const budget = st.budget.units(kind, speed, screenPending);
-      let units = tiles.upload(gpu, ground!.layer);
-      if (!units) return null;
-      // Tile payloads are fixed-size. Admit another visible tile only if both
-      // the byte allowance and the projected submission time still fit.
-      const bytes = units, target = st.budget.targetMs(speed);
-      let count = 1;
-      while (ground!.visible && units + bytes <= budget && (performance.now() - began) * (count + 1) < target * count) {
-        const next = tiles.uploadChoice(visibleTile);
-        if (!next?.visible) break;
-        const sent = tiles.upload(gpu, next.layer, budget - units);
-        if (!sent) break;
-        units += sent;
-        count++;
-      }
-      spend('ground batch tiles', count);
-      const job = sentJob(st, timed('map support submit ms', () => gpu.submit()), began, kind, [], st.budget.sent(kind, units, speed));
-      job.visible = ground!.visible;
-      return job;
-    };
-    return kind === 'readback' ? run() : gpu.sample('map ' + kind, run, (job, ms) => {
-      if (job?.cost) st.budget.measured(job.cost, ms);
-    });
-  });
+  uploads(st, gpu, work);
+  const began = performance.now(), read = readJob(st, gpu);
+  if (read) { read.catch(error => reportError(error)); sent('readback', began); }
+  if (st.plan) drawPlates(st, gpu, st.plan, work);
+  return work;
 }
 
-function runJob(st: MapState, gpu: HeldGpu, kind: Exclude<JobKind, 'ground'>, screenPending: boolean): Job | null {
-  const began = performance.now(), speed = pace(st), plan = st.plan;
-  switch (kind) {
-    case 'readback': {
-      const read = readJob(st, gpu);
-      if (!read) return null;
-      let finished: number | null = null;
-      const marked = () => { finished = performance.now(); };
-      const done = read.then(marked, error => { marked(); reportError(error); });
-      // The read already submitted its own fence. Retire the job once the GPU data is copied.
-      const fence = { landed: () => finished !== null, ms: () => (finished ?? performance.now()) - began, done: () => done };
-      return sentJob(st, fence, began, kind);
-    }
-    case 'plate': {
-      const plate = plan && platesJob(st, gpu, plan, screenPending);
-      return plate ? sentJob(st, timed('map support submit ms', () => gpu.submit()), began, kind, plate.whole, plate.cost) : null;
-    }
-    default: {
-      const units = kind === 'detail' ? detailUpload(st.budget.units(kind, speed))
-        : st.live.upload(gpu, st.budget.units(kind, speed));
-      return units > 0 ? sentJob(st, timed('map support submit ms', () => gpu.submit()), began, kind, [], st.budget.sent(kind, units, speed)) : null;
+/** Count a kind of work sent, and the ms of the page's thread since `began` spent on it. */
+function sent(kind: JobKind, began: number): void {
+  spend(BOOK.jobs[kind], 1);
+  spend(BOOK.sendMs[kind], performance.now() - began);
+}
+
+/** The copies the page's thread makes: a piece of each kind that waits, then more while the time of a step lasts, the ground first (in view before ahead). */
+function uploads(st: MapState, gpu: HeldGpu, work: Work): void {
+  const began = performance.now(), target = st.budget.targetMs(pace(st));
+  const kinds = [['ground', () => groundPiece(st, gpu, work)], ['detail', () => detailUpload(1)], ['animals', () => st.live.upload(gpu, 1)]] as const;
+  for (let round = 0, more = true; more; round++) {
+    more = false;
+    for (const [kind, send] of kinds) {
+      if (round && performance.now() - began >= target) return;
+      const at = performance.now(), bytes = send();
+      if (!bytes) continue;
+      more = true;
+      spend(BOOK.units[kind], bytes);
+      if (work.kinds.includes(kind)) spend(BOOK.sendMs[kind], performance.now() - at);
+      else { work.kinds.push(kind); sent(kind, at); }
     }
   }
 }
 
-/** A read asked for: the map's classes or a ground window, drawn and handed to the card to read back. Whether one was sent. */
+/** Send one ground tile: the version blockers, then those in view, then the rest (ground.ts `uploadChoice`). The bytes (0: none waits). */
+function groundPiece(st: MapState, gpu: HeldGpu, work: Work): number {
+  const { plan, grid, land } = st;
+  if (!grid || !plan || !land) return 0;
+  const next = land.tiles.uploadChoice(t => plan.visibleGround.has(placeKey(t)) || squaresInView(grid, plan.sc, tileSquares(grid, t)));
+  const bytes = next ? land.tiles.upload(gpu, next.layer) : 0;
+  if (bytes) { work.groundSeen ||= next!.visible; spend('ground batch tiles', 1); }
+  return bytes;
+}
+
+/** Look at the fence of the batch in flight (`HeldGpu.tick` looked at it) at the frame of `now`: where it landed, its plates are whole, its screen is shown and the card's time for it moves the room (job-budget.ts). Whether one landed. */
+export function landBatch(st: MapState, now: number): boolean {
+  const batch = st.sent;
+  if (!batch) return false;
+  spend(BOOK.fences, 1);
+  if (!batch.fence.landed()) return false;
+  st.sent = null;
+  timeBatch(st, batch, now);
+  if (batch.screen) screenLanded(st, batch, now);
+  wholePlates(st, batch);
+  const { kinds, whole, groundSeen } = batch, shown = st.versions.shown, g = st.grid;
+  // An incoming plate may complete a shared source during a fade before the swap.
+  if (whole.length && st.versions.fading()) st.focusRevision = -1;
+  if (whole.length || kinds.includes('ground') || kinds.includes('detail')) st.planDue = true;
+  if (kinds.includes('animals') || kinds.includes('detail') || groundSeen ||
+    (g && st.plan && whole.some(p => plateInView(g, st.plan!.sc, p.at) && p.version === shown?.id))) st.dirty = true;
+  return true;
+}
+
+/** How long the batch took, for the room and the log. */
+function timeBatch(st: MapState, batch: Batch, now: number): void {
+  const ms = now - batch.at, late = st.budget.landed(batch.px, ms, batch.allowed, batch.thread);
+  if (batch.kinds.length) spend(BOOK.landed[Math.min(Math.max(st.frames - batch.frame, 1), BOOK.landed.length) - 1], 1);
+  if (batch.px) {
+    spend(BOOK.batch.landed, 1); spend(BOOK.batch.ms, ms);
+    if (late) spend(BOOK.batch.late, 1);
+  }
+  const fence = batch.fence.ms();
+  spend(BOOK.frame.fence, fence);
+  spend('fence map batch ms', fence);
+  spend('fence map batch n', 1);
+}
+
+/** The screen of the batch is shown: the water's pace and the diagnostics hear how long it took. */
+function screenLanded(st: MapState, batch: Batch, now: number): void {
+  const elapsed = batch.fence.ms();
+  if (st.beat.composeMs !== null) {
+    st.landedComposition = st.composed;
+    st.beat.screens.landed(now, st.beat.composeMs, st.beat.submitMs, elapsed);
+  }
+  // Count a submitted screen once, regardless of how many polls waited for it.
+  st.beat.pace.pressure(now, st.beat.visible.size > 0 && waterLive(st), st.beat.submitMs, elapsed,
+    st.cellM / (st.submittedView?.s ?? st.cam.s), st.beat.composeMs);
+  if (st.submittedView && !(st.land && st.versions.shown?.look.startsWith('earth,'))) st.density.landed(elapsed);
+  spend('fence map screen ms', elapsed);
+  spend('fence map screen n', 1);
+}
+
+/** The batch's plates are whole, or let go where their slot was taken, their version is gone or what they show is behind the one shown. */
+function wholePlates(st: MapState, batch: Batch): void {
+  const shown = st.versions.shown, g = st.grid;
+  for (const { slot, at, version } of batch.whole) {
+    const s = st.store.slot(slot);
+    if (!s || s.version !== version || placeKey(s.at) !== placeKey(at)) continue;
+    if (s.stale || !st.versions.of(version) || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
+    else {
+      st.store.whole(slot, at, version);
+      if (st.versions.pending && version === shown?.id) spend('shown refinements', 1);
+    }
+  }
+}
+
+/** A read asked for: the map's classes or a ground window, drawn and handed to the card to read back; its promise (null: none was drawn). */
 function readJob(st: MapState, gpu: HeldGpu): Promise<void> | null {
   const squares = st.asked.length ? st.squaresOf(st.mapOf) : null;
   if (squares && !notMade(gpu, ['class']).length) return readClasses(st, gpu, squares);
@@ -159,13 +159,13 @@ function neededNow(st: MapState, plan: Plan, at: PlateAt): boolean {
   return immediatePlate(st.grid!, plan.sc, at, plan.mirror.has(placeKey(at)));
 }
 
-/** Resume a wanted slice unless ready visible work takes precedence over speculative work. */
-function nextPlate(st: MapState, plan: Plan, whole?: Job['whole']): PlateDrawing | Plan['queue'][number] | null {
+/** The plate to draw next, not among those of `whole`: the slice in hand, unless it is ahead of the view and a plate in view is ready; else the first ready of the queue. */
+function nextPlate(st: MapState, plan: Plan, whole: Made[]): PlateDrawing | Plan['queue'][number] | null {
   const hand = inHand(st.drawing, plan.queue, st.versions.alive());
   if (hand && neededNow(st, plan, hand.at)) return hand;
   let first: Plan['queue'][number] | null = null;
   for (const q of plan.queue) {
-    if (q.held || !q.ready || whole?.some(p => p.version === q.version && placeKey(p.at) === placeKey(q.at))) continue;
+    if (q.held || !q.ready || whole.some(p => p.version === q.version && placeKey(p.at) === placeKey(q.at))) continue;
     if (neededNow(st, plan, q.at)) return q;
     first ??= q;
   }
@@ -173,10 +173,8 @@ function nextPlate(st: MapState, plan: Plan, whole?: Job['whole']): PlateDrawing
 }
 
 /** Get a slot for the next plate. Keep only one unfinished slice. */
-function inHandOf(st: MapState, plan: Plan, whole: Job['whole'], speed: number): PlateDrawing | null {
+function inHandOf(st: MapState, plan: Plan, whole: Made[]): PlateDrawing | null {
   const w = nextPlate(st, plan, whole);
-  // Admission precedes eviction. A prediction that cannot run must not displace a usable layer.
-  if (w && !neededNow(st, plan, w.at) && !st.budget.speculate(`plate:${st.frames}`, st.budget.targetMs(speed), performance.now())) return null;
   if (w instanceof PlateDrawing) return w;
   if (st.drawing) {
     st.store.release(st.drawing.slot);
@@ -195,40 +193,34 @@ function inHandOf(st: MapState, plan: Plan, whole: Job['whole'], speed: number):
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));
 }
 
-/** Draw plates of the plan, in its order, as much as the budget allows for one job (the plate in hand first): a plate is begun, then its marks' cells are decided (each costs `JobBudget.cellPx` pixels
- * of the job's, at least one row of cells), then its rows drawn with what the job has left, so a plate's decision and its first rows are one job. The plates made whole by it; null where nothing was done
- * (nothing wanted is ready, every slot holds a plate of less reach, or a program is not made yet). */
-function platesJob(st: MapState, gpu: HeldGpu, plan: Plan, screenPending: boolean): { whole: Job['whole']; cost: Sent } | null {
+/** Draw plates of the plan, in its order, as many as the room holds (the plate in hand first): a plate is begun, then its marks' cells are decided (each draws `DECIDED_CELL_PX` pixels, at least one row of cells), then its rows drawn with what room is left. A slot that cannot be had, a program not made and the page's thread at its step's target each end it. */
+function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
   const ps = plateState(st);
-  if (!ps) return null;
-  const whole: Job['whole'] = [], cellPx = st.budget.cellPx();
-  const began = performance.now();
-  const speed = pace(st);
-  const budget = st.budget.units('plate', speed, screenPending);
-  let left = budget, used = 0, drawn = 0, cells = 0;
-  while (left >= PLATE_SIDE) {
-    if (used && performance.now() - began >= st.budget.targetMs(speed)) break;
-    // After finishing a plate avoid paying setup and a second draw for a
-    // sliver smaller than the minimum eight-row job.
-    if (whole.length && !st.drawing && left < 8 * PLATE_SIDE) break;
-    const d = inHandOf(st, plan, whole, speed);
+  if (!ps) return;
+  const began = performance.now(), target = st.budget.targetMs(pace(st)), room = st.budget.room;
+  let drawn = 0, cells = 0;
+  while (room - work.px >= PLATE_SIDE) {
+    if (work.px && performance.now() - began >= target) break;
+    if (work.whole.length && !st.drawing && room - work.px < SLIVER_ROWS * PLATE_SIDE) break;
+    const d = inHandOf(st, plan, work.whole);
     if (!d) break;
     if (!d.begun) {
       const version = st.versions.of(d.version)!;
       if (!startPlate(ps, gpu, d, momentOf(version), version, t => squaresRank(ps.grid, plan.sc, tileSquares(ps.grid, t)))) break;
     }
     if (!d.decided) {
-      const done = decidePlate(ps, gpu, d, left / cellPx);
-      cells += done; left -= done * cellPx; used += done * cellPx;
+      const done = decidePlate(ps, gpu, d, (room - work.px) / DECIDED_CELL_PX);
+      cells += done; work.px += done * DECIDED_CELL_PX;
       if (!d.decided) break;
       continue;
     }
-    const rows = st.budget.plateRows(d.rows, left, budget);
+    const left = PLATE_SIDE - d.rows, fit = Math.floor((room - work.px) / PLATE_SIDE);
+    const rows = left - fit <= SLIVER_ROWS ? left : fit;
     if (!drawPlate(ps, gpu, d, rows)) break;
-    left -= rows * PLATE_SIDE; used += rows * PLATE_SIDE; drawn += rows * PLATE_SIDE;
-    if (d.rows === PLATE_SIDE) { whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
+    work.px += rows * PLATE_SIDE; drawn += rows * PLATE_SIDE;
+    if (d.rows === PLATE_SIDE) { work.whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
   }
-  if (used === 0) return null;
-  spend(BOOK.plateMp, drawn); spend(BOOK.units.decide, cells);
-  return { whole, cost: st.budget.sent('plate', used, speed) };
+  if (!work.px) return;
+  work.kinds.push('plate'); sent('plate', began);
+  spend(BOOK.plateMp, drawn); spend(BOOK.units.plate, work.px); spend(BOOK.units.decide, cells);
 }
