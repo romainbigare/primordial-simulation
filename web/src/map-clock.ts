@@ -6,7 +6,7 @@ import { between } from './between';
 import { scene } from './scene-clock';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
-import { dueNext } from './map-season';
+import { dueNext, monthTurn } from './map-season';
 import { screenOf, viewSharp } from './map-plan';
 import { BOX_FADE_MS, SEASON_FADE_MS } from './map-version';
 import type { Squares } from './plate-grid';
@@ -66,15 +66,16 @@ export function seasonDue(st: MapState): boolean { return st.epochFor !== betwee
 
 /** Begin the version that is due (map-season.ts `dueNext`): the first, at once; a look; then, where none is pending, the world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
  * and the squares an event swept (ground-catchup.ts). A look the player asked for is drawn at once in place of the one being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins.
- * What the player looks at comes first: a month begins only while the screen is sharp (every cell in view has a plate at the depth asked, `viewSharp`, and the focus is at rest), and one drawn aside is let go when a cell in view has none. */
+ * A month begins on its turn, and one drawn aside is let go where it is not its turn (map-season.ts `monthTurn`). The screen is sharp where every cell in view has a plate at the depth asked (`viewSharp`); to begin a month the focus is at rest too. */
 export function refresh(st: MapState): void {
+  const { versions } = st, waited = versions.waited(between.epoch, performance.now());
   if (st.month.running()) return;
-  const { versions } = st, g = st.grid!;
-  if (versions.waitingMonth() && !viewSharp(st, g, screenOf(st, g))) letGoMonth(st);
+  const g = st.grid!, sharp = () => viewSharp(st, g, screenOf(st, g));
+  if (versions.waitingMonth() && !monthTurn(sharp(), waited)) letGoMonth(st);
   const v = versions.current, due = seasonDue(st);
-  const sharp = v !== null && !versions.pending && due && !st.sharp.moving() && viewSharp(st, g, screenOf(st, g));
-  const swept = v && !versions.pending && !sharp ? st.catchup.tick(performance.now(), screenMs(st)) : null;
-  const next = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, seasonDue: due, sharp, swept: swept !== null });
+  const turn = v !== null && !versions.pending && due && monthTurn(!st.sharp.moving() && sharp(), waited);
+  const swept = v && !versions.pending && !turn ? st.catchup.tick(performance.now(), screenMs(st)) : null;
+  const next = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, seasonDue: due, turn, swept: swept !== null });
   if (next === 'season') beginVersion(st, null, SEASON_FADE_MS);
   else if (next === 'look') beginVersion(st, null, 0);
   else if (next === 'box') beginVersion(st, swept, BOX_FADE_MS);

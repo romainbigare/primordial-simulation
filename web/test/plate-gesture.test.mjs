@@ -1,9 +1,10 @@
 // The scripted gestures of the plates' streaming (test/plate-gesture.mjs): every frame covered, every source of one
-// version, no slot named that holds another plate, and the view sharp soon after rest. The table is printed. Run after
+// version, no slot named that holds another plate, the view sharp soon after rest, and a month shown though the view never rests. The table is printed. Run after
 // `npx tsc -p .`: `node --test test/plate-gesture.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { playAll, table, nameOf } from './plate-gesture.mjs';
+import { play, playAll, table, nameOf } from './plate-gesture.mjs';
+import { P } from './plate-kit.mjs';
 
 /** The cards: ms a batch whatever it holds, ms a megapixel of plates, ms of the screen beside them; and the maps' sizes. First the
  * cards whose whole cost is their pixels, 0.03, 0.05, 0.15 and 0.4 megapixels a frame (a slow phone close in, a phone, a fast
@@ -40,8 +41,18 @@ test('the view is sharp again right after a gesture, on a phone and faster cards
 test('a season shows by one fade that goes on while the view moves, and the screen reads one version at every frame (every source of the version shown, and of the pending one in a fade)', () => {
   const owner = results.filter(x => x.name.startsWith('the owner') && x.card.perMp <= PHONE_PER_MP);
   for (const r of owner) assert.ok(r.fadeFrames > 0, `${r.name} (${r.size}, ${nameOf(r.card)}): no fade ran`);
-  // A season begins on a sharp screen only: on a slower card it may fade wholly at rest, so the moving fade is asked of some card.
+  // A season waits for a sharp screen for a while: it may fade wholly at rest, so the moving fade is asked of some card.
   assert.ok(owner.some(r => r.fadeMoving > 0), 'no fade ran over a moving view');
+});
+
+test('a month shows though the camera never rests, in a steady pan and in a steady zoom: soon after its longest wait', () => {
+  const size = 32, s = 100000, frames = 20 * 60, phone = { w: 390, h: 844 }, card = { fixed: 23, perMp: 70, screen: 10 };
+  const moving = (name, at) => ({ name, frames, rest: 1, at, events: { 60: 'version' } });
+  for (const sc of [moving('a pan', f => ({ cx: size * 0.3 + f * 1000 / 60 / s, cy: size / 2, s, ...phone })), moving('a zoom out', f => ({ cx: size * 0.4, cy: size / 2, s: s / 2 ** (0.6 * f / 60), ...phone }))]) {
+    const r = play(size, sc, card);
+    assert.deepEqual([r.violations, r.shows], [[], 1], sc.name);
+    assert.ok(r.longestWaitS <= P.MONTH_WAIT_MS / 1000 + 3, `${sc.name}: ${r.longestWaitS} s`);
+  }
 });
 
 test('seasons that come while a refresh runs wait: a burst of seasons is refreshed fewer times than it has seasons', () => {

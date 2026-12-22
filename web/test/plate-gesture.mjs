@@ -32,6 +32,7 @@ class Run {
     this.card = card; this.globe = globe;
     this.frame = 0; this.shown = 1; this.pending = null; this.fade = 0; this.due = false; this.begun = 0; this.arrived = 0; this.shownAt = 0; this.pendingAt = 0; this.mostSlots = 0; this.fadeFrames = 0; this.fadeMoving = 0;
     this.busy = new Set();
+    this.lag = null; this.longestWait = 0;
     this.focus = new P.Focus(); this.spared = new Set();
     this.store = new P.PlateStore(SLOTS);
     this.budget = new P.JobBudget();
@@ -53,7 +54,16 @@ class Run {
     return { cam, then: this.motion.ahead(cam, pose.w, pose.h), w: pose.w, h: pose.h, dpr: DRAWN_DPR, copies: P.copiesOf(this.g, cam, pose.w, this.globe), wrap: this.globe };
   }
 
-  /** The frame: the batch that finished lands, a version begins where a season is due, none is pending and the screen is sharp (and is let go where the view goes soft before its fade), the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
+  /** How long the version shown has been behind the world, ms (map-version.ts `waited`). */
+  waited() {
+    if (this.arrived === this.shownAt) this.lag = null;
+    else if (this.lag?.of !== this.shownAt) this.lag = { of: this.shownAt, frame: this.frame };
+    const ms = this.lag ? (this.frame - this.lag.frame) * FRAME_MS : 0;
+    this.longestWait = Math.max(this.longestWait, ms);
+    return ms;
+  }
+
+  /** The frame: the batch that finished lands, a version begins where a season is due, none is pending and it is its turn (map-season.ts `monthTurn`; and is let go where it is not before its fade), the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
    * chosen and checked, then the next batch is sent. */
   step(sc, motion, record) {
     this.frame++;
@@ -61,9 +71,9 @@ class Run {
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
-    const sharp = this.sharpView(sc);
-    if (this.pending !== null && this.fade === 0 && !sharp) this.letGo();
-    if (this.due && this.pending === null && sharp && !this.focus.moving()) { this.pending = ++this.newest; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; if (this.cur && this.cur.version === this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; } }
+    const sharp = this.sharpView(sc), waited = this.waited();
+    if (this.pending !== null && this.fade === 0 && !P.monthTurn(sharp, waited)) this.letGo();
+    if (this.due && this.pending === null && P.monthTurn(sharp && !this.focus.moving(), waited)) { this.pending = ++this.newest; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; if (this.cur && this.cur.version === this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; } }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
     if (this.fade > 0 && --this.fade === 0) {
       this.shows++; this.shown = this.pending; this.shownAt = this.pendingAt; this.pending = null; this.store.swap(); this.store.retire(slot => slot.version < this.shown); this.planDue = true;
@@ -200,7 +210,7 @@ function summary(run, sc) {
     name: sc.name, frames: rec.length, behindAtRest: Math.max(0, ...rec.filter(r => r.rest).map(r => r.behind)), veil: run.veil, violations: run.violations, jobs: run.jobs,
     worst: Math.max(...rec.map(deepest)), peak2: Math.max(...rec.map(over2)), mean2: moving.reduce((a, r) => a + over2(r), 0) / Math.max(moving.length, 1),
     begun: run.begun, dropped: run.dropped, shows: run.shows, shown: run.shown, pending: run.pending, mostSlots: run.mostSlots, fadeFrames: run.fadeFrames, fadeMoving: run.fadeMoving,
-    frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).filter(r => !r.pending).map(over2)), softPending: rec.filter(r => r.pending && over2(r) > NO_AREA).length,
+    longestWaitS: run.longestWait / 1000, frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).filter(r => !r.pending).map(over2)), softPending: rec.filter(r => r.pending && over2(r) > NO_AREA).length,
     settleS: settled < 0 ? Infinity : settled / FPS, sharpS: whole < 0 ? Infinity : whole / FPS, totalMp: run.mpAll, sharpMp: run.mpSharp, evicted: run.store.counts().evicted, rec,
   };
 }
