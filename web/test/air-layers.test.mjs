@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { StormLayer, BrushFireLayer, SoftTarget, AirGround } = new Function('notMade', 'spend', 'performance', 'Uniforms',
-  `${['layout', 'soft-target', 'air-frame', 'air-storm', 'air-fire'].map(plain).join('\n')}\nreturn { StormLayer, BrushFireLayer, SoftTarget, AirGround };`)(() => [], () => {}, { now: () => 1000 }, class { vec4() { return this; } });
+const { StormLayer, BrushFireLayer, MeteorLayer, SoftTarget, AirGround } = new Function('notMade', 'spend', 'performance', 'Uniforms',
+  `${['layout', 'soft-target', 'air-frame', 'air-storm', 'air-fire', 'air-meteor'].map(plain).join('\n')}\nreturn { StormLayer, BrushFireLayer, MeteorLayer, SoftTarget, AirGround };`)(() => [], () => {}, { now: () => 1000 }, class { vec4() { return this; } });
 
 const gpu = { texture: (_l, w, h) => ({ w, h }), write() {}, drop() {} };
 const frame = () => ({ gpu, ox: 0, oy: 0, s: 100, d: 1, w: 200, h: 200, map: { cellM: 1000, w: 8, h: 8 }, waiting: [], binds: {}, soft: new SoftTarget() });
@@ -31,4 +31,14 @@ test('a layer draws over the box of what it shows, and keeps the map drawing whi
   assert.deepEqual(drawn(fire, f), [['brushfire', [74, 58, 52, 68]]]);
   const waiting = new StormLayer(() => null, () => true, new AirGround(() => null));
   assert.equal(waiting.frame(frame()).moves, true);
+});
+
+test('each meteor cloud draws over its own box, and none where it is out of the view', () => {
+  const asked = [], hit = (at) => ({ at, craterM: 20, age: 1, wet: false, strong: 1, seed: 1 });
+  const layer = new MeteorLayer(() => ({ falling: [], landed: [hit([300, 300]), hit([900000, 300])], wind: [0, 0] }), () => false, new AirGround(() => null));
+  const f = { ...frame(), s: 1000, w: 2000, h: 2000, map: { cellM: 1000, w: 1000, h: 1000 } };
+  f.soft.add = (name, rect) => asked.push([name, rect]);
+  layer.frame(f);
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0][1][2] < f.w * f.d || asked[0][1][3] < f.h * f.d, 'not the whole screen');
 });

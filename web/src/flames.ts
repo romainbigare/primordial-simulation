@@ -2,8 +2,8 @@
 // (live-pass.ts): drawn over the slow picture at every frame from the page's own clock, so the flames flicker in real time
 // and the front that burns between two frames of the world creeps with the clock's share (`between.now`), never faded
 // between pictures. Three programs, each drawn only where its thing is: the burning and hot ground (fire_ground.wgsl),
-// the flames (fire_flames.wgsl), and the smoke, drawn into the soft picture that lies over them and over the animals
-// (fire_smoke.wgsl, soft-target.ts). The trees of the picture hide the ground's fire and the flames that stand behind them
+// the flames (fire_flames.wgsl), drawn over all that is soft, and the smoke, drawn into the soft picture that lies over
+// the ground and the animals (fire_smoke.wgsl, soft-target.ts). The trees of the picture hide the ground's fire and the flames that stand behind them
 // (lib/trees_read.wgsl). The layer keeps no timer: it moves while a fire burns in view, and the live pass composes the
 // map at its pace.
 import { between } from './between';
@@ -85,17 +85,19 @@ export class Flames implements LiveLayer {
     return parts.ground || parts.flames || parts.smoke ? parts : null;
   }
 
-  /** Draw the fire in `p`, as `frame` decided: the ground and the flames on it (the smoke lies over both, soft). */
-  draw(p: Pass, _f: LiveFrame, trees: Texture): void {
-    const drawn = this.drawn;
-    if (!drawn) return;
-    drawn.binds[BIND.treesTex] = trees;
-    this.part(p, 'fire_ground', drawn.ground, drawn.binds);
-    this.part(p, 'fire_flames', drawn.flames, drawn.binds);
+  /** Draw the burning ground in `p`, as `frame` decided: the smoke lies over it, soft. */
+  draw(p: Pass, _f: LiveFrame, trees: Texture): void { this.lay(p, 'fire_ground', this.drawn?.ground, trees); }
+
+  /** Draw the flames over the smoke: they give light, and smoke over them would grey them. */
+  above(p: Pass, _f: LiveFrame, trees: Texture): void { this.lay(p, 'fire_flames', this.drawn?.flames, trees); }
+
+  private lay(p: Pass, name: string, rect: number[] | null | undefined, trees: Texture): void {
+    if (!this.drawn || !rect) return;
+    this.drawn.binds[BIND.treesTex] = trees;
+    this.part(p, name, rect, this.drawn.binds);
   }
 
-  private part(p: Pass, name: string, rect: number[] | null, binds: Draw['binds']): void {
-    if (!rect) return;
+  private part(p: Pass, name: string, rect: number[], binds: Draw['binds']): void {
     spend('fire draws', 1);
     spend('fire pixels', rect[2] * rect[3]);
     p.draw(name, { rect, binds }, true);

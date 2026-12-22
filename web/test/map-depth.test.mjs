@@ -68,10 +68,10 @@ test('compose tree depth only for a prepared draw, from the version with the gre
   composed(0, ['plates'], []);
   assert.deepEqual(live.waiting, ['fire_ground', 'fire_flames', 'fire_smoke'], 'an unready effect waits without asking for depth');
   fireReady = true;
-  composed(0, ['fire_smoke', 'plates', 'plate_trees', 'fire_ground', 'fire_flames', 'soft'], [1]);
-  composed(0.25, ['fire_smoke', 'plates', 'plates', 'plate_trees', 'fire_ground', 'fire_flames', 'soft'], [1]);
+  composed(0, ['fire_smoke', 'plates', 'plate_trees', 'fire_ground', 'soft', 'fire_flames'], [1]);
+  composed(0.25, ['fire_smoke', 'plates', 'plates', 'plate_trees', 'fire_ground', 'soft', 'fire_flames'], [1]);
   assert.deepEqual([...st.beat.visible], [1, 2], 'both versions contribute water during a fade');
-  composed(0.5, ['fire_smoke', 'plates', 'plates', 'plate_trees', 'fire_ground', 'fire_flames', 'soft'], [2]);
+  composed(0.5, ['fire_smoke', 'plates', 'plates', 'plate_trees', 'fire_ground', 'soft', 'fire_flames'], [2]);
   fire.all = null;
   composed(0.5, ['plates', 'plates'], []);
   fire.all = [0, 0, 1, 1];

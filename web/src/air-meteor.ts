@@ -28,6 +28,20 @@ const TRAIL_SIDE_HEADS = 30, TRAIL_SIDE_SHARE = 0.5;
  * beside the way the wind carries it (lib/splash.wgsl). */
 const SPLASH_REACH_RADII = 4, SPLASH_GROWS = 0.15;
 
+/** A landing's cloud (lib/blast.wgsl, cloud.wgsl's vertex stage), in crater radii: its cap's radius at first and how much
+ * it grows, at once and by the second; its stem's flare; the height of the cap's middle and how much it rises; how much
+ * of the cap's radius stands over that; how many times as fast as the ground's wind carries it; and how far a height's
+ * shadow runs along each axis (the sun low in the north-west). */
+const CAP_AT_ONCE = 2.5, CAP_A_SECOND = 0.04, CAP_FLARE = 1.1, CAP_MIDDLE = 5.6, CAP_OVER = 1.1, HIGH_WIND = 3, SUN_RUN = 2.7;
+
+/** The box of the cloud of landing `h` and of its shadow, `clock` seconds into its cloud's time, in `wind`, m/s. */
+function cloudBox(h: MeteorSpec['landed'][number], clock: number, wind: [number, number]): Box {
+  const cap = h.craterM * (CAP_AT_ONCE + CAP_A_SECOND * clock), top = CAP_MIDDLE * h.craterM + CAP_OVER * cap;
+  const reach = 2.2 * cap + CAP_FLARE * h.craterM + Math.hypot(...wind) * clock * HIGH_WIND;
+  const [x, y] = h.at, far = reach + SUN_RUN * top;
+  return [x - reach, y - reach - top, x + far, y + far];
+}
+
 /** The part of a landing's draws: the box of what it shows on the ground now (null: nothing). */
 function groundBox(h: MeteorSpec['landed'][number], near: number, wind: [number, number]): Box | null {
   const clock = h.age * (CLOUD_NEAR_RATE + (1 - CLOUD_NEAR_RATE) * near);
@@ -71,13 +85,15 @@ export class MeteorLayer implements LiveLayer {
   private prepare(f: LiveFrame, a: AirFrame, spec: MeteorSpec): number {
     const falls = spec.falling.slice(-SHOWER_MOST), hits = spec.landed.slice(-SHOWER_MOST);
     const near = (craterM: number) => Math.min(1, Math.max(0, a.viewM / (NEAR_RADII * craterM)));
-    const clouds: number[] = [];
+    const clouds: { rect: number[]; k: number }[] = [];
     hits.forEach((hit, k) => {
       spend(hit.wet ? 'impacts wet' : 'impacts dry', 1);
       spend('impact age ms', hit.age * 1000);
       const rect = a.rect(groundBox(hit, near(hit.craterM), spec.wind));
       if (rect) this.under.push({ rect, k });
-      if (!hit.wet && hit.strong > 0 && hit.age * (CLOUD_NEAR_RATE + (1 - CLOUD_NEAR_RATE) * near(hit.craterM)) < CLOUD_S) clouds.push(k);
+      const clock = hit.age * (CLOUD_NEAR_RATE + (1 - CLOUD_NEAR_RATE) * near(hit.craterM));
+      const cloud = !hit.wet && hit.strong > 0 && clock < CLOUD_S ? a.rect(cloudBox(hit, clock, spec.wind)) : null;
+      if (cloud) clouds.push({ rect: cloud, k });
     });
     falls.forEach((b, k) => {
       const rect = a.rect(fallBox(b));
@@ -92,9 +108,9 @@ export class MeteorLayer implements LiveLayer {
     if (clouds.length) {
       // (A pixel of the soft picture takes this many times the screen's metres.)
       const shower = this.uniforms(a, falls, hits, spec.wind, a.mpp * f.soft.px, ground.rect);
-      for (const k of clouds) {
+      for (const { rect, k } of clouds) {
         spend('cloud draws', 1);
-        f.soft.add('cloud', [0, 0, a.W, a.H], { [BIND.shower]: shower, [BIND.pick]: new Uniforms(1).vec4(k).buffer });
+        f.soft.add('cloud', rect, { [BIND.shower]: shower, [BIND.pick]: new Uniforms(1).vec4(k).buffer });
       }
     }
     return clouds.length;

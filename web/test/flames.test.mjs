@@ -17,11 +17,14 @@ test('fire requests tree depth only for visible light or smoke, using display pi
     const calls = [], soft = new SoftTarget(), f = { ...frame(mpp), gpu: target, soft };
     soft.add = name => calls.push(name);
     const { moves, trees } = layer.frame(f);
-    layer.draw({ draw(name) { calls.push(name); } }, f, {});
+    const pass = { draw(name) { calls.push(name); } };
+    layer.draw(pass, f, {});
+    calls.push('soft');
+    layer.above(pass, f, {});
     return [moves, trees, ...calls];
   };
-  assert.deepEqual(run(SMOKE_NEAR_M * 2), [true, true, 'fire_smoke', 'fire_ground', 'fire_flames']);
-  assert.deepEqual(run(SMOKE_NEAR_M / 2), [false, false]);
+  assert.deepEqual(run(SMOKE_NEAR_M * 2), [true, true, 'fire_smoke', 'fire_ground', 'soft', 'fire_flames']);
+  assert.deepEqual(run(SMOKE_NEAR_M / 2), [false, false, 'soft']);
   local.boxes = () => box([0, 0, 1, 1]);
-  assert.deepEqual(run(SMOKE_NEAR_M / 2), [true, true, 'fire_smoke', 'fire_ground', 'fire_flames']);
+  assert.deepEqual(run(SMOKE_NEAR_M / 2), [true, true, 'fire_smoke', 'fire_ground', 'soft', 'fire_flames']);
 });
