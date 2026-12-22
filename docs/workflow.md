@@ -221,6 +221,9 @@ The `coast-start` event and the interrupted report name the test and site. The `
 time, map compositions per second and mean CPU composition time over the route. Compare completed runs only.
 These rates measure the map, which can be redrawn by several layers. They do not measure display presentation.
 
+Each `perf` sample and each sample of the interrupted report also holds `walk_groups`, the groups of animals the page holds
+(tens of thousands or more means the walk makes groups no view needs).
+
 The normal game and coastal page record the scheduled water rate, whether water can tick, and the feedback source
 in `perf.render`. The GPU timer has priority. After two seconds without a timing sample, the page compares completed screens
 with the water rate at the submitted zoom and checks composition, submission and fence times. It counts a finished screen once. Three consecutive half-second windows

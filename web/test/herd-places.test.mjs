@@ -21,28 +21,24 @@ test('every member stands in some herd, and a herd keeps to its square at any re
   }
 });
 
-// A square out of sight is marked by its slots, never by making its groups: its marks still hold every member, on dry ground of
-// the square.
-test('the marks of a square whose groups are not made hold its members without making them, on dry ground', () => {
+// A square no view looks at is marked by its slots: its marks make no group, and hold every member, on dry ground of the square.
+test('the marks of a square no view looked at hold its members without making a group, on dry ground', () => {
   const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
   const dry = (x, y) => x % CELL_M < CELL_M / 4;
   const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, 0, (x, y) => (dry(x, y) ? null : { h: 0, twi: 0, liquid: 1, ponded: true }), false));
   assert.equal(marks.reduce((a, d) => a + d.members, 0), 940);
   assert.ok(marks.every(d => d.group === null && dry(...walk.herdAt(d, 0, CELL_M)) && walk.herdAt(d, 0, CELL_M).every((v, i) => Math.floor(v / CELL_M) === [d.sx, d.sy][i])));
-  assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === Infinity));
+  assert.equal(t.held, 0);
 });
 
-// A square in sight has its groups made on its ground only down to the bodies the view draws (walk-source.ts): its marks are those
-// groups (with those kept from the table before), and its slots' marks for the members in none of them, of the animals shorter than
-// that, so they still hold every member, whatever the view made.
-test('the marks of a square whose groups are made down to a body length hold its members: groups above it, slots below it', () => {
-  for (const least of [0, 1.2, 100]) {
+// The groups a view looks at have marks of their own, the other members of each slot its mark: whatever the view, they add up.
+test('the marks of a square seen in part hold its members: the groups that exist, and their slots for the rest', () => {
+  for (const [side, least] of [[200, 0], [900, 1.2], [200, 100]]) {
     const t = table(takersOf([2, 3, 4, 4], [[0, 900], [3, 40]]));
-    for (const sx of [2, 3]) t.groupsIn(sx, 3, true, least);
+    t.look([2 * CELL_M, 3 * CELL_M, 2 * CELL_M + side, 3 * CELL_M + side], least, Infinity, Infinity);
     const marks = [2, 3].flatMap(sx => walk.marksOfSquare(t, sx, 3, 0, () => null, false));
-    assert.equal(marks.reduce((a, d) => a + d.members, 0), 940, `least ${least}`);
-    assert.ok(marks.every(d => d.group !== null || d.length < least), `least ${least}`);
-    assert.ok([2, 3].every(sx => t.madeDownTo(sx, 3) === least));
+    assert.equal(marks.reduce((a, d) => a + d.members, 0), 940, `${side} m, least ${least}`);
+    assert.equal(marks.filter(d => d.group).length, t.held);
   }
 });
 
@@ -89,14 +85,13 @@ test('a square the ground does not read gets its slot marks only where no standi
 test('a slot mark stands at the home of the first group of its animal, and bodiesOf finds that group', () => {
   const t = table(takersOf([2, 3, 4, 4], [[0, 900]])), marks = walk.marksOfSquare(t, 2, 3, 0, () => null, false);
   assert.ok(marks.length > 0);
+  const [slot] = t.table.bySquare.get(3 * W + 2);
   for (const d of marks) {
-    const first = t.groupsIn(2, 3).find(g => g.spec.animal === d.animal);
+    const first = t.group(slot, walk.firstGroupOf(slot, d.animal === slot.first));
     assert.deepEqual([d.sx * CELL_M + d.home[0], d.sy * CELL_M + d.home[1]], first.home);
-    assert.deepEqual(walk.bodiesOf(t, d, [[2, 3]], 0, CELL_M).at, walk.herdAt({ ...d, group: first }, 0, CELL_M));
+    assert.deepEqual(walk.bodiesOf(t, d, [[2, 3]], 0, CELL_M), { at: walk.herdAt({ ...d, group: first }, 0, CELL_M), made: true });
   }
-  assert.equal(walk.bodiesOf(t, marks[0], [[2, 3]], 0, CELL_M).made, false);
-  t.groupsIn(2, 3, true, 0);
-  assert.equal(walk.bodiesOf(t, marks[0], [[2, 3]], 0, CELL_M).made, true);
+  assert.equal(t.held, 0);
 });
 
 // The animal a kind is drawn as is the kind's: a slot of young alone is drawn as the slot of adults of its kind.

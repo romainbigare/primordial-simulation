@@ -165,18 +165,6 @@ test('a grazer covers the core\'s forage speed on average over a forage, and a h
   assert.ok(hunter > grazer * 3 && hunter <= 1.01, `hunter ${hunter}`);
 });
 
-test('a dense square\'s groups are made over frames, none past the budget, and all in the end', () => {
-  const tk = takers([[0, 6000]]);
-  tk.cells[0].slots[0].genes.keep = 250;
-  const t = table(tk);
-  t.startFrame(1);
-  const first = t.groupsIn(2, 2, true).length;
-  assert.ok(t.building && first < 6000, `made ${first} in the first frame`);
-  let n = first;
-  for (let f = 0; f < 4000 && t.building; f++) { t.startFrame(1); n = t.groupsIn(2, 2, true).length; }
-  assert.equal(n, 6000);
-});
-
 test('a group with no way to its ground stays where it stands: a body never goes faster than its gait across the start of a bout', () => {
   // Only a short way is found: a bout's ground a long creep from where the bout before ended has no way to it.
   const blocked = { ...walk.OPEN_NAV, path: (_b, a, b) => (Math.hypot(a[0] - b[0], a[1] - b[1]) <= 60 ? [a, b] : null) };

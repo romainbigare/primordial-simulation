@@ -15,7 +15,7 @@ const month = (box, lost) => {
   after.kills = [{ cell: 0, preyGroup: 0, eaterGroup: 1, members: lost }];
   return walk.timetableFor(new Uint8Array(9), before, after, W, 8, 0, CELL_M, walk.OPEN_NAV, 0);
 };
-const groupsOf = (table, box) => { const out = []; for (let sy = box[1]; sy < box[3]; sy++) for (let sx = box[0]; sx < box[2]; sx++) out.push(...table.groupsIn(sx, sy, true)); return out; };
+const groupsOf = (table, box) => walk.groupsOf(table, ...box);
 /** The hunters and the prey of the first kill of a month whose hunters start `near`[0] to `near`[1] m from its prey: the scene made from them at real time `start`. */
 const distance = (a, b) => Math.hypot(a.p0[0] - b.p0[0], a.p0[1] - b.p0[1]);
 const SPOTS = Array.from({ length: 16 }, (_, i) => i + 1).flatMap(lost => Array.from({ length: 30 }, (_, i) => [i % 6, Math.floor(i / 6), lost]));

@@ -27,6 +27,9 @@ export class Holes {
   }
 
   /** The holes of the cell's slot, by rank. */
+  /** Whether any member is named. */
+  get any(): boolean { return this.slots.size > 0; }
+
   of(cell: number, slot: number, root: number): readonly Hole[] { return this.slots.get(rowKey(cell, slot, root)) ?? NONE; }
 
   /** The top rank of a slot of `n` members at frame `frame`: `n` and the holes of frames before it (the world's count of `frame` has them dead), each of which

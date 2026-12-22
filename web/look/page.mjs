@@ -26,7 +26,7 @@ function playwright() {
 export const HOOKS = `
 holds.add('look', performance.now());
 /** What changed since the last call that makes the herds be placed or shown again: the timetable, its squares' groups made, the ground's liquid, the herds the signs hold. */
-const churn = (() => { let was = {}; return () => { const h = herdSet, now = { table: h.placed.table, rebuilt: h.placed.rebuilt, liquid: h.ground?.liquidVersion, herds: signs.herds, placing: !!h.placing }, out = Object.keys(now).filter(k => k !== 'placing' && now[k] !== was[k]); was = now; return out.join('+'); }; })();
+const churn = (() => { let was = {}; return () => { const h = herdSet, now = { table: h.placed.table, changes: h.placed.changes, liquid: h.ground?.liquidVersion, herds: signs.herds, placing: !!h.placing }, out = Object.keys(now).filter(k => k !== 'placing' && now[k] !== was[k]); was = now; return out.join('+'); }; })();
 const unlaid = () => signs.unlaid();
 /** The programs of the card as they were made, with when (ms of the page's clock): the debug log's program moments, kept from the page's start. */
 const programMade = [];

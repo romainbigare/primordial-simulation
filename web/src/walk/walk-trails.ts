@@ -20,8 +20,10 @@ import { WEAR_CELL_M, type SolveInput, type SolveJob } from './walk-trail-solve'
 
 /** The days of a year. */
 const DAYS_A_YEAR = 365;
-/** Most slots of a square that walk trails (the busiest by members); most groups of a slot whose ways are walked one by one. */
-const SLOTS_MOST = 4, GROUPS_MOST = 300;
+/** Most slots of a square that walk trails (the busiest by members); most groups of a slot whose ways are walked one by one, and the
+ * first groups of a slot they are taken from, evenly (the homes of the first groups spread over the square). */
+const SLOTS_MOST = 4;
+export const TRAIL_WALKED_MOST = 300, TRAIL_GROUPS = 2048;
 /** Of a square's banks, and of its places of rest in cover, one in each block of this many m (the one whose draw is least) is a
  * place the ways go to, so they meet at a few. The ground is looked at for liquid every `SCAN_M`, for cover every `COVER_SCAN_M`. */
 const PLACE_SPACING_M = 500, SCAN_M = 16, COVER_SCAN_M = 32;
@@ -49,6 +51,8 @@ export function trailInputs(slots: SquareSlot[], ground: number): string {
 
 /** The ways of the groups of one slot (all of one `body`) to one place `sink`, as they are added up: `mass` the passes a year that start in each cell. */
 interface Job { body: Body; sink: V2; kind: WayKind; animal: number; mass: Lattice }
+/** The groups a slot's ways are walked from, and how many of the slot's groups each stands for. */
+export interface TrailGroups { groups: readonly WalkGroup[]; each: number }
 /** A place of rest: where, and how thick the cover over it is (0..1). */
 interface Rest { at: V2; cover: number }
 
@@ -67,8 +71,8 @@ export class TrailPlan {
   /** Whether the last `step` stopped for ground that is not read yet (it is asked for; the work goes on when it comes). */
   stalled = false;
 
-  /** The ways of square (`sx`, `sy`) of `side` m, of the groups `groups` (the square's, made) and its slots. */
-  constructor(private sx: number, private sy: number, private side: number, private nav: Nav, private groups: WalkGroup[], private slots: SquareSlot[]) {
+  /** The ways of square (`sx`, `sy`) of `side` m, of its slots and the groups `groupsOf` gives for each (asked once the ground is read). */
+  constructor(private sx: number, private sy: number, private side: number, private nav: Nav, private groupsOf: (s: SquareSlot) => TrailGroups, private slots: SquareSlot[]) {
     this.lattice = new Lattice(sx * side, sy * side, side, WEAR_CELL_M);
   }
 
@@ -105,26 +109,25 @@ export class TrailPlan {
   private *jobsOf(gates: Map<string, V2>, rests: Rest[]): Generator<void> {
     const slots = [...this.slots].filter(s => s.is > 0 && s.walkMs > 0).sort((a, b) => b.is - a.is || a.row - b.row).slice(0, SLOTS_MOST);
     for (const s of slots) {
-      const own = this.groups.filter(g => g.slot === s.row);
+      const { groups: own, each } = this.groupsOf(s);
       if (!own.length) continue;
       const body = own[0].body, by = new Map<string, Job>();
       // (A group is on the ground about its home, which its bouts roam: its trips to a place start from anywhere in the disc of its
       // reach, each cell of it a share of its passes, on the lane of a body's width of the cell's width: the ways of the cell's members
-      // are as many lines side by side, and only where ways join do their passes fall on one lane. Of very many groups, every few-th
-      // stands for those between.)
-      const every = Math.max(Math.ceil(own.length / GROUPS_MOST), 1);
+      // are as many lines side by side, and only where ways join do their passes fall on one lane. Of very many groups, one stands
+      // for `each` of them.)
       const add = (place: V2, g: WalkGroup, reach: number, passes: number, kind: WayKind) => {
         const key = `${kind}:${place[0]}:${place[1]}`, job = by.get(key) ?? { body, sink: place, kind, animal: g.spec.animal, mass: new Lattice(this.lattice.x0, this.lattice.y0, this.side, WEAR_CELL_M) };
         by.set(key, job);
-        const members = Math.min(Math.max(s.is - g.ranks[0], 0), g.spec.size) * every, m = job.mass, cell = m.cellM, r = Math.max(reach, cell);
+        const members = Math.min(Math.max(s.is - g.ranks[0], 0), g.spec.size) * each, m = job.mass, cell = m.cellM, r = Math.max(reach, cell);
         const lane = Math.min(bodyWidthM(body) / cell, 1), share = (passes * members * lane * cell * cell) / (Math.PI * r * r), span = Math.ceil(r / cell);
         const ci = Math.floor((g.home[0] - m.x0) / cell), cj = Math.floor((g.home[1] - m.y0) / cell);
         for (let j = Math.max(cj - span, 0); j <= Math.min(cj + span, m.n - 1); j++) for (let i = Math.max(ci - span, 0); i <= Math.min(ci + span, m.n - 1); i++) {
           if (Math.hypot(m.x0 + (i + 0.5) * cell - g.home[0], m.y0 + (j + 0.5) * cell - g.home[1]) <= r) m.data[j * m.n + i] += share;
         }
       };
-      for (let i = 0; i < own.length; i += every) {
-        const g = own[i], reach = rangeReachM(g.spec, s.warmMs), shore = drinksADay(s) > 0 ? g.bank : null;
+      for (const g of own) {
+        const reach = rangeReachM(g.spec, s.warmMs), shore = drinksADay(s) > 0 ? g.bank : null;
         // (The bank the group's drinking bouts go to, taken to the nearest drinking place of the square.)
         const bank = shore ? this.nearestWithin(this.banks, shore.at, Infinity) : null;
         if (bank) add(bank, g, reach, 2 * drinksADay(s) * DAYS_A_YEAR, 'drink');

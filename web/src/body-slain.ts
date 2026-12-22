@@ -128,7 +128,7 @@ function vanishedOf(table: SlotTable, w: number, cell: TakerCell, row: number, y
 function vanishedPlaces(walk: WalkSource, t: number, asked: Vanished[]): (Place | null)[] {
   const table = walk.walk(t);
   return asked.map(a => {
-    const g = table?.groupsIn(a.sx, a.sy).find(g => g.slot === a.row && a.rank >= g.ranks[0] && a.rank < g.ranks[1]);
+    const slot = table?.table.bySquare.get(a.sy * table.w + a.sx)?.find(s => s.row === a.row), g = slot && table!.groupOfRank(slot, a.rank);
     if (!g) return null;
     const key = walk.chases.keyOf(g, a.rank, t) ?? g.keyOf(a.rank, t), s = Math.min(Math.max(t, key.t0), key.t1) - key.t0;
     return { x: key.p0[0] + key.v[0] * s, y: key.p0[1] + key.v[1] * s, ent: key.animal, len: a.young ? g.spec.youngM : g.spec.adultM };

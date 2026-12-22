@@ -78,8 +78,8 @@ async function findScene(page, say) {
       await P.look(page, { x: k.sx + 0.5, y: k.sy + 0.5, mpp: FIND_MPP, share: 1, real: FIND_S });
       await P.settle(page);
       const at = await page.evaluate(k => {
-        const e = window.__ew, t = e.between.now().ms / 1000, table = e.walkSource.walk(t), gs = table.groupsIn(k.sx, k.sy, t);
-        const prey = gs.find(g => g.slot === k.row && k.rank >= g.ranks[0] && k.rank < g.ranks[1]);
+        const e = window.__ew, t = e.between.now().ms / 1000, table = e.walkSource.walk(t);
+        const slot = table.table.bySquare.get(k.sy * table.w + k.sx)?.find(s => s.row === k.row), prey = slot && table.groupOfRank(slot, k.rank);
         return prey ? prey.keyOf(k.rank, t).p0.map(v => v / table.cellM) : null;
       }, k);
       if (!at) continue;

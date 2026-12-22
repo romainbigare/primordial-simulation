@@ -40,6 +40,8 @@ export interface State { change: Change; age: number; at: number; way: V2 }
 const WHOLE: State = { change: Change.Whole, age: Infinity, at: -Infinity, way: [0, 0] };
 const GONE: State = { change: Change.Gone, age: Infinity, at: -Infinity, way: [0, 0] };
 
+const NO_NAMES: ReadonlyMap<number, number> = new Map();
+
 export class Census {
   /** The members of the group drawn now (the group's members below it, counted from its first), the share of them young, and the frame of the world to come to. */
   shown: number;
@@ -51,7 +53,7 @@ export class Census {
   private last = -Infinity;
   private seen = -Infinity;
   /** The members named dead, by rank, and the real time each was named. */
-  private named = new Map<number, number>();
+  private named: ReadonlyMap<number, number> = NO_NAMES;
   /** Counts the censuses: what the draw's rows are told by. */
   revision = 0;
 
@@ -68,6 +70,7 @@ export class Census {
   /** The members named dead are these, by rank and the real time each was named (a tool's victims): each is gone from then, and its place in the ranks
    * stays. Those named before and not among them are forgotten. */
   setNamed(entries: [number, number][]): void {
+    if (!entries.length && !this.named.size) return;
     const next = new Map(entries);
     if (next.size === this.named.size && entries.every(([rank, at]) => this.named.get(rank) === at)) return;
     this.named = next;
@@ -113,7 +116,7 @@ export class Census {
 
   /** Whether some member's look changes by the clock at `t` (a fade is under way). */
   fading(t: number): boolean {
-    return this.steps.some(s => t >= s.t && t - s.t < OVERLAY_S) || this.growing(t) || [...this.named.values()].some(at => t - at < FADE_S);
+    return this.steps.some(s => t >= s.t && t - s.t < OVERLAY_S) || this.growing(t) || (this.named.size > 0 && [...this.named.values()].some(at => t - at < FADE_S));
   }
 
   /** Whether the members' lengths move at `t` (the young's share is changing over `YOUNG_GROWS_S`). */

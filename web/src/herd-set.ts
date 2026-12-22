@@ -41,9 +41,8 @@ export class HerdSet {
   private wet: Uint8Array | null = null;
   private liquidSeen = -1;
   private retiledAt = 0;
-  /** The timetable the herds were placed on and how many times its squares' groups had been made on their ground by then
-   * (`Timetable.rebuilt`). */
-  private placed: { table: Timetable | null; rebuilt: number } = { table: null, rebuilt: 0 };
+  /** The timetable the herds were placed on and how many times its groups had changed by then (`Timetable.changes`). */
+  private placed: { table: Timetable | null; changes: number } = { table: null, changes: 0 };
   /** The number of the cell of each square (herd-places.ts `cellsOfSquares`), of the takers now. */
   private cellAt: Int32Array = new Int32Array(0);
   /** The placing under way: the timetable, the next square (in rows) to place, the herds so far; whether another is asked for once it is done;
@@ -101,7 +100,7 @@ export class HerdSet {
     if (this.placing) { this.again = true; return; }
     const table = this.walk(between.now().ms / 1000);
     this.liquidSeen = this.ground?.liquidVersion ?? 0;
-    this.placed = { table, rebuilt: table?.rebuilt ?? 0 };
+    this.placed = { table, changes: table?.changes ?? 0 };
     if (!table) return;
     this.placing = { table, next: 0, out: [] };
     this.task = schedule.after(0, this.step);
@@ -127,7 +126,7 @@ export class HerdSet {
   };
 
   /** Look whether play became fast or left it (the herds of the takers alone are shown, or the herds are placed), and at real time whether the
-   * timetable was made anew, or more of its squares' groups on their ground, or the ground's liquid changed (at most once in `RETILE_MS` ms):
+   * timetable was made anew, or the groups it holds changed, or the ground's liquid changed (at most once in `RETILE_MS` ms):
    * the herds are placed anew. Asked at each frame of the live layer: it only compares numbers. */
   check(): void {
     if (!this.world || !this.source) return;
@@ -139,7 +138,7 @@ export class HerdSet {
     }
     if (fast) return;
     const table = this.walk(between.now().ms / 1000);
-    if (table && (table !== this.placed.table || table.rebuilt !== this.placed.rebuilt)) { this.place(); return; }
+    if (table && (table !== this.placed.table || table.changes !== this.placed.changes)) { this.place(); return; }
     const now = performance.now(), ground = this.ground;
     if (ground && ground.liquidVersion !== this.liquidSeen && now - this.retiledAt >= RETILE_MS) { this.retiledAt = now; this.place(); }
   }
