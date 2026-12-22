@@ -92,16 +92,6 @@ test('a tile without segments uploads just the three planes', () => {
   assert.deepEqual(gpu.boxes.map(b => b.box[3]), [SIDE, SIDE, SIDE]);
 });
 
-test('a tile outside the remaining batch stays intact for the next job', () => {
-  const up = new U.TileUpload(META), gpu = fakeGpu(), data = tileData();
-  up.send(1, data, undefined, 0);
-  up.send(2, data, undefined, 0);
-  up.sendTile(gpu, 1);
-  assert.equal(up.sendTile(gpu, 2, undefined, data.byteLength - 1), 0);
-  assert.ok(up.waits(2));
-  assert.equal(up.sendTile(gpu, 2, undefined, data.byteLength), data.byteLength);
-});
-
 test('page and preview writes change drawing contents without invalidating terrain residency', () => {
   const up = new U.TileUpload(META), gpu = fakeGpu();
   up.send(0, tileData(), undefined, 0);

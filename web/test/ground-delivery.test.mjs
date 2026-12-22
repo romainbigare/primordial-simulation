@@ -20,20 +20,3 @@ test('a late screen never acknowledges a replacement tile, and repeated screens 
   assert.equal(total('ground unused eviction'), 1);
   assert.equal(total('ground upload'), 1);
 });
-
-test('unused speculative tiles shrink prediction and useful ones restore it', () => {
-  const { GroundDelivery, keyOf, total } = modules(), d = new GroundDelivery();
-  d.want(d.predict(tiles), () => false, () => false);
-  for (const p of tiles.slice(0, 4)) d.evicted(keyOf(p.depth, p.x, p.y));
-  const reduced = d.predict(tiles);
-  assert.ok(reduced.length >= 1 && reduced.length < 4);
-  d.want(reduced, () => false, () => false);
-  const slot = {};
-  d.builtPlate(slot, reduced);
-  d.displayed(slot);
-  assert.ok(d.predict(tiles).length >= reduced.length);
-  assert.ok(d.predict(tiles).length <= 4);
-  assert.equal(total('ground prediction used'), reduced.length);
-  d.clear();
-  assert.equal(d.reporting, false);
-});

@@ -38,7 +38,7 @@ test('replanning reuses only matching footprints and always checks residency', (
     () => { reads++; return { ground: [at] }; }, () => 1, () => true, () => ({}), () => false);
   const g = { meta: { depths: [5, 13], size: 256 }, map: { w: 32, h: 32, square_depth: 2 } };
   const shown = { id: 1, cover: 1 };
-  const st = { store: { size: 0 }, versions: { shown, current: shown }, budget: { speculationWake() {} },
+  const st = { store: { size: 0 }, versions: { shown, current: shown }, budget: { },
     land: { tiles: { want() {}, has: () => resident } } };
   const run = dpr => (st.plan = planFor(st, g, { cam: {}, then: {}, dpr })).queue[0].ready;
   assert.equal(run(2), false);

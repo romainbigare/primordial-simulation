@@ -55,7 +55,7 @@ export function showShare(st: MapState): void {
   st.land?.show(v?.land ?? 0);
 }
 
-/** The time the card takes to draw plates for the whole screen, ms (0: none timed). */
+/** The time the card takes to draw plates for the whole screen at the measured rate, ms (0: no grid). */
 export function screenMs(st: MapState): number {
   const g = st.grid;
   return g ? st.budget.screenMs(st.cv.clientWidth * st.cv.clientHeight * st.drawnDpr() ** 2) : 0;
@@ -124,12 +124,10 @@ export function betweenSoon(st: MapState): void {
   // cancelling and rearming the timer cannot starve water and live animation during terrain work.
   const beat = st.ticks.wait(now);
   if (beat === 0) { st.ticks.run(now); return; }
-  const speculation = st.budget.speculationWait(now);
-  const wait = Math.min(drawn, beat, st.beat.pace.resumeIn(now), speculation);
+  const wait = Math.min(drawn, beat, st.beat.pace.resumeIn(now));
   if (wait === Infinity) return;
   st.soonTimer = schedule.after(wait, () => {
     st.ticks.run(performance.now());
-    if (speculation <= wait + 1) { st.budget.speculationWake(); st.planDue = true; st.scheduleFrame(); }
     if (drawn <= wait + 1) st.invalidate(); else betweenSoon(st);
   });
 }

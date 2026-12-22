@@ -18,7 +18,7 @@ export interface MapPicture { w: number; h: number; data: Uint8Array; box: [numb
 /** The plant cover, which the plates draw in their passes: it prepares the marks of a plate before its draw (`prepare`: where the map's corner is at (`ox`, `oy`)
  * css px, a square takes `s` css px, a css px `d` px of the target and `seen` px of the screen, the view is `W` x `H` css px, of which only the part `clip` of the
  * target is drawn, at `moment` (which gives the time its fire stands at), adding to `waiting` the programs it goes without) with the blocks of the trees' tiles it reads that are not decided (`decidingOf`, then
- * `decideSome` a job's cells at a time), draws the marks (`drawDecided`), and gives what the ground draws of it (`under`, its bindings, a square taking `s` css px and a css px `seen` px of the screen). */
+ * `decideSome` a batch's cells at a time), draws the marks (`drawDecided`), and gives what the ground draws of it (`under`, its bindings, a square taking `s` css px and a css px `seen` px of the screen). */
 export interface GpuLayer {
   prepare(gpu: HeldGpu, v: CoverView, waiting: string[]): CoverDraw | null;
   decidingOf(gpu: HeldGpu, todo: Decide[]): Deciding;

@@ -1,5 +1,5 @@
 // The animals' packs on their way to the card and on it (animal-store.ts chooses which): a pack's file (`animals/<name>-<pack>-<size>.png`) is fetched, the detail's worker (detail-worker.ts)
-// makes its cells' table and mip levels, and its cells are shelved (animal-shelves.ts) in one array of a fixed size for the device, made and written in jobs of the map (`Packs.upload`), with the lookup texture
+// makes its cells' table and mip levels, and its cells are shelved (animal-shelves.ts) in one array of a fixed size for the device, made and written in the map's batches (`Packs.upload`), with the lookup texture
 // (animal-lookup.ts) that tells the shaders where each cell lies. Each animal is drawn from the smallest pack it has that is large enough.
 import { Gpu, TOUCH_SCREEN, Texture } from './gpu';
 import { Book, Place, Size } from './animal-shelves';
@@ -20,7 +20,7 @@ interface Resident extends Head { ent: number; pack: PackName; size: number }
 
 /** Packs fetched and decoded at once, and how long a size whose pack found no room waits, ms. */
 const LOADS_AT_ONCE = 2, RETRY_MS = 5000;
-/** The bytes of the array (four a texel, every layer and level) and of the blank (two layers of one texel): what making them is counted as in a job. */
+/** The bytes of the array (four a texel, every layer and level) and of the blank (two layers of one texel): what making them is counted as in a batch. */
 const ARRAY_BYTES = SPRITE_LAYERS * 4 * Array.from({ length: SPRITE_LEVELS }, (_, k) => (SPRITE_SIDE >> k) ** 2).reduce((a, b) => a + b, 0), BLANK_BYTES = 2 * 4;
 
 /** A pack on its way: its job, what it is, what the worker made of it so far and how many cells are written. */
@@ -56,7 +56,7 @@ export class Packs {
   /** The array on `gpu`, else a blank texel (no animal is drawn); none before the job made one (`upload`). */
   on(gpu: Gpu): Texture | null { return this.gpu === gpu && this.texture ? this.texture : this.blank; }
 
-  /** The lookup of the cells on `gpu` (none before the job made it). */
+  /** The lookup of the cells on `gpu` (none before it is made). */
   cells(gpu: Gpu): Texture | null { return this.lookupOf().on(gpu); }
 
   /** Whether the card is to be sent something: a texture to make (the blank, the lookup, the array once a pack has room in it), cells of a pack to write, or the lookup's cells. */
@@ -72,7 +72,7 @@ export class Packs {
   /** Whether cells of a pack that has room wait to be written. */
   private cellsWait(): boolean { return this.texture !== null && [...this.coming.values()].some(l => l.head && l.made.length); }
 
-  /** One job of the card, on `gpu`: the textures not made are made (and read while empty, `HeldGpu.touch`: the cells go in a job after); else the cells that came are written up to `limit` bytes (one
+  /** One piece of the upload, on `gpu`: the textures not made are made (and read while empty, `HeldGpu.touch`: the cells go in a later piece); else the cells that came are written up to `limit` bytes (one
    * cell at least) and the lookup's cells sent. The bytes. */
   upload(gpu: Gpu, limit: number): number {
     let bytes = 0;

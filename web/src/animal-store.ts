@@ -42,14 +42,14 @@ export class AnimalStore {
   /** Whether packs are on their way, or an animal in view still lacks the size it needs. */
   coming(): boolean { return this.packs.coming.size > 0 || this.lacking; }
 
-  /** The array of sprites on `gpu` (a blank one of one texel while no pack is in it), and the lookup of its cells; none before the job that makes them (`upload`) has run. */
+  /** The array of sprites on `gpu` (a blank one of one texel while no pack is in it), and the lookup of its cells; none before `upload` has made them. */
   texture(gpu: Gpu): Texture | null { return this.packs.on(gpu); }
   lookup(gpu: Gpu): Texture | null { return this.packs.cells(gpu); }
 
   /** Whether something waits for the card: a texture to make, or cells to write. */
   waiting(): boolean { return this.packs.due(); }
 
-  /** The job of the animals on `gpu` (`Packs.upload`): textures made, else cells written up to `limit` bytes. The bytes. */
+  /** A piece of the animals' upload on `gpu` (`Packs.upload`): textures made, else cells written up to `limit` bytes. The bytes. */
   upload(gpu: Gpu, limit: number): number { return this.packs.upload(gpu, limit); }
 
   /** After the GPU lost what it held: the packs are loaded anew where animals are in view. */

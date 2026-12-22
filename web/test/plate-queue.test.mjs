@@ -143,7 +143,7 @@ test('a pinch in never gives up a plate of less rank than the one it draws, and 
   assert.ok(final.filter(w => w.why === 'rank').slice(0, 20).every(w => w.held), 'the plates of least rank are held');
 });
 
-test('ground keeps live needs first and ranks shared version blockers ahead of other work', () => {
+test('ground keeps live needs first and ranks the inputs the pending version shares ahead of its others', () => {
   const view = P.cellsInView(g, sc, lv.fine).flatMap(at => P.groundUnder(g, at, 0));
   const used = new Set(view.map(key));
   const tiles = [];
@@ -223,20 +223,7 @@ test('bundle rank keeps a visible source chain together and dispatches it before
   t.diagnostic(`priority chain completes after ${finish(order)} jobs, compared with ${finish(baseline)} without bundle ranks`);
 });
 
-test('speculative admission never blocks visible or mirror ground', () => {
-  const visible = P.cellsInView(g, sc, lv.fine)[0];
-  const remote = { depth: lv.fine, x: 1000, y: 1000 };
-  const mirror = { depth: lv.fine, x: 1001, y: 1000 };
-  const tiles = [0, 1, 2].map(x => ({ depth: 99, x, y: 0 }));
-  const plates = [visible, remote, mirror].map(at => ({ at }));
-  const demand = P.groundWanted(g, sc, plates, w => [tiles[plates.indexOf(w)]], () => 1, p => p === mirror, extra => extra, () => false);
-  const keys = new Set(demand.keys.map(key));
-  assert.ok(keys.has(key(tiles[0])) && keys.has(key(tiles[2])));
-  assert.ok(!keys.has(key(tiles[1])));
-});
-
-
-test('predicted finer plates need budget even where they overlap the view', () => {
+test('a plate finer than the view shows is ahead of it, unless the pending version holds its place', () => {
   const at = P.cellsInView(g, sc, lv.fine + 1)[0];
   assert.ok(at);
   assert.equal(P.plateInView(g, sc, at), true);
@@ -244,15 +231,4 @@ test('predicted finer plates need budget even where they overlap the view', () =
   assert.equal(P.immediatePlate(g, sc, at, true), true);
   const current = P.cellsInView(g, sc, lv.fine)[0];
   assert.equal(P.immediatePlate(g, sc, current, false), true);
-});
-
-test('extra ground follows an off-centre pinch to the predicted depth', () => {
-  const goal = screenOf(10.8, 11.7, S * 8);
-  const pinch = { ...sc, then: goal.cam };
-  const predicted = P.levelsAt(g, goal.cam.s * sc.dpr).fine;
-  const expected = P.cellsInView(g, goal, predicted).flatMap(at => P.groundUnder(g, at, 0));
-  let asked = [];
-  P.groundWanted(g, pinch, [], () => [], () => 1, () => false, extra => (asked = extra));
-  assert.ok(asked.length > 0);
-  assert.deepEqual(new Set(asked.map(key)), new Set(expected.map(key)));
 });

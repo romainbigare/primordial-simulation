@@ -1,7 +1,7 @@
-// The scripted gestures of the plates' streaming (docs: the plan's 5.1): a fake renderer that finishes `P` megapixels a
-// frame and a fake ground that answers after `G` frames, driven by the page's own pure logic (grid, choice, store, queue,
-// budget) as the frame of the page drives it: land the job that finished, choose what the screen shows, assert, send the
-// next job. Run it by itself for the table: `node test/plate-gesture.mjs` (after `npx tsc -p .`).
+// The scripted gestures of the plates' streaming (docs: the plan's 5.1): a fake card that takes a fixed time a batch, a time a
+// megapixel of plates and a time for its screen, its fences looked at once a frame, and a fake ground that answers after `G` frames, driven by the page's own pure logic (grid, choice, store, queue,
+// budget) as the frame of the page drives it: land the batch that finished, choose what the screen shows, assert, send the
+// next batch. Run it by itself for the table: `node test/plate-gesture.mjs` (after `npx tsc -p .`).
 import { P, worldOf } from './plate-kit.mjs';
 import { FPS, WORLD_CHANGE_AT, LOST_AT, scenarios } from './plate-scripts.mjs';
 
@@ -16,17 +16,20 @@ const SLOTS = P.slotsFor(P.LAYERS_TOUCH), DRAWN_DPR = 2, SCREEN = { w: 390 * DRA
 const GROUND_FRAMES = 4, REACH_M = 20, WARM_FRAMES = 150, FADE_FRAMES = 90, MOVE_REST_FRAMES = 9;
 /** Slots the base may hold (depths 0 to 2 of a map one plate holds: 1 + 4 + 16): the plan leaves them out of its room. */
 const BASE_PLATES = 21;
-/** A frame of the fake renderer, ms. */
+/** A frame of the display, ms. */
 const FRAME_MS = 1000 / 60;
 const key = p => P.keyOf(p.depth, p.x, p.y);
 /** A plate ranks below this where the screen lacks a level at its place (plate-rank.ts: the levels lacking come first in a rank, 32 steps each). */
 const RANK_URGENT = 32 * 32;
 
-/** One run of a scenario at `mp` megapixels a frame the renderer finishes, on a map of `size` squares. */
+/** The rows a batch finishes rather than leaves (map-jobs.ts `SLIVER_ROWS`). */
+const SLIVER_ROWS = 8;
+
+/** One run of a scenario on the card `card` ({ fixed, perMp, screen }: ms a batch, ms a megapixel of plates, ms of its screen), on a map of `size` squares. */
 class Run {
-  constructor(size, globe, mp) {
+  constructor(size, globe, card) {
     this.g = worldOf(size, 1, undefined, { slots: SLOTS, ...SCREEN });
-    this.mp = mp; this.globe = globe;
+    this.card = card; this.globe = globe;
     this.frame = 0; this.shown = 1; this.pending = null; this.fade = 0; this.due = false; this.begun = 0; this.arrived = 0; this.shownAt = 0; this.pendingAt = 0; this.mostSlots = 0; this.fadeFrames = 0; this.fadeMoving = 0;
     this.busy = new Set();
     this.focus = new P.Focus(); this.spared = new Set();
@@ -35,7 +38,7 @@ class Run {
     this.motion = new P.CameraMotion();
     this.ground = new Map(); this.job = null; this.cur = null; this.lastMove = -1e9;
     this.plan = null; this.planDue = true; this.groundReadyAt = 0;
-    this.violations = []; this.rec = []; this.veil = 0; this.jobs = 0; this.sharp = false; this.mpSharp = 0; this.mpAll = 0;
+    this.violations = []; this.rec = []; this.shows = 0; this.dropped = 0; this.newest = this.shown; this.veil = 0; this.jobs = 0; this.sharp = false; this.mpSharp = 0; this.mpAll = 0;
   }
 
   groundReady(t) { return t.depth < this.g.meta.depths[0] + P.BASE_DEPTHS || (this.ground.has(P.keyOf(t.depth, t.x, t.y)) && this.ground.get(P.keyOf(t.depth, t.x, t.y)) + GROUND_FRAMES <= this.frame); }
@@ -50,19 +53,20 @@ class Run {
     return { cam, then: this.motion.ahead(cam, pose.w, pose.h), w: pose.w, h: pose.h, dpr: DRAWN_DPR, copies: P.copiesOf(this.g, cam, pose.w, this.globe), wrap: this.globe };
   }
 
-  /** The frame: the job that finished lands, a version begins as soon as a season is due and none is pending, the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
-   * chosen and checked, then the next job is sent. */
+  /** The frame: the batch that finished lands, a version begins where a season is due, none is pending and the screen is sharp (and is let go where the view goes soft before its fade), the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
+   * chosen and checked, then the next batch is sent. */
   step(sc, motion, record) {
     this.frame++;
-    this.budget.frame(this.frame * FRAME_MS);
-    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.cost, (this.frame - this.job.sentAt) * FRAME_MS, this.frame - this.job.sentAt > 1); for (const [version, slot, at] of this.job.done) { if (version < this.shown) this.store.release(slot); else this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
+    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.px, (this.frame - this.job.sentAt) * FRAME_MS, this.job.allowed, 0); for (const [version, slot, at] of this.job.done) { if (version !== this.shown && version !== this.pending) this.store.release(slot); else this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
-    if (this.due && this.pending === null) { this.pending = this.shown + 1; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; if (this.cur && this.cur.version === this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; } }
+    const sharp = this.sharpView(sc);
+    if (this.pending !== null && this.fade === 0 && !sharp) this.letGo();
+    if (this.due && this.pending === null && sharp && !this.focus.moving()) { this.pending = ++this.newest; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; if (this.cur && this.cur.version === this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; } }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
     if (this.fade > 0 && --this.fade === 0) {
-      this.shown = this.pending; this.shownAt = this.pendingAt; this.pending = null; this.store.swap(); this.store.retire(slot => slot.version < this.shown); this.planDue = true;
+      this.shows++; this.shown = this.pending; this.shownAt = this.pendingAt; this.pending = null; this.store.swap(); this.store.retire(slot => slot.version < this.shown); this.planDue = true;
       if (this.cur && this.cur.version < this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; }
     }
     this.resting = resting;
@@ -71,6 +75,15 @@ class Run {
     this.mostSlots = Math.max(this.mostSlots, this.store.counts().held);
     if (this.fade > 0) { this.fadeFrames++; if (!resting) this.fadeMoving++; }
     if (!this.job) this.send(sc, !resting);
+  }
+
+  /** Whether every cell in view has a plate at the depth asked (map-plan.ts `viewSharp`). */
+  sharpView(sc) { return P.cellsInView(this.g, sc, P.levelsAt(this.g, sc.cam.s * sc.dpr).fine).every(p => this.store.best(p) !== null); }
+
+  /** The season drawn aside is given up, due again (map-clock.ts `letGoMonth`). */
+  letGo() {
+    if (this.cur && this.cur.version === this.pending) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; }
+    this.pending = null; this.due = true; this.dropped++; this.store.dropAside(); this.planDue = true;
   }
 
   /** The focus field, one step: the page's `focusStep` (map-compose.ts). */
@@ -130,16 +143,17 @@ class Run {
     return this.plan.list;
   }
 
-  /** The next job: the rest of the plate in hand, then the plates wanted in order, as many rows as the budget allows. Plates are drawn in place, of the version shown
+  /** The next batch: the rest of the plate in hand, then the plates wanted in order, as many rows as the room holds. Plates are drawn in place, of the version shown
    * (the version shown); the version pending is drawn aside, moving or at rest. */
   send(sc, moving) {
     const { g, store } = this, list = this.planFor(sc, !moving), pace = this.motion.pace(this.frame * FRAME_MS, ...this.size);
     for (const w of list) if (!w.held && !w.ready) this.askGround(w.at);
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.at)));
     if (!this.cur && queue.length === 0) return;
-    let left = this.budget.units('plate', pace), used = 0;
+    let left = this.budget.room, used = 0;
     const done = [];
     while (left >= P.PLATE_SIDE) {
+      if (done.length && !this.cur && left < SLIVER_ROWS * P.PLATE_SIDE) break;
       if (!this.cur) {
         const w = queue.shift();
         if (!w) break;
@@ -148,14 +162,14 @@ class Run {
         this.cur = { at: w.at, version: w.version, slot, rows: 0 };
         this.busy.add(key(w.at));
       }
-      const rows = Math.min(P.PLATE_SIDE - this.cur.rows, Math.floor(left / P.PLATE_SIDE));
+      const rest = P.PLATE_SIDE - this.cur.rows, fit = Math.floor(left / P.PLATE_SIDE), rows = rest - fit <= SLIVER_ROWS ? rest : fit;
       this.cur.rows += rows; left -= rows * P.PLATE_SIDE; used += rows * P.PLATE_SIDE;
       if (this.cur.rows === P.PLATE_SIDE) { done.push([this.cur.version, this.cur.slot, this.cur.at]); this.cur = null; }
     }
     if (used === 0) return;
     this.mpAll += used / 1e6; if (this.sharp) this.mpSharp += used / 1e6;
-    const cost = this.budget.sent('plate', used, pace);
-    this.job = { cost, sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(used / (this.mp * 1e6))), done };
+    const { fixed, perMp, screen } = this.card, ms = fixed + screen + used * perMp / 1e6;
+    this.job = { px: used, allowed: this.budget.landingMs(pace), sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(ms / FRAME_MS)), done };
     this.jobs++;
   }
 
@@ -163,8 +177,8 @@ class Run {
 }
 
 /** Play a scenario; the result holds the frames, the violations and the softness. */
-export function play(size, sc, mp) {
-  const run = new Run(size, sc.globe === true, mp), start = sc.at(0);
+export function play(size, sc, card) {
+  const run = new Run(size, sc.globe === true, card), start = sc.at(0);
   let before = start;
   const total = sc.frames + sc.rest;
   for (let f = -WARM_FRAMES; f < total; f++) {
@@ -181,28 +195,33 @@ export function play(size, sc, mp) {
 function summary(run, sc) {
   const rec = run.rec, over2 = r => r.soft[2] + r.soft[3], deepest = r => (r.soft[3] > NO_AREA ? 3 : r.soft[2] > NO_AREA ? 2 : r.soft[1] > NO_AREA ? 1 : 0);
   const moving = rec.slice(0, sc.frames), resting = rec.slice(sc.frames), settled = resting.findIndex(r => over2(r) < NO_AREA || r.pending);
+  const whole = resting.findIndex(r => r.soft[0] > 1 - NO_AREA && !r.pending);
   return {
     name: sc.name, frames: rec.length, behindAtRest: Math.max(0, ...rec.filter(r => r.rest).map(r => r.behind)), veil: run.veil, violations: run.violations, jobs: run.jobs,
     worst: Math.max(...rec.map(deepest)), peak2: Math.max(...rec.map(over2)), mean2: moving.reduce((a, r) => a + over2(r), 0) / Math.max(moving.length, 1),
-    begun: run.begun, shown: run.shown, pending: run.pending, mostSlots: run.mostSlots, fadeFrames: run.fadeFrames, fadeMoving: run.fadeMoving,
+    begun: run.begun, dropped: run.dropped, shows: run.shows, shown: run.shown, pending: run.pending, mostSlots: run.mostSlots, fadeFrames: run.fadeFrames, fadeMoving: run.fadeMoving,
     frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).filter(r => !r.pending).map(over2)), softPending: rec.filter(r => r.pending && over2(r) > NO_AREA).length,
-    settleS: settled < 0 ? Infinity : settled / FPS, totalMp: run.mpAll, sharpMp: run.mpSharp, evicted: run.store.counts().evicted, rec,
+    settleS: settled < 0 ? Infinity : settled / FPS, sharpS: whole < 0 ? Infinity : whole / FPS, totalMp: run.mpAll, sharpMp: run.mpSharp, evicted: run.store.counts().evicted, rec,
   };
 }
 
-/** The table of results the lead reads: a row for a scenario, a map size and a renderer speed. */
+/** The table of results the lead reads: a row for a scenario, a map size and a card. */
 export function table(results) {
-  const pct = x => `${(100 * x).toFixed(1)}%`, head = ['scenario', 'squares', 'MP/frame', 'frames', 'veil', 'jobs', 'worst soft', 'peak 2+', 'mean 2+ (move)', 'frames 2+', 'to 0-1 soft', 'evicted'];
-  const rows = results.map(r => [r.name, r.size, r.mp, r.frames, r.veil, r.jobs, r.worst, pct(r.peak2), pct(r.mean2), r.frames2, Number.isFinite(r.settleS) ? `${r.settleS.toFixed(2)} s` : '> 1 s', r.evicted]);
+  const pct = x => `${(100 * x).toFixed(1)}%`, head = ['scenario', 'squares', 'card', 'frames', 'veil', 'jobs', 'worst soft', 'peak 2+', 'mean 2+ (move)', 'frames 2+', 'to 0-1 soft', 'to sharp', 'evicted'];
+  const s = x => (Number.isFinite(x) ? `${x.toFixed(2)} s` : 'never');
+  const rows = results.map(r => [r.name, r.size, nameOf(r.card), r.frames, r.veil, r.jobs, r.worst, pct(r.peak2), pct(r.mean2), r.frames2, s(r.settleS), s(r.sharpS), r.evicted]);
   const wide = head.map((h, i) => Math.max(h.length, ...rows.map(r => String(r[i]).length)));
   return [head, ...rows].map(r => r.map((c, i) => String(c).padEnd(wide[i])).join('  ')).join('\n');
 }
 
-/** Every scenario on each map size at each renderer speed. */
-export function playAll(sizes, speeds) { return sizes.flatMap(size => speeds.flatMap(mp => scenarios(size).map(sc => ({ ...play(size, sc, mp), size, mp })))); }
+/** A card as the table names it. */
+export const nameOf = ({ fixed, perMp, screen }) => `${fixed}+${screen} ms, ${perMp} ms/Mpx`;
+
+/** Every scenario on each map size on each card. */
+export function playAll(sizes, cards) { return sizes.flatMap(size => cards.flatMap(card => scenarios(size).map(sc => ({ ...play(size, sc, card), size, card })))); }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
-  const results = playAll([32, 128], [0.05, 0.15, 0.4]);
+  const results = playAll([32, 128], [{ fixed: 7, perMp: 10, screen: 10 }, { fixed: 2, perMp: 100, screen: 10 }, { fixed: 15, perMp: 30, screen: 10 }]);
   console.log(table(results));
-  for (const r of results) for (const v of r.violations) console.log(`${r.name} (${r.size}, ${r.mp} MP): ${v}`);
+  for (const r of results) for (const v of r.violations) console.log(`${r.name} (${r.size}, ${nameOf(r.card)}): ${v}`);
 }

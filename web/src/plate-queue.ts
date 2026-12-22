@@ -1,8 +1,8 @@
-// Which plates to draw next, in what order, and how much of one to draw in a job. Pure: no GPU, no DOM.
+// Which plates to draw next, in what order. Pure: no GPU, no DOM.
 import { across, keyOf, MOST_TILES } from './ground-types';
 import { type Screen, cellsInView, plateInView, immediatePlate, cellRect, areaOf } from './plate-choice';
 import { type Grid, type PlateAt, groundUnder, levelsAt } from './plate-grid';
-import { compareKeys, thenScreen, rankKeyOf, wantedPlates } from './plate-rank';
+import { compareKeys, rankKeyOf, wantedPlates } from './plate-rank';
 
 /** Why a plate is wanted, in the order of the queue. */
 export type Why = 'rank' | 'asset';
@@ -66,7 +66,7 @@ export interface GroundDemand {
 
 /** Live ground, then dependencies ranked by visible area per measured worker time, those of the plates needed now first
  * (`mirror`: a place the version pending must hold is needed, in view or not). */
-export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?: number }[], under: (w: { at: PlateAt }) => PlateAt[], cost: (t: PlateAt) => number = () => 1, mirror: (p: PlateAt) => boolean = () => false, predict: (extra: PlateAt[]) => PlateAt[] = extra => extra, admit: (t: PlateAt) => boolean = () => true): GroundDemand {
+export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?: number }[], under: (w: { at: PlateAt }) => PlateAt[], cost: (t: PlateAt) => number = () => 1, mirror: (p: PlateAt) => boolean = () => false): GroundDemand {
   const keys: PlateAt[] = [], seen = new Set<number>(), fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
   const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
   // Keep each plate's ready inputs pinned with its missing inputs. A phone can hold only a prefix of this list.
@@ -110,23 +110,13 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?:
   }
   units.sort((a, b) => +b.visible - +a.visible || (a.bundle ?? Infinity) - (b.bundle ?? Infinity) || b.score - a.score);
   const deferred: PlateAt[][] = [];
-  for (const unit of units) {
-    const tiles = unit.visible ? unit.tiles : unit.tiles.filter(tile => seen.has(keyOf(tile.depth, tile.x, tile.y)) || admit(tile));
+  for (const { tiles } of units) {
     const extra = new Set(tiles.map(t => keyOf(t.depth, t.x, t.y)).filter(key => !seen.has(key)));
     if (extra.size && keys.length + extra.size > capacity) deferred.push(tiles);
     else tiles.forEach(add);
   }
   for (const tiles of deferred) tiles.forEach(add);
-  // Predict only the direction of travel; stationary cameras spend no worker time on adjacent depths.
-  const required = keys.length;
-  const direction = Math.sign(sc.then.s - sc.cam.s);
-  const destination = levelsAt(g, sc.then.s * sc.dpr).fine;
-  const depth = direction > 0 ? Math.max(fine + 1, destination) : fine + direction;
-  if (direction && depth >= g.meta.depths[0] && depth <= g.top) {
-    for (const at of cellsInView(g, thenScreen(g, sc), depth)) groundUnder(g, at, 0).forEach(add);
-  }
-  const extra = keys.splice(required);
-  return { keys: keys.concat(predict(extra).filter(admit)), dispatch };
+  return { keys, dispatch };
 
   /** Within the live and the remaining tiers, rank each tile by the detail it helps complete per worker millisecond.
    * Shared inputs help several plates. A plate split by the memory limit cannot complete and contributes no score. Ties
@@ -169,7 +159,7 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?:
   }
 }
 
-/** The plate in hand (being drawn over several jobs) kept while it is wanted and can be drawn: its version alive and the plate in the
+/** The plate in hand (being drawn over several batches) kept while it is wanted and can be drawn: its version alive and the plate in the
  * queue `wanted`, not held and its ground ready. A plate that is no more is let go (null), so that the plates the view wants now are
  * drawn: no plate in hand holds the sender shut. */
 export function inHand<T extends { at: PlateAt; version: number }>(hand: T | null, wanted: (Want & { version: number })[], alive: number[]): T | null {

@@ -2,7 +2,7 @@
 // they are of, the one job in flight, the timers of what is under way. Every part of the map (map-*.ts) reads and sets it;
 // each field has the one part that writes it named in its comment.
 import { coastMode } from './coast-mode';
-import { type Fence, HeldGpu, Texture, TOUCH_SCREEN } from './gpu';
+import { HeldGpu, Texture, TOUCH_SCREEN } from './gpu';
 import { schedule } from './schedule';
 import { FieldWindow, MapLook } from './field-window';
 import { Land } from './land';
@@ -25,8 +25,7 @@ import type { PlateDrawing } from './plate-draw';
 import { type FieldsOf, Versions } from './map-version';
 import { Season } from './season';
 import { Catchup } from './ground-catchup';
-import type { Job } from './map-jobs';
-import { SupportOrder } from './map-order';
+import type { Batch } from './map-jobs';
 import type { Plan } from './map-plan';
 import type { GpuLayer, GroundWindow, View } from './map-types';
 
@@ -125,7 +124,7 @@ export class MapState {
   /** The screen's sharpness: the focus field (plate-focus.ts), and the places of every plate it can read (`fieldReads`), the plates eviction spares for the version shown: a larger set than the mirror (map-season.ts `mirrorOf`), which is what the screen composes from now. */
   readonly sharp = new Focus();
   readonly spared = new Set<number>();
-  /** The screen composed from them (made with the grid), and what a job costs the card. */
+  /** The screen composed from them (made with the grid), and how much a batch holds. */
   compose: PlateCompose | null = null;
   readonly budget = new JobBudget();
   /** PlateStore revision used to compute focus and the plates protected from eviction. */
@@ -142,12 +141,11 @@ export class MapState {
   reducedMotion = false;
   /** The squares the player changed, whose plates are drawn first (`MapView.stale`).*/
   hurry: Squares | null = null;
-  /** The one job in flight and the plate being drawn over jobs (map-jobs.ts). */
-  job: Job | null = null;
-  screenFence: Fence | null = null;
-  readonly support = new SupportOrder();
+  /** The one batch in flight (map-frame.ts). */
+  sent: Batch | null = null;
   /** Invalidates asynchronous readbacks when the context or world is replaced. */
   readGeneration = 0;
+  /** The plate being drawn over batches (map-jobs.ts). */
   drawing: PlateDrawing | null = null;
   /** The plates the plan wants, in order, and the camera and size it was made for (map-plan.ts). */
   plan: Plan | null = null;
@@ -188,17 +186,12 @@ export class MapState {
   redraw(): void { this.overlayDirty = true; this.scheduleFrame(); }
   scheduleFrame(): void { if (!this.raf) this.raf = schedule.next(() => { this.raf = 0; this.drawFrame(); }); }
 
-  /** Drop work for the old grid. Its fences still occupy their slots until the GPU reaches them. */
+  /** Drop work for the old grid. A batch in flight stays in flight until the card reaches its fence. */
   resetWork(contextLost = false): void {
     this.submittedView = null;
     this.overlayDirty = true;
-    if (contextLost) {
-      this.job = null;
-      this.screenFence = null;
-    } else if (this.job) {
-      this.job.whole = [];
-      this.job.cost = null;
-    }
+    if (contextLost) this.sent = null;
+    else if (this.sent) Object.assign(this.sent, { whole: [], px: 0 });
     // Requests still queued belong to the old grid. Submitted reads check the same generation on completion.
     this.readGeneration++;
     for (const accept of this.asked) accept(null);
@@ -207,7 +200,6 @@ export class MapState {
     this.windowBusy = false;
     this.drawing = this.plan = null;
     this.planDue = this.dirty = true;
-    this.support.clear();
   }
 
   /** The map's squares of the fields `fields` make, made the first time they are drawn; null: none. */

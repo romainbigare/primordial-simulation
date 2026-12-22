@@ -10,7 +10,7 @@ export class Beat {
   readonly visible = new Set<number>();
   /** CPU time in the composition that owns the pending screen fence. */
   composeMs: number | null = null;
-  /** Time from the screen submission through placement of the batch's shared fence and flush. */
+  /** Time from the screen submission through placement of the batch's fence and flush. */
   submitMs: number | null = null;
   submitted(fence: Fence | null): void {
     this.submitMs = this.visible.size && fence ? fence.ms() : null;

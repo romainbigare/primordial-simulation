@@ -8,7 +8,7 @@ import { ResourceTracker } from './gpu-webgl2-stats';
 import type { ResourceStats } from './gpu-webgl2-stats';
 import { NOISE_SIDE, noiseTable } from './gpu-noise';
 import { BIND } from './layout';
-import { BOOK, measured, spend } from './cost';
+import { measured, spend } from './cost';
 
 /** The extension that times what the card does (EXT_disjoint_timer_query_webgl2): a query of the time elapsed, and
  * whether a timing was disturbed (the card's clock jumped: its results mean nothing). */
@@ -35,7 +35,7 @@ function attach(x: Target | null): Attach | null {
 }
 
 /** A fence the GPU signals once it has done all sent before it, and what waits for it. */
-interface OpenFence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[]; count: number }
+interface OpenFence { sync: WebGLSync | null; /** When it was sent and when it was first seen signalled (null: not yet), performance.now ms. */ at: number; seen: number | null; waiting: (() => void)[] }
 /** A promise that is kept once the fence `f` is seen signalled. */
 const waitFor = (f: OpenFence): Promise<void> => new Promise(resolve => (f.seen !== null ? resolve() : f.waiting.push(resolve)));
 
@@ -62,9 +62,6 @@ class WebGl2 implements Back {
   /** Whether `tick` was called since the last look of the page's own wait for the next frame (`watch`). */
   private ticked = false;
   private watching = false;
-  private batchDepth = 0;
-  private flushPending = false;
-  private batchFence: OpenFence | null = null;
   private lossGeneration = 0;
 
   /** The noise's gradients every program that draws noise reads (`BIND.noiseGradients`), made with the context. */
@@ -252,63 +249,32 @@ class WebGl2 implements Back {
   }
 
   submit(): Fence {
-    const at = performance.now(), fence = this.send(true, at);
-    return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - at, done: () => waitFor(fence), get shared() { return fence.count > 1; } };
+    const at = performance.now(), fence = this.send(at);
+    return { landed: () => fence.seen !== null, ms: () => (fence.seen ?? performance.now()) - at, done: () => waitFor(fence) };
   }
 
-  batch<T>(f: () => T): T {
-    this.batchDepth++;
-    try { return f(); } finally {
-      if (--this.batchDepth === 0 && this.flushPending) {
-        this.flushPending = false;
-        if (this.gl.isContextLost()) this.lose();
-        else {
-          const fence = this.batchFence;
-          this.batchFence = null;
-          if (fence) this.place(fence);
-          if (this.gl.isContextLost()) this.lose();
-          else {
-            const began = performance.now();
-            try { this.gl.flush(); } finally {
-              const ms = performance.now() - began;
-              measured(BOOK.frame.submit, ms);
-              measured('map batch flush ms', ms);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  inFlight(): number { return this.fences.length + (this.batchFence ? 1 : 0); }
+  inFlight(): number { return this.fences.length; }
 
   lost(): boolean { return this.gl.isContextLost(); }
 
   behind(): number {
-    const at = Math.min(this.fences[0]?.at ?? Infinity, this.batchFence?.at ?? Infinity);
-    return Number.isFinite(at) ? performance.now() - at : 0;
+    return this.fences.length ? performance.now() - this.fences[0].at : 0;
   }
 
   /** Once the GPU has finished all that was sent now. */
-  private done(): Promise<void> { return waitFor(this.send(false, performance.now())); }
+  private done(): Promise<void> { return waitFor(this.send(performance.now())); }
 
   /** A fence behind all that was sent, and the work sent to the card. */
-  private send(share: boolean, at: number): OpenFence {
+  private send(at: number): OpenFence {
     const gl = this.gl, lost = gl.isContextLost();
-    if (!lost && share && this.batchDepth && this.batchFence) {
-      this.batchFence.count++;
-      measured('map fence shared', 1);
-      return this.batchFence;
-    }
-    const fence: OpenFence = { sync: null, at, seen: lost ? at : null, waiting: [], count: 1 };
+    const fence: OpenFence = { sync: null, at, seen: lost ? at : null, waiting: [] };
     if (lost) { this.lose(); return fence; }
-    if (this.batchDepth && share) this.batchFence = fence;
-    else this.place(fence);
-    if (this.batchDepth) this.flushPending = true; else gl.flush();
+    this.place(fence);
+    gl.flush();
     return fence;
   }
 
-  /** Insert one physical sync after the commands it covers. */
+  /** Insert the sync after the commands it covers. */
   private place(fence: OpenFence): void {
     const gl = this.gl, began = performance.now();
     let failure: unknown = null;
@@ -369,8 +335,6 @@ class WebGl2 implements Back {
   private lose(): void {
     this.lossGeneration++;
     this.resources.lose();
-    this.flushPending = false;
-    if (this.batchFence) { this.fences.push(this.batchFence); this.batchFence = null; }
     for (const f of this.fences.splice(0)) { f.seen = performance.now(); f.waiting.splice(0).forEach(go => go()); }
     for (const t of this.timings.splice(0)) t.finish(null);
     this.timing = false;

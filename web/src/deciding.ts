@@ -1,12 +1,12 @@
 // The blocks of the trees' tiles decided a few at a time. `Vegetation.prepare` (vegetation.ts) makes a decision of the blocks a plate reads: the rectangles of the atlas to draw (tree-tiles.ts `missing`), the marks of
-// every block before the reach words of any (a block's reach reads the marks of the blocks about it); `decideSome` draws as many of their rows as a job of the budget (job-budget.ts `decide`) holds, in order, so a plate's
-// decision is as many jobs as its cells ask and no first slice of a plate hides the cost.
+// every block before the reach words of any (a block's reach reads the marks of the blocks about it); `decideSome` draws as many of their rows as the batch's room holds (map-jobs.ts), in order, so a plate's
+// decision spans as many batches as its cells ask.
 import type { Draw, Gpu, Texture } from './gpu';
 
 /** A rectangle of the atlas to draw (x, y, w, h texels) in a pass, with the bindings of the tile it is in, and what to do once its last row is drawn (the blocks in it are decided: tree-tiles.ts `BlockRect`). */
 export interface Decide { pass: 'marks' | 'reach'; rect: number[]; binds: Draw['binds']; landed: () => void }
 
-/** The cells of a decision still to be decided: the rectangles to draw, taken from the front a few rows at a time (`decideSome`), so a job holds as many cells as its budget asks. */
+/** The cells of a decision still to be decided: the rectangles to draw, taken from the front a few rows at a time (`decideSome`), so a batch holds as many cells as its room has. */
 export interface Deciding {
   /** Cells to decide, all together and still to do (a cell is a texel of the marks pass and one of the reach pass). */
   cells: number;
@@ -17,6 +17,9 @@ export interface Deciding {
   words: Texture[];
   reach: Texture;
 }
+
+/** The pixels the two passes draw for a cell decided. */
+export const DECIDED_CELL_PX = 2;
 
 /** A decision of the rectangles `todo`: the marks' before the reach words'. */
 export function decidingOf(todo: Decide[], atlas: { words: Texture[]; reach: Texture }): Deciding {

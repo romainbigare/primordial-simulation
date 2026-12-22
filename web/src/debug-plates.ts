@@ -16,8 +16,8 @@ export interface PlateGauges {
   settled: boolean;
   /** What the picture still waits for, by name (empty where it is settled). */
   unsettled: string[];
-  /** Plate pixels the next job is sized to. */
-  slicePx: number;
+  /** Plate pixels the next batch may hold (job-budget.ts `room`). */
+  roomPx: number;
   /** Plates wanted, by reason, and plates that wait for the ground's tiles. */
   queue: { rank: number; asset: number };
   waitingForGround: number;
@@ -26,7 +26,7 @@ export interface PlateGauges {
   held: number; lit: number;
   /** The depths the field is kept above the plates' finest by the slots (`levelsAt`), and the layers of the trees' and the water's arrays taken from a plate that held them. */
   cut: number; stolen: Stolen;
-  /** The cost of a megapixel of plates drawn, ms, at each depth the budget has measured: [depth, ms]. */
+  /** The measured time of a megapixel of plates, ms. */
   msPerMp: number;
   /** Versions of the world being drawn, and fades running. */
   versions: number; fades: number;
@@ -63,6 +63,15 @@ const minus = (a: Sums, b: Sums): Sums => ({
   jobs: a.jobs.map((v, i) => v - b.jobs[i]), landed: a.landed.map((v, i) => v - b.landed[i]), plateMp: a.plateMp - b.plateMp,
   evicted: a.evicted - b.evicted, fences: a.fences - b.fences, drawCalls: a.drawCalls - b.drawCalls, composeMs: a.composeMs - b.composeMs, composes: a.composes - b.composes,
 });
+
+/** The second's batches: how many, the plate pixels each with plates held, the room, how long they took to land and how many were late. */
+function batchesPerS(roomPx: number): Record<string, unknown> {
+  const plates = spent(BOOK.jobs.plate), landed = spent(BOOK.batch.landed);
+  return {
+    per_s: digits(spent(BOOK.batch.sent)), with_plates_per_s: digits(plates), plate_px_each: plates ? Math.round(spent(BOOK.units.plate) / plates) : null,
+    room_px: roomPx, plate_landing_ms: landed ? digits(spent(BOOK.batch.ms) / landed) : null, plate_late_per_s: digits(spent(BOOK.batch.late)),
+  };
+}
 
 /** A gesture under way: when it began, the sums then, and the worst of what the map showed. */
 interface Gesture {
@@ -168,7 +177,7 @@ export class PlateWatch {
       composed: this.composed, composed_gap_ms: Math.round(this.gap), compose_ms: composes > 0 ? [digits(spent(BOOK.compose) / composes), digits(longest(BOOK.compose))] : null,
       draw_calls: composes > 0 ? digits(spent(BOOK.drawCalls) / composes) : null,
       presented_dpr: digits(p.presentedDpr), uncovered_px: this.uncovered, soft_share: shareOf(p.softPx).map(v => digits(v, 3)), displayed_soft_share: shareOf(p.displayedSoftPx).map(v => digits(v, 3)), settled: p.settled, unsettled: p.unsettled,
-      jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, slice_px: p.slicePx, plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: digits(p.msPerMp),
+      jobs: Object.fromEntries(KINDS.map((k, i) => [k, d.jobs[i]])), job_frames_to_land: d.landed, batches: batchesPerS(p.roomPx), plate_mpx_s: digits(d.plateMp, 2), ms_per_mp: digits(p.msPerMp),
       job_send: Object.fromEntries(KINDS.map(k => { const n = spent(BOOK.jobs[k]), ms = spent(BOOK.sendMs[k]); return [k, { jobs_per_s: digits(n), ms_per_s: digits(ms), mean_ms: n ? digits(ms / n) : null }]; })),
       plate_parts: Object.fromEntries(Object.entries(BOOK.plateParts).map(([name, key]) => { const n = spent(`${key} n`); return [name, { calls_per_s: digits(n), ms_per_s: digits(spent(key)), mean_ms: n ? digits(spent(key) / n) : null, peak_ms: n ? digits(longest(key)) : null }]; })),
       work_units_per_s: Object.fromEntries(Object.entries(BOOK.units).map(([name, key]) => [name, digits(spent(key))])),

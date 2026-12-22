@@ -177,7 +177,7 @@ The picture tool's `owner` set takes the second snapshot and plays one month int
 
 With Debug off, the browser keeps local checkpoints on changes of zoom level and samples completed screens
 at most once a second. Compare the submitted composition count with `landed_composition`, the last one whose
-fence completed. The full checkpoints include support work in flight, tile worker memory and texture bytes.
+fence completed. The full checkpoints include the batch in flight, tile worker memory and texture bytes.
 A new Debug recording starts its own tail. While Debug records, the browser keeps the last 32 regular samples and lifecycle events locally if storage permits.
 The same journal also keeps the eight newest `render` samples. Each spans about 250 ms of visible frames, longer
 if the page stalls. It gives the camera, water target, current fence ages, count of finished screens and peak
@@ -245,11 +245,12 @@ a page its CPU or GPU use: `perf` gives what it can, once a second (frames, the 
 made, the gear, whether the world is held, how long the last probe waited for the worker, `probe_wait_ms`, the live layer's beats a second, the ms spent on paths, and the bytes written to the signs' and lines' textures).
 Its `plates` part says what the map's plates did that second: the frames composed and the longest gap between two, the page thread's ms
 in a composed frame (mean and most) and the draw calls in it, the screen pixels with no plate under them (`uncovered_px`: always 0) and the
-share of the screen 0, 1, 2 and 3 or more levels softer than asked, the jobs sent by kind and how many frames each took to land (the GPU time
-the card gives), the size of the next job, the megapixels of plates drawn a second and the ms a megapixel the budget thinks, the queue by reason, the
+share of the screen 0, 1, 2 and 3 or more levels softer than asked, the batches that held work by kind and how many frames they took to land, under
+`batches` how many went a second, the plate pixels of each, the room (the most the next may hold), the ms a plate batch took to
+land and how many landed late, the megapixels of plates drawn a second and the measured ms a megapixel, the queue by reason, the
 plates waiting for the ground, the plates held, pinned, evicted and lit, the memory by array, the versions, the ms from a world frame to its
 commit and the fences looked at in a frame. Each gesture (a finger down on the map, or a wheel, until the plates are settled) adds a
-`gesture` event with its duration, frames, composed frames, worst gap, most uncovered pixels, worst softness and the sums of the jobs;
+`gesture` event with its duration, frames, composed frames, worst gap, most uncovered pixels, worst softness and the sums of the batches by kind;
 `summary.txt` has a line for each. `web/src/debug-plates.ts` makes these numbers from the sums (`BOOK` in `web/src/cost.ts`) and the levels the
 map gives (`PlateGauges`). The events `gear`, `hold` and
 `hold-stale` say what the player set and when a hold began or ended. It also says what the page loads and makes as it goes (`web/src/trace.ts`): the ground's detail
@@ -310,7 +311,7 @@ an error on the page (each told with how many times), a check that made no sampl
 pixel); (b) the share of the screen two or more levels soft, weighted by time, over `SOFT_SHARE_MOST` for the kind of phase (a pinch in 15%, a pinch out 2%, a pan 2%, a rest 0, counted from
 `LIFT_SPELL_MOST_S` after its start); (c) a spell of two or more levels soft after a lift longer than `LIFT_SPELL_MOST_S` (0.5 s); (d) plates with a level step; (e) the screen more than `BEHIND_MOST` (1) months behind the world
 at rest (`shown.frames` against the world's). Each script has the line `verdict` (the numbers of (a) to (e)) and the line `plates`: the megapixels of plates drawn a second while plates are wanted
-(`plates not current`), the frames with no job while a plate waits for ground, and the ground jobs (tiles) a second. The picture check that says the line before: the frames wrong of those checked, the worst
+(`plates not current`), the frames with no batch of work while a plate waits for ground, and the batches with ground (tiles) a second. The picture check that says the line before: the frames wrong of those checked, the worst
 share of small pixels wrong and the seconds that held a wrong frame. For each script:
 
 - `picture check`: the frames checked, the wrong ones, the worst share and the seconds with a wrong frame. `flags_<script>.jpg`
@@ -320,7 +321,7 @@ share of small pixels wrong and the seconds that held a wrong frame. For each sc
 - A line each for the whole script, the moving phases, the phases at rest and each phase: frames a second, the worst gap
   between two frames, how many gaps pass 50, 100, 250 and 500 ms, the frames composed a second and their worst gap, the frames
   with any uncovered pixel (must be 0), the shares of the screen 0, 1, 2 and 3 or more levels soft, `settled` as a share of the
-  frames with what the map waited for (the names of `MapView.unsettled`), what the live layer waited for, the jobs a second and
+  frames with what the map waited for (the names of `MapView.unsettled`), what the live layer waited for, the kinds of work the batches held a second and
   the fences a frame.
 - `gap N ms at T s: ...`: the eight longest gaps, each with what the page's book counted between its two frames, only the
   columns that rose: jobs by kind, ms of the page's thread (`compose ms`, `send <kind> ms`, `map draw ms`, `gpu submit ms`, the

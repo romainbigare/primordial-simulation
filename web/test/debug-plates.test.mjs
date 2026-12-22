@@ -7,7 +7,7 @@ const make = (source, events, clock = { now: 0 }) => new Function('source', 'eve
   const performance = { now: () => clock.now };
   ${plain('cost')}\n${plain('debug-plates')}\nreturn { watch: new PlateWatch(source, (k, d) => events.push({ k, ...d })), BOOK, spend, measured };`)(source, events, clock);
 
-const GAUGES = { presentedDpr: 2, uncoveredPx: 0, softPx: [90, 10, 0, 0], displayedSoftPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], slicePx: 1e5, queue: { cover: 0, reach: 4, asset: 0 }, waitingForGround: 1, held: 40, lit: 2, cut: 0, stolen: { trees: 0, water: 0, inUse: { trees: 0, water: 0 } }, msPerMp: 21.34, versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
+const GAUGES = { presentedDpr: 2, uncoveredPx: 0, softPx: [90, 10, 0, 0], displayedSoftPx: [90, 10, 0, 0], settled: false, unsettled: ['job in flight'], roomPx: 1e5, queue: { cover: 0, reach: 4, asset: 0 }, waitingForGround: 1, held: 40, lit: 2, cut: 0, stolen: { trees: 0, water: 0, inUse: { trees: 0, water: 0 } }, msPerMp: 21.34, versions: 1, fades: 0, memoryMb: [['plates', 68.2]] };
 
 /** A page at 60 frames a second whose map composes every `every` frames. */
 function play(frames, every, gauges) {
@@ -65,6 +65,8 @@ test('perf exposes the last cost window by job, plate part and work unit', () =>
   const clock = { now: 0 }, events = [], p = make({ composed: () => 0, plates: () => GAUGES }, events, clock);
   p.watch.start(0);
   p.spend(p.BOOK.jobs.plate, 2); p.spend(p.BOOK.sendMs.plate, 12);
+  p.spend(p.BOOK.batch.sent, 3); p.spend(p.BOOK.units.plate, 9000);
+  p.spend(p.BOOK.batch.landed, 2); p.spend(p.BOOK.batch.ms, 50); p.spend(p.BOOK.batch.late, 1);
   p.measured(p.BOOK.plateParts.ground, 2); p.measured(p.BOOK.plateParts.ground, 4);
   p.spend(p.BOOK.units.decide, 25); clock.now = 1000;
   const perf = p.watch.perf(1000);
@@ -72,6 +74,7 @@ test('perf exposes the last cost window by job, plate part and work unit', () =>
   assert.deepEqual(perf.job_send.ground, { jobs_per_s: 0, ms_per_s: 0, mean_ms: null });
   assert.deepEqual(perf.plate_parts.ground, { calls_per_s: 2, ms_per_s: 6, mean_ms: 3, peak_ms: 4 });
   assert.equal(perf.work_units_per_s.decide, 25);
+  assert.deepEqual(perf.batches, { per_s: 3, with_plates_per_s: 2, plate_px_each: 4500, room_px: 1e5, plate_landing_ms: 25, plate_late_per_s: 1 });
 });
 
 test('a gesture reports missing plate readings after its last move', () => {

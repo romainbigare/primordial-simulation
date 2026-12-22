@@ -1,7 +1,7 @@
 // Drawing a plate of the slow layer into a layer of the plates' arrays (docs: strategy "2.4 Drawing plates in the background"). A plate's bytes are a pure
 // function of its place, the world and the assets: it is drawn at the pixel size of its own texel (`plateCamera`), never at the screen's, with the ground read
 // from the page of its own rectangle (never the view's), and its gutter holds the world beyond its edge, so two plates that meet agree on their border.
-// A plate is begun (`startPlate`), its plant cover's marks are decided once for the plate's rectangle (`decidePlate`: jobs of their own, a few cells at a time) and it is drawn
+// A plate is begun (`startPlate`), its plant cover's marks are decided once for the plate's rectangle (`decidePlate`: a few cells at a time) and it is drawn
 // alone to its end, in slices of rows (`drawPlate`). The decision is owned by the plate being drawn (`PlateDrawing`) and every slice draws from it, so nothing between two
 // slices can take the marks away.
 import { HeldGpu, Target, Texture, notMade } from './gpu';
@@ -156,14 +156,14 @@ function drawCover(st: PlateState, gpu: HeldGpu, d: PlateDrawing, clip: number[]
 /** A plate was not drawn for the reason `why` (`BOOK.refused`): false. */
 function refused(why: string): false { spend(why, 1); return false; }
 
-/** Begin the plate `d` at `moment` (the first job a plate has): its camera, its marks prepared and its side layers taken. False where a program or data the plate needs is not ready. */
+/** Begin the plate `d` at `moment` (the first step a plate has): its camera, its marks prepared and its side layers taken. False where a program or data the plate needs is not ready. */
 export function startPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Moment, version: Version, rankOf: (t: TileAt) => number): boolean {
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d, version.fields)) return refused(BOOK.refused.data);
   return timed(BOOK.plateParts.begin, () => beginPlate(st, gpu, d, moment, version, rankOf)) || refused(BOOK.refused.begin);
 }
 
-/** Decide up to `limit` cells of the blocks of the trees' tiles the begun plate `d` reads (at least one row of cells): the job of deciding is the card's work of the marks' two passes, sized by the cells they cover. The cells decided;
+/** Decide up to `limit` cells of the blocks of the trees' tiles the begun plate `d` reads (at least one row of cells): deciding is the card's work of the marks' two passes, sized by the cells they cover. The cells decided;
  * the plate is `decided` once all its blocks are. */
 export function decidePlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, limit: number): number {
   const done = d.deciding && st.layer ? timed(BOOK.plateParts.decide, () => st.layer!.decideSome(gpu, d.deciding!, limit)) : 0;

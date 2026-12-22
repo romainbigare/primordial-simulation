@@ -1,13 +1,14 @@
-// Run the map scheduler with fences that the test signals after the card falls behind.
+// Run the map's scheduler, one batch in flight, with fences that the test signals.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
 function fixture(coastMode = 'baseline', wet = false) {
   const queue = [], commands = [];
-  let peak = 0, lost = false, months = 0, uploads = 0, polls = 0;
+  let peak = 0, lost = false, months = 0, uploads = 0, polls = 0, layers = 0, cells = 0;
+  const samples = [];
   const gpu = {
-    batch: run => run(), sample: (_label, run) => run(), tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
+    sample: (_label, run) => run(), tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
     submit() {
       const job = { commands: commands.splice(0), done: false };
       queue.push(job);
@@ -31,23 +32,25 @@ function fixture(coastMode = 'baseline', wet = false) {
       st.screenDpr = sc.dpr;
       commands.push(['screen', sc.camera, st.versions.shown.id]);
     },
-    clearScreen: () => commands.push('clear'), detailWaiting: () => false,
-    pace: () => 1, notMade: () => [], readWindow: () => null, waterLive: () => wet,
-    readClasses: st => { commands.push('readback'); gpu.submit(); st.asked.length = 0; return Promise.resolve(); },
+    clearScreen: () => commands.push('clear'), detailWaiting: () => layers > 0,
+    detailUpload: () => (layers > 0 ? (layers--, commands.push('detail'), 1000) : 0),
+    pace: () => 1, moving: () => false, momentOf: noop, squaresRank: noop, startPlate: () => true, decidePlate: () => 0, notMade: () => [], readWindow: () => null, waterLive: () => wet,
+    readClasses: st => { commands.push('readback'); st.asked.length = 0; return Promise.resolve(); },
     inHand: hand => hand, plateState: st => st, PlateDrawing, placeKey: p => p.x, plateRank: noop, spares: noop,
     drawPlate: (_st, _gpu, d, rows) => { commands.push(['plate', d.at.x]); d.rows += rows; return true; },
   };
-  const source = ['pace', 'debug-screens', 'beat', 'cost', 'map-order', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
-  const { plates, wantsFrame, SupportOrder, MapState, Beat } = new Function(...Object.keys(deps),
-    `${source}\nreturn { plates, wantsFrame, SupportOrder, MapState, Beat };`)(...Object.values(deps));
+  const source = ['pace', 'debug-screens', 'beat', 'cost', 'deciding', 'map-jobs', 'map-frame', 'map-state'].map(plain).join('\n');
+  const { plates, wantsFrame, MapState, Beat } = new Function(...Object.keys(deps),
+    `${source}\nreturn { plates, wantsFrame, MapState, Beat };`)(...Object.values(deps));
   const tiles = {
     arrivals: 0, waiting: () => true, uploadChoice: () => ({ layer: 5, visible: true }),
     upload: (_gpu, layer) => { commands.push(['ground', layer]); uploads++; return 70_000; },
+    delivery: { builtPlate: noop },
   };
   const st = {
     room: MapState.prototype.room, drawnDpr: MapState.prototype.drawnDpr, dpr: () => 2,
-    composed: 0, landedComposition: 0, cellM: 2000, gpu, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, screenFence: null, job: null, drawing: null, dirty: true, planDue: false,
-    support: new SupportOrder(), asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
+    composed: 0, landedComposition: 0, cellM: 2000, gpu, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, sent: null, drawing: null, dirty: true, planDue: false,
+    asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
       current: { id: 1 }, shown: { id: 1, look: 'layer,' }, pending: null, fade: false,
@@ -55,14 +58,14 @@ function fixture(coastMode = 'baseline', wet = false) {
       endFade() { if (!this.fade) return false; this.fade = false; this.shown = { id: 2, look: 'layer,' }; return true; },
       alive: () => [1], of: v => ({ id: v }),
     },
-    store: { slot: () => null, take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },
-    budget: { speculationWait: () => Infinity, speculationWake: noop, speculate: () => true, frame: noop, landed: noop, targetMs: () => 4, units: () => 16, plateRows: (drawn, left) => Math.min(16 - drawn, Math.floor(left / 16)), cellPx: () => 1, sent: (work, units) => ({ work, units }) },
+    store: { slot: () => ({}), take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },
+    budget: { room: 16 * 16, targetMs: () => 0, landingMs: () => 25, landed: (...sample) => { samples.push(sample); return false; } },
     month: { running: () => true, run: () => { months++; return 0; } },
-    season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false },
+    season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false, upload: () => 0 },
     squaresOf: () => ({}), invalidate() { this.dirty = true; },
   };
   return {
-    st, queue, counts: () => ({ peak, polls, months, uploads }),
+    st, queue, samples, counts: () => ({ peak, polls, months, uploads }), detail: n => { layers = n; },
     frame(camera) { st.frames++; if (camera !== undefined) { st.camera = camera; st.dirty = true; } plates(st, gpu, st.grid); },
     wants: () => wantsFrame(st), land: () => { for (const s of queue) s.done = true; },
     lose: () => { lost = true; }, restore: () => { lost = false; MapState.prototype.resetWork.call(st, true); },
@@ -70,17 +73,17 @@ function fixture(coastMode = 'baseline', wet = false) {
   };
 }
 
-test('delayed fences coalesce changed frames, keep polling and draw the latest camera', () => {
+test('one batch is in flight: it holds the uploads and the screen behind one fence, and the next waits for it', () => {
   const m = fixture();
   for (let i = 1; i <= 8; i++) m.frame(i);
-  assert.deepEqual(m.queue.map(s => s.commands), [[['ground', 5]], [['screen', 1, 1]]]);
-  assert.deepEqual(m.counts(), { peak: 2, polls: 8, months: 8, uploads: 1 });
+  assert.deepEqual(m.queue.map(s => s.commands), [[['ground', 5], ['screen', 1, 1]]]);
+  assert.deepEqual(m.counts(), { peak: 1, polls: 8, months: 8, uploads: 1 });
   assert.equal(m.wants(), true);
   m.land();
   m.frame();
-  assert.deepEqual(m.queue.slice(2).map(s => s.commands), [[['ground', 5]], [['screen', 8, 1]]]);
+  assert.deepEqual(m.queue[1].commands, [['ground', 5], ['screen', 8, 1]], 'the latest camera');
   for (let i = 9; i < 20; i++) { m.land(); m.frame(i); }
-  assert.equal(m.counts().peak, 2);
+  assert.equal(m.counts().peak, 1);
   assert.equal(m.counts().uploads, 13, 'uploads progress during continuous camera changes');
 });
 
@@ -90,91 +93,110 @@ test('a fade can finish while the card is busy and still submits its final versi
   m.st.versions.fade = true;
   m.frame();
   assert.equal(m.st.versions.shown.id, 2);
-  assert.equal(m.queue.length, 2);
+  assert.equal(m.queue.length, 1);
   m.land();
   m.frame();
-  assert.deepEqual(m.queue.at(-1).commands, [['screen', 1, 2]]);
+  assert.deepEqual(m.queue.at(-1).commands.at(-1), ['screen', 1, 2]);
 });
 
-test('world replacement retains occupied slots and context restoration drops them and redraws', () => {
+test('world replacement keeps the batch in flight without its plates and context restoration drops it and redraws', () => {
   const m = fixture();
   m.frame(1);
-  m.st.job.whole.push({ slot: 0, version: 1, at: { x: 5 } });
+  m.st.sent.whole.push({ slot: 0, version: 1, at: { x: 5 } });
+  m.st.sent.px = 256;
   m.st.drawing = { slot: 0 };
   const replies = [];
   m.st.asked.push(result => replies.push(result));
   m.reset();
   assert.deepEqual(replies, [null]);
   assert.equal(m.st.asked.length, 0);
-  assert.deepEqual(m.st.job.whole, []);
+  assert.deepEqual([m.st.sent.whole, m.st.sent.px], [[], 0]);
   assert.equal(m.st.drawing, null);
-  assert.ok(m.st.screenFence && m.st.job);
   m.frame(2);
-  assert.equal(m.queue.length, 2);
+  assert.equal(m.queue.length, 1);
   m.lose();
   m.frame(3);
-  assert.equal(m.queue.length, 2);
+  assert.equal(m.queue.length, 1);
   assert.equal(m.counts().months, 3);
   m.land();
   m.restore();
-  assert.equal(m.st.screenFence, null);
-  assert.equal(m.st.job, null);
+  assert.equal(m.st.sent, null);
   m.frame();
-  assert.deepEqual(m.queue.at(-1).commands, [['screen', 3, 1]]);
+  assert.deepEqual(m.queue.at(-1).commands.at(-1), ['screen', 3, 1]);
 });
 
-test('a read then a ready visible plate take precedence over a ground backlog', async () => {
+test('a plate shows once its batch is seen landed, and the card\'s time goes to the budget with what it held', () => {
+  const m = fixture(), whole = [];
+  m.st.store.whole = slot => whole.push(slot);
+  m.st.store.slot = () => ({ version: 1, at: { x: 5 } });
+  m.st.land.tiles.uploadChoice = () => null;
+  m.st.plan.queue.push({ ready: true, held: false, at: { x: 5, visible: true }, version: 1 });
+  m.frame(1);
+  assert.deepEqual(m.queue[0].commands, [['plate', 5], ['screen', 1, 1]]);
+  assert.deepEqual([m.st.sent.px, m.st.sent.whole.length, m.samples.length, whole.length], [256, 1, 0, 0]);
+  m.st.plan.queue.length = 0;
+  m.land();
+  m.frame(2);
+  assert.deepEqual(whole, [0]);
+  assert.equal(m.samples[0][0], 256);
+  assert.equal(m.samples[0][2], 25);
+});
+
+test('a batch holds a piece of every upload that waits and the plates, whatever goes with them', () => {
+  const m = fixture();
+  m.st.live = { need: { moves: false }, toSend: () => true, upload: () => 500 };
+  m.detail(3);
+  m.st.plan.queue.push({ ready: true, held: false, at: { x: 5, visible: true }, version: 1 });
+  m.frame(1);
+  assert.deepEqual(m.queue[0].commands, [['ground', 5], 'detail', ['plate', 5], ['screen', 1, 1]]);
+  assert.deepEqual(m.st.sent.kinds, ['ground', 'detail', 'animals', 'plate']);
+});
+
+test('the uploads go on while the thread\'s time for a step lasts', () => {
+  const m = fixture();
+  let tiles = 3;
+  m.st.budget.targetMs = () => Infinity;
+  m.st.land.tiles.uploadChoice = () => (tiles > 0 ? { layer: tiles--, visible: true } : null);
+  m.detail(2);
+  m.frame(1);
+  assert.deepEqual(m.queue[0].commands.slice(0, -1), [['ground', 3], 'detail', ['ground', 2], 'detail', ['ground', 1]]);
+});
+
+test('a ready plate in view goes before one ahead of it, and a read asked for goes with the batch', async () => {
   const m = fixture();
   const entry = (x, visible) => ({ ready: true, held: false, at: { x, visible }, version: 1 });
+  m.st.budget.room = 16 * 16;
+  m.st.land.tiles.uploadChoice = () => null;
   m.st.plan.queue.push(entry(40, false), entry(5, true));
   m.st.asked.push(() => {});
   m.frame(1);
-  assert.deepEqual(m.queue[0].commands, ['readback']);
-  await Promise.resolve();
-  m.land();
-  m.frame(2);
-  assert.deepEqual(m.queue[2].commands, [['plate', 5]]);
-  assert.equal(m.counts().uploads, 0);
+  assert.deepEqual(m.queue[0].commands, ['readback', ['plate', 5], ['screen', 1, 1]]);
 });
 
-test('a version can draw a ready root while its visible refinement is waiting', () => {
+test('a version can draw a ready root while its visible finer plate is waiting', () => {
   const m = fixture();
+  m.st.land.tiles.uploadChoice = () => null;
   m.st.plan.mirror.add(2);
   m.st.plan.queue.push({ ready: false, at: { x: 5, visible: true }, version: 1 }, { ready: true, at: { x: 2 }, version: 1 });
   m.frame(1);
-  assert.deepEqual(m.queue[0].commands, [['plate', 2]]);
+  assert.deepEqual(m.queue[0].commands[0], ['plate', 2]);
 });
 
-test('sustained urgent requests still admit other waiting work', () => {
-  const order = fixture().st.support, jobs = [];
-  for (let i = 0; i < 18; i++) {
-    jobs.push(order.send([{ kind: 'readback', priority: 0 }, { kind: 'ground', priority: 2 }, { kind: 'detail', priority: 5 }], kind => kind));
-  }
-  assert.deepEqual(jobs.slice(0, 6), Array(6).fill('readback'));
-  assert.deepEqual(jobs.slice(6, 8), ['ground', 'detail']);
+test('a full plate does not start another for a few rows of room', () => {
+  const m = fixture();
+  m.st.budget.room = 16 * 17;
+  m.st.budget.targetMs = () => Infinity;
+  m.st.land.tiles.uploadChoice = () => null;
+  for (const x of [1, 2]) m.st.plan.queue.push({ ready: true, at: { x, visible: true }, version: 1 });
+  m.frame(1);
+  assert.deepEqual(m.queue[0].commands.slice(0, -1), [['plate', 1]]);
+  assert.equal(m.st.drawing, null);
 });
 
-test('failed or obsolete class reads settle every caller', async () => {
-  const errors = [];
-  const read = new Function('BIND', 'reportError', `${plain('map-readback')}\nreturn readClasses;`)({}, error => errors.push(error));
-  const accepted = [], st = { w: 1, h: 1, readGeneration: 0, asked: [c => accepted.push(c)] };
-  const gpu = { texture: () => ({ w: 1, h: 1 }), pass: () => ({ draw() {}, end() {} }), read: () => Promise.reject(new Error('lost read')) };
-  await read(st, gpu, { binds: () => ({}) });
-  assert.deepEqual(accepted, [null]);
-  assert.equal(errors.length, 1);
-  st.asked.push(c => accepted.push(c));
-  gpu.read = () => Promise.resolve(Uint8Array.of(2, 0, 0, 255));
-  const pending = read(st, gpu, { binds: () => ({}) });
-  st.readGeneration++;
-  await pending;
-  assert.deepEqual(accepted, [null, null]);
-  assert.deepEqual(st.asked, []);
-});
-
-test('offscreen uploads only replan, but temporary camera movement and its return both submit', () => {
+test('uploads out of view only replan, but temporary camera movement and its return both submit', () => {
   const m = fixture();
   m.st.land.tiles.uploadChoice = () => ({ layer: 5, visible: false });
-  const screens = () => m.queue.filter(q => q.commands[0]?.[0] === 'screen').length;
+  const screens = () => m.queue.filter(q => q.commands.some(c => c[0] === 'screen')).length;
   m.frame(); m.land(); m.frame();
   assert.equal(screens(), 1);
   m.st.cam.ox = 3;
@@ -185,12 +207,26 @@ test('offscreen uploads only replan, but temporary camera movement and its retur
   assert.equal(screens(), 3);
 });
 
+test('continuous terrain frames cannot keep cancelling a due animation beat', () => {
+  let now = 0, beats = 0;
+  const doc = { hidden: false }, schedule = { cancel() {}, after() {} };
+  const { Ticks, betweenSoon } = new Function('performance', 'document', 'schedule',
+    plain('ticks') + '\n' + plain('map-clock') + '\nreturn { Ticks, betweenSoon };')({ now: () => now }, doc, schedule);
+  const st = { versions: { pending: true }, live: { dueIn: () => Infinity }, beat: { pace: { resumeIn: () => Infinity } },
+    ticks: new Ticks([{ fps: () => 10, wants: () => true, run: () => beats++ }]) };
+  for (; now < 1000; now += 16) betweenSoon(st);
+  assert.equal(beats, 9);
+  doc.hidden = true;
+  for (; now < 2000; now += 16) betweenSoon(st);
+  assert.equal(beats, 9);
+});
+
 test('a long fence wakes a blocked map once and leaves gestures and month work immediate', async () => {
   const m = fixture();
   let resolve, wakes = 0;
   const done = new Promise(accept => { resolve = accept; });
   m.st.scheduleFrame = () => wakes++;
-  m.st.screenFence = { ms: () => 500, done: () => done };
+  m.st.sent = { fence: { ms: () => 500, done: () => done }, kinds: [] };
   assert.equal(m.wants(), true);
   m.st.month.running = () => false;
   assert.equal(m.wants(), false);
@@ -219,65 +255,20 @@ test('unchanged polling frames reuse focus until residency, motion or the camera
   assert.equal(st.focusSteps, 4);
 });
 
-test('continuous terrain frames cannot keep cancelling a due animation beat', () => {
-  let now = 0, beats = 0;
-  const doc = { hidden: false }, schedule = { cancel() {}, after() {} };
-  const { Ticks, betweenSoon } = new Function('performance', 'document', 'schedule',
-    plain('ticks') + '\n' + plain('map-clock') + '\nreturn { Ticks, betweenSoon };')({ now: () => now }, doc, schedule);
-  const st = { budget: { speculationWait: () => Infinity }, versions: { pending: true }, live: { dueIn: () => Infinity }, beat: { pace: { resumeIn: () => Infinity } },
-    ticks: new Ticks([{ fps: () => 10, wants: () => true, run: () => beats++ }]) };
-  for (; now < 1000; now += 16) betweenSoon(st);
-  assert.equal(beats, 9);
-  doc.hidden = true;
-  for (; now < 2000; now += 16) betweenSoon(st);
-  assert.equal(beats, 9);
-});
-
 test('the canvas and the screen are of the plan\'s one density, and the canvas is resized only in the frame that draws it', () => {
   for (const [dpr, drawn] of [[1, 1], [2, 2], [3, 2]]) {
     const m = fixture(), st = m.st;
     st.gpuCv = { width: 1, height: 1 };
     st.dpr = () => dpr;
     st.versions.shown.look = 'earth,,0';
-    st.screenFence = { landed: () => false, ms: () => 1 };
+    st.sent = { fence: { landed: () => false, ms: () => 1 }, kinds: [] };
     m.frame(1);
     assert.deepEqual(st.gpuCv, { width: 1, height: 1 }, 'the screen before has not landed');
-    st.screenFence = null;
+    st.sent = null;
     m.frame(2);
     assert.equal(st.screenDpr, drawn);
     assert.deepEqual(st.gpuCv, { width: 390 * drawn, height: 675 * drawn });
   }
-});
-
-test('two visible uploads can share one fence within a sufficient ground budget', () => {
-  const m = fixture();
-  m.st.budget.units = () => 140000;
-  m.st.budget.targetMs = () => Infinity;
-  m.st.land.tiles.uploadChoice = () => ({ layer: 5 + m.counts().uploads, visible: true });
-  m.frame(1);
-  assert.deepEqual(m.queue[0].commands, [['ground', 5], ['ground', 6]]);
-  assert.equal(m.st.job.cost.units, 140000);
-  assert.equal(m.queue.length, 2);
-});
-
-test('a larger upload allowance admits a third visible tile and stops at background work', () => {
-  const m = fixture();
-  m.st.budget.units = () => 350000;
-  m.st.budget.targetMs = () => Infinity;
-  m.st.land.tiles.uploadChoice = () => ({ layer: m.counts().uploads, visible: m.counts().uploads < 3 });
-  m.frame(1);
-  assert.deepEqual(m.queue[0].commands, [['ground', 0], ['ground', 1], ['ground', 2]]);
-  assert.equal(m.st.job.cost.units, 210000);
-});
-
-test('a full plate does not start another for a one-row remainder', () => {
-  const m = fixture();
-  m.st.budget.units = () => 16 * 17;
-  m.st.budget.targetMs = () => Infinity;
-  for (const x of [1, 2]) m.st.plan.queue.push({ ready: true, at: { x, visible: true }, version: 1 });
-  m.frame(1);
-  assert.deepEqual(m.queue[0].commands, [['plate', 1]]);
-  assert.equal(m.st.drawing, null);
 });
 
 test('water gets one pressure reading per completed screen, even with repeated polls', () => {
@@ -303,7 +294,7 @@ test('a viewport change keeps the pending screen intact and the overlay at devic
   st.cv = { clientWidth: 390, clientHeight: 675 };
   st.dpr = () => 3;
   st.gpuCv = { width: 1170, height: 2532 };
-  st.screenFence = {};
+  st.sent = { screen: true };
   resize(st);
   assert.deepEqual(st.gpuCv, { width: 1170, height: 2532 });
   assert.deepEqual([st.cv.width, st.cv.height], [1170, 2025]);
@@ -325,32 +316,19 @@ test('a focus level change retargets pending terrain without camera motion or ar
   }
   assert.equal(plans, 1);
 });
-
-test('terrain budgets know whether a screen follows, including continuous camera changes', () => {
-  for (const kind of ['ground', 'plate']) {
-    const m = fixture(), pending = [];
-    m.st.budget.units = (work, _pace, screen) => { if (work === kind) pending.push(screen); return 256; };
-    if (kind === 'plate') {
-      m.st.land.tiles.uploadChoice = () => null;
-      m.st.plan.queue.push({ ready: true, at: { x: 1, visible: true }, version: 1 });
-    }
-    m.frame(1);
-    assert.equal(pending[0], true);
-    m.land(); m.frame(2);
-    assert.equal(pending[1], true);
-    if (m.st.job) { m.st.job.visible = false; for (const p of m.st.job.whole) p.at.visible = false; }
-    m.st.land.tiles.uploadChoice = () => kind === 'ground' ? { layer: 5, visible: false } : null;
-    m.land(); m.st.dirty = false; m.frame();
-    assert.equal(pending[2], false);
-  }
-});
-
-test('an indivisible ground tile above the shared budget still reaches the screen', () => {
-  const m = fixture(), tileBytes = 1362400;
-  m.st.budget.units = () => 500000;
-  m.st.land.tiles.upload = () => tileBytes;
-  m.frame(1);
-  assert.equal(m.st.job.cost.units, tileBytes);
-  assert.equal(m.queue.length, 2);
-  assert.equal(m.queue[1].commands[0][0], 'screen');
+test('failed or obsolete class reads settle every caller', async () => {
+  const errors = [];
+  const read = new Function('BIND', 'reportError', `${plain('map-readback')}\nreturn readClasses;`)({}, error => errors.push(error));
+  const accepted = [], st = { w: 1, h: 1, readGeneration: 0, asked: [c => accepted.push(c)] };
+  const gpu = { texture: () => ({ w: 1, h: 1 }), pass: () => ({ draw() {}, end() {} }), read: () => Promise.reject(new Error('lost read')) };
+  await read(st, gpu, { binds: () => ({}) });
+  assert.deepEqual(accepted, [null]);
+  assert.equal(errors.length, 1);
+  st.asked.push(c => accepted.push(c));
+  gpu.read = () => Promise.resolve(Uint8Array.of(2, 0, 0, 255));
+  const pending = read(st, gpu, { binds: () => ({}) });
+  st.readGeneration++;
+  await pending;
+  assert.deepEqual(accepted, [null, null]);
+  assert.deepEqual(st.asked, []);
 });

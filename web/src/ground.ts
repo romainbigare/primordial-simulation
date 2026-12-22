@@ -20,7 +20,7 @@ import { GroundReader, lieOf } from './ground-reads';
 import { TileBuilds, TileWorker, layRows } from './ground-build';
 import { startWorkers } from './ground-workers';
 import { TileTextures, TileUpload } from './ground-upload';
-import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PLANE_A, PLANE_B, PLANE_C, PlateAt, Squares, TileMeta, keyOf } from './ground-types';
+import { Built, GroundOf, GroundPoint, Kept, MOST_TILES, MapOf, NAV_DEPTH_STEPS, NavLie, Page, PlateAt, Squares, TileMeta, keyOf } from './ground-types';
 
 export type { Built, GroundOf, GroundPoint, MapOf, NavLie, PlateAt, Preview, Squares, TileMeta } from './ground-types';
 export { NAV_DEPTH_STEPS, NAV_TILES } from './ground-types';
@@ -161,12 +161,6 @@ export class GroundTiles {
     this.pinned = pinKeys(this.meta, this.kept, this.demanded, ++this.views);
     this.queueChanged = true;
     this.next();
-  }
-
-  /** Bytes in a tile's fixed planes, excluding the variable list of channel segments. */
-  planeBytes(): number {
-    const side = this.meta.size + 2 * this.meta.gutter;
-    return side * side * (PLANE_A + PLANE_B + PLANE_C) * Uint16Array.BYTES_PER_ELEMENT;
   }
 
   /** Mean worker time for a tile at this depth, ms. */
@@ -349,8 +343,8 @@ export class GroundTiles {
   }
 
   /** Send a tile whole. The bytes sent (0: nothing to send). */
-  upload(gpu: Gpu, layer?: number, remaining = Infinity): number {
-    return this.uploads.sendTile(gpu, layer, (depth, x, y) => this.delivery.uploaded(keyOf(depth, x, y)), remaining);
+  upload(gpu: Gpu, layer?: number): number {
+    return this.uploads.sendTile(gpu, layer, (depth, x, y) => this.delivery.uploaded(keyOf(depth, x, y)));
   }
 
   /** The debug sampler asks for the oldest dependency holding up the pending view. */

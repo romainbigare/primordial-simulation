@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { plain } from './kit.mjs';
 import { P } from './plate-kit.mjs';
 
-const { decideSome, decidingOf } = new Function(`${plain('deciding')}\nreturn { decideSome, decidingOf };`)();
+const { decideSome, decidingOf, DECIDED_CELL_PX } = new Function(`${plain('deciding')}\nreturn { decideSome, decidingOf, DECIDED_CELL_PX };`)();
 const text = path => readFileSync(new URL(`../shaders/${path}`, import.meta.url), 'utf8');
 /** A card that notes each rectangle drawn: the pass's name, its rectangle, and the job it was drawn in (a pass ends a job's draws of one phase). */
 function card() {
@@ -20,12 +20,12 @@ function decision(rows, landed = []) {
   return decidingOf(todo, { words: ['w'], reach: 'r' });
 }
 
-test('every cell of a decision is decided once, the marks pass before the reach pass, in jobs of the cells asked', () => {
+test('every cell of a decision is decided once, the marks pass before the reach pass, in batches of the cells asked', () => {
   const landed = [], gpu = card(), d = decision([40, 8, 3], landed);
   let total = 0, jobs = 0;
   while (d.left > 0) {
     const was = gpu.drawn.length, done = decideSome(gpu, d, 5000);
-    assert.ok(done > 0 && done <= 5000 + 1000 / 2, 'a job holds the cells asked, and one row more at most');
+    assert.ok(done > 0 && done <= 5000 + 1000 / 2, 'a batch holds the cells asked, and one row more at most');
     total += done; jobs++;
     assert.ok(gpu.drawn.length > was);
     assert.equal(landed.length === 6, d.left === 0, 'every rectangle has landed once the last cell is decided');
@@ -40,41 +40,38 @@ test('every cell of a decision is decided once, the marks pass before the reach 
   assert.deepEqual(landed.map(n => n.slice(0, 5)), ['marks', 'marks', 'marks', 'reach', 'reach', 'reach'], 'each rectangle lands once, the marks before the reach words');
 });
 
-test('a job asking for fewer cells than a row holds still decides one row', () => {
+test('a batch asking for fewer cells than a row holds still decides one row', () => {
   const gpu = card(), d = decision([2]);
   assert.equal(decideSome(gpu, d, 1), 500);
   assert.deepEqual(gpu.drawn[0].rect, [0, 0, 1000, 1]);
 });
 
-/** A plate job as `platesJob` (web/src/map-jobs.ts) makes it: the marks' cells decided as the pixels they cost (`cellPx`), at least a row of cells, then the rows drawn with what is left. */
-function job(b, d, rows) {
-  let left = b.units('plate', true), used = 0, drawn = 0;
-  const cells = decideSome(card(), d, left / b.cellPx());
-  left -= cells * b.cellPx(); used += cells * b.cellPx();
-  if (d.left <= 0) { const n = Math.min(rows, Math.floor(left / P.PLATE_SIDE)); drawn = n * P.PLATE_SIDE; used += drawn; }
-  return { cells, drawn, used, limit: b.units('plate', true) };
+/** A batch's plate as `drawPlates` (web/src/map-jobs.ts) makes it in a room of `room` pixels: the marks' cells decided as the pixels they draw (`DECIDED_CELL_PX`), at least a row of cells, then the rows with what is left. */
+function batch(room, d) {
+  let used = decideSome(card(), d, room / DECIDED_CELL_PX) * DECIDED_CELL_PX, drawn = 0;
+  if (d.left <= 0) { drawn = Math.min(P.PLATE_SIDE, Math.floor((room - used) / P.PLATE_SIDE)) * P.PLATE_SIDE; used += drawn; }
+  return { drawn, used };
 }
 
-test('a plate job holds the plate\'s decision, then its rows, within the one budget', () => {
-  const b = new P.JobBudget(), d = decision([6]);
-  const j = job(b, d, P.PLATE_SIDE);
-  assert.equal(b.cellPx(), 5);
-  assert.equal(j.cells, 6000);
-  assert.ok(j.drawn > 0, 'the rows follow the decision in the same job');
-  assert.ok(j.used <= j.limit, 'the cells count as the pixels they cost');
+test('a batch holds the plate\'s decision, then its rows, within the one room', () => {
+  const d = decision([6]), room = P.PLATE_SIDE ** 2, j = batch(room, d);
+  assert.equal(DECIDED_CELL_PX, 2, 'a cell is a texel of the marks pass and one of the reach pass');
+  assert.equal(d.cells, 6000);
   assert.equal(d.left, 0);
+  assert.ok(j.drawn > 0, 'the rows follow the decision in the same batch');
+  assert.ok(j.used <= room, 'the cells count as the pixels they draw');
 });
 
-test('a decision too large for one job spans jobs, each holding no more than its budget and one row of cells over', () => {
-  const b = new P.JobBudget(), d = decision([40]), more = b.cellPx() * 500;
-  let jobs = 0;
+test('a decision too large for one batch spans batches, each holding no more than its room and one row of cells over', () => {
+  const d = decision([40]), room = 20000, more = DECIDED_CELL_PX * 500;
+  let batches = 0;
   while (d.left > 0) {
-    const j = job(b, d, P.PLATE_SIDE);
-    assert.ok(j.used <= j.limit + more, 'a job overruns its units by one row of cells at most');
+    const j = batch(room, d);
+    assert.ok(j.used <= room + more, 'a batch overruns its room by one row of cells at most');
     if (d.left > 0) assert.equal(j.drawn, 0, 'no row is drawn before the decision is whole');
-    jobs++;
+    batches++;
   }
-  assert.ok(jobs > 1);
+  assert.ok(batches > 1);
 });
 
 test('a tree is its mark from CROWN_FIRST_PX pixels across, the mean of the same cover under that, and nothing else draws one', () => {
