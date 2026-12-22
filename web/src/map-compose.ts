@@ -2,7 +2,7 @@
 // trees' depth the plates hold, so what stands in front of an animal hides it.
 import { coastMode } from './coast-mode';
 import type { HeldGpu } from './gpu';
-import { BOOK, spend } from './cost';
+import { BOOK, inFrame, spend } from './cost';
 import { between } from './between';
 import { openSea } from './field-window';
 import { areaOf, cellRect, choose, cover } from './plate-choice';
@@ -77,23 +77,25 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): 
   const shown = versions.shown, pending = versions.pending;
   if (!shown || !arrays || !compose) return;
   const best = shownSlots(st, g), incoming = versions.fading() ? shownSlots(st, g, true) : null;
-  const kept = shownOf(st, g, best);
+  const kept = inFrame('compose cells', () => shownOf(st, g, best));
   if (!kept) return;
-  gpu.warmCanvas();
+  inFrame('compose warm', () => gpu.warmCanvas());
   const needsTrees = prepareLive(st, gpu, g, sc);
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
-  const next = incoming ? shownOf(st, g, incoming) : null;
+  const next = incoming ? inFrame('compose cells', () => shownOf(st, g, incoming)) : null;
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion);
   const current = currentOf(st);
-  compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown));
-  if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!));
+  inFrame('compose plates', () => {
+    compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, kept, sc, 1, null, season(shown.cover), surfaceOf(st, gpu, shown));
+    if (next) compose.screen(gpu, arrays.colour, current, arrays.snow, arrays.canopy, next, sc, share, null, season(pending!.cover), surfaceOf(st, gpu, pending!));
+  });
   const seen = next && share >= versions.half() ? next : kept;
-  const treeCells = needsTrees ? arrays.treeCells(seen.cells) : null;
-  let trees = null;
-  if (treeCells) {
-    trees = compose.trees(gpu, arrays.trees, { ...seen, cells: treeCells }, sc);
+  const trees = inFrame('compose trees', () => {
+    const cells = needsTrees ? arrays.treeCells(seen.cells) : null;
+    if (!cells) return null;
     spend('tree depth draws', 1);
-  }
+    return compose.trees(gpu, arrays.trees, { ...seen, cells }, sc);
+  });
   spend(BOOK.drawCalls, gpu.draws - draws);
   st.onScreen = { strays: strays(g, kept.field.cells, best, slot => behind(g, store.slot(slot)!, shown)) + (next ? strays(g, next.field.cells, incoming!, slot => behind(g, store.slot(slot)!, pending!)) : 0), fading, share, level: least(kept.field), frame: st.composed };
   const beforeLive = gpu.draws;

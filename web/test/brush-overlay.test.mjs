@@ -1,15 +1,17 @@
 // Exercise the effects canvas independently of the map's screen fence.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plain } from './kit.mjs';
+import { plain, UNRECORDED } from './kit.mjs';
 
 test('a busy effects canvas follows the submitted camera and only sends the latest state', () => {
   const listeners = {}, style = {}, cv = { style, addEventListener: (name, f) => { listeners[name] = f; } };
   let busy = false, lost = false, restore, redraws = 0, ticks = 0;
   const frames = [];
+  const drawn = [];
   const gpu = {
+    warmCanvas() { drawn.push('warm'); },
     tick() { ticks++; }, lost: () => lost, begin() {}, sample: (_name, draw) => draw(),
-    pass: () => ({ end() {} }),
+    pass: () => { drawn.push('pass'); return { end() {} }; },
     submit() { assert.equal(busy, false); busy = true; return { landed: () => !busy, ms: () => 16 }; },
   };
   class Effect {
@@ -20,6 +22,7 @@ test('a busy effects canvas follows the submitted camera and only sends the late
     draw(_pass, f, data) { frames.push([f.now, data]); }
   }
   const deps = {
+    ...UNRECORDED,
     BrushFire: Effect, BrushBlow: Effect, BrushMeteor: Effect, BrushStorm: Effect, BrushWave: Effect,
     window: { devicePixelRatio: 1 }, document: { createElement: () => cv },
     openGpu: (_c, fn) => { restore = fn; return gpu; }, notMade: () => [], spend() {}, RENDER_FRAME_MS: 1000 / 60,
@@ -30,6 +33,7 @@ test('a busy effects canvas follows the submitted camera and only sends the late
   const show = (now, ox = 0, s = 1) => brush.show({ now, ox, oy: 0, s, squareM: 2000 },
     { meteor: now, fire: null, wave: null, storm: null, blow: null });
   assert.equal(show(1), true);
+  assert.deepEqual(drawn, ['warm', 'pass'], 'the canvas uses are warmed before the clearing pass');
   assert.equal(show(2, 6, 2), false);
   assert.equal(style.transform, 'translate(6px, 0px) scale(2)');
   over.clientWidth++;

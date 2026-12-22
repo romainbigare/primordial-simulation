@@ -1,7 +1,7 @@
 import type { IslandShape } from './shape';
 import type { Weather } from './weather';
 import { World, makeWorld, Meta } from './data';
-import { BOOK, timed } from './cost';
+import { BOOK, inFrame, timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
 import type { BlowAsk } from './blow-types';
 import type { Built, Preview } from './ground';
@@ -132,8 +132,8 @@ export class Live {
       if (m.kind === 'courseEnded') return this.courses.ended.shift()?.(m.changed!);
       // A stroke's relief, before the world settles (worker.ts `settle`): the ground is made again meanwhile.
       if (m.kind === 'relief') { this.forkPlace = null; this.forks = new Uint8Array(); this.relief = { relief: m.relief!, version: m.reliefVersion }; this.version = m.reliefVersion; return on.relief(); }
-      if (m.kind === 'brushed') return on.brushed(JSON.parse(m.text) as Brushed);
-      if (m.kind === 'settled') return on.settled(JSON.parse(m.text) as Settled);
+      if (m.kind === 'brushed') return inFrame('core brushed', () => on.brushed(JSON.parse(m.text) as Brushed));
+      if (m.kind === 'settled') return inFrame('core settled', () => on.settled(JSON.parse(m.text) as Settled));
       if (m.kind === 'undone') return on.undone((JSON.parse(m.text) as { done: boolean }).done);
       if (m.forks) { this.forks = m.forks; this.forkPlace = m.forkPlace ?? null; }
       if (m.discharge) this.discharge = m.discharge;

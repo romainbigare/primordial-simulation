@@ -42,13 +42,15 @@ export function usesOf(name: string): Use[] {
 const undeclaredTold = new Set<string>();
 
 /** Check that a draw of program `name` into `target` (null: the canvas; a list: the targets at once, a null in it a target let go), with or without `blend`, is a way `USES` declares: the
- * source of what `firstDraw` and `warmCanvas` make ahead, so a way drawn that is not declared would be made at its first real draw, which may fall in a gesture. In a development
+ * source of what `firstDraw` and `warmCanvas` make ahead. Returns the use's name. So a way drawn that is not declared would be made at its first real draw, which may fall in a gesture. In a development
  * build (and in a test) an undeclared way throws; in a build for the page it is told once (`reportError`) and drawn. */
-export function checkDraw(name: string, target: Target | (Target | null)[] | null, blend: boolean): void {
+export function checkDraw(name: string, target: Target | (Target | null)[] | null, blend: boolean): string {
   const all = Array.isArray(target) ? target : [target], first = all.find(t => t !== null) ?? null;
   const to = first === null ? 'canvas' : ('of' in first ? first.of : first).format, n = all.length;
-  if (usesOf(name).some(u => u.to === to && u.n === n && u.blend === blend)) return;
+  const use = `${name} ${n === 1 ? '' : `${n}x`}${to}${blend ? ' blend' : ''}`;
+  if (usesOf(name).some(u => u.to === to && u.n === n && u.blend === blend)) return use;
   const message = `gpu: ${name} is drawn into ${n === 1 ? '' : `${n} targets of `}${to} ${blend ? 'with' : 'without'} blending, which gpu-uses.ts does not declare`;
   if (typeof PAGE_BUILD === 'undefined' || PAGE_BUILD.startsWith('dev')) throw new Error(message);
   if (!undeclaredTold.has(message)) { undeclaredTold.add(message); reportError(new Error(message)); }
+  return use;
 }

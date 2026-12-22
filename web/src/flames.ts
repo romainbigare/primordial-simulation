@@ -21,7 +21,7 @@ function boxRect(b: Box, left: number, top: number, side: number): Rect {
 }
 
 export class Flames implements LiveLayer {
-  readonly depthSource = 'fire';
+  readonly name = 'fire';
   /** The live map, whose ground the flames stand on (none: no flames drawn). */
   land: Land | null = null;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };

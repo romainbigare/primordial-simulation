@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plain } from './kit.mjs';
+import { plain, UNRECORDED } from './kit.mjs';
 
 test('meteor preparation opens a hidden canvas and warms only its programs', () => {
   const calls = [], cv = { style: {}, addEventListener() {} };
@@ -9,6 +9,7 @@ test('meteor preparation opens a hidden canvas and warms only its programs', () 
   class Effect { programs = []; open() { calls.push('texture'); } restored() { calls.push('restore'); } }
   class Meteor extends Effect { programs = ['meteor', 'cloud']; }
   const deps = {
+    ...UNRECORDED,
     BrushFire: Effect, BrushBlow: Effect, BrushMeteor: Meteor, BrushStorm: Effect, BrushWave: Effect,
     document: { createElement: () => cv }, openGpu: (_c, f) => { restore = f; return gpu; },
     notMade: (_gpu, names) => { calls.push(...names); return names; }, spend() {},

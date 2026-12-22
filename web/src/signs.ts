@@ -47,6 +47,7 @@ const UNIFORM_VEC4S = 1 + ADVANCES / 4 + 1 + COLOURS.length, ADVANCES_AT = 4, CE
 
 /** The layer of the signs: what it is told (`setHerds`, `chosen`, `badges`), laid out and drawn by the card. */
 export class Signs implements LiveLayer {
+  readonly name = 'signs';
   /** Whether signs are drawn. */
   badges = true;
   private kind = -1;

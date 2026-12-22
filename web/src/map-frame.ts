@@ -3,7 +3,7 @@
 // the next batch reads the latest view.
 import { cameraSubmitted } from './map-pointer';
 import { HeldGpu, SLOW_FENCE_MS, type Fence } from './gpu';
-import { BOOK, measured, spend, timed } from './cost';
+import { BOOK, frameAccounted, measured, spend, timed } from './cost';
 import { type Screen } from './plate-choice';
 import { placeKey } from './plate-store';
 import type { Grid } from './plate-grid';
@@ -167,6 +167,7 @@ function wantsFrame(st: MapState): boolean {
 /** Draw the map: the plates on the GPU if there is one, and what lies over it on the 2D canvas. */
 export function draw(st: MapState): void {
   if (!st.w) return;
+  const began = performance.now();
   st.gesture.apply();
   st.frames++;
   const { ctx, cam, w } = st, d = st.dpr(), span = w * cam.s, W = st.cv.clientWidth, H = st.cv.clientHeight;
@@ -201,4 +202,5 @@ export function draw(st: MapState): void {
   if (key !== st.seen) { st.seen = key; st.onView(v); }
   if (wantsFrame(st) || moving(st) && st.gesture.size > 0) st.scheduleFrame();
   betweenSoon(st);
+  frameAccounted(performance.now() - began);
 }

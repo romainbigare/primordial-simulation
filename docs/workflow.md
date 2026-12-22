@@ -221,6 +221,12 @@ The `coast-start` event and the interrupted report name the test and site. The `
 time, map compositions per second and mean CPU composition time over the route. Compare completed runs only.
 These rates measure the map, which can be redrawn by several layers. They do not measure display presentation.
 
+A `slow-frame` event names what held a map frame for 50 ms or more: the ms of the page's thread in each part of it
+(the plates' compose, each live layer, god mode, each effect over the map, the core's answers) and the calls to the card
+worth naming (every first draw of a program's use and every new texture, uploads of 1 MB or more, any call of 10 ms or
+more; `web/src/cost.ts`, kept only while Debug records). `README.txt` in the zip says each word; `summary.txt` lists
+the slowest. A call the card made the page wait for is charged to whichever call met the full queue first.
+
 Each `perf` sample and each sample of the interrupted report also holds `walk_groups`, the groups of animals the page holds
 (tens of thousands or more means the walk makes groups no view needs).
 

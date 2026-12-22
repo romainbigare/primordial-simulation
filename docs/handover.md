@@ -599,7 +599,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
 6. **Warm means link, first draw as it is drawn and first read.** A program made ahead is linked, and drawn once for each way it is drawn
    (`gpu-uses.ts` `USES`: into the canvas, or into so many textures of one format at once, with or without blending), and no other: into
    1 x 1 textures, and where it draws into the canvas, once into the canvas, a pixel big, at the start of a frame that composes, before the canvas is
-   cleared; a texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
+   cleared (the effects' canvas over the map does the same, and also while it is hidden); a texture is read once, by a tiny draw, when it is made. The card finishes a program's state for a target at its first draw, and
    moves a texture to itself at its first read; neither may fall in a gesture (`gpu-webgl2.ts` `firstDraw`, `warmCanvas`,
    `gpu.ts` `HeldGpu.touch`). Each way costs a pipeline at its full price (the card makes one for each set of targets and each blend), so a program draws
    in as few ways as it can. Every draw is checked against that table (`checkDraw`: the targets, their format and the blending): a way it does not declare throws in a development build and in the tests, and is told once in a page for play.
