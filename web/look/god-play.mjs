@@ -1,19 +1,20 @@
-// `god OUT`: god mode played by a script, to compare what holds the page's thread from one build to the next. The real
-// page on a saved world plays; three meteor strokes, a fire, a tsunami and a flood are each let go, god mode is closed in
-// the middle of what follows, and the frames the page's own account names slow (web/src/cost.ts `slow-frame`) are kept
-// per stroke. The times are this machine's: its card draws on the processor, so compare runs of one machine only.
+// `god OUT`: god mode played by a script, to compare what holds the page's thread from one build to the next and to see that
+// what a tool starts goes on without god mode. The real page on a saved world plays; each tool's stroke is begun, god mode is
+// closed a moment later, a picture is taken 1, 3 and 8 s after, and the world is waited for to go on by itself. The frames
+// the page's own account names slow (web/src/cost.ts `slow-frame`) are kept per stroke. The times are this machine's: its
+// card draws on the processor, so compare runs of one machine only.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import * as P from './page.mjs';
 import { worlds, dates } from './worlds.mjs';
 
-/** The strokes: the tool's name in god mode, how long the hand holds (ms), and where from the place of the scene (squares). */
+/** The strokes: the tool's name in god mode, how long the hand holds (ms), when after the press god mode closes (ms; the
+ * brush is let go then where it is still down), and where from the place of the scene (squares). */
 const STROKES = [
-  ['Meteor shower', 1500, 0, 0], ['Meteor shower', 1500, 0.4, 0.2], ['Meteor shower', 90, -0.3, 0.3],
-  ['Fire', 2000, -0.4, -0.3], ['Tsunami', 90, 0, 0], ['Flood', 2000, 0.3, -0.3],
+  ['Meteor shower', 1500, 1000, 0, 0], ['Tsunami', 90, 1000, 0.4, 0.2], ['Flood', 1500, 1000, 0.3, -0.3], ['Fire', 3000, 4000, -0.4, -0.3], ['Stomp', 90, 200, -0.2, 0.3],
 ];
-/** The wait from a tool's choice to the stroke, from the hand's lift to god mode's close, and from there to the stroke's count, ms. */
-const PICKED_MS = 3000, MID_MS = 2000, AFTER_MS = 12000;
+/** The wait from a tool's choice to the stroke, and the times after god mode's close of the pictures, ms; the longest an event is waited for, ms, and the wait over which the world's date is read again after it. */
+const PICKED_MS = 3000, PICTURES_MS = [1000, 3000, 8000], EVENT_MOST_MS = 600000, ON_MS = 10000;
 /** The slowest frames named of each stroke, and the parts named of each. */
 const FRAMES_NAMED = 3, PARTS_NAMED = 5;
 /** The metres a css pixel of the view. */
@@ -39,23 +40,35 @@ export async function godPlay(out, { set, world, scenes, px, say }) {
   await page.evaluate(() => window.__ew.between.hold(null));
   await P.settle(page);
   say('the view is whole: the world plays');
-  await page.evaluate(() => { const e = window.__ew; e.slowFrames(); e.hold(false); });
+  await page.evaluate(() => { const e = window.__ew; e.slowFrames(); e.setGear(1); e.hold(false); });
   const strokes = [], lines = [];
-  for (const [i, [tool, holdMs, dx, dy]] of STROKES.entries()) {
+  const state = () => page.evaluate(() => ({ busy: window.__ew.events.busy(), flood: window.__ew.course.running(), held: window.__ew.holds.has(), date: document.getElementById('year').textContent }));
+  /** The page's picture, the effects' canvas over the map's with it; none where the page draws too slowly to take one. */
+  const picture = name => page.screenshot({ path: join(out, name), timeout: 180000 }).then(() => true, () => false);
+  for (const [i, [tool, holdMs, closeMs, dx, dy]] of STROKES.entries()) {
     await page.evaluate(tool => { const e = window.__ew; e.slowFrames().length = 0; e.setGod(true); e.god.pick(e.godTool(tool)); }, tool);
     await sleep(PICKED_MS);
     const began = await page.evaluate(p => window.__ew.god.start(p[0], p[1]), [x + dx, y + dy]);
-    await sleep(holdMs);
-    await page.evaluate(() => window.__ew.god.end());
+    await sleep(Math.min(holdMs, closeMs));
+    if (holdMs <= closeMs) { await page.evaluate(() => window.__ew.god.end()); await sleep(closeMs - holdMs); }
     const why = await page.evaluate(() => window.__ew.god.says.why);
-    await sleep(MID_MS);
     await page.evaluate(() => window.__ew.setGod(false));
-    await sleep(AFTER_MS);
+    const closed = performance.now(), seen = [];
+    for (const [k, at] of PICTURES_MS.entries()) {
+      await sleep(Math.max(0, closed + at - performance.now()));
+      const s = { at_ms: Math.round(performance.now() - closed), ...await state() };
+      await picture(`${i + 1}-${k + 1}.png`);
+      seen.push(s);
+    }
+    await page.waitForFunction(() => !window.__ew.events.busy(), null, { timeout: EVENT_MOST_MS, polling: 500 });
+    const over = { at_ms: Math.round(performance.now() - closed), ...await state() };
+    await sleep(ON_MS);
+    const on = await state();
     const frames = await page.evaluate(() => window.__ew.slowFrames().splice(0));
-    writeFileSync(join(out, `${i + 1}.png`), await (await page.$('#map')).screenshot({ timeout: 180000 }));
+    await picture(`${i + 1}-over.png`);
     frames.sort((a, b) => b.ms - a.ms);
-    strokes.push({ tool, holdMs, began, why, frames });
-    lines.push(`${i + 1} ${tool}${began && !why ? '' : ` (refused: ${why || 'not begun'})`}: ${frames.length} slow frames, worst ${frames[0]?.ms ?? 0} ms`, ...frames.slice(0, FRAMES_NAMED).map(f => `    ${named(f)}`));
+    strokes.push({ tool, holdMs, began, why, seen, over, on, frames });
+    lines.push(`${i + 1} ${tool}${began && !why ? '' : ` (refused: ${why || 'not begun'})`}: ${seen.map(s => `+${s.at_ms} ms ${s.busy ? 'going on' : 'over'}${s.flood ? ' (flood)' : ''}`).join(', ')}; over at ${over.at_ms} ms, world ${over.held ? 'held' : 'let go'}, date ${over.date} then ${on.date}; ${frames.length} slow frames, worst ${frames[0]?.ms ?? 0} ms`, ...frames.slice(0, FRAMES_NAMED).map(f => `    ${named(f)}`));
     say(lines.slice(-1 - Math.min(frames.length, FRAMES_NAMED)).join('\n'));
   }
   writeFileSync(join(out, 'god.json'), JSON.stringify({ world: at, strokes, errors: page.errors }, null, 1));
