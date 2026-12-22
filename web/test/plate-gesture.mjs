@@ -38,7 +38,7 @@ class Run {
     this.motion = new P.CameraMotion();
     this.ground = new Map(); this.job = null; this.cur = null; this.lastMove = -1e9;
     this.plan = null; this.planDue = true; this.groundReadyAt = 0;
-    this.violations = []; this.rec = []; this.veil = 0; this.jobs = 0; this.sharp = false; this.mpSharp = 0; this.mpAll = 0;
+    this.violations = []; this.rec = []; this.shows = 0; this.dropped = 0; this.newest = this.shown; this.veil = 0; this.jobs = 0; this.sharp = false; this.mpSharp = 0; this.mpAll = 0;
   }
 
   groundReady(t) { return t.depth < this.g.meta.depths[0] + P.BASE_DEPTHS || (this.ground.has(P.keyOf(t.depth, t.x, t.y)) && this.ground.get(P.keyOf(t.depth, t.x, t.y)) + GROUND_FRAMES <= this.frame); }
@@ -53,18 +53,20 @@ class Run {
     return { cam, then: this.motion.ahead(cam, pose.w, pose.h), w: pose.w, h: pose.h, dpr: DRAWN_DPR, copies: P.copiesOf(this.g, cam, pose.w, this.globe), wrap: this.globe };
   }
 
-  /** The frame: the job that finished lands, a version begins as soon as a season is due and none is pending, the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
+  /** The frame: the batch that finished lands, a version begins where a season is due, none is pending and the screen is sharp (and is let go where the view goes soft before its fade), the version pending shows (its fade begins) once it holds what the screen reads, it is the one shown when the fade is over, the screen is
    * chosen and checked, then the next batch is sent. */
   step(sc, motion, record) {
     this.frame++;
-    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.px, (this.frame - this.job.sentAt) * FRAME_MS, this.job.allowed, 0); for (const [version, slot, at] of this.job.done) { if (version < this.shown) this.store.release(slot); else this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
+    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.px, (this.frame - this.job.sentAt) * FRAME_MS, this.job.allowed, 0); for (const [version, slot, at] of this.job.done) { if (version !== this.shown && version !== this.pending) this.store.release(slot); else this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
-    if (this.due && this.pending === null) { this.pending = this.shown + 1; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; if (this.cur && this.cur.version === this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; } }
+    const sharp = this.sharpView(sc);
+    if (this.pending !== null && this.fade === 0 && !sharp) this.letGo();
+    if (this.due && this.pending === null && sharp && !this.focus.moving()) { this.pending = ++this.newest; this.pendingAt = this.arrived; this.due = false; this.begun++; this.store.dropAside(); this.planDue = true; if (this.cur && this.cur.version === this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; } }
     if (this.pending !== null && this.fade === 0 && this.commits(sc)) { this.fade = FADE_FRAMES; }
     if (this.fade > 0 && --this.fade === 0) {
-      this.shown = this.pending; this.shownAt = this.pendingAt; this.pending = null; this.store.swap(); this.store.retire(slot => slot.version < this.shown); this.planDue = true;
+      this.shows++; this.shown = this.pending; this.shownAt = this.pendingAt; this.pending = null; this.store.swap(); this.store.retire(slot => slot.version < this.shown); this.planDue = true;
       if (this.cur && this.cur.version < this.shown) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; }
     }
     this.resting = resting;
@@ -73,6 +75,15 @@ class Run {
     this.mostSlots = Math.max(this.mostSlots, this.store.counts().held);
     if (this.fade > 0) { this.fadeFrames++; if (!resting) this.fadeMoving++; }
     if (!this.job) this.send(sc, !resting);
+  }
+
+  /** Whether every cell in view has a plate at the depth asked (map-plan.ts `viewSharp`). */
+  sharpView(sc) { return P.cellsInView(this.g, sc, P.levelsAt(this.g, sc.cam.s * sc.dpr).fine).every(p => this.store.best(p) !== null); }
+
+  /** The season drawn aside is given up, due again (map-clock.ts `letGoMonth`). */
+  letGo() {
+    if (this.cur && this.cur.version === this.pending) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; }
+    this.pending = null; this.due = true; this.dropped++; this.store.dropAside(); this.planDue = true;
   }
 
   /** The focus field, one step: the page's `focusStep` (map-compose.ts). */
@@ -188,7 +199,7 @@ function summary(run, sc) {
   return {
     name: sc.name, frames: rec.length, behindAtRest: Math.max(0, ...rec.filter(r => r.rest).map(r => r.behind)), veil: run.veil, violations: run.violations, jobs: run.jobs,
     worst: Math.max(...rec.map(deepest)), peak2: Math.max(...rec.map(over2)), mean2: moving.reduce((a, r) => a + over2(r), 0) / Math.max(moving.length, 1),
-    begun: run.begun, shown: run.shown, pending: run.pending, mostSlots: run.mostSlots, fadeFrames: run.fadeFrames, fadeMoving: run.fadeMoving,
+    begun: run.begun, dropped: run.dropped, shows: run.shows, shown: run.shown, pending: run.pending, mostSlots: run.mostSlots, fadeFrames: run.fadeFrames, fadeMoving: run.fadeMoving,
     frames2: rec.filter(r => over2(r) > NO_AREA).length, over2Late: Math.max(...resting.slice(REST_CHECK_FRAMES).filter(r => !r.pending).map(over2)), softPending: rec.filter(r => r.pending && over2(r) > NO_AREA).length,
     settleS: settled < 0 ? Infinity : settled / FPS, sharpS: whole < 0 ? Infinity : whole / FPS, totalMp: run.mpAll, sharpMp: run.mpSharp, evicted: run.store.counts().evicted, rec,
   };

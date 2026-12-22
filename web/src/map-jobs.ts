@@ -76,7 +76,7 @@ function uploads(st: MapState, gpu: HeldGpu, work: Work): void {
   }
 }
 
-/** Send one ground tile: the version blockers, then those in view, then the rest (ground.ts `uploadChoice`). The bytes (0: none waits). */
+/** Send one ground tile: those in view, then the rest (ground.ts `uploadChoice`). The bytes (0: none waits). */
 function groundPiece(st: MapState, gpu: HeldGpu, work: Work): number {
   const { plan, grid, land } = st;
   if (!grid || !plan || !land) return 0;
@@ -129,7 +129,6 @@ function screenLanded(st: MapState, batch: Batch, now: number): void {
   // Count a submitted screen once, regardless of how many polls waited for it.
   st.beat.pace.pressure(now, st.beat.visible.size > 0 && waterLive(st), st.beat.submitMs, elapsed,
     st.cellM / (st.submittedView?.s ?? st.cam.s), st.beat.composeMs);
-  if (st.submittedView && !(st.land && st.versions.shown?.look.startsWith('earth,'))) st.density.landed(elapsed);
   spend('fence map screen ms', elapsed);
   spend('fence map screen n', 1);
 }
@@ -141,10 +140,7 @@ function wholePlates(st: MapState, batch: Batch): void {
     const s = st.store.slot(slot);
     if (!s || s.version !== version || placeKey(s.at) !== placeKey(at)) continue;
     if (s.stale || !st.versions.of(version) || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
-    else {
-      st.store.whole(slot, at, version);
-      if (st.versions.pending && version === shown?.id) spend('shown refinements', 1);
-    }
+    else st.store.whole(slot, at, version);
   }
 }
 
@@ -181,10 +177,10 @@ function inHandOf(st: MapState, plan: Plan, whole: Made[]): PlateDrawing | null 
     st.drawing = null;
   }
   if (!w) return null;
-  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, w.refinement ? () => true : spares(st, plan));
+  const evicted = st.store.counts().evicted, slot = st.store.take(w.at, w.version, plateRank(st.grid!, plan.sc, p => st.store.best(p) !== null), w.aside, spares(st, plan));
   if (slot === null) return null;
   spend(BOOK.evicted, st.store.counts().evicted - evicted);
-  const dependencies = w.refinement ?? plan.dependencies.get(placeKey(w.at));
+  const dependencies = plan.dependencies.get(placeKey(w.at));
   if (dependencies) {
     const taken = st.store.slot(slot)!;
     taken.ground = dependencies;

@@ -4,43 +4,7 @@ import { spend } from './cost';
 import { keyOf, type PlateAt } from './ground-types';
 import type { Slot } from './plate-store';
 
-/** One terrain dispatch in this many can serve an eligible waiting version blocker. */
-const URGENT_DISPATCH_INTERVAL = 6;
 interface Delivery { start: number }
-
-/** Keep the arrival order of admitted, unfinished version blockers. */
-export class GroundDispatch {
-  private urgent = new Set<number>();
-  private sent = 0;
-
-  want(tiles: PlateAt[], urgent: ReadonlySet<number>, unavailable: (p: PlateAt) => boolean): void {
-    if (!urgent.size) { this.urgent.clear(); return; }
-    const waiting = new Set<number>();
-    for (const tile of tiles) {
-      const key = keyOf(tile.depth, tile.x, tile.y);
-      if (urgent.has(key) && !unavailable(tile)) waiting.add(key);
-    }
-    for (const key of this.urgent) if (!waiting.has(key)) this.urgent.delete(key);
-    for (const key of waiting) this.urgent.add(key);
-  }
-
-  choose(queue: PlateAt[], eligible: (p: PlateAt) => boolean, rootDepth: number): number {
-    const first = queue.findIndex(eligible);
-    if (first < 0 || !this.urgent.size || (this.sent + 1) % URGENT_DISPATCH_INTERVAL !== 0) return first;
-    const root = queue.findIndex(p => p.depth <= rootDepth && eligible(p));
-    if (root >= 0) return root;
-    for (const key of this.urgent) {
-      const index = queue.findIndex(p => keyOf(p.depth, p.x, p.y) === key && eligible(p));
-      if (index >= 0) return index;
-    }
-    return first;
-  }
-
-  dispatched(tile: PlateAt): void {
-    this.sent = (this.sent + 1) % URGENT_DISPATCH_INTERVAL;
-    this.urgent.delete(keyOf(tile.depth, tile.x, tile.y));
-  }
-}
 
 export class GroundDelivery {
   private pending = new Map<number, Delivery>();

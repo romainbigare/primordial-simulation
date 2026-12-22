@@ -300,7 +300,6 @@ export class MapView {
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
       ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.sent !== null && st.sent.kinds.length > 0],
-      ['restoring resolution', !st.gesture.size && !st.live.need.moves && st.density.dpr(st.drawnDpr()) < st.drawnDpr()],
       ['screen waiting', st.dirty && st.sent !== null], ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null || st.windowBusy],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],

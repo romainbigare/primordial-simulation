@@ -72,7 +72,7 @@ export function currentOf(st: MapState): Current | null {
 /** Compose the screen `sc` from the plates of the version shown, over the open sea; while the version pending fades in, then the plates it names (those drawn aside and the kept it does not draw again) over them by the share the fade has
  * come to, at the same levels (one field: the pending version holds the places the field reads), so each pixel is the blend of exactly the two versions. The live layer draws over this picture as the camera stands now. When it needs tree depth,
  * it reads the version with the larger share. Nothing is composed before the first version is whole. */
-export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, planned = sc): void {
+export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): void {
   const { versions, compose, arrays, store } = st, now = performance.now();
   const shown = versions.shown, pending = versions.pending;
   if (!shown || !arrays || !compose) return;
@@ -80,7 +80,7 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, p
   const kept = shownOf(st, g, best);
   if (!kept) return;
   gpu.warmCanvas();
-  const needsTrees = prepareLive(st, gpu, g, sc, planned);
+  const needsTrees = prepareLive(st, gpu, g, sc);
   const draws = gpu.draws, fading = versions.fading(), share = versions.faded(now);
   const next = incoming ? shownOf(st, g, incoming) : null;
   const season = (cover: number) => st.season.binds(gpu, st.layer, cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion);
@@ -121,9 +121,9 @@ export function composeScreen(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, p
 export function clearScreen(gpu: HeldGpu): void { gpu.pass(null, [...openSea(), 1]).end(); }
 
 /** Prepare the live layer for this view and say whether it reads the screen's tree depth. */
-function prepareLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, planned: Screen): boolean {
+function prepareLive(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen): boolean {
   const { s, ox, oy } = sc.cam, d = sc.dpr;
-  if (st.land) { st.land.drawn = d; st.land.screen = screenPage(st, g, planned); }
+  if (st.land) { st.land.drawn = d; st.land.screen = screenPage(st, g, sc); }
   const frame = { gpu, ox, oy, s, d, w: sc.w, h: sc.h, map: { w: st.w, h: st.h, cellM: st.cellM }, layerView: st.look.mode === 'layer', moment: between.now(),
     seasonBinds: () => st.versions.shown ? st.season.binds(gpu, st.layer, st.versions.shown.cover, st.globe !== null, st.look.mode === 'earth', st.reducedMotion) : null };
   return st.live.prepare(frame, [0, 0, Math.round(sc.w * d), Math.round(sc.h * d)], source => spend('tree request ' + source, 1));

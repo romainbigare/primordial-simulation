@@ -153,7 +153,6 @@ export class DebugWatch {
         wet_per_s: round(spent('impacts wet')), dry_per_s: round(spent('impacts dry')),
         mean_age_ms: spent('impacts wet') + spent('impacts dry') ? round(spent('impact age ms') / (spent('impacts wet') + spent('impacts dry'))) : null,
         cloud_draws_per_s: round(spent('cloud draws')), target_pixels_per_s: round(spent('cloud target pixels')) },
-      shown_refinements_per_s: round(spent('shown refinements')),
       fire_draws_per_s: round(spent('fire draws')), fire_culled_per_s: round(spent('fire culled')),
       fire_pixels_per_s: round(spent('fire pixels')), tree_depth_draws_per_s: round(spent('tree depth draws')),
       tree_requests_per_s: Object.fromEntries(['animals', 'interactions', 'fire', 'flood', 'other'].map(k => [k, round(spent('tree request ' + k))])),

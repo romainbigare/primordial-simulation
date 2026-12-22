@@ -7,6 +7,7 @@ import { scene } from './scene-clock';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
 import { dueNext } from './map-season';
+import { screenOf, viewSharp } from './map-plan';
 import { BOX_FADE_MS, SEASON_FADE_MS } from './map-version';
 import type { Squares } from './plate-grid';
 import { airPhase, airUntilWeather } from './atmosphere';
@@ -64,17 +65,28 @@ export function screenMs(st: MapState): number {
 export function seasonDue(st: MapState): boolean { return st.epochFor !== between.epoch; }
 
 /** Begin the version that is due (map-season.ts `dueNext`): the first, at once; a look; then, where none is pending, the world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
- * then the squares an event swept (ground-catchup.ts), each as soon as it is due, moving or at rest, so a card slower than the world shows each version it can and never starves the screen. A look the player asked for is drawn at once in place of
- * the one being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins. */
+ * and the squares an event swept (ground-catchup.ts). A look the player asked for is drawn at once in place of the one being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins.
+ * What the player looks at comes first: a month begins only while the screen is sharp (every cell in view has a plate at the depth asked, `viewSharp`, and the focus is at rest), and one drawn aside is let go when a cell in view has none. */
 export function refresh(st: MapState): void {
   if (st.month.running()) return;
-  const { versions } = st, v = versions.current;
-  const swept = v && !versions.pending && !seasonDue(st) ? st.catchup.tick(performance.now(), screenMs(st)) : null;
-  const due = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, seasonDue: seasonDue(st), swept: swept !== null });
-  if (due === 'season') beginVersion(st, null, SEASON_FADE_MS);
-  else if (due === 'look') beginVersion(st, null, 0);
-  else if (due === 'box') beginVersion(st, swept, BOX_FADE_MS);
+  const { versions } = st, g = st.grid!;
+  if (versions.waitingMonth() && !viewSharp(st, g, screenOf(st, g))) letGoMonth(st);
+  const v = versions.current, due = seasonDue(st);
+  const sharp = v !== null && !versions.pending && due && !st.sharp.moving() && viewSharp(st, g, screenOf(st, g));
+  const swept = v && !versions.pending && !sharp ? st.catchup.tick(performance.now(), screenMs(st)) : null;
+  const next = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, seasonDue: due, sharp, swept: swept !== null });
+  if (next === 'season') beginVersion(st, null, SEASON_FADE_MS);
+  else if (next === 'look') beginVersion(st, null, 0);
+  else if (next === 'box') beginVersion(st, swept, BOX_FADE_MS);
   showShare(st);
+}
+
+/** Let the month drawn aside go, with its plates, trees' tiles and generations: it is due again, and begins anew, of the latest month published. */
+function letGoMonth(st: MapState): void {
+  st.versions.drop();
+  st.store.dropAside(); st.layer?.tiles.store.dropAside();
+  st.epochFor = -1;
+  releaseGenerations(st);
 }
 
 /** Begin a version of the world's frames now in the look now, its fire at the scene time now, over `box` (null: all of the map), fading in over the one shown in `fadeMs`. A month and a look read the latest generations published (a month's publish and the version that shows it are one step: every plate of the version reads those generations); a catch-up reads those of the version shown (it is

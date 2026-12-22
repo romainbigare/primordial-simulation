@@ -143,7 +143,7 @@ test('a pinch in never gives up a plate of less rank than the one it draws, and 
   assert.ok(final.filter(w => w.why === 'rank').slice(0, 20).every(w => w.held), 'the plates of least rank are held');
 });
 
-test('ground keeps live needs first and ranks shared version blockers ahead of other work', () => {
+test('ground keeps live needs first and ranks the inputs the pending version shares ahead of its others', () => {
   const view = P.cellsInView(g, sc, lv.fine).flatMap(at => P.groundUnder(g, at, 0));
   const used = new Set(view.map(key));
   const tiles = [];
@@ -173,102 +173,14 @@ test('worker order finishes a visible plate with one missing tile before startin
   assert.deepEqual(new Set(work.map(key)), new Set(pinOrder.filter(k => k !== key(c))));
 });
 
-test('a pending version takes priority only for groups that can fit, with shared tiles made once', () => {
-  const cells = P.cellsInView(g, sc, lv.fine);
-  const [a, b, c, d] = [0, 1, 2, 3].map(x => ({ depth: lv.fine, x, y: 0 }));
-  const demand = P.groundWanted(g, sc, cells.slice(0, 2).map(at => ({ at })), w => w.at === cells[0] ? [a, b] : [c, b], () => 1, p => p === cells[1]);
-  assert.deepEqual(demand.dispatch([d, a, b, c], () => false), [b, c, a, d]);
-  assert.deepEqual(demand.dispatch([d, a, b], () => false), [a, b, d]);
-});
-
-test('pending root dependencies precede live tiles and all mirror dependencies are urgent', () => {
-  const live = P.cellsInView(g, sc, lv.fine).flatMap(at => P.groundUnder(g, at, 0));
-  const root = { depth: d0, x: 0, y: 0 }, other = { depth: lv.fine, x: 1000, y: 1000 };
-  const [a, b, c] = [0, 1, 2].map(x => ({ depth: 99, x, y: 0 }));
-  const demand = P.groundWanted(g, sc, [other, root].map(at => ({ at })), w => w.at === root ? [a, b] : [b, c], () => 1, () => true);
-  assert.deepEqual(demand.keys.slice(0, 2), [a, b]);
-  assert.deepEqual(demand.urgent, new Set([a, b, c].map(key)));
-  assert.deepEqual(demand.dispatch(demand.keys, () => false).slice(0, 2), [a, b]);
-  assert.ok(live.every(t => demand.keys.some(k => key(k) === key(t))), 'live coverage stays pinned');
-  assert.ok(demand.dispatch([live[0], a], () => false).some(t => key(t) === key(live[0])), 'a split root does not suppress live work');
-  assert.equal(key(demand.dispatch([live[0], a], () => false)[0]), key(live[0]));
-});
-
-test('mirror dispatch finishes the last missing input before starting another group', () => {
-  const plates = P.cellsInView(g, sc, lv.fine).slice(0, 2).map(at => ({ at }));
-  const [a, b, c, d] = [0, 1, 2, 3].map(x => ({ depth: 99, x, y: 0 }));
-  const demand = P.groundWanted(g, sc, plates, w => w === plates[0] ? [a, b] : [c, d], () => 1, () => true);
-  const work = demand.dispatch([a, b, c, d], t => key(t) === key(c));
-  assert.equal(key(work[0]), key(d));
-  assert.deepEqual(demand.urgent, new Set([a, b, c, d].map(key)));
-});
-
-test('visible near-complete mirrors finish before unrelated live work, without losing live work', () => {
-  const at = P.cellsInView(g, sc, lv.fine)[0];
-  const live = [...new Map(P.cellsInView(g, sc, lv.fine).flatMap(p => P.groundUnder(g, p, 0)).map(t => [key(t), t])).values()];
-  assert.ok(live.length > 2);
-  const [a, b, held] = [0, 1, 2].map(x => ({ depth: 99, x, y: 0 }));
-  const demand = P.groundWanted(g, sc, [{ at }], () => [a, b, held], () => 1, () => true);
-  const work = demand.dispatch(demand.keys, t => key(t) === key(held));
-  const order = work.map(key);
-  assert.deepEqual(order.slice(0, 2), [key(a), key(b)]);
-  assert.ok(live.every(t => order.includes(key(t))), 'live work remains queued');
-  assert.ok([a, b].every(t => demand.urgent.has(key(t))), 'completion tiles are urgent for uploads');
-  const split = demand.dispatch([...live, a], () => false).map(key);
-  assert.equal(split[0], key(live[0]), 'a group missing an unadmitted input cannot pass live work');
-});
-
-test('a free worker refreshes mirror completion order after an input arrives', t => {
-  const live = [...new Map(P.cellsInView(g, sc, lv.fine).flatMap(p => P.groundUnder(g, p, 0)).map(t => [key(t), t])).values()];
-  assert.ok(live.length > 2);
-  const [a, b] = [0, 1].map(x => ({ depth: 6, x, y: 0 }));
-  const at = P.cellsInView(g, sc, lv.fine)[0];
-  const demand = P.groundWanted(g, sc, [{ at }], () => [live[0], a, b], () => 1, () => true);
-  const initial = demand.dispatch(demand.keys, () => false);
-  assert.equal(key(initial[0]), key(live[0]));
-  const oldFinish = Math.max(initial.findIndex(t => key(t) === key(a)), initial.findIndex(t => key(t) === key(b))) + 1;
-
+test('a free worker reranks the ground only when the demand or the tiles kept changed', () => {
   const source = plain('ground').replace(/^\{ NAV_DEPTH_STEPS, NAV_TILES \} from .*;$/m, '');
-  const GroundTiles = new Function('keyOf', 'spend', 'pinKeys', 'lieOf', `${source}\nreturn GroundTiles;`)(P.keyOf, () => {}, () => new Set(), () => null);
-  const GroundDispatch = new Function('keyOf', plain('ground-delivery') + '\nreturn GroundDispatch;')(P.keyOf);
-  const ground = Object.create(GroundTiles.prototype), sent = [];
-  const worker = { ready: true, busy: false, worker: { postMessage: m => sent.push(m) } };
-  Object.assign(ground, {
-    urgent: demand.urgent, fairDispatch: new GroundDispatch(), workers: [worker], demanded: demand.keys, dispatch: demand.dispatch, kept: new Map(), stale: new Set(), making: new Set(),
-    free: demand.keys.map((_, i) => i), pinned: new Set(), views: 0, meta: g.meta, builds: { gen: 1, versionAt: () => 1 },
-    delivery: { want() {}, since() {} }, nav: { next: () => null }, reader: { changed() {} }, send() {}, changed() {},
-  });
-  ground.requeue();
-  for (let step = 0; step < oldFinish && sent.length > 0; step++) {
-    const last = sent.at(-1), before = sent.length;
-    worker.busy = false;
-    ground.took(last.depth, last.x, last.y, new Uint16Array(), last.gen);
-    assert.equal(sent.length, before + 1, 'the worker received its next job');
-    if (sent.some(t => key(t) === key(a)) && sent.some(t => key(t) === key(b))) break;
-  }
-  assert.deepEqual(sent.slice(1, 3).map(key), [key(a), key(b)]);
-  assert.ok(sent.length < oldFinish, `completion: ${sent.length} jobs instead of ${oldFinish}`);
-  t.diagnostic(`single worker mirror inputs: ${oldFinish} jobs before, ${sent.length} after`);
-  assert.deepEqual(new Set(demand.dispatch(demand.keys, t => ground.kept.has(key(t))).map(key)), new Set(demand.keys.filter(t => !ground.kept.has(key(t))).map(key)));
-
+  const GroundTiles = new Function('keyOf', 'spend', `${source}\nreturn GroundTiles;`)(P.keyOf, () => {});
+  const ground = Object.create(GroundTiles.prototype);
   let rankings = 0;
-  Object.assign(ground, { demanded: [], dispatch: () => { rankings++; return []; }, queueChanged: true, oldest: () => null });
-  worker.busy = false;
+  Object.assign(ground, { workers: [{ ready: true, busy: false }], demanded: [], dispatch: () => { rankings++; return []; }, queueChanged: true, making: new Set(), kept: new Map(), free: [0], oldest: () => null, nav: { next: () => null }, meta: g.meta });
   ground.next(); ground.next(); ground.next();
-  assert.equal(rankings, 1, 'idle navigation does not rerank unchanged ground');
-});
-
-test('completion priority favors one missing input and does not pass live work for offscreen mirrors', () => {
-  const cells = P.cellsInView(g, sc, lv.fine), remote = { depth: lv.fine, x: 1000, y: 1000 };
-  const plates = [cells[0], cells[1], remote].map(at => ({ at }));
-  const [a, b, c, d, held] = [0, 1, 2, 3, 4].map(x => ({ depth: 99, x, y: 0 }));
-  const demand = P.groundWanted(g, sc, plates, w => w === plates[0] ? [a, b] : w === plates[1] ? [c, held] : [d], () => 1, () => true);
-  const work = demand.dispatch(demand.keys, t => key(t) === key(held)).map(key);
-  const live = P.cellsInView(g, sc, lv.fine).flatMap(at => P.groundUnder(g, at, 0));
-  assert.equal(work[0], key(c));
-  assert.ok(work.indexOf(key(a)) < work.indexOf(key(live[0])));
-  assert.ok(work.indexOf(key(live[0])) < work.indexOf(key(d)));
-  assert.ok(demand.urgent.has(key(d)), 'offscreen mirror inputs remain urgent for uploads');
+  assert.equal(rankings, 1);
 });
 
 test('a smaller mirror group fits before a group that would be split at capacity', () => {
@@ -279,7 +191,6 @@ test('a smaller mirror group fits before a group that would be split at capacity
   const [nx, ny] = P.across(g.meta, g.map, d0), admitted = demand.keys.slice(0, 56 - nx * ny).map(key);
   assert.ok(admitted.includes(key(small)));
   assert.ok(large.some(t => !admitted.includes(key(t))));
-  assert.deepEqual(demand.urgent, new Set([...large, small].map(key)));
 });
 
 test('bundle rank keeps a visible source chain together and dispatches it before other admitted work', t => {

@@ -39,7 +39,6 @@ export async function composedPicture(st: MapState): Promise<MapPicture | null> 
   const gpu = st.gpu, g = st.grid, shown = st.versions.shown, { compose, arrays } = st;
   if (!gpu || !g || !shown || !compose || !arrays) return null;
   const sc = screenOf(st, g);
-  if (st.land && shown.look.startsWith('earth,')) sc.dpr = st.earthDpr();
   const w = Math.round(sc.w * sc.dpr), h = Math.round(sc.h * sc.dpr), view = shownOf(st, g, shownSlots(st, g));
   if (!view) return null;
   const t = gpu.texture('picture', w, h, 'rgba8unorm', 1, 1, true);

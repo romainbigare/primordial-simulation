@@ -44,23 +44,18 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
   st.plan = planFor(st, g, sc);
 }
 
-/** Only the final canvas changes resolution. Resize it after the previous screen lands and draw
- * its replacement in the same frame. A settled view gets one final full-resolution picture. */
-function presentation(st: MapState, sc: Screen, moved: boolean): Screen {
+/** Give the GPU's canvas the screen's size in the map's pixels. A canvas that is resized is cleared: it is done only in
+ * the frame that draws the new picture, after the previous screen landed. */
+function sizeCanvas(st: MapState, sc: Screen): void {
   const cv = st.gpuCv;
-  if (!cv) return sc;
-  if (!st.gesture.size && !st.versions.pending && !st.sharp.moving() && !st.live.need.moves && !moved && !st.dirty) st.density.reset();
-  // Earth detail is evaluated at the display grid even during a pinch.
-  const direct = st.land && st.versions.shown?.look.startsWith('earth,');
-  const dpr = direct ? st.earthDpr() : st.density.dpr(sc.dpr), width = Math.round(sc.w * dpr), height = Math.round(sc.h * dpr);
-  if (cv.width !== width || cv.height !== height) {
-    timed(BOOK.frame.resize, () => {
-      if (cv.width !== width) cv.width = width;
-      if (cv.height !== height) cv.height = height;
-    });
-    st.dirty = true;
-  }
-  return dpr === sc.dpr ? sc : { ...sc, dpr };
+  if (!cv) return;
+  const width = Math.round(sc.w * sc.dpr), height = Math.round(sc.h * sc.dpr);
+  if (cv.width === width && cv.height === height) return;
+  timed(BOOK.frame.resize, () => {
+    if (cv.width !== width) cv.width = width;
+    if (cv.height !== height) cv.height = height;
+  });
+  st.dirty = true;
 }
 
 /** The plates part of a frame: land the batch, begin and show versions, plan, send the next batch. */
@@ -115,8 +110,8 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: numbe
   const last = st.submittedView, { ox, oy, s } = st.cam;
   // Includes the temporary camera offset of a shaking ground, and its return to rest.
   const moved = !last || last.ox !== ox || last.oy !== oy || last.s !== s;
-  // Plan the final canvas first, so a resize and the screen drawn at it share the batch.
-  const output = versions.shown ? presentation(st, sc, moved) : sc;
+  // Size the canvas first, so a resize and the screen drawn at it share the batch.
+  if (versions.shown) sizeCanvas(st, sc);
   const work = timed(BOOK.frame.support, () => sendWork(st, gpu));
   const screen = st.dirty || !!(versions.shown && moved);
   if (screen) {
@@ -125,7 +120,7 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: numbe
     gpu.sample('map screen', () => {
       if (!versions.shown) { st.beat.clear(); clearScreen(gpu); return; }
       const start = performance.now();
-      composeScreen(st, gpu, g, output, sc);
+      composeScreen(st, gpu, g, sc);
       st.beat.composeMs = performance.now() - start;
       measured(BOOK.compose, st.beat.composeMs);
     }, (_, ms) => {

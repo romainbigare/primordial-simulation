@@ -11,14 +11,14 @@ const key = p => P.keyOf(p.depth, p.x, p.y);
 const g = worldOf(32), S = 400, sc = screenOf(10, 10, S), lv = P.levelsAt(g, S * 2);
 
 test('a season goes before the squares an event swept, a look before both, and nothing begins while one is pending', () => {
-  const on = over => P.dueNext({ current: true, lookChanged: false, pending: false, seasonDue: false, swept: false, ...over });
+  const on = over => P.dueNext({ current: true, lookChanged: false, pending: false, seasonDue: false, sharp: true, swept: false, ...over });
   assert.equal(on({}), null);
   assert.equal(on({ swept: true }), 'box');
   assert.equal(on({ swept: true, seasonDue: true }), 'season');
   assert.equal(on({ seasonDue: true, lookChanged: true }), 'look');
   assert.equal(on({ pending: true, seasonDue: true, swept: true }), null);
   assert.equal(on({ pending: true, lookChanged: true }), 'look', 'a look the player asked for is drawn in place of the version pending');
-  assert.equal(P.dueNext({ current: false, lookChanged: false, pending: false, seasonDue: false, swept: false }), 'season');
+  assert.equal(P.dueNext({ current: false, lookChanged: false, pending: false, seasonDue: false, sharp: false, swept: false }), 'season');
 });
 
 test('a season due with no version pending wants a frame: refresh runs only in a frame, so a quiet screen would stay a season behind', () => {
@@ -39,7 +39,7 @@ test('catch-ups at four a second never hold a season back: the screen is at most
     if (f % SEASON === 0) { arrived++; between.epoch = arrived; }
     if (f % SWEEP === 0) swept = true;
     const now = f * (1000 / FPS), pending = v.pending !== null;
-    const due = P.dueNext({ current: true, lookChanged: false, pending, seasonDue: epochFor !== arrived, swept });
+    const due = P.dueNext({ current: true, lookChanged: false, pending, seasonDue: epochFor !== arrived, sharp: true, swept });
     if (due === 'season') { v.begin(arrived, 'day', 0, 1, 1, null, null, V.SEASON_FADE_MS); epochFor = arrived; drawn = 0; begun.push(f); }
     else if (due === 'box') { v.begin(shownEpoch, 'day', 0, 1, 1, null, [0, 0, 1, 1], V.BOX_FADE_MS); swept = false; drawn = 0; }
     if (v.pending) {
@@ -122,7 +122,7 @@ test('frames that come faster than a version draws never restart the pending one
   v.begin(0, 'day', 0, 1, 1, fieldsNow, null, 0); v.commit(0); readBy.set(v.shown.id, new Set([0]));
   for (let t = 1; t <= TICKS; t++) {
     frame++; between.epoch = frame; const mine = frame; fieldsNow = () => mine;
-    const due = P.dueNext({ current: true, lookChanged: false, pending: v.pending !== null, seasonDue: epochFor !== between.epoch, swept: false });
+    const due = P.dueNext({ current: true, lookChanged: false, pending: v.pending !== null, seasonDue: epochFor !== between.epoch, sharp: true, swept: false });
     if (due === 'season') { const before = v.pending; assert.equal(before, null, 'a version begins only where none is pending'); v.begin(frame, 'day', 0, 1, 1, fieldsNow, null, V.SEASON_FADE_MS); epochFor = frame; drawn = 0; begun++; readBy.set(v.pending.id, new Set()); }
     if (v.pending) {
       const id = v.pending.id;
@@ -150,4 +150,76 @@ test('a fade uses only places available in both versions, including sparse windo
   assert.equal(P.sourceOf(g, at, a).at?.depth, P.sourceOf(g, at, b).at?.depth);
   assert.equal(a(window[window.length - 1]), null);
   assert.equal(b(window[window.length - 1]), null);
+});
+
+/** The map's clock (map-clock.ts `refresh`) over a map of no card: `view` says what the player looks at. */
+function clock() {
+  const view = { sharp: true, moving: false }, month = { epoch: 0 };
+  const { refresh, Versions } = new Function('between', 'scene', 'screenOf', 'viewSharp',
+    `${['map-version', 'map-season', 'map-clock'].map(plain).join('\n')}\nreturn { refresh, Versions };`)(month, { ms: () => 0 }, () => ({}), () => view.sharp);
+  let aside = 0, swept = null;
+  const st = { grid: {}, cv: { clientWidth: 1, clientHeight: 1 }, drawnDpr: () => 1, month: { running: () => false }, versions: new Versions(), epochFor: -1, look: 'day', lookKey() { return this.look; }, sharp: { moving: () => view.moving },
+    store: { dropAside() { aside++; } }, catchup: { tick: () => { const box = swept; swept = null; return box; }, clear() {} }, budget: { screenMs: () => 1 }, releaseSquares() {} };
+  return { st, view, month, sweep: box => { swept = box; }, dropped: () => aside, run: () => { refresh(st); return st.versions.pending; } };
+}
+
+test('a month begins only on a sharp screen: every cell in view at the depth asked and the focus at rest; the first, a look and a box do not wait', () => {
+  const m = clock();
+  m.view.sharp = false;
+  assert.ok(m.run(), 'the first version begins on a screen with nothing drawn');
+  m.st.versions.commit(0);
+  m.month.epoch = 1;
+  assert.equal(m.run(), null, 'soft: the month waits');
+  m.view.sharp = true; m.view.moving = true;
+  assert.equal(m.run(), null, 'the focus still moves: the month waits');
+  m.view.sharp = false; m.view.moving = false;
+  m.sweep([0, 0, 1, 1]);
+  assert.deepEqual(m.run().box, [0, 0, 1, 1], 'an event\'s box begins while the month waits');
+  m.st.versions.commit(0); m.st.versions.endFade(Infinity);
+  m.st.look = 'layer';
+  assert.equal(m.run().look, 'layer', 'a look begins on a soft screen');
+  assert.equal(m.run().look, 'layer', 'and is not let go there');
+  m.st.versions.commit(0);
+  m.view.sharp = true; m.month.epoch = 2;
+  assert.equal(m.run().epoch, 2, 'sharp: the month begins');
+});
+
+test('a month drawn aside is let go when the view goes soft and begins again, of the latest month, once it is sharp; not once it fades', () => {
+  const m = clock();
+  m.run(); m.st.versions.commit(0);
+  m.month.epoch = 1;
+  const first = m.run(), before = m.dropped();
+  m.view.moving = true;
+  assert.equal(m.run(), first, 'a moving focus over a sharp view lets nothing go');
+  m.view.moving = false; m.view.sharp = false;
+  assert.equal(m.run(), null);
+  assert.equal(m.dropped(), before + 1, 'its plates aside are given up');
+  m.month.epoch = 2;
+  assert.equal(m.run(), null);
+  m.view.sharp = true;
+  const again = m.run();
+  assert.equal(again.epoch, 2, 'the latest month, the ones between skipped');
+  assert.ok(again.id > first.id);
+  m.st.versions.commit(0);
+  assert.ok(m.st.versions.fading());
+  m.view.sharp = false;
+  assert.equal(m.run(), again, 'a fade runs on');
+});
+
+test('a generation whose version was let go is made anew, though nothing was published since', () => {
+  const Generations = new Function(`${plain('generations')}\nreturn Generations;`)(), gens = new Generations(), make = id => ({ id });
+  const shown = gens.adopt(make);
+  gens.published();
+  const let_go = gens.adopt(make);
+  gens.release([shown], () => {});
+  assert.ok(gens.adopt(make) > let_go, 'not the older one of the version shown');
+});
+
+test('the view is sharp where every cell in view has a plate at the depth asked, a stale one too', () => {
+  const viewSharp = new Function('cellsInView', 'levelsAt',
+    `${plain('map-plan').match(/function viewSharp[\s\S]*?\n}/)[0]}\nreturn viewSharp;`)(() => ['a', 'b'], () => ({ fine: 3 }));
+  const kept = new Set(['a', 'b']), st = { store: { best: p => kept.has(p) ? 0 : null, fresh: () => false } }, sc = { cam: { s: 1 }, dpr: 1 };
+  assert.equal(viewSharp(st, {}, sc), true);
+  kept.delete('b');
+  assert.equal(viewSharp(st, {}, sc), false);
 });

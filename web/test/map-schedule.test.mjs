@@ -24,12 +24,12 @@ function fixture(coastMode = 'baseline', wet = false) {
   const deps = {
     coastMode,
     SLOW_FENCE_MS: 100, cameraSubmitted: noop, TOUCH_SCREEN: false, PLATE_SIDE: 16, refresh: noop, focusStep: st => { st.focusSteps = (st.focusSteps ?? 0) + 1; }, releaseGenerations: noop,
-    screenOf: st => ({ camera: st.camera, dpr: 2, w: 390, h: 675 }), planOld: (p, sc) => !!p?.sc && sc.camera !== p.sc.camera, planFor: st => st.plan,
+    screenOf: st => ({ camera: st.camera, dpr: st.drawnDpr(), w: 390, h: 675 }), planOld: (p, sc) => !!p?.sc && sc.camera !== p.sc.camera, planFor: st => st.plan,
     plateInView: (_g, _sc, at) => at.visible, immediatePlate: (_g, _sc, at, mirror) => mirror || at.visible, squaresInView: () => true, tileSquares: () => [],
     versionWantsFrame: () => false, seasonDue: () => false, behind: () => false,
-    composeScreen: (st, _gpu, _g, sc, planned) => {
+    composeScreen: (st, _gpu, _g, sc) => {
       st.composed++;
-      st.dprs = [sc.dpr, planned.dpr];
+      st.screenDpr = sc.dpr;
       commands.push(['screen', sc.camera, st.versions.shown.id]);
     },
     clearScreen: () => commands.push('clear'), detailWaiting: () => layers > 0,
@@ -48,8 +48,8 @@ function fixture(coastMode = 'baseline', wet = false) {
     delivery: { builtPlate: noop },
   };
   const st = {
-    room: MapState.prototype.room, earthDpr: MapState.prototype.earthDpr, drawnDpr: MapState.prototype.drawnDpr,
-    composed: 0, landedComposition: 0, cellM: 2000, gpu, density: { landed: noop, reset: noop }, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, sent: null, drawing: null, dirty: true, planDue: false,
+    room: MapState.prototype.room, drawnDpr: MapState.prototype.drawnDpr, dpr: () => 2,
+    composed: 0, landedComposition: 0, cellM: 2000, gpu, gesture: { size: 0 }, beat: new Beat(), cam: { ox: 0, oy: 0, s: 1 }, grid: {}, frames: 0, camera: 0, sent: null, drawing: null, dirty: true, planDue: false,
     asked: [], windowAsk: null, readGeneration: 0, land: { tiles },
     plan: { queue: [], dependencies: new Map(), mirror: new Set(), visibleGround: new Set(), arrivals: 0, version: 1 },
     versions: {
@@ -173,7 +173,7 @@ test('a ready plate in view goes before one ahead of it, and a read asked for go
   assert.deepEqual(m.queue[0].commands, ['readback', ['plate', 5], ['screen', 1, 1]]);
 });
 
-test('a version can draw a ready root while its visible refinement is waiting', () => {
+test('a version can draw a ready root while its visible finer plate is waiting', () => {
   const m = fixture();
   m.st.land.tiles.uploadChoice = () => null;
   m.st.plan.mirror.add(2);
@@ -238,28 +238,6 @@ test('a long fence wakes a blocked map once and leaves gestures and month work i
   assert.equal(wakes, 1);
 });
 
-test('a slow screen keeps its canvas until landing, then presents at reduced density with full detail and restores at rest', () => {
-  const m = fixture(), st = m.st;
-  const Density = new Function('RENDER_FRAME_MS', plain('screen-density') + '\nreturn ScreenDensity;')(1000 / 60);
-  st.gpuCv = { width: 780, height: 1350 };
-  st.density = new Density();
-  st.land = null;
-  st.gesture.size = 1;
-  m.frame(1);
-  for (let i = 0; i < 4; i++) st.density.landed(45);
-  m.frame(2);
-  assert.equal(st.gpuCv.width, 780);
-  m.land(); m.frame();
-  assert.equal(st.gpuCv.width, 585);
-  assert.deepEqual(st.dprs, [1.5, 2]);
-  st.gesture.size = 0;
-  m.land(); m.frame();
-  assert.deepEqual(st.dprs, [2, 2]);
-  assert.equal(st.gpuCv.width, 780);
-  m.land(); m.frame();
-  assert.equal(st.dirty, false, 'no further idle draws');
-});
-
 test('unchanged polling frames reuse focus until residency, motion or the camera changes', () => {
   const m = fixture(), st = m.st;
   st.sharp.field = {};
@@ -277,27 +255,19 @@ test('unchanged polling frames reuse focus until residency, motion or the camera
   assert.equal(st.focusSteps, 4);
 });
 
-test('live Earth keeps a native display grid during gestures independently of plate planning density', () => {
-  const m = fixture(), st = m.st;
-  st.gpuCv = { width: 780, height: 1350 };
-  st.dpr = () => 3;
-  st.gesture.size = 2;
-  st.versions.shown.look = 'earth,,0';
-  st.density.dpr = () => 1.25;
-  m.frame(1);
-  assert.deepEqual(st.dprs, [3, 2]);
-  assert.deepEqual([st.gpuCv.width, st.gpuCv.height], [1170, 2025]);
-});
-
-test('the display control caps only Earth output and leaves the device and plate plan unchanged', () => {
-  for (const dpr of [1, 2, 3]) {
-    const m = fixture('scale'), st = m.st;
-    st.gpuCv = { width: 0, height: 0 };
+test('the canvas and the screen are of the plan\'s one density, and the canvas is resized only in the frame that draws it', () => {
+  for (const [dpr, drawn] of [[1, 1], [2, 2], [3, 2]]) {
+    const m = fixture(), st = m.st;
+    st.gpuCv = { width: 1, height: 1 };
     st.dpr = () => dpr;
     st.versions.shown.look = 'earth,,0';
+    st.sent = { fence: { landed: () => false, ms: () => 1 }, kinds: [] };
     m.frame(1);
-    assert.deepEqual(st.dprs, [Math.min(2, dpr), 2]);
-    assert.equal(st.dpr(), dpr);
+    assert.deepEqual(st.gpuCv, { width: 1, height: 1 }, 'the screen before has not landed');
+    st.sent = null;
+    m.frame(2);
+    assert.equal(st.screenDpr, drawn);
+    assert.deepEqual(st.gpuCv, { width: 390 * drawn, height: 675 * drawn });
   }
 });
 

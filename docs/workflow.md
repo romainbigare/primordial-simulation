@@ -216,8 +216,6 @@ Compare **Normal** with **No highlights** (`&mode=light`) to isolate moving refl
 For a memory comparison use **Smaller cache** (`&mode=cache`) and **Same slots, full arrays** (`&mode=matched`).
 Both make up to 226 slots available to the planner. Only the second requests the normal array storage.
 Comparing either with Normal can change the selected level. None of these settings affect the game page.
-**2× display cap** limits Earth composition to the plate planning density and leaves the UI at device resolution.
-The cap changes both pixel work and output memory. Compare the actual canvas and slot counts in `perf.render`.
 Use the same saved world and site for each run. Compare Normal, Frozen water and No highlights separately.
 The `coast-start` event and the interrupted report name the test and site. The `coast-end` event gives the wall
 time, map compositions per second and mean CPU composition time over the route. Compare completed runs only.
