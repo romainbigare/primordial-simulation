@@ -458,7 +458,7 @@ class WebGl2 implements Back {
   }
 
   /** Draw each program made and not yet drawn into the canvas once as each of its uses that draws there (`USES`), a pixel big (the canvas is another target of the card:
-   * its state is made at the first draw into it). It is called in a frame that clears the canvas next (`composeScreen`), so the pixel does not stay. */
+   * its state is made at the first draw into it). It is called where the pixel does not stay: in a frame that clears the canvas next, or while the canvas is hidden. */
   warmCanvas(): void {
     for (const name of Object.keys(USES)) {
       if (this.canvasWarmed.has(name) || !USES[name].some(u => u.to === 'canvas') || !this.programs.ready(name) || this.gl.isContextLost()) continue;

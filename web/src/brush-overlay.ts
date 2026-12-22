@@ -138,7 +138,9 @@ export class BrushOverlay {
   show(view: BrushView, specs: BrushSpecs | null): boolean {
     // (Later effects stand over earlier ones.)
     const layers = (specs ? [layerOf(this.fire, specs.fire), layerOf(this.storm, specs.storm), layerOf(this.meteor, specs.meteor), layerOf(this.wave, specs.wave), layerOf(this.blow, specs.blow)] : []).filter((l): l is Layer => l !== null);
-    if (!layers.length) { this.hide(); return true; }
+    // (The canvas is another target of the card: the programs made so far are drawn into it once, as on the map, while it
+    // is hidden and before a frame's clearing pass.)
+    if (!layers.length) { this.hide(); this.gpu?.warmCanvas(); return true; }
     if (!this.opened) this.open();
     const gpu = this.gpu, cv = this.canvas;
     if (!gpu || !cv) return true;
@@ -173,6 +175,7 @@ export class BrushOverlay {
     gpu.begin();
     this.fence = gpu.sample('brush effects', () => {
       for (const l of ready) l.prepare(f);
+      gpu.warmCanvas();
       const pass = gpu.pass(null, [0, 0, 0, 0]);
       for (const l of ready) l.draw(pass, f);
       pass.end();

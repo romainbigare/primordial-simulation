@@ -7,9 +7,11 @@ test('a busy effects canvas follows the submitted camera and only sends the late
   const listeners = {}, style = {}, cv = { style, addEventListener: (name, f) => { listeners[name] = f; } };
   let busy = false, lost = false, restore, redraws = 0, ticks = 0;
   const frames = [];
+  const drawn = [];
   const gpu = {
+    warmCanvas() { drawn.push('warm'); },
     tick() { ticks++; }, lost: () => lost, begin() {}, sample: (_name, draw) => draw(),
-    pass: () => ({ end() {} }),
+    pass: () => { drawn.push('pass'); return { end() {} }; },
     submit() { assert.equal(busy, false); busy = true; return { landed: () => !busy, ms: () => 16 }; },
   };
   class Effect {
@@ -31,6 +33,7 @@ test('a busy effects canvas follows the submitted camera and only sends the late
   const show = (now, ox = 0, s = 1) => brush.show({ now, ox, oy: 0, s, squareM: 2000 },
     { meteor: now, fire: null, wave: null, storm: null, blow: null });
   assert.equal(show(1), true);
+  assert.deepEqual(drawn, ['warm', 'pass'], 'the canvas uses are warmed before the clearing pass');
   assert.equal(show(2, 6, 2), false);
   assert.equal(style.transform, 'translate(6px, 0px) scale(2)');
   over.clientWidth++;
