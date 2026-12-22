@@ -77,6 +77,12 @@ export class Versions {
   /** Whether the pending version shows over the one shown. */
   fading(): boolean { return this.fade !== null; }
 
+  /** Whether the pending version is a month still drawn aside: of the whole map, over one shown, and one that fades in (a look shows at once, a catch-up is of a box), its fade not begun. */
+  waitingMonth(): boolean { return this.shown !== null && this.pending !== null && this.fade === null && this.pending.box === null && this.pending.fadeMs > 0; }
+
+  /** Let the pending version go before it shows. */
+  drop(): void { this.pending = null; }
+
   /** The fade has come to its end: the pending version is the one shown. Whether it was (the caller swaps its plates in). */
   endFade(now: number): boolean {
     if (!this.fade || this.faded(now) < 1) return false;

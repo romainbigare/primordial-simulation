@@ -249,14 +249,6 @@ test('the canvas and the screen are of the plan\'s one density, and the canvas i
   }
 });
 
-test('a pending version gets its missing terrain before another visible refinement', () => {
-  const m = fixture();
-  m.st.land.tiles.uploadChoice = () => ({ layer: 3, visible: true, urgent: true });
-  m.st.plan.queue.push({ ready: true, at: { x: 5, visible: true }, version: 1 });
-  m.frame(1);
-  assert.deepEqual(m.queue[0].commands, [['ground', 3]]);
-});
-
 test('two visible uploads can share one fence within a sufficient ground budget', () => {
   const m = fixture();
   m.st.budget.units = () => 140000;

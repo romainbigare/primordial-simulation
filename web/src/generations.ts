@@ -24,8 +24,10 @@ export class Generations<G extends { id: number }> {
   /** The first generation that `has` holds (null: none). */
   find(has: (g: G) => boolean): G | null { return this.list.find(has) ?? null; }
 
-  /** Give up every generation but those numbered in `keep`, each told to `drop`. */
+  /** Give up every generation but those numbered in `keep`, each told to `drop`. Where the latest goes (its version was let go), the next adoption makes it anew. */
   release(keep: number[], drop: (g: G) => void): void {
+    const latest = this.list[this.list.length - 1];
     this.list = this.list.filter(g => keep.includes(g.id) || (drop(g), false));
+    if (latest && !this.list.includes(latest)) this.due = true;
   }
 }

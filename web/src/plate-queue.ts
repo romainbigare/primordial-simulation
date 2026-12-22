@@ -44,22 +44,8 @@ export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt
 /** A plate of the queue: wanted, and whether it is drawn aside (of the version pending) or in place (of the version shown). */
 export interface Queued { want: Want; aside: boolean }
 
-/** Keep pending mirror work first, then refine visible places already held by the pending version, then the remaining pending work. */
-export function refinementOrder(g: Grid, sc: Screen, pending: Queued[], kept: (p: PlateAt) => boolean, ready: (p: PlateAt) => boolean, mirror: ReadonlySet<number>): Queued[] {
-  const first: Queued[] = [], refinements: Queued[] = [], rest: Queued[] = [], named = new Set<number>();
-  for (const entry of pending) {
-    const { at } = entry.want, key = keyOf(at.depth, at.x, at.y);
-    (mirror.has(key) ? first : rest).push(entry);
-    if (!named.has(key) && entry.want.held && plateInView(g, sc, at) && !kept(at) && ready(at)) {
-      named.add(key);
-      refinements.push({ want: { at, why: entry.want.why, held: false, ready: true }, aside: false });
-    }
-  }
-  return [...first, ...refinements, ...rest];
-}
-
 /** Plan the newest version first, including its held plates. Pending plates are drawn
- * aside, mirror first. The caller can then insert ready shown plates with refinementOrder. */
+ * aside, mirror first. */
 export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
   if (!a.mirror) return wants(g, sc, a.kept, a.ready, a.stale, a.room).map(want => ({ want, aside: false }));
   const first = inRankOrder(g, sc, a.fresh, a.mirror).map((at): Want => {
@@ -75,18 +61,14 @@ export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
  * admitted tiles the workers still need to make, while the pin set stays unchanged. */
 export interface GroundDemand {
   keys: PlateAt[];
-  urgent: Set<number>;
   dispatch(admitted: PlateAt[], available: (t: PlateAt) => boolean): PlateAt[];
 }
 
-/** Pending roots, finishing visible mirrors, live ground, then dependencies ranked by visible area per measured worker time.
- * Mirror plates block the atomic version switch, including roots outside the current viewport. */
+/** Live ground, then dependencies ranked by visible area per measured worker time, those of the plates needed now first
+ * (`mirror`: a place the version pending must hold is needed, in view or not). */
 export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?: number }[], under: (w: { at: PlateAt }) => PlateAt[], cost: (t: PlateAt) => number = () => 1, mirror: (p: PlateAt) => boolean = () => false, predict: (extra: PlateAt[]) => PlateAt[] = extra => extra, admit: (t: PlateAt) => boolean = () => true): GroundDemand {
-  // A visible mirror this many missing tiles from completion can pass unrelated live work.
-  const MIRROR_FINISH_TILES = 2;
   const keys: PlateAt[] = [], seen = new Set<number>(), fine = levelsAt(g, sc.cam.s * sc.dpr).fine;
   const add = (t: PlateAt) => { const key = keyOf(t.depth, t.x, t.y); if (!seen.has(key)) { seen.add(key); keys.push(t); } };
-  const urgent = new Set<number>();
   // Keep each plate's ready inputs pinned with its missing inputs. A phone can hold only a prefix of this list.
   const scores = new Map<number, number>();
   const groups = queue.map(w => {
@@ -101,39 +83,35 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?:
     }
     // A plate one level coarser has a quarter as many distinct samples per unit of visible area.
     const detail = pixels * 4 ** (w.at.depth - fine);
-    const blocker = mirror(w.at);
-    if (blocker) for (const tile of tiles) urgent.add(keyOf(tile.depth, tile.x, tile.y));
-    return { tiles, detail, blocker, bundle: w.bundle, root: blocker && w.at.depth === g.meta.depths[0], visible: immediatePlate(g, sc, w.at, blocker), onScreen: plateInView(g, sc, w.at), score: 0 };
+    return { tiles, detail, bundle: w.bundle, visible: immediatePlate(g, sc, w.at, mirror(w.at)), score: 0 };
   });
   for (const group of groups) {
     for (const t of group.tiles) group.score = Math.max(group.score, scores.get(keyOf(t.depth, t.x, t.y))!);
   }
-  for (const group of groups.filter(group => group.root).sort((a, b) => b.score - a.score)) group.tiles.forEach(add);
   const live = new Set<number>();
   for (const at of cellsInView(g, sc, fine)) for (const tile of groundUnder(g, at, 0)) {
     live.add(keyOf(tile.depth, tile.x, tile.y));
     add(tile);
   }
   const [nx, ny] = across(g.meta, g.map, g.meta.depths[0]), capacity = MOST_TILES - nx * ny;
-  // A bundle shares its capacity decision across its source chain, without crossing the mirror tier.
-  const units: { tiles: PlateAt[]; blocker: boolean; visible: boolean; bundle: number | undefined; score: number }[] = [];
-  const bundled = new Map<string, typeof units[number]>();
+  // A bundle shares its capacity decision across its source chain.
+  const units: { tiles: PlateAt[]; visible: boolean; bundle: number | undefined; score: number }[] = [];
+  const bundled = new Map<number, typeof units[number]>();
   for (const group of groups) {
     if (group.bundle === undefined) { units.push(group); continue; }
-    const id = `${+group.blocker}:${group.bundle}`;
-    let unit = bundled.get(id);
+    let unit = bundled.get(group.bundle);
     if (!unit) {
-      unit = { tiles: [], blocker: group.blocker, visible: false, bundle: group.bundle, score: group.score };
+      unit = { tiles: [], visible: false, bundle: group.bundle, score: group.score };
       units.push(unit);
-      bundled.set(id, unit);
+      bundled.set(group.bundle, unit);
     }
     unit.visible ||= group.visible;
     unit.tiles.push(...group.tiles);
   }
-  units.sort((a, b) => +b.blocker - +a.blocker || +b.visible - +a.visible || (a.bundle ?? Infinity) - (b.bundle ?? Infinity) || b.score - a.score);
+  units.sort((a, b) => +b.visible - +a.visible || (a.bundle ?? Infinity) - (b.bundle ?? Infinity) || b.score - a.score);
   const deferred: PlateAt[][] = [];
   for (const unit of units) {
-    const tiles = unit.blocker || unit.visible ? unit.tiles : unit.tiles.filter(tile => seen.has(keyOf(tile.depth, tile.x, tile.y)) || admit(tile));
+    const tiles = unit.visible ? unit.tiles : unit.tiles.filter(tile => seen.has(keyOf(tile.depth, tile.x, tile.y)) || admit(tile));
     const extra = new Set(tiles.map(t => keyOf(t.depth, t.x, t.y)).filter(key => !seen.has(key)));
     if (extra.size && keys.length + extra.size > capacity) deferred.push(tiles);
     else tiles.forEach(add);
@@ -148,21 +126,21 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?:
     for (const at of cellsInView(g, thenScreen(g, sc), depth)) groundUnder(g, at, 0).forEach(add);
   }
   const extra = keys.splice(required);
-  return { keys: keys.concat(predict(extra).filter(admit)), urgent, dispatch };
+  return { keys: keys.concat(predict(extra).filter(admit)), dispatch };
 
-  /** Within root, finishing visible mirrors, live, mirror and remaining tiers, rank each tile by the detail it helps
-   * complete per worker millisecond. Shared inputs help several plates. A plate split by the
-   * memory limit cannot complete and contributes no score. Ties keep the stable pin order. */
+  /** Within the live and the remaining tiers, rank each tile by the detail it helps complete per worker millisecond.
+   * Shared inputs help several plates. A plate split by the memory limit cannot complete and contributes no score. Ties
+   * keep the stable pin order. */
   function dispatch(admitted: PlateAt[], available: (t: PlateAt) => boolean): PlateAt[] {
-    const missing = new Map<number, { tile: PlateAt; root: boolean; finish: number; live: boolean; blocker: boolean; visible: boolean; bundle: number; remaining: number; gain: number }>();
+    const missing = new Map<number, { tile: PlateAt; live: boolean; visible: boolean; bundle: number; remaining: number; gain: number }>();
     const held = new Set<number>();
     for (let i = 0; i < admitted.length; i++) {
       const tile = admitted[i], key = keyOf(tile.depth, tile.x, tile.y);
       if (available(tile)) held.add(key);
-      else missing.set(key, { tile, root: false, finish: Infinity, live: live.has(key), blocker: false, visible: false, bundle: Infinity, remaining: Infinity, gain: 0 });
+      else missing.set(key, { tile, live: live.has(key), visible: false, bundle: Infinity, remaining: Infinity, gain: 0 });
     }
-    if (missing.size > 1) for (const { tiles, detail, blocker, root, visible, onScreen } of groups) {
-      if (!blocker && !detail) continue;
+    if (missing.size > 1) for (const { tiles, detail, visible } of groups) {
+      if (!visible && !detail) continue;
       let ms = 0, remaining = 0;
       for (const t of tiles) {
         const key = keyOf(t.depth, t.x, t.y);
@@ -175,9 +153,6 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?:
       for (const t of tiles) {
         const job = missing.get(keyOf(t.depth, t.x, t.y));
         if (!job) continue;
-        job.root ||= root;
-        if (blocker && onScreen && remaining <= MIRROR_FINISH_TILES) job.finish = Math.min(job.finish, remaining);
-        job.blocker ||= blocker;
         job.visible ||= visible;
         job.remaining = Math.min(job.remaining, remaining);
         job.gain += detail / ms;
@@ -190,7 +165,7 @@ export function groundWanted(g: Grid, sc: Screen, queue: { at: PlateAt; bundle?:
         if (job) { job.visible = true; job.bundle = Math.min(job.bundle, unit.bundle); }
       }
     }
-    return [...missing.values()].sort((a, b) => +b.root - +a.root || a.finish - b.finish || +b.live - +a.live || +b.blocker - +a.blocker || +b.visible - +a.visible || a.bundle - b.bundle || a.remaining - b.remaining || b.gain - a.gain).map(j => j.tile);
+    return [...missing.values()].sort((a, b) => +b.live - +a.live || +b.visible - +a.visible || a.bundle - b.bundle || a.remaining - b.remaining || b.gain - a.gain).map(j => j.tile);
   }
 }
 

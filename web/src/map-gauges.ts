@@ -19,7 +19,7 @@ export function gaugesOf(st: MapState, unsettled: string[]): PlateGauges | null 
   let waitingForGround = 0;
   for (const w of st.plan?.queue ?? []) { queue[w.why]++; if (!w.held && !w.ready) waitingForGround++; }
   const plan = st.plan;
-  const blockers = st.versions.pending && plan ? plan.queue.filter(w => !w.refinement && !w.held && (plan.mirror.has(placeKey(w.at)) || !st.versions.shown)) : [];
+  const blockers = st.versions.pending && plan ? plan.queue.filter(w => !w.held && (plan.mirror.has(placeKey(w.at)) || !st.versions.shown)) : [];
   const missing = blockers.flatMap(w => plan!.dependencies.get(placeKey(w.at)) ?? []);
   const blocked = { plates: blockers.length, ready: blockers.filter(w => w.ready).length, oldest: st.land?.tiles.blocker(missing, performance.now()) ?? null };
   return {
