@@ -1,4 +1,4 @@
-// What the core's answers to a stroke mean for the player (god.ts holds when they come): the reason a paint edited no
+// What the core's answers to a stroke mean for the player (events.ts holds when they come): the reason a paint edited no
 // cell, the heat under the brush, and what a settled stroke says it did.
 import { UNCHANGED, type Brushed, type GodTool, type Settled } from './god-types';
 import { mostWhy, planted } from './god-controls';

@@ -75,7 +75,7 @@ function wavesOf(fronts: ToolEvent[], sceneS: number, sq: number): WaveSpec | nu
   };
 }
 
-/** Where a blow would strike before it does (god.ts `aimOf`): at `at` (squares) a boot of sole `sizeM` m long turned `turn`
+/** Where a blow would strike before it does (god.ts `aim`): at `at` (squares) a boot of sole `sizeM` m long turned `turn`
  * (radians clockwise from east), or a fingertip `sizeM` m wide with the strip it would sweep along `way` (a unit vector) for
  * `trackM` m (none: `way` is null). Only its shadow is drawn. */
 export interface BlowAim { finger: boolean; at: [number, number]; sizeM: number; turn: number; way: [number, number] | null; trackM: number }

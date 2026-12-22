@@ -131,7 +131,7 @@ pub(super) fn impact(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64, now:
     if !now {
         return json!({"cells": [], "changed": done, "preview": "paint", "frame": false, "afloat": wet});
     }
-    let job = super::Settling::begin(l, super::Answer::Impact { changed: done, afloat: wet });
+    let job = super::Settling::begin(l, super::Answer::Within { changed: done, afloat: wet });
     crate::work::begin(job);
     serde_json::from_str(crate::work::WORKING).expect("JSON")
 }

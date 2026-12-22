@@ -81,3 +81,25 @@ test('a wave joins at the course time its coming ashore stands at, however often
   assert.equal(fast.join, slow.join);
   assert.ok(Math.abs(fast.join - fast.at) < 1e-9 && fast.ran <= fast.join + 1e-3 && slow.ran <= slow.join + 1e-3);
 });
+
+test('a frame of no course ends it: nothing waits on it any more', () => {
+  const p = page(), w = worker(), c = new p.FloodCourse(() => w.link, () => {}), holds = [];
+  let done = 0;
+  w.link.advance = (_, a) => a(null);
+  c.onDone = () => done++;
+  c.onHold = on => holds.push(on);
+  c.start(SPEC, p.SURGE_PACE, 0);
+  w.answer();
+  p.clock.ms = 500;
+  c.tick();
+  assert.deepEqual([c.running(), done, holds.at(-1)], [false, 1, false]);
+});
+
+test("a stroke's rain joins the course under way", () => {
+  const p = page(), w = worker(), c = new p.FloodCourse(() => w.link, () => {});
+  c.start(SPEC, p.SURGE_PACE, 0);
+  w.answer();
+  c.rain(p.SURGE_PACE, 100);
+  assert.deepEqual(w.asked, ['begin', 'rain']);
+  assert.ok(c.running());
+});

@@ -45,7 +45,7 @@ async function main() {
       const elapsed = Math.round((Date.now() - start) / 1000);
       console.log(`waiting: ${name} ${elapsed}s`);
       if (page) try {
-        const state = await page.evaluate(() => ({ unsettled: window.__ew.map.unsettled(), reads: window.__ew.reads(), godPhase: window.__ew.god.phase, year: window.__ew.world?.meta.frames[0].year }));
+        const state = await page.evaluate(() => ({ unsettled: window.__ew.map.unsettled(), reads: window.__ew.reads(), godPhase: window.__ew.events.phase, year: window.__ew.world?.meta.frames[0].year }));
         (manifest.waitDiagnostics ??= []).push({ name, elapsedSeconds: elapsed, state }); save();
         console.log(`  ${JSON.stringify(state)}`);
       } catch (error) { console.log(`  diagnostic unavailable: ${error}`); }
@@ -156,18 +156,18 @@ async function main() {
       await page.evaluate(({ at, radius }) => {
         const e = window.__ew, tool = e.godTool('Fire');
         if (!tool) throw new Error('Fire tool unavailable');
-        const settled = e.god.settled.bind(e.god), brushed = e.god.brushed.bind(e.god);
+        const settled = e.events.settled.bind(e.events), brushed = e.events.brushed.bind(e.events);
         window.__alpineFire = null; window.__alpinePaints = [];
-        e.god.brushed = result => { window.__alpinePaints.push({ changed: result.changed, cells: result.cells }); brushed(result); };
-        e.god.settled = result => { window.__alpineFire = { burnt: result.burnt, squares: result.squares }; settled(result); };
+        e.events.brushed = result => { window.__alpinePaints.push({ changed: result.changed, cells: result.cells }); brushed(result); };
+        e.events.settled = result => { window.__alpineFire = { burnt: result.burnt, squares: result.squares }; settled(result); };
         e.setGod(true); e.god.pick(tool); e.god.radius = radius;
         if (!e.god.start(at[0], at[1])) throw new Error('Fire stroke did not start');
       }, { at: disturbance.at, radius: route.proof.fireRadiusM });
       phase(`hold Fire at ${sceneName}`);
       await new Promise(ok => setTimeout(ok, route.proof.fireHoldS * 1000));
-      await page.evaluate(() => { window.__ew.god.end(); window.__ew.god.whenSettled(() => {}); });
-      manifest.fireProgress = await page.evaluate(() => ({ scene: window.__ew.god.phase, paints: window.__alpinePaints, message: { ...window.__ew.god.says } })); save();
-      await waitFor(`Fire settlement at ${sceneName}`, () => page.waitForFunction(() => !window.__ew.god.busy(), null, { timeout: 600000, polling: 250 }));
+      await page.evaluate(() => { window.__ew.god.end(); window.__ew.events.whenSettled(() => {}); });
+      manifest.fireProgress = await page.evaluate(() => ({ scene: window.__ew.events.phase, paints: window.__alpinePaints, message: { ...window.__ew.god.says } })); save();
+      await waitFor(`Fire settlement at ${sceneName}`, () => page.waitForFunction(() => !window.__ew.events.busy(), null, { timeout: 600000, polling: 250 }));
       const attempt = await page.evaluate(() => ({ result: window.__alpineFire ?? null, message: { ...window.__ew.god.says } }));
       manifest.firePending = { scene: sceneName, ...attempt }; delete manifest.fireProgress; save();
       await page.evaluate(() => window.__ew.setGod(false));

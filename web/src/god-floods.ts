@@ -1,4 +1,4 @@
-// The waves of god mode over the sea and the floods they start (god.ts): the waves of a tool that comes in waves (Tsunami),
+// The waves of god mode over the sea and the floods they start (god-effects.ts): the waves of a tool that comes in waves (Tsunami),
 // the rings of waves a meteor raises where it strikes liquid, the core's answers about where they come ashore, and the flood
 // course that begins where each comes ashore (flood-course.ts).
 import type { Meteor } from './meteor';
@@ -17,7 +17,7 @@ import { strokeSeed, type ToolEvents } from './tool-events';
  * none over the liquid. A body some hundred m across raises waves tens of m high near it (Ward and Asphaug 2000). */
 const SPLASH_RINGS = 3, SPLASH_RING_MS = 450, SPLASH_RADII = 6;
 
-/** What the floods ask of god mode: the live world's editor, whether a stroke is held or waiting to settle (`live`), the brush's radius (m), and the reason the tool says it could not (`GodTool.reason`). */
+/** What the floods ask of god mode: the live world's editor, whether a stroke's event goes on (`live`), the brush's radius (m), and the reason the tool says it could not (`GodTool.reason`). */
 export interface FloodHost {
   page: GodPage;
   events: ToolEvents;
@@ -28,7 +28,7 @@ export interface FloodHost {
 }
 
 export class Floods {
-  /** The waves of a tool that comes in waves under way (null: none since god mode opened), and those the shower's
+  /** The waves of a tool that comes in waves under way (null: none in this world), and those the shower's
    * bodies raised where they struck liquid (null: none yet). */
   private waves: WaveRun | null = null;
   private splashes: WaveRun | null = null;
@@ -44,8 +44,6 @@ export class Floods {
   launch(st: Stroke, now: number): void {
     const t = st.tool, h = this.host, launched = scene.of(now), editor = h.editor();
     if (t.run.kind !== 'waves' || !editor) return;
-    // A resumed stroke has the same id but a new object; outstanding questions belong to it.
-    for (const pending of this.runUps) if (pending.stroke.id === st.id) pending.stroke = st;
     const every = t.run.every, height = t.run.amount(), radiusM = h.radiusM();
     const at: [number, number] = [...st.now];
     const tag = { stroke: st.id, seed: seedOf(strokeSeed(st.id), Math.round((now - st.began) / every)) };
@@ -69,15 +67,16 @@ export class Floods {
    * run out from it, one after another, over `travelS` s to `SPLASH_RADII` of its crater's radius, as high as the core says
    * a crater of its size raises them; the core is asked once for the run-up of the whole shore of the body
    * (`Source::Ring`), and where the first ring comes ashore one surge floods the land about it (`flood`). */
-  splash(st: Stroke | null, m: Meteor, travelS: number): void {
+  splash(st: Stroke | undefined, m: Meteor, travelS: number): void {
     const h = this.host, now = scene.ms(), reach = SPLASH_RADII * m.craterM;
+    if (!st || !h.live(st)) return;
     this.asking++;
     h.editor()?.splashHeight(m.craterM, height => { this.asking--; this.rings(st, m, travelS, now, reach, height); });
   }
 
   /** The rings of waves of body `m` at `now` (scene ms), `height` m high. */
-  private rings(st: Stroke | null, m: Meteor, travelS: number, now: number, reach: number, height: number): void {
-    const h = this.host, surge = st?.tool.run.kind === 'shower' ? st.tool.run.surge : undefined;
+  private rings(st: Stroke, m: Meteor, travelS: number, now: number, reach: number, height: number): void {
+    const h = this.host, surge = st.tool.run.kind === 'shower' ? st.tool.run.surge : undefined;
     this.splashes ??= new WaveRun(travelS, h.events);
     // (The rings share one answer of the core: it is asked once, by the first.)
     const answers: ((r: RunUp | null) => void)[] = [];
@@ -89,7 +88,7 @@ export class Floods {
     };
     for (let k = 0; k < SPLASH_RINGS; k++) {
       const ring = { kind: 'ring' as const, at: m.at, reachM: reach, radiusM: RING_SHARE * reach, landAt: (p: [number, number]) => h.page.landAt(p) };
-      this.splashes.launch({ stroke: st?.id ?? 0, seed: seedOf(m.seed, k) }, now + k * SPLASH_RING_MS, ring, height, h.page.squareM(), k === 0 && st && surge !== undefined ? s => this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: surge }, s.ms) : undefined, runUp);
+      this.splashes.launch({ stroke: st.id, seed: seedOf(m.seed, k) }, now + k * SPLASH_RING_MS, ring, height, h.page.squareM(), k === 0 && surge !== undefined ? s => this.flood(st, { at: s.at, radiusM: s.radiusM, amountM: s.heightM, tool: surge }, s.ms) : undefined, runUp);
     }
     h.page.redraw();
   }
@@ -103,6 +102,9 @@ export class Floods {
     this.host.page.course.start(f, SURGE_PACE, ms);
     this.host.page.redraw();
   }
+
+  /** No wave is to come any more (a new world, an undo). */
+  clear(): void { this.waves = this.splashes = null; this.runUps.clear(); }
 
   /** Whether a wave has yet to come ashore (or yet to be launched). */
   comingAshore(): boolean {

@@ -52,10 +52,3 @@ test('null, missing editor and stale replies cannot launch a wave', () => {
   answer(x.requests[1], run); assert.equal(x.waves.length, 0);
   assert.deepEqual(x.replies, ['unreachable', 'cancelled']);
 });
-
-test('a resumed stroke retains its pending request', () => {
-  const x = setup(), old = x.stroke(); x.current(old); x.f.launch(old, 100);
-  const resumed = x.stroke(); x.current(resumed); x.f.launch(resumed, 200);
-  answer(x.requests[0], run); assert.equal(x.waves.length, 1);
-  x.waves[0][5]({ ms: 6000 }); assert.equal(x.floods.length, 1);
-});
