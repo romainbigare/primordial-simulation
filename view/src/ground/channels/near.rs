@@ -186,17 +186,19 @@ impl<'a> Channels<'a> {
             other_seg: vec![usize::MAX; n],
             other_dist: vec![NO_CHANNEL_M; n],
         };
-        // (Room for one block's texels, used by each line in turn.)
-        let mut found = Vec::new();
+        let mut reached = Reached { place: vec![u32::MAX; n], found: Vec::new() };
         let mut best = vec![f64::INFINITY; n];
         let mut second = vec![f64::INFINITY; n];
+        // (Each line's pieces, and each one's place in the field's list once a texel holds it: the room serves them all.)
+        let (mut pieces, mut listed) = (Vec::new(), Vec::new());
         for l in near.iter().filter(|l| l.shown) {
             let head = self.bends.head(l.q);
             let (width, depth) = self.r.bed_of(l.q);
             let line = &l.drawn.line;
-            let pieces: Vec<Piece> = line.windows(2).map(|w| Piece { a: w[0].p, b: w[1].p, narrow: 1.0 }).collect();
-            // Each piece's place in the field's list, once a texel holds it.
-            let mut listed = vec![usize::MAX; pieces.len()];
+            pieces.clear();
+            pieces.extend(line.windows(2).map(|w| Piece { a: w[0].p, b: w[1].p, narrow: 1.0 }));
+            listed.clear();
+            listed.resize(pieces.len(), usize::MAX);
             // What a texel tells its lines apart by, at distance `d` from this one, samples: it never falls as `d` grows,
             // so the line's nearest piece is the one that scores the least.
             let score = |d: f64| {
@@ -204,7 +206,7 @@ impl<'a> Channels<'a> {
                 let core = ((d - HALF_DIAGONAL * win.k).max(0.0) - width / (2.0 * self.r.metres)).min(0.0);
                 core + (d - l.claims).max(0.0) / l.scale + NEAREST_TIE * d
             };
-            nearest(&win, (&pieces, l.reach), score, &mut found, |i, at, found| {
+            nearest(&win, (&pieces, l.reach), score, &mut reached, |i, at, found| {
                 let mouth = drowned(width, depth, found.near.sqrt() * self.r.metres);
                 if mouth[0] > f.mouth[i][0] {
                     f.mouth[i] = mouth;
@@ -247,29 +249,40 @@ struct Found {
     won: f64,
 }
 
+/// The texels of a window a line has reached so far, each with what the line is to it: of each texel of the window its
+/// place in `found` (`u32::MAX`: not reached). One serves every line in turn, so a line costs what it reaches.
+struct Reached {
+    place: Vec<u32>,
+    found: Vec<(usize, [f64; 2], Found)>,
+}
+
 /// Visit the texels of `win` within `reach` samples of the line `pieces`, once each, with their place in the window,
 /// their centre and what the line is to them, by `score` of the distance, samples (it never falls as that grows).
 fn nearest(
     win: &Window,
     (pieces, reach): (&[Piece], f64),
     score: impl Fn(f64) -> f64,
-    found: &mut Vec<Found>,
+    reached: &mut Reached,
     mut visit: impl FnMut(usize, [f64; 2], Found),
 ) {
     let far = Found { near: f64::INFINITY, score: f64::INFINITY, piece: 0, won: 0.0 };
     each_block(win, pieces, reach, &mut |block| {
-        let (xs, ys) = (block.xs.clone(), block.ys.clone());
-        let wide = (xs.end() - xs.start() + 1) as usize;
-        found.clear();
-        found.resize(wide * (ys.end() - ys.start() + 1) as usize, far);
         for &n in block.pieces {
             let Piece { a, b, .. } = pieces[n as usize];
             let [across, down] = block.in_reach(win, &pieces[n as usize], reach);
             for y in down {
                 for x in across.clone() {
-                    let d2 = to_segment(win.texel(x, y).0, a, b).1;
-                    let held: &mut Found = &mut found[(y - ys.start()) as usize * wide + (x - xs.start()) as usize];
-                    if d2 <= reach * reach && d2 < held.near {
+                    let (at, i) = win.texel(x, y);
+                    let d2 = to_segment(at, a, b).1;
+                    if d2 > reach * reach {
+                        continue;
+                    }
+                    if reached.place[i] == u32::MAX {
+                        reached.place[i] = reached.found.len() as u32;
+                        reached.found.push((i, at, far));
+                    }
+                    let held = &mut reached.found[reached.place[i] as usize].2;
+                    if d2 < held.near {
                         held.near = d2;
                         let s = score(d2.sqrt());
                         if s < held.score {
@@ -279,13 +292,9 @@ fn nearest(
                 }
             }
         }
-        for (row, y) in found.chunks_exact(wide).zip(ys) {
-            for (held, x) in row.iter().zip(xs.clone()) {
-                if held.near < f64::INFINITY {
-                    let (at, i) = win.texel(x, y);
-                    visit(i, at, *held);
-                }
-            }
-        }
     });
+    for (i, at, found) in reached.found.drain(..) {
+        reached.place[i] = u32::MAX;
+        visit(i, at, found);
+    }
 }

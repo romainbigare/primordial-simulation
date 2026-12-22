@@ -10,6 +10,9 @@ use std::ops::RangeInclusive;
 const LEAF: i64 = 8;
 /// A block that kept no more pieces than this is not cut further either: cutting it costs more than measuring them.
 const FEW: usize = 16;
+/// A block is not cut where the pieces reach no farther than this, texels: each piece's own box, which its texels are
+/// found by (`Block::in_reach`), is then too small for the cutting to pay.
+const WHOLE_REACH: f64 = 32.0;
 /// The room left in a block's bounds, samples, far over the rounding of a distance: a piece left out is farther from
 /// every texel than the nearest one is, to the last bit.
 const SLACK: f64 = 1e-6;
@@ -45,6 +48,13 @@ impl Block<'_> {
 /// Visit the blocks of the texels of `win` within `reach` samples of the line `pieces`: every texel within reach of a
 /// piece that is the nearest to it (by distance over width) lies in one block, which holds that piece.
 pub(in crate::ground) fn each_block(win: &Window, pieces: &[Piece], reach: f64, visit: &mut impl FnMut(Block)) {
+    let mut kept: Vec<u32> = (0..pieces.len() as u32).collect();
+    // (The stopping rule at its first block, the window: nothing to measure where no cutting pays.)
+    if reach <= WHOLE_REACH * win.k {
+        let all = |from: i64, n: usize| from..=from + n as i64 - 1;
+        visit(Block { xs: all(win.x0, win.wide), ys: all(win.y0, win.high), pieces: &kept });
+        return;
+    }
     let span = |axis: usize| {
         let (lo, hi) = pieces
             .iter()
@@ -55,7 +65,6 @@ pub(in crate::ground) fn each_block(win: &Window, pieces: &[Piece], reach: f64, 
     if xs.is_empty() || ys.is_empty() {
         return;
     }
-    let mut kept: Vec<u32> = (0..pieces.len() as u32).collect();
     let cut = Cut { win, pieces, reach };
     cut.block([xs, ys], 0, &mut kept, visit);
 }
@@ -123,7 +132,7 @@ mod tests {
     /// distance over width, within reach) is one its block kept, and no texel lies in two blocks.
     #[test]
     fn a_block_keeps_the_piece_each_texel_takes() {
-        let win = Window { x0: -7, y0: 30, wide: 90, high: 70, k: 0.05 };
+        let win = Window { x0: -7, y0: 30, wide: 90, high: 70, k: 0.02 };
         let roll = |n: usize| (n as f64 * 0.618_034).fract();
         for (count, long, reach) in [(1, 2.0, 0.3), (40, 0.4, 1.0), (300, 0.1, 2.0), (300, 0.1, 0.05)] {
             let mut n = count;
