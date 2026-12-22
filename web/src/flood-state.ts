@@ -42,7 +42,7 @@ export const CANOPY_NUMBERS = 3;
 const OPEN_DEPTH = -1;
 
 /** Bytes a sample of the flood the core left takes (wasm/src/frames.rs `flood`, its first list): the sample (u32), the depth
- * that stands over its ground, the deepest it stood and its wrack (f32). */
+ * that stands over its ground, the deepest it stood, its wrack and the share of its mud that still lies (f32). */
 const FLOOD_SAMPLE_BYTES = 20;
 
 /** A sample of the flood the core left: its place among the terrain's samples, the depth its liquid stands over its
