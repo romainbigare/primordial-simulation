@@ -487,10 +487,11 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 /* Optional sound stays within the World panel and is usable with keyboard and touch. */
 .sound-control { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
 .sound-control button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
-.sound-control input { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }
+.sound-control input[type=range] { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }
 .sound-status { flex-basis: 100%; font-size: .8rem; }
 .sound-status:empty { display: none; }
-.sound-land { display: flex; align-items: center; gap: var(--gap); flex-basis: 100%; min-height: 44px; }
+.sound-land { display: flex; align-items: center; justify-content: flex-start; gap: var(--gap); flex-basis: 100%; min-height: 44px; }
+.sound-land input { width: 20px; height: 20px; margin: 0; }
 .sound-status:empty { display: none; }
 
 /* Recovery is available even if world loading cannot finish. */
