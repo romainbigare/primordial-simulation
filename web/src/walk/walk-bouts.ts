@@ -6,7 +6,7 @@
 // is walk-day.ts, the ground of the bouts walk-places.ts.
 import { Activity, Body, Nav, V2 } from './walk-types';
 import { Company, KindOf, canMove, drinksADay, foragePace, forageShare } from './walk-kinds';
-import { Layout, Shore, regroupM } from './walk-layout';
+import { Layout, Shore, layoutsOf, regroupM } from './walk-layout';
 import { unit } from '../seed';
 import { Day, WINDOWS_SHARE } from './walk-day';
 import { Creep, PATH_BUDGET_MS, Places, TAU } from './walk-places';
@@ -43,6 +43,12 @@ export interface Plan { n: number; start: number; activity: Activity; main: Main
 /** What the plans of an era are kept in. */
 export interface Kept { plans: Map<number, Plan>; mains: Map<number, Main> }
 
+/** How far from its middle a group's bodies stand, m: its widest layout, and for a pack a file as long as the group. */
+const layoutReachM = ({ about, rest }: { about: Layout; rest: Layout }, company: Company, size: number, adultM: number): number =>
+  Math.max(about.radius, rest.radius, company === Company.Pack ? size * FILE_GAP_LENGTHS * adultM : 0);
+/** The most `layoutReachM` any group of `size` members of length `adultM` m of company `company` has, whatever its draws. */
+export const reachMostM = (company: Company, size: number, adultM: number): number => layoutReachM(layoutsOf(company, size, adultM, [0, 0], 1), company, size, adultM);
+
 export class Bouts {
   readonly boutS: number;
   readonly reachM: number;
@@ -53,8 +59,7 @@ export class Bouts {
     this.day = new Day(spec);
     this.boutS = this.day.boutS;
     this.places = new Places(spec, nav, home, body, kind().warmMs, (n, k) => this.day.draw(n, k));
-    const { about, rest } = this.places.layouts;
-    this.reachM = Math.max(about.radius, rest.radius, spec.company === Company.Pack ? spec.size * FILE_GAP_LENGTHS * spec.adultM : 0);
+    this.reachM = layoutReachM(this.places.layouts, spec.company, spec.size, spec.adultM);
   }
 
   /** The bout that holds real time `t`. */

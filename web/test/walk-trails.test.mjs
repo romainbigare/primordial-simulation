@@ -10,9 +10,11 @@ const SIDE = 2000;
 
 /** The trails of square (0, 0) of `nav` for walkers of `body` at `homes`, run to the end. */
 const build = (nav, body, homes, slot = slotOf(0, 18000)) => settle(nav, homes.map((h, i) => groupAt(0, h, body, i)), slot);
+/** The groups of each slot of `groups`, each standing for one. */
+const byRow = groups => s => ({ groups: groups.filter(g => g.slot === s.row), each: 1 });
 /** The same for `groups`, planned and then settled as the book does. */
 function settle(nav, groups, slot) {
-  const plan = new TrailPlan(0, 0, SIDE, nav, groups, [slot]);
+  const plan = new TrailPlan(0, 0, SIDE, nav, byRow(groups), [slot]);
   for (let guard = 0; guard < 2000 && !plan.step(50); guard++);
   assert.ok(plan.input, 'the ways were planned');
   const solve = new TrailSolve(0, 0, SIDE, nav, plan.input);
@@ -118,7 +120,7 @@ test('the search finds the ways it found before it was made fast: one square, fo
   let seed = 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const r of [0, 1, 2, 3]) for (let i = 0; i < 40; i++) groups.push(groupAt(r, [100 + rnd() * 1800, 100 + rnd() * 1800], r % 2 ? hare : deer, i, r));
-  const plan = new TrailPlan(0, 0, SIDE, nav, groups, slots);
+  const plan = new TrailPlan(0, 0, SIDE, nav, byRow(groups), slots);
   while (!plan.step(50));
   const solve = new TrailSolve(0, 0, SIDE, nav, plan.input);
   while (!solve.step(50));

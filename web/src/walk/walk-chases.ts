@@ -7,7 +7,7 @@ import type { BodyRef, MotionKey, Nav, V2 } from './walk-types';
 import type { WalkGroup } from './walk-group';
 import type { Timetable } from './walk-timetable';
 import { CENSUS_S } from './walk-census';
-import { Party, Track, fleeTrack, planChase, placeOf, trackKey } from './walk-chase';
+import { Party, Track, fleeTrack, huntReachM, planChase, placeOf, trackKey } from './walk-chase';
 
 /** The scenes that run at once, at most. */
 const SCENES_MOST = 3;
@@ -15,6 +15,8 @@ const SCENES_MOST = 3;
 const DROP_AFTER_S = 5, REMEMBER_S = 900;
 /** The members that flee a danger (`flee`) are at most this many, the nearest first (each one's way back is searched for). */
 const FLEE_MOST = 48;
+/** The members of the hunter's slot about a prey that are looked among for its hunter, at most, about. */
+const HUNTERS_MOST = 4096;
 
 /** A scene under way: its kill's name, the real time it ends, and the bodies it holds (by `placeOf`). */
 interface Live { id: string; end: number; places: string[] }
@@ -61,8 +63,8 @@ export class Chases {
     }));
   }
 
-  /** The scenes of the kills of `table`'s frame whose prey stand in the groups in view `groups` (the hunters come from the square's
-   * groups, in view or not) that start at the next census after real time `t`: at most one is made at a time (it costs the ways it
+  /** The scenes of the kills of `table`'s frame whose prey stand in the groups in view `groups` (the hunters come from the groups
+   * near the prey, in view or not) that start at the next census after real time `t`: at most one is made at a time (it costs the ways it
    * searches), and at most `SCENES_MOST` run. */
   consider(table: Timetable, groups: WalkGroup[], nav: Nav, t: number): void {
     for (const s of this.scenes) if (t > s.end + DROP_AFTER_S) s.places.forEach(p => this.tracks.delete(p));
@@ -78,12 +80,14 @@ export class Chases {
       const runOf = (row: number) => slots.get(square)?.find(s => s.row === row)?.sprintMs ?? 0;
       const alive = (g: WalkGroup, rank: number) => g.visible(rank, start) && !this.busy(placeOf(g, rank), t);
       const members = (g: WalkGroup, but: number): Party[] => Array.from({ length: g.ranks[1] - g.ranks[0] }, (_, i) => g.ranks[0] + i).filter(r => r !== but && alive(g, r)).map(rank => ({ group: g, rank, sprintMs: runOf(g.slot) }));
-      const pack = table.groupsIn(k.sx, k.sy, true).filter(g => g.slot === k.hunterRow);
       this.tried.set(id, t);
       const preyParty: Party = { group: prey, rank: k.preyRank, sprintMs: runOf(k.preyRow) };
       if (this.busy(placeOf(prey, k.preyRank), t) || preyParty.sprintMs <= 0) continue;
       const at = prey.keyOf(k.preyRank, start), near = (p: Party) => Math.hypot(p.group.keyOf(p.rank, start).p0[0] - at.p0[0], p.group.keyOf(p.rank, start).p0[1] - at.p0[1]);
-      const hunters = pack.flatMap(g => members(g, -1)).sort((a, b) => near(a) - near(b));
+      const hunterSlot = slots.get(square)?.find(s => s.row === k.hunterRow);
+      if (!hunterSlot) continue;
+      const reach = huntReachM(hunterSlot.walkMs, hunterSlot.adultM * Math.max(...hunterSlot.shapes)), [x, y] = at.p0;
+      const hunters = table.near(hunterSlot, [x - reach, y - reach, x + reach, y + reach], HUNTERS_MOST).flatMap(g => members(g, -1)).sort((a, b) => near(a) - near(b));
       if (!hunters.length || hunters[0].sprintMs <= 0) continue;
       const hunter = hunters[0], friends = members(hunter.group, hunter.rank);
       const plan = planChase({ nav, from: t, start, hunter, pack: friends, prey: preyParty, herd: members(prey, k.preyRank) });

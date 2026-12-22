@@ -16,7 +16,7 @@ export const seedOf = (...n: number[]): number => n.reduce((word, v) => lowbias(
 
 /** The steps of the R2 sequence, the two-dimensional golden ratio's powers (Roberts 2018): point n is the fraction of n times
  * each, so the points spread evenly over a square however many are taken, and a new one leaves the others where they are. */
-const R2_STEP = [0.7548776662466927, 0.5698402909980532];
+export const R2_STEP = [0.7548776662466927, 0.5698402909980532];
 
 /** Point `n` of the R2 sequence, 0..1 each way, shifted by the draws `shift` (0..1 each way). */
 export function r2(n: number, shift: [number, number]): [number, number] {

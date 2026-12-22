@@ -8,7 +8,7 @@ const walk = walkOf(), { letGo, isLaid } = new Function(`${['layout', 'body-type
 const CELL_M = 2000, W = 8, T = 100, SQUARE = [2, 2], MEMBERS = 40, CELL = 0;
 const table = (cells, before = null, now = T) => walk.timetableFor(new Uint8Array(8), before, cells, W, 8, 0, CELL_M, walk.OPEN_NAV, now);
 /** The groups of the square the takers stand in, each with its census made at `T`. */
-const groupsOf = tt => { const gs = tt.groupsIn(...SQUARE, true); gs.forEach(g => g.census.settle(T, 1, true)); return gs; };
+const groupsOf = tt => { const gs = walk.groupsOf(tt, ...SQUARE); gs.forEach(g => g.census.settle(T, 1, true)); return gs; };
 const placeOf = (g, rank) => { const k = g.keyOf(rank, T), s = Math.min(Math.max(T, k.t0), k.t1) - k.t0; return [k.p0[0] + k.v[0] * s, k.p0[1] + k.v[1] * s]; };
 const ranksOf = gs => gs.flatMap(g => Array.from({ length: g.census.shown }, (_, i) => g.ranks[0] + i));
 const reach = (tt, gs, shape) => walk.victimsIn(shape, gs, tt.table, () => CELL, walk.chases, T);
@@ -84,7 +84,7 @@ test('the bodies a tool laid are kept as far as the records say members died, an
 /** The groups of the square of a frame made `n` members strong at frame number `frame` and real time `now` (the frame before it: `was` members). */
 const frameOf = (n, was, frame, now) => {
   walk.frame.n = frame;
-  const tt = table(takersOf([2, 2, 3, 3], n > 0 ? [[0, n]] : []), takersOf([2, 2, 3, 3], was > 0 ? [[0, was]] : []).cells, now), gs = tt.groupsIn(...SQUARE, true);
+  const tt = table(takersOf([2, 2, 3, 3], n > 0 ? [[0, n]] : []), takersOf([2, 2, 3, 3], was > 0 ? [[0, was]] : []).cells, now), gs = walk.groupsOf(tt, ...SQUARE);
   gs.forEach(g => g.census.settle(now, 1, true));
   return { tt, gs, alive: r => gs.find(o => r >= o.ranks[0] && r < o.ranks[1])?.visible(r, now + 50) };
 };
@@ -120,7 +120,7 @@ test('in a cell of several squares the hole is the cell\'s rank: the square the 
   walk.holes.clear();
   const cell = [2, 2, 4, 4], madeAt = (n, was, frame, now) => {
     walk.frame.n = frame;
-    const tt = table(takersOf(cell, [[0, n]]), was ? takersOf(cell, [[0, was]]).cells : null, now), squares = [[2, 2], [3, 2], [2, 3], [3, 3]].map(sq => tt.groupsIn(...sq, true));
+    const tt = table(takersOf(cell, [[0, n]]), was ? takersOf(cell, [[0, was]]).cells : null, now), squares = (walk.groupsOf(tt, 2, 2, 4, 4), [[2, 2], [3, 2], [2, 3], [3, 3]].map(sq => tt.heldIn(...sq)));
     squares.flat().forEach(g => g.census.settle(now, 1, true));
     return { tt, squares };
   };

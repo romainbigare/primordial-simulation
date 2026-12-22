@@ -97,8 +97,7 @@ scaleBar = () => {};`);
       const found = await page.evaluate(({ centre, real }) => {
         const e = window.__ew, table = e.walkSource.walk(real), sx = Math.floor(centre[0]), sy = Math.floor(centre[1]);
         if (!table) return null;
-        table.startFrame(15);
-        const groups = table.groupsIn(sx, sy, true, 0.5).filter(g => g.spec.adultM >= 0.5).slice(0, 12);
+        const c = table.cellM, groups = table.look([sx * c, sy * c, (sx + 1) * c, (sy + 1) * c], 0.5, 4096, 1).filter(g => g.spec.adultM >= 0.5).slice(0, 12);
         for (const g of groups) {
           if (!g.settle(real)) continue;
           let rank = g.ranks[0];

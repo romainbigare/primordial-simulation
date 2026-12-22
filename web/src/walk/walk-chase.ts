@@ -37,6 +37,8 @@ const CHARGE_LENGTHS = 30;
 /** A kill is made a scene only if its hunter reaches the charge place within this many seconds of walking (a stalk a person can watch);
  * the other kills happen out of view. */
 export const STALK_MOST_S = 120;
+/** How far from its prey a hunter that walks at `walkMs` m/s, `lengthM` m long, may stand for a kill of it to be a scene, m. */
+export const huntReachM = (walkMs: number, lengthM: number): number => STALK_MOST_S * walkMs + CHARGE_LENGTHS * lengthM;
 /** A stalk tries this many places to charge from, spread by this many radians about the way the hunter comes by, and costs a way
  * this many times its own excess length less than a way's cover (the mean canopy, 0..1). */
 const STALK_TRIES = 5, STALK_STEP = 0.5, DETOUR_COST = 0.5;
@@ -210,7 +212,7 @@ export function fleeTrack(nav: Nav, p: Party, from: V2, t: number): Track {
 export function planChase(inp: ChaseIn): ChasePlan | null {
   const { nav, start, hunter, prey } = inp, hGroup = hunter.group, pGroup = prey.group, hBody = hGroup.body, pBody = pGroup.body;
   const kh = baseOf(hunter, start), h0 = keyPlace(kh, start), reach = CHARGE_LENGTHS * kh.lengthM;
-  if (apart(h0, whereIs(prey, start)) > STALK_MOST_S * hGroup.spec.walkMs + reach) return null;
+  if (apart(h0, whereIs(prey, start)) > huntReachM(hGroup.spec.walkMs, kh.lengthM)) return null;
   // The prey goes on grazing while the hunter stalks, so the place the hunter charges from is aimed at where it will be.
   let way = stalk(nav, hBody, h0, whereIs(prey, start), reach);
   if (!way) return null;

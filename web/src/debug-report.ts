@@ -51,7 +51,8 @@ Kinds:
   waiting); world_mb, js_heap_mb;
   path_plan_ms (ms a second of the page's thread spent planning the squares' paths), path_settle_ms
   (ms a second the path workers took for their jobs, wall time), sign_bytes and line_bytes (bytes a second written to the signs' and lines'
-  data textures); gear (0 real time, 1 fast), held (the reasons the world stands still; empty when it runs), playing, year, probe_wait_ms (how long the
+  data textures); walk_groups (in render: the groups of animals that exist, also in the interrupted report's samples);
+  gear (0 real time, 1 fast), held (the reasons the world stands still; empty when it runs), playing, year, probe_wait_ms (how long the
   last probe waited for the world's worker, ms); tiles_worker_ms (ms a second the ground's workers spent); tiles_kept, tiles_to_come. A browser does not tell a page its CPU or GPU use: these
   numbers are the nearest it gives.
 - plates (inside perf): what the map's plates did that second. composed (frames composed), composed_gap_ms (the

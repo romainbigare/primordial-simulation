@@ -70,7 +70,7 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
     const t = page.land?.tiles;
     return t ? { depth: map.depthShown(), kept: t.count(), toCome: t.lacking().lacking } : null;
   },
-  screens: map.screens, renderState: compact => map.renderState(compact), composed: () => map.composed, plates: () => map.gauges(),
+  screens: map.screens, renderState: compact => ({ ...map.renderState(compact), walk_groups: walkSource.groupsHeld }), composed: () => map.composed, plates: () => map.gauges(),
   stats: () => page.live?.stats ?? null,
   resources: () => page.drawing?.resources(),
   gpu: () => page.drawing && { name: page.drawing.about() },

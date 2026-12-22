@@ -47,6 +47,9 @@ const dist = (a: V2, b: V2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const headingOf = (a: V2, b: V2) => Math.atan2(b[1] - a[1], b[0] - a[0]);
 const lerp2 = (a: V2, b: V2, x: number): V2 => [a[0] + (b[0] - a[0]) * x, a[1] + (b[1] - a[1]) * x];
 
+/** The places in a slot a group's id tells apart. */
+const GROUP_PLACES = 2 ** 22;
+
 export class WalkGroup {
   readonly id: number;
   readonly square: number;
@@ -55,22 +58,28 @@ export class WalkGroup {
   readonly body: Body;
   readonly home: V2;
   readonly census: Census;
-  private readonly bouts: Bouts;
-  private eras: Era[] = [{ t: -Infinity, plans: new Map(), mains: new Map(), shifts: new Map() }];
+  /** The group's bouts and their eras, made when first asked: many groups that exist are never planned (the view's margin). */
+  private boutsMade: Bouts | null = null;
+  private erasMade: Era[] | null = null;
   private seen: number;
   private latest = -Infinity;
 
-  constructor(readonly spec: GroupSpec, private nav: Nav, home: V2, mapW: number, census: Census, private kind: KindOf, private budget: Budget) {
-    this.id = ((spec.sy * mapW + spec.sx) * 8 + spec.slot) * 65536 + spec.index;
+  /** `roamM`: how far from `home` its bodies may go, m (walk-lots.ts `lotRoamM`). */
+  constructor(readonly spec: GroupSpec, private nav: Nav, home: V2, readonly roamM: number, mapW: number, census: Census, private kind: KindOf, private budget: Budget) {
+    // (A slot holds up to millions of groups; a body's id, this times `GROUP_IDS` and more, is still a whole number of a float.)
+    this.id = ((spec.sy * mapW + spec.sx) * 8 + spec.slot) * GROUP_PLACES + spec.index;
     this.square = spec.sy * mapW + spec.sx;
     this.slot = spec.slot;
     this.ranks = spec.ranks;
     this.home = home;
     this.census = census;
     this.body = { kg: spec.adultKg, lengthM: spec.adultM, standM: spec.standM, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW };
-    this.bouts = new Bouts(spec, nav, home, this.body, () => this.kind);
     this.seen = nav.version;
   }
+
+  private get bouts(): Bouts { return (this.boutsMade ??= new Bouts(this.spec, this.nav, this.home, this.body, () => this.kind)); }
+
+  private get eras(): Era[] { return (this.erasMade ??= [{ t: -Infinity, plans: new Map(), mains: new Map(), shifts: new Map() }]); }
 
   /** The numbers of the kind now (its warmth changes with the season), and the budget of the frames of the timetable that holds the group now. */
   refresh(kind: KindOf, budget: Budget): void { this.kind = kind; this.budget = budget; }
@@ -78,6 +87,10 @@ export class WalkGroup {
   /** Plan the bout that holds `t` (if the frame's budget allows) and the one after it, so a bout's plan is there before its start: whether the
    * bout that holds `t` is planned. A group not planned is not asked for places: it keeps what it has and plans in a later frame. */
   settle(t: number): boolean {
+    if (!this.boutsMade) {
+      if (!this.budget.open()) return false;
+      this.budget.charge(() => this.bouts);
+    }
     const n = this.bouts.slotAt(t), era = this.eraAt(t);
     const planned = (k: number): boolean => era.plans.has(k) || (this.budget.open() && (this.budget.charge(() => this.bouts.plan(k, era)), true));
     const now = planned(n);

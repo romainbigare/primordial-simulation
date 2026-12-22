@@ -1,15 +1,20 @@
 // The groups of the slots of takers in a map's squares, each with a home of its own that stays as the members come and go
-// (walk-group.ts), and who exists in them now. The takers' frames (herds.ts `slotTable`) say who stands in each square; where each
-// goes is the group's timetable on the page's real clock. Every layer that shows animals (walk-source.ts, herd-places.ts) reads the
-// one timetable `timetableFor` makes for a frame, so a mark sits where the animal is drawn. A group is kept from frame to frame while
-// its slot is in sight, so its day goes on as the world's counts change (walk-census.ts says how a change of the count shows).
-import { Company, grazesAt, groupOf } from './walk-kinds';
+// (walk-homes.ts), and who exists in them now. The takers' frames (herds.ts `slotTable`) say who stands in each square; where each
+// goes is the group's timetable on the page's real clock. A group exists only where its animals can be in view (`look`: the groups
+// whose homes lie in the view's window grown by how far they go, walk-sight.ts), and never many more than can be drawn (walk-lots.ts
+// `groupsFor`); whoever needs one other group asks for it by slot and place (`group`). Every layer that shows animals
+// (walk-source.ts, herd-places.ts) reads the one timetable `timetableFor` makes for a frame, so a mark sits where the animal is
+// drawn. A group is kept while it is in the window, over the frames of the world too, so its day goes on as the world's counts
+// change (walk-census.ts says how a change of the count shows).
 import { WalkGroup } from './walk-group';
-import { GroupSpec, stepDutyOf } from './walk-spec';
+import type { GroupSpec } from './walk-spec';
 import { Census, Frame } from './walk-census';
-import { TrailPlan } from './walk-trails';
+import { TRAIL_GROUPS, TRAIL_WALKED_MOST, TrailGroups, TrailPlan } from './walk-trails';
+import { Box, Dry, firstHome, homesIn, inBox, shiftOf } from './walk-homes';
+import { Lot, groupsFor, homeBody, lotOf, specOf } from './walk-lots';
+import { Sight, grownBox } from './walk-sight';
 import type { ShotTiles } from './walk-nav-shot';
-import { lowbias, r2, unit } from '../seed';
+import { r2 } from '../seed';
 import { Budget } from './walk-budget';
 import type { Hole, Holes } from './walk-holes';
 import type { Victim } from './walk-reach';
@@ -17,94 +22,120 @@ import { HERD_SLOTS } from '../layout';
 import type { Nav, V2 } from './walk-types';
 import type { SlotTable, SquareSlot } from '../herds';
 
-/** The step of the draw that tells which animal a slot's groups are, from group to group (the golden ratio's fraction, which
- * spreads the draws evenly: Weyl 1916). */
-const GROUP_STEP = 0.6180339887;
-/** A group's home is tried this many times along its sequence, each this many groups on, before it is left out (no dry home). */
-export const HOME_TRIES = 6;
-const HOME_JUMP = 97;
 /** The points of a square whose canopy tells how open its land is. */
 const OPEN_POINTS = 4;
-/** How many groups of the table before are entered in a square's lookup between two looks at the clock. */
-const KEPT_CHUNK = 256;
+/** A group's key among those of its square is its slot's row times this and its place (more than any slot holds). */
+const PLACES = 2 ** 22;
 
-/** The shift of the sequences of slot `s` in its square (seed.ts `r2`). */
-const shiftOf = (s: Pick<SquareSlot, 'sx' | 'sy' | 'row'>): [number, number] => [unit(s.sx, s.sy, 61 + s.row), unit(s.sx, s.sy, 71 + s.row)];
+/** `g` where it is what `spec` makes its group: of as many members, of the same animal. */
+const reusable = (g: WalkGroup | undefined, spec: GroupSpec): WalkGroup | null => (g && g.spec.size === spec.size && g.spec.animal === spec.animal ? g : null);
+/** A square's groups that exist, and what they were looked for by: the sight (`gen`), its window, the groups of each slot's row looked
+ * among (`counts`), and the longest body left out as too short to be drawn. */
+interface Square { held: Map<number, WalkGroup>; gen: number; read: boolean; window: Box; counts: Map<number, number>; skipped: number }
+const NO_HELD: readonly WalkGroup[] = [];
 
-/** The point, m from the map's corner, that try `j` of the home of group `k` of slot `s` stands at: along the square's and slot's own
- * sequence, so a group's home does not move as the groups before it come and go, and a mark that stands at a group's first try stands where
- * its bodies will. */
-export function homeTry(s: Pick<SquareSlot, 'sx' | 'sy' | 'row'>, k: number, j: number, cellM: number): V2 {
-  const [u, v] = r2(k + 1 + j * HOME_JUMP, shiftOf(s));
-  return [(s.sx + u) * cellM, (s.sy + v) * cellM];
-}
-
-/** The first group of slot `s`, among its first `FIRST_GROUPS`, that is drawn as the animal the slot's first (`first`) or second is (a slot's groups
- * are told apart by the draw `Timetable.groupAt` makes; 0 where none is). */
-export function firstGroupOf(s: Pick<SquareSlot, 'sx' | 'sy' | 'row' | 'share'>, first: boolean): number {
-  const sq = lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff;
-  for (let k = 0; k < FIRST_GROUPS; k++) if (drawsFirst(s, sq, k) === first) return k;
-  return 0;
-}
-const FIRST_GROUPS = 64;
-/** Whether group `k` of slot `s`, whose draws are those of `sq`, is drawn as the slot's first animal. */
-const drawsFirst = (s: Pick<SquareSlot, 'share'>, sq: number, k: number): boolean => (unit(sq, 0, 11) + GROUP_STEP * k) % 1 < s.share;
-
-/** The key of a group among those of its square: its slot, its place in the slot's groups, the size of the groups and its animal. */
-const groupKey = (row: number, index: number, size: number, animal: number): string => `${row}:${index}:${size}:${animal}`;
-
-/** A slot's groups in one square: the members are split in groups of `size`, `count` of them, whose draws are those of `sq`. */
-interface Lot { s: SquareSlot; company: Company; size: number; most: number; count: number; sq: number }
-/** The groups of a square: those made, the slots they come from, how far the making has come (group `k` of slot `lot`), at which
- * smallest body (`least`), and the groups of the table before. */
-interface Made { list: WalkGroup[]; known: boolean; lots: Lot[]; lot: number; k: number; least: number; kept: Map<string, WalkGroup>; have: Set<string>; before: WalkGroup[]; keptTo: number }
-/** Whether the making of `made` has come to its end: every group of the table before looked up, every group of its lots made. */
-const whole = (made: Made): boolean => made.keptTo >= made.before.length && made.lot >= made.lots.length;
-
-/** The groups of a map's slots, made square by square as they are asked for. */
+/** The groups of a map's slots: those a view looks at, and any one asked for. */
 export class Timetable {
-  /** The groups of each square made, and whether the ground there was known when they were (their homes are judged by it). */
-  private groups = new Map<number, Made>();
+  private squares = new Map<number, Square>();
+  private lots = new Map<number, Lot[]>();
+  private sight: Sight | null = null;
+  private sights = 0;
+  private found: WalkGroup[] = [];
   private before: Timetable | null;
-  /** The time (ms of the page's clock) by which the groups of a frame are to be made; groups left over wait for the next frame. */
-  private deadline = Infinity;
-  /** Whether a square asked for still has groups to make. */
-  building = false;
+  /** Grows when the groups that exist change: the herds a mark holds are stale then (herd-set.ts). */
+  changes = 0;
   /** What the groups' plans may take of a frame (`WalkGroup.settle`). */
   readonly budget: Budget;
 
-  /** `before`: the table of the frame before, whose groups of a square this one's are made from (the groups go on); `holes`: the members tools named dead. */
+  /** `before`: the table of the frame before, whose groups this one's go on from; `holes`: the members tools named dead. */
   constructor(readonly table: SlotTable, private nav: Nav, readonly w: number, readonly cellM: number, before: Timetable | null, private arrivedS: number, planMs: number, private holes: Holes) {
     this.budget = new Budget(planMs);
     this.before = before?.nav === nav ? before : null;
     if (before) before.before = null;
   }
 
-  /** A frame begins: it makes groups for no more than `ms` ms of the page's clock (groups to be made wait for the next frame). */
-  startFrame(ms: number): void { this.deadline = performance.now() + ms; this.building = false; }
-
-  /** The groups of square (sx, sy). With `drawn` the groups are those to be drawn: none while the ground of the square is not read
-   * (its tile is asked for), then those made so far that are `least` m long or more (the rest in the frames after: `startFrame`);
-   * without it, all the groups as far as they can be told (a mark of a herd far off). */
-  groupsIn(sx: number, sy: number, drawn = false, least = 0): WalkGroup[] {
-    const at = sy * this.w + sx, held = this.groups.get(at);
-    if (!drawn) return (held ?? this.make(at, sx, sy, false)).list;
-    if (!this.readable(sx, sy)) return [];
-    const made = held?.known ? held : this.make(at, sx, sy, true);
-    this.grow(made, least, this.deadline);
-    return made.list;
+  /** The groups whose animals can be in `view` (m from the map's corner), of bodies `least` m long or more, about `bodiesMost` bodies
+   * of a slot in view at most; of the squares past the view only where all the squares looked in are `squaresMost` at most (the walk's
+   * ground is kept for no more). A square whose ground is not read gives none (`waiting`; its tile is asked for). The same list while
+   * nothing changes. */
+  look(view: Box, least: number, bodiesMost: number, squaresMost: number): readonly WalkGroup[] {
+    let changed = false;
+    if (!this.sight || this.sight.stale(view, least, bodiesMost)) {
+      this.sight = new Sight(++this.sights, view, least, bodiesMost);
+      this.sight.squares = this.squaresOf(view, this.sight.window, squaresMost);
+      const keep = new Set(this.sight.squares);
+      for (const at of this.squares.keys()) if (!keep.has(at)) this.squares.delete(at);
+      changed = true;
+    }
+    const sight = this.sight;
+    sight.waiting.length = 0;
+    for (const at of sight.squares) {
+      const read = this.readable(at % this.w, Math.floor(at / this.w)), square = this.squares.get(at);
+      if (!read) sight.waiting.push(at);
+      if (read && square?.gen !== sight.gen) { this.search(at, sight); changed = true; }
+      else if (square && square.read !== read) { square.read = read; changed = true; }
+    }
+    if (changed) {
+      this.found = sight.squares.flatMap(at => this.heldAt(at));
+      this.changes++;
+    }
+    return this.found;
   }
 
-  /** The least body, m, down to which the groups of square (sx, sy) are all made on its ground read (those of the squares in sight
-   * are, as long as they are drawn: `groupsIn` with `drawn`); Infinity where none are, or their making is under way. */
-  madeDownTo(sx: number, sy: number): number {
-    const made = this.groups.get(sy * this.w + sx);
-    return made?.known && whole(made) ? made.least : Infinity;
+  /** The squares (row by row) of the last view looked at whose ground is not read. */
+  get waiting(): readonly number[] { return this.sight?.waiting ?? []; }
+
+  /** The groups that exist in square (`sx`, `sy`), on its ground read. */
+  heldIn(sx: number, sy: number): readonly WalkGroup[] { return this.heldAt(sy * this.w + sx); }
+
+  private heldAt(at: number): readonly WalkGroup[] {
+    const square = this.squares.get(at);
+    return square?.read ? [...square.held.values()] : NO_HELD;
   }
 
-  /** How many times the groups of a square were all made on its ground read, down to a smaller body than before: the herds a mark
-   * holds of it are stale (`HerdBadges.place`). */
-  rebuilt = 0;
+  /** How many groups exist. */
+  get held(): number {
+    let n = 0;
+    for (const square of this.squares.values()) n += square.held.size;
+    return n;
+  }
+
+  /** Group `k` of slot `s`, the one that exists or one made for the asking (none: the slot has no such group, or it has no dry home). */
+  group(s: SquareSlot, k: number): WalkGroup | null {
+    const lot = this.lotFor(s);
+    if (!lot || k < 0 || k >= lot.count) return null;
+    const home = firstHome(s, k, this.cellM, this.dryOf(lot));
+    return home && this.make(lot, k, home);
+  }
+
+  /** The group of slot `s` that holds rank `rank` of its square. */
+  groupOfRank(s: SquareSlot, rank: number): WalkGroup | null {
+    const lot = this.lotFor(s);
+    return lot ? this.group(s, Math.floor(rank / lot.size)) : null;
+  }
+
+  /** The groups of slot `s` whose animals can be in `box`, about `bodiesMost` bodies in it at most. */
+  near(s: SquareSlot, box: Box, bodiesMost: number): WalkGroup[] {
+    const lot = this.lotFor(s), out: WalkGroup[] = [];
+    if (!lot) return out;
+    const k = groupsFor(lot, (box[2] - box[0]) * (box[3] - box[1]), this.cellM * this.cellM, bodiesMost);
+    homesIn(s, k, this.cellM, grownBox(box, lot.roamM), null, this.dryOf(lot), (i, home) => out.push(this.make(lot, i, home)));
+    return out;
+  }
+
+  /** An even share of the groups of slot `s`, the same wherever one looks, for its trails (walk-trails.ts): every few-th of the
+   * first `TRAIL_GROUPS` with a dry home, `TRAIL_WALKED_MOST` at most. */
+  sample(s: SquareSlot): TrailGroups {
+    const lot = this.lotFor(s);
+    if (!lot) return { groups: NO_HELD, each: 0 };
+    const first = Math.min(lot.count, TRAIL_GROUPS), homes: [number, V2][] = [], dry = this.dryOf(lot);
+    for (let k = 0; k < first; k++) {
+      const home = firstHome(s, k, this.cellM, dry);
+      if (home) homes.push([k, home]);
+    }
+    const every = Math.max(Math.ceil(homes.length / TRAIL_WALKED_MOST), 1);
+    return { groups: homes.filter((_, i) => i % every === 0).map(([k, home]) => this.make(lot, k, home)), each: (every * lot.count) / first };
+  }
 
   /** Whether the ground of square (sx, sy) is read (asking asks for its tile). */
   readable(sx: number, sy: number): boolean { return this.nav.known((sx + 0.5) * this.cellM, (sy + 0.5) * this.cellM); }
@@ -117,38 +148,84 @@ export class Timetable {
 
   /** The plan of the ways of square (sx, sy) from its slots and the homes of its groups (walk-trails.ts). */
   trailPlan(sx: number, sy: number): TrailPlan {
-    return new TrailPlan(sx, sy, this.cellM, this.nav, this.groupsIn(sx, sy), this.table.bySquare.get(sy * this.w + sx) ?? []);
+    return new TrailPlan(sx, sy, this.cellM, this.nav, s => this.sample(s), this.table.bySquare.get(sy * this.w + sx) ?? []);
   }
 
-  private make(at: number, sx: number, sy: number, known: boolean): Made {
-    const slots = this.table.bySquare.get(sy * this.w + sx) ?? [], lots = slots.map(slot => this.lotOf(slot, slots));
-    const before = this.before?.groups.get(at)?.list ?? [];
-    const made: Made = { list: [], known, lots, lot: 0, k: 0, least: Infinity, kept: new Map(), have: new Set(), before, keptTo: 0 };
-    if (!known) this.grow(made, 0, Infinity);
-    this.groups.set(at, made);
-    return made;
-  }
-
-  /** Make the groups of `made` that are `least` m long or more, from where the making stands (from the start again where `least`
-   * is smaller than before: the groups made are kept), until `deadline`. */
-  private grow(made: Made, least: number, deadline: number): void {
-    if (least < made.least) { made.least = least; made.lot = 0; made.k = 0; }
-    const was = whole(made);
-    for (; made.keptTo < made.before.length; made.keptTo++) {
-      if (made.keptTo % KEPT_CHUNK === 0 && performance.now() > deadline) { this.building = true; return; }
-      const g = made.before[made.keptTo];
-      made.kept.set(groupKey(g.slot, g.spec.index, g.spec.size, g.spec.animal), g);
-    }
-    for (; made.lot < made.lots.length; made.lot++, made.k = 0) {
-      const lot = made.lots[made.lot];
-      for (; made.k < lot.count; made.k++) {
-        if (performance.now() > deadline) { this.building = true; return; }
-        const g = this.groupAt(lot, made.k, made.least, made, made.have);
-        if (g) made.list.push(g);
+  /** The squares of `view`, then those past it whose slots' groups may reach `window`, all of them `most` at most (else the view's alone). */
+  private squaresOf(view: Box, window: Box, most: number): number[] {
+    const side = this.cellM, south = this.nav.squares[1] - 1;
+    const span = (box: Box) => [Math.max(Math.floor(box[0] / side), 0), Math.max(Math.floor(box[1] / side), 0), Math.min(Math.floor(box[2] / side), this.w - 1), Math.min(Math.floor(box[3] / side), south)];
+    const [x0, y0, x1, y1] = span(view), inView: number[] = [], past: number[] = [];
+    for (let sy = y0; sy <= y1; sy++) for (let sx = x0; sx <= x1; sx++) inView.push(sy * this.w + sx);
+    if (inView.length >= most) return inView;
+    // (No group goes farther than a square from its home.)
+    const [a0, b0, a1, b1] = span(grownBox(window, side));
+    for (let sy = b0; sy <= b1; sy++) {
+      for (let sx = a0; sx <= a1; sx++) {
+        if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) continue;
+        const slots = this.table.bySquare.get(sy * this.w + sx) ?? [];
+        // (The largest herds the slot may keep, on any land: the ground there may not be read.)
+        const roam = slots.reduce((r, s) => Math.max(r, lotOf(s, slots, 1).roamM), -Infinity), box = grownBox(window, roam);
+        if (box[0] < (sx + 1) * side && box[2] > sx * side && box[1] < (sy + 1) * side && box[3] > sy * side) past.push(sy * this.w + sx);
       }
     }
-    if (!was && made.known) this.rebuilt++;
+    return inView.length + past.length <= most ? [...inView, ...past] : inView;
   }
+
+  /** The groups of square `at` whose homes lie in `sight`'s window grown by how far they go. Those that exist stay, and what the
+   * search before told is not judged again: a pan looks only at what the window newly covers. */
+  private search(at: number, sight: Sight): void {
+    const last = this.squares.get(at), was = last && last.skipped < sight.least ? last : null;
+    const square: Square = { held: new Map(), gen: sight.gen, read: true, window: sight.window, counts: new Map(), skipped: was?.skipped ?? -Infinity };
+    for (const lot of this.lotsAt(at)) {
+      const longest = Math.max(lot.bodies[0].lengthM, lot.bodies[1].lengthM);
+      if (longest < sight.least) { square.skipped = Math.max(square.skipped, longest); continue; }
+      const count = groupsFor(lot, sight.areaM2, this.cellM * this.cellM, sight.bodiesMost), box = grownBox(sight.window, lot.roamM);
+      const keep = (k: number, group: () => WalkGroup): void => {
+        const length = homeBody(lot, k).lengthM;
+        if (length < sight.least) square.skipped = Math.max(square.skipped, length);
+        else square.held.set(lot.s.row * PLACES + k, group());
+      };
+      const known = was && { box: grownBox(was.window, lot.roamM), count: was.counts.get(lot.s.row) ?? 0 };
+      for (const g of known ? was!.held.values() : []) if (g.slot === lot.s.row && g.spec.index < count && inBox(box, g.home[0], g.home[1])) keep(g.spec.index, () => g);
+      homesIn(lot.s, count, this.cellM, box, known, this.dryOf(lot), (k, home) => keep(k, () => this.make(lot, k, home)));
+      square.counts.set(lot.s.row, count);
+    }
+    this.squares.set(at, square);
+    sight.skippedM = Math.max(sight.skippedM, square.skipped);
+  }
+
+  /** The slots' lots of square `at`, kept once its ground is read (how open the land is tells the size of a herd). */
+  private lotsAt(at: number): Lot[] {
+    const kept = this.lots.get(at);
+    if (kept) return kept;
+    const slots = this.table.bySquare.get(at) ?? [], lots = slots.map(s => lotOf(s, slots, this.openness(s)));
+    if (this.readable(at % this.w, Math.floor(at / this.w))) this.lots.set(at, lots);
+    return lots;
+  }
+
+  private lotFor(s: SquareSlot): Lot | undefined { return this.lotsAt(s.sy * this.w + s.sx).find(lot => lot.s.row === s.row); }
+
+  /** Group `k` of `lot` with its home at `home`: the one that exists; else that of the table before, where its home is dry still (one
+   * judged before the ground was read may stand in a pond); else a new one. */
+  private make(lot: Lot, k: number, home: V2): WalkGroup {
+    const { s, size } = lot, at = s.sy * this.w + s.sx, key = s.row * PLACES + k, spec = specOf(lot, k, this.cellM);
+    const held = reusable(this.squares.get(at)?.held.get(key), spec);
+    if (held) return held;
+    const frame = this.frameOf(s, spec.ranks, size), old = reusable(this.before?.squares.get(at)?.held.get(key), spec);
+    if (old && this.dryOf(lot)(k, old.home[0], old.home[1])) {
+      old.refresh(s, this.budget);
+      this.tell(old, s);
+      old.census.set(frame, this.arrivedS);
+      return old;
+    }
+    const group = new WalkGroup(spec, this.nav, home, lot.roamM, this.w, new Census(frame), s, this.budget);
+    if (this.holes.any) this.tell(group, s);
+    return group;
+  }
+
+  /** What may be a home of `lot`'s groups: dry ground its adults stand on (no liquid at all over it). */
+  private dryOf(lot: Lot): Dry { return (k, x, y) => !this.nav.wall(homeBody(lot, k), x, y); }
 
   /** The members `victims` (walk-reach.ts) are dead from real time `tS`, named by stroke `stroke`: each is gone at once (walk-census.ts `setNamed`) and its rank in its
    * cell's count a hole (walk-holes.ts). The members named, with their groups. */
@@ -156,7 +233,7 @@ export class Timetable {
     const named: { group: WalkGroup; rank: number }[] = [];
     for (const v of victims) {
       const slot = this.table.bySquare.get(v.sy * this.w + v.sx)?.find(s => s.cell === v.cell && s.slot === v.group % HERD_SLOTS && s.root === v.root);
-      const group = slot && this.groupsIn(v.sx, v.sy).find(g => g.slot === slot.row && v.rank >= g.ranks[0] && v.rank < g.ranks[1]);
+      const group = slot && this.groupOfRank(slot, v.rank);
       if (!slot || !group) continue;
       this.holes.name(slot.cell, slot.slot, slot.root, v.rank * slot.squares + slot.at, tS, stroke);
       this.tell(group, slot);
@@ -165,11 +242,13 @@ export class Timetable {
     return named;
   }
 
-  /** The holes `gone` (walk-holes.ts `undo`) are let go: the groups of their slots forget the names. */
+  /** The holes `gone` (walk-holes.ts `undo`) are let go: the groups that exist of their slots forget the names (one made later is
+   * told as it is made). */
   unname(gone: readonly Hole[]): void {
     for (const h of gone) {
       const lineage = this.table.slots.filter(s => s.cell === h.cell && s.slot === h.slot && s.root === h.root), slot = lineage.find(s => s.at === h.rank % (lineage[0]?.squares ?? 1));
-      if (slot) for (const g of this.groupsIn(slot.sx, slot.sy)) if (g.slot === slot.row) this.tell(g, slot);
+      if (!slot) continue;
+      for (const g of this.squares.get(slot.sy * this.w + slot.sx)?.held.values() ?? []) if (g.slot === slot.row) this.tell(g, slot);
     }
   }
 
@@ -183,48 +262,6 @@ export class Timetable {
     g.census.setNamed(named);
   }
 
-  /** The constants of the groups of slot `s` in its square. */
-  private lotOf(s: SquareSlot, slots: SquareSlot[]): Lot {
-    const { company, size } = groupOf(s, this.openness(s.sx, s.sy, shiftOf(s)), this.preyOf(s, slots)), most = Math.max(s.top.was, s.top.is);
-    return { s, company, size, most, count: Math.ceil(most / size), sq: lowbias(s.sx, s.sy, 60 + s.row) & 0x7fffffff };
-  }
-
-  /** How open the land of square (sx, sy) is, 0 (closed) to 1 (open): one minus the mean canopy at a few points of its sequence. */
-  private openness(sx: number, sy: number, shift: [number, number]): number {
-    let canopy = 0;
-    for (let k = 0; k < OPEN_POINTS; k++) { const [u, v] = r2(k + 1, shift); canopy += this.nav.canopyAt((sx + u) * this.cellM, (sy + v) * this.cellM); }
-    return 1 - Math.min(Math.max(canopy / OPEN_POINTS, 0), 1);
-  }
-
-  /** The heaviest prey, kg, that a taker of `s` can take among `slots` of its square: members of a slot that takes none, no heavier than
-   * its strength times its own mass (none: 0). */
-  private preyOf(s: SquareSlot, slots: SquareSlot[]): number {
-    return slots.reduce((most, o) => (o !== s && o.is > 0 && o.strength <= 0 && o.adultKg <= s.strength * s.adultKg ? Math.max(most, o.adultKg) : most), 0);
-  }
-
-  /** Group `k` of `lot`: the group of the table before where it was (on ground read, only where its home is dry on it: one judged
-   * before the ground was read may stand in a pond), or a new one (none: it is shorter than `least`, is made already, or has no
-   * dry home). */
-  private groupAt(lot: Lot, k: number, least: number, made: Made, have: Set<string>): WalkGroup | null {
-    const { s, company, size, sq } = lot, ranks: [number, number] = [k * size, (k + 1) * size];
-    const first = drawsFirst(s, sq, k), animal = first ? s.first : s.second, shape = s.shapes[first ? 0 : 1];
-    const key = groupKey(s.row, k, size, animal);
-    if (have.has(key)) return null;
-    const adultM = s.adultM * shape, frame = this.frameOf(s, ranks, size), held = made.kept.get(key);
-    if (held && (!made.known || this.dry(held.spec, held.home))) { held.refresh(s, this.budget); this.tell(held, s); held.census.set(frame, this.arrivedS); have.add(key); return held; }
-    if (adultM < least) return null;
-    const spec: GroupSpec = {
-      sx: s.sx, sy: s.sy, side: this.cellM, slot: s.row, index: k, company, size, ranks, seed: [sq, k], range: s.range, animal, grazes: grazesAt(animal),
-      stepDuty: stepDutyOf(s.strength > 0), adultKg: s.adultKg, adultM, youngM: s.youngM * shape, standM: s.standM, walkMs: s.walkMs, perMJ: s.perMJ, restW: s.restW,
-    };
-    const home = this.homeOf(s, k, spec);
-    if (!home) return null;
-    have.add(key);
-    const group = new WalkGroup(spec, this.nav, home, this.w, new Census(frame), s, this.budget);
-    this.tell(group, s);
-    return group;
-  }
-
   /** What the world's frame says of the members of slot `s` that a group of `ranks` holds: how many ranks (the holes in them count), how young,
    * and of those that went or came, how many walked to or from another cell. */
   private frameOf(s: SquareSlot, ranks: [number, number], size: number): Frame {
@@ -234,19 +271,11 @@ export class Timetable {
     };
   }
 
-  /** The home of group `k` of slot `s`: the first dry point of its tries along the square's R2 sequence (the sequence is the
-   * square's and slot's: a group's home does not move as the groups before it come and go), or none. */
-  private homeOf(s: SquareSlot, k: number, spec: GroupSpec): V2 | null {
-    for (let j = 0; j < HOME_TRIES; j++) {
-      const p = homeTry(s, k, j, this.cellM);
-      if (this.dry(spec, p)) return p;
-    }
-    return null;
-  }
-
-  /** Whether point `p` may be the home of a group of `spec`: dry ground its adults stand on (no liquid at all over it). */
-  private dry(spec: GroupSpec, p: V2): boolean {
-    return !this.nav.wall({ kg: spec.adultKg, lengthM: spec.adultM, standM: 0, perMJ: spec.perMJ, walkMs: spec.walkMs, restW: spec.restW }, p[0], p[1]);
+  /** How open the land of the square of `s` is, 0 (closed) to 1 (open): one minus the mean canopy at a few points of its sequence. */
+  private openness(s: SquareSlot): number {
+    let canopy = 0;
+    for (let k = 0; k < OPEN_POINTS; k++) { const [u, v] = r2(k + 1, shiftOf(s)); canopy += this.nav.canopyAt((s.sx + u) * this.cellM, (s.sy + v) * this.cellM); }
+    return 1 - Math.min(Math.max(canopy / OPEN_POINTS, 0), 1);
   }
 }
 
@@ -255,6 +284,9 @@ export class Timetable {
  * from the table before. */
 export class Timetables {
   private kept: { key: unknown[]; made: Timetable } | null = null;
+
+  /** How many groups exist (the debug log's). */
+  get held(): number { return this.kept?.made.held ?? 0; }
 
   /** The timetable for the takers `source` (month `month`, map `w` squares across of `cellM` m, ground `nav`, the ways at `ways`), made at real time
    * `nowS` from the slots `slots` (herds.ts `slotTable`, made ahead in steps; asked only when the timetable is new) and the members `holes` names dead, its plans each frame taking
