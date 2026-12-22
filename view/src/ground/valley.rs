@@ -35,11 +35,11 @@ fn weight(x: f64) -> f64 {
     f / (1.0 - f).max(1e-12)
 }
 
-/// The height of a channel's floor along the piece of sample `k` of `s` at the share `t` of its curve (0 to 1), m:
+/// The height of a channel's floor along the piece of sample `k` of `s`, at its start, its middle and its end, m:
 /// from the mean of its height and the one's upstream (its own at a head), through its own at the middle, to the mean
 /// of its own and the one's it runs to, or that one's own where a tributary joins it there (a sample's height in a
 /// closed pond its level, where that lies higher).
-fn floor(s: &Samples, k: usize, t: f64) -> f64 {
+fn floor(s: &Samples, k: usize) -> [f64; 3] {
     let own = s.h[k];
     let height = |j: usize| {
         if s.pond[j] == NONE {
@@ -54,6 +54,11 @@ fn floor(s: &Samples, k: usize, t: f64) -> f64 {
         j if s.main[j as usize] == k as u32 => (own + height(j as usize)) / 2.0,
         j => height(j as usize),
     };
+    [start, own, end]
+}
+
+/// The floor's height at the share `t` of a piece's curve (0 to 1) whose floor is `[start, own, end]` (`floor`), m.
+fn floor_at([start, own, end]: [f64; 3], t: f64) -> f64 {
     if t < 0.5 {
         start + (own - start) * 2.0 * t
     } else {
@@ -67,6 +72,7 @@ fn floor(s: &Samples, k: usize, t: f64) -> f64 {
 /// the mean of the line's floors about it, the nearer the heavier: smooth across the ground, with no step where the
 /// nearest point of a line that bends leaps from one limb to the other.
 pub(super) fn carve(f: &mut Field, win: &Window, s: &Samples, q: usize, pts: &[Vertex], reach: f64) {
+    let floor = floor(s, q);
     let mut a = pts[0];
     for (n, &b) in pts.iter().enumerate().skip(1) {
         let long = (b.p[0] - a.p[0]).hypot(b.p[1] - a.p[1]);
@@ -74,13 +80,18 @@ pub(super) fn carve(f: &mut Field, win: &Window, s: &Samples, q: usize, pts: &[V
         if n + 1 < pts.len() && long < CHORD_SHARE * reach {
             continue;
         }
+        let across = win.texels(a.p[0].min(b.p[0]) - reach, a.p[0].max(b.p[0]) + reach, 0);
         for y in win.texels(a.p[1].min(b.p[1]) - reach, a.p[1].max(b.p[1]) + reach, 1) {
-            for x in win.texels(a.p[0].min(b.p[0]) - reach, a.p[0].max(b.p[0]) + reach, 0) {
-                let (at, i) = win.texel(x, y);
-                let (_, d2, t) = to_segment(at, a.p, b.p);
+            if across.is_empty() {
+                break;
+            }
+            let row = win.texel(*across.start(), y).1..=win.texel(*across.end(), y).1;
+            let cells = f.valley[row.clone()].iter_mut().zip(&mut f.weight[row]);
+            for (x, (valley, weighed)) in across.clone().zip(cells) {
+                let (_, d2, t) = to_segment(win.texel(x, y).0, a.p, b.p);
                 if d2 < reach * reach {
                     let w = weight(d2.sqrt() / reach) * long / (PIECE_SHARE * reach);
-                    (f.valley[i], f.weight[i]) = (f.valley[i] + w * floor(s, q, a.t + (b.t - a.t) * t), f.weight[i] + w);
+                    (*valley, *weighed) = (*valley + w * floor_at(floor, a.t + (b.t - a.t) * t), *weighed + w);
                 }
             }
         }

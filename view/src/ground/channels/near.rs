@@ -186,39 +186,49 @@ impl<'a> Channels<'a> {
             other_seg: vec![usize::MAX; n],
             other_dist: vec![NO_CHANNEL_M; n],
         };
+        // (Room for one block's texels, used by each line in turn.)
+        let mut found = Vec::new();
         let mut best = vec![f64::INFINITY; n];
         let mut second = vec![f64::INFINITY; n];
         for l in near.iter().filter(|l| l.shown) {
             let head = self.bends.head(l.q);
             let (width, depth) = self.r.bed_of(l.q);
-            for w in l.drawn.line.windows(2) {
-                let piece = f.pieces.len();
-                about(&win, l, [w[0].p, w[1].p], &mut |i, side, d| {
-                    let metres = d * self.r.metres;
-                    let mouth = drowned(width, depth, metres);
-                    if mouth[0] > f.mouth[i][0] {
-                        f.mouth[i] = mouth;
+            let line = &l.drawn.line;
+            let pieces: Vec<Piece> = line.windows(2).map(|w| Piece { a: w[0].p, b: w[1].p, narrow: 1.0 }).collect();
+            // Each piece's place in the field's list, once a texel holds it.
+            let mut listed = vec![usize::MAX; pieces.len()];
+            // What a texel tells its lines apart by, at distance `d` from this one, samples: it never falls as `d` grows,
+            // so the line's nearest piece is the one that scores the least.
+            let score = |d: f64| {
+                // Inside overlapping beds keep the deepest core, including at multi-way joins.
+                let core = ((d - HALF_DIAGONAL * win.k).max(0.0) - width / (2.0 * self.r.metres)).min(0.0);
+                core + (d - l.claims).max(0.0) / l.scale + NEAREST_TIE * d
+            };
+            nearest(&win, (&pieces, l.reach), score, &mut found, |i, at, found| {
+                let mouth = drowned(width, depth, found.near.sqrt() * self.r.metres);
+                if mouth[0] > f.mouth[i][0] {
+                    f.mouth[i] = mouth;
+                }
+                if found.score >= second[i] {
+                    return;
+                }
+                let n = found.piece;
+                if listed[n] == usize::MAX {
+                    listed[n] = f.pieces.len();
+                    f.pieces.push([line[n], line[n + 1]]);
+                }
+                let side = to_segment(at, pieces[n].a, pieces[n].b).0;
+                let held = (l.q as u32, side * (found.won.sqrt() * self.r.metres), listed[n]);
+                let same = f.sample[i] != NONE && self.bends.head(f.sample[i] as usize) == head;
+                if found.score < best[i] {
+                    if !same {
+                        (second[i], f.other[i], f.other_dist[i], f.other_seg[i]) = (best[i], f.sample[i], f.dist[i], f.seg[i]);
                     }
-                    // Inside overlapping beds keep the deepest core, including at multi-way joins.
-                    let core = ((d - HALF_DIAGONAL * win.k).max(0.0) - width / (2.0 * self.r.metres)).min(0.0);
-                    let score = core + (d - l.claims).max(0.0) / l.scale + NEAREST_TIE * d;
-                    if score >= second[i] {
-                        return;
-                    }
-                    if piece == f.pieces.len() {
-                        f.pieces.push([w[0], w[1]]);
-                    }
-                    let same = f.sample[i] != NONE && self.bends.head(f.sample[i] as usize) == head;
-                    if score < best[i] {
-                        if !same {
-                            (second[i], f.other[i], f.other_dist[i], f.other_seg[i]) = (best[i], f.sample[i], f.dist[i], f.seg[i]);
-                        }
-                        (best[i], f.sample[i], f.dist[i], f.seg[i]) = (score, l.q as u32, side * metres, piece);
-                    } else if !same {
-                        (second[i], f.other[i], f.other_dist[i], f.other_seg[i]) = (score, l.q as u32, side * metres, piece);
-                    }
-                });
-            }
+                    (best[i], f.sample[i], f.dist[i], f.seg[i]) = (found.score, held.0, held.1, held.2);
+                } else if !same {
+                    (second[i], f.other[i], f.other_dist[i], f.other_seg[i]) = (found.score, held.0, held.1, held.2);
+                }
+            });
             if l.carves {
                 carve(&mut f, &win, self.r.s, l.q, &l.drawn.line, reach_valley);
             }
@@ -227,15 +237,55 @@ impl<'a> Channels<'a> {
     }
 }
 
-/// Visit the texels in reach of this segment with their index, side and distance in samples.
-fn about(win: &Window, l: &Near, [a, b]: [[f64; 2]; 2], visit: &mut impl FnMut(usize, f64, f64)) {
-    for y in win.texels(a[1].min(b[1]) - l.reach, a[1].max(b[1]) + l.reach, 1) {
-        for x in win.texels(a[0].min(b[0]) - l.reach, a[0].max(b[0]) + l.reach, 0) {
-            let (at, i) = win.texel(x, y);
-            let (side, d2, _) = to_segment(at, a, b);
-            if d2 <= l.reach * l.reach {
-                visit(i, side, d2.sqrt());
+/// What a line is to a texel within reach of it: the square of its distance, samples; its least score, the piece
+/// (indexed into the line's) that scores it, the first of equals, and the square of that piece's distance.
+#[derive(Clone, Copy)]
+struct Found {
+    near: f64,
+    score: f64,
+    piece: usize,
+    won: f64,
+}
+
+/// Visit the texels of `win` within `reach` samples of the line `pieces`, once each, with their place in the window,
+/// their centre and what the line is to them, by `score` of the distance, samples (it never falls as that grows).
+fn nearest(
+    win: &Window,
+    (pieces, reach): (&[Piece], f64),
+    score: impl Fn(f64) -> f64,
+    found: &mut Vec<Found>,
+    mut visit: impl FnMut(usize, [f64; 2], Found),
+) {
+    let far = Found { near: f64::INFINITY, score: f64::INFINITY, piece: 0, won: 0.0 };
+    each_block(win, pieces, reach, &mut |block| {
+        let (xs, ys) = (block.xs.clone(), block.ys.clone());
+        let wide = (xs.end() - xs.start() + 1) as usize;
+        found.clear();
+        found.resize(wide * (ys.end() - ys.start() + 1) as usize, far);
+        for &n in block.pieces {
+            let Piece { a, b, .. } = pieces[n as usize];
+            let [across, down] = block.in_reach(win, &pieces[n as usize], reach);
+            for y in down {
+                for x in across.clone() {
+                    let d2 = to_segment(win.texel(x, y).0, a, b).1;
+                    let held: &mut Found = &mut found[(y - ys.start()) as usize * wide + (x - xs.start()) as usize];
+                    if d2 <= reach * reach && d2 < held.near {
+                        held.near = d2;
+                        let s = score(d2.sqrt());
+                        if s < held.score {
+                            (held.score, held.piece, held.won) = (s, n as usize, d2);
+                        }
+                    }
+                }
             }
         }
-    }
+        for (row, y) in found.chunks_exact(wide).zip(ys) {
+            for (held, x) in row.iter().zip(xs.clone()) {
+                if held.near < f64::INFINITY {
+                    let (at, i) = win.texel(x, y);
+                    visit(i, at, *held);
+                }
+            }
+        }
+    });
 }
