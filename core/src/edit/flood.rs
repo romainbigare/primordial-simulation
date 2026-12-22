@@ -7,7 +7,7 @@
 //! (`World::pour_pond`), and what stands on the land stays as a sheet over the ground (`flow::lay_sheet`) until the
 //! month's passes run it down the ways, swelling the channels it runs into (`flow::flood_channels`).
 
-use super::course::Course;
+use super::course::{rose_from, Course};
 use crate::cover::Footprint;
 use crate::space::network::NONE;
 use crate::space::samples::Samples;
@@ -120,7 +120,7 @@ impl World {
         let mut silt: BTreeMap<u32, f32> = std::mem::take(&mut self.aftermath.silt).into_iter().collect();
         reached.iter().filter(|c| c.1 > 0.0).for_each(|&(k, _)| _ = silt.insert(k as u32, 1.0));
         self.aftermath.silt = silt.into_iter().collect();
-        let offshore = reached.into_iter().map(|(k, m3)| (k, if c.bodies.contains(&s.pond[k]) { 0.0 } else { m3 })).collect();
+        let offshore = reached.into_iter().map(|(k, m3)| (k, if rose_from(s, &c.bodies, s.pond[k]) { 0.0 } else { m3 })).collect();
         let ends = c.samples().map(|p| (p.k, p.end)).collect();
         let caught = self.caught(c);
         let (put, bodies) = (c.put.clone(), c.bodies.clone());
@@ -213,13 +213,14 @@ impl World {
     /// The volume each sample gained `stands` (m³) laid: what the samples of a closed hollow (a pond with a pass,
     /// `Samples::ponds`: a crater, a dug basin, a valley behind a ridge) gained poured into its body (`pour_pond`), to
     /// the level that holds it (`fill_level`) up to its pass: a hollow keeps what stands in it, and what it holds stays
-    /// until it soaks in or is taken up. The bodies `from` its surges rose from are no hollows of it. Returns of each cell what
+    /// until it soaks in or is taken up. The bodies its surges rose from (`from`, a sample in each) are
+    /// no hollows of it. Returns of each cell what
     /// stands on it as a sheet, m³: what its other samples gained, and what a hollow could not hold over its pass, by
     /// the area of its samples that gained; and of each sample of a hollow that gained, the depth of that sheet over it,
     /// m (what stands of the hollow's liquid is its body's).
     fn fill_hollows(&mut self, liquid: usize, stands: &[(usize, f64)], from: &[u32]) -> (BTreeMap<usize, f64>, BTreeMap<usize, f64>) {
         let (s, levels) = (self.terrain_samples(), self.pond_levels());
-        let closed = |k: usize| s.pond[k] != NONE && !from.contains(&s.pond[k]) && s.ponds[s.pond[k] as usize].pass != NONE;
+        let closed = |k: usize| s.pond[k] != NONE && !rose_from(&s, from, s.pond[k]) && s.ponds[s.pond[k] as usize].pass != NONE;
         let cell = |k: usize| self.cell_under(self.sample_place(k, s.across));
         let mut sheet: BTreeMap<usize, f64> = BTreeMap::new();
         let mut gains: BTreeMap<u32, (f64, Vec<usize>)> = BTreeMap::new();

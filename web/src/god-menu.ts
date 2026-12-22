@@ -126,7 +126,7 @@ export class GodMenu {
     name.querySelector('b')!.textContent = t?.label ?? 'Pick a tool';
     name.setAttribute('aria-expanded', String(this.listing));
     const top = make('div', 'gline'), low = make('div', 'gline');
-    top.append(name, tapButton('gact undo', iconSvg('undo'), 'Undo the last stroke (Ctrl+Z)', () => this.acts.undo()),
+    top.append(name, tapButton('gact undo', iconSvg('undo'), 'Undo the last event: all its strokes (Ctrl+Z)', () => this.acts.undo()),
       tapButton('gact done', iconSvg('close'), 'Done: close god mode', () => this.acts.close()));
     const s = this.state!;
     if (t) low.append(...(blowOf(t) ? [] : [sizeDots(s.all, s.radii, s.radius, m => this.acts.size(m))]), ...(set ? [this.chip(set)] : []));

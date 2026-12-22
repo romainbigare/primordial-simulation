@@ -18,7 +18,7 @@ import { saveFile } from './save-file';
 import { between } from './between';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
-import { blowBook, boot, charts, course, debug, exploreRoute, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, trailBook, vegetation } from './page-parts';
+import { blowBook, boot, charts, course, debug, events, exploreRoute, fire, flames, floodLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, trailBook, vegetation } from './page-parts';
 import { fail, say, setFrame, setLayer, showStats, syncUi } from './page-view';
 import { applyGear, effectiveGear, forgetGear, growFrame, setGod } from './page-play';
 import { FRAME_CARD_SHARE, MONTH_MS } from './gear-law';
@@ -109,7 +109,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     },
     // The new world's job moves the loading screen's step of the land: the stages done of all (the planet's air its own).
     stage: (name, at, of) => { if (page.live === l) boot.at('land', at / of, name === 'air' ? 'and the air of the planet' : ''); },
-    world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.reset(); god.forgetUndo(); setup(w); showStats(l.stats); debug.newWorld(); },
+    world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.leave(); events.reset(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
     frame: (stats, changed, edited) => {
       if (page.live !== l) return;
@@ -122,7 +122,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         if (page.live !== l || !w) return;
         if (changed && !edited) fire.still();
         // (The core forgets the last stroke as the first month steps after it: no undo past it.)
-        if (changed && !edited && !holds.has()) god.forgetUndo();
+        if (changed && !edited && !holds.has()) events.forgetUndo();
         debug.worldFrame(changed && !edited);
         if (changed && edited && course.laid()) between.fadeIn(worldSeconds(w, 0), LAID_FADE_MS / scene.rate, seasonOf(w, 0));
         else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !edited && !page.growing && !document.hidden, seasonOf(w, 0));
@@ -135,8 +135,8 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
       };
       if (changed && !edited) between.whenDone(apply); else apply();
     },
-    brushed: r => { if (page.live === l) god.brushed(r); },
-    settled: r => { if (page.live === l) god.settled(r); },
+    brushed: r => { if (page.live === l) events.brushed(r); },
+    settled: r => { if (page.live === l) events.settled(r); },
     undone: () => { if (page.live === l) { fire.undone(); trailBook.clearHistory(); } },
     preview: p => { if (page.live === l && page.land && page.world) {
       const [x, y, width, height] = p.window, m = page.world.meta, samples = page.land.samples;

@@ -48,6 +48,8 @@ export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | '
     const saved = bytes(core.save_world(), core.out_len());
     host.postMessage({ kind: 'saved', saved, year: core.year() }, [saved.buffer]);
   }
+  // (The stroke's edits settled while it goes on (wasm `settle_within`): answered as a brush.)
+  else if (m.cmd === 'settleWithin') answered(text(core.settle_within()), brushed);
   else if (m.cmd === 'settle') settle();
   else if (m.cmd === 'undo') {
     // The world as before the last stroke (`undo`): its frame, the relief of its ground's new version, and the preview

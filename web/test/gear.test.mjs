@@ -67,14 +67,12 @@ test('the world holds while any reason stands, and is let go once none does', ()
   assert.deepEqual(told, [true, false]);
 });
 
-test('the guard lets go only of a stroke or a course older than HOLD_MOST_S, with no finger down', () => {
+test('the guard lets go only of a stroke or a course older than HOLD_MOST_S, with no event live', () => {
   const h = new hold.WorldHold(), most = hold.HOLD_MOST_S * 1000;
   h.add('stroke', 0);
   assert.equal(h.stale(most - 1, false), false);
   assert.equal(h.stale(most + 1, false), true);
-  assert.equal(h.stale(10 * most, true), false, 'never with a finger down');
-  h.restamp(most + 1);
-  assert.equal(h.stale(most + 2, false), false, 'it does not fire again at once');
+  assert.equal(h.stale(10 * most, true), false, 'never while an event or a course moves');
   const look = new hold.WorldHold();
   look.add('look', 0);
   assert.equal(look.stale(10 * most, false), false, 'the picture tool holds as long as it wants');

@@ -1,7 +1,8 @@
-// The paints of a stroke of god mode (god.ts): where along its path a tool paints, what a paint lays (god-paint.ts), the
-// trail of a planting till the core settled it.
+// The paints of a stroke of god mode (events.ts): where along its path a tool paints, what a paint lays (god-paint.ts), and
+// the trail of a planting.
 import { along, AT_MOST, heldOf, type Editor, type GodPage } from './god-types';
 import { paintOf, type Stroke } from './god-paint';
+import type { EventMarks, Trail } from './event-marks';
 
 /** Of a tool that paints where the brush moves, the least time between two paints of a stroke, ms, and the least move
  * of the brush's centre between them, a share of its radius: cells are edited once a stroke, so a paint where the
@@ -9,23 +10,21 @@ import { paintOf, type Stroke } from './god-paint';
  * farther apart than that share of the radius. */
 const PAINT_MS = 90, PAINT_MOVE = 0.25;
 
-/** The trail of the stroke of a tool that trails (`GodTool.trails`): each paint's place (squares) and radius (m), and its
- * ink; drawn till the core settled it. */
-export interface Trail { at: [number, number][]; radius: number[]; ink: string }
-
-/** What the paints ask of god mode: the page, the live world's editor, the brush's radius (m), the stroke under way, and
- * the reason a paint gave (`GodTool.reason`; '' for none). */
+/** What the paints ask of the events (events.ts): the page, the live world's editor, the brush's radius (m), where the
+ * trails are kept (`EventMarks`), that a paint of a stroke was sent, and the reason a paint gave (`GodTool.reason`; ''
+ * for none). */
 export interface BrushworkHost {
   page: GodPage;
   editor(): Editor | null;
   radiusM(): number;
-  stroke(): Stroke | null;
+  marks: EventMarks;
+  sent(st: Stroke): void;
   said(why: string): void;
 }
 
 export class Brushwork {
-  /** The trail of the stroke being painted (null: none). */
-  trail: Trail | null = null;
+  /** The trail of each stroke that trails. */
+  private trails = new WeakMap<Stroke, Trail>();
 
   constructor(private host: BrushworkHost) {}
 
@@ -40,10 +39,11 @@ export class Brushwork {
     const stamps = heldOf(t)?.follows ? along([[st.last[0], st.last[1]], ...st.path, st.now], (PAINT_MOVE * radius) / squareM, amount) : [[x, y, amount] as [number, number, number]];
     st.last = [x, y, now]; st.path = [];
     if (t.trails) {
-      if (h.stroke() === st && st.sent === 0) this.trail = { at: [], radius: [], ink: t.ink };
-      this.trail?.at.push([x, y]); this.trail?.radius.push(radius);
+      let trail = this.trails.get(st);
+      if (!trail) { trail = { at: [], radius: [], ink: t.ink }; this.trails.set(st, trail); h.marks.trails.push(trail); }
+      trail.at.push([x, y]); trail.radius.push(radius);
     }
-    st.waiting = true; st.sent++;
+    h.sent(st);
     h.editor()?.brush(t.code, stamps, radius, t.row());
   }
 

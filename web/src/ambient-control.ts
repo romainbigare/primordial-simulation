@@ -1,7 +1,7 @@
 import { AmbientWorld } from './ambient-world';
 import { AmbientSound } from './ambient-sound';
 import { pageState as page, $ } from './page-state';
-import { god, holds, map, vegetation } from './page-parts';
+import { events, holds, map, vegetation } from './page-parts';
 
 /** Milliseconds between spatial mix samples. */
 const MIX_INTERVAL_MS = 600;
@@ -15,7 +15,7 @@ export function installAmbient(): void {
     // A held world is still audible during a tool stroke: the real storm must be able to sound.
     const asleep = document.hidden || !page.world || page.growing || holds.hasReason('arrival') || (!page.live && !page.playing);
     if (asleep) { void current.pause(); return; }
-    void current.resume(); current.set(world.sample(page, map, vegetation, god.effects.storm), Number(volume.value) / 100);
+    void current.resume(); current.set(world.sample(page, map, vegetation, events.effects.storm), Number(volume.value) / 100);
   };
   button.onclick = async () => {
     const id = ++generation;

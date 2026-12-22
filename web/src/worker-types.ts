@@ -61,6 +61,8 @@ export interface Core {
   /** The stroke settles; its answer, as `brush`'s, `stomp`'s and `flick`'s, is `{"work":true}` where the
    * settling runs as a job, and then comes from `work_answer` once the job ends. */
   settle(): number;
+  /** The stroke's edits settled, the stroke going on; its answer as `brush`'s. */
+  settle_within(): number;
   save_world(): number;
   /** The last stroke undone; its answer, `{"done": bool}`, is `{"work":true}` while the cells' table follows as a job,
    * and then comes from `work_answer`. */
@@ -95,6 +97,7 @@ export type Command =
   | { cmd: 'blow'; ask: BlowAsk }
   | { cmd: 'brush'; tool: number; stamps: Float64Array; radius: number; row: number }
   | { cmd: 'settle' }
+  | { cmd: 'settleWithin' }
   | { cmd: 'undo' }
   | { cmd: 'groundShown'; version: number }
   | { cmd: 'save' }

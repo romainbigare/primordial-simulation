@@ -51,7 +51,7 @@ export function bootTurn(seed: number): number { return unit(seed, BOOT_YAW_STRE
 export interface BlowHooks {
   squareM(): number;
   ports(): BlowPorts;
-  strike(ask: BlowAsk): void;
+  strike(stroke: number, ask: BlowAsk): void;
   landAt(at: Point): boolean;
 }
 
@@ -63,22 +63,17 @@ type Moment =
 
 export class Blow {
   private air = new Airborne<Moment>();
-  /** The last time the blow was ticked (s): what lands at once lands then. */
-  private nowS = 0;
 
   constructor(private hooks: BlowHooks, private events: ToolEvents) {}
 
   /** Whether a boot, a fingertip or a body is in the air. */
   inAir(): boolean { return this.air.inAir(); }
 
-  /** Everything in the air comes to the ground now (the stroke settles at once). */
-  flush(): void { this.air.flush(this.nowS, (m, t) => this.land(m, t)); }
-
-  /** Nothing of the blow stays (a new world, god mode closed): its events are cleared by their owner. */
+  /** Nothing of the blow stays (a new world, an undo): its events are cleared by their owner. */
   clear(): void { this.air.clear(); }
 
   /** A moment of the blow at `nowS` (s): what is due lands. */
-  tick(nowS: number): void { this.nowS = nowS; this.air.tick(nowS, (m, t) => this.land(m, t)); }
+  tick(nowS: number): void { this.air.tick(nowS, (m, t) => this.land(m, t)); }
 
   /** A boot of sole `sizeM` m long comes down at `at` (squares) from `nowS` (s), the turn of stroke seed `seed`: the members near
    * run from it at once. */
@@ -125,7 +120,7 @@ export class Blow {
     ports.lay(victims.map((v, i) => this.crushed(v, m.stroke, seedOf(m.seed, i))));
     const ask: BlowAsk = { kind: 'stomp', at: m.at, turn: m.turn, lengthM, widthM, depthM: PRINT_DEPTH_SHARE * lengthM, seed: m.seed, victims: victims.map(v => ({ cell: v.cell, group: v.group, members: 1, lies: null })), to: null };
     ports.name(m.stroke, ask);
-    this.hooks.strike(ask);
+    this.hooks.strike(m.stroke, ask);
     this.events.add({ kind: 'clods', stroke: m.stroke, at: m.at, t0S: t, lifeS: CLODS_BASE_S + CLODS_PER_M_S * lengthM, size: widthM / 2, seed: m.seed, a: m.turn, b: lengthM / 2, c: 0 });
   }
 
@@ -164,7 +159,7 @@ export class Blow {
       victims: victims.map((v, i) => ({ cell: v.cell, group: v.group, members: 1, lies: [dead[i].to[0] / sq, dead[i].to[1] / sq] as Point })), to: trees.length ? heap : null,
     };
     ports.name(m.stroke, ask);
-    this.hooks.strike(ask);
+    this.hooks.strike(m.stroke, ask);
     this.events.add({ kind: 'clods', stroke: m.stroke, at: [shape.x / sq, shape.y / sq], t0S: t, lifeS: GUST_LIFE_S, size: FINGER_M / 2, seed: m.seed, a: shape.turn, b: sweepM / 2, c: m.throwM });
     const wetOf = (b: BlowBody) => b.sinks;
     // (A body that falls in water makes a splash, whatever its size; on land only the large ones thud.)

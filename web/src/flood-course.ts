@@ -6,7 +6,7 @@
 // clock (`courseTime`: course seconds from the scene seconds since it began: scene-clock.ts, which stands still while the page is
 // hidden), asked at the beats of the page's one real-time timer (ticks.ts, through the live layer) for the frames the clock will want soon.
 // The live layer (flood-live.ts) draws the state between the two frames that bracket the clock. Once the course has played
-// out, or the world is to play, settle or be undone, the core lays the flood on the world (`course_end`); the layer keeps
+// out, or its event is cut short, the core lays the flood on the world (`course_end`); the layer keeps
 // the last frame till the map shows the world it laid, whose water left standing it then draws by the same path.
 import { unhalf } from './canopy';
 import { scene } from './scene-clock';
@@ -58,7 +58,8 @@ export interface CourseLink {
   join(spec: CourseSpec, time: number, answer: (joined: boolean) => void): void;
   /** Begin (or join) the courses of the rain the stroke under way kept (wasm/src/course.rs `course_rain`): whether one runs. */
   rain(answer: (began: boolean) => void): void;
-  advance(until: number, answer: (frame: CourseFrame) => void): void;
+  /** The course run to `until` s and its frame; null where the worker has no course (it was dropped or refused). */
+  advance(until: number, answer: (frame: CourseFrame | null) => void): void;
   /** Lay the course on the world: whether that changed the world (the worker then posts the world's frame). */
   end(answer: (changed: boolean) => void): void;
 }
@@ -122,7 +123,7 @@ export class FloodCourse {
 
   /** A wave comes ashore at `now` (scene ms, the time the stroke set for it): it joins the course under way at the course time
    * `now` stands at, else begins one at `pace`. Where the core cannot join it, the course under way is laid and this one
-   * begins. */
+   * begins (the core never begins one over another: the worker answers in the order asked). */
   start(spec: CourseSpec, pace: Pace, now: number): void {
     const link = this.link();
     if (!link) return;
@@ -135,10 +136,12 @@ export class FloodCourse {
     });
   }
 
-  /** The stroke under way ends with the rain it kept: its courses begin at `pace` (the course under way laid first). */
+  /** A stroke ends with the rain it kept: its courses join the course under way (the core's `course_rain`), else begin one
+   * at `pace`. */
   rain(pace: Pace, now: number): void {
-    if (!this.link()) return;
-    this.finish();
+    const link = this.link();
+    if (!link) return;
+    if (this.phase === 'beginning' || this.phase === 'running') { link.rain(() => {}); return; }
     this.begin(pace, now, (l, answer) => l.rain(answer));
   }
 
@@ -181,6 +184,8 @@ export class FloodCourse {
     link.advance(until, frame => {
       if (id !== this.id) return;
       this.waiting = false;
+      // (No frame: the worker holds no course any more; the course is over, and what waited on it goes on.)
+      if (!frame) { this.forget(); this.onDone?.(false); return; }
       if (this.phase === 'running') this.frames = [...this.frames, frame].slice(-FRAMES_KEPT);
     });
   }

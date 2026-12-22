@@ -1,6 +1,6 @@
 // The storm of the Flood tool (god-tools.ts): while the brush is held, a storm cell builds over it (a towering cloud, heavy
 // rain, lightning and thunder), and the core lays its deluge on the ground under the brush (the paints of a tool with a
-// rate, god.ts). Let go, the rain stops first, then the cloud comes apart and drifts away downwind over a few seconds, and
+// rate, events.ts). Let go, the rain stops first, then the cloud comes apart and drifts away downwind over a few seconds, and
 // the flood the rain made shows under it (the Flood look's). This holds the cell, one `cell` event held open while the
 // brush is down, and its bolts, one `bolt` event each; how far the cell has grown, how hard it rains and how far it has
 // come apart are read from the event and the time (`cellOf`). Every draw is from the stroke's seed (seed.ts).
@@ -92,7 +92,7 @@ export class Storm {
     if (this.cell) this.events.end(this.cell.id, Math.max(nowS, this.began + LEAST_HOLD_S));
   }
 
-  /** Nothing of the storm stays in it (a new world, god mode closed): its events are cleared by their owner. */
+  /** Nothing of the storm stays in it (a new world, an undo): its events are cleared by their owner. */
   clear(): void { this.held = false; this.cell = null; }
 
   /** A moment of the storm at `nowS` (s): the cell follows the brush while held, and a bolt begins when due. */

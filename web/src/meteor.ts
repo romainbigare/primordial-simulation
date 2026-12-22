@@ -25,7 +25,7 @@ export interface Meteor {
 /** What the shower asks of god mode: where the brush is (squares; null: nowhere), its radius and a square's side (m);
  * the part of the map in view (squares: west, north, east, south; null: not drawn yet); what lies under a place (the
  * core's `probe`); that a body landed (its impact sent to the core; `settle`: the world settles after it); and that a body
- * in the liquid raises its waves (they flood the shores they reach, god.ts). */
+ * in the liquid raises its waves (they flood the shores they reach, god-floods.ts). */
 export interface ShowerHooks {
   where(): Point | null; radiusM(): number; squareM(): number;
   view(): [number, number, number, number] | null;
@@ -101,13 +101,6 @@ export class Shower {
   /** Whether a body is in the air, or its waves on their way to the shores. */
   inAir(): boolean { return this.air.inAir() || this.hits.some(h => this.flooding(h)); }
 
-  /** Every body in the air lands now and the stroke waits for no wave (it settles at once). */
-  flush(): void {
-    this.held = false;
-    this.air.flush(this.nowS, (m, t) => this.land(m, t));
-    for (const h of this.hits) if (this.flooding(h)) h.splashed = -1;
-  }
-
   /** The core's answer to the oldest impact not answered: whether it struck standing liquid. */
   afloat(wet: boolean): void {
     const m = this.asked.shift();
@@ -132,7 +125,7 @@ export class Shower {
     for (const h of this.hits) if (h.impact && h.impact.e.endS === Infinity) this.events.end(h.impact.id, this.nowS);
   }
 
-  /** Nothing of the shower stays in it (a new world, god mode closed): its events are cleared by their owner. */
+  /** Nothing of the shower stays in it (a new world, an undo): its events are cleared by their owner. */
   clear(): void { this.held = false; this.air.clear(); this.hits = []; this.asked = []; }
 
   /** A moment of the shower at `nowS` (s): bodies begin to fall while held, those due land, and the waves that reached
