@@ -167,7 +167,7 @@ export interface GodCategory { label: string; icon: IconName; tools: (GodTool | 
 export interface GodClass { label: string; icon: IconName; categories: GodCategory[] }
 /** What the page gives god mode: the box of the big button held for a stroke (a phone's), and its panel; the map drawn anew; that a tool is in the hand or put
  * away (the world runs at real time at most while one is); that a stroke holds the world (from its first message to its
- * settling); that god mode is done; the side of a square, m; the squares a stroke burnt (`Settled`), where it struck
+ * settling); that god mode is done; an event's result line; the side of a square, m; the squares a stroke burnt (`Settled`), where it struck
  * (squares) and where its heat lit the ground, m (god-fire.ts `litSites`, the most lit first), and how far about those
  * places the ground itself is hot, m (front.ts `burnt`); on a phone the
  * place at the sight in the middle of the map, squares (null: the brush is under the pointer); and which samples the
@@ -195,6 +195,8 @@ export interface GodPage {
   slain(records: Slain[], stroke: number): void;
   struck(at: [number, number], craterM: number): void;
   undid(stroke: number): void;
+  /** Show the line of an event's result ('': take it away). */
+  told(line: string): void;
   /** A stroke began (`began`) or ended at `at` (squares), with its tool and the brush's radius, m (the debug log). */
   stroked(began: boolean, at: [number, number], tool: string, radiusM: number): void;
   /** What a blow of Stomp or Flick asks of the walk and the bodies (blow-types.ts). */

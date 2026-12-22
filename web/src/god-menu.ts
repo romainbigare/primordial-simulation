@@ -16,8 +16,8 @@ const SWIPE_PX = 40;
 /** What the menu asks of god mode: take a tool, undo the last stroke, close god mode, take a brush's radius (m). */
 export interface MenuActs { pick(t: GodTool): void; undo(): void; close(): void; size(m: number): void }
 /** God mode as it stands: the tool on, the core's answer about the place under the brush, the brush's radius and those
- * the tool may take of all of them (m), whether the last stroke can be undone, and what it did that the player should
- * know ('': nothing). */
+ * the tool may take of all of them (m), whether the last stroke can be undone, and what the player should know of
+ * the tool ('': nothing). */
 export interface MenuState { tool: GodTool | null; probe: Probe | null; radius: number; radii: number[]; all: number[]; undoable: boolean; note: string }
 
 export class GodMenu {

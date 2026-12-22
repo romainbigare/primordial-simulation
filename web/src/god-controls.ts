@@ -1,6 +1,7 @@
 // The controls of god mode's menu (god-menu.ts, god-list.ts), drawn as pictures: the brush's sizes as small dots that
 // grow, a tool's setting as cuts through the ground or as pictures, the pictures beside the page, the big button held
 // for a stroke at the sight on a phone, the reason most cells of a paint give, and what a planting did in words.
+import { areaText } from './event-result';
 import type { Brushed, GodSetting, GodTool } from './god-types';
 
 /** The drawn side of the smallest and of the largest brush's dot, css px: the dots between grow evenly. */
@@ -139,6 +140,3 @@ export function planted(t: GodTool, area: number, roots: number | null): string 
   const dry = roots !== null && roots < DRY_ROOTS ? ' This ground is very dry now: most of these plants will likely die within a few months. Plants last longer on wet ground, near water.' : '';
   return `${kind}: planted on ${areaText(area)}.${dry}`;
 }
-
-/** An area `m2` (m²) in words: km² from a tenth of one, else hectares. */
-const areaText = (m2: number) => (m2 >= 1e5 ? `${(m2 / 1e6).toPrecision(2)} km²` : `${Math.max(Math.round(m2 / 1e4), 1)} ha`);

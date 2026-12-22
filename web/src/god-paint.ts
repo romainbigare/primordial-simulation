@@ -2,12 +2,15 @@
 import { amountOf, heldOf, type GodTool } from './god-types';
 import type { Point } from './stroke';
 import type { Beat } from './swipe';
+import type { Toll } from './event-result';
 
 /** A stroke under way: its tool, the place and time of its last paint (squares, ms), when it began (ms), where the
  * brush is now (squares) and where it was since its last paint, in order (of a tool that follows the path), the paints
  * sent, when its brush was let go (ms; 0: not yet), and whether a paint of it waits for the core's answer (a tool with a rate paints again only once answered, with the time since and
  * the path since: the core may take longer over a paint than a frame). */
 export interface Stroke {
+  /** What the core's answers to it have told (event-result.ts). */
+  toll: Toll;
   tool: GodTool; last: [number, number, number]; began: number; now: [number, number]; path: [number, number][];
   sent: number; letGo: number; waiting: boolean;
   /** Of a tool that comes in waves: when its last wave was launched (ms). */

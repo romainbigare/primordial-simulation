@@ -29,7 +29,7 @@ export class God {
   private tool: GodTool | null = null;
   private radius = RADII_M[FIRST_RADIUS];
   /** What the last paint or stroke says to the player: the plain reason the last paint edited none of the cells under it
-   * ('': it did, or none was asked), and what the last event did that the player should know ('': nothing). */
+   * ('': it did, or none was asked), and what the hand should know of the tool ('': nothing). */
   private says = { why: '', note: '' };
   private pointer: Pointer;
   /** The button held for a stroke where the brush stands at the sight (`GodPage.aim`), and the menu it stands in. */
@@ -46,7 +46,7 @@ export class God {
     this.pointer = new Pointer({ editor, aiming: () => this.aiming(), drawnAt: () => this.view.drawnAt, toolOn: () => this.tool !== null, redraw: () => page.wake(), answered: (was, p) => this.answered(was, p) });
     this.menu = new GodMenu(page.holdBox, page.panel, classes, this.holdButton, { pick: t => this.pick(t), undo: () => this.undo(), close: () => page.close(), size: m => this.sized(m) });
     events.hand = {
-      tool: () => this.tool, radiusM: () => this.radius, said: why => { this.says.why = why; }, note: note => { this.says.note = note; },
+      tool: () => this.tool, radiusM: () => this.radius, said: why => { this.says.why = why; },
       show: () => this.show(), lingered: st => this.view.lingered(st),
     };
     this.show();
@@ -196,7 +196,7 @@ export class God {
   }
 
   /** The menu as god mode stands: the tool on, the place under the brush, the brush's sizes, whether there is an event to
-   * undo, and what the last one did that the player should know. */
+   * undo, and what the hand should know of the tool. */
   private show(): void {
     this.menu.show({ tool: this.tool, probe: this.pointer.probe, radius: this.radius, radii: radiiFor(this.tool?.least), all: RADII_M, undoable: this.events.undoable(), note: this.says.note });
   }

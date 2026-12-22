@@ -40,6 +40,7 @@ function world() {
   now = 0;
   const log = [], waiting = [], held = [];
   let ground = 0;
+  const answer = {};
   const later = f => waiting.push(f);
   const edit = (what, ...args) => log.push([Math.round(now), what, ...args.map(a => JSON.stringify(a))]);
   const link = {
@@ -52,7 +53,7 @@ function world() {
   const course = new FloodCourse(() => link, () => {});
   const page = {
     holdBox: {}, panel: {}, redraw() {}, wake() {}, toolOn() {}, close() {}, squareM: () => 1000, burnt() {}, wind: () => [1, 0], aim: () => null,
-    waveReply() {}, warmEffect() {}, course, ground: () => [ground, ground], burning: () => false, landAt: () => true,
+    waveReply() {}, warmEffect() {}, told(line) { edit('told', line); }, course, ground: () => [ground, ground], burning: () => false, landAt: () => true,
     slain() {}, struck() {}, undid(id) { edit('undid', id); }, stroked() {}, held: on => held.push(on),
     blow: { reach: () => [], slay() {}, flee() {}, lay() {}, name() {}, trees: () => [], warm() {} },
   };
@@ -63,7 +64,7 @@ function world() {
     brush: (code, stamps) => { edit('brush', code, stamps); later(() => events.brushed({ cells: [], changed: true })); },
     blow: ask => { edit('blow', ask.kind, ask.at); later(() => events.brushed({ cells: [], changed: true, slain: [] })); },
     settleWithin: () => edit('settle within'),
-    settle: () => { edit('settle'); later(() => events.settled({ burnt: [], slain: [], squares: [], unplanted: '', unrained: '', planted: 0, roots: null, undo: true, filled: 0 })); },
+    settle: () => { edit('settle'); later(() => events.settled({ burnt: [], slain: [], squares: [], unplanted: '', unrained: '', planted: 0, roots: null, undo: true, filled: 0, ...answer })); },
     undo: () => edit('undo'),
   };
   const events = new WorldEvents(page, () => editor);
@@ -77,7 +78,7 @@ function world() {
       events.step(now);
     }
   };
-  return { god, events, page, course, log, held, run };
+  return { god, events, page, course, log, held, run, answer };
 }
 
 /** A stroke of `t`, its brush lifted `liftMs` after it came down, and `leave` done `leaveMs` after it (with the brush
@@ -201,4 +202,33 @@ test('a finger called off does nothing, and no fourth boot is taken while three 
   for (let n = 0; n < 5; n++) { w.god.start(10 + n, 10, true); w.god.end(); }
   w.run(3000);
   assert.equal(w.log.filter(l => l[1] === 'blow').length, 3);
+});
+
+test('an event over says once what the core counted in all its answers, and nothing for an undone one', () => {
+  const lines = w => w.log.filter(l => l[1] === 'told' && l[2] !== '""').map(l => JSON.parse(l[2]));
+  const died = n => [{ cell: 0, group: 0, root: 0, members: n, cause: 'crushed', lies: null }];
+  const w = world();
+  Object.assign(w.answer, { slain: died(2.5), squares: [1, 2, 3], burnt: [[0, 1]] });
+  w.god.pick(TOOLS.stomp);
+  w.god.start(10, 10); w.god.end();
+  w.run(5000);
+  assert.deepEqual(lines(w), ['2 animals died. 3.0 km² of land burned.']);
+  w.events.undo();
+  w.run(500);
+  assert.equal(w.log.findLast(l => l[1] === 'told')[2], '""', 'the undo takes the line away');
+
+  const cut = world();
+  Object.assign(cut.answer, { slain: died(9) });
+  cut.god.pick(TOOLS.shower);
+  cut.god.start(10, 10); cut.run(500); cut.god.end();
+  cut.events.undo();
+  cut.run(5000);
+  assert.deepEqual(lines(cut), []);
+
+  const none = world();
+  Object.assign(none.answer, { slain: died(0.4) });
+  none.god.pick(TOOLS.stomp);
+  none.god.start(10, 10); none.god.end();
+  none.run(5000);
+  assert.deepEqual(lines(none), [], 'under one member nothing is said');
 });

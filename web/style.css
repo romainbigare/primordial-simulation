@@ -322,6 +322,8 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 
 /* While the ground is made again: a small note with a spinner, under the bar. */
 .busy { position: fixed; z-index: 3; left: 50%; top: calc(var(--edge) + var(--bar) + var(--gap)); transform: translateX(-50%); display: flex; align-items: center; gap: var(--gap); padding: 4px 12px; border-radius: 999px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.result { position: fixed; z-index: 1; left: 50%; top: calc(var(--edge) + var(--bar) + var(--gap) + var(--result-drop)); transform: translateX(-50%); width: max-content; max-width: min(360px, calc(100vw - 2 * var(--edge))); padding: 6px 14px; border-radius: 16px; font-size: 13px; text-align: center; pointer-events: none; animation: result-fade 7s forwards; --result-drop: 32px; }
+@keyframes result-fade { 0% { opacity: 0; } 5%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .busy i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: turn .8s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
@@ -423,6 +425,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .godhold .hold .i { width: 25px; height: 25px; }
   .godhold .hold.held { transform: scale(.93); box-shadow: 0 0 0 9px color-mix(in srgb, var(--tool) 35%, transparent), 0 4px 14px rgba(0, 0, 0, .45), inset 0 2px 8px rgba(0, 0, 0, .25); }
   .busy { top: calc(var(--top) + var(--world-btn) + var(--gap)); }
+  .result { top: calc(var(--top) + var(--world-btn) + var(--gap) + var(--result-drop)); }
   .errors { top: calc(var(--top) + var(--world-btn) + var(--gap)); }
   .tl { left: var(--edge); right: calc(2 * var(--edge) + var(--btn)); width: auto; transform: none; bottom: var(--above-dock); }
   .fit { bottom: var(--above-dock); }

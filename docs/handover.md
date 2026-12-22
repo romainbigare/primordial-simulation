@@ -1202,6 +1202,12 @@ a world that goes away (a new world, a tape, a load) ends an event early. The wo
 (the date waits; `web/src/gear-hold.ts`, 10.6) and then goes on at the player's gear; a save asked meanwhile waits for
 its end, and the pace mark says so. An event can be undone until the next month lands.
 
+**The result line** (`web/src/event-result.ts`). When an event is over and no newer one goes on, one short line under
+the top bar says what it did, the same way for every tool: the takers that died (a sum of the core's real counts, never
+rounded up, none said under one), the land its flames reached (the squares of the burnt cells), and what it planted or
+filled with ground. Nothing is said where nothing happened, or for an event that is undone. It fades by itself and takes
+no touch.
+
 **Input** (`web/src/map-pointer.ts`, `god.ts`). With a mouse the brush is where the pointer is. A finger's way is the
 tool's (`GodTool.touch`). A `sight` tool (the brushes) is used by the big button: on a phone at a sight in the middle of
 the map, where a finger on the map moves it; on a wider touch screen a finger paints. A `finger` tool (Stomp, Flick) is

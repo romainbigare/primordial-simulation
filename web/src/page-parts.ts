@@ -45,6 +45,7 @@ import { FireFront } from './front';
 import type { ToolEventKind } from './tool-events';
 import { nearestFrame } from './timeline';
 import { godClasses } from './god-tools';
+import { showResult } from './event-result';
 import { PHONE, Panels } from './panels';
 import { Inspector } from './inspect';
 import { LayerTiles } from './layer-tiles';
@@ -161,7 +162,7 @@ const godPage: GodPage = {
   slain: (records, stroke) => slainSource.slain(records, stroke), struck: (at, craterM) => slainSource.struck(at, craterM), undid: stroke => { slainSource.undo(stroke); blowBook.undo(stroke); },
   waveReply: (stroke, ms, status) => debug.event('wave-reply', { stroke, ms: Math.round(ms), status }),
   warmEffect: kind => { if (page.drawing) for (const l of kind === 'shower' ? [meteors] : [waves]) l.warm(page.drawing); },
-  wake: () => map.wake(),
+  wake: () => map.wake(), told: line => showResult($('result'), line),
   wind: at => windAt(page.world, page.frame, at),
   aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource, shape => map.treesIn(shape), () => map.warmTrees(), (stroke, ask) => blowBook.name(stroke, ask, page.world?.meta.cell_m ?? 1)),
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),

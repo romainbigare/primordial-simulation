@@ -23,7 +23,7 @@ export function heatOf(tool: GodTool, cells: Brushed['cells']): { progress: numb
   return { progress: can.reduce((most, c) => Math.max(most, c.progress!), 0), lights: can.some(c => c.progress! >= 1), why: can.length ? '' : tool.reason(mostWhy(cells)) };
 }
 
-/** What the last stroke `st` did that the player should know, as it settled with `r` ('': nothing). */
+/** What the last stroke `st` did besides the counts of the result line (event-result.ts) that the player should know, as it settled with `r` ('': nothing). */
 export function settledNote(st: Stroke, r: Settled): string {
   if (st.tool.trails && r.planted > 0) return planted(st.tool, r.planted, r.roots);
   return r.filled >= FILLED_LEAST_M2 ? FILLED : '';
