@@ -4,7 +4,11 @@
 // its crater the ground's. Each draw covers its own thing's box.
 import { spend } from './cost';
 import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
-import { BIND, CLOUD_S, CLOUD_NEAR_RATE, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S } from './layout';
+import {
+  BIND, CLOUD_CAP_CREEP, CLOUD_CAP_FIRST, CLOUD_CAP_LOW, CLOUD_CAP_OVER, CLOUD_CAP_RISE, CLOUD_CAP_ROUND, CLOUD_CAP_SWELL, CLOUD_FLARE,
+  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, LIGHT_SIDE, LIGHT_UP, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S, TRAIL_SIDE_HEADS,
+  TRAIL_SIDE_SHARE,
+} from './layout';
 import { AirFrame, AirGround, Box, boxAround, joinedBox } from './air-frame';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 
@@ -21,23 +25,18 @@ export interface MeteorSpec {
 
 /** The most bodies and landings the programs hold (lib/shower.wgsl): the newest are kept. */
 const SHOWER_MOST = 8;
-/** A falling body is drawn out to this many of its head's radii and this share of its trail's length to each side of its
- * trail (meteor.wgsl `falling`, which draws nothing farther). */
-const TRAIL_SIDE_HEADS = 30, TRAIL_SIDE_SHARE = 0.5;
 /** A splash reaches this many crater radii to each side and above, more by this many a second of its steam's clock,
  * beside the way the wind carries it (lib/splash.wgsl). */
 const SPLASH_REACH_RADII = 4, SPLASH_GROWS = 0.15;
 
-/** A landing's cloud (lib/blast.wgsl, cloud.wgsl's vertex stage), in crater radii: its cap's radius at first and how much
- * it grows, at once and by the second; its stem's flare; the height of the cap's middle and how much it rises; how much
- * of the cap's radius stands over that; how many times as fast as the ground's wind carries it; and how far a height's
- * shadow runs along each axis (the sun low in the north-west). */
-const CAP_AT_ONCE = 2.5, CAP_A_SECOND = 0.04, CAP_FLARE = 1.1, CAP_MIDDLE = 5.6, CAP_OVER = 1.1, HIGH_WIND = 3, SUN_RUN = 2.7;
+/** How far a height's shadow runs along each axis of the ground, a share of the height. */
+const SUN_RUN = LIGHT_SIDE / LIGHT_UP;
 
 /** The box of the cloud of landing `h` and of its shadow, `clock` seconds into its cloud's time, in `wind`, m/s. */
 function cloudBox(h: MeteorSpec['landed'][number], clock: number, wind: [number, number]): Box {
-  const cap = h.craterM * (CAP_AT_ONCE + CAP_A_SECOND * clock), top = CAP_MIDDLE * h.craterM + CAP_OVER * cap;
-  const reach = 2.2 * cap + CAP_FLARE * h.craterM + Math.hypot(...wind) * clock * HIGH_WIND;
+  const cap = h.craterM * (CLOUD_CAP_FIRST + CLOUD_CAP_SWELL + CLOUD_CAP_CREEP * clock);
+  const top = h.craterM * (CLOUD_CAP_LOW + CLOUD_CAP_RISE) + (CLOUD_CAP_ROUND + CLOUD_CAP_OVER) * cap;
+  const reach = CLOUD_REACH_CAPS * cap + CLOUD_FLARE * h.craterM + Math.hypot(...wind) * clock * CLOUD_HIGH_WIND;
   const [x, y] = h.at, far = reach + SUN_RUN * top;
   return [x - reach, y - reach - top, x + far, y + far];
 }

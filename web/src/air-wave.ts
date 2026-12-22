@@ -3,7 +3,7 @@
 // detail.ts) and the tsunami's foam and debris of web/textures/surge.png. One draw over the box of the waves.
 import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import type { WaveSpec, Wave } from './god-wave';
-import { ASHORE_RADII, BIND } from './layout';
+import { ASHORE_RADII, BIND, WAVE_BOW_RADII, WAVE_FADE_RADII, WAVE_RAGGED_RADII, WAVE_SHADOW_RADII, WAVE_WIDTH_FAR } from './layout';
 import { AirFrame, AirGround, Box, boxAround, joinedBox } from './air-frame';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 
@@ -45,18 +45,19 @@ function splineUp(f: Float32Array, w: number, h: number, k: number): Float32Arra
   return out;
 }
 
-/** In a wave's brush radii: how far behind its front it shows, ahead of it, and its width's margin (wave.wgsl
- * `FADE_RADII`, `SHADOW_RADII`, `BOW_RADII`, `WIDTH_FAR`). */
-const BEHIND_RADII = 6, AHEAD_RADII = 1.2, BOW_WIDTH = 1.25, WIDTH_FAR = 0.35;
+/** A wave's front is ragged by this many times `WAVE_RAGGED_RADII` at most, and its sides are gone this share past its
+ * width (wave.wgsl's noises at their ends). */
+const RAGGED_MOST = 1.52, SIDES_MOST = 1.3;
 
 /** The box of wave `w`: of a ring the disc it has run out to, of a front its band across the way it comes from. */
 function waveBox(w: Wave): Box {
   const r = w.radiusM, front = w.age < w.travel ? w.startM * (1 - w.age / w.travel) : 0;
-  const [fx, fy] = w.from;
-  if (fx * fx + fy * fy < 0.25) return boxAround(w.at, w.startM - front + AHEAD_RADII * r);
-  const half = BOW_WIDTH * (ASHORE_RADII * r + WIDTH_FAR * front);
+  const [fx, fy] = w.from, ragged = RAGGED_MOST * WAVE_RAGGED_RADII;
+  const ahead = (WAVE_SHADOW_RADII + 0.1 + ragged) * r, behind = (WAVE_FADE_RADII + WAVE_BOW_RADII + ragged) * r;
+  if (fx * fx + fy * fy < 0.25) return boxAround(w.at, w.startM - front + ahead);
+  const half = SIDES_MOST * (ASHORE_RADII * r + WAVE_WIDTH_FAR * front);
   const corner = (a: number, b: number): Box => boxAround([w.at[0] + fx * a - fy * b, w.at[1] + fy * a + fx * b], 0);
-  return joinedBox([front - AHEAD_RADII * r, front + BEHIND_RADII * r].flatMap(a => [corner(a, -half), corner(a, half)]))!;
+  return joinedBox([front - ahead, front + behind].flatMap(a => [corner(a, -half), corner(a, half)]))!;
 }
 
 export class WaveLayer implements LiveLayer {

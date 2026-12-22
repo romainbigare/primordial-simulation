@@ -92,7 +92,7 @@ fn falling(p: vec2f, k: i32, e: f32, time: f32) -> Seen {
   let r = length(vec2f(behind, across)) / (CORE_HEADS * rh);
   let glow = length(rel) / (GLOW_HEADS * rh);
   out.light += vec3f(1.0, 0.97, 0.9) * 3.0 * exp(-r * r) + mix(FLASH_RGB, ION_RGB, 0.3) * 0.5 * exp(-glow * glow) * (0.5 + 0.5 * u);
-  if (along < -4.0 * rh || along > len + 30.0 * rh || abs(across) > 30.0 * rh + 0.5 * along) { return out; }
+  if (along < -4.0 * rh || along > len + 30.0 * rh || abs(across) > TRAIL_SIDE_HEADS * rh + TRAIL_SIDE_SHARE * along) { return out; }
   // A point of the trail: when the head passed it (s ago) and how high it is (a share of the fall's height).
   let f = clamp(along / len, 0.0, 1.0);
   let age = u * t.z * f;
