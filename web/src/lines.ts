@@ -42,6 +42,7 @@ const lineBox = (l: Line): Box => {
 const grown = (a: Box, by: number): Box => [a[0] - by * (a[2] - a[0]), a[1] - by * (a[3] - a[1]), a[2] + by * (a[2] - a[0]), a[3] + by * (a[3] - a[1])];
 
 export class Lines implements LiveLayer {
+  readonly name = 'lines';
   private list = new LineList();
   private store: RowStore | null = null;
   private sync: RowSync | null = null;

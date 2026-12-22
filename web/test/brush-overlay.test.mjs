@@ -1,7 +1,7 @@
 // Exercise the effects canvas independently of the map's screen fence.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plain } from './kit.mjs';
+import { plain, UNRECORDED } from './kit.mjs';
 
 test('a busy effects canvas follows the submitted camera and only sends the latest state', () => {
   const listeners = {}, style = {}, cv = { style, addEventListener: (name, f) => { listeners[name] = f; } };
@@ -20,6 +20,7 @@ test('a busy effects canvas follows the submitted camera and only sends the late
     draw(_pass, f, data) { frames.push([f.now, data]); }
   }
   const deps = {
+    ...UNRECORDED,
     BrushFire: Effect, BrushBlow: Effect, BrushMeteor: Effect, BrushStorm: Effect, BrushWave: Effect,
     window: { devicePixelRatio: 1 }, document: { createElement: () => cv },
     openGpu: (_c, fn) => { restore = fn; return gpu; }, notMade: () => [], spend() {}, RENDER_FRAME_MS: 1000 / 60,

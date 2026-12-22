@@ -5,6 +5,7 @@ import type { CoverSlots } from './slots';
 import type { God } from './god';
 import type { BrushOverlay } from './brush-overlay';
 import { showFlash } from './jolt';
+import { inFrame } from './cost';
 
 /** What the overlay draws and reads: `godShown` is whether god mode is on over a live world, `squareM` the metres a square takes. */
 export interface OverlayParts {
@@ -19,8 +20,8 @@ export function pageOverlay(p: OverlayParts): (ctx: CanvasRenderingContext2D, ox
     slots.seen(ox, oy, s);
     const on = p.godShown();
     if (on) map.warmGroundWindow();
-    if (on) god.draw(ctx, ox, oy, s);
-    if (!brushes.show({ ox, oy, s, squareM: p.squareM(), now: performance.now(), groundOf: (rect, n) => map.groundWindow(rect, n) }, on ? god.effects : null)) map.redraw();
+    if (on) inFrame('god', () => god.draw(ctx, ox, oy, s));
+    if (!inFrame('effects', () => brushes.show({ ox, oy, s, squareM: p.squareM(), now: performance.now(), groundOf: (rect, n) => map.groundWindow(rect, n) }, on ? god.effects : null))) map.redraw();
     showFlash(flash, on ? god.flash() : 0);
   };
 }

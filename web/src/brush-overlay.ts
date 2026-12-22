@@ -10,7 +10,7 @@ import { BrushMeteor, type MeteorSpec } from './brush-meteor';
 import { BrushStorm, type StormSpec } from './brush-storm';
 import { BrushWave, type SeaMask } from './brush-wave';
 import type { WaveSpec } from './god-wave';
-import { spend } from './cost';
+import { inFrame, spend } from './cost';
 import { EffectsPace } from './effects-pace';
 
 /** The effects draw at no more pixels a css pixel than this (a phone's screen has more than it needs). */
@@ -101,7 +101,8 @@ interface Layer { programs: string[]; prepare(f: BrushFrame): void; draw(pass: P
 /** The layer of `effect` for `spec` (null where none shows). */
 function layerOf<S>(effect: BrushEffect<S>, spec: S | null): Layer | null {
   if (spec === null || !effect.shows(spec)) return null;
-  return { programs: effect.programs, prepare: f => effect.prepare?.(f, spec), draw: (pass, f) => effect.draw(pass, f, spec) };
+  const name = `effect ${effect.programs[0]}`;
+  return { programs: effect.programs, prepare: f => inFrame(name, () => effect.prepare?.(f, spec)), draw: (pass, f) => inFrame(name, () => effect.draw(pass, f, spec)) };
 }
 
 export class BrushOverlay {

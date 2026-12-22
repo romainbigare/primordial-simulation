@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 
 /** A compiled module as the page holds it: one scope, imports and exports taken out (build.mjs `plain`). */
 export const plain = n => readFileSync(new URL(`../dist/.js/${n}.js`, import.meta.url), 'utf8').replace(/^import .*$/gm, '').replace(/^export \{\};$/gm, '').replace(/^export /gm, '');
+/** The frame's account (cost.ts) while no debug log records, for a module that is loaded without cost.ts. */
+export const UNRECORDED = { inFrame: (_name, f) => f(), calling: () => 0, called() {} };
 /** The baked animals, as the bake wrote them (`textures/animals.json`). */
 export const ANIMALS = JSON.parse(readFileSync(new URL('../textures/animals.json', import.meta.url), 'utf8'));
 export const BAKED = ANIMALS.entries.map(e => [e.name, e.length_m]);

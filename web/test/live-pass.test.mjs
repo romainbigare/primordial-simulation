@@ -1,9 +1,9 @@
 // The live pass: the zoom table, the tap order, the decision to compose, and the pace. Run after `npx tsc -p .`: `node --test test/live-pass.test.mjs`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plain } from './kit.mjs';
+import { plain, UNRECORDED } from './kit.mjs';
 
-const { BIND, lodOf, LivePass, LivePace, ViewBlock } = new Function(`${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { BIND, lodOf, LivePass, LivePace, ViewBlock };`)();
+const { BIND, lodOf, LivePass, LivePace, ViewBlock } = new Function('inFrame', `${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { BIND, lodOf, LivePass, LivePace, ViewBlock };`)(UNRECORDED.inFrame);
 
 /** A card that draws nothing and counts the passes it is asked for. */
 const card = () => { const c = { passes: 0, pass: () => { c.passes++; return { draw() {}, end() {} }; }, texture: () => ({}), write() {} }; return c; };

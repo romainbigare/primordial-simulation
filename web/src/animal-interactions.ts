@@ -9,7 +9,7 @@ import { WAKE_CAPACITY, WAKE_FAR_M, WAKE_LIFE_S, type AnimalWake } from './anima
 const EVENT_FLOATS = 12;
 
 export class AnimalInteractions implements LiveLayer {
-  readonly depthSource = 'interactions';
+  readonly name = 'interactions';
   private readonly buffer = new ArrayBuffer(4 * EVENT_FLOATS * WAKE_CAPACITY);
   private readonly data = new Float32Array(this.buffer);
   private readonly drawData: Draw = { rect: [0, 0, 0, 0], instances: 0, binds: {} };

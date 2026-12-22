@@ -18,6 +18,7 @@
 import type { Moment } from './between';
 import { Draw, Gpu, Pass, Target, Texture } from './gpu';
 import type { Point } from './gesture';
+import { inFrame } from './cost';
 import { BIND } from './layout';
 import { Lod, lodOf } from './live-lod';
 import { liveS } from './live-time';
@@ -51,8 +52,8 @@ export interface Tap { kind: 'sign' | 'sprite'; id: number; at: Point }
 
 /** A layer of the live layer. */
 export interface LiveLayer {
-  /** Attribution for the depth pass in the map's performance log. */
-  readonly depthSource?: 'animals' | 'interactions' | 'fire' | 'flood';
+  /** Its name in the performance log: the frame's account, and the depth pass's requests. */
+  readonly name: 'animals' | 'interactions' | 'fire' | 'flood' | 'lines' | 'signs';
   /** Work out what it draws for the frame, in place and with no allocation, before the pass; say what it needs. */
   frame(f: LiveFrame): LiveNeed;
   /** Draw it in `pass`, the pass over the screen, as `frame` decided. */
@@ -106,12 +107,12 @@ export class LivePass {
     const f = this.setFrame(sight, rect);
     let moves = false, next = Infinity, trees = false;
     for (const l of this.layers) {
-      const need = l.frame(f);
+      const need = inFrame(`live ${l.name}`, () => l.frame(f));
       moves = moves || need.moves;
       next = Math.min(next, need.nextMs);
       if (need.trees) {
         trees = true;
-        depthRequest?.(l.depthSource ?? 'other');
+        depthRequest?.(l.name);
       }
     }
     this.waiting = f.waiting;
@@ -128,7 +129,7 @@ export class LivePass {
     if (!f || !this.layers.length) return;
     const depth = trees ?? this.blankTrees(gpu);
     const p = gpu.pass(null);
-    for (const l of this.paintLayers ?? this.layers) l.draw(p, f, depth);
+    for (const l of this.paintLayers ?? this.layers) inFrame(`draw ${l.name}`, () => l.draw(p, f, depth));
     p.end();
   }
 

@@ -4,6 +4,7 @@
 // world's time only says who exists (a member that is born or dies fades in or out in place, walk-group.ts). A body a kill's scene holds is listed by the chase source (source-chase.ts). At a
 // gear above real time the bodies fade out (animal-view.ts: lines and signs show the herds instead) and back in at their places of the real clock.
 import { between } from './between';
+import { inFrame } from './cost';
 import { World, YEAR_MONTHS } from './data';
 import { groundDetail } from './detail';
 import type { AnimalStore } from './animal-store';
@@ -142,7 +143,7 @@ export class WalkSource implements LiveSource, SpriteHost {
     const w = this.world, land = this.landOf();
     if (!w || !land || !this.taken) return null;
     const m = w.meta;
-    const table = this.tables.of(this.taken, Math.round(m.frames[0].year * YEAR_MONTHS), this.nav(land), m.w, m.cell_m, this.ways.version, () => this.slots!, nowS, this.holes, PLAN_MS);
+    const table = inFrame('walk table', () => this.tables.of(this.taken!, Math.round(m.frames[0].year * YEAR_MONTHS), this.nav(land), m.w, m.cell_m, this.ways.version, () => this.slots!, nowS, this.holes, PLAN_MS));
     this.trails.use(table);
     return table;
   }
@@ -262,7 +263,7 @@ export class WalkSource implements LiveSource, SpriteHost {
     this.listWorld(table.table);
     for (const g of groups) g.census.settle(t, between.length() / 1000, !between.running());
     const shown = groups.length > 0 || this.chases.any();
-    if (shown && !this.look.fast) this.chases.consider(table, groups, this.nav(land), t);
+    if (shown && !this.look.fast) inFrame('walk kills', () => this.chases.consider(table, groups, this.nav(land), t));
     this.track(shown ? groups : NO_GROUPS, t);
     const out = this.sight;
     out.herd = v; out.laws = laws; out.meta = m; out.slope = land.slopeRead(land.screen.depth); out.alpha = alpha; out.nowS = t; out.worldS = f.moment.worldS;

@@ -11,6 +11,8 @@ export interface Recording {
 
 /** The flags of the page's own a summary lists one by one, of each reason. */
 const SUMMARY_PER_REASON = 8;
+/** The slow frames a summary lists, and the parts it names of each. */
+const SLOW_FRAMES_NAMED = 8, SLOW_PARTS_NAMED = 6;
 /** What a page's flag in the summary leaves out (its time is said before it; the rest is in log.jsonl). */
 const SUMMARY_LEFT_OUT = ['t', 'k', 'reason', 'view', 'tool', 'layer'];
 
@@ -99,6 +101,15 @@ Kinds:
 - program: a program of the GPU was made (the browser compiles it). how: draw (a draw needed it at once: the
   page waited page_ms) or ahead (made in the background); made_ms: from asked to ready; page_ms: the page's
   thread spent on it (a long one stops the screen).
+- slow-frame: a map frame whose draw (ms), a part of it or a call to the card took 50 ms or more. parts: ms of the
+  page's thread since the last frame, by part, the most first (parts hold parts: map draw ms is the whole plate
+  draw; compose cells/warm/plates/trees; live <layer> and draw <layer>: a live layer's frame and draw
+  (animals, interactions, fire, flood, lines, signs); walk table, walk kills; god; effects, and effect <program> in it;
+  frame ... ms, land ... ms, month ... ms: the page's other timed work, map batch submit ms the send; core brushed, core settled: the
+  core's answers taken, between frames). calls: calls to the card since the last frame (ago_ms before the frame's end):
+  context (map, effects), op (draw, texture, upload, buffer, pass, mipmap, read now, copy out), name (a program's
+  use: program, target, blend; or a texture's label), bytes, first (the context's first draw of that use), ms. Kept:
+  every first draw and new texture, uploads and buffers of 1 MB or more, and any call of 10 ms or more.
 - screen-resumed, sim-resumed: a freeze ended. console-warn: the page's warnings. snapshot: a world kept (late_ms: how long it took to come).
 
 A snapshot in worlds/ opens in the page as index.html?world=<its URL>, at its date, or with
@@ -158,8 +169,19 @@ function summaryOf(r: Recording): string {
   out.push('', 'Loaded and made as the page went:',
     `- the ground's detail: ${of('detail-load').length} loads begun, ${done.length} done, ${of('detail-failed').length} failed${slowLoad ? `; the slowest at ${at(slowLoad)}: ${JSON.stringify(slowLoad)}` : ''}`,
     `- the GPU's programs: ${made.length} made, ${made.filter(e => e.how === 'draw').length} while a draw waited${slowProgram ? `; the most of the page's thread at ${at(slowProgram)}: ${JSON.stringify(slowProgram)}` : ''}`);
-  out.push(...platesLines(ev));
+  out.push(...slowFrameLines(of('slow-frame')), ...platesLines(ev));
   return `${out.join('\n')}\n`;
+}
+
+/** The summary's lines on the slow frames: how many, and the slowest, each with its largest parts and its slowest call. */
+function slowFrameLines(frames: Record<string, unknown>[]): string[] {
+  const out = ['', `Slow frames (${frames.length}):`];
+  for (const f of [...frames].sort((a, b) => (b.ms as number) - (a.ms as number)).slice(0, SLOW_FRAMES_NAMED)) {
+    const parts = Object.entries(f.parts as Record<string, number>).slice(0, SLOW_PARTS_NAMED).map(([k, v]) => `${k} ${v}`).join(', ');
+    const call = (f.calls as { op: string; name: string; ms: number; first?: boolean }[]).reduce<{ op: string; name: string; ms: number; first?: boolean } | null>((m, c) => (m && m.ms >= c.ms ? m : c), null);
+    out.push(`- at ${((f.t as number) / 1000).toFixed(1)} s: ${f.ms} ms (${parts})${call ? `; slowest call: ${call.first ? 'first ' : ''}${call.op} ${call.name}, ${call.ms} ms` : ''}`);
+  }
+  return out;
 }
 
 /** The summary's lines on the map's plates: their pace over the log, and a line a gesture (duration, frames, worst gap,
