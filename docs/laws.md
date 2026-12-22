@@ -368,8 +368,16 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      across broke in flows over 4 to 5 m deep, trees over 0.3 m mostly stood). Plants no taller than `surface_m` bend
      under the flow and stand again. Of each size group, the share of the cell's land where its stems broke dies
      (`Cover::die_by`, `life::BROKEN`) on a new patch on the ground the flows that broke a stem stood over
-     (`Footprint::Flood`, as the drowned in 3); their stems lie felled along the way the flow ran at its strongest (`Patch::snag`,
-     `Patch::lie`), the rest of them is remains.
+     (`Footprint::Flood`, as the drowned in 3). Their soft tissue, their leaves and their stems lie as remains, of the
+     stems the share `edit_stand` whole: the logs.
+     **The logs** (`edit/course/drift.rs`, `edit/logs.rs`). A course makes a log at the foot of the trees it breaks, by
+     the same rule sample by sample, as soon as the flow there first passes their bound: along the way the flow runs, as
+     long as the tree is tall and as thick as its stem, standing for the trees it came from (at most three logs a size
+     group and sample, 4,000 a course and in the world, the oldest first out). It falls for 4 s, then, where the liquid
+     is deeper than it is thick, floats with the current and turns towards it, and stops where the liquid is thinner.
+     The walls of the whole stems of a cell are carried (`World::carry`) to the cells where its logs came to rest, by the
+     walls each took; a log holds no matter (`Aftermath::logs`). It rots as the dead walls standing fall (`snag_life`) and
+     is forgotten when 5 per cent is left.
   3. **It drowns the plants** (`World::drown`), on the flooded samples that are land still once it scoured (4): the
      roots stood under the liquid for the time t₁ the course ran deeper than `edit_drown_m` over them, and then under
      the sheet it left (h deep at its end) while that drains as exp(−t / `edit_sheet_days`), for

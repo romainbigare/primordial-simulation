@@ -8,6 +8,7 @@
 //! month's passes run it down the ways, swelling the channels it runs into (`flow::flood_channels`).
 
 use super::course::{rose_from, Course};
+use super::logs::Felled;
 use crate::cover::Footprint;
 use crate::space::network::NONE;
 use crate::space::samples::Samples;
@@ -38,7 +39,6 @@ pub(super) struct Flooded {
     pub end: f64,
     pub rank: f64,
     pub push: f64,
-    pub lean: [f64; 2],
     pub rush: f64,
 }
 
@@ -62,7 +62,8 @@ impl Flooded {
 /// ran into with what it laid there, m³ (none in a body a surge rose from: what ran back into it is its own liquid); the
 /// bodies its surges rose from; what it did to the takers of each cell it ran over (`World::caught`); whether it was a
 /// surge (`Course::landing`: its surface is the open liquid's level run up the land, not a sheet running down it); and
-/// what its scour laid on each land sample, m (`World::scour_flood`).
+/// what its scour laid on each land sample, m (`World::scour_flood`); and the logs its course made, where they came to
+/// rest (`World::lay_logs`).
 pub(super) struct Left {
     pub liquid: usize,
     pub flooded: Vec<Flooded>,
@@ -74,6 +75,7 @@ pub(super) struct Left {
     pub caught: BTreeMap<usize, super::caught::Ladder>,
     pub surge: bool,
     pub laid: Vec<(usize, f64)>,
+    pub logs: Vec<Felled>,
 }
 
 impl World {
@@ -101,7 +103,6 @@ impl World {
                     end: p.end,
                     rank,
                     push: p.push,
-                    lean: p.lean,
                     rush: p.rush,
                 }
             })
@@ -124,7 +125,8 @@ impl World {
         let ends = c.samples().map(|p| (p.k, p.end)).collect();
         let caught = self.caught(c);
         let (put, bodies) = (c.put.clone(), c.bodies.clone());
-        Some(Left { liquid, flooded, stands, ends, put, offshore, bodies, caught, surge, laid: Vec::new() })
+        let logs = c.logs();
+        Some(Left { liquid, flooded, stands, ends, put, offshore, bodies, caught, surge, laid: Vec::new(), logs })
     }
 
     /// The streams `ended` a course left running as it ended (each a sample and its stream then, m³/s, `Field::through`: its last
@@ -154,7 +156,8 @@ impl World {
     }
 
     /// The one flood path (handover.md 11.3) of the land samples a flood left (`left`), its ground scoured and laid
-    /// (`scour_flood`) and the samples built again over it. It drowns the share `Flooded::drown_share` of the plants of
+    /// (`scour_flood`) and the samples built again over it. It breaks the stems its force passes and lays their logs
+    /// (`break_under`, `lay_logs`), drowns the share `Flooded::drown_share` of the plants of
     /// the land it covers that is land still (`World::drown`; of a cell's land, `contract::land`), the dead trees left
     /// standing, and the takers it caught that could not swim (`World::drown_takers`, by `Left::caught`); the dead that
     /// lie, plants and takers, are carried to its edge (`World::wrack`), and the takers counted with where they came
@@ -181,7 +184,8 @@ impl World {
             mud[i] += (m * s.area(k) / area[i]) as f32;
         }
         drop(s);
-        let mut dead = self.break_under(&standing, liquid, left.surge);
+        let (mut dead, felled) = self.break_under(&standing, liquid, left.surge);
+        dead.extend(self.lay_logs(&felled, &left.logs));
         dead.extend(self.drown_under(&standing, left.surge));
         // (The flood's own number for the draws of its takers: its first sample and the level its surface stands at there.)
         let edit = flooded.first().map_or(0, |f| f.level.to_bits() ^ (f.k as u64).rotate_left(32));

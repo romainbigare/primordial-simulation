@@ -7,6 +7,7 @@
 //! and stand again (`World::break_stems`).
 
 use super::flood::Flooded;
+use crate::cover::Tall;
 use crate::cover::{Parts, WALL};
 use crate::units::CYLINDER_DRAG;
 use crate::{Physics, World};
@@ -21,7 +22,6 @@ pub struct Flow {
     pub area: f64,
     pub place: [f64; 2],
     pub push: f64,
-    pub lean: [f64; 2],
     pub rush: f64,
     pub level: f64,
     pub sheet: bool,
@@ -48,14 +48,17 @@ pub fn bound(ph: &Physics, rupture: f64, rho: f64, width: f64, walls: f64) -> f6
     crate::cover::bears(ph, rupture, width, walls) / (0.25 * rho * CYLINDER_DRAG * width).max(f64::MIN_POSITIVE)
 }
 
+/// What lies dead on each cell's ground: `(cell, mol of each substance)`.
+type Remains = Vec<(usize, Vec<(usize, f64)>)>;
+
 impl World {
     /// The flows `flows` of a liquid of density `rho` kg/m³ over the land of cell `i` break its stems
     /// (`World::break_stems`): a stem of a width, height and walls breaks over the land of the flows that pressed it
     /// harder than it bears (`reach` over its `bound`, its walls' solid breaking at its `rupture`); the patch of
     /// the broken lies on the ground under the level the flows that broke a stem stood to, about their middle, by the
-    /// land of each (`inside::flood_foot`), its felled stems along the way the flows ran at their strongest. Returns
-    /// what lies dead on the cell's ground, mol of each substance (none: nothing broke).
-    pub fn press(&mut self, i: usize, flows: &[Flow], rho: f64) -> Option<Vec<(usize, f64)>> {
+    /// land of each (`inside::flood_foot`). Returns what lies dead on the cell's ground besides the whole stems, mol of
+    /// each substance, and the walls of those, mol (`World::break_stems`; none: nothing broke).
+    pub fn press(&mut self, i: usize, flows: &[Flow], rho: f64) -> Option<(Vec<(usize, f64)>, f64)> {
         let p = Parts::of(&self.chem)?;
         let rupture = self.chem.subs[p.sub[WALL]].rupture;
         let (land, force) = (crate::contract::land(self, i), flows.iter().map(|f| f.area * f.push).sum::<f64>());
@@ -63,23 +66,21 @@ impl World {
             return None;
         }
         let ph = self.cfg.phys;
-        let broke = |f: &Flow, width: f64, height: f64, walls: f64| breaks(f.push, f.rush, height, bound(&ph, rupture, rho, width, walls));
+        let hit = |f: &Flow, t: &Tall| breaks(f.push, f.rush, t.height, bound(&ph, rupture, rho, t.width, t.walls));
         let breaks = |width: f64, height: f64, walls: f64| {
-            (flows.iter().filter(|f| broke(f, width, height, walls)).map(|f| f.area).sum::<f64>() / land).min(1.0)
+            let tree = Tall { width, height, walls, count: 0.0 };
+            (flows.iter().filter(|f| hit(f, &tree)).map(|f| f.area).sum::<f64>() / land).min(1.0)
         };
         let stems = self.life.cover(i).tall_stems(&ph, &p.mm(&self.chem), self.chem.subs[p.sub[WALL]].density[0]);
-        let killed: Vec<_> =
-            flows.iter().filter(|f| stems.iter().any(|&[d, h, m]| broke(f, d, h, m))).map(|f| (f.area, f.place, f.level)).collect();
+        let killed: Vec<_> = flows.iter().filter(|f| stems.iter().any(|t| hit(f, t))).map(|f| (f.area, f.place, f.level)).collect();
         let foot = crate::inside::flood_foot(self, i, &killed, flows.iter().any(|f| f.sheet))?;
-        let sum = |v: &dyn Fn(&Flow) -> f64| flows.iter().map(|f| f.area * f.push * v(f)).sum::<f64>();
-        let way = [sum(&|f| f.lean[0]), sum(&|f| f.lean[1])];
-        let along = way[0].hypot(way[1]);
-        self.break_stems(i, &breaks, foot, if along > 0.0 { way.map(|v| v / along) } else { [0.0; 2] })
+        self.break_stems(i, &breaks, foot)
     }
 
     /// The stems the flood's heads `flooded` of the liquid `liquid` broke, cell by cell (`World::press`). Returns what
-    /// lies dead on each cell's ground, mol of each substance.
-    pub(super) fn break_under(&mut self, flooded: &[&Flooded], liquid: usize, surge: bool) -> Vec<(usize, Vec<(usize, f64)>)> {
+    /// lies dead on each cell's ground besides the whole stems, mol of each substance, and of each cell the walls of
+    /// its whole stems, mol.
+    pub(super) fn break_under(&mut self, flooded: &[&Flooded], liquid: usize, surge: bool) -> (Remains, BTreeMap<usize, f64>) {
         let s = self.terrain_samples();
         let mut cells: BTreeMap<usize, Vec<Flow>> = BTreeMap::new();
         for f in flooded.iter().filter(|f| f.push > 0.0) {
@@ -87,7 +88,6 @@ impl World {
                 area: s.area(f.k),
                 place: f.place,
                 push: f.push,
-                lean: f.lean,
                 rush: f.rush,
                 level: f.level,
                 sheet: !surge,
@@ -95,7 +95,14 @@ impl World {
         }
         drop(s);
         let rho = self.chem.subs[liquid].density[1];
-        cells.into_iter().filter_map(|(i, flows)| self.press(i, &flows, rho).map(|lying| (i, lying))).collect()
+        let (mut dead, mut felled) = (Vec::new(), BTreeMap::new());
+        for (i, flows) in cells {
+            if let Some((lying, walls)) = self.press(i, &flows, rho) {
+                dead.push((i, lying));
+                felled.insert(i, walls);
+            }
+        }
+        (dead, felled)
     }
 }
 

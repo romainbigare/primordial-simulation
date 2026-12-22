@@ -9,14 +9,13 @@ use crate::life::BROKEN;
 use crate::{Physics, World};
 
 /// What a cell's breaking reads and keeps: the physics, the mass a mol of each part, the density of the walls, kg/m³,
-/// the share of the felled stems that lie whole (`Config::edit_stand`), the way they fall, and what died, mol of each
-/// part, with the walls that lie felled.
+/// the share of the broken stems that lie whole (`Config::edit_stand`), what died, mol of each part, and the walls of
+/// the stems that lie whole.
 struct Fall<'a> {
     ph: &'a Physics,
     mm: [f64; NP],
     rho: f64,
     stand: f64,
-    way: [f64; 2],
     dead: [f64; NP],
     felled: f64,
 }
@@ -37,15 +36,32 @@ fn broken(c: &Cover, fall: &Fall, x: usize, breaks: &dyn Fn(f64, f64, f64) -> f6
     })
 }
 
+/// A group of tall plants: the width of one's main stem and its height, m, the walls of one, kg, and how many there
+/// are.
+#[derive(Clone, Copy, Debug)]
+pub struct Tall {
+    pub width: f64,
+    pub height: f64,
+    pub walls: f64,
+    pub count: f64,
+}
+
 impl Cover {
-    /// Of each group of each slot whose plants stand taller than `Physics::surface_m` (those a flow breaks, `broken`),
-    /// the width of their main stem and their height, m, and the walls of one, kg; the walls of density `rho` kg/m³.
-    pub fn tall_stems(&self, ph: &Physics, mm: &[f64; NP], rho: f64) -> Vec<[f64; 3]> {
+    /// Each group of each slot whose plants stand taller than `Physics::surface_m` (those a flow breaks, `broken`), the
+    /// walls of density `rho` kg/m³.
+    pub fn tall_stems(&self, ph: &Physics, mm: &[f64; NP], rho: f64) -> Vec<Tall> {
         let mut out = Vec::new();
         for x in self.held() {
             let s = self.sizes(ph, mm, x);
             out.extend(
-                (0..s.held).map(|g| [s.stem(ph, rho, g), s.height(ph, rho, g), s.mass[g] * s.walls[g]]).filter(|v| v[1] > ph.surface_m),
+                (0..s.held)
+                    .map(|g| Tall {
+                        width: s.stem(ph, rho, g),
+                        height: s.height(ph, rho, g),
+                        walls: s.mass[g] * s.walls[g],
+                        count: s.count[g],
+                    })
+                    .filter(|t| t.height > ph.surface_m),
             );
         }
         out
@@ -54,11 +70,11 @@ impl Cover {
 
 /// The plants of slot `x` of cover `c` whose stems break die (`broken`, `Cover::die_by`): their soft tissue, the fuel
 /// in it by their share of the built cover and the walls of their leaves go to `fall.dead`; of their stems the share
-/// `fall.stand` lies felled on the slot's patch along `fall.way` (`Patch::stand_dead`), the rest goes to `fall.dead`.
+/// `fall.stand` lies whole (`fall.felled`), the rest goes to `fall.dead`.
 fn snap(c: &mut Cover, fall: &mut Fall, x: usize, shares: &[f64; GROUPS]) {
     let (ph, mm, rho) = (fall.ph, fall.mm, fall.rho);
     let (built, soft, leaf_walls) = (c.built(&mm, x), c.mol[x], c.leaf_walls(ph, &mm, x));
-    let ([_, whole], _, tall) = c.die_by(ph, (&mm, rho), x, shares);
+    let ([_, whole], _, _) = c.die_by(ph, (&mm, rho), x, shares);
     if whole[0] + whole[1] <= 0.0 {
         return;
     }
@@ -78,9 +94,6 @@ fn snap(c: &mut Cover, fall: &mut Fall, x: usize, shares: &[f64; GROUPS]) {
     // (No more fall than the walls left hold: where all of them die, the sums above may round past them.)
     let felled = felled.min(c.mol[x][WALL].max(0.0));
     c.mol[x][WALL] -= felled;
-    let mut lying = [0.0; NP];
-    lying[WALL] = felled;
-    c.patches[c.patch[x] as usize].stand_dead(&lying, tall, 0.0, fall.way);
     fall.felled += felled;
 }
 
@@ -92,17 +105,11 @@ impl World {
     /// patch of each patch (`patches::open_event`, as an event's: the patch whole where that is all of it, `hit`; spread
     /// over it under `EVENT_LEAST`), which takes that share of the plants of each of its slots and lies on the ground
     /// `foot` (`Footprint`). On it the plants of each group whose stems broke there die above the
-    /// ground (`snap`): of their stems the share `Config::edit_stand` lies felled along `way` (a unit vector east and
-    /// south, the way the flow ran; `Patch::lie`), as the trees a tsunami broke lie pointing inland or seaward (Tanaka
-    /// and others 2007), the rest breaks up as remains with their soft tissue, booked as the cover's deaths (`DIED`) and
-    /// counted as `BROKEN`. Returns what lies dead on the cell's ground, mol of each substance (none: nothing broke).
-    pub fn break_stems(
-        &mut self,
-        i: usize,
-        breaks: &dyn Fn(f64, f64, f64) -> f64,
-        foot: Footprint,
-        way: [f64; 2],
-    ) -> Option<Vec<(usize, f64)>> {
+    /// ground (`snap`): their stems and soft tissue lie as remains on the cell's ground, booked as the cover's deaths
+    /// (`DIED`) and counted as `BROKEN`, the share `Config::edit_stand` of the stems whole (the logs, `edit::logs`).
+    /// Returns what lies dead on the cell's ground besides those, mol of each substance, and the walls of the whole
+    /// stems, mol of the walls (none: nothing broke).
+    pub fn break_stems(&mut self, i: usize, breaks: &dyn Fn(f64, f64, f64) -> f64, foot: Footprint) -> Option<(Vec<(usize, f64)>, f64)> {
         let p = Parts::of(&self.chem)?;
         let (Footprint::Near(at) | Footprint::Flood { at, .. }) = foot;
         let point = self.sample_in(i, at.map(f64::from)) as u32;
@@ -112,7 +119,6 @@ impl World {
             mm: p.mm(chem),
             rho: chem.subs[p.sub[WALL]].density[0],
             stand: cfg.edit_stand,
-            way,
             dead: [0.0; NP],
             felled: 0.0,
         };
@@ -150,14 +156,18 @@ impl World {
         if joined {
             settle(c, (fall.ph, &mm), cfg.variety);
         }
-        let heat = (chem.heat_cap(&p.sub, &fall.dead) * t).min(c.e);
+        let mut broke = fall.dead;
+        broke[WALL] += fall.felled;
+        let heat = (chem.heat_cap(&p.sub, &broke) * t).min(c.e);
         c.e -= heat;
         let e = p.content(chem);
-        let kg = (0..NP).map(|q| fall.dead[q] * fall.mm[q]).sum::<f64>() + fall.felled * fall.mm[WALL];
-        let dead = fall.dead;
-        self.counts.cover_budget[DIED] -= held(&e, &dead);
+        let (dead, felled) = (fall.dead, fall.felled);
+        let mut all = dead;
+        all[WALL] += felled;
+        let kg = (0..NP).map(|q| all[q] * fall.mm[q]).sum::<f64>();
+        self.counts.cover_budget[DIED] -= held(&e, &all);
         self.counts.cover_lost[BROKEN as usize] += kg;
-        crate::contract::died_at(self, i, (0..NP).map(|q| (p.sub[q], dead[q])), heat);
-        Some((0..NP).map(|q| (p.sub[q], dead[q])).filter(|d| d.1 > 0.0).collect())
+        crate::contract::died_at(self, i, (0..NP).map(|q| (p.sub[q], all[q])), heat);
+        Some(((0..NP).map(|q| (p.sub[q], dead[q])).filter(|d| d.1 > 0.0).collect(), felled))
     }
 }

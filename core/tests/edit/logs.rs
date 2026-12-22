@@ -1,0 +1,56 @@
+//! The logs a flood leaves (handover.md 11.3): trunks its course breaks and floats, labels whose walls are booked in the
+//! cells they rest in.
+
+use crate::support::planted;
+use pcore::edit::{Act, Edit, Source};
+use pcore::World;
+use worldgen::testkit::Books;
+
+/// A surge onto the coast of `w`.
+fn surge(w: &World) -> Edit {
+    let n = w.mesh.cells().n();
+    let coast = (0..n).find(|&i| w.is_land(i) && w.mesh.cells().around(i).1.iter().any(|&m| !w.is_land(m as usize))).expect("a coast");
+    let [x0, y0, x1, y1] = w.map.bounds(coast);
+    let high = w.terrain_samples().h.iter().fold(0.0f64, |a, &h| a.max(h));
+    let act = Act::Surge { radius_m: 0.3 * w.map.side, depth_m: 0.3 * high, source: Source::Open };
+    Edit { place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], act }
+}
+
+/// `w` with the surge's course run in pieces of `piece` s, and laid.
+fn flooded(w: &World, piece: f64) -> World {
+    let mut v = w.clone();
+    let e = surge(&v);
+    let mut c = v.begin_course(&e).expect("a flood");
+    let mut until = piece;
+    while !c.over() {
+        c.advance(&v, until);
+        until += piece;
+    }
+    assert!(v.end_course(c), "the flood was laid");
+    v
+}
+
+#[test]
+fn a_flood_makes_logs_the_same_in_pieces_and_keeps_its_books() {
+    let w = planted();
+    let books = Books::now(&w);
+    let start = std::time::Instant::now();
+    let one = flooded(&w, f64::INFINITY);
+    eprintln!("course and laying {:?}, {} logs", start.elapsed(), one.aftermath.logs.len());
+    assert!(!one.aftermath.logs.is_empty(), "no logs");
+    books.assert_kept(&one, 1e-9);
+    let pieces = flooded(&w, 7.0);
+    assert_eq!(one.aftermath.logs, pieces.aftermath.logs);
+    assert_eq!(crate::support::kept(&one), crate::support::kept(&pieces));
+}
+
+#[test]
+fn a_flood_over_bare_ground_or_low_plants_makes_no_logs() {
+    let mut w = worldgen::testkit::small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    assert!(flooded(&w, f64::INFINITY).aftermath.logs.is_empty(), "logs of no plants");
+    for i in (0..w.mesh.cells().n()).filter(|&i| w.is_land(i)).collect::<Vec<_>>() {
+        worldgen::testkit::cover(&mut w, i, 0.001);
+    }
+    assert!(flooded(&w, f64::INFINITY).aftermath.logs.is_empty(), "logs of low plants");
+}

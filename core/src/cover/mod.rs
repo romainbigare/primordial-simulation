@@ -31,6 +31,7 @@ mod sums;
 mod upkeep;
 
 pub use around::{dimmed, pores, thirst, Around};
+pub use broken::Tall;
 pub use budget::{content, BUDGET, TAKERS};
 pub(crate) use budget::{BURNT, ROUNDED};
 pub(crate) use build::per_input;

@@ -111,7 +111,6 @@ fn flow_over(w: &World, i: usize, (h, u): (f64, f64)) -> pcore::edit::Flow {
         area: pcore::contract::land(w, i),
         place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0],
         push: h * h * u * u,
-        lean: [1.0, 0.0],
         rush: u * u,
         level: top + h,
         sheet: false,
@@ -125,7 +124,7 @@ fn liquid_density(w: &World) -> f64 {
 }
 
 /// A flood's force breaks stems (`World::press`, `cover::bears`): a flow 5 m deep running 5 m/s over a stand of trees
-/// some 8 cm across fells most of them, their trunks lying along the flow, counted as broken (`life::BROKEN`), and the
+/// some 8 cm across fells most of them, their trunks on the ground, counted as broken (`life::BROKEN`), and the
 /// books are kept; a flow 0.5 m deep running 0.5 m/s breaks none.
 #[test]
 fn a_fast_deep_flow_fells_a_tall_stand_and_a_slow_shallow_one_does_not() {
@@ -142,10 +141,7 @@ fn a_fast_deep_flow_fells_a_tall_stand_and_a_slow_shallow_one_does_not() {
     assert!(tall(&w, i).0 < 0.5 * before, "{} of {before} tall plants stand", tall(&w, i).0);
     assert!(w.counts.cover_lost[pcore::life::BROKEN as usize] > 0.0, "none counted as broken");
     let c = w.life.cover(i);
-    assert!(
-        c.patches[..c.patch_count()].iter().any(|p| p.snag.iter().sum::<f64>() > 0.0 && p.lie[0] > 0.5),
-        "no trunks lie east, along the flow"
-    );
+    assert!(c.patches[..c.patch_count()].iter().all(|p| p.snag.iter().sum::<f64>() == 0.0), "a flood stands no dead walls");
 }
 
 /// Thick stems stand where thin ones break (`cover::bears`: a stem's breaking moment goes with its width cubed): of a

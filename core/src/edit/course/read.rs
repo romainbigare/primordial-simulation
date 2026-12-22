@@ -6,6 +6,8 @@
 
 use super::drag::Stems;
 use super::field::{Ground, Spot, AROUND};
+use crate::cover::Tall;
+use crate::edit::force::bound;
 use crate::space::network::NONE;
 use crate::space::samples::Samples;
 use crate::World;
@@ -16,6 +18,24 @@ use std::collections::HashMap;
 pub(super) struct Cache {
     cells: HashMap<usize, Cell>,
     stems: Vec<Stems>,
+    tall: Vec<Trees>,
+}
+
+/// The tall plants of a cell read (`Cover::tall_stems`): the cell, its land, m², each group with what its stem bears
+/// (`force::bound`), m⁴/s², and the least of those (no flow under it breaks any).
+#[derive(Clone, Debug)]
+pub(super) struct Trees {
+    pub cell: usize,
+    pub land: f64,
+    pub tall: Vec<(Tall, f64)>,
+    pub least: f64,
+}
+
+impl Cache {
+    /// The tall plants of the cell whose stems are number `p` (`Spot::stems`).
+    pub(super) fn tall(&self, p: u32) -> &Trees {
+        &self.tall[p as usize]
+    }
 }
 
 /// What a course reads of a cell: the mol a m³ of the liquid its ground holds (none where it holds none), the level of
@@ -53,9 +73,18 @@ impl Reader<'_> {
         let w = self.w;
         let per_m3 = w.liquid_in(i, w.stock(crate::store::Node::ground(i))).map(|l| l.1);
         let sheet = (crate::flow::sheet_m3(w, i) > 0.0).then(|| crate::flow::sheet_levels(w, &[i])[0]).filter(|l| *l != 0.0);
-        let stems = crate::cover::Parts::of(&w.chem)
-            .map_or_else(Vec::new, |p| w.life.cover(i).stems(&w.chem, &w.cfg.phys, &p, crate::contract::land(w, i)));
+        let land = crate::contract::land(w, i);
+        let parts = crate::cover::Parts::of(&w.chem);
+        let stems = parts.as_ref().map_or_else(Vec::new, |p| w.life.cover(i).stems(&w.chem, &w.cfg.phys, p, land));
         self.cache.stems.push(Stems::of(stems));
+        let tall: Vec<(Tall, f64)> = parts.filter(|_| land > 0.0).map_or_else(Vec::new, |p| {
+            let sub = &w.chem.subs[p.sub[crate::cover::WALL]];
+            let rho = w.chem.subs[p.liquid].density[1];
+            let trees = w.life.cover(i).tall_stems(&w.cfg.phys, &p.mm(&w.chem), sub.density[0]);
+            trees.into_iter().map(|t| (t, bound(&w.cfg.phys, sub.rupture, rho, t.width, t.walls))).collect()
+        });
+        let least = tall.iter().map(|t| t.1).fold(f64::INFINITY, f64::min);
+        self.cache.tall.push(Trees { cell: i, land, tall, least });
         let c = Cell { per_m3, sheet, stems: (self.cache.stems.len() - 1) as u32 };
         self.cache.cells.insert(i, c);
         c
