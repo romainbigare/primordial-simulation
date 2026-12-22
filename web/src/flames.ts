@@ -1,4 +1,4 @@
-// The flames and smoke of the fires burning in view (web/shaders/flames.wgsl), a layer of the live layer (live-pass.ts):
+// The flames and smoke of the fires burning in view (web/shaders/flames.wgsl; a burn that is a scar is the ground's: burns.ts), a layer of the live layer (live-pass.ts):
 // drawn over the slow picture at every frame from the page's own clock, so the flames flicker in real time and the front
 // that burns between two frames of the world creeps with the clock's share (`between.now`), never faded between pictures.
 // The trees of the picture hide what stands behind them (lib/trees_read.wgsl). The layer keeps no timer: it moves while a fire
@@ -46,14 +46,12 @@ export class Flames implements LiveLayer {
     this.burning = false;
     // Bake the world frame at its own moment even if this particular view cannot see the plume.
     this.fire.prepare(gpu, f.waiting);
-    const smoke = this.fire.flames;
-    if (!smoke || f.layerView || !this.land) return;
+    if (f.layerView || !this.land) return;
     const view: Box = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
-    if (smoke[2] <= view[0] || smoke[0] >= view[2] || smoke[3] <= view[1] || smoke[1] >= view[3]) return;
     // Match the live view uniform. Keep the full draw at the transition for rounding on the card.
     const near = Math.fround(1 / Math.fround(s * d / map.cellM)) < Math.fround(SMOKE_NEAR_M);
-    const box = near ? this.fire.localFlames(f.moment.share, view) : smoke;
-    if (!box) { spend('fire culled', 1); return; }
+    const box = this.fire.flameBox(f.moment.share, view, !near);
+    if (!box || box[2] <= view[0] || box[0] >= view[2] || box[3] <= view[1] || box[1] >= view[3]) { spend('fire culled', 1); return; }
     this.burning = true;
     const ground = this.land.lawBinds(gpu, this.land.screen, between.ground());
     if (!ground) return;
