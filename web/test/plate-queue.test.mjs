@@ -143,7 +143,7 @@ test('a pinch in never gives up a plate of less rank than the one it draws, and 
   assert.ok(final.filter(w => w.why === 'rank').slice(0, 20).every(w => w.held), 'the plates of least rank are held');
 });
 
-test('ground keeps live needs first and ranks the inputs the pending version shares ahead of its others', () => {
+test('ground keeps the view\'s own tiles first and ranks the inputs the pending version shares ahead of its others', () => {
   const view = P.cellsInView(g, sc, lv.fine).flatMap(at => P.groundUnder(g, at, 0));
   const used = new Set(view.map(key));
   const tiles = [];
@@ -151,13 +151,25 @@ test('ground keeps live needs first and ranks the inputs the pending version sha
     const t = { depth: lv.fine, x, y }; if (!used.has(key(t))) tiles.push(t);
   }
   assert.equal(tiles.length, 3);
-  const plates = [0, 1, 2].map(x => ({ at: { depth: lv.fine, x, y: 0 } }));
+  const plates = P.cellsInView(g, sc, lv.fine + 1).slice(0, 3).map(at => ({ at }));
   const deps = [[tiles[0], tiles[1]], [tiles[1]], [tiles[2]]];
-  const result = P.groundWanted(g, sc, plates, w => deps[plates.indexOf(w)], () => 1, p => p.x === 1);
+  const result = P.groundWanted(g, sc, plates, w => deps[plates.indexOf(w)], () => 1, p => p === plates[1].at);
   const ordered = result.keys.map(key), first = [...new Set(view.map(key))];
   assert.deepEqual(ordered.slice(0, first.length), first);
   assert.ok(ordered.indexOf(key(tiles[1])) < ordered.indexOf(key(tiles[0])));
   assert.ok(ordered.indexOf(key(tiles[1])) < ordered.indexOf(key(tiles[2])));
+});
+
+test('ground is asked for the places the camera sweeps, round them too in a zoom out, and at rest for the view', () => {
+  const near = { at: P.cellsInView(g, sc, lv.fine)[0] }, far = { at: { depth: lv.fine, x: near.at.x + 40, y: near.at.y } };
+  const tiles = [{ depth: 99, x: 0, y: 0 }, { depth: 99, x: 1, y: 0 }];
+  const asked = screen => {
+    const keys = new Set(P.groundWanted(g, screen, [near, far], w => [tiles[w === near ? 0 : 1]]).keys.map(key));
+    return tiles.map(t => keys.has(key(t)));
+  };
+  assert.deepEqual(asked(sc), [true, false], 'at rest');
+  assert.deepEqual(asked({ ...sc, then: screenOf(10, 10, 2 * S).cam }), [true, false], 'in a zoom in');
+  assert.deepEqual(asked({ ...sc, then: screenOf(10, 10, S / 2).cam }), [true, true], 'in a zoom out');
 });
 
 test('worker order finishes a visible plate with one missing tile before starting an equally visible group', () => {
