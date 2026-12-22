@@ -19,7 +19,12 @@ const COLOUR = `vec4f(vec3f(n_reads / ${READ_STEP}.0, n_noise, n_photo) / 255.0,
 const READ = /\btexture(?:Sample\w*|Load)\(/g;
 const LAND_OUT = '  return Out(m.colour, motion_final.a, motion_final.b, m.snow);';
 const PLATE_OUT = '  return vec4f(colour * draw.alpha, draw.alpha);';
-const FLAMES_OUT = '  return vec4f(lit + (1.0 - shine) * smoke_over.rgb, shine + (1.0 - shine) * smoke_over.a) * draw.alpha;';
+/** The last line of each fire program that draws over the screen. */
+const FIRE_OUT = {
+  'fire_ground.wgsl': '  return vec4f(lit + (1.0 - shine) * cover.rgb, shine + (1.0 - shine) * cover.a) * draw.alpha;',
+  'fire_flames.wgsl': '  return vec4f(lit, shine) * draw.alpha;',
+  'soft.wgsl': '@fragment fn fs(v: Varying) -> @location(0) vec4f { return textureSample(soft_tex, soft_sampler, v.uv); }',
+};
 const MARKS_OUT = '  let colour = marks_over(v);';
 const MEMBERS_IN = '@vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> Walking { return member_vs(i, n); }';
 const MEMBERS_FS = '@fragment fn fs(v: Walking) -> @location(0) vec4f {';
@@ -70,7 +75,7 @@ export function costShaders(pass) {
     ed('cover.wgsl', MARKS_OUT, PASSES[pass].marks);
     // The flames and smoke over the map are not counted: they draw nothing over the counts. The animals are counted only by their own
     // build, and draw nothing over the others'.
-    ed('flames.wgsl', FLAMES_OUT, '  return vec4f(0.0);');
+    for (const [file, out] of Object.entries(FIRE_OUT)) ed(file, out, out.startsWith('@fragment') ? '@fragment fn fs(v: Varying) -> @location(0) vec4f { return vec4f(0.0); }' : '  return vec4f(0.0);');
     if (pass === 'members') {
       ed('members.wgsl', MEMBERS_FS, MEMBERS_COUNTED);
       writeFileSync(join(dir, 'members.wgsl'), readFileSync(join(dir, 'members.wgsl'), 'utf8') + MEMBERS_COUNT);

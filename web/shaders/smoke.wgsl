@@ -1,7 +1,7 @@
 // uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl smoke.wgsl
 // The smoke of the fires burning this month, worked out once a world frame (web/src/fire.ts `prepare`): a texel every
 // `1 / SMOKE_PER_SQUARE` of a square, its column and how far it came, packed in four bytes (lib/smoke.wgsl), which
-// flames.wgsl reads between texels. The smoke depends on the place and the wind alone, not on the time or the pixel.
+// fire_smoke.wgsl reads between texels. The smoke depends on the place and the wind alone, not on the time or the pixel.
 
 // Smoke: of the gas a burning square sends to the air, `SMOKE_SHARE` is its particles (biomass burning gives about
 // 10 g of fine particles to 1600 g of carbon dioxide: Andreae and Merlet 2001), sent over the hours its fronts burn,

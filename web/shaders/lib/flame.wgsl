@@ -1,4 +1,4 @@
-// The look of flames, their sparks and their smoke over the live map (flames.wgsl). A fire line is where the burning meets
+// The look of flames, their sparks and their smoke over the live map (fire_flames.wgsl, fire_smoke.wgsl). A fire line is where the burning meets
 // the fuel (`Line`: how far inside the burning a point lies, and the way inward). Flames stand on its feet, a zone
 // of `depth` m behind it, as tongues of fire (Byram 1959: as long as the flame length): each stands on a place of a
 // jittered lattice fixed to the ground, has its own height, width and sway, leans with the wind, rises from its foot in
