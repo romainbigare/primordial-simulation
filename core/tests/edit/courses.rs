@@ -30,7 +30,7 @@ fn held(c: &Course, w: &World, ks: &[usize]) -> f32 {
     ks.iter().filter_map(|&k| of(k)).sum()
 }
 
-/// A crater struck in the path of a running surge, a fire lit and ground raised: the course goes on over the ground as
+/// A crater struck in the path of a running surge, heat laid and ground raised: the course goes on over the ground as
 /// it stands, the crater holds more of its liquid than the same ground without one, and the flood is laid with the
 /// books kept.
 #[test]
