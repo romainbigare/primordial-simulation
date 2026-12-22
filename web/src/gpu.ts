@@ -12,8 +12,6 @@ import { BIND } from './layout';
 export const SLOW_FENCE_MS = 100;
 /** Frames between GPU samples of one kind. */
 const SAMPLE_EVERY = 8;
-/** A different period keeps paired screen and support passes from always competing for one query. */
-const SCREEN_SAMPLE_EVERY = 7;
 
 /** Where WebGL2 finds a binding of a program: a uniform block's binding, or a sampler's texture and sampler bindings
  * (null: the texture is read whole texels at a time, with no sampler). */
@@ -168,14 +166,12 @@ export interface Gpu {
 /** A fence behind all that was sent so far (`Gpu.submit`): `landed` says once the GPU has finished it, as the fences are looked at
  * (`HeldGpu.tick`: once a frame, not by timers); `ms` is the time from its sending to the look that first saw it signalled (to now while open),
  * the one clock of a batch's time; `done` resolves once it has landed. */
-export interface Fence { landed(): boolean; ms(): number; done(): Promise<void>; readonly shared?: boolean }
+export interface Fence { landed(): boolean; ms(): number; done(): Promise<void> }
 
 /** The back end (gpu-webgl2.ts), which also says, for a card that does not finish its frames, the programs it is
  * making ahead (`Warming.pending`) and what card it is. */
 export interface Back extends Gpu {
   resourceStats(): ResourceStats;
-  /** Run synchronous submissions with one flush when the outer batch ends. */
-  batch<T>(f: () => T): T;
   /** Hardware time only. Missing and disjoint queries never count as GPU execution. */
   timer(): { end(): Promise<number | null> } | null;
   lost(): boolean;
@@ -377,7 +373,7 @@ export class HeldGpu implements Gpu {
   /** Sample periodically per kind. The fence remains the only fallback on cards without timer queries. */
   sample<T>(label: string, run: () => T, measured?: (value: T, ms: number) => void): T {
     const count = this.samples.get(label) ?? 0;
-    this.samples.set(label, (count + 1) % (label === 'map screen' ? SCREEN_SAMPLE_EVERY : SAMPLE_EVERY));
+    this.samples.set(label, (count + 1) % SAMPLE_EVERY);
     const timer = count === 0 ? this.back.timer() : null;
     if (!timer) return run();
     let value: T | undefined;
@@ -393,8 +389,6 @@ export class HeldGpu implements Gpu {
   }
   read(t: Target): Promise<Uint8Array> { return this.back.read(this.inner(t)!); }
   readNow(t: Target): Uint8Array { return this.back.readNow(this.inner(t)!); }
-  /** Run synchronous submissions with one flush when the outer batch ends. */
-  batch<T>(f: () => T): T { return this.back.batch(f); }
   /** The programs being made (`Warming.pending`), as text. */
   making(): string { return this.back.making(); }
   /** The card's name, as the browser gives it. */

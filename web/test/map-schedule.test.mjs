@@ -8,7 +8,7 @@ function fixture(coastMode = 'baseline', wet = false) {
   let peak = 0, lost = false, months = 0, uploads = 0, polls = 0, layers = 0, cells = 0;
   const samples = [];
   const gpu = {
-    batch: run => run(), sample: (_label, run) => run(), tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
+    sample: (_label, run) => run(), tick() { polls++; }, begin() {}, lost: () => lost, behind: () => queue.filter(j => !j.done).length,
     submit() {
       const job = { commands: commands.splice(0), done: false };
       queue.push(job);

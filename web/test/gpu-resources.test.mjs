@@ -38,7 +38,7 @@ test('backend accounts for targets, cached framebuffers, readbacks and physical 
   };
   const back = Object.assign(Object.create(WebGl2.prototype), {
     gl, resources: new ResourceTracker(), formats: { rgba8unorm: [1, 2, 3] }, framebuffers: new Map(),
-    fences: [], timings: [], lossGeneration: 0, batchDepth: 0, batchFence: null, watch() {},
+    fences: [], timings: [], lossGeneration: 0, watch() {},
   });
   const tex = back.texture('warm', 4, 2, 'rgba8unorm', 1, 1, true);
   back.framebuffer([{ t: tex, layer: 0 }]);
@@ -80,7 +80,7 @@ test('queries and uniform buffers follow completion, reallocation and context lo
   const back = Object.assign(Object.create(WebGl2.prototype), {
     gl, resources: new ResourceTracker(), buffers: [], fences: [], timings: [], lossGeneration: 0,
     programs: { slot: () => 0, count: 0, making: false }, timerExt: { TIME_ELAPSED_EXT: 5, GPU_DISJOINT_EXT: 6 },
-    timing: false, batchFence: null, watch() {},
+    timing: false, watch() {},
   });
   back.uniform(1, new ArrayBuffer(64)); back.uniform(1, new ArrayBuffer(16));
   const timer = back.timer(); const result = timer.end();

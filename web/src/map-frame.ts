@@ -103,13 +103,13 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
   const seasonChanged = st.season.update(st.land, st.layer, st.versions.current?.cover ?? null);
   if (versions.fading() || seasonChanged) st.dirty = true;
   if (st.sent) return;
-  if (gpu.batch(() => submitFrame(st, gpu, g, sc, now))) {
+  if (submitFrame(st, gpu, g, sc, now)) {
     st.beat.submitted(st.sent!.fence);
     cameraSubmitted();
   }
 }
 
-/** Make the batch of the frame of `now`: the work that waits, then the screen where one is due, and one fence behind it. Whether a picture of the map was submitted; report input delivery only after the frame's commands have flushed. */
+/** Make the batch of the frame of `now`: the work that waits, then the screen where one is due, and one fence behind it. Whether a picture of the map was submitted; report input delivery only once the frame's commands have flushed. */
 function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: number): boolean {
   const { versions } = st, began = performance.now(), speed = pace(st);
   const last = st.submittedView, { ox, oy, s } = st.cam;
