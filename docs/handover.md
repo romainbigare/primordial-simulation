@@ -566,7 +566,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    - **The card says how many plate pixels** (`room`). A batch that is seen landed in time and was at least half full lets
      the room grow; a late one shrinks it. In time is one display frame while the camera moves fast and two at rest, by the
      camera's speed (`CameraMotion.pace`, the same reading as the look ahead): at rest nothing moves, and a wait of two
-     frames for a much sharper picture is right. The room starts at one plate, is never under half a plate and at most eight.
+     frames for a much sharper picture is right. The room starts at one plate, is never under one plate and at most eight.
      A plate is its marks' cells decided first (each counts the pixels it draws), then its rows. A late batch whose time the
      page's thread mostly took says nothing of the card. The ratio of the landed batches' time to their plate pixels is the
      one reading of how long a screenful takes (`screenMs`: the catch-up, the order of source windows, the gauges).

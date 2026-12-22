@@ -5,20 +5,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { playAll, table, nameOf } from './plate-gesture.mjs';
 
-/** The cards: ms a batch whatever it holds, ms a megapixel of plates, ms of the screen beside them; and the maps' sizes. `PLAIN`:
+/** The cards: ms a batch whatever it holds, ms a megapixel of plates, ms of the screen beside them; and the maps' sizes. First the
  * cards whose whole cost is their pixels, 0.03, 0.05, 0.15 and 0.4 megapixels a frame (a slow phone close in, a phone, a fast
- * phone). `HEAVY`: cards with a fixed cost beside the screen's, two of them past a frame together. */
-const PLAIN = [555, 333, 111, 42].map(perMp => ({ fixed: 0, perMp, screen: 0 }));
-const HEAVY = [{ fixed: 2, perMp: 100, screen: 10 }, { fixed: 15, perMp: 30, screen: 10 }, { fixed: 7, perMp: 10, screen: 10 }];
+ * phone); then cards with a fixed cost beside the screen's, two of them past a frame together. */
+const CARDS = [...[555, 333, 111, 42].map(perMp => ({ fixed: 0, perMp, screen: 0 })),
+  { fixed: 2, perMp: 100, screen: 10 }, { fixed: 15, perMp: 30, screen: 10 }, { fixed: 7, perMp: 10, screen: 10 }];
 const SIZES = [32, 128];
 /** The most ms a megapixel at which the view must be sharp soon after rest (a phone's). */
 const PHONE_PER_MP = 111;
-/** The seconds after rest by which a heavy card shows at most one level soft. */
-const HEAVY_SETTLE_S = 0.75;
-/** The frames of a gesture that may show the root alone: those after a lost context. A heavy card's batch takes a frame more. */
+/** The frames of a gesture that may show the root alone: those after a lost context. */
 const VEIL_MOST = 3;
 
-const results = playAll(SIZES, [...PLAIN, ...HEAVY]);
+const results = playAll(SIZES, CARDS);
 console.log(table(results));
 
 test('every frame of every gesture is covered, of one version, and names only slots that hold their plate', () => {
@@ -26,19 +24,15 @@ test('every frame of every gesture is covered, of one version, and names only sl
 });
 
 test('the root alone is shown for a few frames only: at the start and after a lost context', () => {
-  for (const r of results.filter(x => x.card.perMp <= 333)) assert.ok(r.veil <= VEIL_MOST + (HEAVY.includes(r.card) ? 1 : 0), `${r.name} (${r.size}, ${nameOf(r.card)}): ${r.veil} frames`);
+  for (const r of results.filter(x => x.card.perMp <= 333)) assert.ok(r.veil <= VEIL_MOST, `${r.name} (${r.size}, ${nameOf(r.card)}): ${r.veil} frames`);
 });
 
 test('at most one level is soft within half a second of rest, on a phone and faster cards', () => {
-  for (const r of results.filter(x => PLAIN.includes(x.card) && x.card.perMp <= PHONE_PER_MP)) assert.ok(r.over2Late < 1e-6, `${r.name} (${r.size}, ${nameOf(r.card)}): ${r.over2Late}`);
+  for (const r of results.filter(x => x.card.perMp <= PHONE_PER_MP)) assert.ok(r.over2Late < 1e-6, `${r.name} (${r.size}, ${nameOf(r.card)}): ${r.over2Late}`);
 });
 
 test('the view is sharp again right after a gesture, on a phone and faster cards', () => {
-  for (const r of results.filter(x => PLAIN.includes(x.card) && x.card.perMp <= PHONE_PER_MP)) assert.ok(r.settleS <= 0.5, `${r.name} (${r.size}, ${nameOf(r.card)}): ${r.settleS} s`);
-});
-
-test('a card that lands every batch late while the view moves grows again at rest: at most one level is soft soon after', () => {
-  for (const r of results.filter(x => HEAVY.includes(x.card))) assert.ok(r.settleS <= HEAVY_SETTLE_S, `${r.name} (${r.size}, ${nameOf(r.card)}): ${r.settleS} s`);
+  for (const r of results.filter(x => x.card.perMp <= PHONE_PER_MP)) assert.ok(r.settleS <= 0.5, `${r.name} (${r.size}, ${nameOf(r.card)}): ${r.settleS} s`);
 });
 
 test('a season shows by one fade that goes on while the view moves, and the screen reads one version at every frame (every source of the version shown, and of the pending one in a fade)', () => {

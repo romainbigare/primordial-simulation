@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { P } from './plate-kit.mjs';
 
-const F = 1000 / 60, PLATE = P.PLATE_SIDE ** 2, LEAST = PLATE / 2, MOST = 8 * PLATE;
+const F = 1000 / 60, PLATE = P.PLATE_SIDE ** 2, MOST = 8 * PLATE;
 /** A card that takes `fixed` ms a batch and `perMp` ms a megapixel, looked at once a frame: `n` batches, each as full as the room, sent at `pace`. The room after each, and whether each was late. */
 function play(b, { fixed, perMp }, pace, n = 80) {
   const rooms = [], lates = [];
@@ -23,15 +23,18 @@ test('a batch may land in one frame while the view moves fast and in two at rest
   assert.equal(b.landingMs(0.5), (b.landingMs(0) + b.landingMs(1)) / 2);
 });
 
-test('the room starts at one plate, grows for a batch half full in time, shrinks for a late one', () => {
+test('the room starts at one plate, grows for a batch half full in time, shrinks for a late one and never under a plate', () => {
   const b = new P.JobBudget();
   assert.equal(b.room, PLATE);
   assert.equal(b.landed(PLATE, F, b.landingMs(1), 1), false);
   assert.equal(b.room, PLATE * 1.25);
   b.landed(b.room / 4, F, b.landingMs(1), 1);
   assert.equal(b.room, PLATE * 1.25, 'a batch under half full says nothing of a larger one');
+  b.landed(b.room, F, b.landingMs(1), 1);
   assert.equal(b.landed(b.room, 2 * F, b.landingMs(1), 1), true);
-  assert.equal(b.room, PLATE * 1.25 * 0.7);
+  assert.equal(b.room, PLATE * 1.25 * 1.25 * 0.7);
+  b.landed(b.room, 2 * F, b.landingMs(1), 1);
+  assert.equal(b.room, PLATE);
 });
 
 test('a batch with no plates, and a late one the page\'s thread took most of, leave the room and the rate alone', () => {
@@ -50,23 +53,24 @@ test('a card whose cost is all fixed, 26 ms whatever the size, grows to the most
   assert.equal(b.room, MOST);
 });
 
-test('a card too slow for the view in motion keeps half a plate, and grows again at rest', () => {
+test('a card too slow for the view in motion keeps one plate, and grows again at rest', () => {
   const b = new P.JobBudget();
-  play(b, { fixed: 26, perMp: 0 }, 1);
-  assert.equal(b.room, LEAST);
+  const moving = play(b, { fixed: 26, perMp: 0 }, 1);
+  assert.equal(b.room, PLATE);
+  assert.ok(moving.lates.every(Boolean), 'late, and still a plate a batch');
   const { rooms } = play(b, { fixed: 26, perMp: 0 }, 0);
-  assert.equal(rooms.findIndex(r => r === MOST), 12, '13 batches from the least to the most');
+  assert.equal(rooms.findIndex(r => r === MOST), 9, '10 batches from one plate to the most');
 });
 
-test('a steady card settles where batches land in the time allowed: the room stays within a step either side', () => {
-  // 12 ms a batch and 100 ms a megapixel: in one frame 46 667 px, in two 213 333.
-  for (const [pace, most] of [[1, (F - 12) / 1e-4], [0, (2 * F - 12) / 1e-4]]) {
-    const b = new P.JobBudget(), { rooms, lates } = play(b, { fixed: 12, perMp: 100 }, pace, 200);
-    const tail = rooms.slice(40), late = lates.slice(40).filter(Boolean).length / tail.length;
-    assert.ok(Math.min(...tail) >= 0.7 * most, `pace ${pace}: ${Math.min(...tail)}`);
-    assert.ok(Math.max(...tail) <= 1.25 * most, `pace ${pace}: ${Math.max(...tail)}`);
-    assert.ok(late <= 0.4, `pace ${pace}: ${late} late`);
-  }
+test('a steady card settles where batches land in the time allowed: the room stays within a step either side, or at one plate', () => {
+  // 12 ms a batch and 100 ms a megapixel: in one frame 46 667 px, under a plate; in two 213 333.
+  const moving = play(new P.JobBudget(), { fixed: 12, perMp: 100 }, 1, 200);
+  assert.ok(moving.rooms.every(r => r === PLATE), 'a plate at least, though it lands late');
+  const b = new P.JobBudget(), most = (2 * F - 12) / 1e-4, { rooms, lates } = play(b, { fixed: 12, perMp: 100 }, 0, 200);
+  const tail = rooms.slice(40), late = lates.slice(40).filter(Boolean).length / tail.length;
+  assert.ok(Math.min(...tail) >= 0.7 * most, `${Math.min(...tail)}`);
+  assert.ok(Math.max(...tail) <= 1.25 * most, `${Math.max(...tail)}`);
+  assert.ok(late <= 0.4, `${late} late`);
 });
 
 test('the rate of a screenful is the measured one: the landed batches\' time over their pixels', () => {
