@@ -11,7 +11,8 @@
 //! wherever its line bends, about as much as the spline drew about the sample's centre. Each is a function of the place
 //! alone, the same in every tile.
 
-use super::channels::{to_segment, Window};
+use super::bends::ease;
+use super::channels::{each_block, to_segment, Piece, Window};
 use pcore::space::network::NONE;
 use pcore::space::samples::Samples;
 use pcore::space::terrain::SAMPLE_DEPTH;
@@ -62,27 +63,51 @@ pub(super) fn hill(s: &Samples, strips: &[bool]) -> Vec<f64> {
 /// at a head over the share 3t² - 2t³ of the way t its nearest point lies along the line's first `HEAD`), and its
 /// sample (`NONE` for none).
 pub(super) fn bank_lines<'a>(win: &Window, lines: impl Iterator<Item = (usize, bool, Vec<[f64; 2]>)> + 'a) -> Vec<(f64, u32)> {
-    let mut out = vec![(1.0, NONE); win.wide * win.high];
+    // Every piece of every line, in order, as one set: a texel takes the first of the least of them all, so a block
+    // keeps only those that can be that. Of each, its line's sample, whether its head narrows it, and how far along the
+    // line it starts and how long it is, samples.
+    let (mut pieces, mut of) = (Vec::new(), Vec::new());
     for (q, head, pts) in lines {
         let mut from = 0.0;
         for w in pts.windows(2) {
             let (a, b) = (w[0], w[1]);
             let long = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
-            for y in win.texels(a[1].min(b[1]) - BANK, a[1].max(b[1]) + BANK, 1) {
-                for x in win.texels(a[0].min(b[0]) - BANK, a[0].max(b[0]) + BANK, 0) {
-                    let (at, i) = win.texel(x, y);
-                    let (_, d2, t) = to_segment(at, a, b);
-                    let along = ((from + t * long) / HEAD).min(1.0);
-                    let wide = if head { BANK * along * along * (3.0 - 2.0 * along) } else { BANK };
-                    let across = d2.sqrt() / wide.max(1e-9);
-                    if across < out[i].0 {
-                        out[i] = (across, q as u32);
-                    }
-                }
-            }
+            // (A head's bank is at its narrowest at the piece's start.)
+            let narrow = if head { ease(0.0, 1.0, from / HEAD) } else { 1.0 };
+            pieces.push(Piece { a, b, narrow });
+            of.push((q as u32, head, from, long));
             from += long;
         }
     }
+    let mut out = vec![(1.0, NONE); win.wide * win.high];
+    each_block(win, &pieces, BANK, &mut |block| {
+        for &n in block.pieces {
+            let (piece, (q, head, from, long)) = (pieces[n as usize], of[n as usize]);
+            let [across_of, down] = block.in_reach(win, &piece, BANK);
+            for y in down {
+                for x in across_of.clone() {
+                    let (at, i) = win.texel(x, y);
+                    let (_, d2, t) = to_segment(at, piece.a, piece.b);
+                    // (No bank is wider than `BANK`: a texel whose nearest so far is nearer than this piece could be
+                    // at that width keeps it, without the root.)
+                    let least = out[i].0 * BANK;
+                    if d2 >= least * least {
+                        continue;
+                    }
+                    let wide = if head {
+                        let along = ((from + t * long) / HEAD).min(1.0);
+                        BANK * along * along * (3.0 - 2.0 * along)
+                    } else {
+                        BANK
+                    };
+                    let across = d2.sqrt() / wide.max(1e-9);
+                    if across < out[i].0 {
+                        out[i] = (across, q);
+                    }
+                }
+            }
+        }
+    });
     out
 }
 
@@ -124,8 +149,9 @@ pub(super) fn field(s: &Samples, hill: &[f64], depth: u8, [x0, y0]: [i64; 2], [w
                 held[slot] = row;
             }
         }
-        for x in 0..wide {
-            let slope: f64 = (0..4).map(|j| wv[j] * horizontal[(r + j as i64 - 1).rem_euclid(4) as usize][x]).sum();
+        let about: [&Vec<f64>; 4] = std::array::from_fn(|j| &horizontal[(r + j as i64 - 1).rem_euclid(4) as usize]);
+        for (x, _) in cols.iter().enumerate() {
+            let slope: f64 = (0..4).map(|j| wv[j] * about[j][x]).sum();
             let (t, q) = banks[out.len()];
             let line = if q == NONE {
                 f64::NEG_INFINITY

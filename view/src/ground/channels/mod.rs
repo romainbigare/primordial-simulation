@@ -13,6 +13,7 @@
 //! `WET_TIMES`) reaches as far as the widest line the shell draws it as on these texels too (`line_reach`). Each
 //! number is a function of the seed, the map and the place alone.
 
+mod blocks;
 mod code;
 mod field;
 mod geometry;
@@ -21,6 +22,7 @@ mod near;
 #[cfg(test)]
 mod tests;
 
+pub(in crate::ground) use blocks::{each_block, Piece};
 pub(in crate::ground) use code::code;
 pub(in crate::ground) use field::{Channels, Field, Near, Window};
 use geometry::banks_read;
