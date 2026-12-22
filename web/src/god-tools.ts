@@ -146,7 +146,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
     return row;
   };
   const plant: GodTool = {
-    icon: 'plant', label: 'Plants', pic: 'plants', ink: '#7ed957', code: BRUSH.plant, row: plantRow, run: { kind: 'drag' }, trails: true,
+    icon: 'plant', label: 'Plants', pic: 'plants', ink: '#7ed957', code: BRUSH.plant, row: plantRow, touch: 'sight', run: { kind: 'drag' }, trails: true,
     about: 'Grows the kind you pick',
     hint: 'Drag on the map where to plant. When you let go, the old plants there are cleared and the kind you pick grows. Right-drag moves the map.', verb: 'Hold to plant',
     why: (p: Probe | null) => (!kinds().length ? 'This world has no plants to plant.' : p && p.land <= 0 ? OPEN_WATER : ''),
@@ -161,7 +161,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   };
   const burn: GodTool = {
     icon: 'fire', label: 'Fire', pic: 'fire', ink: '#ff8a3d', code: BRUSH.burn, row: () => -1,
-    run: { kind: 'held', rate: () => HEAT_J_M2_S, doubling: HEAT_DOUBLING_S, doublings: HEAT_DOUBLINGS, settlesLit: true },
+    touch: 'sight', run: { kind: 'held', rate: () => HEAT_J_M2_S, doubling: HEAT_DOUBLING_S, doublings: HEAT_DOUBLINGS, settlesLit: true },
     about: 'Lights dry plants',
     hint: 'Hold on the map. The ring fills, then the ground lights.', verb: 'Hold to burn',
     why: (p: Probe | null) => (!p || p.fire === 'yes' ? '' : (UNLIT[p.fire] ?? p.fire)),
@@ -171,7 +171,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   const shape = (sign: number): GodTool => ({
     icon: sign > 0 ? 'raise' : 'lower', label: sign > 0 ? 'Raise land' : 'Lower land', pic: sign > 0 ? 'raise' : 'lower',
     ink: sign > 0 ? '#e8c46a' : '#6ab4e8', code: BRUSH.shape, row: () => -1,
-    run: { kind: 'held', rate: radius => sign * SHAPE_SPEED_PER_M * radius, strokeMost: radius => SHAPE_STROKE_MOST_PER_M * radius, tapS: SHAPE_TAP_S, mostS: SHAPE_PAINT_MOST_S, follows: true },
+    touch: 'sight', run: { kind: 'held', rate: radius => sign * SHAPE_SPEED_PER_M * radius, strokeMost: radius => SHAPE_STROKE_MOST_PER_M * radius, tapS: SHAPE_TAP_S, mostS: SHAPE_PAINT_MOST_S, follows: true },
     rests: true,
     about: sign > 0 ? 'Pushes the land up' : 'Presses the land down',
     hint: `Hold on the map to ${sign > 0 ? 'raise' : 'lower'} the land. Right-drag moves the map.`, verb: `Hold to ${sign > 0 ? 'raise' : 'lower'}`,
@@ -180,7 +180,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   });
   let deep = 1;
   const lake: GodTool = {
-    icon: 'lake', label: 'Lake', pic: 'lake-brush', ink: '#4aa3e8', code: BRUSH.lake, row: () => -1, run: { kind: 'once', amount: () => LAKE_DEPTHS[deep][1] }, least: LAKE_LEAST_M,
+    icon: 'lake', label: 'Lake', pic: 'lake-brush', ink: '#4aa3e8', code: BRUSH.lake, row: () => -1, touch: 'sight', run: { kind: 'once', amount: () => LAKE_DEPTHS[deep][1] }, least: LAKE_LEAST_M,
     about: 'Digs a lake and fills it',
     hint: 'Click the map to dig a lake. It fills with water at once.', verb: 'Tap to dig',
     why: (p: Probe | null) => (p && p.land <= 0 ? 'This is open water already.' : ''),
@@ -192,7 +192,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   };
   let high = 1;
   const tsunami: GodTool = {
-    icon: 'wave', label: 'Tsunami', pic: 'tsunami', ink: '#5ec8f0', code: BRUSH.surge, row: () => -1, run: { kind: 'waves', amount: () => WAVE_HEIGHTS[high][1], every: WAVE_MS }, least: WAVE_LEAST_M,
+    icon: 'wave', label: 'Tsunami', pic: 'tsunami', ink: '#5ec8f0', code: BRUSH.surge, row: () => -1, touch: 'sight', run: { kind: 'waves', amount: () => WAVE_HEIGHTS[high][1], every: WAVE_MS }, least: WAVE_LEAST_M,
     about: 'Giant waves flood the land',
     hint: 'Hold on the map. Waves roll in from the sea nearest to where you hold, break on its coast, and run inland as far as their height and the land let them. Right-drag moves the map.', verb: 'Hold for waves',
     why: () => '',
@@ -203,7 +203,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
     }),
   };
   const meteor: GodTool = {
-    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH.impact, row: () => -1, run: { kind: 'shower', surge: BRUSH.ring_surge }, least: METEOR_LEAST_M,
+    icon: 'meteor', label: 'Meteor shower', pic: 'meteor', ink: '#ff6a2b', code: BRUSH.impact, row: () => -1, touch: 'sight', run: { kind: 'shower', surge: BRUSH.ring_surge }, least: METEOR_LEAST_M,
     about: 'Rocks fall from the sky',
     hint: 'Hold on the map. Meteors fall while you hold. On land each digs a huge crater and sets the land on fire. In the sea or a lake it raises giant waves that flood the shore. Right-drag moves the map.', verb: 'Hold for meteors',
     why: () => '',
@@ -211,7 +211,7 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   };
   let rain = 1;
   const flood: GodTool = {
-    icon: 'flood', label: 'Flood', pic: 'flood', ink: '#6f8fb8', code: BRUSH.rain, row: () => -1, run: { kind: 'held', rate: () => RAIN_RATES[rain][1], tapS: RAIN_TAP_S, storm: true }, least: RAIN_LEAST_M,
+    icon: 'flood', label: 'Flood', pic: 'flood', ink: '#6f8fb8', code: BRUSH.rain, row: () => -1, touch: 'sight', run: { kind: 'held', rate: () => RAIN_RATES[rain][1], tapS: RAIN_TAP_S, storm: true }, least: RAIN_LEAST_M,
     about: 'A storm that drowns the land',
     hint: 'Hold on the map. A storm builds over it, and rain pours down while you hold. Lakes and rivers spill over and the low land floods. It does not need the sea. Right-drag moves the map.', verb: 'Hold for a storm',
     why: (p: Probe | null) => (p && p.land <= 0 ? 'This is open water already.' : ''),
@@ -223,9 +223,10 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
   };
   let sole = 1;
   const stomp: GodTool = {
-    icon: 'stomp', label: 'Stomp', pic: 'stomp', ink: '#c98a4b', code: -1, row: () => -1, run: { kind: 'blow', gesture: 'tap', sizeM: () => SOLE_LENGTHS[sole][1] },
+    icon: 'stomp', label: 'Stomp', pic: 'stomp', ink: '#c98a4b', code: -1, row: () => -1, touch: 'finger', run: { kind: 'blow', gesture: 'tap', sizeM: () => SOLE_LENGTHS[sole][1] },
     about: 'A giant boot stamps down',
     hint: 'Tap the map. A giant boot comes down where its shadow lies. What stands under it is crushed, and its print stays in the ground for some months. Right-drag moves the map.', verb: 'Tap to stomp',
+    touchHint: 'Tap the map to stomp: the boot comes down when you lift your finger. Two fingers move the map.',
     why: () => '',
     reason: why => why,
     setting: () => ({
@@ -234,9 +235,10 @@ function godTools(kinds: () => StartKind[]): GodTool[] {
     }),
   };
   const flick: GodTool = {
-    icon: 'flick', label: 'Flick', pic: 'flick', ink: '#d8b24a', code: -1, row: () => -1, run: { kind: 'blow', gesture: 'swipe', sizeM: () => FINGER_M },
+    icon: 'flick', label: 'Flick', pic: 'flick', ink: '#d8b24a', code: -1, row: () => -1, touch: 'finger', run: { kind: 'blow', gesture: 'swipe', sizeM: () => FINGER_M },
     about: 'A giant finger flicks things away',
     hint: 'Swipe the map: press, drag fast and let go. A giant finger sweeps the way you swipe and throws the animals and trees on its way, farther the faster you swipe. The ground is scraped. Right-drag moves the map.', verb: 'Drag to flick',
+    touchHint: 'Swipe the map to flick: drag fast and lift your finger. Two fingers move the map.',
     why: () => '',
     reason: why => (why === NO_SWIPE ? 'Swipe faster. Press, drag fast and let go: the finger flicks the way you swipe.' : why),
   };

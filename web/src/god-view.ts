@@ -2,7 +2,7 @@
 // where its tool cannot act, and the fire of the heat the brush holds (which the GPU draws, brush-fire.ts: here its place
 // and progress are found).
 import type { BrushFireSpec } from './brush-fire';
-import { drawBrush, drawReason, drawSight, drawSizeTag, drawWide } from './god-draw';
+import { drawBrush, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
 import { radiusText } from './god-controls';
 import { blowOf, rimOnly, type GodPage, type GodTool } from './god-types';
 import type { Stroke } from './god-paint';
@@ -15,6 +15,8 @@ const NO_INK = 'rgba(196,76,60,.95)';
 const FIRE_LINGERS_MS = 1500;
 /** The brush's radii, m (its sizes), the one it starts at, and how long its size shows on the map after one is picked, ms. */
 export const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2, SIZE_SHOWN_MS = 1500;
+/** The ring about an aiming finger is this far across, css px. */
+const FINGER_RING_PX = 56;
 /** The radii a tool that takes no brush smaller than `least` m may have. */
 export const radiiFor = (least = 0): number[] => RADII_M.filter(m => m >= least);
 
@@ -33,6 +35,10 @@ export class GodView {
   sizeShownTill = 0;
   /** The fire of the last burn, drawn where it struck (squares) till the map's own has begun (`till`, ms). */
   private lingers: { at: [number, number]; progress: number; till: number; lit: number } = { at: [0, 0], progress: 0, till: 0, lit: 0 };
+
+  /** A ring about a finger that aims tool `tool` at `at` (squares), so the aim shows round the finger: never less than
+   * `FINGER_RING_PX` across. */
+  ring(ctx: CanvasRenderingContext2D, at: [number, number], tool: GodTool, ox: number, oy: number, s: number): void { drawRing(ctx, ox + at[0] * s, oy + at[1] * s, FINGER_RING_PX / 2, tool.ink); }
 
   /** A burn that settled: its fire stays in the brush till the map's own has begun. */
   lingered(st: Stroke): void { this.lingers = { at: st.now, progress: st.progress, till: performance.now() + FIRE_LINGERS_MS, lit: st.lit }; }

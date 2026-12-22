@@ -69,6 +69,9 @@ export class Blow {
   /** Whether a boot, a fingertip or a body is in the air. */
   inAir(): boolean { return this.air.inAir(); }
 
+  /** How many boots have yet to meet the ground. */
+  falling(): number { return this.air.count(m => m.is === 'press'); }
+
   /** Nothing of the blow stays (a new world, an undo): its events are cleared by their owner. */
   clear(): void { this.air.clear(); }
 

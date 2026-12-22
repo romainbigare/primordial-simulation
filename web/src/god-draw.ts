@@ -10,7 +10,6 @@ const FILL_MS = 450, FILL_ALPHA = 0.55, RIPPLE_MS = 1100;
 const LABEL_PX = 220, LABEL_GAP_PX = 10;
 /** How strong a planting's trail is drawn (`drawTrail`). */
 const TRAIL_ALPHA = 0.35;
-/** The sight's arms reach this far from its centre, from this gap, css px. */
 const SIGHT_PX = 11, SIGHT_GAP_PX = 4;
 
 /** The brush at (cx, cy), `r` css px: a disc of `ink` (`held`: while a stroke is under way, stronger; `rim`: none,
@@ -69,6 +68,17 @@ export function drawTrail(ctx: CanvasRenderingContext2D, at: [number, number][],
 }
 
 /** The sight at (cx, cy): a small white cross with a dark edge, where the brush acts on a phone. */
+/** A ring of radius `r` css px at (cx, cy) in `ink`, edged dark. */
+export function drawRing(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, ink: string): void {
+  ctx.save();
+  for (const [width, colour] of [[5, 'rgba(0,0,0,.45)'], [2.5, ink]] as const) {
+    ctx.lineWidth = width; ctx.strokeStyle = colour;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The sight's arms reach this far from its centre, from this gap, css px. */
 export function drawSight(ctx: CanvasRenderingContext2D, cx: number, cy: number): void {
   ctx.save();
   ctx.lineCap = 'round';

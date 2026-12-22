@@ -58,6 +58,13 @@ export class Gesture {
     this.begin();
   }
 
+  /** Every pointer is let go: what still lies on the map moves it no more. */
+  clear(): void {
+    this.apply();
+    this.ptrs.clear();
+    this.begin();
+  }
+
   /** Set the camera from where the pointers are now against where the gesture began: scaled by how far they spread
    * about their middle, about their middle then, and moved as their middle moved; nothing where none moved since. */
   apply(): void {

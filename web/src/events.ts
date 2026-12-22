@@ -17,6 +17,7 @@ import type { Shower } from './meteor';
 import type { Storm } from './storm';
 import type { BrushSpecs } from './brush-overlay';
 import type { BlowAim } from './tool-specs';
+import type { Beat } from './swipe';
 import { follow, handBeat, type Stroke } from './god-paint';
 import { phaseOf, strokeBusy, strokeForget, strokeStart, strokeStep, type Point, type StrokeEvent, type StrokePhase, type StrokeState, type StrokeTodo } from './stroke';
 import { undoBook } from './undo-book';
@@ -52,8 +53,8 @@ export class WorldEvents implements RunHost {
   private sentBy: number[] = [];
   /** What waits for the event to be over (`whenSettled`). */
   private quiet: (() => void)[] = [];
-  /** The tool of the stroke beginning. */
-  private taking: GodTool | null = null;
+  /** The tool and the hand's points of the stroke beginning. */
+  private taking: { tool: GodTool; beats: Beat[] } | null = null;
   private work: Brushwork;
   private fx: Effects;
   private marks = new EventMarks();
@@ -124,11 +125,12 @@ export class WorldEvents implements RunHost {
     this.marks.draw(ctx, ox, oy, s, now, this.page);
   }
 
-  /** The brush of tool `t` comes down at `at` (squares) at `ms`: a stroke of the event that goes on, or of a new one. */
-  down(t: GodTool, at: Point, ms: number): void {
+  /** The brush of tool `t` comes down at `at` (squares) at `ms`, its hand having moved through `beats` (a finger that aimed
+   * before it acted): a stroke of the event that goes on, or of a new one. */
+  down(t: GodTool, at: Point, ms: number, beats: Beat[] = []): void {
     // (The world holds from here, before the stroke's first message: the player paints on the world they see.)
     this.page.held(true);
-    this.taking = t;
+    this.taking = { tool: t, beats };
     this.input({ kind: 'down', at, ms });
   }
 
@@ -145,7 +147,7 @@ export class WorldEvents implements RunHost {
   }
 
   /** The hand of stroke `st` is at (`x`, `y`) css px now, at the scale the map is drawn at. */
-  private beat(st: Stroke, x: number, y: number): void { handBeat(st, x, y, this.page.squareM() / this.scale); }
+  private beat(st: Stroke, x: number, y: number): void { handBeat(st.beats, x, y, this.page.squareM() / this.scale); }
 
   /** Undo the last event: one that goes on is cut short, then taken back once the core settled it. */
   undo(): void { this.input({ kind: 'undo' }); }
@@ -229,8 +231,8 @@ export class WorldEvents implements RunHost {
 
   /** Stroke `id` of event `event` began at `at` (squares) at `ms`. */
   private began(id: number, event: number, at: Point, ms: number): void {
-    const t = this.taking!, first = !this.ofEvent(event).length;
-    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: 0, letGo: 0, waiting: false, covered: 0, added: 0, progress: -1, lit: 0, id, event, stirred: false, from: [at[0], at[1]], beats: [] };
+    const { tool: t, beats } = this.taking!, first = !this.ofEvent(event).length;
+    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: 0, letGo: 0, waiting: false, covered: 0, added: 0, progress: -1, lit: 0, id, event, stirred: false, from: [at[0], at[1]], beats };
     this.strokes.set(id, st);
     // (Taken back last first: the effects, the bodies, the flood's last frame, the world's edit.)
     if (first) {
