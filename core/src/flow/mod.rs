@@ -35,7 +35,7 @@ pub use inside::{land_shares, levels, lowest, means, sheet_depths, sheet_levels,
 pub(crate) use level::level_of;
 pub use potential::total as potential;
 pub use shore::{shore, Feet, Shore};
-pub use swell::{flood_channels, flood_runs, flood_waters, streams_now, swollen, FloodWater, FLOOD_LEAST_M3S, SHEET_LOAD_G};
+pub use swell::{flood_channels, flood_flows, flood_runs, streams_now, swollen, FloodFlow, FLOOD_LEAST_M3S, SHEET_LOAD_G};
 
 pub(crate) use potential::air_head;
 pub(crate) use scratch::FlowView;

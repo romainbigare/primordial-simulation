@@ -219,12 +219,12 @@ impl Table {
 
     /// What the liquid running through each of the terrain's samples carries, g/m³, row by row: of a sample that carries
     /// liquid (`q`, its discharge, `discharge`), what the main channel of its cell carried in the last month
-    /// (`Counters::load_month`), mixed by flow with the water a flood drains into it (`flow::flood_waters`: of a sample
+    /// (`Counters::load_month`), mixed by flow with the water a flood drains into it (`flow::flood_flows`: of a sample
     /// with none of its own, the flood's load where it adds `FLOOD_LEAST_M3S`); none where it carries none, or before the
     /// first month, and none under a body's liquid (`under_liquid`: a channel's load settles where it meets a body, which
     /// a shell draws as its plume, `Counters::plumes`). A label a shell colours a channel's water by: it moves no matter.
     pub fn load(&self, w: &World, q: &[f32]) -> Vec<f32> {
-        let (month, under, flood) = (&w.counts.load_month, self.under_liquid(w), pcore::flow::flood_waters(w));
+        let (month, under, flood) = (&w.counts.load_month, self.under_liquid(w), pcore::flow::flood_flows(w));
         q.iter()
             .zip(&self.cell)
             .enumerate()

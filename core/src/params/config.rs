@@ -65,7 +65,7 @@ pub struct Config {
     pub edit_sheet_days: f64,
     /// Days in which the share 1 − 1/e of a flood's mud on the land and silt in the open liquid fades (`flow::runoff`)
     pub edit_silt_days: f64,
-    /// Length along a channel over which the mud of a flood's water falls to 1/e, m (`flow::flood_runs`; drawing only)
+    /// Length along a channel over which the mud of a flood's liquid falls to 1/e, m (`flow::flood_runs`; drawing only)
     pub edit_settle_m: f64,
     /// Bed roughness of the bare ground a flood runs over, Manning's n, s/m^(1/3) (`edit::course`)
     pub edit_roughness: f64,

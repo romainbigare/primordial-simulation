@@ -428,7 +428,7 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      flood's mud (`flow::flood_runs`, a label that moves no matter): the sheet still standing drains at its volume over
      `edit_sheet_days`, thick with mud (`SHEET_LOAD_G`), which settles out along the channel as exp(−x / `edit_settle_m`);
      a channel's load is the mean by flow of its own water's (`Counters::load_month`) and the flood's
-     (`FloodWater::mixed`), so it is never above the sheet's and fades as the sheet drains.
+     (`FloodFlow::mixed`), so it is never above the sheet's and fades as the sheet drains.
      For the page each channel swells (`flow::swollen`: `Physics::channel` of the year's discharge and the flood's
      flow) by one rule while the course runs and once it is laid: the larger of the stream through the sample
      (`Field::through`: overland flow gathers into a sample's low line only while it runs thin, so where the liquid over

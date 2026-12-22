@@ -1,7 +1,7 @@
 //! A frame of a course for a shell to draw (`Course::frame`), and what the liquid it would leave drains (`drains`).
 
 use super::Course;
-use crate::flow::{flood_runs, FloodWater};
+use crate::flow::{flood_runs, FloodFlow};
 use crate::World;
 
 /// A frame of a course for a shell to draw (`Course::frame`): the box of samples the course spans (its first column
@@ -27,7 +27,7 @@ pub struct Frame {
     pub lean: Vec<[f32; 2]>,
     pub rush: Vec<f32>,
     pub channel: Vec<f32>,
-    /// The load of the water the channel gains, g/m³ (`FloodWater::load`)
+    /// The load of the liquid the channel gains, g/m³ (`FloodFlow::load`)
     pub load: Vec<f32>,
     pub marked: Vec<u32>,
     pub offshore: Vec<(usize, f64)>,
@@ -75,7 +75,7 @@ impl Course {
     /// What the liquid the course would leave standing on the land now drains through each terrain sample
     /// (`flow::flood_runs`): of each sample the laying keeps (`keeps`), its depth over its area. Once laid, that depth is
     /// the one `Aftermath::flood` keeps, and `flow::flood_channels` drains it by the same rule.
-    fn drains(&self, w: &World) -> Vec<FloodWater> {
+    fn drains(&self, w: &World) -> Vec<FloodFlow> {
         let f = &self.field;
         let standing = (0..f.len())
             .filter(|&c| !f.open[c] && self.keeps(f.k[c] as usize, f.peak[c] as f64))

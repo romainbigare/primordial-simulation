@@ -239,7 +239,7 @@ fn frame_bytes(w: &pcore::World, sent: &[[f32; 2]], f: &Frame, over: bool) -> Ve
             let k = (f.first[1] + at / f.across) * across + f.first[0] + at % f.across;
             let [base, own] = sent.get(k).copied().unwrap_or_default();
             let (m3s, load) = (f64::from(f.channel[at]), f64::from(f.load[at]));
-            let load = pcore::flow::FloodWater { m3s, mud: m3s * load }.mixed(f64::from(own), f64::from(base));
+            let load = pcore::flow::FloodFlow { m3s, mud: m3s * load }.mixed(f64::from(own), f64::from(base));
             (k as u32, pcore::flow::swollen(w, k, m3s), load as f32)
         })
         .collect();
