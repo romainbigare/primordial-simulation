@@ -204,10 +204,11 @@ export class Burns {
   /** The boxes of squares [x0, y0, x1, y1] of the burns that burn at `now` (scene ms) in the world's month `month`, on a
    * map `w` squares across of `cellM` m: the squares each lies on and its hot ground (`add`'s `hot`). A burn has two
    * lives, and this is the one place that says which: burning, while its front plays or what it left still glows (`heat`);
-   * then a scar, which is the ground's alone (the plates draw it), no work of the live layer's. */
-  burning(now: number, month: number, w: number, cellM: number): Squares[] {
-    return this.list.filter(b => !b.over || this.heat(b, now, month) > 0).flatMap(b => {
-      const own = squaresBox([...b.squares.keys()], w), hot = b.hot > 0 ? b.seeds : [];
+   * then a scar, which is the ground's alone (the plates draw it), no work of the live layer's. With `fronts`, only the
+   * squares of those whose front plays: flames and smoke stand there. */
+  burning(now: number, month: number, w: number, cellM: number, fronts: boolean): Squares[] {
+    return this.list.filter(b => !b.over || (!fronts && this.heat(b, now, month) > 0)).flatMap(b => {
+      const own = squaresBox([...b.squares.keys()], w), hot = !fronts && b.hot > 0 ? b.seeds : [];
       return [...(own ? [own] : []), ...hot.map(([x, y]): Squares => [Math.floor((x - b.hot) / cellM), Math.floor((y - b.hot) / cellM), Math.ceil((x + b.hot) / cellM), Math.ceil((y + b.hot) / cellM)])];
     });
   }

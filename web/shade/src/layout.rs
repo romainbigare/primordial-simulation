@@ -49,7 +49,7 @@ const PAGE_NUMBERS: [(&str, &str, Number); 87] = [
         Number::Whole(256),
     ),
     ("SHADOW_REACH", "The most a body's shadow reaches from its foot, in body lengths (lib/herd_marks.wgsl).", Number::Real(2.4)),
-    ("SMOKE_NEAR_M", "Metres per display pixel below which overhead smoke is invisible (flames.wgsl).", Number::Real(0.3)),
+    ("SMOKE_NEAR_M", "Metres per display pixel below which overhead smoke is invisible (fire_smoke.wgsl, flames.ts).", Number::Real(0.3)),
     ("BURN_RAGGED", "A burn of god mode's edge is ragged by this share of how far it reached (lib/fire_burn.wgsl, burns.ts `Burns.swept`).", Number::Real(0.45)),
     ("TRAIL_SEGS", "The most segments of the trails the ground reads at once (lib/trail.wgsl).", Number::Whole(64)),
     ("BLOW_SEGS", "The most marks of the small god tools the ground reads at once (lib/blows.wgsl).", Number::Whole(16)),

@@ -1,13 +1,17 @@
-// The flames and smoke of the fires burning in view (web/shaders/flames.wgsl; a burn that is a scar is the ground's: burns.ts), a layer of the live layer (live-pass.ts):
-// drawn over the slow picture at every frame from the page's own clock, so the flames flicker in real time and the front
-// that burns between two frames of the world creeps with the clock's share (`between.now`), never faded between pictures.
-// The trees of the picture hide what stands behind them (lib/trees_read.wgsl). The layer keeps no timer: it moves while a fire
-// burns in view, and the live pass composes the map at its pace.
+// The fires burning in view over the live map (a burn that is a scar is the ground's: burns.ts), a layer of the live layer
+// (live-pass.ts): drawn over the slow picture at every frame from the page's own clock, so the flames flicker in real time
+// and the front that burns between two frames of the world creeps with the clock's share (`between.now`), never faded
+// between pictures. Three programs, each drawn only where its thing is: the burning and hot ground (fire_ground.wgsl),
+// the smoke, drawn soft (fire_smoke.wgsl, soft-target.ts) and laid over it, and the flames over the smoke
+// (fire_flames.wgsl). The trees of the picture hide the ground's fire and the flames that stand behind them
+// (lib/trees_read.wgsl). The layer keeps no timer: it moves while a fire burns in view, and the live pass composes the
+// map at its pace.
 import { between } from './between';
 import { Draw, Pass, Texture, notMade } from './gpu';
 import { BIND, SMOKE_NEAR_M } from './layout';
 import { spend } from './cost';
-import type { Box, Fire } from './fire';
+import { SoftTarget } from './soft-target';
+import type { Box, Fire, FireBoxes } from './fire';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 
@@ -20,13 +24,23 @@ function boxRect(b: Box, left: number, top: number, side: number): Rect {
   return [Math.floor(left + b[0] * side), Math.floor(top + b[1] * side), Math.ceil(left + b[2] * side), Math.ceil(top + b[3] * side)];
 }
 
+/** The part of the target (x, y, w, h px) the box `b` of squares covers within the map's part of it (null: none). */
+function partOf(b: Box | null, f: LiveFrame): number[] | null {
+  if (!b) return null;
+  const { ox, oy, s, d, w: W, h: H, map } = f, left = Math.round(ox * d), top = oy * d, side = s * d;
+  const r = boxRect(b, left, top, side);
+  const x0 = Math.max(r[0], left, 0), y0 = Math.max(r[1], top, 0), x1 = Math.min(r[2], left + map.w * side, W * d), y1 = Math.min(r[3], top + map.h * side, H * d);
+  return x1 <= x0 || y1 <= y0 ? null : [x0, y0, x1 - x0, y1 - y0];
+}
+
 export class Flames implements LiveLayer {
   readonly depthSource = 'fire';
   /** The live map, whose ground the flames stand on (none: no flames drawn). */
   land: Land | null = null;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
-  /** The draw `frame` decided: the rectangle of the target and the bindings (none: nothing is drawn). */
-  private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
+  /** The draws `frame` decided over the screen: their rectangles of the target, and the bindings (null: nothing). */
+  private drawn: { ground: number[] | null; flames: number[] | null; binds: Draw['binds'] } | null = null;
+  private readonly smoke = new SoftTarget();
   /** Whether a fire burns in the view (also while its program is not made yet). */
   private burning = false;
 
@@ -34,47 +48,60 @@ export class Flames implements LiveLayer {
 
   frame(f: LiveFrame): LiveNeed {
     this.drawn = null;
+    this.smoke.clear();
     this.prepare(f);
     this.need.moves = this.burning;
     this.need.trees = this.drawn !== null;
     return this.need;
   }
 
-  /** Decide the draw of the frame: the part of the target the fires reach, with the ground's, the fire's and the shared bindings. */
+  /** Decide the draws of the frame and draw its smoke: the parts of the target the fires reach, with the ground's, the
+   * fire's and the shared bindings. */
   private prepare(f: LiveFrame): void {
-    const { gpu, ox, oy, s, d, w: W, h: H, map } = f;
+    const { gpu, s, d, map } = f;
     this.burning = false;
     // Bake the world frame at its own moment even if this particular view cannot see the plume.
     this.fire.prepare(gpu, f.waiting);
     if (f.layerView || !this.land) return;
-    const view: Box = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
-    // Match the live view uniform. Keep the full draw at the transition for rounding on the card.
-    const near = Math.fround(1 / Math.fround(s * d / map.cellM)) < Math.fround(SMOKE_NEAR_M);
-    const box = this.fire.flameBox(f.moment.share, view, !near);
-    if (!box || box[2] <= view[0] || box[0] >= view[2] || box[3] <= view[1] || box[1] >= view[3]) { spend('fire culled', 1); return; }
+    const parts = this.parts(f, Math.fround(1 / Math.fround(s * d / map.cellM)) < Math.fround(SMOKE_NEAR_M));
+    if (!parts) { spend('fire culled', 1); return; }
     this.burning = true;
     const ground = this.land.lawBinds(gpu, this.land.screen, between.ground());
-    if (!ground) return;
+    const binds = ground && this.fire.binds(gpu, f.moment, this.fire.grounded ?? f.moment.fireMs);
+    if (!binds) return;
+    const all = { ...ground, ...binds, ...f.binds };
     // (The target is the screen: a pixel of it is the screen's.)
-    const missing = notMade(gpu, ['flames']);
+    if (parts.smoke && this.smoke.draw(gpu, 'fire_smoke', f.w * d, f.h * d, parts.smoke, all, f.waiting)) spend('fire pixels', parts.smoke[2] * parts.smoke[3] / 16);
+    const missing = notMade(gpu, [...(parts.ground ? ['fire_ground'] : []), ...(parts.flames ? ['fire_flames'] : [])]);
     f.waiting.push(...missing);
-    if (missing.length) return;
-    const moment = f.moment;
-    const left = Math.round(ox * d), top = oy * d, side = s * d;
-    // The map's part of the target, and of it the part the fires reach.
-    const [x0, y0] = [Math.max(left, 0), Math.max(top, 0)], [x1, y1] = [Math.min(left + map.w * side, W * d), Math.min(top + map.h * side, H * d)];
-    const r = boxRect(box, left, top, side), rect = [Math.max(r[0], x0), Math.max(r[1], y0), Math.min(r[2], x1), Math.min(r[3], y1)];
-    const binds = this.fire.binds(gpu, moment, this.fire.grounded ?? moment.fireMs);
-    if (rect[2] <= rect[0] || rect[3] <= rect[1] || !binds) return;
-    this.drawn = { rect: [rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]], binds: { ...ground, ...binds, ...f.binds } };
+    if (!missing.length) this.drawn = { ground: parts.ground, flames: parts.flames, binds: all };
   }
 
-  /** Draw the flames in `p`, as `frame` decided. */
-  draw(p: Pass, _f: LiveFrame, trees: Texture): void {
-    if (!this.drawn) return;
-    this.drawn.binds[BIND.treesTex] = trees;
-    spend('fire draws', 1);
-    spend('fire pixels', this.drawn.rect[2] * this.drawn.rect[3]);
-    p.draw('flames', this.drawn, true);
+  /** The parts of the target each program draws over (null: none reaches the view); `near`, smoke far off is unseen. */
+  private parts(f: LiveFrame, near: boolean): { [k in keyof FireBoxes]: number[] | null } | null {
+    const { ox, oy, s, w: W, h: H } = f;
+    const view: Box = [-ox / s, -oy / s, (W - ox) / s, (H - oy) / s];
+    const boxes = this.fire.boxes(f.moment.share, view, !near);
+    const parts = { ground: partOf(boxes.ground, f), flames: partOf(boxes.flames, f), smoke: partOf(boxes.smoke, f) };
+    return parts.ground || parts.flames || parts.smoke ? parts : null;
   }
+
+  /** Draw the fire in `p`, as `frame` decided: the ground, the smoke over it, the flames over the smoke. */
+  draw(p: Pass, _f: LiveFrame, trees: Texture): void {
+    const drawn = this.drawn;
+    if (!drawn) return;
+    drawn.binds[BIND.treesTex] = trees;
+    this.part(p, 'fire_ground', drawn.ground, drawn.binds);
+    this.smoke.over(p);
+    this.part(p, 'fire_flames', drawn.flames, drawn.binds);
+  }
+
+  private part(p: Pass, name: string, rect: number[] | null, binds: Draw['binds']): void {
+    if (!rect) return;
+    spend('fire draws', 1);
+    spend('fire pixels', rect[2] * rect[3]);
+    p.draw(name, { rect, binds }, true);
+  }
+
+  lost(): void { this.smoke.lost(); }
 }
