@@ -10,7 +10,7 @@ import { layerLabel } from './inspect';
 import { between } from './between';
 import { seasonOf, worldSeconds } from './world-view';
 import { $, pageState as page } from './page-state';
-import { animalView, animalsPanel, blowBook, boot, charts, debug, fire, gear, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
+import { animalView, animalsPanel, blowBook, boot, charts, debug, fire, front, gear, herdSet, holds, inspector, layerTiles, map, numbers, panels, treks, vegetation, walkSource } from './page-parts';
 import { readMarks } from './blow-book';
 import { SlotTable, readTakers } from './herds';
 import { GEARS, GEAR_FAST } from './gear-law';
@@ -91,6 +91,7 @@ function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16A
     else treks.clear();
   });
   fire.set(land && live ? w : null);
+  if (land && live) front.shown(w);
   map.setLook(look);
   inspector.painted();
   inspect();

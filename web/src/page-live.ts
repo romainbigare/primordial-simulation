@@ -129,7 +129,6 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         if (changed) setFrame(0);
         if (changed && page.growing) growFrame(w);
         if (edited) course.shown();
-        front.frame(w);
         groundBusy();
         showStats(stats);
       };
@@ -137,7 +136,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     },
     brushed: r => { if (page.live === l) events.brushed(r); },
     settled: r => { if (page.live === l) events.settled(r); },
-    undone: () => { if (page.live === l) { fire.undone(); trailBook.clearHistory(); } },
+    undone: () => { if (page.live === l) { front.undone(); trailBook.clearHistory(); } },
     preview: p => { if (page.live === l && page.land && page.world) {
       const [x, y, width, height] = p.window, m = page.world.meta, samples = page.land.samples;
       if (width && height) {
