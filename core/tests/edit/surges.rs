@@ -114,6 +114,7 @@ fn flow_over(w: &World, i: usize, (h, u): (f64, f64)) -> pcore::edit::Flow {
         rush: u * u,
         level: top + h,
         sheet: false,
+        dug: 0.0,
     }
 }
 
@@ -304,4 +305,34 @@ fn a_surge_leaves_the_surface_temperatures_within_those_it_found() {
     w.settle();
     let after = range(&w);
     assert!(after[0] > before[0] - 1.0 && after[1] < before[1] + 1.0, "the surfaces span {after:?} K after the surge, {before:?} K before");
+}
+
+/// A flood that digs under a tree's roots fells it, however slow its flow (`World::press`, `Flow::dug`): the roots of a
+/// stand reach `root_per_height` of its height, so a shallower cut leaves it standing and a deeper one takes it.
+#[test]
+fn a_flood_that_digs_under_the_roots_fells_a_tree_and_a_shallow_cut_does_not() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 10.0);
+    let (rho, before) = (liquid_density(&w), tall(&w, i).0);
+    let p = pcore::cover::Parts::of(&w.chem).expect("a cover");
+    let (mm, walls) = (p.mm(&w.chem), w.chem.subs[p.sub[pcore::cover::WALL]].density[0]);
+    let stems = w.life.cover(i).tall_stems(&w.cfg.phys, &mm, walls);
+    let tallest = stems.iter().map(|t| t.height).fold(0.0, f64::max);
+    let shortest = stems.iter().map(|t| t.height).fold(f64::INFINITY, f64::min);
+    let reach = |h: f64| (w.cfg.phys.root_per_height * h).max(w.cfg.phys.root_least);
+    let (above, below) = (0.5 * reach(shortest), 2.0 * reach(tallest));
+    let cut = |w: &World, m: f64| {
+        let mut flow = flow_over(w, i, (0.5, 0.5));
+        flow.dug = m;
+        flow
+    };
+    let books = Books::now(&w);
+    let shallow = cut(&w, above);
+    assert!(w.press(i, &[shallow], rho).is_none(), "a cut above the roots fells a tree");
+    let deep = cut(&w, below);
+    assert!(w.press(i, &[deep], rho).is_some(), "a cut under the roots fells none");
+    books.assert_kept(&w, 1e-9);
+    assert!(tall(&w, i).0 < 0.5 * before, "{} of {before} tall plants stand", tall(&w, i).0);
 }

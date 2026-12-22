@@ -51,6 +51,7 @@ pub use patches::{Footprint, Patch, EVENT_LEAST, PATCHES};
 pub use seed::{founding_density, land, lodge, place, place_grown, place_mixed, set_plants, sown, Landed, Seed};
 pub(crate) use show::lose;
 pub use soak::{aired, breath, fill_now, footing, gains, moist, soak, soak_bare, strips_moved, strips_share, working, Footing, Soak};
+pub(crate) use stand::need as root_depth;
 pub use stand::{bears, height, loose_bins, plant_ground, stem, BINS};
 pub use sums::{ground, lying, per_m2, slots, sums, totals, Sum};
 

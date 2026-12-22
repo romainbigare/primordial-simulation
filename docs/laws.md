@@ -366,7 +366,11 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      that is solid times π D³ / 32 (Gardiner, Peltola and Kellomäki 2000), and the moment its roots hold, `uproot` times
      its stem's walls. So a thin tree breaks where a thick one stands (Tanaka and others 2007: trees under about 0.1 m
      across broke in flows over 4 to 5 m deep, trees over 0.3 m mostly stood). Plants no taller than `surface_m` bend
-     under the flow and stand again. Of each size group, the share of the cell's land where its stems broke dies
+     under the flow and stand again. **A tree also falls where the flood digs deeper than its roots reach:** where the
+     scour (4) cuts the ground of a sample by more than the loose ground a tree of that height roots in,
+     `root_per_height` of its height and at least `root_least` (the root depth of `cover`), it falls however slow the
+     flow, by the same path (`edit::force`, `falls`). The cut is at most `edit_scour` × the head, so a tree h m tall
+     falls so only under a head over `root_per_height` h / `edit_scour` (1.7 h). Of each size group, the share of the cell's land where its stems broke dies
      (`Cover::die_by`, `life::BROKEN`) on a new patch on the ground the flows that broke a stem stood over
      (`Footprint::Flood`, as the drowned in 3). Their soft tissue, their leaves and their stems lie as remains, of the
      stems the share `edit_stand` whole: the logs.

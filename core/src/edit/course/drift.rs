@@ -1,13 +1,15 @@
-//! The trunks a course breaks and floats (handover.md 11.3). A stem breaks on a sample as soon as the flow there has
-//! pressed it harder than it bears (`force::breaks` of its `force::bound`, the rule the laying reads again), and the broken trees make logs at
+//! The trunks a course breaks and floats (handover.md 11.3). A tree falls on a sample as soon as the flow there has
+//! pressed it harder than it bears, or once the flood has dug out its roots (`force::falls`, the rule the laying reads
+//! again), and the fallen trees make logs at
 //! their feet, lying the way the flow runs. A log deeper in liquid than its trunk is thick floats with the current and
 //! turns towards it; it stops where the liquid is thinner than that. Every draw is keyed by the world's seed, its time,
-//! the sample and the group, never by the pieces the course is run in.
+//! the sample and the group, never by the pieces the course is run in. It runs on one task and reads only the course and
+//! what the course read of the world, so threads take no part.
 
 use super::field::Field;
 use super::read::Cache;
 use super::WET_LEAST_M;
-use crate::edit::force::breaks;
+use crate::edit::force::falls;
 use crate::edit::logs::{Felled, Log, LOGS_MOST};
 use crate::rng::{Purpose, Rng};
 use crate::space::samples::Samples;
@@ -59,31 +61,48 @@ impl Drift {
         self.bound();
     }
 
+    /// The logs of the trees the flood dug out, `dug` m deep on the sample `k`, at the time `t`, s.
+    pub(super) fn dig(&mut self, a: &After, dug: impl Iterator<Item = (usize, f64)>, t: f64) {
+        for (k, m) in dug.filter(|d| d.1 > 0.0) {
+            if let Some(&c) = a.field.index.get(&(k as u32)) {
+                self.fell(a, c as usize, m, t);
+            }
+        }
+        self.bound();
+    }
+
     /// The groups of trees the flow of each sample has newly broken make their logs.
     fn break_trees(&mut self, a: &After, t: f64) {
         let f = a.field;
-        self.broke.resize(f.len(), 0);
         for c in 0..f.len() {
             if f.open[c] || f.peak[c] as f64 <= crate::edit::flood::FLOODED_LEAST_M {
                 continue;
             }
-            let cell = a.cache.tall(f.stems[c]);
-            let (push, rush) = (f.push[c] as f64, f.rush[c] as f64);
-            if push <= cell.least {
+            if f.push[c] as f64 <= a.cache.tall(f.stems[c]).least || !crate::flow::dry_at(a.s, a.levels, f.k[c] as usize) {
                 continue;
             }
-            let k = f.k[c] as usize;
-            for (g, &(tree, bound)) in cell.tall.iter().enumerate().take(u64::BITS as usize) {
-                if self.broke[c] & (1 << g) != 0 || !breaks(push, rush, tree.height, bound) {
-                    continue;
-                }
-                if !crate::flow::dry_at(a.s, a.levels, k) {
-                    break;
-                }
-                self.broke[c] |= 1 << g;
-                let stems = tree.count * f.area(c) / cell.land * a.w.cfg.edit_stand;
-                self.make(a, (c, g), (stems, t));
+            self.fell(a, c, 0.0, t);
+        }
+    }
+
+    /// The groups of trees on sample `c` of the set that newly fall, its flow as it ran and its ground dug `dug` m,
+    /// make their logs at the time `t`, s.
+    fn fell(&mut self, a: &After, c: usize, dug: f64, t: f64) {
+        let f = a.field;
+        if f.open[c] {
+            return;
+        }
+        let cell = a.cache.tall(f.stems[c]);
+        let ph = &a.w.cfg.phys;
+        self.broke.resize(f.len(), 0);
+        for (g, &(tree, bound)) in cell.tall.iter().enumerate().take(u64::BITS as usize) {
+            let flow = (f.push[c] as f64, f.rush[c] as f64, dug);
+            if self.broke[c] & (1 << g) != 0 || !falls(ph, flow, tree.height, bound) {
+                continue;
             }
+            self.broke[c] |= 1 << g;
+            let stems = tree.count * f.area(c) / cell.land * a.w.cfg.edit_stand;
+            self.make(a, (c, g), (stems, t));
         }
     }
 

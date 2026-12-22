@@ -255,6 +255,13 @@ impl Course {
         }
     }
 
+    /// The logs of the trees whose roots the laying's scour dug out, `dug` m deep on the sample `k` (`drift`), on the
+    /// world `w` the course began on.
+    pub(super) fn dig(&mut self, w: &World, dug: impl Iterator<Item = (usize, f64)>) {
+        let a = After { w, s: &self.samples, levels: &self.levels, field: &self.field, cache: &self.cache };
+        self.drift.dig(&a, dug, self.t);
+    }
+
     /// The logs its trees made, where they lie now (`drift`).
     pub(super) fn logs(&self) -> Vec<Felled> {
         self.drift.felled()

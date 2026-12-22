@@ -32,8 +32,8 @@ impl World {
     /// lay at most about 2 `edit_deposit_m` on one sample. The rest goes out with the backwash, laid on the floor of
     /// the open liquid it reached `offshore` (samples under the planet's level) by its depth there, the deep floor
     /// taking the most; where it reached none (a deluge reaches none), all is laid on the land.
-    /// Returns what was laid on each land sample, m.
-    pub(super) fn scour(&mut self, flooded: &[&Flooded], offshore: &[usize]) -> Vec<(usize, f64)> {
+    /// Returns what was laid on each land sample, m, and how deep each it scoured was dug, m.
+    pub(super) fn scour(&mut self, flooded: &[&Flooded], offshore: &[usize]) -> (Vec<(usize, f64)>, BTreeMap<usize, f64>) {
         let s = self.terrain_samples();
         let across = s.across;
         let rank = |f: &&Flooded| f.rank;
@@ -56,8 +56,9 @@ impl World {
         let floor: Vec<(usize, f64)> = offshore.iter().map(|&k| (k, -s.h[k])).filter(|p| p.1 > 0.0).collect();
         let deep: f64 = floor.iter().map(|&(k, d)| d * s.area(k)).sum();
         drop(s);
-        let mut laid = Vec::new();
+        let (mut laid, mut dug_m) = (Vec::new(), BTreeMap::new());
         if let Some((mix, dug)) = self.take_ground(&self.cells_of(&cut, across)).filter(|_| whole > 0.0 || deep > 0.0) {
+            dug_m = cut.iter().map(|&(k, m)| (k, -m)).collect();
             // (The land takes up to `edit_deposit_m` at the deposit's peak, all where no floor of the open liquid was reached.)
             let most = if deep > 0.0 { self.cfg.edit_deposit_m * whole } else { dug };
             let on_land = if whole > 0.0 { dug.min(most) } else { 0.0 };
@@ -68,6 +69,6 @@ impl World {
             laid.iter().for_each(|&(k, m)| *self.laid.entry(k as u32).or_default() += m);
             self.move_ground_as(&self.cells_of(&out, across), (1.0, &mix), Relief::lay_built);
         }
-        laid
+        (laid, dug_m)
     }
 }

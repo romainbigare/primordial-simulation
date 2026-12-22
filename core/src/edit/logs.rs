@@ -5,7 +5,7 @@
 use crate::cover::{Parts, WALL};
 use crate::World;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The most logs the world keeps; the oldest go first.
 pub const LOGS_MOST: usize = 4000;
@@ -55,6 +55,17 @@ impl World {
         after.extend(logs.iter().filter(|l| felled.contains_key(&l.cell)).map(|l| l.log));
         after.drain(..after.len().saturating_sub(LOGS_MOST));
         felled.iter().filter(|c| !kg.contains_key(c.0)).map(|(&i, &mol)| (i, vec![(wall, mol)])).collect()
+    }
+
+    /// The logs that lie on the samples `dug` (`(sample, m)`) of a grid `across` samples wide are gone, as what stood
+    /// there is (their walls are in the cells' books already).
+    pub(super) fn take_logs(&mut self, dug: &[(usize, f64)], across: usize) {
+        let dug: BTreeSet<usize> = dug.iter().map(|p| p.0).collect();
+        let per = (across / self.map.w) as f64;
+        self.aftermath.logs.retain(|l| {
+            let [x, y] = l.at.map(|v| (f64::from(v) * per).floor() as usize);
+            !dug.contains(&(y * across + x))
+        });
     }
 
     /// The logs `dt` s older: they rot as the dead walls standing fall (`Physics::snag_life`), and are forgotten once

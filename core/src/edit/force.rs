@@ -7,7 +7,7 @@
 //! and stand again (`World::break_stems`).
 
 use super::flood::Flooded;
-use crate::cover::Tall;
+use crate::cover::{root_depth, Tall};
 use crate::cover::{Parts, WALL};
 use crate::units::CYLINDER_DRAG;
 use crate::{Physics, World};
@@ -25,6 +25,8 @@ pub struct Flow {
     pub rush: f64,
     pub level: f64,
     pub sheet: bool,
+    /// The depth the flood dug the ground under it (`World::scour_flood`), m
+    pub dug: f64,
 }
 
 /// The most of min(h, H)² u² a flow pressed a stem `height` m tall with, m⁴/s²: the depth and the speed of one moment
@@ -51,10 +53,18 @@ pub fn bound(ph: &Physics, rupture: f64, rho: f64, width: f64, walls: f64) -> f6
 /// What lies dead on each cell's ground: `(cell, mol of each substance)`.
 type Remains = Vec<(usize, Vec<(usize, f64)>)>;
 
+/// Whether a flood fells a tree `height` m tall whose stem bears `bound`: its flow breaks it (`breaks` of `push` and
+/// `rush`), or it dug the ground `dug` m deep, past where the tree's roots reach (`cover::root_depth`): the one rule of
+/// a course and of its laying.
+pub(super) fn falls(ph: &Physics, (push, rush, dug): (f64, f64, f64), height: f64, bound: f64) -> bool {
+    breaks(push, rush, height, bound) || dug > root_depth(ph, height)
+}
+
 impl World {
     /// The flows `flows` of a liquid of density `rho` kg/m³ over the land of cell `i` break its stems
     /// (`World::break_stems`): a stem of a width, height and walls breaks over the land of the flows that pressed it
-    /// harder than it bears (`reach` over its `bound`, its walls' solid breaking at its `rupture`); the patch of
+    /// harder than it bears (`reach` over its `bound`, its walls' solid breaking at its `rupture`) or that dug out its
+    /// roots (`falls`); the patch of
     /// the broken lies on the ground under the level the flows that broke a stem stood to, about their middle, by the
     /// land of each (`inside::flood_foot`). Returns what lies dead on the cell's ground besides the whole stems, mol of
     /// each substance, and the walls of those, mol (`World::break_stems`; none: nothing broke).
@@ -66,7 +76,7 @@ impl World {
             return None;
         }
         let ph = self.cfg.phys;
-        let hit = |f: &Flow, t: &Tall| breaks(f.push, f.rush, t.height, bound(&ph, rupture, rho, t.width, t.walls));
+        let hit = |f: &Flow, t: &Tall| falls(&ph, (f.push, f.rush, f.dug), t.height, bound(&ph, rupture, rho, t.width, t.walls));
         let breaks = |width: f64, height: f64, walls: f64| {
             let tree = Tall { width, height, walls, count: 0.0 };
             (flows.iter().filter(|f| hit(f, &tree)).map(|f| f.area).sum::<f64>() / land).min(1.0)
@@ -89,6 +99,7 @@ impl World {
                 place: f.place,
                 push: f.push,
                 rush: f.rush,
+                dug: f.dug,
                 level: f.level,
                 sheet: !surge,
             });

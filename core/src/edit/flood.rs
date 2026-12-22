@@ -40,6 +40,7 @@ pub(super) struct Flooded {
     pub rank: f64,
     pub push: f64,
     pub rush: f64,
+    pub dug: f64,
 }
 
 impl Flooded {
@@ -104,6 +105,7 @@ impl World {
                     rank,
                     push: p.push,
                     rush: p.rush,
+                    dug: 0.0,
                 }
             })
             .collect();
@@ -125,8 +127,7 @@ impl World {
         let ends = c.samples().map(|p| (p.k, p.end)).collect();
         let caught = self.caught(c);
         let (put, bodies) = (c.put.clone(), c.bodies.clone());
-        let logs = c.logs();
-        Some(Left { liquid, flooded, stands, ends, put, offshore, bodies, caught, surge, laid: Vec::new(), logs })
+        Some(Left { liquid, flooded, stands, ends, put, offshore, bodies, caught, surge, laid: Vec::new(), logs: Vec::new() })
     }
 
     /// The streams `ended` a course left running as it ended (each a sample and its stream then, m³/s, `Field::through`: its last
@@ -151,7 +152,9 @@ impl World {
             return false;
         }
         let shore: Vec<usize> = left.offshore.iter().map(|o| o.0).collect();
-        left.laid = self.scour(&left.flooded.iter().collect::<Vec<_>>(), &shore);
+        let (laid, dug) = self.scour(&left.flooded.iter().collect::<Vec<_>>(), &shore);
+        left.laid = laid;
+        left.flooded.iter_mut().for_each(|f| f.dug = dug.get(&f.k).copied().unwrap_or(0.0));
         true
     }
 

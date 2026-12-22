@@ -34,11 +34,12 @@ fn flooded(w: &World, piece: f64) -> World {
 fn a_flood_makes_logs_the_same_in_pieces_and_keeps_its_books() {
     let w = planted();
     let books = Books::now(&w);
-    let start = std::time::Instant::now();
     let one = flooded(&w, f64::INFINITY);
-    eprintln!("course and laying {:?}, {} logs", start.elapsed(), one.aftermath.logs.len());
     assert!(!one.aftermath.logs.is_empty(), "no logs");
     books.assert_kept(&one, 1e-9);
+    let (mut struck, at) = (one.clone(), one.aftermath.logs[0].at);
+    assert!(struck.edit(&[Edit { place: at.map(f64::from), act: Act::Impact { radius_m: 200.0, depth_m: 5.0 } }])[0]);
+    assert!(struck.aftermath.logs.iter().all(|l| l.at != at), "a log lies over a crater");
     let pieces = flooded(&w, 7.0);
     assert_eq!(one.aftermath.logs, pieces.aftermath.logs);
     assert_eq!(crate::support::kept(&one), crate::support::kept(&pieces));
