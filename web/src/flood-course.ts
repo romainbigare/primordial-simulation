@@ -10,8 +10,8 @@
 // the last frame till the map shows the world it laid, whose water left standing it then draws by the same path.
 import { unhalf } from './canopy';
 import { scene } from './scene-clock';
-import { samplesAt, siltAt, siltBytes, swollenAt, swollenBytes } from './flood-state';
-import type { Silt, Swollen } from './flood-state';
+import { logsAt, samplesAt, siltAt, siltBytes, swollenAt, swollenBytes } from './flood-state';
+import type { Logs, Silt, Swollen } from './flood-state';
 
 /** How a course's clock runs: course s a scene s at its start, and the scene s over which that speed doubles (Infinity: it
  * never does). */
@@ -44,12 +44,11 @@ export interface CourseSpec { at: [number, number]; radiusM: number; amountM: nu
  * time it stands at (s), whether the course ended there and, of each sample four numbers: the depth of the liquid over its
  * ground (m, 0 over the open liquid), the velocity east and south (m/s) and when the liquid first stood there (s into the
  * course; NaN: not yet; −∞: long ago, as the water a course left stands: flood-state.ts `standingOf`); of each sample
- * its force so far, four numbers (`force`: the most of its depth squared times its speed squared, m⁴/s², the most of its
- * speed squared, m²/s², and the way it ran east and south when it pressed most, a unit vector; all 0 in the water a
- * course left); the samples of the open liquid its backwash has run into so far, where its silt is, with the share left; and the channels it swells now (`swollen`: of the flow its channel
+ * the share of its tall plants that fell (`fallen`, 0 in the water a course left); the logs where they lie (`logs`);
+ * the samples of the open liquid its backwash has run into so far, where its silt is, with the share left; and the channels it swells now (`swollen`: of the flow its channel
  * carries, `Frame::channel`; none in the water a course left: the map's flood holds those); and the samples the laying
  * would keep as flooded now (`marked`: the flood's mark, `Frame::marked`; none in the water a course left, as `swollen`). */
-export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array; force: Float32Array; silt: Silt[]; swollen: Swollen[]; marked: number[] }
+export interface CourseFrame { first: [number, number]; w: number; h: number; time: number; over: boolean; data: Float32Array; fallen: Float32Array; logs: Logs; silt: Silt[]; swollen: Swollen[]; marked: number[] }
 
 /** The worker's side of a course (live.ts `Live`). Each answers once, in the order asked. */
 export interface CourseLink {
@@ -73,14 +72,14 @@ const FRAMES_KEPT = 3;
 export function courseFrameOf(b: Uint8Array): CourseFrame | null {
   if (b.length < 24) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), w = v.getUint32(8, true), h = v.getUint32(12, true), n = w * h;
-  const data = new Float32Array(4 * n), force = new Float32Array(4 * n), halves = 24 + 12 * n;
+  const data = new Float32Array(4 * n), fallen = new Float32Array(n), halves = 24 + 8 * n;
   const word = (at: number, i: number) => v.getFloat32(at + 4 * i, true), halfAt = (at: number, i: number) => unhalf(v.getUint16(at + 2 * i, true));
   for (let i = 0; i < n; i++) {
     data.set([halfAt(halves, i), halfAt(halves + 2 * n, i), halfAt(halves + 4 * n, i), word(24, i)], 4 * i);
-    force.set([word(24 + 4 * n, i), word(24 + 8 * n, i), halfAt(halves + 6 * n, i), halfAt(halves + 8 * n, i)], 4 * i);
+    fallen[i] = word(24 + 4 * n, i);
   }
-  const silt = halves + 10 * n, swollen = silt + siltBytes(v, silt), marked = swollen + swollenBytes(v, swollen);
-  return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data, force, silt: siltAt(v, silt), swollen: swollenAt(v, swollen), marked: samplesAt(v, marked) };
+  const silt = halves + 6 * n, swollen = silt + siltBytes(v, silt), marked = swollen + swollenBytes(v, swollen), logs = marked + 4 + 4 * v.getUint32(marked, true);
+  return { first: [v.getUint32(0, true), v.getUint32(4, true)], w, h, time: v.getFloat32(16, true), over: v.getUint32(20, true) !== 0, data, fallen, logs: logsAt(v, logs), silt: siltAt(v, silt), swollen: swollenAt(v, swollen), marked: samplesAt(v, marked) };
 }
 
 /** What the layer draws at a moment: the frame before and the latest it stands between, the share between them, the

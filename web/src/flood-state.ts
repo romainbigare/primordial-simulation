@@ -127,8 +127,39 @@ export function siltAt(v: DataView, at: number): Silt[] {
   return out;
 }
 
+/** The logs of a frame or of the laid world (wasm/src/frames.rs `log_bytes`), `LOG_WORDS` numbers each: its foot, squares
+ * east and south, the angle of its axis, its length and width, m, how far it has tipped over (1: lying), whether it floats
+ * (1) and its number in the course (`ids`; 0: laid). */
+export interface Logs { n: number; at: Float32Array; ids: Uint32Array }
+/** The numbers of a log. */
+export const LOG_WORDS = 8;
+/** No logs. */
+export const NO_LOGS: Logs = { n: 0, at: new Float32Array(0), ids: new Uint32Array(0) };
+
+/** The logs at byte `at` of `v` (their count, u32, then each). */
+export function logsAt(v: DataView, at: number): Logs {
+  if (at + 4 > v.byteLength) return NO_LOGS;
+  const n = Math.min(v.getUint32(at, true), Math.floor((v.byteLength - at - 4) / (4 * LOG_WORDS)));
+  const words = new Float32Array(LOG_WORDS * n), ids = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    for (let w = 0; w < LOG_WORDS - 1; w++) words[LOG_WORDS * i + w] = v.getFloat32(at + 4 + 4 * (LOG_WORDS * i + w), true);
+    ids[i] = v.getUint32(at + 4 + 4 * (LOG_WORDS * i + LOG_WORDS - 1), true);
+  }
+  return { n, at: words, ids };
+}
+
+/** The logs the laid world keeps, `b` (wasm/src/frames.rs `flood`, its fourth list). */
+export function floodLogs(b: Uint8Array): Logs {
+  if (b.byteLength < 4) return NO_LOGS;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let at = 4 + FLOOD_SAMPLE_BYTES * v.getUint32(0, true);
+  at += swollenBytes(v, at);
+  at += siltBytes(v, at);
+  return logsAt(v, at);
+}
+
 /** A frame that holds nothing. */
-export const EMPTY_FRAME: CourseFrame = { first: [0, 0], w: 0, h: 0, time: 0, over: true, data: new Float32Array(0), force: new Float32Array(0), silt: [], swollen: [], marked: [] };
+export const EMPTY_FRAME: CourseFrame = { first: [0, 0], w: 0, h: 0, time: 0, over: true, data: new Float32Array(0), fallen: new Float32Array(0), logs: NO_LOGS, silt: [], swollen: [], marked: [] };
 
 /** The water the floods left standing (`flood`) and the silt their backwash carried out into the open liquid (`silt`,
  * `floodSilt`) as a still frame over the box of the samples they lie on, on a map `across` samples wide: of each its
@@ -142,7 +173,7 @@ export function standingOf(flood: FloodSample[], silt: Silt[], across: number): 
   const data = new Float32Array(4 * w * h);
   for (let i = 0; i < w * h; i++) data[4 * i + 3] = -Infinity;
   wet.forEach((f, i) => { data[4 * ((ys[i] - y0) * w + xs[i] - x0)] = f.stands; });
-  return { first: [x0, y0], w, h, time: 0, over: true, data, force: new Float32Array(4 * w * h), silt, swollen: [], marked: [] };
+  return { first: [x0, y0], w, h, time: 0, over: true, data, fallen: new Float32Array(w * h), logs: NO_LOGS, silt, swollen: [], marked: [] };
 }
 
 /** A box of samples: its first column and row, its width and height. */

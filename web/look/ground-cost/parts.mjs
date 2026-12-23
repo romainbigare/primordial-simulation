@@ -37,11 +37,11 @@ export const PARTS = {
     ],
   },
   crowns: {
-    about: 'the far-field crowns of the trees (the lattice of stands, their grain, their clumps) and the felling force',
-    files: ['crowns.wgsl', 'felled.wgsl'],
+    about: 'the far-field crowns of the trees (the lattice of stands, their grain, their clumps) and the share of trees a course took',
+    files: ['crowns.wgsl', 'fallen.wgsl'],
     edits: [
       ['text', 'cover_field.wgsl', 'dst = lattice_field(at, e, STANDS, h.trees, h.wide, b, h.hold[STANDS], h.leafy[STANDS], dst, h.tc, 0.0, 0.0);', ''],
-      ['stub', 'felled.wgsl', 'force_at', 'Force(0.0, 0.0, vec2f(0.0), 1.0)'],
+      ['stub', 'fallen.wgsl', 'fallen_at', '0.0'],
     ],
   },
   detail: {

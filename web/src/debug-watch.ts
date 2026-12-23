@@ -156,7 +156,7 @@ export class DebugWatch {
         cloud_draws_per_s: round(spent('cloud draws')) },
       fire_draws_per_s: round(spent('fire draws')), fire_culled_per_s: round(spent('fire culled')),
       fire_pixels_per_s: round(spent('fire pixels')), tree_depth_draws_per_s: round(spent('tree depth draws')),
-      tree_requests_per_s: Object.fromEntries(['animals', 'interactions', 'fire', 'flood'].map(k => [k, round(spent('tree request ' + k))])),
+      tree_requests_per_s: Object.fromEntries(['animals', 'interactions', 'fire', 'flood', 'logs'].map(k => [k, round(spent('tree request ' + k))])),
       screen_pixels_per_s: round(spent('map screen pixels')), live_draws_per_s: round(spent('live draws')),
       upload_bytes_per_s: { ground: round(spent(BOOK.units.ground)), animals: round(spent(BOOK.units.animals)), detail: round(spent(BOOK.units.detail)) },
       ground_delivery: Object.fromEntries(['ground request', 'ground worker', 'ground request worker ms', 'ground upload', 'ground request upload ms', 'ground first visible', 'ground request visible ms', 'ground unused eviction'].map(key => [key, round(spent(key))])),

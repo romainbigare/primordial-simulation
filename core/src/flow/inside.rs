@@ -39,6 +39,8 @@ pub struct Aftermath {
     pub streams: Vec<(u32, f32)>,
     /// The time the last flood's course was laid, s since the start (`streams`)
     pub streams_at: u64,
+    /// The logs the floods left (`edit::logs`), oldest first: labels, holding no matter
+    pub logs: Vec<crate::edit::Log>,
 }
 
 /// The volume of the liquid that may move in each of `cells`, m³, and each one's

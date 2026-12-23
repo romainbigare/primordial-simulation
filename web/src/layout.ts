@@ -32,11 +32,11 @@ export const TABLE_KIND = { root: 0, kg: 1, stem: 2, perM2: 3, height: 4, width:
 /** The words of the record `TABLE_KIND`. */
 export const TABLE_KIND_WORDS = 24;
 /** The place of each word of the record `TABLE_GROUP` (view/src/layout.rs), by name. */
-export const TABLE_GROUP = { perM2: 0, height: 1, closed: 2, width: 3, bound: 4 } as const;
+export const TABLE_GROUP = { perM2: 0, height: 1, closed: 2, width: 3 } as const;
 /** The words of the record `TABLE_GROUP`. */
-export const TABLE_GROUP_WORDS = 5;
+export const TABLE_GROUP_WORDS = 4;
 /** The place of each word of the record `TABLE_TAIL` (view/src/layout.rs), by name. */
-export const TABLE_TAIL = { deep: 44, wet: 45, strips: 46, rest: 47 } as const;
+export const TABLE_TAIL = { deep: 40, wet: 41, strips: 42, rest: 43 } as const;
 /** The words of the record `TABLE_TAIL`. */
 export const TABLE_TAIL_WORDS = 4;
 /** The place of each word of the record `TABLE_PLACE` (view/src/layout.rs), by name. */
@@ -350,4 +350,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: in place of the fall rate moved to the land ice plane. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, felling: 37, fellingTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, interactionSeason: 14, interactions: 1, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, softSampler: 47, softTex: 46, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, fallen: 37, fallenTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, interactionSeason: 14, interactions: 1, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, logTex: 48, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, softSampler: 47, softTex: 46, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

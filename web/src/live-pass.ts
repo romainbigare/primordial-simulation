@@ -58,7 +58,7 @@ export interface Tap { kind: 'sign' | 'sprite'; id: number; at: Point }
 /** A layer of the live layer. */
 export interface LiveLayer {
   /** Its name in the performance log: the frame's account, and the depth pass's requests. */
-  readonly name: 'animals' | 'interactions' | 'fire' | 'flood' | 'storm' | 'meteor' | 'wave' | 'blow' | 'brushfire' | 'lines' | 'signs';
+  readonly name: 'animals' | 'interactions' | 'fire' | 'flood' | 'logs' | 'storm' | 'meteor' | 'wave' | 'blow' | 'brushfire' | 'lines' | 'signs';
   /** Whether it is an effect, which the budget counts as playing while it moves (frame-budget.ts). */
   readonly effect?: boolean;
   /** Work out what it draws for the frame, in place and with no allocation, before the pass; say what it needs. */

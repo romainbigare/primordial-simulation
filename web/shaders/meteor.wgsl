@@ -23,8 +23,6 @@
 struct Pick { k: vec4f }
 @group(0) @binding(3) var<uniform> pick: Pick;
 
-// Of all drawn here, no pixel is covered more than this, and than the second in a view inside a blast: the ground
-// shows through.
 // What the clouds reflect, linear: the soot of a fireball, dust, a body's fresh smoke, its old smoke, white spray and steam.
 const SOOT_RGB = vec3f(0.035, 0.03, 0.027); const DUST_RGB = vec3f(0.2, 0.16, 0.12); const TRAIL_RGB = vec3f(0.26, 0.24, 0.21);
 const TRAIL_OLD_RGB = vec3f(0.36, 0.36, 0.37); const SPRAY_RGB = vec3f(0.8, 0.82, 0.84); const STEAM_RGB = vec3f(0.72, 0.74, 0.77);

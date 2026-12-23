@@ -27,7 +27,7 @@ export const BOOK = {
   /** ms of the page's thread in the parts of drawing a plate (plate-draw.ts): beginning it (once a plate), deciding its marks (once a batch of cells), finding the ground page it reads, drawing the ground's rows and the cover's (once a slice). */
   plateParts: { begin: 'plate begin ms', decide: 'plate decide ms', page: 'plate page ms', ground: 'plate ground ms', cover: 'plate cover ms' },
   /** ms of the page's thread in the parts that make a draw of the live map's bindings (land.ts `lawBinds`, map-drawing.ts `drawMap`): each texture it makes or writes where one is new. */
-  landParts: { table: 'land table ms', flows: 'land flows ms', rock: 'land rock ms', wind: 'land wind ms', felling: 'land felling ms', fire: 'land fire ms', under: 'land under ms' },
+  landParts: { table: 'land table ms', flows: 'land flows ms', rock: 'land rock ms', wind: 'land wind ms', fallen: 'land fallen ms', fire: 'land fire ms', under: 'land under ms' },
   /** Frames a plate in hand was refused (`drawPlate` false), by what it waited for: a program, its ground or the models, the marks' programs when it begins (counts). */
   refused: { programs: 'plate refused programs', data: 'plate refused data', begin: 'plate refused begin' },
   /** ms of the page's thread when a month's frame is shown: the whole frame (live.ts), and its parts (page-view.ts `repaint`), then what the map sends of it to the card (textures.ts `upload`, land-flows.ts `textures`). */

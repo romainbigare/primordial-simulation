@@ -111,10 +111,11 @@ fn flow_over(w: &World, i: usize, (h, u): (f64, f64)) -> pcore::edit::Flow {
         area: pcore::contract::land(w, i),
         place: [(x0 + x1) / 2.0, (y0 + y1) / 2.0],
         push: h * h * u * u,
-        lean: [1.0, 0.0],
         rush: u * u,
         level: top + h,
         sheet: false,
+        dug: 0.0,
+        bank: [0.0; 2],
     }
 }
 
@@ -125,7 +126,7 @@ fn liquid_density(w: &World) -> f64 {
 }
 
 /// A flood's force breaks stems (`World::press`, `cover::bears`): a flow 5 m deep running 5 m/s over a stand of trees
-/// some 8 cm across fells most of them, their trunks lying along the flow, counted as broken (`life::BROKEN`), and the
+/// some 8 cm across fells most of them, their trunks on the ground, counted as broken (`life::BROKEN`), and the
 /// books are kept; a flow 0.5 m deep running 0.5 m/s breaks none.
 #[test]
 fn a_fast_deep_flow_fells_a_tall_stand_and_a_slow_shallow_one_does_not() {
@@ -142,10 +143,7 @@ fn a_fast_deep_flow_fells_a_tall_stand_and_a_slow_shallow_one_does_not() {
     assert!(tall(&w, i).0 < 0.5 * before, "{} of {before} tall plants stand", tall(&w, i).0);
     assert!(w.counts.cover_lost[pcore::life::BROKEN as usize] > 0.0, "none counted as broken");
     let c = w.life.cover(i);
-    assert!(
-        c.patches[..c.patch_count()].iter().any(|p| p.snag.iter().sum::<f64>() > 0.0 && p.lie[0] > 0.5),
-        "no trunks lie east, along the flow"
-    );
+    assert!(c.patches[..c.patch_count()].iter().all(|p| p.snag.iter().sum::<f64>() == 0.0), "a flood stands no dead walls");
 }
 
 /// Thick stems stand where thin ones break (`cover::bears`: a stem's breaking moment goes with its width cubed): of a
@@ -308,4 +306,56 @@ fn a_surge_leaves_the_surface_temperatures_within_those_it_found() {
     w.settle();
     let after = range(&w);
     assert!(after[0] > before[0] - 1.0 && after[1] < before[1] + 1.0, "the surfaces span {after:?} K after the surge, {before:?} K before");
+}
+
+/// A flood that digs under a tree's roots fells it, however slow its flow (`World::press`, `Flow::dug`): the roots of a
+/// stand reach `root_per_height` of its height, so a shallower cut leaves it standing and a deeper one takes it.
+#[test]
+fn a_flood_that_digs_under_the_roots_fells_a_tree_and_a_shallow_cut_does_not() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 10.0);
+    let (rho, before) = (liquid_density(&w), tall(&w, i).0);
+    let p = pcore::cover::Parts::of(&w.chem).expect("a cover");
+    let (mm, walls) = (p.mm(&w.chem), w.chem.subs[p.sub[pcore::cover::WALL]].density[0]);
+    let stems = w.life.cover(i).tall_stems(&w.cfg.phys, &mm, walls);
+    let tallest = stems.iter().map(|t| t.height).fold(0.0, f64::max);
+    let shortest = stems.iter().map(|t| t.height).fold(f64::INFINITY, f64::min);
+    let reach = |h: f64| (w.cfg.phys.root_per_height * h).max(w.cfg.phys.root_least);
+    let (above, below) = (0.5 * reach(shortest), 2.0 * reach(tallest));
+    let cut = |w: &World, m: f64| {
+        let mut flow = flow_over(w, i, (0.5, 0.5));
+        flow.dug = m;
+        flow
+    };
+    let books = Books::now(&w);
+    let shallow = cut(&w, above);
+    assert!(w.press(i, &[shallow], rho).is_none(), "a cut above the roots fells a tree");
+    let deep = cut(&w, below);
+    assert!(w.press(i, &[deep], rho).is_some(), "a cut under the roots fells none");
+    books.assert_kept(&w, 1e-9);
+    assert!(tall(&w, i).0 < 0.5 * before, "{} of {before} tall plants stand", tall(&w, i).0);
+}
+
+/// A swollen channel's strip of bank takes the trees on its share of the land where it is deeper than their roots reach,
+/// and no channel takes none (`Flow::bank`).
+#[test]
+fn a_swollen_channel_takes_the_trees_on_its_banks_alone() {
+    let mut w = small_world();
+    worldgen::life::soil(&mut w, &worldgen::chemistry0().1.soil);
+    let i = inland(&w);
+    worldgen::testkit::cover(&mut w, i, 10.0);
+    let (rho, before, land) = (liquid_density(&w), tall(&w, i).0, pcore::contract::land(&w, i));
+    let bank = |w: &World, strip: f64| {
+        let mut flow = flow_over(w, i, (0.5, 0.5));
+        (flow.area, flow.push, flow.rush, flow.bank) = (0.0, 0.0, 0.0, [strip, 50.0]);
+        flow
+    };
+    let none = bank(&w, 0.0);
+    assert!(w.clone().press(i, &[none], rho).is_none(), "trees taken with no strip");
+    let tenth = bank(&w, 0.1 * land);
+    assert!(w.press(i, &[tenth], rho).is_some(), "a swollen channel takes none");
+    let left = tall(&w, i).0 / before;
+    assert!((0.85..0.95).contains(&left), "{left} of the tall plants stand beside a strip of a tenth of the land");
 }

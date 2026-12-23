@@ -13,6 +13,7 @@ import { MapView } from './map';
 import { Charts } from './charts';
 import { FloodCourse } from './flood-course';
 import { FloodLive } from './flood-live';
+import { LogLive } from './log-live';
 import { CoverSlots } from './slots';
 import { Vegetation } from './vegetation';
 import { SlainSource } from './source-slain';
@@ -128,6 +129,7 @@ export const flames = new Flames(fire);
 /** A flood's course in the core (waves that come ashore, a storm) and the water it draws on the live layer. */
 export const course = new FloodCourse(() => page.live?.course ?? null, () => map.wake());
 export const floodLive = new FloodLive(course, () => vegetation.cover());
+export const logLive = new LogLive(course);
 /** The bodies of the takers that god mode killed. */
 export const slainSource = new SlainSource(walkSource, fire);
 map.layer = vegetation;
@@ -148,8 +150,8 @@ const waves = new WaveLayer(shown(s => waveSpec(events.seen, s, squareM())), com
 /** The shadow of a blow not yet struck is god mode's aim, while its panel is open. */
 const blows = new BlowLayer(nowMs => shown(s => blowSpec(events.seen, s, squareM(), godOn() ? god.aim(nowMs) : null))(nowMs), coming('boot', 'gust', 'clods'));
 const brushFire = new BrushFireLayer(nowMs => (page.live !== null && godOn() ? god.fire(nowMs) : null));
-map.live.layers = [floodLive, sprites, interactions, flames, storms, meteors, waves, blows, brushFire, lines, signs];
-map.live.paintLayers = [floodLive, interactions, sprites, flames, storms, meteors, waves, blows, brushFire, lines, signs];
+map.live.layers = [floodLive, logLive, sprites, interactions, flames, storms, meteors, waves, blows, brushFire, lines, signs];
+map.live.paintLayers = [floodLive, logLive, interactions, sprites, flames, storms, meteors, waves, blows, brushFire, lines, signs];
 map.live.phone = () => PHONE.matches;
 export const front = new FireFront(fire, () => page.world);
 /** The sea's squares of the world open now (the waves' shore). */

@@ -22,7 +22,7 @@ export const USES: Record<string, Use[]> = {
   // The plates on the screen, over the open sea or, in a world change's fade, over what is drawn, or into the picture read back (plate-compose.ts, map-readback.ts); their trees' depth.
   plates: [canvas(false), canvas(true), into(1)], snow_ramp: [into(1)], fall_noise: [into(1)], plate_trees: [into(1)],
   // The live layers over the screen (live-pass.ts), the tools' effects among them.
-  members: [canvas(true)], interactions: [canvas(true)], lines: [canvas(true)], signs: [canvas(true)], fire_ground: [canvas(true)], fire_flames: [canvas(true)], soft: [canvas(true)], moving_flood: [canvas(true)],
+  members: [canvas(true)], interactions: [canvas(true)], lines: [canvas(true)], signs: [canvas(true)], fire_ground: [canvas(true)], fire_flames: [canvas(true)], soft: [canvas(true)], moving_flood: [canvas(true)], logs: [canvas(true)],
   brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], blow: [canvas(true)],
   // What lies soft over the screen, drawn over one another into the soft picture (soft-target.ts).
   cloud: [into(1, true)], stormcloud: [into(1, true)], fire_smoke: [into(1, true)],

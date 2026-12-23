@@ -361,15 +361,36 @@ tools are made in the core and told as edits: `World::meteors` (a crater, and he
      largest h² u² (one moment, not the deepest with the fastest), and of a stem the flow ran over no more than H²
      times the largest u². A stem breaks or is turned out of the ground where that passes the moment it bears
      (`cover::bears`; so a stem breaks where min(h², H²) u² of that moment, `edit::reach`, passes what it bears over
-     ¼ ρ C_d D, one bound a size group, `edit::bound`, which the tape carries with each group; the page draws the stems that
-     break by the same rule, `edit::breaks`, which a test checks in its script and its shader): the lesser of its breaking moment, the walls' solid breaking stress times the share of the stem
+     ¼ ρ C_d D, one bound a size group, `edit::bound`): the lesser of its breaking moment, the walls' solid breaking stress times the share of the stem
      that is solid times π D³ / 32 (Gardiner, Peltola and Kellomäki 2000), and the moment its roots hold, `uproot` times
      its stem's walls. So a thin tree breaks where a thick one stands (Tanaka and others 2007: trees under about 0.1 m
      across broke in flows over 4 to 5 m deep, trees over 0.3 m mostly stood). Plants no taller than `surface_m` bend
-     under the flow and stand again. Of each size group, the share of the cell's land where its stems broke dies
+     under the flow and stand again. **A tree also falls where the flood digs deeper than its roots reach:** where the
+     scour (4) cuts the ground of a sample by more than the loose ground a tree of that height roots in,
+     `root_per_height` of its height and at least `root_least` (the root depth of `cover`), it falls however slow the
+     flow, by the same path (`edit::force`, `falls`). The cut is at most `edit_scour` × the head, so a tree h m tall
+     falls so only under a head over `root_per_height` h / `edit_scour` (1.7 h). Of each size group, the share of the cell's land where its stems broke dies
      (`Cover::die_by`, `life::BROKEN`) on a new patch on the ground the flows that broke a stem stood over
-     (`Footprint::Flood`, as the drowned in 3); their stems lie felled along the way the flow ran at its strongest (`Patch::snag`,
-     `Patch::lie`), the rest of them is remains.
+     (`Footprint::Flood`, as the drowned in 3). Their soft tissue, their leaves and their stems lie as remains, of the
+     stems the share `edit_stand` whole: the logs.
+     **Floods take the banks** (`edit/course/banks.rs`). Where a flood runs a stream q through a sample that holds a
+     channel, the channel that carries it with its own discharge (`Physics::channel`) is wider and deeper (rivers widen by
+     up to a factor of 2 or 3 in large floods: Krapesch, Hauer and Habersack 2011, from memory, not checked). The flood
+     takes the strip between the old banks and the new ones, no wider than the sample: the trees on it, its share of the
+     sample's land, fall where the swollen channel is deeper than their roots reach (`falls`, as ground dug that deep).
+     q is the most liquid that ran out of the sample in a step of the course, over its banks too. It happens while the
+     course runs, as the stream grows. Only the trees are taken: no ground moves, since a channel's width is no ground
+     of the books. Their logs lie on the strip, along the channel's way.
+     **The logs** (`edit/course/drift.rs`, `edit/logs.rs`). A course makes a log at the foot of the trees it breaks, by
+     the same rule sample by sample, as soon as the flow there first passes their bound: along the way the flow runs, as
+     long as the tree is tall and as thick as its stem, standing for the trees it came from (at most three logs a size
+     group and sample, 4,000 a course and in the world, the oldest first out). It falls for 4 s, then, where the liquid
+     is deeper than it is thick, floats with the current and turns towards it, and stops where the liquid is thinner. It does
+     not go into the open liquid, whose samples run no current of the course: it stays at the water's edge at its own
+     place, where the backwash may take it along again, so driftwood strands along the shore.
+     The walls of the whole stems of a cell are carried (`World::carry`) to the cells where its logs came to rest, by the
+     walls each took; a log holds no matter (`Aftermath::logs`). It rots as the dead walls standing fall (`snag_life`) and
+     is forgotten when 5 per cent is left.
   3. **It drowns the plants** (`World::drown`), on the flooded samples that are land still once it scoured (4): the
      roots stood under the liquid for the time t₁ the course ran deeper than `edit_drown_m` over them, and then under
      the sheet it left (h deep at its end) while that drains as exp(−t / `edit_sheet_days`), for

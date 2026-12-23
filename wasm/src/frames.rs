@@ -1,6 +1,7 @@
 //! What the page reads each frame: the tape's header and frame, the cells' table, the flows and the things on the map.
 
 use crate::{give, with, DISCHARGE_SHOWS, LOAD_SHOWS, OUT};
+use pcore::edit::Shown;
 use pcore::World;
 use serde_json::json;
 use tape::LAYERS;
@@ -151,6 +152,36 @@ pub(crate) fn swollen_bytes(w: &World, swollen: &[(u32, pcore::flow::Channel, f3
     }
 }
 
+/// The logs `logs` appended to `b`: how many (u32), then of each (f32 ×7, u32) its foot (squares), the angle of its axis,
+/// its length and width, m, how far it has tipped over (1: lying), whether it floats (1) and its number in the course
+/// (`Shown::id`; 0: laid).
+pub(crate) fn log_bytes(logs: &[Shown], b: &mut Vec<u8>) {
+    b.extend((logs.len() as u32).to_le_bytes());
+    for s in logs {
+        let l = &s.log;
+        let row = [l.at[0], l.at[1], l.turn, l.length, l.width, s.tip, f32::from(u8::from(s.afloat))];
+        row.iter().for_each(|v| b.extend(v.to_le_bytes()));
+        b.extend(s.id.to_le_bytes());
+    }
+}
+
+/// The logs the world keeps (`Aftermath::logs`) as the page draws them: lying, afloat where the liquid a flood left
+/// stands over their sample deeper than they are thick.
+fn kept_logs(w: &World) -> Vec<Shown> {
+    let s = w.terrain_samples();
+    let per = (s.across / w.map.w) as f32;
+    let flood = &w.aftermath.flood;
+    let stands = |k: u32| flood.binary_search_by_key(&k, |f| f.0).map_or(0.0, |at| flood[at].1[0]);
+    w.aftermath
+        .logs
+        .iter()
+        .map(|&log| {
+            let k = (log.at[1] * per) as usize * s.across + (log.at[0] * per) as usize;
+            Shown { log, tip: 1.0, afloat: stands(k as u32) > log.width, id: 0 }
+        })
+        .collect()
+}
+
 #[no_mangle]
 pub extern "C" fn flood() -> *const u8 {
     let bytes = with(|l| {
@@ -170,6 +201,7 @@ pub extern "C" fn flood() -> *const u8 {
         for &(k, left) in silt {
             b.extend(k.to_le_bytes().into_iter().chain(left.to_le_bytes()));
         }
+        log_bytes(&kept_logs(w), &mut b);
         b
     });
     give(bytes)
