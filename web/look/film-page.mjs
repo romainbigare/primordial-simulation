@@ -70,7 +70,7 @@ export function whole() { return window.__ew.map.settled(); }
  * standing, m³, their area, km², the channels it swells, and the samples of the open liquid its backwash ran into, the
  * liquid it brought there, m³, and how far the farthest of them lies from the land it flooded, m; what the waves and the storm show (events.ts `effects`); and the events since the last call. */
 export function summary() {
-  const e = window.__ew, b = e.live.flood, v = new DataView(b.buffer, b.byteOffset, b.byteLength), perSample = 16;
+  const e = window.__ew, b = e.live.flood, v = new DataView(b.buffer, b.byteOffset, b.byteLength), perSample = 20;
   const s = e.land.samples, per = s.across / e.land.tiles.map.w, side = e.world.meta.cell_m / per;
   const n = b.length >= 4 ? v.getUint32(0, true) : 0;
   let deepest = 0, sum = 0, wet = 0;

@@ -51,11 +51,12 @@ fn root_m(length_m: f32, width: f32) -> f32 { return max(0.5 * LOG_ROOT * width,
 fn trunk_cover(s: f32, c: f32, size: vec4f, e: f32) -> f32 {
   let r = trunk_radius(s, size, e);
   let along = clamp(s / e + 0.5, 0.0, 1.0) * clamp((size.x - s) / e + 0.5, 0.0, 1.0);
-  return clamp((r - abs(c)) / e + 0.5, 0.0, 1.0) * along * clamp(size.y / e, 0.5, 1.0);
+  return clamp((r - abs(c)) / e + 0.5, 0.0, 1.0) * along * clamp(size.y / e, 0.85, 1.0);
 }
 
 fn trunk_radius(s: f32, size: vec4f, e: f32) -> f32 {
-  return 0.5 * max(size.y, e) * (1.0 - LOG_TAPER * clamp(s / max(size.x, e), 0.0, 1.0));
+  // (From far one even line: the taper shows only where the trunk's width does.)
+  return 0.5 * max(size.y, e) * (1.0 - LOG_TAPER * shows_at(size.y, e) * clamp(s / max(size.x, e), 0.0, 1.0));
 }
 
 @fragment fn fs(v: LogAt) -> @location(0) vec4f {
@@ -84,9 +85,11 @@ fn trunk_radius(s: f32, size: vec4f, e: f32) -> f32 {
   let cover = trunk_cover(s, c, v.size, e);
   if (cover > 0.0) {
     let r = trunk_radius(s, v.size, e);
-    let side = clamp(c / r, -1.0, 1.0);
+    // (Its round side and its bark show as its width does; from far it is one quiet dark line.)
+    let near = shows_at(v.size.y, e);
+    let side = clamp(c / r, -1.0, 1.0) * near;
     let lambert = dot(vec3f(perp * side, sqrt(1.0 - side * side)), LIGHT) / LIGHT.z;
-    let grain = noise(vec2f(s / max(1.5 * v.size.y, e), c / max(0.2 * v.size.y, e)), 12).x;
+    let grain = mix(0.5, noise(vec2f(s / max(1.5 * v.size.y, e), c / max(0.2 * v.size.y, e)), 12).x, near);
     var rgb = LOG_BARK * (0.7 + 0.6 * grain) * clamp(0.6 + 0.4 * lambert, 0.3, 1.7) * v.light;
     // (Half under: its sides lie in the water, a line of foam along them.)
     if (afloat) {

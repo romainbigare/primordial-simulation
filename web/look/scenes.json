@@ -578,6 +578,7 @@
         { "name": "stomp_herd", "about": "a Big boot on the biggest herd about (21.2, 20.5)", "tool": "stomp", "herd": true, "at": [21.2, 20.5], "setting": 1, "hold": 0.1, "span": 4.0, "views": [0.3, 0.1, 0.03], "loop": true, "still": [], "months": [], "land": [21.2, 20.5], "open": [21.2, 20.5] }
       ]
     },
+    "logs": { "world": "card", "views": [1.0, 0.3, 0.05], "still": [], "scenes": [ { "name": "stand", "about": "a Giant wave over the card's tall stands", "tool": "tsunami", "at": [2.0, 3.5], "radius": 1000, "setting": 2, "hold": 3.0, "span": 24.0, "land": [3.122, 3.068], "open": [3.122, 3.068], "months": [], "loop": true } ] },
     "flood": {
       "world": "seed1",
       "about": "the god tools of water played on the page's own world and filmed (`flood`): each scene names its tool, the brush (at, radius m), the tool's setting, how long the stroke is held (s) and how long the film runs (span, s); and, where named, the land the flood reaches that the views of 4 m a pixel and nearer look at (land, squares), the open ground it covers and leaves, no canopy over it, that the views of 0.1 m a pixel and nearer look at (open, squares), the run-in the views of 0.5 m a pixel and nearer film (run_in: from and to, s) and the times of the still views (stills, s)",
