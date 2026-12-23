@@ -11,7 +11,7 @@ import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import type { BenchCtx, BenchLayer, BenchLive } from './layers';
 import type { FireScene, Scene } from './scene';
 
-/** The share of a square's land a made-up burn takes and its flames' length, m. */
+/** The share of a square's land a made-up burn takes, and the flames' length where the scene gives none, m (a grass fire's). */
 const BURNT_SHARE = 0.5, FLAME_M = 3;
 /** Bytes of each blank uniform block: more than any the fire's programs hold. */
 const UNIFORM_BYTES = 4096;
@@ -34,10 +34,10 @@ function blankLand(gpu: Gpu): Land {
 
 /** The planes of the fire's layers on a `w` x `h` map with the flames of `alight` (square x, y). */
 function planes(scene: FireScene): FirePlanes {
-  const n = scene.w * scene.h, p = Object.fromEntries(['last', 'crown', 'age', 'flame', 'length', 'ash', 'gustEast', 'gustSouth', 'air', 'east', 'north', 'cured', 'wet'].map(k => [k, new Float32Array(n)])) as unknown as FirePlanes;
+  const n = scene.w * scene.h, flameM = scene.flameM ?? FLAME_M, p = Object.fromEntries(['last', 'crown', 'age', 'flame', 'length', 'ash', 'gustEast', 'gustSouth', 'air', 'east', 'north', 'cured', 'wet'].map(k => [k, new Float32Array(n)])) as unknown as FirePlanes;
   p.age.fill(100); p.gustEast.fill(scene.wind?.[0] ?? 4); p.gustSouth.fill(scene.wind?.[1] ?? 1); p.east.fill(scene.wind?.[0] ?? 4); p.north.fill(-(scene.wind?.[1] ?? 1));
-  for (const [x, y] of scene.flames ?? []) { const i = y * scene.w + x; p.flame[i] = 0.2; p.length[i] = FLAME_M; p.air[i] = 1; }
-  for (const b of scene.burns ?? []) for (const [x, y] of b.squares) { const i = y * scene.w + x; p.last[i] = BURNT_SHARE; p.age[i] = 0; p.length[i] = FLAME_M; p.crown[i] = 0.5; }
+  for (const [x, y] of scene.flames ?? []) { const i = y * scene.w + x; p.flame[i] = 0.2; p.length[i] = flameM; p.air[i] = 1; }
+  for (const b of scene.burns ?? []) for (const [x, y] of b.squares) { const i = y * scene.w + x; p.last[i] = BURNT_SHARE; p.age[i] = 0; p.length[i] = flameM; p.crown[i] = 0.5; }
   return p;
 }
 

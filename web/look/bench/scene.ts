@@ -91,9 +91,9 @@ export interface ShowerScene {
 }
 
 /** The fire (the `fire` layer, `fire.ts`): a map of `w` x `h` squares of `cellM` m; the squares alight this month; burns of god mode,
- * each over `squares` from `seeds` (m from the map's corner), its ground hot within `hotM`. */
+ * each over `squares` from `seeds` (m from the map's corner), its ground hot within `hotM`; the flames' length, m (a forest's are long). */
 export interface FireScene {
-  w: number; h: number; cellM: number; wind?: [number, number];
+  w: number; h: number; cellM: number; wind?: [number, number]; flameM?: number;
   flames?: [number, number][];
   burns?: { squares: [number, number][]; seeds: [number, number][]; hotM?: number }[];
 }
