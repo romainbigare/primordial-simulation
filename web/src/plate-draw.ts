@@ -92,13 +92,20 @@ export class PlateDrawing {
   constructor(readonly slot: number, readonly at: PlateAt, readonly version: number) {}
 }
 
+/** Which ground tiles a plate of the version numbered `id` may be drawn from. A version of places drawn aside keeps the world of the version shown, so the
+ * tiles the card holds are right for it, made again or not (`GroundTiles.holds`); any other waits for the ground as it is built now. */
+export function groundFor(st: Pick<PlateState, 'land' | 'versions'>, id: number): (t: PlateAt) => boolean {
+  const tiles = st.land!.tiles, pending = st.versions.pending;
+  return pending?.id === id && pending.boxes ? t => tiles.holds(t) : t => tiles.has(t);
+}
+
 /** The plan pinned the plate and tree inputs at slot admission. Recheck residency on every
  * slice, even when the plate's footprint has not changed since the last job. */
 function dataReady(st: PlateState, d: PlateDrawing, fields: FieldsOf | null): boolean {
   if (!st.land) return fields !== null;
   const slot = st.store.slot(d.slot);
   return !!slot && slot.version === d.version && slot.at === d.at && !slot.stale &&
-    detailReady() && !!slot.ground?.every(t => st.land!.tiles.has(t));
+    detailReady() && !!slot.ground?.every(groundFor(st, d.version));
 }
 
 /** Read the current page for this plate's ground rectangle. */
@@ -109,7 +116,7 @@ function pageOf(st: PlateState, d: PlateDrawing) {
 /** The view of the cover's marks for copy `c` of the plate being drawn, of the version `version` of the world (the tiles it reads are of it; `rankOf`: the rank of a tile, for the slots to give up). */
 function coverView(st: PlateState, d: PlateDrawing, c: number, version: Version, rankOf: (t: TileAt) => number): CoverView {
   return {
-    ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d), moment: d.moment!, cover: d.cover!, land: d.land, blows: version.marks,
+    ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d), moment: d.moment!, cover: d.cover!, land: d.land, blows: version.marks, ground: groundFor(st, version.id),
     trees: { grid: st.grid, version: version.id, aside: st.store.slot(d.slot)?.aside ?? false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), rankOf },
   };
 }

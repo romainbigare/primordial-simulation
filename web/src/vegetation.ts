@@ -4,6 +4,7 @@
 // draws them at every frame (textures.ts, web/shaders/cover.wgsl, web/shaders/lib/cover_field.wgsl), so a pan, a zoom
 // or a new frame shows them at once. A tape's map holds only totals per square and draws the cover in its ground's
 // colours (colour.wgsl).
+import type { PlateAt } from './plate-grid';
 import { World } from './data';
 import type { Kinds } from './canopy';
 import type { KindsShot } from './season';
@@ -40,6 +41,8 @@ export const COVER_ALPHA = 0.85;
 export interface CoverView {
   /** The marks of blows of the version the draw is of. */
   blows: readonly Blow[];
+  /** Whether a ground tile may be drawn from (plate-draw.ts `groundFor`). */
+  ground: (t: PlateAt) => boolean;
   ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; moment: Moment; cover: CoverRecord; land: number;
   trees: { grid: Grid; version: number; aside: boolean; behind: (squares: Squares, madeFor: number) => boolean; rankOf: (t: TileAt) => number };
 }
@@ -175,7 +178,7 @@ export class Vegetation implements GpuLayer {
   /** The bindings that decide blocks of tile `t` in `slot`: its own corner, over the ground the plates of its depth read (the page of its ground tiles), the fire and the prints as they stand over it. Null where its ground is not on the card. */
   private tileBinds(gpu: Gpu, v: CoverView, t: TileAt, slot: number, detail: Texture, live: (frame: number[], px: [number, number]) => Draw['binds']): Draw['binds'] | null {
     const land = this.land!, g = v.trees.grid, ground = tileGround(g, t);
-    if (!ground.tiles.every(x => land.tiles.has(x))) return null;
+    if (!ground.tiles.every(v.ground)) return null;
     this.tiles.store.slot(slot)!.ground = ground.tiles;
     const page = land.tiles.pageFor(ground.tiles[0].depth, ground.rect), laws = land.lawBinds(gpu, page, v.moment, v.land, slot);
     if (!laws) return null;

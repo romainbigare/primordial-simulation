@@ -44,6 +44,7 @@ export async function treesIn(st: MapState, shape: Shape): Promise<TreeStand[]> 
   const under = groundTiles(grid, levelsAt(grid, st.cam.s * st.drawnDpr()).fine, rect, 0);
   if (!under.length || !under.every(t => land.tiles.has(t))) return [];
   const sc = screenOf(st, grid), view: CoverView = {
+    ground: t => land.tiles.has(t),
     ox: -west / QUERY_M_PX, oy: -north / QUERY_M_PX, s, d: 1, seen: QUERY_M_PX / QUERY_SEEN_M_PX, W: Math.ceil((east - west) / QUERY_M_PX), H: Math.ceil((south - north) / QUERY_M_PX),
     page: land.tiles.pageFor(under[0].depth, rect), moment: momentOf(version), cover, land: version.land, blows: version.marks,
     trees: { grid, version: version.id, aside: false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), rankOf: t => squaresRank(grid, sc, tileSquares(grid, t)) },

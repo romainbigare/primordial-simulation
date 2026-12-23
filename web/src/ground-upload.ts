@@ -16,8 +16,13 @@ export interface TileTextures { atlas: Texture; areas: Texture; others: Texture;
 interface PageTexture { t: Texture; page: Page }
 
 export class TileUpload {
-  /** Tiles waiting for an upload, in arrival order. */
-  private come = new Map<number, { data: Uint16Array; queued: number }>();
+  /** Tiles waiting for an upload, in arrival order, each with the version of the samples it is made of. */
+  private come = new Map<number, { data: Uint16Array; queued: number; version: number }>();
+  /** Of each layer whose tile is on the card: the version of the samples of the data there (a tile made again waits beside
+   * it till it is sent over it, whole). */
+  private card = new Map<number, number>();
+  /** The version of the samples the preview of edits is drawn over (NaN: nothing moved). */
+  private over = NaN;
   private sent = 0;
   /** Only a whole tile upload changes residency. Page and preview writes leave it alone. */
   get uploaded(): number { return this.sent; }
@@ -43,20 +48,40 @@ export class TileUpload {
 
   constructor(private meta: TileMeta) {}
 
-  /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers (`k`: the tile kept on the layer;
-   * `previewed`: the version the preview of edits is drawn over). */
-  send(layer: number, data: Uint16Array, k: Kept | undefined, previewed: number): void {
-    this.come.set(layer, { data, queued: this.come.get(layer)?.queued ?? this.sent });
+  /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers (`k`: the tile kept on the layer). */
+  send(layer: number, data: Uint16Array, k: Kept | undefined): void {
+    this.come.set(layer, { data, queued: this.come.get(layer)?.queued ?? this.sent, version: k?.version ?? NaN });
     if (k) {
+      // (A layer given to another place holds nothing of it yet.)
+      if ([k.depth, k.x, k.y].some((v, i) => this.numbers[4 * layer + i] !== v)) this.card.delete(layer);
       this.numbers.set([k.depth, k.x, k.y], 4 * layer);
-      this.numbers[4 * (MOST_TILES + layer)] = +(k.version === previewed);
+      this.flag(layer, this.card.get(layer) ?? k.version);
     }
     this.markLayer(layer);
   }
 
-  /** Update the preview marker only when it changes. */
-  setPreview(layer: number, on: boolean): void {
-    const at = 4 * (MOST_TILES + layer), value = +on;
+  /** The version of the samples of the data the card holds for the tile of `layer` (undefined: it holds none of it). */
+  onCard(layer: number): number | undefined { return this.card.get(layer); }
+
+  /** The preview of edits is drawn over the data of the samples of `version` (NaN: nothing moved). */
+  previewOver(version: number): void {
+    this.over = version;
+    for (const [layer, held] of this.card) this.flag(layer, held);
+    for (const [layer, tile] of this.come) if (!this.card.has(layer)) this.flag(layer, tile.version);
+  }
+
+  /** A build left the ground of the tile on `layer` as it was: its data is of the samples of `version` too. */
+  same(layer: number, version: number): void {
+    const tile = this.come.get(layer);
+    if (tile) tile.version = version;
+    else if (this.card.has(layer)) this.card.set(layer, version);
+    else return;
+    this.flag(layer, version);
+  }
+
+  /** Mark whether the preview is drawn over the tile of `layer`, whose data is of `version`, only when it changes. */
+  private flag(layer: number, version: number): void {
+    const at = 4 * (MOST_TILES + layer), value = +(version === this.over);
     if (this.numbers[at] !== value) { this.numbers[at] = value; this.markLayer(layer); }
   }
 
@@ -67,11 +92,12 @@ export class TileUpload {
   any(): boolean { return this.come.size > 0; }
 
   /** The tile for `layer` is let go (the layer is used for another tile). */
-  release(layer: number): void { this.come.delete(layer); }
+  release(layer: number): void { this.come.delete(layer); this.card.delete(layer); }
 
   /** The card's tiles are empty (a lost context): none come, every layer's numbers are zero. */
   reset(): void {
     this.come.clear();
+    this.card.clear();
     this.numbers.fill(0);
     this.firstDirty = 0; this.dirtyEnd = MOST_TILES;
   }
@@ -102,7 +128,7 @@ export class TileUpload {
   }
 
   /** Send one tile whole, including its metadata. A tile that has waited takes its turn before later arrivals. */
-  sendTile(gpu: Gpu, preferred?: number, sent?: (depth: number, x: number, y: number) => void): number {
+  sendTile(gpu: Gpu, preferred?: number, sent?: (depth: number, x: number, y: number, again: boolean) => void): number {
     const oldest = this.come.keys().next().value;
     if (oldest === undefined) return 0;
     const first = this.come.get(oldest)!;
@@ -115,9 +141,12 @@ export class TileUpload {
     // The pieces of line the tile holds, under the second plane (whole rows).
     const rows = piecesHeld(tile.data.length, side);
     if (rows > 0) gpu.writeBox(this.areas!, tile.data.subarray((PLANE_A + PLANE_B + PLANE_C) * side * side), [0, side, side, rows], 0, layer);
+    const again = this.card.has(layer);
+    this.card.set(layer, tile.version);
+    this.flag(layer, tile.version);
     const metadata = this.sendNumbers(gpu);
     this.come.delete(layer);
-    sent?.(this.numbers[4 * layer], this.numbers[4 * layer + 1], this.numbers[4 * layer + 2]);
+    sent?.(this.numbers[4 * layer], this.numbers[4 * layer + 1], this.numbers[4 * layer + 2], again);
     this.sent++;
     this.written++;
     return tile.data.byteLength + metadata;

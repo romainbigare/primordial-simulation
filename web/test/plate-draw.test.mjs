@@ -9,7 +9,7 @@ test('slices reuse the admitted footprint and check each current tile and the sl
   const at = { depth: 5, x: 0, y: 0 }, d = new PlateDrawing(3, at, 7);
   const tree = { depth: 8, x: 1, y: 1 }, ground = [at, tree], held = new Set(ground);
   const slot = { at, version: 7, ground };
-  const st = { store: { slot: n => n === 3 ? slot : null }, land: { tiles: held } };
+  const st = { store: { slot: n => n === 3 ? slot : null }, land: { tiles: held }, versions: { pending: null } };
   assert.equal(dataReady(st, d, null), true);
   held.delete(tree);
   assert.equal(dataReady(st, d, null), false);
@@ -32,10 +32,10 @@ test('a treeless plate still clears the slice of its reused canopy layer', () =>
 test('replanning reuses only matching footprints and always checks residency', () => {
   const at = { depth: 6, x: 0, y: 1 };
   let reads = 0, resident = false;
-  const planFor = new Function('queueFor', 'plateReads', 'placeKey', 'immediatePlate', 'groundWanted', 'isBase',
+  const planFor = new Function('queueFor', 'plateReads', 'placeKey', 'immediatePlate', 'groundWanted', 'isBase', 'groundFor',
     `${plain('map-plan')}\nreturn planFor;`)(
     (_g, _sc, a) => [{ want: { at, ready: a.ready(at) }, aside: false }],
-    () => { reads++; return { ground: [at] }; }, () => 1, () => true, () => ({}), () => false);
+    () => { reads++; return { ground: [at] }; }, () => 1, () => true, () => ({}), () => false, st => t => st.land.tiles.has(t));
   const g = { meta: { depths: [5, 13], size: 256 }, map: { w: 32, h: 32, square_depth: 2 } };
   const shown = { id: 1, cover: 1 };
   const st = { store: { size: 0 }, versions: { shown, current: shown }, budget: { },

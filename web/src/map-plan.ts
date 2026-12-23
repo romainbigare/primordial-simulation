@@ -13,7 +13,7 @@ import { type Want, groundWanted, queueFor } from './plate-queue';
 import { behind } from './map-version';
 import { PlateCompose } from './plate-compose';
 import { type Page, across } from './ground-types';
-import { plateReads } from './plate-draw';
+import { plateReads, groundFor } from './plate-draw';
 import { GROUND_STEP, type MapState } from './map-state';
 import { MOST_PX_PER_M } from './map-camera';
 
@@ -61,13 +61,14 @@ export function gridFor(st: MapState): void {
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
 
-/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none, or one a change of the ground made stale). */
+/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none, or one a change of the ground made stale,
+ * which a version of places keeps: it is of the world of the version shown, and is drawn again after). */
 export function freshSlot(st: MapState, g: Grid, p: PlateAt): number | null {
   const { store } = st, pending = st.versions.pending, aside = store.aside(p);
   const slot = aside ?? (pending ? store.best(p) : null);
   if (slot === null) return null;
   const s = store.slot(slot)!;
-  return s.stale || (aside === null && behind(g, s, pending!)) ? null : slot;
+  return (s.stale && !pending?.boxes) || (aside === null && behind(g, s, pending!)) ? null : slot;
 }
 
 /** Whether the plate kept at `p` is whole, not stale, and not behind the version shown. */
@@ -121,7 +122,7 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
     const key = placeKey(p);
     const ground = dependencies.get(key) ?? previous?.get(key) ?? footprint(p, current.cover);
     dependencies.set(key, ground);
-    return ground.every(t => tiles.has(t));
+    return ground.every(groundFor(st, current.id));
   }
   if (into) {
     const mirror = pending && shown ? pendingMirror(st, g) : null;
