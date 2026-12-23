@@ -1,6 +1,7 @@
 // Which sounds the god tools' events make, and how loud and from where the player hears them (sound.ts). Read from the
 // one list of events (tool-events.ts) as the shake and the buzz are (jolt.ts): a tool adds events, never its own sound.
 import { strikeAgeS } from './jolt';
+import { nearWay } from './plate-choice';
 import type { ToolEvent, ToolEvents } from './tool-events';
 import type { Point } from './stroke';
 
@@ -33,9 +34,9 @@ const PAN_MOST = 0.8;
 
 /** How loud (0..1) and from which side (-1..1) a place `at` (squares) is heard on the view `v` (its corner and size,
  * squares) of squares `squareM` m a side: in full in the view and close by, falling by the square of the distance out of
- * it, and soft from far above. */
-export function heardAt(at: Point, v: { x: number; y: number; w: number; h: number }, squareM: number): { level: number; pan: number } {
-  const dx = at[0] - (v.x + v.w / 2), dy = at[1] - (v.y + v.h / 2), away = Math.hypot(dx, dy) / Math.max(Math.hypot(v.w, v.h) / 2, 1e-9);
+ * it, and soft from far above. `wrapW`: the width of a map that repeats east and west, squares (0: it does not). */
+export function heardAt(at: Point, v: { x: number; y: number; w: number; h: number }, squareM: number, wrapW = 0): { level: number; pan: number } {
+  const east = at[0] - (v.x + v.w / 2), dx = wrapW ? nearWay(east, wrapW) : east, dy = at[1] - (v.y + v.h / 2), away = Math.hypot(dx, dy) / Math.max(Math.hypot(v.w, v.h) / 2, 1e-9);
   const zoom = Math.min(Math.max(Math.sqrt(NEAR_VIEW_M / Math.max(v.w * squareM, 1)), FAR_LEAST), 1);
   return { level: zoom * (away <= 1 ? 1 : 1 / (away * away)), pan: PAN_MOST * Math.min(Math.max(dx / Math.max(v.w / 2, 1e-9), -1), 1) };
 }

@@ -3,7 +3,7 @@
 // lacks at its place, the softest first, then by its depth, the coarser first, so each level is drawn over the whole of the place before the next; then by how
 // far it lies from where the camera is going. Pure: no GPU, no DOM.
 import { fastZoom } from './camera-motion';
-import { type Screen, plateInView, screenAt, sourceOf, squaresInView } from './plate-choice';
+import { type Screen, plateInView, screenAt, sourceOf, squaresInView, nearWay } from './plate-choice';
 import { type Grid, type PlateAt, type Squares, levelsAt, parentOf, squaresOfPlate } from './plate-grid';
 import { PlateClipmap } from './plate-clipmap';
 
@@ -104,7 +104,7 @@ function nearness(g: Grid, sc: Screen): (at: Squares) => number {
   const then = sc.then, cx = (sc.w / 2 - then.ox) / then.s, cy = (sc.h / 2 - then.oy) / then.s, half = Math.hypot(sc.w, sc.h) / (2 * sc.cam.s);
   return ([x0, y0, x1, y1]) => {
     let dx = (x0 + x1) / 2 - cx;
-    if (sc.wrap) dx -= Math.round(dx / g.map.w) * g.map.w;
+    if (sc.wrap) dx = nearWay(dx, g.map.w);
     const x = Math.hypot(dx, (y0 + y1) / 2 - cy) / half;
     return (NEAR_MOST * x) / (1 + x);
   };

@@ -30,4 +30,7 @@ test('a strike is loudest near and close, softer out of the view and from far ab
   assert.ok(out.level < 0.1 && out.pan > 0);
   assert.ok(high.level < near.level && high.level > 0);
   assert.ok(heardAt([0, 5], view, 100).pan < 0);
+  // On a map 360 squares round, a strike just west of the seam is just west of a view just east of it.
+  const seam = heardAt([358, 5], { x: 0, y: 0, w: 10, h: 10 }, 100, 360);
+  assert.ok(seam.pan < 0 && seam.level > 0.5 && heardAt([358, 5], view, 100).level < 0.01);
 });
