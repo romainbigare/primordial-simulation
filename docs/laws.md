@@ -1962,7 +1962,9 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   slots' leaves (`bed::leaf_per_kg`).
 - **The layer** (`bed::layer`, the cell's): its relative vapour h runs in a line from the air near the ground at the
   top (`World::near_ground`) to, at the bottom, between that and saturation by s, the share of what the drier land
-  holds for roots that it holds (Manabe 1969). The saturated share (`inside::saturated_share`) carries no flame. Snow
+  holds for roots that it holds (Manabe 1969). The saturated share (`inside::saturated_share`) carries no flame, nor
+  does the land under a flood's sheet (`bed::shelter`: the samples of `Aftermath::flood` under more than 1 cm, while the
+  cell holds some of its sheet, 0 "The flood path"); the two cannot be told apart, so the larger share stands. Snow
   (`contract::Place::snow`) hides the remains.
 - Liquid held: the sorption curve `sorb_scale` (−ln(1 − h))^`sorb_power` per kg dry (Nelson 2000; h ≤ `SORB_HIGHEST`),
   plus as duff `duff_hold` × s × the share of its depth.
@@ -1995,7 +1997,7 @@ reactions' rates (those of rot): surface fires are limited by heating the next f
   and cured leaves hold over their whole depth (no more than the ground holds), then warms them to `t_light`, and warms
   the leaves of the living crowns over them (soft tissue and the walls of their leaves, `Cover::foliage`) to `t_light` and boils off the liquid of their living tissue
   (`life::WET_TISSUE`, `bed::crowns_take`): q J a m². Heat e over the share s lights s × min(1, e / q) (`Bed::over`), off
-  the saturated share, on the covered share; that bed burns whole and dry with the crowns over it (`Bed::kept`) even
+  the share saturated or under a sheet, on the covered share; that bed burns whole and dry with the crowns over it (`Bed::kept`) even
   where it would carry no flame. The vapour of the remains' liquid goes to the aside node with its heat and latent heat,
   the rest of the heat (the crowns' liquid is not a substance of the world) to the air; unused heat stays in the ground
   (`flame::boiled`). `flame::needed` caps what an edit adds. Where the cell's own beds carry a flame, the flame runs on

@@ -34,6 +34,7 @@ pub(crate) use inside::sheet_m3;
 pub use inside::{land_shares, levels, lowest, means, sheet_depths, sheet_levels, shores, Aftermath};
 pub(crate) use level::level_of;
 pub use potential::total as potential;
+pub(crate) use runoff::SHEET_LEAST_M;
 pub use shore::{shore, Feet, Shore};
 pub use swell::{flood_channels, flood_flows, flood_runs, streams_now, swollen, FloodFlow, FLOOD_LEAST_M3S, SHEET_LOAD_G};
 
