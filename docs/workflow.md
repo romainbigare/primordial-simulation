@@ -228,6 +228,10 @@ worth naming (every first draw of a program's use and every new texture, uploads
 more; `web/src/cost.ts`, kept only while Debug records). `README.txt` in the zip says each word; `summary.txt` lists
 the slowest. A call the card made the page wait for is charged to whichever call met the full queue first.
 
+A `slow-batch` event names what a batch of the map held that landed more than 50 ms after its frame: the ms to its sending
+and to landed, the plate pixels, plates begun and tree cells decided, the ground sent, whether a tool asked the card a
+question, the live layers drawn and the version pending (`web/src/batch-log.ts`). `summary.txt` names the ten slowest.
+
 Each `perf` sample and each sample of the interrupted report also holds `walk_groups`, the groups of animals the page holds
 (tens of thousands or more means the walk makes groups no view needs).
 

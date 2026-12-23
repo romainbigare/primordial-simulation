@@ -560,7 +560,7 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
    where what the stroke moved since is drawn over the tile or nothing moved. When the tile is made again it marks the
    plates that read it, and they are drawn again in their turn, after the version is shown. A tile is sent whole in one
    batch; while it waits to be sent no page names it.
-   **The squares an edit changed are told by the core's side, not found by comparing tables** (`wasm/src/edit/touched.rs`): an edit runs the month's start, which moves the rows of every cell. They are the cells an act writes, the ground moved, the cells the flames reached, the box a flood's course spanned, and, where the ground was read anew, the samples whose discharge changed by more than the page is sent it again for. **A box holds its own reach**: a plate or a trees' tile is behind a version of places where the rectangle it draws overlaps a box, and each teller grows its box by what its change reaches: cells and sweeps by `BLEND_SQUARES` (`blendedBox`), a mark by its ground's reach and what a standing plant draws from its foot (`PLANT_ASIDE_M` aside and south, `PLANT_NORTH_M` north, `lattices.ts`: a mark takes plants whose feet lie on it; a felled trunk, which alone reaches farther, is left as it lies). A press (Stomp, Flick) and a slaying name none: a mark is its own place (`blow-book.ts`) and the bodies are drawn live. They are drawn once the frame that brought them is published. The version's generations are made from the shown version's (`CoverMarks.patch`, `Land.patch`, `gen-patch.ts`): the latest numbers in the changed squares, the shown version's everywhere else, so the other cells keep their month till the season turns. Where the latest tables have another shape (other kinds), the version is of the whole map. A trail built stales the plates under it at once (drawn again in rank order), and no other event stales a plate. **A plate reads what the world publishes only through its version.** The cover's
+   **The squares an edit changed are told by the core's side, not found by comparing tables** (`wasm/src/edit/touched.rs`): an edit runs the month's start, which moves the rows of every cell. They are the cells an act writes, the ground moved, the cells the flames reached, the box a flood's course spanned, and, where the ground was read anew, the samples whose discharge changed by more than the page is sent it again for. **A box holds its own reach**: a plate or a trees' tile is behind a version of places where the rectangle it draws overlaps a box, and each teller grows its box by what its change reaches: cells and sweeps by `BLEND_SQUARES` (`blendedBox`), a mark by its ground's reach and what a standing plant draws from its foot (`PLANT_ASIDE_M` aside and south, `PLANT_NORTH_M` north, `lattices.ts`: a mark takes plants whose feet lie on it; a felled trunk, which alone reaches farther, is left as it lies). A press (Stomp, Flick) and a slaying name none: a mark is its own place (`blow-book.ts`) and the bodies are drawn live. They are drawn once the frame that brought them is published. The version's generations are made from the shown version's (`CoverMarks.patch`, `Land.patch`, `gen-patch.ts`): the latest numbers in the changed squares, the shown version's everywhere else, so the other cells keep their month till the season turns. Where the latest tables have another shape (other kinds), the version is of the whole map. A trail stales the plates under the box of what it changed at once (drawn again in rank order; see the animals' trails below), and no other event stales a plate. **A plate reads what the world publishes only through its version.** The cover's
    table and field, and the live map's table with its rows, melting point, sea level, fade and wind, are each a **generation** on
    the card (`generations.ts`, `CoverMarks.adopt`, `Land.adopt`): a publish makes the next generation due, the version that begins
    takes the latest (a version of places one made from its predecessor's), and a plate takes once, when it begins, what it reads of the cover's
@@ -594,11 +594,10 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
      plates' time on top**: a frame at rest, so a card with a large fixed time (the live layers, the effects) still draws
      plates, and a card dear a pixel settles at small batches.
      How much the plates may add, and the least a batch holds, follow how urgent they are. **Awaited** plates are what the
-     player waits for: a small change the hand made (a blow's mark, at most `AWAITED_PLATES_MOST` plates), or a screen that
-     lacks plates (`map-plan.ts` `awaited`). They may add five
-     frames at rest, and a batch of them holds two plates at least, so the card gives them most of its time for the few
-     batches they take. All others (a season, an event, ground the hand moved over most of the view, plates ahead of the
-     view) hold a quarter of a plate's rows at
+     player waits for: a screen that lacks plates (`map-plan.ts` `awaited`). They may add five
+     frames at rest, and a batch of them holds two plates at least (about 80 ms at 600 ms a megapixel, beside which a batch's
+     fixed cost is small), so the card gives them most of its time for the few batches they take. All others (a season, an
+     event, a mark or a trail drawn again where it changed, plates ahead of the view) hold a quarter of a plate's rows at
      least, about 10 ms on a card of 600 ms a megapixel: the frames come first. What the plates may add falls to half a
      frame as the camera moves fast (`CameraMotion.pace`, the same reading as the look ahead). The room starts at two
      plates and is at most eight.
@@ -850,6 +849,11 @@ have travelled overlapping legs more than once. `web/src/trail-history.ts` obser
 retaining up to 8,192 bins in this page. This visual record persists through camera moves and changes of month.
 Edits clear the affected area, and rewinding, undoing or replacing the world clears the record. Paths outside
 the observed movement are never filled in. Wear changes neither the simulation nor its saved state.
+A footfall tells its own place (`web/src/trail-book.ts`): a leg whose trodden share (to 8 bits) or width changed, or that is
+let go, adds the box of the squares it can have drawn (its line as far as the shader draws it on the coarsest picture that
+shows it, and what a plant it treads down draws from its foot: `plantRect`, `lattices.ts`, the same reach a mark has). Near
+boxes join (`addBox`) and are told once a second (`map.stale`). An edit forgets the legs on the ground it moved, and those
+alone, and tells their boxes.
 
 **Animal contact with the ground** follows visible elapsed motion keys and the walk's own drinking interval.
 The page reads resident navigation samples for up to 32 observations per frame, keeps at most 512 bodies and
