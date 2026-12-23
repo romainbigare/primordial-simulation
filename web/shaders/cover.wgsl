@@ -1,4 +1,4 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl felled.wgsl cover_layers.wgsl landscape_anchor.wgsl cover_roots.wgsl cover_composition.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl fire_scar.wgsl trail.wgsl blows.wgsl ground_surface.wgsl blow_reach.wgsl blow_mats.wgsl snag.wgsl lay.wgsl live_depth.wgsl detail_names.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl hollows.wgsl gullies.wgsl relief.wgsl clumps.wgsl crowns.wgsl fallen.wgsl cover_layers.wgsl landscape_anchor.wgsl cover_roots.wgsl cover_composition.wgsl cover_herbs.wgsl cover_patch.wgsl cover_sward.wgsl cover_field.wgsl lush.wgsl no_grass.wgsl sprites.wgsl snag_sprites.wgsl heights.wgsl tex.wgsl plant.wgsl cells.wgsl mark_kinds.wgsl mark_foot.wgsl mark.wgsl mark_living.wgsl mark_dead.wgsl mark_plant.wgsl cast.wgsl models.wgsl fire.wgsl fire_burn.wgsl fire_scar.wgsl trail.wgsl blows.wgsl ground_surface.wgsl blow_reach.wgsl blow_mats.wgsl snag.wgsl lay.wgsl live_depth.wgsl detail_names.wgsl
 // The plant cover's marks over the live map (web/src/textures.ts): the trees and bushes, at every frame, plant by plant
 // where a plant takes a few pixels; where it takes less, the ground draws it as a field of the same colours
 // (lib/cover_field.wgsl), and the herbs always so, as its sward. Each lattice of marks (web/src/canopy.ts `LATTICES`)
@@ -126,15 +126,13 @@ fn lattice(dst: ptr<function, vec4f>, shade: ptr<function, f32>, p: vec2f, l: i3
       if (shows <= 0.0) { continue; }
       let g = decided_fire(l, k);
       let q = marked_plant(l, k, m, g.w);
-      let felled = course_felled_byte(g.y);
       // A tree the print of a tool lays flat (blows.wgsl `blows_foot`) is a mat on the ground, drawn first, under every plant that stands (blow_mats.wgsl).
-      let squash = stood_squash(l, foot, !felled);
+      let squash = stood_squash(l, foot, true);
       if (mats != (squash.squash > 0.0)) { continue; }
       if (mats) {
         if (g.y > 0.0) { broken_over(dst, foot, q.h, q.r.y, p, e, shows, light, squash.age); } else { crushed_over(dst, q, p, e, shows, light, squash.age); }
         continue;
       }
-      if (felled) { snag_over(dst, shade, course_felled(l, k, q.h, lie_read(m), g.xz), p, l, k, e, shows, light, m.depth); continue; }
       if (g.y > 0.0) { snag_over(dst, shade, burnt_tree(l, k, q.h, dead_months(g.y)), p, l, k, e, shows, light, 0.0); continue; }
       plant(dst, shade, q, p, e, shows, g.xz, light * (1.0 - SWARD_SHADE * m.under) * select(vec3f(1.0), canopy, l == STANDS));
     }

@@ -137,7 +137,7 @@ export class Vegetation implements GpuLayer {
       return { cx, cy, tiles: tilesOf(l, cx, cy, mapCells(g, l)) };
     });
     const keep = new Set(reads.flatMap(r => r?.tiles.map(placeKey) ?? [])), rankOf = (t: TileAt) => (keep.has(placeKey(t)) ? -Infinity : v.trees.rankOf(t));
-    const felled = k.felled || land.felling.on, table: number[][] = [], todo: Decide[] = [], atlas = this.tiles.atlas(gpu);
+    const felled = k.felled, table: number[][] = [], todo: Decide[] = [], atlas = this.tiles.atlas(gpu);
     const words = Object.fromEntries([BIND.marksKind, BIND.marksShows, BIND.marksFire, BIND.marksBox].map((b, w) => [b, atlas.words[w]]));
     for (const read of reads) {
       if (!read || !read.tiles.length) { table.push([0, 0, 0, 0], [-1, -1, -1, -1]); continue; }

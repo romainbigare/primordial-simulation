@@ -33,9 +33,6 @@ export function groupsOf(r: Float32Array): Float32Array[] {
   return out;
 }
 
-/** The most of min(h, H)² u² a flood presses the stems of group `g` of the kind of row `r` with that they bear, m⁴/s²
- * (the core's `edit::bound`: a flood whose `edit::reach` passes it breaks them; infinite for plants that bend). */
-export const boundOf = (r: Float32Array, g: number) => r[groupAt(g, TABLE_GROUP.bound)];
 
 // Colour: reflectances in linear light, from a leaf's measured reflectance moved by the numbers the model holds; the
 // GPU turns light into the screen's bytes once (draw.wgsl `srgb`). Chemistry 0 gives every part of the cover one

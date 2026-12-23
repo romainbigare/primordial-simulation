@@ -16,13 +16,14 @@ import type { CellTable } from './cell-table';
 import { part, type Steps } from './month-stage';
 import { groundDetail } from './detail';
 import { type Moment, between } from './between';
-import { Felling } from './flood-felling';
+import { Fallen } from './flood-fallen';
 import type { CourseFrame } from './flood-course';
 import { BIND, ROLL_LONGEST_M, ROLL_SHORTEST_M, TABLE_PLANE } from './layout';
 import { Generations } from './generations';
 import { riversReach, type Laws, type SamplesOf } from './land-laws';
 import { OVER_FADE, tableOf } from './land-table';
 import { LandFlows } from './land-flows';
+import type { Logs } from './flood-state';
 import { LandRock } from './land-rock';
 import { LandWind } from './land-wind';
 import { FieldUploads } from './texture-changes';
@@ -78,8 +79,8 @@ export class Land {
   /** The latest square-sized Earth atmosphere field and stable world seed. */
   atmosphere: AirField = { climate: new Float32Array(0), plantCover: new Uint8Array(0) };
   atmosphereSeed = 0;
-  /** The trees a flood's course breaks as its front passes (flood-felling.ts), set by the flood's layer. */
-  readonly felling = new Felling();
+  /** The share of the tall plants a flood's course has taken (flood-fallen.ts), set by the flood's layer. */
+  readonly fallen = new Fallen();
   /** The frame the table was last set for (`between.frames`). */
   private frameSeen = -1;
   /** Squares with any measured depth. A shortcut only for a view containing the entire square. */
@@ -108,6 +109,9 @@ export class Land {
   /** The water the floods left standing and the silt they carried out, as the live layer draws them (flood-state.ts
    * `standingOf`; null: none). */
   get standing(): CourseFrame | null { return this.flows.standing; }
+
+  /** The logs the world keeps (land-flows.ts `logs`). */
+  get logs(): Logs { return this.flows.logs; }
 
   /** The water that stood in the frame before (land-flows.ts `before`). */
   get standingBefore(): CourseFrame | null { return this.flows.before; }
@@ -287,14 +291,14 @@ export class Land {
     if (!g) return null;
     const m = this.tiles.map;
     const s = this.samples, { flows, floods } = timed(BOOK.landParts.flows, () => this.flows.textures(gpu)), rock = timed(BOOK.landParts.rock, () => this.rock.texture(gpu));
-    const felled = timed(BOOK.landParts.felling, () => this.felling.binds(gpu));
-    if (felled.sent) this.written++;
+    const fallen = timed(BOOK.landParts.fallen, () => this.fallen.binds(gpu));
+    if (fallen.sent) this.written++;
     const t = this.tiles.textures(gpu, page, treeSlot), l = this.laws, tm = this.tiles.meta;
     const u = new Uniforms(LAND_VEC4S).vec4(m.cell_m, m.w, m.h, m.square_depth).vec4(tm.size, tm.gutter, t.page.depth, tm.step_most)
       .vec4(g.melt, l.line, g.sea, s.duneAngle == null ? Number(this.hasAnyDunes()) : 2 + s.duneAngle).vec4(l.soil_m, l.wet_depth, l.rooted_from, l.film).vec4(l.channel_width, l.channel_width_exp, l.channel_depth, l.channel_depth_exp)
       .vec4(s.across, s.down, s.depth, this.drawn).vec4(tm.along_wrap, l.flood, l.flood ** -l.station, l.flood_load).vec4(...l.line_law)
       .vec4(moment.share, moment.flowShare, moment.realS, g.rows).vec4(g.run, ...this.band);
-    return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => g.windTex), [BIND.windSampler]: 'smooth', ...felled.binds };
+    return { [BIND.land]: u.buffer, [BIND.atlas]: t.atlas, [BIND.pages]: t.pages, [BIND.tileOf]: t.tiles, [BIND.table]: g.tex, [BIND.areas]: t.areas, [BIND.others]: t.others, [BIND.flows]: flows, [BIND.rockField]: rock, [BIND.floodTex]: floods, [BIND.windTex]: timed(BOOK.landParts.wind, () => g.windTex), [BIND.windSampler]: 'smooth', ...fallen.binds };
   }
 
   /** What the draws that read the live map's laws read (`lawBinds`) as it stands, as text, but for its real time (the
@@ -333,6 +337,6 @@ export class Land {
       this.release(gpu, []);
       this.flows.stop(gpu); this.rock.stop(gpu);
     }
-    this.felling.stop(gpu);
+    this.fallen.stop(gpu);
   }
 }

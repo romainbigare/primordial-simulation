@@ -89,7 +89,7 @@ pub fn plant_ground(ph: &Physics, mass: f64) -> f64 {
 
 /// The loose ground a plant `height` m tall roots in, m: `root_per_height` of its height, no less than `root_least`
 /// (rooting depth grows with a plant's size; Schenk and Jackson 2002).
-pub(super) fn need(ph: &Physics, height: f64) -> f64 {
+pub(crate) fn need(ph: &Physics, height: f64) -> f64 {
     (ph.root_per_height * height).max(ph.root_least)
 }
 

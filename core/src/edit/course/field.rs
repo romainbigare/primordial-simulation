@@ -92,6 +92,7 @@ pub(in crate::edit) struct Field {
     pub stems: Vec<u32>,
     pub spread: Vec<bool>,
     pub through: Vec<f32>,
+    pub most: Vec<f32>,
     pub arrive: Vec<f32>,
     pub peak: Vec<f32>,
     pub fast: Vec<f32>,
@@ -177,7 +178,7 @@ impl Field {
         for v in [&mut self.qx, &mut self.qy, &mut self.hx, &mut self.hy, &mut self.qc, &mut self.got] {
             v.push(0.0);
         }
-        for v in [&mut self.peak, &mut self.fast, &mut self.deep_s, &mut self.through, &mut self.push, &mut self.rush] {
+        for v in [&mut self.peak, &mut self.fast, &mut self.deep_s, &mut self.through, &mut self.most, &mut self.push, &mut self.rush] {
             v.push(0.0);
         }
         self.lean.push([0.0; 2]);
