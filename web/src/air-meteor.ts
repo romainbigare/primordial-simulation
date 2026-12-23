@@ -1,15 +1,15 @@
-// The Meteor shower, a layer of the live layer (live-pass.ts): each landing's flash, shock and splash on the ground
-// (shaders/meteor.wgsl), its cloud in the soft picture (cloud.wgsl, soft-target.ts), and each body falling over the
-// clouds (meteor.wgsl). What burns after is the fire's (flames.ts), its waves in liquid the Tsunami's (air-wave.ts),
-// its crater the ground's. Each draw covers its own thing's box.
+// The Meteor shower, a layer of the live layer (live-pass.ts): on the ground each landing's shock (meteor_shock.wgsl) or
+// splash (meteor_splash.wgsl) and the light of its flash and glow (meteor_glow.wgsl), its cloud in the soft picture
+// (cloud.wgsl, soft-target.ts), and each body falling over the clouds (meteor_fall.wgsl). What burns after is the fire's
+// (flames.ts), its waves in liquid the Tsunami's (air-wave.ts), its crater the ground's. Each program's vertex stage lays
+// its quads over what it shows.
 import { spend } from './cost';
 import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import {
   BIND, CLOUD_CAP_CREEP, CLOUD_CAP_FIRST, CLOUD_CAP_LOW, CLOUD_CAP_OVER, CLOUD_CAP_RISE, CLOUD_CAP_ROUND, CLOUD_CAP_SWELL, CLOUD_ERODE_REACH, CLOUD_FLARE,
-  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, CLOUD_STEM_CAPS, CRATER_GLOW_RADII, LIGHT_SIDE, LIGHT_UP, METEOR_COVER_MOST, METEOR_NEAR_MOST, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S, TRAIL_SIDE_HEADS,
-  TRAIL_SIDE_SHARE,
+  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, CLOUD_STEM_CAPS, LIGHT_SIDE, LIGHT_UP, METEOR_COVER_MOST, METEOR_NEAR_MOST, NEAR_RADII, SHOCK_SEGMENTS, SHOCK_SEEN_S, TRAIL_PIECES,
 } from './layout';
-import { AirFrame, AirGround, Box, boxAround, joinedBox } from './air-frame';
+import { AirFrame, AirGround, Box } from './air-frame';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 
 /** What the shower shows (tool-specs.ts `meteorSpec`), places in m from the map's corner: each body falling (where its
@@ -25,10 +25,6 @@ export interface MeteorSpec {
 
 /** The most bodies and landings the programs hold (lib/shower.wgsl): the newest are kept. */
 const SHOWER_MOST = 8;
-/** A splash reaches this many crater radii to each side and above, more by this many a second of its steam's clock,
- * beside the way the wind carries it (lib/splash.wgsl). */
-const SPLASH_REACH_RADII = 4, SPLASH_GROWS = 0.15;
-
 /** How far a height's shadow runs along each axis of the ground, a share of the height. */
 const SUN_RUN = LIGHT_SIDE / LIGHT_UP;
 
@@ -43,36 +39,24 @@ function cloudBox(h: MeteorSpec['landed'][number], clock: number, wind: [number,
   return [x - reach, y - reach - top, x + far, y + far];
 }
 
-/** The part of a landing's draws: the box of what it shows on the ground now (null: nothing). */
-function groundBox(h: MeteorSpec['landed'][number], near: number, wind: [number, number]): Box | null {
-  const clock = h.age * (CLOUD_NEAR_RATE + (1 - CLOUD_NEAR_RATE) * near);
-  if (!h.wet) return boxAround(h.at, (clock < SHOCK_SEEN_S ? 1.15 * SHOCK_REACH : CRATER_GLOW_RADII) * h.craterM);
-  if (clock >= CLOUD_S) return null;
-  const b = boxAround(h.at, h.craterM * (SPLASH_REACH_RADII + SPLASH_GROWS * clock));
-  return [b[0] + Math.min(wind[0] * clock, 0), b[1] + Math.min(wind[1] * clock, 0), b[2] + Math.max(wind[0] * clock, 0), b[3] + Math.max(wind[1] * clock, 0)];
-}
-
-/** The box of a falling body, its trail and the shadows of both. */
-function fallBox(b: MeteorSpec['falling'][number]): Box {
-  const len = Math.hypot(b.top[0] - b.head[0], b.top[1] - b.head[1]);
-  const side = TRAIL_SIDE_HEADS * b.headM + TRAIL_SIDE_SHARE * len;
-  return joinedBox([b.head, b.top, b.under, b.underTop].map(p => boxAround(p, side)))!;
-}
+/** The programs of the screen's pixels, and one draw of one: of the landing or the body `k`, `instances` quads. */
+const PROGRAMS = ['meteor_shock', 'meteor_splash', 'meteor_glow', 'meteor_fall'];
+interface Part { program: string; k: number; instances: number }
 
 export class MeteorLayer implements LiveLayer {
   readonly name = 'meteor';
   readonly effect = true;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
-  /** The draws `frame` decided: the landings' on the ground and the bodies' in the air, each over its box. */
-  private readonly under: { rect: number[]; k: number }[] = [];
-  private readonly over: { rect: number[]; k: number }[] = [];
+  /** The draws `frame` decided: the landings' on the ground and the bodies' in the air. */
+  private readonly under: Part[] = [];
+  private readonly over: Part[] = [];
   private binds: Draw['binds'] = {};
 
   /** `read`: what the shower shows now, for a view `viewM` m tall (null: nothing); `coming`: whether a body or a landing
    * is still to show; `ground`: the ground window the shock reads. */
   constructor(private read: (nowMs: number, viewM: number) => MeteorSpec | null, private coming: (nowMs: number) => boolean, private ground: AirGround) {}
 
-  warm(gpu: Gpu): void { notMade(gpu, ['meteor', 'cloud', 'soft', 'shore']); }
+  warm(gpu: Gpu): void { notMade(gpu, [...PROGRAMS, 'cloud', 'soft', 'shore']); }
 
   frame(f: LiveFrame): LiveNeed {
     this.under.length = this.over.length = 0;
@@ -91,17 +75,16 @@ export class MeteorLayer implements LiveLayer {
     hits.forEach((hit, k) => {
       spend(hit.wet ? 'impacts wet' : 'impacts dry', 1);
       spend('impact age ms', hit.age * 1000);
-      const rect = a.rect(groundBox(hit, near(hit.craterM), spec.wind));
-      if (rect) this.under.push({ rect, k });
       const clock = hit.age * (CLOUD_NEAR_RATE + (1 - CLOUD_NEAR_RATE) * near(hit.craterM));
+      // (The dust or the spray first, the landing's light over it.)
+      if (hit.wet) this.under.push({ program: 'meteor_splash', k, instances: 1 });
+      else if (clock < SHOCK_SEEN_S) this.under.push({ program: 'meteor_shock', k, instances: SHOCK_SEGMENTS });
+      this.under.push({ program: 'meteor_glow', k, instances: 1 });
       const cloud = !hit.wet && hit.strong > 0 && clock < CLOUD_S ? a.rect(cloudBox(hit, clock, spec.wind)) : null;
       if (cloud) clouds.push({ rect: cloud, k });
     });
-    falls.forEach((b, k) => {
-      const rect = a.rect(fallBox(b));
-      if (rect) this.over.push({ rect, k });
-    });
-    const missing = this.under.length + this.over.length ? notMade(f.gpu, ['meteor']) : [];
+    falls.forEach((_, k) => this.over.push({ program: 'meteor_fall', k, instances: 1 + TRAIL_PIECES }));
+    const missing = this.under.length + this.over.length ? notMade(f.gpu, PROGRAMS) : [];
     f.waiting.push(...missing);
     if (missing.length) this.under.length = this.over.length = 0;
     if (this.under.length + this.over.length + clouds.length === 0) return 0;
@@ -121,14 +104,15 @@ export class MeteorLayer implements LiveLayer {
     return clouds.length;
   }
 
-  draw(p: Pass, f: LiveFrame, trees: Texture): void { this.part(p, f, trees, this.under, 0); }
+  draw(p: Pass, f: LiveFrame, trees: Texture): void { this.part(p, f, trees, this.under); }
 
-  above(p: Pass, f: LiveFrame, trees: Texture): void { this.part(p, f, trees, this.over, 1); }
+  above(p: Pass, f: LiveFrame, trees: Texture): void { this.part(p, f, trees, this.over); }
 
-  private part(p: Pass, f: LiveFrame, trees: Texture, draws: { rect: number[]; k: number }[], falling: number): void {
+  private part(p: Pass, f: LiveFrame, trees: Texture, draws: Part[]): void {
     if (!draws.length) return;
     const binds = { ...this.binds, ...f.soft.binds(f.gpu), [BIND.treesTex]: trees };
-    for (const { rect, k } of draws) p.draw('meteor', { rect, binds: { ...binds, [BIND.pick]: new Uniforms(1).vec4(k, falling).buffer } }, true);
+    const rect = [0, 0, Math.round(f.w * f.d), Math.round(f.h * f.d)];
+    for (const { program, k, instances } of draws) p.draw(program, { rect, instances, binds: { ...binds, [BIND.pick]: new Uniforms(1).vec4(k).buffer } }, true);
   }
 
   /** The shower as the programs read it, its pixels `m` metres across. */

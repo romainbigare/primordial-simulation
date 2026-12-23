@@ -1,4 +1,4 @@
-// The Meteor shower's layer of the bench (meteor.wgsl, cloud.wgsl): the page's own `MeteorLayer` (src/air-meteor.ts) given the
+// The Meteor shower's layer of the bench (meteor_*.wgsl, cloud.wgsl): the page's own `MeteorLayer` (src/air-meteor.ts) given the
 // scene's landings (each aged by the picture's time) and bodies falling, over the still ground; no ground window (the shock
 // reads flat dry ground).
 import { MeteorLayer, type MeteorSpec } from '../../src/air-meteor';
@@ -39,6 +39,6 @@ class BenchShower implements BenchLive {
 
 export const shower: BenchLayer = {
   name: 'meteor',
-  programs: ['meteor', 'cloud', 'soft'],
+  programs: ['meteor_shock', 'meteor_splash', 'meteor_glow', 'meteor_fall', 'cloud', 'soft'],
   fill(scene, ctx) { return scene.shower ? new BenchShower(scene, ctx) : null; },
 };

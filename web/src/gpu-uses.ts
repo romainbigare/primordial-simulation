@@ -24,7 +24,7 @@ export const USES: Record<string, Use[]> = {
   plates: [canvas(false), canvas(true), into(1)], snow_ramp: [into(1)], fall_noise: [into(1)], plate_trees: [into(1)],
   // The live layers over the screen (live-pass.ts), the tools' effects among them.
   members: [canvas(true)], thrown: [canvas(true)], tree_leaves: [canvas(true)], interactions: [canvas(true)], lines: [canvas(true)], signs: [canvas(true)], fire_ground: [canvas(true)], fire_flames: [canvas(true)], soft: [canvas(true)], moving_flood: [canvas(true)], logs: [canvas(true)],
-  brushfire: [canvas(true)], meteor: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], // (The shadows of Stomp and Flick go into one picture, the darkest of what casts at each pixel, which `blow_shadow` lays.)
+  brushfire: [canvas(true)], meteor_shock: [canvas(true)], meteor_splash: [canvas(true)], meteor_glow: [canvas(true)], meteor_fall: [canvas(true)], storm: [canvas(true)], wave: [canvas(true)], // (The shadows of Stomp and Flick go into one picture, the darkest of what casts at each pixel, which `blow_shadow` lays.)
   blow_boot_shadow: [darkest], blow_soil_shadow: [darkest], blow_shadow: [canvas(true)], blow_boot: [canvas(true)], blow_soil: [canvas(true)], blow_dust: [canvas(true)], blow_leaves: [canvas(true)],
   // What lies soft over the screen, drawn over one another into the soft picture (soft-target.ts).
   cloud: [into(1, true)], stormcloud: [into(1, true)], fire_smoke: [into(1, true)],

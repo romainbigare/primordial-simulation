@@ -42,3 +42,18 @@ test('each meteor cloud draws over its own box, and none where it is out of the 
   assert.equal(asked.length, 1);
   assert.ok(asked[0][1][2] < f.w * f.d || asked[0][1][3] < f.h * f.d, 'not the whole screen');
 });
+
+test('on the ground a landing draws its dust while the shock is seen, or its spray, and its light over it; the bodies lie over the clouds', () => {
+  const hit = (age, wet) => ({ at: [300, 300], craterM: 20, age, wet, strong: 1, seed: 1 });
+  const body = { head: [1, 1], headM: 1, done: 0.5, top: [0, 0], fallS: 1, seed: 1, under: [1, 1], underTop: [0, 0] };
+  const layer = new MeteorLayer(() => ({ falling: [body], landed: [hit(1, false), hit(30, false), hit(1, true)], wind: [0, 0] }), () => false, new AirGround(() => null));
+  const f = { ...frame(), gpu: { ...gpu, ready: () => true }, s: 1000, w: 2000, h: 2000 };
+  f.soft.add = () => {};
+  f.soft.binds = () => ({});
+  layer.frame(f);
+  const under = [], over = [], pass = list => ({ draw: name => list.push(name) });
+  layer.draw(pass(under), f, {});
+  layer.above(pass(over), f, {});
+  assert.deepEqual(under, ['meteor_shock', 'meteor_glow', 'meteor_glow', 'meteor_splash', 'meteor_glow']);
+  assert.deepEqual(over, ['meteor_fall']);
+});
