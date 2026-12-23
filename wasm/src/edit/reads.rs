@@ -25,8 +25,9 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
 }
 
 /// The landing of a front or ring, before the flood runs. Little-endian u32 presence flag,
-/// then the six f32 values read by `runUpOf`: height in metres, position in squares, direction, and the farthest a wave
-/// of that height runs inland, m (`World::reach_m`).
+/// then the f32 values read by `runUpOf`: height in metres, position in squares, direction, how far inland the middle
+/// of the wave may run, m, and where each of the lines measured across its breadth ends, x and y in squares
+/// (`World::surge_inland`).
 #[no_mangle]
 pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> *const u8 {
     let bytes = with(|l| {
@@ -35,8 +36,11 @@ pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) ->
         };
         let Some(landing) = l.forecast(e) else { return 0u32.to_le_bytes().to_vec() };
         let mut b = 1u32.to_le_bytes().to_vec();
-        let reach = l.world.reach_m(landing.height);
-        for value in [landing.height, landing.at[0], landing.at[1], landing.seaward[0], landing.seaward[1], reach] {
+        let inland = l.world.surge_inland(&landing, radius);
+        let middle = inland[inland.len() / 2].run_m;
+        let ends = inland.iter().flat_map(|line| line.at);
+        for value in [landing.height, landing.at[0], landing.at[1], landing.seaward[0], landing.seaward[1], middle].into_iter().chain(ends)
+        {
             b.extend((value as f32).to_le_bytes());
         }
         b

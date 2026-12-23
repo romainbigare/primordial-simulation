@@ -49,18 +49,17 @@ export class GodView {
   ring(ctx: CanvasRenderingContext2D, at: [number, number], tool: GodTool, ox: number, oy: number, s: number): void { drawRing(ctx, ox + at[0] * s, oy + at[1] * s, FINGER_RING_PX / 2, tool.ink); }
 
   /** The aim of a wave of the brush of radius `radius` m at `at` (squares) that the core says comes ashore as `shore`:
-   * an arrow by the brush the way the wave will travel with how far inland it may run, and on the map the shore it
-   * breaks on (where it stands at its full height) and, dashed, that far inland of it. */
+   * an arrow by the brush the way the wave will travel with about how far inland it may run, and on the map the shore
+   * it breaks on (where it stands at its full height) and, dashed, the line through where the core says it may run to. */
   wave(ctx: CanvasRenderingContext2D, at: [number, number], shore: RunUp, radius: number, ink: string, ox: number, oy: number, s: number, squareM: number): void {
     const [sx, sy] = shore.seaward, pxM = s / squareM, off = Math.min(radius * pxM, ARROW_OFF_PX);
     const by = (d: number): [number, number] => [ox + at[0] * s + sx * d, oy + at[1] * s + sy * d];
     const half = radius * ASHORE_RADII * FULL_SHARE * pxM;
-    const along = (inland: number): [number, number][] => [-half, half].map(a => [ox + shore.at[0] * s - sy * a - sx * inland, oy + shore.at[1] * s + sx * a - sy * inland]);
-    drawLine(ctx, along(0), ink);
-    drawLine(ctx, along(shore.reachM * pxM), ink, true);
+    drawLine(ctx, [-half, half].map((a): [number, number] => [ox + shore.at[0] * s - sy * a, oy + shore.at[1] * s + sx * a]), ink);
+    drawLine(ctx, shore.inland.map(([x, y]): [number, number] => [ox + x * s, oy + y * s]), ink, true);
     const tail = by(off + 6 + ARROW_PX);
     drawArrow(ctx, tail, by(off + 6), ink);
-    drawSizeTag(ctx, tail[0], tail[1], 0, `inland up to ${roughly(shore.reachM)}`);
+    drawSizeTag(ctx, tail[0], tail[1], 0, `about ${roughly(shore.inlandM)} inland`);
   }
 
   /** The side a throw goes to: an arrow from the fingertip at `at` (squares) along `way` (a unit vector, east and south),
