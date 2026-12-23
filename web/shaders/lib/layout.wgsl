@@ -59,10 +59,10 @@ const CLOUD_REACH_CAPS = 1.62;
 const CLOUD_ERODE_REACH = 1.6;
 // The stem's widest radius without its foot's flare, cap radii (lib/blast.wgsl, air-meteor.ts).
 const CLOUD_STEM_CAPS = 0.3;
-// A falling body shows this many of its head's radii beside its trail (meteor.wgsl, air-meteor.ts).
-const TRAIL_SIDE_HEADS = 30.0;
-// And this share of the way along the trail beside it (meteor.wgsl, air-meteor.ts).
-const TRAIL_SIDE_SHARE = 0.5;
+// The quads of the ring a strike's shock is drawn over (meteor_shock.wgsl, air-meteor.ts).
+const SHOCK_SEGMENTS = 32;
+// The quads of the strip a falling body and its trail are drawn over (meteor_fall.wgsl, air-meteor.ts).
+const TRAIL_PIECES = 6;
 // A wave is wider far out by this share of its front's distance (wave.wgsl, air-wave.ts).
 const WAVE_WIDTH_FAR = 0.35;
 // A wave's sides trail its middle by this many brush radii (wave.wgsl, air-wave.ts).
@@ -87,11 +87,11 @@ const SHOCK_SEEN_S = 3.8;
 const SOFT_SIDE_PX = 4;
 // Cloud clock rate in a near view (lib/shower.wgsl).
 const CLOUD_NEAR_RATE = 2.5;
-// How far the ground a meteor struck glows, crater radii (meteor.wgsl, air-meteor.ts).
+// How far the ground a meteor struck glows, crater radii (meteor_glow.wgsl, air-meteor.ts).
 const CRATER_GLOW_RADII = 1.1;
 // A meteor cloud lasts this many seconds (lib/shower.wgsl).
 const CLOUD_S = 40.0;
-// Of all the meteor shower draws, no pixel is covered more than this: the ground shows through (cloud.wgsl through air-meteor.ts, meteor.wgsl).
+// Of all the meteor shower draws, no pixel is covered more than this: the ground shows through (cloud.wgsl through air-meteor.ts, meteor_fall.wgsl and the landing's).
 const METEOR_COVER_MOST = 0.93;
 // The same in a view inside a blast, no taller than `NEAR_RADII` of a crater's radius.
 const METEOR_NEAR_MOST = 0.45;

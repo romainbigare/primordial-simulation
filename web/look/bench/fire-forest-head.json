@@ -1,0 +1,11 @@
+{
+ "name": "fire-forest-head",
+ "camera": { "center": [2000, 800], "mpp": 2, "px": 390, "scale": 2 },
+ "background": { "color": "#3f5230", "grid": 100 },
+ "map": { "w": 8, "h": 8, "cellM": 2000 },
+ "fire": {
+  "w": 8, "h": 8, "cellM": 2000, "wind": [14, 2], "flameM": 30,
+  "burns": [{ "squares": [[2, 3], [3, 3], [4, 3], [5, 3], [2, 4], [3, 4], [4, 4], [5, 4]], "seeds": [[5600, 8000]], "hotM": 300 }]
+ },
+ "times": [7.5, 9.5]
+}

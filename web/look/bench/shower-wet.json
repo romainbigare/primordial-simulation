@@ -1,0 +1,63 @@
+{
+ "name": "shower-wet",
+ "camera": {
+  "center": [
+   0,
+   0
+  ],
+  "mpp": 16,
+  "px": 390,
+  "scale": 2
+ },
+ "background": {
+  "color": "#2d4a66",
+  "grid": 1000
+ },
+ "map": {
+  "w": 8,
+  "h": 8,
+  "cellM": 2000
+ },
+ "shower": {
+  "landed": [
+   {
+    "at": [
+     -1200,
+     -600
+    ],
+    "craterM": 450,
+    "age": 0.6,
+    "wet": true
+   },
+   {
+    "at": [
+     1400,
+     900
+    ],
+    "craterM": 500,
+    "age": 2.5,
+    "wet": true
+   },
+   {
+    "at": [
+     1500,
+     -1700
+    ],
+    "craterM": 420,
+    "age": 0.2
+   },
+   {
+    "at": [
+     -1700,
+     1600
+    ],
+    "craterM": 520,
+    "age": 8.0,
+    "wet": true
+   }
+  ]
+ },
+ "times": [
+  0
+ ]
+}

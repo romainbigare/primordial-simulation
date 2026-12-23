@@ -1,5 +1,5 @@
 // The ground window over the view (web/src/map.ts `groundWindow`), read by the waves (wave.wgsl) and the blast's shock
-// (meteor.wgsl): a program that uses this declares `fine_tex`, the window's texels (red, green: the height; blue: the
+// (meteor_shock.wgsl): a program that uses this declares `fine_tex`, the window's texels (red, green: the height; blue: the
 // depth of the liquid standing on it, shaders/shore.wgsl).
 
 // The window's texels the point `at` (m from the map's corner) lies among, the share of the way to the next, and whether it

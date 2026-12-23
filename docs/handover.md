@@ -1176,7 +1176,12 @@ that move). The ground's and the flames' boxes are tight: each square the core b
 ellipse its land is burnt within about each place it took (`Burns.burning`), with its hot ground's disc; they are cut into
 rectangles that lie over none other (`flames.ts` `disjoint`, the fire's light being added) and drawn one by one. A meteor's
 cloud, its shadow and its box reach as far as its noise can lift its shape (`lib/blast.wgsl` `blast_reach`), and no noise
-is made where the shape cannot show. A program's size on the phone's card sets its frame rate, so each is small and reads only what its thing needs.
+is made where the shape cannot show. At the screen's pixels the meteor shower is four programs, each with its quads laid
+by its vertex stage over what it shows: a body's shadow and its trail with head and glow, strips along their own lines
+(`meteor_fall`); a landing's shock, a ring where its band is (`meteor_shock`); its flash and the struck ground's glow, its
+disc (`meteor_glow`); its splash in liquid (`meteor_splash`). On the ground the shock or the splash lies first and the
+light over it (dust and spray cover; the light only adds, so no dust takes it away), one landing after another, under the
+clouds; the bodies are over the clouds. A program's size on the phone's card sets its frame rate, so each is small and reads only what its thing needs.
 The smoke has no fine edge: it is drawn into the **soft target** (`web/src/soft-target.ts`, a quarter of the screen's
 width and height) and laid over the map through a smooth filter (`soft.wgsl`); any soft thing of the live layer goes
 through it. What the effects may cost is one budget (`web/src/frame-budget.ts`), read from when the frames' fences land:
@@ -1351,13 +1356,14 @@ the record of `settle`, and the page keys bodies from what it says really died. 
 | Ground | `ground.ts`, `view/src/ground/` | It draws the world's ground: crater relief, ejecta, mud, sand. New tiles in view swap together, never one by one. No tool lays a picture on the ground; the marks of the small tools (Stomp's print, Flick's scrape and heap) are heights the plates' shaders read from the core's list of marks (10.4), never tiles. | every tool |
 | Jolt | `WorldEvents.shake`, one flash/bloom helper | It shakes the map and flashes the screen by strength. | Meteor, Tsunami |
 
-**Tool modules own only their own moment.** The meteor (`meteor.ts`, `air-meteor.ts`, `meteor.wgsl`) owns the fall,
+**Tool modules own only their own moment.** The meteor (`meteor.ts`, `air-meteor.ts`, `meteor_fall.wgsl`, `meteor_shock.wgsl`, `meteor_glow.wgsl`,
+`meteor_splash.wgsl`, `cloud.wgsl`) owns the fall,
 the blast (flash, fireball, dust cloud, the struck ground's glow, shock ring, which reads the ground window as the wave does: brighter on ridges, thin over liquid) and the splash and steam over water. Then it calls the core
 impact, the Fire look for what burns, `launch` (ring) when afloat, and the Jolt. The Tsunami owns its timing and
 hands the front to `launch`; the Fire tool owns its brush.
 
 What the tools show over the map (the shower, the storm, the waves, the boot and finger, the brush's fire: `air-*.ts`) are
-layers of the one live layer (`live-pass.ts`, 10.9). Each reads the events of the strokes, draws over the box of what it
+layers of the one live layer (`live-pass.ts`, 10.9). Each reads the events of the strokes, draws over what it
 shows and nothing when it shows nothing, and goes on with god mode closed. The screen is one pass: what stands on the
 ground (trees stand over it), then the one soft picture, at a quarter of the screen's width and height, of the clouds
 of the meteors and the storm and the smoke of the fires (`soft-target.ts`), then what is in the air (falling bodies, the

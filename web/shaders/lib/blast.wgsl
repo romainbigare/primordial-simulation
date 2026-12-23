@@ -1,4 +1,4 @@
-// The cloud a meteor's blast raises over land (meteor.wgsl `landing`): a fireball that lifts and cools into a tall column
+// The cloud a meteor's blast raises over land (cloud.wgsl): a fireball that lifts and cools into a tall column
 // of soot and dust under a billowing cap, seen from the map's angled view as a volume. It is marched ray by ray from the
 // eye through a density field made of the cap, its rolled rim, the stem and the flare of dust at the foot, each eroded by
 // 3D noise that rolls and rises with it. The sun reaches each step through the cloud itself (a few taps toward `LIGHT`),

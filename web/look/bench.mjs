@@ -66,8 +66,8 @@ async function drawScene(page, file, out, phone, say, clock, mpp = null, costs =
     const f = join(out, `${scene.name}_t${t}.png`);
     writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
     if (costs) {
-      say(`  t=${t} s of ${scene.name}: program, draws, quad px, changed px, ms`);
-      for (const c of await page.evaluate(t => window.bench.cost(t), t)) say(`    ${c.program}  ${c.draws}  ${c.quadPx}  ${c.changedPx}  ${c.ms.toFixed(0)}`);
+      say(`  t=${t} s of ${scene.name}: program, GLSL chars, draws, quad px, changed px, ms`);
+      for (const c of await page.evaluate(t => window.bench.cost(t), t)) say(`    ${c.program}  ${c.glsl}  ${c.draws}  ${c.quadPx}  ${c.changedPx}  ${c.ms.toFixed(0)}`);
     }
     clock.first ??= Date.now();
     files.push({ file: f, t });
