@@ -78,10 +78,10 @@ export function refresh(st: MapState): void {
   const v = versions.current, due = seasonDue(st);
   const turn = v !== null && !versions.pending && due && monthTurn(!st.sharp.moving() && sharp(), waited);
   const next = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending?.of ?? null, fading: versions.fading(),
-    seasonDue: due, turn, hand: versions.shown !== null && catchup.handDue(), events: catchup.eventsWait(now, screenMs(st)) === 0 });
+    seasonDue: due, turn, hand: versions.shown !== null && catchup.handDue(), events: catchup.eventsWait(now) === 0 });
   if (next === 'season') beginVersion(st, next, null, SEASON_FADE_MS);
   else if (next === 'look') beginVersion(st, next, null, 0);
-  else if (next === 'event') { const places = catchup.tick(now, screenMs(st))!; beginVersion(st, next, places, places.fadeMs); }
+  else if (next === 'event') { const places = catchup.tick(now)!; beginVersion(st, next, places, places.fadeMs); }
   else if (next === 'hand') {
     if (versions.pending) dropPending(st);
     const places = catchup.takeHand()!;
@@ -134,7 +134,7 @@ export function betweenSoon(st: MapState): void {
   if (document.hidden) return;
   const now = performance.now();
   const step = st.layer?.moving?.() ?? null;
-  const caught = st.versions.pending ? Infinity : st.catchup.wait(now, screenMs(st));
+  const caught = st.versions.pending ? Infinity : st.catchup.wait(now);
   const drawn = Math.min(caught === Infinity ? Infinity : caught + 1, step === null ? Infinity : step - (now % step) + 1, st.live.dueIn(now) + 1);
   // A continuous draw runs before timers on the shared schedule. Consume a due beat here so
   // cancelling and rearming the timer cannot starve water and live animation during terrain work.

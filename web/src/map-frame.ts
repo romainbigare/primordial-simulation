@@ -80,6 +80,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     if (!versions.fading() && committable(st, g, sc)) {
       spend(BOOK.commit, now - versions.pending!.at); spend(`${BOOK.commit} n`, 1);
       swapped = versions.commit(now); changed = true;
+      st.catchup.shown(now);
     }
     if (versions.fading() && versions.endFade(now)) swapped = true;
     if (swapped) {
