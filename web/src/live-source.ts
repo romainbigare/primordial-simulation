@@ -19,6 +19,8 @@ export interface LiveSource {
   list(box: LiveBox, lod: Lod, nowS: number, out: LiveItem[]): void;
   /** Write the key of body `id` at the real time `nowS` into `out` (16 floats: sprite-keys.ts); answers the real time to make it again by. */
   keyOf(id: number, nowS: number, out: Float32Array): number;
+  /** A source whose bodies take more than a frame to make: make a frame's share of them; whether more is to make. */
+  work?(): boolean;
 }
 
 /** Items that left a list, kept to be used again: a list is made again with no new objects. */
