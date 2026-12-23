@@ -63,7 +63,10 @@ function card({ perMp, screenMs, lateMs }) {
 
 /** In the page: the book the scenarios are read from (`window.__hits`): each version begun with what became of it, each mark's first showing and the frames' gaps. */
 function watch() {
-  const e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [], screens: [] };
+  const e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [], screens: [], moved: [] };
+  // (Each time the hand's stroke is said to have moved the ground: a meteor's crater as it lands.)
+  const swept = e.map.swept.bind(e.map);
+  e.map.swept = (under, hand) => { if (hand) H.moved.push(performance.now()); return swept(under, hand); };
   const begin = v.begin.bind(v), commit = v.commit.bind(v), drop = v.drop.bind(v);
   const open = () => H.versions.find(x => x.id === v.pending?.id);
   v.begin = (...args) => {
@@ -174,7 +177,7 @@ async function play(page, name, s, at) {
       now: performance.now(), drawn: e.platesDrawn(),
       marks: e.struck().slice(from.struck).map((m, k) => ({ ...m, seen: H.seen.get(from.struck + k) ?? null })),
       versions: H.versions.filter(v => v.committed > from.at || v.at >= from.at || (!v.committed && !v.end)),
-      slow: e.slowFrames().filter(f => f.at >= from.at), gaps: H.gaps.filter(g => g.at >= from.at), screens: H.screens.filter(s => s.at >= from.at),
+      slow: e.slowFrames().filter(f => f.at >= from.at), gaps: H.gaps.filter(g => g.at >= from.at), screens: H.screens.filter(s => s.at >= from.at), moved: H.moved.filter(t => t >= from.at),
     };
   }, from);
   return { name, settled, calm, waits, from, ...read };
@@ -230,6 +233,17 @@ function whilePending(screens) {
   return { screens: gaps.length, median_fps: +(1000 / at(0.5)).toFixed(1), gap_95_ms: Math.round(at(0.95)), mp_a_second: +(mp / ms * 1000).toFixed(2) };
 }
 
+/** How long from each move of the ground by the hand till its crater is seen: the first version begun after it that the hand or a whole map takes is shown (ms: how many, the median, the worst, and those not seen). */
+function craters(run) {
+  const waits = run.moved.map(t => {
+    const v = run.versions.find(v => v.at >= t && (v.of === 'hand' || !v.box));
+    return v?.committed ? v.committed - t : Infinity;
+  }).sort((a, b) => a - b);
+  if (!waits.length) return null;
+  const seen = waits.filter(w => w < Infinity);
+  return { landings: waits.length, median_ms: Math.round(waits[Math.floor(waits.length / 2)]), worst_ms: Math.round(seen.at(-1) ?? 0), unseen: waits.length - seen.length };
+}
+
 /** The numbers of a scenario: a row for each blow (from its contact to the next one's) and the scenario's sums. */
 function tally(run) {
   const start = run.from.at, marks = run.marks.length ? run.marks : [{ atMs: start, drawn: run.from.drawn, seen: null, tool: run.name, namedMs: start }];
@@ -248,7 +262,7 @@ function tally(run) {
     scenario: run.name, quiet_before: run.settled, quiet_after: run.calm, waits_for: run.waits, quiet_after_last_contact_ms: Math.round(run.now - marks.at(-1).atMs),
     mp_first_contact_to_quiet: +(run.drawn.plateMp - marks[0].drawn.plateMp).toFixed(2), mp_all: +mp.toFixed(2), plates_all: Math.round(run.drawn.plates - run.from.drawn.plates),
     versions_on_the_way_at_first_contact: run.versions.filter(v => v.at < first && (!v.committed || v.committed > first)).map(v => versionOf(first, v)),
-    versions_all: run.versions.map(v => versionOf(first, v)), pending: whilePending(run.screens), ...frames(run, start, run.now), blows,
+    versions_all: run.versions.map(v => versionOf(first, v)), pending: whilePending(run.screens), craters: craters(run), ...frames(run, start, run.now), blows,
   };
 }
 
@@ -261,6 +275,8 @@ function print(rows, say) {
     if (r.versions_on_the_way_at_first_contact.length) say(`  on the way at the first contact: ${vers(r.versions_on_the_way_at_first_contact)}`);
     if (r.scenario === 'shower') { say(`  versions begun (${r.versions_all.length}): ${vers(r.versions_all)}`); }
     else for (const [i, b] of r.blows.entries()) say(`  ${b.tool} ${i + 1}: seen ${s(b.seen_ms)} s, ${b.plates_to_seen ?? '-'} plates (${b.mp_to_seen ?? '-'} MP); versions: ${vers(b.versions)}; longest gap ${b.gap_ms} ms`);
+    const c = r.craters;
+    if (c) say(`  ${c.landings} moves of the ground by the hand, each seen after a median of ${s(c.median_ms)} s, the worst ${s(c.worst_ms)} s${c.unseen ? `, ${c.unseen} not seen` : ''}`);
     const p = r.pending;
     if (p) say(`  while a version is on the way: ${p.median_fps} screens a second (median of ${p.screens}), 95 % within ${p.gap_95_ms} ms, ${p.mp_a_second} MP a second`);
     if (r.slow_ms !== null) say(`  longest slow frame ${r.slow_ms} ms: ${r.parts.join(', ')}`);

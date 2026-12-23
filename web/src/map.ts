@@ -285,9 +285,9 @@ export class MapView {
     st.planDue = true;
   }
 
-  /** An event or an edit changed the ground on the squares `under`: they are drawn again by a version of those places (ground-catchup.ts). */
-  swept(under: Squares): void {
-    this.st.catchup.swept(under);
+  /** The ground changed on the squares `under`, by the player's hand (`hand`) or an event of the world: they are drawn again by a version of those places (ground-catchup.ts). */
+  swept(under: Squares, hand = false): void {
+    if (hand) this.st.catchup.moved(under); else this.st.catchup.swept(under);
     this.st.invalidate();
   }
 

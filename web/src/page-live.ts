@@ -140,16 +140,18 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     brushed: r => { if (page.live === l) events.brushed(r); },
     settled: r => { if (page.live === l) events.settled(r); },
     undone: () => { if (page.live === l) { front.undone(); trailBook.clearHistory(); } },
-    preview: p => { if (page.live === l && page.land && page.world) {
+    preview: (p, hand) => { if (page.live === l && page.land && page.world) {
       const [x, y, width, height] = p.window, m = page.world.meta, samples = page.land.samples;
       if (width && height) {
         const dx = m.w * m.cell_m / samples.across, dy = m.h * m.cell_m / samples.down;
         trailBook.clearHistory([x * dx, y * dy, (x + width) * dx, (y + height) * dy]);
       } else trailBook.clearHistory();
-      // (The plates over what moved are drawn aside and come in together: ground-catchup.ts.)
-      page.land.preview(p);
-      const sx = m.w / samples.across, sy = m.h / samples.down;
-      map.swept(width && height ? blendedBox([Math.floor(x * sx), Math.floor(y * sy), Math.ceil((x + width) * sx), Math.ceil((y + height) * sy)], m.w, m.h) : [0, 0, m.w, m.h]);
+      // (The plates over what moved otherwise than before are drawn aside and come in together: ground-catchup.ts.)
+      const changed = page.land.preview(p);
+      if (changed) {
+        const [cx, cy, cw, ch] = changed, sx = m.w / samples.across, sy = m.h / samples.down;
+        map.swept(blendedBox([Math.floor(cx * sx), Math.floor(cy * sy), Math.ceil((cx + cw) * sx), Math.ceil((cy + ch) * sy)], m.w, m.h), hand);
+      }
     } },
     relief: () => { if (page.live === l) { page.land?.tiles.forks(l.forks); page.land?.tiles.rebuild(l.takeRelief(), true); } },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },

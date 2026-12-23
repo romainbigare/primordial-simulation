@@ -1,5 +1,5 @@
 // What changes in a place of the ground without a season turning. Each change tells the squares it changed, and all that waits to be drawn is held here, in two lots. What the player's HAND did (an edit's frame, by the core's list,
-// wasm/src/edit/touched.rs; a blow's mark, blow-book.ts) is drawn at once. What EVENTS of the world swept (a burn's front, a flood and its course laid, ground the world moved, a mark that wore away) is drawn no oftener than every `CATCHUP_MS`, nor oftener than twice the time the card
+// wasm/src/edit/touched.rs; the ground its stroke moved, by `preview`; a blow's mark, blow-book.ts) is drawn at once. What EVENTS of the world swept (a burn's front, a flood and its course laid, a mark that wore away) is drawn no oftener than every `CATCHUP_MS`, nor oftener than twice the time the card
 // takes to draw a screenful of plates. What an edit changed waits first for the frame's tables to be published (`note`, `publish`): a version begun before would read the old ones. The map takes a lot as a version of those places
 // (map-clock.ts `beginVersion`): a short list of boxes of squares (plate-grid.ts `addBox`), so two places far apart do not redraw what lies between. Where the cells' rows changed (`rows`), the version reads those squares' numbers
 // as the latest published has them, the rest as the version shown has them.
@@ -53,6 +53,9 @@ export class Catchup {
 
   /** An event of the world changed the squares of `box`; those of them `rows` names have new rows in the cells' table. It fades in over `fadeMs`, the longest asked for of those waiting. */
   swept(box: Squares, rows: Iterable<number> = [], fadeMs = BOX_FADE_MS): void { this.lots.events.add(box, rows, fadeMs); }
+
+  /** The player's stroke moved the ground of the squares of `box`. */
+  moved(box: Squares): void { this.lots.hand.add(box, [], BOX_FADE_MS); }
 
   /** The marks of the squares of `box` changed, by the player's hand (`hand`) or the world's wear: with no fade (the blow's own picture covers the change). */
   marked(box: Squares, hand: boolean): void { this.lots[hand ? 'hand' : 'events'].add(box, [], 0); }
