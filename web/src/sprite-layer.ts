@@ -143,6 +143,7 @@ export class SpriteLayer implements LiveLayer {
   /** The bodies of `view`: list them again where that is wanted, make the keys due, send the rows, and prepare the draw and what the layer needs. */
   private work(f: LiveFrame, view: SpriteView): void {
     const rows = this.rows ??= rowStore(f.gpu, KEY_TEXELS, this.rowsMost, 'live bodies');
+    for (const source of this.sources) if (source.work?.()) f.waiting.push('bodies');
     if (this.listWanted(view, f.lod)) this.list(view, f.lod);
     this.tell(view.nowS);
     this.sent = rows.flush(f.gpu, BYTES_MOST);
