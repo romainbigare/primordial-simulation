@@ -83,8 +83,29 @@ export interface BlowScene {
   aim?: { finger?: boolean; at: [number, number]; sizeM?: number; turn?: number; angle?: number; trackM?: number };
 }
 
+/** The Meteor shower (the `meteor` layer, `shower.ts`): landings (`age` s at time 0) and bodies falling, places in m from the scene's origin; the wind, m/s. */
+export interface ShowerScene {
+  landed?: { at: [number, number]; craterM: number; age: number; wet?: boolean; strong?: number; seed?: number }[];
+  falling?: { head: [number, number]; headM: number; done: number; top: [number, number]; fallS?: number; seed?: number; under: [number, number]; underTop: [number, number] }[];
+  wind?: [number, number];
+}
+
+/** The fire (the `fire` layer, `fire.ts`): a map of `w` x `h` squares of `cellM` m; the squares alight this month; burns of god mode,
+ * each over `squares` from `seeds` (m from the map's corner), its ground hot within `hotM`. */
+export interface FireScene {
+  w: number; h: number; cellM: number; wind?: [number, number];
+  flames?: [number, number][];
+  burns?: { squares: [number, number][]; seeds: [number, number][]; hotM?: number }[];
+}
+
+/** The map the live layer draws on: squares across and down and a square's side, m (one square of 4096 m where a scene gives none). The scene's origin is its middle. */
+export interface MapScene { w: number; h: number; cellM: number }
+
 export interface Scene {
   name: string;
+  map?: MapScene;
+  shower?: ShowerScene;
+  fire?: FireScene;
   camera: CameraScene;
   background: BackgroundScene;
   water?: WaterScene;

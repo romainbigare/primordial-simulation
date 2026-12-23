@@ -1,0 +1,41 @@
+{
+ "name": "front-near",
+ "camera": {
+  "center": [
+   -1000,
+   -1000
+  ],
+  "mpp": 2,
+  "px": 390,
+  "scale": 2
+ },
+ "background": {
+  "color": "#4f5a3a",
+  "grid": 100
+ },
+ "map": {
+  "w": 8,
+  "h": 8,
+  "cellM": 2000
+ },
+ "fire": {
+  "w": 8,
+  "h": 8,
+  "cellM": 2000,
+  "wind": [
+   4,
+   1
+  ],
+  "flames": [
+   [
+    3,
+    3
+   ]
+  ]
+ },
+ "times": [
+  1,
+  6,
+  20
+ ]
+}

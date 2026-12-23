@@ -50,7 +50,7 @@ async function openPage(browser, url, phone) {
 }
 
 /** Draw `scene` (the file `file`): its pictures at each real time, written to `out`; the times each took. */
-async function drawScene(page, file, out, phone, say, clock, mpp = null) {
+async function drawScene(page, file, out, phone, say, clock, mpp = null, costs = false) {
   const scene = JSON.parse(readFileSync(file, 'utf8')), t0 = Date.now();
   if (phone) scene.camera = { ...scene.camera, ...PHONE };
   if (mpp !== null) { scene.camera = { ...scene.camera, mpp }; scene.name = `${scene.name}_${mpp}`; }
@@ -65,6 +65,10 @@ async function drawScene(page, file, out, phone, say, clock, mpp = null) {
     for (const note of await page.evaluate(() => window.bench.notes())) say(`  ${note}`);
     const f = join(out, `${scene.name}_t${t}.png`);
     writeFileSync(f, Buffer.from(url.split(',')[1], 'base64'));
+    if (costs) {
+      say(`  t=${t} s of ${scene.name}: program, draws, quad px, changed px, ms`);
+      for (const c of await page.evaluate(t => window.bench.cost(t), t)) say(`    ${c.program}  ${c.draws}  ${c.quadPx}  ${c.changedPx}  ${c.ms.toFixed(0)}`);
+    }
     clock.first ??= Date.now();
     files.push({ file: f, t });
   }
@@ -86,7 +90,7 @@ async function present(labPage, drawn, out, say) {
   }
 }
 
-/** `bench SCENE OUT [--phone yes] [--watch yes]`. */
+/** `bench SCENE OUT [--phone yes] [--watch yes] [--cost yes]`. */
 export async function bench(scenes, out, flags, say = console.log) {
   const t0 = Date.now(), phone = flags.phone === 'yes', list = sceneFiles(scenes), clock = { first: null };
   mkdirSync(out, { recursive: true });
@@ -100,7 +104,7 @@ export async function bench(scenes, out, flags, say = console.log) {
       // (A scene's camera may name several views, `mpp: [0.1, 0.02]`: one set of pictures each.)
       const views = [JSON.parse(readFileSync(f, 'utf8')).camera.mpp].flat();
       for (const mpp of views) {
-        try { drawn.push(await drawScene(page, f, out, phone, say, clock, views.length > 1 ? mpp : null)); await present(labPage, drawn.at(-1), out, say); }
+        try { drawn.push(await drawScene(page, f, out, phone, say, clock, views.length > 1 ? mpp : null, flags.cost === 'yes')); await present(labPage, drawn.at(-1), out, say); }
         catch (e) { say(`${basename(f)} ${mpp}: ${e.message.split('\n')[0]}`); }
       }
     }

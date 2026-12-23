@@ -8,6 +8,7 @@ import { detailFailure, detailReady, detailUpload, detailWaiting, sendDetail } f
 import { HeldGpu, openGpu } from '../../src/gpu';
 import { LivePass } from '../../src/live-pass';
 import { Backdrop, Ground } from './backdrop';
+import { costOf } from './cost';
 import { drawLabels } from './labels';
 import { BenchCtx, BenchLive, LAYERS } from './layers';
 import { CLOCK_S } from './herds';
@@ -16,9 +17,9 @@ import { DEFAULT_PX, Scene } from './scene';
 /** The metres a square of the bench's map takes: the scene's origin is the middle of its one square. */
 const CELL_M = 4096;
 /** The longest wait for the animals' sprites to come, ms. */
-const SPRITES_MOST_MS = 120000;
+const SPRITES_MOST_MS = 600000;
 /** The longest wait for a program to be made, ms. */
-const PROGRAM_MOST_MS = 120000;
+const PROGRAM_MOST_MS = 600000;
 /** A layer that lays out over frames does so at the clock this many seconds before the scene's start: what fades in is whole by then. */
 const LAID_BEFORE_S = 10;
 /** How often a wait looks again, ms. */
@@ -74,6 +75,9 @@ async function load(scene: Scene, png: number[] | null): Promise<{ ms: number }>
   const t0 = performance.now(), b = open(scene.camera.px ?? DEFAULT_PX, scene.camera.scale ?? 1);
   b.layers.forEach(l => l.drop?.());
   b.scene = scene;
+  const map = scene.map ?? { w: 1, h: 1, cellM: CELL_M };
+  b.ctx.map = { w: map.w, h: map.h, cell_m: map.cellM };
+  b.ctx.origin = [(map.w * map.cellM) / 2, (map.h * map.cellM) / 2];
   b.ground = png ? { image: await createImageBitmap(new Blob([new Uint8Array(png)])), mpp: scene.background.mpp ?? scene.camera.mpp, center: scene.background.center ?? [0, 0] } : null;
   const made = LAYERS.map(l => [l, l.fill(scene, b.ctx)] as const).filter((p): p is [typeof p[0], BenchLive] => p[1] !== null);
   b.layers = made.map(p => p[1]);
@@ -97,8 +101,8 @@ function paint(t: number): void {
   if (detailWaiting()) detailUpload(Infinity);
   b.gpu.begin();
   b.backdrop.draw({ w, h, at: [c[0] - b.ctx.origin[0], c[1] - b.ctx.origin[1]], mpp: mpp / b.scale }, scene.background, b.ground, scene.water);
-  const s = CELL_M / mpp;
-  b.live.draw(b.gpu, { gpu: b.gpu, ox: b.px / 2 - c[0] / mpp, oy: b.px / 2 - c[1] / mpp, s, d: b.scale, w: b.px, h: b.px, map: { w: 1, h: 1, cellM: CELL_M }, layerView: false, moment: between.now() }, { rect: [0, 0, w, h], trees: null });
+  const map = b.ctx.map, s = map.cell_m / mpp;
+  b.live.draw(b.gpu, { gpu: b.gpu, ox: b.px / 2 - c[0] / mpp, oy: b.px / 2 - c[1] / mpp, s, d: b.scale, w: b.px, h: b.px, map: { w: map.w, h: map.h, cellM: map.cell_m }, layerView: false, moment: between.now() }, { rect: [0, 0, w, h], trees: null });
   b.gpu.submit();
 }
 
@@ -114,4 +118,12 @@ function frame(t: number): string {
   return out.toDataURL('image/png');
 }
 
-(window as unknown as { bench: unknown }).bench = { load, frame, notes: async () => (await Promise.all(bench!.layers.map(l => l.notes?.()))).filter(n => n), memory: () => bench?.gpu.memory() ?? [], about: () => bench?.gpu.about() ?? '' };
+/** What each program of the picture at `t` costs (cost.ts). */
+function cost(t: number) {
+  const b = bench!, w = b.canvas.width, h = b.canvas.height, out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const g = out.getContext('2d', { willReadFrequently: true })!;
+  return costOf(b.gpu, () => paint(t), () => { g.drawImage(b.canvas, 0, 0); return g.getImageData(0, 0, w, h).data; });
+}
+
+(window as unknown as { bench: unknown }).bench = { load, frame, cost, notes: async () => (await Promise.all(bench!.layers.map(l => l.notes?.()))).filter(n => n), memory: () => bench?.gpu.memory() ?? [], about: () => bench?.gpu.about() ?? '' };

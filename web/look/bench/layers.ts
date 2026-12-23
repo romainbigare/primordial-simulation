@@ -8,6 +8,8 @@ import type { HerdMap } from '../../src/herd-view';
 import type { LiveLayer, LiveNeed } from '../../src/live-pass';
 import type { Scene } from './scene';
 import { blow } from './blow';
+import { fire } from './fire';
+import { shower } from './shower';
 import { gpuLayers } from './gpu-layers';
 import { lines } from './lines';
 import { members } from './members';
@@ -47,4 +49,4 @@ export interface BenchLayer {
 }
 
 /** The layers, first drawn first. */
-export const LAYERS: BenchLayer[] = [plates, members, people, lines, signs, treks, blow, gpuLayers];
+export const LAYERS: BenchLayer[] = [plates, members, people, lines, signs, treks, fire, shower, blow, gpuLayers];
