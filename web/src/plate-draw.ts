@@ -13,6 +13,7 @@ import type { Deciding } from './deciding';
 import { type TileAt, tileGround } from './tree-tiles';
 import type { MapState } from './map-state';
 import type { CoverRecord } from './textures';
+import type { Blow } from './blow-book';
 import type { Reads } from './ground-types';
 import { PLATE_GUTTER, PLATE_PX } from './layout';
 import { type Grid, type PlateAt, PLATE_SIDE, groundRect, groundTiles, plateRect, squaresOfPlate, texelM } from './plate-grid';
@@ -81,6 +82,8 @@ export class PlateDrawing {
   land = 0;
   /** What makes the fields of the map's squares it reads, taken from its version when it begins (null: none). */
   fields: FieldsOf | null = null;
+  /** The marks of blows it shows, taken from its version when it begins. */
+  blows: readonly Blow[] = [];
   /** The marks of each copy of the map in the plate (null: none shows there), and the blocks of the trees' tiles still to decide for all of them (null: all are). */
   readonly covers: (CoverDraw | null)[] = [];
   deciding: Deciding | null = null;
@@ -106,7 +109,7 @@ function pageOf(st: PlateState, d: PlateDrawing) {
 /** The view of the cover's marks for copy `c` of the plate being drawn, of the version `version` of the world (the tiles it reads are of it; `rankOf`: the rank of a tile, for the slots to give up). */
 function coverView(st: PlateState, d: PlateDrawing, c: number, version: Version, rankOf: (t: TileAt) => number): CoverView {
   return {
-    ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d), moment: d.moment!, cover: d.cover!, land: d.land,
+    ox: d.xs[c], oy: d.cam.oy, s: d.cam.s, d: d.k, seen: d.k, W: PLATE_SIDE / d.k, H: PLATE_SIDE / d.k, clip: [0, 0, PLATE_SIDE, PLATE_SIDE], page: pageOf(st, d), moment: d.moment!, cover: d.cover!, land: d.land, blows: version.marks,
     trees: { grid: st.grid, version: version.id, aside: st.store.slot(d.slot)?.aside ?? false, behind: (squares, madeFor) => behindSquares(squares, madeFor, version), rankOf },
   };
 }
@@ -116,7 +119,7 @@ function beginPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, moment: Momen
   const { arrays, grid: g } = st, { cam, k } = plateCamera(g, d.at, st.drawnDpr());
   const cover = st.land && st.layer ? st.layer.record(version.cover, cam.s, k) : null;
   if (st.land && st.layer && !cover) return false;
-  Object.assign(d, { xs: copiesAt(st, cam, k), cam, k, moment, cover, land: version.land, fields: version.fields, trees: null, water: null });
+  Object.assign(d, { xs: copiesAt(st, cam, k), cam, k, moment, cover, land: version.land, fields: version.fields, blows: version.marks, trees: null, water: null });
   if (st.land) d.reads ??= groundReads(g, d.at, st.land.tiles.map.cell_m);
   d.covers.length = 0;
   const stamp = st.frames, [x0, y0, x1, y1] = squaresOfPlate(g, d.at);
@@ -178,7 +181,7 @@ export function drawPlate(st: PlateState, gpu: HeldGpu, d: PlateDrawing, count: 
   if (notMade(gpu, st.land ? [...GROUND_PROGRAMS, ...COVER_PROGRAMS] : GROUND_PROGRAMS).length) return refused(BOOK.refused.programs);
   if (!dataReady(st, d, d.fields)) return refused(BOOK.refused.data);
   const at = d.moment!, clip = [0, d.rows, PLATE_SIDE, count], page = st.land ? timed(BOOK.plateParts.page, () => pageOf(st, d)) : null;
-  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, reads: d.reads, moment: at, cover: d.cover, land: d.land, fields: d.fields }));
+  timed(BOOK.plateParts.ground, () => drawMap(st, gpu, mapTarget(st, d, clip), d.xs, d.k, d.k, [PLATE_SIDE, PLATE_SIDE], { cam: { ...d.cam, ox: d.xs[0] }, page, reads: d.reads, moment: at, cover: d.cover, land: d.land, fields: d.fields, marks: d.blows }));
   timed(BOOK.plateParts.cover, () => drawCover(st, gpu, d, clip));
   d.rows += count;
   return true;

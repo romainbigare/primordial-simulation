@@ -304,8 +304,8 @@ test('a viewport change keeps the pending screen intact and the overlay at devic
 
 test('a focus level change retargets pending terrain without camera motion or arrivals', () => {
   let plans = 0;
-  const replan = new Function('planOld', 'mirrorOf', 'placeKey', 'planFor', plain('map-frame') + '\nreturn replan;')(
-    () => false, (_, field) => field, p => p.x,
+  const replan = new Function('planOld', 'pendingMirror', 'placeKey', 'planFor', plain('map-frame') + '\nreturn replan;')(
+    () => false, st => st.sharp.field, p => p.x,
     st => { plans++; return { ...st.plan, mirror: new Set(st.sharp.field.map(p => p.x)) }; });
   const st = { plan: { version: 2, arrivals: 0, mirror: new Set([0, 1]) },
     versions: { shown: { id: 1 }, pending: { id: 2 }, current: { id: 2 } }, sharp: { field: [] } };

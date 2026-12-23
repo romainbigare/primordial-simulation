@@ -1,11 +1,13 @@
 // The one season on the screen (docs/handover.md 8.5, idea 3). The screen is composed from the plates of the version shown; the version pending is drawn
-// aside and is a mirror of the screen: it wants the plates the screen reads, each cell's sources, and the roots. It fades in once it holds them all.
+// aside and fades in once it holds its mirror. A version of the whole map mirrors the screen: it wants the plates the screen reads, each cell's sources, and the roots. A version of places
+// wants only the plates the screen's pixels read now under its boxes: the rest of the picture stays as it is.
 // Which version begins next, and whether a screen shows no month but its own, are the pure rules here (no GPU, no DOM), so a test drives them.
 import { across } from './ground-types';
 import type { Screen } from './plate-choice';
 import { choose, cover, windowOf } from './plate-choice';
-import { type Field, type FieldCell, readsOf } from './plate-focus';
-import { type Grid, type PlateAt } from './plate-grid';
+import { type Field, type FieldCell, drawCells, readsOf } from './plate-focus';
+import { type Grid, type PlateAt, type Squares, groundRect, overlaps } from './plate-grid';
+import type { Of } from './map-version';
 import { placeKey } from './plate-store';
 
 /** The root plates: the plates of the coarsest depth, which every cell's chain of coarser plates ends at. */
@@ -41,6 +43,18 @@ export function mirrorOf(g: Grid, field: Field | null): readonly PlateAt[] {
   return out;
 }
 
+/** The mirror of a version of the places `boxes`: the plates the pixels of the field's cells read now (the chain between the cell's levels, `slotOf` naming the plates held) whose ground reaches a box, the finest first. The coarser plates under the boxes are
+ * not waited for: they show on till drawn anew (plate-store.ts `outdate`). */
+export function placeMirror(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null, boxes: readonly Squares[]): readonly PlateAt[] {
+  if (!field) return [];
+  const found = new Map<number, PlateAt>();
+  for (const c of drawCells(g, field, slotOf)) for (let i = 0; i <= c.top - c.bottom && i < c.chain.length; i++) {
+    const at = c.chain[i].at;
+    if (at && boxes.some(box => overlaps(groundRect(g, at), box))) found.set(placeKey(at), at);
+  }
+  return [...found.values()].sort((a, b) => b.depth - a.depth);
+}
+
 /** Restrict both versions to places they share while they blend. */
 export function sharedSlot(shown: (p: PlateAt) => number | null, pending: (p: PlateAt) => number | null): (p: PlateAt) => number | null {
   return p => pending(p) === null ? null : shown(p);
@@ -58,14 +72,17 @@ export const MONTH_WAIT_MS = 10_000;
 /** Whether it is a month's turn to be drawn: the screen is sharp (what the player looks at comes first), or the version shown has been behind the world for longer than `MONTH_WAIT_MS` (`waitedMs`, map-version.ts `waited`: then the month comes first). */
 export function monthTurn(sharp: boolean, waitedMs: number): boolean { return sharp || waitedMs > MONTH_WAIT_MS; }
 
-/** Which version begins next: the first, at once; a look the player asked for, at once, in place of one being drawn; else, where none is pending, the month that came, on its turn (`turn`, `monthTurn`; the months between are skipped), and
- * the places that changed, on a month's turn or not (a month goes first where both can begin). */
-export type Due = 'look' | 'season' | 'place' | null;
-export function dueNext(a: { current: boolean; lookChanged: boolean; pending: boolean; seasonDue: boolean; turn: boolean; places: boolean }): Due {
+/** Which version begins next, in this order: the first, at once; a look the player asked for, at once, in place of one being drawn; what the player's hand did (`hand`), at once, also in place of a season or an event's version still drawn aside
+ * (`pending`, not `fading`), but not of a season that has waited its longest (`late`: it must come); then, where none is pending, the season that came, on its turn (`turn`, `monthTurn`; the months between are skipped); then what events of the world swept (`events`). */
+export function dueNext(a: { current: boolean; lookChanged: boolean; pending: Of | null; fading: boolean; late: boolean; seasonDue: boolean; turn: boolean; hand: boolean; events: boolean }): Of | null {
   if (!a.current) return 'season';
   if (a.lookChanged) return 'look';
+  // (A season that has waited its longest goes before the hand's next, or boots that keep falling would hold it back for ever.)
+  const must = a.late && a.seasonDue;
+  if (a.hand && (a.pending === null ? !must : !a.fading && (a.pending === 'event' || (a.pending === 'season' && !a.late)))) return 'hand';
   if (a.pending) return null;
-  return a.seasonDue && a.turn ? 'season' : a.places ? 'place' : null;
+  if (a.seasonDue && a.turn) return 'season';
+  return a.events ? 'event' : null;
 }
 
 /** Whether the versions need a frame: one pending or fading is drawn on, and one that is due (a season came, a look changed, places changed) is begun by `refresh`, which runs in a frame. */

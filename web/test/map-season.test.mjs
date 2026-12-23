@@ -11,14 +11,27 @@ const key = p => P.keyOf(p.depth, p.x, p.y);
 const g = worldOf(32), S = 400, sc = screenOf(10, 10, S), lv = P.levelsAt(g, S * 2);
 
 test('a season goes before the places that changed, a look before both, and nothing begins while one is pending', () => {
-  const on = over => P.dueNext({ current: true, lookChanged: false, pending: false, seasonDue: false, turn: true, places: false, ...over });
+  const on = over => P.dueNext({ ...quiet, ...over });
   assert.equal(on({}), null);
-  assert.equal(on({ places: true }), 'place');
-  assert.equal(on({ places: true, seasonDue: true }), 'season');
+  assert.equal(on({ events: true }), 'event');
+  assert.equal(on({ events: true, seasonDue: true }), 'season');
   assert.equal(on({ seasonDue: true, lookChanged: true }), 'look');
-  assert.equal(on({ pending: true, seasonDue: true, places: true }), null);
-  assert.equal(on({ pending: true, lookChanged: true }), 'look', 'a look the player asked for is drawn in place of the version pending');
-  assert.equal(P.dueNext({ current: false, lookChanged: false, pending: false, seasonDue: false, turn: false, places: false }), 'season');
+  assert.equal(on({ pending: 'season', seasonDue: true, events: true }), null);
+  assert.equal(on({ pending: 'season', lookChanged: true }), 'look', 'a look the player asked for is drawn in place of the version pending');
+  assert.equal(P.dueNext({ ...quiet, current: false, turn: false }), 'season');
+});
+
+test('what the hand did goes first, also in place of a season or an event still drawn aside; not of the hand\'s own, a fade, or a season that has waited its longest', () => {
+  const on = over => P.dueNext({ ...quiet, hand: true, ...over });
+  assert.equal(on({ seasonDue: true, events: true }), 'hand');
+  assert.equal(on({ pending: 'season' }), 'hand');
+  assert.equal(on({ pending: 'event' }), 'hand');
+  assert.equal(on({ pending: 'hand' }), null);
+  assert.equal(on({ pending: 'look' }), null);
+  assert.equal(on({ pending: 'season', fading: true }), null);
+  assert.equal(on({ pending: 'season', late: true }), null);
+  assert.equal(on({ pending: null, late: true }), 'hand');
+  assert.equal(on({ pending: null, late: true, seasonDue: true }), 'season');
 });
 
 test('a season due with no version pending wants a frame: refresh runs only in a frame, so a quiet screen would stay a season behind', () => {
@@ -28,20 +41,25 @@ test('a season due with no version pending wants a frame: refresh runs only in a
   assert.equal(P.versionWantsFrame({ pending: false, fading: true, due: false }), true);
 });
 
+/** Nothing is due over a version shown. */
+const quiet = { current: true, lookChanged: false, pending: null, fading: false, late: false, seasonDue: false, turn: true, hand: false, events: false };
+/** A version of the world of epoch `epoch`, begun for `of`. */
+const spec = (of, epoch, fields = null, boxes = null, fadeMs = V.SEASON_FADE_MS) => ({ of, epoch, look: 'day', fireMs: 0, cover: 1, land: 1, fields, marks: [], boxes, fadeMs, from: 0 });
+
 /** Frames a second, frames a season (every 30 s: three months of 10 s), frames the card takes to draw what a version needs, and frames between two catch-ups (4 a second). */
 const FPS = 60, SEASON = 30 * FPS, DRAW = 40, SWEEP = 15;
 
 test('catch-ups at four a second never hold a season back: the screen is at most one season behind at rest, and the season shows within the draw, the fade and one catch-up', () => {
   const v = new V.Versions();
   let arrived = 0, epochFor = 0, shownEpoch = 0, lag = 0, swept = false, behind = 0, drawn = 0, fade = null, begun = [];
-  v.begin(0, 'day', 0, 1, 1, null, null, V.SEASON_FADE_MS); v.commit(0);
+  v.begin(spec('season', 0)); v.commit(0);
   for (let f = 1; f <= 20 * SEASON; f++) {
     if (f % SEASON === 0) { arrived++; between.epoch = arrived; }
     if (f % SWEEP === 0) swept = true;
-    const now = f * (1000 / FPS), pending = v.pending !== null;
-    const due = P.dueNext({ current: true, lookChanged: false, pending, seasonDue: epochFor !== arrived, turn: true, places: swept });
-    if (due === 'season') { v.begin(arrived, 'day', 0, 1, 1, null, null, V.SEASON_FADE_MS); epochFor = arrived; drawn = 0; begun.push(f); }
-    else if (due === 'place') { v.begin(shownEpoch, 'day', 0, 1, 1, null, [[0, 0, 1, 1]], V.BOX_FADE_MS); swept = false; drawn = 0; }
+    const now = f * (1000 / FPS);
+    const due = P.dueNext({ ...quiet, pending: v.pending?.of ?? null, seasonDue: epochFor !== arrived, events: swept });
+    if (due === 'season') { v.begin(spec('season', arrived)); epochFor = arrived; drawn = 0; begun.push(f); }
+    else if (due === 'event') { v.begin(spec('event', shownEpoch, null, [[0, 0, 1, 1]], V.BOX_FADE_MS)); swept = false; drawn = 0; }
     if (v.pending) {
       drawn++;
       if (!v.fading() && drawn >= DRAW) v.commit(now);
@@ -119,11 +137,11 @@ test('frames that come faster than a version draws never restart the pending one
   let frame = 0, fieldsNow = () => 0, epochFor = 0, drawn = 0, begun = 0, landed = 0;
   const readBy = new Map(), landings = [];
   between.epoch = 0;
-  v.begin(0, 'day', 0, 1, 1, fieldsNow, null, 0); v.commit(0); readBy.set(v.shown.id, new Set([0]));
+  v.begin(spec('season', 0, fieldsNow, null, 0)); v.commit(0); readBy.set(v.shown.id, new Set([0]));
   for (let t = 1; t <= TICKS; t++) {
     frame++; between.epoch = frame; const mine = frame; fieldsNow = () => mine;
-    const due = P.dueNext({ current: true, lookChanged: false, pending: v.pending !== null, seasonDue: epochFor !== between.epoch, turn: true, places: false });
-    if (due === 'season') { const before = v.pending; assert.equal(before, null, 'a version begins only where none is pending'); v.begin(frame, 'day', 0, 1, 1, fieldsNow, null, V.SEASON_FADE_MS); epochFor = frame; drawn = 0; begun++; readBy.set(v.pending.id, new Set()); }
+    const due = P.dueNext({ ...quiet, pending: v.pending?.of ?? null, seasonDue: epochFor !== between.epoch });
+    if (due === 'season') { const before = v.pending; assert.equal(before, null, 'a version begins only where none is pending'); v.begin(spec('season', frame, fieldsNow)); epochFor = frame; drawn = 0; begun++; readBy.set(v.pending.id, new Set()); }
     if (v.pending) {
       const id = v.pending.id;
       readBy.get(id).add(v.pending.fields()); // a plate of the pending version reads what its version holds, whatever frame came since
@@ -155,13 +173,80 @@ test('a fade uses only places available in both versions, including sparse windo
 /** The map's clock (map-clock.ts `refresh`) over a map of no card: `view` says what the player looks at. */
 function clock() {
   const view = { sharp: true, moving: false }, month = { epoch: 0 }, time = { ms: 0 };
-  const { refresh, Versions, MONTH_WAIT_MS } = new Function('between', 'scene', 'screenOf', 'viewSharp', 'performance',
-    `${['map-version', 'map-season', 'map-clock'].map(plain).join('\n')}\nreturn { refresh, Versions, MONTH_WAIT_MS };`)(month, { ms: () => 0 }, () => ({}), () => view.sharp, { now: () => time.ms });
-  let aside = 0, swept = null, tookOver = 0, gaveBack = 0;
+  const { refresh, Versions, MONTH_WAIT_MS, Catchup } = new Function('between', 'scene', 'screenOf', 'viewSharp', 'performance', 'marksIn',
+    `${['layout', 'ground-types', 'plate-grid', 'map-version', 'map-season', 'ground-catchup', 'map-clock'].map(plain).join('\n')}\nreturn { refresh, Versions, MONTH_WAIT_MS, Catchup };`)(month, { ms: () => 0 }, () => ({}), () => view.sharp, { now: () => time.ms }, () => []);
+  let aside = 0;
+  const catchup = new Catchup();
   const st = { grid: {}, cv: { clientWidth: 1, clientHeight: 1 }, drawnDpr: () => 1, month: { running: () => false }, versions: new Versions(), epochFor: -1, look: 'day', lookKey() { return this.look; }, sharp: { moving: () => view.moving },
-    store: { dropAside() { aside++; } }, catchup: { tick: () => { const box = swept; swept = null; return box && { boxes: [box], rows: new Uint32Array(0), fadeMs: 220 }; }, whole() { tookOver++; }, giveBack() { gaveBack++; } }, budget: { screenMs: () => 1 }, releaseSquares() {} };
-  return { st, view, month, time, MONTH_WAIT_MS, sweep: box => { swept = box; }, dropped: () => aside, waiting: () => ({ tookOver, gaveBack }), run: () => { refresh(st); return st.versions.pending; } };
+    store: { dropAside() { aside++; } }, catchup, budget: { screenMs: () => 0 }, releaseSquares() {} };
+  /** The version pending is drawn and shown. */
+  const show = () => { st.versions.commit(time.ms); st.versions.endFade(Infinity); };
+  return { st, view, month, time, MONTH_WAIT_MS, show, sweep: box => catchup.swept(box), stomp: at => catchup.marked([at, at, at + 0.1, at + 0.1], true), dropped: () => aside, run: () => { refresh(st); return st.versions.pending; } };
 }
+
+test('a hand takes the place of a season drawn aside, and the season comes as soon as no hand is due or pending', () => {
+  const m = clock();
+  m.run(); m.show();
+  m.month.epoch = 1;
+  assert.equal(m.run().of, 'season');
+  m.stomp(3);
+  const hand = m.run();
+  assert.deepEqual([hand.of, hand.epoch, hand.boxes.length], ['hand', 0, 1], 'the season is let go; the hand keeps the season shown');
+  assert.equal(m.dropped() > 0, true);
+  assert.equal(m.run(), hand);
+  m.show();
+  const season = m.run();
+  assert.deepEqual([season.of, season.epoch], ['season', 1]);
+});
+
+test('boots that keep falling do not hold a season back longer than it waits at most', () => {
+  const m = clock();
+  m.run(); m.show();
+  m.month.epoch = 1;
+  let seasons = 0;
+  for (let step = 0; step < 100 && !seasons; step++) {
+    m.time.ms += 400;
+    m.stomp(step % 7 * 5);
+    const v = m.run();
+    if (v?.of === 'season' && m.time.ms > m.MONTH_WAIT_MS) { m.stomp(1); assert.equal(m.run(), v, 'late, it is not let go'); seasons++; }
+    m.show();
+  }
+  assert.equal(seasons, 1);
+  assert.ok(m.time.ms <= m.MONTH_WAIT_MS + 1000, `it came after ${m.time.ms} ms`);
+});
+
+test('five stomps in two seconds all show, also where each waits for the one before', () => {
+  const m = clock();
+  m.run(); m.show();
+  const shown = [];
+  let pendingFor = 0;
+  for (let step = 0; step < 200; step++) {
+    m.time.ms += 20;
+    if (step % 20 === 0 && step < 100) m.stomp(step);
+    const v = m.run();
+    if (v && ++pendingFor === 25) { shown.push(...v.boxes); m.show(); pendingFor = 0; }
+  }
+  for (let step = 0; step < 100; step += 20) assert.ok(shown.some(b => b[0] <= step && b[2] >= step + 0.1), `the stomp at ${step} showed`);
+});
+
+test('a version of places waits only for the plates the screen reads under its boxes, the finest first', () => {
+  const s = 2000 / 0.4, sc = screenOf(21.77, 12.9, s, 390, 675, 2), lv = P.levelsAt(g, s * 2), slotOf = pathsOf(g, sc, lv.fine, p => key(p) + 1), field = fieldOf(g, sc, slotOf);
+  const x = 21.77 + 195 / s, y = 12.9 + 337 / s, reach = 12 / 2000, box = [x - reach, y - reach, x + reach, y + reach];
+  const places = P.placeMirror(g, field, slotOf, [box]);
+  assert.ok(places.length >= 1 && places.length <= 6, `a boot print at 0.2 m a screen pixel waits for ${places.length} plates of ${P.mirrorOf(g, field).length}`);
+  assert.ok(places.every(at => P.overlaps(P.groundRect(g, at), box)));
+  assert.ok(places.every((at, i) => i === 0 || at.depth <= places[i - 1].depth));
+  assert.deepEqual(P.placeMirror(g, field, slotOf, [[0, 0, 0.001, 0.001]]), [], 'a change off the screen waits for none');
+});
+
+test('a mark does not show before the moment it may', () => {
+  const at = { ms: 0 };
+  const committable = new Function('performance', 'mirrorHeld', 'pendingMirror', 'freshSlot', `${plain('map-frame')}\nreturn committable;`)({ now: () => at.ms }, () => true, () => [], () => 0);
+  const st = { versions: { shown: {}, pending: { from: 320 } }, store: { best: () => 0 } };
+  assert.equal(committable(st, g, {}), false);
+  at.ms = 320;
+  assert.equal(committable(st, g, {}), true);
+});
 
 test('a month begins only on a sharp screen: every cell in view at the depth asked and the focus at rest; the first, a look and a change of a place do not wait', () => {
   const m = clock();
@@ -175,7 +260,7 @@ test('a month begins only on a sharp screen: every cell in view at the depth ask
   m.view.sharp = false; m.view.moving = false;
   m.sweep([0, 0, 1, 1]);
   assert.deepEqual(m.run().boxes, [[0, 0, 1, 1]], 'a changed place begins while the month waits');
-  m.st.versions.commit(0); m.st.versions.endFade(Infinity);
+  m.show();
   m.st.look = 'layer';
   assert.equal(m.run().look, 'layer', 'a look begins on a soft screen');
   assert.equal(m.run().look, 'layer', 'and is not let go there');
@@ -188,14 +273,16 @@ test('a month drawn aside is let go when the view goes soft and begins again, of
   const m = clock();
   m.run(); m.st.versions.commit(0);
   m.month.epoch = 1;
+  m.st.catchup.swept([0, 0, 1, 1]);
   const first = m.run(), before = m.dropped();
-  assert.equal(m.waiting().tookOver, 2, 'a version of the whole map takes over the places that wait');
+  assert.equal(m.st.catchup.owes(), false, 'a version of the whole map takes over the places that wait');
   m.view.moving = true;
   assert.equal(m.run(), first, 'a moving focus over a sharp view lets nothing go');
   m.view.moving = false; m.view.sharp = false;
-  assert.equal(m.run(), null);
-  assert.equal(m.dropped(), before + 1, 'its plates aside are given up');
-  assert.equal(m.waiting().gaveBack, 1, 'and the places it took over wait again');
+  const places = m.run();
+  assert.equal(m.dropped(), before + 2, 'its plates aside are given up, and the next version drops what was aside');
+  assert.deepEqual([places.of, places.boxes], ['event', [[0, 0, 1, 1]]], 'and the places it took over wait again, and are drawn');
+  m.show();
   m.month.epoch = 2;
   assert.equal(m.run(), null);
   m.view.sharp = true;

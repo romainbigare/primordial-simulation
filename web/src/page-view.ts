@@ -82,7 +82,7 @@ function publish(f: number, look: MapLook, wet: Wet, table: ((discharge: Uint16A
   map.setMap(() => mapFields(w, f, wet));
   if (land && live && table) timed(BOOK.month.land, () => { table(live.takeDischarge()); land.plumesIn(live.plumes); land.floodIn(live.flood); });
   if (land && live) timed(BOOK.month.tiles, () => { land.tiles.forks(live.forks); land.tiles.rebuild(live.takeRelief(), groundNow()); });
-  blowBook.set(!layer && live ? readMarks(live.marks) : [], w.meta.cell_m);
+  if (live) blowBook.set(readMarks(live.marks), w.meta.cell_m);
   if (cover) timed(BOOK.month.cover, () => vegetation.set(cover));
   // (What an edit changed waits for these tables: the map draws those places again.)
   map.published(cover !== undefined);

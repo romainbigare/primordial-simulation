@@ -23,9 +23,9 @@ async function warm(page) {
 
 /** In the page, ask for the trees in `shape` (m), put an outline of the shape and a dot at the foot of each tree over the map; the trees found and the ms it took. */
 function ask(page, shape) {
-  return page.evaluate(shape => {
+  return page.evaluate(async shape => {
     const e = window.__ew, st = e.map.st, k = st.cam.s / e.world.meta.cell_m, t0 = performance.now();
-    const trees = e.map.treesIn(shape), ms = performance.now() - t0;
+    const trees = await e.map.treesIn(shape), ms = performance.now() - t0;
     const map = document.getElementById('map');
     if (getComputedStyle(map).position === 'static') map.style.position = 'relative';
     const lay = Object.assign(document.createElement('div'), { id: 'trees-overlay' });

@@ -90,7 +90,7 @@ class Run {
   /** Whether every cell in view has a plate at the depth asked (map-plan.ts `viewSharp`). */
   sharpView(sc) { return P.cellsInView(this.g, sc, P.levelsAt(this.g, sc.cam.s * sc.dpr).fine).every(p => this.store.best(p) !== null); }
 
-  /** The season drawn aside is given up, due again (map-clock.ts `letGoMonth`). */
+  /** The season drawn aside is given up, due again (map-clock.ts `dropPending`). */
   letGo() {
     if (this.cur && this.cur.version === this.pending) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; }
     this.pending = null; this.due = true; this.dropped++; this.store.dropAside(); this.planDue = true;

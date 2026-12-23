@@ -106,7 +106,7 @@ trailBook.changed = squares => map.stale(squares);
 /** The marks of the small god tools on the ground (blow-book.ts): a mark that is new, gone or older draws the plates it touches again. */
 export const blowBook = new BlowBook();
 map.blows = blowBook;
-blowBook.changed = squares => map.stale(squares);
+blowBook.changed = (squares, hand) => map.marked(squares, hand);
 fire.swept = squares => map.swept(squares);
 // (While a burn of god mode plays the plants stand as they were till its front has passed: they are let go once it
 // played out, `repaint`; the pictures about the view show it as it was.)
@@ -169,7 +169,7 @@ const godPage: GodPage = {
   wake: () => map.wake(), told: line => showResult($('result'), line), hush: () => sound.hush(),
   heard: cue => { const m = page.world?.meta, at = heardAt(cue.at, map.shown(), m?.cell_m ?? 1, m?.globe ? m.w : 0); sound.strike(cue.kind, cue.strength * at.level, at.pan); },
   wind: at => windAt(page.world, page.frame, at),
-  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource, shape => map.treesIn(shape), () => map.warmTrees(), (stroke, ask) => blowBook.name(stroke, ask, page.world?.meta.cell_m ?? 1)),
+  aim: () => (PHONE.matches && page.world ? map.sightAt() : null), course, blow: blowPorts(walkSource, slainSource, shape => map.treesIn(shape), () => map.warmTrees(), (stroke, mark, contactS) => blowBook.name(stroke, mark, page.world?.meta.cell_m ?? 1, 1000 * contactS)),
   ground: () => [page.live?.version ?? 0, page.land?.told ?? 0], burning: () => fire.playing(),
   stroked: (began, at, tool, radiusM) => debug.event(began ? 'stroke-start' : 'stroke-end', { sq: at.map(v => Math.round(v * 100) / 100), tool, radius_m: radiusM }),
   landAt: at => { const m = seaMask(); return m !== null && at[0] >= 0 && at[1] >= 0 && at[0] < m.w && at[1] < m.h && !m.sea[Math.floor(at[1]) * m.w + Math.floor(at[0])]; },

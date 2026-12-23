@@ -82,6 +82,9 @@ export class PlateStore {
   /** Give up the whole plates kept (not aside) that `behind` names: plates of a version the screen no longer shows, once the version pending is shown. */
   retire(behind: (s: Slot) => boolean): void { this.slots.forEach((s, i) => { if (s?.whole && !s.aside && behind(s)) this.free(i); }); }
 
+  /** Mark the whole plates kept that `behind` names as stale: they show on till drawn anew (a version of places was shown, and waited only for the plates the screen read). */
+  outdate(behind: (s: Slot) => boolean): void { for (const s of this.slots) if (s?.whole && !s.aside && behind(s)) s.stale = true; }
+
   /** The slot is given up where its plate is not whole (a plate in hand that is wanted no more). */
   release(slot: number): void { if (this.slots[slot] && !this.slots[slot]!.whole) this.free(slot); }
 

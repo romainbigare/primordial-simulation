@@ -18,12 +18,12 @@ try {
   await P.shot(page, join(out, 'shore.png'));
   await page.evaluate(() => window.__ew.map.warmTrees());
   await page.waitForFunction(() => window.__ew.map.st.gpu.ready('trees_query'), null, { timeout: 600000, polling: 500 });
-  const result = await page.evaluate(at => {
+  const result = await page.evaluate(async at => {
     const e = window.__ew, cell = e.world.meta.cell_m, trees = new Map();
     const offsets = [-20, 0, 20], diameter = 40;
     for (const dx of offsets) for (const dy of offsets) {
       const shape = { x: at[0] * cell + dx, y: at[1] * cell + dy, turn: 0, lengthM: diameter, widthM: diameter };
-      for (const t of e.map.treesIn(shape)) trees.set(`${t.x},${t.y}`, t);
+      for (const t of await e.map.treesIn(shape)) trees.set(`${t.x},${t.y}`, t);
     }
     return { cell_m: cell, year: e.world.meta.frames[0].year, trees: [...trees.values()] };
   }, at);

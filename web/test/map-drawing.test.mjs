@@ -40,7 +40,7 @@ function fixture({ live = true, ready = true, fields = null, mode = 'map' } = {}
     layer: { under() { return { cover: 'cover' }; } },
     fire: { groundBinds() { gpu.clobber(); return { fire: ++fireCount }; } },
     trails: { binds(frame, size, share) { gpu.clobber(); return { trail: { frame, size, share } }; } },
-    blows: { binds(frame) { gpu.clobber(); return { blow: frame }; } },
+    blows: { binds(marks, frame) { gpu.clobber(); return { blow: frame }; } },
     squaresOf() { return { binds() { gpu.clobber(); return { square: ++squareCount }; } }; },
   };
   const target = { into: 'colour', clear: [1, 2, 3, 4], clip: [0, 1, 8, 1], data: ['water', null, 'snow'] };

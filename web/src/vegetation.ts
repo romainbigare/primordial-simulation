@@ -27,7 +27,7 @@ import type { Land } from './land';
 import type { Page } from './ground-types';
 import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
-import type { BlowBook } from './blow-book';
+import type { BlowBook, Blow } from './blow-book';
 import { frameOf, sceneSeed } from './field-window';
 
 /** How strongly the marks cover the map, so its hill shading still shows through them (the field in the ground is lit
@@ -38,6 +38,8 @@ export const COVER_ALPHA = 0.85;
  * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the moment of the world it is drawn at, what the plate reads of the cover (`record`), the generation of the live map's
  * month it reads, and the plates' grid with the version the plate is of: whether a tile made for a version is behind it (`behind`, map-plan.ts), and the rank of a tile (what is given up from the slots first). */
 export interface CoverView {
+  /** The marks of blows of the version the draw is of. */
+  blows: readonly Blow[];
   ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; moment: Moment; cover: CoverRecord; land: number;
   trees: { grid: Grid; version: number; aside: boolean; behind: (squares: Squares, madeFor: number) => boolean; rankOf: (t: TileAt) => number };
 }
@@ -132,7 +134,7 @@ export class Vegetation implements GpuLayer {
     const x0 = Math.max(Math.round(Math.max(ox, 0) * d), c[0]), y0 = Math.max(Math.round(Math.max(oy, 0) * d), c[1]);
     const x1 = Math.min(Math.round(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.round(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
     if (x1 <= x0 || y1 <= y0) return null;
-    const live = (frame: number[], px: [number, number]) => ({ ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frame, px, v.moment.share), ...this.blows.binds(frame, px, v.moment.share) });
+    const live = (frame: number[], px: [number, number]) => ({ ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frame, px, v.moment.share), ...this.blows.binds(v.blows, frame, px) });
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: land.slopeRead(v.page.depth), land: {} };
     const frame = frameOf(ox * d, oy * d, mpp / d, mpp / seen), size = [marks.rect[2] * marks.mpp, marks.rect[3] * marks.mpp];
     marks.land = { ...laws, ...live(frame, [W * d, H * d]) };

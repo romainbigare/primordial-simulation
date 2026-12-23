@@ -27,16 +27,19 @@ export interface BlowBody {
   flight: Flight | null; look: 'animal' | 'tree';
 }
 
+/** The shape of a blow's mark, known when the hand lets go: its middle (squares) and what the core is asked for it. */
+export type MarkAsk = Pick<BlowAsk, 'kind' | 'at' | 'turn' | 'lengthM' | 'widthM' | 'depthM' | 'seed'>;
+
 /** What a blow asks of the walk and the bodies of the page. */
 export interface BlowPorts {
   /** The members drawn inside `shape` at real time `tS` (s). */
   reach(shape: Shape, tS: number): Victim[];
-  /** The trees that stand inside `shape` (none where the page cannot say). */
-  trees(shape: Shape): TreeStand[];
+  /** The trees that stand inside `shape` on the map as it shows now (none where the page cannot say), answered once the card has drawn the question. */
+  trees(shape: Shape): Promise<TreeStand[]>;
   /** Make ready what `trees` asks with (its first question takes a card seconds to make a program), when a tool that asks it is picked. */
   warm(): void;
-  /** Name the mark of the blow of stroke `stroke` at its moment (blow-book.ts): the plates show it at once, the core confirms it. */
-  name(stroke: number, ask: BlowAsk): void;
+  /** Name the mark of the blow of stroke `stroke` when the hand lets go (blow-book.ts): the map shows it from its contact, `contactS` (s), the core confirms it. */
+  name(stroke: number, mark: MarkAsk, contactS: number): void;
   /** The members within `radiusM` of `at` (m) run away from it for a few seconds, then go back to their day, but the `spared` (those named dead). */
   flee(at: [number, number], radiusM: number, tS: number, spared: Victim[]): void;
   /** The census takes `victims` as dead, at once, at real time `tS`. */
