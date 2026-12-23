@@ -161,6 +161,11 @@ export function joinSquares(a: Squares | null, b: Squares | null): Squares | nul
 /** The squares about a square that a square's numbers are blended into: what changes a square is drawn again that far round it. */
 export const BLEND_SQUARES = 1;
 
+/** The box of squares `box` with the squares about it that a square's numbers are blended into, within a map `w` x `h`. */
+export function blendedBox(box: Squares, w: number, h: number): Squares {
+  return [Math.max(box[0] - BLEND_SQUARES, 0), Math.max(box[1] - BLEND_SQUARES, 0), Math.min(box[2] + BLEND_SQUARES, w), Math.min(box[3] + BLEND_SQUARES, h)];
+}
+
 /** The most boxes a list of places holds. */
 const BOXES_MOST = 4;
 /** Two boxes join where the box that holds both is at most this many times their areas together: two places far apart stay two. */

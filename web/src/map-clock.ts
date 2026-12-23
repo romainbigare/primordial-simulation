@@ -6,7 +6,7 @@ import { between } from './between';
 import { scene } from './scene-clock';
 import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
-import { MONTH_WAIT_MS, dueNext, monthTurn } from './map-season';
+import { dueNext, monthTurn } from './map-season';
 import { screenOf, viewSharp } from './map-plan';
 import { type Of, SEASON_FADE_MS } from './map-version';
 import { marksIn } from './blow-book';
@@ -72,10 +72,12 @@ export function refresh(st: MapState): void {
   const { versions, catchup } = st, now = performance.now(), waited = versions.waited(between.epoch, now);
   if (st.month.running()) return;
   const g = st.grid!, sharp = () => viewSharp(st, g, screenOf(st, g));
+  // (A fade under way is not cut short of its own picture, but it does not keep the hand waiting.)
+  if (catchup.handDue()) versions.hurry(now);
   if (versions.waitingMonth() && !monthTurn(sharp(), waited)) dropPending(st);
   const v = versions.current, due = seasonDue(st);
   const turn = v !== null && !versions.pending && due && monthTurn(!st.sharp.moving() && sharp(), waited);
-  const next = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending?.of ?? null, fading: versions.fading(), late: waited > MONTH_WAIT_MS,
+  const next = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending?.of ?? null, fading: versions.fading(),
     seasonDue: due, turn, hand: versions.shown !== null && catchup.handDue(), events: catchup.eventsWait(now, screenMs(st)) === 0 });
   if (next === 'season') beginVersion(st, next, null, SEASON_FADE_MS);
   else if (next === 'look') beginVersion(st, next, null, 0);

@@ -13,7 +13,7 @@ import { type Moment, between } from './between';
 import { scene } from './scene-clock';
 import { BIND } from './layout';
 import { liveS } from './live-time';
-import { BLEND_SQUARES, type Squares } from './plate-grid';
+import { BLEND_SQUARES, type Squares, blendedBox } from './plate-grid';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -238,7 +238,7 @@ export class Fire {
 
   /** Tell the catch-up of the squares of `box` and the squares about them that a square's numbers are blended into. */
   private sweep(box: Squares | null): void {
-    if (box) this.swept([Math.max(box[0] - BLEND_SQUARES, 0), Math.max(box[1] - BLEND_SQUARES, 0), Math.min(box[2] + BLEND_SQUARES, this.last[0]), Math.min(box[3] + BLEND_SQUARES, this.last[1])]);
+    if (box) this.swept(blendedBox(box, this.last[0], this.last[1]));
   }
 
   /** Work out the smoke of this frame on `gpu` once, before the map's pass (smoke.wgsl), once its program is made
@@ -317,7 +317,7 @@ function flameBox(p: FirePlanes, w: number, h: number): Box | null {
     const x = i % w, y = Math.floor(i / w);
     b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x + 1), Math.max(b[3], y + 1)] : [x, y, x + 1, y + 1];
   }
-  return b && [Math.max(b[0] - BLEND_SQUARES, 0), Math.max(b[1] - BLEND_SQUARES, 0), Math.min(b[2] + BLEND_SQUARES, w), Math.min(b[3] + BLEND_SQUARES, h)];
+  return b && blendedBox(b, w, h);
 }
 
 /** Box `b` held within box `within`. */

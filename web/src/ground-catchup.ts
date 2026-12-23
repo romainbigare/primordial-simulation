@@ -1,9 +1,9 @@
 // What changes in a place of the ground without a season turning. Each change tells the squares it changed, and all that waits to be drawn is held here, in two lots. What the player's HAND did (an edit's frame, by the core's list,
-// wasm/src/edit/touched.rs; a blow's mark, blow-book.ts) is drawn at once. What EVENTS of the world swept (a burn's front, a flood, ground the world moved, a mark that wore away) is drawn no oftener than every `CATCHUP_MS`, nor oftener than twice the time the card
+// wasm/src/edit/touched.rs; a blow's mark, blow-book.ts) is drawn at once. What EVENTS of the world swept (a burn's front, a flood and its course laid, ground the world moved, a mark that wore away) is drawn no oftener than every `CATCHUP_MS`, nor oftener than twice the time the card
 // takes to draw a screenful of plates. What an edit changed waits first for the frame's tables to be published (`note`, `publish`): a version begun before would read the old ones. The map takes a lot as a version of those places
 // (map-clock.ts `beginVersion`): a short list of boxes of squares (plate-grid.ts `addBox`), so two places far apart do not redraw what lies between. Where the cells' rows changed (`rows`), the version reads those squares' numbers
 // as the latest published has them, the rest as the version shown has them.
-import { BLEND_SQUARES, type Squares, addBox } from './plate-grid';
+import { type Squares, addBox, blendedBox } from './plate-grid';
 import { BOX_FADE_MS } from './map-version';
 
 /** The least time between two versions of what events swept, ms (at most four a second). */
@@ -32,6 +32,13 @@ class Waiting {
   places(): Places | null { return this.boxes.length ? { boxes: this.boxes, rows: Uint32Array.from(this.rows).sort(), fadeMs: this.fadeMs } : null; }
 }
 
+/** The squares an edit changed whose numbers are not published yet, and the fade they ask for. */
+class Noted {
+  readonly squares = new Set<number>();
+  fadeMs = BOX_FADE_MS;
+  clear(): void { this.squares.clear(); this.fadeMs = BOX_FADE_MS; }
+}
+
 /** The two lots. */
 interface Lots { hand: Waiting; events: Waiting }
 const empty = (): Lots => ({ hand: new Waiting(), events: new Waiting() });
@@ -40,9 +47,8 @@ export class Catchup {
   private lots = empty();
   /** What the version pending took, till the next takes: it comes back where that version is let go unshown. */
   private held = empty();
-  /** The squares an edit changed whose numbers are not published yet, and the fade they ask for. */
-  private readonly noted = new Set<number>();
-  private notedMs = BOX_FADE_MS;
+  /** What waits for its numbers, for each lot. */
+  private readonly noted = { hand: new Noted(), events: new Noted() };
   private at = -Infinity;
 
   /** An event of the world changed the squares of `box`; those of them `rows` names have new rows in the cells' table. It fades in over `fadeMs`, the longest asked for of those waiting. */
@@ -51,20 +57,24 @@ export class Catchup {
   /** The marks of the squares of `box` changed, by the player's hand (`hand`) or the world's wear: with no fade (the blow's own picture covers the change). */
   marked(box: Squares, hand: boolean): void { this.lots[hand ? 'hand' : 'events'].add(box, [], 0); }
 
-  /** An edit's frame changed the squares `squares`; they fade in over `fadeMs`. They wait for the publish of its tables. */
-  note(squares: ArrayLike<number>, fadeMs = BOX_FADE_MS): void {
-    for (let i = 0; i < squares.length; i++) this.noted.add(squares[i]);
-    this.notedMs = Math.max(this.notedMs, fadeMs);
+  /** An edit's frame changed the squares `squares`, by the player's hand (`hand`) or a flood's course; they fade in over `fadeMs`. They wait for the publish of its tables. */
+  note(squares: ArrayLike<number>, hand: boolean, fadeMs = BOX_FADE_MS): void {
+    const noted = this.noted[hand ? 'hand' : 'events'];
+    for (let i = 0; i < squares.length; i++) noted.squares.add(squares[i]);
+    noted.fadeMs = Math.max(noted.fadeMs, fadeMs);
   }
 
-  /** The tables of the latest frame are published over a map `w` x `h` squares: each square noted waits to be drawn as the hand's, with the squares a number is blended into. Without the cover (`covered` false: fire plays and the cover
+  /** The tables of the latest frame are published over a map `w` x `h` squares: each square noted waits to be drawn in its lot, with the squares a number is blended into. Without the cover (`covered` false: fire plays and the cover
    * stands as it was) they stay noted, and wait again at the publish that has it. */
   publish(w: number, h: number, covered: boolean): void {
-    for (const s of this.noted) {
-      const x = s % w, y = Math.floor(s / w);
-      this.lots.hand.add([Math.max(x - BLEND_SQUARES, 0), Math.max(y - BLEND_SQUARES, 0), Math.min(x + 1 + BLEND_SQUARES, w), Math.min(y + 1 + BLEND_SQUARES, h)], [s], this.notedMs);
+    for (const lot of ['hand', 'events'] as const) {
+      const noted = this.noted[lot];
+      for (const s of noted.squares) {
+        const x = s % w, y = Math.floor(s / w);
+        this.lots[lot].add(blendedBox([x, y, x + 1, y + 1], w, h), [s], noted.fadeMs);
+      }
+      if (covered) noted.clear();
     }
-    if (covered) { this.noted.clear(); this.notedMs = BOX_FADE_MS; }
   }
 
   /** Whether what the hand did waits to be drawn. */
@@ -97,7 +107,7 @@ export class Catchup {
   wait(nowMs: number, screenMs: number): number { return this.handDue() ? 0 : this.eventsWait(nowMs, screenMs); }
 
   /** Whether a change waits to be drawn: the picture is not the world's till it is. */
-  owes(): boolean { return this.noted.size > 0 || this.lots.hand.boxes.length > 0 || this.lots.events.boxes.length > 0; }
+  owes(): boolean { return this.noted.hand.squares.size > 0 || this.noted.events.squares.size > 0 || this.lots.hand.boxes.length > 0 || this.lots.events.boxes.length > 0; }
 
   /** A version of the whole map begins, which draws every plate from the latest published: it takes over what waits, and `taken`, what was taken for it already. */
   whole(taken: Places | null = null): void {
@@ -114,5 +124,5 @@ export class Catchup {
   }
 
   /** Another world: nothing waits. */
-  reset(): void { this.lots = empty(); this.held = empty(); this.noted.clear(); this.notedMs = BOX_FADE_MS; }
+  reset(): void { this.lots = empty(); this.held = empty(); this.noted.hand.clear(); this.noted.events.clear(); }
 }

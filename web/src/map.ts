@@ -293,8 +293,8 @@ export class MapView {
     this.st.invalidate();
   }
 
-  /** An edit changed the squares `squares` (they fade in over `fadeMs`; none: a place's own fade): drawn again once their numbers are published (`published`). */
-  noted(squares: ArrayLike<number>, fadeMs?: number): void { this.st.catchup.note(squares, fadeMs); }
+  /** An edit changed the squares `squares`, by the player's hand (`hand`) or a flood's course (they fade in over `fadeMs`; none: a place's own fade): drawn again once their numbers are published (`published`). */
+  noted(squares: ArrayLike<number>, hand: boolean, fadeMs?: number): void { this.st.catchup.note(squares, hand, fadeMs); }
 
   /** The tables of the latest frame are published, with its cover where `covered`. */
   published(covered: boolean): void {

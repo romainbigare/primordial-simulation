@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { BlowBook, marksIn, reachM } = new Function(`${['layout', 'ground-types', 'plate-grid', 'field-window', 'blow-book'].map(plain).join('\n')}\nreturn { BlowBook, marksIn, reachM };`)();
+const { BlowBook, marksIn, reachM, PLANT_ASIDE_M, PLANT_NORTH_M } = new Function(`${['layout', 'ground-types', 'plate-grid', 'field-window', 'earth', 'kind_row', 'lattices', 'blow-book'].map(plain).join('\n')}\nreturn { BlowBook, marksIn, reachM, PLANT_ASIDE_M, PLANT_NORTH_M };`)();
 const CELL = 2000;
 const ask = (seed, x, y) => ({ kind: 'stomp', at: [x, y], turn: 0, lengthM: 12, widthM: 6, depthM: 0.4, seed });
 const core = (seed, x, y, age = 0) => ({ at: [x, y], turn: 0, lengthM: 12, widthM: 6, kind: 0, depthM: 0.4, age, seed });
@@ -16,8 +16,10 @@ function book() {
 test('a blow named tells its own squares, as the hand\'s, and its mark does not show before the contact', () => {
   const { b, told } = book();
   b.name(1, ask(7, 10.5, 20.5), CELL, 1320);
-  const reach = reachM(core(7, 10.5, 20.5)) / CELL;
-  assert.deepEqual(told, [{ squares: [10.5 - reach, 20.5 - reach, 10.5 + reach, 20.5 + reach], hand: true }]);
+  const r = reachM(core(7, 10.5, 20.5)), aside = (r + PLANT_ASIDE_M) / CELL, north = (r + PLANT_NORTH_M) / CELL;
+  assert.equal(told.length, 1);
+  assert.equal(told[0].hand, true);
+  [10.5 - aside, 20.5 - north, 10.5 + aside, 20.5 + aside].forEach((v, i) => assert.ok(Math.abs(told[0].squares[i] - v) < 1e-9, 'its ground, and what the plants it takes drew: farther north, where they stand up the picture'));
   assert.equal(b.from(b.list()), 1320);
   assert.equal(b.from([]), 0, 'a list without it waits for nothing');
 });

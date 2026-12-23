@@ -8,6 +8,7 @@ import { BIND, BLOW_SEGS, MARK, MARK_PRINT, MARK_SCRAPE, MARK_WORDS } from './la
 import { type Draw, Uniforms } from './gpu';
 import { ORIGIN_STEP_M } from './field-window';
 import { overlaps, type Squares } from './plate-grid';
+import { PLANT_ASIDE_M, PLANT_NORTH_M } from './lattices';
 import type { MarkAsk } from './blow-types';
 
 /** One mark of the core: its middle (squares from the map's corner), the turn of its long axis (radians from east towards south), its length and width, m,
@@ -34,10 +35,16 @@ const REACH_DEPTHS = 4, REACH_WIDTH = 0.2;
 /** How far from its middle a mark changes the ground, m: its half diagonal, and its rim, banks and berm. */
 export const reachM = (b: Blow): number => 0.5 * Math.hypot(b.lengthM, b.widthM) + REACH_DEPTHS * b.depthM + REACH_WIDTH * b.widthM;
 
+/** The rectangle a mark changes the picture in, m from the map's corner: the ground within its reach (`reachM`), and about that what a plant it takes away drew from its foot (lattices.ts `PLANT_ASIDE_M`, `PLANT_NORTH_M`; a mat or splinters
+ * it lays lie within the same box). A felled trunk, which alone reaches farther, is left as it lies by a mark. */
+function markRect(b: Blow, cellM: number): [number, number, number, number] {
+  const x = b.at[0] * cellM, y = b.at[1] * cellM, aside = reachM(b) + PLANT_ASIDE_M;
+  return [x - aside, y - reachM(b) - PLANT_NORTH_M, x + aside, y + aside];
+}
+
 /** The squares a mark changes (west, north, east, south, from 0; not whole numbers), given the square's side, m. */
 function blowSquares(b: Blow, cellM: number): Squares {
-  const reach = reachM(b) / cellM;
-  return [b.at[0] - reach, b.at[1] - reach, b.at[0] + reach, b.at[1] + reach];
+  return markRect(b, cellM).map(m => m / cellM) as Squares;
 }
 
 /** The marks of a version of the places `boxes`: those of the version shown (`shown`) that reach none of the boxes, and those of the latest list that reach one. */
@@ -124,14 +131,13 @@ export class BlowBook {
 
   private take(): void { this.latest = [...this.laid, ...[...this.named.values()].map(n => n.blow)]; }
 
-  /** The marks of `marks` that reach `view` (west, north, east, south, m), the nearest to its middle first, at most `BLOW_SEGS`. */
+  /** The marks of `marks` that change the picture in `view` (west, north, east, south, m), the nearest to its middle first, at most `BLOW_SEGS`. */
   private reaching(marks: readonly Blow[], view: [number, number, number, number]): Blow[] {
     const cx = (view[0] + view[2]) / 2, cy = (view[1] + view[3]) / 2;
     const found: { d: number; b: Blow }[] = [];
     for (const b of marks) {
-      const x = b.at[0] * this.cellM, y = b.at[1] * this.cellM, reach = reachM(b);
-      if (x + reach < view[0] || x - reach > view[2] || y + reach < view[1] || y - reach > view[3]) continue;
-      found.push({ d: Math.hypot(x - cx, y - cy), b });
+      if (!overlaps(markRect(b, this.cellM), view)) continue;
+      found.push({ d: Math.hypot(b.at[0] * this.cellM - cx, b.at[1] * this.cellM - cy), b });
     }
     found.sort((a, c) => a.d - c.d);
     return found.slice(0, BLOW_SEGS).map(f => f.b);

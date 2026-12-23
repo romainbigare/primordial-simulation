@@ -125,3 +125,14 @@ test('a lost context leaves no version shown and no fade', () => {
 test('a plate is drawn at the end state of its version, the flows of the latest frames', () => {
   assert.deepEqual(V.momentOf({ id: 1, epoch: 3, look: 'day', fireMs: 700 }), { share: 1, flowShare: 1, fireMs: 700 });
 });
+
+test('a fade something waits for ends within a box\'s fade, on from the share it had', () => {
+  const v = new V.Versions();
+  begin(v, 3); v.commit(0);
+  begin(v, 4, 'day', 0, null, 1500); v.commit(0);
+  v.hurry(300);
+  assert.equal(v.faded(300), 0.2);
+  assert.equal(v.endFade(519), false);
+  v.hurry(400);
+  assert.equal(v.endFade(520), true, 'asked again it ends no later');
+});

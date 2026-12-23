@@ -9,7 +9,7 @@
 // it waits for is drawn (its mirror, map-season.ts) and the moment it may show has come (`from`: a blow's contact). At every moment the screen is of the one shown,
 // or, while the fade runs, of exactly the two.
 import { between, type Moment } from './between';
-import { type Grid, type Squares, groundRect, overlaps } from './plate-grid';
+import { type Grid, type Squares, overlaps, plateRect } from './plate-grid';
 import type { Slot } from './plate-store';
 import type { Fields } from './fields';
 import type { Blow } from './blow-book';
@@ -32,8 +32,8 @@ export type Of = 'season' | 'look' | 'hand' | 'event';
 export interface VersionSpec { of: Of; epoch: number; look: string; fireMs: number; cover: number; land: number; fields: FieldsOf | null; marks: readonly Blow[]; boxes: Squares[] | null; fadeMs: number; from: number }
 /** A version begun: with its number (they grow), the number of the latest version of the whole map up to it (`base`: a plate of a version before it is behind it, outside the boxes of a version of places) and when it began (performance.now, ms). */
 export interface Version extends VersionSpec { id: number; base: number; at: number }
-/** The fade of the pending version: when it began, ms (performance.now). */
-interface Fade { at: number }
+/** The fade of the pending version: the share it stood at at `at` (performance.now, ms), and the ms from there to the whole. */
+interface Fade { at: number; from: number; ms: number }
 
 export class Versions {
   /** The version the plates kept in view are of (null before the first is whole), the one being refreshed (null: none), and,
@@ -78,13 +78,19 @@ export class Versions {
   /** The pending version is whole in view: it shows over the one shown by a fade of its own time (0, or none shown yet: at once, and then it is the one shown). Whether it is shown (the caller swaps its plates in). */
   commit(now: number): boolean {
     if (!this.pending) return false;
-    if (this.shown && this.pending.fadeMs > 0) { this.fade = { at: now }; return false; }
+    if (this.shown && this.pending.fadeMs > 0) { this.fade = { at: now, from: 0, ms: this.pending.fadeMs }; return false; }
     this.finish();
     return true;
   }
 
   /** How far the fade has come, as the share the pending version covers the one shown: 0 where none runs. */
-  faded(now: number): number { return this.fade && this.pending ? this.fixed ?? Math.min(1, (now - this.fade.at) / this.pending.fadeMs) : 0; }
+  faded(now: number): number { const f = this.fade; return f ? this.fixed ?? Math.min(1, f.from + (1 - f.from) * (now - f.at) / f.ms) : 0; }
+
+  /** Something waits for the fade under way: it ends within a box's fade (`BOX_FADE_MS`) from `now`, on from the share it has. */
+  hurry(now: number): void {
+    const f = this.fade;
+    if (f && f.at + f.ms > now + BOX_FADE_MS) this.fade = { at: now, from: this.faded(now), ms: BOX_FADE_MS };
+  }
 
   /** For a test (the picture tool): hold the fade at `share`, so the screen stands blended of the two versions as long as it likes (null: let it run). */
   hold(share: number | null): void { this.fixed = share; }
@@ -126,7 +132,7 @@ export class Versions {
 export function momentOf(v: Version): Moment { return between.plate(v.fireMs); }
 
 /** Whether the plate in slot `s` is of a version before the version `v` (under the boxes of a version of places: of a version before it; outside them: of one before the last of the whole map): it is to be drawn again. */
-export function behind(g: Grid, s: Pick<Slot, 'at' | 'version'>, v: Version): boolean { return behindSquares(groundRect(g, s.at), s.version, v); }
+export function behind(g: Grid, s: Pick<Slot, 'at' | 'version'>, v: Version): boolean { return behindSquares(plateRect(g, s.at), s.version, v); }
 
 /** Whether what was made for version `madeFor` over `squares` (a plate, or a tile of the trees) is of a version before the version `v` (under the boxes of a version of places: of a version before it; outside them: of one before the last of the whole map). */
 export function behindSquares(squares: Squares, madeFor: number, v: Version): boolean { return madeFor < (v.boxes !== null && v.boxes.some(box => overlaps(squares, box)) ? v.id : v.base); }

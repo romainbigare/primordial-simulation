@@ -6,7 +6,7 @@ import { across } from './ground-types';
 import type { Screen } from './plate-choice';
 import { choose, cover, windowOf } from './plate-choice';
 import { type Field, type FieldCell, drawCells, readsOf } from './plate-focus';
-import { type Grid, type PlateAt, type Squares, groundRect, overlaps } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, overlaps, plateRect } from './plate-grid';
 import type { Of } from './map-version';
 import { placeKey } from './plate-store';
 
@@ -43,14 +43,14 @@ export function mirrorOf(g: Grid, field: Field | null): readonly PlateAt[] {
   return out;
 }
 
-/** The mirror of a version of the places `boxes`: the plates the pixels of the field's cells read now (the chain between the cell's levels, `slotOf` naming the plates held) whose ground reaches a box, the finest first. The coarser plates under the boxes are
+/** The mirror of a version of the places `boxes`: the plates the pixels of the field's cells read now (the chain between the cell's levels, `slotOf` naming the plates held) that draws into a box, the finest first. The coarser plates under the boxes are
  * not waited for: they show on till drawn anew (plate-store.ts `outdate`). */
 export function placeMirror(g: Grid, field: Field | null, slotOf: (p: PlateAt) => number | null, boxes: readonly Squares[]): readonly PlateAt[] {
   if (!field) return [];
   const found = new Map<number, PlateAt>();
   for (const c of drawCells(g, field, slotOf)) for (let i = 0; i <= c.top - c.bottom && i < c.chain.length; i++) {
     const at = c.chain[i].at;
-    if (at && boxes.some(box => overlaps(groundRect(g, at), box))) found.set(placeKey(at), at);
+    if (at && boxes.some(box => overlaps(plateRect(g, at), box))) found.set(placeKey(at), at);
   }
   return [...found.values()].sort((a, b) => b.depth - a.depth);
 }
@@ -73,13 +73,11 @@ export const MONTH_WAIT_MS = 10_000;
 export function monthTurn(sharp: boolean, waitedMs: number): boolean { return sharp || waitedMs > MONTH_WAIT_MS; }
 
 /** Which version begins next, in this order: the first, at once; a look the player asked for, at once, in place of one being drawn; what the player's hand did (`hand`), at once, also in place of a season or an event's version still drawn aside
- * (`pending`, not `fading`), but not of a season that has waited its longest (`late`: it must come); then, where none is pending, the season that came, on its turn (`turn`, `monthTurn`; the months between are skipped); then what events of the world swept (`events`). */
-export function dueNext(a: { current: boolean; lookChanged: boolean; pending: Of | null; fading: boolean; late: boolean; seasonDue: boolean; turn: boolean; hand: boolean; events: boolean }): Of | null {
+ * (`pending`, not `fading`): a season waits while a tool is used, and comes when the hand rests; then, where none is pending, the season that came, on its turn (`turn`, `monthTurn`; the months between are skipped); then what events of the world swept (`events`). */
+export function dueNext(a: { current: boolean; lookChanged: boolean; pending: Of | null; fading: boolean; seasonDue: boolean; turn: boolean; hand: boolean; events: boolean }): Of | null {
   if (!a.current) return 'season';
   if (a.lookChanged) return 'look';
-  // (A season that has waited its longest goes before the hand's next, or boots that keep falling would hold it back for ever.)
-  const must = a.late && a.seasonDue;
-  if (a.hand && (a.pending === null ? !must : !a.fading && (a.pending === 'event' || (a.pending === 'season' && !a.late)))) return 'hand';
+  if (a.hand && (a.pending === null || (!a.fading && (a.pending === 'season' || a.pending === 'event')))) return 'hand';
   if (a.pending) return null;
   if (a.seasonDue && a.turn) return 'season';
   return a.events ? 'event' : null;

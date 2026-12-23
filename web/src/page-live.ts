@@ -16,7 +16,7 @@ import { BOOT_MS, bootBytes } from './boot-watch';
 import { landBox, seasonOf, worldSeconds } from './world-view';
 import { saveFile } from './save-file';
 import { between } from './between';
-import { BLEND_SQUARES } from './plate-grid';
+import { blendedBox } from './plate-grid';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { blowBook, boot, charts, course, debug, events, exploreRoute, fire, flames, floodLive, logLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, trailBook, vegetation } from './page-parts';
@@ -124,7 +124,8 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         // (The core forgets the last stroke as the first month steps after it: no undo past it.)
         if (changed && !edited && !holds.has()) events.forgetUndo();
         debug.worldFrame(changed && !edited);
-        if (touched.length) map.noted(touched, course.laid() ? LAID_FADE_MS / scene.rate : undefined);
+        // (A flood's course laid is an event of the world; all else an edit's frame changed is the hand's.)
+        if (touched.length) map.noted(touched, !course.laid(), course.laid() ? LAID_FADE_MS / scene.rate : undefined);
         if (changed && edited) {
           between.edit(worldSeconds(w, 0), seasonOf(w, 0));
         } else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !page.growing && !document.hidden, seasonOf(w, 0));
@@ -148,7 +149,7 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
       // (The plates over what moved are drawn aside and come in together: ground-catchup.ts.)
       page.land.preview(p);
       const sx = m.w / samples.across, sy = m.h / samples.down;
-      map.swept(width && height ? [Math.max(Math.floor(x * sx) - BLEND_SQUARES, 0), Math.max(Math.floor(y * sy) - BLEND_SQUARES, 0), Math.min(Math.ceil((x + width) * sx) + BLEND_SQUARES, m.w), Math.min(Math.ceil((y + height) * sy) + BLEND_SQUARES, m.h)] : [0, 0, m.w, m.h]);
+      map.swept(width && height ? blendedBox([Math.floor(x * sx), Math.floor(y * sy), Math.ceil((x + width) * sx), Math.ceil((y + height) * sy)], m.w, m.h) : [0, 0, m.w, m.h]);
     } },
     relief: () => { if (page.live === l) { page.land?.tiles.forks(l.forks); page.land?.tiles.rebuild(l.takeRelief(), true); } },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },

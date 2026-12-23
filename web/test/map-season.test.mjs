@@ -21,7 +21,7 @@ test('a season goes before the places that changed, a look before both, and noth
   assert.equal(P.dueNext({ ...quiet, current: false, turn: false }), 'season');
 });
 
-test('what the hand did goes first, also in place of a season or an event still drawn aside; not of the hand\'s own, a fade, or a season that has waited its longest', () => {
+test('what the hand did goes first, also in place of a season or an event still drawn aside; not of the hand\'s own or a fade: a season waits while a tool is used', () => {
   const on = over => P.dueNext({ ...quiet, hand: true, ...over });
   assert.equal(on({ seasonDue: true, events: true }), 'hand');
   assert.equal(on({ pending: 'season' }), 'hand');
@@ -29,9 +29,6 @@ test('what the hand did goes first, also in place of a season or an event still 
   assert.equal(on({ pending: 'hand' }), null);
   assert.equal(on({ pending: 'look' }), null);
   assert.equal(on({ pending: 'season', fading: true }), null);
-  assert.equal(on({ pending: 'season', late: true }), null);
-  assert.equal(on({ pending: null, late: true }), 'hand');
-  assert.equal(on({ pending: null, late: true, seasonDue: true }), 'season');
 });
 
 test('a season due with no version pending wants a frame: refresh runs only in a frame, so a quiet screen would stay a season behind', () => {
@@ -42,7 +39,7 @@ test('a season due with no version pending wants a frame: refresh runs only in a
 });
 
 /** Nothing is due over a version shown. */
-const quiet = { current: true, lookChanged: false, pending: null, fading: false, late: false, seasonDue: false, turn: true, hand: false, events: false };
+const quiet = { current: true, lookChanged: false, pending: null, fading: false, seasonDue: false, turn: true, hand: false, events: false };
 /** A version of the world of epoch `epoch`, begun for `of`. */
 const spec = (of, epoch, fields = null, boxes = null, fadeMs = V.SEASON_FADE_MS) => ({ of, epoch, look: 'day', fireMs: 0, cover: 1, land: 1, fields, marks: [], boxes, fadeMs, from: 0 });
 
@@ -199,22 +196,6 @@ test('a hand takes the place of a season drawn aside, and the season comes as so
   assert.deepEqual([season.of, season.epoch], ['season', 1]);
 });
 
-test('boots that keep falling do not hold a season back longer than it waits at most', () => {
-  const m = clock();
-  m.run(); m.show();
-  m.month.epoch = 1;
-  let seasons = 0;
-  for (let step = 0; step < 100 && !seasons; step++) {
-    m.time.ms += 400;
-    m.stomp(step % 7 * 5);
-    const v = m.run();
-    if (v?.of === 'season' && m.time.ms > m.MONTH_WAIT_MS) { m.stomp(1); assert.equal(m.run(), v, 'late, it is not let go'); seasons++; }
-    m.show();
-  }
-  assert.equal(seasons, 1);
-  assert.ok(m.time.ms <= m.MONTH_WAIT_MS + 1000, `it came after ${m.time.ms} ms`);
-});
-
 test('five stomps in two seconds all show, also where each waits for the one before', () => {
   const m = clock();
   m.run(); m.show();
@@ -231,10 +212,11 @@ test('five stomps in two seconds all show, also where each waits for the one bef
 
 test('a version of places waits only for the plates the screen reads under its boxes, the finest first', () => {
   const s = 2000 / 0.4, sc = screenOf(21.77, 12.9, s, 390, 675, 2), lv = P.levelsAt(g, s * 2), slotOf = pathsOf(g, sc, lv.fine, p => key(p) + 1), field = fieldOf(g, sc, slotOf);
-  const x = 21.77 + 195 / s, y = 12.9 + 337 / s, reach = 12 / 2000, box = [x - reach, y - reach, x + reach, y + reach];
+  // A 12 m boot's print in the middle of the screen: its ground's reach and what the plants it takes drew (blow-book.ts).
+  const x = 21.77 + 195 / s, y = 12.9 + 337 / s, aside = 13 / 2000, north = 21 / 2000, box = [x - aside, y - north, x + aside, y + aside];
   const places = P.placeMirror(g, field, slotOf, [box]);
-  assert.ok(places.length >= 1 && places.length <= 6, `a boot print at 0.2 m a screen pixel waits for ${places.length} plates of ${P.mirrorOf(g, field).length}`);
-  assert.ok(places.every(at => P.overlaps(P.groundRect(g, at), box)));
+  assert.ok(places.length >= 1 && places.length <= 4, `a boot print at 0.2 m a screen pixel waits for ${places.length} plates of ${P.mirrorOf(g, field).length}`);
+  assert.ok(places.every(at => P.overlaps(P.plateRect(g, at), box)));
   assert.ok(places.every((at, i) => i === 0 || at.depth <= places[i - 1].depth));
   assert.deepEqual(P.placeMirror(g, field, slotOf, [[0, 0, 0.001, 0.001]]), [], 'a change off the screen waits for none');
 });

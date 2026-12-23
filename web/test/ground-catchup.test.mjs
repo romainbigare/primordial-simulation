@@ -43,7 +43,7 @@ test('two places far apart are two boxes, each row is told once and the longest 
 
 test('what an edit changed waits for the publish of its tables, and again for one with the cover', () => {
   const c = new Catchup();
-  c.note([9], 3000);
+  c.note([9], true, 3000);
   assert.equal(c.tick(0, 0), null, 'the tables still hold the old rows');
   assert.equal(c.owes(), true);
   assert.equal(c.handDue(), false);
@@ -90,4 +90,15 @@ test('a version of events that is let go gives back its own lot, and the hand ke
   c.giveBack();
   assert.deepEqual(c.takeHand().boxes, [[20, 20, 21, 21]]);
   assert.deepEqual(c.tick(1000, 0).boxes, [[0, 0, 2, 2]]);
+});
+
+test('the squares of a flood\'s course laid wait with the events, at their pace', () => {
+  const c = new Catchup();
+  c.swept([0, 0, 1, 1]);
+  assert.ok(c.tick(0, 0));
+  c.note([9], false, 3000);
+  c.publish(8, 8, true);
+  assert.equal(c.handDue(), false);
+  assert.equal(c.tick(100, 0), null);
+  assert.equal(c.tick(250, 0).fadeMs, 3000);
 });
