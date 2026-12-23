@@ -97,26 +97,34 @@ test('clear frees all', () => {
   assert.notEqual(store.take(at(0), 3, byColumn), null);
 });
 
-test('stale marks the whole plates under a rectangle, and only those', () => {
-  const g = worldOf(32), store = storeOf(4);
+const due = (store, x) => store.slot(store.best(at(x))).due;
+
+test('a change is due in the plates that read it, cut to each one, and joins what was due, whole or still being drawn', () => {
+  const g = worldOf(32), store = storeOf(5);
   fill(store, 3);
-  const [x0, y0, x1, y1] = P.squaresOfPlate(g, at(1));
-  const hit = store.stale(g, [x0 + 0.1, y0 + 0.1, x1 - 0.1, y1 - 0.1]);
-  assert.deepEqual(hit, [at(1)]);
-  assert.ok(!store.fresh(at(1)) && store.fresh(at(0)));
-  assert.equal(store.stale(g, null).length, 3);
+  const [x0, y0, x1, y1] = P.squaresOfPlate(g, at(1)), w = x1 - x0;
+  store.change(g, [x0 + 0.4 * w, y0 + 0.4 * w, x0 + 0.5 * w, y0 + 0.5 * w]);
+  assert.ok(store.fresh(at(0)) && !store.fresh(at(1)) && store.fresh(at(2)));
+  assert.deepEqual(due(store, 1), [x0 + 0.4 * w, y0 + 0.4 * w, x0 + 0.5 * w, y0 + 0.5 * w]);
+  const partial = store.take(at(1), 1, byColumn);
+  store.change(g, [x0 + 0.6 * w, y0 + 0.4 * w, x0 + 0.7 * w, y0 + 0.5 * w]);
+  assert.deepEqual(due(store, 1), [x0 + 0.4 * w, y0 + 0.4 * w, x0 + 0.7 * w, y0 + 0.5 * w]);
+  assert.ok(store.slot(partial).due, 'the plate in hand may have drawn that part already');
+  store.change(g, null);
+  assert.deepEqual(due(store, 1), P.plateRect(g, at(1)));
+  assert.equal(store.slot(store.best(at(1))).at.x, 1);
+  assert.ok(x1 > x0 && y1 > y0);
 });
 
-test('a terrain edit outside a close plate stales its sampled ground', () => {
+test('a terrain edit outside a close plate is due at its edge: its sampled ground reaches past it', () => {
   const g = worldOf(32), store = storeOf(1);
   const depth = Array.from({ length: 30 }, (_, i) => g.meta.depths[0] + i).find(d => P.texelM(g, d) < P.GROUP_GROUND_UNTIL_M);
   const plate = { depth, x: 10, y: 10 }, slot = store.take(plate, 1, () => 0);
   store.whole(slot, plate, 1);
-  const [x0, y0, x1, y1] = P.plateRect(g, plate), reach = P.GROUP_GROUND_REACH_M / g.map.cell_m;
-  const edit = [x1 + reach * 0.5, (y0 + y1) * 0.5, x1 + reach * 0.75, (y0 + y1) * 0.5 + 1e-6];
-  assert.ok(x1 > x0);
-  assert.deepEqual(store.stale(g, edit), [plate]);
+  const [, y0, x1, y1] = P.plateRect(g, plate), reach = P.GROUP_GROUND_REACH_M / g.map.cell_m;
+  store.change(g, [x1 + reach * 0.5, (y0 + y1) * 0.5, x1 + reach * 0.75, (y0 + y1) * 0.5 + 1e-6]);
   assert.equal(store.fresh(plate), false);
+  assert.equal(store.slot(slot).due[2], x1, 'cut to the plate');
 });
 
 test('take never gives up a plate the caller spares, aside or kept', () => {
@@ -181,19 +189,33 @@ test('focus revision follows visible residency across completion, replacement, s
   assert.equal(store.best(at(3)), null);
 });
 
-test('a ground rebuild follows dependencies of completed, pending and sliced plates', () => {
-  const store = storeOf(4), first = draw(store, 0, 1), other = draw(store, 1, 1);
+test('a ground rebuild makes every plate that read the ground due whole', () => {
+  const g = worldOf(32), store = storeOf(4), first = draw(store, 0, 1), other = draw(store, 1, 1);
   const incoming = draw(store, 0, 2, true), partial = store.take(at(2), 2, byColumn, true);
   for (const i of [first, incoming, partial]) store.slot(i).ground = [at(5), at(7)];
   store.slot(other).ground = [at(5)];
-  store.staleGround(p => p.x === 7);
-  assert.ok([first, incoming, partial].every(i => store.slot(i).stale));
+  store.changeGround(p => P.plateRect(g, p), p => p.x === 7);
+  for (const i of [first, incoming, partial]) assert.deepEqual(store.slot(i).due, P.plateRect(g, store.slot(i).at));
   assert.ok(store.fresh(at(1)));
 });
 
-test('plates left behind a version of places stay on the screen, stale, till drawn anew', () => {
-  const store = storeOf(3), slots = fill(store, 3);
-  store.outdate(s => s.at.x === 1);
+test('a version of places shown leaves its boxes due in the plates kept of before, which stay on the screen', () => {
+  const g = worldOf(32), store = storeOf(3), slots = fill(store, 3);
+  const [x0, y0, x1, y1] = P.plateRect(g, at(1)), mid = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const box = [mid[0], mid[1], mid[0] + 0.001, mid[1] + 0.001];
+  store.outdate(g, [box], 1);
+  assert.ok([0, 1, 2].every(x => store.fresh(at(x))), 'a plate of the version itself holds its boxes');
+  store.outdate(g, [box], 2);
   assert.deepEqual([0, 1, 2].map(x => store.best(at(x))), slots, 'each is still shown');
   assert.deepEqual([0, 1, 2].map(x => store.fresh(at(x))), [true, false, true]);
+  assert.deepEqual(due(store, 1), box);
+});
+
+test('a plate drawn aside starts from the one aside there, else from the one kept', () => {
+  const store = storeOf(4), kept = draw(store, 0, 1);
+  assert.equal(store.before(at(0), true), kept);
+  const aside = draw(store, 0, 2, true);
+  assert.equal(store.before(at(0), true), aside);
+  assert.equal(store.before(at(0), false), kept);
+  assert.equal(store.before(at(1), false), null);
 });

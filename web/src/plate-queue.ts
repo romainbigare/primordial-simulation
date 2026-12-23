@@ -16,10 +16,10 @@ function inRankOrder(g: Grid, sc: Screen, held: (p: PlateAt) => boolean, plates:
   return plates.map(at => ({ at, key: key(at) })).sort((a, b) => (a.key && b.key ? compareKeys(a.key, b.key) : +!a.key - +!b.key)).map(w => w.at);
 }
 
-/** The plates wanted, in the order to draw them, the held ones among them, the first `room`: the plates of the screen the camera is going to in the order of their rank (plate-rank.ts); then, of the plates `stale`, those in view, then the rest.
- * `has`: whether a plate is resident (one of `stale`, is wanted though resident: it is drawn again); `ready`: whether the ground it reads is. */
-export function wants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, ready: (p: PlateAt) => boolean, stale: PlateAt[], room: number): Want[] {
-  const out: Want[] = [], seen = new Set<number>(), gone = new Set(stale.map(at => keyOf(at.depth, at.x, at.y)));
+/** The plates wanted, in the order to draw them, the held ones among them, the first `room`: the plates of the screen the camera is going to in the order of their rank (plate-rank.ts); then, of the plates `due`, those in view, then the rest.
+ * `has`: whether a plate is resident (one of `due`, is wanted though resident: it is drawn again); `ready`: whether the ground it reads is. */
+export function wants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, ready: (p: PlateAt) => boolean, due: PlateAt[], room: number): Want[] {
+  const out: Want[] = [], seen = new Set<number>(), gone = new Set(due.map(at => keyOf(at.depth, at.x, at.y)));
   const add = (at: PlateAt, why: Why) => {
     const key = keyOf(at.depth, at.x, at.y), held = has(at) && !gone.has(key);
     if (seen.has(key) || out.length >= room) return;
@@ -27,7 +27,7 @@ export function wants(g: Grid, sc: Screen, has: (p: PlateAt) => boolean, ready: 
     out.push({ at, why, held, ready: held || ready(at) });
   };
   inRankOrder(g, sc, has, wantedPlates(g, sc)).forEach(at => add(at, 'rank'));
-  [...stale.filter(at => plateInView(g, sc, at)), ...stale.filter(at => !plateInView(g, sc, at))].forEach(at => add(at, 'asset'));
+  [...due.filter(at => plateInView(g, sc, at)), ...due.filter(at => !plateInView(g, sc, at))].forEach(at => add(at, 'asset'));
   return out;
 }
 
@@ -38,16 +38,16 @@ export function planOld(was: { sc: Screen } | null, sc: Screen): boolean {
   return a.wrap !== sc.wrap || a.cam.s !== sc.cam.s || a.cam.ox !== sc.cam.ox || a.cam.oy !== sc.cam.oy || a.then.s !== sc.then.s || a.then.ox !== sc.then.ox || a.then.oy !== sc.then.oy || a.w !== sc.w || a.h !== sc.h || a.dpr !== sc.dpr;
 }
 
-/** What `queueFor` reads of the store: `kept`: whether a plate is resident of the version shown; `fresh`: of the version pending (aside, or kept and not behind it); `ready`; `stale`: the plates of the
- * version shown a change of the ground made stale (not read where a version is pending: its plates are drawn again as it is); `room`; `mirror`: the places the version pending is to hold (null: none is pending); `places`: whether it is of places only. */
-export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; mirror: readonly PlateAt[] | null; places?: boolean }
+/** What `queueFor` reads of the store: `kept`: whether a plate is resident of the version shown; `fresh`: of the version pending (aside, or kept and not behind it); `ready`; `due`: the plates of the
+ * version shown with a part out of date (not read where a version is pending: its plates are drawn again as it is); `room`; `mirror`: the places the version pending is to hold (null: none is pending); `places`: whether it is of places only. */
+export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; due: PlateAt[]; room: number; mirror: readonly PlateAt[] | null; places?: boolean }
 /** A plate of the queue: wanted, and whether it is drawn aside (of the version pending) or in place (of the version shown). */
 export interface Queued { want: Want; aside: boolean }
 
 /** Plan the newest version first, including its held plates. Pending plates are drawn
  * aside, mirror first. A version of places draws beside its mirror only what the screen lacks: the plates kept under its boxes show on till it is shown, and are drawn anew after. */
 export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
-  if (!a.mirror) return wants(g, sc, a.kept, a.ready, a.stale, a.room).map(want => ({ want, aside: false }));
+  if (!a.mirror) return wants(g, sc, a.kept, a.ready, a.due, a.room).map(want => ({ want, aside: false }));
   const first = inRankOrder(g, sc, a.fresh, a.mirror).map((at): Want => {
     const held = a.fresh(at);
     return { at, why: 'rank', held, ready: held || a.ready(at) };

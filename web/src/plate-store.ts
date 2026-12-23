@@ -1,13 +1,15 @@
-// The plates' slots: which layer of the plate arrays holds which plate, of which version of the world it was drawn of; which is whole;
-// which to give up when a new plate needs room (the one of most rank). A place has one plate kept (the one the screen shows from) and, while a refresh is drawn,
+// The plates' slots: which layer of the plate arrays holds which plate, of which version of the world it was drawn of; which is whole, and which part of
+// it is out of date (`due`); which to give up when a new plate needs room (the one of most rank). A place has one plate kept (the one the screen shows from) and, while a refresh is drawn,
 // one drawn aside, which takes the place of the kept in one call (`swap`). Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
 import type { Blow } from './blow-book';
-import { type Grid, type PlateAt, type Squares, groundRect, overlaps } from './plate-grid';
+import type { Drawn } from './plate-part';
+import { type Grid, type PlateAt, type Squares, cutSquares, groundRect, joinSquares, plateRect } from './plate-grid';
 
 /** What a slot holds: the plate, the version of the world it is drawn of, whether it is whole,
- * the marks of blows it was begun with (`marks`, mark-seen.ts), whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
-export interface Slot { ground?: readonly PlateAt[]; marks?: readonly Blow[]; at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
+ * what it was begun with (`drawn`, plate-part.ts; `marks`, the marks of blows, mark-seen.ts), the part of it that is out of date, and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`).
+ * `due` is one box of squares, cut to the plate's rectangle, that holds all that changed since the plate was begun (null: none); the plate shows until that part is drawn again. */
+export interface Slot { ground?: readonly PlateAt[]; drawn?: Drawn; marks?: readonly Blow[]; at: PlateAt; version: number; whole: boolean; due: Squares | null; aside: boolean }
 
 /** The one number that names the place of plate `p`. */
 export const placeKey = (p: PlateAt): number => keyOf(p.depth, p.x, p.y);
@@ -33,8 +35,11 @@ export class PlateStore {
   /** The slot of the whole plate drawn aside at place `p`, or null. */
   aside(p: PlateAt): number | null { return this.whole_(this.asideIndex, p); }
 
-  /** Whether the whole plate kept at `p` is not stale (a change of the ground). */
-  fresh(p: PlateAt): boolean { const slot = this.best(p); return slot !== null && !this.slots[slot]!.stale; }
+  /** Whether no part of the whole plate kept at `p` is out of date. */
+  fresh(p: PlateAt): boolean { const slot = this.best(p); return slot !== null && !this.slots[slot]!.due; }
+
+  /** The slot of the whole plate that a plate drawn at `p` takes the place of: drawn `aside`, the one aside there if any, else the one kept (null: none). */
+  before(p: PlateAt, aside: boolean): number | null { return (aside ? this.aside(p) : null) ?? this.best(p); }
 
   /** A slot to draw the plate `p` of `version` into: an empty one, else that of the whole plate of most rank (`rankOf`, the rank the caller gives),
    * if its rank is not less than the rank of `p` (and not the whole plate at `p`, kept or aside, which keeps showing until the new one is whole); null where there is none. A plate with a whole plate of its version below it (a child) is never given up, nor is the parent of `p`:
@@ -52,7 +57,7 @@ export class PlateStore {
     }
     if (best < 0) return null;
     if (this.slots[best]) { this.free(best); this.evictions++; }
-    this.slots[best] = { at: p, version, whole: false, stale: false, aside };
+    this.slots[best] = { at: p, version, whole: false, due: null, aside };
     return best;
   }
 
@@ -83,8 +88,14 @@ export class PlateStore {
   /** Give up the whole plates kept (not aside) that `behind` names: plates of a version the screen no longer shows, once the version pending is shown. */
   retire(behind: (s: Slot) => boolean): void { this.slots.forEach((s, i) => { if (s?.whole && !s.aside && behind(s)) this.free(i); }); }
 
-  /** Mark the whole plates kept that `behind` names as stale: they show on till drawn anew (a version of places was shown, and waited only for the plates the screen read). */
-  outdate(behind: (s: Slot) => boolean): void { for (const s of this.slots) if (s?.whole && !s.aside && behind(s)) s.stale = true; }
+  /** A version of the places `boxes`, numbered `id`, was shown, and waited only for the plates the screen read: the boxes are due in the whole plates kept that are of a version before it. */
+  outdate(g: Grid, boxes: readonly Squares[], id: number): void {
+    for (const s of this.slots) {
+      if (!s?.whole || s.aside || s.version >= id) continue;
+      const rect = plateRect(g, s.at);
+      for (const box of boxes) s.due = joinSquares(s.due, cutSquares(box, rect));
+    }
+  }
 
   /** The slot is given up where its plate is not whole (a plate in hand that is wanted no more). */
   release(slot: number): void { if (this.slots[slot] && !this.slots[slot]!.whole) this.free(slot); }
@@ -95,22 +106,19 @@ export class PlateStore {
     this.asideIndex.clear();
   }
 
-  /** Mark the whole plates, kept and aside, whose ground reads overlap `under` (squares; null: all) as stale: they show until drawn again (an aside one, once it is kept). */
-  stale(g: Grid, under: Squares | null): PlateAt[] {
-    const out: PlateAt[] = [];
+  /** What the squares `under` (null: all) show changed. Each plate that reads there (its ground reads reach past its rectangle) is due that far round them, within its rectangle: kept, aside or still being drawn, which may have drawn that part already. */
+  change(g: Grid, under: Squares | null): void {
     for (const s of this.slots) {
-      if (!s || !s.whole) continue;
-      if (under && !overlaps(groundRect(g, s.at), under)) continue;
-      s.stale = true;
-      out.push(s.at);
+      if (!s) continue;
+      const rect = plateRect(g, s.at), reach = rect[0] - groundRect(g, s.at)[0];
+      const box: Squares = under ? [under[0] - reach, under[1] - reach, under[2] + reach, under[3] + reach] : rect;
+      s.due = joinSquares(s.due, cutSquares(box, rect));
     }
-    return out;
   }
 
-  /** A terrain rebuild can also cross a slice or an outstanding fence. Mark those
-   * slots before they are published, without invalidating unrelated zoom levels. */
-  staleGround(affected: (tile: PlateAt) => boolean): void {
-    for (const s of this.slots) if (s?.ground?.some(affected)) s.stale = true;
+  /** The ground that `affected` names was made again: every plate that read it is due whole (`rectOf` the squares of a place's rectangle). It may cross a slice or a fence in flight, so plates not whole yet are due too. */
+  changeGround(rectOf: (p: PlateAt) => Squares, affected: (tile: PlateAt) => boolean): void {
+    for (const s of this.slots) if (s?.ground?.some(affected)) s.due = rectOf(s.at);
   }
 
   /** Give up every slot. */

@@ -105,7 +105,7 @@ export class TreeTiles {
    * the tiles it reads are never taken): they take the place of the tiles kept when the version is swapped in (`PlateStore.swap`), and the screen's tiles stay what the plates of the version shown read until then. */
   slot(t: TileAt, version: number, behind: (slot: number) => boolean, rankOf: (t: TileAt) => number, felled: boolean, aside: ((t: TileAt) => number) | null = null): number | null {
     const kept = aside ? this.store.aside(t) ?? this.store.best(t) : this.store.best(t);
-    if (kept !== null && !this.store.slot(kept)!.stale && !behind(kept)) return kept;
+    if (kept !== null && !this.store.slot(kept)!.due && !behind(kept)) return kept;
     const slot = this.store.take(t, version, rankOf, aside !== null, aside ? s => aside(s) === 0 : undefined);
     if (slot === null) return null;
     this.store.whole(slot, t, version);

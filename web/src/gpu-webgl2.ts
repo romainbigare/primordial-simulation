@@ -55,6 +55,8 @@ class WebGl2 implements Back {
   /** The framebuffers that draw into layers or into several outputs at once, kept by what they draw into, with the
    * textures' ids (so they go with their textures). */
   private framebuffers = new Map<string, { fb: WebGLFramebuffer | null; ids: number[]; layers: (number | null)[] }>();
+  /** The framebuffers a copy reads from and writes to (`copy`): each holds its texture only while the copy runs. */
+  private copying: [WebGLFramebuffer, WebGLFramebuffer] | null = null;
   /** The fences sent and not yet seen signalled, the first sent first (the GPU signals them in that order), and the
    * timings under way. */
   private fences: OpenFence[] = [];
@@ -83,7 +85,7 @@ class WebGl2 implements Back {
       reportError(new Error(`gpu: the WebGL2 context was lost. Waiting for the browser to restore the map. ${status || ''} Queue at loss: ${pending}`));
     });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.buffers = []; this.framebuffers.clear(); this.blank = null; this.warmTargets.clear(); this.canvasWarmed.clear(); this.used.clear();
+      this.buffers = []; this.framebuffers.clear(); this.copying = null; this.blank = null; this.warmTargets.clear(); this.canvasWarmed.clear(); this.used.clear();
       this.setUp();
       restored();
     });
@@ -246,6 +248,38 @@ class WebGl2 implements Back {
       },
       end: () => {},
     };
+  }
+
+  copy(from: Target, to: Target): void {
+    const gl = this.gl, a = attach(from)!, b = attach(to)!;
+    if (gl.isContextLost()) return;
+    const began = calling();
+    this.copying ??= [this.copyFramebuffer(), this.copyFramebuffer()];
+    const [read, write] = this.copying;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+    this.hold(gl.READ_FRAMEBUFFER, a, a.t.tex);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, write);
+    this.hold(gl.DRAW_FRAMEBUFFER, b, b.t.tex);
+    // (A blit honours the scissor of the pass before.)
+    gl.disable(gl.SCISSOR_TEST);
+    gl.blitFramebuffer(0, 0, a.t.w, a.t.h, 0, 0, b.t.w, b.t.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    this.hold(gl.READ_FRAMEBUFFER, a, null);
+    this.hold(gl.DRAW_FRAMEBUFFER, b, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    called(began, { context: CONTEXT, op: 'copy', name: a.t.label });
+  }
+
+  private copyFramebuffer(): WebGLFramebuffer {
+    const fb = this.gl.createFramebuffer()!;
+    this.resources.create('framebuffers', fb);
+    return fb;
+  }
+
+  /** Attach `tex` (null: nothing) to the framebuffer bound at `where`, as the texture or layer `a` names it. */
+  private hold(where: number, a: Attach, tex: WebGLTexture | null): void {
+    const gl = this.gl;
+    if (a.layer === null) gl.framebufferTexture2D(where, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    else gl.framebufferTextureLayer(where, gl.COLOR_ATTACHMENT0, tex, 0, a.layer);
   }
 
   warm(name: string, first = false): void { this.programs.warm(name, first); }

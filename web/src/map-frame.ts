@@ -86,7 +86,7 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     if (swapped) {
       store.swap();
       // (Under the boxes of a version of places the plates it did not wait for show on till drawn anew; a version of the whole map leaves none of the month before.)
-      if (versions.shown!.boxes) store.outdate(s => behind(g, s, versions.shown!)); else store.retire(s => behind(g, s, versions.shown!));
+      if (versions.shown!.boxes) store.outdate(g, versions.shown!.boxes, versions.shown!.id); else store.retire(s => behind(g, s, versions.shown!));
       const trees = st.layer?.tiles.store;
       if (trees) { trees.swap(); trees.retire(s => behindSquares(tileSquares(g, s.at), s.version, versions.shown!)); }
     }

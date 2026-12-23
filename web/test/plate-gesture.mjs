@@ -106,7 +106,7 @@ class Run {
 
   fieldCells() { return this.focus.field?.cells ?? []; }
 
-  /** The slot the pending version shows at `p`: the plate aside (not stale). */
+  /** The slot the pending version shows at `p`: the plate aside (none of it due). */
   freshSlot(p) { return this.store.aside(p); }
 
   /** The version pending shows when it holds every place the screen reads and the roots (map-season.ts `mirrorHeld`). */
@@ -148,7 +148,7 @@ class Run {
     if (!P.planOld(this.plan, sc) && !this.planDue && arrived === this.groundReadyAt) return this.plan.list;
     this.planDue = false; this.groundReadyAt = arrived;
     const room = SLOTS - BASE_PLATES, mirror = this.pending === null ? null : P.mirrorOf(g, this.focus.field);
-    const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), stale: [], room, mirror });
+    const queued = P.queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => this.freshSlot(p) !== null, ready: p => this.ready(p), due: [], room, mirror });
     this.plan = { sc, list: queued.map(({ want, aside }) => ({ ...want, version: aside ? this.pending : this.shown, aside })), mirror: new Set((mirror ?? []).map(key)) };
     return this.plan.list;
   }

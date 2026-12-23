@@ -5,7 +5,7 @@
 import { notMade, type Fence, type HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
 import { detailUpload } from './detail';
-import { PLATE_SIDE, type PlateAt } from './plate-grid';
+import { PLATE_SIDE, type Grid, type PlateAt, plateRect } from './plate-grid';
 import { inHand } from './plate-queue';
 import { PlateDrawing, decidePlate, drawPlate, plateState, startPlate } from './plate-draw';
 import { DECIDED_CELL_PX } from './deciding';
@@ -13,7 +13,7 @@ import { readClasses, readWindow } from './map-readback';
 import { pace } from './map-camera';
 import { type MapState } from './map-state';
 import { plateInView, immediatePlate, squaresInView } from './plate-choice';
-import { placeKey } from './plate-store';
+import { type Slot, placeKey } from './plate-store';
 import { behind, momentOf } from './map-version';
 import { type Plan, awaited, plateRank, spares } from './map-plan';
 import { squaresRank } from './plate-rank';
@@ -31,6 +31,8 @@ export interface Batch extends Work { fence: Fence; frame: number; at: number; a
 
 /** A plate with this few rows left after a batch's share of it is finished in that batch, and none is begun with less room. */
 const SLIVER_ROWS = 8;
+/** What a plate begun as a copy adds to a batch besides its part, counted as drawn pixels: the copy of its layers and the passes it starts. So a batch of many small parts stays about as long as one of whole plates. */
+const COPIED_PX = 16 * PLATE_SIDE;
 
 /** Make the steps of the month's frame until the target of the mode is spent, at the frame's start (month-stage.ts). */
 export function monthStep(st: MapState): void {
@@ -142,10 +144,17 @@ function wholePlates(st: MapState, batch: Batch): void {
     const s = st.store.slot(slot);
     if (!s || s.version !== version || placeKey(s.at) !== placeKey(at)) continue;
     const of = st.versions.of(version);
-    // (A version of places keeps a plate drawn aside though the ground under it was made again since: `freshSlot`.)
-    if ((s.stale && !(s.aside && of?.boxes)) || !of || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
+    // (A plate due whole holds nothing of what it was drawn for. One due in part shows, and is drawn again from itself. A version of places keeps a plate drawn aside either way: `freshSlot`.)
+    if ((dueWhole(g, s) && !(s.aside && of?.boxes)) || !of || (shown && g && behind(g, { at, version }, shown))) st.store.release(slot);
     else st.store.whole(slot, at, version);
   }
+}
+
+/** Whether all of the plate in slot `s` is out of date. */
+function dueWhole(g: Grid | null, s: Slot): boolean {
+  if (!g || !s.due) return false;
+  const rect = plateRect(g, s.at);
+  return s.due.every((v, i) => v === rect[i]);
 }
 
 /** A read asked for: the map's classes or a ground window, drawn and handed to the card to read back; its promise (null: none was drawn). */
@@ -193,20 +202,22 @@ function inHandOf(st: MapState, plan: Plan, whole: Made[]): PlateDrawing | null 
   return (st.drawing = new PlateDrawing(slot, w.at, w.version));
 }
 
-/** Draw plates of the plan, in its order, as many as the room holds (the plate in hand first): a plate is begun, then its marks' cells are decided (each draws `DECIDED_CELL_PX` pixels, at least one row of cells), then its rows drawn with what room is left. A slot that cannot be had, a program not made and the page's thread at its step's target each end it. */
+/** Draw plates of the plan, in its order, as many as the room holds (the plate in hand first): a plate is begun (copied, where it can start from the one before: `COPIED_PX`), then its marks' cells are decided (each draws `DECIDED_CELL_PX` pixels, at least one row of cells), then the rows of its part drawn with what room is left. A slot that cannot be had, a program not made and the page's thread at its step's target each end it. */
 function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
   const ps = plateState(st);
   if (!ps) return;
   const began = performance.now(), target = st.budget.targetMs(pace(st)), room = st.budget.holds(work.awaited);
   let drawn = 0, cells = 0;
   while (room - work.px >= PLATE_SIDE) {
-    if (work.px && performance.now() - began >= target) break;
+    // (The first plate of a batch is drawn past its beginning, however long that took.)
+    if ((drawn || cells) && performance.now() - began >= target) break;
     if (work.whole.length && !st.drawing && room - work.px < SLIVER_ROWS * PLATE_SIDE) break;
     const d = inHandOf(st, plan, work.whole);
     if (!d) break;
     if (!d.begun) {
       const version = st.versions.of(d.version)!;
       if (!startPlate(ps, gpu, d, momentOf(version), version, t => squaresRank(ps.grid, plan.sc, tileSquares(ps.grid, t)))) break;
+      if (d.copied) { work.px += COPIED_PX; continue; }
     }
     if (!d.decided) {
       const done = decidePlate(ps, gpu, d, (room - work.px) / DECIDED_CELL_PX);
@@ -214,11 +225,11 @@ function drawPlates(st: MapState, gpu: HeldGpu, plan: Plan, work: Work): void {
       if (!d.decided) break;
       continue;
     }
-    const left = PLATE_SIDE - d.rows, fit = Math.floor((room - work.px) / PLATE_SIDE);
+    const [, , width, height] = d.part, left = height - d.rows, fit = Math.floor((room - work.px) / Math.max(width, 1));
     const rows = left - fit <= SLIVER_ROWS ? left : fit;
-    if (!drawPlate(ps, gpu, d, rows)) break;
-    work.px += rows * PLATE_SIDE; drawn += rows * PLATE_SIDE;
-    if (d.rows === PLATE_SIDE) { work.whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
+    if (rows && !drawPlate(ps, gpu, d, rows)) break;
+    work.px += rows * width; drawn += rows * width;
+    if (d.rows === height) { work.whole.push({ slot: d.slot, at: d.at, version: d.version }); st.drawing = null; }
   }
   if (!work.px) return;
   work.kinds.push('plate'); sent('plate', began);

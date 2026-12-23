@@ -304,7 +304,7 @@ test('a generation whose version was let go is made anew, though nothing was pub
   assert.ok(gens.adopt(make) > let_go, 'not the older one of the version shown');
 });
 
-test('the view is sharp where every cell in view has a plate at the depth asked, a stale one too', () => {
+test('the view is sharp where every cell in view has a plate at the depth asked, one with a part due too', () => {
   const viewSharp = new Function('cellsInView', 'levelsAt',
     `${plain('map-plan').match(/function viewSharp[\s\S]*?\n}/)[0]}\nreturn viewSharp;`)(() => ['a', 'b'], () => ({ fine: 3 }));
   const kept = new Set(['a', 'b']), st = { store: { best: p => kept.has(p) ? 0 : null, fresh: () => false } }, sc = { cam: { s: 1 }, dpr: 1 };
