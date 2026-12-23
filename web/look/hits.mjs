@@ -63,7 +63,7 @@ function card({ perMp, screenMs, lateMs }) {
 
 /** In the page: the book the scenarios are read from (`window.__hits`): each version begun with what became of it, each mark's first showing and the frames' gaps. */
 function watch() {
-  const e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [], screens: [], moved: [] };
+  const PLATE_MP = 256 * 256 / 1e6, e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [], screens: [], moved: [] };
   // (Each time the hand's stroke is said to have moved the ground: a meteor's crater as it lands.)
   const swept = e.map.swept.bind(e.map);
   e.map.swept = (under, hand) => { if (hand) H.moved.push(performance.now()); return swept(under, hand); };
@@ -73,10 +73,11 @@ function watch() {
     const was = open();
     if (was && !was.committed) was.end = 'replaced';
     const made = begin(...args);
-    H.versions.push({ id: made.id, box: made.boxes !== null, of: made.of, at: performance.now(), committed: 0, end: '' });
+    const squares = made.boxes?.map(b => b.map(v => Math.round(v * 100) / 100));
+    H.versions.push({ id: made.id, squares, mp: e.platesDrawn().plateMp, box: made.boxes !== null, of: made.of, at: performance.now(), committed: 0, end: '' });
     return made;
   };
-  v.commit = now => { const at = open(), done = commit(now); if (at) at.committed = performance.now(); return done; };
+  v.commit = now => { const at = open(), done = commit(now); if (at) { at.committed = performance.now(); at.plates = Math.round((e.platesDrawn().plateMp - at.mp) / PLATE_MP); } return done; };
   v.drop = () => { const at = open(); if (at) at.end = 'let go'; drop(); };
   let composed = -1, last = performance.now();
   const tick = () => {
@@ -259,7 +260,7 @@ function tally(run) {
   });
   const mp = run.drawn.plateMp - run.from.drawn.plateMp, first = marks[0].atMs;
   return {
-    scenario: run.name, quiet_before: run.settled, quiet_after: run.calm, waits_for: run.waits, quiet_after_last_contact_ms: Math.round(run.now - marks.at(-1).atMs),
+    shown_versions: run.name === 'shower' ? run.versions.filter(v => v.plates !== undefined).map(v => ({ of: v.of, plates: v.plates, squares: v.squares })) : undefined, scenario: run.name, quiet_before: run.settled, quiet_after: run.calm, waits_for: run.waits, quiet_after_last_contact_ms: Math.round(run.now - marks.at(-1).atMs),
     mp_first_contact_to_quiet: +(run.drawn.plateMp - marks[0].drawn.plateMp).toFixed(2), mp_all: +mp.toFixed(2), plates_all: Math.round(run.drawn.plates - run.from.drawn.plates),
     versions_on_the_way_at_first_contact: run.versions.filter(v => v.at < first && (!v.committed || v.committed > first)).map(v => versionOf(first, v)),
     versions_all: run.versions.map(v => versionOf(first, v)), pending: whilePending(run.screens), craters: craters(run), ...frames(run, start, run.now), blows,
@@ -275,6 +276,10 @@ function print(rows, say) {
     if (r.versions_on_the_way_at_first_contact.length) say(`  on the way at the first contact: ${vers(r.versions_on_the_way_at_first_contact)}`);
     if (r.scenario === 'shower') { say(`  versions begun (${r.versions_all.length}): ${vers(r.versions_all)}`); }
     else for (const [i, b] of r.blows.entries()) say(`  ${b.tool} ${i + 1}: seen ${s(b.seen_ms)} s, ${b.plates_to_seen ?? '-'} plates (${b.mp_to_seen ?? '-'} MP); versions: ${vers(b.versions)}; longest gap ${b.gap_ms} ms`);
+    for (const of of ['hand', 'event']) {
+      const shown = (r.shown_versions ?? []).filter(v => v.of === of);
+      if (shown.length) say(`  ${of}: ${shown.length} versions shown, ${(shown.reduce((a, v) => a + v.plates, 0) / shown.length).toFixed(1)} plates a version; boxes in squares ${shown.map(v => JSON.stringify(v.squares)).join(' ')}`);
+    }
     const c = r.craters;
     if (c) say(`  ${c.landings} moves of the ground by the hand, each seen after a median of ${s(c.median_ms)} s, the worst ${s(c.worst_ms)} s${c.unseen ? `, ${c.unseen} not seen` : ''}`);
     const p = r.pending;
