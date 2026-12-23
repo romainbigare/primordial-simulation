@@ -19,7 +19,7 @@ const PICTURE_AT_MS = [100, 500, 2000];
 /** The owner's phone: its screen (css px), its pixels a css pixel, the ms a megapixel of plates takes close up and the fixed ms of a batch's screen. */
 const SCREEN = [390, 675], DPR = 2, MS_PER_MP = 650, SCREEN_MS = 15;
 /** The owner's view (squares, and metres a css pixel of the blows' and the shower's views) and the shower's brush, m. */
-const AT = [21.37, 14.83], CLOSE_MPP = 0.2, FAR_MPP = 16, SHOWER_RADIUS_M = 2000, SHOWER_HELD_MS = 6000;
+const AT = [21.37, 14.83], CLOSE_MPP = 0.2, FAR_MPP = 16, SHOWER_RADIUS_M = 2000, SHOWER_HELD_MS = 6000, METEOR_HELD_MS = 600;
 /** Blows come this far apart, ms; a flick is a swipe of this many css px in this many moves this far apart, ms. */
 const BLOW_EVERY_MS = 3000, SWIPE_PX = 200, SWIPE_MOVES = 6, SWIPE_MOVE_MS = 30;
 /** The longest wait for all to be quiet after a scenario's last blow, ms (past it the scenario is told not quiet). */
@@ -136,13 +136,14 @@ const flick = (page, at) => page.evaluate(async ([x, y, px, moves, every]) => {
   e.god.end();
 }, [...at, SWIPE_PX, SWIPE_MOVES, SWIPE_MOVE_MS]);
 
-/** The shower held for `SHOWER_HELD_MS` over the square `at`. */
-const shower = (page, at) => page.evaluate(async ([x, y, radius, held]) => {
+/** The shower held for `heldMs` over the square `at`. */
+const showerFor = heldMs => (page, at) => page.evaluate(async ([x, y, radius, held]) => {
   const e = window.__ew;
   e.god.pick(e.godTool('Meteor shower')); e.god.radius = radius; e.god.start(x, y);
   await new Promise(ok => setTimeout(ok, held));
   e.god.end();
-}, [...at, SHOWER_RADIUS_M, SHOWER_HELD_MS]);
+}, [...at, SHOWER_RADIUS_M, heldMs]);
+const shower = showerFor(SHOWER_HELD_MS), meteor = showerFor(METEOR_HELD_MS);
 
 /** The scenarios, by name: the view's metres a css pixel, the blows (null where the scenario is one hold) and what is done before the first. */
 const SCENARIOS = {
@@ -184,12 +185,13 @@ async function play(page, name, s, at) {
   return { name, settled, calm, waits, from, ...read };
 }
 
-/** `--true yes`: one stomp and one flick with the ground's programs whole, the map pictured after each at `PICTURE_AT_MS` of the card's work:
- * `OUT/true_<blow>_<ms>.png`, one more once the mark counts as seen, and `OUT/true.png` (a row a blow). */
+/** `--true yes`: one stomp, one flick and a short shower with the ground's programs whole, the map pictured after each at `PICTURE_AT_MS` of the card's work:
+ * `OUT/true_<blow>_<ms>.png`, one more once the mark counts as seen, one settled and one with the whole map drawn anew (they must be alike: a version of
+ * places leaves no plate old), and `OUT/true.png` (a row a blow). */
 async function pictures(page, labPage, out, at) {
   const items = [];
-  for (const [name, blow] of [['stomp', stomp], ['flick', flick]]) {
-    await view(page, at, CLOSE_MPP);
+  for (const [name, blow, mpp] of [['stomp', stomp, CLOSE_MPP], ['flick', flick, CLOSE_MPP], ['meteor', meteor, FAR_MPP]]) {
+    await view(page, at, mpp);
     await quiet(page);
     const base = await page.evaluate(([first]) => { const C = window.__card; C.stopped = false; C.stop_ms = C.done_ms + first; return C.done_ms; }, PICTURE_AT_MS);
     await blow(page, at);
@@ -205,8 +207,17 @@ async function pictures(page, labPage, out, at) {
     // (Once the screen holds the mark by `markSeen`: the picture checks that rule against the pixels. This machine draws the ground slowly.)
     await page.waitForFunction(() => window.__hits.seen.size === window.__ew.struck().length, null, { timeout: FIRST_MOST_MS, polling: 200 });
     items.push({ label: `${name}, mark seen`, png: (await P.shot(page, join(out, `true_${name}_seen.png`), { drawn: true })).png });
+    await quiet(page, FIRST_MOST_MS);
+    await page.evaluate(() => window.__ew.hold(true));
+    items.push({ label: `${name}, settled`, png: (await P.shot(page, join(out, `true_${name}_settled.png`), { drawn: true })).png });
+    // (Another look key: a version of the whole map, drawn from nothing kept.)
+    await page.evaluate(() => { const m = window.__ew.map; m.st.versions.shown.look = ''; m.invalidate(); });
+    await page.waitForFunction(() => window.__ew.map.st.versions.pending !== null, null, { timeout: QUIET_MOST_MS, polling: 20 });
+    await quiet(page, FIRST_MOST_MS);
+    items.push({ label: `${name}, whole map drawn anew`, png: (await P.shot(page, join(out, `true_${name}_anew.png`), { drawn: true })).png });
+    await page.evaluate(() => window.__ew.hold(false));
   }
-  writeFileSync(join(out, 'true.png'), await sheet(labPage, items, PICTURE_AT_MS.length + 1));
+  writeFileSync(join(out, 'true.png'), await sheet(labPage, items, PICTURE_AT_MS.length + 3));
 }
 
 /** The longest of the frames of the page's thread between `a` and `b` (ms of the page's clock): its ms and its largest parts, and the longest gap between two animation frames. */
