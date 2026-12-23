@@ -2,11 +2,12 @@
 // which to give up when a new plate needs room (the one of most rank). A place has one plate kept (the one the screen shows from) and, while a refresh is drawn,
 // one drawn aside, which takes the place of the kept in one call (`swap`). Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
+import type { Blow } from './blow-book';
 import { type Grid, type PlateAt, type Squares, groundRect, overlaps } from './plate-grid';
 
 /** What a slot holds: the plate, the version of the world it is drawn of, whether it is whole,
- * the marks book's stamp when it was begun (`marks`, mark-seen.ts), whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
-export interface Slot { ground?: readonly PlateAt[]; marks?: number; at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
+ * the marks of blows it was begun with (`marks`, mark-seen.ts), whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
+export interface Slot { ground?: readonly PlateAt[]; marks?: readonly Blow[]; at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
 
 /** The one number that names the place of plate `p`. */
 export const placeKey = (p: PlateAt): number => keyOf(p.depth, p.x, p.y);
@@ -81,6 +82,9 @@ export class PlateStore {
 
   /** Give up the whole plates kept (not aside) that `behind` names: plates of a version the screen no longer shows, once the version pending is shown. */
   retire(behind: (s: Slot) => boolean): void { this.slots.forEach((s, i) => { if (s?.whole && !s.aside && behind(s)) this.free(i); }); }
+
+  /** Mark the whole plates kept that `behind` names as stale: they show on till drawn anew (a version of places was shown, and waited only for the plates the screen read). */
+  outdate(behind: (s: Slot) => boolean): void { for (const s of this.slots) if (s?.whole && !s.aside && behind(s)) s.stale = true; }
 
   /** The slot is given up where its plate is not whole (a plate in hand that is wanted no more). */
   release(slot: number): void { if (this.slots[slot] && !this.slots[slot]!.whole) this.free(slot); }

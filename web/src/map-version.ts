@@ -1,33 +1,39 @@
-// The versions of the world the plates are drawn of. A version is the world's epoch (the frames of the season's first month, or of an event: `between.epoch`), the look, the scene time its fire
-// stands at (what the ground draws of a burn), the generations of the cover and of the live map's month it reads (a plate is a function of its place and
-// its version, never of what is published while it is drawn), and the squares it is of (all of the map for a season and a look, the box a catch-up
-// of the ground swept: ground-catchup.ts).
+// The versions of the world the plates are drawn of. A version is of the whole map or of places. A whole version is the world's epoch (the frames of the season's first month, a new or opened world, a
+// tape's frame: `between.epoch`), the look, the scene time its fire stands at (what the ground draws of a burn) and the generations of the cover and of the live map's month it reads (a plate is a
+// function of its place and its version, never of what is published while it is drawn). A version of places is of a short list of boxes of squares that changed (ground-catchup.ts): it keeps the season
+// of the version shown, reading that version's generations with the rows of the changed squares taken from the world now, and its marks of blows with
+// those in its boxes taken from the latest (map-clock.ts `beginVersion`).
 //
 // The screen shows one version, the one shown. A version that begins is drawn aside (the pending one: at most one, fixed once it begins, so the seasons
 // that come meanwhile are skipped to the newest when it is done), and it fades in over the one shown, by its own time, once every plate
-// the screen is composed from has its counterpart of the pending version (map-season.ts). At every moment the screen is of the one shown,
+// it waits for is drawn (its mirror, map-season.ts) and the moment it may show has come (`from`: a blow's contact). At every moment the screen is of the one shown,
 // or, while the fade runs, of exactly the two.
 import { between, type Moment } from './between';
-import { type Grid, type Squares, groundRect, overlaps } from './plate-grid';
+import { type Grid, type Squares, overlaps, plateRect } from './plate-grid';
 import type { Slot } from './plate-store';
 import type { Fields } from './fields';
+import type { Blow } from './blow-book';
 
 /** The fade a season comes in over the season shown, ms (the screen is the blend of the two over it). */
 export const SEASON_FADE_MS = 1500;
-/** The fade of a catch-up of the ground's box, ms (only the plates under the box differ). */
+/** The fade of a version of places, ms (only the plates under its boxes differ). */
 export const BOX_FADE_MS = 220;
 /** The share of the fade at which what cannot blend (the trees' depth, the live layer's table) goes over from the version shown to the pending one. */
 const FADE_HALF = 0.5;
 
 
-/** One version: its number (they grow), the world's epoch it is of (`between.epoch`), the look, the scene time its fire stands at (ms), the
- * generations of the cover (`GpuLayer.adopt`) and of the live map's month (`Land.adopt`) it is drawn from, what makes the fields of the map's squares it is drawn from (`fields`: a tape's frame; null: none), the squares it is of (null: the whole map), the number of the latest version
- * of the whole map up to it (`base`: a plate of a version before it is behind it, outside the squares of a version of a box), how long it fades in over the one shown (`fadeMs`; 0: at once) and when it began (performance.now, ms). */
 /** What makes the fields of a frame of the map's squares. */
 export type FieldsOf = () => Fields;
-export interface Version { id: number; base: number; epoch: number; look: string; fireMs: number; cover: number; land: number; fields: FieldsOf | null; box: Squares | null; fadeMs: number; at: number }
-/** The fade of the pending version: when it began, ms (performance.now). */
-interface Fade { at: number }
+/** What a version was begun for: a season that came, a look, what the player's hand did, what an event of the world swept (map-season.ts `dueNext`). */
+export type Of = 'season' | 'look' | 'hand' | 'event';
+/** One version: what it is begun for, the world's epoch it is of (`between.epoch`), the look, the scene time its fire stands at (ms), the generations of the cover (`GpuLayer.adopt`) and of the live map's month (`Land.adopt`) it is drawn from,
+ * what makes the fields of the map's squares it is drawn from (`fields`: a tape's frame; null: none), the marks of blows it shows (blow-book.ts: never changed), the boxes of squares it is of (null: the whole map), how long it fades in over the one shown (`fadeMs`; 0: at once)
+ * and the real time (performance.now, ms) from which it may show (`from`; 0: at once). */
+export interface VersionSpec { of: Of; epoch: number; look: string; fireMs: number; cover: number; land: number; fields: FieldsOf | null; marks: readonly Blow[]; boxes: Squares[] | null; fadeMs: number; from: number }
+/** A version begun: with its number (they grow), the number of the latest version of the whole map up to it (`base`: a plate of a version before it is behind it, outside the boxes of a version of places) and when it began (performance.now, ms). */
+export interface Version extends VersionSpec { id: number; base: number; at: number }
+/** The fade of the pending version: the share it stood at at `at` (performance.now, ms), and the ms from there to the whole. */
+interface Fade { at: number; from: number; ms: number }
 
 export class Versions {
   /** The version the plates kept in view are of (null before the first is whole), the one being refreshed (null: none), and,
@@ -61,11 +67,10 @@ export class Versions {
     return now - this.lag.at;
   }
 
-  /** Begin refreshing `box` (null: the whole map) of the world's epoch `epoch` in `look`, its fire standing at scene time `fireMs`, drawn from generation `cover` of the cover and `land` of the live map's month, and the fields `fields` of the map's squares.
-   * One begun before and not yet shown is let go: its plates are never shown. */
-  begin(epoch: number, look: string, fireMs: number, cover: number, land: number, fields: FieldsOf | null, box: Squares | null, fadeMs: number): Version {
+  /** Begin the version `spec`. One begun before and not yet shown is let go: its plates are never shown. */
+  begin(spec: VersionSpec): Version {
     const id = ++this.issued;
-    this.pending = { id, base: box ? this.shown?.base ?? 0 : id, epoch, look, fireMs, cover, land, fields, box, fadeMs, at: performance.now() };
+    this.pending = { ...spec, id, base: spec.boxes ? this.shown?.base ?? 0 : id, at: performance.now() };
     this.fade = null;
     return this.pending;
   }
@@ -73,13 +78,19 @@ export class Versions {
   /** The pending version is whole in view: it shows over the one shown by a fade of its own time (0, or none shown yet: at once, and then it is the one shown). Whether it is shown (the caller swaps its plates in). */
   commit(now: number): boolean {
     if (!this.pending) return false;
-    if (this.shown && this.pending.fadeMs > 0) { this.fade = { at: now }; return false; }
+    if (this.shown && this.pending.fadeMs > 0) { this.fade = { at: now, from: 0, ms: this.pending.fadeMs }; return false; }
     this.finish();
     return true;
   }
 
   /** How far the fade has come, as the share the pending version covers the one shown: 0 where none runs. */
-  faded(now: number): number { return this.fade && this.pending ? this.fixed ?? Math.min(1, (now - this.fade.at) / this.pending.fadeMs) : 0; }
+  faded(now: number): number { const f = this.fade; return f ? this.fixed ?? Math.min(1, f.from + (1 - f.from) * (now - f.at) / f.ms) : 0; }
+
+  /** Something waits for the fade under way: it ends within a box's fade (`BOX_FADE_MS`) from `now`, on from the share it has. */
+  hurry(now: number): void {
+    const f = this.fade;
+    if (f && f.at + f.ms > now + BOX_FADE_MS) this.fade = { at: now, from: this.faded(now), ms: BOX_FADE_MS };
+  }
 
   /** For a test (the picture tool): hold the fade at `share`, so the screen stands blended of the two versions as long as it likes (null: let it run). */
   hold(share: number | null): void { this.fixed = share; }
@@ -87,8 +98,8 @@ export class Versions {
   /** Whether the pending version shows over the one shown. */
   fading(): boolean { return this.fade !== null; }
 
-  /** Whether the pending version is a month still drawn aside: of the whole map, over one shown, and one that fades in (a look shows at once, a catch-up is of a box), its fade not begun. */
-  waitingMonth(): boolean { return this.shown !== null && this.pending !== null && this.fade === null && this.pending.box === null && this.pending.fadeMs > 0; }
+  /** Whether the pending version is a season still drawn aside: over one shown, its fade not begun. */
+  waitingMonth(): boolean { return this.shown !== null && this.pending !== null && this.fade === null && this.pending.of === 'season'; }
 
   /** Let the pending version go before it shows. */
   drop(): void { this.pending = null; }
@@ -120,9 +131,9 @@ export class Versions {
  * one version show one month, whatever frames came between their draws. */
 export function momentOf(v: Version): Moment { return between.plate(v.fireMs); }
 
-/** Whether the plate in slot `s` is of a version before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map): it is to be drawn again. */
-export function behind(g: Grid, s: Pick<Slot, 'at' | 'version'>, v: Version): boolean { return behindSquares(groundRect(g, s.at), s.version, v); }
+/** Whether the plate in slot `s` is of a version before the version `v` (under the boxes of a version of places: of a version before it; outside them: of one before the last of the whole map): it is to be drawn again. */
+export function behind(g: Grid, s: Pick<Slot, 'at' | 'version'>, v: Version): boolean { return behindSquares(plateRect(g, s.at), s.version, v); }
 
-/** Whether what was made for version `madeFor` over `squares` (a plate, or a tile of the trees) is of a version before the version `v` (under the squares of a version of a box: of a version before it; outside them: of one before the last of the whole map). */
-export function behindSquares(squares: Squares, madeFor: number, v: Version): boolean { return madeFor < (v.box !== null && overlaps(squares, v.box) ? v.id : v.base); }
+/** Whether what was made for version `madeFor` over `squares` (a plate, or a tile of the trees) is of a version before the version `v` (under the boxes of a version of places: of a version before it; outside them: of one before the last of the whole map). */
+export function behindSquares(squares: Squares, madeFor: number, v: Version): boolean { return madeFor < (v.boxes !== null && v.boxes.some(box => overlaps(squares, box)) ? v.id : v.base); }
 

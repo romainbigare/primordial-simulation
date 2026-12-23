@@ -129,6 +129,7 @@ export class MapView {
     const st = this.st;
     st.w = w; st.h = h; st.cellM = cellM; st.globe = globe;
     st.pick = st.hover = -1;
+    st.catchup.reset();
     resize(st); fit(st);
     gridFor(st);
   }
@@ -260,8 +261,8 @@ export class MapView {
     draw(this.st);
   }
 
-  /** The plates under `under` (squares; null: all of the map) are drawn anew, as their picture is not what the world is now (fire's
-   * marks, a trail): each shows till its new one is whole, and then at once, with no fade. A change that must come in all
+  /** The plates under `under` (squares; null: all of the map) are drawn anew, as their picture is not what the world is now (a trail
+   * built): each shows till its new one is whole, and then at once, with no fade. A change that must come in all
    * together is told to `swept`. */
   stale(under: Squares | null): void {
     const st = this.st;
@@ -284,9 +285,24 @@ export class MapView {
     st.planDue = true;
   }
 
-  /** An event or an edit changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */
-  swept(under: Squares): void {
-    this.st.catchup.swept(under);
+  /** The ground changed on the squares `under`, by the player's hand (`hand`) or an event of the world: they are drawn again by a version of those places (ground-catchup.ts). */
+  swept(under: Squares, hand = false): void {
+    if (hand) this.st.catchup.moved(under); else this.st.catchup.swept(under);
+    this.st.invalidate();
+  }
+
+  /** The marks of blows changed on the squares `under`, by the player's hand or the world's wear (blow-book.ts). */
+  marked(under: Squares, hand: boolean): void {
+    this.st.catchup.marked(under, hand);
+    this.st.invalidate();
+  }
+
+  /** An edit changed the squares `squares`, by the player's hand (`hand`) or a flood's course (they fade in over `fadeMs`; none: a place's own fade): drawn again once their numbers are published (`published`). */
+  noted(squares: ArrayLike<number>, hand: boolean, fadeMs?: number): void { this.st.catchup.note(squares, hand, fadeMs); }
+
+  /** The tables of the latest frame are published, with its cover where `covered`. */
+  published(covered: boolean): void {
+    this.st.catchup.publish(this.st.w, this.st.h, covered);
     this.st.invalidate();
   }
 
@@ -305,7 +321,7 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.sent !== null && st.sent.kinds.length > 0],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['place due', st.catchup.owes()], ['fade', st.versions.fading()], ['job in flight', st.sent !== null && st.sent.kinds.length > 0],
       ['screen waiting', st.dirty && st.sent !== null], ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null || st.windowBusy],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],
@@ -351,7 +367,7 @@ export class MapView {
   groundWindow(rect: [number, number, number, number], n: number): GroundWindow | null { return groundWindow(this.st, rect, n); }
 
   /** The plants of the trees' lattice whose foot lies in `shape` (m), as the map draws them (trees-query.ts); none where the map is not ready. */
-  treesIn(shape: Shape): TreeStand[] { return treesIn(this.st, shape); }
+  treesIn(shape: Shape): Promise<TreeStand[]> { return treesIn(this.st, shape); }
 
   /** Make the programs a flick needs, the one `treesIn` asks with and those that draw the thrown trees, before the first question (a card may take seconds for them). */
   warmTrees(): void { ['trees_query', 'thrown', 'tree_leaves'].forEach(name => this.st.gpu?.warm(name)); }

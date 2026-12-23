@@ -1,5 +1,5 @@
 // What moves in real time while the view stands still: the one timer of the layer's steps and the animations that beat over the plates
-// (the water's light, the live layer); and the versions a month, a look or a catch-up of the ground begin.
+// (the water's light, the live layer); and the versions a month, a look or a change of places begin.
 import { coastMode } from './coast-mode';
 import { schedule } from './schedule';
 import { between } from './between';
@@ -8,8 +8,9 @@ import { type MapState } from './map-state';
 import { viewOf } from './map-camera';
 import { dueNext, monthTurn } from './map-season';
 import { screenOf, viewSharp } from './map-plan';
-import { BOX_FADE_MS, SEASON_FADE_MS } from './map-version';
-import type { Squares } from './plate-grid';
+import { type Of, SEASON_FADE_MS } from './map-version';
+import { marksIn } from './blow-book';
+import type { Places } from './ground-catchup';
 import { airPhase, airUntilWeather } from './atmosphere';
 
 /** The atmosphere is animated only where its square field is visible on the Earth view. */
@@ -64,41 +65,55 @@ export function screenMs(st: MapState): number {
 /** Whether the world's frames of a season came that no version was begun for (the epoch has moved on from the one the last version was begun for): a version is due, and a frame is wanted to begin it. */
 export function seasonDue(st: MapState): boolean { return st.epochFor !== between.epoch; }
 
-/** Begin the version that is due (map-season.ts `dueNext`): the first, at once; a look; then, where none is pending, the world's frame that arrived (the months that came since the last began are one: its generations are the latest published),
- * and the squares an event swept (ground-catchup.ts). A look the player asked for is drawn at once in place of the one being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins.
+/** Begin the version that is due (map-season.ts `dueNext`): the first; a look; what the player's hand did; the season that came (the months that came since the last began are one: its generations are the latest published);
+ * what events swept (ground-catchup.ts). A look or a hand's change is drawn in place of the version being drawn. None begins while a month's frame is made in steps (month-stage.ts): it is published whole, then its version begins.
  * A month begins on its turn, and one drawn aside is let go where it is not its turn (map-season.ts `monthTurn`). The screen is sharp where every cell in view has a plate at the depth asked (`viewSharp`); to begin a month the focus is at rest too. */
 export function refresh(st: MapState): void {
-  const { versions } = st, waited = versions.waited(between.epoch, performance.now());
+  const { versions, catchup } = st, now = performance.now(), waited = versions.waited(between.epoch, now);
   if (st.month.running()) return;
   const g = st.grid!, sharp = () => viewSharp(st, g, screenOf(st, g));
-  if (versions.waitingMonth() && !monthTurn(sharp(), waited)) letGoMonth(st);
+  // (A fade under way is not cut short of its own picture, but it does not keep the hand waiting.)
+  if (catchup.handDue()) versions.hurry(now);
+  if (versions.waitingMonth() && !monthTurn(sharp(), waited)) dropPending(st);
   const v = versions.current, due = seasonDue(st);
   const turn = v !== null && !versions.pending && due && monthTurn(!st.sharp.moving() && sharp(), waited);
-  const swept = v && !versions.pending && !turn ? st.catchup.tick(performance.now(), screenMs(st)) : null;
-  const next = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending !== null, seasonDue: due, turn, swept: swept !== null });
-  if (next === 'season') beginVersion(st, null, SEASON_FADE_MS);
-  else if (next === 'look') beginVersion(st, null, 0);
-  else if (next === 'box') beginVersion(st, swept, BOX_FADE_MS);
+  const next = dueNext({ current: v !== null, lookChanged: v !== null && v.look !== st.lookKey(), pending: versions.pending?.of ?? null, fading: versions.fading(),
+    seasonDue: due, turn, hand: versions.shown !== null && catchup.handDue(), events: catchup.eventsWait(now, screenMs(st)) === 0 });
+  if (next === 'season') beginVersion(st, next, null, SEASON_FADE_MS);
+  else if (next === 'look') beginVersion(st, next, null, 0);
+  else if (next === 'event') { const places = catchup.tick(now, screenMs(st))!; beginVersion(st, next, places, places.fadeMs); }
+  else if (next === 'hand') {
+    if (versions.pending) dropPending(st);
+    const places = catchup.takeHand()!;
+    beginVersion(st, next, places, places.fadeMs);
+  }
   showShare(st);
 }
 
-/** Let the month drawn aside go, with its plates, trees' tiles and generations: it is due again, and begins anew, of the latest month published. */
-function letGoMonth(st: MapState): void {
+/** Let the version drawn aside go, with its plates, trees' tiles and generations. What it took waits again; a season let go is due again, and begins anew, of the latest month published. */
+function dropPending(st: MapState): void {
+  const season = st.versions.pending!.of === 'season';
   st.versions.drop();
+  st.catchup.giveBack();
   st.store.dropAside(); st.layer?.tiles.store.dropAside();
-  st.epochFor = -1;
+  if (season) st.epochFor = -1;
   releaseGenerations(st);
 }
 
-/** Begin a version of the world's frames now in the look now, its fire at the scene time now, over `box` (null: all of the map), fading in over the one shown in `fadeMs`. A month and a look read the latest generations published (a month's publish and the version that shows it are one step: every plate of the version reads those generations); a catch-up reads those of the version shown (it is
- * of the same month): the plates drawn aside before are let go. */
-function beginVersion(st: MapState, box: Squares | null, fadeMs: number): void {
-  const shown = st.versions.shown, same = box !== null && shown !== null;
-  const cover = same ? shown.cover : st.gpu && st.layer ? st.layer.adopt(st.gpu) : 0, land = same ? shown.land : st.gpu && st.land ? st.land.adopt(st.gpu) : 0;
+/** Begin a version (`of`: what for) in the look now, its fire at the scene time now, fading in over the one shown in `fadeMs`: of the whole map (`places` null), reading the latest generations published (a month's publish and the version that shows it
+ * are one step: every plate of the version reads those generations) and the latest marks, or of `places`, reading the generations and marks of the version shown, with the rows and the marks of the changed squares taken from the latest (so the version keeps the
+ * season shown and only the changed squares differ). Where those cannot be laid as one (the latest tables have another shape) it is of the whole map. The plates drawn aside before are let go. */
+function beginVersion(st: MapState, of: Of, places: Places | null, fadeMs: number): void {
+  const shown = st.versions.shown;
+  const { gpu, layer, land: map } = st;
+  const same = places !== null && shown !== null && (!places.rows.length || !gpu || ((!layer || layer.patchable(shown.cover)) && (!map || shown.land !== 0)));
+  const patched = same && places.rows.length > 0;
+  const cover = same ? (patched && gpu && layer ? layer.patch(gpu, shown.cover, places.rows) : shown.cover) : gpu && layer ? layer.adopt(gpu) : 0;
+  const land = same ? (patched && gpu && map ? map.patch(gpu, shown.land, places.rows) : shown.land) : gpu && map ? map.adopt(gpu) : 0;
+  const latest = st.blows?.list() ?? [], marks = same ? marksIn(shown.marks, latest, places.boxes, st.cellM) : latest;
   st.store.dropAside(); st.layer?.tiles.store.dropAside();
-  st.versions.begin(same ? shown.epoch : between.epoch, st.lookKey(), scene.ms(), cover, land, same ? shown.fields : st.mapOf, box, fadeMs);
-  if (!same) st.epochFor = between.epoch;
-  if (!box) st.catchup.clear();
+  st.versions.begin({ of, epoch: same ? shown.epoch : between.epoch, look: st.lookKey(), fireMs: scene.ms(), cover, land, fields: same ? shown.fields : st.mapOf, marks, boxes: same ? places.boxes : null, fadeMs, from: st.blows?.from(marks) ?? 0 });
+  if (!same) { st.epochFor = between.epoch; st.catchup.whole(places); }
   releaseGenerations(st);
 }
 
@@ -112,7 +127,7 @@ export function releaseGenerations(st: MapState): void {
 }
 
 /** Draw what is due in real time: the layer's next step where it moves in real time (`GpuLayer.moving`), the live layer's next change (`LivePass.dueIn`), the
- * catch-up of the ground (ground-catchup.ts) and the refresh that waits for the view to rest, whichever is sooner: the one timer of every timed layer, and of the animations
+ * change of a place that waits (ground-catchup.ts) and the refresh that waits for the view to rest, whichever is sooner: the one timer of every timed layer, and of the animations
  * that beat over the plates (`ticks`). The page is seen. */
 export function betweenSoon(st: MapState): void {
   schedule.cancel(st.soonTimer);

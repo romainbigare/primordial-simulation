@@ -6,14 +6,14 @@ import { cellsInView, copiesOf, immediatePlate, type Screen } from './plate-choi
 import { orderSources } from './plate-sources';
 import { rankOf } from './plate-rank';
 import { type Grid, type PlateAt, type Squares, PLATE_SIDE, gridOf, resizeGrid, isBase, levelsAt, squaresOfPlate } from './plate-grid';
-import { mirrorOf } from './map-season';
+import { mirrorOf, placeMirror } from './map-season';
 import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
 import { type Want, groundWanted, queueFor } from './plate-queue';
 import { behind } from './map-version';
 import { PlateCompose } from './plate-compose';
 import { type Page, across } from './ground-types';
-import { plateReads } from './plate-draw';
+import { plateReads, groundFor } from './plate-draw';
 import { GROUND_STEP, type MapState } from './map-state';
 import { MOST_PX_PER_M } from './map-camera';
 
@@ -61,13 +61,14 @@ export function gridFor(st: MapState): void {
   if (st.grid) { if (st.compose) st.compose.placing = st.grid; else st.compose = new PlateCompose(st.grid); }
 }
 
-/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none, or one a change of the ground made stale). */
+/** The slot of the plate the pending version shows at `p`: the one drawn aside, else the one kept where it is not behind the version (null: none, or one a change of the ground made stale,
+ * which a version of places keeps: it is of the world of the version shown, and is drawn again after). */
 export function freshSlot(st: MapState, g: Grid, p: PlateAt): number | null {
   const { store } = st, pending = st.versions.pending, aside = store.aside(p);
   const slot = aside ?? (pending ? store.best(p) : null);
   if (slot === null) return null;
   const s = store.slot(slot)!;
-  return s.stale || (aside === null && behind(g, s, pending!)) ? null : slot;
+  return (s.stale && !pending?.boxes) || (aside === null && behind(g, s, pending!)) ? null : slot;
 }
 
 /** Whether the plate kept at `p` is whole, not stale, and not behind the version shown. */
@@ -82,11 +83,22 @@ export function viewSharp(st: MapState, g: Grid, sc: Screen): boolean {
   return cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine).every(p => st.store.best(p) !== null);
 }
 
+/** Whether the player waits for the plates to draw: the hand made a version not shown yet, or the screen lacks plates. */
+export function awaited(st: MapState): boolean {
+  return st.versions.pending?.of === 'hand' || (st.grid !== null && st.plan !== null && !viewSharp(st, st.grid, st.plan.sc));
+}
+
 /** The places of the plates kept that a change of the ground made stale: they are drawn again. */
 function staleOf(st: MapState): PlateAt[] {
   const out: PlateAt[] = [];
   for (let i = 0; i < st.store.size; i++) { const s = st.store.slot(i); if (s?.whole && !s.aside && s.stale) out.push(s.at); }
   return out;
+}
+
+/** The places the version pending must hold before it shows (map-season.ts): of a version of places, the plates the screen reads now under its boxes; of the whole map, the screen's mirror. */
+export function pendingMirror(st: MapState, g: Grid): readonly PlateAt[] {
+  const boxes = st.versions.pending!.boxes;
+  return boxes ? placeMirror(g, st.sharp.field, p => st.store.best(p), boxes) : mirrorOf(g, st.sharp.field);
 }
 
 /** The plan for the screen `sc`: the plates wanted, in the order to draw them, the ground they need asked of the tiles in that order. The plates the screen lacks are drawn in place, of the version
@@ -110,12 +122,12 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
     const key = placeKey(p);
     const ground = dependencies.get(key) ?? previous?.get(key) ?? footprint(p, current.cover);
     dependencies.set(key, ground);
-    return ground.every(t => tiles.has(t));
+    return ground.every(groundFor(st, current.id));
   }
   if (into) {
-    const mirror = pending && shown ? mirrorOf(g, st.sharp.field) : null;
+    const mirror = pending && shown ? pendingMirror(st, g) : null;
     mirror?.forEach(at => held.add(placeKey(at)));
-    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready, stale: staleOf(st), room, mirror });
+    const list = queueFor(g, sc, { kept: p => store.best(p) !== null, fresh: p => freshSlot(st, g, p) !== null, ready, stale: staleOf(st), room, mirror, places: !!pending?.boxes });
     for (const { want, aside } of list) {
       if (want.held || (!moving && !immediatePlate(g, sc, want.at, held.has(placeKey(want.at))))) continue;
       queue.push({ ...want, version: (aside ? pending! : into).id, aside });

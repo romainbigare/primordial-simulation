@@ -79,9 +79,9 @@ export class GroundTiles {
   constructor(source: string, wasm: ArrayBuffer, ground: GroundOf, readonly map: MapOf, readonly samples: SamplesOf, readonly meta: TileMeta, version: number, private changed: (affected: ((tile: PlateAt) => boolean) | null) => void, error: (text: string) => void) {
     this.nav = new NavTiles(meta, map, () => this.next());
     this.uploads = new TileUpload(meta);
-    this.previewed = version;
+    this.previewed = NaN;
     this.reader = new GroundReader(meta, map, this.kept);
-    this.pages = new Pages(meta, map, this.kept, k => !this.uploads.waits(k.layer));
+    this.pages = new Pages(meta, map, this.kept, k => this.uploads.onCard(k.layer) !== undefined);
     this.url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
     this.workers = startWorkers(this.url, wasm, ground, {
       error: text => { this.courses.forEach(resolve => resolve(null)); this.courses.clear(); error(text); },
@@ -141,7 +141,7 @@ export class GroundTiles {
       // preview of the next edits (of what moved since the version shown) is drawn over it.
       k.gen = gen;
       k.version = version;
-      this.uploads.setPreview(k.layer, version === this.previewed);
+      this.uploads.same(k.layer, version);
     }
     this.nav.rebuilt(squares);
     this.changed(affected);
@@ -175,6 +175,14 @@ export class GroundTiles {
     return this.made(p) && !this.uploads.waits(k!.layer);
   }
 
+  /** Whether the card holds the tile `p` right to draw from: made and on it (`has`), or its data of an older build that still shows
+   * the world as the screen does (what edits moved since is drawn over it, or nothing moved), till the new one is sent over it, whole. */
+  holds(p: PlateAt): boolean {
+    if (this.has(p)) return true;
+    const k = this.kept.get(keyOf(p.depth, p.x, p.y)), held = k && this.uploads.onCard(k.layer);
+    return held !== undefined && (Number.isNaN(this.previewed) || held === this.previewed);
+  }
+
   /** Whether a texel of the tiles `tiles` lies in a pond (a tile not kept holds all: a point no tile holds is read from the coarsest). */
   ponded(tiles: PlateAt[]): boolean { return tiles.some(t => this.kept.get(keyOf(t.depth, t.x, t.y))?.lie.ponded ?? true); }
 
@@ -203,7 +211,7 @@ export class GroundTiles {
    * is drawn over the tiles made of them alone (a tile made since holds what moved). */
   previewOver(version: number): void {
     this.previewed = version;
-    for (const k of this.kept.values()) this.uploads.setPreview(k.layer, k.version === version);
+    this.uploads.previewOver(version);
   }
 
   /** The tiles kept. */
@@ -289,7 +297,7 @@ export class GroundTiles {
       this.layout++;
       this.reader.changed();
       this.send(layer, data);
-      // The rebuild already invalidated every dependent plate. A replacement root
+      // The rebuild already invalidated every dependent plate, and `upload` marks those drawn since. A replacement root
       // becoming available does not change unrelated fine plates a second time.
       this.changed(null);
     }
@@ -322,7 +330,7 @@ export class GroundTiles {
 
   /** Send the tile `data` that came to the GPU on `layer` at the next draw, with its numbers. */
   private send(layer: number, data: Uint16Array): void {
-    this.uploads.send(layer, data, [...this.kept.values()].find(t => t.layer === layer), this.previewed);
+    this.uploads.send(layer, data, [...this.kept.values()].find(t => t.layer === layer));
   }
 
   /** The page of the tiles at `depth` under the rectangle `under` (ground-page.ts `Pages`), naming only tiles that are on the GPU:
@@ -342,9 +350,14 @@ export class GroundTiles {
     return { layer: onScreen ?? first, visible: onScreen !== undefined };
   }
 
-  /** Send a tile whole. The bytes sent (0: nothing to send). */
+  /** Send a tile whole. The bytes sent (0: nothing to send). A tile made again marks the plates that read it as it replaces
+   * the data on the card (a version of places drew some from that). */
   upload(gpu: Gpu, layer?: number): number {
-    return this.uploads.sendTile(gpu, layer, (depth, x, y) => this.delivery.uploaded(keyOf(depth, x, y)));
+    return this.uploads.sendTile(gpu, layer, (depth, x, y, again) => {
+      const key = keyOf(depth, x, y);
+      this.delivery.uploaded(key);
+      if (again) this.changed(t => keyOf(t.depth, t.x, t.y) === key);
+    });
   }
 
   /** The debug sampler asks for the oldest dependency holding up the pending view. */

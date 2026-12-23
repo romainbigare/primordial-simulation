@@ -6,7 +6,7 @@
 // as a thin veil what the front crossed in between (`grounded`); the squares the front sweeps are told to the ground's catch-up (`swept`).
 import { World, YEAR_MONTHS, decode } from './data';
 import { AGE_SLACK, BURNS, BURN_VEC4S, Burns } from './burns';
-import { BLEND_SQUARES, type Box, clip, flameBoxes, smokeBox, union } from './fire-boxes';
+import { type Box, clip, flameBoxes, smokeBox, union } from './fire-boxes';
 import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
 import { half } from './canopy';
 import type { MapLook } from './field-window';
@@ -14,7 +14,7 @@ import { type Moment, between } from './between';
 import { scene } from './scene-clock';
 import { BIND } from './layout';
 import { liveS } from './live-time';
-import type { Squares } from './plate-grid';
+import { type Squares, blendedBox } from './plate-grid';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -240,7 +240,7 @@ export class Fire {
 
   /** Tell the catch-up of the squares of `box` and the squares about them that a square's numbers are blended into. */
   private sweep(box: Squares | null): void {
-    if (box) this.swept([Math.max(box[0] - BLEND_SQUARES, 0), Math.max(box[1] - BLEND_SQUARES, 0), Math.min(box[2] + BLEND_SQUARES, this.last[0]), Math.min(box[3] + BLEND_SQUARES, this.last[1])]);
+    if (box) this.swept(blendedBox(box, this.last[0], this.last[1]));
   }
 
   /** Work out the smoke of this frame on `gpu` once, before the map's pass (smoke.wgsl), once its program is made

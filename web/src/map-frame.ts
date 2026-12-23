@@ -7,23 +7,23 @@ import { BOOK, frameAccounted, measured, spend, timed } from './cost';
 import { type Screen } from './plate-choice';
 import { placeKey } from './plate-store';
 import type { Grid } from './plate-grid';
-import { mirrorOf, mirrorHeld, versionWantsFrame } from './map-season';
+import { mirrorHeld, versionWantsFrame } from './map-season';
 import { detailWaiting } from './detail';
 import { latitudeLines, scaleBar } from './map-overlay';
 import { refresh, betweenSoon, releaseGenerations, seasonDue } from './map-clock';
 import { clearScreen, composeScreen, focusStep } from './map-compose';
 import { landBatch, monthStep, sendWork } from './map-jobs';
-import { freshSlot, planFor, screenOf } from './map-plan';
+import { freshSlot, pendingMirror, planFor, screenOf } from './map-plan';
 import { behind, behindSquares } from './map-version';
 import { tileSquares } from './tree-tiles';
 import { planOld } from './plate-queue';
 import { moving, pace, viewOf } from './map-camera';
 import type { MapState } from './map-state';
 
-/** The first version must cover the view within one level of the requested detail. Later versions also need every plate in the visible mirror. */
+/** The first version must cover the view within one level of the requested detail. Later versions also need every plate of their mirror, and the moment from which they may show. */
 function committable(st: MapState, g: Grid, sc: Screen): boolean {
-  if (!st.versions.pending) return false;
-  const shown = st.versions.shown !== null, mirror = shown ? mirrorOf(g, st.sharp.field) : [];
+  if (!st.versions.pending || performance.now() < st.versions.pending.from) return false;
+  const shown = st.versions.shown !== null, mirror = shown ? pendingMirror(st, g) : [];
   return mirrorHeld(g, sc, shown, mirror, p => freshSlot(st, g, p) !== null, p => st.store.best(p));
 }
 
@@ -36,7 +36,7 @@ function replan(st: MapState, g: Grid, sc: Screen): void {
     if (!st.versions.pending || !st.versions.shown) return;
     // At a fixed camera the focus field can cross a level on its own. The worker and the
     // atomic swap must wait on the same windows, including the final step of a focus change.
-    const mirror = mirrorOf(g, st.sharp.field);
+    const mirror = pendingMirror(st, g);
     if (mirror.length === plan.mirror.size && mirror.every(p => plan.mirror.has(placeKey(p)))) return;
   }
   st.planDue = false;
@@ -83,7 +83,9 @@ function plates(st: MapState, gpu: HeldGpu, g: Grid): void {
     }
     if (versions.fading() && versions.endFade(now)) swapped = true;
     if (swapped) {
-      store.swap(); store.retire(s => behind(g, s, versions.shown!));
+      store.swap();
+      // (Under the boxes of a version of places the plates it did not wait for show on till drawn anew; a version of the whole map leaves none of the month before.)
+      if (versions.shown!.boxes) store.outdate(s => behind(g, s, versions.shown!)); else store.retire(s => behind(g, s, versions.shown!));
       const trees = st.layer?.tiles.store;
       if (trees) { trees.swap(); trees.retire(s => behindSquares(tileSquares(g, s.at), s.version, versions.shown!)); }
     }
@@ -130,7 +132,7 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: numbe
   if (!screen && !work.kinds.length) return false;
   const fence = timed('map batch submit ms', () => gpu.submit());
   spend(BOOK.batch.sent, 1);
-  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed), thread: performance.now() - began, screen };
+  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed, work.awaited), due: st.budget.frameMs(speed), thread: performance.now() - began, screen };
   if (!screen || !versions.shown) return false;
   if (moved) {
     st.submittedView = { ox, oy, s };

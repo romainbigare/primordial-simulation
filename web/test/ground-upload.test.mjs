@@ -12,7 +12,7 @@ const tileData = () => new Uint16Array(SIDE * SIDE * PLANES + 4 * SIDE * PIECE_R
 
 test('a tile goes up whole in one job, each plane once, and is on the card when the job is sent', () => {
   const up = new U.TileUpload(META), gpu = fakeGpu();
-  up.send(3, tileData(), undefined, 0);
+  up.send(3, tileData(), undefined);
   assert.equal(up.waits(3), true);
   assert.equal(up.sendTile(gpu), tileData().byteLength + 2 * 4 * U.MOST_TILES * Float32Array.BYTES_PER_ELEMENT);
   assert.equal(up.waits(3), false);
@@ -26,7 +26,7 @@ test('a tile goes up whole in one job, each plane once, and is on the card when 
 
 test('the tiles go up one a job, the first that came first', () => {
   const up = new U.TileUpload(META), gpu = fakeGpu();
-  for (const layer of [5, 2, 7]) up.send(layer, tileData(), undefined, 0);
+  for (const layer of [5, 2, 7]) up.send(layer, tileData(), undefined);
   up.release(2);
   for (const layer of [5, 7]) { assert.ok(up.sendTile(gpu) > 0); assert.equal(up.waits(layer), false); }
   assert.deepEqual(gpu.boxes.map(b => b.layer), [5, 5, 5, 5, 7, 7, 7, 7]);
@@ -41,9 +41,9 @@ test('visible arrivals can pass the oldest tile, which stays pending until its w
     if (args[4] !== undefined) assert.equal(up.waits(args[4]), true, 'the layer stays pending while any plane is being written');
     writeBox.apply(this, args);
   };
-  up.send(1, tileData(), undefined, 0);
+  up.send(1, tileData(), undefined);
   for (let layer = 2; layer <= 10; layer++) {
-    up.send(layer, tileData(), undefined, 0);
+    up.send(layer, tileData(), undefined);
     up.sendTile(gpu, layer);
   }
   assert.deepEqual(gpu.boxes.filter(b => b.layer !== undefined).filter((_, i) => i % 4 === 0).map(b => b.layer), [2, 3, 4, 5, 6, 7, 8, 9, 1]);
@@ -54,18 +54,21 @@ test('metadata updates write the changed range once and reset restores the full 
   const up = new U.TileUpload(META), gpu = fakeGpu(), writes = [];
   gpu.write = (texture, data) => writes.push(data.length);
   const kept = { depth: 4, x: 2, y: 3, version: 7 };
-  up.send(3, tileData(), kept, 7);
+  up.previewOver(7);
+  up.send(3, tileData(), kept);
   up.sendTile(gpu);
   assert.deepEqual(writes, [8 * U.MOST_TILES]);
   gpu.boxes.length = 0;
-  up.setPreview(3, false);
-  up.send(4, tileData(), { ...kept, x: 5 }, 7);
+  up.previewOver(NaN);
+  up.previewOver(7);
+  up.previewOver(NaN);
+  up.send(4, tileData(), { ...kept, x: 5 });
   up.sendTile(gpu);
   const metadata = gpu.boxes.filter(b => b.layer === undefined);
   assert.deepEqual(metadata.map(b => b.box), [[3, 0, 2, 2]]);
   assert.ok(metadata.every(b => b.n === 8 * U.MOST_TILES), 'box writes read from the whole table');
   up.reset();
-  up.send(1, tileData(), kept, 7);
+  up.send(1, tileData(), kept);
   up.sendTile(gpu);
   assert.deepEqual(writes, [8 * U.MOST_TILES, 8 * U.MOST_TILES]);
 });
@@ -85,19 +88,35 @@ test('deferred tree blocks keep their own ground windows through other draws of 
   assert.equal(a.data, second.data);
 });
 
+test('a tile made again waits beside the data on the card, which stays till the new one goes over it whole', () => {
+  const up = new U.TileUpload(META), gpu = fakeGpu(), kept = { depth: 4, x: 2, y: 3, version: 7 }, told = [];
+  const send = () => up.sendTile(gpu, undefined, (depth, x, y, again) => told.push(again));
+  up.send(3, tileData(), kept);
+  assert.equal(up.onCard(3), undefined);
+  send();
+  up.send(3, tileData(), { ...kept, version: 8 });
+  assert.equal(up.onCard(3), 7, 'the old data is still there');
+  send();
+  assert.equal(up.onCard(3), 8);
+  up.send(3, tileData(), { ...kept, x: 9 });
+  assert.equal(up.onCard(3), undefined, 'a layer given to another place holds nothing of it yet');
+  send();
+  assert.deepEqual(told, [false, true, false]);
+});
+
 test('a tile without segments uploads just the three planes', () => {
   const up = new U.TileUpload(META), gpu = fakeGpu();
-  up.send(3, new Uint16Array(SIDE * SIDE * PLANES), undefined, 0);
+  up.send(3, new Uint16Array(SIDE * SIDE * PLANES), undefined);
   up.sendTile(gpu);
   assert.deepEqual(gpu.boxes.map(b => b.box[3]), [SIDE, SIDE, SIDE]);
 });
 
 test('page and preview writes change drawing contents without invalidating terrain residency', () => {
   const up = new U.TileUpload(META), gpu = fakeGpu();
-  up.send(0, tileData(), undefined, 0);
+  up.send(0, tileData(), { depth: 4, x: 0, y: 0, version: 0 });
   up.sendTile(gpu);
   const written = up.written;
-  up.setPreview(0, true);
+  up.previewOver(0);
   up.textures(gpu, { across: 2, window: [0, 0, 1, 1], coarse: [1, 1], data: new Float32Array(24) });
   assert.ok(up.written > written);
   assert.equal(up.uploaded, 1);

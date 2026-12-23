@@ -34,3 +34,12 @@ test('the generations of the shown and the pending version are kept, no more tha
   assert.deepEqual(dropped, [latest], 'what no version reads is not kept');
   assert.ok(g.get(shown) && g.get(pending) && !g.get(latest));
 });
+
+test('a generation made from another is no publish\'s: the next adoption still names the latest published', () => {
+  const g = new Generations();
+  const published = g.adopt(make), made = g.derive(make);
+  assert.ok(made > published);
+  assert.equal(g.adopt(make), published);
+  g.published();
+  assert.ok(g.adopt(make) > made);
+});

@@ -22,6 +22,8 @@ export const BOX_STEPS = 12, BOX_STEPS_FELLED = 4;
  * a look at marks for each cell across, textures.ts), so lattice l stands a plant up to (`ROWS_MOST` + `REACH`[l]) of
  * its sides over `STAND` tall (`shareOn`). */
 export const ROWS_MOST = 3;
+/** The farthest a standing plant draws (crown, lean and shadow) from its foot, m: aside and south the cells a mark of the trees' lattice reaches, north as many and the rows looked at past them (lib/mark_plant.wgsl `mark_box` and mark_dead.wgsl `dead_box` hold each box within these). */
+export const PLANT_ASIDE_M = REACH[STANDS] * LATTICES[STANDS], PLANT_NORTH_M = (REACH[STANDS] + ROWS_MOST) * LATTICES[STANDS];
 /** The cells a pixel looks at about its own along each axis on lattice `l` (lib/cells.wgsl `margin`): the farthest a mark reaches, `REACH`, and on the trees' lattice where trunks lie felled `FELL_REACH`. */
 export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);
 /** The margin a group reserves for gaps in the sprites' foliage, as a multiple of its crown width.

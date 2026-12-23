@@ -1,13 +1,13 @@
 // The two small tools of god mode, Stomp and Flick (god-tools.ts, god-run.ts `blowRun`): a giant's boot comes down where the player
 // taps, a giant's fingertip sweeps along the way the player swipes. This holds each blow's own moment and writes it as events
 // (tool-events.ts): a `boot` that falls fast, presses and lifts; a `gust` along the strip the fingertip sweeps (the finger itself
-// is never drawn); `clods` of soil thrown up that rain down. At the moment of contact it asks the page's census who will stand under
-// the shape at the moment of contact (`BlowPorts.reach`, once for the blow), takes those members as dead from then, makes the others run, and at contact lays their bodies (crushed under a boot; thrown, each along its own
+// is never drawn); `clods` of soil thrown up that rain down. When the hand lets go it names the blow's mark (`BlowPorts.name`: its shape is known then, and the map shows it from the contact), asks for the trees a flick will
+// throw, and asks the page's census who will stand under the shape at the moment of contact (`BlowPorts.reach`, once for the blow), takes those members as dead from then, makes the others run, and at contact lays their bodies (crushed under a boot; thrown, each along its own
 // arc to a place in a fan, by a flick), and asks the core to lay the print or the scrape and kill the takers (`BlowAsk`). Every
 // draw is from the stroke's seed (seed.ts), so the same stroke looks the same. What is in the air lands through `Airborne`, as the
 // meteors of the shower do, and the stroke settles once all has.
 import { Airborne } from './airborne';
-import type { BlowAsk, BlowBody, BlowPorts, Shape, Victim } from './blow-types';
+import type { BlowAsk, BlowBody, BlowPorts, MarkAsk, Shape, TreeStand, Victim } from './blow-types';
 import { flightOf, landingOf, lightnessOf, TURNS_ANIMAL, TURNS_TREE } from './blow-flight';
 import { SURFACE_M } from './layout';
 import { seedOf, unit } from './seed';
@@ -57,12 +57,14 @@ export interface BlowHooks {
 
 /** What is in the air: a boot that comes down to press, a fingertip that comes to the first of its strip, a body that lands. */
 type Moment =
-  | { is: 'press'; stroke: number; seed: number; at: Point; sizeM: number; turn: number; shape: Shape; victims: Victim[] }
-  | { is: 'finger'; stroke: number; seed: number; at: Point; way: Point; throwM: number; shape: Shape; victims: Victim[] }
+  | { is: 'press'; stroke: number; seed: number; mark: MarkAsk; shape: Shape; victims: Victim[] }
+  | { is: 'finger'; stroke: number; seed: number; at: Point; way: Point; throwM: number; mark: MarkAsk; shape: Shape; victims: Victim[]; trees: Promise<TreeStand[]> }
   | { is: 'thud'; stroke: number; seed: number; at: Point; sizeM: number; wet: boolean };
 
 export class Blow {
   private air = new Airborne<Moment>();
+  /** How many times all was cleared: an answer asked for before a clearing is let go. */
+  private cleared = 0;
 
   constructor(private hooks: BlowHooks, private events: ToolEvents) {}
 
@@ -73,7 +75,7 @@ export class Blow {
   falling(): number { return this.air.count(m => m.is === 'press'); }
 
   /** Nothing of the blow stays (a new world, an undo): its events are cleared by their owner. */
-  clear(): void { this.air.clear(); }
+  clear(): void { this.air.clear(); this.cleared++; }
 
   /** A moment of the blow at `nowS` (s): what is due lands. */
   tick(nowS: number): void { this.air.tick(nowS, (m, t) => this.land(m, t)); }
@@ -86,8 +88,10 @@ export class Blow {
     this.events.add({ kind: 'boot', stroke, at, t0S: nowS, lifeS, size: sizeM, seed, a: turn, b: 0, c: BOOT_FALL_S });
     const lengthM = sizeM, widthM = SOLE_WIDTH_SHARE * sizeM, contactS = nowS + BOOT_FALL_S;
     const shape: Shape = { x: at[0] * sq, y: at[1] * sq, turn, lengthM, widthM };
+    const mark: MarkAsk = { kind: 'stomp', at, turn, lengthM, widthM, depthM: PRINT_DEPTH_SHARE * lengthM, seed };
+    this.hooks.ports().name(stroke, mark, contactS);
     const victims = this.claim(shape, stroke, contactS, [at[0] * sq, at[1] * sq], FLEE_SOLES * sizeM, nowS);
-    this.air.launch({ is: 'press', stroke, seed, at, sizeM, turn, shape, victims }, contactS);
+    this.air.launch({ is: 'press', stroke, seed, mark, shape, victims }, contactS);
   }
 
   /** A fingertip sweeps from `at` (squares) along `way` (a unit vector, east and south) when the swipe is let go at `nowS` (s); the
@@ -97,8 +101,13 @@ export class Blow {
     this.events.add({ kind: 'gust', stroke, at, t0S: nowS, lifeS: GUST_LIFE_S, size: FINGER_M, seed, a: Math.atan2(way[1], way[0]), b: sweepM, c: throwM });
     const from: Point = [at[0] * sq, at[1] * sq], mid: Point = [from[0] + (way[0] * sweepM) / 2, from[1] + (way[1] * sweepM) / 2];
     const shape: Shape = { x: mid[0], y: mid[1], turn: Math.atan2(way[1], way[0]), lengthM: sweepM + FINGER_M, widthM: FINGER_M };
-    const victims = this.claim(shape, stroke, nowS + GUST_LEAD_S, mid, sweepM / 2 + FLEE_FINGER_M, nowS);
-    this.air.launch({ is: 'finger', stroke, seed, at, way, throwM, shape, victims }, nowS + GUST_LEAD_S);
+    const ports = this.hooks.ports(), contactS = nowS + GUST_LEAD_S;
+    // (The trees are asked for of the map as it shows now, before the mark is on it.)
+    const trees = ports.trees(shape);
+    const mark: MarkAsk = { kind: 'flick', at: [shape.x / sq, shape.y / sq], turn: shape.turn, lengthM: shape.lengthM, widthM: FINGER_M, depthM: SCRAPE_DEPTH_M, seed };
+    ports.name(stroke, mark, contactS);
+    const victims = this.claim(shape, stroke, contactS, mid, sweepM / 2 + FLEE_FINGER_M, nowS);
+    this.air.launch({ is: 'finger', stroke, seed, at, way, throwM, mark, shape, victims, trees }, contactS);
   }
 
   /** The members the blow will reach at its contact, `contactS` (s), by where each will stand then, are named dead from then (`slay`), and the others within `radiusM` m of `at` run
@@ -119,12 +128,10 @@ export class Blow {
 
   /** The boot meets the ground at `t`: those it stands on are crushed, the core lays the print, soil rains. */
   private press(m: Extract<Moment, { is: 'press' }>, t: number): void {
-    const lengthM = m.shape.lengthM, widthM = m.shape.widthM, ports = this.hooks.ports(), victims = m.victims;
+    const { lengthM, widthM } = m.shape, ports = this.hooks.ports(), victims = m.victims;
     ports.lay(victims.map((v, i) => this.crushed(v, m.stroke, seedOf(m.seed, i))));
-    const ask: BlowAsk = { kind: 'stomp', at: m.at, turn: m.turn, lengthM, widthM, depthM: PRINT_DEPTH_SHARE * lengthM, seed: m.seed, victims: victims.map(v => ({ cell: v.cell, group: v.group, members: 1, lies: null })), to: null };
-    ports.name(m.stroke, ask);
-    this.hooks.strike(m.stroke, ask);
-    this.events.add({ kind: 'clods', stroke: m.stroke, at: m.at, t0S: t, lifeS: CLODS_BASE_S + CLODS_PER_M_S * lengthM, size: widthM / 2, seed: m.seed, a: m.turn, b: lengthM / 2, c: 0 });
+    this.hooks.strike(m.stroke, { ...m.mark, victims: victims.map(v => ({ cell: v.cell, group: v.group, members: 1, lies: null })), to: null });
+    this.events.add({ kind: 'clods', stroke: m.stroke, at: m.mark.at, t0S: t, lifeS: CLODS_BASE_S + CLODS_PER_M_S * lengthM, size: widthM / 2, seed: m.seed, a: m.mark.turn, b: lengthM / 2, c: 0 });
   }
 
   /** A body crushed where it stood. */
@@ -133,41 +140,49 @@ export class Blow {
   }
 
   /** The fingertip meets the strip at `t`: its members and trees are thrown, each in the fan, the core scrapes the ground and kills
-   * the takers, soil flies along the strip. */
+   * the takers, soil flies along the strip. The trees are thrown as soon as the card has answered which they are. */
   private sweep(m: Extract<Moment, { is: 'finger' }>, t: number): void {
-    const sq = this.hooks.squareM(), sweepM = SWEEP_SHARE * m.throwM;
+    const sq = this.hooks.squareM(), sweepM = SWEEP_SHARE * m.throwM, { shape, victims } = m;
     const from: Point = [m.at[0] * sq, m.at[1] * sq];
-    // (Only the plants that stand tall fly whole; the lower ones are torn up with the ground, in the soil and leaves it throws, and the core's scrape takes them.)
-    const shape = m.shape, ports = this.hooks.ports(), victims = m.victims, trees = ports.trees(shape).filter(tr => tr.heightM > SURFACE_M);
-    const along = (x: number, y: number) => Math.min(Math.max(((x - from[0]) * m.way[0] + (y - from[1]) * m.way[1]) / Math.max(sweepM, 1e-6), 0), 1);
-    /** The thing number `k` standing at (`x`, `y`) m, `lenM` long, is thrown: where it lands, and when it leaves (the wind reaches it as it runs along the strip). */
-    const thrown = (x: number, y: number, lenM: number, k: number): { draw: number; to: Point; leaves: number; wet: boolean } => {
-      const draw = seedOf(m.seed, VICTIM_STREAM, k);
-      const to = this.landing([x, y], m.way, m.throwM, lenM, draw);
-      return { draw, to, leaves: t + GUST_WAVE_S * along(x, y), wet: !this.hooks.landAt([to[0] / sq, to[1] / sq]) };
-    };
-    const dead = victims.map((v, i) => thrown(v.x, v.y, v.len, i));
+    const dead = victims.map((v, i) => this.thrown(m, t, v.x, v.y, v.len, i));
     const bodies: BlowBody[] = victims.map((v, i): BlowBody => ({
       cell: v.cell, group: v.group, root: v.root, x: dead[i].to[0], y: dead[i].to[1], ent: v.ent, len: v.len, angle: 2 * Math.PI * unit(dead[i].draw, 3), cause: 'broken', sinks: dead[i].wet, leaf: [0, 0, 0], stroke: m.stroke, seed: dead[i].draw,
       flight: flightOf([v.x, v.y], dead[i].to, dead[i].leaves, TURNS_ANIMAL), look: 'animal',
     }));
-    trees.forEach((tr, i) => {
-      const f = thrown(tr.x, tr.y, tr.heightM, victims.length + i);
-      bodies.push({ cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: tr.sprite, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: 'broken', sinks: f.wet, stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree', leaf: tr.leaf });
-    });
-    ports.lay(bodies);
+    this.hooks.ports().lay(bodies);
+    this.thuds(m, bodies);
+    // (The tall plants it tears up are carried to the heap; the core lays one only where it killed some.)
     const heap: Point = [(from[0] + m.way[0] * m.throwM * 0.78) / sq, (from[1] + m.way[1] * m.throwM * 0.78) / sq];
-    const ask: BlowAsk = {
-      kind: 'flick', at: [shape.x / sq, shape.y / sq], turn: shape.turn, lengthM: shape.lengthM, widthM: FINGER_M, depthM: SCRAPE_DEPTH_M, seed: m.seed,
-      victims: victims.map((v, i) => ({ cell: v.cell, group: v.group, members: 1, lies: [dead[i].to[0] / sq, dead[i].to[1] / sq] as Point })), to: trees.length ? heap : null,
-    };
-    ports.name(m.stroke, ask);
-    this.hooks.strike(m.stroke, ask);
-    this.events.add({ kind: 'clods', stroke: m.stroke, at: [shape.x / sq, shape.y / sq], t0S: t, lifeS: GUST_LIFE_S, size: FINGER_M / 2, seed: m.seed, a: shape.turn, b: sweepM / 2, c: m.throwM });
-    const wetOf = (b: BlowBody) => b.sinks;
-    // (A body that falls in water makes a splash, whatever its size; on land only the large ones thud.)
-    const falls = bodies.filter(b => b.flight && (wetOf(b) || b.len >= THUD_LEAST_M)).sort((a, b) => b.len - a.len).slice(0, THUDS_MOST);
-    for (const b of falls) this.air.launch({ is: 'thud', stroke: m.stroke, seed: b.seed, at: [b.x / sq, b.y / sq], sizeM: b.len, wet: wetOf(b) }, b.flight!.t0 + b.flight!.seconds);
+    this.hooks.strike(m.stroke, { ...m.mark, victims: victims.map((v, i) => ({ cell: v.cell, group: v.group, members: 1, lies: [dead[i].to[0] / sq, dead[i].to[1] / sq] as Point })), to: heap });
+    this.events.add({ kind: 'clods', stroke: m.stroke, at: m.mark.at, t0S: t, lifeS: GUST_LIFE_S, size: FINGER_M / 2, seed: m.seed, a: shape.turn, b: sweepM / 2, c: m.throwM });
+    const cleared = this.cleared;
+    void m.trees.then(trees => { if (cleared === this.cleared) this.fell(m, t, trees); });
+  }
+
+  /** The trees `trees` of the strip are thrown, as the fingertip met it at `t`. (Only the plants that stand tall fly whole; the lower ones are torn up with the ground, in the soil and leaves it throws, and the core's scrape takes them.) */
+  private fell(m: Extract<Moment, { is: 'finger' }>, t: number, trees: TreeStand[]): void {
+    const bodies = trees.filter(tr => tr.heightM > SURFACE_M).map((tr, i): BlowBody => {
+      const f = this.thrown(m, t, tr.x, tr.y, tr.heightM, m.victims.length + i);
+      return { cell: -1, group: -1, root: -1, x: f.to[0], y: f.to[1], ent: tr.sprite, len: tr.heightM, angle: 2 * Math.PI * unit(f.draw, 3), cause: 'broken', sinks: f.wet, stroke: m.stroke, seed: tr.seed, flight: flightOf([tr.x, tr.y], f.to, f.leaves, TURNS_TREE), look: 'tree', leaf: tr.leaf };
+    });
+    this.hooks.ports().lay(bodies);
+    this.thuds(m, bodies);
+  }
+
+  /** The thing number `k` standing at (`x`, `y`) m, `lenM` long, is thrown by the sweep `m` that met its strip at `t`: where it lands, and when it leaves (the wind reaches it as it runs along the strip). */
+  private thrown(m: Extract<Moment, { is: 'finger' }>, t: number, x: number, y: number, lenM: number, k: number): { draw: number; to: Point; leaves: number; wet: boolean } {
+    const sq = this.hooks.squareM(), sweepM = SWEEP_SHARE * m.throwM;
+    const along = Math.min(Math.max(((x - m.at[0] * sq) * m.way[0] + (y - m.at[1] * sq) * m.way[1]) / Math.max(sweepM, 1e-6), 0), 1);
+    const draw = seedOf(m.seed, VICTIM_STREAM, k);
+    const to = this.landing([x, y], m.way, m.throwM, lenM, draw);
+    return { draw, to, leaves: t + GUST_WAVE_S * along, wet: !this.hooks.landAt([to[0] / sq, to[1] / sq]) };
+  }
+
+  /** The puffs where the largest of `bodies` come down. (A body that falls in water makes a splash, whatever its size; on land only the large ones thud.) */
+  private thuds(m: Extract<Moment, { is: 'finger' }>, bodies: BlowBody[]): void {
+    const sq = this.hooks.squareM();
+    const falls = bodies.filter(b => b.flight && (b.sinks || b.len >= THUD_LEAST_M)).sort((a, b) => b.len - a.len).slice(0, THUDS_MOST);
+    for (const b of falls) this.air.launch({ is: 'thud', stroke: m.stroke, seed: b.seed, at: [b.x / sq, b.y / sq], sizeM: b.len, wet: b.sinks }, b.flight!.t0 + b.flight!.seconds);
   }
 
   /** Where a thing at `from` (m) lands: in a fan along the swipe, wherever that is (in water it splashes). */

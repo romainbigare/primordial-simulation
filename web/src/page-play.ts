@@ -1,5 +1,6 @@
 // Playing: the gear the world is paced by and its hold, the page's clock that steps a tape and watches the animal view, fire and
 // floods, and god mode's switch.
+import { blendedBox } from './plate-grid';
 import { World } from './data';
 import { schedule } from './schedule';
 import { between } from './between';
@@ -40,7 +41,7 @@ export function loop(now: number): void {
   watchView();
   const burning = fire.step(), felled = floodLive.fell(), marked = floodLive.mark();
   const reached = felled || marked ? floodLive.box() : null;
-  if (reached) map.swept(reached);
+  if (reached && page.world) map.swept(blendedBox(reached, page.world.meta.w, page.world.meta.h));
   if (burning || felled || marked) map.invalidate();
   guard(now);
   schedule.next(loop);

@@ -62,7 +62,7 @@ function waveAimOf(b: Uint8Array): WaveAim | null {
 const courseAsk = (s: CourseSpec) => ({ at: s.at, radius: s.radiusM, amount: s.amountM, tool: s.tool });
 
 /** What the worker posts (worker.ts, worker-edits.ts). */
-interface Message { id?: number; cancelled?: boolean; kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; squares: Uint8Array | null; ground: Uint8Array | null; forks: Uint8Array | null; forkPlace?: [number,number,number] | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array; stage?: string; at?: number; of?: number }
+interface Message { id?: number; cancelled?: boolean; kind: string; meta: string; kinds: string; edited: boolean; frame: Uint8Array; table: ArrayBuffer; touched: Uint32Array; squares: Uint8Array | null; ground: Uint8Array | null; forks: Uint8Array | null; forkPlace?: [number,number,number] | null; discharge: Uint16Array | null; plumes: Uint8Array; flood: Uint8Array; marks: Uint8Array; takers: Uint8Array | null; ways: Uint8Array | null; relief: Uint8Array | null; reliefVersion: number; year: number; day: number; text: string; stats: Stats; things: Uint8Array | null; preview?: Preview; saved?: Uint8Array<ArrayBuffer>; height?: number; runup?: Uint8Array; began?: boolean; changed?: boolean; course?: Uint8Array; stage?: string; at?: number; of?: number }
 
 export class Live {
   world: World | null = null;
@@ -122,7 +122,7 @@ export class Live {
   probeMs = 0;
   private onHide = () => { if (document.hidden) this.answer(); this.worker.postMessage({ cmd: 'sight', on: document.hidden }); };
 
-  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; referenceArrived: (id: number, cancelled: boolean) => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
+  constructor(workerSource: string, wasm: ArrayBuffer, on: { ready: () => void; referenceArrived: (id: number, cancelled: boolean) => void; stage: (name: string, at: number, of: number) => void; world: (w: World) => void; frame: (stats: Stats, changed: boolean, edited: boolean, touched: Uint32Array) => void; error: (text: string) => void; things: (data: Uint8Array | null) => void; brushed: (r: Brushed) => void; settled: (r: Settled) => void; undone: (done: boolean) => void; preview: (p: Preview, hand: boolean) => void; relief: () => void; saved: (gz: Uint8Array<ArrayBuffer>, year: number) => void }) {
     this.url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
     this.worker = new Worker(this.url);
     this.worker.onerror = e => on.error(e.message || 'The world\'s worker failed.');
@@ -141,7 +141,8 @@ export class Live {
       if (m.kind === 'things') return timed(BOOK.month.frame, () => on.things(m.things));
       // (What the edits moved since the ground the page shows comes with a brush of the ground, an undo, and the answer
       // to `groundShown`.)
-      if (m.preview) on.preview(m.preview);
+      // (A stroke's and its undo's are the hand's; a flood laid and what moved since a new ground are the world's.)
+      if (m.preview) on.preview(m.preview, m.kind === 'brushed' || m.kind === 'undone');
       if (m.kind === 'preview') return;
       if (m.kind === 'courseEnded') return this.courses.ended.shift()?.(m.changed!);
       // A stroke's relief, before the world settles (worker.ts `settle`): the ground is made again meanwhile.
@@ -181,7 +182,7 @@ export class Live {
       this.world.meta.frames[0] = { day: m.day, year: m.year };
       this.stats = m.stats;
       if (!m.edited) this.frameAt = performance.now();
-      try { timed(BOOK.month.frame, () => { on.things(m.things); on.frame(m.stats, !same || m.edited, m.edited); }); } finally { this.shown(); }
+      try { timed(BOOK.month.frame, () => { on.things(m.things); on.frame(m.stats, !same || m.edited, m.edited, m.touched); }); } finally { this.shown(); }
     };
     this.take = take;
     this.worker.onmessage = e => {

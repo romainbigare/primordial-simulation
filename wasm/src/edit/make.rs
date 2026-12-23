@@ -1,5 +1,6 @@
 //! The edits of a stroke made on the world: ground, impacts, lakes, flames, planting and rain.
 
+use super::touched::{touch_area, touch_edit};
 use super::*;
 use crate::shown::Area;
 use crate::{work, Live};
@@ -24,13 +25,18 @@ pub(crate) fn stroke(l: &mut Live) {
             changed: false,
             moved: Area::NONE,
         });
+        l.stroked.clear();
     }
 }
 
 /// The edits `edits` in the stroke under way, in one call (`World::edit`): whether one of them was made.
 pub(super) fn make(l: &mut Live, edits: &[Edit]) -> bool {
     l.edited();
-    let done = l.world.edit(edits).iter().any(|&d| d);
+    let each = l.world.edit(edits);
+    for (e, _) in edits.iter().zip(&each).filter(|p| *p.1) {
+        touch_edit(l, e);
+    }
+    let done = each.iter().any(|&d| d);
     made(l, done);
     done
 }
@@ -48,6 +54,7 @@ pub(crate) fn moved_ground(l: &mut Live, area: Area) {
     st.moved = st.moved.or(area);
     let last = l.since.last_mut().expect("a version");
     last.moved = last.moved.or(area);
+    touch_area(l, area);
 }
 
 /// The box of the samples the brushes about the places `centres` of radius `radius` m may move the ground of
@@ -151,6 +158,8 @@ pub(super) fn lake(l: &mut Live, stamps: &[([f64; 2], f64)], radius: f64) -> ser
         entries.push(Entry::stage("lake moved", move |_, l: &mut Live| {
             let area = reach(l, &[centre], radius);
             moved_ground(l, area);
+            // (A lake builds the samples again itself: the rivers may have turned.)
+            l.reread = true;
         }));
     }
     work::answer(l, entries)

@@ -1,6 +1,7 @@
 // Where fire may be seen on the live map, as boxes of squares (web/src/fire.ts `Fire.boxes`): the boxes of the squares with
 // flames, and the box the plumes of the core's smoke reach.
 import type { FirePlanes } from './fire';
+import { BLEND_SQUARES } from './plate-grid';
 
 /** A box of squares: x0, y0, x1, y1 (x1, y1 past its last square). */
 export type Box = [number, number, number, number];
@@ -12,9 +13,6 @@ const PLUME_M = 8000, SPREAD = 0.5;
 const SPREAD_BOX = 2.5;
 /** A wind under this many m/s has no way of its own for the smoke (smoke.wgsl `smoke_column`). */
 const CALM_WIND = 1e-3;
-/** A square's numbers are blended into the squares about it (fire.wgsl `fire_plane`): the plume's box and the plates'
- * catch-up reach one square farther. */
-export const BLEND_SQUARES = 1;
 /** A square's flames are blended out to half a square past its edge (between the squares' centres). */
 const BLEND_REACH = 0.5;
 /** The boxes of the squares with flames in the planes `data` of a `w` x `h` map (the first plane's third number), grown

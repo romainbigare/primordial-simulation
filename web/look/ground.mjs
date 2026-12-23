@@ -51,7 +51,7 @@ async function draw(page, labPage, out, { set, scenes, views, against, say }) {
   for (const scene of scenes) for (const mpp of [...(views ?? scene.views ?? set.views)].sort((a, b) => a - b)) {
     const t = Date.now(), file = `${scene.name}_${mpp}.png`;
     // A scene's marks of the small god tools (README.md "The ground bench"): metres from its place, made up for the picture.
-    await page.evaluate(({ blows, at }) => { const e = window.__ew, c = e.world.meta.cell_m; e.blowBook.set((blows ?? []).map(b => ({ at: [at[0] + b.dx / c, at[1] + b.dy / c], turn: b.turn, lengthM: b.length, widthM: b.width, kind: b.kind, depthM: b.depth, age: b.age ?? 0, seed: b.seed ?? 1 })), c); }, { blows: scene.blows, at: scene.at });
+    await page.evaluate(({ blows, at }) => { const e = window.__ew, c = e.world.meta.cell_m; e.blowBook.clear(); e.blowBook.set((blows ?? []).map(b => ({ at: [at[0] + b.dx / c, at[1] + b.dy / c], turn: b.turn, lengthM: b.length, widthM: b.width, kind: b.kind, depthM: b.depth, age: b.age ?? 0, seed: b.seed ?? 1 })), c); }, { blows: scene.blows, at: scene.at });
     await P.look(page, { x: scene.at[0], y: scene.at[1], mpp, ...scene.clock });
     const { png } = await P.shot(page, join(out, file));
     items.push({ label: `${scene.name} ${mpp} m/px`, png });

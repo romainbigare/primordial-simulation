@@ -16,7 +16,8 @@ import { SquareSet } from './square-set';
 import { BIND, CROWN_FIRST_PX, PLANES_DOWN, STAND, STANDS } from './layout';
 import { FieldUploads } from './texture-changes';
 import { Generations } from './generations';
-import { type KindsShot, kindsShot } from './season';
+import { type KindsShot, kindsShot, patchedShot } from './season';
+import { type Block, relayered, takeSquares } from './gen-patch';
 
 /** The squares a step of the field's 16-bit floats takes (a square's are a few numbers, a square laid takes many times that). */
 const HALF_SQUARES_A_STEP = 16;
@@ -127,6 +128,41 @@ export class CoverMarks {
       spend(BOOK.generations.coverBytes, 16 * tw * th + 8 * 2 * layers * w * h);
       spend(BOOK.generations.coverKinds, k?.planes.kinds ?? 0);
       return gen;
+    });
+  }
+
+  /** Whether the latest publish can be laid into the generation `from`: the same kinds on the same map, or no cover in either. Throws where that generation is not alive. */
+  patchable(from: number): boolean {
+    if (!from) return false;
+    const gen = this.gens.get(from), k = this.kinds;
+    if (!gen) throw new Error(`no generation ${from} of the cover`);
+    if (!k || !gen.facts) return !k && !gen.facts;
+    return gen.facts.kinds === k.planes.kinds && gen.table.w === 2 * k.cols * k.w && gen.field.w === k.w && gen.field.h === k.h;
+  }
+
+  /** A generation made from the generation `from` (`patchable`), which reads the squares `squares` as the cover of the latest publish has them (the rest as `from` has them): what a version of places draws. Only the
+   * texels that differ from a retired texture are sent. Its number. */
+  patch(gpu: Gpu, from: number, squares: Uint32Array): number {
+    const gen = this.gens.get(from)!, k = this.kinds;
+    if (!k) return from;
+    return this.gens.derive(id => {
+      const { w, h } = k, tw = gen.table.w, th = gen.table.h, was = gen.field.layers / 2, layers = Math.max(was, k.field.layers), n = 4 * w * h;
+      const made = timed(BOOK.month.coverWrite, () => {
+        const sheet = (this.sheets.copyOf(gen.table) as Float32Array).slice(), field = relayered(this.fields.copyOf(gen.field) as Uint16Array, n, was, layers);
+        const planes: Block[] = [];
+        for (let y = 0; y < th; y += h) for (let x = 0; x < tw; x += w) planes.push({ at: y * tw + x, stride: tw });
+        takeSquares(sheet, this.laid.sheet, planes, w, squares);
+        const latest = relayered(this.halves!, n, k.field.layers, layers);
+        takeSquares(field, latest, Array.from({ length: 2 * layers }, (_, l) => ({ at: l * w * h, stride: w })), w, squares);
+        return { table: this.sheets.write(gpu, tw, th, sheet), field: this.fields.write(gpu, w, h, field, 2 * layers) };
+      });
+      const most = (a: number[], b: number[]) => a.map((v, i) => Math.max(v, b[i])), facts = gen.facts!;
+      spend(BOOK.generations.cover, 1);
+      return {
+        id, ...made, seed: this.seed,
+        facts: { tallest: most(facts.tallest, k.tallest), widest: most(facts.widest, k.widest), walls: k.walls, felled: facts.felled || k.felled, kinds: facts.kinds },
+        shot: patchedShot(gen.shot!, kindsShot(k), squares),
+      };
     });
   }
 

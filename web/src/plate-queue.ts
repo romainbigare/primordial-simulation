@@ -39,13 +39,13 @@ export function planOld(was: { sc: Screen } | null, sc: Screen): boolean {
 }
 
 /** What `queueFor` reads of the store: `kept`: whether a plate is resident of the version shown; `fresh`: of the version pending (aside, or kept and not behind it); `ready`; `stale`: the plates of the
- * version shown a change of the ground made stale (not read where a version is pending: its plates are drawn again as it is); `room`; `mirror`: the places the version pending is to hold (null: none is pending). */
-export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; mirror: readonly PlateAt[] | null }
+ * version shown a change of the ground made stale (not read where a version is pending: its plates are drawn again as it is); `room`; `mirror`: the places the version pending is to hold (null: none is pending); `places`: whether it is of places only. */
+export interface QueueInputs { kept: (p: PlateAt) => boolean; fresh: (p: PlateAt) => boolean; ready: (p: PlateAt) => boolean; stale: PlateAt[]; room: number; mirror: readonly PlateAt[] | null; places?: boolean }
 /** A plate of the queue: wanted, and whether it is drawn aside (of the version pending) or in place (of the version shown). */
 export interface Queued { want: Want; aside: boolean }
 
 /** Plan the newest version first, including its held plates. Pending plates are drawn
- * aside, mirror first. */
+ * aside, mirror first. A version of places draws beside its mirror only what the screen lacks: the plates kept under its boxes show on till it is shown, and are drawn anew after. */
 export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
   if (!a.mirror) return wants(g, sc, a.kept, a.ready, a.stale, a.room).map(want => ({ want, aside: false }));
   const first = inRankOrder(g, sc, a.fresh, a.mirror).map((at): Want => {
@@ -53,7 +53,8 @@ export function queueFor(g: Grid, sc: Screen, a: QueueInputs): Queued[] {
     return { at, why: 'rank', held, ready: held || a.ready(at) };
   });
   const named = new Set(first.map(w => keyOf(w.at.depth, w.at.x, w.at.y)));
-  const rest = wants(g, sc, a.fresh, a.ready, [], a.room).filter(w => !named.has(keyOf(w.at.depth, w.at.x, w.at.y)));
+  const has = a.places ? (p: PlateAt) => a.kept(p) || a.fresh(p) : a.fresh;
+  const rest = wants(g, sc, has, a.ready, [], a.room).filter(w => !named.has(keyOf(w.at.depth, w.at.x, w.at.y)));
   return [...first, ...rest].map(want => ({ want, aside: true }));
 }
 

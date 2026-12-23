@@ -142,6 +142,23 @@ export class LandFlows {
   /** Whether what edits moved is held (a preview is on). */
   get hasMoved(): boolean { return this.movedIn !== null; }
 
+  /** The box of samples whose ground `p` moves otherwise than what is held says (null: none): of its window, and, where `p`
+   * is whole, of what was held outside it. */
+  changedBy(p: Preview): Box | null {
+    const across = this.samples.across, [x0, y0, w, h] = p.window;
+    let west = Infinity, north = Infinity, east = -Infinity, south = -Infinity;
+    const see = (x: number, y: number, m: number): void => {
+      if (this.moved[y * across + x] === m) return;
+      west = Math.min(west, x); north = Math.min(north, y); east = Math.max(east, x + 1); south = Math.max(south, y + 1);
+    };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) see(x0 + x, y0 + y, p.dh[y * w + x]);
+    if (!p.part) forBox(this.movedIn, across, k => {
+      const x = k % across, y = Math.floor(k / across);
+      if (x < x0 || x >= x0 + w || y < y0 || y >= y0 + h) see(x, y, 0);
+    });
+    return west < east ? [west, north, east - west, south - north] : null;
+  }
+
   /** What edits moved the ground by, `p` (`Land.preview`), in the window of `box` (null: none), set over what was held and
    * sent to the GPU where the flows are held. */
   preview(p: Preview, box: Box | null): void {

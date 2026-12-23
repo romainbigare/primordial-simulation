@@ -7,6 +7,7 @@
 import { Draw, Gpu, Texture, Uniforms } from './gpu';
 import { BOOK, spend, timed } from './cost';
 import { GroundTiles, Preview } from './ground';
+import type { Box } from './gpu';
 import type { Page, Reads } from './ground-types';
 import { PARTS, type Part } from './ground-parts';
 import { World, decode } from './data';
@@ -27,6 +28,7 @@ import type { Logs } from './flood-state';
 import { LandRock } from './land-rock';
 import { LandWind } from './land-wind';
 import { FieldUploads } from './texture-changes';
+import { patchedTable } from './gen-patch';
 import { shadowRun } from './sun';
 import { airField, type AirField } from './atmosphere';
 
@@ -97,7 +99,8 @@ export class Land {
     this.flows = new LandFlows(samples, laws, (tiles.map.cell_m * tiles.map.w) / samples.across);
     this.rock = new LandRock(tiles, samples);
     this.wind = new LandWind();
-    this.told = this.over = version;
+    this.told = version;
+    this.over = NaN;
     this.screen = tiles.pageFor(tiles.meta.depths[0], [0, 0, tiles.map.w, tiles.map.h]);
   }
 
@@ -131,9 +134,9 @@ export class Land {
   /** What edits moved the ground since the samples of a version (wasm/src/shown.rs `preview`, `over`): drawn over the
    * tiles made of those samples alone (land.wgsl `moved_at`), till the tiles of the samples built again come. A whole
    * preview takes the place of what was held; a part (a paint's) is set over it, in its window alone, and only that
-   * window is sent to the GPU. */
-  preview(p: Preview): void {
-    const [, , w, h] = p.window, box = w * h > 0 ? p.window : null;
+   * window is sent to the GPU. The box of samples whose picture changes by it (null: none). */
+  preview(p: Preview): Box | null {
+    const [, , w, h] = p.window, box = w * h > 0 ? p.window : null, changed = this.flows.changedBy(p);
     if (!p.part) { this.flows.clearMoved(); this.rock.clearPreview(); }
     this.flows.preview(p, box);
     // (Over no tile where nothing moved: the map reads none of it.)
@@ -141,6 +144,7 @@ export class Land {
     if (!Object.is(over, this.over)) { this.over = over; this.tiles.previewOver(over); }
     // The loose ground of the samples it moved, set in the rock the GPU holds.
     this.rock.preview(p, box);
+    return changed;
   }
 
   /** Where load came into a body of liquid in the last month, `bytes` (land-flows.ts `plumesIn`). */
@@ -318,6 +322,20 @@ export class Land {
       spend(BOOK.generations.land, 1);
       spend(BOOK.generations.landBytes, 16 * m.w * 2 * this.rows + 2 * (wind?.length ?? 0));
       return g;
+    });
+  }
+
+  /** A generation made from the generation `from`, which reads the squares `squares` as the latest table has them (the rest, and its wind, as `from` has them): what a version of places draws. Its number. */
+  patch(gpu: Gpu, from: number, squares: Uint32Array): number {
+    const g = this.gens.get(from);
+    if (!g) throw new Error(`no generation ${from} of the live map`);
+    const held = this.tables.copyOf(g.tex), now = this.data;
+    if (!held || !now) return from;
+    return this.gens.derive(id => {
+      const m = this.tiles.map, data = patchedTable(held as Float32Array, now, m.w, m.h, g.rows, this.rows, squares);
+      const tex = timed(BOOK.landParts.table, () => this.tables.write(gpu, m.w, 2 * this.rows, data, 1, 2));
+      spend(BOOK.generations.land, 1);
+      return { ...g, id, tex, rows: this.rows, sea: this.sea, windTex: this.winds.share(g.windTex) };
     });
   }
 

@@ -16,6 +16,7 @@ import { BOOT_MS, bootBytes } from './boot-watch';
 import { landBox, seasonOf, worldSeconds } from './world-view';
 import { saveFile } from './save-file';
 import { between } from './between';
+import { blendedBox } from './plate-grid';
 import { scene } from './scene-clock';
 import { $, pageState as page } from './page-state';
 import { blowBook, boot, charts, course, debug, events, exploreRoute, fire, flames, floodLive, logLive, front, gear, god, holds, inspector, layerTiles, map, slainSource, slots, trailBook, vegetation } from './page-parts';
@@ -25,7 +26,7 @@ import { FRAME_CARD_SHARE, MONTH_MS } from './gear-law';
 
 /** Time the view rests before the worker is asked for the things of the window in view, ms. */
 const ASK_MS = 150;
-/** The time the frame a flood's course was laid in comes in over the last at real speed, ms (shorter at the faster gears: the
+/** The time the places a flood's course was laid in fade in over at real speed, ms (shorter at the faster gears: the
  * scene's speed divides it): a few seconds, as a month's fade. */
 const LAID_FADE_MS = 3000;
 /** The window of the slots of cover last asked for, and the timer that asks for it once the view rests. */
@@ -111,12 +112,11 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     stage: (name, at, of) => { if (page.live === l) boot.at('land', at / of, name === 'air' ? 'and the air of the planet' : ''); },
     world: w => { exploreRoute.close(); holds.clear(); l.hold(holds.has()); gear.reset(); page.world = w; slainSource.clear(); blowBook.clear(); page.land = vegetation.land = flames.land = floodLive.land = logLive.land = landOf(w); if (page.land) page.land.tiles.courseChanged = () => exploreRoute.groundChanged(); course.forget(); map.setLand(page.land); thingsKey = ''; slots.set(null); god.leave(); events.reset(); setup(w); showStats(l.stats); debug.newWorld(); },
     things: data => { if (page.live === l && page.world) slots.set(data); },
-    frame: (stats, changed, edited) => {
+    frame: (stats, changed, edited, touched) => {
       if (page.live !== l) return;
       // A month's frame blends in over the last in the time to the next (one month at real time, else the time since the last
-      // frame), after the blend under way is done (between.ts); an edit's frame is shown at once, but that of a flood's course laid comes in
-      // over `LAID_FADE_MS` as a month's does (the plants its sheet drowned die in; its water, on the live layer, does not
-      // fade).
+      // frame), after the blend under way is done (between.ts); an edit's frame is shown at once, and the places it changed (`touched`) are drawn again once the frame is published (ground-catchup.ts). Those of a flood's course laid fade in over
+      // `LAID_FADE_MS` (the plants its sheet drowned die in; its water, on the live layer, does not fade).
       const apply = () => {
         const w = page.world;
         if (page.live !== l || !w) return;
@@ -124,8 +124,11 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         // (The core forgets the last stroke as the first month steps after it: no undo past it.)
         if (changed && !edited && !holds.has()) events.forgetUndo();
         debug.worldFrame(changed && !edited);
-        if (changed && edited && course.laid()) between.fadeIn(worldSeconds(w, 0), LAID_FADE_MS / scene.rate, seasonOf(w, 0));
-        else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !edited && !page.growing && !document.hidden, seasonOf(w, 0));
+        // (A flood's course laid is an event of the world; all else an edit's frame changed is the hand's.)
+        if (touched.length) map.noted(touched, !course.laid(), course.laid() ? LAID_FADE_MS / scene.rate : undefined);
+        if (changed && edited) {
+          between.edit(worldSeconds(w, 0), seasonOf(w, 0));
+        } else if (changed) between.arrive(worldSeconds(w, 0), blendGap(), !page.growing && !document.hidden, seasonOf(w, 0));
         if (changed) setFrame(0);
         if (changed && page.growing) growFrame(w);
         if (edited) course.shown();
@@ -137,16 +140,18 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     brushed: r => { if (page.live === l) events.brushed(r); },
     settled: r => { if (page.live === l) events.settled(r); },
     undone: () => { if (page.live === l) { front.undone(); trailBook.clearHistory(); } },
-    preview: p => { if (page.live === l && page.land && page.world) {
+    preview: (p, hand) => { if (page.live === l && page.land && page.world) {
       const [x, y, width, height] = p.window, m = page.world.meta, samples = page.land.samples;
       if (width && height) {
         const dx = m.w * m.cell_m / samples.across, dy = m.h * m.cell_m / samples.down;
         trailBook.clearHistory([x * dx, y * dy, (x + width) * dx, (y + height) * dy]);
       } else trailBook.clearHistory();
-      // (The plates over what moved are drawn aside and come in together: ground-catchup.ts.)
-      page.land.preview(p);
-      const sx = m.w / samples.across, sy = m.h / samples.down;
-      map.swept(width && height ? [Math.max(Math.floor(x * sx) - 1, 0), Math.max(Math.floor(y * sy) - 1, 0), Math.min(Math.ceil((x + width) * sx) + 1, m.w), Math.min(Math.ceil((y + height) * sy) + 1, m.h)] : [0, 0, m.w, m.h]);
+      // (The plates over what moved otherwise than before are drawn aside and come in together: ground-catchup.ts.)
+      const changed = page.land.preview(p);
+      if (changed) {
+        const [cx, cy, cw, ch] = changed, sx = m.w / samples.across, sy = m.h / samples.down;
+        map.swept(blendedBox([Math.floor(cx * sx), Math.floor(cy * sy), Math.ceil((cx + cw) * sx), Math.ceil((cy + ch) * sy)], m.w, m.h), hand);
+      }
     } },
     relief: () => { if (page.live === l) { page.land?.tiles.forks(l.forks); page.land?.tiles.rebuild(l.takeRelief(), true); } },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },

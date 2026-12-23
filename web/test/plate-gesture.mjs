@@ -67,7 +67,7 @@ class Run {
    * chosen and checked, then the next batch is sent. */
   step(sc, motion, record) {
     this.frame++;
-    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.px, (this.frame - this.job.sentAt) * FRAME_MS, this.job.allowed, 0); for (const [version, slot, at] of this.job.done) { if (version !== this.shown && version !== this.pending) this.store.release(slot); else this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
+    if (this.job && this.job.land <= this.frame) { this.budget.landed(this.job.px, (this.frame - this.job.sentAt) * FRAME_MS, this.job.allowed, 0, true); for (const [version, slot, at] of this.job.done) { if (version !== this.shown && version !== this.pending) this.store.release(slot); else this.store.whole(slot, at, version); this.busy.delete(key(at)); } this.job = null; this.planDue = true; }
     const moving = Math.abs(motion.vx) + Math.abs(motion.vy) + Math.abs(motion.zoom) > 0;
     if (moving) this.lastMove = this.frame;
     const resting = this.frame - this.lastMove > MOVE_REST_FRAMES;
@@ -90,7 +90,7 @@ class Run {
   /** Whether every cell in view has a plate at the depth asked (map-plan.ts `viewSharp`). */
   sharpView(sc) { return P.cellsInView(this.g, sc, P.levelsAt(this.g, sc.cam.s * sc.dpr).fine).every(p => this.store.best(p) !== null); }
 
-  /** The season drawn aside is given up, due again (map-clock.ts `letGoMonth`). */
+  /** The season drawn aside is given up, due again (map-clock.ts `dropPending`). */
   letGo() {
     if (this.cur && this.cur.version === this.pending) { this.store.release(this.cur.slot); this.busy.delete(key(this.cur.at)); this.cur = null; }
     this.pending = null; this.due = true; this.dropped++; this.store.dropAside(); this.planDue = true;
@@ -159,8 +159,9 @@ class Run {
     const { g, store } = this, list = this.planFor(sc, !moving), pace = this.motion.pace(this.frame * FRAME_MS, ...this.size);
     for (const w of list) if (!w.held && !w.ready) this.askGround(w.at);
     const queue = list.filter(w => !w.held && w.ready && !this.busy.has(key(w.at)));
-    if (!this.cur && queue.length === 0) return;
-    let left = this.budget.room, used = 0;
+    if (!this.cur && queue.length === 0) { this.submit(0, pace, false, []); return; }
+    const awaited = !this.sharpView(sc);
+    let left = this.budget.holds(awaited), used = 0;
     const done = [];
     while (left >= P.PLATE_SIDE) {
       if (done.length && !this.cur && left < SLIVER_ROWS * P.PLATE_SIDE) break;
@@ -178,9 +179,14 @@ class Run {
     }
     if (used === 0) return;
     this.mpAll += used / 1e6; if (this.sharp) this.mpSharp += used / 1e6;
-    const { fixed, perMp, screen } = this.card, ms = fixed + screen + used * perMp / 1e6;
-    this.job = { px: used, allowed: this.budget.landingMs(pace), sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(ms / FRAME_MS)), done };
+    this.submit(used, pace, awaited, done);
     this.jobs++;
+  }
+
+  /** A batch goes to the card: the screen (the live layers draw it every frame) and `used` pixels of plates. */
+  submit(used, pace, awaited, done) {
+    const { fixed, perMp, screen } = this.card, ms = fixed + screen + used * perMp / 1e6;
+    this.job = { px: used, allowed: this.budget.landingMs(pace, awaited), sentAt: this.frame, land: this.frame + Math.max(1, Math.ceil(ms / FRAME_MS)), done };
   }
 
   lose() { this.planDue = true; this.store.clear(); this.ground.clear(); this.cur = null; this.job = null; this.busy.clear(); this.pending = null; this.fade = 0; }

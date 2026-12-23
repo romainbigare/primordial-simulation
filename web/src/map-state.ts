@@ -169,7 +169,7 @@ export class MapState {
   /** The world's epoch (`between.epoch`) the last version of the whole map was begun for (-1: none, or the month begun was let go), and the timer of what moves in real time (`betweenSoon`). */
   epochFor = -1;
   soonTimer = 0;
-  /** The squares the ground's events swept since the last catch-up (ground-catchup.ts). */
+  /** The places that changed since the last version of places (ground-catchup.ts). */
   catchup = new Catchup();
   /** The light of the moving water (beat.ts), drawn over each plate that holds moving water. */
   beat = new Beat();

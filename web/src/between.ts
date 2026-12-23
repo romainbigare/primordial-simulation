@@ -23,7 +23,7 @@
 //    generations it reads hold the frames its version was made of; the version is drawn again as a season turns, `epoch`),
 //    and the flows, which are turned live when a frame arrives, at the latest frames (`Moment.flowShare` 1). Only the live layer
 //    reads the clock's own share, and only for what moves: it reads the land's table at the end state of the month shown (`ground`).
-//  - A frame that an edit made, a new or opened world and a tape's frames are shown at once (`arrive`, blend false).
+//  - A frame that an edit made (`edit`), a new or opened world and a tape's frames are shown at once (`arrive`, blend false). An edit's frame makes no version of the whole map due.
 //
 // The share goes from 0 at the frame before to 1 at the latest at an even pace over the time the world takes to the
 // next frame at the gear asked (real time: a month; a faster gear: the time since the last frame came). This is the one
@@ -60,7 +60,9 @@ export class Between {
   /** Whether the latest frame is a month's that comes in over the last: the water on the ground drains from the frame before
    * to it (land-flows.ts `turn`); an edit's frame, a laid course's and one shown at once are not. */
   stepped = false;
-  /** How many times the plates' version of the world is due again: the season shown turned, or a frame that is no month's (an edit's, a new or opened world's, a tape's, a flood's course laid in) arrived. */
+  /** Whether the latest frame is an edit's (`edit`). The version shown is then allowed to lag the rows the edit left alone: the month's start it ran moved them everywhere, and they come with the next season. */
+  edited = false;
+  /** How many times a version of the whole map is due again: the season shown turned, or a frame of a new or opened world or of a tape arrived. */
   epoch = 0;
   /** The season of the latest frame, the season shown (`shownSeason`), and the season of the year the map holds at the fast gear (null: it shows the seasons). */
   private latest = NaN;
@@ -124,13 +126,14 @@ export class Between {
   running(): boolean { return !this.held && this.grown(performance.now()) < 1; }
 
   /** A frame of the world at world time `worldS` (s) arrived, and the next comes `gapMs` after it at the gear asked (ms;
-   * Infinity: as long as since the last frame came, the pace of a gear above real time). `blend` false (an edit's frame, a
-   * new or opened world, a tape's frame): it is shown at once, and is a frame the plates are drawn again for (`again`, true by default: a tape's frame that plays at the fast gear is not, its version turns with the season shown), as is the first frame of a `season` (`epoch`). */
+   * Infinity: as long as since the last frame came, the pace of a gear above real time). `blend` false (a new or opened world, a tape's frame, a frame drawn while hidden or growing): it is shown at once, and is a frame
+   * the plates of the whole map are drawn again for (`again`, true by default: a tape's frame that plays at the fast gear is not, its version turns with the season shown), as is the first frame of a `season` (`epoch`). */
   arrive(worldS: number, gapMs: number, blend: boolean, season: number, again = !blend): void {
     const ms = performance.now(), lately = ms - this.arrived;
     this.arrived = ms;
     this.frames++;
     this.stepped = blend;
+    this.edited = false;
     this.latest = season;
     this.showSeason(again);
     this.waiting = null;
@@ -180,14 +183,11 @@ export class Between {
     this.paced?.();
   }
 
-  /** A frame of the world at world time `worldS` (s) that comes in over the last in `ms`, whatever the speed: the frame
-   * a flood's course was laid in, whose dead plants come in as a month's do, not at once (its water is shown at once: it is
-   * the course's last frame). */
-  fadeIn(worldS: number, ms: number, season: number): void {
-    this.arrive(worldS, 0, true, season);
-    this.stepped = false;
-    this.epoch++;
-    this.pace = 1 / ms;
+  /** A frame an edit made, of world time `worldS` (s): it is shown at once, and no version of the whole map is due for it: what it changed is drawn again by a version of those places (map.ts `swept`). Only a season it
+   * turns (`season`) is due, as with any frame. */
+  edit(worldS: number, season: number): void {
+    this.arrive(worldS, 0, false, season, false);
+    this.edited = true;
   }
 
   /** The world is held (a stroke of a tool begins): the blend under way is brought to its end in `ms` (no jump), and a frame

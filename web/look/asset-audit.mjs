@@ -66,10 +66,10 @@ try {
     await P.shot(page, join(out, `${scene.name}.png`));
     await page.evaluate(() => window.__ew.map.warmTrees());
     await page.waitForFunction(() => window.__ew.map.st.gpu.ready('trees_query'), null, { timeout: 600000, polling: 500 });
-    const result = await page.evaluate(({ at, diameter }) => {
+    const result = await page.evaluate(async ({ at, diameter }) => {
       const e = window.__ew, cell = e.world.meta.cell_m;
       const shape = { x: at[0] * cell, y: at[1] * cell, turn: 0, lengthM: diameter, widthM: diameter };
-      return { shape, trees: e.map.treesIn(shape), memory: e.map.st.gpu.memory(), year: e.world.meta.frames[0].year };
+      return { shape, trees: await e.map.treesIn(shape), memory: e.map.st.gpu.memory(), year: e.world.meta.frames[0].year };
     }, { at: scene.at, diameter });
     report.scenes.push({ name: scene.name, about: scene.about, at: scene.at, ...result, ...summarize(result.trees) });
     console.log(`${scene.name}: ${result.trees.length} plants`);

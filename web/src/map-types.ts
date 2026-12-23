@@ -31,6 +31,10 @@ export interface GpuLayer {
   under(rec: CoverRecord): Draw['binds'];
   /** The latest generation of the cover on the card, made where a month was published since (a version begins on it); its number. */
   adopt(gpu: Gpu): number;
+  /** Whether the generation `from` can be patched with the latest publish (the same kinds on the same map). */
+  patchable(from: number): boolean;
+  /** A generation made from `from` with the squares `squares` as the latest publish has them (a version of places); its number. */
+  patch(gpu: Gpu, from: number, squares: Uint32Array): number;
   /** Give up the generations of the cover but those numbered in `keep`. */
   release(gpu: Gpu, keep: number[]): void;
   /** What a plate of generation `gen` reads of the cover (taken once when the plate begins; null: the generation is not alive). */

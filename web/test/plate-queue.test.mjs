@@ -244,3 +244,10 @@ test('a plate finer than the view shows is ahead of it, unless the pending versi
   const current = P.cellsInView(g, sc, lv.fine)[0];
   assert.equal(P.immediatePlate(g, sc, current, false), true);
 });
+
+test('a version of places draws its mirror and what the screen lacks: the plates kept under its boxes wait till it shows', () => {
+  const mirror = screenPlates().slice(0, 2), named = new Set(mirror.map(key));
+  const out = P.queueFor(g, sc, inputs({ mirror, places: true, kept: () => true })).filter(q => !q.want.held);
+  assert.deepEqual(new Set(out.map(q => key(q.want.at))), named);
+  assert.ok(out.every(q => q.aside));
+});

@@ -22,6 +22,8 @@ import { placeKey } from './plate-store';
 export function shownSlots(st: MapState, g: Grid, incoming = false): (p: PlateAt) => number | null {
   const kept = (p: PlateAt) => st.store.best(p);
   if (!st.versions.fading()) return kept;
+  // (A version of places lays its plates over the ones kept, which stand where it drew none.)
+  if (st.versions.pending!.boxes) return incoming ? p => st.store.aside(p) ?? kept(p) : kept;
   const fresh = (p: PlateAt) => freshSlot(st, g, p);
   return incoming ? sharedSlot(fresh, kept) : sharedSlot(kept, fresh);
 }

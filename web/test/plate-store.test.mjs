@@ -190,3 +190,10 @@ test('a ground rebuild follows dependencies of completed, pending and sliced pla
   assert.ok([first, incoming, partial].every(i => store.slot(i).stale));
   assert.ok(store.fresh(at(1)));
 });
+
+test('plates left behind a version of places stay on the screen, stale, till drawn anew', () => {
+  const store = storeOf(3), slots = fill(store, 3);
+  store.outdate(s => s.at.x === 1);
+  assert.deepEqual([0, 1, 2].map(x => store.best(at(x))), slots, 'each is still shown');
+  assert.deepEqual([0, 1, 2].map(x => store.fresh(at(x))), [true, false, true]);
+});

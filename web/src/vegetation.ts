@@ -4,6 +4,7 @@
 // draws them at every frame (textures.ts, web/shaders/cover.wgsl, web/shaders/lib/cover_field.wgsl), so a pan, a zoom
 // or a new frame shows them at once. A tape's map holds only totals per square and draws the cover in its ground's
 // colours (colour.wgsl).
+import type { PlateAt } from './plate-grid';
 import { World } from './data';
 import type { Kinds } from './canopy';
 import type { KindsShot } from './season';
@@ -27,7 +28,7 @@ import type { Land } from './land';
 import type { Page } from './ground-types';
 import type { Fire } from './fire';
 import type { TrailBook } from './trail-book';
-import type { BlowBook } from './blow-book';
+import type { BlowBook, Blow } from './blow-book';
 import { frameOf, sceneSeed } from './field-window';
 
 /** How strongly the marks cover the map, so its hill shading still shows through them (the field in the ground is lit
@@ -38,6 +39,10 @@ export const COVER_ALPHA = 0.85;
  * view's size (css px), the part of the target drawn (x, y, w, h px), the page of ground tiles it is drawn from, the moment of the world it is drawn at, what the plate reads of the cover (`record`), the generation of the live map's
  * month it reads, and the plates' grid with the version the plate is of: whether a tile made for a version is behind it (`behind`, map-plan.ts), and the rank of a tile (what is given up from the slots first). */
 export interface CoverView {
+  /** The marks of blows of the version the draw is of. */
+  blows: readonly Blow[];
+  /** Whether a ground tile may be drawn from (plate-draw.ts `groundFor`). */
+  ground: (t: PlateAt) => boolean;
   ox: number; oy: number; s: number; d: number; seen: number; W: number; H: number; clip?: number[]; page: Page; moment: Moment; cover: CoverRecord; land: number;
   trees: { grid: Grid; version: number; aside: boolean; behind: (squares: Squares, madeFor: number) => boolean; rankOf: (t: TileAt) => number };
 }
@@ -87,6 +92,12 @@ export class Vegetation implements GpuLayer {
   /** The latest generation of the cover on `gpu`, made once a month's publish came (a version begins on it): its number (`CoverMarks.adopt`). */
   adopt(gpu: Gpu): number { return this.marks.adopt(gpu); }
 
+  /** Whether `patch` can lay the latest publish into the generation `from` (`CoverMarks.patchable`). */
+  patchable(from: number): boolean { return this.marks.patchable(from); }
+
+  /** A generation made from `from` with the squares `squares` as the latest publish has them (`CoverMarks.patch`). */
+  patch(gpu: Gpu, from: number, squares: Uint32Array): number { return this.marks.patch(gpu, from, squares); }
+
   /** Give up the generations of the cover but those numbered in `keep`. */
   release(gpu: Gpu, keep: number[]): void { this.marks.release(gpu, keep); }
 
@@ -126,7 +137,7 @@ export class Vegetation implements GpuLayer {
     const x0 = Math.max(Math.round(Math.max(ox, 0) * d), c[0]), y0 = Math.max(Math.round(Math.max(oy, 0) * d), c[1]);
     const x1 = Math.min(Math.round(Math.min(ox + this.mapW * s, W) * d), c[0] + c[2]), y1 = Math.min(Math.round(Math.min(oy + this.mapH * s, H) * d), c[1] + c[3]);
     if (x1 <= x0 || y1 <= y0) return null;
-    const live = (frame: number[], px: [number, number]) => ({ ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frame, px, v.moment.share), ...this.blows.binds(frame, px, v.moment.share) });
+    const live = (frame: number[], px: [number, number]) => ({ ...this.fire.planeBinds(gpu, true, v.moment), ...this.trails.binds(frame, px, v.moment.share), ...this.blows.binds(v.blows, frame, px) });
     const marks: Marks = { rect: [x0, y0, x1 - x0, y1 - y0], mpp: mpp / d, seenMpp: mpp / seen, at: [(x0 / d - ox) * mpp, (y0 / d - oy) * mpp], slope: land.slopeRead(v.page.depth), land: {} };
     const frame = frameOf(ox * d, oy * d, mpp / d, mpp / seen), size = [marks.rect[2] * marks.mpp, marks.rect[3] * marks.mpp];
     marks.land = { ...laws, ...live(frame, [W * d, H * d]) };
@@ -167,7 +178,7 @@ export class Vegetation implements GpuLayer {
   /** The bindings that decide blocks of tile `t` in `slot`: its own corner, over the ground the plates of its depth read (the page of its ground tiles), the fire and the prints as they stand over it. Null where its ground is not on the card. */
   private tileBinds(gpu: Gpu, v: CoverView, t: TileAt, slot: number, detail: Texture, live: (frame: number[], px: [number, number]) => Draw['binds']): Draw['binds'] | null {
     const land = this.land!, g = v.trees.grid, ground = tileGround(g, t);
-    if (!ground.tiles.every(x => land.tiles.has(x))) return null;
+    if (!ground.tiles.every(v.ground)) return null;
     this.tiles.store.slot(slot)!.ground = ground.tiles;
     const page = land.tiles.pageFor(ground.tiles[0].depth, ground.rect), laws = land.lawBinds(gpu, page, v.moment, v.land, slot);
     if (!laws) return null;

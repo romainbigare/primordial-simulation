@@ -57,13 +57,14 @@ pub extern "C" fn settle_within() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn undo() -> *const u8 {
     let out = with(|l| {
-        let Some((mut before, moved)) = l.before.take() else { return json!({"done": false}) };
+        let Some((mut before, moved, touched)) = l.before.take() else { return json!({"done": false}) };
         l.replaced();
         // (Its samples kept as those of its new version: none are built again.)
         let version = l.world.relief.version + 1;
         before.terrain.rename_built(before.relief.version, version);
         before.relief.version = version;
         l.world = before;
+        (l.touched, l.reread) = (touched, true);
         // (A copy holds what Flow built, and not the tables of the map: they are built again.)
         pcore::flow::ensure(&mut l.world);
         l.stroke = None;
