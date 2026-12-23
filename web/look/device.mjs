@@ -19,6 +19,7 @@
 // `--page FILE` it pushes that built page (web/dist/index.html) to the phone and runs it from the live site's address,
 // so its textures come from the live site; its own ew.wasm (beside it) is pushed too, as the live one may differ. The world is the owner's (docs/workflow.md 4): seed 1, size 32,
 // band 20,65, the takers from year 10, year 20.
+import { findForest } from './forest.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -163,7 +164,7 @@ async function localBackend(distDir) {
 /** Installed in the page (stringified): `window.__dev`. `view` sets the camera, `run` plays fingers while it logs every
  * animation frame, `result` returns the log. Fingers are PointerEvents on the map's canvas, sent by a timer from the
  * clock (a thread that is busy sends them late, as a finger's samples wait), the frames logged from `requestAnimationFrame`. */
-function lib() {
+function lib(findForest) {
   const e = window.__ew, m = e.map, st = m.st, cv = document.getElementById('cv');
   // (A synthetic pointer is no active pointer of the browser: it cannot be captured.)
   cv.setPointerCapture = () => {}; cv.releasePointerCapture = () => {};
@@ -175,23 +176,7 @@ function lib() {
       fitS: st.fitScale(), gl: gl ? gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none',
       longtask: typeof PerformanceObserver !== 'undefined' && (PerformanceObserver.supportedEntryTypes || []).includes('longtask') };
   };
-  // The square of open land whose tall crowns (a kind 3 m or more high) cover nearest to half the ground: crowns with gaps between (a young world has none: any land square).
-  D.findForest = () => {
-    const { K, TABLE_ROW } = e.layout, mt = e.world.meta, c = e.live.cells, rows = c.rows;
-    let best = null;
-    for (let y = 0; y < mt.h; y++) for (let x = 0; x < mt.w; x++) {
-      const base = c.of[y * mt.w + x] * c.len;
-      if (rows[base + TABLE_ROW.land] < 0.99) continue;
-      let tall = 0;
-      for (let k = 0; k < c.kinds; k++) {
-        const o = base + c.kindsAt + k * mt.tiles.kind_row;
-        if (rows[o + K.root] >= 0 && rows[o + K.kg] > 0 && rows[o + K.height] >= 3) tall += rows[o + K.cover];
-      }
-      const score = Math.abs(tall - 0.5);
-      if (!best || score < best.score) best = { x: x + 0.5, y: y + 0.5, tall, score };
-    }
-    return best;
-  };
+  D.findForest = findForest;
   D.view = (x, y, mpp) => {
     const s = e.world.meta.cell_m / mpp;
     st.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; st.fitted = false; m.invalidate();
@@ -593,7 +578,7 @@ async function main() {
     const opened = await waitOpen(be);
     log(`world open ${JSON.stringify(opened)}`);
     if (o.bench) { await benchOn(be, o, out); return; }
-    await be.exec(`return (${lib})()`);
+    await be.exec(`return (${lib})(${findForest})`);
     const info = await be.exec('return window.__dev.info()');
     summary.info = info; log(`screen ${info.innerW}x${info.innerH} dpr ${info.dpr}, map ${JSON.stringify(info.rect)}, ${info.gl}, longtask ${info.longtask}`);
     if (!info.longtask) log('this browser reports no long tasks');

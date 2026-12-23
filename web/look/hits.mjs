@@ -1,4 +1,4 @@
-// `hits OUT [--world FILE] [--at X,Y] [--speed MS_PER_MP] [--screen-ms MS] [--only stomp,flick,season,coming,shower] [--true yes]`: the god tools' blows
+// `hits OUT [--world FILE] [--at X,Y] [--speed MS_PER_MP] [--screen-ms MS] [--only stomp,flick,season,coming,shower,forest] [--true yes]`: the god tools' blows
 // played on a pretend phone and counted (README.md "The blows"). The real built page, its core and its tools run in the headless
 // browser with the heavy programs made stubs (ground.mjs `stubbed`), so the map's logic (versions, queue, budget, plates) runs whole and
 // the pixels cost nothing; the card's time is played by holding each batch's fence until a phone would have finished it.
@@ -8,6 +8,7 @@ import * as P from './page.mjs';
 import { stubbed, KEEP, LLVM_PASSES } from './ground.mjs';
 import { lab, sheet } from './lab.mjs';
 import { worlds, dates } from './worlds.mjs';
+import { findForest } from './forest.mjs';
 
 /** The programs made whole with `--trees yes`: the question the flick asks of the card for the trees it takes, and the marks' decisions it reads (their machine
  * code takes some 20 s here; without them a flick finds no tree, and nothing else of the map's logic changes). */
@@ -19,7 +20,7 @@ const PICTURE_AT_MS = [100, 500, 2000];
 /** The owner's phone: its screen (css px), its pixels a css pixel, the ms a megapixel of plates takes close up and the fixed ms of a batch's screen. */
 const SCREEN = [390, 675], DPR = 2, MS_PER_MP = 650, SCREEN_MS = 15;
 /** The owner's view (squares, and metres a css pixel of the blows' and the shower's views) and the shower's brush, m. */
-const AT = [21.37, 14.83], CLOSE_MPP = 0.2, FAR_MPP = 16, SHOWER_RADIUS_M = 2000, SHOWER_HELD_MS = 6000;
+const AT = [21.37, 14.83], CLOSE_MPP = 0.2, OWNER_MPP = 0.335, FAR_MPP = 16, SHOWER_RADIUS_M = 2000, SHOWER_HELD_MS = 6000;
 /** Blows come this far apart, ms; a flick is a swipe of this many css px in this many moves this far apart, ms. */
 const BLOW_EVERY_MS = 3000, SWIPE_PX = 200, SWIPE_MOVES = 6, SWIPE_MOVE_MS = 30;
 /** The longest wait for all to be quiet after a scenario's last blow, ms (past it the scenario is told not quiet). */
@@ -61,9 +62,13 @@ function card({ perMp, screenMs, lateMs }) {
   };
 }
 
-/** In the page: the book the scenarios are read from (`window.__hits`): each version begun with what became of it, each mark's first showing and the frames' gaps. */
+/** In the page: the book the scenarios are read from (`window.__hits`): each version begun with what became of it, each mark's first showing, the frames' gaps and what each batch drew into plates. */
 function watch() {
-  const PLATE_MP = 256 * 256 / 1e6, e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [], screens: [], moved: [] };
+  const PLATE_MP = 256 * 256 / 1e6, e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [], screens: [], moved: [], draws: [] };
+  // (Each batch as it is sent, with the pixels of the plates it draws: map-jobs.ts `Drew`.)
+  const st = e.map.st;
+  let sent = st.sent;
+  Object.defineProperty(st, 'sent', { get: () => sent, set: batch => { sent = batch; if (batch?.draws.length) H.draws.push({ at: performance.now(), draws: batch.draws }); } });
   // (Each time the hand's stroke is said to have moved the ground: a meteor's crater as it lands.)
   const swept = e.map.swept.bind(e.map);
   e.map.swept = (under, hand) => { if (hand) H.moved.push(performance.now()); return swept(under, hand); };
@@ -151,6 +156,7 @@ const SCENARIOS = {
   season: { mpp: CLOSE_MPP, blows: 3, blow: stomp, before: seasonDueNow },
   coming: { mpp: CLOSE_MPP, blows: 1, blow: async () => {}, before: seasonDueNow },
   shower: { mpp: FAR_MPP, blows: 1, blow: shower, tailMs: SHOWER_TAIL_MS },
+  forest: { mpp: OWNER_MPP, blows: 5, blow: flick, find: findForest, asked: true },
 };
 
 /** Step the world to its next season and wait until that season's version of the map is being drawn. */
@@ -159,8 +165,9 @@ async function seasonDueNow(page) {
   await page.waitForFunction(() => window.__ew.map.st.versions.pending?.of === 'season', null, { timeout: 60000, polling: 50 });
 }
 
-/** Play scenario `s` and read what it did. */
+/** Play scenario `s` and read what it did: at `at`, or where it finds its own place (`s.find`). */
 async function play(page, name, s, at) {
+  if (s.find) { const { x, y } = await page.evaluate(s.find); at = [x, y]; }
   await view(page, at, s.mpp);
   const settled = await quiet(page);
   if (s.before) await s.before(page);
@@ -178,7 +185,7 @@ async function play(page, name, s, at) {
       now: performance.now(), drawn: e.platesDrawn(),
       marks: e.struck().slice(from.struck).map((m, k) => ({ ...m, seen: H.seen.get(from.struck + k) ?? null })),
       versions: H.versions.filter(v => v.committed > from.at || v.at >= from.at || (!v.committed && !v.end)),
-      slow: e.slowFrames().filter(f => f.at >= from.at), gaps: H.gaps.filter(g => g.at >= from.at), screens: H.screens.filter(s => s.at >= from.at), moved: H.moved.filter(t => t >= from.at),
+      slow: e.slowFrames().filter(f => f.at >= from.at), draws: H.draws.filter(d => d.at >= from.at), gaps: H.gaps.filter(g => g.at >= from.at), screens: H.screens.filter(s => s.at >= from.at), moved: H.moved.filter(t => t >= from.at),
     };
   }, from);
   return { name, settled, calm, waits, from, ...read };
@@ -227,6 +234,20 @@ function frames(run, a, b) {
   return { gap_ms: Math.round(gap), slow_ms: slow ? slow.ms : null, parts: slow ? Object.entries(slow.parts).slice(0, 4).map(([k, v]) => `${k} ${v}`) : [] };
 }
 
+/** The plates a blow's batches made and their megapixels, by cause: the version of the mark (`mark`: the first begun from its naming), the versions drawn aside after it (`later`), and plates drawn again in place of the one kept (`place`). */
+function causes(batches, mark) {
+  const by = { mark: { plates: 0, mp: 0 }, later: { plates: 0, mp: 0 }, place: { plates: 0, mp: 0 } };
+  for (const { draws } of batches) for (const d of draws) {
+    const of = by[!d.aside ? 'place' : d.version === mark ? 'mark' : 'later'];
+    of.mp += d.px / 1e6; of.plates += d.whole ? 1 : 0;
+  }
+  for (const of of Object.values(by)) of.mp = +of.mp.toFixed(2);
+  return by;
+}
+
+/** The causes (`causes`) as a line. */
+const causesLine = by => `mark's version ${by.mark.plates} plates (${by.mark.mp} MP), versions after ${by.later.plates} (${by.later.mp}), in place ${by.place.plates} (${by.place.mp})`;
+
 /** A version as told: whole or box, when it began after `t`, and what became of it. */
 const versionOf = (t, v) => ({ kind: `${v.box ? 'box' : 'whole'} ${v.of}`, began_ms: Math.round(v.at - t), commit_ms: v.committed ? Math.round(v.committed - v.at) : null, end: v.committed ? 'shown' : v.end || 'on the way' });
 
@@ -264,7 +285,7 @@ function tally(run) {
     const next = marks[i + 1]?.namedMs ?? run.now, mine = run.versions.filter(v => v.at >= (i ? m.namedMs : start) && v.at < next);
     const mp = m.seen ? m.seen.drawn.plateMp - m.drawn.plateMp : null;
     return {
-      tool: m.tool, contact_ms: Math.round(m.atMs - start), seen_ms: m.seen ? Math.round(m.seen.at - m.atMs) : null,
+      tool: m.tool, by: causes(run.draws.filter(d => d.at >= (i ? m.namedMs : start) && d.at < next), mine[0]?.id), contact_ms: Math.round(m.atMs - start), seen_ms: m.seen ? Math.round(m.seen.at - m.atMs) : null,
       mp_to_seen: mp === null ? null : +mp.toFixed(2), plates_to_seen: mp === null ? null : Math.round(m.seen.drawn.plates - m.drawn.plates),
       versions: mine.map(v => versionOf(m.atMs, v)), ...frames(run, m.atMs, next),
     };
@@ -273,6 +294,7 @@ function tally(run) {
   return {
     shown_versions: run.name === 'shower' ? run.versions.filter(v => v.plates !== undefined).map(v => ({ of: v.of, plates: v.plates, squares: v.squares })) : undefined, scenario: run.name, quiet_before: run.settled, quiet_after: run.calm, waits_for: run.waits, quiet_after_last_contact_ms: Math.round(run.now - marks.at(-1).atMs),
     mp_first_contact_to_quiet: +(run.drawn.plateMp - marks[0].drawn.plateMp).toFixed(2), mp_all: +mp.toFixed(2), plates_all: Math.round(run.drawn.plates - run.from.drawn.plates),
+    by: blows.reduce((all, b) => { for (const k of Object.keys(all)) { all[k].plates += b.by[k].plates; all[k].mp = +(all[k].mp + b.by[k].mp).toFixed(2); } return all; }, causes([], 0)),
     versions_on_the_way_at_first_contact: run.versions.filter(v => v.at < first && (!v.committed || v.committed > first)).map(v => versionOf(first, v)),
     versions_all: run.versions.map(v => versionOf(first, v)), pending: whilePending(run.screens), craters: craters(run), ...frames(run, start, run.now), blows,
   };
@@ -284,9 +306,10 @@ function print(rows, say) {
   const vers = list => list.map(v => `${v.kind} ${v.commit_ms === null ? v.end : (v.commit_ms / 1000).toFixed(1) + 's'}`).join(', ') || '-';
   for (const r of rows) {
     say(`\n${r.scenario}: ${r.plates_all} plates (${r.mp_all} MP) in all, quiet ${s(r.quiet_after_last_contact_ms)} s after the last contact${r.quiet_after ? '' : ` (NOT quiet: ${r.waits_for.join()})`}${r.quiet_before ? '' : ' (NOT quiet at the start)'}; longest gap ${r.gap_ms} ms`);
+    say(`  drawn to quiet: ${causesLine(r.by)}`);
     if (r.versions_on_the_way_at_first_contact.length) say(`  on the way at the first contact: ${vers(r.versions_on_the_way_at_first_contact)}`);
     if (r.scenario === 'shower') { say(`  versions begun (${r.versions_all.length}): ${vers(r.versions_all)}`); }
-    else for (const [i, b] of r.blows.entries()) say(`  ${b.tool} ${i + 1}: seen ${s(b.seen_ms)} s, ${b.plates_to_seen ?? '-'} plates (${b.mp_to_seen ?? '-'} MP); versions: ${vers(b.versions)}; longest gap ${b.gap_ms} ms`);
+    else for (const [i, b] of r.blows.entries()) say(`  ${b.tool} ${i + 1}: seen ${s(b.seen_ms)} s, ${b.plates_to_seen ?? '-'} plates (${b.mp_to_seen ?? '-'} MP); versions: ${vers(b.versions)}; longest gap ${b.gap_ms} ms\n    ${causesLine(b.by)}`);
     for (const of of ['hand', 'event']) {
       const shown = (r.shown_versions ?? []).filter(v => v.of === of);
       if (shown.length) say(`  ${of}: ${shown.length} versions shown, ${(shown.reduce((a, v) => a + v.plates, 0) / shown.length).toFixed(1)} plates a version; boxes in squares ${shown.map(v => JSON.stringify(v.squares)).join(' ')}`);
@@ -310,7 +333,9 @@ export async function hits(out, { set, world, flags, say }) {
     writeFileSync(join(P.OUT, 'given', basename(flags.world)), readFileSync(resolve(process.env.INIT_CWD ?? process.cwd(), flags.world)));
     file = `given/${basename(flags.world)}`;
   } else file = worlds(set.world, world, dates(world))[world.at];
-  P.site('hits', JSON.stringify(stubbed(P.builtShaders(), flags.true === 'yes' ? TRUE_PROGRAMS : flags.trees === 'yes' ? TREE_PROGRAMS : [])));
+  // (A flick in a forest finds no tree without the trees' programs.)
+  const trees = flags.trees === 'yes' || flags.only?.split(',').includes('forest');
+  P.site('hits', JSON.stringify(stubbed(P.builtShaders(), flags.true === 'yes' ? TRUE_PROGRAMS : trees ? TREE_PROGRAMS : [])));
   const { server, url } = await P.serve(), browser = await P.launch();
   lap('world, site, browser');
   const page = await P.open(browser, url, 'hits', file, { whole: SCREEN, scale: DPR });
@@ -329,7 +354,7 @@ export async function hits(out, { set, world, flags, say }) {
     server.close();
     return;
   }
-  const names = flags.only?.split(',') ?? Object.keys(SCENARIOS), rows = [];
+  const names = flags.only?.split(',') ?? Object.keys(SCENARIOS).filter(n => !SCENARIOS[n].asked), rows = [];
   for (const name of names) {
     if (!SCENARIOS[name]) throw new Error(`no scenario ${name} (${Object.keys(SCENARIOS).join(', ')})`);
     rows.push(tally(await play(page, name, SCENARIOS[name], at)));
