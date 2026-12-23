@@ -100,6 +100,6 @@ test('the flames layer asks no frames where only scars lie', async () => {
   f.prepare = () => {};
   const layer = new Flames(f);
   layer.land = { lawBinds: () => ({}) };
-  const frame = { ox: 0, oy: 0, w: 800, h: 600, s: 20, d: 1, waiting: [], map: { cellM: CELL, w: W, h: H }, moment: { share: 1, fireMs: 0 } };
+  const frame = { ox: 0, oy: 0, w: 800, h: 600, s: 20, d: 1, waiting: [], budget: { embers: 1 }, map: { cellM: CELL, w: W, h: H }, moment: { share: 1, fireMs: 0 } };
   assert.deepEqual(layer.frame(frame), { moves: false, nextMs: Infinity, trees: false });
 });

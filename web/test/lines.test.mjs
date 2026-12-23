@@ -126,7 +126,7 @@ test('a pan and a zoom send no bytes and make no texture and draw once; only the
   for (let i = 0; i < 120; i++) {
     between.hold(1, 3000 + 70 * i);
     l.frame(frame(gpu, -300 - (80 * i) / 120, -300 + (40 * i) / 120, 100 * Math.exp((0.2 * i) / 120)));
-    l.draw(pass);
+    l.above(pass);
   }
   assert.equal(gpu.bytes, sent, 'a pan and a zoom inside the margin send nothing');
   assert.equal(gpu.made, 1);
@@ -149,7 +149,7 @@ test('a pan and a zoom send no bytes and make no texture and draw once; only the
   look.watch(false, 60, 5000);
   between.hold(1, 5000 * 1000 + 2000);
   l.frame(frame(gpu, -300, -300, 100));
-  l.draw(pass);
+  l.above(pass);
   assert.equal(draws.length, 120);
   assert.equal(l.frame(frame(gpu, -300, -300, 100)).moves, false);
 });

@@ -1,16 +1,11 @@
-// The small god tools' layer of the bench (blow.wgsl): the page's own `BrushBlow` (src/brush-blow.ts) given the scene's boots, gusts and rains of soil, each from its
-// own start, drawn over the still ground at the real time the bench holds the page's clock at. The effects' canvas of the page gives `BrushBlow` a `BrushFrame`;
-// the bench gives it one of its own from the live frame (the same corner, origin, metres a pixel and places).
-import type { BrushFrame } from '../../src/brush-overlay';
-import { BrushBlow, type BlowSpec } from '../../src/brush-blow';
-import type { HeldGpu, Pass } from '../../src/gpu';
+// The small god tools' layer of the bench (blow.wgsl): the page's own `BlowLayer` (src/air-blow.ts) given the scene's
+// boots, gusts and rains of soil, each from its own start, drawn over the still ground at the real time the bench holds
+// the page's clock at.
+import { BlowLayer, type BlowSpec } from '../../src/air-blow';
+import type { Pass, Texture } from '../../src/gpu';
 import type { LiveFrame, LiveNeed } from '../../src/live-pass';
 import type { BenchCtx, BenchLayer, BenchLive } from './layers';
-import { STILL } from './layers';
 import type { BlowItemScene, Scene } from './scene';
-
-/** The draws' origin is a whole multiple of this, m (brush-overlay.ts). */
-const ORIGIN_M = 1024;
 
 /** The items of `list` that show at `t` s from the scene's start, each with its age and its place in m from the map's corner. */
 function shown<T extends BlowItemScene>(list: T[] | undefined, t: number, lifeS: (i: T) => number, ctx: BenchCtx): (T & { age: number; at: [number, number] })[] {
@@ -18,12 +13,17 @@ function shown<T extends BlowItemScene>(list: T[] | undefined, t: number, lifeS:
 }
 
 class BenchBlow implements BenchLive {
-  private effect = new BrushBlow();
-  constructor(private scene: Scene, private ctx: BenchCtx) { this.effect.open(ctx.gpu as HeldGpu); }
+  readonly name = 'blow';
+  private t = 0;
+  private layer = new BlowLayer(() => this.spec(this.t), () => false);
+  constructor(private scene: Scene, private ctx: BenchCtx) { this.layer.warm(this.ctx.gpu); }
 
-  frame(): LiveNeed { return STILL; }
+  frame(f: LiveFrame): LiveNeed {
+    this.t = f.moment.ms / 1000 - this.ctx.clockS;
+    return this.layer.frame(f);
+  }
 
-  /** The scene's blows at the page's real time: the spec `BrushBlow` draws. */
+  /** The scene's blows at the page's real time: the spec `BlowLayer` draws. */
   private spec(t: number): BlowSpec {
     const b = this.scene.blow!, ctx = this.ctx;
     return {
@@ -34,15 +34,9 @@ class BenchBlow implements BenchLive {
     };
   }
 
-  draw(pass: Pass, f: LiveFrame): void {
-    const cellM = f.map.cellM, mpp = cellM / (f.s * f.d), t = f.moment.ms / 1000 - this.ctx.clockS;
-    const corner: [number, number] = [(-f.ox / f.s) * cellM, (-f.oy / f.s) * cellM];
-    const origin: [number, number] = [Math.floor(corner[0] / ORIGIN_M) * ORIGIN_M, Math.floor(corner[1] / ORIGIN_M) * ORIGIN_M];
-    const frame = { W: Math.round(f.w * f.d), H: Math.round(f.h * f.d), dpr: f.d, mpp, corner, origin, now: f.moment.ms, squareM: cellM, at: (p: [number, number]) => [p[0] - origin[0], p[1] - origin[1]] };
-    this.effect.draw(pass, frame as unknown as BrushFrame, this.spec(t));
-  }
+  above(pass: Pass, f: LiveFrame, trees: Texture): void { this.layer.above(pass, f, trees); }
 
-  ready(): boolean { return this.effect.loaded(); }
+  ready(): boolean { return this.layer.loaded(); }
   drop(): void {}
 }
 

@@ -83,10 +83,82 @@ export const FULL_SHARE = 0.45;
 export const SURFACE_M = 1.8;
 /** The core's `GRAVITY`. */
 export const GRAVITY = 9.81;
+/** The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts). */
+export const LIGHT_SIDE = 0.683;
+/** The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`). */
+export const LIGHT_UP = 0.259;
+/** A meteor cloud's cap, in crater radii, at first (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_FIRST = 0.8;
+/** The crater radii the cap swells by (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_SWELL = 1.7;
+/** The crater radii the cap grows by each second after (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_CREEP = 0.04;
+/** The height of the cap's middle, in crater radii, at first (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_LOW = 0.6;
+/** The crater radii the cap's middle rises by (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_RISE = 5.0;
+/** The cap's height as a share of its radius at first, its most (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_ROUND = 1.0;
+/** How much of the cap's radius its top stands over its own height (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_CAP_OVER = 0.1;
+/** The flare of dust at the foot of the stem, crater radii (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_FLARE = 1.1;
+/** How many times as fast as the ground's wind the cap is carried (lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_HIGH_WIND = 3.0;
+/** How far from its middle a cloud and its shadow are looked for, cap radii (cloud.wgsl, lib/blast.wgsl, air-meteor.ts). */
+export const CLOUD_REACH_CAPS = 2.2;
+/** A falling body shows this many of its head's radii beside its trail (meteor.wgsl, air-meteor.ts). */
+export const TRAIL_SIDE_HEADS = 30.0;
+/** And this share of the way along the trail beside it (meteor.wgsl, air-meteor.ts). */
+export const TRAIL_SIDE_SHARE = 0.5;
+/** A wave is wider far out by this share of its front's distance (wave.wgsl, air-wave.ts). */
+export const WAVE_WIDTH_FAR = 0.35;
+/** A wave's sides trail its middle by this many brush radii (wave.wgsl, air-wave.ts). */
+export const WAVE_BOW_RADII = 0.9;
+/** A wave's front is ragged by this many brush radii of noise (wave.wgsl, air-wave.ts). */
+export const WAVE_RAGGED_RADII = 0.11;
+/** A wave's shadow lies this many brush radii ahead of it (wave.wgsl, air-wave.ts). */
+export const WAVE_SHADOW_RADII = 0.9;
+/** A wave's liquid is gone this many brush radii behind it (wave.wgsl, air-wave.ts). */
+export const WAVE_FADE_RADII = 4.5;
+/** In a seventh of its strip's width, how far behind where it began a gust's things fly (lib/blow spray, air-blow.ts). */
+export const GUST_BEHIND = 12.0;
+/** The same beyond its strip's far end (blow.wgsl, air-blow.ts). */
+export const GUST_AHEAD = 30.0;
+/** The same to each side of its strip (blow.wgsl, air-blow.ts). */
+export const GUST_SIDE = 26.0;
+/** And this share of its throw beyond the far end (blow.wgsl, air-blow.ts). */
+export const GUST_THROW = 0.1;
+/** A body's landing dust shows this many half widths from it (blow.wgsl, air-blow.ts). */
+export const LANDING_REACH = 3.0;
+/** Soil thrown from a place shows this many m beyond it for a blow `BLOW_M` wide (blow.wgsl, air-blow.ts). */
+export const SOIL_REACH_M = 34.0;
+/** The same for soil thrown along a way (blow.wgsl, air-blow.ts). */
+export const SOIL_THROWN_M = 90.0;
+/** And this share of its throw (blow.wgsl, air-blow.ts). */
+export const SOIL_THROWN_SHARE = 0.3;
+/** The width of a blow whose soil flies at its own measure, m (blow.wgsl, air-blow.ts). */
+export const BLOW_M = 30.0;
+/** The least a narrow blow's soil flies of that (blow.wgsl, air-blow.ts). */
+export const BLOW_SCALE_LEAST = 0.3;
+/** The most a wide one's does (blow.wgsl, air-blow.ts). */
+export const BLOW_SCALE_MOST = 1.8;
+/** The crater radii a strike's shock runs out to (lib/shock.wgsl, air-meteor.ts). */
+export const SHOCK_REACH = 10.0;
+/** The seconds of its cloud's clock a strike's shock is seen for (lib/shock.wgsl, air-meteor.ts). */
+export const SHOCK_SEEN_S = 3.8;
+/** The screen's pixels a side of one pixel of the soft picture of the clouds and smoke (soft-target.ts, lib/soft_cover.wgsl). */
+export const SOFT_SIDE_PX = 4;
 /** Cloud clock rate in a near view (lib/shower.wgsl). */
 export const CLOUD_NEAR_RATE = 2.5;
+/** How far the ground a meteor struck glows, crater radii (meteor.wgsl, air-meteor.ts). */
+export const CRATER_GLOW_RADII = 1.1;
 /** A meteor cloud lasts this many seconds (lib/shower.wgsl). */
 export const CLOUD_S = 40.0;
+/** Of all the meteor shower draws, no pixel is covered more than this: the ground shows through (cloud.wgsl through air-meteor.ts, meteor.wgsl). */
+export const METEOR_COVER_MOST = 0.93;
+/** The same in a view inside a blast, no taller than `NEAR_RADII` of a crater's radius. */
+export const METEOR_NEAR_MOST = 0.45;
 /** View height in crater radii at which the meteor cloud is seen from afar (lib/shower.wgsl). */
 export const NEAR_RADII = 10.0;
 /** Longest resolved wavelength of a channel's running water, m (lib/running.wgsl, land.ts). */
@@ -153,15 +225,15 @@ export const BURN_RAGGED = 0.45;
 export const TRAIL_SEGS = 64;
 /** The most marks of the small god tools the ground reads at once (lib/blows.wgsl). */
 export const BLOW_SEGS = 16;
-/** The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, brush-blow.ts). */
+/** The shapes of clod the clods' atlas holds, the last `CLOD_CRUMBS` of them crumbs of soil with no turf (textures/bake/clods.py, lib/blow.wgsl, air-blow.ts). */
 export const CLOD_VARIANTS = 10;
-/** The crumbs of soil among the clods' shapes (blow.wgsl, brush-blow.ts). */
+/** The crumbs of soil among the clods' shapes (blow.wgsl, air-blow.ts). */
 export const CLOD_CRUMBS = 2;
-/** The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, brush-blow.ts). */
+/** The turns each clod is baked in, about the east-west axis in equal steps, 0 grass up (textures/bake/clods.py, blow.wgsl, air-blow.ts). */
 export const CLOD_TUMBLES = 8;
-/** The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, brush-blow.ts). */
+/** The mip levels of the clods' atlas: a clod's picture is read as coarse as the pixel is, at most the last of them (blow.wgsl, air-blow.ts). */
 export const CLOD_MIPS = 5;
-/** The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, brush-blow.ts). */
+/** The billows of dust the clods' atlas holds (textures/bake/clods.py, blow.wgsl, air-blow.ts). */
 export const DUST_PUFFS = 6;
 /** The lattices of marks of the plant cover (lattices.ts `LATTICES`, checked where it is made). */
 export const COVER_LATTICES = 3;
@@ -278,4 +350,4 @@ export const TABLE_PLANES = 7;
 /** The number of a square's table where its saturation index goes: in place of the fall rate moved to the land ice plane. */
 export const TABLE_SATURATED_AT = 11;
 /** The binding number of each name a shader binds (the shaders' own text), by the name camel-cased. */
-export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, cloudSampler: 9, cloudTex: 8, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, fallen: 37, fallenTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, interactionSeason: 14, interactions: 1, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, logTex: 48, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, softSampler: 47, softTex: 46, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;
+export const BIND = { animalLookup: 41, animalsTex: 40, areas: 13, atlas: 9, backdrop: 1, blow: 2, blows: 44, bootSampler: 4, bootTex: 3, brush: 2, clayTex: 5, course: 33, courseMore: 35, courseSilt: 36, courseState: 34, cover: 1, coverFieldSampler: 16, coverFieldTex: 15, coverLook: 14, currentTime: 16, detailSampler: 21, detailTex: 20, draw: 0, earth: 1, fallNoise: 10, fallSampler: 11, fallen: 37, fallenTex: 38, fineTex: 7, fire: 27, fireSampler: 26, fireTex: 25, floodTex: 30, flows: 17, groundField: 8, heightField: 2, herds: 3, insideField: 7, interactionSeason: 14, interactions: 1, keys: 39, kinds: 4, land: 8, lines: 1, linesTex: 2, liveView: 42, logTex: 48, marksBox: 22, marksFire: 7, marksKind: 5, marksReach: 23, marksShows: 6, matterField: 3, motionA: 12, motionB: 15, noiseGradients: 29, others: 24, pages: 10, pick: 3, picture: 1, plateCanopy: 13, plateCells: 1, plateColour: 2, plateColourSampler: 3, plateDepth: 2, plateField: 4, plateFieldSampler: 5, plateSnow: 6, rockField: 18, seaTex: 6, season: 8, seasonTex: 7, shower: 2, signData: 2, signGlyphs: 5, signGlyphsSampler: 6, signIcons: 3, signIconsSampler: 4, signs: 1, smokeTex: 28, smoothSampler: 6, snowRamp: 9, softSampler: 47, softTex: 46, storm: 2, surfaceInfo: 14, surgeTex: 5, table: 12, tileOf: 11, trails: 43, treeCells: 45, treesTex: 31, viewField: 5, waterSampler: 4, waterTex: 3, waves: 2, windSampler: 32, windTex: 31, window: 2 } as const;

@@ -16,7 +16,9 @@ fn noise3(p: vec3f, k: i32) -> f32 {
   return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
 }
 
-// `oct` octaves of it, each twice finer and half as strong, turned from the last: -0.7..0.7 about.
+// `oct` octaves of it, each twice finer and half as strong, turned from the last: -0.7..0.7 about, never past
+// `FBM3_MOST` (the octaves' shares add up to less).
+const FBM3_MOST = 1.0;
 const TURN3 = mat3x3f(0.8, 0.6, 0.0, -0.48, 0.64, 0.6, 0.36, -0.48, 0.8);
 fn fbm3(p: vec3f, k: i32, oct: i32) -> f32 {
   var q = p;

@@ -12,7 +12,7 @@ const LANDING_MOVING_MS = 1.5 * RENDER_FRAME_MS, LANDING_REST_MS = 2.5 * RENDER_
 /** What `room` is multiplied by when a batch at least half full landed in time, and when one landed late. */
 const ROOM_GROW = 1.25, ROOM_SHRINK = 0.7;
 /** The plate pixels a batch holds at the start and at least, and at most. The least is two plates: below that a batch's fixed cost outweighs its plates, so a smaller batch lands hardly sooner and draws far less. */
-const ROOM_LEAST = 2 * PLATE_SIDE ** 2, ROOM_MOST = 8 * PLATE_SIDE ** 2;
+export const ROOM_LEAST = 2 * PLATE_SIDE ** 2, ROOM_MOST = 8 * PLATE_SIDE ** 2;
 /** The ms a pixel of plates is thought to take before a batch has landed. */
 const START_MS_PER_PX = 1e-4;
 /** Weight of the latest landed batch in the measured rate. */

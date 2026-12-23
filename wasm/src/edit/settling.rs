@@ -16,9 +16,8 @@ pub(crate) enum Answer {
     Stroke,
     /// the end of a stroke before a month (`month`): nothing
     Month,
-    /// the stroke's edits settled while it goes on (a shower of meteors, `brush`, `impact`; a fire lit while its event goes
-    /// on, `settle_within`): whether an edit was made and, of a shower, whether each place was afloat
-    Within { changed: bool, afloat: Vec<bool> },
+    /// the stroke's edits settled while it goes on (a fire lit while its event goes on, `settle_within`)
+    Within,
     /// a blow of a boot or a finger (`stomp`, `flick`): whether one of its edits was made
     Blow { changed: bool },
 }
@@ -87,8 +86,8 @@ impl Answering {
         };
         let out = match (&self.answer, ended) {
             (Answer::Stroke, Some(e)) => stroke_answer(l, e, json!(squares(l, &done.burnt))),
-            (Answer::Within { changed, afloat }, _) => {
-                json!({"cells": [], "changed": changed, "preview": "whole", "frame": true, "afloat": afloat, "burnt": done.burnt, "slain": done.slain, "squares": squares(l, &done.burnt)})
+            (Answer::Within, _) => {
+                json!({"cells": [], "changed": false, "preview": "whole", "frame": true, "burnt": done.burnt, "slain": done.slain, "squares": squares(l, &done.burnt)})
             }
             (Answer::Blow { changed }, _) => json!({"changed": changed, "slain": done.slain, "marks": true}),
             _ => return None,

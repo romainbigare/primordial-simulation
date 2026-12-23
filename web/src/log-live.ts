@@ -19,7 +19,7 @@ interface Read { from: Logs; to: Logs; share: number; view: string }
 
 export class LogLive implements LiveLayer {
   /** (A flood's layer: its time is the flood's in the performance log.) */
-  readonly name = 'flood';
+  readonly name = 'logs';
   /** The live map, whose ground they lie on (none: nothing is drawn). */
   land: Land | null = null;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };

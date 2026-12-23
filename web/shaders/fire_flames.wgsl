@@ -30,8 +30,12 @@ fn line_light(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, e: f32, 
   // `FRONT_VARY_HZ`, with gaps where the fuel runs out; up close it is hottest on the embers' beds.
   let along = ease(-0.35, 0.65, noise_l(lat_axes(max(FRONT_VARY_LENGTHS * len, FRONT_VARY_PX * e), vec2f(0.0, FRONT_VARY_HZ * time)), EMBER_NOISE + 5).x);
   let lead = exp(-max(line.m, 0.0) / max(FRONT_COOL * w, e));
-  let bed = embers_at(at, e, time);
-  let on_bed = mix(1.0, 0.55 + 0.45 * ease(0.0, 0.3, max(bed.r, max(bed.g, bed.b))), shows_at(4.0 * EMBER_M, e));
+  var on_bed = 1.0;
+  let shows = shows_at(4.0 * EMBER_M, e) * fire.map.w;
+  if (shows > 0.0) {
+    let bed = embers_at(at, e, time);
+    on_bed = mix(1.0, 0.55 + 0.45 * ease(0.0, 0.3, max(bed.r, max(bed.g, bed.b))), shows);
+  }
   let heat = glow * mix(0.4, 1.0, lead) * mix(0.2, 1.15, along) * on_bed;
   var light = vec4f(FRONT_GLOW * FRONT_HEAT_GAIN * glowing(heat) * mix(1.0, FLAME_GLOW, shown), 0.0);
   if (shown > 0.0) {

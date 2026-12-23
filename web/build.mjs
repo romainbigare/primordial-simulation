@@ -21,7 +21,7 @@ const strips = JSON.parse(readFileSync('textures/strips.json', 'utf8'));
 const animals = JSON.parse(readFileSync('textures/animals.json', 'utf8'));
 // The giant's boot baked (textures/boot.json, written by textures/bake/boot.py: blow.ts).
 const boot = JSON.parse(readFileSync('textures/boot.json', 'utf8'));
-// The clods of torn turf and the dust baked (textures/clods.json, written by textures/bake/clods.py: brush-blow.ts).
+// The clods of torn turf and the dust baked (textures/clods.json, written by textures/bake/clods.py: air-blow.ts).
 const clods = JSON.parse(readFileSync('textures/clods.json', 'utf8'));
 // The page's version: the number of the page's build from main (`PAGE_VERSION`, the run's number, set by
 // .github/workflows/pages.yml), shown on the loading screen; `dev` for a build made anywhere else.

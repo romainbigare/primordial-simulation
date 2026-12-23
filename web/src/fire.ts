@@ -261,7 +261,7 @@ export class Fire {
 
   /** The bindings fire.wgsl read on `gpu` for a draw at moment `m`, the burns' front reading as `m.fireMs` says and the plates' as at `groundMs`; null when nothing of
    * fire is known. */
-  binds(gpu: Gpu, m: Moment, groundMs: number): Draw['binds'] | null {
+  binds(gpu: Gpu, m: Moment, groundMs: number, embers = 1): Draw['binds'] | null {
     if (!this.data) return null;
     if (this.tex && (this.tex.w !== this.w || this.tex.h !== 2 * FIRE_PLANES * this.h)) { gpu.drop(this.tex); this.tex = null; }
     this.tex ??= gpu.texture('fire', this.w, 2 * FIRE_PLANES * this.h, 'rgba16float');
@@ -272,7 +272,7 @@ export class Fire {
       gpu.write(this.tex, both);
       this.due = false;
     }
-    const u = new Uniforms(FIRE_VEC4S).vec4(this.cellM, this.w, this.h)
+    const u = new Uniforms(FIRE_VEC4S).vec4(this.cellM, this.w, this.h, embers)
       .vec4(liveS(m.ms), this.never, m.share);
     const burns = this.burns.uniforms(m.fireMs, this.last[5], groundMs);
     for (let k = 0; k < burns.length; k += 4) u.vec4(...burns.slice(k, k + 4));

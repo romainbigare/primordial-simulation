@@ -6,6 +6,7 @@ import { notMade, type Fence, type HeldGpu } from './gpu';
 import { BOOK, spend } from './cost';
 import { detailUpload } from './detail';
 import { PLATE_SIDE, type PlateAt } from './plate-grid';
+import { ROOM_LEAST } from './job-budget';
 import { inHand } from './plate-queue';
 import { PlateDrawing, decidePlate, drawPlate, plateState, startPlate } from './plate-draw';
 import { DECIDED_CELL_PX } from './deciding';
@@ -108,6 +109,8 @@ export function landBatch(st: MapState, now: number): boolean {
 /** How long the batch took, for the room and the log. */
 function timeBatch(st: MapState, batch: Batch, now: number): void {
   const ms = now - batch.at, late = st.budget.landed(batch.px, ms, batch.allowed, batch.thread);
+  // (A batch the page's thread took most of says nothing of the card.)
+  if (batch.thread <= ms / 2) st.live.budget.landed(late, batch.px > ROOM_LEAST, st.live.playing, now);
   if (batch.kinds.length) spend(BOOK.landed[Math.min(Math.max(st.frames - batch.frame, 1), BOOK.landed.length) - 1], 1);
   if (batch.px) {
     spend(BOOK.batch.landed, 1); spend(BOOK.batch.ms, ms);

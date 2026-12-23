@@ -9,7 +9,7 @@ import { ambientMix, soundShare, type AmbientMix, type AmbientPoint } from './am
 import type { PageState } from './page-state';
 import type { MapView } from './map';
 import type { Vegetation } from './vegetation';
-import type { StormSpec } from './brush-storm';
+import type { StormSpec } from './air-storm';
 
 // Fixed samples per mix, wind and stream strength at full volume, and depth of mobile sand.
 const AUDIO_COLS = 5, AUDIO_ROWS = 3, AUDIO_WIND_M_S = 12, AUDIO_FLOW_M3_S = 10, AUDIO_DUNE_M = 0.15;

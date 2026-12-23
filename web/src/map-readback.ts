@@ -1,4 +1,4 @@
-// What is read back from the card: the map composed, the map's classes, and the ground window the waves read.
+// What is read back from the card: the map composed, the map's classes, and the ground window the effects read.
 import { Gpu, Uniforms, notMade } from './gpu';
 import type { FieldWindow } from './field-window';
 import type { MapState } from './map-state';
@@ -50,12 +50,11 @@ export async function composedPicture(st: MapState): Promise<MapPicture | null> 
 }
 
 /**
- * THE GROUND LOOK'S ACCESSOR for what draws over the map on a GPU of its own (the waves, wave.wgsl; a card's textures are
- * not shared between contexts): the ground's fine height and standing liquid over `rect` (m from the map's north-west
+ * THE GROUND LOOK'S ACCESSOR for the effects over the map (the layers air-*.ts): the ground's fine height and standing liquid over `rect` (m from the map's north-west
  * corner: its west, north, width and height), as the map itself reads them (shaders/lib/land_cells.wgsl `ground_at`: the
  * tiles the page shows, at the depth drawn), `n` x `n` texels. Returns the last window read (null before the first), which
  * may be of another rect; asks for a new one, drawn with the next frame and read back, where that does not hold `rect`
- * or is much coarser. Call it every frame from the overlay.
+ * or is much coarser. Call it every frame an effect reads the ground.
  */
 export function groundWindow(st: MapState, rect: [number, number, number, number], n: number): GroundWindow | null {
   const got = st.windowGot;
@@ -95,7 +94,13 @@ export function readWindow(st: MapState, gpu: Gpu): Promise<void> | null {
   const tiles = st.land?.contents(between.ground()) ?? '', at = performance.now(), generation = st.readGeneration;
   const current = () => st.readGeneration === generation && !st.gpu?.lost();
   return gpu.read(st.windowTex).then(data => {
-    if (current()) st.windowGot = { rect: ask.rect, n: ask.n, data: smoothHeights(data, ask.n), ground: tiles, at };
+    if (!current()) return;
+    if (st.windowSeen?.w !== ask.n) {
+      if (st.windowSeen) gpu.drop(st.windowSeen);
+      st.windowSeen = gpu.texture('ground', ask.n, ask.n, 'rgba8unorm');
+    }
+    gpu.write(st.windowSeen, smoothHeights(data, ask.n));
+    st.windowGot = { rect: ask.rect, n: ask.n, texture: st.windowSeen, ground: tiles, at };
   }).finally(() => { if (current()) st.windowBusy = false; });
 }
 

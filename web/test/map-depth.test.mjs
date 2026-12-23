@@ -6,7 +6,7 @@ import { plain, UNRECORDED } from './kit.mjs';
 
 const { BIND, Flames, PlateCompose, LivePass, composeScreen } = new Function(
   'sharedSlot', 'contributingSlots', 'openSea', 'squaresOf', 'half', 'notMade', 'drawCells', 'freshSlot', 'levelAt', 'strays', 'spend', 'BOOK', 'between', 'inFrame',
-  `${['layout', 'plate-choice', 'gpu-noise', 'plate-compose', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass', 'soft-target', 'flames', 'map-compose'].map(plain).join('\n')}
+  `${['layout', 'plate-choice', 'gpu-noise', 'plate-compose', 'live-lod', 'live-time', 'live-view', 'pace', 'frame-budget', 'live-pass', 'soft-target', 'flames', 'map-compose'].map(plain).join('\n')}
    return { BIND, Flames, PlateCompose, LivePass, composeScreen };`
 )(
   P.sharedSlot, P.contributingSlots, () => [0, 0, 0], () => 1, v => v, (gpu, names) => names.filter(name => !gpu.ready(name)),
@@ -66,7 +66,7 @@ test('compose tree depth only for a prepared draw, from the version with the gre
   };
   composeScreen(st, gpu, { map: { w: 1, h: 1 } }, sc); // Make the colour pass's lookup surfaces.
   composed(0, ['plates'], []);
-  assert.deepEqual(live.waiting, ['fire_smoke', 'fire_ground', 'fire_flames'], 'an unready effect waits without asking for depth');
+  assert.deepEqual(live.waiting, ['fire_ground', 'fire_flames', 'fire_smoke'], 'an unready effect waits without asking for depth');
   fireReady = true;
   composed(0, ['fire_smoke', 'plates', 'plate_trees', 'fire_ground', 'soft', 'fire_flames'], [1]);
   composed(0.25, ['fire_smoke', 'plates', 'plates', 'plate_trees', 'fire_ground', 'soft', 'fire_flames'], [1]);

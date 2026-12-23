@@ -1,5 +1,5 @@
 // What the Meteor shower's two programs share (meteor.wgsl draws the bodies falling, the flashes and the ground's dust at the
-// canvas's pixels; cloud.wgsl the clouds the landings raise, at fewer): the uniforms of the shower, the noise they are made of
+// screen's pixels; cloud.wgsl the clouds the landings raise, in the soft picture): the uniforms of the shower, the noise they are made of
 // and a landing's own measures.
 
 struct Shower {

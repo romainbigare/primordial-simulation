@@ -5,7 +5,7 @@ import type { Camera } from './gesture';
 import { cellsInView, copiesOf, immediatePlate, type Screen } from './plate-choice';
 import { orderSources } from './plate-sources';
 import { rankOf } from './plate-rank';
-import { type Grid, type PlateAt, type Squares, PLATE_SIDE, gridOf, resizeGrid, overlaps, isBase, levelsAt, squaresOfPlate } from './plate-grid';
+import { type Grid, type PlateAt, type Squares, PLATE_SIDE, gridOf, resizeGrid, isBase, levelsAt, squaresOfPlate } from './plate-grid';
 import { mirrorOf } from './map-season';
 import { placeKey } from './plate-store';
 import type { TileMeta } from './ground-types';
@@ -126,7 +126,6 @@ export function planFor(st: MapState, g: Grid, sc: Screen): Plan {
     orderSources(g, sc, queue, st.gesture.focal, p => store.best(p) !== null, dependencies,
       st.budget.screenMs(PLATE_SIDE ** 2), t => tiles.made(t) ? 0 : tiles.tileCost(t));
   }
-  if (st.hurry) { const under = st.hurry; queue.sort((a, b) => +!(a.why === 'asset' && overlaps(squaresOfPlate(g, a.at), under)) - +!(b.why === 'asset' && overlaps(squaresOfPlate(g, b.at), under))); }
   const visibleGround = new Set<number>();
   tiles?.want(groundWanted(g, sc, queue, w => {
     const ground = dependencies.get(placeKey(w.at)) ?? [];

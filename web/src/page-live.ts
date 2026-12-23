@@ -143,7 +143,10 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
         const dx = m.w * m.cell_m / samples.across, dy = m.h * m.cell_m / samples.down;
         trailBook.clearHistory([x * dx, y * dy, (x + width) * dx, (y + height) * dy]);
       } else trailBook.clearHistory();
-      page.land.preview(p); map.stale(null, true);
+      // (The plates over what moved are drawn aside and come in together: ground-catchup.ts.)
+      page.land.preview(p);
+      const sx = m.w / samples.across, sy = m.h / samples.down;
+      map.swept(width && height ? [Math.max(Math.floor(x * sx) - 1, 0), Math.max(Math.floor(y * sy) - 1, 0), Math.min(Math.ceil((x + width) * sx) + 1, m.w), Math.min(Math.ceil((y + height) * sy) + 1, m.h)] : [0, 0, m.w, m.h]);
     } },
     relief: () => { if (page.live === l) { page.land?.tiles.forks(l.forks); page.land?.tiles.rebuild(l.takeRelief(), true); } },
     saved: (gz, year) => { if (page.live === l) (page.savesAsked.shift() ?? download)(gz, year); },

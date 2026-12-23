@@ -1,6 +1,5 @@
-// uses: draw.wgsl water.wgsl flame.wgsl
-// The fire in the Fire tool's brush (web/src/brush-fire.ts) over the map while the brush holds heat, drawn on a canvas of
-// its own over the map, only while a brush is held: a bed of burning ground that lights from the brush's middle out
+// uses: draw.wgsl water.wgsl flame.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl
+// The fire in the Fire tool's brush (web/src/air-fire.ts), a layer of the live layer while the brush holds heat: a bed of burning ground that lights from the brush's middle out
 // as the heat fills its ring (charred ground, glowing cracks, embers, a warm light that flickers with the flames), the
 // flames of lib/flame.wgsl on it (the same as the map's fire), sparks and rolling smoke over them, and, as the ground
 // lights, a fireball that rolls up into smoke. Colours are the screen's shares, 0..1, premultiplied.
@@ -8,7 +7,7 @@
 struct Brush {
   // The origin of the draw, m from the map's corner (a whole multiple of 1024), and the metres a pixel takes.
   frame: vec4f,
-  // The world's point under the first pixel, m from the origin.
+  // The world's point under the first pixel, m from the origin; the embers' share (web/src/frame-budget.ts).
   corner: vec4f,
   // The brush's middle, m from the origin, its radius, m, and how far the heat it holds has lit the ground, 0..1.
   spot: vec4f,
@@ -89,7 +88,7 @@ fn cracks(p: vec2f, radius: f32, e: f32) -> f32 {
     let crack = cracks(p, radius, e);
     bed += flame_rgb(0.22 + 0.4 * heat_here * flicker) * crack * heat_here * CRACK_GLOW * (0.5 + 0.8 * flicker);
     let speck = ease(EMBER_SPARSE, 1.0, noise_l(lat_axes(max(EMBER_M, 2.5 * e), vec2f(0.0, time * EMBER_HZ * 0.6)), GROUND_NOISE + 4).x);
-    bed += flame_rgb(0.3 + 0.35 * flicker) * speck * heat_here * (1.0 - 0.6 * crack);
+    bed += flame_rgb(0.3 + 0.35 * flicker) * speck * heat_here * (1.0 - 0.6 * crack) * brush.corner.z;
   }
   // The warm light the fire casts: soft, as far as it reaches, flickering with the flames; it adds light and hides nothing.
   let gust = noise_l(lat_axes(LIGHT_PATCH * radius, vec2f(0.0, time * LIGHT_HZ)), GROUND_NOISE + 5).x;
@@ -109,7 +108,7 @@ fn cracks(p: vec2f, radius: f32, e: f32) -> f32 {
     plume = SMOKE_SHARE * ease(SMOKE_FROM, 1.0, progress) * smoke_volume(pix_local, line, SMOKE_OF_RADIUS * radius, BED_DEPTH * radius, wind, time);
   }
   // (The bed shows through the flames the less, the thicker they are.)
-  light += bed * (1.0 - BED_HIDDEN * hidden);
+  light += bed * (1.0 - BED_HIDDEN * hidden) * (1.0 - trees_hide(trees_at(v.px), 0.0));
   // The burst: a fireball that rolls up and burns out, then smoke; a soft warm flash.
   var ball_smoke = vec4f(0.0);
   if (burst >= 0.0 && burst < BURST_MS) {
@@ -129,7 +128,8 @@ fn cracks(p: vec2f, radius: f32, e: f32) -> f32 {
     light += FLASH * LIGHT_RGB * exp(-3.0 * u) * exp(-1.2 * d * d);
   }
   let smoke = ball_smoke + (1.0 - ball_smoke.a) * plume;
-  let ground = vec4f(0.0, 0.0, 0.0, charred);
+  // (The trees stand over the charred ground; the flames over burning trees stay.)
+  let ground = vec4f(0.0, 0.0, 0.0, charred * (1.0 - trees_hide(trees_at(v.px), 0.0)));
   let under = smoke + (1.0 - smoke.a) * ground;
   let shine = min(COVER * max(light.r, max(light.g, light.b)), 1.0);
   return vec4f(glow + light + (1.0 - shine) * under.rgb, shine + (1.0 - shine) * under.a);

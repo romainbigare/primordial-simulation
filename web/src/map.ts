@@ -254,13 +254,12 @@ export class MapView {
   }
 
   /** The plates under `under` (squares; null: all of the map) are drawn anew, as their picture is not what the world is now (fire's
-   * marks, a trail, a tool's edit): they show till the new are whole, and then at once, with no fade. `now` draws those first:
-   * the player's own change, which he sees at once. */
-  stale(under: Squares | null, now: boolean): void {
+   * marks, a trail): each shows till its new one is whole, and then at once, with no fade. A change that must come in all
+   * together is told to `swept`. */
+  stale(under: Squares | null): void {
     const st = this.st;
     if (!st.grid) return;
     st.store.stale(st.grid, under);
-    st.hurry = now ? under ?? [0, 0, st.w, st.h] : null;
     st.planDue = true;
     st.invalidate();
   }
@@ -278,7 +277,7 @@ export class MapView {
     st.planDue = true;
   }
 
-  /** An event changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */
+  /** An event or an edit changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */
   swept(under: Squares): void {
     this.st.catchup.swept(under);
     this.st.invalidate();
@@ -341,11 +340,8 @@ export class MapView {
   /** Whether the programs of the live map are made and a version is shown. */
   programsMade(): boolean { return this.st.versions.shown !== null && LIVE_PROGRAMS.every(name => this.st.gpu?.ready(name)); }
 
-  /** The ground look's accessor for what draws over the map on a GPU of its own (the waves): see `groundWindow`. */
+  /** The ground look's accessor for the effects over the map (air-frame.ts): see `groundWindow`. */
   groundWindow(rect: [number, number, number, number], n: number): GroundWindow | null { return groundWindow(this.st, rect, n); }
-
-  /** Have the ground window's program made, as soon as a tool that draws waves is on. */
-  warmGroundWindow(): void { this.st.gpu?.warm('shore'); }
 
   /** The plants of the trees' lattice whose foot lies in `shape` (m), as the map draws them (trees-query.ts); none where the map is not ready. */
   treesIn(shape: Shape): TreeStand[] { return treesIn(this.st, shape); }

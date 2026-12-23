@@ -7,7 +7,7 @@ import { plain, UNRECORDED } from './kit.mjs';
 
 const U = new Function(`${plain('gpu-uses')}\nreturn { USES, checkDraw, usesOf };`)();
 const { BIND, PlateCompose } = new Function('openSea', 'squaresOf', 'half', 'notMade', `${['layout', 'gpu-noise', 'plate-compose'].map(plain).join('\n')}\nreturn { BIND, PlateCompose };`)(() => [0, 0, 0], () => 1, v => v, () => []);
-const { LivePass } = new Function('inFrame', `${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'live-pass'].map(plain).join('\n')}\nreturn { LivePass };`)(UNRECORDED.inFrame);
+const { LivePass } = new Function('inFrame', `${['layout', 'live-lod', 'live-time', 'live-view', 'pace', 'soft-target', 'frame-budget', 'live-pass'].map(plain).join('\n')}\nreturn { LivePass };`)(UNRECORDED.inFrame);
 
 /** A card that draws nothing and checks each draw as the renderer does. */
 const card = () => ({

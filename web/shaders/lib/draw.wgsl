@@ -36,7 +36,7 @@ const PI = 3.14159265;
 // The light from the north-west, 15 degrees over the horizon (a unit vector to the sun: east, south, up): a low sun,
 // under which the heights cast long shades (style.wgsl `relief_shade`). The ground's rock holds each sample's horizon
 // toward the north-west (view/src/ground/horizon.rs).
-const LIGHT = vec3f(-0.683, -0.683, 0.259);
+const LIGHT = vec3f(-LIGHT_SIDE, -LIGHT_SIDE, LIGHT_UP);
 // How a round dome seen from above is lit at its point `d` (from its middle, in its radius, east and south): the sun's
 // light on its face (Lambert), whose normal is (d, the rest of a unit up), 1 at the flat ground's `LIGHT.z`. A crown
 // (crowns.wgsl `dome_lit`) and a small stone (stone.wgsl `stone_speck`) are lit by it alike.

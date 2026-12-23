@@ -1,7 +1,7 @@
 // What god mode draws over the map with the 2D canvas (god.ts `draw`): the brush at its true size with the reason over it
-// where its tool cannot act, and the fire of the heat the brush holds (which the GPU draws, brush-fire.ts: here its place
-// and progress are found).
-import type { BrushFireSpec } from './brush-fire';
+// where its tool cannot act. And the place and progress of the fire of the heat the brush holds, which the map's layer
+// draws (air-fire.ts).
+import type { BrushFireSpec } from './air-fire';
 import { drawBrush, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
 import { radiusText } from './god-controls';
 import { blowOf, rimOnly, type GodPage, type GodTool } from './god-types';
@@ -43,32 +43,32 @@ export class GodView {
   /** A burn that settled: its fire stays in the brush till the map's own has begun. */
   lingered(st: Stroke): void { this.lingers = { at: st.now, progress: st.progress, till: performance.now() + FIRE_LINGERS_MS, lit: st.lit }; }
 
+  /** The fire of the heat the stroke `burnt` holds, where the tool can act (`why` ''), else of a burn that ended, till the
+   * map's own fire has begun to spread from it (null: none), in the brush of radius `radius` m at `now` (ms). */
+  fire(burnt: Stroke | null, why: string, radius: number, now: number, page: GodPage): BrushFireSpec | null {
+    if (this.lingers.till > 0 && now >= this.lingers.till && !page.burning()) this.lingers.till = 0;
+    const linger = this.lingers.till > 0 ? this.lingers : null;
+    const fire = burnt && !why ? { at: burnt.now, progress: burnt.progress, lit: burnt.lit } : linger;
+    if (!fire || !(fire.progress > 0)) return null;
+    const m = page.squareM();
+    return { at: [fire.at[0] * m, fire.at[1] * m], radiusM: radius, progress: fire.progress, burstMs: fire.lit > 0 ? now - fire.lit : -1 };
+  }
+
   /** The brush at its true size at the sight or under the cursor, with its size just after one was picked (and always
    * while it is wider than the view, with a frame at the view's edge) and the reason over it where the tool cannot act
-   * there. Returns the fire of the heat it holds (and of a burn that ended till the map's own fire has begun to spread
-   * from it), for the GPU: it flickers, so the map's overlay is drawn again at the next frame while it burns. */
-  brush(ctx: CanvasRenderingContext2D, b: BrushLook, page: GodPage): BrushFireSpec | null {
+   * there. */
+  brush(ctx: CanvasRenderingContext2D, b: BrushLook, page: GodPage): void {
     const { tool, now, why } = b, ink = why ? NO_INK : tool.ink;
     // (A blow has no brush: only the shadow of what will strike lies on the map, which the effects draw; a phone's sight stays.)
-    if (blowOf(tool)) { if (b.aim) drawSight(ctx, b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s); return null; }
+    if (blowOf(tool)) { if (b.aim) drawSight(ctx, b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s); return; }
     const [cx, cy] = [b.ox + b.at[0] * b.s, b.oy + b.at[1] * b.s];
     const r = (b.radius / page.squareM()) * b.s;
     drawBrush(ctx, cx, cy, r, ink, b.stroke !== null, rimOnly(tool), b.stroke?.progress ?? -1);
-    if (this.lingers.till > 0 && now >= this.lingers.till && !page.burning()) this.lingers.till = 0;
-    const burnt = b.burning, linger = this.lingers.till > 0 ? this.lingers : null;
-    const fire = burnt && !why ? { at: burnt.now, progress: burnt.progress, lit: burnt.lit } : linger;
-    let spec: BrushFireSpec | null = null;
-    if (fire && fire.progress > 0) {
-      const m = page.squareM();
-      spec = { at: [fire.at[0] * m, fire.at[1] * m], radiusM: b.radius, progress: fire.progress, burstMs: fire.lit > 0 ? now - fire.lit : -1 };
-      page.redraw();
-    }
     if (b.aim) drawSight(ctx, cx, cy);
     // (A brush whose rim lies wholly out of the view says so, and its size, in place of the size picked.)
     const W = ctx.canvas.clientWidth, H = ctx.canvas.clientHeight;
     if (r > Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy))) drawWide(ctx, cx, cy, ink, radiusText(b.radius));
     else if (now < this.sizeShownTill) drawSizeTag(ctx, cx, cy, r, radiusText(b.radius));
     if (why) drawReason(ctx, cx, cy, r, why);
-    return spec;
   }
 }

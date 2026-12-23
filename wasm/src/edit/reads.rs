@@ -70,7 +70,7 @@ pub extern "C" fn kinds() -> *const u8 {
 
 /// The brush of radius `radius` m with the tool of code `tool` (`Tool`: one that paints, `Tool::paints`) at the places the page handed in (`input`: of each its x and y in
 /// squares and its amount, three f64 little-endian), between two months: by its amount (`shape`, `lake`, `burn`, `rain`: m of liquid at its centre), or
-/// of the starting kind of row `row` (`keep_planting`; of `impact`, 1 to settle at once). A paint of the ground makes all its places in one call
+/// of the starting kind of row `row` (`keep_planting`). A paint of the ground makes all its places in one call
 /// (`shape`); another tool makes them in turn and answers for the last. The first call of a stroke begins it
 /// (`Stroke`), with the world as it was (`ready`, else a copy) for its undo. Returns, as JSON, what the tool says
 /// (`cells`, whether it changed the world), and what the page is to be sent: the preview of the ground moved
@@ -91,7 +91,7 @@ pub extern "C" fn brush(tool: u32, radius: f64, row: u32) -> *const u8 {
         l.painted = Area::NONE;
         match tool {
             Tool::Shape => return shape(l, &stamps, radius),
-            Tool::Impact => return impact(l, &stamps, radius, row == 1),
+            Tool::Impact => return impact(l, &stamps, radius),
             Tool::Lake => return lake(l, &stamps, radius),
             _ => {}
         }

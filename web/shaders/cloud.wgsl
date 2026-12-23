@@ -1,8 +1,8 @@
 // uses: draw.wgsl water.wgsl flame.wgsl noise3.wgsl shower.wgsl blast.wgsl
-// The cloud of one landing of the Meteor shower and its shadow on the ground (web/src/brush-meteor.ts, lib/blast.wgsl), drawn
-// at a share of the canvas's pixels into a texture of their own that meteor.wgsl reads between its texels: a cloud is soft,
-// so it needs no more, and its march is the dearest work of the shower. One draw for each landing, over the landings drawn
-// before it, premultiplied and in linear light; a landing in liquid, and one whose cloud has faded, draw nothing.
+// The cloud of one landing of the Meteor shower and its shadow on the ground (web/src/air-meteor.ts, lib/blast.wgsl), drawn
+// into the soft picture (soft-target.ts) with the other clouds and the smoke: a cloud is soft, so it needs no finer pixel,
+// and its march is the dearest work of the shower. One draw for each landing, over the landings drawn before it,
+// premultiplied, in the screen's shares (how much the clouds together may cover is the soft picture's: air-meteor.ts); a landing in liquid, and one whose cloud has faded, draw nothing.
 
 // Which landing this draw is of (its first member).
 struct Pick { k: vec4f }
@@ -28,8 +28,8 @@ struct CloudVertex {
   let k = i32(pick.k.x);
   let l = landing_of(k);
   let b = blast_for(l.rc, l.clock, shower.frame.z, l.seed);
-  let wind = length(shower.wind.xy) * b.clock * HIGH_WIND;
-  let reach = 2.2 * b.rb + b.flare + wind;
+  let wind = length(shower.wind.xy) * b.clock * CLOUD_HIGH_WIND;
+  let reach = CLOUD_REACH_CAPS * b.rb + b.flare + wind;
   let slant = LIGHT.xy / LIGHT.z * b.zt;
   let lo = min(vec2f(-reach, -reach - MAP_VIEW.y * b.zt), vec2f(-reach) - max(slant, vec2f(0.0)));
   let hi = max(vec2f(reach), vec2f(reach) - min(slant, vec2f(0.0)));
@@ -62,5 +62,6 @@ struct CloudVertex {
   let soot = v.light.w;
   let under = exp(-b.clock / UNDER_LIT_S) * ease(0.5, 1.5, b.clock);
   let cloud = blast_march(rel, b, hot, soot, under, v.light.y, jitter) * share;
-  return over(cloud, vec4f(0.0, 0.0, 0.0, shade));
+  let cover = over(cloud, vec4f(0.0, 0.0, 0.0, shade));
+  return vec4f(srgb(cover.rgb / max(cover.a, 1e-4)) * cover.a, cover.a);
 }

@@ -15,8 +15,7 @@ import { DRIVERS, type Driver, type RunHost } from './god-run';
 import type { Blow } from './blow';
 import type { Shower } from './meteor';
 import type { Storm } from './storm';
-import type { BrushSpecs } from './brush-overlay';
-import type { BlowAim } from './tool-specs';
+import type { ToolEvents } from './tool-events';
 import type { Beat } from './swipe';
 import { follow, handBeat, type Stroke } from './god-paint';
 import { phaseOf, strokeBusy, strokeForget, strokeStart, strokeStep, type Point, type StrokeEvent, type StrokePhase, type StrokeState, type StrokeTodo } from './stroke';
@@ -108,11 +107,8 @@ export class WorldEvents implements RunHost {
   flash(): number { return this.fx.jolted.flash; }
   shake(): [number, number] { return this.fx.jolted.shakePx; }
 
-  /** What the effects over the map showed as `specs` last found it (tool-specs.ts). */
-  get effects(): BrushSpecs { return this.fx.shown; }
-
-  /** What the effects show at `now` (ms), for a view `viewM` m tall, with where a blow would strike (`aim`: null for none). */
-  specs(now: number, viewM: number, aim: BlowAim | null): BrushSpecs { return this.fx.specs(now / 1000, viewM, this.page.squareM(), aim); }
+  /** The events the eye sees: what the map's layers show (tool-specs.ts). */
+  get seen(): ToolEvents { return this.fx.events; }
 
   /** Whether any effect still shows or moves. */
   alive(now: number): boolean { return this.busy() || this.fx.alive(now / 1000); }

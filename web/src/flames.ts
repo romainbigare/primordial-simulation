@@ -2,15 +2,14 @@
 // (live-pass.ts): drawn over the slow picture at every frame from the page's own clock, so the flames flicker in real time
 // and the front that burns between two frames of the world creeps with the clock's share (`between.now`), never faded
 // between pictures. Three programs, each drawn only where its thing is: the burning and hot ground (fire_ground.wgsl),
-// the smoke, drawn soft (fire_smoke.wgsl, soft-target.ts) and laid over it, and the flames over the smoke
-// (fire_flames.wgsl). The trees of the picture hide the ground's fire and the flames that stand behind them
+// the flames (fire_flames.wgsl), drawn over all that is soft, and the smoke, drawn into the soft picture that lies over
+// the ground and the animals (fire_smoke.wgsl, soft-target.ts). The trees of the picture hide the ground's fire and the flames that stand behind them
 // (lib/trees_read.wgsl). The layer keeps no timer: it moves while a fire burns in view, and the live pass composes the
 // map at its pace.
 import { between } from './between';
 import { Draw, Pass, Texture, notMade } from './gpu';
 import { BIND, SMOKE_NEAR_M } from './layout';
 import { spend } from './cost';
-import { SoftTarget } from './soft-target';
 import type { Box, Fire, FireBoxes } from './fire';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
@@ -35,12 +34,12 @@ function partOf(b: Box | null, f: LiveFrame): number[] | null {
 
 export class Flames implements LiveLayer {
   readonly name = 'fire';
+  readonly effect = true;
   /** The live map, whose ground the flames stand on (none: no flames drawn). */
   land: Land | null = null;
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   /** The draws `frame` decided over the screen: their rectangles of the target, and the bindings (null: nothing). */
   private drawn: { ground: number[] | null; flames: number[] | null; binds: Draw['binds'] } | null = null;
-  private readonly smoke = new SoftTarget();
   /** Whether a fire burns in the view (also while its program is not made yet). */
   private burning = false;
 
@@ -48,14 +47,13 @@ export class Flames implements LiveLayer {
 
   frame(f: LiveFrame): LiveNeed {
     this.drawn = null;
-    this.smoke.clear();
     this.prepare(f);
     this.need.moves = this.burning;
     this.need.trees = this.drawn !== null;
     return this.need;
   }
 
-  /** Decide the draws of the frame and draw its smoke: the parts of the target the fires reach, with the ground's, the
+  /** Decide the draws of the frame and ask the soft picture for its smoke: the parts of the target the fires reach, with the ground's, the
    * fire's and the shared bindings. */
   private prepare(f: LiveFrame): void {
     const { gpu, s, d, map } = f;
@@ -67,11 +65,13 @@ export class Flames implements LiveLayer {
     if (!parts) { spend('fire culled', 1); return; }
     this.burning = true;
     const ground = this.land.lawBinds(gpu, this.land.screen, between.ground());
-    const binds = ground && this.fire.binds(gpu, f.moment, this.fire.grounded ?? f.moment.fireMs);
+    const binds = ground && this.fire.binds(gpu, f.moment, this.fire.grounded ?? f.moment.fireMs, f.budget.embers);
     if (!binds) return;
     const all = { ...ground, ...binds, ...f.binds };
-    // (The target is the screen: a pixel of it is the screen's.)
-    if (parts.smoke && this.smoke.draw(gpu, 'fire_smoke', f.w * d, f.h * d, parts.smoke, all, f.waiting)) spend('fire pixels', parts.smoke[2] * parts.smoke[3] / 16);
+    if (parts.smoke) {
+      f.soft.add('fire_smoke', parts.smoke, all);
+      spend('fire pixels', parts.smoke[2] * parts.smoke[3] / (f.soft.px * f.soft.px));
+    }
     const missing = notMade(gpu, [...(parts.ground ? ['fire_ground'] : []), ...(parts.flames ? ['fire_flames'] : [])]);
     f.waiting.push(...missing);
     if (!missing.length) this.drawn = { ground: parts.ground, flames: parts.flames, binds: all };
@@ -86,22 +86,21 @@ export class Flames implements LiveLayer {
     return parts.ground || parts.flames || parts.smoke ? parts : null;
   }
 
-  /** Draw the fire in `p`, as `frame` decided: the ground, the smoke over it, the flames over the smoke. */
-  draw(p: Pass, _f: LiveFrame, trees: Texture): void {
-    const drawn = this.drawn;
-    if (!drawn) return;
-    drawn.binds[BIND.treesTex] = trees;
-    this.part(p, 'fire_ground', drawn.ground, drawn.binds);
-    this.smoke.over(p);
-    this.part(p, 'fire_flames', drawn.flames, drawn.binds);
+  /** Draw the burning ground in `p`, as `frame` decided: the smoke lies over it, soft. */
+  draw(p: Pass, _f: LiveFrame, trees: Texture): void { this.lay(p, 'fire_ground', this.drawn?.ground, trees); }
+
+  /** Draw the flames over the smoke: they give light, and smoke over them would grey them. */
+  above(p: Pass, _f: LiveFrame, trees: Texture): void { this.lay(p, 'fire_flames', this.drawn?.flames, trees); }
+
+  private lay(p: Pass, name: string, rect: number[] | null | undefined, trees: Texture): void {
+    if (!this.drawn || !rect) return;
+    this.drawn.binds[BIND.treesTex] = trees;
+    this.part(p, name, rect, this.drawn.binds);
   }
 
-  private part(p: Pass, name: string, rect: number[] | null, binds: Draw['binds']): void {
-    if (!rect) return;
+  private part(p: Pass, name: string, rect: number[], binds: Draw['binds']): void {
     spend('fire draws', 1);
     spend('fire pixels', rect[2] * rect[3]);
     p.draw(name, { rect, binds }, true);
   }
-
-  lost(): void { this.smoke.lost(); }
 }

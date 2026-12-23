@@ -238,7 +238,7 @@ export class Signs implements LiveLayer {
     d.binds[BIND.signGlyphs] = this.art.glyphs!; d.binds[BIND.signGlyphsSampler] = 'smooth';
   }
 
-  draw(p: Pass): void { if (this.shows) p.draw('signs', this.drawn, true); }
+  above(p: Pass): void { if (this.shows) p.draw('signs', this.drawn, true); }
 
   /** The riders' legs are now `legs` (treks.ts): the layer moves while a rider walks or fades. */
   ride(legs: Rider[]): void {

@@ -7,10 +7,10 @@
 // The front runs out to this many crater radii by e^-(t / `SHOCK_SLOW_S`) (its speed dying away); its edge wanders by this
 // share of its radius over about `LOBES` bumps round it; the band behind it is this many radii thick at first, and widens
 // as it ages by this share of its radius.
-const SHOCK_REACH = 10.0; const SHOCK_SLOW_S = 1.8; const LOBE_SHARE = 0.16; const LOBES = 2.6;
+const SHOCK_SLOW_S = 1.8; const LOBE_SHARE = 0.16; const LOBES = 2.6;
 const BAND_THICK = 0.4; const BAND_WIDEN = 0.12;
 // The band is seen for this long, s, easing out; its dust settles over `SETTLE_S`; it is this opaque at most.
-const SHOCK_SEEN_S = 3.8; const SETTLE_S = 3.4; const BAND_OPAQUE = 0.5;
+const SETTLE_S = 3.4; const BAND_OPAQUE = 0.5;
 // The mist at the front: this thin, this faint, gone in `MIST_S` s.
 const MIST_THIN = 0.03; const MIST_FAINT = 0.1; const MIST_S = 0.45;
 // The dust's reflectance, linear: pale, loose ground.

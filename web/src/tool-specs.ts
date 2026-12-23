@@ -1,17 +1,16 @@
-// What the effects over the map draw (brush-overlay.ts, drawn in its own GPU context for now), read from the events of the
-// strokes (tool-events.ts) at a moment: the meteors' fall and blasts, the storm, the waves. Places are m from the map's
-// corner. The effects keep no state of their own: every spec is a function of the list and the time (and, for the shadow of a
-// blow before it strikes, of where the player aims).
-import type { BlowSpec } from './brush-blow';
-import type { BrushSpecs } from './brush-overlay';
-import type { MeteorSpec } from './brush-meteor';
-import type { StormSpec } from './brush-storm';
+// What the effects over the map show (the layers air-*.ts), read from the events of the strokes (tool-events.ts) at a
+// moment: the meteors' fall and blasts, the storm, the waves, the blows. Places are m from the map's corner. The effects
+// keep no state of their own: every spec is a function of the list and the time (and, for the shadow of a blow before it
+// strikes, of where the player aims).
+import type { BlowSpec } from './air-blow';
+import type { MeteorSpec } from './air-meteor';
+import type { StormSpec } from './air-storm';
 import { FRONT_AFTER_S, FRONT_START_RADII, RING_SHARE, type WaveSpec } from './god-wave';
 import { BOLT_STROKES } from './jolt';
 import { SHOWER_FADE_S } from './meteor';
 import { BOLT_ANGLE_STREAM, BOLT_S, LEAVES_RADII, LEAVES_Z, cellOf, stormEase } from './storm';
 import { unit } from './seed';
-import { GUST_LEAD_S, type ToolEvent, type ToolEvents } from './tool-events';
+import { GUST_LEAD_S, type ToolEvent, type ToolEventKind, type ToolEvents } from './tool-events';
 
 /** A falling body is drawn this many heights of the view up the screen over where it lands when it comes into the
  * view's sky, and this many off to the side it comes from (the map's angled view stands height up the screen). */
@@ -25,9 +24,17 @@ const WIND_M_S: [number, number] = [4, 1];
 /** A bolt's light while its current flows, until `BOLT_S`; each stroke dies away by e^-(t / `STROKE_S`); at most this many show. */
 const KEEP = 0.16, STROKE_S = 0.045, BOLTS_SHOWN = 4;
 
+/** The events of each of `kinds` that show at `nowS`, a list for each. */
+function ofKinds(events: ToolEvents, nowS: number, kinds: ToolEventKind[]): ToolEvent[][] {
+  const lists = kinds.map((): ToolEvent[] => []);
+  events.each(nowS, e => { lists[kinds.indexOf(e.kind)]?.push(e); });
+  return lists;
+}
+
 /** The meteors at `nowS` for a view `viewM` m tall: each body falling, its head drawn up the screen by its height and off to
  * the side it comes from, its trail back to where it came into the view's sky; each landing, as strong as it has not faded. */
-function meteorsOf(rocks: ToolEvent[], hits: ToolEvent[], nowS: number, viewM: number, sq: number): MeteorSpec | null {
+export function meteorSpec(events: ToolEvents, nowS: number, viewM: number, sq: number): MeteorSpec | null {
+  const [rocks, hits] = ofKinds(events, nowS, ['rock', 'impact']);
   if (!rocks.length && !hits.length) return null;
   const m = (p: [number, number]): [number, number] => [p[0] * sq, p[1] * sq];
   const under = (b: ToolEvent, u: number): [number, number] => {
@@ -50,7 +57,8 @@ function meteorsOf(rocks: ToolEvent[], hits: ToolEvent[], nowS: number, viewM: n
 }
 
 /** The storm at `nowS`: its cell and the bolts that still show (null: none). */
-function stormOf(cell: ToolEvent | null, bolts: ToolEvent[], nowS: number, sq: number): StormSpec | null {
+export function stormSpec(events: ToolEvents, nowS: number, sq: number): StormSpec | null {
+  const [cells, bolts] = ofKinds(events, nowS, ['cell', 'bolt']), cell = cells.at(-1);
   if (!cell) return null;
   const s = cellOf(cell, nowS), [cx, cy] = [cell.at[0] * sq + s.drift[0], cell.at[1] * sq + s.drift[1]];
   return {
@@ -63,14 +71,15 @@ function stormOf(cell: ToolEvent | null, bolts: ToolEvent[], nowS: number, sq: n
   };
 }
 
-/** The waves under way at `nowS` (scene s; null: none). A front comes from the way `a, b` points; a ring (no way) runs
- * out from its place. */
-function wavesOf(fronts: ToolEvent[], sceneS: number, sq: number): WaveSpec | null {
+/** The waves under way at `nowS` (null: none). A front comes from the way `a, b` points; a ring (no way) runs out from
+ * its place. */
+export function waveSpec(events: ToolEvents, nowS: number, sq: number): WaveSpec | null {
+  const [fronts] = ofKinds(events, nowS, ['front']);
   if (!fronts.length) return null;
   return {
     waves: fronts.map(f => {
       const ring = f.a === 0 && f.b === 0;
-      return { at: [f.at[0] * sq, f.at[1] * sq], from: [f.a, f.b], radiusM: f.size, startM: ring ? f.size / RING_SHARE : FRONT_START_RADII * f.size, age: sceneS - f.t0S, travel: f.lifeS - FRONT_AFTER_S };
+      return { at: [f.at[0] * sq, f.at[1] * sq], from: [f.a, f.b], radiusM: f.size, startM: ring ? f.size / RING_SHARE : FRONT_START_RADII * f.size, age: events.ageS(f, nowS), travel: f.lifeS - FRONT_AFTER_S };
     }),
   };
 }
@@ -82,7 +91,8 @@ export interface BlowAim { finger: boolean; at: [number, number]; sizeM: number;
 
 /** The blows at `nowS`: each boot coming down, pressing and lifting; each gust along a strip; each rain of soil; and where a blow would
  * strike (`aim`). */
-function blowsOf(boots: ToolEvent[], gusts: ToolEvent[], soil: ToolEvent[], aim: BlowAim | null, events: ToolEvents, nowS: number, sq: number): BlowSpec | null {
+export function blowSpec(events: ToolEvents, nowS: number, sq: number, aim: BlowAim | null): BlowSpec | null {
+  const [boots, gusts, soil] = ofKinds(events, nowS, ['boot', 'gust', 'clods']);
   if (!boots.length && !gusts.length && !soil.length && !aim) return null;
   const m = (p: [number, number]): [number, number] => [p[0] * sq, p[1] * sq];
   return {
@@ -91,22 +101,4 @@ function blowsOf(boots: ToolEvent[], gusts: ToolEvent[], soil: ToolEvent[], aim:
     clods: soil.map(e => ({ at: m(e.at), halfWidthM: e.size, halfM: e.b, angle: e.a, throwM: e.c ?? 0, age: events.ageS(e, nowS), lifeS: e.lifeS, seed: e.seed & 1023 })),
     aim: aim && { finger: aim.finger, at: m(aim.at), sizeM: aim.sizeM, turn: aim.turn, angle: aim.way && Math.atan2(aim.way[1], aim.way[0]), trackM: aim.trackM },
   };
-}
-
-/** What the effects show at `nowS` (s) for a view `viewM` m tall on a map of squares `squareM` m (the brush's fire is
- * added by the caller). */
-export function specsOf(events: ToolEvents, nowS: number, viewM: number, squareM: number, aim: BlowAim | null): BrushSpecs {
-  const rocks: ToolEvent[] = [], hits: ToolEvent[] = [], bolts: ToolEvent[] = [], fronts: ToolEvent[] = [], boots: ToolEvent[] = [], gusts: ToolEvent[] = [], soil: ToolEvent[] = [];
-  let cell: ToolEvent | null = null, sceneS = 0;
-  events.each(nowS, e => {
-    if (e.kind === 'rock') rocks.push(e);
-    else if (e.kind === 'impact') hits.push(e);
-    else if (e.kind === 'bolt') bolts.push(e);
-    else if (e.kind === 'front') { fronts.push(e); sceneS = e.t0S + events.ageS(e, nowS); }
-    else if (e.kind === 'cell') cell = e;
-    else if (e.kind === 'boot') boots.push(e);
-    else if (e.kind === 'gust') gusts.push(e);
-    else if (e.kind === 'clods') soil.push(e);
-  });
-  return { fire: null, storm: stormOf(cell, bolts, nowS, squareM), meteor: meteorsOf(rocks, hits, nowS, viewM, squareM), wave: wavesOf(fronts, sceneS, squareM), blow: blowsOf(boots, gusts, soil, aim, events, nowS, squareM) };
 }

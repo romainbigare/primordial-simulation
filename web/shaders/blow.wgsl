@@ -1,5 +1,5 @@
-// uses: draw.wgsl leaves.wgsl
-// The two small tools of god mode, Stomp and Flick (web/src/brush-blow.ts, blow.ts), over the map as a camera in the air sees it,
+// uses: draw.wgsl leaves.wgsl live_depth.wgsl live_view.wgsl trees_read.wgsl
+// The two small tools of god mode, Stomp and Flick (web/src/air-blow.ts, blow.ts), over the map as a camera in the air sees it,
 // drawn on the effects' canvas while a blow is aimed, falls or shows what it threw. All of it is made here from noise and the boot's
 // atlas, fixed to the world (its places in m), so nothing slides as the view moves. Light is the map's own (`LIGHT`, the sun in the
 // north-west): a lump of earth is lit on its north-west side, a shadow falls to the south-east. The map's angled view draws a point
@@ -225,6 +225,12 @@ fn clod_look(rel: vec2f, rc: f32, v: i32, k: i32, soft: f32) -> vec4f {
   return vec4f(c.rgb * c.a, c.a);
 }
 
+// The trees at the pixel drawn (lib/trees_read.wgsl). A thing is hidden by the trees that stand in front of it, the less
+// the higher it is over `OVER_CROWNS_M.x` m and not from `.y` m: it is over their crowns.
+var<private> trees_here: Trees;
+const OVER_CROWNS_M = vec2f(2.0, 12.0);
+fn behind_trees(foot_m: f32, z: f32) -> f32 { return 1.0 - trees_hide(trees_here, foot_m) * (1.0 - ease(OVER_CROWNS_M.x, OVER_CROWNS_M.y, z)); }
+
 // What one clod gives a pixel: the shadow it casts on the ground and its picture (premultiplied, the screen's shares).
 struct Lump { shadow: f32, look: vec4f }
 
@@ -235,7 +241,7 @@ fn clod_at(p: vec2f, g: vec2f, z: f32, rc: f32, v: i32, k: i32, gone: f32, e: f3
   let mid = z + foot * rc;
   let rel = p - (g - vec2f(0.0, MAP_VIEW_K * mid));
   let soft = max(e, 0.04 * rc);
-  var out = Lump(0.0, clod_look(rel, rc, v, k, e) * gone);
+  var out = Lump(0.0, clod_look(rel, rc, v, k, e) * gone * behind_trees(g.y - p.y, z));
   let lay = p - g - vec2f(SHADOW_RUN * mid);
   let blur = soft + 0.05 * rc + 0.04 * z;
   let smear = SHADOW_RUN * 0.6 * foot * rc;
@@ -280,7 +286,7 @@ fn lump_at(p: vec2f, k: i32, i: i32, e: f32) -> Lump {
   let age = b.z;
   let life = b.w;
   let size = max(hl, hw) * 2.0;
-  let scale = clamp(sqrt(size / 30.0), 0.3, 1.8);
+  let scale = clamp(sqrt(size / BLOW_M), BLOW_SCALE_LEAST, BLOW_SCALE_MOST);
   let r1 = pick(seed, i, 21);
   let r2 = pick(seed, i, 22);
   let r3 = pick(seed, i, 23);
@@ -357,7 +363,7 @@ fn spray_at(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f32,
   let s = wide / 7.0;
   let f = frame_of(p - a0, angle);
   // (Nothing is farther than the strip's ends plus what a piece can fly.)
-  if (f.x < -12.0 * s || f.x > sweep + 30.0 * s + 0.1 * throwm || abs(f.y) > 26.0 * s) { return out; }
+  if (f.x < -GUST_BEHIND * s || f.x > sweep + GUST_AHEAD * s + GUST_THROW * throwm || abs(f.y) > GUST_SIDE * s) { return out; }
   for (var i = 0; i < rolled(SPRAY); i++) {
     let r1 = pick(seed, i, 31);
     let r2 = pick(seed, i, 32);
@@ -424,7 +430,6 @@ fn gust_leaves(p: vec2f, a0: vec2f, angle: f32, sweep: f32, wide: f32, throwm: f
 const LANDING_PUFFS = 5;
 const LANDING_PUFF = 0.3;
 const LANDING_DUST = 0.5;
-const LANDING_REACH = 3.0;
 fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -> vec4f {
   var out = vec4f(0.0);
   if (age < 0.0 || length(rel) > LANDING_REACH * half) { return out; }
@@ -444,6 +449,7 @@ fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -
   pix_local = blow.corner.xy + v.px * blow.frame.z;
   let p = pix_local;
   let e = blow.frame.z;
+  trees_here = trees_at(v.px);
   var shadow = 0.0;
   var cover = vec4f(0.0);
   var sprite = vec4f(0.0);
@@ -478,7 +484,7 @@ fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -
     let near = 1.0 - ease(0.0, 0.15 * b.z, z);
     shadow = max(shadow, 0.55 * near * shade_of(sole_sd(frame_of(rel, b.w), b.z) - 0.04 * b.z, 0.05 * b.z));
     cover = over(boot_air(rel, b.z, b.w, t.x, t.y, i32(t.w), e), cover);
-    let s = boot_sprite(rel, b.z, b.w, z);
+    let s = boot_sprite(rel, b.z, b.w, z) * behind_trees(max(0.5 * b.z - rel.y, 0.0), z);
     sprite = over(s, sprite);
   }
   for (var k = 0; k < rolled(i32(blow.corner.w)); k++) {
@@ -492,8 +498,8 @@ fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -
     let c = blow.clod[k];
     let b = blow.clod_b[k];
     let size = max(c.z, c.w) * 2.0;
-    let scale = clamp(sqrt(size / 30.0), 0.3, 1.8);
-    let reach = max(c.w + c.z + select(34.0 * scale, 90.0 * scale + 0.3 * b.y, b.y > 0.0), LANDING_REACH * c.z);
+    let scale = clamp(sqrt(size / BLOW_M), BLOW_SCALE_LEAST, BLOW_SCALE_MOST);
+    let reach = max(c.w + c.z + select(SOIL_REACH_M * scale, SOIL_THROWN_M * scale + SOIL_THROWN_SHARE * b.y, b.y > 0.0), LANDING_REACH * c.z);
     if (length(p - c.xy) > reach) { continue; }
     if (b.y < 0.0) { cover = over(splash_ring(p - c.xy, SPLASH_RING * size, b.z, e), cover); }
     let n = select(10, 64, c.w > 0.0);
@@ -507,7 +513,8 @@ fn landing_dust(rel: vec2f, half: f32, age: f32, life: f32, seed: i32, e: f32) -
   }
   // What lies on the ground (the shadows) under what covers it, then the boot's own picture over all.
   let dark = vec4f(0.0, 0.0, 0.0, 0.58 * shadow);
-  cover = over(cover, dark);
+  // (The dust and the leaves lie on the ground, under the trees; the shadows fall on the trees too.)
+  cover = over(cover * behind_trees(0.0, 0.0), dark);
   let a = min(cover.a, 0.95);
   let base = srgb(cover.rgb / max(cover.a, 1e-4)) * a;
   // The clods in flight over it (their pictures are in the screen's shares), and the boot's over all.

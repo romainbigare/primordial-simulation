@@ -1,4 +1,4 @@
-// Tsunami's waves over the map (god-tools.ts, drawn by brush-wave.ts and shaders/wave.wgsl).
+// Tsunami's waves over the map (god-tools.ts, drawn by air-wave.ts and shaders/wave.wgsl).
 // Each wave rolls in from the sea for the interval between requests (`WavesRun.every`), then breaks on the coast
 // the core found and subsides into the sea. The water that
 // runs up the land from there is the flood's, played from the core's course (flood-course.ts). A wave is one `front` event
