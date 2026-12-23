@@ -31,6 +31,7 @@ import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
 import { composedPicture, groundWindow } from './map-readback';
 import { treesIn } from './trees-query';
+import { markSeen, type NamedMark } from './mark-seen';
 import type { Shape } from './walk/walk-reach';
 import type { TreeStand } from './blow-types';
 import { current, gridFor, screenOf } from './map-plan';
@@ -201,6 +202,9 @@ export class MapView {
 
   /** The map as the screen shows it (its plates, no live layer over them), read back from the card; null: none is whole yet. */
   picture(): Promise<MapPicture | null> { return composedPicture(this.st); }
+
+  /** Whether the screen shows mark `m` on every plate under it (mark-seen.ts). */
+  markSeen(m: NamedMark): boolean { return markSeen(this.st, m); }
 
   /** The place under css px (x, y) of the map's canvas, squares. */
   placeAt(x: number, y: number): [number, number] { return placeUnder(this.st, x, y); }

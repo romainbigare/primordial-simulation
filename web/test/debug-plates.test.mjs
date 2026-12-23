@@ -106,7 +106,7 @@ test('the visible gap on resuming a stuck screen counts once without a second fr
   const events = [];
   const watch = Object.assign(Object.create(DebugWatch.prototype), {
     gaps: [], lastRaf: 1000, shownAt: 0, stuck: true, frames: 0, slow: 0, worst: 0,
-    plates: { frame() {} }, log: (kind, data) => events.push({ kind, ...data }), flag: () => assert.fail('duplicate flag'),
+    plates: { frame() {} }, marks: [], log: (kind, data) => events.push({ kind, ...data }), flag: () => assert.fail('duplicate flag'),
   });
   watch.frame(3781);
   assert.deepEqual(events, [{ kind: 'screen-resumed', stuck_ms: 2781 }]);

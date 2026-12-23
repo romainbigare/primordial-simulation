@@ -5,8 +5,8 @@ import { keyOf } from './ground-types';
 import { type Grid, type PlateAt, type Squares, groundRect, overlaps } from './plate-grid';
 
 /** What a slot holds: the plate, the version of the world it is drawn of, whether it is whole,
- * whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
-export interface Slot { ground?: readonly PlateAt[]; at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
+ * the marks book's stamp when it was begun (`marks`, mark-seen.ts), whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
+export interface Slot { ground?: readonly PlateAt[]; marks?: number; at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
 
 /** The one number that names the place of plate `p`. */
 export const placeKey = (p: PlateAt): number => keyOf(p.depth, p.x, p.y);

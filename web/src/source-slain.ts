@@ -146,6 +146,12 @@ export class SlainSource implements LiveSource {
   /** The bodies the source holds (the picture tool reads them). */
   bodies(): readonly Body[] { return this.kept; }
 
+  /** How many of the bodies the layer lists now (`list`) are trees a flick threw, and how many takers' bodies. */
+  drawn(): { thrown_trees: number; bodies: number } {
+    const trees = [...this.byId.values()].filter(b => b.look === 'tree').length;
+    return { thrown_trees: trees, bodies: this.byId.size - trees };
+  }
+
   get version(): number {
     this.making();
     const layerView = this.walk.layerView, seen = this.seen;

@@ -9,6 +9,7 @@ import { type Draw, Uniforms } from './gpu';
 import { ORIGIN_STEP_M } from './field-window';
 import type { Squares } from './plate-grid';
 import type { BlowAsk } from './blow-types';
+import { trace } from './trace';
 
 /** One mark of the core: its middle (squares from the map's corner), the turn of its long axis (radians from east towards south), its length and width, m,
  * its kind, how deep it is pressed or heaped, m, its age (0 fresh .. 1 worn away) and its seed. */
@@ -53,6 +54,8 @@ export class BlowBook {
   private cellM = 0;
   /** What the draws read changed since: counts up with every set of marks that differs from the last. */
   private version = 0;
+  /** The number of the set of marks now: a plate begun at this stamp or later holds every mark named by then (mark-seen.ts). */
+  get stamp(): number { return this.version; }
   /** Called with the box of squares (west, north, east, south, from 0) whose marks changed: the plates under them are drawn again. */
   changed: (squares: Squares) => void = () => {};
 
@@ -64,6 +67,7 @@ export class BlowBook {
     this.cellM = cellM;
     this.version++;
     this.changed(blowSquares(b, cellM));
+    trace('mark', { tool: ask.kind, at: b.at, reachSq: reachM(b) / cellM, stamp: this.version, atMs: performance.now() });
   }
 
   /** The blow of stroke `stroke` was undone: its named mark goes (the core's goes with the next frame). */
