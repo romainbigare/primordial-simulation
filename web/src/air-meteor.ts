@@ -5,8 +5,8 @@
 import { spend } from './cost';
 import { Draw, Gpu, Pass, Texture, Uniforms, notMade } from './gpu';
 import {
-  BIND, CLOUD_CAP_CREEP, CLOUD_CAP_FIRST, CLOUD_CAP_LOW, CLOUD_CAP_OVER, CLOUD_CAP_RISE, CLOUD_CAP_ROUND, CLOUD_CAP_SWELL, CLOUD_FLARE,
-  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, CRATER_GLOW_RADII, LIGHT_SIDE, LIGHT_UP, METEOR_COVER_MOST, METEOR_NEAR_MOST, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S, TRAIL_SIDE_HEADS,
+  BIND, CLOUD_CAP_CREEP, CLOUD_CAP_FIRST, CLOUD_CAP_LOW, CLOUD_CAP_OVER, CLOUD_CAP_RISE, CLOUD_CAP_ROUND, CLOUD_CAP_SWELL, CLOUD_ERODE_REACH, CLOUD_FLARE,
+  CLOUD_HIGH_WIND, CLOUD_NEAR_RATE, CLOUD_REACH_CAPS, CLOUD_S, CLOUD_STEM_CAPS, CRATER_GLOW_RADII, LIGHT_SIDE, LIGHT_UP, METEOR_COVER_MOST, METEOR_NEAR_MOST, NEAR_RADII, SHOCK_REACH, SHOCK_SEEN_S, TRAIL_SIDE_HEADS,
   TRAIL_SIDE_SHARE,
 } from './layout';
 import { AirFrame, AirGround, Box, boxAround, joinedBox } from './air-frame';
@@ -36,7 +36,9 @@ const SUN_RUN = LIGHT_SIDE / LIGHT_UP;
 function cloudBox(h: MeteorSpec['landed'][number], clock: number, wind: [number, number]): Box {
   const cap = h.craterM * (CLOUD_CAP_FIRST + CLOUD_CAP_SWELL + CLOUD_CAP_CREEP * clock);
   const top = h.craterM * (CLOUD_CAP_LOW + CLOUD_CAP_RISE) + (CLOUD_CAP_ROUND + CLOUD_CAP_OVER) * cap;
-  const reach = CLOUD_REACH_CAPS * cap + CLOUD_FLARE * h.craterM + Math.hypot(...wind) * clock * CLOUD_HIGH_WIND;
+  // (lib/blast.wgsl `blast_reach`.)
+  const shape = Math.max(CLOUD_REACH_CAPS * cap, CLOUD_ERODE_REACH * (CLOUD_STEM_CAPS * cap + CLOUD_FLARE * h.craterM));
+  const reach = shape + Math.hypot(...wind) * clock * CLOUD_HIGH_WIND;
   const [x, y] = h.at, far = reach + SUN_RUN * top;
   return [x - reach, y - reach - top, x + far, y + far];
 }

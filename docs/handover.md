@@ -1144,10 +1144,14 @@ screen at every gear (`docs/numbers.md`); a trek's line is drawn behind its head
 
 A burn has two lives (`Burns.burning`, `web/src/burns.ts`): **burning**, while its front moves or what it left still glows
 hot, and then a **scar**, which the plates draw at no cost to the live layer. The fire layer (`web/src/flames.ts`) is three
-programs, each over its own box of squares (`Fire.boxes`) and only while something burns there: the burning and hot
+programs, each over the boxes of what burns (`Fire.boxes`) and only while something burns there: the burning and hot
 ground (`fire_ground.wgsl`: embers, wisps, hot crust, the veil of char, the far glow), the smoke (`fire_smoke.wgsl`: the
 column and the drift) and the flames over the smoke (`fire_flames.wgsl`: flames, their glow, sparks, only about the fronts
-that move). A program's size on the phone's card sets its frame rate, so each is small and reads only what its thing needs.
+that move). The ground's and the flames' boxes are tight: each square the core burns in, and of each burn of god mode the
+ellipse its land is burnt within about each place it took (`Burns.burning`), with its hot ground's disc; they are cut into
+rectangles that lie over none other (`flames.ts` `disjoint`, the fire's light being added) and drawn one by one. A meteor's
+cloud, its shadow and its box reach as far as its noise can lift its shape (`lib/blast.wgsl` `blast_reach`), and no noise
+is made where the shape cannot show. A program's size on the phone's card sets its frame rate, so each is small and reads only what its thing needs.
 The smoke has no fine edge: it is drawn into the **soft target** (`web/src/soft-target.ts`, a quarter of the screen's
 width and height) and laid over the map through a smooth filter (`soft.wgsl`); any soft thing of the live layer goes
 through it. What the effects may cost is one budget (`web/src/frame-budget.ts`), read from when the frames' fences land:
@@ -1332,7 +1336,9 @@ layers of the one live layer (`live-pass.ts`, 10.9). Each reads the events of th
 shows and nothing when it shows nothing, and goes on with god mode closed. The screen is one pass: what stands on the
 ground (trees stand over it), then the one soft picture, at a quarter of the screen's width and height, of the clouds
 of the meteors and the storm and the smoke of the fires (`soft-target.ts`), then what is in the air (falling bodies, the
-boot, the brush's fire) and the marks. Selecting Tsunami or Meteor shower makes its programs ahead. Wave strips and blow atlases load only for effects that use them. A tsunami press keeps its original location, radius and height until the worker answers. Releasing the button, putting the tool away or closing god mode stops new launches while the last answer and flood can still arrive. The fire of a stroke's heat is the event's too (`god-fire.ts` `StrokeFire`): it holds while the brush brings heat and on while the map's burn plays, then dies down, whatever tool is in the hand. A cancelled stroke cannot launch a wave. A tool is one entry of `god-tools.ts`, and its stroke is the `Run` in
+boot, the brush's fire) and the marks. Picking a tool makes ahead the programs of every layer it may call on
+(`page-parts.ts` `layersOf`), and each is drawn once before its first use: into a pixel of a texture as soon as it is made,
+and into a pixel of the canvas by the next frame composed, which the card asks for. Wave strips and blow atlases load only for effects that use them. A tsunami press keeps its original location, radius and height until the worker answers. Releasing the button, putting the tool away or closing god mode stops new launches while the last answer and flood can still arrive. The fire of a stroke's heat is the event's too (`god-fire.ts` `StrokeFire`): it holds while the brush brings heat and on while the map's burn plays, then dies down, whatever tool is in the hand. A cancelled stroke cannot launch a wave. A tool is one entry of `god-tools.ts`, and its stroke is the `Run` in
 it (`god-types.ts`): `god-run.ts` holds what each kind of `Run` does (the events ask it), so a new tool of a kind that exists is one entry. How
 high a meteor's waves are is the core's (`splash_height`), asked through the worker.
 

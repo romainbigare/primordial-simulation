@@ -6,7 +6,7 @@ const { Flames, SoftTarget, SMOKE_NEAR_M } = new Function('between', 'notMade', 
   `${plain('layout')}\n${plain('soft-target')}\n${plain('flames')}\nreturn { Flames, SoftTarget, SMOKE_NEAR_M };`)({ ground: () => 0 }, () => [], () => {});
 
 test('fire requests tree depth only for visible light or smoke, using display pixels', () => {
-  const box = b => ({ ground: b, flames: b, smoke: b });
+  const box = b => ({ ground: b ? [b] : [], flames: b ? [b] : [], smoke: b });
   const local = { prepare() {}, binds: () => ({}), boxes: (_share, _view, far) => box(far ? [0, 0, 32, 32] : null) };
   const layer = new Flames(local, () => ({}));
   layer.land = { lawBinds: () => ({}) };

@@ -38,9 +38,16 @@ const PLUME_M = 8000, SPREAD = 0.5;
 const SPREAD_BOX = 2.5;
 /** A wind under this many m/s has no way of its own for the smoke (smoke.wgsl `smoke_column`). */
 const CALM_WIND = 1e-3;
-/** A square's numbers are blended into the squares about it (fire.wgsl `fire_plane`): the boxes reach one square
- * farther. */
+/** A square's numbers are blended into the squares about it (fire.wgsl `fire_plane`): the plume's box and the plates'
+ * catch-up reach one square farther. */
 const BLEND_SQUARES = 1;
+/** A square's flames are blended out to half a square past its edge (between the squares' centres). */
+const BLEND_REACH = 0.5;
+/** A burn's flames are `FLARE_MOST` times their length as it takes (flame.wgsl, fire_burn.wgsl `FLARE_GAIN`), their glow
+ * ahead of the line dies within `GLOW_LENGTHS` of them, or `GLOW_PX` pixels (fire_flames.wgsl `HALO_LENGTHS`,
+ * `HALO_PX`, four decay lengths), and the column of smoke over a line leans and rises to `SMOKE_LENGTHS` of them
+ * (lib/flame.wgsl `SMOKE_Z`, `SMOKE_SPREAD`): how far beyond the burnt land a burn may be seen. */
+const FLARE_MOST = 2.5, GLOW_LENGTHS = 10, GLOW_PX = 24, SMOKE_LENGTHS = 35, GROUND_PX = 4;
 /** The smoke's texels a square's side (lib/smoke.wgsl `SMOKE_PER_SQUARE`), worked out once a world frame. */
 const SMOKE_PER_SQUARE = 8;
 /** The texture's planes (fire.wgsl `FIRE_PLANES`). */
@@ -55,8 +62,9 @@ const BURN_FLAME_M = 1.5;
 /** A box of squares: x0, y0, x1, y1 (x1, y1 past its last square). */
 export type Box = [number, number, number, number];
 
-/** The boxes of squares each of the flames layer's programs draws over (`Fire.boxes`; null: none). */
-export interface FireBoxes { ground: Box | null; flames: Box | null; smoke: Box | null }
+/** The boxes of squares the flames layer's programs draw over (`Fire.boxes`): the burning ground's and the flames' as many
+ * as there are burning places (they may overlap), the smoke's one (null: none). */
+export interface FireBoxes { ground: Box[]; flames: Box[]; smoke: Box | null }
 
 export class Fire {
   /** The planes of the latest frame as the GPU takes them, and the frame before's (`dataBefore`: what was `data` when the last
@@ -74,9 +82,9 @@ export class Fire {
   private never = 0;
   /** The box the smoke of the squares that burn or send gas to the air this month reaches (null: none). */
   smokeReach: Box | null = null;
-  /** Local flame extents of the latest and previous texture planes, and the previous plane's shape. */
-  private local: Box | null = null;
-  private localBefore: Box | null = null;
+  /** The boxes of the squares with flames in the latest and previous texture planes, and the previous plane's shape. */
+  private local: Box[] = [];
+  private localBefore: Box[] = [];
   private beforeShape: [number, number] = [0, 0];
   /** The texture of the plant cover's draws where nothing of fire is known: one texel of nothing. */
   private blank: Texture | null = null;
@@ -137,9 +145,9 @@ export class Fire {
     // (Saturated ground does not burn: a scar lies on the dry land alone.)
     const n = w * h, scar = (i: number) => (!p || p.age[i] >= never ? 0 : Math.min(p.last[i], 1 - p.wet[i]));
     this.smokeReach = p ? smokeBox(p, w, h, cellM) : null;
-    this.local = p ? flameBox(p, w, h) : null;
+    this.local = [];
     // (Fire that ended in the frame fades out of the frame before's: the planes of nothing are the latest's.)
-    if (!p || !(this.smokeReach || this.alight(false).length || p.ash.some((a, i) => a > 0 || p.cured[i] > 0 || scar(i) > 0))) {
+    if (!p || !(this.smokeReach || this.alight(false, 0).length || p.ash.some((a, i) => a > 0 || p.cured[i] > 0 || scar(i) > 0))) {
       this.data = this.dataBefore && p ? new Uint16Array(4 * FIRE_PLANES * n) : null;
       this.due = this.data !== null;
       return;
@@ -156,29 +164,34 @@ export class Fire {
       for (let b = 0; b < BURNS; b++) data[4 * (3 * n + i) + b] = half(limits[b]);
     }
     this.data = data;
+    this.local = flameBoxes(data, w, h);
     this.due = true;
     this.smokeDue = this.smokeReach !== null;
   }
 
-  /** The boxes of squares the flames layer draws over (null: nothing in the view is alight): `ground` for the burning and
-   * hot ground, `flames` for the fronts, `smoke` for the smoke, which seen from far (`far`) reaches down the wind. The
-   * core's squares that burn this month (of the frame before too, while it blends) and the burning burns' (burns.ts
-   * `burning`: a scar is the ground's). */
-  boxes(share: number, view: Box, far: boolean): FireBoxes {
-    const none = { ground: null, flames: null, smoke: null };
+  /** The boxes of squares the flames layer draws over at a pixel of `mpp` m (none: nothing in the view is alight):
+   * `ground` for the burning and hot ground, `flames` for the fronts, `smoke` for the smoke, which seen from far (`far`)
+   * reaches down the wind. The core's squares that burn this month (of the frame before too, while it blends) and what the
+   * burns of god mode burn now (burns.ts `burning`: a scar is the ground's). */
+  boxes(share: number, view: Box, far: boolean, mpp: number): FireBoxes {
+    const none: FireBoxes = { ground: [], flames: [], smoke: null };
     if (!this.data) return none;
     const before = share < 1 && this.dataBefore?.length === this.data.length;
     const reshaped = before && (this.beforeShape[0] !== this.w || this.beforeShape[1] !== this.h);
-    const reach = this.smokeReach, seen = (boxes: Box[]) => union(boxes.filter(b => b[0] < b[2] && b[1] < b[3] && b[0] < view[2] && b[2] > view[0] && b[1] < view[3] && b[3] > view[1]));
-    const core = reach ? (reshaped ? [reach] : [this.local, before ? this.localBefore : null].flatMap(b => (b ? [clip(b, reach)] : []))) : [];
-    const fronts = this.alight(true), flames = seen([...core, ...fronts]);
-    return { ground: seen([...core, ...this.alight(false)]), flames, smoke: far ? seen([...(reach ? [reach] : []), ...fronts]) : flames };
+    const reach = this.smokeReach, seen = (boxes: Box[]) => boxes.filter(b => b[0] < b[2] && b[1] < b[3] && b[0] < view[2] && b[2] > view[0] && b[1] < view[3] && b[3] > view[1]);
+    const core = !reach ? [] : reshaped ? [reach] : [...this.local, ...(before ? this.localBefore : [])].map(b => clip(b, reach));
+    const length = FLARE_MOST * Math.max(BURN_FLAME_M, ...this.burns.list.map(b => b.length));
+    const ground = GROUND_PX * mpp, flames = Math.max(GLOW_LENGTHS * length, GLOW_PX * mpp), smoke = SMOKE_LENGTHS * length;
+    const fronts = seen([...core, ...this.alight(true, flames)]);
+    const plumes = far ? [...(reach ? [reach] : []), ...this.alight(true, smoke)] : [...core, ...this.alight(true, smoke)];
+    return { ground: seen([...core, ...this.alight(false, ground)]), flames: fronts, smoke: union(seen(plumes)) };
   }
 
-  /** The boxes of the burns that burn now (with `fronts`, whose front plays), grown for the blend and held within the map. */
-  private alight(fronts: boolean): Box[] {
+  /** The boxes of squares of the burns that burn now (with `fronts`, whose front plays), each grown by `margin` m and held
+   * within the map. */
+  private alight(fronts: boolean, margin: number): Box[] {
     const [w, h, cellM, , , month] = this.last;
-    return this.burns.burning(scene.ms(), month, w, cellM, fronts).map(b => clip([b[0] - BLEND_SQUARES, b[1] - BLEND_SQUARES, b[2] + BLEND_SQUARES, b[3] + BLEND_SQUARES], [0, 0, w, h]));
+    return this.burns.burning(scene.ms(), month, fronts, margin).map(b => clip([b[0] / cellM, b[1] / cellM, b[2] / cellM, b[3] / cellM], [0, 0, w, h]));
   }
 
   /** Play the burn that took at `seeds` (m; none: at its strike `strike`, squares) and burnt the squares `reached` (1):
@@ -312,15 +325,27 @@ export class Fire {
   }
 }
 
-/** Squares with flames, grown for bilinear blending and held within the map. */
-function flameBox(p: FirePlanes, w: number, h: number): Box | null {
-  let b: Box | null = null;
-  for (let i = 0; i < w * h; i++) {
-    if (!(p.flame[i] > 0)) continue;
-    const x = i % w, y = Math.floor(i / w);
-    b = b ? [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x + 1), Math.max(b[3], y + 1)] : [x, y, x + 1, y + 1];
+/** The boxes of the squares with flames in the planes `data` of a `w` x `h` map (the first plane's third number), grown
+ * for the blend and held within the map: each row's runs of such squares, one box for runs that lie alike in rows
+ * that follow one another. */
+function flameBoxes(data: Uint16Array, w: number, h: number): Box[] {
+  const out: Box[] = [];
+  let open = new Map<string, Box>();
+  for (let y = 0; y < h; y++) {
+    const next = new Map<string, Box>();
+    for (let x = 0; x < w; x++) {
+      if (!data[4 * (y * w + x) + 2]) continue;
+      let end = x + 1;
+      while (end < w && data[4 * (y * w + end) + 2]) end++;
+      const key = `${x},${end}`, box = open.get(key) ?? [x, y, end, y + 1];
+      if (!open.has(key)) out.push(box);
+      box[3] = y + 1;
+      next.set(key, box);
+      x = end;
+    }
+    open = next;
   }
-  return b && [Math.max(b[0] - BLEND_SQUARES, 0), Math.max(b[1] - BLEND_SQUARES, 0), Math.min(b[2] + BLEND_SQUARES, w), Math.min(b[3] + BLEND_SQUARES, h)];
+  return out.map(b => clip([b[0] - BLEND_REACH, b[1] - BLEND_REACH, b[2] + BLEND_REACH, b[3] + BLEND_REACH], [0, 0, w, h]));
 }
 
 /** Box `b` held within box `within`. */

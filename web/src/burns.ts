@@ -52,6 +52,10 @@ const FLARE_MS = 1500;
  * that sweeps a county in seconds is a wide wall of fire, not a line, but a grass fire's wall is thin and a forest's
  * thick. */
 const FLAME_BAND_S = 0.5, FLAME_BAND_LENGTHS = 40;
+/** A burn's edge is ragged by up to this many times `BURN_RAGGED` of its reach (lib/fire_burn.wgsl `burn_by`: its patches'
+ * number lies within this), of a reach of no less than `BURN_EDGE_LEAST_M` m (`BURN_RAGGED_LEAST_M`); its hot ground
+ * reaches no farther than this many times its `hot` (`HOT_RAGGED`, held). */
+const BURN_EDGE_MOST = 2, BURN_EDGE_LEAST_M = 20, HOT_EDGE_REACH = 1.35;
 /** A square's months since it last burnt are told to within this many months (the tape's levels are a 255th of the
  * layer's top). */
 export const AGE_SLACK = 0.5;
@@ -204,15 +208,22 @@ export class Burns {
     return heat >= HOT_GONE ? heat : 0;
   }
 
-  /** The boxes of squares [x0, y0, x1, y1] of the burns that burn at `now` (scene ms) in the world's month `month`, on a
-   * map `w` squares across of `cellM` m: the squares each lies on and its hot ground (`add`'s `hot`). A burn has two
-   * lives, and this is the one place that says which: burning, while its front plays or what it left still glows (`heat`);
-   * then a scar, which is the ground's alone (the plates draw it), no work of the live layer's. With `fronts`, only the
-   * squares of those whose front plays: flames and smoke stand there. */
-  burning(now: number, month: number, w: number, cellM: number, fronts: boolean): Squares[] {
+  /** The boxes (m from the map's corner: x0, y0, x1, y1) that hold what the burns that burn at `now` (scene ms) in the world's
+   * month `month` may draw, each grown by `margin` m. A burn has two lives, and this is the one place that says which:
+   * burning, while its front plays or what it left still glows (`heat`); then a scar, which is the ground's alone (the
+   * plates draw it), no work of the live layer's. A box lies about what burns: of each place the burn grew from, the
+   * ellipse its land is burnt within at the reach its front has come to (`reachAt`'s, its edge ragged by no more than
+   * `BURN_EDGE_MOST` times `BURN_RAGGED`), and, but with `fronts`, the disc its hot ground is in (fire_burn.wgsl
+   * `hot_at`). With `fronts`, only the burns whose front plays: flames and smoke stand there. */
+  burning(now: number, month: number, fronts: boolean, margin: number): [number, number, number, number][] {
     return this.list.filter(b => !b.over || (!fronts && this.heat(b, now, month) > 0)).flatMap(b => {
-      const own = squaresBox([...b.squares.keys()], w), hot = !fronts && b.hot > 0 ? b.seeds : [];
-      return [...(own ? [own] : []), ...hot.map(([x, y]): Squares => [Math.floor((x - b.hot) / cellM), Math.floor((y - b.hot) / cellM), Math.ceil((x + b.hot) / cellM), Math.ceil((y + b.hot) / cellM)])];
+      const t = Math.min(this.reached(b, now), b.end), r = t + BURN_EDGE_MOST * BURN_RAGGED * Math.max(t, BURN_EDGE_LEAST_M);
+      const [wx, wy] = b.way, hx = Math.hypot(r * wx, r * b.breadth * wy) + margin, hy = Math.hypot(r * wy, r * b.breadth * wx) + margin;
+      const hot = fronts || b.hot <= 0 ? 0 : b.hot * HOT_EDGE_REACH + margin;
+      return b.seeds.flatMap(([x, y]): [number, number, number, number][] => {
+        const cx = x + wx * b.ahead * r, cy = y + wy * b.ahead * r;
+        return [[cx - hx, cy - hy, cx + hx, cy + hy], ...(hot ? [[x - hot, y - hot, x + hot, y + hot] as [number, number, number, number]] : [])];
+      });
     });
   }
 
