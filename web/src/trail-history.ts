@@ -81,7 +81,8 @@ export class TrailHistory {
       if (this.legs.size > LEGS_MOST) {
         const oldest = this.legs.keys().next().value!;
         const evicted = this.legs.get(oldest)!; this.remove(oldest);
-        if (evicted.visits >= VISITS_TO_SHOW) changed.push(evicted);
+        // (A leg let go is a leg no one treads: it is told as such.)
+        if (evicted.visits >= VISITS_TO_SHOW) { evicted.visits = 0; changed.push(evicted); }
       }
     }
     // A later key can cover the elapsed part after the preceding key, if they join in time and place.
@@ -119,12 +120,15 @@ export class TrailHistory {
     } else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) add(this.buckets.get(`${x}:${y}`));
     return out;
   }
-  /** Visible observed legs, in map metres. */
-  values(): Iterable<Footfall> { return [...this.legs.values()].filter(l => l.visits >= VISITS_TO_SHOW); }
-  /** Forget affected legs and outstanding keys; no old key may write back over an edit. */
-  clear(box?: [number, number, number, number]): void {
+  /** Forget the legs that touch `box` (none: all of them) and the outstanding keys, so no old key writes back over an edit. The visible legs forgotten, in map metres. */
+  clear(box?: [number, number, number, number]): Footfall[] {
     this.seen.clear(); this.latest = -Infinity;
-    if (!box) { this.legs.clear(); this.buckets.clear(); return; }
-    for (const [k, l] of this.legs) if (Math.max(l.a[0], l.b[0]) >= box[0] && Math.min(l.a[0], l.b[0]) <= box[2] && Math.max(l.a[1], l.b[1]) >= box[1] && Math.min(l.a[1], l.b[1]) <= box[3]) this.remove(k);
+    const gone: Footfall[] = [];
+    for (const [k, l] of this.legs) {
+      if (box && (Math.max(l.a[0], l.b[0]) < box[0] || Math.min(l.a[0], l.b[0]) > box[2] || Math.max(l.a[1], l.b[1]) < box[1] || Math.min(l.a[1], l.b[1]) > box[3])) continue;
+      if (l.visits >= VISITS_TO_SHOW) gone.push(l);
+      this.remove(k);
+    }
+    return gone;
   }
 }

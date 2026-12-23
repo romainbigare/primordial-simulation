@@ -24,6 +24,9 @@ export const BOX_STEPS = 12, BOX_STEPS_FELLED = 4;
 export const ROWS_MOST = 3;
 /** The farthest a standing plant draws (crown, lean and shadow) from its foot, m: aside and south the cells a mark of the trees' lattice reaches, north as many and the rows looked at past them (lib/mark_plant.wgsl `mark_box` and mark_dead.wgsl `dead_box` hold each box within these). */
 export const PLANT_ASIDE_M = REACH[STANDS] * LATTICES[STANDS], PLANT_NORTH_M = (REACH[STANDS] + ROWS_MOST) * LATTICES[STANDS];
+/** The rectangle (west, north, east, south, m) in which the picture changes where the plants whose feet lie within `r` m of the rectangle `x0`, `y0`, `x1`, `y1` change: aside and south `PLANT_ASIDE_M`, north `PLANT_NORTH_M`. */
+export const plantRect = (x0: number, y0: number, x1: number, y1: number, r: number): [number, number, number, number] =>
+  [x0 - r - PLANT_ASIDE_M, y0 - r - PLANT_NORTH_M, x1 + r + PLANT_ASIDE_M, y1 + r + PLANT_ASIDE_M];
 /** The cells a pixel looks at about its own along each axis on lattice `l` (lib/cells.wgsl `margin`): the farthest a mark reaches, `REACH`, and on the trees' lattice where trunks lie felled `FELL_REACH`. */
 export const markMargin = (l: number, felled: boolean) => (l === STANDS && felled ? FELL_REACH : REACH[l]);
 /** The margin a group reserves for gaps in the sprites' foliage, as a multiple of its crown width.

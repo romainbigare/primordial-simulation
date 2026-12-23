@@ -1,8 +1,8 @@
 // How much the frame's one batch holds (map-jobs.ts, map-frame.ts). The card says it, by when a batch is seen to land: `room`
 // is the plate pixels a batch may hold, and needs no price of a pixel. A batch may take what a screen with no plates takes
 // on this card (`base`) and its plates' time on top; how much that is, and the least it holds, follow how urgent its
-// plates are: AWAITED ones are what the player waits for (a small change the hand made, a screen that lacks plates); the rest
-// (a season, an event, a change as large as the view, plates ahead of it) nobody waits for, and the frames come first. The page's thread, whose copies and steps are timed
+// plates are: AWAITED ones are what the player waits for (a screen that lacks plates); the rest
+// (a season, an event, a mark or a trail drawn again, plates ahead of the view) nobody waits for, and the frames come first. The page's thread, whose copies and steps are timed
 // exactly, has a time target instead (`targetMs`).
 import { PLATE_SIDE } from './plate-grid';
 
@@ -20,7 +20,7 @@ const BASE_START_MS = RENDER_FRAME_MS;
 /** What `room` is multiplied by when a batch at least half full landed in time, and when one landed late. */
 const ROOM_GROW = 1.25, ROOM_SHRINK = 0.7;
 /** The plate pixels a batch holds at least (a quarter of a plate's rows: about 10 ms at 600 ms a megapixel, short beside a frame), at least where its plates
- * are awaited, which it also holds at the start (two plates: below that a batch's fixed cost takes much of an awaited plate's wait), and at most. */
+ * are awaited, which it also holds at the start (two plates, about 80 ms at 600 ms a megapixel: under the awaited limit, and a batch's fixed cost of some ms is small beside it), and at most. */
 export const ROOM_LEAST = 64 * PLATE_SIDE, ROOM_AWAITED = 2 * PLATE_SIDE ** 2, ROOM_MOST = 8 * PLATE_SIDE ** 2;
 /** The ms a pixel of plates is thought to take before a batch has landed. */
 const START_MS_PER_PX = 1e-4;

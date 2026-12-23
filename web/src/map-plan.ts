@@ -83,13 +83,9 @@ export function viewSharp(st: MapState, g: Grid, sc: Screen): boolean {
   return cellsInView(g, sc, levelsAt(g, sc.cam.s * sc.dpr).fine).every(p => st.store.best(p) !== null);
 }
 
-/** The most plates of a version of the hand's that are awaited: five batches of two (job-budget.ts), about half a second of few frames. More of them would hold the
- * frames down for seconds and still not come at once: then the frames come first, as for a season. */
-const AWAITED_PLATES_MOST = 10;
-
-/** Whether the player waits for the plates to draw: those of a small change the hand made (a blow's mark), or those the screen lacks. */
+/** Whether the player waits for the plates to draw: those the screen lacks. A plate that is out of date (a mark, a trail) is drawn again where it changed, and nobody waits for it. */
 export function awaited(st: MapState): boolean {
-  return (st.versions.pending?.of === 'hand' && st.plan !== null && st.plan.mirror.size <= AWAITED_PLATES_MOST) || (st.grid !== null && st.plan !== null && !viewSharp(st, st.grid, st.plan.sc));
+  return st.grid !== null && st.plan !== null && !viewSharp(st, st.grid, st.plan.sc);
 }
 
 /** The places of the plates kept that a change of the ground made stale: they are drawn again. */

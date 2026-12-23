@@ -1,7 +1,8 @@
 // The ground reads only observed, elapsed body movement. The separate timetable solver keeps
 // its estimated path lines for the Animals panel; those estimates do not mark the ground.
 // Observed marks stay in page memory across camera and month changes, and are cleared on edits,
-// undo, rewind and world replacement. Plate invalidations are batched by affected square.
+// undo, rewind and world replacement. A leg that changes the picture tells the map its own box, in
+// squares; near ones are joined and sent once in a while.
 import { PATH_SQUARES_MOST } from './live-lod';
 import { trailInputs, type TrailPlan } from './walk/walk-trails';
 import { TRAIL_SHOWS, type SquareTrails } from './walk/walk-trail-solve';
@@ -10,6 +11,8 @@ import { BIND, TRAIL_SEGS } from './layout';
 import { type Draw, Uniforms } from './gpu';
 import type { Line } from './line-list';
 import { pathLines } from './path-lines';
+import { addBox, type Squares } from './plate-grid';
+import { plantRect } from './lattices';
 import { Priority, schedule } from './schedule';
 import { beatenShare, bodyWidthM } from './walk/walk-nav-law';
 import type { Timetable } from './walk/walk-timetable';
@@ -23,8 +26,8 @@ const TRAIL_SEG_VEC4S = 2;
 const TRAIL_WORK_MS = 3;
 /** Batch footfall plate refreshes over this many milliseconds. */
 const FOOTFALL_REFRESH_MS = 1000;
-/** Maximum independently invalidated squares in one scheduled batch and held in the queue. */
-const DIRTY_BATCH_MOST = 64, DIRTY_QUEUE_MOST = 4096;
+/** A trail's edge, wandering and width variation reach this many of its drawn half widths from its line (lib/trail.wgsl `trail_at`). */
+const TRAIL_REACH = 5.72;
 /** A trail's width over its bodies' as it carries more passes than it shows at: `TRAIL_WIDTH_PER_DOUBLING` of it more for each doubling, at most `TRAIL_WIDTH_MOST` times (a main trail is wider than the branches that join it). */
 const TRAIL_WIDTH_PER_DOUBLING = 0.25, TRAIL_WIDTH_MOST = 3;
 /** The most of the cover a trail takes (the rest is seed and roots that stay), 0..1. */
@@ -42,6 +45,9 @@ export const REBUILD_REST_S = 10;
 const BOOK_IDLE_MS = 500, BOOK_GROUND_WAIT_MS = 200, BOOK_WORKER_WAIT_MS = 100;
 /** The squares in view above which nothing is built: no trail shows so far out, and the paths are the view's of at most `PATH_SQUARES_MOST`. */
 const BUILD_SQUARES_MOST = 64;
+
+/** How far from its line a leg of half width `half` m is drawn, m, on a picture of `e` m a pixel: a trail narrower than a pixel is drawn a pixel wide (lib/trail.wgsl). */
+const legReachM = (half: number, e: number): number => TRAIL_REACH * Math.max(half, e);
 
 /** A box of the map, m from its corner: west, north, east, south. */
 export type Box = [number, number, number, number];
@@ -74,60 +80,53 @@ export class TrailBook {
   private task = 0;
   private version = 0;
   private readonly history = new TrailHistory();
-  private dirty = new Map<string, [number, number]>();
-  private dirtyTask = 0;
+  /** The boxes of squares that legs changed since the last telling (`addBox`), and what each leg drew when last told (its trodden share to 8 bits and its width). */
+  private due: Squares[] = [];
+  private told = new WeakMap<Footfall, string>();
+  private dueTask = 0;
   private cellM = 1;
   private latestObserved = -Infinity;
   /** Add only the portion of a displayed body's motion that has actually elapsed. */
   observe(id: number, key: MotionKey, now: number, cellM: number): void {
     this.cellM = cellM;
-    if (now < this.latestObserved) {
-      for (const leg of this.history.values()) this.dirtyLeg(leg);
-      this.history.clear();
-    }
+    if (now < this.latestObserved) this.unwear();
     this.latestObserved = now;
-    for (const leg of this.history.observe(id, key, now)) this.dirtyLeg(leg);
-    this.scheduleDirty();
+    for (const leg of this.history.observe(id, key, now)) {
+      const drawn = `${Math.round(255 * trodden(leg.visits))} ${leg.width}`;
+      if (this.told.get(leg) === drawn) continue;
+      this.told.set(leg, drawn);
+      this.tell(leg);
+    }
+    this.scheduleDue();
   }
   /** Forget marks within an edited rectangle in metres, or the whole world. */
   clearHistory(box?: Box): void {
-    if (!box) for (const leg of this.history.values()) this.dirtyLeg(leg);
-    this.history.clear(box); this.latestObserved = -Infinity; this.version++;
-    // A local preview already invalidates every affected plate in page-live.
-    this.scheduleDirty();
+    this.unwear(box); this.latestObserved = -Infinity; this.version++;
+    this.scheduleDue();
   }
-  private dirtyLeg(leg: Footfall): void {
-    const r = leg.width * 4;
-    this.dirtyBox([Math.min(leg.a[0], leg.b[0]) - r, Math.min(leg.a[1], leg.b[1]) - r, Math.max(leg.a[0], leg.b[0]) + r, Math.max(leg.a[1], leg.b[1]) + r]);
+  private unwear(box?: Box): void { for (const leg of this.history.clear(box)) this.tell(leg); }
+  /** Add the box of the squares `leg` can have drawn on any picture to those due: its line as far as it is drawn at the coarsest picture that shows it
+   * (`TRAIL_SHOWS_PX`), and what the plants it treads down drew from their feet (lattices.ts `plantRect`). */
+  private tell(leg: Footfall): void {
+    const half = leg.width / 2, r = legReachM(half, half / TRAIL_SHOWS_PX), { a, b } = leg;
+    const rect = plantRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), r);
+    this.due = addBox(this.due, rect.map(m => m / this.cellM) as Squares);
   }
-  private dirtyBox(box: Box): void {
-    const x0 = Math.max(0, Math.floor(box[0] / this.cellM)), y0 = Math.max(0, Math.floor(box[1] / this.cellM));
-    const x1 = Math.max(x0 + 1, Math.ceil(box[2] / this.cellM)), y1 = Math.max(y0 + 1, Math.ceil(box[3] / this.cellM));
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      if (this.dirty.size >= DIRTY_QUEUE_MOST) this.drainDirty();
-      this.dirty.set(`${x}:${y}`, [x, y]);
-    }
-  }
-  private scheduleDirty(): void {
-    if (this.dirty.size && !this.dirtyTask) this.dirtyTask = schedule.after(FOOTFALL_REFRESH_MS, () => this.flush(), Priority.timer);
-  }
-  private drainDirty(): void {
-    let count = 0;
-    for (const [key, [x, y]] of this.dirty) {
-      this.dirty.delete(key);
-      this.changed([x, y, x + 1, y + 1]);
-      if (++count >= DIRTY_BATCH_MOST) break;
-    }
-    if (count) this.version++;
+  private scheduleDue(): void {
+    if (this.due.length && !this.dueTask) this.dueTask = schedule.after(FOOTFALL_REFRESH_MS, () => this.flush(), Priority.timer);
   }
   private flush(): void {
-    this.dirtyTask = 0; this.drainDirty(); this.scheduleDirty();
+    this.dueTask = 0;
+    const due = this.due;
+    this.due = [];
+    if (due.length) this.version++;
+    for (const box of due) this.changed(box);
   }
   /** The view and the size of a pixel now (none: not drawn yet), and whether the player's hand is off the map. */
   sight: () => Sight | null = () => null;
   resting: () => boolean = () => true;
-  /** Called with the box of squares (west, north, east, south, from 0) whose trails were built and show on the ground in view: the plates under them are drawn again. */
-  changed: (squares: [number, number, number, number]) => void = () => {};
+  /** Called with a box of squares (west, north, east, south, from 0; not whole numbers) over which trails changed: the plates under it are drawn again there. */
+  changed: (squares: Squares) => void = () => {};
   /** Given the paths of every square held, whenever a square was built. */
   put: (paths: Line[]) => void = () => {};
 
@@ -166,10 +165,10 @@ export class TrailBook {
     for (const leg of this.history.near(view)) {
       const half = leg.width / 2;
       if (half < TRAIL_SHOWS_PX * seen) continue;
-      const [a, b] = [leg.a, leg.b], reach = half * 3;
+      const [a, b] = [leg.a, leg.b], reach = legReachM(half, seen);
       if (Math.max(a[0], b[0]) + reach < view[0] || Math.min(a[0], b[0]) - reach > view[2] || Math.max(a[1], b[1]) + reach < view[1] || Math.min(a[1], b[1]) - reach > view[3]) continue;
-      const trodden = Math.min(beatenShare(leg.visits), TRAIL_TRODDEN_MOST), stream = Math.abs(Math.round(a[0] * 7 + a[1] * 13)) % 997;
-      found.push({ d: Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy), v: [a[0], a[1], b[0], b[1], half, trodden, stream, 0] });
+      const share = trodden(leg.visits), stream = Math.abs(Math.round(a[0] * 7 + a[1] * 13)) % 997;
+      found.push({ d: Math.hypot((a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy), v: [a[0], a[1], b[0], b[1], half, share, stream, 0] });
     }
     found.sort((a, b) => a.d - b.d);
     return found.slice(0, TRAIL_SEGS).flatMap(f => f.v);
@@ -281,6 +280,9 @@ export class TrailBook {
     for (const [k] of order.slice(0, this.held.size - SQUARES_KEPT)) { this.held.delete(k); this.pending.delete(k); }
   }
 }
+
+/** The share of its cover that a leg's `visits` take, 0..1. */
+const trodden = (visits: number): number => Math.min(beatenShare(visits), TRAIL_TRODDEN_MOST);
 
 /** The half width, m, a trail of bodies `widthM` m wide takes on the ground as it carries `passes` passes a year. */
 const halfWidthM = (widthM: number, passes: number): number =>

@@ -142,12 +142,10 @@ export async function startLive(from: ArrayBuffer | null): Promise<void> {
     undone: () => { if (page.live === l) { front.undone(); trailBook.clearHistory(); } },
     preview: (p, hand) => { if (page.live === l && page.land && page.world) {
       const [x, y, width, height] = p.window, m = page.world.meta, samples = page.land.samples;
-      if (width && height) {
-        const dx = m.w * m.cell_m / samples.across, dy = m.h * m.cell_m / samples.down;
-        trailBook.clearHistory([x * dx, y * dy, (x + width) * dx, (y + height) * dy]);
-      } else trailBook.clearHistory();
-      // (The plates over what moved otherwise than before are drawn aside and come in together: ground-catchup.ts.)
       const dx = m.w * m.cell_m / samples.across, dy = m.h * m.cell_m / samples.down;
+      // (An empty window: no sample moved, and no trail is over moved ground.)
+      if (width && height) trailBook.clearHistory([x * dx, y * dy, (x + width) * dx, (y + height) * dy]);
+      // (The plates over what moved otherwise than before are drawn aside and come in together: ground-catchup.ts.)
       for (const box of page.land.preview(p)) map.swept(squaresUnder(movedRect(box, dx, dy), m.cell_m, m.w, m.h), hand);
     } },
     relief: () => { if (page.live === l) { page.land?.tiles.forks(l.forks); page.land?.tiles.rebuild(l.takeRelief(), true); } },

@@ -73,8 +73,8 @@ test('a dear card (600 ms a megapixel, 15 ms a screen) settles inside its limit 
   assert.ok(mean(frames.slice(40)) < 2.6, `${mean(frames.slice(40))} frames a batch`);
   assert.ok(lates.slice(40).filter(Boolean).length <= 0.4 * 160);
   // What the player waits for takes two plates and more of the same card at once, inside its limit.
-  const hand = play(b, card, 0, true, 4);
-  assert.ok(hand.held.every(px => px >= AWAITED) && !hand.lates[0]);
+  const lacking = play(b, card, 0, true, 4);
+  assert.ok(lacking.held.every(px => px >= AWAITED) && !lacking.lates[0]);
 });
 
 test('a screen with no plates says how long the card\'s screen takes: the limit stands that far above', () => {

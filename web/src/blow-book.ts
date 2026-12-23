@@ -8,7 +8,7 @@ import { BIND, BLOW_SEGS, MARK, MARK_PRINT, MARK_SCRAPE, MARK_WORDS } from './la
 import { type Draw, Uniforms } from './gpu';
 import { ORIGIN_STEP_M } from './field-window';
 import { overlaps, type Squares } from './plate-grid';
-import { PLANT_ASIDE_M, PLANT_NORTH_M } from './lattices';
+import { plantRect } from './lattices';
 import type { MarkAsk } from './blow-types';
 import { trace } from './trace';
 
@@ -39,8 +39,8 @@ export const reachM = (b: Blow): number => 0.5 * Math.hypot(b.lengthM, b.widthM)
 /** The rectangle a mark changes the picture in, m from the map's corner: the ground within its reach (`reachM`), and about that what a plant it takes away drew from its foot (lattices.ts `PLANT_ASIDE_M`, `PLANT_NORTH_M`; a mat or splinters
  * it lays lie within the same box). A felled trunk, which alone reaches farther, is left as it lies by a mark. */
 function markRect(b: Blow, cellM: number): [number, number, number, number] {
-  const x = b.at[0] * cellM, y = b.at[1] * cellM, aside = reachM(b) + PLANT_ASIDE_M;
-  return [x - aside, y - reachM(b) - PLANT_NORTH_M, x + aside, y + aside];
+  const x = b.at[0] * cellM, y = b.at[1] * cellM;
+  return plantRect(x, y, x, y, reachM(b));
 }
 
 /** The squares a mark changes (west, north, east, south, from 0; not whole numbers), given the square's side, m. */
