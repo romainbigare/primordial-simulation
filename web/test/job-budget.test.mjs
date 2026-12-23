@@ -10,7 +10,7 @@ function play(b, { fixed, perMp }, pace, awaited = false, n = 80) {
   const held = [], frames = [], lates = [];
   for (let i = 0; i < n; i++) {
     const px = b.holds(awaited), f = Math.ceil((fixed + px * perMp / 1e6) / F);
-    lates.push(b.landed(px, f * F, b.landingMs(pace, awaited), 1));
+    lates.push(b.landed(px, f * F, b.landingMs(pace, awaited), 1, true));
     held.push(px); frames.push(f);
   }
   return { held, frames, lates };
@@ -27,37 +27,37 @@ test('a batch may land in one frame while the view moves fast and in two at rest
 test('awaited plates may take about 100 ms at rest, and no longer than others while the view moves fast', () => {
   const b = new P.JobBudget();
   assert.ok(b.landingMs(0, true) > 90 && b.landingMs(0, true) < 120);
-  assert.equal(b.landingMs(1, true), b.landingMs(1, false));
+  assert.ok(Math.abs(b.landingMs(1, true) - b.landingMs(1, false)) < 1e-9);
 });
 
 test('the room starts at two plates, grows for a batch half full in time, shrinks for a late one and never under its least', () => {
   const b = new P.JobBudget(), moving = b.landingMs(1, false);
   assert.equal(b.room, AWAITED);
-  assert.equal(b.landed(AWAITED, F, moving, 1), false);
+  assert.equal(b.landed(AWAITED, F, moving, 1, true), false);
   assert.equal(b.room, AWAITED * 1.25);
-  b.landed(b.room / 4, F, moving, 1);
+  b.landed(b.room / 4, F, moving, 1, true);
   assert.equal(b.room, AWAITED * 1.25, 'a batch under half full says nothing of a larger one');
-  b.landed(b.room, F, moving, 1);
-  assert.equal(b.landed(b.room, 2 * F, moving, 1), true);
+  b.landed(b.room, F, moving, 1, true);
+  assert.equal(b.landed(b.room, 2 * F, moving, 1, true), true);
   assert.equal(b.room, AWAITED * 1.25 * 1.25 * 0.7);
-  for (let i = 0; i < 20; i++) b.landed(b.room, 2 * F, moving, 1);
+  for (let i = 0; i < 20; i++) b.landed(b.room, 2 * F, moving, 1, true);
   assert.equal(b.room, LEAST);
 });
 
 test('a batch of awaited plates holds two plates at least, however small the room', () => {
   const b = new P.JobBudget();
-  for (let i = 0; i < 20; i++) b.landed(b.room, 2 * F, b.landingMs(1, false), 1);
+  for (let i = 0; i < 20; i++) b.landed(b.room, 2 * F, b.landingMs(1, false), 1, true);
   assert.equal(b.holds(false), LEAST);
   assert.equal(b.holds(true), AWAITED);
 });
 
 test('a batch with no plates, and a late one the page\'s thread took most of, leave the room and the rate alone', () => {
   const b = new P.JobBudget(), rate = b.msPerMp(), rest = b.landingMs(0, false);
-  b.landed(0, 10 * F, rest, 1);
-  b.landed(PLATE, 3 * F, rest, 2 * F);
+  b.landed(0, 10 * F, rest, 1, false);
+  b.landed(PLATE, 3 * F, rest, 2 * F, true);
   assert.equal(b.room, AWAITED);
   assert.equal(b.msPerMp(), rate);
-  b.landed(PLATE, F, rest, 0.9 * F);
+  b.landed(PLATE, F, rest, 0.9 * F, true);
   assert.equal(b.room, AWAITED * 1.25, 'in time is in time, whoever took it');
 });
 
@@ -77,6 +77,20 @@ test('a dear card (600 ms a megapixel, 15 ms a screen) settles inside its limit 
   assert.ok(hand.held.every(px => px >= AWAITED) && !hand.lates[0]);
 });
 
+test('a screen with no plates says how long the card\'s screen takes: the limit stands that far above', () => {
+  const b = new P.JobBudget(), start = b.landingMs(0, false);
+  for (let i = 0; i < 100; i++) b.landed(0, 3 * F, b.landingMs(0, false), 1, true);
+  assert.ok(Math.abs(b.landingMs(0, false) - start - 2 * F) < 0.1);
+  assert.equal(b.frameMs(0), start, 'the frame the live layers are judged by stays');
+  b.landed(PLATE, F, b.landingMs(0, false), 1, true);
+  assert.ok(b.landingMs(0, false) < start + 2 * F - 1, 'a batch with plates that landed sooner than the screen is taken to take lowers it');
+});
+
+test('a card with a large fixed time grows its room though plates are always waiting', () => {
+  const b = new P.JobBudget(), { held } = play(b, { fixed: 33, perMp: 70 }, 0, false, 200);
+  assert.ok(Math.min(...held.slice(120)) >= PLATE, `${Math.min(...held.slice(120))}`);
+});
+
 test('a cheap card grows to the most whether its plates are awaited or not', () => {
   for (const awaited of [false, true]) {
     const b = new P.JobBudget();
@@ -88,9 +102,9 @@ test('a cheap card grows to the most whether its plates are awaited or not', () 
 test('the rate of a screenful is the measured one: the landed batches\' time over their pixels', () => {
   const b = new P.JobBudget();
   assert.ok(Math.abs(b.msPerMp() - 100) < 1e-9, 'before a batch landed, the start value');
-  for (let i = 0; i < 200; i++) b.landed(2 * PLATE, 2 * F, b.landingMs(0, false), 1);
+  for (let i = 0; i < 200; i++) b.landed(2 * PLATE, 2 * F, b.landingMs(0, false), 1, true);
   assert.ok(Math.abs(b.screenMs(2 * PLATE) - 2 * F) < 1e-6);
-  b.landed(PLATE, 60000, b.landingMs(0, false), 1);
+  b.landed(PLATE, 60000, b.landingMs(0, false), 1, true);
   assert.ok(b.screenMs(2 * PLATE) < 60, 'a hidden page is not the card\'s rate');
 });
 

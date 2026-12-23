@@ -132,7 +132,7 @@ function submitFrame(st: MapState, gpu: HeldGpu, g: Grid, sc: Screen, now: numbe
   if (!screen && !work.kinds.length) return false;
   const fence = timed('map batch submit ms', () => gpu.submit());
   spend(BOOK.batch.sent, 1);
-  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed, work.awaited), thread: performance.now() - began, screen };
+  st.sent = { ...work, fence, frame: st.frames, at: now, allowed: st.budget.landingMs(speed, work.awaited), due: st.budget.frameMs(speed), thread: performance.now() - began, screen };
   if (!screen || !versions.shown) return false;
   if (moved) {
     st.submittedView = { ox, oy, s };

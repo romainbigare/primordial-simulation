@@ -59,7 +59,7 @@ function fixture(coastMode = 'baseline', wet = false) {
       alive: () => [1], of: v => ({ id: v }),
     },
     store: { slot: () => ({}), take: () => 0, best: () => null, counts: () => ({ evicted: 0 }), release: noop, whole: noop, swap: noop, retire: noop },
-    budget: { holds: () => 16 * 16, least: () => 0, targetMs: () => 0, landingMs: () => 25, landed: (...sample) => { samples.push(sample); return false; } },
+    budget: { holds: () => 16 * 16, least: () => 0, targetMs: () => 0, landingMs: () => 25, frameMs: () => 25, landed: (...sample) => { samples.push(sample); return false; } },
     month: { running: () => true, run: () => { months++; return 0; } },
     season: { update: () => false, moving: () => false }, sharp: { moving: () => false }, live: { need: { moves: false }, toSend: () => false, upload: () => 0, budget: { landed() {} } },
     squaresOf: () => ({}), invalidate() { this.dirty = true; },
