@@ -1,8 +1,8 @@
 // How much the frame's one batch holds (map-jobs.ts, map-frame.ts). The card says it, by when a batch is seen to land: `room`
 // is the plate pixels a batch may hold, and needs no price of a pixel. A batch may take what a screen with no plates takes
 // on this card (`base`) and its plates' time on top; how much that is, and the least it holds, follow how urgent its
-// plates are: AWAITED ones are what the player waits for (a version the hand made, a screen that lacks plates); the rest
-// (a season, an event, plates ahead of the view) nobody waits for, and the frames come first. The page's thread, whose copies and steps are timed
+// plates are: AWAITED ones are what the player waits for (a small change the hand made, a screen that lacks plates); the rest
+// (a season, an event, a change as large as the view, plates ahead of it) nobody waits for, and the frames come first. The page's thread, whose copies and steps are timed
 // exactly, has a time target instead (`targetMs`).
 import { PLATE_SIDE } from './plate-grid';
 

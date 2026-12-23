@@ -594,9 +594,11 @@ core (pcore) ──step──► World ──► tape: layers, snapshots, series
      plates' time on top**: a frame at rest, so a card with a large fixed time (the live layers, the effects) still draws
      plates, and a card dear a pixel settles at small batches.
      How much the plates may add, and the least a batch holds, follow how urgent they are. **Awaited** plates are what the
-     player waits for: a version the hand made, or a screen that lacks plates (`map-plan.ts` `awaited`). They may add five
+     player waits for: a small change the hand made (a blow's mark, at most `AWAITED_PLATES_MOST` plates), or a screen that
+     lacks plates (`map-plan.ts` `awaited`). They may add five
      frames at rest, and a batch of them holds two plates at least, so the card gives them most of its time for the few
-     batches they take. All others (a season, an event, plates ahead of the view) hold a quarter of a plate's rows at
+     batches they take. All others (a season, an event, ground the hand moved over most of the view, plates ahead of the
+     view) hold a quarter of a plate's rows at
      least, about 10 ms on a card of 600 ms a megapixel: the frames come first. What the plates may add falls to half a
      frame as the camera moves fast (`CameraMotion.pace`, the same reading as the look ahead). The room starts at two
      plates and is at most eight.
