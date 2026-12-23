@@ -43,7 +43,7 @@ impl World {
     /// The crater is not worn (`World::wear_edits`): it is made in a moment and stands fresh, its rim sharp and its
     /// blanket whole (Melosh 1989, ch. 7); what other edits shaped before it is worn first. Every taker standing on the
     /// land under the blanket dies, excavated, struck or buried (Melosh 1989, ch. 6 and 7: `slay`, cause `BROKEN`; a blow
-    /// over liquid kills none). Whether any ground moved.
+    /// over liquid kills none). The logs that lay in the bowl are gone (`take_logs`). Whether any ground moved.
     pub(crate) fn impact(&mut self, b: Brush, depth: f64) -> bool {
         if depth <= 0.0 {
             return false;
@@ -56,6 +56,7 @@ impl World {
         let bowl: Vec<(usize, f64)> = self.spanned(b, across).into_iter().map(|(k, d)| (k, -depth * (1.0 - d * d))).collect();
         let cut = self.cells_of(&bowl, across);
         let Some((mix, dug)) = self.take_ground(&cut) else { return false };
+        self.take_logs(&bowl, across);
         let s = self.terrain_samples();
         let rays = self.rays(b);
         let per = (s.across / self.map.w) as f64;

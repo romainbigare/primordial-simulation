@@ -10,8 +10,8 @@
 // (lib/flood_ways.wgsl `silt_share`): the map draws none. The
 // trees of the slow picture hide the flood where they stand in front (lib/trees_read.wgsl); where they are drawn as the
 // cover's field, their crowns hide it by the share of the ground they close, as far as they stand out of it
-// (flood-state.ts `canopyOf`). The trees its water breaks go down as its front passes, in the slow picture and in the
-// field (flood-felling.ts): the crowns that broke hide it no more. Its textures hold floats read texel by texel (no float target, no filtering of floats),
+// (flood-state.ts `canopyOf`). The trees its water takes go as its front passes, in the slow picture and in the field
+// (flood-fallen.ts): their crowns hide it no more (their trunks are logs, log-live.ts). Its textures hold floats read texel by texel (no float target, no filtering of floats),
 // which every WebGL2 card reads.
 import { Draw, Pass, Texture, Uniforms, notMade, type Gpu } from './gpu';
 import { between } from './between';
@@ -21,7 +21,6 @@ import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 import type { CourseFrame, CourseView, FloodCourse } from './flood-course';
 import type { CoverField, Kinds } from './canopy';
 import { BoxGround, CANOPY_NUMBERS, EMPTY_FRAME, MORE_NUMBERS, SampleBox, SILT_NUMBERS, STATE_NUMBERS, canopyOf, drawnBox, groundOf, pairOf } from './flood-state';
-import { FELLING_NUMBERS, Felled, fellingOf, fellingSize } from './flood-felling';
 import { BIND, REAL_WRAP_S } from './layout';
 
 /** How strongly the shade of the trees darkens the water under them, 0..1 (lib/live_depth.wgsl). */
@@ -39,11 +38,11 @@ export class FloodLive implements LiveLayer {
   private ground: BoxGround | null = null;
   private groundAt = -1;
   /** The trees' canopy over the box drawn (flood-state.ts `canopyOf`), and the box and the field it was read from; and
-   * that canopy less the crowns the course broke (`felled`). */
+   * that canopy less the crowns the course took (`fallen`). */
   private canopy: { box: string; field: CoverField | null; over: Float32Array } | null = null;
-  private standing: { over: Float32Array; felled: Float32Array | null; left: Float32Array } | null = null;
-  /** The trees the course breaks (flood-felling.ts `fellingOf`): the frame, its box and the cover they were read from. */
-  private felled: (Felled & { frame: CourseFrame; cover: Kinds | null }) | null = null;
+  private standing: { over: Float32Array; fallen: Float32Array | null; left: Float32Array } | null = null;
+  /** The frame whose shares of fallen trees the live map holds. */
+  private fallen: CourseFrame | null = null;
   /** The state's textures and their data, of the size of the box. */
   private state: Texture | null = null;
   private more: Texture | null = null;
@@ -56,22 +55,20 @@ export class FloodLive implements LiveLayer {
   /** `cover`: the cover of the frame shown (none: no cover is drawn). */
   constructor(private course: FloodCourse, private cover: () => Kinds | null) {}
 
-  /** The trees the course under way breaks now, by the frame before the clock (the front has passed what it
-   * holds), set for the live map's draws (land.ts `felling`); none once the map shows the course laid (its dead are the
-   * core's then). Whether they changed: the slow picture is to be drawn anew. */
+  /** The trees the course under way has taken, by the frame before the clock (the front has passed what it holds), set
+   * for the live map's draws (land.ts `fallen`); none once the map shows the course laid (its dead are the core's then).
+   * Whether they changed: the slow picture is to be drawn anew. */
   fell(): boolean {
-    const land = this.land, view = this.course.view(), cover = this.cover(), was = this.felled;
+    const land = this.land, view = this.course.view(), was = this.fallen;
     if (!land || !view) {
-      this.felled = null;
-      land?.felling.clear();
+      this.fallen = null;
+      land?.fallen.clear();
       return was !== null;
     }
     const f = view.from;
-    if (was && was.frame === f && was.cover === cover) return false;
-    const box: SampleBox = [f.first[0], f.first[1], f.w, f.h], data = new Float32Array(fellingSize(box));
-    fellingOf(f, cover, land.tiles.map.cell_m, box, land.sampleM, was, data);
-    this.felled = { frame: f, box, cover, data };
-    land.felling.set(this.felled, land.sampleM, f.time);
+    if (was === f) return false;
+    this.fallen = f;
+    land.fallen.set(f.fallen, [f.first[0], f.first[1], f.w, f.h], land.sampleM);
     return true;
   }
 
@@ -163,20 +160,19 @@ export class FloodLive implements LiveLayer {
     return this.canopy!.over;
   }
 
-  /** The canopy `over` box `box` less the crowns the course broke (`felled`; its share of the crowns standing over each
-   * sample): made again where either changed. */
+  /** The canopy `over` box `box` less the crowns of the trees the course took (`fallen`): made again where either
+   * changed. */
   private standingFor(over: Float32Array, box: SampleBox): Float32Array {
-    const f = this.felled, was = this.standing;
-    if (was && was.over === over && was.felled === (f?.data ?? null)) return was.left;
+    const f = this.fallen, was = this.standing;
+    if (was && was.over === over && was.fallen === (f?.fallen ?? null)) return was.left;
     const left = over.slice(), [x0, y0, w, h] = box;
     if (f) {
-      const [fx, fy, fw, fh] = f.box;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const gx = x0 + x - fx, gy = y0 + y - fy;
-        if (gx >= 0 && gy >= 0 && gx < fw && gy < fh) left[CANOPY_NUMBERS * (y * w + x)] *= f.data[FELLING_NUMBERS * (gy * fw + gx) + 3];
+        const gx = x0 + x - f.first[0], gy = y0 + y - f.first[1];
+        if (gx >= 0 && gy >= 0 && gx < f.w && gy < f.h) left[CANOPY_NUMBERS * (y * w + x)] *= 1 - f.fallen[gy * f.w + gx];
       }
     }
-    this.standing = { over, felled: f?.data ?? null, left };
+    this.standing = { over, fallen: f?.fallen ?? null, left };
     return left;
   }
 

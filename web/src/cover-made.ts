@@ -51,7 +51,7 @@ export class CoverMaker {
     const s = made.sheet, widest = (a: Float64Array, l: number) => a.subarray(l * n, (l + 1) * n).reduce((x, y) => Math.max(x, y), 0);
     const out: Kinds = {
       w, h, planes: P, cols, table: s.table, field: { w, h, layers, data: s.field },
-      tallest: LATTICES.map((_, l) => widest(s.tall, l)), widest: LATTICES.map((_, l) => widest(s.wide, l)), walls, felled: s.felled.some(f => f !== 0), trees: s.trees, stood: s.stood, fresh,
+      tallest: LATTICES.map((_, l) => widest(s.tall, l)), widest: LATTICES.map((_, l) => widest(s.wide, l)), walls, felled: s.felled.some(f => f !== 0), stood: s.stood, fresh,
     };
     this.sets[slot] = made;
     this.last = { made, kinds: out, slot };
@@ -62,5 +62,5 @@ export class CoverMaker {
 /** The buffers of a set for a map of `n` squares, `w` across, whose kinds' table lays its planes as `texel` says. */
 function sheetOf(a: Pick<Sheet, 't' | 'kindRow' | 'walls' | 'run' | 'autumn' | 'latitude' | 'sea' | 'before' | 'P' | 'n' | 'w' | 'texel'> & { cols: number; down: number; layers: number }): Sheet {
   const { cols, down, layers, ...rest } = a;
-  return { ...rest, table: new Float32Array(4 * cols * down * a.n), field: new Float32Array(4 * layers * a.n), tall: new Float64Array(LATTICES.length * a.n), wide: new Float64Array(LATTICES.length * a.n), felled: new Uint8Array(a.n), trees: new Array(a.n), stood: new Float32Array(STOOD.n * a.P.kinds * a.n) };
+  return { ...rest, table: new Float32Array(4 * cols * down * a.n), field: new Float32Array(4 * layers * a.n), tall: new Float64Array(LATTICES.length * a.n), wide: new Float64Array(LATTICES.length * a.n), felled: new Uint8Array(a.n), stood: new Float32Array(STOOD.n * a.P.kinds * a.n) };
 }

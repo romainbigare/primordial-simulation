@@ -17,7 +17,7 @@ const RUN_OUT_STEPS: usize = 4;
 /// The end of a flood's course as a job (`job::Seq`): the course run to its end in slices of `RUN_OUT_STEPS` steps
 /// ("run out", `Course::steps`: pieces of one go's course, bit for bit, `Course::advance`); what it
 /// leaves taken ("taken", `World::take_course`: none where it lays nothing) and the ground under it scoured and laid
-/// (`World::scour_flood`); where that moved ground, the samples built again over it (`Rebuild::reshape`, a job of its
+/// (`World::scour_flood`) and the logs of the trees it dug out made (`Course::dig`); where that moved ground, the samples built again over it (`Rebuild::reshape`, a job of its
 /// own); then the rest of the flood ("flood laid", `World::flood`).
 pub struct CourseEnd(Seq<Ebbing, World>);
 
@@ -47,9 +47,13 @@ impl CourseEnd {
                 |e: &Ebbing| e.course.as_ref().map_or(0, |c| slices(c.steps_left(), RUN_OUT_STEPS)),
             ),
             Entry::stage("taken", |e: &mut Ebbing, w: &mut World| {
-                let course = e.course.take().expect("a course to take");
+                let mut course = e.course.take().expect("a course to take");
                 e.left = w.take_course(&course);
                 let scoured = e.left.as_mut().is_some_and(|left| w.scour_flood(left));
+                if let Some(left) = &mut e.left {
+                    course.dig(w, left.flooded.iter().map(|f| (f.k, f.dug)));
+                    left.logs = course.logs();
+                }
                 e.taken = Some((e.left.is_some(), scoured));
             }),
             Entry::later(

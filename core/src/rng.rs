@@ -38,6 +38,8 @@ pub enum Purpose {
     Edit,
     /// The weather's east-west daily draws at each point of its lattice (`flow::air::weather`)
     WeatherEast,
+    /// Which trees a flood breaks make logs, and where on their ground
+    Drift,
 }
 
 /// The number of values of a 16-bit uniform.

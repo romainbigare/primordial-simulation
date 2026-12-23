@@ -7,6 +7,7 @@ mod copies;
 mod courses;
 mod deluges;
 mod impacts;
+mod logs;
 mod marks;
 mod ponds;
 mod shaping;

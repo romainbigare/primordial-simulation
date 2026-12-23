@@ -77,8 +77,7 @@ fn from_plane(t: i32) -> i32 { return kind_plane(1, t); }
 fn to_plane(t: i32) -> i32 { return kind_plane(2, t); }
 fn height_plane(t: i32) -> i32 { return kind_plane(3, t); }
 fn width_plane(l: i32, t: i32) -> i32 { return kind_plane(4 + l, t); }
-fn bound_plane(t: i32) -> i32 { return kind_plane(4 + COVER_LATTICES, t); }
-fn closed_plane(t: i32) -> i32 { return kind_plane(5 + COVER_LATTICES, t); }
+fn closed_plane(t: i32) -> i32 { return kind_plane(4 + COVER_LATTICES, t); }
 // A kind's plants come in up to this many groups by size, the large first (`GROUPS`, lib/layout.wgsl); a mark's place among
 // them is kept in this many steps a group (`decide`).
 const PLACE_STEPS = 16;

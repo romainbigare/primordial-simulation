@@ -85,6 +85,7 @@ fn age_sheets(w: &mut World, s: &mut Scratch, dt: f64) {
     let fades = (-dt / (w.cfg.edit_silt_days * crate::units::DAY)).exp() as f32;
     let silt = |x: f32| if x * fades < SILT_LEAST { 0.0 } else { x * fades };
     w.aftermath.flood.iter_mut().for_each(|f| f.1 = [f.1[0] * kept as f32, f.1[1], f.1[2] * rots, silt(f.1[3])]);
+    w.age_logs(dt);
     if s.state.sheet.iter().all(|&m3| m3 <= 0.0) {
         s.state.sheet = Vec::new();
         w.aftermath.flood.iter_mut().for_each(|f| f.1[0] = 0.0);

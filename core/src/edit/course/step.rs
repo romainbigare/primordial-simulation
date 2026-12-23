@@ -332,6 +332,7 @@ impl Field {
                 self.clipped += (-d).max(0.0) * area;
                 self.d[c] = d.max(0.0);
                 self.through[c] = self.stream(c, room.out[c]) as f32;
+                self.most[c] = self.most[c].max(room.out[c] as f32);
                 self.record(c, (dt, t), law, done);
             }
             done.next = done.next.min(self.crossing(c, law.g, forced.most[c]));
