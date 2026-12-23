@@ -5,14 +5,15 @@ use crate::units::SIGMA;
 
 /// The layer of remains on the drier ground of a cell: the relative vapour of the air in it at its top and at its
 /// bottom, the share of what its ground holds for roots that its ground holds, and its sorption curve's scale and power
-/// at its temperature; and the share of the cell's land saturated, where no flame runs (`inside::wet_ground`).
+/// at its temperature; and the share of the cell's land saturated (`inside::wet_ground`) or under a
+/// flood's sheet, where no flame runs.
 #[derive(Clone)]
 pub(super) struct Layer {
     pub(super) top: f64,
     pub(super) bottom: f64,
     pub(super) wet: f64,
     pub(super) curve: [f64; 2],
-    pub(super) saturated: f64,
+    pub(super) awash: f64,
 }
 
 /// Steps of halving that find where the liquid of a layer reaches a bound (`Layer::share`): its depth to 2^-40.

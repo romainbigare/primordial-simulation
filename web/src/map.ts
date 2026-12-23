@@ -25,7 +25,7 @@ import { MapState } from './map-state';
 import { draw } from './map-frame';
 import { airDefer, airFps, airLive, betweenSoon, releaseGenerations, screenMs, seasonDue, waterLive } from './map-clock';
 import { screenCover } from './map-compose';
-import { fit, framePlace, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf } from './map-camera';
+import { fit, framePlace, moving, limit, lookAt, viewMoved, placeUnder, resize, setCovered, setFill, sightAt, viewOf, wholeScreen } from './map-camera';
 import { bindPointer } from './map-pointer';
 import { gaugesOf } from './map-gauges';
 import type { PlateGauges } from './debug-plates';
@@ -171,6 +171,9 @@ export class MapView {
 
   /** The part of the map in view. */
   view(): View { return viewOf(this.st); }
+
+  /** The whole screen in squares, past the map's edges too. */
+  shown(): { x: number; y: number; w: number; h: number } { return wholeScreen(this.st); }
 
   fit(): void { fit(this.st); }
 

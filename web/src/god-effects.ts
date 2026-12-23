@@ -1,6 +1,7 @@
 // The effects of the strokes that outlast the brush: the meteor shower, the storm and the waves (with the floods they
 // start). events.ts says where the brush is and when a stroke ends; this holds the one list of events they write
-// (tool-events.ts), moves them on at each frame (`tick`), and reads from it what shakes, flashes and buzzes (jolt.ts) and
+// (tool-events.ts), moves them on at each frame (`tick`), and reads from it what shakes, flashes, buzzes (jolt.ts) and sounds
+// (sound-cues.ts), and
 // what the map's layers show of them (tool-specs.ts, air-*.ts).
 import type { Editor, GodPage } from './god-types';
 import type { Stroke } from './god-paint';
@@ -11,6 +12,7 @@ import { Shower, type Meteor } from './meteor';
 import { Storm } from './storm';
 import { scene } from './scene-clock';
 import { joltOf } from './jolt';
+import { cuesOf } from './sound-cues';
 import { toolEvents, type ToolEvents } from './tool-events';
 
 /** What the effects ask of the events. */
@@ -38,8 +40,11 @@ export class Effects {
   jolted: { shakePx: [number, number]; flash: number } = { shakePx: [0, 0], flash: 0 };
   private joltS = 0;
 
+  private page: GodPage;
+
   constructor(host: EffectHost) {
     const { page } = host, where = () => host.stroke()?.now ?? null;
+    this.page = page;
     this.events = toolEvents(nowS => scene.of(nowS * 1000) / 1000, () => page.wake());
     this.shower = new Shower({
       where, radiusM: () => host.radiusM(), squareM: () => page.squareM(),
@@ -86,7 +91,7 @@ export class Effects {
    * way (a new world, or an event cut short). */
   clear(stroke?: number): void {
     this.events.clear(stroke);
-    if (stroke === undefined) { this.shower.clear(); this.storm.clear(); this.blow.clear(); this.floods.clear(); }
+    if (stroke === undefined) { this.page.hush(); this.shower.clear(); this.storm.clear(); this.blow.clear(); this.floods.clear(); }
   }
 
   /** Whether anything of the effects is still in the air or on the way: a body falling or its waves, a boot, a wave to
@@ -94,11 +99,12 @@ export class Effects {
   moving(): boolean { return this.shower.inAir() || this.blow.inAir() || this.floods.comingAshore(); }
 
   /** A moment of the effects at `nowS` (s): the shower and the storm move on, the waves due ashore come ashore, and the
-   * senses are told what the events do: the shake and the flash (`jolted`), and the phone buzzes once for each buzz. */
+   * senses are told what the events do: the shake and the flash (`jolted`), the phone buzzes once for each buzz and each strike sounds. */
   tick(nowS: number): void {
     this.shower.tick(nowS); this.storm.tick(nowS); this.blow.tick(nowS);
     this.floods.tick(scene.ms());
     const j = joltOf(this.events, nowS, this.joltS);
+    for (const cue of cuesOf(this.events, nowS, this.joltS)) this.page.heard(cue);
     this.joltS = nowS;
     this.jolted = j;
     if (j.buzzMs > 0) navigator.vibrate?.(j.buzzMs);

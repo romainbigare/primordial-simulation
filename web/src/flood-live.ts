@@ -49,6 +49,10 @@ export class FloodLive implements LiveLayer {
   private silt: Texture | null = null;
   private data = { state: new Float32Array(0), more: new Uint16Array(0), silt: new Uint16Array(0) };
   private reached: Squares | null = null;
+  /** The course's uniforms and the times the liquid came, as this frame holds them (null: no flood this frame), and the
+   * ones of no flood (a box of no size). */
+  private times: Draw['binds'] | null = null;
+  private none: Draw['binds'] | null = null;
   /** What the state's textures hold now (null: to be written). */
   private written: { from: CourseFrame; to: CourseFrame; ground: BoxGround; canopy: Float32Array } | null = null;
 
@@ -104,6 +108,7 @@ export class FloodLive implements LiveLayer {
   private prepare(f: LiveFrame): void {
     const { gpu, ox, oy, s, d, w: W, h: H, map } = f;
     this.drawn = null;
+    this.times = null;
     const land = this.land, view = this.course.view() ?? this.standingView();
     if (!view || f.layerView || !land) return;
     const laws = land.lawBinds(gpu, land.screen, between.ground()), mpp = map.cellM / (s * d), missing = notMade(gpu, ['moving_flood']);
@@ -124,7 +129,20 @@ export class FloodLive implements LiveLayer {
     }
     const u = new Uniforms(COURSE_VEC4S).vec4(box[0] * side, box[1] * side, side).vec4(box[2], box[3])
       .vec4(SHADE_STRENGTH, this.course.view() ? 0 : 1, view.share, view.to.time - view.time).vec4(view.realS % REAL_WRAP_S, view.pace);
-    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, [BIND.course]: u.buffer, [BIND.courseState]: state, [BIND.courseMore]: more, [BIND.courseSilt]: silt, ...f.binds } };
+    this.times = { [BIND.course]: u.buffer, [BIND.courseMore]: more };
+    this.drawn = { rect: [x0, y0, x1 - x0, y1 - y0], binds: { ...laws, ...this.times, [BIND.courseState]: state, [BIND.courseSilt]: silt, ...f.binds } };
+  }
+
+  /** The bindings of `arrived` (lib/course.wgsl) on `gpu` for the frame: where the liquid of the flood drawn has come, for
+   * the fire's draws, asked after this layer's `frame`. */
+  arrivals(gpu: Gpu): Draw['binds'] {
+    if (this.times) return this.times;
+    if (!this.none) {
+      const more = gpu.texture('flood', 1, 1, 'rgba16float');
+      gpu.write(more, new Uint16Array(MORE_NUMBERS));
+      this.none = { [BIND.course]: new Uniforms(COURSE_VEC4S).buffer, [BIND.courseMore]: more };
+    }
+    return this.none;
   }
 
   draw(p: Pass, _f: LiveFrame, trees: Texture): void {

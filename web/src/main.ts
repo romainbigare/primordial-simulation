@@ -2,7 +2,7 @@
 // frame and layer shown), page-play.ts (play and god mode) and page-live.ts (the world open). This joins the page's
 // buttons and keys to them and opens the world asked for.
 import { fetchBytes } from './data';
-import { installAmbient } from './ambient-control';
+import { installSound } from './sound-control';
 import { CLASSES } from './earth';
 import { schedule } from './schedule';
 import { PHONE, watchCovered } from './panels';
@@ -21,7 +21,7 @@ import { download, load, newWorld, openSaved, startLive, stopReference } from '.
 showErrors($('errors'));
 $('play').innerHTML = iconSvg('play', 'go') + iconSvg('pause', 'pause');
 fillIcons(document);
-installAmbient();
+installSound();
 $('play').onclick = togglePlay;
 $('reference-cancel').onclick = stopReference;
 $('reference-play').onclick = () => { $('reference-arrival').hidden = true; holds.drop('arrival'); };

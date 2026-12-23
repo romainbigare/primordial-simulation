@@ -163,7 +163,7 @@ export const EMPTY_FRAME: CourseFrame = { first: [0, 0], w: 0, h: 0, time: 0, ov
 
 /** The water the floods left standing (`flood`) and the silt their backwash carried out into the open liquid (`silt`,
  * `floodSilt`) as a still frame over the box of the samples they lie on, on a map `across` samples wide: of each its
- * depth, no current, and come long ago (arrival −∞), with the silt, as a course's last frame holds them, so the live
+ * depth, no current, and come long ago (arrival −∞; no other sample has come), with the silt, as a course's last frame holds them, so the live
  * layer draws them by the same path; null where neither is. */
 export function standingOf(flood: FloodSample[], silt: Silt[], across: number): CourseFrame | null {
   const wet = flood.filter(f => f.stands > 0), ks = [...wet.map(f => f.k), ...silt.map(c => c[0])];
@@ -171,8 +171,8 @@ export function standingOf(flood: FloodSample[], silt: Silt[], across: number): 
   const xs = ks.map(k => k % across), ys = ks.map(k => Math.floor(k / across));
   const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1;
   const data = new Float32Array(4 * w * h);
-  for (let i = 0; i < w * h; i++) data[4 * i + 3] = -Infinity;
-  wet.forEach((f, i) => { data[4 * ((ys[i] - y0) * w + xs[i] - x0)] = f.stands; });
+  for (let i = 0; i < w * h; i++) data[4 * i + 3] = NaN;
+  wet.forEach((f, i) => { const j = 4 * ((ys[i] - y0) * w + xs[i] - x0); data[j] = f.stands; data[j + 3] = -Infinity; });
   return { first: [x0, y0], w, h, time: 0, over: true, data, fallen: new Float32Array(w * h), logs: NO_LOGS, silt, swollen: [], marked: [] };
 }
 

@@ -3,6 +3,8 @@
 use crate::support::{bed_of, liquid_to, start, HEAT_OVER, REMAINS_KG};
 use pcore::cover::{Parts, MATTER, WALL};
 use pcore::flame::{self};
+use pcore::space::terrain::SAMPLE_DEPTH;
+use worldgen::life::{KINDS, LIGHT_ROW};
 use worldgen::testkit::{self, dry_lands, small_world, Books};
 
 /// Remains on a cell with no cover to give their leaf area cover none of its ground (`flame::beds`): a strike does not
@@ -43,4 +45,56 @@ fn heat_burns_every_taker_on_the_share_it_lights() {
     assert!(slain.len() == 1 && slain[0].cause == pcore::life::FLAME && (slain[0].members - MEMBERS * lit).abs() < 1e-6, "told {slain:?}");
     assert!((w.counts.takers_died[pcore::life::FLAME as usize] - MEMBERS * lit).abs() < 1e-6);
     books.assert_kept(&w, 1e-9);
+}
+
+/// More heat than any bed takes to light, J a m²: an edit adds what is needed (`flame::needed`).
+const MORE_THAN_NEEDED: f64 = 1e12;
+
+/// Ground a flood has soaked burns over less land, and land under the sheet it left carries no flame: the same remains
+/// under the same heat burn on a dry cell's land, on less of it once a flood stood there (its saturated share), on no
+/// more than half with a sheet standing on half its samples, and on none with the sheet over them all; the books are kept
+/// through the flood and the flame.
+#[test]
+fn heat_after_a_flood_burns_less_land() {
+    use pcore::edit::{Act, Brush, Edit};
+    let mut dry = small_world();
+    worldgen::life::soil(&mut dry, &worldgen::chemistry0().1.soil);
+    dry.cfg.phys.strikes = 0.0;
+    let i = testkit::mild_land(&dry);
+    let [x0, y0, x1, y1] = dry.map.bounds(i);
+    let brush = Brush { centre: [(x0 + x1) / 2.0, (y0 + y1) / 2.0], radius_m: 0.5 * dry.map.side };
+    let mut flooded = dry.clone();
+    let books = Books::now(&flooded);
+    assert_eq!(flooded.edit(&[Edit { place: brush.centre, act: Act::Rain { radius_m: 1000.0, depth_m: 1.0 } }]), [true]);
+    books.assert_kept(&flooded, 1e-9);
+    // A sheet standing on the first samples of the cell, the share `share` of them: its record and the cell's sheet.
+    let under_sheet = |share: f64| {
+        let mut w = dry.clone();
+        let s = w.terrain_samples();
+        let mut ks: Vec<u32> = w.map.leaves()[i].split(SAMPLE_DEPTH).map(|f| s.index(&f) as u32).collect();
+        ks.truncate((share * ks.len() as f64) as usize);
+        ks.sort_unstable();
+        w.aftermath.flood = ks.into_iter().map(|k| (k, [0.5, 0.5, 0.0, 0.0])).collect();
+        let m3 = 0.5 * share * pcore::contract::land(&w, i);
+        pcore::flow::lay_sheet(&mut w, &[(i, m3)]);
+        w
+    };
+    let burnt = |w: &mut pcore::World| {
+        // (Cover and remains laid after the flood: the worlds differ by their ground and what stands on it alone.)
+        testkit::cover(w, i, KINDS[LIGHT_ROW].kg);
+        let p = Parts::of(&w.chem).unwrap();
+        for (q, kg) in [MATTER, WALL].into_iter().zip(REMAINS_KG) {
+            testkit::put_kg_m2(w, p.sub[q], i, kg);
+        }
+        let books = Books::now(w);
+        w.edit(&[Edit { place: brush.centre, act: Act::Heat { radius_m: brush.radius_m, joules_m2: MORE_THAN_NEEDED } }]);
+        w.settle();
+        books.assert_kept(w, 1e-9);
+        w.counts.flamed.iter().find(|f| f.0 == i as u32).map_or(0.0, |f| f.1.share as f64)
+    };
+    let (before, after) = (burnt(&mut dry.clone()), burnt(&mut flooded));
+    let (half, whole) = (burnt(&mut under_sheet(0.5)), burnt(&mut under_sheet(1.0)));
+    assert!(before > 0.5 && after < before, "{after} of the flooded cell burnt, {before} of the dry one");
+    assert!(half > 0.0 && half <= 0.5, "{half} of a cell half under a sheet burnt");
+    assert_eq!(whole, 0.0, "a cell under a sheet burnt");
 }

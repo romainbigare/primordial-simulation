@@ -92,3 +92,33 @@ fn course_surface(at: vec2f) -> Surface {
   if (held <= 0.0) { return Surface(-NO_LIQUID_M, 0.0, 0.0, 0.0, vec2f(0.0), 0.0, canopy, silt, left_share); }
   return Surface(level, depth / held, reach, held, flow / held, age / held, canopy, silt, left_share);
 }
+
+// Steam rises where the liquid came over a fire for `STEAM_S` s of the scene, its grey-white `STEAM_RGB`.
+const STEAM_S = 4.0; const STEAM_RGB = vec3f(0.86, 0.87, 0.88);
+
+// Whether the liquid has come to `at` (m from the map's corner) by the time shown: the share of the point it has (x, 0..1,
+// by the weights `course_surface` reads the liquid with) and how long ago, s of the scene (y, the mean over those, at the
+// course's pace now). Both 0 where no flood is drawn (a box of no size).
+fn arrived(at: vec2f) -> vec2f {
+  if (course.size.x <= 0.0) { return vec2f(0.0); }
+  let c = b_spline((at - course.place.xy) / course.place.z - 0.5);
+  let last = vec2i(course.size.xy) - 1;
+  var share = 0.0;
+  var age = 0.0;
+  for (var k = 0; k < B_TAPS; k++) {
+    let since = textureLoad(course_more, clamp(b_texel(c, k), vec2i(0), last), 0).x - course.look.w;
+    if (since > 0.0) {
+      let w = b_weight(c, k);
+      share += w;
+      age += w * since;
+    }
+  }
+  return vec2f(share, age / max(share * course.clock.y, 1e-4));
+}
+
+// The smoke `smoke` (premultiplied) of a fire where the liquid has come (`reached`, `arrived`): it turns to steam, which
+// thins out over `STEAM_S`; no more rises after.
+fn quenched(smoke: vec4f, reached: vec2f) -> vec4f {
+  let steam = vec4f(STEAM_RGB * smoke.a, smoke.a) * (1.0 - ease(0.0, STEAM_S, reached.y));
+  return mix(smoke, steam, reached.x);
+}

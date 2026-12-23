@@ -20,8 +20,9 @@ export class BrushFireLayer implements LiveLayer {
   private readonly need: LiveNeed = { moves: false, nextMs: Infinity };
   private drawn: { rect: number[]; binds: Draw['binds'] } | null = null;
 
-  /** `read`: the brush's fire now (null: none). */
-  constructor(private read: (nowMs: number) => BrushFireSpec | null) {}
+  /** `read`: the brush's fire now (null: none); `arrivals`: the bindings that say where a flood's liquid has come
+   * (flood-live.ts `arrivals`). */
+  constructor(private read: (nowMs: number) => BrushFireSpec | null, private arrivals: (gpu: Gpu) => Draw['binds']) {}
 
   warm(gpu: Gpu): void { notMade(gpu, ['brushfire']); }
 
@@ -39,7 +40,7 @@ export class BrushFireLayer implements LiveLayer {
       const { origin, corner, mpp } = a;
       const u = new Uniforms(4).vec4(origin[0], origin[1], mpp).vec4(corner[0] - origin[0], corner[1] - origin[1], f.budget.embers)
         .vec4(...a.at(spec.at), spec.radiusM, spec.progress).vec4(a.timeS, spec.burstMs, ...BREEZE_M_S);
-      if (!missing.length) this.drawn = { rect, binds: { ...f.binds, [BIND.brush]: u.buffer } };
+      if (!missing.length) this.drawn = { rect, binds: { ...this.arrivals(f.gpu), ...f.binds, [BIND.brush]: u.buffer } };
     }
     this.need.moves = rect !== null;
     this.need.trees = this.drawn !== null;

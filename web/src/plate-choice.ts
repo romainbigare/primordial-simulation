@@ -22,6 +22,9 @@ export const SOFT_LEVELS = 4;
 /** The area `cover` finds, relative to the screen's, below which a gap is rounding. */
 const AREA_ROUNDING = 1e-9;
 
+/** The way east `dx` squares on a map `w` squares across that repeats east and west, taken the shorter way round. */
+export const nearWay = (dx: number, w: number): number => dx - Math.round(dx / w) * w;
+
 /** The left edges of the copies of the map a screen of width `w` shows with `cam`: one for an island, the columns that
  * reach the screen for a globe. */
 export function copiesOf(g: Grid, cam: Camera, w: number, wrap: boolean): number[] {

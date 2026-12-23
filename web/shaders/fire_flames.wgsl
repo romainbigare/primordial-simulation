@@ -1,8 +1,9 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl fire_scar.wgsl smoke.wgsl flame.wgsl fire_front.wgsl live_depth.wgsl live_view.wgsl live_ground.wgsl trees_read.wgsl visibility.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl fire_scar.wgsl smoke.wgsl flame.wgsl fire_front.wgsl live_depth.wgsl live_view.wgsl live_ground.wgsl trees_read.wgsl visibility.wgsl course.wgsl
 // The flames over the live map (web/src/flames.ts; drawn only about the fronts that move): the flames along the front of
 // each burning patch (the outer edge of the square's burnt share, fire_burn.wgsl `under_share`) and of a burn of god
 // mode as it grows (fire.wgsl `burn_at`), the glow of their zone and the ground ahead, and the sparks (lib/flame.wgsl).
-// Light the flames give is added to the map's colour. Colours are the screen's shares, 0..1, premultiplied.
+// Light the flames give is added to the map's colour; none where a flood's liquid has come (lib/course.wgsl `arrived`).
+// Colours are the screen's shares, 0..1, premultiplied.
 
 // A fire line glows over the ground about it: bright over its zone, whose width is no less than `GLOW_PX` pixels (a
 // front seen from afar is a glowing line), and as a halo ahead of it that dies away over `HALO_LENGTHS` flame lengths
@@ -75,7 +76,7 @@ fn line_light(at: vec2f, line: Line, len: f32, depth: f32, wind: vec2f, e: f32, 
     light += (line_light(at, rank.line, f.length, depth, f.wind, e, time) * front_share(at, f, e) + inner * resolved) * share;
   }
   // (The trees in front of the flames' feet hide them.)
-  let lit = (1.0 - trees_hide(trees_at(v.px), tongue_feet.y / max(tongue_feet.x, 1e-9))) * light.rgb;
+  let lit = (1.0 - trees_hide(trees_at(v.px), tongue_feet.y / max(tongue_feet.x, 1e-9))) * (1.0 - arrived(at).x) * light.rgb;
   let shine = min(FLAME_COVER * max(lit.r, max(lit.g, lit.b)), 1.0);
   return vec4f(lit, shine) * draw.alpha;
 }

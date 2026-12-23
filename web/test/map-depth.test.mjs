@@ -41,7 +41,7 @@ test('compose tree depth only for a prepared draw, from the version with the gre
   const field = { cells: [cell], lattice: { cols: 1, rows: 1, n: 0, levels: new Float32Array(1), stamp: 1 } };
   const sc = { cam: { s: 8, ox: 0, oy: 0 }, w: 8, h: 8, dpr: 1, copies: [0] };
   const fire = { all: [0, 0, 1, 1], boxes() { return { ground: this.all, flames: this.all, smoke: this.all }; }, prepare() { prepares++; }, binds: () => ({}) };
-  const flames = new Flames(fire);
+  const flames = new Flames(fire, () => ({}));
   flames.land = { lawBinds: () => ({}) };
   const live = new LivePass();
   live.layers = [flames];

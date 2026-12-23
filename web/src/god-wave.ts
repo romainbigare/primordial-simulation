@@ -8,8 +8,12 @@ import type { ToolEvents } from './tool-events';
 
 /** Where a wave comes ashore, by the core's rule (wasm/src/edit/reads.rs `run_up`): the place (`at`, squares), the unit vector from
  * there toward the open liquid (`seaward`, east and south) and the height the core gives the wave (`heightM`, m: no higher
- * than the liquid it rises from holds). How far it runs up the land is the flood's (flood-course.ts). */
+ * than the liquid it rises from holds). How far it does run up the land is the flood's (flood-course.ts). */
 export interface RunUp { heightM: number; at: [number, number]; seaward: [number, number] }
+/** What the aim is told of a wave before it is pressed (`aim_wave`): its `RunUp` on the ground as it stands, and about how
+ * far it may run inland there: of its middle (`inlandM`, m) and where each line across its breadth ends (`inland`,
+ * squares). */
+export interface WaveAim extends RunUp { inlandM: number; inland: [number, number][] }
 
 /** A wave as the GPU draws it: where it breaks, m from the map's corner; the way it comes from (a unit vector, toward
  * the open low ground; none, [0, 0]: a ring that runs out from there); the brush's radius, m; how far out it starts (of a

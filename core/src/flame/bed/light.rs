@@ -72,7 +72,7 @@ pub(super) fn ground_liquid(w: &World, p: &Parts, i: usize) -> f64 {
 /// over them, `e` J a m² over the share `over` of the cell (handover.md 11.1): on each patch it first warms and boils off
 /// the liquid they hold, then warms them dry to `t_light` (`to_light`): that is `q` J a m² of the patch's land, and the
 /// heat lights the share min(1, e / q) of `over` of it (`Bed::over`), on the share of its ground the remains cover (off
-/// the cell's saturated share, where liquid stands): a bed burnt whole, all of it dry, its crowns with it (`Bed::kept`:
+/// the cell's share saturated or under a sheet): a bed burnt whole, all of it dry, its crowns with it (`Bed::kept`:
 /// the heat keeps its flame where it would carry none of its own). Returns each patch's bed with the heat it took, J, and the liquid it boiled off, kg; or why none:
 /// nothing that burns, nothing that covers its ground, snow over it, or no air read yet.
 pub fn heated(w: &World, p: &Parts, i: usize, (e, over): (f64, f64)) -> Vec<Result<(Bed, f64, f64), Unlit>> {
@@ -85,7 +85,7 @@ pub fn heated(w: &World, p: &Parts, i: usize, (e, over): (f64, f64)) -> Vec<Resu
         .map(|(k, part)| {
             let (Fuel { share, load, cured, cover, t, heat, dry, .. }, l, liquid, q) =
                 to_light(w, p, (i, k, part), ground_liquid, &mut layer_of)?;
-            let lit = over * (e / q.max(f64::MIN_POSITIVE)).min(1.0) * (1.0 - l.saturated);
+            let lit = over * (e / q.max(f64::MIN_POSITIVE)).min(1.0) * (1.0 - l.awash);
             let particle_rho = chem.subs[p.sub[WALL]].density[0];
             let crowns = crowns(w, p, (i, k));
             let mut bed = Bed {

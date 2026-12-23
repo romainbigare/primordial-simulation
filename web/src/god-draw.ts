@@ -92,11 +92,15 @@ export function drawSight(ctx: CanvasRenderingContext2D, cx: number, cy: number)
   ctx.restore();
 }
 
+/** A tag's pill: its height, the room about its words, and how far it stands under what it names, css px. */
+const TAG_PX = 22, TAG_PAD_PX = 16, TAG_GAP_PX = 6, TAG_FONT = '600 12px system-ui, sans-serif';
+/** The room a pill of `text` takes across, css px. */
+const tagWidth = (ctx: CanvasRenderingContext2D, text: string): number => { ctx.font = TAG_FONT; return ctx.measureText(text).width + TAG_PAD_PX; };
+
 /** The brush's size `text` under the brush at (cx, cy), `r` css px, on a dark pill. */
 export function drawSizeTag(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, text: string): void {
   ctx.save();
-  ctx.font = '600 12px system-ui, sans-serif';
-  const w = ctx.measureText(text).width + 16, h = 22, x = cx - w / 2, y = cy + r + 6;
+  const w = tagWidth(ctx, text), h = TAG_PX, x = cx - w / 2, y = cy + r + TAG_GAP_PX;
   ctx.fillStyle = 'rgba(0,0,0,.6)';
   ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
@@ -138,3 +142,57 @@ export function drawReason(ctx: CanvasRenderingContext2D, cx: number, cy: number
   lines.forEach((l, k) => ctx.fillText(l, bx + 8, by + 18 + 16 * k));
   ctx.restore();
 }
+
+/** The width of an aim's lines, css px, over a dark edge as much wider. */
+const AIM_PX = 1.5, AIM_EDGE_PX = 2;
+/** The head of an aim's arrow is this long, css px. */
+const HEAD_PX = 7;
+
+/** A thin line of `ink` through `points` (css px), edged dark; `dashed`, broken. */
+export function drawLine(ctx: CanvasRenderingContext2D, points: [number, number][], ink: string, dashed = false): void {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = 0.85;
+  for (const [width, colour] of [[AIM_PX + AIM_EDGE_PX, 'rgba(0,0,0,.45)'], [AIM_PX, ink]] as const) {
+    ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.setLineDash(dashed ? [6, 6] : []);
+    ctx.beginPath();
+    points.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Where the middle of a pill `w` by `h` css px goes that names the arrow from `tail` to `head` in a view of `W` by `H`:
+ * past the tail, beside the arrow's middle on either side or past its head, each brought into the view, the first of
+ * these that leaves the arrow clear, so both are read; past the tail where none does. */
+export function tagPlace(tail: [number, number], head: [number, number], [w, h]: [number, number], [W, H]: [number, number]): [number, number] {
+  const length = Math.hypot(tail[0] - head[0], tail[1] - head[1]) || 1;
+  const ux = (tail[0] - head[0]) / length, uy = (tail[1] - head[1]) / length;
+  const within = (v: number, half: number, most: number) => Math.min(Math.max(v, half), most - half);
+  // The middle of the pill that clears the point `at` the way (x, y), in the view.
+  const past = (at: [number, number], x: number, y: number, gap: number): [number, number] => {
+    const d = (Math.abs(x) * w + Math.abs(y) * h) / 2 + gap;
+    return [within(at[0] + x * d, w / 2, W), within(at[1] + y * d, h / 2, H)];
+  };
+  const mid: [number, number] = [(tail[0] + head[0]) / 2, (tail[1] + head[1]) / 2];
+  const places = [past(tail, ux, uy, TAG_GAP_PX), past(mid, -uy, ux, HEAD_PX + TAG_GAP_PX), past(mid, uy, -ux, HEAD_PX + TAG_GAP_PX), past(head, -ux, -uy, TAG_GAP_PX)];
+  // (The arrow's line looked at every few px, its barbs' room about it.)
+  const clear = ([x, y]: [number, number]) => Array.from({ length: Math.ceil(length / 2) + 1 }, (_, k) => (k * 2) / length)
+    .every(t => Math.abs(tail[0] + (head[0] - tail[0]) * t - x) >= w / 2 + HEAD_PX / 2 || Math.abs(tail[1] + (head[1] - tail[1]) * t - y) >= h / 2 + HEAD_PX / 2);
+  return places.find(clear) ?? places[0];
+}
+
+/** The tag `text` of the arrow from `tail` to `head` (css px), where `tagPlace` puts it. */
+export function drawArrowTag(ctx: CanvasRenderingContext2D, tail: [number, number], head: [number, number], text: string): void {
+  const view: [number, number] = [ctx.canvas.clientWidth || ctx.canvas.width, ctx.canvas.clientHeight || ctx.canvas.height];
+  const [x, y] = tagPlace(tail, head, [tagWidth(ctx, text), TAG_PX], view);
+  drawSizeTag(ctx, x, y - TAG_PX / 2 - TAG_GAP_PX, 0, text);
+}
+
+/** An arrow from `from` to `to` (css px) in `ink`. */
+export function drawArrow(ctx: CanvasRenderingContext2D, from: [number, number], to: [number, number], ink: string): void {
+  const way = Math.atan2(to[1] - from[1], to[0] - from[0]);
+  const barb = (turn: number): [number, number] => [to[0] - HEAD_PX * Math.cos(way + turn), to[1] - HEAD_PX * Math.sin(way + turn)];
+  drawLine(ctx, [from, to], ink);
+  drawLine(ctx, [barb(0.6), to, barb(-0.6)], ink);
+}
+

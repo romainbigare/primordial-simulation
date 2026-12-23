@@ -109,10 +109,10 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 .seedbig b { display: block; font-size: 34px; line-height: 1; color: var(--ink); letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .tiles3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-top: 10px; }
 .explore-places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
-.explore-places button, .ambient-control button { display: flex; align-items: center; gap: var(--gap); min-height: 44px; border: 0; border-radius: var(--r); padding: 8px 10px; background: var(--chip); font-weight: 600; }
+.explore-places button, .sound-control button { display: flex; align-items: center; gap: var(--gap); min-height: 44px; border: 0; border-radius: var(--r); padding: 8px 10px; background: var(--chip); font-weight: 600; }
 .explore-places button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .explore-places .i { color: var(--accent); }
-.explore-places button:hover, .ambient-control button:hover { background: var(--hover); }
+.explore-places button:hover, .sound-control button:hover { background: var(--hover); }
 .stat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 10px 6px 9px; border-radius: 16px; background: var(--chip); text-align: center; }
 .stat .si { color: var(--accent); margin-bottom: 2px; }
 .stat b { font-size: 15px; line-height: 1.15; font-variant-numeric: tabular-nums; }
@@ -322,6 +322,8 @@ s { display: inline-block; width: 12px; height: 12px; border-radius: 3px; text-d
 
 /* While the ground is made again: a small note with a spinner, under the bar. */
 .busy { position: fixed; z-index: 3; left: 50%; top: calc(var(--edge) + var(--bar) + var(--gap)); transform: translateX(-50%); display: flex; align-items: center; gap: var(--gap); padding: 4px 12px; border-radius: 999px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.result { position: fixed; z-index: 3; left: 50%; top: calc(var(--edge) + var(--bar) + var(--gap) + var(--result-drop)); transform: translateX(-50%); width: max-content; max-width: min(360px, calc(100vw - 2 * var(--edge))); padding: 6px 14px; border-radius: 16px; font-size: 13px; text-align: center; pointer-events: none; animation: result-fade 7s forwards; --result-drop: 32px; }
+@keyframes result-fade { 0% { opacity: 0; } 5%, 85% { opacity: 1; } 100% { opacity: 0; } }
 .busy i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: turn .8s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
@@ -423,6 +425,7 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
   .godhold .hold .i { width: 25px; height: 25px; }
   .godhold .hold.held { transform: scale(.93); box-shadow: 0 0 0 9px color-mix(in srgb, var(--tool) 35%, transparent), 0 4px 14px rgba(0, 0, 0, .45), inset 0 2px 8px rgba(0, 0, 0, .25); }
   .busy { top: calc(var(--top) + var(--world-btn) + var(--gap)); }
+  .result { top: calc(var(--top) + var(--world-btn) + var(--gap) + var(--result-drop)); }
   .errors { top: calc(var(--top) + var(--world-btn) + var(--gap)); }
   .tl { left: var(--edge); right: calc(2 * var(--edge) + var(--btn)); width: auto; transform: none; bottom: var(--above-dock); }
   .fit { bottom: var(--above-dock); }
@@ -482,11 +485,14 @@ input[type=range]::-moz-range-thumb { width: calc(var(--thumb) - 4px); height: c
 @media (max-width: 650px) { .reference-arrival { bottom: calc(var(--bar) + 2 * var(--edge)); } }
 
 /* Optional sound stays within the World panel and is usable with keyboard and touch. */
-.ambient-control { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
-.ambient-control button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
-.ambient-control input { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }
-.ambient-status { flex-basis: 100%; font-size: .8rem; }
-.ambient-status:empty { display: none; }
+.sound-control { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.sound-control button[aria-pressed=true] { color: var(--on-accent); background: var(--accent); }
+.sound-control input[type=range] { flex: 1 1 7rem; min-width: 5rem; min-height: 44px; }
+.sound-status { flex-basis: 100%; font-size: .8rem; }
+.sound-status:empty { display: none; }
+.sound-land { display: flex; align-items: center; justify-content: flex-start; gap: var(--gap); flex-basis: 100%; min-height: 44px; }
+.sound-land input { width: 20px; height: 20px; margin: 0; }
+.sound-status:empty { display: none; }
 
 /* Recovery is available even if world loading cannot finish. */
 .recovery { position: fixed; z-index: 101; left: 50%; transform: translateX(-50%); top: calc(var(--edge) + env(safe-area-inset-top)); width: min(390px, 92vw); padding: 14px; font-size: 14px; }

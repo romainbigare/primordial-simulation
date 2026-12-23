@@ -1,7 +1,8 @@
-// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl fire_scar.wgsl smoke.wgsl flame.wgsl fire_front.wgsl live_depth.wgsl live_view.wgsl live_ground.wgsl trees_read.wgsl visibility.wgsl
+// uses: draw.wgsl ragged.wgsl water.wgsl style.wgsl land.wgsl land_tile.wgsl land_fields.wgsl land_cells.wgsl land_soil.wgsl land_state.wgsl season.wgsl between.wgsl rock.wgsl rock_flows.wgsl rock_channel.wgsl fire.wgsl fire_burn.wgsl fire_scar.wgsl smoke.wgsl flame.wgsl fire_front.wgsl live_depth.wgsl live_view.wgsl live_ground.wgsl trees_read.wgsl visibility.wgsl course.wgsl
 // The ground that burns or is hot, over the live map (web/src/flames.ts; drawn only over the squares that burn or are
 // hot): the embers behind the fronts and the wisps over them, the hot ground's crust and cracks, the thin veil of char,
-// and the glow of the burning squares seen from afar. Colours are the screen's shares, 0..1, premultiplied.
+// and the glow of the burning squares seen from afar. None gives light where a flood's liquid has come
+// (lib/course.wgsl `arrived`). Colours are the screen's shares, 0..1, premultiplied.
 
 // Wisps of smoke over the embers: `WISPS` of a veil as far as they glow, in billows `WISP_M` across.
 const WISPS = 0.25; const WISP_M = 1.5;
@@ -118,6 +119,8 @@ const HOT_GAIN = 2.0;
     let veil = on_liquid * VEIL * max(burnt_by(b) - burnt_by(burn_at_ground(at, max(e, FRONT_SMOOTH * longest))), 0.0);
     cover += (1.0 - cover.a) * vec4f(CHAR * veil, veil);
   }
+  let unreached = 1.0 - arrived(at).x;
+  light *= unreached;
   // Thin wisps of smoke rise from the embers up close: `WISPS` of a veil as far as the embers glow, in billows
   // `WISP_M` across drifting with the wind and rising (smouldering gives a thin white smoke: from memory).
   let ember_glow = min(4.0 * dot(light, LUMA), 1.0);
@@ -127,7 +130,7 @@ const HOT_GAIN = 2.0;
     cover += (1.0 - cover.a) * vec4f(SMOKE_RGB * wisp, wisp);
   }
   // The glow of the burning squares, seen from afar.
-  light += GLOW * GLOW_EARTH * ease(0.0, GLOW_SHARE, f.flame) * min(f.length / GLOW_M, 1.0) * ease(GLOW_E.x, GLOW_E.y, e) * GLOW_RGB;
+  light += GLOW * GLOW_EARTH * ease(0.0, GLOW_SHARE, f.flame) * min(f.length / GLOW_M, 1.0) * ease(GLOW_E.x, GLOW_E.y, e) * unreached * GLOW_RGB;
   // (The trees hide the fire on the ground under a crown.)
   let lit = (1.0 - trees_hide(trees_at(v.px), 0.0)) * light;
   let shine = min(FLAME_COVER * max(lit.r, max(lit.g, lit.b)), 1.0);

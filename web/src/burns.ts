@@ -136,6 +136,9 @@ export class Burns {
   /** Whether a burn plays now. */
   playing(): boolean { return this.list.some(b => !b.over); }
 
+  /** Whether a burn whose front plays lies on square `i`. */
+  alightAt(i: number): boolean { return this.list.some(b => !b.over && b.squares.has(i)); }
+
   /** The world stepped at scene time `now` (ms): the burns whose front is done have burnt out; a burn whose front still plays
    * goes on, whatever the world's frames bring. */
   still(now: number): void { for (const b of this.list) if (this.finished(b, now)) b.over = true; }

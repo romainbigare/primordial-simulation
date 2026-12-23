@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 const built = buildSync({ entryPoints: [new URL('../src/ambient-fields.ts', import.meta.url).pathname], bundle: true, format: 'esm', platform: 'node', write: false });
 const { ambientMix, VOICES } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
-const blank = () => ({ pan: 0, surf: 0, river: 0, canopy: 0, meadow: 0, wind: 0, sand: 0, rain: 0 });
+const blank = () => ({ pan: 0, surf: 0, river: 0, canopy: 0, meadow: 0, wind: 0, sand: 0, rain: 0, fire: 0 });
 test('missing sources do not make sound', () => {
   for (const voice of VOICES) assert.deepEqual(ambientMix([blank()])[voice], { level: 0, pan: 0 });
   for (const voice of VOICES) assert.equal(ambientMix([])[voice].level, 0);
@@ -43,7 +43,8 @@ test('local surf, flow and rain respond to precipitation, freezing and same-date
   cells.rows[TABLE_ROW.shower] = 0;
   land.laws = { liquid_m3: 0.000018 };
   const map = { view: () => ({ x: 0.95, y: 0.52, w: 0.04, h: 0.02 }) };
-  const read = () => sampler.sample({ world, frame: 0, land, live: { cells } }, map, { cover: () => null }, null);
+  let burns = false, heard = true;
+  const read = () => sampler.sample({ world, frame: 0, land, live: { cells } }, map, { cover: () => null }, null, () => burns, heard);
   const mouth = read();
   assert.ok(mouth.surf.level > 0 && mouth.river.level > 0);
   assert.equal(mouth.rain.level, 0);
@@ -54,5 +55,10 @@ test('local surf, flow and rain respond to precipitation, freezing and same-date
   flow = 0;
   assert.equal(read().river.level, 0);
   world.data = Uint8Array.of(0, 0);
+  assert.equal(read().surf.level, 0);
+  // With the land not heard, only what the tools do is left.
+  world.data = Uint8Array.of(1, 0);
+  burns = true; heard = false;
+  assert.equal(read().fire.level, 1);
   assert.equal(read().surf.level, 0);
 });

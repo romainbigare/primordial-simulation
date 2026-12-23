@@ -48,6 +48,9 @@ const DOME_MEAN = 2.0 / 3.0 * LIGHT.z;
 // The light at the point `d` of a dome over the dome's mean: 1 on the mean.
 fn dome_relative(d: vec2f) -> f32 { return dome_lambert(d) / DOME_MEAN; }
 
+// Where no liquid stands near a point, its surface is taken this far below the ground, m.
+const NO_LIQUID_M = 1000.0;
+
 // 0 at a, 1 at b, smooth between (a may be above b). Equal bounds make a step at them: none at them and below, all
 // above (taken over `EASE_STEP`, so no division by none gives a number that is not one).
 const EASE_STEP = 1e-30;

@@ -5,7 +5,7 @@ import { BOOK, inFrame, timed } from './cost';
 import type { Probe, StartKind, Brushed, Settled } from './god-types';
 import type { BlowAsk } from './blow-types';
 import type { Built, Preview } from './ground';
-import type { RunUp } from './god-wave';
+import type { RunUp, WaveAim } from './god-wave';
 import { CellTable } from './cell-table';
 import type { Pacing } from './gear-law';
 import { readWays, type Way } from './ways';
@@ -39,12 +39,23 @@ export interface Policy {
  * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has taken it (`shown`): while the
  * world plays, the worker posts the next only then. */
 /** The core's answer to `runUp` (wasm/src/edit/reads.rs `run_up`): where the wave comes ashore, the way to the open liquid and the
- * height it holds, as five floats after the presence flag. */
+ * height it holds, as floats after the presence flag; null where there is none. */
 function runUpOf(b: Uint8Array): RunUp | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint32(0, true) === 0) return null;
   const f = (i: number) => v.getFloat32(4 + 4 * i, true);
   return { heightM: f(0), at: [f(1), f(2)], seaward: [f(3), f(4)] };
+}
+
+/** The core's answer to `aimWave` (`aim_wave`): a `runUpOf`, then how far inland its middle may run and where each line
+ * across it ends. */
+function waveAimOf(b: Uint8Array): WaveAim | null {
+  const run = runUpOf(b);
+  if (!run) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const f = (i: number) => v.getFloat32(4 + 4 * i, true);
+  const ends = Array.from({ length: (b.byteLength - 4) / 8 - 3 }, (_, k): [number, number] => [f(6 + 2 * k), f(7 + 2 * k)]);
+  return { ...run, inlandM: f(5), inland: ends };
 }
 
 /** What the worker is asked to begin or join a course with (worker.ts `course`). */
@@ -89,6 +100,8 @@ export class Live {
   private answers: ((p: Probe) => void)[] = [];
   /** The answers awaited about where waves come ashore, in the order asked. */
   private runUps: ((r: RunUp | null) => void)[] = [];
+  /** The answers awaited about the aim of a wave, in the order asked. */
+  private waveAims: ((a: WaveAim | null) => void)[] = [];
   /** The answers awaited about how high the wave of a crater is, in the order asked. */
   private splashes: ((heightM: number) => void)[] = [];
   /** The answers awaited of a flood's course (worker.ts `course`), by what was asked, in the order asked. */
@@ -119,6 +132,7 @@ export class Live {
       if (m.kind === 'referenceArrived') return on.referenceArrived(m.id!, Boolean(m.cancelled));
       if (m.kind === 'probe') return this.answers.shift()?.(JSON.parse(m.text) as Probe);
       if (m.kind === 'runup') return this.runUps.shift()?.(runUpOf(m.runup!));
+      if (m.kind === 'waveAim') return this.waveAims.shift()?.(waveAimOf(m.runup!));
       if (m.kind === 'splash') return this.splashes.shift()?.(m.height!);
       if (m.kind === 'course') return this.courses.began.shift()?.(m.began!);
       if (m.kind === 'courseFrame') return this.courses.frames.shift()?.(courseFrameOf(m.course!));
@@ -258,6 +272,11 @@ export class Live {
   runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void {
     this.runUps.push(answer);
     this.worker.postMessage({ cmd: 'runup', at: [x, y], radius: radiusM, height: heightM, tool });
+  }
+  /** Ask what the aim shows of that wave, on the ground as it stands (`WaveAim`; null as `runUp`). */
+  aimWave(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (a: WaveAim | null) => void): void {
+    this.waveAims.push(answer);
+    this.worker.postMessage({ cmd: 'waveAim', at: [x, y], radius: radiusM, height: heightM, tool });
   }
   /** Ask how high the wave of a crater `craterM` m in radius is in standing liquid, by the core's rule (wasm/src/edit/reads.rs
    * `splash_height`), the answer to `answer`. */

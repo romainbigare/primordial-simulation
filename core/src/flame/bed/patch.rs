@@ -45,7 +45,7 @@ impl Bed {
         self.unlit().is_none()
     }
     /// Why it carries no flame (`carries`), or none where it does: a bed covers the ground past the threshold before
-    /// its saturated share is taken off (`patch_bed`), so short of it here its ground is too wet (`Unlit::Wet`); a part
+    /// its share saturated or under a sheet is taken off (`patch_bed`), so short of it here its ground is too wet (`Unlit::Wet`); a part
     /// dry enough to flame short of the least load is too damp (`Unlit::Damp`).
     pub fn unlit(&self) -> Option<Unlit> {
         if self.cover < CARRY_SHARE {
@@ -173,8 +173,8 @@ pub(super) fn patch_bed(
         return Err(Unlit::Thin);
     }
     let l = layer_of.get_or_insert_with(|| layer(w, p, i, t)).clone()?;
-    // The remains on saturated ground are too wet to carry a flame (`inside::wet_ground`).
-    let cover = cover * (1.0 - l.saturated);
+    // The remains on saturated ground, or under a flood's sheet, are too wet to carry a flame (`Layer::awash`).
+    let cover = cover * (1.0 - l.awash);
     // The cured leaves stand in the air near the ground and hold what the curve holds at its vapour.
     let (flaming, top) = (l.share(extinct, 0.0), l.sorbed(l.top));
     let standing = if top < extinct { cured } else { 0.0 };

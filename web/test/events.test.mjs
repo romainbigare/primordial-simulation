@@ -40,6 +40,7 @@ function world() {
   now = 0;
   const log = [], waiting = [], held = [];
   let ground = 0;
+  const answer = {};
   const later = f => waiting.push(f);
   const edit = (what, ...args) => log.push([Math.round(now), what, ...args.map(a => JSON.stringify(a))]);
   const link = {
@@ -52,18 +53,19 @@ function world() {
   const course = new FloodCourse(() => link, () => {});
   const page = {
     holdBox: {}, panel: {}, redraw() {}, wake() {}, toolOn() {}, close() {}, squareM: () => 1000, burnt() {}, wind: () => [1, 0], aim: () => null,
-    waveReply() {}, warmEffect() {}, course, ground: () => [ground, ground], burning: () => false, landAt: () => true,
+    waveReply() {}, warmEffect() {}, told(line) { edit('told', line); }, heard() {}, hush() {}, course, ground: () => [ground, ground], burning: () => false, landAt: () => true,
     slain() {}, struck() {}, undid(id) { edit('undid', id); }, stroked() {}, held: on => held.push(on),
     blow: { reach: () => [], slay() {}, flee() {}, lay() {}, name() {}, trees: () => [], warm() {} },
   };
   const editor = {
     probe: (_x, _y, answer) => later(() => answer({ cell: 0, bounds: [0, 0, 1, 1], land: 1e6, patches: 1, fire: 'yes', low: null })),
     splashHeight: (_c, answer) => later(() => answer(10)),
-    runUp: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height, samples: [] })),
+    runUp: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height })),
+    aimWave: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height, inlandM: 1000, inland: [] })),
     brush: (code, stamps) => { edit('brush', code, stamps); later(() => events.brushed({ cells: [], changed: true })); },
     blow: ask => { edit('blow', ask.kind, ask.at); later(() => events.brushed({ cells: [], changed: true, slain: [] })); },
     settleWithin: () => edit('settle within'),
-    settle: () => { edit('settle'); later(() => events.settled({ burnt: [], slain: [], squares: [], unplanted: '', unrained: '', planted: 0, roots: null, undo: true, filled: 0 })); },
+    settle: () => { edit('settle'); later(() => events.settled({ burnt: [], slain: [], squares: [], unplanted: '', unrained: '', planted: 0, roots: null, undo: true, filled: 0, ...answer })); },
     undo: () => edit('undo'),
   };
   const events = new WorldEvents(page, () => editor);
@@ -77,7 +79,7 @@ function world() {
       events.step(now);
     }
   };
-  return { god, events, page, course, log, held, run };
+  return { god, events, page, course, log, held, run, answer };
 }
 
 /** A stroke of `t`, its brush lifted `liftMs` after it came down, and `leave` done `leaveMs` after it (with the brush
@@ -105,8 +107,9 @@ test('closing god mode or taking another tool at any moment changes nothing of w
     assert.equal(stays.events.busy(), false, name);
     assert.equal(stays.held.at(-1), false, `${name}: the world is let go`);
     for (const [how, leave] of Object.entries(LEAVES)) {
-      // (With the brush down it is lifting the finger; after the lift it is nothing.)
-      assert.deepEqual(stroke(t, 600, leave, 600).log, stays.log, `${name}, ${how} with the brush down`);
+      // (With the brush down it is lifting the finger; after the lift it is nothing. A tap not yet let go is called off.)
+      const down = stroke(t, 600, leave, 600).log;
+      assert.deepEqual(down, t.run.gesture === 'tap' ? [] : stays.log, `${name}, ${how} with the brush down`);
       for (const after of [650, 1000, 2500, 5000]) assert.deepEqual(stroke(t, 600, leave, after).log, stays.log, `${name}, ${how} at ${after} ms`);
     }
   }
@@ -202,3 +205,58 @@ test('a finger called off does nothing, and no fourth boot is taken while three 
   w.run(3000);
   assert.equal(w.log.filter(l => l[1] === 'blow').length, 3);
 });
+
+test('an event over says once what the core counted in all its answers, and nothing for an undone one', () => {
+  const lines = w => w.log.filter(l => l[1] === 'told' && l[2] !== '""').map(l => JSON.parse(l[2]));
+  const died = n => [{ cell: 0, group: 0, root: 0, members: n, cause: 'crushed', lies: null }];
+  const w = world();
+  Object.assign(w.answer, { slain: died(2.5), squares: [1, 2, 3], burnt: [[0, 1]] });
+  w.god.pick(TOOLS.stomp);
+  w.god.start(10, 10); w.god.end();
+  w.run(5000);
+  assert.deepEqual(lines(w), ['2 animals died. 3.0 km² of land burned.']);
+  w.events.undo();
+  w.run(500);
+  assert.equal(w.log.findLast(l => l[1] === 'told')[2], '""', 'the undo takes the line away');
+
+  const cut = world();
+  Object.assign(cut.answer, { slain: died(9) });
+  cut.god.pick(TOOLS.shower);
+  cut.god.start(10, 10); cut.run(500); cut.god.end();
+  cut.events.undo();
+  cut.run(5000);
+  assert.deepEqual(lines(cut), []);
+
+  const none = world();
+  Object.assign(none.answer, { slain: died(0.4) });
+  none.god.pick(TOOLS.stomp);
+  none.god.start(10, 10); none.god.end();
+  none.run(5000);
+  assert.deepEqual(lines(none), [], 'under one member nothing is said');
+});
+
+test('a tap tool acts when it is let go, grown a size each while its press holds still, and keeps what it grew when moved', () => {
+  const sizes = [12, 30, 80];
+  const boot = tool('Stomp', { kind: 'blow', gesture: 'tap', sizeM: (grown = 0) => sizes[Math.min(grown, 2)] }, { code: -1 });
+  const stamped = (held, lift) => {
+    const w = world();
+    w.god.view.drawnAt = [0, 0, 100];
+    w.god.pick(boot);
+    const asked = [];
+    w.page.blow.name = (_stroke, ask) => asked.push(ask.lengthM);
+    w.god.start(10, 10, lift);
+    held(w);
+    assert.equal(w.log.filter(l => l[1] === 'blow').length, 0, 'nothing before the lift');
+    w.god.end();
+    w.run(3000);
+    return asked;
+  };
+  for (const lift of [true, false]) {
+    assert.deepEqual(stamped(w => w.run(500), lift), [12]);
+    assert.deepEqual(stamped(w => w.run(650), lift), [30]);
+    assert.deepEqual(stamped(w => w.run(5000), lift), [80], 'no larger than the largest');
+    assert.deepEqual(stamped(w => { w.run(700); w.god.move(11, 10); w.run(400); }, lift), [30], 'a move keeps the size');
+    assert.deepEqual(stamped(w => { w.run(400); w.god.move(11, 10); w.run(400); }, lift), [12], 'and starts the wait anew');
+  }
+});
+

@@ -141,7 +141,7 @@ pub(super) fn carry_load(w: &mut World, s: &mut Scratch, b: &Bodies, (flux, liq,
 }
 
 /// A cell's sheet thinner than this on its mean, m, is gone.
-pub(super) const SHEET_LEAST_M: f64 = 0.01;
+pub(crate) const SHEET_LEAST_M: f64 = 0.01;
 
 /// A surge's debris on a sample lighter than this, kg/m², once its sheet ran off, is gone from the flood's record
 /// (`Aftermath::flood`): a few twigs a m².

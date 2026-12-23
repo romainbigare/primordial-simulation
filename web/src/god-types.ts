@@ -4,7 +4,8 @@
 // a stroke's path a tool paints.
 import type { FloodCourse } from './flood-course';
 import type { IconName } from './icons';
-import type { RunUp } from './god-wave';
+import type { RunUp, WaveAim } from './god-wave';
+import type { Cue } from './sound-cues';
 import type { BlowAsk, BlowPorts } from './blow-types';
 
 /** What the core says of the cell under a place (wasm/src/edit/reads.rs `probe`): the cell, its edges in squares (west,
@@ -52,7 +53,7 @@ export interface Editor {
   probe(x: number, y: number, answer: (p: Probe) => void): void;
   /** The height, m, of the wave a crater of radius `craterM` m raises in standing liquid, by the core's rule (wasm/src/edit/reads.rs `splash_height`). */
   splashHeight(craterM: number, answer: (heightM: number) => void): void;
-  runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
+  runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void; aimWave(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (a: WaveAim | null) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
   /** A blow of Stomp or Flick: the core lays its mark and kills the takers it names (answered as a brush is, `Brushed.slain`). */
   blow(ask: BlowAsk): void;
   /** Settle what the edits of the stroke under way start, the stroke going on (a fire lit while its event goes on;
@@ -138,11 +139,12 @@ export interface WavesRun { kind: 'waves'; amount(): number; every: number }
  * (wasm/src/tool.rs `RingSurge`): Meteor shower. */
 export interface ShowerRun { kind: 'shower'; surge: number }
 
-/** A tool that strikes once, small: a tap (`gesture` 'tap': Stomp, a boot that comes down where the stroke begins) or a swipe
- * ('swipe': Flick, a fingertip that sweeps the way the stroke ends, as fast as the hand). `sizeM()`: the size of what strikes, m
- * (a boot's sole's length; a fingertip's width). What it does is a moment of its own (blow.ts) and no brush shows: only its shadow
+/** A tool that strikes once, small: a tap (`gesture` 'tap': Stomp, a boot that comes down where the press is let go) or a swipe
+ * ('swipe': Flick, a fingertip that sweeps the way the stroke ends, as fast as the hand). A tap acts when its press is let go,
+ * and held still it grows (god.ts). `sizeM(grown)`: the size of what strikes, `grown` sizes above the one set, no further than
+ * the largest, m (a boot's sole's length; a fingertip's width). What it does is a moment of its own (blow.ts) and no brush shows: only its shadow
  * lies where it will strike. */
-export interface BlowRun { kind: 'blow'; gesture: 'tap' | 'swipe'; sizeM(): number }
+export interface BlowRun { kind: 'blow'; gesture: 'tap' | 'swipe'; sizeM(grown?: number): number }
 
 /** The held kind of tool `t` (none: another kind). */
 export const heldOf = (t: GodTool): HeldRun | null => (t.run.kind === 'held' ? t.run : null);
@@ -167,7 +169,7 @@ export interface GodCategory { label: string; icon: IconName; tools: (GodTool | 
 export interface GodClass { label: string; icon: IconName; categories: GodCategory[] }
 /** What the page gives god mode: the box of the big button held for a stroke (a phone's), and its panel; the map drawn anew; that a tool is in the hand or put
  * away (the world runs at real time at most while one is); that a stroke holds the world (from its first message to its
- * settling); that god mode is done; the side of a square, m; the squares a stroke burnt (`Settled`), where it struck
+ * settling); that god mode is done; an event's result line; the side of a square, m; the squares a stroke burnt (`Settled`), where it struck
  * (squares) and where its heat lit the ground, m (god-fire.ts `litSites`, the most lit first), and how far about those
  * places the ground itself is hot, m (front.ts `burnt`); on a phone the
  * place at the sight in the middle of the map, squares (null: the brush is under the pointer); and which samples the
@@ -195,6 +197,11 @@ export interface GodPage {
   slain(records: Slain[], stroke: number): void;
   struck(at: [number, number], craterM: number): void;
   undid(stroke: number): void;
+  /** A strike of an event sounds (sound-cues.ts), and the strikes still sounding stop (an event cut short or undone). */
+  heard(cue: Cue): void;
+  hush(): void;
+  /** Show the line of an event's result ('': take it away). */
+  told(line: string): void;
   /** A stroke began (`began`) or ended at `at` (squares), with its tool and the brush's radius, m (the debug log). */
   stroked(began: boolean, at: [number, number], tool: string, radiusM: number): void;
   /** What a blow of Stomp or Flick asks of the walk and the bodies (blow-types.ts). */

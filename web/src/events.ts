@@ -7,7 +7,8 @@
 // hand that presses, moves and lets go.
 import { UNCHANGED, amountOf, heldOf, type Brushed, type Editor, type GodPage, type GodTool, type Settled } from './god-types';
 import { litSites } from './god-fire';
-import { heatOf, paintWhy, settledNote } from './god-answers';
+import { heatOf, paintWhy, tellSettled } from './god-answers';
+import { noToll, tally } from './event-result';
 import { Effects } from './god-effects';
 import { Brushwork } from './god-brushwork';
 import { EventMarks } from './event-marks';
@@ -29,18 +30,17 @@ const SHAPE_REST_MS = 400;
 const driverOf = (t: GodTool): Driver => DRIVERS[t.run.kind];
 
 /** What the events ask of the hand (god mode): the tool in it and its brush's radius, m, what to tell the player (why the
- * last paint edited nothing; what a settled event did), the menu drawn anew, and a burn whose fire the brush draws on. */
+ * last paint edited nothing), the menu drawn anew, and a burn whose fire the brush draws on. */
 export interface Hand {
   tool(): GodTool | null;
   radiusM(): number;
   said(why: string): void;
-  note(note: string): void;
   show(): void;
   lingered(st: Stroke): void;
 }
 
 /** The hand before god mode takes it. */
-const NO_HAND: Hand = { tool: () => null, radiusM: () => 0, said() {}, note() {}, show() {}, lingered() {} };
+const NO_HAND: Hand = { tool: () => null, radiusM: () => 0, said() {}, show() {}, lingered() {} };
 
 export class WorldEvents implements RunHost {
   hand = NO_HAND;
@@ -53,7 +53,7 @@ export class WorldEvents implements RunHost {
   /** What waits for the event to be over (`whenSettled`). */
   private quiet: (() => void)[] = [];
   /** The tool and the hand's points of the stroke beginning. */
-  private taking: { tool: GodTool; beats: Beat[] } | null = null;
+  private taking: { tool: GodTool; beats: Beat[]; grown: number } | null = null;
   private work: Brushwork;
   private fx: Effects;
   private marks = new EventMarks();
@@ -122,11 +122,11 @@ export class WorldEvents implements RunHost {
   }
 
   /** The brush of tool `t` comes down at `at` (squares) at `ms`, its hand having moved through `beats` (a finger that aimed
-   * before it acted): a stroke of the event that goes on, or of a new one. */
-  down(t: GodTool, at: Point, ms: number, beats: Beat[] = []): void {
+   * before it acted, and `grown` the sizes it grew by while held): a stroke of the event that goes on, or of a new one. */
+  down(t: GodTool, at: Point, ms: number, beats: Beat[] = [], grown = 0): void {
     // (The world holds from here, before the stroke's first message: the player paints on the world they see.)
     this.page.held(true);
-    this.taking = { tool: t, beats };
+    this.taking = { tool: t, beats, grown };
     this.input({ kind: 'down', at, ms });
   }
 
@@ -169,6 +169,7 @@ export class WorldEvents implements RunHost {
     this.quiet = [];
     this.book = undoBook();
     this.life = strokeStart();
+    this.page.told('');
     this.page.held(false);
   }
 
@@ -220,15 +221,15 @@ export class WorldEvents implements RunHost {
       // (What moves of the event stops; the course under way is laid by the settling, and the undo takes it back.)
       case 'stop': this.fx.clear(); this.marks.clear(); this.page.course.forget(); break;
       case 'settle': this.editor()?.settle(); break;
-      case 'revert': this.hand.note(''); this.book.undo(t.event); this.hand.show(); break;
+      case 'revert': this.page.told(''); this.book.undo(t.event); this.hand.show(); break;
       case 'drop': this.strokes.delete(t.id); this.fx.clear(t.id); break;
     }
   }
 
   /** Stroke `id` of event `event` began at `at` (squares) at `ms`. */
   private began(id: number, event: number, at: Point, ms: number): void {
-    const { tool: t, beats } = this.taking!, first = !this.ofEvent(event).length;
-    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: 0, letGo: 0, waiting: false, covered: 0, added: 0, progress: -1, lit: 0, id, event, stirred: false, from: [at[0], at[1]], beats };
+    const { tool: t, beats, grown } = this.taking!, first = !this.ofEvent(event).length;
+    const st: Stroke = { tool: t, last: [at[0], at[1], ms], began: ms, now: at, path: [], waved: ms, sent: 0, letGo: 0, waiting: false, covered: 0, added: 0, progress: -1, lit: 0, id, event, stirred: false, grown, toll: noToll(), from: [at[0], at[1]], beats };
     this.strokes.set(id, st);
     // (Taken back last first: the effects, the bodies, the flood's last frame, the world's edit.)
     if (first) {
@@ -288,6 +289,7 @@ export class WorldEvents implements RunHost {
     const st = this.strokes.get(this.sentBy.shift() ?? -1);
     if (!st) return;
     st.waiting = false;
+    tally(st.toll, r);
     // (A blow tells the sprite layer who died even where none did: the bodies it laid are let go.)
     if (r.slain) this.page.slain(r.slain, st.id);
     const own = driverOf(st.tool).brushed;
@@ -315,26 +317,16 @@ export class WorldEvents implements RunHost {
     if (event === undefined) return;
     const list = this.ofEvent(event);
     list.forEach(st => this.strokes.delete(st.id));
+    const undone = this.life.undoing === event;
     this.input({ kind: 'settledBy', undo: r.undo });
     const last = list.at(-1);
     if (this.marks.lake) this.marks.lake.settled = performance.now();
     if (list.some(st => st.tool.trails)) { this.marks.trails = []; this.page.redraw(); }
-    if (last) this.tell(list, last, r);
+    if (last) tellSettled(this.page, why => this.hand.said(why), list, r, !undone && !this.busy());
     this.hand.show();
     if (!this.busy()) this.over();
     // (Each kind of the event's tools once, its newest stroke.)
     for (const st of new Map(list.map(st => [st.tool.run.kind, st])).values()) driverOf(st.tool).settled(this, st, r);
-  }
-
-  /** What the settled event of the strokes `list` (`last` the newest) says, and the bodies it killed. */
-  private tell(list: Stroke[], last: Stroke, r: Settled): void {
-    const newest = [...list].reverse(), planting = newest.find(st => st.tool.trails) ?? last;
-    if (r.unplanted) this.hand.said(planting.tool.reason(r.unplanted));
-    if (r.unrained) this.hand.said((newest.find(st => heldOf(st.tool)?.storm) ?? last).tool.reason(r.unrained));
-    if (r.slain.length) this.page.slain(r.slain, last.id);
-    // (What an event did is said only while it is the last and its tool is still in the hand.)
-    const note = last.tool === this.hand.tool() && !this.busy() ? settledNote(planting, r) : '';
-    if (note) this.hand.note(note);
   }
 
   /** The flames a settling burnt (`Settled.burnt`), to the map's fire from where stroke `st` is, and the fire of the

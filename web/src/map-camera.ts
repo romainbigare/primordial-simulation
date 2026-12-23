@@ -28,6 +28,12 @@ export function viewOf(st: MapState): View {
   return { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0), s: cam.s, zoom: cam.s / st.fitScale() };
 }
 
+/** The whole screen in squares, past the map's edges too (its corner and size). */
+export function wholeScreen(st: MapState): { x: number; y: number; w: number; h: number } {
+  const { cam } = st;
+  return { x: -cam.ox / cam.s, y: -cam.oy / cam.s, w: st.cv.clientWidth / cam.s, h: st.cv.clientHeight / cam.s };
+}
+
 export function fit(st: MapState): void {
   schedule.cancel(st.flight);
   const [top, right, bottom, left] = st.covered, freeW = st.cv.clientWidth - left - right, freeH = st.cv.clientHeight - top - bottom;

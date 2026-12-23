@@ -4,6 +4,8 @@ use super::*;
 use crate::chem::Phase;
 use crate::cover::{dec, CrownProfile, Parts, LMA};
 use crate::flame::{Unlit, SORB_T};
+use crate::flow::SHEET_LEAST_M;
+use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
 
 /// Albini and Baughman's (1979) share of the wind at 20 feet that blows at mid-flame (Andrews 2012): over a bed `depth`
@@ -73,5 +75,21 @@ pub(super) fn layer(w: &World, p: &Parts, i: usize, t: f64) -> Result<Layer, Unl
     let wet = soak.pores.available(crate::inside::rest(share, soak.filled.min(1.0)) + frozen / pores);
     let at = |c: [f64; 2]| c[0] + c[1] * (t - SORB_T);
     let bottom = near + wet * (1.0 - near);
-    Ok(Layer { top: near, bottom, wet, curve: [at(ph.sorb_scale), at(ph.sorb_power)], saturated: share })
+    // (No flame runs on the land under a flood's sheet either. Which of the land is the saturated share the cell does
+    // not say, so the two cannot be told apart: the larger stands for both.)
+    let awash = share.max(under_sheet(w, i));
+    Ok(Layer { top: near, bottom, wet, curve: [at(ph.sorb_scale), at(ph.sorb_power)], awash })
+}
+
+/// The share of the land of cell `i` under the sheet a flood left (`flow::lay_sheet`), 0..1: of the samples the flood's
+/// record (`Aftermath::flood`) holds liquid over, deeper than a sheet lasts (`flow::SHEET_LEAST_M`), while the cell
+/// still holds some of its sheet; none where it holds none.
+fn under_sheet(w: &World, i: usize) -> f64 {
+    if crate::flow::sheet_m3(w, i) <= 0.0 {
+        return 0.0;
+    }
+    let (s, flood) = (w.terrain_samples(), &w.aftermath.flood);
+    let stands = |k: usize| flood.binary_search_by_key(&(k as u32), |f| f.0).is_ok_and(|at| f64::from(flood[at].1[0]) > SHEET_LEAST_M);
+    let under: f64 = w.map.leaves()[i].split(SAMPLE_DEPTH).map(|f| s.index(&f)).filter(|&k| stands(k)).map(|k| s.area(k)).sum();
+    (under / crate::contract::land(w, i).max(f64::MIN_POSITIVE)).min(1.0)
 }

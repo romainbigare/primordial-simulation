@@ -7,7 +7,7 @@
 // (lib/trees_read.wgsl). The layer keeps no timer: it moves while a fire burns in view, and the live pass composes the
 // map at its pace.
 import { between } from './between';
-import { Draw, Pass, Texture, notMade } from './gpu';
+import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
 import { BIND, SMOKE_NEAR_M } from './layout';
 import { spend } from './cost';
 import type { Box, Fire, FireBoxes } from './fire';
@@ -43,7 +43,8 @@ export class Flames implements LiveLayer {
   /** Whether a fire burns in the view (also while its program is not made yet). */
   private burning = false;
 
-  constructor(private fire: Fire) {}
+  /** `arrivals`: the bindings that say where a flood's liquid has come (flood-live.ts `arrivals`). */
+  constructor(private fire: Fire, private arrivals: (gpu: Gpu) => Draw['binds']) {}
 
   frame(f: LiveFrame): LiveNeed {
     this.drawn = null;
@@ -67,7 +68,7 @@ export class Flames implements LiveLayer {
     const ground = this.land.lawBinds(gpu, this.land.screen, between.ground());
     const binds = ground && this.fire.binds(gpu, f.moment, this.fire.grounded ?? f.moment.fireMs, f.budget.embers);
     if (!binds) return;
-    const all = { ...ground, ...binds, ...f.binds };
+    const all = { ...ground, ...binds, ...this.arrivals(gpu), ...f.binds };
     if (parts.smoke) {
       f.soft.add('fire_smoke', parts.smoke, all);
       spend('fire pixels', parts.smoke[2] * parts.smoke[3] / (f.soft.px * f.soft.px));
