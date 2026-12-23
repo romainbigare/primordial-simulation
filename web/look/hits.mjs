@@ -26,8 +26,8 @@ const BLOW_EVERY_MS = 3000, SWIPE_PX = 200, SWIPE_MOVES = 6, SWIPE_MOVE_MS = 30;
 const QUIET_MOST_MS = 45000;
 /** The shower's: its fires and the months after may keep the map at work for long, so what it did is counted over a fixed tail, ms. */
 const SHOWER_TAIL_MS = 15000;
-/** The longest wait for the page's first whole picture, ms. */
-const FIRST_MOST_MS = 300000;
+/** The longest wait for the page's first whole picture, or for a mark to show with the ground's program whole, ms. */
+const FIRST_MOST_MS = 900000;
 /** A batch that this machine landed this much later than the pretend card asked is told as late, ms. */
 const REAL_LATE_MS = 30;
 
@@ -179,7 +179,7 @@ async function play(page, name, s, at) {
 }
 
 /** `--true yes`: one stomp and one flick with the ground's programs whole, the map pictured after each at `PICTURE_AT_MS` of the card's work:
- * `OUT/true_<blow>_<ms>.png`, one more once the map is quiet, and `OUT/true.png` (a row a blow). */
+ * `OUT/true_<blow>_<ms>.png`, one more once the mark counts as seen, and `OUT/true.png` (a row a blow). */
 async function pictures(page, labPage, out, at) {
   const items = [];
   for (const [name, blow] of [['stomp', stomp], ['flick', flick]]) {
@@ -196,8 +196,9 @@ async function pictures(page, labPage, out, at) {
       items.push({ label: `${name}, ${ms} ms of the card after contact`, png });
     }
     await page.evaluate(() => { window.__card.stop_ms = Infinity; });
-    await quiet(page);
-    items.push({ label: `${name}, quiet`, png: (await P.shot(page, join(out, `true_${name}_quiet.png`), { drawn: true })).png });
+    // (Once the screen holds the mark by `markSeen`: the picture checks that rule against the pixels. This machine draws the ground slowly.)
+    await page.waitForFunction(() => window.__hits.seen.size === window.__ew.struck().length, null, { timeout: FIRST_MOST_MS, polling: 200 });
+    items.push({ label: `${name}, mark seen`, png: (await P.shot(page, join(out, `true_${name}_seen.png`), { drawn: true })).png });
   }
   writeFileSync(join(out, 'true.png'), await sheet(labPage, items, PICTURE_AT_MS.length + 1));
 }
