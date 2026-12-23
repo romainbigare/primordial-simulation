@@ -10,15 +10,15 @@ const V = new Function('between', `${plain('map-version')}\nreturn { Versions, S
 const key = p => P.keyOf(p.depth, p.x, p.y);
 const g = worldOf(32), S = 400, sc = screenOf(10, 10, S), lv = P.levelsAt(g, S * 2);
 
-test('a season goes before the squares an event swept, a look before both, and nothing begins while one is pending', () => {
-  const on = over => P.dueNext({ current: true, lookChanged: false, pending: false, seasonDue: false, turn: true, swept: false, ...over });
+test('a season goes before the places that changed, a look before both, and nothing begins while one is pending', () => {
+  const on = over => P.dueNext({ current: true, lookChanged: false, pending: false, seasonDue: false, turn: true, places: false, ...over });
   assert.equal(on({}), null);
-  assert.equal(on({ swept: true }), 'box');
-  assert.equal(on({ swept: true, seasonDue: true }), 'season');
+  assert.equal(on({ places: true }), 'place');
+  assert.equal(on({ places: true, seasonDue: true }), 'season');
   assert.equal(on({ seasonDue: true, lookChanged: true }), 'look');
-  assert.equal(on({ pending: true, seasonDue: true, swept: true }), null);
+  assert.equal(on({ pending: true, seasonDue: true, places: true }), null);
   assert.equal(on({ pending: true, lookChanged: true }), 'look', 'a look the player asked for is drawn in place of the version pending');
-  assert.equal(P.dueNext({ current: false, lookChanged: false, pending: false, seasonDue: false, turn: false, swept: false }), 'season');
+  assert.equal(P.dueNext({ current: false, lookChanged: false, pending: false, seasonDue: false, turn: false, places: false }), 'season');
 });
 
 test('a season due with no version pending wants a frame: refresh runs only in a frame, so a quiet screen would stay a season behind', () => {
@@ -39,9 +39,9 @@ test('catch-ups at four a second never hold a season back: the screen is at most
     if (f % SEASON === 0) { arrived++; between.epoch = arrived; }
     if (f % SWEEP === 0) swept = true;
     const now = f * (1000 / FPS), pending = v.pending !== null;
-    const due = P.dueNext({ current: true, lookChanged: false, pending, seasonDue: epochFor !== arrived, turn: true, swept });
+    const due = P.dueNext({ current: true, lookChanged: false, pending, seasonDue: epochFor !== arrived, turn: true, places: swept });
     if (due === 'season') { v.begin(arrived, 'day', 0, 1, 1, null, null, V.SEASON_FADE_MS); epochFor = arrived; drawn = 0; begun.push(f); }
-    else if (due === 'box') { v.begin(shownEpoch, 'day', 0, 1, 1, null, [0, 0, 1, 1], V.BOX_FADE_MS); swept = false; drawn = 0; }
+    else if (due === 'place') { v.begin(shownEpoch, 'day', 0, 1, 1, null, [[0, 0, 1, 1]], V.BOX_FADE_MS); swept = false; drawn = 0; }
     if (v.pending) {
       drawn++;
       if (!v.fading() && drawn >= DRAW) v.commit(now);
@@ -122,7 +122,7 @@ test('frames that come faster than a version draws never restart the pending one
   v.begin(0, 'day', 0, 1, 1, fieldsNow, null, 0); v.commit(0); readBy.set(v.shown.id, new Set([0]));
   for (let t = 1; t <= TICKS; t++) {
     frame++; between.epoch = frame; const mine = frame; fieldsNow = () => mine;
-    const due = P.dueNext({ current: true, lookChanged: false, pending: v.pending !== null, seasonDue: epochFor !== between.epoch, turn: true, swept: false });
+    const due = P.dueNext({ current: true, lookChanged: false, pending: v.pending !== null, seasonDue: epochFor !== between.epoch, turn: true, places: false });
     if (due === 'season') { const before = v.pending; assert.equal(before, null, 'a version begins only where none is pending'); v.begin(frame, 'day', 0, 1, 1, fieldsNow, null, V.SEASON_FADE_MS); epochFor = frame; drawn = 0; begun++; readBy.set(v.pending.id, new Set()); }
     if (v.pending) {
       const id = v.pending.id;
@@ -159,11 +159,11 @@ function clock() {
     `${['map-version', 'map-season', 'map-clock'].map(plain).join('\n')}\nreturn { refresh, Versions, MONTH_WAIT_MS };`)(month, { ms: () => 0 }, () => ({}), () => view.sharp, { now: () => time.ms });
   let aside = 0, swept = null;
   const st = { grid: {}, cv: { clientWidth: 1, clientHeight: 1 }, drawnDpr: () => 1, month: { running: () => false }, versions: new Versions(), epochFor: -1, look: 'day', lookKey() { return this.look; }, sharp: { moving: () => view.moving },
-    store: { dropAside() { aside++; } }, catchup: { tick: () => { const box = swept; swept = null; return box; }, clear() {} }, budget: { screenMs: () => 1 }, releaseSquares() {} };
+    store: { dropAside() { aside++; } }, catchup: { tick: () => { const box = swept; swept = null; return box && { boxes: [box], rows: new Uint32Array(0), fadeMs: 220 }; }, clear() {} }, budget: { screenMs: () => 1 }, releaseSquares() {} };
   return { st, view, month, time, MONTH_WAIT_MS, sweep: box => { swept = box; }, dropped: () => aside, run: () => { refresh(st); return st.versions.pending; } };
 }
 
-test('a month begins only on a sharp screen: every cell in view at the depth asked and the focus at rest; the first, a look and a box do not wait', () => {
+test('a month begins only on a sharp screen: every cell in view at the depth asked and the focus at rest; the first, a look and a change of a place do not wait', () => {
   const m = clock();
   m.view.sharp = false;
   assert.ok(m.run(), 'the first version begins on a screen with nothing drawn');
@@ -174,7 +174,7 @@ test('a month begins only on a sharp screen: every cell in view at the depth ask
   assert.equal(m.run(), null, 'the focus still moves: the month waits');
   m.view.sharp = false; m.view.moving = false;
   m.sweep([0, 0, 1, 1]);
-  assert.deepEqual(m.run().box, [0, 0, 1, 1], 'an event\'s box begins while the month waits');
+  assert.deepEqual(m.run().boxes, [[0, 0, 1, 1]], 'a changed place begins while the month waits');
   m.st.versions.commit(0); m.st.versions.endFade(Infinity);
   m.st.look = 'layer';
   assert.equal(m.run().look, 'layer', 'a look begins on a soft screen');

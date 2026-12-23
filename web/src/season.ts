@@ -53,6 +53,14 @@ export function kindsShot(k: Kinds): KindsShot {
   return shot;
 }
 
+/** The kinds `shown` with the squares `squares` as `latest` has them (both of one map and as many kinds). */
+export function patchedShot(shown: KindsShot, latest: KindsShot, squares: Uint32Array): KindsShot {
+  const out = { ...shown, label: shown.label.slice(), rgb: shown.rgb.slice(), left: shown.left.slice(), drew: shown.drew.slice(), stood: shown.stood.slice() }, K = shown.K;
+  const parts = [[out.label, latest.label, K], [out.rgb, latest.rgb, 3 * K], [out.left, latest.left, K], [out.drew, latest.drew, K], [out.stood, latest.stood, STOOD.n * K]] as const;
+  for (const [into, from, n] of parts) for (const i of squares) into.set(from.subarray(i * n, (i + 1) * n), i * n);
+  return out;
+}
+
 /** The column of the kind labelled `label` among square `i`'s of `s` (-1: none). */
 function columnOf(s: KindsShot, i: number, label: number): number {
   for (let t = 0; t < s.K; t++) if (s.label[i * s.K + t] === label) return t;
@@ -168,7 +176,8 @@ export class Season {
     this.turnedFor = between.frames;
     this.shareAt = between.now().share;
     const shot = layer && drawn !== null ? layer.shot(drawn) : null;
-    if (this.end && shot && !carries(shot, this.end)) between.outgrown();
+    // (Only a month is asked of: what an edit changed is drawn again by the version of its places.)
+    if (!between.edited && this.end && shot && !carries(shot, this.end)) between.outgrown();
     return true;
   }
 

@@ -280,9 +280,9 @@ export class MapView {
     st.planDue = true;
   }
 
-  /** An event or an edit changed the ground on the squares `under`: they are caught up by a version of their own (ground-catchup.ts). */
-  swept(under: Squares): void {
-    this.st.catchup.swept(under);
+  /** What an edit or an event changed on the squares `under` (with new rows in the cells' table: the squares `rows`): they are drawn again by a version of those places (ground-catchup.ts), fading in over `fadeMs`. */
+  swept(under: Squares, rows?: ArrayLike<number>, fadeMs?: number): void {
+    this.st.catchup.swept(under, rows, fadeMs);
     this.st.invalidate();
   }
 
@@ -301,7 +301,7 @@ export class MapView {
     const st = this.st, g = st.grid, shown = st.versions.shown;
     if (!st.gpu || !g || !shown) return ['first picture'];
     const waits: [string, boolean][] = [
-      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['fade', st.versions.fading()], ['job in flight', st.sent !== null && st.sent.kinds.length > 0],
+      ['month frame', st.month.running()], ['version pending', st.versions.pending !== null], ['season due', seasonDue(st)], ['place due', st.catchup.owesRows()], ['fade', st.versions.fading()], ['job in flight', st.sent !== null && st.sent.kinds.length > 0],
       ['screen waiting', st.dirty && st.sent !== null], ['plate drawing', st.drawing !== null], ['focus', st.sharp.moving()],
       ['read asked', st.asked.length > 0 || st.windowAsk !== null || st.windowBusy],
       ['plates not current', !cellsInView(g, screenOf(st, g), levelsAt(g, st.cam.s * st.drawnDpr()).fine).every(p => current(st, g, p))],

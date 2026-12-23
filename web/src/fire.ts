@@ -13,7 +13,7 @@ import { type Moment, between } from './between';
 import { scene } from './scene-clock';
 import { BIND } from './layout';
 import { liveS } from './live-time';
-import type { Squares } from './plate-grid';
+import { BLEND_SQUARES, type Squares } from './plate-grid';
 
 /** What fire did on each square, a number a square (the core's layers, `LAYERS`). */
 export interface FirePlanes {
@@ -38,9 +38,6 @@ const PLUME_M = 8000, SPREAD = 0.5;
 const SPREAD_BOX = 2.5;
 /** A wind under this many m/s has no way of its own for the smoke (smoke.wgsl `smoke_column`). */
 const CALM_WIND = 1e-3;
-/** A square's numbers are blended into the squares about it (fire.wgsl `fire_plane`): the boxes reach one square
- * farther. */
-const BLEND_SQUARES = 1;
 /** The smoke's texels a square's side (lib/smoke.wgsl `SMOKE_PER_SQUARE`), worked out once a world frame. */
 const SMOKE_PER_SQUARE = 8;
 /** The texture's planes (fire.wgsl `FIRE_PLANES`). */

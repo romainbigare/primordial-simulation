@@ -93,6 +93,17 @@ export class FieldUploads {
     return spare;
   }
 
+  /** The numbers the texture `texture` holds (null: it was made without any). */
+  copyOf(texture: Texture): Values | null { return this.copies.get(texture) ?? null; }
+
+  /** The same texture for one owner more: it is given up (`retire`) once for each. */
+  share(texture: Texture): Texture {
+    const entry = this.active.get(texture);
+    if (!entry) throw new Error('Cannot share a texture without an active owner');
+    entry.owners++;
+    return texture;
+  }
+
   retire(gpu: Gpu, texture: Texture): void {
     const entry = this.active.get(texture);
     if (!entry) throw new Error('Cannot retire a texture without an active owner');

@@ -49,6 +49,9 @@ export class CellTable {
     of.forEach((c, i) => { this.squareList[next[c]++] = i; });
   }
 
+  /** The squares of cell `c`. */
+  squaresOf(c: number): Uint32Array { return this.squareList.subarray(this.start[c], this.start[c + 1]); }
+
   /** The squares (ascending) whose cells changed after version `since` (a reader's last). */
   squaresChanged(since: number): Uint32Array {
     const flag = new Uint8Array(this.of.length);

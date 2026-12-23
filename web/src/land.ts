@@ -27,6 +27,7 @@ import type { Logs } from './flood-state';
 import { LandRock } from './land-rock';
 import { LandWind } from './land-wind';
 import { FieldUploads } from './texture-changes';
+import { patchedTable } from './gen-patch';
 import { shadowRun } from './sun';
 import { airField, type AirField } from './atmosphere';
 
@@ -318,6 +319,18 @@ export class Land {
       spend(BOOK.generations.land, 1);
       spend(BOOK.generations.landBytes, 16 * m.w * 2 * this.rows + 2 * (wind?.length ?? 0));
       return g;
+    });
+  }
+
+  /** A generation made from the generation `from`, which reads the squares `squares` as the latest table has them (the rest, and its wind, as `from` has them): what a version of places draws. Its number. */
+  patch(gpu: Gpu, from: number, squares: Uint32Array): number {
+    const g = this.gens.get(from), held = g && this.tables.copyOf(g.tex), now = this.data;
+    if (!g || !held || !now) return this.adopt(gpu);
+    return this.gens.derive(id => {
+      const m = this.tiles.map, data = patchedTable(held as Float32Array, now, m.w, m.h, g.rows, this.rows, squares);
+      const tex = timed(BOOK.landParts.table, () => this.tables.write(gpu, m.w, 2 * this.rows, data, 1, 2));
+      spend(BOOK.generations.land, 1);
+      return { ...g, id, tex, rows: this.rows, sea: this.sea, windTex: this.winds.share(g.windTex) };
     });
   }
 

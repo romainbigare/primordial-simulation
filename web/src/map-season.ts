@@ -59,16 +59,16 @@ export const MONTH_WAIT_MS = 10_000;
 export function monthTurn(sharp: boolean, waitedMs: number): boolean { return sharp || waitedMs > MONTH_WAIT_MS; }
 
 /** Which version begins next: the first, at once; a look the player asked for, at once, in place of one being drawn; else, where none is pending, the month that came, on its turn (`turn`, `monthTurn`; the months between are skipped), and
- * the squares an event swept, on a month's turn or not (a month goes first where both can begin). */
-export type Due = 'look' | 'season' | 'box' | null;
-export function dueNext(a: { current: boolean; lookChanged: boolean; pending: boolean; seasonDue: boolean; turn: boolean; swept: boolean }): Due {
+ * the places that changed, on a month's turn or not (a month goes first where both can begin). */
+export type Due = 'look' | 'season' | 'place' | null;
+export function dueNext(a: { current: boolean; lookChanged: boolean; pending: boolean; seasonDue: boolean; turn: boolean; places: boolean }): Due {
   if (!a.current) return 'season';
   if (a.lookChanged) return 'look';
   if (a.pending) return null;
-  return a.seasonDue && a.turn ? 'season' : a.swept ? 'box' : null;
+  return a.seasonDue && a.turn ? 'season' : a.places ? 'place' : null;
 }
 
-/** Whether the versions need a frame: one pending or fading is drawn on, and one that is due (a season came, a look changed, squares were swept) is begun by `refresh`, which runs in a frame. */
+/** Whether the versions need a frame: one pending or fading is drawn on, and one that is due (a season came, a look changed, places changed) is begun by `refresh`, which runs in a frame. */
 export function versionWantsFrame(a: { pending: boolean; fading: boolean; due: boolean }): boolean { return a.pending || a.fading || a.due; }
 
 /** How many sources of the cells are not of the version they are composed for: a plate they read (`readsOf`, as `slotOf` names the plates) that is `behind` it. The screen shows one month where this is 0 for the version shown, and, while a fade runs, for the pending one in its cells. */

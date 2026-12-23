@@ -158,5 +158,38 @@ export function joinSquares(a: Squares | null, b: Squares | null): Squares | nul
   return a && b ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : a ?? b;
 }
 
+/** The squares about a square that a square's numbers are blended into: what changes a square is drawn again that far round it. */
+export const BLEND_SQUARES = 1;
+
+/** The most boxes a list of places holds. */
+const BOXES_MOST = 4;
+/** Two boxes join where the box that holds both is at most this many times their areas together: two places far apart stay two. */
+const JOIN_SLACK = 1.25;
+const areaOfBox = (a: Squares): number => (a[2] - a[0]) * (a[3] - a[1]);
+/** What joining `a` and `b` adds to the squares drawn again. */
+const joinCost = (a: Squares, b: Squares): number => areaOfBox(joinSquares(a, b)!) - areaOfBox(a) - areaOfBox(b);
+
+/** The list `list` of boxes of squares with `box` in it: joined to a box where the joined one is hardly larger than the two, and the two that cost least to join where the list is full. A new list. */
+export function addBox(list: readonly Squares[], box: Squares): Squares[] {
+  const out = list.slice();
+  let next = box;
+  for (let i = 0; i < out.length; i++) {
+    const joined = joinSquares(out[i], next)!;
+    if (areaOfBox(joined) > JOIN_SLACK * (areaOfBox(out[i]) + areaOfBox(next))) continue;
+    next = joined;
+    out.splice(i, 1);
+    i = -1;
+  }
+  out.push(next);
+  while (out.length > BOXES_MOST) {
+    let best: [number, number] = [0, 1];
+    for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) if (joinCost(out[i], out[j]) < joinCost(out[best[0]], out[best[1]])) best = [i, j];
+    const joined = joinSquares(out[best[0]], out[best[1]])!;
+    out.splice(best[1], 1);
+    out.splice(best[0], 1, joined);
+  }
+  return out;
+}
+
 /** Whether the boxes of squares `a` and `b` overlap. */
 export function overlaps(a: Squares, b: Squares): boolean { return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]; }
