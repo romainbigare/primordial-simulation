@@ -2,7 +2,7 @@
 // where its tool cannot act, and the aim of a wave and of a throw. And the place and progress of the fire of the heat the brush holds, which the map's layer
 // draws (air-fire.ts).
 import type { BrushFireSpec } from './air-fire';
-import { drawArrow, drawBrush, drawLine, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
+import { drawArrow, drawArrowTag, drawBrush, drawLine, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
 import type { WaveAim } from './god-wave';
 import { ASHORE_RADII, FULL_SHARE } from './layout';
 import { radiusText } from './god-controls';
@@ -57,9 +57,9 @@ export class GodView {
     const half = radius * ASHORE_RADII * FULL_SHARE * pxM;
     drawLine(ctx, [-half, half].map((a): [number, number] => [ox + shore.at[0] * s - sy * a, oy + shore.at[1] * s + sx * a]), ink);
     drawLine(ctx, shore.inland.map(([x, y]): [number, number] => [ox + x * s, oy + y * s]), ink, true);
-    const tail = by(off + 6 + ARROW_PX);
-    drawArrow(ctx, tail, by(off + 6), ink);
-    drawSizeTag(ctx, tail[0], tail[1], 0, `about ${roughly(shore.inlandM)} inland`);
+    const tail = by(off + 6 + ARROW_PX), head = by(off + 6);
+    drawArrow(ctx, tail, head, ink);
+    drawArrowTag(ctx, tail, head, `about ${roughly(shore.inlandM)} inland`);
   }
 
   /** The side a throw goes to: an arrow from the fingertip at `at` (squares) along `way` (a unit vector, east and south),
