@@ -15,6 +15,7 @@ import { offerRecovery } from './debug-recovery';
 import type { DebugScreens } from './debug-screens';
 import { DebugWatch } from './debug-watch';
 import type { PlateSource } from './debug-plates';
+import type { NamedMark } from './mark-seen';
 import { debugZip, type Recording } from './debug-report';
 import { saveFile } from './save-file';
 import { traceTo } from './trace';
@@ -38,6 +39,10 @@ export interface DebugPage extends PlateSource {
   held(): string;
   /** How long the last question about a place waited for the worker's answer, ms. */
   probeMs(): number;
+  /** Whether the screen shows mark `m` (mark-seen.ts). */
+  markSeen(m: NamedMark): boolean;
+  /** The thrown trees and the takers' bodies the live layer lists now. */
+  drawnBodies(): { thrown_trees: number; bodies: number };
   layer(): string | null;
   /** The god tool on, and its brush's radius (m); null: none. */
   tool(): { tool: string; radius_m: number } | null;
@@ -94,6 +99,8 @@ export class DebugLog {
   constructor(private button: HTMLButtonElement, private flagButton: HTMLButtonElement, private noteBox: HTMLElement, private mapBox: HTMLElement, private page: DebugPage) {
     this.watch = new DebugWatch(page, (k, d) => this.event(k, d), (k, d) => this.autoFlag(k, d));
     traceTo((kind, data) => {
+      // (A blow's mark is logged when it is seen: debug-watch.ts.)
+      if (kind === 'mark') { if (this.rec) this.watch.struck(data as unknown as NamedMark); return; }
       if (!this.pageHidden && (kind === 'program-start' || kind === 'program')) {
         this.breadcrumbActive = true;
         this.journal.record(kind, data);

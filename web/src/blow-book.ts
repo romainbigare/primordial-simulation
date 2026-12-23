@@ -10,6 +10,7 @@ import { ORIGIN_STEP_M } from './field-window';
 import { overlaps, type Squares } from './plate-grid';
 import { PLANT_ASIDE_M, PLANT_NORTH_M } from './lattices';
 import type { MarkAsk } from './blow-types';
+import { trace } from './trace';
 
 /** One mark of the core: its middle (squares from the map's corner), the turn of its long axis (radians from east towards south), its length and width, m,
  * its kind, how deep it is pressed or heaped, m, its age (0 fresh .. 1 worn away) and its seed. */
@@ -86,6 +87,7 @@ export class BlowBook {
     this.seeds.set(stroke, ask.seed);
     this.take();
     this.changed(blowSquares(blow, cellM), true);
+    trace('mark', { tool: ask.kind, at: blow.at, reachSq: reachM(blow) / cellM, seed: blow.seed, namedMs: performance.now(), atMs: from });
   }
 
   /** The blow of stroke `stroke` was undone: its marks go (its own, and the heap a scrape threw, of the seed after). */

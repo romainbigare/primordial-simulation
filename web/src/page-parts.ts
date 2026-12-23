@@ -75,6 +75,7 @@ export const debug = new DebugLog($<HTMLButtonElement>('dbg-btn'), $<HTMLButtonE
   world: () => page.world && { meta: page.world.meta, from: page.live ? (page.saved ? 'saved' : 'new') : 'tape', asked: page.live && !page.saved ? page.worldAsked : null },
   year: () => page.world?.meta.frames[page.frame].year ?? null,
   playing: () => (page.live ? !holds.has() : page.playing), busy: () => boot.up || page.growing, least: () => REAL_RATE, gear: () => gear.value, held: () => holds.why(), probeMs: () => page.live?.probeMs ?? 0, layer: () => page.layer,
+  markSeen: m => map.markSeen(m), drawnBodies: () => slainSource.drawn(),
   tool: () => (page.live && godOn() ? god.brushNow() : null),
   view: () => map.view(), placeAt: (x, y) => map.placeAt(x, y),
   depth: () => page.land ? map.depthShown() : null,

@@ -1,0 +1,293 @@
+// `hits OUT [--world FILE] [--at X,Y] [--speed MS_PER_MP] [--screen-ms MS] [--only stomp,flick,season,shower] [--true yes]`: the god tools' blows
+// played on a pretend phone and counted (README.md "The blows"). The real built page, its core and its tools run in the headless
+// browser with the heavy programs made stubs (ground.mjs `stubbed`), so the map's logic (versions, queue, budget, plates) runs whole and
+// the pixels cost nothing; the card's time is played by holding each batch's fence until a phone would have finished it.
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { join, basename, resolve } from 'node:path';
+import * as P from './page.mjs';
+import { stubbed, KEEP, LLVM_PASSES } from './ground.mjs';
+import { lab, sheet } from './lab.mjs';
+import { worlds, dates } from './worlds.mjs';
+
+/** The programs made whole with `--trees yes`: the question the flick asks of the card for the trees it takes, and the marks' decisions it reads (their machine
+ * code takes some 20 s here; without them a flick finds no tree, and nothing else of the map's logic changes). */
+const TREE_PROGRAMS = ['marks', 'reach', 'trees_query'];
+/** The programs made whole with `--true yes`: the ground's, so the pictures show the marks on it, and the flick's. */
+const TRUE_PROGRAMS = [...KEEP, ...TREE_PROGRAMS, 'land_dry', 'cover', 'plate_copy', 'touch_layers'];
+/** With `--true yes`, the map is pictured when the pretend card has done this much work since a blow's contact, ms. */
+const PICTURE_AT_MS = [100, 500, 2000];
+/** The owner's phone: its screen (css px), its pixels a css pixel, the ms a megapixel of plates takes close up and the fixed ms of a batch's screen. */
+const SCREEN = [390, 675], DPR = 2, MS_PER_MP = 650, SCREEN_MS = 15;
+/** The owner's view (squares, and metres a css pixel of the blows' and the shower's views) and the shower's brush, m. */
+const AT = [21.37, 14.83], CLOSE_MPP = 0.2, FAR_MPP = 16, SHOWER_RADIUS_M = 2000, SHOWER_HELD_MS = 6000;
+/** Blows come this far apart, ms; a flick is a swipe of this many css px in this many moves this far apart, ms. */
+const BLOW_EVERY_MS = 3000, SWIPE_PX = 200, SWIPE_MOVES = 6, SWIPE_MOVE_MS = 30;
+/** The longest wait for all to be quiet after a scenario's last blow, ms (past it the scenario is told not quiet). */
+const QUIET_MOST_MS = 45000;
+/** The shower's: its fires and the months after may keep the map at work for long, so what it did is counted over a fixed tail, ms. */
+const SHOWER_TAIL_MS = 15000;
+/** The longest wait for the page's first whole picture, ms. */
+const FIRST_MOST_MS = 300000;
+/** A batch that this machine landed this much later than the pretend card asked is told as late, ms. */
+const REAL_LATE_MS = 30;
+
+const secs = ms => `${(ms / 1000).toFixed(1)} s`;
+
+/** In the page: the pretend card. Each batch's fence lands no sooner than a phone would have finished it: its plate pixels (decided cells counted as
+ * the pixels they draw, map-jobs.ts) at `perMp` ms a megapixel and `screenMs` more, the batches one after another. */
+function card({ perMp, screenMs, lateMs }) {
+  const e = window.__ew, gpu = e.map.st.gpu, send = gpu.submit.bind(gpu), C = window.__card = { batches: 0, pretend_ms: 0, late: 0, done_ms: 0, stop_ms: Infinity, stopped: false };
+  let free = 0, counted = e.platesDrawn().px;
+  gpu.submit = () => {
+    const fence = send(), sent = performance.now(), px = e.platesDrawn().px - counted;
+    counted += px;
+    const ready = free = Math.max(sent, free) + screenMs + (px / 1e6) * perMp;
+    let landedAt = 0;
+    const cost = screenMs + (px / 1e6) * perMp;
+    C.batches++; C.pretend_ms += cost;
+    // (A batch that would take the card's work past `stop_ms` is held, so that the screen stands for a picture.)
+    const landed = () => {
+      if (landedAt || performance.now() < ready || !fence.landed()) return landedAt > 0;
+      if (C.done_ms + cost > C.stop_ms) { C.stopped = true; return false; }
+      C.done_ms += cost;
+      landedAt = performance.now();
+      if (landedAt - ready > lateMs) C.late++;
+      return true;
+    };
+    return {
+      landed, ms: () => (landedAt || performance.now()) - sent,
+      done: () => Promise.all([fence.done(), new Promise(ok => setTimeout(ok, Math.max(ready - performance.now(), 0)))]).then(() => {}),
+    };
+  };
+}
+
+/** In the page: the book the scenarios are read from (`window.__hits`): each version begun with what became of it, each mark's first showing and the frames' gaps. */
+function watch() {
+  const e = window.__ew, v = e.map.st.versions, H = window.__hits = { versions: [], seen: new Map(), gaps: [] };
+  const begin = v.begin.bind(v), commit = v.commit.bind(v), drop = v.drop.bind(v);
+  const open = () => H.versions.find(x => x.id === v.pending?.id);
+  v.begin = (...args) => {
+    const was = open();
+    if (was && !was.committed) was.end = 'replaced';
+    const made = begin(...args);
+    H.versions.push({ id: made.id, box: made.boxes !== null, of: made.of, at: performance.now(), committed: 0, end: '' });
+    return made;
+  };
+  v.commit = now => { const at = open(), done = commit(now); if (at) at.committed = performance.now(); return done; };
+  v.drop = () => { const at = open(); if (at) at.end = 'let go'; drop(); };
+  let composed = -1, last = performance.now();
+  const tick = () => {
+    const now = performance.now();
+    H.gaps.push({ at: now, ms: now - last });
+    last = now;
+    if (e.composed() !== composed) {
+      composed = e.composed();
+      e.struck().forEach((m, i) => { if (!H.seen.has(i) && e.markSeen(m)) H.seen.set(i, { at: now, drawn: e.platesDrawn() }); });
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/** In the page: whether nothing moves: the map settled, no event of the tools going on and no version on the way. */
+function quietNow() {
+  const e = window.__ew;
+  return e.map.settled() && !e.events.busy() && !e.events.blow.inAir() && !e.map.st.versions.pending;
+}
+
+/** Wait till all is quiet (`quietNow` at 4 looks in a row), at most `most` ms; whether it was. */
+async function quiet(page, most = QUIET_MOST_MS) {
+  const from = Date.now();
+  for (let calm = 0; calm < 4;) {
+    calm = (await page.evaluate(quietNow)) ? calm + 1 : 0;
+    if (Date.now() - from > most) return false;
+    await page.waitForTimeout(150);
+  }
+  return true;
+}
+
+/** Put the camera with square (x, y) in the middle of the map, a css pixel `mpp` m (the clock runs on). */
+const view = (page, at, mpp) => page.evaluate(([x, y, mpp]) => {
+  const e = window.__ew, m = e.map, cv = document.getElementById('cv'), s = e.world.meta.cell_m / mpp;
+  m.st.cam = { s, ox: cv.clientWidth / 2 - x * s, oy: cv.clientHeight / 2 - y * s }; m.st.fitted = false; m.invalidate();
+}, [...at, mpp]);
+
+/** A tap of the Stomp tool: pressed and lifted at the phone's sight. */
+const stomp = (page, at) => page.evaluate(async ([x, y]) => {
+  const e = window.__ew;
+  e.god.pick(e.godTool('Stomp')); e.god.start(x, y);
+  await new Promise(ok => setTimeout(ok, 50));
+  e.god.end();
+}, at);
+
+/** A swipe of the Flick tool from the square `at` to the east, as a finger moves. */
+const flick = (page, at) => page.evaluate(async ([x, y, px, moves, every]) => {
+  const e = window.__ew, sq = px / e.map.st.cam.s / moves;
+  e.god.pick(e.godTool('Flick')); e.god.start(x, y, true);
+  for (let i = 1; i <= moves; i++) {
+    await new Promise(ok => setTimeout(ok, every));
+    e.god.move(x + i * sq, y);
+  }
+  e.god.end();
+}, [...at, SWIPE_PX, SWIPE_MOVES, SWIPE_MOVE_MS]);
+
+/** The shower held for `SHOWER_HELD_MS` over the square `at`. */
+const shower = (page, at) => page.evaluate(async ([x, y, radius, held]) => {
+  const e = window.__ew;
+  e.god.pick(e.godTool('Meteor shower')); e.god.radius = radius; e.god.start(x, y);
+  await new Promise(ok => setTimeout(ok, held));
+  e.god.end();
+}, [...at, SHOWER_RADIUS_M, SHOWER_HELD_MS]);
+
+/** The scenarios, by name: the view's metres a css pixel, the blows (null where the scenario is one hold) and what is done before the first. */
+const SCENARIOS = {
+  stomp: { mpp: CLOSE_MPP, blows: 3, blow: stomp },
+  flick: { mpp: CLOSE_MPP, blows: 5, blow: flick },
+  season: { mpp: CLOSE_MPP, blows: 3, blow: stomp, before: seasonDueNow },
+  shower: { mpp: FAR_MPP, blows: 1, blow: shower, tailMs: SHOWER_TAIL_MS },
+};
+
+/** Step the world to its next season and wait until that season's version of the map is being drawn. */
+async function seasonDueNow(page) {
+  await page.evaluate(() => window.__ew.live.step(window.__ew.seasonMonths()));
+  await page.waitForFunction(() => window.__ew.map.st.versions.pending?.of === 'season', null, { timeout: 60000, polling: 50 });
+}
+
+/** Play scenario `s` and read what it did. */
+async function play(page, name, s, at) {
+  await view(page, at, s.mpp);
+  const settled = await quiet(page);
+  if (s.before) await s.before(page);
+  const from = await page.evaluate(() => ({ at: performance.now(), struck: window.__ew.struck().length, drawn: window.__ew.platesDrawn() }));
+  for (let i = 0; i < s.blows; i++) {
+    const t = Date.now();
+    await s.blow(page, at);
+    if (i < s.blows - 1) await page.waitForTimeout(Math.max(BLOW_EVERY_MS - (Date.now() - t), 0));
+  }
+  const calm = await quiet(page, s.tailMs);
+  const waits = calm ? [] : await page.evaluate(() => window.__ew.map.unsettled());
+  const read = await page.evaluate(from => {
+    const e = window.__ew, H = window.__hits;
+    return {
+      now: performance.now(), drawn: e.platesDrawn(),
+      marks: e.struck().slice(from.struck).map((m, k) => ({ ...m, seen: H.seen.get(from.struck + k) ?? null })),
+      versions: H.versions.filter(v => v.committed > from.at || v.at >= from.at || (!v.committed && !v.end)),
+      slow: e.slowFrames().filter(f => f.at >= from.at), gaps: H.gaps.filter(g => g.at >= from.at),
+    };
+  }, from);
+  return { name, settled, calm, waits, from, ...read };
+}
+
+/** `--true yes`: one stomp and one flick with the ground's programs whole, the map pictured after each at `PICTURE_AT_MS` of the card's work:
+ * `OUT/true_<blow>_<ms>.png`, one more once the map is quiet, and `OUT/true.png` (a row a blow). */
+async function pictures(page, labPage, out, at) {
+  const items = [];
+  for (const [name, blow] of [['stomp', stomp], ['flick', flick]]) {
+    await view(page, at, CLOSE_MPP);
+    await quiet(page);
+    const base = await page.evaluate(([first]) => { const C = window.__card; C.stopped = false; C.stop_ms = C.done_ms + first; return C.done_ms; }, PICTURE_AT_MS);
+    await blow(page, at);
+    for (const ms of PICTURE_AT_MS) {
+      await page.evaluate(stop => { const C = window.__card; C.stopped = false; C.stop_ms = stop; }, base + ms);
+      // (The card stands at the mark, or the map is quiet with less work than that.)
+      for (let calm = 0, from = Date.now(); calm < 4 && Date.now() - from < QUIET_MOST_MS; await page.waitForTimeout(150))
+        calm = (await page.evaluate(quietNow)) ? calm + 1 : (await page.evaluate(() => window.__card.stopped)) ? 4 : 0;
+      const { png } = await P.shot(page, join(out, `true_${name}_${ms}.png`), { drawn: true });
+      items.push({ label: `${name}, ${ms} ms of the card after contact`, png });
+    }
+    await page.evaluate(() => { window.__card.stop_ms = Infinity; });
+    await quiet(page);
+    items.push({ label: `${name}, quiet`, png: (await P.shot(page, join(out, `true_${name}_quiet.png`), { drawn: true })).png });
+  }
+  writeFileSync(join(out, 'true.png'), await sheet(labPage, items, PICTURE_AT_MS.length + 1));
+}
+
+/** The longest of the frames of the page's thread between `a` and `b` (ms of the page's clock): its ms and its largest parts, and the longest gap between two animation frames. */
+function frames(run, a, b) {
+  const slow = run.slow.filter(f => f.at >= a && f.at < b).sort((x, y) => y.ms - x.ms)[0];
+  const gap = Math.max(0, ...run.gaps.filter(g => g.at >= a && g.at < b).map(g => g.ms));
+  return { gap_ms: Math.round(gap), slow_ms: slow ? slow.ms : null, parts: slow ? Object.entries(slow.parts).slice(0, 4).map(([k, v]) => `${k} ${v}`) : [] };
+}
+
+/** A version as told: whole or box, when it began after `t`, and what became of it. */
+const versionOf = (t, v) => ({ kind: `${v.box ? 'box' : 'whole'} ${v.of}`, began_ms: Math.round(v.at - t), commit_ms: v.committed ? Math.round(v.committed - v.at) : null, end: v.committed ? 'shown' : v.end || 'on the way' });
+
+/** The numbers of a scenario: a row for each blow (from its contact to the next one's) and the scenario's sums. */
+function tally(run) {
+  const start = run.from.at, marks = run.marks.length ? run.marks : [{ atMs: start, drawn: run.from.drawn, seen: null, tool: run.name, namedMs: start }];
+  const blows = marks.map((m, i) => {
+    // (A blow's version begins when the hand lets go, before its contact: the versions of a blow are those from its naming.)
+    const next = marks[i + 1]?.namedMs ?? run.now, mine = run.versions.filter(v => v.at >= (i ? m.namedMs : start) && v.at < next);
+    const mp = m.seen ? m.seen.drawn.plateMp - m.drawn.plateMp : null;
+    return {
+      tool: m.tool, contact_ms: Math.round(m.atMs - start), seen_ms: m.seen ? Math.round(m.seen.at - m.atMs) : null,
+      mp_to_seen: mp === null ? null : +mp.toFixed(2), plates_to_seen: mp === null ? null : Math.round(m.seen.drawn.plates - m.drawn.plates),
+      versions: mine.map(v => versionOf(m.atMs, v)), ...frames(run, m.atMs, next),
+    };
+  });
+  const mp = run.drawn.plateMp - run.from.drawn.plateMp, first = marks[0].atMs;
+  return {
+    scenario: run.name, quiet_before: run.settled, quiet_after: run.calm, waits_for: run.waits, quiet_after_last_contact_ms: Math.round(run.now - marks.at(-1).atMs),
+    mp_first_contact_to_quiet: +(run.drawn.plateMp - marks[0].drawn.plateMp).toFixed(2), mp_all: +mp.toFixed(2), plates_all: Math.round(run.drawn.plates - run.from.drawn.plates),
+    versions_on_the_way_at_first_contact: run.versions.filter(v => v.at < first && (!v.committed || v.committed > first)).map(v => versionOf(first, v)),
+    versions_all: run.versions.map(v => versionOf(first, v)), ...frames(run, start, run.now), blows,
+  };
+}
+
+/** The table of `rows` printed. */
+function print(rows, say) {
+  const s = v => (v === null ? '-' : (v / 1000).toFixed(2));
+  const vers = list => list.map(v => `${v.kind} ${v.commit_ms === null ? v.end : (v.commit_ms / 1000).toFixed(1) + 's'}`).join(', ') || '-';
+  for (const r of rows) {
+    say(`\n${r.scenario}: ${r.plates_all} plates (${r.mp_all} MP) in all, quiet ${s(r.quiet_after_last_contact_ms)} s after the last contact${r.quiet_after ? '' : ` (NOT quiet: ${r.waits_for.join()})`}${r.quiet_before ? '' : ' (NOT quiet at the start)'}; longest gap ${r.gap_ms} ms`);
+    if (r.versions_on_the_way_at_first_contact.length) say(`  on the way at the first contact: ${vers(r.versions_on_the_way_at_first_contact)}`);
+    if (r.scenario === 'shower') { say(`  versions begun (${r.versions_all.length}): ${vers(r.versions_all)}`); }
+    else for (const [i, b] of r.blows.entries()) say(`  ${b.tool} ${i + 1}: seen ${s(b.seen_ms)} s, ${b.plates_to_seen ?? '-'} plates (${b.mp_to_seen ?? '-'} MP); versions: ${vers(b.versions)}; longest gap ${b.gap_ms} ms`);
+    if (r.slow_ms !== null) say(`  longest slow frame ${r.slow_ms} ms: ${r.parts.join(', ')}`);
+  }
+}
+
+/** `hits` (look.mjs): the page, the world, the scenarios, `OUT/hits.json` and the table. */
+export async function hits(out, { set, world, flags, say }) {
+  process.env.GALLIVM_PERF ??= LLVM_PASSES;
+  const t0 = Date.now(), took = {}, lap = name => { took[name] = Date.now() - t0 - Object.values(took).reduce((a, b) => a + b, 0); };
+  mkdirSync(out, { recursive: true });
+  let file;
+  if (flags.world) {
+    mkdirSync(join(P.OUT, 'given'), { recursive: true });
+    writeFileSync(join(P.OUT, 'given', basename(flags.world)), readFileSync(resolve(process.env.INIT_CWD ?? process.cwd(), flags.world)));
+    file = `given/${basename(flags.world)}`;
+  } else file = worlds(set.world, world, dates(world))[world.at];
+  P.site('hits', JSON.stringify(stubbed(P.builtShaders(), flags.true === 'yes' ? TRUE_PROGRAMS : flags.trees === 'yes' ? TREE_PROGRAMS : [])));
+  const { server, url } = await P.serve(), browser = await P.launch();
+  lap('world, site, browser');
+  const page = await P.open(browser, url, 'hits', file, { whole: SCREEN, scale: DPR });
+  // (The first whole picture is the page's opening, on this machine's own clock: the card is pretended from here on.)
+  await view(page, flags.at?.split(',').map(Number) ?? AT, CLOSE_MPP);
+  await page.waitForFunction(() => window.__ew.map.settled(), null, { timeout: FIRST_MOST_MS, polling: 200 });
+  lap('page open, first picture');
+  const perMp = +(flags.speed ?? MS_PER_MP), screenMs = +(flags['screen-ms'] ?? SCREEN_MS), at = flags.at?.split(',').map(Number) ?? AT;
+  await page.evaluate(card, { perMp, screenMs, lateMs: REAL_LATE_MS });
+  await page.evaluate(watch);
+  await page.evaluate(() => { const e = window.__ew; e.slowFrames(); e.setGod(true); e.setGear(0); e.hold(false); });
+  if (flags.true === 'yes') {
+    await pictures(page, await lab(browser), out, at);
+    say(`took ${secs(Date.now() - t0)}: ${join(out, 'true.png')}${page.errors.length ? `; page errors: ${[...new Set(page.errors)].slice(0, 3).join(' | ')}` : ''}`);
+    await browser.close();
+    server.close();
+    return;
+  }
+  const names = flags.only?.split(',') ?? Object.keys(SCENARIOS), rows = [];
+  for (const name of names) {
+    if (!SCENARIOS[name]) throw new Error(`no scenario ${name} (${Object.keys(SCENARIOS).join(', ')})`);
+    rows.push(tally(await play(page, name, SCENARIOS[name], at)));
+    lap(name);
+  }
+  const played = await page.evaluate(() => window.__card);
+  writeFileSync(join(out, 'hits.json'), JSON.stringify({ world: file, at, card: { ms_per_mp: perMp, screen_ms: screenMs, ...played }, scenarios: rows, took_ms: took, errors: [...new Set(page.errors)] }, null, 1));
+  print(rows, say);
+  say(`card: ${played.batches} batches, ${secs(played.pretend_ms)} of pretended work; ${played.late} landed late by this machine (over ${REAL_LATE_MS} ms)`);
+  say(`\ntook ${secs(Date.now() - t0)}: ${Object.entries(took).map(([k, v]) => `${k} ${secs(v)}`).join(', ')}; ${join(out, 'hits.json')}${page.errors.length ? `; page errors: ${[...new Set(page.errors)].slice(0, 3).join(' | ')}` : ''}`);
+  await browser.close();
+  server.close();
+}

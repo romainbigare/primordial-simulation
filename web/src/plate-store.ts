@@ -2,11 +2,12 @@
 // which to give up when a new plate needs room (the one of most rank). A place has one plate kept (the one the screen shows from) and, while a refresh is drawn,
 // one drawn aside, which takes the place of the kept in one call (`swap`). Pure: no GPU, no DOM.
 import { keyOf } from './ground-types';
+import type { Blow } from './blow-book';
 import { type Grid, type PlateAt, type Squares, groundRect, overlaps } from './plate-grid';
 
 /** What a slot holds: the plate, the version of the world it is drawn of, whether it is whole,
- * whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
-export interface Slot { ground?: readonly PlateAt[]; at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
+ * the marks of blows it was begun with (`marks`, mark-seen.ts), whether a change of the ground has made it stale (it shows until drawn again), and whether it is drawn aside (a refresh: it shows only through `aside`, until `swap`). */
+export interface Slot { ground?: readonly PlateAt[]; marks?: readonly Blow[]; at: PlateAt; version: number; whole: boolean; stale: boolean; aside: boolean }
 
 /** The one number that names the place of plate `p`. */
 export const placeKey = (p: PlateAt): number => keyOf(p.depth, p.x, p.y);
