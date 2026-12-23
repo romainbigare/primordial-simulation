@@ -1,8 +1,10 @@
 // What god mode draws over the map with the 2D canvas (god.ts `draw`): the brush at its true size with the reason over it
-// where its tool cannot act. And the place and progress of the fire of the heat the brush holds, which the map's layer
+// where its tool cannot act, and the aim of a wave and of a throw. And the place and progress of the fire of the heat the brush holds, which the map's layer
 // draws (air-fire.ts).
 import type { BrushFireSpec } from './air-fire';
-import { drawBrush, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
+import { drawArrow, drawBrush, drawLine, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
+import type { RunUp } from './god-wave';
+import { ASHORE_RADII, FULL_SHARE } from './layout';
 import { radiusText } from './god-controls';
 import { blowOf, rimOnly, type GodPage, type GodTool } from './god-types';
 import type { Stroke } from './god-paint';
@@ -17,6 +19,12 @@ const FIRE_LINGERS_MS = 1500;
 export const RADII_M = [150, 300, 600, 1000, 2000, 3000], FIRST_RADIUS = 2, SIZE_SHOWN_MS = 1500;
 /** The ring about an aiming finger is this far across, css px. */
 const FINGER_RING_PX = 56;
+/** A wave's arrow is this long, css px, and stands off the brush's middle by the brush's radius, at most `ARROW_OFF_PX`. */
+const ARROW_PX = 34, ARROW_OFF_PX = 90;
+/** A throw's arrow is as long as the strip the finger sweeps, within these, css px. */
+const THROW_ARROW_PX = [32, 140] as const;
+/** A distance `m` (m) in words, roughly. */
+const roughly = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
 /** The radii a tool that takes no brush smaller than `least` m may have. */
 export const radiiFor = (least = 0): number[] => RADII_M.filter(m => m >= least);
 
@@ -39,6 +47,29 @@ export class GodView {
   /** A ring about a finger that aims tool `tool` at `at` (squares), so the aim shows round the finger: never less than
    * `FINGER_RING_PX` across. */
   ring(ctx: CanvasRenderingContext2D, at: [number, number], tool: GodTool, ox: number, oy: number, s: number): void { drawRing(ctx, ox + at[0] * s, oy + at[1] * s, FINGER_RING_PX / 2, tool.ink); }
+
+  /** The aim of a wave of the brush of radius `radius` m at `at` (squares) that the core says comes ashore as `shore`:
+   * an arrow by the brush the way the wave will travel with how far inland it may run, and on the map the shore it
+   * breaks on (where it stands at its full height) and, dashed, that far inland of it. */
+  wave(ctx: CanvasRenderingContext2D, at: [number, number], shore: RunUp, radius: number, ink: string, ox: number, oy: number, s: number, squareM: number): void {
+    const [sx, sy] = shore.seaward, pxM = s / squareM, off = Math.min(radius * pxM, ARROW_OFF_PX);
+    const by = (d: number): [number, number] => [ox + at[0] * s + sx * d, oy + at[1] * s + sy * d];
+    const half = radius * ASHORE_RADII * FULL_SHARE * pxM;
+    const along = (inland: number): [number, number][] => [-half, half].map(a => [ox + shore.at[0] * s - sy * a - sx * inland, oy + shore.at[1] * s + sx * a - sy * inland]);
+    drawLine(ctx, along(0), ink);
+    drawLine(ctx, along(shore.reachM * pxM), ink, true);
+    const tail = by(off + 6 + ARROW_PX);
+    drawArrow(ctx, tail, by(off + 6), ink);
+    drawSizeTag(ctx, tail[0], tail[1], 0, `inland up to ${roughly(shore.reachM)}`);
+  }
+
+  /** The side a throw goes to: an arrow from the fingertip at `at` (squares) along `way` (a unit vector, east and south),
+   * as long as the strip of `trackM` m it sweeps. */
+  throwing(ctx: CanvasRenderingContext2D, at: [number, number], way: [number, number], trackM: number, ink: string, ox: number, oy: number, s: number, squareM: number): void {
+    const px = Math.min(Math.max((trackM / squareM) * s, THROW_ARROW_PX[0]), THROW_ARROW_PX[1]);
+    const from: [number, number] = [ox + at[0] * s, oy + at[1] * s];
+    drawArrow(ctx, from, [from[0] + way[0] * px, from[1] + way[1] * px], ink);
+  }
 
   /** A burn that settled: its fire stays in the brush till the map's own has begun. */
   lingered(st: Stroke): void { this.lingers = { at: st.now, progress: st.progress, till: performance.now() + FIRE_LINGERS_MS, lit: st.lit }; }

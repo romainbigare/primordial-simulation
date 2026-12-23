@@ -198,8 +198,13 @@ export class God {
     if (aim && stroke) this.pointer.at = aim;
     this.view.drawnAt = [ox, oy, s];
     if (this.finger?.ring && this.tool) this.view.ring(ctx, this.finger.at, this.tool, ox, oy, s);
+    const throwing = this.aim(now);
+    if (throwing?.way && this.tool) this.view.throwing(ctx, throwing.at, throwing.way, throwing.trackM, this.tool.ink, ox, oy, s, this.page.squareM());
     if (!this.tool || !this.pointer.at) return;
     this.view.brush(ctx, { tool: this.tool, at: this.pointer.at, aim, why: this.why(), radius: this.radius, stroke, burning: stroke ?? this.events.latest, now, ox, oy, s }, this.page);
+    if (this.tool.run.kind !== 'waves' || stroke) return;
+    const shore = this.pointer.shore(this.tool.code, this.radius, this.tool.run.amount(), this.page.ground()[0]);
+    if (shore) this.view.wave(ctx, this.pointer.at, shore, this.radius, this.tool.ink, ox, oy, s, this.page.squareM());
   }
 
   /** The fire of the heat the brush holds, or of a burn that ended till the map's own has begun to spread from it (null:

@@ -72,7 +72,7 @@ impl World {
     /// planet's level, where its level D = `Config::edit_runup` × `height` falls by the friction slope n² g D^(−1/3) of
     /// a bore (Manning's law with the bore's speed √(g D): Hills and Mader 1997) along the way x: D^(1/3) dD = −n² g
     /// dx, so it runs (3/4) D^(4/3) / (n² g). The reach a coast is looked for within (`coast`).
-    fn reach_m(&self, height: f64) -> f64 {
+    pub fn reach_m(&self, height: f64) -> f64 {
         let level = self.cfg.edit_runup * height;
         0.75 * level.powf(4.0 / 3.0) / (self.cfg.edit_roughness.powi(2) * self.cfg.gravity)
     }

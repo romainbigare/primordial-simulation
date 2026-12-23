@@ -60,7 +60,7 @@ function world() {
   const editor = {
     probe: (_x, _y, answer) => later(() => answer({ cell: 0, bounds: [0, 0, 1, 1], land: 1e6, patches: 1, fire: 'yes', low: null })),
     splashHeight: (_c, answer) => later(() => answer(10)),
-    runUp: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height, samples: [] })),
+    runUp: (x, y, _r, height, _t, answer) => later(() => answer({ at: [x + 1, y], seaward: [1, 0], heightM: height, reachM: 1000 })),
     brush: (code, stamps) => { edit('brush', code, stamps); later(() => events.brushed({ cells: [], changed: true })); },
     blow: ask => { edit('blow', ask.kind, ask.at); later(() => events.brushed({ cells: [], changed: true, slain: [] })); },
     settleWithin: () => edit('settle within'),

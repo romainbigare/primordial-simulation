@@ -39,12 +39,12 @@ export interface Policy {
  * (`plumes`), and the relief once the world built its samples anew (`takeRelief`). Each frame is answered once the page has taken it (`shown`): while the
  * world plays, the worker posts the next only then. */
 /** The core's answer to `runUp` (wasm/src/edit/reads.rs `run_up`): where the wave comes ashore, the way to the open liquid and the
- * height it holds, as five floats after the presence flag. */
+ * height it holds, and how far inland it may run, as six floats after the presence flag. */
 function runUpOf(b: Uint8Array): RunUp | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint32(0, true) === 0) return null;
   const f = (i: number) => v.getFloat32(4 + 4 * i, true);
-  return { heightM: f(0), at: [f(1), f(2)], seaward: [f(3), f(4)] };
+  return { heightM: f(0), at: [f(1), f(2)], seaward: [f(3), f(4)], reachM: f(5) };
 }
 
 /** What the worker is asked to begin or join a course with (worker.ts `course`). */

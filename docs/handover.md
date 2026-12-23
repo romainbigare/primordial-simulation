@@ -1224,7 +1224,13 @@ lifted. Within 24 css px of the screen's sides a finger aims nothing (the browse
 acts at the sight with these tools too. Stomp acts when its press is let go however it is made (finger, mouse or big
 button), and while the press holds still (within 8 css px) its shadow grows by one boot size every 0.6 s up to the
 largest; lifting stamps with that boot, and moving keeps the size grown and starts the wait anew. The next press starts
-from the size set. Every way ends in one act: a place and the hand's points. At most three boots are
+from the size set. Every way ends in one act: a place and the hand's points.
+
+**The aim** (`god-view.ts`, thin lines in the tool's colour). Before a Tsunami is pressed, the core's `run_up` for the
+brush's place says where its wave would come ashore: an arrow by the brush shows the way it will travel, a line the
+shore it breaks on where it stands at its full height, and a dashed line how far inland it may run at most
+(`World::reach_m` of its height, over level bare ground), also in words. While a swipe moves, an arrow shows the side
+the throw goes to. At most three boots are
 in the air; a tap meanwhile is not taken. Where the boot or the longest throw is under 6 css px, the tool says to zoom in
 and still acts.
 

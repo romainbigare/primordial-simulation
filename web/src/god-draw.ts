@@ -138,3 +138,30 @@ export function drawReason(ctx: CanvasRenderingContext2D, cx: number, cy: number
   lines.forEach((l, k) => ctx.fillText(l, bx + 8, by + 18 + 16 * k));
   ctx.restore();
 }
+
+/** The width of an aim's lines, css px, over a dark edge as much wider. */
+const AIM_PX = 1.5, AIM_EDGE_PX = 2;
+/** The head of an aim's arrow is this long, css px. */
+const HEAD_PX = 7;
+
+/** A thin line of `ink` through `points` (css px), edged dark; `dashed`, broken. */
+export function drawLine(ctx: CanvasRenderingContext2D, points: [number, number][], ink: string, dashed = false): void {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = 0.85;
+  for (const [width, colour] of [[AIM_PX + AIM_EDGE_PX, 'rgba(0,0,0,.45)'], [AIM_PX, ink]] as const) {
+    ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.setLineDash(dashed ? [6, 6] : []);
+    ctx.beginPath();
+    points.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** An arrow from `from` to `to` (css px) in `ink`. */
+export function drawArrow(ctx: CanvasRenderingContext2D, from: [number, number], to: [number, number], ink: string): void {
+  const way = Math.atan2(to[1] - from[1], to[0] - from[0]);
+  const barb = (turn: number): [number, number] => [to[0] - HEAD_PX * Math.cos(way + turn), to[1] - HEAD_PX * Math.sin(way + turn)];
+  drawLine(ctx, [from, to], ink);
+  drawLine(ctx, [barb(0.6), to, barb(-0.6)], ink);
+}
+

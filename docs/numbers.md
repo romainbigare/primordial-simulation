@@ -531,6 +531,7 @@ rows above, but they are counted apart (see Counts), so the count of tuned numbe
 
 | names | where | what they set | anchor | mark |
 |---|---|---|---|---|
+| `ARROW_PX`, `ARROW_OFF_PX`, `THROW_ARROW_PX`, `AIM_PX`, `AIM_EDGE_PX`, `HEAD_PX` | `web/src/god-view.ts`, `web/src/god-draw.ts` | the size of the aim's arrows and lines on the screen | none: thin, and seen at any zoom | tuned, by eye |
 | `GROW_MS` (600), `STILL_PX` (8) | `web/src/god.ts` | the time a press of a tap tool holds still before its size grows one step, and how far a still pointer may stray | none: slow enough to choose, fast enough to reach the largest of three in about a second | tuned, by hand |
 | `NEAR_VIEW_M` (2 km), `FAR_LEAST` (0.2), `PAN_MOST`, `FULL_M` (crater 300 m, sole 30 m, wave 1 km), `WEAKEST`; `STRIKES_MOST` (8) | `web/src/sound-cues.ts`, `web/src/sound.ts` | how loud a strike is by the view's width, its place and its size, and how many sound at once | none: a near, large strike is the loudest | tuned, by ear |
 | `MUD_PLUME_DEEP_M`, `MUD_PLUME_DAYS`, `MUD_PLUME_MOST_M`, `MUD_PLUME_MOST_G`, `MUD_CLEAR_G`, `MUD_Q_LEAST`; `PLUME_STREAK`, `PLUME_STREAK_M` | `web/src/land-plumes.ts`; `lib/live_spots.wgsl` | a river's mud plume in a body | a plume a metre thick settling in hours to days (from memory) | tuned, by eye |

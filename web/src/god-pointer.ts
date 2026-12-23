@@ -1,6 +1,8 @@
 // The place under the cursor of god mode (god.ts): where it is (squares) and what the core says lies there (`Probe`), asked
-// of the core at most once every `PROBE_MS` and one question at a time.
+// of the core at most once every `PROBE_MS` and one question at a time; and, for a tool whose wave is aimed, where that
+// wave would come ashore (`RunUp`), asked anew when the place, the brush, the wave or the ground changes.
 import type { Editor, Probe } from './god-types';
+import type { RunUp } from './god-wave';
 
 /** Least time between two questions about the place under the cursor, ms. */
 const PROBE_MS = 80;
@@ -26,6 +28,10 @@ export class Pointer {
   private asked = 0;
   /** The timer of the question waiting for `PROBE_MS` to pass (0: none). */
   private timer = 0;
+  /** The last answer about a wave's shore, what it was asked of, and whether a question about one is out. */
+  private landing: RunUp | null = null;
+  private landingOf = '';
+  private sounding = false;
 
   constructor(private host: PointerHost) {}
 
@@ -53,8 +59,20 @@ export class Pointer {
     this.host.editor()?.probe(...this.at, p => this.answer(p));
   }
 
+  /** Where a wave `heightM` m high of the tool of code `code`, its brush `radiusM` m at the place under the cursor, would
+   * come ashore on the ground of version `ground` (null: nowhere in reach, or not answered yet). It asks the core where
+   * that changed, one question at a time, and draws the map anew as the answer comes. */
+  shore(code: number, radiusM: number, heightM: number, ground: number): RunUp | null {
+    const of = this.at ? [code, radiusM, heightM, ground, ...this.at.map(v => v.toFixed(1))].join() : '';
+    if (of !== this.landingOf && !this.sounding && this.at) {
+      this.sounding = true;
+      this.host.editor()?.runUp(...this.at, radiusM, heightM, code, r => { this.sounding = false; this.landingOf = of; this.landing = r; this.host.redraw(); });
+    }
+    return this.landing;
+  }
+
   /** Forget the place asked about: a new world, or god mode closed. */
-  forget(): void { this.probe = null; this.asking = false; }
+  forget(): void { this.probe = null; this.asking = false; this.landing = null; this.landingOf = ''; this.sounding = false; }
 
   /** The core's answer about a place. */
   private answer(p: Probe): void {
