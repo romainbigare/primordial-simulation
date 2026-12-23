@@ -16,6 +16,7 @@ import { bench } from './bench.mjs';
 import { play } from './play.mjs';
 import { godPlay } from './god-play.mjs';
 import { ground } from './ground.mjs';
+import { hits } from './hits.mjs';
 import { gesture } from './gesture.mjs';
 import { half } from './half.mjs';
 import { ladder } from './ladder.mjs';
@@ -355,6 +356,12 @@ async function playCmd(out) {
 /** `ground OUT [--scenes NAME] [--only A,B] [--views M,M] [--programs land,cover] [--against DIR] [--watch yes]`: the set's places drawn by the page with only the ground's program made (ground.mjs). */
 const groundCmd = out => ground(out, { ...setOf(), flags: { ...flags, ...(flags.against ? { against: resolve(process.env.INIT_CWD ?? process.cwd(), flags.against) } : {}) }, px, scale, say });
 
+/** `hits OUT [--world FILE] [--speed MS_PER_MP] [--only stomp,flick,season,shower]`: the god tools' blows played on a pretend phone and counted (hits.mjs). */
+async function hitsCmd(out) {
+  flags.scenes ??= 'owner';
+  await hits(out, { ...setOf(), flags, say });
+}
+
 /** `gesture OUT [--scripts fling,pinch,rotation,world] [--at X,Y] [--wait MS] [--phone yes]`: the scripted gestures played on the owner's world, the screen checked for plates and for the sea (gesture.mjs). */
 async function gestureCmd(out) {
   flags.scenes ??= 'owner';
@@ -410,8 +417,8 @@ async function godCmd(out) {
   await godPlay(out, { set, world, scenes, px, say });
 }
 
-const COMMANDS = { god: godCmd, tour: tourCmd, trees: treesCmd, season: seasonCmd, gesture: gestureCmd, half: halfCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, diff: (a, b) => diff(a, b, say), flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
-if (!COMMANDS[cmd]) { say('usage: npm run look -- tour|trees|season|gesture|half|month|ladder|bench|play|god|ground|diff|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
+const COMMANDS = { hits: hitsCmd, god: godCmd, tour: tourCmd, trees: treesCmd, season: seasonCmd, gesture: gestureCmd, half: halfCmd, month: monthCmd, ladder: ladderCmd, bench: benchCmd, play: playCmd, ground: groundCmd, diff: (a, b) => diff(a, b, say), flood, chase: chaseCmd, bodies: bodiesCmd, set, compare, shot, sheet: sheetCmd, years, cost, between, times: out => times(out), anim };
+if (!COMMANDS[cmd]) { say('usage: npm run look -- hits|tour|trees|season|gesture|half|month|ladder|bench|play|god|ground|diff|set|compare|shot|sheet|years|cost|between|times|anim|chase|bodies|flood ... (web/look/README.md)'); process.exit(2); }
 // (npm runs the tool in web/: paths are read from where the command was typed, `INIT_CWD`.)
 const here = process.env.INIT_CWD ?? process.cwd();
 await COMMANDS[cmd](...words.map((w, i) => (cmd === 'sheet' && i === 1 ? w : resolve(here, w))));
