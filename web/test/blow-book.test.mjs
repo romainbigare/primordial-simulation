@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
-const { BlowBook, marksIn, reachM, PLANT_ASIDE_M, PLANT_NORTH_M } = new Function(`${['layout', 'ground-types', 'plate-grid', 'field-window', 'earth', 'kind_row', 'lattices', 'blow-book'].map(plain).join('\n')}\nreturn { BlowBook, marksIn, reachM, PLANT_ASIDE_M, PLANT_NORTH_M };`)();
+const { BlowBook, marksIn, reachM, PLANT_ASIDE_M, PLANT_NORTH_M } = new Function('trace', `${['layout', 'ground-types', 'plate-grid', 'field-window', 'earth', 'kind_row', 'lattices', 'blow-book'].map(plain).join('\n')}\nreturn { BlowBook, marksIn, reachM, PLANT_ASIDE_M, PLANT_NORTH_M };`)(() => {});
 const CELL = 2000;
 const ask = (seed, x, y) => ({ kind: 'stomp', at: [x, y], turn: 0, lengthM: 12, widthM: 6, depthM: 0.4, seed });
 const core = (seed, x, y, age = 0) => ({ at: [x, y], turn: 0, lengthM: 12, widthM: 6, kind: 0, depthM: 0.4, age, seed });
