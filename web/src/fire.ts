@@ -6,6 +6,7 @@
 // as a thin veil what the front crossed in between (`grounded`); the squares the front sweeps are told to the ground's catch-up (`swept`).
 import { World, YEAR_MONTHS, decode } from './data';
 import { AGE_SLACK, BURNS, BURN_VEC4S, Burns } from './burns';
+import { BLEND_SQUARES, type Box, clip, flameBoxes, smokeBox, union } from './fire-boxes';
 import { Draw, Gpu, Texture, Uniforms, notMade } from './gpu';
 import { half } from './canopy';
 import type { MapLook } from './field-window';
@@ -31,18 +32,6 @@ const LAYERS: Record<keyof FirePlanes, string> = {
   air: 'flame_air', east: 'wind_u', north: 'wind_v', cured: 'cured', wet: 'wet_share',
 };
 
-/** The smoke reaches this far downwind, m, and spreads this share of the way gone to each side (lib/smoke.wgsl
- * `PLUME_M`, smoke.wgsl `SPREAD`). */
-const PLUME_M = 8000, SPREAD = 0.5;
-/** The box of a plume reaches this many times its spread to each side, so its soft edge is not cut. */
-const SPREAD_BOX = 2.5;
-/** A wind under this many m/s has no way of its own for the smoke (smoke.wgsl `smoke_column`). */
-const CALM_WIND = 1e-3;
-/** A square's numbers are blended into the squares about it (fire.wgsl `fire_plane`): the plume's box and the plates'
- * catch-up reach one square farther. */
-const BLEND_SQUARES = 1;
-/** A square's flames are blended out to half a square past its edge (between the squares' centres). */
-const BLEND_REACH = 0.5;
 /** A burn's flames are `FLARE_MOST` times their length as it takes (flame.wgsl, fire_burn.wgsl `FLARE_GAIN`), their glow
  * ahead of the line dies within `GLOW_LENGTHS` of them, or `GLOW_PX` pixels (fire_flames.wgsl `HALO_LENGTHS`,
  * `HALO_PX`, four decay lengths), and the column of smoke over a line leans and rises to `SMOKE_LENGTHS` of them
@@ -58,9 +47,6 @@ const SMOKE_FORMAT = 'rgba8unorm';
 const FIRE_VEC4S = 2 + BURNS * BURN_VEC4S;
 /** A burn's flames are at least this long where the core keeps none, m. */
 const BURN_FLAME_M = 1.5;
-
-/** A box of squares: x0, y0, x1, y1 (x1, y1 past its last square). */
-export type Box = [number, number, number, number];
 
 /** The boxes of squares the flames layer's programs draw over (`Fire.boxes`): the burning ground's and the flames' as many
  * as there are burning places (they may overlap), the smoke's one (null: none). */
@@ -323,54 +309,4 @@ export class Fire {
     this.due = this.data !== null;
     this.smokeDue = this.smokeReach !== null && this.data !== null;
   }
-}
-
-/** The boxes of the squares with flames in the planes `data` of a `w` x `h` map (the first plane's third number), grown
- * for the blend and held within the map: each row's runs of such squares, one box for runs that lie alike in rows
- * that follow one another. */
-function flameBoxes(data: Uint16Array, w: number, h: number): Box[] {
-  const out: Box[] = [];
-  let open = new Map<string, Box>();
-  for (let y = 0; y < h; y++) {
-    const next = new Map<string, Box>();
-    for (let x = 0; x < w; x++) {
-      if (!data[4 * (y * w + x) + 2]) continue;
-      let end = x + 1;
-      while (end < w && data[4 * (y * w + end) + 2]) end++;
-      const key = `${x},${end}`, box = open.get(key) ?? [x, y, end, y + 1];
-      if (!open.has(key)) out.push(box);
-      box[3] = y + 1;
-      next.set(key, box);
-      x = end;
-    }
-    open = next;
-  }
-  return out.map(b => clip([b[0] - BLEND_REACH, b[1] - BLEND_REACH, b[2] + BLEND_REACH, b[3] + BLEND_REACH], [0, 0, w, h]));
-}
-
-/** Box `b` held within box `within`. */
-function clip(b: Box, within: Box): Box {
-  return [Math.max(b[0], within[0]), Math.max(b[1], within[1]), Math.min(b[2], within[2]), Math.min(b[3], within[3])];
-}
-
-/** The box that holds every box of `boxes` (null: none). */
-function union(boxes: Box[]): Box | null {
-  return boxes.reduce<Box | null>((a, b) => (a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b), null);
-}
-
-/** The box of the squares that burn or send gas to the air on a `w` x `h` map of `cellM` m squares, each grown by the
- * reach of its smoke down its own wind (`PLUME_M`) and its spread across, within the map; null: none. */
-function smokeBox(p: FirePlanes, w: number, h: number, cellM: number): Box | null {
-  const reach = PLUME_M / cellM, side = SPREAD * reach;
-  let b: Box | null = null;
-  for (let i = 0; i < w * h; i++) {
-    if (!(p.flame[i] > 0 || p.air[i] > 0)) continue;
-    // (A calm air lays the smoke east, as smoke.wgsl `smoke_column` does: the box follows it, so it cuts no edge.)
-    const x = i % w, y = (i / w) | 0, speed = Math.hypot(p.gustEast[i], p.gustSouth[i]), calm = speed <= CALM_WIND;
-    const ex = calm ? reach : (p.gustEast[i] / speed) * reach, ey = calm ? 0 : (p.gustSouth[i] / speed) * reach;
-    const sx = Math.abs(ey / reach) * SPREAD_BOX * side + BLEND_SQUARES, sy = Math.abs(ex / reach) * SPREAD_BOX * side + BLEND_SQUARES;
-    const own: Box = [x + Math.min(ex, 0) - sx, y + Math.min(ey, 0) - sy, x + 1 + Math.max(ex, 0) + sx, y + 1 + Math.max(ey, 0) + sy];
-    b = b ? [Math.min(b[0], own[0]), Math.min(b[1], own[1]), Math.max(b[2], own[2]), Math.max(b[3], own[3])] : own;
-  }
-  return b && [Math.max(Math.floor(b[0]), 0), Math.max(Math.floor(b[1]), 0), Math.min(Math.ceil(b[2]), w), Math.min(Math.ceil(b[3]), h)];
 }

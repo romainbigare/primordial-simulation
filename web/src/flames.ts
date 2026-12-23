@@ -10,7 +10,8 @@ import { between } from './between';
 import { Draw, Gpu, Pass, Texture, notMade } from './gpu';
 import { BIND, SMOKE_NEAR_M } from './layout';
 import { spend } from './cost';
-import type { Box, Fire } from './fire';
+import type { Fire } from './fire';
+import type { Box } from './fire-boxes';
 import type { Land } from './land';
 import type { LiveFrame, LiveLayer, LiveNeed } from './live-pass';
 

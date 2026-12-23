@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { plain } from './kit.mjs';
 
 const between = { frames: 0 }, clock = { ms: 0 }, scene = { ms: () => clock.ms };
-const { Fire } = new Function('between', 'scene', 'half', `${['layout', 'ground-types', 'plate-grid', 'burns', 'fire'].map(plain).join('\n')}\nreturn { Fire };`)(between, scene, x => (x > 0 ? 1 : 0));
+const { Fire } = new Function('between', 'scene', 'half', `${['layout', 'ground-types', 'plate-grid', 'burns', 'fire-boxes', 'fire'].map(plain).join('\n')}\nreturn { Fire };`)(between, scene, x => (x > 0 ? 1 : 0));
 const W = 40, H = 30, CELL = 2000, VIEW = [0, 0, W, H];
 function planes(x, y) {
   const p = Object.fromEntries(['last', 'crown', 'age', 'flame', 'length', 'ash', 'gustEast', 'gustSouth', 'air', 'east', 'north', 'cured', 'wet'].map(k => [k, new Float32Array(W * H)]));
