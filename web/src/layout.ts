@@ -83,6 +83,16 @@ export const FULL_SHARE = 0.45;
 export const SURFACE_M = 1.8;
 /** The core's `GRAVITY`. */
 export const GRAVITY = 9.81;
+/** Frozen cover of this mean depth, m of ice, covers all but e^-1 of the ground (lib/season.wgsl `cover_line`, season.ts). */
+export const COVER_ICE_M = 0.008;
+/** The snow's line falls by this much a kelvin over the melting point (lib/season.wgsl `melt_line`, season.ts). */
+export const SNOW_MELT_LINE = 3.0;
+/** How far the ground's index of where its snow lies is held either way (lib/land_state.wgsl `snow_bares`). */
+export const SNOW_BARES_MOST = 3.0;
+/** How much of that index a snow line is ragged by either way (lib/land_state.wgsl `snow_line_at`). */
+export const SNOW_PATCHY = 2.5;
+/** A square's snow line is held within this either way: none or all (lib/season.wgsl, season.ts). */
+export const SNOW_LINE_MOST = 8.0;
 /** The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts). */
 export const LIGHT_SIDE = 0.683;
 /** The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`). */

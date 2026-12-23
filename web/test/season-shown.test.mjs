@@ -97,7 +97,7 @@ test('the branch snow follows the blended depth, even where the next square has 
   const weather = (u, shot = pine) => {
     const texels = new Float32Array(12);
     s.squareNow(texels, 0, u, shot, null);
-    return { ground: texels[0], stock: texels[9], crowns: texels[10] };
+    return { ground: 1 / (1 + Math.exp(-texels[0])), stock: texels[9], crowns: texels[10] };
   };
   month(s, 0, 0);
   month(s, 0.02, 0);

@@ -250,21 +250,6 @@ fn catmull_rom_slope(f: vec2f) -> array<vec2f, 4> {
   return array<vec2f, 4>(0.5 * (-3.0 * f2 + 4.0 * f - 1.0), 0.5 * (9.0 * f2 - 10.0 * f), 0.5 * (-9.0 * f2 + 8.0 * f + 1.0), 0.5 * (3.0 * f2 - 2.0 * f));
 }
 
-// A frozen cover of this mean depth, m of ice, covers e^-1 less than all of the ground: about 3 cm of snow, the depth at
-// which snow hides the ground's roughness (Yang and others 1997: cover = tanh(depth / 2.5 z0), z0 = 1 cm).
-const COVER_ICE_M = 0.008;
-
-// How much snow and ice lies on ground of `ice_m` m of it on average at `t` K, 0..1: as much as that depth covers
-// (`COVER_ICE_M`), less where the point is warmer than the melting point of the frozen cover `melt` (fading over a
-// kelvin either side; 0: none known, the ice alone): the cover melts there first.
-fn snow_of(ice_m: f32, t: f32, melt: f32) -> f32 {
-  // (tanh of a large number overflows in some shaders: past 10 it is 1 to the last bit of a 32-bit float.)
-  return tanh(clamp(ice_m / COVER_ICE_M, 0.0, 10.0)) * unmelted(t, melt);
-}
-
-// The share of the frozen cover left at a point at `t` K where it melts at `melt` K (0: not known, all of it).
-fn unmelted(t: f32, melt: f32) -> f32 { return select(1.0, 1.0 - ease(melt - 1.0, melt + 1.0, t), melt > 0.0); }
-
 // The world fades into the open sea over this share of its narrower side from each of its edges: the map shows no edge
 // where its own sea, shallower than the open sea, or its ice meets the sea beyond.
 const EDGE_FADE_SHARE = 0.08;
@@ -274,12 +259,6 @@ fn edge_kept(at: vec2f, size: vec2f) -> f32 {
   let near = min(min(at.x, size.x - at.x), min(at.y, size.y - at.y));
   return smoothstep(0.0, EDGE_FADE_SHARE * min(size.x, size.y), near);
 }
-
-// Lying snow holds this many times the depth of the ice it is made of: settled seasonal snow of about 300 kg/m³ against
-// ice of 917 (Paterson 1994, from memory).
-const SNOW_PER_ICE = 3.0;
-// The depth of the snow on ground of `ice_m` m of frozen cover on average at `t` K (`snow_of`), m.
-fn snow_depth(ice_m: f32, t: f32, melt: f32) -> f32 { return SNOW_PER_ICE * ice_m * unmelted(t, melt); }
 
 // A crown's shadow darkens what lies under it by `CROWN_SHADOW`: it lets through the sky's light and what crowns scatter,
 // about half of the sun's.

@@ -7,7 +7,8 @@
 // is where the blend stood (at its end, the month before), so the month shown goes on from where it stood, with no step.
 //  - The season now is one texture of a texel a square of the map (`Season.binds`), written here as the month moves (at most `SEASON_FPS` times a second, and where it turns): the
 //    compose reads it with filtering at the pixel's place. For a version's plates (the kinds it drew, `KindsShot`) each square holds:
-//  - The snow: the cells' dry ground's frozen cover and temperature of three months `a`, `b`, `c`, its share and depth ½ mix(a, b, u) + ½ mix(b, c, u): a month's snow comes in over
+//  - The snow: the line (lib/season.wgsl) of the share ½ mix(a, b, u) + ½ mix(b, c, u) of the cells' dry ground of three months `a`, `b`, `c` (their frozen cover and
+//    temperature), and its depth blended alike: a month's snow comes in over
 //    two blends of the clock (about 40 s at real time), and at the turn (a, b, c) become (mix(a, b, u), mix(b, c, u), the new month), so the snow goes on where it stood.
 //  - The kinds' leaves since the version, each kind of the square by its label (its slot in its cell's cover, kinds_before.ts), weighted by the share of the ground its crowns
 //    cover: the mean of their colours drawn by the version and now (their colour from its start to its end by `u`), as the compose reads them in the plates' colour space (season-mix.ts `leavesOf`: the
@@ -23,7 +24,7 @@ import { between } from './between';
 import { type Kinds, STOOD, half } from './canopy';
 import { kindHeld, kindSlot, kindTexel } from './kinds_before';
 import type { Land } from './land';
-import { BIND, LEFT_STEPS } from './layout';
+import { BIND, COVER_ICE_M, LEFT_STEPS, SNOW_LINE_MOST, SNOW_MELT_LINE } from './layout';
 import type { GpuLayer } from './map-types';
 import { BARK_DIR, leavesOf, storedColour } from './season-mix';
 import { BARE_RGB, type Rgb } from './style';
@@ -67,16 +68,22 @@ function columnOf(s: KindsShot, i: number, label: number): number {
   return -1;
 }
 
-/** Frozen cover on a square this deep (m of ice) covers all but e^-1 of its dry ground, and the share the cover is melted where it is warmer than its melting point: the
- * page's copy of web/shaders/lib/draw.wgsl `snow_of`, `unmelted` and `snow_depth`. */
-const COVER_ICE_M = 0.008, SNOW_PER_ICE = 3, BURIED_FROM = 0.6;
+/** Lying snow holds this many times the depth of its ice (settled snow about 300 kg/m³ against ice 917: Paterson 1994, from memory); a plant is buried from this share of its height on. */
+const SNOW_PER_ICE = 3, BURIED_FROM = 0.6;
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(Math.max((x - a) / (b === a ? 1 : b - a), 0), 1); return t * t * (3 - 2 * t); };
 /** Leaf area eases through the whole month. A little colour shows before much leaf area changes. */
 const leavesAt = (u: number): number => ease(0, 1, u);
-const unmelted = (t: number, melt: number): number => (melt > 0 ? 1 - ease(melt - 1, melt + 1, t) : 1);
-/** The share of ground of `ice` m of frozen cover at `t` K that snow and ice cover, and the depth of the snow there, m. */
-const snowOf = (ice: number, t: number, melt: number): number => Math.tanh(Math.min(Math.max(ice / COVER_ICE_M, 0), 10)) * unmelted(t, melt);
-const snowDepth = (ice: number, t: number, melt: number): number => SNOW_PER_ICE * ice * unmelted(t, melt);
+// The snow's line: the page's copy of web/shaders/lib/season.wgsl `cover_line`, `melt_line` and `snow_share`.
+const held = (line: number): number => Math.min(Math.max(line, -SNOW_LINE_MOST), SNOW_LINE_MOST);
+const coverLine = (ice: number): number => held(Math.log(Math.max(0.5 * Math.expm1(2 * Math.min(Math.max(ice / COVER_ICE_M, 0), 10)), 1e-6)));
+const meltLine = (t: number, melt: number): number => (melt > 0 ? held((melt - t) * SNOW_MELT_LINE) : SNOW_LINE_MOST);
+const snowShare = (line: number): number => 1 / (1 + Math.exp(-line));
+/** The line of a share of the ground under snow (in 0..1, both ends out). */
+const lineOf = (share: number): number => held(Math.log(share / (1 - share)));
+/** The share of ground of `ice` m of frozen cover at `t` K under snow and ice. */
+const snowOf = (ice: number, t: number, melt: number): number => snowShare(Math.min(coverLine(ice), meltLine(t, melt)));
+/** The depth of the snow there, m: none where it is a kelvin over its melting point. */
+const snowDepth = (ice: number, t: number, melt: number): number => SNOW_PER_ICE * ice * (melt > 0 ? 1 - ease(melt - 1, melt + 1, t) : 1);
 /** Depth of snow, m, over which the branches fill. The stock follows the same two-month melt as the floor.
  * A snowy square supplies snow to neighbouring crowns even where it has no trees of its own. */
 const CROWN_DEPTH_M = 0.03;
@@ -236,7 +243,7 @@ export class Season {
   }
 
   /** The season now of the version of generation `gen` (its kinds `shot`: null where it holds none), on the card: written where the month turned since it was, and while the month moves for the blend
-   * the frame took (`update`: at most `SEASON_FPS` times a second, the last write of a blend never skipped). Layer 0 of each square: the share of the ground the snow covers, how much of the crowns it buries,
+   * the frame took (`update`: at most `SEASON_FPS` times a second, the last write of a blend never skipped). Layer 0 of each square: the line of its snow, how much of the crowns it buries,
    * the share of the leaves the version drew that its kinds keep, how much snow they hold; layer 1: what a texel's distance off the bark line is multiplied by to read its leaf part, then the colour the leaves have taken on since the version;
    * layer 2: what a texel's luminance is multiplied by to read its light, branch snow, crown weight, and dryness; layer 3: wind east and south, m/s, and fog and cloud suitability; layer 4: measured crown leaf loss, snow retreat, signed drying and the cover of surface litter. A square's
    * kinds weigh by the share of the ground their crowns cover. */
@@ -275,7 +282,7 @@ export class Season {
     const mix = (a: number, b: number) => a + u * (b - a), months = (f: (k: number) => number) => 0.5 * mix(f(0), f(1)) + 0.5 * mix(f(1), f(2));
     const share = months((k) => snowOf(this.ice[3 * i + k], this.temp[3 * i + k], this.melt)), depth = months((k) => snowDepth(this.ice[3 * i + k], this.temp[3 * i + k], this.melt));
     out.fill(0);
-    out[0] = share;
+    out[0] = lineOf(share);
     out[2] = 1;
     out[9] = branchStock(depth);
     if (this.air.dryEnd.length > i) out[11] = mix(this.air.dryStart[i], this.air.dryEnd[i]);

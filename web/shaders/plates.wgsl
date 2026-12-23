@@ -26,7 +26,7 @@
 // Premultiplied plants and their shadows, in the unlit colour slots.
 @group(0) @binding(13) var plate_canopy: texture_2d_array<f32>;
 // The season now (web/src/season.ts `Season.binds`): a texel a square of the map and one more all round (the squares past its edge as the map holds them: east and
-// west round a globe), in five layers. The first: the share of the ground the cells' snow covers, how much of the crowns it buries, the share of the version's leaves its
+// west round a globe), in five layers. The first: the line of the cells' snow (lib/season.wgsl), how much of the crowns it buries, the share of the version's leaves its
 // kinds keep, how much snow its crowns hold. The second: what a texel's distance off the bark line is multiplied by to read its leaf part, and the colour its leaves have taken on since the version.
 // The third holds the light multiplier, branch snow, crown weight and dryness. The fourth carries wind,
 // fog and cloud. The fifth carries measured leaf fall, snow retreat, signed drying and litter coverage.
@@ -69,7 +69,7 @@ const CROWN_M = 6.0;
 const LEAF_FALL_SPREAD = 0.25;
 
 // The season at the point `q` (squares from the map's corner): what the page's texture holds, blended between the squares' centres, as the map's other fields are,
-// and the snow's line the share draws (`snow_line`) and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it.
+// with the snow's line, and how much of the map's own colour the point keeps at the world's edge (`edge_kept`). It is smooth over the pixel: it is read once for it.
 // `off` and `lit` read a crown texel's leaf part and light from its colour, `change` is the leaves' colour change since the version (web/src/season-mix.ts `Leaves`).
 struct SeasonNow { stock: f32, line: f32, buried: f32, keep: f32, hold: f32, off: f32, change: vec3f, lit: f32, kept: f32 }
 fn season_uv(q: vec2f) -> vec2f {
@@ -81,14 +81,14 @@ fn season_uv(q: vec2f) -> vec2f {
 fn season_now(q: vec2f, uv: vec2f, a: vec4f, crowns: bool) -> SeasonNow {
   let squares = season.info.yz;
   if (!crowns) {
-    return SeasonNow(0.0, snow_line(a.x), 0.0, 1.0, 0.0, 0.0, vec3f(0.0), 0.0, edge_kept(q, squares));
+    return SeasonNow(0.0, a.x, 0.0, 1.0, 0.0, 0.0, vec3f(0.0), 0.0, edge_kept(q, squares));
   }
   let b = textureSampleLevel(season_tex, plate_colour_sampler, uv, 1, 0.0);
   let c = textureSampleLevel(season_tex, plate_colour_sampler, uv, 2, 0.0);
   // Weather comes from every square. Only squares with leaves contribute to leaf colour,
   // brightness and snow retention. A clearing beside a tree cannot darken its branches.
   let weight = 1.0 / max(c.z, 1e-4);
-  return SeasonNow(c.y, snow_line(a.x), a.y * weight, clamp(1.0 - (1.0 - a.z) * weight, 0.0, 1.0),
+  return SeasonNow(c.y, a.x, a.y * weight, clamp(1.0 - (1.0 - a.z) * weight, 0.0, 1.0),
                    a.w * weight, b.x * weight, b.yzw * weight, c.x * weight, edge_kept(q, squares));
 }
 
@@ -345,7 +345,7 @@ const SNOW_DRIFT_MIN_M_S = 4.0; const SNOW_DRIFT_GAIN = 0.06;
     if (air_on && screen_m < 3.0 && strength > 0.0 && sample_canopy.a > 0.0 && abs(gust) > 0.0) {
       let shift = AIR_CROWN_SHIFT_PX * min(1.0, AIR_CROWN_SHIFT_M / max(texel_m, 1e-4)) * strength * gust;
       let moved = textureSampleLevel(plate_canopy, plate_colour_sampler, at + wind_direction * shift / f32(PLATE_SIDE), i32(chain_slot(v, i) + 0.5), 0.0);
-      let snowed = snow_over(snow_line_of(sample_z), snow_line(weather.x), chain_edge(v, i));
+      let snowed = snow_over(snow_line_of(sample_z), weather.x, chain_edge(v, i));
       let leaves = ease(0.05, 0.25, dot(sample_canopy.rgb, LUMA));
       let colour = moved.rgb * sample_canopy.a / max(moved.a, 1e-4);
       let glint = 1.0 + CROWN_GLINT * sample_canopy.a * leaves * (1.0 - snowed) * strength * gust;

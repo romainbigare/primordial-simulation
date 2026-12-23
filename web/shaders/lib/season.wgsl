@@ -1,29 +1,41 @@
 // Plates keep ground snow and its light in a separate texture. At each sampled level the compose
 // combines the far crowns in the ground alpha with the near canopy alpha, then mixes the two levels.
 // The current season acts once on that mix (web/src/season.ts and plates.wgsl). The snow channels are
-//  - the line: the ground's own place in the order in which the cells' snow covers it (`snow_line`), as 0..1: 1 where snow lies at the first flake, 0 where it never lies;
+//  - the line: the ground's own place in the order in which the cells' snow covers it, as 0..1: 1 where snow lies at the first flake, 0 where it never lies;
 //  - the light: the light snow takes there (`snow_seen`), over `SNOW_LIGHT_RANGE`, from a slope the sky alone lights to the top lit one.
 
-// Inside a cell its snow lies first where the ground holds it (land_state.wgsl `snow_bares`). The cell's share `s` covers
-// where that index lies under `SNOW_SPREAD` ln(s / (1 - s)) (`snow_line`). The ground's index is held softly within
-// `SNOW_BARES_MOST` either way, and a snow line is ragged by `SNOW_PATCHY` of the index either way, in patches from
-// `SNOW_PATCH_M` down (land_state.wgsl `snow_line_at`), the snow thinning to none over `SNOW_THIN` of that swing at a
-// patch's edge (a drift tapers, the ground showing through the thin snow); the line the cells' share draws is held
-// within `SNOW_LINE_MOST`, past what those reach, so a share near none or all lies as none or all.
-const SNOW_SPREAD = 1.0; const SNOW_BARES_MOST = 3.0; const SNOW_PATCHY = 2.5; const SNOW_PATCH_M = 320.0; const SNOW_THIN = 0.25;
-const SNOW_LINE_MOST = SNOW_BARES_MOST + 2.0 * SNOW_PATCHY;
-fn snow_line(share: f32) -> f32 {
-  let s = clamp(share, 1e-6, 1.0 - 1e-6);
-  return clamp(SNOW_SPREAD * log(s / (1.0 - s)), -SNOW_LINE_MOST, SNOW_LINE_MOST);
-}
+// A square's or a point's snow is its **line**: the log-odds of the share of its ground under snow, held within
+// `SNOW_LINE_MOST` either way (none or all). Inside a cell its snow lies first where the ground holds it (land_state.wgsl
+// `snow_bares`), where that index lies under the line. The ground's index is held softly within `SNOW_BARES_MOST` either
+// way, and a snow line is ragged by `SNOW_PATCHY` of the index either way, in patches from `SNOW_PATCH_M` down
+// (land_state.wgsl `snow_line_at`), the snow thinning to none over `SNOW_THIN` of that swing at a patch's edge (a drift
+// tapers, the ground showing through the thin snow). What is blended between squares is the line, never the share: a
+// blend of shares reaches none only at a bare square's centre, where its log-odds falls off a cliff along a straight
+// line. The page's copy of the rule is web/src/season.ts.
+const SNOW_PATCH_M = 320.0; const SNOW_THIN = 0.25;
 
-// A ground point's snow line is kept over `SNOW_LINE_HELD` either way (a point's line is the cells' line at their mean height less the line of its own share, its
+// The line the frozen cover draws on ground of `ice_m` m of it on average: as much as that depth covers (tanh of it over
+// `COVER_ICE_M`, about 3 cm of snow, the depth at which snow hides the ground's roughness: Yang and others 1997,
+// cover = tanh(depth / 2.5 z0), z0 = 1 cm), whose log-odds is ln((e^2x - 1) / 2).
+fn cover_line(ice_m: f32) -> f32 {
+  let x = clamp(ice_m / COVER_ICE_M, 0.0, 10.0);
+  return clamp(log(max(0.5 * (exp(2.0 * x) - 1.0), 1e-6)), -SNOW_LINE_MOST, SNOW_LINE_MOST);
+}
+// The most the warmth leaves at `t` K where the frozen cover melts at `melt` K (0: not known, all of it): a logistic melt,
+// half the ground at the melting point.
+fn melt_line(t: f32, melt: f32) -> f32 {
+  return select(SNOW_LINE_MOST, clamp((melt - t) * SNOW_MELT_LINE, -SNOW_LINE_MOST, SNOW_LINE_MOST), melt > 0.0);
+}
+// The share of the ground under snow where its line is `line`.
+fn snow_share(line: f32) -> f32 { return 1.0 / (1.0 + exp(-line)); }
+
+// A ground point's snow line is kept over `SNOW_LINE_HELD` either way (a point's line is the cells' line at their mean height less its own line, its
 // index and its patches: past `SNOW_LINE_MOST` and a patch's swing it is never or always under snow).
 const SNOW_LINE_HELD = SNOW_LINE_MOST + SNOW_PATCHY;
 // The snow's light (`snow_seen`) over this range: from a slope the sky alone lights to the top lit one (colour_ground.wgsl `snow_light_at`).
 const SNOW_LIGHT_RANGE = vec2f(0.3, 2.2);
 
-// The plate's snow texel (red: the line, green: the light) for a ground point whose snow comes where the cells' line passes `line` (`snow_line` units), lit `light`.
+// The plate's snow texel (red: the line, green: the light) for a ground point whose snow comes where the cells' line passes `line`, lit `light`.
 fn snow_texel(line: f32, light: f32) -> vec4f {
   return vec4f(clamp(0.5 * (1.0 - line / SNOW_LINE_HELD), 0.0, 1.0), clamp((light - SNOW_LIGHT_RANGE.x) / (SNOW_LIGHT_RANGE.y - SNOW_LIGHT_RANGE.x), 0.0, 1.0), 0.0, 1.0);
 }
@@ -31,7 +43,7 @@ fn snow_texel(line: f32, light: f32) -> vec4f {
 fn snow_line_of(t: vec4f) -> f32 { return (1.0 - 2.0 * t.x) * SNOW_LINE_HELD; }
 fn snow_light_of(t: vec4f) -> f32 { return mix(SNOW_LIGHT_RANGE.x, SNOW_LIGHT_RANGE.y, t.y); }
 
-// How much of a ground point whose snow comes at `line` the cells' snow covers where their share's line is `now` (`snow_line`), eased over `edge` either way.
+// How much of a ground point whose snow comes at `line` the cells' snow covers where their line is `now`, eased over `edge` either way.
 fn snow_over(line: f32, now: f32, edge: f32) -> f32 { return smoothstep(-edge, edge, now - line); }
 
 // Fresh snow's reflectance (red, green, blue; about 0.9: Warren 1982, from memory).

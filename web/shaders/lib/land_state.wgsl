@@ -1,16 +1,15 @@
 // The state of the ground at a point: the depth of a flood's sheet over it (the live layer draws its water), and of the
-// ponds' liquid standing over it and its height over that liquid's surface, m; how wet it is, 0..1; its temperature, K; the snow and ice on it, 0..1, as its cells' share left unmelted
-// there, and the same of the cells at their own mean height (`snow_line_at` reads both); how readily it sheds its snow (`snow_bares`; `snow_line_at` reads
+// ponds' liquid standing over it and its height over that liquid's surface, m; how wet it is, 0..1; its temperature, K; the line of its own snow and ice there (season.wgsl), and the
+// same of the cells at their own mean height (`snow_line_at` reads both); how readily it sheds its snow (`snow_bares`; `snow_line_at` reads
 // it); and the share of its pores the soil's liquid fills there, 0..1.
-struct State { flood: f32, depth: f32, over: f32, wet: f32, t: f32, snow: f32, cells_snow: f32, bares: f32, filled: f32 }
+struct State { flood: f32, depth: f32, over: f32, wet: f32, t: f32, line: f32, cells_line: f32, bares: f32, filled: f32 }
 
 // Inside a cell its snow lies first where the ground holds it (`snow_bares`): high ground before low (colder: the air's
 // fall with height; over `SNOW_RISE_M` a unit), slopes turned from the sun before those facing it (they melt first;
 // `SNOW_SUNNY` a unit of slope toward the light), hollows before knobs (drift fills them; `SNOW_HOLLOW_M` of the
-// relief's height a unit). The cell's share covers where this index lies under its line (season.wgsl `snow_line`):
-// of an index spread about 1 either way (a logistic one), the share, so as much snow is drawn as the cell holds. The
-// index is held softly within `SNOW_BARES_MOST` either way, so a cell's last few hundredths of snow lie nowhere, and
-// no snow ends on the straight line where the blended share reaches none (a line through the squares' centres).
+// relief's height a unit). The cell's snow covers where this index lies under its line (season.wgsl):
+// of an index spread about 1 either way (a logistic one), the line's share, so as much snow is drawn as the cell holds. The
+// index is held softly within `SNOW_BARES_MOST` either way, so a cell's last few hundredths of snow lie nowhere.
 const SNOW_RISE_M = 40.0; const SNOW_SUNNY = 2.0; const SNOW_HOLLOW_M = 0.25;
 
 // How readily the ground of slope `slope` (east, south), `rise` m over its cells' mean and `knob` m over its relief's
@@ -34,13 +33,12 @@ fn gully_drift(spur: f32, fold: f32) -> f32 { return SNOW_FOLD_M * (1.0 - 2.0 * 
 // ragged.
 const SNOW_NOISE = 80;
 
-// The line of the cells' snow (season.wgsl `snow_line`) past which the snow lies at `at`, seen at `e` m a pixel, whose
-// ground sheds it as `bares` (`snow_bares`), where the cells hold `share` of their ground under snow at the point and
-// `cells` at their own mean height: the compose (season.wgsl `snow_over`) lays the snow there where the cells' line
-// at their mean height passes it. So the point's own melt (its height against its cells') moves its line as the
-// share at the point does, and the plate's month lays the snow where the point's own share would.
-fn snow_line_at(at: vec2f, e: f32, share: f32, cells: f32, bares: f32) -> f32 {
-  return snow_line(cells) - snow_line(share) + bares - SNOW_PATCHY * ragged(at, e, SNOW_PATCH_M, MEET_OCTAVES, SNOW_NOISE);
+// The line of the cells' snow past which the snow lies at `at`, seen at `e` m a pixel, whose ground sheds it as `bares`
+// (`snow_bares`), where the point's own line is `line` and the cells' at their own mean height `cells`: the compose
+// (season.wgsl `snow_over`) lays the snow there where the cells' line passes it. So the point's own melt (its height
+// against its cells') moves its line, and the plate's month lays the snow where the point's own line would.
+fn snow_line_at(at: vec2f, e: f32, line: f32, cells: f32, bares: f32) -> f32 {
+  return cells - line + bares - SNOW_PATCHY * ragged(at, e, SNOW_PATCH_M, MEET_OCTAVES, SNOW_NOISE);
 }
 
 // The height of ground `g`, cut `cut` m deep, over the level of the ponds about it, m (`NO_LIQUID_M`: none about it):
@@ -129,14 +127,12 @@ fn flood_depth(sheet: f32, h: f32) -> f32 {
 // whose gullies hold its snow as ground `drift` m higher would (`gully_drift`): the cells' values blended between the
 // squares' centres (`cs`), and the laws inside a cell applied at the point; `sheet` is the surge's sheet over the ground there (`flood_over`).
 fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32, sheet: f32) -> State {
-  // The cells' ground, and the share of it each one's frozen cover covers, blended: the shares, not the depths, so a
-  // snowy cell beside a bare one draws its share falling across the space between their centres, not at once along a
-  // line where the blended depth reaches what covers all (tanh saturates within a few centimetres).
+  // The cells' ground, and the lines their frozen cover draws (season.wgsl `cover_line`), blended.
   // Over land, the land's mean height, temperature and ice (the table's `LAND_ICE` and `VIEW` planes carry them, the open low ground's
   // coastal squares taking the land's nearest: web/src/land-grid.ts `fromLand`); over standing liquid, the cells'.
   let dry = g.water.y <= 0.0 || g.h - cut > g.water.x;
   var ground = vec4f(0.0);
-  var covered = 0.0;
+  var cover = 0.0;
   for (var k = 0; k < 4; k++) {
     var c = cell(GROUND, cs.at[k]);
     // A sea's square (its air's fall marked as -(it + 1), web/src/land.ts) gives a dry point the land's numbers.
@@ -145,7 +141,7 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
       if (dry) { let v = cell(VIEW, cs.at[k]); c = vec4f(v.w, v.z, c.z, cell(LAND_ICE, cs.at[k]).x); }
     }
     ground += cs.w[k] * c;
-    covered += cs.w[k] * snow_of(c.w, 0.0, 0.0);
+    cover += cs.w[k] * cover_line(c.w);
   }
   // The liquid standing over the point: its ponds', flat at their levels over the ground under it (laws.md 1.2).
   // The soil's liquid of each cell about it at the point's wetness index, blended through the cells' centres as a
@@ -186,8 +182,8 @@ fn state_on(at: vec2f, g: Tiled, cs: Corners, cut: f32, form: vec3f, drift: f32,
   if (g.h - cut > 0.0) { p.wet = max(p.wet, FLOOD_WET * ease(-FLOOD_WET_M, 0.0, over_flood)); }
   // The ground's temperature is its cell's at the cell's mean height, less the air's fall with height above it.
   p.t = ground.y - ground.z * (g.h - ground.x);
-  p.snow = covered * unmelted(p.t, land.shows.x);
-  p.cells_snow = snow_of(ground.w, ground.y, land.shows.x);
+  p.line = min(cover, melt_line(p.t, land.shows.x));
+  p.cells_line = min(cover, melt_line(ground.y, land.shows.x));
   p.bares = snow_bares(form.yz, g.h - ground.x + drift, form.x);
   return p;
 }

@@ -67,7 +67,7 @@ fn spot_at(uv: vec2f, h: vec4f, e: f32) -> Spot {
   s.wet = inside.x;
   s.t = m.y;
   // The frozen cover of its cells, on liquid and on dry ground alike (`tape_colour` lays the dry ground's snow).
-  s.ice = snow_of(m.x, s.t, look.y);
+  s.ice = snow_share(min(cover_line(m.x), melt_line(s.t, look.y)));
   s.ground = textureSampleLevel(ground_field, smooth_sampler, uv, 0.0).xyz;
   // A tape holds no kinds of cover: its plants are one foliage, as closed as their capture area closes the ground, of
   // no known height, so hidden where snow covers the ground.

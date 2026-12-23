@@ -66,7 +66,7 @@ struct InteractionVertex {
   let known = interaction_season.info.x > 0.0 && page_at(world).x >= 0.0;
   var material = vec4f(0.0, 0.0, 0.0, -1.0);
   if (known) {
-    let snow = interaction_season_at(q, 0).x;
+    let snow = snow_share(interaction_season_at(q, 0).x);
     let dry = interaction_season_at(q, 2).w;
     let litter = interaction_season_at(q, 4).w;
     let loose = samples_at(world, LOOSE_PLANE).x;

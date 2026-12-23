@@ -56,8 +56,8 @@ fn wet_ground_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater) ->
   let mark = w.left.w;
   // Liquid freezes as the cells' share says: a pond over; a surge's sheet does not freeze. The snow on dry ground comes
   // where the cells' line passes the ground's own (land_state.wgsl `snow_line_at`): the compose lays it.
-  p.ice = st.snow * select(1.0 - w.flooded, 1.0, st.depth > st.flood);
-  p.snow_line = snow_line_at(at, e, st.snow, st.cells_snow, st.bares);
+  p.ice = snow_share(st.line) * select(1.0 - w.flooded, 1.0, st.depth > st.flood);
+  p.snow_line = snow_line_at(at, e, st.line, st.cells_line, st.bares);
   p.ground = w.surface.xyz;
   // The debris line a flood left (core `flood`): piled wood and wrack, grey, over mud, in heaps along the limit of its run-up.
   let wrack = w.left.y;
@@ -151,7 +151,7 @@ fn cover_spot(p0: Spot, at: vec2f, e: f32, lg: LandGround, w: LandWater, shore_o
   var margin = vec2f(0.0);
   var stream = 211;
   if (styled()) {
-    margin = vec2f(p.snow_line - snow_line(w.st.cells_snow), w.st.cells_snow);
+    margin = vec2f(p.snow_line - w.st.cells_line, snow_share(w.st.cells_line));
     stream = scene_stream(215) & 255;
   }
   var cover_wind = vec2f(0.0);

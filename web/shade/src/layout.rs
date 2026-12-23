@@ -12,8 +12,18 @@ use view::layout::{numbers, records, Number};
 /// The field cells across a plate's place (`FIELD_SUB` of `PAGE_NUMBERS`; `PLATE_CHAIN` follows from it).
 const FIELD_SUB: usize = 4;
 
+/// Where a cell's snow lies inside it (lib/season.wgsl): the ground's index is held within this either way, and a snow line
+/// is ragged by this much of it either way. A snow line past both is all snow or none (`SNOW_LINE_MOST`).
+const SNOW_BARES_MOST: f64 = 3.0;
+const SNOW_PATCHY: f64 = 2.5;
+
 /// Numbers only the page holds, in both its languages: name, the one-line doc, the value.
-const PAGE_NUMBERS: [(&str, &str, Number); 128] = [
+const PAGE_NUMBERS: [(&str, &str, Number); 133] = [
+    ("COVER_ICE_M", "Frozen cover of this mean depth, m of ice, covers all but e^-1 of the ground (lib/season.wgsl `cover_line`, season.ts).", Number::Real(0.008)),
+    ("SNOW_MELT_LINE", "The snow's line falls by this much a kelvin over the melting point (lib/season.wgsl `melt_line`, season.ts).", Number::Real(3.0)),
+    ("SNOW_BARES_MOST", "How far the ground's index of where its snow lies is held either way (lib/land_state.wgsl `snow_bares`).", Number::Real(SNOW_BARES_MOST)),
+    ("SNOW_PATCHY", "How much of that index a snow line is ragged by either way (lib/land_state.wgsl `snow_line_at`).", Number::Real(SNOW_PATCHY)),
+    ("SNOW_LINE_MOST", "A square's snow line is held within this either way: none or all (lib/season.wgsl, season.ts).", Number::Real(SNOW_BARES_MOST + 2.0 * SNOW_PATCHY)),
     ("LIGHT_SIDE", "The map's sun: this much of its way is west and as much north (lib/draw.wgsl `LIGHT`, air-meteor.ts).", Number::Real(0.683)),
     ("LIGHT_UP", "The map's sun: this much of its way is up, 15 degrees over the horizon (lib/draw.wgsl `LIGHT`).", Number::Real(0.259)),
     ("CLOUD_CAP_FIRST", "A meteor cloud's cap, in crater radii, at first (lib/blast.wgsl, air-meteor.ts).", Number::Real(0.8)),

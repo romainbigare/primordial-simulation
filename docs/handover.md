@@ -768,7 +768,7 @@ The share follows the crown form and its certainty, the grown wood share, latitu
 
 On high dry shoulders and gentler ground between them the sward forms streaks along the fixed map wind reference.
 This direction is a visual proxy and does not follow the current weather. Alpine flowers favour damp ground on the
-bare side of the drawn snow edge. The margin uses the local snow line and the cell's snow share as a proxy for thaw.
+bare side of the drawn snow edge. The margin uses the local snow line and the cells' snow line as a proxy for thaw.
 Both follow existing cover and fade where their details no longer resolve.
 
 High basin passes and ground below cliffs can show fixed groups of angular stones. The ground's rock field marks each
@@ -1000,8 +1000,8 @@ with filtering for each of the two levels a pixel blends, mixes the two levels (
 out by the page, per square (`season-mix.ts` `storedColour`, which holds the style's numbers of `layout.rs` as `style.wgsl` does), or once per light (the snow ramp).
 The page writes **the season now** as a texture of a texel a square of the map (and one more all round it), three layers
 of four numbers, for each version on the card, at each turn of the month and while the month moves `SEASON_FPS` times a
-second; the compose reads it with filtering, three times for a pixel. A square holds the share of its
-ground the cells' snow covers (the dry ground's frozen cover and temperature of three months, ½ mix(a, b, u) + ½ mix(b, c, u):
+second; the compose reads it with filtering, three times for a pixel. A square holds its **snow's line** (below; of the dry
+ground's frozen cover and temperature of three months, their shares ½ mix(a, b, u) + ½ mix(b, c, u):
 a month's snow comes in over two blends of the clock, about 40 s at real time), and, of its kinds weighed by the share of
 the ground their crowns cover: how much snow they hold, how much of their leaves their version drew they keep, how much
 of them the snow's depth buries against their height, and what the compose needs of their colours. A crown texel is **leaf and bark mixed**: bark's colour lies on one line through black in that colour space (`season-mix.ts` `BARK_DIR`, the tree sprites' bark, `BARK_RGB`), a leaf's colour of any hue
@@ -1017,7 +1017,17 @@ falling on the ground are its `fell` (`paint.ts` `leavesFalling`). Short-lived l
 from yellow to orange and red according to pigment (`style.ts` `kindLook`). The colour season follows each row's latitude,
 six months apart in the two hemispheres, fading to zero at the equator. A woody plant keeps its remaining leaves green
 through winter, spring and summer. Its colour and leaf cover blend for the full month, the leaf area easing at both ends.
-On the ground (the share of a pixel not under crowns) the snow lies where the square's share passes the texel's own line
+**The snow's line** (`season.wgsl`; the page's copy in `season.ts`) is the log-odds of the share of ground under snow,
+held within `SNOW_LINE_MOST` either way (none or all). It is the lower of the line the frozen cover draws (a cover of
+`COVER_ICE_M` m of ice covers all but e^-1: the share is its tanh) and the line the warmth leaves, a logistic melt that
+falls `SNOW_MELT_LINE` a kelvin over the melting point. What is blended between squares is the line, never the share: a
+share blended toward a bare square reaches none only at its centre, where its log-odds falls off a cliff along the whole
+row of centres, while a blended line passes every level on the way. A share is worked out from a line only at the end.
+On the drawn ground a point's line is the lower of the cover's line, blended between the squares' centres, and the melt
+line at the point's own temperature (its cell's, less the air's fall with its height), so the snow's edge follows the
+fine heights inside a square. The plate's byte holds how far that line lies from the same line
+at the cells' mean height, shifted by where in the cell the ground holds snow and by its drifts (`land_state.wgsl`).
+On the ground (the share of a pixel not under crowns) the snow lies where the square's line passes the texel's own
 (`season.wgsl` `snow_over`), eased over the patches a texel spans (ragged.wgsl `meet_spread`, worked out for each cell's corners, not for each pixel), so far away a cell's snow
 thins out as a share, not as specks, in the light the plate's snow byte holds. The colours that light gives snow are
 looked up in the snow ramp, a small texture drawn once by `snow_ramp.wgsl` from the function the ground is drawn with. The leaves of a crown (`m` of a texel) move by the
@@ -1040,10 +1050,7 @@ published, from where it stood, so it never steps; at a turn of a version the pe
 the new version's own colours. At the fast gear the month shown holds
 where it stood at the switch (`Between.keepSeason`): it does not turn until the gear is left, so no version turns for
 leaves there. What only a drawing shows (a crown's bare branches, leaves that come out, the grass, the lake's ice)
-changes with the version. **Open:** far away the snow can end along a straight line: a bilinear blend of the squares' shares reaches zero along the
-next row of the squares' centres (`state_on` in `land_state.wgsl` does the same on the live map). The snow line
-should follow the fine heights inside a square (the square's temperature plus the lapse with the fine height, from the
-one ground temperature). **Open:** the compose still lacks individual caps on rocks and grooves in snow along trails.
+changes with the version. **Open:** the compose still lacks individual caps on rocks and grooves in snow along trails.
 Its snow light follows the ground, so the shadows of the plants do not darken it. **Open:** the crowns' share is the union of every
 plant's cover (a plant's wood and a crown's shadow count in it), and a square's kinds act on all of it alike, so a mixed square shows the mean change of
 its kinds, not each plant's own. What the compose costs on a phone (6 filtered reads a pixel, drawn `SEASON_FPS` times a second while the month
