@@ -3,7 +3,7 @@
 // draws (air-fire.ts).
 import type { BrushFireSpec } from './air-fire';
 import { drawArrow, drawBrush, drawLine, drawReason, drawRing, drawSight, drawSizeTag, drawWide } from './god-draw';
-import type { RunUp } from './god-wave';
+import type { WaveAim } from './god-wave';
 import { ASHORE_RADII, FULL_SHARE } from './layout';
 import { radiusText } from './god-controls';
 import { blowOf, rimOnly, type GodPage, type GodTool } from './god-types';
@@ -51,7 +51,7 @@ export class GodView {
   /** The aim of a wave of the brush of radius `radius` m at `at` (squares) that the core says comes ashore as `shore`:
    * an arrow by the brush the way the wave will travel with about how far inland it may run, and on the map the shore
    * it breaks on (where it stands at its full height) and, dashed, the line through where the core says it may run to. */
-  wave(ctx: CanvasRenderingContext2D, at: [number, number], shore: RunUp, radius: number, ink: string, ox: number, oy: number, s: number, squareM: number): void {
+  wave(ctx: CanvasRenderingContext2D, at: [number, number], shore: WaveAim, radius: number, ink: string, ox: number, oy: number, s: number, squareM: number): void {
     const [sx, sy] = shore.seaward, pxM = s / squareM, off = Math.min(radius * pxM, ARROW_OFF_PX);
     const by = (d: number): [number, number] => [ox + at[0] * s + sx * d, oy + at[1] * s + sy * d];
     const half = radius * ASHORE_RADII * FULL_SHARE * pxM;

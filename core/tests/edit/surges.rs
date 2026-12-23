@@ -253,6 +253,9 @@ fn a_surge_comes_ashore_from_the_open_ground_where_its_wave_can_reach() {
     let from_coast = ashore(&w, surge).expect("a coast within reach");
     assert_eq!((launch.height, launch.at, launch.seaward), (from_coast.height, from_coast.at, from_coast.seaward));
     assert!(w.surge_landing(&at(Act::Surge { radius_m: r, depth_m: 0.001, source: Source::Open })).is_none());
+    // (The ground of this world was never read anew, so the aim lands elsewhere than the launch may.)
+    assert!(w.surge_aim(&surge).is_some());
+    assert!(w.surge_aim(&at(Act::Surge { radius_m: r, depth_m: 0.001, source: Source::Open })).is_none());
     let s = w.terrain_samples();
     let per = (s.across / w.map.w) as f64;
     let sample = |p: [f64; 2]| (p[1] * per) as usize * s.across + (p[0] * per) as usize;

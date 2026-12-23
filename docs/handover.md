@@ -1227,8 +1227,8 @@ largest; lifting stamps with that boot, and moving keeps the size grown and star
 from the size set. Every way ends in one act: a place and the hand's points. At most three boots are in the air; a tap
 meanwhile is not taken. Where the boot or the longest throw is under 6 css px, the tool says to zoom in and still acts.
 
-**The aim** (`god-view.ts`, thin lines in the tool's colour). Before a Tsunami is pressed, the core's `run_up` for the
-brush's place says where its wave would come ashore: an arrow by the brush shows the way it will travel, a line the
+**The aim** (`god-view.ts`, thin lines in the tool's colour). Before a Tsunami is pressed, the core's `aim_wave` for the
+brush's place (`World::surge_aim`, on the ground as it stands) says where its wave would come ashore: an arrow by the brush shows the way it will travel, a line the
 shore it breaks on where it stands at its full height, and a dashed line about how far inland it may run on the ground
 as it lies (`World::surge_inland`: along lines across its breadth its surface falls by the bore's friction till the
 ground meets it, so the line bends round hills and into valleys), also in words for the middle. While a swipe moves, an arrow shows the side

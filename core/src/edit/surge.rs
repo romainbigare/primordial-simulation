@@ -11,7 +11,7 @@
 
 use super::brush::Covered;
 use super::course::{Course, Forcing, Landing, Start, WET_LEAST_M};
-use super::{Brush, Edit};
+use super::{Act, Brush, Edit};
 use crate::space::network::NONE;
 use crate::space::terrain::SAMPLE_DEPTH;
 use crate::World;
@@ -121,6 +121,19 @@ impl World {
         0.75 * level / friction_slope(self.cfg.edit_roughness, self.cfg.gravity, level)
     }
 
+    /// What the aim says of the surge `e` (`Act::Surge`) before it is launched: where it would come ashore on the ground
+    /// as it stands (`begin_surge`) and how far inland it may run from there (`surge_inland`). The course reads the
+    /// ground anew first (`World::begin_course`), so where edits have shaped it since, this is about where it lands.
+    /// None for another edit, or with no liquid to come from.
+    pub fn surge_aim(&self, e: &Edit) -> Option<(Landing, [Inland; INLAND_LINES])> {
+        let Act::Surge { radius_m, depth_m, source } = e.act else { return None };
+        if !e.valid() {
+            return None;
+        }
+        let landing = self.begin_surge(*e, Brush { centre: e.place, radius_m }, depth_m, source)?.landing?;
+        Some((landing, self.surge_inland(&landing, radius_m)))
+    }
+
     /// How far inland of where it lands the surge `landing` of a brush of radius `radius_m` may run, on the ground as it
     /// lies (`World::terrain_samples`): along `INLAND_LINES` lines side by side over its breadth, each the way opposite
     /// `seaward`, from the liquid it comes from. A line's surface stands `edit_runup` × the height × `breadth` over that
@@ -128,7 +141,7 @@ impl World {
     /// ground, or the line leaves the map or meets liquid again. A flood also goes round what stands in its way, so
     /// this is about how far it runs.
     /// A surge from the open liquid only: one with no way it comes from has no lines.
-    pub fn surge_inland(&self, landing: &Landing, radius_m: f64) -> [Inland; INLAND_LINES] {
+    fn surge_inland(&self, landing: &Landing, radius_m: f64) -> [Inland; INLAND_LINES] {
         let (s, levels) = (self.terrain_samples(), self.pond_levels());
         let (side_m, [sx, sy]) = (self.map.length(SAMPLE_DEPTH), landing.seaward);
         let per = self.sample_place(1, s.across)[0] - self.sample_place(0, s.across)[0];
@@ -175,7 +188,7 @@ impl World {
     /// sin²(π t / T) over the wave's passage T = 2 r / √(g d): a long wave as long as the brush is wide (its radius r)
     /// runs at √(g d) (Lamb 1932; a long wave's length is about twice its source's breadth: Kajiura 1963). None where
     /// it has no liquid to come from.
-    pub(super) fn begin_surge(&mut self, e: Edit, b: Brush, height: f64, source: Source) -> Option<Start> {
+    pub(super) fn begin_surge(&self, e: Edit, b: Brush, height: f64, source: Source) -> Option<Start> {
         crate::cover::Parts::of(&self.chem)?;
         if height <= 0.0 {
             return None;

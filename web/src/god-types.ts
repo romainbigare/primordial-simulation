@@ -4,7 +4,7 @@
 // a stroke's path a tool paints.
 import type { FloodCourse } from './flood-course';
 import type { IconName } from './icons';
-import type { RunUp } from './god-wave';
+import type { RunUp, WaveAim } from './god-wave';
 import type { Cue } from './sound-cues';
 import type { BlowAsk, BlowPorts } from './blow-types';
 
@@ -53,7 +53,7 @@ export interface Editor {
   probe(x: number, y: number, answer: (p: Probe) => void): void;
   /** The height, m, of the wave a crater of radius `craterM` m raises in standing liquid, by the core's rule (wasm/src/edit/reads.rs `splash_height`). */
   splashHeight(craterM: number, answer: (heightM: number) => void): void;
-  runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
+  runUp(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (r: RunUp | null) => void): void; aimWave(x: number, y: number, radiusM: number, heightM: number, tool: number, answer: (a: WaveAim | null) => void): void; brush(tool: number, stamps: [number, number, number][], radius: number, row: number): void;
   /** A blow of Stomp or Flick: the core lays its mark and kills the takers it names (answered as a brush is, `Brushed.slain`). */
   blow(ask: BlowAsk): void;
   /** Settle what the edits of the stroke under way start, the stroke going on (a fire lit while its event goes on;

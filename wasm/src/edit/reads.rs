@@ -5,7 +5,7 @@ use crate::shown::Area;
 use crate::tool::Tool;
 use crate::world::handed;
 use crate::{give, with};
-use pcore::edit::Brush;
+use pcore::edit::{Brush, Edit, Landing};
 use pcore::World;
 use serde_json::json;
 
@@ -24,28 +24,42 @@ pub extern "C" fn probe(x: f64, y: f64) -> *const u8 {
     give(out.to_string().into_bytes())
 }
 
-/// The landing of a front or ring, before the flood runs. Little-endian u32 presence flag,
-/// then the f32 values read by `runUpOf`: height in metres, position in squares, direction, how far inland the middle
-/// of the wave may run, m, and where each of the lines measured across its breadth ends, x and y in squares
-/// (`World::surge_inland`).
+/// The landing of a front or ring, before the flood runs (`Live::forecast`). Little-endian u32 presence flag, then the
+/// f32 values read by `runUpOf`: height in metres, position in squares, direction.
 #[no_mangle]
 pub extern "C" fn run_up(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> *const u8 {
-    let bytes = with(|l| {
-        let Some(e) = Tool::of(tool).filter(|t| t.source().is_some()).and_then(|t| t.flood_edit([x, y], radius, height)) else {
-            return 0u32.to_le_bytes().to_vec();
-        };
-        let Some(landing) = l.forecast(e) else { return 0u32.to_le_bytes().to_vec() };
-        let mut b = 1u32.to_le_bytes().to_vec();
-        let inland = l.world.surge_inland(&landing, radius);
-        let middle = inland[inland.len() / 2].run_m;
-        let ends = inland.iter().flat_map(|line| line.at);
-        for value in [landing.height, landing.at[0], landing.at[1], landing.seaward[0], landing.seaward[1], middle].into_iter().chain(ends)
-        {
-            b.extend((value as f32).to_le_bytes());
+    let bytes = with(|l| answer(surge(x, y, radius, height, tool).and_then(|e| l.forecast(e)), []));
+    give(bytes)
+}
+
+/// The aim of a front before it is launched, on the ground as it stands (`World::surge_aim`): as `run_up`, then the
+/// f32 values read by `waveAimOf`: how far inland the middle of the wave may run, m, and where each of the lines measured
+/// across its breadth ends, x and y in squares. Asked as the pointer moves.
+#[no_mangle]
+pub extern "C" fn aim_wave(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> *const u8 {
+    let bytes = with(|l| match surge(x, y, radius, height, tool).and_then(|e| l.world.surge_aim(&e)) {
+        Some((landing, lines)) => {
+            let ends = lines.iter().flat_map(|line| line.at);
+            answer(Some(landing), [lines[lines.len() / 2].run_m].into_iter().chain(ends))
         }
-        b
+        None => answer(None, []),
     });
     give(bytes)
+}
+
+/// The surge the tool of code `tool` lays at (x, y), squares; none for a tool that lays none.
+fn surge(x: f64, y: f64, radius: f64, height: f64, tool: u32) -> Option<Edit> {
+    Tool::of(tool).filter(|t| t.source().is_some())?.flood_edit([x, y], radius, height)
+}
+
+/// The bytes of `run_up` and `aim_wave`: whether there is a landing, and then its values and the `more` of the call.
+fn answer(landing: Option<Landing>, more: impl IntoIterator<Item = f64>) -> Vec<u8> {
+    let Some(at) = landing else { return 0u32.to_le_bytes().to_vec() };
+    let mut b = 1u32.to_le_bytes().to_vec();
+    for value in [at.height, at.at[0], at.at[1], at.seaward[0], at.seaward[1]].into_iter().chain(more) {
+        b.extend((value as f32).to_le_bytes());
+    }
+    b
 }
 
 /// The way from the place `at` (squares) to the centre of the nearest terrain sample in the open low ground (a pond of

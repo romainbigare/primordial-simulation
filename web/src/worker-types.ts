@@ -43,6 +43,7 @@ export interface Core {
   cells(): number;
   probe(x: number, y: number): number;
   run_up(x: number, y: number, radius: number, height: number, tool: number): number;
+  aim_wave(x: number, y: number, radius: number, height: number, tool: number): number;
   splash_height(crater: number): number;
   /** A flood's course begins, joins the one under way, or runs the stroke's rain; its answer, `{"began": bool}`, is
    * `{"work":true}` where the ground is read anew first as a job, and then comes from `work_answer` once the job ends. */
@@ -89,6 +90,7 @@ export type Command =
   | { cmd: 'things'; at: [number, number, number, number] | null }
   | { cmd: 'probe'; at: [number, number] }
   | { cmd: 'runup'; at: [number, number]; radius: number; height: number; tool: number }
+  | { cmd: 'waveAim'; at: [number, number]; radius: number; height: number; tool: number }
   | { cmd: 'splash'; crater: number }
   | { cmd: 'course'; op: 'begin' | 'join'; at: [number, number]; radius: number; amount: number; tool: number; time: number }
   | { cmd: 'courseRain' }

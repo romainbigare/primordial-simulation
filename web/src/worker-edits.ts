@@ -16,6 +16,11 @@ export function edit(m: Exclude<WorldCommand, { cmd: 'new' | 'open' | 'step' | '
     const runup = bytes(core.run_up(m.at[0], m.at[1], m.radius, m.height, m.tool), core.out_len());
     host.postMessage({ kind: 'runup', runup }, [runup.buffer]);
   }
+  else if (m.cmd === 'waveAim') {
+    // What the aim shows of that wave, on the ground as it stands (`aim_wave`).
+    const runup = bytes(core.aim_wave(m.at[0], m.at[1], m.radius, m.height, m.tool), core.out_len());
+    host.postMessage({ kind: 'waveAim', runup }, [runup.buffer]);
+  }
   else if (m.cmd === 'splash') host.postMessage({ kind: 'splash', height: core.splash_height(m.crater) }, []);
   else if (m.cmd === 'course') {
     // A flood's course begins, or one more wave joins it (wasm/src/course.rs).
